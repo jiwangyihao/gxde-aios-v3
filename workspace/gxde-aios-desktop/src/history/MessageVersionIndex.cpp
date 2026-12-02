@@ -311,7 +311,6 @@ bool MessageVersionIndex::load(const QByteArray &bytes, QString *error) {
         return fail(error, QStringLiteral("Message-version metadata has an unsupported schema or mismatched authority; it will not be overwritten."));
     }
     const QJsonArray edges = state.value(QStringLiteral("edges")).toArray();
-    m_edges.reserve(edges.size());
     for (const QJsonValue &value : edges) {
         const QJsonObject object = value.toObject();
         MessageVersionEdge edge;
