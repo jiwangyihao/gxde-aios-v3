@@ -1,12 +1,12 @@
 {
-  "as_of_utc": "2026-12-02T21:18:14Z",
+  "as_of_utc": "2026-12-02T22:06:59Z",
   "contract_version": 1,
   "coverage": {
     "by_module": {
       "workspace/gxde-aios-desktop": {
-        "not_yet_passed": 14,
+        "not_yet_passed": 13,
         "partial": 9,
-        "passed": 34,
+        "passed": 35,
         "total": 57
       },
       "workspace/gxde-aios-platform": {
@@ -16,21 +16,21 @@
         "total": 10
       },
       "workspace/gxde-aios-plugins": {
-        "not_yet_passed": 31,
+        "not_yet_passed": 30,
         "partial": 13,
-        "passed": 34,
+        "passed": 35,
         "total": 78
       }
     },
     "by_status": {
       "partial-evidence": 27,
-      "passed": 72,
-      "planned-unverified": 12,
+      "passed": 74,
+      "planned-unverified": 10,
       "unverified": 34
     },
     "denominator": 145,
-    "fraction": "72/145",
-    "tested_passed": 72
+    "fraction": "74/145",
+    "tested_passed": 74
   },
   "features": [
     {
@@ -671,7 +671,7 @@
       "name": "账号凭据分离存储",
       "responsible_repo": "workspace/gxde-aios-plugins",
       "source_row": 121,
-      "status": "partial-evidence"
+      "status": "passed"
     },
     {
       "id": "F081",
@@ -1039,7 +1039,7 @@
       "name": "GXDE Daemon OCR/TTS/翻译",
       "responsible_repo": "workspace/gxde-aios-plugins",
       "source_row": 195,
-      "status": "planned-unverified"
+      "status": "partial-evidence"
     },
     {
       "id": "F127",
@@ -1175,7 +1175,7 @@
       "name": "桌面数据目录设置",
       "responsible_repo": "workspace/gxde-aios-desktop",
       "source_row": 212,
-      "status": "planned-unverified"
+      "status": "passed"
     },
     {
       "id": "F144",
