@@ -48,15 +48,13 @@ ApplicationWindow {
     color: "transparent"
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
 
-    // A drag overlay and a maximized client may both be resized by the platform.
-    // Only the normal, manually opened client owns the persisted logical size.
-    function rememberManualSize() {
-        if (automaticOpening || visibility !== Window.Windowed) return
-        if (width !== preferredManualSize.width || height !== preferredManualSize.height)
-            manualSizeChosen(Qt.size(width, height))
+    PortalPlacement {
+        id: placement
+        onManualSizeAccepted: size => {
+            if (size.width !== portal.preferredManualSize.width || size.height !== portal.preferredManualSize.height)
+                portal.manualSizeChosen(size)
+        }
     }
-    onWidthChanged: Qt.callLater(rememberManualSize)
-    onHeightChanged: Qt.callLater(rememberManualSize)
 
     onDesktopFullscreenChanged: {
         if (!hideOnFullscreen) return
@@ -82,6 +80,7 @@ ApplicationWindow {
             if (restore) {
                 width = Math.max(minimumWidth, preferredManualSize.width)
                 height = Math.max(minimumHeight, preferredManualSize.height)
+                placement.beginManual(portal)
             }
             automaticOpening = false
             show()
@@ -92,6 +91,7 @@ ApplicationWindow {
         // A global drag must not reconfigure or refocus an already-open manual window.
         if (visible && !automaticOpening)
             return true
+        placement.endManual()
         automaticOpening = true
         if (!platform.showPortal(portal)) {
             showMessage(platform.status || "此环境不支持全局拖拽浮层，请从主窗口手动打开传送门。")
@@ -106,7 +106,7 @@ ApplicationWindow {
     }
     function hidePanel() {
         autoPopup.cancelPending()
-        rememberManualSize() // Closing in the same event turn must not lose the last resize.
+        placement.endManual()
         windowGrid.cancelNavigation()
         platform.hidePortal()
         hide()
@@ -185,18 +185,6 @@ ApplicationWindow {
         }
     }
     Timer { id: noticeTimer; interval: 7000; onTriggered: portal.noticeText = "" }
-    Shortcut {
-        sequence: "Escape"
-        enabled: portal.visible && !textDialog.opened && !resultDialog.opened && !previewDialog.opened
-        onActivated: {
-            if (portal.platform.gridActive)
-                windowGrid.cancelNavigation()
-            else
-                portal.dismissByUser()
-        }
-    }
-    Shortcut { sequences: [StandardKey.Paste]; enabled: portal.visible && !textDialog.opened && !resultDialog.opened && !previewDialog.opened; onActivated: stagingDrop.paste() }
-    Shortcut { sequences: [StandardKey.SelectAll]; enabled: portal.visible && !textDialog.opened && !resultDialog.opened && !previewDialog.opened; onActivated: portal.selectedIds = portal.store.items.map(item => item.id) }
 
     background: Rectangle {
         color: portal.palette.window
@@ -206,6 +194,21 @@ ApplicationWindow {
     }
 
     ColumnLayout {
+        focus: true
+        // Handle keys delivered to this window's contents, never to its transient parent.
+        Keys.priority: Keys.AfterItem
+        Keys.onPressed: event => {
+            if (textDialog.opened || resultDialog.opened || previewDialog.opened) return
+            if (event.key === Qt.Key_Escape) {
+                if (portal.platform.gridActive) windowGrid.cancelNavigation()
+                else portal.dismissByUser()
+            } else if (event.matches(StandardKey.Paste)) {
+                stagingDrop.paste()
+            } else if (event.matches(StandardKey.SelectAll)) {
+                portal.selectedIds = portal.store.items.map(item => item.id)
+            } else return
+            event.accepted = true
+        }
         anchors.fill: parent
         anchors.margins: 18
         spacing: 12
@@ -214,7 +217,7 @@ ApplicationWindow {
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 2
-                Label { text: "传送门"; font.pixelSize: 23; font.bold: true }
+                Label { text: qsTr("传送门"); font.pixelSize: 23; font.bold: true }
                 Label {
                     text: portal.engineConnected ? qsTr("暂存区保存在本机") : qsTr("DSH 未连接：仅在本机暂存，未发送。")
                     color: portal.palette.placeholderText; font.pixelSize: 12
@@ -231,10 +234,10 @@ ApplicationWindow {
                 text: qsTr("固定面板"); Accessible.name: qsTr("固定传送门面板")
                 Accessible.description: qsTr("退出全屏时即使暂存区为空也恢复此面板；不固定暂存项。")
             }
-            Button { text: "待办"; Accessible.name: "打开独立待办窗口"; onClicked: portal.todoRequested() }
-            Button { text: "粘贴"; Accessible.name: "粘贴原始图片、文件或文本"; onClicked: stagingDrop.paste() }
-            Button { objectName: "deskAddText"; text: "添加文本"; onClicked: textDialog.open() }
-            ToolButton { text: "关闭"; Accessible.name: "隐藏传送门"; onClicked: portal.dismissByUser() }
+            Button { text: qsTr("待办"); Accessible.name: qsTr("打开独立待办窗口"); onClicked: portal.todoRequested() }
+            Button { text: qsTr("粘贴"); Accessible.name: qsTr("粘贴原始图片、文件或文本"); onClicked: stagingDrop.paste() }
+            Button { objectName: "deskAddText"; text: qsTr("添加文本"); onClicked: textDialog.open() }
+            ToolButton { text: qsTr("关闭"); Accessible.name: qsTr("隐藏传送门"); onClicked: portal.dismissByUser() }
         }
         Label {
             Layout.fillWidth: true

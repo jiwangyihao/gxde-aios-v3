@@ -1,0 +1,84 @@
+#!/bin/bash
+# Installed by the desktop package; gxde-k9 executes this as the desktop user.
+# Never write k9's PID_DIR or inspect another user's processes.
+(( UID != 0 && EUID == UID )) || exit 0
+umask 077
+
+# Only absolute, non-symlink user paths are admitted. Missing descendants are
+# left to Qt; this hook creates no directories, PID files, or temporary files.
+owned_directory_path() {
+    local path="$1" part current="" nearest="/"
+    local -a parts
+    [[ "$path" == /* ]] || return 1
+    IFS=/ read -r -a parts <<< "$path"
+    for part in "${parts[@]}"; do
+        [[ -n "$part" ]] || continue
+        [[ "$part" != . && "$part" != .. ]] || return 1
+        current+="/$part"
+        [[ ! -L "$current" ]] || return 1
+        if [[ -e "$current" ]]; then
+            [[ -d "$current" ]] || return 1
+            nearest="$current"
+        fi
+    done
+    [[ -O "$nearest" ]]
+}
+
+[[ -n "${HOME:-}" && -d "$HOME" ]] || exit 0
+owned_directory_path "$HOME" || exit 0
+runtime="${XDG_RUNTIME_DIR:-}"
+[[ -d "$runtime" && -O "$runtime" ]] || exit 0
+owned_directory_path "$runtime" || exit 0
+
+# A leftover DISPLAY string is not a graphical session. Qt authenticates the
+# actual connection on cold start; offscreen/minimal backends are never k9 jobs.
+x11=false
+wayland=false
+if [[ "${DISPLAY:-}" =~ ^(:|unix:)([0-9]+)(\.[0-9]+)?$ ]]; then
+    [[ -S "/tmp/.X11-unix/X${BASH_REMATCH[2]}" ]] && x11=true
+fi
+if [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
+    socket="$WAYLAND_DISPLAY"
+    [[ "$socket" == /* ]] || socket="$runtime/$socket"
+    if [[ "$socket" == "$runtime/"* && "$socket" != */../* && -S "$socket" && -O "$socket" ]]; then
+        wayland=true
+    fi
+fi
+case "${QT_QPA_PLATFORM:-}" in
+    "") [[ "$x11" == true || "$wayland" == true ]] || exit 0 ;;
+    xcb|xcb:*) [[ "$x11" == true ]] || exit 0 ;;
+    wayland|wayland-*|wayland:*) [[ "$wayland" == true ]] || exit 0 ;;
+    *) exit 0 ;;
+esac
+
+config="${XDG_CONFIG_HOME:-$HOME/.config}/GXDE/gxde-aios-desktop/keepalive"
+owned_directory_path "$config" || exit 0
+# Any entry, including a broken link, fails closed. Re-read on EVERY invocation.
+[[ ! -e "$config/k9-disabled" && ! -L "$config/k9-disabled" ]] || exit 0
+app='@GXDE_K9_EXECUTABLE@'
+[[ -f "$app" && -x "$app" ]] || exit 0
+
+data="${XDG_DATA_HOME:-$HOME/.local/share}/GXDE/gxde-aios-desktop"
+owned_directory_path "$data" || exit 0
+lock="$data/desktop.lock"
+[[ ! -L "$lock" ]] || exit 0
+if [[ -e "$lock" && ( ! -f "$lock" || ! -O "$lock" ) ]]; then
+    exit 0
+fi
+# QLockFile's first line is the PID. This is only a no-spawn fast path: Qt's
+# existing singleton remains the admission authority during cold-start races.
+if [[ -f "$lock" && ! -L "$lock" && -O "$lock" ]]; then
+    IFS= read -r -n 21 pid < "$lock"
+    if [[ "$pid" =~ ^[1-9][0-9]*$ && -O "/proc/$pid" && "/proc/$pid/exe" -ef "$app" ]]; then
+        # An executable match alone can be a reused PID or another profile.
+        # Inspect only this owned PID; QLockFile keeps its lock descriptor open.
+        for descriptor in /proc/"$pid"/fd/*; do
+            [[ "$descriptor" -ef "$lock" ]] && exit 0
+        done
+    fi
+fi
+
+# k9 captures stdout in command substitution; all three streams MUST be closed
+# over /dev/null so a long-lived desktop does not hold its scheduler's pipe open.
+# --k9 rechecks the opt-out before singleton admission; manual --daemon is intact.
+"$app" --daemon --k9 </dev/null >/dev/null 2>&1 &

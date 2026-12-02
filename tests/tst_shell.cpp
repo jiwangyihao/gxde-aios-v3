@@ -135,15 +135,17 @@ private slots:
                 QCOMPARE(control->property("checked").toBool(), launch == 0);
             }
             if (fromPortal) {
-                QTest::keyClick(main, Qt::Key_Escape);
+                QTRY_COMPARE(QGuiApplication::focusWindow(), static_cast<QWindow *>(main));
+                QTest::keyClick(QGuiApplication::focusWindow(), Qt::Key_Escape);
                 QTRY_VERIFY(!dialog->property("visible").toBool());
+                QVERIFY(panel->isVisible() && panel->property("panelPinned").toBool());
                 app.activate("portal");
             }
             auto *control = fromPortal ? panelSwitch : workspaceSwitch;
             auto *owner = fromPortal ? panel : main;
             QVERIFY(control->isVisible() && control->isEnabled());
             control->forceActiveFocus(); QTRY_VERIFY(control->hasActiveFocus());
-            QTest::keyClick(owner, Qt::Key_Space); // Exercise the shipping onToggled handler, not a property write.
+            QTest::keyClick(owner, Qt::Key_Space); // Exercise the visible checkbox, not a settings-file write.
             const bool enabled = launch != 0;
             QTRY_COMPARE(workspaceSwitch->property("checked").toBool(), enabled);
             QTRY_COMPARE(panelSwitch->property("checked").toBool(), enabled);

@@ -4,6 +4,7 @@
 #include "desk/DeskDragSource.h"
 #include "desk/FactoryFile.h"
 #include "desk/PortalPopupGate.h"
+#include "desk/PortalPlacement.h"
 #include "extensions/ExtensionHost.h"
 #include "input/AttachmentDrop.h"
 #include "input/LocalPreviewImage.h"
@@ -277,6 +278,7 @@ void DeskTest::initTestCase()
     qmlRegisterType<DeskDragSource>("Gxde.Native", 1, 0, "DeskDragSource");
     qmlRegisterType<LocalPreviewImage>("Gxde.Native", 1, 0, "LocalPreviewImage");
     qmlRegisterType<PortalPopupGate>("Gxde.Native", 1, 0, "PortalPopupGate");
+    qmlRegisterType<PortalPlacement>("Gxde.Native", 1, 0, "PortalPlacement");
 }
 
 void DeskTest::init()

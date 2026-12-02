@@ -1,0 +1,909 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
+<TS version="2.1" language="en" sourcelanguage="zh_CN">
+    <context>
+        <name>AboutDialog</name>
+        <message>
+            <source>关于 GXDE AIOS</source>
+            <translation>About GXDE AIOS</translation>
+        </message>
+        <message>
+            <source>应用版本：%1</source>
+            <translation>Application release: %1</translation>
+        </message>
+        <message>
+            <source>Qt 运行时：%1</source>
+            <translation>Qt runtime: %1</translation>
+        </message>
+        <message>
+            <source>DSH 运行时：未知（已连接；ready 元数据未提供版本）</source>
+            <translation>DSH runtime: Unknown (connected; ready metadata does not report a release)</translation>
+        </message>
+        <message>
+            <source>DSH 运行时：未知（未连接）</source>
+            <translation>DSH runtime: Unknown (not connected)</translation>
+        </message>
+        <message>
+            <source>扩展桥接版本：%1</source>
+            <translation>Extension bridge release: %1</translation>
+        </message>
+        <message>
+            <source>扩展桥接版本：未知（未取得发布版本）</source>
+            <translation>Extension bridge release: Unknown (no release received)</translation>
+        </message>
+        <message>
+            <source>应用版本来自此构建的 CMake PROJECT_VERSION；Qt 来自当前运行库。桥接版本仅取自已认证宿主的 contributions.bridge，不是协议版本。</source>
+            <translation>The application release comes from this build’s CMake PROJECT_VERSION; Qt is the loaded runtime. The bridge release comes only from the authenticated host’s contributions.bridge, not its protocol number.</translation>
+        </message>
+        <message>
+            <source>许可证</source>
+            <translation>License</translation>
+        </message>
+        <message>
+            <source>当前原生壳许可证：未声明（本源码树没有 LICENSE/COPYING）。</source>
+            <translation>Native shell license: Not declared (this source tree has no LICENSE/COPYING).</translation>
+        </message>
+        <message>
+            <source>当前原生壳源码仓库：未配置（本检出没有远程地址）。</source>
+            <translation>Native shell source repository: Not configured (this checkout has no remote URL).</translation>
+        </message>
+        <message>
+            <source>旧版参考：gxde-ai-see；GXDE OS Team；GPL-3.0-or-later。依据：上游 src/ui/aboutdialog.cpp 与 LICENSE。此许可与仓库不代表当前原生壳。</source>
+            <translation>Legacy reference: gxde-ai-see, GXDE OS Team, GPL-3.0-or-later. Sources: upstream src/ui/aboutdialog.cpp and LICENSE. That license and repository do not describe this native shell.</translation>
+        </message>
+        <message>
+            <source>旧版参考源码：github.com/GXDE-OS/gxde-ai-see</source>
+            <translation>Legacy reference source: github.com/GXDE-OS/gxde-ai-see</translation>
+        </message>
+        <message>
+            <source>翻译范围：关于、工作台核心导航和输入、桌面集成控制。尚未完整翻译：暂存与内容工厂、待办、模型/远程主机返回内容、扩展提供的内容、深层业务对话框和部分状态/错误。缺少非中文地区或语言翻译时回退英文；中文保持中文。</source>
+            <translation>Translation coverage: About, core workspace navigation and input, and desktop integration controls. Not fully translated: staging and content factory, to-do, model/remote-host output, extension content, deeper feature dialogs, and some status/error messages. Missing non-Chinese regional or language translations fall back to English; Chinese stays Chinese.</translation>
+        </message>
+        <message>
+            <source>关闭</source>
+            <translation>Close</translation>
+        </message>
+    </context>
+    <context>
+        <name>Main</name>
+        <message>
+            <source>登录后保持桌面工作台运行</source>
+            <translation>Keep the desktop workspace running after login</translation>
+        </message>
+        <message>
+            <source>仅管理当前用户的桌面工作台，不启动或停止 DSH。</source>
+            <translation>Manages only the current user's desktop workspace; does not start or stop DSH.</translation>
+        </message>
+        <message>
+            <source>GXDE AIOS · 桌面工作台</source>
+            <translation>GXDE AIOS · Desktop workspace</translation>
+        </message>
+        <message>
+            <source>桌面工作台</source>
+            <translation>Desktop workspace</translation>
+        </message>
+        <message>
+            <source>外观</source>
+            <translation>Appearance</translation>
+        </message>
+        <message>
+            <source>关于</source>
+            <translation>About</translation>
+        </message>
+        <message>
+            <source>DSH 已连接</source>
+            <translation>DSH connected</translation>
+        </message>
+        <message>
+            <source>连接 DSH</source>
+            <translation>Connect DSH</translation>
+        </message>
+        <message>
+            <source>远控在线</source>
+            <translation>Remote online</translation>
+        </message>
+        <message>
+            <source>远控离线</source>
+            <translation>Remote offline</translation>
+        </message>
+        <message>
+            <source>远控</source>
+            <translation>Remote</translation>
+        </message>
+        <message>
+            <source>旧版聊天归档</source>
+            <translation>Legacy chat archive</translation>
+        </message>
+        <message>
+            <source>传送门</source>
+            <translation>Portal</translation>
+        </message>
+        <message>
+            <source>待办</source>
+            <translation>To-do</translation>
+        </message>
+        <message>
+            <source>扩展</source>
+            <translation>Extensions</translation>
+        </message>
+        <message>
+            <source>工作台设置</source>
+            <translation>Workspace settings</translation>
+        </message>
+        <message>
+            <source>引擎连接</source>
+            <translation>Engine connection</translation>
+        </message>
+        <message>
+            <source>远程设备</source>
+            <translation>Remote devices</translation>
+        </message>
+        <message>
+            <source>社区扩展</source>
+            <translation>Community extensions</translation>
+        </message>
+        <message>
+            <source>模型请求</source>
+            <translation>Model requests</translation>
+        </message>
+        <message>
+            <source>连接到 DSH</source>
+            <translation>Connect to DSH</translation>
+        </message>
+        <message>
+            <source>启动 dsh web 后，在这里粘贴它输出的完整启动链接。凭据只保存在内存中。</source>
+            <translation>Start dsh web and paste its complete launch URL here. Credentials are kept in memory only.</translation>
+        </message>
+        <message>
+            <source>DSH 启动链接</source>
+            <translation>DSH launch URL</translation>
+        </message>
+        <message>
+            <source>连接</source>
+            <translation>Connect</translation>
+        </message>
+        <message>
+            <source>断开</source>
+            <translation>Disconnect</translation>
+        </message>
+        <message>
+            <source>桌面管理的本机引擎</source>
+            <translation>Desktop-managed local engine</translation>
+        </message>
+        <message>
+            <source>启动本机引擎</source>
+            <translation>Start local engine</translation>
+        </message>
+        <message>
+            <source>重启本机引擎</source>
+            <translation>Restart local engine</translation>
+        </message>
+        <message>
+            <source>停止本机引擎</source>
+            <translation>Stop local engine</translation>
+        </message>
+        <message>
+            <source>粘贴链接只建立连接，不授予进程控制权。重启会中断运行中的工作，不会撤销已完成的工具操作或重发提示。</source>
+            <translation>Pasting a URL only connects; it does not grant process control. Restarting interrupts active work, but does not undo completed tool actions or resend prompts.</translation>
+        </message>
+        <message>
+            <source>桌面集成</source>
+            <translation>Desktop integration</translation>
+        </message>
+        <message>
+            <source>全屏时隐藏传送门</source>
+            <translation>Hide Portal in fullscreen</translation>
+        </message>
+        <message>
+            <source>退出全屏后，仅在面板已固定或暂存区有内容时恢复。</source>
+            <translation>After leaving fullscreen, restore only if the panel is pinned or the staging area contains items.</translation>
+        </message>
+        <message>
+            <source>自动弹出偏好未能保存。</source>
+            <translation>Could not save the automatic popup preference.</translation>
+        </message>
+        <message>
+            <source>全屏隐藏偏好未能保存。</source>
+            <translation>Could not save the fullscreen hiding preference.</translation>
+        </message>
+        <message>
+            <source>选择旧 config.ini</source>
+            <translation>Choose legacy config.ini</translation>
+        </message>
+        <message>
+            <source>预览旧版桌面偏好；仅在逐项选择并确认后写入。</source>
+            <translation>Preview legacy desktop preferences; nothing is written until you select entries and confirm.</translation>
+        </message>
+        <message>
+            <source>系统托盘可用</source>
+            <translation>System tray available</translation>
+        </message>
+        <message>
+            <source>无系统托盘，可用命令行唤醒工作台、传送门和待办窗</source>
+            <translation>No system tray; use the command line to open the workspace, Portal, or to-do window.</translation>
+        </message>
+        <message>
+            <source>目标会话已变化，未加入其他草稿；原件仍在暂存区。</source>
+            <translation>The target conversation changed. Nothing was added to another draft; originals remain in staging.</translation>
+        </message>
+        <message>
+            <source>在系统浏览器中打开？</source>
+            <translation>Open in the system browser?</translation>
+        </message>
+        <message>
+            <source>无法打开此地址；只允许 HTTP 或 HTTPS</source>
+            <translation>Cannot open this address; only HTTP or HTTPS is allowed.</translation>
+        </message>
+    </context>
+    <context>
+        <name>PortalAutoPopupSwitch</name>
+        <message>
+            <source>拖动时自动弹出传送门</source>
+            <translation>Show Portal automatically while dragging</translation>
+        </message>
+        <message>
+            <source>仅控制拖动时的自动弹出。关闭后仍可手动打开传送门，已暂存内容不受影响。</source>
+            <translation>Controls automatic popup while dragging only. You can still open Portal manually when disabled; staged items are unchanged.</translation>
+        </message>
+    </context>
+    <context>
+        <name>PortalWindow</name>
+        <message>
+            <source>传送门</source>
+            <translation>Portal</translation>
+        </message>
+        <message>
+            <source>待办</source>
+            <translation>To-do</translation>
+        </message>
+        <message>
+            <source>粘贴</source>
+            <translation>Paste</translation>
+        </message>
+        <message>
+            <source>添加文本</source>
+            <translation>Add text</translation>
+        </message>
+        <message>
+            <source>关闭</source>
+            <translation>Close</translation>
+        </message>
+        <message>
+            <source>打开独立待办窗口</source>
+            <translation>Open the separate to-do window</translation>
+        </message>
+        <message>
+            <source>粘贴原始图片、文件或文本</source>
+            <translation>Paste original images, files, or text</translation>
+        </message>
+        <message>
+            <source>隐藏传送门</source>
+            <translation>Hide Portal</translation>
+        </message>
+        <message>
+            <source>暂存区保存在本机</source>
+            <translation>Staged items are stored locally</translation>
+        </message>
+        <message>
+            <source>DSH 未连接：仅在本机暂存，未发送。</source>
+            <translation>DSH is not connected: staged locally only, not sent.</translation>
+        </message>
+        <message>
+            <source>拖动时弹出</source>
+            <translation>Show while dragging</translation>
+        </message>
+        <message>
+            <source>自动弹出偏好未能保存。</source>
+            <translation>Could not save the automatic popup preference.</translation>
+        </message>
+        <message>
+            <source>固定面板</source>
+            <translation>Pin panel</translation>
+        </message>
+        <message>
+            <source>固定传送门面板</source>
+            <translation>Pin the Portal panel</translation>
+        </message>
+        <message>
+            <source>退出全屏时即使暂存区为空也恢复此面板；不固定暂存项。</source>
+            <translation>Restore this panel after fullscreen even when staging is empty; this does not pin staged items.</translation>
+        </message>
+        <message>
+            <source>分词预览</source>
+            <translation>Word selection preview</translation>
+        </message>
+        <message>
+            <source>复制选文</source>
+            <translation>Copy selection</translation>
+        </message>
+        <message>
+            <source>复制结果</source>
+            <translation>Copy result</translation>
+        </message>
+    </context>
+    <context>
+        <name>ChatAppearanceDialog</name>
+        <message>
+            <source>聊天外观</source>
+            <translation>Chat appearance</translation>
+        </message>
+        <message>
+            <source>聊天窗口配色</source>
+            <translation>Chat window colors</translation>
+        </message>
+        <message>
+            <source>跟随系统</source>
+            <translation>Follow system</translation>
+        </message>
+        <message>
+            <source>浅色</source>
+            <translation>Light</translation>
+        </message>
+        <message>
+            <source>深色</source>
+            <translation>Dark</translation>
+        </message>
+        <message>
+            <source>减少会话切换动画</source>
+            <translation>Reduce conversation-switching animation</translation>
+        </message>
+        <message>
+            <source>使用系统背景材质</source>
+            <translation>Use system background material</translation>
+        </message>
+        <message>
+            <source>完成</source>
+            <translation>Done</translation>
+        </message>
+    </context>
+    <context>
+        <name>ChatNavigation</name>
+        <message>
+            <source>未分组</source>
+            <translation>Ungrouped</translation>
+        </message>
+        <message>
+            <source>会话</source>
+            <translation>Conversations</translation>
+        </message>
+        <message>
+            <source>完成</source>
+            <translation>Done</translation>
+        </message>
+        <message>
+            <source>多选</source>
+            <translation>Select multiple</translation>
+        </message>
+        <message>
+            <source>新建会话</source>
+            <translation>New conversation</translation>
+        </message>
+        <message>
+            <source>搜索会话或工作目录</source>
+            <translation>Search conversations or working directories</translation>
+        </message>
+        <message>
+            <source>所有工作区</source>
+            <translation>All workspaces</translation>
+        </message>
+        <message>
+            <source>工作区筛选</source>
+            <translation>Workspace filter</translation>
+        </message>
+        <message>
+            <source>工作区操作</source>
+            <translation>Workspace actions</translation>
+        </message>
+        <message>
+            <source>新建工作区…</source>
+            <translation>New workspace…</translation>
+        </message>
+        <message>
+            <source>重命名工作区…</source>
+            <translation>Rename workspace…</translation>
+        </message>
+        <message>
+            <source>删除工作区…</source>
+            <translation>Delete workspace…</translation>
+        </message>
+        <message>
+            <source>显示已归档会话</source>
+            <translation>Show archived conversations</translation>
+        </message>
+        <message>
+            <source>已选择 %1 项</source>
+            <translation>%1 selected</translation>
+        </message>
+        <message>
+            <source>清除</source>
+            <translation>Clear</translation>
+        </message>
+        <message>
+            <source>删除</source>
+            <translation>Delete</translation>
+        </message>
+        <message>
+            <source>会话列表空白投递区</source>
+            <translation>Empty conversation-list drop area</translation>
+        </message>
+        <message>
+            <source>拖入图文只新建一个 Chat 会话并保存草稿；不会发送。</source>
+            <translation>Dropping text or images creates one Chat conversation and saves a draft; it does not send.</translation>
+        </message>
+        <message>
+            <source>打开会话：%1</source>
+            <translation>Open conversation: %1</translation>
+        </message>
+        <message>
+            <source>选择会话 %1</source>
+            <translation>Select conversation %1</translation>
+        </message>
+        <message>
+            <source>未命名会话</source>
+            <translation>Untitled conversation</translation>
+        </message>
+        <message>
+            <source>正在运行…</source>
+            <translation>Running…</translation>
+        </message>
+        <message>
+            <source>会话操作</source>
+            <translation>Conversation actions</translation>
+        </message>
+        <message>
+            <source>重命名…</source>
+            <translation>Rename…</translation>
+        </message>
+        <message>
+            <source>创建分支</source>
+            <translation>Create branch</translation>
+        </message>
+        <message>
+            <source>删除…</source>
+            <translation>Delete…</translation>
+        </message>
+        <message>
+            <source>没有匹配的会话</source>
+            <translation>No matching conversations</translation>
+        </message>
+        <message>
+            <source>还没有会话
+点击 + 开始</source>
+            <translation>No conversations yet
+Click + to start</translation>
+        </message>
+        <message>
+            <source>连接主机后查看会话</source>
+            <translation>Connect to a host to view conversations</translation>
+        </message>
+    </context>
+    <context>
+        <name>ChatWorkspace</name>
+        <message>
+            <source>此通知已过期：原审批已处理、已移除或连接已改变。未跳转到其他请求，也未提交任何决定。</source>
+            <translation>This notification has expired: its approval was handled, removed, or belongs to a different connection. No other request was opened and no decision was submitted.</translation>
+        </message>
+        <message>
+            <source>创建结果的连接或目标已改变；图文仍在本机，不会投到其他会话。</source>
+            <translation>The connection or destination changed while creating the conversation; text and images remain local and will not be added to another conversation.</translation>
+        </message>
+        <message>
+            <source>新会话已不可用；图文仍在本机。</source>
+            <translation>The new conversation is no longer available; text and images remain local.</translation>
+        </message>
+        <message>
+            <source>图文已保存在新会话 %1 的草稿中，未改变当前会话，也未发送。</source>
+            <translation>Text and images were saved in the draft for new conversation %1. The current conversation was not changed and nothing was sent.</translation>
+        </message>
+        <message>
+            <source>收起会话</source>
+            <translation>Hide conversations</translation>
+        </message>
+        <message>
+            <source>会话列表</source>
+            <translation>Conversation list</translation>
+        </message>
+        <message>
+            <source>未命名会话</source>
+            <translation>Untitled conversation</translation>
+        </message>
+        <message>
+            <source>Chat / Code 工作区</source>
+            <translation>Chat / Code workspace</translation>
+        </message>
+        <message>
+            <source>当前会话：%1</source>
+            <translation>Current conversation: %1</translation>
+        </message>
+        <message>
+            <source>主机工作目录</source>
+            <translation>Host working directory</translation>
+        </message>
+        <message>
+            <source>已连接</source>
+            <translation>Connected</translation>
+        </message>
+        <message>
+            <source>未连接</source>
+            <translation>Not connected</translation>
+        </message>
+        <message>
+            <source>新建</source>
+            <translation>New</translation>
+        </message>
+        <message>
+            <source>设置</source>
+            <translation>Settings</translation>
+        </message>
+        <message>
+            <source>连接主机后即可发送消息。现有草稿和附件不会自动发送。</source>
+            <translation>Connect to a host to send messages. Existing drafts and attachments are not sent automatically.</translation>
+        </message>
+        <message>
+            <source>刷新连接</source>
+            <translation>Refresh connection</translation>
+        </message>
+        <message>
+            <source>关闭错误提示</source>
+            <translation>Dismiss error</translation>
+        </message>
+        <message>
+            <source>关闭通知提示</source>
+            <translation>Dismiss notification</translation>
+        </message>
+        <message>
+            <source>
+图文保留在本机。请先检查会话列表，再明确恢复到选定会话；不会自动重试创建或发送。</source>
+            <translation>
+Text and images remain local. Check the conversation list, then explicitly restore them to a chosen conversation; creation or sending is never retried automatically.</translation>
+        </message>
+        <message>
+            <source>正在新建会话；图文仅复制到本机，尚未发送。</source>
+            <translation>Creating a conversation; text and images were copied locally only and have not been sent.</translation>
+        </message>
+        <message>
+            <source>恢复到当前会话草稿</source>
+            <translation>Restore to the current conversation draft</translation>
+        </message>
+        <message>
+            <source>GXDE AIOS 标识</source>
+            <translation>GXDE AIOS logo</translation>
+        </message>
+        <message>
+            <source>Code · %1</source>
+            <translation>Code · %1</translation>
+        </message>
+        <message>
+            <source>有什么可以帮你？</source>
+            <translation>How can I help?</translation>
+        </message>
+        <message>
+            <source>在此目录创建会话，或先写草稿。</source>
+            <translation>Create a conversation in this directory, or start with a draft.</translation>
+        </message>
+        <message>
+            <source>先写草稿，或选择已有会话继续。</source>
+            <translation>Start with a draft, or choose an existing conversation.</translation>
+        </message>
+        <message>
+            <source>新建会话</source>
+            <translation>New conversation</translation>
+        </message>
+        <message>
+            <source>连接主机</source>
+            <translation>Connect to a host</translation>
+        </message>
+        <message>
+            <source>新建 Chat / Code 会话</source>
+            <translation>New Chat / Code conversation</translation>
+        </message>
+        <message>
+            <source>重命名会话</source>
+            <translation>Rename conversation</translation>
+        </message>
+        <message>
+            <source>删除会话</source>
+            <translation>Delete conversations</translation>
+        </message>
+        <message>
+            <source>新建工作区</source>
+            <translation>New workspace</translation>
+        </message>
+        <message>
+            <source>重命名工作区</source>
+            <translation>Rename workspace</translation>
+        </message>
+        <message>
+            <source>删除工作区</source>
+            <translation>Delete workspace</translation>
+        </message>
+        <message>
+            <source>编辑消息并创建分支</source>
+            <translation>Edit message and create a branch</translation>
+        </message>
+        <message>
+            <source>重新生成并创建分支</source>
+            <translation>Regenerate and create a branch</translation>
+        </message>
+        <message>
+            <source>编辑排队消息</source>
+            <translation>Edit queued message</translation>
+        </message>
+        <message>
+            <source>将删除 %1 个会话。请确认不再需要其中的消息及草稿；此操作无法在此撤销。</source>
+            <translation>%1 conversations will be deleted. Make sure you no longer need their messages or drafts; this cannot be undone here.</translation>
+        </message>
+        <message>
+            <source>确定删除工作区“%1”？此操作无法在此撤销。</source>
+            <translation>Delete workspace “%1”? This cannot be undone here.</translation>
+        </message>
+        <message>
+            <source>主机将从这条消息之前创建分支，再提交新的请求。原会话历史会保留。</source>
+            <translation>The host will branch before this message, then submit a new request. The original conversation history is preserved.</translation>
+        </message>
+        <message>
+            <source>工作区名称（可留空）</source>
+            <translation>Workspace name (optional)</translation>
+        </message>
+        <message>
+            <source>名称</source>
+            <translation>Name</translation>
+        </message>
+        <message>
+            <source>填写运行 DSH 的主机上的目录，不是本机路径。</source>
+            <translation>Enter a directory on the host running DSH, not a local path.</translation>
+        </message>
+        <message>
+            <source>主机工作目录（可留空）</source>
+            <translation>Host working directory (optional)</translation>
+        </message>
+        <message>
+            <source>主机工作区路径</source>
+            <translation>Host workspace path</translation>
+        </message>
+        <message>
+            <source>编辑消息内容</source>
+            <translation>Edit message content</translation>
+        </message>
+        <message>
+            <source>取消</source>
+            <translation>Cancel</translation>
+        </message>
+        <message>
+            <source>确认删除</source>
+            <translation>Confirm deletion</translation>
+        </message>
+        <message>
+            <source>确认</source>
+            <translation>Confirm</translation>
+        </message>
+        <message>
+            <source>外部链接</source>
+            <translation>External link</translation>
+        </message>
+        <message>
+            <source>链接来自模型内容，尚未打开或加载。确认地址后可复制到浏览器。</source>
+            <translation>This link comes from model content and has not been opened or loaded. Check the address before copying it to a browser.</translation>
+        </message>
+        <message>
+            <source>复制链接</source>
+            <translation>Copy link</translation>
+        </message>
+    </context>
+    <context>
+        <name>ShellHost</name>
+        <message>
+            <source>无法建立应用数据目录</source>
+            <translation>Cannot create the application data directory</translation>
+        </message>
+        <message>
+            <source>无法唤醒现有实例或锁定应用目录</source>
+            <translation>Cannot activate the existing instance or lock the application directory</translation>
+        </message>
+        <message>
+            <source>打开工作区</source>
+            <translation>Open workspace</translation>
+        </message>
+        <message>
+            <source>传送门</source>
+            <translation>Portal</translation>
+        </message>
+        <message>
+            <source>待办</source>
+            <translation>To-do</translation>
+        </message>
+        <message>
+            <source>退出 GXDE AIOS</source>
+            <translation>Quit GXDE AIOS</translation>
+        </message>
+        <message>
+            <source>GXDE AIOS 桌面工作台</source>
+            <translation>GXDE AIOS desktop workspace</translation>
+        </message>
+        <message>
+            <source>显示待办</source>
+            <translation>Show to-do window</translation>
+        </message>
+        <message>
+            <source>新建待办…</source>
+            <translation>New to-do…</translation>
+        </message>
+        <message>
+            <source>隐藏待办</source>
+            <translation>Hide to-do window</translation>
+        </message>
+        <message>
+            <source>退出待办</source>
+            <translation>Close to-do window</translation>
+        </message>
+        <message>
+            <source>GXDE AIOS 待办</source>
+            <translation>GXDE AIOS to-do</translation>
+        </message>
+    </context>
+    <context>
+        <name>QObject</name>
+        <message>
+            <source>GXDE AIOS 桌面工作台</source>
+            <translation>GXDE AIOS desktop workspace</translation>
+        </message>
+        <message>
+            <source>GXDE 原生 AI 工作台。用 dsh web 的启动链接连接；也可设置 GXDE_DSH_LAUNCH_URL。</source>
+            <translation>GXDE native AI workspace. Connect with the launch URL from dsh web, or set GXDE_DSH_LAUNCH_URL.</translation>
+        </message>
+        <message>
+            <source>打开 Chat / Code 工作区（默认）</source>
+            <translation>Open the Chat / Code workspace (default)</translation>
+        </message>
+        <message>
+            <source>打开传送门</source>
+            <translation>Open Portal</translation>
+        </message>
+        <message>
+            <source>打开置顶待办窗</source>
+            <translation>Open the always-on-top to-do window</translation>
+        </message>
+        <message>
+            <source>仅启动桌面集成，等待拖放或唤醒</source>
+            <translation>Start desktop integration only, waiting for drag-and-drop or activation</translation>
+        </message>
+    </context>
+    <context>
+        <name>KeepalivePreferences</name>
+        <message>
+            <source>当前未提供普通用户的 gxde-k9 保活服务或本应用的保活脚本。开关仍会保存；手动启动不受影响。</source>
+            <translation>The current user has no gxde-k9 keepalive service or this application's keepalive script. The preference is still saved; manual launch is unaffected.</translation>
+        </message>
+        <message>
+            <source>保活配置目录必须是当前用户的绝对路径。</source>
+            <translation>The keepalive configuration directory must be an absolute path for the current user.</translation>
+        </message>
+        <message>
+            <source>保活配置目录不安全：需要当前用户所有、非符号链接且其他用户不可写的目录。</source>
+            <translation>Unsafe keepalive configuration directory: it must belong to the current user, contain no symbolic links, and not be writable by other users.</translation>
+        </message>
+        <message>
+            <source>无法写入保活配置目录。</source>
+            <translation>Cannot write to the keepalive configuration directory.</translation>
+        </message>
+        <message>
+            <source>无法建立私有保活配置目录。</source>
+            <translation>Cannot create a private keepalive configuration directory.</translation>
+        </message>
+        <message>
+            <source>保活配置目录必须仅允许当前用户访问。</source>
+            <translation>The keepalive configuration directory must be accessible only to the current user.</translation>
+        </message>
+        <message>
+            <source>无法修改保活标记：它不是当前用户的私有普通文件。</source>
+            <translation>Cannot change the keepalive marker: it is not a private regular file belonging to the current user.</translation>
+        </message>
+        <message>
+            <source>无法移除保活禁用标记；保活仍然关闭。</source>
+            <translation>Cannot remove the keepalive-disable marker; keepalive remains disabled.</translation>
+        </message>
+        <message>
+            <source>无法安全写入保活禁用标记。</source>
+            <translation>Cannot safely write the keepalive-disable marker.</translation>
+        </message>
+        <message>
+            <source>无法保存保活禁用标记；请重试后再退出。</source>
+            <translation>Cannot save the keepalive-disable marker; please retry before quitting.</translation>
+        </message>
+    </context>
+    <context>
+        <name>ChatComposer</name>
+        <message>
+            <source>输入消息，或拖入文件 / 粘贴图片…</source>
+            <translation>Type a message, drop files, or paste images…</translation>
+        </message>
+        <message>
+            <source>先写下想法；连接后创建会话再发送…</source>
+            <translation>Start with a draft; connect and create a conversation to send…</translation>
+        </message>
+        <message>
+            <source>消息草稿</source>
+            <translation>Message draft</translation>
+        </message>
+        <message>
+            <source>只有明确发送才会把草稿交给所选会话的模型。</source>
+            <translation>The draft reaches the selected conversation's model only when you explicitly send it.</translation>
+        </message>
+        <message>
+            <source>添加文件</source>
+            <translation>Add files</translation>
+        </message>
+        <message>
+            <source>粘贴</source>
+            <translation>Paste</translation>
+        </message>
+        <message>
+            <source>保留剪贴板中的原始图片、文件或文字</source>
+            <translation>Preserve the original images, files, or text from the clipboard</translation>
+        </message>
+        <message>
+            <source>排队发送</source>
+            <translation>Queue</translation>
+        </message>
+        <message>
+            <source>引导当前任务</source>
+            <translation>Steer current task</translation>
+        </message>
+        <message>
+            <source>发送模式</source>
+            <translation>Send mode</translation>
+        </message>
+        <message>
+            <source>Ctrl+Enter 发送 · Enter 换行</source>
+            <translation>Ctrl+Enter to send · Enter for a new line</translation>
+        </message>
+        <message>
+            <source>停止</source>
+            <translation>Stop</translation>
+        </message>
+        <message>
+            <source>发送中…</source>
+            <translation>Sending…</translation>
+        </message>
+        <message>
+            <source>创建会话</source>
+            <translation>Create conversation</translation>
+        </message>
+        <message>
+            <source>加入队列</source>
+            <translation>Add to queue</translation>
+        </message>
+        <message>
+            <source>发送</source>
+            <translation>Send</translation>
+        </message>
+        <message>
+            <source>目前仅保存在本机。点击发送，才会把原件（可能含元数据）和文字交给当前会话的模型。</source>
+            <translation>Stored locally only. Sending passes the originals (which may contain metadata) and text to the current conversation's model.</translation>
+        </message>
+        <message>
+            <source>目前仅保存在本机。点击发送才会向当前会话提交：图片按原件发送；普通文件按各项标注发送正文或引用。只有单独授权的文件才上传原件。</source>
+            <translation>Stored locally only until you send to the current conversation. Images are sent as originals; other files are sent as text or references as indicated. Original files are uploaded only when separately authorized.</translation>
+        </message>
+        <message>
+            <source>正在提交到所选会话；主机接收入队不等于模型已收到原件。</source>
+            <translation>Submitting to the selected conversation; host queue acceptance does not mean the model has received the originals.</translation>
+        </message>
+        <message>
+            <source>当前未连接。你可以继续编辑草稿，恢复连接后手动发送。</source>
+            <translation>Not connected. You can keep editing the draft and send it manually after reconnecting.</translation>
+        </message>
+        <message>
+            <source>正在同步会话，暂不能发送。</source>
+            <translation>Synchronizing the conversation; sending is temporarily unavailable.</translation>
+        </message>
+        <message>
+            <source>将失败的图文恢复到此草稿</source>
+            <translation>Restore failed text and images to this draft</translation>
+        </message>
+        <message>
+            <source>草稿附件预览</source>
+            <translation>Draft attachment preview</translation>
+        </message>
+    </context>
+</TS>

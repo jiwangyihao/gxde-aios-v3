@@ -10,10 +10,12 @@ bool AppEnvironment::load() {
     qml.setInitialProperties({{"appTransport", QVariant::fromValue(&transport)}, {"appEngine", QVariant::fromValue(&chat)},
         {"appOwnedEngine", QVariant::fromValue(&ownedEngine)},
         {"appModelRequestSettings", QVariant::fromValue(&modelRequestSettings)},
+        {"appAbout", QVariant::fromValue(&about)},
         {"appApprovalNotices", QVariant::fromValue(&approvalNotices)},
         {"appRemote", QVariant::fromValue(&remote)}, {"appDesk", QVariant::fromValue(&desk)},
         {"appHistory", QVariant::fromValue(&history)},
         {"appPanelPreferences", QVariant::fromValue(&panelPreferences)},
+        {"appKeepalivePreferences", QVariant::fromValue(&keepalive)},
         {"appPreferenceMigration", QVariant::fromValue(&preferenceMigration)},
         {"appPlatform", QVariant::fromValue(&platform)}, {"appExtensions", QVariant::fromValue(&extensions)},
         {"appHost", QVariant::fromValue(&m_host)}});

@@ -71,7 +71,8 @@ public:
             menu->addAction(label, this, [this, intent] { emit activated(intent); });
         };
         action(tr("打开工作区"), "chat"); action(tr("传送门"), "portal"); action(tr("待办"), "todo");
-        menu->addSeparator(); menu->addAction(tr("退出 GXDE AIOS"), qApp, &QCoreApplication::quit);
+        menu->addSeparator();
+        menu->addAction(tr("退出 GXDE AIOS"), this, &ShellHost::quitRequested);
         tray = std::make_unique<QSystemTrayIcon>(QApplication::windowIcon());
         tray->setToolTip(tr("GXDE AIOS 桌面工作台")); tray->setContextMenu(menu.get());
         connect(tray.get(), &QSystemTrayIcon::activated, this, [this](auto reason) {

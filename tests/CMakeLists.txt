@@ -1,10 +1,11 @@
-set(native_tests transport engine notifiedapproval remote desk extensions chatview directdrop dragpreview legacy_ini todo_preference model_request_settings)
+set(native_tests transport engine notifiedapproval remote desk extensions chatview directdrop dragpreview legacy_ini todo_preference model_request_settings keepalive)
 foreach(name IN LISTS native_tests)
     add_executable(tst_${name} tst_${name}.cpp)
     target_link_libraries(tst_${name} PRIVATE gxde_desktop_core Qt6::Test)
     target_compile_definitions(tst_${name} PRIVATE GXDE_CONTRACTS_DIR="${GXDE_CONTRACTS_DIR}")
     add_test(NAME ${name} COMMAND tst_${name})
 endforeach()
+include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/DesktopAboutTests.cmake")
 add_executable(tst_shell tst_shell.cpp)
 target_link_libraries(tst_shell PRIVATE gxde_app Qt6::Test)
 add_test(NAME shell COMMAND tst_shell)
@@ -44,6 +45,25 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         "${CMAKE_CURRENT_SOURCE_DIR}/portal_popup_x11.py" --app $<TARGET_FILE:gxde-aios-desktop>
         --source $<TARGET_FILE:portal_drag_source> --artifacts "${CMAKE_BINARY_DIR}/artifacts/portal-auto-popup")
     set_tests_properties(portal_auto_popup_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 115)
+    add_test(NAME portal_geometry_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/d1/portal_geometry_x11.py" --app $<TARGET_FILE:gxde-aios-desktop>
+        --artifacts "${CMAKE_BINARY_DIR}/artifacts/portal-geometry")
+    set_tests_properties(portal_geometry_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 65)
+
+    add_executable(keepalive_preference_driver keepalive_preference_driver.cpp)
+    target_link_libraries(keepalive_preference_driver PRIVATE gxde_desktop_core)
+    set(keepalive_test_hook "${CMAKE_CURRENT_BINARY_DIR}/keepalive-test-$<CONFIG>.slimy")
+    add_custom_command(OUTPUT "${keepalive_test_hook}"
+        COMMAND "${CMAKE_COMMAND}" "-Ddesktop_executable=$<TARGET_FILE:gxde-aios-desktop>" "-Ddesktop_hook=${keepalive_test_hook}"
+            -P "${CMAKE_SOURCE_DIR}/cmake/ConfigureKeepaliveHook.cmake"
+        DEPENDS gxde-aios-desktop "${CMAKE_SOURCE_DIR}/cmake/ConfigureKeepaliveHook.cmake"
+            "${CMAKE_SOURCE_DIR}/data/gxde-k9/slimy/gxde-aios-desktop.slimy.in" VERBATIM)
+    add_custom_target(keepalive_hook_fixture DEPENDS "${keepalive_test_hook}")
+    add_dependencies(keepalive_preference_driver keepalive_hook_fixture)
+    add_test(NAME keepalive_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B "${CMAKE_CURRENT_SOURCE_DIR}/keepalive_x11.py"
+        --app $<TARGET_FILE:gxde-aios-desktop> --hook "${keepalive_test_hook}" --preferences $<TARGET_FILE:keepalive_preference_driver>
+        --artifacts "${CMAKE_BINARY_DIR}/artifacts/keepalive")
+    set_tests_properties(keepalive_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 65)
 
     # This opt-in integration uses a real XEmbed frontend, never a simulated tray menu.
     find_program(GXDE_TEST_STALONETRAY NAMES stalonetray DOC "XEmbed frontend for the isolated installed-entrypoint test")

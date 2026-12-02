@@ -11,6 +11,7 @@ add_library(gxde_desktop_core STATIC
     preferences/PanelPreferences.h preferences/PanelPreferences.cpp
     preferences/PreferenceMigration.h preferences/PreferenceMigration.cpp
     preferences/ModelRequestSettings.cpp preferences/ModelRequestSettings.h
+    preferences/KeepalivePreferences.cpp preferences/KeepalivePreferences.h
     input/AttachmentDrop.cpp input/AttachmentDrop.h
     input/ChatFilePicker.cpp input/ChatFilePicker.h
     input/SelectedFilePolicy.cpp input/SelectedFilePolicy.h
@@ -29,6 +30,7 @@ add_library(gxde_desktop_core STATIC
     desk/DeskStore.cpp desk/DeskStore.h desk/DeskDragSource.cpp desk/DeskDragSource.h
     desk/FactoryFile.cpp desk/FactoryFile.h
     desk/PortalPopupGate.cpp desk/PortalPopupGate.h
+    desk/PortalPlacement.cpp desk/PortalPlacement.h
     desk/TodoWindowPlacement.cpp desk/TodoWindowPlacement.h
     remote/RemoteController.cpp remote/RemoteController.h
     remote/RemoteProtocol.cpp remote/RemoteProtocol.h remote/RemoteQrCode.cpp remote/RemoteQrCode.h

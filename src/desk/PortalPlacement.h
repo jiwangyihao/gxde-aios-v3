@@ -1,0 +1,47 @@
+#pragma once
+
+#include <QPointer>
+#include <QRect>
+#include <QTimer>
+#include <QWindow>
+
+class QScreen;
+
+// Local manual-window placement only. The presenter still owns visibility,
+// native overlay lifetime and the existing panel/manualSize preference.
+class PortalPlacement : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(bool positionSupported READ positionSupported CONSTANT)
+public:
+    explicit PortalPlacement(QObject *parent = nullptr);
+    bool positionSupported() const;
+    // After manual flags/size have been restored, before show().
+    Q_INVOKABLE void beginManual(QWindow *window);
+    // Before hide() or reconfiguring the window as an automatic overlay.
+    Q_INVOKABLE void endManual();
+
+signals:
+    void manualSizeAccepted(const QSize &logicalSize);
+
+protected:
+    bool eventFilter(QObject *object, QEvent *event) override;
+
+private:
+    void watchScreen(QScreen *screen);
+    void scheduleFit();
+    void fit();
+    void settle();
+    void remember(bool closing = false);
+    bool normal() const;
+
+    QPointer<QWindow> m_window;
+    QPointer<QScreen> m_screen;
+    QTimer m_settle;
+    QSize m_size;
+    QPoint m_offset;
+    QRect m_requested;
+    bool m_hasOffset = false;
+    bool m_requestedPosition = false;
+    bool m_postExpose = false;
+    bool m_fitPending = false;
+};

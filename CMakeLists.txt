@@ -26,6 +26,7 @@ add_subdirectory(qml)
 add_library(gxde_app STATIC app/AppEnvironment.cpp app/AppEnvironment.h)
 target_include_directories(gxde_app PUBLIC app)
 target_link_libraries(gxde_app PUBLIC gxde_desktop_core gxde_nativeplugin gxde_uiplugin)
+include(cmake/DesktopAbout.cmake)
 qt_add_executable(gxde-aios-desktop WIN32 MACOSX_BUNDLE app/main.cpp)
 get_target_property(qt_library_type Qt6::Core TYPE)
 if(qt_library_type STREQUAL "SHARED_LIBRARY")
@@ -38,6 +39,12 @@ install(TARGETS gxde-aios-desktop
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}" COMPONENT Desktop
     BUNDLE DESTINATION . COMPONENT Desktop)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(GXDE_K9_SLIMY_DIR "/usr/share/gxde-k9/slimy" CACHE PATH "User hook directory scanned by GXDE k9")
+    set(desktop_executable "${CMAKE_INSTALL_FULL_BINDIR}/gxde-aios-desktop")
+    set(desktop_hook "${CMAKE_CURRENT_BINARY_DIR}/gxde-aios-desktop.slimy")
+    include(cmake/ConfigureKeepaliveHook.cmake)
+    target_compile_definitions(gxde_desktop_core PRIVATE GXDE_K9_HOOK_PATH="${GXDE_K9_SLIMY_DIR}/gxde-aios-desktop.slimy")
+    install(PROGRAMS "${desktop_hook}" DESTINATION "${GXDE_K9_SLIMY_DIR}" COMPONENT DesktopK9)
     install(FILES app/gxde-aios-portal.desktop app/gxde-aios-todo.desktop
         DESTINATION "${CMAKE_INSTALL_DATADIR}/applications" COMPONENT Desktop)
     install(FILES app/gxde-aios-portal.svg app/gxde-aios-todo.svg
