@@ -1,0 +1,26 @@
+{
+  "name": "gxde-aios-contracts",
+  "version": 1,
+  "pins": {
+    "dsh": "0.2.2-rc.1",
+    "cordis": "4.1.0",
+    "dshGo": "04aab0ac3010f69118dc5e4fcdb83ea30426a253",
+    "pluginKit": "0.1.0",
+    "dshGoBridge": "0.4.0",
+    "bridgeProtocol": 1,
+    "dsHarnessRemote": "0.6.9",
+    "computerUseRegistry": "0.1.6-alpha.1"
+  },
+  "parts": {
+    "platformInclude": "include/gxde_platform",
+    "desktopSafetyTypes": "desktop-safety/safety.d.ts",
+    "desktopSafetyExamples": "desktop-safety/states.json",
+    "uiSchema": "ui/schema",
+    "uiFixture": "ui/contributions.json",
+    "qtProjection": "ui/slots.json",
+    "protocol": "protocol",
+    "localArtwork": "mascot",
+    "legacyDesktopPreferences": "migration/legacy-config.json"
+  },
+  "coverage": "COVERAGE_MATRIX.json"
+}

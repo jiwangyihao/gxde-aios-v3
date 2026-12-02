@@ -1,0 +1,26 @@
+[
+  {
+    "version": 1,
+    "state": "idle",
+    "level": null,
+    "expiresAt": null
+  },
+  {
+    "version": 1,
+    "state": "active",
+    "level": "observe",
+    "expiresAt": 1796212800000
+  },
+  {
+    "version": 1,
+    "state": "stopped",
+    "level": null,
+    "expiresAt": null
+  },
+  {
+    "version": 1,
+    "state": "unavailable",
+    "level": null,
+    "expiresAt": null
+  }
+]

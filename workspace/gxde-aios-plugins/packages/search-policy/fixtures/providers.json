@@ -1,0 +1,46 @@
+{
+  "references": [
+    "GXDE-OS/gxde-ai-core@13ed7b77a4e2004c4f246f971c6714e30cc454f0:packages/core/src/tools/web-search-providers.ts:15-18,42-55,108-117",
+    "GXDE-OS/gxde-ai-core@13ed7b77a4e2004c4f246f971c6714e30cc454f0:packages/core/src/tools/web-search-dashscope.ts:76-111,250-263,319-355",
+    "@deepseek-ai/dsh-web@0.2.2-rc.1:lib/types/types.d.ts:14-55,101-115"
+  ],
+  "query": "GXDE search policy release",
+  "exa": {
+    "requestId": "fixture-exa",
+    "results": [
+      { "url": "https://example.org/release", "title": "Release announcement", "highlights": ["The release supports native search providers."] },
+      { "url": "https://example.org/release", "title": "Duplicate" },
+      { "url": "javascript:alert(1)", "title": "Unsafe scheme" },
+      { "url": "https://user:secret@example.org/private", "title": "Credential URL" },
+      { "url": "https://example.net/docs", "title": "Provider documentation", "snippet": "Independent search configuration." }
+    ]
+  },
+  "perplexity": {
+    "id": "fixture-perplexity",
+    "model": "sonar",
+    "choices": [{ "message": { "role": "assistant", "content": "Providers use independent credentials [1]. A release documents them [3]." } }],
+    "citations": ["https://example.net/docs", "javascript:invalid", "https://example.org/release"],
+    "search_results": [
+      { "url": "https://example.org/release", "title": "Release announcement", "snippet": "Native search providers." },
+      { "url": "https://example.net/docs", "title": "Provider documentation", "date": "2026-12-01" }
+    ]
+  },
+  "dashscope": {
+    "type": "response.completed",
+    "response": {
+      "status": "completed",
+      "output": [
+        { "type": "web_search_call", "status": "completed", "action": { "queries": ["GXDE search policy release"], "sources": [{ "url": "https://example.org/release", "title": "Release announcement" }] } },
+        { "type": "message", "content": [{ "type": "output_text", "text": "GXDE supports search providers.", "annotations": [{ "type": "url_citation", "url": "https://example.org/release", "title": "Release announcement", "start_index": 0, "end_index": 30 }] }] }
+      ],
+      "usage": { "x_tools": { "web_search": { "count": 1 } } }
+    }
+  },
+  "nativeResult": {
+    "sources": [
+      { "url": "https://example.org/release", "title": "Release announcement", "snippet": "The release supports native search providers." },
+      { "url": "https://example.net/docs", "title": "Provider documentation", "snippet": "Independent search configuration." }
+    ],
+    "truncated": false
+  }
+}

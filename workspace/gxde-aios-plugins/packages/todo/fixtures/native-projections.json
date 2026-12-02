@@ -1,0 +1,24 @@
+{
+  "initial": {
+    "asOfSeq": 4,
+    "values": {
+      "todos": [
+        { "content": "Review the release checklist", "status": "pending" },
+        { "content": "Package the desktop integration", "status": "in_progress" }
+      ]
+    }
+  },
+  "replacement": {
+    "asOfSeq": 8,
+    "values": {
+      "todos": [
+        { "content": "Package the desktop integration", "status": "completed" },
+        { "content": "Review the release checklist", "status": "completed" }
+      ]
+    }
+  },
+  "nextTurn": {
+    "asOfSeq": 9,
+    "values": { "todos": null }
+  }
+}

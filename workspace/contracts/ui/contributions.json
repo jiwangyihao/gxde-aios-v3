@@ -1,0 +1,74 @@
+{
+  "v": 1,
+  "bridge": "0.4.0",
+  "rev": "ui-test",
+  "limits": {},
+  "plugins": [
+    {
+      "pkg": "gxde-plugin-workspace",
+      "version": "0.1.0",
+      "title": "Workspace",
+      "state": "ok",
+      "native": true,
+      "wants": [],
+      "issues": [],
+      "contributes": {
+        "composer.actions": [
+          {
+            "id": "pick",
+            "label": "Pick",
+            "ready": true
+          }
+        ],
+        "composer.tools": [
+          {
+            "id": "tools",
+            "label": "Tools",
+            "ready": true
+          }
+        ],
+        "composer.strip": [
+          {
+            "id": "status",
+            "ready": true,
+            "text": "Ready"
+          }
+        ],
+        "message.actions": [
+          {
+            "id": "copy",
+            "label": "Copy",
+            "ready": true
+          }
+        ],
+        "session.actions": [
+          {
+            "id": "details",
+            "label": "Details",
+            "ready": true
+          }
+        ],
+        "turn.note": [
+          {
+            "id": "note",
+            "ready": true
+          }
+        ],
+        "panels": [
+          {
+            "id": "workspace",
+            "title": "Workspace",
+            "placement": [
+              "session.tab",
+              "features",
+              "plugin",
+              "chat.panel"
+            ],
+            "ready": true,
+            "live": false
+          }
+        ]
+      }
+    }
+  ]
+}

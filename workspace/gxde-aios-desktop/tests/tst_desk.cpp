@@ -1,0 +1,1591 @@
+#include <QtTest>
+
+#include "desk/DeskStore.h"
+#include "desk/DeskDragSource.h"
+#include "desk/FactoryFile.h"
+#include "desk/PortalPopupGate.h"
+#include "extensions/ExtensionHost.h"
+#include "input/AttachmentDrop.h"
+#include "input/LocalPreviewImage.h"
+
+#include <QApplication>
+#include <QBuffer>
+#include <QColor>
+#include <QCryptographicHash>
+#include <QDir>
+#include <QDragEnterEvent>
+#include <QDragMoveEvent>
+#include <QDropEvent>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QFileInfo>
+#include <QImage>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJSValue>
+#include <QMimeData>
+#include <QNetworkProxy>
+#include <QSemaphore>
+#include <QSettings>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTimer>
+#include <QGuiApplication>
+#include <QPointer>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QtQml/qqml.h>
+
+#include <future>
+#include <memory>
+
+namespace {
+QByteArray originalImage()
+{
+    QImage image(3, 2, QImage::Format_ARGB32);
+    image.fill(QColor(15, 110, 205, 73));
+    image.setPixelColor(1, 1, QColor(240, 5, 77, 190));
+    image.setText(QStringLiteral("Description"), QStringLiteral("原始图片元数据，不应重新编码"));
+    QByteArray bytes;
+    QBuffer buffer(&bytes);
+    buffer.open(QIODevice::WriteOnly);
+    image.save(&buffer, "PNG");
+    return bytes;
+}
+
+QByteArray readFile(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    return file.readAll();
+}
+
+QVariantMap textAttachment(const QString &text)
+{
+    return {{QStringLiteral("text"), text}, {QStringLiteral("mime"), QStringLiteral("text/plain")}};
+}
+
+QVariantMap imageAttachment(const QByteArray &bytes)
+{
+    return {{QStringLiteral("name"), QStringLiteral("原图.png")},
+            {QStringLiteral("mime"), QStringLiteral("image/png")}, {QStringLiteral("data"), bytes}};
+}
+
+QQuickItem *findVisualItem(QQuickItem *root, const QString &name)
+{
+    if (root->objectName() == name)
+        return root;
+    const auto children = root->childItems();
+    for (QQuickItem *child : children) {
+        if (QQuickItem *found = findVisualItem(child, name))
+            return found;
+    }
+    return nullptr;
+}
+}
+
+// Reproduces the native overlay's retained no-focus configuration using Qt windows,
+// while keeping the real Portal, controls, storage and extension host under test.
+class PortalBackendFixture : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool available READ available CONSTANT)
+    Q_PROPERTY(QVariantList windows READ windows CONSTANT)
+    Q_PROPERTY(QString status READ status CONSTANT)
+    Q_PROPERTY(bool fullscreen READ fullscreen CONSTANT)
+    Q_PROPERTY(bool gridRequiresDrag READ gridRequiresDrag CONSTANT)
+    Q_PROPERTY(bool gridActive READ gridActive CONSTANT)
+    Q_PROPERTY(bool gridBusy READ gridBusy CONSTANT)
+    Q_PROPERTY(QString gridStatus READ gridStatus CONSTANT)
+
+public:
+    explicit PortalBackendFixture(bool supported) : m_supported(supported) {}
+    ~PortalBackendFixture() override { releasePortal(); }
+    bool available() const { return m_supported; }
+    bool fullscreen() const { return false; }
+    bool gridRequiresDrag() const { return true; }
+    bool gridActive() const { return false; }
+    bool gridBusy() const { return false; }
+    QString gridStatus() const { return {}; }
+    QVariantList windows() const { return {}; }
+    QString status() const { return m_supported ? QStringLiteral("测试浮层可用") : QStringLiteral("测试浮层不可用"); }
+    Q_INVOKABLE void refreshWindows() {}
+    Q_INVOKABLE bool beginWindowGrid(QWindow *) { return false; }
+    Q_INVOKABLE bool selectGridWindow(const QString &, const QString &) { return false; }
+    Q_INVOKABLE bool cancelWindowGrid() { return true; }
+    Q_INVOKABLE bool showPortal(QWindow *window)
+    {
+        if (!m_supported)
+            return false;
+        if (!m_window) {
+            m_window = window;
+            m_savedFlags = window->flags();
+            // QOffscreenWindow::setVisible activates every type except ToolTip, even a no-focus Tool.
+            // Model W5's nonactivating overlay contract without restoring/staging focus in the test.
+            window->setFlags(Qt::ToolTip | Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus);
+        }
+        window->show();
+        return true;
+    }
+    Q_INVOKABLE void hidePortal()
+    {
+        if (m_window)
+            m_window->hide();
+    }
+    Q_INVOKABLE void releasePortal()
+    {
+        if (m_window) {
+            m_window->hide();
+            m_window->setFlags(m_savedFlags);
+            m_window = nullptr;
+        }
+    }
+
+signals:
+    void dragEntered();
+    void dragEnded();
+
+private:
+    bool m_supported;
+    QPointer<QWindow> m_window;
+    Qt::WindowFlags m_savedFlags;
+};
+
+// Only the native presentation boundary is substituted; admission and timing
+// belong to the production PortalWindow and PortalPopupGate.
+class PortalWindowFixture : public QObject
+{
+public:
+    explicit PortalWindowFixture(const QString &directory)
+        : store(directory + "/desk"), extensions(nullptr, nullptr, directory + "/extensions.ini"),
+          backend(true)
+    {
+        clock.start();
+        QQmlComponent component(&engine, QUrl::fromLocalFile(QFINDTESTDATA("../qml/PortalWindow.qml")));
+        if (component.isReady()) {
+            root.reset(component.createWithInitialProperties({
+                {QStringLiteral("store"), QVariant::fromValue(&store)},
+                {QStringLiteral("platform"), QVariant::fromValue(&backend)},
+                {QStringLiteral("preferredManualSize"), QSize(940, 720)},
+                {QStringLiteral("extensions"), QVariant::fromValue(&extensions)}}));
+        }
+        error = component.errorString();
+        window = qobject_cast<QQuickWindow *>(root.get());
+        if (!window)
+            return;
+        gate = qobject_cast<PortalPopupGate *>(window->property("autoPopup").value<QObject *>());
+        if (!gate)
+            error = QStringLiteral("PortalWindow must expose its production autoPopup gate");
+        connect(window, &QWindow::visibleChanged, this, [this](bool visible) {
+            if (visible)
+                shownAt.append(clock.nsecsElapsed());
+            else
+                m_exposed = false;
+        });
+        window->installEventFilter(this);
+    }
+
+    bool valid() const { return window && gate; }
+    QElapsedTimer clock;
+    QList<qint64> shownAt, mappedAt;
+    DeskStore store;
+    ExtensionHost extensions;
+    PortalBackendFixture backend;
+    QQmlEngine engine;
+    std::unique_ptr<QObject> root;
+    QQuickWindow *window = nullptr;
+    PortalPopupGate *gate = nullptr;
+    QString error;
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (watched == window && event->type() == QEvent::Expose) {
+            const bool exposed = window->isExposed();
+            if (exposed && !m_exposed)
+                mappedAt.append(clock.nsecsElapsed());
+            m_exposed = exposed;
+        }
+        return false;
+    }
+
+private:
+    bool m_exposed = false;
+};
+
+constexpr qint64 popupMinimumNs = 80 * 1000 * 1000;
+// Negative cases leave ample event-loop time for an incorrectly retained 80 ms timer.
+constexpr int cancelledPopupObservationMs = 160;
+
+class DeskTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void initTestCase();
+    void init();
+    void portalOpeningPreservesKeyboardFocus_data();
+    void portalOpeningPreservesKeyboardFocus();
+    void portalHeldDragWaitsForMinimum();
+    void portalReleaseBeforeDelayStaysHidden();
+    void portalCancelledTimerCannotReopenNextDrag();
+    void portalNonemptyDragStaysHidden_data();
+    void portalNonemptyDragStaysHidden();
+    void portalPreferenceIsRereadForNewDrags();
+    void portalDisablingCancelsPendingPopup();
+    void portalManualVisibilitySupersedesPendingPopup_data();
+    void portalManualVisibilitySupersedesPendingPopup();
+    void portalDisablingPreservesRetainedPanel_data();
+    void portalDisablingPreservesRetainedPanel();
+    void multitypePersistenceKeepsOriginals();
+    void duplicateMovesPreserveIdentityAndPin();
+    void w1FileOriginalSurvivesSourceRemoval();
+    void reusedImagePathKeepsBothOriginals();
+    void unavailableOriginalKeepsRecord_data();
+    void unavailableOriginalKeepsRecord();
+    void invalidAndOversizedImagesKeepState();
+    void portalPreviewPreservesSelection();
+    void nativeDropsOverExistingList_data();
+    void nativeDropsOverExistingList();
+    void invalidBatchAndFailedWritesDoNotLoseState();
+    void unreadableManifestIsNotOverwritten();
+    void dragCompletion_data();
+    void dragCompletion();
+    void expiredDragCannotConsumeAnotherAttempt();
+    void renewedItemSurvivesDragCompletion();
+    void internalReorderDoesNotConsume();
+    void deliveredOriginalRemainsReadable();
+    void missingFilesRemainVisibleAndPinned();
+    void factoryDraftsAreLosslessAndAtomic();
+    void localActionsPreserveSource();
+    void emptyBinaryOriginalRoundTrips();
+    void unknownFactoryActionsStayLocal_data();
+    void unknownFactoryActionsStayLocal();
+    void originalExportIsVerifiedAndExclusive();
+    void todosAndWindowStatePersist();
+    void capacityNeverEvictsExistingContent();
+};
+
+void DeskTest::initTestCase()
+{
+    QCoreApplication::setOrganizationName(QStringLiteral("GXDE-Test"));
+    QCoreApplication::setApplicationName(QStringLiteral("desk"));
+    qmlRegisterType<AttachmentDrop>("Gxde.Native", 1, 0, "AttachmentDrop");
+    qmlRegisterType<DeskDragSource>("Gxde.Native", 1, 0, "DeskDragSource");
+    qmlRegisterType<LocalPreviewImage>("Gxde.Native", 1, 0, "LocalPreviewImage");
+    qmlRegisterType<PortalPopupGate>("Gxde.Native", 1, 0, "PortalPopupGate");
+}
+
+void DeskTest::init()
+{
+    QSettings settings;
+    settings.clear();
+    settings.sync();
+    QCOMPARE(settings.status(), QSettings::NoError);
+}
+
+void DeskTest::portalOpeningPreservesKeyboardFocus_data()
+{
+    QTest::addColumn<bool>("supported");
+    QTest::newRow("native-overlay") << true;
+    QTest::newRow("unsupported-overlay") << false;
+}
+
+void DeskTest::portalOpeningPreservesKeyboardFocus()
+{
+    QFETCH(bool, supported);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    DeskStore store(directory.filePath(QStringLiteral("desk")));
+    ExtensionHost extensions(nullptr, nullptr, directory.filePath(QStringLiteral("extensions.ini")));
+    PortalBackendFixture backend(supported);
+    QQmlEngine engine;
+    const QString portalPath = QFINDTESTDATA("../qml/PortalWindow.qml");
+    QVERIFY(!portalPath.isEmpty());
+    QQmlComponent component(&engine, QUrl::fromLocalFile(portalPath));
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> root(component.createWithInitialProperties({
+        {QStringLiteral("store"), QVariant::fromValue(&store)},
+        {QStringLiteral("platform"), QVariant::fromValue(&backend)},
+        {QStringLiteral("preferredManualSize"), QSize(940, 720)},
+        {QStringLiteral("extensions"), QVariant::fromValue(&extensions)}}));
+    QVERIFY2(root, qPrintable(component.errorString()));
+    auto *portal = qobject_cast<QQuickWindow *>(root.get());
+    QVERIFY(portal);
+
+    QQuickWindow foreground;
+    foreground.resize(320, 100);
+    QQmlComponent inputComponent(&engine);
+    inputComponent.setData("import QtQuick\nTextInput { width: 300; height: 60 }", QUrl());
+    std::unique_ptr<QObject> inputObject(inputComponent.create());
+    QVERIFY2(inputObject, qPrintable(inputComponent.errorString()));
+    auto *foregroundInput = qobject_cast<QQuickItem *>(inputObject.get());
+    QVERIFY(foregroundInput);
+    foregroundInput->setParentItem(foreground.contentItem());
+    foreground.show();
+    foreground.requestActivate();
+    QVERIFY(QTest::qWaitForWindowExposed(&foreground));
+    QTRY_COMPARE(QGuiApplication::focusWindow(), static_cast<QWindow *>(&foreground));
+    foregroundInput->forceActiveFocus();
+    QTest::keyClick(QGuiApplication::focusWindow(), Qt::Key_A);
+    QCOMPARE(foregroundInput->property("text").toString(), QStringLiteral("a"));
+
+    emit backend.dragEntered();
+    QTRY_COMPARE(portal->isVisible(), supported);
+    if (supported) {
+        QVERIFY(QTest::qWaitForWindowExposed(portal));
+        QVERIFY(portal->flags().testFlag(Qt::WindowDoesNotAcceptFocus));
+    }
+    QTest::qWait(30);
+    QCOMPARE(QGuiApplication::focusWindow(), static_cast<QWindow *>(&foreground));
+    QTest::keyClick(QGuiApplication::focusWindow(), Qt::Key_B);
+    QCOMPARE(foregroundInput->property("text").toString(), QStringLiteral("ab"));
+    emit backend.dragEnded();
+    QTRY_VERIFY(!portal->isVisible());
+    QCOMPARE(QGuiApplication::focusWindow(), static_cast<QWindow *>(&foreground));
+
+    QVERIFY(QMetaObject::invokeMethod(portal, "openManual"));
+    QVERIFY(QTest::qWaitForWindowExposed(portal));
+    QTRY_COMPARE(QGuiApplication::focusWindow(), static_cast<QWindow *>(portal));
+    QVERIFY(!portal->flags().testFlag(Qt::WindowDoesNotAcceptFocus));
+    auto *addText = portal->findChild<QQuickItem *>(QStringLiteral("deskAddText"));
+    QVERIFY(addText && addText->isVisible() && addText->isEnabled());
+    QTest::mouseClick(portal, Qt::LeftButton, {}, addText->mapToScene(addText->boundingRect().center()).toPoint());
+    auto *draftInput = portal->findChild<QQuickItem *>(QStringLiteral("deskNewText"));
+    QVERIFY(draftInput);
+    QTRY_VERIFY(draftInput->isVisible() && draftInput->hasActiveFocus());
+    QTest::keyClick(QGuiApplication::focusWindow(), Qt::Key_K);
+    QTest::keyClick(QGuiApplication::focusWindow(), Qt::Key_B);
+    QCOMPARE(draftInput->property("text").toString(), QStringLiteral("kb"));
+    QTest::keyClick(portal, Qt::Key_Escape);
+    QTRY_VERIFY(!draftInput->isVisible());
+    QVERIFY(portal->isVisible());
+
+    // Subsequent global drags cannot steal focus or downgrade the open manual window.
+    foreground.requestActivate();
+    QTRY_COMPARE(QGuiApplication::focusWindow(), static_cast<QWindow *>(&foreground));
+    foregroundInput->forceActiveFocus();
+    emit backend.dragEntered();
+    QTest::qWait(30);
+    QVERIFY(portal->isVisible());
+    QVERIFY(!portal->property("automaticOpening").toBool());
+    emit backend.dragEnded();
+    QVERIFY(portal->isVisible()); // A drag ending elsewhere never dismisses a manual window.
+    QVERIFY(!portal->flags().testFlag(Qt::WindowDoesNotAcceptFocus));
+    QCOMPARE(QGuiApplication::focusWindow(), static_cast<QWindow *>(&foreground));
+    QTest::keyClick(QGuiApplication::focusWindow(), Qt::Key_C);
+    QCOMPARE(foregroundInput->property("text").toString(), QStringLiteral("abc"));
+
+    // Closing the manual window and starting another drag reinstates the no-focus role.
+    QVERIFY(QMetaObject::invokeMethod(portal, "hidePanel"));
+    QVERIFY(!portal->isVisible());
+    emit backend.dragEntered();
+    QTRY_COMPARE(portal->isVisible(), supported);
+    if (supported) {
+        QVERIFY(QTest::qWaitForWindowExposed(portal));
+        QVERIFY(portal->flags().testFlag(Qt::WindowDoesNotAcceptFocus));
+        auto *pin = portal->findChild<QQuickItem *>(QStringLiteral("portalPanelPinned"));
+        QVERIFY(pin && pin->isVisible());
+        QTest::mouseClick(portal,Qt::LeftButton,{},pin->mapToScene(pin->boundingRect().center()).toPoint());
+        QVERIFY(portal->property("panelPinned").toBool());
+        emit backend.dragEnded(); QVERIFY(portal->isVisible());
+        QTest::mouseClick(portal,Qt::LeftButton,{},pin->mapToScene(pin->boundingRect().center()).toPoint());
+        QVERIFY(!portal->property("panelPinned").toBool());
+        QCOMPARE(store.addAttachments({textAttachment(QStringLiteral("keep staged"))}).size(),1);
+        emit backend.dragEnded(); QVERIFY(portal->isVisible());
+    }
+    QTest::qWait(30);
+    QCOMPARE(QGuiApplication::focusWindow(), static_cast<QWindow *>(&foreground));
+    QTest::keyClick(QGuiApplication::focusWindow(), Qt::Key_D);
+    QCOMPARE(foregroundInput->property("text").toString(), QStringLiteral("abcd"));
+    QVERIFY(QMetaObject::invokeMethod(portal, "hidePanel"));
+}
+
+void DeskTest::portalHeldDragWaitsForMinimum()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QVERIFY(!QSettings().contains(QStringLiteral("portal/enabled")));
+    PortalWindowFixture portal(directory.path());
+    QVERIFY2(portal.valid(), qPrintable(portal.error));
+    QVERIFY(QElapsedTimer::isMonotonic());
+    QVERIFY(portal.gate->property("enabled").toBool());
+    QSignalSpy starts(&portal.backend, &PortalBackendFixture::dragEntered);
+    QTimer duplicateStarts;
+    connect(&duplicateStarts, &QTimer::timeout, &portal.backend, &PortalBackendFixture::dragEntered);
+
+    const qint64 started = portal.clock.nsecsElapsed();
+    emit portal.backend.dragEntered();
+    QVERIFY(!portal.window->isVisible());
+    duplicateStarts.start(10); // A held gesture may be reported repeatedly; it must not starve admission.
+    QTRY_VERIFY(portal.window->isExposed());
+    duplicateStarts.stop();
+    QVERIFY(starts.size() > 1);
+    QCOMPARE(portal.shownAt.size(), 1);
+    QCOMPARE(portal.mappedAt.size(), 1);
+    QVERIFY(portal.shownAt.first() - started >= popupMinimumNs);
+    QVERIFY(portal.mappedAt.first() - started >= popupMinimumNs);
+    QVERIFY(portal.window->flags().testFlag(Qt::WindowDoesNotAcceptFocus));
+    emit portal.backend.dragEnded();
+    QTRY_VERIFY(!portal.window->isVisible() && !portal.window->isExposed());
+}
+
+void DeskTest::portalReleaseBeforeDelayStaysHidden()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    PortalWindowFixture portal(directory.path());
+    QVERIFY2(portal.valid(), qPrintable(portal.error));
+    emit portal.backend.dragEntered();
+    emit portal.backend.dragEnded();
+    QTest::qWait(cancelledPopupObservationMs);
+    QVERIFY(!portal.window->isVisible());
+    QVERIFY(portal.shownAt.isEmpty());
+    QVERIFY(portal.mappedAt.isEmpty());
+}
+
+void DeskTest::portalCancelledTimerCannotReopenNextDrag()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    PortalWindowFixture portal(directory.path());
+    QVERIFY2(portal.valid(), qPrintable(portal.error));
+    emit portal.backend.dragEntered();
+    emit portal.backend.dragEnded();
+    // Let the old deadline pass without dispatching timers. An uncancelled callback
+    // would now see the next held gesture and expose it too early.
+    QTest::qSleep(100);
+    const qint64 restarted = portal.clock.nsecsElapsed();
+    emit portal.backend.dragEntered();
+    QTRY_VERIFY(portal.window->isExposed());
+    QCOMPARE(portal.shownAt.size(), 1);
+    QCOMPARE(portal.mappedAt.size(), 1);
+    QVERIFY(portal.shownAt.first() - restarted >= popupMinimumNs);
+    QVERIFY(portal.mappedAt.first() - restarted >= popupMinimumNs);
+    emit portal.backend.dragEnded();
+    QTRY_VERIFY(!portal.window->isVisible());
+}
+
+void DeskTest::portalNonemptyDragStaysHidden_data()
+{
+    QTest::addColumn<bool>("alreadyStaged");
+    QTest::newRow("already-nonempty") << true;
+    QTest::newRow("pending-becomes-nonempty") << false;
+}
+
+void DeskTest::portalNonemptyDragStaysHidden()
+{
+    QFETCH(bool, alreadyStaged);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    PortalWindowFixture portal(directory.path());
+    QVERIFY2(portal.valid(), qPrintable(portal.error));
+    if (!alreadyStaged)
+        emit portal.backend.dragEntered();
+    const QByteArray original = originalImage();
+    const auto ids = portal.store.addAttachments({imageAttachment(original)});
+    QCOMPARE(ids.size(), 1);
+    const auto items = portal.store.items();
+    if (alreadyStaged)
+        emit portal.backend.dragEntered();
+    QTest::qWait(cancelledPopupObservationMs);
+    emit portal.backend.dragEnded();
+    QVERIFY(!portal.window->isVisible());
+    QVERIFY(portal.shownAt.isEmpty());
+    QVERIFY(portal.mappedAt.isEmpty());
+    QCOMPARE(portal.store.items(), items);
+    QCOMPARE(readFile(portal.store.item(ids.first()).value("url").toUrl().toLocalFile()), original);
+}
+
+void DeskTest::portalPreferenceIsRereadForNewDrags()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    PortalWindowFixture portal(directory.path());
+    QVERIFY2(portal.valid(), qPrintable(portal.error));
+    emit portal.backend.dragEntered(); // Missing preference defaults to enabled.
+    QTRY_VERIFY(portal.window->isExposed());
+    emit portal.backend.dragEnded();
+    QTRY_VERIFY(!portal.window->isVisible());
+
+    QSettings external;
+    external.setValue(QStringLiteral("portal/enabled"), false);
+    external.sync();
+    QCOMPARE(external.status(), QSettings::NoError);
+    emit portal.backend.dragEntered();
+    QVERIFY(!portal.gate->property("enabled").toBool());
+    QTest::qWait(cancelledPopupObservationMs);
+    QVERIFY(!portal.window->isVisible());
+    QCOMPARE(portal.shownAt.size(), 1);
+    external.setValue(QStringLiteral("portal/enabled"), true);
+    external.sync();
+    QCOMPARE(external.status(), QSettings::NoError);
+    emit portal.backend.dragEntered(); // Duplicate notification is not a new gesture.
+    QTest::qWait(cancelledPopupObservationMs);
+    QVERIFY(!portal.window->isVisible());
+    QCOMPARE(portal.shownAt.size(), 1);
+    emit portal.backend.dragEnded();
+
+    const qint64 restarted = portal.clock.nsecsElapsed();
+    emit portal.backend.dragEntered();
+    QVERIFY(portal.gate->property("enabled").toBool());
+    QTRY_VERIFY(portal.window->isExposed());
+    QCOMPARE(portal.shownAt.size(), 2);
+    QVERIFY(portal.shownAt.last() - restarted >= popupMinimumNs);
+    emit portal.backend.dragEnded();
+    QTRY_VERIFY(!portal.window->isVisible());
+}
+
+void DeskTest::portalDisablingCancelsPendingPopup()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    PortalWindowFixture portal(directory.path());
+    QVERIFY2(portal.valid(), qPrintable(portal.error));
+    emit portal.backend.dragEntered();
+    QVERIFY(portal.gate->setEnabled(false));
+    QVERIFY(portal.gate->setEnabled(true));
+    emit portal.backend.dragEntered();
+    QTest::qWait(cancelledPopupObservationMs);
+    QVERIFY(!portal.window->isVisible());
+    QVERIFY(portal.shownAt.isEmpty());
+    QVERIFY(portal.mappedAt.isEmpty());
+    emit portal.backend.dragEnded();
+    emit portal.backend.dragEntered();
+    QTRY_VERIFY(portal.window->isExposed());
+    emit portal.backend.dragEnded();
+    QTRY_VERIFY(!portal.window->isVisible());
+}
+
+void DeskTest::portalManualVisibilitySupersedesPendingPopup_data()
+{
+    QTest::addColumn<QString>("action");
+    QTest::newRow("manual-open") << QStringLiteral("open");
+    QTest::newRow("manual-dismiss") << QStringLiteral("dismiss");
+    QTest::newRow("manual-open-then-dismiss") << QStringLiteral("open-dismiss");
+}
+
+void DeskTest::portalManualVisibilitySupersedesPendingPopup()
+{
+    QFETCH(QString, action);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    PortalWindowFixture portal(directory.path());
+    QVERIFY2(portal.valid(), qPrintable(portal.error));
+    emit portal.backend.dragEntered();
+    if (action != "dismiss") {
+        QVERIFY(QMetaObject::invokeMethod(portal.window, "openManual"));
+        QTRY_VERIFY(portal.window->isExposed());
+        QVERIFY(!portal.window->property("automaticOpening").toBool());
+    }
+    if (action != "open")
+        QVERIFY(QMetaObject::invokeMethod(portal.window, "hidePanel"));
+    QTest::qWait(cancelledPopupObservationMs);
+    QCOMPARE(portal.window->isVisible(), action == "open");
+    QCOMPARE(portal.shownAt.size(), action == "dismiss" ? 0 : 1);
+    QCOMPARE(portal.mappedAt.size(), action == "dismiss" ? 0 : 1);
+    emit portal.backend.dragEnded();
+    QCOMPARE(portal.window->isVisible(), action == "open");
+}
+
+void DeskTest::portalDisablingPreservesRetainedPanel_data()
+{
+    QTest::addColumn<QString>("retention");
+    QTest::newRow("manual") << QStringLiteral("manual");
+    QTest::newRow("staged-original") << QStringLiteral("staged");
+    QTest::newRow("panel-pin") << QStringLiteral("pin");
+}
+
+void DeskTest::portalDisablingPreservesRetainedPanel()
+{
+    QFETCH(QString, retention);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    PortalWindowFixture portal(directory.path());
+    QVERIFY2(portal.valid(), qPrintable(portal.error));
+    QVERIFY(portal.window->setProperty("hideOnFullscreen", true));
+    if (retention == "manual")
+        QVERIFY(QMetaObject::invokeMethod(portal.window, "openManual"));
+    emit portal.backend.dragEntered();
+    QTRY_VERIFY(portal.window->isExposed());
+    QByteArray original;
+    QUrl savedOriginal;
+    if (retention == "staged") {
+        original = originalImage();
+        const auto ids = portal.store.addAttachments({imageAttachment(original)});
+        QCOMPARE(ids.size(), 1);
+        QVERIFY(portal.store.setPinned(ids.first(), true));
+        savedOriginal = portal.store.item(ids.first()).value("url").toUrl();
+    } else if (retention == "pin") {
+        auto *pin = portal.window->findChild<QQuickItem *>(QStringLiteral("portalPanelPinned"));
+        QVERIFY(pin && pin->isVisible() && pin->isEnabled());
+        QTest::mouseClick(portal.window, Qt::LeftButton, {}, pin->mapToScene(pin->boundingRect().center()).toPoint());
+        QVERIFY(portal.window->property("panelPinned").toBool());
+    }
+    const auto items = portal.store.items();
+    const auto flags = portal.window->flags();
+    QVERIFY(portal.gate->setEnabled(false));
+    emit portal.backend.dragEnded();
+    emit portal.backend.dragEntered();
+    emit portal.backend.dragEnded();
+    QTest::qWait(cancelledPopupObservationMs);
+    QVERIFY(portal.window->isVisible() && portal.window->isExposed());
+    QCOMPARE(portal.shownAt.size(), 1);
+    QCOMPARE(portal.mappedAt.size(), 1);
+    QCOMPARE(portal.window->flags(), flags);
+    QCOMPARE(portal.window->property("panelPinned").toBool(), retention == "pin");
+    QVERIFY(portal.window->property("hideOnFullscreen").toBool());
+    QCOMPARE(portal.store.items(), items);
+    if (!savedOriginal.isEmpty())
+        QCOMPARE(readFile(savedOriginal.toLocalFile()), original);
+}
+
+void DeskTest::multitypePersistenceKeepsOriginals()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString storage = directory.filePath(QStringLiteral("state"));
+    const QString filePath = directory.filePath(QStringLiteral("原文件.txt"));
+    const QByteArray fileBytes("original file\r\n\0tail", 20);
+    QFile file(filePath);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write(fileBytes), fileBytes.size());
+    file.close();
+    const QByteArray image = originalImage();
+    QVERIFY(!image.isEmpty());
+    const QString text = QStringLiteral("  原文保留空白\r\n第二行\t  ");
+    QStringList ids;
+    QUrl cachedImage;
+    {
+        DeskStore store(storage);
+        ids = store.addAttachments({imageAttachment(image),
+                                    QVariantMap{{QStringLiteral("url"), QUrl::fromLocalFile(filePath)}},
+                                    textAttachment(text)});
+        QCOMPARE(ids.size(), 3);
+        QVERIFY(store.setPinned(ids.at(0), true));
+        QVERIFY(store.moveItem(ids.at(1), 0));
+        cachedImage = store.item(ids.at(0)).value(QStringLiteral("url")).toUrl();
+        QCOMPARE(readFile(cachedImage.toLocalFile()), image);
+    }
+    DeskStore restored(storage);
+    QVERIFY(restored.error().isEmpty());
+    QCOMPARE(restored.items().size(), 3);
+    QCOMPARE(restored.items().at(0).toMap().value(QStringLiteral("id")).toString(), ids.at(1));
+    QVERIFY(restored.item(ids.at(0)).value(QStringLiteral("pinned")).toBool());
+    QCOMPARE(restored.item(ids.at(2)).value(QStringLiteral("text")).toString(), text);
+    QCOMPARE(restored.item(ids.at(1)).value(QStringLiteral("url")).toUrl(), QUrl::fromLocalFile(filePath));
+    QCOMPARE(readFile(filePath), fileBytes);
+    QCOMPARE(readFile(cachedImage.toLocalFile()), image);
+
+    QSignalSpy drafts(&restored, &DeskStore::askRequested);
+    QVERIFY(restored.askItems(ids));
+    QCOMPARE(drafts.size(), 1);
+    QCOMPARE(drafts.at(0).at(0).toString(), text);
+    const QVariantList attachments = drafts.at(0).at(1).toList();
+    QCOMPARE(attachments.size(), 2);
+    const QVariantMap raw = attachments.at(0).toMap();
+    QCOMPARE(readFile(raw.value(QStringLiteral("url")).toUrl().toLocalFile()), image);
+    QVERIFY(!raw.contains(QStringLiteral("data")));
+    QVERIFY(!raw.contains(QStringLiteral("text")));
+    const QVariantMap reference = attachments.at(1).toMap();
+    QCOMPARE(reference.value(QStringLiteral("url")).toUrl(), QUrl::fromLocalFile(filePath));
+    QVERIFY(!reference.contains(QStringLiteral("data")));
+    QCOMPARE(restored.items().size(), 3); // Draft preparation is not accepted drag-out.
+}
+
+void DeskTest::duplicateMovesPreserveIdentityAndPin()
+{
+    QTemporaryDir directory;
+    DeskStore store(directory.path());
+    const QString first = store.addAttachments({textAttachment(QStringLiteral("原文"))}).first();
+    QVERIFY(store.setPinned(first, true));
+    const QString second = store.addAttachments({textAttachment(QStringLiteral("另一段"))}).first();
+    QCOMPARE(store.items().at(0).toMap().value(QStringLiteral("id")).toString(), second);
+    QCOMPARE(store.addAttachments({textAttachment(QStringLiteral("原文")), textAttachment(QStringLiteral("原文"))}), QStringList{first});
+    QCOMPARE(store.items().size(), 2);
+    QCOMPARE(store.items().at(0).toMap().value(QStringLiteral("id")).toString(), first);
+    QVERIFY(store.item(first).value(QStringLiteral("pinned")).toBool());
+    const QString differentWhitespace = store.addAttachments({textAttachment(QStringLiteral(" 原文 "))}).first();
+    QVERIFY(differentWhitespace != first);
+
+    const QByteArray bytes = originalImage();
+    const QString image = store.addAttachments({imageAttachment(bytes)}).first();
+    QVERIFY(store.setPinned(image, true));
+    QVariantMap renamed = imageAttachment(bytes);
+    renamed.insert(QStringLiteral("name"), QStringLiteral("改名.png"));
+    QCOMPARE(store.addAttachments({renamed}), QStringList{image});
+    const QUrl cached = store.item(image).value(QStringLiteral("url")).toUrl();
+    QCOMPARE(store.addAttachments({QVariantMap{{QStringLiteral("url"), cached}}}), QStringList{image});
+    QVERIFY(store.item(image).value(QStringLiteral("pinned")).toBool());
+    QCOMPARE(store.item(image).value(QStringLiteral("name")).toString(), QStringLiteral("原图.png"));
+    QCOMPARE(store.items().size(), 4);
+
+    QVERIFY(QFile::remove(cached.toLocalFile()));
+    QVERIFY(!store.item(image).value(QStringLiteral("available")).toBool());
+    QCOMPARE(store.addAttachments({imageAttachment(bytes)}), QStringList{image});
+    QCOMPARE(readFile(cached.toLocalFile()), bytes);
+    QVERIFY(store.item(image).value(QStringLiteral("pinned")).toBool());
+
+    const QString source = directory.filePath(QStringLiteral("source.png"));
+    QFile file(source);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write(bytes), bytes.size());
+    file.close();
+    const QUrl sourceUrl = QUrl::fromLocalFile(source);
+    QCOMPARE(store.addAttachments({QVariantMap{{QStringLiteral("url"), sourceUrl}}}), QStringList{image});
+    QCOMPARE(store.item(image).value(QStringLiteral("sourceUrl")).toUrl(), sourceUrl);
+    QCOMPARE(store.item(image).value(QStringLiteral("name")).toString(), QStringLiteral("source.png"));
+    QCOMPARE(store.item(image).value(QStringLiteral("url")).toUrl(), cached);
+    QVERIFY(store.item(image).value(QStringLiteral("pinned")).toBool());
+}
+
+void DeskTest::w1FileOriginalSurvivesSourceRemoval()
+{
+    const QString fixture = QFINDTESTDATA("../../contracts/attachments/source.png");
+    const QString descriptor = QFINDTESTDATA("../../contracts/attachments/input.json");
+    const QString textPath = QFINDTESTDATA("../../contracts/attachments/text.txt");
+    QVERIFY(!fixture.isEmpty() && !descriptor.isEmpty() && !textPath.isEmpty());
+    const QByteArray image = readFile(fixture);
+    const QByteArray textBytes = readFile(textPath);
+    const QJsonObject input = QJsonDocument::fromJson(readFile(descriptor)).object();
+    const QJsonObject expectedImage = input.value(QStringLiteral("image")).toObject();
+    const QJsonObject expectedText = input.value(QStringLiteral("text")).toObject();
+    QCOMPARE(image.size(), expectedImage.value(QStringLiteral("bytes")).toInt());
+    QCOMPARE(textBytes.size(), expectedText.value(QStringLiteral("bytes")).toInt());
+    const QString digest = QString::fromLatin1(QCryptographicHash::hash(image, QCryptographicHash::Sha256).toHex());
+    QCOMPARE(digest, expectedImage.value(QStringLiteral("sha256")).toString());
+    QCOMPARE(QString::fromLatin1(QCryptographicHash::hash(textBytes, QCryptographicHash::Sha256).toHex()),
+             expectedText.value(QStringLiteral("sha256")).toString());
+    const QImage decoded = QImage::fromData(image);
+    QCOMPARE(decoded.size(), QSize(expectedImage.value(QStringLiteral("width")).toInt(),
+                                   expectedImage.value(QStringLiteral("height")).toInt()));
+    QVERIFY(decoded.hasAlphaChannel());
+    QVERIFY(!decoded.textKeys().isEmpty());
+    QTemporaryDir directory;
+    const QString source = directory.filePath(QStringLiteral("source.png"));
+    QVERIFY(QFile::copy(fixture, source));
+    const QString storage = directory.filePath(QStringLiteral("desk"));
+    const QUrl sourceUrl = QUrl::fromLocalFile(source);
+    QStringList ids;
+    QUrl cached;
+    {
+        DeskStore store(storage);
+        ids = store.addAttachments({QVariantMap{{QStringLiteral("url"), sourceUrl},
+                                                {QStringLiteral("mime"), QStringLiteral("image/jpeg")}},
+                                    textAttachment(QString::fromUtf8(textBytes))});
+        QCOMPARE(ids.size(), 2);
+        const QVariantMap entry = store.item(ids.first());
+        QVERIFY(entry.value(QStringLiteral("owned")).toBool());
+        QCOMPARE(entry.value(QStringLiteral("mime")).toString(), QStringLiteral("image/png"));
+        QCOMPARE(entry.value(QStringLiteral("name")).toString(), QStringLiteral("source.png"));
+        QCOMPARE(entry.value(QStringLiteral("sourceUrl")).toUrl(), sourceUrl);
+        QCOMPARE(entry.value(QStringLiteral("sha256")).toString(), digest);
+        cached = entry.value(QStringLiteral("url")).toUrl();
+        QVERIFY(cached != sourceUrl);
+        QVERIFY(QFileInfo(cached.toLocalFile()).fileName().startsWith(digest));
+        QCOMPARE(readFile(cached.toLocalFile()), image);
+        QVERIFY(store.setPinned(ids.first(), true));
+    }
+    QVERIFY(QFile::remove(source));
+    DeskStore restored(storage);
+    QVERIFY(restored.error().isEmpty());
+    const QVariantMap entry = restored.item(ids.first());
+    QVERIFY(entry.value(QStringLiteral("available")).toBool());
+    QVERIFY(entry.value(QStringLiteral("pinned")).toBool());
+    QVERIFY(!entry.value(QStringLiteral("sourceAvailable")).toBool());
+    QCOMPARE(entry.value(QStringLiteral("storageState")).toString(), QStringLiteral("saved-original-source-missing"));
+    QCOMPARE(entry.value(QStringLiteral("sourceUrl")).toUrl(), sourceUrl);
+    QCOMPARE(restored.previewItem(ids.first()).value(QStringLiteral("url")).toUrl(), cached);
+    QCOMPARE(restored.previewItem(ids.last()).value(QStringLiteral("text")).toString().toUtf8(), textBytes);
+    QSignalSpy drafts(&restored, &DeskStore::askRequested);
+    QVERIFY(restored.askItems(ids));
+    QCOMPARE(drafts.size(), 1);
+    QCOMPARE(drafts.first().first().toString().toUtf8(), textBytes);
+    const QVariantMap handoff = drafts.first().at(1).toList().first().toMap();
+    QCOMPARE(handoff.value(QStringLiteral("url")).toUrl(), cached);
+    QCOMPARE(handoff.value(QStringLiteral("sha256")).toString(), digest);
+    QCOMPARE(handoff.value(QStringLiteral("size")).toLongLong(), image.size());
+    QCOMPARE(handoff.value(QStringLiteral("mime")).toString(), QStringLiteral("image/png"));
+    QCOMPARE(handoff.value(QStringLiteral("name")).toString(), QStringLiteral("source.png"));
+    QVERIFY(!handoff.contains(QStringLiteral("data")));
+    QCOMPARE(readFile(cached.toLocalFile()), image);
+    auto offer = restored.beginDrag(ids.first());
+    const auto &outgoing = offer.mime;
+    QVERIFY(outgoing);
+    QCOMPARE(outgoing->data(QStringLiteral("image/png")), image);
+    QCOMPARE(outgoing->urls(), QList<QUrl>{cached});
+    QVERIFY(!restored.completeDrag(offer.token, DeskStore::DragDelivery::ConfirmedExternal));
+    QVERIFY(restored.removeMissing());
+    QCOMPARE(restored.items().size(), 2);
+}
+
+void DeskTest::reusedImagePathKeepsBothOriginals()
+{
+    const QString fixture = QFINDTESTDATA("../../contracts/attachments/source.png");
+    QVERIFY(!fixture.isEmpty());
+    QTemporaryDir directory;
+    const QString source = directory.filePath(QStringLiteral("reused.png"));
+    QVERIFY(QFile::copy(fixture, source));
+    DeskStore store(directory.filePath(QStringLiteral("desk")));
+    const QVariantMap attachment{{QStringLiteral("url"), QUrl::fromLocalFile(source)}};
+    const QStringList firstIds = store.addAttachments({attachment});
+    QCOMPARE(firstIds.size(), 1);
+    const QString first = firstIds.first();
+    QVERIFY(store.setPinned(first, true));
+    const QUrl cachedFirst = store.item(first).value(QStringLiteral("url")).toUrl();
+    const QByteArray replacement = originalImage();
+    QFile changed(source);
+    QVERIFY(changed.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    QCOMPARE(changed.write(replacement), replacement.size());
+    changed.close();
+    const QStringList nextIds = store.addAttachments({attachment});
+    QCOMPARE(nextIds.size(), 1);
+    QVERIFY(nextIds.first() != first);
+    QCOMPARE(store.items().size(), 2);
+    QCOMPARE(readFile(cachedFirst.toLocalFile()), readFile(fixture));
+    QCOMPARE(readFile(store.item(nextIds.first()).value(QStringLiteral("url")).toUrl().toLocalFile()), replacement);
+    QVERIFY(store.item(first).value(QStringLiteral("pinned")).toBool());
+    DeskStore restored(directory.filePath(QStringLiteral("desk")));
+    QCOMPARE(restored.items().size(), 2);
+    QCOMPARE(restored.item(first).value(QStringLiteral("url")).toUrl(), cachedFirst);
+}
+
+void DeskTest::unavailableOriginalKeepsRecord_data()
+{
+    QTest::addColumn<QString>("damage");
+    QTest::newRow("same-size-corruption") << QStringLiteral("corrupt");
+    QTest::newRow("deleted-cache") << QStringLiteral("missing");
+    QTest::newRow("unreadable-cache-directory") << QStringLiteral("directory");
+}
+
+void DeskTest::unavailableOriginalKeepsRecord()
+{
+    QFETCH(QString, damage);
+    const QString fixture = QFINDTESTDATA("../../contracts/attachments/source.png");
+    QVERIFY(!fixture.isEmpty());
+    const QByteArray original = readFile(fixture);
+    QTemporaryDir directory;
+    const QString storage = directory.filePath(QStringLiteral("desk"));
+    DeskStore store(storage);
+    const QVariantMap incoming{{QStringLiteral("url"), QUrl::fromLocalFile(fixture)}};
+    const QStringList ids = store.addAttachments({incoming, textAttachment(QStringLiteral("保留草稿原文"))});
+    QCOMPARE(ids.size(), 2);
+    const QString id = ids.first();
+    const QString cached = store.item(id).value(QStringLiteral("url")).toUrl().toLocalFile();
+    const QByteArray manifest = readFile(QDir(storage).filePath(QStringLiteral("desk.json")));
+    auto offer = store.beginDrag(id);
+    const auto &outgoing = offer.mime;
+    QVERIFY(outgoing);
+    QVERIFY(QFile::remove(cached));
+    if (damage == QStringLiteral("corrupt")) {
+        QFile file(cached);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QByteArray changed = original;
+        changed[changed.size() - 1] ^= 1;
+        QCOMPARE(file.write(changed), changed.size());
+        QVERIFY(file.flush());
+        // Make the changed-file fingerprint deterministic even within one clock tick.
+        QVERIFY(file.setFileTime(QFileInfo(cached).lastModified().addSecs(1), QFileDevice::FileModificationTime));
+    } else if (damage == QStringLiteral("directory")) {
+        QVERIFY(QDir().mkpath(cached));
+    }
+    store.refreshAvailability();
+    QVERIFY(!store.item(id).value(QStringLiteral("available")).toBool());
+    QVERIFY(!store.item(id).value(QStringLiteral("availabilityError")).toString().isEmpty());
+    QVERIFY(store.item(id).value(QStringLiteral("owned")).toBool());
+    QVERIFY(outgoing->data(QStringLiteral("image/png")).isEmpty());
+    QSignalSpy drafts(&store, &DeskStore::askRequested);
+    QVERIFY(!store.askItems(ids));
+    QVERIFY(store.previewItem(id).isEmpty());
+    QCOMPARE(drafts.size(), 0);
+    QVERIFY(store.createMimeData(id) == nullptr);
+    QVERIFY(!store.completeDrag(offer.token, DeskStore::DragDelivery::ConfirmedExternal));
+    QVERIFY(store.removeMissing());
+    QCOMPARE(store.items().size(), 2);
+    QCOMPARE(readFile(QDir(storage).filePath(QStringLiteral("desk.json"))), manifest);
+    DeskStore restored(storage);
+    QVERIFY(!restored.item(id).value(QStringLiteral("available")).toBool());
+    QVERIFY(!restored.askItems(ids));
+    QCOMPARE(restored.items().size(), 2);
+    if (damage == QStringLiteral("directory")) {
+        QVERIFY(restored.addAttachments({incoming}).isEmpty());
+        QCOMPARE(restored.items().size(), 2);
+        QVERIFY(QDir().rmdir(cached));
+    }
+    QCOMPARE(restored.addAttachments({incoming}), QStringList{id});
+    QVERIFY(restored.item(id).value(QStringLiteral("available")).toBool());
+    QCOMPARE(readFile(cached), original);
+    QVERIFY(restored.askItems(ids));
+}
+
+void DeskTest::invalidAndOversizedImagesKeepState()
+{
+    QTemporaryDir directory;
+    DeskStore store(directory.filePath(QStringLiteral("desk")));
+    const QStringList ids = store.addAttachments({textAttachment(QStringLiteral("必须保留"))});
+    QCOMPARE(ids.size(), 1);
+    const QByteArray manifest = readFile(directory.filePath(QStringLiteral("desk/desk.json")));
+    QSignalSpy failures(&store, &DeskStore::operationFailed);
+    QVERIFY(store.addAttachments({imageAttachment(QByteArray("not an image"))}).isEmpty());
+    const QString fixture = QFINDTESTDATA("../../contracts/attachments/source.png");
+    QVERIFY(!fixture.isEmpty());
+    const QString source = directory.filePath(QStringLiteral("too-large.png"));
+    QVERIFY(QFile::copy(fixture, source));
+    QFile file(source);
+    QVERIFY(file.open(QIODevice::ReadWrite));
+    QVERIFY(file.resize(20 * 1024 * 1024 + 1));
+    file.close();
+    class LazyImageMime final : public QMimeData {
+    public:
+        mutable int imageRetrievals = 0;
+        QStringList formats() const override {
+            QStringList result = QMimeData::formats();
+            result.append(QStringLiteral("image/png"));
+            result.append(QStringLiteral("application/x-qt-image"));
+            return result;
+        }
+    protected:
+        QVariant retrieveData(const QString &format, QMetaType type) const override {
+            if (format == QStringLiteral("image/png") || format == QStringLiteral("application/x-qt-image")) {
+                ++imageRetrievals;
+                return {};
+            }
+            return QMimeData::retrieveData(format, type);
+        }
+    } mime;
+    mime.setUrls({QUrl::fromLocalFile(source)});
+    mime.setText(QStringLiteral("不可只接收这一部分文本"));
+    QString dropError;
+    QVERIFY(AttachmentDrop::collect(mime, dropError).isEmpty());
+    QVERIFY(dropError.contains(QStringLiteral("20 MiB")));
+    QCOMPARE(mime.imageRetrievals, 0);
+    QVERIFY(store.addAttachments({QVariantMap{{QStringLiteral("url"), QUrl::fromLocalFile(source)}}}).isEmpty());
+    QVERIFY(store.error().contains(QStringLiteral("20 MiB")));
+    QCOMPARE(failures.size(), 2);
+    QCOMPARE(readFile(directory.filePath(QStringLiteral("desk/desk.json"))), manifest);
+    QCOMPARE(store.items().size(), 1);
+    QCOMPARE(store.item(ids.first()).value(QStringLiteral("text")).toString(), QStringLiteral("必须保留"));
+}
+
+void DeskTest::portalPreviewPreservesSelection()
+{
+    QTemporaryDir directory;
+    DeskStore store(directory.filePath(QStringLiteral("desk")));
+    const QString fixture = QFINDTESTDATA("../../contracts/attachments/source.png");
+    const QString textPath = QFINDTESTDATA("../../contracts/attachments/text.txt");
+    QVERIFY(!fixture.isEmpty() && !textPath.isEmpty());
+    const QString text = QString::fromUtf8(readFile(textPath));
+    const QStringList ids = store.addAttachments({QVariantMap{{QStringLiteral("url"), QUrl::fromLocalFile(fixture)}},
+                                                textAttachment(text)});
+    QCOMPARE(ids.size(), 2);
+    ExtensionHost extensions(nullptr, nullptr, directory.filePath(QStringLiteral("extensions.ini")));
+    PortalBackendFixture backend(false);
+    QQmlEngine engine;
+    const QString portalPath = QFINDTESTDATA("../qml/PortalWindow.qml");
+    QVERIFY(!portalPath.isEmpty());
+    QQmlComponent component(&engine, QUrl::fromLocalFile(portalPath));
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> root(component.createWithInitialProperties({
+        {QStringLiteral("store"), QVariant::fromValue(&store)},
+        {QStringLiteral("platform"), QVariant::fromValue(&backend)},
+        {QStringLiteral("preferredManualSize"), QSize(940, 720)},
+        {QStringLiteral("extensions"), QVariant::fromValue(&extensions)}}));
+    QVERIFY2(root, qPrintable(component.errorString()));
+    auto *portal = qobject_cast<QQuickWindow *>(root.get());
+    QVERIFY(portal);
+    QVERIFY(QMetaObject::invokeMethod(portal, "openManual"));
+    QVERIFY(QTest::qWaitForWindowExposed(portal));
+    QVERIFY(QMetaObject::invokeMethod(portal, "selectOnly", Q_ARG(QVariant, ids.first())));
+    QVERIFY(QMetaObject::invokeMethod(portal, "toggleSelection", Q_ARG(QVariant, ids.last())));
+    const auto selection = [portal] {
+        return portal->property("selectedIds").value<QJSValue>().toVariant().toStringList();
+    };
+    QCOMPARE(selection(), ids);
+    QSignalSpy drafts(&store, &DeskStore::askRequested);
+    QSignalSpy external(&store, &DeskStore::openExternalRequested);
+    for (const QString &id : ids) {
+        QQuickItem *button = nullptr;
+        QTRY_VERIFY((button = findVisualItem(portal->contentItem(), QStringLiteral("deskPreview_") + id)));
+        QTRY_VERIFY(button->isVisible() && button->isEnabled() && button->width() > 0 && button->height() > 0);
+        QTest::mouseClick(portal, Qt::LeftButton, {}, button->mapToScene(button->boundingRect().center()).toPoint());
+        auto *dialog = portal->findChild<QObject *>(QStringLiteral("deskPreviewDialog"));
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QCOMPARE(selection(), ids);
+        if (id == ids.first()) {
+            LocalPreviewImage *image = nullptr;
+            QTRY_VERIFY((image = qobject_cast<LocalPreviewImage *>(findVisualItem(
+                portal->contentItem(), QStringLiteral("originalPreviewImage")))));
+            QTRY_VERIFY(image->ready() && image->isVisible() && image->width() > 0 && image->height() > 0);
+            QCOMPARE(image->attachment().value(QStringLiteral("url")).toUrl(), store.item(id).value(QStringLiteral("url")).toUrl());
+        } else {
+            QQuickItem *body = nullptr;
+            QTRY_VERIFY((body = findVisualItem(portal->contentItem(), QStringLiteral("originalPreviewText"))));
+            QTRY_VERIFY(body->isVisible() && body->width() > 0 && body->height() > 0);
+            QCOMPARE(body->property("text").toString(), text);
+            QCOMPARE(body->property("textFormat").toInt(), int(Qt::PlainText));
+            QVERIFY(body->property("readOnly").toBool());
+        }
+        QQuickItem *close = nullptr;
+        QTRY_VERIFY((close = findVisualItem(portal->contentItem(), QStringLiteral("closeAttachmentPreview"))));
+        QTRY_VERIFY(close->isVisible() && close->isEnabled() && close->width() > 0 && close->height() > 0);
+        QTest::mouseClick(portal, Qt::LeftButton, {}, close->mapToScene(close->boundingRect().center()).toPoint());
+        QTRY_VERIFY(!dialog->property("opened").toBool());
+        QCOMPARE(selection(), ids);
+        QVERIFY(portal->isVisible());
+    }
+    QCOMPARE(drafts.size(), 0);
+    QCOMPARE(external.size(), 0);
+    QCOMPARE(store.items().size(), 2);
+    QVERIFY(QMetaObject::invokeMethod(portal, "hidePanel"));
+}
+
+void DeskTest::nativeDropsOverExistingList_data()
+{
+    QTest::addColumn<bool>("fileUrl");
+    QTest::addColumn<bool>("encodedImage");
+    QTest::newRow("external-encoded-image-and-text") << false << true;
+    QTest::newRow("external-file-url-and-text") << true << false;
+    QTest::newRow("external-url-image-and-text") << true << true;
+}
+
+void DeskTest::nativeDropsOverExistingList()
+{
+    QFETCH(bool, fileUrl);
+    QFETCH(bool, encodedImage);
+    QTemporaryDir directory;
+    DeskStore store(directory.filePath(QStringLiteral("desk")));
+    const QStringList original = store.addAttachments({textAttachment(QStringLiteral("列表中的现有内容"))});
+    QCOMPARE(original.size(), 1);
+    ExtensionHost extensions(nullptr, nullptr, directory.filePath(QStringLiteral("extensions.ini")));
+    PortalBackendFixture backend(false);
+    QQmlEngine engine;
+    const QString portalPath = QFINDTESTDATA("../qml/PortalWindow.qml");
+    QVERIFY(!portalPath.isEmpty());
+    QQmlComponent component(&engine, QUrl::fromLocalFile(portalPath));
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> root(component.createWithInitialProperties({
+        {QStringLiteral("store"), QVariant::fromValue(&store)},
+        {QStringLiteral("platform"), QVariant::fromValue(&backend)},
+        {QStringLiteral("preferredManualSize"), QSize(940, 720)},
+        {QStringLiteral("extensions"), QVariant::fromValue(&extensions)}}));
+    QVERIFY2(root, qPrintable(component.errorString()));
+    auto *portal = qobject_cast<QQuickWindow *>(root.get());
+    QVERIFY(portal);
+    QVERIFY(QMetaObject::invokeMethod(portal, "openManual"));
+    QVERIFY(QTest::qWaitForWindowExposed(portal));
+    QQuickItem *tile = nullptr;
+    QTRY_VERIFY((tile = findVisualItem(portal->contentItem(), QStringLiteral("deskItem_") + original.first())));
+    QTRY_VERIFY(tile->isVisible() && tile->width() > 0 && tile->height() > 0);
+    const QPoint position = tile->mapToScene(tile->boundingRect().center()).toPoint();
+    const QString fixture = QFINDTESTDATA("../../contracts/attachments/source.png");
+    const QString textPath = QFINDTESTDATA("../../contracts/attachments/text.txt");
+    QVERIFY(!fixture.isEmpty() && !textPath.isEmpty());
+    const QByteArray image = readFile(fixture);
+    const QString text = QString::fromUtf8(readFile(textPath));
+    QMimeData mime;
+    if (fileUrl)
+        mime.setUrls({QUrl::fromLocalFile(fixture)});
+    if (encodedImage)
+        mime.setData(QStringLiteral("image/png"), image);
+    mime.setText(text);
+    QSignalSpy drafts(&store, &DeskStore::askRequested);
+    QDragEnterEvent enter(position, Qt::CopyAction | Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(portal, &enter);
+    QVERIFY(enter.isAccepted());
+    QDragMoveEvent move(position, Qt::CopyAction | Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(portal, &move);
+    QVERIFY(move.isAccepted());
+    QDropEvent drop(QPointF(position), Qt::CopyAction | Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(portal, &drop);
+    QVERIFY(drop.isAccepted());
+    QCOMPARE(drop.dropAction(), Qt::CopyAction);
+    QCOMPARE(store.items().size(), 3);
+    const QVariantMap imported = store.items().at(0).toMap();
+    QCOMPARE(imported.value(QStringLiteral("mime")).toString(), QStringLiteral("image/png"));
+    QCOMPARE(imported.value(QStringLiteral("name")).toString(), fileUrl ? QStringLiteral("source.png") : QStringLiteral("image.png"));
+    QCOMPARE(readFile(imported.value(QStringLiteral("url")).toUrl().toLocalFile()), image);
+    QCOMPARE(store.items().at(1).toMap().value(QStringLiteral("text")).toString(), text);
+    QCOMPARE(store.item(original.first()).value(QStringLiteral("text")).toString(), QStringLiteral("列表中的现有内容"));
+    QCOMPARE(readFile(fixture), image);
+    QCOMPARE(drafts.size(), 0);
+    QVERIFY(QMetaObject::invokeMethod(portal, "hidePanel"));
+}
+
+void DeskTest::invalidBatchAndFailedWritesDoNotLoseState()
+{
+    QTemporaryDir directory;
+    DeskStore store(directory.filePath(QStringLiteral("state")));
+    const QString id = store.addAttachments({textAttachment(QStringLiteral("不能丢失的内容"))}).first();
+    const QByteArray before = readFile(directory.filePath(QStringLiteral("state/desk.json")));
+    const QVariantMap missing{{QStringLiteral("url"), QUrl::fromLocalFile(directory.filePath(QStringLiteral("missing.txt")))}};
+    QVERIFY(store.addAttachments({textAttachment(QStringLiteral("不应部分提交")), missing}).isEmpty());
+    QCOMPARE(store.items().size(), 1);
+    QCOMPARE(store.items().first().toMap().value(QStringLiteral("id")).toString(), id);
+    QCOMPARE(readFile(directory.filePath(QStringLiteral("state/desk.json"))), before);
+    QVERIFY(store.addAttachments({QVariantMap{{QStringLiteral("text"), QStringLiteral("双重来源")},
+                                             {QStringLiteral("data"), QByteArray("invalid")}}}).isEmpty());
+    QCOMPARE(readFile(directory.filePath(QStringLiteral("state/desk.json"))), before);
+
+    const QString blockedPath = directory.filePath(QStringLiteral("not-a-directory"));
+    QFile blocked(blockedPath);
+    QVERIFY(blocked.open(QIODevice::WriteOnly));
+    blocked.write("preserve");
+    blocked.close();
+    DeskStore unwritable(blockedPath);
+    QVERIFY(unwritable.addAttachments({textAttachment(QStringLiteral("不能假装已保存"))}).isEmpty());
+    QVERIFY(unwritable.addTodo(QStringLiteral("不能假装已保存")).isEmpty());
+    QVERIFY(unwritable.items().isEmpty());
+    QVERIFY(unwritable.todos().isEmpty());
+    QVERIFY(!unwritable.error().isEmpty());
+    QCOMPARE(readFile(blockedPath), QByteArray("preserve"));
+}
+
+void DeskTest::unreadableManifestIsNotOverwritten()
+{
+    QTemporaryDir directory;
+    const QByteArray broken("{\"version\":1,\"items\":[not valid JSON");
+    const QString path = directory.filePath(QStringLiteral("desk.json"));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write(broken), broken.size());
+    file.close();
+    DeskStore store(directory.path());
+    QVERIFY(!store.error().isEmpty());
+    QVERIFY(store.addAttachments({textAttachment(QStringLiteral("new"))}).isEmpty());
+    QVERIFY(store.addTodo(QStringLiteral("new")).isEmpty());
+    store.setTodoOnTop(false);
+    QCOMPARE(readFile(path), broken);
+}
+
+void DeskTest::dragCompletion_data()
+{
+    using Delivery = DeskStore::DragDelivery;
+    QTest::addColumn<int>("delivery");
+    QTest::addColumn<bool>("pinned");
+    QTest::addColumn<bool>("readPayload");
+    QTest::addColumn<bool>("consumed");
+    QTest::newRow("cancel-or-refusal") << int(Delivery::NotDelivered) << false << false << false;
+    QTest::newRow("final-refusal-after-read") << int(Delivery::NotDelivered) << false << true << false;
+    QTest::newRow("unconfirmed-without-read") << int(Delivery::Unconfirmed) << false << false << false;
+    QTest::newRow("unconfirmed-after-read") << int(Delivery::Unconfirmed) << false << true << false;
+    QTest::newRow("in-app-target") << int(Delivery::Internal) << false << true << false;
+    QTest::newRow("confirmed-external") << int(Delivery::ConfirmedExternal) << false << true << true;
+    QTest::newRow("confirmed-but-pinned") << int(Delivery::ConfirmedExternal) << true << true << false;
+}
+
+void DeskTest::dragCompletion()
+{
+    QFETCH(int, delivery);
+    QFETCH(bool, pinned);
+    QFETCH(bool, readPayload);
+    QFETCH(bool, consumed);
+    QTemporaryDir directory;
+    DeskStore store(directory.path());
+    const QString text = QStringLiteral("原文\n不能丢失");
+    const auto ids = store.addAttachments({textAttachment(text), textAttachment(QStringLiteral("对照项"))});
+    QCOMPARE(ids.size(), 2);
+    const auto id = ids.first();
+    QVERIFY(store.setPinned(id, pinned));
+    auto offer = store.beginDrag(id);
+    QVERIFY(offer.mime);
+    if (readPayload)
+        QCOMPARE(offer.mime->data(QStringLiteral("text/plain")), text.toUtf8());
+    QSignalSpy notices(&store, &DeskStore::notice);
+    const auto outcome = DeskStore::DragDelivery(delivery);
+    QCOMPARE(store.completeDrag(offer.token, outcome), consumed);
+    if (outcome == DeskStore::DragDelivery::Unconfirmed || outcome == DeskStore::DragDelivery::NotDelivered) {
+        QCOMPARE(notices.size(), 1);
+        const auto message = notices.first().first().toString();
+        QVERIFY(message.contains(outcome == DeskStore::DragDelivery::Unconfirmed ? QStringLiteral("交付未确认") : QStringLiteral("取消或未被接收")));
+    }
+    QCOMPARE(store.item(id).isEmpty(), consumed);
+    DeskStore restored(directory.path());
+    QCOMPARE(restored.item(id).isEmpty(), consumed);
+    QCOMPARE(restored.item(ids.last()).value("text").toString(), QStringLiteral("对照项"));
+    if (!consumed)
+        QCOMPARE(restored.item(id).value(QStringLiteral("text")).toString(), text);
+}
+
+void DeskTest::expiredDragCannotConsumeAnotherAttempt()
+{
+    using Delivery = DeskStore::DragDelivery;
+    QTemporaryDir dir;
+    DeskStore store(dir.path());
+    const auto ids = store.addAttachments({textAttachment("selected"), textAttachment("guard")});
+    QCOMPARE(ids.size(), 2);
+    auto first = store.beginDrag(ids.first());
+    auto second = store.beginDrag(ids.first());
+    QVERIFY(first.mime && second.mime);
+    QVERIFY(!store.reorderDrop(first.token, 1));
+    QVERIFY(!store.completeDrag(first.token, Delivery::ConfirmedExternal));
+    QVERIFY(!store.completeDrag(second.token, Delivery::Unconfirmed));
+    auto other = store.beginDrag(ids.last());
+    QVERIFY(other.mime);
+    QVERIFY(!store.completeDrag(second.token, Delivery::ConfirmedExternal));
+    QCOMPARE(store.items().size(), 2);
+    QVERIFY(!store.completeDrag(other.token, Delivery::NotDelivered));
+    QVERIFY(!store.completeDrag(other.token, Delivery::ConfirmedExternal));
+    DeskStore cold(dir.path());
+    QCOMPARE(cold.item(ids.first()).value("text").toString(), QStringLiteral("selected"));
+    QCOMPARE(cold.item(ids.last()).value("text").toString(), QStringLiteral("guard"));
+}
+
+void DeskTest::renewedItemSurvivesDragCompletion()
+{
+    using Delivery = DeskStore::DragDelivery;
+    QTemporaryDir dir;
+    DeskStore store(dir.path());
+    const auto original = textAttachment(QStringLiteral("留在这里"));
+    const auto ids = store.addAttachments({original});
+    QCOMPARE(ids.size(), 1);
+    const QString id = ids.first();
+    auto first = store.beginDrag(id);
+    QVERIFY(first.mime);
+    QCOMPARE(store.addAttachments({original}), ids);
+    QVERIFY(!store.completeDrag(first.token, Delivery::ConfirmedExternal));
+    auto second = store.beginDrag(id);
+    QVERIFY(second.mime);
+    QVERIFY(store.setPinned(id, true));
+    QVERIFY(store.setPinned(id, false));
+    QVERIFY(!store.completeDrag(second.token, Delivery::ConfirmedExternal));
+    DeskStore cold(dir.path());
+    QCOMPARE(cold.item(id).value("text").toString(), original.value("text").toString());
+}
+
+void DeskTest::internalReorderDoesNotConsume()
+{
+    QTemporaryDir directory;
+    DeskStore store(directory.path());
+    const QStringList ids = store.addAttachments({textAttachment(QStringLiteral("first")), textAttachment(QStringLiteral("second"))});
+    auto offer = store.beginDrag(ids.first());
+    QVERIFY(offer.mime);
+    const QString marker = QString::fromUtf8(offer.mime->data(DeskStore::dragMimeType()));
+    QVERIFY(store.reorderDrop(marker, 1));
+    QVERIFY(!store.completeDrag(offer.token, DeskStore::DragDelivery::ConfirmedExternal));
+    QCOMPARE(store.items().size(), 2);
+    QCOMPARE(store.items().at(1).toMap().value(QStringLiteral("id")).toString(), ids.at(0));
+    QVERIFY(!store.reorderDrop(QStringLiteral("foreign/") + ids.at(0), 0));
+    DeskStore restored(directory.path());
+    QVERIFY(restored.internalItemId(marker).isEmpty());
+    QCOMPARE(restored.items().at(1).toMap().value(QStringLiteral("id")).toString(), ids.at(0));
+}
+
+void DeskTest::deliveredOriginalRemainsReadable()
+{
+    QTemporaryDir directory;
+    DeskStore store(directory.path());
+    const QByteArray image = originalImage();
+    const QString id = store.addAttachments({imageAttachment(image)}).first();
+    auto offer = store.beginDrag(id);
+    const auto &mime = offer.mime;
+    QVERIFY(mime);
+    QVERIFY(mime->hasImage());
+    QVERIFY(mime->hasUrls());
+    QCOMPARE(mime->data(QStringLiteral("image/png")), image);
+    const QImage decoded = qvariant_cast<QImage>(mime->imageData());
+    QCOMPARE(decoded.size(), QSize(3, 2));
+    QCOMPARE(decoded.pixelColor(1, 1), QColor(240, 5, 77, 190));
+    const QUrl receiverUrl = mime->urls().first();
+    QVERIFY(store.completeDrag(offer.token, DeskStore::DragDelivery::ConfirmedExternal));
+    QVERIFY(store.item(id).isEmpty());
+    QCOMPARE(readFile(receiverUrl.toLocalFile()), image);
+    // Some receivers read the file URI only after their drop handler has returned.
+    DeskStore restored(directory.path());
+    QVERIFY(restored.items().isEmpty());
+    QCOMPARE(readFile(receiverUrl.toLocalFile()), image);
+    QCOMPARE(mime->data(QStringLiteral("image/png")), image);
+}
+
+void DeskTest::missingFilesRemainVisibleAndPinned()
+{
+    QTemporaryDir directory;
+    const QString path = directory.filePath(QStringLiteral("external.txt"));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write("original");
+    file.close();
+    const QString state = directory.filePath(QStringLiteral("state"));
+    QString id;
+    {
+        DeskStore store(state);
+        id = store.addAttachments({QVariantMap{{QStringLiteral("url"), QUrl::fromLocalFile(path)}}}).first();
+        QVERIFY(store.setPinned(id, true));
+    }
+    QVERIFY(QFile::remove(path));
+    DeskStore restored(state);
+    QCOMPARE(restored.items().size(), 1);
+    QVERIFY(!restored.item(id).value(QStringLiteral("available")).toBool());
+    QVERIFY(restored.removeMissing());
+    QCOMPARE(restored.items().size(), 1);
+    QSignalSpy drafts(&restored, &DeskStore::askRequested);
+    QVERIFY(!restored.askItems({id}));
+    QCOMPARE(drafts.size(), 0);
+    QVERIFY(restored.createMimeData(id) == nullptr);
+    QVERIFY(restored.setPinned(id, false));
+    QVERIFY(restored.removeMissing());
+    QVERIFY(restored.items().isEmpty());
+}
+
+void DeskTest::factoryDraftsAreLosslessAndAtomic()
+{
+    QTemporaryDir directory;
+    DeskStore store(directory.path());
+    QSignalSpy drafts(&store, &DeskStore::askRequested);
+    const QByteArray image = originalImage();
+    const QString text = QStringLiteral("完整原文\n第二行");
+    QVERIFY(store.applyToAttachments(QStringLiteral("ask"), {imageAttachment(image), textAttachment(text)}));
+    QCOMPARE(drafts.size(), 1);
+    QCOMPARE(drafts.first().at(0).toString(), text);
+    QCOMPARE(readFile(drafts.first().at(1).toList().first().toMap().value(QStringLiteral("url")).toUrl().toLocalFile()), image);
+    drafts.clear();
+    const QString textId = store.addAttachments({textAttachment(text)}).first();
+    QVERIFY(!store.applyToAttachments(QStringLiteral("ocr"), {textAttachment(text)}));
+    QCOMPARE(drafts.size(), 0);
+    const QString nextId = store.addAttachments({textAttachment(QStringLiteral("另一份材料"))}).first();
+    QVERIFY(store.runActions({textId, nextId}, QStringLiteral("summarize")));
+    QCOMPARE(drafts.size(), 1);
+    const QString prompt = drafts.first().at(0).toString();
+    QVERIFY(prompt.contains(text));
+    QVERIFY(prompt.contains(QStringLiteral("另一份材料")));
+    QVERIFY(prompt.contains(QStringLiteral("总结")));
+    QVERIFY(drafts.first().at(1).toList().isEmpty());
+    drafts.clear();
+    QVERIFY(!store.askItems({textId, QStringLiteral("removed-id")}));
+    QCOMPARE(drafts.size(), 0);
+    QVERIFY(!store.item(textId).isEmpty());
+}
+
+void DeskTest::localActionsPreserveSource()
+{
+    QTemporaryDir directory;
+    DeskStore store(directory.path());
+    const QString source = QStringLiteral("  文本 (https://example.com/path_(one)).\nhttps://example.com/path_(one)，"
+                                          "联系 a%local+tag@example.org；[http://[::1]]. 'www.example.org/Path' www.；http://。  ");
+    const QString id = store.addAttachments({textAttachment(source)}).first();
+    QSignalSpy results(&store, &DeskStore::textResult);
+    QSignalSpy external(&store, &DeskStore::openExternalRequested);
+    QVERIFY(store.runAction(id, QStringLiteral("extract_links")));
+    QCOMPARE(results.size(), 1);
+    QCOMPARE(results.first().at(1).toString(), QStringLiteral("https://example.com/path_(one)\na%local+tag@example.org\nhttp://[::1]\nwww.example.org/Path"));
+    QVERIFY(external.isEmpty());
+    QVERIFY(store.runAction(id, QStringLiteral("trim")));
+    QVERIFY(!results.last().at(1).toString().startsWith(u' '));
+    QCOMPARE(store.item(id).value(QStringLiteral("text")).toString(), source);
+    QVERIFY(store.runAction(id, QStringLiteral("todo")));
+    QCOMPARE(store.todos().first().toMap().value(QStringLiteral("text")).toString(), source.trimmed());
+    const QUrl url(QStringLiteral("https://example.com/%E4%B8%AD?x=1"));
+    const QString linkId = store.addAttachments({textAttachment(url.toString(QUrl::FullyEncoded))}).first();
+    QCOMPARE(store.item(linkId).value(QStringLiteral("kind")).toString(), QStringLiteral("link"));
+    QVERIFY(store.runAction(linkId, QStringLiteral("open")));
+    QCOMPARE(external.size(), 1);
+    QCOMPARE(external.first().first().toUrl(), url);
+    std::unique_ptr<QMimeData> linkMime(store.createMimeData(linkId));
+    QVERIFY(!linkMime->hasFormat(DeskStore::dragMimeType()));
+    QCOMPARE(linkMime->urls(), QList<QUrl>{url});
+}
+
+void DeskTest::emptyBinaryOriginalRoundTrips()
+{
+    QTemporaryDir directory;
+    const QVariantMap empty{{QStringLiteral("data"), QByteArray()},
+                            {QStringLiteral("mime"), QStringLiteral("application/octet-stream")},
+                            {QStringLiteral("name"), QStringLiteral("empty.bin")}};
+    DeskStore store(directory.path());
+    const QStringList ids = store.addAttachments({empty});
+    QCOMPARE(ids.size(), 1);
+    QVERIFY(QFileInfo::exists(store.item(ids.first()).value(QStringLiteral("url")).toUrl().toLocalFile()));
+    DeskStore restored(directory.path());
+    QSignalSpy drafts(&restored, &DeskStore::askRequested);
+    QVERIFY(!restored.askItems(ids)); // A factory action, not an explicit chat attachment selection.
+    QVERIFY(drafts.isEmpty());
+    std::unique_ptr<QMimeData> original(restored.createMimeData(ids.first()));
+    QVERIFY(original);
+    QCOMPARE(original->urls().size(), 1);
+    QCOMPARE(QFileInfo(original->urls().first().toLocalFile()).size(), 0);
+    QCOMPARE(readFile(original->urls().first().toLocalFile()), QByteArray());
+}
+
+void DeskTest::unknownFactoryActionsStayLocal_data()
+{
+    QTest::addColumn<QString>("mime");
+    QTest::newRow("explicit-unregistered-pdf") << QStringLiteral("application/x-gxde-unregistered");
+    QTest::newRow("unregistered-text-is-not-previewable") << QStringLiteral("text/x-gxde-unregistered");
+}
+
+void DeskTest::unknownFactoryActionsStayLocal()
+{
+    QFETCH(QString, mime);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QVariantMap file{{"name", "report.pdf"}, {"mime", mime}, {"data", QByteArray::fromHex("040006")}};
+    DeskStore store(directory.path());
+    const auto ids = store.addAttachments({file, textAttachment(QStringLiteral("普通草稿"))});
+    QCOMPARE(ids.size(), 2);
+    auto actions = store.actionsFor(ids.first());
+    QStringList allowed;
+    for (const auto &action : actions) {
+        const auto value = action.toMap();
+        if (value.value("enabled").toBool()) allowed << value.value("id").toString();
+    }
+    QCOMPARE(allowed, (QStringList{"inspect_file", "save_as"}));
+    QSignalSpy results(&store, &DeskStore::textResult), drafts(&store, &DeskStore::askRequested), opened(&store, &DeskStore::openExternalRequested);
+    QVERIFY(store.runAction(ids.first(), "inspect_file"));
+    QCOMPARE(results.size(), 1);
+    const auto info = results.first().at(1).toString();
+    QVERIFY(info.contains(QStringLiteral("MIME：") + mime + u'\n'));
+    QVERIFY(info.contains(QStringLiteral("SHA-256：5b28665da165e82503fceefb99dd9857f7c30d2f7222382ae153a4845b7c83d4")));
+    QVERIFY(info.endsWith(QStringLiteral("：040006")));
+    QVERIFY(store.previewItem(ids.first()).isEmpty());
+    for (const auto &action : {"open", "copy_path", "ask", "translate", "summarize", "ocr", "describe", "segment", "extract_links", "todo"})
+        QVERIFY(!store.runAction(ids.first(), action));
+    QVERIFY(!store.askItems(ids));
+    QVERIFY(!store.runActions(ids, "summarize"));
+    const auto before = store.items();
+    QVERIFY(!store.applyToAttachments("ask", {textAttachment(QStringLiteral("批量拒绝时不得暂存")), file}));
+    QCOMPARE(store.items(), before);
+    QVERIFY(drafts.isEmpty());
+    QVERIFY(opened.isEmpty());
+    QVERIFY(store.todos().isEmpty());
+}
+
+void DeskTest::originalExportIsVerifiedAndExclusive()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QByteArray a(131107, 'a'), b(131107, 'b');
+    const auto seed = [&](const QString &name, const QByteArray &bytes) {
+        QFile f(dir.filePath(name));
+        return f.open(QIODevice::WriteOnly | QIODevice::NewOnly) && f.write(bytes) == bytes.size() && f.flush();
+    };
+    QVERIFY(seed("a", a));
+    QVERIFY(seed("b", b));
+    QVERIFY(QDir(dir.path()).mkdir("out"));
+    const QDir out(dir.filePath("out"));
+    const auto target = QUrl::fromLocalFile(out.filePath("one-copy"));
+    FactoryFile::Info first, second;
+    QString error;
+    QVERIFY2(FactoryFile::inspect(dir.filePath("a"), {}, first, error), qPrintable(error));
+    QCOMPARE(first.head, a.first(32));
+    QVERIFY2(FactoryFile::inspect(dir.filePath("b"), {}, second, error), qPrintable(error));
+    QSemaphore ready, start;
+    auto writer = [&](QString name, QString hash) {
+        QString reason;
+        ready.release(); start.acquire();
+        return FactoryFile::saveAs(dir.filePath(name), hash, target, reason);
+    };
+    auto one = std::async(std::launch::async, writer, QStringLiteral("a"), first.sha256);
+    auto two = std::async(std::launch::async, writer, QStringLiteral("b"), second.sha256);
+    ready.acquire(2); start.release(2);
+    const bool wonA = one.get(), wonB = two.get();
+    QVERIFY(wonA != wonB);
+    QCOMPARE(readFile(target.toLocalFile()), wonA ? a : b);
+    QVERIFY(!FactoryFile::saveAs(dir.filePath("a"), first.sha256, QUrl::fromLocalFile(dir.filePath("a")), error));
+    QCOMPARE(readFile(dir.filePath("a")), a);
+    QFile changed(dir.filePath("a"));
+    QVERIFY(changed.open(QIODevice::ReadWrite) && changed.seek(a.size() - 1) && changed.write("x", 1) == 1);
+    changed.close();
+    FactoryFile::Info damaged;
+    QVERIFY(!FactoryFile::inspect(changed.fileName(), first.sha256, damaged, error));
+    const auto refused = QUrl::fromLocalFile(out.filePath("not-published"));
+    QVERIFY(!FactoryFile::saveAs(changed.fileName(), first.sha256, refused, error));
+    QVERIFY(!FactoryFile::saveAs(dir.path(), {}, refused, error));
+    QVERIFY(!FactoryFile::saveAs(dir.filePath("b"), second.sha256, QUrl("https://example.invalid/save"), error));
+    QCOMPARE(out.entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot), QStringList{"one-copy"});
+#ifdef Q_OS_UNIX
+    const auto link = out.filePath("dangling");
+    QVERIFY(QFile::link(dir.filePath("absent"), link));
+    QVERIFY(!FactoryFile::saveAs(dir.filePath("b"), second.sha256, QUrl::fromLocalFile(link), error));
+    QVERIFY(QFileInfo(link).isSymLink() && !QFileInfo::exists(dir.filePath("absent")));
+#endif
+}
+
+void DeskTest::todosAndWindowStatePersist()
+{
+    QTemporaryDir directory;
+    QString first;
+    QString second;
+    const QVariantMap geometry{{QStringLiteral("x"), -100}, {QStringLiteral("y"), 200},
+                               {QStringLiteral("width"), 410}, {QStringLiteral("height"), 540}};
+    {
+        DeskStore store(directory.path());
+        first = store.addTodo(QStringLiteral("  准备材料  "));
+        second = store.addTodo(QStringLiteral("发送邮件"));
+        QVERIFY(!first.isEmpty());
+        QVERIFY(!second.isEmpty());
+        QVERIFY(store.editTodo(first, QStringLiteral("准备完整材料\n包括附件")));
+        QVERIFY(store.setTodoDone(second, true));
+        QVERIFY(store.moveTodo(first, 0));
+        QVERIFY(!store.editTodo(first, QStringLiteral(" \n ")));
+        store.setTodoOnTop(false);
+        QVERIFY(store.saveTodoGeometry(geometry));
+    }
+    DeskStore restored(directory.path());
+    QCOMPARE(restored.todos().size(), 2);
+    QCOMPARE(restored.todos().at(0).toMap().value(QStringLiteral("id")).toString(), first);
+    QCOMPARE(restored.todos().at(0).toMap().value(QStringLiteral("text")).toString(), QStringLiteral("准备完整材料\n包括附件"));
+    QVERIFY(restored.todos().at(1).toMap().value(QStringLiteral("done")).toBool());
+    QVERIFY(!restored.todoOnTop());
+    QCOMPARE(restored.todoGeometry(), geometry);
+    QVERIFY(restored.clearCompletedTodos());
+    QCOMPARE(restored.todos().size(), 1);
+    QCOMPARE(restored.todos().first().toMap().value(QStringLiteral("id")).toString(), first);
+    QVERIFY(restored.removeTodo(first));
+    DeskStore emptied(directory.path());
+    QVERIFY(emptied.todos().isEmpty());
+    QVERIFY(!emptied.todoOnTop());
+    QCOMPARE(emptied.todoGeometry(), geometry);
+}
+
+void DeskTest::capacityNeverEvictsExistingContent()
+{
+    QTemporaryDir directory;
+    DeskStore store(directory.path());
+    QVariantList attachments;
+    for (int i = 0; i < store.maximumItems(); ++i)
+        attachments.append(textAttachment(QStringLiteral("original-%1").arg(i)));
+    const QStringList ids = store.addAttachments(attachments);
+    QCOMPARE(ids.size(), store.maximumItems());
+    QVERIFY(store.setPinned(ids.first(), true));
+    const QVariantList before = store.items();
+    QVERIFY(store.addAttachments({textAttachment(QStringLiteral("one too many"))}).isEmpty());
+    QCOMPARE(store.items(), before);
+    QCOMPARE(store.addAttachments({attachments.last()}), QStringList{ids.last()});
+    QVERIFY(store.item(ids.first()).value(QStringLiteral("pinned")).toBool());
+    DeskStore restored(directory.path());
+    QCOMPARE(restored.items().size(), store.maximumItems());
+    QVERIFY(!restored.item(ids.first()).isEmpty());
+}
+
+int main(int argc, char **argv)
+{
+    QTemporaryDir environment;
+    if (!environment.isValid()) return 1;
+    for (const char *name : {"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME",
+                             "XDG_STATE_HOME", "XDG_RUNTIME_DIR", "XDG_CONFIG_DIRS"}) {
+        const QString path = environment.filePath(QString::fromLatin1(name));
+        if (!QDir().mkpath(path) || !QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner))
+            return 1;
+        qputenv(name, path.toUtf8());
+    }
+    for (const char *name : {"DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "GXDE_DSH_LAUNCH_URL"})
+        qunsetenv(name);
+    const QByteArray privateBus = ("unix:path=" + environment.filePath("bus")).toUtf8();
+    qputenv("DBUS_SESSION_BUS_ADDRESS", privateBus);
+    qputenv("DBUS_SYSTEM_BUS_ADDRESS", privateBus);
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    qputenv("QT_QUICK_BACKEND", "software");
+    qputenv("QT_QUICK_CONTROLS_STYLE", "Fusion");
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    for (auto scope : {QSettings::UserScope, QSettings::SystemScope})
+        QSettings::setPath(QSettings::IniFormat, scope, qEnvironmentVariable("XDG_CONFIG_HOME"));
+    QApplication app(argc, argv);
+    // Accidental Qt network requests cannot reach a real remote endpoint.
+    QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::HttpProxy, QStringLiteral("127.0.0.1"), 0));
+    DeskTest test;
+    return QTest::qExec(&test, argc, argv);
+}
+#include "tst_desk.moc"

@@ -1,0 +1,76 @@
+{
+  "sourceReceiptSha256": "1993920d870437f6c0e9216ab23efab27a709a363775abb6f29d6d24c8c5c1dd",
+  "observedEndpoint": "http://127.0.0.1:41395/notes_(blue)",
+  "cases": {
+    "text": {
+      "kind": "text",
+      "name": "手工选择的文字",
+      "original": "候选 (http://127.0.0.1:41395/notes_(blue)). 第二次 http://127.0.0.1:41395/notes_(blue)。\n来源【https://library.invalid/案卷?pick=1&keep=%2F#chapter】这段说明不是网址。\n别名：www.shelf.invalid/Section-2，邮箱：team%notes+blue@paper.invalid；重复邮箱：team%notes+blue@paper.invalid。\n再次引用 <https://library.invalid/案卷?pick=1&keep=%2F#chapter> 以及 [http://[::1]].\n这句不是候选：ftp://unused.invalid/page；http://，www.；not-an-address@。",
+      "spans": [
+        {
+          "start": 4,
+          "end": 39
+        },
+        {
+          "start": 86,
+          "end": 136
+        },
+        {
+          "start": 150,
+          "end": 177
+        },
+        {
+          "start": 181,
+          "end": 210
+        },
+        {
+          "start": 309,
+          "end": 321
+        }
+      ],
+      "candidates": [
+        "http://127.0.0.1:41395/notes_(blue)",
+        "https://library.invalid/案卷?pick=1&keep=%2F#chapter",
+        "www.shelf.invalid/Section-2",
+        "team%notes+blue@paper.invalid",
+        "http://[::1]"
+      ]
+    },
+    "file": {
+      "kind": "file",
+      "name": "www.filename-only.invalid.txt",
+      "original": "team%notes+blue@paper.invalid\r\n[http://[::1]] www.shelf.invalid/Section-2；http://127.0.0.1:41395/notes_(blue)。team%notes+blue@paper.invalid。",
+      "spans": [
+        {
+          "start": 0,
+          "end": 29
+        },
+        {
+          "start": 32,
+          "end": 44
+        },
+        {
+          "start": 46,
+          "end": 73
+        },
+        {
+          "start": 74,
+          "end": 109
+        }
+      ],
+      "candidates": [
+        "team%notes+blue@paper.invalid",
+        "http://[::1]",
+        "www.shelf.invalid/Section-2",
+        "http://127.0.0.1:41395/notes_(blue)"
+      ]
+    },
+    "noMatchFile": {
+      "kind": "file",
+      "name": "www.not-the-body.invalid.txt",
+      "original": "本地工作笔记，只有编号 42；不包含候选。",
+      "spans": [],
+      "candidates": []
+    }
+  }
+}

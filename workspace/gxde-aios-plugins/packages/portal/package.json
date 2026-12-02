@@ -1,0 +1,39 @@
+{
+  "name": "gxde-plugin-portal",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": { "gxde-image-color": "./image-color.mjs" },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./original-attachments": { "types": "./dist/original-backend.d.ts", "default": "./dist/original-backend.js" },
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "test": "bun test ./test"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "dependencies": { "@gxde-aios/plugin-kit": "workspace:*", "sharp": "0.35.5", "mime-types": "3.0.2", "@deepseek-ai/dsh-brand": "0.2.2-rc.1" },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-client-file-upload": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-typert-protocol": "0.2.2-rc.1",
+    "@deepseek-ai/cordis-plugin-loader": "1.1.0",
+    "gxde-plugin-workspace": "workspace:*",
+    "@deepseek-ai/dsh-attachment": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-attachment-local": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-api-session-controller": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-llm": "0.2.2-rc.1",
+    "@deepseek-ai/cordis": "4.1.x"
+  }
+}

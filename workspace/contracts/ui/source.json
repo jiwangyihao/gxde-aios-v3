@@ -1,0 +1,171 @@
+{
+  "contract": "../contract.json",
+  "kind": "ui-contract-provenance",
+  "pathsRelativeTo": "workspace/contracts/ui/",
+  "upstream": {
+    "repository": "https://github.com/ccch1mneyyy/dsh-go",
+    "commit": "04aab0ac3010f69118dc5e4fcdb83ea30426a253",
+    "sdk": {
+      "name": "@dsh-go/plugin-kit",
+      "version": "0.1.0",
+      "path": "sdk/plugin-kit"
+    },
+    "protocol": "https://github.com/ccch1mneyyy/dsh-go/blob/04aab0ac3010f69118dc5e4fcdb83ea30426a253/docs/design/native-plugins-protocol.md",
+    "importedFrom": "../../gxde-aios-plugins/packages/plugin-kit/node_modules/@dsh-go/plugin-kit/",
+    "vendorArchive": {
+      "path": "../../gxde-aios-plugins/vendor/dsh-go-plugin-kit-0.1.0.tgz",
+      "sha256": "246aa1805d4a4e16df4ffaa0e61a4bca8cec4ed65af127c43c1eba83533933e0"
+    },
+    "fidelity": "Five schemas and MIT license are byte-for-byte SDK files, with matching pinned git-object SHA-256 digests. Keep schema filenames together: relative $ref and original $id values are unchanged.",
+    "files": [
+      {
+        "path": "schema/manifest.schema.json",
+        "source": "sdk/plugin-kit/schema/manifest.schema.json",
+        "sha256": "1abfff069d68b38a7a8d34bcf49dcbf2093ef7725cb0f7e9c8eff9f99cce6748"
+      },
+      {
+        "path": "schema/contributions.schema.json",
+        "source": "sdk/plugin-kit/schema/contributions.schema.json",
+        "sha256": "f4a3aa6b82cc944c9ee573eaa9dedf9fa9bf7978f57785e7da319ecfed3f8e58"
+      },
+      {
+        "path": "schema/view.schema.json",
+        "source": "sdk/plugin-kit/schema/view.schema.json",
+        "sha256": "9b175788448c61af0b41382af7617ac7720151f2f4041fa8f72a03ad7f023153"
+      },
+      {
+        "path": "schema/invoke.schema.json",
+        "source": "sdk/plugin-kit/schema/invoke.schema.json",
+        "sha256": "9a39f0d3aec0fa92a0229e2e49ef1c213649c4196ad716e2658d779bab64621f"
+      },
+      {
+        "path": "schema/stream.schema.json",
+        "source": "sdk/plugin-kit/schema/stream.schema.json",
+        "sha256": "2377213d296cd361f8584c294bb0c7c35a53e9af476d1e929a09dafaa2f2ab69"
+      },
+      {
+        "path": "LICENSE",
+        "source": "sdk/plugin-kit/LICENSE",
+        "sha256": "36503e653b91f19dac25fbd245e75d660f01ff807099eabf07b02674a5ebf260"
+      }
+    ]
+  },
+  "fixtures": {
+    "contributions.json": {
+      "kind": "upstream-wire-conformance-fixture",
+      "origin": "../../gxde-aios-plugins/packages/plugin-kit/fixtures/contributions.json",
+      "sha256": "65294ba1ea1621f3971461d74acabdd99acad748065ac7abbe3a778ed7934162",
+      "capture": false,
+      "transformation": "None; imported original W3 fixture bytes.",
+      "usage": "Shared schema-valid negotiated-row example covering seven upstream surfaces and six local slots. This hand-written test data is not evidence of a loaded plugin or working turn-note renderer.",
+      "originStatus": "Historical import: W3 removed its original duplicate after switching tests to this shared file."
+    },
+    "slots.json": {
+      "kind": "gxde-local-ui-projection",
+      "origin": "../../gxde-aios-plugins/packages/plugin-kit/src/index.ts",
+      "originSha256": "e633e4260e3aaf2a230f8ff36d69d82139fe0821cab5527243c0317eeea6d240",
+      "originSymbols": [
+        "DesktopSlot",
+        "projectSlots"
+      ],
+      "usage": "Single local slot/surface/placement mapping; not an upstream wire schema. Row/item gates and per-panel destination deduplication mirror W3 projectSlots. Annotation eligibility is not clickability or rendering support.",
+      "upstreamSemantics": "docs/design/native-plugins-protocol.md:99-114,272 and sdk/plugin-kit/lib/bridge/manifest.js:247-254 at upstream.commit; turn.note is a session-scoped stream annotation. placementFor filters unavailable negotiated placements and falls back to session.tab only when no known placement remains."
+    },
+    "projection-cases.json": {
+      "kind": "gxde-local-ui-test-cases",
+      "usage": "Load cases[].fixture relative to this directory or use cases[].input. Compare independently authored expected SlotItem tuples as an unordered collection while rejecting duplicate tuples. Fixture wrappers are never sent over HTTP.",
+      "cases": [
+        "canonical-negotiated",
+        "unready-items",
+        "degraded-plugin",
+        "duplicate-negotiated-destinations",
+        "negotiated-plugin-fallback",
+        "negotiated-plugin-retains-features",
+        "live-registered-workspace",
+        "no-negotiated-destination"
+      ]
+    },
+    "negative-cases.json": {
+      "kind": "negative-upstream-wire-test-cases",
+      "usage": "Validate each deliberately invalid cases[].value against schema/<cases[].schema>; require rejection. Never use these as positive protocol examples."
+    },
+    "live-contributions.json": {
+      "kind": "captured-upstream-wire",
+      "origin": "../../gxde-aios-plugins/.tmp/capture/live-contributions.json",
+      "sha256": "e0ec560770fa9d502981b0c4606b5b4b1fc72c2e9a7418fa52998f9102ca7066",
+      "request": {
+        "method": "GET",
+        "target": "/dsh-go/v1/contributions?v=1&app=0.10.0&locale=en-US&surfaces=panels,turn.note,session.tab&components=text",
+        "authentication": "Standard DSH authority-bound cookie in an isolated loopback profile; credentials are never recorded."
+      },
+      "runtime": {
+        "dsh": "0.2.2-rc.1",
+        "bridge": "dsh-go-bridge@0.4.0",
+        "bridgeCommit": "04aab0ac3010f69118dc5e4fcdb83ea30426a253",
+        "plugin": "gxde-plugin-workspace@0.1.0"
+      },
+      "registration": "Actual workspace package dshGo manifest and ctx.dshGo.panel(group) / ctx.dshGo.turnNote(workspace-turn), loaded through the standard DSH web profile and Cordis patch. No TestHost or substitute HTTP service.",
+      "sourceFiles": [
+        {
+          "path": "../../gxde-aios-plugins/packages/workspace/package.json",
+          "sha256": "90d0fb743637ffae9c986d79c33c5da4f016ed728cd855e860c64987d23c9978"
+        },
+        {
+          "path": "../../gxde-aios-plugins/packages/workspace/src/panel.ts",
+          "sha256": "350d7c4708a742671b6f25924c459873ab5d06fe394d18a18371d835e81f549c"
+        },
+        {
+          "path": "../../gxde-aios-plugins/packages/workspace/test/native.test.ts",
+          "sha256": "9adb5e37173f57652686af69f31eb0bc577f5436ea3abdb7929cce8217019a89"
+        },
+        {
+          "path": "../../gxde-aios-plugins/packages/workspace/test/native-host.mjs",
+          "sha256": "0ee44d1b5e5c315e7b31e5991d48a0e60dbee75debfbeef2b5f83fe58450c0bc"
+        },
+        {
+          "path": "../../gxde-aios-plugins/packages/workspace/test/capture.mjs",
+          "sha256": "0d2c450f6e2161ac7f82a1cf9a1feb8240d4209fea65956274ce2aca5125c173"
+        },
+        {
+          "path": "../../gxde-aios-plugins/bun.lock",
+          "sha256": "727e7b2ffe0ddf730ce3984e16dd20dab08abe4f2d63242db19d5625caedecb1"
+        }
+      ],
+      "reproduce": {
+        "cwd": "../../gxde-aios-plugins/",
+        "command": "bunx --no-install tsc -b packages/workspace && GXDE_CAPTURE_DIR=\"$PWD/.tmp/capture\" bun test packages/workspace/test/native.test.ts",
+        "prerequisites": "Use the existing pinned installation. The test supplies a temporary HOME, USERPROFILE, DSH_HOME and DSH_AGENTS_HOME, loopback ephemeral port and --no-open, then removes the profile. No real keys, model turn, desktop session, or third-party installation is needed.",
+        "output": ".tmp/capture/live-contributions.json",
+        "comparison": "rev and bootRev belong to the captured runtime and may change on rerun. Compare the negotiated contribution fields against projection-cases rather than rewriting those revisions."
+      },
+      "sanitization": [
+        "Recorder serializes the parsed response as indented JSON; the shared file preserves those bytes. No field values are normalized or redacted, including rev and bootRev.",
+        "HTTP headers, login URL, authentication cookie/token, temporary profile paths and user content are excluded by recording only the contributions response. The fixture contains declaration metadata, limits and non-secret revision IDs."
+      ],
+      "captureAssertions": [
+        "Anonymous contributions access is rejected with 401 or 403.",
+        "Authenticated contributions and group view requests return 200; group and workspace-turn registrations are ready.",
+        "The authenticated group view data.label is Code workspace; view data is not included in this contributions fixture."
+      ],
+      "usage": "Read through the actual W3 projector and W4 production ExtensionHost ingestion/slot reader. Live evidence covers group in sidebar and a registered turn-note declaration only; all-six-slot coverage remains conformance test data.",
+      "limitations": [
+        "No plugin placement capability was requested; preserve the returned session.tab instead of inventing a settings placement.",
+        "A ready turn.note declaration does not prove stream annotation delivery or Qt rendering. This capture contains no turn-note text and starts no model turn; an unsupported host must reject note activation, not offer a generic clickable action."
+      ]
+    }
+  },
+  "consumers": [
+    {
+      "repository": "../../gxde-aios-plugins/",
+      "implementation": "packages/plugin-kit/src/index.ts#projectSlots",
+      "test": "packages/plugin-kit/test/protocol.test.ts",
+      "usage": "Validate the shared contributions fixtures against the shared upstream schemas, then compare actual projectSlots output against projection-cases expected tuples."
+    },
+    {
+      "repository": "../../gxde-aios-desktop/",
+      "implementation": "src/extensions/ExtensionHost.cpp#ingestContributions and #entriesForSlot; src/extensions/KitDocument.cpp#slots",
+      "usage": "Read the same contributions through production ingestion and local slot reader. Compare observable supported entries; explicitly reject unsupported turn.note activation rather than represent it as a generic action. Do not infer renderer support from W3 projection output.",
+      "test": "tests/tst_extensions.cpp"
+    }
+  ]
+}

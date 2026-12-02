@@ -1,0 +1,57 @@
+{
+  "kind": "gxde-local-ui-projection",
+  "slots": [
+    "topbar",
+    "sidebar",
+    "composer",
+    "message-footer",
+    "settings",
+    "floating-panel"
+  ],
+  "ordinary": {
+    "session.actions": "topbar",
+    "composer.actions": "composer",
+    "composer.tools": "composer",
+    "composer.strip": "composer",
+    "message.actions": "message-footer",
+    "turn.note": "message-footer"
+  },
+  "placements": {
+    "session.tab": "sidebar",
+    "features": "settings",
+    "plugin": "settings",
+    "chat.panel": "floating-panel"
+  },
+  "rules": {
+    "input": "Host-negotiated contributions response, not a plugin manifest.",
+    "plugin": {
+      "native": true,
+      "state": "ok"
+    },
+    "item": {
+      "ready": true
+    },
+    "panels": "Use only returned placement values. Deduplicate destination slots per panel (pkg,id); features and plugin share one destination. An empty placement list has no destination.",
+    "negotiation": "The upstream bridge removes placement plugin unless request surfaces explicitly includes plugin, preserves any other known placements, and falls back to session.tab only if none remain. Without plugin capability, [plugin,features] becomes [features], while [plugin] becomes [session.tab]. Project the returned placements without repeating negotiation or reading the raw manifest.",
+    "scope": "Projection eligibility is not clickability, user enablement, context availability, or proof that a host renders the surface.",
+    "wire": "Never serialize local slot names as an upstream surface or placement. Invoke uses singular panel, not contributions.panels."
+  },
+  "interactions": {
+    "turn.note": {
+      "kind": "annotation",
+      "clickable": false,
+      "invokeSurface": null,
+      "delivery": "Upstream ctx.dshGo.turnNote(id, dataFn) supplies stream data keyed by turn number, with {text,tone?} entries; subscription scope requires sessionId. The contributions declaration contains no annotation text.",
+      "rule": "A ready annotation declaration is not a generic action or annotation text. A host without turn-note rendering must reject activation and report it as unsupported, not draw a clickable placeholder."
+    },
+    "composer.strip": {
+      "kind": "status",
+      "rule": "Only tappable strips can activate. A panel target opens that panel; otherwise invoke uses composer.strip."
+    },
+    "panels": {
+      "kind": "panel",
+      "invokeSurface": "panel",
+      "rule": "Opening a panel reads its view; declared controls invoke with singular panel and their action id."
+    }
+  }
+}

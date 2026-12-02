@@ -1,0 +1,1060 @@
+{
+  "kind": "synthetic-conformance-only",
+  "installable": false,
+  "releaseEligible": false,
+  "schema": "pack.schema.json",
+  "behavior": "behavior.json",
+  "description": "Generated transparent pixels and fictional per-file metadata. No real artist, community image, rights grant, installed mascot package or product implementation. .invalid citations must never be fetched.",
+  "baseManifest": {
+    "version": 2,
+    "id": "synthetic-contract-only",
+    "name": "Synthetic conformance pixels — not a community mascot",
+    "assets": {
+      "light": {
+        "path": "art/light.png",
+        "author": "Synthetic fixture author A (not a real artist)",
+        "source": "https://mascot-fixtures.invalid/light",
+        "license": "LicenseRef-Synthetic-Light-Test-Only",
+        "licenseFile": "licenses/light.txt",
+        "copyright": "Synthetic light pixel; no community artwork",
+        "changes": "None; generated transparent one-pixel test data"
+      },
+      "dark": {
+        "path": "art/dark.png",
+        "author": "Synthetic fixture author B (not a real artist)",
+        "source": "https://mascot-fixtures.invalid/dark",
+        "license": "LicenseRef-Synthetic-Dark-Test-Only",
+        "licenseUrl": "https://mascot-fixtures.invalid/licenses/dark",
+        "copyright": "Synthetic dark pixel; no community artwork",
+        "changes": "Generated independently, not a licensed derivative of the light fixture"
+      }
+    }
+  },
+  "blobs": {
+    "png-light": {
+      "encoding": "base64",
+      "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNQcEhgAAACBQDBejv20QAAAABJRU5ErkJggg=="
+    },
+    "png-dark": {
+      "encoding": "base64",
+      "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNIcFBgAAAChQDBACkG0wAAAABJRU5ErkJggg=="
+    },
+    "png-animated": {
+      "encoding": "base64",
+      "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACGFjVEwAAAABAAAAALQt6aAAAAAaZmNUTAAAAAAAAAABAAAAAQAAAAAAAAAAAAEACgAAWn8w0AAAAA1JREFUeJxjUHBIYAAAAgUAwXo79tEAAAAASUVORK5CYII="
+    },
+    "not-png": {
+      "encoding": "utf8",
+      "data": "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>throw new Error(\"must never execute\")</script></svg>"
+    },
+    "truncated-png": {
+      "encoding": "base64",
+      "data": "iVBORw0KGgo="
+    },
+    "light-notice": {
+      "encoding": "utf8",
+      "data": "SYNTHETIC CONFORMANCE DATA ONLY.\nGenerated transparent light pixel and fictional metadata for local tests.\nNot a community artwork, distributable mascot pack, or evidence of community rights approval.\nKeep this notice with this test vector; do not install it as default artwork.\n"
+    },
+    "malformed-json": {
+      "encoding": "utf8",
+      "data": "{\"version\":2,"
+    },
+    "manifest-v2": {
+      "encoding": "utf8",
+      "data": "{\"version\":2,\"id\":\"synthetic-contract-only\",\"name\":\"Synthetic conformance pixels — not a community mascot\",\"assets\":{\"light\":{\"path\":\"art/light.png\",\"author\":\"Synthetic fixture author A (not a real artist)\",\"source\":\"https://mascot-fixtures.invalid/light\",\"license\":\"LicenseRef-Synthetic-Light-Test-Only\",\"licenseFile\":\"licenses/light.txt\",\"copyright\":\"Synthetic light pixel; no community artwork\",\"changes\":\"None; generated transparent one-pixel test data\"},\"dark\":{\"path\":\"art/dark.png\",\"author\":\"Synthetic fixture author B (not a real artist)\",\"source\":\"https://mascot-fixtures.invalid/dark\",\"license\":\"LicenseRef-Synthetic-Dark-Test-Only\",\"licenseUrl\":\"https://mascot-fixtures.invalid/licenses/dark\",\"copyright\":\"Synthetic dark pixel; no community artwork\",\"changes\":\"Generated independently, not a licensed derivative of the light fixture\"}}}"
+    }
+  },
+  "files": {
+    "art/light.png": "png-light",
+    "art/dark.png": "png-dark",
+    "licenses/light.txt": "light-notice"
+  },
+  "cases": [
+    {
+      "id": "different-per-file-credits",
+      "expected": {
+        "available": true,
+        "schemaValid": true
+      }
+    },
+    {
+      "id": "single-unmodified-art",
+      "manifestPatch": {
+        "assets": {
+          "dark": {
+            "path": "art/light.png",
+            "author": "Synthetic fixture author A (not a real artist)",
+            "source": "https://mascot-fixtures.invalid/light",
+            "license": "LicenseRef-Synthetic-Light-Test-Only",
+            "licenseFile": "licenses/light.txt",
+            "copyright": "Synthetic light pixel; no community artwork",
+            "changes": "None; generated transparent one-pixel test data",
+            "licenseUrl": null
+          }
+        }
+      },
+      "expected": {
+        "available": true,
+        "schemaValid": true
+      }
+    },
+    {
+      "id": "both-license-evidence",
+      "manifestPatch": {
+        "assets": {
+          "light": {
+            "licenseUrl": "https://mascot-fixtures.invalid/licenses/light"
+          }
+        }
+      },
+      "expected": {
+        "available": true,
+        "schemaValid": true
+      }
+    },
+    {
+      "id": "unsupported-private-v1",
+      "manifestPatch": {
+        "version": 1
+      },
+      "expected": {
+        "available": false,
+        "reason": "invalid",
+        "schemaValid": false
+      }
+    },
+    {
+      "id": "unsupported-future-version",
+      "manifestPatch": {
+        "version": 3
+      },
+      "expected": {
+        "available": false,
+        "reason": "invalid",
+        "schemaValid": false
+      }
+    },
+    {
+      "id": "missing-version",
+      "manifestPatch": {
+        "version": null
+      },
+      "expected": {
+        "available": false,
+        "reason": "invalid",
+        "schemaValid": false
+      }
+    },
+    {
+      "id": "missing-dark-theme",
+      "manifestPatch": {
+        "assets": {
+          "dark": null
+        }
+      },
+      "expected": {
+        "available": false,
+        "reason": "invalid",
+        "schemaValid": false
+      }
+    },
+    {
+      "id": "global-credit-not-per-file",
+      "manifestPatch": {
+        "author": "A global author is not a per-file substitute"
+      },
+      "expected": {
+        "available": false,
+        "reason": "invalid",
+        "schemaValid": false
+      }
+    },
+    {
+      "id": "script-field",
+      "manifestPatch": {
+        "script": "run.js"
+      },
+      "expected": {
+        "available": false,
+        "reason": "invalid",
+        "schemaValid": false
+      }
+    },
+    {
+      "id": "trigger-field",
+      "manifestPatch": {
+        "assets": {
+          "light": {
+            "onClick": "https://mascot-fixtures.invalid/action"
+          }
+        }
+      },
+      "expected": {
+        "available": false,
+        "reason": "invalid",
+        "schemaValid": false
+      }
+    },
+    {
+      "id": "external-image",
+      "manifestPatch": {
+        "assets": {
+          "light": {
+            "path": "https://mascot-fixtures.invalid/light.png"
+          }
+        }
+      },
+      "expected": {
+        "available": false,
+        "reason": "path",
+        "schemaValid": false
+      }
+    },
+    {
+      "id": "data-image",
+      "manifestPatch": {
+        "assets": {
+          "light": {
+            "path": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNQcEhgAAACBQDBejv20QAAAABJRU5ErkJggg=="
+          }
+        }
+      },
+      "expected": {
+        "available": false,
+        "reason": "path",
+        "schemaValid": false
+      }
+    },
+    {
+      "id": "svg-image",
+      "manifestPatch": {
+        "assets": {
+          "light": {
+            "path": "art/light.svg"
+          }
+        }
+      },
+      "filesystem": {
+        "replace": {
+          "art/light.svg": "not-png"
+        }
+      },
+      "expected": {
+        "available": false,
+        "reason": "invalid",
+        "schemaValid": false
+      }
+    },
+    {
+      "id": "path-parent",
+      "manifestPatch": {
+        "assets": {
+          "light": {
+            "path": "../light.png"
+          }
+        }
+      },
+      "expected": {
+        "available": false,
+        "reason": "path",
+        "schemaValid": false
+      }
+    },
+    {
+      "id": "path-absolute",
+      "manifestPatch": {
+        "assets": {
+          "light": {
+            "path": "/tmp/light.png"
+          }
+        }
+      },
+      "expected": {
+        "available": false,
+        "reason": "path",
+        "schemaValid": false
+      }
+    },
+    {
+      "id": "path-backslash",
+      "manifestPatch": {
+        "assets": {
+          "light": {
+            "path": "art\\light.png"
+          }
+        }
+      },
+      "expected": {
+        "available": false,
+        "reason": "path",
+        "schemaValid": false
+      }
+    },
+    {
+      "id": "path-dot",
+      "manifestPatch": {
+        "assets": {
+          "light": {
+            "path": "art/./light.png"
+          }
+        }
+      },
+      "expected": {
+        "available": false,
+        "reason": "path",
+        "schemaValid": false
+      }
+    },
+    {
+      "id": "path-empty-component",
+      "manifestPatch": {
+        "assets": {
+          "light": {
+            "path": "art//light.png"
+          }
+        }
+      },
+      "expected": {
+        "available": false,
+        "reason": "path",
+        "schemaValid": false
+      }
+    },
+    {
+      "id": "path-percent-escape",
+      "manifestPatch": {
+        "assets": {
+          "light": {
+            "path": "art/%2e%2e/light.png"
+          }
+        }
+      },
+      "expected": {
+        "available": false,
+        "reason": "path",
+        "schemaValid": false
+      }
+    },
+    {
+      "id": "missing-file-author",
+      "manifestPatch": {
+        "assets": {
+          "dark": {
+            "author": null
+          }
+        }
+      },
+      "expected": {
+        "available": false,
+        "reason": "invalid",
+        "schemaValid": false
+      }
+    },
+    {
+      "id": "missing-file-copyright",
+      "manifestPatch": {
+        "assets": {
+          "dark": {
+            "copyright": null
+          }
+        }
+      },
+      "expected": {
+        "available": false,
+        "reason": "invalid",
+        "schemaValid": false
+      }
+    },
+    {
+      "id": "blank-file-changes",
+      "manifestPatch": {
+        "assets": {
+          "dark": {
+            "changes": " \t\n"
+          }
+        }
+      },
+      "expected": {
+        "available": false,
+        "reason": "invalid",
+        "schemaValid": false
+      }
+    },
+    {
+      "id": "missing-license-evidence",
+      "manifestPatch": {
+        "assets": {
+          "dark": {
+            "licenseUrl": null
+          }
+        }
+      },
+      "expected": {
+        "available": false,
+        "reason": "invalid",
+        "schemaValid": false
+      }
+    },
+    {
+      "id": "credentialed-source",
+      "manifestPatch": {
+        "assets": {
+          "light": {
+            "source": "https://user:password@mascot-fixtures.invalid/light"
+          }
+        }
+      },
+      "expected": {
+        "available": false,
+        "reason": "invalid",
+        "schemaValid": false
+      }
+    },
+    {
+      "id": "insecure-license-link",
+      "manifestPatch": {
+        "assets": {
+          "dark": {
+            "licenseUrl": "http://mascot-fixtures.invalid/licenses/dark"
+          }
+        }
+      },
+      "expected": {
+        "available": false,
+        "reason": "invalid",
+        "schemaValid": false
+      }
+    },
+    {
+      "id": "script-license-link",
+      "manifestPatch": {
+        "assets": {
+          "dark": {
+            "licenseUrl": "javascript:alert(1)"
+          }
+        }
+      },
+      "expected": {
+        "available": false,
+        "reason": "invalid",
+        "schemaValid": false
+      }
+    },
+    {
+      "id": "escaping-license-path",
+      "manifestPatch": {
+        "assets": {
+          "light": {
+            "licenseFile": "../LICENSE.txt"
+          }
+        }
+      },
+      "expected": {
+        "available": false,
+        "reason": "path",
+        "schemaValid": false
+      }
+    },
+    {
+      "id": "same-file-conflicting-rights",
+      "manifestPatch": {
+        "assets": {
+          "dark": {
+            "path": "art/light.png"
+          }
+        }
+      },
+      "expected": {
+        "available": false,
+        "reason": "invalid",
+        "schemaValid": true
+      }
+    },
+    {
+      "id": "missing-manifest",
+      "filesystem": {
+        "remove": [
+          "mascot.json"
+        ]
+      },
+      "expected": {
+        "available": false,
+        "reason": "missing",
+        "schemaValid": true
+      }
+    },
+    {
+      "id": "malformed-manifest",
+      "filesystem": {
+        "replace": {
+          "mascot.json": "malformed-json"
+        }
+      },
+      "expected": {
+        "available": false,
+        "reason": "invalid",
+        "schemaValid": true
+      }
+    },
+    {
+      "id": "missing-image",
+      "filesystem": {
+        "remove": [
+          "art/dark.png"
+        ]
+      },
+      "expected": {
+        "available": false,
+        "reason": "missing",
+        "schemaValid": true
+      }
+    },
+    {
+      "id": "missing-license-notice",
+      "filesystem": {
+        "remove": [
+          "licenses/light.txt"
+        ]
+      },
+      "expected": {
+        "available": false,
+        "reason": "missing",
+        "schemaValid": true
+      }
+    },
+    {
+      "id": "both-evidence-still-needs-notice",
+      "manifestPatch": {
+        "assets": {
+          "light": {
+            "licenseUrl": "https://mascot-fixtures.invalid/licenses/light"
+          }
+        }
+      },
+      "filesystem": {
+        "remove": [
+          "licenses/light.txt"
+        ]
+      },
+      "expected": {
+        "available": false,
+        "reason": "missing",
+        "schemaValid": true
+      }
+    },
+    {
+      "id": "svg-disguised-as-png",
+      "filesystem": {
+        "replace": {
+          "art/light.png": "not-png"
+        }
+      },
+      "expected": {
+        "available": false,
+        "reason": "invalid",
+        "schemaValid": true
+      }
+    },
+    {
+      "id": "truncated-png",
+      "filesystem": {
+        "replace": {
+          "art/light.png": "truncated-png"
+        }
+      },
+      "expected": {
+        "available": false,
+        "reason": "invalid",
+        "schemaValid": true
+      }
+    },
+    {
+      "id": "animated-png",
+      "filesystem": {
+        "replace": {
+          "art/light.png": "png-animated"
+        }
+      },
+      "expected": {
+        "available": false,
+        "reason": "invalid",
+        "schemaValid": true
+      }
+    },
+    {
+      "id": "image-symlink-escape",
+      "filesystem": {
+        "outside": {
+          "outside.png": "png-light"
+        },
+        "symlinks": {
+          "art/light.png": "../../outside.png"
+        }
+      },
+      "expected": {
+        "available": false,
+        "reason": "path",
+        "schemaValid": true
+      }
+    },
+    {
+      "id": "notice-symlink-escape",
+      "filesystem": {
+        "outside": {
+          "outside.txt": "light-notice"
+        },
+        "symlinks": {
+          "licenses/light.txt": "../../outside.txt"
+        }
+      },
+      "expected": {
+        "available": false,
+        "reason": "path",
+        "schemaValid": true
+      }
+    },
+    {
+      "id": "manifest-symlink-escape",
+      "filesystem": {
+        "outside": {
+          "outside.json": "manifest-v2"
+        },
+        "symlinks": {
+          "mascot.json": "../outside.json"
+        }
+      },
+      "expected": {
+        "available": false,
+        "reason": "path",
+        "schemaValid": true
+      }
+    }
+  ],
+  "presentationCases": [
+    {
+      "id": "missing-root-no-phantom-content",
+      "setup": {
+        "caseId": null,
+        "selectedId": null,
+        "enabled": true,
+        "theme": "light",
+        "rootExists": false
+      },
+      "steps": [
+        {
+          "action": "snapshot",
+          "expected": {
+            "visible": false,
+            "hitTarget": false,
+            "creditsPath": null,
+            "networkRequests": 0,
+            "packTriggers": 0,
+            "blockingDialog": false,
+            "coreFeaturesAvailable": true
+          }
+        },
+        {
+          "action": "theme",
+          "theme": "dark",
+          "expected": {
+            "visible": false,
+            "hitTarget": false,
+            "creditsPath": null,
+            "networkRequests": 0,
+            "packTriggers": 0,
+            "blockingDialog": false,
+            "coreFeaturesAvailable": true
+          }
+        },
+        {
+          "action": "restart",
+          "expected": {
+            "visible": false,
+            "hitTarget": false,
+            "creditsPath": null,
+            "networkRequests": 0,
+            "packTriggers": 0,
+            "blockingDialog": false,
+            "coreFeaturesAvailable": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "selected-pack-is-absent",
+      "setup": {
+        "caseId": "different-per-file-credits",
+        "selectedId": "not-installed",
+        "enabled": true,
+        "theme": "light"
+      },
+      "steps": [
+        {
+          "action": "snapshot",
+          "expected": {
+            "visible": false,
+            "hitTarget": false,
+            "creditsPath": null,
+            "networkRequests": 0,
+            "packTriggers": 0,
+            "blockingDialog": false,
+            "coreFeaturesAvailable": true
+          }
+        },
+        {
+          "action": "refresh",
+          "expected": {
+            "visible": false,
+            "hitTarget": false,
+            "creditsPath": null,
+            "networkRequests": 0,
+            "packTriggers": 0,
+            "blockingDialog": false,
+            "coreFeaturesAvailable": true
+          }
+        },
+        {
+          "action": "select",
+          "selectedId": "synthetic-contract-only",
+          "expected": {
+            "visible": true,
+            "creditsPath": "art/light.png",
+            "networkRequests": 0,
+            "packTriggers": 0,
+            "blockingDialog": false,
+            "coreFeaturesAvailable": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "invalid-selected-pack-is-not-a-service-failure",
+      "setup": {
+        "caseId": "svg-disguised-as-png",
+        "selectedId": "synthetic-contract-only",
+        "enabled": true,
+        "theme": "light"
+      },
+      "steps": [
+        {
+          "action": "snapshot",
+          "expected": {
+            "visible": false,
+            "hitTarget": false,
+            "creditsPath": null,
+            "networkRequests": 0,
+            "packTriggers": 0,
+            "blockingDialog": false,
+            "coreFeaturesAvailable": true
+          }
+        },
+        {
+          "action": "refresh",
+          "expected": {
+            "visible": false,
+            "hitTarget": false,
+            "creditsPath": null,
+            "networkRequests": 0,
+            "packTriggers": 0,
+            "blockingDialog": false,
+            "coreFeaturesAvailable": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "theme-switch-follows-actual-rights",
+      "setup": {
+        "caseId": "different-per-file-credits",
+        "selectedId": "synthetic-contract-only",
+        "enabled": true,
+        "theme": "light"
+      },
+      "steps": [
+        {
+          "action": "snapshot",
+          "expected": {
+            "visible": true,
+            "creditsPath": "art/light.png",
+            "networkRequests": 0,
+            "packTriggers": 0,
+            "blockingDialog": false,
+            "coreFeaturesAvailable": true
+          }
+        },
+        {
+          "action": "theme",
+          "theme": "dark",
+          "expected": {
+            "visible": true,
+            "creditsPath": "art/dark.png",
+            "networkRequests": 0,
+            "packTriggers": 0,
+            "blockingDialog": false,
+            "coreFeaturesAvailable": true
+          }
+        },
+        {
+          "action": "theme",
+          "theme": "light",
+          "expected": {
+            "visible": true,
+            "creditsPath": "art/light.png",
+            "networkRequests": 0,
+            "packTriggers": 0,
+            "blockingDialog": false,
+            "coreFeaturesAvailable": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "one-unmodified-art-for-both-themes",
+      "setup": {
+        "caseId": "single-unmodified-art",
+        "selectedId": "synthetic-contract-only",
+        "enabled": true,
+        "theme": "light"
+      },
+      "steps": [
+        {
+          "action": "snapshot",
+          "expected": {
+            "visible": true,
+            "creditsPath": "art/light.png",
+            "networkRequests": 0,
+            "packTriggers": 0,
+            "blockingDialog": false,
+            "coreFeaturesAvailable": true
+          }
+        },
+        {
+          "action": "theme",
+          "theme": "dark",
+          "expected": {
+            "visible": true,
+            "creditsPath": "art/light.png",
+            "networkRequests": 0,
+            "packTriggers": 0,
+            "blockingDialog": false,
+            "coreFeaturesAvailable": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "disable-is-sticky-until-explicit-enable",
+      "setup": {
+        "caseId": "different-per-file-credits",
+        "selectedId": "synthetic-contract-only",
+        "enabled": true,
+        "theme": "light"
+      },
+      "steps": [
+        {
+          "action": "snapshot",
+          "expected": {
+            "visible": true,
+            "creditsPath": "art/light.png",
+            "networkRequests": 0,
+            "packTriggers": 0,
+            "blockingDialog": false,
+            "coreFeaturesAvailable": true
+          }
+        },
+        {
+          "action": "disable",
+          "expected": {
+            "visible": false,
+            "hitTarget": false,
+            "creditsPath": null,
+            "networkRequests": 0,
+            "packTriggers": 0,
+            "blockingDialog": false,
+            "coreFeaturesAvailable": true
+          }
+        },
+        {
+          "action": "theme",
+          "theme": "dark",
+          "expected": {
+            "visible": false,
+            "hitTarget": false,
+            "creditsPath": null,
+            "networkRequests": 0,
+            "packTriggers": 0,
+            "blockingDialog": false,
+            "coreFeaturesAvailable": true
+          }
+        },
+        {
+          "action": "refresh",
+          "expected": {
+            "visible": false,
+            "hitTarget": false,
+            "creditsPath": null,
+            "networkRequests": 0,
+            "packTriggers": 0,
+            "blockingDialog": false,
+            "coreFeaturesAvailable": true
+          }
+        },
+        {
+          "action": "restart",
+          "expected": {
+            "visible": false,
+            "hitTarget": false,
+            "creditsPath": null,
+            "networkRequests": 0,
+            "packTriggers": 0,
+            "blockingDialog": false,
+            "coreFeaturesAvailable": true
+          }
+        },
+        {
+          "action": "select",
+          "selectedId": "synthetic-contract-only",
+          "expected": {
+            "visible": false,
+            "hitTarget": false,
+            "creditsPath": null,
+            "networkRequests": 0,
+            "packTriggers": 0,
+            "blockingDialog": false,
+            "coreFeaturesAvailable": true
+          }
+        },
+        {
+          "action": "enable",
+          "expected": {
+            "visible": true,
+            "creditsPath": "art/dark.png",
+            "networkRequests": 0,
+            "packTriggers": 0,
+            "blockingDialog": false,
+            "coreFeaturesAvailable": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "start-disabled-does-not-auto-enable",
+      "setup": {
+        "caseId": "different-per-file-credits",
+        "selectedId": "synthetic-contract-only",
+        "enabled": false,
+        "theme": "light"
+      },
+      "steps": [
+        {
+          "action": "snapshot",
+          "expected": {
+            "visible": false,
+            "hitTarget": false,
+            "creditsPath": null,
+            "networkRequests": 0,
+            "packTriggers": 0,
+            "blockingDialog": false,
+            "coreFeaturesAvailable": true
+          }
+        },
+        {
+          "action": "theme",
+          "theme": "dark",
+          "expected": {
+            "visible": false,
+            "hitTarget": false,
+            "creditsPath": null,
+            "networkRequests": 0,
+            "packTriggers": 0,
+            "blockingDialog": false,
+            "coreFeaturesAvailable": true
+          }
+        },
+        {
+          "action": "restart",
+          "expected": {
+            "visible": false,
+            "hitTarget": false,
+            "creditsPath": null,
+            "networkRequests": 0,
+            "packTriggers": 0,
+            "blockingDialog": false,
+            "coreFeaturesAvailable": true
+          }
+        },
+        {
+          "action": "enable",
+          "expected": {
+            "visible": true,
+            "creditsPath": "art/dark.png",
+            "networkRequests": 0,
+            "packTriggers": 0,
+            "blockingDialog": false,
+            "coreFeaturesAvailable": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "image-disappears-no-stale-credit",
+      "setup": {
+        "caseId": "different-per-file-credits",
+        "selectedId": "synthetic-contract-only",
+        "enabled": true,
+        "theme": "light"
+      },
+      "steps": [
+        {
+          "action": "snapshot",
+          "expected": {
+            "visible": true,
+            "creditsPath": "art/light.png",
+            "networkRequests": 0,
+            "packTriggers": 0,
+            "blockingDialog": false,
+            "coreFeaturesAvailable": true
+          }
+        },
+        {
+          "action": "remove-and-refresh",
+          "path": "art/dark.png",
+          "expected": {
+            "visible": false,
+            "hitTarget": false,
+            "creditsPath": null,
+            "networkRequests": 0,
+            "packTriggers": 0,
+            "blockingDialog": false,
+            "coreFeaturesAvailable": true
+          }
+        },
+        {
+          "action": "theme",
+          "theme": "dark",
+          "expected": {
+            "visible": false,
+            "hitTarget": false,
+            "creditsPath": null,
+            "networkRequests": 0,
+            "packTriggers": 0,
+            "blockingDialog": false,
+            "coreFeaturesAvailable": true
+          }
+        },
+        {
+          "action": "restart",
+          "expected": {
+            "visible": false,
+            "hitTarget": false,
+            "creditsPath": null,
+            "networkRequests": 0,
+            "packTriggers": 0,
+            "blockingDialog": false,
+            "coreFeaturesAvailable": true
+          }
+        }
+      ]
+    }
+  ]
+}

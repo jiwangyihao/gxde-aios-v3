@@ -1,0 +1,274 @@
+#include "DshTransport.h"
+
+#include <QHostAddress>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QNetworkCookie>
+#include <QNetworkReply>
+#include <QPointer>
+#include <QRegularExpression>
+#include <QSharedPointer>
+#include <QUrlQuery>
+#include <QUuid>
+
+namespace {
+constexpr qint64 MiB = 1024 * 1024;
+QString httpError(QNetworkReply &reply, int status) {
+    if (reply.property("overLimit").toBool()) return QObject::tr("DSH 响应超过大小限制");
+    if (status < 200 || status >= 300)
+        return status ? QObject::tr("DSH 返回 HTTP %1").arg(status) : QObject::tr("无法连接 DSH（网络错误 %1）").arg(int(reply.error()));
+    if (reply.error() != QNetworkReply::NoError) return QObject::tr("DSH 响应中断（%1）").arg(int(reply.error()));
+    return {};
+}
+QJsonValue decode(QNetworkReply &reply, QString &error) {
+    QJsonParseError parse;
+    const auto result = QJsonValue::fromJson(reply.readAll(), &parse);
+    if (parse.error != QJsonParseError::NoError) error = QObject::tr("DSH 返回了无效 JSON");
+    return result;
+}
+QString rejection(const QJsonObject &error) {
+    const auto code = error.value("code").toString();
+    const auto reason = error.value("details").toObject().value("reason").toString();
+    QString message = error.value("message").toString(QObject::tr("DSH 拒绝了操作"));
+    if (reason == "MODEL_DOES_NOT_SUPPORT_IMAGES")
+        message = QObject::tr("目标会话的模型不支持图像；原图和文字已保留，请选择支持图像的模型后明确重试。");
+    else if (code == "session/attachment-invalid")
+        message = QObject::tr("DSH 拒绝了附件；原图和文字已保留：%1").arg(message);
+    QString identity = code;
+    if (!reason.isEmpty()) identity += (identity.isEmpty() ? QString() : QStringLiteral(" / ")) + reason;
+    return (identity.isEmpty() ? message : identity + QStringLiteral(": ") + message).left(2048);
+}
+}
+
+DshTransport::DshTransport(QObject *parent) : QObject(parent) {}
+DshTransport::~DshTransport() {
+    // Do not dispatch completion callbacks while the network manager and its owners tear down.
+    for (auto *reply : std::as_const(m_replies)) {
+        disconnect(reply, nullptr, this, nullptr);
+        reply->abort();
+    }
+}
+
+void DshTransport::reset(QString status) {
+    ++m_epoch;
+    const bool wasAuthenticated = authenticated();
+    m_cookie.clear();
+    m_origin.clear();
+    m_network.clearAccessCache();
+    m_legacyUpload = false;
+    m_fileGrantEpoch = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    m_loggingIn = false;
+    m_status = std::move(status);
+    const auto retiring = std::exchange(m_replies, {});
+    for (auto *reply : retiring) reply->abort();
+    emit hostReset();
+    if (wasAuthenticated) emit authenticatedChanged();
+    emit statusChanged();
+}
+void DshTransport::logout() {
+    emit connectionRequested();
+    reset(tr("尚未连接 DSH"));
+}
+
+QNetworkRequest DshTransport::request(const QUrl &url) const {
+    QNetworkRequest req(url);
+    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+    req.setAttribute(QNetworkRequest::CookieLoadControlAttribute, QNetworkRequest::Manual);
+    req.setAttribute(QNetworkRequest::CookieSaveControlAttribute, QNetworkRequest::Manual);
+    req.setAttribute(QNetworkRequest::AuthenticationReuseAttribute, QNetworkRequest::Manual);
+    req.setAttribute(QNetworkRequest::CacheSaveControlAttribute, false);
+    req.setTransferTimeout(30000);
+    if (authenticated()) req.setRawHeader("Cookie", m_cookie);
+    return req;
+}
+
+void DshTransport::observe(QNetworkReply *reply, QObject *owner, qint64 limit, ReplyFn done) {
+    m_replies.insert(reply);
+    reply->setReadBufferSize(limit + 1);
+    connect(reply, &QIODevice::readyRead, reply, [reply, limit] {
+        if (reply->bytesAvailable() > limit) {
+            reply->setProperty("overLimit", true);
+            reply->abort();
+        }
+    });
+    connect(owner, &QObject::destroyed, reply, &QNetworkReply::abort);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, epoch = m_epoch, owner = QPointer<QObject>(owner), done = std::move(done)] {
+        m_replies.remove(reply);
+        reply->deleteLater();
+        if (epoch != m_epoch || !owner) return;
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        done(*reply, status);
+        if (status == 401 && epoch == m_epoch && authenticated()) reset(tr("登录已失效，请重新粘贴 DSH 启动链接"));
+    });
+}
+
+void DshTransport::login(const QUrl &launchUrl) {
+    emit connectionRequested();
+    const QUrlQuery query(launchUrl);
+    const auto tokens = query.allQueryItemValues("token", QUrl::FullyDecoded);
+    QHostAddress address(launchUrl.host());
+    const bool loopback = address.isLoopback() || launchUrl.host().compare("localhost", Qt::CaseInsensitive) == 0;
+    if (!launchUrl.isValid() || launchUrl.host().isEmpty() || !launchUrl.userInfo().isEmpty() || launchUrl.hasFragment() ||
+        (launchUrl.scheme() != "https" && !(launchUrl.scheme() == "http" && loopback)) ||
+        tokens.size() != 1 || tokens.front().isEmpty() || query.queryItems().size() != 1) {
+        m_status = tr("请输入 dsh web 的启动链接（含 token；非本机连接需 HTTPS）");
+        emit statusChanged();
+        return;
+    }
+    reset(tr("正在登录 DSH…"));
+    m_origin = launchUrl.adjusted(QUrl::RemoveQuery | QUrl::RemoveFragment | QUrl::StripTrailingSlash);
+    m_loggingIn = true;
+    emit statusChanged();
+    observe(m_network.get(request(launchUrl)), this, 64 * 1024, [this](QNetworkReply &reply, int status) {
+        m_loggingIn = false;
+        if ((status == 302 || status == 303) && reply.error() == QNetworkReply::NoError) {
+            for (const auto &cookie : reply.header(QNetworkRequest::SetCookieHeader).value<QList<QNetworkCookie>>()) {
+                if (cookie.name().startsWith("dsh-auth-") && !cookie.value().isEmpty()) {
+                    m_cookie = cookie.toRawForm(QNetworkCookie::NameAndValueOnly);
+                    break;
+                }
+            }
+        }
+        m_status = authenticated() ? tr("已登录 DSH") : tr("DSH 登录失败（HTTP %1），请检查启动链接").arg(status);
+        emit statusChanged();
+        if (authenticated()) { emit authenticatedChanged(); emit authReady(); }
+    });
+}
+
+QUrl DshTransport::resolve(const QUrl &relative) const {
+    // Only a path in this authenticated host's mount. Never hand a cookie to a plugin-provided origin.
+    if (!authenticated() || !relative.isValid() || !relative.isRelative() || !relative.authority().isEmpty() ||
+        relative.hasFragment() || !relative.path().startsWith('/') || relative.path().startsWith("//") ||
+        relative.path().contains('\\') || relative.path().split('/').contains("..")) return {};
+    QUrl result = m_origin;
+    auto path = m_origin.path(QUrl::FullyEncoded);
+    if (path.endsWith('/')) path.chop(1); // QUrl::StripTrailingSlash preserves the root slash.
+    path += relative.path(QUrl::FullyEncoded);
+    result.setPath(path, QUrl::StrictMode);
+    result.setQuery(relative.query(QUrl::FullyEncoded), QUrl::StrictMode);
+    return result;
+}
+QNetworkRequest DshTransport::socketRequest(const QString &path) const {
+    auto url = resolve(QUrl(path));
+    if (url.isEmpty()) return QNetworkRequest();
+    url.setScheme(url.scheme() == "https" ? "wss" : "ws");
+    return request(url);
+}
+void DshTransport::json(const QByteArray &method, const QUrl &relative, const QJsonObject &body, QObject *owner, Callback done) {
+    const auto url = resolve(relative);
+    if (url.isEmpty()) { done({}, tr("未登录或请求路径无效")); return; }
+    auto req = request(url);
+    req.setRawHeader("Accept", "application/json");
+    QNetworkReply *reply;
+    if (method == "GET") reply = m_network.get(req);
+    else if (method == "POST") {
+        req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+        reply = m_network.post(req, QJsonDocument(body).toJson(QJsonDocument::Compact));
+    } else { done({}, tr("不支持的请求方法")); return; }
+    observe(reply, owner, 64 * MiB, [done = std::move(done)](QNetworkReply &r, int code) {
+        QString error = httpError(r, code);
+        QJsonValue value;
+        if (error.isEmpty() && code != 204) value = decode(r, error);
+        done(value, error);
+    });
+}
+void DshTransport::rpc(const QString &endpoint, const QJsonObject &args, QObject *owner, Callback done) {
+    static const QRegularExpression valid(QStringLiteral(R"(^[A-Za-z0-9_$.-]+(?:/[A-Za-z0-9_$.-]+)*$)"));
+    if (!valid.match(endpoint).hasMatch() || endpoint.split('/').contains(".") || endpoint.split('/').contains("..")) {
+        done({}, tr("DSH RPC 名称无效")); return;
+    }
+    const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    json("POST", QUrl("/api/" + endpoint), {{"type","client-request"},{"rpcId",id},{"method",endpoint},{"payload",QJsonObject{{"args",args}}}}, owner,
+        [id, done = std::move(done)](QJsonValue value, QString error) {
+            const auto envelope = value.toObject(), result = envelope.value("result").toObject();
+            if (error.isEmpty()) {
+                if (envelope.value("type") != "server-response" || !result.value("ok").isBool()) error = tr("DSH RPC 响应格式无效");
+                else if (envelope.value("rpcId") != id) error = tr("DSH RPC 响应 ID 不匹配");
+                else if (!result.value("ok").toBool()) error = rejection(result.value("error").toObject());
+            }
+            done(error.isEmpty() ? result.value("value") : QJsonValue(), error);
+        });
+}
+
+void DshTransport::asset(const QUrl &relative, QObject *owner, std::function<void(QByteArray, QString)> done) {
+    const auto url = resolve(relative);
+    if (url.isEmpty() || !relative.path().startsWith("/dsh-go/v1/assets/")) {
+        done({}, tr("不允许的插件资源路径")); return;
+    }
+    observe(m_network.get(request(url)), owner, 8 * MiB, [done = std::move(done)](QNetworkReply &r, int status) {
+        const auto error = httpError(r, status);
+        done(error.isEmpty() ? r.readAll() : QByteArray{}, error);
+    });
+}
+
+QString DshTransport::fileGrantScope(const QString &sessionId, const QString &workspaceId, quint64 lifetime) const {
+    if (!authenticated() || sessionId.isEmpty()) return {};
+    return m_fileGrantEpoch + ':' + QString::fromUtf8(QJsonDocument(QJsonArray{
+        sessionId, workspaceId, QString::number(lifetime)}).toJson(QJsonDocument::Compact));
+}
+
+bool DshTransport::prepareAttachment(const QVariantMap &item, const QString &sessionId, const QString &scope,
+                                     Attachment &attachment, QString &error) {
+    return SelectedFilePolicy::prepare(item, sessionId, scope, attachment, error);
+}
+
+void DshTransport::upload(const QString &sessionId, const QVariantMap &item, QObject *owner, Callback done) {
+    if (!authenticated() || sessionId.isEmpty()) { done({}, tr("附件需要一个已连接的会话")); return; }
+    Attachment attachment;
+    QString error;
+    const auto scope = fileGrantScope(sessionId);
+    if (!prepareAttachment(item, sessionId, scope, attachment, error)) { done({}, error); return; }
+    uploadPrepared(sessionId, scope, attachment, owner, std::move(done));
+}
+
+void DshTransport::uploadPrepared(const QString &sessionId, const QString &scope, const Attachment &attachment, QObject *owner,
+                                  Callback done, std::function<bool()> current) {
+    if (!authenticated() || sessionId.isEmpty()) { done({}, tr("附件需要一个已连接的会话")); return; }
+    if (current && !current()) { done({}, tr("附件发送目标已改变；内容已保留")); return; }
+    if (!attachment.content.isEmpty()) { done(attachment.content, {}); return; }
+    const auto device = attachment.device;
+    if (!device || attachment.sessionId != sessionId || attachment.scope != scope
+        || !scope.startsWith(m_fileGrantEpoch + ':') || device->size() != attachment.size || !device->seek(0)) {
+        done({}, tr("原件授权、目标或快照已失效；未发送，内容已保留")); return;
+    }
+    const auto name = attachment.name;
+    auto receipt = [done = std::move(done), digest = attachment.sha256, size = attachment.size, sessionId](QJsonValue value, QString error) {
+        const auto result = value.toObject();
+        const auto id = result.value("receiptId").toString();
+        const auto file = result.value("file").toObject();
+        if (error.isEmpty() && (id.isEmpty() || file.value("attachmentId").toString() != "sha256:" + digest
+            || !file.value("bytes").isDouble() || file.value("bytes").toDouble() != double(size)
+            || (result.contains("sessionId") && result.value("sessionId").toString() != sessionId)))
+            error = tr("DSH 附件收据与授权原件的 SHA-256、字节数或会话不符；未提交请求，内容已保留");
+        done(error.isEmpty() ? QJsonObject{{"type","file"},{"receiptId",id}} : QJsonObject{}, error);
+    };
+    auto legacy = [this, device, sessionId, name, owner, receipt, current] {
+        if (current && !current()) { receipt({}, tr("附件发送目标已改变；未重试上传，内容已保留")); return; }
+        if (device->size() > 30 * MiB || !device->seek(0)) { receipt({}, tr("此 DSH 不支持流式上传；单文件上限为 30 MiB")); return; }
+        const auto bytes = device->read(30 * MiB + 1);
+        if (bytes.size() != device->size() || bytes.size() > 30 * MiB) { receipt({}, tr("无法完整读取文件")); return; }
+        rpc("fileUploads/upload", {{"agentId",sessionId},{"request",QJsonObject{{"name",name},{"data",QString::fromLatin1(bytes.toBase64())}}}}, owner, receipt);
+    };
+    if (m_legacyUpload) { legacy(); return; }
+    QUrl route(QStringLiteral("/api/session/uploadFileBinary"));
+    route.setQuery(QUrlQuery{{"sessionId",sessionId},{"name",name}});
+    auto req = request(resolve(route));
+    req.setHeader(QNetworkRequest::ContentTypeHeader, "application/octet-stream");
+    req.setHeader(QNetworkRequest::ContentLengthHeader, attachment.size);
+    req.setAttribute(QNetworkRequest::DoNotBufferUploadDataAttribute, true);
+    req.setTransferTimeout(600000);
+    observe(m_network.post(req, device.data()), owner, 64 * 1024, [this, legacy, receipt](QNetworkReply &r, int status) {
+        // Only confirmed absence of the stock route permits its stock compatibility endpoint.
+        if (status == 404 && (r.error() == QNetworkReply::ContentNotFoundError || r.error() == QNetworkReply::NoError)) {
+            const auto response = QJsonDocument::fromJson(r.peek(64 * 1024)).object();
+            if (!response.contains("ok") && !response.contains("result")) {
+                m_legacyUpload = true; legacy(); return;
+            }
+        }
+        QString error = httpError(r, status);
+        QJsonObject body;
+        if (error.isEmpty()) body = decode(r, error).toObject();
+        if (error.isEmpty() && body.value("ok") != true) error = rejection(body.value("error").toObject());
+        receipt(body.value("value"), error);
+    });
+}

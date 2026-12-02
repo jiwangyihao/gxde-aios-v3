@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GXDE local static mascot manifest, version 2",
+  "description": "GXDE extension, not upstream DSH pack.json schema 1 or the unpublished desktop mascot.json version 1. Structural validation does not approve artwork rights or validate local file contents; behavior.json is also normative.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "id",
+    "name",
+    "assets"
+  ],
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 2
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9.-]{0,63}$"
+    },
+    "name": {
+      "$ref": "#/$defs/text"
+    },
+    "assets": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "light",
+        "dark"
+      ],
+      "properties": {
+        "light": {
+          "$ref": "#/$defs/asset"
+        },
+        "dark": {
+          "$ref": "#/$defs/asset"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000,
+      "pattern": "\\S"
+    },
+    "httpsCitation": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000,
+      "format": "uri",
+      "pattern": "^https://[^\\s/@:?#]+(?::[0-9]+)?(?:[/?#][^\\s]*)?$"
+    },
+    "pngPath": {
+      "type": "string",
+      "maxLength": 240,
+      "pattern": "^(?:[A-Za-z0-9_-][A-Za-z0-9._-]*/)*[A-Za-z0-9_-][A-Za-z0-9._-]*\\.png$"
+    },
+    "noticePath": {
+      "type": "string",
+      "maxLength": 240,
+      "pattern": "^(?:[A-Za-z0-9_-][A-Za-z0-9._-]*/)*[A-Za-z0-9_-][A-Za-z0-9._-]*\\.txt$"
+    },
+    "asset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "author",
+        "source",
+        "license",
+        "copyright",
+        "changes"
+      ],
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/pngPath"
+        },
+        "author": {
+          "$ref": "#/$defs/text"
+        },
+        "source": {
+          "$ref": "#/$defs/httpsCitation"
+        },
+        "license": {
+          "$ref": "#/$defs/text"
+        },
+        "licenseUrl": {
+          "$ref": "#/$defs/httpsCitation"
+        },
+        "licenseFile": {
+          "$ref": "#/$defs/noticePath"
+        },
+        "copyright": {
+          "$ref": "#/$defs/text"
+        },
+        "changes": {
+          "$ref": "#/$defs/text"
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "licenseUrl"
+          ]
+        },
+        {
+          "required": [
+            "licenseFile"
+          ]
+        }
+      ]
+    }
+  }
+}

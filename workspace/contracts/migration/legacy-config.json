@@ -1,0 +1,134 @@
+{
+  "version": 1,
+  "status": "verified-linux-x11-disconnected",
+  "purpose": "W4 从用户明确选择的旧 INI 迁移两项本机偏好。验收以 verification 的固定运行实物为准；这不是通用读盘服务或网络协议，也不新增旧功能覆盖行。",
+  "source": {
+    "repo": "gxde-ai-see",
+    "commit": "f7f8afdac9c086f98daea366fc52297bb48f63c9",
+    "format": "QSettings::IniFormat；[组] 与组内键对应组/键。旧代码的缺省描述历史行为，不是赋值指令。",
+    "evidence": "S:src/config.cpp:20-56"
+  },
+  "roots": {
+    "S": "gxde-ai-see@f7f8afdac9c086f98daea366fc52297bb48f63c9",
+    "W4": "workspace/gxde-aios-desktop",
+    "W3": "workspace/gxde-aios-plugins",
+    "W5": "workspace/gxde-aios-platform"
+  },
+  "settings": [
+    {
+      "key": "panel/hideOnFullscreen",
+      "disposition": "eligible-on-explicit-selection",
+      "type": "bool",
+      "oldDefault": false,
+      "legacy": "App 的 fullscreenChanged 回调每次查键；PortalPanel 的 setter 保存并 sync。启用后进入全屏收起，退出仅面板固定或暂存非空才恢复。",
+      "owner": "W4",
+      "target": "PanelPreferences 构造时读取现有 panel/hideOnFullscreen，未设仍为 false。Main 的 QtCore.Settings 收到 saveRequested 才写同一键并 sync；PanelPreferences 读回确认后更新控件和 PortalWindow。W5 只报告全屏变化，不保存偏好。",
+      "evidence": [
+        "S:src/app.cpp:117-129",
+        "S:src/ui/portalpanel.cpp:996-1005",
+        "W4:app/main.cpp:9-13",
+        "W4:src/preferences/PanelPreferences.cpp:13-46",
+        "W4:src/preferences/PanelPreferences.cpp:55-75",
+        "W4:qml/Main.qml:22-33",
+        "W4:qml/Main.qml:133-145",
+        "W4:qml/Main.qml:180-183",
+        "W4:qml/PortalWindow.qml:41-54",
+        "W4:src/platform/PlatformBridge.cpp:10-16",
+        "W5:portal-backend/linux/x11.cpp:255-263"
+      ]
+    },
+    {
+      "key": "todo/keepAbove",
+      "disposition": "eligible-on-explicit-selection",
+      "type": "bool",
+      "oldDefault": false,
+      "legacy": "TodoWindow 构造时读取；上下文菜单显式设置后写入、sync 并请求重建窗口。",
+      "owner": "W4",
+      "target": "DeskStore 构造时读取 AppLocalDataLocation/desk/desk.json；todoOnTop 的新默认是 true，与旧默认相反。TodoWindow 将该属性绑定到置顶按钮和 WindowStaysOnTopHint。显式导入经 importTodoOnTop 重新检查目标、用 QSaveFile 保存成功后才通知窗口。",
+      "conflict": "以已持久化的目标字段判断是否已有选择，不以它是否等于默认值判断。目标不可安全读取或缺键的旧状态已变化时不写。缺少旧输入键不导入；之后正常打开待办窗造成的默认值持久化不算一次导入。",
+      "evidence": [
+        "S:src/todo/todowindow.cpp:168-174",
+        "S:src/todo/todowindow.cpp:373-390",
+        "W4:src/desk/DeskStore.cpp:166-176",
+        "W4:src/desk/DeskStore.cpp:275-279",
+        "W4:src/desk/DeskStore.cpp:305-322",
+        "W4:src/desk/DeskStore.cpp:1132-1172",
+        "W4:src/desk/DeskStore.cpp:1175-1202",
+        "W4:src/desk/DeskStore.h:139",
+        "W4:qml/TodoWindow.qml:23-25",
+        "W4:qml/TodoWindow.qml:98-104"
+      ]
+    },
+    {
+      "key": "staging/maxItems",
+      "disposition": "report-only-incompatible-policy",
+      "type": "int",
+      "oldDefault": 200,
+      "legacy": "StagingModel::insertItem 先按 dedupeKey 去重。真正插入新项前 getInt；达到上限时从列表尾移除旧行再 prepend 新项。",
+      "owner": "W4 本地暂存；W3 Portal 插件另有独立部署配额，并非桌面写入目标。",
+      "target": "W4 DeskStore.maximumItems 是只读常量 200；addAttachments 达上限时整批拒绝，不自动删除。W3 PortalService 创建 PortalStorage 时解析 maxItems（缺省 200，须为正安全整数），在 commit 按 host 中各 scope 的 bucket 验证，超额拒绝。没有相同的设置消费者。",
+      "conflict": "旧值一律不应用，不改桌面上限、Cordis 配置或任何已有暂存项；不授权新应用复现旧逐出策略。",
+      "evidence": [
+        "S:src/staging/stagingmodel.cpp:24-27",
+        "S:src/staging/stagingmodel.cpp:376-398",
+        "S:src/staging/stagingmodel.cpp:400-413",
+        "W4:src/desk/DeskStore.h:28-40",
+        "W4:src/desk/DeskStore.cpp:635-647",
+        "W4:qml/PortalWindow.qml:105-110",
+        "W3:packages/portal/src/index.ts:42-45",
+        "W3:packages/portal/src/index.ts:486-491",
+        "W3:packages/portal/src/storage.ts:55-66",
+        "W3:packages/portal/src/storage.ts:137-142",
+        "W3:packages/portal/src/storage.ts:196-203"
+      ]
+    }
+  ],
+  "sourceBoundary": [
+    "仅读取用户经本机文件选择器当次明确指定的普通本地文件。不扫描 HOME，不跟随文件内的路径、URL 或命令，不调用插件、模型或网络。取消文件选择不打开源；取消已生成的预览不写目标。不得缓存、备份或转发整份旧 INI。",
+    "按完全匹配的组名/键名白名单提取两个布尔字面量（true 或 false）；只认明确存在的键，不用旧版 QVariant 的宽松转换猜值。对白名单键重复、无效或歧义的值不写；无法可靠识别文件结构时不应用。不要反序列化旧文件里的类型对象。",
+    "余项默认忽略，不枚举展示未知键或展开其值。不迁移凭据、MCP 配置、审批/工具状态、远控授权、服务地址或提示词。用户提示及日志仅用约定的安全项名称、状态及汇总数；不得输出原值或原文。"
+  ],
+  "destinationBoundary": [
+    "预览与应用分离，只动本次明确选中的 eligible 项。缺失或未选不动；目标已有相同值为已保留，已有不同值为冲突并保留，不静默覆盖、不自动改优先级。无法区分持久字段是否存在时不得推定目标为空。",
+    "应用时由目标所有者重查目标存在性（不是将当前布尔值和默认值相比较）。通过现有设置对象/DeskStore 的保存与通知路径写，禁止外部改 desk.json 或配置文件；目的地只读/写失败/并发变化要据实逐项报告，不把另一项成功变成整批成功。重复操作不得覆盖用户后续修改。"
+  ],
+  "production": {
+    "owner": "W4 桌面；W3 JSON 数据迁移 CLI 与 W5 全屏信号均不是偏好导入入口。",
+    "entry": "工作台设置 → 引擎连接 → 桌面集成 → 选择旧 config.ini。原生选择器返回本地文件后只读解析；预览默认全部不勾选，点击“应用所选偏好”才由目标所有者逐项写入，并分别报告结果。",
+    "evidence": [
+      "W4:qml/Main.qml:132-146",
+      "W4:src/platform/DesktopServices.cpp:17-43",
+      "W4:src/preferences/LegacyIni.cpp:247-257",
+      "W4:src/preferences/LegacyIni.cpp:274-312",
+      "W4:src/preferences/PreferenceMigration.cpp:24-66",
+      "W4:src/preferences/PreferenceMigration.cpp:69-95",
+      "W4:qml/PreferenceMigrationDialog.qml:17-25",
+      "W4:qml/PreferenceMigrationDialog.qml:60-83"
+    ]
+  },
+  "verification": {
+    "target": "Qt 6.10.2 生产桌面；私有 Linux/X11（Xvfb/Openbox）、隔离 HOME/XDG 与网络命名空间，DSH 未连接。",
+    "receipt": "workspace/gxde-aios-desktop/build/artifacts/legacy-preferences/run-dcbkgl1b/result.json",
+    "receiptSha256": "b6829a070a650aaac84ade3c3d8853c1d469988100d7694c45ab768d111a7e2c",
+    "command": "cd workspace/gxde-aios-desktop && ctest --test-dir build --no-tests=error -R '^preference_migration_x11$' --output-on-failure",
+    "exitFilesBesideReceipt": ["desktop.exit", "native.exit", "desk-owners.exit"],
+    "observed": [
+      "12 个场景、33 个界面阶段。取消选源或只预览不写；仅迁所选项；已有相同值、冲突值（含显式保存的默认值）和之后的用户修改均保留。缺键、无效、重复只拒绝本项；结构无法识别时整次不写。",
+      "同一隔离配置下先后启动三个不同的生产桌面进程。两项导入后，固定 Portal 在真实外部窗口全屏时隐藏、退出全屏恢复，待办未置顶；用正式控件改回、重启再导入也没有覆盖新选择。",
+      "暂存项上限仅提示；界面容量仍为 200，原有四项的内容与顺序不变，随后可加入第五项。",
+      "包括每场景退出后的 45 次观察，合成源均未变，未见私密测试标记回显；被观测桌面进程树的 IP 连接和其他可执行程序启动尝试均为零。三份退出码均为 0。"
+    ],
+    "limits": "只证明上述断开 DSH 的本机设置路径。未验证已连接远端、其他 OS 或实际合成器；五项容量观察不是填满 200 项的测试。不据此重复签收 F009、F033、F051 或 F052。"
+  },
+  "fixture": {
+    "file": "preferences-only.ini",
+    "license": "CC0-1.0",
+    "sha256": "ad57118ed1f452158231deb528852910278e290b5cc95d34ac9ee30fbc33fe04",
+    "nature": "完全自造；两个明确布尔键与新默认相反；另有只报告的旧上限和一个无害的未知字段。仅此公开样本的摘要是固定校验值。"
+  },
+  "acceptance": [
+    "将样本复制到私有 HOME 的非默认路径；未选源不自动发现，取消不改源/目标。实际选择并批准两项后，源文件逐字节不变。干净目标冷启动第二个 Qt 进程后，验证两个真实开关和窗口效果，不只查看存储或导入计数。",
+    "在私有目标先通过正式控件设一个相反的持久值（即便与默认值相同），再导入：该项保持，另一未设且明确选中项可独立应用。更改后重导不能覆盖新值。分别用仅缺键、非法布尔、重复键的合成副本验证不写该项。",
+    "容量项与未知字段不能改变限额、列表、插件配置或远端状态。核对保留、跳过和错误提示不回显源中的值；操作不得触发模型、工具或授权。已验证的运行环境与观察边界见 verification。"
+  ]
+}

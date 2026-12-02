@@ -1,0 +1,10 @@
+cmake_minimum_required(VERSION 3.21)
+project(gxde_factory_consumer LANGUAGES C CXX)
+add_subdirectory(../.. platform)
+# Static archiving alone does not resolve symbols from the native frameworks.
+add_executable(factory_consumer consumer.cpp)
+target_link_libraries(factory_consumer PRIVATE GXDE::Portal GXDE::WindowEffects)
+if(TARGET GXDE::Notifications)
+    target_link_libraries(factory_consumer PRIVATE GXDE::Notifications)
+    target_compile_definitions(factory_consumer PRIVATE GXDE_LINK_NOTIFICATIONS=1)
+endif()

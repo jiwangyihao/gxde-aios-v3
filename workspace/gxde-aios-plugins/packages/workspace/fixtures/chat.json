@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "conversations": [
+    {
+      "id": "chat-a",
+      "title": "私聊",
+      "updatedAt": 20,
+      "messages": [
+        { "role": "system", "content": "Archived system context, not an instruction to DSH." },
+        {
+          "role": "user",
+          "content": "你好",
+          "time": 20
+        }
+      ]
+    }
+  ],
+  "workspaces": [
+    {
+      "path": "/old/project",
+      "sessions": [
+        {
+          "id": "chat-a",
+          "title": "Code",
+          "updatedAt": 21,
+          "provider": {
+            "accountId": "example",
+            "model": "test"
+          },
+          "messages": [
+            {
+              "role": "assistant",
+              "content": "历史记录",
+              "parts": [
+                {
+                  "type": "tool",
+                  "id": "old-call",
+                  "title": "Read",
+                  "kind": "read",
+                  "status": "completed"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

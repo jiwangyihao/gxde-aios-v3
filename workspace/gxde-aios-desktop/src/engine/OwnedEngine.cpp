@@ -1,0 +1,499 @@
+#include "OwnedEngine.h"
+
+#include "ChatEngine.h"
+#include "net/DshTransport.h"
+
+#include <QByteArrayView>
+#include <QCryptographicHash>
+#include <QDir>
+#include <QFileInfo>
+#include <QScopedValueRollback>
+#include <QStandardPaths>
+#include <QUrl>
+#include <algorithm>
+#include <utility>
+
+namespace {
+constexpr int StartupTimeout = 30000;
+// Stock dsh gives its whole-app disposer 5s after SIGTERM. Do not interrupt it
+// twice: its second signal forces exit. Exit 0 alone is not proof of disposal.
+constexpr int TerminateTimeout = 7000;
+constexpr int KillTimeout = 2000;
+constexpr qint64 StartupOutputLimit = 1024 * 1024;
+constexpr qint64 PendingOutputLimit = 256 * 1024;
+constexpr qint64 DrainPerTurn = 64 * 1024;
+constexpr qsizetype LineLimit = 8192;
+
+bool scriptFile(const QFileInfo &file)
+{
+    const auto suffix = file.suffix().toLower();
+    return file.isFile() && file.isReadable()
+        && (suffix == "js" || suffix == "mjs" || suffix == "cjs");
+}
+
+// The shipped web profile prints exactly this root URL. Requiring the explicit
+// numeric bind address avoids DNS, proxy roots, URL normalization and ambiguity.
+// Its process-local token is 32 random bytes encoded as unpadded base64url.
+bool launchCredential(const QByteArray &line, QUrl &url, QByteArray &tokenHash)
+{
+    const QByteArrayView input(line);
+    const QByteArrayView prefix("dsh web: http://127.0.0.1:");
+    if (!input.startsWith(prefix)) return false;
+    qsizetype offset = prefix.size();
+    int port = 0, digits = 0;
+    if (offset == input.size() || input[offset] == '0') return false;
+    while (offset < input.size() && input[offset] >= '0' && input[offset] <= '9') {
+        if (++digits > 5) return false;
+        port = port * 10 + input[offset++] - '0';
+    }
+    const auto suffix = input.sliced(offset);
+    if (digits == 0 || port < 1 || port > 65535
+        || suffix.size() != 8 + 43 || !suffix.startsWith("/?token=")) return false;
+    const auto token = suffix.sliced(8);
+    for (const char c : token) {
+        if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
+              || (c >= '0' && c <= '9') || c == '-' || c == '_')) return false;
+    }
+    if (!QByteArrayView("AEIMQUYcgkosw048").contains(token.back())) return false;
+    tokenHash = QCryptographicHash::hash(token, QCryptographicHash::Sha256);
+    url = QUrl::fromEncoded(QByteArray::fromRawData(line.constData() + 9, line.size() - 9), QUrl::StrictMode);
+    return url.isValid();
+}
+}
+
+OwnedEngine::OwnedEngine(DshTransport *transport, ChatEngine *engine, QObject *parent)
+    : QObject(parent), m_transport(transport), m_engine(engine)
+{
+    Q_ASSERT(transport && engine);
+#ifdef Q_OS_UNIX
+    m_status = tr("尚未启动本机引擎；外部连接不授予进程管理权限。");
+#else
+    m_status = tr("可启动本机引擎；此平台不支持通过 Qt 向控制台引擎发送 SIGTERM，停止可能需要强制结束，自动重启不可用。");
+#endif
+    m_startup.setSingleShot(true);
+    m_shutdown.setSingleShot(true);
+    connect(transport, &DshTransport::connectionRequested, this, [this] {
+        // Consume only our next entry signal, not every request made reentrantly
+        // while login/logout emits other signals. Even same-URL requests revoke.
+        if (m_expectedConnectionRequest) { m_expectedConnectionRequest = false; return; }
+        revokeConnection();
+    });
+    connect(transport, &DshTransport::hostReset, this, [this] {
+        if (!m_connectionCallActive && m_connectionOwned) revokeConnection();
+    });
+    connect(transport, &DshTransport::statusChanged, this, [this] {
+        if (m_phase == Phase::Connecting && m_connectionOwned && !m_connectionCallActive
+            && !m_transport->authenticating() && !m_transport->authenticated())
+            fail(tr("本机引擎登录失败；未保留启动凭据，也不会自动重试。"));
+    });
+    connect(engine, &ChatEngine::sessionInventoryReady, this, &OwnedEngine::inventoryReady);
+    connect(engine, &ChatEngine::selectedSessionChanged, this, [this] {
+        // A new selection wins over deferred restart restoration. resetHost()
+        // clears the selection; the inventory hook precedes automatic selection.
+        if (!m_engine->selectedSessionId().isEmpty()) m_restoreSession.clear();
+    });
+    connect(transport, &QObject::destroyed, this, &OwnedEngine::revokeConnection);
+    connect(engine, &QObject::destroyed, this, &OwnedEngine::revokeConnection);
+    connect(&m_startup, &QTimer::timeout, this, [this] {
+        if (m_phase == Phase::Starting || m_phase == Phase::Connecting)
+            fail(tr("本机引擎未在 30 秒内完成启动、登录和会话清单同步，已取消连接。"));
+    });
+    connect(&m_shutdown, &QTimer::timeout, this, [this] {
+        if (!m_process || m_phase != Phase::Stopping) return;
+        if (!m_forcedStop) {
+            m_forcedStop = true;
+            m_restartPending = false;
+            m_allowConnect = false;
+            m_restoreSession.clear();
+            m_shutdown.start(KillTimeout);
+            m_process->kill();
+            setStatus(tr("本机引擎未及时退出，正在强制结束自有进程；自动重启已取消，未完成操作的结果可能无法确认。"));
+        } else {
+            m_phase = Phase::StopFailed;
+            setStatus(tr("未能在时限内确认自有进程已退出；不会启动第二个进程或自动重启。可再次停止；已完成的工具操作不会回滚。"));
+        }
+    });
+}
+
+OwnedEngine::~OwnedEngine()
+{
+    m_startup.stop();
+    m_shutdown.stop();
+    if (m_transport) disconnect(m_transport, nullptr, this, nullptr);
+    if (m_engine) disconnect(m_engine, nullptr, this, nullptr);
+    disconnectOwned();
+    if (!m_process) return;
+    auto *process = m_process.data();
+    disconnect(process, nullptr, this, nullptr);
+    if (process->state() != QProcess::NotRunning) {
+        if (!m_terminateSent && !m_forcedStop) process->terminate();
+        if (!process->waitForFinished(m_forcedStop ? KillTimeout : TerminateTimeout)) {
+            process->kill();
+            process->waitForFinished(KillTimeout);
+        }
+    }
+    if (process->state() == QProcess::NotRunning) {
+        delete process;
+    } else {
+        // QProcess destruction itself waits for a running child. Do not turn an
+        // unconfirmed OS-level exit into an unbounded application shutdown.
+        process->setParent(nullptr);
+        connect(process, &QProcess::finished, process, &QObject::deleteLater);
+    }
+    clearLine();
+}
+
+bool OwnedEngine::canStart() const
+{
+    return !m_process && m_phase == Phase::Idle && m_transport && m_engine;
+}
+
+bool OwnedEngine::canRestart() const
+{
+#ifdef Q_OS_UNIX
+    return m_process && m_process->state() == QProcess::Running && m_phase == Phase::Running
+        && m_connectionOwned && m_allowConnect && m_transport && m_engine;
+#else
+    // QProcess::terminate on Windows posts WM_CLOSE, not SIGTERM to Node.
+    return false;
+#endif
+}
+
+bool OwnedEngine::canStop() const
+{
+    return m_process && m_phase != Phase::Stopping && m_phase != Phase::Idle;
+}
+
+void OwnedEngine::setStatus(QString status)
+{
+    m_status = std::move(status);
+    emit changed();
+}
+
+QString OwnedEngine::runningStatus() const
+{
+#ifdef Q_OS_UNIX
+    return tr("本机引擎已连接；仅管理本桌面直接启动的进程。停止不会回滚已完成的工具操作。");
+#else
+    return tr("本机引擎已连接；此平台无法通过 Qt 发送 SIGTERM，自动重启不可用，停止可能强制结束并丢失未完成操作。");
+#endif
+}
+
+bool OwnedEngine::prepareLaunch()
+{
+    // Deployment may pin a bundled Node + JS entry. Neither value is a command
+    // line; there is deliberately no shell or arbitrary-arguments API.
+    m_environment = QProcessEnvironment::systemEnvironment();
+    m_workingDirectory = QDir::currentPath();
+    QString node = m_environment.value(QStringLiteral("GXDE_DSH_NODE"));
+    QString cli = m_environment.value(QStringLiteral("GXDE_DSH_CLI"));
+    if (m_environment.contains(QStringLiteral("GXDE_DSH_NODE"))
+        || m_environment.contains(QStringLiteral("GXDE_DSH_CLI"))) {
+        if (node.isEmpty() || cli.isEmpty() || !QDir::isAbsolutePath(node) || !QDir::isAbsolutePath(cli)) {
+            setStatus(tr("GXDE_DSH_NODE 和 GXDE_DSH_CLI 必须同时配置为受信任的绝对文件路径，不能填写命令或参数。"));
+            return false;
+        }
+    } else {
+        // Trust the launch environment's installed tools, but never search a
+        // relative/current-directory PATH entry or run a .cmd/.sh wrapper.
+        QStringList paths;
+        for (const auto &path : m_environment.value(QStringLiteral("PATH")).split(QDir::listSeparator()))
+            if (QDir::isAbsolutePath(path)) paths.append(path);
+        if (!paths.isEmpty()) {
+            node = QStandardPaths::findExecutable(QStringLiteral("node"), paths);
+            cli = QStandardPaths::findExecutable(QStringLiteral("dsh"), paths);
+        }
+    }
+    const QFileInfo nodeFile(node.isEmpty() ? QString() : QFileInfo(node).canonicalFilePath());
+    const QFileInfo cliFile(cli.isEmpty() ? QString() : QFileInfo(cli).canonicalFilePath());
+    if (!nodeFile.isFile() || !nodeFile.isExecutable() || !scriptFile(cliFile)
+#ifdef Q_OS_WIN
+        || nodeFile.suffix().compare(QStringLiteral("exe"), Qt::CaseInsensitive) != 0
+#endif
+    ) {
+        setStatus(tr("未找到可直接运行的 Node 和 dsh JavaScript 入口。请安装受信任的 dsh/Node，或配置绝对路径 GXDE_DSH_NODE 与 GXDE_DSH_CLI；不执行 shell 包装器。"));
+        return false;
+    }
+    m_node = nodeFile.absoluteFilePath();
+    m_cli = cliFile.absoluteFilePath();
+    m_environment.insert(QStringLiteral("NO_COLOR"), QStringLiteral("1"));
+    return true;
+}
+
+void OwnedEngine::start()
+{
+    if (!canStart() || !prepareLaunch()) return;
+    m_restoreSession.clear();
+    m_allowConnect = true;
+    launch();
+}
+
+void OwnedEngine::launch()
+{
+    auto *process = new QProcess(this);
+    m_process = process;
+    const auto generation = ++m_generation;
+    m_phase = Phase::Starting;
+    m_connectionOwned = false;
+    m_restartPending = false;
+    m_terminateSent = false;
+    m_forcedStop = false;
+    m_drainScheduled = false;
+    m_startupBytes = 0;
+    m_stopResult.clear();
+    clearLine();
+    process->setProcessEnvironment(m_environment);
+    process->setWorkingDirectory(m_workingDirectory);
+    process->setProgram(m_node);
+    process->setArguments({m_cli, QStringLiteral("web"), QStringLiteral("--no-open"),
+                           QStringLiteral("--host"), QStringLiteral("127.0.0.1"),
+                           QStringLiteral("--port"), QStringLiteral("0")});
+    process->setStandardInputFile(QProcess::nullDevice());
+    process->setStandardErrorFile(QProcess::nullDevice());
+    process->setProcessChannelMode(QProcess::SeparateChannels);
+    process->setReadChannel(QProcess::StandardOutput);
+    connect(process, &QProcess::started, this, [this, process, generation] {
+        if (m_process == process && m_generation == generation && m_phase == Phase::Stopping) terminateChild();
+    });
+    connect(process, &QProcess::readyReadStandardOutput, this, [this, process, generation] {
+        readOutput(process, generation);
+    });
+    connect(process, &QProcess::finished, this, [this, process, generation](int code, QProcess::ExitStatus status) {
+        finish(process, generation, code, status);
+    });
+    connect(process, &QProcess::errorOccurred, this, [this, process, generation](QProcess::ProcessError error) {
+        if (m_process != process || m_generation != generation) return;
+        if (error == QProcess::FailedToStart) {
+            m_restartPending = false;
+            m_phase = Phase::Stopping;
+            m_stopResult = tr("无法启动本机引擎；请检查受信任的 Node/CLI 安装。子进程诊断未转发或保存。");
+            finish(process, generation, -1, QProcess::CrashExit);
+        } else if (error == QProcess::ReadError || error == QProcess::WriteError) {
+            fail(tr("本机引擎的私有进程通道失败，已取消连接；未转发子进程输出。"));
+        }
+    });
+    m_status = tr("正在启动本机引擎（仅回环地址、临时端口；不打开浏览器）…");
+    m_startup.start(StartupTimeout);
+    process->start(QIODevice::ReadOnly);
+    if (m_process == process) emit changed();
+}
+
+void OwnedEngine::clearLine()
+{
+    m_line.fill('\0');
+    m_line.clear();
+}
+
+void OwnedEngine::readOutput(QProcess *process, quint64 generation)
+{
+    if (m_process != process || m_generation != generation) return;
+    if (process->bytesAvailable() > PendingOutputLimit) {
+        process->closeReadChannel(QProcess::StandardOutput);
+        fail(tr("本机引擎输出超过私有通道大小限制，已取消连接。"));
+        return;
+    }
+    char buffer[4096];
+    qint64 remaining = std::min(process->bytesAvailable(), DrainPerTurn);
+    while (remaining > 0) {
+        const auto size = process->read(buffer, std::min(remaining, qint64(sizeof(buffer))));
+        if (size <= 0) break;
+        remaining -= size;
+        if (m_phase == Phase::Starting) {
+            m_startupBytes += size;
+            if (m_startupBytes > StartupOutputLimit) {
+                fail(tr("本机引擎在就绪前输出过多，已取消连接；输出未保存。"));
+            } else for (qint64 i = 0; i < size && m_phase == Phase::Starting; ++i) {
+                if (buffer[i] == '\n') {
+                    if (m_line.endsWith('\r')) m_line.chop(1);
+                    readyLine();
+                    clearLine();
+                } else if (m_line.size() == LineLimit) {
+                    fail(tr("本机引擎启动输出行超过大小限制，已取消连接。"));
+                } else {
+                    m_line.append(buffer[i]);
+                }
+            }
+        }
+        // No stdout history, diagnostics, URL property, clipboard or log sink.
+        // After the one ready line, stdout is only drained and discarded.
+        std::fill_n(buffer, size, '\0');
+    }
+    if (process->bytesAvailable() > 0 && !m_drainScheduled) {
+        m_drainScheduled = true;
+        QTimer::singleShot(0, this, [this, child = QPointer<QProcess>(process), generation] {
+            if (!child || m_process != child || m_generation != generation) return;
+            m_drainScheduled = false;
+            readOutput(child, generation);
+        });
+    }
+}
+
+void OwnedEngine::readyLine()
+{
+    if (!m_line.startsWith("dsh web: ")) return;
+    QUrl url;
+    QByteArray hash;
+    if (!launchCredential(m_line, url, hash) || hash == m_previousTokenHash) {
+        fail(tr("本机引擎未提供当前进程的新回环启动凭据，已拒绝连接。"));
+        return;
+    }
+    m_previousTokenHash = std::move(hash);
+    clearLine();
+    if (!m_allowConnect || !m_transport || !m_engine) {
+        m_startup.stop();
+        m_phase = Phase::Running;
+        setStatus(tr("本机引擎已启动，但连接目标已由其他操作接管；不会切换连接或恢复会话。停止仅作用于本桌面启动的进程。"));
+        return;
+    }
+    m_phase = Phase::Connecting;
+    m_inventoryFloor = m_engine->connectionEpoch();
+    m_connectionOwned = true;
+    m_expectedConnectionRequest = true;
+    {
+        QScopedValueRollback<bool> ownCall(m_connectionCallActive, true);
+        m_transport->login(url);
+    }
+    m_expectedConnectionRequest = false;
+    if (m_connectionOwned && m_phase == Phase::Connecting)
+        setStatus(tr("本机引擎已启动，正在等待登录和新的权威会话清单…"));
+}
+
+void OwnedEngine::inventoryReady(quint64 connectionEpoch)
+{
+    if (!m_process || m_process->state() != QProcess::Running || !m_connectionOwned || !m_allowConnect
+        || !m_transport || !m_transport->authenticated() || !m_engine || !m_engine->connected()
+        || (m_phase != Phase::Connecting && m_phase != Phase::Running)
+        || connectionEpoch != m_engine->connectionEpoch() || connectionEpoch <= m_inventoryFloor) return;
+    m_inventoryFloor = connectionEpoch;
+    m_startup.stop();
+    m_phase = Phase::Running;
+    const auto restore = std::exchange(m_restoreSession, {});
+    QString status = runningStatus();
+    if (!restore.isEmpty() && m_engine->selectedSessionId().isEmpty()) {
+        if (m_engine->sessionForId(restore)) {
+            m_engine->selectSession(restore);
+            status = tr("本机引擎已重启并恢复原会话；桌面未重发提示或工具请求。停止不会回滚已完成的工具操作。");
+        } else {
+            status = tr("本机引擎已重启，但原会话不在新的权威清单中；未创建会话或重发请求。");
+        }
+    }
+    if (m_connectionOwned && m_allowConnect) setStatus(std::move(status));
+}
+
+void OwnedEngine::revokeConnection()
+{
+    const bool restarting = m_restartPending;
+    m_allowConnect = false;
+    m_connectionOwned = false;
+    m_restartPending = false;
+    m_restoreSession.clear();
+    if (m_phase == Phase::Connecting) {
+        m_startup.stop();
+        m_phase = Phase::Running;
+    }
+    if (!m_process) {
+        setStatus(tr("连接由外部操作管理；不会终止或重启该连接的引擎。可另行启动本机引擎。"));
+    } else if (m_phase == Phase::Stopping || m_phase == Phase::StopFailed) {
+        if (restarting) m_stopResult = tr("本机引擎已停止；自动重启已取消，连接目标不会被替换。");
+        emit changed();
+    } else {
+        setStatus(tr("自有本机进程与当前连接已分离；不会自动切换、重启或恢复会话。停止仅作用于本桌面启动的进程。"));
+    }
+}
+
+void OwnedEngine::disconnectOwned()
+{
+    if (!m_connectionOwned || !m_transport) return;
+    m_connectionOwned = false;
+    m_expectedConnectionRequest = true;
+    {
+        QScopedValueRollback<bool> ownCall(m_connectionCallActive, true);
+        m_transport->logout();
+    }
+    m_expectedConnectionRequest = false;
+}
+
+void OwnedEngine::stop()
+{
+    if (!canStop()) return;
+    m_restartPending = false;
+    m_allowConnect = false;
+    m_restoreSession.clear();
+    requestStop(tr("本机引擎已停止；已完成的工具操作不会回滚。"));
+}
+
+void OwnedEngine::restart()
+{
+    if (!canRestart()) return;
+    m_restoreSession = m_engine->selectedSessionId();
+    m_restartPending = true;
+    requestStop(tr("本机引擎已停止；没有重发提示或工具请求。"));
+}
+
+void OwnedEngine::fail(QString message)
+{
+    if (!m_process || m_phase == Phase::Stopping || m_phase == Phase::StopFailed) return;
+    m_restartPending = false;
+    m_allowConnect = false;
+    m_restoreSession.clear();
+    requestStop(std::move(message));
+}
+
+void OwnedEngine::requestStop(QString result)
+{
+    m_phase = Phase::Stopping;
+    m_stopResult = std::move(result);
+    m_startup.stop();
+    clearLine();
+    disconnectOwned();
+    m_shutdown.start(m_forcedStop ? KillTimeout : TerminateTimeout);
+    if (m_forcedStop) m_process->kill();
+    else terminateChild();
+#ifdef Q_OS_UNIX
+    setStatus(m_restartPending ? tr("正在停止自有引擎；确认正常退出后将沿用相同 HOME/profile 冷启动，不重发请求…")
+                              : tr("正在停止本桌面启动的引擎；已完成的工具操作不会回滚…"));
+#else
+    setStatus(tr("正在停止本桌面启动的引擎；此平台没有控制台 SIGTERM 路径，超时将强制结束，未完成操作可能丢失…"));
+#endif
+}
+
+void OwnedEngine::terminateChild()
+{
+    if (m_process && m_process->state() == QProcess::Running && !m_terminateSent) {
+        m_terminateSent = true;
+        m_process->terminate();
+    }
+}
+
+void OwnedEngine::finish(QProcess *process, quint64 generation, int code, QProcess::ExitStatus status)
+{
+    if (m_process != process || m_generation != generation) return;
+    const bool stopping = m_phase == Phase::Stopping || m_phase == Phase::StopFailed;
+    const bool wantedRestart = m_restartPending;
+    const bool clean = status == QProcess::NormalExit && code == 0 && !m_forcedStop;
+    m_startup.stop();
+    m_shutdown.stop();
+    disconnectOwned();
+    clearLine();
+    m_process = nullptr;
+    process->deleteLater();
+    m_phase = Phase::Idle;
+    if (wantedRestart && m_restartPending && m_allowConnect && clean && m_transport && m_engine) {
+        // The previous QProcess has reported exit. Reuse this launch snapshot,
+        // not current environment, a cached URL, or any previous prompt/tool.
+        launch();
+        return;
+    }
+    m_restartPending = false;
+    m_allowConnect = false;
+    m_restoreSession.clear();
+    if (m_forcedStop) {
+        setStatus(tr("自有本机进程已强制结束；未自动重启，未完成操作的结果无法保证，已完成的工具操作不会回滚。"));
+    } else if (wantedRestart && !clean) {
+        setStatus(tr("自有本机进程未正常退出（代码 %1），已取消自动重启；可明确重新启动。").arg(code));
+    } else if (stopping) {
+        setStatus(m_stopResult);
+    } else {
+        setStatus(tr("自有本机进程意外退出（代码 %1）；不会自动重启或重放请求。").arg(code));
+    }
+}

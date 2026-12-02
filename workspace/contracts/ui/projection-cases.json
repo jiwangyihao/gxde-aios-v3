@@ -1,0 +1,388 @@
+{
+  "kind": "gxde-local-ui-test-cases",
+  "comparison": "unordered-set-of-slot-surface-pkg-id",
+  "usage": "Each case loads fixture relative to this file, or uses input directly. Both are complete upstream-shaped contributions responses. Compare all four expected fields, not counts alone. Expectations are hand-written; do not derive them from slots.json. Host rendering and activation are separate checks.",
+  "cases": [
+    {
+      "id": "canonical-negotiated",
+      "fixture": "contributions.json",
+      "expected": [
+        {
+          "slot": "topbar",
+          "surface": "session.actions",
+          "pkg": "gxde-plugin-workspace",
+          "id": "details"
+        },
+        {
+          "slot": "composer",
+          "surface": "composer.actions",
+          "pkg": "gxde-plugin-workspace",
+          "id": "pick"
+        },
+        {
+          "slot": "composer",
+          "surface": "composer.tools",
+          "pkg": "gxde-plugin-workspace",
+          "id": "tools"
+        },
+        {
+          "slot": "composer",
+          "surface": "composer.strip",
+          "pkg": "gxde-plugin-workspace",
+          "id": "status"
+        },
+        {
+          "slot": "message-footer",
+          "surface": "message.actions",
+          "pkg": "gxde-plugin-workspace",
+          "id": "copy"
+        },
+        {
+          "slot": "message-footer",
+          "surface": "turn.note",
+          "pkg": "gxde-plugin-workspace",
+          "id": "note"
+        },
+        {
+          "slot": "sidebar",
+          "surface": "panels",
+          "pkg": "gxde-plugin-workspace",
+          "id": "workspace"
+        },
+        {
+          "slot": "settings",
+          "surface": "panels",
+          "pkg": "gxde-plugin-workspace",
+          "id": "workspace"
+        },
+        {
+          "slot": "floating-panel",
+          "surface": "panels",
+          "pkg": "gxde-plugin-workspace",
+          "id": "workspace"
+        }
+      ]
+    },
+    {
+      "id": "unready-items",
+      "input": {
+        "v": 1,
+        "bridge": "0.4.0",
+        "rev": "ui-unready",
+        "limits": {},
+        "plugins": [
+          {
+            "pkg": "gxde-plugin-workspace",
+            "version": "0.1.0",
+            "title": "Workspace",
+            "state": "ok",
+            "native": true,
+            "wants": [],
+            "issues": [],
+            "contributes": {
+              "composer.actions": [
+                {
+                  "id": "pick",
+                  "label": "Pick",
+                  "ready": false
+                }
+              ],
+              "message.actions": [
+                {
+                  "id": "copy",
+                  "label": "Copy",
+                  "ready": false
+                }
+              ],
+              "composer.strip": [
+                {
+                  "id": "status",
+                  "text": "Not ready",
+                  "ready": false
+                }
+              ],
+              "panels": [
+                {
+                  "id": "workspace",
+                  "title": "Workspace",
+                  "placement": [
+                    "session.tab",
+                    "features",
+                    "chat.panel"
+                  ],
+                  "ready": false,
+                  "live": false
+                }
+              ],
+              "turn.note": [
+                {
+                  "id": "note",
+                  "ready": false
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "id": "degraded-plugin",
+      "input": {
+        "v": 1,
+        "bridge": "0.4.0",
+        "rev": "ui-degraded",
+        "limits": {},
+        "plugins": [
+          {
+            "pkg": "gxde-plugin-workspace",
+            "version": "0.1.0",
+            "title": "Workspace",
+            "state": "degraded",
+            "native": false,
+            "wants": [],
+            "issues": [],
+            "contributes": {
+              "composer.actions": [
+                {
+                  "id": "pick",
+                  "label": "Pick",
+                  "ready": true
+                }
+              ],
+              "message.actions": [],
+              "composer.strip": [],
+              "panels": [
+                {
+                  "id": "workspace",
+                  "title": "Workspace",
+                  "placement": [
+                    "features"
+                  ],
+                  "ready": true,
+                  "live": false
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "id": "duplicate-negotiated-destinations",
+      "input": {
+        "v": 1,
+        "bridge": "0.4.0",
+        "rev": "ui-duplicates",
+        "limits": {},
+        "plugins": [
+          {
+            "pkg": "gxde-plugin-workspace",
+            "version": "0.1.0",
+            "title": "Workspace",
+            "state": "ok",
+            "native": true,
+            "wants": [],
+            "issues": [],
+            "contributes": {
+              "composer.actions": [],
+              "message.actions": [],
+              "composer.strip": [],
+              "panels": [
+                {
+                  "id": "workspace",
+                  "title": "Workspace",
+                  "placement": [
+                    "features",
+                    "plugin",
+                    "features",
+                    "session.tab",
+                    "chat.panel",
+                    "session.tab"
+                  ],
+                  "ready": true,
+                  "live": false
+                },
+                {
+                  "id": "other",
+                  "title": "Other",
+                  "placement": [
+                    "plugin"
+                  ],
+                  "ready": true,
+                  "live": false
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "slot": "settings",
+          "surface": "panels",
+          "pkg": "gxde-plugin-workspace",
+          "id": "workspace"
+        },
+        {
+          "slot": "sidebar",
+          "surface": "panels",
+          "pkg": "gxde-plugin-workspace",
+          "id": "workspace"
+        },
+        {
+          "slot": "floating-panel",
+          "surface": "panels",
+          "pkg": "gxde-plugin-workspace",
+          "id": "workspace"
+        },
+        {
+          "slot": "settings",
+          "surface": "panels",
+          "pkg": "gxde-plugin-workspace",
+          "id": "other"
+        }
+      ]
+    },
+    {
+      "id": "negotiated-plugin-fallback",
+      "scenario": "Synthetic negotiated response: manifest placement [plugin] with plugin capability absent leaves no known placement, so the bridge returns [session.tab].",
+      "input": {
+        "v": 1,
+        "bridge": "0.4.0",
+        "rev": "ui-plugin-fallback",
+        "limits": {},
+        "plugins": [
+          {
+            "pkg": "gxde-plugin-workspace",
+            "version": "0.1.0",
+            "title": "Workspace",
+            "state": "ok",
+            "native": true,
+            "wants": [],
+            "issues": [],
+            "contributes": {
+              "composer.actions": [],
+              "message.actions": [],
+              "composer.strip": [],
+              "panels": [
+                {
+                  "id": "workspace",
+                  "title": "Workspace",
+                  "placement": ["session.tab"],
+                  "ready": true,
+                  "live": false
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "slot": "sidebar",
+          "surface": "panels",
+          "pkg": "gxde-plugin-workspace",
+          "id": "workspace"
+        }
+      ]
+    },
+    {
+      "id": "negotiated-plugin-retains-features",
+      "scenario": "Synthetic negotiated response: manifest placement [plugin,features] with plugin capability absent retains [features], without adding session.tab.",
+      "input": {
+        "v": 1,
+        "bridge": "0.4.0",
+        "rev": "ui-plugin-retains-features",
+        "limits": {},
+        "plugins": [
+          {
+            "pkg": "gxde-plugin-workspace",
+            "version": "0.1.0",
+            "title": "Workspace",
+            "state": "ok",
+            "native": true,
+            "wants": [],
+            "issues": [],
+            "contributes": {
+              "composer.actions": [],
+              "message.actions": [],
+              "composer.strip": [],
+              "panels": [
+                {
+                  "id": "workspace",
+                  "title": "Workspace",
+                  "placement": ["features"],
+                  "ready": true,
+                  "live": false
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "slot": "settings",
+          "surface": "panels",
+          "pkg": "gxde-plugin-workspace",
+          "id": "workspace"
+        }
+      ]
+    },
+    {
+      "id": "live-registered-workspace",
+      "fixture": "live-contributions.json",
+      "expected": [
+        {
+          "slot": "message-footer",
+          "surface": "turn.note",
+          "pkg": "gxde-plugin-workspace",
+          "id": "workspace-turn"
+        },
+        {
+          "slot": "sidebar",
+          "surface": "panels",
+          "pkg": "gxde-plugin-workspace",
+          "id": "group"
+        }
+      ]
+    },
+    {
+      "id": "no-negotiated-destination",
+      "input": {
+        "v": 1,
+        "bridge": "0.4.0",
+        "rev": "ui-no-placement",
+        "limits": {},
+        "plugins": [
+          {
+            "pkg": "gxde-plugin-workspace",
+            "version": "0.1.0",
+            "title": "Workspace",
+            "state": "ok",
+            "native": true,
+            "wants": [],
+            "issues": [],
+            "contributes": {
+              "composer.actions": [],
+              "message.actions": [],
+              "composer.strip": [],
+              "panels": [
+                {
+                  "id": "workspace",
+                  "title": "Workspace",
+                  "placement": [],
+                  "ready": true,
+                  "live": false
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "expected": []
+    }
+  ]
+}

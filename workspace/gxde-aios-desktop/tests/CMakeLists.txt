@@ -1,0 +1,204 @@
+set(native_tests transport engine notifiedapproval remote desk extensions chatview directdrop dragpreview legacy_ini todo_preference model_request_settings)
+foreach(name IN LISTS native_tests)
+    add_executable(tst_${name} tst_${name}.cpp)
+    target_link_libraries(tst_${name} PRIVATE gxde_desktop_core Qt6::Test)
+    target_compile_definitions(tst_${name} PRIVATE GXDE_CONTRACTS_DIR="${GXDE_CONTRACTS_DIR}")
+    add_test(NAME ${name} COMMAND tst_${name})
+endforeach()
+add_executable(tst_shell tst_shell.cpp)
+target_link_libraries(tst_shell PRIVATE gxde_app Qt6::Test)
+add_test(NAME shell COMMAND tst_shell)
+set(contract_manifest "${GXDE_CONTRACTS_DIR}/contract.json")
+file(READ "${contract_manifest}" contract)
+string(JSON preference_contract GET "${contract}" parts legacyDesktopPreferences)
+set(preference_contract "${GXDE_CONTRACTS_DIR}/${preference_contract}")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${contract_manifest}" "${preference_contract}")
+file(READ "${preference_contract}" contract)
+string(JSON preference_sample GET "${contract}" fixture file)
+get_filename_component(preference_directory "${preference_contract}" DIRECTORY)
+set(preference_sample "${preference_directory}/${preference_sample}")
+add_executable(tst_preference_migration tst_preference_migration.cpp)
+target_link_libraries(tst_preference_migration PRIVATE gxde_app Qt6::Test)
+target_compile_definitions(tst_preference_migration PRIVATE GXDE_PREFERENCE_FIXTURE="${preference_sample}")
+add_test(NAME preference_migration COMMAND tst_preference_migration)
+add_executable(tst_qml quicktest.cpp)
+target_link_libraries(tst_qml PRIVATE gxde_app Qt6::QuickTest)
+add_test(NAME qml COMMAND tst_qml -input "${CMAKE_CURRENT_SOURCE_DIR}/qml")
+set_tests_properties(${native_tests} qml shell preference_migration PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_QUICK_CONTROLS_STYLE=Fusion" TIMEOUT 60)
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_program(GXDE_PREFERENCE_PYTHON NAMES python3 HINTS /usr/bin REQUIRED)
+    add_test(NAME preference_migration_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B "${CMAKE_CURRENT_SOURCE_DIR}/preference_migration_x11.py"
+        --app $<TARGET_FILE:gxde-aios-desktop> --fixture "${preference_sample}" --artifacts "${CMAKE_BINARY_DIR}/artifacts/legacy-preferences")
+    set_tests_properties(preference_migration_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 180)
+
+    add_executable(portal_drag_source attachments/drag_source.cpp)
+    target_link_libraries(portal_drag_source PRIVATE Qt6::Widgets)
+    add_test(NAME portal_factory_files_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/attachments/verify.py" --scenario factory
+        --app $<TARGET_FILE:gxde-aios-desktop> --source $<TARGET_FILE:portal_drag_source>
+        --artifacts "${CMAKE_BINARY_DIR}/artifacts/portal-factory")
+    set_tests_properties(portal_factory_files_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 180)
+    add_test(NAME portal_auto_popup_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/portal_popup_x11.py" --app $<TARGET_FILE:gxde-aios-desktop>
+        --source $<TARGET_FILE:portal_drag_source> --artifacts "${CMAKE_BINARY_DIR}/artifacts/portal-auto-popup")
+    set_tests_properties(portal_auto_popup_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 115)
+
+    # This opt-in integration uses a real XEmbed frontend, never a simulated tray menu.
+    find_program(GXDE_TEST_STALONETRAY NAMES stalonetray DOC "XEmbed frontend for the isolated installed-entrypoint test")
+    if(GXDE_TEST_STALONETRAY OR GXDE_TEST_DSH_NODE)
+        add_test(NAME portal_copy_formats_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/attachments/verify.py" --scenario copy
+            --app $<TARGET_FILE:gxde-aios-desktop> --source $<TARGET_FILE:portal_drag_source>
+            --artifacts "${CMAKE_BINARY_DIR}/artifacts/portal-copy")
+        set_tests_properties(portal_copy_formats_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 110)
+        add_test(NAME portal_word_segments_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/attachments/verify.py" --scenario words
+            --app $<TARGET_FILE:gxde-aios-desktop> --source $<TARGET_FILE:portal_drag_source>
+            --artifacts "${CMAKE_BINARY_DIR}/artifacts/portal-words")
+        set_tests_properties(portal_word_segments_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 105)
+        find_program(GXDE_LINKS_STRACE NAMES strace)
+        if(GXDE_LINKS_STRACE)
+            add_test(NAME portal_extract_links_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
+                "${CMAKE_CURRENT_SOURCE_DIR}/attachments/verify.py" --scenario links
+                --app $<TARGET_FILE:gxde-aios-desktop> --source $<TARGET_FILE:portal_drag_source>
+                --artifacts "${CMAKE_BINARY_DIR}/artifacts/portal-links")
+            set_tests_properties(portal_extract_links_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 100)
+        endif()
+    endif()
+    if(GXDE_TEST_STALONETRAY)
+        add_test(NAME installed_entrypoints_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/installed_entrypoints_x11.py" --build "${CMAKE_BINARY_DIR}"
+            --bindir "${CMAKE_INSTALL_BINDIR}" --datadir "${CMAKE_INSTALL_DATADIR}"
+            --clipboard $<TARGET_FILE:portal_drag_source>
+            --tray "${GXDE_TEST_STALONETRAY}" --artifacts "${CMAKE_BINARY_DIR}/artifacts/installed-entrypoints")
+        set_tests_properties(installed_entrypoints_x11 PROPERTIES LABELS "integration;private-x11;installation" TIMEOUT 150)
+    endif()
+
+    # Reuse only W5's two same-title native document actors and isolated X11 launcher.
+    # The exercised UI and window-grid lifetime are the production W4 components.
+    set(grid_fixture_dir "${GXDE_PLATFORM_SOURCE_DIR}/tests/f031")
+    if(EXISTS "${grid_fixture_dir}/grid.cpp" AND EXISTS "${grid_fixture_dir}/private-desktop.sh")
+        find_package(Qt6 REQUIRED COMPONENTS DBus)
+        find_package(PkgConfig REQUIRED)
+        pkg_check_modules(GXDE_GRID_XCB REQUIRED IMPORTED_TARGET xcb)
+        add_library(f031_document_fixture OBJECT "${grid_fixture_dir}/grid.cpp")
+        target_compile_definitions(f031_document_fixture PRIVATE main=gxde_f031_documents_main)
+        target_link_libraries(f031_document_fixture PRIVATE GXDE::Portal Qt6::DBus Qt6::Test PkgConfig::GXDE_GRID_XCB)
+        add_executable(tst_portalgrid_x11 tst_portalgrid_x11.cpp)
+        target_link_libraries(tst_portalgrid_x11 PRIVATE gxde_app f031_document_fixture Qt6::DBus Qt6::Test PkgConfig::GXDE_GRID_XCB)
+        add_test(NAME portalgrid_x11 COMMAND sh "${grid_fixture_dir}/private-desktop.sh" $<TARGET_FILE:tst_portalgrid_x11>)
+        set_tests_properties(portalgrid_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 90)
+    endif()
+
+    # Measure the real Main through the existing isolated W5 display and unchanged ROIs.
+    set(appearance_fixture_dir "${GXDE_PLATFORM_SOURCE_DIR}/tests/f054")
+    if(EXISTS "${appearance_fixture_dir}/surface_evidence.cpp" AND EXISTS "${appearance_fixture_dir}/private-display.sh")
+        find_package(Qt6 REQUIRED COMPONENTS DBus)
+        find_package(PkgConfig REQUIRED)
+        pkg_check_modules(GXDE_APPEARANCE_XCB REQUIRED IMPORTED_TARGET xcb)
+        add_executable(tst_chatappearance_x11 tst_chatappearance_x11.cpp "${appearance_fixture_dir}/surface_evidence.cpp")
+        target_include_directories(tst_chatappearance_x11 PRIVATE "${appearance_fixture_dir}")
+        target_link_libraries(tst_chatappearance_x11 PRIVATE gxde_app Qt6::DBus Qt6::Test PkgConfig::GXDE_APPEARANCE_XCB)
+        add_test(NAME chatappearance_x11 COMMAND sh "${appearance_fixture_dir}/private-display.sh" $<TARGET_FILE:tst_chatappearance_x11> compare-system)
+        set_tests_properties(chatappearance_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 75)
+    endif()
+endif()
+
+# Optional real-host check: explicitly select the installed pinned runtime. The
+# normal suite is offline and never requires an account, LLM or Node installation.
+set(GXDE_TEST_DSH_NODE "" CACHE FILEPATH "Node executable compatible with the DSH host")
+set(GXDE_TEST_DSH_ENTRY "" CACHE FILEPATH "Installed @deepseek-ai/dsh/lib/bin.js")
+set(GXDE_TEST_REMOTE_ENTRY "" CACHE FILEPATH "Installed ds-harness-remote/dist/index.js")
+if(GXDE_TEST_DSH_NODE OR GXDE_TEST_DSH_ENTRY OR GXDE_TEST_REMOTE_ENTRY)
+    foreach(path GXDE_TEST_DSH_NODE GXDE_TEST_DSH_ENTRY GXDE_TEST_REMOTE_ENTRY)
+        if(NOT EXISTS "${${path}}")
+            message(FATAL_ERROR "Missing real-host test dependency: ${path}")
+        endif()
+    endforeach()
+    add_executable(tst_live tst_live.cpp)
+    target_link_libraries(tst_live PRIVATE gxde_desktop_core Qt6::Test)
+    add_test(NAME live_dsh COMMAND tst_live)
+    set_tests_properties(live_dsh PROPERTIES TIMEOUT 55 ENVIRONMENT
+        "QT_QPA_PLATFORM=offscreen;GXDE_TEST_DSH_NODE=${GXDE_TEST_DSH_NODE};GXDE_TEST_DSH_ENTRY=${GXDE_TEST_DSH_ENTRY};GXDE_TEST_REMOTE_ENTRY=${GXDE_TEST_REMOTE_ENTRY}")
+endif()
+
+# Private X11 integration is separate from the offscreen regression tests. No GUI or network fallback.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GXDE_TEST_DSH_NODE)
+    add_test(NAME chat_welcome_transition_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B "${CMAKE_CURRENT_SOURCE_DIR}/welcome_transition_x11.py"
+        --app $<TARGET_FILE:gxde-aios-desktop> --helper $<TARGET_FILE:portal_drag_source>
+        --scope "${GXDE_CONTRACTS_DIR}/checks/session-scope" --artifacts "${CMAKE_BINARY_DIR}/artifacts/welcome-transition")
+    set_tests_properties(chat_welcome_transition_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 145)
+    add_test(NAME chat_plain_paste_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B "${CMAKE_CURRENT_SOURCE_DIR}/plain_paste_x11.py"
+        --app $<TARGET_FILE:gxde-aios-desktop> --helper $<TARGET_FILE:portal_drag_source>
+        --scope "${GXDE_CONTRACTS_DIR}/checks/session-scope" --artifacts "${CMAKE_BINARY_DIR}/artifacts/plain-paste")
+    set_tests_properties(chat_plain_paste_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 90)
+    set(GXDE_TEST_MARKDOWN_FIXTURE "" CACHE PATH "Retained normal, stopped and error native Markdown receipts for the private F011 check")
+    if(GXDE_TEST_MARKDOWN_FIXTURE)
+        add_test(NAME chat_markdown_presentation_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/markdown_presentation_x11.py" --app $<TARGET_FILE:gxde-aios-desktop>
+            --clipboard-reader $<TARGET_FILE:portal_drag_source> --fixture-dir "${GXDE_TEST_MARKDOWN_FIXTURE}"
+            --artifacts "${CMAKE_BINARY_DIR}/artifacts/markdown-presentation")
+        set_tests_properties(chat_markdown_presentation_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 155)
+    endif()
+    find_program(GXDE_TEST_DUNST NAMES dunst DOC "Real notification frontend for the isolated F021 test")
+    if(TARGET GXDE::Notifications AND GXDE_TEST_DUNST)
+        foreach(scenario live expired)
+            add_test(NAME approval_notification_${scenario}_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
+                "${CMAKE_CURRENT_SOURCE_DIR}/notification_navigation_x11.py" --app $<TARGET_FILE:gxde-aios-desktop>
+                --dunst "${GXDE_TEST_DUNST}" --scope "${GXDE_CONTRACTS_DIR}/checks/session-scope" --case "${scenario}"
+                --artifacts "${CMAKE_BINARY_DIR}/artifacts/approval-notification")
+            set_tests_properties(approval_notification_${scenario}_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 150)
+        endforeach()
+    endif()
+    add_test(NAME owned_engine_restart_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/owned_restart_x11.py" --app $<TARGET_FILE:gxde-aios-desktop>
+        --node "${GXDE_TEST_DSH_NODE}" --cli "${GXDE_TEST_DSH_ENTRY}"
+        --artifacts "${CMAKE_BINARY_DIR}/artifacts/owned-engine-restart")
+    set_tests_properties(owned_engine_restart_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 160)
+    add_test(NAME chat_capacity_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/context_capacity_x11.py" --app $<TARGET_FILE:gxde-aios-desktop>
+        --node "${GXDE_TEST_DSH_NODE}" --artifacts "${CMAKE_BINARY_DIR}/artifacts/chat-capacity")
+    set_tests_properties(chat_capacity_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 125)
+    add_test(NAME model_request_settings_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/model_request_x11.py" --app $<TARGET_FILE:gxde-aios-desktop>
+        --node "${GXDE_TEST_DSH_NODE}" --artifacts "${CMAKE_BINARY_DIR}/artifacts/model-request-settings")
+    set_tests_properties(model_request_settings_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 140)
+    set(GXDE_TEST_USAGE_RECEIPT "${CMAKE_SOURCE_DIR}/../gxde-aios-plugins/.tmp/session-usage/native-usage.json" CACHE FILEPATH "Retained W3 native-usage observations for the private F088 test")
+    if(EXISTS "${GXDE_TEST_USAGE_RECEIPT}")
+        add_test(NAME chat_accounting_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/accounting_x11.py" --app $<TARGET_FILE:gxde-aios-desktop>
+            --node "${GXDE_TEST_DSH_NODE}" --receipt "${GXDE_TEST_USAGE_RECEIPT}" --artifacts "${CMAKE_BINARY_DIR}/artifacts/chat-accounting")
+        set_tests_properties(chat_accounting_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 120)
+    endif()
+    set(GXDE_TEST_PORTAL_HOST "${CMAKE_SOURCE_DIR}/../gxde-aios-plugins/test/portal-host-cli.mjs" CACHE FILEPATH "W3 loopback-only native DSH attachment receiver")
+    if(GXDE_TEST_PORTAL_HOST)
+        find_program(GXDE_ATTACHMENT_PYTHON NAMES python3 HINTS /usr/bin REQUIRED)
+        add_test(NAME portal_attachments_x11 COMMAND "${GXDE_ATTACHMENT_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/attachments/verify.py"
+            --app $<TARGET_FILE:gxde-aios-desktop> --source $<TARGET_FILE:portal_drag_source>
+            --node "${GXDE_TEST_DSH_NODE}" --receiver "${GXDE_TEST_PORTAL_HOST}"
+            --fixture "${GXDE_CONTRACTS_DIR}/attachments" --artifacts "${CMAKE_BINARY_DIR}/artifacts/attachments")
+        set_tests_properties(portal_attachments_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 150)
+        add_test(NAME chat_image_paste_x11 COMMAND "${GXDE_ATTACHMENT_PYTHON}" -B "${CMAKE_CURRENT_SOURCE_DIR}/attachments/verify.py"
+            --scenario clipboard --app $<TARGET_FILE:gxde-aios-desktop> --source $<TARGET_FILE:portal_drag_source>
+            --node "${GXDE_TEST_DSH_NODE}" --receiver "${GXDE_TEST_PORTAL_HOST}"
+            --fixture "${GXDE_CONTRACTS_DIR}/attachments" --artifacts "${CMAKE_BINARY_DIR}/artifacts/image-paste")
+        set_tests_properties(chat_image_paste_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 90)
+        set(GXDE_TEST_HISTORY_CLI "${CMAKE_SOURCE_DIR}/../gxde-aios-plugins/node_modules/.bin/gxde-chat-history" CACHE FILEPATH "Installed W3 local archive executable")
+        set(GXDE_TEST_HISTORY_FIXTURE "${CMAKE_SOURCE_DIR}/../gxde-aios-plugins/packages/workspace/fixtures/chat-recovery-v1.json" CACHE FILEPATH "W3 CC0 legacy chat archive")
+        if(EXISTS "${GXDE_TEST_HISTORY_CLI}" AND EXISTS "${GXDE_TEST_HISTORY_FIXTURE}")
+            add_executable(tst_legacy_history tst_legacy_history.cpp)
+            target_link_libraries(tst_legacy_history PRIVATE gxde_desktop_core Qt6::Test)
+            add_test(NAME legacy_history_integrity COMMAND tst_legacy_history)
+            set_tests_properties(legacy_history_integrity PROPERTIES TIMEOUT 45 ENVIRONMENT
+                "QT_QPA_PLATFORM=offscreen;GXDE_TEST_HISTORY_CLI=${GXDE_TEST_HISTORY_CLI};GXDE_TEST_HISTORY_FIXTURE=${GXDE_TEST_HISTORY_FIXTURE}")
+            set(GXDE_TEST_HISTORY_HOST "${CMAKE_SOURCE_DIR}/../gxde-aios-plugins/test/portal-host.mjs" CACHE FILEPATH "W3 host with native session observation")
+            add_test(NAME legacy_history_x11 COMMAND "${GXDE_ATTACHMENT_PYTHON}" -B "${CMAKE_CURRENT_SOURCE_DIR}/legacy_history_x11.py"
+                --app $<TARGET_FILE:gxde-aios-desktop> --node "${GXDE_TEST_DSH_NODE}" --receiver "${GXDE_TEST_HISTORY_HOST}"
+                --clipboard-reader $<TARGET_FILE:portal_drag_source>
+                --fixture "${GXDE_TEST_HISTORY_FIXTURE}" --history-cli "${GXDE_TEST_HISTORY_CLI}" --artifacts "${CMAKE_BINARY_DIR}/artifacts/legacy-history")
+            set_tests_properties(legacy_history_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 180)
+        endif()
+    endif()
+endif()

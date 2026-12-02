@@ -1,0 +1,18 @@
+{
+  "purpose": "Conformance input only; not a wire message, release artwork or upload receipt.",
+  "license": "CC0-1.0",
+  "image": {
+    "file": "source.png",
+    "mediaType": "image/png",
+    "bytes": 170,
+    "sha256": "53f83ad0e60b7eb49a4834382b185cc9acefe72a1c68f974b3ce62ead69255b6",
+    "width": 4,
+    "height": 3
+  },
+  "text": {
+    "file": "text.txt",
+    "encoding": "UTF-8",
+    "bytes": 66,
+    "sha256": "b1018c487d74e73c3f201baa5423b5e4858208abed410976717fe8f884b020ea"
+  }
+}

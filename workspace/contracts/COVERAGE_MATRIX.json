@@ -1,0 +1,1255 @@
+{
+  "as_of_utc": "2026-12-02T16:20:10Z",
+  "contract_version": 1,
+  "coverage": {
+    "by_module": {
+      "workspace/gxde-aios-desktop": {
+        "not_yet_passed": 14,
+        "partial": 9,
+        "passed": 34,
+        "total": 57
+      },
+      "workspace/gxde-aios-platform": {
+        "not_yet_passed": 1,
+        "partial": 5,
+        "passed": 4,
+        "total": 10
+      },
+      "workspace/gxde-aios-plugins": {
+        "not_yet_passed": 33,
+        "partial": 12,
+        "passed": 33,
+        "total": 78
+      }
+    },
+    "by_status": {
+      "partial-evidence": 26,
+      "passed": 71,
+      "planned-unverified": 12,
+      "unverified": 36
+    },
+    "denominator": 145,
+    "fraction": "71/145",
+    "tested_passed": 71
+  },
+  "features": [
+    {
+      "id": "F001",
+      "migration_row": 185,
+      "name": "Chat 对话入口",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 30,
+      "status": "passed"
+    },
+    {
+      "id": "F002",
+      "migration_row": 186,
+      "name": "Code 工作区会话",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 31,
+      "status": "passed"
+    },
+    {
+      "id": "F003",
+      "migration_row": 187,
+      "name": "多会话新建与切换",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 32,
+      "status": "passed"
+    },
+    {
+      "id": "F004",
+      "migration_row": 188,
+      "name": "会话重命名与自动标题",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 33,
+      "status": "passed"
+    },
+    {
+      "id": "F005",
+      "migration_row": 189,
+      "name": "会话多选与批量删除",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 34,
+      "status": "partial-evidence"
+    },
+    {
+      "id": "F006",
+      "migration_row": 190,
+      "name": "回复重试",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 35,
+      "status": "passed"
+    },
+    {
+      "id": "F007",
+      "migration_row": 191,
+      "name": "用户消息编辑",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 36,
+      "status": "passed"
+    },
+    {
+      "id": "F008",
+      "migration_row": 192,
+      "name": "消息分叉新会话",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 37,
+      "status": "passed"
+    },
+    {
+      "id": "F009",
+      "migration_row": 193,
+      "name": "本地对话持久化",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 38,
+      "status": "passed"
+    },
+    {
+      "id": "F010",
+      "migration_row": 194,
+      "name": "Core 会话复用与重建回放",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 39,
+      "status": "passed"
+    },
+    {
+      "id": "F011",
+      "migration_row": 195,
+      "name": "流式 Markdown 对话渲染",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 40,
+      "status": "passed"
+    },
+    {
+      "id": "F012",
+      "migration_row": 196,
+      "name": "思考与工具过程展示",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 41,
+      "status": "passed"
+    },
+    {
+      "id": "F013",
+      "migration_row": 197,
+      "name": "欢迎页和切换动效",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 42,
+      "status": "passed"
+    },
+    {
+      "id": "F014",
+      "migration_row": 198,
+      "name": "关闭重开 WebView 表面保活",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 43,
+      "status": "partial-evidence"
+    },
+    {
+      "id": "F015",
+      "migration_row": 199,
+      "name": "文件选择与附件预览",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 44,
+      "status": "passed"
+    },
+    {
+      "id": "F016",
+      "migration_row": 200,
+      "name": "跨窗口拖拽附件投递",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 45,
+      "status": "passed"
+    },
+    {
+      "id": "F017",
+      "migration_row": 201,
+      "name": "普通文本剪贴板粘贴",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 46,
+      "status": "passed"
+    },
+    {
+      "id": "F018",
+      "migration_row": 202,
+      "name": "多模态 ACP 附件编码",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 47,
+      "status": "passed"
+    },
+    {
+      "id": "F019",
+      "migration_row": 203,
+      "name": "Ask User Question",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 48,
+      "status": "passed"
+    },
+    {
+      "id": "F020",
+      "migration_row": 204,
+      "name": "工具审批及权限模式",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 49,
+      "status": "passed"
+    },
+    {
+      "id": "F021",
+      "migration_row": 205,
+      "name": "后台审批桌面通知",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 50,
+      "status": "passed"
+    },
+    {
+      "id": "F022",
+      "migration_row": 206,
+      "name": "中止回合与重启 Core",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 51,
+      "status": "passed"
+    },
+    {
+      "id": "F023",
+      "migration_row": 207,
+      "name": "附加系统提示词",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 52,
+      "status": "passed"
+    },
+    {
+      "id": "F024",
+      "migration_row": 208,
+      "name": "上下文压缩与窗口检查",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 53,
+      "status": "passed"
+    },
+    {
+      "id": "F025",
+      "migration_row": 209,
+      "name": "按会话选择账号模型",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 54,
+      "status": "passed"
+    },
+    {
+      "id": "F026",
+      "migration_row": 210,
+      "name": "Portal 独立桌面入口",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 60,
+      "status": "passed"
+    },
+    {
+      "id": "F027",
+      "migration_row": 211,
+      "name": "Todo 独立桌面入口",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 61,
+      "status": "passed"
+    },
+    {
+      "id": "F028",
+      "migration_row": 212,
+      "name": "托盘入口",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 62,
+      "status": "passed"
+    },
+    {
+      "id": "F029",
+      "migration_row": 213,
+      "name": "单实例与窗口唤醒",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 63,
+      "status": "passed"
+    },
+    {
+      "id": "F030",
+      "migration_row": 214,
+      "name": "GXDE 原生 Portal 跃迁",
+      "responsible_repo": "workspace/gxde-aios-platform",
+      "source_row": 64,
+      "status": "partial-evidence"
+    },
+    {
+      "id": "F031",
+      "migration_row": 215,
+      "name": "X11/Wlr 窗口网格降级",
+      "responsible_repo": "workspace/gxde-aios-platform",
+      "source_row": 65,
+      "status": "passed"
+    },
+    {
+      "id": "F032",
+      "migration_row": 216,
+      "name": "全局拖拽感知",
+      "responsible_repo": "workspace/gxde-aios-platform",
+      "source_row": 66,
+      "status": "partial-evidence"
+    },
+    {
+      "id": "F033",
+      "migration_row": 217,
+      "name": "暂存区多类型持久化",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 67,
+      "status": "passed"
+    },
+    {
+      "id": "F034",
+      "migration_row": 218,
+      "name": "暂存区排序与批量选择删除",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 68,
+      "status": "partial-evidence"
+    },
+    {
+      "id": "F035",
+      "migration_row": 219,
+      "name": "暂存项固定及成功拖出消耗",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 69,
+      "status": "partial-evidence"
+    },
+    {
+      "id": "F036",
+      "migration_row": 220,
+      "name": "暂存区去重限额与失效清理",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 70,
+      "status": "partial-evidence"
+    },
+    {
+      "id": "F037",
+      "migration_row": 221,
+      "name": "内容工厂分类及 DropButton 动作",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 71,
+      "status": "passed"
+    },
+    {
+      "id": "F038",
+      "migration_row": 222,
+      "name": "外部打开预览播放",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 72,
+      "status": "unverified"
+    },
+    {
+      "id": "F039",
+      "migration_row": 223,
+      "name": "链接类型识别及真实地址解析",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 73,
+      "status": "passed"
+    },
+    {
+      "id": "F040",
+      "migration_row": 224,
+      "name": "下载与另存为",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 74,
+      "status": "unverified"
+    },
+    {
+      "id": "F041",
+      "migration_row": 225,
+      "name": "多格式复制",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 75,
+      "status": "passed"
+    },
+    {
+      "id": "F042",
+      "migration_row": 226,
+      "name": "中文分词",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 76,
+      "status": "passed"
+    },
+    {
+      "id": "F043",
+      "migration_row": 227,
+      "name": "提取链接",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 77,
+      "status": "passed"
+    },
+    {
+      "id": "F044",
+      "migration_row": 228,
+      "name": "本地朗读",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 78,
+      "status": "unverified"
+    },
+    {
+      "id": "F045",
+      "migration_row": 229,
+      "name": "模型翻译草稿",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 79,
+      "status": "passed"
+    },
+    {
+      "id": "F046",
+      "migration_row": 230,
+      "name": "模型 OCR 草稿",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 80,
+      "status": "passed"
+    },
+    {
+      "id": "F047",
+      "migration_row": 231,
+      "name": "模型图片描述草稿",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 81,
+      "status": "passed"
+    },
+    {
+      "id": "F048",
+      "migration_row": 232,
+      "name": "拖入图片另存",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 82,
+      "status": "unverified"
+    },
+    {
+      "id": "F049",
+      "migration_row": 233,
+      "name": "问小埃内容投递",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 83,
+      "status": "partial-evidence"
+    },
+    {
+      "id": "F050",
+      "migration_row": 234,
+      "name": "Todo 增删完成及持久化",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 84,
+      "status": "partial-evidence"
+    },
+    {
+      "id": "F051",
+      "migration_row": 235,
+      "name": "Todo 置顶与位置保持",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 85,
+      "status": "passed"
+    },
+    {
+      "id": "F052",
+      "migration_row": 236,
+      "name": "全屏隐藏联动",
+      "responsible_repo": "workspace/gxde-aios-platform",
+      "source_row": 86,
+      "status": "partial-evidence"
+    },
+    {
+      "id": "F053",
+      "migration_row": 237,
+      "name": "Portal 位置大小控制",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 87,
+      "status": "partial-evidence"
+    },
+    {
+      "id": "F054",
+      "migration_row": 238,
+      "name": "GXTK7 主题背景与半透明侧栏",
+      "responsible_repo": "workspace/gxde-aios-platform",
+      "source_row": 88,
+      "status": "passed"
+    },
+    {
+      "id": "F055",
+      "migration_row": 239,
+      "name": "Wayland/X11/UKUI 窗口融合",
+      "responsible_repo": "workspace/gxde-aios-platform",
+      "source_row": 89,
+      "status": "passed"
+    },
+    {
+      "id": "F056",
+      "migration_row": 240,
+      "name": "gxde-k9 后台保活",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 90,
+      "status": "unverified"
+    },
+    {
+      "id": "F057",
+      "migration_row": 241,
+      "name": "国际化与关于窗口",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 91,
+      "status": "unverified"
+    },
+    {
+      "id": "F058",
+      "migration_row": 242,
+      "name": "不支持 Portal 环境的保留能力",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 92,
+      "status": "passed"
+    },
+    {
+      "id": "F059",
+      "migration_row": 243,
+      "name": "原生账号设置与 CRUD",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 100,
+      "status": "partial-evidence"
+    },
+    {
+      "id": "F060",
+      "migration_row": 244,
+      "name": "Gemini 协议账号",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 101,
+      "status": "unverified"
+    },
+    {
+      "id": "F061",
+      "migration_row": 245,
+      "name": "Core Google/Vertex/ADC 鉴权",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 102,
+      "status": "unverified"
+    },
+    {
+      "id": "F062",
+      "migration_row": 246,
+      "name": "OpenAI-compatible 协议账号",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 103,
+      "status": "passed"
+    },
+    {
+      "id": "F063",
+      "migration_row": 247,
+      "name": "Anthropic 协议账号",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 104,
+      "status": "passed"
+    },
+    {
+      "id": "F064",
+      "migration_row": 248,
+      "name": "Mistral 兼容接入",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 105,
+      "status": "unverified"
+    },
+    {
+      "id": "F065",
+      "migration_row": 249,
+      "name": "Alibaba Coding Plan",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 106,
+      "status": "unverified"
+    },
+    {
+      "id": "F066",
+      "migration_row": 250,
+      "name": "Alibaba Standard",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 107,
+      "status": "unverified"
+    },
+    {
+      "id": "F067",
+      "migration_row": 251,
+      "name": "Alibaba Token Plan",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 108,
+      "status": "unverified"
+    },
+    {
+      "id": "F068",
+      "migration_row": 252,
+      "name": "DeepSeek",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 109,
+      "status": "unverified"
+    },
+    {
+      "id": "F069",
+      "migration_row": 253,
+      "name": "Idealab",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 110,
+      "status": "unverified"
+    },
+    {
+      "id": "F070",
+      "migration_row": 254,
+      "name": "MiniMax",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 111,
+      "status": "unverified"
+    },
+    {
+      "id": "F071",
+      "migration_row": 255,
+      "name": "ModelScope",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 112,
+      "status": "unverified"
+    },
+    {
+      "id": "F072",
+      "migration_row": 256,
+      "name": "Moonshot/Kimi",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 113,
+      "status": "unverified"
+    },
+    {
+      "id": "F073",
+      "migration_row": 257,
+      "name": "QwenCloud Standard",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 114,
+      "status": "unverified"
+    },
+    {
+      "id": "F074",
+      "migration_row": 258,
+      "name": "QwenCloud Token Plan",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 115,
+      "status": "unverified"
+    },
+    {
+      "id": "F075",
+      "migration_row": 259,
+      "name": "Z.AI",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 116,
+      "status": "unverified"
+    },
+    {
+      "id": "F076",
+      "migration_row": 260,
+      "name": "Reasoning Effort",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 117,
+      "status": "passed"
+    },
+    {
+      "id": "F077",
+      "migration_row": 261,
+      "name": "上游动态模型发现",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 118,
+      "status": "passed"
+    },
+    {
+      "id": "F078",
+      "migration_row": 262,
+      "name": "模型 metadata 保留与桌面缺口",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 119,
+      "status": "partial-evidence"
+    },
+    {
+      "id": "F079",
+      "migration_row": 263,
+      "name": "模型上下文窗口覆盖",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 120,
+      "status": "passed"
+    },
+    {
+      "id": "F080",
+      "migration_row": 264,
+      "name": "账号凭据分离存储",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 121,
+      "status": "partial-evidence"
+    },
+    {
+      "id": "F081",
+      "migration_row": 265,
+      "name": "统一会话用量账本",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 127,
+      "status": "passed"
+    },
+    {
+      "id": "F082",
+      "migration_row": 266,
+      "name": "上游请求费用采纳",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 128,
+      "status": "partial-evidence"
+    },
+    {
+      "id": "F083",
+      "migration_row": 267,
+      "name": "自定义单价及估算分母",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 129,
+      "status": "passed"
+    },
+    {
+      "id": "F084",
+      "migration_row": 268,
+      "name": "Mistral Large 4 官方费率估算",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 130,
+      "status": "passed"
+    },
+    {
+      "id": "F085",
+      "migration_row": 269,
+      "name": "DeepSeek 时段费率估算",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 131,
+      "status": "passed"
+    },
+    {
+      "id": "F086",
+      "migration_row": 270,
+      "name": "DeepSeek 账号余额查询",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 132,
+      "status": "passed"
+    },
+    {
+      "id": "F087",
+      "migration_row": 271,
+      "name": "中转站账号用量余额查询",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 133,
+      "status": "passed"
+    },
+    {
+      "id": "F088",
+      "migration_row": 272,
+      "name": "桌面上下文与费用展示口径",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 134,
+      "status": "passed"
+    },
+    {
+      "id": "F089",
+      "migration_row": 273,
+      "name": "搜索密钥独立管理",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 146,
+      "status": "passed"
+    },
+    {
+      "id": "F090",
+      "migration_row": 274,
+      "name": "Google grounded search",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 147,
+      "status": "passed"
+    },
+    {
+      "id": "F091",
+      "migration_row": 275,
+      "name": "DashScope 联网搜索",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 148,
+      "status": "passed"
+    },
+    {
+      "id": "F092",
+      "migration_row": 276,
+      "name": "DeepSeek 搜索 Provider",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 149,
+      "status": "passed"
+    },
+    {
+      "id": "F093",
+      "migration_row": 277,
+      "name": "Exa 搜索 Provider",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 150,
+      "status": "passed"
+    },
+    {
+      "id": "F094",
+      "migration_row": 278,
+      "name": "Perplexity 搜索 Provider",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 151,
+      "status": "passed"
+    },
+    {
+      "id": "F095",
+      "migration_row": 279,
+      "name": "搜索选路与 grounded fallback 边界",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 152,
+      "status": "passed"
+    },
+    {
+      "id": "F096",
+      "migration_row": 280,
+      "name": "本地文件读取与目录浏览",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 153,
+      "status": "partial-evidence"
+    },
+    {
+      "id": "F097",
+      "migration_row": 281,
+      "name": "文件定位与内容搜索",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 154,
+      "status": "passed"
+    },
+    {
+      "id": "F098",
+      "migration_row": 282,
+      "name": "文件编辑与写入",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 155,
+      "status": "passed"
+    },
+    {
+      "id": "F099",
+      "migration_row": 283,
+      "name": "Shell 与后台进程",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 156,
+      "status": "passed"
+    },
+    {
+      "id": "F100",
+      "migration_row": 284,
+      "name": "网页抓取",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 157,
+      "status": "partial-evidence"
+    },
+    {
+      "id": "F101",
+      "migration_row": 285,
+      "name": "工具策略与工作区信任",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 158,
+      "status": "partial-evidence"
+    },
+    {
+      "id": "F102",
+      "migration_row": 286,
+      "name": "可选沙箱",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 159,
+      "status": "unverified"
+    },
+    {
+      "id": "F103",
+      "migration_row": 287,
+      "name": "Plan 与任务依赖追踪",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 160,
+      "status": "passed"
+    },
+    {
+      "id": "F104",
+      "migration_row": 288,
+      "name": "Agent 内部 Todo",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 161,
+      "status": "passed"
+    },
+    {
+      "id": "F105",
+      "migration_row": 289,
+      "name": "项目记忆",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 162,
+      "status": "passed"
+    },
+    {
+      "id": "F106",
+      "migration_row": 290,
+      "name": "Skills",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 163,
+      "status": "passed"
+    },
+    {
+      "id": "F107",
+      "migration_row": 291,
+      "name": "扩展包与自定义命令",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 164,
+      "status": "partial-evidence"
+    },
+    {
+      "id": "F108",
+      "migration_row": 292,
+      "name": "生命周期 Hooks",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 165,
+      "status": "partial-evidence"
+    },
+    {
+      "id": "F109",
+      "migration_row": 293,
+      "name": "本地子代理委派",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 166,
+      "status": "unverified"
+    },
+    {
+      "id": "F110",
+      "migration_row": 294,
+      "name": "远程 A2A 代理调用",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 167,
+      "status": "unverified"
+    },
+    {
+      "id": "F111",
+      "migration_row": 295,
+      "name": "可选浏览器子代理",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 168,
+      "status": "unverified"
+    },
+    {
+      "id": "F112",
+      "migration_row": 296,
+      "name": "可选 Gemma 分类路由",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 169,
+      "status": "unverified"
+    },
+    {
+      "id": "F113",
+      "migration_row": 297,
+      "name": "Core 交互终端与无头调用",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 175,
+      "status": "unverified"
+    },
+    {
+      "id": "F114",
+      "migration_row": 298,
+      "name": "ACP 服务与会话恢复接口",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 176,
+      "status": "partial-evidence"
+    },
+    {
+      "id": "F115",
+      "migration_row": 299,
+      "name": "See MCP stdio 配置",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 177,
+      "status": "unverified"
+    },
+    {
+      "id": "F116",
+      "migration_row": 300,
+      "name": "Core MCP 多传输客户端",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 178,
+      "status": "unverified"
+    },
+    {
+      "id": "F117",
+      "migration_row": 301,
+      "name": "MCP 服务端扩展示例",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 179,
+      "status": "unverified"
+    },
+    {
+      "id": "F118",
+      "migration_row": 302,
+      "name": "A2A server",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 180,
+      "status": "unverified"
+    },
+    {
+      "id": "F119",
+      "migration_row": 303,
+      "name": "SDK",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 181,
+      "status": "unverified"
+    },
+    {
+      "id": "F120",
+      "migration_row": 304,
+      "name": "DevTools",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 182,
+      "status": "unverified"
+    },
+    {
+      "id": "F121",
+      "migration_row": 305,
+      "name": "VS Code IDE Companion",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 183,
+      "status": "unverified"
+    },
+    {
+      "id": "F122",
+      "migration_row": 306,
+      "name": "可复用测试与协议样例",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 184,
+      "status": "partial-evidence"
+    },
+    {
+      "id": "F123",
+      "migration_row": 307,
+      "name": "消息版本树",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 192,
+      "status": "planned-unverified"
+    },
+    {
+      "id": "F124",
+      "migration_row": 308,
+      "name": "会话拖拽排序",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 193,
+      "status": "planned-unverified"
+    },
+    {
+      "id": "F125",
+      "migration_row": 309,
+      "name": "Todo 拖拽排序",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 194,
+      "status": "partial-evidence"
+    },
+    {
+      "id": "F126",
+      "migration_row": 310,
+      "name": "GXDE Daemon OCR/TTS/翻译",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 195,
+      "status": "planned-unverified"
+    },
+    {
+      "id": "F127",
+      "migration_row": 311,
+      "name": "音视频转写",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 196,
+      "status": "planned-unverified"
+    },
+    {
+      "id": "F128",
+      "migration_row": 312,
+      "name": "图片去背景",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 197,
+      "status": "planned-unverified"
+    },
+    {
+      "id": "F129",
+      "migration_row": 313,
+      "name": "音频人声提取",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 198,
+      "status": "planned-unverified"
+    },
+    {
+      "id": "F130",
+      "migration_row": 314,
+      "name": "图片主色提取",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 199,
+      "status": "passed"
+    },
+    {
+      "id": "F131",
+      "migration_row": 315,
+      "name": "音频时长码率信息",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 200,
+      "status": "planned-unverified"
+    },
+    {
+      "id": "F132",
+      "migration_row": 316,
+      "name": "Portal 跨屏完整跃迁",
+      "responsible_repo": "workspace/gxde-aios-platform",
+      "source_row": 201,
+      "status": "partial-evidence"
+    },
+    {
+      "id": "F133",
+      "migration_row": 317,
+      "name": "Portal 触摸拖拽",
+      "responsible_repo": "workspace/gxde-aios-platform",
+      "source_row": 202,
+      "status": "partial-evidence"
+    },
+    {
+      "id": "F134",
+      "migration_row": 318,
+      "name": "Windows Portal",
+      "responsible_repo": "workspace/gxde-aios-platform",
+      "source_row": 203,
+      "status": "planned-unverified"
+    },
+    {
+      "id": "F135",
+      "migration_row": 319,
+      "name": "合成器文本拖拽预览",
+      "responsible_repo": "workspace/gxde-aios-platform",
+      "source_row": 204,
+      "status": "passed"
+    },
+    {
+      "id": "F136",
+      "migration_row": 320,
+      "name": "更多窗口原生控件迁移",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 205,
+      "status": "partial-evidence"
+    },
+    {
+      "id": "F137",
+      "migration_row": 321,
+      "name": "DReorderListWidget 随库发布接入",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 206,
+      "status": "planned-unverified"
+    },
+    {
+      "id": "F138",
+      "migration_row": 322,
+      "name": "长期自主主动助手",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 207,
+      "status": "unverified"
+    },
+    {
+      "id": "F139",
+      "migration_row": 323,
+      "name": "专门的剪贴板图片附件入口",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 208,
+      "status": "passed"
+    },
+    {
+      "id": "F140",
+      "migration_row": 324,
+      "name": "桌面生成参数设置",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 209,
+      "status": "passed"
+    },
+    {
+      "id": "F141",
+      "migration_row": 325,
+      "name": "会话置顶",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 210,
+      "status": "planned-unverified"
+    },
+    {
+      "id": "F142",
+      "migration_row": 326,
+      "name": "桌面代理服务器设置",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 211,
+      "status": "planned-unverified"
+    },
+    {
+      "id": "F143",
+      "migration_row": 327,
+      "name": "桌面数据目录设置",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "source_row": 212,
+      "status": "planned-unverified"
+    },
+    {
+      "id": "F144",
+      "migration_row": 328,
+      "name": "Core 语音模式",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 213,
+      "status": "unverified"
+    },
+    {
+      "id": "F145",
+      "migration_row": 329,
+      "name": "Core 检查点与回退",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "source_row": 214,
+      "status": "unverified"
+    }
+  ],
+  "new_capabilities": [
+    {
+      "counted_in_145": false,
+      "id": "N01",
+      "name": "纯 Qt 6/QML，不依赖 WebEngine 的轻量主窗",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "status": "partial-unverified"
+    },
+    {
+      "counted_in_145": false,
+      "id": "N02",
+      "name": "多会话并发与断线恢复",
+      "responsible_repo": "workspace/gxde-aios-plugins",
+      "status": "partial-unverified"
+    },
+    {
+      "counted_in_145": false,
+      "id": "N03",
+      "name": "无损多模态与本地/模型能力标识",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "status": "passed"
+    },
+    {
+      "counted_in_145": false,
+      "id": "N04",
+      "name": "内置远端配对、会话接续、双端审批",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "status": "partial-unverified"
+    },
+    {
+      "counted_in_145": false,
+      "id": "N05",
+      "name": "声明式 UI、六位置和可选隔离扩展",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "status": "partial-unverified"
+    },
+    {
+      "counted_in_145": false,
+      "id": "N06",
+      "name": "Computer Use 本地确认、有限租约、撤销和物理急停",
+      "responsible_repo": "workspace/gxde-aios-platform",
+      "status": "partial-unverified"
+    },
+    {
+      "counted_in_145": false,
+      "id": "N07",
+      "name": "独立平台层与三端一致性",
+      "responsible_repo": "workspace/gxde-aios-platform",
+      "status": "partial-unverified"
+    },
+    {
+      "counted_in_145": false,
+      "id": "N08",
+      "name": "可插拔静态形象、逐作品署名、关闭和缺包",
+      "responsible_repo": "workspace/gxde-aios-desktop",
+      "status": "partial-unverified"
+    }
+  ]
+}

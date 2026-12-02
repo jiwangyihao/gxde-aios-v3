@@ -1,0 +1,389 @@
+#include "native.h"
+
+#include <QDBusConnection>
+#include <QDBusConnectionInterface>
+#include <QDBusContext>
+#include <QDBusError>
+#include <QDBusMessage>
+#include <QDBusReply>
+#include <QDBusServiceWatcher>
+#include <QPointer>
+
+namespace gxde::platform::linuxportal {
+namespace {
+constexpr auto serviceName = "org.gxde.Portal";
+constexpr auto objectPath = "/org/gxde/Portal";
+constexpr auto interfaceName = "org.gxde.Portal";
+
+Status dbusFailure(const QDBusError &error)
+{
+    switch (error.type()) {
+    case QDBusError::AccessDenied:
+        return {Code::Denied, error.message()};
+    case QDBusError::ServiceUnknown:
+    case QDBusError::UnknownObject:
+    case QDBusError::UnknownInterface:
+    case QDBusError::UnknownMethod:
+        return {Code::Unsupported, error.message()};
+    default:
+        if (error.name() == QLatin1String("org.freedesktop.DBus.Error.InteractiveAuthorizationRequired") ||
+            error.name() == QLatin1String("org.freedesktop.DBus.Error.AuthFailed"))
+            return {Code::Denied, error.message()};
+        if (error.name() == QLatin1String("org.freedesktop.DBus.Error.NameHasNoOwner"))
+            return {Code::Unsupported, error.message()};
+        return {Code::Failed, error.message()};
+    }
+}
+
+class PortalEndpoint final : public QObject, protected QDBusContext {
+    Q_OBJECT
+public:
+    PortalEndpoint()
+        : bus_(QDBusConnection::sessionBus()),
+          watcher_(QString::fromLatin1(serviceName), bus_,
+                   QDBusServiceWatcher::WatchForOwnerChange, this)
+    {
+        connect(&watcher_, &QDBusServiceWatcher::serviceOwnerChanged, this,
+                [this](const QString &, const QString &, const QString &owner) { setOwner(owner); });
+        refresh();
+    }
+
+    void refresh()
+    {
+        if (!bus_.isConnected() || !bus_.interface()) {
+            setOwner({});
+            state_ = {Code::Unsupported, QStringLiteral("The session bus is unavailable")};
+            return;
+        }
+        const QDBusReply<QString> reply = bus_.interface()->serviceOwner(QString::fromLatin1(serviceName));
+        if (reply.isValid()) {
+            setOwner(reply.value());
+        } else {
+            setOwner({});
+            state_ = dbusFailure(reply.error());
+        }
+    }
+
+    bool available() const { return !owner_.isEmpty() && bool(state_); }
+    const QString &owner() const { return owner_; }
+    Status state() const { return state_; }
+
+    Status begin(const QRect &rect)
+    {
+        if (!available())
+            return state_;
+        auto request = QDBusMessage::createMethodCall(owner_, QString::fromLatin1(objectPath),
+                QString::fromLatin1(interfaceName), QStringLiteral("BeginPortal"));
+        request.setAutoStartService(false);
+        request << rect.x() << rect.y() << rect.width() << rect.height();
+        const auto reply = bus_.call(request, QDBus::Block, 700);
+        if (reply.type() == QDBusMessage::ErrorMessage)
+            return dbusFailure(QDBusError(reply));
+        if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().size() != 1
+                || reply.arguments().front().metaType().id() != QMetaType::Bool)
+            return {Code::Failed, QStringLiteral("BeginPortal returned an invalid reply")};
+        if (!reply.arguments().front().toBool())
+            return {Code::Denied, QStringLiteral("The compositor refused BeginPortal")};
+        return {};
+    }
+
+    void cancel(const QString &owner)
+    {
+        if (owner.isEmpty())
+            return;
+        auto request = QDBusMessage::createMethodCall(owner, QString::fromLatin1(objectPath),
+                QString::fromLatin1(interfaceName), QStringLiteral("CancelPortal"));
+        request.setAutoStartService(false);
+        bus_.call(request, QDBus::NoBlock);
+    }
+
+Q_SIGNALS:
+    void ownerChanged();
+    void started(const QStringList &types);
+    void ended();
+    void dropped(const QString &id, bool accepted);
+    void closed();
+    void fullscreen(bool value);
+
+private Q_SLOTS:
+    void onStarted(const QString &types)
+    {
+        if (acceptsSender())
+            Q_EMIT started(types.split(QLatin1Char(';'), Qt::SkipEmptyParts));
+    }
+    void onEnded() { if (acceptsSender()) Q_EMIT ended(); }
+    void onDropped(const QString &id, bool accepted) { if (acceptsSender()) Q_EMIT dropped(id, accepted); }
+    void onClosed() { if (acceptsSender()) Q_EMIT closed(); }
+    void onFullscreen(bool value) { if (acceptsSender()) Q_EMIT fullscreen(value); }
+
+private:
+    bool acceptsSender() const
+    {
+        return available() && calledFromDBus() && message().service() == owner_;
+    }
+
+    void setOwner(const QString &owner)
+    {
+        if (owner == owner_)
+            return;
+        struct Signal { const char *name; const char *slot; };
+        // These are the wire names in the GXDE service, not the adapter's signal names.
+        static const Signal subscriptions[] = {
+            {"DragStarted", SLOT(onStarted(QString))},
+            {"DragEnded", SLOT(onEnded())},
+            {"PortalDropped", SLOT(onDropped(QString,bool))},
+            {"PortalClosed", SLOT(onClosed())},
+            {"FullscreenChanged", SLOT(onFullscreen(bool))},
+        };
+        if (!owner_.isEmpty()) {
+            for (const auto &signal : subscriptions)
+                bus_.disconnect(owner_, QString::fromLatin1(objectPath), QString::fromLatin1(interfaceName),
+                                QString::fromLatin1(signal.name), this, signal.slot);
+        }
+        owner_ = owner;
+        state_ = {Code::Unsupported, QStringLiteral("org.gxde.Portal is not running")};
+        if (!owner_.isEmpty()) {
+            bool connected = true;
+            for (const auto &signal : subscriptions)
+                connected = bus_.connect(owner_, QString::fromLatin1(objectPath), QString::fromLatin1(interfaceName),
+                                         QString::fromLatin1(signal.name), this, signal.slot) && connected;
+            state_ = connected ? Status{} : Status{Code::Failed, QStringLiteral("Cannot subscribe to org.gxde.Portal")};
+        }
+        Q_EMIT ownerChanged();
+    }
+
+    QDBusConnection bus_;
+    QDBusServiceWatcher watcher_;
+    QString owner_;
+    Status state_{Code::Unsupported, QStringLiteral("org.gxde.Portal is not running")};
+};
+
+class DragWatcher final : public IDragWatcher {
+public:
+    DragWatcher()
+    {
+        if (isX11())
+            native_ = x11Drag();
+#ifdef GXDE_PORTAL_WAYLAND
+        else if (isWayland())
+            native_ = waylandDrag();
+#endif
+        connect(&portal_, &PortalEndpoint::ownerChanged, this, [this] {
+            if (running_)
+                chooseSource();
+        });
+        connect(&portal_, &PortalEndpoint::started, this, [this](const QStringList &types) {
+            if (running_ && service_)
+                begin(types);
+        });
+        connect(&portal_, &PortalEndpoint::ended, this, [this] {
+            if (running_ && service_)
+                end();
+        });
+        connect(&portal_, &PortalEndpoint::dropped, this, [this](const QString &id, bool accepted) {
+            if (running_ && service_)
+                Q_EMIT dropped(id, accepted);
+        });
+        connect(&portal_, &PortalEndpoint::closed, this, [this] {
+            if (running_ && service_) {
+                QPointer<DragWatcher> alive(this);
+                end();
+                if (alive)
+                    Q_EMIT portalClosed();
+            }
+        });
+        connect(&portal_, &PortalEndpoint::fullscreen, this, [this](bool value) {
+            if (running_ && service_)
+                Q_EMIT fullscreenChanged(value);
+        });
+        if (native_) {
+            connect(native_.get(), &IDragWatcher::dragStarted, this, [this](const QStringList &types) {
+                if (running_ && !service_)
+                    begin(types);
+            });
+            connect(native_.get(), &IDragWatcher::dragEnded, this, [this] {
+                if (running_ && !service_)
+                    end();
+            });
+            connect(native_.get(), &IDragWatcher::fullscreenChanged, this, [this](bool value) {
+                if (running_ && !service_)
+                    Q_EMIT fullscreenChanged(value);
+            });
+        }
+    }
+
+    ~DragWatcher() override { stop(); }
+
+    Status start() override
+    {
+        if (running_) {
+            if (!service_ && portal_.state().code == Code::Unsupported && native_)
+                sourceState_ = native_->start();
+            return sourceState_;
+        }
+        portal_.refresh();
+        running_ = true;
+        return chooseSource();
+    }
+
+    void stop() override
+    {
+        running_ = false;
+        dragging_ = false;
+        if (native_)
+            native_->stop();
+    }
+
+private:
+    Status chooseSource()
+    {
+        if (native_)
+            native_->stop();
+        service_ = portal_.available();
+        if (service_)
+            sourceState_ = {};
+        else if (portal_.state().code != Code::Unsupported)
+            sourceState_ = portal_.state();
+        else if (native_)
+            sourceState_ = native_->start();
+        else
+            sourceState_ = {Code::Unsupported, QStringLiteral("No compositor drag-monitor protocol is available")};
+        const Status result = sourceState_;
+        end();
+        return result;
+    }
+
+    void begin(const QStringList &types)
+    {
+        QPointer<DragWatcher> alive(this);
+        if (dragging_)
+            end();
+        if (!alive || !running_)
+            return;
+        dragging_ = true;
+        Q_EMIT dragStarted(types);
+    }
+    void end()
+    {
+        if (!dragging_)
+            return;
+        dragging_ = false;
+        Q_EMIT dragEnded();
+    }
+
+    PortalEndpoint portal_;
+    std::unique_ptr<IDragWatcher> native_;
+    Status sourceState_;
+    bool running_ = false;
+    bool service_ = false;
+    bool dragging_ = false;
+};
+
+class Overlay final : public QObject, public IOverlayWindow {
+public:
+    explicit Overlay(QWindow &window) : window_(&window), initiallyHidden_(!window.isVisible())
+    {
+        if (isX11())
+            native_ = x11Overlay(window);
+#ifdef GXDE_PORTAL_WAYLAND
+        else if (isWayland())
+            native_ = waylandOverlay(window);
+#endif
+        connect(&portal_, &PortalEndpoint::ownerChanged, this, [this] {
+            if (!sessionOwner_.isEmpty() && sessionOwner_ != portal_.owner())
+                hide();
+        });
+        connect(&portal_, &PortalEndpoint::closed, this, [this] {
+            sessionOwner_.clear();
+            if (native_)
+                native_->hide();
+        });
+    }
+
+    ~Overlay() override { hide(); }
+
+    Status show(const QRect &geometry) override
+    {
+        if (!window_ || !initiallyHidden_)
+            return {Code::Invalid, QStringLiteral("The overlay requires an initially hidden, live QWindow")};
+        if (!geometry.isValid())
+            return {Code::Invalid, QStringLiteral("The overlay geometry must have a positive size")};
+        if (!native_)
+            return {Code::Unsupported, QStringLiteral("No native no-activate overlay is available")};
+        const Status prepared = native_->prepare(geometry);
+        if (!prepared)
+            return prepared;
+        portal_.refresh();
+        const Status granted = portal_.begin(geometry);
+        if (!granted && granted.code != Code::Unsupported) {
+            // A lost or malformed reply can follow a successful BeginPortal.
+            // Cancel that attempt on the same unique owner, never a replacement.
+            if (granted.code == Code::Failed)
+                sessionOwner_ = portal_.owner();
+            hide();
+            return granted;
+        }
+        if (granted)
+            sessionOwner_ = portal_.owner();
+        const Status shown = native_->show(geometry);
+        if (!shown)
+            hide();
+        return shown;
+    }
+
+    void hide() override
+    {
+        portal_.cancel(sessionOwner_);
+        sessionOwner_.clear();
+        if (native_)
+            native_->hide();
+    }
+
+private:
+    QPointer<QWindow> window_;
+    bool initiallyHidden_;
+    PortalEndpoint portal_;
+    QString sessionOwner_;
+    std::unique_ptr<NativeOverlay> native_;
+};
+
+class UnsupportedTasks final : public ITaskWindows {
+public:
+    Status list(QList<TaskWindow> &windows) override { windows.clear(); return unavailable(); }
+    Status activate(const QString &) override { return unavailable(); }
+    Status setMinimized(const QString &, bool) override { return unavailable(); }
+    Status preview(const QString &id, QWindow &, const QRect &) override
+    {
+        return id.isEmpty() ? Status{} : unavailable();
+    }
+private:
+    static Status unavailable()
+    {
+        return {Code::Unsupported, QStringLiteral("The platform does not expose a native task-window protocol")};
+    }
+};
+} // namespace
+} // namespace gxde::platform::linuxportal
+
+namespace gxde::platform {
+std::unique_ptr<IDragWatcher> createDragWatcher()
+{
+    return std::make_unique<linuxportal::DragWatcher>();
+}
+std::unique_ptr<IOverlayWindow> createOverlayWindow(QWindow &window)
+{
+    return std::make_unique<linuxportal::Overlay>(window);
+}
+std::unique_ptr<ITaskWindows> createTaskWindows()
+{
+    if (linuxportal::isX11())
+        return linuxportal::x11Tasks();
+#ifdef GXDE_PORTAL_WAYLAND
+    if (linuxportal::isWayland())
+        return linuxportal::waylandTasks();
+#endif
+    return std::make_unique<linuxportal::UnsupportedTasks>();
+}
+} // namespace gxde::platform
+
+#include "portal.moc"

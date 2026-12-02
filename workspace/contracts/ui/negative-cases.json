@@ -1,0 +1,49 @@
+{
+  "kind": "negative-upstream-wire-test-cases",
+  "usage": "Deliberately invalid payloads. Validate value against schema/ plus schema and optional pointer. These are not host captures or supported wire extensions.",
+  "cases": [
+    {
+      "id": "local-slot-is-not-an-invoke-surface",
+      "schema": "invoke.schema.json",
+      "value": {
+        "v": 1,
+        "pkg": "gxde-plugin-workspace",
+        "id": "pick",
+        "surface": "sidebar"
+      },
+      "valid": false
+    },
+    {
+      "id": "turn-note-is-not-clickable",
+      "schema": "invoke.schema.json",
+      "value": {
+        "v": 1,
+        "pkg": "gxde-plugin-workspace",
+        "id": "note",
+        "surface": "turn.note"
+      },
+      "valid": false
+    },
+    {
+      "id": "contributions-panels-is-not-invoke-panel",
+      "schema": "invoke.schema.json",
+      "value": {
+        "v": 1,
+        "pkg": "gxde-plugin-workspace",
+        "id": "workspace",
+        "surface": "panels",
+        "action": "open"
+      },
+      "valid": false
+    },
+    {
+      "id": "unsupported-manifest-version",
+      "schema": "manifest.schema.json",
+      "value": {
+        "v": 2,
+        "contributes": {}
+      },
+      "valid": false
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "name": "gxde-plugin-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": { "gxde-chat-history": "./chat-history.mjs" },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "test": "bun test ./test"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "dshGo": {
+    "v": 1, "title": "Workspace",
+    "contributes": {
+      "panels": [{ "id": "group", "title": "Workspace", "placement": ["session.tab"] }],
+      "turn.note": [{ "id": "workspace-turn" }]
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-agent": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-client-connection": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-session": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-system-prompt": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-workspace": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-api-session-controller": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-api-workspace-controller": "0.2.2-rc.1",
+    "@deepseek-ai/cordis": "4.1.x"
+  },
+  "dependencies": {
+    "@deepseek-ai/dsh-atomic-write": "0.2.2-rc.1",
+    "@deepseek-ai/schemastery": "3.19.0",
+    "@dsh-go/plugin-kit": "file:../../vendor/dsh-go-plugin-kit-0.1.0.tgz",
+    "@deepseek-ai/dsh-home-paths": "0.2.2-rc.1",
+    "@gxde-aios/plugin-kit": "workspace:*"
+  }
+}

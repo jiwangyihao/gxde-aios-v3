@@ -1,0 +1,66 @@
+{
+  "provenance": {
+    "kind": "source-derived synthetic native frames; not a production capture",
+    "credentials": "All identifiers and secret sentinels are inert fixture text, not issued credentials.",
+    "sources": {
+      "remoteStatus": { "package": "ds-harness-remote@0.6.9", "url": "https://registry.npmjs.org/ds-harness-remote/0.6.9", "file": "dist/index.js", "lines": "120264-120305,120313-120321" },
+      "pairing": { "package": "ds-harness-remote@0.6.9", "url": "https://registry.npmjs.org/ds-harness-remote/0.6.9", "file": "dist/index.js", "lines": "112646-112822" },
+      "sessions": { "package": "@deepseek-ai/dsh-api-session-controller@0.2.2-rc.1", "url": "https://registry.npmjs.org/@deepseek-ai%2fdsh-api-session-controller/0.2.2-rc.1", "file": "lib/types/types.d.ts", "lines": "135-149,246-253,539-567,636-664" },
+      "events": { "package": "@deepseek-ai/dsh-api-gateway@0.2.2-rc.1", "url": "https://registry.npmjs.org/@deepseek-ai%2fdsh-api-gateway/0.2.2-rc.1", "file": "lib/types/stream-protocol.d.ts", "lines": "27-81" },
+      "responseLifecycle": { "package": "@deepseek-ai/dsh-api-gateway@0.2.2-rc.1", "file": "lib/index.js", "lines": "992-1008,1146-1185", "semantics": "same active clientId AND same admitted Peer; first result wins; cancellation broadcast; settled result is idempotent" },
+      "connection": { "package": "@deepseek-ai/dsh-client-connection@0.2.2-rc.1", "url": "https://registry.npmjs.org/@deepseek-ai%2fdsh-client-connection/0.2.2-rc.1", "file": "lib/types/rpc.d.ts", "lines": "61-73,225-242" },
+      "approval": { "package": "@deepseek-ai/dsh-user-approval@0.2.2-rc.1", "file": "lib/types/types.d.ts", "lines": "23-26,54-81" },
+      "questions": { "package": "@deepseek-ai/dsh-user-questions@0.2.2-rc.1", "url": "https://registry.npmjs.org/@deepseek-ai%2fdsh-user-questions/0.2.2-rc.1", "file": "lib/types/types.d.ts", "lines": "60-122,146-164", "methods": "lib/types/index.d.ts:45-68 (answer and attachWait)" },
+      "clientReference": { "repository": "ccch1mneyyy/dsh-go", "commit": "04aab0ac3010f69118dc5e4fcdb83ea30426a253", "file": "packages/dsh_client/lib/src/session_api.dart", "lines": "679-735" }
+    },
+    "boundary": "No bridge reachability inferred from relay. No local-input authority, owner token or new RPC. Pairing mutations and QR stay in the upstream trusted local UI."
+  },
+  "hostStatus": {
+    "deviceId": "fixture-host",
+    "configured": true,
+    "online": true,
+    "reconnecting": false,
+    "authorized": true,
+    "pairingHostOnly": true,
+    "connectedClients": [{ "deviceId": "fixture-phone", "name": "Fixture phone", "platform": "android", "mode": "relay", "unrelatedSecret": "DO-NOT-PUBLISH" }],
+    "account": { "accessToken": "DO-NOT-PUBLISH" },
+    "error": "DO-NOT-PUBLISH"
+  },
+  "pairing": {
+    "sessionId": "fixture-pairing",
+    "state": "created",
+    "expiresAt": 1893456000000,
+    "serverUrl": "https://pairing.invalid",
+    "hostFingerprint": "0000000000000000000000000000000000000000000000000000000000000000",
+    "qrPayload": "DO-NOT-PUBLISH",
+    "scanSecret": "DO-NOT-PUBLISH",
+    "canRetry": false,
+    "localSaved": false,
+    "mobile": { "deviceId": "fixture-phone", "name": "Fixture phone", "fingerprint": "1111111111111111111111111111111111111111111111111111111111111111", "unrelatedSecret": "DO-NOT-PUBLISH" }
+  },
+  "list": {
+    "items": [{ "sessionId": "fixture-session", "agentAvailable": true, "formatStatus": "current", "updatedAt": 1000, "running": true, "blank": false, "cwd": "/fixture/workspace" }]
+  },
+  "control": [
+    { "type": "baseline", "value": { "projections": { "fixture-session": { "asOfSeq": 2, "values": { "userQuestions": { "active": [], "settled": [] } } } } } },
+    { "type": "projection", "sessionId": "fixture-session", "seq": 8, "changes": [{ "key": "userQuestions", "val": { "active": [{ "callId": "fixture-call-continued", "state": "continued", "questions": [{ "id": "destination", "question": "Where should the summary be saved?", "options": [{ "label": "Workspace" }] }] }], "settled": [] } }] },
+    { "type": "projection", "sessionId": "fixture-session", "seq": 3, "changes": [{ "key": "userQuestions", "val": { "active": [], "settled": [] } }] }
+  ],
+  "events": {
+    "ready": { "type": "ready", "clientId": "fixture-generation-a", "host": { "home": "/fixture/home" } },
+    "approval": { "type": "waterfall", "event": "approval/request", "eventId": "fixture-approval", "agentId": "fixture-session", "request": { "toolName": "read_file", "callId": "fixture-read", "reason": "Read a user-selected file" } },
+    "question": { "type": "waterfall", "event": "user-questions/request", "eventId": "fixture-question", "agentId": "fixture-session", "request": { "questions": [{ "id": "destination", "question": "Where should the summary be saved?", "options": [{ "label": "Workspace" }] }], "wait": { "callId": "fixture-call-open", "timed": true } } },
+    "cancelApproval": { "type": "cancel", "eventId": "fixture-approval" },
+    "activity": { "type": "emit", "event": "api-session/activity", "args": ["fixture-session", 2000] },
+    "idle": { "type": "emit", "event": "api-session/status", "args": ["fixture-session", false] },
+    "removed": { "type": "emit", "event": "api-session/removed", "args": ["fixture-session"] }
+  },
+  "answer": { "answers": [{ "id": "destination", "selected": ["Workspace"] }] },
+  "waitFrame": { "remainingMs": 120000 },
+  "responses": {
+    "approval": { "type": "client-request", "rpcId": "fixture-rpc", "method": "$events/result", "payload": { "args": { "clientId": "fixture-generation-a", "eventId": "fixture-approval", "outcome": { "kind": "result", "value": "allowed-once" } } } },
+    "question": { "type": "client-request", "rpcId": "fixture-rpc-question", "method": "$events/result", "payload": { "args": { "clientId": "fixture-generation-a", "eventId": "fixture-question", "outcome": { "kind": "result", "value": { "answers": [{ "id": "destination", "selected": ["Workspace"] }] } } } } },
+    "continued": { "method": "userQuestions/answer", "payload": { "args": { "agentId": "fixture-session", "callId": "fixture-call-continued", "answer": { "answers": [{ "id": "destination", "selected": ["Workspace"] }] } } } },
+    "claim": { "method": "userQuestions/attachWait", "payload": { "args": { "agentId": "fixture-session", "callId": "fixture-call-open" } } }
+  }
+}

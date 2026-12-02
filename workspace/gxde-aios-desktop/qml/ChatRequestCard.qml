@@ -1,0 +1,196 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import "ChatColors.js" as Colors
+
+Frame {
+    id: root
+    required property var request
+    required property var session
+    required property var draft
+    property bool notificationTarget: false
+    readonly property var questions: request.questions || []
+    readonly property var answers: draft.requestAnswers[request.eventId] || ({})
+    property double clock: Date.now()
+    readonly property double deadline: Date.now() + (request.remainingMs || 0)
+    readonly property int remainingSeconds: Math.max(0, Math.ceil((deadline - clock) / 1000))
+    property string error: ""
+    readonly property bool replyEnabled: request.state === "pending" && session.ready
+                                         && request.sessionId === session.sessionId
+                                         && (request.continued || !request.timed || remainingSeconds > 0)
+    readonly property bool allAnswered: {
+        if (!questions.length)
+            return false
+        for (const question of questions) {
+            const value = answers[question.id]
+            if (!value || (!(value.selected || []).length && !(value.custom || "").trim().length))
+                return false
+        }
+        return true
+    }
+    padding: 14
+    onRequestChanged: clock = Date.now()
+
+    function focusNotifiedApproval() {
+        notificationHeading.forceActiveFocus(Qt.OtherFocusReason)
+    }
+
+    function approve(decision) {
+        if (!replyEnabled)
+            return false
+        const accepted = session.respondApproval(request.eventId, decision)
+        error = accepted ? "" : qsTr("无法回复：请求可能已过期或连接已中断。")
+        return accepted
+    }
+    function submitAnswers() {
+        if (!replyEnabled || !allAnswered)
+            return false
+        let response = []
+        for (const question of questions) {
+            const value = answers[question.id]
+            let answer = { id: question.id, selected: value.selected || [] }
+            if ((value.custom || "").length)
+                answer.custom = value.custom
+            response.push(answer)
+        }
+        const accepted = session.answerQuestion(request.eventId, response)
+        error = accepted ? "" : qsTr("回答未提交，请检查连接或请求状态。")
+        return accepted
+    }
+
+    background: Rectangle {
+        radius: 8
+        color: root.palette.alternateBase
+        border.color: root.replyEnabled ? root.palette.highlight : root.palette.mid
+        border.width: root.notificationTarget ? 3 : 1
+    }
+    Timer {
+        interval: 250
+        repeat: true
+        running: root.request.timed && !root.request.continued && root.replyEnabled
+        onTriggered: root.clock = Date.now()
+    }
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 12
+        Label {
+            id: notificationHeading
+            objectName: "notifiedApprovalHeading"
+            Layout.fillWidth: true
+            visible: root.notificationTarget
+            text: qsTr("通知中的原审批：%1\n仅定位，尚未提交任何决定。").arg(root.request.eventId)
+            textFormat: Text.PlainText
+            wrapMode: Text.WrapAnywhere
+            font.bold: true
+            Accessible.name: text
+            Accessible.description: qsTr("会话 %1；审批事件 %2").arg(root.request.sessionId).arg(root.request.eventId)
+            Keys.onPressed: event => {
+                if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space)
+                    event.accepted = true
+            }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            Label {
+                Layout.fillWidth: true
+                text: root.request.kind === "approval" ? qsTr("需要你的许可") : qsTr("需要你的回答")
+                font.bold: true
+            }
+            Label {
+                text: root.request.state === "sending" ? qsTr("正在提交…")
+                      : root.request.state === "resolved" ? qsTr("已处理")
+                      : root.request.state === "stale" ? qsTr("已失效")
+                      : root.request.continued ? qsTr("可在新回合回答")
+                      : root.request.timed ? qsTr("剩余 %1 秒").arg(root.remainingSeconds)
+                      : qsTr("等待处理")
+                opacity: 0.7
+            }
+        }
+        Label {
+            Layout.fillWidth: true
+            visible: (root.request.toolName || "").length > 0
+            text: qsTr("工具：%1").arg(root.request.toolName || "")
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+        }
+        Label {
+            Layout.fillWidth: true
+            visible: (root.request.reason || "").length > 0
+            text: root.request.reason || ""
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+        }
+        Label {
+            Layout.fillWidth: true
+            visible: !!root.request.continued
+            text: qsTr("原来的等待已结束。回答将作为新回合发送，不会改写之前的回合。")
+            wrapMode: Text.Wrap
+            opacity: 0.75
+        }
+        Repeater {
+            model: root.request.kind === "question" ? root.questions : []
+            delegate: ChatQuestion {
+                required property var modelData
+                Layout.fillWidth: true
+                question: modelData
+                value: root.answers[question.id] || ({ selected: [], custom: "" })
+                replyEnabled: root.replyEnabled
+                onChanged: answer => root.draft.setAnswer(root.request.eventId, question.id, answer)
+            }
+        }
+        Flow {
+            Layout.fillWidth: true
+            spacing: 8
+            visible: root.request.kind === "approval"
+            Button {
+                objectName: "approvalAllow"
+                text: qsTr("允许这一次")
+                enabled: root.replyEnabled
+                onClicked: root.approve("allow")
+            }
+            Button {
+                objectName: "approvalDeny"
+                text: qsTr("拒绝")
+                enabled: root.replyEnabled
+                onClicked: root.approve("deny")
+            }
+            Button {
+                objectName: "approvalPass"
+                text: qsTr("转交审批")
+                enabled: root.replyEnabled
+                onClicked: root.approve("pass")
+            }
+        }
+        RowLayout {
+            visible: root.request.kind === "question"
+            Button {
+                objectName: "submitAnswers"
+                text: root.request.continued ? qsTr("作为新回合发送回答") : qsTr("提交回答")
+                enabled: root.replyEnabled && root.allAnswered
+                onClicked: root.submitAnswers()
+            }
+            Button {
+                text: root.request.continued ? qsTr("忽略此问题") : qsTr("不回答")
+                enabled: root.replyEnabled
+                onClicked: {
+                    if (!root.session.rejectQuestion(root.request.eventId))
+                        root.error = qsTr("无法取消：请求可能已失效。")
+                }
+            }
+        }
+        Label {
+            Layout.fillWidth: true
+            visible: !root.session.ready && root.request.state === "pending"
+            text: qsTr("连接恢复并同步后才能回复。不会自动提交你的选择。")
+            wrapMode: Text.Wrap
+        }
+        Label {
+            Layout.fillWidth: true
+            visible: root.error.length > 0
+            text: root.error
+            textFormat: Text.PlainText
+            color: Colors.errorInk(root.palette)
+            wrapMode: Text.Wrap
+        }
+    }
+}

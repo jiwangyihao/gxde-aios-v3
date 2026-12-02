@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "id": "2ad8bba1-3333-4333-8333-111111111111",
+      "text": "Review the release checklist",
+      "done": false,
+      "createdAt": 1770000000123
+    },
+    {
+      "id": "2ad8bba1-3333-4333-8333-222222222222",
+      "text": "核对桌面待办迁移",
+      "done": true,
+      "createdAt": 1769999999000
+    },
+    {
+      "id": "2ad8bba1-3333-4333-8333-333333333333",
+      "text": "Review the release checklist",
+      "done": false,
+      "createdAt": 1769999998000
+    }
+  ]
+}

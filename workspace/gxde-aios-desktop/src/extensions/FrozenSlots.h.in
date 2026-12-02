@@ -1,0 +1,9 @@
+#pragma once
+#include <QJsonDocument>
+#include <QJsonObject>
+
+// Embedded at configure time from the cross-repository contract, not a second mapping.
+inline const QJsonObject &frozenSlotPolicy() {
+    static const QJsonObject policy = QJsonDocument::fromJson(QByteArrayLiteral(R"gxdeslots(@GXDE_SLOT_POLICY_JSON@)gxdeslots")).object();
+    return policy;
+}

@@ -1,0 +1,120 @@
+#include "ShellHost.h"
+#include <QApplication>
+#include <QCryptographicHash>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QLocalServer>
+#include <QLocalSocket>
+#include <QLockFile>
+#include <QMenu>
+#include <QStandardPaths>
+#include <QSystemTrayIcon>
+#include <QThread>
+#include <QTimer>
+
+namespace {
+class QtShellHost final : public ShellHost {
+public:
+    Start start(const QString &intent, QString &error) override {
+        const auto dir = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+        if (!QDir().mkpath(dir)) { error = tr("无法建立应用数据目录"); return Start::Failure; }
+        const auto name = QStringLiteral("gxde-aios-") + QString::fromLatin1(QCryptographicHash::hash(dir.toUtf8(), QCryptographicHash::Sha256).toHex().left(24));
+        lock = std::make_unique<QLockFile>(dir + QStringLiteral("/desktop.lock"));
+        lock->setStaleLockTime(0);
+        if (!lock->tryLock()) {
+            if (lock->error() == QLockFile::LockFailedError) {
+                QElapsedTimer startup;
+                startup.start();
+                while (startup.elapsed() < 1200) {
+                    QLocalSocket socket;
+                    socket.connectToServer(name);
+                    if (socket.waitForConnected(150)) {
+                        socket.write(intent.toUtf8() + '\n');
+                        if ((socket.bytesToWrite() == 0 || socket.waitForBytesWritten(500)) &&
+                            (socket.canReadLine() || socket.waitForReadyRead(1200)) && socket.readLine() == "ok\n") return Start::Forwarded;
+                        break;
+                    }
+                    // The primary may have acquired the lock but not called listen yet.
+                    QThread::msleep(25);
+                }
+            }
+            error = tr("无法唤醒现有实例或锁定应用目录"); return Start::Failure;
+        }
+        QLocalServer::removeServer(name); // Only the exclusive lock owner can reclaim a stale endpoint.
+        server.setSocketOptions(QLocalServer::UserAccessOption);
+        if (!server.listen(name)) { error = server.errorString(); return Start::Failure; }
+        connect(&server, &QLocalServer::newConnection, this, [this] {
+            while (auto *socket = server.nextPendingConnection()) {
+                socket->setReadBufferSize(32);
+                auto readIntent = [this, socket] {
+                    if (!socket->canReadLine()) { if (socket->bytesAvailable() >= 32) socket->abort(); return; }
+                    const QByteArray verb = socket->readLine().trimmed();
+                    if (verb == "chat" || verb == "portal" || verb == "todo" || verb == "daemon") {
+                        emit activated(QString::fromLatin1(verb));
+                        socket->write("ok\n");
+                    }
+                    socket->disconnectFromServer();
+                };
+                connect(socket, &QLocalSocket::readyRead, socket, readIntent);
+                connect(socket, &QLocalSocket::disconnected, socket, &QObject::deleteLater);
+                QTimer::singleShot(2000, socket, &QLocalSocket::abort);
+                if (socket->bytesAvailable()) readIntent();
+            }
+        });
+        return Start::Primary;
+    }
+    bool trayAvailable() const override { return QSystemTrayIcon::isSystemTrayAvailable(); }
+    void installTray() override {
+        if (!trayAvailable()) return;
+        menu = std::make_unique<QMenu>();
+        auto action = [this](const QString &label, const QString &intent) {
+            menu->addAction(label, this, [this, intent] { emit activated(intent); });
+        };
+        action(tr("打开工作区"), "chat"); action(tr("传送门"), "portal"); action(tr("待办"), "todo");
+        menu->addSeparator(); menu->addAction(tr("退出 GXDE AIOS"), qApp, &QCoreApplication::quit);
+        tray = std::make_unique<QSystemTrayIcon>(QApplication::windowIcon());
+        tray->setToolTip(tr("GXDE AIOS 桌面工作台")); tray->setContextMenu(menu.get());
+        connect(tray.get(), &QSystemTrayIcon::activated, this, [this](auto reason) {
+            if (reason == QSystemTrayIcon::Trigger || reason == QSystemTrayIcon::DoubleClick) emit activated("chat");
+        });
+        tray->show();
+    }
+    void setTodoTrayEnabled(bool enabled) override {
+        if (!enabled) {
+            if (todoTray) {
+                todoTray->hide();
+                todoTray->setContextMenu(nullptr);
+                // A native menu callback may still be on the stack.
+                todoTray.release()->deleteLater();
+                todoMenu.release()->deleteLater();
+            }
+            return;
+        }
+        if (todoTray || !trayAvailable()) return;
+        todoMenu = std::make_unique<QMenu>();
+        const auto action = [this](const QString &label, const QString &intent) {
+            todoMenu->addAction(label, this, [this, intent] { emit activated(intent); });
+        };
+        action(tr("显示待办"), QStringLiteral("todo"));
+        action(tr("新建待办…"), QStringLiteral("todo-add"));
+        action(tr("隐藏待办"), QStringLiteral("todo-hide"));
+        todoMenu->addSeparator();
+        action(tr("退出待办"), QStringLiteral("todo-exit"));
+        todoTray = std::make_unique<QSystemTrayIcon>(QIcon(QStringLiteral(":/app/gxde-aios-todo.svg")), this);
+        todoTray->setToolTip(tr("GXDE AIOS 待办"));
+        todoTray->setContextMenu(todoMenu.get());
+        connect(todoTray.get(), &QSystemTrayIcon::activated, this, [this](auto reason) {
+            if (reason == QSystemTrayIcon::Trigger) emit activated(QStringLiteral("todo-toggle"));
+        });
+        todoTray->show();
+    }
+private:
+    std::unique_ptr<QLockFile> lock;
+    QLocalServer server;
+    std::unique_ptr<QMenu> menu;
+    std::unique_ptr<QSystemTrayIcon> tray;
+    std::unique_ptr<QMenu> todoMenu;
+    std::unique_ptr<QSystemTrayIcon> todoTray;
+};
+}
+std::unique_ptr<ShellHost> createShellHost() { return std::make_unique<QtShellHost>(); }

@@ -1,0 +1,83 @@
+{
+  "title": "GXDE local static mascot behavior",
+  "normative": true,
+  "schema": "pack.schema.json",
+  "manifestVersion": 2,
+  "provenance": {
+    "kind": "gxde-extension",
+    "upstreamCompatible": false,
+    "description": "This is mascot.json local-static v2. It does not standardize the private desktop v1 or upstream DSH pack.json schema 1 animated sprites. No v1 fallback, automatic conversion, or upstream wire claim."
+  },
+  "manifest": {
+    "filename": "mascot.json",
+    "encoding": "UTF-8 JSON object",
+    "unknownFields": "reject",
+    "requiredThemes": [
+      "light",
+      "dark"
+    ],
+    "sameFile": "Both themes may use one unmodified image. If paths resolve to the same canonical file, every attribution field and license evidence must be identical; otherwise reject the pack.",
+    "licenseEvidence": "At least one of licenseUrl and licenseFile is required per asset. Both are allowed; neither substitutes for the other when both are present. Preserve and expose both, together with copyright and changes.",
+    "rights": "A valid manifest, a source URL, a license label, or a passing test never establishes permission to distribute artwork. Approval and any trusted hashes belong to host/release policy, not self-approval fields in this manifest."
+  },
+  "limits": {
+    "manifestBytes": 16384,
+    "imageBytes": 1048576,
+    "imageSide": 4096,
+    "decodedRgbaBytes": 16777216,
+    "licenseFileBytes": 16384,
+    "textCharacters": 2000,
+    "pathCharacters": 240
+  },
+  "rules": [
+    {
+      "id": "local-only",
+      "requirement": "Read only explicit local user/configured pack roots. Do not search research directories, install defaults, fetch URLs, execute scripts, invoke plugins from a pack, or interpret animation/event/hitbox/trigger definitions. Unknown fields are invalid."
+    },
+    {
+      "id": "canonical-containment",
+      "requirement": "Resolve the configured root and every candidate pack directory canonically. A pack must be strictly below that root. mascot.json, each PNG, and every licenseFile must resolve to readable regular files strictly below the same canonical pack directory. Reject symlink escape at every level. Revalidate containment when reading, including after selection; a path that becomes unsafe or unreadable cannot remain active."
+    },
+    {
+      "id": "literal-paths",
+      "requirement": "Schema paths are case-sensitive portable ASCII relative paths, slash separated, with no empty, dot, parent, hidden-leading-dot, drive, scheme, percent escape, query, fragment or backslash component. Do not URL-decode them. PNG paths end in lowercase .png; notice paths end in lowercase .txt."
+    },
+    {
+      "id": "bounded-static-png",
+      "requirement": "Check actual bytes, not filename or declared MIME. Decode a complete bounded static PNG and reject corrupt/truncated PNG, APNG (acTL/fcTL/fdAT), non-PNG payloads, or any file beyond the stated encoded/dimension/decoded limits. Reject SVG, HTML, GIF, JPEG, WebP, external images and data URLs. Raster decoding is not permission to run embedded content. No theme recoloring, cropping or conversion is implied; a reused file stays the same artwork."
+    },
+    {
+      "id": "plain-attribution",
+      "requirement": "author, license, copyright and changes are non-whitespace plain text. source and licenseUrl are credential-free HTTPS citations, never resource loading URLs. licenseFile is bounded UTF-8 plain text, not HTML/Markdown execution. Present metadata and notices as text; do not execute or auto-fetch links. Retain the exact applicable per-file notices/URLs and changes. A theme switch atomically switches image and its own credits."
+    },
+    {
+      "id": "all-or-nothing",
+      "requirement": "Validate both required theme assets and all declared license evidence before advertising a pack. A missing or invalid asset/notice rejects that pack, not the host. Do not silently borrow another theme, another pack, or a global author/license. Distinct admitted packs must have distinct ids."
+    },
+    {
+      "id": "no-content-no-credits",
+      "requirement": "Missing root, absent selected id, unreadable/malformed manifest, failed asset load, or invalid pack means no active mascot: no image, placeholder, image hit region, mascot trigger, or current-work credit. Other valid packs remain explicitly selectable. Chat, plugin entry points and workspaces continue without a blocking dialog or service-start failure."
+    },
+    {
+      "id": "disable-persistence",
+      "requirement": "Disable immediately removes the image, its hit region, mascot-trigger registration and current-work credits. Persist the disabled preference across restart, refresh, selection changes and theme changes; no fallback pack or download may turn it on. Only an explicit user enable action may turn a disabled mascot on. Changing an available selection while disabled does not itself enable it."
+    },
+    {
+      "id": "no-pack-triggers",
+      "requirement": "The pack format contains only static artwork and rights metadata. It cannot define actions, scripts, input bindings, URLs to fetch, or service triggers. Host-owned interaction, if any, requires a visible enabled valid mascot and creates no invisible hit target when absent/disabled."
+    }
+  ],
+  "distribution": {
+    "approvedCommunityAssets": 0,
+    "approvedCommunityPacks": 0,
+    "evidence": "../../../mascot-research/mascot-pack/HANDOFF.md",
+    "requirement": "No community artwork/package is included or released by this contract. conformance.json contains generated synthetic test bytes only, not a deliverable mascot pack. Never install its data as a default or count it as artwork approval. Successful absence/disable tests establish absence behavior, not a releasable pack."
+  },
+  "conformance": {
+    "file": "conformance.json",
+    "scope": "Consumer tests use the exact shared data, materialized only under a temporary sandbox. These are fixtures, not a runtime service or product implementation.",
+    "merge": "manifestPatch uses RFC 7396 JSON Merge Patch over baseManifest; null removes a key. Arrays/scalars replace rather than merge.",
+    "files": "Write files from the files map using blobs, then write merged mascot.json. Apply filesystem.remove, replace, outside and symlinks in that order. outside paths are sibling files in the temporary selected root, never outside the test sandbox. A symlink replaces any existing file at that path. Base64 is test transport only; it is not an allowed product image URL.",
+    "expected": "cases[].expected.available is the required admission outcome; reason is a semantic category, not a mandated error string. presentationCases describe user-observable state, not required service/API names. networkRequests and packTriggers always remain zero. An already-read valid image may be cached; refresh or theme switching must revalidate before reactivation."
+  }
+}

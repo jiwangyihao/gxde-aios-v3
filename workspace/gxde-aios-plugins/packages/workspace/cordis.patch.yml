@@ -1,0 +1,6 @@
+- id: fs-observation-policy
+  name: '@deepseek-ai/dsh-fs-observation-policy'
+  disabled: false
+- insert:
+    - id: gxde-plugin-workspace
+      name: gxde-plugin-workspace

@@ -1,0 +1,1343 @@
+{
+  "contract": "../contract.json",
+  "purpose": "Offline producer/consumer test data, not a service, implementation, permission or replayable request bundle.",
+  "sources": {
+    "native-host-capture": {
+      "path": "workspace/gxde-aios-plugins/packages/workspace/test/native-host.mjs",
+      "package": "@deepseek-ai/dsh@0.2.2-rc.1",
+      "capture": "workspace/gxde-aios-plugins/.tmp/capture/protocol.json",
+      "command": "cd workspace/gxde-aios-plugins && bunx --no-install tsc -b packages/workspace && GXDE_CAPTURE_DIR=$PWD/.tmp/capture bun test packages/workspace/test/native.test.ts",
+      "environment": "Isolated HOME/DSH_HOME, runProfile(web), loopback port 0, standard DSH authentication, two physical WebSockets; no provider/model/desktop execution.",
+      "sanitization": "Capture owner maps ids consistently to numbered UUIDs (preserving session- prefix), local paths to /example, timestamps to 1700000000000 or ISO equivalent; no login URL/cookie/token captured. Capture version wrapper is not copied; shared root version is authoritative.",
+      "evidenceLimit": "Raw wire shape and data are captured; permission presets in an idle session are configuration history, not an exported tool/OS grant. No running-turn cancellation or remote pairing handshake was exercised."
+    },
+    "account-cost-capture": {
+      "path": "workspace/gxde-aios-plugins/packages/account-cost/src/accounting.ts",
+      "publicExports": "workspace/gxde-aios-plugins/packages/account-cost/src/index.ts",
+      "exporter": "workspace/gxde-aios-plugins/packages/account-cost/test/capture-cost.ts",
+      "command": "cd workspace/gxde-aios-plugins && bun run packages/account-cost/test/capture-cost.ts",
+      "evidence": "Actual estimate/providerUsage function return values with synthetic tariff/usage inputs. No provider call, billing account, credential lookup or actual monetary charge."
+    },
+    "remote-bundle": {
+      "path": "workspace/gxde-aios-plugins/node_modules/ds-harness-remote/dist/index.js",
+      "package": "ds-harness-remote@0.6.9",
+      "sha256": "286de5912615d0a7d4757f35fdf62f56c3d744ac3f6416b13a1f19488353cfb7",
+      "note": "Installed bundle retains packages/plugin/src section labels. No source map or remote server execution assumed."
+    },
+    "gateway": {
+      "path": "workspace/gxde-aios-plugins/node_modules/@deepseek-ai/dsh-api-gateway/lib/index.js",
+      "package": "@deepseek-ai/dsh-api-gateway@0.2.2-rc.1",
+      "sha256": "91abae7edfaa2bf3154680829e77b1f341aa01ba9094795aa70b96ff3e15f52b"
+    },
+    "approval": {
+      "path": "workspace/gxde-aios-plugins/node_modules/@deepseek-ai/dsh-user-approval/lib/types/types.d.ts",
+      "package": "@deepseek-ai/dsh-user-approval@0.2.2-rc.1",
+      "sha256": "5f39fa9e221d6759acbb9dc1db473db0c431a2bdf48bbd8ffed8aa4194b1345f"
+    },
+    "question": {
+      "path": "workspace/gxde-aios-plugins/node_modules/@deepseek-ai/dsh-user-questions/lib/types/types.d.ts",
+      "package": "@deepseek-ai/dsh-user-questions@0.2.2-rc.1",
+      "sha256": "da15b8993ab3c9fc38c5856cdc1d60c27677ba6ee46deac824d3df6b37ddd2ad"
+    },
+    "dsh-go-client": {
+      "repository": "https://github.com/ccch1mneyyy/dsh-go",
+      "commit": "04aab0ac3010f69118dc5e4fcdb83ea30426a253",
+      "paths": [
+        "packages/dsh_client/lib/src/carrier.dart",
+        "packages/dsh_client/lib/src/mux.dart",
+        "packages/dsh_client/lib/src/session_api.dart",
+        "packages/dsh_client/lib/src/transcript.dart"
+      ],
+      "note": "Read-only carrier/follow/reconnect semantics; not a claim that stock DSH exposes dsh-go bridge routes."
+    }
+  },
+  "semantics": {
+    "layout": "cases[id].request/response/frames contain raw wire JSON; provenance, expect, input and function values are fixture metadata, never transmitted. frames are ordered: open/cancel client-to-host, item/error/end host-to-client in these cases. No independent protocol version: ../contract.json is authoritative.",
+    "unary": "Stock POST /api/<method> uses client-request/rpcId/method/payload.args and server-response/result. Most business methods take args.request; $events/result takes clientId,eventId,outcome directly in args. Undefined void value is omitted, not fabricated as {}.",
+    "mux": "One JSON frame per WS message at /api/remote.mux; open identifies streamId,endpoint,payload.args. Downlink item.value is the business frame; end/error terminate that stream. A client cancel closes the logical stream, not the session turn.",
+    "follow": "A new follow subscription starts with a snapshot, then contiguous durable event.seq. cursor is the durable tail, not a resume token or UI item count. Deduplicate by session + seq; on gaps/reconnect replace baseline and reconcile. Separate streams/session ids must not leak into each other. Reopening follow never prompts a model.",
+    "workspace": "Stock WorkspaceView uses workspaceId/path/title/sessionIds and ISO createdAt/updatedAt. Paths belong to the selected Host. GXDE WorkspaceRef/SessionRef adds hostId only in-process; foreign host references are rejected before native mutation. Imported legacy chat is an archive, not a DSH session or permission.",
+    "hostEvents": "$events begins with ready/clientId/host.home. Waterfalls use eventId + agentId (session identity), not pairing sessionId. Host cancel is an item.value {type:cancel,eventId}, distinct from a mux cancel. Drop a cancelled card. On reconnect only newly delivered pending events may be answered with the new clientId; never replay an old answer.",
+    "approval": "Only allowed-once grants one request; rejected/cancelled/unavailable fail closed. Approval audit id, eventId, tool callId and pairing sessionId are distinct. No reusable grant, tool execution or OS authorization is represented here.",
+    "question": "user-questions/request carries questions and optional wait.callId/timed. Answers name question ids and selected option labels. It is not host pairing; this fixture uses a generic non-approval question.",
+    "remote": "Authenticated local owner control is POST /ds-harness-remote/<method>. Its payload is direct (not args.request). Host connection authorization and pairing never authorize a tool or OS action; connectedClients is live peers, not an approval roster.",
+    "pairing": "created/claimed/approved are active; completed/failed/cancelled/expired are terminal. approved is not completed; localSaved records local credential adoption only. canRetry means recover the same frozen submission, not another code guess. No created QR, identity keys, tokens or verification codes are included.",
+    "stale": "A valid $events/result for an event already removed on the same active client returns ok:true with no value but applies nothing. A stale clientId/foreign peer is different and rejected. UI must suppress stale submissions rather than treat ACK as tool success.",
+    "cost": "Stock tokenUsage.uncachedInputTokens/outputTokens/cacheReadTokens/cacheWriteTokens and sessionStats are counters/timings, not money. GXDE per-request Usage.inputTokens is uncached input; counts are disjoint. Tariffs are per million tokens, not live provider rates. tariff-estimate is separate from provider-reported money/provider-billing. Missing cache counters, price or currency remain unknown; never assume USD or convert currencies."
+  },
+  "consumers": {
+    "accounting": {
+      "owner": "W3",
+      "path": "workspace/gxde-aios-plugins/packages/account-cost/test/contracts.test.ts",
+      "requirement": "Read all four cost-* cases from this shared file; call public estimate/providerUsage and compare value. No local fallback copy or provider request."
+    },
+    "remoteProducer": {
+      "owner": "W3",
+      "entrypoint": "workspace/gxde-aios-plugins/packages/remote-companion/src",
+      "requirement": "Consume remote-* and approval/question-stale through projectRemoteStatus/NativeCompanionState; project safe metadata only, never QR/credentials/raw errors or implicit tool/OS grants."
+    },
+    "producer": {
+      "owner": "W3",
+      "paths": [
+        "workspace/gxde-aios-plugins/packages/workspace/test/native.test.ts",
+        "workspace/gxde-aios-plugins/packages/workspace/test/native-host.mjs"
+      ],
+      "requirement": "Read cases directly; normalize only dynamic ids/paths/timestamps in real isolated runProfile results, preserve envelopes and substantive fields."
+    },
+    "desktop": {
+      "owner": "W4",
+      "targets": [
+        "tst_engine",
+        "tst_remote"
+      ],
+      "entrypoints": [
+        "src/engine/ChatEngine.cpp",
+        "src/engine/ChatSession.cpp",
+        "src/remote/RemoteProtocol.cpp"
+      ],
+      "requirement": "Load exact same cases; exercise production envelope/follow and remote parsers, cancellation and stale-card suppression. Do not copy fixtures."
+    }
+  },
+  "verification": {
+    "producer": "cd workspace/gxde-aios-plugins && bunx --no-install tsc -b packages/workspace && bun test packages/workspace/test/native.test.ts",
+    "accounting": "cd workspace/gxde-aios-plugins && bun test packages/account-cost/test/contracts.test.ts",
+    "producerProtocol": "cd workspace/gxde-aios-plugins && bun test packages/plugin-kit/test/protocol.test.ts",
+    "consumer": "ctest --test-dir \"$GXDE_DESKTOP_BUILD\" -R \"^(engine|remote)$\" --output-on-failure",
+    "resultPolicy": "Commands are replay instructions, not a passed-test claim. Parent runs joined checks; fixtures alone are not coverage."
+  },
+  "cases": {
+    "mux-error": {
+      "provenance": {
+        "kind": "source-reconstructed",
+        "origin": "dsh-stock",
+        "source": [
+          "gateway:1024-1027 (openRemoteEvents)",
+          "gateway:733-749 (TypertGatewayError)",
+          "gateway:533-540,1704-1724 (wire failure)"
+        ]
+      },
+      "frames": [
+        {
+          "type": "open",
+          "streamId": "00000000-0000-4000-8000-000000000050",
+          "endpoint": "$events",
+          "payload": {
+            "args": {
+              "unexpected": true
+            }
+          }
+        },
+        {
+          "type": "error",
+          "streamId": "00000000-0000-4000-8000-000000000050",
+          "error": {
+            "code": "gateway/arguments-invalid",
+            "message": "typert gateway: $events: forwarded Remote event stream requires an empty args object",
+            "details": {
+              "endpoint": "$events"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "terminal": true,
+        "code": "gateway/arguments-invalid",
+        "ready": false,
+        "opensTool": false
+      }
+    },
+    "workspace-ref": {
+      "provenance": {
+        "kind": "captured-function",
+        "origin": "gxde-extension",
+        "source": [
+          "native-host-capture",
+          "workspace/gxde-aios-plugins/packages/workspace/src/index.ts:21-41"
+        ],
+        "normalization": "Second capture host UUID is 00000000-0000-4000-8000-000000000040 here; its a.sessionId is mapped to the existing session-follow identity. Only opaque fixture ids changed."
+      },
+      "input": {
+        "hostId": "00000000-0000-4000-8000-000000000040",
+        "workspaceId": "00000000-0000-4000-8000-000000000002"
+      },
+      "value": {
+        "hostId": "00000000-0000-4000-8000-000000000040",
+        "workspaceId": "00000000-0000-4000-8000-000000000002",
+        "sessionId": "session-00000000-0000-4000-8000-000000000009"
+      },
+      "expect": {
+        "wire": false,
+        "scope": [
+          "hostId",
+          "workspaceId",
+          "sessionId"
+        ],
+        "nativeSessionId": true
+      }
+    },
+    "workspace-foreign-host": {
+      "provenance": {
+        "kind": "captured-function",
+        "origin": "gxde-extension",
+        "source": [
+          "native-host-capture",
+          "workspace/gxde-aios-plugins/packages/workspace/src/index.ts:25-35"
+        ]
+      },
+      "input": {
+        "hostId": "other",
+        "workspaceId": "00000000-0000-4000-8000-000000000002"
+      },
+      "error": {
+        "name": "RangeError",
+        "message": "Workspace reference belongs to another host"
+      },
+      "expect": {
+        "wire": false,
+        "createSessionDispatched": false
+      }
+    },
+    "cost-snapshot": {
+      "provenance": {
+        "kind": "captured-function",
+        "origin": "gxde-extension",
+        "source": [
+          "account-cost-capture"
+        ]
+      },
+      "scope": {
+        "hostId": "fixture-host",
+        "workspaceId": "fixture-workspace",
+        "sessionId": "fixture-session"
+      },
+      "input": {
+        "usage": {
+          "inputTokens": 600,
+          "outputTokens": 200,
+          "cacheReadTokens": 400,
+          "cacheWriteTokens": 0
+        },
+        "tariff": {
+          "currency": "USD",
+          "source": "synthetic fixture / per million tokens",
+          "input": 2,
+          "output": 8,
+          "cachedRead": 0.5
+        }
+      },
+      "value": {
+        "kind": "tariff-estimate",
+        "status": "priced",
+        "currency": "USD",
+        "amount": 0.003,
+        "knownSubtotal": 0.003,
+        "missingDimensions": [],
+        "missingPrices": [],
+        "source": "synthetic fixture / per million tokens"
+      },
+      "expect": {
+        "status": "priced",
+        "amount": 0.003,
+        "currency": "USD",
+        "officialBilling": false
+      }
+    },
+    "cost-partial": {
+      "provenance": {
+        "kind": "captured-function",
+        "origin": "gxde-extension",
+        "source": [
+          "account-cost-capture"
+        ]
+      },
+      "scope": {
+        "hostId": "fixture-host",
+        "workspaceId": "fixture-workspace",
+        "sessionId": "fixture-session"
+      },
+      "input": {
+        "usage": {
+          "inputTokens": 600,
+          "outputTokens": 200
+        },
+        "tariff": {
+          "currency": "CNY",
+          "source": "synthetic fixture / per million tokens",
+          "input": 2,
+          "output": 8
+        }
+      },
+      "value": {
+        "kind": "tariff-estimate",
+        "status": "partial",
+        "currency": "CNY",
+        "amount": null,
+        "knownSubtotal": 0.0028,
+        "missingDimensions": [
+          "cacheReadTokens",
+          "cacheWriteTokens"
+        ],
+        "missingPrices": [],
+        "source": "synthetic fixture / per million tokens"
+      },
+      "expect": {
+        "status": "partial",
+        "amount": null,
+        "unknownIsNotZero": true
+      }
+    },
+    "cost-unknown-tariff": {
+      "provenance": {
+        "kind": "captured-function",
+        "origin": "gxde-extension",
+        "source": [
+          "account-cost-capture"
+        ]
+      },
+      "scope": {
+        "hostId": "fixture-host",
+        "workspaceId": "fixture-workspace",
+        "sessionId": "fixture-session"
+      },
+      "input": {
+        "usage": {
+          "inputTokens": 600,
+          "outputTokens": 200,
+          "cacheReadTokens": 400,
+          "cacheWriteTokens": 0
+        }
+      },
+      "value": {
+        "kind": "tariff-estimate",
+        "status": "unpriced",
+        "currency": null,
+        "amount": null,
+        "knownSubtotal": null,
+        "missingDimensions": [],
+        "missingPrices": [
+          "input",
+          "output",
+          "cachedRead"
+        ]
+      },
+      "expect": {
+        "status": "unpriced",
+        "currency": null,
+        "amount": null
+      }
+    },
+    "cost-reported-unknown-unit": {
+      "provenance": {
+        "kind": "captured-function",
+        "origin": "gxde-extension",
+        "source": [
+          "account-cost-capture"
+        ]
+      },
+      "scope": {
+        "hostId": "fixture-host",
+        "workspaceId": "fixture-workspace",
+        "sessionId": "fixture-session"
+      },
+      "input": {
+        "account": {
+          "id": "synthetic-account",
+          "name": "Synthetic account",
+          "providerId": "synthetic-gateway",
+          "protocol": "openai",
+          "baseUrl": "https://fixture.invalid/v1",
+          "credentialRef": "SYNTHETIC_UNCONFIGURED_REF",
+          "models": []
+        },
+        "payload": {
+          "prompt_tokens": 1000,
+          "completion_tokens": 200,
+          "prompt_cache_hit_tokens": 400,
+          "cost": 0.05
+        }
+      },
+      "value": {
+        "usage": {
+          "inputTokens": 600,
+          "outputTokens": 200,
+          "cacheReadTokens": 400,
+          "cacheWriteTokens": 0
+        },
+        "reported": {
+          "amount": 0.05,
+          "currency": null
+        }
+      },
+      "expect": {
+        "reportedAmount": 0.05,
+        "reportedCurrency": null,
+        "conversion": false
+      }
+    },
+    "workspace-create": {
+      "provenance": {
+        "kind": "captured-host",
+        "origin": "dsh-stock",
+        "source": [
+          "native-host-capture"
+        ],
+        "captureCase": "workspace-create"
+      },
+      "request": {
+        "type": "client-request",
+        "rpcId": "00000000-0000-4000-8000-000000000001",
+        "method": "workspace/create",
+        "payload": {
+          "args": {
+            "request": {
+              "path": "/example/project"
+            }
+          }
+        }
+      },
+      "response": {
+        "type": "server-response",
+        "rpcId": "00000000-0000-4000-8000-000000000001",
+        "result": {
+          "ok": true,
+          "value": {
+            "workspace": {
+              "workspaceId": "00000000-0000-4000-8000-000000000002",
+              "path": "/example/project",
+              "title": "project",
+              "sessionIds": [],
+              "createdAt": "2023-11-14T22:13:20.000Z",
+              "updatedAt": "2023-11-14T22:13:20.000Z"
+            },
+            "created": false
+          }
+        }
+      },
+      "expect": {
+        "created": false,
+        "meaning": "Existing directory was already opened by GXDE service; native create deduplicates it."
+      }
+    },
+    "unary-error": {
+      "provenance": {
+        "kind": "captured-host",
+        "origin": "dsh-stock",
+        "source": [
+          "native-host-capture"
+        ],
+        "captureCase": "workspace-invalid-path"
+      },
+      "request": {
+        "type": "client-request",
+        "rpcId": "00000000-0000-4000-8000-000000000003",
+        "method": "workspace/create",
+        "payload": {
+          "args": {
+            "request": {
+              "path": "/example/project/missing"
+            }
+          }
+        }
+      },
+      "response": {
+        "type": "server-response",
+        "rpcId": "00000000-0000-4000-8000-000000000003",
+        "result": {
+          "ok": false,
+          "error": {
+            "code": "workspace/invalid-path",
+            "message": "cannot create a Workspace at \"/example/project/missing\": ENOENT: no such file or directory, realpath '/example/project/missing'",
+            "details": {
+              "path": "/example/project/missing"
+            }
+          }
+        }
+      },
+      "expect": {
+        "code": "workspace/invalid-path",
+        "createsWorkspace": false
+      }
+    },
+    "session-create": {
+      "provenance": {
+        "kind": "captured-host",
+        "origin": "dsh-stock",
+        "source": [
+          "native-host-capture"
+        ],
+        "captureCase": "session-create"
+      },
+      "request": {
+        "type": "client-request",
+        "rpcId": "00000000-0000-4000-8000-000000000004",
+        "method": "session/create",
+        "payload": {
+          "args": {
+            "request": {
+              "workspaceId": "00000000-0000-4000-8000-000000000002"
+            }
+          }
+        }
+      },
+      "response": {
+        "type": "server-response",
+        "rpcId": "00000000-0000-4000-8000-000000000004",
+        "result": {
+          "ok": true,
+          "value": {
+            "sessionId": "session-00000000-0000-4000-8000-000000000005",
+            "agentPreset": "standard"
+          }
+        }
+      }
+    },
+    "mux-open": {
+      "provenance": {
+        "kind": "captured-host",
+        "origin": "dsh-stock",
+        "source": [
+          "native-host-capture"
+        ],
+        "captureCase": "mux-open"
+      },
+      "frames": [
+        {
+          "type": "open",
+          "streamId": "00000000-0000-4000-8000-000000000006",
+          "endpoint": "$events",
+          "payload": {
+            "args": {}
+          }
+        },
+        {
+          "type": "item",
+          "streamId": "00000000-0000-4000-8000-000000000006",
+          "value": {
+            "type": "ready",
+            "clientId": "00000000-0000-4000-8000-000000000007",
+            "host": {
+              "home": "/example"
+            }
+          }
+        }
+      ]
+    },
+    "session-follow": {
+      "provenance": {
+        "kind": "captured-host",
+        "origin": "dsh-stock",
+        "source": [
+          "native-host-capture"
+        ],
+        "captureCase": "session-follow"
+      },
+      "frames": [
+        {
+          "type": "open",
+          "streamId": "00000000-0000-4000-8000-000000000008",
+          "endpoint": "session/follow",
+          "payload": {
+            "args": {
+              "request": {
+                "address": {
+                  "kind": "session",
+                  "sessionId": "session-00000000-0000-4000-8000-000000000009"
+                },
+                "assistantStream": true
+              }
+            }
+          }
+        },
+        {
+          "type": "item",
+          "streamId": "00000000-0000-4000-8000-000000000008",
+          "value": {
+            "type": "snapshot",
+            "header": {
+              "version": 4,
+              "id": "session-00000000-0000-4000-8000-000000000009",
+              "createdAt": 1700000000000,
+              "cwd": "/example/project",
+              "isSeeded": false,
+              "agentPreset": "standard"
+            },
+            "projections": {
+              "asOfSeq": 3,
+              "values": {
+                "sessionStats": {
+                  "turns": 0,
+                  "steps": 0,
+                  "llmMs": 0,
+                  "toolMs": 0,
+                  "ttftMs": 0,
+                  "ttftSteps": 0,
+                  "decodeMs": 0,
+                  "decodeTokens": 0
+                },
+                "turnOutline": [],
+                "userQuestions": {
+                  "active": [],
+                  "settled": []
+                },
+                "tokenUsage": {
+                  "uncachedInputTokens": 0,
+                  "outputTokens": 0,
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 0
+                },
+                "contextPressure": {},
+                "title": "first session",
+                "agentPreset": "standard",
+                "goal": null,
+                "modelSelection": {
+                  "lastUsed": null,
+                  "next": null
+                },
+                "workingDirectory": "/example/project",
+                "contextBreakdown": {
+                  "systemTokens": 0,
+                  "toolsTokens": 0,
+                  "messageTokens": 0
+                },
+                "inbox": {
+                  "next-turn": [],
+                  "next-step": []
+                },
+                "permissions": {
+                  "currentValue": "workspace-write"
+                },
+                "subagentCatalog": [],
+                "subagentTiming": {
+                  "settledMs": 0
+                },
+                "subagent": null,
+                "todos": null,
+                "plan": {
+                  "active": false,
+                  "pending": false
+                },
+                "sessionListMetadata": {
+                  "blank": true,
+                  "lastPromptAt": null
+                },
+                "imageLimits": {
+                  "maxImageBytes": 52428800,
+                  "maxImagesPerMessage": 20,
+                  "maxMessageImageBytes": 209715200,
+                  "maxImagePixels": 64000000,
+                  "maxImageDimension": 65535,
+                  "mediaTypes": [
+                    "image/png",
+                    "image/jpeg",
+                    "image/webp",
+                    "image/gif"
+                  ]
+                }
+              }
+            },
+            "cursor": 3,
+            "records": [
+              {
+                "type": "event",
+                "event": {
+                  "type": "permission/preset",
+                  "seq": 0,
+                  "time": 1700000000000,
+                  "data": {
+                    "preset": "workspace-write"
+                  }
+                }
+              },
+              {
+                "type": "event",
+                "event": {
+                  "type": "sandbox/mode",
+                  "seq": 1,
+                  "time": 1700000000000,
+                  "data": {
+                    "mode": "workspace-write"
+                  }
+                }
+              },
+              {
+                "type": "event",
+                "event": {
+                  "type": "approval/policy",
+                  "seq": 2,
+                  "time": 1700000000000,
+                  "data": {
+                    "policy": "ask"
+                  }
+                }
+              },
+              {
+                "type": "event",
+                "event": {
+                  "type": "session/title",
+                  "seq": 3,
+                  "time": 1700000000000,
+                  "data": {
+                    "title": "first session",
+                    "messageSeqs": [],
+                    "source": {
+                      "kind": "user"
+                    }
+                  }
+                }
+              }
+            ],
+            "hasMore": false,
+            "assistantStream": {
+              "revision": 0
+            }
+          }
+        },
+        {
+          "type": "cancel",
+          "streamId": "00000000-0000-4000-8000-000000000008"
+        }
+      ],
+      "expect": {
+        "snapshotFirst": true,
+        "cursor": 3,
+        "assistantRevision": 0,
+        "startsModel": false,
+        "finalFrameDirection": "client-to-host",
+        "cancelImpliesTurnStopped": false
+      }
+    },
+    "workspace-follow": {
+      "provenance": {
+        "kind": "captured-host",
+        "origin": "dsh-stock",
+        "source": [
+          "native-host-capture"
+        ],
+        "captureCase": "workspace-follow"
+      },
+      "frames": [
+        {
+          "type": "open",
+          "streamId": "00000000-0000-4000-8000-000000000010",
+          "endpoint": "workspace/follow",
+          "payload": {
+            "args": {}
+          }
+        },
+        {
+          "type": "item",
+          "streamId": "00000000-0000-4000-8000-000000000010",
+          "value": {
+            "type": "baseline",
+            "value": {
+              "items": [
+                {
+                  "workspaceId": "00000000-0000-4000-8000-000000000011",
+                  "path": "/example/project/second",
+                  "title": "second",
+                  "sessionIds": [],
+                  "createdAt": "2023-11-14T22:13:20.000Z",
+                  "updatedAt": "2023-11-14T22:13:20.000Z"
+                },
+                {
+                  "workspaceId": "00000000-0000-4000-8000-000000000002",
+                  "path": "/example/project",
+                  "title": "project",
+                  "sessionIds": [
+                    "session-00000000-0000-4000-8000-000000000005",
+                    "session-00000000-0000-4000-8000-000000000012",
+                    "session-00000000-0000-4000-8000-000000000009"
+                  ],
+                  "createdAt": "2023-11-14T22:13:20.000Z",
+                  "updatedAt": "2023-11-14T22:13:20.000Z"
+                }
+              ],
+              "archivedSessionIds": [],
+              "pinnedSessionIds": []
+            }
+          }
+        }
+      ],
+      "expect": {
+        "baselineFirst": true,
+        "hostScoped": true,
+        "moneyFields": false
+      }
+    },
+    "session-follow-reconnect": {
+      "provenance": {
+        "kind": "captured-host",
+        "origin": "dsh-stock",
+        "source": [
+          "native-host-capture"
+        ],
+        "captureCase": "session-follow-reconnect"
+      },
+      "frames": [
+        {
+          "type": "open",
+          "streamId": "00000000-0000-4000-8000-000000000013",
+          "endpoint": "session/follow",
+          "payload": {
+            "args": {
+              "request": {
+                "address": {
+                  "kind": "session",
+                  "sessionId": "session-00000000-0000-4000-8000-000000000009"
+                },
+                "assistantStream": true
+              }
+            }
+          }
+        },
+        {
+          "type": "item",
+          "streamId": "00000000-0000-4000-8000-000000000013",
+          "value": {
+            "type": "snapshot",
+            "header": {
+              "version": 4,
+              "id": "session-00000000-0000-4000-8000-000000000009",
+              "createdAt": 1700000000000,
+              "cwd": "/example/project",
+              "isSeeded": false,
+              "agentPreset": "standard"
+            },
+            "projections": {
+              "asOfSeq": 3,
+              "values": {
+                "sessionStats": {
+                  "turns": 0,
+                  "steps": 0,
+                  "llmMs": 0,
+                  "toolMs": 0,
+                  "ttftMs": 0,
+                  "ttftSteps": 0,
+                  "decodeMs": 0,
+                  "decodeTokens": 0
+                },
+                "turnOutline": [],
+                "userQuestions": {
+                  "active": [],
+                  "settled": []
+                },
+                "tokenUsage": {
+                  "uncachedInputTokens": 0,
+                  "outputTokens": 0,
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 0
+                },
+                "contextPressure": {},
+                "title": "first session",
+                "agentPreset": "standard",
+                "goal": null,
+                "modelSelection": {
+                  "lastUsed": null,
+                  "next": null
+                },
+                "workingDirectory": "/example/project",
+                "contextBreakdown": {
+                  "systemTokens": 0,
+                  "toolsTokens": 0,
+                  "messageTokens": 0
+                },
+                "inbox": {
+                  "next-turn": [],
+                  "next-step": []
+                },
+                "permissions": {
+                  "currentValue": "workspace-write"
+                },
+                "subagentCatalog": [],
+                "subagentTiming": {
+                  "settledMs": 0
+                },
+                "subagent": null,
+                "todos": null,
+                "plan": {
+                  "active": false,
+                  "pending": false
+                },
+                "sessionListMetadata": {
+                  "blank": true,
+                  "lastPromptAt": null
+                },
+                "imageLimits": {
+                  "maxImageBytes": 52428800,
+                  "maxImagesPerMessage": 20,
+                  "maxMessageImageBytes": 209715200,
+                  "maxImagePixels": 64000000,
+                  "maxImageDimension": 65535,
+                  "mediaTypes": [
+                    "image/png",
+                    "image/jpeg",
+                    "image/webp",
+                    "image/gif"
+                  ]
+                }
+              }
+            },
+            "cursor": 3,
+            "records": [
+              {
+                "type": "event",
+                "event": {
+                  "type": "permission/preset",
+                  "seq": 0,
+                  "time": 1700000000000,
+                  "data": {
+                    "preset": "workspace-write"
+                  }
+                }
+              },
+              {
+                "type": "event",
+                "event": {
+                  "type": "sandbox/mode",
+                  "seq": 1,
+                  "time": 1700000000000,
+                  "data": {
+                    "mode": "workspace-write"
+                  }
+                }
+              },
+              {
+                "type": "event",
+                "event": {
+                  "type": "approval/policy",
+                  "seq": 2,
+                  "time": 1700000000000,
+                  "data": {
+                    "policy": "ask"
+                  }
+                }
+              },
+              {
+                "type": "event",
+                "event": {
+                  "type": "session/title",
+                  "seq": 3,
+                  "time": 1700000000000,
+                  "data": {
+                    "title": "first session",
+                    "messageSeqs": [],
+                    "source": {
+                      "kind": "user"
+                    }
+                  }
+                }
+              }
+            ],
+            "hasMore": false,
+            "assistantStream": {
+              "revision": 0
+            }
+          }
+        },
+        {
+          "type": "cancel",
+          "streamId": "00000000-0000-4000-8000-000000000013"
+        }
+      ],
+      "expect": {
+        "physicalConnection": 2,
+        "newStreamId": true,
+        "sameSession": true,
+        "replaceBaseline": true,
+        "duplicateRecordsMustNotDuplicateRows": true,
+        "startsModel": false
+      }
+    },
+    "session-cancel": {
+      "provenance": {
+        "kind": "captured-host",
+        "origin": "dsh-stock",
+        "source": [
+          "native-host-capture"
+        ],
+        "captureCase": "session-cancel"
+      },
+      "request": {
+        "type": "client-request",
+        "rpcId": "00000000-0000-4000-8000-000000000014",
+        "method": "session/cancel",
+        "payload": {
+          "args": {
+            "request": {
+              "sessionId": "session-00000000-0000-4000-8000-000000000009"
+            }
+          }
+        }
+      },
+      "response": {
+        "type": "server-response",
+        "rpcId": "00000000-0000-4000-8000-000000000014",
+        "result": {
+          "ok": true,
+          "value": {
+            "accepted": true
+          }
+        }
+      },
+      "expect": {
+        "accepted": true,
+        "meaning": "Cancellation accepted for an idle live session; not evidence of a running turn/tool being stopped."
+      }
+    },
+    "remote-status": {
+      "provenance": {
+        "kind": "source-reconstructed",
+        "origin": "remote-plugin",
+        "source": [
+          "remote-bundle:111426-111433 (control-runtime.ts hostOnlyStatus)",
+          "remote-bundle:120264-120280 (hostStatus)"
+        ]
+      },
+      "request": {
+        "type": "client-request",
+        "rpcId": "remote-status",
+        "method": "status",
+        "payload": {}
+      },
+      "response": {
+        "type": "server-response",
+        "rpcId": "remote-status",
+        "result": {
+          "ok": true,
+          "value": {
+            "mode": "local",
+            "available": false,
+            "deviceName": "Example workstation",
+            "hostAuthorizationAvailable": true,
+            "host": {
+              "configured": false,
+              "online": false,
+              "reconnecting": false,
+              "authorized": false,
+              "pairingHostOnly": false,
+              "accountRequired": false,
+              "connectedClients": []
+            }
+          }
+        }
+      },
+      "expect": {
+        "hostAvailable": true,
+        "configured": false,
+        "authorized": false,
+        "online": false,
+        "devicesReported": true,
+        "deviceCount": 0,
+        "toolApproval": false
+      }
+    },
+    "remote-pairing-pending": {
+      "provenance": {
+        "kind": "source-reconstructed",
+        "origin": "remote-plugin",
+        "source": [
+          "remote-bundle:110738-110754 (direct control payload)",
+          "remote-bundle:112810-112822 (HostPairing.view)"
+        ]
+      },
+      "request": {
+        "type": "client-request",
+        "rpcId": "remote-pairing-pending",
+        "method": "host.pairing.status",
+        "payload": {}
+      },
+      "response": {
+        "type": "server-response",
+        "rpcId": "remote-pairing-pending",
+        "result": {
+          "ok": true,
+          "value": {
+            "sessionId": "00000000-0000-4000-8000-000000000020",
+            "state": "claimed",
+            "expiresAt": 1796169780000,
+            "serverUrl": "https://remote.example.invalid",
+            "hostFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "mobile": {
+              "deviceId": "fixture-phone",
+              "name": "Example phone",
+              "fingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "canRetry": false,
+            "localSaved": false
+          }
+        }
+      },
+      "expect": {
+        "state": "claimed",
+        "hasQr": false,
+        "canRetry": false,
+        "localSaved": false,
+        "toolApproval": false,
+        "syntheticIdentity": "Display-only hex fingerprints; no corresponding keys or pairing exists."
+      }
+    },
+    "remote-pairing-cancelled": {
+      "provenance": {
+        "kind": "source-reconstructed",
+        "origin": "remote-plugin",
+        "source": [
+          "remote-bundle:112720-112724 (cancel)",
+          "remote-bundle:112776-112822 (accept/view)"
+        ]
+      },
+      "request": {
+        "type": "client-request",
+        "rpcId": "remote-pairing-cancelled",
+        "method": "host.pairing.cancel",
+        "payload": {
+          "sessionId": "00000000-0000-4000-8000-000000000020"
+        }
+      },
+      "response": {
+        "type": "server-response",
+        "rpcId": "remote-pairing-cancelled",
+        "result": {
+          "ok": true,
+          "value": {
+            "sessionId": "00000000-0000-4000-8000-000000000020",
+            "state": "cancelled",
+            "expiresAt": 1796169780000,
+            "serverUrl": "https://remote.example.invalid",
+            "hostFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "mobile": {
+              "deviceId": "fixture-phone",
+              "name": "Example phone",
+              "fingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "canRetry": false,
+            "localSaved": false
+          }
+        }
+      },
+      "expect": {
+        "state": "cancelled",
+        "active": false,
+        "canRetry": false,
+        "localSaved": false,
+        "ackOnly": false
+      }
+    },
+    "remote-error": {
+      "provenance": {
+        "kind": "source-reconstructed",
+        "origin": "remote-plugin",
+        "source": [
+          "remote-bundle:112743-112747 (requireSession)",
+          "remote-bundle:111508-111523 (fail4)",
+          "remote-bundle:89948-89956 (fullResponse)"
+        ]
+      },
+      "request": {
+        "type": "client-request",
+        "rpcId": "remote-error",
+        "method": "host.pairing.cancel",
+        "payload": {
+          "sessionId": "00000000-0000-4000-8000-000000000021"
+        }
+      },
+      "response": {
+        "type": "server-response",
+        "rpcId": "remote-error",
+        "result": {
+          "ok": false,
+          "error": {
+            "code": "internal",
+            "message": "This pairing was replaced or expired.",
+            "details": {
+              "remoteCode": "PAIRING_CLOSED",
+              "retryable": false
+            }
+          }
+        }
+      },
+      "expect": {
+        "code": "PAIRING_CLOSED",
+        "retryable": false,
+        "displayRawMessage": false,
+        "toolApproval": false
+      }
+    },
+    "remote-pairing-none": {
+      "provenance": {
+        "kind": "source-reconstructed",
+        "origin": "remote-plugin",
+        "source": [
+          "remote-bundle:112696-112700 (status returns undefined)",
+          "remote-bundle:89951-89956 (JSON omits undefined value)"
+        ]
+      },
+      "request": {
+        "type": "client-request",
+        "rpcId": "remote-pairing-none",
+        "method": "host.pairing.status",
+        "payload": {}
+      },
+      "response": {
+        "type": "server-response",
+        "rpcId": "remote-pairing-none",
+        "result": {
+          "ok": true
+        }
+      },
+      "expect": {
+        "pendingPairing": false,
+        "meaning": "No stored pairing, not a cancelled/completed state announcement."
+      }
+    },
+    "approval-stale": {
+      "provenance": {
+        "kind": "source-reconstructed",
+        "origin": "dsh-stock",
+        "source": [
+          "gateway:1093-1155,1175-1186 (waterfall/cancel/ignore settled event)",
+          "gateway:992-1008,1487-1489 (event result)",
+          "approval:26,55-81"
+        ]
+      },
+      "request": {
+        "type": "client-request",
+        "rpcId": "approval-stale",
+        "method": "$events/result",
+        "payload": {
+          "args": {
+            "clientId": "00000000-0000-4000-8000-000000000007",
+            "eventId": "00000000-0000-4000-8000-000000000032",
+            "outcome": {
+              "kind": "result",
+              "value": "rejected"
+            }
+          }
+        }
+      },
+      "frames": [
+        {
+          "type": "item",
+          "streamId": "00000000-0000-4000-8000-000000000006",
+          "value": {
+            "type": "waterfall",
+            "event": "approval/request",
+            "eventId": "00000000-0000-4000-8000-000000000032",
+            "agentId": "session-00000000-0000-4000-8000-000000000009",
+            "request": {
+              "toolName": "read_file",
+              "callId": "fixture-call-read",
+              "reason": "Display-only fixture; no tool is invoked."
+            }
+          }
+        },
+        {
+          "type": "item",
+          "streamId": "00000000-0000-4000-8000-000000000006",
+          "value": {
+            "type": "cancel",
+            "eventId": "00000000-0000-4000-8000-000000000032"
+          }
+        }
+      ],
+      "response": {
+        "type": "server-response",
+        "rpcId": "approval-stale",
+        "result": {
+          "ok": true
+        }
+      },
+      "expect": {
+        "precondition": "clientId is still an active owner event stream; HTTP request is deliberately late after both frames.",
+        "pending": false,
+        "clientShouldSend": false,
+        "serverAppliesAnswer": false,
+        "replayAfterReconnect": false
+      }
+    },
+    "question-stale": {
+      "provenance": {
+        "kind": "source-reconstructed",
+        "origin": "dsh-stock",
+        "source": [
+          "gateway:1093-1155,1175-1186 (waterfall/cancel/ignore settled event)",
+          "gateway:992-1008,1487-1489 (event result)",
+          "question:61-90,147-176"
+        ]
+      },
+      "request": {
+        "type": "client-request",
+        "rpcId": "question-stale",
+        "method": "$events/result",
+        "payload": {
+          "args": {
+            "clientId": "00000000-0000-4000-8000-000000000007",
+            "eventId": "00000000-0000-4000-8000-000000000033",
+            "outcome": {
+              "kind": "result",
+              "value": {
+                "answers": [
+                  {
+                    "id": "colour",
+                    "selected": [
+                      "Blue"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "frames": [
+        {
+          "type": "item",
+          "streamId": "00000000-0000-4000-8000-000000000006",
+          "value": {
+            "type": "waterfall",
+            "event": "user-questions/request",
+            "eventId": "00000000-0000-4000-8000-000000000033",
+            "agentId": "session-00000000-0000-4000-8000-000000000009",
+            "request": {
+              "questions": [
+                {
+                  "id": "colour",
+                  "question": "Choose a display colour.",
+                  "options": [
+                    {
+                      "label": "Blue"
+                    },
+                    {
+                      "label": "Green"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "item",
+          "streamId": "00000000-0000-4000-8000-000000000006",
+          "value": {
+            "type": "cancel",
+            "eventId": "00000000-0000-4000-8000-000000000033"
+          }
+        }
+      ],
+      "response": {
+        "type": "server-response",
+        "rpcId": "question-stale",
+        "result": {
+          "ok": true
+        }
+      },
+      "expect": {
+        "precondition": "Same live owner event stream, event already cancelled before answer.",
+        "pending": false,
+        "clientShouldSend": false,
+        "serverAppliesAnswer": false,
+        "toolApproval": false
+      }
+    }
+  }
+}

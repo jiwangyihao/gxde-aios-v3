@@ -1,0 +1,147 @@
+{
+  "sourceReceiptSha256": "eeccc3135b95430b079f4d8a890fdbe65b1a7d165557d94d6257c2a0ce9a357a",
+  "cases": {
+    "chinese": {
+      "kind": "text",
+      "words": [
+        {
+          "text": "我",
+          "start": 0,
+          "end": 1
+        },
+        {
+          "text": "爱",
+          "start": 1,
+          "end": 2
+        },
+        {
+          "text": "北京",
+          "start": 2,
+          "end": 4
+        },
+        {
+          "text": "天安门",
+          "start": 4,
+          "end": 7
+        },
+        {
+          "text": "上海",
+          "start": 8,
+          "end": 10
+        },
+        {
+          "text": "北京",
+          "start": 11,
+          "end": 13
+        }
+      ],
+      "sha256": "f06c713c4350a96534acf96fae90c8800ea64ef5865091009a6d1e0531b10083",
+      "source": "我爱北京天安门。上海，北京。"
+    },
+    "mixed": {
+      "kind": "text",
+      "words": [
+        {
+          "text": "中文",
+          "start": 0,
+          "end": 2
+        },
+        {
+          "text": "GXDE42",
+          "start": 3,
+          "end": 9
+        },
+        {
+          "text": "Café",
+          "start": 10,
+          "end": 15
+        },
+        {
+          "text": "𠀀",
+          "start": 19,
+          "end": 21
+        },
+        {
+          "text": "北京",
+          "start": 22,
+          "end": 24
+        },
+        {
+          "text": "GXDE42",
+          "start": 26,
+          "end": 32
+        },
+        {
+          "text": "3.14",
+          "start": 33,
+          "end": 37
+        }
+      ],
+      "sha256": "112fa0b675ccdeffcda46b102c8786848b1e359053238f6add6263b8ece52a78",
+      "source": "中文 GXDE42\tCafé，🚀 𠀀 北京\r\nGXDE42 3.14！"
+    },
+    "empty": {
+      "kind": "text",
+      "words": [],
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source": ""
+    },
+    "nonwords": {
+      "kind": "text",
+      "words": [],
+      "sha256": "0984801d2e2515d4dc06ad0280c340c07aeb41112cd992ae9504fbf8194d5a56",
+      "source": "\r\n　，。🚀！"
+    },
+    "file": {
+      "kind": "file",
+      "words": [
+        {
+          "text": "上海",
+          "start": 1,
+          "end": 3
+        },
+        {
+          "text": "北京",
+          "start": 5,
+          "end": 7
+        },
+        {
+          "text": "Café",
+          "start": 8,
+          "end": 13
+        },
+        {
+          "text": "和",
+          "start": 14,
+          "end": 15
+        },
+        {
+          "text": "GXDE42",
+          "start": 16,
+          "end": 22
+        }
+      ],
+      "sha256": "2b116bc12f841c752cb6fd9345e89370501601ea7dea0554404f4f861a76fd21",
+      "source": "﻿上海\r\n北京，Café 和 GXDE42。"
+    },
+    "emptyFile": {
+      "kind": "file",
+      "words": [],
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source": ""
+    },
+    "beyondOldLimit": {
+      "kind": "text",
+      "words": [
+        {
+          "text": "北京",
+          "start": 20001,
+          "end": 20003
+        }
+      ],
+      "sha256": "2776d14178170c50dc92320004793bc2896028851dd53cb0c20b85104e4e7717",
+      "leadingSpaces": 20001,
+      "source": "北京"
+    }
+  }
+}
