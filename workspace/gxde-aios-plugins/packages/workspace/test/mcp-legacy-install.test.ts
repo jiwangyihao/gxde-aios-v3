@@ -31,6 +31,10 @@ test.skipIf(process.platform!=='linux')('F116/F117: DSH installs a local example
     expect(F117.installation.rejected.packageRuns).toBe(0);expect(F117.installation.approved.result.packageResult.exitCode).toBe(0);
     expect(F117.tool.denied.serverCalls).toBe(0);expect(F117.tool.allowed.serverCalls).toBe(1);expect(F117.tool.allowed.replayedToModel).toBe(true);
     expect(F117.tool.allowed.returnedText).toContain('GXDE MCP text example 1.0.0.');expect(F117.removal.after.packagePresent).toBe(false);
+    const w=F117.tool.withdrawn;
+    expect(w.approval.outcome).toBe('cancelled');expect(w.withdrawal.cancelEventId).toBe(w.withdrawal.eventId);
+    expect(w.withdrawal.lateReplyAcknowledged).toBe(true);expect(w.withdrawal.pendingAfter).toBe(0);
+    expect(w.withdrawal.wirePosts).toBe(0);expect(w.serverCalls).toBe(0);expect(w.terminal).toBe('completed');
     expect(F117.removal.result.packageResult.exitCode).toBe(0);expect(runtime.blockedOperations).toBe(0);
     const target=process.env.GXDE_MCP_CLOSURE_EVIDENCE_DIR;if(target){const dir=resolve(target);await mkdir(dir,{recursive:true,mode:0o700});
       for(const [feature,observed] of Object.entries({F116,F117}))await writeFile(join(dir,feature+'.json'),JSON.stringify({feature,runtime,observed},null,2)+'\n',{mode:0o600});}
