@@ -1,0 +1,4 @@
+add_executable(tst_message_version_index index_test.cpp)
+target_link_libraries(tst_message_version_index PRIVATE gxde_desktop_core Qt6::Test)
+add_test(NAME message_version_index COMMAND tst_message_version_index)
+set_tests_properties(message_version_index PROPERTIES TIMEOUT 30)

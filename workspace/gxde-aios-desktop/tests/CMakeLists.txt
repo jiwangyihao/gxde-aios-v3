@@ -1,3 +1,4 @@
+add_subdirectory(message_versions)
 set(native_tests transport engine notifiedapproval remote desk extensions chatview directdrop dragpreview legacy_ini todo_preference model_request_settings keepalive)
 foreach(name IN LISTS native_tests)
     add_executable(tst_${name} tst_${name}.cpp)
