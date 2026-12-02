@@ -160,6 +160,13 @@ export class AccountCost {
     return structuredClone(this.#store.state.accounts);
   }
 
+  /** Local JSON export of account configuration, without profile credential references or native adapter bindings. */
+  exportAccounts(): string {
+    this.#open();
+    return JSON.stringify(this.#store.state.accounts.map(({ id, name, providerId, protocol, baseUrl, billing, models }) =>
+      ({ id, name, providerId, protocol, baseUrl, billing, models })));
+  }
+
   /** Read the exact bound adapter and the account catalog separately. Does not save or dispatch a prompt. */
   readModelWindow(accountId: string, model: string, signal?: AbortSignal) {
     return readWindow(this.ctx, this.#account(accountId), model, signal);
