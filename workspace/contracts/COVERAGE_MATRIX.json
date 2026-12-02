@@ -1,11 +1,11 @@
 {
-  "as_of_utc": "2026-12-02T22:47:12Z",
+  "as_of_utc": "2026-12-02T23:05:03Z",
   "contract_version": 1,
   "coverage": {
     "by_module": {
       "workspace/gxde-aios-desktop": {
-        "not_yet_passed": 13,
-        "partial": 9,
+        "not_yet_passed": 12,
+        "partial": 10,
         "passed": 35,
         "total": 57
       },
@@ -23,9 +23,9 @@
       }
     },
     "by_status": {
-      "partial-evidence": 27,
+      "partial-evidence": 28,
       "passed": 75,
-      "planned-unverified": 10,
+      "planned-unverified": 9,
       "unverified": 33
     },
     "denominator": 145,
@@ -1015,7 +1015,7 @@
       "name": "消息版本树",
       "responsible_repo": "workspace/gxde-aios-desktop",
       "source_row": 192,
-      "status": "planned-unverified"
+      "status": "partial-evidence"
     },
     {
       "id": "F124",
