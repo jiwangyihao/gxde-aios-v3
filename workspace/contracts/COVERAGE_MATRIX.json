@@ -1,5 +1,5 @@
 {
-  "as_of_utc": "2026-12-02T16:20:10Z",
+  "as_of_utc": "2026-12-02T21:02:37Z",
   "contract_version": 1,
   "coverage": {
     "by_module": {
@@ -16,21 +16,21 @@
         "total": 10
       },
       "workspace/gxde-aios-plugins": {
-        "not_yet_passed": 33,
-        "partial": 12,
-        "passed": 33,
+        "not_yet_passed": 31,
+        "partial": 13,
+        "passed": 34,
         "total": 78
       }
     },
     "by_status": {
-      "partial-evidence": 26,
-      "passed": 71,
+      "partial-evidence": 27,
+      "passed": 72,
       "planned-unverified": 12,
-      "unverified": 36
+      "unverified": 34
     },
     "denominator": 145,
-    "fraction": "71/145",
-    "tested_passed": 71
+    "fraction": "72/145",
+    "tested_passed": 72
   },
   "features": [
     {
@@ -959,7 +959,7 @@
       "name": "Core MCP 多传输客户端",
       "responsible_repo": "workspace/gxde-aios-plugins",
       "source_row": 178,
-      "status": "unverified"
+      "status": "partial-evidence"
     },
     {
       "id": "F117",
@@ -967,7 +967,7 @@
       "name": "MCP 服务端扩展示例",
       "responsible_repo": "workspace/gxde-aios-plugins",
       "source_row": 179,
-      "status": "unverified"
+      "status": "passed"
     },
     {
       "id": "F118",
