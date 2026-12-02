@@ -554,7 +554,7 @@ void ExtensionHost::reconcileSubscriptions()
 void ExtensionHost::connectStream()
 {
     if (!m_transport || !m_transport->authenticated() || m_enabled.isEmpty() || m_socket.state() != QAbstractSocket::UnconnectedState) return;
-    m_socket.open(m_transport->socketRequest("/dsh-go/v1/stream"));
+    m_transport->openSocket(m_socket, QStringLiteral("/dsh-go/v1/stream"));
 }
 void ExtensionHost::sendFrame(const QJsonObject &frame)
 {

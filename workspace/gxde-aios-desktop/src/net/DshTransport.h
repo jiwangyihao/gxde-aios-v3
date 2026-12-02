@@ -3,11 +3,15 @@
 #include "input/SelectedFilePolicy.h"
 #include <QJsonObject>
 #include <QNetworkAccessManager>
+#include <QNetworkProxy>
 #include <QSet>
 #include <QSharedPointer>
 #include <QUrl>
 #include <QVariantMap>
 #include <functional>
+
+class QAuthenticator;
+class QWebSocket;
 
 // One login to one DSH authority. Cookies are memory-only. A host reset retires
 // all in-flight reads and writes; no prompt/decision is replayed on reconnect.
@@ -20,6 +24,7 @@ class DshTransport : public QObject {
 public:
     using Callback = std::function<void(QJsonValue, QString)>;
     using Attachment = SelectedFilePolicy::Attachment;
+    enum class ProxyPolicy { Direct, Explicit };
     explicit DshTransport(QObject *parent = nullptr);
     ~DshTransport() override;
     bool authenticated() const { return !m_cookie.isEmpty(); }
@@ -38,6 +43,11 @@ public:
     void uploadPrepared(const QString &sessionId, const QString &scope, const Attachment &attachment, QObject *owner,
                         Callback done, std::function<bool()> current = {});
     QNetworkRequest socketRequest(const QString &path) const;
+    void setProxyPolicy(ProxyPolicy policy, const QUrl &authority = {},
+                        const QNetworkProxy &proxy = QNetworkProxy(QNetworkProxy::NoProxy));
+    void openSocket(QWebSocket &socket, const QString &path);
+    static bool isLoopback(const QUrl &url);
+    static QUrl authorityOf(const QUrl &url);
 signals:
     // Every explicit connection choice revokes process control, even an invalid login attempt.
     void connectionRequested();
@@ -52,7 +62,13 @@ private:
     void observe(QNetworkReply *reply, QObject *owner, qint64 limit, ReplyFn done);
     QUrl resolve(const QUrl &relative) const;
     QNetworkRequest request(const QUrl &url) const;
-    QNetworkAccessManager m_network;
+    QNetworkProxy proxyFor(const QUrl &url) const;
+    void authenticateProxy(const QNetworkProxy &challenger, QAuthenticator *auth) const;
+    QNetworkAccessManager *m_network = nullptr; // One manager (and proxy-auth cache) per login.
+    QHash<QWebSocket *, quint64> m_sockets;
+    QNetworkProxy m_proxy{QNetworkProxy::NoProxy};
+    QUrl m_boundAuthority;
+    ProxyPolicy m_policy = ProxyPolicy::Direct;
     QSet<QNetworkReply *> m_replies;
     QUrl m_origin;
     QByteArray m_cookie;

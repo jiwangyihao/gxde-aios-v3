@@ -1,4 +1,7 @@
 #include "DshTransport.h"
+#include <QAuthenticator>
+#include <QWebSocket>
+#include <utility>
 
 #include <QHostAddress>
 #include <QJsonArray>
@@ -43,6 +46,10 @@ QString rejection(const QJsonObject &error) {
 DshTransport::DshTransport(QObject *parent) : QObject(parent) {}
 DshTransport::~DshTransport() {
     // Do not dispatch completion callbacks while the network manager and its owners tear down.
+    for (auto *socket : m_sockets.keys()) {
+        disconnect(socket, nullptr, this, nullptr);
+        socket->abort();
+    }
     for (auto *reply : std::as_const(m_replies)) {
         disconnect(reply, nullptr, this, nullptr);
         reply->abort();
@@ -52,15 +59,21 @@ DshTransport::~DshTransport() {
 void DshTransport::reset(QString status) {
     ++m_epoch;
     const bool wasAuthenticated = authenticated();
+    m_cookie.fill('\0');
     m_cookie.clear();
     m_origin.clear();
-    m_network.clearAccessCache();
+    auto *retired = std::exchange(m_network, nullptr);
+    if (retired) disconnect(retired, nullptr, this, nullptr);
     m_legacyUpload = false;
     m_fileGrantEpoch = QUuid::createUuid().toString(QUuid::WithoutBraces);
     m_loggingIn = false;
     m_status = std::move(status);
     const auto retiring = std::exchange(m_replies, {});
     for (auto *reply : retiring) reply->abort();
+    for (auto *socket : m_sockets.keys()) {
+        if (m_sockets.contains(socket)) socket->abort();
+    }
+    if (retired) { retired->clearAccessCache(); retired->deleteLater(); }
     emit hostReset();
     if (wasAuthenticated) emit authenticatedChanged();
     emit statusChanged();
@@ -68,6 +81,70 @@ void DshTransport::reset(QString status) {
 void DshTransport::logout() {
     emit connectionRequested();
     reset(tr("尚未连接 DSH"));
+}
+
+bool DshTransport::isLoopback(const QUrl &url) {
+    const QHostAddress address(url.host());
+    bool hasIpv4 = false;
+    const auto ipv4 = address.toIPv4Address(&hasIpv4);
+    return address.isLoopback() || (hasIpv4 && (ipv4 & 0xff000000u) == 0x7f000000u)
+        || url.host().compare(QStringLiteral("localhost"), Qt::CaseInsensitive) == 0
+        || url.host().compare(QStringLiteral("localhost."), Qt::CaseInsensitive) == 0;
+}
+
+QUrl DshTransport::authorityOf(const QUrl &url) {
+    QUrl authority;
+    auto scheme = url.scheme().toLower();
+    if (scheme == QStringLiteral("wss")) scheme = QStringLiteral("https");
+    else if (scheme == QStringLiteral("ws")) scheme = QStringLiteral("http");
+    authority.setScheme(scheme);
+    authority.setHost(url.host().toLower());
+    authority.setPort(url.port(scheme == QStringLiteral("https") ? 443 : 80));
+    return authority;
+}
+
+void DshTransport::setProxyPolicy(ProxyPolicy policy, const QUrl &authority, const QNetworkProxy &proxy) {
+    const QUrl bound = policy == ProxyPolicy::Explicit ? authorityOf(authority) : QUrl{};
+    const QNetworkProxy next = policy == ProxyPolicy::Explicit ? proxy : QNetworkProxy(QNetworkProxy::NoProxy);
+    if (m_policy == policy && m_boundAuthority == bound && m_proxy == next) return;
+    emit connectionRequested();
+    m_policy = policy;
+    m_boundAuthority = bound;
+    m_proxy = next;
+    reset(tr("桌面连接代理已更改，请重新登录 DSH。"));
+}
+
+QNetworkProxy DshTransport::proxyFor(const QUrl &url) const {
+    if (m_policy != ProxyPolicy::Explicit || isLoopback(url) || authorityOf(url) != m_boundAuthority)
+        return QNetworkProxy(QNetworkProxy::NoProxy);
+    // Credentials are supplied to this proxy's challenge only, never to an origin or HTTP header.
+    return QNetworkProxy(QNetworkProxy::HttpProxy, m_proxy.hostName(), m_proxy.port());
+}
+
+void DshTransport::authenticateProxy(const QNetworkProxy &challenger, QAuthenticator *auth) const {
+    if (!auth || m_proxy.user().isEmpty() || m_origin.isEmpty() || isLoopback(m_origin)
+        || m_policy != ProxyPolicy::Explicit || authorityOf(m_origin) != m_boundAuthority
+        || challenger.type() != QNetworkProxy::HttpProxy || challenger.port() != m_proxy.port()
+        || challenger.hostName().compare(m_proxy.hostName(), Qt::CaseInsensitive) != 0) return;
+    auth->setUser(m_proxy.user());
+    auth->setPassword(m_proxy.password());
+}
+
+void DshTransport::openSocket(QWebSocket &socket, const QString &path) {
+    const auto req = socketRequest(path);
+    if (req.url().isEmpty()) { socket.abort(); return; }
+    if (!m_sockets.contains(&socket)) {
+        auto *tracked = &socket;
+        connect(tracked, &QObject::destroyed, this, [this, tracked] { m_sockets.remove(tracked); });
+        connect(tracked, &QWebSocket::proxyAuthenticationRequired, this,
+                [this, tracked](const QNetworkProxy &challenger, QAuthenticator *auth) {
+            if (m_sockets.value(tracked) == m_epoch && authenticated()
+                && authorityOf(tracked->requestUrl()) == authorityOf(m_origin)) authenticateProxy(challenger, auth);
+        });
+    }
+    m_sockets.insert(&socket, m_epoch);
+    socket.setProxy(proxyFor(req.url()));
+    socket.open(req);
 }
 
 QNetworkRequest DshTransport::request(const QUrl &url) const {
@@ -106,8 +183,7 @@ void DshTransport::login(const QUrl &launchUrl) {
     emit connectionRequested();
     const QUrlQuery query(launchUrl);
     const auto tokens = query.allQueryItemValues("token", QUrl::FullyDecoded);
-    QHostAddress address(launchUrl.host());
-    const bool loopback = address.isLoopback() || launchUrl.host().compare("localhost", Qt::CaseInsensitive) == 0;
+    const bool loopback = isLoopback(launchUrl);
     if (!launchUrl.isValid() || launchUrl.host().isEmpty() || !launchUrl.userInfo().isEmpty() || launchUrl.hasFragment() ||
         (launchUrl.scheme() != "https" && !(launchUrl.scheme() == "http" && loopback)) ||
         tokens.size() != 1 || tokens.front().isEmpty() || query.queryItems().size() != 1) {
@@ -115,11 +191,21 @@ void DshTransport::login(const QUrl &launchUrl) {
         emit statusChanged();
         return;
     }
+    if (!loopback && m_policy == ProxyPolicy::Explicit && authorityOf(launchUrl) != m_boundAuthority) {
+        reset(tr("启动链接不属于当前代理绑定的 DSH；未发送请求。"));
+        return;
+    }
     reset(tr("正在登录 DSH…"));
     m_origin = launchUrl.adjusted(QUrl::RemoveQuery | QUrl::RemoveFragment | QUrl::StripTrailingSlash);
+    m_network = new QNetworkAccessManager(this);
+    m_network->setProxy(proxyFor(m_origin));
+    connect(m_network, &QNetworkAccessManager::proxyAuthenticationRequired, this,
+            [this, epoch = m_epoch](const QNetworkProxy &challenger, QAuthenticator *auth) {
+        if (epoch == m_epoch) authenticateProxy(challenger, auth);
+    });
     m_loggingIn = true;
     emit statusChanged();
-    observe(m_network.get(request(launchUrl)), this, 64 * 1024, [this](QNetworkReply &reply, int status) {
+    observe(m_network->get(request(launchUrl)), this, 64 * 1024, [this](QNetworkReply &reply, int status) {
         m_loggingIn = false;
         if ((status == 302 || status == 303) && reply.error() == QNetworkReply::NoError) {
             for (const auto &cookie : reply.header(QNetworkRequest::SetCookieHeader).value<QList<QNetworkCookie>>()) {
@@ -160,10 +246,10 @@ void DshTransport::json(const QByteArray &method, const QUrl &relative, const QJ
     auto req = request(url);
     req.setRawHeader("Accept", "application/json");
     QNetworkReply *reply;
-    if (method == "GET") reply = m_network.get(req);
+    if (method == "GET") reply = m_network->get(req);
     else if (method == "POST") {
         req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-        reply = m_network.post(req, QJsonDocument(body).toJson(QJsonDocument::Compact));
+        reply = m_network->post(req, QJsonDocument(body).toJson(QJsonDocument::Compact));
     } else { done({}, tr("不支持的请求方法")); return; }
     observe(reply, owner, 64 * MiB, [done = std::move(done)](QNetworkReply &r, int code) {
         QString error = httpError(r, code);
@@ -195,7 +281,7 @@ void DshTransport::asset(const QUrl &relative, QObject *owner, std::function<voi
     if (url.isEmpty() || !relative.path().startsWith("/dsh-go/v1/assets/")) {
         done({}, tr("不允许的插件资源路径")); return;
     }
-    observe(m_network.get(request(url)), owner, 8 * MiB, [done = std::move(done)](QNetworkReply &r, int status) {
+    observe(m_network->get(request(url)), owner, 8 * MiB, [done = std::move(done)](QNetworkReply &r, int status) {
         const auto error = httpError(r, status);
         done(error.isEmpty() ? r.readAll() : QByteArray{}, error);
     });
@@ -257,7 +343,7 @@ void DshTransport::uploadPrepared(const QString &sessionId, const QString &scope
     req.setHeader(QNetworkRequest::ContentLengthHeader, attachment.size);
     req.setAttribute(QNetworkRequest::DoNotBufferUploadDataAttribute, true);
     req.setTransferTimeout(600000);
-    observe(m_network.post(req, device.data()), owner, 64 * 1024, [this, legacy, receipt](QNetworkReply &r, int status) {
+    observe(m_network->post(req, device.data()), owner, 64 * 1024, [this, legacy, receipt](QNetworkReply &r, int status) {
         // Only confirmed absence of the stock route permits its stock compatibility endpoint.
         if (status == 404 && (r.error() == QNetworkReply::ContentNotFoundError || r.error() == QNetworkReply::NoError)) {
             const auto response = QJsonDocument::fromJson(r.peek(64 * 1024)).object();
