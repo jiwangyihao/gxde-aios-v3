@@ -263,9 +263,10 @@ ApplicationWindow {
                     RowLayout {
                         Layout.fillWidth: true
                         Label { text: "暂存区"; font.bold: true; font.pixelSize: 16 }
-                        Label { text: portal.store.items.length + " / " + portal.store.maximumItems; color: portal.palette.placeholderText }
+                        Label { objectName: "deskRetentionCount"; text: portal.store.items.length + " / " + portal.store.maximumItems; color: portal.palette.placeholderText }
                         Item { Layout.fillWidth: true }
                         ToolButton {
+                            objectName: "deskRetentionOrganize"
                             text: "整理"
                             Accessible.name: "暂存区批量操作"
                             onClicked: selectionMenu.popup()
@@ -275,7 +276,7 @@ ApplicationWindow {
                                 MenuItem { text: "反选"; onTriggered: portal.selectedIds = portal.store.items.filter(item => portal.selectedIds.indexOf(item.id) < 0).map(item => item.id) }
                                 MenuItem { text: "取消选择"; onTriggered: portal.selectedIds = [] }
                                 MenuSeparator {}
-                                MenuItem { text: "清理失效引用（保留固定项与已保存原件）"; onTriggered: portal.store.removeMissing() }
+                                MenuItem { objectName: "deskCleanMissing"; text: "清理失效引用（保留固定项与已保存原件）"; onTriggered: portal.store.removeMissing() }
                             }
                         }
                     }
@@ -462,6 +463,7 @@ ApplicationWindow {
             onActivationFailed: portal.showMessage(portal.platform.gridStatus || portal.platform.status || "目标窗口未能激活，请重试或取消窗口选择。")
         }
         Label {
+            objectName: "deskRetentionStatus"
             Layout.fillWidth: true
             Layout.minimumHeight: 18
             text: portal.noticeText || portal.store.error || "无法确认外部收件时保留原件；可在目标应用核对后手动移除。"

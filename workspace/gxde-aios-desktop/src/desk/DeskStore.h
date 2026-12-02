@@ -105,6 +105,7 @@ private:
         QString text;
         QString decodedTarget; // Derived from the original spelling, never loaded from a separate persisted field.
         QUrl url;
+        QString sourceParentIdentity; // Observed on native admission; absent in legacy rows.
         QString blob;
         QByteArray pendingBytes;
         QString pendingFile;

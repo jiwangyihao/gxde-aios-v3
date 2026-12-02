@@ -27,9 +27,112 @@
 #include <algorithm>
 #include <limits>
 #include <utility>
+#if defined(Q_OS_UNIX)
+#include <cerrno>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#elif defined(Q_OS_WIN)
+#include <qt_windows.h>
+#endif
 
 namespace {
 constexpr qint64 maximumImageBytes = 20 * 1024 * 1024;
+
+#if defined(Q_OS_UNIX)
+QString nativeParentIdentity(const QString &path, bool requireMissing)
+{
+    const QByteArray nativePath = QFile::encodeName(path);
+    struct stat leaf {};
+    const int result = ::lstat(nativePath.constData(), &leaf);
+    // Never follow a dangling symlink or confuse access/I/O errors with absence.
+    if (requireMissing ? result == 0 || errno != ENOENT : result != 0)
+        return {};
+
+    const QFileInfo file(path);
+    const QFileInfo parent(file.absolutePath());
+    // Admitted native paths are canonical; substituted parent symlinks are uncertain.
+    if (parent.canonicalFilePath() != parent.absoluteFilePath())
+        return {};
+    const QByteArray parentPath = QFile::encodeName(parent.absoluteFilePath());
+    const int directory = ::open(parentPath.constData(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (directory < 0)
+        return {};
+    const QByteArray name = QFile::encodeName(file.fileName());
+    struct stat opened {}, current {};
+    QString identity;
+    // Opening the directory required read access; the actual fstatat below also requires traversal.
+    if (::fstat(directory, &opened) == 0 && opened.st_ino != 0) {
+        const int leafResult = ::fstatat(directory, name.constData(), &leaf, AT_SYMLINK_NOFOLLOW);
+        const bool matches = requireMissing ? leafResult != 0 && errno == ENOENT : leafResult == 0;
+        // Also reject a parent that was removed/replaced during this observation.
+        if (matches && ::lstat(parentPath.constData(), &current) == 0 && S_ISDIR(current.st_mode)
+            && current.st_dev == opened.st_dev && current.st_ino == opened.st_ino)
+            identity = QStringLiteral("unix:%1:%2").arg(qulonglong(opened.st_dev)).arg(qulonglong(opened.st_ino));
+    }
+    ::close(directory);
+    return identity;
+}
+#elif defined(Q_OS_WIN)
+QString nativeParentIdentity(const QString &path, bool requireMissing)
+{
+    const QString nativePath = QDir::toNativeSeparators(path);
+    const auto leafMatches = [&] {
+        // GetFileAttributes reports the reparse entry itself, including a dangling link.
+        const DWORD attributes = ::GetFileAttributesW(reinterpret_cast<LPCWSTR>(nativePath.utf16()));
+        return requireMissing ? attributes == INVALID_FILE_ATTRIBUTES && ::GetLastError() == ERROR_FILE_NOT_FOUND
+                              : attributes != INVALID_FILE_ATTRIBUTES;
+    };
+    if (!leafMatches())
+        return {};
+    const QFileInfo file(path);
+    const QFileInfo parent(file.absolutePath());
+    if (parent.canonicalFilePath() != parent.absoluteFilePath())
+        return {};
+    const QString parentPath = QDir::toNativeSeparators(parent.absoluteFilePath());
+    const auto openParent = [&] {
+        return ::CreateFileW(reinterpret_cast<LPCWSTR>(parentPath.utf16()),
+                             FILE_READ_ATTRIBUTES | FILE_LIST_DIRECTORY | FILE_TRAVERSE,
+                             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                             FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    };
+    const auto knownDirectory = [](const BY_HANDLE_FILE_INFORMATION &info) {
+        return (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+            && !(info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT);
+    };
+    const HANDLE directory = openParent();
+    if (directory == INVALID_HANDLE_VALUE)
+        return {};
+    BY_HANDLE_FILE_INFORMATION opened {}, current {};
+    QString identity;
+    if (::GetFileInformationByHandle(directory, &opened) && knownDirectory(opened)
+        && (opened.nFileIndexHigh != 0 || opened.nFileIndexLow != 0) && leafMatches()) {
+        const HANDLE checked = openParent();
+        if (checked != INVALID_HANDLE_VALUE) {
+            if (::GetFileInformationByHandle(checked, &current) && knownDirectory(current)
+                && current.dwVolumeSerialNumber == opened.dwVolumeSerialNumber
+                && current.nFileIndexHigh == opened.nFileIndexHigh && current.nFileIndexLow == opened.nFileIndexLow)
+                identity = QStringLiteral("win:%1:%2:%3").arg(qulonglong(opened.dwVolumeSerialNumber))
+                               .arg(qulonglong(opened.nFileIndexHigh)).arg(qulonglong(opened.nFileIndexLow));
+            ::CloseHandle(checked);
+        }
+    }
+    ::CloseHandle(directory);
+    return identity;
+}
+#else
+QString nativeParentIdentity(const QString &, bool)
+{
+    // Without a native directory witness, retention is the only safe outcome.
+    return {};
+}
+#endif
+
+bool confirmedMissingLeaf(const QString &path, const QString &observedParent)
+{
+    // Unknown (including legacy) identities are not backfilled from a missing path.
+    return !observedParent.isEmpty() && nativeParentIdentity(path, true) == observedParent;
+}
 
 bool registeredFactoryType(const QString &mime)
 {
@@ -347,6 +450,7 @@ void DeskStore::load()
         entry.kind = object.value(QStringLiteral("kind")).toString();
         entry.text = object.value(QStringLiteral("text")).toString();
         entry.url = QUrl(object.value(QStringLiteral("url")).toString());
+        entry.sourceParentIdentity = object.value(QStringLiteral("sourceParentIdentity")).toString();
         entry.blob = object.value(QStringLiteral("blob")).toString();
         entry.size = object.value(QStringLiteral("size")).toVariant().toLongLong();
         entry.pinned = object.value(QStringLiteral("pinned")).toBool();
@@ -395,7 +499,7 @@ bool DeskStore::saveState(const QList<Entry> &entries, const QVariantList &todos
 {
     QJsonArray items;
     for (const Entry &entry : entries) {
-        items.append(QJsonObject{{QStringLiteral("id"), entry.id},
+        QJsonObject row{{QStringLiteral("id"), entry.id},
                                  {QStringLiteral("key"), entry.key},
                                  {QStringLiteral("name"), entry.name},
                                  {QStringLiteral("mime"), entry.mime},
@@ -404,7 +508,9 @@ bool DeskStore::saveState(const QList<Entry> &entries, const QVariantList &todos
                                  {QStringLiteral("url"), entry.url.toString(QUrl::FullyEncoded)},
                                  {QStringLiteral("blob"), entry.blob},
                                  {QStringLiteral("size"), entry.size},
-                                 {QStringLiteral("pinned"), entry.pinned}});
+                                 {QStringLiteral("pinned"), entry.pinned}};
+        if (!entry.sourceParentIdentity.isEmpty()) row.insert(QStringLiteral("sourceParentIdentity"), entry.sourceParentIdentity);
+        items.append(std::move(row));
     }
     return saveState(QJsonObject{
         {QStringLiteral("version"), 1}, {QStringLiteral("items"), items},
@@ -462,7 +568,7 @@ QString DeskStore::availabilityError(const Entry &entry, bool verify) const
     const QString path = entryUrl(entry).toLocalFile();
     const QFileInfo info(path);
     if (!info.exists())
-        return entry.blob.isEmpty() ? QStringLiteral("引用的源路径已失效，未保存原件。")
+        return entry.blob.isEmpty() ? QStringLiteral("暂时无法访问引用的源路径，未保存原件；暂存记录已保留。")
                                     : QStringLiteral("已保存的原件缺失；暂存记录已保留。");
     if (entry.kind == QStringLiteral("folder"))
         return info.isDir() && info.isReadable() ? QString() : QStringLiteral("文件夹不可读取。");
@@ -637,6 +743,7 @@ bool DeskStore::normalize(const QVariantMap &attachment, Entry &entry)
         if (entry.kind != QStringLiteral("image") && !entry.inspectOnly) {
             entry.url = QUrl::fromLocalFile(file.canonicalFilePath());
             entry.key = QStringLiteral("file:") + entry.url.toString(QUrl::FullyEncoded);
+            entry.sourceParentIdentity = nativeParentIdentity(entry.url.toLocalFile(), false);
             return true;
         }
         if (entry.kind == QStringLiteral("image")) {
@@ -837,13 +944,23 @@ bool DeskStore::removeItems(const QStringList &ids)
 
 bool DeskStore::removeMissing()
 {
+    if (m_unreadableState)
+        return fail(QStringLiteral("暂存数据未载入，未清理任何引用；请先修复本地数据文件后重新启动。"));
     QList<Entry> entries = m_entries;
-    entries.removeIf([this](const Entry &entry) {
-        return entry.blob.isEmpty() && !entry.pinned && !available(entry);
+    const auto removed = entries.removeIf([](const Entry &entry) {
+        return !entry.pinned && entry.blob.isEmpty()
+            && entry.kind != QStringLiteral("text") && entry.kind != QStringLiteral("link")
+            && entry.url.isLocalFile() && confirmedMissingLeaf(entry.url.toLocalFile(), entry.sourceParentIdentity);
     });
-    if (entries.size() == m_entries.size())
+    if (removed == 0) {
+        emit notice(QStringLiteral("没有可清理的已确认缺失且未固定的引用；其他暂存内容均已保留。"));
         return true;
-    return replaceItems(std::move(entries));
+    }
+    if (!replaceItems(std::move(entries)))
+        return false;
+    emit notice(QStringLiteral("已清理 %1 项已确认缺失且未固定的引用；固定项、已保存原件及无法确认缺失的引用均已保留。")
+                    .arg(removed));
+    return true;
 }
 
 void DeskStore::refreshAvailability()
