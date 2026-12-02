@@ -407,7 +407,11 @@ class _Proxy(socketserver.BaseRequestHandler):
                                                      (b"Proxy-Connection", b"keep-alive")), keep_alive=True)
                     continue
                 peers._increment("proxy", side, "ownAuth")
-                if target.lower() != peers._destination(side) or headers.get(b"host", b"").lower() != peers._destination(side).encode("ascii"):
+                # The CONNECT request-target pins the port. Qt may omit that port from Host.
+                destination = peers._destination(side)
+                host = headers.get(b"host", b"").lower()
+                expected = destination.encode("ascii")
+                if target.lower() != destination or host not in (expected, expected.rsplit(b":", 1)[0]):
                     _http(self.request, 403)
                     return
                 try:
