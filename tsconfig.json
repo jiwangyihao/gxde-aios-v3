@@ -1,0 +1,24 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "allowJs": true,
+    "checkJs": true,
+    "paths": { "gxde-plugin-*": ["./packages/*/src/index.ts"] },
+    "types": [
+      "bun",
+      "node"
+    ]
+  },
+  "include": [
+    "packages/*/src/**/*.ts",
+    "packages/*/test/**/*.ts",
+    "packages/workspace/chat-history.mjs",
+    "scripts/legacy-migrate.mjs",
+    "test/**/*.ts"
+  ],
+  "exclude": [
+    "**/dist",
+    "node_modules"
+  ]
+}

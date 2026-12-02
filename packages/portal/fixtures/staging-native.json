@@ -1,0 +1,77 @@
+{
+  "sources": {
+    "see": "GXDE-OS/gxde-ai-see@f7f8afdac9c086f98daea366fc52297bb48f63c9:src/staging/stagingitem.h:21-25;src/staging/stagingmodel.cpp:76-104,481-530",
+    "dsh": "ccch1mneyyy/dsh-go@04aab0ac3010f69118dc5e4fcdb83ea30426a253:packages/dsh_client/lib/src/session_api.dart:33-51,451-460"
+  },
+  "binaries": [
+    {
+      "base64": "AAECA//+/YAADQp/QUIA",
+      "sha256": "f17ddc4fc5f194c734c6e11d7d451fe8f3612650278604335ff5d57fa5035c9c"
+    },
+    {
+      "base64": "AAECA//+/YEADQp/QUIA",
+      "sha256": "51f9d3b896f9624eac726d88bbdd14a3bc6fd492b9b39a3317ec0cca627beabd"
+    }
+  ],
+  "opaqueImage": {
+    "name": "raw.ppm",
+    "hex": "50360a3220310a3235350a00ff80ff0001"
+  },
+  "native": {
+    "image": {
+      "type": "image",
+      "mediaType": "image/png",
+      "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jz9sAAAAASUVORK5CYII=",
+      "name": "pixel.png"
+    },
+    "file": {
+      "type": "file",
+      "receiptId": "receipt-fixture-explicit"
+    }
+  },
+  "legacy": {
+    "version": 1,
+    "items": [
+      {
+        "type": 2,
+        "id": "see-image",
+        "uri": "$IMAGE",
+        "text": "",
+        "name": "图片 13:20:01",
+        "checked": false,
+        "pinned": true,
+        "createdAt": 1700000000000
+      },
+      {
+        "type": 1,
+        "id": "see-text",
+        "uri": "",
+        "text": "  你好\r\nhttps://example.org/a?x=1\n\u0000end  ",
+        "name": "你好",
+        "checked": true,
+        "pinned": false,
+        "createdAt": 1700000000001
+      },
+      {
+        "type": 0,
+        "id": "see-file",
+        "uri": "$FILE",
+        "text": "",
+        "name": "same.bin",
+        "checked": false,
+        "pinned": false,
+        "createdAt": 1700000000002
+      },
+      {
+        "type": 2,
+        "id": "see-missing",
+        "uri": "$MISSING",
+        "text": "",
+        "name": "missing.png",
+        "checked": false,
+        "pinned": false,
+        "createdAt": 1700000000003
+      }
+    ]
+  }
+}

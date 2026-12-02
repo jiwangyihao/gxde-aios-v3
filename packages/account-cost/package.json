@@ -1,0 +1,40 @@
+{
+  "name": "gxde-plugin-account-cost",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "test": "bun test ./test"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "dshGo": {
+    "v": 1, "title": "Session cost",
+    "contributes": { "panels": [{ "id": "account-cost", "title": "Session cost", "placement": ["session.tab"] }] }
+  },
+  "dependencies": { "@gxde-aios/plugin-kit": "workspace:*", "@deepseek-ai/dsh-home-paths": "0.2.2-rc.1", "@dsh-go/plugin-kit": "file:../../vendor/dsh-go-plugin-kit-0.1.0.tgz" },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-session": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-settings": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-workspace": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-credentials": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-llm-pi-ai": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-llm": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-api-session-controller": "0.2.2-rc.1",
+    "@deepseek-ai/cordis": "4.1.x"
+  }
+}

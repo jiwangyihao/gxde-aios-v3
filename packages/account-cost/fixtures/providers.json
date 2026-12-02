@@ -1,0 +1,41 @@
+{
+  "sources": [
+    "gxde-ai-core@13ed7b77a4e2004c4f246f971c6714e30cc454f0/packages/cli/src/acp/providerModels.ts",
+    "gxde-ai-core@13ed7b77a4e2004c4f246f971c6714e30cc454f0/packages/cli/src/acp/providerBilling.ts",
+    "gxde-ai-core@13ed7b77a4e2004c4f246f971c6714e30cc454f0/packages/core/src/providers/contentGenerator.ts:881-899",
+    "@deepseek-ai/dsh-llm@0.2.2-rc.1/lib/types/types.d.ts:159-181"
+  ],
+  "openai": {
+    "data": [
+      { "id": "model-a", "context_window": 32768, "price_description": "Provider description, not a tariff" },
+      { "id": "model-a" },
+      { "id": "model-b", "context_length": 65536 }
+    ]
+  },
+  "anthropic": {
+    "data": [{ "id": "claude-fixture", "max_context_length": 200000 }],
+    "has_more": false
+  },
+  "gemini": {
+    "models": [{ "name": "models/gemini-fixture", "inputTokenLimit": 1048576 }]
+  },
+  "deepseek": {
+    "is_available": true,
+    "balance_infos": [
+      { "currency": "CNY", "total_balance": "12.34", "granted_balance": "0", "topped_up_balance": "12.34" },
+      { "currency": "USD", "total_balance": "2.50", "granted_balance": "0", "topped_up_balance": "2.50" }
+    ]
+  },
+  "gatewayStatus": { "data": { "quota_per_unit": 500000, "quota_display_type": "CNY", "usd_exchange_rate": 7 } },
+  "gatewayUsage": { "success": true, "data": { "total_used": 1000000, "total_available": 500000, "unlimited_quota": false } },
+  "dashboard": { "object": "list", "total_usage": 1234 },
+  "usage": {
+    "prompt_tokens": 1000,
+    "completion_tokens": 200,
+    "prompt_tokens_details": { "cached_tokens": 400 },
+    "cost": 0.05,
+    "currency": "USD"
+  },
+  "tariff": { "currency": "USD", "source": "Synthetic tariff fixture; not a current supplier price", "input": 2, "output": 8, "cachedRead": 0.5 },
+  "expectedEstimate": 0.003
+}

@@ -1,0 +1,19 @@
+{
+  "provenance": {
+    "kind": "source-derived synthetic native Session replay; no tool execution",
+    "sources": [
+      { "package": "@deepseek-ai/dsh-tool-executor-ptc@0.2.2-rc.1", "file": "lib/types/types.d.ts", "lines": "9-28,45-61", "url": "https://registry.npmjs.org/@deepseek-ai%2fdsh-tool-executor-ptc/0.2.2-rc.1" },
+      { "package": "@deepseek-ai/dsh-user-questions@0.2.2-rc.1", "file": "lib/index.js", "lines": "239-254,560-595", "url": "https://registry.npmjs.org/@deepseek-ai%2fdsh-user-questions/0.2.2-rc.1" }
+    ]
+  },
+  "type": "tool/ptc-dispatch",
+  "data": {
+    "rootCallId": "fixture-root",
+    "parentCallId": "fixture-root",
+    "subCallId": "fixture-call-continued",
+    "name": "ask_user_question",
+    "arguments": { "questions": [{ "id": "destination", "question": "Where should the summary be saved?", "options": [{ "label": "Workspace" }] }] },
+    "isError": false,
+    "content": [{ "type": "text", "text": "{\"pending\":true,\"callId\":\"fixture-call-continued\"}" }]
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "version" : 1,  "current" : 0,
+  "x-fixture": {"license":"CC0-1.0", "label":"自制旧档；扩展只作历史数据", "spelling":"\u5f52档"},
+  "conversations": [
+    { "id":"old-42", "title":"同名对话", "autoTitle":false, "updatedAt":1700000000020,
+      "messages":[
+        {"role":"system","content":"历史系统说明；仅供查看。"},
+        {"role":"user","content":"第一条：你好。  \n第二行。","time":1700000000001},
+        {"role":"assistant","content":"Chat 原回复","time":1700000000020,
+         "parts":[{"type":"text","text":"Chat 原回复"}], "x-view":{"scroll":3}}
+      ]
+    }
+  ],
+  "workspaces": [
+    { "path":"/legacy/a/工程", "sessions":[
+      { "workspace":"/legacy/a/工程", "id":"old-42", "title":"同名对话", "updatedAt":1700000000090,
+        "provider":{"accountId":"sample-account","model":"historical-model","effort":"low"},
+        "messages":[
+          {"role":"user","content":"甲：查看旧记录"},
+          {"role":"assistant","content":"甲：历史结果","parts":[
+            {"type":"tool","id":"archived-read","title":"查看说明","kind":"read","status":"completed",
+             "output":[{"type":"text","text":"当时的内容，不是新的执行。"}]},
+            {"type":"text","text":"甲：历史结果"}
+          ]}
+        ], "x-view":{"pinned":true}
+      }
+    ] },
+    { "path":"/legacy/b/工程", "sessions":[
+      { "workspace":"/legacy/b/工程", "id":"old-42", "title":"同名对话", "updatedAt":1700000000040,
+        "messages":[
+          {"role":"user","content":"乙：保留待处理显示"},
+          {"role":"assistant","content":"乙：仅有旧的提议","parts":[
+            {"type":"tool","id":"archived-proposal","title":"历史编辑提议","kind":"edit","status":"pending",
+             "output":[{"type":"diff","path":"说明.txt","lines":["-原文","+提议文本"]}]}
+          ],"x-history":{"approval":{"key":"synthetic-old-request","decision":"allow-once"}}}
+        ]
+      }
+    ] }
+  ]
+}

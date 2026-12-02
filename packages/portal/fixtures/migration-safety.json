@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "items": [
+    { "type": 2, "id": "cached-original", "uri": "$RESOURCES/original.ppm", "text": "", "name": "Cached original", "checked": false, "pinned": true, "createdAt": 1700000000000 },
+    { "type": 1, "id": "inline-url", "uri": "", "text": "https://example.invalid/not-fetched", "name": "Inert URL", "checked": true, "pinned": false, "createdAt": 1700000000001 },
+    { "type": 0, "id": "file-reference", "uri": "$RESOURCES/note.txt", "text": "not file content", "name": "File reference", "checked": false, "pinned": false, "createdAt": 1700000000002 },
+    { "type": 0, "id": "outside-existing", "uri": "$OUTSIDE/existing.txt", "text": "", "name": "Outside existing", "checked": false, "pinned": false, "createdAt": 1700000000003 },
+    { "type": 2, "id": "outside-missing", "uri": "$OUTSIDE/missing.ppm", "text": "", "name": "Outside unknown", "checked": false, "pinned": false, "createdAt": 1700000000004 },
+    { "type": 2, "id": "remote-image", "uri": "https://example.invalid/not-fetched.ppm", "text": "", "name": "Remote image", "checked": false, "pinned": false, "createdAt": 1700000000005 },
+    { "type": 0, "id": "traversal", "uri": "$RESOURCES/../resources-other/existing.txt", "text": "", "name": "Traversal", "checked": false, "pinned": false, "createdAt": 1700000000006 },
+    { "type": 2, "id": "approved-missing", "uri": "$RESOURCES/late.ppm", "text": "", "name": "Approved missing", "checked": false, "pinned": false, "createdAt": 1700000000007 },
+    { "type": 0, "id": "configuration", "uri": "$RESOURCES/config.ini", "text": "", "name": "Not migration content", "checked": false, "pinned": false, "createdAt": 1700000000008 },
+    { "type": 0, "id": "symlink", "uri": "$RESOURCES/file-link.txt", "text": "", "name": "Symlink", "checked": false, "pinned": false, "createdAt": 1700000000009 },
+    { "type": 0, "id": "symlink-parent", "uri": "$RESOURCES/linked-dir/existing.txt", "text": "", "name": "Symlink directory", "checked": false, "pinned": false, "createdAt": 1700000000010 },
+    { "type": 0, "id": "hardlink", "uri": "$RESOURCES/hardlink.txt", "text": "", "name": "Hard link", "checked": false, "pinned": false, "createdAt": 1700000000011 },
+    { "type": 3, "id": "invalid", "uri": "", "text": "", "name": "Unsupported type", "checked": false, "pinned": false, "createdAt": 1700000000012 },
+    { "type": 1, "id": "empty-text", "uri": "", "text": "", "name": "Empty text", "checked": false, "pinned": false, "createdAt": 1700000000013 }
+  ]
+}

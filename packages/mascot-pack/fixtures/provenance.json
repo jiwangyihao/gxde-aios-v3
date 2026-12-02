@@ -1,0 +1,15 @@
+{
+  "purpose": "Rights evidence and canonical-fixture reference only; not an installable mascot pack",
+  "installable": false,
+  "contract": "../../../../contracts/mascot/pack.schema.json",
+  "behavior": "../../../../contracts/mascot/behavior.json",
+  "conformance": "../../../../contracts/mascot/conformance.json",
+  "w2": {
+    "handoff": "mascot-research/mascot-pack/HANDOFF.md",
+    "status": "rights-blocked",
+    "approvedAssets": 0,
+    "characterAttribution": "星小火 Sparky — 钛山 Tyson Tan",
+    "rightsSource": "https://gitee.com/spark-store-project/Spark-Wiki/blob/4aa5149c917f57c912dc700b36c47d3bdefd0aca/docs/Community/Sparky.md",
+    "restriction": "Character identity is evidenced, but no concrete distributable file or license version is approved. No community or DSH artwork is included."
+  }
+}

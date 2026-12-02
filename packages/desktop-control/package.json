@@ -1,0 +1,34 @@
+{
+  "name": "gxde-plugin-desktop-control",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "imports": { "#w5-safety": { "types": "./dist/w5-safety.d.ts" } },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "scripts": {
+    "build": "node ../../scripts/prepare-contracts.mjs && tsc -b",
+    "test": "bun test ./test"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "dshGo": {
+    "v": 1, "title": "Desktop safety",
+    "contributes": { "panels": [{ "id": "safety", "title": "Desktop safety", "placement": ["features"] }] }
+  },
+  "dependencies": { "@dsh-go/plugin-kit": "file:../../vendor/dsh-go-plugin-kit-0.1.0.tgz" },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "4.1.x"
+  }
+}
