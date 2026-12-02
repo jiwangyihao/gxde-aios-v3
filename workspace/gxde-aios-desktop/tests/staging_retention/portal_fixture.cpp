@@ -14,7 +14,7 @@ QQuickItem *find(QQuickItem *root,const QString &name) {
     return nullptr;
 }
 }
-PortalFixture::PortalFixture(const QString &dir):store(dir),extensions(nullptr,nullptr,dir+"/extensions.ini") {
+PortalFixture::PortalFixture(const QString &dir):store(dir),storageDirectory(dir),extensions(nullptr,nullptr,dir+"/extensions.ini") {
     QObject::connect(&engine,&QQmlEngine::warnings,&engine,[this](const QList<QQmlError> &list){
         for (const auto &warning:list) error+=warning.toString()+u'\n';
     });

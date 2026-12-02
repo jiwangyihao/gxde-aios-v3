@@ -123,7 +123,10 @@ bool AttachmentDrop::take(const QMimeData *data) {
         auto *engine = qjsEngine(this);
         const auto result = engine ? m_dropHandler.call({engine->toScriptValue(items)}) : QJSValue();
         if (!result.isBool() || !result.toBool()) {
-            emit rejected(tr("目标已改变或无法接收投递；原件仍在来源，未发送消息。"));
+            // A handler may reject with this operation's precise reason. False
+            // (and invalid return types) keep the default rejection for other targets.
+            const QString reason = result.isString() ? result.toString() : QString();
+            emit rejected(reason.isEmpty() ? tr("目标已改变或无法接收投递；原件仍在来源，未发送消息。") : reason);
             return false;
         }
         return true;

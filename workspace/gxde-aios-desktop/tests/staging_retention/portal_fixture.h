@@ -10,6 +10,7 @@ class PortalFixture {
 public:
     explicit PortalFixture(const QString &directory);
     DeskStore store;
+    const QString storageDirectory; // Exact manifest directory, not the preference root.
     QQuickWindow *window=nullptr;
     QString error;
     bool open();

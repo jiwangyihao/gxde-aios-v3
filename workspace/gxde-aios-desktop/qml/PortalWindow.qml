@@ -300,7 +300,7 @@ ApplicationWindow {
                             Accessible.role: Accessible.Pane
                             Accessible.name: "暂存区放置区"
                             Accessible.description: "图片原件与完整文本仅保存在本机；不会上传或发送。"
-                            dropHandler: items => portal.stage(items)
+                            dropHandler: items => portal.stage(items) || portal.store.error || false
                             onRejected: reason => portal.showMessage(reason)
                         }
                         ListView {
