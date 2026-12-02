@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=GXDE AIOS Portal
+Name[zh_CN]=GXDE AIOS 传送门
+Comment=Open the local staging area and content tools
+Comment[zh_CN]=打开本机暂存区和内容工具
+TryExec=gxde-aios-desktop
+Exec=gxde-aios-desktop --portal
+Icon=gxde-aios-portal
+Terminal=false
+Categories=Utility;
+StartupNotify=false

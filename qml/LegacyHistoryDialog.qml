@@ -1,0 +1,462 @@
+import QtQuick
+import QtQuick.Window
+import QtQuick.Controls
+import QtQuick.Layouts
+
+Dialog {
+    id: dialog
+    objectName: "legacyHistoryDialog"
+    required property var archive
+    required property Window ownerWindow
+    readonly property var selectedConversation: archive.currentConversation >= 0
+                                                ? archive.conversations[archive.currentConversation] : null
+
+    function conversationName(conversation) {
+        return conversation.kind === "Code"
+                ? qsTr("Code：") + conversation.workspace + "：" + conversation.title
+                : qsTr("Chat：") + conversation.title
+    }
+
+    function scrollMessages(event) {
+        if (event.modifiers !== Qt.NoModifier)
+            return
+        let distance = 0
+        switch (event.key) {
+        case Qt.Key_Up: distance = -40; break
+        case Qt.Key_Down: distance = 40; break
+        case Qt.Key_PageUp: distance = -Math.max(40, transcript.height * 0.9); break
+        case Qt.Key_PageDown: distance = Math.max(40, transcript.height * 0.9); break
+        case Qt.Key_Home:
+            transcript.cancelFlick()
+            transcript.positionViewAtBeginning()
+            event.accepted = true
+            return
+        case Qt.Key_End:
+            transcript.cancelFlick()
+            transcript.positionViewAtEnd()
+            event.accepted = true
+            return
+        default: return
+        }
+        transcript.cancelFlick()
+        transcript.contentY = Math.max(transcript.originY,
+                                      Math.min(transcript.contentY + distance,
+                                               transcript.originY + Math.max(0, transcript.contentHeight - transcript.height)))
+        event.accepted = true
+    }
+
+    component ChoiceList: ListView {
+        id: choices
+        signal activated(int row)
+        clip: true
+        spacing: 4
+        boundsBehavior: Flickable.StopAtBounds
+        activeFocusOnTab: true
+        keyNavigationEnabled: true
+        keyNavigationWraps: false
+        Accessible.role: Accessible.List
+        ScrollBar.vertical: ScrollBar {
+            objectName: choices.objectName + "ScrollBar"
+            Accessible.name: choices.Accessible.name + qsTr("滚动条")
+        }
+        Keys.onPressed: event => {
+            if (event.modifiers !== Qt.NoModifier || count === 0)
+                return
+            switch (event.key) {
+            case Qt.Key_Return:
+            case Qt.Key_Enter:
+            case Qt.Key_Space:
+                if (currentIndex >= 0)
+                    activated(currentIndex)
+                break
+            case Qt.Key_Home: currentIndex = 0; break
+            case Qt.Key_End: currentIndex = count - 1; break
+            case Qt.Key_PageUp:
+            case Qt.Key_PageDown: {
+                const page = Math.max(1, Math.floor(height / (currentItem ? Math.max(1, currentItem.height) : 48)))
+                currentIndex = Math.max(0, Math.min(count - 1,
+                                                  currentIndex + (event.key === Qt.Key_PageUp ? -page : page)))
+                break
+            }
+            default: return
+            }
+            if (currentIndex >= 0)
+                positionViewAtIndex(currentIndex, ListView.Contain)
+            event.accepted = true
+        }
+    }
+
+    parent: Overlay.overlay
+    anchors.centerIn: parent
+    modal: true
+    focus: true
+    closePolicy: Popup.CloseOnEscape
+    title: qsTr("旧版聊天归档")
+    width: Math.min(1120, ownerWindow.width - 24)
+    height: Math.min(780, ownerWindow.height - 24)
+    padding: 12
+    onOpened: archive.refresh()
+
+    contentItem: ColumnLayout {
+        spacing: 8
+        Accessible.role: Accessible.Dialog
+        Accessible.name: dialog.title
+
+        Label {
+            Layout.fillWidth: true
+            text: qsTr("只读本机历史：工具、系统记录、待审批与差异仅显示文本，不执行、不授权、不重发。")
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            Button {
+                objectName: "importLegacyHistory"
+                text: qsTr("导入旧 chat.json")
+                Accessible.name: text
+                enabled: !dialog.archive.busy
+                onClicked: dialog.archive.chooseImport(dialog.ownerWindow)
+            }
+            Button {
+                objectName: "restoreLegacyHistory"
+                text: qsTr("恢复到新文件")
+                Accessible.name: text
+                Accessible.description: qsTr("恢复所选归档的原始字节；只能保存到新文件，不覆盖已有文件。")
+                enabled: !dialog.archive.busy && dialog.archive.archiveId.length > 0
+                onClicked: dialog.archive.chooseRestore(dialog.ownerWindow)
+            }
+            Button {
+                objectName: "refreshLegacyHistory"
+                text: qsTr("刷新归档")
+                Accessible.name: text
+                enabled: !dialog.archive.busy
+                onClicked: dialog.archive.refresh()
+            }
+            Item { Layout.fillWidth: true }
+        }
+
+        SplitView {
+            id: panes
+            objectName: "legacyHistoryPanes"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumHeight: 186
+            orientation: Qt.Horizontal
+
+            SplitView {
+                id: navigation
+                objectName: "legacyHistoryNavigation"
+                orientation: Qt.Vertical
+                SplitView.minimumWidth: 190
+                SplitView.preferredWidth: Math.min(290, panes.width * 0.32)
+                SplitView.maximumWidth: Math.max(190, panes.width - 280)
+
+                ColumnLayout {
+                    spacing: 4
+                    SplitView.minimumHeight: 80
+                    SplitView.preferredHeight: Math.max(100, navigation.height * 0.35)
+                    SplitView.maximumHeight: Math.max(80, navigation.height - 106)
+                    Label {
+                        text: qsTr("本机归档（%1）").arg(archives.count)
+                        font.bold: true
+                        textFormat: Text.PlainText
+                    }
+                    Frame {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        padding: 2
+                        contentItem: ChoiceList {
+                            id: archives
+                            objectName: "legacyHistoryArchives"
+                            Accessible.name: qsTr("本机归档列表")
+                            Accessible.description: qsTr("上下键选择；回车或空格打开归档。")
+                            enabled: !dialog.archive.busy
+                            model: dialog.archive.archives
+                            onActivated: row => dialog.archive.openArchive(dialog.archive.archives[row])
+                            delegate: ItemDelegate {
+                                id: archiveRow
+                                required property int index
+                                required property string modelData
+                                width: archives.width - archives.ScrollBar.vertical.width
+                                highlighted: modelData === dialog.archive.archiveId
+                                             || (archives.activeFocus && ListView.isCurrentItem)
+                                Accessible.name: qsTr("打开归档：%1").arg(modelData)
+                                Accessible.selected: modelData === dialog.archive.archiveId
+                                contentItem: Label {
+                                    text: archiveRow.modelData
+                                    textFormat: Text.PlainText
+                                    wrapMode: Text.WrapAnywhere
+                                    font.family: "monospace"
+                                    font.bold: archiveRow.modelData === dialog.archive.archiveId
+                                }
+                                onClicked: {
+                                    archives.currentIndex = index
+                                    archives.forceActiveFocus(Qt.MouseFocusReason)
+                                    archives.activated(index)
+                                }
+                            }
+                            Label {
+                                // Keep empty states in the viewport, not Flickable.contentItem.
+                                parent: archives
+                                anchors.fill: parent
+                                anchors.margins: 8
+                                visible: archives.count === 0
+                                text: dialog.archive.busy ? qsTr("正在处理本机归档…")
+                                      : dialog.archive.failed ? qsTr("尚无可显示的归档，请查看下方状态。")
+                                      : qsTr("暂无本机归档。请导入旧 chat.json。")
+                                textFormat: Text.PlainText
+                                wrapMode: Text.Wrap
+                            }
+                        }
+                    }
+                }
+
+                ColumnLayout {
+                    spacing: 4
+                    SplitView.minimumHeight: 100
+                    SplitView.fillHeight: true
+                    Label {
+                        text: qsTr("历史会话（%1）").arg(conversations.count)
+                        textFormat: Text.PlainText
+                        font.bold: true
+                    }
+                    Frame {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        padding: 2
+                        contentItem: ChoiceList {
+                            id: conversations
+                            objectName: "legacyHistoryConversations"
+                            Accessible.name: qsTr("Chat 与 Code 工作区历史会话")
+                            Accessible.description: qsTr("保留归档中的会话顺序；上下键选择，回车或空格查看。")
+                            enabled: !dialog.archive.busy
+                            model: dialog.archive.conversations
+                            onActivated: row => dialog.archive.selectConversation(row)
+                            delegate: ItemDelegate {
+                                id: conversationRow
+                                required property int index
+                                required property var modelData
+                                readonly property bool startsGroup: index === 0
+                                    || dialog.archive.conversations[index - 1].kind !== modelData.kind
+                                    || dialog.archive.conversations[index - 1].workspace !== modelData.workspace
+                                width: conversations.width - conversations.ScrollBar.vertical.width
+                                highlighted: index === dialog.archive.currentConversation
+                                             || (conversations.activeFocus && ListView.isCurrentItem)
+                                Accessible.name: dialog.conversationName(modelData)
+                                Accessible.description: qsTr("原始会话序号：%1；旧 ID：%2").arg(index + 1).arg(modelData.id)
+                                Accessible.selected: index === dialog.archive.currentConversation
+                                contentItem: ColumnLayout {
+                                    spacing: 4
+                                    Label {
+                                        Layout.fillWidth: true
+                                        visible: conversationRow.startsGroup
+                                        text: conversationRow.modelData.kind === "Code"
+                                              ? qsTr("Code：%1").arg(conversationRow.modelData.workspace) : "Chat"
+                                        textFormat: Text.PlainText
+                                        wrapMode: Text.WrapAnywhere
+                                        font.bold: true
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: conversationRow.modelData.title.length > 0
+                                              ? conversationRow.modelData.title : qsTr("（无标题）")
+                                        textFormat: Text.PlainText
+                                        wrapMode: Text.Wrap
+                                        font.bold: conversationRow.index === dialog.archive.currentConversation
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: qsTr("旧 ID：%1").arg(conversationRow.modelData.id)
+                                        textFormat: Text.PlainText
+                                        wrapMode: Text.WrapAnywhere
+                                    }
+                                }
+                                onClicked: {
+                                    conversations.currentIndex = index
+                                    conversations.forceActiveFocus(Qt.MouseFocusReason)
+                                    conversations.activated(index)
+                                }
+                            }
+                            Label {
+                                parent: conversations
+                                anchors.fill: parent
+                                anchors.margins: 8
+                                visible: conversations.count === 0
+                                text: dialog.archive.busy ? qsTr("正在处理本机归档…")
+                                      : dialog.archive.archiveId.length === 0 ? qsTr("请先打开一份归档。")
+                                      : dialog.archive.failed ? qsTr("没有可显示的会话，请查看下方状态。")
+                                      : qsTr("此归档没有 Chat 或 Code 会话。")
+                                textFormat: Text.PlainText
+                                wrapMode: Text.Wrap
+                            }
+                        }
+                    }
+                }
+            }
+
+            ColumnLayout {
+                spacing: 4
+                SplitView.minimumWidth: 280
+                SplitView.fillWidth: true
+                Label {
+                    objectName: "legacyHistoryConversationTitle"
+                    Layout.fillWidth: true
+                    text: dialog.selectedConversation ? qsTr("正在查看：%1").arg(dialog.conversationName(dialog.selectedConversation))
+                                                       : qsTr("历史消息")
+                    Accessible.name: text
+                    textFormat: Text.PlainText
+                    elide: Text.ElideMiddle
+                    font.bold: true
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("共 %1 条 · 按原始顺序 · 历史详情仅为文本").arg(transcript.count)
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                }
+                Frame {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    padding: 2
+                    contentItem: ListView {
+                        id: transcript
+                        objectName: "legacyHistoryTranscript"
+                        Accessible.role: Accessible.List
+                        Accessible.name: qsTr("历史消息列表（按原始顺序）")
+                        Accessible.description: qsTr("上下键滚动，Page Up / Page Down 翻页，Home / End 跳到开头或结尾。正文与详情均为只读文本。")
+                        model: dialog.archive.messages
+                        clip: true
+                        spacing: 8
+                        boundsBehavior: Flickable.StopAtBounds
+                        activeFocusOnTab: true
+                        keyNavigationEnabled: false
+                        onModelChanged: positionViewAtBeginning()
+                        Keys.onPressed: event => dialog.scrollMessages(event)
+                        ScrollBar.vertical: ScrollBar {
+                            objectName: "legacyHistoryTranscriptScrollBar"
+                            Accessible.name: qsTr("历史消息滚动条")
+                        }
+                        delegate: Pane {
+                            id: messageRow
+                            required property int index
+                            required property var modelData
+                            readonly property string messageName: qsTr("历史消息：%1：%2").arg(index + 1).arg(modelData.role)
+                            objectName: "legacyHistoryMessage" + (index + 1)
+                            width: transcript.width - transcript.ScrollBar.vertical.width
+                            padding: 8
+                            Accessible.role: Accessible.ListItem
+                            Accessible.name: messageName
+                            contentItem: ColumnLayout {
+                                spacing: 6
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: qsTr("%1 · %2").arg(messageRow.index + 1).arg(messageRow.modelData.role)
+                                    textFormat: Text.PlainText
+                                    wrapMode: Text.WrapAnywhere
+                                    font.bold: true
+                                }
+                                TextArea {
+                                    objectName: "legacyHistoryContent" + (messageRow.index + 1)
+                                    Layout.fillWidth: true
+                                    Accessible.name: qsTr("历史正文：%1：%2").arg(messageRow.index + 1).arg(messageRow.modelData.role)
+                                    text: messageRow.modelData.content
+                                    textFormat: TextEdit.PlainText
+                                    readOnly: true
+                                    selectByMouse: true
+                                    persistentSelection: true
+                                    activeFocusOnTab: false
+                                    wrapMode: TextEdit.Wrap
+                                    padding: 0
+                                    background: null
+                                    Keys.onPressed: event => dialog.scrollMessages(event)
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    visible: messageRow.modelData.details.length > 0
+                                    text: qsTr("历史详情（仅文本，不执行）")
+                                    textFormat: Text.PlainText
+                                    wrapMode: Text.Wrap
+                                }
+                                TextArea {
+                                    objectName: "legacyHistoryDetails" + (messageRow.index + 1)
+                                    Layout.fillWidth: true
+                                    visible: messageRow.modelData.details.length > 0
+                                    Accessible.name: qsTr("历史详情：%1").arg(messageRow.index + 1)
+                                    Accessible.description: qsTr("原始附加字段；工具、审批、差异和未知字段不会激活任何操作。")
+                                    text: messageRow.modelData.details
+                                    textFormat: TextEdit.PlainText
+                                    readOnly: true
+                                    selectByMouse: true
+                                    persistentSelection: true
+                                    activeFocusOnTab: false
+                                    wrapMode: TextEdit.Wrap
+                                    font.family: "monospace"
+                                    padding: 0
+                                    background: null
+                                    Keys.onPressed: event => dialog.scrollMessages(event)
+                                }
+                            }
+                        }
+                        Label {
+                            parent: transcript
+                            anchors.fill: parent
+                            anchors.margins: 12
+                            visible: transcript.count === 0
+                            text: dialog.archive.busy ? qsTr("正在处理本机归档…")
+                                  : dialog.archive.archiveId.length === 0 ? qsTr("打开归档后，在左侧选择 Chat 或 Code 工作区会话。")
+                                  : dialog.archive.currentConversation < 0 ? qsTr("请选择一个历史会话。")
+                                  : dialog.archive.failed ? qsTr("没有可显示的消息，请查看下方状态。")
+                                  : qsTr("此会话没有消息。")
+                            textFormat: Text.PlainText
+                            wrapMode: Text.Wrap
+                        }
+                    }
+                }
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            BusyIndicator {
+                running: dialog.archive.busy
+                visible: running
+                implicitWidth: 24
+                implicitHeight: 24
+                Accessible.name: qsTr("正在处理本机归档")
+            }
+            Label {
+                text: dialog.archive.busy ? qsTr("处理中") : dialog.archive.failed ? qsTr("操作失败") : qsTr("状态")
+                textFormat: Text.PlainText
+                font.bold: dialog.archive.failed
+            }
+            ScrollView {
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(56, Math.max(28, statusText.implicitHeight))
+                contentWidth: availableWidth
+                clip: true
+                TextArea {
+                    id: statusText
+                    objectName: "legacyHistoryStatus"
+                    Accessible.name: qsTr("旧版聊天归档状态")
+                    text: dialog.archive.status
+                    textFormat: TextEdit.PlainText
+                    readOnly: true
+                    selectByMouse: true
+                    wrapMode: TextEdit.Wrap
+                    padding: 2
+                    background: null
+                }
+            }
+        }
+    }
+
+    footer: DialogButtonBox {
+        Button {
+            objectName: "closeLegacyHistory"
+            text: qsTr("关闭归档")
+            Accessible.name: text
+            DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+        }
+        onRejected: dialog.close()
+    }
+}

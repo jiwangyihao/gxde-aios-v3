@@ -1,0 +1,83 @@
+#pragma once
+
+#include <QObject>
+#include <QPointer>
+#include <QVariantList>
+#include <gxde_platform/portal.h>
+#include <gxde_platform/theme.h>
+
+class PlatformBridge final : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(bool available READ available NOTIFY changed)
+    Q_PROPERTY(QString status READ status NOTIFY changed)
+    Q_PROPERTY(QVariantList windows READ windows NOTIFY windowsChanged)
+    Q_PROPERTY(bool gridRequiresDrag READ gridRequiresDrag CONSTANT)
+    Q_PROPERTY(bool gridActive READ gridActive NOTIFY gridChanged)
+    Q_PROPERTY(bool gridBusy READ gridBusy NOTIFY gridChanged)
+    Q_PROPERTY(QString gridStatus READ gridStatus NOTIFY gridChanged)
+    Q_PROPERTY(bool fullscreen READ fullscreen NOTIFY fullscreenChanged)
+    Q_PROPERTY(bool dark READ dark NOTIFY themeChanged)
+    Q_PROPERTY(QColor accent READ accent NOTIFY themeChanged)
+    Q_PROPERTY(bool chatBackdropActive READ chatBackdropActive NOTIFY chatBackdropChanged)
+    Q_PROPERTY(QString chatBackdropStatus READ chatBackdropStatus NOTIFY chatBackdropChanged)
+public:
+    explicit PlatformBridge(QObject *parent = nullptr);
+    ~PlatformBridge() override;
+    bool available() const { return m_available; }
+    QString status() const { return m_status; }
+    QVariantList windows() const { return m_windows; }
+    bool fullscreen() const { return m_fullscreen; }
+    bool gridRequiresDrag() const;
+    bool gridActive() const { return m_gridActive; }
+    bool gridBusy() const { return m_gridBusy; }
+    QString gridStatus() const { return m_gridStatus; }
+    bool dark() const { return m_theme->snapshot().dark; }
+    QColor accent() const { return m_theme->snapshot().accent; }
+    bool chatBackdropActive() const;
+    QString chatBackdropStatus() const;
+    Q_INVOKABLE void configureChatBackdrop(QWindow *window, bool wanted);
+    void startDaemonWindowCheck();
+    Q_INVOKABLE void refreshWindows();
+    Q_INVOKABLE bool beginWindowGrid(QWindow *portal);
+    Q_INVOKABLE bool selectGridWindow(const QString &sessionKey, const QString &id);
+    Q_INVOKABLE bool cancelWindowGrid();
+    Q_INVOKABLE bool showPortal(QWindow *window);
+    Q_INVOKABLE void hidePortal();
+    Q_INVOKABLE void releasePortal();
+    Q_INVOKABLE bool openExternal(const QUrl &url);
+    Q_INVOKABLE void copyText(const QString &text);
+signals:
+    void changed();
+    void windowsChanged();
+    void gridChanged();
+    void themeChanged();
+    void chatBackdropChanged();
+    void dragEntered();
+    void dragEnded();
+    void portalDismissed();
+    void fullscreenChanged(bool fullscreen);
+private:
+    struct WindowNavigation;
+    struct ChatBackdrop;
+    enum class GridOperation { Begin, Select, Cancel };
+    bool transitionGrid(GridOperation operation, QString id = {});
+    void detachGridWindow();
+    void setGridStatus(const QString &status);
+    void setWindows(QVariantList rows);
+    bool report(const gxde::platform::Status &result);
+    std::unique_ptr<gxde::platform::IDragWatcher> m_drag;
+    std::shared_ptr<WindowNavigation> m_navigation;
+    std::unique_ptr<gxde::platform::PlatformTheme> m_theme;
+    std::unique_ptr<ChatBackdrop> m_chatBackdrop;
+    std::unique_ptr<gxde::platform::IOverlayWindow> m_overlay;
+    QPointer<QWindow> m_window;
+    QVariantList m_windows;
+    QString m_status;
+    QString m_gridKey, m_gridStatus;
+    QPointer<QWindow> m_gridWindow;
+    QMetaObject::Connection m_gridVisibility, m_gridDestruction;
+    bool m_gridActive = false, m_gridBusy = false, m_cancelGridRequested = false;
+    bool m_available = false;
+    bool m_noticeOnUnsupportedNavigation = false;
+    bool m_fullscreen = false;
+};

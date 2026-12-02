@@ -1,0 +1,650 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import "ChatColors.js" as Colors
+
+Control {
+    id: root
+    required property var engine
+    required property var extensions
+    signal settingsRequested()
+    readonly property var session: engine.selectedSession
+    property var draftStates: Object.create(null)
+    property var currentDraft: scratchDraft
+    property bool initialized: false
+    property bool navigationVisible: width >= 820
+    property bool materialActive: false
+    property string dismissedConnectionError: ""
+    readonly property string connectionError: engine.error !== dismissedConnectionError ? engine.error : ""
+    property alias composer: composer
+    readonly property string pickerWorkspacePath: {
+        const id = session && session.workspaceId ? session.workspaceId : engine.selectedWorkspaceId
+        if (id) {
+            for (const workspace of engine.workspaces)
+                if (workspace.workspaceId === id) return workspace.path || ""
+        }
+        return ""
+    }
+    readonly property string welcomeDirectory: {
+        if (!pickerWorkspacePath) return ""
+        const parts = pickerWorkspacePath.split(/[\\/]+/).filter(part => part.length > 0)
+        return parts.length ? parts[parts.length - 1] : pickerWorkspacePath
+    }
+    property bool reduceMotion: false
+    property real pageProgress: 1
+    NumberAnimation {
+        id: pageEnter
+        target: root; property: "pageProgress"
+        from: 0; to: 1; duration: 220; easing.type: Easing.OutCubic
+    }
+    onReduceMotionChanged: {
+        if (initialized && reduceMotion) { pageEnter.stop(); pageProgress = 1 }
+    }
+    property bool preserveScratch: false
+    property int selectionRevision: 0
+    property var pendingDrops: []
+    property string dropMessage: ""
+    property string notificationMessage: ""
+
+    function expireNotifiedApproval(focusNotice) {
+        if (transcriptLoader.item)
+            transcriptLoader.item.clearNotifiedApproval()
+        notificationMessage = qsTr("此通知已过期：原审批已处理、已移除或连接已改变。未跳转到其他请求，也未提交任何决定。")
+        if (focusNotice)
+            notificationNotice.forceActiveFocus(Qt.OtherFocusReason)
+        return false
+    }
+    function openNotifiedApproval(sessionId, eventId, epoch) {
+        if (!initialized || !engine.connected || epoch !== engine.connectionEpoch)
+            return expireNotifiedApproval(true)
+        const target = engine.sessionForId(sessionId)
+        if (!target || !target.hasPendingApproval(eventId, epoch))
+            return expireNotifiedApproval(true)
+        // Notification navigation must not transfer the unsent scratch draft.
+        preserveScratch = true
+        try {
+            engine.selectSession(sessionId)
+            if (engine.selectedSession !== target)
+                return expireNotifiedApproval(true)
+            activateSession()
+            engine.selectedWorkspaceId = target.workspaceId
+        } finally {
+            preserveScratch = false
+        }
+        const view = transcriptLoader.item
+        if (!view || view.session !== target || !view.openNotifiedApproval(eventId, epoch))
+            return expireNotifiedApproval(true)
+        notificationMessage = ""
+        return true
+    }
+
+    function draftFor(target) {
+        const id = target.sessionId
+        let draft = draftStates[id]
+        if (!draft || draft.session !== target) {
+            if (draft)
+                draft.destroy()
+            draft = draftFactory.createObject(root, {session: target})
+            draftStates[id] = draft
+        }
+        return draft
+    }
+
+    function activateSession() {
+        if (!initialized)
+            return
+        if (!session) {
+            currentDraft = scratchDraft
+            return
+        }
+        const draft = draftFor(session)
+        if (!preserveScratch && (scratchDraft.text.length > 0 || scratchDraft.attachments.length > 0)) {
+            draft.append(scratchDraft.text, scratchDraft.attachments)
+            scratchDraft.text = ""
+            scratchDraft.attachments = []
+        }
+        currentDraft = draft
+    }
+    function compose(text, attachments) {
+        composer.insert(text || "", attachments || [])
+    }
+    function composeFor(target, text, items) {
+        if (!target || !engine.connected) return false
+        preserveScratch = true
+        try {
+            engine.selectSession(target.sessionId)
+            if (engine.selectedSession !== target) return false
+            activateSession()
+            if (currentDraft.session !== target) return false
+            // Append to that session's draft, not the old editor's selection/cursor.
+            currentDraft.append(text, items)
+            composer.editor.forceActiveFocus()
+            return true
+        } finally {
+            preserveScratch = false
+        }
+    }
+    function receiveDrop(target, items) {
+        if (!initialized || !engine.connected || !items.length) return false
+        if (target && engine.sessionForId(target.sessionId) !== target) return false
+        if (!target && !navigation.blankDropAllowed) return false
+        let text = ""
+        let attachments = []
+        for (const item of items) {
+            if (typeof item.text === "string" && (!item.mime || item.mime === "text/plain"))
+                text += item.text
+            else
+                attachments.push(item)
+        }
+        if (target) {
+            const accepted = composeFor(target, text, attachments)
+            if (accepted) dropMessage = ""
+            return accepted
+        }
+        const requestId = engine.createSession("", "", false)
+        if (!requestId) return false
+        // The source has transferred only a local copy. This request owns its
+        // payload until this exact response is placed or explicitly recovered.
+        pendingDrops = pendingDrops.concat([{requestId: requestId, epoch: engine.connectionEpoch,
+                                            selectionRevision: selectionRevision, text: text,
+                                            attachments: attachments, error: ""}])
+        dropMessage = ""
+        return true
+    }
+    function failDrop(requestId, message) {
+        pendingDrops = pendingDrops.map(entry => entry.requestId === requestId
+                                      ? Object.assign({}, entry, {error: message}) : entry)
+    }
+    function completeDrop(requestId, target) {
+        const entry = pendingDrops.find(value => value.requestId === requestId)
+        if (!entry || entry.error) return
+        if (!engine.connected || entry.epoch !== engine.connectionEpoch || !target
+            || engine.sessionForId(target.sessionId) !== target) {
+            failDrop(requestId, qsTr("创建结果的连接或目标已改变；图文仍在本机，不会投到其他会话。"))
+            return
+        }
+        const selectTarget = entry.selectionRevision === selectionRevision && navigation.blankDropAllowed
+        if (selectTarget) {
+            if (!composeFor(target, entry.text, entry.attachments)) {
+                failDrop(requestId, qsTr("新会话已不可用；图文仍在本机。"))
+                return
+            }
+        } else {
+            draftFor(target).append(entry.text, entry.attachments)
+            dropMessage = qsTr("图文已保存在新会话 %1 的草稿中，未改变当前会话，也未发送。").arg(target.title || target.sessionId)
+        }
+        pendingDrops = pendingDrops.filter(value => value.requestId !== requestId)
+    }
+    function restoreDrop(requestId) {
+        const entry = pendingDrops.find(value => value.requestId === requestId)
+        if (!entry || !entry.error || !session || engine.sessionForId(session.sessionId) !== session)
+            return false
+        if (!composeFor(session, entry.text, entry.attachments)) return false
+        pendingDrops = pendingDrops.filter(value => value.requestId !== requestId)
+        dropMessage = ""
+        return true
+    }
+    function openAction(action, values) {
+        actionDialog.action = action
+        actionDialog.values = values || ({})
+        primaryField.text = actionDialog.values.title || ""
+        pathField.text = actionDialog.values.cwd || ""
+        editField.text = actionDialog.values.text || ""
+        actionDialog.open()
+    }
+    function performAction() {
+        if (!actionDialog.canConfirm)
+            return
+        const value = actionDialog.values
+        switch (actionDialog.action) {
+        case "newSession": engine.createSession(value.workspaceId || "", pathField.text.trim()); break
+        case "renameSession": engine.renameSession(value.sessionId, primaryField.text.trim()); break
+        case "deleteSessions":
+            for (const id of value.sessionIds)
+                engine.deleteSession(id)
+            navigation.resetSelection()
+            break
+        case "newWorkspace": engine.createWorkspace(pathField.text.trim(), primaryField.text.trim()); break
+        case "renameWorkspace": engine.renameWorkspace(value.workspaceId, primaryField.text.trim()); break
+        case "deleteWorkspace": engine.deleteWorkspace(value.workspaceId); break
+        case "editMessage": value.session.editMessage(value.messageId, editField.text); break
+        case "retryMessage": value.session.retryMessage(value.messageId); break
+        case "editQueued": value.session.editQueued(value.itemId, editField.text); break
+        }
+        actionDialog.close()
+    }
+
+    onSessionChanged: {
+        ++selectionRevision
+        activateSession()
+        if (!initialized) return
+        if (session && visible && !reduceMotion) pageEnter.restart()
+        else { pageEnter.stop(); pageProgress = 1 }
+    }
+    Component.onCompleted: {
+        initialized = true
+        activateSession()
+    }
+    ChatDraft { id: scratchDraft }
+    Component { id: draftFactory; ChatDraft {} }
+    Connections {
+        target: root.engine
+        function onOperationFailed(sessionId, message) {
+            if (!sessionId) root.dismissedConnectionError = ""
+        }
+        function onSessionCreated(requestId, session) { root.completeDrop(requestId, session) }
+        function onSessionCreateFailed(requestId, message) { root.failDrop(requestId, message) }
+    }
+
+    // Keep the two tints disjoint: stacking a body fill behind the sidebar would
+    // defeat its independent opacity. With no granted material both fills are solid.
+    background: Item {
+        Rectangle {
+            anchors.fill: parent
+            anchors.leftMargin: navigation.visible && !root.mirrored ? navigation.width : 0
+            anchors.rightMargin: navigation.visible && root.mirrored ? navigation.width : 0
+            color: root.palette.window
+            opacity: root.materialActive ? 0.93 : 1
+        }
+    }
+    RowLayout {
+        anchors.fill: parent
+        spacing: 0
+        ChatNavigation {
+            id: navigation
+            objectName: "chatNavigation"
+            Layout.preferredWidth: Math.min(280, root.width * 0.4)
+            Layout.minimumWidth: 210
+            Layout.fillHeight: true
+            visible: root.navigationVisible
+            engine: root.engine
+            extensions: root.extensions
+            materialActive: root.materialActive
+            dropReceiver: (target, items) => root.receiveDrop(target, items)
+            onDropRejected: reason => root.dropMessage = reason
+            onNewSessionRequested: root.openAction("newSession", {workspaceId: root.engine.selectedWorkspaceId})
+            onRenameRequested: (sessionId, title) => root.openAction("renameSession", {sessionId: sessionId, title: title})
+            onDeleteRequested: sessionIds => root.openAction("deleteSessions", {sessionIds: sessionIds})
+            onWorkspaceRequested: (action, workspaceId, title) => {
+                root.openAction(action === "create" ? "newWorkspace" : action === "rename" ? "renameWorkspace" : "deleteWorkspace",
+                                {workspaceId: workspaceId, title: title})
+            }
+        }
+        Item {
+            id: pageArea
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.margins: root.width < 600 ? 8 : 16
+            ColumnLayout {
+                anchors { left: parent.left; right: parent.right; top: parent.top; bottom: composerSeat.top; bottomMargin: 10 }
+                spacing: 10
+                RowLayout {
+                    Layout.fillWidth: true
+                    ToolButton {
+                        text: root.navigationVisible ? qsTr("收起会话") : qsTr("会话列表")
+                        onClicked: root.navigationVisible = !root.navigationVisible
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+                        opacity: root.pageProgress
+                        transform: Translate { y: 8 * (1 - root.pageProgress) }
+                        Label {
+                            Layout.fillWidth: true
+                            text: root.session ? root.session.title || qsTr("未命名会话") : qsTr("Chat / Code 工作区")
+                            Accessible.name: root.session ? qsTr("当前会话：%1").arg(root.session.title || root.session.sessionId) : text
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
+                            font.pixelSize: 18
+                            font.bold: true
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            visible: !!root.session && root.session.cwd.length > 0
+                            text: root.session ? root.session.cwd : ""
+                            textFormat: Text.PlainText
+                            elide: Text.ElideMiddle
+                            opacity: 0.65
+                            Accessible.name: qsTr("主机工作目录")
+                        }
+                    }
+                    Label {
+                        text: root.engine.connected ? qsTr("已连接") : qsTr("未连接")
+                        opacity: 0.75
+                    }
+                    ToolButton {
+                        text: qsTr("新建")
+                        enabled: root.engine.connected
+                        onClicked: root.openAction("newSession", {workspaceId: root.engine.selectedWorkspaceId})
+                    }
+                    ToolButton { text: qsTr("设置"); onClicked: root.settingsRequested() }
+                }
+                ChatSessionInfo {
+                    Layout.fillWidth: true
+                    session: root.session
+                    account: root.engine.account
+                    onAccountingRequested: accounting.open()
+                }
+                Frame {
+                    Layout.fillWidth: true
+                    visible: !root.engine.connected || root.connectionError.length > 0
+                    padding: 10
+                    RowLayout {
+                        anchors.fill: parent
+                        Label {
+                            Layout.fillWidth: true
+                            text: root.connectionError || qsTr("连接主机后即可发送消息。现有草稿和附件不会自动发送。")
+                            textFormat: Text.PlainText
+                            wrapMode: Text.Wrap
+                        }
+                        Button { text: qsTr("刷新连接"); onClicked: root.engine.refresh() }
+                        ToolButton {
+                            visible: root.connectionError.length > 0
+                            text: "×"
+                            Accessible.name: qsTr("关闭错误提示")
+                            onClicked: root.dismissedConnectionError = root.engine.error
+                        }
+                    }
+                }
+                Frame {
+                    objectName: "approvalNotificationNotice"
+                    Layout.fillWidth: true
+                    visible: root.notificationMessage.length > 0
+                    implicitHeight: notificationContent.implicitHeight + topPadding + bottomPadding
+                    padding: 10
+                    RowLayout {
+                        id: notificationContent
+                        anchors.fill: parent
+                        Label {
+                            id: notificationNotice
+                            objectName: "approvalNotificationMessage"
+                            Layout.fillWidth: true
+                            text: root.notificationMessage
+                            textFormat: Text.PlainText
+                            wrapMode: Text.Wrap
+                            Accessible.name: text
+                            Keys.onPressed: event => {
+                                if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space)
+                                    event.accepted = true
+                            }
+                        }
+                        ToolButton {
+                            text: "×"
+                            Accessible.name: qsTr("关闭通知提示")
+                            onClicked: root.notificationMessage = ""
+                        }
+                    }
+                }
+                Frame {
+                    Layout.fillWidth: true
+                    visible: root.dropMessage.length > 0 || root.pendingDrops.length > 0
+                    implicitHeight: dropContent.implicitHeight + topPadding + bottomPadding
+                    padding: 10
+                    ColumnLayout {
+                        id: dropContent
+                        anchors.fill: parent
+                        Label {
+                            Layout.fillWidth: true
+                            visible: root.dropMessage.length > 0
+                            text: root.dropMessage
+                            textFormat: Text.PlainText
+                            wrapMode: Text.Wrap
+                            Accessible.name: text
+                        }
+                        Repeater {
+                            model: root.pendingDrops
+                            delegate: ColumnLayout {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: modelData.error
+                                          ? modelData.error + qsTr("\n图文保留在本机。请先检查会话列表，再明确恢复到选定会话；不会自动重试创建或发送。")
+                                          : qsTr("正在新建会话；图文仅复制到本机，尚未发送。")
+                                    textFormat: Text.PlainText
+                                    wrapMode: Text.Wrap
+                                    Accessible.name: text
+                                }
+                                Button {
+                                    objectName: "recoverDrop_" + modelData.requestId
+                                    visible: modelData.error.length > 0
+                                    enabled: !!root.session && root.engine.connected
+                                    text: qsTr("恢复到当前会话草稿")
+                                    onClicked: root.restoreDrop(modelData.requestId)
+                                }
+                            }
+                        }
+                    }
+                }
+                Loader {
+                    id: transcriptLoader
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    active: !!root.session
+                    visible: active
+                    opacity: root.pageProgress
+                    transform: Translate { y: 8 * (1 - root.pageProgress) }
+                    sourceComponent: ChatTranscript {
+                        session: root.session
+                        draft: root.currentDraft
+                        extensions: root.extensions
+                        onNotifiedApprovalExpired: root.expireNotifiedApproval(false)
+                        onEditRequested: (messageId, text) => root.openAction("editMessage", {session: root.session, messageId: messageId, text: text})
+                        onRetryRequested: messageId => root.openAction("retryMessage", {session: root.session, messageId: messageId})
+                        onForkRequested: seq => root.engine.forkSession(root.session.sessionId, seq)
+                        onLinkRequested: url => {
+                            linkField.text = url
+                            linkDialog.open()
+                        }
+                    }
+                }
+                Item {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    Layout.minimumHeight: welcomeStack.implicitHeight
+                    visible: !root.session
+                    ColumnLayout {
+                        id: welcomeStack
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: parent.bottom
+                        width: Math.min(parent.width, 560)
+                        spacing: root.height < 540 ? 6 : 12
+                        Image {
+                            visible: !root.welcomeDirectory
+                            Layout.alignment: Qt.AlignHCenter
+                            Layout.preferredWidth: root.height < 540 ? 32 : 48
+                            Layout.preferredHeight: Layout.preferredWidth
+                            sourceSize.width: 64; sourceSize.height: 64
+                            fillMode: Image.PreserveAspectFit
+                            source: "qrc:/app/icon.svg"
+                            Accessible.role: Accessible.Graphic
+                            Accessible.name: qsTr("GXDE AIOS 标识")
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: root.welcomeDirectory ? qsTr("Code · %1").arg(root.welcomeDirectory) : qsTr("有什么可以帮你？")
+                            textFormat: Text.PlainText
+                            Accessible.role: Accessible.Heading
+                            font.pixelSize: 22
+                            font.bold: true
+                            horizontalAlignment: Text.AlignHCenter
+                            wrapMode: Text.Wrap
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: root.welcomeDirectory ? qsTr("在此目录创建会话，或先写草稿。") : qsTr("先写草稿，或选择已有会话继续。")
+                            horizontalAlignment: Text.AlignHCenter
+                            wrapMode: Text.Wrap
+                            opacity: 0.7
+                        }
+                        Button {
+                            Layout.alignment: Qt.AlignHCenter
+                            text: root.engine.connected ? qsTr("新建会话") : qsTr("连接主机")
+                            highlighted: true
+                            onClicked: {
+                                if (root.engine.connected)
+                                    root.openAction("newSession", {workspaceId: root.engine.selectedWorkspaceId})
+                                else
+                                    root.settingsRequested()
+                            }
+                        }
+                    }
+                }
+                ChatQueue {
+                    Layout.fillWidth: true
+                    visible: !!root.session && root.session.queuedMessages.length > 0
+                    session: root.session
+                    onEditRequested: (itemId, text) => root.openAction("editQueued", {session: root.session, itemId: itemId, text: text})
+                }
+                Label {
+                    Layout.fillWidth: true
+                    visible: !!root.session && root.session.error.length > 0
+                    text: root.session ? root.session.error : ""
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    color: Colors.errorInk(root.palette)
+                }
+            }
+            Item {
+                id: composerSeat
+                // One editor throughout: animate the space below it, not its owner or its draft.
+                property real welcomeFraction: root.session ? 0 : 1
+                Behavior on welcomeFraction {
+                    enabled: root.initialized && !root.reduceMotion
+                    NumberAnimation { duration: 280; easing.type: Easing.OutCubic }
+                }
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                anchors.bottomMargin: Math.max(0, (pageArea.height - height - welcomeStack.implicitHeight) * 0.42) * welcomeFraction
+                height: composer.implicitHeight
+                ChatComposer {
+                    id: composer
+                    width: parent.width; height: implicitHeight
+                    workspacePath: root.pickerWorkspacePath
+                    session: root.session
+                    draft: root.currentDraft
+                    connected: root.engine.connected
+                    extensions: root.extensions
+                    onCreateRequested: root.openAction("newSession", {workspaceId: root.engine.selectedWorkspaceId})
+                }
+            }
+        }
+    }
+
+    ChatAccountingDialog { id: accounting; engine: root.engine; extensions: root.extensions; session: root.session }
+    Dialog {
+        id: actionDialog
+        property string action: ""
+        property var values: ({})
+        readonly property bool editingText: action === "editMessage" || action === "editQueued"
+        readonly property bool needsName: action === "renameSession" || action === "renameWorkspace" || action === "newWorkspace"
+        readonly property bool needsPath: action === "newSession" || action === "newWorkspace"
+        readonly property bool destructive: action === "deleteSessions" || action === "deleteWorkspace"
+        readonly property bool canConfirm: root.engine.connected
+                                          && (!needsName || action === "newWorkspace" || primaryField.text.trim().length > 0)
+                                          && (action !== "newWorkspace" || pathField.text.trim().length > 0)
+                                          && (!editingText || (values.session && values.session.ready && editField.text.trim().length > 0))
+                                          && (action !== "retryMessage" || (values.session && values.session.ready))
+        parent: Overlay.overlay
+        x: (parent.width - width) / 2
+        y: Math.max(12, (parent.height - height) / 2)
+        width: Math.min(580, root.width - 24)
+        modal: true
+        closePolicy: Popup.CloseOnEscape
+        title: action === "newSession" ? qsTr("新建 Chat / Code 会话")
+               : action === "renameSession" ? qsTr("重命名会话")
+               : action === "deleteSessions" ? qsTr("删除会话")
+               : action === "newWorkspace" ? qsTr("新建工作区")
+               : action === "renameWorkspace" ? qsTr("重命名工作区")
+               : action === "deleteWorkspace" ? qsTr("删除工作区")
+               : action === "editMessage" ? qsTr("编辑消息并创建分支")
+               : action === "retryMessage" ? qsTr("重新生成并创建分支") : qsTr("编辑排队消息")
+        contentItem: ColumnLayout {
+            spacing: 12
+            Label {
+                Layout.fillWidth: true
+                visible: actionDialog.destructive || actionDialog.action === "retryMessage" || actionDialog.action === "editMessage"
+                text: actionDialog.action === "deleteSessions" ? qsTr("将删除 %1 个会话。请确认不再需要其中的消息及草稿；此操作无法在此撤销。").arg((actionDialog.values.sessionIds || []).length)
+                      : actionDialog.action === "deleteWorkspace" ? qsTr("确定删除工作区“%1”？此操作无法在此撤销。").arg(actionDialog.values.title || "")
+                      : qsTr("主机将从这条消息之前创建分支，再提交新的请求。原会话历史会保留。")
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+            }
+            TextField {
+                id: primaryField
+                Layout.fillWidth: true
+                visible: actionDialog.needsName
+                placeholderText: actionDialog.action === "newWorkspace" ? qsTr("工作区名称（可留空）") : qsTr("名称")
+                selectByMouse: true
+                maximumLength: 512
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: actionDialog.needsPath
+                text: qsTr("填写运行 DSH 的主机上的目录，不是本机路径。")
+                wrapMode: Text.Wrap
+                opacity: 0.75
+            }
+            TextField {
+                id: pathField
+                Layout.fillWidth: true
+                visible: actionDialog.needsPath
+                placeholderText: actionDialog.action === "newSession" ? qsTr("主机工作目录（可留空）") : qsTr("主机工作区路径")
+                selectByMouse: true
+            }
+            ScrollView {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 220
+                visible: actionDialog.editingText
+                clip: true
+                TextArea {
+                    id: editField
+                    textFormat: TextEdit.PlainText
+                    wrapMode: TextEdit.Wrap
+                    selectByMouse: true
+                    Accessible.name: qsTr("编辑消息内容")
+                }
+            }
+        }
+        footer: DialogButtonBox {
+            Button {
+                text: qsTr("取消")
+                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+                onClicked: actionDialog.close()
+            }
+            Button {
+                text: actionDialog.destructive ? qsTr("确认删除") : qsTr("确认")
+                enabled: actionDialog.canConfirm
+                highlighted: !actionDialog.destructive
+                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+                onClicked: root.performAction()
+            }
+        }
+    }
+    Dialog {
+        id: linkDialog
+        parent: Overlay.overlay
+        x: (parent.width - width) / 2
+        y: (parent.height - height) / 2
+        width: Math.min(580, root.width - 24)
+        modal: true
+        title: qsTr("外部链接")
+        standardButtons: Dialog.Close
+        contentItem: ColumnLayout {
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("链接来自模型内容，尚未打开或加载。确认地址后可复制到浏览器。")
+                wrapMode: Text.Wrap
+            }
+            TextField {
+                id: linkField
+                Layout.fillWidth: true
+                readOnly: true
+                selectByMouse: true
+            }
+            Button {
+                text: qsTr("复制链接")
+                onClicked: { linkField.selectAll(); linkField.copy() }
+            }
+        }
+    }
+}

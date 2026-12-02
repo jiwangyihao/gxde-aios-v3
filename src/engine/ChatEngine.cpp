@@ -1,0 +1,976 @@
+#include "ChatEngine.h"
+
+#include <QCoreApplication>
+#include <QDateTime>
+#include <QLocale>
+#include <QRegularExpression>
+#include <QJsonDocument>
+#include <QJsonParseError>
+#include <QRandomGenerator>
+#include <QUuid>
+#include <algorithm>
+#include <utility>
+
+namespace {
+QString uuid() { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
+QJsonObject request(const QJsonObject &value) { return {{"request", value}}; }
+QString remoteError(const QJsonObject &error)
+{
+    const auto code = error.value("code").toString();
+    const auto message = error.value("message").toString();
+    return code.isEmpty() ? message : code + QStringLiteral(": ") + message;
+}
+bool transient(const QJsonObject &error)
+{
+    return error.value("code") == QStringLiteral("gateway/internal")
+        || error.value("details").toObject().value("retryable").toBool();
+}
+}
+
+ChatEngine::ChatEngine(DshTransport *transport, QObject *parent)
+    : QAbstractListModel(parent), m_transport(transport)
+{
+    Q_ASSERT(transport);
+    m_reconnect.setSingleShot(true);
+    m_handshake.setSingleShot(true);
+    m_reconcile.setSingleShot(true);
+    m_heartbeat.setInterval(10000);
+    m_pongTimeout.setSingleShot(true);
+    connect(&m_heartbeat, &QTimer::timeout, this, [this] {
+        if (m_connected && m_socket && !m_pongTimeout.isActive()) {
+            m_socket->ping(QByteArray::number(m_epoch));
+            m_pongTimeout.start(10000);
+        }
+    });
+    connect(&m_pongTimeout, &QTimer::timeout, this, [this] {
+        loseSocket(tr("Host heartbeat timed out; reconnecting without replaying requests."));
+    });
+    connect(&m_reconnect, &QTimer::timeout, this, &ChatEngine::connectHost);
+    connect(&m_handshake, &QTimer::timeout, this, [this] {
+        loseSocket(tr("Host did not complete the event-stream handshake."));
+    });
+    connect(&m_reconcile, &QTimer::timeout, this, [this] {
+        for (auto *session : std::as_const(m_order)) session->reconcileRequests();
+    });
+    connect(transport, &DshTransport::hostReset, this, &ChatEngine::resetHost);
+    connect(transport, &DshTransport::authReady, this, [this] {
+        m_retryAttempt = 0;
+        m_reconnect.stop();
+        if (m_socket) loseSocket({}, false);
+        connectHost();
+    });
+    connect(transport, &DshTransport::authenticatedChanged, this, [this] {
+        if (!m_transport->authenticated()) resetHost();
+    });
+    if (transport->authenticated()) QTimer::singleShot(0, this, &ChatEngine::connectHost);
+}
+
+ChatEngine::~ChatEngine()
+{
+    m_resetting = true;
+    if (m_socket) {
+        m_socket->disconnect(this);
+        m_socket->abort();
+    }
+}
+
+int ChatEngine::rowCount(const QModelIndex &parent) const
+{
+    return parent.isValid() ? 0 : int(m_order.size());
+}
+
+QHash<int, QByteArray> ChatEngine::roleNames() const
+{
+    return {{SessionIdRole, "sessionId"}, {TitleRole, "title"}, {WorkspaceIdRole, "workspaceId"},
+            {CwdRole, "cwd"}, {RunningRole, "running"}, {UnreadRole, "unread"},
+            {StatusRole, "status"}, {SessionRole, "session"}, {ArchivedRole, "archived"}};
+}
+
+QVariant ChatEngine::data(const QModelIndex &index, int role) const
+{
+    if (!index.isValid() || index.row() < 0 || index.row() >= m_order.size()) return {};
+    const auto *session = m_order.at(index.row());
+    switch (role) {
+    case SessionIdRole: return session->sessionId();
+    case TitleRole: return session->title();
+    case WorkspaceIdRole: return session->workspaceId();
+    case CwdRole: return session->cwd();
+    case RunningRole: return session->running();
+    case UnreadRole: return session->m_unread;
+    case StatusRole: return session->status();
+    case SessionRole: return QVariant::fromValue(const_cast<ChatSession *>(session));
+    case ArchivedRole: return session->m_archived;
+    default: return {};
+    }
+}
+
+void ChatEngine::setSelectedWorkspaceId(const QString &id)
+{
+    if (m_selectedWorkspace == id) return;
+    m_selectedWorkspace = id;
+    emit changed();
+}
+
+ChatSession *ChatEngine::ensureSession(const QString &id)
+{
+    if (id.isEmpty()) return nullptr;
+    if (auto *known = m_sessions.value(id)) return known;
+    auto *session = new ChatSession(id, this);
+    const int row = rowCount();
+    beginInsertRows({}, row, row);
+    m_sessions.insert(id, session);
+    m_order.append(session);
+    endInsertRows();
+    connect(session, &ChatSession::changed, this, [this, session] {
+        const int row = int(m_order.indexOf(session));
+        if (row >= 0) emit dataChanged(index(row), index(row));
+    });
+    return session;
+}
+
+void ChatEngine::removeSession(const QString &id)
+{
+    auto *session = m_sessions.value(id);
+    if (!session) return;
+    cancelStream(session->m_followId);
+    for (const auto &pending : std::as_const(session->m_requests)) cancelStream(pending.waitStream);
+    session->lost(tr("Session removed by host."));
+    session->recoverImagePrompts(tr("原会话已移除，模型处理结果无法确认；图文已保留，不会自动发送到其他会话"));
+    const int row = int(m_order.indexOf(session));
+    beginRemoveRows({}, row, row);
+    m_order.removeAt(row);
+    m_sessions.remove(id);
+    endRemoveRows();
+    if (m_selected == id) {
+        m_selected.clear();
+        emit selectedSessionChanged();
+    }
+    session->deleteLater();
+}
+
+void ChatEngine::selectSession(const QString &id)
+{
+    if (!id.isEmpty() && !m_sessions.contains(id)) {
+        fail(id, tr("The selected session is not in the host session list."));
+        return;
+    }
+    const bool different = m_selected != id;
+    if (different) clearWallet();
+    if (different && selectedSession()) {
+        selectedSession()->abandonPreparation();
+        selectedSession()->updateWaitClaims(false);
+    }
+    m_selected = id;
+    if (auto *session = selectedSession()) {
+        session->m_unread = false;
+        emit session->changed();
+        watch(session);
+        session->updateWaitClaims(true);
+    }
+    if (different) emit selectedSessionChanged();
+}
+
+void ChatEngine::connectHost()
+{
+    if (m_socket || m_resetting || !m_transport->authenticated()) return;
+    m_state = m_retryAttempt ? QStringLiteral("reconnecting") : QStringLiteral("connecting");
+    emit changed();
+    auto *socket = new QWebSocket(QString(), QWebSocketProtocol::VersionLatest, this);
+    m_socket = socket;
+    socket->setMaxAllowedIncomingMessageSize(64 * 1024 * 1024);
+    socket->setMaxAllowedIncomingFrameSize(64 * 1024 * 1024);
+    connect(socket, &QWebSocket::connected, this, [this, socket] {
+        if (m_socket != socket) return;
+        m_eventsId = uuid();
+        sendFrame({{"type", "open"}, {"streamId", m_eventsId}, {"endpoint", "$events"},
+                   {"payload", QJsonObject{{"args", QJsonObject{}}}}});
+    });
+    connect(socket, &QWebSocket::textMessageReceived, this, [this, socket](const QString &text) {
+        if (m_socket == socket) receiveFrame(text);
+    });
+    connect(socket, &QWebSocket::binaryMessageReceived, this, [this, socket](const QByteArray &) {
+        if (m_socket == socket) loseSocket(tr("Host sent a non-JSON mux frame."));
+    });
+    connect(socket, &QWebSocket::disconnected, this, [this, socket] {
+        if (m_socket == socket) loseSocket(tr("Connection interrupted; waiting for a fresh host snapshot."));
+    });
+    connect(socket, &QWebSocket::errorOccurred, this, [this, socket](QAbstractSocket::SocketError) {
+        if (m_socket == socket) loseSocket(socket->errorString());
+    });
+    connect(socket, &QWebSocket::pong, this, [this, socket](quint64, const QByteArray &payload) {
+        if (m_socket == socket && payload == QByteArray::number(m_epoch)) m_pongTimeout.stop();
+    });
+    m_handshake.start(15000);
+    socket->open(m_transport->socketRequest(QStringLiteral("/api/remote.mux")));
+}
+
+void ChatEngine::loseSocket(const QString &reason, bool retry)
+{
+    ++m_epoch;
+    m_connected = false;
+    m_declaredWindows.clear();
+    m_handshake.stop();
+    m_reconcile.stop();
+    m_heartbeat.stop();
+    m_pongTimeout.stop();
+    m_clientId.clear();
+    m_eventsId.clear();
+    m_streams.clear();
+    clearWallet();
+    if (m_socket) {
+        auto *socket = m_socket.data();
+        m_socket = nullptr;
+        socket->disconnect(this);
+        socket->abort();
+        socket->deleteLater();
+    }
+    for (auto *session : std::as_const(m_order)) session->lost(reason);
+    if (!reason.isEmpty()) m_error = reason;
+    if (retry && !m_resetting && m_transport->authenticated()) {
+        m_state = QStringLiteral("reconnecting");
+        const int cap = std::min(8000, 250 * (1 << std::min(m_retryAttempt++, 5)));
+        m_reconnect.start(cap / 2 + int(QRandomGenerator::global()->bounded(quint32(cap / 2 + 1))));
+    } else {
+        m_reconnect.stop();
+        m_state = QStringLiteral("disconnected");
+    }
+    emit changed();
+    const auto creates = std::exchange(m_creates, {});
+    for (const auto &id : creates)
+        emit sessionCreateFailed(id, tr("连接目标已改变或中断，无法确认新会话；图文仍在本机，不会自动重试。"));
+}
+
+void ChatEngine::resetHost()
+{
+    m_resetting = true;
+    loseSocket({}, false);
+    for (auto *session : std::as_const(m_order))
+        session->recoverImagePrompts(tr("连接目标已重置，模型处理结果无法确认；原图和文字已保留，不会自动重发"));
+    beginResetModel();
+    const auto old = m_order;
+    m_order.clear();
+    m_sessions.clear();
+    m_selected.clear();
+    m_selectedWorkspace.clear();
+    m_workspaces.clear();
+    m_models.clear();
+    m_account.clear();
+    m_archived.clear();
+    m_permissionCatalog.clear();
+    m_error.clear();
+    ++m_listRevision;
+    ++m_membershipRevision;
+    endResetModel();
+    for (auto *session : old) session->deleteLater();
+    m_resetting = false;
+    emit selectedSessionChanged();
+    emit changed();
+}
+
+void ChatEngine::sendFrame(const QJsonObject &frame)
+{
+    if (m_socket && m_socket->state() == QAbstractSocket::ConnectedState)
+        m_socket->sendTextMessage(QString::fromUtf8(QJsonDocument(frame).toJson(QJsonDocument::Compact)));
+}
+
+QString ChatEngine::openStream(const QString &endpoint, const QJsonObject &args,
+                               ChatSession *session, const QString &eventId)
+{
+    if (!m_connected) return {};
+    const QString id = uuid();
+    m_streams.insert(id, {endpoint, session, eventId});
+    sendFrame({{"type", "open"}, {"streamId", id}, {"endpoint", endpoint},
+               {"payload", QJsonObject{{"args", args}}}});
+    return id;
+}
+
+void ChatEngine::cancelStream(const QString &id)
+{
+    if (id.isEmpty() || !m_streams.remove(id)) return;
+    sendFrame({{"type", "cancel"}, {"streamId", id}});
+}
+
+void ChatEngine::receiveFrame(const QString &text)
+{
+    QJsonParseError parseError;
+    const auto document = QJsonDocument::fromJson(text.toUtf8(), &parseError);
+    if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
+        loseSocket(tr("Invalid JSON from the host mux."));
+        return;
+    }
+    const auto frame = document.object();
+    const QString id = frame.value("streamId").toString();
+    const QString type = frame.value("type").toString();
+    if (id.isEmpty() || (type != "item" && type != "end" && type != "error")) {
+        loseSocket(tr("Invalid host mux envelope."));
+        return;
+    }
+    if (id == m_eventsId) {
+        if (type != "item" || !frame.value("value").isObject()) {
+            loseSocket(type == "error" ? remoteError(frame.value("error").toObject())
+                                       : tr("Host event stream ended."));
+            return;
+        }
+        receiveHostEvent(frame.value("value").toObject());
+        return;
+    }
+    const auto it = m_streams.constFind(id);
+    if (it == m_streams.cend()) return; // Late frames of an explicitly retired stream.
+    const Stream stream = it.value();
+    if (id == m_walletWatch) {
+        if (type == "item" && frame.value("value").isObject()) walletAccountFrame(id, frame.value("value").toObject());
+        else { clearWallet(); setWallet({{"state", "unavailable"}}); }
+        return; // A wallet watch is tied to a user gesture; never reopen it automatically.
+    }
+    if (type == "item") {
+        if (!frame.value("value").isObject()) {
+            if (stream.session) stream.session->resync(tr("Invalid session stream item."));
+            else fail({}, tr("Invalid host control stream item."));
+            return;
+        }
+        const auto value = frame.value("value").toObject();
+        if (stream.endpoint == "session/follow" && stream.session && stream.session->m_followId == id)
+            stream.session->receive(value);
+        else if (stream.endpoint == "workspace/follow") workspaceFrame(value);
+        else if (stream.endpoint == "session/control") controlFrame(value);
+        else if (stream.endpoint == "userQuestions/attachWait" && stream.session)
+            stream.session->waitUpdate(stream.eventId, value);
+        return;
+    }
+    m_streams.remove(id);
+    const auto error = frame.value("error").toObject();
+    if (stream.endpoint == "session/follow" && stream.session) {
+        auto *session = stream.session.data();
+        if (session->m_followId != id) return;
+        if (type == "end" || transient(error)) {
+            session->resync(type == "end" ? tr("Session stream ended; resynchronizing.") : remoteError(error));
+        } else {
+            session->beginFollow();
+            session->fail(remoteError(error));
+        }
+    } else if (stream.endpoint == "userQuestions/attachWait" && stream.session) {
+        auto found = stream.session->m_requests.find(stream.eventId);
+        if (found != stream.session->m_requests.end()) {
+            found->waitStream.clear();
+            found->deadline = -1;
+            if (type == "error") stream.session->fail(remoteError(error));
+        }
+    } else if (type == "error") {
+        fail({}, remoteError(error));
+    } else {
+        const quint64 epoch = m_epoch;
+        QTimer::singleShot(500, this, [this, epoch, stream] {
+            if (m_connected && epoch == m_epoch) openStream(stream.endpoint, {});
+        });
+    }
+}
+
+void ChatEngine::receiveHostEvent(const QJsonObject &event)
+{
+    const QString type = event.value("type").toString();
+    if (!m_connected) {
+        if (type != "ready" || event.value("clientId").toString().isEmpty()) {
+            loseSocket(tr("The host event stream did not begin with ready."));
+            return;
+        }
+        m_clientId = event.value("clientId").toString();
+        ++m_epoch;
+        m_connected = true;
+        m_retryAttempt = 0;
+        m_error.clear();
+        m_state = QStringLiteral("connected");
+        m_handshake.stop();
+        m_heartbeat.start();
+        openStream(QStringLiteral("workspace/follow"), {});
+        openStream(QStringLiteral("session/control"), {});
+        for (auto *session : std::as_const(m_order)) {
+            session->m_projectionSeq.clear();
+            if (session->m_watched) reopen(session);
+        }
+        readSessions();
+        readCatalogs();
+        m_reconcile.start(3000);
+        emit changed();
+        emit hostReady(event.toVariantMap());
+        emit hostEvent(event.toVariantMap());
+        return;
+    }
+    if (type == "ready") {
+        loseSocket(tr("Unexpected second ready event on the same connection."));
+        return;
+    }
+    if (type == "waterfall") {
+        const QString name = event.value("event").toString();
+        if (name == "approval/request" || name == "user-questions/request") {
+            if (auto *session = ensureSession(event.value("agentId").toString())) {
+                const auto epoch = m_epoch;
+                if (session->addRequest(event, epoch)) {
+                    watch(session);
+                    if (name == "approval/request") {
+                        const auto eventId = event.value("eventId").toString();
+                        if (session->hasPendingApproval(eventId, epoch))
+                            emit approvalPending(session->sessionId(), eventId, epoch);
+                    }
+                }
+            }
+        }
+    } else if (type == "cancel") {
+        const QString id = event.value("eventId").toString();
+        for (auto *session : std::as_const(m_order)) session->resolveRequest(id);
+    } else if (type == "emit") {
+        const auto args = event.value("args").toArray();
+        const auto name = event.value("event").toString();
+        if (name == "api-session/added") {
+            ++m_membershipRevision;
+            const auto summary = args.at(0).toObject();
+            if (summary.value("origin") != QStringLiteral("subagent")) {
+                if (auto *session = ensureSession(summary.value("sessionId").toString())) {
+                    session->updateSummary(summary);
+                    reconcileWorkspaces();
+                    if (session->running()) watch(session);
+                }
+            }
+        } else if (name == "api-session/removed") {
+            ++m_membershipRevision;
+            removeSession(args.at(0).toString());
+        } else if (name == "api-session/status") {
+            if (auto *session = m_sessions.value(args.at(0).toString())) {
+                session->m_running = args.at(1).toBool();
+                emit session->changed();
+                if (session->running()) watch(session);
+            }
+        } else if (name == "api-session/activity") {
+            if (auto *session = m_sessions.value(args.at(0).toString())) {
+                session->m_unread = session->sessionId() != m_selected;
+                emit session->changed();
+            }
+        } else if (name == "api-session/error") {
+            fail(args.at(0).toString(), args.at(1).toString());
+        } else if (name == "credentials/reference-updated" || name == "settings/document-updated") {
+            readCatalogs();
+        }
+    }
+    emit hostEvent(event.toVariantMap());
+}
+
+void ChatEngine::watch(ChatSession *session)
+{
+    session->m_watched = true;
+    if (m_connected && session->m_followId.isEmpty()) reopen(session);
+}
+
+void ChatEngine::reopen(ChatSession *session)
+{
+    cancelStream(session->m_followId);
+    session->beginFollow();
+    if (!m_connected) return;
+    const QJsonObject address{{"kind", "session"}, {"sessionId", session->sessionId()}};
+    session->m_followId = openStream(QStringLiteral("session/follow"), request({
+        {"address", address}, {"assistantStream", true}, {"maxMessages", 500},
+        {"turnWindow", QJsonObject{{"minMessages", 50}, {"minTurns", 2}}}}), session);
+}
+
+void ChatEngine::call(const QString &endpoint, const QJsonObject &args, QObject *owner,
+                      DshTransport::Callback callback)
+{
+    const quint64 epoch = m_epoch;
+    m_transport->rpc(endpoint, args, owner, [this, epoch, callback = std::move(callback)](QJsonValue value, QString error) {
+        if (epoch == m_epoch && m_connected) callback(std::move(value), std::move(error));
+    });
+}
+
+void ChatEngine::setWallet(QVariantMap value)
+{
+    if (value == m_wallet) return;
+    m_wallet = std::move(value);
+    emit walletChanged();
+}
+
+void ChatEngine::clearWallet()
+{
+    cancelStream(std::exchange(m_walletWatch, QString{}));
+    m_walletHasBaseline = false;
+    setWallet({});
+}
+
+void ChatEngine::queryWallet()
+{
+    if (!m_connected || m_wallet.value("state") == QStringLiteral("loading")) return;
+    clearWallet();
+    m_walletWatch = openStream(QStringLiteral("account/watch"), {});
+    setWallet({{"state", "loading"}});
+}
+
+void ChatEngine::walletAccountFrame(const QString &id, const QJsonObject &state)
+{
+    const auto status = state.value("status").toString();
+    if (m_walletHasBaseline || status != "credential-stored") {
+        // The account can change without changing the session ID or Host URL.
+        clearWallet();
+        if (status == "signed-out") setWallet({{"state", "signed-out"}});
+        else if (status != "credential-stored") setWallet({{"state", "unavailable"}});
+        return;
+    }
+    m_walletHasBaseline = true;
+    const QJsonObject client{{"version", QCoreApplication::applicationVersion()}, {"locale", QLocale().bcp47Name()},
+                             {"timezoneOffsetSeconds", QDateTime::currentDateTime().offsetFromUtc()}};
+    call(QStringLiteral("account/getBalance"), {{"client", client}}, this, [this, id](QJsonValue value, const QString &error) {
+        if (id != m_walletWatch) return;
+        const auto reply = value.toObject();
+        QVariantMap snapshot{{"state", "ready"}, {"checkedAt", QDateTime::currentMSecsSinceEpoch()}};
+        bool valid = error.isEmpty() && reply.value("status").toString() == "ready";
+        for (const auto &key : {QStringLiteral("value"), QStringLiteral("bonusWallets")}) {
+            const auto rows = reply.value(key);
+            if (!valid || !rows.isArray()) { valid = false; break; }
+            QVariantList wallets;
+            for (const auto &row : rows.toArray()) {
+                const auto item = row.toObject();
+                const auto unit = item.value("currency").toString(), balance = item.value("balance").toString();
+                // This stock wallet exposes decimal strings, not binary floats.
+                static const QRegularExpression decimal(QStringLiteral(R"(\A-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?\z)"));
+                if ((unit != "CNY" && unit != "USD") || !decimal.match(balance).hasMatch()) { valid = false; break; }
+                wallets.append(QVariantMap{{"currency", unit}, {"balance", balance}});
+            }
+            snapshot.insert(key == "value" ? QStringLiteral("normal") : QStringLiteral("bonus"), wallets);
+        }
+        setWallet(valid ? std::move(snapshot) : QVariantMap{{"state", "unavailable"}});
+    });
+}
+
+bool ChatEngine::requireConnection(const QString &sessionId)
+{
+    if (m_connected) return true;
+    fail(sessionId, tr("Connect to the host and wait for synchronization first."));
+    return false;
+}
+
+void ChatEngine::fail(const QString &sessionId, const QString &message)
+{
+    if (auto *session = m_sessions.value(sessionId)) {
+        session->m_error = message;
+        emit session->changed();
+    } else {
+        m_error = message;
+        emit changed();
+    }
+    emit operationFailed(sessionId, message);
+}
+
+void ChatEngine::refresh()
+{
+    if (!m_connected) {
+        m_reconnect.stop();
+        if (m_socket) loseSocket({}, false);
+        connectHost();
+        return;
+    }
+    for (auto *session : std::as_const(m_order)) {
+        for (const auto &pending : std::as_const(session->m_requests)) {
+            if (pending.card.value(QStringLiteral("state")) == QStringLiteral("stale")) {
+                loseSocket({}, false);
+                connectHost();
+                return;
+            }
+        }
+    }
+    readSessions();
+    readCatalogs();
+    const auto streams = m_streams;
+    for (auto it = streams.cbegin(); it != streams.cend(); ++it) {
+        if (it->endpoint == "workspace/follow" || it->endpoint == "session/control") cancelStream(it.key());
+    }
+    openStream(QStringLiteral("workspace/follow"), {});
+    openStream(QStringLiteral("session/control"), {});
+    for (auto *session : std::as_const(m_order)) {
+        if (session->m_watched) {
+            session->m_followFailures = 0;
+            reopen(session);
+        }
+    }
+}
+
+void ChatEngine::readSessions()
+{
+    const quint64 requestId = ++m_listRevision;
+    const quint64 membership = m_membershipRevision;
+    const quint64 epoch = m_epoch;
+    call(QStringLiteral("session/list"), {{"_request", QJsonObject{}}}, this,
+         [this, requestId, membership, epoch](QJsonValue value, const QString &error) {
+        if (requestId != m_listRevision) return;
+        if (!error.isEmpty()) { fail({}, error); return; }
+        if (!value.toObject().value("items").isArray()) { fail({}, tr("Host returned an invalid session list.")); return; }
+        if (membership != m_membershipRevision) { readSessions(); return; }
+        QSet<QString> seen;
+        for (const auto &item : value.toObject().value("items").toArray()) {
+            const auto summary = item.toObject();
+            if (summary.value("origin") == QStringLiteral("subagent")) continue;
+            if (auto *session = ensureSession(summary.value("sessionId").toString())) {
+                seen.insert(session->sessionId());
+                session->updateSummary(summary);
+                if (session->running()) watch(session);
+            }
+        }
+        const auto ids = m_sessions.keys();
+        for (const auto &id : ids) if (!seen.contains(id)) removeSession(id);
+        reconcileWorkspaces();
+        if (!m_connected || epoch != m_epoch || requestId != m_listRevision || membership != m_membershipRevision) return;
+        emit sessionInventoryReady(epoch);
+        if (!m_connected || epoch != m_epoch || requestId != m_listRevision || membership != m_membershipRevision) return;
+        if (m_selected.isEmpty()) {
+            for (auto *session : std::as_const(m_order)) {
+                if (!session->m_archived) { selectSession(session->sessionId()); break; }
+            }
+        }
+    });
+}
+
+void ChatEngine::setDeclaredWindows(WindowsByModel windows)
+{
+    if (m_declaredWindows == windows) return;
+    m_declaredWindows = std::move(windows);
+    for (auto *session : std::as_const(m_order)) emit session->changed();
+}
+
+void ChatEngine::readDeclaredWindows()
+{
+    const auto generation = ++m_windowRevision;
+    setDeclaredWindows({}); // Old metadata cannot qualify a new configuration or Host.
+    call(QStringLiteral("llm/listConfigurableProviders"), {}, this, [this, generation](QJsonValue value, const QString &error) {
+        if (generation != m_windowRevision || !error.isEmpty() || !value.isArray()) return;
+        const auto routes = value.toArray();
+        if (routes.isEmpty()) return;
+        call(QStringLiteral("settings/describe"), {}, this, [this, generation, routes](QJsonValue description, const QString &err) {
+            if (generation != m_windowRevision || !err.isEmpty()) return;
+            QHash<QString, QJsonValue> sections;
+            for (const auto &item : description.toObject().value("namespaces").toArray()) {
+                const auto ns = item.toObject();
+                sections.insert(ns.value("ns").toString(), ns.value("value"));
+            }
+            WindowsByModel windows;
+            for (const auto &entry : routes) {
+                const auto route = entry.toObject();
+                const auto provider = route.value("provider").toString();
+                if (provider.isEmpty() || !route.value("settingsPath").isArray()) continue;
+                auto value = sections.value(route.value("settingsNs").toString());
+                for (const auto &part : route.value("settingsPath").toArray()) value = value.toObject().value(part.toString());
+                const auto profile = value.toObject();
+                const auto remember = [&](const QString &model, const QJsonObject &declaration) {
+                    const auto limit = declaration.value("contextWindow").toInteger(-1);
+                    if (!model.isEmpty() && limit > 0 && limit <= 9007199254740991LL)
+                        windows.insert({provider, model}, limit);
+                };
+                // Explicit per-model fields only. defaultContextWindow and maxTokens
+                // are execution defaults/output budgets, not declarations for this model.
+                const auto models = profile.value("models").toArray();
+                if (!models.isEmpty()) {
+                    for (const auto &item : models) {
+                        const auto model = item.toObject();
+                        remember(model.value("id").toString(), model);
+                    }
+                } else {
+                    const auto overrides = profile.value("modelOverrides").toObject();
+                    for (auto it = overrides.constBegin(); it != overrides.constEnd(); ++it)
+                        remember(it.key(), it.value().toObject());
+                }
+            }
+            setDeclaredWindows(std::move(windows));
+        });
+    });
+}
+
+void ChatEngine::readCatalogs()
+{
+    readDeclaredWindows();
+    call(QStringLiteral("session/modelCatalog"), {}, this, [this](QJsonValue value, const QString &error) {
+        if (!error.isEmpty()) { fail({}, error); return; }
+        QVariantList models;
+        for (const auto &groupValue : value.toObject().value("groups").toArray()) {
+            const auto group = groupValue.toObject();
+            for (const auto &modelValue : group.value("models").toArray()) {
+                auto model = modelValue.toObject().toVariantMap();
+                model.insert(QStringLiteral("provider"), group.value("id").toString());
+                model.insert(QStringLiteral("providerName"), group.value("name").toString());
+                models.append(model);
+            }
+        }
+        m_models = models;
+        for (auto *session : std::as_const(m_order)) {
+            if (!session->m_sendId.isEmpty() && !session->m_sendSubmitted) session->checkSendTarget(session->m_sendId);
+            emit session->changed();
+        }
+    });
+    call(QStringLiteral("permissionPresets/catalog"), {}, this, [this](QJsonValue value, const QString &error) {
+        if (!error.isEmpty()) { fail({}, error); return; }
+        m_permissionCatalog = value.toObject().toVariantMap();
+        for (auto *session : std::as_const(m_order)) emit session->changed();
+    });
+    call(QStringLiteral("credentials/describe"), {{"refs", QJsonArray{"DEEPSEEK_API_KEY"}}}, this,
+         [this](QJsonValue value, const QString &error) {
+        if (!error.isEmpty()) { fail({}, error); return; }
+        m_account = value.toObject().toVariantMap();
+        emit changed();
+    });
+}
+
+void ChatEngine::workspaceFrame(const QJsonObject &frame)
+{
+    const QString type = frame.value("type").toString();
+    if (type == "baseline" || type == "replace") {
+        const auto value = frame.value("value").toObject();
+        m_workspaces = value.value("items").toArray().toVariantList();
+        m_archived.clear();
+        for (const auto &id : value.value("archivedSessionIds").toArray()) m_archived.insert(id.toString());
+    } else if (type == "upsert") {
+        const auto workspace = frame.value("workspace").toObject().toVariantMap();
+        const QString id = workspace.value(QStringLiteral("workspaceId")).toString();
+        if (id.isEmpty()) return;
+        auto it = std::find_if(m_workspaces.begin(), m_workspaces.end(), [&id](const QVariant &entry) {
+            return entry.toMap().value(QStringLiteral("workspaceId")).toString() == id;
+        });
+        if (it == m_workspaces.end()) m_workspaces.prepend(workspace); else *it = workspace;
+    } else if (type == "remove") {
+        const auto id = frame.value("workspaceId").toString();
+        m_workspaces.removeIf([&id](const QVariant &entry) {
+            return entry.toMap().value(QStringLiteral("workspaceId")).toString() == id;
+        });
+        if (m_selectedWorkspace == id) m_selectedWorkspace.clear();
+    } else if (type == "order") {
+        QVariantList ordered;
+        for (const auto &id : frame.value("workspaceIds").toArray()) {
+            for (const auto &workspace : std::as_const(m_workspaces)) {
+                if (workspace.toMap().value(QStringLiteral("workspaceId")).toString() == id.toString()) {
+                    ordered.append(workspace);
+                    break;
+                }
+            }
+        }
+        m_workspaces = ordered;
+    } else if (type == "archived") {
+        m_archived.clear();
+        for (const auto &id : frame.value("archivedSessionIds").toArray()) m_archived.insert(id.toString());
+    } else return;
+    reconcileWorkspaces();
+    emit changed();
+}
+
+void ChatEngine::reconcileWorkspaces()
+{
+    QHash<QString, QString> memberships;
+    for (const auto &entry : std::as_const(m_workspaces)) {
+        const auto workspace = entry.toMap();
+        const auto id = workspace.value(QStringLiteral("workspaceId")).toString();
+        for (const auto &sessionId : workspace.value(QStringLiteral("sessionIds")).toList())
+            memberships.insert(sessionId.toString(), id);
+    }
+    for (auto *session : std::as_const(m_order)) {
+        const auto workspace = memberships.value(session->sessionId());
+        const bool archived = m_archived.contains(session->sessionId());
+        if (session->m_workspace != workspace || session->m_archived != archived) {
+            session->m_workspace = workspace;
+            session->m_archived = archived;
+            emit session->changed();
+        }
+    }
+}
+
+void ChatEngine::controlFrame(const QJsonObject &frame)
+{
+    if (frame.value("type") == QStringLiteral("baseline")) {
+        const auto projections = frame.value("value").toObject().value("projections").toObject();
+        for (auto it = projections.constBegin(); it != projections.constEnd(); ++it)
+            if (auto *session = m_sessions.value(it.key())) session->applyProjections(it.value().toObject(), true);
+        return;
+    }
+    auto *session = m_sessions.value(frame.value("sessionId").toString());
+    if (!session) return;
+    const int seq = frame.value("seq").toInt(-1);
+    if (frame.value("changes").isArray()) {
+        for (const auto &change : frame.value("changes").toArray()) {
+            const auto entry = change.toObject();
+            session->applyProjection(entry.value("key").toString(), entry.value("val"), seq);
+        }
+    } else session->applyProjection(frame.value("key").toString(), frame.value("value"), seq);
+}
+
+QString ChatEngine::createSession(const QString &workspaceId, const QString &cwd, bool selectCreated)
+{
+    if (!requireConnection()) return {};
+    QJsonObject args;
+    if (!workspaceId.isEmpty()) args.insert("workspaceId", workspaceId);
+    else if (!cwd.isEmpty()) args.insert("cwd", cwd);
+    const QString operation = uuid();
+    m_creates.insert(operation);
+    // Register the operation with the caller before even a synchronous local
+    // transport refusal can complete it. A retired operation is never replayed.
+    QTimer::singleShot(0, this, [this, operation, args, selectCreated] {
+        if (!m_creates.contains(operation)) return;
+        call(QStringLiteral("session/create"), request(args), this,
+             [this, operation, selectCreated](QJsonValue value, QString error) {
+            if (!m_creates.remove(operation)) return;
+            const auto id = value.toObject().value("sessionId").toString();
+            if (error.isEmpty() && id.isEmpty()) error = tr("Host did not return the created session ID.");
+            if (!error.isEmpty()) {
+                fail({}, error);
+                emit sessionCreateFailed(operation, error);
+                return;
+            }
+            ++m_membershipRevision;
+            auto *session = ensureSession(id);
+            if (selectCreated) selectSession(id);
+            emit sessionCreated(operation, session);
+            readSessions();
+        });
+    });
+    return operation;
+}
+
+void ChatEngine::renameSession(const QString &id, const QString &title)
+{
+    if (!requireConnection(id) || !m_sessions.contains(id)) return;
+    if (title.trimmed().isEmpty()) { fail(id, tr("A session title cannot be blank.")); return; }
+    call(QStringLiteral("session/rename"), request({{"sessionId", id}, {"title", title}}), this,
+         [this, id](QJsonValue value, const QString &error) {
+        if (!error.isEmpty()) { fail(id, error); return; }
+        if (auto *session = m_sessions.value(id)) {
+            const auto result = value.toObject();
+            session->applyProjection(QStringLiteral("title"), result.value("title"), result.value("seq").toInt(session->m_cursor));
+        }
+    });
+}
+
+void ChatEngine::forkSession(const QString &id, int atSeq)
+{
+    if (!requireConnection(id) || !m_sessions.contains(id)) return;
+    QJsonObject args{{"sessionId", id}};
+    if (atSeq >= 0) args.insert("atSeq", atSeq);
+    call(QStringLiteral("session/fork"), request(args), this, [this, id](QJsonValue value, const QString &error) {
+        if (!error.isEmpty()) { fail(id, error); return; }
+        const auto childId = value.toObject().value("sessionId").toString();
+        if (childId.isEmpty()) { fail(id, tr("Host did not return the forked session ID.")); return; }
+        ++m_membershipRevision;
+        ensureSession(childId);
+        selectSession(childId);
+        readSessions();
+    });
+}
+
+void ChatEngine::deleteSession(const QString &id)
+{
+    if (!requireConnection(id) || !m_sessions.contains(id)) return;
+    const auto epoch = m_epoch;
+    m_transport->json("GET", QUrl(QStringLiteral("/dsh-go/v1/sessions/deletion")), {}, this,
+                     [this, id, epoch](QJsonValue value, const QString &error) {
+        if (epoch != m_epoch || !m_connected || !m_sessions.contains(id)) return;
+        const auto capability = value.toObject();
+        if (!error.isEmpty() || capability.value("version").toInt() != 1 || !capability.value("supported").toBool()) {
+            fail(id, error.isEmpty() ? tr("This host does not support permanent session deletion.") : error);
+            return;
+        }
+        m_transport->json("POST", QUrl(QStringLiteral("/dsh-go/v1/sessions/delete")), {{"sessionId", id}}, this,
+                         [this, id, epoch](QJsonValue result, const QString &failure) {
+            if (epoch != m_epoch || !m_connected) return;
+            if (!failure.isEmpty()) { fail(id, failure); return; }
+            const auto confirmation = result.toObject();
+            if (!confirmation.value("deleted").toBool() || confirmation.value("sessionId").toString() != id) {
+                fail(id, tr("Host did not confirm deletion; refresh before trying again."));
+                return;
+            }
+            ++m_membershipRevision;
+            removeSession(id);
+            readSessions();
+        });
+    });
+}
+
+void ChatEngine::createWorkspace(const QString &path, const QString &title)
+{
+    if (!requireConnection()) return;
+    if (path.trimmed().isEmpty()) { fail({}, tr("Choose a directory on the host.")); return; }
+    call(QStringLiteral("workspace/create"), request({{"path", path}}), this,
+         [this, title](QJsonValue value, const QString &error) {
+        if (!error.isEmpty()) { fail({}, error); return; }
+        const auto workspace = value.toObject().value("workspace").toObject();
+        const auto id = workspace.value("workspaceId").toString();
+        if (id.isEmpty()) { fail({}, tr("Host did not return the created workspace.")); return; }
+        workspaceFrame({{"type", "upsert"}, {"workspace", workspace}});
+        setSelectedWorkspaceId(id);
+        if (!title.trimmed().isEmpty() && title != workspace.value("title").toString()) renameWorkspace(id, title);
+    });
+}
+
+void ChatEngine::renameWorkspace(const QString &id, const QString &title)
+{
+    if (!requireConnection()) return;
+    if (title.trimmed().isEmpty()) { fail({}, tr("A workspace title cannot be blank.")); return; }
+    call(QStringLiteral("workspace/rename"), request({{"workspaceId", id}, {"title", title}}), this,
+         [this](QJsonValue value, const QString &error) {
+        if (!error.isEmpty()) { fail({}, error); return; }
+        const auto workspace = value.toObject().value("workspace").toObject();
+        if (!workspace.value("workspaceId").toString().isEmpty()) workspaceFrame({{"type", "upsert"}, {"workspace", workspace}});
+    });
+}
+
+void ChatEngine::deleteWorkspace(const QString &id)
+{
+    if (!requireConnection()) return;
+    call(QStringLiteral("workspace/delete"), request({{"workspaceId", id}}), this,
+         [this, id](QJsonValue, const QString &error) {
+        if (!error.isEmpty()) { fail({}, error); return; }
+        workspaceFrame({{"type", "remove"}, {"workspaceId", id}});
+    });
+}
+
+void ChatEngine::forkAndSend(ChatSession *source, int atSeq, const QJsonArray &content)
+{
+    const QString sourceId = source->sessionId();
+    const QString operation = source->m_branchId;
+    call(QStringLiteral("session/fork"), request({{"sessionId", sourceId}, {"atSeq", atSeq}}), source,
+         [this, source, sourceId, content, operation](QJsonValue value, const QString &error) {
+        if (source->m_branchId != operation) return;
+        source->m_branchId.clear();
+        emit source->changed();
+        if (!error.isEmpty()) { fail(sourceId, error); return; }
+        const QString id = value.toObject().value("sessionId").toString();
+        auto *child = ensureSession(id);
+        if (!child) { fail(sourceId, tr("Host did not return the branch session ID.")); return; }
+        ++m_membershipRevision;
+        selectSession(id);
+        const QString requestId = uuid();
+        child->m_sendId = requestId;
+        call(QStringLiteral("session/projections"), request({{"sessionId", id}}), child,
+             [this, child, content, requestId](QJsonValue projections, const QString &failure) {
+            if (child->m_sendId != requestId) return;
+            if (!failure.isEmpty()) { child->finishSend(requestId, failure); return; }
+            if (!projections.toObject().value("values").toObject().value("inbox").isObject()) {
+                child->finishSend(requestId, tr("Cannot verify the fork inbox; no replacement prompt was sent."));
+                return;
+            }
+            child->applyProjections(projections.toObject());
+            const auto inbox = projections.toObject().value("values").toObject().value("inbox").toObject();
+            QJsonArray queued = inbox.value("next-turn").toArray();
+            for (const auto &item : inbox.value("next-step").toArray()) queued.append(item);
+            cleanFork(child, queued, 0, content, requestId);
+        });
+        readSessions();
+    });
+}
+
+void ChatEngine::cleanFork(ChatSession *child, QJsonArray queued, int index, const QJsonArray &content,
+                           const QString &requestId)
+{
+    if (requestId.isEmpty() || child->m_sendId != requestId) return;
+    if (index == queued.size()) {
+        emit child->changed();
+        child->sendContent(content, requestId);
+        return;
+    }
+    const auto id = queued.at(index).toObject().value("id").toString();
+    if (id.isEmpty()) { child->finishSend(requestId, tr("Cannot identify an inherited queued prompt; replacement was not sent.")); return; }
+    call(QStringLiteral("session/updateQueue"), request({{"sessionId", child->sessionId()}, {"itemId", id},
+         {"action", QJsonObject{{"kind", "remove"}}}}), child,
+         [this, child, queued, index, content, requestId](QJsonValue, const QString &error) {
+        if (child->m_sendId != requestId) return;
+        if (!error.isEmpty()) { child->finishSend(requestId, error); return; }
+        cleanFork(child, queued, index + 1, content, requestId);
+    });
+}

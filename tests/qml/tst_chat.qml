@@ -1,0 +1,462 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import QtTest
+import "../../qml" as Chat
+
+TestCase {
+    id: testCase
+    name: "ChatWorkspaceBehavior"
+    when: windowShown
+    visible: true
+    width: 1120
+    height: 820
+    property var visualFixtures: []
+
+    function init() {
+        failOnWarning(/TypeError: Cannot read property '[^']+' of null/)
+    }
+
+    function createView(component, properties) {
+        const view = createTemporaryObject(component, testCase, properties)
+        if (view)
+            visualFixtures.push(view)
+        return view
+    }
+
+    function cleanup() {
+        // Quick Test destroys temporary objects in creation order. Views must
+        // release their bindings before the engines, sessions and drafts.
+        for (let i = visualFixtures.length - 1; i >= 0; --i)
+            visualFixtures[i].destroy()
+        visualFixtures = []
+        wait(0)
+    }
+
+    QtObject {
+        id: noExtensions
+        property int revision: 0
+        function entriesForSlot(slot, sessionId, messageId) { return [] }
+        function watchSlot(slot, sessionId, messageId) { return "test-watch" }
+        function unwatchSlot(token) {}
+    }
+    Component {
+        id: sessionFactory
+        QtObject {
+            property string sessionId: ""
+            property string title: sessionId
+            property string workspaceId: ""
+            property string cwd: ""
+            property string fileGrantScope: sessionId ? "test-host:" + workspaceId + ":" + sessionId : ""
+            property bool ready: true
+            property bool running: false
+            property bool sending: false
+            property string error: ""
+            property string status: "idle"
+            property bool hasMoreHistory: false
+            property bool loadingHistory: false
+            property string mode: "queue"
+            property string agentPreset: ""
+            property var model: ({})
+            property var availableModels: []
+            property var context: ({})
+            property var contextCapacity: ({})
+            property var usage: ({})
+            property var cost: ({})
+            property var permissions: ({})
+            property var pendingRequests: []
+            property var queuedMessages: []
+            property var sent: []
+            property var replies: []
+            property ListModel messages: ListModel { dynamicRoles: true }
+            signal changed()
+            signal sendAccepted(string requestId)
+            signal sendFailed(string requestId, string reason)
+            signal imagePromptFailed(string requestId, string reason, string originalText, var originalItems)
+            function send(text, attachments) {
+                if (!ready || sending)
+                    return false
+                sending = true
+                sent = sent.concat([{ text: text, attachments: attachments }])
+                return true
+            }
+            function respondApproval(eventId, decision) {
+                replies = replies.concat([{eventId: eventId, decision: decision}])
+                return true
+            }
+            function answerQuestion(eventId, answers) {
+                replies = replies.concat([{eventId: eventId, answers: answers}])
+                return true
+            }
+            function rejectQuestion(eventId) {
+                replies = replies.concat([{eventId: eventId, rejected: true}])
+                return true
+            }
+            function cancel() { running = false }
+            function loadOlder() {}
+            function setModel(provider, id) { model = {provider: provider, model: id} }
+            function setPermissionPreset(value) { permissions = {currentValue: value, options: permissions.options} }
+        }
+    }
+    Component {
+        id: engineFactory
+        QtObject {
+            property ListModel sessions: ListModel { dynamicRoles: true }
+            property var workspaces: []
+            property var selectedSession: null
+            property string selectedSessionId: ""
+            property string selectedWorkspaceId: ""
+            property bool connected: true
+            property int connectionEpoch: 1
+            property string connectionState: "connected"
+            property string error: ""
+            property var account: ({})
+            signal operationFailed(string sessionId, string message)
+            signal sessionCreated(string requestId, var session)
+            signal sessionCreateFailed(string requestId, string reason)
+            function selectSession(id) {
+                for (let i = 0; i < sessions.count; ++i) {
+                    if (sessions.get(i).sessionId === id) {
+                        selectedSessionId = id
+                        selectedSession = sessions.get(i).session
+                        return
+                    }
+                }
+            }
+            function refresh() {}
+        }
+    }
+    Component { id: draftFactory; Chat.ChatDraft {} }
+    Component { id: workspaceFactory; Chat.ChatWorkspace { width: 1080; height: 780 } }
+    Component { id: navigationFactory; Chat.ChatNavigation { width: 280; height: 600 } }
+    Component { id: requestFactory; Chat.ChatRequestCard { width: 560 } }
+    Component { id: transcriptFactory; Chat.ChatTranscript { width: 680; height: 320 } }
+    Component { id: markdownFactory; Chat.ChatMarkdown { width: 540 } }
+    Component { id: messageFactory; Chat.ChatMessage { width: 540 } }
+    Component { id: composerFactory; Chat.ChatComposer { width: 560 } }
+
+    function makeSession(id) {
+        return createTemporaryObject(sessionFactory, testCase, {sessionId: id})
+    }
+    function addSession(engine, session, group, archived) {
+        engine.sessions.append({sessionId: session.sessionId, title: session.title,
+                                workspaceId: group || "", cwd: session.cwd, running: false,
+                                unread: false, status: "idle", session: session, archived: !!archived})
+    }
+    function row(id, text) {
+        return {messageId: id, kind: "assistant", text: text, thinking: "", toolName: "",
+                toolArguments: "", toolResult: "", attachments: [], streaming: false,
+                status: "", seq: 1, turnId: "turn", canEdit: false, canRetry: false}
+    }
+
+    function test_draftsWaitForAcknowledgementAndKeepOriginalAttachments() {
+        const session = makeSession("A")
+        const draft = createTemporaryObject(draftFactory, testCase, {session: session})
+        const bytes = new Uint8Array([0, 255, 128, 10, 0]).buffer
+        const original = {name: "原始图片.png", mime: "image/png", data: bytes}
+        draft.append("你好", [original, {name: "a b#.txt", mime: "text/plain", url: "file:///tmp/a%20b%23.txt"}])
+        verify(draft.submit())
+        verify(draft.submitting)
+        compare(draft.text, "你好")
+        compare(draft.attachments.length, 2)
+        verify(session.sent[0].attachments[0].data === bytes)
+        compare(session.sent[0].attachments[1].url, "file:///tmp/a%20b%23.txt")
+        verify(!draft.submit())
+        compare(session.sent.length, 1)
+        session.sending = false
+        session.sendFailed("request-1", "上传失败")
+        compare(draft.text, "你好")
+        verify(draft.attachments[0].data === bytes)
+        verify(!draft.submitting)
+        verify(draft.submit())
+        session.sending = false
+        session.sendAccepted("request-2")
+        compare(draft.text, "")
+        compare(draft.attachments.length, 0)
+    }
+
+    function test_acknowledgementCannotEraseNewEditsOrAnotherSession() {
+        const a = makeSession("A")
+        const b = makeSession("B")
+        const draftA = createTemporaryObject(draftFactory, testCase, {session: a, text: "A 的消息"})
+        const draftB = createTemporaryObject(draftFactory, testCase, {session: b, text: "B 的消息"})
+        verify(draftA.submit())
+        verify(draftB.submit())
+        draftA.text = "A 发送过程中继续写下的新草稿"
+        a.sendAccepted("a-1")
+        compare(draftA.text, "A 发送过程中继续写下的新草稿")
+        compare(draftB.text, "B 的消息")
+        verify(draftB.submitting)
+        b.sendFailed("b-1", "连接中断")
+        compare(draftB.text, "B 的消息")
+        a.ready = false
+        a.sending = false
+        verify(!draftA.submit())
+        compare(a.sent.length, 1)
+    }
+
+    function test_explicitTransferAppendsToChosenSessionOnly() {
+        const engine = createTemporaryObject(engineFactory, testCase)
+        const a = makeSession("A"), b = makeSession("B")
+        addSession(engine, a); addSession(engine, b)
+        engine.selectSession("A")
+        const view = createView(workspaceFactory, {engine: engine, extensions: noExtensions})
+        view.compose("A: keep", [])
+        const image = {name: "original.png", mime: "image/png", sha256: "original-hash", url: "file:///originals/original.png"}
+        verify(view.composeFor(b, "B: keep  spaces\nand newline", [image]))
+        compare(engine.selectedSessionId, "B"); compare(view.currentDraft.text, "B: keep  spaces\nand newline")
+        compare(view.currentDraft.attachments[0].sha256, image.sha256)
+        engine.selectSession("A"); compare(view.currentDraft.text, "A: keep"); compare(view.currentDraft.attachments.length, 0)
+        compare(a.sent.length, 0); compare(b.sent.length, 0)
+    }
+
+    function test_originalGrantFollowsOneFileAndOneLiveSessionOnly() {
+        const a = makeSession("A"), b = makeSession("B")
+        const draft = createTemporaryObject(draftFactory, testCase, {session: a})
+        const sibling = createTemporaryObject(draftFactory, testCase, {session: b})
+        const opaque = {name: "opaque.bin", mime: "application/octet-stream", data: new Uint8Array([0, 255, 42]).buffer}
+        const own = {name: "permit.bin", mime: "application/octet-stream", data: new Uint8Array([0, 128, 41]).buffer}
+        draft.append("typed path is text", [opaque, own])
+        compare(draft.attachments[0].deliveryMode, "reference")
+        compare(draft.attachments[1].deliveryMode, "reference")
+        verify(!draft.attachments[0].originalGrant && !draft.attachments[1].originalGrant)
+        draft.setOriginalPermission(1, true)
+        compare(draft.attachments[1].originalGrant.sha256, draft.attachments[1].sha256)
+        compare(draft.attachments[1].originalGrant.sessionId, "A")
+        verify(!draft.attachments[0].originalGrant)
+        sibling.appendAttachments([draft.attachments[1]])
+        verify(!sibling.attachments[0].originalGrant)
+        compare(sibling.attachments[0].sha256, draft.attachments[1].sha256)
+        a.fileGrantScope = "new-host-epoch"
+        tryVerify(() => !draft.attachments[1].originalGrant)
+        compare(draft.attachments.length, 2)
+        draft.removeAttachment(0)
+        compare(draft.attachments.length, 1); compare(draft.attachments[0].name, "permit.bin")
+        compare(draft.text, "typed path is text"); compare(a.sent.length, 0); compare(b.sent.length, 0)
+    }
+
+    function test_lateImageFailureNeverClobbersNewDraftOrSendsAgain() {
+        const a = makeSession("A"), b = makeSession("B")
+        const draft = createTemporaryObject(draftFactory, testCase, {session: a})
+        const other = createTemporaryObject(draftFactory, testCase, {session: b, text: "other session"})
+        const bytes = new Uint8Array([0,31,255]).buffer
+        const image = {name: "image.png", mime: "image/png", data: bytes}
+        draft.append("original", [image]); verify(draft.submit()); a.sendAccepted("image-request")
+        draft.text = "newer draft"
+        a.imagePromptFailed("image-request", "原模型拒绝图像", "original", [image])
+        compare(draft.text, "newer draft"); compare(other.text, "other session")
+        compare(draft.recoverable[0].id, "image-request"); compare(draft.error, "原模型拒绝图像")
+        draft.restoreSubmission("image-request"); compare(draft.text, "newer draft\noriginal")
+        verify(draft.attachments[0].data === bytes); compare(a.sent.length, 1); compare(b.sent.length, 0)
+    }
+
+    function test_portalScratchTransfersOnceAndSessionDraftsStaySeparate() {
+        const engine = createTemporaryObject(engineFactory, testCase)
+        const workspace = createView(workspaceFactory, {engine: engine, extensions: noExtensions})
+        verify(workspace)
+        const bytes = new Uint8Array([17, 0, 254, 128]).buffer
+        workspace.compose("来自桌面门户", [{name: "截图.png", mime: "image/png", data: bytes}])
+        compare(workspace.currentDraft.text, "来自桌面门户")
+        const a = makeSession("A")
+        const b = makeSession("B")
+        addSession(engine, a)
+        addSession(engine, b)
+        engine.selectSession("A")
+        tryVerify(() => workspace.currentDraft.session === a)
+        compare(workspace.currentDraft.text, "来自桌面门户")
+        verify(workspace.currentDraft.attachments[0].data === bytes)
+        engine.selectSession("B")
+        tryVerify(() => workspace.currentDraft.session === b)
+        compare(workspace.currentDraft.text, "")
+        compare(workspace.currentDraft.attachments.length, 0)
+        workspace.compose("B 的草稿", [])
+        engine.selectSession("A")
+        tryVerify(() => workspace.currentDraft.session === a)
+        compare(workspace.currentDraft.text, "来自桌面门户")
+        compare(workspace.currentDraft.attachments.length, 1)
+        compare(a.sent.length, 0)
+        compare(b.sent.length, 0)
+    }
+
+    function test_composeReplacesSelectedTextWithoutParsingMarkup() {
+        const engine = createTemporaryObject(engineFactory, testCase)
+        const workspace = createView(workspaceFactory, {engine: engine, extensions: noExtensions})
+        verify(workspace)
+        workspace.compose("前缀旧内容后缀", [])
+        workspace.composer.editor.select(2, 5)
+        workspace.compose("<img src='https://example.invalid/tracker'>", [])
+        compare(workspace.currentDraft.text, "前缀<img src='https://example.invalid/tracker'>后缀")
+    }
+
+    function test_continuedQuestionsUseRetainedAnswersAndGuardSessionIdentity() {
+        const session = makeSession("A")
+        const draft = createTemporaryObject(draftFactory, testCase, {session: session})
+        const request = {eventId: "continued:opaque-id", sessionId: "A", kind: "question", state: "pending",
+                         continued: true, timed: true, remainingMs: 0,
+                         questions: [{id: "q", question: "补充说明", options: [], multiSelect: false}]}
+        draft.setAnswer(request.eventId, "q", {selected: [], custom: "保留的回答"})
+        const card = createView(requestFactory, {request: request, session: session, draft: draft})
+        verify(card)
+        verify(card.replyEnabled)
+        verify(card.allAnswered)
+        verify(card.submitAnswers())
+        compare(session.replies[0], {eventId: request.eventId, answers: [{id: "q", selected: [], custom: "保留的回答"}]})
+        card.request = Object.assign({}, request, {sessionId: "B"})
+        verify(!card.submitAnswers())
+        compare(session.replies.length, 1)
+    }
+
+    function test_navigationFiltersGroupsAndKeepsSelectionByIdentity() {
+        const engine = createTemporaryObject(engineFactory, testCase)
+        engine.workspaces = [{workspaceId: "code", title: "代码", path: "/work/code"},
+                             {workspaceId: "notes", title: "笔记", path: "/work/notes"}]
+        const a = makeSession("A")
+        const b = makeSession("B")
+        const c = makeSession("C")
+        a.title = "修复代码"
+        b.title = "整理笔记"
+        c.title = "旧代码"
+        addSession(engine, a, "code")
+        addSession(engine, b, "notes")
+        addSession(engine, c, "code", true)
+        const nav = createView(navigationFactory, {engine: engine, extensions: noExtensions})
+        verify(nav)
+        const list = findChild(nav, "sessionList")
+        tryCompare(list, "count", 2)
+        nav.toggleSelection("A")
+        nav.toggleSelection("B")
+        engine.selectedWorkspaceId = "code"
+        tryCompare(list, "count", 1)
+        compare(nav.selectedIds, ["A", "B"])
+        nav.showArchived = true
+        tryCompare(list, "count", 2)
+        const search = findChild(nav, "sessionSearch")
+        search.text = "修复"
+        tryCompare(list, "count", 1)
+        nav.toggleSelection("A")
+        compare(nav.selectedIds, ["B"])
+    }
+
+    function test_questionTypesRequireAnswersAndNeverSubmitStaleCards() {
+        const session = makeSession("A")
+        const draft = createTemporaryObject(draftFactory, testCase, {session: session})
+        const request = {eventId: "questions-1", sessionId: "A", kind: "question", state: "pending", timed: false,
+                         questions: [{id: "single", question: "选一种方式", options: [{label: "快速"}, {label: "完整"}], multiSelect: false},
+                                     {id: "multi", question: "选需要的功能", options: [{label: "备份"}, {label: "通知"}], multiSelect: true},
+                                     {id: "text", question: "备注", options: [], multiSelect: false}]}
+        const card = createView(requestFactory, {request: request, session: session, draft: draft})
+        verify(card)
+        verify(!card.submitAnswers())
+        draft.setAnswer("questions-1", "single", {selected: ["完整"], custom: ""})
+        draft.setAnswer("questions-1", "multi", {selected: ["备份", "通知"], custom: "包含历史记录"})
+        verify(!card.allAnswered)
+        draft.setAnswer("questions-1", "text", {selected: [], custom: "<script>这只是文字</script>"})
+        verify(card.allAnswered)
+        verify(card.submitAnswers())
+        compare(session.replies[0].eventId, "questions-1")
+        compare(session.replies[0].answers, [{id: "single", selected: ["完整"]},
+                                           {id: "multi", selected: ["备份", "通知"], custom: "包含历史记录"},
+                                           {id: "text", selected: [], custom: "<script>这只是文字</script>"}])
+        card.request = Object.assign({}, request, {state: "resolved"})
+        verify(!card.submitAnswers())
+        compare(session.replies.length, 1)
+        card.request = Object.assign({}, request, {state: "pending"})
+        session.ready = false
+        verify(!card.submitAnswers())
+        compare(session.replies.length, 1)
+    }
+
+    function test_approvalRequiresLivePendingRequest() {
+        const session = makeSession("A")
+        const draft = createTemporaryObject(draftFactory, testCase, {session: session})
+        const request = {eventId: "approval-1", sessionId: "A", kind: "approval", state: "stale", timed: false,
+                         toolName: "shell", reason: "运行命令", questions: []}
+        const card = createView(requestFactory, {request: request, session: session, draft: draft})
+        verify(card)
+        verify(!card.approve("allow"))
+        compare(session.replies.length, 0)
+        card.request = Object.assign({}, request, {state: "pending"})
+        verify(card.approve("deny"))
+        compare(session.replies[0], {eventId: "approval-1", decision: "deny"})
+        card.request = Object.assign({}, request, {state: "sending"})
+        verify(!card.approve("allow"))
+        compare(session.replies.length, 1)
+    }
+
+    function test_streamingDoesNotDragReaderAwayFromHistory() {
+        const session = makeSession("scroll")
+        const draft = createTemporaryObject(draftFactory, testCase, {session: session})
+        for (let i = 0; i < 18; ++i)
+            session.messages.append(row("message-" + i, "第 " + i + " 条消息\n\n第一段。\n\n第二段。"))
+        const transcript = createView(transcriptFactory, {session: session, draft: draft, extensions: noExtensions})
+        verify(transcript)
+        tryVerify(() => transcript.view.contentHeight > transcript.height * 2)
+        transcript.jumpToLatest()
+        tryVerify(() => transcript.view.atYEnd)
+        transcript.restorePosition()
+        transcript.pauseFollow()
+        transcript.view.contentY = transcript.view.originY + 70
+        const browsedY = transcript.view.contentY
+        const previousHeight = transcript.view.contentHeight
+        session.messages.append(row("new-message", "新到达的消息\n\n仍然在生成内容。"))
+        tryVerify(() => transcript.view.contentHeight > previousHeight)
+        compare(transcript.view.contentY, browsedY)
+        verify(!draft.followTail)
+        const jump = findChild(transcript, "jumpToLatest")
+        verify(jump.visible)
+        mouseClick(jump)
+        tryVerify(() => transcript.view.atYEnd)
+        verify(draft.followTail)
+    }
+
+    function test_multilineMessageReservesItsGrowingRowHeight() {
+        const message = createView(messageFactory, {message: row("sizing", "短消息"), sessionId: "A", extensions: noExtensions})
+        verify(message)
+        tryVerify(() => findChild(message, "messageBody") !== null)
+        const body = findChild(message, "messageBody")
+        tryCompare(body, "plainText", "短消息")
+        tryVerify(() => message.height > body.height)
+        const initialHeight = message.height
+        const multiline = Array(9).fill("多行消息必须占据独立空间，不能与下一条消息重叠。").join("\n\n") + "\n\n末尾标记"
+        message.message = row("sizing", multiline)
+        tryVerify(() => body.plainText.indexOf("末尾标记") >= 0)
+        tryVerify(() => message.height > initialHeight)
+        const bottom = body.mapToItem(message, 0, body.height)
+        verify(bottom.y <= message.height - message.bottomPadding + 1)
+    }
+
+    function test_composerReservesSpaceAroundItsMultilineEditor() {
+        const session = makeSession("composer-sizing")
+        const draft = createTemporaryObject(draftFactory, testCase, {session: session})
+        const composer = createView(composerFactory, {session: session, draft: draft, connected: true, extensions: noExtensions})
+        verify(composer)
+        draft.text = "第一行\n第二行\n第三行\n第四行\n第五行\n第六行"
+        const send = findChild(composer, "sendMessage")
+        verify(send)
+        for (const width of [560, 330]) {
+            composer.width = width
+            tryVerify(function() {
+                const editor = composer.editor
+                const top = editor.mapToItem(composer, 0, 0)
+                const bottom = editor.mapToItem(composer, editor.width, editor.height)
+                const sendBottom = send.mapToItem(composer, send.width, send.height)
+                return editor.height > 0 && top.y >= composer.topPadding - 1
+                        && bottom.y <= composer.height - composer.bottomPadding + 1
+                        && top.x >= composer.leftPadding - 1
+                        && bottom.x <= composer.width - composer.rightPadding + 1
+                        && sendBottom.y <= composer.height - composer.bottomPadding + 1
+                        && sendBottom.x <= composer.width - composer.rightPadding + 1
+            })
+        }
+    }
+
+    function test_streamingMarkdownKeepsCodeAndRawMarkupLiteral() {
+        const markdown = createView(markdownFactory, {streaming: true, markdown: "```html\n<b>文字 & 数据</b>"})
+        verify(markdown)
+        tryVerify(() => markdown.plainText.indexOf("<b>文字 & 数据</b>") >= 0)
+        markdown.markdown = "```html\n<b>文字 & 数据</b>\n```\n\n完成"
+        markdown.streaming = false
+        tryVerify(() => markdown.plainText.indexOf("完成") >= 0)
+        verify(markdown.plainText.indexOf("<b>文字 & 数据</b>") >= 0)
+    }
+}

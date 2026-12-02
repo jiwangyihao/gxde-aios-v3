@@ -1,0 +1,47 @@
+{
+  "sourceReceiptSha256": "ed8395376f5b13cc1088ae5181747d9b7592b597e85be546eb2d4af8e373b76b",
+  "reference": "W3 run.GKHYOjbY/f037/factory.json; packages/portal/test/factory-actions-host.mjs:24-44",
+  "factoryActions": {"inspect_file": "查看文件信息", "save_as": "另存为"},
+  "cases": {
+    "opaque": {
+      "name": "sample.gxde-unmapped",
+      "w3Kind": "file",
+      "w3MediaType": "application/octet-stream",
+      "byteLength": 131107,
+      "sha256": "f69733cdee0a30f90ddb3dee27a8be38001dd2b3324b61e9b53d3bea390af62c",
+      "headHex": "556e7265636f676e697a656420666f726d61742e204f726967696e616c206279"
+    },
+    "readableOpaque": {
+      "name": "printable.gxde-unmapped",
+      "w3Kind": "file",
+      "w3MediaType": "application/octet-stream",
+      "byteLength": 42,
+      "sha256": "38a332e86d196f556f2b51be0a9084617fe92d7d753b9e46321cbe9310e643f5",
+      "headHex": "68747470733a2f2f70617065722e696e76616c69642f6f6e6c792d7072696e74"
+    },
+    "legacyOpaque": {
+      "name": "historical.png",
+      "w3Kind": "image",
+      "w3MediaType": "application/octet-stream",
+      "byteLength": 3,
+      "sha256": "ae4b3280e56e2faf83f414a6e3dabe9d5fbe18976544c05fed121accb85b53fc",
+      "headHex": "000102"
+    },
+    "unregisteredMime": {
+      "name": "report.pdf",
+      "w3Kind": "file",
+      "w3MediaType": "application/x-gxde-unregistered",
+      "byteLength": 3,
+      "sha256": "5b28665da165e82503fceefb99dd9857f7c30d2f7222382ae153a4845b7c83d4",
+      "headHex": "040006"
+    },
+    "empty": {
+      "name": "empty.bin",
+      "w3Kind": "file",
+      "w3MediaType": "application/octet-stream",
+      "byteLength": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "headHex": ""
+    }
+  }
+}

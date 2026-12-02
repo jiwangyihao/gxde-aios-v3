@@ -1,0 +1,494 @@
+#include <QtTest>
+
+#include "desk/DeskStore.h"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+
+namespace {
+QByteArray readFile(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    return file.readAll();
+}
+
+bool writeFile(const QString &path, const QByteArray &bytes)
+{
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.flush();
+}
+
+QJsonObject legacyState()
+{
+    const QJsonArray items{
+        QJsonObject{{QStringLiteral("id"), QStringLiteral("pinned-note")},
+                    {QStringLiteral("key"), QStringLiteral("text:original")},
+                    {QStringLiteral("name"), QStringLiteral("保留的暂存记录")},
+                    {QStringLiteral("mime"), QStringLiteral("text/plain")},
+                    {QStringLiteral("kind"), QStringLiteral("text")},
+                    {QStringLiteral("text"), QStringLiteral("不可丢失的原始文本\n第二行")},
+                    {QStringLiteral("size"), 37}, {QStringLiteral("pinned"), true},
+                    {QStringLiteral("legacySource"), QStringLiteral("clipboard")}},
+        QJsonObject{{QStringLiteral("id"), QStringLiteral("second-note")},
+                    {QStringLiteral("key"), QStringLiteral("text:second")},
+                    {QStringLiteral("name"), QStringLiteral("第二条")},
+                    {QStringLiteral("mime"), QStringLiteral("text/plain")},
+                    {QStringLiteral("kind"), QStringLiteral("text")},
+                    {QStringLiteral("text"), QStringLiteral("保留顺序")},
+                    {QStringLiteral("size"), 12}, {QStringLiteral("pinned"), false}}};
+    const QJsonArray todos{
+        QJsonObject{{QStringLiteral("id"), QStringLiteral("todo-open")},
+                    {QStringLiteral("text"), QStringLiteral("准备材料")},
+                    {QStringLiteral("done"), false},
+                    {QStringLiteral("createdAt"), QStringLiteral("2026-01-02T03:04:05Z")},
+                    {QStringLiteral("legacyNote"), QStringLiteral("保留未知字段")}},
+        QJsonObject{{QStringLiteral("id"), QStringLiteral("todo-done")},
+                    {QStringLiteral("text"), QStringLiteral("发送邮件")},
+                    {QStringLiteral("done"), true}}};
+    const QJsonObject geometry{{QStringLiteral("x"), -100}, {QStringLiteral("y"), 210},
+                               {QStringLiteral("width"), 410}, {QStringLiteral("height"), 540},
+                               {QStringLiteral("legacyScreen"), QStringLiteral("left")}};
+    return {{QStringLiteral("version"), 1}, {QStringLiteral("items"), items},
+            {QStringLiteral("todos"), todos}, {QStringLiteral("todoGeometry"), geometry},
+            {QStringLiteral("legacyMetadata"), QJsonObject{{QStringLiteral("revision"), 7}}}};
+}
+
+void addProposedValues()
+{
+    QTest::addColumn<bool>("proposed");
+    QTest::newRow("explicit-default-true") << true;
+    QTest::newRow("explicit-false") << false;
+}
+}
+
+class TodoPreferenceTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void missingPreferencePersists_data();
+    void missingPreferencePersists();
+    void persistedPreferenceIsKept_data();
+    void persistedPreferenceIsKept();
+    void ordinarySaveDuringPreviewWins_data();
+    void ordinarySaveDuringPreviewWins();
+    void legacyRecordsSurviveImport_data();
+    void legacyRecordsSurviveImport();
+    void changedStateIsNotOverwritten_data();
+    void changedStateIsNotOverwritten();
+    void malformedStateIsNotEmpty_data();
+    void malformedStateIsNotEmpty();
+    void badPreferenceDoesNotBlockOrdinarySaves();
+    void unsafePathsAreNotEmpty();
+    void readOnlyManifestIsNotReplaced();
+    void failedWriteDoesNotApply();
+};
+
+void TodoPreferenceTest::missingPreferencePersists_data()
+{
+    addProposedValues();
+}
+
+void TodoPreferenceTest::missingPreferencePersists()
+{
+    QFETCH(bool, proposed);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString storage = directory.filePath(QStringLiteral("new/desk"));
+    const QString path = QDir(storage).filePath(QStringLiteral("desk.json"));
+    DeskStore store(storage);
+    QSignalSpy changed(&store, &DeskStore::todoOnTopChanged);
+    QSignalSpy failed(&store, &DeskStore::operationFailed);
+    const DeskStore &preview = store;
+    QVERIFY(store.todoOnTop());
+    QCOMPARE(preview.previewTodoOnTop(proposed), PreferenceOutcome::Eligible);
+    QVERIFY(!QFileInfo::exists(storage));
+    QCOMPARE(store.importTodoOnTop(proposed), PreferenceOutcome::Applied);
+    QCOMPARE(store.todoOnTop(), proposed);
+    QCOMPARE(changed.count(), proposed ? 0 : 1);
+    QCOMPARE(failed.count(), 0);
+    QVERIFY(store.error().isEmpty());
+    const QByteArray saved = readFile(path);
+    const QJsonObject root = QJsonDocument::fromJson(saved).object();
+    QVERIFY(root.value(QStringLiteral("todoOnTop")).isBool());
+    QCOMPARE(root.value(QStringLiteral("todoOnTop")).toBool(), proposed);
+    DeskStore restored(storage);
+    QCOMPARE(restored.todoOnTop(), proposed);
+    QCOMPARE(restored.previewTodoOnTop(proposed), PreferenceOutcome::Kept);
+    QCOMPARE(store.importTodoOnTop(proposed), PreferenceOutcome::Kept);
+    QCOMPARE(store.importTodoOnTop(!proposed), PreferenceOutcome::Conflict);
+    QCOMPARE(readFile(path), saved);
+    QCOMPARE(changed.count(), proposed ? 0 : 1);
+}
+
+void TodoPreferenceTest::persistedPreferenceIsKept_data()
+{
+    QTest::addColumn<bool>("persisted");
+    QTest::newRow("persisted-false") << false;
+    QTest::newRow("persisted-default-true") << true;
+}
+
+void TodoPreferenceTest::persistedPreferenceIsKept()
+{
+    QFETCH(bool, persisted);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath(QStringLiteral("desk.json"));
+    QJsonObject root = legacyState();
+    root.insert(QStringLiteral("todoOnTop"), persisted);
+    const QByteArray before = QJsonDocument(root).toJson();
+    QVERIFY(writeFile(path, before));
+    DeskStore store(directory.path());
+    const QVariantList items = store.items();
+    const QVariantList todos = store.todos();
+    const QVariantMap geometry = store.todoGeometry();
+    QSignalSpy changed(&store, &DeskStore::todoOnTopChanged);
+    QCOMPARE(store.previewTodoOnTop(persisted), PreferenceOutcome::Kept);
+    QCOMPARE(store.previewTodoOnTop(!persisted), PreferenceOutcome::Conflict);
+    QCOMPARE(store.importTodoOnTop(!persisted), PreferenceOutcome::Conflict);
+    QCOMPARE(store.importTodoOnTop(persisted), PreferenceOutcome::Kept);
+    QCOMPARE(store.todoOnTop(), persisted);
+    QCOMPARE(store.items(), items);
+    QCOMPARE(store.todos(), todos);
+    QCOMPARE(store.todoGeometry(), geometry);
+    QCOMPARE(changed.count(), 0);
+    QCOMPARE(readFile(path), before);
+}
+
+void TodoPreferenceTest::ordinarySaveDuringPreviewWins_data()
+{
+    QTest::addColumn<QString>("operation");
+    QTest::newRow("staged-item-save") << QStringLiteral("item");
+    QTest::newRow("todo-save") << QStringLiteral("todo");
+    QTest::newRow("geometry-save") << QStringLiteral("geometry");
+    QTest::newRow("ordinary-preference-save") << QStringLiteral("preference");
+}
+
+void TodoPreferenceTest::ordinarySaveDuringPreviewWins()
+{
+    QFETCH(QString, operation);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath(QStringLiteral("desk.json"));
+    DeskStore store(directory.path());
+    QCOMPARE(store.previewTodoOnTop(false), PreferenceOutcome::Eligible);
+    if (operation == QStringLiteral("item")) {
+        QVERIFY(!store.addAttachments({QVariantMap{{QStringLiteral("text"), QStringLiteral("保留暂存")},
+                                                   {QStringLiteral("mime"), QStringLiteral("text/plain")}}}).isEmpty());
+    } else if (operation == QStringLiteral("todo")) {
+        QVERIFY(!store.addTodo(QStringLiteral("保留待办")).isEmpty());
+    } else if (operation == QStringLiteral("geometry")) {
+        QVERIFY(store.saveTodoGeometry({{QStringLiteral("x"), 20}, {QStringLiteral("y"), 30},
+                                         {QStringLiteral("width"), 410}, {QStringLiteral("height"), 540}}));
+    } else {
+        store.setTodoOnTop(false);
+    }
+    const bool persisted = operation != QStringLiteral("preference");
+    const QByteArray before = readFile(path);
+    const QJsonObject root = QJsonDocument::fromJson(before).object();
+    QVERIFY(root.value(QStringLiteral("todoOnTop")).isBool());
+    QCOMPARE(root.value(QStringLiteral("todoOnTop")).toBool(), persisted);
+    const QVariantList items = store.items();
+    const QVariantList todos = store.todos();
+    const QVariantMap geometry = store.todoGeometry();
+    QSignalSpy changed(&store, &DeskStore::todoOnTopChanged);
+    QCOMPARE(store.importTodoOnTop(false), persisted ? PreferenceOutcome::Conflict : PreferenceOutcome::Kept);
+    QCOMPARE(store.previewTodoOnTop(persisted), PreferenceOutcome::Kept);
+    QCOMPARE(store.importTodoOnTop(!persisted), PreferenceOutcome::Conflict);
+    QCOMPARE(store.todoOnTop(), persisted);
+    QCOMPARE(store.items(), items);
+    QCOMPARE(store.todos(), todos);
+    QCOMPARE(store.todoGeometry(), geometry);
+    QCOMPARE(changed.count(), 0);
+    QCOMPARE(readFile(path), before);
+}
+
+void TodoPreferenceTest::legacyRecordsSurviveImport_data()
+{
+    addProposedValues();
+}
+
+void TodoPreferenceTest::legacyRecordsSurviveImport()
+{
+    QFETCH(bool, proposed);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath(QStringLiteral("desk.json"));
+    QJsonObject expected = legacyState();
+    QVERIFY(writeFile(path, QJsonDocument(expected).toJson()));
+    DeskStore store(directory.path());
+    QVERIFY(store.error().isEmpty());
+    const QVariantList items = store.items();
+    const QVariantList todos = store.todos();
+    const QVariantMap geometry = store.todoGeometry();
+    QSignalSpy itemsChanged(&store, &DeskStore::itemsChanged);
+    QSignalSpy todosChanged(&store, &DeskStore::todosChanged);
+    QSignalSpy geometryChanged(&store, &DeskStore::todoGeometryChanged);
+    QSignalSpy preferenceChanged(&store, &DeskStore::todoOnTopChanged);
+    QCOMPARE(store.previewTodoOnTop(proposed), PreferenceOutcome::Eligible);
+    QCOMPARE(store.importTodoOnTop(proposed), PreferenceOutcome::Applied);
+    expected.insert(QStringLiteral("todoOnTop"), proposed);
+    QCOMPARE(QJsonDocument::fromJson(readFile(path)).object(), expected);
+    QCOMPARE(store.todoOnTop(), proposed);
+    QCOMPARE(store.items(), items);
+    QCOMPARE(store.todos(), todos);
+    QCOMPARE(store.todoGeometry(), geometry);
+    QCOMPARE(itemsChanged.count(), 0);
+    QCOMPARE(todosChanged.count(), 0);
+    QCOMPARE(geometryChanged.count(), 0);
+    QCOMPARE(preferenceChanged.count(), proposed ? 0 : 1);
+    DeskStore restored(directory.path());
+    QCOMPARE(restored.todoOnTop(), proposed);
+    QCOMPARE(restored.items(), items);
+    QCOMPARE(restored.todos(), todos);
+    QCOMPARE(restored.todoGeometry(), geometry);
+    QCOMPARE(restored.importTodoOnTop(!proposed), PreferenceOutcome::Conflict);
+    QCOMPARE(QJsonDocument::fromJson(readFile(path)).object(), expected);
+}
+
+void TodoPreferenceTest::changedStateIsNotOverwritten_data()
+{
+    QTest::addColumn<QString>("change");
+    QTest::addColumn<int>("expected");
+    QTest::newRow("new-state-without-field") << QStringLiteral("created") << int(PreferenceOutcome::Unavailable);
+    QTest::newRow("fresher-records-without-field") << QStringLiteral("records") << int(PreferenceOutcome::Unavailable);
+    QTest::newRow("field-became-same") << QStringLiteral("same") << int(PreferenceOutcome::Kept);
+    QTest::newRow("field-became-conflicting") << QStringLiteral("different") << int(PreferenceOutcome::Conflict);
+    QTest::newRow("field-became-invalid") << QStringLiteral("invalid") << int(PreferenceOutcome::Unavailable);
+    QTest::newRow("state-became-malformed") << QStringLiteral("malformed") << int(PreferenceOutcome::Unavailable);
+    QTest::newRow("state-was-removed") << QStringLiteral("removed") << int(PreferenceOutcome::Unavailable);
+}
+
+void TodoPreferenceTest::changedStateIsNotOverwritten()
+{
+    QFETCH(QString, change);
+    QFETCH(int, expected);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath(QStringLiteral("desk.json"));
+    QJsonObject newer = legacyState();
+    if (change != QStringLiteral("created"))
+        QVERIFY(writeFile(path, QJsonDocument(newer).toJson()));
+    DeskStore store(directory.path());
+    const QVariantList items = store.items();
+    const QVariantList todos = store.todos();
+    const QVariantMap geometry = store.todoGeometry();
+    QCOMPARE(store.previewTodoOnTop(false), PreferenceOutcome::Eligible);
+    if (change == QStringLiteral("same") || change == QStringLiteral("different"))
+        newer.insert(QStringLiteral("todoOnTop"), change == QStringLiteral("different"));
+    else if (change == QStringLiteral("invalid"))
+        newer.insert(QStringLiteral("todoOnTop"), QStringLiteral("private-legacy-value"));
+    else {
+        newer.insert(QStringLiteral("todos"), QJsonArray{QJsonObject{
+            {QStringLiteral("id"), QStringLiteral("new-todo")},
+            {QStringLiteral("text"), QStringLiteral("外部更新不得被覆盖")}, {QStringLiteral("done"), false}}});
+        newer.insert(QStringLiteral("externalRevision"), 8);
+    }
+    QByteArray external;
+    if (change == QStringLiteral("removed")) {
+        QVERIFY(QFile::remove(path));
+    } else {
+        external = change == QStringLiteral("malformed") ? QByteArray("{broken") : QJsonDocument(newer).toJson();
+        QVERIFY(writeFile(path, external));
+    }
+    QSignalSpy changed(&store, &DeskStore::todoOnTopChanged);
+    QCOMPARE(store.importTodoOnTop(false), static_cast<PreferenceOutcome>(expected));
+    QCOMPARE(store.previewTodoOnTop(false), static_cast<PreferenceOutcome>(expected));
+    QCOMPARE(QFileInfo::exists(path), change != QStringLiteral("removed"));
+    QCOMPARE(readFile(path), external);
+    QVERIFY(store.todoOnTop());
+    QCOMPARE(store.items(), items);
+    QCOMPARE(store.todos(), todos);
+    QCOMPARE(store.todoGeometry(), geometry);
+    QCOMPARE(changed.count(), 0);
+    QVERIFY(!store.error().contains(QStringLiteral("private-legacy-value")));
+}
+
+void TodoPreferenceTest::malformedStateIsNotEmpty_data()
+{
+    QTest::addColumn<QByteArray>("bytes");
+    QTest::newRow("broken-json") << QByteArray("{\"version\":1,broken");
+    QTest::newRow("empty-file") << QByteArray();
+    QTest::newRow("wrong-root") << QByteArray("[]");
+    QJsonObject root = legacyState();
+    root.insert(QStringLiteral("todoOnTop"), QStringLiteral("private-legacy-value"));
+    QTest::newRow("string-field") << QJsonDocument(root).toJson();
+    root.insert(QStringLiteral("todoOnTop"), 0);
+    QTest::newRow("numeric-field") << QJsonDocument(root).toJson();
+    root.insert(QStringLiteral("todoOnTop"), QJsonValue(QJsonValue::Null));
+    QTest::newRow("null-field") << QJsonDocument(root).toJson();
+    root = legacyState();
+    root.insert(QStringLiteral("version"), 2);
+    QTest::newRow("unknown-version") << QJsonDocument(root).toJson();
+    root = legacyState();
+    root.insert(QStringLiteral("items"), QJsonObject{});
+    QTest::newRow("invalid-items-array") << QJsonDocument(root).toJson();
+    root.insert(QStringLiteral("items"), QJsonArray{QJsonObject{{QStringLiteral("id"), QStringLiteral("incomplete")}}});
+    QTest::newRow("incomplete-staged-record") << QJsonDocument(root).toJson();
+    root = legacyState();
+    root.insert(QStringLiteral("todos"), QJsonArray{QJsonObject{
+        {QStringLiteral("id"), QStringLiteral("incomplete")}, {QStringLiteral("text"), QStringLiteral("不能丢失")}}});
+    QTest::newRow("incomplete-todo") << QJsonDocument(root).toJson();
+}
+
+void TodoPreferenceTest::malformedStateIsNotEmpty()
+{
+    QFETCH(QByteArray, bytes);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath(QStringLiteral("desk.json"));
+    QVERIFY(writeFile(path, bytes));
+    DeskStore store(directory.path());
+    QSignalSpy changed(&store, &DeskStore::todoOnTopChanged);
+    QSignalSpy failed(&store, &DeskStore::operationFailed);
+    QCOMPARE(store.previewTodoOnTop(false), PreferenceOutcome::Unavailable);
+    QCOMPARE(store.importTodoOnTop(false), PreferenceOutcome::Unavailable);
+    QVERIFY(store.todoOnTop());
+    QCOMPARE(readFile(path), bytes);
+    QCOMPARE(changed.count(), 0);
+    QCOMPARE(failed.count(), 1);
+    QVERIFY(!store.error().isEmpty());
+    QVERIFY(!store.error().contains(QStringLiteral("private-legacy-value")));
+}
+
+void TodoPreferenceTest::badPreferenceDoesNotBlockOrdinarySaves()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath(QStringLiteral("desk.json"));
+    QJsonObject root = legacyState();
+    root.insert(QStringLiteral("todoOnTop"), QStringLiteral("private-legacy-value"));
+    const QByteArray before = QJsonDocument(root).toJson();
+    QVERIFY(writeFile(path, before));
+    DeskStore store(directory.path());
+    QVERIFY(store.error().isEmpty());
+    const QVariantList items = store.items();
+    const QVariantList todos = root.value(QStringLiteral("todos")).toArray().toVariantList();
+    const QVariantMap geometry = root.value(QStringLiteral("todoGeometry")).toObject().toVariantMap();
+    QCOMPARE(items.size(), 2);
+    QCOMPARE(items.at(0).toMap().value(QStringLiteral("id")).toString(), QStringLiteral("pinned-note"));
+    QCOMPARE(items.at(1).toMap().value(QStringLiteral("id")).toString(), QStringLiteral("second-note"));
+    QVERIFY(items.at(0).toMap().value(QStringLiteral("pinned")).toBool());
+    QCOMPARE(store.todos(), todos);
+    QCOMPARE(store.todoGeometry(), geometry);
+    QCOMPARE(store.previewTodoOnTop(false), PreferenceOutcome::Unavailable);
+    QCOMPARE(store.importTodoOnTop(false), PreferenceOutcome::Unavailable);
+    QCOMPARE(readFile(path), before);
+    QCOMPARE(store.items(), items);
+    QCOMPARE(store.todos(), todos);
+    QCOMPARE(store.todoGeometry(), geometry);
+
+    const QString id = store.addTodo(QStringLiteral("普通待办保存仍然可用"));
+    QVERIFY(!id.isEmpty());
+    QVERIFY(store.error().isEmpty());
+    QCOMPARE(store.todos().first().toMap().value(QStringLiteral("id")).toString(), id);
+    QCOMPARE(store.todos().mid(1), todos);
+    QCOMPARE(store.items(), items);
+    QCOMPARE(store.todoGeometry(), geometry);
+    const QJsonObject saved = QJsonDocument::fromJson(readFile(path)).object();
+    QVERIFY(saved.value(QStringLiteral("todoOnTop")).isBool());
+    QVERIFY(saved.value(QStringLiteral("todoOnTop")).toBool());
+    QCOMPARE(saved.value(QStringLiteral("todos")).toArray().toVariantList(), store.todos());
+    DeskStore restored(directory.path());
+    QCOMPARE(restored.items(), items);
+    QCOMPARE(restored.todos(), store.todos());
+    QCOMPARE(restored.todoGeometry(), geometry);
+    QCOMPARE(restored.previewTodoOnTop(true), PreferenceOutcome::Kept);
+}
+
+void TodoPreferenceTest::unsafePathsAreNotEmpty()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString blocked = directory.filePath(QStringLiteral("not-a-directory"));
+    QVERIFY(writeFile(blocked, QByteArray("preserve-blocker")));
+    DeskStore blockedStore(QDir(blocked).filePath(QStringLiteral("desk")));
+    QCOMPARE(blockedStore.previewTodoOnTop(false), PreferenceOutcome::Unavailable);
+    QCOMPARE(blockedStore.importTodoOnTop(false), PreferenceOutcome::Unavailable);
+    QVERIFY(blockedStore.todoOnTop());
+    QVERIFY(!blockedStore.error().isEmpty());
+    QCOMPARE(readFile(blocked), QByteArray("preserve-blocker"));
+
+    const QString stateDirectory = directory.filePath(QStringLiteral("desk.json"));
+    QVERIFY(QDir().mkpath(stateDirectory));
+    const QString sentinel = QDir(stateDirectory).filePath(QStringLiteral("sentinel"));
+    QVERIFY(writeFile(sentinel, QByteArray("preserve-directory")));
+    DeskStore directoryStore(directory.path());
+    QCOMPARE(directoryStore.previewTodoOnTop(false), PreferenceOutcome::Unavailable);
+    QCOMPARE(directoryStore.importTodoOnTop(false), PreferenceOutcome::Unavailable);
+    QVERIFY(directoryStore.todoOnTop());
+    QCOMPARE(readFile(sentinel), QByteArray("preserve-directory"));
+
+#ifdef Q_OS_UNIX
+    const QString linkedStorage = directory.filePath(QStringLiteral("linked"));
+    QVERIFY(QDir().mkpath(linkedStorage));
+    const QString target = directory.filePath(QStringLiteral("outside-state.json"));
+    const QString link = QDir(linkedStorage).filePath(QStringLiteral("desk.json"));
+    const QByteArray original = QJsonDocument(legacyState()).toJson();
+    QVERIFY(writeFile(target, original));
+    QVERIFY(QFile::link(target, link));
+    DeskStore linkedStore(linkedStorage);
+    QCOMPARE(linkedStore.previewTodoOnTop(false), PreferenceOutcome::Unavailable);
+    QCOMPARE(linkedStore.importTodoOnTop(false), PreferenceOutcome::Unavailable);
+    QVERIFY(linkedStore.todoOnTop());
+    QVERIFY(QFileInfo(link).isSymLink());
+    QCOMPARE(readFile(target), original);
+    QVERIFY(QFile::remove(target));
+    DeskStore danglingStore(linkedStorage);
+    QCOMPARE(danglingStore.previewTodoOnTop(false), PreferenceOutcome::Unavailable);
+    QCOMPARE(danglingStore.importTodoOnTop(false), PreferenceOutcome::Unavailable);
+    QVERIFY(QFileInfo(link).isSymLink());
+    QVERIFY(!QFileInfo::exists(target));
+#endif
+}
+
+void TodoPreferenceTest::readOnlyManifestIsNotReplaced()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("desk.json"));
+    const auto original = QJsonDocument(legacyState()).toJson();
+    QVERIFY(writeFile(path, original));
+    DeskStore store(directory.path());
+    QCOMPARE(store.previewTodoOnTop(false), PreferenceOutcome::Eligible);
+    const auto permissions = QFile::permissions(path);
+    QVERIFY(QFile::setPermissions(path, QFileDevice::ReadOwner));
+    QCOMPARE(store.previewTodoOnTop(false), PreferenceOutcome::Unavailable);
+    QCOMPARE(store.importTodoOnTop(false), PreferenceOutcome::WriteFailed);
+    QVERIFY(QFile::setPermissions(path, permissions));
+    QCOMPARE(readFile(path), original);
+    QVERIFY(store.todoOnTop());
+}
+
+void TodoPreferenceTest::failedWriteDoesNotApply()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    // An overlong directory component cannot be created, including by root.
+    const QString storage = directory.filePath(QString(1024, u'x'));
+    DeskStore store(storage);
+    QSignalSpy changed(&store, &DeskStore::todoOnTopChanged);
+    QSignalSpy failed(&store, &DeskStore::operationFailed);
+    QCOMPARE(store.previewTodoOnTop(false), PreferenceOutcome::Eligible);
+    QCOMPARE(store.importTodoOnTop(false), PreferenceOutcome::WriteFailed);
+    QVERIFY(store.todoOnTop());
+    QVERIFY(store.items().isEmpty());
+    QVERIFY(store.todos().isEmpty());
+    QVERIFY(store.todoGeometry().isEmpty());
+    QCOMPARE(changed.count(), 0);
+    QCOMPARE(failed.count(), 1);
+    QVERIFY(!store.error().isEmpty());
+    QVERIFY(!QFileInfo::exists(QDir(storage).filePath(QStringLiteral("desk.json"))));
+    QCOMPARE(QDir(directory.path()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot), QStringList{});
+}
+
+QTEST_GUILESS_MAIN(TodoPreferenceTest)
+#include "tst_todo_preference.moc"

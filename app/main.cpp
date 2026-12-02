@@ -1,0 +1,42 @@
+#include "AppEnvironment.h"
+#include "UiImports.h"
+#include <QApplication>
+#include <QCommandLineParser>
+#include <QIcon>
+#include <QQuickStyle>
+
+int main(int argc, char **argv) {
+    QApplication app(argc, argv);
+    app.setOrganizationName("GXDE");
+    app.setApplicationName("gxde-aios-desktop");
+    app.setApplicationDisplayName(QObject::tr("GXDE AIOS 桌面工作台"));
+    app.setApplicationVersion("0.1.0");
+    app.setWindowIcon(QIcon(":/app/icon.svg"));
+    QQuickStyle::setStyle("Fusion");
+    QCommandLineParser parser;
+    parser.setApplicationDescription(QObject::tr("GXDE 原生 AI 工作台。用 dsh web 的启动链接连接；也可设置 GXDE_DSH_LAUNCH_URL。"));
+    parser.addHelpOption(); parser.addVersionOption();
+    parser.addOptions({{"chat", QObject::tr("打开 Chat / Code 工作区（默认）")},
+                       {"portal", QObject::tr("打开传送门")}, {"todo", QObject::tr("打开置顶待办窗")},
+                       {"daemon", QObject::tr("仅启动桌面集成，等待拖放或唤醒")}});
+    parser.process(app);
+    QString intent("chat");
+    int count = 0;
+    for (const auto &option : {"chat", "portal", "todo", "daemon"}) if (parser.isSet(option)) { intent = option; ++count; }
+    if (count > 1) parser.showHelp(2);
+    auto host = createShellHost();
+    QString error;
+    const auto start = host->start(intent, error);
+    if (start == ShellHost::Start::Forwarded) return 0;
+    if (start == ShellHost::Start::Failure) { qCritical().noquote() << error; return 1; }
+    AppEnvironment window(*host);
+    if (!window.load()) return 1;
+    if (intent == "daemon") window.platform.startDaemonWindowCheck();
+    host->installTray();
+    app.setQuitOnLastWindowClosed(!host->trayAvailable() && intent != "daemon");
+    const auto launch = qEnvironmentVariable("GXDE_DSH_LAUNCH_URL");
+    qunsetenv("GXDE_DSH_LAUNCH_URL");
+    if (!launch.isEmpty()) window.transport.login(QUrl(launch, QUrl::StrictMode));
+    window.activate(intent);
+    return app.exec();
+}

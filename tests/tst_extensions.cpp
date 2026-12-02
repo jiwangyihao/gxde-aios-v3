@@ -1,0 +1,463 @@
+#include <QtTest>
+#include <QBuffer>
+#include <QDir>
+#include <QFile>
+#include <QImage>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QSignalSpy>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QTemporaryDir>
+#include <QUrlQuery>
+
+#include "extensions/ExtensionHost.h"
+#include "extensions/KitDocument.h"
+#include "extensions/MascotPacks.h"
+#include "net/DshTransport.h"
+#include "MascotVectors.h"
+
+namespace {
+QJsonObject bound(const QString &path) { return {{"$", path}}; }
+QJsonObject actionItem(const QString &id, const QJsonArray &effects = {})
+{
+    QJsonObject result{{"id", id}, {"label", id}, {"ready", true}};
+    if (!effects.isEmpty()) result.insert("effect", effects);
+    return result;
+}
+QJsonObject catalog()
+{
+    return {{"v", 1}, {"plugins", QJsonArray{QJsonObject{
+        {"pkg", "@owned/test"}, {"version", "1.0.0"}, {"title", "Owned test extension"}, {"state", "ok"}, {"native", true},
+        {"wants", QJsonArray{}}, {"issues", QJsonArray{}},
+        {"contributes", QJsonObject{
+            {"composer.actions", QJsonArray{actionItem("insert", QJsonArray{QJsonObject{{"type", "insert"}, {"text", "Draft only"}}})}},
+            {"message.actions", QJsonArray{actionItem("message")}}, {"composer.tools", QJsonArray{actionItem("tool")}},
+            {"session.actions", QJsonArray{actionItem("session")}},
+            {"composer.strip", QJsonArray{QJsonObject{{"id", "status"}, {"ready", true}, {"text", "Status"}, {"panel", "detail"}, {"tappable", true}}}},
+            {"panels", QJsonArray{QJsonObject{{"id", "detail"}, {"title", "Details"}, {"ready", true}, {"live", false},
+                {"placement", QJsonArray{"session.tab", "features", "plugin", "chat.panel"}}}}}
+        }}
+    }}}};
+}
+QJsonObject viewResponse()
+{
+    const QJsonObject metric{{"type","metric"},{"label","Count"},{"value",bound("data.count")}};
+    const QJsonObject action{{"id","pick"},{"args",QJsonObject{{"token",bound("data.token")}}}};
+    const QJsonObject button{{"label","Use"},{"action",action}};
+    const QJsonObject actions{{"type","actions"},{"items",QJsonArray{button}}};
+    const QJsonObject view{{"type","stack"},{"children",QJsonArray{metric,actions}}};
+    return {{"v",1},{"pkg","@owned/test"},{"id","detail"},{"live",false},{"rev","one"},
+            {"data",QJsonObject{{"count",3},{"token","chosen"}}},{"view",view}};
+}
+QByteArray ownedRaster(QRgb color)
+{
+    QImage image(4, 4, QImage::Format_RGB32);
+    image.fill(color); // Original test geometry only; no third-party art.
+    QByteArray bytes;
+    QBuffer buffer(&bytes);
+    buffer.open(QIODevice::WriteOnly);
+    image.save(&buffer, "PNG");
+    return bytes;
+}
+bool writeBytes(const QString &path, const QByteArray &bytes)
+{
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
+}
+QJsonObject asset(const QString &path, const QString &author, const QString &license)
+{
+    return {{"path", path}, {"author", author}, {"source", "https://example.invalid/owned-test-geometry"},
+            {"license", license}, {"licenseUrl", "https://example.invalid/license/" + license}, {"changes", "Original four-pixel square fixture"}, {"copyright", "Copyright test authors"}};
+}
+bool makePack(const QString &root)
+{
+    const auto directory = root + "/owned";
+    if (!QDir().mkpath(directory)) return false;
+    const QJsonObject manifest{{"version", 2}, {"id", "owned"}, {"name", "Owned squares"},
+        {"assets", QJsonObject{{"light", asset("light.png", "Light author", "CC0-1.0")}, {"dark", asset("dark.png", "Dark author", "MIT")}}}};
+    return writeBytes(directory + "/light.png", ownedRaster(qRgb(255, 0, 0))) &&
+           writeBytes(directory + "/dark.png", ownedRaster(qRgb(0, 0, 255))) &&
+           writeBytes(directory + "/mascot.json", QJsonDocument(manifest).toJson());
+}
+// Offline HTTP peer exercises the actual public bridge wire, never production fixtures.
+class BridgePeer : public QTcpServer {
+public:
+    QList<QJsonObject> invocations;
+    QList<QUrl> requests;
+    QList<QByteArray> cookies;
+    BridgePeer()
+    {
+        connect(this, &QTcpServer::newConnection, this, [this] {
+            while (auto *socket = nextPendingConnection()) {
+                connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+                connect(socket, &QTcpSocket::readyRead, this, [this, socket] {
+                    auto bytes = socket->property("requestBytes").toByteArray() + socket->readAll();
+                    socket->setProperty("requestBytes", bytes);
+                    if (socket->property("answered").toBool()) return;
+                    const auto headEnd = bytes.indexOf("\r\n\r\n");
+                    if (headEnd < 0) return;
+                    const auto lines = bytes.left(headEnd).split('\n');
+                    int length = 0;
+                    QByteArray cookie;
+                    for (const auto &line : lines) {
+                        if (line.toLower().startsWith("content-length:")) length = line.mid(line.indexOf(':') + 1).trimmed().toInt();
+                        if (line.toLower().startsWith("cookie:")) cookie = line.mid(line.indexOf(':') + 1).trimmed();
+                    }
+                    if (bytes.size() - headEnd - 4 < length) return;
+                    socket->setProperty("answered", true);
+                    const QUrl url = QUrl::fromEncoded(lines.first().split(' ').at(1));
+                    requests.append(url);
+                    cookies.append(cookie);
+                    QByteArray response, status("200 OK"), headers;
+                    if (QUrlQuery(url).hasQueryItem("token")) {
+                        status = "302 Found";
+                        headers = "Set-Cookie: dsh-auth-offline=yes; Path=/; HttpOnly\r\nLocation: /\r\n";
+                    } else if (url.path() == "/dsh-go/v1/contributions") {
+                        auto result = catalog();
+                        auto plugins = result.value("plugins").toArray();
+                        auto plugin = plugins[0].toObject();
+                        auto contributions = plugin.value("contributes").toObject();
+                        auto panels = contributions.value("panels").toArray();
+                        auto panel = panels[0].toObject();
+                        panel.insert("placement", QJsonArray{"plugin"});
+                        panels[0] = panel;
+                        contributions.insert("panels", panels);
+                        plugin.insert("contributes", contributions);
+                        plugins[0] = plugin;
+                        result.insert("plugins", plugins);
+                        response = QJsonDocument(result).toJson(QJsonDocument::Compact);
+                    } else if (url.path() == "/dsh-go/v1/views/@owned/test/detail") response = QJsonDocument(viewResponse()).toJson(QJsonDocument::Compact);
+                    else if (url.path() == "/dsh-go/v1/invoke") {
+                        invocations.append(QJsonDocument::fromJson(bytes.mid(headEnd + 4, length)).object());
+                        response = QJsonDocument(QJsonObject{{"v", 1}, {"effects", QJsonArray{QJsonObject{{"type", "insert"}, {"text", "Invoked draft"}}}}, {"issues", QJsonArray{}}}).toJson(QJsonDocument::Compact);
+                    } else {
+                        status = "404 Not Found";
+                        response = "{\"error\":{\"code\":\"not-found\",\"message\":\"Not used by this offline peer\"}}";
+                    }
+                    socket->write("HTTP/1.1 " + status + "\r\n" + headers + "Content-Type: application/json\r\nConnection: close\r\nContent-Length: " + QByteArray::number(response.size()) + "\r\n\r\n" + response);
+                    socket->disconnectFromHost();
+                });
+            }
+        });
+    }
+};
+}
+
+class ExtensionsTest : public QObject {
+    Q_OBJECT
+private slots:
+    void bindingUsesOnlyJsonData()
+    {
+        const QJsonObject data{{"rows", QJsonArray{QJsonObject{{"name", "safe"}}}}, {"length", 7}, {"__proto__", QJsonObject{{"secret", "bad"}}}};
+        QCOMPARE(KitDocument::binding("data.rows[0].name", data).toString(), "safe");
+        QCOMPARE(KitDocument::binding("data.rows.0.name", data).toString(), "safe");
+        QCOMPARE(KitDocument::binding("data.length", data).toInt(), 7);
+        QVERIFY(KitDocument::binding("data.rows.length", data).isNull());
+        QVERIFY(KitDocument::binding("data.rows[-1]", data).isNull());
+        QVERIFY(KitDocument::binding("data.__proto__.secret", data).isNull());
+        QVERIFY(KitDocument::binding("data.rows[0];Qt.quit()", data).isNull());
+        const auto rendered = KitDocument::render({{"type", "text"}, {"text", bound("data.rows[0].name")}}, data);
+        QCOMPARE(rendered.value("root").toMap().value("text").toString(), "safe");
+        const auto missing = KitDocument::render({{"type", "text"}, {"text", bound("data.unknown")}}, data);
+        QCOMPARE(missing.value("root").toMap().value("text").toString(), QString::fromUtf8("—"));
+    }
+    void boundedRenderingAndActions()
+    {
+        auto response = viewResponse();
+        auto rendered = KitDocument::render(response.value("view").toObject(), response.value("data"));
+        const auto children = rendered.value("root").toMap().value("children").toList();
+        QCOMPARE(children[0].toMap().value("value").toString(), "3");
+        const auto action = children[1].toMap().value("items").toList()[0].toMap().value("action").toMap();
+        QCOMPARE(action.value("id").toString(), "pick");
+        QCOMPARE(action.value("args").toMap().value("token").toString(), "chosen");
+        QVERIFY(KitDocument::action(QJsonObject{{"id", "pick"}, {"args", QJsonObject{{"large", QString(1100, 'x')}}}}).isEmpty());
+        QVERIFY(KitDocument::action("Qt.quit()").isEmpty());
+        rendered = KitDocument::render({{"type", "WebEngineView"}, {"url", "file:///etc/passwd"}}, {});
+        QCOMPARE(rendered.value("root").toMap().value("type").toString(), "unsupported");
+        QVERIFY(!rendered.value("issues").toStringList().isEmpty());
+        rendered = KitDocument::render({{"type", "text"}, {"text", "Read me"}, {"role", "approval"}}, {});
+        QCOMPARE(rendered.value("root").toMap().value("type").toString(), "unsupported");
+        rendered = KitDocument::render({{"type", "text"}, {"text", "<img src='file:///etc/passwd'>"}, {"style", QJsonObject{{"width", 100000}, {"opacity", 0}}}}, {});
+        const auto node = rendered.value("root").toMap();
+        QCOMPARE(node.value("text").toString(), "<img src='file:///etc/passwd'>");
+        QVERIFY(!node.contains("style"));
+        QVERIFY(!node.contains("width"));
+        QVERIFY(!rendered.value("issues").toStringList().isEmpty());
+        rendered = KitDocument::render({{"type", "text"}, {"text", QJsonObject{{"=", "Qt.quit()"}}}}, {});
+        QVERIFY(!rendered.value("issues").toStringList().isEmpty());
+        QJsonArray rows;
+        for (int i = 0; i < 60; ++i) rows.append(QJsonObject{{"title", QString::number(i)}});
+        rendered = KitDocument::render({{"type", "list"}, {"items", rows}}, {});
+        QCOMPARE(rendered.value("root").toMap().value("items").toList().size(), 50);
+        QVERIFY(rendered.value("issues").toStringList().join('\n').contains("Truncated"));
+        rendered = KitDocument::render({{"type", "table"}, {"columns", QJsonArray{"A", "B"}}, {"rows", QJsonArray{QJsonArray{"first"}}}}, {});
+        QCOMPARE(rendered.value("root").toMap().value("rows").toList()[0].toList()[1].toString(), QString::fromUtf8("—"));
+    }
+    void realSurfacePlacement()
+    {
+        QCOMPARE(KitDocument::desktopSlots("session.actions", {}), QStringList{"topbar"});
+        QCOMPARE(KitDocument::desktopSlots("message.actions", {}), QStringList{"message-footer"});
+        for (const auto &surface : {"composer.actions", "composer.strip", "composer.tools"}) QCOMPARE(KitDocument::desktopSlots(surface, {}), QStringList{"composer"});
+        QCOMPARE(KitDocument::desktopSlots("panels", {{"placement", QJsonArray{"session.tab"}}}), QStringList{"sidebar"});
+        QCOMPARE(KitDocument::desktopSlots("panels", {{"placement", QJsonArray{"features", "plugin"}}}), QStringList{"settings"});
+        QCOMPARE(KitDocument::desktopSlots("panels", {{"placement", QJsonArray{"chat.panel"}}}), QStringList{"floating-panel"});
+        QVERIFY(KitDocument::desktopSlots("topbar", {}).isEmpty());
+        QVERIFY(KitDocument::desktopSlots("turn.note", {}).isEmpty());
+        QVERIFY(KitDocument::desktopSlots("panels", {{"placement", QJsonArray{"unknown"}}}).isEmpty());
+    }
+    void frozenUiProjection_data()
+    {
+        QTest::addColumn<QJsonObject>("response");
+        QTest::addColumn<QStringList>("expected");
+        const QDir root(QString::fromUtf8(GXDE_CONTRACTS_DIR) + "/ui");
+        QFile vectors(root.filePath("projection-cases.json"));
+        QVERIFY2(vectors.open(QIODevice::ReadOnly), qPrintable(vectors.errorString()));
+        const auto cases = QJsonDocument::fromJson(vectors.readAll()).object().value("cases").toArray();
+        QVERIFY(!cases.isEmpty());
+        for (const auto &value : cases) {
+            const auto test = value.toObject();
+            auto response = test.value("input").toObject();
+            if (test.contains("fixture")) {
+                const auto fixtureName = test.value("fixture").toString();
+                const auto liveOverride = qEnvironmentVariable("GXDE_TEST_LIVE_CONTRIBUTIONS");
+                QFile fixture(fixtureName == "live-contributions.json" && !liveOverride.isEmpty() ? liveOverride : root.filePath(fixtureName));
+                QVERIFY2(fixture.open(QIODevice::ReadOnly), qPrintable(fixture.errorString()));
+                response = QJsonDocument::fromJson(fixture.readAll()).object();
+            }
+            QVERIFY(!response.isEmpty());
+            QStringList expected;
+            for (const auto &entry : test.value("expected").toArray()) {
+                const auto e = entry.toObject();
+                // turn.note is explicitly not negotiated or rendered; never invent an action for it.
+                if (e.value("surface").toString() == "turn.note") continue;
+                expected.append(QStringList{e.value("slot").toString(), e.value("surface").toString(), e.value("pkg").toString(), e.value("id").toString()}.join(QChar(0x1f)));
+            }
+            expected.sort();
+            QTest::newRow(test.value("id").toString().toUtf8().constData()) << response << expected;
+        }
+    }
+    void frozenUiProjection()
+    {
+        QFETCH(QJsonObject, response);
+        QFETCH(QStringList, expected);
+        QTemporaryDir directory;
+        ExtensionHost host(nullptr, nullptr, directory.filePath("preferences.ini"));
+        QVERIFY(host.ingestContributions(response));
+        for (const auto &value : response.value("plugins").toArray()) {
+            const auto plugin = value.toObject();
+            if (plugin.value("native").toBool() && plugin.value("state").toString() == "ok") host.setPluginEnabled(plugin.value("pkg").toString(), true);
+        }
+        QStringList actual;
+        for (const auto &slot : host.slotNames()) {
+            for (const auto &value : host.entriesForSlot(slot, "fixture-session", "fixture-message")) {
+                const auto entry = value.toMap();
+                QVERIFY(entry.value("surface").toString() != "turn.note");
+                actual.append(QStringList{slot, entry.value("surface").toString(), entry.value("pkg").toString(), entry.value("id").toString()}.join(QChar(0x1f)));
+            }
+        }
+        actual.sort();
+        QCOMPARE(actual, expected);
+        QCOMPARE(QSet<QString>(actual.begin(), actual.end()).size(), actual.size());
+        QSignalSpy external(&host, &ExtensionHost::openExternalRequested);
+        QSignalSpy inserts(&host, &ExtensionHost::insertRequested);
+        for (const auto &value : response.value("plugins").toArray()) {
+            const auto plugin = value.toObject();
+            for (const auto &note : plugin.value("contributes").toObject().value("turn.note").toArray()) {
+                host.activateContribution(plugin.value("pkg").toString(), "turn.note", note.toObject().value("id").toString(), "fixture-session", "fixture-message");
+                QVERIFY(host.lastError().contains("not supported"));
+                QVERIFY(!host.panelVisible());
+            }
+        }
+        QCOMPARE(external.count(), 0);
+        QCOMPARE(inserts.count(), 0);
+    }
+    void frozenMascotConformance() { verifyMascotVectors(); }
+    void effectAllowlistAndUserActivation()
+    {
+        QStringList issues;
+        const auto allowed = KitDocument::allowedEffects(QJsonArray{
+            QJsonObject{{"type", "exec"}, {"command", "sh -c bad"}},
+            QJsonObject{{"type", "link"}, {"url", "file:///etc/passwd"}},
+            QJsonObject{{"type", "link"}, {"url", "https://user:secret@example.invalid/"}},
+            QJsonObject{{"type", "insert"}, {"text", "draft"}}}, &issues);
+        QCOMPARE(allowed.size(), 1);
+        QCOMPARE(allowed[0].toObject().value("type").toString(), "insert");
+        QCOMPARE(issues.size(), 3);
+        issues.clear();
+        QVERIFY(KitDocument::allowedEffects(QJsonArray{QJsonObject{{"type", "link"}, {"url", "https://example.invalid/"}}}, &issues, true).isEmpty());
+        QTemporaryDir directory;
+        ExtensionHost host(nullptr, nullptr, directory.filePath("prefs.ini"));
+        QVERIFY(host.ingestContributions(catalog()));
+        QSignalSpy inserts(&host, &ExtensionHost::insertRequested);
+        QVERIFY(host.entriesForSlot("composer", "session").isEmpty());
+        host.activateContribution("@owned/test", "composer.actions", "insert", "session");
+        QCOMPARE(inserts.count(), 0);
+        host.setPluginEnabled("@owned/test", true);
+        for (const auto &slot : {"topbar", "sidebar", "composer", "message-footer", "settings", "floating-panel"}) QVERIFY(!host.entriesForSlot(slot, "session", "message").isEmpty());
+        host.activateContribution("@owned/test", "composer.actions", "insert", "session");
+        QCOMPARE(inserts.count(), 1);
+        QCOMPARE(inserts.at(0).at(0).toString(), "session");
+        QCOMPARE(inserts.at(0).at(1).toString(), "Draft only");
+        host.setPluginEnabled("@owned/test", false);
+        host.activateContribution("@owned/test", "composer.actions", "insert", "session");
+        QCOMPARE(inserts.count(), 1);
+        QVERIFY(host.entriesForSlot("composer", "session").isEmpty());
+    }
+    void authenticatedHttpViewAndInvoke()
+    {
+        BridgePeer peer;
+        QVERIFY(peer.listen(QHostAddress::LocalHost, 0));
+        QTemporaryDir directory;
+        DshTransport transport;
+        ExtensionHost host(&transport, nullptr, directory.filePath("prefs.ini"));
+        transport.login(QUrl(QString("http://127.0.0.1:%1/?token=offline").arg(peer.serverPort())));
+        QTRY_VERIFY_WITH_TIMEOUT(transport.authenticated(), 1000);
+        QTRY_COMPARE_WITH_TIMEOUT(host.plugins().size(), 1, 1000);
+        host.setPluginEnabled("@owned/test", true);
+        const auto settingsPanels = host.entriesForSlot("settings", "session-1", "message-1");
+        QCOMPARE(settingsPanels.size(), 1);
+        QCOMPARE(settingsPanels[0].toMap().value("id").toString(), "detail");
+        QVERIFY(host.entriesForSlot("sidebar", "session-1", "message-1").isEmpty());
+        host.activateContribution("@owned/test", "plugin", "detail", "session-1", "message-1");
+        QVERIFY(!host.panelVisible());
+        QVERIFY(peer.invocations.isEmpty());
+        host.activateContribution("@owned/test", "panels", "detail", "session-1", "message-1");
+        QTRY_VERIFY_WITH_TIMEOUT(host.panel().contains("rendered") && !host.panelBusy(), 1000);
+        const auto children = host.panel().value("rendered").toMap().value("children").toList();
+        QCOMPARE(children[0].toMap().value("value").toString(), "3");
+        QSignalSpy inserts(&host, &ExtensionHost::insertRequested);
+        host.invokePanel("pick", {{"token", "forged"}});
+        QVERIFY(peer.invocations.isEmpty());
+        QVERIFY(host.lastError().contains("not declared"));
+        host.invokePanel("pick", {{"token", "chosen"}});
+        QTRY_COMPARE_WITH_TIMEOUT(inserts.count(), 1, 1000);
+        QCOMPARE(peer.invocations.size(), 1);
+        const auto invocation = peer.invocations.first();
+        QCOMPARE(invocation.value("v").toInt(), 1);
+        QCOMPARE(invocation.value("pkg").toString(), "@owned/test");
+        QCOMPARE(invocation.value("surface").toString(), "panel");
+        QCOMPARE(invocation.value("id").toString(), "detail");
+        QCOMPARE(invocation.value("action").toString(), "pick");
+        QCOMPARE(invocation.value("value").toObject().value("token").toString(), "chosen");
+        QCOMPARE(invocation.value("scope").toObject().value("sessionId").toString(), "session-1");
+        QCOMPARE(invocation.value("scope").toObject().value("messageId").toString(), "message-1");
+        QVERIFY(!invocation.contains("context"));
+        QCOMPARE(inserts.first()[1].toString(), "Invoked draft");
+        bool sawView = false, sawContributions = false;
+        for (int i = 0; i < peer.requests.size(); ++i) {
+            const auto &url = peer.requests[i];
+            if (url.path().startsWith("/dsh-go/")) QCOMPARE(peer.cookies[i], QByteArray("dsh-auth-offline=yes"));
+            if (url.path() == "/dsh-go/v1/contributions" || url.path() == "/dsh-go/v1/views/@owned/test/detail") {
+                const auto capabilities = QUrlQuery(url).queryItemValue("surfaces").split(',');
+                QVERIFY(capabilities.contains("plugin"));
+                QVERIFY(capabilities.contains("panels"));
+                QVERIFY(!capabilities.contains("settings"));
+                QVERIFY(!capabilities.contains("turn.note"));
+                if (url.path() == "/dsh-go/v1/contributions") sawContributions = true;
+            }
+            if (url.path() == "/dsh-go/v1/views/@owned/test/detail") {
+                sawView = true;
+                QCOMPARE(QUrlQuery(url).queryItemValue("sessionId"), "session-1");
+                QVERIFY(QUrlQuery(url).queryItemValue("components").contains("metric"));
+                QVERIFY(!QUrlQuery(url).queryItemValue("components").contains("WebEngine"));
+            }
+        }
+        QVERIFY(sawView);
+        QVERIFY(sawContributions);
+        transport.logout();
+        QVERIFY(host.plugins().isEmpty());
+        QVERIFY(!host.panelVisible());
+    }
+    void untrustedAssetsAreContained()
+    {
+        QVERIFY(KitDocument::validAsset("asset:icons/owned.png"));
+        for (const auto &source : {"asset:../secret.png", "asset:/absolute.png", "asset:a/%2e%2e/secret.png", "asset:a\\secret.png", "https://example.invalid/a.png", "file:///a.png", "asset:vector.svg"}) QVERIFY(!KitDocument::validAsset(source));
+        QString error;
+        QVERIFY(KitDocument::rasterDataUrl("<svg xmlns='http://www.w3.org/2000/svg'/>", &error).isEmpty());
+        QVERIFY(!error.isEmpty());
+        QVERIFY(KitDocument::inlineImage("data:image/svg+xml;base64,PHN2Zy8+").isEmpty());
+        const auto own = KitDocument::rasterDataUrl(ownedRaster(qRgb(1, 2, 3)));
+        QVERIFY(own.startsWith("data:image/png;base64,"));
+        QVERIFY(!KitDocument::inlineImage(own).isEmpty());
+        QTemporaryDir root, outside;
+        QVERIFY(makePack(root.path()));
+        QVERIFY(writeBytes(outside.filePath("outside.png"), ownedRaster(qRgb(1, 2, 3))));
+        QVERIFY(MascotPacks::containedAsset(root.filePath("owned"), "../outside.png").isEmpty());
+        QVERIFY(QFile::remove(root.filePath("owned/dark.png")));
+        QVERIFY(QFile::link(outside.filePath("outside.png"), root.filePath("owned/dark.png")));
+        QStringList issues;
+        QVERIFY(MascotPacks::discover(root.path(), &issues).isEmpty());
+        QVERIFY(!issues.isEmpty());
+    }
+    void mascotThemeCreditAndOffPersistence()
+    {
+        QTemporaryDir directory;
+        QVERIFY(makePack(directory.path()));
+        const auto preferences = directory.filePath("prefs.ini");
+        QString light;
+        {
+            ExtensionHost host(nullptr, nullptr, preferences);
+            host.setMascotDirectory(directory.path());
+            QCOMPARE(host.mascotPacks().size(), 1);
+            QVERIFY(host.selectedMascot().isEmpty());
+            QVERIFY(host.mascotSource().isEmpty());
+            host.selectMascot("owned");
+            QVERIFY(host.mascotSource().isEmpty());
+            host.setMascotEnabled(true);
+            light = host.mascotSource();
+            QVERIFY(!light.isEmpty());
+            QVERIFY(host.mascotCredit().contains("Light author"));
+            QVERIFY(host.mascotCredit().contains("CC0-1.0"));
+            host.setDarkTheme(true);
+            QVERIFY(!host.mascotSource().isEmpty());
+            QVERIFY(host.mascotSource() != light);
+            QVERIFY(host.mascotCredit().contains("Dark author"));
+            QVERIFY(host.mascotCredit().contains("MIT"));
+            QVERIFY(!host.mascotCredit().contains("Light author"));
+        }
+        {
+            ExtensionHost host(nullptr, nullptr, preferences);
+            QCOMPARE(host.selectedMascot(), "owned");
+            QCOMPARE(host.mascotSource(), light);
+            host.setMascotEnabled(false);
+            host.setDarkTheme(true);
+            QVERIFY(host.mascotSource().isEmpty());
+            QVERIFY(host.mascotCredit().isEmpty());
+        }
+        {
+            ExtensionHost host(nullptr, nullptr, preferences);
+            QCOMPARE(host.selectedMascot(), "owned");
+            QVERIFY(!host.mascotEnabled());
+            host.selectMascot("owned");
+            QVERIFY(host.mascotSource().isEmpty());
+            host.setMascotEnabled(true);
+            QVERIFY(QFile::remove(directory.filePath("owned/light.png")));
+            host.reloadMascots();
+            QVERIFY(host.mascotSource().isEmpty());
+            QVERIFY(host.mascotCredit().isEmpty());
+        }
+    }
+    void webEntryRequiresExplicitOptIn()
+    {
+        QTemporaryDir directory;
+        ExtensionHost host(nullptr, nullptr, directory.filePath("prefs.ini"));
+        QSignalSpy external(&host, &ExtensionHost::openExternalRequested);
+        host.setWebExtensionUrl(QUrl("https://example.invalid/extensions"));
+        host.openWebExtensions();
+        QCOMPARE(external.count(), 0);
+        host.setWebExtensionsEnabled(true);
+        host.openWebExtensions();
+        QCOMPARE(external.count(), 1);
+        QCOMPARE(external.first()[0].toUrl(), QUrl("https://example.invalid/extensions"));
+        host.setWebExtensionUrl(QUrl("file:///etc/passwd"));
+        QVERIFY(host.lastError().contains("HTTPS"));
+        QCOMPARE(host.webExtensionUrl(), QUrl("https://example.invalid/extensions"));
+        host.openWebExtensionAddress("file:///etc/passwd");
+        host.openWebExtensionAddress("");
+        QCOMPARE(external.count(), 1); // Invalid edits must not open an older saved address.
+    }
+};
+
+QTEST_GUILESS_MAIN(ExtensionsTest)
+#include "tst_extensions.moc"

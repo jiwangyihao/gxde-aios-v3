@@ -1,0 +1,1659 @@
+#include "engine/ChatEngine.h"
+#include "net/DshTransport.h"
+#include "input/SelectedFilePolicy.h"
+
+#include <QCryptographicHash>
+#include <utility>
+#include <QFile>
+#include <QHostAddress>
+#include <QJsonDocument>
+#include <QNetworkReply>
+#include <QSignalSpy>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QTemporaryFile>
+#include <QTest>
+#include <QUrlQuery>
+#include <QWebSocketServer>
+#include <functional>
+
+namespace {
+QJsonObject logEvent(int seq, const QString &type, const QJsonObject &data)
+{
+    return {{"seq", seq}, {"time", 1792696279889.0}, {"type", type}, {"data", data}};
+}
+QJsonObject userMessage(const QString &id, const QString &text)
+{
+    return {{"id", id}, {"role", "user"}, {"source", QJsonObject{{"kind", "user"}}},
+            {"content", QJsonArray{QJsonObject{{"type", "text"}, {"text", text}}}}};
+}
+QJsonObject snapshot(const QString &id, const QJsonArray &events = {}, bool more = false)
+{
+    QJsonArray records;
+    for (const auto &event : events) records.append(QJsonObject{{"event", event}});
+    const int cursor = events.isEmpty() ? -1 : events.last().toObject().value("seq").toInt();
+    return {{"type", "snapshot"}, {"header", QJsonObject{{"id", id}, {"version", 4}, {"cwd", "/host/work"}, {"agentPreset", "standard"}}},
+            {"cursor", cursor}, {"records", records}, {"hasMore", more},
+            {"assistantStream", QJsonObject{{"revision", 0}}},
+            {"projections", QJsonObject{{"asOfSeq", cursor}, {"values", QJsonObject{
+                {"title", id}, {"inbox", QJsonObject{{"next-turn", QJsonArray{}}, {"next-step", QJsonArray{}}}},
+                {"userQuestions", QJsonObject{{"active", QJsonArray{}}, {"settled", QJsonArray{}}}},
+                {"tokenUsage", QJsonObject{{"uncachedInputTokens", 0}, {"outputTokens", 0}}}}}}}};
+}
+QJsonObject approval(const QString &id, const QString &session)
+{
+    return {{"type", "waterfall"}, {"event", "approval/request"}, {"eventId", id}, {"agentId", session},
+            {"request", QJsonObject{{"toolName", "bash"}, {"callId", "call-1"}, {"reason", "sandbox escalation"},
+                {"displayReason", QJsonObject{{"en", "Allow this operation?"}}}}}};
+}
+QJsonArray questions()
+{
+    return {QJsonObject{{"id", "choice"}, {"question", "Choose a target"}, {"multiSelect", false},
+                       {"options", QJsonArray{QJsonObject{{"label", "Alpha"}}, QJsonObject{{"label", "Beta"}}}}}};
+}
+QJsonObject question(const QString &id, const QString &session, bool timed = false)
+{
+    return {{"type", "waterfall"}, {"event", "user-questions/request"}, {"eventId", id}, {"agentId", session},
+            {"request", QJsonObject{{"questions", questions()}, {"wait", QJsonObject{{"callId", "question-call"}, {"timed", timed}}}}}};
+}
+QVariantList answer(const QString &label = QStringLiteral("Alpha"))
+{
+    return {QVariantMap{{"id", "choice"}, {"selected", QVariantList{label}}}};
+}
+QVariantMap card(ChatSession *session, const QString &id)
+{
+    for (const auto &entry : session->pendingRequests())
+        if (entry.toMap().value(QStringLiteral("eventId")).toString() == id) return entry.toMap();
+    return {};
+}
+QByteArray fixtureData(const QString &name)
+{
+    QFile file(QStringLiteral(GXDE_CONTRACTS_DIR "/attachments/") + name);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
+}
+QVariantMap fixtureImage()
+{
+    const auto image = QJsonDocument::fromJson(fixtureData(QStringLiteral("input.json"))).object().value("image").toObject();
+    return {{"url", QUrl::fromLocalFile(QStringLiteral(GXDE_CONTRACTS_DIR "/attachments/") + image.value("file").toString())},
+            {"name", image.value("file").toString()}, {"mime", image.value("mediaType").toString()},
+            {"size", image.value("bytes").toVariant()}, {"sha256", image.value("sha256").toString()}, {"owned", true}};
+}
+QVariantMap authorizedFile(ChatSession *session, QVariantMap item)
+{
+    const auto result = SelectedFilePolicy().authorize(item, session->sessionId(), session->fileGrantScope());
+    item.insert("originalGrant", result.value("grant"));
+    return item;
+}
+QJsonObject modelSnapshot(const QString &id, const QString &provider, const QString &model)
+{
+    auto value = snapshot(id);
+    auto projections = value.value("projections").toObject();
+    auto values = projections.value("values").toObject();
+    values.insert("modelSelection", QJsonObject{{"next", QJsonObject{{"provider", provider}, {"model", model}}}, {"lastUsed", QJsonValue()}});
+    projections.insert("values", values);
+    value.insert("projections", projections);
+    return value;
+}
+QJsonObject imageEcho(const QString &id, const QString &requestId)
+{
+    auto message = userMessage(id, QString::fromUtf8(fixtureData(QStringLiteral("text.txt"))));
+    message.insert("source", QJsonObject{{"kind", "user"}, {"rpcId", requestId}});
+    auto content = message.value("content").toArray();
+    content.append(QJsonObject{{"type", "image"}, {"attachment", QJsonObject{{"attachmentId", "fixture-image"},
+        {"mediaType", "image/png"}, {"bytes", 170}, {"width", 4}, {"height", 3}}}});
+    message.insert("content", content);
+    return message;
+}
+
+// An actual loopback HTTP server and WebSocket upgrade, not an injected parser
+// or a transport subclass. Shapes are from dsh_client's captured rc.2 fixtures
+// and the public dsh-api-session-controller/user-questions rc.1 declarations.
+class HostPeer final : public QObject
+{
+public:
+    struct Open { QPointer<QWebSocket> socket; QString id, endpoint; QJsonObject args; };
+    struct Pending { QPointer<QTcpSocket> socket; QJsonObject envelope; };
+    QTcpServer listener;
+    QWebSocketServer websocket{QStringLiteral("engine-peer"), QWebSocketServer::NonSecureMode};
+    QList<Open> opens;
+    QList<QJsonObject> calls;
+    QList<QByteArray> uploads;
+    QStringList uploadSessions;
+    struct Upload { QPointer<QTcpSocket> socket; QJsonObject receipt; };
+    QList<Upload> heldUploads;
+    QString receiptFault;
+    bool uploadRouteAbsent = false;
+    QHash<QString, QJsonObject> errors;
+    bool holdUploads = false;
+    QList<QPointer<QWebSocket>> sockets;
+    QMap<QString, QJsonObject> snapshots{{QStringLiteral("a"), snapshot(QStringLiteral("a"))},
+                                      {QStringLiteral("b"), snapshot(QStringLiteral("b"))}};
+    QJsonArray pendingEvents;
+    QHash<QString, QList<Pending>> held;
+    QSet<QString> hold;
+    std::function<QJsonValue(const QString &, const QJsonObject &)> handler;
+    bool autoReady = true, autoSnapshot = true, rejectUpload = false;
+    bool deletionSupported = false;
+    int connections = 0;
+    QString clientId;
+    QString protocolFailure;
+
+    HostPeer()
+    {
+        connect(&listener, &QTcpServer::newConnection, this, [this] {
+            while (auto *socket = listener.nextPendingConnection()) {
+                connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+                connect(socket, &QTcpSocket::readyRead, this, [this, socket] { receiveHttp(socket); });
+            }
+        });
+        connect(&websocket, &QWebSocketServer::newConnection, this, [this] {
+            auto *socket = websocket.nextPendingConnection();
+            sockets.append(socket);
+            ++connections;
+            clientId = QStringLiteral("client-%1").arg(connections);
+            connect(socket, &QWebSocket::disconnected, socket, &QObject::deleteLater);
+            connect(socket, &QWebSocket::textMessageReceived, this, [this, socket](const QString &text) {
+                const auto frame = QJsonDocument::fromJson(text.toUtf8()).object();
+                if (frame.value("type") != QStringLiteral("open")) return;
+                const auto endpoint = frame.value("endpoint").toString();
+                const auto id = frame.value("streamId").toString();
+                const auto args = frame.value("payload").toObject().value("args").toObject();
+                opens.append({socket, id, endpoint, args});
+                if (!frame.value("payload").toObject().value("args").isObject() || id.isEmpty()) protocolFailure = QStringLiteral("bad open envelope");
+                if (endpoint == "$events" && autoReady) {
+                    item(id, {{"type", "ready"}, {"clientId", clientId}, {"host", QJsonObject{{"home", "/home/user"}}}}, socket);
+                    for (const auto &event : pendingEvents) item(id, event.toObject(), socket);
+                } else if (endpoint == "session/follow" && autoSnapshot) {
+                    const auto request = args.value("request").toObject();
+                    const auto address = request.value("address").toObject();
+                    if (address.value("kind") != QStringLiteral("session") || !request.value("assistantStream").toBool()) protocolFailure = QStringLiteral("bad follow address");
+                    item(id, snapshots.value(address.value("sessionId").toString()), socket);
+                } else if (endpoint == "workspace/follow") {
+                    item(id, {{"type", "baseline"}, {"value", QJsonObject{{"items", QJsonArray{
+                        QJsonObject{{"workspaceId", "wa"}, {"title", "Work A"}, {"path", "/host/a"}, {"sessionIds", QJsonArray{"a"}}},
+                        QJsonObject{{"workspaceId", "wb"}, {"title", "Work B"}, {"path", "/host/b"}, {"sessionIds", QJsonArray{"b"}}}}},
+                        {"archivedSessionIds", QJsonArray{}}}}}, socket);
+                } else if (endpoint == "session/control") {
+                    item(id, {{"type", "baseline"}, {"value", QJsonObject{{"projections", QJsonObject{}}}}}, socket);
+                } else if (endpoint == "userQuestions/attachWait") item(id, {{"remainingMs", 10000}}, socket);
+            });
+        });
+    }
+    ~HostPeer() override
+    {
+        for (const auto &socket : sockets) if (socket) { socket->disconnect(this); socket->abort(); }
+        listener.close();
+    }
+    bool start() { return listener.listen(QHostAddress::LocalHost, 0); }
+    QUrl url() const { return QUrl(QStringLiteral("http://127.0.0.1:%1/?token=test").arg(listener.serverPort())); }
+    QString stream(const QString &endpoint, const QString &session = {}) const
+    {
+        for (auto it = opens.crbegin(); it != opens.crend(); ++it) {
+            if (it->socket && it->socket->state() == QAbstractSocket::ConnectedState && it->endpoint == endpoint
+                && (session.isEmpty() || it->args.value("request").toObject().value("address").toObject().value("sessionId").toString() == session)) return it->id;
+        }
+        return {};
+    }
+    void item(const QString &id, const QJsonObject &value, QWebSocket *socket = nullptr)
+    {
+        if (!socket && !sockets.isEmpty()) socket = sockets.last();
+        if (socket) socket->sendTextMessage(QString::fromUtf8(QJsonDocument(QJsonObject{
+            {"type", "item"}, {"streamId", id}, {"value", value}}).toJson(QJsonDocument::Compact)));
+    }
+    void event(const QJsonObject &value) { item(stream(QStringLiteral("$events")), value); }
+    void follow(const QString &id, const QJsonObject &value) { item(stream(QStringLiteral("session/follow"), id), value); }
+    void durable(const QString &id, const QJsonObject &event)
+    {
+        auto current = snapshots.value(id);
+        auto records = current.value("records").toArray();
+        records.append(QJsonObject{{"event", event}});
+        current.insert("records", records);
+        current.insert("cursor", event.value("seq"));
+        auto projections = current.value("projections").toObject();
+        projections.insert("asOfSeq", event.value("seq"));
+        current.insert("projections", projections);
+        snapshots[id] = current;
+        follow(id, {{"type", "event"}, {"event", event}});
+    }
+    int count(const QString &endpoint) const
+    {
+        int result = 0;
+        for (const auto &call : calls) if (call.value("method").toString() == endpoint) ++result;
+        return result;
+    }
+    QJsonObject lastArgs(const QString &endpoint) const
+    {
+        for (auto it = calls.crbegin(); it != calls.crend(); ++it)
+            if (it->value("method").toString() == endpoint) return it->value("payload").toObject().value("args").toObject();
+        return {};
+    }
+    void release(const QString &endpoint, QJsonValue value = QJsonObject{{"accepted", true}})
+    {
+        const auto pending = held.take(endpoint);
+        for (const auto &entry : pending) if (entry.socket) respondRpc(entry.socket, entry.envelope, value);
+    }
+    void releaseError(const QString &endpoint, const QJsonObject &error)
+    {
+        const auto pending = held.take(endpoint);
+        for (const auto &entry : pending) if (entry.socket)
+            http(entry.socket, 200, QJsonDocument(QJsonObject{{"type", "server-response"}, {"rpcId", entry.envelope.value("rpcId")},
+                {"result", QJsonObject{{"ok", false}, {"error", error}}}}).toJson(QJsonDocument::Compact));
+    }
+    void releaseUploads()
+    {
+        holdUploads = false;
+        const auto pending = std::exchange(heldUploads, {});
+        for (const auto &entry : pending) if (entry.socket)
+            http(entry.socket, uploadRouteAbsent ? 404 : 200,
+                uploadRouteAbsent ? QByteArray() : QJsonDocument(QJsonObject{{"ok", true}, {"value", entry.receipt}}).toJson(QJsonDocument::Compact));
+    }
+    void drop()
+    {
+        if (!sockets.isEmpty() && sockets.last()) sockets.last()->abort();
+    }
+private:
+    static void http(QTcpSocket *socket, int status, const QByteArray &body, const QByteArray &extra = {})
+    {
+        const QByteArray headers = "HTTP/1.1 " + QByteArray::number(status) + " Response\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: "
+            + QByteArray::number(body.size()) + "\r\n" + extra + "\r\n";
+        socket->write(headers);
+        socket->write(body);
+        socket->disconnectFromHost();
+    }
+    static void respondRpc(QTcpSocket *socket, const QJsonObject &envelope, const QJsonValue &value)
+    {
+        http(socket, 200, QJsonDocument(QJsonObject{{"type", "server-response"}, {"rpcId", envelope.value("rpcId")},
+            {"result", QJsonObject{{"ok", true}, {"value", value}}}}).toJson(QJsonDocument::Compact));
+    }
+    QJsonObject uploadReceipt(const QByteArray &body) const
+    {
+        QJsonObject file{{"attachmentId", "sha256:" + QString::fromLatin1(QCryptographicHash::hash(body, QCryptographicHash::Sha256).toHex())},
+                         {"name", "payload.bin"}, {"bytes", body.size()}};
+        if (receiptFault == "digest") file.insert("attachmentId", "sha256:" + QString(64, '0'));
+        if (receiptFault == "length") file.insert("bytes", body.size() + 1);
+        QJsonObject result{{"receiptId", "receipt-1"}, {"file", file}};
+        if (receiptFault == "missing-file") result.remove("file");
+        if (receiptFault == "session") result.insert("sessionId", "b");
+        return result;
+    }
+    void receiveHttp(QTcpSocket *socket)
+    {
+        const auto bytes = socket->peek(socket->bytesAvailable());
+        const auto split = bytes.indexOf("\r\n\r\n");
+        if (split < 0) return;
+        const auto headers = bytes.left(split);
+        const auto first = headers.left(headers.indexOf("\r\n")).split(' ');
+        if (first.size() < 2) return;
+        if (headers.toLower().contains("upgrade: websocket")) {
+            socket->disconnect(this);
+            websocket.handleConnection(socket);
+            return;
+        }
+        qint64 length = 0;
+        for (const auto &line : headers.split('\n'))
+            if (line.toLower().startsWith("content-length:")) length = line.mid(15).trimmed().toLongLong();
+        if (bytes.size() < split + 4 + length) return;
+        socket->read(split + 4);
+        const auto body = socket->read(length);
+        const QUrl target(QString::fromUtf8(first.at(1)));
+        if (target.hasQuery() && QUrlQuery(target).hasQueryItem(QStringLiteral("token"))) {
+            http(socket, 302, {}, "Location: /\r\nSet-Cookie: dsh-auth-test=v1.synthetic.signature; Path=/; HttpOnly\r\n");
+            return;
+        }
+        if (!headers.contains("dsh-auth-test=")) { http(socket, 401, "{}"); return; }
+        if (target.path() == "/api/session/uploadFileBinary") {
+            uploads.append(body);
+            uploadSessions.append(QUrlQuery(target).queryItemValue(QStringLiteral("sessionId"), QUrl::FullyDecoded));
+            const auto receipt = uploadReceipt(body);
+            if (holdUploads) { heldUploads.append({socket, receipt}); return; }
+            if (rejectUpload) { http(socket, 500, "{}"); return; }
+            if (uploadRouteAbsent) { http(socket, 404, {}); return; }
+            http(socket, 200, QJsonDocument(QJsonObject{{"ok", true}, {"value", receipt}}).toJson(QJsonDocument::Compact));
+            return;
+        }
+        if (target.path() == "/dsh-go/v1/sessions/deletion") {
+            http(socket, 200, QJsonDocument(QJsonObject{{"version", 1}, {"supported", deletionSupported}}).toJson());
+            return;
+        }
+        if (target.path() == "/dsh-go/v1/sessions/delete") {
+            const auto id = QJsonDocument::fromJson(body).object().value("sessionId").toString();
+            snapshots.remove(id);
+            http(socket, 200, QJsonDocument(QJsonObject{{"deleted", true}, {"sessionId", id}}).toJson());
+            return;
+        }
+        const auto envelope = QJsonDocument::fromJson(body).object();
+        const auto endpoint = envelope.value("method").toString();
+        const auto args = envelope.value("payload").toObject().value("args").toObject();
+        if (envelope.value("type") != QStringLiteral("client-request") || endpoint.isEmpty()
+            || target.path() != "/api/" + endpoint) protocolFailure = QStringLiteral("bad RPC envelope");
+        calls.append(envelope);
+        if (errors.contains(endpoint)) {
+            http(socket, 200, QJsonDocument(QJsonObject{{"type", "server-response"}, {"rpcId", envelope.value("rpcId")},
+                {"result", QJsonObject{{"ok", false}, {"error", errors.value(endpoint)}}}}).toJson(QJsonDocument::Compact));
+            return;
+        }
+        if (hold.contains(endpoint)) { held[endpoint].append({socket, envelope}); return; }
+        QJsonValue result;
+        if (handler) result = handler(endpoint, args);
+        if (result.isUndefined() || result.isNull()) result = defaultResult(endpoint, args);
+        respondRpc(socket, envelope, result);
+    }
+    QJsonValue defaultResult(const QString &endpoint, const QJsonObject &args)
+    {
+        if (endpoint == "session/list") {
+            QJsonArray items;
+            for (auto it = snapshots.cbegin(); it != snapshots.cend(); ++it)
+                items.append(QJsonObject{{"sessionId", it.key()}, {"agentAvailable", true}, {"running", false},
+                                        {"cwd", "/host/work"}, {"projections", it.value().value("projections")}});
+            return QJsonObject{{"items", items}};
+        }
+        if (endpoint == "session/modelCatalog") return QJsonObject{{"groups", QJsonArray{QJsonObject{
+            {"id", "deepseek-official"}, {"name", "DeepSeek"}, {"models", QJsonArray{QJsonObject{{"id", "deepseek-flash"}, {"name", "DeepSeek Flash"}}}}}}}};
+        if (endpoint == "permissionPresets/catalog") return QJsonObject{{"options", QJsonArray{
+            QJsonObject{{"value", "read-only"}, {"name", "Read only"}}}}, {"defaultPreset", "read-only"}};
+        if (endpoint == "credentials/describe") return QJsonObject{{"DEEPSEEK_API_KEY", QJsonObject{{"configured", true}, {"source", "env"}, {"writable", false}}}};
+        if (endpoint == "session/projections") return snapshots.value(args.value("request").toObject().value("sessionId").toString()).value("projections");
+        if (endpoint == "session/fork" || endpoint == "session/create") {
+            const QString id = endpoint == "session/fork" ? QStringLiteral("fork-1") : QStringLiteral("new-1");
+            snapshots[id] = snapshot(id);
+            return QJsonObject{{"sessionId", id}};
+        }
+        if (endpoint == "session/rename") return QJsonObject{{"title", args.value("request").toObject().value("title")}, {"seq", 50}};
+        if (endpoint == "session/selectModel") return QJsonObject{{"selected", QJsonObject{{"provider", "deepseek-official"}, {"model", "deepseek-flash"}}}};
+        if (endpoint == "commands/execute") return QJsonObject{{"result", QJsonObject{{"kind", "success"}}}};
+        if (endpoint == "userQuestions/answer") return true;
+        return QJsonObject{{"accepted", true}};
+    }
+};
+}
+
+class EngineTest final : public QObject
+{
+    Q_OBJECT
+private slots:
+    void interleavedSessionsAndDurableReplacement();
+    void handshakeAndStreamErrors();
+    void reconnectDoesNotReplayAndRetiresReplies();
+    void questionValidationExternalResolutionAndContinuation();
+    void uploadReceiptAdmissionAndFailure();
+    void historyGapRepairAndLatePages();
+    void controlsAndHistoricalBranch();
+    void compactToolsCommitWithoutDuplication_data();
+    void compactToolsCommitWithoutDuplication();
+    void imageEditPreservesBytesAndBranchesOnce();
+    void publicContractFrames();
+    void imageCapabilitiesUseExactSnapshotRoute();
+    void imagePromptIsAtomicAndLossless();
+    void imagePreparationStopsOnTargetChange();
+    void imagePreparationStopsOnReconnect();
+    void imageAdmissionRejectionRetainsContent();
+    void imageTurnFailureIsRequestCorrelated();
+    void imageTurnFailureBeforeAdmission();
+    void staleForkRepliesCannotUseNewSubmission_data();
+    void staleForkRepliesCannotUseNewSubmission();
+    void pendingModelSelectionBlocksSubmission();
+    void contextCapacityNeverBorrowsAnotherRoute();
+    void moneyAndUsageKeepTheirSettlementScope();
+    void walletLateReplyCannotRestorePreviousAccount();
+    void selectedFilesProjectWithoutUploading();
+    void onlyExplicitItemUploads();
+    void selectedFileBatchRejectsLocally_data();
+    void selectedFileBatchRejectsLocally();
+    void selectedFileUploadUsesBatchSnapshot();
+    void selectedFileReceiptPreventsPrompt_data();
+    void selectedFileReceiptPreventsPrompt();
+    void selectedFileGrantExpiresOnReconnect();
+    void selectedFileLegacyStopsOnModelSwitch();
+};
+
+void EngineTest::interleavedSessionsAndDurableReplacement()
+{
+    HostPeer host;
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1500);
+    auto *a = engine.selectedSession();
+    QCOMPARE(a->sessionId(), QStringLiteral("a"));
+    engine.selectSession(QStringLiteral("b"));
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession()->ready(), 1000);
+    auto *b = engine.selectedSession();
+    QCOMPARE(a->workspaceId(), QStringLiteral("wa"));
+    QCOMPARE(b->workspaceId(), QStringLiteral("wb"));
+    host.durable("a", logEvent(0, "turn/start", {{"turn", 1}}));
+    host.durable("a", logEvent(1, "user/message", userMessage("user-a", "Alpha prompt")));
+    host.durable("b", logEvent(0, "turn/start", {{"turn", 1}}));
+    host.durable("b", logEvent(1, "user/message", userMessage("user-b", "Beta prompt")));
+    auto streamFrame = [&host](const QString &id, QJsonObject frame) {
+        frame.insert("attemptId", id + ":1");
+        host.follow(id, {{"type", "assistant-stream"}, {"frame", frame}});
+    };
+    streamFrame("a", {{"type", "start"}, {"revision", 1}, {"turn", 1}, {"step", 1}, {"startedAfterSeq", 1}});
+    streamFrame("b", {{"type", "start"}, {"revision", 1}, {"turn", 1}, {"step", 1}, {"startedAfterSeq", 1}});
+    streamFrame("a", {{"type", "chunk"}, {"revision", 2}, {"index", 0}, {"chunk", QJsonObject{{"type", "reasoning-delta"}, {"index", 0}, {"text", "Think A"}}}});
+    streamFrame("b", {{"type", "chunk"}, {"revision", 2}, {"index", 0}, {"chunk", QJsonObject{{"type", "text-delta"}, {"index", 0}, {"text", "Answer B"}}}});
+    streamFrame("a", {{"type", "chunk"}, {"revision", 3}, {"index", 1}, {"chunk", QJsonObject{{"type", "text-delta"}, {"index", 1}, {"text", "Answer A"}}}});
+    QTRY_COMPARE_WITH_TIMEOUT(a->messages()->get(1).value("text").toString(), QStringLiteral("Answer A"), 1000);
+    QCOMPARE(a->messages()->get(1).value("thinking").toString(), QStringLiteral("Think A"));
+    QCOMPARE(b->messages()->get(1).value("text").toString(), QStringLiteral("Answer B"));
+    QCOMPARE(b->messages()->get(1).value("thinking").toString(), QString());
+    QJsonObject assistant{{"id", "assistant-a"}, {"role", "assistant"}, {"content", QJsonArray{
+        QJsonObject{{"type", "reasoning"}, {"text", "Think A"}}, QJsonObject{{"type", "text"}, {"text", "Answer A"}}}}};
+    host.durable("a", logEvent(2, "assistant/message", {{"turn", 1}, {"step", 1}, {"message", assistant}}));
+    streamFrame("a", {{"type", "end"}, {"revision", 4}, {"index", 2}, {"outcome", QJsonObject{{"kind", "committed"}, {"seq", 2}, {"eventType", "assistant/message"}}}});
+    host.durable("a", logEvent(3, "turn/end", {{"turn", 1}, {"reason", QJsonObject{{"kind", "completed"}}}}));
+    QTRY_COMPARE_WITH_TIMEOUT(a->messages()->get(1).value("messageId").toString(), QStringLiteral("assistant-a"), 1000);
+    QCOMPARE(a->messages()->count(), 2);
+    QVERIFY(!a->messages()->get(1).value("streaming").toBool());
+    QTRY_VERIFY_WITH_TIMEOUT(!a->running(), 1000);
+    QVERIFY(b->running());
+    host.follow("a", {{"type", "event"}, {"event", logEvent(2, "assistant/message", {{"message", assistant}})}});
+    host.event({{"type", "emit"}, {"event", "api-session/error"}, {"args", QJsonArray{"b", "Provider quota exceeded"}}});
+    QTRY_COMPARE_WITH_TIMEOUT(b->error(), QStringLiteral("Provider quota exceeded"), 1000);
+    QCOMPARE(a->messages()->count(), 2);
+    QVERIFY(a->error().isEmpty());
+    QVERIFY(host.protocolFailure.isEmpty());
+}
+
+void EngineTest::handshakeAndStreamErrors()
+{
+    HostPeer host;
+    host.autoReady = false;
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(!host.stream("$events").isEmpty(), 1000);
+    QVERIFY(!engine.connected());
+    QCOMPARE(host.count("session/list"), 0);
+    host.event({{"type", "emit"}, {"event", "api-session/status"}, {"args", QJsonArray{"a", true}}});
+    QTRY_VERIFY_WITH_TIMEOUT(!engine.error().isEmpty(), 1000);
+    host.autoReady = true;
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1500);
+    auto *a = engine.selectedSession();
+    engine.selectSession("b");
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession()->ready(), 1000);
+    auto *b = engine.selectedSession();
+    const QJsonObject error{{"type", "error"}, {"streamId", host.stream("session/follow", "a")},
+        {"error", QJsonObject{{"code", "session/not-found"}, {"message", "Session absent"}}}};
+    host.sockets.last()->sendTextMessage(QString::fromUtf8(QJsonDocument(error).toJson(QJsonDocument::Compact)));
+    QTRY_VERIFY_WITH_TIMEOUT(!a->ready(), 1000);
+    QVERIFY(a->error().contains("Session absent"));
+    QVERIFY(b->ready());
+    QVERIFY(engine.connected());
+    transport.logout();
+    QVERIFY(!engine.connected());
+    QCOMPARE(engine.rowCount(), 0);
+    QVERIFY(!engine.selectedSession());
+}
+
+void EngineTest::reconnectDoesNotReplayAndRetiresReplies()
+{
+    HostPeer host;
+    QVERIFY(host.start());
+    host.pendingEvents = QJsonArray{approval("approval-1", "a")};
+    host.hold.insert("session/prompt");
+    host.hold.insert("$events/result");
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    auto *session = engine.selectedSession();
+    QSignalSpy failed(session, &ChatSession::sendFailed);
+    QSignalSpy accepted(session, &ChatSession::sendAccepted);
+    QVERIFY(session->send("One prompt", {}));
+    QVERIFY(session->respondApproval("approval-1", "allow"));
+    QVERIFY(!session->respondApproval("approval-1", "allow"));
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("session/prompt"), 1, 1000);
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("$events/result"), 1, 1000);
+    const auto firstClient = host.lastArgs("$events/result").value("clientId").toString();
+    host.autoReady = false;
+    host.drop();
+    QTRY_VERIFY_WITH_TIMEOUT(!session->ready(), 1000);
+    QVERIFY(!session->respondApproval("approval-1", "deny"));
+    QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 1000);
+    host.release("session/prompt");
+    host.release("$events/result", QJsonObject{});
+    host.autoReady = true;
+    engine.refresh();
+    QTRY_VERIFY_WITH_TIMEOUT(session->ready(), 1500);
+    QCOMPARE(host.count("session/prompt"), 1);
+    QCOMPARE(host.count("$events/result"), 1);
+    QCOMPARE(accepted.count(), 0);
+    QCOMPARE(card(session, "approval-1").value("state").toString(), QStringLiteral("pending"));
+    QVERIFY(session->respondApproval("approval-1", "deny"));
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("$events/result"), 2, 1000);
+    QVERIFY(host.lastArgs("$events/result").value("clientId").toString() != firstClient);
+    QCOMPARE(host.lastArgs("$events/result").value("outcome").toObject().value("value").toString(), QStringLiteral("rejected"));
+    host.event({{"type", "cancel"}, {"eventId", "approval-1"}});
+    QTRY_COMPARE_WITH_TIMEOUT(card(session, "approval-1").value("state").toString(), QStringLiteral("resolved"), 1000);
+    host.release("$events/result", QJsonObject{});
+    QVERIFY(!session->respondApproval("approval-1", "allow"));
+}
+
+void EngineTest::questionValidationExternalResolutionAndContinuation()
+{
+    HostPeer host;
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    auto *session = engine.selectedSession();
+    host.event(question("q1", "a", true));
+    QTRY_VERIFY_WITH_TIMEOUT(!card(session, "q1").isEmpty(), 1000);
+    QTRY_VERIFY_WITH_TIMEOUT(card(session, "q1").value("remainingMs").toLongLong() > 0, 1000);
+    QVERIFY(!session->answerQuestion("q1", answer("Not offered")));
+    QCOMPARE(host.count("$events/result"), 0);
+    host.event(question("q1", "a", true));
+    host.event({{"type", "cancel"}, {"eventId", "q1"}});
+    QTRY_COMPARE_WITH_TIMEOUT(card(session, "q1").value("state").toString(), QStringLiteral("resolved"), 1000);
+    QVERIFY(!session->answerQuestion("q1", answer()));
+    host.event(question("q2", "a"));
+    QTRY_VERIFY_WITH_TIMEOUT(!card(session, "q2").isEmpty(), 1000);
+    QVERIFY(session->answerQuestion("q2", answer()));
+    QVERIFY(!session->answerQuestion("q2", answer()));
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("$events/result"), 1, 1000);
+    QCOMPARE(host.lastArgs("$events/result").value("eventId").toString(), QStringLiteral("q2"));
+    QCOMPARE(host.lastArgs("$events/result").value("outcome").toObject().value("value").toObject().value("answers").toArray(), QJsonArray::fromVariantList(answer()));
+    const QJsonObject continued{{"active", QJsonArray{QJsonObject{{"callId", "continued-call"}, {"state", "continued"}, {"questions", questions()}}}}, {"settled", QJsonArray{}}};
+    host.item(host.stream("session/control"), {{"type", "projection"}, {"sessionId", "a"}, {"seq", 20}, {"key", "userQuestions"}, {"value", continued}});
+    QTRY_VERIFY_WITH_TIMEOUT(card(session, "continued:continued-call").value("continued").toBool(), 1000);
+    QVERIFY(session->answerQuestion("continued:continued-call", answer("Beta")));
+    QVERIFY(!session->answerQuestion("continued:continued-call", answer("Beta")));
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("userQuestions/answer"), 1, 1000);
+    QCOMPARE(host.count("$events/result"), 1);
+    QCOMPARE(host.lastArgs("userQuestions/answer").value("agentId").toString(), QStringLiteral("a"));
+    QCOMPARE(host.lastArgs("userQuestions/answer").value("callId").toString(), QStringLiteral("continued-call"));
+}
+
+void EngineTest::uploadReceiptAdmissionAndFailure()
+{
+    HostPeer host;
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    auto *session = engine.selectedSession();
+    QSignalSpy accepted(session, &ChatSession::sendAccepted), failed(session, &ChatSession::sendFailed);
+    const QByteArray bytes("exact\0file\xff", 11);
+    const QVariantList attachments{authorizedFile(session, {{"name", "payload.bin"}, {"mime", "application/octet-stream"}, {"data", bytes}})};
+    QVERIFY(session->send("Use the file", attachments));
+    QTRY_COMPARE_WITH_TIMEOUT(accepted.count(), 1, 1500);
+    QCOMPARE(host.uploads, QList<QByteArray>{bytes});
+    const auto prompt = host.lastArgs("session/prompt").value("request").toObject();
+    QCOMPARE(prompt.value("sessionId").toString(), QStringLiteral("a"));
+    QVERIFY(!prompt.value("requestId").toString().isEmpty());
+    QCOMPARE(prompt.value("content").toArray(), QJsonArray({QJsonObject{{"type", "text"}, {"text", "Use the file"}}, QJsonObject{{"type", "file"}, {"receiptId", "receipt-1"}}}));
+    host.rejectUpload = true;
+    QVERIFY(session->send("Must not admit", attachments));
+    QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 1000);
+    QCOMPARE(host.count("session/prompt"), 1);
+    QVERIFY(!session->sending());
+    session->cancel();
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("session/cancel"), 1, 1000);
+    QCOMPARE(host.lastArgs("session/cancel").value("request").toObject().value("sessionId").toString(), QStringLiteral("a"));
+}
+
+void EngineTest::selectedFilesProjectWithoutUploading()
+{
+    HostPeer host;
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    auto *session = engine.selectedSession();
+    const QByteArray body = QStringLiteral("\ufeff  原文\tα\U0001f642\r\nsecond  \n\n").toUtf8();
+    const QByteArray binary = QByteArray::fromHex("00ff8001") + "PRIVATE_BINARY_CONTENT";
+    const QByteArray invalid = QByteArray::fromHex("c328") + "PRIVATE_INVALID_TEXT";
+    const QByteArray oversize = QByteArray("PRIVATE_OVERSIZE_CONTENT") + QByteArray(524289 - 24, 'z');
+    const QVariantList items{
+        QVariantMap{{"name", "chosen.txt"}, {"mime", "text/plain"}, {"data", body}},
+        QVariantMap{{"name", "/private/payload.bin"}, {"mime", "application/octet-stream"}, {"data", binary}, {"uploadOriginal", true}},
+        QVariantMap{{"name", "C:\\private\\invalid.txt"}, {"mime", "text/plain"}, {"data", invalid}},
+        QVariantMap{{"name", "oversize.txt"}, {"mime", "text/plain"}, {"data", oversize}}};
+    QTemporaryFile unselected; QVERIFY(unselected.open());
+    QCOMPARE(unselected.write("DO_NOT_READ_MANUAL_PATH"), 23); unselected.close();
+    const QString manual = QStringLiteral("  [文件] %1\r\n").arg(unselected.fileName());
+    QSignalSpy accepted(session, &ChatSession::sendAccepted);
+    QVERIFY(session->send(manual, items));
+    QTRY_COMPARE_WITH_TIMEOUT(accepted.count(), 1, 1000);
+    QVERIFY(host.uploads.isEmpty());
+    QCOMPARE(host.count("session/prompt"), 1);
+    const auto prompt = host.lastArgs("session/prompt").value("request").toObject();
+    QCOMPARE(prompt.value("sessionId").toString(), session->sessionId());
+    const auto content = prompt.value("content").toArray();
+    QCOMPARE(content.size(), 5);
+    QCOMPARE(content.at(0).toObject().value("text").toString(), manual);
+    const auto prefix = QStringLiteral("【附件】chosen.txt\n");
+    const auto projected = content.at(1).toObject().value("text").toString();
+    QVERIFY(projected.startsWith(prefix)); QCOMPARE(projected.mid(prefix.size()).toUtf8(), body);
+    for (int index = 1; index < items.size(); ++index) {
+        const auto block = content.at(index + 1).toObject();
+        const auto data = items.at(index).toMap().value("data").toByteArray();
+        const auto digest = QString::fromLatin1(QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex());
+        QCOMPARE(block.value("type").toString(), QStringLiteral("text"));
+        const auto reference = block.value("text").toString();
+        QVERIFY(reference.contains("Local desktop reference: sha256:" + digest));
+        QVERIFY(reference.contains(QStringLiteral("Size: %1 bytes").arg(data.size())));
+        QVERIFY(reference.contains(QStringLiteral("Reference only")));
+        QVERIFY(!reference.contains(QStringLiteral("private")) && !reference.contains(QStringLiteral("portal:")));
+        QVERIFY(!reference.contains(QStringLiteral("PRIVATE_")) && !reference.contains(QString::fromLatin1(data.toBase64())));
+    }
+}
+
+void EngineTest::onlyExplicitItemUploads()
+{
+    HostPeer host;
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    auto *session = engine.selectedSession();
+    const QByteArray first("DO_NOT_UPLOAD_FIRST");
+    const QByteArray second("explicit small text original\r\n");
+    const QVariantList items{
+        QVariantMap{{"name", "first.bin"}, {"mime", "application/octet-stream"}, {"data", first}},
+        authorizedFile(session, {{"name", "second.txt"}, {"mime", "text/plain"}, {"data", second}})};
+    QSignalSpy accepted(session, &ChatSession::sendAccepted);
+    QVERIFY(host.uploads.isEmpty()); QCOMPARE(host.count("session/prompt"), 0);
+    QVERIFY(session->send("Only second is authorized", items));
+    QTRY_COMPARE_WITH_TIMEOUT(accepted.count(), 1, 1000);
+    QCOMPARE(host.uploads, QList<QByteArray>{second});
+    QCOMPARE(host.uploadSessions, QStringList{session->sessionId()});
+    const auto content = host.lastArgs("session/prompt").value("request").toObject().value("content").toArray();
+    QCOMPARE(content.size(), 3);
+    QVERIFY(content.at(1).toObject().value("text").toString().contains("Reference only"));
+    QVERIFY(!content.at(1).toObject().value("text").toString().contains(QString::fromUtf8(first)));
+    QCOMPARE(content.at(2).toObject(), QJsonObject({{"type", "file"}, {"receiptId", "receipt-1"}}));
+}
+
+void EngineTest::selectedFileBatchRejectsLocally_data()
+{
+    QTest::addColumn<QString>("fault");
+    for (const QString &fault : {"missing", "changed-bytes", "changed-size", "wrong-session", "stale-scope", "corrupt-grant", "changed-reference", "workspace"})
+        QTest::newRow(qPrintable(fault)) << fault;
+}
+
+void EngineTest::selectedFileBatchRejectsLocally()
+{
+    QFETCH(QString, fault);
+    HostPeer host;
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    auto *session = engine.selectedSession();
+    const auto first = authorizedFile(session, {{"name", "first.bin"}, {"mime", "application/octet-stream"}, {"data", QByteArray("first")}});
+    QTemporaryFile original; QVERIFY(original.open()); QCOMPARE(original.write("second"), 6); original.close();
+    QVariantMap second{{"name", "second.bin"}, {"mime", "application/octet-stream"}, {"url", QUrl::fromLocalFile(original.fileName())}};
+    const auto description = SelectedFilePolicy().describe(second);
+    second.insert("sha256", description.value("sha256"));
+    second.insert("size", description.value("size"));
+    if (fault != "changed-reference") second = authorizedFile(session, second);
+    if (fault == "missing") QVERIFY(original.remove());
+    else if (fault == "changed-bytes" || fault == "changed-size" || fault == "changed-reference") {
+        QFile changed(original.fileName()); QVERIFY(changed.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        const QByteArray replacement = fault == "changed-size" ? QByteArray("longer!") : QByteArray("change");
+        QCOMPARE(changed.write(replacement), replacement.size()); changed.close();
+    } else if (fault == "corrupt-grant") second.insert("originalGrant", true);
+    else if (fault == "workspace") session->m_workspace = QStringLiteral("different-workspace");
+    else {
+        auto grant = second.value("originalGrant").toMap();
+        grant.insert(fault == "wrong-session" ? "sessionId" : "scope", "other");
+        second.insert("originalGrant", grant);
+    }
+    QSignalSpy accepted(session, &ChatSession::sendAccepted);
+    QVERIFY(!session->send("The whole draft must stay", {first, second}));
+    QVERIFY(!session->error().isEmpty()); QVERIFY(!session->sending());
+    QVERIFY(host.uploads.isEmpty()); QCOMPARE(host.count("session/prompt"), 0); QCOMPARE(accepted.count(), 0);
+}
+
+void EngineTest::selectedFileUploadUsesBatchSnapshot()
+{
+    HostPeer host;
+    host.holdUploads = true;
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    auto *session = engine.selectedSession();
+    const QByteArray secondBytes = QByteArray(524289, 'z') + QByteArray::fromHex("00ff");
+    QTemporaryFile second; QVERIFY(second.open()); QCOMPARE(second.write(secondBytes), secondBytes.size()); second.close();
+    const auto first = authorizedFile(session, {{"name", "first.bin"}, {"mime", "application/octet-stream"}, {"data", QByteArray("held-first")}});
+    const auto next = authorizedFile(session, {{"name", "second.bin"}, {"mime", "application/octet-stream"}, {"url", QUrl::fromLocalFile(second.fileName())}});
+    QSignalSpy accepted(session, &ChatSession::sendAccepted);
+    QVERIFY(session->send("Authorized batch snapshot", {first, next}));
+    QTRY_COMPARE_WITH_TIMEOUT(host.uploads.size(), 1, 1000);
+    QCOMPARE(host.count("session/prompt"), 0); QCOMPARE(accepted.count(), 0);
+    QFile replacement(second.fileName()); QVERIFY(replacement.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    QCOMPARE(replacement.write("replacement-not-authorized"), 26); replacement.close();
+    host.releaseUploads();
+    QTRY_COMPARE_WITH_TIMEOUT(accepted.count(), 1, 1000);
+    QCOMPARE(host.uploads, QList<QByteArray>({QByteArray("held-first"), secondBytes}));
+    QCOMPARE(host.uploadSessions, QStringList({QStringLiteral("a"), QStringLiteral("a")}));
+    QCOMPARE(host.count("session/prompt"), 1);
+    const auto content = host.lastArgs("session/prompt").value("request").toObject().value("content").toArray();
+    QCOMPARE(content.size(), 3);
+    QCOMPARE(content.at(1).toObject().value("type").toString(), QStringLiteral("file"));
+    QCOMPARE(content.at(2).toObject().value("type").toString(), QStringLiteral("file"));
+    QVERIFY(!session->send("Old consent cannot authorize the replacement", {first, next}));
+    QCOMPARE(host.uploads.size(), 2); QCOMPARE(host.count("session/prompt"), 1);
+}
+
+void EngineTest::selectedFileReceiptPreventsPrompt_data()
+{
+    QTest::addColumn<QString>("fault");
+    for (const QString &fault : {"digest", "length", "missing-file", "session"}) QTest::newRow(qPrintable(fault)) << fault;
+}
+
+void EngineTest::selectedFileReceiptPreventsPrompt()
+{
+    QFETCH(QString, fault);
+    HostPeer host;
+    host.receiptFault = fault;
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    auto *session = engine.selectedSession();
+    const auto first = authorizedFile(session, {{"name", "first.bin"}, {"mime", "application/octet-stream"}, {"data", QByteArray("first")}});
+    const auto second = authorizedFile(session, {{"name", "second.bin"}, {"mime", "application/octet-stream"}, {"data", QByteArray("second")}});
+    QSignalSpy accepted(session, &ChatSession::sendAccepted), failed(session, &ChatSession::sendFailed);
+    QVERIFY(session->send("Keep entire draft on receipt mismatch", {first, second}));
+    QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 1000);
+    QCOMPARE(accepted.count(), 0); QCOMPARE(host.count("session/prompt"), 0);
+    QCOMPARE(host.uploads, QList<QByteArray>{QByteArray("first")}); // Never upload the second after a refusal.
+    QVERIFY(!session->sending()); QVERIFY(session->error().contains(QStringLiteral("收据")));
+}
+
+void EngineTest::selectedFileGrantExpiresOnReconnect()
+{
+    HostPeer host;
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    auto *session = engine.selectedSession();
+    const auto item = authorizedFile(session, {{"name", "file.bin"}, {"mime", "application/octet-stream"}, {"data", QByteArray("original")}});
+    const auto scope = session->fileGrantScope();
+    host.drop();
+    QTRY_VERIFY_WITH_TIMEOUT(host.connections >= 2 && session->ready(), 3000);
+    QVERIFY(scope != session->fileGrantScope());
+    QVERIFY(!session->send("Stale consent must not transfer", {item}));
+    QVERIFY(host.uploads.isEmpty()); QCOMPARE(host.count("session/prompt"), 0);
+    QSignalSpy accepted(session, &ChatSession::sendAccepted);
+    QVERIFY(session->send("New explicit authorization", {authorizedFile(session, item)}));
+    QTRY_COMPARE_WITH_TIMEOUT(accepted.count(), 1, 1000);
+    QCOMPARE(host.uploads, QList<QByteArray>{QByteArray("original")});
+    QCOMPARE(host.count("session/prompt"), 1);
+}
+
+void EngineTest::selectedFileLegacyStopsOnModelSwitch()
+{
+    HostPeer host;
+    host.holdUploads = true;
+    host.uploadRouteAbsent = true;
+    host.snapshots["a"] = modelSnapshot("a", "provider", "before");
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    auto *session = engine.selectedSession();
+    const auto item = authorizedFile(session, {{"name", "file.bin"}, {"mime", "application/octet-stream"}, {"data", QByteArray("held")}});
+    QSignalSpy failed(session, &ChatSession::sendFailed), accepted(session, &ChatSession::sendAccepted);
+    QVERIFY(session->send("No delayed transfer to an abandoned target", {item}));
+    QTRY_COMPARE_WITH_TIMEOUT(host.uploads.size(), 1, 1000);
+    QNetworkReply *uploadReply = nullptr;
+    for (auto *reply : std::as_const(transport.m_replies))
+        if (reply->url().path() == QStringLiteral("/api/session/uploadFileBinary")) uploadReply = reply;
+    QVERIFY(uploadReply);
+    QSignalSpy finished(uploadReply, &QNetworkReply::finished);
+    session->applyProjection(QStringLiteral("modelSelection"), QJsonObject{
+        {"next", QJsonObject{{"provider", "provider"}, {"model", "after"}}}}, 1);
+    QCOMPARE(failed.count(), 1);
+    host.releaseUploads();
+    QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 1000);
+    QCOMPARE(host.count("fileUploads/upload"), 0);
+    QCOMPARE(host.count("session/prompt"), 0);
+    QCOMPARE(accepted.count(), 0);
+    QCOMPARE(host.uploads.size(), 1);
+}
+
+void EngineTest::historyGapRepairAndLatePages()
+{
+    HostPeer host;
+    host.snapshots["a"] = snapshot("a", QJsonArray{logEvent(0, "session/title", {{"title", "History"}})});
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    auto *session = engine.selectedSession();
+    const auto e1 = logEvent(1, "user/message", userMessage("u1", "Missing one"));
+    const auto e2 = logEvent(2, "user/message", userMessage("u2", "Missing two"));
+    const auto e3 = logEvent(3, "user/message", userMessage("u3", "Tail three"));
+    host.snapshots["a"] = snapshot("a", QJsonArray{e3}, true);
+    host.handler = [e1, e2](const QString &endpoint, const QJsonObject &) -> QJsonValue {
+        if (endpoint != "session/page") return {};
+        return QJsonObject{{"records", QJsonArray{QJsonObject{{"event", e1}}, QJsonObject{{"event", e2}}}}, {"hasMore", true}};
+    };
+    host.follow("a", {{"type", "event"}, {"event", e3}});
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("session/page"), 1, 1000);
+    QTRY_VERIFY_WITH_TIMEOUT(session->ready(), 1000);
+    QCOMPARE(session->messages()->count(), 3);
+    QCOMPARE(session->messages()->get(0).value("text").toString(), QStringLiteral("Missing one"));
+    QCOMPARE(session->messages()->get(2).value("text").toString(), QStringLiteral("Tail three"));
+    // A revision gap is independent of the durable cursor and reopens follow.
+    host.snapshots["a"] = snapshot("a", QJsonArray{e1, e2, e3}, true);
+    const auto before = host.opens.size();
+    host.follow("a", {{"type", "assistant-stream"}, {"frame", QJsonObject{{"type", "start"}, {"attemptId", "a:x"}, {"revision", 5}, {"turn", 1}, {"step", 1}}}});
+    QTRY_VERIFY_WITH_TIMEOUT(host.opens.size() > before && session->ready(), 1000);
+    // Retired page completion cannot enter the next follow epoch.
+    host.snapshots["b"] = snapshot("b", QJsonArray{logEvent(3, "user/message", userMessage("tail-b", "Other tail"))}, true);
+    engine.selectSession("b");
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession()->ready(), 1000);
+    auto *paged = engine.selectedSession();
+    QVERIFY(paged->hasMoreHistory());
+    host.hold.insert("session/page");
+    paged->loadOlder();
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("session/page"), 2, 1000);
+    engine.refresh();
+    QTRY_VERIFY_WITH_TIMEOUT(paged->ready(), 1000);
+    const auto count = paged->messages()->count();
+    host.release("session/page", QJsonObject{{"records", QJsonArray{QJsonObject{{"event", logEvent(2, "user/message", userMessage("stale", "Must not appear"))}}}}, {"hasMore", false}});
+    QTest::qWait(10);
+    QCOMPARE(paged->messages()->count(), count);
+    QVERIFY(!paged->messages()->find("stale"));
+}
+
+void EngineTest::controlsAndHistoricalBranch()
+{
+    HostPeer host;
+    host.snapshots["a"] = snapshot("a", QJsonArray{
+        logEvent(0, "session/title", {{"title", "Original"}}), logEvent(1, "turn/start", {{"turn", 1}}),
+        logEvent(2, "user/message", userMessage("original", "Old prompt")),
+        logEvent(3, "turn/end", {{"turn", 1}, {"reason", QJsonObject{{"kind", "completed"}}}})});
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    auto *source = engine.selectedSession();
+    engine.renameSession("a", "Renamed");
+    QTRY_COMPARE_WITH_TIMEOUT(source->title(), QStringLiteral("Renamed"), 1000);
+    source->setMode("steer");
+    QVERIFY(source->send("Steer", {}));
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("session/prompt"), 1, 1000);
+    QCOMPARE(host.lastArgs("session/prompt").value("request").toObject().value("mode").toString(), QStringLiteral("steer"));
+    QTRY_VERIFY_WITH_TIMEOUT(!source->sending(), 1000);
+    source->editMessage("original", "Edited prompt");
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("session/fork"), 1, 1000);
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("session/prompt"), 2, 1000);
+    QCOMPARE(host.lastArgs("session/fork").value("request").toObject().value("atSeq").toInt(), 0);
+    QCOMPARE(host.lastArgs("session/prompt").value("request").toObject().value("sessionId").toString(), QStringLiteral("fork-1"));
+    QCOMPARE(source->messages()->get(0).value("text").toString(), QStringLiteral("Old prompt"));
+    QCOMPARE(engine.selectedSessionId(), QStringLiteral("fork-1"));
+    engine.deleteSession("a");
+    QTRY_VERIFY_WITH_TIMEOUT(source->error().contains("does not support"), 1000);
+    QVERIFY(engine.m_sessions.contains("a"));
+    host.deletionSupported = true;
+    engine.deleteSession("a");
+    QTRY_VERIFY_WITH_TIMEOUT(!engine.m_sessions.contains("a"), 1000);
+    engine.createSession("wa", {});
+    QTRY_COMPARE_WITH_TIMEOUT(engine.selectedSessionId(), QStringLiteral("new-1"), 1000);
+    QCOMPARE(host.lastArgs("session/create").value("request").toObject().value("workspaceId").toString(), QStringLiteral("wa"));
+}
+
+void EngineTest::compactToolsCommitWithoutDuplication_data()
+{
+    QTest::addColumn<bool>("isError");
+    QTest::newRow("completed-result") << false;
+    QTest::newRow("failed-result") << true;
+}
+
+void EngineTest::compactToolsCommitWithoutDuplication()
+{
+    QFETCH(bool, isError);
+    HostPeer host;
+    auto baseline = snapshot("a", QJsonArray{logEvent(0, "turn/start", {{"turn", 1}})});
+    const QJsonArray compact{
+        QJsonObject{{"type", "reasoning-chunks"}, {"index", 0}, {"texts", QJsonArray{"Plan", " carefully"}}},
+        QJsonObject{{"type", "tool-call-chunks"}, {"index", 1}, {"id", "call-1"}, {"name", "bash"},
+            {"args", QJsonArray{"{\"command\":", "\"pwd\"}"}}}};
+    const QJsonObject attempt{{"attemptId", "a:attempt"}, {"turn", 1}, {"step", 1},
+        {"startedAfterSeq", 0}, {"nextIndex", 4}, {"stream", compact}};
+    baseline.insert("assistantStream", QJsonObject{{"revision", 5}, {"activeAttempt", attempt}});
+    host.snapshots["a"] = baseline;
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    auto *session = engine.selectedSession();
+    QCOMPARE(session->messages()->count(), 2);
+    QCOMPARE(session->messages()->get(0).value("thinking").toString(), QStringLiteral("Plan carefully"));
+    QCOMPARE(session->messages()->get(1).value("toolArguments").toString(), QStringLiteral("{\"command\":\"pwd\"}"));
+    const QJsonObject message{{"id", "assistant-tools"}, {"role", "assistant"}, {"content", QJsonArray{
+        QJsonObject{{"type", "reasoning"}, {"text", "Plan carefully"}},
+        QJsonObject{{"type", "tool-call"}, {"id", "call-1"}, {"name", "bash"}, {"arguments", "{\"command\":\"pwd\"}"}}}}};
+    host.durable("a", logEvent(1, "assistant/message", {{"turn", 1}, {"step", 1}, {"message", message}}));
+    const QJsonObject outcome{{"kind", "committed"}, {"seq", 1}, {"eventType", "assistant/message"}};
+    const QJsonObject ended{{"type", "end"}, {"attemptId", "a:attempt"},
+        {"revision", 6}, {"index", 4}, {"outcome", outcome}};
+    host.follow("a", {{"type", "assistant-stream"}, {"frame", ended}});
+    host.durable("a", logEvent(2, "tool/call", {{"turn", 1}, {"step", 1}, {"callId", "call-1"}, {"name", "bash"}, {"arguments", "{\"command\":\"pwd\"}"}}));
+    QTRY_COMPARE(session->messages()->get(1).value("seq").toInt(), 2);
+    const QString resultText = isError ? QStringLiteral("Directory unavailable") : QStringLiteral("/host/work");
+    const QJsonArray resultContent{QJsonObject{{"type", "text"}, {"text", resultText}}};
+    const QJsonObject toolResult{{"id", "tool-result"}, {"role", "tool"},
+        {"toolCallId", "call-1"}, {"content", resultContent}, {"isError", isError}};
+    host.durable("a", logEvent(3, "tool/result", {{"turn", 1}, {"step", 1}, {"message", toolResult}}));
+    host.durable("a", logEvent(4, "turn/end", {{"turn", 1}, {"reason", QJsonObject{{"kind", "aborted"}, {"by", "user"}}}}));
+    QTRY_COMPARE_WITH_TIMEOUT(session->messages()->get(1).value("status").toString(),
+                              isError ? QStringLiteral("error") : QStringLiteral("complete"), 1000);
+    QCOMPARE(session->messages()->count(), 2);
+    const auto resultCard = session->messages()->get(1);
+    QCOMPARE(resultCard.value("text").toString(), resultText);
+    QCOMPARE(session->messages()->get(0).value("messageId").toString(), QStringLiteral("assistant-tools"));
+    QVERIFY(!session->messages()->get(0).value("streaming").toBool());
+    QVERIFY(!session->running());
+    engine.forkSession(session->sessionId(), resultCard.value("seq").toInt());
+    QTRY_COMPARE(host.count("session/fork"), 1);
+    const auto fork = host.lastArgs("session/fork").value("request").toObject();
+    QCOMPARE(fork.value("sessionId").toString(), session->sessionId());
+    QCOMPARE(fork.value("atSeq").toInt(-1), 3); // Not the call at 2 or the turn end at 4.
+    QCOMPARE(host.count("session/prompt"), 0);
+}
+
+void EngineTest::imageEditPreservesBytesAndBranchesOnce()
+{
+    HostPeer host;
+    QFile pngFile(QStringLiteral(GXDE_CONTRACTS_DIR "/attachments/source.png"));
+    QVERIFY(pngFile.open(QIODevice::ReadOnly));
+    const auto png = pngFile.readAll();
+    QCOMPARE(png.size(), 170);
+    const QJsonObject image{{"attachmentId", "image-ref"}, {"mediaType", "image/png"}, {"name", "original.png"}, {"bytes", png.size()}, {"width", 4}, {"height", 3}};
+    auto original = userMessage("with-image", "Original image prompt");
+    auto content = original.value("content").toArray();
+    content.append(QJsonObject{{"type", "image"}, {"attachment", image}});
+    original.insert("content", content);
+    host.snapshots["a"] = snapshot("a", QJsonArray{logEvent(0, "session/title", {{"title", "Image"}}),
+        logEvent(1, "turn/start", {{"turn", 1}}), logEvent(2, "user/message", original),
+        logEvent(3, "turn/end", {{"turn", 1}, {"reason", QJsonObject{{"kind", "completed"}}}})});
+    host.handler = [image, png](const QString &endpoint, const QJsonObject &) -> QJsonValue {
+        if (endpoint == "session/attachment") return QJsonObject{{"attachment", image}, {"data", QString::fromLatin1(png.toBase64())}};
+        return {};
+    };
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    auto *source = engine.selectedSession();
+    QVERIFY(source->messages()->get(0).value("canEdit").toBool());
+    source->editMessage("with-image", "New image prompt");
+    source->editMessage("with-image", "Duplicate must not fork");
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("session/prompt"), 1, 1500);
+    QCOMPARE(host.count("session/attachment"), 1);
+    QCOMPARE(host.count("session/fork"), 1);
+    QCOMPARE(host.lastArgs("session/attachment").value("request").toObject().value("attachment").toObject(), image);
+    const auto sent = host.lastArgs("session/prompt").value("request").toObject().value("content").toArray();
+    QCOMPARE(sent.at(0).toObject().value("text").toString(), QStringLiteral("New image prompt"));
+    QCOMPARE(QByteArray::fromBase64(sent.at(1).toObject().value("data").toString().toLatin1()), png);
+    QCOMPARE(sent.at(1).toObject().value("mediaType").toString(), QStringLiteral("image/png"));
+    QCOMPARE(source->messages()->get(0).value("text").toString(), QStringLiteral("Original image prompt"));
+}
+
+void EngineTest::staleForkRepliesCannotUseNewSubmission_data()
+{
+    QTest::addColumn<bool>("cleanupPending");
+    QTest::addColumn<bool>("rejectOld");
+    QTest::newRow("projections-success") << false << false;
+    QTest::newRow("projections-error") << false << true;
+    QTest::newRow("cleanup-success") << true << false;
+    QTest::newRow("cleanup-error") << true << true;
+}
+
+void EngineTest::staleForkRepliesCannotUseNewSubmission()
+{
+    QFETCH(bool, cleanupPending);
+    QFETCH(bool, rejectOld);
+    const auto png = fixtureData(QStringLiteral("source.png"));
+    QCOMPARE(png.size(), 170);
+    const auto original = imageEcho(QStringLiteral("fork-source"), QStringLiteral("historical-request"));
+    const auto image = original.value("content").toArray().at(1).toObject().value("attachment").toObject();
+    HostPeer host;
+    host.snapshots["a"] = snapshot(QStringLiteral("a"), QJsonArray{
+        logEvent(0, "session/title", {{"title", "Fork source"}}),
+        logEvent(1, "turn/start", {{"turn", 1}}), logEvent(2, "user/message", original),
+        logEvent(3, "turn/end", {{"turn", 1}, {"reason", QJsonObject{{"kind", "completed"}}}})});
+    host.handler = [image, png](const QString &endpoint, const QJsonObject &) -> QJsonValue {
+        if (endpoint == "session/attachment") return QJsonObject{{"attachment", image}, {"data", QString::fromLatin1(png.toBase64())}};
+        return {};
+    };
+    host.hold.insert(QStringLiteral("session/projections"));
+    host.hold.insert(QStringLiteral("session/updateQueue"));
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    engine.selectedSession()->editMessage(QStringLiteral("fork-source"), QStringLiteral("Abandoned fork text and image"));
+    QTRY_COMPARE_WITH_TIMEOUT(host.count(QStringLiteral("session/projections")), 1, 1000);
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSessionId() == QStringLiteral("fork-1") && engine.selectedSession()->ready(), 1000);
+    auto *child = engine.selectedSession();
+    const auto abandonedId = child->m_sendId;
+    QVERIFY(!abandonedId.isEmpty());
+    auto projections = host.snapshots.value(QStringLiteral("fork-1")).value("projections").toObject();
+    auto values = projections.value("values").toObject();
+    values.insert("inbox", QJsonObject{{"next-turn", QJsonArray{
+        userMessage(QStringLiteral("old-queue-1"), QStringLiteral("Old queued one")),
+        userMessage(QStringLiteral("old-queue-2"), QStringLiteral("Old queued two"))}}, {"next-step", QJsonArray{}}});
+    projections.insert("values", values);
+    if (cleanupPending) {
+        host.release(QStringLiteral("session/projections"), projections);
+        QTRY_COMPARE_WITH_TIMEOUT(host.count(QStringLiteral("session/updateQueue")), 1, 1000);
+    }
+    const auto endpoint = cleanupPending ? QStringLiteral("session/updateQueue") : QStringLiteral("session/projections");
+    QNetworkReply *oldReply = nullptr;
+    for (auto *reply : std::as_const(transport.m_replies))
+        if (reply->url().path() == QStringLiteral("/api/") + endpoint) oldReply = reply;
+    QVERIFY(oldReply);
+    // Synchronize on the actual transport completion, not a sleep or a quiet-period guess.
+    QSignalSpy oldFinished(oldReply, &QNetworkReply::finished);
+    QSignalSpy failed(child, &ChatSession::sendFailed), accepted(child, &ChatSession::sendAccepted);
+    engine.selectSession(QStringLiteral("a"));
+    QCOMPARE(failed.count(), 1);
+    QCOMPARE(failed.at(0).at(0).toString(), abandonedId);
+    engine.selectSession(QStringLiteral("fork-1"));
+    QVERIFY(child->ready());
+    host.holdUploads = true;
+    const auto newText = QString::fromUtf8(fixtureData(QStringLiteral("text.txt"))) + QStringLiteral(" — explicit send B");
+    const QByteArray newFile("file belonging only to send B");
+    QVERIFY(child->send(newText, {authorizedFile(child, {{"name", "send-b.bin"}, {"mime", "application/octet-stream"}, {"data", newFile}}), fixtureImage()}));
+    const auto currentId = child->m_sendId;
+    QVERIFY(!currentId.isEmpty() && currentId != abandonedId);
+    QTRY_COMPARE_WITH_TIMEOUT(host.uploads.size(), 1, 1000);
+    const auto queueBeforeStaleReply = child->queuedMessages();
+    if (rejectOld)
+        host.releaseError(endpoint, {{"code", "session/not-found"}, {"message", "Old fork operation failed"}, {"details", QJsonObject{}}});
+    else host.release(endpoint, cleanupPending ? QJsonValue(QJsonObject{{"accepted", true}}) : QJsonValue(projections));
+    QTRY_COMPARE_WITH_TIMEOUT(oldFinished.count(), 1, 1000);
+    QCOMPARE(child->m_sendId, currentId);
+    QVERIFY(child->sending());
+    QCOMPARE(failed.count(), 1);
+    QCOMPARE(accepted.count(), 0);
+    QCOMPARE(child->queuedMessages(), queueBeforeStaleReply);
+    QCOMPARE(host.count(QStringLiteral("session/updateQueue")), cleanupPending ? 1 : 0);
+    QCOMPARE(host.count(QStringLiteral("session/prompt")), 0);
+    host.releaseUploads();
+    QTRY_COMPARE_WITH_TIMEOUT(accepted.count(), 1, 1000);
+    QCOMPARE(accepted.at(0).at(0).toString(), currentId);
+    QCOMPARE(failed.count(), 1);
+    QCOMPARE(host.count(QStringLiteral("session/prompt")), 1);
+    const auto sent = host.lastArgs(QStringLiteral("session/prompt")).value("request").toObject();
+    QCOMPARE(sent.value("sessionId").toString(), QStringLiteral("fork-1"));
+    QCOMPARE(sent.value("requestId").toString(), currentId);
+    const auto content = sent.value("content").toArray();
+    QCOMPARE(content.size(), 3);
+    QCOMPARE(content.at(0).toObject().value("text").toString(), newText);
+    QCOMPARE(content.at(1).toObject(), QJsonObject({{"type", "file"}, {"receiptId", "receipt-1"}}));
+    QCOMPARE(content.at(2).toObject().value("mediaType").toString(), QStringLiteral("image/png"));
+    QCOMPARE(QByteArray::fromBase64(content.at(2).toObject().value("data").toString().toLatin1()), png);
+    QCOMPARE(host.uploads, QList<QByteArray>{newFile});
+    QCOMPARE(host.uploadSessions, QStringList{QStringLiteral("fork-1")});
+}
+
+void EngineTest::moneyAndUsageKeepTheirSettlementScope()
+{
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    auto *session = engine.ensureSession(QStringLiteral("a"));
+    const QJsonObject sessionMoney{{"amount", 4.25}, {"currency", "EUR"}};
+    const QJsonObject freeRequest{{"amount", 0}, {"currency", "USD"}};
+    // Model-boundary regression only: this extension field is not stock pi-ai evidence.
+    auto baseline = snapshot("a");
+    auto projections = baseline.value("projections").toObject();
+    auto values = projections.value("values").toObject(); values.insert("cost", sessionMoney);
+    projections.insert("values", values); baseline.insert("projections", projections);
+    session->acceptSnapshot(baseline);
+    QVERIFY(session->usage().isEmpty());
+    const QJsonObject zeroUsage{{"inputTokens", 0}, {"outputTokens", 0}, {"totalTokens", 0}, {"cacheReadTokens", 0}, {"cost", freeRequest}};
+    session->receive({{"type", "event"}, {"event", logEvent(0, "assistant/message", {{"usage", zeroUsage}})}});
+    auto settlement = session->requestAccounting();
+    QCOMPARE(settlement.value("cost").toMap(), freeRequest.toVariantMap());
+    QCOMPARE(session->cost(), sessionMoney.toVariantMap());
+    QVERIFY(!settlement.value("usage").toMap().contains("inputTokens"));
+    QCOMPARE(settlement.value("usage").toMap().value("cacheReadTokens"), QVariant::fromValue<qint64>(0));
+    QVERIFY(!session->contextCapacity().contains("reportedTokens"));
+    session->receive({{"type", "event"}, {"event", logEvent(1, "assistant/attempt", {})}});
+    QCOMPARE(session->requestAccounting().value("seq").toInt(), 1);
+    QVERIFY(!session->requestAccounting().contains("cost"));
+    QCOMPARE(session->cost(), sessionMoney.toVariantMap());
+    session->applyProjection("cost", QJsonObject{{"amount", 6}, {"currency", "XXX"}}, 2);
+    QCOMPARE(session->cost().value("amount").toDouble(), 6.0);
+    QVERIFY(!session->cost().contains("currency"));
+}
+
+void EngineTest::walletLateReplyCannotRestorePreviousAccount()
+{
+    HostPeer host; host.hold.insert("account/getBalance");
+    QVERIFY(host.start());
+    DshTransport transport; ChatEngine engine(&transport); transport.login(host.url());
+    QTRY_VERIFY(engine.selectedSession() && engine.selectedSession()->ready());
+    const auto grant = QJsonObject{{"status", "credential-stored"}};
+    engine.queryWallet();
+    QTRY_VERIFY(!host.stream("account/watch").isEmpty());
+    const auto first = host.stream("account/watch"); host.item(first, grant);
+    QTRY_COMPARE(host.count("account/getBalance"), 1);
+    engine.selectSession("b");
+    QTRY_VERIFY(engine.selectedSession()->ready());
+    engine.queryWallet();
+    QTRY_VERIFY(host.stream("account/watch") != first);
+    host.item(host.stream("account/watch"), {{"status", "signed-out"}});
+    QTRY_COMPARE(engine.wallet().value("state").toString(), QStringLiteral("signed-out"));
+    QSignalSpy drained(&transport.m_network, &QNetworkAccessManager::finished);
+    host.release("account/getBalance", QJsonObject{{"status", "ready"}, {"value", QJsonArray{QJsonObject{{"currency", "USD"}, {"balance", "84"}}}}, {"bonusWallets", QJsonArray{}}});
+    QTRY_VERIFY(!drained.isEmpty());
+    QCOMPARE(engine.wallet(), QVariantMap({{"state", "signed-out"}}));
+    QCOMPARE(host.count("account/getBalance"), 1);
+}
+
+void EngineTest::contextCapacityNeverBorrowsAnotherRoute()
+{
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    auto *session = engine.ensureSession(QStringLiteral("a"));
+    const auto route = [](const char *provider) -> QJsonObject {
+        return {{"provider", provider}, {"model", "same-id"}, {"contextWindow", 1000000}};
+    };
+    const auto usage = [](int seq, const char *provider, int input) {
+        return logEvent(seq, "assistant/message", {{"message", QJsonObject{{"id", QString::number(seq)},
+            {"source", QJsonObject{{"provider", provider}, {"model", "same-id"}}}}},
+            {"usage", QJsonObject{{"inputTokens", input}, {"cacheReadTokens", 9}, {"cacheWriteTokens", 2}, {"outputTokens", 73}}}});
+    };
+    engine.setDeclaredWindows({{{QStringLiteral("declared"), QStringLiteral("same-id")}, 1000000}});
+    session->acceptSnapshot(snapshot("a", {logEvent(0, "request/context", route("declared")), usage(1, "declared", 85)}));
+    session->applyProjection("contextPressure", QJsonObject{{"pressureTokens", 96}, {"projectedTokens", 106}, {"contextWindow", 1000000}}, 1);
+    const auto before = session->contextCapacity();
+    QCOMPARE(before.value("window").toLongLong(), 1000000);
+    QCOMPARE(before.value("reportedTokens").toLongLong(), 96);
+    QCOMPARE(before.value("projectedTokens").toLongLong(), 106);
+    const auto receive = [session](QJsonObject event) { session->receive({{"type", "event"}, {"event", event}}); };
+    receive(logEvent(2, "model/selection", route("undisclosed")));
+    QCOMPARE(session->contextCapacity(), before); // A selection is not a request.
+    receive(logEvent(3, "request/context", route("undisclosed")));
+    auto next = session->contextCapacity();
+    QCOMPARE(next.value("provider").toString(), "undisclosed");
+    QVERIFY(!next.contains("reportedTokens") && !next.contains("window"));
+    receive(usage(4, "undisclosed", 72));
+    next = session->contextCapacity();
+    QCOMPARE(next.value("reportedTokens").toLongLong(), 83);
+    QVERIFY(!next.contains("window") && !next.contains("projectedTokens"));
+    session->applyProjection("contextPressure", QJsonObject{{"pressureTokens", 83}, {"projectedTokens", 94}, {"contextWindow", 1000000}}, 4);
+    QCOMPARE(session->contextCapacity().value("projectedTokens").toLongLong(), 94);
+    QVERIFY(!session->contextCapacity().contains("window"));
+}
+
+void EngineTest::pendingModelSelectionBlocksSubmission()
+{
+    HostPeer host;
+    host.snapshots["a"] = modelSnapshot(QStringLiteral("a"), QStringLiteral("old-provider"), QStringLiteral("old-model"));
+    host.hold.insert(QStringLiteral("session/selectModel"));
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    auto *session = engine.selectedSession();
+    QSignalSpy accepted(session, &ChatSession::sendAccepted), failed(session, &ChatSession::sendFailed);
+    const auto text = QString::fromUtf8(fixtureData(QStringLiteral("text.txt")));
+    const QByteArray file("original file held in the draft");
+    const QVariantList attachments{authorizedFile(session, {{"name", "draft.bin"}, {"mime", "application/octet-stream"}, {"data", file}}), fixtureImage()};
+    session->setModel(QStringLiteral("chosen-provider"), QStringLiteral("chosen-model"));
+    const auto operation = session->m_modelChangeId;
+    QVERIFY(!operation.isEmpty());
+    // Rejection is synchronous and precedes all attachment preflight or network writes.
+    QVERIFY(!session->send(text, attachments));
+    QVERIFY(session->error().contains(QStringLiteral("模型正在切换")));
+    auto missing = fixtureImage();
+    missing.insert("url", QUrl::fromLocalFile(QStringLiteral(GXDE_CONTRACTS_DIR "/attachments/missing-original.png")));
+    QVERIFY(!session->send(text, {missing}));
+    QVERIFY(session->error().contains(QStringLiteral("模型正在切换")));
+    QVERIFY(!session->error().contains(QStringLiteral("原件缺失")));
+    QVERIFY(host.uploads.isEmpty());
+    QCOMPARE(host.count(QStringLiteral("session/prompt")), 0);
+    session->setModel(QStringLiteral("second-provider"), QStringLiteral("second-model"));
+    QCOMPARE(session->m_modelChangeId, operation);
+    QTRY_COMPARE_WITH_TIMEOUT(host.count(QStringLiteral("session/selectModel")), 1, 1000);
+    // A refresh cannot unlock an unresolved selection using the old route's snapshot.
+    engine.refresh();
+    QTRY_VERIFY_WITH_TIMEOUT(session->ready(), 1000);
+    QCOMPARE(session->model().value(QStringLiteral("provider")).toString(), QStringLiteral("old-provider"));
+    QVERIFY(!session->send(text, attachments));
+    QVERIFY(host.uploads.isEmpty());
+    QCOMPARE(host.count(QStringLiteral("session/prompt")), 0);
+    QNetworkReply *selectionReply = nullptr;
+    for (auto *reply : std::as_const(transport.m_replies))
+        if (reply->url().path() == QStringLiteral("/api/session/selectModel")) selectionReply = reply;
+    QVERIFY(selectionReply);
+    QSignalSpy selectionFinished(selectionReply, &QNetworkReply::finished);
+    host.release(QStringLiteral("session/selectModel"), QJsonObject{{"selected", QJsonObject{
+        {"provider", "chosen-provider"}, {"model", "chosen-model"}}}});
+    QTRY_COMPARE_WITH_TIMEOUT(selectionFinished.count(), 1, 1000);
+    QVERIFY(session->m_modelChangeId.isEmpty());
+    QCOMPARE(session->model().value(QStringLiteral("provider")).toString(), QStringLiteral("chosen-provider"));
+    QCOMPARE(session->model().value(QStringLiteral("model")).toString(), QStringLiteral("chosen-model"));
+    QCOMPARE(host.count(QStringLiteral("session/selectModel")), 1);
+    QCOMPARE(host.count(QStringLiteral("session/prompt")), 0);
+    QVERIFY(host.uploads.isEmpty());
+    QCOMPARE(accepted.count(), 0);
+    QCOMPARE(failed.count(), 0);
+    // The original mixed draft leaves only on this new, explicit send.
+    QVERIFY(session->send(text, attachments));
+    QTRY_COMPARE_WITH_TIMEOUT(accepted.count(), 1, 1000);
+    QCOMPARE(host.count(QStringLiteral("session/prompt")), 1);
+    const auto sent = host.lastArgs(QStringLiteral("session/prompt")).value("request").toObject();
+    QCOMPARE(sent.value("sessionId").toString(), QStringLiteral("a"));
+    const auto content = sent.value("content").toArray();
+    QCOMPARE(content.size(), 3);
+    QCOMPARE(content.at(0).toObject().value("text").toString(), text);
+    QCOMPARE(content.at(1).toObject(), QJsonObject({{"type", "file"}, {"receiptId", "receipt-1"}}));
+    QCOMPARE(content.at(2).toObject().value("mediaType").toString(), QStringLiteral("image/png"));
+    QCOMPARE(QByteArray::fromBase64(content.at(2).toObject().value("data").toString().toLatin1()), fixtureData(QStringLiteral("source.png")));
+    QCOMPARE(host.uploads, QList<QByteArray>{file});
+    QCOMPARE(host.uploadSessions, QStringList{QStringLiteral("a")});
+}
+
+void EngineTest::imageCapabilitiesUseExactSnapshotRoute()
+{
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    engine.m_connected = true;
+    engine.m_models = {
+        QVariantMap{{"provider", "other"}, {"id", "same-id"}, {"inputModalities", QVariantList{"text", "image"}}},
+        QVariantMap{{"provider", "target"}, {"id", "same-id"}, {"name", "Vision capable"}, {"inputModalities", QVariantList{"text"}}},
+        QVariantMap{{"provider", "target"}, {"id", "image-id"}, {"name", "Text only"}, {"inputModalities", QVariantList{"text", "image"}}},
+        QVariantMap{{"provider", "target"}, {"id", "unknown"}, {"name", "Vision"}, {"description", "image support"}}};
+    auto *session = engine.ensureSession(QStringLiteral("a"));
+    engine.m_selected = QStringLiteral("a");
+    session->acceptSnapshot(modelSnapshot(QStringLiteral("a"), QStringLiteral("target"), QStringLiteral("same-id")));
+    QVERIFY(session->ready());
+    QCOMPARE(session->imageInputCapability(), QStringLiteral("unsupported"));
+    QVERIFY(!session->send(QStringLiteral("Do not send a partial prompt"), {fixtureImage()}));
+    QVERIFY(session->error().contains(QStringLiteral("不支持图像")));
+    const auto selection = [](const QString &id) {
+        return QJsonObject{{"next", QJsonObject{{"provider", "target"}, {"model", id}}},
+                           {"lastUsed", QJsonObject{{"provider", "other"}, {"model", "same-id"}}}};
+    };
+    session->applyProjection(QStringLiteral("modelSelection"), selection(QStringLiteral("image-id")), 1);
+    QCOMPARE(session->imageInputCapability(), QStringLiteral("supported"));
+    session->applyProjection(QStringLiteral("modelSelection"), selection(QStringLiteral("unknown")), 2);
+    QCOMPARE(session->imageInputCapability(), QStringLiteral("unknown"));
+    session->applyProjection(QStringLiteral("modelSelection"), selection(QStringLiteral("missing")), 3);
+    QCOMPARE(session->imageInputCapability(), QStringLiteral("unknown"));
+    session->applyProjection(QStringLiteral("modelSelection"), QJsonObject{{"next", QJsonValue()},
+        {"lastUsed", QJsonObject{{"provider", "other"}, {"model", "same-id"}}}}, 4);
+    QCOMPARE(session->imageInputCapability(), QStringLiteral("unknown"));
+    session->beginFollow();
+    QVERIFY(!session->send(QStringLiteral("Wait for snapshot"), {fixtureImage()}));
+    QVERIFY(!session->sending());
+}
+
+void EngineTest::imagePromptIsAtomicAndLossless()
+{
+    const auto png = fixtureData(QStringLiteral("source.png"));
+    const auto textBytes = fixtureData(QStringLiteral("text.txt"));
+    const auto attachment = fixtureImage();
+    QCOMPARE(png.size(), 170);
+    QCOMPARE(textBytes.size(), 66);
+    QCOMPARE(QCryptographicHash::hash(png, QCryptographicHash::Sha256).toHex(), attachment.value("sha256").toByteArray());
+    const auto text = QString::fromUtf8(textBytes);
+    HostPeer host;
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    auto *session = engine.selectedSession();
+    QCOMPARE(session->imageInputCapability(), QStringLiteral("unknown"));
+    QSignalSpy accepted(session, &ChatSession::sendAccepted);
+    QVERIFY(session->send(text, {attachment}));
+    QTRY_COMPARE_WITH_TIMEOUT(accepted.count(), 1, 1000);
+    const auto request = host.lastArgs(QStringLiteral("session/prompt")).value("request").toObject();
+    QCOMPARE(request.value("sessionId").toString(), QStringLiteral("a"));
+    const auto content = request.value("content").toArray();
+    QCOMPARE(content.size(), 2);
+    QCOMPARE(content.at(0).toObject().value("text").toString().toUtf8(), textBytes);
+    QCOMPARE(content.at(1).toObject().value("type").toString(), QStringLiteral("image"));
+    QCOMPARE(content.at(1).toObject().value("mediaType").toString(), attachment.value("mime").toString());
+    QCOMPARE(QByteArray::fromBase64(content.at(1).toObject().value("data").toString().toLatin1()), png);
+    QVERIFY(host.uploads.isEmpty());
+    const auto file = authorizedFile(session, {{"name", "first.bin"}, {"mime", "application/octet-stream"}, {"data", QByteArray("local-only")}});
+    auto missing = attachment;
+    missing.insert("url", QUrl::fromLocalFile(QStringLiteral(GXDE_CONTRACTS_DIR "/attachments/no-such-original.png")));
+    missing.insert("sourceUrl", attachment.value("url"));
+    QVERIFY(!session->send(text, {file, missing}));
+    QVERIFY(session->error().contains(QStringLiteral("原件缺失")));
+    auto unsupported = attachment;
+    unsupported.insert("mime", QStringLiteral("image/svg+xml"));
+    QVERIFY(!session->send(text, {file, unsupported}));
+    QVERIFY(session->error().contains(QStringLiteral("不会改作普通文件")));
+    const QVariantMap corrupt{{"name", "corrupt.png"}, {"mime", "image/png"}, {"data", png.left(50)}};
+    QVERIFY(!session->send(text, {file, corrupt}));
+    QVERIFY(session->error().contains(QStringLiteral("损坏")));
+    QCOMPARE(host.count(QStringLiteral("session/prompt")), 1);
+    QVERIFY(host.uploads.isEmpty());
+    QCOMPARE(accepted.count(), 1);
+    engine.selectSession(QStringLiteral("b"));
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession()->ready(), 1000);
+    QVERIFY(!session->send(text, {attachment}));
+    QVERIFY(session->error().contains(QStringLiteral("目标会话已改变")));
+    QCOMPARE(host.count(QStringLiteral("session/prompt")), 1);
+    QVERIFY(host.uploads.isEmpty());
+}
+
+void EngineTest::imagePreparationStopsOnTargetChange()
+{
+    HostPeer host;
+    host.holdUploads = true;
+    host.snapshots["a"] = modelSnapshot(QStringLiteral("a"), QStringLiteral("provider-a"), QStringLiteral("model-a"));
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    auto *a = engine.selectedSession();
+    QSignalSpy failed(a, &ChatSession::sendFailed);
+    const QVariantList attachments{authorizedFile(a, {{"name", "first.bin"}, {"mime", "application/octet-stream"},
+                                             {"data", QByteArray("file stays in a")}}), fixtureImage()};
+    const auto text = QString::fromUtf8(fixtureData(QStringLiteral("text.txt")));
+    QVERIFY(a->send(text, attachments));
+    QTRY_COMPARE_WITH_TIMEOUT(host.uploads.size(), 1, 1000);
+    engine.selectSession(QStringLiteral("b"));
+    QCOMPARE(failed.count(), 1);
+    host.releaseUploads();
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession()->ready(), 1000);
+    auto *b = engine.selectedSession();
+    QSignalSpy acceptedB(b, &ChatSession::sendAccepted);
+    QVERIFY(b->send(QStringLiteral("Only this explicit text belongs to b")));
+    QTRY_COMPARE_WITH_TIMEOUT(acceptedB.count(), 1, 1000);
+    QCOMPARE(host.count(QStringLiteral("session/prompt")), 1);
+    QCOMPARE(host.lastArgs(QStringLiteral("session/prompt")).value("request").toObject().value("sessionId").toString(), QStringLiteral("b"));
+    QCOMPARE(host.uploadSessions, QStringList{QStringLiteral("a")});
+    QVERIFY(a->m_imagePrompts.isEmpty());
+    engine.selectSession(QStringLiteral("a"));
+    host.holdUploads = true;
+    QVERIFY(a->send(text, attachments));
+    QTRY_COMPARE_WITH_TIMEOUT(host.uploads.size(), 2, 1000);
+    host.item(host.stream(QStringLiteral("session/control")), {{"type", "projection"}, {"sessionId", "a"}, {"seq", 1},
+        {"key", "modelSelection"}, {"value", QJsonObject{{"next", QJsonObject{{"provider", "provider-b"}, {"model", "model-a"}}}}}});
+    QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 2, 1000);
+    QVERIFY(a->error().contains(QStringLiteral("模型已改变")));
+    host.releaseUploads();
+    QSignalSpy acceptedA(a, &ChatSession::sendAccepted);
+    QVERIFY(a->send(QStringLiteral("Explicit text after checking new model")));
+    QTRY_COMPARE_WITH_TIMEOUT(acceptedA.count(), 1, 1000);
+    QCOMPARE(host.count(QStringLiteral("session/prompt")), 2);
+    QCOMPARE(host.lastArgs(QStringLiteral("session/prompt")).value("request").toObject().value("content").toArray().size(), 1);
+    QVERIFY(a->m_imagePrompts.isEmpty());
+}
+
+void EngineTest::imagePreparationStopsOnReconnect()
+{
+    HostPeer host;
+    host.holdUploads = true;
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    auto *session = engine.selectedSession();
+    QSignalSpy failed(session, &ChatSession::sendFailed), accepted(session, &ChatSession::sendAccepted);
+    QVERIFY(session->send(QString::fromUtf8(fixtureData(QStringLiteral("text.txt"))),
+        {authorizedFile(session, {{"name", "first.bin"}, {"mime", "application/octet-stream"}, {"data", QByteArray("held")}}), fixtureImage()}));
+    QTRY_COMPARE_WITH_TIMEOUT(host.uploads.size(), 1, 1000);
+    host.drop();
+    QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 1000);
+    QTRY_VERIFY_WITH_TIMEOUT(host.connections >= 2 && session->ready(), 3000);
+    host.releaseUploads();
+    QVERIFY(session->send(QStringLiteral("Explicit text after fresh snapshot")));
+    QTRY_COMPARE_WITH_TIMEOUT(accepted.count(), 1, 1000);
+    QCOMPARE(host.count(QStringLiteral("session/prompt")), 1);
+    QCOMPARE(host.lastArgs(QStringLiteral("session/prompt")).value("request").toObject().value("content").toArray(),
+             QJsonArray({QJsonObject{{"type", "text"}, {"text", "Explicit text after fresh snapshot"}}}));
+    QVERIFY(session->m_imagePrompts.isEmpty());
+}
+
+void EngineTest::imageAdmissionRejectionRetainsContent()
+{
+    HostPeer host;
+    host.errors["session/prompt"] = {{"code", "session/attachment-invalid"}, {"message", "Model rejects image input"},
+                                    {"details", QJsonObject{{"reason", "MODEL_DOES_NOT_SUPPORT_IMAGES"}}}};
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    auto *session = engine.selectedSession();
+    QSignalSpy failed(session, &ChatSession::sendFailed), accepted(session, &ChatSession::sendAccepted);
+    const auto text = QString::fromUtf8(fixtureData(QStringLiteral("text.txt")));
+    const QVariantList attachments{fixtureImage()};
+    QVERIFY(session->send(text, attachments));
+    QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 1000);
+    QCOMPARE(accepted.count(), 0);
+    QVERIFY(failed.at(0).at(1).toString().contains(QStringLiteral("MODEL_DOES_NOT_SUPPORT_IMAGES")));
+    QVERIFY(session->error().contains(QStringLiteral("不支持图像")));
+    QVERIFY(host.uploads.isEmpty());
+    QCOMPARE(host.count(QStringLiteral("session/prompt")), 1);
+    host.errors.clear();
+    QVERIFY(session->send(text, attachments));
+    QTRY_COMPARE_WITH_TIMEOUT(accepted.count(), 1, 1000);
+    QCOMPARE(host.count(QStringLiteral("session/prompt")), 2);
+    const auto content = host.lastArgs(QStringLiteral("session/prompt")).value("request").toObject().value("content").toArray();
+    QCOMPARE(content.at(0).toObject().value("text").toString(), text);
+    QCOMPARE(QByteArray::fromBase64(content.at(1).toObject().value("data").toString().toLatin1()), fixtureData(QStringLiteral("source.png")));
+    QVERIFY(failed.at(0).at(0).toString() != accepted.at(0).at(0).toString());
+}
+
+void EngineTest::imageTurnFailureIsRequestCorrelated()
+{
+    HostPeer host;
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    auto *a = engine.selectedSession();
+    QSignalSpy acceptedA(a, &ChatSession::sendAccepted), recoveredA(a, &ChatSession::imagePromptFailed);
+    const auto text = QString::fromUtf8(fixtureData(QStringLiteral("text.txt")));
+    QVERIFY(a->send(text, {fixtureImage()}));
+    QTRY_COMPARE_WITH_TIMEOUT(acceptedA.count(), 1, 1000);
+    const auto requestA = acceptedA.at(0).at(0).toString();
+    engine.selectSession(QStringLiteral("b"));
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession()->ready(), 1000);
+    auto *b = engine.selectedSession();
+    QSignalSpy acceptedB(b, &ChatSession::sendAccepted), recoveredB(b, &ChatSession::imagePromptFailed);
+    QVERIFY(b->send(text, {fixtureImage()}));
+    QTRY_COMPARE_WITH_TIMEOUT(acceptedB.count(), 1, 1000);
+    const auto requestB = acceptedB.at(0).at(0).toString();
+    const QJsonObject reason{{"kind", "error"}, {"error", QJsonObject{{"code", "BAD_REQUEST"}, {"message", "provider rejected the image"}}}};
+    host.event({{"type", "emit"}, {"event", "api-session/error"}, {"args", QJsonArray{"b", "uncorrelated failure"}}});
+    host.durable(QStringLiteral("b"), logEvent(0, "turn/start", {{"turn", 1}}));
+    host.durable(QStringLiteral("b"), logEvent(1, "user/message", imageEcho(QStringLiteral("foreign"), requestA)));
+    host.durable(QStringLiteral("b"), logEvent(2, "turn/end", {{"turn", 1}, {"reason", reason}}));
+    QTRY_COMPARE_WITH_TIMEOUT(b->m_cursor, 2, 1000);
+    QCOMPARE(recoveredA.count(), 0);
+    QCOMPARE(recoveredB.count(), 0);
+    host.durable(QStringLiteral("a"), logEvent(0, "turn/start", {{"turn", 1}}));
+    host.durable(QStringLiteral("a"), logEvent(1, "user/message", imageEcho(QStringLiteral("a-image"), requestA)));
+    QTRY_COMPARE_WITH_TIMEOUT(a->m_cursor, 1, 1000);
+    host.drop();
+    host.durable(QStringLiteral("a"), logEvent(2, "turn/end", {{"turn", 1}, {"reason", reason}}));
+    QTRY_VERIFY_WITH_TIMEOUT(host.connections >= 2 && a->ready() && b->ready(), 3000);
+    QTRY_COMPARE_WITH_TIMEOUT(recoveredA.count(), 1, 1000);
+    QCOMPARE(recoveredA.at(0).at(0).toString(), requestA);
+    QVERIFY(recoveredA.at(0).at(1).toString().contains(QStringLiteral("BAD_REQUEST")));
+    QVERIFY(recoveredA.at(0).at(1).toString().contains(QStringLiteral("provider rejected the image")));
+    QCOMPARE(recoveredA.at(0).at(2).toString(), text);
+    const auto originals = recoveredA.at(0).at(3).toList();
+    QCOMPARE(originals.size(), 1);
+    QCOMPARE(originals.at(0).toMap().value("data").toByteArray(), fixtureData(QStringLiteral("source.png")));
+    QCOMPARE(originals.at(0).toMap().value("mime").toString(), QStringLiteral("image/png"));
+    QCOMPARE(engine.selectedSessionId(), QStringLiteral("b"));
+    QCOMPARE(recoveredB.count(), 0);
+    QCOMPARE(host.count(QStringLiteral("session/prompt")), 2);
+    host.durable(QStringLiteral("b"), logEvent(3, "turn/start", {{"turn", 2}}));
+    host.durable(QStringLiteral("b"), logEvent(4, "user/message", imageEcho(QStringLiteral("b-image"), requestB)));
+    host.durable(QStringLiteral("b"), logEvent(5, "turn/end", {{"turn", 2}, {"reason", QJsonObject{{"kind", "completed"}}}}));
+    QTRY_COMPARE_WITH_TIMEOUT(b->m_cursor, 5, 1000);
+    QVERIFY(b->m_imagePrompts.isEmpty());
+    engine.refresh();
+    QTRY_VERIFY_WITH_TIMEOUT(a->ready() && b->ready(), 1000);
+    QCOMPARE(recoveredA.count(), 1);
+    QCOMPARE(recoveredB.count(), 0);
+    QCOMPARE(host.count(QStringLiteral("session/prompt")), 2);
+    host.durable(QStringLiteral("b"), logEvent(6, "turn/start", {{"turn", 3}}));
+    host.durable(QStringLiteral("b"), logEvent(7, "turn/end", {{"turn", 3}, {"reason", reason}}));
+    QTRY_COMPARE_WITH_TIMEOUT(b->m_cursor, 7, 1000);
+    QCOMPARE(recoveredB.count(), 0); // A later independent failure cannot revive a completed prompt.
+    engine.selectSession(QStringLiteral("a"));
+    QVERIFY(a->send(text, {fixtureImage()}));
+    QTRY_COMPARE_WITH_TIMEOUT(acceptedA.count(), 2, 1000);
+    const auto resettingRequest = acceptedA.at(1).at(0).toString();
+    transport.logout();
+    QCOMPARE(recoveredA.count(), 2);
+    QCOMPARE(recoveredA.at(1).at(0).toString(), resettingRequest);
+    QCOMPARE(recoveredA.at(1).at(2).toString(), text);
+    QCOMPARE(recoveredA.at(1).at(3).toList().at(0).toMap().value("data").toByteArray(), fixtureData(QStringLiteral("source.png")));
+    QCOMPARE(engine.rowCount(), 0);
+    QCOMPARE(host.count(QStringLiteral("session/prompt")), 3);
+}
+
+void EngineTest::imageTurnFailureBeforeAdmission()
+{
+    HostPeer host;
+    host.hold.insert(QStringLiteral("session/prompt"));
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    auto *session = engine.selectedSession();
+    QSignalSpy accepted(session, &ChatSession::sendAccepted), failed(session, &ChatSession::sendFailed),
+               recovered(session, &ChatSession::imagePromptFailed);
+    QVERIFY(session->send(QString::fromUtf8(fixtureData(QStringLiteral("text.txt"))), {fixtureImage()}));
+    QTRY_COMPARE_WITH_TIMEOUT(host.count(QStringLiteral("session/prompt")), 1, 1000);
+    const auto id = host.lastArgs(QStringLiteral("session/prompt")).value("request").toObject().value("requestId").toString();
+    host.durable(QStringLiteral("a"), logEvent(0, "turn/start", {{"turn", 1}}));
+    host.durable(QStringLiteral("a"), logEvent(1, "user/message", imageEcho(QStringLiteral("fast-image"), id)));
+    host.durable(QStringLiteral("a"), logEvent(2, "turn/end", {{"turn", 1},
+        {"reason", QJsonObject{{"kind", "error"}, {"error", QJsonObject{{"code", "BAD_REQUEST"}, {"message", "image refused"}}}}}}));
+    QTRY_COMPARE_WITH_TIMEOUT(session->m_cursor, 2, 1000);
+    QCOMPARE(accepted.count(), 0);
+    QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 1000);
+    host.release(QStringLiteral("session/prompt"));
+    QCOMPARE(failed.at(0).at(0).toString(), id);
+    QVERIFY(failed.at(0).at(1).toString().contains(QStringLiteral("BAD_REQUEST")));
+    QCOMPARE(accepted.count(), 0);
+    QCOMPARE(recovered.count(), 0);
+    QVERIFY(!session->sending());
+    host.hold.remove(QStringLiteral("session/prompt"));
+    QVERIFY(session->send(QStringLiteral("Explicit retry after known provider refusal")));
+    QTRY_COMPARE_WITH_TIMEOUT(accepted.count(), 1, 1000);
+    QVERIFY(accepted.at(0).at(0).toString() != id);
+    QCOMPARE(accepted.at(0).at(0).toString(), host.lastArgs(QStringLiteral("session/prompt")).value("request").toObject().value("requestId").toString());
+    QCOMPARE(failed.count(), 1);
+}
+
+void EngineTest::publicContractFrames()
+{
+    QFile file(QStringLiteral(GXDE_CONTRACTS_DIR "/protocol/samples.json"));
+    QVERIFY2(file.open(QIODevice::ReadOnly), qPrintable(file.errorString()));
+    const auto root = QJsonDocument::fromJson(file.readAll()).object();
+    const auto cases = root.value("cases").toObject();
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    engine.m_connected = true;
+    engine.m_epoch = 1;
+    ChatSession *captured = nullptr;
+    QString previousStream;
+    for (const auto &name : {QStringLiteral("session-follow"), QStringLiteral("session-follow-reconnect")}) {
+        const auto frames = cases.value(name).toObject().value("frames").toArray();
+        QVERIFY2(!frames.isEmpty(), qPrintable(name));
+        int snapshots = 0;
+        for (const auto &value : frames) {
+            const auto frame = value.toObject();
+            const auto type = frame.value("type").toString();
+            const auto streamId = frame.value("streamId").toString();
+            if (type == "open") {
+                QCOMPARE(frame.value("endpoint").toString(), QStringLiteral("session/follow"));
+                const auto address = frame.value("payload").toObject().value("args").toObject().value("request").toObject().value("address").toObject();
+                QCOMPARE(address.value("kind").toString(), QStringLiteral("session"));
+                const auto sessionId = address.value("sessionId").toString();
+                QVERIFY(!sessionId.isEmpty());
+                auto *session = engine.ensureSession(sessionId);
+                if (captured) QCOMPARE(session, captured);
+                captured = session;
+                QVERIFY(streamId != previousStream);
+                previousStream = streamId;
+                captured->beginFollow();
+                captured->m_followId = streamId;
+                engine.m_streams.insert(streamId, {QStringLiteral("session/follow"), captured, {}});
+            } else if (type == "cancel") {
+                engine.cancelStream(streamId);
+            } else {
+                QVERIFY(captured);
+                engine.receiveFrame(QString::fromUtf8(QJsonDocument(frame).toJson(QJsonDocument::Compact)));
+                const auto item = frame.value("value").toObject();
+                if (item.value("type") == QStringLiteral("snapshot")) {
+                    ++snapshots;
+                    QVERIFY2(captured->ready(), qPrintable(captured->error()));
+                    QCOMPARE(captured->m_cursor, item.value("cursor").toInt());
+                    QCOMPARE(captured->title(), item.value("projections").toObject().value("values").toObject().value("title").toString());
+                    QCOMPARE(captured->permissions().value("currentValue").toString(), item.value("projections").toObject().value("values").toObject().value("permissions").toObject().value("currentValue").toString());
+                    // These actual captures contain settings/title records only:
+                    // passive follow must not invent a prompt or assistant turn.
+                    QCOMPARE(captured->messages()->count(), 0);
+                    QVERIFY(!captured->running());
+                }
+            }
+        }
+        QCOMPARE(snapshots, 1);
+    }
+    for (const auto &name : {QStringLiteral("approval-stale"), QStringLiteral("question-stale")}) {
+        const auto staleFrames = root.value("cases").toObject().value(name).toObject().value("frames").toArray();
+        QVERIFY2(staleFrames.size() >= 2, qPrintable(name));
+        QString eventId, sessionId;
+        for (const auto &value : staleFrames) {
+            const auto frame = value.toObject();
+            const auto event = frame.value("value").toObject();
+            engine.m_eventsId = frame.value("streamId").toString();
+            if (event.value("type") == QStringLiteral("waterfall")) {
+                eventId = event.value("eventId").toString();
+                sessionId = event.value("agentId").toString();
+            }
+            engine.receiveFrame(QString::fromUtf8(QJsonDocument(frame).toJson(QJsonDocument::Compact)));
+        }
+        auto *session = engine.m_sessions.value(sessionId);
+        QVERIFY(session);
+        QVERIFY(!eventId.isEmpty());
+        QCOMPARE(card(session, eventId).value("state").toString(), QStringLiteral("resolved"));
+        session->m_ready = true;
+        QVERIFY(!session->respondApproval(eventId, QStringLiteral("allow")));
+        QVERIFY(!session->answerQuestion(eventId, answer()));
+    }
+}
+
+QTEST_GUILESS_MAIN(EngineTest)
+#include "tst_engine.moc"

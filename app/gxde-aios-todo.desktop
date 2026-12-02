@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=GXDE AIOS Todo
+Name[zh_CN]=GXDE AIOS 待办
+Comment=Open the local desktop to-do list
+Comment[zh_CN]=打开保存在本机的桌面待办清单
+TryExec=gxde-aios-desktop
+Exec=gxde-aios-desktop --todo
+Icon=gxde-aios-todo
+Terminal=false
+Categories=Utility;
+StartupNotify=false
