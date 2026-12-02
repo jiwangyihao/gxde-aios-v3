@@ -12,6 +12,7 @@ Frame {
     property bool reasoningExpanded: false
     property bool toolExpanded: false
     signal editRequested(string messageId, string text)
+    signal versionsRequested(string messageId)
     signal retryRequested(string messageId)
     signal forkRequested(int seq)
     signal linkRequested(string url)
@@ -160,7 +161,15 @@ Frame {
                 visible: !!root.message.canEdit
                 enabled: root.actionsEnabled
                 text: qsTr("编辑并分支")
+                Accessible.description: root.sessionId + " · " + root.message.messageId
                 onClicked: root.editRequested(root.message.messageId, root.message.text || "")
+            }
+            ToolButton {
+                visible: root.message.kind === "user"
+                enabled: root.actionsEnabled
+                text: qsTr("版本历史")
+                Accessible.description: root.sessionId + " · " + root.message.messageId
+                onClicked: root.versionsRequested(root.message.messageId)
             }
             ToolButton {
                 visible: !!root.message.canRetry

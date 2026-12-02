@@ -11,6 +11,7 @@
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <QTemporaryDir>
 #include <QTemporaryFile>
 #include <QTest>
 #include <QUrlQuery>
@@ -378,6 +379,14 @@ private slots:
     void uploadReceiptAdmissionAndFailure();
     void historyGapRepairAndLatePages();
     void controlsAndHistoricalBranch();
+    void messageVersionsRequireDurableCorrelation();
+    void messageVersionFailureAndNonEditBranches_data();
+    void messageVersionFailureAndNonEditBranches();
+    void messageVersionNavigationRejectsStaleReads();
+    void messageVersionWriteConflictKeepsSelection();
+    void messageVersionSelectionSurvivesColdReconnect();
+    void failedChainedEditKeepsSelectedVersion_data();
+    void failedChainedEditKeepsSelectedVersion();
     void compactToolsCommitWithoutDuplication_data();
     void compactToolsCommitWithoutDuplication();
     void imageEditPreservesBytesAndBranchesOnce();
@@ -912,6 +921,379 @@ void EngineTest::controlsAndHistoricalBranch()
     engine.createSession("wa", {});
     QTRY_COMPARE_WITH_TIMEOUT(engine.selectedSessionId(), QStringLiteral("new-1"), 1000);
     QCOMPARE(host.lastArgs("session/create").value("request").toObject().value("workspaceId").toString(), QStringLiteral("wa"));
+}
+
+void EngineTest::messageVersionsRequireDurableCorrelation()
+{
+    QTemporaryDir receipts;
+    QVERIFY(receipts.isValid());
+    HostPeer host;
+    host.snapshots["a"] = snapshot("a", {logEvent(0, "session/title", {{"title", "Original"}}),
+        logEvent(1, "user/message", userMessage("original", "Original text"))});
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    engine.m_versionIndex = MessageVersionIndex(receipts.path());
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    engine.selectedSession()->editMessage("original", "Replacement");
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("session/prompt"), 1, 1000);
+    auto *child = engine.selectedSession();
+    QTRY_VERIFY_WITH_TIMEOUT(child->ready() && !child->sending(), 1000);
+    const auto requestId = host.lastArgs("session/prompt").value("request").toObject().value("requestId").toString();
+    QVERIFY(!requestId.isEmpty());
+    QVERIFY(engine.versionsForMessage("a", "original").isEmpty()); // Admission is not an edit edge.
+    engine.watch(engine.sessionForId("b"));
+    QTRY_VERIFY_WITH_TIMEOUT(engine.sessionForId("b")->ready(), 1000);
+    auto message = userMessage("replacement-id", "Host replacement text");
+    message.insert("source", QJsonObject{{"kind", "user"}, {"rpcId", requestId}});
+    host.durable("b", logEvent(0, "user/message", message));
+    QTRY_COMPARE_WITH_TIMEOUT(engine.sessionForId("b")->messages()->count(), 1, 1000);
+    QVERIFY(engine.versionsForMessage("a", "original").isEmpty());
+    auto unrelated = userMessage("unrelated-id", "Replacement");
+    unrelated.insert("source", QJsonObject{{"kind", "user"}, {"rpcId", "another-request"}});
+    host.durable("fork-1", logEvent(0, "user/message", unrelated));
+    QTRY_COMPARE_WITH_TIMEOUT(child->messages()->count(), 1, 1000);
+    QVERIFY(engine.versionsForMessage("a", "original").isEmpty());
+    QSignalSpy opened(&engine, &ChatEngine::versionOpened);
+    // A reconnect snapshot of the same native child can supply the durable receipt.
+    host.snapshots["fork-1"] = snapshot("fork-1", {logEvent(0, "user/message", unrelated),
+        logEvent(1, "user/message", message)});
+    engine.reopen(child);
+    QTRY_COMPARE_WITH_TIMEOUT(engine.versionsForMessage("a", "original").size(), 2, 1000);
+    QCOMPARE(opened.count(), 1);
+    QCOMPARE(opened.first().at(3).toString(), QStringLiteral("Host replacement text"));
+    QCOMPARE(engine.currentVersionMessageId(), QStringLiteral("replacement-id"));
+    const auto family = engine.versionsForMessage("a", "original");
+    QCOMPARE(family.at(1).toMap().value("messageId").toString(), QStringLiteral("replacement-id"));
+    QVERIFY(family.at(1).toMap().value("messageId").toString() != requestId);
+    QCOMPARE(family.at(1).toMap().value("seq").toInt(), 1);
+    QCOMPARE(family.at(1).toMap().value("parentMessageId").toString(), QStringLiteral("original"));
+    engine.reopen(child);
+    QTRY_VERIFY_WITH_TIMEOUT(child->ready(), 1000);
+    QCOMPARE(opened.count(), 1);
+    QCOMPARE(host.count("session/prompt"), 1);
+}
+
+void EngineTest::messageVersionFailureAndNonEditBranches_data()
+{
+    QTest::addColumn<QString>("operation");
+    QTest::newRow("failed-prompt") << QStringLiteral("failed");
+    QTest::newRow("retry-is-not-edit") << QStringLiteral("retry");
+    QTest::newRow("generic-fork-is-not-edit") << QStringLiteral("fork");
+    QTest::newRow("self-fork-is-rejected") << QStringLiteral("self");
+}
+
+void EngineTest::messageVersionFailureAndNonEditBranches()
+{
+    QFETCH(QString, operation);
+    QTemporaryDir receipts;
+    QVERIFY(receipts.isValid());
+    HostPeer host;
+    host.snapshots["a"] = snapshot("a", {logEvent(0, "session/title", {{"title", "Original"}}),
+        logEvent(1, "user/message", userMessage("original", "Original text"))});
+    if (operation == "failed") host.errors.insert("session/prompt", {{"code", "rejected"}, {"message", "No admission"}});
+    if (operation == "self") host.handler = [](const QString &endpoint, const QJsonObject &) -> QJsonValue {
+        return endpoint == "session/fork" ? QJsonValue(QJsonObject{{"sessionId", "a"}}) : QJsonValue();
+    };
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    engine.m_versionIndex = MessageVersionIndex(receipts.path());
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    if (operation == "retry") engine.selectedSession()->retryMessage("original");
+    else if (operation == "fork") engine.forkSession("a", 0);
+    else engine.selectedSession()->editMessage("original", "Replacement");
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("session/fork"), 1, 1000);
+    if (operation == "self") {
+        QTRY_VERIFY_WITH_TIMEOUT(!engine.selectedSession()->sending(), 1000);
+        QCOMPARE(engine.selectedSessionId(), QStringLiteral("a"));
+        QCOMPARE(host.count("session/prompt"), 0);
+        QVERIFY(engine.selectedSession()->error().contains("distinct fork"));
+    } else {
+        QTRY_COMPARE_WITH_TIMEOUT(engine.selectedSessionId(), QStringLiteral("fork-1"), 1000);
+        QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession()->ready(), 1000);
+        if (operation != "fork") QTRY_COMPARE_WITH_TIMEOUT(host.count("session/prompt"), 1, 1000);
+        QTRY_VERIFY_WITH_TIMEOUT(!engine.selectedSession()->sending(), 1000);
+        auto message = userMessage("late-id", "Must not become an edit");
+        message.insert("source", QJsonObject{{"kind", "user"}, {"rpcId",
+            host.lastArgs("session/prompt").value("request").toObject().value("requestId").toString()}});
+        host.durable("fork-1", logEvent(0, "session/title", {{"title", "Child"}}));
+        host.durable("fork-1", logEvent(1, "user/message", message));
+        QTRY_COMPARE_WITH_TIMEOUT(engine.selectedSession()->messages()->count(), 1, 1000);
+    }
+    QVERIFY(engine.versionsForMessage("a", "original").isEmpty());
+    QVERIFY(engine.currentVersionMessageId().isEmpty());
+}
+
+void EngineTest::messageVersionNavigationRejectsStaleReads()
+{
+    QTemporaryDir receipts;
+    QVERIFY(receipts.isValid());
+    HostPeer host;
+    host.hold.insert("session/events");
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    engine.m_versionIndex = MessageVersionIndex(receipts.path());
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    QString error;
+    QVERIFY2(engine.m_versionIndex.record({{"a", "original", 2}, {"b", "replacement", 3}, 0, "edit-request"}, false, &error), qPrintable(error));
+    QSignalSpy opened(&engine, &ChatEngine::versionOpened), failed(&engine, &ChatEngine::versionNavigationFailed);
+    const auto page = [](int seq, const QString &id) {
+        return QJsonObject{{"cursor", seq}, {"records", QJsonArray{QJsonObject{{"type", "event"},
+            {"event", logEvent(seq, "user/message", userMessage(id, "Actual host text"))}}}}, {"hasMore", true}};
+    };
+    engine.openMessageVersion("b", "replacement", engine.connectionEpoch());
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("session/events"), 1, 1000);
+    QCOMPARE(host.lastArgs("session/events").value("request").toObject().value("throughSeq").toInt(), 3);
+    engine.cancelMessageVersionOpen();
+    host.release("session/events", page(3, "replacement"));
+    QTRY_VERIFY_WITH_TIMEOUT(transport.m_replies.isEmpty(), 1000);
+    QCOMPARE(engine.selectedSessionId(), QStringLiteral("a"));
+    QCOMPARE(opened.count(), 0);
+    engine.openMessageVersion("b", "replacement", engine.connectionEpoch());
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("session/events"), 2, 1000);
+    engine.selectSession("a");
+    host.release("session/events", page(3, "replacement"));
+    QTRY_VERIFY_WITH_TIMEOUT(transport.m_replies.isEmpty(), 1000);
+    QCOMPARE(opened.count(), 0);
+    engine.openMessageVersion("b", "replacement", engine.connectionEpoch());
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("session/events"), 3, 1000);
+    host.release("session/events", page(3, "wrong-child-id"));
+    QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 1000);
+    QVERIFY(!engine.versionsForMessage("a", "original").at(1).toMap().value("available").toBool());
+    engine.openMessageVersion("a", "original", engine.connectionEpoch());
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("session/events"), 4, 1000);
+    engine.openMessageVersion("b", "replacement", engine.connectionEpoch());
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("session/events"), 5, 1000);
+    host.release("session/events", page(3, "replacement"));
+    QTRY_COMPARE_WITH_TIMEOUT(opened.count(), 1, 1000);
+    QCOMPARE(engine.selectedSessionId(), QStringLiteral("b"));
+    QCOMPARE(engine.currentVersionMessageId(), QStringLiteral("replacement"));
+    QCOMPARE(opened.first().at(3).toString(), QStringLiteral("Actual host text"));
+    QCOMPARE(engine.versionsForMessage("a", "original").size(), 2);
+    QCOMPARE(host.count("session/fork"), 0);
+    QCOMPARE(host.count("session/prompt"), 0);
+    const auto epoch = engine.connectionEpoch();
+    transport.logout();
+    engine.openMessageVersion("a", "original", epoch);
+    QVERIFY(engine.versionsForMessage("a", "original").isEmpty());
+    QCOMPARE(host.count("session/events"), 5);
+    QVERIFY(engine.currentVersionMessageId().isEmpty());
+}
+
+void EngineTest::messageVersionWriteConflictKeepsSelection()
+{
+    QTemporaryDir receipts;
+    QVERIFY(receipts.isValid());
+    HostPeer host;
+    host.snapshots["a"] = snapshot("a", {logEvent(0, "session/title", {{"title", "Source"}}),
+        logEvent(1, "user/message", userMessage("original", "Original host text"))});
+    host.hold.insert("session/events");
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    engine.m_versionIndex = MessageVersionIndex(receipts.path());
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    QString error;
+    const MessageVersionEdge edge{{"a", "original", 1}, {"b", "replacement", 2}, 0, "first-edit"};
+    QVERIFY2(engine.m_versionIndex.record(edge, false, &error), qPrintable(error));
+    const auto page = [](int seq, const QString &id) {
+        return QJsonObject{{"cursor", seq}, {"records", QJsonArray{QJsonObject{{"type", "event"},
+            {"event", logEvent(seq, "user/message", userMessage(id, "From native history"))}}}}};
+    };
+    QSignalSpy opened(&engine, &ChatEngine::versionOpened), failed(&engine, &ChatEngine::versionNavigationFailed);
+    engine.openMessageVersion("a", "original", engine.connectionEpoch());
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("session/events"), 1, 1000);
+    host.release("session/events", page(1, "original"));
+    QTRY_COMPARE_WITH_TIMEOUT(opened.count(), 1, 1000);
+    QCOMPARE(engine.currentVersionMessageId(), QStringLiteral("original"));
+    // Another process commits a sibling after this engine opened the index.
+    MessageVersionIndex writer(receipts.path());
+    QVERIFY2(writer.open(transport.origin(), &error), qPrintable(error));
+    QVERIFY2(writer.record({edge.parent, {"other", "sibling", 3}, 0, "other-edit"}, false, &error), qPrintable(error));
+    engine.openMessageVersion("b", "replacement", engine.connectionEpoch());
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("session/events"), 2, 1000);
+    host.release("session/events", page(2, "replacement"));
+    QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 1000);
+    QCOMPARE(opened.count(), 1);
+    QCOMPARE(engine.selectedSessionId(), QStringLiteral("a"));
+    QCOMPARE(engine.currentVersionMessageId(), QStringLiteral("original"));
+    // A successful native edit must not be replayed or advertised as a saved version either.
+    engine.selectedSession()->editMessage("original", "A new edit");
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("session/prompt"), 1, 1000);
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSessionId() == QStringLiteral("fork-1") && !engine.selectedSession()->sending(), 1000);
+    auto replacement = userMessage("new-version", "A new edit");
+    replacement.insert("source", QJsonObject{{"kind", "user"}, {"rpcId", host.lastArgs("session/prompt").value("request").toObject().value("requestId")}});
+    host.durable("fork-1", logEvent(1, "user/message", replacement));
+    QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 2, 1000);
+    QCOMPARE(opened.count(), 1);
+    QVERIFY(engine.currentVersionMessageId().isEmpty());
+    QCOMPARE(host.count("session/fork"), 1);
+    QCOMPARE(host.count("session/prompt"), 1);
+    MessageVersionIndex reopened(receipts.path());
+    QVERIFY2(reopened.open(transport.origin(), &error), qPrintable(error));
+    QCOMPARE(reopened.selected().messageId, QStringLiteral("original"));
+    QCOMPARE(reopened.family("a", "original").size(), 3);
+    QVERIFY(reopened.family("fork-1", "new-version").isEmpty());
+}
+
+void EngineTest::messageVersionSelectionSurvivesColdReconnect()
+{
+    QTemporaryDir receipts;
+    QVERIFY(receipts.isValid());
+    HostPeer host;
+    QVERIFY(host.start());
+    host.handler = [](const QString &endpoint, const QJsonObject &args) -> QJsonValue {
+        if (endpoint != "session/events") return {};
+        const auto request = args.value("request").toObject();
+        const int seq = request.value("throughSeq").toInt();
+        const auto id = request.value("address").toObject().value("sessionId").toString();
+        return QJsonObject{{"cursor", seq}, {"records", QJsonArray{QJsonObject{{"type", "event"},
+            {"event", logEvent(seq, "user/message", userMessage(id == "b" ? "replacement" : "original", "Host-only text"))}}}}, {"hasMore", true}};
+    };
+    {
+        DshTransport transport;
+        ChatEngine engine(&transport);
+        engine.m_versionIndex = MessageVersionIndex(receipts.path());
+        transport.login(host.url());
+        QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+        QString error;
+        QVERIFY2(engine.m_versionIndex.record({{"a", "original", 2}, {"b", "replacement", 3}, 0, "edit-request"}, false, &error), qPrintable(error));
+        engine.openMessageVersion("b", "replacement", engine.connectionEpoch());
+        QTRY_COMPARE_WITH_TIMEOUT(engine.currentVersionMessageId(), QStringLiteral("replacement"), 1000);
+        transport.logout();
+    }
+    {
+        DshTransport transport;
+        ChatEngine engine(&transport);
+        engine.m_versionIndex = MessageVersionIndex(receipts.path());
+        QSignalSpy opened(&engine, &ChatEngine::versionOpened);
+        transport.login(host.url());
+        QTRY_COMPARE_WITH_TIMEOUT(opened.count(), 1, 1000);
+        QCOMPARE(engine.selectedSessionId(), QStringLiteral("b"));
+        QCOMPARE(engine.currentVersionMessageId(), QStringLiteral("replacement"));
+        QCOMPARE(opened.first().at(3).toString(), QStringLiteral("Host-only text"));
+        host.snapshots.remove("b");
+        engine.readSessions();
+        QTRY_VERIFY_WITH_TIMEOUT(!engine.sessionForId("b"), 1000);
+        const auto family = engine.versionsForMessage("a", "original");
+        QCOMPARE(family.size(), 2);
+        QVERIFY(!family.at(1).toMap().value("available").toBool());
+        // An inventory fallback must not erase the selected receipt.
+        QCOMPARE(engine.m_versionIndex.selected().messageId, QStringLiteral("replacement"));
+        engine.selectSession("a");
+        QVERIFY(engine.m_versionIndex.selected().messageId.isEmpty());
+        transport.logout();
+    }
+    HostPeer other;
+    QVERIFY(other.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    engine.m_versionIndex = MessageVersionIndex(receipts.path());
+    transport.login(other.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    QVERIFY(engine.versionsForMessage("a", "original").isEmpty());
+    QCOMPARE(other.count("session/events"), 0);
+    QCOMPARE(host.count("session/fork"), 0);
+    QCOMPARE(host.count("session/prompt"), 0);
+}
+
+void EngineTest::failedChainedEditKeepsSelectedVersion_data()
+{
+    QTest::addColumn<QString>("failedEndpoint");
+    QTest::newRow("child-projections-fail") << QStringLiteral("session/projections");
+    QTest::newRow("child-prompt-fails") << QStringLiteral("session/prompt");
+}
+
+void EngineTest::failedChainedEditKeepsSelectedVersion()
+{
+    QFETCH(QString, failedEndpoint);
+    QTemporaryDir receipts;
+    QVERIFY(receipts.isValid());
+    HostPeer host;
+    host.snapshots.remove("b");
+    const auto prefix = logEvent(0, "session/title", {{"title", "Original"}});
+    host.snapshots["a"] = snapshot("a", {prefix, logEvent(1, "user/message", userMessage("original", "Original host text"))});
+    const auto pageFor = [&host](const QString &sessionId, int throughSeq) {
+        QJsonArray records;
+        for (const auto &record : host.snapshots.value(sessionId).value("records").toArray()) {
+            const auto event = record.toObject().value("event").toObject();
+            if (event.value("seq").toInt(-1) <= throughSeq)
+                records.append(QJsonObject{{"type", "event"}, {"event", event}});
+        }
+        return QJsonObject{{"cursor", throughSeq}, {"records", records}, {"hasMore", false}};
+    };
+    host.handler = [&host, prefix, pageFor](const QString &endpoint, const QJsonObject &args) -> QJsonValue {
+        if (endpoint == "session/fork") {
+            const auto id = host.count("session/fork") == 1 ? QStringLiteral("b") : QStringLiteral("c");
+            host.snapshots[id] = snapshot(id, {prefix});
+            return QJsonObject{{"sessionId", id}};
+        }
+        if (endpoint == "session/events") {
+            const auto request = args.value("request").toObject();
+            return pageFor(request.value("address").toObject().value("sessionId").toString(), request.value("throughSeq").toInt());
+        }
+        return {};
+    };
+    QVERIFY(host.start());
+    {
+        DshTransport transport;
+        ChatEngine engine(&transport);
+        engine.m_versionIndex = MessageVersionIndex(receipts.path());
+        transport.login(host.url());
+        QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+        engine.selectedSession()->editMessage("original", "B requested text");
+        QTRY_COMPARE_WITH_TIMEOUT(host.count("session/prompt"), 1, 1000);
+        QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSessionId() == QStringLiteral("b") && !engine.selectedSession()->sending(), 1000);
+        auto replacement = userMessage("version-b", "B host text");
+        replacement.insert("source", QJsonObject{{"kind", "user"}, {"rpcId",
+            host.lastArgs("session/prompt").value("request").toObject().value("requestId").toString()}});
+        host.durable("b", logEvent(1, "user/message", replacement));
+        QTRY_COMPARE_WITH_TIMEOUT(engine.currentVersionMessageId(), QStringLiteral("version-b"), 1000);
+        QTRY_VERIFY_WITH_TIMEOUT(engine.m_versionInventory.contains("b"), 1000);
+        QSignalSpy opened(&engine, &ChatEngine::versionOpened);
+        engine.openMessageVersion("b", "version-b", engine.connectionEpoch());
+        QTRY_COMPARE_WITH_TIMEOUT(opened.count(), 1, 1000);
+        QCOMPARE(engine.m_versionIndex.selected().messageId, QStringLiteral("version-b"));
+
+        host.hold.insert("session/events");
+        engine.openMessageVersion("a", "original", engine.connectionEpoch());
+        QTRY_COMPARE_WITH_TIMEOUT(host.count("session/events"), 2, 1000);
+        QSignalSpy failed(&engine, &ChatEngine::operationFailed);
+        host.errors.insert(failedEndpoint, {{"code", "rejected"}, {"message", "Chained edit failed"}});
+        engine.selectedSession()->editMessage("version-b", "C must not replace the saved selection");
+        QTRY_COMPARE_WITH_TIMEOUT(host.count("session/fork"), 2, 1000);
+        QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSessionId() == QStringLiteral("c") && !engine.selectedSession()->sending(), 1000);
+        QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 1000);
+        QCOMPARE(failed.first().at(0).toString(), QStringLiteral("c"));
+        QVERIFY(failed.first().at(1).toString().contains("Chained edit failed"));
+        QCOMPARE(engine.versionsForMessage("a", "original").size(), 2);
+        QCOMPARE(engine.m_versionIndex.selected().sessionId, QStringLiteral("b"));
+        QCOMPARE(engine.m_versionIndex.selected().messageId, QStringLiteral("version-b"));
+        host.release("session/events", pageFor("a", 1));
+        QTRY_VERIFY_WITH_TIMEOUT(transport.m_replies.isEmpty(), 1000);
+        QCOMPARE(engine.selectedSessionId(), QStringLiteral("c"));
+        QCOMPARE(opened.count(), 1);
+        host.hold.remove("session/events");
+        transport.logout();
+    }
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    engine.m_versionIndex = MessageVersionIndex(receipts.path());
+    QSignalSpy restored(&engine, &ChatEngine::versionOpened);
+    transport.login(host.url());
+    QTRY_COMPARE_WITH_TIMEOUT(restored.count(), 1, 1000);
+    QCOMPARE(engine.selectedSessionId(), QStringLiteral("b"));
+    QCOMPARE(engine.currentVersionMessageId(), QStringLiteral("version-b"));
+    QCOMPARE(restored.first().at(3).toString(), QStringLiteral("B host text"));
+    QCOMPARE(engine.versionsForMessage("a", "original").size(), 2);
+    QCOMPARE(host.count("session/fork"), 2);
+    QCOMPARE(host.count("session/prompt"), failedEndpoint == "session/prompt" ? 2 : 1);
 }
 
 void EngineTest::compactToolsCommitWithoutDuplication_data()

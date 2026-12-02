@@ -7,6 +7,7 @@ find_package(ICU REQUIRED COMPONENTS i18n uc)
 add_library(gxde_desktop_core STATIC
     net/DshTransport.cpp net/DshTransport.h
     history/LegacyHistory.cpp history/LegacyHistory.h
+    history/MessageVersionIndex.cpp history/MessageVersionIndex.h
     preferences/PreferenceOutcome.h preferences/PreferenceTargetFile.h preferences/LegacyIni.h preferences/LegacyIni.cpp
     preferences/PanelPreferences.h preferences/PanelPreferences.cpp
     preferences/PreferenceMigration.h preferences/PreferenceMigration.cpp

@@ -12,6 +12,7 @@
 #include <functional>
 
 class ChatEngine;
+struct MessageVersionRef;
 
 class ChatSession final : public QObject
 {
@@ -119,8 +120,9 @@ private:
     int forkPoint(int promptSeq) const;
     QJsonObject promptFor(const QString &messageId) const;
     QJsonObject promptBefore(int seq) const;
-    void branchPrompt(const QJsonObject &prompt, const QString &text);
-    void prepareBranchImages(int prefix, QJsonArray images, int index, QJsonArray content, const QString &operation);
+    void branchPrompt(const QJsonObject &prompt, const QString &text, const MessageVersionRef &edited);
+    void prepareBranchImages(int prefix, QJsonArray images, int index, QJsonArray content, const QString &operation,
+                             const MessageVersionRef &edited);
     void sendContent(QJsonArray content, const QString &requestId);
     void uploadNext(QList<DshTransport::Attachment> attachments, int index, QJsonArray content,
                     const QString &requestId, quint64 epoch);

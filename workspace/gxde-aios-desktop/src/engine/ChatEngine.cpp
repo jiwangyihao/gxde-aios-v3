@@ -25,6 +25,15 @@ bool transient(const QJsonObject &error)
     return error.value("code") == QStringLiteral("gateway/internal")
         || error.value("details").toObject().value("retryable").toBool();
 }
+QString userText(const QJsonObject &message)
+{
+    QString text;
+    for (const auto &part : message.value("content").toArray()) {
+        const auto block = part.toObject();
+        if (block.value("type") == QStringLiteral("text")) text += block.value("text").toString();
+    }
+    return text;
+}
 }
 
 ChatEngine::ChatEngine(DshTransport *transport, QObject *parent)
@@ -132,6 +141,8 @@ void ChatEngine::removeSession(const QString &id)
 {
     auto *session = m_sessions.value(id);
     if (!session) return;
+    m_pendingVersions.remove(id);
+    if (m_versionInventory.remove(id)) notifyVersionHistory();
     cancelStream(session->m_followId);
     for (const auto &pending : std::as_const(session->m_requests)) cancelStream(pending.waitStream);
     session->lost(tr("Session removed by host."));
@@ -143,6 +154,9 @@ void ChatEngine::removeSession(const QString &id)
     endRemoveRows();
     if (m_selected == id) {
         m_selected.clear();
+        cancelMessageVersionOpen();
+        m_currentVersion = {};
+        notifyVersionHistory();
         emit selectedSessionChanged();
     }
     session->deleteLater();
@@ -150,9 +164,30 @@ void ChatEngine::removeSession(const QString &id)
 
 void ChatEngine::selectSession(const QString &id)
 {
+    setSelectedSession(id, true);
+}
+
+void ChatEngine::setSelectedSession(const QString &id, bool explicitSelection)
+{
     if (!id.isEmpty() && !m_sessions.contains(id)) {
         fail(id, tr("The selected session is not in the host session list."));
         return;
+    }
+    MessageVersionRef restore;
+    if (explicitSelection) {
+        ++m_versionSelectionGeneration;
+        if (!m_connected) m_deferredVersionSelection = true;
+        restore = m_restoreVersion;
+        cancelMessageVersionOpen();
+        const auto saved = m_versionIndex.selected();
+        if (m_versionIndexReady && !saved.sessionId.isEmpty() && saved.sessionId != id) {
+            QString error;
+            if (!m_versionIndex.select({}, &error)) versionIndexFailed(error);
+        }
+    }
+    if (m_currentVersion.sessionId != id) {
+        m_currentVersion = {};
+        notifyVersionHistory();
     }
     const bool different = m_selected != id;
     if (different) clearWallet();
@@ -168,6 +203,211 @@ void ChatEngine::selectSession(const QString &id)
         session->updateWaitClaims(true);
     }
     if (different) emit selectedSessionChanged();
+    if (explicitSelection && restore.sessionId == id && m_versionInventory.contains(id))
+        readMessageVersion(restore, true);
+}
+
+void ChatEngine::selectFirstSession()
+{
+    if (!m_selected.isEmpty() || m_versionReadPending) return;
+    for (auto *session : std::as_const(m_order)) {
+        if (!session->m_archived) { setSelectedSession(session->sessionId(), false); break; }
+    }
+}
+
+void ChatEngine::notifyVersionHistory()
+{
+    ++m_versionHistoryRevision;
+    emit versionHistoryChanged();
+}
+
+void ChatEngine::versionIndexFailed(const QString &error)
+{
+    emit versionNavigationFailed(tr("Message version receipts could not be accessed: %1. The native operation was not replayed.").arg(error));
+}
+
+void ChatEngine::cancelMessageVersionOpen()
+{
+    ++m_versionReadGeneration;
+    m_versionReadPending = false;
+    m_restoreVersion = {};
+}
+
+void ChatEngine::resetVersionHistory()
+{
+    cancelMessageVersionOpen();
+    m_pendingVersions.clear();
+    m_currentVersion = {};
+    m_versionInventory.clear();
+    m_unavailableVersions.clear();
+    m_versionInventoryReady = false;
+    m_versionIndexReady = false;
+    m_versionAuthority.clear();
+    // reset only retires the in-memory authority; the selected receipt survives disconnect.
+    m_versionIndex.reset();
+    notifyVersionHistory();
+}
+
+void ChatEngine::openVersionIndex()
+{
+    if (!m_transport->authenticated()) return;
+    QString error;
+    m_versionIndexReady = m_versionIndex.open(m_transport->origin(), &error);
+    if (!m_versionIndexReady) { versionIndexFailed(error); return; }
+    m_versionAuthority = m_transport->origin();
+    m_restoreVersion = m_versionIndex.selected();
+    if (m_deferredVersionSelection) {
+        m_deferredVersionSelection = false;
+        if (m_restoreVersion.sessionId != m_selected) {
+            m_restoreVersion = {};
+            if (!m_versionIndex.select({}, &error)) versionIndexFailed(error);
+        }
+    }
+    notifyVersionHistory();
+}
+
+QVariantList ChatEngine::versionsForMessage(const QString &sessionId, const QString &messageId) const
+{
+    if (!m_connected || !m_transport->authenticated() || !m_versionIndexReady
+        || m_versionAuthority != m_transport->origin()) return {};
+    auto family = m_versionIndex.family(sessionId, messageId);
+    for (auto &entry : family) {
+        auto node = entry.toMap();
+        const auto id = node.value(QStringLiteral("sessionId")).toString();
+        const auto message = node.value(QStringLiteral("messageId")).toString();
+        node.insert(QStringLiteral("available"), m_versionInventoryReady && m_versionInventory.contains(id)
+                    && !m_unavailableVersions.contains({id, message}));
+        entry = std::move(node);
+    }
+    return family;
+}
+
+void ChatEngine::openMessageVersion(const QString &sessionId, const QString &messageId, quint64 connectionEpoch)
+{
+    cancelMessageVersionOpen();
+    if (!m_connected || !m_transport->authenticated() || connectionEpoch != m_epoch
+        || !m_versionIndexReady || m_versionAuthority != m_transport->origin()) {
+        emit versionNavigationFailed(tr("The message version belongs to an unavailable connection."));
+        return;
+    }
+    if (!m_versionInventoryReady || !m_versionInventory.contains(sessionId)) {
+        emit versionNavigationFailed(tr("This message version is not in the current host inventory."));
+        return;
+    }
+    const auto family = m_versionIndex.family(sessionId, messageId);
+    for (const auto &entry : family) {
+        const auto node = entry.toMap();
+        if (node.value(QStringLiteral("sessionId")).toString() == sessionId
+            && node.value(QStringLiteral("messageId")).toString() == messageId) {
+            readMessageVersion({sessionId, messageId, node.value(QStringLiteral("seq")).toInt()});
+            return;
+        }
+    }
+    emit versionNavigationFailed(tr("No explicitly observed edit receipt identifies this message version."));
+}
+
+void ChatEngine::readMessageVersion(const MessageVersionRef &node, bool restoring)
+{
+    const auto generation = ++m_versionReadGeneration;
+    m_versionReadPending = true;
+    const auto authority = m_versionAuthority;
+    const QJsonObject address{{"kind", "session"}, {"sessionId", node.sessionId}};
+    call(QStringLiteral("session/events"), request({{"address", address}, {"throughSeq", node.seq}, {"maxMessages", 1}}), this,
+         [this, node, generation, authority, restoring](QJsonValue value, const QString &error) {
+        if (generation != m_versionReadGeneration || authority != m_versionAuthority
+            || !m_transport->authenticated() || authority != m_transport->origin()) return;
+        m_versionReadPending = false;
+        const auto reject = [this, &node, generation, restoring](const QString &reason) {
+            m_unavailableVersions.insert({node.sessionId, node.messageId});
+            notifyVersionHistory();
+            emit versionNavigationFailed(reason);
+            if (restoring && generation == m_versionReadGeneration) selectFirstSession();
+        };
+        if (!m_versionInventory.contains(node.sessionId)) {
+            reject(tr("The message version is no longer in the current host inventory."));
+            return;
+        }
+        if (!error.isEmpty()) { reject(error); return; }
+        const auto page = value.toObject();
+        QJsonObject committed;
+        int matches = 0;
+        bool duplicate = false;
+        if (page.value("cursor").toInt(-1) == node.seq && page.value("records").isArray()) {
+            for (const auto &record : page.value("records").toArray()) {
+                if (record.toObject().value("type") != QStringLiteral("event")) continue;
+                const auto event = record.toObject().value("event").toObject();
+                const auto data = event.value("data").toObject();
+                if (data.value("id").toString() != node.messageId) continue;
+                if (event.value("seq").toInt(-1) != node.seq) { duplicate = true; continue; }
+                if (event.value("type") != QStringLiteral("user/message")
+                    || data.value("source").toObject().value("kind") != QStringLiteral("user")) continue;
+                committed = data;
+                ++matches;
+            }
+        }
+        if (const auto *session = m_sessions.value(node.sessionId)) {
+            for (auto it = session->m_events.cbegin(); it != session->m_events.cend(); ++it)
+                if (it.key() != node.seq && it.value().value("data").toObject().value("id").toString() == node.messageId)
+                    duplicate = true;
+        }
+        if (matches != 1 || duplicate || node.messageId.isEmpty()) {
+            reject(tr("The host did not return the exact committed user message; no replacement was guessed."));
+            return;
+        }
+        QString failure;
+        if (!m_versionIndex.select(node, &failure)) {
+            versionIndexFailed(failure);
+            return;
+        }
+        if (generation != m_versionReadGeneration) return;
+        ++m_versionSelectionGeneration;
+        m_unavailableVersions.remove({node.sessionId, node.messageId});
+        m_currentVersion = node;
+        setSelectedSession(node.sessionId, false);
+        if (generation != m_versionReadGeneration || m_selected != node.sessionId) return;
+        notifyVersionHistory();
+        emit versionOpened(node.sessionId, node.messageId, node.seq, userText(committed));
+    });
+}
+
+void ChatEngine::observeVersionMessage(ChatSession *session, const QJsonObject &event)
+{
+    auto pending = m_pendingVersions.find(session->sessionId());
+    if (pending == m_pendingVersions.end() || !pending->submitted || pending->epoch != m_epoch
+        || !m_connected || !m_transport->authenticated()) return;
+    const auto data = event.value("data").toObject();
+    const auto source = data.value("source").toObject();
+    const auto messageId = data.value("id").toString();
+    const int seq = event.value("seq").toInt(-1);
+    if (event.value("type") != QStringLiteral("user/message") || source.value("kind") != QStringLiteral("user")
+        || source.value("rpcId").toString() != pending->edge.requestId || messageId.isEmpty()
+        || seq <= pending->edge.cutSeq || session->sessionId() == pending->edge.parent.sessionId) return;
+    for (auto it = session->m_events.cbegin(); it != session->m_events.cend(); ++it) {
+        if (it.key() != seq && it.value().value("data").toObject().value("id").toString() == messageId) {
+            m_pendingVersions.erase(pending);
+            emit versionNavigationFailed(tr("The host reused a message identity; no edit receipt was recorded."));
+            return;
+        }
+    }
+    auto receipt = pending.value();
+    m_pendingVersions.erase(pending);
+    receipt.edge.child.messageId = messageId;
+    receipt.edge.child.seq = seq;
+    const bool current = m_selected == session->sessionId() && receipt.selectionGeneration == m_versionSelectionGeneration;
+    QString error;
+    if (!m_versionIndexReady || m_versionAuthority != m_transport->origin()) {
+        versionIndexFailed(tr("The private receipt index is unavailable"));
+        return;
+    }
+    if (!m_versionIndex.record(receipt.edge, current, &error)) {
+        versionIndexFailed(error);
+        return;
+    }
+    if (current && receipt.selectionGeneration == m_versionSelectionGeneration && m_selected == session->sessionId())
+        m_currentVersion = receipt.edge.child;
+    notifyVersionHistory();
+    if (current && receipt.selectionGeneration == m_versionSelectionGeneration && m_selected == session->sessionId())
+        emit versionOpened(session->sessionId(), messageId, seq, userText(data));
 }
 
 void ChatEngine::connectHost()
@@ -208,6 +448,7 @@ void ChatEngine::loseSocket(const QString &reason, bool retry)
 {
     ++m_epoch;
     m_connected = false;
+    resetVersionHistory();
     m_declaredWindows.clear();
     m_handshake.stop();
     m_reconcile.stop();
@@ -244,6 +485,7 @@ void ChatEngine::resetHost()
 {
     m_resetting = true;
     loseSocket({}, false);
+    m_deferredVersionSelection = false;
     for (auto *session : std::as_const(m_order))
         session->recoverImagePrompts(tr("连接目标已重置，模型处理结果无法确认；原图和文字已保留，不会自动重发"));
     beginResetModel();
@@ -381,6 +623,7 @@ void ChatEngine::receiveHostEvent(const QJsonObject &event)
         m_state = QStringLiteral("connected");
         m_handshake.stop();
         m_heartbeat.start();
+        openVersionIndex();
         openStream(QStringLiteral("workspace/follow"), {});
         openStream(QStringLiteral("session/control"), {});
         for (auto *session : std::as_const(m_order)) {
@@ -427,6 +670,10 @@ void ChatEngine::receiveHostEvent(const QJsonObject &event)
                 if (auto *session = ensureSession(summary.value("sessionId").toString())) {
                     session->updateSummary(summary);
                     reconcileWorkspaces();
+                    if (m_versionInventoryReady && !m_versionInventory.contains(session->sessionId())) {
+                        m_versionInventory.insert(session->sessionId());
+                        notifyVersionHistory();
+                    }
                     if (session->running()) watch(session);
                 }
             }
@@ -600,11 +847,12 @@ void ChatEngine::readSessions()
         if (!error.isEmpty()) { fail({}, error); return; }
         if (!value.toObject().value("items").isArray()) { fail({}, tr("Host returned an invalid session list.")); return; }
         if (membership != m_membershipRevision) { readSessions(); return; }
-        QSet<QString> seen;
+        QSet<QString> seen, ambiguous;
         for (const auto &item : value.toObject().value("items").toArray()) {
             const auto summary = item.toObject();
             if (summary.value("origin") == QStringLiteral("subagent")) continue;
             if (auto *session = ensureSession(summary.value("sessionId").toString())) {
+                if (seen.contains(session->sessionId())) ambiguous.insert(session->sessionId());
                 seen.insert(session->sessionId());
                 session->updateSummary(summary);
                 if (session->running()) watch(session);
@@ -614,13 +862,17 @@ void ChatEngine::readSessions()
         for (const auto &id : ids) if (!seen.contains(id)) removeSession(id);
         reconcileWorkspaces();
         if (!m_connected || epoch != m_epoch || requestId != m_listRevision || membership != m_membershipRevision) return;
+        m_versionInventory = seen - ambiguous;
+        m_versionInventoryReady = true;
+        notifyVersionHistory();
         emit sessionInventoryReady(epoch);
         if (!m_connected || epoch != m_epoch || requestId != m_listRevision || membership != m_membershipRevision) return;
-        if (m_selected.isEmpty()) {
-            for (auto *session : std::as_const(m_order)) {
-                if (!session->m_archived) { selectSession(session->sessionId()); break; }
-            }
+        if (!m_restoreVersion.sessionId.isEmpty()) {
+            const auto restore = std::exchange(m_restoreVersion, {});
+            if (m_versionInventory.contains(restore.sessionId)) { readMessageVersion(restore, true); return; }
+            emit versionNavigationFailed(tr("The saved message version is absent from the current host inventory."));
         }
+        selectFirstSession();
     });
 }
 
@@ -920,23 +1172,43 @@ void ChatEngine::deleteWorkspace(const QString &id)
     });
 }
 
-void ChatEngine::forkAndSend(ChatSession *source, int atSeq, const QJsonArray &content)
+void ChatEngine::forkAndSend(ChatSession *source, int atSeq, const QJsonArray &content, const MessageVersionRef &edited)
 {
     const QString sourceId = source->sessionId();
     const QString operation = source->m_branchId;
+    const auto existingSessions = m_sessions.keys();
     call(QStringLiteral("session/fork"), request({{"sessionId", sourceId}, {"atSeq", atSeq}}), source,
-         [this, source, sourceId, content, operation](QJsonValue value, const QString &error) {
+         [this, source, sourceId, content, operation, edited, atSeq, existingSessions](QJsonValue value, const QString &error) {
         if (source->m_branchId != operation) return;
         source->m_branchId.clear();
         emit source->changed();
         if (!error.isEmpty()) { fail(sourceId, error); return; }
         const QString id = value.toObject().value("sessionId").toString();
+        if (id == sourceId) { fail(sourceId, tr("Host returned the source session instead of a distinct fork; no replacement was sent.")); return; }
+        if (existingSessions.contains(id)) {
+            fail(sourceId, tr("Host returned an existing session instead of a new fork; no replacement was sent."));
+            return;
+        }
+        if (auto *known = m_sessions.value(id); known && (known->sending() || m_pendingVersions.contains(id))) {
+            fail(sourceId, tr("Host returned a session with another pending operation; no replacement was sent."));
+            return;
+        }
         auto *child = ensureSession(id);
         if (!child) { fail(sourceId, tr("Host did not return the branch session ID.")); return; }
         ++m_membershipRevision;
-        selectSession(id);
+        const bool isEdit = !edited.messageId.isEmpty() && edited.sessionId == sourceId && edited.seq > atSeq;
+        if (isEdit) {
+            cancelMessageVersionOpen();
+            ++m_versionSelectionGeneration;
+            // The visible fork is provisional until its replacement message is durable.
+            setSelectedSession(id, false);
+        } else selectSession(id);
         const QString requestId = uuid();
         child->m_sendId = requestId;
+        if (isEdit) {
+            const MessageVersionEdge edge{edited, {id, {}, -1}, atSeq, requestId};
+            m_pendingVersions.insert(id, {edge, m_epoch, m_versionSelectionGeneration, false});
+        }
         call(QStringLiteral("session/projections"), request({{"sessionId", id}}), child,
              [this, child, content, requestId](QJsonValue projections, const QString &failure) {
             if (child->m_sendId != requestId) return;
