@@ -157,6 +157,8 @@ def exercise(args, root, evidence):
         _private_environment(root)
         ui = Desktop(args.app, args.app, root, {}, {}, args.artifacts)
         stack.callback(ui.close)
+        # Physical controls below use the source Chinese UI, not the English fallback for C.UTF-8.
+        ui.env.update(LANG="zh_CN.UTF-8", LC_ALL="zh_CN.UTF-8")
         ui.env.update(DSH_HOME=str(root/'dsh'), DSH_AGENTS_HOME=str(root/'agents'), USERPROFILE=str(ui.home))
         pointer = Path(ui.env['XDG_CONFIG_HOME'])/'GXDE/gxde-aios-desktop/desktop-data-root.json'
         ui.launch(runs)
