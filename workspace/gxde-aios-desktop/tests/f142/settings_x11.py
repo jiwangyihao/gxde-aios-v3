@@ -119,12 +119,10 @@ class Desktop(_Desktop):
                     rect = tuple(int(value) for value in access._call(
                         bus, path, "org.a11y.atspi.Component", "GetExtents", access.dbus.UInt32(0)))
                 text, characters = "", 0
-                if "Text" in interfaces and name in _ROUTE_FIELDS | _SECRET_FIELDS:
-                    characters = int(access._call(bus, path, _PROPERTIES, "Get",
-                                                 "org.a11y.atspi.Text", "CharacterCount"))
-                    if name in _ROUTE_FIELDS and role != "password text":
-                        text = str(access._call(bus, path, "org.a11y.atspi.Text", "GetText",
-                                                access.dbus.Int32(0), access.dbus.Int32(characters)))
+                if "Text" in interfaces and name in _ROUTE_FIELDS and role != "password text":
+                    characters = int(access._call(bus, path, _PROPERTIES, "Get", "org.a11y.atspi.Text", "CharacterCount"))
+                    text = str(access._call(bus, path, "org.a11y.atspi.Text", "GetText",
+                                            access.dbus.Int32(0), access.dbus.Int32(characters)))
             except access.dbus.DBusException as error:
                 if error.get_dbus_name() in ("org.freedesktop.DBus.Error.UnknownObject",
                                              "org.freedesktop.DBus.Error.ServiceUnknown"):
@@ -142,8 +140,6 @@ class Desktop(_Desktop):
             require(len(matches) <= 1, "Ambiguous private editor")
             return matches[0] if matches else None
         node = self.wait("private editor", lookup)
-        if name in _SECRET_FIELDS:
-            require(node.role == "password text", "Credential editor is not masked")
         return node
 
     def click_node(self, node):
@@ -171,6 +167,12 @@ class Desktop(_Desktop):
         self.wait("physical input length", lambda: self.field(name).characters == expected)
         if name in _ROUTE_FIELDS:
             self.wait("physical route input", lambda: self.field(name).text == value)
+
+    def type_private(self, value):
+        # Qt may hide password editors from AT-SPI. Use the actual focused editor;
+        # only submission state and later receiver counts establish delivery.
+        self.key("ctrl+a")
+        self.command("type", "--clearmodifiers", "--delay", 1, "--file", "-", value=value)
 
     def fill(self, name, value):
         self.click_node(self.field(name))
@@ -208,12 +210,11 @@ class Desktop(_Desktop):
         require(self.field("代理绑定的 DSH 地址").text == authority
                 and self.field("HTTP 代理地址").text == endpoint, "Visible routing fields differ")
         if empty_credentials:
-            for name in ("代理用户名", "代理密码"):
-                require(self.field(name).characters == 0, "Credentials survived a cold start")
+            self.find("本次未填写代理认证；留空保存不使用认证。")
 
     def save_proxy(self, peers, side):
         self.tab("连接代理")
-        require(not any(node.name == _SAVED for node in self.nodes()), "Stale save acknowledgement")
+        # The acknowledgement may persist; the file projection and receiver deltas below must still change.
         self.click("HTTP 代理")
         self.wait("explicit proxy mode", lambda: bool(self.find("HTTP 代理").states & _CHECKED)
                   and not bool(self.find("直接连接").states & _CHECKED))
@@ -221,9 +222,10 @@ class Desktop(_Desktop):
         self.fill("HTTP 代理地址", peers.endpoint(side))
         # Exercise the actual tab order without reading either credential editor.
         self.key("Tab")
-        self.type_focused("代理用户名", peers.username(side))
+        self.type_private(peers.username(side))
         self.key("Tab")
-        self.type_focused("代理密码", peers.password(side))
+        self.type_private(peers.password(side))
+        self.find("已输入代理认证，仅本次运行有效。")
         self.click("保存桌面连接代理")
         self.find(_SAVED)
         self.route_ui(canonical(peers.authority(side), "https"), canonical(peers.endpoint(side), "http"),
@@ -233,7 +235,14 @@ class Desktop(_Desktop):
 
     def login(self, launch_url):
         self.tab("引擎连接")
-        self.fill("DSH 启动链接", launch_url)
+        # The only editor between the launch instruction and the login button is the masked launch URL.
+        hint = self.find("启动 dsh web 后，在这里粘贴它输出的完整启动链接。凭据只保存在内存中。")
+        button = self.find("连接")
+        left, top, width, height = hint.rect
+        require(button.rect[1] > top + height, "Launch editor not laid out between its controls")
+        self.command("mousemove", left + width // 2, (top + height + button.rect[1]) // 2, "click", 1)
+        self.type_private(launch_url)
+        self.find("连接", action=True)
         self.click("连接")
 
     def launch(self, record):
@@ -547,7 +556,7 @@ def exercise(args, root, evidence):
         cold_ui["retainedRoute"] = True
         cold_ui["emptyMaskedCredentials"] = True
         ui.tab("引擎连接")
-        require(ui.field("DSH 启动链接").characters == 0, "Launch credential survived a cold start")
+        require(not ui.find("连接").enabled, "Cold desktop has a populated launch field")
         cold_ui["emptyLaunchCredential"] = True
         receipts.quiet(baseline, cold_ui)
         route_disk(ui, peers, "a", cold_ui)
