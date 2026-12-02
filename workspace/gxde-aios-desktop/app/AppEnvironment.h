@@ -1,5 +1,6 @@
 #pragma once
 
+#include "AboutInfo.h"
 #include "desk/DeskStore.h"
 #include "engine/ChatEngine.h"
 #include "engine/OwnedEngine.h"
@@ -7,6 +8,7 @@
 #include "net/DshTransport.h"
 #include "history/LegacyHistory.h"
 #include "preferences/ModelRequestSettings.h"
+#include "preferences/KeepalivePreferences.h"
 #include "preferences/PanelPreferences.h"
 #include "preferences/PreferenceMigration.h"
 #include "platform/ApprovalNotices.h"
@@ -29,9 +31,11 @@ public:
     ApprovalNotices approvalNotices{chat};
     RemoteController remote{&transport};
     ExtensionHost extensions{&transport};
+    AboutInfo about{&chat, &extensions};
     DeskStore desk;
     LegacyHistory history;
     PanelPreferences panelPreferences;
+    KeepalivePreferences keepalive;
     PreferenceMigration preferenceMigration{panelPreferences, desk};
     PlatformBridge platform;
     QQmlApplicationEngine qml;

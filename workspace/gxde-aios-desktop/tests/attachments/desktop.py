@@ -124,7 +124,7 @@ class _Accessibility:
             return self.roots[pid]
         return None
 
-    def nodes(self, pid, *, menu_item=None):
+    def nodes(self, pid, *, menu_item=None, role=None):
         root = self._root(pid)
         if root is None:
             return []
@@ -141,6 +141,8 @@ class _Accessibility:
                 pending.extend((str(child[0]) or bus, str(child[1])) for child in reversed(children))
                 if menu_item is not None and (name != menu_item or
                         self._call(bus, path, _ACCESSIBLE, 'GetRoleName') != 'menu item'):
+                    continue
+                if role is not None and self._call(bus, path, _ACCESSIBLE, 'GetRoleName') != role:
                     continue
                 interfaces = frozenset(str(value).rsplit(".", 1)[-1]
                                        for value in self._call(bus, path, _ACCESSIBLE, "GetInterfaces"))

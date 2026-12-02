@@ -133,6 +133,7 @@ void ExtensionHost::resetHost()
     m_subscriptions.clear();
     m_imageBytes = 0;
     m_plugins = {};
+    m_bridgeVersion.clear();
     m_images.clear();
     m_loading = false;
     m_error.clear();
@@ -153,6 +154,7 @@ QVariantList ExtensionHost::plugins() const
 bool ExtensionHost::enabled(const QString &package) const { return m_enabled.contains(package); }
 bool ExtensionHost::ingestContributions(const QJsonObject &response)
 {
+    m_bridgeVersion.clear(); // Invalid, missing or old metadata is not a release report.
     if (response.value("v").toInt() != 1 || !response.value("plugins").isArray() || response.value("plugins").toArray().size() > 128 || QJsonDocument(response).toJson(QJsonDocument::Compact).size() > 1048576) {
         fail(tr("Invalid extension contributions response (expected protocol v1 and at most 128 plugins)."));
         return false;
@@ -171,6 +173,7 @@ bool ExtensionHost::ingestContributions(const QJsonObject &response)
         if (!plugin.value("native").toBool() || plugin.value("state").toString() != "ok") m_enabled.remove(package);
     }
     m_plugins = clean;
+    m_bridgeVersion = response.value(QStringLiteral("bridge")).toString();
     m_enabled.intersect(found);
     if (m_panelVisible && !enabled(m_panel.value("pkg").toString())) closePanel();
     reconcileSubscriptions();
@@ -203,7 +206,7 @@ void ExtensionHost::refresh()
         [this, epoch, generation](QJsonValue value, QString error) {
         if (epoch != m_epoch || generation != m_catalogGeneration) return;
         m_loading = false;
-        if (!error.isEmpty()) fail(tr("Extension discovery failed: %1").arg(error));
+        if (!error.isEmpty()) { m_bridgeVersion.clear(); fail(tr("Extension discovery failed: %1").arg(error)); }
         else if (ingestContributions(value.toObject())) { m_error.clear(); touch(); }
     });
 }

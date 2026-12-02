@@ -8,6 +8,7 @@
 #include "chatview/MarkdownSections.h"
 #include "desk/DeskDragSource.h"
 #include "desk/PortalPopupGate.h"
+#include "desk/PortalPlacement.h"
 #include "desk/TodoWindowPlacement.h"
 #include "remote/RemoteQrCode.h"
 
@@ -51,6 +52,11 @@ struct PortalPopupGateRegistration {
     Q_GADGET
     QML_FOREIGN(PortalPopupGate)
     QML_NAMED_ELEMENT(PortalPopupGate)
+};
+struct PortalPlacementRegistration {
+    Q_GADGET
+    QML_FOREIGN(PortalPlacement)
+    QML_NAMED_ELEMENT(PortalPlacement)
 };
 struct TodoWindowPlacementRegistration {
     Q_GADGET

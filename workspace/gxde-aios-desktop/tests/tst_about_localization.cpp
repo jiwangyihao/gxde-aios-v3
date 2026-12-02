@@ -1,0 +1,357 @@
+#include "AboutInfo.h"
+#include "AppEnvironment.h"
+#include "DesktopTranslations.h"
+#include "UiImports.h"
+
+#include <QAccessible>
+#include <QApplication>
+#include <QDir>
+#include <QFile>
+#include <QHostAddress>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QNetworkProxy>
+#include <QPointer>
+#include <QQuickItem>
+#include <QQuickStyle>
+#include <QQuickWindow>
+#include <QSaveFile>
+#include <QSettings>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QUrlQuery>
+#include <QWebSocket>
+#include <QWebSocketServer>
+
+namespace {
+// A private wire peer, not a product backend or a claim about an installed DSH
+// release. Ready uses the captured gateway shape; contributions uses the frozen
+// schema fixture. Distinct advertised bridge values expose accidental app/pin reuse.
+class AboutPeer final : public QObject
+{
+public:
+    QTcpServer listener;
+    QWebSocketServer websocket{QStringLiteral("about-private-peer"), QWebSocketServer::NonSecureMode};
+    QJsonObject contributions;
+    QJsonValue advertisedBridge{QStringLiteral("7.8.9+private-peer")};
+    bool unavailable = false;
+    QList<QPointer<QWebSocket>> sockets;
+
+    AboutPeer()
+    {
+        connect(&listener, &QTcpServer::newConnection, this, [this] {
+            while (auto *socket = listener.nextPendingConnection()) {
+                connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+                connect(socket, &QTcpSocket::readyRead, this, [this, socket] { receive(socket); });
+            }
+        });
+        connect(&websocket, &QWebSocketServer::newConnection, this, [this] {
+            auto *socket = websocket.nextPendingConnection();
+            sockets.append(socket);
+            connect(socket, &QWebSocket::disconnected, socket, &QObject::deleteLater);
+            connect(socket, &QWebSocket::textMessageReceived, this, [socket](const QString &text) {
+                const auto request = QJsonDocument::fromJson(text.toUtf8()).object();
+                if (request.value("type") != QStringLiteral("open")) return;
+                const auto endpoint = request.value("endpoint").toString();
+                QJsonObject value;
+                if (endpoint == QStringLiteral("$events"))
+                    value = {{"type", "ready"}, {"clientId", "about-private-client"},
+                             {"host", QJsonObject{{"home", "/private-host"}}}};
+                else if (endpoint == QStringLiteral("workspace/follow"))
+                    value = {{"type", "baseline"}, {"value", QJsonObject{
+                        {"items", QJsonArray{}}, {"archivedSessionIds", QJsonArray{}}}}};
+                else if (endpoint == QStringLiteral("session/control"))
+                    value = {{"type", "baseline"}, {"value", QJsonObject{{"projections", QJsonObject{}}}}};
+                else return;
+                socket->sendTextMessage(QString::fromUtf8(QJsonDocument(QJsonObject{
+                    {"type", "item"}, {"streamId", request.value("streamId")}, {"value", value}
+                }).toJson(QJsonDocument::Compact)));
+            });
+        });
+    }
+    ~AboutPeer() override
+    {
+        for (const auto &socket : sockets) {
+            if (socket) { socket->disconnect(this); socket->abort(); }
+        }
+    }
+    bool start()
+    {
+        QFile fixture(QStringLiteral(GXDE_CONTRACTS_DIR "/ui/contributions.json"));
+        if (!fixture.open(QIODevice::ReadOnly)) return false;
+        contributions = QJsonDocument::fromJson(fixture.readAll()).object();
+        if (contributions.value("v").toInt() != 1) return false;
+        contributions.insert("plugins", QJsonArray{});
+        return listener.listen(QHostAddress::LocalHost, 0);
+    }
+    QUrl launch() const
+    {
+        return QUrl(QStringLiteral("http://127.0.0.1:%1/?token=private-about-token").arg(listener.serverPort()));
+    }
+
+private:
+    static void respond(QTcpSocket *socket, int status, const QByteArray &body, const QByteArray &extra = {})
+    {
+        socket->write("HTTP/1.1 " + QByteArray::number(status)
+            + " Reply\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: "
+            + QByteArray::number(body.size()) + "\r\n" + extra + "\r\n" + body);
+        socket->disconnectFromHost();
+    }
+    void receive(QTcpSocket *socket)
+    {
+        const auto bytes = socket->peek(socket->bytesAvailable());
+        const auto split = bytes.indexOf("\r\n\r\n");
+        if (split < 0) return;
+        const auto headers = bytes.left(split);
+        const auto first = headers.left(headers.indexOf("\r\n")).split(' ');
+        if (first.size() < 2) return;
+        qint64 length = 0;
+        for (const auto &line : headers.split('\n')) {
+            if (line.toLower().startsWith("content-length:")) length = line.mid(15).trimmed().toLongLong();
+        }
+        if (bytes.size() < split + 4 + length) return;
+        if (headers.toLower().contains("upgrade: websocket")) {
+            if (!headers.contains("dsh-auth-about=")) { respond(socket, 401, "{}"); return; }
+            socket->disconnect(this);
+            websocket.handleConnection(socket);
+            return;
+        }
+        socket->read(split + 4);
+        const auto body = socket->read(length);
+        const QUrl target(QString::fromUtf8(first.at(1)));
+        if (QUrlQuery(target).queryItemValue("token") == QStringLiteral("private-about-token")) {
+            respond(socket, 303, {}, "Location: /\r\nSet-Cookie: dsh-auth-about=v1.private; Path=/; HttpOnly\r\n");
+            return;
+        }
+        if (!headers.contains("dsh-auth-about=")) { respond(socket, 401, "{}"); return; }
+        if (target.path() == QStringLiteral("/dsh-go/v1/contributions")) {
+            if (unavailable) { respond(socket, 503, "{}"); return; }
+            auto reply = contributions;
+            if (advertisedBridge.isUndefined()) reply.remove("bridge");
+            else reply.insert("bridge", advertisedBridge);
+            respond(socket, 200, QJsonDocument(reply).toJson(QJsonDocument::Compact));
+            return;
+        }
+        const auto envelope = QJsonDocument::fromJson(body).object();
+        const auto method = envelope.value("method").toString();
+        QJsonObject value;
+        if (method == QStringLiteral("session/list")) value = {{"items", QJsonArray{}}};
+        else if (method == QStringLiteral("session/modelCatalog")) value = {{"groups", QJsonArray{}}};
+        else if (method == QStringLiteral("permissionPresets/catalog"))
+            value = {{"options", QJsonArray{}}, {"defaultPreset", "read-only"}};
+        else if (method != QStringLiteral("credentials/describe")) { respond(socket, 404, "{}"); return; }
+        respond(socket, 200, QJsonDocument(QJsonObject{
+            {"type", "server-response"}, {"rpcId", envelope.value("rpcId")},
+            {"result", QJsonObject{{"ok", true}, {"value", value}}}
+        }).toJson(QJsonDocument::Compact));
+    }
+};
+
+QString label(QQuickWindow *window, const char *name)
+{
+    auto *item = window->findChild<QObject *>(QString::fromLatin1(name));
+    return item ? item->property("text").toString() : QString{};
+}
+}
+
+class AboutLocalizationTest final : public QObject
+{
+    Q_OBJECT
+    static void openAbout(QQuickWindow *window)
+    {
+        auto *button = window->findChild<QQuickItem *>(QStringLiteral("aboutButton"));
+        QVERIFY(button && button->isVisible() && button->isEnabled());
+        button->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(button->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_Space);
+        auto *dialog = window->findChild<QObject *>(QStringLiteral("aboutDialog"));
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+    }
+    static void capture(QQuickWindow *window, const QString &name)
+    {
+        const QString directory = qEnvironmentVariable("GXDE_ABOUT_ARTIFACTS");
+        if (directory.isEmpty()) return;
+        QVERIFY(QDir().mkpath(directory));
+        QImage image;
+        QTRY_VERIFY(!(image = window->grabWindow()).isNull());
+        QVERIFY(image.save(directory + '/' + name + ".png"));
+        QJsonObject receipt{{"case", name}, {"platform", QGuiApplication::platformName()},
+                            {"appRelease", QStringLiteral(GXDE_EXPECTED_DESKTOP_RELEASE)},
+                            {"qtRuntime", QString::fromLatin1(qVersion())}};
+        for (const char *field : {"aboutApplicationVersion", "aboutQtVersion", "aboutDshVersion", "aboutBridgeVersion",
+                                  "aboutLicenseHeading", "aboutShellLicense", "aboutShellSource", "aboutTranslationCoverage"})
+            receipt.insert(QString::fromLatin1(field), label(window, field));
+        QSaveFile output(directory + '/' + name + ".json");
+        QVERIFY(output.open(QIODevice::WriteOnly));
+        const auto bytes = QJsonDocument(receipt).toJson();
+        QCOMPARE(output.write(bytes), bytes.size());
+        QVERIFY(output.commit());
+    }
+
+private slots:
+    void init()
+    {
+        QSettings settings;
+        settings.clear();
+        settings.sync();
+        QCOMPARE(settings.status(), QSettings::NoError);
+    }
+    void localizedAbout_data()
+    {
+        QTest::addColumn<QString>("localeName");
+        QTest::addColumn<QString>("licenseHeading");
+        QTest::addColumn<bool>("chinese");
+        QTest::newRow("english-language") << QStringLiteral("en_US") << QStringLiteral("License") << false;
+        QTest::newRow("british-region") << QStringLiteral("en_GB") << QStringLiteral("Licence") << false;
+        QTest::newRow("missing-region") << QStringLiteral("en_NZ") << QStringLiteral("License") << false;
+        QTest::newRow("missing-language") << QStringLiteral("fr_CA") << QStringLiteral("License") << false;
+        QTest::newRow("unknown-locale") << QStringLiteral("zz_ZZ") << QStringLiteral("License") << false;
+        QTest::newRow("chinese") << QStringLiteral("zh_CN") << QStringLiteral("许可证") << true;
+        QTest::newRow("chinese-region") << QStringLiteral("zh_HK") << QStringLiteral("许可证") << true;
+    }
+    void localizedAbout()
+    {
+        QFETCH(QString, localeName);
+        QFETCH(QString, licenseHeading);
+        QFETCH(bool, chinese);
+        DesktopTranslations translations;
+        QVERIFY(translations.install(QLocale(localeName)));
+        auto host = createShellHost();
+        AppEnvironment environment(*host);
+        QVERIFY(environment.load());
+        auto *window = qobject_cast<QQuickWindow *>(environment.qml.rootObjects().first());
+        QVERIFY(window);
+        environment.activate(QStringLiteral("chat"));
+        QTRY_VERIFY(window->isExposed());
+        auto *button = window->findChild<QQuickItem *>(QStringLiteral("aboutButton"));
+        QVERIFY(button);
+        auto *accessible = QAccessible::queryAccessibleInterface(button);
+        QVERIFY(accessible);
+        QCOMPARE(accessible->text(QAccessible::Name), chinese ? QStringLiteral("关于") : QStringLiteral("About"));
+        QCOMPARE(label(window, "connectionButton"), chinese ? QStringLiteral("连接 DSH") : QStringLiteral("Connect DSH"));
+        openAbout(window);
+        auto *dialog = window->findChild<QObject *>(QStringLiteral("aboutDialog"));
+        QVERIFY(dialog);
+        QCOMPARE(dialog->property("title").toString(), chinese ? QStringLiteral("关于 GXDE AIOS") : QStringLiteral("About GXDE AIOS"));
+        QCOMPARE(label(window, "aboutLicenseHeading"), licenseHeading);
+        QCOMPARE(label(window, "aboutApplicationVersion"),
+                 (chinese ? QStringLiteral("应用版本：%1") : QStringLiteral("Application release: %1"))
+                     .arg(QStringLiteral(GXDE_EXPECTED_DESKTOP_RELEASE)));
+        QCOMPARE(label(window, "aboutQtVersion"),
+                 (chinese ? QStringLiteral("Qt 运行时：%1") : QStringLiteral("Qt runtime: %1")).arg(QString::fromLatin1(qVersion())));
+        QCOMPARE(label(window, "aboutDshVersion"), chinese ? QStringLiteral("DSH 运行时：未知（未连接）")
+                 : QStringLiteral("DSH runtime: Unknown (not connected)"));
+        QCOMPARE(label(window, "aboutBridgeVersion"), chinese ? QStringLiteral("扩展桥接版本：未知（未取得发布版本）")
+                 : QStringLiteral("Extension bridge release: Unknown (no release received)"));
+        QCOMPARE(label(window, "aboutShellLicense"), chinese
+                 ? QStringLiteral("当前原生壳许可证：未声明（本源码树没有 LICENSE/COPYING）。")
+                 : QStringLiteral("Native shell license: Not declared (this source tree has no LICENSE/COPYING)."));
+        QCOMPARE(label(window, "aboutShellSource"), chinese
+                 ? QStringLiteral("当前原生壳源码仓库：未配置（本检出没有远程地址）。")
+                 : QStringLiteral("Native shell source repository: Not configured (this checkout has no remote URL)."));
+        capture(window, localeName);
+        auto *close = window->findChild<QQuickItem *>(QStringLiteral("aboutCloseButton"));
+        QVERIFY(close && close->isVisible());
+        QTRY_VERIFY(close->hasActiveFocus());
+        QCOMPARE(close->property("text").toString(), chinese ? QStringLiteral("关闭") : QStringLiteral("Close"));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        openAbout(window);
+        QTRY_VERIFY(close->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+    }
+    void connectedMetadataAndInvalidation()
+    {
+        DesktopTranslations translations;
+        QVERIFY(translations.install(QLocale(QStringLiteral("en_GB"))));
+        AboutPeer peer;
+        QVERIFY(peer.start());
+        auto host = createShellHost();
+        AppEnvironment environment(*host);
+        QVERIFY(environment.load());
+        auto *window = qobject_cast<QQuickWindow *>(environment.qml.rootObjects().first());
+        QVERIFY(window);
+        environment.activate(QStringLiteral("chat"));
+        QTRY_VERIFY(window->isExposed());
+        openAbout(window);
+        environment.transport.login(peer.launch());
+        QTRY_VERIFY_WITH_TIMEOUT(environment.chat.connected(), 2500);
+        QTRY_COMPARE_WITH_TIMEOUT(label(window, "aboutBridgeVersion"),
+            QStringLiteral("Extension bridge release: 7.8.9+private-peer"), 2500);
+        QCOMPARE(label(window, "aboutApplicationVersion"),
+            QStringLiteral("Application release: ") + QStringLiteral(GXDE_EXPECTED_DESKTOP_RELEASE));
+        QCOMPARE(label(window, "aboutQtVersion"), QStringLiteral("Qt runtime: ") + QString::fromLatin1(qVersion()));
+        const auto connected = QStringLiteral("DSH runtime: Unknown (connected; ready metadata does not report a release)");
+        QCOMPARE(label(window, "aboutDshVersion"), connected);
+        capture(window, QStringLiteral("connected-private-wire-peer"));
+
+        // A protocol number or a missing field is not a bridge release.
+        peer.advertisedBridge = 1;
+        environment.extensions.refresh();
+        const auto unknownBridge = QStringLiteral("Extension bridge release: Unknown (no release received)");
+        QTRY_COMPARE_WITH_TIMEOUT(label(window, "aboutBridgeVersion"), unknownBridge, 2500);
+        QCOMPARE(label(window, "aboutDshVersion"), connected);
+        peer.advertisedBridge = QStringLiteral("8.0.1+private-peer");
+        environment.extensions.refresh();
+        QTRY_COMPARE_WITH_TIMEOUT(label(window, "aboutBridgeVersion"),
+            QStringLiteral("Extension bridge release: 8.0.1+private-peer"), 2500);
+        peer.unavailable = true;
+        environment.extensions.refresh();
+        QTRY_COMPARE_WITH_TIMEOUT(label(window, "aboutBridgeVersion"), unknownBridge, 2500);
+        QCOMPARE(label(window, "aboutDshVersion"), connected);
+        capture(window, QStringLiteral("connected-bridge-unavailable"));
+
+        peer.unavailable = false;
+        peer.advertisedBridge = QJsonValue(QJsonValue::Undefined);
+        environment.transport.logout();
+        QCOMPARE(label(window, "aboutDshVersion"), QStringLiteral("DSH runtime: Unknown (not connected)"));
+        QCOMPARE(label(window, "aboutBridgeVersion"), unknownBridge);
+        environment.transport.login(peer.launch());
+        QTRY_VERIFY_WITH_TIMEOUT(environment.chat.connected(), 2500);
+        QTRY_VERIFY_WITH_TIMEOUT(!environment.extensions.busy(), 2500);
+        QCOMPARE(label(window, "aboutBridgeVersion"), unknownBridge);
+        QCOMPARE(label(window, "aboutDshVersion"), connected);
+        capture(window, QStringLiteral("connected-no-releases-advertised"));
+        environment.transport.logout();
+        QTest::keyClick(window, Qt::Key_Escape);
+        auto *dialog = window->findChild<QObject *>(QStringLiteral("aboutDialog"));
+        QVERIFY(dialog);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+    }
+};
+
+int main(int argc, char **argv)
+{
+    // This executable never borrows an operator display, home, bus or credentials.
+    QTemporaryDir privateHome;
+    if (!privateHome.isValid()) return 1;
+    for (const char *name : {"HOME", "USERPROFILE", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME",
+                             "XDG_STATE_HOME", "XDG_RUNTIME_DIR", "XDG_CONFIG_DIRS", "XDG_DATA_DIRS"}) {
+        const QString path = privateHome.filePath(QString::fromLatin1(name));
+        if (!QDir().mkpath(path) || !QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner)) return 1;
+        qputenv(name, path.toUtf8());
+    }
+    const auto privateBus = ("unix:path=" + privateHome.filePath("unavailable-bus")).toUtf8();
+    qputenv("DBUS_SESSION_BUS_ADDRESS", privateBus);
+    qputenv("DBUS_SYSTEM_BUS_ADDRESS", privateBus);
+    for (const char *name : {"DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "GXDE_DSH_LAUNCH_URL"}) qunsetenv(name);
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    qputenv("QT_QUICK_BACKEND", "software");
+    qputenv("QT_QUICK_CONTROLS_STYLE", "Fusion");
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    for (auto scope : {QSettings::UserScope, QSettings::SystemScope})
+        QSettings::setPath(QSettings::IniFormat, scope, qEnvironmentVariable("XDG_CONFIG_HOME"));
+    QApplication app(argc, argv);
+    QCoreApplication::setOrganizationName("GXDE-About-Test");
+    QCoreApplication::setApplicationName("private-about-localization");
+    QCoreApplication::setApplicationVersion(QStringLiteral(GXDE_EXPECTED_DESKTOP_RELEASE));
+    QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::NoProxy));
+    QQuickStyle::setStyle("Fusion");
+    AboutLocalizationTest test;
+    return QTest::qExec(&test, argc, argv);
+}
+#include "tst_about_localization.moc"

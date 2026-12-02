@@ -18,6 +18,7 @@ class DshTransport;
 class ExtensionHost : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantList plugins READ plugins NOTIFY changed)
+    Q_PROPERTY(QString bridgeVersion READ bridgeVersion NOTIFY changed)
     Q_PROPERTY(QStringList slotNames READ slotNames CONSTANT)
     Q_PROPERTY(int revision READ revision NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
@@ -40,6 +41,7 @@ public:
     explicit ExtensionHost(DshTransport *transport = nullptr, QObject *parent = nullptr, const QString &settingsFile = {});
     ~ExtensionHost() override;
     QVariantList plugins() const;
+    QString bridgeVersion() const { return m_bridgeVersion; }
     QStringList slotNames() const;
     int revision() const { return m_revision; }
     bool busy() const { return m_loading; }
@@ -132,6 +134,7 @@ private:
     DshTransport *m_transport;
     std::unique_ptr<QSettings> m_settings;
     QJsonArray m_plugins;
+    QString m_bridgeVersion;
     QSet<QString> m_enabled;
     QHash<QString, Invocation> m_inflight, m_pending;
     QHash<QString, QPair<qint64, QJsonObject>> m_earlyCompletions;

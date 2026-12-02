@@ -10,11 +10,13 @@ ApplicationWindow {
     required property var appEngine
     required property var appOwnedEngine
     required property var appModelRequestSettings
+    required property var appAbout
     required property var appApprovalNotices
     required property var appRemote
     required property var appDesk
     required property var appHistory
     required property var appPanelPreferences
+    required property var appKeepalivePreferences
     required property var appPreferenceMigration
     required property var appPlatform
     required property var appExtensions
@@ -29,10 +31,10 @@ ApplicationWindow {
         systemAccent: root.appPlatform.accent
     }
     color: appPlatform.chatBackdropActive ? "transparent" : palette.window
+    property size manualPortalSize: panelPreferences.value("manualSize", Qt.size(940, 720))
     Core.Settings {
         id: panelPreferences
         category: "panel"
-        property size manualSize: Qt.size(940, 720)
     }
     Connections {
         target: root.appPanelPreferences
@@ -108,6 +110,7 @@ ApplicationWindow {
             ToolButton { text: qsTr("传送门"); objectName: "portalButton"; onClicked: root.activate("portal") }
             ToolButton { text: qsTr("待办"); objectName: "todoButton"; onClicked: root.activate("todo") }
             ToolButton { text: qsTr("扩展"); objectName: "extensionsButton"; onClicked: root.openSettings(2) }
+            ToolButton { objectName: "aboutButton"; text: qsTr("关于"); Accessible.name: text; onClicked: aboutDialog.open() }
         }
     }
     RowLayout {
@@ -126,9 +129,15 @@ ApplicationWindow {
             MascotHost { host: root.appExtensions; width: parent.width }
         }
     }
+    AboutDialog { id: aboutDialog; about: root.appAbout; onOpenExternalRequested: address => root.confirmUrl(address) }
     ChatAppearanceDialog { id: appearance; platform: root.appPlatform; chatWindow: root }
     Dialog {
         id: settings; objectName: "settingsDialog"; modal: true; parent: Overlay.overlay
+        focus: true
+        onOpened: {
+            root.appKeepalivePreferences.refresh()
+            settingsTabs.currentItem.forceActiveFocus(Qt.PopupFocusReason)
+        }
         anchors.centerIn: parent
         width: Math.min(720, root.width - 32); height: Math.min(650, root.height - 48)
         title: qsTr("工作台设置"); standardButtons: Dialog.Close
@@ -200,6 +209,23 @@ ApplicationWindow {
                             gate: portal.autoPopup
                             onSaveFailed: root.notify(qsTr("自动弹出偏好未能保存。"))
                         }
+                        CheckBox {
+                            objectName: "desktopKeepalive"
+                            visible: Qt.platform.os === "linux"
+                            text: qsTr("登录后保持桌面工作台运行"); Accessible.name: text
+                            Accessible.description: qsTr("仅管理当前用户的桌面工作台，不启动或停止 DSH。")
+                            checked: root.appKeepalivePreferences.enabled
+                            nextCheckState: function() {
+                                const prefs = root.appKeepalivePreferences
+                                if (!prefs.setEnabled(!checked)) root.notify(prefs.error)
+                                return prefs.enabled ? Qt.Checked : Qt.Unchecked
+                            }
+                        }
+                        Label {
+                            Layout.fillWidth: true; wrapMode: Text.WordWrap; textFormat: Text.PlainText
+                            visible: Qt.platform.os === "linux" && !root.appKeepalivePreferences.available
+                            text: root.appKeepalivePreferences.unavailableReason
+                        }
                         Button {
                             objectName: "chooseLegacyPreferences"
                             text: qsTr("选择旧 config.ini"); Accessible.name: text
@@ -248,8 +274,12 @@ ApplicationWindow {
         id: portal; objectName: "portalWindow"; store: root.appDesk; platform: root.appPlatform; extensions: root.appExtensions
         engineConnected: root.appEngine.connected
         hideOnFullscreen: root.appPanelPreferences.hideOnFullscreen
-        preferredManualSize: panelPreferences.manualSize
-        onManualSizeChosen: logicalSize => { panelPreferences.manualSize = logicalSize }
+        preferredManualSize: root.manualPortalSize
+        onManualSizeChosen: logicalSize => {
+            panelPreferences.setValue("manualSize", logicalSize)
+            panelPreferences.sync()
+            root.manualPortalSize = logicalSize
+        }
         onAskRequested: (text, attachments) => {
             portal.hidePanel()
             root.activate("chat")
@@ -277,7 +307,15 @@ ApplicationWindow {
         Timer { id: toastExpiry; interval: 4500; onTriggered: toast.close() }
     }
     Binding { target: root.appExtensions; property: "darkTheme"; value: appearance.effectiveDark }
-    Connections { target: root.appHost; function onActivated(intent) { root.activate(intent) } }
+    Connections {
+        target: root.appHost
+        function onActivated(intent) { root.activate(intent) }
+        function onQuitRequested() {
+            const prefs = root.appKeepalivePreferences
+            if (!prefs.available || prefs.setEnabled(false)) Qt.quit()
+            else { root.activate("chat"); root.notify(prefs.error) }
+        }
+    }
     Connections {
         target: root.appApprovalNotices
         function onNavigationRequested(sessionId, eventId, epoch) {

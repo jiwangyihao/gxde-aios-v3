@@ -37,6 +37,11 @@ HELD_SECONDS = .40
 AFTER_SECONDS = .35
 
 
+def same_caption(actual, title):
+    # Qt may append its display name to the native client or accessible window title.
+    return actual == title or actual in (title + ' — GXDE AIOS 桌面工作台', title + ' – GXDE AIOS 桌面工作台')
+
+
 def save(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
 
@@ -248,6 +253,12 @@ class Native:
                                     'observedNs': time.monotonic_ns(), 'mode': event.focus.mode,
                                     'detail': event.focus.detail, 'identity': self.describe(event.focus.window)})
             elif kind == 28:
+                if event.property.window == self.root and event.property.atom == self.atom('_NET_CLIENT_LIST'):
+                    # Openbox can reparent and map a client before we subscribe to the frame.
+                    # Read the actual managed client XIDs, not the frame's title or coordinates.
+                    for xid in self.property(self.root, '_NET_CLIENT_LIST') or []:
+                        self.subscribe(xid)
+                        self.describe(xid)
                 if event.property.window == self.root and event.property.atom == self.atom('_NET_ACTIVE_WINDOW'):
                     self.events.append({'kind': 'active-window-property', 'observedNs': time.monotonic_ns(),
                                         'activeWindow': self.active(), 'serverPropertyTime': event.property.time})
@@ -267,7 +278,7 @@ class Native:
 
     def window(self, pid, title):
         candidates = [self.geometry(xid) for xid, value in self.identities.items()
-                      if value.get('pid') == pid and value.get('title') == title]
+                      if value.get('pid') == pid and not value.get('ownerWindow') and same_caption(value.get('title'), title)]
         visible = [value for value in candidates if value]
         require(len(visible) <= 1, 'Ambiguous mapped owned window: ' + title)
         return visible[0] if visible else None
@@ -307,7 +318,7 @@ class WindowAccessibility(_Accessibility):
     def _root(self, pid):
         return self.scope if self.scope is not None else super()._root(pid)
 
-    def in_window(self, pid, title):
+    def in_window(self, pid, title, *, role=None):
         root = super()._root(pid)
         if root is None:
             return []
@@ -317,14 +328,14 @@ class WindowAccessibility(_Accessibility):
             child_bus, child_path = str(child_bus) or bus, str(child_path)
             name = str(self._call(child_bus, child_path, 'org.freedesktop.DBus.Properties', 'Get',
                                   'org.a11y.atspi.Accessible', 'Name'))
-            if name == title:
+            if same_caption(name, title):
                 owners.append((child_bus, child_path))
         require(len(owners) <= 1, 'Ambiguous owning accessible window: ' + title)
         if not owners:
             return []
         self.scope = owners[0]
         try:
-            return super().nodes(pid)
+            return super().nodes(pid, role=role)
         finally:
             self.scope = None
 
@@ -391,7 +402,7 @@ class Proof:
     def window(self, title):
         return self.native.window(self.source.pid if title == SOURCE else self.app.pid, title)
 
-    def control(self, title, name, *, action=True):
+    def control(self, title, name, *, action=True, role=None):
         pid = self.source.pid if title == SOURCE else self.app.pid
         owner = '独立附件来源窗口' if title == SOURCE else title
         def find():
@@ -399,7 +410,7 @@ class Proof:
             if not window:
                 return None
             x, y, width, height = window['rect']
-            rows = [node for node in self.access.in_window(pid, owner) if node.visible and node.name == name
+            rows = [node for node in self.access.in_window(pid, owner, role=role) if node.visible and node.name == name
                     and (not action or ('Action' in node.interfaces and node.enabled))
                     and x <= node.rect[0] and y <= node.rect[1]
                     and node.rect[0] + node.rect[2] <= x + width
@@ -430,14 +441,20 @@ class Proof:
         return value == 'true'
 
     def set_switch(self, title, value):
-        before = self.checked(title)
+        control = self.control(title, SWITCH)
+        before = bool(control.states & _CHECKED)
         require(before != value, 'This scenario must exercise a real checkbox transition')
-        self.click(title, SWITCH)
-        self.until(lambda: self.checked(title) == value and self.preference() == value,
-                   'Checkbox and durable portal/enabled did not agree')
-        row = {'step': 'switch', 'ownerWindow': title, 'before': before, 'after': value,
-               'stored': self.preference(), 'crop': self.capture(title, SWITCH, f'switch-{len(self.result["steps"])}')}
+        row = {'step': 'switch', 'ownerWindow': title, 'before': before, 'wanted': value,
+               'rect': control.rect, 'storedBefore': self.preference()}
         self.result['steps'].append(row)
+        x, y, width, height = control.rect
+        row['point'] = [x + min(height // 2, width // 2), y + height // 2]
+        _run('xdotool', 'mousemove', *row['point'], 'click', 1)
+        def saved():
+            row.update(after=self.checked(title), stored=self.preference())
+            return row['after'] == value and row['stored'] == value
+        self.until(saved, 'Checkbox and durable portal/enabled did not agree')
+        row['crop'] = self.capture(title, SWITCH, f'switch-{len(self.result["steps"])}')
 
     def forward(self, option):
         result = sp.run([self.args.app, option], stdout=self.log, stderr=self.log, timeout=6)
@@ -449,10 +466,23 @@ class Proof:
         _run('xdotool', 'windowsize', '--sync', window['xid'], 800, 900,
              'windowmove', '--sync', window['xid'], 10, 40, 'windowactivate', '--sync', window['xid'])
         self.click(MAIN, '连接 DSH')
-        self.control(MAIN, '引擎连接')
-        # Scroll the genuine connection page, away from its credential field.
-        _run('xdotool', 'mousemove', 400, 530, 'click', '--repeat', 18, '--delay', 20, 5)
-        self.control(MAIN, SWITCH)
+        tab = self.control(MAIN, '引擎连接')
+        # AT-SPI can expose delegates outside a clipped ScrollView. Put the target
+        # comfortably between the actual tab bar and footer before clicking it.
+        dialog = self.control(MAIN, '工作台设置', action=False, role='dialog')
+        low = tab.rect[1] + tab.rect[3] + 16
+        high = dialog.rect[1] + dialog.rect[3] - 60
+        wheel_x = dialog.rect[0] + dialog.rect[2] // 2
+        wheel_y = (low + high) // 2
+        require(low < high, 'No visible settings viewport')
+        for _ in range(32):
+            matches = [n for n in self.access.in_window(self.app.pid, MAIN) if n.name == SWITCH and n.enabled]
+            require(len(matches) == 1, 'Expected exactly one automatic-popup control in settings')
+            _, y, _, h = matches[0].rect
+            if low <= y and y + h <= high:
+                return
+            _run('xdotool', 'mousemove', wheel_x, wheel_y, 'click', 5 if y + h > high else 4)
+        raise AssertionError('The genuine settings page did not scroll the switch into view')
 
     def leave_settings(self):
         _run('xdotool', 'key', 'Escape')
@@ -532,8 +562,7 @@ class Proof:
         self.result['steps'].append(row)  # Partial evidence survives every failure.
         node = self.control(SOURCE, '拖入原始文件')
         _run('xdotool', 'windowactivate', '--sync', self.source_xid)
-        self.until(lambda: self.native.active() == self.source_xid and not self.native.selection(),
-                   'Source did not regain focus or previous Xdnd selection did not end')
+        self.until(lambda: self.native.active() == self.source_xid, 'Source did not regain focus')
         row['baseline'] = self.native.snapshot()
         require(row['baseline']['focusPid'] == self.source.pid and not row['baseline']['button1Down'],
                 'Drag baseline is not the focused independent source with button up')
@@ -548,8 +577,8 @@ class Proof:
             _run('xdotool', 'mousemove', x + 36, y)
             def started():
                 self.read_source()
-                return len(self.source_rows) > offset and self.native.selection()
-            self.until(started, 'No real external QDrag and XdndSelection acquisition', 2)
+                return len(self.source_rows) == offset + 1 and self.native.selection()
+            self.until(started, 'No new external QDrag with an Xdnd selection', 2)
             row['startObservedNs'] = time.monotonic_ns()
             offered = self.source_rows[offset]
             require(offered['event'] == 'drag-started' and offered['sourcePid'] == self.source.pid
@@ -603,7 +632,10 @@ class Proof:
                 row['dragDurationUpperBoundNs'] = row['returnObservedNs'] - row['thresholdCommandBeginNs']
                 require(row['dragDurationUpperBoundNs'] < SHORT_BOUND_NS,
                         'Short drag start/return bracket was not below 80 ms; not accepted as a short-gesture proof')
-            self.until(lambda: not self.native.selection(), 'Xdnd selection did not end after source return')
+            # Qt can retain XdndSelection for a late data request after QDrag::exec returned.
+            # The source's matching return above and the physical release delimit this gesture.
+            row['released'] = self.native.snapshot()
+            require(not row['released']['button1Down'], 'Source returned before the physical release was observed')
             if stage:
                 self.until(lambda: self.desk(), 'Real external drop did not stage its file')
                 require(self.window(PORTAL), 'Staged content did not retain the automatic panel')
@@ -779,6 +811,10 @@ def observe(args, root):
                                                'unexpectedXErrors': proof.native.errors,
                                                'timeDomain': 'observer CLOCK_MONOTONIC, except explicitly named serverPropertyTime'}
                 result['sourceReceipt'] = 'source-transactions.jsonl'
+            if args.batch_d1:
+                from d1_native_controls import exercise
+                results = exercise(proof, args.artifacts / 'native-controls')
+                result['batchExitCodes'] = {feature: row['exitCode'] for feature, row in results.items()}
     except Exception as error:
         result['status'] = 'failed'
         result['failure'] = {'type': type(error).__name__, 'message': str(error)[:1200]}
@@ -793,11 +829,13 @@ def main():
     for option in ('app', 'source', 'artifacts'):
         parser.add_argument('--' + option, required=True, type=Path)
     parser.add_argument('--worker', type=Path, help=argparse.SUPPRESS)
+    parser.add_argument('--batch-d1', action='store_true', help='also exercise native controls and row order in this Qt process')
     args = parser.parse_args(); os.umask(0o077)
     args.app = args.app.resolve(strict=True); args.source = args.source.resolve(strict=True)
     args.artifacts = args.artifacts.resolve()
     if args.worker:
-        observe(args, args.worker.resolve(strict=True))
+        row = observe(args, args.worker.resolve(strict=True))
+        if any(row.get('batchExitCodes', {}).values()): sys.exit(2)
         return
     args.artifacts.mkdir(parents=True, exist_ok=True)
     run = Path(tempfile.mkdtemp(prefix='run-', dir=args.artifacts))
@@ -807,6 +845,7 @@ def main():
             root = Path(temporary)
             env = {'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8', 'LC_ALL': 'C.UTF-8',
                    'QT_QPA_PLATFORM': 'xcb', 'QT_QUICK_BACKEND': 'software', 'QT_QUICK_CONTROLS_STYLE': 'Fusion',
+                   'LC_MESSAGES': 'zh_CN.UTF-8', 'LANGUAGE': 'zh_CN',
                    'QT_ACCESSIBILITY': '1', 'QT_SCALE_FACTOR': '1', 'PYTHONDONTWRITEBYTECODE': '1',
                    'DSH_TELEMETRY_DISABLED': '1', 'OTEL_SDK_DISABLED': 'true', 'GTK_USE_PORTAL': '0',
                    'DBUS_SYSTEM_BUS_ADDRESS': 'unix:path=' + temporary + '/no-system-bus',
@@ -818,12 +857,15 @@ def main():
             sp.run(['unshare', '--user', '--map-root-user', '--mount', '--net', '--pid', '--fork', '--mount-proc', '--kill-child=KILL',
                     'sh', '-ec', 'ip link set lo up; exec dbus-run-session -- "$@"', 'private-portal-popup',
                     sys.executable, '-B', str(Path(__file__).resolve()), '--worker', temporary,
-                    '--app', str(args.app), '--source', str(args.source), '--artifacts', str(run)],
-                   cwd=root, env=env, check=True, timeout=105)
+                    '--app', str(args.app), '--source', str(args.source), '--artifacts', str(run),
+                    *(['--batch-d1'] if args.batch_d1 else [])],
+                   cwd=root, env=env, check=True, timeout=165 if args.batch_d1 else 105)
     except (sp.SubprocessError, OSError) as error:
         path = run / 'result.json'
         failure = json.loads(path.read_bytes()) if path.is_file() else {'feature': 'F032', 'steps': []}
-        failure.update(status='failed', launcherFailure={'type': type(error).__name__, 'code': getattr(error, 'returncode', None)})
+        failure['launcherFailure'] = {'type': type(error).__name__, 'code': getattr(error, 'returncode', None)}
+        if not (failure.get('status') == 'passed' and any(failure.get('batchExitCodes', {}).values())):
+            failure['status'] = 'failed'
         save(path, failure)
         raise
     print('PASS: real UI switches gate external drags without losing focus, manual access or staged originals', flush=True)

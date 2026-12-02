@@ -15,5 +15,6 @@ public:
     Q_INVOKABLE virtual void setTodoTrayEnabled(bool enabled) = 0;
 signals:
     void activated(const QString &intent);
+    void quitRequested();
 };
 std::unique_ptr<ShellHost> createShellHost();

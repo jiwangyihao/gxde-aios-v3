@@ -1,4 +1,5 @@
 #include "AppEnvironment.h"
+#include "DesktopTranslations.h"
 #include "UiImports.h"
 #include <QApplication>
 #include <QCommandLineParser>
@@ -9,8 +10,10 @@ int main(int argc, char **argv) {
     QApplication app(argc, argv);
     app.setOrganizationName("GXDE");
     app.setApplicationName("gxde-aios-desktop");
+    DesktopTranslations translations;
+    translations.install(QLocale::system());
     app.setApplicationDisplayName(QObject::tr("GXDE AIOS 桌面工作台"));
-    app.setApplicationVersion("0.1.0");
+    app.setApplicationVersion(AboutInfo::applicationRelease());
     app.setWindowIcon(QIcon(":/app/icon.svg"));
     QQuickStyle::setStyle("Fusion");
     QCommandLineParser parser;
@@ -19,11 +22,18 @@ int main(int argc, char **argv) {
     parser.addOptions({{"chat", QObject::tr("打开 Chat / Code 工作区（默认）")},
                        {"portal", QObject::tr("打开传送门")}, {"todo", QObject::tr("打开置顶待办窗")},
                        {"daemon", QObject::tr("仅启动桌面集成，等待拖放或唤醒")}});
+    QCommandLineOption scheduledLaunch(QStringLiteral("k9"));
+    scheduledLaunch.setFlags(QCommandLineOption::HiddenFromHelp);
+    parser.addOption(scheduledLaunch);
     parser.process(app);
     QString intent("chat");
     int count = 0;
     for (const auto &option : {"chat", "portal", "todo", "daemon"}) if (parser.isSet(option)) { intent = option; ++count; }
     if (count > 1) parser.showHelp(2);
+    if (parser.isSet(scheduledLaunch)) {
+        if (intent != QStringLiteral("daemon")) parser.showHelp(2);
+        if (!KeepalivePreferences().schedulerLaunchAllowed()) return 0;
+    }
     auto host = createShellHost();
     QString error;
     const auto start = host->start(intent, error);
