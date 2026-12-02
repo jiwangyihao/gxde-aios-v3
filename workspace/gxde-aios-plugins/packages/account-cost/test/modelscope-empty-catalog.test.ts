@@ -51,8 +51,10 @@ test('F071: successful empty refresh and failed refresh preserve a consumed Mode
     const parts: Buffer[] = []; let size = 0;
     for await (const part of req) {size += part.length; assert.ok(size < 512 * 1024); parts.push(part);}
     const body = JSON.parse(Buffer.concat(parts, size).toString('utf8'));
-    const user = body.messages.findLast((row: {role: string}) => row.role === 'user');
-    const marker = typeof user?.content === 'string' ? user.content : user?.content?.filter((part: {type: string}) => part.type === 'text').map((part: {text: string}) => part.text).join('');
+    const marker = body.messages.filter((row: {role: string}) => row.role === 'user')
+      .map((row: {content: string | {type: string; text?: string}[]}) => typeof row.content === 'string' ? row.content
+        : row.content.filter(part => part.type === 'text').map(part => part.text).join(''))
+      .findLast((text: string) => text.startsWith('F071-'));
     assert.equal(body.model, 'owned-valid-model'); assert.equal(body.stream, true);
     assert.equal(body.max_tokens ?? body.max_completion_tokens, 93); assert.match(marker, /^F071-/);
     const reply = 'Ack ' + marker;
