@@ -1,4 +1,4 @@
-set(native_tests transport engine notifiedapproval remote desk extensions chatview directdrop dragpreview legacy_ini todo_preference model_request_settings keepalive)
+set(native_tests transport engine notifiedapproval remote desk extensions chatview directdrop dragpreview legacy_ini todo_preference model_request_settings keepalive connection_proxy)
 foreach(name IN LISTS native_tests)
     add_executable(tst_${name} tst_${name}.cpp)
     target_link_libraries(tst_${name} PRIVATE gxde_desktop_core Qt6::Test)
@@ -30,6 +30,11 @@ set_tests_properties(${native_tests} qml shell preference_migration PROPERTIES
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_program(GXDE_PREFERENCE_PYTHON NAMES python3 HINTS /usr/bin REQUIRED)
+    add_test(NAME proxy_settings_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/f142/settings_x11.py" --app $<TARGET_FILE:gxde-aios-desktop>
+        --artifacts "${CMAKE_BINARY_DIR}/artifacts/f142")
+    set_tests_properties(proxy_settings_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 200)
+
     add_executable(tst_data_directory tst_data_directory.cpp)
     target_link_libraries(tst_data_directory PRIVATE gxde_desktop_core Qt6::Test)
     add_test(NAME data_directory_rollback COMMAND tst_data_directory)
