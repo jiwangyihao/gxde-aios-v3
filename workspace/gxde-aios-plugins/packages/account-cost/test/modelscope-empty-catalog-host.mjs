@@ -105,14 +105,16 @@ async function run() {
       assert.equal((await rpc('session/wait', {request: {sessionId: scope.sessionId, timeoutMs: 5500}})).reason, 'idle');
       const page = await rpc('session/events', {request: {address: {kind: 'session', sessionId: scope.sessionId}, maxMessages: 256}});
       assert.equal(page.hasMore, false);
-      const events = page.records.filter(row => row.type === 'event').map(row => row.event).filter(event => event.seq > cursor);
+      const allEvents = page.records.filter(row => row.type === 'event').map(row => row.event);
+      const events = allEvents.filter(event => event.seq > cursor);
       const user = events.find(event => event.type === 'user/message' && event.data.source?.rpcId === requestId);
       const answer = events.findLast(event => event.type === 'assistant/message'), end = events.findLast(event => event.type === 'turn/end');
       assert.ok(user && answer && end && user.seq < answer.seq && answer.seq < end.seq);
       assert.equal(end.data.reason.kind, 'completed');
       assert.equal(answer.data.message.source.provider, provider);
       assert.equal(answer.data.message.content.filter(part => part.type === 'text').map(part => part.text).join(''), reply);
-      const header = events.findLast(event => event.type === 'request/header' && event.seq < answer.seq);
+      // Ordinary later turns inherit the latest durable header until the request envelope changes.
+      const header = allEvents.findLast(event => event.type === 'request/header' && event.seq < answer.seq);
       assert.deepEqual(header.data.header.config, {provider, model, maxTokens: 93});
       evidence.turns.push({label, requestId, marker, answerSeq: answer.seq, headerSeq: header.seq, config: header.data.header.config, terminal: end.data.reason.kind});
     }
