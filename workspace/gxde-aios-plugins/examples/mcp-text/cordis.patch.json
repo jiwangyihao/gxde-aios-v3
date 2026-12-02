@@ -1,0 +1,11 @@
+[
+  {
+    "insert": [
+      {
+        "id": "gxde-mcp-text",
+        "name": "@deepseek-ai/dsh-mcp-client",
+        "disabled": true
+      }
+    ]
+  }
+]

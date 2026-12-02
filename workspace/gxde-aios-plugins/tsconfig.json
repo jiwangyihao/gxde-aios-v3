@@ -13,6 +13,8 @@
   "include": [
     "packages/*/src/**/*.ts",
     "packages/*/test/**/*.ts",
+    "examples/mcp-text/legacy-sse.mjs",
+    "examples/mcp-text/legacy-config.mjs",
     "packages/workspace/chat-history.mjs",
     "scripts/legacy-migrate.mjs",
     "test/**/*.ts"
