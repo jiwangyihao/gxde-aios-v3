@@ -1,5 +1,5 @@
 {
-  "as_of_utc": "2026-12-02T22:06:59Z",
+  "as_of_utc": "2026-12-02T22:47:12Z",
   "contract_version": 1,
   "coverage": {
     "by_module": {
@@ -16,21 +16,21 @@
         "total": 10
       },
       "workspace/gxde-aios-plugins": {
-        "not_yet_passed": 30,
+        "not_yet_passed": 29,
         "partial": 13,
-        "passed": 35,
+        "passed": 36,
         "total": 78
       }
     },
     "by_status": {
       "partial-evidence": 27,
-      "passed": 74,
+      "passed": 75,
       "planned-unverified": 10,
-      "unverified": 34
+      "unverified": 33
     },
     "denominator": 145,
-    "fraction": "74/145",
-    "tested_passed": 74
+    "fraction": "75/145",
+    "tested_passed": 75
   },
   "features": [
     {
@@ -927,7 +927,7 @@
       "name": "可选 Gemma 分类路由",
       "responsible_repo": "workspace/gxde-aios-plugins",
       "source_row": 169,
-      "status": "unverified"
+      "status": "passed"
     },
     {
       "id": "F113",
