@@ -1,5 +1,5 @@
 {
-  "as_of_utc": "2026-12-02T23:05:03Z",
+  "as_of_utc": "2026-12-02T23:35:53Z",
   "contract_version": 1,
   "coverage": {
     "by_module": {
@@ -16,21 +16,21 @@
         "total": 10
       },
       "workspace/gxde-aios-plugins": {
-        "not_yet_passed": 29,
+        "not_yet_passed": 28,
         "partial": 13,
-        "passed": 36,
+        "passed": 37,
         "total": 78
       }
     },
     "by_status": {
       "partial-evidence": 28,
-      "passed": 75,
+      "passed": 76,
       "planned-unverified": 9,
-      "unverified": 33
+      "unverified": 32
     },
     "denominator": 145,
-    "fraction": "75/145",
-    "tested_passed": 75
+    "fraction": "76/145",
+    "tested_passed": 76
   },
   "features": [
     {
@@ -599,7 +599,7 @@
       "name": "ModelScope",
       "responsible_repo": "workspace/gxde-aios-plugins",
       "source_row": 112,
-      "status": "unverified"
+      "status": "passed"
     },
     {
       "id": "F072",
