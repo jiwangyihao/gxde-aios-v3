@@ -148,6 +148,7 @@ ApplicationWindow {
                 TabButton { text: qsTr("远程设备") }
                 TabButton { text: qsTr("社区扩展") }
                 TabButton { text: qsTr("模型请求") }
+                TabButton { text: qsTr("数据目录") }
             }
             StackLayout {
                 currentIndex: settingsTabs.currentIndex; Layout.fillWidth: true; Layout.fillHeight: true
@@ -250,6 +251,7 @@ ApplicationWindow {
                     controller: root.appModelRequestSettings
                     editing: settings.visible && settingsTabs.currentIndex === 3
                 }
+                DataDirectoryPage { store: root.appDesk; ownerWindow: root }
             }
         }
         onClosed: launchUrl.clear()

@@ -28,6 +28,7 @@ add_library(gxde_desktop_core STATIC
     chatview/MathTypesetter.cpp chatview/MathTypesetter.h
     chatview/MarkdownSections.cpp chatview/MarkdownSections.h
     desk/DeskStore.cpp desk/DeskStore.h desk/DeskDragSource.cpp desk/DeskDragSource.h
+    desk/DeskDataDirectory.cpp
     desk/FactoryFile.cpp desk/FactoryFile.h
     desk/PortalPopupGate.cpp desk/PortalPopupGate.h
     desk/PortalPlacement.cpp desk/PortalPlacement.h
