@@ -20,7 +20,6 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
-#include <QStandardPaths>
 #include <QStringDecoder>
 #include <QUuid>
 #include <unicode/ubrk.h>
@@ -77,21 +76,6 @@ bool singleFileAction(const QString &action)
     return action == QStringLiteral("inspect_file") || action == QStringLiteral("save_as");
 }
 
-bool verifiablyAbsent(const QFileInfo &file)
-{
-    if (file.exists() || file.isSymLink())
-        return false;
-    QString path = file.absolutePath();
-    for (;;) {
-        const QFileInfo parent(path);
-        if (parent.exists())
-            return parent.isDir() && parent.isReadable() && parent.isExecutable();
-        const QString next = parent.absolutePath();
-        if (parent.isSymLink() || next == path)
-            return false;
-        path = next;
-    }
-}
 
 QString fileDigest(QFile &file, qint64 expectedSize, QString &error)
 {
@@ -293,12 +277,6 @@ void DeskStore::Entry::classifyFactory()
     if (inspectOnly) kind = QStringLiteral("file"); // A legacy image hint is not a decoder grant.
 }
 
-DeskStore::DeskStore(QObject *parent)
-    : DeskStore(QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation))
-                    .filePath(QStringLiteral("desk")), parent)
-{
-}
-
 DeskStore::DeskStore(const QString &storageDirectory, QObject *parent)
     : QObject(parent), m_directory(QDir(storageDirectory).absolutePath())
 {
@@ -409,9 +387,7 @@ void DeskStore::load()
     m_todos = std::move(todos);
     m_todoOnTop = root.value(QStringLiteral("todoOnTop")).toBool(true);
     m_todoGeometry = root.value(QStringLiteral("todoGeometry")).toObject().toVariantMap();
-    m_hadState = true;
-    if (!root.contains(QStringLiteral("todoOnTop")))
-        m_legacyStateDigest = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256);
+    m_stateDigest = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256);
 }
 
 bool DeskStore::saveState(const QList<Entry> &entries, const QVariantList &todos,
@@ -450,8 +426,7 @@ bool DeskStore::saveState(const QJsonObject &state)
     const QByteArray bytes = QJsonDocument(state).toJson(QJsonDocument::Compact);
     if (file.write(bytes) != bytes.size() || !file.commit())
         return fail(QStringLiteral("本地数据保存失败，原有数据未改动：%1").arg(file.errorString()));
-    m_hadState = true;
-    m_legacyStateDigest.clear(); // All ordinary saves and successful imports contain the field.
+    m_stateDigest = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256);
     clearError();
     return true;
 }
@@ -717,6 +692,7 @@ bool DeskStore::writeOriginal(Entry &entry)
 {
     if (!entry.pendingOriginal)
         return true;
+    if (m_unreadableState) return fail(tr("当前桌面数据不可读取，未写入原件。"));
     const QString directory = QDir(m_directory).filePath(QStringLiteral("originals"));
     if (!QDir().mkpath(directory))
         return fail(QStringLiteral("无法创建原件保存目录。"));
@@ -1370,7 +1346,7 @@ PreferenceOutcome DeskStore::todoOnTopImportStatus(bool proposed, QJsonObject *s
     QFile file(QDir(m_directory).filePath(QStringLiteral("desk.json")));
     const QFileInfo info(file);
     if (!info.exists()) {
-        return !m_hadState && verifiablyAbsent(info)
+        return m_stateDigest.isEmpty() && preferenceTargetIsAbsent(info)
             ? PreferenceOutcome::Eligible : PreferenceOutcome::Unavailable;
     }
     if (info.isSymLink() || !info.isFile() || !file.open(QIODevice::ReadOnly))
@@ -1389,8 +1365,8 @@ PreferenceOutcome DeskStore::todoOnTopImportStatus(bool proposed, QJsonObject *s
     const QJsonValue onTop = root.value(QStringLiteral("todoOnTop"));
     if (onTop.isBool())
         return onTop.toBool() == proposed ? PreferenceOutcome::Kept : PreferenceOutcome::Conflict;
-    if (!onTop.isUndefined() || m_legacyStateDigest.isEmpty()
-        || QCryptographicHash::hash(bytes, QCryptographicHash::Sha256) != m_legacyStateDigest)
+    if (!onTop.isUndefined() || m_stateDigest.isEmpty()
+        || QCryptographicHash::hash(bytes, QCryptographicHash::Sha256) != m_stateDigest)
         return PreferenceOutcome::Unavailable;
     if (state)
         *state = root;

@@ -24,14 +24,20 @@ public:
             : purpose == FilePurpose::RestoreLegacyChat ? QObject::tr("恢复旧版聊天到新文件")
             : purpose == FilePurpose::ImportLegacyChat ? QObject::tr("导入旧版聊天文件")
             : purpose == FilePurpose::ImportPreferences ? QObject::tr("选择旧版偏好文件")
+            : purpose == FilePurpose::DesktopDataDirectory ? QObject::tr("选择桌面数据目录")
             : QObject::tr("添加文件（保留原始内容）");
         auto *dialog = new QFileDialog(nullptr, title, start);
         dialog->setAccessibleName(title); // Stable dialog label, independent of the window manager's caption suffix.
         dialog->setAttribute(Qt::WA_DeleteOnClose);
         dialog->setSupportedSchemes({QStringLiteral("file")});
         dialog->setAcceptMode(saving ? QFileDialog::AcceptSave : QFileDialog::AcceptOpen);
-        dialog->setFileMode(saving ? QFileDialog::AnyFile : purpose == FilePurpose::ChatAttachments
-            ? QFileDialog::ExistingFiles : QFileDialog::ExistingFile);
+        if (purpose == FilePurpose::DesktopDataDirectory) {
+            dialog->setFileMode(QFileDialog::Directory);
+            dialog->setOption(QFileDialog::ShowDirsOnly);
+        } else {
+            dialog->setFileMode(saving ? QFileDialog::AnyFile : purpose == FilePurpose::ChatAttachments
+                ? QFileDialog::ExistingFiles : QFileDialog::ExistingFile);
+        }
         if (saving) {
             // Both save operations publish to new files only; let the consumer refuse the exact target.
             dialog->setOption(QFileDialog::DontConfirmOverwrite);

@@ -27,6 +27,7 @@ class DeskStore : public QObject
     Q_PROPERTY(bool todoOnTop READ todoOnTop WRITE setTodoOnTop NOTIFY todoOnTopChanged)
     Q_PROPERTY(QVariantMap todoGeometry READ todoGeometry NOTIFY todoGeometryChanged)
     Q_PROPERTY(int maximumItems READ maximumItems CONSTANT)
+    Q_PROPERTY(QString dataDirectory READ dataDirectory NOTIFY dataDirectoryChanged)
 
 public:
     explicit DeskStore(QObject *parent = nullptr);
@@ -39,6 +40,9 @@ public:
     bool todoOnTop() const { return m_todoOnTop; }
     QVariantMap todoGeometry() const { return m_todoGeometry; }
     int maximumItems() const { return 200; }
+    QString dataDirectory() const;
+    Q_INVOKABLE void chooseDataDirectory(QWindow *window);
+    Q_INVOKABLE bool switchDataDirectory(const QString &path);
     void setTodoOnTop(bool enabled);
     PreferenceOutcome previewTodoOnTop(bool proposed) const;
     PreferenceOutcome importTodoOnTop(bool proposed);
@@ -77,6 +81,8 @@ public:
     static QString dragMimeType();
 
 signals:
+    void dataDirectoryChanged();
+    void dataDirectoryChosen(const QString &path);
     void itemsChanged();
     void todosChanged();
     void errorChanged();
@@ -146,8 +152,7 @@ private:
         bool protectedItem = false;
         bool reordered = false;
     } m_drag;
-    bool m_hadState = false;
-    QByteArray m_legacyStateDigest; // Only a loaded, field-less manifest needs a revision witness.
+    QByteArray m_stateDigest; // SHA-256 of the last loaded/committed manifest; absent until first save.
     QList<Entry> m_entries;
     QVariantList m_todos;
     QString m_error;

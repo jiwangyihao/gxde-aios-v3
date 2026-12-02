@@ -30,6 +30,17 @@ set_tests_properties(${native_tests} qml shell preference_migration PROPERTIES
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_program(GXDE_PREFERENCE_PYTHON NAMES python3 HINTS /usr/bin REQUIRED)
+    add_executable(tst_data_directory tst_data_directory.cpp)
+    target_link_libraries(tst_data_directory PRIVATE gxde_desktop_core Qt6::Test)
+    add_test(NAME data_directory_rollback COMMAND tst_data_directory)
+    foreach(scenario success readonly)
+        add_test(NAME data_directory_switch_${scenario}_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/data_directory_switch_x11.py" --case ${scenario}
+            --app $<TARGET_FILE:gxde-aios-desktop> --fixture "${CMAKE_CURRENT_SOURCE_DIR}/data_directory/sample.json"
+            --artifacts "${CMAKE_BINARY_DIR}/artifacts/data-directory")
+        set_tests_properties(data_directory_switch_${scenario}_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 120)
+    endforeach()
+
     add_test(NAME preference_migration_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B "${CMAKE_CURRENT_SOURCE_DIR}/preference_migration_x11.py"
         --app $<TARGET_FILE:gxde-aios-desktop> --fixture "${preference_sample}" --artifacts "${CMAKE_BINARY_DIR}/artifacts/legacy-preferences")
     set_tests_properties(preference_migration_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 180)

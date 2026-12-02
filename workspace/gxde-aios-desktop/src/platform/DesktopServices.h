@@ -15,7 +15,7 @@ public:
     virtual const QMimeData *clipboard() const = 0;
     virtual void setClipboard(QMimeData *data) = 0; // transfers ownership
     virtual void copyText(const QString &text) = 0;
-    enum class FilePurpose { ChatAttachments, ImportLegacyChat, RestoreLegacyChat, ImportPreferences, SaveFactoryOriginal };
+    enum class FilePurpose { ChatAttachments, ImportLegacyChat, RestoreLegacyChat, ImportPreferences, SaveFactoryOriginal, DesktopDataDirectory };
     using FileSelection = std::function<void(const QList<QUrl> &)>;
     virtual void chooseFiles(QWindow &parent, FilePurpose purpose, const QString &startDirectory,
                              QObject *owner, FileSelection done) = 0;

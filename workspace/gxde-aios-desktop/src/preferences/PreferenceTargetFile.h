@@ -4,6 +4,22 @@
 #include <QSettings>
 #include <optional>
 
+inline bool preferenceTargetIsAbsent(const QFileInfo &file)
+{
+    if (file.exists() || file.isSymLink())
+        return false;
+    QString path = file.absolutePath();
+    for (;;) {
+        const QFileInfo parent(path);
+        if (parent.exists())
+            return parent.isDir() && parent.isReadable() && parent.isExecutable();
+        const QString next = parent.absolutePath();
+        if (parent.isSymLink() || next == path)
+            return false;
+        path = next;
+    }
+}
+
 // Absent, false and unreadable are distinct states, including after an INI round trip.
 inline bool readBooleanPreference(QSettings &settings, const QString &key, std::optional<bool> &stored) {
     const QFileInfo file(settings.fileName());
