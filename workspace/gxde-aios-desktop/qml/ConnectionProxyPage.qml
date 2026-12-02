@@ -31,10 +31,20 @@ ScrollView {
         ColumnLayout {
             visible: http.checked; Layout.fillWidth: true; spacing: 6
             Label { text: qsTr("代理绑定的 DSH 地址") }
-            TextField { id: target; Accessible.name: qsTr("代理绑定的 DSH 地址"); Layout.fillWidth: true; selectByMouse: true }
+            TextField {
+                id: target; Accessible.name: qsTr("代理绑定的 DSH 地址"); Layout.fillWidth: true; selectByMouse: true
+                onTextEdited: page.clearAuth()
+            }
             Label { text: qsTr("HTTP 代理地址") }
-            TextField { id: via; Accessible.name: qsTr("HTTP 代理地址"); Layout.fillWidth: true; selectByMouse: true }
-            Label { text: qsTr("代理认证（可选；仅本次运行有效）") }
+            TextField {
+                id: via; Accessible.name: qsTr("HTTP 代理地址"); Layout.fillWidth: true; selectByMouse: true
+                onTextEdited: page.clearAuth()
+            }
+            Label {
+                Layout.fillWidth: true; wrapMode: Text.WordWrap
+                text: user.length || password.length ? qsTr("已输入代理认证，仅本次运行有效。")
+                                                      : qsTr("本次未填写代理认证；留空保存不使用认证。")
+            }
             TextField {
                 id: user; Accessible.name: qsTr("代理用户名"); placeholderText: qsTr("代理用户名"); Layout.fillWidth: true
                 echoMode: TextInput.Password; inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
