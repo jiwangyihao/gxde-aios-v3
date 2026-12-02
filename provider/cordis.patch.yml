@@ -1,0 +1,4 @@
+- insert:
+    - id: gxde-computer-use-linux
+      name: gxde-dsh-computer-use
+      config: {}

@@ -1,0 +1,27 @@
+cmake_minimum_required(VERSION 3.22)
+project(f032_popup_observation LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(TIMING_X REQUIRED IMPORTED_TARGET xcb xcb-xfixes xcb-res)
+set(GXDE_DESKTOP_BUNDLE "" CACHE PATH "Frozen desktop bundle with source manifest and accessibility observer")
+set(F032_DRAG_PEER "" CACHE FILEPATH "f032_drag (source mode only)")
+add_executable(f032_map_clock map_clock.cpp)
+target_link_libraries(f032_map_clock PRIVATE PkgConfig::TIMING_X)
+enable_testing()
+add_executable(f032_clock_peer clock_peer.cpp)
+target_link_libraries(f032_clock_peer PRIVATE PkgConfig::TIMING_X)
+add_test(NAME f032_transient_map_calibration COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/private-session.sh"
+    "$<TARGET_FILE:f032_map_clock>" "" "$<TARGET_FILE:f032_clock_peer>" "${CMAKE_CURRENT_BINARY_DIR}/evidence" calibration)
+set_tests_properties(f032_transient_map_calibration PROPERTIES TIMEOUT 20)
+if(NOT GXDE_DESKTOP_BUNDLE AND NOT F032_DRAG_PEER)
+    return() # The observer can be calibrated without a desktop product binary.
+endif()
+if(NOT EXISTS "${GXDE_DESKTOP_BUNDLE}/gxde-aios-desktop" OR NOT EXISTS "${F032_DRAG_PEER}")
+    message(FATAL_ERROR "Set GXDE_DESKTOP_BUNDLE and F032_DRAG_PEER")
+endif()
+add_test(NAME f032_default_popup_observation COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/private-session.sh"
+    "$<TARGET_FILE:f032_map_clock>" "${GXDE_DESKTOP_BUNDLE}" "${F032_DRAG_PEER}" "${CMAKE_CURRENT_BINARY_DIR}/evidence" timing)
+add_test(NAME f032_popup_preferences COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/private-session.sh"
+    "$<TARGET_FILE:f032_map_clock>" "${GXDE_DESKTOP_BUNDLE}" "${F032_DRAG_PEER}" "${CMAKE_CURRENT_BINARY_DIR}/evidence" settings)
+set_tests_properties(f032_default_popup_observation f032_popup_preferences PROPERTIES TIMEOUT 40)

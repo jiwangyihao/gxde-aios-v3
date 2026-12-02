@@ -1,0 +1,658 @@
+#include "native.h"
+
+#include <QHash>
+#include <QPointer>
+#include <QSet>
+#include <QSocketNotifier>
+#include <QTimer>
+#include <xcb/xcb.h>
+#include <xcb/xfixes.h>
+#include <algorithm>
+#include <array>
+#include <cstdlib>
+#include <cstring>
+#include <functional>
+#include <optional>
+
+namespace gxde::platform::linuxportal {
+namespace {
+template<class T> using XReply = std::unique_ptr<T, decltype(&std::free)>;
+template<class T> XReply<T> reply(T *pointer) { return XReply<T>(pointer, &std::free); }
+
+class XConnection final : public QObject {
+public:
+    XConnection()
+    {
+        int screen = 0;
+        connection_ = xcb_connect(nullptr, &screen);
+        if (xcb_connection_has_error(connection_))
+            return;
+        auto iterator = xcb_setup_roots_iterator(xcb_get_setup(connection_));
+        for (int i = 0; i < screen && iterator.rem; ++i)
+            xcb_screen_next(&iterator);
+        if (!iterator.rem)
+            return;
+        root_ = iterator.data->root;
+        notifier_ = std::make_unique<QSocketNotifier>(xcb_get_file_descriptor(connection_), QSocketNotifier::Read);
+        connect(notifier_.get(), &QSocketNotifier::activated, this, [this] { drain(); });
+    }
+    ~XConnection() override
+    {
+        notifier_.reset();
+        if (connection_)
+            xcb_disconnect(connection_);
+    }
+
+    Status status() const
+    {
+        if (!root_ || !connection_ || xcb_connection_has_error(connection_))
+            return {Code::Failed, QStringLiteral("The X11 connection is unavailable")};
+        return {};
+    }
+    xcb_connection_t *get() const { return connection_; }
+    xcb_window_t root() const { return root_; }
+    std::function<void(const xcb_generic_event_t *)> event;
+
+    xcb_atom_t atom(const QByteArray &name)
+    {
+        const auto found = atoms_.constFind(name);
+        if (found != atoms_.cend())
+            return found.value();
+        const auto value = reply(xcb_intern_atom_reply(connection_,
+                xcb_intern_atom(connection_, false, uint16_t(name.size()), name.constData()), nullptr));
+        scheduleDrain();
+        const xcb_atom_t result = value ? value->atom : xcb_atom_t(XCB_NONE);
+        if (result)
+            atoms_.insert(name, result);
+        return result;
+    }
+
+    XReply<xcb_get_property_reply_t> property(xcb_window_t window, xcb_atom_t name,
+                                             xcb_atom_t type, uint32_t length = 4096)
+    {
+        auto value = reply(xcb_get_property_reply(connection_,
+                xcb_get_property(connection_, false, window, name, type, 0, length), nullptr));
+        scheduleDrain();
+        return value;
+    }
+    std::optional<uint32_t> word(xcb_window_t window, xcb_atom_t name, xcb_atom_t type)
+    {
+        const auto value = property(window, name, type, 1);
+        if (!value || value->type != type || value->format != 32 || value->value_len != 1)
+            return std::nullopt;
+        return *static_cast<const uint32_t *>(xcb_get_property_value(value.get()));
+    }
+    bool contains(xcb_window_t window, xcb_atom_t name, xcb_atom_t value)
+    {
+        const auto values = property(window, name, XCB_ATOM_ATOM);
+        if (!values || values->type != XCB_ATOM_ATOM || values->format != 32)
+            return false;
+        const auto *begin = static_cast<const uint32_t *>(xcb_get_property_value(values.get()));
+        return std::find(begin, begin + values->value_len, value) != begin + values->value_len;
+    }
+    QString text(xcb_window_t window, const char *name, xcb_atom_t type, bool utf8)
+    {
+        const auto value = property(window, atom(name), type);
+        if (!value || value->type != type || value->format != 8)
+            return {};
+        const auto *data = static_cast<const char *>(xcb_get_property_value(value.get()));
+        const int length = xcb_get_property_value_length(value.get());
+        return utf8 ? QString::fromUtf8(data, length) : QString::fromLatin1(data, length);
+    }
+    Status checked(xcb_void_cookie_t cookie)
+    {
+        const auto error = reply(xcb_request_check(connection_, cookie));
+        scheduleDrain();
+        if (error) {
+            const Code code = error->error_code == XCB_ACCESS ? Code::Denied
+                            : error->error_code == XCB_WINDOW ? Code::NotFound : Code::Failed;
+            return {code, QStringLiteral("X11 request failed (error %1)").arg(error->error_code)};
+        }
+        return status();
+    }
+    Status select(xcb_window_t window, uint32_t mask)
+    {
+        return checked(xcb_change_window_attributes_checked(connection_, window, XCB_CW_EVENT_MASK, &mask));
+    }
+    void drain()
+    {
+        drainQueued_ = false;
+        while (auto *raw = xcb_poll_for_event(connection_)) {
+            const auto value = reply(raw);
+            if (event)
+                event(value.get());
+        }
+        if (xcb_connection_has_error(connection_) && notifier_) {
+            notifier_->setEnabled(false);
+            if (event)
+                event(nullptr);
+        }
+    }
+private:
+    void scheduleDrain()
+    {
+        // Replies can move events off the fd into XCB's internal queue.
+        if (drainQueued_)
+            return;
+        drainQueued_ = true;
+        QMetaObject::invokeMethod(this, [this] { drain(); }, Qt::QueuedConnection);
+    }
+    xcb_connection_t *connection_ = nullptr;
+    xcb_window_t root_ = XCB_NONE;
+    QHash<QByteArray, xcb_atom_t> atoms_;
+    std::unique_ptr<QSocketNotifier> notifier_;
+    bool drainQueued_ = false;
+};
+
+class XDrag final : public IDragWatcher {
+public:
+    XDrag()
+    {
+        // Xdnd sources may retain their selection after a drop. Only poll while
+        // a button was observed down; selection destruction remains event-driven.
+        release_.setInterval(40);
+        connect(&release_, &QTimer::timeout, this, [this] {
+            if (!connection_ || !buttonsDown())
+                finish();
+        });
+    }
+    ~XDrag() override { stop(); }
+
+    Status start() override
+    {
+        if (connection_)
+            return connection_->status();
+        auto connection = std::make_unique<XConnection>();
+        if (const auto state = connection->status(); !state)
+            return state;
+        const auto *extension = xcb_get_extension_data(connection->get(), &xcb_xfixes_id);
+        if (!extension || !extension->present)
+            return {Code::Unsupported, QStringLiteral("XFixes selection notifications are unavailable")};
+        const auto version = reply(xcb_xfixes_query_version_reply(connection->get(),
+                xcb_xfixes_query_version(connection->get(), 1, 0), nullptr));
+        if (!version || version->major_version < 1)
+            return {Code::Unsupported, QStringLiteral("XFixes version 1 is required")};
+        eventBase_ = extension->first_event;
+        selection_ = connection->atom("XdndSelection");
+        const auto selected = connection->checked(xcb_xfixes_select_selection_input_checked(
+                connection->get(), connection->root(), selection_,
+                XCB_XFIXES_SELECTION_EVENT_MASK_SET_SELECTION_OWNER
+                | XCB_XFIXES_SELECTION_EVENT_MASK_SELECTION_WINDOW_DESTROY
+                | XCB_XFIXES_SELECTION_EVENT_MASK_SELECTION_CLIENT_CLOSE));
+        if (!selected)
+            return selected;
+        const auto watched = connection->select(connection->root(),
+                XCB_EVENT_MASK_PROPERTY_CHANGE | XCB_EVENT_MASK_SUBSTRUCTURE_NOTIFY);
+        if (!watched)
+            return watched;
+        connection_ = std::move(connection);
+        connection_->event = [this](const xcb_generic_event_t *event) { handle(event); };
+        fullscreenKnown_ = false;
+        updateFullscreen();
+        xcb_flush(connection_->get());
+        return {};
+    }
+
+    void stop() override
+    {
+        release_.stop();
+        dragging_ = false;
+        activeWindow_ = XCB_NONE;
+        connection_.reset();
+    }
+
+private:
+    bool buttonsDown()
+    {
+        const auto pointer = reply(xcb_query_pointer_reply(connection_->get(),
+                xcb_query_pointer(connection_->get(), connection_->root()), nullptr));
+        return pointer && (pointer->mask & (XCB_BUTTON_MASK_1 | XCB_BUTTON_MASK_2 | XCB_BUTTON_MASK_3
+                                          | XCB_BUTTON_MASK_4 | XCB_BUTTON_MASK_5));
+    }
+    void begin(xcb_window_t owner)
+    {
+        finish();
+        dragging_ = true;
+        QStringList mimeTypes;
+        const auto types = connection_->property(owner, connection_->atom("XdndTypeList"), XCB_ATOM_ATOM, 256);
+        if (types && types->type == XCB_ATOM_ATOM && types->format == 32 && !types->bytes_after) {
+            const auto *values = static_cast<const xcb_atom_t *>(xcb_get_property_value(types.get()));
+            for (uint32_t i = 0; i < types->value_len; ++i) {
+                const auto name = reply(xcb_get_atom_name_reply(connection_->get(),
+                        xcb_get_atom_name(connection_->get(), values[i]), nullptr));
+                if (name)
+                    mimeTypes.append(QString::fromLatin1(xcb_get_atom_name_name(name.get()),
+                                                       xcb_get_atom_name_name_length(name.get())));
+            }
+        }
+        if (buttonsDown())
+            release_.start();
+        QMetaObject::invokeMethod(connection_.get(), [this, mimeTypes] {
+            Q_EMIT dragStarted(mimeTypes);
+        }, Qt::QueuedConnection);
+    }
+    void finish()
+    {
+        release_.stop();
+        if (dragging_) {
+            dragging_ = false;
+            QMetaObject::invokeMethod(connection_.get(), [this] { Q_EMIT dragEnded(); }, Qt::QueuedConnection);
+        }
+    }
+    void updateFullscreen()
+    {
+        const auto current = connection_->word(connection_->root(), connection_->atom("_NET_ACTIVE_WINDOW"), XCB_ATOM_WINDOW);
+        if (!current)
+            return; // No EWMH observation is not evidence that fullscreen is off.
+        const auto active = current.value_or(XCB_NONE);
+        if (active != activeWindow_) {
+            if (activeWindow_)
+                connection_->select(activeWindow_, 0);
+            activeWindow_ = active;
+            if (activeWindow_)
+                connection_->select(activeWindow_, XCB_EVENT_MASK_PROPERTY_CHANGE);
+        }
+        const bool fullscreen = activeWindow_ && connection_->contains(activeWindow_,
+                connection_->atom("_NET_WM_STATE"), connection_->atom("_NET_WM_STATE_FULLSCREEN"));
+        if (!fullscreenKnown_ || fullscreen != fullscreen_) {
+            fullscreen_ = fullscreen;
+            fullscreenKnown_ = true;
+            QMetaObject::invokeMethod(connection_.get(), [this, fullscreen] {
+                Q_EMIT fullscreenChanged(fullscreen);
+            }, Qt::QueuedConnection);
+        }
+    }
+    void handle(const xcb_generic_event_t *event)
+    {
+        if (!event) {
+            finish();
+            return;
+        }
+        const uint8_t type = event->response_type & 0x7f;
+        if (type == eventBase_ + XCB_XFIXES_SELECTION_NOTIFY) {
+            const auto *selection = reinterpret_cast<const xcb_xfixes_selection_notify_event_t *>(event);
+            if (selection->selection != selection_)
+                return;
+            if (selection->owner && selection->subtype == XCB_XFIXES_SELECTION_EVENT_SET_SELECTION_OWNER)
+                begin(selection->owner);
+            else
+                finish();
+        } else if (type == XCB_PROPERTY_NOTIFY) {
+            const auto *property = reinterpret_cast<const xcb_property_notify_event_t *>(event);
+            if ((property->window == connection_->root() && property->atom == connection_->atom("_NET_ACTIVE_WINDOW"))
+                    || (property->window == activeWindow_ && property->atom == connection_->atom("_NET_WM_STATE")))
+                updateFullscreen();
+        } else if (type == XCB_DESTROY_NOTIFY) {
+            const auto *destroyed = reinterpret_cast<const xcb_destroy_notify_event_t *>(event);
+            if (destroyed->window == activeWindow_)
+                updateFullscreen();
+        }
+    }
+
+    std::unique_ptr<XConnection> connection_;
+    QTimer release_;
+    xcb_atom_t selection_ = XCB_NONE;
+    xcb_window_t activeWindow_ = XCB_NONE;
+    uint8_t eventBase_ = 0;
+    bool dragging_ = false;
+    bool fullscreen_ = false;
+    bool fullscreenKnown_ = false;
+};
+
+class XTasks final : public ITaskWindows {
+public:
+    XTasks()
+    {
+        if (connection_.status())
+            watchState_ = connection_.select(connection_.root(),
+                    XCB_EVENT_MASK_PROPERTY_CHANGE | XCB_EVENT_MASK_SUBSTRUCTURE_NOTIFY);
+        connection_.event = [this](const xcb_generic_event_t *event) {
+            if (!event) {
+                ids_.clear();
+                notifyChanged();
+                return;
+            }
+            const uint8_t type = event->response_type & 0x7f;
+            if (type == XCB_DESTROY_NOTIFY) {
+                const auto *destroyed = reinterpret_cast<const xcb_destroy_notify_event_t *>(event);
+                if (ids_.remove(destroyed->window))
+                    notifyChanged();
+            } else if (type == XCB_PROPERTY_NOTIFY) {
+                const auto *property = reinterpret_cast<const xcb_property_notify_event_t *>(event);
+                if (property->window == connection_.root() || ids_.contains(property->window))
+                    notifyChanged();
+            }
+        };
+    }
+
+    Status list(QList<TaskWindow> &windows) override
+    {
+        windows.clear();
+        auto clients = reply<xcb_get_property_reply_t>(nullptr);
+        if (const auto state = clientList(clients); !state)
+            return state;
+        if (!watchState_)
+            return watchState_;
+        connection_.drain(); // Invalidate IDs from destruction events buffered by the replies.
+        const auto active = connection_.word(connection_.root(), connection_.atom("_NET_ACTIVE_WINDOW"), XCB_ATOM_WINDOW);
+        const auto currentDesktop = connection_.word(connection_.root(), connection_.atom("_NET_CURRENT_DESKTOP"),
+                                                       XCB_ATOM_CARDINAL);
+        QSet<xcb_window_t> alive;
+        const auto *values = static_cast<const xcb_window_t *>(xcb_get_property_value(clients.get()));
+        for (uint32_t i = 0; i < clients->value_len; ++i) {
+            const xcb_window_t window = values[i];
+            if (alive.contains(window))
+                continue;
+            alive.insert(window);
+            const auto attributes = reply(xcb_get_window_attributes_reply(connection_.get(),
+                    xcb_get_window_attributes(connection_.get(), window), nullptr));
+            if (!attributes || attributes->override_redirect || attributes->_class != XCB_WINDOW_CLASS_INPUT_OUTPUT
+                    || !listable(window, currentDesktop))
+                continue;
+            if (!ids_.contains(window)) {
+                const auto selected = connection_.select(window,
+                        XCB_EVENT_MASK_PROPERTY_CHANGE | XCB_EVENT_MASK_STRUCTURE_NOTIFY);
+                if (!selected)
+                    continue;
+                ids_.insert(window, tokens_.next());
+            }
+            const QString id = ids_.value(window);
+            QString title = connection_.text(window, "_NET_WM_NAME", connection_.atom("UTF8_STRING"), true);
+            if (title.isEmpty())
+                title = connection_.text(window, "WM_NAME", XCB_ATOM_STRING, false);
+            QString appId;
+            const auto wmClass = connection_.property(window, XCB_ATOM_WM_CLASS, XCB_ATOM_STRING);
+            if (wmClass && wmClass->type == XCB_ATOM_STRING && wmClass->format == 8) {
+                const auto *data = static_cast<const char *>(xcb_get_property_value(wmClass.get()));
+                const int size = xcb_get_property_value_length(wmClass.get());
+                const auto *separator = static_cast<const char *>(std::memchr(data, 0, size_t(size)));
+                const char *start = separator && separator + 1 < data + size ? separator + 1 : data;
+                const auto *end = static_cast<const char *>(std::memchr(start, 0, size_t(data + size - start)));
+                appId = QString::fromLocal8Bit(start, end ? end - start : data + size - start);
+            }
+            const bool hidden = connection_.contains(window, connection_.atom("_NET_WM_STATE"),
+                                                       connection_.atom("_NET_WM_STATE_HIDDEN"));
+            const auto wmState = connection_.property(window, connection_.atom("WM_STATE"), connection_.atom("WM_STATE"), 2);
+            const bool iconic = wmState && wmState->format == 32 && wmState->value_len >= 1
+                    && *static_cast<const uint32_t *>(xcb_get_property_value(wmState.get())) == 3;
+            connection_.drain();
+            if (ids_.value(window) == id)
+                windows.append({id, title, appId, active && *active == window, hidden || iconic});
+        }
+        for (auto it = ids_.begin(); it != ids_.end();) {
+            if (!alive.contains(it.key())) {
+                connection_.select(it.key(), 0);
+                it = ids_.erase(it);
+            } else {
+                ++it;
+            }
+        }
+        const auto state = connection_.status();
+        if (!state)
+            windows.clear();
+        return state;
+    }
+
+    std::optional<QString> gridHostId(const QWindow &host)
+    {
+        // Do not create a surface to identify it. A child or transient can also
+        // disappear when its owner is iconified; use passive admission for those.
+        if (!isX11() || !host.handle() || host.parent() || host.transientParent())
+            return std::nullopt;
+        const auto xid = static_cast<xcb_window_t>(host.winId());
+        if (connection_.word(xid, XCB_ATOM_WM_TRANSIENT_FOR, XCB_ATOM_WINDOW))
+            return std::nullopt;
+        return ids_.value(xid);
+    }
+
+    Status activate(const QString &id) override
+    {
+        if (id.isEmpty())
+            return {Code::Invalid, QStringLiteral("A task-window ID is required")};
+        if (const auto state = ewmh("_NET_ACTIVE_WINDOW"); !state)
+            return state;
+        const auto active = connection_.word(connection_.root(), connection_.atom("_NET_ACTIVE_WINDOW"), XCB_ATOM_WINDOW);
+        return send(id, connection_.atom("_NET_ACTIVE_WINDOW"), 2, XCB_CURRENT_TIME, active.value_or(XCB_NONE));
+    }
+
+    Status setMinimized(const QString &id, bool minimized) override
+    {
+        if (minimized)
+            return send(id, connection_.atom("WM_CHANGE_STATE"), 3, 0, 0);
+        // Openbox 3.6.1 event.c treats a MapRequest for an iconic client as
+        // client_activate(). Its client_set_wm_state(NormalState) instead
+        // calls client_iconify(false) without moving keyboard focus. This
+        // NormalState extension is not guaranteed by ICCCM on other WMs.
+        const auto check = connection_.atom("_NET_SUPPORTING_WM_CHECK");
+        const auto wm = connection_.word(connection_.root(), check, XCB_ATOM_WINDOW);
+        if (wm && *wm && connection_.word(*wm, check, XCB_ATOM_WINDOW) == wm &&
+            connection_.text(*wm, "_NET_WM_NAME", connection_.atom("UTF8_STRING"), true) == QLatin1String("Openbox"))
+            return send(id, connection_.atom("WM_CHANGE_STATE"), 1, 0, 0);
+        xcb_window_t window = XCB_NONE;
+        if (const auto state = resolve(id, window); !state)
+            return state;
+        // Request ICCCM deiconification without _NET_ACTIVE_WINDOW. Completion
+        // and any focus change still depend on the window manager's map policy.
+        return connection_.checked(xcb_map_window_checked(connection_.get(), window));
+    }
+
+    Status preview(const QString &id, QWindow &, const QRect &) override
+    {
+        return id.isEmpty() ? Status{} : Status{Code::Unsupported,
+                QStringLiteral("EWMH does not provide a native embedded live preview")};
+    }
+
+private:
+    Status ewmh(const char *capability)
+    {
+        if (const auto state = connection_.status(); !state)
+            return state;
+        const auto check = connection_.atom("_NET_SUPPORTING_WM_CHECK");
+        const auto manager = connection_.word(connection_.root(), check, XCB_ATOM_WINDOW);
+        if (!manager || !*manager || connection_.word(*manager, check, XCB_ATOM_WINDOW) != manager)
+            return {Code::Unsupported, QStringLiteral("No EWMH window manager is running")};
+        if (!connection_.contains(connection_.root(), connection_.atom("_NET_SUPPORTED"), connection_.atom(capability)))
+            return {Code::Unsupported, QStringLiteral("The window manager does not advertise %1").arg(QString::fromLatin1(capability))};
+        return {};
+    }
+    Status clientList(XReply<xcb_get_property_reply_t> &clients)
+    {
+        const auto stacking = ewmh("_NET_CLIENT_LIST_STACKING");
+        if (!stacking) {
+            if (stacking.code != Code::Unsupported)
+                return stacking;
+            if (const auto state = ewmh("_NET_CLIENT_LIST"); !state)
+                return state;
+        }
+        // EWMH stacking order is bottom-to-top; admission order is only a fallback.
+        const auto name = connection_.atom(stacking ? "_NET_CLIENT_LIST_STACKING" : "_NET_CLIENT_LIST");
+        clients = connection_.property(connection_.root(), name, XCB_ATOM_WINDOW, 65536);
+        if (!clients || clients->type != XCB_ATOM_WINDOW || clients->format != 32 || clients->bytes_after)
+            return {Code::Failed, QStringLiteral("The window manager returned an invalid or oversized client list")};
+        return {};
+    }
+    bool listable(xcb_window_t window, std::optional<uint32_t> currentDesktop)
+    {
+        if (connection_.word(window, XCB_ATOM_WM_TRANSIENT_FOR, XCB_ATOM_WINDOW))
+            return false;
+        const auto desktop = connection_.word(window, connection_.atom("_NET_WM_DESKTOP"), XCB_ATOM_CARDINAL);
+        if (currentDesktop && desktop && *desktop != 0xffffffffu && desktop != currentDesktop)
+            return false;
+        if (connection_.contains(window, connection_.atom("_NET_WM_STATE"), connection_.atom("_NET_WM_STATE_SKIP_TASKBAR")))
+            return false;
+        const auto types = connection_.property(window, connection_.atom("_NET_WM_WINDOW_TYPE"), XCB_ATOM_ATOM);
+        if (!types)
+            return false;
+        if (types->type == XCB_ATOM_NONE)
+            return true; // ICCCM non-transient windows default to normal.
+        if (types->format != 32 || types->type != XCB_ATOM_ATOM || types->bytes_after)
+            return false;
+        static const char *excluded[] = {"_NET_WM_WINDOW_TYPE_DESKTOP", "_NET_WM_WINDOW_TYPE_DOCK",
+            "_NET_WM_WINDOW_TYPE_DIALOG", "_NET_WM_WINDOW_TYPE_UTILITY", "_NET_WM_WINDOW_TYPE_TOOLBAR",
+            "_NET_WM_WINDOW_TYPE_SPLASH", "_NET_WM_WINDOW_TYPE_TOOLTIP", "_NET_WM_WINDOW_TYPE_NOTIFICATION",
+            "_NET_WM_WINDOW_TYPE_MENU", "_NET_WM_WINDOW_TYPE_DROPDOWN_MENU", "_NET_WM_WINDOW_TYPE_POPUP_MENU",
+            "_NET_WM_WINDOW_TYPE_COMBO", "_NET_WM_WINDOW_TYPE_DND"};
+        const auto *values = static_cast<const xcb_atom_t *>(xcb_get_property_value(types.get()));
+        for (const auto *name : excluded) {
+            const auto excludedAtom = connection_.atom(name);
+            if (std::find(values, values + types->value_len, excludedAtom) != values + types->value_len)
+                return false;
+        }
+        const auto normal = connection_.atom("_NET_WM_WINDOW_TYPE_NORMAL");
+        return !types->value_len || std::find(values, values + types->value_len, normal) != values + types->value_len;
+    }
+    Status resolve(const QString &id, xcb_window_t &window)
+    {
+        if (id.isEmpty())
+            return {Code::Invalid, QStringLiteral("A task-window ID is required")};
+        auto clients = reply<xcb_get_property_reply_t>(nullptr);
+        if (const auto state = clientList(clients); !state)
+            return state;
+        connection_.drain();
+        xcb_window_t candidate = XCB_NONE;
+        for (auto it = ids_.cbegin(); it != ids_.cend(); ++it) {
+            if (it.value() == id) {
+                candidate = it.key();
+                break;
+            }
+        }
+        const auto *values = static_cast<const xcb_window_t *>(xcb_get_property_value(clients.get()));
+        if (candidate != XCB_NONE && std::find(values, values + clients->value_len, candidate) != values + clients->value_len) {
+            const auto attributes = reply(xcb_get_window_attributes_reply(connection_.get(),
+                    xcb_get_window_attributes(connection_.get(), candidate), nullptr));
+            const auto currentDesktop = connection_.word(connection_.root(), connection_.atom("_NET_CURRENT_DESKTOP"),
+                                                           XCB_ATOM_CARDINAL);
+            const bool eligible = attributes && !attributes->override_redirect
+                    && attributes->_class == XCB_WINDOW_CLASS_INPUT_OUTPUT && listable(candidate, currentDesktop);
+            // The attribute/property replies can buffer a destruction (including
+            // XID reuse). Never carry its old opaque ID through to a request.
+            connection_.drain();
+            if (eligible && ids_.value(candidate) == id) {
+                window = candidate;
+                return {};
+            }
+        }
+        if (const auto state = connection_.status(); !state)
+            return state;
+        return {Code::NotFound, QStringLiteral("The task window no longer exists")};
+    }
+    Status send(const QString &id, xcb_atom_t type, uint32_t a, uint32_t b, uint32_t c)
+    {
+        xcb_window_t window = XCB_NONE;
+        if (const auto state = resolve(id, window); !state)
+            return state;
+        xcb_client_message_event_t message{};
+        message.response_type = XCB_CLIENT_MESSAGE;
+        message.window = window;
+        message.type = type;
+        message.format = 32;
+        message.data.data32[0] = a;
+        message.data.data32[1] = b;
+        message.data.data32[2] = c;
+        // Checked delivery acknowledges the X server, not the WM's action.
+        return connection_.checked(xcb_send_event_checked(connection_.get(), false, connection_.root(),
+                XCB_EVENT_MASK_SUBSTRUCTURE_REDIRECT | XCB_EVENT_MASK_SUBSTRUCTURE_NOTIFY,
+                reinterpret_cast<const char *>(&message)));
+    }
+    void notifyChanged()
+    {
+        if (changeQueued_)
+            return;
+        changeQueued_ = true;
+        QMetaObject::invokeMethod(this, [this] {
+            changeQueued_ = false;
+            Q_EMIT windowsChanged();
+        }, Qt::QueuedConnection);
+    }
+    TaskIds tokens_{u"x11"};
+    XConnection connection_;
+    Status watchState_;
+    QHash<xcb_window_t, QString> ids_;
+    bool changeQueued_ = false;
+};
+
+class XOverlay final : public NativeOverlay {
+public:
+    explicit XOverlay(QWindow &window) : window_(&window), flags_(window.flags()), geometry_(window.geometry()) {}
+    ~XOverlay() override
+    {
+        hide();
+        if (configured_ && window_) {
+            window_->setFlags(flags_);
+            window_->setGeometry(geometry_);
+        }
+    }
+    Status prepare(const QRect &geometry) override
+    {
+        if (!window_ || window_->parent() || !geometry.isValid())
+            return {Code::Invalid, QStringLiteral("An overlay requires a top-level window and valid geometry")};
+        auto *native = qGuiApp->nativeInterface<QNativeInterface::QX11Application>();
+        if (!native || !native->connection())
+            return {Code::Unsupported, QStringLiteral("Qt does not expose an X11 window connection")};
+        auto *connection = native->connection();
+        if (!configured_) {
+            if (window_->isVisible())
+                return {Code::Invalid, QStringLiteral("The overlay window must initially be hidden")};
+            auto flags = flags_ & ~Qt::WindowType_Mask & ~Qt::WindowStaysOnBottomHint;
+            window_->setFlags(flags | Qt::Tool | Qt::FramelessWindowHint
+                              | Qt::WindowDoesNotAcceptFocus | Qt::BypassWindowManagerHint);
+            configured_ = true;
+        }
+        window_->setGeometry(geometry);
+        window_->create();
+        const auto id = xcb_window_t(window_->winId());
+        std::array<uint32_t, 9> hints{};
+        const auto previous = reply(xcb_get_property_reply(connection,
+                xcb_get_property(connection, false, id, XCB_ATOM_WM_HINTS, XCB_ATOM_WM_HINTS, 0, 9), nullptr));
+        if (previous && previous->format == 32 && previous->value_len == hints.size())
+            std::memcpy(hints.data(), xcb_get_property_value(previous.get()), sizeof(hints));
+        hints[0] |= 1; // ICCCM InputHint
+        hints[1] = 0;
+        const auto inputError = reply(xcb_request_check(connection, xcb_change_property_checked(connection,
+                XCB_PROP_MODE_REPLACE, id, XCB_ATOM_WM_HINTS, XCB_ATOM_WM_HINTS, 32, hints.size(), hints.data())));
+        const char name[] = "_NET_WM_USER_TIME";
+        const auto timeAtom = reply(xcb_intern_atom_reply(connection,
+                xcb_intern_atom(connection, false, sizeof(name) - 1, name), nullptr));
+        if (inputError || !timeAtom)
+            return {Code::Failed, QStringLiteral("Cannot install no-focus overlay hints")};
+        const uint32_t neverActivate = 0;
+        const auto timeError = reply(xcb_request_check(connection, xcb_change_property_checked(connection,
+                XCB_PROP_MODE_REPLACE, id, timeAtom->atom, XCB_ATOM_CARDINAL, 32, 1, &neverActivate)));
+        if (timeError || xcb_connection_has_error(connection))
+            return {Code::Failed, QStringLiteral("Cannot suppress overlay activation")};
+        return {};
+    }
+    Status show(const QRect &) override
+    {
+        if (!window_ || !configured_)
+            return {Code::Invalid, QStringLiteral("The overlay has not been prepared")};
+        shown_ = true;
+        window_->raise();
+        window_->show();
+        return {};
+    }
+    void hide() override
+    {
+        const bool wasShown = shown_;
+        shown_ = false;
+        if (wasShown && window_)
+            window_->hide();
+    }
+private:
+    QPointer<QWindow> window_;
+    Qt::WindowFlags flags_;
+    QRect geometry_;
+    bool configured_ = false;
+    bool shown_ = false;
+};
+} // namespace
+
+std::unique_ptr<IDragWatcher> x11Drag() { return std::make_unique<XDrag>(); }
+std::unique_ptr<ITaskWindows> x11Tasks() { return std::make_unique<XTasks>(); }
+std::optional<QString> x11GridHostId(ITaskWindows &tasks, const QWindow &host)
+{
+    if (auto *native = dynamic_cast<XTasks *>(&tasks)) return native->gridHostId(host);
+    return std::nullopt;
+}
+std::unique_ptr<NativeOverlay> x11Overlay(QWindow &window) { return std::make_unique<XOverlay>(window); }
+} // namespace gxde::platform::linuxportal

@@ -1,0 +1,1 @@
+../../contracts/desktop-safety/safety.d.ts
