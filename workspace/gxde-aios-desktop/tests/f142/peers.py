@@ -34,7 +34,10 @@ from urllib.parse import parse_qsl, unquote_to_bytes, urlsplit
 _SIDES = ("a", "b")
 _HOSTS = {side: "f142-" + side + ".test" for side in _SIDES}
 _PROXY_KEYS = ("connect", "accepted", "ownAuth", "foreignMarker", "originMarker")
-_ORIGIN_KEYS = ("login", "ownLogin", "rpc", "ownCookie", "mux", "foreignMarker", "proxyMarker")
+_ORIGIN_METRICS = ("login", "ownLogin", "rpc", "ownCookie", "mux")
+_ROUTES = ("direct", "viaA", "viaB")
+_ORIGIN_KEYS = _ORIGIN_METRICS + ("foreignMarker", "proxyMarker") + tuple(
+    route + metric[0].upper() + metric[1:] for route in _ROUTES for metric in _ORIGIN_METRICS)
 _TRUST_ENV = ("SSL_CERT_FILE", "SSL_CERT_DIR", "OPENSSL_CONF")
 _MAX_HEAD = 64 * 1024
 _MAX_BODY = 1024 * 1024
@@ -350,6 +353,8 @@ class _Origin(socketserver.BaseRequestHandler):
         connection = None
         try:
             self.request.settimeout(30)
+            # Pin the accepted TCP connection before TLS can produce observations.
+            route = peers._origin_route(self.request)
             connection = self.server.context.wrap_socket(self.request, server_side=True,
                                                          do_handshake_on_connect=False)
             if not peers._track(connection):
@@ -361,7 +366,7 @@ class _Origin(socketserver.BaseRequestHandler):
             method, target, headers, length = _parse_head(raw)
             body = reader.take(length)
             peers._observe("origin", side, body, observed=observed)
-            peers._origin(connection, reader, side, method, target, headers, body)
+            peers._origin(connection, reader, side, route, method, target, headers, body)
         except _ProtocolError:
             if connection is not None:
                 try:
@@ -407,11 +412,9 @@ class _Proxy(socketserver.BaseRequestHandler):
                     return
                 try:
                     # Never resolve, connect to or forward a client-supplied destination.
-                    upstream = socket.create_connection(("127.0.0.1", identity.origin_port), timeout=15)
+                    upstream = peers._connect_proxy(side)
                 except OSError:
                     _http(self.request, 502)
-                    return
-                if not peers._track(upstream):
                     return
                 self.request.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
                 peers._increment("proxy", side, "accepted")
@@ -479,6 +482,14 @@ def _ws_read(reader: _Input) -> tuple[bool, int, bytes]:
     return final, opcode, bytes(payload)
 
 
+@dataclass(repr=False)
+class _ProxyBinding:
+    route: str
+    connection: socket.socket
+    key: tuple[tuple[str, int], tuple[str, int]]
+    claimed: bool = False
+
+
 class Peers:
     """Two independent TLS origins and their exact-destination CONNECT proxies.
 
@@ -486,6 +497,9 @@ class Peers:
     ``rpc`` counts well-formed, authenticated, supported HTTP RPCs, never login.
     ``mux`` counts a real authenticated WebSocket's successful events/ready
     exchange, not just an attempted upgrade.  Neither counter is synthesized.
+    Each origin metric is also partitioned by its accepted TCP connection's
+    direct/viaA/viaB ownership.  A proxy cannot send 200 or tunnel TLS until
+    the accepting origin has pinned that live socket's registered four-tuple.
     """
 
     def __init__(self, root: Path):
@@ -495,6 +509,9 @@ class Peers:
         self._services = []
         self._active = set()
         self._lock = threading.Lock()
+        self._routes_ready = threading.Condition(self._lock)
+        self._proxy_bindings = {}
+        self._bound_sockets = {}
         self._closing = threading.Event()
         self._broken = threading.Event()
         self._entered = False
@@ -559,7 +576,9 @@ class Peers:
         self._closing.set()
         with self._lock:
             active = tuple(self._active)
+            self._routes_ready.notify_all()
         for connection in active:
+            self._forget(connection)
             try:
                 connection.shutdown(socket.SHUT_RDWR)
             except OSError:
@@ -589,10 +608,71 @@ class Peers:
     def _forget(self, connection: socket.socket) -> None:
         with self._lock:
             self._active.discard(connection)
+            binding = self._bound_sockets.pop(connection, None)
+            if binding is not None:
+                _require(self._proxy_bindings.pop(binding.key, None) is binding,
+                         "private proxy socket ownership")
+
+    def _connect_proxy(self, side: str) -> socket.socket:
+        upstream = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            upstream.settimeout(15)
+            upstream.bind(("127.0.0.1", 0))
+            destination = ("127.0.0.1", self._identities[side].origin_port)
+            binding = _ProxyBinding("via" + side.upper(), upstream,
+                                    (upstream.getsockname(), destination))
+            with self._routes_ready:
+                if self._closing.is_set():
+                    raise EOFError()
+                _require(binding.key not in self._proxy_bindings,
+                         "private proxy socket uniqueness")
+                # Publish before connect, never after accept or after sending 200.
+                self._active.add(upstream)
+                self._proxy_bindings[binding.key] = binding
+                self._bound_sockets[upstream] = binding
+                upstream.connect(destination)
+                _require(upstream.getpeername() == destination,
+                         "private proxy destination ownership")
+                # This is an ownership handshake, not a delay used to guess a route.
+                claimed = self._routes_ready.wait_for(
+                    lambda: binding.claimed or self._closing.is_set(), timeout=5)
+                if self._closing.is_set():
+                    raise EOFError()
+                _require(claimed and binding.claimed, "private origin route registration")
+            return upstream
+        except BaseException:
+            # Remove ownership while the binding is still live, before port reuse.
+            self._forget(upstream)
+            upstream.close()
+            raise
+
+    def _origin_route(self, connection: socket.socket) -> str:
+        key = (connection.getpeername(), connection.getsockname())
+        with self._routes_ready:
+            if self._closing.is_set():
+                raise EOFError()
+            binding = self._proxy_bindings.get(key)
+            if binding is None:
+                # Every proxy registers before connecting and waits here before TLS.
+                # Thus an unregistered connection that completes TLS is direct.
+                return "direct"
+            _require(not binding.claimed and binding.connection in self._active
+                     and binding.connection.getsockname() == key[0]
+                     and binding.connection.getpeername() == key[1],
+                     "private origin socket ownership")
+            binding.claimed = True
+            self._routes_ready.notify_all()
+            return binding.route
 
     def _increment(self, role: str, side: str, key: str) -> None:
         with self._lock:
             self._counts[role + side.upper()][key] += 1
+
+    def _origin_increment(self, side: str, route: str, key: str) -> None:
+        with self._lock:
+            values = self._counts["origin" + side.upper()]
+            values[key] += 1
+            values[route + key[0].upper() + key[1:]] += 1
 
     def _observe(self, role: str, side: str, data: bytes, *, header: bool = False,
                  observed: frozenset[str] = frozenset()) -> frozenset[str]:
@@ -653,9 +733,15 @@ class Peers:
     def counts(self) -> dict[str, dict[str, int]]:
         _require(not self._broken.is_set(), "private peer worker failed")
         with self._lock:
+            for side in _SIDES:
+                values = self._counts["origin" + side.upper()]
+                for metric in _ORIGIN_METRICS:
+                    suffix = metric[0].upper() + metric[1:]
+                    _require(values[metric] == sum(values[route + suffix] for route in _ROUTES),
+                             "origin route counter partition")
             return {label: dict(values) for label, values in self._counts.items()}
 
-    def _origin(self, connection, reader, side, method, target, headers, body):
+    def _origin(self, connection, reader, side, route, method, target, headers, body):
         identity = self._identities[side]
         try:
             url = urlsplit(target)
@@ -664,7 +750,7 @@ class Peers:
             raise _ProtocolError() from None
         login = method == b"GET" and url.path == "/" and any(key == "token" for key, _ in query)
         if login:
-            self._increment("origin", side, "login")
+            self._origin_increment(side, route, "login")
         # The TLS identity, request authority and login response belong to one host.
         if headers.get(b"host", b"").lower() != self._destination(side).encode("ascii"):
             _http(connection, 421)
@@ -678,7 +764,7 @@ class Peers:
                 return
             with self._lock:
                 identity.issued = True
-                self._counts["origin" + side.upper()]["ownLogin"] += 1
+            self._origin_increment(side, route, "ownLogin")
             _http(connection, 303, headers=((b"Location", b"/"),
                   (b"Set-Cookie", identity.cookie() + b"; Path=/; Secure; HttpOnly; SameSite=Strict")))
             return
@@ -688,9 +774,9 @@ class Peers:
         if not issued or identity.cookie() not in (part.strip() for part in cookie.split(b";")):
             _http(connection, 401)
             return
-        self._increment("origin", side, "ownCookie")
+        self._origin_increment(side, route, "ownCookie")
         if method == b"GET" and url.path == "/api/remote.mux" and not url.query and not body:
-            self._upgrade(connection, reader, side, headers)
+            self._upgrade(connection, reader, side, route, headers)
             return
         if method != b"POST" or url.query or not url.path.startswith("/api/"):
             _http(connection, 404)
@@ -713,9 +799,9 @@ class Peers:
             result = {"ok": True, "value": _RPC_VALUES[endpoint]}
         _http(connection, 200, _json({"type": "server-response", "rpcId": rpc_id, "result": result}))
         if result["ok"]:
-            self._increment("origin", side, "rpc")
+            self._origin_increment(side, route, "rpc")
 
-    def _upgrade(self, connection, reader, side, headers):
+    def _upgrade(self, connection, reader, side, route, headers):
         key = headers.get(b"sec-websocket-key", b"")
         try:
             valid_key = len(base64.b64decode(key, validate=True)) == 16
@@ -791,6 +877,6 @@ class Peers:
                 _ws_send(connection, 1, _json({"type": "item", "streamId": stream, "value": value}))
                 if endpoint == "$events":
                     ready = True
-                    self._increment("origin", side, "mux")
+                    self._origin_increment(side, route, "mux")
         except _ProtocolError:
             _ws_send(connection, 8, struct.pack("!H", 1002))
