@@ -8,6 +8,7 @@ Item {
     required property var draft
     required property var extensions
     signal editRequested(string messageId, string text)
+    signal versionsRequested(string messageId)
     signal retryRequested(string messageId)
     signal forkRequested(int seq)
     signal linkRequested(string url)
@@ -243,6 +244,7 @@ Item {
             extensions: root.extensions
             actionsEnabled: root.session.ready && !root.session.sending
             onEditRequested: (messageId, text) => root.editRequested(messageId, text)
+            onVersionsRequested: messageId => root.versionsRequested(messageId)
             onRetryRequested: messageId => root.retryRequested(messageId)
             onForkRequested: seq => root.forkRequested(seq)
             onLinkRequested: url => root.linkRequested(url)

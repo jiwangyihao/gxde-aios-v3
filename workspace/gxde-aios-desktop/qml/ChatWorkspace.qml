@@ -429,7 +429,9 @@ Control {
                         draft: root.currentDraft
                         extensions: root.extensions
                         onNotifiedApprovalExpired: root.expireNotifiedApproval(false)
-                        onEditRequested: (messageId, text) => root.openAction("editMessage", {session: root.session, messageId: messageId, text: text})
+                        onEditRequested: (messageId, text) => root.openAction("editMessage", {session: root.session,
+                            messageId: messageId, text, epoch: root.engine.connectionEpoch})
+                        onVersionsRequested: messageId => versions.openFor(root.session.sessionId, messageId)
                         onRetryRequested: messageId => root.openAction("retryMessage", {session: root.session, messageId: messageId})
                         onForkRequested: seq => root.engine.forkSession(root.session.sessionId, seq)
                         onLinkRequested: url => {
@@ -531,6 +533,7 @@ Control {
     }
 
     ChatAccountingDialog { id: accounting; engine: root.engine; extensions: root.extensions; session: root.session }
+    MessageVersionsDialog { id: versions; engine: root.engine }
     Dialog {
         id: actionDialog
         property string action: ""
@@ -540,6 +543,7 @@ Control {
         readonly property bool needsPath: action === "newSession" || action === "newWorkspace"
         readonly property bool destructive: action === "deleteSessions" || action === "deleteWorkspace"
         readonly property bool canConfirm: root.engine.connected
+                                          && (action !== "editMessage" || (values.session === root.session && values.epoch === root.engine.connectionEpoch))
                                           && (!needsName || action === "newWorkspace" || primaryField.text.trim().length > 0)
                                           && (action !== "newWorkspace" || pathField.text.trim().length > 0)
                                           && (!editingText || (values.session && values.session.ready && editField.text.trim().length > 0))

@@ -8,6 +8,7 @@ qt_add_qml_module(gxde_ui STATIC URI Gxde.Desktop VERSION 1.0 CLASS_NAME GxdeDes
         ChatMarkdownBody.qml ChatCodeBlock.qml
         ChatAttachmentChip.qml
         ChatQueue.qml ChatSessionInfo.qml ChatAccountingDialog.qml
+        MessageVersionsDialog.qml
         AttachmentPreviewDialog.qml DraftDestinationDialog.qml
         LegacyHistoryDialog.qml PreferenceMigrationDialog.qml
         ModelRequestSettingsPage.qml
