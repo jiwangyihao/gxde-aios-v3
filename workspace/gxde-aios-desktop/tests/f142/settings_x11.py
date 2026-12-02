@@ -190,7 +190,7 @@ class Desktop(_Desktop):
                 return None
             self.click_node(self.wait("settings opener", opener))
         self.click(name)
-        self.field("HTTP 代理地址" if name == "连接代理" else "DSH 启动链接")
+        self.find("直接连接" if name == "连接代理" else "连接")
 
     def close_settings(self):
         if any(node.name == "连接代理" for node in self.nodes()):
@@ -202,14 +202,14 @@ class Desktop(_Desktop):
         require(bool(self.find("直接连接").states & _CHECKED) == direct
                 and bool(self.find("HTTP 代理").states & _CHECKED) != direct,
                 "Visible routing mode differs")
-        if not direct:
-            require(self.field("代理绑定的 DSH 地址").text == authority
-                    and self.field("HTTP 代理地址").text == endpoint,
-                    "Visible routing fields differ")
-        for name in ("代理用户名", "代理密码"):
-            field = self.field(name)
-            if empty_credentials:
-                require(field.characters == 0, "Credentials survived a cold start")
+        if direct:
+            require(not any(n.name in _ROUTE_FIELDS for n in self.nodes()), "Proxy route editors visible in direct mode")
+            return
+        require(self.field("代理绑定的 DSH 地址").text == authority
+                and self.field("HTTP 代理地址").text == endpoint, "Visible routing fields differ")
+        if empty_credentials:
+            for name in ("代理用户名", "代理密码"):
+                require(self.field(name).characters == 0, "Credentials survived a cold start")
 
     def save_proxy(self, peers, side):
         self.tab("连接代理")
@@ -629,10 +629,14 @@ def worker(args):
         root = Path(os.environ["F142_ROOT"]).resolve(strict=True)
         exercise(args, root, evidence)
         evidence["passed"] = True
-    except BaseException:
-        # Exception strings, tracebacks and command output can contain form data.
-        # The fixed stage keys and actual counter/exit evidence are the diagnosis.
+    except Exception as error:
+        # Only source line numbers: never persist errors, UI field contents or network configuration.
         evidence["failed"] = True
+        frame = error.__traceback__
+        while frame is not None:
+            if frame.tb_frame.f_code.co_filename == __file__:
+                evidence.setdefault("failedCheckLines", []).append(frame.tb_lineno)
+            frame = frame.tb_next
     finally:
         save_result(args.artifacts, evidence)
     return 0 if evidence["passed"] else 1
