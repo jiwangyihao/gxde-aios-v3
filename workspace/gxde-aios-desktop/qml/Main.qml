@@ -10,6 +10,7 @@ ApplicationWindow {
     required property var appEngine
     required property var appOwnedEngine
     required property var appModelRequestSettings
+    required property var appConnectionProxy
     required property var appAbout
     required property var appApprovalNotices
     required property var appRemote
@@ -149,6 +150,7 @@ ApplicationWindow {
                 TabButton { text: qsTr("社区扩展") }
                 TabButton { text: qsTr("模型请求") }
                 TabButton { text: qsTr("数据目录") }
+                TabButton { text: qsTr("连接代理") }
             }
             StackLayout {
                 currentIndex: settingsTabs.currentIndex; Layout.fillWidth: true; Layout.fillHeight: true
@@ -252,6 +254,11 @@ ApplicationWindow {
                     editing: settings.visible && settingsTabs.currentIndex === 3
                 }
                 DataDirectoryPage { store: root.appDesk; ownerWindow: root }
+                ConnectionProxyPage {
+                    id: proxyPage
+                    controller: root.appConnectionProxy
+                    editing: settings.visible && settingsTabs.currentIndex === StackLayout.index
+                }
             }
         }
         onClosed: launchUrl.clear()

@@ -11,6 +11,7 @@ add_library(gxde_desktop_core STATIC
     preferences/PanelPreferences.h preferences/PanelPreferences.cpp
     preferences/PreferenceMigration.h preferences/PreferenceMigration.cpp
     preferences/ModelRequestSettings.cpp preferences/ModelRequestSettings.h
+    preferences/ConnectionProxySettings.cpp preferences/ConnectionProxySettings.h
     preferences/KeepalivePreferences.cpp preferences/KeepalivePreferences.h
     input/AttachmentDrop.cpp input/AttachmentDrop.h
     input/ChatFilePicker.cpp input/ChatFilePicker.h
