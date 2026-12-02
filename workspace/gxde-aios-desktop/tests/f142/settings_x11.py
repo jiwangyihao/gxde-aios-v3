@@ -39,11 +39,16 @@ _SECRET_FIELDS = frozenset(("代理用户名", "代理密码", "DSH 启动链接
 _MISMATCH = "启动链接不属于当前代理绑定的 DSH；未发送请求。"
 _SAVED = "桌面连接代理已保存。"
 _SCOPE = "connectionProxy/desktop/"
+_ORIGIN_ROUTES = ("direct", "viaA", "viaB")
+_ORIGIN_OBSERVATIONS = (("login", "Login"), ("ownLogin", "OwnLogin"), ("rpc", "Rpc"),
+                        ("ownCookie", "OwnCookie"), ("mux", "Mux"))
+_ORIGIN_KEYS = ("login", "ownLogin", "rpc", "ownCookie", "mux", "foreignMarker", "proxyMarker") + tuple(
+    route + suffix for route in _ORIGIN_ROUTES for _, suffix in _ORIGIN_OBSERVATIONS)
 _COUNTERS = {
     "proxyA": ("connect", "accepted", "ownAuth", "foreignMarker", "originMarker"),
     "proxyB": ("connect", "accepted", "ownAuth", "foreignMarker", "originMarker"),
-    "originA": ("login", "ownLogin", "rpc", "ownCookie", "mux", "foreignMarker", "proxyMarker"),
-    "originB": ("login", "ownLogin", "rpc", "ownCookie", "mux", "foreignMarker", "proxyMarker"),
+    "originA": _ORIGIN_KEYS,
+    "originB": _ORIGIN_KEYS,
 }
 _APP_DIRECTORIES = (
     "HOME", "USERPROFILE", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME",
@@ -388,10 +393,14 @@ class Receipts:
                     "Unexpected receipt counter")
             counts[peer] = {key: raw[peer][key] for key in keys}
         self.evidence["received"] = counts
+        self.evidence["completeRoutePartitions"] = all(
+            counts[origin][aggregate] == sum(counts[origin][route + suffix] for route in _ORIGIN_ROUTES)
+            for origin in ("originA", "originB") for aggregate, suffix in _ORIGIN_OBSERVATIONS)
         self.evidence["markerIsolation"] = all(
             counts[peer][key] == 0 for peer, keys in _COUNTERS.items()
             for key in keys if key in ("foreignMarker", "originMarker", "proxyMarker"))
         require(self.evidence["markerIsolation"], "Wrong marker reached a private peer")
+        require(self.evidence["completeRoutePartitions"], "Origin socket route partition differs")
         return counts
 
     def delta(self, before, record):
@@ -414,24 +423,41 @@ class Receipts:
 
     def successful(self, before, record, side, *, proxy):
         origin, expected_proxy = "origin" + side.upper(), "proxy" + side.upper()
-        def received():
+        expected_route = "via" + side.upper() if proxy else "direct"
+        allowed = {origin, expected_proxy} if proxy else {origin}
+        other_route_keys = tuple(route + suffix for route in _ORIGIN_ROUTES if route != expected_route
+                                 for _, suffix in _ORIGIN_OBSERVATIONS)
+        required_route_keys = tuple(expected_route + suffix for suffix in ("Login", "OwnLogin", "Rpc", "OwnCookie"))
+
+        def routed_delta():
             delta = self.delta(before, record)
-            return all(delta[origin][key] > 0 for key in ("login", "ownLogin", "rpc", "ownCookie")) and (
-                not proxy or all(delta[expected_proxy][key] > 0 for key in ("connect", "accepted", "ownAuth")))
-        self.ui.wait("legitimate login and authenticated RPC", received)
-        # Let the initial inventory settle, checking all competing destinations
-        # throughout. No response issued by a Python HTTP client counts here.
-        deadline = time.monotonic() + 0.8
-        while True:
-            delta = self.delta(before, record)
-            allowed = {origin, expected_proxy} if proxy else {origin}
             require(not any(count for peer, row in delta.items() if peer not in allowed for count in row.values()),
                     "Request used a competing destination")
+            # Aggregate CONNECT plus independent origin traffic is insufficient:
+            # a proxied mux must never disguise direct login or direct RPC. These
+            # counters are attributed by the fixture's accepted TCP connection,
+            # not a client-supplied header or the mere existence of a tunnel.
+            require(not any(delta[origin][key] for key in other_route_keys),
+                    "Origin request used a competing connection route")
+            return delta
+
+        def received():
+            delta = routed_delta()
+            return all(delta[origin][key] > 0 for key in required_route_keys) and (
+                not proxy or all(delta[expected_proxy][key] > 0 for key in ("connect", "accepted", "ownAuth")))
+
+        self.ui.wait("socket-provenanced login and authenticated RPC", received)
+        # Check every counted login, cookie, RPC and mux event while inventory
+        # settles. The partition equality also proves that none is unattributed.
+        deadline = time.monotonic() + 0.8
+        while True:
+            routed_delta()
             if time.monotonic() >= deadline:
                 break
             time.sleep(0.08)
         record["authenticatedRpc"] = True
-        return self.sample()
+        record["socketProvenancedLoginAndRpc"] = True
+        return routed_delta()
 
 
 def start_session_bus(stack, root):
