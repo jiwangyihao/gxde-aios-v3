@@ -600,6 +600,7 @@ void ChatSession::applyEvent(const QJsonObject &event, bool replay)
     } else if (type == "user/message") {
         const auto source = data.value("source").toObject().value("kind").toString();
         const auto requestId = data.value("source").toObject().value("rpcId").toString();
+        m_engine->observeVersionMessage(this, event);
         if (source == "user" && m_currentTurn > 0) {
             auto pending = m_imagePrompts.find(requestId);
             if (pending != m_imagePrompts.end()) pending->turn = m_currentTurn;
@@ -1013,6 +1014,8 @@ void ChatSession::sendContent(QJsonArray content, const QString &requestId)
     m_sendHasImages = m_imagePrompts.contains(requestId);
     if (!checkSendTarget(requestId)) return;
     m_sendSubmitted = true;
+    auto version = m_engine->m_pendingVersions.find(m_id);
+    if (version != m_engine->m_pendingVersions.end() && version->edge.requestId == requestId) version->submitted = true;
     m_engine->call(QStringLiteral("session/prompt"), request({{"sessionId", m_id}, {"requestId", requestId},
                    {"mode", m_mode}, {"content", content}, {"clientTimeZone", QString::fromUtf8(QTimeZone::systemTimeZoneId())}}), this,
                    [this, requestId](QJsonValue value, const QString &error) {
@@ -1026,6 +1029,11 @@ void ChatSession::finishSend(const QString &requestId, const QString &error)
     if (requestId != m_sendId) return;
     const QString id = m_sendId;
     QString failure = error;
+    if (!failure.isEmpty()) {
+        const auto version = m_engine->m_pendingVersions.constFind(m_id);
+        if (version != m_engine->m_pendingVersions.cend() && version->edge.requestId == requestId)
+            m_engine->m_pendingVersions.remove(m_id);
+    }
     auto pending = m_imagePrompts.find(id);
     if (pending != m_imagePrompts.end()) {
         if (failure.isEmpty() && pending->ended) failure = pending->error;
@@ -1137,7 +1145,20 @@ void ChatSession::editMessage(const QString &messageId, const QString &text)
     if (!canAct()) return;
     const auto *row = m_messages.find(messageId);
     if (!row || row->kind != "user" || !row->canEdit) { fail(tr("Load the preceding history before editing this prompt.")); return; }
-    branchPrompt(promptFor(messageId), text);
+    const auto prompt = m_events.value(row->seq);
+    const auto data = prompt.value("data").toObject();
+    if (prompt.value("type") != QStringLiteral("user/message") || data.value("id").toString() != messageId
+        || messageId.isEmpty() || data.value("source").toObject().value("kind") != QStringLiteral("user")) {
+        fail(tr("The original user message has no exact durable identity; it cannot be edited."));
+        return;
+    }
+    for (auto it = m_events.cbegin(); it != m_events.cend(); ++it) {
+        if (it.key() != row->seq && it.value().value("data").toObject().value("id").toString() == messageId) {
+            fail(tr("The host reused the original message identity; it cannot be edited."));
+            return;
+        }
+    }
+    branchPrompt(prompt, text, {m_id, messageId, row->seq});
 }
 
 void ChatSession::retryMessage(const QString &messageId)
@@ -1146,11 +1167,12 @@ void ChatSession::retryMessage(const QString &messageId)
     const auto *row = m_messages.find(messageId);
     if (!row || !row->canRetry) { fail(tr("This message has no available original prompt to retry.")); return; }
     const auto prompt = promptFor(messageId);
-    branchPrompt(prompt, textOf(prompt.value("data").toObject().value("content").toArray()));
+    branchPrompt(prompt, textOf(prompt.value("data").toObject().value("content").toArray()), {});
 }
 
-void ChatSession::branchPrompt(const QJsonObject &prompt, const QString &text)
+void ChatSession::branchPrompt(const QJsonObject &prompt, const QString &text, const MessageVersionRef &edited)
 {
+    if (m_engine->selectedSession() != this) { fail(tr("Select the original session before branching this prompt.")); return; }
     if (!m_modelChangeId.isEmpty()) {
         fail(tr("目标模型正在切换；未读取历史图像或提交替换请求，请等待确认后明确重试"));
         return;
@@ -1169,16 +1191,17 @@ void ChatSession::branchPrompt(const QJsonObject &prompt, const QString &text)
     if (text.trimmed().isEmpty() && images.isEmpty()) { fail(tr("The replacement prompt cannot be empty.")); return; }
     m_branchId = uuid();
     emit changed();
-    prepareBranchImages(prefix, images, 0, content, m_branchId);
+    prepareBranchImages(prefix, images, 0, content, m_branchId, edited);
 }
 
-void ChatSession::prepareBranchImages(int prefix, QJsonArray images, int index, QJsonArray content, const QString &operation)
+void ChatSession::prepareBranchImages(int prefix, QJsonArray images, int index, QJsonArray content, const QString &operation,
+                                      const MessageVersionRef &edited)
 {
     if (operation != m_branchId) return;
-    if (index == images.size()) { m_engine->forkAndSend(this, prefix, content); return; }
+    if (index == images.size()) { m_engine->forkAndSend(this, prefix, content, edited); return; }
     const auto attachment = images.at(index).toObject().value("attachment").toObject();
     m_engine->call(QStringLiteral("session/attachment"), request({{"sessionId", m_id}, {"attachment", attachment}}), this,
-        [this, prefix, images, index, content = std::move(content), operation](QJsonValue value, const QString &error) mutable {
+        [this, prefix, images, index, content = std::move(content), operation, edited](QJsonValue value, const QString &error) mutable {
             if (operation != m_branchId) return;
             const auto response = value.toObject();
             const auto reference = response.value("attachment").toObject();
@@ -1198,7 +1221,7 @@ void ChatSession::prepareBranchImages(int prefix, QJsonArray images, int index, 
                 return;
             }
             content.append(prepared.content);
-            prepareBranchImages(prefix, images, index + 1, std::move(content), operation);
+            prepareBranchImages(prefix, images, index + 1, std::move(content), operation, edited);
         });
 }
 
