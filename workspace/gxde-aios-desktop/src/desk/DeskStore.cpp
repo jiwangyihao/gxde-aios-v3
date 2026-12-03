@@ -1,6 +1,7 @@
 #include "DeskStore.h"
 #include "FactoryFile.h"
 #include "LinkDownload.h"
+#include "PortalStagingClient.h"
 #include "input/SelectedFilePolicy.h"
 #include "platform/DesktopServices.h"
 #include "preferences/PreferenceTargetFile.h"
@@ -19,17 +20,21 @@
 #include <QJsonObject>
 #include <QLockFile>
 #include <QMimeData>
+#include <QMessageAuthenticationCode>
 #include <QMimeDatabase>
 #include <QRegularExpression>
+#include <QRandomGenerator>
 #include <QSaveFile>
 #include <QSet>
 #include <QStandardPaths>
 #include <QStringDecoder>
+#include <QTimer>
 #include <QUuid>
 #include <unicode/ubrk.h>
 
 #include <algorithm>
 #include <limits>
+#include <cstring>
 #include <utility>
 #if defined(Q_OS_UNIX)
 #include <cerrno>
@@ -42,6 +47,10 @@
 
 namespace {
 using FactoryFile::maximumImageBytes;
+constexpr qint64 maximumOriginalBytes = 30 * 1024 * 1024;
+constexpr qint64 maximumStageBytes = 30 * 1024 * 1024;
+constexpr qint64 maximumTextBytes = 1024 * 1024;
+const QString localReferenceType = QStringLiteral("application/vnd.gxde.portal-local-reference+json");
 
 #if defined(Q_OS_UNIX)
 QString nativeParentIdentity(const QString &path, bool requireMissing)
@@ -390,6 +399,338 @@ DeskStore::DeskStore(const QString &storageDirectory, QObject *parent)
     load();
 }
 
+bool DeskStore::portalReady() const
+{
+    return m_portal && m_portal->ready();
+}
+
+bool DeskStore::portalBusy() const
+{
+    return m_staging || !m_loadingOriginal.isEmpty() || (m_portal && m_portal->busy());
+}
+
+bool DeskStore::requirePortal()
+{
+    if (!portalReady()) return fail(tr("本机暂存服务不可用，本次未保存；不会使用本地后备。"));
+    if (portalBusy()) return fail(tr("暂存服务正在处理请求，本次操作未发送。"));
+    return true;
+}
+
+void DeskStore::clearProjection()
+{
+    ++m_projectionEpoch;
+    m_entries.clear();
+    m_drag = {};
+    m_originalQueue.clear();
+    m_loadingOriginal.clear();
+    m_refreshRequested = false;
+    m_originalChecks.clear();
+    auto waiters = std::move(m_originalWaiters);
+    m_originalWaiters.clear();
+    for (auto &callbacks : waiters)
+        for (auto &callback : callbacks) callback(false);
+    if (m_staging) {
+        m_staging = false;
+        const auto token = std::exchange(m_stagingToken, {});
+        emit attachmentsStageFailed(token, tr("暂存服务连接已改变，本次保存结果未确认；请重连后核对，未自动重发。"));
+    }
+    emit itemsChanged();
+    emit portalStateChanged();
+}
+
+void DeskStore::bindPortal(PortalStagingClient *client)
+{
+    if (m_portal) disconnect(m_portal, nullptr, this, nullptr);
+    m_portal = nullptr;
+    clearProjection();
+    m_portal = client;
+    if (!client) return;
+    connect(client, &PortalStagingClient::snapshotChanged, this, &DeskStore::projectSnapshot);
+    connect(client, &PortalStagingClient::operationFailed, this, [this](const QString &message) {
+        if (!m_loadingOriginal.isEmpty()) {
+            const auto id = std::exchange(m_loadingOriginal, {});
+            const auto index = itemIndex(id);
+            if (index >= 0) m_entries[index].payloadError = message;
+            finishOriginal(id, false);
+            emit itemsChanged();
+        }
+        if (m_staging) {
+            m_staging = false;
+            emit attachmentsStageFailed(std::exchange(m_stagingToken, {}), message);
+        }
+        fail(message);
+        emit portalStateChanged();
+        QTimer::singleShot(0, this, &DeskStore::drainOriginals);
+    });
+    connect(client, &PortalStagingClient::stateChanged, this, [this] {
+        emit portalStateChanged();
+        if (!portalReady() && !m_entries.isEmpty()) emit itemsChanged();
+        QTimer::singleShot(0, this, &DeskStore::drainOriginals);
+    });
+    connect(client, &QObject::destroyed, this, [this] { m_portal = nullptr; clearProjection(); });
+    client->refresh();
+}
+
+void DeskStore::projectSnapshot(const QJsonArray &items)
+{
+    if (!portalReady()) { clearProjection(); return; }
+    QList<Entry> entries;
+    entries.reserve(items.size());
+    for (const auto &value : items) {
+        const auto row = value.toObject();
+        const auto id = row.value(QStringLiteral("id")).toString();
+        const auto kind = row.value(QStringLiteral("kind")).toString();
+        const auto mediaType = row.value(QStringLiteral("mediaType")).toString();
+        const auto blob = row.value(QStringLiteral("blob")).toObject();
+        const auto digest = blob.value(QStringLiteral("sha256")).toString();
+        Entry entry;
+        const auto previous = itemIndex(id);
+        // Reuse only an already verified delivery view of the same service blob.
+        if (previous >= 0 && !digest.isEmpty() && m_entries.at(previous).key == digest
+            && !m_entries.at(previous).url.isEmpty()
+            && (m_entries.at(previous).localReference ? mediaType == localReferenceType
+                                                      : m_entries.at(previous).mime == mediaType && available(m_entries.at(previous))))
+            entry = m_entries.at(previous);
+        entry.id = id;
+        entry.name = row.value(QStringLiteral("name")).toString();
+        entry.pinned = row.value(QStringLiteral("pinned")).toBool();
+        if (entry.url.isEmpty()) {
+            entry.kind = kind;
+            entry.mime = mediaType;
+            entry.key = digest;
+            entry.blob = digest;
+            entry.size = blob.value(QStringLiteral("byteLength")).toInteger();
+            entry.localReference = mediaType == localReferenceType;
+            if (kind == QStringLiteral("text")) {
+                entry.text = row.value(QStringLiteral("text")).toString();
+                entry.size = entry.text.toUtf8().size();
+                entry.decodedTarget = decodedThunderTarget(entry.text);
+                if (!entry.decodedTarget.isEmpty() || isLink(entry.text)) entry.kind = QStringLiteral("link");
+            }
+            entry.classifyFactory();
+        }
+        entries.append(std::move(entry));
+    }
+    m_entries = std::move(entries);
+    if (!m_drag.itemId.isEmpty() && itemIndex(m_drag.itemId) < 0) m_drag = {};
+    // References need authentication before exposing a path; images need a verified thumbnail source.
+    for (const auto &entry : std::as_const(m_entries)) {
+        if ((entry.localReference || entry.kind == QStringLiteral("image")) && entry.url.isEmpty()
+            && !m_originalQueue.contains(entry.id) && entry.id != m_loadingOriginal)
+            m_originalQueue.append(entry.id);
+    }
+    clearError();
+    emit itemsChanged();
+    QTimer::singleShot(0, this, &DeskStore::drainOriginals);
+}
+
+void DeskStore::finishOriginal(const QString &id, bool success)
+{
+    const auto callbacks = m_originalWaiters.take(id);
+    QPointer<DeskStore> alive(this);
+    for (const auto &callback : callbacks) {
+        callback(success);
+        if (!alive) return;
+    }
+}
+
+bool DeskStore::prepareItem(const QString &id, std::function<void(bool)> done)
+{
+    const auto index = itemIndex(id);
+    if (!portalReady() || index < 0) {
+        fail(tr("暂存服务或所选内容不可用，未读取原件。"));
+        if (done) done(false);
+        return false;
+    }
+    const auto &entry = m_entries.at(index);
+    if (!entry.url.isEmpty() || entry.kind == QStringLiteral("text") || entry.kind == QStringLiteral("link")) {
+        const auto error = availabilityError(entry, true);
+        if (!error.isEmpty()) fail(error);
+        if (done) done(error.isEmpty());
+        return error.isEmpty();
+    }
+    if (!entry.payloadError.isEmpty()) {
+        fail(entry.payloadError);
+        if (done) done(false);
+        return false;
+    }
+    if (done) m_originalWaiters[id].append(std::move(done));
+    if (m_loadingOriginal != id && !m_originalQueue.contains(id)) m_originalQueue.prepend(id);
+    QTimer::singleShot(0, this, &DeskStore::drainOriginals);
+    return true;
+}
+
+void DeskStore::drainOriginals()
+{
+    if (portalBusy()) return;
+    if (m_refreshRequested && m_portal) {
+        m_refreshRequested = false;
+        m_portal->refresh();
+        return;
+    }
+    if (!portalReady()) return;
+    while (!m_originalQueue.isEmpty()) {
+        if (!portalReady() || portalBusy()) return;
+        const auto id = m_originalQueue.takeFirst();
+        const auto index = itemIndex(id);
+        if (index < 0) { finishOriginal(id, false); continue; }
+        const auto &entry = m_entries.at(index);
+        if (!entry.url.isEmpty()) { finishOriginal(id, available(entry)); continue; }
+        if (entry.size > maximumOriginalBytes || (entry.localReference && entry.size > 16384)) {
+            m_entries[index].payloadError = tr("暂存原件超出安全读取限制，未读取或改用源路径。");
+            fail(m_entries.at(index).payloadError);
+            finishOriginal(id, false);
+            emit itemsChanged();
+            continue;
+        }
+        const auto epoch = m_projectionEpoch;
+        const auto key = entry.key;
+        m_loadingOriginal = id;
+        emit portalStateChanged();
+        QPointer<DeskStore> self(this);
+        const bool queued = m_portal->bytes(id, [self, id, epoch, key](const QByteArray &bytes) {
+            if (!self || epoch != self->m_projectionEpoch || self->m_loadingOriginal != id) return;
+            self->m_loadingOriginal.clear();
+            const auto index = self->itemIndex(id);
+            if (!self->portalReady() || index < 0 || self->m_entries.at(index).key != key) {
+                self->finishOriginal(id, false);
+            } else {
+                const bool ok = self->materialize(self->m_entries[index], bytes);
+                self->finishOriginal(id, ok);
+                if (!self) return;
+                emit self->itemsChanged();
+            }
+            if (!self) return;
+            emit self->portalStateChanged();
+            QTimer::singleShot(0, self, &DeskStore::drainOriginals);
+        });
+        if (!queued && m_loadingOriginal == id) {
+            m_loadingOriginal.clear();
+            fail(tr("暂存原件读取未发送；未使用旧文件或源路径。"));
+            finishOriginal(id, false);
+            emit portalStateChanged();
+        }
+        return;
+    }
+}
+
+bool DeskStore::referenceKey(bool create)
+{
+    if (!m_referenceKey.isEmpty()) return true;
+    const auto directory = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
+    const auto path = QDir(directory).filePath(QStringLiteral("portal-local-reference.key"));
+    if (create && !QDir().mkpath(directory)) return fail(tr("无法建立本机引用签名目录，未暂存引用。"));
+    QLockFile lock(path + QStringLiteral(".lock"));
+    if (!lock.tryLock()) return fail(tr("本机引用签名密钥不可访问，未使用引用路径。"));
+    QFile file(path);
+    const QFileInfo info(file);
+    if (preferenceTargetIsAbsent(info) && create) {
+        QByteArray key(32, Qt::Uninitialized);
+        for (int offset = 0; offset < key.size(); offset += sizeof(quint32)) {
+            const quint32 random = QRandomGenerator::system()->generate();
+            std::memcpy(key.data() + offset, &random, sizeof(random));
+        }
+        QSaveFile target(path);
+        if (!target.open(QIODevice::WriteOnly) || !target.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner)
+            || target.write(key) != key.size() || !target.commit())
+            return fail(tr("无法保存本机引用签名密钥，未暂存引用。"));
+        m_referenceKey = std::move(key);
+        return true;
+    }
+    if (!info.isFile() || info.isSymLink() || info.size() != 32 || !file.open(QIODevice::ReadOnly))
+        return fail(tr("本机引用签名密钥不可用，此引用保持不可用，未访问服务提供的路径。"));
+#if defined(Q_OS_UNIX)
+    if (info.permissions() & (QFileDevice::ReadGroup | QFileDevice::WriteGroup | QFileDevice::ExeGroup
+                             | QFileDevice::ReadOther | QFileDevice::WriteOther | QFileDevice::ExeOther))
+        return fail(tr("本机引用签名密钥权限不安全，未使用引用路径。"));
+#endif
+    const auto key = file.read(33);
+    if (key.size() != 32 || file.error() != QFileDevice::NoError)
+        return fail(tr("本机引用签名密钥读取失败，未使用引用路径。"));
+    m_referenceKey = key;
+    return true;
+}
+
+bool DeskStore::encodeReference(const Entry &entry, QByteArray &bytes)
+{
+    if (!referenceKey(true)) return false;
+    const auto payload = QJsonDocument(QJsonObject{{"version", 1}, {"path", entry.url.toLocalFile()},
+        {"kind", entry.kind}, {"mediaType", entry.mime}, {"size", entry.size},
+        {"parent", entry.sourceParentIdentity}}).toJson(QJsonDocument::Compact);
+    const auto mac = QMessageAuthenticationCode::hash(QByteArrayLiteral("gxde-portal-local-reference-v1:") + payload,
+                                                     m_referenceKey, QCryptographicHash::Sha256).toHex();
+    bytes = QJsonDocument(QJsonObject{{"payload", QString::fromLatin1(payload.toBase64())},
+                                     {"mac", QString::fromLatin1(mac)}}).toJson(QJsonDocument::Compact);
+    return bytes.size() <= 16384 || fail(tr("本机引用描述超出安全限制，未暂存。"));
+}
+
+bool DeskStore::decodeReference(Entry &entry, const QByteArray &bytes)
+{
+    if (!referenceKey(false)) return false;
+    const auto envelope = QJsonDocument::fromJson(bytes).object();
+    const auto decoded = QByteArray::fromBase64Encoding(envelope.value("payload").toString().toLatin1(),
+                                                       QByteArray::AbortOnBase64DecodingErrors);
+    if (!decoded) return fail(tr("本机引用描述无效，未使用引用路径。"));
+    const auto mac = QMessageAuthenticationCode::hash(QByteArrayLiteral("gxde-portal-local-reference-v1:") + decoded.decoded,
+                                                     m_referenceKey, QCryptographicHash::Sha256).toHex();
+    const auto supplied = envelope.value("mac").toString().toLatin1();
+    unsigned difference = unsigned(mac.size() ^ supplied.size());
+    if (mac.size() == supplied.size())
+        for (qsizetype i = 0; i < mac.size(); ++i) difference |= unsigned(uchar(mac[i]) ^ uchar(supplied[i]));
+    if (difference) return fail(tr("此引用未通过本机签名验证，未访问服务提供的路径。"));
+    const auto payload = QJsonDocument::fromJson(decoded.decoded).object();
+    const auto path = payload.value("path").toString();
+    const auto kind = payload.value("kind").toString();
+    const auto mime = payload.value("mediaType").toString();
+    const QFileInfo info(path);
+    if (payload.value("version").toInt() != 1 || !QDir::isAbsolutePath(path) || path.contains(QChar::Null)
+        || !info.isNativePath() || (kind != QStringLiteral("file") && kind != QStringLiteral("folder"))
+        || mime.isEmpty() || mime == localReferenceType || payload.value("parent").toString().isEmpty()
+        || (info.exists() && info.canonicalFilePath() != path))
+        return fail(tr("本机引用描述或路径身份已改变，未访问该路径。"));
+    entry.url = QUrl::fromLocalFile(path);
+    entry.kind = kind;
+    entry.mime = mime;
+    entry.size = payload.value("size").toInteger();
+    entry.sourceParentIdentity = payload.value("parent").toString();
+    entry.blob.clear(); // The service blob is an authenticated descriptor, not original file bytes.
+    entry.classifyFactory();
+    return true;
+}
+
+bool DeskStore::materialize(Entry &entry, const QByteArray &bytes)
+{
+    if (entry.localReference) {
+        if (decodeReference(entry, bytes)) return true;
+        entry.payloadError = m_error;
+        return false;
+    }
+    if (entry.kind == QStringLiteral("image")) {
+        QBuffer buffer;
+        buffer.setData(bytes);
+        buffer.open(QIODevice::ReadOnly);
+        QImageReader reader(&buffer);
+        if (bytes.size() > maximumImageBytes || !reader.canRead() || !reader.size().isValid()) {
+            entry.payloadError = tr("服务图像原件超出限制或无法解码；记录保留，未改用源路径。");
+            return fail(entry.payloadError);
+        }
+    }
+    if (!m_views.isValid()) {
+        entry.payloadError = tr("无法建立临时原件视图；服务原件保留，未改用本地旧文件。");
+        return fail(entry.payloadError);
+    }
+    QString suffix = QMimeDatabase().mimeTypeForName(entry.mime).preferredSuffix();
+    if (suffix.isEmpty()) suffix = QStringLiteral("bin");
+    const auto path = m_views.filePath(entry.blob + u'.' + suffix);
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit()) {
+        entry.payloadError = tr("无法建立已验证原件的临时视图：%1").arg(file.errorString());
+        return fail(entry.payloadError);
+    }
+    entry.url = QUrl::fromLocalFile(path);
+    return true;
+}
+
 bool DeskStore::fail(const QString &message)
 {
     if (m_error != message) {
@@ -440,44 +781,9 @@ void DeskStore::load()
         corrupt(QStringLiteral("文件格式或版本无法识别"));
         return;
     }
-    QList<Entry> entries;
+    // Legacy items remain opaque backup data. They are never a Portal read fallback.
+    m_legacyState = root;
     QSet<QString> ids;
-    QSet<QString> keys;
-    const QRegularExpression blobPattern(QStringLiteral("^[a-f0-9]{64}\\.[A-Za-z0-9][A-Za-z0-9.+-]*$"));
-    for (const QJsonValue &value : root.value(QStringLiteral("items")).toArray()) {
-        const QJsonObject object = value.toObject();
-        Entry entry;
-        entry.id = object.value(QStringLiteral("id")).toString();
-        entry.key = object.value(QStringLiteral("key")).toString();
-        entry.name = object.value(QStringLiteral("name")).toString();
-        entry.mime = object.value(QStringLiteral("mime")).toString();
-        entry.kind = object.value(QStringLiteral("kind")).toString();
-        entry.text = object.value(QStringLiteral("text")).toString();
-        entry.url = QUrl(object.value(QStringLiteral("url")).toString());
-        entry.sourceParentIdentity = object.value(QStringLiteral("sourceParentIdentity")).toString();
-        entry.blob = object.value(QStringLiteral("blob")).toString();
-        entry.size = object.value(QStringLiteral("size")).toVariant().toLongLong();
-        entry.pinned = object.value(QStringLiteral("pinned")).toBool();
-        const bool textual = entry.kind == QStringLiteral("text") || entry.kind == QStringLiteral("link");
-        const bool fileKind = entry.kind == QStringLiteral("file") || entry.kind == QStringLiteral("image")
-            || entry.kind == QStringLiteral("folder");
-        if (entry.id.isEmpty() || entry.key.isEmpty() || ids.contains(entry.id) || keys.contains(entry.key)
-            || (!textual && !fileKind)
-            || (textual && (entry.text.isEmpty() || !entry.blob.isEmpty() || !entry.url.isEmpty()))
-            || (fileKind && (entry.blob.isEmpty() ? !entry.url.isLocalFile()
-                                                 : !blobPattern.match(entry.blob).hasMatch()))) {
-            corrupt(QStringLiteral("暂存项目不完整"));
-            return;
-        }
-        if (textual) {
-            entry.decodedTarget = decodedThunderTarget(entry.text);
-            if (!entry.decodedTarget.isEmpty()) entry.kind = QStringLiteral("link");
-        }
-        entry.classifyFactory();
-        ids.insert(entry.id);
-        keys.insert(entry.key);
-        entries.append(std::move(entry));
-    }
     QVariantList todos;
     ids.clear();
     for (const QJsonValue &value : root.value(QStringLiteral("todos")).toArray()) {
@@ -491,36 +797,19 @@ void DeskStore::load()
         ids.insert(id);
         todos.append(todo);
     }
-    m_entries = std::move(entries);
     m_todos = std::move(todos);
     m_todoOnTop = root.value(QStringLiteral("todoOnTop")).toBool(true);
     m_todoGeometry = root.value(QStringLiteral("todoGeometry")).toObject().toVariantMap();
     m_stateDigest = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256);
 }
 
-bool DeskStore::saveState(const QList<Entry> &entries, const QVariantList &todos,
-                          bool onTop, const QVariantMap &geometry)
+bool DeskStore::saveState(const QVariantList &todos, bool onTop, const QVariantMap &geometry)
 {
-    QJsonArray items;
-    for (const Entry &entry : entries) {
-        QJsonObject row{{QStringLiteral("id"), entry.id},
-                                 {QStringLiteral("key"), entry.key},
-                                 {QStringLiteral("name"), entry.name},
-                                 {QStringLiteral("mime"), entry.mime},
-                                 {QStringLiteral("kind"), entry.kind},
-                                 {QStringLiteral("text"), entry.text},
-                                 {QStringLiteral("url"), entry.url.toString(QUrl::FullyEncoded)},
-                                 {QStringLiteral("blob"), entry.blob},
-                                 {QStringLiteral("size"), entry.size},
-                                 {QStringLiteral("pinned"), entry.pinned}};
-        if (!entry.sourceParentIdentity.isEmpty()) row.insert(QStringLiteral("sourceParentIdentity"), entry.sourceParentIdentity);
-        items.append(std::move(row));
-    }
-    const QJsonObject state{
-        {QStringLiteral("version"), 1}, {QStringLiteral("items"), items},
-        {QStringLiteral("todos"), QJsonArray::fromVariantList(todos)},
-        {QStringLiteral("todoOnTop"), onTop},
-        {QStringLiteral("todoGeometry"), QJsonObject::fromVariantMap(geometry)}};
+    QJsonObject state = m_legacyState;
+    if (state.isEmpty()) state = {{QStringLiteral("version"), 1}, {QStringLiteral("items"), QJsonArray{}}};
+    state.insert(QStringLiteral("todos"), QJsonArray::fromVariantList(todos));
+    state.insert(QStringLiteral("todoOnTop"), onTop);
+    state.insert(QStringLiteral("todoGeometry"), QJsonObject::fromVariantMap(geometry));
     return commitCurrentManifest(&state);
 }
 
@@ -558,6 +847,7 @@ bool DeskStore::commitCurrentManifest(const QJsonObject *replacement)
         if (file.write(bytes) != bytes.size() || !file.commit())
             return QStringLiteral("本地数据保存失败，原有数据未改动：%1").arg(file.errorString());
         m_stateDigest = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256);
+        m_legacyState = *replacement;
         return {};
     };
     const QString error = transact();
@@ -566,18 +856,10 @@ bool DeskStore::commitCurrentManifest(const QJsonObject *replacement)
     return true;
 }
 
-bool DeskStore::replaceItems(QList<Entry> entries)
-{
-    if (!saveState(entries, m_todos, m_todoOnTop, m_todoGeometry))
-        return false;
-    m_entries = std::move(entries);
-    emit itemsChanged();
-    return true;
-}
 
 bool DeskStore::replaceTodos(QVariantList todos)
 {
-    if (!saveState(m_entries, todos, m_todoOnTop, m_todoGeometry))
+    if (!saveState(todos, m_todoOnTop, m_todoGeometry))
         return false;
     m_todos = std::move(todos);
     emit todosChanged();
@@ -586,19 +868,25 @@ bool DeskStore::replaceTodos(QVariantList todos)
 
 QUrl DeskStore::entryUrl(const Entry &entry) const
 {
-    return entry.blob.isEmpty() ? entry.url
-        : QUrl::fromLocalFile(QDir(m_directory).filePath(QStringLiteral("originals/") + entry.blob));
+    return entry.url; // Only a verified temporary view or a locally authenticated reference.
 }
 
 QString DeskStore::availabilityError(const Entry &entry, bool verify) const
 {
+    if (!portalReady()) return tr("暂存服务未连接，未使用旧快照或本地文件。");
+    if (!entry.payloadError.isEmpty()) return entry.payloadError;
     if (entry.kind == QStringLiteral("text") || entry.kind == QStringLiteral("link"))
         return {};
+    if (entry.url.isEmpty()) return entry.localReference ? tr("本机引用尚未验证，未使用引用路径。")
+                                                       : tr("原件尚未从暂存服务读取并验证。");
     const QString path = entryUrl(entry).toLocalFile();
     const QFileInfo info(path);
     if (!info.exists())
         return entry.blob.isEmpty() ? QStringLiteral("暂时无法访问引用的源路径，未保存原件；暂存记录已保留。")
                                     : QStringLiteral("已保存的原件缺失；暂存记录已保留。");
+    if (entry.localReference && (info.canonicalFilePath() != path
+        || nativeParentIdentity(path, false) != entry.sourceParentIdentity))
+        return tr("引用路径身份已改变，未使用该路径。");
     if (entry.kind == QStringLiteral("folder"))
         return info.isDir() && info.isReadable() ? QString() : QStringLiteral("文件夹不可读取。");
     if (!info.isFile() || !info.isReadable())
@@ -634,22 +922,21 @@ bool DeskStore::available(const Entry &entry) const
 QVariantMap DeskStore::entryMap(const Entry &entry) const
 {
     const QString error = availabilityError(entry);
-    const bool owned = !entry.blob.isEmpty();
-    const bool sourceAvailable = entry.url.isLocalFile() && QFileInfo(entry.url.toLocalFile()).isReadable();
+    const bool owned = !entry.localReference && !entry.blob.isEmpty();
+    const bool sourceAvailable = entry.localReference && error.isEmpty();
     const bool textual = entry.kind == QStringLiteral("text") || entry.kind == QStringLiteral("link");
     const QString state = textual ? QStringLiteral("local-text")
-        : owned ? !error.isEmpty() ? QStringLiteral("original-unavailable")
-                  : !entry.url.isEmpty() && !sourceAvailable ? QStringLiteral("saved-original-source-missing")
-                                                            : QStringLiteral("saved-original")
+        : owned ? error.isEmpty() ? QStringLiteral("saved-original") : QStringLiteral("original-unavailable")
                 : error.isEmpty() ? QStringLiteral("reference") : QStringLiteral("reference-missing");
     return {{QStringLiteral("id"), entry.id}, {QStringLiteral("name"), entry.name},
             {QStringLiteral("mime"), entry.mime}, {QStringLiteral("kind"), entry.kind},
             {QStringLiteral("inspectOnly"), entry.inspectOnly},
             {QStringLiteral("text"), entry.text}, {QStringLiteral("url"), entryUrl(entry)},
-            {QStringLiteral("sourceUrl"), entry.url}, {QStringLiteral("sourceAvailable"), sourceAvailable},
+            {QStringLiteral("sourceUrl"), entry.localReference ? entry.url : QUrl()}, {QStringLiteral("sourceAvailable"), sourceAvailable},
             {QStringLiteral("sha256"), owned ? entry.blob.left(64) : QString()},
             {QStringLiteral("size"), entry.size}, {QStringLiteral("pinned"), entry.pinned},
             {QStringLiteral("available"), error.isEmpty()}, {QStringLiteral("availabilityError"), error},
+            {QStringLiteral("fetchable"), portalReady() && entry.url.isEmpty() && !entry.blob.isEmpty() && entry.payloadError.isEmpty()},
             {QStringLiteral("storageState"), state}, {QStringLiteral("owned"), owned}};
 }
 
@@ -685,6 +972,14 @@ QVariantMap DeskStore::previewItem(const QString &id)
         return {};
     }
     const Entry &entry = m_entries.at(index);
+    if (entry.url.isEmpty() && !entry.blob.isEmpty()) {
+        prepareItem(id, [this, id](bool ok) {
+            if (!ok) return;
+            const auto preview = previewItem(id);
+            if (!preview.isEmpty()) emit previewReady(preview);
+        });
+        return {};
+    }
     if (entry.inspectOnly) {
         fail(QStringLiteral("未知文件不提供内容预览；请选择查看文件信息。"));
         return {};
@@ -717,284 +1012,198 @@ bool DeskStore::normalize(const QVariantMap &attachment, Entry &entry)
 {
     const int sources = int(attachment.contains(QStringLiteral("url")))
         + int(attachment.contains(QStringLiteral("data"))) + int(attachment.contains(QStringLiteral("text")));
-    if (sources != 1)
-        return fail(QStringLiteral("每个附件必须且只能包含原始文件、原始字节或文本中的一种。"));
-    entry.id = newId();
+    if (sources != 1) return fail(tr("每个附件必须且只能包含原始文件、原始字节或文本中的一种。"));
     entry.name = attachment.value(QStringLiteral("name")).toString();
     entry.mime = attachment.value(QStringLiteral("mime")).toString();
-    QMimeDatabase mimeDatabase;
+    if (entry.mime == localReferenceType) return fail(tr("本机引用只能由本机文件选择或拖放创建，不能导入引用描述字节。"));
     if (attachment.contains(QStringLiteral("text"))) {
         entry.text = attachment.value(QStringLiteral("text")).toString();
-        if (entry.text.isEmpty())
-            return fail(QStringLiteral("不能暂存空文本。"));
+        entry.size = entry.text.toUtf8().size();
+        if (entry.text.isEmpty() || entry.size > maximumTextBytes) return fail(tr("暂存文本不能为空且每项不能超过 1 MiB。"));
         entry.decodedTarget = decodedThunderTarget(entry.text);
         entry.kind = !entry.decodedTarget.isEmpty() || isLink(entry.text) ? QStringLiteral("link") : QStringLiteral("text");
         entry.mime = QStringLiteral("text/plain");
-        const QByteArray utf8 = entry.text.toUtf8();
-        entry.key = QStringLiteral("text:")
-            + QString::fromLatin1(QCryptographicHash::hash(utf8, QCryptographicHash::Sha256).toHex());
-        if (entry.name.isEmpty() && entry.kind == QStringLiteral("link")) {
-            const QUrl target(entry.decodedTarget.isEmpty() ? entry.text.trimmed() : entry.decodedTarget);
-            entry.name = target.fileName(QUrl::FullyDecoded);
-            if (entry.name.isEmpty()) entry.name = target.host();
-        }
-        if (entry.name.isEmpty())
-            entry.name = textName(entry.text);
-        entry.size = utf8.size();
+        if (entry.name.isEmpty()) entry.name = textName(entry.text);
         return true;
     }
-    QString hash;
+    QMimeDatabase database;
     if (attachment.contains(QStringLiteral("url"))) {
-        const QUrl url = attachment.value(QStringLiteral("url")).toUrl();
+        const auto url = attachment.value(QStringLiteral("url")).toUrl();
         if (!url.isLocalFile()) {
-            if (isLink(url.toString()))
-                return normalize({{QStringLiteral("text"), url.toString()},
-                                  {QStringLiteral("name"), entry.name}}, entry);
-            return fail(QStringLiteral("这里只能暂存本地文件或 HTTP(S) / 邮件链接。"));
+            if (isLink(url.toString())) return normalize({{"text", url.toString()}, {"name", entry.name}}, entry);
+            return fail(tr("这里只能暂存本地文件或 HTTP(S) / 邮件链接。"));
         }
-        const QFileInfo file(url.toLocalFile());
-        if (!file.exists() || !file.isReadable() || (!file.isFile() && !file.isDir()))
-            return fail(QStringLiteral("文件不存在或不可读取：%1").arg(file.filePath()));
-        entry.url = QUrl::fromLocalFile(file.absoluteFilePath());
-        if (entry.name.isEmpty())
-            entry.name = file.fileName();
-        const auto detected = mimeDatabase.mimeTypeForFile(file, QMimeDatabase::MatchContent);
-        if (detected.name().startsWith(QStringLiteral("image/")))
-            entry.mime = detected.name();
-        else if (entry.mime.startsWith(QStringLiteral("image/")))
-            return fail(QStringLiteral("文件内容不是可识别的图像：%1").arg(entry.name));
-        else if (entry.mime.isEmpty())
-            entry.mime = fileReferenceMime(file.fileName(), detected);
-        entry.kind = file.isDir() ? QStringLiteral("folder")
+        const QFileInfo info(url.toLocalFile());
+        if (!info.exists() || !info.isReadable() || (!info.isFile() && !info.isDir()))
+            return fail(tr("文件不存在或不可读取：%1").arg(info.filePath()));
+        if (entry.name.isEmpty()) entry.name = info.fileName();
+        const auto detected = database.mimeTypeForFile(info, QMimeDatabase::MatchContent);
+        if (detected.name().startsWith(QStringLiteral("image/"))) entry.mime = detected.name();
+        else if (entry.mime.startsWith(QStringLiteral("image/"))) return fail(tr("文件内容不是可识别的图像：%1").arg(entry.name));
+        else if (entry.mime.isEmpty()) entry.mime = fileReferenceMime(info.fileName(), detected);
+        entry.kind = info.isDir() ? QStringLiteral("folder")
             : entry.mime.startsWith(QStringLiteral("image/")) ? QStringLiteral("image") : QStringLiteral("file");
+        entry.size = info.size();
         entry.classifyFactory();
-        entry.size = file.size();
         if (entry.kind != QStringLiteral("image") && !entry.inspectOnly) {
-            entry.url = QUrl::fromLocalFile(file.canonicalFilePath());
-            entry.key = QStringLiteral("file:") + entry.url.toString(QUrl::FullyEncoded);
+            entry.url = QUrl::fromLocalFile(info.canonicalFilePath());
             entry.sourceParentIdentity = nativeParentIdentity(entry.url.toLocalFile(), false);
+            if (entry.sourceParentIdentity.isEmpty()) return fail(tr("无法验证本机引用路径，未暂存。"));
+            entry.localReference = true;
             return true;
         }
-        if (entry.kind == QStringLiteral("image")) {
-            if (entry.size > maximumImageBytes)
-                return fail(QStringLiteral("图像限制为每张 20 MiB；未缩放、截断或替换原件：%1").arg(entry.name));
-            QImageReader reader(file.absoluteFilePath());
-            if (!reader.canRead() || !reader.size().isValid())
-                return fail(QStringLiteral("无法读取图像格式：%1").arg(entry.name));
-        }
-        QFile source(file.absoluteFilePath());
-        if (!source.open(QIODevice::ReadOnly))
-            return fail(QStringLiteral("无法读取原件：%1").arg(source.errorString()));
-        QString error;
-        hash = fileDigest(source, entry.size, error);
-        if (!error.isEmpty())
-            return fail(error);
-        entry.pendingFile = file.absoluteFilePath();
+        if (entry.size > maximumOriginalBytes || (entry.kind == QStringLiteral("image") && entry.size > maximumImageBytes))
+            return fail(tr("原件超过暂存限制（图片 20 MiB，文件 30 MiB），未截断或改存引用。"));
+        QFile source(info.absoluteFilePath());
+        if (!source.open(QIODevice::ReadOnly)) return fail(tr("无法读取原件：%1").arg(source.errorString()));
+        entry.pendingBytes = source.read(entry.size + 1);
+        if (source.error() != QFileDevice::NoError || entry.pendingBytes.size() != entry.size || source.size() != entry.size)
+            return fail(tr("原件读取失败或大小已改变，未暂存不完整内容。"));
     } else {
         entry.pendingBytes = attachment.value(QStringLiteral("data")).toByteArray();
         entry.size = entry.pendingBytes.size();
-        const auto detected = mimeDatabase.mimeTypeForData(entry.pendingBytes);
-        if (detected.name().startsWith(QStringLiteral("image/")))
-            entry.mime = detected.name();
-        else if (entry.mime.startsWith(QStringLiteral("image/")))
-            return fail(QStringLiteral("原始字节不是可识别的图像：%1").arg(entry.name));
-        else if (entry.mime.isEmpty())
-            entry.mime = fileReferenceMime(entry.name, detected);
+        if (entry.size > maximumOriginalBytes) return fail(tr("原始附件超过 30 MiB，未截断内容。"));
+        const auto detected = database.mimeTypeForData(entry.pendingBytes);
+        if (detected.name().startsWith(QStringLiteral("image/"))) entry.mime = detected.name();
+        else if (entry.mime.startsWith(QStringLiteral("image/"))) return fail(tr("原始字节不是可识别的图像：%1").arg(entry.name));
+        else if (entry.mime.isEmpty()) entry.mime = fileReferenceMime(entry.name, detected);
         entry.kind = entry.mime.startsWith(QStringLiteral("image/")) ? QStringLiteral("image") : QStringLiteral("file");
         entry.classifyFactory();
-        if (entry.kind == QStringLiteral("image")) {
-            if (entry.size > maximumImageBytes)
-                return fail(QStringLiteral("图像限制为每张 20 MiB；未缩放、截断或替换原件。"));
-            QBuffer buffer(&entry.pendingBytes);
-            buffer.open(QIODevice::ReadOnly);
-            QImageReader reader(&buffer);
-            if (!reader.canRead() || !reader.size().isValid())
-                return fail(QStringLiteral("无法读取图像格式：%1").arg(entry.name));
-        }
-        hash = QString::fromLatin1(QCryptographicHash::hash(entry.pendingBytes, QCryptographicHash::Sha256).toHex());
     }
-    entry.pendingOriginal = true;
-    entry.key = QStringLiteral("data:") + hash;
-    QString suffix = mimeDatabase.mimeTypeForName(entry.mime).preferredSuffix();
-    if (suffix.isEmpty())
-        suffix = QStringLiteral("bin");
-    entry.blob = hash + u'.' + suffix;
-    if (entry.name.isEmpty())
-        entry.name = QStringLiteral("原始附件.") + suffix;
+    if (entry.kind == QStringLiteral("image")) {
+        if (entry.size > maximumImageBytes) return fail(tr("图像限制为每张 20 MiB；未缩放、截断或替换原件。"));
+        QBuffer buffer(&entry.pendingBytes);
+        buffer.open(QIODevice::ReadOnly);
+        QImageReader reader(&buffer);
+        if (!reader.canRead() || !reader.size().isValid()) return fail(tr("无法读取图像格式：%1").arg(entry.name));
+    }
+    if (entry.name.isEmpty()) entry.name = QStringLiteral("原始附件");
     return true;
 }
 
-bool DeskStore::writeOriginal(Entry &entry)
+
+bool DeskStore::addAttachments(const QVariantList &attachments, const QString &requestToken)
 {
-    if (!entry.pendingOriginal)
-        return true;
-    if (m_unreadableState) return fail(tr("当前桌面数据不可读取，未写入原件。"));
-    const QString directory = QDir(m_directory).filePath(QStringLiteral("originals"));
-    if (!QDir().mkpath(directory))
-        return fail(QStringLiteral("无法创建原件保存目录。"));
-    const QString path = QDir(directory).filePath(entry.blob);
-    if (!availabilityError(entry, true).isEmpty()) {
-        QFile source(entry.pendingFile);
-        QBuffer bytes(&entry.pendingBytes);
-        QIODevice *input = entry.pendingFile.isEmpty() ? static_cast<QIODevice *>(&bytes) : &source;
-        if (!input->open(QIODevice::ReadOnly))
-            return fail(QStringLiteral("无法读取附件原件：%1").arg(input->errorString()));
-        QSaveFile file(path);
-        if (!file.open(QIODevice::WriteOnly))
-            return fail(QStringLiteral("无法保存附件原件：%1").arg(file.errorString()));
-        QCryptographicHash hash(QCryptographicHash::Sha256);
-        char buffer[64 * 1024];
-        qint64 total = 0;
-        for (;;) {
-            const qint64 count = input->read(buffer, sizeof(buffer));
-            if (count < 0)
-                return fail(QStringLiteral("附件原件读取失败：%1").arg(input->errorString()));
-            if (count == 0)
-                break;
-            total += count;
-            if (total > entry.size)
-                return fail(QStringLiteral("读取期间原件大小已改变；未保存不完整的内容。"));
-            hash.addData(QByteArrayView(buffer, count));
-            if (file.write(buffer, count) != count)
-                return fail(QStringLiteral("无法保存附件原件：%1").arg(file.errorString()));
-        }
-        if (total != entry.size || QString::fromLatin1(hash.result().toHex()) != entry.blob.left(64))
-            return fail(QStringLiteral("读取期间原件内容已改变；未替换已保存的内容，请重新导入。"));
-        if (!file.commit())
-            return fail(QStringLiteral("无法保存附件原件：%1").arg(file.errorString()));
-        const QFileInfo info(path);
-        m_originalChecks.insert(path, {info.size(), info.lastModified(),
-                                      info.fileTime(QFileDevice::FileMetadataChangeTime), {}});
+    return stageAttachments(attachments, {}, nullptr, requestToken);
+}
+
+bool DeskStore::stageAttachments(const QVariantList &attachments, const QString &requiredAction,
+                                 QWindow *window, const QString &requestToken)
+{
+    const auto refused = [this, &requestToken] {
+        emit attachmentsStageFailed(requestToken, m_error);
+        return false;
+    };
+    if (!requirePortal()) return refused();
+    if (attachments.isEmpty() || attachments.size() > maximumItems()) {
+        fail(tr("暂存批次必须包含 1 至 %1 项，未发送。 ").arg(maximumItems()));
+        return refused();
     }
-    entry.pendingBytes.clear();
-    entry.pendingFile.clear();
-    entry.pendingOriginal = false;
-    return true;
-}
-
-QStringList DeskStore::addAttachments(const QVariantList &attachments)
-{
-    return stageAttachments(attachments, {});
-}
-
-QStringList DeskStore::stageAttachments(const QVariantList &attachments, const QString &requiredAction)
-{
     if (singleFileAction(requiredAction) && attachments.size() != 1) {
-        fail(QStringLiteral("请一次选择一个原件查看或另存。"));
-        return {};
+        fail(tr("请一次选择一个原件查看或另存。"));
+        return refused();
     }
-    if (attachments.isEmpty())
-        return {};
-    QList<Entry> entries = m_entries;
-    QStringList ids;
-    int insertionIndex = 0;
-    for (const QVariant &value : attachments) {
+    QJsonArray inputs;
+    qint64 total = 0;
+    for (const auto &value : attachments) {
         Entry entry;
-        if (!normalize(value.toMap(), entry))
-            return {};
+        if (!normalize(value.toMap(), entry)) return refused();
         if (!requiredAction.isEmpty() && !offers(factoryActions(entry, true), requiredAction)) {
-            fail(QStringLiteral("投递的内容不支持此动作；未暂存、打开或发送。"));
-            return {};
+            fail(tr("投递的内容不支持此动作；未暂存、打开或发送。"));
+            return refused();
         }
-        auto existing = std::find_if(entries.begin(), entries.end(), [&entry](const Entry &candidate) {
-            return candidate.key == entry.key;
-        });
-        if (existing != entries.end()) {
-            if (ids.contains(existing->id))
-                continue;
-            entry.id = existing->id;
-            entry.pinned = existing->pinned;
-            if (!existing->url.isEmpty() || entry.url.isEmpty() || entry.url == entryUrl(*existing)) {
-                // Preserve source/name on repeated imports and drops of our own cache URI.
-                entry.name = existing->name;
-                entry.url = existing->url;
-            }
-            entries.erase(existing);
+        QJsonObject input{{"name", entry.name}};
+        if (entry.kind == QStringLiteral("text") || entry.kind == QStringLiteral("link")) {
+            input.insert("kind", "text"); input.insert("text", entry.text);
+            total += entry.size;
         } else {
-            if (entries.size() >= maximumItems()) {
-                fail(QStringLiteral("暂存区已达 %1 项；请移除不需要的内容后重试，现有内容不会被自动丢弃。")
-                         .arg(maximumItems()));
-                return {};
-            }
+            if (entry.localReference && !encodeReference(entry, entry.pendingBytes)) return refused();
+            total += entry.pendingBytes.size();
+            input.insert("kind", entry.kind == QStringLiteral("image") ? "image" : "file");
+            input.insert("mediaType", entry.localReference ? localReferenceType : entry.mime);
+            input.insert("data", QString::fromLatin1(entry.pendingBytes.toBase64()));
         }
-        ids.append(entry.id);
-        entries.insert(insertionIndex++, std::move(entry));
+        if (total > maximumStageBytes) {
+            fail(tr("单次暂存原始内容总量不能超过 30 MiB，未发送部分批次。"));
+            return refused();
+        }
+        inputs.append(std::move(input));
     }
-    for (Entry &entry : entries) {
-        if (!writeOriginal(entry))
-            return {};
+    m_staging = true;
+    m_stagingToken = requestToken;
+    QPointer<DeskStore> self(this);
+    QPointer<QWindow> owner(window);
+    const auto epoch = m_projectionEpoch;
+    const bool queued = m_portal->stage(inputs, [self, owner, requiredAction, requestToken, epoch](const QStringList &ids) {
+        if (!self || epoch != self->m_projectionEpoch) return;
+        self->m_staging = false;
+        self->m_stagingToken.clear();
+        if (!self->m_drag.token.isEmpty() && ids.contains(self->m_drag.itemId)) self->m_drag.protectedItem = true;
+        self->clearError();
+        emit self->portalStateChanged();
+        emit self->attachmentsStaged(ids, requestToken);
+        emit self->notice(tr("暂存服务已保存 %1 项原始内容").arg(ids.size()));
+        if (!requiredAction.isEmpty()) self->runActions(ids, requiredAction, owner);
+    });
+    if (!queued && m_staging) {
+        m_staging = false;
+        m_stagingToken.clear();
+        return refused();
     }
-    // Re-staging identical content reuses its row ID, not the old transfer's custody.
-    if (!m_drag.token.isEmpty() && ids.contains(m_drag.itemId))
-        m_drag.protectedItem = true;
-    if (!replaceItems(std::move(entries)))
-        return {};
-    emit notice(QStringLiteral("已保存 %1 项原始内容").arg(ids.size()));
-    return ids;
+    return queued;
 }
 
 bool DeskStore::setPinned(const QString &id, bool pinned)
 {
-    const int index = itemIndex(id);
-    if (index < 0)
-        return false;
-    if (m_entries.at(index).pinned == pinned)
-        return true;
-    if (pinned && m_drag.itemId == id)
-        m_drag.protectedItem = true;
-    QList<Entry> entries = m_entries;
-    entries[index].pinned = pinned;
-    return replaceItems(std::move(entries));
+    if (!requirePortal()) return false;
+    if (itemIndex(id) < 0) return fail(tr("选择的暂存内容已被移除。"));
+    if (pinned && m_drag.itemId == id) m_drag.protectedItem = true;
+    return m_portal->pin(id, pinned);
 }
 
 bool DeskStore::moveItem(const QString &id, int index)
 {
+    if (!requirePortal()) return false;
     const int source = itemIndex(id);
-    if (source < 0 || index < 0 || index >= m_entries.size())
-        return false;
-    if (source == index)
-        return true;
-    QList<Entry> entries = m_entries;
-    entries.move(source, index);
-    return replaceItems(std::move(entries));
+    if (source < 0 || index < 0 || index >= m_entries.size()) return fail(tr("暂存排序目标无效，未发送修改。"));
+    QStringList order;
+    order.reserve(m_entries.size());
+    for (const auto &entry : std::as_const(m_entries)) order.append(entry.id);
+    order.move(source, index);
+    return m_portal->reorder(order);
 }
 
 bool DeskStore::removeItems(const QStringList &ids)
 {
-    const QSet<QString> selected(ids.begin(), ids.end());
-    QList<Entry> entries = m_entries;
-    entries.removeIf([&selected](const Entry &entry) { return selected.contains(entry.id); });
-    if (entries.size() == m_entries.size())
-        return true;
-    // Original paths remain stable for receivers reading URIs asynchronously and chat drafts.
-    // Removing a staging reference must never delete the source file or its preserved bytes.
-    return replaceItems(std::move(entries));
+    if (!requirePortal()) return false;
+    if (ids.isEmpty()) return false;
+    for (const auto &id : ids)
+        if (itemIndex(id) < 0) return fail(tr("选择的暂存内容已改变，未移除记录。"));
+    return m_portal->remove(ids);
 }
 
 bool DeskStore::removeMissing()
 {
-    if (m_unreadableState)
-        return fail(QStringLiteral("暂存数据未载入，未清理任何引用；请先修复本地数据文件后重新启动。"));
-    QList<Entry> entries = m_entries;
-    const auto removed = entries.removeIf([](const Entry &entry) {
-        return !entry.pinned && entry.blob.isEmpty()
-            && entry.kind != QStringLiteral("text") && entry.kind != QStringLiteral("link")
-            && entry.url.isLocalFile() && confirmedMissingLeaf(entry.url.toLocalFile(), entry.sourceParentIdentity);
-    });
-    if (removed == 0) {
-        if (!commitCurrentManifest(nullptr)) return false;
-        emit notice(QStringLiteral("没有可清理的已确认缺失且未固定的引用；其他暂存内容均已保留。"));
-        return true;
+    if (!requirePortal()) return false;
+    QStringList ids;
+    for (const auto &entry : std::as_const(m_entries)) {
+        if (!entry.pinned && entry.localReference && entry.url.isLocalFile()
+            && confirmedMissingLeaf(entry.url.toLocalFile(), entry.sourceParentIdentity)) ids.append(entry.id);
     }
-    if (!replaceItems(std::move(entries)))
-        return false;
-    emit notice(QStringLiteral("已清理 %1 项已确认缺失且未固定的引用；固定项、已保存原件及无法确认缺失的引用均已保留。")
-                    .arg(removed));
-    return true;
+    if (ids.isEmpty()) {
+        emit notice(tr("没有可清理的已确认缺失且未固定的本机引用；其他内容均已保留。"));
+        return false; // No write was submitted.
+    }
+    return m_portal->remove(ids, [self = QPointer<DeskStore>(this), count = ids.size()](const QStringList &) {
+        if (self) emit self->notice(tr("已清理 %1 项失效引用；其他内容均已保留。").arg(count));
+    });
 }
 
 void DeskStore::refreshAvailability()
 {
+    if (!m_portal) { fail(tr("本机暂存服务未绑定，未载入本地旧记录。")); return; }
+    m_refreshRequested = true;
+    QTimer::singleShot(0, this, &DeskStore::drainOriginals);
     emit itemsChanged();
 }
 
@@ -1110,7 +1319,6 @@ bool DeskStore::originalAttachment(const Entry &entry, QVariantMap &attachment)
         if (!entry.blob.isEmpty()) {
             attachment.insert(QStringLiteral("sha256"), entry.blob.left(64));
             attachment.insert(QStringLiteral("size"), entry.size);
-            attachment.insert(QStringLiteral("sourceUrl"), entry.url);
             attachment.insert(QStringLiteral("owned"), true);
         }
     }
@@ -1119,8 +1327,14 @@ bool DeskStore::originalAttachment(const Entry &entry, QVariantMap &attachment)
 
 bool DeskStore::askItems(const QStringList &ids, const QString &prompt)
 {
+    if (!portalReady()) return fail(tr("暂存服务未连接，未使用旧快照发送内容。"));
     QVariantList attachments;
     QStringList texts;
+    for (const auto &id : ids) {
+        const auto index = itemIndex(id);
+        if (index >= 0 && m_entries.at(index).url.isEmpty() && !m_entries.at(index).blob.isEmpty())
+            return prepareItem(id, [this, ids, prompt](bool ok) { if (ok) askItems(ids, prompt); });
+    }
     QSet<QString> seen;
     if (!prompt.isEmpty())
         texts.append(prompt);
@@ -1167,7 +1381,8 @@ QVariantList DeskStore::actionsFor(const QString &id) const
     const int index = itemIndex(id);
     if (index < 0) return {};
     const Entry &entry = m_entries.at(index);
-    return factoryActions(entry, available(entry));
+    const bool fetchable = portalReady() && entry.url.isEmpty() && !entry.blob.isEmpty() && entry.payloadError.isEmpty();
+    return factoryActions(entry, available(entry) || fetchable);
 }
 
 QVariantList DeskStore::factoryActions(const Entry &entry, bool exists)
@@ -1323,10 +1538,11 @@ bool DeskStore::chooseSaveAs(const Entry &entry, QWindow *window)
     }
     desktopServices().chooseFiles(*window, IDesktopServices::FilePurpose::SaveFactoryOriginal, {}, this,
         [this, id = entry.id, key = entry.key, source, expected, mime = entry.mime,
-         image = entry.kind == QStringLiteral("image")](const QList<QUrl> &files) {
+         epoch = m_projectionEpoch, image = entry.kind == QStringLiteral("image")](const QList<QUrl> &files) {
             if (files.isEmpty()) { clearError(); emit notice(tr("已取消另存，未写入文件。")); return; }
             const int index = itemIndex(id);
-            if (index < 0 || m_entries.at(index).key != key || !offers(actionsFor(id), QStringLiteral("save_as"))) {
+            if (epoch != m_projectionEpoch || !portalReady() || index < 0 || m_entries.at(index).key != key
+                || !offers(actionsFor(id), QStringLiteral("save_as"))) {
                 fail(QStringLiteral("所选暂存原件已改变，未写入文件。")); return;
             }
             QString error;
@@ -1363,9 +1579,14 @@ bool DeskStore::openConfirmedLocalItem(const QString &id)
 
 bool DeskStore::runAction(const QString &id, const QString &action, QWindow *window)
 {
+    if (!portalReady()) return fail(tr("暂存服务未连接，未使用旧快照执行操作。"));
     const int index = itemIndex(id);
     if (index < 0)
         return false;
+    if (m_entries.at(index).url.isEmpty() && !m_entries.at(index).blob.isEmpty()) {
+        QPointer<QWindow> owner(window);
+        return prepareItem(id, [this, id, action, owner](bool ok) { if (ok) runAction(id, action, owner); });
+    }
     if (!offers(actionsFor(id), action))
         return fail(QStringLiteral("该操作不适用于当前内容，或原始文件已不可用。"));
     const Entry entry = m_entries.at(index);
@@ -1448,6 +1669,13 @@ bool DeskStore::runActions(const QStringList &ids, const QString &action, QWindo
         return false;
     if (singleFileAction(action) && ids.size() != 1)
         return fail(QStringLiteral("请一次选择一个原件查看或另存。"));
+    for (const auto &id : ids) {
+        const auto index = itemIndex(id);
+        if (index >= 0 && m_entries.at(index).url.isEmpty() && !m_entries.at(index).blob.isEmpty()) {
+            QPointer<QWindow> owner(window);
+            return prepareItem(id, [this, ids, action, owner](bool ok) { if (ok) runActions(ids, action, owner); });
+        }
+    }
     for (const QString &id : ids) {
         if (!offers(actionsFor(id), action))
             return fail(QStringLiteral("所选内容不支持此操作；原始内容已保留。"));
@@ -1462,7 +1690,7 @@ bool DeskStore::runActions(const QStringList &ids, const QString &action, QWindo
 
 bool DeskStore::applyToAttachments(const QString &action, const QVariantList &attachments, QWindow *window)
 {
-    return runActions(stageAttachments(attachments, action), action, window);
+    return stageAttachments(attachments, action, window);
 }
 
 int DeskStore::todoIndex(const QString &id) const
@@ -1549,7 +1777,7 @@ bool DeskStore::clearCompletedTodos()
 
 void DeskStore::setTodoOnTop(bool enabled)
 {
-    if (m_todoOnTop == enabled || !saveState(m_entries, m_todos, enabled, m_todoGeometry))
+    if (m_todoOnTop == enabled || !saveState(m_todos, enabled, m_todoGeometry))
         return;
     m_todoOnTop = enabled;
     emit todoOnTopChanged();
@@ -1613,7 +1841,7 @@ PreferenceOutcome DeskStore::importTodoOnTop(bool proposed)
     }
     bool saved;
     if (state.isEmpty()) {
-        saved = saveState(m_entries, m_todos, proposed, m_todoGeometry);
+        saved = saveState(m_todos, proposed, m_todoGeometry);
     } else {
         // Preserve all legacy fields, including fields this version does not interpret.
         state.insert(QStringLiteral("todoOnTop"), proposed);
@@ -1639,7 +1867,7 @@ bool DeskStore::saveTodoGeometry(const QVariantMap &geometry)
                                  {QStringLiteral("width"), width}, {QStringLiteral("height"), height}};
     if (normalized == m_todoGeometry)
         return true;
-    if (!saveState(m_entries, m_todos, m_todoOnTop, normalized))
+    if (!saveState(m_todos, m_todoOnTop, normalized))
         return false;
     m_todoGeometry = normalized;
     emit todoGeometryChanged();

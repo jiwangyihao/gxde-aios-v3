@@ -124,7 +124,7 @@ void F036Cleanup::confirmedMissingOnly()
 
     const QString text = QStringLiteral("F036 locally pasted text remains intact.\nSecond line.");
     const QString link = QStringLiteral("https://retention.invalid/self-created-link");
-    const QString manifest = QDir(storage).filePath(QStringLiteral("desk.json"));
+    QString manifest;
     const QString countName = QStringLiteral("deskRetentionCount");
     const QString statusName = QStringLiteral("deskRetentionStatus");
     QHash<QString, QString> ids;
@@ -134,6 +134,7 @@ void F036Cleanup::confirmedMissingOnly()
     struct stat committed {};
     {
         PortalFixture portal(storage);
+        manifest = portal.store.serviceManifest();
         QVERIFY2(portal.open(), qPrintable(portal.error));
         textId = pasteText(portal, text);
         QVERIFY2(!textId.isEmpty(), qPrintable(portal.error));
@@ -160,9 +161,11 @@ void F036Cleanup::confirmedMissingOnly()
             QVERIFY(!portal.store.item(ids.value(path)).value(QStringLiteral("owned")).toBool());
         const QVariantMap saved = portal.store.item(ids.value(originalSource));
         QVERIFY(saved.value(QStringLiteral("owned")).toBool());
-        savedPath = saved.value(QStringLiteral("url")).toUrl().toLocalFile();
-        QVERIFY(!savedPath.isEmpty());
-        QVERIFY(savedPath != originalSource);
+        const QString view = saved.value(QStringLiteral("url")).toUrl().toLocalFile();
+        QVERIFY(!view.isEmpty());
+        QVERIFY(view != originalSource);
+        QCOMPARE(readBytes(view), originalBytes);
+        savedPath = portal.store.serviceBlob(saved.value(QStringLiteral("sha256")).toString());
         QCOMPARE(readBytes(savedPath), originalBytes);
         const QStringList staged = portal.ids();
         QTRY_COMPARE(visibleText(portal, countName), QStringLiteral("%1 / %2").arg(staged.size()).arg(portal.store.maximumItems()));
@@ -220,14 +223,17 @@ void F036Cleanup::confirmedMissingOnly()
         QCOMPARE(readBytes(manifestBackup), beforeFailure);
         QVERIFY(QDir().rmdir(manifest));
         QVERIFY(QFile::rename(manifestBackup, manifest));
+        QVERIFY(!portal.store.portalReady());
+        QVERIFY(!QFileInfo::exists(QDir(storage).filePath(QStringLiteral("desk.json"))));
+        portal.store.refreshAndWait();
+        QTRY_VERIFY(portal.store.portalReady() && !portal.store.portalBusy());
 
         retained = staged;
         QCOMPARE(retained.removeAll(ids.value(missing)), 1);
         QVERIFY(portal.cleanMissing());
         QTRY_COMPARE(portal.ids(), retained);
-        QTRY_VERIFY(visibleText(portal, statusName).contains(QStringLiteral("已清理 1 项已确认缺失且未固定的引用")));
-        QVERIFY(visibleText(portal, statusName).contains(QStringLiteral("已保存原件")));
-        QVERIFY(visibleText(portal, statusName).contains(QStringLiteral("均已保留")));
+        QTRY_VERIFY(visibleText(portal, statusName).contains(QStringLiteral("已清理 1 项")));
+        QCOMPARE(visibleText(portal, statusName), notices.last().first().toString());
         QTRY_COMPARE(visibleText(portal, countName), QStringLiteral("%1 / %2").arg(retained.size()).arg(portal.store.maximumItems()));
         QCOMPARE(notices.size(), 1);
         QVERIFY(portal.store.error().isEmpty());
@@ -257,7 +263,7 @@ void F036Cleanup::confirmedMissingOnly()
         QCOMPARE(::stat(manifestName.constData(), &committed), 0);
         QSignalSpy changes(&portal.store, &DeskStore::itemsChanged);
         QVERIFY(portal.cleanMissing());
-        QTRY_VERIFY(visibleText(portal, statusName).startsWith(QStringLiteral("没有可清理的已确认缺失且未固定的引用")));
+        QTRY_VERIFY(visibleText(portal, statusName).startsWith(QStringLiteral("没有可清理")));
         QCOMPARE(notices.size(), 2);
         QCOMPARE(changes.size(), 0);
         QCOMPARE(portal.ids(), retained);
@@ -286,11 +292,12 @@ void F036Cleanup::confirmedMissingOnly()
     QVERIFY(saved.value(QStringLiteral("owned")).toBool());
     QVERIFY(saved.value(QStringLiteral("available")).toBool());
     QVERIFY(!saved.value(QStringLiteral("sourceAvailable")).toBool());
-    QCOMPARE(saved.value(QStringLiteral("url")).toUrl().toLocalFile(), savedPath);
+    QCOMPARE(reopened.store.serviceBlob(saved.value(QStringLiteral("sha256")).toString()), savedPath);
+    QCOMPARE(readBytes(saved.value(QStringLiteral("url")).toUrl().toLocalFile()), originalBytes);
     QCOMPARE(reopened.store.item(textId).value(QStringLiteral("text")).toString(), text);
     QCOMPARE(reopened.store.item(linkId).value(QStringLiteral("text")).toString(), link);
     QVERIFY(reopened.cleanMissing());
-    QTRY_VERIFY(visibleText(reopened, statusName).startsWith(QStringLiteral("没有可清理的已确认缺失且未固定的引用")));
+    QTRY_VERIFY(visibleText(reopened, statusName).startsWith(QStringLiteral("没有可清理")));
     QCOMPARE(reopened.ids(), retained);
     QCOMPARE(readBytes(manifest), cleanedManifest);
     struct stat reopenedState {};
@@ -306,7 +313,7 @@ void F036Cleanup::confirmedMissingOnly()
     QVERIFY(QFileInfo(freshParent).isDir());
     QCOMPARE(readBytes(freshParent + QStringLiteral(".kept/source.txt")), sourceBytes);
     QVERIFY(saveView(reopened, artifacts.filePath(QStringLiteral("cleanup-cold-reopen.png"))));
-    QVERIFY(writeBytes(artifacts.filePath(QStringLiteral("cleanup-desk.json")), cleanedManifest));
+    QVERIFY(writeBytes(artifacts.filePath(QStringLiteral("cleanup-service-index.json")), cleanedManifest));
     QVERIFY(writeBytes(artifacts.filePath(QStringLiteral("cleanup-preserved-original.png")), readBytes(savedPath)));
 }
 
@@ -317,6 +324,7 @@ void F036Cleanup::coldCleanupUsesObservedParent()
     const QString storage = directory.filePath(QStringLiteral("store"));
     const QString knownParent = directory.filePath(QStringLiteral("known-parent"));
     const QString replacedParent = directory.filePath(QStringLiteral("replaced-parent"));
+    QVERIFY(QDir().mkpath(storage));
     QVERIFY(QDir().mkpath(knownParent));
     QVERIFY(QDir().mkpath(replacedParent));
     const QString missing = knownParent + QStringLiteral("/missing.txt");
@@ -326,10 +334,22 @@ void F036Cleanup::coldCleanupUsesObservedParent()
     QVERIFY(writeBytes(missing, bytes));
     QVERIFY(writeBytes(moved, bytes));
     QVERIFY(writeBytes(legacy, bytes));
-    QString missingId, movedId, legacyId;
+
+    // An old client row without a parent witness is not a service record. Keep
+    // this legacy file intact: neither cold load nor cleanup may adopt it.
+    const QString legacyId = QStringLiteral("legacy-unwitnessed-reference");
+    const QString legacyManifest = QDir(storage).filePath(QStringLiteral("desk.json"));
+    const QByteArray legacyState = QJsonDocument(QJsonObject{{"version", 1}, {"todos", QJsonArray{}},
+        {"items", QJsonArray{QJsonObject{{"id", legacyId}, {"name", "legacy.txt"}, {"kind", "file"},
+            {"mime", "text/plain"}, {"url", QUrl::fromLocalFile(legacy).toString()},
+            {"size", bytes.size()}, {"pinned", false}}}}}).toJson(QJsonDocument::Compact);
+    QVERIFY(writeBytes(legacyManifest, legacyState));
+    QString missingId, movedId, manifest;
     {
         PortalFixture portal(storage);
         QVERIFY2(portal.open(), qPrintable(portal.error));
+        manifest = portal.store.serviceManifest();
+        QVERIFY(portal.ids().isEmpty());
         auto *missingMime = new QMimeData;
         missingMime->setUrls({QUrl::fromLocalFile(missing)});
         missingId = pasteOne(portal, missingMime);
@@ -338,66 +358,48 @@ void F036Cleanup::coldCleanupUsesObservedParent()
         movedMime->setUrls({QUrl::fromLocalFile(moved)});
         movedId = pasteOne(portal, movedMime);
         QVERIFY2(!movedId.isEmpty(), qPrintable(portal.error));
-        auto *legacyMime = new QMimeData;
-        legacyMime->setUrls({QUrl::fromLocalFile(legacy)});
-        legacyId = pasteOne(portal, legacyMime);
-        QVERIFY2(!legacyId.isEmpty(), qPrintable(portal.error));
+        QCOMPARE(readBytes(legacyManifest), legacyState);
     }
-    // Reproduce a version-1 row written before optional parent witnesses existed.
-    // All rows and payloads still originate from the real native-paste path.
-    const QString manifest = QDir(storage).filePath(QStringLiteral("desk.json"));
-    QJsonObject state = QJsonDocument::fromJson(readBytes(manifest)).object();
-    QJsonArray rows = state.value(QStringLiteral("items")).toArray();
-    for (qsizetype index = 0; index < rows.size(); ++index) {
-        QJsonObject row = rows.at(index).toObject();
-        if (row.value(QStringLiteral("id")).toString() == legacyId) {
-            row.remove(QStringLiteral("sourceParentIdentity"));
-            rows.replace(index, row);
-        }
-    }
-    state.insert(QStringLiteral("items"), rows);
-    QVERIFY(writeBytes(manifest, QJsonDocument(state).toJson(QJsonDocument::Compact)));
-    // All three leaves are absent on a cold load; only one still has its
-    // observed parent. A missing legacy witness must not be guessed on reload.
     QVERIFY(QFile::remove(missing));
     QVERIFY(QFile::remove(legacy));
     QVERIFY(QDir().rename(replacedParent, replacedParent + QStringLiteral(".kept")));
     QVERIFY(QDir().mkdir(replacedParent));
     PortalFixture reopened(storage);
     QVERIFY2(reopened.open(), qPrintable(reopened.error));
-    QVERIFY(reopened.ids().contains(missingId));
-    QVERIFY(reopened.ids().contains(movedId));
-    QVERIFY(reopened.ids().contains(legacyId));
+    QCOMPARE(reopened.ids(), QStringList({movedId, missingId}));
     QVERIFY(reopened.cleanMissing());
-    QTRY_COMPARE(reopened.ids(), QStringList({legacyId, movedId}));
-    QTRY_VERIFY(visibleText(reopened, QStringLiteral("deskRetentionStatus"))
-                    .contains(QStringLiteral("已清理 1 项已确认缺失且未固定的引用")));
+    QTRY_COMPARE(reopened.ids(), QStringList{movedId});
+    QTRY_VERIFY(visibleText(reopened, QStringLiteral("deskRetentionStatus")).contains(QStringLiteral("已清理 1 项")));
     QTRY_COMPARE(visibleText(reopened, QStringLiteral("deskRetentionCount")),
-                 QStringLiteral("2 / %1").arg(reopened.store.maximumItems()));
+                 QStringLiteral("1 / %1").arg(reopened.store.maximumItems()));
     QVERIFY(QFileInfo(replacedParent).isDir());
     QCOMPARE(readBytes(replacedParent + QStringLiteral(".kept/moved.txt")), bytes);
+    QCOMPARE(readBytes(legacyManifest), legacyState);
     const QString evidence = qEnvironmentVariable("W7_F036_EVIDENCE");
     QVERIFY(!evidence.isEmpty());
     QVERIFY(QDir().mkpath(evidence));
     QVERIFY(saveView(reopened, QDir(evidence).filePath(QStringLiteral("cleanup-cold-parent-identity.png"))));
+    const QByteArray cleaned = readBytes(manifest);
+    QVERIFY(!cleaned.isEmpty());
     QVERIFY(reopened.cleanMissing());
-    QTRY_VERIFY(visibleText(reopened, QStringLiteral("deskRetentionStatus"))
-                    .startsWith(QStringLiteral("没有可清理的已确认缺失且未固定的引用")));
-    QCOMPARE(reopened.ids(), QStringList({legacyId, movedId}));
+    QTRY_VERIFY(visibleText(reopened, QStringLiteral("deskRetentionStatus")).startsWith(QStringLiteral("没有可清理")));
+    QCOMPARE(reopened.ids(), QStringList{movedId});
+    QCOMPARE(readBytes(manifest), cleaned);
 
-    // Only an explicit native re-stage of a now-existing legacy source can
-    // establish a new witness. Cleanup can then confirm that leaf's absence.
+    // Only explicit native staging of the restored source establishes an
+    // authenticated service reference. Never reuse the old client-side ID.
     QVERIFY(writeBytes(legacy, bytes));
     auto *restaged = new QMimeData;
     restaged->setUrls({QUrl::fromLocalFile(legacy)});
-    QVERIFY(reopened.paste(restaged));
-    QVERIFY(reopened.store.item(legacyId).value(QStringLiteral("available")).toBool());
+    const QString admitted = pasteOne(reopened, restaged);
+    QVERIFY(!admitted.isEmpty() && admitted != legacyId);
+    QVERIFY(reopened.store.item(admitted).value(QStringLiteral("available")).toBool());
     QVERIFY(QFile::remove(legacy));
     QVERIFY(reopened.cleanMissing());
     QTRY_COMPARE(reopened.ids(), QStringList{movedId});
-    QTRY_VERIFY(visibleText(reopened, QStringLiteral("deskRetentionStatus"))
-                    .contains(QStringLiteral("已清理 1 项已确认缺失且未固定的引用")));
+    QTRY_VERIFY(visibleText(reopened, QStringLiteral("deskRetentionStatus")).contains(QStringLiteral("已清理 1 项")));
     QCOMPARE(readBytes(replacedParent + QStringLiteral(".kept/moved.txt")), bytes);
+    QCOMPARE(readBytes(legacyManifest), legacyState);
     QVERIFY(saveView(reopened, QDir(evidence).filePath(QStringLiteral("cleanup-restaged-identity.png"))));
 }
 
@@ -406,40 +408,52 @@ void F036Cleanup::unreadableManifestDoesNotAnnounceCleanup()
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const QString storage = directory.filePath(QStringLiteral("store"));
+    QVERIFY(QDir().mkpath(storage));
     const QString source = directory.filePath(QStringLiteral("source.txt"));
     const QByteArray bytes("F036 unreadable-manifest source guard\n");
     QVERIFY(writeBytes(source, bytes));
-    {
-        PortalFixture portal(storage);
-        QVERIFY2(portal.open(), qPrintable(portal.error));
-        auto *mime = new QMimeData;
-        mime->setUrls({QUrl::fromLocalFile(source)});
-        QVERIFY2(!pasteOne(portal, mime).isEmpty(), qPrintable(portal.error));
-    }
     const QString manifest = QDir(storage).filePath(QStringLiteral("desk.json"));
-    const QByteArray validManifest = readBytes(manifest);
-    QVERIFY(!validManifest.isEmpty());
-    const QString backup = manifest + QStringLiteral(".kept");
-    QVERIFY(QFile::rename(manifest, backup));
-    const QByteArray unreadable("{F036 incomplete manifest");
+    const QByteArray unreadable("{F036 incomplete legacy manifest");
     QVERIFY(writeBytes(manifest, unreadable));
-    PortalFixture reopened(storage);
-    QVERIFY2(reopened.open(), qPrintable(reopened.error));
-    QVERIFY(!reopened.store.error().isEmpty());
-    QSignalSpy notices(&reopened.store, &DeskStore::notice);
-    QSignalSpy failures(&reopened.store, &DeskStore::operationFailed);
-    QVERIFY(reopened.cleanMissing());
-    QTRY_COMPARE(failures.size(), 1);
-    QCOMPARE(notices.size(), 0);
-    QTRY_VERIFY(visibleText(reopened, QStringLiteral("deskRetentionStatus"))
-                    .contains(QStringLiteral("未清理任何引用")));
+    const auto files = QDir(storage).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot);
+    {
+        DeskStore offline(storage);
+        QVERIFY(!offline.portalReady());
+        QVERIFY(offline.items().isEmpty());
+        QSignalSpy notices(&offline, &DeskStore::notice), failures(&offline, &DeskStore::operationFailed);
+        QSignalSpy denied(&offline, &DeskStore::attachmentsStageFailed), saved(&offline, &DeskStore::attachmentsStaged);
+        QSignalSpy changes(&offline, &DeskStore::itemsChanged);
+        QVERIFY(!offline.removeMissing());
+        QCOMPARE(failures.size(), 1);
+        QVERIFY(!offline.addAttachments({QVariantMap{{"url", QUrl::fromLocalFile(source)}}}, QStringLiteral("offline")));
+        QCOMPARE(failures.size(), 2);
+        QCOMPARE(denied.size(), 1);
+        QCOMPARE(denied.first().first().toString(), QStringLiteral("offline"));
+        QCOMPARE(saved.size(), 0);
+        QCOMPARE(notices.size(), 0);
+        QCOMPARE(changes.size(), 0);
+        QVERIFY(!offline.error().isEmpty());
+        QCOMPARE(readBytes(manifest), unreadable);
+        QCOMPARE(QDir(storage).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot), files);
+    }
+    QCOMPARE(readBytes(source), bytes);
+
+    // Reconnecting is not a legacy repair or a fallback. Only the real service
+    // may confirm a fresh native paste; the corrupt client file stays opaque.
+    PortalFixture connected(storage);
+    QVERIFY2(connected.open(), qPrintable(connected.error));
+    QVERIFY(connected.ids().isEmpty());
+    auto *mime = new QMimeData;
+    mime->setUrls({QUrl::fromLocalFile(source)});
+    QVERIFY2(!pasteOne(connected, mime).isEmpty(), qPrintable(connected.store.error()));
+    QVERIFY(!readBytes(connected.store.serviceManifest()).isEmpty());
     QCOMPARE(readBytes(manifest), unreadable);
-    QCOMPARE(readBytes(backup), validManifest);
+    QVERIFY(!QFileInfo::exists(QDir(storage).filePath(QStringLiteral("originals"))));
     QCOMPARE(readBytes(source), bytes);
     const QString evidence = qEnvironmentVariable("W7_F036_EVIDENCE");
     QVERIFY(!evidence.isEmpty());
     QVERIFY(QDir().mkpath(evidence));
-    QVERIFY(saveView(reopened, QDir(evidence).filePath(QStringLiteral("cleanup-unreadable-manifest.png"))));
+    QVERIFY(saveView(connected, QDir(evidence).filePath(QStringLiteral("cleanup-unreadable-manifest.png"))));
 }
 
 int runF036Cleanup(int argc, char **argv)

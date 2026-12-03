@@ -4,6 +4,7 @@
 #include <QWindow>
 
 AppEnvironment::AppEnvironment(ShellHost &host) : m_host(host) {
+    desk.bindPortal(&portalStaging);
     QObject::connect(&remote, &RemoteController::sessionStateRefreshRequested, &chat, &ChatEngine::refresh);
 }
 AppEnvironment::~AppEnvironment() { platform.releasePortal(); }

@@ -2,6 +2,7 @@
 
 #include "AboutInfo.h"
 #include "desk/DeskStore.h"
+#include "desk/PortalStagingClient.h"
 #include "engine/ChatEngine.h"
 #include "engine/OwnedEngine.h"
 #include "extensions/ExtensionHost.h"
@@ -40,6 +41,7 @@ public:
     RemoteController remote{&transport};
     ExtensionHost extensions{&transport};
     AboutInfo about{&chat, &extensions};
+    PortalStagingClient portalStaging{transport};
     DeskStore desk;
     LegacyHistory history;
     PanelPreferences panelPreferences;

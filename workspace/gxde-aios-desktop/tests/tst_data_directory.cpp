@@ -20,27 +20,26 @@ private slots:
         QCoreApplication::setOrganizationName(QStringLiteral("F143-private"));
     }
     void init() { QCoreApplication::setApplicationName(QString::fromLatin1(QTest::currentTestFunction())); }
-    void originalReadsAndWritesFollowSwitch() {
+    void switchingDirectoryDoesNotEnableALocalPortalWriter() {
         QTemporaryDir old(sandbox.filePath("old-XXXXXX")), next(sandbox.filePath("new-XXXXXX"));
         QVERIFY(old.isValid() && next.isValid());
+        const auto manifestPath = old.filePath("desk/desk.json");
+        const QByteArray manifest = R"({"version":1,"items":[{"id":"old-row","key":"text:old","name":"old","mime":"text/plain","kind":"text","text":"legacy only"}],"todos":[]})";
+        QVERIFY(QDir().mkpath(old.filePath("desk")));
+        QFile seed(manifestPath);
+        QVERIFY(seed.open(QIODevice::WriteOnly | QIODevice::NewOnly));
+        QCOMPARE(seed.write(manifest), manifest.size());
+        seed.close();
         DeskStore store(old.filePath("desk"));
-        const QByteArray original = QByteArray::fromHex("000102feff");
-        const QVariantMap sample{{"data", original}, {"mime", "application/octet-stream"}, {"name", "F143.bin"}};
-        const auto ids = store.addAttachments({sample});
-        QCOMPARE(ids.size(), 1);
-        const auto oldUrl = store.item(ids.first()).value("url").toUrl();
-        QCOMPARE(bytes(oldUrl.toLocalFile()), original);
-        const auto manifest = bytes(old.filePath("desk/desk.json"));
-        QVERIFY(!manifest.isEmpty());
+        QVERIFY(store.items().isEmpty());
         QVERIFY2(store.switchDataDirectory(next.path()), qPrintable(store.error()));
         DeskStore fresh;
-        const auto newUrl = fresh.item(ids.first()).value("url").toUrl();
-        QVERIFY(newUrl != oldUrl && newUrl.toLocalFile().startsWith(next.filePath("desk/originals/")));
-        QCOMPARE(bytes(newUrl.toLocalFile()), original);
-        QVERIFY(fresh.setPinned(ids.first(), true));
-        QCOMPARE(bytes(old.filePath("desk/desk.json")), manifest);
-        QVERIFY(bytes(next.filePath("desk/desk.json")) != manifest);
-        QCOMPARE(bytes(oldUrl.toLocalFile()), original);
+        QCOMPARE(fresh.dataDirectory(), next.path());
+        QVERIFY(fresh.items().isEmpty());
+        const QVariantMap input{{"text", "no local fallback"}};
+        QVERIFY(!fresh.addAttachments({input}));
+        QCOMPARE(bytes(manifestPath), manifest);
+        QCOMPARE(bytes(next.filePath("desk/desk.json")), manifest);
     }
     void changedSourceIsNotPublished() {
         QTemporaryDir old(sandbox.filePath("old-XXXXXX")), next(sandbox.filePath("new-XXXXXX"));

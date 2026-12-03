@@ -6,6 +6,11 @@
 #include <QByteArray>
 #include <QDateTime>
 #include <QHash>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QPointer>
+#include <QTemporaryDir>
+#include <functional>
 #include <QStringList>
 #include <QList>
 #include <QMimeData>
@@ -15,14 +20,16 @@
 #include <QWindow>
 #include <memory>
 
-class QJsonObject;
 class LinkDownload;
+class PortalStagingClient;
 
 class DeskStore : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QVariantList items READ items NOTIFY itemsChanged)
     Q_PROPERTY(bool hasStagedItems READ hasStagedItems NOTIFY itemsChanged)
+    Q_PROPERTY(bool portalReady READ portalReady NOTIFY portalStateChanged)
+    Q_PROPERTY(bool portalBusy READ portalBusy NOTIFY portalStateChanged)
     Q_PROPERTY(QVariantList todos READ todos NOTIFY todosChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(bool todoOnTop READ todoOnTop WRITE setTodoOnTop NOTIFY todoOnTopChanged)
@@ -33,6 +40,10 @@ class DeskStore : public QObject
 public:
     explicit DeskStore(QObject *parent = nullptr);
     explicit DeskStore(const QString &storageDirectory, QObject *parent = nullptr);
+    void bindPortal(PortalStagingClient *client);
+    bool portalReady() const;
+    bool portalBusy() const;
+    bool prepareItem(const QString &id, std::function<void(bool)> done);
 
     QVariantList items() const;
     bool hasStagedItems() const { return !m_entries.isEmpty(); }
@@ -48,7 +59,8 @@ public:
     PreferenceOutcome previewTodoOnTop(bool proposed) const;
     PreferenceOutcome importTodoOnTop(bool proposed);
 
-    Q_INVOKABLE QStringList addAttachments(const QVariantList &attachments);
+    // True means submitted, never saved. IDs are published only in attachmentsStaged.
+    Q_INVOKABLE bool addAttachments(const QVariantList &attachments, const QString &requestToken = QString());
     Q_INVOKABLE bool setPinned(const QString &id, bool pinned);
     Q_INVOKABLE bool moveItem(const QString &id, int index);
     Q_INVOKABLE bool removeItems(const QStringList &ids);
@@ -78,7 +90,7 @@ public:
     enum class DragDelivery { NotDelivered, Internal, Unconfirmed, ConfirmedExternal };
     struct DragOffer { QString token; std::unique_ptr<QMimeData> mime; QString previewText; };
     DragOffer beginDrag(const QString &id);
-    bool completeDrag(const QString &token, DragDelivery delivery); // true only if consumed
+    bool completeDrag(const QString &token, DragDelivery delivery); // true only if host removal was queued
     QMimeData *createMimeData(const QString &id); // Copying starts no drag attempt.
     static QString dragMimeType();
 
@@ -86,6 +98,10 @@ signals:
     void dataDirectoryChanged();
     void dataDirectoryChosen(const QString &path);
     void itemsChanged();
+    void portalStateChanged();
+    void attachmentsStaged(const QStringList &ids, const QString &requestToken);
+    void attachmentsStageFailed(const QString &requestToken, const QString &message);
+    void previewReady(const QVariantMap &entry);
     void todosChanged();
     void errorChanged();
     void todoOnTopChanged();
@@ -111,8 +127,8 @@ private:
         QString sourceParentIdentity; // Observed on native admission; absent in legacy rows.
         QString blob;
         QByteArray pendingBytes;
-        QString pendingFile;
-        bool pendingOriginal = false;
+        bool localReference = false;
+        QString payloadError;
         qint64 size = 0;
         bool pinned = false;
         bool inspectOnly = false; // Derived on admission and reload, never trusted from a manifest.
@@ -128,20 +144,27 @@ private:
     void load();
     bool fail(const QString &message);
     void clearError();
-    bool saveState(const QList<Entry> &entries, const QVariantList &todos,
-                   bool onTop, const QVariantMap &geometry);
+    bool saveState(const QVariantList &todos, bool onTop, const QVariantMap &geometry);
     // A null replacement checks the loaded revision without rewriting desk.json.
     bool commitCurrentManifest(const QJsonObject *replacement);
     PreferenceOutcome todoOnTopImportStatus(bool proposed, QJsonObject *state = nullptr) const;
-    bool replaceItems(QList<Entry> entries);
     bool replaceTodos(QVariantList todos);
     bool normalize(const QVariantMap &attachment, Entry &entry);
-    QStringList stageAttachments(const QVariantList &attachments, const QString &requiredAction);
+    bool stageAttachments(const QVariantList &attachments, const QString &requiredAction,
+                          QWindow *window = nullptr, const QString &requestToken = QString());
+    void projectSnapshot(const QJsonArray &items);
+    void clearProjection();
+    void drainOriginals();
+    void finishOriginal(const QString &id, bool success);
+    bool materialize(Entry &entry, const QByteArray &bytes);
+    bool referenceKey(bool create);
+    bool encodeReference(const Entry &entry, QByteArray &bytes);
+    bool decodeReference(Entry &entry, const QByteArray &bytes);
+    bool requirePortal();
     static QVariantList factoryActions(const Entry &entry, bool exists);
     bool chooseSaveAs(const Entry &entry, QWindow *window);
     bool downloadLink(const QUrl &url, bool chooseTarget, QWindow *window);
     QMimeData *makeMimeData(const Entry &entry);
-    bool writeOriginal(Entry &entry);
     QUrl entryUrl(const Entry &entry) const;
     QString availabilityError(const Entry &entry, bool verify = false) const;
     bool available(const Entry &entry) const;
@@ -153,6 +176,17 @@ private:
     QString modelPrompt(const QString &action) const;
 
     QString m_directory;
+    QPointer<PortalStagingClient> m_portal;
+    QJsonObject m_legacyState; // Opaque legacy data, never projected as Portal records.
+    QTemporaryDir m_views; // Verified, disposable delivery views, not a staging database.
+    QByteArray m_referenceKey;
+    QStringList m_originalQueue;
+    QHash<QString, QList<std::function<void(bool)>>> m_originalWaiters;
+    QString m_loadingOriginal;
+    quint64 m_projectionEpoch = 0;
+    bool m_staging = false;
+    QString m_stagingToken;
+    bool m_refreshRequested = false;
     LinkDownload *m_linkDownload = nullptr;
     struct ActiveDrag {
         QString token, itemId;

@@ -1,4 +1,5 @@
 #include "AppEnvironment.h"
+#include "PortalServiceFixture.h"
 #include "UiImports.h"
 
 #include <QApplication>
@@ -491,11 +492,15 @@ private slots:
             witness("open/plain-hover/refresh", x, twins, "no iconify or unmap; rows=0");
         }
 
-        const auto staged = app.desk.addAttachments({
+        QTemporaryDir portalHome;
+        QVERIFY(portalHome.isValid());
+        PortalTestSession service(portalHome.path()); service.bind(app.desk);
+        const auto staged = PortalTest::stage(app.desk, {
             QVariantMap{{"name", "drag source"}, {"text", "held payload stays in staging\n"}},
             QVariantMap{{"name", "unrelated control"}, {"text", "control item must remain byte-for-byte unchanged"}}});
         QCOMPARE(staged.size(), 2);
         QVERIFY(app.desk.setPinned(staged.back(), true));
+        QTRY_VERIFY(app.desk.item(staged.back()).value("pinned").toBool());
         const auto itemsBefore = app.desk.items();
         QSignalSpy changes(&app.desk, &DeskStore::itemsChanged);
         QSignalSpy drafts(&app.desk, &DeskStore::askRequested);

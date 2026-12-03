@@ -8,14 +8,16 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QLockFile>
+#include <QMap>
 #include <QProcess>
+#include <QProcessEnvironment>
+#include <QSet>
 #include <QSignalSpy>
 #include <QTest>
 #include <cstdio>
 #include <memory>
 
-enum class Schedule { AppendFirst, NoCandidate, CleanFirst, HeldLock };
+enum class Schedule { AppendFirst, NoCandidate, CleanFirst, CompetingWriter };
 Q_DECLARE_METATYPE(Schedule)
 
 namespace {
@@ -49,35 +51,74 @@ QStringList rowIds(const DeskStore &store)
 QJsonObject object(const QByteArray &json) { return QJsonDocument::fromJson(json).object(); }
 QByteArray encoded(const QJsonObject &record) { return QJsonDocument(record).toJson(QJsonDocument::Compact); }
 
+QJsonObject snapshot(const QByteArray &json)
+{
+    const auto buckets = object(json).value("buckets").toArray();
+    return buckets.size() == 1 ? buckets.first().toObject() : QJsonObject{};
+}
+
+QMap<QString, QByteArray> blobFiles(const QString &manifest)
+{
+    QMap<QString, QByteArray> result;
+    const QDir blobs(QFileInfo(manifest).absolutePath() + QStringLiteral("/blobs"));
+    for (const auto &file : blobs.entryInfoList(QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot))
+        result.insert(file.fileName(), bytes(file.absoluteFilePath()));
+    return result;
+}
+
+bool verifiedBlobs(const QByteArray &index, const QMap<QString, QByteArray> &blobs)
+{
+    const auto state = snapshot(index);
+    if (state.isEmpty()) return false;
+    QSet<QString> referenced;
+    for (const auto &value : state.value("items").toArray()) {
+        const auto row = value.toObject();
+        if (!row.contains("blob")) continue;
+        const auto blob = row.value("blob").toObject();
+        const auto hash = blob.value("sha256").toString();
+        const auto stored = blobs.constFind(hash);
+        if (stored == blobs.cend() || stored->size() != blob.value("byteLength").toInteger()
+            || digest(*stored) != hash) return false;
+        referenced.insert(hash);
+    }
+    return referenced.size() == blobs.size(); // No unindexed partial batch or orphan original.
+}
+
 bool reply(const QJsonObject &record)
 {
     const auto data = encoded(record) + '\n';
     return std::fwrite(data.constData(), 1, size_t(data.size()), stdout) == size_t(data.size()) && std::fflush(stdout) == 0;
 }
 
-// The pipe controls only the order. This second OS process writes solely through DeskStore::addAttachments.
+// The pipe only schedules calls. Both OS processes use the same authenticated Portal service.
 int writer(const QString &casePath)
 {
     const QString evidence = QFileInfo(qEnvironmentVariable("W7_F036_EVIDENCE")).canonicalFilePath();
     const QDir dir(QFileInfo(casePath).canonicalFilePath());
     if (evidence.isEmpty() || QFileInfo(dir.absolutePath()).absolutePath() != evidence) return 2;
-    const QString source = dir.filePath("incoming/note.txt"), manifest = dir.filePath("desk/desk.json");
-    if (!QFileInfo(source).isFile() || !QFileInfo(manifest).isFile()) return 2;
-    DeskStore store(dir.filePath("desk"));
-    if (!store.error().isEmpty() || !reply({{"pid", QCoreApplication::applicationPid()},
-        {"loadedIds", QJsonArray::fromStringList(rowIds(store))}, {"loadedRevision", digest(bytes(manifest))}})) return 2;
+    const QString source = dir.filePath("incoming/note.txt");
+    if (!QFileInfo(source).isFile()) return 2;
+    PortalTestStore store(dir.filePath("desk"));
+    const QString manifest = store.serviceManifest();
+    const auto loaded = bytes(manifest);
+    if (!store.portalReady() || !store.error().isEmpty() || loaded.isEmpty()
+        || !reply({{"pid", QCoreApplication::applicationPid()},
+            {"loadedIds", QJsonArray::fromStringList(rowIds(store))}, {"loadedRevision", digest(loaded)},
+            {"serviceRevision", snapshot(loaded).value("revision")}})) return 2;
     char command[16];
     if (!std::fgets(command, int(sizeof(command)), stdin) || QByteArrayView(command) != "stage\n") return 2;
     QSignalSpy failed(&store, &DeskStore::operationFailed), notices(&store, &DeskStore::notice);
-    const auto ids = store.addAttachments({QVariantMap{{"url", QUrl::fromLocalFile(source)}}});
+    QSignalSpy accepted(&store, &DeskStore::attachmentsStaged), denied(&store, &DeskStore::attachmentsStageFailed);
+    const auto ids = store.stageAndWait({QVariantMap{{"url", QUrl::fromLocalFile(source)}}});
     if (!reply({{"admittedIds", QJsonArray::fromStringList(ids)}, {"failures", failed.size()},
+        {"acknowledged", accepted.size()}, {"rejected", denied.size()}, {"ready", store.portalReady()},
         {"notices", notices.size()}, {"error", store.error()}, {"diskRevision", digest(bytes(manifest))}})) return 2;
     return ids.isEmpty() ? 1 : 0;
 }
 
 QJsonObject nextReply(QProcess &process)
 {
-    while (!process.canReadLine() && process.waitForReadyRead(5000)) {}
+    if (!QTest::qWaitFor([&] { return process.canReadLine() || process.state() == QProcess::NotRunning; }, 12000)) return {};
     return object(process.readLine());
 }
 
@@ -97,13 +138,25 @@ bool clean(PortalFixture &portal, const QString &capture, QJsonObject &record)
     return portal.window->grabWindow().save(capture);
 }
 
-QJsonObject without(const QByteArray &json, const QString &id)
+QJsonObject withItems(const QByteArray &json, const QJsonArray &items)
 {
     auto root = object(json);
-    QJsonArray kept;
-    for (const auto &row : root.value("items").toArray()) if (row.toObject().value("id").toString() != id) kept.append(row);
-    root.insert("items", kept);
+    auto buckets = root.value("buckets").toArray();
+    if (buckets.size() != 1) return {};
+    auto bucket = buckets.first().toObject();
+    bucket.insert("items", items);
+    bucket.insert("revision", bucket.value("revision").toInteger() + 1);
+    buckets.replace(0, bucket);
+    root.insert("buckets", buckets);
     return root;
+}
+
+QJsonObject without(const QByteArray &json, const QString &id)
+{
+    QJsonArray kept;
+    for (const auto &row : snapshot(json).value("items").toArray())
+        if (row.toObject().value("id").toString() != id) kept.append(row);
+    return withItems(json, kept);
 }
 }
 
@@ -117,7 +170,7 @@ private slots:
         QTest::newRow("addition-before-cleanup") << Schedule::AppendFirst;
         QTest::newRow("addition-before-empty-scan") << Schedule::NoCandidate;
         QTest::newRow("cleanup-before-addition") << Schedule::CleanFirst;
-        QTest::newRow("shared-lock-busy") << Schedule::HeldLock;
+        QTest::newRow("service-writer-busy") << Schedule::CompetingWriter;
     }
     void twoWriters();
 };
@@ -127,10 +180,10 @@ void CleanupRevisionTest::twoWriters()
     QFETCH(Schedule, schedule);
     const QDir out(qEnvironmentVariable("W7_F036_EVIDENCE"));
     const QString tag = QString::fromLatin1(QTest::currentDataTag());
-    QVERIFY(out.mkdir(tag)); // Do not overwrite any earlier run, including a failed one.
+    QVERIFY(out.mkdir(tag)); // Never overwrite earlier evidence, including a failed run.
     const QDir dir(out.filePath(tag));
     QVERIFY(dir.mkdir("desk") && dir.mkdir("source") && dir.mkdir("incoming"));
-    const QString storage = dir.filePath("desk"), manifest = dir.filePath("desk/desk.json");
+    const QString storage = dir.filePath("desk");
     const QString oldFile = dir.filePath("source/note.txt"), guard = dir.filePath("source/keep.txt");
     const QString moved = dir.filePath("source/note.kept"), incoming = dir.filePath("incoming/note.txt");
     const QByteArray oldBytes = tag.toUtf8() + ": old reference\n", newBytes = tag.toUtf8() + ": new reference\n";
@@ -146,10 +199,18 @@ void CleanupRevisionTest::twoWriters()
     const QString oldId = loadedIds[0], guardId = loadedIds[1];
     QCOMPARE(panel->store.item(oldId).value("url").toUrl().toLocalFile(), oldFile);
     QCOMPARE(panel->store.item(guardId).value("url").toUrl().toLocalFile(), guard);
+    const QString manifest = panel->store.serviceManifest();
     const QByteArray loaded = bytes(manifest);
+    const auto loadedBlobs = blobFiles(manifest);
     QVERIFY(!loaded.isEmpty() && create(dir.filePath("01-loaded.json"), loaded));
+    QVERIFY(verifiedBlobs(loaded, loadedBlobs));
+    QVERIFY(!QFileInfo::exists(dir.filePath("desk/desk.json")));
 
+    // The second client must attach to this host, not launch another writer.
     QProcess other;
+    auto environment = QProcessEnvironment::systemEnvironment();
+    panel->store.attachEnvironment(environment);
+    other.setProcessEnvironment(environment);
     other.setStandardErrorFile(dir.filePath("writer.stderr"));
     other.start(QCoreApplication::applicationFilePath(), {"--admit", dir.absolutePath()});
     QVERIFY(other.waitForStarted(4000));
@@ -158,69 +219,92 @@ void CleanupRevisionTest::twoWriters()
     QVERIFY(writerPid != QCoreApplication::applicationPid() && writerPid > 0);
     QCOMPARE(ready.value("pid").toInteger(), writerPid);
     QCOMPARE(ready.value("loadedRevision").toString(), digest(loaded));
+    QCOMPARE(ready.value("serviceRevision"), snapshot(loaded).value("revision"));
     QCOMPARE(ready.value("loadedIds").toArray(), QJsonArray::fromStringList(loadedIds));
     QVERIFY(create(dir.filePath("writer-ready.json"), encoded(ready)));
+    const bool competing = schedule == Schedule::CompetingWriter;
+    if (competing) {
+        // A real second host cannot acquire the active service's lifetime writer
+        // lock; existing authenticated clients must remain usable afterwards.
+        QVERIFY(panel->store.competingWriterRefused());
+        QCOMPARE(bytes(manifest), loaded);
+        QCOMPARE(blobFiles(manifest), loadedBlobs);
+    }
     const bool missing = schedule != Schedule::NoCandidate;
-    if (missing) QVERIFY(QFile::rename(oldFile, moved)); // Keep the actual sample bytes, make only its original path missing.
+    if (missing) QVERIFY(QFile::rename(oldFile, moved));
     const bool appendFirst = schedule == Schedule::AppendFirst || schedule == Schedule::NoCandidate;
-    const bool contended = schedule == Schedule::HeldLock;
-    QLockFile gate(manifest + QStringLiteral(".lock"));
-    if (contended) QVERIFY(gate.tryLock()); // Explicit scheduling gate, not the writer's product transaction.
 
     QJsonObject admission, observed;
     QByteArray afterWriter, afterClick;
+    QMap<QString, QByteArray> afterWriterBlobs, afterClickBlobs;
     auto admit = [&] {
         if (other.write("stage\n") != 6) return false;
         other.closeWriteChannel();
-        if (!other.waitForFinished(5000) || other.exitStatus() != QProcess::NormalExit) return false;
+        if (!other.waitForFinished(10000) || other.exitStatus() != QProcess::NormalExit) return false;
         admission = nextReply(other);
         if (admission.isEmpty()) return false;
         admission.insert("exit", other.exitCode());
         afterWriter = bytes(manifest);
+        afterWriterBlobs = blobFiles(manifest);
         return !afterWriter.isEmpty() && admission.value("diskRevision").toString() == digest(afterWriter)
             && create(dir.filePath("after-admission.json"), afterWriter);
     };
     if (appendFirst) QVERIFY(admit());
     QVERIFY(clean(*panel, dir.filePath("original-window.png"), observed));
     afterClick = bytes(manifest);
+    afterClickBlobs = blobFiles(manifest);
     QVERIFY(!afterClick.isEmpty() && create(dir.filePath("after-first-cleanup.json"), afterClick));
     if (!appendFirst) QVERIFY(admit());
-    if (contended) gate.unlock();
 
-    const bool cleanedFirst = schedule == Schedule::CleanFirst;
-    QCOMPARE(other.exitCode(), appendFirst ? 0 : 1); // Real product admission/refusal, never a supplied result enum.
+    const bool cleanedFirst = !appendFirst;
+    const bool staleCleanup = schedule == Schedule::AppendFirst;
+    QCOMPARE(other.exitCode(), appendFirst ? 0 : 1);
     QCOMPARE(admission.value("failures").toInt(), appendFirst ? 0 : 1);
     QCOMPARE(admission.value("notices").toInt(), appendFirst ? 1 : 0);
-    QCOMPARE(observed.value("failures").toInt(), cleanedFirst ? 0 : 1);
-    QCOMPARE(observed.value("notices").toInt(), cleanedFirst ? 1 : 0);
-    QCOMPARE(observed.value("itemsChanged").toInt(), cleanedFirst ? 1 : 0);
+    QCOMPARE(admission.value("acknowledged").toInt(), appendFirst ? 1 : 0);
+    QCOMPARE(admission.value("rejected").toInt(), appendFirst ? 0 : 1);
+    QCOMPARE(admission.value("ready").toBool(), appendFirst);
+    QCOMPARE(observed.value("failures").toInt(), staleCleanup ? 1 : 0);
+    QCOMPARE(observed.value("notices").toInt(), staleCleanup ? 0 : 1);
     const auto added = admission.value("admittedIds").toArray();
     if (appendFirst) {
         QCOMPARE(added.size(), 1);
         const QString newId = added.first().toString();
         QVERIFY(!newId.isEmpty() && !loadedIds.contains(newId));
-        const auto rows = object(afterWriter).value("items").toArray();
+        auto rows = snapshot(afterWriter).value("items").toArray();
         QCOMPARE(rows.size(), 3);
         QCOMPARE(rows.first().toObject().value("id").toString(), newId);
         QCOMPARE(rows.first().toObject().value("name").toString(), QStringLiteral("note.txt"));
-        QCOMPARE(without(afterWriter, newId), object(loaded));
-        QCOMPARE(afterClick, afterWriter); // Exact current manifest, including the other process's same-name new ID.
+        QCOMPARE(object(afterWriter), withItems(loaded, rows));
+        rows.removeFirst();
+        QCOMPARE(rows, snapshot(loaded).value("items").toArray());
+        QCOMPARE(afterClick, afterWriter);
+        QCOMPARE(afterClickBlobs, afterWriterBlobs);
         QCOMPARE(panel->ids(), loadedIds);
-        QVERIFY(observed.value("visibleStatus").toString().contains(QStringLiteral("其他窗口更改")));
+        if (staleCleanup) {
+            QVERIFY(!panel->store.portalReady());
+            QCOMPARE(observed.value("visibleStatus").toString(), panel->store.error());
+            QVERIFY(!panel->store.error().isEmpty());
+        } else {
+            // No candidate means no transaction, not an attempt to serialize a
+            // stale visible list over the newer service snapshot.
+            QVERIFY(panel->store.portalReady());
+            QCOMPARE(observed.value("itemsChanged").toInt(), 0);
+            QVERIFY(observed.value("visibleStatus").toString().startsWith(QStringLiteral("没有可清理")));
+        }
     } else {
         QVERIFY(added.isEmpty());
-        QVERIFY(admission.value("error").toString().contains(contended ? QStringLiteral("加锁") : QStringLiteral("其他窗口更改")));
-        QCOMPARE(afterWriter, afterClick); // Stale/locked admission cannot bring back a cleaned row or insert its own.
-        if (contended) {
-            QCOMPARE(afterClick, loaded);
-            QVERIFY(observed.value("visibleStatus").toString().contains(QStringLiteral("加锁")));
-        } else {
-            QCOMPARE(object(afterClick), without(loaded, oldId));
-            QVERIFY(observed.value("visibleStatus").toString().contains(QStringLiteral("已清理 1 项")));
-        }
+        QVERIFY(!admission.value("error").toString().isEmpty());
+        QCOMPARE(afterWriter, afterClick); // A stale admission cannot resurrect the cleaned row.
+        QCOMPARE(afterWriterBlobs, afterClickBlobs);
+        QCOMPARE(object(afterClick), without(loaded, oldId));
+        QCOMPARE(panel->ids(), QStringList{guardId});
+        QVERIFY(observed.value("visibleStatus").toString().contains(QStringLiteral("已清理 1 项")));
     }
+    QVERIFY(verifiedBlobs(afterWriter, afterWriterBlobs));
+    QVERIFY(verifiedBlobs(afterClick, afterClickBlobs));
     const QByteArray beforeRetry = bytes(manifest);
-    panel.reset();
+    panel.reset(); // Last local owner exits: the next fixture cold-starts the service from its index.
     PortalFixture reopened(storage);
     QVERIFY2(reopened.open(), qPrintable(reopened.error));
     QJsonObject retried;
@@ -228,27 +312,30 @@ void CleanupRevisionTest::twoWriters()
     const bool removeOnRetry = missing && !cleanedFirst;
     QCOMPARE(retried.value("failures").toInt(), 0);
     QCOMPARE(retried.value("notices").toInt(), 1);
-    QCOMPARE(retried.value("itemsChanged").toInt(), removeOnRetry ? 1 : 0);
     QVERIFY(retried.value("visibleStatus").toString().contains(removeOnRetry ? QStringLiteral("已清理 1 项") : QStringLiteral("没有可清理")));
     const QByteArray final = bytes(manifest);
     if (removeOnRetry) QCOMPARE(object(final), without(beforeRetry, oldId));
     else QCOMPARE(final, beforeRetry);
+    QVERIFY(verifiedBlobs(final, blobFiles(manifest)));
     QVERIFY(create(dir.filePath("final.json"), final));
     QStringList survivors;
     if (appendFirst) survivors << added.first().toString();
     if (!missing) survivors << oldId;
     survivors << guardId;
     QCOMPARE(reopened.ids(), survivors);
-    DeskStore cold(storage);
+    PortalTestStore cold(storage);
     QVERIFY(cold.error().isEmpty());
     QCOMPARE(rowIds(cold), survivors);
+    QCOMPARE(bytes(manifest), final);
+    QVERIFY(!QFileInfo::exists(dir.filePath("desk/desk.json")));
     QCOMPARE(bytes(missing ? moved : oldFile), oldBytes);
     QCOMPARE(bytes(guard), guardBytes);
     QCOMPARE(bytes(incoming), newBytes);
     const QJsonObject evidence{{"case", tag}, {"writer", ready}, {"admission", admission}, {"firstCleanup", observed},
-        {"freshCleanup", retried}, {"originalId", oldId}, {"guardId", guardId}, {"loadedRevision", digest(loaded)},
-        {"afterWriterRevision", digest(afterWriter)}, {"afterFirstCleanupRevision", digest(afterClick)},
-        {"finalRevision", digest(final)}, {"coldIds", QJsonArray::fromStringList(survivors)},
+        {"competingWriterRefused", competing}, {"freshCleanup", retried}, {"originalId", oldId}, {"guardId", guardId},
+        {"loadedRevision", digest(loaded)}, {"afterWriterRevision", digest(afterWriter)},
+        {"afterFirstCleanupRevision", digest(afterClick)}, {"finalRevision", digest(final)},
+        {"coldIds", QJsonArray::fromStringList(survivors)},
         {"sourceSha256", QJsonObject{{"old", digest(oldBytes)}, {"guard", digest(guardBytes)}, {"incoming", digest(newBytes)}}}};
     QVERIFY(create(dir.filePath("result.json"), QJsonDocument(evidence).toJson(QJsonDocument::Indented)));
 }

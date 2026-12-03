@@ -82,8 +82,12 @@ bool readBytes(const QString &path, QByteArray &bytes, QString &error)
 bool readDisk(const QString &directory, Disk &files, QString &error)
 {
     files.clear();
+    QByteArray index;
+    if (!readBytes(QDir(directory).filePath(QStringLiteral("index.json")), index, error))
+        return false;
+    files.insert(QStringLiteral("index.json"), index);
     const QDir root(directory);
-    QDirIterator it(directory, QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot,
+    QDirIterator it(root.filePath(QStringLiteral("blobs")), QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot,
                     QDirIterator::Subdirectories);
     while (it.hasNext()) {
         const QString path = it.next();
@@ -95,12 +99,24 @@ bool readDisk(const QString &directory, Disk &files, QString &error)
     return true;
 }
 
-Disk originals(const Disk &files)
+Disk blobs(const Disk &files)
 {
     Disk result;
     for (auto it = files.cbegin(); it != files.cend(); ++it) {
-        if (it.key().startsWith(QStringLiteral("originals/")))
+        if (it.key().startsWith(QStringLiteral("blobs/")))
             result.insert(it.key(), it.value());
+    }
+    return result;
+}
+
+QVariantList durableRows(const DeskStore &store)
+{
+    QVariantList result;
+    for (const QVariant &entry : store.items()) {
+        QVariantMap row = entry.toMap();
+        if (row.value(QStringLiteral("owned")).toBool())
+            row.remove(QStringLiteral("url")); // A verified delivery view is disposable.
+        result.append(row);
     }
     return result;
 }
@@ -141,7 +157,9 @@ bool showsCount(const PortalFixture &portal, int count)
 bool showsCapacityRefusal(const PortalFixture &portal, const QString &reason)
 {
     return onScreen(portal, QStringLiteral("deskRetentionStatus"))
-        && reason.contains(QStringLiteral("暂存区已达 200 项"))
+        && reason.contains(QStringLiteral("暂存区最多 200 项"))
+        && reason.contains(QStringLiteral("本次未保存"))
+        && reason.contains(QStringLiteral("现有内容未被移除"))
         && portal.store.error() == reason
         && labelText(portal, QStringLiteral("deskRetentionStatus")) == reason;
 }
@@ -183,9 +201,10 @@ bool checkSamples(const PortalFixture &portal, const QList<Sample> &samples, QSt
             || row.value(QStringLiteral("pinned")).toBool() != sample.pinned
             || row.value(QStringLiteral("owned")).toBool() != sample.owned
             || !row.value(QStringLiteral("available")).toBool()
-            || !source.isLocalFile() || !payload.isLocalFile()
-            || QFileInfo(source.toLocalFile()).canonicalFilePath() != QFileInfo(sample.path).canonicalFilePath()
-            || (sample.owned && (payload == source
+            || !payload.isLocalFile()
+            || (!sample.owned && (!source.isLocalFile() || payload != source
+                || QFileInfo(source.toLocalFile()).canonicalFilePath() != QFileInfo(sample.path).canonicalFilePath()))
+            || (sample.owned && (!source.isEmpty() || payload.toLocalFile() == sample.path
                 || row.value(QStringLiteral("sha256")).toString() != sha256(sample.bytes)))) {
             error = QStringLiteral("Retained row changed: %1 (%2)").arg(sample.id, sample.path);
             return false;
@@ -196,6 +215,15 @@ bool checkSamples(const PortalFixture &portal, const QList<Sample> &samples, QSt
         QByteArray payloadBytes = sourceBytes;
         if (payload != source && !readBytes(payload.toLocalFile(), payloadBytes, error))
             return false;
+        if (sample.owned) {
+            QByteArray serviceBytes;
+            if (!readBytes(portal.store.serviceBlob(sha256(sample.bytes)), serviceBytes, error))
+                return false;
+            if (serviceBytes != sample.bytes) {
+                error = QStringLiteral("Service original changed: %1").arg(sample.id);
+                return false;
+            }
+        }
         if (sourceBytes != sample.bytes || payloadBytes != sample.bytes) {
             error = QStringLiteral("Exact source/original bytes changed: %1 (%2)").arg(sample.id, sample.path);
             return false;
@@ -217,14 +245,16 @@ bool capture(const QString &directory, const QString &stage, const PortalFixture
         QByteArray payloadBytes;
         if (!readBytes(payload.toLocalFile(), payloadBytes, error))
             return false;
-        QByteArray sourceBytes = payloadBytes;
-        if (source != payload && !readBytes(source.toLocalFile(), sourceBytes, error))
+        QByteArray sourceBytes;
+        if (source.isLocalFile() && !readBytes(source.toLocalFile(), sourceBytes, error))
             return false;
         QJsonObject observed = QJsonObject::fromVariantMap(row);
         observed.insert(QStringLiteral("observedPayloadBase64"), QString::fromLatin1(payloadBytes.toBase64()));
         observed.insert(QStringLiteral("observedPayloadSha256"), sha256(payloadBytes));
-        observed.insert(QStringLiteral("observedSourceBase64"), QString::fromLatin1(sourceBytes.toBase64()));
-        observed.insert(QStringLiteral("observedSourceSha256"), sha256(sourceBytes));
+        if (source.isLocalFile()) {
+            observed.insert(QStringLiteral("observedSourceBase64"), QString::fromLatin1(sourceBytes.toBase64()));
+            observed.insert(QStringLiteral("observedSourceSha256"), sha256(sourceBytes));
+        }
         rows.append(observed);
     }
     Disk files;
@@ -303,7 +333,7 @@ void F036Capacity::capacityIsAtomicAndDurable()
     QVERIFY2(writeBytes(lastSlot.path, lastSlot.bytes, error), qPrintable(error));
     QVERIFY2(writeBytes(refused.path, refused.bytes, error), qPrintable(error));
 
-    QVariantList durableRows;
+    QVariantList persistedRows;
     QStringList durableIds;
     Disk durableDisk;
     {
@@ -372,7 +402,9 @@ void F036Capacity::capacityIsAtomicAndDurable()
                  qPrintable(labelText(portal, QStringLiteral("deskRetentionStatus"))));
         QVERIFY(showsCount(portal, capacity - 1));
         QCOMPARE(portal.ids(), ids199);
+        QVERIFY(portal.store.portalReady() && !portal.store.portalBusy());
         QCOMPARE(portal.store.items(), rows199);
+        QVERIFY(!QFileInfo::exists(QDir(storage).filePath(QStringLiteral("desk.json"))));
         QCOMPARE(selection(portal), selected199);
         Disk after;
         QVERIFY2(readDisk(portal.storageDirectory, after, error), qPrintable(error));
@@ -405,6 +437,7 @@ void F036Capacity::capacityIsAtomicAndDurable()
                  qPrintable(labelText(portal, QStringLiteral("deskRetentionStatus"))));
         QVERIFY(showsCount(portal, capacity));
         QCOMPARE(portal.ids(), fullIds);
+        QVERIFY(portal.store.portalReady() && !portal.store.portalBusy());
         QCOMPARE(portal.store.items(), fullRows);
         QCOMPARE(selection(portal), fullSelection);
         QVERIFY2(readDisk(portal.storageDirectory, after, error), qPrintable(error));
@@ -420,6 +453,7 @@ void F036Capacity::capacityIsAtomicAndDurable()
                  qPrintable(labelText(portal, QStringLiteral("deskRetentionStatus"))));
         QVERIFY(showsCount(portal, capacity));
         QCOMPARE(portal.ids(), fullIds);
+        QVERIFY(portal.store.portalReady() && !portal.store.portalBusy());
         QCOMPARE(portal.store.items(), fullRows);
         QCOMPARE(selection(portal), fullSelection);
         QVERIFY2(readDisk(portal.storageDirectory, after, error), qPrintable(error));
@@ -450,9 +484,9 @@ void F036Capacity::capacityIsAtomicAndDurable()
         QVERIFY2(checkSamples(portal, samples, error), qPrintable(error));
         QVERIFY2(readDisk(portal.storageDirectory, after, error), qPrintable(error));
         QCOMPARE(after.keys(), fullDisk.keys());
-        QVERIFY2(originals(after) == originals(fullDisk), "A true duplicate added, evicted or rewrote a blob");
+        QVERIFY2(blobs(after) == blobs(fullDisk), "A true duplicate added, evicted or rewrote a service blob");
         QVERIFY2(capture(evidenceDirectory, QStringLiteral("07-full-duplicate-reused"), portal, offered, error), qPrintable(error));
-        durableRows = portal.store.items();
+        persistedRows = durableRows(portal.store);
         durableIds = portal.ids();
         durableDisk = after;
     }
@@ -463,7 +497,7 @@ void F036Capacity::capacityIsAtomicAndDurable()
         QVERIFY2(reopened.store.error().isEmpty(), qPrintable(reopened.store.error()));
         QTRY_VERIFY_WITH_TIMEOUT(showsCount(reopened, capacity), 2000);
         QCOMPARE(reopened.ids(), durableIds);
-        QCOMPARE(reopened.store.items(), durableRows);
+        QCOMPARE(durableRows(reopened.store), persistedRows);
         QVERIFY2(checkSamples(reopened, samples, error), qPrintable(error));
         const QString pinName = QStringLiteral("deskPin_") + samples.at(0).id;
         QTRY_VERIFY_WITH_TIMEOUT(onScreen(reopened, pinName), 2000);

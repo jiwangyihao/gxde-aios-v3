@@ -14,7 +14,7 @@ ColumnLayout {
     }
     Label {
         Layout.fillWidth: true; wrapMode: Text.WordWrap
-        text: qsTr("将本工作台的待办、暂存记录和已保存原件复制到所选目录下的 desk 文件夹。切换后只写入新目录，旧副本保留；不导入旧程序的数据，不更改 DSH 或系统偏好。")
+        text: qsTr("将本工作台的待办、设置和未修改的旧版暂存备份复制到所选目录下的 desk 文件夹。切换后这些本地数据只写入新目录，旧副本保留。本机 Portal 服务的当前暂存记录和原件不在此目录，不会复制或迁移；不更改 DSH 或系统偏好。")
     }
     RowLayout {
         Layout.fillWidth: true
@@ -29,7 +29,7 @@ ColumnLayout {
         text: qsTr("切换桌面数据目录"); enabled: candidate.text.length > 0
         onClicked: {
             if (page.store.switchDataDirectory(candidate.text)) {
-                result.text = qsTr("目录已启用，后续只写入当前目录。")
+                result.text = qsTr("本地目录已启用，旧版备份已保留；Portal 服务暂存位置不变。")
                 candidate.clear()
             } else result.text = page.store.error
         }

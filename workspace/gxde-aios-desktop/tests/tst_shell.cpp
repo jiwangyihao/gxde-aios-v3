@@ -1,4 +1,5 @@
 #include "AppEnvironment.h"
+#include "PortalServiceFixture.h"
 #include "UiImports.h"
 #include <QApplication>
 #include <QAccessible>
@@ -358,7 +359,11 @@ private slots:
         auto *input=todo->findChild<QQuickItem *>("todoNewText"); QVERIFY(input); input->forceActiveFocus();
         QTest::keyClick(todo,Qt::Key_A); QTest::keyClick(todo,Qt::Key_B); QTest::keyClick(todo,Qt::Key_Return);
         QTRY_COMPARE(app.desk.todos().size(),1); QCOMPARE(app.desk.todos().first().toMap()["text"].toString(),"ab"); capture(todo,"todo"); todo->hide();
-        auto ids=app.desk.addAttachments({QVariantMap{{"text","keep exact text"},{"name","原始文本"},{"mime","text/plain"}}}); QCOMPARE(ids.size(),1);
+        QTemporaryDir portalHome;
+        QVERIFY(portalHome.isValid());
+        PortalTestSession service(portalHome.path()); service.bind(app.desk);
+        const auto ids = PortalTest::stage(app.desk, {QVariantMap{{"text","keep exact text"},{"name","原始文本"},{"mime","text/plain"}}});
+        QCOMPARE(ids.size(), 1);
         click(main,"portalButton"); auto *portal=main->findChild<QQuickWindow *>("portalWindow"); QVERIFY(portal); QTRY_VERIFY(portal->isExposed()); capture(portal,"portal");
         QVERIFY(app.desk.askItems(ids,"Inspect without sending"));
         auto *editor=main->findChild<QQuickItem *>("chatInput"); QVERIFY(editor);

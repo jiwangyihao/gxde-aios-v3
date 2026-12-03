@@ -1,4 +1,5 @@
 #include "desk/DeskDragSource.h"
+#include "PortalServiceFixture.h"
 #include <QDir>
 #include <QDrag>
 #include <QFile>
@@ -14,7 +15,8 @@
 namespace {
 // Observe the production handle at its real dragStarted boundary; no drop target,
 // clipboard, external window or screen capture is involved in this client-side test.
-void capture(DeskStore &store, const QString &id, QPixmap &pixmap) {
+void capture(PortalTestStore &store, const QString &id, QPixmap &pixmap) {
+    QVERIFY(store.prepareAndWait(id));
     QQuickWindow window;
     window.resize(200, 100);
     DeskDragSource handle(window.contentItem());
@@ -94,10 +96,10 @@ private slots:
 
     void selectedBodyChangesButCommonLinesStayIntact() {
         QTemporaryDir dir; QVERIFY(dir.isValid());
-        DeskStore store(dir.path());
+        PortalTestStore store(dir.path());
         const auto first = QStringLiteral("  Field   notes\n山茶  GARDEN\n尾行\tΩ cafe\u0301  \n");
         const auto second = QStringLiteral("  Field   notes\n星火  HARBOR\n尾行\tΩ cafe\u0301  \n");
-        const auto ids = store.addAttachments({QVariantMap{{"text", first}}, QVariantMap{{"text", second}}});
+        const auto ids = store.stageAndWait({QVariantMap{{"text", first}}, QVariantMap{{"text", second}}});
         QCOMPARE(ids.size(), 2);
         QPixmap a, b;
         capture(store, ids[0], a);
@@ -116,12 +118,12 @@ private slots:
 
     void longTextBoundsOnlyTheIcon() {
         QTemporaryDir dir; QVERIFY(dir.isValid());
-        DeskStore store(dir.path());
+        PortalTestStore store(dir.path());
         // A surrogate pair straddles the bounded-prefix boundary; suffixes are payload only.
         const auto prefix = QString(511, u'W') + QStringLiteral("\U0001d11e");
         const auto longText = prefix + QString(20000, u'界') + QStringLiteral("\r\n  完整结尾  ");
         const auto other = prefix + QStringLiteral("完全不同的结尾");
-        const auto ids = store.addAttachments({QVariantMap{{"text", longText}}, QVariantMap{{"text", other}}});
+        const auto ids = store.stageAndWait({QVariantMap{{"text", longText}}, QVariantMap{{"text", other}}});
         QCOMPARE(ids.size(), 2);
         QPixmap a, b;
         capture(store, ids[0], a); capture(store, ids[1], b);
@@ -141,8 +143,8 @@ private slots:
         QTemporaryDir dir; QVERIFY(dir.isValid());
         QFile file(dir.filePath(QStringLiteral("local-only.txt")));
         QVERIFY(file.open(QIODevice::WriteOnly)); QCOMPARE(file.write("file body"), 9); file.close();
-        DeskStore store(dir.filePath(QStringLiteral("desk")));
-        const auto ids = store.addAttachments({QVariantMap{{"url", QUrl::fromLocalFile(file.fileName())}}});
+        PortalTestStore store(dir.filePath(QStringLiteral("desk")));
+        const auto ids = store.stageAndWait({QVariantMap{{"url", QUrl::fromLocalFile(file.fileName())}}});
         QCOMPARE(ids.size(), 1);
         QPixmap icon;
         capture(store, ids.first(), icon);

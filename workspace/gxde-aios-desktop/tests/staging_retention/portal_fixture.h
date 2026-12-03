@@ -1,5 +1,5 @@
 #pragma once
-#include "desk/DeskStore.h"
+#include "../PortalServiceFixture.h"
 #include "extensions/ExtensionHost.h"
 #include "platform/PlatformBridge.h"
 #include <QQmlApplicationEngine>
@@ -9,8 +9,8 @@
 class PortalFixture {
 public:
     explicit PortalFixture(const QString &directory);
-    DeskStore store;
-    const QString storageDirectory; // Exact manifest directory, not the preference root.
+    PortalTestStore store;
+    const QString storageDirectory; // Service-owned index and blobs, never desk.json or delivery views.
     QQuickWindow *window=nullptr;
     QString error;
     bool open();

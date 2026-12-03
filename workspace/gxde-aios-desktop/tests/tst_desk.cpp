@@ -1,6 +1,7 @@
 #include <QtTest>
 
 #include "desk/DeskStore.h"
+#include "PortalServiceFixture.h"
 #include "desk/DeskDragSource.h"
 #include "desk/FactoryFile.h"
 #include "desk/PortalPopupGate.h"
@@ -192,7 +193,7 @@ public:
     bool valid() const { return window && gate; }
     QElapsedTimer clock;
     QList<qint64> shownAt, mappedAt;
-    DeskStore store;
+    PortalTestStore store;
     ExtensionHost extensions;
     PortalBackendFixture backend;
     QQmlEngine engine;
@@ -301,7 +302,7 @@ void DeskTest::portalOpeningPreservesKeyboardFocus()
     QFETCH(bool, supported);
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    DeskStore store(directory.filePath(QStringLiteral("desk")));
+    PortalTestStore store(directory.filePath(QStringLiteral("desk")));
     ExtensionHost extensions(nullptr, nullptr, directory.filePath(QStringLiteral("extensions.ini")));
     PortalBackendFixture backend(supported);
     QQmlEngine engine;
@@ -396,7 +397,7 @@ void DeskTest::portalOpeningPreservesKeyboardFocus()
         emit backend.dragEnded(); QVERIFY(portal->isVisible());
         QTest::mouseClick(portal,Qt::LeftButton,{},pin->mapToScene(pin->boundingRect().center()).toPoint());
         QVERIFY(!portal->property("panelPinned").toBool());
-        QCOMPARE(store.addAttachments({textAttachment(QStringLiteral("keep staged"))}).size(),1);
+        QCOMPARE(store.stageAndWait({textAttachment(QStringLiteral("keep staged"))}).size(),1);
         emit backend.dragEnded(); QVERIFY(portal->isVisible());
     }
     QTest::qWait(30);
@@ -488,8 +489,9 @@ void DeskTest::portalNonemptyDragStaysHidden()
     if (!alreadyStaged)
         emit portal.backend.dragEntered();
     const QByteArray original = originalImage();
-    const auto ids = portal.store.addAttachments({imageAttachment(original)});
+    const auto ids = portal.store.stageAndWait({imageAttachment(original)});
     QCOMPARE(ids.size(), 1);
+    QVERIFY(portal.store.prepareAndWait(ids.first()));
     const auto items = portal.store.items();
     if (alreadyStaged)
         emit portal.backend.dragEntered();
@@ -617,9 +619,10 @@ void DeskTest::portalDisablingPreservesRetainedPanel()
     QUrl savedOriginal;
     if (retention == "staged") {
         original = originalImage();
-        const auto ids = portal.store.addAttachments({imageAttachment(original)});
+        const auto ids = portal.store.stageAndWait({imageAttachment(original)});
         QCOMPARE(ids.size(), 1);
-        QVERIFY(portal.store.setPinned(ids.first(), true));
+        QVERIFY(portal.store.pinAndWait(ids.first(), true));
+        QVERIFY(portal.store.prepareAndWait(ids.first()));
         savedOriginal = portal.store.item(ids.first()).value("url").toUrl();
     } else if (retention == "pin") {
         auto *pin = portal.window->findChild<QQuickItem *>(QStringLiteral("portalPanelPinned"));
@@ -662,18 +665,22 @@ void DeskTest::multitypePersistenceKeepsOriginals()
     QStringList ids;
     QUrl cachedImage;
     {
-        DeskStore store(storage);
-        ids = store.addAttachments({imageAttachment(image),
+        PortalTestStore store(storage);
+        ids = store.stageAndWait({imageAttachment(image),
                                     QVariantMap{{QStringLiteral("url"), QUrl::fromLocalFile(filePath)}},
                                     textAttachment(text)});
         QCOMPARE(ids.size(), 3);
-        QVERIFY(store.setPinned(ids.at(0), true));
-        QVERIFY(store.moveItem(ids.at(1), 0));
+        QVERIFY(store.pinAndWait(ids.at(0), true));
+        QVERIFY(store.moveAndWait(ids.at(1), 0));
+        QVERIFY(store.prepareAndWait(ids.at(0)));
         cachedImage = store.item(ids.at(0)).value(QStringLiteral("url")).toUrl();
         QCOMPARE(readFile(cachedImage.toLocalFile()), image);
     }
-    DeskStore restored(storage);
+    PortalTestStore restored(storage);
     QVERIFY(restored.error().isEmpty());
+    QVERIFY(restored.prepareAndWait(ids.at(0)));
+    QVERIFY(restored.prepareAndWait(ids.at(1)));
+    cachedImage = restored.item(ids.at(0)).value(QStringLiteral("url")).toUrl();
     QCOMPARE(restored.items().size(), 3);
     QCOMPARE(restored.items().at(0).toMap().value(QStringLiteral("id")).toString(), ids.at(1));
     QVERIFY(restored.item(ids.at(0)).value(QStringLiteral("pinned")).toBool());
@@ -701,34 +708,44 @@ void DeskTest::multitypePersistenceKeepsOriginals()
 void DeskTest::duplicateMovesPreserveIdentityAndPin()
 {
     QTemporaryDir directory;
-    DeskStore store(directory.path());
-    const QString first = store.addAttachments({textAttachment(QStringLiteral("原文"))}).first();
-    QVERIFY(store.setPinned(first, true));
-    const QString second = store.addAttachments({textAttachment(QStringLiteral("另一段"))}).first();
+    PortalTestStore store(directory.path());
+    const auto firstIds = store.stageAndWait({textAttachment(QStringLiteral("原文"))});
+    QCOMPARE(firstIds.size(), 1);
+    const QString first = firstIds.first();
+    QVERIFY(store.pinAndWait(first, true));
+    const auto secondIds = store.stageAndWait({textAttachment(QStringLiteral("另一段"))});
+    QCOMPARE(secondIds.size(), 1);
+    const QString second = secondIds.first();
     QCOMPARE(store.items().at(0).toMap().value(QStringLiteral("id")).toString(), second);
-    QCOMPARE(store.addAttachments({textAttachment(QStringLiteral("原文")), textAttachment(QStringLiteral("原文"))}), QStringList{first});
+    QCOMPARE(store.stageAndWait({textAttachment(QStringLiteral("原文")), textAttachment(QStringLiteral("原文"))}), QStringList{first});
     QCOMPARE(store.items().size(), 2);
     QCOMPARE(store.items().at(0).toMap().value(QStringLiteral("id")).toString(), first);
     QVERIFY(store.item(first).value(QStringLiteral("pinned")).toBool());
-    const QString differentWhitespace = store.addAttachments({textAttachment(QStringLiteral(" 原文 "))}).first();
+    const auto whitespaceIds = store.stageAndWait({textAttachment(QStringLiteral(" 原文 "))});
+    QCOMPARE(whitespaceIds.size(), 1);
+    const QString differentWhitespace = whitespaceIds.first();
     QVERIFY(differentWhitespace != first);
 
     const QByteArray bytes = originalImage();
-    const QString image = store.addAttachments({imageAttachment(bytes)}).first();
-    QVERIFY(store.setPinned(image, true));
+    const auto imageIds = store.stageAndWait({imageAttachment(bytes)});
+    QCOMPARE(imageIds.size(), 1);
+    const QString image = imageIds.first();
+    QVERIFY(store.pinAndWait(image, true));
     QVariantMap renamed = imageAttachment(bytes);
     renamed.insert(QStringLiteral("name"), QStringLiteral("改名.png"));
-    QCOMPARE(store.addAttachments({renamed}), QStringList{image});
+    QCOMPARE(store.stageAndWait({renamed}), QStringList{image});
+    QVERIFY(store.prepareAndWait(image));
     const QUrl cached = store.item(image).value(QStringLiteral("url")).toUrl();
-    QCOMPARE(store.addAttachments({QVariantMap{{QStringLiteral("url"), cached}}}), QStringList{image});
+    QCOMPARE(store.stageAndWait({QVariantMap{{QStringLiteral("url"), cached}}}), QStringList{image});
     QVERIFY(store.item(image).value(QStringLiteral("pinned")).toBool());
     QCOMPARE(store.item(image).value(QStringLiteral("name")).toString(), QStringLiteral("原图.png"));
     QCOMPARE(store.items().size(), 4);
 
     QVERIFY(QFile::remove(cached.toLocalFile()));
     QVERIFY(!store.item(image).value(QStringLiteral("available")).toBool());
-    QCOMPARE(store.addAttachments({imageAttachment(bytes)}), QStringList{image});
-    QCOMPARE(readFile(cached.toLocalFile()), bytes);
+    QCOMPARE(store.stageAndWait({imageAttachment(bytes)}), QStringList{image});
+    QVERIFY(store.prepareAndWait(image));
+    QCOMPARE(readFile(store.item(image).value(QStringLiteral("url")).toUrl().toLocalFile()), bytes);
     QVERIFY(store.item(image).value(QStringLiteral("pinned")).toBool());
 
     const QString source = directory.filePath(QStringLiteral("source.png"));
@@ -737,10 +754,10 @@ void DeskTest::duplicateMovesPreserveIdentityAndPin()
     QCOMPARE(file.write(bytes), bytes.size());
     file.close();
     const QUrl sourceUrl = QUrl::fromLocalFile(source);
-    QCOMPARE(store.addAttachments({QVariantMap{{QStringLiteral("url"), sourceUrl}}}), QStringList{image});
-    QCOMPARE(store.item(image).value(QStringLiteral("sourceUrl")).toUrl(), sourceUrl);
-    QCOMPARE(store.item(image).value(QStringLiteral("name")).toString(), QStringLiteral("source.png"));
-    QCOMPARE(store.item(image).value(QStringLiteral("url")).toUrl(), cached);
+    QCOMPARE(store.stageAndWait({QVariantMap{{QStringLiteral("url"), sourceUrl}}}), QStringList{image});
+    QCOMPARE(store.item(image).value(QStringLiteral("name")).toString(), QStringLiteral("原图.png"));
+    QVERIFY(store.prepareAndWait(image));
+    QCOMPARE(readFile(store.item(image).value(QStringLiteral("url")).toUrl().toLocalFile()), bytes);
     QVERIFY(store.item(image).value(QStringLiteral("pinned")).toBool());
 }
 
@@ -774,32 +791,33 @@ void DeskTest::w1FileOriginalSurvivesSourceRemoval()
     QStringList ids;
     QUrl cached;
     {
-        DeskStore store(storage);
-        ids = store.addAttachments({QVariantMap{{QStringLiteral("url"), sourceUrl},
+        PortalTestStore store(storage);
+        ids = store.stageAndWait({QVariantMap{{QStringLiteral("url"), sourceUrl},
                                                 {QStringLiteral("mime"), QStringLiteral("image/jpeg")}},
                                     textAttachment(QString::fromUtf8(textBytes))});
         QCOMPARE(ids.size(), 2);
+        QVERIFY(store.prepareAndWait(ids.first()));
         const QVariantMap entry = store.item(ids.first());
         QVERIFY(entry.value(QStringLiteral("owned")).toBool());
         QCOMPARE(entry.value(QStringLiteral("mime")).toString(), QStringLiteral("image/png"));
         QCOMPARE(entry.value(QStringLiteral("name")).toString(), QStringLiteral("source.png"));
-        QCOMPARE(entry.value(QStringLiteral("sourceUrl")).toUrl(), sourceUrl);
         QCOMPARE(entry.value(QStringLiteral("sha256")).toString(), digest);
         cached = entry.value(QStringLiteral("url")).toUrl();
         QVERIFY(cached != sourceUrl);
-        QVERIFY(QFileInfo(cached.toLocalFile()).fileName().startsWith(digest));
+        QCOMPARE(readFile(store.serviceBlob(digest)), image);
         QCOMPARE(readFile(cached.toLocalFile()), image);
-        QVERIFY(store.setPinned(ids.first(), true));
+        QVERIFY(store.pinAndWait(ids.first(), true));
     }
     QVERIFY(QFile::remove(source));
-    DeskStore restored(storage);
+    PortalTestStore restored(storage);
     QVERIFY(restored.error().isEmpty());
+    QVERIFY(restored.prepareAndWait(ids.first()));
     const QVariantMap entry = restored.item(ids.first());
     QVERIFY(entry.value(QStringLiteral("available")).toBool());
     QVERIFY(entry.value(QStringLiteral("pinned")).toBool());
-    QVERIFY(!entry.value(QStringLiteral("sourceAvailable")).toBool());
-    QCOMPARE(entry.value(QStringLiteral("storageState")).toString(), QStringLiteral("saved-original-source-missing"));
-    QCOMPARE(entry.value(QStringLiteral("sourceUrl")).toUrl(), sourceUrl);
+    QCOMPARE(entry.value(QStringLiteral("storageState")).toString(), QStringLiteral("saved-original"));
+    cached = entry.value(QStringLiteral("url")).toUrl();
+    QVERIFY(cached != sourceUrl);
     QCOMPARE(restored.previewItem(ids.first()).value(QStringLiteral("url")).toUrl(), cached);
     QCOMPARE(restored.previewItem(ids.last()).value(QStringLiteral("text")).toString().toUtf8(), textBytes);
     QSignalSpy drafts(&restored, &DeskStore::askRequested);
@@ -819,8 +837,8 @@ void DeskTest::w1FileOriginalSurvivesSourceRemoval()
     QVERIFY(outgoing);
     QCOMPARE(outgoing->data(QStringLiteral("image/png")), image);
     QCOMPARE(outgoing->urls(), QList<QUrl>{cached});
-    QVERIFY(!restored.completeDrag(offer.token, DeskStore::DragDelivery::ConfirmedExternal));
-    QVERIFY(restored.removeMissing());
+    QVERIFY(!restored.dragAndWait(offer.token, DeskStore::DragDelivery::ConfirmedExternal));
+    QVERIFY(!restored.cleanAndWait());
     QCOMPARE(restored.items().size(), 2);
 }
 
@@ -831,36 +849,42 @@ void DeskTest::reusedImagePathKeepsBothOriginals()
     QTemporaryDir directory;
     const QString source = directory.filePath(QStringLiteral("reused.png"));
     QVERIFY(QFile::copy(fixture, source));
-    DeskStore store(directory.filePath(QStringLiteral("desk")));
+    PortalTestStore store(directory.filePath(QStringLiteral("desk")));
     const QVariantMap attachment{{QStringLiteral("url"), QUrl::fromLocalFile(source)}};
-    const QStringList firstIds = store.addAttachments({attachment});
+    const QStringList firstIds = store.stageAndWait({attachment});
     QCOMPARE(firstIds.size(), 1);
     const QString first = firstIds.first();
-    QVERIFY(store.setPinned(first, true));
+    QVERIFY(store.pinAndWait(first, true));
+    QVERIFY(store.prepareAndWait(first));
     const QUrl cachedFirst = store.item(first).value(QStringLiteral("url")).toUrl();
     const QByteArray replacement = originalImage();
     QFile changed(source);
     QVERIFY(changed.open(QIODevice::WriteOnly | QIODevice::Truncate));
     QCOMPARE(changed.write(replacement), replacement.size());
     changed.close();
-    const QStringList nextIds = store.addAttachments({attachment});
+    const QStringList nextIds = store.stageAndWait({attachment});
     QCOMPARE(nextIds.size(), 1);
+    QVERIFY(store.prepareAndWait(nextIds.first()));
     QVERIFY(nextIds.first() != first);
     QCOMPARE(store.items().size(), 2);
     QCOMPARE(readFile(cachedFirst.toLocalFile()), readFile(fixture));
     QCOMPARE(readFile(store.item(nextIds.first()).value(QStringLiteral("url")).toUrl().toLocalFile()), replacement);
     QVERIFY(store.item(first).value(QStringLiteral("pinned")).toBool());
-    DeskStore restored(directory.filePath(QStringLiteral("desk")));
+    PortalTestStore restored(directory.filePath(QStringLiteral("desk")));
     QCOMPARE(restored.items().size(), 2);
-    QCOMPARE(restored.item(first).value(QStringLiteral("url")).toUrl(), cachedFirst);
+    QVERIFY(restored.prepareAndWait(first));
+    QVERIFY(restored.prepareAndWait(nextIds.first()));
+    QCOMPARE(readFile(restored.item(first).value(QStringLiteral("url")).toUrl().toLocalFile()), readFile(fixture));
+    QCOMPARE(readFile(restored.item(nextIds.first()).value(QStringLiteral("url")).toUrl().toLocalFile()), replacement);
+    QVERIFY(restored.item(first).value(QStringLiteral("pinned")).toBool());
 }
 
 void DeskTest::unavailableOriginalKeepsRecord_data()
 {
     QTest::addColumn<QString>("damage");
     QTest::newRow("same-size-corruption") << QStringLiteral("corrupt");
-    QTest::newRow("deleted-cache") << QStringLiteral("missing");
-    QTest::newRow("unreadable-cache-directory") << QStringLiteral("directory");
+    QTest::newRow("deleted-original") << QStringLiteral("missing");
+    QTest::newRow("unreadable-original-directory") << QStringLiteral("directory");
 }
 
 void DeskTest::unavailableOriginalKeepsRecord()
@@ -871,30 +895,39 @@ void DeskTest::unavailableOriginalKeepsRecord()
     const QByteArray original = readFile(fixture);
     QTemporaryDir directory;
     const QString storage = directory.filePath(QStringLiteral("desk"));
-    DeskStore store(storage);
+    PortalTestStore store(storage);
     const QVariantMap incoming{{QStringLiteral("url"), QUrl::fromLocalFile(fixture)}};
-    const QStringList ids = store.addAttachments({incoming, textAttachment(QStringLiteral("保留草稿原文"))});
+    const QStringList ids = store.stageAndWait({incoming, textAttachment(QStringLiteral("保留草稿原文"))});
     QCOMPARE(ids.size(), 2);
     const QString id = ids.first();
+    QVERIFY(store.prepareAndWait(id));
     const QString cached = store.item(id).value(QStringLiteral("url")).toUrl().toLocalFile();
-    const QByteArray manifest = readFile(QDir(storage).filePath(QStringLiteral("desk.json")));
+    const QString stored = store.serviceBlob(store.item(id).value(QStringLiteral("sha256")).toString());
+    const QByteArray manifest = readFile(store.serviceManifest());
+    QVERIFY(!manifest.isEmpty());
     auto offer = store.beginDrag(id);
     const auto &outgoing = offer.mime;
     QVERIFY(outgoing);
-    QVERIFY(QFile::remove(cached));
-    if (damage == QStringLiteral("corrupt")) {
-        QFile file(cached);
-        QVERIFY(file.open(QIODevice::WriteOnly));
-        QByteArray changed = original;
-        changed[changed.size() - 1] ^= 1;
-        QCOMPARE(file.write(changed), changed.size());
-        QVERIFY(file.flush());
-        // Make the changed-file fingerprint deterministic even within one clock tick.
-        QVERIFY(file.setFileTime(QFileInfo(cached).lastModified().addSecs(1), QFileDevice::FileModificationTime));
-    } else if (damage == QStringLiteral("directory")) {
-        QVERIFY(QDir().mkpath(cached));
+    // Damage both the receiver's disposable view and the authoritative original.
+    // Neither an in-flight MIME offer nor a new client may fall back to the source.
+    for (const QString &path : {cached, stored}) {
+        QVERIFY(QFile::remove(path));
+        if (damage == QStringLiteral("corrupt")) {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QByteArray changed = original;
+            changed[changed.size() - 1] ^= 1;
+            QCOMPARE(file.write(changed), changed.size());
+            QVERIFY(file.flush());
+            // Make the changed-file fingerprint deterministic within one clock tick.
+            QVERIFY(file.setFileTime(QFileInfo(path).lastModified().addSecs(1), QFileDevice::FileModificationTime));
+        } else if (damage == QStringLiteral("directory")) {
+            QVERIFY(QDir().mkpath(path));
+        }
     }
-    store.refreshAvailability();
+    store.refreshAndWait();
+    QTRY_VERIFY(store.portalReady() && !store.portalBusy());
+    QVERIFY(!store.prepareAndWait(id));
     QVERIFY(!store.item(id).value(QStringLiteral("available")).toBool());
     QVERIFY(!store.item(id).value(QStringLiteral("availabilityError")).toString().isEmpty());
     QVERIFY(store.item(id).value(QStringLiteral("owned")).toBool());
@@ -905,33 +938,47 @@ void DeskTest::unavailableOriginalKeepsRecord()
     QCOMPARE(drafts.size(), 0);
     QVERIFY(store.createMimeData(id) == nullptr);
     QVERIFY(!store.completeDrag(offer.token, DeskStore::DragDelivery::ConfirmedExternal));
-    QVERIFY(store.removeMissing());
+    QVERIFY(!store.cleanAndWait());
     QCOMPARE(store.items().size(), 2);
-    QCOMPARE(readFile(QDir(storage).filePath(QStringLiteral("desk.json"))), manifest);
-    DeskStore restored(storage);
+    QCOMPARE(readFile(store.serviceManifest()), manifest);
+    PortalTestStore restored(storage);
     QVERIFY(!restored.item(id).value(QStringLiteral("available")).toBool());
     QVERIFY(!restored.askItems(ids));
     QCOMPARE(restored.items().size(), 2);
-    if (damage == QStringLiteral("directory")) {
-        QVERIFY(restored.addAttachments({incoming}).isEmpty());
+    if (damage != QStringLiteral("missing")) {
+        QSignalSpy accepted(&restored, &DeskStore::attachmentsStaged);
+        QSignalSpy denied(&restored, &DeskStore::attachmentsStageFailed);
+        QVERIFY(restored.stageAndWait({incoming}).isEmpty());
+        QCOMPARE(accepted.size(), 0);
+        QCOMPARE(denied.size(), 1);
+        QCOMPARE(readFile(restored.serviceManifest()), manifest);
+        restored.refreshAndWait();
+        QTRY_VERIFY(restored.portalReady() && !restored.portalBusy());
         QCOMPARE(restored.items().size(), 2);
-        QVERIFY(QDir().rmdir(cached));
+        // Remove the fault injected above; failed staging must not claim to repair it.
+        if (damage == QStringLiteral("directory"))
+            QVERIFY(QDir().rmdir(stored));
+        else
+            QVERIFY(QFile::remove(stored));
     }
-    QCOMPARE(restored.addAttachments({incoming}), QStringList{id});
+    QCOMPARE(restored.stageAndWait({incoming}), QStringList{id});
+    QVERIFY(restored.prepareAndWait(id));
     QVERIFY(restored.item(id).value(QStringLiteral("available")).toBool());
-    QCOMPARE(readFile(cached), original);
+    QCOMPARE(readFile(restored.item(id).value(QStringLiteral("url")).toUrl().toLocalFile()), original);
+    QCOMPARE(readFile(restored.serviceBlob(restored.item(id).value(QStringLiteral("sha256")).toString())), original);
     QVERIFY(restored.askItems(ids));
 }
 
 void DeskTest::invalidAndOversizedImagesKeepState()
 {
     QTemporaryDir directory;
-    DeskStore store(directory.filePath(QStringLiteral("desk")));
-    const QStringList ids = store.addAttachments({textAttachment(QStringLiteral("必须保留"))});
+    PortalTestStore store(directory.filePath(QStringLiteral("desk")));
+    const QStringList ids = store.stageAndWait({textAttachment(QStringLiteral("必须保留"))});
     QCOMPARE(ids.size(), 1);
-    const QByteArray manifest = readFile(directory.filePath(QStringLiteral("desk/desk.json")));
+    const QByteArray manifest = readFile(store.serviceManifest());
+    QVERIFY(!manifest.isEmpty());
     QSignalSpy failures(&store, &DeskStore::operationFailed);
-    QVERIFY(store.addAttachments({imageAttachment(QByteArray("not an image"))}).isEmpty());
+    QVERIFY(store.stageAndWait({imageAttachment(QByteArray("not an image"))}).isEmpty());
     const QString fixture = QFINDTESTDATA("../../contracts/attachments/source.png");
     QVERIFY(!fixture.isEmpty());
     const QString source = directory.filePath(QStringLiteral("too-large.png"));
@@ -964,10 +1011,10 @@ void DeskTest::invalidAndOversizedImagesKeepState()
     QVERIFY(AttachmentDrop::collect(mime, dropError).isEmpty());
     QVERIFY(dropError.contains(QStringLiteral("20 MiB")));
     QCOMPARE(mime.imageRetrievals, 0);
-    QVERIFY(store.addAttachments({QVariantMap{{QStringLiteral("url"), QUrl::fromLocalFile(source)}}}).isEmpty());
+    QVERIFY(store.stageAndWait({QVariantMap{{QStringLiteral("url"), QUrl::fromLocalFile(source)}}}).isEmpty());
     QVERIFY(store.error().contains(QStringLiteral("20 MiB")));
     QCOMPARE(failures.size(), 2);
-    QCOMPARE(readFile(directory.filePath(QStringLiteral("desk/desk.json"))), manifest);
+    QCOMPARE(readFile(store.serviceManifest()), manifest);
     QCOMPARE(store.items().size(), 1);
     QCOMPARE(store.item(ids.first()).value(QStringLiteral("text")).toString(), QStringLiteral("必须保留"));
 }
@@ -975,14 +1022,15 @@ void DeskTest::invalidAndOversizedImagesKeepState()
 void DeskTest::portalPreviewPreservesSelection()
 {
     QTemporaryDir directory;
-    DeskStore store(directory.filePath(QStringLiteral("desk")));
+    PortalTestStore store(directory.filePath(QStringLiteral("desk")));
     const QString fixture = QFINDTESTDATA("../../contracts/attachments/source.png");
     const QString textPath = QFINDTESTDATA("../../contracts/attachments/text.txt");
     QVERIFY(!fixture.isEmpty() && !textPath.isEmpty());
     const QString text = QString::fromUtf8(readFile(textPath));
-    const QStringList ids = store.addAttachments({QVariantMap{{QStringLiteral("url"), QUrl::fromLocalFile(fixture)}},
+    const QStringList ids = store.stageAndWait({QVariantMap{{QStringLiteral("url"), QUrl::fromLocalFile(fixture)}},
                                                 textAttachment(text)});
     QCOMPARE(ids.size(), 2);
+    QVERIFY(store.prepareAndWait(ids.first()));
     ExtensionHost extensions(nullptr, nullptr, directory.filePath(QStringLiteral("extensions.ini")));
     PortalBackendFixture backend(false);
     QQmlEngine engine;
@@ -1000,6 +1048,7 @@ void DeskTest::portalPreviewPreservesSelection()
     QVERIFY(portal);
     QVERIFY(QMetaObject::invokeMethod(portal, "openManual"));
     QVERIFY(QTest::qWaitForWindowExposed(portal));
+    QTRY_VERIFY(store.portalReady() && !store.portalBusy());
     QVERIFY(QMetaObject::invokeMethod(portal, "selectOnly", Q_ARG(QVariant, ids.first())));
     QVERIFY(QMetaObject::invokeMethod(portal, "toggleSelection", Q_ARG(QVariant, ids.last())));
     const auto selection = [portal] {
@@ -1061,8 +1110,8 @@ void DeskTest::nativeDropsOverExistingList()
     QFETCH(bool, fileUrl);
     QFETCH(bool, encodedImage);
     QTemporaryDir directory;
-    DeskStore store(directory.filePath(QStringLiteral("desk")));
-    const QStringList original = store.addAttachments({textAttachment(QStringLiteral("列表中的现有内容"))});
+    PortalTestStore store(directory.filePath(QStringLiteral("desk")));
+    const QStringList original = store.stageAndWait({textAttachment(QStringLiteral("列表中的现有内容"))});
     QCOMPARE(original.size(), 1);
     ExtensionHost extensions(nullptr, nullptr, directory.filePath(QStringLiteral("extensions.ini")));
     PortalBackendFixture backend(false);
@@ -1081,6 +1130,7 @@ void DeskTest::nativeDropsOverExistingList()
     QVERIFY(portal);
     QVERIFY(QMetaObject::invokeMethod(portal, "openManual"));
     QVERIFY(QTest::qWaitForWindowExposed(portal));
+    QTRY_VERIFY(store.portalReady() && !store.portalBusy());
     QQuickItem *tile = nullptr;
     QTRY_VERIFY((tile = findVisualItem(portal->contentItem(), QStringLiteral("deskItem_") + original.first())));
     QTRY_VERIFY(tile->isVisible() && tile->width() > 0 && tile->height() > 0);
@@ -1097,6 +1147,7 @@ void DeskTest::nativeDropsOverExistingList()
         mime.setData(QStringLiteral("image/png"), image);
     mime.setText(text);
     QSignalSpy drafts(&store, &DeskStore::askRequested);
+    QSignalSpy staged(&store, &DeskStore::attachmentsStaged);
     QDragEnterEvent enter(position, Qt::CopyAction | Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
     QCoreApplication::sendEvent(portal, &enter);
     QVERIFY(enter.isAccepted());
@@ -1107,7 +1158,10 @@ void DeskTest::nativeDropsOverExistingList()
     QCoreApplication::sendEvent(portal, &drop);
     QVERIFY(drop.isAccepted());
     QCOMPARE(drop.dropAction(), Qt::CopyAction);
-    QCOMPARE(store.items().size(), 3);
+    QTRY_COMPARE(staged.size(), 1);
+    QTRY_COMPARE(store.items().size(), 3);
+    const QString importedId = store.items().at(0).toMap().value(QStringLiteral("id")).toString();
+    QVERIFY(store.prepareAndWait(importedId));
     const QVariantMap imported = store.items().at(0).toMap();
     QCOMPARE(imported.value(QStringLiteral("mime")).toString(), QStringLiteral("image/png"));
     QCOMPARE(imported.value(QStringLiteral("name")).toString(), fileUrl ? QStringLiteral("source.png") : QStringLiteral("image.png"));
@@ -1122,17 +1176,20 @@ void DeskTest::nativeDropsOverExistingList()
 void DeskTest::invalidBatchAndFailedWritesDoNotLoseState()
 {
     QTemporaryDir directory;
-    DeskStore store(directory.filePath(QStringLiteral("state")));
-    const QString id = store.addAttachments({textAttachment(QStringLiteral("不能丢失的内容"))}).first();
-    const QByteArray before = readFile(directory.filePath(QStringLiteral("state/desk.json")));
+    PortalTestStore store(directory.filePath(QStringLiteral("state")));
+    const auto ids = store.stageAndWait({textAttachment(QStringLiteral("不能丢失的内容"))});
+    QCOMPARE(ids.size(), 1);
+    const QString id = ids.first();
+    const QByteArray before = readFile(store.serviceManifest());
+    QVERIFY(!before.isEmpty());
     const QVariantMap missing{{QStringLiteral("url"), QUrl::fromLocalFile(directory.filePath(QStringLiteral("missing.txt")))}};
-    QVERIFY(store.addAttachments({textAttachment(QStringLiteral("不应部分提交")), missing}).isEmpty());
+    QVERIFY(store.stageAndWait({textAttachment(QStringLiteral("不应部分提交")), missing}).isEmpty());
     QCOMPARE(store.items().size(), 1);
     QCOMPARE(store.items().first().toMap().value(QStringLiteral("id")).toString(), id);
-    QCOMPARE(readFile(directory.filePath(QStringLiteral("state/desk.json"))), before);
-    QVERIFY(store.addAttachments({QVariantMap{{QStringLiteral("text"), QStringLiteral("双重来源")},
+    QCOMPARE(readFile(store.serviceManifest()), before);
+    QVERIFY(store.stageAndWait({QVariantMap{{QStringLiteral("text"), QStringLiteral("双重来源")},
                                              {QStringLiteral("data"), QByteArray("invalid")}}}).isEmpty());
-    QCOMPARE(readFile(directory.filePath(QStringLiteral("state/desk.json"))), before);
+    QCOMPARE(readFile(store.serviceManifest()), before);
 
     const QString blockedPath = directory.filePath(QStringLiteral("not-a-directory"));
     QFile blocked(blockedPath);
@@ -1140,7 +1197,7 @@ void DeskTest::invalidBatchAndFailedWritesDoNotLoseState()
     blocked.write("preserve");
     blocked.close();
     DeskStore unwritable(blockedPath);
-    QVERIFY(unwritable.addAttachments({textAttachment(QStringLiteral("不能假装已保存"))}).isEmpty());
+    QVERIFY(!unwritable.addAttachments({textAttachment(QStringLiteral("不能假装已保存"))}));
     QVERIFY(unwritable.addTodo(QStringLiteral("不能假装已保存")).isEmpty());
     QVERIFY(unwritable.items().isEmpty());
     QVERIFY(unwritable.todos().isEmpty());
@@ -1159,7 +1216,7 @@ void DeskTest::unreadableManifestIsNotOverwritten()
     file.close();
     DeskStore store(directory.path());
     QVERIFY(!store.error().isEmpty());
-    QVERIFY(store.addAttachments({textAttachment(QStringLiteral("new"))}).isEmpty());
+    QVERIFY(!store.addAttachments({textAttachment(QStringLiteral("new"))}));
     QVERIFY(store.addTodo(QStringLiteral("new")).isEmpty());
     store.setTodoOnTop(false);
     QCOMPARE(readFile(path), broken);
@@ -1188,26 +1245,26 @@ void DeskTest::dragCompletion()
     QFETCH(bool, readPayload);
     QFETCH(bool, consumed);
     QTemporaryDir directory;
-    DeskStore store(directory.path());
+    PortalTestStore store(directory.path());
     const QString text = QStringLiteral("原文\n不能丢失");
-    const auto ids = store.addAttachments({textAttachment(text), textAttachment(QStringLiteral("对照项"))});
+    const auto ids = store.stageAndWait({textAttachment(text), textAttachment(QStringLiteral("对照项"))});
     QCOMPARE(ids.size(), 2);
     const auto id = ids.first();
-    QVERIFY(store.setPinned(id, pinned));
+    QVERIFY(store.pinAndWait(id, pinned));
     auto offer = store.beginDrag(id);
     QVERIFY(offer.mime);
     if (readPayload)
         QCOMPARE(offer.mime->data(QStringLiteral("text/plain")), text.toUtf8());
     QSignalSpy notices(&store, &DeskStore::notice);
     const auto outcome = DeskStore::DragDelivery(delivery);
-    QCOMPARE(store.completeDrag(offer.token, outcome), consumed);
+    QCOMPARE(store.dragAndWait(offer.token, outcome), consumed);
     if (outcome == DeskStore::DragDelivery::Unconfirmed || outcome == DeskStore::DragDelivery::NotDelivered) {
         QCOMPARE(notices.size(), 1);
         const auto message = notices.first().first().toString();
         QVERIFY(message.contains(outcome == DeskStore::DragDelivery::Unconfirmed ? QStringLiteral("交付未确认") : QStringLiteral("取消或未被接收")));
     }
     QCOMPARE(store.item(id).isEmpty(), consumed);
-    DeskStore restored(directory.path());
+    PortalTestStore restored(directory.path());
     QCOMPARE(restored.item(id).isEmpty(), consumed);
     QCOMPARE(restored.item(ids.last()).value("text").toString(), QStringLiteral("对照项"));
     if (!consumed)
@@ -1218,22 +1275,22 @@ void DeskTest::expiredDragCannotConsumeAnotherAttempt()
 {
     using Delivery = DeskStore::DragDelivery;
     QTemporaryDir dir;
-    DeskStore store(dir.path());
-    const auto ids = store.addAttachments({textAttachment("selected"), textAttachment("guard")});
+    PortalTestStore store(dir.path());
+    const auto ids = store.stageAndWait({textAttachment("selected"), textAttachment("guard")});
     QCOMPARE(ids.size(), 2);
     auto first = store.beginDrag(ids.first());
     auto second = store.beginDrag(ids.first());
     QVERIFY(first.mime && second.mime);
-    QVERIFY(!store.reorderDrop(first.token, 1));
-    QVERIFY(!store.completeDrag(first.token, Delivery::ConfirmedExternal));
-    QVERIFY(!store.completeDrag(second.token, Delivery::Unconfirmed));
+    QVERIFY(!store.reorderAndWait(first.token, 1));
+    QVERIFY(!store.dragAndWait(first.token, Delivery::ConfirmedExternal));
+    QVERIFY(!store.dragAndWait(second.token, Delivery::Unconfirmed));
     auto other = store.beginDrag(ids.last());
     QVERIFY(other.mime);
-    QVERIFY(!store.completeDrag(second.token, Delivery::ConfirmedExternal));
+    QVERIFY(!store.dragAndWait(second.token, Delivery::ConfirmedExternal));
     QCOMPARE(store.items().size(), 2);
-    QVERIFY(!store.completeDrag(other.token, Delivery::NotDelivered));
-    QVERIFY(!store.completeDrag(other.token, Delivery::ConfirmedExternal));
-    DeskStore cold(dir.path());
+    QVERIFY(!store.dragAndWait(other.token, Delivery::NotDelivered));
+    QVERIFY(!store.dragAndWait(other.token, Delivery::ConfirmedExternal));
+    PortalTestStore cold(dir.path());
     QCOMPARE(cold.item(ids.first()).value("text").toString(), QStringLiteral("selected"));
     QCOMPARE(cold.item(ids.last()).value("text").toString(), QStringLiteral("guard"));
 }
@@ -1242,38 +1299,39 @@ void DeskTest::renewedItemSurvivesDragCompletion()
 {
     using Delivery = DeskStore::DragDelivery;
     QTemporaryDir dir;
-    DeskStore store(dir.path());
+    PortalTestStore store(dir.path());
     const auto original = textAttachment(QStringLiteral("留在这里"));
-    const auto ids = store.addAttachments({original});
+    const auto ids = store.stageAndWait({original});
     QCOMPARE(ids.size(), 1);
     const QString id = ids.first();
     auto first = store.beginDrag(id);
     QVERIFY(first.mime);
-    QCOMPARE(store.addAttachments({original}), ids);
-    QVERIFY(!store.completeDrag(first.token, Delivery::ConfirmedExternal));
+    QCOMPARE(store.stageAndWait({original}), ids);
+    QVERIFY(!store.dragAndWait(first.token, Delivery::ConfirmedExternal));
     auto second = store.beginDrag(id);
     QVERIFY(second.mime);
-    QVERIFY(store.setPinned(id, true));
-    QVERIFY(store.setPinned(id, false));
-    QVERIFY(!store.completeDrag(second.token, Delivery::ConfirmedExternal));
-    DeskStore cold(dir.path());
+    QVERIFY(store.pinAndWait(id, true));
+    QVERIFY(store.pinAndWait(id, false));
+    QVERIFY(!store.dragAndWait(second.token, Delivery::ConfirmedExternal));
+    PortalTestStore cold(dir.path());
     QCOMPARE(cold.item(id).value("text").toString(), original.value("text").toString());
 }
 
 void DeskTest::internalReorderDoesNotConsume()
 {
     QTemporaryDir directory;
-    DeskStore store(directory.path());
-    const QStringList ids = store.addAttachments({textAttachment(QStringLiteral("first")), textAttachment(QStringLiteral("second"))});
+    PortalTestStore store(directory.path());
+    const QStringList ids = store.stageAndWait({textAttachment(QStringLiteral("first")), textAttachment(QStringLiteral("second"))});
+    QCOMPARE(ids.size(), 2);
     auto offer = store.beginDrag(ids.first());
     QVERIFY(offer.mime);
     const QString marker = QString::fromUtf8(offer.mime->data(DeskStore::dragMimeType()));
-    QVERIFY(store.reorderDrop(marker, 1));
-    QVERIFY(!store.completeDrag(offer.token, DeskStore::DragDelivery::ConfirmedExternal));
+    QVERIFY(store.reorderAndWait(marker, 1));
+    QVERIFY(!store.dragAndWait(offer.token, DeskStore::DragDelivery::ConfirmedExternal));
     QCOMPARE(store.items().size(), 2);
     QCOMPARE(store.items().at(1).toMap().value(QStringLiteral("id")).toString(), ids.at(0));
-    QVERIFY(!store.reorderDrop(QStringLiteral("foreign/") + ids.at(0), 0));
-    DeskStore restored(directory.path());
+    QVERIFY(!store.reorderAndWait(QStringLiteral("foreign/") + ids.at(0), 0));
+    PortalTestStore restored(directory.path());
     QVERIFY(restored.internalItemId(marker).isEmpty());
     QCOMPARE(restored.items().at(1).toMap().value(QStringLiteral("id")).toString(), ids.at(0));
 }
@@ -1281,9 +1339,12 @@ void DeskTest::internalReorderDoesNotConsume()
 void DeskTest::deliveredOriginalRemainsReadable()
 {
     QTemporaryDir directory;
-    DeskStore store(directory.path());
+    PortalTestStore store(directory.path());
     const QByteArray image = originalImage();
-    const QString id = store.addAttachments({imageAttachment(image)}).first();
+    const auto ids = store.stageAndWait({imageAttachment(image)});
+    QCOMPARE(ids.size(), 1);
+    const QString id = ids.first();
+    QVERIFY(store.prepareAndWait(id));
     auto offer = store.beginDrag(id);
     const auto &mime = offer.mime;
     QVERIFY(mime);
@@ -1294,11 +1355,11 @@ void DeskTest::deliveredOriginalRemainsReadable()
     QCOMPARE(decoded.size(), QSize(3, 2));
     QCOMPARE(decoded.pixelColor(1, 1), QColor(240, 5, 77, 190));
     const QUrl receiverUrl = mime->urls().first();
-    QVERIFY(store.completeDrag(offer.token, DeskStore::DragDelivery::ConfirmedExternal));
+    QVERIFY(store.dragAndWait(offer.token, DeskStore::DragDelivery::ConfirmedExternal));
     QVERIFY(store.item(id).isEmpty());
     QCOMPARE(readFile(receiverUrl.toLocalFile()), image);
     // Some receivers read the file URI only after their drop handler has returned.
-    DeskStore restored(directory.path());
+    PortalTestStore restored(directory.path());
     QVERIFY(restored.items().isEmpty());
     QCOMPARE(readFile(receiverUrl.toLocalFile()), image);
     QCOMPARE(mime->data(QStringLiteral("image/png")), image);
@@ -1315,41 +1376,48 @@ void DeskTest::missingFilesRemainVisibleAndPinned()
     const QString state = directory.filePath(QStringLiteral("state"));
     QString id;
     {
-        DeskStore store(state);
-        id = store.addAttachments({QVariantMap{{QStringLiteral("url"), QUrl::fromLocalFile(path)}}}).first();
-        QVERIFY(store.setPinned(id, true));
+        PortalTestStore store(state);
+        const auto ids = store.stageAndWait({QVariantMap{{QStringLiteral("url"), QUrl::fromLocalFile(path)}}});
+        QCOMPARE(ids.size(), 1);
+        id = ids.first();
+        QVERIFY(store.pinAndWait(id, true));
     }
     QVERIFY(QFile::remove(path));
-    DeskStore restored(state);
+    PortalTestStore restored(state);
     QCOMPARE(restored.items().size(), 1);
     QVERIFY(!restored.item(id).value(QStringLiteral("available")).toBool());
-    QVERIFY(restored.removeMissing());
+    QVERIFY(!restored.cleanAndWait());
     QCOMPARE(restored.items().size(), 1);
     QSignalSpy drafts(&restored, &DeskStore::askRequested);
     QVERIFY(!restored.askItems({id}));
     QCOMPARE(drafts.size(), 0);
     QVERIFY(restored.createMimeData(id) == nullptr);
-    QVERIFY(restored.setPinned(id, false));
-    QVERIFY(restored.removeMissing());
+    QVERIFY(restored.pinAndWait(id, false));
+    QVERIFY(restored.cleanAndWait());
     QVERIFY(restored.items().isEmpty());
 }
 
 void DeskTest::factoryDraftsAreLosslessAndAtomic()
 {
     QTemporaryDir directory;
-    DeskStore store(directory.path());
+    PortalTestStore store(directory.path());
     QSignalSpy drafts(&store, &DeskStore::askRequested);
     const QByteArray image = originalImage();
     const QString text = QStringLiteral("完整原文\n第二行");
     QVERIFY(store.applyToAttachments(QStringLiteral("ask"), {imageAttachment(image), textAttachment(text)}));
-    QCOMPARE(drafts.size(), 1);
+    QTRY_COMPARE(drafts.size(), 1);
+    QVERIFY(PortalTest::idle(store));
     QCOMPARE(drafts.first().at(0).toString(), text);
     QCOMPARE(readFile(drafts.first().at(1).toList().first().toMap().value(QStringLiteral("url")).toUrl().toLocalFile()), image);
     drafts.clear();
-    const QString textId = store.addAttachments({textAttachment(text)}).first();
+    const auto textIds = store.stageAndWait({textAttachment(text)});
+    QCOMPARE(textIds.size(), 1);
+    const QString textId = textIds.first();
     QVERIFY(!store.applyToAttachments(QStringLiteral("ocr"), {textAttachment(text)}));
     QCOMPARE(drafts.size(), 0);
-    const QString nextId = store.addAttachments({textAttachment(QStringLiteral("另一份材料"))}).first();
+    const auto nextIds = store.stageAndWait({textAttachment(QStringLiteral("另一份材料"))});
+    QCOMPARE(nextIds.size(), 1);
+    const QString nextId = nextIds.first();
     QVERIFY(store.runActions({textId, nextId}, QStringLiteral("summarize")));
     QCOMPARE(drafts.size(), 1);
     const QString prompt = drafts.first().at(0).toString();
@@ -1366,10 +1434,12 @@ void DeskTest::factoryDraftsAreLosslessAndAtomic()
 void DeskTest::localActionsPreserveSource()
 {
     QTemporaryDir directory;
-    DeskStore store(directory.path());
+    PortalTestStore store(directory.path());
     const QString source = QStringLiteral("  文本 (https://example.com/path_(one)).\nhttps://example.com/path_(one)，"
                                           "联系 a%local+tag@example.org；[http://[::1]]. 'www.example.org/Path' www.；http://。  ");
-    const QString id = store.addAttachments({textAttachment(source)}).first();
+    const auto ids = store.stageAndWait({textAttachment(source)});
+    QCOMPARE(ids.size(), 1);
+    const QString id = ids.first();
     QSignalSpy results(&store, &DeskStore::textResult);
     QSignalSpy external(&store, &DeskStore::openExternalRequested);
     QVERIFY(store.runAction(id, QStringLiteral("extract_links")));
@@ -1382,13 +1452,16 @@ void DeskTest::localActionsPreserveSource()
     QVERIFY(store.runAction(id, QStringLiteral("todo")));
     QCOMPARE(store.todos().first().toMap().value(QStringLiteral("text")).toString(), source.trimmed());
     const QUrl url(QStringLiteral("https://example.com/%E4%B8%AD?x=1"));
-    const QString linkId = store.addAttachments({textAttachment(url.toString(QUrl::FullyEncoded))}).first();
+    const auto linkIds = store.stageAndWait({textAttachment(url.toString(QUrl::FullyEncoded))});
+    QCOMPARE(linkIds.size(), 1);
+    const QString linkId = linkIds.first();
     QCOMPARE(store.item(linkId).value(QStringLiteral("kind")).toString(), QStringLiteral("link"));
     QVERIFY(store.runAction(linkId, QStringLiteral("open")));
     QCOMPARE(external.size(), 1);
     QCOMPARE(external.first().first().toUrl(), url);
     QVERIFY(!store.openConfirmedLocalItem(linkId));
     std::unique_ptr<QMimeData> linkMime(store.createMimeData(linkId));
+    QVERIFY(linkMime);
     QVERIFY(!linkMime->hasFormat(DeskStore::dragMimeType()));
     QCOMPARE(linkMime->urls(), QList<QUrl>{url});
 }
@@ -1399,11 +1472,13 @@ void DeskTest::emptyBinaryOriginalRoundTrips()
     const QVariantMap empty{{QStringLiteral("data"), QByteArray()},
                             {QStringLiteral("mime"), QStringLiteral("application/octet-stream")},
                             {QStringLiteral("name"), QStringLiteral("empty.bin")}};
-    DeskStore store(directory.path());
-    const QStringList ids = store.addAttachments({empty});
+    PortalTestStore store(directory.path());
+    const QStringList ids = store.stageAndWait({empty});
     QCOMPARE(ids.size(), 1);
+    QVERIFY(store.prepareAndWait(ids.first()));
     QVERIFY(QFileInfo::exists(store.item(ids.first()).value(QStringLiteral("url")).toUrl().toLocalFile()));
-    DeskStore restored(directory.path());
+    PortalTestStore restored(directory.path());
+    QVERIFY(restored.prepareAndWait(ids.first()));
     QSignalSpy drafts(&restored, &DeskStore::askRequested);
     QVERIFY(!restored.askItems(ids)); // A factory action, not an explicit chat attachment selection.
     QVERIFY(drafts.isEmpty());
@@ -1427,9 +1502,10 @@ void DeskTest::unknownFactoryActionsStayLocal()
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const QVariantMap file{{"name", "report.pdf"}, {"mime", mime}, {"data", QByteArray::fromHex("040006")}};
-    DeskStore store(directory.path());
-    const auto ids = store.addAttachments({file, textAttachment(QStringLiteral("普通草稿"))});
+    PortalTestStore store(directory.path());
+    const auto ids = store.stageAndWait({file, textAttachment(QStringLiteral("普通草稿"))});
     QCOMPARE(ids.size(), 2);
+    QVERIFY(store.prepareAndWait(ids.first()));
     auto actions = store.actionsFor(ids.first());
     QStringList allowed;
     for (const auto &action : actions) {
@@ -1549,19 +1625,25 @@ void DeskTest::todosAndWindowStatePersist()
 void DeskTest::capacityNeverEvictsExistingContent()
 {
     QTemporaryDir directory;
-    DeskStore store(directory.path());
+    PortalTestStore store(directory.path());
     QVariantList attachments;
     for (int i = 0; i < store.maximumItems(); ++i)
         attachments.append(textAttachment(QStringLiteral("original-%1").arg(i)));
-    const QStringList ids = store.addAttachments(attachments);
+    const QStringList ids = store.stageAndWait(attachments);
     QCOMPARE(ids.size(), store.maximumItems());
-    QVERIFY(store.setPinned(ids.first(), true));
+    QVERIFY(store.pinAndWait(ids.first(), true));
     const QVariantList before = store.items();
-    QVERIFY(store.addAttachments({textAttachment(QStringLiteral("one too many"))}).isEmpty());
+    QSignalSpy staged(&store, &DeskStore::attachmentsStaged);
+    QSignalSpy failed(&store, &DeskStore::attachmentsStageFailed);
+    QVERIFY(store.stageAndWait({textAttachment(QStringLiteral("one too many"))}).isEmpty());
+    QCOMPARE(staged.size(), 0);
+    QCOMPARE(failed.size(), 1);
+    store.refreshAndWait();
+    QTRY_VERIFY(store.portalReady() && !store.portalBusy());
     QCOMPARE(store.items(), before);
-    QCOMPARE(store.addAttachments({attachments.last()}), QStringList{ids.last()});
+    QCOMPARE(store.stageAndWait({attachments.last()}), QStringList{ids.last()});
     QVERIFY(store.item(ids.first()).value(QStringLiteral("pinned")).toBool());
-    DeskStore restored(directory.path());
+    PortalTestStore restored(directory.path());
     QCOMPARE(restored.items().size(), store.maximumItems());
     QVERIFY(!restored.item(ids.first()).isEmpty());
 }

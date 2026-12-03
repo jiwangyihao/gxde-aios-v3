@@ -118,6 +118,7 @@ Rectangle {
                 implicitHeight: 24
                 font.pixelSize: 11
                 Accessible.name: (tile.entry.pinned ? "取消固定 " : "固定 ") + tile.entry.name
+                enabled: tile.store.portalReady && !tile.store.portalBusy
                 onClicked: tile.store.setPinned(tile.entry.id, !tile.entry.pinned)
             }
             ToolButton {
@@ -146,7 +147,7 @@ Rectangle {
                 id: dragSource
                 objectName: "deskDrag_" + tile.entry.id
                 anchors.fill: parent
-                enabled: tile.entry.available
+                enabled: tile.entry.available || tile.entry.fetchable
                 store: tile.store
                 itemId: tile.entry.id
                 Accessible.name: "拖出原始内容 " + tile.entry.name
@@ -160,7 +161,8 @@ Rectangle {
         anchors.fill: parent
         keys: ["application/x-gxde-desk-item"]
         onEntered: drag => {
-            drag.accepted = tile.store.internalItemId(drag.getDataAsString("application/x-gxde-desk-item")) !== ""
+            drag.accepted = tile.store.portalReady && !tile.store.portalBusy
+                && tile.store.internalItemId(drag.getDataAsString("application/x-gxde-desk-item")) !== ""
         }
         onDropped: drop => {
             const moved = tile.store.reorderDrop(drop.getDataAsString("application/x-gxde-desk-item"), tile.itemIndex)

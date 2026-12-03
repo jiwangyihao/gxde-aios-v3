@@ -15,6 +15,9 @@ ApplicationWindow {
     property var selectedIds: []
     readonly property string currentId: selectedIds.length ? selectedIds[selectedIds.length - 1] : ""
     property string noticeText: ""
+    property int submissionSerial: 0
+    readonly property string requestPrefix: Date.now().toString() + "-" + Math.random().toString(16).slice(2)
+    property string previewRequestId: ""
     property bool automaticOpening: false
     readonly property PortalPopupGate autoPopup: PortalPopupGate {
         onPopupDue: {
@@ -32,8 +35,8 @@ ApplicationWindow {
         const revision = store.items
         return store.actionsFor(currentId)
     }
-    readonly property bool selectionAllowsModel: store.items.every(item => selectedIds.indexOf(item.id) < 0
-            || (item.available && !item.inspectOnly && item.kind !== "folder"))
+    readonly property bool selectionAllowsModel: store.portalReady && store.items.every(item => selectedIds.indexOf(item.id) < 0
+            || ((item.available || item.fetchable) && !item.inspectOnly && item.kind !== "folder"))
     signal askRequested(string text, var attachments)
     signal openExternalRequested(url url)
     signal todoRequested()
@@ -136,23 +139,25 @@ ApplicationWindow {
         selectedIds = next
     }
     function stage(items) {
-        const ids = store.addAttachments(items)
-        if (ids.length > 0)
-            selectedIds = Array.from(ids)
-        return ids.length > 0
+        return store.addAttachments(items)
     }
     function itemPosition(id) {
         return store.items.findIndex(item => item.id === id)
     }
     function preview(id) {
+        previewRequestId = id
         const entry = store.previewItem(id)
-        if (entry.id)
+        if (entry.id) {
+            previewRequestId = ""
             previewDialog.openFor(entry)
+        }
     }
 
     onVisibleChanged: {
-        if (!visible)
+        if (!visible) {
+            previewRequestId = ""
             windowGrid.cancelNavigation()
+        }
     }
 
     onClosing: close => {
@@ -172,7 +177,8 @@ ApplicationWindow {
             if (!portal.autoPopup.endDrag()) return
             // A transient drag overlay must not cover the source or the next chat drop.
             // Manual windows, panel pins and staged items have their own lifetimes.
-            if (portal.automaticOpening && portal.visible && !portal.panelPinned && !portal.store.hasStagedItems)
+            if (portal.automaticOpening && portal.visible && !portal.panelPinned
+                && !portal.store.hasStagedItems && !portal.store.portalBusy)
                 portal.hidePanel()
         }
     }
@@ -181,6 +187,39 @@ ApplicationWindow {
         function onItemsChanged() {
             const ids = portal.store.items.map(item => item.id)
             portal.selectedIds = portal.selectedIds.filter(id => ids.indexOf(id) >= 0)
+            if (!portal.store.portalReady || ids.indexOf(localOpenConfirm.itemId) < 0)
+                localOpenConfirm.reject()
+        }
+        function onAttachmentsStaged(ids, requestToken) {
+            if (requestToken === textDialog.requestToken && requestToken !== "") {
+                textDialog.requestToken = ""
+                portal.selectedIds = Array.from(ids)
+                if (inputText.text === textDialog.submittedText) {
+                    inputText.clear()
+                    textDialog.close()
+                }
+            } else if (requestToken === resultDialog.requestToken && requestToken !== "") {
+                resultDialog.requestToken = ""
+                portal.selectedIds = Array.from(ids)
+                if (resultText.text === resultDialog.submittedText) resultDialog.close()
+            } else if (requestToken === "") {
+                portal.selectedIds = Array.from(ids)
+            }
+        }
+        function onAttachmentsStageFailed(requestToken, message) {
+            if (requestToken !== "" && requestToken === textDialog.requestToken) {
+                textDialog.requestToken = ""
+                textDialog.saveError = "暂存服务未确认，本次未保存。" + message
+            }
+            if (requestToken !== "" && requestToken === resultDialog.requestToken) {
+                resultDialog.requestToken = ""
+                resultDialog.saveError = "暂存服务未确认，本次未保存。" + message
+            }
+        }
+        function onPreviewReady(entry) {
+            if (portal.previewRequestId !== entry.id) return
+            portal.previewRequestId = ""
+            previewDialog.openFor(entry)
         }
         function onNotice(message) { portal.showMessage(message) }
         function onOperationFailed(message) { portal.showMessage(message) }
@@ -291,7 +330,7 @@ ApplicationWindow {
                                 MenuItem { text: "反选"; onTriggered: portal.selectedIds = portal.store.items.filter(item => portal.selectedIds.indexOf(item.id) < 0).map(item => item.id) }
                                 MenuItem { text: "取消选择"; onTriggered: portal.selectedIds = [] }
                                 MenuSeparator {}
-                                MenuItem { objectName: "deskCleanMissing"; text: "清理失效引用（保留固定项与已保存原件）"; onTriggered: portal.store.removeMissing() }
+                                MenuItem { objectName: "deskCleanMissing"; text: "清理失效引用（保留固定项与已保存原件）"; enabled: portal.store.portalReady && !portal.store.portalBusy; onTriggered: portal.store.removeMissing() }
                             }
                         }
                     }
@@ -314,7 +353,7 @@ ApplicationWindow {
                             ignoredFormat: "application/x-gxde-desk-item"
                             Accessible.role: Accessible.Pane
                             Accessible.name: "暂存区放置区"
-                            Accessible.description: "图片原件与完整文本仅保存在本机；不会上传或发送。"
+                            Accessible.description: "完整内容提交给已认证的本机暂存服务；服务确认后才保存，不发送给模型。"
                             dropHandler: items => portal.stage(items) || portal.store.error || false
                             onRejected: reason => portal.showMessage(reason)
                         }
@@ -372,7 +411,7 @@ ApplicationWindow {
                         }
                         Button {
                             text: "移除"
-                            enabled: portal.selectedIds.length > 0
+                            enabled: portal.selectedIds.length > 0 && portal.store.portalReady && !portal.store.portalBusy
                             Accessible.description: "仅移除暂存记录，不删除磁盘上的原始文件。"
                             onClicked: portal.store.removeItems(portal.selectedIds)
                         }
@@ -506,19 +545,20 @@ ApplicationWindow {
         MenuSeparator {}
         MenuItem {
             text: portal.currentItem.pinned ? "取消固定" : "固定，拖出后保留"
+            enabled: portal.store.portalReady && !portal.store.portalBusy
             onTriggered: portal.store.setPinned(portal.currentId, !portal.currentItem.pinned)
         }
         MenuItem {
             text: "上移"
-            enabled: portal.itemPosition(portal.currentId) > 0
+            enabled: portal.store.portalReady && !portal.store.portalBusy && portal.itemPosition(portal.currentId) > 0
             onTriggered: portal.store.moveItem(portal.currentId, portal.itemPosition(portal.currentId) - 1)
         }
         MenuItem {
             text: "下移"
-            enabled: portal.itemPosition(portal.currentId) >= 0 && portal.itemPosition(portal.currentId) < portal.store.items.length - 1
+            enabled: portal.store.portalReady && !portal.store.portalBusy && portal.itemPosition(portal.currentId) >= 0 && portal.itemPosition(portal.currentId) < portal.store.items.length - 1
             onTriggered: portal.store.moveItem(portal.currentId, portal.itemPosition(portal.currentId) + 1)
         }
-        MenuItem { text: "移除暂存记录"; onTriggered: portal.store.removeItems([portal.currentId]) }
+        MenuItem { text: "移除暂存记录"; enabled: portal.store.portalReady && !portal.store.portalBusy; onTriggered: portal.store.removeItems([portal.currentId]) }
     }
 
     Dialog {
@@ -557,33 +597,47 @@ ApplicationWindow {
 
     Dialog {
         id: textDialog
+        property string requestToken: ""
+        property string submittedText: ""
+        property string saveError: ""
         title: "添加文本或链接"
         anchors.centerIn: parent
         width: Math.min(520, portal.width - 48)
         modal: true
         onOpened: inputText.forceActiveFocus()
-        contentItem: ScrollView {
-            implicitHeight: 210
-            TextArea {
-                id: inputText
-                objectName: "deskNewText"
-                placeholderText: "输入内容，只保存在本机；不会自动发送给模型。"
-                wrapMode: TextEdit.Wrap
-                selectByMouse: true
-                Accessible.name: "待暂存文本"
+        contentItem: ColumnLayout {
+            ScrollView {
+                Layout.fillWidth: true
+                implicitHeight: 210
+                TextArea {
+                    id: inputText
+                    objectName: "deskNewText"
+                    placeholderText: "输入内容，由本机暂存服务确认保存；不会自动发送给模型。"
+                    wrapMode: TextEdit.Wrap
+                    selectByMouse: true
+                    readOnly: textDialog.requestToken !== ""
+                    Accessible.name: "待暂存文本"
+                }
+            }
+            Label {
+                objectName: "deskTextSaveError"
+                Layout.fillWidth: true
+                visible: textDialog.saveError.length > 0
+                text: textDialog.saveError
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                Accessible.role: Accessible.AlertMessage
             }
         }
         footer: DialogButtonBox {
             Button {
                 text: "保存"
-                enabled: inputText.text.length > 0
+                enabled: inputText.text.length > 0 && textDialog.requestToken === "" && !portal.store.portalBusy
                 onClicked: {
-                    const ids = portal.store.addAttachments([{ name: "", mime: "text/plain", text: inputText.text }])
-                    if (ids.length) {
-                        portal.selectOnly(ids[0])
-                        inputText.clear()
-                        textDialog.close()
-                    }
+                    textDialog.saveError = ""
+                    textDialog.submittedText = inputText.text
+                    textDialog.requestToken = portal.requestPrefix + ":text:" + (++portal.submissionSerial)
+                    portal.store.addAttachments([{ name: "", mime: "text/plain", text: inputText.text }], textDialog.requestToken)
                 }
             }
             Button {
@@ -592,25 +646,40 @@ ApplicationWindow {
             }
             Button { text: "取消"; onClicked: textDialog.close() }
         }
+        onClosed: requestToken = "" // A late acknowledgment must not consume a reopened draft.
     }
 
     Dialog {
         id: resultDialog
+        property string requestToken: ""
+        property string submittedText: ""
+        property string saveError: ""
         anchors.centerIn: parent
         width: Math.min(580, portal.width - 48)
         modal: true
-        contentItem: ScrollView {
-            implicitHeight: 290
-            TextArea {
-                id: resultText
-                readOnly: true
-                selectByMouse: true
-                selectByKeyboard: true
-                persistentSelection: true
-                wrapMode: TextEdit.Wrap
-                textFormat: TextEdit.PlainText
-                Accessible.name: "本地处理结果"
-                placeholderText: "没有匹配的内容；原文已保留。"
+        contentItem: ColumnLayout {
+            ScrollView {
+                Layout.fillWidth: true
+                implicitHeight: 290
+                TextArea {
+                    id: resultText
+                    readOnly: true
+                    selectByMouse: true
+                    selectByKeyboard: true
+                    persistentSelection: true
+                    wrapMode: TextEdit.Wrap
+                    textFormat: TextEdit.PlainText
+                    Accessible.name: "本地处理结果"
+                    placeholderText: "没有匹配的内容；原文已保留。"
+                }
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: resultDialog.saveError.length > 0
+                text: resultDialog.saveError
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                Accessible.role: Accessible.AlertMessage
             }
         }
         footer: DialogButtonBox {
@@ -626,16 +695,16 @@ ApplicationWindow {
             }
             Button {
                 text: "保存到暂存区"
-                enabled: resultText.text.length > 0
+                enabled: resultText.text.length > 0 && resultDialog.requestToken === "" && !portal.store.portalBusy
                 onClicked: {
-                    const ids = portal.store.addAttachments([{ text: resultText.text }])
-                    if (ids.length) {
-                        portal.selectOnly(ids[0])
-                        resultDialog.close()
-                    }
+                    resultDialog.saveError = ""
+                    resultDialog.submittedText = resultText.text
+                    resultDialog.requestToken = portal.requestPrefix + ":result:" + (++portal.submissionSerial)
+                    portal.store.addAttachments([{ text: resultText.text }], resultDialog.requestToken)
                 }
             }
             Button { text: "关闭"; onClicked: resultDialog.close() }
         }
+        onClosed: requestToken = ""
     }
 }

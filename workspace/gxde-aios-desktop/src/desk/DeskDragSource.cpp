@@ -110,7 +110,7 @@ void DeskDragSource::mousePressEvent(QMouseEvent *event)
 
 void DeskDragSource::mouseMoveEvent(QMouseEvent *event)
 {
-    if (!m_pressed || m_dragging) {
+    if (!m_pressed || m_dragging || m_preparing) {
         event->ignore();
         return;
     }
@@ -139,6 +139,23 @@ void DeskDragSource::mouseUngrabEvent()
 }
 
 void DeskDragSource::startNativeDrag()
+{
+    if (!m_store || !window() || m_preparing) return;
+    m_preparing = true;
+    const auto id = m_itemId;
+    QPointer<DeskDragSource> alive(this);
+    m_store->prepareItem(id, [alive, id](bool ok) {
+        if (!alive) return;
+        alive->m_preparing = false;
+        if (!ok || alive->m_itemId != id || !(QGuiApplication::mouseButtons() & Qt::LeftButton)) {
+            alive->setKeepMouseGrab(false);
+            return;
+        }
+        alive->executeNativeDrag();
+    });
+}
+
+void DeskDragSource::executeNativeDrag()
 {
     QPointer<DeskStore> store = m_store;
     QPointer<DeskDragSource> alive(this);
