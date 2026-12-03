@@ -2,13 +2,19 @@
 
 #include "ChatEngine.h"
 #include "net/DshTransport.h"
+#include "ManagedHostRuntime.h"
 
 #include <QByteArrayView>
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QScopedValueRollback>
 #include <QStandardPaths>
+#include <QSysInfo>
 #include <QUrl>
 #include <algorithm>
 #include <utility>
@@ -30,6 +36,32 @@ bool scriptFile(const QFileInfo &file)
     return file.isFile() && file.isReadable()
         && (suffix == "js" || suffix == "mjs" || suffix == "cjs");
 }
+
+#if GXDE_DSH_MANAGED_RUNTIME
+// Both lexical traversal and symlink escapes are rejected. Only existing files
+// within this installation's runtime may be selected by its manifest.
+QString managedFile(const QDir &root, const QJsonValue &value)
+{
+    if (!value.isString()) return {};
+    const auto relative = value.toString();
+    if (relative.isEmpty() || QDir::isAbsolutePath(relative) || relative.contains(u'\\')
+        || relative.contains(QChar::Null) || relative.split(u'/').contains(QStringLiteral(".."))) return {};
+    const QFileInfo file(root.filePath(relative));
+    const auto canonical = file.canonicalFilePath();
+    if (!file.isFile() || !file.isReadable()
+        || !canonical.startsWith(root.path() + u'/')) return {};
+    return canonical;
+}
+
+QString nodeArchitecture()
+{
+    const auto architecture = QSysInfo::buildCpuArchitecture();
+    if (architecture == QStringLiteral("x86_64")) return QStringLiteral("x64");
+    if (architecture == QStringLiteral("aarch64")) return QStringLiteral("arm64");
+    if (architecture == QStringLiteral("i386")) return QStringLiteral("ia32");
+    return architecture;
+}
+#endif
 
 // The shipped web profile prints exactly this root URL. Requiring the explicit
 // numeric bind address avoids DNS, proxy roots, URL normalization and ambiguity.
@@ -164,6 +196,18 @@ bool OwnedEngine::canStop() const
     return m_process && m_phase != Phase::Stopping && m_phase != Phase::Idle;
 }
 
+bool OwnedEngine::browserUseSupported() const
+{
+    return GXDE_DSH_MANAGED_RUNTIME;
+}
+
+void OwnedEngine::setBrowserUseEnabled(bool enabled)
+{
+    if (!canStart() || !browserUseSupported() || m_browserUseEnabled == enabled) return;
+    m_browserUseEnabled = enabled;
+    emit changed();
+}
+
 void OwnedEngine::setStatus(QString status)
 {
     m_status = std::move(status);
@@ -179,12 +223,63 @@ QString OwnedEngine::runningStatus() const
 #endif
 }
 
-bool OwnedEngine::prepareLaunch()
+bool OwnedEngine::prepareLaunch(bool restarting)
 {
-    // Deployment may pin a bundled Node + JS entry. Neither value is a command
-    // line; there is deliberately no shell or arbitrary-arguments API.
-    m_environment = QProcessEnvironment::systemEnvironment();
-    m_workingDirectory = QDir::currentPath();
+    // A deliberate restart keeps the launch environment and explicit feature
+    // choice. Neither this API nor the manifest accepts a shell command line.
+    if (!restarting) {
+        m_environment = QProcessEnvironment::systemEnvironment();
+        m_workingDirectory = QDir::currentPath();
+        m_launchBrowserUse = browserUseSupported() && m_browserUseEnabled;
+    }
+#if GXDE_DSH_MANAGED_RUNTIME
+    const QFileInfo runtime(QDir(QCoreApplication::applicationDirPath()).filePath(
+        QStringLiteral(GXDE_DSH_RUNTIME_RELATIVE_DIR)));
+    const auto rootPath = runtime.canonicalFilePath();
+    if (!runtime.isDir() || rootPath.isEmpty()) {
+        setStatus(tr("本安装的受管运行时缺失；请修复桌面安装。不会使用 PATH 或 GXDE_DSH_NODE/CLI 中的其他引擎。"));
+        return false;
+    }
+    const QDir root(rootPath);
+    const auto manifestPath = managedFile(root, QStringLiteral("gxde-host-runtime.json"));
+    QFile manifest(manifestPath);
+    if (manifestPath.isEmpty() || !manifest.open(QIODevice::ReadOnly)) {
+        setStatus(tr("本安装的受管运行时清单缺失或路径越界；请修复桌面安装，不会改用其他引擎。"));
+        return false;
+    }
+    const auto document = QJsonDocument::fromJson(manifest.readAll());
+    const auto metadata = document.object();
+    if (!document.isObject() || metadata.value("schemaVersion").toDouble(-1) != 1
+        || metadata.value("platform") != QStringLiteral("linux")
+        || metadata.value("arch") != nodeArchitecture()) {
+        setStatus(tr("本安装的受管运行时清单无效或不适用于此桌面；不会改用其他引擎。"));
+        return false;
+    }
+    const auto node = managedFile(root, metadata.value("node"));
+    const auto cli = managedFile(root, metadata.value("entry"));
+    if (node.isEmpty() || !QFileInfo(node).isExecutable() || !scriptFile(QFileInfo(cli))) {
+        setStatus(tr("本安装的受管运行时缺少可执行 Node 或 JavaScript 入口，或其路径越界；不会改用其他引擎。"));
+        return false;
+    }
+    const auto browserValue = metadata.value("browserExecutable");
+    if (!browserValue.isNull()) {
+        const auto browser = managedFile(root, browserValue);
+        if (browser.isEmpty() || !QFileInfo(browser).isExecutable()) {
+            setStatus(tr("本安装的受管运行时浏览器文件缺失、不可执行或路径越界；不会改用个人浏览器。"));
+            return false;
+        }
+    } else if (m_launchBrowserUse) {
+        setStatus(tr("本安装未包含隔离浏览器运行时，无法启用浏览器工具。请安装完整运行时，或取消本次浏览器选择后启动。"));
+        return false;
+    }
+    m_node = node;
+    m_cli = cli;
+    // Legacy deployment overrides and Node module injection must not redirect
+    // a managed installation to a different host or source dependency tree.
+    for (const auto *name : {"GXDE_DSH_NODE", "GXDE_DSH_CLI", "NODE_PATH", "NODE_OPTIONS"})
+        m_environment.remove(QString::fromLatin1(name));
+#else
+    if (restarting) return true;
     QString node = m_environment.value(QStringLiteral("GXDE_DSH_NODE"));
     QString cli = m_environment.value(QStringLiteral("GXDE_DSH_CLI"));
     if (m_environment.contains(QStringLiteral("GXDE_DSH_NODE"))
@@ -216,6 +311,7 @@ bool OwnedEngine::prepareLaunch()
     }
     m_node = nodeFile.absoluteFilePath();
     m_cli = cliFile.absoluteFilePath();
+#endif
     m_environment.insert(QStringLiteral("NO_COLOR"), QStringLiteral("1"));
     return true;
 }
@@ -245,9 +341,11 @@ void OwnedEngine::launch()
     process->setProcessEnvironment(m_environment);
     process->setWorkingDirectory(m_workingDirectory);
     process->setProgram(m_node);
-    process->setArguments({m_cli, QStringLiteral("web"), QStringLiteral("--no-open"),
-                           QStringLiteral("--host"), QStringLiteral("127.0.0.1"),
-                           QStringLiteral("--port"), QStringLiteral("0")});
+    QStringList arguments{m_cli, QStringLiteral("web"), QStringLiteral("--no-open"),
+                          QStringLiteral("--host"), QStringLiteral("127.0.0.1"),
+                          QStringLiteral("--port"), QStringLiteral("0")};
+    if (m_launchBrowserUse) arguments.append(QStringLiteral("--browser-use"));
+    process->setArguments(arguments);
     process->setStandardInputFile(QProcess::nullDevice());
     process->setStandardErrorFile(QProcess::nullDevice());
     process->setProcessChannelMode(QProcess::SeparateChannels);
@@ -272,7 +370,7 @@ void OwnedEngine::launch()
             fail(tr("本机引擎的私有进程通道失败，已取消连接；未转发子进程输出。"));
         }
     });
-    m_status = tr("正在启动本机引擎（仅回环地址、临时端口；不打开浏览器）…");
+    m_status = tr("正在启动本机引擎（仅回环地址、临时端口；不自动打开网页界面）…");
     m_startup.start(StartupTimeout);
     process->start(QIODevice::ReadOnly);
     if (m_process == process) emit changed();
@@ -479,9 +577,16 @@ void OwnedEngine::finish(QProcess *process, quint64 generation, int code, QProce
     process->deleteLater();
     m_phase = Phase::Idle;
     if (wantedRestart && m_restartPending && m_allowConnect && clean && m_transport && m_engine) {
-        // The previous QProcess has reported exit. Reuse this launch snapshot,
-        // not current environment, a cached URL, or any previous prompt/tool.
-        launch();
+        // Recheck this installation's files after shutdown, but keep the chosen
+        // flags/environment. Never turn missing managed dependencies into a
+        // different host, a cached URL, or a replayed prompt/tool operation.
+        if (prepareLaunch(true)) {
+            launch();
+        } else {
+            m_restartPending = false;
+            m_allowConnect = false;
+            m_restoreSession.clear();
+        }
         return;
     }
     m_restartPending = false;

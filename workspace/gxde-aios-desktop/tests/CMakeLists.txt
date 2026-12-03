@@ -30,6 +30,17 @@ set_tests_properties(${native_tests} qml shell preference_migration PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_QUICK_CONTROLS_STYLE=Fusion" TIMEOUT 60)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_executable(tst_owned_engine tst_owned_engine.cpp)
+    target_link_libraries(tst_owned_engine PRIVATE gxde_desktop_core Qt6::Test)
+    target_include_directories(tst_owned_engine PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/..")
+    if(GXDE_DSH_MANAGED_RUNTIME)
+        target_compile_definitions(tst_owned_engine PRIVATE GXDE_OWNED_TEST_BINDIR="${CMAKE_INSTALL_BINDIR}")
+    else()
+        target_compile_definitions(tst_owned_engine PRIVATE GXDE_OWNED_TEST_BINDIR="bin")
+    endif()
+    add_test(NAME owned_engine COMMAND tst_owned_engine)
+    set_tests_properties(owned_engine PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
+
     find_program(GXDE_PREFERENCE_PYTHON NAMES python3 HINTS /usr/bin REQUIRED)
     add_test(NAME proxy_settings_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/f142/settings_x11.py" --app $<TARGET_FILE:gxde-aios-desktop>
@@ -235,11 +246,15 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GXDE_TEST_DSH_NODE)
             set_tests_properties(approval_notification_${scenario}_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 150)
         endforeach()
     endif()
-    add_test(NAME owned_engine_restart_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
-        "${CMAKE_CURRENT_SOURCE_DIR}/owned_restart_x11.py" --app $<TARGET_FILE:gxde-aios-desktop>
-        --node "${GXDE_TEST_DSH_NODE}" --cli "${GXDE_TEST_DSH_ENTRY}"
-        --artifacts "${CMAKE_BINARY_DIR}/artifacts/owned-engine-restart")
-    set_tests_properties(owned_engine_restart_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 160)
+    # This source/developer witness deliberately uses legacy Node/CLI overrides.
+    # Managed builds instead require their own installed runtime, even in tests.
+    if(NOT GXDE_DSH_MANAGED_RUNTIME)
+        add_test(NAME owned_engine_restart_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/owned_restart_x11.py" --app $<TARGET_FILE:gxde-aios-desktop>
+            --node "${GXDE_TEST_DSH_NODE}" --cli "${GXDE_TEST_DSH_ENTRY}"
+            --artifacts "${CMAKE_BINARY_DIR}/artifacts/owned-engine-restart")
+        set_tests_properties(owned_engine_restart_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 160)
+    endif()
     add_test(NAME chat_capacity_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/context_capacity_x11.py" --app $<TARGET_FILE:gxde-aios-desktop>
         --node "${GXDE_TEST_DSH_NODE}" --artifacts "${CMAKE_BINARY_DIR}/artifacts/chat-capacity")

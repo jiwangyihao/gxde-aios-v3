@@ -1,0 +1,217 @@
+#!/usr/bin/env node
+import { execFile } from 'node:child_process';
+import { constants } from 'node:fs';
+import { access, chmod, copyFile, cp, lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rename, rm, symlink, unlink, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parseArgs, promisify } from 'node:util';
+import { installedRuntime, managedBrowserConfig, runtimeManifestName } from './runtime-manifest.mjs';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const run = promisify(execFile);
+const selectedWorkspaces = new Set(['@gxde-aios/plugin-kit', 'gxde-plugin-workspace', 'gxde-plugin-portal', 'gxde-plugin-todo']);
+const hostScripts = ['start-host.mjs', 'local-profile.mjs', 'runtime-manifest.mjs'];
+const json = async path => JSON.parse(await readFile(path, 'utf8'));
+const inside = (root, path) => {
+  const value = relative(root, path);
+  return value === '' || (value !== '..' && !value.startsWith('..' + sep) && !isAbsolute(value));
+};
+
+/** Never clear or replace a populated directory, including through a symlink. */
+export async function requireEmptyOutput(path) {
+  let stat;
+  try { stat = await lstat(path); }
+  catch (error) { if (error.code === 'ENOENT') return; throw error; }
+  if (!stat.isDirectory() || stat.isSymbolicLink() || (await readdir(path)).length !== 0) {
+    throw new Error('--output must be a new or empty directory, not a symlink; nothing was replaced');
+  }
+}
+
+async function walkLinks(directory, visit, publicPermissions = false) {
+  if (publicPermissions) await chmod(directory, 0o755);
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    const path = join(directory, entry.name);
+    if (entry.isSymbolicLink()) await visit(path);
+    else if (entry.isDirectory()) await walkLinks(path, visit, publicPermissions);
+    else if (publicPermissions) await chmod(path, (await lstat(path)).mode & 0o111 ? 0o755 : 0o644);
+  }
+}
+
+async function finishLinks(directory, discarded = [], publicPermissions = false) {
+  await walkLinks(directory, async path => {
+    const target = await readlink(path);
+    const resolved = resolve(dirname(path), target);
+    if (discarded.some(workspace => inside(workspace, resolved))) {
+      await unlink(path);
+      return;
+    }
+    const actual = await realpath(path);
+    if (!inside(directory, actual)) throw new Error(`Runtime link leaves the payload: ${relative(directory, path)}`);
+    if (isAbsolute(target)) {
+      await unlink(path);
+      await symlink(relative(dirname(path), actual), path);
+    }
+  }, publicPermissions);
+}
+
+async function localRuntimeFiles(directory, manifest) {
+  const files = new Set(['dist']);
+  if (manifest.dsh?.bundle?.patch) files.add(manifest.dsh.bundle.patch);
+  for (const path of typeof manifest.bin === 'string' ? [manifest.bin] : Object.values(manifest.bin ?? {})) files.add(path);
+  for (const name of await readdir(directory)) if (/^(licen[cs]e|copying|notice)([.-]|$)/i.test(name)) files.add(name);
+  // Check compiled entry points before paying for an install. Bun-only TypeScript exports are not shipped.
+  const entries = new Set(manifest.main ? [manifest.main] : []);
+  function exports(value) {
+    if (typeof value === 'string') entries.add(value);
+    else if (value && typeof value === 'object') {
+      for (const [condition, entry] of Object.entries(value)) if (condition !== 'types' && condition !== 'bun') exports(entry);
+    }
+  }
+  exports(manifest.exports);
+  for (const path of [...files, ...entries]) {
+    const absolute = resolve(directory, path);
+    if (!inside(directory, absolute)) throw new Error(`Package file leaves ${manifest.name}: ${path}`);
+    try { await access(absolute, constants.R_OK); }
+    catch (cause) { throw new Error(`Missing runtime file ${manifest.name}/${path}; build the selected packages first`, { cause }); }
+  }
+  return files;
+}
+
+async function copyBrowser(staging, cache, versions, node) {
+  const ownedCache = await realpath(resolve(cache));
+  const require = createRequire(join(staging, 'package.json'));
+  const core = dirname(require.resolve('playwright-core/package.json'));
+  const descriptor = (await json(join(core, 'browsers.json'))).browsers.find(browser => browser.name === 'chromium');
+  if (!descriptor?.revision || !descriptor.browserVersion) throw new Error('Pinned Playwright does not describe its Chromium runtime');
+  // Let the installed, pinned official API select its native browser path; never discover a user browser.
+  const { stdout } = await run(node, ['--input-type=module', '--eval',
+    'import { chromium } from "playwright"; process.stdout.write(chromium.executablePath());'], {
+    cwd: staging, env: { PLAYWRIGHT_BROWSERS_PATH: ownedCache },
+  });
+  const executable = stdout.trim();
+  const browserDirectory = join(ownedCache, `chromium-${descriptor.revision}`);
+  const actualBrowserDirectory = await realpath(browserDirectory);
+  if (!inside(ownedCache, actualBrowserDirectory) || !inside(actualBrowserDirectory, await realpath(executable))) {
+    throw new Error('--browser-cache must contain the pinned official Chromium inside its own cache directory');
+  }
+  await walkLinks(browserDirectory, async path => {
+    if (!inside(actualBrowserDirectory, await realpath(path))) throw new Error(`Browser cache has an external link: ${path}`);
+  });
+  const { stdout: browserVersion } = await run(executable, ['--version'], { env: {} });
+  if (!browserVersion.trim().endsWith(' ' + descriptor.browserVersion)) {
+    throw new Error(`Browser cache does not contain pinned Chromium ${descriptor.browserVersion}`);
+  }
+  const destination = join(staging, 'browsers', `chromium-${descriptor.revision}`);
+  await cp(browserDirectory, destination, { recursive: true, dereference: true, force: false, errorOnExist: true });
+  versions.chromium = descriptor.browserVersion;
+  return relative(staging, join(destination, relative(browserDirectory, executable))).split(sep).join('/');
+}
+
+/** Prepare a native payload from the existing lock, not a second profile recipe or dependency store. */
+export async function packageHost({ output, browserCache } = {}) {
+  if (typeof output !== 'string' || !output) throw new Error('--output is required');
+  const destination = resolve(output);
+  await requireEmptyOutput(destination);
+  if (process.platform !== 'linux') throw new Error('Host runtime packaging currently supports native Linux only');
+  const source = await json(join(root, 'package.json'));
+  const expectedBun = source.packageManager.replace(/^bun@/, '');
+  const { stdout: bunVersion } = await run('bun', ['--version']);
+  if (bunVersion.trim() !== expectedBun) throw new Error(`Packaging requires pinned Bun ${expectedBun}, not ${bunVersion.trim()}`);
+  const workspaces = [];
+  for (const entry of await readdir(join(root, 'packages'), { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const path = join('packages', entry.name);
+    const manifest = await json(join(root, path, 'package.json'));
+    const files = selectedWorkspaces.has(manifest.name) ? await localRuntimeFiles(join(root, path), manifest) : null;
+    workspaces.push({ path, manifest, files });
+  }
+  for (const name of selectedWorkspaces) {
+    if (!workspaces.some(workspace => workspace.manifest.name === name)) throw new Error(`Missing runtime workspace: ${name}`);
+  }
+  await mkdir(dirname(destination), { recursive: true });
+  const staging = await mkdtemp(join(dirname(destination), '.gxde-host-runtime-'));
+  try {
+    for (const name of ['package.json', 'bun.lock', 'bunfig.toml']) await copyFile(join(root, name), join(staging, name));
+    for (const name of ['vendor', 'patches']) await cp(join(root, name), join(staging, name), { recursive: true });
+    // Bun 1.3.14 rejects a frozen pruned-workspace lock. Keep only the original manifests
+    // as install metadata, use the original lock and filters, then discard unrelated workspaces.
+    for (const workspace of workspaces) {
+      await mkdir(join(staging, workspace.path), { recursive: true });
+      await copyFile(join(root, workspace.path, 'package.json'), join(staging, workspace.path, 'package.json'));
+    }
+    const filters = [source.name, ...selectedWorkspaces].flatMap(name => ['--filter', name]);
+    const { stdout, stderr } = await run('bun', ['install', '--production', '--frozen-lockfile', '--backend=copyfile', ...filters], {
+      cwd: staging, env: { ...process.env, PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }, maxBuffer: 4 * 1024 * 1024,
+    });
+    process.stdout.write(stdout);
+    process.stderr.write(stderr);
+    for (const workspace of workspaces) {
+      if (!workspace.files) continue;
+      for (const file of workspace.files) {
+        await cp(join(root, workspace.path, file), join(staging, workspace.path, file), {
+          recursive: true, verbatimSymlinks: true, force: false, errorOnExist: true,
+          filter: path => !/(?:\.d\.[cm]?ts|\.map|\.tsbuildinfo)$/.test(path),
+        });
+      }
+    }
+    await mkdir(join(staging, 'scripts'));
+    for (const file of hostScripts) await copyFile(join(root, 'scripts', file), join(staging, 'scripts', file));
+    const versions = { bun: bunVersion.trim() };
+    for (const name of new Set([...Object.keys(source.dependencies), ...selectedWorkspaces, '@playwright/mcp', 'playwright', 'playwright-core'])) {
+      const manifest = await json(join(staging, 'node_modules', name, 'package.json'));
+      versions[name] = manifest.version;
+      const expected = source.dependencies[name];
+      if (expected && /^\d/.test(expected) && manifest.version !== expected) throw new Error(`Installed ${name} ${manifest.version}, expected ${expected}`);
+    }
+    const nodeRelative = 'node_modules/node/bin/node';
+    const node = join(staging, nodeRelative);
+    const { stdout: nodeVersion } = await run(node, ['--version']);
+    if (nodeVersion.trim() !== 'v' + versions.node) throw new Error('Installed Node executable does not match its pinned package');
+    // node's trusted installer fetches its native archive. Keep its binary and license,
+    // not a duplicate executable, development headers or the installer's nested npm lock.
+    const nodePackage = join(staging, 'node_modules', 'node');
+    const nodeRequire = createRequire(join(nodePackage, 'package.json'));
+    const nativeNode = dirname(nodeRequire.resolve(`node-${process.platform}-${process.arch}/package.json`));
+    await copyFile(join(nativeNode, 'LICENSE'), join(nodePackage, 'LICENSE'));
+    await rm(join(nodePackage, 'node_modules'), { recursive: true, force: true });
+    const browserExecutable = browserCache ? await copyBrowser(staging, browserCache, versions, node) : null;
+    const discarded = workspaces.filter(workspace => !workspace.files).map(workspace => join(staging, workspace.path));
+    // Remove links while their targets still exist, including any unselected workspace bins.
+    await finishLinks(staging, discarded);
+    for (const path of discarded) await rm(path, { recursive: true });
+    for (const path of ['vendor', 'patches', 'bun.lock', 'bunfig.toml']) await rm(join(staging, path), { recursive: true });
+    await writeFile(join(staging, 'package.json'), JSON.stringify({
+      name: source.name, version: source.version, private: true, type: source.type, engines: source.engines,
+      bin: { 'gxde-aios-host': './scripts/start-host.mjs' },
+    }, null, 2) + '\n');
+    await writeFile(join(staging, runtimeManifestName), JSON.stringify({
+      schemaVersion: 1, platform: process.platform, arch: process.arch,
+      node: nodeRelative, entry: 'scripts/start-host.mjs', browserExecutable, versions,
+    }, null, 2) + '\n', { flag: 'wx' });
+    // Publish readable artifacts even when preparation used a private HOME and restrictive umask.
+    await finishLinks(staging, [], true);
+    const runtime = installedRuntime(staging);
+    if (browserExecutable) managedBrowserConfig(runtime);
+    await requireEmptyOutput(destination);
+    // rename replaces only a new/empty directory; it never recursively deletes the user's output.
+    await rename(staging, destination);
+    return destination;
+  } finally {
+    await rm(staging, { recursive: true, force: true });
+  }
+}
+
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+  try {
+    const { values } = parseArgs({ options: {
+      output: { type: 'string' }, 'browser-cache': { type: 'string' }, help: { type: 'boolean', short: 'h' },
+    } });
+    if (values.help) process.stdout.write('Usage: node scripts/package-host.mjs --output <new-or-empty-directory> [--browser-cache <official-playwright-cache>]\n'
+      + 'Build the selected runtime packages first. Uses pinned Bun and the existing frozen production lock.\n');
+    else process.stdout.write(`Prepared host runtime: ${await packageHost({ output: values.output, browserCache: values['browser-cache'] })}\n`);
+  } catch (error) {
+    process.stderr.write(`package-host: ${error.message}\n${error.stderr || ''}`);
+    process.exitCode = 1;
+  }
+}
