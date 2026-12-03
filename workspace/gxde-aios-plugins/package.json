@@ -13,7 +13,7 @@
   "bin": { "gxde-legacy-migrate": "./scripts/legacy-migrate.mjs", "gxde-aios-host": "./scripts/start-host.mjs" },
   "scripts": {
     "start": "node scripts/start-host.mjs",
-    "build": "node scripts/prepare-contracts.mjs && tsc -b tsconfig.packages.json",
+    "build": "node scripts/prepare-contracts.mjs && tsc -b tsconfig.packages.json && bun run --cwd packages/readme-digest bundle",
     "package:host": "node scripts/package-host.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "chat-history": "node packages/workspace/chat-history.mjs",
