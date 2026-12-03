@@ -16,6 +16,7 @@ FAT = {b'\xca\xfe\xba\xbe': ('>', False), b'\xbe\xba\xfe\xca': ('<', False),
 KINDS = {2: 'execute', 6: 'dylib', 8: 'bundle'}
 # LC_LOAD_DYLIB, LC_LOAD_WEAK_DYLIB, LC_REEXPORT_DYLIB, LC_LAZY_LOAD_DYLIB, LC_LOAD_UPWARD_DYLIB.
 LOADS = {0xc, 0x80000018, 0x8000001f, 0x20, 0x80000023}
+QML_SECTION = '__gxde_qml_v1'
 
 
 @dataclass(frozen=True)
@@ -25,6 +26,7 @@ class Image:
     install_id: str
     loads: tuple
     rpaths: tuple
+    qml_fingerprint: str
 
 
 def _arch(cpu, subtype):
@@ -79,6 +81,7 @@ def _parse(data):
     if filetype not in KINDS or stop > off + size or ncmds > cmdbytes // 8:
         raise ValueError('invalid image type or load command table')
     paths, deps, identifiers, platforms = [], [], [], set()
+    fingerprint = ''
     for _ in range(ncmds):
         if pos + 8 > stop:
             raise ValueError('missing load command header')
@@ -104,6 +107,26 @@ def _parse(data):
                 identifiers.append(path)
             elif cmd == 0x8000001c:
                 paths.append(path)
+        elif cmd == 0x19 and filetype == 2:  # LC_SEGMENT_64 in the arm64 executable
+            if length < 72:
+                raise ValueError('truncated segment command')
+            sections, = struct.unpack_from('<I', data, pos + 64)
+            if length != 72 + 80 * sections:
+                raise ValueError('invalid segment section table')
+            text = b'__TEXT'.ljust(16, b'\0')
+            if data[pos + 8:pos + 24] == text:
+                for section in range(pos + 72, pos + length, 80):
+                    if data[section:section + 16] != QML_SECTION.encode('ascii').ljust(16, b'\0'):
+                        continue
+                    vm, vsize, fileoff, filesize = struct.unpack_from('<4Q', data, pos + 24)
+                    addr, count, start = struct.unpack_from('<QQI', data, section + 32)
+                    flags, = struct.unpack_from('<I', data, section + 64)
+                    if (fingerprint or data[section + 16:section + 32] != text or count != 32
+                            or flags & 0xff or off + start < stop or fileoff + filesize > size
+                            or not fileoff <= start <= fileoff + filesize - count
+                            or addr != vm + start - fileoff or addr + count > vm + vsize):
+                        raise ValueError('invalid or duplicate build-time QML fingerprint section')
+                    fingerprint = data[off + start:off + start + count].hex()
         elif cmd == 0x32:  # LC_BUILD_VERSION
             if length < 24:
                 raise ValueError('truncated build-version command')
@@ -117,7 +140,7 @@ def _parse(data):
         raise ValueError('inconsistent load command table or dylib ID')
     if platforms != {1}:
         raise ValueError('arm64 slice does not declare macOS as its target platform')
-    return Image(archs, KINDS[filetype], identifiers[0] if identifiers else '', tuple(deps), tuple(paths))
+    return Image(archs, KINDS[filetype], identifiers[0] if identifiers else '', tuple(deps), tuple(paths), fingerprint)
 
 
 def inspect(path):

@@ -3,9 +3,11 @@
 
 Fresh build (explicit native SDK/dependency prefixes; PREFIX must not exist):
   python3 -B deploy.py --prefix PREFIX --qt QT --icu ICU --qrencode QR
-Reuse an existing development build without modifying it:
+Reuse a build from this entry without modifying it (pin its trusted executable digest):
   python3 -B deploy.py --prefix PREFIX --qt QT --icu ICU --qrencode QR \
       --existing-app INPUT.app --executable-sha256 HEX --qml-source MATCHING_CHECKOUT/qml
+The main executable must contain the build-time QML fingerprint. All relative file names
+and contents under --qml-source must match. For a legacy or mixed pair, use a fresh build.
 
 Uses the existing CMake Desktop install component and the selected Qt SDK's macdeployqt.
 Never launches the product, installs an SDK, invokes Gatekeeper, uses a signing identity,
@@ -25,7 +27,7 @@ import sys
 import tempfile
 
 sys.dont_write_bytecode = True
-from macho import bundle_images, inspect
+from macho import QML_SECTION, bundle_images, inspect
 from verify import APP, verify
 
 
@@ -55,10 +57,59 @@ def inside(path, directory):
     return path.resolve().is_relative_to(directory.resolve())
 
 
+def snapshot_qml(source, destination):
+    """Hash the private tree that the build and import scanner actually consume."""
+    shutil.copytree(source, destination, symlinks=True)
+    inputs = {}
+    for path in destination.rglob('*'):
+        if path.is_symlink():
+            raise ValueError(f'QML input must not be a symlink: {path.relative_to(destination)}')
+        if path.is_file():
+            inputs[path.relative_to(destination).as_posix()] = sha(path)
+    if 'Main.qml' not in inputs:
+        raise ValueError('missing QML input Main.qml')
+    manifest = json.dumps(inputs, sort_keys=True, ensure_ascii=True, separators=(',', ':')).encode('ascii')
+    return inputs, hashlib.sha256(manifest).hexdigest()
+
+
+def prepare_build_source(source, work, fingerprint):
+    # CMake and macdeployqt use the same private qml/. The rest of the checkout stays read-only.
+    view = work / 'source'
+    for entry in source.iterdir():
+        if entry.name not in ('qml', 'CMakeLists.txt'):
+            (view / entry.name).symlink_to(entry, target_is_directory=entry.is_dir())
+    build = work / 'build'
+    build.mkdir()
+    marker = build / 'gxde-qml-v1.bin'
+    marker.write_bytes(bytes.fromhex(fingerprint))
+    # Link the root Desktop target only. The relative input also works in paths with spaces or commas.
+    project = view / 'CMakeLists.txt'
+    project.write_bytes((source / project.name).read_bytes())
+    with project.open('a', encoding='utf-8') as stream:
+        stream.write(f'\ntarget_link_options({APP} PRIVATE "LINKER:-sectcreate,__TEXT,{QML_SECTION},{marker.name}")\n')
+
+
+def require_qml_binding(image, fingerprint):
+    if image is None or image.kind != 'execute':
+        raise ValueError('missing native arm64 main executable')
+    if not image.qml_fingerprint:
+        raise ValueError('main executable has no build-time QML fingerprint; use a fresh build')
+    if image.qml_fingerprint != fingerprint:
+        raise ValueError('QML inputs do not match the executable build-time fingerprint; use a fresh build')
+
+
+def check_existing_main(main, expected_sha, fingerprint):
+    if sha(main) != expected_sha.lower():
+        raise ValueError('existing app main executable SHA-256 does not match the expected input')
+    require_qml_binding(inspect(main), fingerprint)
+
+
 def configure_args(cmake, work, qt, icu, qr):
     # Temporary discovery rpaths are confined to staging and removed before verification.
     libdirs = [str(prefix / 'lib') for prefix in (qt, icu, qr)] + ['/usr/lib']
-    return [cmake, '-S', SOURCE, '-B', work / 'build', '-G', 'Unix Makefiles',
+    return [cmake, '-S', work / 'source', '-B', work / 'build', '-G', 'Unix Makefiles',
+            '-DGXDE_PLATFORM_SOURCE_DIR=' + str(SOURCE.parent / 'gxde-aios-platform'),
+            '-DGXDE_CONTRACTS_DIR=' + str(SOURCE.parent / 'contracts'),
             '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_OSX_ARCHITECTURES=arm64',
             '-DCMAKE_PREFIX_PATH=' + ';'.join(map(str, (qt, icu, qr))), '-DICU_ROOT=' + str(icu),
             '-DQRENCODE_INCLUDE_DIR=' + str(qr / 'include'),
@@ -176,7 +227,7 @@ def arguments():
     parser.add_argument('--cmake', help='path to CMake, default: current PATH (only for a fresh build)')
     parser.add_argument('--existing-app', type=Path, help='copy an existing development bundle instead of building')
     parser.add_argument('--executable-sha256', help='required expected digest of the existing main executable')
-    parser.add_argument('--qml-source', type=Path, help='QML source directory for the exact existing build')
+    parser.add_argument('--qml-source', type=Path, help='QML tree to compare to the fingerprint linked into the existing main')
     args = parser.parse_args()
     reuse = (args.existing_app, args.executable_sha256, args.qml_source)
     if any(value is not None for value in reuse) and any(value is None for value in reuse):
@@ -196,11 +247,10 @@ def deploy(args):
     svg = required_file(qt / 'plugins/imageformats', 'libqsvg.dylib')
     required_file(qt / 'plugins/platforms', 'libqcocoa.dylib')
     existing = args.existing_app.resolve(strict=True) if args.existing_app else None
-    qml = (args.qml_source if existing else SOURCE / 'qml').resolve(strict=True)
-    required_file(qml, 'Main.qml')
+    qml_input = (args.qml_source if existing else SOURCE / 'qml').resolve(strict=True)
     # /tmp and /var are symlinks on macOS; all catalog keys must use the same canonical parent.
     prefix = args.prefix.parent.resolve(strict=True) / args.prefix.name
-    for input_dir in (SOURCE, qt, icu, qr, existing, qml):
+    for input_dir in (SOURCE, qt, icu, qr, existing, qml_input):
         if input_dir and inside(prefix, input_dir):
             raise ValueError('use a new output prefix outside the source and all SDK/input directories')
     if existing and (existing.suffix != '.app' or not existing.is_dir()):
@@ -229,22 +279,21 @@ def deploy(args):
             if not re.fullmatch(r'6\.10\.\d+', qt_version):
                 raise ValueError('expected Qt 6.10.x, got ' + qt_version)
             result['qtVersion'] = qt_version
-            result['qmlInputs'] = {path.relative_to(qml).as_posix(): sha(path) for path in sorted(qml.rglob('*'))
-                                   if path.is_file() and path.suffix in ('.qml', '.js', '.mjs')}
+            qml = work / 'source' / 'qml'
+            result['qmlInputs'], fingerprint = snapshot_qml(qml_input, qml)
+            result['qmlInputsSha256'] = fingerprint
             install = work / 'install'; install.mkdir(); app = install / (APP + '.app'); contents = app / 'Contents'
             if existing:
-                before = sha(existing / 'Contents/MacOS' / APP)
-                if before != args.executable_sha256.lower():
-                    raise ValueError('existing app main executable SHA-256 does not match the expected input')
-                run(['/usr/bin/ditto', existing, app]); result['inputExecutableSha256'] = before
+                check_existing_main(existing / 'Contents/MacOS' / APP, args.executable_sha256, fingerprint)
+                run(['/usr/bin/ditto', existing, app])
             else:
+                prepare_build_source(SOURCE, work, fingerprint)
                 run(configure_args(cmake, work, qt, icu, qr))
                 run([cmake, '--build', work/'build', '--config', 'Release', '--target', APP, '--parallel', '2'])
                 run([cmake, '--install', work/'build', '--prefix', install, '--config', 'Release', '--component', 'Desktop'])
             images = bundle_images(contents)  # Check staged links before invoking any mutating tools.
             main = contents / 'MacOS' / APP
-            if main not in images or images[main].kind != 'execute':
-                raise ValueError('missing native arm64 main executable in staged app')
+            require_qml_binding(images.get(main), fingerprint)
             result['inputExecutableSha256'] = sha(main)
             if existing and result['inputExecutableSha256'] != args.executable_sha256.lower():
                 raise ValueError('staged executable no longer matches input digest')
@@ -276,6 +325,7 @@ def deploy(args):
             # Relocate under a different parent before checking. Publish the whole bundle only after the audit.
             relocated = work/'relocated package'/app.name; relocated.parent.mkdir(); app.rename(relocated)
             result['audit'] = verify(relocated)
+            require_qml_binding(inspect(relocated / 'Contents/MacOS' / APP), fingerprint)
             result['executableSha256'] = sha(relocated/'Contents/MacOS'/APP)
             relocated.rename(prefix/app.name); result.update(status='passed', bundle=app.name)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, plistlib.InvalidFileException) as error:
