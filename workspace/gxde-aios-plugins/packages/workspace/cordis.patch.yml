@@ -4,3 +4,6 @@
 - insert:
     - id: gxde-plugin-workspace
       name: gxde-plugin-workspace
+    - id: gxde-local-child-cancel
+      name: gxde-plugin-workspace/local-child-cancel
+      disabled: true
