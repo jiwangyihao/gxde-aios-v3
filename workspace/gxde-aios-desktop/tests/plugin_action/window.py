@@ -602,7 +602,7 @@ def launch(args):
             require(path.is_file(), 'Missing real witness helper: ' + name)
             command += ['--ro-bind', str(path), '/tests/' + name]
         command += ['--bind', str(args.artifacts), '/artifacts', '--chdir', str(ROOT)]
-        env = {'PATH': '/runtime/node_modules/node/bin:/usr/bin:/bin', 'LANG': 'C.UTF-8', 'LC_ALL': 'C.UTF-8',
+        env = {'PATH': '/runtime/node_modules/node/bin:/usr/bin:/bin', 'LANG': 'zh_CN.UTF-8', 'LC_ALL': 'zh_CN.UTF-8',
                'HOME': '/work/home', 'USERPROFILE': '/work/home', 'M9_TEST_HOME': '/work/home',
                'DSH_HOME': '/work/dsh', 'DSH_AGENTS_HOME': '/work/agents', 'XDG_CONFIG_HOME': '/work/home/config',
                'XDG_CACHE_HOME': '/work/home/cache', 'XDG_DATA_HOME': '/work/home/data', 'XDG_STATE_HOME': '/work/home/state',
