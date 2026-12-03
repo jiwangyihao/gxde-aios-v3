@@ -188,7 +188,8 @@ def main():
         setattr(args, key, getattr(args,key).resolve(strict=True))
     args.artifacts.mkdir(parents=True, exist_ok=True)
     args.artifacts = Path(tempfile.mkdtemp(prefix='run-', dir=args.artifacts.resolve()))
-    with tempfile.TemporaryDirectory(prefix='gxde-about-') as tmp:
+    # QLocalServer and D-Bus need short AF_UNIX paths even when CTest's TMPDIR is deeply nested.
+    with tempfile.TemporaryDirectory(prefix='gxde-about-', dir='/tmp') as tmp:
         root = Path(tmp)
         env = {'PATH':'/usr/bin:/bin', 'LANG':'C.UTF-8', 'LC_ALL':'C.UTF-8', 'QT_QPA_PLATFORM':'xcb',
                'QT_QUICK_BACKEND':'software', 'QT_QUICK_CONTROLS_STYLE':'Fusion', 'QT_ACCESSIBILITY':'1',
