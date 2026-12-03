@@ -207,6 +207,8 @@ Item {
             verify(entry !== null)
             startDragAt(entry)
             tryCompare(testPlatform, "gridActive", true)
+            // The picker expands on this frame; a delegate can exist before its drop rect is laid out.
+            verify(waitForRendering(grid), "The expanded snapshot picker did not render")
             return entry
         }
 
@@ -259,7 +261,9 @@ Item {
             tryCompare(list, "count", 1)
             testPlatform.available = false
             tryCompare(list, "count", 0) // Capability loss must remove even previously valid rows.
-            mouseClick(list, list.width / 2, list.height / 2, Qt.LeftButton)
+            verify(!list.visible)
+            const entry = findChild(grid, "deskGridEntry")
+            mouseClick(entry, entry.width / 2, entry.height / 2, Qt.LeftButton)
             compare(testPlatform.activationCount, 0)
             compare(activated.count, 0)
         }
@@ -296,8 +300,9 @@ Item {
             compare(testPlatform.beginCount, 0)
             compare(list.count, 0)
 
-            startDragAt(list)
-            compare(testPlatform.beginCount, 0, "The list is not the fallback entry gate")
+            verify(!list.visible, "The inactive picker must not leave a blank frame")
+            startDragAt(surface)
+            compare(testPlatform.beginCount, 0, "A drag outside the visible gate must not begin a snapshot")
             moveDragTo(entry)
             tryCompare(testPlatform, "gridActive", true)
             compare(testPlatform.beginCount, 1)

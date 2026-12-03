@@ -11,6 +11,28 @@
 namespace {
 const auto placementKey = QStringLiteral("panel/manualPlacement");
 
+bool isX11()
+{
+    const auto platform = QGuiApplication::platformName();
+    return platform == QStringLiteral("xcb") || platform == QStringLiteral("dxcb");
+}
+
+QRect manualWorkArea(const QScreen &screen)
+{
+    const QRect work = screen.availableGeometry();
+    const qreal scale = screen.devicePixelRatio();
+    if (!isX11() || scale == 1 || work.isEmpty()) return work;
+    // On X11 QScreen scales the work-area size, but retains its native top-left.
+    // Convert the reserved inset, not the output's global origin. Round the
+    // resulting interval inwards so the decorated window can fit at either edge.
+    const QPoint origin = screen.geometry().topLeft();
+    const QPointF inset = QPointF(work.topLeft() - origin) / scale;
+    const QPoint first(qCeil(inset.x()), qCeil(inset.y()));
+    const int width = qFloor(inset.x() + work.width()) - first.x();
+    const int height = qFloor(inset.y() + work.height()) - first.y();
+    return QRect(origin + first, QSize(width, height));
+}
+
 QVariantMap screenIdentity(const QScreen &screen)
 {
     return {{"name", screen.name()}, {"manufacturer", screen.manufacturer()},
@@ -44,17 +66,32 @@ bool PortalPlacement::positionSupported() const
     // desktop QPAs with global window coordinates; in particular an ordinary
     // Wayland xdg_toplevel neither reports nor accepts a global position.
     const auto platform = QGuiApplication::platformName();
-    return platform == QStringLiteral("xcb") || platform == QStringLiteral("windows")
-        || platform == QStringLiteral("cocoa");
+    return platform == QStringLiteral("windows") || platform == QStringLiteral("cocoa") || isX11();
 }
 
-void PortalPlacement::beginManual(QWindow *window)
+void PortalPlacement::fitAutomatic(QWindow *window, const QRect &opening, int contentHeight) const
+{
+    if (!window || !window->screen() || !opening.isValid()) return;
+    // A layer-shell surface or embedded native panel owns its global placement. Keep its
+    // initial, already fitted viewport; excess content scrolls rather than spilling below it.
+    if (!window->isTopLevel() || (!positionSupported() && !window->flags().testFlag(Qt::BypassWindowManagerHint))) return;
+    const QRect work = window->screen()->availableGeometry();
+    if (work.isEmpty()) return;
+    const QSize size = QSize(opening.width(), contentHeight).boundedTo(work.size());
+    const int x = std::clamp(opening.x(), work.x(), work.x() + work.width() - size.width());
+    const int y = std::clamp(opening.y(), work.y(), work.y() + work.height() - size.height());
+    const QRect target(QPoint(x, y), size);
+    if (target != window->geometry()) window->setGeometry(target);
+}
+
+void PortalPlacement::beginManual(QWindow *window, bool fitToContent)
 {
     if (m_window == window) return; // Raising an already-manual window is not a restore.
     endManual();
     if (!window) return;
     m_window = window;
     m_size = window->size();
+    m_contentFitSize = fitToContent ? m_size : QSize{};
     m_hasOffset = false;
     m_postExpose = true;
     m_requested = {};
@@ -79,7 +116,7 @@ void PortalPlacement::beginManual(QWindow *window)
         // position. A removed screen instead retains the last relative offset.
         if (positionSupported() && screen && m_screen
             && QGuiApplication::screens().contains(m_screen)) {
-            m_offset = m_window->frameGeometry().topLeft() - screen->availableGeometry().topLeft();
+            m_offset = m_window->frameGeometry().topLeft() - manualWorkArea(*screen).topLeft();
             m_hasOffset = true;
         }
         watchScreen(screen);
@@ -87,6 +124,15 @@ void PortalPlacement::beginManual(QWindow *window)
     });
     fit(); // Refit once exposed, when native decoration margins are available.
     if (window->isExposed()) scheduleFit();
+}
+
+void PortalPlacement::fitManualContent(int height)
+{
+    if (!m_window || !m_contentFitSize.isValid() || height == m_size.height()) return;
+    // A native resize the user just made may not have reached the preference timer yet.
+    if (normal() && !m_requested.isValid() && m_window->size() != m_contentFitSize) return;
+    m_size.setHeight(height);
+    fit(true);
 }
 
 void PortalPlacement::endManual()
@@ -129,24 +175,32 @@ void PortalPlacement::scheduleFit()
     m_settle.start(0); // Coalesce screen/DPR notifications outside their handler.
 }
 
-void PortalPlacement::fit()
+void PortalPlacement::fit(bool fromCurrentOrigin)
 {
     if (!m_window || !m_screen || m_window->windowStates() != Qt::WindowNoState) return;
-    const auto space = m_screen->availableGeometry().marginsRemoved(m_window->frameMargins());
+    const auto space = manualWorkArea(*m_screen).marginsRemoved(m_window->frameMargins());
     if (space.isEmpty()) return;
     const auto size = m_size.boundedTo(space.size()).boundedTo(m_window->maximumSize())
         .expandedTo(m_window->minimumSize());
-    m_requestedPosition = positionSupported() && m_hasOffset;
-    if (m_requestedPosition) {
-        const QPoint offset(std::clamp(m_offset.x(), 0, std::max(0, space.width() - size.width())),
-                            std::clamp(m_offset.y(), 0, std::max(0, space.height() - size.height())));
-        const QRect target(space.topLeft() + offset, size);
-        if (target == m_window->geometry()) return;
-        m_requested = target;
-        m_window->setGeometry(target);
+    if (m_contentFitSize.isValid()) m_contentFitSize = size;
+    QPoint position;
+    bool move = false;
+    if (positionSupported() && (m_hasOffset || m_window->isExposed())) {
+        // Leave first placement to the WM. When content grows, clamp the actual native
+        // origin (not a saved offset) inside the space left by the current decorations.
+        const auto here = m_window->position();
+        const auto origin = (fromCurrentOrigin || !m_hasOffset) && m_window->isExposed()
+            ? here : space.topLeft() + m_offset;
+        position = QPoint(std::clamp(origin.x(), space.x(), space.x() + std::max(0, space.width() - size.width())),
+                          std::clamp(origin.y(), space.y(), space.y() + std::max(0, space.height() - size.height())));
+        move = position != here;
+    }
+    if (!move && size == m_window->size()) return;
+    m_requestedPosition = move;
+    m_requested = QRect(position, size);
+    if (move) {
+        m_window->setGeometry(m_requested);
     } else {
-        if (size == m_window->size()) return;
-        m_requested = QRect(QPoint(), size);
         m_window->resize(size); // No global coordinate read or request on Wayland.
     }
     m_settle.start(250);
@@ -170,7 +224,7 @@ void PortalPlacement::remember(bool closing)
     // In particular do not save a request from optimistic QWindow properties
     // while its native configure is pending, or a refused/clipped placement.
     if (!normal() || m_requested.isValid() || (!closing && (m_postExpose || m_fitPending))) return;
-    const auto work = m_screen->availableGeometry();
+    const auto work = manualWorkArea(*m_screen);
     const auto space = work.marginsRemoved(m_window->frameMargins());
     const auto size = m_window->size();
     if (space.isEmpty() || size.isEmpty() || size.width() > space.width() || size.height() > space.height()) return;
@@ -189,6 +243,10 @@ void PortalPlacement::remember(bool closing)
             settings.sync();
         }
     }
+    // Remember the frame offset above, but do not save content growth (including a
+    // work-area-limited viewport) as an explicit manual size or freeze later reflow.
+    if (m_contentFitSize == size) return;
+    m_contentFitSize = {};
     m_size = size;
     emit manualSizeAccepted(size); // Existing owner retains panel/manualSize and its validation.
 }

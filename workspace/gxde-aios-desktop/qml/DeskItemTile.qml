@@ -2,173 +2,241 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Gxde.Native 1.0
+import GxdeKit 1.0 as GX
 
-Rectangle {
+GX.Card {
     id: tile
     required property var store
     required property var entry
     required property int itemIndex
     property bool selected: false
+    readonly property bool canPreview: !entry.inspectOnly && (entry.kind === "image" || entry.kind === "text"
+        || entry.kind === "link" || entry.mime.indexOf("text/") === 0 || entry.mime === "application/json")
+    readonly property string typeName: ({ text: "文本", link: "链接", file: "文件", folder: "文件夹", image: "图片" })[entry.kind] || "文件"
+    readonly property string typeGlyph: ({ text: "edit", link: "attach", file: "attach", folder: "folder", image: "image" })[entry.kind] || "attach"
+    readonly property string storageDescription: !entry.available ? entry.availabilityError
+        : entry.owned ? (entry.storageState === "saved-original-source-missing" ? "源路径失效 · 已保存原件" : "已保存原件")
+        : entry.kind === "text" || entry.kind === "link" ? "完整原文 · 仅本地" : "源文件引用"
+    readonly property string subtitle: typeName + " · " + (entry.available && (entry.kind === "text" || entry.kind === "link")
+        ? entry.text.slice(0, 120).replace(/\s+/g, " ") : storageDescription)
+    readonly property bool keyboardFocus: check.visualFocus || preview.visualFocus || pin.visualFocus || more.visualFocus
     signal activated()
     signal selectionToggled()
+    signal rowStep(int delta, bool moving)
+    function focusCheck(reason) { check.forceActiveFocus(reason) }
     signal contextRequested()
     signal previewRequested()
 
     objectName: "deskItem_" + entry.id
-    implicitHeight: 94
-    radius: 10
-    color: selected ? Qt.tint(colors.base, Qt.rgba(colors.highlight.r, colors.highlight.g, colors.highlight.b, 0.16)) : colors.base
-    border.color: reorder.containsDrag ? colors.highlight : selected ? colors.highlight : colors.mid
-    border.width: selected || reorder.containsDrag ? 2 : 1
+    implicitWidth: 320
+    implicitHeight: Math.max(GX.Theme.rowHeight + 2 * GX.Theme.spaceM,
+                             rowContent.implicitHeight + topPadding + bottomPadding)
+    padding: GX.Theme.spaceS
+    cornerRadius: GX.Theme.radiusL
+    fillColor: !enabled ? GX.Theme.subtle(palette)
+        : rowMouse.pressed ? GX.Theme.pressed(palette)
+        : reorder.containsDrag || selected ? GX.Theme.selected(palette)
+        : rowHover.hovered ? GX.Theme.hover(palette) : "transparent"
+    strokeColor: keyboardFocus || reorder.containsDrag ? GX.Theme.accent(palette) : "transparent"
     Accessible.role: Accessible.ListItem
     Accessible.name: entry.name + (entry.pinned ? "，已固定" : "") + (!entry.available ? "，原件不可用" : "")
-    SystemPalette { id: colors }
-
-    MouseArea {
-        anchors.fill: parent
-        acceptedButtons: Qt.LeftButton | Qt.RightButton
-        onClicked: mouse => {
-            tile.activated()
-            if (mouse.button === Qt.RightButton)
-                tile.contextRequested()
-        }
+    Accessible.description: typeName + "。" + storageDescription
+        + "。勾选后用上、下方向键浏览，Alt+上、下方向键重排；内容操作菜单可复制、预览或移除。"
+    background: Rectangle {
+        radius: tile.cornerRadius
+        color: tile.fillColor
+        border.color: tile.strokeColor
+        border.width: tile.keyboardFocus || reorder.containsDrag ? GX.Theme.focusWidth : 0
     }
 
-    RowLayout {
-        anchors.fill: parent
-        anchors.margins: 8
-        spacing: 9
-        CheckBox {
-            objectName: "deskSelection_" + tile.entry.id
-            checked: tile.selected
-            Accessible.name: "选择 " + tile.entry.name
-            onClicked: tile.selectionToggled()
-        }
-        Rectangle {
-            Layout.preferredWidth: 50
-            Layout.preferredHeight: 58
-            color: colors.alternateBase
-            radius: 7
-            clip: true
-            Image {
-                anchors.fill: parent
-                anchors.margins: 2
-                source: tile.entry.kind === "image" && tile.entry.available ? tile.entry.url : ""
-                sourceSize.width: 100
-                sourceSize.height: 116
-                asynchronous: true
-                cache: false
-                Accessible.role: Accessible.Graphic
-                Accessible.name: "暂存缩略图 " + tile.entry.name
-                fillMode: Image.PreserveAspectFit
-            }
-            Label {
-                anchors.centerIn: parent
-                visible: tile.entry.kind !== "image" || !tile.entry.available
-                text: ({ text: "文", link: "链", file: "件", folder: "夹", image: "图" })[tile.entry.kind] || "件"
-                font.pixelSize: 22
-                color: colors.text
+    contentItem: Item {
+        implicitWidth: rowContent.implicitWidth
+        implicitHeight: rowContent.implicitHeight
+        HoverHandler { id: rowHover }
+        MouseArea {
+            id: rowMouse
+            anchors.fill: parent
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            onClicked: mouse => {
+                if (mouse.button === Qt.RightButton)
+                    tile.contextRequested()
+                else
+                    tile.activated()
             }
         }
-        ColumnLayout {
-            Layout.fillWidth: true
-            spacing: 4
-            Label {
-                Layout.fillWidth: true
-                text: tile.entry.name
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                font.bold: true
+
+        RowLayout {
+            id: rowContent
+            anchors.fill: parent
+            spacing: GX.Theme.spaceXS
+            GX.CheckBox {
+                id: check
+                objectName: "deskSelection_" + tile.entry.id
+                Layout.preferredWidth: GX.Theme.compactHeight
+                Layout.preferredHeight: GX.Theme.compactHeight
+                checked: tile.selected
+                focusPolicy: Qt.StrongFocus
+                Accessible.name: "选择 " + tile.entry.name
+                Accessible.description: "上、下方向键浏览行；Alt+上、下方向键移动当前行。"
+                onClicked: tile.selectionToggled()
+                Keys.onPressed: event => {
+                    if ((event.key !== Qt.Key_Up && event.key !== Qt.Key_Down)
+                        || (event.modifiers !== Qt.NoModifier && event.modifiers !== Qt.AltModifier)) return
+                    tile.rowStep(event.key === Qt.Key_Up ? -1 : 1, event.modifiers === Qt.AltModifier)
+                    event.accepted = true
+                }
             }
-            Label {
-                Layout.fillWidth: true
-                text: !tile.entry.available ? tile.entry.availabilityError
-                    : (tile.entry.owned ? (tile.entry.storageState === "saved-original-source-missing" ? "源路径失效 · 已保存原件" : "已保存原件")
-                       : tile.entry.kind === "text" || tile.entry.kind === "link" ? "完整原文 · 仅本地" : "源文件引用")
-                      + (tile.entry.pinned ? " · 已固定" : " · 未确认收件时保留")
-                font.pixelSize: 11
-                color: !tile.entry.available ? colors.highlight : colors.placeholderText
-                elide: Text.ElideRight
-            }
-            Label {
-                Layout.fillWidth: true
-                visible: tile.entry.kind === "text" || tile.entry.kind === "link"
-                text: tile.entry.text.replace(/\n/g, "  ")
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                font.pixelSize: 11
-                color: colors.placeholderText
-            }
-        }
-        ColumnLayout {
-            spacing: 0
-            ToolButton {
+            GX.Button {
+                id: preview
                 objectName: "deskPreview_" + tile.entry.id
-                text: "预览"
-                implicitHeight: 24
-                font.pixelSize: 11
-                visible: !tile.entry.inspectOnly && (["image", "text", "link"].indexOf(tile.entry.kind) >= 0
-                    || tile.entry.mime.indexOf("text/") === 0 || tile.entry.mime === "application/json")
-                Accessible.name: "预览 " + tile.entry.name
+                implicitWidth: GX.Theme.controlHeight + GX.Theme.spaceXS
+                implicitHeight: implicitWidth
+                enabled: tile.canPreview
+                flat: true
+                padding: GX.Theme.spaceXS / 2
+                horizontalPadding: padding
+                Accessible.name: (tile.canPreview ? "预览 " : "暂存内容类型 ") + tile.entry.name
+                Accessible.description: tile.entry.kind === "text" || tile.entry.kind === "link"
+                    ? "打开完整原文，可选择复制或编辑文本。" : "查看原始内容，不改变原件。"
                 onClicked: tile.previewRequested()
+                contentItem: Rectangle {
+                    radius: GX.Theme.radiusS
+                    color: GX.Theme.subtle(tile.palette)
+                    clip: true
+                    Image {
+                        id: thumbnail
+                        objectName: "deskThumbnail_" + tile.entry.id
+                        anchors.fill: parent
+                        anchors.margins: GX.Theme.spaceXS / 2
+                        source: tile.entry.kind === "image" && tile.entry.available ? tile.entry.url : ""
+                        sourceSize.width: Math.ceil(width * 2)
+                        sourceSize.height: Math.ceil(height * 2)
+                        asynchronous: true
+                        cache: false
+                        Accessible.role: Accessible.Graphic
+                        Accessible.name: "暂存缩略图 " + tile.entry.name
+                        fillMode: Image.PreserveAspectFit
+                    }
+                    GX.Icon {
+                        anchors.centerIn: parent
+                        width: GX.Theme.iconSize + GX.Theme.spaceS
+                        height: width
+                        visible: thumbnail.status !== Image.Ready
+                        glyph: tile.typeGlyph
+                        color: tile.enabled && tile.entry.available ? GX.Theme.ink(tile.palette) : GX.Theme.muted(tile.palette)
+                    }
+                }
+                GX.ToolTip {
+                    visible: preview.hovered || preview.visualFocus
+                    text: preview.Accessible.name
+                    delay: 500
+                }
             }
-            ToolButton {
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                spacing: GX.Theme.spaceXS / 2
+                GX.Label {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    text: tile.entry.name
+                    textFormat: Text.PlainText
+                    elide: Text.ElideMiddle
+                    font.pixelSize: GX.Theme.bodySize
+                    font.weight: Font.Medium
+                    color: tile.enabled ? GX.Theme.ink(tile.palette) : GX.Theme.muted(tile.palette)
+                    Accessible.ignored: true
+                }
+                GX.Label {
+                    id: detailsLabel
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    text: tile.subtitle
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    font.pixelSize: GX.Theme.captionSize
+                    color: tile.enabled && !tile.entry.available ? GX.Theme.accent(tile.palette) : GX.Theme.muted(tile.palette)
+                    Accessible.ignored: true
+                    HoverHandler { id: detailsHover }
+                    GX.ToolTip {
+                        visible: detailsHover.hovered
+                        text: tile.typeName + " · " + tile.storageDescription
+                        delay: 500
+                    }
+                }
+            }
+            GX.IconButton {
+                id: pin
                 objectName: "deskPin_" + tile.entry.id
-                text: tile.entry.pinned ? "已固定" : "固定"
-                implicitHeight: 24
-                font.pixelSize: 11
-                Accessible.name: (tile.entry.pinned ? "取消固定 " : "固定 ") + tile.entry.name
+                implicitWidth: GX.Theme.compactHeight
+                implicitHeight: GX.Theme.compactHeight
+                glyph: "pin"
+                text: (tile.entry.pinned ? "取消固定 " : "固定 ") + tile.entry.name
+                checked: tile.entry.pinned
+                Accessible.name: text
                 enabled: tile.store.portalReady && !tile.store.portalBusy
                 onClicked: tile.store.setPinned(tile.entry.id, !tile.entry.pinned)
             }
-            ToolButton {
-                text: "更多"
-                implicitHeight: 24
-                font.pixelSize: 11
-                Accessible.name: "内容操作 " + tile.entry.name
-                onClicked: {
-                    tile.activated()
-                    tile.contextRequested()
+            GX.IconButton {
+                id: more
+                objectName: "deskMore_" + tile.entry.id
+                implicitWidth: GX.Theme.compactHeight
+                implicitHeight: GX.Theme.compactHeight
+                glyph: "more"
+                text: "内容操作 " + tile.entry.name
+                Accessible.name: text
+                Accessible.description: "打开复制原文或原件、预览、固定、上移、下移与移除菜单。"
+                onClicked: tile.contextRequested()
+            }
+            Rectangle {
+                implicitWidth: GX.Theme.compactHeight
+                implicitHeight: GX.Theme.controlHeight + GX.Theme.spaceXS
+                radius: GX.Theme.radiusM
+                color: !dragSource.enabled ? GX.Theme.subtle(tile.palette)
+                    : dragSource.dragging ? GX.Theme.selected(tile.palette)
+                    : dragHover.hovered ? GX.Theme.hover(tile.palette) : "transparent"
+                border.width: dragSource.dragging ? 1 : 0
+                border.color: GX.Theme.accent(tile.palette)
+                HoverHandler { id: dragHover }
+                GX.Icon {
+                    anchors.centerIn: parent
+                    glyph: "menu"
+                    color: !dragSource.enabled ? GX.Theme.muted(tile.palette)
+                        : dragSource.dragging ? GX.Theme.accent(tile.palette) : GX.Theme.muted(tile.palette)
+                }
+                DeskDragSource {
+                    id: dragSource
+                    objectName: "deskDrag_" + tile.entry.id
+                    anchors.fill: parent
+                    enabled: tile.entry.available || tile.entry.fetchable
+                    store: tile.store
+                    itemId: tile.entry.id
+                    Accessible.name: "拖出原始内容 " + tile.entry.name
+                    Accessible.description: "拖动可排序或送往应用；也可在内容操作菜单中上移或下移。"
+                    onClicked: tile.activated()
+                }
+                GX.ToolTip {
+                    visible: dragHover.hovered && !dragSource.dragging
+                    text: dragSource.enabled ? "拖出原始内容，也可拖动排序" : "原件不可用"
+                    delay: 500
                 }
             }
         }
-        Rectangle {
-            Layout.preferredWidth: 32
-            Layout.preferredHeight: 58
-            radius: 6
-            color: dragSource.dragging ? colors.highlight : colors.alternateBase
-            Label {
-                anchors.centerIn: parent
-                text: "拖\n出"
-                color: dragSource.dragging ? colors.highlightedText : colors.text
-                horizontalAlignment: Text.AlignHCenter
+        DropArea {
+            id: reorder
+            parent: tile
+            anchors.fill: parent
+            keys: ["application/x-gxde-desk-item"]
+            onEntered: drag => {
+                drag.accepted = tile.store.portalReady && !tile.store.portalBusy
+                    && tile.store.internalItemId(drag.getDataAsString("application/x-gxde-desk-item")) !== ""
             }
-            DeskDragSource {
-                id: dragSource
-                objectName: "deskDrag_" + tile.entry.id
-                anchors.fill: parent
-                enabled: tile.entry.available || tile.entry.fetchable
-                store: tile.store
-                itemId: tile.entry.id
-                Accessible.name: "拖出原始内容 " + tile.entry.name
-                onClicked: tile.activated()
+            onDropped: drop => {
+                const moved = tile.store.reorderDrop(drop.getDataAsString("application/x-gxde-desk-item"), tile.itemIndex)
+                drop.accepted = moved
+                if (moved)
+                    drop.acceptProposedAction()
             }
-        }
-    }
-
-    DropArea {
-        id: reorder
-        anchors.fill: parent
-        keys: ["application/x-gxde-desk-item"]
-        onEntered: drag => {
-            drag.accepted = tile.store.portalReady && !tile.store.portalBusy
-                && tile.store.internalItemId(drag.getDataAsString("application/x-gxde-desk-item")) !== ""
-        }
-        onDropped: drop => {
-            const moved = tile.store.reorderDrop(drop.getDataAsString("application/x-gxde-desk-item"), tile.itemIndex)
-            drop.accepted = moved
-            if (moved)
-                drop.acceptProposedAction()
         }
     }
 }

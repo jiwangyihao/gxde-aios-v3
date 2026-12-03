@@ -2,8 +2,9 @@ import QtCore as Core
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import GxdeKit 1.0 as GX
 
-Dialog {
+GX.Dialog {
     id: dialog
     objectName: "chatAppearanceDialog"
     required property var platform
@@ -12,6 +13,9 @@ Dialog {
     property bool materialWanted: true
     property bool reduceMotion: false
     readonly property bool effectiveDark: scheme === "dark" || (scheme === "system" && platform.dark)
+    // This preference belongs to this application; the window manager owns the native frame.
+    onSchemeChanged: Qt.styleHints.colorScheme = scheme === "dark" ? Qt.Dark
+                                                  : scheme === "light" ? Qt.Light : Qt.Unknown
     title: qsTr("聊天外观")
     modal: true
     focus: true
@@ -44,26 +48,26 @@ Dialog {
     }
 
     contentItem: ColumnLayout {
-        spacing: 6
-        Label { text: qsTr("聊天窗口配色"); font.bold: true }
+        spacing: GX.Theme.spaceS
+        GX.Label { text: qsTr("聊天窗口配色"); font.bold: true }
         ButtonGroup { id: schemes }
-        RadioButton {
+        GX.RadioButton {
             objectName: "chatAppearanceSystem"; text: qsTr("跟随系统"); Accessible.name: text
             ButtonGroup.group: schemes; checked: dialog.scheme === "system"
             onClicked: dialog.choose("system")
         }
-        RadioButton {
+        GX.RadioButton {
             objectName: "chatAppearanceLight"; text: qsTr("浅色"); Accessible.name: text
             ButtonGroup.group: schemes; checked: dialog.scheme === "light"
             onClicked: dialog.choose("light")
         }
-        RadioButton {
+        GX.RadioButton {
             objectName: "chatAppearanceDark"; text: qsTr("深色"); Accessible.name: text
             ButtonGroup.group: schemes; checked: dialog.scheme === "dark"
             onClicked: dialog.choose("dark")
         }
-        MenuSeparator { Layout.fillWidth: true }
-        CheckBox {
+        GX.MenuSeparator { Layout.fillWidth: true }
+        GX.CheckBox {
             text: qsTr("减少会话切换动画"); Accessible.name: text
             checked: dialog.reduceMotion
             onToggled: {
@@ -72,18 +76,18 @@ Dialog {
                 preferences.sync()
             }
         }
-        CheckBox {
+        GX.CheckBox {
             objectName: "chatBackdropPreference"; text: qsTr("使用系统背景材质"); Accessible.name: text
             checked: dialog.materialWanted
             onClicked: dialog.chooseMaterial(checked)
         }
-        Label {
+        GX.Label {
             objectName: "chatBackdropStatus"; Layout.fillWidth: true
             text: dialog.platform.chatBackdropStatus; textFormat: Text.PlainText; wrapMode: Text.Wrap
         }
     }
-    footer: DialogButtonBox {
-        Button {
+    footer: GX.DialogButtonBox {
+        GX.PrimaryButton {
             objectName: "closeChatAppearance"; text: qsTr("完成"); Accessible.name: text
             DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
         }
