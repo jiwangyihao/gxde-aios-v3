@@ -182,7 +182,7 @@ void ChatEngine::setSelectedSession(const QString &id, bool explicitSelection)
     }
     MessageVersionRef restore;
     if (explicitSelection) {
-        ++m_versionSelectionGeneration;
+        ++m_selectionGeneration;
         if (!m_connected) m_deferredVersionSelection = true;
         restore = m_restoreVersion;
         cancelMessageVersionOpen();
@@ -367,7 +367,7 @@ void ChatEngine::readMessageVersion(const MessageVersionRef &node, bool restorin
             return;
         }
         if (generation != m_versionReadGeneration) return;
-        ++m_versionSelectionGeneration;
+        ++m_selectionGeneration;
         m_unavailableVersions.remove({node.sessionId, node.messageId});
         m_currentVersion = node;
         setSelectedSession(node.sessionId, false);
@@ -400,7 +400,7 @@ void ChatEngine::observeVersionMessage(ChatSession *session, const QJsonObject &
     m_pendingVersions.erase(pending);
     receipt.edge.child.messageId = messageId;
     receipt.edge.child.seq = seq;
-    const bool current = m_selected == session->sessionId() && receipt.selectionGeneration == m_versionSelectionGeneration;
+    const bool current = m_selected == session->sessionId() && receipt.selectionGeneration == m_selectionGeneration;
     QString error;
     if (!m_versionIndexReady || m_versionAuthority != m_transport->origin()) {
         versionIndexFailed(tr("The private receipt index is unavailable"));
@@ -410,10 +410,10 @@ void ChatEngine::observeVersionMessage(ChatSession *session, const QJsonObject &
         versionIndexFailed(error);
         return;
     }
-    if (current && receipt.selectionGeneration == m_versionSelectionGeneration && m_selected == session->sessionId())
+    if (current && receipt.selectionGeneration == m_selectionGeneration && m_selected == session->sessionId())
         m_currentVersion = receipt.edge.child;
     notifyVersionHistory();
-    if (current && receipt.selectionGeneration == m_versionSelectionGeneration && m_selected == session->sessionId())
+    if (current && receipt.selectionGeneration == m_selectionGeneration && m_selected == session->sessionId())
         emit versionOpened(session->sessionId(), messageId, seq, userText(data));
 }
 
@@ -1058,24 +1058,26 @@ QString ChatEngine::createSession(const QString &workspaceId, const QString &cwd
     if (!workspaceId.isEmpty()) args.insert("workspaceId", workspaceId);
     else if (!cwd.isEmpty()) args.insert("cwd", cwd);
     const QString operation = uuid();
+    const auto selection = selectCreated ? ++m_selectionGeneration : m_selectionGeneration;
+    const auto originSession = m_selected;
     m_creates.insert(operation);
     // Register the operation with the caller before even a synchronous local
     // transport refusal can complete it. A retired operation is never replayed.
-    QTimer::singleShot(0, this, [this, operation, args, selectCreated] {
+    QTimer::singleShot(0, this, [this, operation, args, selectCreated, selection, originSession] {
         if (!m_creates.contains(operation)) return;
         call(QStringLiteral("session/create"), request(args), this,
-             [this, operation, selectCreated](QJsonValue value, QString error) {
+             [this, operation, selectCreated, selection, originSession](QJsonValue value, QString error) {
             if (!m_creates.remove(operation)) return;
             const auto id = value.toObject().value("sessionId").toString();
             if (error.isEmpty() && id.isEmpty()) error = tr("Host did not return the created session ID.");
             if (!error.isEmpty()) {
-                fail({}, error);
+                if (selection == m_selectionGeneration) fail(originSession, error);
                 emit sessionCreateFailed(operation, error);
                 return;
             }
             ++m_membershipRevision;
             auto *session = ensureSession(id);
-            if (selectCreated) selectSession(id);
+            if (selectCreated && selection == m_selectionGeneration) selectSession(id);
             emit sessionCreated(operation, session);
             readSessions();
         });
@@ -1102,13 +1104,14 @@ void ChatEngine::forkSession(const QString &id, int atSeq)
     if (!requireConnection(id) || !m_sessions.contains(id)) return;
     QJsonObject args{{"sessionId", id}};
     if (atSeq >= 0) args.insert("atSeq", atSeq);
-    call(QStringLiteral("session/fork"), request(args), this, [this, id](QJsonValue value, const QString &error) {
+    const auto selection = ++m_selectionGeneration;
+    call(QStringLiteral("session/fork"), request(args), this, [this, id, selection](QJsonValue value, const QString &error) {
         if (!error.isEmpty()) { fail(id, error); return; }
         const auto childId = value.toObject().value("sessionId").toString();
         if (childId.isEmpty()) { fail(id, tr("Host did not return the forked session ID.")); return; }
         ++m_membershipRevision;
         ensureSession(childId);
-        selectSession(childId);
+        if (selection == m_selectionGeneration) selectSession(childId);
         readSessions();
     });
 }
@@ -1184,8 +1187,9 @@ void ChatEngine::forkAndSend(ChatSession *source, int atSeq, const QJsonArray &c
     const QString sourceId = source->sessionId();
     const QString operation = source->m_branchId;
     const auto existingSessions = m_sessions.keys();
+    const auto selection = ++m_selectionGeneration;
     call(QStringLiteral("session/fork"), request({{"sessionId", sourceId}, {"atSeq", atSeq}}), source,
-         [this, source, sourceId, content, operation, edited, atSeq, existingSessions](QJsonValue value, const QString &error) {
+         [this, source, sourceId, content, operation, edited, atSeq, existingSessions, selection](QJsonValue value, const QString &error) {
         if (source->m_branchId != operation) return;
         source->m_branchId.clear();
         emit source->changed();
@@ -1204,17 +1208,17 @@ void ChatEngine::forkAndSend(ChatSession *source, int atSeq, const QJsonArray &c
         if (!child) { fail(sourceId, tr("Host did not return the branch session ID.")); return; }
         ++m_membershipRevision;
         const bool isEdit = !edited.messageId.isEmpty() && edited.sessionId == sourceId && edited.seq > atSeq;
-        if (isEdit) {
-            cancelMessageVersionOpen();
-            ++m_versionSelectionGeneration;
-            // The visible fork is provisional until its replacement message is durable.
-            setSelectedSession(id, false);
-        } else selectSession(id);
+        if (selection == m_selectionGeneration) {
+            if (isEdit) {
+                cancelMessageVersionOpen();
+                setSelectedSession(id, false);
+            } else selectSession(id);
+        }
         const QString requestId = uuid();
         child->m_sendId = requestId;
         if (isEdit) {
             const MessageVersionEdge edge{edited, {id, {}, -1}, atSeq, requestId};
-            m_pendingVersions.insert(id, {edge, m_epoch, m_versionSelectionGeneration, false});
+            m_pendingVersions.insert(id, {edge, m_epoch, selection, false});
         }
         call(QStringLiteral("session/projections"), request({{"sessionId", id}}), child,
              [this, child, content, requestId](QJsonValue projections, const QString &failure) {

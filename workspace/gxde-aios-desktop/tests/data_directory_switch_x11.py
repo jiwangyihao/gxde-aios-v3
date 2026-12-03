@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the shipping Settings and Todo windows with one generated row and a private display/bus."""
+"""Exercise the shipping Settings and Todo windows with an on-top preference and a private display/bus."""
 from contextlib import ExitStack
 from pathlib import Path
 import argparse
@@ -12,7 +12,7 @@ import subprocess as sp
 import sys
 import tempfile
 
-from attachments.desktop import _Desktop, _private_environment, _run
+from attachments.desktop import _CHECKED, _Desktop, _private_environment, _run
 from attachments.verify import boot_display, require
 
 
@@ -30,13 +30,10 @@ def load(path):
     return json.loads(path.read_bytes())
 
 
-def todo(path, sample, done, expected_id=None):
+def on_top(path, expected):
     state = load(path)
-    require(state['version'] == 1 and not state['items'] and len(state['todos']) == 1, 'Not the one-row desktop database')
-    row = state['todos'][0]
-    require(row['id'] and row['text'] == sample and row['done'] is done, 'Lost or altered the generated row')
-    require(expected_id is None or row['id'] == expected_id, 'Todo ID changed across the switch')
-    return row['id']
+    require(state['version'] == 1 and state['todoOnTop'] is expected, 'Lost the window preference')
+    require('todos' not in state, 'Qt created a business Todo list while saving a preference')
 
 
 class MutationWatch:
@@ -99,7 +96,7 @@ class Desktop(_Desktop):
                                if '不可写' in n.name or '不可写' in n.text), None))
         else:
             self.find('当前目录：' + str(root))
-            status = self.find('目录已启用，后续只写入当前目录。').name
+            status = self.find('本地目录已启用，旧版备份已保留；暂存和待办的宿主存储位置不变。').name
         self.key('Escape')
         self.absent('切换桌面数据目录')
         return status
@@ -113,19 +110,12 @@ class Desktop(_Desktop):
         self.key('Escape')
         self.absent('新的待办内容')
 
-    def enter_sample(self, text):
+    def toggle_on_top(self, was_on):
         self.open_todo()
-        self.click('新的待办内容', action=False)
-        _run('xdotool', 'type', '--clearmodifiers', '--delay', '1', text)
-        self.key('Return')
-        self.find('完成：' + text, action=True)
-        self.close_todo()
-
-    def toggle(self, text, was_done):
-        self.open_todo()
-        before, after = ('标为未完成：', '完成：') if was_done else ('完成：', '标为未完成：')
-        self.click(before + text)
-        self.find(after + text, action=True)
+        name = '待办窗口始终置顶'
+        require(bool(self.find(name).states & _CHECKED) == was_on, 'Wrong original preference in the window')
+        self.click(name)
+        self.wait('new on-top state', lambda: bool(self.find(name).states & _CHECKED) != was_on)
         self.close_todo()
 
 
@@ -149,8 +139,7 @@ def exercise(args, root, evidence):
     old.mkdir(mode=0o700); new.mkdir(mode=0o700)
     old_db, new_db = old/'desk/desk.json', new/'desk/desk.json'
     fixture = load(args.fixture)
-    require(fixture['kind'] == 'todo' and fixture['initialDone'] is False, 'Unexpected sample input')
-    text = fixture['text']
+    require(fixture == {'initialOnTop': True}, 'Unexpected preference fixture')
     runs = evidence['processes']
     with ExitStack() as stack:
         boot_display(stack, root)
@@ -158,15 +147,18 @@ def exercise(args, root, evidence):
         ui = Desktop(args.app, args.app, root, {}, {}, args.artifacts)
         stack.callback(ui.close)
         # Physical controls below use the source Chinese UI, not the English fallback for C.UTF-8.
-        ui.env.update(LANG="zh_CN.UTF-8", LC_ALL="zh_CN.UTF-8")
-        ui.env.update(DSH_HOME=str(root/'dsh'), DSH_AGENTS_HOME=str(root/'agents'), USERPROFILE=str(ui.home))
+        ui.env.update(LANG="zh_CN.UTF-8", LC_ALL="zh_CN.UTF-8", LOCPATH=str(root/'locale'))
+        ui.env.update(HOME=os.environ['HOME'], M9_TEST_HOME=os.environ['M9_TEST_HOME'], USERPROFILE=os.environ['HOME'],
+                      DSH_HOME=os.environ['DSH_HOME'], DSH_AGENTS_HOME=os.environ['DSH_AGENTS_HOME'],
+                      XDG_DATA_HOME=os.environ['XDG_DATA_HOME'], XDG_CONFIG_HOME=os.environ['XDG_CONFIG_HOME'],
+                      XDG_CACHE_HOME=os.environ['XDG_CACHE_HOME'])
         pointer = Path(ui.env['XDG_CONFIG_HOME'])/'GXDE/gxde-aios-desktop/desktop-data-root.json'
         ui.launch(runs)
         ui.choose(old)
         require(load(pointer)['root'] == str(old), 'Formal setting did not select the old root')
-        ui.enter_sample(text)
-        row_id = todo(old_db, text, False)
-        evidence.update(rowId=row_id, oldBefore=snapshot(old_db), initialRoot=str(old), targetRoot=str(new))
+        ui.toggle_on_top(True)
+        on_top(old_db, False)
+        evidence.update(oldBefore=snapshot(old_db), initialRoot=str(old), targetRoot=str(new))
         original_pointer = snapshot(pointer)
         success = args.case == 'success'
         if success:
@@ -179,13 +171,13 @@ def exercise(args, root, evidence):
         stack.callback(watch.close)
         evidence['switchStatus'] = ui.choose(new, reject=not success)
         require(load(pointer)['root'] == str(active), 'Persisted location disagrees with the switch result')
-        todo(active_db, text, False, row_id)
+        on_top(active_db, False)
         if success:
             require(digest(active_db) == evidence['oldBefore']['sha256'], 'Migration did not preserve the manifest')
         else:
             require(snapshot(pointer) == original_pointer and not list(new.iterdir()), 'Rejected switch published state')
-        ui.toggle(text, False)
-        todo(active_db, text, True, row_id)
+        ui.toggle_on_top(False)
+        on_top(active_db, True)
         evidence['afterLiveWrite'] = snapshot(active_db)
         ui.quit_normally(runs)
         ui.launch(runs)
@@ -194,8 +186,8 @@ def exercise(args, root, evidence):
         ui.settings()
         ui.find('当前目录：' + str(active))
         ui.key('Escape'); ui.absent('切换桌面数据目录')
-        ui.toggle(text, True)
-        todo(active_db, text, False, row_id)
+        ui.toggle_on_top(True)
+        on_top(active_db, False)
         ui.quit_normally(runs)
         evidence['afterColdWrite'] = snapshot(active_db)
         require(load(pointer)['root'] == str(active), 'Restart selected a different location')
@@ -220,6 +212,8 @@ def main():
     args.artifacts = args.artifacts.resolve()
     if os.environ.get('F143_WORKER') == 'private':
         root = Path(os.environ['HOME']).parent
+        (root/'locale').mkdir(mode=0o700)
+        sp.run(['localedef','--no-archive','-i','zh_CN','-f','UTF-8',str(root/'locale/zh_CN.UTF-8')],check=True)
         evidence = {'case': args.case, 'fixtureSha256': digest(args.fixture), 'processes': [], 'passed': False}
         try:
             exercise(args, root, evidence)
@@ -231,21 +225,27 @@ def main():
     out = Path(tempfile.mkdtemp(prefix=args.case+'-', dir=args.artifacts))
     print('F143 evidence:', out, flush=True)
     with tempfile.TemporaryDirectory(prefix='gxde-f143-ui-') as tmp:
-        root = Path(tmp)
+        backing = Path(tmp)/'profile'
+        backing.mkdir(mode=0o700)
+        root = Path('/mnt/profile')
         env = {'PATH':'/usr/bin:/bin','LANG':'C.UTF-8','LC_ALL':'C.UTF-8','HOME':str(root/'home'),
+               'M9_LANE':'/mnt','M9_TEST_HOME':str(root/'home'),'DSH_HOME':str(root/'dsh'),'DSH_AGENTS_HOME':str(root/'agents'),
                'QT_QPA_PLATFORM':'xcb','QT_QUICK_BACKEND':'software','QT_QUICK_CONTROLS_STYLE':'Fusion',
-               'DBUS_SYSTEM_BUS_ADDRESS':'unix:path='+tmp+'/unused-bus','F143_WORKER':'private',
+               'DBUS_SYSTEM_BUS_ADDRESS':'unix:path=/mnt/profile/unused-bus','F143_WORKER':'private',
                'F143_PARENT_NET':os.readlink('/proc/self/ns/net'),'F143_PARENT_MNT':os.readlink('/proc/self/ns/mnt'),
                'DSH_TELEMETRY_DISABLED':'1','OTEL_SDK_DISABLED':'true','PYTHONDONTWRITEBYTECODE':'1'}
-        (root/'home').mkdir(mode=0o700)
+        for name in ('home','dsh','agents'): (backing/name).mkdir(mode=0o700)
         for key, name in [('XDG_CONFIG_HOME','config'),('XDG_DATA_HOME','data'),('XDG_STATE_HOME','state'),
                           ('XDG_CACHE_HOME','cache'),('XDG_RUNTIME_DIR','runtime'),('TMPDIR','tmp')]:
-            (root/name).mkdir(mode=0o700); env[key]=str(root/name)
+            (backing/name).mkdir(mode=0o700); env[key]=str(root/name)
         command = ['unshare','--user','--map-root-user','--net','--mount','--propagation','private',
-                   '--pid','--fork','--mount-proc','--kill-child=KILL','dbus-run-session','--',sys.executable,
+                   '--pid','--fork','--mount-proc','--kill-child=KILL','/bin/sh','-ec',
+                   'mount -t tmpfs -o mode=0700 tmpfs /mnt; mkdir -m 700 /mnt/profile; '
+                   'mount --bind "$1" /mnt/profile; cd /mnt/profile; shift; exec "$@"',
+                   'private-directory-witness', str(backing), 'dbus-run-session','--',sys.executable,
                    '-B',str(Path(__file__).resolve()),'--app',str(args.app),'--fixture',str(args.fixture),
                    '--case',args.case,'--artifacts',str(out)]
-        sp.run(command, env=env, cwd=root, check=True, timeout=100)
+        sp.run(command, env=env, cwd=backing, check=True, timeout=100)
 
 
 if __name__ == '__main__':

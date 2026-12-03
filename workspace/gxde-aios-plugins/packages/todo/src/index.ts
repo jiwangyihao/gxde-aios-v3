@@ -5,8 +5,9 @@ import { localInputPath, readSelectedIndex } from '@gxde-aios/plugin-kit/local-i
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { agentKey, agentRef, agentScope, assertLinkScope, boolean, findTask, identifier, integer, record, scopeKey, snapshot, text, TodoStorage, userKey, userRef, userScope } from './storage.js';
-import type { State } from './storage.js';
-import type { AgentProjection, AgentScope, AgentSnapshot, AgentTaskRef, Config, ImportResult, TodoLink, UserScope, UserTodo, UserTodoRef } from './types.js';
+import { userTodoRoute } from './route.js';
+import { addUser, changeUsers, membershipChanged, moveUser, parseUserRequest, removeUser, requireUser, sameOwner, TodoError, updateUser, userPatch, userSnapshot } from './user-state.js';
+import type { AgentProjection, AgentScope, AgentSnapshot, AgentTaskRef, Config, ImportResult, TodoLink, UserScope, UserTodo, UserTodoOwner, UserTodoPatch, UserTodoRef, UserTodoResponse, UserTodoSnapshot } from './types.js';
 
 export type * from './types.js';
 export const name = 'gxde-plugin-todo';
@@ -18,16 +19,13 @@ interface NativeSession { readonly id: string }
 interface NativeSessions { get(id: string): NativeSession | undefined }
 interface NativeProjections { snapshot(session: NativeSession, keys: readonly ['todos']): AgentProjection }
 
-function requireUser(state: State, ref: UserTodoRef, revision?: number): UserTodo {
-  const user = state.users.find((user) => userKey(user) === userKey(ref));
-  if (!user) throw new Error('User todo not found');
-  if (revision !== undefined && user.revision !== revision) throw new Error('User todo revision conflict');
-  return user;
-}
-
 /** Local durable user todos plus an explicitly refreshed, read-only native agent mirror. */
 export class TodoService {
-  private constructor(private readonly store: TodoStorage, readonly hostId: string, private readonly ctx: Context | undefined) {}
+  readonly owner: UserTodoOwner;
+
+  private constructor(private readonly store: TodoStorage, readonly hostId: string, private readonly ctx: Context | undefined) {
+    this.owner = Object.freeze({ namespace: 'user', hostId, workspaceId: null, sessionId: null });
+  }
 
   static async open(config: Config = {}, ctx?: Context): Promise<TodoService> {
     const dataDir = config.dataDir === undefined ? dshHomePath('gxde', 'todo') : resolve(identifier(config.dataDir));
@@ -47,39 +45,56 @@ export class TodoService {
     return this.store.state.users.find((user) => userKey(user) === key);
   }
 
-  async addUser(scope: UserScope, content: string): Promise<UserTodo> {
-    const identity = userScope(scope);
-    const value = text(content);
-    return this.store.transact((state) => {
-      const now = Date.now();
-      const user: UserTodo = Object.freeze({ ...identity, namespace: 'user', id: randomUUID(), text: value, done: false, createdAt: now, updatedAt: now, revision: 1 });
-      return { state: { ...state, users: [user, ...state.users] }, value: user };
+  /** Trusted local scope access; the transport always selects this service's canonical owner. */
+  snapshotUsers(scope: UserScope = this.owner): UserTodoSnapshot {
+    this.store.assertOpen();
+    return userSnapshot(this.store.state, userScope(scope));
+  }
+
+  /** Public reads wait for queued durability work without changing the stored state. */
+  readUsers(): Promise<UserTodoSnapshot> {
+    return this.store.transact((state) => ({ state, value: userSnapshot(state, this.owner) }));
+  }
+
+  /** Validate before queuing; the claimed owner never selects a storage scope. */
+  mutateUsers(input: unknown): Promise<UserTodoResponse> {
+    const { owner, mutation } = parseUserRequest(input);
+    return this.store.transact<UserTodoResponse>((state) => {
+      try {
+        if (!sameOwner(owner, this.owner)) throw new TodoError('todo/wrong-owner');
+        const next = changeUsers(state, this.owner, mutation);
+        return { state: next, value: { ok: true, snapshot: userSnapshot(next, this.owner) } };
+      } catch (error) {
+        if (!(error instanceof TodoError)) throw error;
+        return { state, value: { ok: false, code: error.code, snapshot: userSnapshot(state, this.owner) } };
+      }
     });
   }
 
-  async updateUser(ref: UserTodoRef, changes: { readonly text?: string; readonly done?: boolean }, expectedRevision: number): Promise<UserTodo> {
+  async addUser(scope: UserScope, content: string): Promise<UserTodo> {
+    const identity = userScope(scope);
+    const value = text(content);
+    return this.store.transact((state) => addUser(state, identity, value));
+  }
+
+  async updateUser(ref: UserTodoRef, changes: UserTodoPatch, expectedRevision: number): Promise<UserTodo> {
     const identity = userRef(ref);
     const revision = integer(expectedRevision, 1);
-    const patch = record(changes);
-    if (Object.keys(patch).some((key) => key !== 'text' && key !== 'done')) throw new TypeError('Invalid user todo update');
-    const content = patch.text === undefined ? undefined : text(patch.text);
-    const done = patch.done === undefined ? undefined : boolean(patch.done);
-    return this.store.transact((state) => {
-      const previous = requireUser(state, identity, revision);
-      if ((content === undefined || previous.text === content) && (done === undefined || previous.done === done)) return { state, value: previous };
-      const user = Object.freeze({ ...previous, text: content ?? previous.text, done: done ?? previous.done, revision: previous.revision + 1, updatedAt: Date.now() });
-      return { state: { ...state, users: state.users.map((entry) => entry === previous ? user : entry) }, value: user };
-    });
+    const patch = userPatch(changes);
+    return this.store.transact((state) => updateUser(state, identity, patch, revision));
   }
 
   async removeUser(ref: UserTodoRef, expectedRevision: number): Promise<void> {
     const identity = userRef(ref);
     const revision = integer(expectedRevision, 1);
-    const key = userKey(identity);
-    return this.store.transact((state) => {
-      const previous = requireUser(state, identity, revision);
-      return { state: { ...state, users: state.users.filter((user) => user !== previous), links: state.links.filter((link) => userKey(link.user) !== key) }, value: undefined };
-    });
+    return this.store.transact((state) => removeUser(state, identity, revision));
+  }
+
+  async moveUser(ref: UserTodoRef, beforeId: string | null, expectedOrderRevision: string): Promise<void> {
+    const identity = userRef(ref);
+    const before = beforeId === null ? null : identifier(beforeId);
+    const revision = identifier(expectedOrderRevision);
+    return this.store.transact((state) => moveUser(state, identity, before, revision));
   }
 
   /**
@@ -121,7 +136,7 @@ export class TodoService {
       }
       const refs = imported.map(userRef);
       return {
-        state: imported.length ? { ...state, users: [...imported, ...state.users], imports: [...state.imports, ...refs] } : state,
+        state: imported.length ? { ...membershipChanged(state, identity, [...imported, ...state.users]), imports: [...state.imports, ...refs] } : state,
         value: Object.freeze({ imported: Object.freeze(refs), skipped: Object.freeze(skipped) }),
       };
     });
@@ -240,6 +255,11 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
     ctx.effect(() => () => service.close(), 'gxde-todo: drain local storage');
     // Cordis 4.1.0 requires provide before set; provide owns automatic unregistration.
     ctx.provide('gxdeTodo', service);
+    // Native exact routes admit only owner Peers after carrier authentication.
+    // Optional injection preserves standalone/local-only activation.
+    ctx.inject(['connection'], (scope) => {
+      scope.effect(() => scope.connection.fetch.register(userTodoRoute(service)), 'gxde-todo: owner users route');
+    });
   } catch (error) {
     await service.close();
     throw error;

@@ -54,6 +54,10 @@ const credential = 'F014_PRIVATE_MODEL';
 const secret = randomUUID();
 const holdMs = 180000;
 const calls = [];
+// Transport interruption for the private session-switch witness. The stock
+// listener, auth, mux and history still handle every protocol message.
+const testMuxSockets = new Set();
+let testMuxConnections = 0;
 let modelServer, host, reader, identity, sessionId, guardId, guardBaseline, originalTurn = null;
 let modelOrder = 0, held = null, modelProblem = null, modelClosed = false, lastView = null;
 let preparationComplete = false, finished = false, journalPath;
@@ -560,6 +564,14 @@ try {
     const [{runProfile}, {loadLayeredEnv}] = await Promise.all([load('@deepseek-ai/dsh/profile-boot'), load('@deepseek-ai/dsh-app-boot')]);
     host = await runProfile({profile: 'web', environment: loadLayeredEnv('f014-window-turn'), patchFiles: [],
       args: ['--no-open', '--host', '127.0.0.1', '--port', '0']});
+    if (process.env.F014_DRIVER === 'session_scope.py') {
+      host.ctx.webServer.server.on('upgrade', (req, socket) => {
+        if (new URL(req.url, 'http://127.0.0.1').pathname !== '/api/remote.mux') return;
+        testMuxSockets.add(socket);
+        testMuxConnections++;
+        socket.once('close', () => testMuxSockets.delete(socket));
+      });
+    }
     emit(await ready());
   }
   input = createInterface({input: process.stdin, crlfDelay: Infinity});
@@ -568,7 +580,15 @@ try {
     const command = JSON.parse(line);
     if (command.op === 'ready') emit(await ready());
     else if (command.op === 'observe') emit(await observe(command.phase));
-    else if (command.op === 'advance') {
+    else if (command.op === 'interrupt-desktop-follow' || command.op === 'desktop-follow-state') {
+      assert.equal(process.env.F014_DRIVER, 'session_scope.py');
+      const state = {connections: testMuxConnections, live: testMuxSockets.size};
+      if (command.op === 'interrupt-desktop-follow') {
+        assert.equal(state.live, 1, 'Expected exactly one desktop mux client on this private host');
+        for (const socket of testMuxSockets) socket.destroy();
+      }
+      emit(state);
+    } else if (command.op === 'advance') {
       assert.ok(held, 'original model request is not held');
       middle(held.response, held.call);
       emit({ok: true});

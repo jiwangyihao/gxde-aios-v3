@@ -133,7 +133,7 @@ private:
     MessageVersionIndex m_versionIndex;
     QUrl m_versionAuthority;
     MessageVersionRef m_currentVersion, m_restoreVersion;
-    quint64 m_versionHistoryRevision = 0, m_versionReadGeneration = 0, m_versionSelectionGeneration = 0;
+    quint64 m_versionHistoryRevision = 0, m_versionReadGeneration = 0, m_selectionGeneration = 0;
     bool m_versionIndexReady = false, m_versionInventoryReady = false, m_versionReadPending = false;
     bool m_deferredVersionSelection = false;
     QSet<QString> m_versionInventory;

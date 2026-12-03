@@ -24,6 +24,7 @@
   },
   "dependencies": { "@gxde-aios/plugin-kit": "workspace:*", "@deepseek-ai/dsh-home-paths": "0.2.2-rc.1" },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "4.1.x"
+    "@deepseek-ai/cordis": "4.1.x",
+    "@deepseek-ai/dsh-client-connection": "0.2.2-rc.1"
   }
 }

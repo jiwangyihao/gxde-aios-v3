@@ -94,7 +94,7 @@ bool DeskStore::switchDataDirectory(const QString &path)
     } else {
         const QFileInfo previous(manifestIn(m_directory));
         if (!preferenceTargetIsAbsent(previous)) return fail(tr("原目录的数据已改变或不可读，未切换目录。"));
-        const auto bytes = QJsonDocument(QJsonObject{{"version", 1}, {"items", QJsonArray{}}, {"todos", QJsonArray{}},
+        const auto bytes = QJsonDocument(QJsonObject{{"version", 1}, {"items", QJsonArray{}},
             {"todoOnTop", m_todoOnTop}, {"todoGeometry", QJsonObject::fromVariantMap(m_todoGeometry)}}).toJson(QJsonDocument::Compact);
         QSaveFile manifest(manifestIn(stage));
         if (!manifest.open(QIODevice::WriteOnly) || manifest.write(bytes) != bytes.size() || !manifest.commit())

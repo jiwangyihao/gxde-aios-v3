@@ -776,38 +776,21 @@ void DeskStore::load()
     const QJsonObject root = document.object();
     if (error.error != QJsonParseError::NoError || !document.isObject()
         || root.value(QStringLiteral("version")).toInt() != 1
-        || !root.value(QStringLiteral("items")).isArray()
-        || !root.value(QStringLiteral("todos")).isArray()) {
+        || !root.value(QStringLiteral("items")).isArray()) {
         corrupt(QStringLiteral("文件格式或版本无法识别"));
         return;
     }
-    // Legacy items remain opaque backup data. They are never a Portal read fallback.
+    // Preserve legacy items and todos without treating either as an authoritative list.
     m_legacyState = root;
-    QSet<QString> ids;
-    QVariantList todos;
-    ids.clear();
-    for (const QJsonValue &value : root.value(QStringLiteral("todos")).toArray()) {
-        const QVariantMap todo = value.toObject().toVariantMap();
-        const QString id = todo.value(QStringLiteral("id")).toString();
-        if (id.isEmpty() || ids.contains(id) || todo.value(QStringLiteral("text")).toString().trimmed().isEmpty()
-            || !value.toObject().value(QStringLiteral("done")).isBool()) {
-            corrupt(QStringLiteral("待办项目不完整"));
-            return;
-        }
-        ids.insert(id);
-        todos.append(todo);
-    }
-    m_todos = std::move(todos);
     m_todoOnTop = root.value(QStringLiteral("todoOnTop")).toBool(true);
     m_todoGeometry = root.value(QStringLiteral("todoGeometry")).toObject().toVariantMap();
     m_stateDigest = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256);
 }
 
-bool DeskStore::saveState(const QVariantList &todos, bool onTop, const QVariantMap &geometry)
+bool DeskStore::saveState(bool onTop, const QVariantMap &geometry)
 {
     QJsonObject state = m_legacyState;
     if (state.isEmpty()) state = {{QStringLiteral("version"), 1}, {QStringLiteral("items"), QJsonArray{}}};
-    state.insert(QStringLiteral("todos"), QJsonArray::fromVariantList(todos));
     state.insert(QStringLiteral("todoOnTop"), onTop);
     state.insert(QStringLiteral("todoGeometry"), QJsonObject::fromVariantMap(geometry));
     return commitCurrentManifest(&state);
@@ -856,15 +839,6 @@ bool DeskStore::commitCurrentManifest(const QJsonObject *replacement)
     return true;
 }
 
-
-bool DeskStore::replaceTodos(QVariantList todos)
-{
-    if (!saveState(todos, m_todoOnTop, m_todoGeometry))
-        return false;
-    m_todos = std::move(todos);
-    emit todosChanged();
-    return true;
-}
 
 QUrl DeskStore::entryUrl(const Entry &entry) const
 {
@@ -1423,7 +1397,7 @@ QVariantList DeskStore::factoryActions(const Entry &entry, bool exists)
         add(QStringLiteral("trim"), QStringLiteral("整理首尾空白"), exists);
         add(QStringLiteral("extract_links"), QStringLiteral("提取链接与邮箱"), exists);
         add(QStringLiteral("segment"), QStringLiteral("本地分词"), exists);
-        add(QStringLiteral("todo"), QStringLiteral("加入待办"), exists);
+        add(QStringLiteral("todo"), QStringLiteral("送入待办草稿"), exists);
     }
     if (entry.kind != QStringLiteral("folder")) {
         add(QStringLiteral("ask"), QStringLiteral("送入聊天草稿"), exists, true);
@@ -1580,6 +1554,8 @@ bool DeskStore::openConfirmedLocalItem(const QString &id)
 bool DeskStore::runAction(const QString &id, const QString &action, QWindow *window)
 {
     if (!portalReady()) return fail(tr("暂存服务未连接，未使用旧快照执行操作。"));
+    if (action == QStringLiteral("todo"))
+        return runActions({id}, action, window);
     const int index = itemIndex(id);
     if (index < 0)
         return false;
@@ -1641,12 +1617,6 @@ bool DeskStore::runAction(const QString &id, const QString &action, QWindow *win
     QString text;
     if (!readText(entry, text, action == QStringLiteral("segment")))
         return false;
-    if (action == QStringLiteral("todo")) {
-        if (addTodo(text).isEmpty())
-            return false;
-        emit todoRequested();
-        return true;
-    }
     if (action == QStringLiteral("trim")) {
         QStringList lines = text.split(u'\n');
         for (QString &line : lines)
@@ -1665,6 +1635,7 @@ bool DeskStore::runAction(const QString &id, const QString &action, QWindow *win
 
 bool DeskStore::runActions(const QStringList &ids, const QString &action, QWindow *window)
 {
+    if (!portalReady()) return fail(tr("暂存服务未连接，未使用旧快照执行操作。"));
     if (ids.isEmpty())
         return false;
     if (singleFileAction(action) && ids.size() != 1)
@@ -1682,6 +1653,19 @@ bool DeskStore::runActions(const QStringList &ids, const QString &action, QWindo
     }
     if (action == QStringLiteral("ask") || !modelPrompt(action).isEmpty())
         return askItems(ids, modelPrompt(action));
+    if (action == QStringLiteral("todo")) {
+        QString draft;
+        for (qsizetype i = 0; i < ids.size(); ++i) {
+            QString text;
+            if (!readText(m_entries.at(itemIndex(ids.at(i))), text, true))
+                return false;
+            if (i > 0) draft += QStringLiteral("\n\n");
+            draft += text;
+        }
+        clearError();
+        emit todoRequested(draft);
+        return true;
+    }
     bool success = true;
     for (const QString &id : ids)
         success = runAction(id, action, window) && success;
@@ -1693,91 +1677,9 @@ bool DeskStore::applyToAttachments(const QString &action, const QVariantList &at
     return stageAttachments(attachments, action, window);
 }
 
-int DeskStore::todoIndex(const QString &id) const
-{
-    for (int i = 0; i < m_todos.size(); ++i) {
-        if (m_todos.at(i).toMap().value(QStringLiteral("id")).toString() == id)
-            return i;
-    }
-    return -1;
-}
-
-QString DeskStore::addTodo(const QString &text)
-{
-    if (text.trimmed().isEmpty()) {
-        fail(QStringLiteral("请先输入待办内容。"));
-        return {};
-    }
-    const QString id = newId();
-    QVariantList todos = m_todos;
-    todos.prepend(QVariantMap{{QStringLiteral("id"), id}, {QStringLiteral("text"), text.trimmed()},
-                             {QStringLiteral("done"), false},
-                             {QStringLiteral("createdAt"), QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)}});
-    return replaceTodos(std::move(todos)) ? id : QString();
-}
-
-bool DeskStore::editTodo(const QString &id, const QString &text)
-{
-    const int index = todoIndex(id);
-    if (index < 0)
-        return false;
-    if (text.trimmed().isEmpty())
-        return fail(QStringLiteral("待办内容不能为空。"));
-    QVariantList todos = m_todos;
-    QVariantMap todo = todos.at(index).toMap();
-    todo.insert(QStringLiteral("text"), text.trimmed());
-    todos[index] = todo;
-    return replaceTodos(std::move(todos));
-}
-
-bool DeskStore::setTodoDone(const QString &id, bool done)
-{
-    const int index = todoIndex(id);
-    if (index < 0)
-        return false;
-    QVariantList todos = m_todos;
-    QVariantMap todo = todos.at(index).toMap();
-    if (todo.value(QStringLiteral("done")).toBool() == done)
-        return true;
-    todo.insert(QStringLiteral("done"), done);
-    todos[index] = todo;
-    return replaceTodos(std::move(todos));
-}
-
-bool DeskStore::removeTodo(const QString &id)
-{
-    const int index = todoIndex(id);
-    if (index < 0)
-        return false;
-    QVariantList todos = m_todos;
-    todos.removeAt(index);
-    return replaceTodos(std::move(todos));
-}
-
-bool DeskStore::moveTodo(const QString &id, int index)
-{
-    const int source = todoIndex(id);
-    if (source < 0 || index < 0 || index >= m_todos.size())
-        return false;
-    if (source == index)
-        return true;
-    QVariantList todos = m_todos;
-    todos.move(source, index);
-    return replaceTodos(std::move(todos));
-}
-
-bool DeskStore::clearCompletedTodos()
-{
-    QVariantList todos = m_todos;
-    todos.removeIf([](const QVariant &value) { return value.toMap().value(QStringLiteral("done")).toBool(); });
-    if (todos.size() == m_todos.size())
-        return true;
-    return replaceTodos(std::move(todos));
-}
-
 void DeskStore::setTodoOnTop(bool enabled)
 {
-    if (m_todoOnTop == enabled || !saveState(m_todos, enabled, m_todoGeometry))
+    if (m_todoOnTop == enabled || !saveState(enabled, m_todoGeometry))
         return;
     m_todoOnTop = enabled;
     emit todoOnTopChanged();
@@ -1803,8 +1705,7 @@ PreferenceOutcome DeskStore::todoOnTopImportStatus(bool proposed, QJsonObject *s
     const QJsonObject root = document.object();
     if (error.error != QJsonParseError::NoError || !document.isObject()
         || root.value(QStringLiteral("version")).toInt() != 1
-        || !root.value(QStringLiteral("items")).isArray()
-        || !root.value(QStringLiteral("todos")).isArray())
+        || !root.value(QStringLiteral("items")).isArray())
         return PreferenceOutcome::Unavailable;
     const QJsonValue onTop = root.value(QStringLiteral("todoOnTop"));
     if (onTop.isBool())
@@ -1841,7 +1742,7 @@ PreferenceOutcome DeskStore::importTodoOnTop(bool proposed)
     }
     bool saved;
     if (state.isEmpty()) {
-        saved = saveState(m_todos, proposed, m_todoGeometry);
+        saved = saveState(proposed, m_todoGeometry);
     } else {
         // Preserve all legacy fields, including fields this version does not interpret.
         state.insert(QStringLiteral("todoOnTop"), proposed);
@@ -1867,7 +1768,7 @@ bool DeskStore::saveTodoGeometry(const QVariantMap &geometry)
                                  {QStringLiteral("width"), width}, {QStringLiteral("height"), height}};
     if (normalized == m_todoGeometry)
         return true;
-    if (!saveState(m_todos, m_todoOnTop, normalized))
+    if (!saveState(m_todoOnTop, normalized))
         return false;
     m_todoGeometry = normalized;
     emit todoGeometryChanged();

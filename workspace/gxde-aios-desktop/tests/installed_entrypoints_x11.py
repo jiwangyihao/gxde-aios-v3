@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Installed XDG entrypoints and real XEmbed Todo tray, on a disposable desktop.
 
-No build, DSH server, host display, or host menu is used. Raw process output and
+Uses a private Portal-only DSH service for acknowledged staging, never a host display or menu. Raw process output and
 syscall traces stay in the disposable directory; artifacts contain observations,
 not application logs. F026/F027/F028 results do not update W1's acceptance ledger.
 """
@@ -22,6 +22,7 @@ import sys
 import tempfile
 import time
 import traceback
+from urllib.parse import urlsplit
 
 sys.dont_write_bytecode = True
 from attachments.desktop import _Accessibility, _CHECKED, _private_environment, _run
@@ -34,10 +35,8 @@ TITLES = {"portal": "传送门 · GXDE AIOS", "todo": "待办 · GXDE AIOS",
 NAMES = {"portal": ("GXDE AIOS Portal", "GXDE AIOS 传送门"),
          "todo": ("GXDE AIOS Todo", "GXDE AIOS 待办")}
 PORTAL_OFFLINE = "DSH 未连接：仅在本机暂存，未发送。"
-TODO_OFFLINE = ("DSH 未连接", "本地保存 · 不会自动执行")
 OWNED_TEXT = "W4 installed Portal 自有文本\n  保留空格与 UTF-8：λ  \n最后一行"
-COMPLETED_TODO = "W4 installed completed control"
-PENDING_TODO = "W4 installed pending control"
+OFFLINE_DRAFT = "W8 installed Todo: retain this input"
 
 
 def save(path, value):
@@ -74,7 +73,8 @@ def relative_directory(value):
 def common_arguments(args):
     return ["--build", str(args.build), "--bindir", str(args.bindir),
             "--datadir", str(args.datadir), "--tray", str(args.tray),
-            "--clipboard", str(args.clipboard), "--artifacts", str(args.artifacts)]
+            "--clipboard", str(args.clipboard), "--artifacts", str(args.artifacts),
+            "--portal-runtime", str(args.portal_runtime)]
 
 
 def attest_namespace(root):
@@ -205,6 +205,12 @@ def launch_worker(args, root):
     require(kind in IDS and sequence.isdecimal(), "Invalid private launch request")
     Gio, GLib, _ = gio_modules()
     context, receipts = Gio.AppLaunchContext(), []
+    context.setenv("LOCPATH", str(root / "locale"))
+    context.setenv("LANG", "zh_CN.UTF-8")
+    context.setenv("LC_ALL", "zh_CN.UTF-8")
+    launch_file = root / "private-portal-launch"
+    if launch_file.exists():
+        context.setenv("GXDE_DSH_LAUNCH_URL", launch_file.read_text())
 
     def launched(_context, _info, platform_data):
         data = platform_data.unpack()
@@ -288,6 +294,7 @@ class Desktop:
     def __init__(self, args, root, app, result):
         self.args, self.root, self.app, self.result = args, root, app, result
         self.identity = None
+        self.portal_port = None
         self.accessibility = _Accessibility()
         self.traces = []
         self.launches = result["launches"]
@@ -406,7 +413,12 @@ class Desktop:
         return json.loads(files[0].read_bytes())
 
     def staged(self):
-        matches = [entry for entry in self.desk().get("items", [])
+        require(not self.desk().get("items"), "Qt wrote a second Portal business list")
+        index = self.root / "portal-service" / "store" / "hosts" / digest(b"qt-portal-regression") / "index.json"
+        if not index.exists():
+            return None
+        buckets = json.loads(index.read_bytes())["buckets"]
+        matches = [entry for bucket in buckets for entry in bucket["items"]
                    if entry.get("kind") == "text" and entry.get("text", "").encode("utf-8") == self.source.read_bytes()]
         require(len(matches) <= 1, "Owned Portal text was duplicated")
         return matches[0] if matches else None
@@ -429,9 +441,10 @@ class Desktop:
                                  f"focused={_run('xdotool','getwindowfocus','getwindowname')}, "
                                  f"pointer={_run('xdotool','getmouselocation','--shell')}, windows={geometry}")
 
-    def stage_text(self):
+    def stage_text(self, *, offline=False):
         self.focus("portal")
-        notice = self.labels(PORTAL_OFFLINE)
+        if offline:
+            self.labels(PORTAL_OFFLINE)
         self.click("添加文本")
         self.click("待暂存文本", action=False)
         # The US XKB map cannot type arbitrary Unicode. Serve the fixture from
@@ -445,10 +458,16 @@ class Desktop:
                 stop(owner)
         self.copy_editor("待暂存文本")
         self.click("保存")
+        if offline:
+            wait("visible service refusal", lambda: any("本次未保存" in (n.name or n.text) for n in self.nodes()))
+            self.copy_editor("待暂存文本")
+            require(self.staged() is None, "Offline Portal published an item")
+            self.click("取消")
+            return {"draftRetained": True, "noLocalItem": True}
         wait("Portal text dialog closed", lambda: not any(node.name == "待暂存文本" for node in self.nodes()))
         entry = wait("persisted exact Portal text", self.staged)
-        self.labels("完整原文 · 仅本地 · 未确认收件时保留")
-        return {"notice": notice, "itemId": entry["id"], "utf8Sha256": digest(self.source.read_bytes()),
+        self.find("选择 " + entry["name"], action=True)
+        return {"authority": "private Portal service", "itemId": entry["id"], "utf8Sha256": digest(self.source.read_bytes()),
                 "utf8Bytes": len(self.source.read_bytes()), "persistedExactText": True}
 
     def scratch(self, *, after_transfer=False):
@@ -459,15 +478,13 @@ class Desktop:
         # retention without moving focus or selecting text in another open window.
         displayed = self.find("消息草稿").text.replace("\u2029", "\n").encode("utf-8")
         require(displayed == self.source.read_bytes(), "Visible scratch differs from the owned original")
-        self.find("连接 DSH", action=True)
-        create = self.find("创建会话")
-        require(not create.enabled, "Disconnected scratch can submit/create a remote session")
+        # The Portal-only host has no chat session or model. Transfer must stay a draft.
         require(not any(node.name.startswith("当前会话：") for node in self.nodes()),
                 "Scratch unexpectedly selected a remote session")
         require(self.source.read_bytes() == OWNED_TEXT.encode("utf-8") and self.staged() is not None,
                 "Draft transfer changed the original owned source or staged text")
         return {"exactScratchUtf8": True, "copiedAfterTransfer": after_transfer, "utf8Sha256": digest(displayed),
-                "sourceRetained": True, "stagedTextRetained": True, "createSessionEnabled": False,
+                "sourceRetained": True, "stagedTextRetained": True,
                 "remoteSessionSelected": False}
 
     def transfer(self):
@@ -479,24 +496,18 @@ class Desktop:
         self.click("送入聊天")  # The selection footer, not a content-factory action.
         return self.scratch(after_transfer=True)
 
-    def add_todo(self, text, complete=False):
+    def offline_todo(self, type_draft=False):
         self.focus("todo")
-        self.labels(*TODO_OFFLINE)
-        self.click("新的待办内容", action=False)
-        _run("xdotool", "type", "--clearmodifiers", "--delay", 1, "--", text)
-        _run("xdotool", "key", "--clearmodifiers", "Return")
-        self.find("完成：" + text, action=True)
-        if complete:
-            self.click("完成：" + text)
-            wait("completed Todo checkbox", lambda: self.find("标为未完成：" + text).states & _CHECKED)
-
-        def persisted():
-            rows = [row for row in self.desk().get("todos", [])
-                    if row.get("text") == text and row.get("done") is complete]
-            require(len(rows) <= 1, "Owned Todo item was duplicated")
-            return rows[0] if rows else None
-        item = wait("persisted local Todo operation", persisted)
-        return {"id": item["id"], "textSha256": digest(text.encode()), "done": complete}
+        self.find("连接待办主机", action=True)
+        if type_draft:
+            self.click("新的待办内容", action=False)
+            _run("xdotool", "type", "--clearmodifiers", "--delay", 1, "--", OFFLINE_DRAFT)
+            _run("xdotool", "key", "--clearmodifiers", "Return")
+        require(self.find("新的待办内容").text == OFFLINE_DRAFT and not self.find("添加").enabled,
+                "Disconnected installed Todo cleared its input or enabled a write")
+        require(not self.desk().get("todos") and not any(n.name.startswith("共享待办：") for n in self.nodes()),
+                "Disconnected Todo wrote or displayed a business row")
+        return {"draftSha256": digest(OFFLINE_DRAFT.encode()), "submitEnabled": False}
 
     def capture(self, stage, all_three=False):
         self.stable()
@@ -520,7 +531,12 @@ class Desktop:
                 for line in path.read_text(encoding="utf-8").splitlines():
                     if any(call in line for call in ("connect(", "sendto(", "sendmsg(")):
                         # AF_INET inside an RTM_GETADDR netlink payload isn't an IP destination.
-                        ip += bool(re.search(r"sa_family=AF_INET6?\b", line))
+                        if re.search(r"sa_family=AF_INET6?\b", line):
+                            ip += 1
+                            if self.portal_port is not None:
+                                decoded = re.sub(r"(?:\\x[0-9a-f]{2})+", lambda m: bytes.fromhex(m[0].replace("\\x", "")).decode("latin1"), line)
+                                require(f"htons({self.portal_port})" in decoded and any(address in decoded for address in
+                                        ('"127.0.0.1"', '"::ffff:127.0.0.1"')), "Non-fixture IP destination")
                         unix += "connect(" in line and "AF_UNIX" in line
                     if line.startswith(("execve(", "execveat(")):
                         match = re.search(r'"((?:\\x[0-9a-f]{2})+)"', line)
@@ -539,13 +555,14 @@ class Desktop:
                             other[key] = other.get(key, 0) + 1
         require(shipping == len(self.launches) and unix > 0,
                 "Missing successful installed executable or Unix IPC syscall evidence")
-        require(ip == 0, f"Offline installed entry attempted {ip} IP connects/datagrams")
+        if self.portal_port is None:
+            require(ip == 0, f"Offline installed entry attempted {ip} IP connects/datagrams")
         require(not other, f"Additional exec attempts on the installed launch path: {other}")
         return {"successfulInstalledExecs": shipping, "unixConnects": unix,
                 "gioLauncherPids": sorted(gio_trampolines),
                 "ipConnectOrDatagramAttempts": ip, "unexpectedExecAttempts": sum(other.values()),
                 "scope": "Gio launcher and descendants; raw traces remain disposable",
-                "dshServerStarted": False}
+                "testOwnedPortalService": self.portal_port is not None}
 
     def shutdown(self):
         if self.identity is None:
@@ -557,7 +574,7 @@ class Desktop:
         self.accessibility.roots.pop(self.pid, None)
         self.identity = None
         return {"previousPrimary": old, "installedProcessesRemaining": 0,
-                "method": "SIGTERM after observing durable local writes; not a graceful-quit assertion"}
+                "method": "supervisor SIGTERM; not a graceful-quit assertion"}
 
     def close(self):
         try:
@@ -565,6 +582,34 @@ class Desktop:
                 self.shutdown()
         finally:
             self.accessibility.close()
+
+
+def start_portal(args, root, ui, stack):
+    # The packaged app still starts through Gio. Only the private launcher can read this capability.
+    home = root / "portal-service"
+    home.mkdir(mode=0o700)
+    node = args.portal_runtime / "node_modules/node/bin/node"
+    script = args.portal_runtime / "packages/portal/test/qt-staging-client-host.mjs"
+    proc = sp.Popen([node, script], cwd=home, env=dict(os.environ, HOME=str(home), USERPROFILE=str(home),
+                    DSH_HOME=str(home / "dsh"), DSH_AGENTS_HOME=str(home / "agents")),
+                    stdin=sp.PIPE, stdout=sp.PIPE, stderr=stack.enter_context((home / "diagnostics").open("wb")))
+    def close():
+        proc.stdin.close()
+        try:
+            proc.wait(timeout=8)
+        finally:
+            stop(proc)
+            proc.stdout.close()
+    stack.callback(close)
+    ready = line(proc.stdout.fileno(), 12)
+    require(ready.startswith("PORTAL_TEST_READY "), "Private Portal did not start")
+    launch = json.loads(ready.split(" ", 1)[1])["url"]
+    origin = urlsplit(launch)
+    require(origin.scheme == "http" and origin.hostname == "127.0.0.1" and origin.port, "Unexpected Portal origin")
+    ui.portal_port = origin.port
+    cap = root / "private-portal-launch"
+    cap.write_text(launch); cap.chmod(0o600)
+    stack.callback(cap.unlink)
 
 
 def profile_files(root):
@@ -586,12 +631,16 @@ def worker(args, root):
               "isolation": "disposable PREFIX+DESTDIR, HOME/XDG, user/network/PID/mount namespaces, private Xvfb/Openbox and D-Bus/AT-SPI",
               "limitations": ["W1 acceptance ledger is unchanged; these are separate run results.",
                               "Private Linux/X11 and real stalonetray/XEmbed only; no GXDE shell, Wayland, SNI, or host menu claim.",
-                              "Disconnected local UI only; no DSH server, online delivery, or full F029 exercise.",
+                              "Offline refusal is separate from acknowledged local Portal staging; no external network, model or F029 claim.",
                               "The second cold start uses the same test profile, including observed installed-startup/local writes.",
                               "Controlled process teardown is not evidence of the global tray quit action."]}
     active = "F026"
     try:
         result["features"][active]["status"] = "running"
+        locale_root = root / "locale"
+        locale_root.mkdir(mode=0o700)
+        sp.run(["localedef", "--no-archive", "-i", "zh_CN", "-f", "UTF-8", str(locale_root / "zh_CN.UTF-8")],
+               check=True, timeout=15)
         app = install(args, root)
         _, result["installedEntries"] = discover(args, root)
         result["installation"] = {"component": "Desktop", "disposablePrefix": True, "destdirGuard": True,
@@ -605,12 +654,17 @@ def worker(args, root):
             require(not profile_files(root), "Cold Portal profile is not fresh")
             ui.launch("portal")
             require(not ui.windows("chat") and not ui.windows("todo"), "Cold Portal opened another surface")
+            result["offlinePortal"] = ui.stage_text(offline=True)
+            result["offlinePortal"]["audit"] = ui.audit()
+            ui.shutdown()
+            start_portal(args, root, ui, stack)
+            ui.launch("portal")
             staged = ui.stage_text()
             scratch = ui.transfer()
             ui.launch("portal")
             ui.scratch()
             portal = result["features"]["F026"]
-            portal["observations"].append({"stage": "cold-portal-and-warm-id", "localStaging": staged,
+            portal["observations"].append({"stage": "cold-portal-and-warm-id", "serviceStaging": staged,
                                            "localScratch": scratch, "processes": ui.capture("portal-entry"),
                                            "sideEffects": ui.audit()})
             portal["status"] = "passed"
@@ -624,21 +678,15 @@ def worker(args, root):
             ui.launch("todo")
             require(ui.pid != result["coldTransition"]["previousPrimary"]["pid"], "Cold Todo reused the old PID")
             require(not ui.windows("chat") and not ui.windows("portal"), "Cold Todo opened another surface")
-            done = ui.add_todo(COMPLETED_TODO, complete=True)
-            pending = ui.add_todo(PENDING_TODO)
+            cold = ui.offline_todo(type_draft=True)
             ui.launch("todo")
-            ui.focus("todo")
-            ui.labels(*TODO_OFFLINE)
-            ui.find("标为未完成：" + COMPLETED_TODO)
-            ui.find("完成：" + PENDING_TODO)
-            todo["observations"].append({"stage": "cold-todo-and-warm-id", "offlineLabels": list(TODO_OFFLINE),
-                                         "completedItem": done, "pendingControl": pending,
+            require(ui.offline_todo() == cold, "Warm entry changed an unsaved offline draft")
+            todo["observations"].append({"stage": "cold-todo-and-warm-id", "offline": cold,
                                          "processes": ui.capture("todo-entry"), "sideEffects": ui.audit()})
             todo["status"] = "passed"
 
             active = "F026"
             ui.launch("portal")
-            ui.labels(PORTAL_OFFLINE)
             require(ui.staged()["id"] == staged["itemId"], "Cold restart replaced the staged original")
             restored_scratch = ui.transfer()
             ui.launch("portal")
@@ -651,8 +699,8 @@ def worker(args, root):
             tray["status"] = "running"
             ui.scratch()
             tray["before"] = ui.capture("real-tray-handoff", all_three=True)
-            tray["ownedControls"] = {"portalItemId": staged["itemId"], "completedTodoId": done["id"],
-                                     "pendingTodoId": pending["id"], "scratchSha256": digest(ui.source.read_bytes())}
+            tray["ownedControls"] = {"portalItemId": staged["itemId"], "offlineTodo": cold,
+                                     "scratchSha256": digest(ui.source.read_bytes())}
             from entrypoint_tray import exercise_tray
             evidence_dir = args.artifacts / "tray"
             evidence_dir.mkdir(mode=0o700)
@@ -666,10 +714,7 @@ def worker(args, root):
             ui.stable()
             ui.scratch()
             require(ui.staged()["id"] == staged["itemId"], "Todo tray discarded the Portal original")
-            current_todos = {item["id"]: item for item in ui.desk().get("todos", [])}
-            require(current_todos.get(done["id"], {}).get("done") is True
-                    and current_todos.get(pending["id"], {}).get("done") is False,
-                    "Todo tray changed unrelated control items")
+            require(not ui.desk().get("todos"), "Offline tray actions wrote a local Todo list")
             tray["after"] = ui.capture("real-tray-return")
             tray["sideEffects"] = ui.audit()
             tray["status"] = "passed"
@@ -700,11 +745,14 @@ def main():
     parser.add_argument("--datadir", required=True, type=relative_directory)
     parser.add_argument("--tray", required=True, type=Path)
     parser.add_argument("--clipboard", required=True, type=Path)
+    parser.add_argument("--portal-runtime", type=Path, default=os.environ.get("GXDE_PORTAL_TEST_RUNTIME")
+                        or Path(__file__).resolve().parents[2] / "gxde-aios-plugins")
     parser.add_argument("--artifacts", required=True, type=Path)
     args = parser.parse_args()
     os.umask(0o077)
     args.build = args.build.resolve(strict=True)
     args.clipboard = args.clipboard.resolve(strict=True)
+    args.portal_runtime = args.portal_runtime.resolve(strict=True)
     require(args.tray.is_absolute(), "--tray must be an absolute path to real stalonetray")
     args.tray = args.tray.resolve(strict=True)
     mode = os.environ.get("GXDE_ENTRYPOINT_MODE")
@@ -720,20 +768,22 @@ def main():
         return
 
     for name in ("cmake", "unshare", "ip", "dbus-run-session", "dbus-daemon", "strace", "Xvfb",
-                 "openbox", "xdotool", "xprop", "xwininfo", "xdpyinfo", "tesseract"):
+                 "openbox", "xdotool", "xprop", "xwininfo", "xdpyinfo", "tesseract", "localedef"):
         require(shutil.which(name, path="/usr/bin:/bin"), "Missing private GUI prerequisite: " + name)
     args.artifacts.mkdir(parents=True, exist_ok=True)
     args.artifacts = Path(tempfile.mkdtemp(prefix="run-", dir=args.artifacts.resolve()))
-    with tempfile.TemporaryDirectory(prefix="gxde-installed-entrypoints-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="ep-") as temporary:
         root = Path(temporary)
+        guest = Path("/mnt/profile")
         env = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "CI": "1",
-               "HOME": str(root / "home"), "USERPROFILE": str(root / "home"),
+               "M9_LANE": "/mnt", "M9_TEST_HOME": str(guest / "home"),
+               "HOME": str(guest / "home"), "USERPROFILE": str(guest / "home"),
                "USER": "entrypoint-test", "LOGNAME": "entrypoint-test",
                "QT_QPA_PLATFORM": "xcb", "QT_QUICK_BACKEND": "software", "QT_QUICK_CONTROLS_STYLE": "Fusion",
                "QT_SCALE_FACTOR": "1", "QT_LINUX_ACCESSIBILITY_ALWAYS_ON": "1", "QT_ACCESSIBILITY": "1",
                "GTK_USE_PORTAL": "0", "DSH_TELEMETRY_DISABLED": "1", "OTEL_SDK_DISABLED": "true",
-               "PYTHONDONTWRITEBYTECODE": "1", "DBUS_SYSTEM_BUS_ADDRESS": "unix:path=" + str(root / "no-system-bus"),
-               "GXDE_ENTRYPOINT_MODE": "net", "GXDE_ENTRYPOINT_ROOT": temporary,
+               "PYTHONDONTWRITEBYTECODE": "1", "DBUS_SYSTEM_BUS_ADDRESS": "unix:path=" + str(guest / "no-system-bus"),
+               "GXDE_ENTRYPOINT_MODE": "net", "GXDE_ENTRYPOINT_ROOT": str(guest),
                "GXDE_ENTRYPOINT_OUTER_NET": os.readlink("/proc/self/ns/net"),
                "GXDE_ENTRYPOINT_OUTER_PID": os.readlink("/proc/self/ns/pid")}
         for key, directory in (("HOME", "home"), ("XDG_CONFIG_HOME", "config"), ("XDG_DATA_HOME", "data"),
@@ -742,9 +792,12 @@ def main():
                                ("XDG_DATA_DIRS", "data-dirs"), ("TMPDIR", "tmp"),
                                ("DSH_HOME", "dsh"), ("DSH_AGENTS_HOME", "agents")):
             (root / directory).mkdir(mode=0o700)
-            env[key] = str(root / directory)
-        command = ["unshare", "--user", "--map-root-user", "--mount", "--net", "--pid", "--fork",
-                   "--mount-proc", "--kill-child=KILL", sys.executable, "-B", str(Path(__file__).resolve()),
+            env[key] = str(guest / directory)
+        command = ["unshare", "--user", "--map-root-user", "--mount", "--propagation", "private", "--net", "--pid", "--fork",
+                   "--mount-proc", "--kill-child=KILL", "/bin/sh", "-ec",
+                   'mount -t tmpfs -o mode=0700,nodev,nosuid tmpfs /mnt; mkdir -m 700 /mnt/profile; '
+                   'mount --bind "$1" /mnt/profile; cd /mnt/profile; shift; exec "$@"',
+                   "private-entrypoint", str(root), sys.executable, "-B", str(Path(__file__).resolve()),
                    *common_arguments(args)]
         with (root / "launcher.output").open("wb") as log:
             process = sp.Popen(command, env=env, cwd=root, stdout=log, stderr=log, start_new_session=True)

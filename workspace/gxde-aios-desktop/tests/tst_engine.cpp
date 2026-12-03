@@ -379,6 +379,8 @@ private slots:
     void uploadReceiptAdmissionAndFailure();
     void historyGapRepairAndLatePages();
     void controlsAndHistoricalBranch();
+    void lateNavigationDoesNotReplaceUserSelection_data();
+    void lateNavigationDoesNotReplaceUserSelection();
     void messageVersionsRequireDurableCorrelation();
     void messageVersionFailureAndNonEditBranches_data();
     void messageVersionFailureAndNonEditBranches();
@@ -883,6 +885,38 @@ void EngineTest::historyGapRepairAndLatePages()
     QTest::qWait(10);
     QCOMPARE(paged->messages()->count(), count);
     QVERIFY(!paged->messages()->find("stale"));
+}
+
+void EngineTest::lateNavigationDoesNotReplaceUserSelection_data()
+{
+    QTest::addColumn<bool>("fork");
+    QTest::newRow("create") << false;
+    QTest::newRow("fork") << true;
+}
+
+void EngineTest::lateNavigationDoesNotReplaceUserSelection()
+{
+    QFETCH(bool, fork);
+    HostPeer host;
+    host.snapshots["a"] = snapshot("a", {});
+    host.snapshots["b"] = snapshot("b", {});
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.sessionForId("a") && engine.sessionForId("b"), 2000);
+    engine.selectSession("a");
+    const QString endpoint = fork ? "session/fork" : "session/create";
+    host.hold.insert(endpoint);
+    if (fork) engine.forkSession("a"); else engine.createSession();
+    QTRY_COMPARE_WITH_TIMEOUT(host.count(endpoint), 1, 2000);
+    engine.selectSession("b");
+    QSignalSpy changes(&engine, &ChatEngine::selectedSessionChanged);
+    host.snapshots["late-child"] = snapshot("late-child", {});
+    host.release(endpoint, QJsonObject{{"sessionId", "late-child"}});
+    QTRY_VERIFY_WITH_TIMEOUT(engine.sessionForId("late-child"), 2000);
+    QCOMPARE(engine.selectedSessionId(), QStringLiteral("b"));
+    QCOMPARE(changes.size(), 0);
 }
 
 void EngineTest::controlsAndHistoricalBranch()

@@ -199,7 +199,8 @@ class _TrayExercise:
         data = io.BytesIO()
         image.save(data, format="PNG")
         result = subprocess.run(["tesseract", "stdin", "stdout", "-l", "chi_sim+eng", "--psm", "6", "tsv"],
-                                input=data.getvalue(), capture_output=True, check=True, timeout=5)
+                                input=data.getvalue(), capture_output=True, check=True, timeout=12,
+                                env={**os.environ, 'OMP_THREAD_LIMIT': '1'})
         lines = {}
         reader = csv.DictReader(io.StringIO(result.stdout.decode()), delimiter="\t", quoting=csv.QUOTE_NONE)
         for word in reader:
@@ -235,7 +236,7 @@ class _TrayExercise:
             return "".join(text.split()).rstrip(".…")
         # Preserve native glyph hinting first. Magnification can disambiguate the
         # Latin title, but must still yield a complete menu of matching action words.
-        for scale in (1, 3):
+        for scale in (1, 2, 3):
             rows = self.read_rows(image, popup, scale)
             words = [wording(row["ink"]) for row in rows]
             kind = next((key for key, labels in _MENUS.items() if words == [wording(s) for s in labels]), None)
@@ -343,7 +344,9 @@ class _TrayExercise:
         _run("xdotool", "key", "--clearmodifiers", "ctrl+a")
         _run("xdotool", "type", "--clearmodifiers", "--delay", 8, "--", text)
         self.wait("exact dialog text after X keyboard input", lambda: self.find("新待办内容").text == text)
-        self.find("添加待办", action=True)
+        _run("xdotool", "key", "--clearmodifiers", "Return")
+        _require(self.find("新待办内容").text == text and not self.find("添加待办").enabled,
+                 "Offline form discarded its draft or allowed a local save")
         record = {"started_with_todo_hidden": True, "title": "新建待办", "title_accessible": title_visible,
                   "native_windows": dialog_windows, "field": "新待办内容", "field_rect": list(editor.rect),
                   "typed": text, "exact_text_observed": True}
@@ -387,8 +390,8 @@ class _TrayExercise:
             self.dismiss_menu(menu)
         _require(set(self.icons) == {"global", "todo"}, "Cannot distinguish global and Todo tray icons")
         self.baseline = self.ui()
-        _require(self.baseline["draft"] and self.baseline["portal"] and self.baseline["todos"],
-                 "Driver must supply a nonempty synthetic draft, Portal text and Todo before tray actions")
+        _require(self.baseline["draft"] and self.baseline["portal"] and not self.baseline["todos"],
+                 "A disconnected Todo window must not invent persisted cards")
         _require(self.find("筛选待办文本").text == "", "Driver left a Todo text filter active")
         original_portal = self.portal_contents()
         self.evidence["portal_originals"] = {name: _digest(value) for name, value in original_portal.items()}
@@ -399,9 +402,6 @@ class _TrayExercise:
         self.checkpoint("shown-same-window-and-cards", "visible", self.baseline["todos"])
         self.hide("hidden-before-cancelled-new")
         cancelled = "W4 tray cancelled: exact  two spaces + 17"
-        saved = "W4 tray saved: exact  two spaces + 42"
-        _require(cancelled not in self.baseline["todos"] and saved not in self.baseline["todos"],
-                 "Tray fixture texts already exist")
         dialog = self.add_dialog(cancelled)
         self.finish_dialog(dialog, "取消")
         dialog["result"] = "cancelled-by-visible-button"
@@ -413,16 +413,7 @@ class _TrayExercise:
             time.sleep(0.10)
         self.checkpoint("new-cancelled-without-item", "visible", self.baseline["todos"])
 
-        self.hide("hidden-before-confirmed-new")
-        dialog = self.add_dialog(saved)
-        self.finish_dialog(dialog, "添加待办")
-        dialog["result"] = "confirmed-by-visible-button"
-        if not self.mapped(self.windows["todo"]):
-            self.show()
-        self.find("管理待办：" + saved)
-        self.find(saved + "，未完成")
-        expected = sorted(self.baseline["todos"] + [saved])
-        self.checkpoint("new-confirmed-from-hidden", "visible", expected)
+        expected = self.baseline["todos"]
 
         old_todo, old_icon = self.windows["todo"], self.icons["todo"]
         self.action("退出待办")
@@ -447,13 +438,12 @@ class _TrayExercise:
         kind, _, menu = self.menu(self.icons["todo"])
         _require(kind == "todo", "Recreated icon does not expose the Todo menu")
         self.dismiss_menu(menu)
-        self.find("管理待办：" + saved)
-        self.find(saved + "，未完成")
+        self.find("连接待办主机", action=True)
         _require(self.portal_contents() == original_portal, "Todo re-entry changed the local Portal originals")
-        self.checkpoint("installed-entrypoint-reopened-with-saved-item", "visible", expected)
+        self.checkpoint("installed-entrypoint-reopened-offline", "visible", expected)
         self.evidence["reentry"] = {"desktop_id": "gxde-aios-todo.desktop", "old_window": old_todo,
                                     "new_window": self.windows["todo"], "old_icon": old_icon,
-                                    "new_icon": self.icons["todo"], "saved_text": saved,
+                                    "new_icon": self.icons["todo"], "offlineSubmitEnabled": False,
                                     "cancelled_text_absent": cancelled not in self.ui()["todos"]}
         self.evidence["complete"] = True
         return self.evidence

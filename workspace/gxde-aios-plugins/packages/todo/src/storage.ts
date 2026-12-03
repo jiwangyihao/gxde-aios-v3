@@ -1,5 +1,5 @@
 import { acquireWriterLock } from '@gxde-aios/plugin-kit/writer-lock';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, open, readFile, realpath, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { AgentProjection, AgentScope, AgentSnapshot, AgentTaskRef, AgentTodo, TodoLink, UserScope, UserTodo, UserTodoRef } from './types.js';
@@ -10,6 +10,9 @@ export interface State {
   readonly agents: readonly AgentSnapshot[];
   readonly links: readonly TodoLink[];
   readonly imports: readonly UserTodoRef[];
+  /** Stable initial token, including scopes that have never contained a row. */
+  readonly orderRevisionSeed: string;
+  readonly orderRevisions: Readonly<Record<string, string>>;
 }
 
 export function record(value: unknown): Record<string, unknown> {
@@ -117,6 +120,11 @@ function unique<T>(entries: readonly T[], key: (entry: T) => string): void {
   }
 }
 
+function legacyOrderSeed(users: readonly UserTodo[]): string {
+  // Read-only legacy opens derive a stable token from persisted ordered identities.
+  return createHash('sha256').update(JSON.stringify(users.map(userKey))).digest('hex');
+}
+
 function loadState(value: unknown): State {
   const input = record(value);
   if (input.version !== 1) throw new Error('Unsupported todo storage version');
@@ -138,7 +146,11 @@ function loadState(value: unknown): State {
   unique(agents, scopeKey);
   unique(imports, userKey);
   unique(links, (link) => JSON.stringify([userKey(link.user), agentKey(link.agent)]));
-  const state: State = { version: 1, users, agents, links, imports };
+  const legacy = input.orderRevisionSeed === undefined;
+  if (legacy && input.orderRevisions !== undefined) throw new TypeError('Incomplete todo order metadata');
+  const orderRevisionSeed = legacy ? legacyOrderSeed(users) : identifier(input.orderRevisionSeed);
+  const orderRevisions = legacy ? {} : Object.fromEntries(Object.entries(record(input.orderRevisions)).map(([key, value]) => [key, identifier(value)]));
+  const state: State = { version: 1, users, agents, links, imports, orderRevisionSeed, orderRevisions };
   for (const link of links) {
     assertLinkScope(link);
     if (!users.some((user) => userKey(user) === userKey(link.user)) || !findTask(state, link.agent)) throw new Error('Dangling todo link in storage');
@@ -155,6 +167,8 @@ export function assertLinkScope(link: TodoLink): void {
 export function isMissing(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT';
 }
+
+export class TodoStorageFailure extends Error {}
 
 export class TodoStorage {
   private tail: Promise<void> = Promise.resolve();
@@ -173,7 +187,7 @@ export class TodoStorage {
         state = loadState(JSON.parse(await readFile(join(canonical, 'state.json'), 'utf8')));
       } catch (error) {
         if (!isMissing(error)) throw error;
-        state = { version: 1, users: [], agents: [], links: [], imports: [] };
+        state = { version: 1, users: [], agents: [], links: [], imports: [], orderRevisionSeed: legacyOrderSeed([]), orderRevisions: {} };
       }
       return new TodoStorage(canonical, state, releaseLock);
     } catch (error) {
@@ -183,16 +197,19 @@ export class TodoStorage {
   }
 
   assertOpen(): void {
-    if (this.closing) throw new Error('Todo service is closed');
-    if (this.failed) throw new Error('Todo storage requires reopening after a durability failure');
+    if (this.closing) throw new TodoStorageFailure('Todo service is closed');
+    if (this.failed) throw new TodoStorageFailure('Todo storage requires reopening after a durability failure');
   }
 
   transact<T>(change: (state: State) => { state: State; value: T }): Promise<T> {
     this.assertOpen();
     const result = this.tail.then(async () => {
-      if (this.failed) throw new Error('Todo storage requires reopening after a durability failure');
+      if (this.failed) throw new TodoStorageFailure('Todo storage requires reopening after a durability failure');
       const next = change(this.state);
-      if (next.state !== this.state) await this.persist(next.state);
+      if (next.state !== this.state) {
+        try { await this.persist(next.state); }
+        catch (cause) { throw new TodoStorageFailure('Todo storage write failed', { cause }); }
+      }
       return next.value;
     });
     this.tail = result.then(() => undefined, () => undefined);

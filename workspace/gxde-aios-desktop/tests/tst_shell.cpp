@@ -358,7 +358,9 @@ private slots:
         auto *todo=main->findChild<QQuickWindow *>("todoWindow"); QVERIFY(todo); QTRY_VERIFY(todo->isExposed());
         auto *input=todo->findChild<QQuickItem *>("todoNewText"); QVERIFY(input); input->forceActiveFocus();
         QTest::keyClick(todo,Qt::Key_A); QTest::keyClick(todo,Qt::Key_B); QTest::keyClick(todo,Qt::Key_Return);
-        QTRY_COMPARE(app.desk.todos().size(),1); QCOMPARE(app.desk.todos().first().toMap()["text"].toString(),"ab"); capture(todo,"todo"); todo->hide();
+        QVERIFY(!app.sharedTodos.ready());
+        QCOMPARE(input->property("text").toString(),QStringLiteral("ab"));
+        QVERIFY(app.sharedTodos.todos().isEmpty()); capture(todo,"todo"); todo->hide();
         QTemporaryDir portalHome;
         QVERIFY(portalHome.isValid());
         PortalTestSession service(portalHome.path()); service.bind(app.desk);
