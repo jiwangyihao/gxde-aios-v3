@@ -17,15 +17,15 @@ ApplicationWindow {
     readonly property string currentId: selectedIds.length ? selectedIds[selectedIds.length - 1] : ""
     property string noticeText: ""
     readonly property int compactWidth: 480
-    readonly property int compactHeight: Math.min(Math.max(minimumHeight, Math.ceil(
-            body.implicitHeight + header.implicitHeight + footer.implicitHeight
-            + 2 * GX.Theme.spaceM + 2 * GX.Theme.spaceS)), Math.max(minimumHeight, Screen.desktopAvailableHeight - 64))
-    property bool fitFreshManual: false
+    readonly property int naturalHeight: Math.max(minimumHeight, Math.ceil(body.implicitHeight
+            + header.implicitHeight + footer.implicitHeight + 2 * GX.Theme.spaceM + 2 * GX.Theme.spaceS))
+    readonly property int compactHeight: Math.min(naturalHeight, Math.max(minimumHeight, Screen.desktopAvailableHeight - 64))
+    onNaturalHeightChanged: {
+        if (visible && !automaticOpening) placement.fitManualContent(naturalHeight)
+    }
     property rect automaticOpeningRect
     onCompactHeightChanged: {
-        if (!visible) return
-        if (automaticOpening) placement.fitAutomatic(portal, automaticOpeningRect, compactHeight)
-        else if (fitFreshManual) height = compactHeight
+        if (visible && automaticOpening) placement.fitAutomatic(portal, automaticOpeningRect, compactHeight)
     }
     property bool automaticOpening: false
     readonly property PortalPopupGate autoPopup: PortalPopupGate {
@@ -54,7 +54,7 @@ ApplicationWindow {
     objectName: "portalWindow"
     title: "传送门 · GXDE AIOS"
     width: Math.max(minimumWidth, preferredManualSize.width > 0 ? preferredManualSize.width : compactWidth)
-    height: Math.max(minimumHeight, preferredManualSize.height > 0 ? preferredManualSize.height : compactHeight)
+    height: Math.max(minimumHeight, preferredManualSize.height > 0 ? preferredManualSize.height : naturalHeight)
     minimumWidth: 368
     minimumHeight: 216
     visible: false
@@ -64,8 +64,6 @@ ApplicationWindow {
     PortalPlacement {
         id: placement
         onManualSizeAccepted: size => {
-            if (portal.fitFreshManual && size.width === portal.compactWidth && size.height === portal.compactHeight) return
-            portal.fitFreshManual = false
             if (size.width !== portal.preferredManualSize.width || size.height !== portal.preferredManualSize.height)
                 portal.manualSizeChosen(size)
         }
@@ -93,10 +91,9 @@ ApplicationWindow {
             flags = Qt.Tool | Qt.WindowTitleHint | Qt.WindowSystemMenuHint
                 | Qt.WindowCloseButtonHint | Qt.WindowMinMaxButtonsHint | Qt.WindowStaysOnTopHint
             if (restore) {
-                fitFreshManual = preferredManualSize.width <= 0 && preferredManualSize.height <= 0
                 width = Math.max(minimumWidth, preferredManualSize.width > 0 ? preferredManualSize.width : compactWidth)
-                height = Math.max(minimumHeight, preferredManualSize.height > 0 ? preferredManualSize.height : compactHeight)
-                placement.beginManual(portal)
+                height = Math.max(minimumHeight, preferredManualSize.height > 0 ? preferredManualSize.height : naturalHeight)
+                placement.beginManual(portal, preferredManualSize.width <= 0 && preferredManualSize.height <= 0)
             }
             automaticOpening = false
             show()

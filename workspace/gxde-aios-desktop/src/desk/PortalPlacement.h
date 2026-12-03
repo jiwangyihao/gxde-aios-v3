@@ -16,7 +16,8 @@ public:
     bool positionSupported() const;
     Q_INVOKABLE void fitAutomatic(QWindow *window, const QRect &opening, int contentHeight) const;
     // After manual flags/size have been restored, before show().
-    Q_INVOKABLE void beginManual(QWindow *window);
+    Q_INVOKABLE void beginManual(QWindow *window, bool fitToContent);
+    Q_INVOKABLE void fitManualContent(int height);
     // Before hide() or reconfiguring the window as an automatic overlay.
     Q_INVOKABLE void endManual();
 
@@ -29,7 +30,7 @@ protected:
 private:
     void watchScreen(QScreen *screen);
     void scheduleFit();
-    void fit();
+    void fit(bool fromCurrentOrigin = false);
     void settle();
     void remember(bool closing = false);
     bool normal() const;
@@ -38,6 +39,7 @@ private:
     QPointer<QScreen> m_screen;
     QTimer m_settle;
     QSize m_size;
+    QSize m_contentFitSize; // Last bounded client size; invalid once the user owns sizing.
     QPoint m_offset;
     QRect m_requested;
     bool m_hasOffset = false;
