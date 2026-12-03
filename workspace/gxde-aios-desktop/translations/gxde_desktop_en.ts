@@ -802,10 +802,6 @@ Text and images remain local. Check the conversation list, then explicitly resto
     <context>
         <name>QObject</name>
         <message>
-            <source>GXDE AIOS 桌面工作台</source>
-            <translation>GXDE AIOS desktop workspace</translation>
-        </message>
-        <message>
             <source>GXDE 原生 AI 工作台。用 dsh web 的启动链接连接；也可设置 GXDE_DSH_LAUNCH_URL。</source>
             <translation>GXDE native AI workspace. Connect with the launch URL from dsh web, or set GXDE_DSH_LAUNCH_URL.</translation>
         </message>

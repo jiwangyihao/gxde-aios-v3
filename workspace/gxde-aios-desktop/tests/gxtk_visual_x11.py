@@ -100,8 +100,10 @@ class VisualDesktop(Desktop):
         self.xid = int(self.window(self.main.pid, MAIN, 50, 70, 1180, 780))
         _run('xdotool', 'windowactivate', '--sync', self.xid)
         self.wait('managed native frame', self.geometry, 6)
+        caption = _run('xdotool', 'getwindowname', self.xid)
+        require(caption == MAIN, 'The native desktop title is missing or duplicated: ' + caption)
         self.report['launches'].append({'pid': self.main.pid, 'xid': self.xid,
-                                       'loadedExeSha256': digest(proc / 'exe'), 'argv': ['--chat']})
+                                       'loadedExeSha256': digest(proc / 'exe'), 'argv': ['--chat'], 'nativeTitle': caption})
         self.workspace()
 
     def geometry(self):
