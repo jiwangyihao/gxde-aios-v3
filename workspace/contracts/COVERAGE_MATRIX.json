@@ -1,12 +1,12 @@
 {
-  "as_of_utc": "2026-12-03T03:21:47Z",
+  "as_of_utc": "2026-12-03T05:06:50Z",
   "contract_version": 1,
   "coverage": {
     "by_module": {
       "workspace/gxde-aios-desktop": {
-        "not_yet_passed": 10,
+        "not_yet_passed": 9,
         "partial": 8,
-        "passed": 39,
+        "passed": 40,
         "total": 57
       },
       "workspace/gxde-aios-platform": {
@@ -24,13 +24,13 @@
     },
     "by_status": {
       "partial-evidence": 25,
-      "passed": 82,
+      "passed": 83,
       "planned-unverified": 8,
-      "unverified": 30
+      "unverified": 29
     },
     "denominator": 145,
-    "fraction": "82/145",
-    "tested_passed": 82
+    "fraction": "83/145",
+    "tested_passed": 83
   },
   "features": [
     {
@@ -335,7 +335,7 @@
       "name": "外部打开预览播放",
       "responsible_repo": "workspace/gxde-aios-desktop",
       "source_row": 72,
-      "status": "unverified"
+      "status": "passed"
     },
     {
       "id": "F039",
