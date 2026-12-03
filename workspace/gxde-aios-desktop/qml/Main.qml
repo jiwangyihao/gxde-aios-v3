@@ -116,7 +116,6 @@ ApplicationWindow {
         id: desktopMenu
         objectName: "desktopMenu"
         title: qsTr("桌面菜单")
-        Accessible.name: title
         focus: true
         width: 248
         property Item opener: null

@@ -214,7 +214,8 @@ class VisualDesktop(Desktop):
     def draft_text(self):
         nodes = [n for n in _Desktop.nodes(self) if n.name == '消息草稿' and 'Text' in n.interfaces]
         require(len(nodes) == 1, 'Ambiguous real draft editor')
-        return nodes[0].text
+        # Qt AT-SPI exposes QTextDocument paragraph boundaries as U+2029.
+        return nodes[0].text.replace('\u2029', '\n')
 
     def exercise_local_input(self):
         self.report['initialWorkspace'] = self.workspace()
