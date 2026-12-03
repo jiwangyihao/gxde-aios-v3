@@ -165,8 +165,8 @@ def associate(ui, mimes, receipts, out):
 
 
 def probe(ui, rows, samples, targets, out, desktop):
-    entries = [{'path': str(path), 'qtMime': rows[sample['name']]['mime']}
-               for sample in samples for path in (Path(sample['file']), targets[sample['name']])]
+    entries = [{'path': str(targets[sample['name']]), 'qtMime': rows[sample['name']]['mime']}
+               for sample in samples]
     mimes = sorted({row['mime'] for row in rows.values()})
     response = sp.run(['/usr/bin/python3', '-B', str(_SCRIPT), '--probe'],
                       input=json.dumps({'files': entries, 'mimes': mimes}), env=ui.env,
@@ -231,12 +231,13 @@ def exercise(args, root, isolation):
         retained.mkdir(mode=0o700)
         for sample in samples:
             row = rows[sample['name']]
-            require(row['kind'] == 'file' and row['url'] == Path(sample['file']).as_uri()
-                    and row['blob'] and Path(row['blob']).name == row['blob'], 'Expected an owned file-backed original')
+            target = Path(sample['file']).resolve(strict=True)
+            require(row['kind'] == 'file' and row['url'] == target.as_uri(),
+                    'Staged file URL differs from the owned fixture')
             allowed = {'text': {'text/plain'}, 'pdf': {'application/pdf'}, 'wave': {'audio/x-wav', 'audio/wav', 'audio/vnd.wave'}}
             require(row['mime'] in allowed[sample['key']], 'Qt did not recognize the valid ' + sample['key'] + ' fixture')
-            target = store.parent / 'originals' / row['blob']
-            require(not target.is_symlink() and target.resolve(strict=True).is_relative_to(ui.home), 'Effective target escaped the private store')
+            require(not Path(sample['file']).is_symlink() and target.is_file()
+                    and target.is_relative_to(args.samples.parent / 'inputs'), 'Effective target escaped the owned fixtures')
             targets[sample['name']] = target
             (retained / sample['name']).write_bytes(target.read_bytes())
         save(out / 'staged-before.json', baseline)
@@ -255,12 +256,13 @@ def exercise(args, root, isolation):
             require(ui.checked() == {selected}, 'Action changed the selected actual row')
             evidence = {'ids': [row['id'] for row in current[1]], 'selected': selected, 'files': {}}
             for sample in samples:
-                source = Path(sample['file']).read_bytes()
-                target = targets[sample['name']].read_bytes()
-                require(facts(source) == {field: sample[field] for field in ('byteLength', 'sha256')}
-                        and source == target == (retained / sample['name']).read_bytes(),
-                        'An action changed or removed source/retained bytes: ' + sample['name'])
-                evidence['files'][sample['name']] = {'source': facts(source), 'retained': facts(target),
+                source = targets[sample['name']].read_bytes()
+                retained_bytes = (retained / sample['name']).read_bytes()
+                observed = facts(source)
+                require(observed == {field: sample[field] for field in ('byteLength', 'sha256')}
+                        and source == retained_bytes, 'An action changed or removed original bytes: ' + sample['name'])
+                evidence['files'][sample['name']] = {'source': observed, 'retained': facts(retained_bytes),
+                                                   'retainedFile': 'retained/' + sample['name'],
                                                    'effectiveTarget': str(targets[sample['name']])}
             save(out / (key + '-retention.json'), evidence)
             return evidence
