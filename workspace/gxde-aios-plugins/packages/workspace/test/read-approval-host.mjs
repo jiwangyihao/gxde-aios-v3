@@ -60,14 +60,16 @@ try {
   assert.equal((await stat(home)).mode & 0o077, 0); assert.equal((await stat(out)).mode & 0o077, 0);
   const root = await contextHome();
   const profile = prepareProfile('web');
-  const layer = desktopWorkspaceLayer(), gatePath = fileURLToPath(import.meta.resolve('gxde-plugin-workspace/read-approval'));
+  const layer = desktopWorkspaceLayer(), gateUrl = import.meta.resolve('gxde-plugin-workspace/read-approval');
+  const gatePath = fileURLToPath(gateUrl);
   assert.ok(layer.some(p => p.insert?.some(row => row.id === 'gxde-workspace-read-approval' && row.name === gatePath)));
   await writeFile(profile.patchPath, JSON.stringify([...profile.patches, ...layer]), { mode: 0o600 });
   phase = 'host'; host = await startContextHost({ ...root, patches: [
     { id: 'llm-pi-ai', disabled: true }, { id: 'agent-default-model', config: { provider, model } },
   ] });
   const { ctx, rpc } = host;
-  assert.ok(ctx.approval && ctx.tools && [...ctx.loader.entries()].some(row => row.options.name === gatePath && row.fiber && !row.disabled));
+  const policy = [...ctx.loader.entries()].find(row => row.options.id === 'gxde-workspace-read-approval');
+  assert.ok(ctx.approval && ctx.tools && policy?.fiber && !policy.disabled && policy.options.name === gateUrl);
   receipt.policy = { entry: 'gxde-plugin-workspace/read-approval', path: gatePath, sha256: digest(await readFile(gatePath)) };
   ctx.llm.registerAdapter([provider], new ReadModel());
   for (const key of ['a', 'b']) {
