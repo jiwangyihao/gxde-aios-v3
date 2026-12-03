@@ -28,6 +28,10 @@ template<typename F> bool until(F predicate, int ms=2500) {
     while (!predicate()) { if(end.hasExpired()) return false; QTest::qWait(8); }
     return true;
 }
+struct WindowRequests {
+    QList<xcb_window_t> activate, minimize, restore;
+    bool empty() const { return activate.isEmpty() && minimize.isEmpty() && restore.isEmpty(); }
+};
 class X {
     QHash<QByteArray,xcb_atom_t> atoms;
 public:
@@ -66,12 +70,18 @@ public:
         return checked(xcb_send_event_checked(c.get(),false,root(),XCB_EVENT_MASK_SUBSTRUCTURE_NOTIFY|XCB_EVENT_MASK_SUBSTRUCTURE_REDIRECT,reinterpret_cast<const char *>(&msg)));
     }
     void watch(xcb_window_t w,uint32_t mask){QVERIFY(checked(xcb_change_window_attributes_checked(c.get(),w,XCB_CW_EVENT_MASK,&mask)));}
-    QList<xcb_window_t> activationRequests(QList<xcb_window_t> *focusIns=nullptr) {
+    WindowRequests requests(QList<xcb_window_t> *focusIns=nullptr) {
         (void)focus(); // synchronous X-server fence; read only our private observation connection
-        QList<xcb_window_t> ids;
+        WindowRequests out;
         while(auto *raw=xcb_poll_for_event(c.get())){
-            if((raw->response_type&0x7f)==XCB_CLIENT_MESSAGE){const auto *e=reinterpret_cast<xcb_client_message_event_t *>(raw);
-                if(e->type==atom("_NET_ACTIVE_WINDOW"))ids<<e->window;}
+            if ((raw->response_type & 0x7f) == XCB_CLIENT_MESSAGE) {
+                const auto *e = reinterpret_cast<xcb_client_message_event_t *>(raw);
+                if (e->format == 32 && e->type == atom("_NET_ACTIVE_WINDOW")) out.activate << e->window;
+                if (e->format == 32 && e->type == atom("WM_CHANGE_STATE")) {
+                    if (e->data.data32[0] == 3) out.minimize << e->window;
+                    if (e->data.data32[0] == 1) out.restore << e->window;
+                }
+            }
             if(focusIns && (raw->response_type&0x7f)==XCB_FOCUS_IN) {
                 auto *event=reinterpret_cast<xcb_focus_in_event_t *>(raw);
                 if(event->mode==XCB_NOTIFY_MODE_NORMAL && event->detail!=XCB_NOTIFY_DETAIL_POINTER)
@@ -79,7 +89,7 @@ public:
             }
             free(raw);
         }
-        return ids;
+        return out;
     }
     bool createDocument(xcb_window_t id,bool second) {
         const uint32_t color=second?0x985b24:0x245b98;
@@ -222,19 +232,19 @@ private Q_SLOTS:
         if(two){QCOMPARE(grid->rows().back().id,b);QVERIFY(until([&]{return x.iconic(windows.b);}));}
         QCOMPARE(grid->select(title).code,Code::NotFound);QVERIFY(grid->active()); // a title is not a choice
         QVERIFY(grid->begin()); // repeated open must not replace the original focus snapshot
-        (void)x.activationRequests();
+        (void)x.requests();
         const bool selected=action=="select";
         if(action=="closed-and-reused-XID"){
             QVERIFY(windows.command('C'));QVERIFY(until([&]{return !x.words(x.root(),"_NET_CLIENT_LIST",XCB_ATOM_WINDOW).contains(windows.b);}));
             QVERIFY(windows.command('R'));QVERIFY(until([&]{return x.visible(windows.b);}));
             QCOMPARE(tasks->activate(b).code,Code::NotFound);QCOMPARE(grid->select(b).code,Code::NotFound);
-            QVERIFY(grid->active());QVERIFY(x.activationRequests().isEmpty());
+            QVERIFY(grid->active());QVERIFY(x.requests().activate.isEmpty());
             QVERIFY(tasks->list(live));QString replacement;
             for(const auto &w:live)if(w.id!=a && w.title==title)replacement=w.id;
             QVERIFY(!replacement.isEmpty() && replacement!=b);
             auto another=createTaskWindows();QList<TaskWindow> relisted;QVERIFY(another->list(relisted));
             QCOMPARE(another->activate(b).code,Code::NotFound);QCOMPARE(another->activate(a).code,Code::NotFound);
-            QVERIFY(x.activationRequests().isEmpty());
+            QVERIFY(x.requests().activate.isEmpty());
             QVERIFY(tasks->setMinimized(replacement,true));QVERIFY(until([&]{return x.iconic(windows.b);}));
             qInfo()<<"Same XID, title and class reopened, old/current IDs"<<b<<replacement<<"; stale select NotFound; no activation request";
         }
@@ -249,7 +259,7 @@ private Q_SLOTS:
         else if(action=="different-desktop")QCOMPARE(x.words(windows.b,"_NET_WM_DESKTOP",XCB_ATOM_CARDINAL).value(0),1u);
         else QVERIFY(until([&]{return x.visible(windows.b);}));
         QList<xcb_window_t> focusIns;
-        const auto explicitActivations=x.activationRequests(&focusIns);QCOMPARE(explicitActivations,QList<xcb_window_t>{target});
+        const auto explicitActivations=x.requests(&focusIns).activate;QCOMPARE(explicitActivations,QList<xcb_window_t>{target});
         if (two && action!="closed-and-reused-XID") {
             QVERIFY(focusIns.contains(target));
             QVERIFY2(!focusIns.contains(selected ? windows.a : windows.b), "The WM gave the unchosen peer keyboard focus during restoration");
@@ -257,53 +267,119 @@ private Q_SLOTS:
         qInfo().noquote()<<action<<": active + actual keyboard focus"<<(selected?"B":"A")<<"; explicit peer activations=0; peer FocusIn events="<<focusIns.count(selected?windows.a:windows.b);
     }
     void hostedGrid_data(){
-        QTest::addColumn<bool>("knownHost");QTest::addColumn<QString>("action");
-        QTest::newRow("native-xid-cancel")<<true<<QStringLiteral("cancel");
-        QTest::newRow("native-xid-select")<<true<<QStringLiteral("select");
-        QTest::newRow("opaque-cancel")<<false<<QStringLiteral("cancel");
-        QTest::newRow("opaque-select")<<false<<QStringLiteral("select");
-        QTest::newRow("opaque-reused-target")<<false<<QStringLiteral("reuse");
+        QTest::addColumn<QString>("kind"); QTest::addColumn<QString>("action");
+        for (const auto *host : {"native-xid", "qt-transient", "wm-transient", "opaque"}) {
+            for (const auto *op : {"cancel", "select", "reused-target"}) {
+                const auto label = QByteArray(host) + '-' + op;
+                QTest::newRow(label.constData()) << QString::fromLatin1(host) << QString::fromLatin1(op);
+            }
+        }
+        QTest::newRow("native-xid-moved-during-grid") << QStringLiteral("native-xid") << QStringLiteral("move");
     }
     void hostedGrid(){
-        QFETCH(bool,knownHost);QFETCH(QString,action);
-        X x;QVERIFY(startWm(x));Twins twins;QVERIFY(twins.launch());
-        QWindow host;host.setTitle(title);host.resize(160,100);host.show();
-        const auto hostXid=xcb_window_t(host.winId());
-        QVERIFY(until([&]{return x.visible(twins.a)&&x.visible(twins.b)&&x.visible(hostXid);}));
-        auto native=createTaskWindows();QList<TaskWindow> live;
-        auto identify=[&](xcb_window_t xid){
-            if(!x.wmRequest(xid,"_NET_ACTIVE_WINDOW",2) || !until([&]{return x.focused(xid);}) || !native->list(live)) return QString{};
-            for(const auto &row:live)if(row.active)return row.id;
-            return QString{};
+        QFETCH(QString,kind); QFETCH(QString,action);
+        const bool activeMode = kind == "native-xid", opaqueMode = kind == "opaque";
+        const bool transient = !activeMode && !opaqueMode;
+        X x; QVERIFY(startWm(x)); Twins twins; QVERIFY(twins.launch());
+        QWindow owner, away, host;
+        for (auto *w : {&owner, &away, &host}) { w->setTitle(title); w->resize(160,100); }
+        owner.show(); away.show();
+        const auto ownerXid = xcb_window_t(owner.winId()), awayXid = xcb_window_t(away.winId());
+        QVERIFY(until([&]{return x.visible(ownerXid) && x.visible(awayXid) && x.visible(twins.a) && x.visible(twins.b);}));
+        auto native = createTaskWindows(); QList<TaskWindow> live;
+        auto focus = [&](xcb_window_t xid) {
+            return x.wmRequest(xid,"_NET_ACTIVE_WINDOW",2) && until([&]{return x.focused(xid);});
         };
-        const QString chooser=identify(hostXid),b=identify(twins.b),a=identify(twins.a);
-        QVERIFY(!chooser.isEmpty()&&!a.isEmpty()&&!b.isEmpty());QCOMPARE(QSet<QString>({chooser,a,b}).size(),3);
-        RefuseOne opaque(*native,{}); // Same real backend behind v1, no native chooser identity.
-        WindowGridSession grid(knownHost?*native:static_cast<ITaskWindows &>(opaque));
-        x.watch(x.root(),XCB_EVENT_MASK_SUBSTRUCTURE_NOTIFY);(void)x.activationRequests();
-        const auto opened=grid.begin(host);QVERIFY2(bool(opened),qPrintable(opened.message));QVERIFY(grid.active());
-        QSet<QString> ids;for(const auto &row:grid.rows())ids.insert(row.id);
-        QCOMPARE(ids,knownHost?QSet<QString>({a,b}):QSet<QString>({a,b,chooser}));
-        QVERIFY(x.visible(hostXid));QCOMPARE(x.iconic(twins.a),knownHost);QCOMPARE(x.iconic(twins.b),knownHost);
-        if(knownHost) {QCOMPARE(grid.select(chooser).code,Code::NotFound);QVERIFY(grid.active());}
-        else {QVERIFY(x.focused(twins.a));QVERIFY(x.activationRequests().isEmpty());}
-        if(action=="reuse") {
-            QVERIFY(twins.command('C'));QVERIFY(until([&]{return !x.words(x.root(),"_NET_CLIENT_LIST",XCB_ATOM_WINDOW).contains(twins.b);}));
-            QVERIFY(twins.command('R'));QVERIFY(until([&]{return x.visible(twins.b);}));
-            QCOMPARE(grid.select(b).code,Code::NotFound);QVERIFY(grid.active());
+        auto identify = [&](xcb_window_t xid) {
+            if (focus(xid) && native->list(live)) for (const auto &row : live) if (row.active) return row;
+            return TaskWindow{};
+        };
+        // Identify the real managed clients before they acquire any relationships.
+        // No token is decoded or obtained from a window title.
+        const auto a = identify(ownerXid), b = identify(twins.b);
+        QVERIFY(!a.id.isEmpty() && !b.id.isEmpty() && a.id != b.id);
+        if (kind == "qt-transient") { host.setFlags(Qt::Dialog); host.setTransientParent(&owner); }
+        host.show(); const auto hostXid = xcb_window_t(host.winId());
+        QVERIFY(until([&]{return x.visible(hostXid);}));
+        if (kind == "wm-transient") {
+            QVERIFY(x.checked(xcb_change_property_checked(x.c.get(),XCB_PROP_MODE_REPLACE,hostXid,
+                XCB_ATOM_WM_TRANSIENT_FOR,XCB_ATOM_WINDOW,32,1,&ownerXid)));
         }
-        if(!knownHost && action!="select") {
-            // A passive cancellation must not restore the focus recorded at admission.
-            QVERIFY(x.wmRequest(hostXid,"_NET_ACTIVE_WINDOW",2));QVERIFY(until([&]{return x.focused(hostXid);}));
+        const auto relation = x.words(hostXid,"WM_TRANSIENT_FOR",XCB_ATOM_WINDOW);
+        QCOMPARE(relation, transient ? QList<uint32_t>{ownerXid} : QList<uint32_t>{});
+        QCOMPARE(host.transientParent(), kind == "qt-transient" ? &owner : nullptr);
+        const QString chooser = transient ? QString{} : identify(hostXid).id;
+        if (!transient) QVERIFY(!chooser.isEmpty() && chooser != a.id && chooser != b.id);
+
+        // These guards must receive neither an admission request nor a later rollback.
+        QVERIFY(x.wmRequest(twins.a,"WM_CHANGE_STATE",3));
+        QVERIFY(x.wmRequest(awayXid,"_NET_WM_DESKTOP",1,2));
+        auto elsewhere = [&](xcb_window_t xid) {
+            return x.words(xid,"_NET_WM_DESKTOP",XCB_ATOM_CARDINAL) == QList<uint32_t>{1}
+                && x.mapped(xid) == XCB_MAP_STATE_UNMAPPED;
+        };
+        QVERIFY(until([&]{return x.iconic(twins.a) && elsewhere(awayXid);}));
+        const auto originalFocus = activeMode ? ownerXid : twins.b;
+        QVERIFY(focus(originalFocus));
+        RefuseOne opaque(*native,{}); // Only the explicit v1 compatibility rows use a wrapper.
+        WindowGridSession grid(opaqueMode ? static_cast<ITaskWindows &>(opaque) : *native);
+        x.watch(x.root(),XCB_EVENT_MASK_SUBSTRUCTURE_NOTIFY); (void)x.requests();
+        const auto opened = grid.begin(host); QVERIFY2(bool(opened),qPrintable(opened.message)); QVERIFY(grid.active());
+        QSet<QString> ids; for (const auto &row : grid.rows()) ids.insert(row.id);
+        QSet<QString> expected{a.id,b.id}; if (opaqueMode) expected.insert(chooser);
+        QCOMPARE(ids,expected); QCOMPARE(grid.rows().size(),expected.size());
+        const auto sorted = [](QList<xcb_window_t> v) { std::sort(v.begin(),v.end()); return v; };
+        const QList<xcb_window_t> targets{ownerXid,twins.b};
+        const auto admission = x.requests();
+        QCOMPARE(sorted(admission.minimize),activeMode ? sorted(targets) : QList<xcb_window_t>{});
+        QVERIFY(admission.restore.isEmpty() && admission.activate.isEmpty());
+        QVERIFY(x.visible(hostXid) && x.iconic(twins.a) && elsewhere(awayXid));
+        if (activeMode) {
+            QVERIFY(x.iconic(ownerXid) && x.iconic(twins.b));
+            QCOMPARE(grid.select(chooser).code,Code::NotFound); QVERIFY(grid.active());
+        } else {
+            QVERIFY(x.visible(ownerXid) && x.visible(twins.b) && x.focused(originalFocus));
         }
-        (void)x.activationRequests();
-        const auto finished=action=="select"?grid.select(b):grid.cancel();QVERIFY2(bool(finished),qPrintable(finished.message));
-        QVERIFY(!grid.active());QVERIFY(x.visible(hostXid)&&x.visible(twins.a)&&x.visible(twins.b));
-        const xcb_window_t front=action=="select"?twins.b:knownHost?twins.a:hostXid;
+        QList<xcb_window_t> restorable = activeMode ? targets : QList<xcb_window_t>{};
+        if (action == "reused-target") {
+            QVERIFY(twins.command('C'));
+            QVERIFY(until([&]{return !x.words(x.root(),"_NET_CLIENT_LIST",XCB_ATOM_WINDOW).contains(twins.b);}));
+            QVERIFY(twins.command('R')); QVERIFY(until([&]{return x.visible(twins.b);}));
+            const auto replacement = identify(twins.b);
+            QVERIFY(!replacement.id.isEmpty() && !ids.contains(replacement.id));
+            QCOMPARE(replacement.title,b.title); QCOMPARE(replacement.appId,b.appId);
+            QVERIFY(x.wmRequest(twins.b,"WM_CHANGE_STATE",3)); QVERIFY(until([&]{return x.iconic(twins.b);}));
+            (void)x.requests();
+            QCOMPARE(grid.select(b.id).code,Code::NotFound);          // Same XID, dead lifetime.
+            QCOMPARE(grid.select(replacement.id).code,Code::NotFound); // New lifetime, not a member.
+            QVERIFY(grid.active() && x.requests().empty() && x.iconic(twins.b));
+            restorable.removeAll(twins.b);
+            qInfo() << "reused XID" << twins.b << "snapshot" << b.id << "replacement" << replacement.id;
+        } else if (action == "move") {
+            QVERIFY(x.wmRequest(twins.b,"_NET_WM_DESKTOP",1,2));
+            QVERIFY(until([&]{return elsewhere(twins.b);}));
+            restorable.removeAll(twins.b);
+        }
+        // Passive cancellation must preserve the *new* focus. Make selection a real focus change, too.
+        if (!activeMode) QVERIFY(focus(hostXid));
+        (void)x.requests();
+        const bool choose = action == "select";
+        const auto finished = choose ? grid.select(b.id) : grid.cancel();
+        QVERIFY2(bool(finished),qPrintable(finished.message)); QVERIFY(!grid.active());
+        const auto front = choose ? twins.b : activeMode ? originalFocus : hostXid;
         QVERIFY(until([&]{return x.focused(front);}));
-        const auto requests=x.activationRequests();
-        if(knownHost || action=="select")QCOMPARE(requests,QList<xcb_window_t>{front});else QVERIFY(requests.isEmpty());
+        const auto end = x.requests();
+        QCOMPARE(sorted(end.restore),sorted(restorable)); QVERIFY(end.minimize.isEmpty());
+        QCOMPARE(end.activate,(activeMode || choose) ? QList<xcb_window_t>{front} : QList<xcb_window_t>{});
+        QVERIFY(x.visible(hostXid) && x.visible(ownerXid) && x.iconic(twins.a) && elsewhere(awayXid));
+        if (action == "reused-target") QVERIFY(x.iconic(twins.b));
+        else if (action == "move") QVERIFY(elsewhere(twins.b));
+        else QVERIFY(x.visible(twins.b));
+        QCOMPARE(x.words(x.root(),"_NET_CURRENT_DESKTOP",XCB_ATOM_CARDINAL),QList<uint32_t>{0});
         QCOMPARE(opaque.minimizeRequests,0);
+        qInfo() << kind << action << "host" << hostXid << "transient-for" << relation << "minimized" << admission.minimize
+                << "restored" << end.restore << "activated" << end.activate << "focus" << x.focus()
+                << "parked" << twins.a << "other desktop" << awayXid;
     }
     void cleanupTestCase(){if(wm.state()!=QProcess::NotRunning){wm.terminate();if(!wm.waitForFinished(1000)){wm.kill();wm.waitForFinished(1000);}}}
 };
