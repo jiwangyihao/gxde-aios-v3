@@ -1,5 +1,5 @@
 {
-  "as_of_utc": "2026-12-03T06:41:37Z",
+  "as_of_utc": "2026-12-03T07:27:43Z",
   "contract_version": 1,
   "coverage": {
     "by_module": {
@@ -16,21 +16,21 @@
         "total": 10
       },
       "workspace/gxde-aios-plugins": {
-        "not_yet_passed": 27,
-        "partial": 12,
-        "passed": 39,
+        "not_yet_passed": 26,
+        "partial": 11,
+        "passed": 41,
         "total": 78
       }
     },
     "by_status": {
-      "partial-evidence": 23,
-      "passed": 85,
+      "partial-evidence": 22,
+      "passed": 87,
       "planned-unverified": 8,
-      "unverified": 29
+      "unverified": 28
     },
     "denominator": 145,
-    "fraction": "85/145",
-    "tested_passed": 85
+    "fraction": "87/145",
+    "tested_passed": 87
   },
   "features": [
     {
@@ -543,7 +543,7 @@
       "name": "Mistral 兼容接入",
       "responsible_repo": "workspace/gxde-aios-plugins",
       "source_row": 105,
-      "status": "unverified"
+      "status": "passed"
     },
     {
       "id": "F065",
@@ -831,7 +831,7 @@
       "name": "网页抓取",
       "responsible_repo": "workspace/gxde-aios-plugins",
       "source_row": 157,
-      "status": "partial-evidence"
+      "status": "passed"
     },
     {
       "id": "F101",
