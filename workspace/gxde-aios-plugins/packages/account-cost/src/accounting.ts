@@ -98,6 +98,15 @@ export function chargeFor(record: Pick<RequestRecord, 'reported' | 'estimate'>):
   return { source: 'estimated', amount: estimate.amount, currency: estimatedUnit };
 }
 
+/** Monetary evidence from a provider's structured usage object, never a catalog-derived total. */
+export function providerMoney(baseUrl: string, payload: unknown): Money | null {
+  const raw = object(payload), cost = raw.cost;
+  if (typeof cost !== 'number' || !Number.isFinite(cost) || cost < 0) return null;
+  // Only the documented official OpenRouter origin supplies an omitted unit.
+  const unit = raw.currency === undefined && new URL(baseUrl).origin === 'https://openrouter.ai' ? 'USD' : raw.currency;
+  return { amount: cost, currency: reportedCurrency(unit) };
+}
+
 /**
  * Wire mapping: gxde-ai-core@13ed7b77 packages/core/src/providers/contentGenerator.ts
  * (OpenAI cost/currency/cache counters), and native DSH TokenUsage's disjoint convention.
@@ -146,8 +155,5 @@ export function providerUsage(account: Account, payload: unknown): { usage: Usag
       delete usage.cacheReadTokens;
     }
   }
-  const cost = typeof raw.cost === 'number' ? amount(raw.cost) : undefined;
-  // Only official OpenRouter documents USD for usage.cost without a currency.
-  const unit = reportedCurrency(raw.currency === undefined && new URL(account.baseUrl).origin === 'https://openrouter.ai' ? 'USD' : raw.currency);
-  return { usage, reported: cost !== undefined && cost >= 0 ? { amount: cost, currency: unit } : null };
+  return { usage, reported: providerMoney(account.baseUrl, raw) };
 }

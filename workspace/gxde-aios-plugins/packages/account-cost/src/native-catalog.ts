@@ -10,11 +10,11 @@ export interface EndpointEvidence {
   provider: string;
   model: string;
   protocol: Protocol;
-  origin: CatalogOrigin;
+  origin?: CatalogOrigin;
   verified?: boolean;
 }
 
-/** The public pi-ai header hook has routing metadata, but no attempt ID. Bind it to the exact lazy llm/stream call. */
+/** Bind provider observations to the originating lazy llm/stream, not just to a session id. */
 export class NativeCatalogScope {
   readonly #current = new AsyncLocalStorage<EndpointEvidence | undefined>();
 
@@ -32,10 +32,15 @@ export class NativeCatalogScope {
     }) };
   }
 
-  observe({ sessionId, provider, model, purpose, baseURL }: PiAiRequestHeaderContext): void {
+  match({ sessionId, provider, model, purpose }: Pick<PiAiRequestHeaderContext, 'sessionId' | 'provider' | 'model' | 'purpose'>): EndpointEvidence | undefined {
     const binding = this.#current.getStore();
-    if (!binding || purpose !== undefined || sessionId !== binding.sessionId || provider !== binding.provider || model !== binding.model) return;
+    return binding && purpose === undefined && binding.sessionId === sessionId && binding.provider === provider && binding.model === model ? binding : undefined;
+  }
+
+  observe(request: PiAiRequestHeaderContext): void {
+    const binding = this.match(request);
+    if (!binding?.origin) return;
     // A contradictory endpoint during this call vetoes the default even if a later callback looks official.
-    binding.verified = binding.verified !== false && catalogOrigin(binding.protocol, baseURL) === binding.origin;
+    binding.verified = binding.verified !== false && catalogOrigin(binding.protocol, request.baseURL) === binding.origin;
   }
 }

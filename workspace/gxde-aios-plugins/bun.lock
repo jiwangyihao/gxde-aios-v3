@@ -23,6 +23,7 @@
         "@deepseek-ai/dsh-home-paths": "0.2.2-rc.1",
         "@deepseek-ai/schemastery": "3.19.0",
         "@dsh-go/plugin-kit": "file:../../vendor/dsh-go-plugin-kit-0.1.0.tgz",
+        "@earendil-works/pi-ai": "1.7.0",
         "@gxde-aios/plugin-kit": "workspace:*",
       },
       "peerDependencies": {

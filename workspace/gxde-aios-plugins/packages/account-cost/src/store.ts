@@ -55,17 +55,22 @@ export function modelValue(value: unknown): Model {
   return model;
 }
 
-export function accountValue(value: unknown): Account {
-  const raw = object(value);
-  only(raw, ['id', 'name', 'providerId', 'protocol', 'baseUrl', 'credentialRef', 'nativeProvider', 'billing', 'models']);
-  if (!['openai', 'anthropic', 'gemini'].includes(String(raw.protocol))) throw new Error('account-cost: unsupported protocol');
-  const baseUrl = text(raw.baseUrl, 'base URL', 2048);
+function endpointUrl(value: unknown): string {
+  const baseUrl = text(value, 'base URL', 2048);
   let url: URL;
   try { url = new URL(baseUrl); } catch { throw new Error('account-cost: invalid base URL'); }
   const loopback = ['127.0.0.1', '[::1]', 'localhost'].includes(url.hostname);
   if ((url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) || url.username || url.password || url.search || url.hash) {
     throw new Error('account-cost: endpoint requires HTTPS (or loopback HTTP), without credentials/query/fragment');
   }
+  return url.href.replace(/\/+$/, '');
+}
+
+export function accountValue(value: unknown): Account {
+  const raw = object(value);
+  only(raw, ['id', 'name', 'providerId', 'protocol', 'baseUrl', 'credentialRef', 'nativeProvider', 'billing', 'models']);
+  if (!['openai', 'anthropic', 'gemini'].includes(String(raw.protocol))) throw new Error('account-cost: unsupported protocol');
+  const baseUrl = endpointUrl(raw.baseUrl);
   const ref = text(raw.credentialRef, 'credential reference');
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(ref)) throw new Error('account-cost: invalid credential reference');
   if (!Array.isArray(raw.models)) throw new Error('account-cost: models must be an array');
@@ -73,7 +78,7 @@ export function accountValue(value: unknown): Account {
   if (new Set(models.map(model => model.id)).size !== models.length) throw new Error('account-cost: duplicate model');
   const account: Account = {
     id: text(raw.id, 'account id'), name: text(raw.name, 'account name'), providerId: text(raw.providerId, 'provider id'),
-    protocol: raw.protocol as Account['protocol'], baseUrl: url.href.replace(/\/+$/, ''), credentialRef: ref, models,
+    protocol: raw.protocol as Account['protocol'], baseUrl, credentialRef: ref, models,
   };
   if (raw.nativeProvider !== undefined) account.nativeProvider = text(raw.nativeProvider, 'native provider');
   if (raw.billing !== undefined) {
@@ -193,7 +198,7 @@ function storedUsage(value: unknown): Usage {
 
 function storedNative(value: unknown): NativeSettlement {
   const raw = object(value);
-  only(raw, ['provider', 'seq', 'turn', 'step', 'eventType', 'unverifiedZeroDimensions']);
+  only(raw, ['provider', 'seq', 'turn', 'step', 'eventType', 'unverifiedZeroDimensions', 'reportedSource']);
   const seq = count(raw.seq);
   const turn = count(raw.turn);
   const step = count(raw.step);
@@ -202,6 +207,12 @@ function storedNative(value: unknown): NativeSettlement {
     throw new Error('account-cost: invalid stored native settlement');
   }
   const native: NativeSettlement = { provider: text(raw.provider, 'native provider'), seq, turn, step, eventType };
+  if (raw.reportedSource !== undefined) {
+    const source = object(raw.reportedSource);
+    only(source, ['field', 'baseUrl']);
+    if (source.field !== 'usage.cost') throw new Error('account-cost: invalid reported fee source');
+    native.reportedSource = { field: 'usage.cost', baseUrl: endpointUrl(source.baseUrl) };
+  }
   if (raw.unverifiedZeroDimensions !== undefined) {
     const dimensions = storedMissing(raw.unverifiedZeroDimensions, ['inputTokens', 'outputTokens', 'totalTokens']) as NonNullable<NativeSettlement['unverifiedZeroDimensions']>;
     if (new Set(dimensions).size !== dimensions.length) throw new Error('account-cost: duplicate unverified zero dimension');
@@ -239,6 +250,7 @@ function restore(value: unknown): State {
     if (row.native !== undefined) {
       const native = storedNative(row.native);
       if (usageSource !== 'native-normalized' || record.id !== 'native:' + native.seq || (native.eventType === 'assistant/attempt' && !partial)
+        || (native.reportedSource && (record.reported === null || partial || native.eventType !== 'assistant/message'))
         || native.unverifiedZeroDimensions?.some(dimension => record.usage[dimension] !== undefined)) {
         throw new Error('account-cost: inconsistent stored native settlement');
       }
