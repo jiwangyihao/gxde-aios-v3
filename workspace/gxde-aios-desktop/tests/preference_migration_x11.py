@@ -208,6 +208,8 @@ class PreferenceDesktop(_Desktop):
         return windows[0] if windows else None
 
     def native_picker(self, path, *, cancel=False):
+        x, y, width, height = self.find(PANEL, action=True).rect
+        _run('xdotool', 'mousemove', x + width // 2, y + height // 2, 'click', '--repeat', '8', '5')
         self.click(CHOOSE)
         title = "^" + re.escape(PICKER) + "($| — )"
 
@@ -324,10 +326,16 @@ class PreferenceDesktop(_Desktop):
     def todo_control(self, expected, *, set_value=False):
         self.main_window()
         self.click("待办")
-        self.window(self.main.pid, TODO_TITLE, 1200, 55, 390, 520)
-        if set_value:
-            self.set_checked(TODO, expected)
-        require(self.checked(TODO) == expected, "Actual Todo checkbox disagrees with expected preference")
+        window = self.wait('mapped Todo', lambda: self.mapped(TODO_TITLE, pid=self.main.pid))
+        _run('xdotool', 'windowmove', '--sync', window, 1200, 55, 'windowactivate', '--sync', window)
+        self.click("待办窗口操作")
+        if set_value and self.checked(TODO) != expected:
+            self.click(TODO)
+            self.absent(TODO)
+            self.click("待办窗口操作")
+        require(self.checked(TODO) == expected, "Actual Todo menu preference disagrees with expected value")
+        self.key("Escape")
+        self.absent(TODO)
 
         def effect():
             window = self.mapped(TODO_TITLE, pid=self.main.pid)
@@ -620,6 +628,9 @@ def worker(args, root):
                 '<keyboard><keybind key="A-F11"><action name="ToggleFullscreen"/></keybind>'
                 '<keybind key="A-F4"><action name="Close"/></keybind></keyboard>'
                 '</openbox_config>\n', encoding="utf-8")
+            locale = root / 'locale'
+            locale.mkdir(mode=0o700)
+            sp.run(['localedef', '--no-archive', '-i', 'zh_CN', '-f', 'UTF-8', str(locale / 'zh_CN.UTF-8')], check=True)
             boot_display(stack, root)
             cases = [("fresh-selective-cancellation", selective), ("clean-both-cold-repeat", clean_cold),
                      ("panel-explicit-false-conflict", lambda ui, data: conflict(ui, data, "panel")),
@@ -632,6 +643,7 @@ def worker(args, root):
                 work = root / name
                 work.mkdir(mode=0o700)
                 active = PreferenceDesktop(args.app, work, name)
+                active.env.update(LANG='zh_CN.UTF-8', LC_ALL='zh_CN.UTF-8', LOCPATH=str(locale))
                 result["cases"].append(active.result)
                 try:
                     exercise(active, raw)

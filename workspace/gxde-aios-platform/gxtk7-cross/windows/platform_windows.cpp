@@ -46,6 +46,19 @@ Status dwmError(HRESULT error, const QString &operation)
     return {code, operation + QStringLiteral(" (HRESULT 0x%1)").arg(quint32(error), 8, 16, QLatin1Char('0'))};
 }
 
+Status compositionStatus()
+{
+    if (highContrast() || !preference(L"EnableTransparency", true))
+        return {Code::Denied, QStringLiteral("Windows high contrast or disabled transparency prevents a translucent backdrop")};
+    BOOL composition = FALSE;
+    const HRESULT query = DwmIsCompositionEnabled(&composition);
+    if (FAILED(query))
+        return dwmError(query, QStringLiteral("Cannot query DWM composition"));
+    if (!composition)
+        return {Code::Unsupported, QStringLiteral("DWM composition is disabled")};
+    return {};
+}
+
 class WindowsTheme final : public detail::ThemeState {
 public:
     WindowsTheme()
@@ -215,14 +228,8 @@ public:
             state->backdrop = Backdrop::None;
             return {};
         }
-        if (highContrast() || !preference(L"EnableTransparency", true))
-            return {Code::Denied, QStringLiteral("Windows high contrast or disabled transparency prevents a translucent backdrop")};
-        BOOL composition = FALSE;
-        const HRESULT query = DwmIsCompositionEnabled(&composition);
-        if (FAILED(query))
-            return dwmError(query, QStringLiteral("Cannot query DWM composition"));
-        if (!composition)
-            return {Code::Unsupported, QStringLiteral("DWM composition is disabled")};
+        if (const auto status = compositionStatus(); !status)
+            return status;
         createAlphaWindow(window);
         if (window.format().alphaBufferSize() <= 0)
             return {Code::Invalid, QStringLiteral("Request an alpha buffer before creating the Windows surface")};
@@ -410,6 +417,26 @@ private:
     QHash<HWND, WindowState *> native_;
 };
 } // namespace
+
+Status translucentWindowStatus(QWindow &window)
+{
+    if (const auto status = detail::windowAccess(window); !status)
+        return status;
+    if (QGuiApplication::platformName() != QLatin1String("windows"))
+        return {Code::Unsupported, QStringLiteral("This Qt platform has no native Windows translucency backend")};
+    // Never call createAlphaWindow or bind: this query must not create an HWND,
+    // set a DWM attribute, change styles, or attach lifetime/event tracking.
+    if (!window.handle())
+        return {Code::Busy, QStringLiteral("Translucency requires an existing native surface")};
+    const auto native = reinterpret_cast<HWND>(window.winId());
+    if (!native || !IsWindow(native))
+        return {Code::Busy, QStringLiteral("Qt has no live native HWND")};
+    if (window.format().alphaBufferSize() <= 0)
+        return {Code::Invalid, QStringLiteral("The existing Windows surface has no alpha buffer")};
+    // Share the backdrop's policy and DWM check, not its material mutation or
+    // Windows 11 material requirement. Ordinary alpha needs composition only.
+    return compositionStatus();
+}
 
 std::unique_ptr<PlatformTheme> createPlatformTheme() { return std::make_unique<WindowsTheme>(); }
 std::unique_ptr<WindowEffects> createWindowEffects() { return std::make_unique<WindowsEffects>(); }
