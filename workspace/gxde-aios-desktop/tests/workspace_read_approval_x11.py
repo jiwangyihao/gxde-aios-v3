@@ -91,7 +91,9 @@ def exercise(args, root, proof):
             return json.loads(line(host.stdout.fileno(), 6))['cases']
 
         work = root / 'ui'; work.mkdir(mode=0o700); _private_environment(work)
-        ui = ApprovalWindow(args.app, args.source, work, {}, ready, args.artifacts); stack.callback(ui.close)
+        ui = ApprovalWindow(args.app, args.source, work, {}, ready, args.artifacts)
+        ui_lifetime = stack.enter_context(ExitStack())
+        ui_lifetime.callback(ui.close)
         ui.env.update(LANG='zh_CN.UTF-8', LC_ALL='zh_CN.UTF-8')
         proof['phase'] = 'desktop'; ui.start()
         exe = Path('/proc')/str(ui.main.pid)/'exe'
@@ -140,7 +142,11 @@ def exercise(args, root, proof):
                     and final['dispatched'] == final['reads'] == (1 if key == 'a' else 0), 'Wrong post-approval effects')
             if key == 'b':
                 require('the user rejected tool "read"' in final['resultText'], 'Host result did not explain the denial')
-        host.stdin.write(b'quit\n'); host.stdin.flush(); code=host.wait(timeout=15)
+        proof['phase'] = 'shutdown'
+        # Release the actual client connection before stopping its Host. communicate also sends EOF.
+        ui_lifetime.close()
+        host.communicate(input=b'quit\n', timeout=15)
+        code = host.returncode
         proof['hostExit'] = code
         require(code == 0 and json.loads((receipts/'receipt.json').read_bytes())['status'] == 'passed', 'Native proof failed')
         proof.update(status='passed', phase='complete')
