@@ -22,16 +22,17 @@ qt_add_qml_module(gxde_native STATIC URI Gxde.Native VERSION 1.0 CLASS_NAME Gxde
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/Gxde/Native" SOURCES app/NativeTypes.h)
 target_include_directories(gxde_native PRIVATE app)
 target_link_libraries(gxde_native PUBLIC gxde_desktop_core Qt6::Qml Qt6::Quick)
+add_subdirectory(qml/gxtk)
 add_subdirectory(qml)
 
 add_library(gxde_app STATIC app/AppEnvironment.cpp app/AppEnvironment.h)
 target_include_directories(gxde_app PUBLIC app)
-target_link_libraries(gxde_app PUBLIC gxde_desktop_core gxde_nativeplugin gxde_uiplugin)
+target_link_libraries(gxde_app PUBLIC gxde_desktop_core gxde_nativeplugin gxde_uiplugin gxde_kitplugin)
 include(cmake/DesktopAbout.cmake)
 qt_add_executable(gxde-aios-desktop WIN32 MACOSX_BUNDLE app/main.cpp)
 get_target_property(qt_library_type Qt6::Core TYPE)
 if(qt_library_type STREQUAL "SHARED_LIBRARY")
-    # System QML plugins load dynamically; the two application modules are explicitly imported in UiImports.h.
+    # System QML plugins load dynamically; the application modules are imported in UiImports.h.
     set_property(TARGET gxde-aios-desktop PROPERTY QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
 endif()
 qt_add_resources(gxde_app desktop_icon PREFIX "/" FILES app/icon.svg app/gxde-aios-todo.svg)

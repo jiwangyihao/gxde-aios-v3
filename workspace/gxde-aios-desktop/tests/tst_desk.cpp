@@ -39,9 +39,12 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QtQml/qqml.h>
+#include <QtQml/qqmlextensionplugin.h>
 
 #include <future>
 #include <memory>
+
+Q_IMPORT_QML_PLUGIN(GxdeKitPlugin)
 
 namespace {
 QByteArray originalImage()
@@ -250,6 +253,8 @@ private slots:
     void unavailableOriginalKeepsRecord();
     void invalidAndOversizedImagesKeepState();
     void portalPreviewPreservesSelection();
+    void portalRemovalFeedback_data();
+    void portalRemovalFeedback();
     void nativeDropsOverExistingList_data();
     void nativeDropsOverExistingList();
     void invalidBatchAndFailedWritesDoNotLoseState();
@@ -1095,6 +1100,75 @@ void DeskTest::portalPreviewPreservesSelection()
     QCOMPARE(localOpen.size(), 0);
     QCOMPARE(store.items().size(), 2);
     QVERIFY(QMetaObject::invokeMethod(portal, "hidePanel"));
+}
+
+void DeskTest::portalRemovalFeedback_data()
+{
+    QTest::addColumn<bool>("blocked");
+    QTest::newRow("cancel-then-confirm") << false;
+    QTest::newRow("cancel-then-write-fails") << true;
+}
+
+void DeskTest::portalRemovalFeedback()
+{
+    QFETCH(bool, blocked);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    PortalWindowFixture portal(directory.path());
+    QVERIFY2(portal.valid(), qPrintable(portal.error));
+    const QStringList ids = portal.store.stageAndWait({textAttachment(QStringLiteral("保留原文"))});
+    QCOMPARE(ids.size(), 1);
+    const QString manifest = portal.store.serviceManifest();
+    const QByteArray original = readFile(manifest);
+    QVERIFY(!original.isEmpty());
+    QVERIFY(QMetaObject::invokeMethod(portal.window, "openManual"));
+    QVERIFY(QTest::qWaitForWindowExposed(portal.window));
+    QTRY_VERIFY(portal.store.portalReady() && !portal.store.portalBusy());
+    QVERIFY(QMetaObject::invokeMethod(portal.window, "selectOnly", Q_ARG(QVariant, ids.first())));
+    auto *dialog = portal.window->findChild<QObject *>(QStringLiteral("deskRemoveDialog"));
+    auto *status = findVisualItem(portal.window->contentItem(), QStringLiteral("deskRetentionStatus"));
+    QVERIFY(dialog && status);
+    QTest::keyClick(portal.window, Qt::Key_Delete);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTest::keyClick(portal.window, Qt::Key_Escape);
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    const QString cancelled = QStringLiteral("已取消移除。");
+    QVERIFY(status->isVisible());
+    QCOMPARE(status->property("text").toString(), cancelled);
+    QCOMPARE(readFile(manifest), original);
+    QVERIFY(!portal.store.item(ids.first()).isEmpty());
+
+    // Another authenticated client commits a pin, so this window's revision becomes stale.
+    QByteArray authoritative = original;
+    if (blocked) {
+        PortalTestStore other(directory.filePath(QStringLiteral("desk")));
+        QVERIFY(other.pinAndWait(ids.first(), true));
+        authoritative = readFile(manifest);
+        QVERIFY(authoritative != original);
+    }
+    QSignalSpy failed(&portal.store, &DeskStore::operationFailed);
+    QTest::keyClick(portal.window, Qt::Key_Delete);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    auto *confirm = findVisualItem(portal.window->contentItem(), QStringLiteral("deskConfirmRemove"));
+    QVERIFY(confirm && confirm->isVisible() && confirm->isEnabled());
+    QTest::mouseClick(portal.window, Qt::LeftButton, {}, confirm->mapToScene(confirm->boundingRect().center()).toPoint());
+    if (blocked) {
+        QTRY_COMPARE(failed.size(), 1);
+        QVERIFY(!portal.store.portalReady());
+        QVERIFY(status->isVisible() && !portal.store.error().isEmpty());
+        QCOMPARE(status->property("text").toString(), portal.store.error());
+        QVERIFY(!portal.store.item(ids.first()).isEmpty());
+        QCOMPARE(readFile(manifest), authoritative);
+        QVERIFY(portal.store.refreshAndWait());
+        QVERIFY(portal.store.item(ids.first()).value(QStringLiteral("pinned")).toBool());
+    } else {
+        QTRY_VERIFY(portal.store.items().isEmpty() && !portal.store.portalBusy());
+        QCOMPARE(failed.size(), 0);
+        PortalTestStore reopened(directory.filePath(QStringLiteral("desk")));
+        QVERIFY(reopened.items().isEmpty() && reopened.error().isEmpty());
+        // Check immediately: waiting for the old cancellation timer would hide the regression.
+        QVERIFY(!status->isVisible() || status->property("text").toString() != cancelled);
+    }
 }
 
 void DeskTest::nativeDropsOverExistingList_data()

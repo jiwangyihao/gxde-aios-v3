@@ -3,7 +3,7 @@ qt_add_qml_module(gxde_ui STATIC URI Gxde.Desktop VERSION 1.0 CLASS_NAME GxdeDes
     IMPORT_PATH "${CMAKE_BINARY_DIR}"
     QML_FILES
         Main.qml ChatWorkspace.qml ChatNavigation.qml ChatTranscript.qml ChatMessage.qml
-        ChatAppearanceDialog.qml ChatWindowPalette.qml ChatColors.js
+        ChatAppearanceDialog.qml ChatColors.js
         ChatComposer.qml ChatMarkdown.qml ChatDraft.qml ChatRequestCard.qml ChatQuestion.qml
         ChatMarkdownBody.qml ChatCodeBlock.qml
         ChatAttachmentChip.qml
@@ -19,4 +19,4 @@ qt_add_qml_module(gxde_ui STATIC URI Gxde.Desktop VERSION 1.0 CLASS_NAME GxdeDes
         RemotePanel.qml PortalWindow.qml TodoWindow.qml DeskItemTile.qml DeskWindowTarget.qml DeskActionTile.qml
         WindowJumpGrid.qml
         ExtensionSlot.qml KitSettings.qml KitPanel.qml KitView.qml KitNode.qml KitChart.qml MascotHost.qml)
-target_link_libraries(gxde_ui PUBLIC gxde_native Qt6::Quick Qt6::QuickControls2)
+target_link_libraries(gxde_ui PUBLIC gxde_native gxde_kit Qt6::Quick Qt6::QuickControls2)

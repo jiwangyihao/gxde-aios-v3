@@ -1,7 +1,7 @@
 import QtQuick
-import QtQuick.Controls
+import GxdeKit 1.0 as GX
 
-CheckBox {
+GX.CheckBox {
     id: control
     required property var gate
     signal saveFailed()

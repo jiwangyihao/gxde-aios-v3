@@ -1,8 +1,10 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Shapes
+import GxdeKit 1.0 as GX
 
-Pane {
+GX.Pane {
     id: grid
     objectName: "deskWindowGrid"
     required property var platform
@@ -16,11 +18,15 @@ Pane {
     property real lastDragX: 0
     property real lastDragY: 0
     readonly property var snapshot: platform.windows
+    readonly property bool showingTargets: platform.available
+        && (platform.gridRequiresDrag ? platform.gridActive : snapshot.length > 0)
+    property real maximumPickerHeight: 180
     onSnapshotChanged: trackHover(null)
     signal activated(string windowId)
     signal activationFailed()
 
     padding: 0
+    implicitWidth: showingTargets ? 360 : 124
     implicitHeight: navigationLayout.implicitHeight
     background: null
 
@@ -59,6 +65,8 @@ Pane {
     }
 
     function containsPoint(item, x, y) {
+        if (!item.visible)
+            return false
         const point = item.mapFromItem(navigationDrag, x, y)
         return point.x >= 0 && point.y >= 0 && point.x < item.width && point.y < item.height
     }
@@ -143,23 +151,99 @@ Pane {
     ColumnLayout {
         id: navigationLayout
         anchors.fill: parent
-        spacing: 6
-        RowLayout {
+        spacing: GX.Theme.spaceS
+        Rectangle {
+            id: entry
+            objectName: "deskGridEntry"
             Layout.fillWidth: true
-            Label {
-                Layout.fillWidth: true
-                text: "窗口跃迁"
-                font.bold: true
-                font.pixelSize: 15
+            Layout.preferredHeight: 112
+            Layout.minimumHeight: 112
+            radius: GX.Theme.radiusXL
+            color: !grid.platform.available ? GX.Theme.subtle(grid.palette)
+                : grid.gateOccupied ? GX.Theme.selected(grid.palette)
+                : gateHover.hovered ? GX.Theme.hover(grid.palette) : GX.Theme.subtle(grid.palette)
+            Accessible.role: Accessible.Pane
+            Accessible.name: "窗口跃迁区"
+            Accessible.description: "保持拖拽进入此区域以选择窗口；普通悬停、点击和刷新不会开始窗口选择。这里只导航，不接收内容。"
+            HoverHandler { id: gateHover }
+            Shape {
+                anchors.fill: parent
+                ShapePath {
+                    fillColor: "transparent"
+                    strokeColor: grid.gateOccupied && grid.platform.available ? GX.Theme.accent(grid.palette) : GX.Theme.line(grid.palette)
+                    strokeWidth: 1
+                    strokeStyle: ShapePath.DashLine
+                    dashPattern: [4, 3]
+                    PathSvg {
+                        path: {
+                            const r = GX.Theme.radiusXL
+                            const w = entry.width - 1
+                            const h = entry.height - 1
+                            return "M " + (r + 1) + " 1 H " + (w - r) + " Q " + w + " 1 " + w + " " + (r + 1)
+                                + " V " + (h - r) + " Q " + w + " " + h + " " + (w - r) + " " + h
+                                + " H " + (r + 1) + " Q 1 " + h + " 1 " + (h - r)
+                                + " V " + (r + 1) + " Q 1 1 " + (r + 1) + " 1 Z"
+                        }
+                    }
+                }
             }
-            ToolButton {
+            ColumnLayout {
+                anchors.centerIn: parent
+                width: parent.width - 2 * GX.Theme.spaceL
+                spacing: GX.Theme.spaceXS
+                GX.Icon {
+                    Layout.alignment: Qt.AlignHCenter
+                    implicitWidth: GX.Theme.controlHeight
+                    implicitHeight: implicitWidth
+                    glyph: "portal"
+                    color: grid.platform.available ? GX.Theme.accent(grid.palette) : GX.Theme.muted(grid.palette)
+                }
+                GX.Label {
+                    Layout.fillWidth: true
+                    text: "传送门"
+                    font.pixelSize: GX.Theme.titleSize
+                    font.weight: Font.DemiBold
+                    horizontalAlignment: Text.AlignHCenter
+                    color: grid.platform.available ? GX.Theme.ink(grid.palette) : GX.Theme.muted(grid.palette)
+                    Accessible.ignored: true
+                }
+                GX.Label {
+                    Layout.fillWidth: true
+                    text: !grid.platform.available ? "窗口跃迁不可用"
+                        : grid.platform.gridActive ? "保持拖拽\n移到目标窗口"
+                        : grid.platform.gridRequiresDrag ? "拖到这里\n选择窗口跃迁" : "拖拽悬停或点击窗口"
+                    textFormat: Text.PlainText
+                    font.pixelSize: GX.Theme.captionSize
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
+                    color: GX.Theme.muted(grid.palette)
+                    Accessible.ignored: true
+                }
+            }
+            GX.IconButton {
                 objectName: "deskGridRefresh"
+                anchors.top: parent.top
+                anchors.right: parent.right
+                anchors.margins: GX.Theme.spaceXS
+                implicitWidth: GX.Theme.compactHeight
+                implicitHeight: GX.Theme.compactHeight
+                glyph: "refresh"
                 text: "刷新"
                 enabled: grid.platform.available && !grid.platform.gridBusy
                 Accessible.description: "仅刷新窗口信息，不开始窗口选择，也不最小化窗口。"
                 onClicked: grid.platform.refreshWindows()
             }
-            Button {
+            GX.ToolTip {
+                visible: gateHover.hovered && !grid.showingTargets && text !== ""
+                text: grid.platform.gridStatus || (!grid.platform.available ? grid.platform.status : "")
+                delay: 500
+            }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            visible: grid.platform.gridActive
+            Item { Layout.fillWidth: true }
+            GX.Button {
                 objectName: "deskGridCancel"
                 text: "取消窗口选择"
                 enabled: grid.platform.gridActive
@@ -168,51 +252,27 @@ Pane {
                 onClicked: grid.cancelNavigation()
             }
         }
-        Rectangle {
-            id: entry
-            objectName: "deskGridEntry"
-            Layout.fillWidth: true
-            Layout.preferredHeight: 46
-            Layout.minimumHeight: 46
-            radius: 6
-            color: grid.platform.gridActive ? grid.palette.alternateBase : grid.palette.base
-            border.color: grid.platform.gridActive ? grid.palette.highlight : grid.palette.mid
-            Accessible.role: Accessible.Pane
-            Accessible.name: "窗口跃迁区"
-            Accessible.description: "保持拖拽进入此区域以选择窗口；普通悬停、点击和刷新不会开始窗口选择。"
-            Label {
-                anchors.fill: parent
-                anchors.margins: 7
-                text: !grid.platform.available ? "窗口跃迁区 · 当前环境不可用"
-                    : grid.platform.gridActive ? "窗口跃迁区 · 快照已就绪，移到下方窗口并保持拖拽"
-                    : grid.platform.gridRequiresDrag ? "窗口跃迁区 · 保持拖拽进入这里，展开窗口快照"
-                    : "窗口跃迁区 · 悬停拖拽或点击窗口进行切换"
-                textFormat: Text.PlainText
-                wrapMode: Text.Wrap
-                verticalAlignment: Text.AlignVCenter
-                color: grid.palette.text
-                font.pixelSize: 12
-            }
-        }
         GridView {
             id: windowList
             objectName: "deskWindowList"
             Layout.fillWidth: true
-            Layout.preferredHeight: 96
-            Layout.minimumHeight: 96
+            Layout.preferredHeight: count > 0 ? Math.min(grid.maximumPickerHeight, Math.ceil(count / columns) * cellHeight)
+                : GX.Theme.rowHeight + 2 * GX.Theme.spaceS
+            visible: grid.showingTargets
             clip: true
-            cellWidth: width / Math.max(1, Math.floor(width / 200))
+            readonly property int columns: Math.max(1, Math.floor(width / 164))
+            cellWidth: width / columns
             cellHeight: 90
             model: grid.platform.available && (!grid.platform.gridRequiresDrag || grid.platform.gridActive)
                 ? grid.platform.windows : []
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: GX.ScrollBar {}
             delegate: DeskWindowTarget {
                 id: tile
                 required property var modelData
                 required property int index
                 objectName: "deskGridTile_" + windowInfo.id
-                width: windowList.cellWidth - 8
-                height: windowList.cellHeight - 6
+                width: windowList.cellWidth - GX.Theme.spaceM
+                height: windowList.cellHeight - GX.Theme.spaceS
                 enabled: grid.platform.available && !grid.platform.gridBusy
                          && (!grid.platform.gridRequiresDrag || grid.platform.gridActive)
                 windowInfo: modelData
@@ -220,30 +280,29 @@ Pane {
                 dragHovered: grid.hoveredTile === tile
                 onSelectionRequested: (sessionKey, windowId) => grid.selectWindow(sessionKey, windowId)
             }
-            Label {
+            GX.Label {
                 anchors.centerIn: parent
-                width: parent.width - 24
+                width: parent.width - 2 * GX.Theme.spaceL
                 visible: windowList.count === 0
-                text: !grid.platform.available ? "窗口跃迁不可用 · 暂存与内容工厂仍可使用"
-                    : grid.platform.gridRequiresDrag && !grid.platform.gridActive ? "拖入上方窗口跃迁区后显示本次窗口快照"
-                    : "没有可跃迁的窗口"
+                text: "没有可跃迁的窗口"
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
                 horizontalAlignment: Text.AlignHCenter
-                color: grid.palette.text
-                font.pixelSize: 12
+                color: GX.Theme.muted(grid.palette)
+                font.pixelSize: GX.Theme.smallSize
             }
         }
-        Label {
+        GX.Label {
             objectName: "deskGridStatus"
             Layout.fillWidth: true
-            Layout.minimumHeight: 30
+            visible: grid.showingTargets && text !== ""
             text: grid.platform.gridStatus || (!grid.platform.available ? grid.platform.status : "")
-                  || "这里只切换窗口，不接收内容；进入真正的目标窗口后再松手。"
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
-            color: grid.palette.text
-            font.pixelSize: 12
+            maximumLineCount: 2
+            elide: Text.ElideRight
+            color: GX.Theme.muted(grid.palette)
+            font.pixelSize: GX.Theme.captionSize
             Accessible.role: Accessible.AlertMessage
         }
     }
