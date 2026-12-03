@@ -1,9 +1,13 @@
 #include "FactoryFile.h"
 
+#include <QBuffer>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QImageReader>
+#include <QImageWriter>
+#include <QMimeDatabase>
 #include <QTemporaryFile>
 
 #include <utility>
@@ -78,17 +82,8 @@ bool streamFile(QFile &source, const QString &expectedSha, QFile *copy, FactoryF
     }
     return true;
 }
-}
 
-bool FactoryFile::inspect(const QString &path, const QString &expectedSha, Info &info, QString &error)
-{
-    info = {};
-    error.clear();
-    QFile source(path);
-    return openSource(source, error) && streamFile(source, expectedSha, nullptr, &info, error);
-}
-
-bool FactoryFile::saveAs(const QString &path, const QString &expectedSha, const QUrl &destination, QString &error)
+bool openDestination(QTemporaryFile &copy, const QString &path, const QUrl &destination, QString &error)
 {
     error.clear();
     if (!destination.isValid() || !destination.isLocalFile() || !destination.authority().isEmpty()
@@ -112,17 +107,17 @@ bool FactoryFile::saveAs(const QString &path, const QString &expectedSha, const 
         error = QStringLiteral("目标文件已存在或是链接；不会覆盖，请选择一个尚不存在的新文件名。");
         return false;
     }
-    QFile source(path);
-    if (!openSource(source, error))
-        return false;
-    QTemporaryFile copy(QDir(target.absolutePath()).filePath(QStringLiteral(".gxde-factory-XXXXXX")));
+    copy.setFileTemplate(QDir(target.absolutePath()).filePath(QStringLiteral(".gxde-factory-XXXXXX")));
     if (!copy.open()) {
         error = QStringLiteral("无法在目标目录创建临时文件：%1；请检查目录权限、可用空间或选择其他目录。")
                     .arg(copy.errorString());
         return false;
     }
-    if (!streamFile(source, expectedSha, &copy, nullptr, error))
-        return false;
+    return true;
+}
+
+bool publish(QTemporaryFile &copy, const QUrl &destination, QString &error)
+{
     if (!copy.flush()) {
         error = QStringLiteral("临时文件写入失败：%1；未保存文件，请检查目标目录权限和可用空间。")
                     .arg(copy.errorString());
@@ -131,11 +126,79 @@ bool FactoryFile::saveAs(const QString &path, const QString &expectedSha, const 
     // QTemporaryFile::rename is atomic and never replaces an existing entry;
     // unlike QFile::rename it cannot fall back to a partially visible copy.
     // Leave cleanup to this temporary file, never remove the destination on failure.
-    if (!copy.rename(target.absoluteFilePath())) {
+    if (!copy.rename(destination.toLocalFile())) {
         error = QStringLiteral("无法保存为新文件：%1；目标可能已被占用，请选择其他新文件名或检查目录权限。")
                     .arg(copy.errorString());
         return false;
     }
     copy.setAutoRemove(false);
     return true;
+}
+}
+
+bool FactoryFile::inspect(const QString &path, const QString &expectedSha, Info &info, QString &error)
+{
+    info = {};
+    error.clear();
+    QFile source(path);
+    return openSource(source, error) && streamFile(source, expectedSha, nullptr, &info, error);
+}
+
+bool FactoryFile::saveAs(const QString &path, const QString &expectedSha, const QUrl &destination, QString &error)
+{
+    QFile source(path);
+    QTemporaryFile copy;
+    return openSource(source, error) && openDestination(copy, path, destination, error)
+        && streamFile(source, expectedSha, &copy, nullptr, error) && publish(copy, destination, error);
+}
+
+bool FactoryFile::saveImageAs(const QString &path, const QString &expectedSha, const QString &mime,
+                              const QUrl &destination, QString &error)
+{
+    const QString suffix = QFileInfo(destination.toLocalFile()).suffix().toLower();
+    if (suffix.isEmpty() || QMimeDatabase().mimeTypeForName(mime).suffixes().contains(suffix, Qt::CaseInsensitive))
+        return saveAs(path, expectedSha, destination, error); // Same format: preserve every original byte and frame.
+    const QByteArray format = suffix == QStringLiteral("png") ? QByteArrayLiteral("png")
+        : (suffix == QStringLiteral("jpeg") || suffix == QStringLiteral("jpg")) ? QByteArrayLiteral("jpeg") : QByteArray{};
+    if (format.isEmpty()) {
+        error = QStringLiteral("请选择原图扩展名、PNG 或 JPEG；没有写入文件，暂存原图已保留。");
+        return false;
+    }
+    QFile source(path);
+    if (!openSource(source, error)) return false;
+    const qint64 size = source.size();
+    if (size < 0 || size > maximumImageBytes) {
+        error = QStringLiteral("原图超过转换限制或大小不可读；没有写入文件。");
+        return false;
+    }
+    // Decode exactly the bytes verified, not a second open of a mutable path.
+    const QByteArray original = source.read(size + 1);
+    if (source.error() != QFileDevice::NoError || original.size() != size || expectedSha.isEmpty()
+        || QCryptographicHash::hash(original, QCryptographicHash::Sha256).toHex() != expectedSha.toLatin1()) {
+        error = QStringLiteral("暂存原图校验失败；没有写入文件，请重新选择原件。");
+        return false;
+    }
+    QBuffer input;
+    input.setData(original);
+    input.open(QIODevice::ReadOnly);
+    QImageReader reader(&input);
+    reader.setAutoTransform(true);
+    const int frames = reader.imageCount();
+    if (frames > 1 || (reader.supportsAnimation() && frames != 1)) {
+        error = QStringLiteral("多帧图像不能无损转换为单帧；请选择原图扩展名。");
+        return false;
+    }
+    QTemporaryFile copy;
+    if (!openDestination(copy, path, destination, error)) return false;
+    const QImage image = reader.read();
+    if (image.isNull()) {
+        error = QStringLiteral("无法读取原图以转换格式：%1；没有写入文件。").arg(reader.errorString());
+        return false;
+    }
+    QImageWriter writer(&copy, format);
+    if (!writer.write(image)) {
+        error = QStringLiteral("无法写入转换后的图片：%1；原图已保留，请选择新路径重试。").arg(writer.errorString());
+        return false;
+    }
+    return publish(copy, destination, error);
 }

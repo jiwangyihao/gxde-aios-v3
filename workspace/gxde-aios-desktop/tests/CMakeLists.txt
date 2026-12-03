@@ -58,6 +58,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         --app $<TARGET_FILE:gxde-aios-desktop> --source $<TARGET_FILE:portal_drag_source>
         --artifacts "${CMAKE_BINARY_DIR}/artifacts/portal-factory")
     set_tests_properties(portal_factory_files_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 180)
+    add_test(NAME portal_image_save_retry_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/attachments/verify.py" --scenario image-save
+        --app $<TARGET_FILE:gxde-aios-desktop> --source $<TARGET_FILE:portal_drag_source>
+        --artifacts "${CMAKE_BINARY_DIR}/artifacts/portal-image-save")
+    set_tests_properties(portal_image_save_retry_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 120)
     add_test(NAME portal_external_files_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/attachments/portal_external_files.py"
         --app $<TARGET_FILE:gxde-aios-desktop> --source $<TARGET_FILE:portal_drag_source>

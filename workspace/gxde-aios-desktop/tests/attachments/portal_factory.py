@@ -101,8 +101,8 @@ class FactoryPortal(Portal):
         require(observed == traffic, 'Local unknown-file actions generated IP traffic in the private namespace')
         return {'composerVisible': False, 'hostConnected': False, 'loopback': observed}
 
-    def picker(self, source, destination, key, *, cancel=False):
-        self.action(source.name, '另存为')
+    def picker(self, source, destination, key, *, cancel=False, action_label="另存为"):
+        self.action(source.name, action_label)
         self.find(_SAVE_DIALOG)
         field = self.filename_editor()
         x, y, w, h = field.rect
