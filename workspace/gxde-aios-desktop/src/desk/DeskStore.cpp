@@ -41,7 +41,7 @@
 #endif
 
 namespace {
-constexpr qint64 maximumImageBytes = 20 * 1024 * 1024;
+using FactoryFile::maximumImageBytes;
 
 #if defined(Q_OS_UNIX)
 QString nativeParentIdentity(const QString &path, bool requireMissing)
@@ -1216,6 +1216,7 @@ QVariantList DeskStore::factoryActions(const Entry &entry, bool exists)
         add(QStringLiteral("translate"), QStringLiteral("请模型翻译"), exists, true);
     }
     if (entry.kind == QStringLiteral("image")) {
+        add(QStringLiteral("save_as"), tr("图片另存为"), exists);
         add(QStringLiteral("ocr"), QStringLiteral("请模型提取文字"), exists, true);
         add(QStringLiteral("describe"), QStringLiteral("请模型描述图片"), exists, true);
     }
@@ -1321,17 +1322,23 @@ bool DeskStore::chooseSaveAs(const Entry &entry, QWindow *window)
         expected = info.sha256;
     }
     desktopServices().chooseFiles(*window, IDesktopServices::FilePurpose::SaveFactoryOriginal, {}, this,
-        [this, id = entry.id, key = entry.key, source, expected](const QList<QUrl> &files) {
-            if (files.isEmpty()) { emit notice(QStringLiteral("已取消另存，未写入文件。")); return; }
+        [this, id = entry.id, key = entry.key, source, expected, mime = entry.mime,
+         image = entry.kind == QStringLiteral("image")](const QList<QUrl> &files) {
+            if (files.isEmpty()) { clearError(); emit notice(tr("已取消另存，未写入文件。")); return; }
             const int index = itemIndex(id);
-            if (index < 0 || m_entries.at(index).key != key || !m_entries.at(index).inspectOnly) {
+            if (index < 0 || m_entries.at(index).key != key || !offers(actionsFor(id), QStringLiteral("save_as"))) {
                 fail(QStringLiteral("所选暂存原件已改变，未写入文件。")); return;
             }
             QString error;
             if (files.size() != 1) { fail(QStringLiteral("请选择一个新的本地文件。")); return; }
-            if (!FactoryFile::saveAs(source, expected, files.first(), error)) { fail(error); return; }
+            const bool saved = image ? FactoryFile::saveImageAs(source, expected, mime, files.first(), error)
+                                     : FactoryFile::saveAs(source, expected, files.first(), error);
+            if (!saved) {
+                fail(image ? tr("%1 暂存项未移除，可更换路径重试。").arg(error) : error);
+                return;
+            }
             clearError();
-            emit notice(QStringLiteral("已另存原件：%1").arg(files.first().toLocalFile()));
+            emit notice((image ? tr("已另存图片：%1") : tr("已另存原件：%1")).arg(files.first().toLocalFile()));
         });
     return true;
 }

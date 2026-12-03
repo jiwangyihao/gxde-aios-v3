@@ -193,6 +193,12 @@ def worker(args, root):
     require(Path(os.environ['HOME']).parent==root and os.environ['DBUS_SESSION_BUS_ADDRESS'].startswith('unix:'),'Expected isolated HOME and D-Bus')
     from desktop import exercise
     with ExitStack() as stack:
+        if args.scenario == 'image-save':
+            from portal_image_save import exercise_image_save, private_mounts
+            private_mounts(root)
+            boot_display(stack, root, isolated_socket_dir=True)
+            exercise_image_save(args, root)
+            return
         boot_display(stack,root)
         if args.scenario == 'factory':
             from portal_factory import exercise_factory
@@ -241,7 +247,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for k in ('app','source','artifacts'): p.add_argument('--'+k,type=Path,required=True)
     for k in ('node','receiver','fixture'): p.add_argument('--'+k,type=Path)
-    p.add_argument('--scenario', choices=('portal', 'clipboard', 'links', 'copy', 'words', 'factory', 'download'), default='portal')
+    p.add_argument('--scenario', choices=('portal', 'clipboard', 'links', 'copy', 'words', 'factory', 'download', 'image-save'), default='portal')
     args=p.parse_args(); os.umask(0o077)
     for k in ('app','source','node','receiver','fixture'):
         path=getattr(args,k)
@@ -276,9 +282,13 @@ def main():
         (root/'home').mkdir(mode=0o700); argv=[]
         for key,path in vars(args).items():
             if path is not None: argv+=['--'+key,str(path)]
+        mount_args = []
+        if args.scenario == 'image-save':
+            env['GXDE_OUTER_MNTNS'] = os.readlink('/proc/self/ns/mnt')
+            mount_args = ['--mount', '--propagation', 'private']
         # Never fall back to personal GUI/network, even when a build machine disallows namespaces.
         try:
-            sp.run(['unshare','--user','--map-root-user','--net',sys.executable,str(Path(__file__).resolve()),*argv],env=env,cwd=root,check=True)
+            sp.run(['unshare','--user','--map-root-user','--net',*mount_args,sys.executable,str(Path(__file__).resolve()),*argv],env=env,cwd=root,check=True)
         except (sp.CalledProcessError, OSError) as error:
             summary = args.artifacts/'result.json'
             if args.scenario == 'factory' and not summary.exists():
