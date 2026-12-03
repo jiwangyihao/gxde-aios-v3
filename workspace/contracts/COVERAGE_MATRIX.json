@@ -1,5 +1,5 @@
 {
-  "as_of_utc": "2026-12-03T05:06:50Z",
+  "as_of_utc": "2026-12-03T06:21:38Z",
   "contract_version": 1,
   "coverage": {
     "by_module": {
@@ -17,20 +17,20 @@
       },
       "workspace/gxde-aios-plugins": {
         "not_yet_passed": 27,
-        "partial": 13,
-        "passed": 38,
+        "partial": 12,
+        "passed": 39,
         "total": 78
       }
     },
     "by_status": {
-      "partial-evidence": 25,
-      "passed": 83,
+      "partial-evidence": 24,
+      "passed": 84,
       "planned-unverified": 8,
       "unverified": 29
     },
     "denominator": 145,
-    "fraction": "83/145",
-    "tested_passed": 83
+    "fraction": "84/145",
+    "tested_passed": 84
   },
   "features": [
     {
@@ -687,7 +687,7 @@
       "name": "上游请求费用采纳",
       "responsible_repo": "workspace/gxde-aios-plugins",
       "source_row": 128,
-      "status": "partial-evidence"
+      "status": "passed"
     },
     {
       "id": "F083",
