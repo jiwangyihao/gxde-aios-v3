@@ -1,12 +1,12 @@
 {
-  "as_of_utc": "2026-12-03T01:21:58Z",
+  "as_of_utc": "2026-12-03T03:21:47Z",
   "contract_version": 1,
   "coverage": {
     "by_module": {
       "workspace/gxde-aios-desktop": {
-        "not_yet_passed": 11,
+        "not_yet_passed": 10,
         "partial": 8,
-        "passed": 38,
+        "passed": 39,
         "total": 57
       },
       "workspace/gxde-aios-platform": {
@@ -24,13 +24,13 @@
     },
     "by_status": {
       "partial-evidence": 25,
-      "passed": 81,
+      "passed": 82,
       "planned-unverified": 8,
-      "unverified": 31
+      "unverified": 30
     },
     "denominator": 145,
-    "fraction": "81/145",
-    "tested_passed": 81
+    "fraction": "82/145",
+    "tested_passed": 82
   },
   "features": [
     {
@@ -351,7 +351,7 @@
       "name": "下载与另存为",
       "responsible_repo": "workspace/gxde-aios-desktop",
       "source_row": 74,
-      "status": "unverified"
+      "status": "passed"
     },
     {
       "id": "F041",
