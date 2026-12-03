@@ -10,6 +10,7 @@ ApplicationWindow {
     required property var platform
     required property var extensions
     required property size preferredManualSize
+    property QtObject windowLifetime
     property bool engineConnected: false
     property var selectedIds: []
     readonly property string currentId: selectedIds.length ? selectedIds[selectedIds.length - 1] : ""
@@ -104,10 +105,13 @@ ApplicationWindow {
         autoPopup.cancelPending()
         return present(false)
     }
-    function hidePanel() {
+    function endPresentation() {
         autoPopup.cancelPending()
         placement.endManual()
         windowGrid.cancelNavigation()
+    }
+    function hidePanel() {
+        endPresentation()
         platform.hidePortal()
         hide()
     }
@@ -152,8 +156,13 @@ ApplicationWindow {
     }
 
     onClosing: close => {
-        close.accepted = false
-        dismissByUser()
+        if (automaticOpening || windowLifetime?.keepCompactOnClose()) {
+            close.accepted = false
+            dismissByUser()
+        } else {
+            pinPanel.checked = false
+            endPresentation() // Qt must see the manual window still visible when it accepts Close.
+        }
     }
 
     Connections {
@@ -243,7 +252,7 @@ ApplicationWindow {
             Button { text: qsTr("待办"); Accessible.name: qsTr("打开独立待办窗口"); onClicked: portal.todoRequested() }
             Button { text: qsTr("粘贴"); Accessible.name: qsTr("粘贴原始图片、文件或文本"); onClicked: stagingDrop.paste() }
             Button { objectName: "deskAddText"; text: qsTr("添加文本"); onClicked: textDialog.open() }
-            ToolButton { text: qsTr("关闭"); Accessible.name: qsTr("隐藏传送门"); onClicked: portal.dismissByUser() }
+            ToolButton { text: qsTr("隐藏"); Accessible.name: qsTr("隐藏传送门"); onClicked: portal.dismissByUser() }
         }
         Label {
             Layout.fillWidth: true

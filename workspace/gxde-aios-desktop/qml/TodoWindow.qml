@@ -7,6 +7,7 @@ import Gxde.Native 1.0
 ApplicationWindow {
     id: todoWindow
     required property var store
+    property QtObject windowLifetime
     property bool engineConnected: false
     property string editingId: ""
     readonly property int pendingCount: store.todos.filter(item => !item.done).length
@@ -56,12 +57,19 @@ ApplicationWindow {
         })
     }
     Component.onCompleted: placement.restore(todoWindow, store.todoGeometry)
-    onClosing: close => {
-        close.accepted = false
+    function hideWindow() {
         placement.saveBeforeHide()
         hide()
     }
-    Shortcut { sequence: "Escape"; enabled: todoWindow.visible && !editDialog.opened && !newEntry.opened; onActivated: todoWindow.close() }
+    onClosing: close => {
+        if (windowLifetime?.keepCompactOnClose()) {
+            close.accepted = false
+            hideWindow()
+        } else {
+            placement.saveBeforeHide()
+        }
+    }
+    Shortcut { sequence: "Escape"; enabled: todoWindow.visible && !editDialog.opened && !newEntry.opened; onActivated: todoWindow.hideWindow() }
     Shortcut { sequences: [StandardKey.New]; enabled: todoWindow.visible; onActivated: newTodo.forceActiveFocus() }
 
     ColumnLayout {

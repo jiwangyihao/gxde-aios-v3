@@ -277,6 +277,10 @@
             <translation>Paste original images, files, or text</translation>
         </message>
         <message>
+            <source>隐藏</source>
+            <translation>Hide</translation>
+        </message>
+        <message>
             <source>隐藏传送门</source>
             <translation>Hide Portal</translation>
         </message>

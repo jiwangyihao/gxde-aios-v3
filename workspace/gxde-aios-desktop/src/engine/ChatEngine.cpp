@@ -88,6 +88,13 @@ int ChatEngine::rowCount(const QModelIndex &parent) const
     return parent.isValid() ? 0 : int(m_order.size());
 }
 
+bool ChatEngine::hasActiveTurn() const
+{
+    return std::any_of(m_order.cbegin(), m_order.cend(), [](const ChatSession *session) {
+        return session->running() || session->sending();
+    });
+}
+
 QHash<int, QByteArray> ChatEngine::roleNames() const
 {
     return {{SessionIdRole, "sessionId"}, {TitleRole, "title"}, {WorkspaceIdRole, "workspaceId"},

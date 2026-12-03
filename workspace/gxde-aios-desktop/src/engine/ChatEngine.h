@@ -39,6 +39,7 @@ public:
     QString selectedWorkspaceId() const { return m_selectedWorkspace; }
     void setSelectedWorkspaceId(const QString &id);
     bool connected() const { return m_connected; }
+    bool hasActiveTurn() const;
     quint64 connectionEpoch() const { return m_epoch; }
     quint64 versionHistoryRevision() const { return m_versionHistoryRevision; }
     QString currentVersionMessageId() const { return m_currentVersion.messageId; }

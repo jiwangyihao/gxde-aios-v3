@@ -28,6 +28,7 @@ public:
     void activate(const QString &intent);
     void configureWindowClose(const QString &intent);
     bool hideOnClose() const;
+    Q_INVOKABLE bool keepCompactOnClose() const;
     Q_INVOKABLE void quit();
 
     DshTransport transport;
