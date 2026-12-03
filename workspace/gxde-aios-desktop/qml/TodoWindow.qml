@@ -11,10 +11,15 @@ ApplicationWindow {
     property bool engineConnected: false
     property string editingId: ""
     readonly property int pendingCount: store.todos.filter(item => !item.done).length
-    readonly property var visibleTodos: store.todos.filter(item => {
-        const matchesState = filter.currentIndex === 0 || (filter.currentIndex === 1 ? !item.done : item.done)
-        return matchesState && (search.text.length === 0 || item.text.toLocaleLowerCase().indexOf(search.text.toLocaleLowerCase()) >= 0)
-    })
+    readonly property bool filtering: search.text.length > 0 || filter.currentIndex !== 0
+    readonly property var visibleTodos: {
+        const items = store.todos
+        if (!filtering) return items
+        const query = search.text.toLocaleLowerCase()
+        const state = filter.currentIndex
+        return items.filter(item => (state === 0 || item.done === (state === 2))
+                                    && (!query || item.text.toLocaleLowerCase().includes(query)))
+    }
 
     objectName: "todoWindow"
     title: "待办 · GXDE AIOS"
@@ -49,6 +54,12 @@ ApplicationWindow {
         editDialog.open()
     }
     function itemPosition(id) { return store.todos.findIndex(item => item.id === id) }
+    function clearFilters() {
+        search.clear()
+        filter.currentIndex = 0
+        const next = store.todos.length ? search : newTodo
+        next.forceActiveFocus(Qt.TabFocusReason)
+    }
 
     TodoWindowPlacement {
         id: placement
@@ -71,6 +82,11 @@ ApplicationWindow {
     }
     Shortcut { sequence: "Escape"; enabled: todoWindow.visible && !editDialog.opened && !newEntry.opened; onActivated: todoWindow.hideWindow() }
     Shortcut { sequences: [StandardKey.New]; enabled: todoWindow.visible; onActivated: newTodo.forceActiveFocus() }
+    Shortcut {
+        sequences: [StandardKey.Find]
+        enabled: todoWindow.active && !newEntry.opened && !editDialog.opened
+        onActivated: { search.forceActiveFocus(Qt.ShortcutFocusReason); search.selectAll() }
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -83,6 +99,7 @@ ApplicationWindow {
                 spacing: 4
                 Label { text: "今天，做一点"; font.pixelSize: 22; font.bold: true }
                 Label {
+                    visible: todoWindow.visibleTodos.length > 0
                     text: todoWindow.pendingCount ? "还有 " + todoWindow.pendingCount + " 项待办" : "所有待办已完成，歇一会儿吧"
                     color: todoWindow.palette.placeholderText
                     font.pixelSize: 12
@@ -121,6 +138,7 @@ ApplicationWindow {
                 id: search
                 objectName: "todoSearch"
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
                 placeholderText: "查找待办"
                 Accessible.name: "筛选待办文本"
                 selectByMouse: true
@@ -130,6 +148,15 @@ ApplicationWindow {
                 objectName: "todoFilter"
                 model: ["全部", "未完成", "已完成"]
                 Accessible.name: "按完成状态筛选"
+            }
+            Button {
+                objectName: "todoClearFilters"
+                text: qsTr("清除筛选")
+                visible: todoWindow.filtering
+                Layout.minimumWidth: implicitWidth
+                onClicked: todoWindow.clearFilters()
+                Keys.onReturnPressed: event => { if (!event.isAutoRepeat) todoWindow.clearFilters() }
+                Keys.onEnterPressed: event => { if (!event.isAutoRepeat) todoWindow.clearFilters() }
             }
         }
         ListView {
@@ -157,6 +184,7 @@ ApplicationWindow {
                     spacing: 8
                     CheckBox {
                         objectName: "todoDone_" + todoRow.modelData.id
+                        Layout.minimumWidth: implicitWidth
                         checked: todoRow.modelData.done
                         Accessible.name: (todoRow.modelData.done ? "标为未完成：" : "完成：") + todoRow.modelData.text
                         onClicked: todoWindow.store.setTodoDone(todoRow.modelData.id, !todoRow.modelData.done)
@@ -164,13 +192,19 @@ ApplicationWindow {
                     Label {
                         id: todoText
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.preferredWidth: 0
                         text: todoRow.modelData.text
                         textFormat: Text.PlainText
                         wrapMode: Text.Wrap
+                        maximumLineCount: 3
+                        elide: Text.ElideRight
+                        clip: true
                         font.strikeout: todoRow.modelData.done
                         color: todoRow.modelData.done ? todoWindow.palette.placeholderText : todoWindow.palette.text
                     }
                     ToolButton {
+                        Layout.minimumWidth: implicitWidth
                         text: "更多"
                         Accessible.name: "管理待办：" + todoRow.modelData.text
                         onClicked: todoMenu.popup()
@@ -200,12 +234,14 @@ ApplicationWindow {
                 spacing: 10
                 Label {
                     Layout.alignment: Qt.AlignHCenter
-                    text: todoWindow.store.todos.length ? "没有符合条件的待办" : "给想法一个小小的落点"
+                    text: !todoWindow.store.todos.length ? qsTr("没有待办")
+                          : search.text.length ? qsTr("本次搜索无结果") : qsTr("没有符合条件的待办")
                     font.bold: true
                 }
                 Label {
                     Layout.fillWidth: true
-                    text: "待办独立保存在本机。关闭窗口不会删除内容，也不会结束聊天。"
+                    text: !todoWindow.store.todos.length ? qsTr("在上方输入内容，按回车添加第一项待办。")
+                          : qsTr("清除筛选可查看全部待办。")
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
                     color: todoWindow.palette.placeholderText
