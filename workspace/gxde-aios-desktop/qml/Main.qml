@@ -2,6 +2,7 @@ import QtCore as Core
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import GxdeKit 1.0 as GX
 
 ApplicationWindow {
     id: root
@@ -34,13 +35,13 @@ ApplicationWindow {
             root.hide()
         }
     }
-    palette: ChatWindowPalette {
+    palette: GX.WindowPalette {
         night: appearance.effectiveDark
         followingSystem: appearance.scheme === "system"
         systemAccent: root.appPlatform.accent
     }
     color: appPlatform.chatBackdropActive ? "transparent" : palette.window
-    property size manualPortalSize: panelPreferences.value("manualSize", Qt.size(940, 720))
+    property size manualPortalSize: panelPreferences.value("manualSize", Qt.size(-1, -1))
     Core.Settings {
         id: panelPreferences
         category: "panel"
@@ -310,6 +311,7 @@ ApplicationWindow {
     PortalWindow {
         id: portal; objectName: "portalWindow"; store: root.appDesk; platform: root.appPlatform; extensions: root.appExtensions
         windowLifetime: root.appWindowLifetime
+        palette: root.palette
         // Only the drag overlay is transient. The manual Portal participates in normal last-window close.
         transientParent: automaticOpening ? root : null
         engineConnected: root.appEngine.connected
@@ -334,6 +336,7 @@ ApplicationWindow {
         TodoWindow {
             store: root.appDesk; engineConnected: root.appEngine.connected; transientParent: null
             windowLifetime: root.appWindowLifetime
+            palette: root.palette
         }
     }
     Dialog {

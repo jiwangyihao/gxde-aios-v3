@@ -152,6 +152,28 @@ private slots:
         settings.clear(); settings.sync();
         QCOMPARE(settings.status(), QSettings::NoError);
     }
+    void compactManualSizePreference_data() {
+        QTest::addColumn<QSize>("saved");
+        QTest::newRow("absent") << QSize();
+        QTest::newRow("saved-940x720") << QSize(940, 720);
+        QTest::newRow("previously-migrated-size") << QSize(803, 527);
+    }
+    void compactManualSizePreference() {
+        QFETCH(QSize, saved);
+        QSettings prefs;
+        const QString key = QStringLiteral("panel/manualSize");
+        if (saved.isValid()) { prefs.setValue(key, saved); prefs.sync(); }
+        auto host = createShellHost();
+        AppEnvironment app(*host);
+        QVERIFY(app.load());
+        auto *main = qobject_cast<QQuickWindow *>(app.qml.rootObjects().first());
+        QVERIFY(main);
+        auto *portal = main->findChild<QQuickWindow *>("portalWindow");
+        QVERIFY(portal);
+        QCOMPARE(portal->property("preferredManualSize").toSize(), saved);
+        QCOMPARE(prefs.contains(key), saved.isValid());
+        if (saved.isValid()) QCOMPARE(prefs.value(key).toSize(), saved);
+    }
     void singleInstanceForwardsIntent() {
         auto primary = createShellHost(); QString error;
         QCOMPARE(primary->start("chat",error),ShellHost::Start::Primary);

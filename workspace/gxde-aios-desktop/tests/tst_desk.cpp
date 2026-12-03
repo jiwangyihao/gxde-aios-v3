@@ -38,9 +38,12 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QtQml/qqml.h>
+#include <QtQml/qqmlextensionplugin.h>
 
 #include <future>
 #include <memory>
+
+Q_IMPORT_QML_PLUGIN(GxdeKitPlugin)
 
 namespace {
 QByteArray originalImage()

@@ -15,7 +15,8 @@ int main(int argc, char **argv) {
     app.setApplicationDisplayName(QObject::tr("GXDE AIOS 桌面工作台"));
     app.setApplicationVersion(AboutInfo::applicationRelease());
     app.setWindowIcon(QIcon(":/app/icon.svg"));
-    QQuickStyle::setStyle("Fusion");
+    QQuickStyle::setStyle("GxdeKit");
+    QQuickStyle::setFallbackStyle("Basic");
     QCommandLineParser parser;
     parser.setApplicationDescription(QObject::tr("GXDE 原生 AI 工作台。用 dsh web 的启动链接连接；也可设置 GXDE_DSH_LAUNCH_URL。"));
     parser.addHelpOption(); parser.addVersionOption();
