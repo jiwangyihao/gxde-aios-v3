@@ -1,4 +1,5 @@
 #include "AppEnvironment.h"
+#include <QGuiApplication>
 #include <QQmlEngine>
 #include <QWindow>
 
@@ -19,6 +20,7 @@ bool AppEnvironment::load() {
         {"appKeepalivePreferences", QVariant::fromValue(&keepalive)},
         {"appPreferenceMigration", QVariant::fromValue(&preferenceMigration)},
         {"appPlatform", QVariant::fromValue(&platform)}, {"appExtensions", QVariant::fromValue(&extensions)},
+        {"appWindowLifetime", QVariant::fromValue(this)},
         {"appHost", QVariant::fromValue(&m_host)}});
     qml.loadFromModule("Gxde.Desktop", "Main");
     auto *window = qobject_cast<QWindow *>(qml.rootObjects().value(0));
@@ -33,3 +35,21 @@ bool AppEnvironment::load() {
     return true;
 }
 void AppEnvironment::activate(const QString &intent) { emit m_host.activated(intent); }
+void AppEnvironment::configureWindowClose(const QString &intent) {
+    m_resident = m_host.trayAvailable() || intent == QStringLiteral("daemon");
+    QObject::connect(&ownedEngine, &OwnedEngine::changed, this, &AppEnvironment::updateWindowClosePolicy,
+                     Qt::UniqueConnection);
+    updateWindowClosePolicy();
+}
+bool AppEnvironment::hideOnClose() const {
+    return !m_quitting && (m_resident || ownedEngine.hasProcess());
+}
+void AppEnvironment::updateWindowClosePolicy() {
+    QGuiApplication::setQuitOnLastWindowClosed(!hideOnClose());
+    emit windowClosePolicyChanged();
+}
+void AppEnvironment::quit() {
+    m_quitting = true;
+    updateWindowClosePolicy();
+    QCoreApplication::quit();
+}

@@ -43,7 +43,7 @@ int main(int argc, char **argv) {
     if (!window.load()) return 1;
     if (intent == "daemon") window.platform.startDaemonWindowCheck();
     host->installTray();
-    app.setQuitOnLastWindowClosed(!host->trayAvailable() && intent != "daemon");
+    window.configureWindowClose(intent);
     const auto launch = qEnvironmentVariable("GXDE_DSH_LAUNCH_URL");
     qunsetenv("GXDE_DSH_LAUNCH_URL");
     if (!launch.isEmpty()) window.transport.login(QUrl(launch, QUrl::StrictMode));

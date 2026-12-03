@@ -23,6 +23,8 @@ public:
     explicit OwnedEngine(DshTransport *transport, ChatEngine *engine, QObject *parent = nullptr);
     ~OwnedEngine() override;
 
+    // Includes startup/shutdown and children detached from the current connection.
+    bool hasProcess() const { return !m_process.isNull(); }
     bool canStart() const;
     bool canRestart() const;
     bool canStop() const;

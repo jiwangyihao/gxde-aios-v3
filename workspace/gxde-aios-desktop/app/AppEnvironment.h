@@ -18,12 +18,17 @@
 #include "remote/RemoteController.h"
 #include <QQmlApplicationEngine>
 
-class AppEnvironment {
+class AppEnvironment : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(bool hideOnClose READ hideOnClose NOTIFY windowClosePolicyChanged)
 public:
     explicit AppEnvironment(ShellHost &host);
-    ~AppEnvironment();
+    ~AppEnvironment() override;
     bool load();
     void activate(const QString &intent);
+    void configureWindowClose(const QString &intent);
+    bool hideOnClose() const;
+    Q_INVOKABLE void quit();
 
     DshTransport transport;
     ConnectionProxySettings connectionProxy{transport};
@@ -41,6 +46,11 @@ public:
     PreferenceMigration preferenceMigration{panelPreferences, desk};
     PlatformBridge platform;
     QQmlApplicationEngine qml;
+signals:
+    void windowClosePolicyChanged();
 private:
+    void updateWindowClosePolicy();
     ShellHost &m_host;
+    bool m_resident = false;
+    bool m_quitting = false;
 };

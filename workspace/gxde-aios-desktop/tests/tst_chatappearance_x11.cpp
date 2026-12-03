@@ -534,6 +534,7 @@ private slots:
             {"appKeepalivePreferences", QVariant::fromValue(&env.keepalive)},
             {"appPreferenceMigration", QVariant::fromValue(&env.preferenceMigration)},
             {"appPlatform", QVariant::fromValue(&env.platform)},
+            {"appWindowLifetime", QVariant::fromValue(&env)},
             {"appExtensions", QVariant::fromValue(&env.extensions)}, {"appHost", QVariant::fromValue(host.get())}});
         env.qml.loadFromModule("Gxde.Desktop", "Main");
         QVERIFY(!env.qml.rootObjects().isEmpty());
