@@ -28,7 +28,10 @@
   "dshGo": {
     "v": 1, "title": "Workspace",
     "contributes": {
-      "panels": [{ "id": "group", "title": "Workspace", "placement": ["session.tab"] }],
+      "panels": [
+        { "id": "group", "title": "Workspace", "placement": ["session.tab"] },
+        { "id": "session-pin", "title": "会话置顶", "placement": ["session.tab"] }
+      ],
       "turn.note": [{ "id": "workspace-turn" }]
     }
   },
