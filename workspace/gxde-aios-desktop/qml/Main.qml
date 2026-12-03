@@ -41,7 +41,9 @@ ApplicationWindow {
         followingSystem: appearance.scheme === "system"
         systemAccent: root.appPlatform.accent
     }
-    color: appPlatform.chatBackdropActive ? "transparent" : palette.window
+    // Select an alpha-capable native surface at creation, even while the material is disabled.
+    color: "transparent"
+    background: Rectangle { color: root.palette.window; visible: !root.appPlatform.chatBackdropActive }
     property size manualPortalSize: panelPreferences.value("manualSize", Qt.size(-1, -1))
     Core.Settings {
         id: panelPreferences
