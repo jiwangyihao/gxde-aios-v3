@@ -132,7 +132,8 @@ async function prove(){
     success(await action('empty','/empty'),['/empty'],'/empty',200,'');
     success(await action('httpStatus','/status'),['/status','/unavailable'],'/unavailable',503,unavailable);
     const bad=await action('undecodable','/bad-type');failure(bad,'WEB_UNSUPPORTED_CONTENT_TYPE');assert.deepEqual(bad.hops.map(h=>h.path),['/bad-type','/opaque']);
-    assert.ok(!JSON.stringify(bad.result.data).includes(site.origin+'/opaque'),'Stock failure was expected not to expose a final URL');
+    assert.ok(bad.result.data.message.content[0].text.endsWith('\nSource: '+site.origin+'/opaque'));
+    assert.deepEqual(bad.received.content,bad.result.data.message.content);
     const cross=await action('crossOrigin','/other-origin');failure(cross,'WEB_REDIRECT_BLOCKED');assert.deepEqual(cross.hops.map(h=>h.path),['/other-origin']);
     assert.ok(cross.canonical.error.message.includes(other.origin));assert.equal(otherRequests.length,0);
     const broken=await action('transport','/broken');failure(broken,'WEB_PROVIDER_ERROR');assert.ok(broken.hops.length>0 && broken.hops.every(h=>h.path==='/broken'));
