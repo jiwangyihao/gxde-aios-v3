@@ -7,14 +7,14 @@
 
 class QScreen;
 
-// Local manual-window placement only. The presenter still owns visibility,
-// native overlay lifetime and the existing panel/manualSize preference.
+// Local window placement. The presenter owns visibility and the native overlay lifetime.
 class PortalPlacement : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool positionSupported READ positionSupported CONSTANT)
 public:
     explicit PortalPlacement(QObject *parent = nullptr);
     bool positionSupported() const;
+    Q_INVOKABLE void fitAutomatic(QWindow *window, const QRect &opening, int contentHeight) const;
     // After manual flags/size have been restored, before show().
     Q_INVOKABLE void beginManual(QWindow *window);
     // Before hide() or reconfiguring the window as an automatic overlay.

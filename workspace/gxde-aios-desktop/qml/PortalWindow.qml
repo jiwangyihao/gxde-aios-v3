@@ -21,8 +21,11 @@ ApplicationWindow {
             body.implicitHeight + header.implicitHeight + footer.implicitHeight
             + 2 * GX.Theme.spaceM + 2 * GX.Theme.spaceS)), Math.max(minimumHeight, Screen.desktopAvailableHeight - 64))
     property bool fitFreshManual: false
+    property rect automaticOpeningRect
     onCompactHeightChanged: {
-        if (visible && (automaticOpening || fitFreshManual)) height = compactHeight
+        if (!visible) return
+        if (automaticOpening) placement.fitAutomatic(portal, automaticOpeningRect, compactHeight)
+        else if (fitFreshManual) height = compactHeight
     }
     property bool automaticOpening: false
     readonly property PortalPopupGate autoPopup: PortalPopupGate {
@@ -105,6 +108,7 @@ ApplicationWindow {
         if (visible && !automaticOpening)
             return true
         placement.endManual()
+        automaticOpeningRect = Qt.rect(0, 0, 0, 0)
         automaticOpening = true
         width = compactWidth
         height = compactHeight
@@ -112,6 +116,9 @@ ApplicationWindow {
             showMessage(platform.status || "此环境不支持全局拖拽浮层，请从主窗口手动打开传送门。")
             return false
         }
+        // Never re-anchor to a cursor that has moved into the window grid during this drag.
+        automaticOpeningRect = Qt.rect(x, y, width, height)
+        placement.fitAutomatic(portal, automaticOpeningRect, compactHeight)
         return true
     }
 

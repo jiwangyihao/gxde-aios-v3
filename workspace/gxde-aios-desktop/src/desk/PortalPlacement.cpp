@@ -48,6 +48,21 @@ bool PortalPlacement::positionSupported() const
         || platform == QStringLiteral("cocoa");
 }
 
+void PortalPlacement::fitAutomatic(QWindow *window, const QRect &opening, int contentHeight) const
+{
+    if (!window || !window->screen() || !opening.isValid()) return;
+    // A layer-shell surface or embedded native panel owns its global placement. Keep its
+    // initial, already fitted viewport; excess content scrolls rather than spilling below it.
+    if (!window->isTopLevel() || (!positionSupported() && !window->flags().testFlag(Qt::BypassWindowManagerHint))) return;
+    const QRect work = window->screen()->availableGeometry();
+    if (work.isEmpty()) return;
+    const QSize size = QSize(opening.width(), contentHeight).boundedTo(work.size());
+    const int x = std::clamp(opening.x(), work.x(), work.x() + work.width() - size.width());
+    const int y = std::clamp(opening.y(), work.y(), work.y() + work.height() - size.height());
+    const QRect target(QPoint(x, y), size);
+    if (target != window->geometry()) window->setGeometry(target);
+}
+
 void PortalPlacement::beginManual(QWindow *window)
 {
     if (m_window == window) return; // Raising an already-manual window is not a restore.
