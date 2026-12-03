@@ -17,6 +17,6 @@ add_custom_command(OUTPUT "${header}" "${protocol}"
     COMMAND "${F132_SCANNER}" client-header "${F132_POINTER_XML}" "${header}"
     COMMAND "${F132_SCANNER}" private-code "${F132_POINTER_XML}" "${protocol}"
     DEPENDS "${F132_POINTER_XML}" VERBATIM)
-add_executable(f132_pointer pointer.c "${protocol}" "${header}")
+add_executable(f132_pointer "${CMAKE_CURRENT_LIST_DIR}/pointer.c" "${protocol}" "${header}")
 target_include_directories(f132_pointer PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 target_link_libraries(f132_pointer PRIVATE PkgConfig::F132_WL)
