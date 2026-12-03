@@ -19,6 +19,7 @@ import sys
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from deploy import check_existing_main, prepare_build_source, sha, snapshot_qml
 from macho import inspect
 from verify import APP, verify
 
@@ -29,6 +30,72 @@ MODULES = {'QML': (), 'QtQml': ('QML', 'QtQml.Models'), 'QtQml.Models': ('QML',)
            'QtQuick.Controls': ('QtQuick',), 'QtQuick.Controls.Fusion': ('QtQuick.Controls.Basic',),
            'QtQuick.Controls.Basic': ('QtQuick.Templates',)}
 FRAMEWORKS = ('QtCore', 'QtGui', 'QtWidgets', 'QtNetwork', 'QtWebSockets', 'QtQml', 'QtQuick', 'QtQuickControls2', 'QtSvg')
+
+
+def exercise_qml_reuse(root, linker, object_file):
+    """Real CMake target and Darwin linker; no Apple executable is run."""
+    source = root / 'checkout'
+    qml = source / 'qml'
+    (qml / 'nested').mkdir(parents=True)
+    (qml / 'Main.qml').write_text('import QtQuick\nItem {}\n')
+    script = qml / 'nested' / 'label.js'
+    script.write_text('const label = "A";\n')
+    (qml / 'qmldir').write_text('module Fixture\n')
+    # Only the linker targets macOS. Exercise the same target_link_options as the native entry.
+    (source / 'CMakeLists.txt').write_text(r'''cmake_minimum_required(VERSION 3.22)
+project(QmlPair LANGUAGES CXX)
+# The fixture calls Darwin ld directly, not the configured host compiler/linker.
+set(CMAKE_LINK_DEPENDS_USE_LINKER FALSE)
+set(CMAKE_CXX_LINKER_WRAPPER_FLAG "")
+set(CMAKE_CXX_LINKER_WRAPPER_FLAG_SEP "")
+set(CMAKE_CXX_LINK_EXECUTABLE "\"${DARWIN_LD}\" ${LD_FLAVOR} -arch arm64 -platform_version macos 12.0 12.0 -e _main <LINK_FLAGS> <OBJECTS> -o <TARGET>")
+set_source_files_properties("${ARM_OBJECT}" PROPERTIES EXTERNAL_OBJECT TRUE)
+add_executable(gxde-aios-desktop "${ARM_OBJECT}")
+set_target_properties(gxde-aios-desktop PROPERTIES LINKER_LANGUAGE CXX)
+''')
+    def build(label):
+        work = root / ('build ' + label + ', private')
+        view = work / 'source'
+        _, digest = snapshot_qml(qml, view / 'qml')
+        prepare_build_source(source, work, digest)
+        build_dir = work / 'build'
+        subprocess.run(['cmake', '-G', 'Unix Makefiles', '-S', view, '-B', build_dir,
+                        '-DDARWIN_LD=' + linker[0], '-DLD_FLAVOR=' + ' '.join(linker[1:]),
+                        '-DARM_OBJECT=' + str(object_file)], check=True)
+        subprocess.run(['cmake', '--build', build_dir, '--target', APP], check=True)
+        return build_dir / APP, digest
+
+    main_a, a = build('A')
+    script.write_text('const label = "B";\n')
+    main_b, b = build('B')
+    assert a != b
+    _, moved_a = snapshot_qml(main_a.parent.parent / 'source/qml', root / 'relocated QML')
+    check_existing_main(main_a, sha(main_a), moved_a)
+    check_existing_main(main_b, sha(main_b), b)
+    refused = {}
+    def reject(label, main, pin, fingerprint, expected):
+        try:
+            check_existing_main(main, pin, fingerprint)
+        except ValueError as error:
+            assert expected in str(error), (label, str(error))
+            refused[label] = str(error)
+        else:
+            raise AssertionError('unsafe reuse accepted: ' + label)
+    reject('A executable with B QML', main_a, sha(main_a), b, 'QML inputs do not match')
+    reject('B executable with A QML', main_b, sha(main_b), a, 'QML inputs do not match')
+    reject('wrong executable pin', main_b, sha(main_a), b, 'SHA-256 does not match')
+    (qml / 'qmldir').write_text('module Different\n')
+    _, changed = snapshot_qml(qml, root / 'changed descriptor')
+    reject('changed qmldir', main_b, sha(main_b), changed, 'QML inputs do not match')
+    (qml / 'qmldir').write_text('module Fixture\n')
+    script.rename(qml / 'nested' / 'renamed.js')
+    _, renamed = snapshot_qml(qml, root / 'renamed input')
+    reject('renamed input with identical bytes', main_b, sha(main_b), renamed, 'QML inputs do not match')
+    plain = root / 'legacy-main'
+    subprocess.run([*linker, '-arch', 'arm64', '-platform_version', 'macos', '12.0', '12.0',
+                    '-e', '_main', '-o', plain, object_file], check=True)
+    reject('legacy unmarked executable', plain, sha(plain), b, 'no build-time QML fingerprint')
+    return {'matched': {'A': a, 'B': b}, 'relocatedA': moved_a, 'refused': refused}
 
 
 def main():
@@ -99,6 +166,7 @@ def main():
     c = relocated/'Contents'; main = c/'MacOS'/APP
     report = {'scope':'test binaries linked for macOS, not the GXDE executable or Apple Qt distribution; no image executed',
               'relocatedBundle':str(relocated.relative_to(out)), 'missingOrInvalid':{}, 'accepted':after}
+    report['qmlReuse'] = exercise_qml_reuse(out / 'QML provenance', linker, objdir / 'arm64.o')
     def reject(label, expected):
         try: verify(relocated)
         except (ValueError, OSError) as err:
