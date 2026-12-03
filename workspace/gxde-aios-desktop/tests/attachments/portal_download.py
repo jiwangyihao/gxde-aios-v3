@@ -525,8 +525,13 @@ def exercise(args, root, isolation):
             fixtures[path] = retain(args.artifacts, 'inputs/' + filename, raw)
         result['source'] = {'address': '127.0.0.1', 'port': _PORT, 'fixtures': fixtures}
         result['oldCompletedFixture'] = retain(args.artifacts, 'inputs/previously-completed.bin', _OLD)
-        ui.launch()
-        (args.artifacts / 'desktop.log').replace(root / 'desktop.log')
+        # The launch helper only uses artifacts for its raw log, not UI captures.
+        # Write there directly: evidence and /tmp need not share a filesystem.
+        ui.artifacts = root
+        try:
+            ui.launch()
+        finally:
+            ui.artifacts = args.artifacts
         result['process'] = process_identity(ui, args)
         result['window'] = {'pid': ui.main.pid, 'xid': ui.xid}
         ui.find('DSH 未连接：仅在本机暂存，未发送。')
@@ -671,8 +676,6 @@ def exercise(args, root, isolation):
             result['sourceCounts'] = source.mark()
         if watch is not None:
             watch.close()
-        # A launch failure can leave the helper's log in artifacts; never export that raw log.
-        (args.artifacts / 'desktop.log').unlink(missing_ok=True)
         write_result(args.artifacts, result)
     return 2 if result['gaps'] else 0
 
