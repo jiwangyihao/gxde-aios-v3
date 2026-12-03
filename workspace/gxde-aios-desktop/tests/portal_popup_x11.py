@@ -776,6 +776,8 @@ def observe(args, root):
                          'Staging during the controlled admission wait is covered independently in tst_desk.',
                          'No test writes to application preferences or its running desk store.'],
               'binaries': {'app': identity(args.app), 'source': identity(args.source)}}
+    if args.grid_receipts:
+        result['feature'] = 'F031 external navigation receipts'
     proof = None
     try:
         require(Path.cwd() == root and root.stat().st_mode & 0o077 == 0
@@ -800,7 +802,11 @@ def observe(args, root):
                                    'pidNamespace': os.readlink('/proc/self/ns/pid'), 'inheritedDisplay': False}
             proof = Proof(args, root, stack, result)
             try:
-                proof.run()
+                if args.grid_receipts:
+                    from portal_grid_receipts import exercise
+                    exercise(proof)
+                else:
+                    proof.run()
                 result['status'] = 'passed'
             finally:
                 proof.release_on_exit()
@@ -829,7 +835,9 @@ def main():
     for option in ('app', 'source', 'artifacts'):
         parser.add_argument('--' + option, required=True, type=Path)
     parser.add_argument('--worker', type=Path, help=argparse.SUPPRESS)
-    parser.add_argument('--batch-d1', action='store_true', help='also exercise native controls and row order in this Qt process')
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument('--batch-d1', action='store_true', help='also exercise native controls and row order in this Qt process')
+    group.add_argument('--grid-receipts', action='store_true', help='check external drag results on the navigation gate and tile')
     args = parser.parse_args(); os.umask(0o077)
     args.app = args.app.resolve(strict=True); args.source = args.source.resolve(strict=True)
     args.artifacts = args.artifacts.resolve()
@@ -858,7 +866,7 @@ def main():
                     'sh', '-ec', 'ip link set lo up; exec dbus-run-session -- "$@"', 'private-portal-popup',
                     sys.executable, '-B', str(Path(__file__).resolve()), '--worker', temporary,
                     '--app', str(args.app), '--source', str(args.source), '--artifacts', str(run),
-                    *(['--batch-d1'] if args.batch_d1 else [])],
+                    *(['--batch-d1'] if args.batch_d1 else []), *(['--grid-receipts'] if args.grid_receipts else [])],
                    cwd=root, env=env, check=True, timeout=165 if args.batch_d1 else 105)
     except (sp.SubprocessError, OSError) as error:
         path = run / 'result.json'
@@ -868,7 +876,8 @@ def main():
             failure['status'] = 'failed'
         save(path, failure)
         raise
-    print('PASS: real UI switches gate external drags without losing focus, manual access or staged originals', flush=True)
+    print('PASS: external drag returned Ignore on both navigation surfaces' if args.grid_receipts else
+          'PASS: real UI switches gate external drags without losing focus, manual access or staged originals', flush=True)
 
 
 if __name__ == '__main__':

@@ -75,8 +75,6 @@ Pane {
     }
 
     function routeDrag(drag) {
-        // Accept movement for navigation only. Neither the gate nor a tile receives content.
-        drag.accepted = true
         const position = navigationDrag.mapToGlobal(drag.x, drag.y)
         if (hasDragPosition && position.x === lastDragX && position.y === lastDragY) {
             if (hoveredTile)
@@ -257,7 +255,11 @@ Pane {
         id: navigationDrag
         anchors.fill: parent
         onEntered: drag => grid.routeDrag(drag)
-        onPositionChanged: drag => grid.routeDrag(drag)
+        onPositionChanged: drag => {
+            // Accept entry for hover tracking, but never advertise a drop site to the source.
+            drag.accepted = false
+            grid.routeDrag(drag)
+        }
         onExited: {
             grid.gateOccupied = false
             // Retain the last global position: relayout under a stationary drag is
@@ -265,6 +267,7 @@ Pane {
             grid.cancelNavigation()
         }
         onDropped: drop => {
+            drop.action = Qt.IgnoreAction
             drop.accepted = false
             grid.endDrag()
         }
