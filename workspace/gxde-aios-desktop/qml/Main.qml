@@ -67,12 +67,12 @@ ApplicationWindow {
         if (intent === "portal") { portal.openManual(); return }
         if (intent === "todo" || intent === "todo-add") { openTodo(intent === "todo-add"); return }
         if (intent === "todo-toggle") {
-            if (todo && todo.visible && todo.visibility !== Window.Minimized) todo.close()
+            if (todo && todo.visible && todo.visibility !== Window.Minimized) todo.hideWindow()
             else openTodo(false)
             return
         }
         if (intent === "todo-hide" || intent === "todo-exit") {
-            if (todo && todo.visible) todo.close()
+            if (todo && todo.visible) todo.hideWindow()
             if (intent === "todo-exit") {
                 if (todo) { todo.destroy(); todo = null }
                 appHost.setTodoTrayEnabled(false)
@@ -289,6 +289,9 @@ ApplicationWindow {
     }
     PortalWindow {
         id: portal; objectName: "portalWindow"; store: root.appDesk; platform: root.appPlatform; extensions: root.appExtensions
+        windowLifetime: root.appWindowLifetime
+        // Only the drag overlay is transient. The manual Portal participates in normal last-window close.
+        transientParent: automaticOpening ? root : null
         engineConnected: root.appEngine.connected
         hideOnFullscreen: root.appPanelPreferences.hideOnFullscreen
         preferredManualSize: root.manualPortalSize
@@ -308,7 +311,10 @@ ApplicationWindow {
     }
     Component {
         id: todoComponent
-        TodoWindow { store: root.appDesk; engineConnected: root.appEngine.connected; transientParent: null }
+        TodoWindow {
+            store: root.appDesk; engineConnected: root.appEngine.connected; transientParent: null
+            windowLifetime: root.appWindowLifetime
+        }
     }
     Dialog {
         id: linkConfirm; modal: true; parent: Overlay.overlay; anchors.centerIn: parent

@@ -44,6 +44,10 @@ void AppEnvironment::configureWindowClose(const QString &intent) {
 bool AppEnvironment::hideOnClose() const {
     return !m_quitting && (m_resident || ownedEngine.hasProcess());
 }
+bool AppEnvironment::keepCompactOnClose() const {
+    // A connection alone is not a job or an owned process. Check all sessions at the close edge.
+    return hideOnClose() || (!m_quitting && chat.hasActiveTurn());
+}
 void AppEnvironment::updateWindowClosePolicy() {
     QGuiApplication::setQuitOnLastWindowClosed(!hideOnClose());
     emit windowClosePolicyChanged();
