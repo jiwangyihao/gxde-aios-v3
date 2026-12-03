@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import configparser
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 import hashlib
 import json
@@ -25,6 +26,7 @@ import time
 
 from attachments.desktop import _CHECKED, _Desktop, _private_environment, _run
 from attachments.verify import boot_display, require, stop
+from preference_capacity_host import staging_peer
 
 
 FIXTURE_SHA256 = "ad57118ed1f452158231deb528852910278e290b5cc95d34ac9ee30fbc33fe04"
@@ -175,7 +177,10 @@ class PreferenceDesktop(_Desktop):
 
     def set_checked(self, name, value):
         if self.checked(name) != value:
-            self.click(name)
+            if name == PANEL:
+                self.click_setting(name)
+            else:
+                self.click(name)
         self.wait("physical checkbox state", lambda: self.checked(name) == value)
 
     def settings(self):
@@ -207,10 +212,45 @@ class PreferenceDesktop(_Desktop):
         require(len(windows) <= 1, "Ambiguous private scenario window")
         return windows[0] if windows else None
 
+    def click_setting(self, name):
+        dialogs = [node for node in self.accessibility.nodes(self.main.pid, role="dialog")
+                   if node.visible and node.name == "工作台设置"]
+        require(len(dialogs) == 1, "Expected one visible settings dialog")
+        x, y, width, height = dialogs[0].rect
+        # The vertical scrollbar spans the clipped page, unlike its dialog or its content.
+        spans = {(top, top + h) for n in self.accessibility.nodes(self.main.pid, role="scroll bar")
+                 for left, top, w, h in (n.rect,)
+                 if h > w > 0 and x <= left < x + width and y <= top < top + h <= y + height}
+        require(len(spans) == 1, "Cannot identify the settings page viewport")
+        top, bottom = spans.pop()
+        last_point = None
+        stable_since = 0.0
+
+        def reveal_control():
+            nonlocal last_point, stable_since
+            buttons = [n for n in self.nodes() if n.name == name and n.enabled and "Action" in n.interfaces]
+            require(len(buttons) <= 1, "Ambiguous settings control")
+            if buttons:
+                bx, by, bw, bh = buttons[0].rect
+                point = (bx + bw // 2, by + bh // 2)
+                if x <= point[0] < x + width and top <= point[1] < bottom:
+                    # A wheel event animates the page after the point first enters the viewport.
+                    # Do not press coordinates sampled while the button is still moving.
+                    now = time.monotonic()
+                    if point != last_point:
+                        last_point, stable_since = point, now
+                    return point if now - stable_since >= 0.2 else None
+            # Scroll the page body, not the fullscreen checkbox at the edge of the viewport.
+            last_point = None
+            _run("xdotool", "mousemove", x + width // 2, (top + bottom) // 2,
+                 "click", "--repeat", 3, "--delay", 65, 5)
+            return False
+
+        point = self.wait(name, reveal_control)
+        _run("xdotool", "mousemove", *point, "click", 1)
+
     def native_picker(self, path, *, cancel=False):
-        x, y, width, height = self.find(PANEL, action=True).rect
-        _run('xdotool', 'mousemove', x + width // 2, y + height // 2, 'click', '--repeat', '8', '5')
-        self.click(CHOOSE)
+        self.click_setting(CHOOSE)
         title = "^" + re.escape(PICKER) + "($| — )"
 
         def mapped():
@@ -250,7 +290,8 @@ class PreferenceDesktop(_Desktop):
         select_row(path.name)
         self.wait("real chooser file selection", lambda: any(
             "EditableText" in node.interfaces and Path(node.text).name == path.name for node in self.nodes()))
-        self.click("Cancel" if cancel else "Open")
+        # Operate the selected file in the native dialog without depending on Qt's translated button captions.
+        self.key("Escape" if cancel else "Return")
         self.wait("native chooser closed", lambda: not mapped())
         if cancel:
             require(not any(node.name == PREVIEW for node in self.nodes()), "Cancelled chooser opened a preview")
@@ -564,40 +605,57 @@ def malformed(ui, raw):
     ui.checkpoint("invalid-structure-no-partial-application", controls={"panel": {"checked": False}, "todo": {"notOpened": True}})
 
 
-def capacity(ui, raw):
+def capacity(ui, raw, runtime):
     path = ui.write_source(raw, "capacity-only-explanation")
-    ui.start()
-    ui.portal()
+    with staging_peer(ui, runtime) as (peer, snapshot):
+        def add(number):
+            text = "Owned capacity item " + str(number)
+            peer.click("添加文本")
+            peer.click("待暂存文本", action=False)
+            _run("xdotool", "type", "--clearmodifiers", "--", text)
+            peer.click("保存")
+            peer.absent("待暂存文本")
+            peer.find(str(number) + " / 200")
 
-    def add(number):
-        ui.click("添加文本")
-        ui.click("待暂存文本", action=False)
-        _run("xdotool", "type", "--clearmodifiers", "--", "Owned capacity item " + str(number))
-        ui.click("保存")
-        ui.absent("待暂存文本")
-        ui.find(str(number) + " / 200")
+        peer.portal()
+        for number in range(1, 5):
+            add(number)
+        before = snapshot("before-migration")
+        require([item["text"] for item in before["items"]] == ["Owned capacity item " + str(i) for i in (4, 3, 2, 1)],
+                "Four ordered entries must exist above the old limit before migration")
+        peer.click("隐藏传送门")
+        ui.start()  # Disconnected and traced, unlike the distinct staging peer.
+        ui.todo_control(False, set_value=True)
+        ui.todo_control(True, set_value=True)  # Establish a real explicit conflict; staging no longer writes Todo prefs.
+        expected = {"panel": ELIGIBLE, "todo": CONFLICT}
+        preview = ui.preview(path, expected)
+        applied = ui.apply({"panel"}, expected)
+        require(snapshot("after-migration") == before, "Migration changed the authoritative staging revision, content or order")
+        peer.portal()
+        peer.find("4 / 200")
+        add(5)
+        after = snapshot("after-insertion")
+        require(len(after["items"]) == 5 and after["items"][0]["text"] == "Owned capacity item 5"
+                and after["items"][1:] == before["items"], "Adding a fifth item changed an earlier entry")
+        peer.click("隐藏传送门")
+        ui.checkpoint("capacity-explanatory-no-eviction", preview=preview, applied=applied,
+                      controls=ui.controls(True, True), capacity={"visibleLimitBefore": 200, "visibleLimitAfter": 200,
+                      "itemsBefore": len(before["items"]), "itemsAfterImport": 4, "itemsAfterInsertion": len(after["items"]),
+                      "existingItemsUnchanged": True, "authority": "stock Portal service and authenticated carrier",
+                      "policy": "no legacy tail eviction"})
 
-    for number in range(1, 5):
-        add(number)
-    before = ui.desk()["items"]
-    require(len(before) == 4, "Official staging setup did not exceed the legacy limit")
-    ui.click("隐藏传送门")
-    ui.wait("Portal hidden", lambda: not ui.mapped(PORTAL_TITLE, pid=ui.main.pid))
-    expected = {"panel": ELIGIBLE, "todo": CONFLICT}
-    preview = ui.preview(path, expected)
-    applied = ui.apply({"panel"}, expected)
-    require(ui.desk()["items"] == before, "Migration evicted, reordered or changed a staged item")
-    ui.portal()
-    ui.find("4 / 200")
-    add(5)
-    after = ui.desk()["items"]
-    require(len(after) == 5 and all(item in after for item in before), "Legacy capacity changed later insertion/retention")
-    ui.click("隐藏传送门")
-    ui.wait("Portal hidden", lambda: not ui.mapped(PORTAL_TITLE, pid=ui.main.pid))
-    ui.checkpoint("capacity-explanatory-no-eviction", preview=preview, applied=applied,
-                  controls=ui.controls(True, True), capacity={"visibleLimitBefore": 200, "visibleLimitAfter": 200,
-                  "itemsBefore": 4, "itemsAfterImport": 4, "itemsAfterInsertion": 5,
-                  "existingItemsUnchanged": True, "policy": "no legacy tail eviction"})
+
+def migration_cases(runtime):
+    cases = [("fresh-selective-cancellation", selective), ("clean-both-cold-repeat", clean_cold),
+             ("panel-explicit-false-conflict", lambda ui, raw: conflict(ui, raw, "panel")),
+             ("todo-explicit-default-conflict", lambda ui, raw: conflict(ui, raw, "todo"))]
+    for row in ROWS:
+        for kind in ("missing", "invalid", "duplicate"):
+            cases.append((row + "-" + kind, lambda ui, raw, r=row, k=kind: variant(ui, raw, r, k)))
+    return cases + [("invalid-structure", malformed), ("capacity-no-eviction", lambda ui, raw: capacity(ui, raw, runtime))]
+
+
+BATCHES = 4  # Separate network/display/profile per worker. No input, state or UI focus is shared.
 
 
 def worker(args, root):
@@ -610,8 +668,8 @@ def worker(args, root):
     result = {"scenario": "preference-migration-x11", "status": "failed", "inputLicense": "CC0-1.0",
               "isolation": "private HOME/XDG, Xvfb/Openbox, session/accessibility D-Bus, user/network namespace",
               "interaction": "physical X input; real shipping controls and native QFileDialog",
-              "sideEffectObservation": "shipping-tree connect/execve/execveat; no IP or secondary executable attempts",
-              "limitations": ["Disconnected desktop only; no receiver/model/tool/authorization service is started.",
+              "sideEffectObservation": "migration Qt process tree: no IP or secondary executable attempts",
+              "limitations": ["All imports are disconnected. Only a separate Qt staging peer connects to the private Portal for the capacity case.",
                               "Syscall evidence establishes no IP connection/secondary execution, not connected-host behavior.",
                               "Fresh Todo is deliberately not opened until its target-absence assertion or import completes.",
                               "Capacity uses five owned entries, not a full 200-item saturation test."], "cases": []}
@@ -632,14 +690,7 @@ def worker(args, root):
             locale.mkdir(mode=0o700)
             sp.run(['localedef', '--no-archive', '-i', 'zh_CN', '-f', 'UTF-8', str(locale / 'zh_CN.UTF-8')], check=True)
             boot_display(stack, root)
-            cases = [("fresh-selective-cancellation", selective), ("clean-both-cold-repeat", clean_cold),
-                     ("panel-explicit-false-conflict", lambda ui, data: conflict(ui, data, "panel")),
-                     ("todo-explicit-default-conflict", lambda ui, data: conflict(ui, data, "todo"))]
-            for row in ROWS:
-                for kind in ("missing", "invalid", "duplicate"):
-                    cases.append((row + "-" + kind, lambda ui, data, r=row, k=kind: variant(ui, data, r, k)))
-            cases += [("invalid-structure", malformed), ("capacity-no-eviction", capacity)]
-            for name, exercise in cases:
+            for name, exercise in migration_cases(args.runtime)[int(os.environ["GXDE_PREFERENCE_BATCH"])::BATCHES]:
                 work = root / name
                 work.mkdir(mode=0o700)
                 active = PreferenceDesktop(args.app, work, name)
@@ -672,10 +723,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("app", "fixture", "artifacts"):
         parser.add_argument("--" + name, type=Path, required=True)
+    parser.add_argument("--runtime", type=Path, default=os.environ.get("GXDE_TEST_PREFERENCE_RUNTIME",
+                        Path(__file__).resolve().parents[2] / "gxde-aios-plugins"), help="Built local DSH/Portal runtime for capacity setup")
     args = parser.parse_args()
     os.umask(0o077)
     args.app = args.app.resolve(strict=True)
     args.fixture = args.fixture.resolve(strict=True)
+    args.runtime = args.runtime.resolve()
     mode = os.environ.get("GXDE_PREFERENCES_WORKER", "")
     if mode:
         root = Path(os.environ["GXDE_PREFERENCES_ROOT"]).resolve(strict=True)
@@ -694,7 +748,29 @@ def main():
         require(shutil.which(name), "Missing private GUI prerequisite: " + name)
     args.artifacts.mkdir(parents=True, exist_ok=True)
     args.artifacts = Path(tempfile.mkdtemp(prefix="run-", dir=args.artifacts.resolve()))
-    with tempfile.TemporaryDirectory(prefix="gxde-preferences-") as temporary:
+    with ThreadPoolExecutor(max_workers=BATCHES) as pool:
+        groups = list(pool.map(lambda index: run_batch(args, index), range(BATCHES)))
+    result = {k: v for k, v in groups[0].items() if k not in ("cases", "failure", "status")}
+    cases = [case for group in groups for case in group.get("cases", [])]
+    expected = [name for name, _ in migration_cases(args.runtime)]
+    by_name = {case["case"]: case for case in cases}
+    failures = [group.get("failure", {"case": "isolated-launcher"}) for group in groups if group.get("status") != "passed"]
+    complete = not failures and len(cases) == len(expected) and set(by_name) == set(expected)
+    result.update(status="passed" if complete else "failed", cases=[by_name[n] for n in expected if n in by_name])
+    if not complete:
+        result["failure"] = failures[0] if failures else {"check": "Incomplete migration case inventory"}
+    summary = args.artifacts / "result.json"
+    summary.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    latest = args.artifacts.parent / (args.artifacts.name + ".tmp")
+    shutil.copyfile(summary, latest)
+    latest.replace(args.artifacts.parent / "latest.json")
+    require(complete, "Private preference acceptance failed; inspect sanitized result.json")
+    print("PASS: preference migration real controls/window effects; evidence:", args.artifacts)
+
+
+def run_batch(args, index):
+    # Keep the namespace's Unix socket paths short even under a deeply nested build TMPDIR.
+    with tempfile.TemporaryDirectory(prefix="gxdep-", dir="/tmp") as temporary:
         root = Path(temporary)
         env = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "CI": "1",
                "QT_QPA_PLATFORM": "xcb", "QT_QUICK_BACKEND": "software", "QT_QUICK_CONTROLS_STYLE": "Fusion",
@@ -702,14 +778,16 @@ def main():
                "HOME": str(root / "home"), "USERPROFILE": str(root / "home"),
                "DBUS_SYSTEM_BUS_ADDRESS": "unix:path=" + str(root / "no-system-bus"),
                "GXDE_PREFERENCES_ROOT": temporary, "GXDE_PREFERENCES_WORKER": "net",
+               "GXDE_PREFERENCE_BATCH": str(index),
                "GXDE_OUTER_NETNS": os.readlink("/proc/self/ns/net")}
         for key, name in (("XDG_CONFIG_HOME", "config"), ("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache"),
                           ("XDG_STATE_HOME", "state"), ("XDG_RUNTIME_DIR", "runtime"), ("TMPDIR", "tmp")):
             (root / name).mkdir(mode=0o700)
             env[key] = str(root / name)
         (root / "home").mkdir(mode=0o700)
-        command = ["unshare", "--user", "--map-root-user", "--net", sys.executable, str(Path(__file__).resolve()),
-                   "--app", str(args.app), "--fixture", str(args.fixture), "--artifacts", str(args.artifacts)]
+        command = ["unshare", "--user", "--map-root-user", "--net", "--pid", "--fork", "--kill-child", "--mount-proc",
+                   sys.executable, str(Path(__file__).resolve()), "--app", str(args.app), "--fixture", str(args.fixture),
+                   "--runtime", str(args.runtime), "--artifacts", str(root)]
         # Infrastructure output is also private; publish no tracebacks/argv.
         with (root / "launcher.output").open("wb") as log:
             process = sp.Popen(command, env=env, cwd=root, stdout=log, stderr=log, start_new_session=True)
@@ -731,16 +809,14 @@ def main():
                     except ProcessLookupError:
                         pass
                 process.wait()
-        summary = args.artifacts / "result.json"
+        summary = root / "result.json"
         if not summary.exists():
-            summary.write_text(json.dumps({"scenario": "preference-migration-x11", "status": "failed",
-                                           "failure": {"case": "isolated-launcher",
-                                                       "type": "Timeout" if timed_out else "WorkerExit"}}) + "\n", encoding="utf-8")
-        latest = args.artifacts.parent / (args.artifacts.name + ".tmp")
-        shutil.copyfile(summary, latest)
-        latest.replace(args.artifacts.parent / "latest.json")
-        require(succeeded, "Private preference acceptance failed; inspect sanitized result.json")
-    print("PASS: preference migration real controls/window effects; evidence:", args.artifacts)
+            return {"status": "failed", "failure": {"case": "isolated-launcher",
+                    "type": "Timeout" if timed_out else "WorkerExit"}}
+        result = json.loads(summary.read_bytes())
+        if not succeeded:
+            result["status"] = "failed"
+        return result
 
 
 if __name__ == "__main__":
