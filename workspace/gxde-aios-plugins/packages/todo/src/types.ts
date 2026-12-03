@@ -32,6 +32,34 @@ export interface UserTodo extends UserTodoRef {
   readonly revision: number;
 }
 
+export interface UserTodoOwner extends UserScope {
+  readonly namespace: 'user';
+}
+
+export interface UserTodoSnapshot {
+  readonly owner: UserTodoOwner;
+  readonly orderRevision: string;
+  readonly items: readonly UserTodo[];
+}
+
+export interface UserTodoPatch {
+  readonly text?: string;
+  readonly done?: boolean;
+}
+
+export type UserTodoMutation =
+  | { readonly op: 'add'; readonly text: string }
+  | { readonly op: 'update'; readonly id: string; readonly expectedRevision: number; readonly patch: UserTodoPatch }
+  | { readonly op: 'remove'; readonly id: string; readonly expectedRevision: number }
+  | { readonly op: 'clearCompleted'; readonly rows: readonly { readonly id: string; readonly expectedRevision: number }[] }
+  | { readonly op: 'move'; readonly id: string; readonly beforeId: string | null; readonly expectedOrderRevision: string };
+
+export type TodoErrorCode = 'todo/stale-row' | 'todo/stale-order' | 'todo/not-found' | 'todo/wrong-owner';
+
+export type UserTodoResponse =
+  | { readonly ok: true; readonly snapshot: UserTodoSnapshot }
+  | { readonly ok: false; readonly code: TodoErrorCode; readonly snapshot: UserTodoSnapshot };
+
 /** Native @deepseek-ai/dsh-tool-todo@0.2.2-rc.1/types TodoItem shape. */
 export interface AgentTodo {
   readonly content: string;

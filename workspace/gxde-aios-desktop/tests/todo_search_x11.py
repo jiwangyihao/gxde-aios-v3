@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Observe the shipping --todo view at 168 DPI. No host, Qt introspection or store writes by the driver."""
+"""Observe the shipping --todo view at 168 DPI against an isolated, authenticated DSH host."""
 import argparse
 from contextlib import ExitStack
 import hashlib
@@ -57,7 +57,8 @@ def native_rect(xid):
 
 
 class Todo:
-    def __init__(self, process, access, directory, report):
+    def __init__(self, process, access, directory, report, host):
+        self.host = host
         self.process, self.access, self.out, self.report = process, access, directory, report
         self.xid = until('native --todo window', lambda: window(process.pid))
         _require(int(_run('xdotool', 'getwindowpid', self.xid)) == process.pid, 'Wrong native window PID')
@@ -111,6 +112,12 @@ class Todo:
     def rows(self, expected):
         until('visible rows ' + repr(expected), lambda: self.visible_rows() == expected)
 
+    def inventory(self):
+        self.host.stdin.write(b'{"op":"observe","phase":"search-checkpoint"}\n')
+        self.host.stdin.flush()
+        reply = json.loads(line(self.host.stdout.fileno(), 10))
+        return reply['snapshot']['items']
+
     def disk(self):
         paths = list(Path(os.environ['XDG_DATA_HOME']).rglob('desk.json'))
         _require(len(paths) <= 1, 'Multiple native stores')
@@ -127,7 +134,7 @@ class Todo:
         self.report['stages'][name] = dict(screenshot=path.name, sha256=sha(path),
             visibleRows=self.visible_rows(), focus=[n.name for n in nodes if n.states & FOCUSED],
             messages=[n.name for n in nodes if n.name in (EMPTY, MISS, NO_STATE)],
-            clearVisible=any(n.name == CLEAR for n in nodes), stored=self.disk().get('todos', []))
+            clearVisible=any(n.name == CLEAR for n in nodes), stored=self.inventory())
         save(self.out/'result.json', self.report)
 
     def clear_by_keyboard(self):
@@ -149,7 +156,7 @@ class Todo:
     def run(self):
         self.find(EMPTY)
         self.rows([])
-        _require(not self.disk().get('todos') and not any(n.name in (MISS,NO_STATE,CLEAR) or '所有待办已完成' in n.name for n in self.nodes()),
+        _require(not self.inventory() and not any(n.name in (MISS,NO_STATE,CLEAR) or '所有待办已完成' in n.name for n in self.nodes()),
                  'Fresh inventory was reported as filtered or completed')
         logical = until('recorded logical client geometry', lambda: self.disk().get('todoGeometry', {}).get('width'))
         ratio = self.view[2]/logical
@@ -158,16 +165,16 @@ class Todo:
         self.snap('01-empty')
         for title in (SHORT,LONG):
             self.key('ctrl+n'); self.find(QUICK, focused=True); self.type(title); self.key('Return')
-            until('native addition', lambda: any(i['text']==title for i in self.disk().get('todos', [])))
+            until('host-confirmed addition', lambda: any(i['text']==title for i in self.inventory()))
         order = [LONG,SHORT]
         self.rows(order); self.snap('02-populated')
-        prior = self.disk()['todos']
+        prior = self.inventory()
         self.select_completed(); self.find(NO_STATE); self.rows([])
         self.snap('03-state-only-zero')
         self.clear_by_keyboard(); self.rows(order)
-        _require(self.disk()['todos']==prior, 'State-only filtering changed data')
-        checkbox = self.click('完成：' + LONG)
-        until('only the correct long row changed', lambda: [(i['text'],i['done']) for i in self.disk()['todos']] == [(LONG, True),(SHORT,False)])
+        _require(self.inventory()==prior, 'State-only filtering changed data')
+        checkbox = self.click('切换完成状态：' + next(item['id'] for item in prior if item['text']==LONG))
+        until('only the correct long row changed', lambda: [(i['text'],i['done']) for i in self.inventory()] == [(LONG, True),(SHORT,False)])
         more = self.click(MANAGE + LONG)
         _require(checkbox[0]+checkbox[2] <= more[0], 'Row actions overlap')
         # Locate the actual menu item after the popup maps, not an assumed key index.
@@ -176,7 +183,7 @@ class Todo:
         self.report['longRowActions'] = dict(checkbox=checkbox, more=more, editorText=LONG)
         _run('xdotool', 'key', '--clearmodifiers', 'Escape')
         until('editor dismissed', lambda: not any(n.name=='编辑待办内容' for n in self.nodes()))
-        baseline = self.disk()['todos']
+        baseline = self.inventory()
         self.key('ctrl+f'); self.find(SEARCH, focused=True); self.type('needletail')
         self.rows([LONG]); self.snap('04-tail-match')
         self.key('ctrl+a'); self.type('absent-token-xyz'); self.find(MISS); self.rows([])
@@ -190,7 +197,8 @@ class Todo:
         # No mouse, Tab or focus call between clearing and this input.
         self.type('CEDAR'); self.rows([SHORT]); self.find(SEARCH, focused=True)
         self.snap('07-keyboard-continues')
-        _require(self.disk()['todos']==baseline, 'Search or clear rewrote an ID, text, order or completion state')
+        _require(self.inventory()==baseline, 'Search or clear rewrote an ID, text, order or completion state')
+        _require(not self.disk().get('todos'), 'Qt persisted a second user Todo list')
         self.report['unchangedRows'] = baseline
 
 
@@ -204,6 +212,11 @@ def worker(app, out):
                  and os.environ['DSH_HOME']=='/mnt/profile/dsh', 'Unexpected private profile')
         os.environ['GXDE_ATTACHMENT_XVFB_PID'] = Path('/tmp/.X'+os.environ['DISPLAY'].split(':')[1]+'-lock').read_text().strip()
         with ExitStack() as stack:
+            host = sp.Popen(['/mnt/deps/node_modules/node/bin/node', str(Path(os.environ['F050_SOURCE_ROOT']) /
+                            'gxde-aios-desktop/tests/todo_authority/host.mjs'), '1'], stdin=sp.PIPE, stdout=sp.PIPE)
+            stack.callback(stop, host)
+            ready = json.loads(line(host.stdout.fileno(), 30))
+            _require(ready.get('ready') and ready.get('url'), 'Native user Todo host did not start: ' + str(ready.get('error')))
             wm = sp.Popen(['openbox','--sm-disable'],stdout=sp.DEVNULL,stderr=sp.DEVNULL)
             stack.callback(stop, wm)
             until('private WM',lambda: 'window id #' in _run('xprop','-root','_NET_SUPPORTING_WM_CHECK'))
@@ -218,13 +231,15 @@ def worker(app, out):
                                 'size':_run('xdotool','getdisplaygeometry')}
             access = _Accessibility(); stack.callback(access.close)
             with (out/'desktop.log').open('wb') as log:
-                proc=sp.Popen([str(app),'--todo'],env=dict(os.environ, LANG='zh_CN.UTF-8',LC_ALL='zh_CN.UTF-8',LOCPATH='/mnt/profile/locale'),stdout=log,stderr=log)
+                proc=sp.Popen([str(app),'--todo'],env=dict(os.environ, GXDE_DSH_LAUNCH_URL=ready['url'], LANG='zh_CN.UTF-8',LC_ALL='zh_CN.UTF-8',LOCPATH='/mnt/profile/locale'),stdout=log,stderr=log)
                 try:
                     _require(Path('/proc',str(proc.pid),'exe').resolve()==app, 'Wrong desktop executable')
-                    Todo(proc,access,out,report).run()
+                    Todo(proc,access,out,report,host).run()
                     report['passed']=True
                 finally:
                     stop(proc); report['desktopCleanupExit']=proc.returncode
+            host.stdin.write(b'{"op":"quit"}\n'); host.stdin.flush()
+            _require(json.loads(line(host.stdout.fileno(), 15)).get('bye') and host.wait(timeout=10)==0, 'Native host shutdown failed')
     except Exception as exc:
         report['failure']=f'{type(exc).__name__}: {exc}'
         raise
@@ -241,11 +256,17 @@ def main():
         worker(a.app,a.artifacts); return 0
     a.artifacts.mkdir(parents=True,exist_ok=True)
     out=Path(tempfile.mkdtemp(prefix='run-',dir=a.artifacts.resolve())); print(out,flush=True)
+    build = a.app.resolve(strict=True).parent.parent
+    source = Path(__file__).resolve().parents[2]
+    modules = Path(os.environ['M9_LANE']).resolve(strict=True) / 'deps'
+    _require((modules/'node_modules/node/bin/node').is_file() and (build/'plugins/packages/todo/dist/index.js').is_file(),
+             'Use the matching candidate desktop, compiled Todo plugin and private Node dependencies')
     argv=['bwrap','--die-with-parent','--new-session','--unshare-all','--clearenv','--ro-bind','/usr','/usr',
           '--symlink','usr/bin','/bin','--symlink','usr/lib','/lib','--symlink','usr/lib64','/lib64','--symlink','usr/sbin','/sbin',
           '--ro-bind','/etc','/etc','--proc','/proc','--dev','/dev','--tmpfs','/dev/shm','--tmpfs','/tmp','--tmpfs','/run','--tmpfs','/mnt',
-          '--dir','/mnt/profile','--ro-bind',str(Path(__file__).resolve().parent),'/mnt/tests',
-          '--ro-bind',str(a.app.resolve(strict=True)),'/mnt/gxde-aios-desktop','--bind',str(out),'/mnt/evidence','--chdir','/mnt/profile']
+          '--dir','/mnt/profile','--ro-bind',str(source),str(source),'--ro-bind',str(build),str(build),
+          '--ro-bind',str(modules),'/mnt/deps','--ro-bind',str(modules),str(modules),
+          '--bind',str(out),'/mnt/evidence/search','--chdir','/mnt/profile']
     env=dict(PATH='/usr/bin:/bin', LANG='C.UTF-8',LC_ALL='C.UTF-8',M9_LANE='/mnt',M9_TEST_HOME='/mnt/profile/home',HOME='/mnt/profile/home',
              DSH_HOME='/mnt/profile/dsh',DSH_AGENTS_HOME='/mnt/profile/agents',XDG_RUNTIME_DIR='/mnt/profile/run',XDG_DATA_HOME='/mnt/profile/data',
              XDG_CONFIG_HOME='/mnt/profile/config',XDG_CACHE_HOME='/mnt/profile/cache',XDG_STATE_HOME='/mnt/profile/state',TMPDIR='/tmp',
@@ -253,11 +274,14 @@ def main():
              QT_LINUX_ACCESSIBILITY_ALWAYS_ON='1',QT_ACCESSIBILITY='1',GTK_USE_PORTAL='0',DBUS_SYSTEM_BUS_ADDRESS='unix:path=/run/no-system-bus',
              DSH_TELEMETRY_DISABLED='1',OTEL_SDK_DISABLED='true',PYTHONDONTWRITEBYTECODE='1')
     env.update({'SEARCH_OUTER_'+k:os.readlink('/proc/self/ns/'+k) for k in ('net','mnt','pid')})
+    env.update({'F050_OUTER_'+k.upper(): os.readlink('/proc/self/ns/'+k) for k in ('net','mnt','pid')})
+    env.update(F050_SOURCE_ROOT=str(source), F050_BUILD_ROOT=str(build), F050_MODULES='/mnt/deps/node_modules',
+               F050_STATE='/mnt/profile/f050', F050_RUN='/mnt/evidence/search', F050_PLUGIN=str(build/'plugins/packages/todo/dist/index.js'))
     for k,v in env.items():argv.extend(('--setenv',k,v))
-    argv+=['--','/bin/sh','-ec','umask 077; mkdir -p home dsh agents run data config cache state locale; '
+    argv+=['--','/bin/sh','-ec','umask 077; mkdir -p home dsh agents run data config cache state locale f050; '
            'localedef --no-archive -i zh_CN -f UTF-8 /mnt/profile/locale/zh_CN.UTF-8; exec "$@"','todo-search',
-           'xvfb-run','-a','-e','/mnt/evidence/xvfb.log','-s','-screen 0 2560x1600x24 -dpi 168 -nolisten tcp -noreset',
-           'dbus-run-session','--','/usr/bin/python3','-B','/mnt/tests/'+Path(__file__).name,'--worker','--app','/mnt/gxde-aios-desktop','--artifacts','/mnt/evidence']
+           'xvfb-run','-a','-e','/mnt/evidence/search/xvfb.log','-s','-screen 0 2560x1600x24 -dpi 168 -nolisten tcp -noreset',
+           'dbus-run-session','--','/usr/bin/python3','-B',str(Path(__file__).resolve()),'--worker','--app',str(a.app.resolve()),'--artifacts','/mnt/evidence/search']
     with (out/'runner.log').open('wb') as log:
         code=sp.run(argv,stdout=log,stderr=sp.STDOUT).returncode
     (out/'runner.exit').write_text(str(code)+'\n');print('search witness exit:',code,flush=True)

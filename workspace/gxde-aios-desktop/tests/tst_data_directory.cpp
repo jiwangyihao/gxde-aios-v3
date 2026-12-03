@@ -45,7 +45,7 @@ private slots:
         QTemporaryDir old(sandbox.filePath("old-XXXXXX")), next(sandbox.filePath("new-XXXXXX"));
         QVERIFY(old.isValid() && next.isValid());
         DeskStore store(old.filePath("desk"));
-        const auto id = store.addTodo("F143 private"); QVERIFY(!id.isEmpty());
+        store.setTodoOnTop(false); QVERIFY(!store.todoOnTop());
         QFile changed(old.filePath("desk/desk.json"));
         QVERIFY(changed.open(QIODevice::Append)); QCOMPARE(changed.write("\n"), 1); changed.close();
         const auto original = bytes(changed.fileName());
@@ -58,18 +58,20 @@ private slots:
         QTemporaryDir old(sandbox.filePath("old-XXXXXX")), next(sandbox.filePath("new-XXXXXX"));
         QVERIFY(old.isValid() && next.isValid());
         DeskStore store(old.filePath("desk"));
-        const auto id = store.addTodo("F143 private"); QVERIFY(!id.isEmpty());
+        store.setTodoOnTop(false);
+        QVERIFY(!store.todoOnTop());
         const auto config = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
         QVERIFY(config.startsWith(sandbox.path() + u'/'));
         QVERIFY(QDir().mkpath(config + "/desktop-data-root.json")); // Occupied by a directory; must not replace it.
         QVERIFY(!store.switchDataDirectory(next.path()));
         QCOMPARE(store.dataDirectory(), old.path());
         QVERIFY(QDir(next.path()).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot).isEmpty());
-        QVERIFY(store.setTodoDone(id, true));
+        const QVariantMap geometry{{"x", 10}, {"y", 20}, {"width", 420}, {"height", 540}};
+        QVERIFY(store.saveTodoGeometry(geometry));
         DeskStore restored(old.filePath("desk"));
-        QCOMPARE(restored.todos().size(), 1);
-        QCOMPARE(restored.todos().first().toMap().value("id").toString(), id);
-        QVERIFY(restored.todos().first().toMap().value("done").toBool());
+        QCOMPARE(restored.todoGeometry(), geometry);
+        QVERIFY(!restored.todoOnTop());
+        QVERIFY(!restored.addAttachments({QVariantMap{{"text", "no local fallback"}}}));
     }
 };
 QTEST_GUILESS_MAIN(DataDirectoryTest)

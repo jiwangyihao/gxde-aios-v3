@@ -23,6 +23,7 @@ case $1 in
     resident|exit|owned) host_case=$1; driver=desktop.py ;;
     compact-external) host_case=exit; driver=compact.py ;;
     compact-owned) host_case=owned; driver=compact.py ;;
+    session-scope) host_case=exit; driver=session_scope.py ;;
     *) exit 2 ;;
 esac
 lane=$(realpath -e "${M9_LANE:?}")

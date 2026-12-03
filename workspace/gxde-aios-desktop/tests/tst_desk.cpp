@@ -262,12 +262,13 @@ private slots:
     void deliveredOriginalRemainsReadable();
     void missingFilesRemainVisibleAndPinned();
     void factoryDraftsAreLosslessAndAtomic();
+    void todoDraftsAreLosslessAndAtomic();
     void localActionsPreserveSource();
     void emptyBinaryOriginalRoundTrips();
     void unknownFactoryActionsStayLocal_data();
     void unknownFactoryActionsStayLocal();
     void originalExportIsVerifiedAndExclusive();
-    void todosAndWindowStatePersist();
+    void windowStatePersistsWithoutTodoRows();
     void capacityNeverEvictsExistingContent();
 };
 
@@ -1198,9 +1199,9 @@ void DeskTest::invalidBatchAndFailedWritesDoNotLoseState()
     blocked.close();
     DeskStore unwritable(blockedPath);
     QVERIFY(!unwritable.addAttachments({textAttachment(QStringLiteral("不能假装已保存"))}));
-    QVERIFY(unwritable.addTodo(QStringLiteral("不能假装已保存")).isEmpty());
+    unwritable.setTodoOnTop(false);
+    QVERIFY(unwritable.todoOnTop());
     QVERIFY(unwritable.items().isEmpty());
-    QVERIFY(unwritable.todos().isEmpty());
     QVERIFY(!unwritable.error().isEmpty());
     QCOMPARE(readFile(blockedPath), QByteArray("preserve"));
 }
@@ -1217,7 +1218,6 @@ void DeskTest::unreadableManifestIsNotOverwritten()
     DeskStore store(directory.path());
     QVERIFY(!store.error().isEmpty());
     QVERIFY(!store.addAttachments({textAttachment(QStringLiteral("new"))}));
-    QVERIFY(store.addTodo(QStringLiteral("new")).isEmpty());
     store.setTodoOnTop(false);
     QCOMPARE(readFile(path), broken);
 }
@@ -1431,6 +1431,52 @@ void DeskTest::factoryDraftsAreLosslessAndAtomic()
     QVERIFY(!store.item(textId).isEmpty());
 }
 
+void DeskTest::todoDraftsAreLosslessAndAtomic()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    PortalTestStore store(directory.path());
+    QSignalSpy drafts(&store, &DeskStore::todoRequested);
+    const QString first = QStringLiteral("  第一项\n第二行  ");
+    const QString second = QStringLiteral("\t另一项\n");
+    QVERIFY(store.applyToAttachments(QStringLiteral("todo"), {textAttachment(first), textAttachment(second)}));
+    QTRY_COMPARE(drafts.size(), 1);
+    QCOMPARE(drafts.takeFirst().first().toString(), first + QStringLiteral("\n\n") + second);
+    const QVariantList items = store.items();
+    QCOMPARE(items.size(), 2);
+    const QString firstId = items.at(0).toMap().value(QStringLiteral("id")).toString();
+    const QString secondId = items.at(1).toMap().value(QStringLiteral("id")).toString();
+    QCOMPARE(store.item(firstId).value(QStringLiteral("text")).toString(), first);
+    QCOMPARE(store.item(secondId).value(QStringLiteral("text")).toString(), second);
+    const QString manifestPath = directory.filePath(QStringLiteral("desk.json"));
+    const QByteArray manifest = readFile(manifestPath);
+    QVERIFY(!QJsonDocument::fromJson(manifest).object().contains(QStringLiteral("todos")));
+    QVERIFY(store.runActions({secondId, firstId}, QStringLiteral("todo")));
+    QCOMPARE(drafts.size(), 1);
+    QCOMPARE(drafts.takeFirst().first().toString(), second + QStringLiteral("\n\n") + first);
+    QCOMPARE(store.items(), items);
+    QCOMPARE(readFile(manifestPath), manifest);
+    QVERIFY(!store.runActions({firstId, QStringLiteral("removed-id")}, QStringLiteral("todo")));
+    QVERIFY(drafts.isEmpty());
+
+    const QByteArray invalidUtf8 = QByteArray::fromHex("fffe");
+    QFile source(directory.filePath(QStringLiteral("invalid.txt")));
+    QVERIFY(source.open(QIODevice::WriteOnly));
+    QCOMPARE(source.write(invalidUtf8), invalidUtf8.size());
+    source.close();
+    const QStringList fileIds = store.stageAndWait({QVariantMap{
+        {QStringLiteral("url"), QUrl::fromLocalFile(source.fileName())}}});
+    QCOMPARE(fileIds.size(), 1);
+    const QVariantList before = store.items();
+    const QByteArray beforeManifest = readFile(manifestPath);
+    // A later decoding failure must not deliver the earlier text as a partial draft.
+    QVERIFY(!store.runActions({firstId, fileIds.first()}, QStringLiteral("todo")));
+    QVERIFY(drafts.isEmpty());
+    QCOMPARE(store.items(), before);
+    QCOMPARE(readFile(manifestPath), beforeManifest);
+    QCOMPARE(readFile(source.fileName()), invalidUtf8);
+}
+
 void DeskTest::localActionsPreserveSource()
 {
     QTemporaryDir directory;
@@ -1448,9 +1494,14 @@ void DeskTest::localActionsPreserveSource()
     QVERIFY(external.isEmpty());
     QVERIFY(store.runAction(id, QStringLiteral("trim")));
     QVERIFY(!results.last().at(1).toString().startsWith(u' '));
-    QCOMPARE(store.item(id).value(QStringLiteral("text")).toString(), source);
+    QSignalSpy todoDrafts(&store, &DeskStore::todoRequested);
+    const QVariantList before = store.items();
+    const QByteArray manifest = readFile(directory.filePath(QStringLiteral("desk.json")));
     QVERIFY(store.runAction(id, QStringLiteral("todo")));
-    QCOMPARE(store.todos().first().toMap().value(QStringLiteral("text")).toString(), source.trimmed());
+    QCOMPARE(todoDrafts.size(), 1);
+    QCOMPARE(todoDrafts.first().first().toString(), source);
+    QCOMPARE(store.items(), before);
+    QCOMPARE(readFile(directory.filePath(QStringLiteral("desk.json"))), manifest);
     const QUrl url(QStringLiteral("https://example.com/%E4%B8%AD?x=1"));
     const auto linkIds = store.stageAndWait({textAttachment(url.toString(QUrl::FullyEncoded))});
     QCOMPARE(linkIds.size(), 1);
@@ -1514,6 +1565,7 @@ void DeskTest::unknownFactoryActionsStayLocal()
     }
     QCOMPARE(allowed, (QStringList{"inspect_file", "save_as"}));
     QSignalSpy results(&store, &DeskStore::textResult), drafts(&store, &DeskStore::askRequested), opened(&store, &DeskStore::openExternalRequested);
+    QSignalSpy todoDrafts(&store, &DeskStore::todoRequested);
     QVERIFY(store.runAction(ids.first(), "inspect_file"));
     QCOMPARE(results.size(), 1);
     const auto info = results.first().at(1).toString();
@@ -1531,7 +1583,7 @@ void DeskTest::unknownFactoryActionsStayLocal()
     QCOMPARE(store.items(), before);
     QVERIFY(drafts.isEmpty());
     QVERIFY(opened.isEmpty());
-    QVERIFY(store.todos().isEmpty());
+    QVERIFY(todoDrafts.isEmpty());
 }
 
 void DeskTest::originalExportIsVerifiedAndExclusive()
@@ -1585,41 +1637,23 @@ void DeskTest::originalExportIsVerifiedAndExclusive()
 #endif
 }
 
-void DeskTest::todosAndWindowStatePersist()
+void DeskTest::windowStatePersistsWithoutTodoRows()
 {
     QTemporaryDir directory;
-    QString first;
-    QString second;
     const QVariantMap geometry{{QStringLiteral("x"), -100}, {QStringLiteral("y"), 200},
                                {QStringLiteral("width"), 410}, {QStringLiteral("height"), 540}};
     {
         DeskStore store(directory.path());
-        first = store.addTodo(QStringLiteral("  准备材料  "));
-        second = store.addTodo(QStringLiteral("发送邮件"));
-        QVERIFY(!first.isEmpty());
-        QVERIFY(!second.isEmpty());
-        QVERIFY(store.editTodo(first, QStringLiteral("准备完整材料\n包括附件")));
-        QVERIFY(store.setTodoDone(second, true));
-        QVERIFY(store.moveTodo(first, 0));
-        QVERIFY(!store.editTodo(first, QStringLiteral(" \n ")));
         store.setTodoOnTop(false);
         QVERIFY(store.saveTodoGeometry(geometry));
     }
     DeskStore restored(directory.path());
-    QCOMPARE(restored.todos().size(), 2);
-    QCOMPARE(restored.todos().at(0).toMap().value(QStringLiteral("id")).toString(), first);
-    QCOMPARE(restored.todos().at(0).toMap().value(QStringLiteral("text")).toString(), QStringLiteral("准备完整材料\n包括附件"));
-    QVERIFY(restored.todos().at(1).toMap().value(QStringLiteral("done")).toBool());
+    QVERIFY(restored.error().isEmpty());
+    QVERIFY(restored.items().isEmpty());
     QVERIFY(!restored.todoOnTop());
     QCOMPARE(restored.todoGeometry(), geometry);
-    QVERIFY(restored.clearCompletedTodos());
-    QCOMPARE(restored.todos().size(), 1);
-    QCOMPARE(restored.todos().first().toMap().value(QStringLiteral("id")).toString(), first);
-    QVERIFY(restored.removeTodo(first));
-    DeskStore emptied(directory.path());
-    QVERIFY(emptied.todos().isEmpty());
-    QVERIFY(!emptied.todoOnTop());
-    QCOMPARE(emptied.todoGeometry(), geometry);
+    const QJsonObject saved = QJsonDocument::fromJson(readFile(directory.filePath(QStringLiteral("desk.json")))).object();
+    QVERIFY(!saved.contains(QStringLiteral("todos")));
 }
 
 void DeskTest::capacityNeverEvictsExistingContent()

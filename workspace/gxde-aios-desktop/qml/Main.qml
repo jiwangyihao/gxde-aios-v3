@@ -15,6 +15,7 @@ ApplicationWindow {
     required property var appApprovalNotices
     required property var appRemote
     required property var appDesk
+    required property var appSharedTodos
     required property var appHistory
     required property var appPanelPreferences
     required property var appKeepalivePreferences
@@ -53,6 +54,14 @@ ApplicationWindow {
             panelPreferences.sync()
         }
         function onManualSaveFailed() { root.notify(qsTr("全屏隐藏偏好未能保存。")) }
+    }
+
+    Connections {
+        target: root.appDesk
+        function onTodoRequested(text) {
+            root.openTodo(false)
+            if (root.todo) root.todo.appendDraft(text)
+        }
     }
 
     function openTodo(addEntry) {
@@ -347,7 +356,8 @@ ApplicationWindow {
     Component {
         id: todoComponent
         TodoWindow {
-            store: root.appDesk; engineConnected: root.appEngine.connected; transientParent: null
+            store: root.appDesk; service: root.appSharedTodos; transientParent: null
+            onConnectionRequested: { root.activate("chat"); root.openSettings(0) }
             windowLifetime: root.appWindowLifetime
         }
     }

@@ -30,7 +30,6 @@ class DeskStore : public QObject
     Q_PROPERTY(bool hasStagedItems READ hasStagedItems NOTIFY itemsChanged)
     Q_PROPERTY(bool portalReady READ portalReady NOTIFY portalStateChanged)
     Q_PROPERTY(bool portalBusy READ portalBusy NOTIFY portalStateChanged)
-    Q_PROPERTY(QVariantList todos READ todos NOTIFY todosChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(bool todoOnTop READ todoOnTop WRITE setTodoOnTop NOTIFY todoOnTopChanged)
     Q_PROPERTY(QVariantMap todoGeometry READ todoGeometry NOTIFY todoGeometryChanged)
@@ -47,7 +46,6 @@ public:
 
     QVariantList items() const;
     bool hasStagedItems() const { return !m_entries.isEmpty(); }
-    QVariantList todos() const { return m_todos; }
     QString error() const { return m_error; }
     bool todoOnTop() const { return m_todoOnTop; }
     QVariantMap todoGeometry() const { return m_todoGeometry; }
@@ -78,12 +76,6 @@ public:
     Q_INVOKABLE QString internalItemId(const QString &marker) const;
     Q_INVOKABLE bool reorderDrop(const QString &marker, int index);
 
-    Q_INVOKABLE QString addTodo(const QString &text);
-    Q_INVOKABLE bool editTodo(const QString &id, const QString &text);
-    Q_INVOKABLE bool setTodoDone(const QString &id, bool done);
-    Q_INVOKABLE bool removeTodo(const QString &id);
-    Q_INVOKABLE bool moveTodo(const QString &id, int index);
-    Q_INVOKABLE bool clearCompletedTodos();
     Q_INVOKABLE bool saveTodoGeometry(const QVariantMap &geometry);
 
     // A gesture token correlates a result, but is not a delivery acknowledgement.
@@ -102,7 +94,6 @@ signals:
     void attachmentsStaged(const QStringList &ids, const QString &requestToken);
     void attachmentsStageFailed(const QString &requestToken, const QString &message);
     void previewReady(const QVariantMap &entry);
-    void todosChanged();
     void errorChanged();
     void todoOnTopChanged();
     void todoGeometryChanged();
@@ -111,7 +102,8 @@ signals:
     void askRequested(const QString &text, const QVariantList &attachments);
     void openExternalRequested(const QUrl &url);
     void localOpenRequested(const QString &id, const QString &name, const QString &path);
-    void todoRequested();
+    // Opens an editable draft only; the formal Todo service owns submission.
+    void todoRequested(const QString &text);
     void textResult(const QString &title, const QString &text);
 
 private:
@@ -144,11 +136,10 @@ private:
     void load();
     bool fail(const QString &message);
     void clearError();
-    bool saveState(const QVariantList &todos, bool onTop, const QVariantMap &geometry);
+    bool saveState(bool onTop, const QVariantMap &geometry);
     // A null replacement checks the loaded revision without rewriting desk.json.
     bool commitCurrentManifest(const QJsonObject *replacement);
     PreferenceOutcome todoOnTopImportStatus(bool proposed, QJsonObject *state = nullptr) const;
-    bool replaceTodos(QVariantList todos);
     bool normalize(const QVariantMap &attachment, Entry &entry);
     bool stageAttachments(const QVariantList &attachments, const QString &requiredAction,
                           QWindow *window = nullptr, const QString &requestToken = QString());
@@ -170,14 +161,13 @@ private:
     bool available(const Entry &entry) const;
     QVariantMap entryMap(const Entry &entry) const;
     int itemIndex(const QString &id) const;
-    int todoIndex(const QString &id) const;
     bool originalAttachment(const Entry &entry, QVariantMap &attachment);
     bool readText(const Entry &entry, QString &text, bool preserveBom = false);
     QString modelPrompt(const QString &action) const;
 
     QString m_directory;
     QPointer<PortalStagingClient> m_portal;
-    QJsonObject m_legacyState; // Opaque legacy data, never projected as Portal records.
+    QJsonObject m_legacyState; // Opaque legacy business data, never used in either live list.
     QTemporaryDir m_views; // Verified, disposable delivery views, not a staging database.
     QByteArray m_referenceKey;
     QStringList m_originalQueue;
@@ -195,7 +185,6 @@ private:
     } m_drag;
     QByteArray m_stateDigest; // SHA-256 of the last loaded/committed manifest; absent until first save.
     QList<Entry> m_entries;
-    QVariantList m_todos;
     QString m_error;
     bool m_unreadableState = false;
     bool m_todoOnTop = true;

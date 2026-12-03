@@ -3,6 +3,7 @@
 #include "AboutInfo.h"
 #include "desk/DeskStore.h"
 #include "desk/PortalStagingClient.h"
+#include "desk/SharedTodoClient.h"
 #include "engine/ChatEngine.h"
 #include "engine/OwnedEngine.h"
 #include "extensions/ExtensionHost.h"
@@ -33,6 +34,7 @@ public:
     Q_INVOKABLE void quit();
 
     DshTransport transport;
+    SharedTodoClient sharedTodos{&transport};
     ConnectionProxySettings connectionProxy{transport};
     ModelRequestSettings modelRequestSettings{&transport};
     ChatEngine chat{&transport};

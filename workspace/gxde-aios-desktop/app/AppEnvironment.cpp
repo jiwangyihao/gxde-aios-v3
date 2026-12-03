@@ -16,6 +16,7 @@ bool AppEnvironment::load() {
         {"appAbout", QVariant::fromValue(&about)},
         {"appApprovalNotices", QVariant::fromValue(&approvalNotices)},
         {"appRemote", QVariant::fromValue(&remote)}, {"appDesk", QVariant::fromValue(&desk)},
+        {"appSharedTodos", QVariant::fromValue(&sharedTodos)},
         {"appHistory", QVariant::fromValue(&history)},
         {"appPanelPreferences", QVariant::fromValue(&panelPreferences)},
         {"appKeepalivePreferences", QVariant::fromValue(&keepalive)},
