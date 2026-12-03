@@ -441,7 +441,7 @@ void ChatEngine::connectHost()
         if (m_socket == socket && payload == QByteArray::number(m_epoch)) m_pongTimeout.stop();
     });
     m_handshake.start(15000);
-    socket->open(m_transport->socketRequest(QStringLiteral("/api/remote.mux")));
+    m_transport->openSocket(*socket, QStringLiteral("/api/remote.mux"));
 }
 
 void ChatEngine::loseSocket(const QString &reason, bool retry)

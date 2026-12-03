@@ -8,6 +8,7 @@
 #include "net/DshTransport.h"
 #include "history/LegacyHistory.h"
 #include "preferences/ModelRequestSettings.h"
+#include "preferences/ConnectionProxySettings.h"
 #include "preferences/KeepalivePreferences.h"
 #include "preferences/PanelPreferences.h"
 #include "preferences/PreferenceMigration.h"
@@ -25,6 +26,7 @@ public:
     void activate(const QString &intent);
 
     DshTransport transport;
+    ConnectionProxySettings connectionProxy{transport};
     ModelRequestSettings modelRequestSettings{&transport};
     ChatEngine chat{&transport};
     OwnedEngine ownedEngine{&transport, &chat};
