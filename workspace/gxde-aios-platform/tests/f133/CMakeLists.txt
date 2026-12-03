@@ -19,3 +19,43 @@ endforeach()
 add_test(NAME f133_after_cancel_observation COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/../f135/private-desktop.sh"
     "$<TARGET_FILE:f135_source>" "$<TARGET_FILE:f135_wayland_receiver>" "$<TARGET_FILE:f133_touch>" touch-after-cancel)
 set_tests_properties(f133_after_cancel_observation PROPERTIES TIMEOUT 35)
+
+# A separate nested compositor: the parent emits touch only. KWin, not the
+# runner, owns both data-device endpoints and handles cancellation/drop.
+option(F133_NESTED_REUSE "Build the isolated KWin touch-cancel/reuse case" OFF)
+if(F133_NESTED_REUSE)
+    set(F133_KWIN_ROOT "" CACHE PATH "Extracted KWin runtime and its dependencies")
+    set(F133_WLR_ROOT "" CACHE PATH "Extracted wlroots 0.19 runtime and its dependencies")
+    set(F133_WLR_DEV_ROOT "" CACHE PATH "Matching extracted wlroots and pixman development headers")
+    foreach(dep F133_KWIN_ROOT F133_WLR_ROOT F133_WLR_DEV_ROOT)
+        if(NOT IS_ABSOLUTE "${${dep}}" OR NOT IS_DIRECTORY "${${dep}}")
+            message(FATAL_ERROR "${dep} must name a private extracted package root")
+        endif()
+    endforeach()
+    pkg_get_variable(f133_protocols wayland-protocols pkgdatadir)
+    find_program(f133_scanner wayland-scanner REQUIRED)
+    find_library(f133_wlr NAMES wlroots-0.19 PATHS "${F133_WLR_ROOT}/usr/lib/${CMAKE_LIBRARY_ARCHITECTURE}" NO_DEFAULT_PATH REQUIRED)
+    find_library(f133_pixman NAMES pixman-1 libpixman-1.so.0 REQUIRED)
+    set(f133_generated)
+    foreach(protocol stable/xdg-shell/xdg-shell unstable/pointer-constraints/pointer-constraints-unstable-v1)
+        get_filename_component(name "${protocol}" NAME)
+        set(header "${CMAKE_CURRENT_BINARY_DIR}/${name}-protocol.h")
+        add_custom_command(OUTPUT "${header}" COMMAND "${f133_scanner}" server-header "${f133_protocols}/${protocol}.xml" "${header}"
+            DEPENDS "${f133_protocols}/${protocol}.xml" VERBATIM)
+        list(APPEND f133_generated "${header}")
+    endforeach()
+    add_executable(f133_nested_seat nested-seat.c ${f133_generated})
+    target_compile_definitions(f133_nested_seat PRIVATE WLR_USE_UNSTABLE)
+    target_include_directories(f133_nested_seat PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${F133_WLR_DEV_ROOT}/usr/include/wlroots-0.19"
+        "${F133_WLR_DEV_ROOT}/usr/include/pixman-1")
+    target_link_libraries(f133_nested_seat PRIVATE "${f133_wlr}" PkgConfig::F133_SERVER "${f133_pixman}")
+    target_link_options(f133_nested_seat PRIVATE "LINKER:-rpath-link,${F133_WLR_ROOT}/usr/lib/${CMAKE_LIBRARY_ARCHITECTURE}")
+    find_package(Qt6 6.10 REQUIRED COMPONENTS Core Gui Widgets Quick Qml Test DBus)
+    add_executable(f133_reuse_source reuse-source.cpp)
+    target_link_libraries(f133_reuse_source PRIVATE gxde_desktop_core gxde_nativeplugin gxde_uiplugin Qt6::Test)
+    add_custom_target(f133_reuse_binaries DEPENDS f133_nested_seat f133_reuse_source f135_wayland_receiver)
+    add_test(NAME f133_native_touch_cancel_reuse COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/reuse-private.sh"
+        "$<TARGET_FILE:f133_nested_seat>" "$<TARGET_FILE:f133_reuse_source>" "$<TARGET_FILE:f135_wayland_receiver>"
+        "${F133_KWIN_ROOT}" "${F133_WLR_ROOT}" "${CMAKE_CURRENT_BINARY_DIR}/evidence")
+    set_tests_properties(f133_native_touch_cancel_reuse PROPERTIES TIMEOUT 60)
+endif()
