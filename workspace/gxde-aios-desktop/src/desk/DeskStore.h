@@ -59,6 +59,7 @@ public:
     Q_INVOKABLE QVariantList actionsFor(const QString &id) const;
     Q_INVOKABLE bool segmentText(const QString &text);
     Q_INVOKABLE bool runAction(const QString &id, const QString &action, QWindow *window = nullptr);
+    Q_INVOKABLE bool openConfirmedLocalItem(const QString &id);
     Q_INVOKABLE bool runActions(const QStringList &ids, const QString &action, QWindow *window = nullptr);
     Q_INVOKABLE bool applyToAttachments(const QString &action, const QVariantList &attachments, QWindow *window = nullptr);
     Q_INVOKABLE bool askItems(const QStringList &ids, const QString &prompt = QString());
@@ -93,6 +94,7 @@ signals:
     void notice(const QString &message);
     void askRequested(const QString &text, const QVariantList &attachments);
     void openExternalRequested(const QUrl &url);
+    void localOpenRequested(const QString &id, const QString &name, const QString &path);
     void todoRequested();
     void textResult(const QString &title, const QString &text);
 

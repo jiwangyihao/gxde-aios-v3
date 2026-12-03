@@ -4,10 +4,9 @@ find_package(Qt6 REQUIRED COMPONENTS DBus)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(GXDE_PORTAL_XCB REQUIRED IMPORTED_TARGET GLOBAL xcb xcb-xfixes)
 target_sources(gxde_portal PRIVATE portal.cpp x11.cpp native.h window_grid_session.cpp)
-target_link_libraries(gxde_portal PRIVATE Qt6::DBus PkgConfig::GXDE_PORTAL_XCB)
+target_link_libraries(gxde_portal PRIVATE Qt6::DBus PkgConfig::GXDE_PORTAL_XCB PkgConfig::GXDE_EFFECTS_GIO)
 target_include_directories(gxde_portal PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 # Concrete optional consumer of the frozen v1 interface, not another copy of portal.h.
-target_include_directories(gxde_portal PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../include>")
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../include/gxde_portal/window_grid_session.h"
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/gxde_portal")
 

@@ -4,6 +4,7 @@
 #include "input/SelectedFilePolicy.h"
 #include "platform/DesktopServices.h"
 #include "preferences/PreferenceTargetFile.h"
+#include <gxde_portal/local_file_opener.h>
 
 #include <QBuffer>
 #include <QCryptographicHash>
@@ -1188,7 +1189,10 @@ QVariantList DeskStore::factoryActions(const Entry &entry, bool exists)
     add(QStringLiteral("copy_name"), QStringLiteral("复制名称"), true);
     if (!text) {
         add(QStringLiteral("copy_path"), QStringLiteral("复制文件路径"), true);
-        add(QStringLiteral("open"), QStringLiteral("用默认应用打开"), exists);
+        const bool media = entry.mime.startsWith(QStringLiteral("audio/")) || entry.mime.startsWith(QStringLiteral("video/"));
+        const auto label = media ? tr("用默认应用播放")
+            : entry.mime == QStringLiteral("application/pdf") ? tr("用默认应用预览") : tr("用默认应用打开");
+        add(QStringLiteral("open"), label, exists);
     }
     if (!entry.decodedTarget.isEmpty()) {
         add(QStringLiteral("copy_decoded"), QStringLiteral("复制真实地址"), true);
@@ -1332,6 +1336,24 @@ bool DeskStore::chooseSaveAs(const Entry &entry, QWindow *window)
     return true;
 }
 
+bool DeskStore::openConfirmedLocalItem(const QString &id)
+{
+    const int index = itemIndex(id);
+    if (index < 0) return fail(tr("所选暂存项已移除，未打开文件。"));
+    const Entry &entry = m_entries.at(index);
+    const QUrl target = entryUrl(entry);
+    if (entry.inspectOnly || !target.isLocalFile())
+        return fail(tr("此暂存项不支持使用本地关联应用打开。"));
+    const QString error = availabilityError(entry, true);
+    if (!error.isEmpty()) return fail(tr("无法打开「%1」：%2").arg(entry.name, error));
+    const auto mime = entry.kind == QStringLiteral("folder") ? QStringLiteral("inode/directory") : entry.mime;
+    const auto status = gxde::platform::openLocalFile(target, mime);
+    if (!status) return fail(tr("无法打开「%1」：%2 暂存原件已保留。").arg(entry.name, status.message));
+    clearError();
+    emit notice(tr("已向系统提交打开请求：%1").arg(entry.name));
+    return true;
+}
+
 bool DeskStore::runAction(const QString &id, const QString &action, QWindow *window)
 {
     const int index = itemIndex(id);
@@ -1356,7 +1378,10 @@ bool DeskStore::runAction(const QString &id, const QString &action, QWindow *win
     if (action == QStringLiteral("ask") || !modelPrompt(action).isEmpty())
         return askItems({id}, modelPrompt(action));
     if (action == QStringLiteral("open")) {
-        emit openExternalRequested(entry.kind == QStringLiteral("link") ? QUrl(entry.text.trimmed()) : entryUrl(entry));
+        if (entry.kind == QStringLiteral("link"))
+            emit openExternalRequested(QUrl(entry.text.trimmed()));
+        else
+            emit localOpenRequested(entry.id, entry.name, entryUrl(entry).toLocalFile());
         return true;
     }
     if (action == QStringLiteral("copy")) {
