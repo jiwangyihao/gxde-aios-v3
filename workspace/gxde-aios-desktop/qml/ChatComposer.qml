@@ -97,10 +97,8 @@ Frame {
                         event.accepted = true
                     } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
                                && (event.modifiers & Qt.ControlModifier) && !input.inputMethodComposing) {
-                        if (root.session)
-                            root.draft.submit()
-                        else if (root.connected)
-                            root.createRequested()
+                        if (sendButton.enabled)
+                            sendButton.clicked()
                         event.accepted = true
                     }
                 }
@@ -144,19 +142,20 @@ Frame {
             }
             Button {
                 objectName: "stopGeneration"
-                visible: !!root.session && root.session.running
-                enabled: !!root.session && root.session.ready
-                text: qsTr("停止")
+                visible: !!root.session && (root.session.running || root.session.cancellationPending)
+                enabled: !!root.session && root.session.ready && !root.session.cancellationPending
+                text: root.session && root.session.cancellationPending ? qsTr("正在确认停止…") : qsTr("停止")
                 onClicked: root.session.cancel()
             }
             Button {
+                id: sendButton
                 objectName: "sendMessage"
                 text: root.draft.submitting ? qsTr("发送中…")
                       : !root.session ? qsTr("创建会话")
                       : root.session.running && root.session.mode === "queue" ? qsTr("加入队列") : qsTr("发送")
                 highlighted: true
                 enabled: root.connected && !root.draft.submitting && root.draft.hasContent
-                         && (!root.session || root.session.ready)
+                         && (!root.session || (root.session.ready && !root.session.cancellationPending))
                 onClicked: {
                     if (root.session)
                         root.draft.submit()
@@ -174,9 +173,11 @@ Frame {
         }
         Label {
             Layout.fillWidth: true
-            visible: root.draft.submitting || !root.connected || (root.session && !root.session.ready)
+            visible: root.draft.submitting || !root.connected
+                     || (root.session && (!root.session.ready || root.session.cancellationPending))
             text: root.draft.submitting ? qsTr("正在提交到所选会话；主机接收入队不等于模型已收到原件。")
                   : !root.connected ? qsTr("当前未连接。你可以继续编辑草稿，恢复连接后手动发送。")
+                  : root.session && root.session.cancellationPending ? qsTr("正在等待主机确认停止请求；草稿已保留，确认后可手动发送下一条消息。")
                   : qsTr("正在同步会话，暂不能发送。")
             wrapMode: Text.Wrap
             opacity: 0.7

@@ -51,6 +51,7 @@ TestCase {
             property bool ready: true
             property bool running: false
             property bool sending: false
+            property bool cancellationPending: false
             property string error: ""
             property string status: "idle"
             property bool hasMoreHistory: false

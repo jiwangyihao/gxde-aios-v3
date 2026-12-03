@@ -470,14 +470,14 @@ def worker(args, root):
     return 0 if result['status'] == 'passed' else 1
 
 
-def forwarded(args):
-    command = [sys.executable, '-B', str(Path(__file__).resolve())]
+def forwarded(args, script=None):
+    command = [sys.executable, '-B', str(Path(script or __file__).resolve())]
     for key in ('build', 'payload', 'source_root', 'artifacts', 'bindir', 'libexecdir'):
         command += ['--' + key.replace('_', '-'), str(getattr(args, key))]
     return command
 
 
-def prepare(args, root):
+def prepare(args, root, script=None):
     private_directory(root)
     for name in NAMESPACES:
         require(os.readlink('/proc/self/ns/' + name) != os.environ['GXDE_INSTALLED_OUTER_' + name.upper()], 'Not a private namespace')
@@ -495,7 +495,7 @@ def prepare(args, root):
         path.mkdir(parents=True, exist_ok=True, mode=0o700); os.environ[key] = str(path)
     os.environ['DBUS_SYSTEM_BUS_ADDRESS'] = 'unix:path=' + str(root / 'no-system-bus')
     _run('ip', 'link', 'set', 'lo', 'up')
-    os.execvp('dbus-run-session', ['dbus-run-session', '--', *forwarded(args), '--worker', str(root)])
+    os.execvp('dbus-run-session', ['dbus-run-session', '--', *forwarded(args, script), '--worker', str(root)])
 
 
 def main():

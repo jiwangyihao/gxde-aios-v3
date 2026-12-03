@@ -375,6 +375,18 @@ private slots:
     void interleavedSessionsAndDurableReplacement();
     void handshakeAndStreamErrors();
     void reconnectDoesNotReplayAndRetiresReplies();
+    void cancelAcknowledgementSerializesSubmissions_data();
+    void cancelAcknowledgementSerializesSubmissions();
+    void cancelFailureAllowsRetry_data();
+    void cancelFailureAllowsRetry();
+    void cancelReplyCannotCrossConnectionEpoch_data();
+    void cancelReplyCannotCrossConnectionEpoch();
+    void cancelPendingSurvivesFollowReplacement();
+    void cancelRetiresPendingSubmissionReply();
+    void cancelDuringForkSelectionBlocksSubmission_data();
+    void cancelDuringForkSelectionBlocksSubmission();
+    void interruptedAttemptStaysSeparateFromNextTurn_data();
+    void interruptedAttemptStaysSeparateFromNextTurn();
     void questionValidationExternalResolutionAndContinuation();
     void uploadReceiptAdmissionAndFailure();
     void historyGapRepairAndLatePages();
@@ -539,6 +551,440 @@ void EngineTest::reconnectDoesNotReplayAndRetiresReplies()
     QTRY_COMPARE_WITH_TIMEOUT(card(session, "approval-1").value("state").toString(), QStringLiteral("resolved"), 1000);
     host.release("$events/result", QJsonObject{});
     QVERIFY(!session->respondApproval("approval-1", "allow"));
+}
+
+void EngineTest::cancelAcknowledgementSerializesSubmissions_data()
+{
+    QTest::addColumn<QString>("mode");
+    QTest::addColumn<bool>("endBeforeAcknowledgement");
+    QTest::newRow("queue-during-drain") << QStringLiteral("queue") << false;
+    QTest::newRow("steer-during-drain") << QStringLiteral("steer") << false;
+    QTest::newRow("turn-ended-before-ack") << QStringLiteral("queue") << true;
+}
+
+void EngineTest::cancelAcknowledgementSerializesSubmissions()
+{
+    QFETCH(QString, mode);
+    QFETCH(bool, endBeforeAcknowledgement);
+    HostPeer host;
+    host.snapshots["a"] = snapshot("a", {logEvent(0, "session/title", {{"title", "Cancellation"}}),
+        logEvent(1, "turn/start", {{"turn", 1}}), logEvent(2, "user/message", userMessage("first", "First task"))});
+    host.hold.insert("session/cancel");
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    auto *session = engine.selectedSession();
+    QSignalSpy accepted(session, &ChatSession::sendAccepted), failed(session, &ChatSession::sendFailed);
+    session->setMode(mode);
+    session->cancel();
+    QVERIFY(session->cancellationPending());
+    QVERIFY(session->running());
+    QVERIFY(!session->send("Next explicit task"));
+    session->retryMessage("first");
+    session->editMessage("first", "Replacement task");
+    session->cancel();
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("session/cancel"), 1, 1000);
+    QCOMPARE(host.lastArgs("session/cancel").value("request").toObject().value("sessionId").toString(), session->sessionId());
+    QCOMPARE(host.count("session/prompt"), 0);
+    QCOMPARE(host.count("session/fork"), 0);
+    QVERIFY(!session->sending());
+    QCOMPARE(accepted.count(), 0);
+    QCOMPARE(failed.count(), 0);
+    const auto ended = logEvent(3, "turn/end", {{"turn", 1},
+        {"reason", QJsonObject{{"kind", "aborted"}, {"reason", QJsonObject{{"kind", "user"}}}}}});
+    if (endBeforeAcknowledgement) {
+        host.durable("a", ended);
+        QTRY_VERIFY_WITH_TIMEOUT(!session->running(), 1000);
+        QVERIFY(session->cancellationPending());
+        QVERIFY(!session->send("Next explicit task"));
+    }
+    host.release("session/cancel");
+    QTRY_VERIFY_WITH_TIMEOUT(!session->cancellationPending(), 1000);
+    QCOMPARE(session->running(), !endBeforeAcknowledgement);
+    QCOMPARE(host.count("session/prompt"), 0); // Acknowledgement never submits a retained draft.
+    QVERIFY(session->send("Next explicit task"));
+    QTRY_COMPARE_WITH_TIMEOUT(accepted.count(), 1, 1000);
+    QCOMPARE(host.count("session/prompt"), 1);
+    const auto next = host.lastArgs("session/prompt").value("request").toObject();
+    QCOMPARE(next.value("sessionId").toString(), session->sessionId());
+    QCOMPARE(next.value("mode").toString(), mode);
+    QCOMPARE(next.value("content").toArray(), QJsonArray({QJsonObject{{"type", "text"}, {"text", "Next explicit task"}}}));
+    if (!endBeforeAcknowledgement) {
+        QVERIFY(session->running()); // Admission may precede the native tool drain/turn end.
+        host.durable("a", ended);
+        QTRY_VERIFY_WITH_TIMEOUT(!session->running(), 1000);
+    }
+}
+
+void EngineTest::cancelFailureAllowsRetry_data()
+{
+    QTest::addColumn<bool>("rpcError");
+    QTest::newRow("not-accepted") << false;
+    QTest::newRow("host-error") << true;
+}
+
+void EngineTest::cancelFailureAllowsRetry()
+{
+    QFETCH(bool, rpcError);
+    HostPeer host;
+    host.snapshots["a"] = snapshot("a", {logEvent(0, "turn/start", {{"turn", 1}})});
+    host.hold.insert("session/cancel");
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    auto *session = engine.selectedSession();
+    session->cancel();
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("session/cancel"), 1, 1000);
+    if (rpcError)
+        host.releaseError("session/cancel", {{"code", "session/cancel-failed"}, {"message", "Cancellation refused by host"}});
+    else host.release("session/cancel", QJsonObject{{"accepted", false}});
+    QTRY_VERIFY_WITH_TIMEOUT(!session->cancellationPending(), 1000);
+    QVERIFY(session->error().contains(rpcError ? "Cancellation refused by host" : "Host did not accept cancellation"));
+    QVERIFY(session->running());
+    QCOMPARE(host.count("session/prompt"), 0);
+    session->cancel();
+    QVERIFY(session->cancellationPending());
+    QVERIFY(session->error().isEmpty());
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("session/cancel"), 2, 1000);
+    host.event({{"type", "emit"}, {"event", "api-session/error"}, {"args", QJsonArray{"a", "Native drain failed"}}});
+    QTRY_COMPARE_WITH_TIMEOUT(session->error(), QStringLiteral("Native drain failed"), 1000);
+    host.release("session/cancel");
+    QTRY_VERIFY_WITH_TIMEOUT(!session->cancellationPending(), 1000);
+    QCOMPARE(session->error(), QStringLiteral("Native drain failed"));
+    QVERIFY(session->running());
+    host.durable("a", logEvent(1, "turn/end", {{"turn", 1},
+        {"reason", QJsonObject{{"kind", "aborted"}, {"reason", QJsonObject{{"kind", "user"}}}}}}));
+    QTRY_VERIFY_WITH_TIMEOUT(!session->running(), 1000);
+}
+
+void EngineTest::cancelReplyCannotCrossConnectionEpoch_data()
+{
+    QTest::addColumn<bool>("rejectOld");
+    QTest::newRow("old-acceptance") << false;
+    QTest::newRow("old-error") << true;
+}
+
+void EngineTest::cancelReplyCannotCrossConnectionEpoch()
+{
+    QFETCH(bool, rejectOld);
+    HostPeer host;
+    host.snapshots["a"] = snapshot("a", {logEvent(0, "turn/start", {{"turn", 1}})});
+    host.hold.insert("session/cancel");
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    auto *session = engine.selectedSession();
+    session->cancel();
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("session/cancel"), 1, 1000);
+    const auto oldPending = host.held.take("session/cancel");
+    QNetworkReply *oldReply = nullptr;
+    for (auto *reply : std::as_const(transport.m_replies))
+        if (reply->url().path() == QStringLiteral("/api/session/cancel")) oldReply = reply;
+    QVERIFY(oldReply);
+    QSignalSpy oldFinished(oldReply, &QNetworkReply::finished);
+    const auto epoch = engine.connectionEpoch();
+    host.autoReady = false;
+    host.drop();
+    QTRY_VERIFY_WITH_TIMEOUT(!session->ready(), 1000);
+    QVERIFY(!session->cancellationPending());
+    QVERIFY(!session->send("Not connected"));
+    host.autoReady = true;
+    engine.refresh();
+    QTRY_VERIFY_WITH_TIMEOUT(session->ready(), 1500);
+    QCOMPARE(engine.selectedSession(), session);
+    QVERIFY(engine.connectionEpoch() != epoch);
+    QCOMPARE(host.count("session/cancel"), 1);
+    session->cancel();
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("session/cancel"), 2, 1000);
+    const auto currentPending = host.held.take("session/cancel");
+    host.held.insert("session/cancel", oldPending);
+    if (rejectOld)
+        host.releaseError("session/cancel", {{"code", "session/cancel-failed"}, {"message", "Stale cancellation error"}});
+    else host.release("session/cancel");
+    QTRY_COMPARE_WITH_TIMEOUT(oldFinished.count(), 1, 1000);
+    QVERIFY(session->cancellationPending());
+    QVERIFY(session->error().isEmpty());
+    QVERIFY(session->running());
+    QVERIFY(!session->send("Still awaiting this connection"));
+    QCOMPARE(host.count("session/prompt"), 0);
+    host.held.insert("session/cancel", currentPending);
+    host.release("session/cancel");
+    QTRY_VERIFY_WITH_TIMEOUT(!session->cancellationPending(), 1000);
+    QSignalSpy accepted(session, &ChatSession::sendAccepted);
+    QVERIFY(session->send("Next connection task"));
+    QTRY_COMPARE_WITH_TIMEOUT(accepted.count(), 1, 1000);
+    QCOMPARE(host.count("session/prompt"), 1);
+}
+
+void EngineTest::cancelPendingSurvivesFollowReplacement()
+{
+    HostPeer host;
+    host.snapshots["a"] = snapshot("a", {logEvent(0, "turn/start", {{"turn", 1}})});
+    host.hold.insert("session/cancel");
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    auto *session = engine.selectedSession();
+    session->cancel();
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("session/cancel"), 1, 1000);
+    const auto follow = host.stream("session/follow", "a");
+    const auto epoch = engine.connectionEpoch();
+    host.autoSnapshot = false;
+    host.sockets.last()->sendTextMessage(QString::fromUtf8(QJsonDocument(QJsonObject{
+        {"type", "end"}, {"streamId", follow}}).toJson(QJsonDocument::Compact)));
+    QTRY_VERIFY_WITH_TIMEOUT(!session->ready(), 1000);
+    QTRY_VERIFY_WITH_TIMEOUT(!host.stream("session/follow", "a").isEmpty() && host.stream("session/follow", "a") != follow, 1000);
+    QVERIFY(session->cancellationPending());
+    host.autoSnapshot = true;
+    host.follow("a", host.snapshots.value("a"));
+    QTRY_VERIFY_WITH_TIMEOUT(session->ready(), 1000);
+    QCOMPARE(engine.connectionEpoch(), epoch);
+    QVERIFY(session->cancellationPending());
+    QVERIFY(!session->send("Must await cancellation, not just a fresh snapshot"));
+    session->cancel();
+    host.release("session/cancel");
+    QTRY_VERIFY_WITH_TIMEOUT(!session->cancellationPending(), 1000);
+    QCOMPARE(host.count("session/cancel"), 1);
+    QCOMPARE(host.count("session/prompt"), 0);
+    QSignalSpy accepted(session, &ChatSession::sendAccepted);
+    QVERIFY(session->send("Explicit task after acknowledgement"));
+    QTRY_COMPARE_WITH_TIMEOUT(accepted.count(), 1, 1000);
+}
+
+void EngineTest::cancelRetiresPendingSubmissionReply()
+{
+    HostPeer host;
+    host.snapshots["a"] = snapshot("a", {logEvent(0, "turn/start", {{"turn", 1}})});
+    host.hold.insert("session/prompt");
+    host.hold.insert("session/cancel");
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    auto *session = engine.selectedSession();
+    QSignalSpy accepted(session, &ChatSession::sendAccepted), failed(session, &ChatSession::sendFailed);
+    QVERIFY(session->send("Submitted before Stop"));
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("session/prompt"), 1, 1000);
+    const auto oldId = session->m_sendId;
+    QNetworkReply *oldReply = nullptr;
+    for (auto *reply : std::as_const(transport.m_replies))
+        if (reply->url().path() == QStringLiteral("/api/session/prompt")) oldReply = reply;
+    QVERIFY(oldReply);
+    QSignalSpy oldFinished(oldReply, &QNetworkReply::finished);
+    bool pendingAtFailure = false, reentrantSend = true;
+    connect(session, &ChatSession::sendFailed, session, [session, &pendingAtFailure, &reentrantSend] {
+        pendingAtFailure = session->cancellationPending();
+        reentrantSend = session->send("Reentrant submission must stay local");
+        session->cancel();
+    });
+    session->cancel();
+    QVERIFY(pendingAtFailure);
+    QVERIFY(!reentrantSend);
+    QVERIFY(!session->sending());
+    QCOMPARE(failed.count(), 1);
+    QCOMPARE(failed.at(0).at(0).toString(), oldId);
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("session/cancel"), 1, 1000);
+    host.release("session/prompt");
+    QTRY_COMPARE_WITH_TIMEOUT(oldFinished.count(), 1, 1000);
+    QCOMPARE(accepted.count(), 0);
+    QVERIFY(session->cancellationPending());
+    host.release("session/cancel");
+    QTRY_VERIFY_WITH_TIMEOUT(!session->cancellationPending(), 1000);
+    QVERIFY(session->send("Explicit next submission"));
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("session/prompt"), 2, 1000);
+    const auto nextId = session->m_sendId;
+    QVERIFY(nextId != oldId);
+    host.release("session/prompt");
+    QTRY_COMPARE_WITH_TIMEOUT(accepted.count(), 1, 1000);
+    QCOMPARE(accepted.at(0).at(0).toString(), nextId);
+    QCOMPARE(failed.count(), 1);
+}
+
+void EngineTest::interruptedAttemptStaysSeparateFromNextTurn_data()
+{
+    QTest::addColumn<bool>("attemptEvent");
+    QTest::newRow("interrupted-message") << false;
+    QTest::newRow("retained-attempt") << true;
+}
+
+void EngineTest::interruptedAttemptStaysSeparateFromNextTurn()
+{
+    QFETCH(bool, attemptEvent);
+    HostPeer host;
+    const QJsonObject completedTool{{"id", "completed-result"}, {"role", "tool"}, {"toolCallId", "completed-call"},
+        {"content", QJsonArray{QJsonObject{{"type", "text"}, {"text", "Earlier completed read"}}}}, {"isError", false}};
+    host.snapshots["a"] = snapshot("a", {logEvent(0, "turn/start", {{"turn", 1}}),
+        logEvent(1, "user/message", userMessage("first", "First task")),
+        logEvent(2, "tool/call", {{"turn", 1}, {"step", 1}, {"callId", "completed-call"}, {"name", "browser_snapshot"}, {"arguments", "{}"}}),
+        logEvent(3, "tool/result", {{"turn", 1}, {"step", 1}, {"message", completedTool}})});
+    host.hold.insert("session/cancel");
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    auto *session = engine.selectedSession();
+    auto frame = [&host](const QJsonObject &value) {
+        host.follow("a", {{"type", "assistant-stream"}, {"frame", value}});
+    };
+    frame({{"type", "start"}, {"attemptId", "old-attempt"}, {"revision", 1}, {"turn", 1}, {"step", 2}, {"startedAfterSeq", 3}});
+    frame({{"type", "chunk"}, {"attemptId", "old-attempt"}, {"revision", 2}, {"index", 0},
+        {"chunk", QJsonObject{{"type", "text-delta"}, {"index", 0}, {"text", "Interrupted first prefix"}}}});
+    QTRY_COMPARE_WITH_TIMEOUT(session->messages()->get(2).value("text").toString(), QStringLiteral("Interrupted first prefix"), 1000);
+    session->cancel();
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("session/cancel"), 1, 1000);
+    host.release("session/cancel");
+    QTRY_VERIFY_WITH_TIMEOUT(!session->cancellationPending(), 1000);
+    QVERIFY(session->running());
+    QSignalSpy accepted(session, &ChatSession::sendAccepted);
+    QVERIFY(session->send("Next read"));
+    QTRY_COMPARE_WITH_TIMEOUT(accepted.count(), 1, 1000);
+    const auto nextRequest = host.lastArgs("session/prompt").value("request").toObject();
+    auto nextMessage = userMessage("next-user", "Next read");
+    nextMessage.insert("source", QJsonObject{{"kind", "user"}, {"rpcId", nextRequest.value("requestId")}});
+    host.durable("a", logEvent(4, "agent/inbox/spliced", {{"target", "next-turn"}, {"start", 0}, {"removedCount", 0},
+        {"inserted", QJsonArray{nextMessage}}}));
+    QTRY_COMPARE_WITH_TIMEOUT(session->queuedMessages().size(), 1, 1000);
+    const QString oldId = attemptEvent ? QStringLiteral("attempt:5") : QStringLiteral("old-prefix");
+    const QString eventType = attemptEvent ? QStringLiteral("assistant/attempt") : QStringLiteral("assistant/message");
+    QJsonObject interrupted{{"turn", 1}, {"step", 2}};
+    if (attemptEvent)
+        interrupted.insert("stream", QJsonArray{QJsonObject{{"type", "text-chunks"}, {"index", 0}, {"texts", QJsonArray{"Interrupted first prefix"}}}});
+    else {
+        interrupted.insert("interrupted", true);
+        interrupted.insert("message", QJsonObject{{"id", oldId}, {"role", "assistant"},
+            {"content", QJsonArray{QJsonObject{{"type", "text"}, {"text", "Interrupted first prefix"}}}}});
+    }
+    host.durable("a", logEvent(5, eventType, interrupted));
+    frame({{"type", "end"}, {"attemptId", "old-attempt"}, {"revision", 3}, {"index", 1},
+        {"outcome", QJsonObject{{"kind", "committed"}, {"seq", 5}, {"eventType", eventType}}}});
+    host.durable("a", logEvent(6, "turn/end", {{"turn", 1},
+        {"reason", QJsonObject{{"kind", "aborted"}, {"reason", QJsonObject{{"kind", "user"}}}}}}));
+    QTRY_VERIFY_WITH_TIMEOUT(!session->running(), 1000);
+    QCOMPARE(session->messages()->get(2).value("messageId").toString(), oldId);
+    QCOMPARE(session->messages()->get(2).value("status").toString(), QStringLiteral("interrupted"));
+    QVERIFY(!session->messages()->find("stream:old-attempt"));
+    host.durable("a", logEvent(7, "turn/start", {{"turn", 2}}));
+    host.durable("a", logEvent(8, "agent/inbox/spliced", {{"target", "next-turn"}, {"start", 0}, {"removedCount", 1}, {"inserted", QJsonArray{}}}));
+    host.durable("a", logEvent(9, "user/message", nextMessage));
+    frame({{"type", "start"}, {"attemptId", "next-attempt"}, {"revision", 4}, {"turn", 2}, {"step", 1}, {"startedAfterSeq", 9}});
+    frame({{"type", "chunk"}, {"attemptId", "next-attempt"}, {"revision", 5}, {"index", 0},
+        {"chunk", QJsonObject{{"type", "text-delta"}, {"index", 0}, {"text", "Own next answer"}}}});
+    QTRY_COMPARE_WITH_TIMEOUT(session->messages()->get(4).value("text").toString(), QStringLiteral("Own next answer"), 1000);
+    QCOMPARE(session->messages()->get(4).value("turnId").toString(), QStringLiteral("2"));
+    const QJsonObject nextAnswer{{"id", "next-answer"}, {"role", "assistant"},
+        {"content", QJsonArray{QJsonObject{{"type", "text"}, {"text", "Own next answer"}}}}};
+    host.durable("a", logEvent(10, "assistant/message", {{"turn", 2}, {"step", 1}, {"message", nextAnswer}}));
+    frame({{"type", "end"}, {"attemptId", "next-attempt"}, {"revision", 6}, {"index", 1},
+        {"outcome", QJsonObject{{"kind", "committed"}, {"seq", 10}, {"eventType", "assistant/message"}}}});
+    host.durable("a", logEvent(11, "turn/end", {{"turn", 2}, {"reason", QJsonObject{{"kind", "completed"}}}}));
+    QTRY_VERIFY_WITH_TIMEOUT(!session->running(), 1000);
+    QVERIFY(session->queuedMessages().isEmpty());
+    const auto checkHistory = [session, &oldId] {
+        QCOMPARE(session->messages()->count(), 5);
+        const auto tool = session->messages()->get(1), prefix = session->messages()->get(2), next = session->messages()->get(4);
+        QCOMPARE(tool.value("status").toString(), QStringLiteral("complete"));
+        QCOMPARE(tool.value("text").toString(), QStringLiteral("Earlier completed read"));
+        QCOMPARE(tool.value("turnId").toString(), QStringLiteral("1"));
+        QCOMPARE(prefix.value("messageId").toString(), oldId);
+        QCOMPARE(prefix.value("text").toString(), QStringLiteral("Interrupted first prefix"));
+        QCOMPARE(prefix.value("status").toString(), QStringLiteral("interrupted"));
+        QVERIFY(!prefix.value("streaming").toBool());
+        QCOMPARE(prefix.value("turnId").toString(), QStringLiteral("1"));
+        QCOMPARE(next.value("messageId").toString(), QStringLiteral("next-answer"));
+        QCOMPARE(next.value("text").toString(), QStringLiteral("Own next answer"));
+        QCOMPARE(next.value("status").toString(), QStringLiteral("complete"));
+        QCOMPARE(next.value("turnId").toString(), QStringLiteral("2"));
+        QVERIFY(!next.value("streaming").toBool());
+    };
+    checkHistory();
+    // The same native history must retain both the interrupted prefix and the completed tool on replay.
+    host.snapshots["a"].insert("assistantStream", QJsonObject{{"revision", 6}});
+    const auto follow = host.stream("session/follow", "a");
+    host.sockets.last()->sendTextMessage(QString::fromUtf8(QJsonDocument(QJsonObject{
+        {"type", "end"}, {"streamId", follow}}).toJson(QJsonDocument::Compact)));
+    QTRY_VERIFY_WITH_TIMEOUT(host.stream("session/follow", "a") != follow && session->ready(), 1000);
+    checkHistory();
+    QCOMPARE(host.count("session/cancel"), 1);
+    QCOMPARE(host.count("session/prompt"), 1);
+}
+
+void EngineTest::cancelDuringForkSelectionBlocksSubmission_data()
+{
+    QTest::addColumn<bool>("delaySnapshot");
+    QTest::newRow("ready-child") << false;
+    QTest::newRow("before-child-snapshot") << true;
+}
+
+void EngineTest::cancelDuringForkSelectionBlocksSubmission()
+{
+    QFETCH(bool, delaySnapshot);
+    HostPeer host;
+    host.snapshots["a"] = snapshot("a", {logEvent(0, "session/title", {{"title", "Original"}}),
+        logEvent(1, "turn/start", {{"turn", 1}}), logEvent(2, "user/message", userMessage("original", "Original prompt")),
+        logEvent(3, "turn/end", {{"turn", 1}, {"reason", QJsonObject{{"kind", "completed"}}}})});
+    host.hold.insert("session/cancel");
+    host.hold.insert("session/projections");
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    auto *source = engine.selectedSession();
+    ChatSession *child = nullptr;
+    bool cancelledBeforeSendId = false;
+    connect(&engine, &ChatEngine::selectedSessionChanged, &engine, [&] {
+        auto *selected = engine.selectedSession();
+        if (!selected || selected->sessionId() != QStringLiteral("fork-1")) return;
+        child = selected;
+        cancelledBeforeSendId = !child->sending();
+        host.autoSnapshot = !delaySnapshot;
+        child->cancel();
+    });
+    source->editMessage("original", "Replacement that must not be submitted");
+    QTRY_VERIFY_WITH_TIMEOUT(child, 1000);
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("session/cancel"), 1, 1000);
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("session/projections"), 1, 1000);
+    QVERIFY(cancelledBeforeSendId);
+    QCOMPARE(host.lastArgs("session/cancel").value("request").toObject().value("sessionId").toString(), child->sessionId());
+    QVERIFY(child->cancellationPending());
+    QVERIFY(child->sending());
+    if (delaySnapshot) QVERIFY(!child->ready());
+    else QTRY_VERIFY_WITH_TIMEOUT(child->ready(), 1000);
+    QSignalSpy failed(child, &ChatSession::sendFailed), accepted(child, &ChatSession::sendAccepted);
+    host.release("session/projections", host.snapshots.value("fork-1").value("projections"));
+    QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 1000);
+    QVERIFY(failed.at(0).at(1).toString().contains("not submitted"));
+    QVERIFY(!child->sending());
+    QVERIFY(child->cancellationPending());
+    QCOMPARE(host.count("session/prompt"), 0);
+    QCOMPARE(accepted.count(), 0);
+    if (delaySnapshot) {
+        QTRY_VERIFY_WITH_TIMEOUT(!host.stream("session/follow", "fork-1").isEmpty(), 1000);
+        host.autoSnapshot = true;
+        host.follow("fork-1", host.snapshots.value("fork-1"));
+        QTRY_VERIFY_WITH_TIMEOUT(child->ready(), 1000);
+    }
+    host.release("session/cancel");
+    QTRY_VERIFY_WITH_TIMEOUT(!child->cancellationPending(), 1000);
+    QCOMPARE(host.count("session/prompt"), 0);
+    QCOMPARE(accepted.count(), 0);
+    QVERIFY(child->send("Explicit next task in child"));
+    QTRY_COMPARE_WITH_TIMEOUT(accepted.count(), 1, 1000);
+    QCOMPARE(host.count("session/prompt"), 1);
+    const auto prompt = host.lastArgs("session/prompt").value("request").toObject();
+    QCOMPARE(prompt.value("sessionId").toString(), child->sessionId());
+    QCOMPARE(prompt.value("content").toArray(), QJsonArray({QJsonObject{{"type", "text"}, {"text", "Explicit next task in child"}}}));
+    QCOMPARE(source->messages()->get(0).value("text").toString(), QStringLiteral("Original prompt"));
 }
 
 void EngineTest::questionValidationExternalResolutionAndContinuation()

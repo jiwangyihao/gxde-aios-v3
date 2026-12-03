@@ -22,6 +22,7 @@ class ChatSession final : public QObject
     Q_PROPERTY(QString workspaceId READ workspaceId NOTIFY changed)
     Q_PROPERTY(QString cwd READ cwd NOTIFY changed)
     Q_PROPERTY(bool running READ running NOTIFY changed)
+    Q_PROPERTY(bool cancellationPending READ cancellationPending NOTIFY changed)
     Q_PROPERTY(bool ready READ ready NOTIFY changed)
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
@@ -49,6 +50,7 @@ public:
     QString workspaceId() const { return m_workspace; }
     QString cwd() const { return m_cwd; }
     bool running() const { return m_running; }
+    bool cancellationPending() const { return m_cancellationPending; }
     bool ready() const { return m_ready; }
     QString status() const;
     QString error() const { return m_error; }
@@ -164,6 +166,7 @@ private:
     int m_cursor = -1, m_revision = 0, m_nextIndex = 0, m_currentTurn = 0;
     bool m_running = false, m_ready = false, m_watched = false, m_hasMore = false;
     bool m_loadingHistory = false, m_snapshotLoading = false, m_archived = false, m_unread = false;
+    bool m_cancellationPending = false;
     int m_followFailures = 0;
     quint64 m_followEpoch = 0;
     QString m_followId, m_sendId, m_branchId, m_attemptId, m_modelChangeId;

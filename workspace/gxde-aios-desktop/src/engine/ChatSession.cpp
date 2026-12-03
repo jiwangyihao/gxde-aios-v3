@@ -339,6 +339,7 @@ void ChatSession::beginFollow()
 
 void ChatSession::lost(const QString &reason)
 {
+    m_cancellationPending = false;
     beginFollow();
     m_modelChangeId.clear();
     m_waitTimer.stop();
@@ -900,6 +901,10 @@ bool ChatSession::canAct()
 bool ChatSession::send(const QString &text, const QVariantList &attachments)
 {
     if (!canAct()) return false;
+    if (m_cancellationPending) {
+        fail(tr("Wait for the host to acknowledge cancellation before submitting another prompt; your draft is unchanged."));
+        return false;
+    }
     if (!m_modelChangeId.isEmpty()) {
         fail(tr("目标模型正在切换；未读取附件、上传或发送，原图和文字已保留，请等待确认后明确重试"));
         return false;
@@ -1008,6 +1013,10 @@ void ChatSession::rememberImagePrompt(const QString &requestId, const QJsonArray
 void ChatSession::sendContent(QJsonArray content, const QString &requestId)
 {
     if (requestId.isEmpty() || !m_engine->connected() || m_sendId != requestId) return;
+    if (m_cancellationPending) {
+        finishSend(requestId, tr("Cancellation is awaiting host acknowledgement; this prompt was not submitted. Retry explicitly after acknowledgement."));
+        return;
+    }
     if (!m_ready) { m_pendingContent = std::move(content); return; }
     if (!m_sendTargetBound) { m_sendModel = promptModel(); m_sendGrantScope = fileGrantScope(); m_sendTargetBound = true; }
     rememberImagePrompt(requestId, content);
@@ -1081,14 +1090,22 @@ void ChatSession::recoverImagePrompts(const QString &reason)
 
 void ChatSession::cancel()
 {
-    if (!m_engine->requireConnection(m_id)) return;
+    if (m_cancellationPending || !m_engine->requireConnection(m_id)) return;
+    const auto epoch = m_engine->m_epoch;
+    // Block new/reentrant submissions before retiring the local send. Native state
+    // alone ends running; an accepted cancel may still be draining started tools.
+    m_cancellationPending = true;
+    m_error.clear();
     m_branchId.clear();
     if (!m_sendId.isEmpty()) finishSend(m_sendId, tr("Local submission stopped. Any already-submitted prompt may still be present in host history."));
     emit changed();
+    if (epoch != m_engine->m_epoch) return;
     m_engine->call(QStringLiteral("session/cancel"), request({{"sessionId", m_id}}), this,
                    [this](QJsonValue value, const QString &error) {
-        if (!error.isEmpty()) { fail(error); return; }
-        if (!value.toObject().value("accepted").toBool()) fail(tr("Host did not accept cancellation."));
+        m_cancellationPending = false;
+        if (!error.isEmpty()) fail(error);
+        else if (!value.toObject().value("accepted").toBool()) fail(tr("Host did not accept cancellation."));
+        emit changed();
     });
 }
 
@@ -1172,6 +1189,10 @@ void ChatSession::retryMessage(const QString &messageId)
 
 void ChatSession::branchPrompt(const QJsonObject &prompt, const QString &text, const MessageVersionRef &edited)
 {
+    if (m_cancellationPending) {
+        fail(tr("Wait for the host to acknowledge cancellation before submitting another prompt; your draft is unchanged."));
+        return;
+    }
     if (m_engine->selectedSession() != this) { fail(tr("Select the original session before branching this prompt.")); return; }
     if (!m_modelChangeId.isEmpty()) {
         fail(tr("目标模型正在切换；未读取历史图像或提交替换请求，请等待确认后明确重试"));
