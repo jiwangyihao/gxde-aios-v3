@@ -1008,6 +1008,7 @@ void DeskTest::portalPreviewPreservesSelection()
     QCOMPARE(selection(), ids);
     QSignalSpy drafts(&store, &DeskStore::askRequested);
     QSignalSpy external(&store, &DeskStore::openExternalRequested);
+    QSignalSpy localOpen(&store, &DeskStore::localOpenRequested);
     for (const QString &id : ids) {
         QQuickItem *button = nullptr;
         QTRY_VERIFY((button = findVisualItem(portal->contentItem(), QStringLiteral("deskPreview_") + id)));
@@ -1041,6 +1042,7 @@ void DeskTest::portalPreviewPreservesSelection()
     }
     QCOMPARE(drafts.size(), 0);
     QCOMPARE(external.size(), 0);
+    QCOMPARE(localOpen.size(), 0);
     QCOMPARE(store.items().size(), 2);
     QVERIFY(QMetaObject::invokeMethod(portal, "hidePanel"));
 }
@@ -1385,6 +1387,7 @@ void DeskTest::localActionsPreserveSource()
     QVERIFY(store.runAction(linkId, QStringLiteral("open")));
     QCOMPARE(external.size(), 1);
     QCOMPARE(external.first().first().toUrl(), url);
+    QVERIFY(!store.openConfirmedLocalItem(linkId));
     std::unique_ptr<QMimeData> linkMime(store.createMimeData(linkId));
     QVERIFY(!linkMime->hasFormat(DeskStore::dragMimeType()));
     QCOMPARE(linkMime->urls(), QList<QUrl>{url});
@@ -1442,6 +1445,7 @@ void DeskTest::unknownFactoryActionsStayLocal()
     QVERIFY(info.contains(QStringLiteral("SHA-256：5b28665da165e82503fceefb99dd9857f7c30d2f7222382ae153a4845b7c83d4")));
     QVERIFY(info.endsWith(QStringLiteral("：040006")));
     QVERIFY(store.previewItem(ids.first()).isEmpty());
+    QVERIFY(!store.openConfirmedLocalItem(ids.first()));
     for (const auto &action : {"open", "copy_path", "ask", "translate", "summarize", "ocr", "describe", "segment", "extract_links", "todo"})
         QVERIFY(!store.runAction(ids.first(), action));
     QVERIFY(!store.askItems(ids));

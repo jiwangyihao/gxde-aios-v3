@@ -177,6 +177,12 @@ ApplicationWindow {
         function onOperationFailed(message) { portal.showMessage(message) }
         function onAskRequested(text, attachments) { portal.askRequested(text, attachments) }
         function onOpenExternalRequested(url) { portal.openExternalRequested(url) }
+        function onLocalOpenRequested(id, name, path) {
+            localOpenConfirm.itemId = id
+            localOpenConfirm.fileName = name
+            localOpenConfirm.targetPath = path
+            localOpenConfirm.open()
+        }
         function onTodoRequested() { portal.todoRequested() }
         function onTextResult(title, text) {
             resultDialog.title = title
@@ -504,6 +510,33 @@ ApplicationWindow {
             onTriggered: portal.store.moveItem(portal.currentId, portal.itemPosition(portal.currentId) + 1)
         }
         MenuItem { text: "移除暂存记录"; onTriggered: portal.store.removeItems([portal.currentId]) }
+    }
+
+    Dialog {
+        id: localOpenConfirm
+        property string itemId
+        property string fileName
+        property string targetPath
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(520, portal.width - 48)
+        modal: true
+        title: qsTr("交给关联应用？")
+        contentItem: ColumnLayout {
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("将由系统的默认应用接收「%1」：\n%2").arg(localOpenConfirm.fileName).arg(localOpenConfirm.targetPath)
+                textFormat: Text.PlainText
+                wrapMode: Text.WrapAnywhere
+            }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                Button { text: qsTr("取消"); onClicked: localOpenConfirm.reject() }
+                Button { text: qsTr("继续打开"); onClicked: localOpenConfirm.accept() }
+            }
+        }
+        onAccepted: portal.store.openConfirmedLocalItem(itemId)
+        onClosed: { itemId = ""; fileName = ""; targetPath = "" }
     }
 
     AttachmentPreviewDialog {
