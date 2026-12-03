@@ -603,7 +603,8 @@ def arguments(args):
 
 
 def outer(args, journal):
-    with tempfile.TemporaryDirectory(prefix="f100-window-") as temporary:
+    # Qt puts its single-instance Unix socket under this root; nested caller TMPDIRs can exceed sun_path.
+    with tempfile.TemporaryDirectory(prefix="f100-", dir="/tmp") as temporary:
         root = Path(temporary)
         env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8",
                "F100_STAGE": "net", "F100_PRIVATE_ROOT": str(root), "PYTHONDONTWRITEBYTECODE": "1",
