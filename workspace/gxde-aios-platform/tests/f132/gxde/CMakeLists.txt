@@ -28,3 +28,7 @@ foreach(scale IN ITEMS equal mixed)
         "$<TARGET_FILE_DIR:f132_cross_consumer>" "${F132_GX_ROOT}" "${F132_LAB_ROOT}" "${CMAKE_CURRENT_BINARY_DIR}/evidence" "${scale}")
     set_tests_properties(f132_gxde_cross_${scale} PROPERTIES TIMEOUT 100)
 endforeach()
+add_test(NAME f132_gxde_grid_first COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/private-session.sh"
+    "$<TARGET_FILE_DIR:f132_cross_consumer>" "${F132_GX_ROOT}" "${F132_LAB_ROOT}" "${CMAKE_CURRENT_BINARY_DIR}/evidence" grid-first)
+set_tests_properties(f132_gxde_grid_first PROPERTIES TIMEOUT 100)
+add_subdirectory(../absent absent)

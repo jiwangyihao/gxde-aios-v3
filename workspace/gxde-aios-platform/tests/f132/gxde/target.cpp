@@ -502,6 +502,11 @@ public:
                     quit = true;
                 } else if (size == 1 && command == 's') {
                     if (!snapshot("state")) return 74;
+                } else if (size == 1 && command == 't') {
+                    // A receiving client can legitimately have no drag events at all.
+                    // Fence its actual display queue without selecting or reading any data.
+                    if (wl_display_roundtrip(display) < 0) { fail("native receiver sync failed"); return 4; }
+                    if (!snapshot("synced")) return 74;
                 } else if (!(size == 1 && (command == '\n' || command == '\r'))
                            && !(size < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))) {
                     fail("invalid receiver stdin command"); return 64;

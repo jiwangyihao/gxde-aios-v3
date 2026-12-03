@@ -248,16 +248,18 @@ class Sandbox:
         interfaces = [line.split(':', 1)[0].strip() for line in Path('/proc/net/dev').read_text().splitlines()[2:]]
         require(set(interfaces) <= {'lo'}, f'non-private network interfaces: {interfaces}')
         verified = {}
+        inputs = INPUTS | ({'/probe/grid_first.py', '/probe/grid_first_audit.py', '/lab/usr/bin/grim'}
+                           if self.mode == 'grid-first' else set())
         for line in Path('/probe/inputs.sha256').read_text(encoding='utf-8').splitlines():
             digest, path = line.split('  ', 1)
-            require(path in INPUTS and path not in verified and re.fullmatch('[0-9a-f]{64}', digest),
+            require(path in inputs and path not in verified and re.fullmatch('[0-9a-f]{64}', digest),
                     f'invalid input manifest entry: {line}')
             require(os.statvfs(path).f_flag & os.ST_RDONLY, f'input is not read-only: {path}')
             with Path(path).open('rb') as stream:
                 actual = hashlib.file_digest(stream, 'sha256').hexdigest()
             require(actual == digest, f'input changed across sandbox binding: {path}')
             verified[path] = actual
-        require(set(verified) == INPUTS, 'incomplete mounted input manifest')
+        require(set(verified) == inputs, 'incomplete mounted input manifest')
         self.session['inputs'] = verified
         self.session['binaries'] = {name: {'path': path, 'sha256': verified[path]}
                                     for name, path in BINARIES.items()}
@@ -502,7 +504,8 @@ class Sandbox:
         self.save()
 
     def run_scenario(self):
-        process = self.spawn('scenario', ['/usr/bin/python3', '-B', '/probe/scenario.py', self.mode])
+        script = 'grid_first.py' if self.mode == 'grid-first' else 'scenario.py'
+        process = self.spawn('scenario', ['/usr/bin/python3', '-B', '/probe/' + script, self.mode])
         self.session['scenario'] = process_identity(process.pid, '/usr/bin/python3')
         self.save()
         self.wait_child('scenario', 75)
@@ -618,7 +621,8 @@ class Sandbox:
 
     def audit(self):
         self.stage('audit-running')
-        self.spawn('audit', ['/usr/bin/python3', '-B', '/probe/audit.py'])
+        script = 'grid_first_audit.py' if self.mode == 'grid-first' else 'audit.py'
+        self.spawn('audit', ['/usr/bin/python3', '-B', '/probe/' + script])
         try:
             self.wait_child('audit', 20, allow_interrupt=True, names=())
         finally:
@@ -666,7 +670,8 @@ class Sandbox:
 
 
 def main():
-    require(len(sys.argv) == 2 and sys.argv[1] in ('equal', 'mixed'), 'usage: sandbox.py equal|mixed')
+    require(len(sys.argv) == 2 and sys.argv[1] in ('equal', 'mixed', 'grid-first'),
+            'usage: sandbox.py equal|mixed|grid-first')
     os.umask(0o077)
     sandbox = Sandbox(sys.argv[1])
     for number in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
