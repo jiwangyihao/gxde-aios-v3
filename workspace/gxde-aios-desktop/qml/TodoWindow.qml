@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Window
 import Gxde.Native 1.0
+import GxdeKit 1.0 as GX
 
 ApplicationWindow {
     id: todoWindow
@@ -23,11 +24,12 @@ ApplicationWindow {
 
     objectName: "todoWindow"
     title: "待办 · GXDE AIOS"
-    width: 390
-    height: 520
+    width: 320
+    height: 300
     minimumWidth: 320
-    minimumHeight: 320
+    minimumHeight: 280
     visible: false
+    color: GX.Theme.surface(palette)
     flags: Qt.Window | Qt.WindowTitleHint | Qt.WindowSystemMenuHint | Qt.WindowCloseButtonHint
         | Qt.WindowMinMaxButtonsHint | (store.todoOnTop ? Qt.WindowStaysOnTopHint : 0)
 
@@ -90,22 +92,26 @@ ApplicationWindow {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 16
-        spacing: 12
+        anchors.leftMargin: GX.Theme.spaceL
+        anchors.rightMargin: GX.Theme.spaceL
+        anchors.topMargin: 10
+        anchors.bottomMargin: 10
+        spacing: GX.Theme.spaceM
         RowLayout {
             Layout.fillWidth: true
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 4
-                Label { text: "今天，做一点"; font.pixelSize: 22; font.bold: true }
-                Label {
-                    visible: todoWindow.visibleTodos.length > 0
-                    text: todoWindow.pendingCount ? "还有 " + todoWindow.pendingCount + " 项待办" : "所有待办已完成，歇一会儿吧"
-                    color: todoWindow.palette.placeholderText
-                    font.pixelSize: 12
-                }
+            spacing: GX.Theme.spaceM
+            GX.Icon {
+                glyph: "todo"
+                color: GX.Theme.accent(todoWindow.palette)
             }
-            CheckBox {
+            GX.Label { text: qsTr("待办"); font.weight: Font.DemiBold }
+            GX.Label {
+                text: qsTr("%1 项").arg(todoWindow.store.todos.length)
+                color: GX.Theme.muted(todoWindow.palette)
+                font.pixelSize: GX.Theme.captionSize
+            }
+            Item { Layout.fillWidth: true }
+            GX.CheckBox {
                 objectName: "todoOnTop"
                 text: "置顶"
                 checked: todoWindow.store.todoOnTop
@@ -115,26 +121,26 @@ ApplicationWindow {
         }
         RowLayout {
             Layout.fillWidth: true
-            TextField {
+            GX.TextField {
                 id: newTodo
                 objectName: "todoNewText"
                 Layout.fillWidth: true
-                placeholderText: "添加一件想做的事…"
+                Layout.minimumWidth: 0
+                placeholderText: qsTr("添加一件待办…")
                 selectByMouse: true
                 Accessible.name: "新的待办内容"
                 onAccepted: todoWindow.addItem()
             }
-            Button {
+            GX.PrimaryButton {
                 objectName: "todoAdd"
                 text: "添加"
-                highlighted: true
                 enabled: newTodo.text.trim().length > 0
                 onClicked: todoWindow.addItem()
             }
         }
         RowLayout {
             Layout.fillWidth: true
-            TextField {
+            GX.TextField {
                 id: search
                 objectName: "todoSearch"
                 Layout.fillWidth: true
@@ -143,14 +149,18 @@ ApplicationWindow {
                 Accessible.name: "筛选待办文本"
                 selectByMouse: true
             }
-            ComboBox {
+            GX.ComboBox {
                 id: filter
                 objectName: "todoFilter"
+                Layout.preferredWidth: GX.Theme.controlHeight * 3
                 model: ["全部", "未完成", "已完成"]
                 Accessible.name: "按完成状态筛选"
             }
-            Button {
+            GX.Button {
                 objectName: "todoClearFilters"
+                flat: true
+                horizontalPadding: GX.Theme.spaceS
+                font.pixelSize: GX.Theme.smallSize
                 text: qsTr("清除筛选")
                 visible: todoWindow.filtering
                 Layout.minimumWidth: implicitWidth
@@ -165,122 +175,133 @@ ApplicationWindow {
             Layout.fillWidth: true
             Layout.fillHeight: true
             model: todoWindow.visibleTodos
-            spacing: 8
+            spacing: 0
             clip: true
-            ScrollBar.vertical: ScrollBar {}
-            delegate: Rectangle {
+            ScrollBar.vertical: GX.ScrollBar {}
+            delegate: GX.Frame {
                 id: todoRow
                 required property var modelData
-                width: todoList.width - (todoList.ScrollBar.vertical.visible ? 12 : 0)
-                height: Math.max(68, todoText.implicitHeight + 24)
-                radius: 10
-                color: todoWindow.palette.base
-                border.color: todoWindow.palette.mid
+                width: todoList.width - (todoList.ScrollBar.vertical.visible ? todoList.ScrollBar.vertical.width : 0)
+                height: GX.Theme.rowHeight
+                padding: 0
+                leftPadding: GX.Theme.spaceM
+                rightPadding: GX.Theme.spaceXS
+                cornerRadius: GX.Theme.radiusL
+                fillColor: rowHover.hovered ? GX.Theme.hover(palette) : "transparent"
+                strokeColor: "transparent"
+                HoverHandler { id: rowHover; blocking: false }
                 Accessible.role: Accessible.ListItem
                 Accessible.name: modelData.text + (modelData.done ? "，已完成" : "，未完成")
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.margins: 8
-                    spacing: 8
-                    CheckBox {
+                contentItem: RowLayout {
+                    spacing: GX.Theme.spaceM
+                    GX.CheckBox {
                         objectName: "todoDone_" + todoRow.modelData.id
                         Layout.minimumWidth: implicitWidth
                         checked: todoRow.modelData.done
                         Accessible.name: (todoRow.modelData.done ? "标为未完成：" : "完成：") + todoRow.modelData.text
                         onClicked: todoWindow.store.setTodoDone(todoRow.modelData.id, !todoRow.modelData.done)
                     }
-                    Label {
+                    GX.Label {
                         id: todoText
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         Layout.preferredWidth: 0
                         text: todoRow.modelData.text
                         textFormat: Text.PlainText
-                        wrapMode: Text.Wrap
-                        maximumLineCount: 3
+                        wrapMode: Text.NoWrap
+                        maximumLineCount: 1
                         elide: Text.ElideRight
                         clip: true
                         font.strikeout: todoRow.modelData.done
-                        color: todoRow.modelData.done ? todoWindow.palette.placeholderText : todoWindow.palette.text
+                        color: todoRow.modelData.done ? GX.Theme.muted(todoWindow.palette) : GX.Theme.ink(todoWindow.palette)
                     }
-                    ToolButton {
+                    GX.IconButton {
+                        glyph: "more"
                         Layout.minimumWidth: implicitWidth
-                        text: "更多"
+                        text: qsTr("更多")
                         Accessible.name: "管理待办：" + todoRow.modelData.text
                         onClicked: todoMenu.popup()
-                        Menu {
+                        GX.Menu {
                             id: todoMenu
-                            MenuItem { text: "编辑"; onTriggered: todoWindow.editItem(todoRow.modelData) }
-                            MenuItem {
+                            GX.MenuItem { text: "编辑"; onTriggered: todoWindow.editItem(todoRow.modelData) }
+                            GX.MenuItem {
                                 text: "上移"
                                 enabled: todoWindow.itemPosition(todoRow.modelData.id) > 0
                                 onTriggered: todoWindow.store.moveTodo(todoRow.modelData.id, todoWindow.itemPosition(todoRow.modelData.id) - 1)
                             }
-                            MenuItem {
+                            GX.MenuItem {
                                 text: "下移"
                                 enabled: todoWindow.itemPosition(todoRow.modelData.id) < todoWindow.store.todos.length - 1
                                 onTriggered: todoWindow.store.moveTodo(todoRow.modelData.id, todoWindow.itemPosition(todoRow.modelData.id) + 1)
                             }
-                            MenuSeparator {}
-                            MenuItem { text: "删除"; onTriggered: todoWindow.store.removeTodo(todoRow.modelData.id) }
+                            GX.MenuSeparator {}
+                            GX.MenuItem { text: "删除"; onTriggered: todoWindow.store.removeTodo(todoRow.modelData.id) }
                         }
                     }
                 }
             }
             ColumnLayout {
                 anchors.centerIn: parent
-                width: parent.width - 30
+                width: parent.width - 2 * GX.Theme.spaceL
                 visible: todoList.count === 0
-                spacing: 10
-                Label {
+                spacing: GX.Theme.spaceXS
+                GX.Icon {
+                    Layout.alignment: Qt.AlignHCenter
+                    glyph: todoWindow.store.todos.length ? "search" : "todo"
+                    color: GX.Theme.muted(todoWindow.palette)
+                }
+                GX.Label {
                     Layout.alignment: Qt.AlignHCenter
                     text: !todoWindow.store.todos.length ? qsTr("没有待办")
                           : search.text.length ? qsTr("本次搜索无结果") : qsTr("没有符合条件的待办")
-                    font.bold: true
+                    font.weight: Font.DemiBold
                 }
-                Label {
+                GX.Label {
                     Layout.fillWidth: true
                     text: !todoWindow.store.todos.length ? qsTr("在上方输入内容，按回车添加第一项待办。")
                           : qsTr("清除筛选可查看全部待办。")
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
-                    color: todoWindow.palette.placeholderText
-                    font.pixelSize: 12
+                    color: GX.Theme.muted(todoWindow.palette)
+                    font.pixelSize: GX.Theme.smallSize
                 }
             }
         }
         RowLayout {
             Layout.fillWidth: true
-            Label {
+            GX.Label {
                 Layout.fillWidth: true
                 text: "本地保存 · 不会自动执行"
-                color: todoWindow.palette.placeholderText
-                font.pixelSize: 11
+                color: GX.Theme.muted(todoWindow.palette)
+                font.pixelSize: GX.Theme.captionSize
             }
-            Label {
+            GX.Label {
                 text: qsTr("DSH 未连接")
                 visible: !todoWindow.engineConnected
-                font.pixelSize: 11
+                font.pixelSize: GX.Theme.captionSize
             }
-            Button {
+            GX.Button {
                 objectName: "todoClearCompleted"
+                flat: true
+                font.pixelSize: GX.Theme.smallSize
+                horizontalPadding: GX.Theme.spaceS
                 text: "清理已完成"
                 enabled: todoWindow.store.todos.length > todoWindow.pendingCount
                 onClicked: todoWindow.store.clearCompletedTodos()
             }
         }
-        Label {
+        GX.Label {
             Layout.fillWidth: true
             visible: todoWindow.store.error.length > 0
             text: todoWindow.store.error
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
-            font.pixelSize: 11
+            font.pixelSize: GX.Theme.captionSize
             Accessible.role: Accessible.AlertMessage
         }
     }
 
-    Dialog {
+    GX.Dialog {
         id: newEntry
         title: qsTr("新建待办")
         anchors.centerIn: parent
@@ -291,28 +312,28 @@ ApplicationWindow {
         function submit() {
             if (todoWindow.store.addTodo(entryText.text)) accept()
         }
-        contentItem: TextField {
+        contentItem: GX.TextField {
             id: entryText
             placeholderText: qsTr("要做的事…")
             Accessible.name: qsTr("新待办内容")
             onAccepted: newEntry.submit()
         }
-        footer: DialogButtonBox {
-            Button { text: qsTr("添加待办"); enabled: entryText.text.trim().length > 0; onClicked: newEntry.submit() }
-            Button { text: qsTr("取消"); onClicked: newEntry.reject() }
+        footer: GX.DialogButtonBox {
+            GX.PrimaryButton { text: qsTr("添加待办"); enabled: entryText.text.trim().length > 0; onClicked: newEntry.submit() }
+            GX.Button { text: qsTr("取消"); onClicked: newEntry.reject() }
         }
     }
 
-    Dialog {
+    GX.Dialog {
         id: editDialog
         title: "编辑待办"
         anchors.centerIn: parent
         width: Math.min(440, todoWindow.width - 32)
         modal: true
         onOpened: editText.forceActiveFocus()
-        contentItem: ScrollView {
+        contentItem: GX.ScrollView {
             implicitHeight: 150
-            TextArea {
+            GX.TextArea {
                 id: editText
                 objectName: "todoEditText"
                 wrapMode: TextEdit.Wrap
@@ -320,8 +341,8 @@ ApplicationWindow {
                 Accessible.name: "编辑待办内容"
             }
         }
-        footer: DialogButtonBox {
-            Button {
+        footer: GX.DialogButtonBox {
+            GX.PrimaryButton {
                 text: "保存"
                 enabled: editText.text.trim().length > 0
                 onClicked: {
@@ -329,7 +350,7 @@ ApplicationWindow {
                         editDialog.close()
                 }
             }
-            Button { text: "取消"; onClicked: editDialog.close() }
+            GX.Button { text: "取消"; onClicked: editDialog.close() }
         }
     }
 }
