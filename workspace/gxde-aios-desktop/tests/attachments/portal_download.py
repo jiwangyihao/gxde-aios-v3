@@ -393,13 +393,25 @@ class DownloadCases:
     def button(self, label):
         return self.ui.click_dialog_button(label)
 
+    def dialog_windows(self, title):
+        # QMessageBox exposes the window-manager suffix in its accessible name; QFileDialog may not.
+        query = sp.run(['xdotool', 'search', '--all', '--onlyvisible', '--pid', str(self.ui.main.pid),
+                        '--name', '^' + re.escape(title) + '($| — )'], capture_output=True, text=True, timeout=3)
+        require(query.returncode in (0, 1), 'Cannot query the private X11 window tree')
+        windows = query.stdout.splitlines()
+        require(len(windows) <= 1, 'Ambiguous native dialog: ' + title)
+        return windows
+
     def dialog(self, title):
-        self.ui.find(title)
-        xid = _run('xdotool', 'getwindowfocus')
-        observed = _run('xdotool', 'getwindowname', xid)
-        require(xid != self.ui.xid and int(_run('xdotool', 'getwindowpid', xid)) == self.ui.main.pid
-                and observed.startswith(title), 'Dialog must be a real native window from the shipping process')
-        return {'pid': self.ui.main.pid, 'xid': xid, 'title': observed}
+        def focused():
+            windows = self.dialog_windows(title)
+            return windows[0] if windows and _run('xdotool', 'getwindowfocus') == windows[0] else None
+        xid = self.ui.wait('native dialog ' + title, focused, 6)
+        require(xid != self.ui.xid, 'Expected a transient dialog, not the Portal window')
+        return {'pid': self.ui.main.pid, 'xid': xid, 'title': _run('xdotool', 'getwindowname', xid)}
+
+    def dialog_closed(self, title):
+        self.ui.wait('native dialog closed: ' + title, lambda: not self.dialog_windows(title), 6)
 
     def picker(self, name, destination, state, evidence):
         self.menu(name, '另存为', evidence)
@@ -418,7 +430,7 @@ class DownloadCases:
 
     def accept_picker(self, state, evidence, *, replace=False):
         self.button('Save')
-        self.ui.absent(_SAVE)
+        self.dialog_closed(_SAVE)
         if replace:
             evidence['overwrite'] = {'window': self.dialog(_REPLACE),
                                      'beforeConfirmation': self.quiet(state),
@@ -551,7 +563,7 @@ def exercise(args, root, isolation):
         state, evidence = cases.begin('picker-cancel', 'sample.bin')
         cases.picker('sample.bin', ample / 'cancelled.bin', state, evidence)
         cases.button('Cancel')
-        ui.absent(_SAVE)
+        cases.dialog_closed(_SAVE)
         cases.cancelled(state, evidence)
 
         existing = ample / 'existing.bin'
@@ -562,13 +574,13 @@ def exercise(args, root, isolation):
             cases.picker('sample.bin', existing, state, evidence)
             if choice == 'Cancel':
                 cases.button('Cancel')
-                ui.absent(_SAVE)
+                cases.dialog_closed(_SAVE)
                 cases.cancelled(state, evidence)
             else:
                 cases.accept_picker(state, evidence, replace=True)
                 evidence['overwrite']['choice'] = choice
                 cases.button(choice)
-                ui.absent(_REPLACE)
+                cases.dialog_closed(_REPLACE)
                 if choice == 'No':
                     # No ends this action. The next case independently opens and cancels a new picker.
                     cases.cancelled(state, evidence)
@@ -608,7 +620,7 @@ def exercise(args, root, isolation):
                 result['gaps'].append(tracing_gap)
             evidence['overwrite']['choice'] = 'Yes'
             cases.button('Yes')
-            ui.absent(_REPLACE)
+            cases.dialog_closed(_REPLACE)
             evidence['notice'] = cases.notice('下载失败：', failure=True)
             evidence['sourceReceipt'] = cases.receipt(state, 'large.bin', completed=False)
             if tracing_gap:
