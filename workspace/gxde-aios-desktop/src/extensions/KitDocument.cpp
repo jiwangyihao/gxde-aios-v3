@@ -297,8 +297,8 @@ QVariantMap render(const QJsonObject &view, const QJsonValue &data)
     Parser parser;
     if (QJsonDocument(view).toJson(QJsonDocument::Compact).size() > 32768)
         return {{"root", placeholder("Plugin view exceeds 32 KiB")}, {"issues", QStringList{"view: size limit exceeded"}}};
-    const auto version = view.value("v").toInt(1);
-    if (version != 1 && version != 2)
+    const auto version = view.value("v");
+    if (!version.isUndefined() && version != QJsonValue(1) && version != QJsonValue(2))
         return {{"root", placeholder("Unsupported plugin view version")}, {"issues", QStringList{"view.v: unsupported version"}}};
     const auto resolved = parser.resolve(view, data, "view").toObject();
     if (QJsonDocument(resolved).toJson(QJsonDocument::Compact).size() > 131072)

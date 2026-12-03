@@ -46,6 +46,7 @@ Dialog {
             KitView {
                 Layout.fillWidth: true
                 visible: !!root.host.panel.rendered
+                enabled: !root.host.panelBusy
                 host: root.host
                 packageName: root.host.panel.pkg || ""
                 panelId: root.host.panel.id || ""

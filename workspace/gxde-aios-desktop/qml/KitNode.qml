@@ -127,6 +127,10 @@ Item {
                     enabled: !!modelData.action && !!modelData.action.id && !root.waiting(modelData.action.id)
                     text: root.label(modelData.label)
                     objectName: "kit-action-" + (modelData.action ? modelData.action.id : "invalid")
+                    focusPolicy: Qt.StrongFocus
+                    Accessible.name: text
+                    Keys.onReturnPressed: event => { if (enabled && !event.isAutoRepeat) clicked() }
+                    Keys.onEnterPressed: event => { if (enabled && !event.isAutoRepeat) clicked() }
                     contentItem: Label { text: actionButton.text; textFormat: Text.PlainText; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter }
                     onClicked: root.invoke(modelData.action)
                 }

@@ -47,6 +47,16 @@ Item {
                         onToggled: root.host.setPluginEnabled(pluginRow.modelData.pkg, checked)
                     }
                     Label { Layout.fillWidth: true; text: pluginRow.modelData.pkg + " · " + pluginRow.modelData.state; textFormat: Text.PlainText; wrapMode: Text.Wrap }
+                    Label {
+                        Layout.fillWidth: true
+                        visible: text.length > 0
+                        text: !activation.enabled
+                              ? qsTr("No compatible native UI. Web content and scripts do not run in this window.")
+                              : pluginRow.modelData.unsupportedSurfaces
+                              ? qsTr("Not rendered by this desktop: %1").arg(pluginRow.modelData.unsupportedSurfaces) : ""
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                    }
                     Label { Layout.fillWidth: true; visible: text.length > 0; text: pluginRow.modelData.issuesText || ""; textFormat: Text.PlainText; wrapMode: Text.Wrap }
                 }
             }

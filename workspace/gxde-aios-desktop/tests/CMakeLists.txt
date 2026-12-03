@@ -194,6 +194,15 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     endif()
 endif()
 
+# Opt in with a built stock distribution that provides the Workspace native action.
+set(GXDE_TEST_PLUGIN_ACTION_RUNTIME "" CACHE PATH "DSH runtime for the Workspace native-action test")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GXDE_TEST_PLUGIN_ACTION_RUNTIME)
+    add_test(NAME workspace_plugin_action_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/plugin_action/window.py" --app $<TARGET_FILE:gxde-aios-desktop>
+        --runtime "${GXDE_TEST_PLUGIN_ACTION_RUNTIME}" --artifacts "${CMAKE_BINARY_DIR}/artifacts/workspace-plugin-action")
+    set_tests_properties(workspace_plugin_action_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 220)
+endif()
+
 # Optional real-host check: explicitly select the installed pinned runtime. The
 # normal suite is offline and never requires an account, LLM or Node installation.
 set(GXDE_TEST_DSH_NODE "" CACHE FILEPATH "Node executable compatible with the DSH host")
