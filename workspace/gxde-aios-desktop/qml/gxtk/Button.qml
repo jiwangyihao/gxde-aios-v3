@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
+import QtQuick.Controls.impl as Impl
 
 Basic.Button {
     id: control
@@ -11,8 +12,19 @@ Basic.Button {
     spacing: Theme.spaceS
     icon.width: Theme.iconSize
     icon.height: Theme.iconSize
-    palette.buttonText: enabled ? (checked && !highlighted ? Theme.accent(palette) : Theme.ink(palette)) : Theme.muted(palette)
-    palette.brightText: enabled && highlighted ? Theme.onAccent(palette) : palette.buttonText
+    readonly property color foregroundColor: !enabled ? Theme.muted(palette)
+                                             : highlighted ? Theme.onAccent(palette)
+                                             : checked ? Theme.accent(palette) : Theme.ink(palette)
+    icon.color: foregroundColor
+    contentItem: Impl.IconLabel {
+        spacing: control.spacing
+        mirrored: control.mirrored
+        display: control.display
+        icon: control.icon
+        text: control.text
+        font: control.font
+        color: control.foregroundColor
+    }
     background: Rectangle {
         implicitWidth: Theme.controlHeight
         implicitHeight: Theme.controlHeight

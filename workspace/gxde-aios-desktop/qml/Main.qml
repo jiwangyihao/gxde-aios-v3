@@ -35,7 +35,8 @@ ApplicationWindow {
             root.hide()
         }
     }
-    palette: GX.WindowPalette {
+    GX.WindowPalette {
+        target: root
         night: appearance.effectiveDark
         followingSystem: appearance.scheme === "system"
         systemAccent: root.appPlatform.accent

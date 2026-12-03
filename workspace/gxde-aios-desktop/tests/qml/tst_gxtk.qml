@@ -9,7 +9,7 @@ Controls.Pane {
     id: page
     width: 540; height: 460
     property bool night: false
-    palette: GX.WindowPalette { night: page.night }
+    GX.WindowPalette { target: page; night: page.night }
     background: Rectangle { color: page.palette.window }
     GX.Card {
         id: card
@@ -51,9 +51,12 @@ Controls.Pane {
             option.forceActiveFocus(Qt.TabFocusReason); keyClick(Qt.Key_Space); compare(option.checked, true)
             choice.forceActiveFocus(Qt.TabFocusReason); keyClick(Qt.Key_Down); compare(choice.currentText, "Two")
             toggle.forceActiveFocus(Qt.TabFocusReason); keyClick(Qt.Key_Space); tryCompare(page, "night", true)
-            verify(card.background.color.toString() !== day)
+            tryVerify(() => card.background.color.toString() !== day)
             compare(card.background.color, page.palette.base)
             verify(GX.Theme.luminance(entry.color) > GX.Theme.luminance(entry.background.color))
+            keyClick(Qt.Key_Space); tryCompare(page, "night", false)
+            tryVerify(() => card.background.color.toString() === day)
+            verify(GX.Theme.luminance(entry.color) < GX.Theme.luminance(entry.background.color))
             reset.forceActiveFocus(Qt.TabFocusReason); keyClick(Qt.Key_Space); compare(entry.text, "")
             keyClick(Qt.Key_Backtab)
         }

@@ -2,9 +2,19 @@ import QtQuick
 
 // All roles are local to the receiving window and inherited by its controls and popups.
 Palette {
+    id: colors
+    required property QtObject target
     required property bool night
     property bool followingSystem: false
     property color systemAccent: Theme.defaultAccent(night)
+    // Qt copies a palette when it is assigned. Reapply after the role bindings settle;
+    // windows and controls inheriting target.palette then receive one coherent palette.
+    function applyToTarget() { if (target) target.palette = colors }
+    Component.onCompleted: applyToTarget()
+    onTargetChanged: Qt.callLater(applyToTarget)
+    onNightChanged: Qt.callLater(applyToTarget)
+    onFollowingSystemChanged: Qt.callLater(applyToTarget)
+    onSystemAccentChanged: Qt.callLater(applyToTarget)
     window: Theme.canvas(night)
     alternateBase: Theme.secondary(night)
     base: Theme.paper(night)
