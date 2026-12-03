@@ -19,7 +19,7 @@ ScrollView {
     Component.onCompleted: if (editing) load()
     ColumnLayout {
         width: page.availableWidth; spacing: 8
-        Label { text: qsTr("桌面到 DSH 的连接代理"); font.bold: true; font.pixelSize: 20 }
+        Label { Layout.fillWidth: true; text: qsTr("桌面到 DSH 的连接代理"); font.bold: true; font.pixelSize: 20; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading }
         Label {
             Layout.fillWidth: true; wrapMode: Text.WordWrap
             text: qsTr("代理仅用于绑定的 DSH HTTPS 目标及其实时连接。回环地址始终直连；不会修改系统代理或引擎的对外请求。更换路由后须重新登录。")

@@ -6,8 +6,8 @@ ColumnLayout {
     id: page
     required property var store
     required property var ownerWindow
-    spacing: 12
-    Label { text: qsTr("桌面数据目录"); font.bold: true; font.pixelSize: 20 }
+    spacing: 8
+    Label { Layout.fillWidth: true; text: qsTr("桌面数据目录"); font.bold: true; font.pixelSize: 20; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading }
     Label {
         Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.WrapAnywhere
         text: qsTr("当前目录：%1").arg(page.store.dataDirectory)

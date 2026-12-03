@@ -84,6 +84,7 @@ ApplicationWindow {
         raise(); requestActivate()
     }
     function openSettings(section) {
+        if (!settings.visible) settings.opener = root.activeFocusItem
         settingsTabs.currentIndex = section
         settings.open()
     }
@@ -143,6 +144,8 @@ ApplicationWindow {
     Dialog {
         id: settings; objectName: "settingsDialog"; modal: true; parent: Overlay.overlay
         focus: true
+        property Item opener: null
+        padding: width < 720 ? 12 : 16
         onOpened: {
             root.appKeepalivePreferences.refresh()
             settingsTabs.currentItem.forceActiveFocus(Qt.PopupFocusReason)
@@ -151,22 +154,35 @@ ApplicationWindow {
         width: Math.min(720, root.width - 32); height: Math.min(650, root.height - 48)
         title: qsTr("工作台设置"); standardButtons: Dialog.Close
         contentItem: ColumnLayout {
+            spacing: 12
             TabBar {
                 id: settingsTabs; Layout.fillWidth: true
-                TabButton { text: qsTr("引擎连接") }
-                TabButton { text: qsTr("远程设备") }
-                TabButton { text: qsTr("社区扩展") }
-                TabButton { text: qsTr("模型请求") }
-                TabButton { text: qsTr("数据目录") }
-                TabButton { text: qsTr("连接代理") }
+                function movePage(delta) {
+                    setCurrentIndex((currentIndex + delta + count) % count)
+                    currentItem.forceActiveFocus(Qt.TabFocusReason)
+                }
+                component SettingsTab: TabButton {
+                    // One stop for the tab list; Tab continues into the selected page.
+                    focusPolicy: checked ? Qt.StrongFocus : Qt.ClickFocus
+                    Accessible.name: text
+                    Accessible.selected: checked
+                    Keys.onLeftPressed: TabBar.tabBar.movePage(mirrored ? 1 : -1)
+                    Keys.onRightPressed: TabBar.tabBar.movePage(mirrored ? -1 : 1)
+                }
+                SettingsTab { text: qsTr("引擎连接") }
+                SettingsTab { text: qsTr("远程设备") }
+                SettingsTab { text: qsTr("社区扩展") }
+                SettingsTab { text: qsTr("模型请求") }
+                SettingsTab { text: qsTr("数据目录") }
+                SettingsTab { text: qsTr("连接代理") }
             }
             StackLayout {
                 currentIndex: settingsTabs.currentIndex; Layout.fillWidth: true; Layout.fillHeight: true
                 ScrollView {
                     id: loginPage; clip: true; contentWidth: availableWidth
                     ColumnLayout {
-                        width: loginPage.availableWidth; spacing: 12
-                        Label { text: qsTr("连接到 DSH"); font.pixelSize: 20; font.bold: true }
+                        width: loginPage.availableWidth; spacing: 8
+                        Label { Layout.fillWidth: true; text: qsTr("连接到 DSH"); font.pixelSize: 20; font.bold: true; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading }
                         Label {
                             text: qsTr("启动 dsh web 后，在这里粘贴它输出的完整启动链接。凭据只保存在内存中。")
                             wrapMode: Text.WordWrap; Layout.fillWidth: true
@@ -188,7 +204,7 @@ ApplicationWindow {
                         }
                         Label { text: root.appTransport.statusText; wrapMode: Text.WrapAnywhere; textFormat: Text.PlainText; Layout.fillWidth: true }
                         Label { text: root.appTransport.origin.toString(); textFormat: Text.PlainText; Layout.fillWidth: true; elide: Text.ElideMiddle }
-                        Label { text: qsTr("桌面管理的本机引擎"); font.bold: true }
+                        Label { Layout.topMargin: 8; Layout.fillWidth: true; text: qsTr("桌面管理的本机引擎"); font.bold: true; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading }
                         Label {
                             Layout.fillWidth: true; wrapMode: Text.WordWrap; textFormat: Text.PlainText
                             text: root.appOwnedEngine.statusText
@@ -203,7 +219,7 @@ ApplicationWindow {
                             text: qsTr("粘贴链接只建立连接，不授予进程控制权。重启会中断运行中的工作，不会撤销已完成的工具操作或重发提示。")
                         }
                         MenuSeparator { Layout.fillWidth: true }
-                        Label { text: qsTr("桌面集成"); font.bold: true }
+                        Label { Layout.fillWidth: true; text: qsTr("桌面集成"); font.bold: true; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading }
                         Label {
                             Layout.fillWidth: true; wrapMode: Text.WordWrap; textFormat: Text.PlainText
                             text: root.appApprovalNotices.statusText
@@ -245,7 +261,7 @@ ApplicationWindow {
                             onClicked: root.appPreferenceMigration.choose(root)
                         }
                         Label { text: root.appPlatform.status; textFormat: Text.PlainText; wrapMode: Text.WordWrap; Layout.fillWidth: true }
-                        Label { text: root.appHost.trayAvailable ? qsTr("系统托盘可用") : qsTr("无系统托盘，可用命令行唤醒工作台、传送门和待办窗") }
+                        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: root.appHost.trayAvailable ? qsTr("系统托盘可用") : qsTr("无系统托盘，可用命令行唤醒工作台、传送门和待办窗") }
                     }
                 }
                 RemotePanel { remote: root.appRemote }
@@ -269,7 +285,11 @@ ApplicationWindow {
                 }
             }
         }
-        onClosed: launchUrl.clear()
+        onClosed: {
+            launchUrl.clear()
+            if (opener && opener.visible && opener.enabled) opener.forceActiveFocus(Qt.BacktabFocusReason)
+            opener = null
+        }
     }
     LegacyHistoryDialog {
         id: legacyHistory; objectName: "legacyHistoryDialog"; archive: root.appHistory; ownerWindow: root
