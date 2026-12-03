@@ -11,6 +11,7 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./read-approval": { "types": "./dist/read-approval.d.ts", "default": "./dist/read-approval.js" },
     "./local-child-cancel": { "types": "./dist/local-child-cancel.d.ts", "default": "./dist/local-child-cancel.js" },
     "./package.json": "./package.json",
     "./cordis.patch.yml": "./cordis.patch.yml"
