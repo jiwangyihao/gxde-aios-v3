@@ -258,6 +258,33 @@ public:
     bool ready = false;
 };
 
+// Window data and WM capability live on different XIDs. The reader checks the
+// actual property type and format, not a Qt-side cache or the setter's result.
+class DecorationFixture : public CompositorFixture {
+public:
+    void advertise(const char *protocol = "_DEEPIN_CHAMELEON") {
+        const xcb_atom_t value = intern(protocol);
+        xcb_change_property(connection, XCB_PROP_MODE_REPLACE, root, intern("_NET_SUPPORTED"), XCB_ATOM_ATOM, 32, 1, &value);
+        sync();
+    }
+    void put(xcb_window_t window, const QByteArray &data, xcb_atom_t type = XCB_ATOM_NONE) {
+        const auto key = intern("_XSETTINGS_SETTINGS");
+        xcb_change_property(connection, XCB_PROP_MODE_REPLACE, window, key, type ? type : key,
+                            8, uint32_t(data.size()), data.constData());
+        sync();
+    }
+    QByteArray get(xcb_window_t window, xcb_atom_t type = XCB_ATOM_NONE) {
+        const auto key = intern("_XSETTINGS_SETTINGS");
+        auto *r = xcb_get_property_reply(connection, xcb_get_property(connection, false, window, key,
+                                          XCB_GET_PROPERTY_TYPE_ANY, 0, 32768), nullptr);
+        QByteArray data;
+        if (r && r->type == (type ? type : key) && r->format == 8 && !r->bytes_after)
+            data = QByteArray(static_cast<const char *>(xcb_get_property_value(r)), xcb_get_property_value_length(r));
+        std::free(r);
+        return data;
+    }
+};
+
 class LinuxTest final : public QObject {
     Q_OBJECT
 private Q_SLOTS:
@@ -268,6 +295,115 @@ private Q_SLOTS:
         QCOMPARE(QGuiApplication::platformName(), QStringLiteral("xcb"));
         QVERIFY(QDBusConnection::sessionBus().isConnected());
         qDBusRegisterMetaType<AccentValue>();
+    }
+    void decorationIsWindowLocal() {
+        DecorationFixture x;
+        QVERIFY2(x.ready, "requires a new private X server without a WM");
+        auto effects = createWindowEffects();
+        QWindow main, other;
+        QWindow child(&main);
+        QWindow transient;
+        transient.setTransientParent(&main);
+        QCOMPARE(effects->setDecorationScheme(main, DecorationScheme::Dark).code, Code::Busy);
+        QCOMPARE(effects->setDecorationScheme(main, DecorationScheme::FollowSystem).code, Code::Ok);
+        QVERIFY(!main.handle()); // no premature creation before the caller picks its alpha format
+        QCOMPARE(effects->setDecorationScheme(child, DecorationScheme::Light).code, Code::Invalid);
+        QCOMPARE(effects->setDecorationScheme(transient, DecorationScheme::Dark).code, Code::Invalid);
+        QSurfaceFormat format;
+        format.setAlphaBufferSize(8);
+        main.setFormat(format);
+        main.show(); other.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&main));
+        const auto id = xcb_window_t(main.winId()), peer = xcb_window_t(other.winId());
+        const auto flags = main.flags(); const auto actualFormat = main.format();
+        const auto scheme = QGuiApplication::styleHints()->colorScheme();
+        const auto peerProperty = QByteArray::fromHex("00000000 12000000 00000000");
+        x.put(peer, peerProperty);
+        x.advertise("_DEEPIN_CHAMELEON_THEME"); // the legacy marker is not enough
+        QCOMPARE(effects->setDecorationScheme(main, DecorationScheme::Dark).code, Code::Unsupported);
+        QVERIFY(!x.hasProperty(id, "_XSETTINGS_SETTINGS"));
+        x.advertise();
+        const auto dark = QByteArray::fromHex("00000000 01000000 01000000 01000500 7468656d65000000 01000000 04000000 6461726b");
+        const auto light = QByteArray::fromHex("00000000 02000000 01000000 01000500 7468656d65000000 02000000 05000000 6c69676874000000");
+        QCOMPARE(effects->setDecorationScheme(main, DecorationScheme::Dark).code, Code::Ok);
+        QCOMPARE(x.get(id), dark);
+        QCOMPARE(effects->setDecorationScheme(main, DecorationScheme::Dark).code, Code::Ok);
+        QCOMPARE(x.get(id), dark); // the serial was not advanced by a duplicate request
+        QCOMPARE(effects->setDecorationScheme(main, DecorationScheme::Light).code, Code::Ok);
+        QCOMPARE(x.get(id), light);
+        x.advertise("_DEEPIN_CHAMELEON_THEME"); // WM changed; withdrawal must still work
+        QCOMPARE(effects->setDecorationScheme(main, DecorationScheme::FollowSystem).code, Code::Ok);
+        QVERIFY(!x.hasProperty(id, "_XSETTINGS_SETTINGS"));
+        QCOMPARE(x.get(peer), peerProperty);
+        QVERIFY(!x.hasProperty(x.root, "_XSETTINGS_SETTINGS"));
+        QCOMPARE(QGuiApplication::styleHints()->colorScheme(), scheme);
+        QCOMPARE(main.winId(), WId(id)); QCOMPARE(main.flags(), flags); QCOMPARE(main.format(), actualFormat);
+        QVERIFY(main.isVisible() && !main.flags().testFlag(Qt::FramelessWindowHint));
+    }
+    void decorationPreservesExistingWindowSettings() {
+        DecorationFixture x;
+        QVERIFY(x.ready); x.advertise();
+        auto effects = createWindowEffects();
+        QWindow main; main.create(); const auto id = xcb_window_t(main.winId());
+        const auto radius = QByteArray::fromHex("0000000c") + "windowRadius" + QByteArray::fromHex("00000006 00000012");
+        const auto name = QByteArray::fromHex("01000005 7468656d65000000");
+        const auto old = name + QByteArray::fromHex("00000007 00000008") + "previous";
+        const auto ink = QByteArray::fromHex("02000003 696e6b00 00000006 111122223333ffff");
+        x.put(id, QByteArray::fromHex("01000000 00000007 00000003") + radius + old + ink);
+        const auto changed = name + QByteArray::fromHex("00000008 00000004") + "dark";
+        QCOMPARE(effects->setDecorationScheme(main, DecorationScheme::Dark).code, Code::Ok);
+        QCOMPARE(x.get(id), QByteArray::fromHex("01000000 00000008 00000003") + radius + changed + ink);
+        // A second XSettings producer changes the color *after* we set the theme.
+        const auto newInk = QByteArray::fromHex("02000003 696e6b00 00000009 777788889999ffff");
+        x.put(id, QByteArray::fromHex("01000000 00000009 00000003") + radius + changed + newInk);
+        QCOMPARE(effects->setDecorationScheme(main, DecorationScheme::FollowSystem).code, Code::Ok);
+        const auto restored = name + QByteArray::fromHex("0000000a 00000008") + "previous";
+        QCOMPARE(x.get(id), QByteArray::fromHex("01000000 0000000a 00000003") + radius + restored + newInk);
+        // A preexisting document without a theme must not disappear on withdrawal.
+        x.put(id, QByteArray::fromHex("01000000 0000000b 00000001") + radius);
+        QCOMPARE(effects->setDecorationScheme(main, DecorationScheme::Light).code, Code::Ok);
+        QCOMPARE(effects->setDecorationScheme(main, DecorationScheme::FollowSystem).code, Code::Ok);
+        QCOMPARE(x.get(id), QByteArray::fromHex("01000000 0000000d 00000001") + radius);
+    }
+    void decorationReleasesOnlyItsOwnOverride() {
+        DecorationFixture x;
+        QVERIFY(x.ready); x.advertise();
+        auto effects = createWindowEffects(); QWindow main; main.create();
+        const auto id = xcb_window_t(main.winId());
+        const auto foreign = QByteArray::fromHex("00000000 09000000 01000000 01000500 7468656d65000000 09000000 05000000 6c69676874000000");
+        QCOMPARE(effects->setDecorationScheme(main, DecorationScheme::Dark).code, Code::Ok);
+        x.put(id, foreign);
+        QCOMPARE(effects->setDecorationScheme(main, DecorationScheme::FollowSystem).code, Code::Busy);
+        QCOMPARE(x.get(id), foreign);
+        QCOMPARE(effects->setDecorationScheme(main, DecorationScheme::Light).code, Code::Ok);
+        QCOMPARE(effects->setDecorationScheme(main, DecorationScheme::FollowSystem).code, Code::Ok);
+        QCOMPARE(x.get(id), foreign); // matching foreign value was not adopted
+        QCOMPARE(effects->setDecorationScheme(main, DecorationScheme::Dark).code, Code::Ok);
+        main.destroy();
+        QCOMPARE(effects->setDecorationScheme(main, DecorationScheme::Dark).code, Code::Busy);
+        main.create();
+        const auto next = xcb_window_t(main.winId());
+        QCOMPARE(effects->setDecorationScheme(main, DecorationScheme::Dark).code, Code::Ok);
+        QCOMPARE(effects->setDecorationScheme(main, DecorationScheme::FollowSystem).code, Code::Ok);
+        QVERIFY(!x.hasProperty(next, "_XSETTINGS_SETTINGS")); // no saved theme from the destroyed surface
+    }
+    void decorationRefusesUnsafeWindowData() {
+        DecorationFixture x;
+        QVERIFY(x.ready); x.advertise();
+        auto effects = createWindowEffects(); QWindow main; main.create(); const auto id = xcb_window_t(main.winId());
+        for (const auto &broken : {QByteArray("short"), QByteArray(65537, 'x'),
+                 QByteArray::fromHex("00000000 01000000 01000000 01000500 7468656d65000000 01000000 ffffffff")}) {
+            x.put(id, broken);
+            QCOMPARE(effects->setDecorationScheme(main, DecorationScheme::Light).code, Code::Busy);
+            QCOMPARE(x.get(id), broken);
+        }
+        x.put(id, "other protocol", XCB_ATOM_STRING);
+        QCOMPARE(effects->setDecorationScheme(main, DecorationScheme::Dark).code, Code::Busy);
+        QCOMPARE(x.get(id, XCB_ATOM_STRING), QByteArray("other protocol"));
+        QCOMPARE(effects->setDecorationScheme(main, static_cast<DecorationScheme>(99)).code, Code::Invalid);
+        Status offThread;
+        std::thread t([&] { offThread = effects->setDecorationScheme(main, DecorationScheme::Light); });
+        t.join(); QCOMPARE(offThread.code, Code::Invalid);
     }
     void fallbackTracksApplicationPalette()
     {
