@@ -1,4 +1,6 @@
 - insert:
+    - id: computer-use
+      name: '@deepseek-ai/dsh-computer-use'
     - id: gxde-computer-use-linux
       name: gxde-dsh-computer-use
       config: {}

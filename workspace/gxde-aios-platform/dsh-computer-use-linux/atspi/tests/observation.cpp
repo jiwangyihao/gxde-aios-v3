@@ -36,18 +36,24 @@ int runFixture(QApplication &app) {
     QPointer<QDialog> window = new QDialog;
     window->setWindowTitle(title); window->setAttribute(Qt::WA_DeleteOnClose);
     auto *layout = new QVBoxLayout(window);
-    auto *label = new QLabel(before); layout->addWidget(label); layout->addWidget(new QPushButton(buttonName));
+    int clicks = 0, siblingClicks = 0;
+    auto *label = new QLabel(before); layout->addWidget(label);
+    auto *button = new QPushButton(buttonName); layout->addWidget(button);
+    QObject::connect(button, &QPushButton::clicked, &app, [&]{ ++clicks; });
     QDialog other; other.setWindowTitle(sibling); QVBoxLayout otherLayout(&other); otherLayout.addWidget(new QLabel(outside));
+    auto *siblingButton = new QPushButton(buttonName); otherLayout.addWidget(siblingButton);
+    QObject::connect(siblingButton, &QPushButton::clicked, &app, [&]{ ++siblingClicks; });
     window->show(); other.show();
     const auto say = [](const char *line){std::puts(line); std::fflush(stdout);};
     QObject::connect(window,&QObject::destroyed,&app,[say]{say("closed");});
-    // Test-only lifecycle pipe. The fixture changes its own label; it never receives an input event.
+    // This pipe reads application receipts; only a real button activation increments a counter.
     QSocketNotifier lifecycle(STDIN_FILENO,QSocketNotifier::Read);
     QObject::connect(&lifecycle,&QSocketNotifier::activated,&app,[&]{
         char cmd;
         if (::read(STDIN_FILENO,&cmd,1)!=1) { app.quit(); return; }
         if (cmd=='u' && window) { QTimer::singleShot(0,label,[=]{label->setText(after); say("updated");}); }
         else if (cmd=='c' && window) window->close();
+        else if (cmd=='r') { std::printf("%d %d\n",clicks,siblingClicks); std::fflush(stdout); }
         else app.exit(2);
     });
     say("ready"); return app.exec();
