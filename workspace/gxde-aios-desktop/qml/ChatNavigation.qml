@@ -3,8 +3,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQml.Models
 import Gxde.Native 1.0
+import GxdeKit 1.0 as GX
 
-Frame {
+GX.Frame {
     id: root
     required property var engine
     required property var extensions
@@ -14,6 +15,7 @@ Frame {
     property bool showArchived: false
     readonly property string workspaceFilter: engine.selectedWorkspaceId
     property var dropReceiver: null
+    property Item actionOpener: null
     property var activeDrop: null
     readonly property bool blankDropAllowed: !!dropReceiver && engine.connected
                                              && !workspaceFilter && !search.text.trim().length && !showArchived
@@ -22,11 +24,43 @@ Frame {
     signal renameRequested(string sessionId, string title)
     signal deleteRequested(var sessionIds)
     signal workspaceRequested(string action, string workspaceId, string title)
-    padding: 10
+    signal portalRequested()
+    signal todoRequested()
+    padding: GX.Theme.spaceM
     background: Rectangle {
-        color: root.palette.alternateBase
+        color: GX.Theme.subtle(root.palette)
         opacity: root.materialActive ? 0.84 : 1
-        border.color: root.palette.mid
+        Rectangle {
+            anchors { top: parent.top; bottom: parent.bottom; right: root.mirrored ? undefined : parent.right; left: root.mirrored ? parent.left : undefined }
+            width: 1
+            color: GX.Theme.line(root.palette)
+        }
+    }
+
+    function focusSearch() { search.forceActiveFocus(Qt.BacktabFocusReason) }
+    function restoreMenuFocus(opener) {
+        if (opener && opener.visible && opener.enabled) opener.forceActiveFocus(Qt.BacktabFocusReason)
+        else focusSearch()
+    }
+    function afterMenu(menu, callback) {
+        menu.launchingAction = true
+        menu.close()
+        Qt.callLater(callback)
+    }
+    component SidebarAction: GX.Button {
+        id: actionControl
+        property string glyph
+        flat: true
+        Accessible.name: text
+        contentItem: RowLayout {
+            spacing: GX.Theme.spaceM
+            GX.Icon { glyph: actionControl.glyph; color: actionControl.enabled ? GX.Theme.ink(actionControl.palette) : GX.Theme.muted(actionControl.palette) }
+            GX.Label {
+                Layout.fillWidth: true
+                text: actionControl.text; textFormat: Text.PlainText; elide: Text.ElideRight
+                color: actionControl.enabled ? GX.Theme.ink(actionControl.palette) : GX.Theme.muted(actionControl.palette)
+            }
+        }
     }
 
     function workspaceTitle(id) {
@@ -133,37 +167,39 @@ Frame {
 
     ColumnLayout {
         anchors.fill: parent
-        spacing: 8
-        RowLayout {
+        spacing: GX.Theme.spaceM
+        GX.Label {
             Layout.fillWidth: true
-            Label { Layout.fillWidth: true; text: qsTr("会话"); font.bold: true; font.pixelSize: 18 }
-            ToolButton {
-                text: root.multiSelect ? qsTr("完成") : qsTr("多选")
-                onClicked: {
-                    root.multiSelect = !root.multiSelect
-                    if (!root.multiSelect)
-                        root.selectedIds = []
-                }
-            }
-            ToolButton {
-                text: "+"
-                enabled: root.engine.connected
-                Accessible.name: qsTr("新建会话")
-                onClicked: root.newSessionRequested()
-            }
+            Layout.margins: GX.Theme.spaceS
+            text: "GXDE AIOS"
+            font.pixelSize: GX.Theme.titleSize
+            font.bold: true
+            color: GX.Theme.ink(root.palette)
+            Accessible.role: Accessible.Heading
         }
-        TextField {
+        SidebarAction {
+            id: newSessionButton
+            objectName: "newSessionSidebarButton"
+            Layout.fillWidth: true
+            glyph: "add"
+            text: qsTr("新建会话")
+            enabled: root.engine.connected
+            onClicked: { root.actionOpener = newSessionButton; root.newSessionRequested() }
+        }
+        GX.TextField {
             id: search
             objectName: "sessionSearch"
             Layout.fillWidth: true
             placeholderText: qsTr("搜索会话或工作目录")
+            Accessible.name: placeholderText
             selectByMouse: true
             onTextChanged: { root.invalidateDrop(); groupedSessions.invalidate() }
         }
         RowLayout {
             Layout.fillWidth: true
-            ComboBox {
+            GX.ComboBox {
                 id: workspaceSelector
+                objectName: "workspaceFilter"
                 Layout.fillWidth: true
                 model: [{workspaceId: "", title: qsTr("所有工作区")}].concat(root.engine.workspaces)
                 textRole: "title"
@@ -175,7 +211,7 @@ Frame {
                     }
                     return 0
                 }
-                contentItem: Label {
+                contentItem: GX.Label {
                     text: workspaceSelector.displayText
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
@@ -183,44 +219,86 @@ Frame {
                     leftPadding: 6
                     rightPadding: 22
                 }
-                delegate: ItemDelegate {
+                delegate: GX.ItemDelegate {
+                    id: workspaceOption
                     required property var modelData
-                    width: workspaceSelector.width
-                    Accessible.name: qsTr("筛选工作区：%1").arg(modelData.title || modelData.path || modelData.workspaceId)
-                    contentItem: Label {
-                        text: modelData.title || modelData.path || modelData.workspaceId
+                    required property int index
+                    width: ListView.view.width
+                    palette: workspaceSelector.palette
+                    font: workspaceSelector.font
+                    spacing: GX.Theme.spaceM
+                    text: modelData.title || modelData.path || modelData.workspaceId
+                    highlighted: workspaceSelector.highlightedIndex === index
+                    hoverEnabled: workspaceSelector.hoverEnabled
+                    Accessible.name: qsTr("筛选工作区：%1").arg(text)
+                    Accessible.selected: workspaceSelector.currentIndex === index
+                    indicator: GX.Icon {
+                        implicitWidth: GX.Theme.spaceXL
+                        implicitHeight: GX.Theme.spaceXL
+                        x: workspaceOption.mirrored ? workspaceOption.width - width - workspaceOption.rightPadding : workspaceOption.leftPadding
+                        y: workspaceOption.topPadding + (workspaceOption.availableHeight - height) / 2
+                        glyph: "check"
+                        color: GX.Theme.accent(workspaceOption.palette)
+                        visible: workspaceSelector.currentIndex === workspaceOption.index
+                        Accessible.ignored: true
+                    }
+                    contentItem: GX.Label {
+                        text: workspaceOption.text
+                        font: workspaceOption.font
+                        leftPadding: !workspaceOption.mirrored ? workspaceOption.indicator.width + workspaceOption.spacing : 0
+                        rightPadding: workspaceOption.mirrored ? workspaceOption.indicator.width + workspaceOption.spacing : 0
+                        horizontalAlignment: workspaceOption.mirrored ? Text.AlignRight : Text.AlignLeft
+                        verticalAlignment: Text.AlignVCenter
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
+                        LayoutMirroring.enabled: false
+                        Accessible.ignored: true
                     }
                 }
                 onActivated: index => root.engine.selectedWorkspaceId = model[index].workspaceId
                 Accessible.name: qsTr("工作区筛选")
             }
-            ToolButton {
-                text: "…"
-                Accessible.name: qsTr("工作区操作")
-                onClicked: workspaceMenu.popup()
-                Menu {
+            GX.IconButton {
+                id: workspaceActions
+                objectName: "workspaceActionsButton"
+                glyph: "more"
+                text: qsTr("工作区操作")
+                onClicked: { root.actionOpener = workspaceActions; workspaceMenu.popup(workspaceActions, 0, height) }
+                Keys.onDownPressed: clicked()
+                GX.Menu {
                     id: workspaceMenu
-                    MenuItem {
+                    objectName: "workspaceActionsMenu"
+                    property bool launchingAction: false
+                    onAboutToShow: launchingAction = false
+                    onClosed: if (!launchingAction) root.restoreMenuFocus(workspaceActions)
+                    GX.MenuItem {
+                        objectName: "createWorkspaceAction"
                         text: qsTr("新建工作区…")
                         enabled: root.engine.connected
-                        onTriggered: root.workspaceRequested("create", "", "")
+                        onTriggered: root.afterMenu(workspaceMenu, () => root.workspaceRequested("create", "", ""))
                     }
-                    MenuItem {
+                    GX.MenuItem {
+                        objectName: "renameWorkspaceAction"
                         text: qsTr("重命名工作区…")
                         enabled: root.engine.connected && root.engine.selectedWorkspaceId.length > 0
-                        onTriggered: root.workspaceRequested("rename", root.engine.selectedWorkspaceId,
-                                                               root.workspaceTitle(root.engine.selectedWorkspaceId))
+                        onTriggered: {
+                            const id = root.engine.selectedWorkspaceId
+                            const title = root.workspaceTitle(id)
+                            root.afterMenu(workspaceMenu, () => root.workspaceRequested("rename", id, title))
+                        }
                     }
-                    MenuItem {
+                    GX.MenuItem {
+                        objectName: "deleteWorkspaceAction"
                         text: qsTr("删除工作区…")
                         enabled: root.engine.connected && root.engine.selectedWorkspaceId.length > 0
-                        onTriggered: root.workspaceRequested("delete", root.engine.selectedWorkspaceId,
-                                                               root.workspaceTitle(root.engine.selectedWorkspaceId))
+                        onTriggered: {
+                            const id = root.engine.selectedWorkspaceId
+                            const title = root.workspaceTitle(id)
+                            root.afterMenu(workspaceMenu, () => root.workspaceRequested("delete", id, title))
+                        }
                     }
-                    MenuSeparator {}
-                    MenuItem {
+                    GX.MenuSeparator {}
+                    GX.MenuItem {
                         text: qsTr("显示已归档会话")
                         checkable: true
                         checked: root.showArchived
@@ -230,18 +308,33 @@ Frame {
             }
         }
         RowLayout {
+            Layout.fillWidth: true
+            GX.Label { Layout.fillWidth: true; text: qsTr("会话"); font.bold: true; color: GX.Theme.muted(root.palette); Accessible.role: Accessible.Heading }
+            GX.Button {
+                objectName: "selectChatSessions"
+                flat: true
+                text: root.multiSelect ? qsTr("完成") : qsTr("多选")
+                onClicked: {
+                    root.multiSelect = !root.multiSelect
+                    if (!root.multiSelect) root.selectedIds = []
+                }
+            }
+        }
+        RowLayout {
             visible: root.multiSelect
             Layout.fillWidth: true
-            Label { Layout.fillWidth: true; text: qsTr("已选择 %1 项").arg(root.selectedIds.length) }
-            ToolButton {
+            GX.Label { Layout.fillWidth: true; text: qsTr("已选择 %1 项").arg(root.selectedIds.length) }
+            GX.Button {
                 text: qsTr("清除")
                 enabled: root.selectedIds.length > 0
                 onClicked: root.selectedIds = []
             }
-            Button {
+            GX.Button {
+                id: deleteSelected
+                objectName: "deleteSelectedSessions"
                 text: qsTr("删除")
                 enabled: root.engine.connected && root.selectedIds.length > 0
-                onClicked: root.deleteRequested(root.selectedIds.slice())
+                onClicked: { root.actionOpener = deleteSelected; root.deleteRequested(root.selectedIds.slice()) }
             }
         }
         ListView {
@@ -251,8 +344,8 @@ Frame {
             Layout.fillHeight: true
             clip: true
             model: groupedSessions
-            spacing: 3
-            ScrollBar.vertical: ScrollBar {}
+            spacing: 2
+            ScrollBar.vertical: GX.ScrollBar {}
             onCountChanged: root.invalidateDrop()
             onContentYChanged: root.invalidateDrop()
             Item {
@@ -280,18 +373,18 @@ Frame {
             }
             section.property: "workspaceId"
             section.criteria: ViewSection.FullString
-            section.delegate: Label {
+            section.delegate: GX.Label {
                 required property string section
                 width: sessionList.width
-                topPadding: 12
-                bottomPadding: 6
+                topPadding: GX.Theme.spaceL
+                bottomPadding: GX.Theme.spaceS
                 text: root.workspaceTitle(section)
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 font.bold: true
-                opacity: 0.65
+                color: GX.Theme.muted(root.palette)
             }
-            delegate: ItemDelegate {
+            delegate: GX.ItemDelegate {
                 id: row
                 required property string sessionId
                 required property string title
@@ -301,12 +394,16 @@ Frame {
                 required property string status
                 required property var session
                 width: sessionList.width
+                implicitHeight: Math.max(GX.Theme.rowHeight, contentItem.implicitHeight + topPadding + bottomPadding)
+                topPadding: GX.Theme.spaceXS; bottomPadding: GX.Theme.spaceXS
+                leftPadding: GX.Theme.spaceL; rightPadding: GX.Theme.spaceXS
                 highlighted: root.engine.selectedSessionId === sessionId
+                Accessible.selected: highlighted
                 Accessible.name: qsTr("打开会话：%1").arg(title || sessionId)
                 Accessible.description: cwd + " · " + sessionId
                 contentItem: RowLayout {
                     spacing: 6
-                    CheckBox {
+                    GX.CheckBox {
                         visible: root.multiSelect
                         checked: root.selectedIds.indexOf(row.sessionId) >= 0
                         Accessible.name: qsTr("选择会话 %1").arg(row.title)
@@ -314,29 +411,41 @@ Frame {
                     }
                     ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: 3
-                        Label {
+                        spacing: 2
+                        GX.Label {
                             Layout.fillWidth: true
                             text: row.title || qsTr("未命名会话")
                             textFormat: Text.PlainText
                             elide: Text.ElideRight
-                            font.bold: row.unread
+                            font.bold: row.unread || row.highlighted
+                            color: row.highlighted ? GX.Theme.accent(row.palette) : GX.Theme.ink(row.palette)
                         }
-                        Label {
+                        GX.Label {
                             Layout.fillWidth: true
                             text: row.running ? qsTr("正在运行…") : row.cwd || row.status
                             textFormat: Text.PlainText
                             elide: Text.ElideMiddle
-                            opacity: 0.65
-                            font.pixelSize: 11
+                            color: GX.Theme.muted(row.palette)
+                            font.pixelSize: GX.Theme.captionSize
                         }
                     }
-                    ToolButton {
+                    GX.IconButton {
+                        id: rowActions
+                        objectName: "sessionActions_" + row.sessionId
                         visible: !root.multiSelect
-                        text: "…"
-                        Accessible.name: qsTr("会话操作")
-                        onClicked: rowMenu.popup()
+                        glyph: "more"
+                        text: qsTr("会话操作")
+                        Accessible.description: row.title || row.sessionId
+                        onClicked: { root.actionOpener = rowActions; rowMenu.popup(rowActions, 0, height) }
+                        Keys.onDownPressed: clicked()
                     }
+                }
+                Rectangle {
+                    visible: row.highlighted
+                    anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                    width: 3; height: parent.height - GX.Theme.spaceXL
+                    radius: 1.5
+                    color: GX.Theme.accent(row.palette)
                 }
                 onClicked: {
                     if (root.multiSelect)
@@ -344,34 +453,37 @@ Frame {
                     else
                         root.engine.selectSession(sessionId)
                 }
-                Menu {
+                GX.Menu {
                     id: rowMenu
-                    MenuItem {
+                    property bool launchingAction: false
+                    onAboutToShow: launchingAction = false
+                    onClosed: if (!launchingAction) root.restoreMenuFocus(rowActions)
+                    GX.MenuItem {
                         text: qsTr("重命名…")
                         enabled: root.engine.connected
-                        onTriggered: root.renameRequested(row.sessionId, row.title)
+                        onTriggered: root.afterMenu(rowMenu, () => root.renameRequested(row.sessionId, row.title))
                     }
-                    MenuItem {
+                    GX.MenuItem {
                         text: qsTr("创建分支")
                         enabled: root.engine.connected
                         onTriggered: root.engine.forkSession(row.sessionId, -1)
                     }
-                    MenuItem {
+                    GX.MenuItem {
                         text: qsTr("删除…")
                         enabled: root.engine.connected
-                        onTriggered: root.deleteRequested([row.sessionId])
+                        onTriggered: root.afterMenu(rowMenu, () => root.deleteRequested([row.sessionId]))
                     }
                 }
             }
-            Label {
+            GX.Label {
                 anchors.centerIn: parent
                 width: parent.width - 16
                 visible: sessionList.count === 0
                 text: search.text.length ? qsTr("没有匹配的会话")
-                      : root.engine.connected ? qsTr("还没有会话\n点击 + 开始") : qsTr("连接主机后查看会话")
+                      : root.engine.connected ? qsTr("还没有会话\n选择“新建会话”开始") : qsTr("连接主机后查看会话")
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
-                opacity: 0.6
+                color: GX.Theme.muted(root.palette)
             }
         }
         ExtensionSlot {
@@ -379,6 +491,24 @@ Frame {
             host: root.extensions
             slotName: "sidebar"
             sessionId: root.engine.selectedSessionId
+        }
+        GX.MenuSeparator { Layout.fillWidth: true }
+        GX.Label { text: qsTr("桌面工具"); color: GX.Theme.muted(root.palette); font.pixelSize: GX.Theme.smallSize; Accessible.role: Accessible.Heading }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: GX.Theme.spaceXS
+            SidebarAction {
+                objectName: "portalSidebarButton"
+                Layout.fillWidth: true
+                glyph: "portal"; text: qsTr("传送门")
+                onClicked: root.portalRequested()
+            }
+            SidebarAction {
+                objectName: "todoSidebarButton"
+                Layout.fillWidth: true
+                glyph: "todo"; text: qsTr("待办")
+                onClicked: root.todoRequested()
+            }
         }
     }
 }

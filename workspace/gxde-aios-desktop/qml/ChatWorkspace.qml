@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import GxdeKit 1.0 as GX
 import "ChatColors.js" as Colors
 
 Control {
@@ -8,6 +9,9 @@ Control {
     required property var engine
     required property var extensions
     signal settingsRequested()
+    signal desktopMenuRequested(var anchor)
+    signal portalRequested()
+    signal todoRequested()
     readonly property var session: engine.selectedSession
     property var draftStates: Object.create(null)
     property var currentDraft: scratchDraft
@@ -184,7 +188,15 @@ Control {
         dropMessage = ""
         return true
     }
-    function openAction(action, values) {
+    function focusDesktopMenu() { desktopMenuButton.forceActiveFocus(Qt.BacktabFocusReason) }
+    function restoreActionFocus(opener) {
+        if (opener && opener.visible && opener.enabled) opener.forceActiveFocus(Qt.BacktabFocusReason)
+        else if (navigation.visible) navigation.focusSearch()
+        else focusDesktopMenu()
+    }
+    function openAction(action, values, opener) {
+        actionDialog.opener = opener || root.Window.window.activeFocusItem
+        actionDialog.completedDestructive = false
         actionDialog.action = action
         actionDialog.values = values || ({})
         primaryField.text = actionDialog.values.title || ""
@@ -195,6 +207,7 @@ Control {
     function performAction() {
         if (!actionDialog.canConfirm)
             return
+        actionDialog.completedDestructive = actionDialog.destructive
         const value = actionDialog.values
         switch (actionDialog.action) {
         case "newSession": engine.createSession(value.workspaceId || "", pathField.text.trim()); break
@@ -254,7 +267,7 @@ Control {
             id: navigation
             objectName: "chatNavigation"
             Layout.preferredWidth: Math.min(280, root.width * 0.4)
-            Layout.minimumWidth: 210
+            Layout.minimumWidth: 230
             Layout.fillHeight: true
             visible: root.navigationVisible
             engine: root.engine
@@ -262,26 +275,31 @@ Control {
             materialActive: root.materialActive
             dropReceiver: (target, items) => root.receiveDrop(target, items)
             onDropRejected: reason => root.dropMessage = reason
-            onNewSessionRequested: root.openAction("newSession", {workspaceId: root.engine.selectedWorkspaceId})
-            onRenameRequested: (sessionId, title) => root.openAction("renameSession", {sessionId: sessionId, title: title})
-            onDeleteRequested: sessionIds => root.openAction("deleteSessions", {sessionIds: sessionIds})
+            onNewSessionRequested: root.openAction("newSession", {workspaceId: root.engine.selectedWorkspaceId}, navigation.actionOpener)
+            onRenameRequested: (sessionId, title) => root.openAction("renameSession", {sessionId: sessionId, title: title}, navigation.actionOpener)
+            onDeleteRequested: sessionIds => root.openAction("deleteSessions", {sessionIds: sessionIds}, navigation.actionOpener)
             onWorkspaceRequested: (action, workspaceId, title) => {
                 root.openAction(action === "create" ? "newWorkspace" : action === "rename" ? "renameWorkspace" : "deleteWorkspace",
-                                {workspaceId: workspaceId, title: title})
+                                {workspaceId: workspaceId, title: title}, navigation.actionOpener)
             }
+            onPortalRequested: root.portalRequested()
+            onTodoRequested: root.todoRequested()
         }
         Item {
             id: pageArea
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.margins: root.width < 600 ? 8 : 16
+            Layout.margins: root.width < 600 ? GX.Theme.spaceM : GX.Theme.spaceXL
             ColumnLayout {
-                anchors { left: parent.left; right: parent.right; top: parent.top; bottom: composerSeat.top; bottomMargin: 10 }
-                spacing: 10
+                anchors { left: parent.left; right: parent.right; top: parent.top; bottom: composerSeat.top; bottomMargin: GX.Theme.spaceL }
+                spacing: GX.Theme.spaceL
                 RowLayout {
                     Layout.fillWidth: true
-                    ToolButton {
+                    GX.IconButton {
+                        objectName: "toggleChatNavigation"
+                        glyph: "sidebar"
                         text: root.navigationVisible ? qsTr("收起会话") : qsTr("会话列表")
+                        Accessible.description: qsTr("展开或收起会话侧栏；传送门和待办也可从桌面菜单打开。")
                         onClicked: root.navigationVisible = !root.navigationVisible
                     }
                     ColumnLayout {
@@ -289,35 +307,57 @@ Control {
                         spacing: 2
                         opacity: root.pageProgress
                         transform: Translate { y: 8 * (1 - root.pageProgress) }
-                        Label {
+                        GX.Label {
                             Layout.fillWidth: true
                             text: root.session ? root.session.title || qsTr("未命名会话") : qsTr("Chat / Code 工作区")
                             Accessible.name: root.session ? qsTr("当前会话：%1").arg(root.session.title || root.session.sessionId) : text
                             textFormat: Text.PlainText
                             elide: Text.ElideRight
-                            font.pixelSize: 18
+                            font.pixelSize: GX.Theme.titleSize
                             font.bold: true
                         }
-                        Label {
+                        GX.Label {
                             Layout.fillWidth: true
                             visible: !!root.session && root.session.cwd.length > 0
                             text: root.session ? root.session.cwd : ""
                             textFormat: Text.PlainText
                             elide: Text.ElideMiddle
-                            opacity: 0.65
+                            color: GX.Theme.muted(root.palette)
                             Accessible.name: qsTr("主机工作目录")
                         }
                     }
-                    Label {
-                        text: root.engine.connected ? qsTr("已连接") : qsTr("未连接")
-                        opacity: 0.75
+                    GX.Button {
+                        objectName: "connectionButton"
+                        text: root.engine.connected ? qsTranslate("Main", "DSH 已连接") : qsTranslate("Main", "连接 DSH")
+                        Accessible.name: text
+                        Accessible.description: qsTr("打开引擎连接设置；可连接启动链接或管理桌面启动的本机引擎。")
+                        highlighted: !root.engine.connected
+                        flat: root.engine.connected
+                        onClicked: root.settingsRequested()
                     }
-                    ToolButton {
-                        text: qsTr("新建")
+                    GX.Button {
+                        objectName: "newSessionWorkspaceButton"
+                        visible: !root.navigationVisible
+                        text: qsTr("新建会话")
                         enabled: root.engine.connected
                         onClicked: root.openAction("newSession", {workspaceId: root.engine.selectedWorkspaceId})
                     }
-                    ToolButton { text: qsTr("设置"); onClicked: root.settingsRequested() }
+                    GX.Button {
+                        id: desktopMenuButton
+                        objectName: "desktopMenuButton"
+                        text: qsTr("桌面菜单")
+                        flat: true
+                        Accessible.name: text
+                        Accessible.description: qsTr("设置、远控、扩展、旧版聊天归档、传送门、待办、外观和关于。按空格或向下键打开。")
+                        onClicked: root.desktopMenuRequested(desktopMenuButton)
+                        Keys.onDownPressed: root.desktopMenuRequested(desktopMenuButton)
+                    }
+                }
+                ExtensionSlot {
+                    Layout.fillWidth: true
+                    host: root.extensions
+                    slotName: "topbar"
+                    sessionId: root.engine.selectedSessionId
                 }
                 ChatSessionInfo {
                     Layout.fillWidth: true
@@ -325,37 +365,43 @@ Control {
                     account: root.engine.account
                     onAccountingRequested: accounting.open()
                 }
-                Frame {
+                GX.Card {
                     Layout.fillWidth: true
                     visible: !root.engine.connected || root.connectionError.length > 0
-                    padding: 10
+                    padding: GX.Theme.spaceL
                     RowLayout {
                         anchors.fill: parent
-                        Label {
+                        GX.Label {
                             Layout.fillWidth: true
                             text: root.connectionError || qsTr("连接主机后即可发送消息。现有草稿和附件不会自动发送。")
                             textFormat: Text.PlainText
                             wrapMode: Text.Wrap
                         }
-                        Button { text: qsTr("刷新连接"); onClicked: root.engine.refresh() }
-                        ToolButton {
+                        GX.IconButton {
+                            objectName: "refreshChatConnection"
+                            glyph: "refresh"
+                            text: qsTr("刷新连接")
+                            onClicked: root.engine.refresh()
+                        }
+                        GX.IconButton {
+                            objectName: "dismissConnectionError"
                             visible: root.connectionError.length > 0
-                            text: "×"
-                            Accessible.name: qsTr("关闭错误提示")
+                            glyph: "close"
+                            text: qsTr("关闭错误提示")
                             onClicked: root.dismissedConnectionError = root.engine.error
                         }
                     }
                 }
-                Frame {
+                GX.Card {
                     objectName: "approvalNotificationNotice"
                     Layout.fillWidth: true
                     visible: root.notificationMessage.length > 0
                     implicitHeight: notificationContent.implicitHeight + topPadding + bottomPadding
-                    padding: 10
+                    padding: GX.Theme.spaceL
                     RowLayout {
                         id: notificationContent
                         anchors.fill: parent
-                        Label {
+                        GX.Label {
                             id: notificationNotice
                             objectName: "approvalNotificationMessage"
                             Layout.fillWidth: true
@@ -368,22 +414,22 @@ Control {
                                     event.accepted = true
                             }
                         }
-                        ToolButton {
-                            text: "×"
-                            Accessible.name: qsTr("关闭通知提示")
+                        GX.IconButton {
+                            glyph: "close"
+                            text: qsTr("关闭通知提示")
                             onClicked: root.notificationMessage = ""
                         }
                     }
                 }
-                Frame {
+                GX.Card {
                     Layout.fillWidth: true
                     visible: root.dropMessage.length > 0 || root.pendingDrops.length > 0
                     implicitHeight: dropContent.implicitHeight + topPadding + bottomPadding
-                    padding: 10
+                    padding: GX.Theme.spaceL
                     ColumnLayout {
                         id: dropContent
                         anchors.fill: parent
-                        Label {
+                        GX.Label {
                             Layout.fillWidth: true
                             visible: root.dropMessage.length > 0
                             text: root.dropMessage
@@ -396,7 +442,7 @@ Control {
                             delegate: ColumnLayout {
                                 required property var modelData
                                 Layout.fillWidth: true
-                                Label {
+                                GX.Label {
                                     Layout.fillWidth: true
                                     text: modelData.error
                                           ? modelData.error + qsTr("\n图文保留在本机。请先检查会话列表，再明确恢复到选定会话；不会自动重试创建或发送。")
@@ -405,7 +451,7 @@ Control {
                                     wrapMode: Text.Wrap
                                     Accessible.name: text
                                 }
-                                Button {
+                                GX.Button {
                                     objectName: "recoverDrop_" + modelData.requestId
                                     visible: modelData.error.length > 0
                                     enabled: !!root.session && root.engine.connected
@@ -462,27 +508,27 @@ Control {
                             Accessible.role: Accessible.Graphic
                             Accessible.name: qsTr("GXDE AIOS 标识")
                         }
-                        Label {
+                        GX.Label {
                             Layout.fillWidth: true
                             text: root.welcomeDirectory ? qsTr("Code · %1").arg(root.welcomeDirectory) : qsTr("有什么可以帮你？")
                             textFormat: Text.PlainText
                             Accessible.role: Accessible.Heading
-                            font.pixelSize: 22
+                            font.pixelSize: GX.Theme.titleSize + GX.Theme.spaceXS
                             font.bold: true
                             horizontalAlignment: Text.AlignHCenter
                             wrapMode: Text.Wrap
                         }
-                        Label {
+                        GX.Label {
                             Layout.fillWidth: true
                             text: root.welcomeDirectory ? qsTr("在此目录创建会话，或先写草稿。") : qsTr("先写草稿，或选择已有会话继续。")
                             horizontalAlignment: Text.AlignHCenter
                             wrapMode: Text.Wrap
-                            opacity: 0.7
+                            color: GX.Theme.muted(root.palette)
                         }
-                        Button {
+                        GX.PrimaryButton {
+                            objectName: "welcomeChatAction"
                             Layout.alignment: Qt.AlignHCenter
                             text: root.engine.connected ? qsTr("新建会话") : qsTr("连接主机")
-                            highlighted: true
                             onClicked: {
                                 if (root.engine.connected)
                                     root.openAction("newSession", {workspaceId: root.engine.selectedWorkspaceId})
@@ -498,7 +544,7 @@ Control {
                     session: root.session
                     onEditRequested: (itemId, text) => root.openAction("editQueued", {session: root.session, itemId: itemId, text: text})
                 }
-                Label {
+                GX.Label {
                     Layout.fillWidth: true
                     visible: !!root.session && root.session.error.length > 0
                     text: root.session ? root.session.error : ""
@@ -534,8 +580,11 @@ Control {
 
     ChatAccountingDialog { id: accounting; engine: root.engine; extensions: root.extensions; session: root.session }
     MessageVersionsDialog { id: versions; engine: root.engine }
-    Dialog {
+    GX.Dialog {
         id: actionDialog
+        objectName: "chatActionDialog"
+        property Item opener: null
+        property bool completedDestructive: false
         property string action: ""
         property var values: ({})
         readonly property bool editingText: action === "editMessage" || action === "editQueued"
@@ -553,6 +602,18 @@ Control {
         y: Math.max(12, (parent.height - height) / 2)
         width: Math.min(580, root.width - 24)
         modal: true
+        focus: true
+        onOpened: {
+            if (needsName) primaryField.forceActiveFocus(Qt.PopupFocusReason)
+            else if (needsPath) pathField.forceActiveFocus(Qt.PopupFocusReason)
+            else if (editingText) editField.forceActiveFocus(Qt.PopupFocusReason)
+            else actionCancel.forceActiveFocus(Qt.PopupFocusReason)
+        }
+        onClosed: {
+            if (completedDestructive && navigation.visible) navigation.focusSearch()
+            else root.restoreActionFocus(opener)
+            opener = null
+        }
         closePolicy: Popup.CloseOnEscape
         title: action === "newSession" ? qsTr("新建 Chat / Code 会话")
                : action === "renameSession" ? qsTr("重命名会话")
@@ -564,7 +625,7 @@ Control {
                : action === "retryMessage" ? qsTr("重新生成并创建分支") : qsTr("编辑排队消息")
         contentItem: ColumnLayout {
             spacing: 12
-            Label {
+            GX.Label {
                 Layout.fillWidth: true
                 visible: actionDialog.destructive || actionDialog.action === "retryMessage" || actionDialog.action === "editMessage"
                 text: actionDialog.action === "deleteSessions" ? qsTr("将删除 %1 个会话。请确认不再需要其中的消息及草稿；此操作无法在此撤销。").arg((actionDialog.values.sessionIds || []).length)
@@ -573,35 +634,37 @@ Control {
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
             }
-            TextField {
-                id: primaryField
+            GX.TextField {
+                id: primaryField; objectName: "chatActionName"
                 Layout.fillWidth: true
                 visible: actionDialog.needsName
                 placeholderText: actionDialog.action === "newWorkspace" ? qsTr("工作区名称（可留空）") : qsTr("名称")
+                Accessible.name: placeholderText
                 selectByMouse: true
                 maximumLength: 512
             }
-            Label {
+            GX.Label {
                 Layout.fillWidth: true
                 visible: actionDialog.needsPath
                 text: qsTr("填写运行 DSH 的主机上的目录，不是本机路径。")
                 wrapMode: Text.Wrap
                 opacity: 0.75
             }
-            TextField {
-                id: pathField
+            GX.TextField {
+                id: pathField; objectName: "chatActionPath"
                 Layout.fillWidth: true
                 visible: actionDialog.needsPath
                 placeholderText: actionDialog.action === "newSession" ? qsTr("主机工作目录（可留空）") : qsTr("主机工作区路径")
+                Accessible.name: placeholderText
                 selectByMouse: true
             }
-            ScrollView {
+            GX.ScrollView {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 220
                 visible: actionDialog.editingText
                 clip: true
-                TextArea {
-                    id: editField
+                GX.TextArea {
+                    id: editField; objectName: "chatActionMessage"
                     textFormat: TextEdit.PlainText
                     wrapMode: TextEdit.Wrap
                     selectByMouse: true
@@ -609,13 +672,15 @@ Control {
                 }
             }
         }
-        footer: DialogButtonBox {
-            Button {
+        footer: GX.DialogButtonBox {
+            GX.Button {
+                id: actionCancel; objectName: "cancelChatAction"
                 text: qsTr("取消")
                 DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
                 onClicked: actionDialog.close()
             }
-            Button {
+            GX.Button {
+                objectName: "confirmChatAction"
                 text: actionDialog.destructive ? qsTr("确认删除") : qsTr("确认")
                 enabled: actionDialog.canConfirm
                 highlighted: !actionDialog.destructive
@@ -624,8 +689,9 @@ Control {
             }
         }
     }
-    Dialog {
+    GX.Dialog {
         id: linkDialog
+        objectName: "chatLinkDialog"
         parent: Overlay.overlay
         x: (parent.width - width) / 2
         y: (parent.height - height) / 2
@@ -634,18 +700,19 @@ Control {
         title: qsTr("外部链接")
         standardButtons: Dialog.Close
         contentItem: ColumnLayout {
-            Label {
+            GX.Label {
                 Layout.fillWidth: true
                 text: qsTr("链接来自模型内容，尚未打开或加载。确认地址后可复制到浏览器。")
                 wrapMode: Text.Wrap
             }
-            TextField {
-                id: linkField
+            GX.TextField {
+                id: linkField; objectName: "chatExternalLink"
+                Accessible.name: qsTr("外部链接地址")
                 Layout.fillWidth: true
                 readOnly: true
                 selectByMouse: true
             }
-            Button {
+            GX.Button {
                 text: qsTr("复制链接")
                 onClicked: { linkField.selectAll(); linkField.copy() }
             }

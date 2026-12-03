@@ -2,9 +2,10 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Gxde.Native 1.0
+import GxdeKit 1.0 as GX
 import "ChatColors.js" as Colors
 
-Frame {
+GX.Card {
     id: root
     required property var draft
     required property var extensions
@@ -12,7 +13,8 @@ Frame {
     property bool connected: false
     property string workspacePath: ""
     signal createRequested()
-    padding: 12
+    objectName: "chatComposerCard"
+    padding: GX.Theme.spaceL
     implicitHeight: composerContent.implicitHeight + topPadding + bottomPadding
     property alias editor: input
 
@@ -42,22 +44,22 @@ Frame {
     }
 
     background: Rectangle {
-        color: root.palette.base
-        border.color: input.activeFocus ? root.palette.highlight : root.palette.mid
-        radius: 10
+        color: GX.Theme.raised(root.palette)
+        border.color: input.activeFocus ? GX.Theme.accent(root.palette) : GX.Theme.line(root.palette)
+        radius: GX.Theme.radiusL
     }
     ColumnLayout {
         id: composerContent
         anchors.fill: parent
-        spacing: 8
+        spacing: GX.Theme.spaceM
         Flickable {
             Layout.fillWidth: true; Layout.preferredHeight: Math.min(158, chipFlow.implicitHeight)
             visible: root.draft.attachments.length > 0; clip: true
             contentWidth: width; contentHeight: chipFlow.implicitHeight
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar { id: chipScroll }
+            ScrollBar.vertical: GX.ScrollBar { id: chipScroll }
             Flow {
-                id: chipFlow; width: parent.width - (chipScroll.visible ? chipScroll.width : 0); spacing: 6
+                id: chipFlow; width: parent.width - (chipScroll.visible ? chipScroll.width : 0); spacing: GX.Theme.spaceS
                 Repeater {
                     model: root.draft.attachments
                     delegate: ChatAttachmentChip {
@@ -65,17 +67,18 @@ Frame {
                         required property int index
                         item: modelData; itemIndex: index; draft: root.draft
                         maximumWidth: chipFlow.width
+                        focusReturn: input
                         onPreviewRequested: item => preview.openFor(item)
                     }
                 }
             }
         }
-        ScrollView {
+        GX.ScrollView {
             id: inputScroll
             Layout.fillWidth: true
             Layout.preferredHeight: Math.min(180, Math.max(76, input.implicitHeight))
             clip: true
-            TextArea {
+            GX.TextArea {
                 id: input
                 objectName: "chatInput"
                 text: root.draft.text
@@ -86,6 +89,10 @@ Frame {
                 selectByMouse: true
                 persistentSelection: true
                 background: null
+                padding: GX.Theme.spaceXS
+                color: GX.Theme.ink(root.palette)
+                placeholderTextColor: GX.Theme.muted(root.palette)
+                font.pixelSize: GX.Theme.bodySize
                 Accessible.name: qsTr("消息草稿")
                 onTextChanged: {
                     if (root.draft.text !== text)
@@ -112,22 +119,27 @@ Frame {
             slotName: "composer"
             sessionId: root.session ? root.session.sessionId : ""
         }
-        Flow {
+        RowLayout {
             Accessible.description: qsTr("只有明确发送才会把草稿交给所选会话的模型。")
             Layout.fillWidth: true
-            spacing: 6
-            ToolButton {
+            spacing: GX.Theme.spaceS
+            GX.IconButton {
                 objectName: "addChatAttachment"
+                glyph: "attach"
                 text: qsTr("添加文件")
                 onClicked: filePicker.open(root.Window.window, root.workspacePath, root.draft)
             }
-            ToolButton {
+            GX.IconButton {
+                objectName: "pasteChatAttachment"
+                glyph: "paste"
                 text: qsTr("粘贴")
-                onClicked: mimeDrop.paste()
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("保留剪贴板中的原始图片、文件或文字")
+                Accessible.description: qsTr("保留剪贴板中的原始图片、文件或文字")
+                onClicked: { mimeDrop.paste(); input.forceActiveFocus(Qt.OtherFocusReason) }
             }
-            ComboBox {
+            GX.ComboBox {
+                objectName: "chatSendMode"
+                Layout.preferredWidth: 142
+                Layout.minimumWidth: 112
                 visible: !!root.session
                 enabled: !!root.session && root.session.ready && !root.draft.submitting
                 model: [{label: qsTr("排队发送"), value: "queue"}, {label: qsTr("引导当前任务"), value: "steer"}]
@@ -136,25 +148,20 @@ Frame {
                 onActivated: index => root.session.mode = model[index].value
                 Accessible.name: qsTr("发送模式")
             }
-            Label {
-                visible: root.width > 620
-                text: qsTr("Ctrl+Enter 发送 · Enter 换行")
-                opacity: 0.6
-                font.pixelSize: 11
-            }
-            Button {
+            Item { Layout.fillWidth: true }
+            GX.Button {
                 objectName: "stopGeneration"
                 visible: !!root.session && root.session.running
                 enabled: !!root.session && root.session.ready
                 text: qsTr("停止")
                 onClicked: root.session.cancel()
             }
-            Button {
+            GX.PrimaryButton {
                 objectName: "sendMessage"
                 text: root.draft.submitting ? qsTr("发送中…")
                       : !root.session ? qsTr("创建会话")
                       : root.session.running && root.session.mode === "queue" ? qsTr("加入队列") : qsTr("发送")
-                highlighted: true
+                Accessible.description: qsTr("Ctrl+Enter 发送；Enter 换行。输入法组字时不会发送。")
                 enabled: root.connected && !root.draft.submitting && root.draft.hasContent
                          && (!root.session || root.session.ready)
                 onClicked: {
@@ -165,24 +172,32 @@ Frame {
                 }
             }
         }
-        Label {
+        GX.Label {
+            Layout.fillWidth: true
+            text: qsTr("Ctrl+Enter 发送 · Enter 换行")
+            color: GX.Theme.muted(root.palette)
+            font.pixelSize: GX.Theme.captionSize
+            wrapMode: Text.Wrap
+        }
+        GX.Label {
             Layout.fillWidth: true; visible: root.draft.attachments.length > 0
             text: root.draft.attachments.every(item => item.deliveryMode === "image")
                   ? qsTr("目前仅保存在本机。点击发送，才会把原件（可能含元数据）和文字交给当前会话的模型。")
                   : qsTr("目前仅保存在本机。点击发送才会向当前会话提交：图片按原件发送；普通文件按各项标注发送正文或引用。只有单独授权的文件才上传原件。")
-            textFormat: Text.PlainText; wrapMode: Text.Wrap; font.pixelSize: 12
+            textFormat: Text.PlainText; wrapMode: Text.Wrap; font.pixelSize: GX.Theme.smallSize
+            color: GX.Theme.muted(root.palette)
         }
-        Label {
+        GX.Label {
             Layout.fillWidth: true
             visible: root.draft.submitting || !root.connected || (root.session && !root.session.ready)
             text: root.draft.submitting ? qsTr("正在提交到所选会话；主机接收入队不等于模型已收到原件。")
                   : !root.connected ? qsTr("当前未连接。你可以继续编辑草稿，恢复连接后手动发送。")
                   : qsTr("正在同步会话，暂不能发送。")
             wrapMode: Text.Wrap
-            opacity: 0.7
-            font.pixelSize: 12
+            color: GX.Theme.muted(root.palette)
+            font.pixelSize: GX.Theme.smallSize
         }
-        Label {
+        GX.Label {
             Layout.fillWidth: true
             visible: root.draft.error.length > 0
             text: root.draft.error
@@ -192,8 +207,9 @@ Frame {
         }
         Repeater {
             model: root.draft.recoverable
-            delegate: Button {
+            delegate: GX.Button {
                 required property var modelData
+                objectName: "restoreChatSubmission_" + modelData.id
                 text: qsTr("将失败的图文恢复到此草稿")
                 Accessible.description: modelData.reason
                 onClicked: root.draft.restoreSubmission(modelData.id)
@@ -209,6 +225,9 @@ Frame {
     AttachmentPreviewDialog { id: preview; title: qsTr("草稿附件预览") }
     ChatFilePicker {
         id: filePicker
-        onFilesPicked: (owner, files) => owner.appendAttachments(files)
+        onFilesPicked: (owner, files) => {
+            owner.appendAttachments(files)
+            if (owner === root.draft) input.forceActiveFocus(Qt.OtherFocusReason)
+        }
     }
 }

@@ -1,8 +1,9 @@
 import QtQuick
 import QtQuick.Controls
 import Gxde.Native 1.0
+import GxdeKit 1.0 as GX
 
-TextArea {
+GX.TextArea {
     id: root
     property string markdown: ""
     readonly property string plainText: renderer.plainText
@@ -26,7 +27,7 @@ TextArea {
         id: renderer
         document: root.textDocument
         source: root.markdown
-        foreground: root.palette.text
-        background: root.palette.alternateBase
+        foreground: GX.Theme.ink(root.palette)
+        background: GX.Theme.subtle(root.palette)
     }
 }

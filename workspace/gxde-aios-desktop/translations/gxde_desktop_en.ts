@@ -67,6 +67,22 @@
     <context>
         <name>Main</name>
         <message>
+            <source>桌面菜单</source>
+            <translation>Desktop menu</translation>
+        </message>
+        <message>
+            <source>工作台</source>
+            <translation>Workspace</translation>
+        </message>
+        <message>
+            <source>桌面工具</source>
+            <translation>Desktop tools</translation>
+        </message>
+        <message>
+            <source>外观与帮助</source>
+            <translation>Appearance and help</translation>
+        </message>
+        <message>
             <source>登录后保持桌面工作台运行</source>
             <translation>Keep the desktop workspace running after login</translation>
         </message>
@@ -363,6 +379,24 @@
     <context>
         <name>ChatNavigation</name>
         <message>
+            <source>传送门</source>
+            <translation>Portal</translation>
+        </message>
+        <message>
+            <source>待办</source>
+            <translation>To-do</translation>
+        </message>
+        <message>
+            <source>桌面工具</source>
+            <translation>Desktop tools</translation>
+        </message>
+        <message>
+            <source>还没有会话
+选择“新建会话”开始</source>
+            <translation>No conversations yet
+Choose “New session” to begin</translation>
+        </message>
+        <message>
             <source>未分组</source>
             <translation>Ungrouped</translation>
         </message>
@@ -483,6 +517,26 @@ Click + to start</translation>
     </context>
     <context>
         <name>ChatWorkspace</name>
+        <message>
+            <source>桌面菜单</source>
+            <translation>Desktop menu</translation>
+        </message>
+        <message>
+            <source>外部链接地址</source>
+            <translation>External link address</translation>
+        </message>
+        <message>
+            <source>展开或收起会话侧栏；传送门和待办也可从桌面菜单打开。</source>
+            <translation>Show or hide the session sidebar. Portal and To-do are also in the desktop menu.</translation>
+        </message>
+        <message>
+            <source>打开引擎连接设置；可连接启动链接或管理桌面启动的本机引擎。</source>
+            <translation>Open engine settings to connect using a launch link or manage an engine started by this desktop.</translation>
+        </message>
+        <message>
+            <source>设置、远控、扩展、旧版聊天归档、传送门、待办、外观和关于。按空格或向下键打开。</source>
+            <translation>Settings, Remote, Extensions, legacy chat archives, Portal, To-do, Appearance and About. Press Space or Down to open.</translation>
+        </message>
         <message>
             <source>此通知已过期：原审批已处理、已移除或连接已改变。未跳转到其他请求，也未提交任何决定。</source>
             <translation>This notification has expired: its approval was handled, removed, or belongs to a different connection. No other request was opened and no decision was submitted.</translation>
@@ -817,6 +871,10 @@ Text and images remain local. Check the conversation list, then explicitly resto
     </context>
     <context>
         <name>ChatComposer</name>
+        <message>
+            <source>Ctrl+Enter 发送；Enter 换行。输入法组字时不会发送。</source>
+            <translation>Ctrl+Enter sends; Enter starts a new line. Composing text with an input method does not send it.</translation>
+        </message>
         <message>
             <source>输入消息，或拖入文件 / 粘贴图片…</source>
             <translation>Type a message, drop files, or paste images…</translation>

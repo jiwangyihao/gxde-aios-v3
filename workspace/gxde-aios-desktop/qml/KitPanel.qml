@@ -1,8 +1,9 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import GxdeKit 1.0 as GX
 
-Dialog {
+GX.Dialog {
     id: root
     required property var host
     readonly property bool costLedger: host.panel.pkg === "gxde-plugin-account-cost" && host.panel.id === "account-cost"
@@ -17,26 +18,26 @@ Dialog {
     standardButtons: Dialog.Close
     onRejected: host.closePanel()
     onClosed: { if (host.panelVisible) host.closePanel() }
-    contentItem: ScrollView {
+    contentItem: GX.ScrollView {
         Accessible.name: root.costLedger ? qsTr("会话账本内容") : qsTr("扩展面板内容")
         clip: true
         contentWidth: availableWidth
         ColumnLayout {
             width: parent.width
-            spacing: 12
-            Label {
+            spacing: GX.Theme.spaceL
+            GX.Label {
                 Layout.fillWidth: true
                 text: root.costLedger ? qsTr("GXDE 账本 · 会话 %1").arg(root.host.panel.sessionId) : root.host.panel.title || ""
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
-                font.pixelSize: 20
+                font.pixelSize: GX.Theme.titleSize
             }
-            Label {
+            GX.Label {
                 Layout.fillWidth: true; visible: root.costLedger; textFormat: Text.PlainText; wrapMode: Text.Wrap
                 text: qsTr("下列是本会话已知小计。Provider-reported 是有币种的实报记录；Model tariff estimates 是按模型费率的估价，非实收。Effective cost 每笔只选一种来源；不同币种不换算。")
             }
-            BusyIndicator { running: root.host.panelBusy; visible: running; Layout.alignment: Qt.AlignHCenter }
-            Label {
+            GX.BusyIndicator { running: root.host.panelBusy; visible: running; Layout.alignment: Qt.AlignHCenter }
+            GX.Label {
                 Layout.fillWidth: true
                 visible: text.length > 0
                 text: root.host.panel.error || ""
@@ -53,21 +54,21 @@ Dialog {
                 attribution: root.host.panel.pkg || ""
                 onActionTriggered: (id, args) => root.host.invokePanel(id, args)
             }
-            Label {
+            GX.Label {
                 Layout.fillWidth: true
                 text: (root.host.panel.issues || []).join("\n") + (root.host.panel.serverIssues ? "\n" + root.host.panel.serverIssues : "")
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
                 visible: text.length > 0
             }
-            Label {
+            GX.Label {
                 Layout.fillWidth: true
                 text: root.host.lastError
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
                 visible: text.length > 0
             }
-            Button { text: qsTr("Reload panel"); enabled: !root.host.panelBusy; onClicked: root.host.refreshPanel() }
+            GX.Button { text: qsTr("Reload panel"); enabled: !root.host.panelBusy; onClicked: root.host.refreshPanel() }
         }
     }
 }

@@ -1,8 +1,9 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import GxdeKit 1.0 as GX
 
-Dialog {
+GX.Dialog {
     id: root
     required property var engine
     required property var extensions
@@ -27,7 +28,7 @@ Dialog {
     title: qsTr("费用与余额")
     standardButtons: Dialog.Close
 
-    component Line: Label {
+    component Line: GX.Label {
         Layout.fillWidth: true
         textFormat: Text.PlainText
         wrapMode: Text.Wrap
@@ -53,13 +54,13 @@ Dialog {
     }
     onClosed: { engine.clearWallet(); tabs.currentIndex = 0 }
     contentItem: ColumnLayout {
-        TabBar {
+        GX.TabBar {
             id: tabs; Layout.fillWidth: true
-            TabButton { text: qsTr("会话费用") }
-            TabButton { text: qsTr("账号余额") }
+            GX.TabButton { text: qsTr("会话费用") }
+            GX.TabButton { text: qsTr("账号余额") }
             onCurrentIndexChanged: if (root.visible && currentIndex !== 1) root.engine.clearWallet()
         }
-        ScrollView {
+        GX.ScrollView {
             id: scroll; Layout.fillWidth: true; Layout.fillHeight: true
             clip: true; contentWidth: availableWidth
             ColumnLayout {
@@ -70,14 +71,14 @@ Dialog {
                     Line { text: qsTr("单请求费用（最近结算）：%1").arg(root.amount(root.request.cost)) }
                     Line { text: qsTr("整会话费用（宿主投影）：%1").arg(root.amount(root.session ? root.session.cost : null)) }
                     Line { text: qsTr("未报告不是免费。Token 数量和上下文窗口都不是金额。") }
-                    MenuSeparator { Layout.fillWidth: true }
+                    GX.MenuSeparator { Layout.fillWidth: true }
                     Line { font.bold: true; text: qsTr("费率估价与供应商报告") }
                     Line { text: qsTr("GXDE 会话账本按币种列出已计价请求的小计和未计价请求数。费率估价不是供应商实收，两者不相加。") }
                     Line {
                         visible: !root.ledger
                         text: qsTr("此连接未提供可读的会话费率账本；估价未知。")
                     }
-                    Button {
+                    GX.Button {
                         enabled: !!root.ledger && root.engine.connected && !!root.session
                         text: root.ledger && !root.ledger.enabled ? qsTr("启用本连接的费用扩展并查看账本") : qsTr("查看当前会话费率账本")
                         Accessible.name: text
@@ -88,7 +89,7 @@ Dialog {
                     Layout.fillWidth: true; spacing: 10; visible: tabs.currentIndex === 1
                     Line { font.bold: true; text: qsTr("DSH 登录的 DeepSeek 账号 · 钱包余额") }
                     Line { text: qsTr("由宿主使用已有登录授权查询。此钱包不一定属于当前模型路由；余额不是本次请求或整个会话的费用。") }
-                    Button {
+                    GX.PrimaryButton {
                         enabled: root.engine.connected && root.wallet.state !== "loading"
                         text: root.wallet.state === "loading" ? qsTr("正在读取钱包…") : qsTr("查询登录账号余额")
                         Accessible.name: text

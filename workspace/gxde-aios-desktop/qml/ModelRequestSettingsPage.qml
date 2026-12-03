@@ -1,8 +1,9 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import GxdeKit 1.0 as GX
 
-ScrollView {
+GX.ScrollView {
     id: page
     required property var controller
     required property bool editing
@@ -24,14 +25,14 @@ ScrollView {
 
     ColumnLayout {
         width: page.availableWidth
-        spacing: 8
-        Label { Layout.fillWidth: true; text: qsTr("模型请求参数"); font.pixelSize: 20; font.bold: true; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading }
-        Label {
+        spacing: GX.Theme.spaceM
+        GX.Label { Layout.fillWidth: true; text: qsTr("模型请求参数"); font.pixelSize: GX.Theme.titleSize; font.bold: true; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading }
+        GX.Label {
             Layout.fillWidth: true
             text: qsTr("此处修改宿主中指定提供者和模型的请求配置，不切换会话模型。输出上限不是上下文窗口，也不是实际用量。")
             wrapMode: Text.Wrap
         }
-        Label {
+        GX.Label {
             Layout.fillWidth: true
             text: {
                 const selected = page.controller.targets[page.controller.selectedIndex]
@@ -41,7 +42,7 @@ ScrollView {
             textFormat: Text.PlainText
             wrapMode: Text.WrapAnywhere
         }
-        ComboBox {
+        GX.ComboBox {
             id: targetBox
             Layout.fillWidth: true
             Accessible.name: qsTr("请求设置模型")
@@ -50,7 +51,7 @@ ScrollView {
             textRole: "label"
             currentIndex: page.controller.selectedIndex
             onActivated: index => page.controller.select(index)
-            delegate: ItemDelegate {
+            delegate: GX.ItemDelegate {
                 id: targetOption
                 required property int index
                 required property var modelData
@@ -58,23 +59,23 @@ ScrollView {
                 text: modelData.label
                 Accessible.name: qsTr("选择请求设置模型：") + text
                 highlighted: targetBox.highlightedIndex === index
-                contentItem: Label {
+                contentItem: GX.Label {
                     text: targetOption.text; textFormat: Text.PlainText; elide: Text.ElideMiddle
                     verticalAlignment: Text.AlignVCenter
                 }
             }
         }
         RowLayout {
-            RadioButton { id: outputOption; text: qsTr("输出上限"); checked: true }
-            RadioButton { id: temperatureOption; text: qsTr("默认温度") }
-            RadioButton { id: topPOption; text: qsTr("默认 Top-p") }
+            GX.RadioButton { id: outputOption; text: qsTr("输出上限"); checked: true }
+            GX.RadioButton { id: temperatureOption; text: qsTr("默认温度") }
+            GX.RadioButton { id: topPOption; text: qsTr("默认 Top-p") }
         }
-        Label {
+        GX.Label {
             visible: page.controller.selectedIndex >= 0
             text: page.controller.cap ? qsTr("宿主输出上限：%1 token").arg(page.controller.cap) : qsTr("宿主输出上限：未配置")
             textFormat: Text.PlainText
         }
-        TextField {
+        GX.TextField {
             id: limitField
             Layout.fillWidth: true
             visible: outputOption.checked
@@ -84,7 +85,7 @@ ScrollView {
             selectByMouse: true
             inputMethodHints: Qt.ImhDigitsOnly
         }
-        Label {
+        GX.Label {
             Layout.fillWidth: true
             visible: !outputOption.checked
             wrapMode: Text.Wrap
@@ -93,19 +94,19 @@ ScrollView {
                 : qsTr("当前适配器不支持保存模型默认 Top-p；不会将该值写入宿主。")
         }
         RowLayout {
-            Button {
+            GX.PrimaryButton {
                 text: qsTr("保存输出上限")
                 enabled: outputOption.checked && page.controller.writable && !page.controller.busy
                     && limitField.text.length > 0 && limitField.text !== page.controller.cap
                 onClicked: page.controller.save(limitField.text)
             }
-            Button {
+            GX.Button {
                 text: qsTr("重新读取模型设置"); enabled: !page.controller.busy
                 onClicked: page.controller.open()
             }
-            BusyIndicator { running: page.controller.busy; visible: running; implicitHeight: 24; implicitWidth: 24 }
+            GX.BusyIndicator { running: page.controller.busy; visible: running; implicitHeight: 24; implicitWidth: 24 }
         }
-        Label {
+        GX.Label {
             visible: outputOption.checked
             Layout.fillWidth: true; text: page.controller.statusText
             wrapMode: Text.Wrap; textFormat: Text.PlainText; Accessible.role: Accessible.StatusBar
