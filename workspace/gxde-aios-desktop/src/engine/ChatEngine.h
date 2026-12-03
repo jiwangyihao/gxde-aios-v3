@@ -18,6 +18,7 @@ class ChatEngine final : public QAbstractListModel
     Q_PROPERTY(QString selectedWorkspaceId READ selectedWorkspaceId WRITE setSelectedWorkspaceId NOTIFY changed)
     Q_PROPERTY(bool connected READ connected NOTIFY changed)
     Q_PROPERTY(quint64 connectionEpoch READ connectionEpoch NOTIFY changed)
+    Q_PROPERTY(QString draftScope READ draftScope NOTIFY changed)
     Q_PROPERTY(quint64 versionHistoryRevision READ versionHistoryRevision NOTIFY versionHistoryChanged)
     Q_PROPERTY(QString currentVersionMessageId READ currentVersionMessageId NOTIFY versionHistoryChanged)
     Q_PROPERTY(QString connectionState READ connectionState NOTIFY changed)
@@ -41,6 +42,7 @@ public:
     bool connected() const { return m_connected; }
     bool hasActiveTurn() const;
     quint64 connectionEpoch() const { return m_epoch; }
+    QString draftScope() const;
     quint64 versionHistoryRevision() const { return m_versionHistoryRevision; }
     QString currentVersionMessageId() const { return m_currentVersion.messageId; }
     QString connectionState() const { return m_state; }
@@ -57,6 +59,7 @@ public:
     Q_INVOKABLE void cancelMessageVersionOpen();
     Q_INVOKABLE QString createSession(const QString &workspaceId = {}, const QString &cwd = {}, bool selectCreated = true);
     Q_INVOKABLE ChatSession *sessionForId(const QString &id) const { return m_sessions.value(id); }
+    Q_INVOKABLE bool hasVerifiedSession(const QString &id) const;
     Q_INVOKABLE void renameSession(const QString &id, const QString &title);
     Q_INVOKABLE void forkSession(const QString &id, int atSeq = -1);
     Q_INVOKABLE void deleteSession(const QString &id);
@@ -78,6 +81,7 @@ signals:
     void operationFailed(const QString &sessionId, const QString &message);
     void sessionCreated(const QString &requestId, ChatSession *session);
     void sessionCreateFailed(const QString &requestId, const QString &message);
+    void sessionRemoved(const QString &sessionId);
 
 private:
     friend class ChatSession;

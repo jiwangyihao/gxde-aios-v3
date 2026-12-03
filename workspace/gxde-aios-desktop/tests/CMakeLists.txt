@@ -204,6 +204,16 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     endif()
 endif()
 
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GXDE_DSH_RUNTIME_DIR)
+    set(draft_artifacts "${CMAKE_BINARY_DIR}/artifacts/portal-draft-consumer")
+    file(MAKE_DIRECTORY "${draft_artifacts}")
+    add_test(NAME portal_draft_consumer_x11 COMMAND bash
+        "${CMAKE_CURRENT_SOURCE_DIR}/portal_single_writer/run-isolated.sh" --draft-consumer
+        --app $<TARGET_FILE:gxde-aios-desktop> --source $<TARGET_FILE:portal_drag_source>
+        --runtime "${GXDE_DSH_RUNTIME_DIR}" --artifacts "${draft_artifacts}")
+    set_tests_properties(portal_draft_consumer_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 265)
+endif()
+
 # Opt in with a built stock distribution that provides the Workspace native action.
 set(GXDE_TEST_PLUGIN_ACTION_RUNTIME "" CACHE PATH "DSH runtime for the Workspace native-action test")
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GXDE_TEST_PLUGIN_ACTION_RUNTIME)

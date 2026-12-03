@@ -120,6 +120,19 @@ QVariant ChatEngine::data(const QModelIndex &index, int role) const
     }
 }
 
+QString ChatEngine::draftScope() const
+{
+    if (!m_transport->authenticated()) return {};
+    auto origin = m_transport->origin();
+    origin.setPort(origin.port(origin.scheme() == QStringLiteral("https") ? 443 : 80));
+    return origin.adjusted(QUrl::NormalizePathSegments | QUrl::StripTrailingSlash).toString(QUrl::FullyEncoded);
+}
+
+bool ChatEngine::hasVerifiedSession(const QString &id) const
+{
+    return m_connected && m_transport->authenticated() && m_versionInventoryReady && m_versionInventory.contains(id);
+}
+
 void ChatEngine::setSelectedWorkspaceId(const QString &id)
 {
     if (m_selectedWorkspace == id) return;
@@ -147,9 +160,12 @@ ChatSession *ChatEngine::ensureSession(const QString &id)
 void ChatEngine::removeSession(const QString &id)
 {
     auto *session = m_sessions.value(id);
-    if (!session) return;
     m_pendingVersions.remove(id);
     if (m_versionInventory.remove(id)) notifyVersionHistory();
+    if (!session) {
+        emit sessionRemoved(id);
+        return;
+    }
     cancelStream(session->m_followId);
     for (const auto &pending : std::as_const(session->m_requests)) cancelStream(pending.waitStream);
     session->lost(tr("Session removed by host."));
@@ -166,6 +182,7 @@ void ChatEngine::removeSession(const QString &id)
         notifyVersionHistory();
         emit selectedSessionChanged();
     }
+    emit sessionRemoved(id);
     session->deleteLater();
 }
 

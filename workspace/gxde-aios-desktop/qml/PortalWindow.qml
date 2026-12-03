@@ -543,7 +543,7 @@ ApplicationWindow {
                             DeskActionTile {
                                 Layout.preferredWidth: 148
                                 store: portal.store; actionId: "ask"; highlighted: true
-                                title: qsTr("送入聊天草稿"); detail: qsTr("保留原件，由你确认后发送")
+                                title: qsTr("问小埃"); detail: qsTr("保留原件，由你确认后发送")
                                 enabled: portal.selectionAllowsModel; selectedIds: portal.selectedIds
                                 onRejected: reason => portal.showMessage(reason)
                             }

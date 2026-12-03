@@ -55,7 +55,7 @@ class FirstImage(Witness):
         row = dict(stage=key, xid=self.xid, client=client, frame=frame, workarea=area, frameExtents=margins,
                    frameFits=inside(frame, area), focusXid=_run('xdotool', 'getwindowfocus'), extra=extra or {},
                    controls=[{'name':n.name, 'rect':n.rect, 'inClientAndWorkarea':inside(n.rect,client) and inside(n.rect,area)}
-                             for n in nodes if n.name in (PIN,MORE,LESS,'送入聊天草稿','打开独立待办窗口') or n.name.startswith('选择 ')])
+                             for n in nodes if n.name in (PIN,MORE,LESS,'问小埃','打开独立待办窗口') or n.name.startswith('选择 ')])
         if self.args.joined_probe and key in ('01-empty', '03-first-png'):
             row['qtLogicalClient'] = self.logical_client()
         # Never fill missing pixels from an off-screen frame; preserve the actual desktop and visible part.
