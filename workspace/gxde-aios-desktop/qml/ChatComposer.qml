@@ -99,6 +99,15 @@ GX.Card {
                         root.draft.text = text
                 }
                 Keys.onPressed: event => {
+                    if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
+                        const back = event.key === Qt.Key_Backtab || !!(event.modifiers & Qt.ShiftModifier)
+                        const target = input.nextItemInFocusChain(!back)
+                        if (target && target !== input) {
+                            target.forceActiveFocus(back ? Qt.BacktabFocusReason : Qt.TabFocusReason)
+                            event.accepted = true
+                            return
+                        }
+                    }
                     if (event.matches(StandardKey.Paste)) {
                         mimeDrop.paste()
                         event.accepted = true
