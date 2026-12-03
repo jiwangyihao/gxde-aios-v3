@@ -10,6 +10,7 @@ bool AppEnvironment::load() {
     qml.setInitialProperties({{"appTransport", QVariant::fromValue(&transport)}, {"appEngine", QVariant::fromValue(&chat)},
         {"appOwnedEngine", QVariant::fromValue(&ownedEngine)},
         {"appModelRequestSettings", QVariant::fromValue(&modelRequestSettings)},
+        {"appConnectionProxy", QVariant::fromValue(&connectionProxy)},
         {"appAbout", QVariant::fromValue(&about)},
         {"appApprovalNotices", QVariant::fromValue(&approvalNotices)},
         {"appRemote", QVariant::fromValue(&remote)}, {"appDesk", QVariant::fromValue(&desk)},

@@ -1544,7 +1544,7 @@ void EngineTest::walletLateReplyCannotRestorePreviousAccount()
     QTRY_VERIFY(host.stream("account/watch") != first);
     host.item(host.stream("account/watch"), {{"status", "signed-out"}});
     QTRY_COMPARE(engine.wallet().value("state").toString(), QStringLiteral("signed-out"));
-    QSignalSpy drained(&transport.m_network, &QNetworkAccessManager::finished);
+    QSignalSpy drained(transport.m_network, &QNetworkAccessManager::finished);
     host.release("account/getBalance", QJsonObject{{"status", "ready"}, {"value", QJsonArray{QJsonObject{{"currency", "USD"}, {"balance", "84"}}}}, {"bonusWallets", QJsonArray{}}});
     QTRY_VERIFY(!drained.isEmpty());
     QCOMPARE(engine.wallet(), QVariantMap({{"state", "signed-out"}}));
