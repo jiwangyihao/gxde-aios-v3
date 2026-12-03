@@ -283,6 +283,11 @@ PlatformBridge::PlatformBridge(QObject *parent) : QObject(parent), m_drag(create
     m_status = state ? tr("全局拖拽已启用") : state.message;
 }
 PlatformBridge::~PlatformBridge() {
+    if (m_chatWindow) {
+        m_chatWindow->removeEventFilter(this);
+        if (m_chatSurfaceReady && m_decorationEffects)
+            m_decorationEffects->setDecorationScheme(*m_chatWindow, DecorationScheme::FollowSystem);
+    }
     m_chatBackdrop.reset();
     detachGridWindow();
     disconnect(m_drag.get(), nullptr, this, nullptr);
@@ -302,6 +307,59 @@ QString PlatformBridge::chatBackdropStatus() const {
 void PlatformBridge::configureChatBackdrop(QWindow *window, bool wanted) {
     m_chatBackdrop->configure(window, wanted);
 }
+void PlatformBridge::bindChatMainWindow(QWindow &window) {
+    if (m_chatWindow) {
+        Q_ASSERT(m_chatWindow == &window);
+        return;
+    }
+    m_chatWindow = &window;
+    window.installEventFilter(this);
+    m_chatSurfaceReady = window.handle() != nullptr;
+    applyChatDecoration();
+}
+
+void PlatformBridge::setChatDecorationScheme(Qt::ColorScheme scheme) {
+    DecorationScheme choice;
+    switch (scheme) {
+    case Qt::ColorScheme::Unknown: choice = DecorationScheme::FollowSystem; break;
+    case Qt::ColorScheme::Light: choice = DecorationScheme::Light; break;
+    case Qt::ColorScheme::Dark: choice = DecorationScheme::Dark; break;
+    default: return;
+    }
+    if (choice == m_decorationScheme) return;
+    m_decorationScheme = choice;
+    applyChatDecoration();
+}
+
+bool PlatformBridge::eventFilter(QObject *object, QEvent *event) {
+    if (object == m_chatWindow && event->type() == QEvent::PlatformSurface) {
+        const auto kind = static_cast<QPlatformSurfaceEvent *>(event)->surfaceEventType();
+        m_chatSurfaceReady = kind == QPlatformSurfaceEvent::SurfaceCreated;
+        applyChatDecoration();
+    }
+    return false;
+}
+
+void PlatformBridge::applyChatDecoration() {
+    QString message;
+    if (m_chatWindow && m_chatSurfaceReady) {
+        if (!m_decorationEffects) m_decorationEffects = createWindowEffects();
+        const Status result = m_decorationEffects->setDecorationScheme(*m_chatWindow, m_decorationScheme);
+        if (result.code == Code::Unsupported)
+            message = tr("当前窗口管理器不支持逐窗标题栏配色，保留系统窗饰。");
+        else if (!result)
+            message = tr("未能更改原生标题栏配色：%1").arg(result.message);
+        else if (m_decorationScheme == DecorationScheme::FollowSystem)
+            message = tr("标题栏沿用窗口管理器设置，本应用不指定配色。");
+        else
+            message = tr("已请求本窗口的标题栏配色，实际颜色由窗口管理器决定。");
+    }
+    if (message != m_decorationStatus) {
+        m_decorationStatus = std::move(message);
+        emit chatDecorationStatusChanged();
+    }
+}
+
 bool PlatformBridge::report(const Status &state) {
     if (!state) { m_status = state.message; emit changed(); }
     return bool(state);

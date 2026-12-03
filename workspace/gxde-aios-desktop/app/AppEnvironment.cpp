@@ -25,6 +25,7 @@ bool AppEnvironment::load() {
     qml.loadFromModule("Gxde.Desktop", "Main");
     auto *window = qobject_cast<QWindow *>(qml.rootObjects().value(0));
     if (!window) return false;
+    platform.bindChatMainWindow(*window);
     QObject::connect(&chat, &ChatEngine::approvalPending, window,
         [this, window](const QString &session, const QString &event, quint64 epoch) {
             const bool viewingSession = window->isActive() && window->isVisible()

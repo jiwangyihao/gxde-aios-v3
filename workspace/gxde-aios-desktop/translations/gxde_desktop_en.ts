@@ -342,6 +342,25 @@
         </message>
     </context>
     <context>
+        <name>PlatformBridge</name>
+        <message>
+            <source>当前窗口管理器不支持逐窗标题栏配色，保留系统窗饰。</source>
+            <translation>This window manager does not support per-window title bar colors. Its native decoration is unchanged.</translation>
+        </message>
+        <message>
+            <source>未能更改原生标题栏配色：%1</source>
+            <translation>Could not change the native title bar colors: %1</translation>
+        </message>
+        <message>
+            <source>标题栏沿用窗口管理器设置，本应用不指定配色。</source>
+            <translation>The application does not override the window manager’s title bar colors.</translation>
+        </message>
+        <message>
+            <source>已请求本窗口的标题栏配色，实际颜色由窗口管理器决定。</source>
+            <translation>Title bar colors were requested for this window. The window manager decides how they look.</translation>
+        </message>
+    </context>
+    <context>
         <name>ChatAppearanceDialog</name>
         <message>
             <source>聊天外观</source>
