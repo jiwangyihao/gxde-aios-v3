@@ -55,6 +55,12 @@ class Backend final : public IComputerUseBackend {
     }
 public:
     LeaseView view() const { return {level, !token.isEmpty() && permitted(epoch) ? expiresAt : 0}; }
+    Status describe(const QString &lease, Channel &channel, LeaseView &out) const {
+        if (auto s = check(lease); !s) return s;
+        channel = window.channel;
+        out = {level, expiresAt};
+        return {};
+    }
     Backend(std::shared_ptr<IEmergencyStop> s, Consent c, Channels cs)
         : stop(std::move(s)), consent(std::move(c)), channels(std::move(cs)) {
         watchdog.setInterval(20);
@@ -170,6 +176,9 @@ public:
 } // namespace
 
 LeaseView leaseView(const IComputerUseBackend &native) { return static_cast<const Backend &>(native).view(); }
+Status describeLease(const IComputerUseBackend &native, const QString &token, Channel &channel, LeaseView &view) {
+    return static_cast<const Backend &>(native).describe(token, channel, view);
+}
 bool waylandSession() {
     return QGuiApplication::platformName().startsWith(QLatin1String("wayland")) ||
            qgetenv("XDG_SESSION_TYPE").toLower() == "wayland";

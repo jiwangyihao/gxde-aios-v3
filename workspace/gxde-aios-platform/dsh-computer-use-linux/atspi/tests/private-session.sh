@@ -4,6 +4,20 @@
 # waits for the command and the kernel reaps that namespace even after a crash.
 set -eu
 bwrap=$1; root=$(realpath "$2"); testbin=$(realpath "$3")
+shift 3
+case $# in
+    0) set -- /w5/observation ;;
+    3) helper=$(realpath "$1"); provider=$(realpath "$2"); node=$(realpath "$3")
+       set -- /w5/node --test /w5/provider/test/revocation.mjs ;;
+    *) exit 2 ;;
+esac
+# Save the private command as positional arguments, before prepending bwrap mounts.
+set -- /bin/sh -ec 'umask 077; mkdir -m 700 "$HOME" "$XDG_RUNTIME_DIR"; exec xvfb-run -e /dev/stderr -n 93 -s "-screen 0 800x600x24 -nolisten tcp" dbus-run-session -- "$@"' sh "$@"
+if [ -n "${helper:-}" ]; then
+    set -- --ro-bind "$helper" /w5/helper --ro-bind "$provider" /w5/provider --ro-bind "$node" /w5/node "$@"
+    # Debian/Ubuntu Node externalizes built-ins into this distribution-owned directory.
+    set -- --ro-bind-try /usr/share/nodejs /usr/share/nodejs "$@"
+fi
 for component in usr/libexec/at-spi-bus-launcher usr/libexec/at-spi2-registryd \
     usr/share/defaults/at-spi2/accessibility.conf usr/share/dbus-1/services/org.a11y.Bus.service \
     usr/share/dbus-1/accessibility-services/org.a11y.atspi.Registry.service; do
@@ -30,4 +44,4 @@ exec "$bwrap" --die-with-parent --new-session --unshare-net --unshare-ipc --unsh
     --setenv XDG_DATA_DIRS /usr/share --setenv QT_QPA_PLATFORM xcb --setenv XDG_SESSION_TYPE x11 \
     --setenv QT_LINUX_ACCESSIBILITY_ALWAYS_ON 1 --setenv GSETTINGS_BACKEND memory --setenv LC_ALL C.UTF-8 \
     --setenv W5_PARENT_NET "$(readlink /proc/self/ns/net)" --setenv W5_PARENT_PIDNS "$(readlink /proc/self/ns/pid)" \
-    /bin/sh -ec 'umask 077; mkdir -m 700 "$HOME" "$XDG_RUNTIME_DIR"; exec xvfb-run -e /dev/stderr -n 93 -s "-screen 0 800x600x24 -nolisten tcp" dbus-run-session -- /w5/observation'
+    "$@"

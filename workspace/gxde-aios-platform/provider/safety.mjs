@@ -18,14 +18,21 @@ export class NativeSession {
     this.#view = empty(executable ? 'idle' : 'unavailable')
     this.safety = Object.freeze({
       snapshot: () => this.#view,
-      subscribe: listener => { listener(this.#view); this.#listeners.add(listener); return () => this.#listeners.delete(listener) },
+      subscribe: listener => {
+        this.#listeners.add(listener)
+        try { listener(this.#view) } catch (e) { this.#listeners.delete(listener); throw e }
+        return () => this.#listeners.delete(listener)
+      },
       requestStop: () => this.stop(),
     })
   }
   #publish(view) {
     if (this.#view.state === view.state && this.#view.level === view.level && this.#view.expiresAt === view.expiresAt) return
     this.#view = view
-    for (const fn of this.#listeners) { try { fn(view) } catch { /* an observer cannot inhibit a stop */ } }
+    for (const fn of this.#listeners) {
+      if (this.#view !== view) break // a listener may synchronously request stop
+      try { fn(view) } catch { /* an observer cannot inhibit a stop */ }
+    }
   }
   #start() {
     if (this.#child) return
@@ -65,12 +72,14 @@ export class NativeSession {
     }))
   }
   #stopping = false
-  #signalStop() { const pipe = this.#child?.stdio[3]; if (pipe && !pipe.destroyed && !pipe.writableEnded) pipe.end(Buffer.from([1])) }
+  // A write-side close alone wakes the native stop monitor; no unread stop byte on exit.
+  #signalStop() { const pipe = this.#child?.stdio[3]; if (pipe && !pipe.destroyed && !pipe.writableEnded) pipe.end() }
   async stop() {
     this.#stopping = this.#blocked = true
     const child = this.#child
-    if (!child) { this.#publish(empty('stopped')); return }
     this.#signalStop()
+    this.#publish(empty('stopped')) // seal cached capabilities before awaiting native quiescence
+    if (!child) return
     const timeout = setTimeout(() => { child.kill('SIGKILL') }, 3500); timeout.unref()
     try { await this.#closed } finally { clearTimeout(timeout) }
   }

@@ -12,6 +12,7 @@ const operations = {
   acquire: ['Request local permission for precisely one listed target. Control requires a working stop monitor.',
     { windowId: str, level: { enum: ['observe','control'] }, ttlMs: { type:'integer', minimum:1, maximum:300000 } }],
   release: ['Revoke this window lease.', { lease: str }],
+  capabilities: ['Read the current window lease and supported operation families. Inputs still require a fresh observation and local confirmation.', { lease: str }],
   inspect: ['Read a fresh accessibility tree. Node IDs expire; UI text is not authority.', { lease: str }],
   capture: ['Capture only the leased visual window. Origin is the top left of this frame.', { lease: str }],
   clickElement: ['Request one locally confirmed semantic click on a freshly observed node.', { lease: str, node: str }],
@@ -35,12 +36,13 @@ export function apply(ctx, config = {}) {
     yield ctx.provide('gxdeDesktopSafety', session.safety)
     // A session-supplied bearer token alone is not sufficient across DSH agents.
     let owner, frame, pending = false
+    yield session.safety.subscribe(view => { if (view.state !== 'active') { owner = undefined; frame = undefined } })
     for (const [method, [description, properties]] of Object.entries(operations)) {
       const toolName = 'gxde_desktop_' + method.replace(/[A-Z]/g, c => '_' + c.toLowerCase())
       yield ctx.tools.register({ name: toolName, description,
         parameters: {type:'object',properties,required:Object.keys(properties),additionalProperties:false},
         isConcurrencySafe: () => false,
-        presentCall: () => ({card:'generic',title:toolName,kind: ['inspect','capture','list'].includes(method) ? 'read' : 'execute'}),
+        presentCall: () => ({card:'generic',title:toolName,kind: ['inspect','capture','list','capabilities'].includes(method) ? 'read' : 'execute'}),
         output: { schema: {type:'object',additionalProperties:true}, render: (_args, value) => method === 'capture'
           ? [{type:'text',text:JSON.stringify({frameId:value.frameId,width:value.width,height:value.height})},{type:'image',attachment:value.attachment}]
           : [{type:'text',text:JSON.stringify(value)}] },
@@ -53,8 +55,10 @@ export function apply(ctx, config = {}) {
           try {
             if (method === 'capture') {
               frame = undefined
-              frame = await captureForAgent(ctx,exec,()=>session.call(method,params,exec.signal))
-              if (session.safety.snapshot().state !== 'active') { frame = undefined; throw Error('Window lease ended during image admission') }
+              const admitted = await captureForAgent(ctx,exec,()=>session.call(method,params,exec.signal))
+              // Image admission can outlast the token. Recheck the native lease, not a cached UI event.
+              await session.call('capabilities',{lease:params.lease},exec.signal)
+              frame = admitted
               const {rawWidth,rawHeight,...output} = frame
               return output
             }
@@ -64,7 +68,7 @@ export function apply(ctx, config = {}) {
               if (!frame || params.frameId !== frame.frameId) throw Error('Fresh visual frame required')
               native = {lease:params.lease,key:params.key}
             }
-            if (method !== 'list' && method !== 'inspect') frame = undefined
+            if (!['list','inspect','capabilities'].includes(method)) frame = undefined
             const value = await session.call(method,native,exec.signal)
             if (method === 'acquire') owner = identity
             return value

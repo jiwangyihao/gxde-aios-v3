@@ -28,5 +28,9 @@ if(GXDE_BUILD_TESTS)
         add_test(NAME gxde_atspi_observation COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/atspi/tests/private-session.sh"
             "${GXDE_BWRAP}" "${GXDE_ATSPI_RUNTIME_ROOT}" "$<TARGET_FILE:gxde_atspi_observation>")
         set_tests_properties(gxde_atspi_observation PROPERTIES TIMEOUT 40)
+        add_test(NAME provider_revocation COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/atspi/tests/private-session.sh"
+            "${GXDE_BWRAP}" "${GXDE_ATSPI_RUNTIME_ROOT}" "$<TARGET_FILE:gxde_atspi_observation>"
+            "$<TARGET_FILE:gxde-computer-use>" "${PROJECT_SOURCE_DIR}/provider" "${GXDE_NODE}")
+        set_tests_properties(provider_revocation PROPERTIES TIMEOUT 40)
     endif()
 endif()

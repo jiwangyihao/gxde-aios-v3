@@ -12,13 +12,10 @@
 #include <QHash>
 #include <QSocketNotifier>
 #include <QTimer>
-#include <atomic>
 #include <cerrno>
 #include <csignal>
 #include <cstdlib>
 #include <fcntl.h>
-#include <poll.h>
-#include <thread>
 #include <unistd.h>
 
 using namespace gxde::platform;
@@ -54,7 +51,7 @@ Status invalid() { return {Code::Invalid, QStringLiteral("Invalid request fields
 qint64 integer(const QJsonObject &p, const char *key) { return p.value(QLatin1String(key)).toInteger(-1); }
 // Only the supervised helper owns this native monitor; external hosts retain their own stop lifetime.
 class Server {
-    std::shared_ptr<IEmergencyStop> stop = createEmergencyStop();
+    std::shared_ptr<IEmergencyStop> stop;
     QHash<QString, QString> labels;
     std::unique_ptr<IComputerUseBackend> backend = createComputerUseBackend(stop, localConsent(labels));
     QPushButton stopButton{QObject::tr("Stop GXDE desktop access")};
@@ -63,9 +60,7 @@ class Server {
     QByteArray buffer;
     QTimer tick;
     QJsonObject lastState;
-    std::atomic_bool done{false};
     bool handling = false;
-    std::thread supervisor;
     void send(const QJsonObject &frame) {
         const auto data = QJsonDocument(frame).toJson(QJsonDocument::Compact) + '\n';
         if (output.write(data) != data.size() || !output.flush()) { stop->trip(); qApp->quit(); }
@@ -73,15 +68,16 @@ class Server {
     void publish() {
         const auto view = detail::leaseView(*backend);
         const bool stopped = stop->tripped(), active = !stopped && view.expiresAt != 0;
+        const bool lostLease = !active && lastState.value("state") == QLatin1String("active");
         if (!handling && !active && stop->armed()) detail::releaseIdleMonitor(*stop);
         const QJsonObject state{{"version",1},{"state",stopped ? "stopped" : active ? "active" : "idle"},
             {"level",active ? QJsonValue(view.level == LeaseLevel::Control ? "control" : "observe") : QJsonValue(QJsonValue::Null)},
             {"expiresAt",active ? QJsonValue(view.expiresAt) : QJsonValue(QJsonValue::Null)}};
         if (state != lastState) { lastState = state; stopButton.setVisible(active); send({{"event","safety"},{"value",state}}); }
-        if (stopped) {
+        if (stopped || lostLease) {
             if (auto *modal = qobject_cast<QDialog *>(QApplication::activeModalWidget())) modal->reject();
-            qApp->quit();
         }
+        if (stopped) qApp->quit();
     }
     Status dispatch(const QString &method, const QJsonObject &p, QJsonObject &result) {
         const auto lease = p.value("lease").toString();
@@ -98,6 +94,17 @@ class Server {
             return s;
         }
         if (lease.isEmpty()) return invalid();
+        if (method == "capabilities") {
+            Channel channel; detail::LeaseView view{};
+            if (auto s = detail::describeLease(*backend, lease, channel, view); !s) return s;
+            const bool semantic = channel == Channel::Accessibility, control = view.level == LeaseLevel::Control;
+            QJsonArray inputs;
+            if (control && semantic) inputs = {"clickElement", "setText"};
+            if (control && channel == Channel::X11) inputs = {"clickPoint", "key"};
+            result = {{"channel",route(channel)}, {"level",control ? "control" : "observe"}, {"expiresAt",view.expiresAt},
+                      {"observations",QJsonArray{semantic ? "inspect" : "capture"}}, {"inputs",inputs}};
+            return {};
+        }
         if (method == "release") { backend->release(lease); return {}; }
         if (method == "inspect") {
             QList<AccessibleNode> nodes; auto s = backend->inspect(lease,nodes); if (!s) return s;
@@ -140,7 +147,7 @@ class Server {
         else send({{"id",id},{"error",QJsonObject{{"code",codeName(status.code)},{"message",status.message}}}});
     }
 public:
-    explicit Server(bool supervised) {
+    explicit Server(bool supervised) : stop(supervised ? detail::createSupervisedStop(3) : createEmergencyStop()) {
         if (!output.open(stdout,QIODevice::WriteOnly)) {
             qCritical("Cannot open native response pipe");
             std::exit(EXIT_FAILURE);
@@ -148,14 +155,12 @@ public:
         stopButton.setWindowFlags(Qt::Tool | Qt::WindowStaysOnTopHint | Qt::WindowDoesNotAcceptFocus);
         QObject::connect(&stopButton,&QPushButton::clicked,&stopButton,[this]{stop->trip(); publish();});
         QObject::connect(&tick,&QTimer::timeout,&tick,[this]{publish();}); tick.start(20);
-        if (supervised) supervisor = std::thread([this]{
-            // Only STOP/EOF is representable on this out-of-band pipe. No input authorization ever travels here.
-            pollfd fd{3,POLLIN,0};
-            while (!done.load()) {
-                int r = ::poll(&fd,1,15); if (r < 0 && errno == EINTR) continue;
-                if (r != 0) { stop->trip(); return; }
-            }
-        });
+        if (supervised) {
+            auto *wake = new QSocketNotifier(3,QSocketNotifier::Read,&tick);
+            QObject::connect(wake,&QSocketNotifier::activated,wake,[this,wake]{
+                wake->setEnabled(false); stop->trip(); publish();
+            });
+        }
         QObject::connect(&input,&QSocketNotifier::activated,&input,[this]{
             input.setEnabled(false); char chunk[8192]; ssize_t n = ::read(STDIN_FILENO,chunk,sizeof chunk);
             if (n < 0 && errno == EINTR) { input.setEnabled(true); return; }
@@ -171,7 +176,6 @@ public:
         });
         publish();
     }
-    ~Server() { done.store(true); if (supervisor.joinable()) supervisor.join(); }
 };
 }
 int main(int argc, char **argv) {

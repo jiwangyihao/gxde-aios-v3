@@ -8,6 +8,8 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
 import Registry from '@deepseek-ai/dsh-computer-use'
+import Tools from '@deepseek-ai/dsh-tools'
+import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import * as plugin from '../index.mjs'
 import { detectBridge, bridgeConfiguration } from '../bridge.mjs'
 import { NativeSession } from '../safety.mjs'
@@ -48,15 +50,20 @@ test('real local Qt dialog denies by default; approved observation captures only
     const denied=await answer('Escape'); assert.equal(denied.code,'denied'); assert.equal(session.safety.snapshot().state,'idle')
     const {lease}=await answer('alt+y'); assert.ok(lease); assert.equal(session.safety.snapshot().level,'observe')
     const frame=await session.call('capture',{lease}); const png=Buffer.from(frame.data,'base64')
+    const caps=await session.call('capabilities',{lease}); assert.equal(caps.channel,'x11'); assert.equal(caps.level,'observe')
+    assert.deepEqual(caps.observations,['capture']); assert.deepEqual(caps.inputs,[])
     assert.equal(png.toString('ascii',1,4),'PNG'); assert.equal(png.readUInt32BE(16),frame.width); assert.equal(frame.width,180)
     await assert.rejects(session.call('clickPoint',{lease,x:5,y:5}),e=>e.code==='denied')
     await session.call('release',{lease}); assert.equal(session.safety.snapshot().state,'idle')
+    await assert.rejects(session.call('capabilities',{lease}),e=>e.code==='denied')
   } finally { fixture.kill(); await session.stop() }
 })
 test('actual Cordis registry remains exclusive until desktop tools are disposed', async t => {
   isolated()
-  const ctx = new Context(), tools = new Map()
-  ctx.provide('tools', {register(def) { tools.set(def.name,def); return () => tools.delete(def.name) }})
+  const ctx = new Context()
+  const prompt = await ctx.plugin(SystemPrompt,{}); t.after(() => prompt.dispose())
+  const toolService = await ctx.plugin(Tools,{}); t.after(() => toolService.dispose())
+  const tools=ctx.tools
   const registry = await ctx.plugin(Registry); t.after(() => registry.dispose())
   const fiber = await ctx.plugin(plugin,{helperPath:helper}); t.after(() => fiber.dispose())
   assert.equal(ctx.computerUse.providerName,plugin.name)
@@ -68,7 +75,7 @@ test('actual Cordis registry remains exclusive until desktop tools are disposed'
   await assert.rejects(tools.get('gxde_desktop_inspect').execute({lease:'token-from-another-session'},exec),/different agent/)
   await Promise.all([safety.requestStop(),safety.requestStop()]); assert.deepEqual(states,['idle','stopped']); off()
   await assert.rejects(list.execute({},exec),/terminal/)
-  await fiber.dispose(); assert.equal(tools.size,0); assert.equal(ctx.computerUse.providerName,undefined)
+  await fiber.dispose(); assert.equal(tools.get('gxde_desktop_list'),undefined); assert.equal(ctx.computerUse.providerName,undefined)
   const release=ctx.computerUse.register('replacement'); assert.equal(ctx.computerUse.providerName,'replacement'); await release()
 })
 test('EOF/stop channel cannot become an input or a reset', async () => {

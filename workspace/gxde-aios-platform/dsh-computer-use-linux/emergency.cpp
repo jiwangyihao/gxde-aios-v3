@@ -9,6 +9,8 @@
 #include <future>
 #include <thread>
 
+#include <cerrno>
+#include <poll.h>
 namespace gxde::platform::detail {
 namespace {
 using Clock = std::chrono::steady_clock;
@@ -91,9 +93,11 @@ void watchX11(std::atomic<Latch> &state, const Ready &ready) {
 }
 
 class Stop final : public IEmergencyStop {
-    std::atomic<Latch> state{Latch::Cold};
+    mutable std::atomic<Latch> state{Latch::Cold};
+    const int stopFd;
     std::unique_ptr<QThread> thread;
 public:
+    explicit Stop(int fd = -1) : stopFd(fd) {}
     ~Stop() override { trip(); if (thread) thread->wait(); }
     void releaseIdle() {
         auto expected = Latch::Armed;
@@ -122,11 +126,22 @@ public:
         return status;
     }
     bool armed() const noexcept override { return state.load() == Latch::Armed; }
-    bool tripped() const noexcept override { return state.load() == Latch::Tripped; }
+    bool tripped() const noexcept override {
+        if (state.load() == Latch::Tripped) return true;
+        if (stopFd < 0) return false;
+        // Check at each native permit too: queued GUI work may beat the fd notifier.
+        // Never drain the descriptor; a stop byte/EOF cannot be turned into a reset.
+        pollfd fd{stopFd, POLLIN, 0};
+        int result;
+        do { result = ::poll(&fd, 1, 0); } while (result < 0 && errno == EINTR);
+        if (result != 0) state.store(Latch::Tripped);
+        return state.load() == Latch::Tripped;
+    }
     void trip() noexcept override { state.store(Latch::Tripped); }
 };
 } // namespace
 void releaseIdleMonitor(IEmergencyStop &native) { static_cast<Stop &>(native).releaseIdle(); }
+std::shared_ptr<IEmergencyStop> createSupervisedStop(int fd) { return std::make_shared<Stop>(fd); }
 } // namespace gxde::platform::detail
 namespace gxde::platform {
 std::shared_ptr<IEmergencyStop> createEmergencyStop() { return std::make_shared<detail::Stop>(); }
