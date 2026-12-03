@@ -1,0 +1,35 @@
+diff --git a/lib/native/routes.js b/lib/native/routes.js
+--- a/lib/native/routes.js
++++ b/lib/native/routes.js
+@@ -126,6 +126,13 @@
+   let disposed = false;
+   const staticViews = new Map();   // file -> {stamp, view: normalized JSON value and byte size}
+ 
++  // Host-only callback metadata; never merge client scope, caps or action values into authority.
++  function requestAuthority(req) {
++    const connection = core.ctx.get("connection");
++    return Object.freeze({ owner: typeof connection?.admit === "function"
++      && connection.admit(req)?.peer?.principal?.kind === "owner" });
++  }
++
+   const pluginOrFail = (pkg, caps) => {
+     const rec = core.plugin(pkg);
+     if (rec === undefined) fail(404, "not-found", `no enabled plugin ${pkg} declares dshGo`);
+@@ -206,7 +213,7 @@
+       let result;
+       try {
+         result = typeof reg.def.view === "function"
+-          ? await withTimeout(call(reg.def.view, { ...scope.scope }, caps.forPlugin()), L.viewTimeoutMs)
++          ? await withTimeout(call(reg.def.view, { ...scope.scope }, caps.forPlugin(), requestAuthority(req)), L.viewTimeoutMs)
+           : reg.def.view;
+       } catch (error) {
+         requireCurrent();
+@@ -337,7 +344,7 @@
+     const settleUsage = beginUsage();
+     let result, deferred;
+     try {
+-      ({ result, deferred } = await withTimeout(call(fn, arg, event).then(result => {
++      ({ result, deferred } = await withTimeout(call(fn, arg, event, requestAuthority(req)).then(result => {
+         const deferred = splitPending(result);
+         // Own eager work even if the outer handler finishes after its deadline.
+         // Assimilate a thenable once; later delivery consumes this same Promise.

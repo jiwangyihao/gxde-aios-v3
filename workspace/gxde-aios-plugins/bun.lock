@@ -154,6 +154,7 @@
       },
       "peerDependencies": {
         "@deepseek-ai/cordis": "4.1.x",
+        "@deepseek-ai/dsh-client-connection": "0.2.2-rc.1",
       },
     },
     "packages/workspace": {
@@ -188,6 +189,7 @@
   ],
   "patchedDependencies": {
     "@deepseek-ai/dsh-web-fetch-http@0.2.2-rc.1": "patches/dsh-web-fetch-http-0.2.2-rc.1.patch",
+    "dsh-go-bridge@vendor/dsh-go-bridge-0.4.0.tgz": "patches/dsh-go-bridge-0.4.0.patch",
   },
   "packages": {
     "@agentclientprotocol/sdk": ["@agentclientprotocol/sdk@1.4.0", "", { "peerDependencies": { "zod": "^3.25.0 || ^4.0.0" } }, "sha512-/eufudw+aFY1LKLolT6yFE6UMmYRl7fMJ/DEONSIyR6wI3slHWITBsANRGqXEY8FRzqUxwh7QEaGiZHcJPVThg=="],

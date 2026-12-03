@@ -1,13 +1,17 @@
 import type { Context } from '@deepseek-ai/cordis';
 import type { SessionId } from '@deepseek-ai/dsh-session/types';
 import type { SessionEventEntry } from '@deepseek-ai/dsh-api-session-controller';
-import type { DshGoService } from '@dsh-go/plugin-kit';
+import type { DshGoService, InvokeHandler } from '@dsh-go/plugin-kit';
 
-/** Expose grouping only: no paths, session history, titles, account IDs or permissions in a contribution. */
+/** Host-only third callback argument supplied by the distribution's bridge patch, never wire scope. */
+type NativeRequestAuthority = { readonly owner: boolean };
+const pinOwnerRequired = '仅主机所有者可查看或修改会话置顶。';
+
+/** Project only grouping/pin status, not paths, conversation content or other sessions' IDs. */
 export function mountWorkspacePanel(ctx: Context) {
-  ctx.inject(['dshGo','workspaceRegistry','sessionController'], child => {
+  ctx.inject(['dshGo','workspaceRegistry','workspaceController','sessionController'], child => {
     const ui = (child as Context & {dshGo:DshGoService}).dshGo;
-    function inWorkspace(id: string | undefined) {
+    function inWorkspace(id: string | undefined): id is SessionId {
       return id !== undefined && child.workspaceRegistry.list().some(w => w.sessionIds.includes(id as SessionId));
     }
     ui.panel('group', {
@@ -17,6 +21,40 @@ export function mountWorkspacePanel(ctx: Context) {
         push();
         return child.on('domain/changed', change => { if (change.domain === 'workspace') push(); });
       },
+    });
+
+    function canPin(id: string | undefined): id is SessionId {
+      return inWorkspace(id) && !child.workspaceRegistry.archivedSessionIds.includes(id);
+    }
+    const setPinned = (wanted: boolean): InvokeHandler => async ({ sessionId }, { value }, authority?: NativeRequestAuthority) => {
+      if (authority?.owner !== true) return { toast: pinOwnerRequired };
+      if (value !== undefined && (value === null || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length)) {
+        return { toast: '置顶按钮不接受额外参数。' };
+      }
+      if (!canPin(sessionId)) return { toast: '请选择未归档的工作区会话。', refresh: true };
+      if (child.workspaceRegistry.pinnedSessionIds.includes(sessionId) !== wanted) {
+        try {
+          if (wanted) await child.workspaceController.pinSession({ sessionId });
+          else await child.workspaceController.unpinSession({ sessionId });
+        } catch {
+          // A stale session or a storage refusal is not a successful pin; never expose host diagnostics.
+          return { toast: '未能确认置顶状态，请重新核对。', refresh: true };
+        }
+      }
+      return { refresh: true };
+    };
+    ui.panel('session-pin', {
+      view({ sessionId }, _caps, authority?: NativeRequestAuthority) {
+        if (authority?.owner !== true) return { type: 'text', text: pinOwnerRequired };
+        if (!canPin(sessionId)) return { type: 'text', text: '请选择未归档的工作区会话。' };
+        const pinned = child.workspaceRegistry.pinnedSessionIds.includes(sessionId);
+        return { type: 'stack', children: [
+          { type: 'text', text: pinned ? '当前会话已置顶' : '当前会话未置顶' },
+          { type: 'actions', items: [{ label: pinned ? '取消置顶' : '置顶此会话',
+            action: { id: pinned ? 'unpin-session' : 'pin-session' } }] },
+        ] };
+      },
+      actions: { 'pin-session': setPinned(true), 'unpin-session': setPinned(false) },
     });
     if (typeof ui.turnNote !== 'function') return;
     ui.turnNote('workspace-turn', ({sessionId}, emit) => {
