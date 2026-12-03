@@ -668,6 +668,9 @@ ApplicationWindow {
                 portal.showMessage(qsTr("已取消移除。"))
                 return
             }
+            // A new confirmation supersedes the previous notice; keep any result the store reports.
+            noticeTimer.stop()
+            portal.noticeText = ""
             portal.store.removeItems(itemIds)
         }
         onRejected: portal.showMessage(qsTr("已取消移除。"))

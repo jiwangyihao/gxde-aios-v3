@@ -24,6 +24,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJSValue>
+#include <QLockFile>
 #include <QMimeData>
 #include <QNetworkProxy>
 #include <QSemaphore>
@@ -252,6 +253,8 @@ private slots:
     void unavailableOriginalKeepsRecord();
     void invalidAndOversizedImagesKeepState();
     void portalPreviewPreservesSelection();
+    void portalRemovalFeedback_data();
+    void portalRemovalFeedback();
     void nativeDropsOverExistingList_data();
     void nativeDropsOverExistingList();
     void invalidBatchAndFailedWritesDoNotLoseState();
@@ -1048,6 +1051,65 @@ void DeskTest::portalPreviewPreservesSelection()
     QCOMPARE(localOpen.size(), 0);
     QCOMPARE(store.items().size(), 2);
     QVERIFY(QMetaObject::invokeMethod(portal, "hidePanel"));
+}
+
+void DeskTest::portalRemovalFeedback_data()
+{
+    QTest::addColumn<bool>("blocked");
+    QTest::newRow("cancel-then-confirm") << false;
+    QTest::newRow("cancel-then-write-fails") << true;
+}
+
+void DeskTest::portalRemovalFeedback()
+{
+    QFETCH(bool, blocked);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    PortalWindowFixture portal(directory.path());
+    QVERIFY2(portal.valid(), qPrintable(portal.error));
+    const QStringList ids = portal.store.addAttachments({textAttachment(QStringLiteral("保留原文"))});
+    QCOMPARE(ids.size(), 1);
+    const QString manifest = directory.filePath(QStringLiteral("desk/desk.json"));
+    const QByteArray original = readFile(manifest);
+    QVERIFY(!original.isEmpty());
+    QVERIFY(QMetaObject::invokeMethod(portal.window, "openManual"));
+    QVERIFY(QTest::qWaitForWindowExposed(portal.window));
+    QVERIFY(QMetaObject::invokeMethod(portal.window, "selectOnly", Q_ARG(QVariant, ids.first())));
+    auto *dialog = portal.window->findChild<QObject *>(QStringLiteral("deskRemoveDialog"));
+    auto *status = findVisualItem(portal.window->contentItem(), QStringLiteral("deskRetentionStatus"));
+    QVERIFY(dialog && status);
+    QTest::keyClick(portal.window, Qt::Key_Delete);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTest::keyClick(portal.window, Qt::Key_Escape);
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    const QString cancelled = QStringLiteral("已取消移除。");
+    QVERIFY(status->isVisible());
+    QCOMPARE(status->property("text").toString(), cancelled);
+    QCOMPARE(readFile(manifest), original);
+    QVERIFY(!portal.store.item(ids.first()).isEmpty());
+
+    QLockFile writer(manifest + QStringLiteral(".lock"));
+    if (blocked) QVERIFY(writer.tryLock());
+    QSignalSpy failed(&portal.store, &DeskStore::operationFailed);
+    QTest::keyClick(portal.window, Qt::Key_Delete);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    auto *confirm = findVisualItem(portal.window->contentItem(), QStringLiteral("deskConfirmRemove"));
+    QVERIFY(confirm && confirm->isVisible() && confirm->isEnabled());
+    QTest::mouseClick(portal.window, Qt::LeftButton, {}, confirm->mapToScene(confirm->boundingRect().center()).toPoint());
+    if (blocked) {
+        QCOMPARE(failed.size(), 1);
+        QVERIFY(status->isVisible() && !portal.store.error().isEmpty());
+        QCOMPARE(status->property("text").toString(), portal.store.error());
+        QVERIFY(!portal.store.item(ids.first()).isEmpty());
+        QCOMPARE(readFile(manifest), original);
+    } else {
+        QCOMPARE(failed.size(), 0);
+        QVERIFY(portal.store.items().isEmpty());
+        DeskStore reopened(directory.filePath(QStringLiteral("desk")));
+        QVERIFY(reopened.items().isEmpty() && reopened.error().isEmpty());
+        // Check immediately: waiting for the old cancellation timer would hide the regression.
+        QVERIFY(!status->isVisible() || status->property("text").toString() != cancelled);
+    }
 }
 
 void DeskTest::nativeDropsOverExistingList_data()
