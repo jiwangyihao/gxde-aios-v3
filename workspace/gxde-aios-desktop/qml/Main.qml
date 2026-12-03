@@ -22,10 +22,18 @@ ApplicationWindow {
     required property var appPlatform
     required property var appExtensions
     required property var appHost
+    required property var appWindowLifetime
     property TodoWindow todo: null
     width: 1180; height: 780; minimumWidth: 740; minimumHeight: 520
     title: qsTr("GXDE AIOS · 桌面工作台")
     visible: false
+    onClosing: close => {
+        if (root.appWindowLifetime.hideOnClose) {
+            // Accepting close destroys the native surface even when the process stays alive.
+            close.accepted = false
+            root.hide()
+        }
+    }
     palette: ChatWindowPalette {
         night: appearance.effectiveDark
         followingSystem: appearance.scheme === "system"
@@ -321,7 +329,7 @@ ApplicationWindow {
         function onActivated(intent) { root.activate(intent) }
         function onQuitRequested() {
             const prefs = root.appKeepalivePreferences
-            if (!prefs.available || prefs.setEnabled(false)) Qt.quit()
+            if (!prefs.available || prefs.setEnabled(false)) root.appWindowLifetime.quit()
             else { root.activate("chat"); root.notify(prefs.error) }
         }
     }

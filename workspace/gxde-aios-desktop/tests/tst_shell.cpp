@@ -11,6 +11,7 @@
 #include <QProcess>
 #include <QNetworkProxy>
 #include <QGuiApplication>
+#include <QPlatformSurfaceEvent>
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
@@ -18,6 +19,113 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimer>
+
+namespace {
+class SurfaceEvents final : public QObject {
+public:
+    int destroyed = 0;
+protected:
+    bool eventFilter(QObject *object, QEvent *event) override {
+        if (event->type() == QEvent::PlatformSurface
+            && static_cast<QPlatformSurfaceEvent *>(event)->surfaceEventType()
+                == QPlatformSurfaceEvent::SurfaceAboutToBeDestroyed) ++destroyed;
+        return QObject::eventFilter(object, event);
+    }
+};
+
+int exerciseWindowClose(QApplication &application, const QString &mode) {
+    application.setOrganizationName("GXDE-Test");
+    application.setApplicationName("window-close");
+    QQuickStyle::setStyle("Fusion");
+    const bool resident = mode.startsWith("daemon-");
+    const bool embedded = mode == "embedded-close";
+    const bool quitDirectly = mode == "no-tray-quit" || mode == "daemon-quit";
+    const bool quitHidden = mode == "daemon-hidden-quit";
+    auto host = createShellHost();
+    if (host->trayAvailable()) return 1; // This process uses the private offscreen platform.
+    AppEnvironment environment(*host);
+    if (!environment.load()) return 1;
+    host->installTray();
+    if (embedded) {
+        application.setQuitOnLastWindowClosed(false);
+        environment.transport.logout(); // An external connection change must not take lifetime authority.
+    } else {
+        environment.configureWindowClose(resident ? QStringLiteral("daemon") : QStringLiteral("chat"));
+    }
+    auto *main = qobject_cast<QQuickWindow *>(environment.qml.rootObjects().first());
+    if (!main) return 1;
+    SurfaceEvents surfaces;
+    main->installEventFilter(&surfaces);
+    QSignalSpy lastClosed(&application, &QGuiApplication::lastWindowClosed);
+    bool checked = false;
+    const auto require = [&](bool condition, const char *message) {
+        if (!condition) {
+            qCritical() << mode << message;
+            application.exit(1);
+        }
+        return condition;
+    };
+    QTimer::singleShot(3000, &application, [&] {
+        qCritical() << mode << "did not exit through normal close or explicit Quit";
+        application.exit(1);
+    });
+    environment.activate("chat");
+    QTimer::singleShot(0, main, [&] {
+        if (!require(QTest::qWaitForWindowExposed(main, 1000), "window was not exposed")) return;
+        auto *workspace = main->findChild<QQuickItem *>("chatWorkspace");
+        auto *editor = main->findChild<QQuickItem *>("chatInput");
+        if (!require(workspace && editor, "composer was not constructed")) return;
+        auto *draft = workspace->property("currentDraft").value<QObject *>();
+        editor->forceActiveFocus();
+        for (const auto key : {Qt::Key_D, Qt::Key_R, Qt::Key_A, Qt::Key_F, Qt::Key_T})
+            QTest::keyClick(main, key);
+        if (!require(draft && editor->property("text").toString() == "draft", "draft was not typed")) return;
+        if (quitDirectly) {
+            checked = true;
+            emit host->quitRequested();
+            return;
+        }
+        auto *surface = main->handle();
+        if (!require(surface, "native surface was not created")) return;
+        const auto id = main->winId();
+        const bool accepted = main->close();
+        if (!resident) {
+            checked = require(accepted && !main->isVisible() && !main->handle()
+                && surfaces.destroyed == 1 && lastClosed.size() == 1,
+                "ordinary close did not destroy the native surface");
+            if (embedded && checked) {
+                checked = false;
+                // An accidental last-window quit must run before this explicit Quit.
+                QTimer::singleShot(25, main, [&] {
+                    checked = true;
+                    emit host->quitRequested();
+                });
+            }
+            return; // In configured no-tray mode only Qt's last-window policy may end the process.
+        }
+        if (!require(!accepted && main->visibility() == QWindow::Hidden
+            && main->handle() == surface && surfaces.destroyed == 0 && lastClosed.isEmpty(),
+            "resident close did not hide the existing surface")) return;
+        QTimer::singleShot(0, main, [&, workspace, editor, draft, surface, id] {
+            if (!quitHidden) {
+                environment.activate("chat");
+                if (!require(QTest::qWaitForWindowExposed(main, 1000), "window did not reopen")) return;
+            }
+            if (!require(main->handle() == surface && main->winId() == id
+                && surfaces.destroyed == 0 && lastClosed.isEmpty()
+                && environment.qml.rootObjects().first() == main
+                && workspace->property("currentDraft").value<QObject *>() == draft
+                && editor->property("text").toString() == "draft",
+                "resident close lost the native surface, view, or volatile draft")) return;
+            checked = true;
+            emit host->quitRequested();
+        });
+    });
+    const int result = application.exec();
+    return result == 0 && checked ? 0 : 1;
+}
+}
 
 class ShellTest : public QObject {
     Q_OBJECT
@@ -54,6 +162,21 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(child.state(),QProcess::NotRunning,3500);
         QCOMPARE(child.exitCode(),0); QCOMPARE(forwarded.size(),1);
         QCOMPARE(forwarded.first().first().toString(),QStringLiteral("todo"));
+    }
+    void mainWindowCloseLifecycle_data() {
+        QTest::addColumn<QString>("mode");
+        for (const char *mode : {"no-tray-close", "no-tray-quit", "daemon-close", "daemon-quit", "daemon-hidden-quit", "embedded-close"})
+            QTest::newRow(mode) << QString::fromLatin1(mode);
+    }
+    void mainWindowCloseLifecycle() {
+        QFETCH(QString, mode);
+        QProcess child;
+        child.start(QCoreApplication::applicationFilePath(), {"--window-close", mode});
+        QVERIFY(child.waitForStarted());
+        QTRY_COMPARE_WITH_TIMEOUT(child.state(), QProcess::NotRunning, 5000);
+        const auto diagnostics = child.readAllStandardError();
+        QCOMPARE(child.exitStatus(), QProcess::NormalExit);
+        QVERIFY2(child.exitCode() == 0, diagnostics.constData());
     }
     void fullscreenPreferencePersistsIndependentlyOfPanelPin() {
         const auto key = QStringLiteral("panel/hideOnFullscreen");
@@ -246,6 +369,7 @@ private slots:
 };
 int main(int argc, char **argv) {
     const bool forwarding = argc == 3 && QByteArray(argv[1]) == "--forward-todo";
+    const bool windowClose = argc == 3 && QByteArray(argv[1]) == "--window-close";
     QTemporaryDir environment;
     if (!environment.isValid()) return 1;
     if (!forwarding) {
@@ -276,6 +400,7 @@ int main(int argc, char **argv) {
         auto secondary = createShellHost(); QString error;
         return secondary->start("todo",error)==ShellHost::Start::Forwarded ? 0 : 1;
     }
+    if (windowClose) return exerciseWindowClose(app, QString::fromUtf8(argv[2]));
     ShellTest test; return QTest::qExec(&test,argc,argv);
 }
 #include "tst_shell.moc"
