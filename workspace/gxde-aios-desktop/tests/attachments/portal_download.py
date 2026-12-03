@@ -391,10 +391,7 @@ class DownloadCases:
         _run('xdotool', 'mousemove', x + width // 2, y + height // 2, 'click', 1)
 
     def button(self, label):
-        node = self.ui.wait('native dialog button ' + label, lambda: next((node for node in self.ui.nodes()
-            if node.name.replace('&', '') == label and 'Action' in node.interfaces and node.enabled), None), 5)
-        x, y, width, height = node.rect
-        _run('xdotool', 'mousemove', x + width // 2, y + height // 2, 'click', 1)
+        return self.ui.click_dialog_button(label)
 
     def dialog(self, title):
         self.ui.find(title)
@@ -407,8 +404,7 @@ class DownloadCases:
     def picker(self, name, destination, state, evidence):
         self.menu(name, '另存为', evidence)
         window = self.dialog(_SAVE)
-        field = self.ui.wait('native QFileDialog filename editor', lambda: next((node for node in self.ui.nodes()
-            if node.name == 'File name:' and 'EditableText' in node.interfaces and node.enabled), None), 6)
+        field = self.ui.filename_editor()
         x, y, width, height = field.rect
         _run('xdotool', 'mousemove', x + width // 2, y + height // 2, 'click', 1)
         self.ui.key('ctrl+a')
@@ -426,8 +422,7 @@ class DownloadCases:
         if replace:
             evidence['overwrite'] = {'window': self.dialog(_REPLACE),
                                      'beforeConfirmation': self.quiet(state),
-                                     'buttons': [node.name for node in self.ui.nodes()
-                                                 if node.name.replace('&', '') in ('Yes', 'No')],
+                                     'buttons': [self.ui.dialog_button(choice).name for choice in ('Yes', 'No')],
                                      'screen': self.ui.capture(self.source.stage + '-overwrite')}
 
     def receipt(self, state, name, *, completed):
