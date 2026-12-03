@@ -181,7 +181,7 @@ bool ExtensionHost::ingestContributions(const QJsonObject &response)
         if (!plugin.value("native").toBool() || plugin.value("state").toString() != "ok") m_enabled.remove(package);
     }
     m_plugins = clean;
-    m_bridgeVersion = response.value(QStringLiteral("bridge")).toString();
+    m_bridgeVersion = response.value(QStringLiteral("bridge")).toString().trimmed();
     m_enabled.intersect(found);
     if (m_panelVisible && contribution(m_panel.value("pkg").toString(), "panels", m_panel.value("id").toString()).isEmpty()) closePanel();
     reconcileSubscriptions();
