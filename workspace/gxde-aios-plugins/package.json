@@ -10,8 +10,9 @@
   "engines": {
     "node": ">=24.9.0"
   },
-  "bin": { "gxde-legacy-migrate": "./scripts/legacy-migrate.mjs" },
+  "bin": { "gxde-legacy-migrate": "./scripts/legacy-migrate.mjs", "gxde-aios-host": "./scripts/start-host.mjs" },
   "scripts": {
+    "start": "node scripts/start-host.mjs",
     "build": "node scripts/prepare-contracts.mjs && tsc -b tsconfig.packages.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "chat-history": "node packages/workspace/chat-history.mjs",
@@ -23,6 +24,9 @@
   "devDependencies": {
     "@deepseek-ai/cordis": "4.1.0",
     "@deepseek-ai/dsh": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-base": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-browser-use": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-experimental-browser-use-playwright-mcp": "0.2.2-rc.1",
     "@dsh-go/plugin-kit": "file:vendor/dsh-go-plugin-kit-0.1.0.tgz",
     "@types/bun": "1.3.14",
     "dsh-go-bridge": "file:vendor/dsh-go-bridge-0.4.0.tgz",

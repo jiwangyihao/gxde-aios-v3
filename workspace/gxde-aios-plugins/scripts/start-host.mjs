@@ -1,0 +1,63 @@
+#!/usr/bin/env node
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { loadLayeredEnv } from '@deepseek-ai/dsh-app-boot';
+import { runProfile } from '@deepseek-ai/dsh/profile-boot';
+import { localProfile } from './local-profile.mjs';
+
+/** Start the stock base-backed web profile; explicit native overlays remain last. */
+export async function startHost({ browserUse = false, args = [], patchFiles = [] } = {}) {
+  const patches = localProfile({ browserUse });
+  const directory = await mkdtemp(join(tmpdir(), 'gxde-aios-host-'));
+  try {
+    const overlay = join(directory, 'distribution.patch.json');
+    await writeFile(overlay, JSON.stringify(patches), { mode: 0o600, flag: 'wx' });
+    // runProfile reads overlays into its native profile context before returning.
+    // The stock loader, authentication, readiness and shutdown remain authoritative.
+    return await runProfile({
+      profile: 'web',
+      environment: loadLayeredEnv('dsh'),
+      patchFiles: [overlay, ...patchFiles],
+      args: ['--no-open', '--host', '127.0.0.1', ...args],
+    });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+function launchOptions(argv) {
+  const options = { browserUse: false, args: [], patchFiles: [] };
+  let index = argv[0] === 'web' ? 1 : 0;
+  if (index === 0 && argv[0] && !argv[0].startsWith('-')) {
+    throw new TypeError('gxde-aios-host supports the official web profile only');
+  }
+  for (; index < argv.length; index++) {
+    const argument = argv[index];
+    if (argument === '--browser-use') options.browserUse = true;
+    else if (argument === '--patch') {
+      const path = argv[++index];
+      if (!path || path.startsWith('--')) throw new TypeError('--patch needs a file path');
+      options.patchFiles.push(path);
+    } else options.args.push(argument);
+  }
+  return options;
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  const argv = process.argv.slice(2);
+  if (argv.includes('--help') || argv.includes('-h')) {
+    process.stdout.write('Usage: gxde-aios-host [web] [--browser-use] [--patch FILE] [web options]\n'
+      + 'Starts official dsh-base/web with Portal, Todo and the native declarative UI bridge.\n'
+      + 'Browser use is off by default; --browser-use enables the official isolated Chromium backend.\n'
+      + 'Remaining options go to DSH web, including --host, --port and --no-open.\n');
+  } else {
+    try {
+      await startHost(launchOptions(argv));
+    } catch (error) {
+      process.stderr.write('gxde-aios-host: ' + (error instanceof Error ? error.message : String(error)) + '\n');
+      process.exitCode = 1;
+    }
+  }
+}

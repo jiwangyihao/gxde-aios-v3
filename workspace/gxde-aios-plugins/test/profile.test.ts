@@ -3,7 +3,7 @@ import { mkdtemp,rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { testNode } from './isolated-node.js';
-test('all eight no-config packages coexist in an unmodified DSH web profile',async()=>{
+test('official base distribution loads Portal/Todo and serves an authenticated declarative view',async()=>{
   const root=await mkdtemp(join(tmpdir(),'gxde-profile-'));
   try {
     const out=await testNode(new URL('./profile.mjs',import.meta.url),root);
