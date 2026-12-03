@@ -1,5 +1,5 @@
 {
-  "as_of_utc": "2026-12-03T23:52:57Z",
+  "as_of_utc": "2026-12-03T23:57:50Z",
   "contract_version": 1,
   "coverage": {
     "by_module": {
@@ -16,21 +16,21 @@
         "total": 10
       },
       "workspace/gxde-aios-plugins": {
-        "not_yet_passed": 25,
+        "not_yet_passed": 24,
         "partial": 10,
-        "passed": 43,
+        "passed": 44,
         "total": 78
       }
     },
     "by_status": {
       "partial-evidence": 20,
-      "passed": 92,
+      "passed": 93,
       "planned-unverified": 8,
-      "unverified": 25
+      "unverified": 24
     },
     "denominator": 145,
-    "fraction": "92/145",
-    "tested_passed": 92
+    "fraction": "93/145",
+    "tested_passed": 93
   },
   "features": [
     {
@@ -983,7 +983,7 @@
       "name": "SDK",
       "responsible_repo": "workspace/gxde-aios-plugins",
       "source_row": 181,
-      "status": "unverified"
+      "status": "passed"
     },
     {
       "id": "F120",
