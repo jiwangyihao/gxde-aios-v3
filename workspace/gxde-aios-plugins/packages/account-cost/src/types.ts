@@ -174,6 +174,8 @@ export interface NativeSettlement {
   turn: number;
   step: number;
   eventType: 'assistant/message' | 'assistant/attempt';
+  /** Same-attempt structured provider receipt, distinct from normalized tokens and any local estimate. */
+  reportedSource?: { field: 'usage.cost'; baseUrl: string };
   /** Native adapters may initialize these required counts without receiving wire usage. */
   unverifiedZeroDimensions?: ('inputTokens' | 'outputTokens' | 'totalTokens')[];
 }

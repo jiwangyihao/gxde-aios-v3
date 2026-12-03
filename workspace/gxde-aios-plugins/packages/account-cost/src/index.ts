@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Context } from '@deepseek-ai/cordis';
 import { credentialRef } from '@deepseek-ai/dsh-credentials';
 import type { SessionSelectModelValue } from '@deepseek-ai/dsh-api-session-controller';
@@ -7,9 +8,10 @@ import type { Session, SessionEvent } from '@deepseek-ai/dsh-session';
 import { SessionId } from '@deepseek-ai/dsh-session/types';
 import { dshHomePath } from '@deepseek-ai/dsh-home-paths';
 import { resolveHostId } from '@gxde-aios/plugin-kit/host';
-import { chargeFor, nativeUsage, normalizeUsage, providerUsage, reportedCurrency, usageDimensions } from './accounting.js';
+import { chargeFor, nativeUsage, normalizeUsage, object, providerUsage, reportedCurrency, usageDimensions } from './accounting.js';
 import { catalogOrigin, estimateAt, requestTime } from './catalog.js';
 import { NativeCatalogScope, type EndpointEvidence } from './native-catalog.js';
+import { registerReceiptProvider } from './reported-provider.js';
 import { discover, type Transport } from './providers.js';
 import { readWindow, writeWindow } from './model-window.js';
 import { mountSamplingPolicy } from './sampling-policy.js';
@@ -30,6 +32,8 @@ export interface Config {
   hostId?: string;
   statePath?: string;
   timeoutMs?: number;
+  /** Explicit OpenAI Chat Completions routes owned by this plugin. Existing provider routes are never intercepted. */
+  receiptProviders?: string[];
 }
 
 export interface RequestInput {
@@ -76,17 +80,19 @@ interface Dispatch {
   model: string;
   requestedAt: number;
   endpoint?: EndpointEvidence;
+  receipt?: { ticket: string; money: Money };
   /** Next session log position when the real actor started this call. */
   fromSeq: number;
 }
 
-/** Trusted in-process service; no new transport, no credential getters, no model execution adapter. */
+/** Trusted in-process service; uses the existing session ledger and never exposes credentials. */
 export class AccountCost {
   readonly #store: Store;
   readonly #lifetime = new AbortController();
   readonly #timeout: number;
   readonly #balances: BalanceSnapshots;
   readonly #listeners = new Set<() => void>();
+  readonly #receiptProviders?: ReadonlySet<string>;
   // Read indexes over the existing durable rows; neither is a second billing store.
   readonly #ledgers = new Map<string, Map<string, RequestRecord>>();
   readonly #settled = new Map<string, Map<string, RequestRecord>>();
@@ -102,6 +108,20 @@ export class AccountCost {
     this.#balances = new BalanceSnapshots(this.transport, this.#lifetime.signal, this.#timeout);
     this.#store = new Store(config.statePath ?? dshHomePath('gxde', 'account-cost', 'accounts.json'));
     for (const row of this.#store.state.requests) this.#index(row);
+    const endpoints = new NativeCatalogScope();
+    ctx.on('llm/stream', (request, next) => endpoints.stream(this.captureDispatch(request), next));
+    ctx.on('llm-pi-ai/request-headers', (route, _headers, next) => { endpoints.observe(route); return next(); });
+    if (config.receiptProviders !== undefined) {
+      if (!Array.isArray(config.receiptProviders)) throw new TypeError('account-cost: receiptProviders must be a list of provider routes');
+      const routes = new Set(config.receiptProviders.map(id => text(id, 'receipt provider')));
+      if (routes.size !== config.receiptProviders.length) throw new Error('account-cost: duplicate receipt provider');
+      this.#receiptProviders = routes;
+      if (routes.size) ctx.inject(['llm'], child => {
+        for (const provider of routes) registerReceiptProvider(child, provider,
+          () => this.#store.state.accounts.find(a => a.nativeProvider === provider && a.protocol === 'openai'),
+          (request, account) => this.#beginReceipt(request, account, endpoints.match(request)));
+      });
+    }
   }
 
   close(): void {
@@ -183,6 +203,9 @@ export class AccountCost {
   saveAccount(input: Account): Account {
     this.#open();
     const account = accountValue(input);
+    if (account.nativeProvider && this.#receiptProviders?.has(account.nativeProvider) && account.protocol !== 'openai') {
+      throw new Error('account-cost: receipt provider requires an OpenAI-compatible account');
+    }
     const current = this.#store.state;
     if (account.nativeProvider && current.accounts.some(item => item.id !== account.id && item.nativeProvider === account.nativeProvider)) {
       throw new Error('account-cost: native route cannot identify two accounts');
@@ -193,6 +216,8 @@ export class AccountCost {
     this.#commit({ ...current, accounts });
     const replaced = current.accounts.find(item => item.id === account.id);
     if (replaced) this.#balances.forget(replaced);
+    if (replaced?.nativeProvider !== account.nativeProvider) this.#catalogChanged(replaced?.nativeProvider);
+    this.#catalogChanged(account.nativeProvider);
     return structuredClone(account);
   }
 
@@ -201,7 +226,12 @@ export class AccountCost {
     const current = this.#store.state;
     this.#commit({ ...current, accounts: current.accounts.filter(account => account.id !== id), routes: current.routes.filter(route => route.accountId !== id) });
     this.#balances.forget(removed);
+    this.#catalogChanged(removed.nativeProvider);
     // Credential references may be shared with other native plugins; never delete host secrets here.
+  }
+
+  #catalogChanged(provider?: string): void {
+    if (provider && this.#receiptProviders?.has(provider)) this.ctx.emit('llm/models-updated', provider);
   }
 
   async #operation<T>(account: Account, operation: (key: string, signal: AbortSignal) => Promise<T>, signal?: AbortSignal): Promise<T> {
@@ -381,9 +411,23 @@ export class AccountCost {
     if (!scope) return;
     const { provider, model } = request;
     const origin = account.models.find(entry => entry.id === model)?.pricing ? undefined : catalogOrigin(account.protocol, account.baseUrl);
-    const endpoint = origin ? { sessionId: session.id, provider, model, protocol: account.protocol, origin } : undefined;
+    const endpoint = origin || this.#receiptProviders?.has(provider) ? { sessionId: session.id, provider, model, protocol: account.protocol, origin } : undefined;
     this.#dispatch.set(session, { scope, account, provider, model, fromSeq: session.seq, requestedAt: Date.now(), endpoint });
     return endpoint;
+  }
+
+  /** Only the adapter inside this exact agent-loop invocation can mint a receipt for its eventual successful finish. */
+  #beginReceipt(request: GenerateOptions, account: Account, binding?: EndpointEvidence): ((money: Money) => string | undefined) | undefined {
+    if (!binding || !request.sessionId) return;
+    const session = this.ctx.get('sessions')?.get(request.sessionId);
+    const call = session && this.#dispatch.get(session);
+    if (!session || !call || call.endpoint !== binding || call.account !== account) return;
+    return money => {
+      if (this.#closed || request.signal?.aborted || this.#dispatch.get(session) !== call || call.receipt) return;
+      const ticket = randomUUID();
+      call.receipt = { ticket, money };
+      return ticket;
+    };
   }
 
   /** A settlement is one model attempt, not necessarily one prompt. Re-delivery carries no new charge. */
@@ -396,9 +440,13 @@ export class AccountCost {
     if (this.#settled.get(session.id)?.has(id)) return; // durable even after model/price/route changes or cold reopen
     const call = this.#dispatch.get(session);
     if (!call || event.seq < call.fromSeq) return; // never guess the current header for a historical/foreign attempt
+    let reported: Money | undefined;
     if (event.type === 'assistant/message') {
       const source = event.data.message.source;
       if (source.provider !== call.provider || source.model !== call.model) return;
+      if (call.receipt && !event.data.interrupted && object(object(source.replayState).response).gxdeChargeTicket === call.receipt.ticket) {
+        reported = call.receipt.money;
+      }
     }
     let raw = event.type === 'assistant/message' ? event.data.usage : undefined;
     if (raw === undefined) {
@@ -410,11 +458,12 @@ export class AccountCost {
     const { usage, unverifiedZeroDimensions } = nativeUsage(raw);
     const native: NativeSettlement = {
       provider: call.provider, seq: event.seq, turn: event.data.turn, step: event.data.step, eventType: event.type,
+      ...(reported && { reportedSource: { field: 'usage.cost' as const, baseUrl: call.account.baseUrl } }),
       ...(unverifiedZeroDimensions.length ? { unverifiedZeroDimensions } : {}),
     };
-    // TokenUsage contains no monetary field in 0.2.2-rc.1. Unknown is not a free provider response.
+    // Stock TokenUsage carries no money. Without a matching live provider receipt, reported remains null.
     this.#record(call.scope, call.account, {
-      id, model: call.model, usage, requestedAt: call.requestedAt, partial: event.type === 'assistant/attempt' || event.data.interrupted === true,
+      id, model: call.model, usage, reported, requestedAt: call.requestedAt, partial: event.type === 'assistant/attempt' || event.data.interrupted === true,
     }, { settlement: native, endpointVerified: call.endpoint?.verified === true });
     this.#owners.set(event, session.id);
     if (this.#dispatch.get(session) === call) this.#dispatch.delete(session);
@@ -492,9 +541,6 @@ export function apply(ctx: Context, config: Config = {}): void {
   ctx.effect(() => () => service.close());
   ctx.provide('gxdeAccountCost', service);
   mountSamplingPolicy(ctx);
-  const endpoints = new NativeCatalogScope();
-  ctx.on('llm/stream', (request, next) => endpoints.stream(service.captureDispatch(request), next));
-  ctx.on('llm-pi-ai/request-headers', (route, _headers, next) => { endpoints.observe(route); return next(); });
   ctx.on('session/event', (session, event) => service.observe(session, event));
   mountPanel(ctx, service);
 }
