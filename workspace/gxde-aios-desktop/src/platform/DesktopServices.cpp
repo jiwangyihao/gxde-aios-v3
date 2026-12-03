@@ -5,6 +5,8 @@
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QMessageBox>
+#include <QPointer>
 #include <QWindow>
 #include <utility>
 
@@ -16,11 +18,14 @@ public:
     void copyText(const QString &text) override { QGuiApplication::clipboard()->setText(text); }
     void chooseFiles(QWindow &parent, FilePurpose purpose, const QString &startDirectory,
                      QObject *owner, FileSelection done) override {
-        const QFileInfo directory(startDirectory);
+        const bool download = purpose == FilePurpose::SaveDownload;
+        const QFileInfo suggestion(startDirectory);
+        const QFileInfo directory(download ? suggestion.absolutePath() : startDirectory);
         const auto start = !startDirectory.isEmpty() && directory.isAbsolute() && directory.isDir() && directory.isReadable()
             ? directory.absoluteFilePath() : QDir::homePath();
-        const bool saving = purpose == FilePurpose::RestoreLegacyChat || purpose == FilePurpose::SaveFactoryOriginal;
-        const auto title = purpose == FilePurpose::SaveFactoryOriginal ? QObject::tr("原件另存为新文件")
+        const bool saving = download || purpose == FilePurpose::RestoreLegacyChat || purpose == FilePurpose::SaveFactoryOriginal;
+        const auto title = download ? QObject::tr("下载另存为")
+            : purpose == FilePurpose::SaveFactoryOriginal ? QObject::tr("原件另存为新文件")
             : purpose == FilePurpose::RestoreLegacyChat ? QObject::tr("恢复旧版聊天到新文件")
             : purpose == FilePurpose::ImportLegacyChat ? QObject::tr("导入旧版聊天文件")
             : purpose == FilePurpose::ImportPreferences ? QObject::tr("选择旧版偏好文件")
@@ -39,9 +44,10 @@ public:
                 ? QFileDialog::ExistingFiles : QFileDialog::ExistingFile);
         }
         if (saving) {
-            // Both save operations publish to new files only; let the consumer refuse the exact target.
+            // Downloads ask separately so the writer receives the overwrite decision; other saves are new-only.
             dialog->setOption(QFileDialog::DontConfirmOverwrite);
             dialog->setOption(QFileDialog::DontResolveSymlinks);
+            if (download) dialog->selectFile(suggestion.fileName());
         } else if (purpose == FilePurpose::ImportLegacyChat) {
             dialog->setNameFilters({QObject::tr("JSON 文件 (*.json)"), QObject::tr("所有文件 (*)")});
         } else if (purpose == FilePurpose::ImportPreferences) {
@@ -66,3 +72,30 @@ public:
 };
 }
 IDesktopServices &desktopServices() { static QtDesktopServices service; return service; }
+
+void IDesktopServices::chooseDownloadTarget(QWindow &parent, const QString &suggestedPath, QObject *owner,
+                                           std::function<void(const QString &, bool)> done)
+{
+    chooseFiles(parent, FilePurpose::SaveDownload, suggestedPath, owner,
+        [window = QPointer<QWindow>(&parent), owner, done = std::move(done)](const QList<QUrl> &urls) {
+            if (!window || urls.size() != 1 || !urls.first().isLocalFile()) { done({}, false); return; }
+            const QString path = urls.first().toLocalFile();
+            const QFileInfo target(path);
+            if (!target.exists() && !target.isSymLink()) { done(path, false); return; }
+            auto *box = new QMessageBox(QMessageBox::Question, QObject::tr("确认替换下载文件"),
+                QObject::tr("替换已有文件 %1？").arg(path), QMessageBox::Yes | QMessageBox::No);
+            box->setTextFormat(Qt::PlainText);
+            box->setDefaultButton(QMessageBox::No);
+            box->setAttribute(Qt::WA_DeleteOnClose);
+            box->setWindowModality(Qt::WindowModal);
+            box->winId();
+            box->windowHandle()->setTransientParent(window);
+            QObject::connect(window, &QObject::destroyed, box, &QDialog::reject);
+            QObject::connect(owner, &QObject::destroyed, box, &QDialog::reject);
+            QObject::connect(box, &QDialog::finished, owner, [path, done](int choice) {
+                if (choice == QMessageBox::Yes) done(path, true);
+                else done({}, false);
+            });
+            box->open();
+        });
+}

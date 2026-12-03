@@ -240,12 +240,17 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for k in ('app','source','artifacts'): p.add_argument('--'+k,type=Path,required=True)
     for k in ('node','receiver','fixture'): p.add_argument('--'+k,type=Path)
-    p.add_argument('--scenario', choices=('portal', 'clipboard', 'links', 'copy', 'words', 'factory'), default='portal')
+    p.add_argument('--scenario', choices=('portal', 'clipboard', 'links', 'copy', 'words', 'factory', 'download'), default='portal')
     args=p.parse_args(); os.umask(0o077)
     for k in ('app','source','node','receiver','fixture'):
         path=getattr(args,k)
         if path is not None: setattr(args,k,path.resolve(strict=True))
         elif args.scenario in ('portal','clipboard'): p.error('--'+k+' is required for '+args.scenario)
+    if args.scenario == 'download':
+        # Its bounded-filesystem case also requires a private mount namespace.
+        from portal_download import main as download_main
+        raise SystemExit(download_main(['--app', str(args.app), '--source', str(args.source),
+                                       '--artifacts', str(args.artifacts)]))
     mode=os.environ.get('GXDE_ATTACHMENT_WORKER','')
     if mode:
         root=Path(os.environ['GXDE_W4_PRIVATE_X']).resolve(strict=True)

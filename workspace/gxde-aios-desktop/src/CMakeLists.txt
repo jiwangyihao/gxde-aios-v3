@@ -32,6 +32,7 @@ add_library(gxde_desktop_core STATIC
     desk/DeskStore.cpp desk/DeskStore.h desk/DeskDragSource.cpp desk/DeskDragSource.h
     desk/DeskDataDirectory.cpp
     desk/FactoryFile.cpp desk/FactoryFile.h
+    desk/LinkDownload.cpp desk/LinkDownload.h
     desk/PortalPopupGate.cpp desk/PortalPopupGate.h
     desk/PortalPlacement.cpp desk/PortalPlacement.h
     desk/TodoWindowPlacement.cpp desk/TodoWindowPlacement.h
