@@ -1,12 +1,12 @@
 {
-  "as_of_utc": "2026-12-03T07:27:43Z",
+  "as_of_utc": "2026-12-03T07:49:16Z",
   "contract_version": 1,
   "coverage": {
     "by_module": {
       "workspace/gxde-aios-desktop": {
-        "not_yet_passed": 9,
+        "not_yet_passed": 8,
         "partial": 7,
-        "passed": 41,
+        "passed": 42,
         "total": 57
       },
       "workspace/gxde-aios-platform": {
@@ -24,13 +24,13 @@
     },
     "by_status": {
       "partial-evidence": 22,
-      "passed": 87,
+      "passed": 88,
       "planned-unverified": 8,
-      "unverified": 28
+      "unverified": 27
     },
     "denominator": 145,
-    "fraction": "87/145",
-    "tested_passed": 87
+    "fraction": "88/145",
+    "tested_passed": 88
   },
   "features": [
     {
@@ -415,7 +415,7 @@
       "name": "拖入图片另存",
       "responsible_repo": "workspace/gxde-aios-desktop",
       "source_row": 82,
-      "status": "unverified"
+      "status": "passed"
     },
     {
       "id": "F049",
