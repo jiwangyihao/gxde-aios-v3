@@ -1,12 +1,12 @@
 {
-  "as_of_utc": "2026-12-03T06:21:38Z",
+  "as_of_utc": "2026-12-03T06:41:37Z",
   "contract_version": 1,
   "coverage": {
     "by_module": {
       "workspace/gxde-aios-desktop": {
         "not_yet_passed": 9,
-        "partial": 8,
-        "passed": 40,
+        "partial": 7,
+        "passed": 41,
         "total": 57
       },
       "workspace/gxde-aios-platform": {
@@ -23,14 +23,14 @@
       }
     },
     "by_status": {
-      "partial-evidence": 24,
-      "passed": 84,
+      "partial-evidence": 23,
+      "passed": 85,
       "planned-unverified": 8,
       "unverified": 29
     },
     "denominator": 145,
-    "fraction": "84/145",
-    "tested_passed": 84
+    "fraction": "85/145",
+    "tested_passed": 85
   },
   "features": [
     {
@@ -143,7 +143,7 @@
       "name": "关闭重开 WebView 表面保活",
       "responsible_repo": "workspace/gxde-aios-desktop",
       "source_row": 43,
-      "status": "partial-evidence"
+      "status": "passed"
     },
     {
       "id": "F015",
