@@ -41,6 +41,25 @@
 - [功能插件](workspace/gxde-aios-plugins/)：插件、类型配置和锁定的依赖。
 - [平台适配](workspace/gxde-aios-platform/)：平台接口及原生适配源码。
 
+## 官方 DSH 发行入口
+
+发行入口使用固定的 `@deepseek-ai/dsh-base@0.2.2-rc.1` 官方 `web` profile，装载现有 Portal、Todo、工作区适配和声明式 UI 桥；不装载旧的自建供应商／费用路由、搜索、远程或整机控制组合。模型、凭据、会话和授权继续由 DSH 管理。
+
+```sh
+cd workspace/gxde-aios-plugins
+bun install --frozen-lockfile
+export PATH="$PWD/node_modules/node/bin:$PATH"
+node scripts/prepare-contracts.mjs
+node node_modules/typescript/bin/tsc -b packages/plugin-kit packages/workspace packages/portal packages/todo
+node scripts/start-host.mjs web --no-open --host 127.0.0.1 --port 0
+```
+
+启动链接使用原生 DSH 认证，须按凭据保管。Qt 可连接该链接，也可将 `GXDE_DSH_NODE` 和 `GXDE_DSH_CLI` 分别设为本安装的 Node 和 `scripts/start-host.mjs` 绝对路径，再使用现有“启动本机引擎”入口。插件需要在 Qt 扩展设置中启用，打开面板后才是界面渲染，不以发现插件代替。
+
+浏览器控制默认未启用。显式使用 `node scripts/start-host.mjs web --browser-use` 时装载固定的官方 `@deepseek-ai/dsh-browser-use` 和 `@deepseek-ai/dsh-experimental-browser-use-playwright-mcp`，均为 `0.2.2-rc.1`；MCP 服务固定为 `0.0.80`。仅配置隔离、无头 Chromium 启动，不自动连接已有浏览器。浏览器可执行文件等设置通过原生 `--patch <文件>` 覆盖；缺依赖时启用会报错，不回退到其他后端。
+
+当前固定后端的浏览器导航和快照不会逐次弹出审批；本入口保留官方宿主认证与工具执行权限，不自行代答或授予审批。只在接受这一权限边界后显式启用，不把“已启用”当作某一次操作已经获批。
+
 ## 如何开发、验收和合入
 
 从 `main` 开本地工位分支。每项能独立解释的实现、修复或测试完成后就提交，标题写明工位、功能编号和改动，例如 `W4 F048: 写入失败时保留暂存图片`。不要等整批做完才打一次快照。
