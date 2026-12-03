@@ -4,7 +4,10 @@
     "noEmit": true,
     "allowJs": true,
     "checkJs": true,
-    "paths": { "gxde-plugin-*": ["./packages/*/src/index.ts"] },
+    "paths": {
+      "gxde-plugin-balance/reader": ["./packages/balance/src/reader.ts"],
+      "gxde-plugin-*": ["./packages/*/src/index.ts"]
+    },
     "types": [
       "bun",
       "node"

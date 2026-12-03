@@ -76,7 +76,7 @@ export function requireInstalledHost(runtime) {
   }
   for (const specifier of ['@deepseek-ai/dsh/profile-boot', '@deepseek-ai/dsh-app-boot',
     '@deepseek-ai/dsh-base', 'dsh-go-bridge', '@gxde-aios/plugin-kit',
-    'gxde-plugin-workspace', 'gxde-plugin-portal', 'gxde-plugin-todo']) {
+    'gxde-plugin-workspace', 'gxde-plugin-portal', 'gxde-plugin-todo', 'gxde-plugin-balance']) {
     runtimeModule(runtime, specifier);
   }
 }

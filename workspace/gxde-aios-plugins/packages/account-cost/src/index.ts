@@ -17,7 +17,7 @@ import { readWindow, writeWindow } from './model-window.js';
 import { mountSamplingPolicy } from './sampling-policy.js';
 import { BalanceSnapshots } from './balance-cache.js';
 import { billingFailure, billingTarget } from './balance-query.js';
-import { BillingError, checkSignal, untilAbort } from './billing-error.js';
+import { BillingError, checkSignal, untilAbort } from 'gxde-plugin-balance/reader';
 import { accountValue, modelValue, scopeKey, scopeValue, Store, text } from './store.js';
 import { mountPanel } from './panel.js';
 import type { Account, Billing, BillingReadOptions, Estimate, ModelCatalogPreview, Money, NativeSettlement, RequestRecord, Route, Scope, Usage } from './types.js';

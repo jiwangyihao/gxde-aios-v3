@@ -7,7 +7,7 @@
     "declaration": true,
     "tsBuildInfoFile": "dist/.tsbuildinfo"
   },
-  "references": [{ "path": "../plugin-kit" }],
+  "references": [{ "path": "../plugin-kit" }, { "path": "../balance" }],
   "include": [
     "src/**/*.ts"
   ]

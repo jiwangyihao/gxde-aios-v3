@@ -8,6 +8,9 @@
       "path": "./packages/workspace"
     },
     {
+      "path": "./packages/balance"
+    },
+    {
       "path": "./packages/account-cost"
     },
     {
