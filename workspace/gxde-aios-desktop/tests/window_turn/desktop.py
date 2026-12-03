@@ -53,6 +53,10 @@ def error_record(error):
                          for frame in traceback.extract_tb(error.__traceback__)]}
     if isinstance(error, Failure):
         result["description"] = str(error)
+    if hasattr(error, "get_dbus_name"):
+        name = error.get_dbus_name() or ""
+        if re.fullmatch(r"org\.freedesktop\.DBus\.Error\.[A-Za-z0-9_]+", name):
+            result["dbusError"] = name
     if isinstance(error, OSError):
         result["errno"] = error.errno
     # Third-party exception strings and traceback source lines can contain credentials.
@@ -806,11 +810,11 @@ class Journey:
         self.report["cleanup"]["endNs"] = time.monotonic_ns()
 
 
-def main():
+def main(journey_type=Journey):
     os.umask(0o077)
     journey = None
     try:
-        journey = Journey()
+        journey = journey_type()
         succeeded = False
         try:
             journey.run()

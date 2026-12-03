@@ -159,6 +159,7 @@ class _Accessibility:
             except self.dbus.DBusException as error:
                 if error.get_dbus_name() in (
                         "org.freedesktop.DBus.Error.UnknownObject",
+                        "org.freedesktop.DBus.Error.UnknownInterface",
                         "org.freedesktop.DBus.Error.ServiceUnknown"):
                     continue  # A popup or old application disappeared during traversal.
                 raise
