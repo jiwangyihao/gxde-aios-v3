@@ -10,7 +10,7 @@ ApplicationWindow {
     required property var platform
     required property var extensions
     required property size preferredManualSize
-    required property var windowLifetime
+    property QtObject windowLifetime
     property bool engineConnected: false
     property var selectedIds: []
     readonly property string currentId: selectedIds.length ? selectedIds[selectedIds.length - 1] : ""
@@ -156,7 +156,7 @@ ApplicationWindow {
     }
 
     onClosing: close => {
-        if (automaticOpening || windowLifetime.keepCompactOnClose()) {
+        if (automaticOpening || windowLifetime?.keepCompactOnClose()) {
             close.accepted = false
             dismissByUser()
         } else {

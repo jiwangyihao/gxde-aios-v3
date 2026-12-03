@@ -7,7 +7,7 @@ import Gxde.Native 1.0
 ApplicationWindow {
     id: todoWindow
     required property var store
-    required property var windowLifetime
+    property QtObject windowLifetime
     property bool engineConnected: false
     property string editingId: ""
     readonly property int pendingCount: store.todos.filter(item => !item.done).length
@@ -62,7 +62,7 @@ ApplicationWindow {
         hide()
     }
     onClosing: close => {
-        if (windowLifetime.keepCompactOnClose()) {
+        if (windowLifetime?.keepCompactOnClose()) {
             close.accepted = false
             hideWindow()
         } else {
