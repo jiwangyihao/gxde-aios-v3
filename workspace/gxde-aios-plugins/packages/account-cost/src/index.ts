@@ -413,7 +413,9 @@ export class AccountCost {
     if (!scope) return;
     const { provider, model } = request;
     const origin = account.models.find(entry => entry.id === model)?.pricing ? undefined : catalogOrigin(account.protocol, account.baseUrl);
-    const endpoint = origin || this.#receiptProviders?.has(provider) ? { sessionId: session.id, provider, model, protocol: account.protocol, origin } : undefined;
+    const accountBaseUrl = account.protocol === 'gemini' ? account.baseUrl : undefined;
+    const endpoint = accountBaseUrl || origin || this.#receiptProviders?.has(provider)
+      ? { sessionId: session.id, provider, model, protocol: account.protocol, origin, accountBaseUrl } : undefined;
     this.#dispatch.set(session, { scope, account, provider, model, fromSeq: session.seq, requestedAt: Date.now(), endpoint });
     return endpoint;
   }
@@ -449,6 +451,11 @@ export class AccountCost {
       if (call.receipt && !event.data.interrupted && object(object(source.replayState).response).gxdeChargeTicket === call.receipt.ticket) {
         reported = call.receipt.money;
       }
+    }
+    if (call.endpoint?.accountBaseUrl !== undefined && call.endpoint.verified !== true) {
+      // Keep the native event, but do not assign it to an account whose endpoint was not confirmed.
+      this.#dispatch.delete(session);
+      return;
     }
     let raw = event.type === 'assistant/message' ? event.data.usage : undefined;
     if (raw === undefined) {

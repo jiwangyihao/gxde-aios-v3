@@ -3,6 +3,7 @@ import type { StreamChunk } from '@deepseek-ai/dsh-llm';
 import type { PiAiRequestHeaderContext } from '@deepseek-ai/dsh-llm-pi-ai';
 import type { CatalogOrigin, Protocol } from './types.js';
 import { catalogOrigin } from './catalog.js';
+import { versioned } from './providers.js';
 
 type Stream = AsyncIterable<StreamChunk>;
 export interface EndpointEvidence {
@@ -11,6 +12,8 @@ export interface EndpointEvidence {
   model: string;
   protocol: Protocol;
   origin?: CatalogOrigin;
+  /** Exact normalized account root when a native provider label alone cannot own the usage. */
+  accountBaseUrl?: string;
   verified?: boolean;
 }
 
@@ -19,7 +22,7 @@ export class NativeCatalogScope {
   readonly #current = new AsyncLocalStorage<EndpointEvidence | undefined>();
 
   stream(binding: EndpointEvidence | undefined, next: () => Stream): Stream {
-    // Neither the ordinary plugin path nor a non-catalog account pays a per-chunk wrapper cost.
+    // Calls without any endpoint evidence do not need a per-chunk wrapper.
     if (!binding && !this.#current.getStore()) return next();
     const stream = this.#current.run(binding, next);
     return { [Symbol.asyncIterator]: () => this.#current.run(binding, () => {
@@ -39,8 +42,13 @@ export class NativeCatalogScope {
 
   observe(request: PiAiRequestHeaderContext): void {
     const binding = this.match(request);
-    if (!binding?.origin) return;
-    // A contradictory endpoint during this call vetoes the default even if a later callback looks official.
-    binding.verified = binding.verified !== false && catalogOrigin(binding.protocol, request.baseURL) === binding.origin;
+    if (!binding || binding.verified === false) return; // A contradiction cannot be undone by a later callback.
+    if (binding.accountBaseUrl !== undefined) {
+      // The saved Gemini root may omit the discovery API version, but never the gateway tenant path.
+      const actual = URL.parse(request.baseURL)?.href.replace(/\/+$/, '');
+      binding.verified = actual === binding.accountBaseUrl || actual === versioned(binding.accountBaseUrl, 'v1beta');
+    } else if (binding.origin) {
+      binding.verified = catalogOrigin(binding.protocol, request.baseURL) === binding.origin;
+    }
   }
 }
