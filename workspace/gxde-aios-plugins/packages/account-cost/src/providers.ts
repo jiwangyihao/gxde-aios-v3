@@ -23,7 +23,7 @@ export async function requestJson(transport: Transport, url: string, headers: He
   }
 }
 
-function versioned(base: string, version: string): string {
+export function versioned(base: string, version: string): string {
   const root = base.replace(/\/+$/, '');
   return root.endsWith(`/${version}`) ? root : `${root}/${version}`;
 }
