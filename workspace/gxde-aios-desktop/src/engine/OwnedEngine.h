@@ -26,6 +26,7 @@ public:
     bool canStart() const;
     bool canRestart() const;
     bool canStop() const;
+    QString localMcpHome() const;
     QString statusText() const { return m_status; }
 
     Q_INVOKABLE void start();

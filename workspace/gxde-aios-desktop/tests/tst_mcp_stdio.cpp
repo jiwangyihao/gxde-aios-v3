@@ -1,0 +1,127 @@
+#include "engine/ChatEngine.h"
+#include "engine/OwnedEngine.h"
+#include "net/DshTransport.h"
+#include "preferences/McpStdioSettings.h"
+#include "HttpPeer.h"
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTemporaryDir>
+#include <QtTest>
+
+namespace {
+struct Local {
+    DshTransport transport;
+    ChatEngine chat{&transport};
+    OwnedEngine owner{&transport, &chat};
+    McpStdioSettings page{owner};
+};
+QString patch() { return qEnvironmentVariable("DSH_HOME") + "/profiles/web/cordis.patch.yml"; }
+QByteArray bytes(const QString &path) {
+    QFile f(path);
+    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+}
+bool put(const QString &path, const QByteArray &body) {
+    QFile f(path);
+    return f.open(QIODevice::WriteOnly | QIODevice::Truncate) && f.write(body) == body.size() && f.flush();
+}
+QString input(const QString &name) {
+    // This stopped-host unit test only serializes the path. The real discovery case uses its own read-only stdio sample.
+    const auto obj = QJsonObject{{"name",name}, {"command",QCoreApplication::applicationFilePath()},
+                                 {"args",QJsonArray{"--public-note", "with space"}}, {"env",QJsonObject{{"F115_PUBLIC","one"}}}};
+    return QString::fromUtf8(QJsonDocument(QJsonArray{obj}).toJson(QJsonDocument::Compact));
+}
+}
+
+class McpStdioTest final : public QObject {
+    Q_OBJECT
+    QTemporaryDir privateDir;
+private slots:
+    void initTestCase() {
+        QVERIFY(privateDir.isValid());
+        const auto home = privateDir.filePath("home");
+        QVERIFY(QDir().mkdir(home));
+        qputenv("HOME", QFile::encodeName(home));
+        qputenv("USERPROFILE", QFile::encodeName(home));
+    }
+    void init() {
+        const QString root = privateDir.filePath(QString::fromLatin1(QTest::currentTestFunction()));
+        const QString tag = QString::fromLatin1(QTest::currentDataTag() ? QTest::currentDataTag() : "single");
+        const QString target = root + '/' + tag;
+        QVERIFY(QDir().mkpath(target + "/profiles/web"));
+        qputenv("DSH_HOME", QFile::encodeName(target));
+    }
+    void disabledRoundTripPreservesForeignEntry() {
+        const QJsonObject other{{"id","public-unrelated"},{"disabled",true}};
+        QVERIFY(put(patch(), QJsonDocument(QJsonArray{other}).toJson()));
+        Local first;
+        QVERIFY(!first.page.saveDisabled(input("garden")));
+        QVERIFY2(first.page.readLocal(), qPrintable(first.page.status()));
+        QVERIFY2(first.page.saveDisabled(input("garden")), qPrintable(first.page.status()));
+        const auto raw = bytes(patch());
+        const auto saved = QJsonDocument::fromJson(raw).array();
+        QCOMPARE(saved.size(), 2); QCOMPARE(saved.first().toObject(), other);
+        const auto entry = saved.last().toObject().value("insert").toArray().first().toObject();
+        QCOMPARE(entry.value("disabled"), QJsonValue(true));
+        const auto cfg = entry.value("config").toObject();
+        QCOMPARE(cfg.value("command").toString(), QCoreApplication::applicationFilePath());
+        QCOMPARE(cfg.value("args").toArray(), (QJsonArray{"--public-note", "with space"}));
+        QCOMPARE(cfg.value("env").toObject(), (QJsonObject{{"F115_PUBLIC","one"}}));
+        Local cold;
+        QVERIFY(cold.page.readLocal());
+        QCOMPARE(cold.page.entries().size(), 1);
+        QCOMPARE(cold.page.entries().first().toMap(), (QVariantMap{{"name","garden"},{"enabled",false}}));
+        QVERIFY(!cold.page.setEnabled("garden", true, false));
+        QVERIFY(!cold.page.remove("garden", false));
+        QCOMPARE(bytes(patch()), raw);
+        QVERIFY(cold.page.remove("garden", true));
+        QCOMPARE(QJsonDocument::fromJson(bytes(patch())).array(), QJsonArray{other});
+    }
+    void invalidBatchLeavesPriorFile_data() {
+        QTest::addColumn<QString>("bad");
+        QTest::newRow("non-array") << QStringLiteral("{}");
+        QTest::newRow("url-only") << QStringLiteral("[{\"name\":\"remote\",\"url\":\"https://example.invalid\"}]");
+        QTest::newRow("duplicate-keys") << QStringLiteral("[{\"name\":\"a\",\"name\":\"b\",\"command\":\"x\"}]");
+        QTest::newRow("wrong-arg-type") << QString::fromUtf8(QJsonDocument(QJsonArray{QJsonObject{{"name","bad"},{"command",QCoreApplication::applicationFilePath()},{"args",QJsonArray{false}}}}).toJson());
+        QTest::newRow("part-valid") << input("second").chopped(1) + QStringLiteral(",{}]");
+    }
+    void invalidBatchLeavesPriorFile() {
+        QFETCH(QString,bad);
+        Local local; QVERIFY(local.page.readLocal()); QVERIFY(local.page.saveDisabled(input("kept")));
+        const auto old = bytes(patch());
+        QVERIFY(!local.page.saveDisabled(bad));
+        QCOMPARE(bytes(patch()),old);
+        QCOMPARE(local.page.entries().first().toMap().value("name").toString(), QStringLiteral("kept"));
+    }
+    void conflictingSnapshotNeverOverwrites() {
+        Local local; QVERIFY(local.page.readLocal()); QVERIFY(local.page.saveDisabled(input("kept")));
+        auto live = QJsonDocument::fromJson(bytes(patch())).array();
+        live.prepend(QJsonObject{{"id","another-writer"},{"disabled",true}});
+        const auto original = QJsonDocument(live).toJson(); QVERIFY(put(patch(), original));
+        QVERIFY(!local.page.remove("kept", true)); QCOMPARE(bytes(patch()),original);
+        QVERIFY(local.page.readLocal()); QVERIFY(local.page.remove("kept", true));
+        QCOMPARE(QJsonDocument::fromJson(bytes(patch())).array(), QJsonArray{live.first()});
+    }
+    void externalConnectionRevokesLocalAuthorization() {
+        Local local; QVERIFY(local.page.readLocal()); QVERIFY(local.page.saveDisabled(input("kept")));
+        const auto original = bytes(patch());
+        HttpPeer peer; QVERIFY(peer.listen(QHostAddress::LocalHost, 0));
+        peer.handler = [](const HttpMessage &message) -> HttpAnswer {
+            return message.method == "GET" ? HttpPeer::login() : HttpAnswer{404, "{}", {}};
+        };
+        local.transport.login(peer.launch()); QTRY_VERIFY(local.transport.authenticated());
+        QVERIFY(local.page.profileHome().isEmpty()); QVERIFY(!local.page.authorized()); QVERIFY(local.page.entries().isEmpty());
+        QVERIFY(!local.page.readLocal()); QVERIFY(!local.page.remove("kept", true)); QCOMPARE(bytes(patch()), original);
+        local.transport.logout(); QVERIFY(!local.page.authorized());
+    }
+    void unrecognizedPatchIsNotNormalized() {
+        const QByteArray yaml = "- id: other-application\n  disabled: true\n";
+        QVERIFY(put(patch(),yaml)); Local local; QVERIFY(!local.page.readLocal());
+        QVERIFY(!local.page.saveDisabled(input("new_entry"))); QCOMPARE(bytes(patch()),yaml);
+    }
+};
+QTEST_GUILESS_MAIN(McpStdioTest)
+#include "tst_mcp_stdio.moc"

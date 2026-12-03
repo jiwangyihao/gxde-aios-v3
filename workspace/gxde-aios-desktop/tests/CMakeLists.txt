@@ -1,5 +1,5 @@
 add_subdirectory(message_versions)
-set(native_tests transport engine notifiedapproval remote desk extensions chatview directdrop dragpreview legacy_ini todo_preference model_request_settings keepalive connection_proxy)
+set(native_tests transport engine notifiedapproval remote desk extensions chatview directdrop dragpreview legacy_ini todo_preference model_request_settings keepalive connection_proxy mcp_stdio)
 foreach(name IN LISTS native_tests)
     add_executable(tst_${name} tst_${name}.cpp)
     target_link_libraries(tst_${name} PRIVATE gxde_desktop_core Qt6::Test)
@@ -163,6 +163,10 @@ endif()
 
 # Private X11 integration is separate from the offscreen regression tests. No GUI or network fallback.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GXDE_TEST_DSH_NODE)
+    add_test(NAME mcp_stdio_settings_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B "${CMAKE_CURRENT_SOURCE_DIR}/f115/settings_x11.py"
+        --app $<TARGET_FILE:gxde-aios-desktop> --node "${GXDE_TEST_DSH_NODE}" --cli "${GXDE_TEST_DSH_ENTRY}"
+        --artifacts "${CMAKE_BINARY_DIR}/artifacts/f115")
+    set_tests_properties(mcp_stdio_settings_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 210)
     add_test(NAME chat_welcome_transition_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B "${CMAKE_CURRENT_SOURCE_DIR}/welcome_transition_x11.py"
         --app $<TARGET_FILE:gxde-aios-desktop> --helper $<TARGET_FILE:portal_drag_source>
         --scope "${GXDE_CONTRACTS_DIR}/checks/session-scope" --artifacts "${CMAKE_BINARY_DIR}/artifacts/welcome-transition")

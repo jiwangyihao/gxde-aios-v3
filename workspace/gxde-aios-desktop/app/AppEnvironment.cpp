@@ -11,6 +11,7 @@ bool AppEnvironment::load() {
         {"appOwnedEngine", QVariant::fromValue(&ownedEngine)},
         {"appModelRequestSettings", QVariant::fromValue(&modelRequestSettings)},
         {"appConnectionProxy", QVariant::fromValue(&connectionProxy)},
+        {"appMcpStdio", QVariant::fromValue(&mcpStdio)},
         {"appAbout", QVariant::fromValue(&about)},
         {"appApprovalNotices", QVariant::fromValue(&approvalNotices)},
         {"appRemote", QVariant::fromValue(&remote)}, {"appDesk", QVariant::fromValue(&desk)},

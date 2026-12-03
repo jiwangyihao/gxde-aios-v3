@@ -11,6 +11,7 @@ ApplicationWindow {
     required property var appOwnedEngine
     required property var appModelRequestSettings
     required property var appConnectionProxy
+    required property var appMcpStdio
     required property var appAbout
     required property var appApprovalNotices
     required property var appRemote
@@ -151,6 +152,7 @@ ApplicationWindow {
                 TabButton { text: qsTr("模型请求") }
                 TabButton { text: qsTr("数据目录") }
                 TabButton { text: qsTr("连接代理") }
+                TabButton { text: qsTr("MCP stdio") }
             }
             StackLayout {
                 currentIndex: settingsTabs.currentIndex; Layout.fillWidth: true; Layout.fillHeight: true
@@ -257,6 +259,10 @@ ApplicationWindow {
                 ConnectionProxyPage {
                     id: proxyPage
                     controller: root.appConnectionProxy
+                    editing: settings.visible && settingsTabs.currentIndex === StackLayout.index
+                }
+                McpStdioPage {
+                    controller: root.appMcpStdio
                     editing: settings.visible && settingsTabs.currentIndex === StackLayout.index
                 }
             }

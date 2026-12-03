@@ -85,6 +85,8 @@ OwnedEngine::OwnedEngine(DshTransport *transport, ChatEngine *engine, QObject *p
         if (m_phase == Phase::Connecting && m_connectionOwned && !m_connectionCallActive
             && !m_transport->authenticating() && !m_transport->authenticated())
             fail(tr("本机引擎登录失败；未保留启动凭据，也不会自动重试。"));
+        // An external login also changes which local profile may be edited.
+        emit changed();
     });
     connect(engine, &ChatEngine::sessionInventoryReady, this, &OwnedEngine::inventoryReady);
     connect(engine, &ChatEngine::selectedSessionChanged, this, [this] {
@@ -147,6 +149,21 @@ bool OwnedEngine::canStart() const
 {
     return !m_process && m_phase == Phase::Idle && m_transport && m_engine;
 }
+
+QString OwnedEngine::localMcpHome() const
+{
+    if (!m_transport) return {};
+    const bool ours = m_phase == Phase::Running && m_connectionOwned && m_allowConnect && m_transport->authenticated();
+    const bool offline = canStart() && !m_transport->authenticated() && !m_transport->authenticating() && m_transport->origin().isEmpty();
+    if (!ours && !offline) return {};
+    // Bind a live edit to the environment actually passed to our child, never its URL or a peer's PID.
+    const auto root = (ours ? m_environment.value(QStringLiteral("DSH_HOME")) : qEnvironmentVariable("DSH_HOME")).trimmed();
+    if (root.isEmpty() || !QDir::isAbsolutePath(root)) return {};
+    const auto path = QDir::cleanPath(root);
+    if (path == QDir::rootPath() || path == QDir::home().filePath(QStringLiteral(".dsh"))) return {};
+    return path;
+}
+
 
 bool OwnedEngine::canRestart() const
 {
