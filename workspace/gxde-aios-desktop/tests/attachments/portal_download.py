@@ -691,13 +691,21 @@ def private_worker(args):
     require({row['ifname'] for row in json.loads(sp.check_output(['ip', '-j', 'link', 'show']))} == {'lo'},
             'Private network must have only loopback')
     if args.private_worker == 'net':
+        # Xvfb's abstract sockets are isolated by --net. Isolate its filesystem sockets too;
+        # never remove or lock a display number in the host's /tmp.
+        require(not any(row['propagation'] for row in mount_rows()), 'Mounts must be private before binding X11 sockets')
+        sockets = root / 'x11-sockets'
+        sockets.mkdir(mode=0o700)
+        sockets.chmod(0o1777)
+        sp.run(['mount', '--bind', str(sockets), '/tmp/.X11-unix'], check=True, timeout=5)
+        require(os.path.samefile(sockets, '/tmp/.X11-unix'), 'Xvfb socket directory was not isolated')
         sp.run(['ip', 'link', 'set', 'lo', 'up'], check=True, timeout=4)
         command = [sys.executable, str(Path(__file__).resolve()), '--app', str(args.app), '--source', str(args.source),
                    '--artifacts', str(args.artifacts), '--private-root', str(root), '--private-worker', 'ui']
         os.execvp('dbus-run-session', ['dbus-run-session', '--', *command])
     require(os.environ.get('DBUS_SESSION_BUS_ADDRESS', '').startswith('unix:'), 'Private D-Bus session missing')
     with ExitStack() as stack:
-        boot_display(stack, root)
+        boot_display(stack, root, isolated_socket_dir=True)
         return exercise(args, root, {'outerNamespaces': outer, 'workerNamespaces': current,
                                     'interfaces': ['lo'], 'display': 'private authenticated Xvfb / xcb',
                                     'sessionBus': 'private dbus-run-session', 'accessibility': 'read-only observations'})
