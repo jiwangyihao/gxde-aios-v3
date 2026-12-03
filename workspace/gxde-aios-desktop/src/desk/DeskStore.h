@@ -105,6 +105,7 @@ private:
         QString text;
         QString decodedTarget; // Derived from the original spelling, never loaded from a separate persisted field.
         QUrl url;
+        QString sourceParentIdentity; // Observed on native admission; absent in legacy rows.
         QString blob;
         QByteArray pendingBytes;
         QString pendingFile;
@@ -126,7 +127,8 @@ private:
     void clearError();
     bool saveState(const QList<Entry> &entries, const QVariantList &todos,
                    bool onTop, const QVariantMap &geometry);
-    bool saveState(const QJsonObject &state);
+    // A null replacement checks the loaded revision without rewriting desk.json.
+    bool commitCurrentManifest(const QJsonObject *replacement);
     PreferenceOutcome todoOnTopImportStatus(bool proposed, QJsonObject *state = nullptr) const;
     bool replaceItems(QList<Entry> entries);
     bool replaceTodos(QVariantList todos);
