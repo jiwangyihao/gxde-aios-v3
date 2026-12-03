@@ -11,16 +11,20 @@ if [[ ${1:-} == --inside ]]; then
     if [[ $W7_GEOMETRY == 1 ]]; then
         exec /usr/bin/python3 -B "$here/geometry_bootstrap.py"
     fi
+    if [[ ${W5_FULLSCREEN:-0} == 1 ]]; then
+        exec dbus-run-session -- timeout --signal=TERM --kill-after=5s 90s /usr/bin/python3 -B "$here/fullscreen_x11.py"
+    fi
     exec dbus-run-session -- timeout --signal=TERM --kill-after=8s 240s /usr/bin/python3 -B "$here/desktop.py"
 fi
 usage() {
-    printf 'Usage: bash %s --app BUILD/gxde-aios-desktop --source BUILD/tests/portal_drag_source --runtime RUNTIME --artifacts EVIDENCE_DIR [--geometry --screen-probe PROBE [--scene edge|roomy|limited|all] [--preview]]\n' "$0" >&2
+    printf 'Usage: bash %s --app BUILD/gxde-aios-desktop --source BUILD/tests/portal_drag_source --runtime RUNTIME --artifacts EVIDENCE_DIR [--fullscreen | --geometry --screen-probe PROBE [--scene edge|roomy|limited|all] [--preview]]\n' "$0" >&2
     printf 'Geometry requires M9_LANE, M9_TEST_HOME under its profile, and artifacts under its evidence directory. No build or dependency download is performed.\n' >&2
     exit 2
 }
-app= source= runtime= artifacts= probe= scene=all geometry=0 preview=0
+app= source= runtime= artifacts= probe= scene=all geometry=0 preview=0 fullscreen=0
 while [[ $# -gt 0 ]]; do
     case $1 in
+        --fullscreen) fullscreen=1; shift; continue ;;
         --geometry) geometry=1; shift; continue ;;
         --preview) preview=1; shift; continue ;;
     esac
@@ -43,6 +47,7 @@ scale=1
 scenes=(single-writer)
 prefix=w3-portal-single-writer
 if [[ $geometry == 1 ]]; then
+    [[ $fullscreen == 0 ]] || usage
     [[ -x $probe && -n ${M9_LANE:-} && -n ${M9_TEST_HOME:-} ]] || usage
     lane=$(realpath -e "$M9_LANE"); home=$(realpath -e "$M9_TEST_HOME")
     [[ $home == "$lane/profile/"* && ( $artifacts == "$lane/evidence" || $artifacts == "$lane/evidence/"* ) ]] || usage
@@ -56,6 +61,10 @@ if [[ $geometry == 1 ]]; then
     prefix=w7-portal-released
 else
     [[ -z $probe && $scene == all && $preview == 0 ]] || usage
+    if [[ $fullscreen == 1 ]]; then
+        extra=(--cap-drop ALL --setenv W5_FULLSCREEN 1)
+        prefix=portal-fullscreen
+    fi
 fi
 for tool in bwrap dbus-run-session dbus-daemon Xvfb openbox xdotool xdpyinfo xwininfo xprop timeout; do command -v "$tool" >/dev/null; done
 source_root=$(cd "$here/../../.." && pwd -P)

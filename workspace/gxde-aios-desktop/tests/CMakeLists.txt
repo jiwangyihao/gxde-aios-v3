@@ -163,6 +163,16 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         set_tests_properties(installed_entrypoints_x11 PROPERTIES LABELS "integration;private-x11;installation" TIMEOUT 150)
     endif()
 
+    if(GXDE_DSH_MANAGED_RUNTIME)
+        set(fullscreen_artifacts "${CMAKE_BINARY_DIR}/artifacts/portal-fullscreen")
+        file(MAKE_DIRECTORY "${fullscreen_artifacts}")
+        add_test(NAME portal_fullscreen_foreground_x11 COMMAND bash
+            "${CMAKE_CURRENT_SOURCE_DIR}/portal_single_writer/run-isolated.sh" --fullscreen
+            --app $<TARGET_FILE:gxde-aios-desktop> --source $<TARGET_FILE:portal_drag_source>
+            --runtime "${GXDE_DSH_RUNTIME_DIR}" --artifacts "${fullscreen_artifacts}")
+        set_tests_properties(portal_fullscreen_foreground_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 105)
+    endif()
+
     # The grid uses W5's two native document actors and the authenticated desktop Portal service.
     # The exercised UI and window-grid lifetime are the production W4 components.
     set(grid_fixture_dir "${GXDE_PLATFORM_SOURCE_DIR}/tests/f031")
