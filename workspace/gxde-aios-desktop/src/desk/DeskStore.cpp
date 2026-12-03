@@ -15,6 +15,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLockFile>
 #include <QMimeData>
 #include <QMimeDatabase>
 #include <QRegularExpression>
@@ -512,27 +513,52 @@ bool DeskStore::saveState(const QList<Entry> &entries, const QVariantList &todos
         if (!entry.sourceParentIdentity.isEmpty()) row.insert(QStringLiteral("sourceParentIdentity"), entry.sourceParentIdentity);
         items.append(std::move(row));
     }
-    return saveState(QJsonObject{
+    const QJsonObject state{
         {QStringLiteral("version"), 1}, {QStringLiteral("items"), items},
         {QStringLiteral("todos"), QJsonArray::fromVariantList(todos)},
         {QStringLiteral("todoOnTop"), onTop},
-        {QStringLiteral("todoGeometry"), QJsonObject::fromVariantMap(geometry)}});
+        {QStringLiteral("todoGeometry"), QJsonObject::fromVariantMap(geometry)}};
+    return commitCurrentManifest(&state);
 }
 
-bool DeskStore::saveState(const QJsonObject &state)
+bool DeskStore::commitCurrentManifest(const QJsonObject *replacement)
 {
+    const QString path = QDir(m_directory).filePath(QStringLiteral("desk.json"));
     if (m_unreadableState)
-        return fail(QStringLiteral("本地数据文件无法读取；请先备份并修复 %1，重新启动后再试。")
-                        .arg(QDir(m_directory).filePath(QStringLiteral("desk.json"))));
+        return fail(QStringLiteral("本地数据文件无法读取；请先备份并修复 %1，重新启动后再试。").arg(path));
     if (!QDir().mkpath(m_directory))
         return fail(QStringLiteral("无法创建本地暂存目录：%1").arg(m_directory));
-    QSaveFile file(QDir(m_directory).filePath(QStringLiteral("desk.json")));
-    if (!file.open(QIODevice::WriteOnly))
-        return fail(QStringLiteral("无法保存本地数据：%1").arg(file.errorString()));
-    const QByteArray bytes = QJsonDocument(state).toJson(QJsonDocument::Compact);
-    if (file.write(bytes) != bytes.size() || !file.commit())
-        return fail(QStringLiteral("本地数据保存失败，原有数据未改动：%1").arg(file.errorString()));
-    m_stateDigest = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256);
+
+    // Every writer of this manifest holds the same lock from comparison through commit.
+    // Release it before publishing errors or changes: signal handlers may enter the store again.
+    const auto transact = [&]() -> QString {
+        QLockFile lock(path + QStringLiteral(".lock"));
+        if (!lock.tryLock()) return tr("暂存清单正在写入或无法加锁；本次操作未保存，请稍后重试。");
+        const QFileInfo info(path);
+        if (preferenceTargetIsAbsent(info)) {
+            if (!m_stateDigest.isEmpty()) return tr("原暂存清单已移走，未用旧记录覆盖。请重新启动桌面工作台后重试。");
+        } else {
+            QFile current(path);
+            if (!info.isFile() || info.isSymLink() || !current.open(QIODevice::ReadOnly))
+                return tr("当前暂存清单无法读取；本次操作未保存。");
+            QCryptographicHash hash(QCryptographicHash::Sha256);
+            if (!hash.addData(&current) || current.error() != QFileDevice::NoError)
+                return tr("无法核对暂存清单版本；本次操作未保存。");
+            if (hash.result() != m_stateDigest)
+                return tr("暂存清单已在其他窗口更改；本次操作未保存。请重新启动桌面工作台，载入最新清单后重试。");
+        }
+        if (!replacement) return {};
+        QSaveFile file(path);
+        if (!file.open(QIODevice::WriteOnly))
+            return QStringLiteral("无法保存本地数据：%1").arg(file.errorString());
+        const QByteArray bytes = QJsonDocument(*replacement).toJson(QJsonDocument::Compact);
+        if (file.write(bytes) != bytes.size() || !file.commit())
+            return QStringLiteral("本地数据保存失败，原有数据未改动：%1").arg(file.errorString());
+        m_stateDigest = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256);
+        return {};
+    };
+    const QString error = transact();
+    if (!error.isEmpty()) return fail(error);
     clearError();
     return true;
 }
@@ -953,6 +979,7 @@ bool DeskStore::removeMissing()
             && entry.url.isLocalFile() && confirmedMissingLeaf(entry.url.toLocalFile(), entry.sourceParentIdentity);
     });
     if (removed == 0) {
+        if (!commitCurrentManifest(nullptr)) return false;
         emit notice(QStringLiteral("没有可清理的已确认缺失且未固定的引用；其他暂存内容均已保留。"));
         return true;
     }
@@ -1518,7 +1545,7 @@ PreferenceOutcome DeskStore::importTodoOnTop(bool proposed)
     } else {
         // Preserve all legacy fields, including fields this version does not interpret.
         state.insert(QStringLiteral("todoOnTop"), proposed);
-        saved = saveState(state);
+        saved = commitCurrentManifest(&state);
     }
     if (!saved)
         return PreferenceOutcome::WriteFailed;
