@@ -147,6 +147,14 @@ QVariantList ExtensionHost::plugins() const
         auto plugin = value.toObject().toVariantMap();
         plugin.insert("enabled", enabled(plugin.value("pkg").toString()));
         plugin.insert("issuesText", issueText(value.toObject().value("issues").toArray()));
+        QStringList unsupported;
+        const auto contributions = value.toObject().value("contributes").toObject();
+        for (auto it = contributions.begin(); it != contributions.end(); ++it) {
+            if (!surfaces.contains(it.key()) && !it.value().toArray().isEmpty())
+                unsupported.append(it.key().left(80));
+        }
+        if (!unsupported.isEmpty())
+            plugin.insert("unsupportedSurfaces", unsupported.join(QStringLiteral(", ")));
         result.append(plugin);
     }
     return result;
@@ -175,7 +183,7 @@ bool ExtensionHost::ingestContributions(const QJsonObject &response)
     m_plugins = clean;
     m_bridgeVersion = response.value(QStringLiteral("bridge")).toString();
     m_enabled.intersect(found);
-    if (m_panelVisible && !enabled(m_panel.value("pkg").toString())) closePanel();
+    if (m_panelVisible && contribution(m_panel.value("pkg").toString(), "panels", m_panel.value("id").toString()).isEmpty()) closePanel();
     reconcileSubscriptions();
     if (m_enabled.isEmpty()) { m_reconnect.stop(); m_socket.close(); }
     touch();
@@ -283,11 +291,12 @@ QVariantList ExtensionHost::entriesForSlot(const QString &slot, const QString &s
                     if (label.isEmpty()) continue;
                 }
                 out.insert("label", label.left(surface == "composer.strip" ? 24 : 200));
-                const bool context = (surface != "message.actions" || (!sessionId.isEmpty() && !messageId.isEmpty())) &&
-                                     (surface != "session.actions" || !sessionId.isEmpty());
+                const bool needsSession = surface == "session.actions" || (surface == "panels" && slot == "sidebar");
+                const bool context = (!needsSession || !sessionId.isEmpty()) &&
+                    (surface != "message.actions" || (!sessionId.isEmpty() && !messageId.isEmpty()));
                 const bool supported = item.value("requires").toArray().isEmpty();
-                out.insert("available", item.value("ready").toBool() && supported && context && (surface != "composer.strip" || item.value("tappable").toBool()));
-                out.insert("reason", !supported ? tr("Requires capabilities unavailable in this native host") : !context ? tr("Select a conversation/message first") : !item.value("ready").toBool() ? tr("Extension handler is not ready") : QString());
+                out.insert("available", supported && context && (surface != "composer.strip" || item.value("tappable").toBool()));
+                out.insert("reason", !supported ? tr("Requires capabilities unavailable in this native host") : !context ? tr("Select a conversation/message first") : QString());
                 entries.append(out);
             }
         }
@@ -328,7 +337,7 @@ void ExtensionHost::activateContribution(const QString &package, const QString &
 }
 void ExtensionHost::invokePanel(const QString &action, const QVariantMap &args)
 {
-    if (!m_panelVisible || m_panelLoading || !KitDocument::validActionId(action)) return;
+    if (!m_panelVisible || m_panelLoading || m_panel.contains("error") || !KitDocument::validActionId(action)) return;
     const auto object = QJsonObject::fromVariantMap(args);
     if (QJsonDocument(object).toJson(QJsonDocument::Compact).size() > 1024) { fail(tr("Extension action arguments exceed 1 KiB.")); return; }
     const auto package = m_panel.value("pkg").toString(), id = m_panel.value("id").toString();
@@ -438,7 +447,9 @@ void ExtensionHost::applyEffects(const Invocation &i, const QJsonArray &effects,
 QVariantMap ExtensionHost::panel() const
 {
     auto result = m_panel.toVariantMap();
-    if (!m_panelLoading && !m_panel.contains("error")) result.insert("rendered", m_rendered.value("root"));
+    // A refresh replaces the document only on receipt. Keep its confirmed content
+    // readable, but not actionable, while the new generation is loading.
+    if (m_panel.contains("view") && !m_panel.contains("error")) result.insert("rendered", m_rendered.value("root"));
     result.insert("issues", m_rendered.value("issues"));
     return result;
 }
@@ -446,6 +457,10 @@ void ExtensionHost::openPanel(const QString &package, const QString &id, const Q
 {
     const auto item = contribution(package, "panels", id);
     if (item.isEmpty()) { fail(tr("The requested panel does not belong to an enabled extension.")); return; }
+    if (sessionId.isEmpty() && KitDocument::desktopSlots("panels", item) == QStringList{QStringLiteral("sidebar")}) {
+        fail(tr("Select a conversation before opening this session panel."));
+        return;
+    }
     closePanel();
     m_panel = {{"pkg", package}, {"id", id}, {"title", item.value("title")}, {"sessionId", sessionId}, {"messageId", messageId}};
     m_panelVisible = true;

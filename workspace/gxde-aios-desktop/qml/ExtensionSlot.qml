@@ -44,6 +44,11 @@ Item {
                 }
                 text: (waiting ? qsTr("Working… ") : "") + modelData.label
                 enabled: modelData.available && !waiting
+                focusPolicy: Qt.StrongFocus
+                Accessible.name: modelData.label
+                Accessible.description: modelData.reason || modelData.pluginTitle
+                Keys.onReturnPressed: event => { if (enabled && !event.isAutoRepeat) clicked() }
+                Keys.onEnterPressed: event => { if (enabled && !event.isAutoRepeat) clicked() }
                 width: Math.min(implicitWidth, root.width)
                 contentItem: Label {
                     text: actionButton.text

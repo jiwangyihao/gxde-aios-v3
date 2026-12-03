@@ -176,6 +176,14 @@ private slots:
         rendered = KitDocument::render({{"type", "WebEngineView"}, {"url", "file:///etc/passwd"}}, {});
         QCOMPARE(rendered.value("root").toMap().value("type").toString(), "unsupported");
         QVERIFY(!rendered.value("issues").toStringList().isEmpty());
+        // A malformed schema version must not fall back to v1 and expose an action.
+        for (const auto &version : QJsonArray{"1", 1.5, true, QJsonValue::Null}) {
+            auto view = response.value("view").toObject();
+            view.insert("v", version);
+            const auto unsupported = KitDocument::render(view, response.value("data"));
+            QCOMPARE(unsupported.value("root").toMap().value("type").toString(), "unsupported");
+            QVERIFY(!unsupported.value("issues").toStringList().isEmpty());
+        }
         rendered = KitDocument::render({{"type", "text"}, {"text", "Read me"}, {"role", "approval"}}, {});
         QCOMPARE(rendered.value("root").toMap().value("type").toString(), "unsupported");
         rendered = KitDocument::render({{"type", "text"}, {"text", "<img src='file:///etc/passwd'>"}, {"style", QJsonObject{{"width", 100000}, {"opacity", 0}}}}, {});
@@ -304,6 +312,34 @@ private slots:
         QCOMPARE(inserts.count(), 1);
         QVERIFY(host.entriesForSlot("composer", "session").isEmpty());
     }
+    void sessionOnlyPanelRequiresScopedActivation()
+    {
+        auto declaration = catalog().value("plugins").toArray().first().toObject();
+        auto entries = declaration.value("contributes").toObject();
+        auto detail = entries.value("panels").toArray().first().toObject();
+        detail.insert("placement", QJsonArray{"session.tab"});
+        entries.insert("panels", QJsonArray{detail});
+        entries.insert("micro", QJsonArray{QJsonObject{{"id", "browser-only"}}});
+        declaration.insert("contributes", entries);
+        QTemporaryDir dir;
+        ExtensionHost host(nullptr, nullptr, dir.filePath("prefs.ini"));
+        QVERIFY(host.ingestContributions({{"v", 1}, {"plugins", QJsonArray{declaration}}}));
+        host.setPluginEnabled("@owned/test", true);
+        const auto withoutSession = host.entriesForSlot("sidebar");
+        QCOMPARE(withoutSession.size(), 1);
+        QVERIFY(!withoutSession.first().toMap().value("available").toBool());
+        QVERIFY(!withoutSession.first().toMap().value("reason").toString().isEmpty());
+        host.activateContribution("@owned/test", "panels", "detail");
+        QVERIFY(!host.panelVisible());
+        const auto withSession = host.entriesForSlot("sidebar", "session-a");
+        QCOMPARE(withSession.size(), 1);
+        QVERIFY(withSession.first().toMap().value("available").toBool());
+        QVERIFY(host.plugins().first().toMap().value("unsupportedSurfaces").toString().contains("micro"));
+        QSignalSpy external(&host, &ExtensionHost::openExternalRequested);
+        host.activateContribution("@owned/test", "micro", "browser-only", "session-a");
+        QVERIFY(!host.panelVisible());
+        QCOMPARE(external.count(), 0);
+    }
     void authenticatedHttpViewAndInvoke()
     {
         BridgePeer peer;
@@ -324,6 +360,13 @@ private slots:
         QVERIFY(peer.invocations.isEmpty());
         host.activateContribution("@owned/test", "panels", "detail", "session-1", "message-1");
         QTRY_VERIFY_WITH_TIMEOUT(host.panel().contains("rendered") && !host.panelBusy(), 1000);
+        const auto confirmed = host.panel().value("rendered");
+        host.refreshPanel();
+        QVERIFY(host.panelBusy());
+        QCOMPARE(host.panel().value("rendered"), confirmed);
+        host.invokePanel("pick", {{"token", "chosen"}});
+        QTRY_VERIFY_WITH_TIMEOUT(!host.panelBusy(), 1000);
+        QVERIFY(peer.invocations.isEmpty());
         const auto children = host.panel().value("rendered").toMap().value("children").toList();
         QCOMPARE(children[0].toMap().value("value").toString(), "3");
         QSignalSpy inserts(&host, &ExtensionHost::insertRequested);
@@ -368,9 +411,10 @@ private slots:
         // A failed reload must not leave previously rendered values visible as current.
         peer.close();
         host.refreshPanel();
-        QVERIFY(!host.panel().contains("rendered"));
         QTRY_VERIFY_WITH_TIMEOUT(!host.panelBusy() && !host.panel().value("error").toString().isEmpty(), 2000);
         QVERIFY(!host.panel().contains("rendered"));
+        host.invokePanel("pick", {{"token", "chosen"}});
+        QCOMPARE(peer.invocations.size(), 1);
         transport.logout();
         QVERIFY(host.plugins().isEmpty());
         QVERIFY(!host.panelVisible());

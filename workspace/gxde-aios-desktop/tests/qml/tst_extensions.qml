@@ -110,9 +110,15 @@ TestCase {
         compare(invoked.count, 1)
         compare(invoked.signalArguments[0][0], "pick")
         compare(invoked.signalArguments[0][1], {row: 3, token: "bound"})
+        button.forceActiveFocus()
+        keyClick(Qt.Key_Return)
+        compare(invoked.count, 2)
+        compare(Array.from(invoked.signalArguments[1]), ["pick", {row: 3, token: "bound"}])
         host.working = true
         ++host.revision
         tryCompare(button, "enabled", false)
+        keyClick(Qt.Key_Space)
+        compare(invoked.count, 2)
     }
     function test_nestedPanelLoadsControlsAndComparisonRows() {
         const view = createTemporaryObject(viewComponent, testCase, {
