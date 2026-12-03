@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""W9-LNX-006: first real PNG in a naturally mapped, decorated --portal window."""
+"""Private shipping --portal: first real PNG; --joined-probe adds same-window deletion checks."""
 import argparse
 from contextlib import ExitStack
 import json
@@ -13,7 +13,7 @@ import time
 import traceback
 
 from PIL import ImageGrab
-from visual_x11 import (Witness, _CHECKED, _private_environment, _run, digest, inside,
+from visual_x11 import (TITLE, Witness, _CHECKED, _private_environment, _run, digest, inside,
                         line, make_samples, pin, private_environment, rectangle, require, save, start_service)
 
 PIN = '固定传送门面板'
@@ -42,6 +42,13 @@ class FirstImage(Witness):
         self.result['sourceFocusBeforeDrag'] = _run('xdotool', 'getwindowfocus')
         return xid
 
+    def logical_client(self):
+        # Read Qt's unscaled window node, not Witness.nodes()'s XTest pixel conversion.
+        frames = [n.rect for n in self.accessibility.nodes(self.main.pid, role='frame')
+                  if n.visible and n.name == TITLE]
+        require(len(frames) == 1, 'Expected one exposed Qt Portal client in this process')
+        return frames[0]
+
     def capture(self, key, *, desktop=False, extra=None):
         client, frame, area, margins = bounds(self.xid)
         nodes = self.nodes()
@@ -49,6 +56,8 @@ class FirstImage(Witness):
                    frameFits=inside(frame, area), focusXid=_run('xdotool', 'getwindowfocus'), extra=extra or {},
                    controls=[{'name':n.name, 'rect':n.rect, 'inClientAndWorkarea':inside(n.rect,client) and inside(n.rect,area)}
                              for n in nodes if n.name in (PIN,MORE,LESS,'送入聊天草稿','打开独立待办窗口') or n.name.startswith('选择 ')])
+        if self.args.joined_probe and key in ('01-empty', '03-first-png'):
+            row['qtLogicalClient'] = self.logical_client()
         # Never fill missing pixels from an off-screen frame; preserve the actual desktop and visible part.
         with ImageGrab.grab(xdisplay=os.environ['DISPLAY']) as image:
             image.save(self.artifacts/(key+'.desktop.png'))
@@ -117,6 +126,101 @@ class FirstImage(Witness):
             self.wait('factory actions changed after clicking ' + label, changed)
         self.result['factoryAccess']['toggledBothWays'] = True
 
+    def removal_sequence(self, png, row):
+        cancelled = '已取消移除。'
+        busy = '暂存清单正在写入或无法加锁；本次操作未保存，请稍后重试。'
+        row_focus = '选择 ' + png.name
+        manifest, initial = self.store()
+        require(manifest.resolve().is_relative_to(Path(self.env['XDG_DATA_HOME']).resolve())
+                and manifest.name == 'desk.json' and initial == [row], 'Expected a private, single-item manifest')
+        original = digest(manifest)
+        blob = manifest.parent / 'originals' / row['blob']
+        pid, xid = self.main.pid, self.xid
+        self.result['removal'] = {'pid':pid, 'xid':xid, 'id':row['id'], 'initialManifest':original}
+
+        def notice(text):
+            _, frame, area, _ = bounds(xid)
+            return next((n for n in self.nodes() if (n.name == text or n.text == text)
+                        and inside(n.rect, frame) and inside(n.rect, area)), None)
+
+        def snapshot(stage, kept, message=None, **extra):
+            self.expected([png.name] if kept else [], [png.name] if kept else [])
+            focused = row_focus if kept else '添加文本'
+            self.wait('keyboard focus ' + focused, lambda: self.focus(focused))
+            require(self.natural_window(pid, TITLE) == xid and _run('xdotool','getwindowfocus') == xid,
+                    'Operation changed the active Portal window or process')
+            _, rows = self.store()
+            latest = digest(manifest)
+            require(rows == (initial if kept else []) and ((latest == original) == kept),
+                    'Unexpected manifest transition at ' + stage)
+            require(digest(png) == digest(blob) == self.inputs['samples']['image']['sha256'],
+                    'Removing a staging reference must preserve both originals')
+            feedback = {label:bool(notice(label)) for label in (cancelled, busy)}
+            require(feedback == {label:label == message for label in (cancelled, busy)},
+                    'Wrong visible removal feedback: ' + str(feedback))
+            shot = self.capture(stage, extra=dict(pid=pid, manifestSha256=latest, focus=focused,
+                                visibleFeedback=feedback, **extra))
+            require(shot['frameFits'] and shot['ids'] == ([row['id']] if kept else []),
+                    'Wrong decorated bounds or item identity at ' + stage)
+            return shot
+
+        def cancel(stage):
+            self.remove_dialog(1)
+            since = time.monotonic()
+            self.key('Escape'); self.absent('确认移除')
+            self.wait('cancellation notice', lambda: notice(cancelled))
+            snapshot(stage, True, cancelled)
+            return since
+
+        def confirm():
+            self.remove_dialog(1); self.tab_to('确认移除', limit=5)
+            self.key('space'); self.absent('确认移除')
+
+        cancel('05-cancel-before-failure')
+        client, _, work, _ = bounds(xid)
+        logical = self.logical_client()
+        x, y, w, h = logical
+        with (self.artifacts/'lock-peer.log').open('xb') as log, sp.Popen(
+                [self.args.joined_probe, manifest, str(x+w//2), str(y+h//2)], env=self.env,
+                stdin=sp.PIPE, stdout=sp.PIPE, stderr=log) as holder:
+            try:
+                info = json.loads(line(holder.stdout.fileno(), 5))
+                require(info['pid'] == holder.pid != pid and info['lockedManifest'] == str(manifest)
+                        and info['dpr'] == self.scale and info['qpa'] == 'xcb', 'Wrong peer, display scale or lock')
+                ox, oy, _, _ = info['qtScreenGeometry']
+                expected_px = (ox+(x-ox)*self.scale, oy+(y-oy)*self.scale, w*self.scale, h*self.scale)
+                require(all(abs(a-b) <= 2 for a,b in zip(client, expected_px)),
+                        'Native X11 client does not correspond to the actual logical Qt frame client')
+                for shot in self.result['captures']:
+                    if 'qtLogicalClient' not in shot:
+                        continue
+                    lx, ly, lw, lh = shot['qtLogicalClient']
+                    px = (ox+(lx-ox)*self.scale, oy+(ly-oy)*self.scale, lw*self.scale, lh*self.scale)
+                    require(all(abs(native - projected) <= self.scale / 2 for native, projected in zip(shot['client'], px)),
+                            'Native client is not in the measured Qt logical pixel cell at ' + shot['stage'])
+                require(work[0] > ox and work[1] > oy, 'Both work-area insets must be nonzero')
+                require(all(abs(n*self.scale-p) <= 2 for n,p in zip(info['qtAvailableGeometry'][2:],work[2:])),
+                        'Qt available size and native work-area size disagree')
+                self.result['removal']['screenAndLock'] = dict(info, qtLogicalClient=logical, nativeClient=client, nativeWorkarea=work)
+                confirm(); self.wait('writer error', lambda: notice(busy))
+                require(holder.poll() is None, 'Writer had already released the lock')
+                snapshot('06-confirm-while-locked', True, busy)
+            finally:
+                holder.stdin.close()
+            require(holder.wait(timeout=5) == 0, 'Lock peer did not release cleanly')
+
+        since = cancel('07-cancel-before-success')
+        require(notice(cancelled), 'Cancellation was not visible before the next confirmation')
+        confirm(); self.expected([], [])
+        # Never wait for the cancellation timer to expire: check the next operation inside its lifetime.
+        elapsed = time.monotonic() - since
+        require(elapsed < 7 and not notice(cancelled) and not notice(busy),
+                'Confirmed deletion did not clear old feedback before expiry')
+        snapshot('08-confirm-and-empty', False, secondsSinceCancel=elapsed)
+        self.key('space'); self.wait('empty add opens a focused editor', lambda: self.focus('待暂存文本'))
+        self.key('Escape'); self.absent('待暂存文本'); self.expected([], [])
+        self.result['removal']['successSecondsSinceCancel'] = elapsed
+
     def exercise(self, png):
         self.launch(); self.expected([],[])
         self.wait('initial WM frame',lambda: bounds(self.xid)[3][2]>0)
@@ -142,7 +246,13 @@ class FirstImage(Witness):
         if not after['frameFits']:
             self.result['status']='frame-outside-workarea'; self.flush(); return 1
         if self.args.scene=='roomy':
-            require(after['frame'][:2]==before['frame'][:2] and after['client'][3]>before['client'][3],
+            same_origin = after['frame'][:2] == before['frame'][:2]
+            if self.args.joined_probe:
+                # Fractional DPR: adjacent native pixels can denote the very same integer Qt position.
+                same_origin = (after['qtLogicalClient'][:2] == before['qtLogicalClient'][:2]
+                               and before['frameExtents'] == after['frameExtents']
+                               and all(abs(a-b) < self.scale for a,b in zip(before['frame'][:2],after['frame'][:2])))
+            require(same_origin and after['client'][3]>before['client'][3],
                     'Ordinary first image either did not grow the window or moved its origin unnecessarily')
         require(self.result['sameFocusDuringGrowth'], 'Automatic content sizing stole focus from the drag source')
         # Only now does the user deliberately focus the manual window by operating a real footer control.
@@ -153,6 +263,8 @@ class FirstImage(Witness):
         require(_run('xdotool','getwindowfocus')==self.xid and self.focus('选择 '+png.name), 'Keyboard did not return to the selected original')
         end=self.capture('04-actions-and-keyboard');require(end['frameFits'] and end['ids']==[row['id']], 'Later UI changed the frame bounds or item identity')
         require(digest(png)==self.inputs['samples']['image']['sha256'], 'Source PNG changed')
+        if self.args.joined_probe:
+            self.removal_sequence(png, row)
         self.result['footerClicks']=2; self.result['status']='passed'; self.flush(); return 0
 
 
@@ -193,12 +305,15 @@ def launch(a,lane,home,scene):
     (root/'home/config/GXDE/gxde-aios-desktop.conf').write_text('[ChatAppearance]\nscheme=light\n')
     # Initial placement is WM policy only. No saved Portal geometry, ClientMessage, move or resize after mapping.
     y='-0' if scene!='roomy' else '100'; bottom=950 if scene=='limited' else 50
-    rule=f'<openbox_config xmlns="http://openbox.org/3.4/rc"><margins><top>24</top><bottom>{bottom}</bottom></margins><applications><application class="*"><position force="yes"><x>80</x><y>{y}</y><monitor>1</monitor></position></application></applications></openbox_config>'
+    extra = "<left>37</left><right>19</right>" if a.joined_probe else ""
+    rule=f'<openbox_config xmlns="http://openbox.org/3.4/rc"><margins><top>24</top><bottom>{bottom}</bottom>{extra}</margins><applications><application class="*"><position force="yes"><x>80</x><y>{y}</y><monitor>1</monitor></position></application></applications></openbox_config>'
     (root/'home/config/openbox/rc.xml').write_text(rule)
     env=private_environment(lane,home,a.dpi)
     cmd=['unshare','--user','--map-root-user','--net','--mount','--propagation','private','--pid','--fork','--mount-proc','--kill-child=KILL','sh','-ec',
          'ip link set lo up; mount --bind "$1/home" "$HOME"; mount --bind "$1/dsh" "$DSH_HOME"; mount --bind "$1/tmp" /tmp; shift; exec dbus-run-session -- xvfb-run -a -f /tmp/auth -s "-screen 0 2560x1600x24 -dpi 168 -nolisten tcp -noreset" "$@"',
          'first-image',str(root),sys.executable,'-B',str(Path(__file__).resolve()),'--worker','--scene',scene,'--app',str(a.app),'--source',str(a.source),'--artifacts',str(dest)]
+    if a.joined_probe:
+        cmd.extend(['--joined-probe', str(a.joined_probe)])
     save(dest/'launch.json',dict(command=cmd,env=env,profile=str(root),wmRule=rule))
     with (dest/'worker.log').open('xb') as log:rc=sp.run(cmd,cwd=root,env=env,stdin=sp.DEVNULL,stdout=log,stderr=log,timeout=90).returncode
     (dest/'worker.exit').write_text(str(rc)+'\n');return rc
@@ -207,13 +322,16 @@ def launch(a,lane,home,scene):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     for name in ('app','source','artifacts'):p.add_argument('--'+name,type=Path,required=True)
+    p.add_argument('--joined-probe', type=Path, help='Qt peer built from joined_lock_probe.cpp; also exercise the three removal outcomes')
     p.add_argument('--scene',choices=SCENES);p.add_argument('--worker',action='store_true',help=argparse.SUPPRESS)
     a=p.parse_args();os.umask(0o077);a.dpi=168;a.theme='light';a.app=a.app.resolve(strict=True);a.source=a.source.resolve(strict=True);a.artifacts=a.artifacts.resolve()
+    if a.joined_probe:
+        a.joined_probe = a.joined_probe.resolve(strict=True)
     if a.worker:return worker(a)
     lane=Path(os.environ['M9_LANE']).resolve(strict=True);home=Path(os.environ['M9_TEST_HOME']).resolve(strict=True)
     require(home.is_relative_to(lane/'profile') and home!=lane/'profile' and a.artifacts.is_relative_to(lane/'evidence'), 'Use private lane locations')
     a.artifacts.mkdir(mode=0o700,parents=True,exist_ok=False)
-    samples=make_samples(a.artifacts/'samples');save(a.artifacts/'inputs.json',dict(app=pin(a.app,elf=True),source=pin(a.source,elf=True),driver=pin(Path(__file__)),samples={'image':samples['image']}))
+    samples=make_samples(a.artifacts/'samples');save(a.artifacts/'inputs.json',dict(app=pin(a.app,elf=True),source=pin(a.source,elf=True),driver=pin(Path(__file__)),samples={'image':samples['image']},joinedProbe=pin(a.joined_probe,elf=True) if a.joined_probe else None))
     exits={scene:launch(a,lane,home,scene) for scene in ((a.scene,) if a.scene else SCENES)}
     save(a.artifacts/'exits.json',exits);print(json.dumps(exits),flush=True);return max(exits.values())
 
