@@ -557,6 +557,7 @@ private slots:
         QVERIFY(!env.qml.rootObjects().isEmpty());
         auto *main = qobject_cast<QQuickWindow *>(env.qml.rootObjects().first());
         QVERIFY(main);
+        env.platform.bindChatMainWindow(*main);
         env.activate("chat");
         QVERIFY(QTest::qWaitForWindowExposed(main));
         QCOMPARE(main->rendererInterface()->graphicsApi(), QSGRendererInterface::Software);
