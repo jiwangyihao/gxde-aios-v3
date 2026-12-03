@@ -1400,7 +1400,7 @@ QVariantList DeskStore::factoryActions(const Entry &entry, bool exists)
         add(QStringLiteral("todo"), QStringLiteral("送入待办草稿"), exists);
     }
     if (entry.kind != QStringLiteral("folder")) {
-        add(QStringLiteral("ask"), QStringLiteral("送入聊天草稿"), exists, true);
+        add(QStringLiteral("ask"), QStringLiteral("问小埃"), exists, true);
         add(QStringLiteral("summarize"), QStringLiteral("请模型总结"), exists, true);
         add(QStringLiteral("translate"), QStringLiteral("请模型翻译"), exists, true);
     }

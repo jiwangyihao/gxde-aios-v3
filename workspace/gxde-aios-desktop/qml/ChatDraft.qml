@@ -4,6 +4,8 @@ import Gxde.Native 1.0
 QtObject {
     id: root
     property var session: null
+    // A detached owner can recover its original payload, but cannot acknowledge or send.
+    property var replySession: null
     property string text: ""
     property var attachments: []
     property int revision: 0
@@ -16,6 +18,12 @@ QtObject {
     property var requestAnswers: Object.create(null)
     property bool followTail: true
     property real scrollY: 0
+
+    onSessionChanged: {
+        pending = null
+        requestAnswers = Object.create(null)
+        if (session) replySession = session
+    }
 
     function setAnswer(eventId, questionId, value) {
         const requests = Object.assign(Object.create(null), requestAnswers)
@@ -121,9 +129,9 @@ QtObject {
     }
 
     property Connections replies: Connections {
-        target: root.session
+        target: root.replySession
         function onSendAccepted(requestId) {
-            if (!root.pending)
+            if (!root.pending || root.session !== root.replySession)
                 return
             if (root.revision === root.pending.revision) {
                 root.text = ""
@@ -133,6 +141,7 @@ QtObject {
             root.error = ""
         }
         function onSendFailed(requestId, reason) {
+            if (root.session !== root.replySession) return
             root.pending = null
             root.error = reason
         }
