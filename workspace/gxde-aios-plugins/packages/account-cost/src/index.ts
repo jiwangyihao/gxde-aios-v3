@@ -210,11 +210,13 @@ export class AccountCost {
     if (account.nativeProvider && current.accounts.some(item => item.id !== account.id && item.nativeProvider === account.nativeProvider)) {
       throw new Error('account-cost: native route cannot identify two accounts');
     }
-    // Identity is account id, never a display name or a provider brand.
-    const accounts = current.accounts.filter(item => item.id !== account.id);
-    accounts.push(account);
+    // Replace the row by ID in its existing slot; editing one of two equal labels must not move the other.
+    const index = current.accounts.findIndex(item => item.id === account.id);
+    const accounts = current.accounts.slice();
+    const replaced = accounts[index];
+    if (replaced) accounts[index] = account;
+    else accounts.push(account);
     this.#commit({ ...current, accounts });
-    const replaced = current.accounts.find(item => item.id === account.id);
     if (replaced) this.#balances.forget(replaced);
     if (replaced?.nativeProvider !== account.nativeProvider) this.#catalogChanged(replaced?.nativeProvider);
     this.#catalogChanged(account.nativeProvider);

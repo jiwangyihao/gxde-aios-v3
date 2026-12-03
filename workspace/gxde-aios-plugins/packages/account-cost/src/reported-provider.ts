@@ -129,13 +129,15 @@ class RequestObservation {
 }
 
 /** This fetch belongs only to this request. Redirects cannot forward its credential to another origin. */
-function requestFetch(binding: Binding, key: string, signal: AbortSignal): typeof globalThis.fetch {
+function requestFetch(binding: Binding, key: string, signal: AbortSignal, checkAccount: () => void): typeof globalThis.fetch {
   const path = binding.endpoint.pathname.replace(/\/+$/, '') + '/chat/completions';
   async function send(fetch: typeof globalThis.fetch, _receiver: unknown, [input, init]: Parameters<typeof globalThis.fetch>) {
     const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
     if (url.origin !== binding.endpoint.origin || url.pathname !== path || url.search || url.hash || url.username || url.password) {
       throw new LlmError('account-cost: receipt provider request escaped its configured endpoint', 'INVALID_REQUEST');
     }
+    // No await between this check and fetch: an edit during credential/SDK resolution cannot leak an old send.
+    checkAccount();
     const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
     // The official OpenAI client can discover these account selectors from process.env.
     // Only this saved account's explicitly resolved bearer credential may authorize this route.
@@ -150,7 +152,8 @@ function requestFetch(binding: Binding, key: string, signal: AbortSignal): typeo
   return new Proxy(globalThis.fetch, { apply: send });
 }
 
-function failed(signal: AbortSignal, status?: number): StreamChunk {
+function failed(signal: AbortSignal, status?: number, beforeSend?: LlmError): StreamChunk {
+  if (beforeSend && !signal.aborted) return { type: 'finish', reason: { kind: 'error', failure: { code: beforeSend.code, message: beforeSend.message } } };
   const aborted = signal.aborted;
   const code = aborted ? 'ABORTED' : status === 401 || status === 403 ? 'AUTH' : status === 429 ? 'RATE_LIMIT' : 'PROVIDER_ERROR';
   return {
@@ -190,6 +193,12 @@ export function registerReceiptProvider(
   async function* streamBound(options: GenerateOptions, binding: Binding): AsyncIterable<StreamChunk> {
     const consumer = new AbortController();
     const signal = AbortSignal.any([lifetime.signal, consumer.signal, ...(options.signal ? [options.signal] : [])]);
+    let refusal: LlmError | undefined;
+    const checkAccount = () => {
+      if (lookup() === binding.account) return;
+      refusal = new LlmError('account-cost: account changed or was removed before dispatch; prepare the request again', 'INVALID_PREPARED_CALL');
+      throw refusal;
+    };
     try {
       cancelled(signal);
       if (options.provider !== provider || options.model !== binding.model.id) {
@@ -213,6 +222,7 @@ export function registerReceiptProvider(
       const context = openAiContext(options);
       cancelled(signal);
       // Pass the exact generation returned by lookup, not a clone or a fresh lookup after an await.
+      checkAccount();
       const accept = beginReceipt(options, binding.account);
       let key: string;
       try {
@@ -235,7 +245,7 @@ export function registerReceiptProvider(
       // The SDK's error messages may contain provider bodies or echoed credentials. None cross this boundary.
       try {
         const events = stream(model, context, {
-          apiKey: key, signal, maxRetries: 0, fetch: requestFetch(binding, key, signal),
+          apiKey: key, signal, maxRetries: 0, fetch: requestFetch(binding, key, signal, checkAccount),
           headers: attributionHeaders(), cacheRetention: 'none',
           ...(options.temperature === undefined ? {} : { temperature: options.temperature }),
           ...(maxTokens === undefined ? {} : { maxTokens }),
@@ -245,7 +255,7 @@ export function registerReceiptProvider(
         });
         for await (const event of events) {
           if (signal.aborted || event.type === 'error') {
-            yield failed(signal, status);
+            yield failed(signal, status, refusal);
             return;
           }
           if (event.type === 'done') {
@@ -273,7 +283,7 @@ export function registerReceiptProvider(
         }
         yield failed(signal, status);
       } catch {
-        yield failed(signal, status);
+        yield failed(signal, status, refusal);
       }
     } finally {
       // Closing the native iterator also cancels Pi's independently running network producer.
