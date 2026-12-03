@@ -365,6 +365,12 @@ private slots:
         }
         QVERIFY(sawView);
         QVERIFY(sawContributions);
+        // A failed reload must not leave previously rendered values visible as current.
+        peer.close();
+        host.refreshPanel();
+        QVERIFY(!host.panel().contains("rendered"));
+        QTRY_VERIFY_WITH_TIMEOUT(!host.panelBusy() && !host.panel().value("error").toString().isEmpty(), 2000);
+        QVERIFY(!host.panel().contains("rendered"));
         transport.logout();
         QVERIFY(host.plugins().isEmpty());
         QVERIFY(!host.panelVisible());

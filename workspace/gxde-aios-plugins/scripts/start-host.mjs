@@ -52,7 +52,10 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   const argv = process.argv.slice(2);
   if (argv.includes('--help') || argv.includes('-h')) {
     process.stdout.write('Usage: gxde-aios-host [web] [--browser-use] [--patch FILE] [web options]\n'
-      + 'Starts official dsh-base/web with Portal, Todo and the native declarative UI bridge.\n'
+      + 'Starts official dsh-base/web with Portal, Todo and the native account balance panel.\n'
+      + 'Balance uses DSH credentials. To add a New API balance, supply --patch FILE with an overlay row\n'
+      + '  {"id":"gxde-plugin-balance","config":{"gateway":{"origin":"https://gateway.example","credentialRef":"RELAY_API_KEY"}}}.\n'
+      + 'Use a dedicated credential reference, never a key value. Open 账户余额 in the desktop extensions.\n'
       + 'Browser use is off by default; --browser-use enables the official isolated Chromium backend.\n'
       + 'Remaining options go to DSH web, including --host, --port and --no-open.\n');
   } else {

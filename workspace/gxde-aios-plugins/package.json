@@ -31,6 +31,7 @@
     "@deepseek-ai/dsh-experimental-browser-use-playwright-mcp": "0.2.2-rc.1",
     "@dsh-go/plugin-kit": "file:vendor/dsh-go-plugin-kit-0.1.0.tgz",
     "dsh-go-bridge": "file:vendor/dsh-go-bridge-0.4.0.tgz",
+    "gxde-plugin-balance": "workspace:*",
     "gxde-plugin-portal": "workspace:*",
     "gxde-plugin-todo": "workspace:*",
     "gxde-plugin-workspace": "workspace:*",

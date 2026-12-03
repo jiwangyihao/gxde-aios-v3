@@ -438,7 +438,7 @@ void ExtensionHost::applyEffects(const Invocation &i, const QJsonArray &effects,
 QVariantMap ExtensionHost::panel() const
 {
     auto result = m_panel.toVariantMap();
-    result.insert("rendered", m_rendered.value("root"));
+    if (!m_panelLoading && !m_panel.contains("error")) result.insert("rendered", m_rendered.value("root"));
     result.insert("issues", m_rendered.value("issues"));
     return result;
 }
@@ -475,7 +475,11 @@ void ExtensionHost::closePanel()
 void ExtensionHost::refreshPanel() { if (m_panelVisible) requestPanel(); }
 void ExtensionHost::requestPanel()
 {
-    if (!m_transport || !m_transport->authenticated()) { fail(tr("Connect to DSH to open an extension panel.")); return; }
+    if (!m_transport || !m_transport->authenticated()) {
+        m_panel.insert("error", tr("Connect to DSH to open an extension panel."));
+        fail(m_panel.value("error").toString());
+        return;
+    }
     retirePanelActions();
     const auto generation = ++m_panelGeneration;
     const auto epoch = m_epoch;

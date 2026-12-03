@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
-import { BillingError, checkSignal, untilAbort } from './billing-error.js';
-import { fetchBalance, type SelectedBilling } from './balance-query.js';
+import { BillingError, checkSignal, untilAbort, fetchBalance, type SelectedBilling } from 'gxde-plugin-balance/reader';
 import type { Transport } from './providers.js';
 import type { Account, AvailableBilling, BillingReason } from './types.js';
 

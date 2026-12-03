@@ -7,7 +7,7 @@ import {
 } from '@deepseek-ai/dsh-llm';
 import type { Api, AssistantMessage as PiAssistant, Model as PiModel } from '@earendil-works/pi-ai';
 import { object, providerMoney, providerUsage } from './accounting.js';
-import { untilAbort } from './billing-error.js';
+import { untilAbort } from 'gxde-plugin-balance/reader';
 import type { Account, Model, Money } from './types.js';
 
 type BeginReceipt = (request: GenerateOptions, account: Account) => ((money: Money) => string | undefined) | undefined;

@@ -1,7 +1,7 @@
 import { expect, spyOn, test } from 'bun:test';
 import { setImmediate as tick } from 'node:timers/promises';
 import { BalanceSnapshots } from '../src/balance-cache.js';
-import { fetchBalance, type SelectedBilling } from '../src/balance-query.js';
+import { fetchBalance, type SelectedBilling } from 'gxde-plugin-balance/reader';
 import type { Account } from '../src/types.js';
 
 // Deterministic contract/race samples. The installed-plugin HTTP path is exercised in balance-host.test.ts.

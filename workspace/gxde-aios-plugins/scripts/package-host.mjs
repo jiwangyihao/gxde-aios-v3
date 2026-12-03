@@ -10,7 +10,7 @@ import { installedRuntime, managedBrowserConfig, runtimeManifestName } from './r
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const run = promisify(execFile);
-const selectedWorkspaces = new Set(['@gxde-aios/plugin-kit', 'gxde-plugin-workspace', 'gxde-plugin-portal', 'gxde-plugin-todo']);
+const selectedWorkspaces = new Set(['@gxde-aios/plugin-kit', 'gxde-plugin-workspace', 'gxde-plugin-portal', 'gxde-plugin-todo', 'gxde-plugin-balance']);
 const hostScripts = ['start-host.mjs', 'local-profile.mjs', 'runtime-manifest.mjs'];
 const json = async path => JSON.parse(await readFile(path, 'utf8'));
 const inside = (root, path) => {
