@@ -72,8 +72,11 @@ def exercise(args, root, locale, mode, result):
     host_home = root / ('host-' + mode)
     host_env = home_environment(host_home)
     env = dict(home_environment(root / ('desktop-' + mode)), LOCPATH=str(localedir), LANG=spec, LC_ALL=spec)
-    require(sp.check_output(['locale', 'charmap'], env=env, text=True).strip() == 'UTF-8', 'Private locale unavailable')
-    case = {'locale': spec, 'profile': mode, 'expectedRelease': args.release,
+    # Load the private definition in a fresh libc process; checking an environment string alone is not evidence.
+    probe = "import locale; print(locale.setlocale(locale.LC_ALL, '')); print(locale.nl_langinfo(locale.CODESET))"
+    active = sp.check_output([sys.executable, '-I', '-B', '-c', probe], env=env, text=True).splitlines()
+    require(active == [spec, 'UTF-8'], 'Private locale unavailable')
+    case = {'locale': spec, 'libcLocale': active[0], 'codeset': active[1], 'profile': mode, 'expectedRelease': args.release,
             'localeSources': ['gxde_desktop_en_GB.ts: AboutDialog/许可证'] if locale == 'en_GB' else [],
             'languageFallback': 'gxde_desktop_en.ts (no regional entry for About title, app release or Close)'}
     result['cases'].append(case)
