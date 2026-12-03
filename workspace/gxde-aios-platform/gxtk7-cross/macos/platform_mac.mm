@@ -314,6 +314,29 @@ private:
 };
 } // namespace
 
+Status translucentWindowStatus(QWindow &window)
+{
+    if (const auto status = detail::windowAccess(window); !status)
+        return status;
+    if (QGuiApplication::platformName() != QLatin1String("cocoa"))
+        return {Code::Unsupported, QStringLiteral("This Qt platform has no native Cocoa translucency backend")};
+    // Guard winId() so the query cannot create a view/window. Borrow the Cocoa
+    // hierarchy only for this call; do not bind effects or change its opacity.
+    if (!window.handle())
+        return {Code::Busy, QStringLiteral("Translucency requires an existing native surface")};
+    NSView *view = (__bridge NSView *)reinterpret_cast<void *>(window.winId());
+    NSWindow *native = view.window;
+    if (!native)
+        return {Code::Busy, QStringLiteral("Qt has no native NSWindow")};
+    if (window.format().alphaBufferSize() <= 0 || native.opaque)
+        return {Code::Invalid, QStringLiteral("The existing Cocoa surface does not provide native alpha")};
+    if (NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceTransparency)
+        return {Code::Denied, QStringLiteral("macOS Reduce Transparency is enabled")};
+    // Cocoa's WindowServer composites this existing non-opaque alpha window;
+    // native vibrancy/blur is independent and is not requested by this query.
+    return {};
+}
+
 std::unique_ptr<PlatformTheme> createPlatformTheme() { return std::make_unique<MacTheme>(); }
 std::unique_ptr<WindowEffects> createWindowEffects() { return std::make_unique<MacEffects>(); }
 } // namespace gxde::platform

@@ -36,6 +36,8 @@ let host, input, unwatch, hooks, logFd, owner, origin, identity, previous;
 let phase = 'environment', shutdownComplete = false, quitRequested = false, observationError;
 const writes = [], pending = new Set(), loaded = new Map();
 let processIdentity, sequence = 0;
+// Private stdin-only barrier: delay delivery of one real response, never the mutation itself.
+let replyBarrier;
 const record = (kind, fields = {}) => {
   const line = JSON.stringify({kind, generation, pid: process.pid, phase, ...fields}) + '\n';
   for (const secret of secrets) assert.ok(!line.includes(secret), 'Refusing to persist a login capability');
@@ -82,6 +84,7 @@ function watchPosts() {
       // A TCP connection is not a Qt PID. The driver supplies physical-action/PID barriers.
       actor: null, attribution: 'transport-only'};
     writes.push(receipt);
+    const gate = replyBarrier?.sequence === receipt.sequence ? replyBarrier : undefined;
     const incoming = [], outgoing = [];
     // Tee only reads made by the native body reader: no data listener, extra read,
     // flow-mode change, replacement response, or separate mutation service.
@@ -97,6 +100,16 @@ function watchPosts() {
         if (Buffer.isBuffer(chunk)) outgoing.push(chunk);
         else if (typeof chunk === 'string') outgoing.push(Buffer.from(chunk, typeof args[0] === 'string' ? args[0] : 'utf8'));
         else if (chunk instanceof Uint8Array) outgoing.push(Buffer.from(chunk));
+        if (gate) {
+          gate.forward.push(() => Reflect.apply(original, this, [chunk, ...args]));
+          if (method === 'end') {
+            const body = Buffer.concat(outgoing);
+            const held = {sequence: receipt.sequence, http: response.statusCode, bytes: body.length, sha256: hash(body)};
+            record('native-reply-held', held);
+            gate.ready.resolve(held);
+          }
+          return method === 'write' ? true : this;
+        }
         return Reflect.apply(original, this, [chunk, ...args]);
       };
     }
@@ -427,6 +440,27 @@ try {
   input = createInterface({input: process.stdin, crlfDelay: Infinity});
   for await (const line of input) {
     const command = JSON.parse(line);
+    if (command.op === 'hold-next-reply') {
+      assert.equal(generation, 1);
+      assert.ok(!replyBarrier && pending.size === 0);
+      replyBarrier = {sequence: sequence + 1, ready: Promise.withResolvers(), forward: []};
+      send({armed: replyBarrier.sequence});
+      continue;
+    }
+    if (command.op === 'wait-held-reply' || command.op === 'release-held-reply') {
+      assert.ok(replyBarrier && command.sequence === replyBarrier.sequence);
+      const held = await replyBarrier.ready.promise;
+      if (command.op === 'wait-held-reply') {
+        send({held, disk: await diskSnapshot()});
+      } else {
+        const callbacks = replyBarrier.forward;
+        replyBarrier = undefined;
+        record('native-reply-released', held);
+        for (const forward of callbacks) forward();
+        send({released: held});
+      }
+      continue;
+    }
     if (command.op === 'quit') {
       quitRequested = true;
       phase = 'shutdown';
@@ -442,7 +476,7 @@ try {
       send({bye: true});
       break;
     }
-    assert.equal(command.op, 'observe', 'Only observe and quit are supported; no mutation helpers exist');
+    assert.equal(command.op, 'observe', 'Unknown observer command');
     assert.equal(typeof command.phase, 'string');
     phase = command.phase;
     send(await observe('observation'));

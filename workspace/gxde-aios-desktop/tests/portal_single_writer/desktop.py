@@ -586,6 +586,10 @@ class Proof:
         ui.wait("only the intended row selected", lambda: ui.checked() == {TEXTS[1]})
         ui.capture("selected-before-delete")
         ui.click("移除")
+        ui.find("确认移除", action=True)
+        require(host.observe("before-removal-confirmation")["snapshot"] == pinned,
+                "Opening the removal confirmation changed the Portal service")
+        ui.click("确认移除")
         self.expected.remove(TEXTS[1])
         ui.expect_rows(self.expected)
         committed = self.checkpoint(host, "selected-delete-acknowledged", increment=True)

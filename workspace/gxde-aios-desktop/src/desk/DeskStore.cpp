@@ -1761,7 +1761,8 @@ bool DeskStore::saveTodoGeometry(const QVariantMap &geometry)
 {
     const int width = geometry.value(QStringLiteral("width")).toInt();
     const int height = geometry.value(QStringLiteral("height")).toInt();
-    if (width < 280 || height < 260)
+    // Window placement fits the native client to its work area; compact sizes are valid.
+    if (width <= 0 || height <= 0)
         return false;
     const QVariantMap normalized{{QStringLiteral("x"), geometry.value(QStringLiteral("x")).toInt()},
                                  {QStringLiteral("y"), geometry.value(QStringLiteral("y")).toInt()},

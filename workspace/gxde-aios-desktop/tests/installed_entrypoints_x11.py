@@ -34,7 +34,7 @@ TITLES = {"portal": "传送门 · GXDE AIOS", "todo": "待办 · GXDE AIOS",
           "chat": "GXDE AIOS · 桌面工作台"}
 NAMES = {"portal": ("GXDE AIOS Portal", "GXDE AIOS 传送门"),
          "todo": ("GXDE AIOS Todo", "GXDE AIOS 待办")}
-PORTAL_OFFLINE = "DSH 未连接：仅在本机暂存，未发送。"
+PORTAL_OFFLINE = "暂存区只读"
 OWNED_TEXT = "W4 installed Portal 自有文本\n  保留空格与 UTF-8：λ  \n最后一行"
 OFFLINE_DRAFT = "W8 installed Todo: retain this input"
 

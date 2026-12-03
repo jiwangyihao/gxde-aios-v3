@@ -800,7 +800,8 @@ ApplicationWindow {
         contentItem: ColumnLayout {
             GX.ScrollView {
                 Layout.fillWidth: true
-                implicitHeight: 210
+                Layout.fillHeight: true
+                Layout.preferredHeight: 210
                 GX.TextArea {
                     id: inputText
                     objectName: "deskNewText"
@@ -814,6 +815,7 @@ ApplicationWindow {
             GX.Label {
                 objectName: "deskTextSaveError"
                 Layout.fillWidth: true
+                Layout.minimumHeight: implicitHeight
                 visible: textDialog.saveError.length > 0
                 text: textDialog.saveError
                 textFormat: Text.PlainText
