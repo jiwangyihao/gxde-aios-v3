@@ -17,6 +17,7 @@ if(NOT TARGET GXDE::Portal)
     add_subdirectory("${GXDE_PLATFORM_SOURCE_DIR}" platform EXCLUDE_FROM_ALL)
 endif()
 add_subdirectory(src)
+include(cmake/ManagedHostRuntime.cmake)
 qt_add_qml_module(gxde_native STATIC URI Gxde.Native VERSION 1.0 CLASS_NAME GxdeNativePlugin
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/Gxde/Native" SOURCES app/NativeTypes.h)
 target_include_directories(gxde_native PRIVATE app)

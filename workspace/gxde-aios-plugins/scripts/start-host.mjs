@@ -3,12 +3,15 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { loadLayeredEnv } from '@deepseek-ai/dsh-app-boot';
-import { runProfile } from '@deepseek-ai/dsh/profile-boot';
-import { localProfile } from './local-profile.mjs';
+import { installedRuntime, requireInstalledHost } from './runtime-manifest.mjs';
 
 /** Start the stock base-backed web profile; explicit native overlays remain last. */
 export async function startHost({ browserUse = false, args = [], patchFiles = [] } = {}) {
+  const runtime = installedRuntime();
+  if (runtime) requireInstalledHost(runtime);
+  const [{ loadLayeredEnv }, { runProfile }, { localProfile }] = await Promise.all([
+    import('@deepseek-ai/dsh-app-boot'), import('@deepseek-ai/dsh/profile-boot'), import('./local-profile.mjs'),
+  ]);
   const patches = localProfile({ browserUse });
   const directory = await mkdtemp(join(tmpdir(), 'gxde-aios-host-'));
   try {

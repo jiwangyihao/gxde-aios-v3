@@ -18,6 +18,8 @@ class OwnedEngine final : public QObject
     Q_PROPERTY(bool canStart READ canStart NOTIFY changed)
     Q_PROPERTY(bool canRestart READ canRestart NOTIFY changed)
     Q_PROPERTY(bool canStop READ canStop NOTIFY changed)
+    Q_PROPERTY(bool browserUseSupported READ browserUseSupported CONSTANT)
+    Q_PROPERTY(bool browserUseEnabled READ browserUseEnabled WRITE setBrowserUseEnabled NOTIFY changed)
     Q_PROPERTY(QString statusText READ statusText NOTIFY changed)
 public:
     explicit OwnedEngine(DshTransport *transport, ChatEngine *engine, QObject *parent = nullptr);
@@ -28,6 +30,9 @@ public:
     bool canStart() const;
     bool canRestart() const;
     bool canStop() const;
+    bool browserUseSupported() const;
+    bool browserUseEnabled() const { return m_browserUseEnabled; }
+    void setBrowserUseEnabled(bool enabled);
     QString statusText() const { return m_status; }
 
     Q_INVOKABLE void start();
@@ -39,7 +44,7 @@ signals:
 
 private:
     enum class Phase { Idle, Starting, Connecting, Running, Stopping, StopFailed };
-    bool prepareLaunch();
+    bool prepareLaunch(bool restarting = false);
     void launch();
     void revokeConnection();
     void disconnectOwned();
@@ -69,4 +74,5 @@ private:
     bool m_expectedConnectionRequest = false, m_connectionCallActive = false;
     bool m_restartPending = false, m_terminateSent = false, m_forcedStop = false;
     bool m_drainScheduled = false;
+    bool m_browserUseEnabled = false, m_launchBrowserUse = false;
 };

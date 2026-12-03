@@ -54,11 +54,33 @@ node node_modules/typescript/bin/tsc -b packages/plugin-kit packages/workspace p
 node scripts/start-host.mjs web --no-open --host 127.0.0.1 --port 0
 ```
 
-启动链接使用原生 DSH 认证，须按凭据保管。Qt 可连接该链接，也可将 `GXDE_DSH_NODE` 和 `GXDE_DSH_CLI` 分别设为本安装的 Node 和 `scripts/start-host.mjs` 绝对路径，再使用现有“启动本机引擎”入口。插件需要在 Qt 扩展设置中启用，打开面板后才是界面渲染，不以发现插件代替。
+启动链接使用原生 DSH 认证，须按凭据保管。Qt 可连接该链接；开发构建还可配置受信任的绝对路径 `GXDE_DSH_NODE` 与 `GXDE_DSH_CLI`。下面的受管安装固定使用本安装件，不会因缺依赖而改用这些变量或 PATH 中另一份引擎。插件需要在 Qt 扩展设置中启用，打开面板后才是界面渲染，不以发现插件代替。
 
 浏览器控制默认未启用。显式使用 `node scripts/start-host.mjs web --browser-use` 时装载固定的官方 `@deepseek-ai/dsh-browser-use` 和 `@deepseek-ai/dsh-experimental-browser-use-playwright-mcp`，均为 `0.2.2-rc.1`；MCP 服务固定为 `0.0.80`。仅配置隔离、无头 Chromium 启动，不自动连接已有浏览器。浏览器可执行文件等设置通过原生 `--patch <文件>` 覆盖；缺依赖时启用会报错，不回退到其他后端。
 
 当前固定后端的浏览器导航和快照不会逐次弹出审批；本入口保留官方宿主认证与工具执行权限，不自行代答或授予审批。只在接受这一权限边界后显式启用，不把“已启用”当作某一次操作已经获批。
+
+### 安装受管运行时（Linux）
+
+先完成上面的锁定依赖安装和四个运行时插件编译。准备器只接受新建或空的输出目录；不会覆盖已有资料。浏览器缓存由固定官方 Playwright 安装器生成，不使用个人浏览器目录。
+
+```sh
+repo=$(git rev-parse --show-toplevel)
+work=$(mktemp -d)
+cd "$repo/workspace/gxde-aios-plugins"
+export PATH="$PWD/node_modules/node/bin:$PATH"
+PLAYWRIGHT_BROWSERS_PATH="$work/browsers" node node_modules/@playwright/mcp/cli.js install-browser chromium
+node scripts/package-host.mjs --output "$work/host" --browser-cache "$work/browsers"
+cmake -S "$repo/workspace/gxde-aios-desktop" -B "$work/build" \
+  -DGXDE_DSH_RUNTIME_DIR="$work/host" -DBUILD_TESTING=OFF -DGXDE_BUILD_COMPUTER_USE=OFF
+cmake --build "$work/build" --target gxde-aios-desktop -j2
+DESTDIR="$work/stage" cmake --install "$work/build" --prefix /opt/gxde-aios --component Desktop
+"$work/stage/opt/gxde-aios/bin/gxde-aios-desktop" --chat
+```
+
+安装组件尊重 `PREFIX`／`DESTDIR`，运行时位于相对的 `libexec/gxde-aios/host`，可与整个前缀一起搬移。省略 `--browser-cache` 可以准备不含 Chromium 的宿主；默认仍关闭浏览器，显式启用时会明确拒绝缺失的浏览器依赖。安装件仍需要本平台的 Qt 系统运行库，不代表跨平台自包含包。
+
+在“桌面管理的本机引擎”中，先明确勾选“本次启用隔离浏览器工具”，再点“启动本机引擎”。运行期间不能改选；主动重启沿用本次选择。点“停止本机引擎”沿用官方宿主的资源释放链，只作用于本桌面创建的进程；关闭浏览器选择后再启动不再装载浏览器后端。每次重新启动桌面时该选择默认为关闭；它不是逐工具审批，也不会撤销已完成的动作。
 
 ## 如何开发、验收和合入
 

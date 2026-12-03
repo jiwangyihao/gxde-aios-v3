@@ -25,7 +25,7 @@ export async function bounded(promise, label, ms = 12000) {
   } finally { clearTimeout(timer); }
 }
 
-export async function browserFixture() {
+export async function browserFixture({complete = () => 'The local fixture turn is complete.'} = {}) {
   const secret = randomUUID(), marker = 'GXDE_LOCAL_PAGE_' + randomUUID();
   const pathname = '/owned-page/' + randomUUID();
   let plan, failure, modelRequests = 0, pageRequests = 0;
@@ -81,7 +81,7 @@ export async function browserFixture() {
           function: {name: call.name, arguments: JSON.stringify(call.args)}}]}, null);
         emit({}, 'tool_calls');
       } else {
-        emit({role: 'assistant', content: 'The local fixture turn is complete.'}, null);
+        emit({role: 'assistant', content: complete(current.readbacks[current.calls.at(-1).id])}, null);
         emit({}, 'stop');
       }
       res.end('data: [DONE]\n\n');
