@@ -72,6 +72,24 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         --artifacts "${CMAKE_BINARY_DIR}/artifacts/portal-geometry")
     set_tests_properties(portal_geometry_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 65)
 
+    # Multiple real RandR outputs require Xorg's dummy driver, not Xvfb screens.
+    find_program(GXDE_GEOMETRY_XORG Xorg HINTS /usr/lib/xorg)
+    find_program(GXDE_GEOMETRY_XRANDR xrandr)
+    find_path(GXDE_GEOMETRY_MODULES drivers/dummy_drv.so HINTS /usr/lib/xorg/modules)
+    if(GXDE_GEOMETRY_XORG AND GXDE_GEOMETRY_XRANDR AND GXDE_GEOMETRY_MODULES)
+        add_library(portal_placement_observer MODULE d1/placement_observer.cpp)
+        target_link_libraries(portal_placement_observer PRIVATE Qt6::Gui)
+        add_executable(portal_placement_read d1/placement_read.cpp)
+        target_link_libraries(portal_placement_read PRIVATE Qt6::Core)
+        add_test(NAME portal_geometry_outputs_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/d1/geometry_outputs_x11.py" --app $<TARGET_FILE:gxde-aios-desktop>
+            --observer $<TARGET_FILE:portal_placement_observer>
+            --reader $<TARGET_FILE:portal_placement_read> --xorg "${GXDE_GEOMETRY_XORG}"
+            --modules "${GXDE_GEOMETRY_MODULES}" --xrandr "${GXDE_GEOMETRY_XRANDR}"
+            --artifacts "${CMAKE_BINARY_DIR}/artifacts/geometry-outputs")
+        set_tests_properties(portal_geometry_outputs_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 115)
+    endif()
+
     add_executable(keepalive_preference_driver keepalive_preference_driver.cpp)
     target_link_libraries(keepalive_preference_driver PRIVATE gxde_desktop_core)
     set(keepalive_test_hook "${CMAKE_CURRENT_BINARY_DIR}/keepalive-test-$<CONFIG>.slimy")
