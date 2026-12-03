@@ -121,10 +121,10 @@ class Children:
         self.report = report
         self.live = []
 
-    def start(self, argv, *, env=None, protocol=False):
+    def start(self, argv, *, env=None, protocol=False, pass_fds=()):
         event("process-start-attempt", argv=list(map(str, argv)))
         child = sp.Popen(list(map(str, argv)), stdin=sp.PIPE if protocol else sp.DEVNULL,
-                         stdout=sp.PIPE, stderr=sp.PIPE, env=env, cwd=PROFILE)
+                         stdout=sp.PIPE, stderr=sp.PIPE, env=env, cwd=PROFILE, pass_fds=pass_fds)
         row = {"argv": list(map(str, argv)), "process": process(child.pid)}
         self.report["children"].append(row)
         drains = [Drain(child.stderr)]
