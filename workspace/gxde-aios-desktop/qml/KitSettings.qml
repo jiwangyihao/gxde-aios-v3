@@ -12,8 +12,8 @@ Item {
     ColumnLayout {
         id: contents
         width: root.width
-        spacing: 12
-        Label { text: qsTr("Extensions"); font.pixelSize: 22; font.bold: true }
+        spacing: 8
+        Label { Layout.fillWidth: true; text: qsTr("Extensions"); font.pixelSize: 20; font.bold: true; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading }
         Label {
             Layout.fillWidth: true
             text: qsTr("Native extensions are off until you enable them for this DSH connection. Their panels are data, not executable QML or JavaScript. Draft, clipboard and message contents are not shared automatically.")
@@ -36,7 +36,14 @@ Item {
                         text: pluginRow.modelData.title || pluginRow.modelData.pkg
                         checked: pluginRow.modelData.enabled
                         enabled: pluginRow.modelData.native && pluginRow.modelData.state === "ok"
-                        contentItem: Label { text: activation.text; textFormat: Text.PlainText; wrapMode: Text.Wrap; rightPadding: activation.indicator.width + activation.spacing }
+                        contentItem: Label {
+                            text: activation.text
+                            textFormat: Text.PlainText
+                            wrapMode: Text.Wrap
+                            verticalAlignment: Text.AlignVCenter
+                            leftPadding: activation.mirrored ? 0 : activation.indicator.width + activation.spacing
+                            rightPadding: activation.mirrored ? activation.indicator.width + activation.spacing : 0
+                        }
                         onToggled: root.host.setPluginEnabled(pluginRow.modelData.pkg, checked)
                     }
                     Label { Layout.fillWidth: true; text: pluginRow.modelData.pkg + " · " + pluginRow.modelData.state; textFormat: Text.PlainText; wrapMode: Text.Wrap }
@@ -45,7 +52,7 @@ Item {
             }
         }
         ExtensionSlot { Layout.fillWidth: true; host: root.host; slotName: "settings" }
-        Label { text: qsTr("Web extensions"); font.pixelSize: 18; font.bold: true }
+        Label { Layout.topMargin: 8; Layout.fillWidth: true; text: qsTr("Web extensions"); font.pixelSize: 18; font.bold: true; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading }
         Label {
             Layout.fillWidth: true
             text: qsTr("Optional: open a Web-only extension in your external browser after confirmation. No embedded browser is used, and this app never forwards its DSH credentials. Enter the extension's actual HTTPS address; no server route is assumed.")
@@ -67,7 +74,7 @@ Item {
             enabled: root.host.webExtensionsEnabled
             onClicked: root.host.openWebExtensionAddress(webAddress.text)
         }
-        Label { text: qsTr("Mascot packs"); font.pixelSize: 18; font.bold: true }
+        Label { Layout.topMargin: 8; Layout.fillWidth: true; text: qsTr("Mascot packs"); font.pixelSize: 18; font.bold: true; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading }
         Label {
             Layout.fillWidth: true
             text: qsTr("No third-party artwork is bundled. Install only packs you have permission to use. Each pack folder needs mascot.json version 2: id, name, and assets.light/assets.dark objects. Every artwork requires path, author, HTTPS source, license, copyright, changes, and at least one licenseUrl or contained .txt licenseFile. Use local static PNGs only, at most 1 MiB, 4096 pixels per side and 16 MiB decoded. Each theme shows that file's own credit; missing artwork is hidden.")

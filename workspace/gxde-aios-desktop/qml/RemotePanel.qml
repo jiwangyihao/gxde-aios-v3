@@ -31,16 +31,20 @@ ScrollView {
 
     ColumnLayout {
         width: root.availableWidth
-        spacing: 16
+        spacing: 12
 
         RowLayout {
             Layout.fillWidth: true
-            Layout.margins: 20
+            Layout.leftMargin: 20; Layout.rightMargin: 20
             ColumnLayout {
                 Layout.fillWidth: true
+                spacing: 8
                 Label {
                     text: qsTr("Remote access")
-                    font.pixelSize: 26
+                    Layout.fillWidth: true
+                    font.pixelSize: 20
+                    wrapMode: Text.Wrap
+                    Accessible.role: Accessible.Heading
                     font.bold: true
                 }
                 Label {

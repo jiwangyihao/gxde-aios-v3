@@ -24,8 +24,8 @@ ScrollView {
 
     ColumnLayout {
         width: page.availableWidth
-        spacing: 12
-        Label { text: qsTr("模型请求参数"); font.pixelSize: 20; font.bold: true }
+        spacing: 8
+        Label { Layout.fillWidth: true; text: qsTr("模型请求参数"); font.pixelSize: 20; font.bold: true; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading }
         Label {
             Layout.fillWidth: true
             text: qsTr("此处修改宿主中指定提供者和模型的请求配置，不切换会话模型。输出上限不是上下文窗口，也不是实际用量。")
