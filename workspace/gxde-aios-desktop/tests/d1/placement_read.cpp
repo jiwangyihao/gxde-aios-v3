@@ -20,8 +20,10 @@ int main(int argc, char **argv)
     if (file.status() != QSettings::NoError || offset.metaType().id() != QMetaType::QPoint) return 1;
     QJsonObject row{{"output", QJsonObject::fromVariantMap(placement.value(QStringLiteral("screen")).toMap())},
                     {"offset", QJsonArray{offset.toPoint().x(), offset.toPoint().y()}}};
-    if (size.metaType().id() == QMetaType::QSize)
-        row.insert("size", QJsonArray{size.toSize().width(), size.toSize().height()});
+    if (size.metaType().id() == QMetaType::QSizeF || size.metaType().id() == QMetaType::QSize) {
+        const auto logical = size.toSizeF();
+        row.insert("size", QJsonArray{logical.width(), logical.height()});
+    }
     const auto bytes = QJsonDocument(row).toJson(QJsonDocument::Compact);
     return std::fwrite(bytes.constData(), 1, size_t(bytes.size()), stdout) == size_t(bytes.size()) ? 0 : 1;
 }
