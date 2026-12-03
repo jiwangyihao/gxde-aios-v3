@@ -1,5 +1,6 @@
 #include "native.h"
 
+#include <QApplicationStatic>
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDBusContext>
@@ -8,6 +9,7 @@
 #include <QDBusReply>
 #include <QDBusServiceWatcher>
 #include <QPointer>
+#include <utility>
 
 namespace gxde::platform::linuxportal {
 namespace {
@@ -43,28 +45,29 @@ public:
           watcher_(QString::fromLatin1(serviceName), bus_,
                    QDBusServiceWatcher::WatchForOwnerChange, this)
     {
-        connect(&watcher_, &QDBusServiceWatcher::serviceOwnerChanged, this,
-                [this](const QString &, const QString &, const QString &owner) { setOwner(owner); });
+        connect(&watcher_, &QDBusServiceWatcher::serviceOwnerChanged, this, [this] { refresh(); });
         refresh();
     }
 
     void refresh()
     {
         if (!bus_.isConnected() || !bus_.interface()) {
-            setOwner({});
-            state_ = {Code::Unsupported, QStringLiteral("The session bus is unavailable")};
+            setOwner({}, {Code::Failed, QStringLiteral("The session bus is unavailable")});
             return;
         }
         const QDBusReply<QString> reply = bus_.interface()->serviceOwner(QString::fromLatin1(serviceName));
-        if (reply.isValid()) {
-            setOwner(reply.value());
+        if (reply.isValid() && !reply.value().isEmpty()) {
+            setOwner(reply.value(), {});
+        } else if (reply.error().name() == QLatin1String("org.freedesktop.DBus.Error.NameHasNoOwner")) {
+            setOwner({}, {Code::NotFound, QStringLiteral("org.gxde.Portal is not running")});
         } else {
-            setOwner({});
-            state_ = dbusFailure(reply.error());
+            setOwner({}, reply.isValid() ? Status{Code::Failed, QStringLiteral("Invalid Portal owner reply")}
+                                         : dbusFailure(reply.error()));
         }
     }
 
     bool available() const { return !owner_.isEmpty() && bool(state_); }
+    bool absent() const { return owner_.isEmpty() && state_.code == Code::NotFound; }
     const QString &owner() const { return owner_; }
     Status state() const { return state_; }
 
@@ -72,6 +75,8 @@ public:
     {
         if (!available())
             return state_;
+        if (unconfirmedOwner_ == owner_)
+            return {Code::Busy, cancelDiagnostic_};
         auto request = QDBusMessage::createMethodCall(owner_, QString::fromLatin1(objectPath),
                 QString::fromLatin1(interfaceName), QStringLiteral("BeginPortal"));
         request.setAutoStartService(false);
@@ -87,14 +92,32 @@ public:
         return {};
     }
 
-    void cancel(const QString &owner)
+    void closeOverlay(const QString &owner, NativeOverlay *native)
     {
-        if (owner.isEmpty())
+        // hide() is void. Keep the remote uncertainty beyond this adapter's lifetime;
+        // hiding locally is neither a CancelPortal acknowledgement nor a new grant.
+        const bool closing = !owner.isEmpty() && unconfirmedOwner_.isEmpty() && !absent()
+                          && (owner_.isEmpty() || owner_ == owner);
+        if (closing) {
+            unconfirmedOwner_ = owner;
+            cancelDiagnostic_ = QStringLiteral("CancelPortal has not been confirmed");
+        }
+        if (native)
+            native->hide();
+        if (!closing || unconfirmedOwner_ != owner || !available() || owner_ != owner)
             return;
         auto request = QDBusMessage::createMethodCall(owner, QString::fromLatin1(objectPath),
                 QString::fromLatin1(interfaceName), QStringLiteral("CancelPortal"));
         request.setAutoStartService(false);
-        bus_.call(request, QDBus::NoBlock);
+        const auto reply = bus_.call(request, QDBus::Block, 700);
+        if (reply.type() == QDBusMessage::ReplyMessage && reply.signature().isEmpty()) {
+            clearUnconfirmed();
+        } else {
+            cancelDiagnostic_ = QStringLiteral("CancelPortal was not confirmed: %1").arg(
+                    reply.type() == QDBusMessage::ErrorMessage ? reply.errorName() + ": " + reply.errorMessage()
+                                                                : QStringLiteral("invalid reply"));
+            qWarning().noquote() << cancelDiagnostic_;
+        }
     }
 
 Q_SIGNALS:
@@ -111,9 +134,9 @@ private Q_SLOTS:
         if (acceptsSender())
             Q_EMIT started(types.split(QLatin1Char(';'), Qt::SkipEmptyParts));
     }
-    void onEnded() { if (acceptsSender()) Q_EMIT ended(); }
+    void onEnded() { if (acceptsSender()) { clearUnconfirmed(); Q_EMIT ended(); } }
     void onDropped(const QString &id, bool accepted) { if (acceptsSender()) Q_EMIT dropped(id, accepted); }
-    void onClosed() { if (acceptsSender()) Q_EMIT closed(); }
+    void onClosed() { if (acceptsSender()) { clearUnconfirmed(); Q_EMIT closed(); } }
     void onFullscreen(bool value) { if (acceptsSender()) Q_EMIT fullscreen(value); }
 
 private:
@@ -122,9 +145,15 @@ private:
         return available() && calledFromDBus() && message().service() == owner_;
     }
 
-    void setOwner(const QString &owner)
+    void clearUnconfirmed()
     {
-        if (owner == owner_)
+        unconfirmedOwner_.clear();
+        cancelDiagnostic_.clear();
+    }
+
+    void setOwner(const QString &owner, const Status &lookup)
+    {
+        if (owner == owner_ && (!owner.isEmpty() || (state_.code == lookup.code && state_.message == lookup.message)))
             return;
         struct Signal { const char *name; const char *slot; };
         // These are the wire names in the GXDE service, not the adapter's signal names.
@@ -141,7 +170,9 @@ private:
                                 QString::fromLatin1(signal.name), this, signal.slot);
         }
         owner_ = owner;
-        state_ = {Code::Unsupported, QStringLiteral("org.gxde.Portal is not running")};
+        state_ = lookup;
+        if (absent() || (!owner_.isEmpty() && owner_ != unconfirmedOwner_))
+            clearUnconfirmed();
         if (!owner_.isEmpty()) {
             bool connected = true;
             for (const auto &signal : subscriptions)
@@ -155,8 +186,13 @@ private:
     QDBusConnection bus_;
     QDBusServiceWatcher watcher_;
     QString owner_;
-    Status state_{Code::Unsupported, QStringLiteral("org.gxde.Portal is not running")};
+    Status state_{Code::Failed, QStringLiteral("Portal owner has not been checked")};
+    QString unconfirmedOwner_, cancelDiagnostic_;
 };
+
+// The service owns one compositor-wide Portal. A new local adapter cannot
+// discard a failed cancellation or silently reopen the same remote session.
+Q_APPLICATION_STATIC(PortalEndpoint, overlayPortal)
 
 class DragWatcher final : public IDragWatcher {
 public:
@@ -217,7 +253,7 @@ public:
     Status start() override
     {
         if (running_) {
-            if (!service_ && portal_.state().code == Code::Unsupported && native_)
+            if (!service_ && portal_.absent() && native_)
                 sourceState_ = native_->start();
             return sourceState_;
         }
@@ -242,7 +278,7 @@ private:
         service_ = portal_.available();
         if (service_)
             sourceState_ = {};
-        else if (portal_.state().code != Code::Unsupported)
+        else if (!portal_.absent())
             sourceState_ = portal_.state();
         else if (native_)
             sourceState_ = native_->start();
@@ -281,7 +317,7 @@ private:
 
 class Overlay final : public QObject, public IOverlayWindow {
 public:
-    explicit Overlay(QWindow &window) : window_(&window), initiallyHidden_(!window.isVisible())
+    explicit Overlay(QWindow &window) : window_(&window), initiallyHidden_(!window.isVisible()), portal_(*overlayPortal())
     {
         if (isX11())
             native_ = x11Overlay(window);
@@ -290,11 +326,15 @@ public:
             native_ = waylandOverlay(window);
 #endif
         connect(&portal_, &PortalEndpoint::ownerChanged, this, [this] {
-            if (!sessionOwner_.isEmpty() && sessionOwner_ != portal_.owner())
+            if ((fallback_ && !portal_.absent()) || (!sessionOwner_.isEmpty() && sessionOwner_ != portal_.owner())) {
+                if (portal_.absent() || !portal_.owner().isEmpty())
+                    sessionOwner_.clear();  // A departed owner is not the new owner's session.
                 hide();
+            }
         });
         connect(&portal_, &PortalEndpoint::closed, this, [this] {
             sessionOwner_.clear();
+            fallback_ = false;
             if (native_)
                 native_->hide();
         });
@@ -314,17 +354,24 @@ public:
         if (!prepared)
             return prepared;
         portal_.refresh();
-        const Status granted = portal_.begin(geometry);
-        if (!granted && granted.code != Code::Unsupported) {
-            // A lost or malformed reply can follow a successful BeginPortal.
-            // Cancel that attempt on the same unique owner, never a replacement.
-            if (granted.code == Code::Failed)
-                sessionOwner_ = portal_.owner();
-            hide();
-            return granted;
+        if (!portal_.absent()) {
+            if (!portal_.available()) {
+                hide();
+                return portal_.state();
+            }
+            const QString owner = portal_.owner();
+            const Status granted = portal_.begin(geometry);
+            if (!granted) {
+                // Failed/ambiguous method completion can leave the remote session active.
+                // A present but incompatible endpoint is never authority to fall back.
+                if (granted.code == Code::Failed)
+                    sessionOwner_ = owner;
+                hide();
+                return granted;
+            }
+            sessionOwner_ = owner;
         }
-        if (granted)
-            sessionOwner_ = portal_.owner();
+        fallback_ = portal_.absent();
         const Status shown = native_->show(geometry);
         if (!shown)
             hide();
@@ -333,16 +380,15 @@ public:
 
     void hide() override
     {
-        portal_.cancel(sessionOwner_);
-        sessionOwner_.clear();
-        if (native_)
-            native_->hide();
+        fallback_ = false;
+        portal_.closeOverlay(std::exchange(sessionOwner_, QString{}), native_.get());
     }
 
 private:
     QPointer<QWindow> window_;
     bool initiallyHidden_;
-    PortalEndpoint portal_;
+    bool fallback_ = false;
+    PortalEndpoint &portal_;
     QString sessionOwner_;
     std::unique_ptr<NativeOverlay> native_;
 };
