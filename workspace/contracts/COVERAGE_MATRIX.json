@@ -1,12 +1,12 @@
 {
-  "as_of_utc": "2026-12-03T09:02:11Z",
+  "as_of_utc": "2026-12-03T23:16:13Z",
   "contract_version": 1,
   "coverage": {
     "by_module": {
       "workspace/gxde-aios-desktop": {
         "not_yet_passed": 8,
-        "partial": 7,
-        "passed": 42,
+        "partial": 6,
+        "passed": 43,
         "total": 57
       },
       "workspace/gxde-aios-platform": {
@@ -23,14 +23,14 @@
       }
     },
     "by_status": {
-      "partial-evidence": 21,
-      "passed": 90,
+      "partial-evidence": 20,
+      "passed": 91,
       "planned-unverified": 8,
       "unverified": 26
     },
     "denominator": 145,
-    "fraction": "90/145",
-    "tested_passed": 90
+    "fraction": "91/145",
+    "tested_passed": 91
   },
   "features": [
     {
@@ -423,7 +423,7 @@
       "name": "问小埃内容投递",
       "responsible_repo": "workspace/gxde-aios-desktop",
       "source_row": 83,
-      "status": "partial-evidence"
+      "status": "passed"
     },
     {
       "id": "F050",
