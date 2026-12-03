@@ -8,6 +8,10 @@ import type { MigrationReport, PortalConfig, PortalScope, PortalSnapshot, Staged
 import { isRecord } from './type-guard.js';
 
 
+export class StagingCapacityError extends PortalError {
+  constructor(readonly maxItems: number) { super('limit', 'Staging item limit reached; remove items explicitly.'); }
+}
+
 export interface Limits {
   maxItems: number;
   maxScopes: number;
@@ -204,7 +208,7 @@ export class PortalStorage {
     let total = 0;
     const unique = new Map<string, number>();
     for (const bucket of next.buckets) {
-      if (bucket.items.length > this.limits.maxItems) throw new PortalError('limit', 'Staging item limit reached; remove items explicitly.');
+      if (bucket.items.length > this.limits.maxItems) throw new StagingCapacityError(this.limits.maxItems);
       for (const item of bucket.items) {
         if (item.blob) unique.set(item.blob.sha256, item.blob.byteLength);
         else total += Buffer.byteLength(item.text!, 'utf8');

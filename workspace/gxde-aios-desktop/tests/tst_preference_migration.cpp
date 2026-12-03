@@ -82,16 +82,16 @@ private slots:
         QVERIFY(!DeskStore().todoOnTop());
     }
 
-    void reportOnlyLegacyLimitPreservesItemsBeyondThatLimit() {
+    void reportOnlyLegacyLimitDoesNotCreateOfflineStaging() {
         auto host = createShellHost(); AppEnvironment app(*host);
         QVariantList entries;
         for (int i = 0; i < 4; ++i) entries.append(QVariantMap{{"text", QStringLiteral("test item %1").arg(i)}});
-        QCOMPARE(app.desk.addAttachments(entries).size(), 4);
+        QVERIFY(!app.desk.addAttachments(entries));
         const auto before = app.desk.items(); const auto limit = app.desk.maximumItems();
         preview(app);
         QVERIFY(app.preferenceMigration.panelEligible());
-        // A normal staging save already persisted todoOnTop, so the other owner's value is protected.
-        QVERIFY(!app.preferenceMigration.todoEligible());
+        // A refused Portal write must not materialize another owner's preference.
+        QVERIFY(app.preferenceMigration.todoEligible());
         app.preferenceMigration.apply(true, false);
         QCOMPARE(app.preferenceMigration.panelReason(), QStringLiteral("已迁移"));
         QCOMPARE(app.desk.maximumItems(), limit); QCOMPARE(app.desk.items(), before);

@@ -255,6 +255,12 @@ void DshTransport::json(const QByteArray &method, const QUrl &relative, const QJ
         QString error = httpError(r, code);
         QJsonValue value;
         if (error.isEmpty() && code != 204) value = decode(r, error);
+        else if (code >= 400 && code < 500 && !r.property("overLimit").toBool() && r.bytesAvailable() <= 4096
+                 && r.header(QNetworkRequest::ContentTypeHeader).toString().section(';', 0, 0).trimmed() == "application/json") {
+            // Preserve bounded business refusal details without turning the HTTP error into success.
+            QString parseError;
+            value = decode(r, parseError);
+        }
         done(value, error);
     });
 }

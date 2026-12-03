@@ -146,10 +146,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         set_tests_properties(installed_entrypoints_x11 PROPERTIES LABELS "integration;private-x11;installation" TIMEOUT 150)
     endif()
 
-    # Reuse only W5's two same-title native document actors and isolated X11 launcher.
+    # The grid uses W5's two native document actors and the authenticated desktop Portal service.
     # The exercised UI and window-grid lifetime are the production W4 components.
     set(grid_fixture_dir "${GXDE_PLATFORM_SOURCE_DIR}/tests/f031")
-    if(EXISTS "${grid_fixture_dir}/grid.cpp" AND EXISTS "${grid_fixture_dir}/private-desktop.sh")
+    if(EXISTS "${grid_fixture_dir}/grid.cpp")
         find_package(Qt6 REQUIRED COMPONENTS DBus)
         find_package(PkgConfig REQUIRED)
         pkg_check_modules(GXDE_GRID_XCB REQUIRED IMPORTED_TARGET xcb)
@@ -158,7 +158,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_link_libraries(f031_document_fixture PRIVATE GXDE::Portal Qt6::DBus Qt6::Test PkgConfig::GXDE_GRID_XCB)
         add_executable(tst_portalgrid_x11 tst_portalgrid_x11.cpp)
         target_link_libraries(tst_portalgrid_x11 PRIVATE gxde_app f031_document_fixture Qt6::DBus Qt6::Test PkgConfig::GXDE_GRID_XCB)
-        add_test(NAME portalgrid_x11 COMMAND sh "${grid_fixture_dir}/private-desktop.sh" $<TARGET_FILE:tst_portalgrid_x11>)
+        add_test(NAME portalgrid_x11 COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/portal_single_writer/grid-host.sh"
+            $<TARGET_FILE:tst_portalgrid_x11> "${CMAKE_CURRENT_SOURCE_DIR}/../../gxde-aios-plugins")
         set_tests_properties(portalgrid_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 90)
     endif()
 

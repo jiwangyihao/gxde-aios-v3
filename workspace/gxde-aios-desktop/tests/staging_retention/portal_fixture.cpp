@@ -2,6 +2,7 @@
 #include "UiImports.h"
 #include "input/AttachmentDrop.h"
 #include <QClipboard>
+#include <QFileInfo>
 #include <QProcess>
 #include <QSignalSpy>
 #include <QTest>
@@ -14,16 +15,19 @@ QQuickItem *find(QQuickItem *root,const QString &name) {
     return nullptr;
 }
 }
-PortalFixture::PortalFixture(const QString &dir):store(dir),storageDirectory(dir),extensions(nullptr,nullptr,dir+"/extensions.ini") {
+PortalFixture::PortalFixture(const QString &dir):store(dir),storageDirectory(QFileInfo(store.serviceManifest()).absolutePath()),extensions(nullptr,nullptr,dir+"/extensions.ini") {
     QObject::connect(&engine,&QQmlEngine::warnings,&engine,[this](const QList<QQmlError> &list){
         for (const auto &warning:list) error+=warning.toString()+u'\n';
     });
-    engine.setInitialProperties({{"store",QVariant::fromValue(&store)},{"extensions",QVariant::fromValue(&extensions)},
+    engine.setInitialProperties({{"store",QVariant::fromValue(static_cast<DeskStore *>(&store))},{"extensions",QVariant::fromValue(&extensions)},
         {"platform",QVariant::fromValue(&platform)},{"preferredManualSize",QSize(960,760)}});
     engine.loadFromModule("Gxde.Desktop","PortalWindow");
     if (engine.rootObjects().size()==1) window=qobject_cast<QQuickWindow *>(engine.rootObjects().first());
 }
-bool PortalFixture::open() { return window && QMetaObject::invokeMethod(window,"openManual") && QTest::qWaitForWindowExposed(window,3000); }
+bool PortalFixture::open() {
+    return window && QMetaObject::invokeMethod(window,"openManual") && QTest::qWaitForWindowExposed(window,3000)
+        && QTest::qWaitFor([this] { return store.portalReady() && !store.portalBusy(); },10000);
+}
 QQuickItem *PortalFixture::item(const QString &name) const {
     for (auto *top:QGuiApplication::topLevelWindows()) {
         auto *quick=qobject_cast<QQuickWindow *>(top); if (!quick || !quick->isVisible()) continue;
@@ -49,11 +53,21 @@ bool PortalFixture::paste(QMimeData *mime) {
     auto *drop=qobject_cast<AttachmentDrop *>(item("deskStagingDrop"));
     if (!window || !drop) return false;
     window->requestActivate(); if (!QTest::qWaitForWindowActive(window,2000)) return false;
-    QSignalSpy saved(&store,&DeskStore::itemsChanged),denied(drop,&AttachmentDrop::rejected);
+    QSignalSpy saved(&store,&DeskStore::attachmentsStaged),failed(&store,&DeskStore::attachmentsStageFailed);
+    QSignalSpy denied(drop,&AttachmentDrop::rejected);
     QTest::keySequence(window,QKeySequence::Paste);
-    return QTest::qWaitFor([&]{return !saved.isEmpty() || !denied.isEmpty();},2000);
+    if (!QTest::qWaitFor([&]{return !saved.isEmpty() || !failed.isEmpty() || !denied.isEmpty();},10000)) return false;
+    if (!saved.isEmpty()) {
+        for (const auto &id:saved.first().first().toStringList())
+            if (!store.prepareAndWait(id)) return false;
+    }
+    return PortalTest::idle(store);
 }
-bool PortalFixture::cleanMissing() { return click("deskRetentionOrganize") && click("deskCleanMissing"); }
+bool PortalFixture::cleanMissing() {
+    QSignalSpy notices(&store,&DeskStore::notice),failed(&store,&DeskStore::operationFailed);
+    return click("deskRetentionOrganize") && click("deskCleanMissing")
+        && QTest::qWaitFor([&]{return (!notices.isEmpty() || !failed.isEmpty()) && !store.portalBusy();},10000);
+}
 QStringList PortalFixture::ids() const {
     QStringList result; const auto rows=store.items();for (const auto &v:rows) result<<v.toMap().value("id").toString();return result;
 }

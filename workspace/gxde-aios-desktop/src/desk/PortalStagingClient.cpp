@@ -1,0 +1,201 @@
+#include "PortalStagingClient.h"
+#include "net/DshTransport.h"
+
+#include <QCryptographicHash>
+#include <QSet>
+#include <QUrl>
+#include <utility>
+
+namespace {
+const QUrl route(QStringLiteral("/api/gxde-portal/v1/staging"));
+constexpr qint64 maxSafeInteger = 9007199254740991LL;
+qint64 integer(const QJsonValue &v) {
+    const auto n = v.toInteger(-1);
+    return v.isDouble() && n >= 0 && n <= maxSafeInteger && double(n) == v.toDouble() ? n : -1;
+}
+bool isDigest(const QString &s) {
+    if (s.size() != 64) return false;
+    for (const QChar c : s) if (!((c >= u'0' && c <= u'9') || (c >= u'a' && c <= u'f'))) return false;
+    return true;
+}
+}
+
+PortalStagingClient::PortalStagingClient(DshTransport &transport, QObject *parent)
+    : QObject(parent), m_transport(transport) {
+    connect(&transport, &DshTransport::connectionRequested, this, &PortalStagingClient::reset);
+    connect(&transport, &DshTransport::hostReset, this, &PortalStagingClient::reset);
+    connect(&transport, &DshTransport::authReady, this, &PortalStagingClient::refresh);
+}
+
+bool PortalStagingClient::localHost() const {
+    // The desktop promises local staging, not an upload to a connected remote host.
+    return m_transport.authenticated() && DshTransport::isLoopback(m_transport.origin());
+}
+
+void PortalStagingClient::reset() {
+    ++m_epoch;
+    const bool unknown = m_request == Writing;
+    m_request = Idle;
+    m_ready = false;
+    m_revision = -1;
+    m_host.clear();
+    m_blobs.clear();
+    emit snapshotChanged({});
+    emit stateChanged();
+    if (unknown) emit operationFailed(tr("暂存服务连接已改变，上一次修改结果未确认。重连后请核对列表；不会重发或写入本地。"));
+}
+
+void PortalStagingClient::failRequest(const QString &message) {
+    m_request = Idle;
+    m_ready = false;
+    emit stateChanged();
+    emit operationFailed(message);
+}
+
+void PortalStagingClient::refresh() {
+    if (!localHost() || busy()) return;
+    const auto epoch = m_epoch;
+    m_request = Reading;
+    emit stateChanged();
+    if (epoch != m_epoch) return;
+    m_transport.json("GET", route, {}, this, [this, epoch](QJsonValue value, QString error) {
+        if (epoch != m_epoch) return;
+        QStringList ignored;
+        if (!error.isEmpty() || !adopt(value.toObject(), {}, ignored))
+            failRequest(tr("暂存服务不可用或快照无效，暂存区只读；未使用本地后备。%1").arg(error));
+    });
+}
+
+bool PortalStagingClient::writable() {
+    if (localHost() && ready() && !busy()) return true;
+    emit operationFailed(busy() ? tr("暂存服务正在处理请求，本次操作未发送。")
+                               : tr("本机暂存服务不可用，本次操作未发送，未保存到本地。请连接后重新打开暂存区。"));
+    return false;
+}
+
+bool PortalStagingClient::stage(const QJsonArray &items, Done done) {
+    return mutate({{"op", "stage"}, {"items", items}}, std::move(done));
+}
+bool PortalStagingClient::reorder(const QStringList &ids) {
+    return mutate({{"op", "reorder"}, {"itemIds", QJsonArray::fromStringList(ids)}});
+}
+bool PortalStagingClient::remove(const QStringList &ids, Done done) {
+    return mutate({{"op", "remove"}, {"itemIds", QJsonArray::fromStringList(ids)}}, std::move(done));
+}
+bool PortalStagingClient::pin(const QString &id, bool pinned) {
+    return mutate({{"op", "update"}, {"itemId", id}, {"patch", QJsonObject{{"pinned", pinned}}}});
+}
+
+bool PortalStagingClient::mutate(QJsonObject body, Done done) {
+    if (!writable()) return false;
+    const auto epoch = m_epoch;
+    body.insert("expectedRevision", m_revision);
+    m_request = Writing;
+    emit stateChanged();
+    if (epoch != m_epoch) return false;
+    m_transport.json("POST", route, body, this, [this, epoch, body, done=std::move(done)](QJsonValue value, QString error) {
+        if (epoch != m_epoch) return;
+        const auto refusal = value.toObject();
+        const auto limit = integer(refusal.value("maxItems"));
+        if (!error.isEmpty() && refusal.value("ok").isBool() && !refusal.value("ok").toBool()
+            && refusal.value("code") == QStringLiteral("portal/limit") && limit > 0) {
+            m_request = Idle; // The service rejected this whole batch; the confirmed list remains usable.
+            emit stateChanged();
+            emit operationFailed(tr("暂存区最多 %1 项，本次未保存；现有内容未被移除。").arg(limit));
+            return;
+        }
+        QStringList added;
+        if (!error.isEmpty() || !adopt(value.toObject(), body, added)) {
+            failRequest(tr("暂存服务未确认修改，请重新读取列表后核对。没有本地写入，也不会自动重试。%1").arg(error));
+            return;
+        }
+        if (done && epoch == m_epoch) done(added);
+    });
+    return true;  // Submitted only. The UI must wait for the acknowledged snapshot/callback.
+}
+
+bool PortalStagingClient::adopt(const QJsonObject &reply, const QJsonObject &request, QStringList &added) {
+    if (!reply.value("ok").toBool()) return false;
+    const auto snapshot = reply.value("snapshot").toObject(), scope = snapshot.value("scope").toObject();
+    const auto host = scope.value("hostId").toString();
+    const auto revision = integer(snapshot.value("revision"));
+    if (host.isEmpty() || (!m_host.isEmpty() && host != m_host) || !scope.value("workspaceId").isNull()
+        || !scope.value("sessionId").isNull() || revision < 0 || revision < m_revision || !snapshot.value("items").isArray()) return false;
+    const auto rows = snapshot.value("items").toArray();
+    QHash<QString, Blob> blobs;
+    QSet<QString> seen;
+    QStringList order;
+    for (const auto &v : rows) {
+        const auto item = v.toObject();
+        const auto id = item.value("id").toString(), kind = item.value("kind").toString();
+        if (id.isEmpty() || seen.contains(id) || !item.value("name").isString() || !item.value("mediaType").isString()
+            || !item.value("pinned").isBool()) return false;
+        seen.insert(id);
+        order.append(id);
+        if (kind == "text") {
+            if (!item.value("text").isString() || item.contains("blob")) return false;
+        } else if (kind == "file" || kind == "image") {
+            const auto blob = item.value("blob").toObject();
+            const auto hash = blob.value("sha256").toString();
+            const auto length = integer(blob.value("byteLength"));
+            if (!isDigest(hash) || length < 0) return false;
+            blobs.insert(id, {hash, length});
+        } else return false;
+    }
+    if (!request.isEmpty()) {
+        if (revision > m_revision + 1) return false;
+        const auto op = request.value("op").toString();
+        if (op == "stage") {
+            if (revision == m_revision || !reply.value("itemIds").isArray()) return false;
+            const auto ids = reply.value("itemIds").toArray();
+            QSet<QString> accepted;
+            for (const auto &v : ids) {
+                const auto id = v.toString();
+                if (!seen.contains(id) || accepted.contains(id)) return false;
+                accepted.insert(id); added.append(id);
+            }
+            if (added.isEmpty() || added.size() > request.value("items").toArray().size()) return false;
+        } else if (op == "reorder") {
+            if (QJsonArray::fromStringList(order) != request.value("itemIds").toArray()) return false;
+        } else if (op == "remove") {
+            if (revision == m_revision) return false;
+            for (const auto &id : request.value("itemIds").toArray()) if (seen.contains(id.toString())) return false;
+        } else if (op == "update") {
+            const int index = order.indexOf(request.value("itemId").toString());
+            if (index < 0 || rows.at(index).toObject().value("pinned") != request.value("patch").toObject().value("pinned")) return false;
+        }
+    }
+    m_host = host;
+    m_revision = revision;
+    m_blobs = std::move(blobs);
+    m_ready = true;
+    m_request = Idle;
+    emit snapshotChanged(rows);
+    emit stateChanged();
+    return true;
+}
+
+bool PortalStagingClient::bytes(const QString &id, BytesDone done) {
+    if (!localHost() || !ready() || busy() || !done || !m_blobs.contains(id)) return false;
+    const auto blob = m_blobs.value(id);
+    const auto epoch = m_epoch;
+    const auto revision = m_revision;
+    m_transport.json("POST", route, {{"op", "bytes"}, {"itemId", id}, {"expectedRevision", revision}}, this,
+        [this, epoch, revision, blob, done=std::move(done)](QJsonValue v, QString error) {
+            if (epoch != m_epoch || !ready() || revision != m_revision) return;
+            const auto reply = v.toObject();
+            if (error.isEmpty() && reply.value("ok").toBool() && reply.value("sha256").toString() == blob.hash
+                && integer(reply.value("byteLength")) == blob.length && reply.value("data").isString()) {
+                const auto encoded = reply.value("data").toString();
+                if (encoded.size() == 4 * ((blob.length + 2) / 3)) {
+                    const auto decoded = QByteArray::fromBase64Encoding(encoded.toLatin1(), QByteArray::AbortOnBase64DecodingErrors);
+                    if (decoded && decoded.decoded.size() == blob.length && QCryptographicHash::hash(decoded.decoded, QCryptographicHash::Sha256).toHex() == blob.hash.toLatin1()) {
+                        done(decoded.decoded);
+                        return;
+                    }
+                }
+            }
+            emit operationFailed(tr("暂存原件读取失败或摘要不符；没有改用旧文件。%1").arg(error));
+        });
+    return true;
+}

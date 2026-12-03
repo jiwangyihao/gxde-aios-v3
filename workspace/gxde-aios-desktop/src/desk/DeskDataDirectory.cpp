@@ -6,12 +6,12 @@
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
+#include <QDirIterator>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
-#include <QSet>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <utility>
@@ -101,16 +101,29 @@ bool DeskStore::switchDataDirectory(const QString &path)
             return fail(tr("无法建立目标数据库；仍使用原目录。%1").arg(manifest.errorString()));
         revision = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256);
     }
-    QSet<QString> copied;
-    const auto originals = QDir(stage).filePath(QStringLiteral("originals"));
-    for (const auto &entry : std::as_const(m_entries)) {
-        if (entry.blob.isEmpty() || copied.contains(entry.blob)) continue;
-        const auto from = entryUrl(entry).toLocalFile();
-        if (QFileInfo(QFileInfo(from).absolutePath()).isSymLink() || QFileInfo(from).size() != entry.size)
-            return fail(tr("暂存原件目录或大小已改变，仍使用原目录。"));
-        if (!QDir().mkpath(originals)) return fail(tr("无法建立目标原件目录；仍使用原目录。"));
-        if (!copy(from, entry.blob.left(64), QDir(originals).filePath(entry.blob))) return fail(reason);
-        copied.insert(entry.blob);
+    const QDir legacyOriginals(QDir(m_directory).filePath(QStringLiteral("originals")));
+    const QFileInfo legacyInfo(legacyOriginals.absolutePath());
+    if (legacyInfo.exists() || legacyInfo.isSymLink()) {
+        if (!legacyInfo.isDir() || legacyInfo.isSymLink())
+            return fail(tr("旧版原件目录不可安全复制；仍使用原目录。"));
+        const auto originals = QDir(stage).filePath(QStringLiteral("originals"));
+        if (!QDir().mkpath(originals)) return fail(tr("无法建立旧版原件备份目录；仍使用原目录。"));
+        // Preserve the entire opaque legacy tree, including unreferenced originals.
+        // Current Portal records and temporary delivery views never participate in this copy.
+        QDirIterator files(legacyOriginals.absolutePath(), QDir::AllEntries | QDir::NoDotAndDotDot
+            | QDir::Hidden | QDir::System, QDirIterator::Subdirectories);
+        while (files.hasNext()) {
+            const auto from = files.next();
+            const auto info = files.fileInfo();
+            const auto to = QDir(originals).filePath(legacyOriginals.relativeFilePath(from));
+            if (info.isSymLink() || (!info.isFile() && !info.isDir()))
+                return fail(tr("旧版原件备份含符号链接或非普通文件，未切换目录或改变原文件。"));
+            if (info.isDir()) {
+                if (!QDir().mkpath(to)) return fail(tr("无法完整复制旧版原件目录；仍使用原目录。"));
+            } else if (!copy(from, {}, to)) {
+                return fail(reason);
+            }
+        }
     }
 
     const QFileInfo pointer(locatorFile());
@@ -130,9 +143,7 @@ bool DeskStore::switchDataDirectory(const QString &path)
     staged.setAutoRemove(false);
     m_directory = next;
     m_stateDigest = std::move(revision);
-    m_originalChecks.clear();
     clearError();
     emit dataDirectoryChanged();
-    emit itemsChanged(); // Owned attachment URLs now point into the new directory.
     return true;
 }

@@ -1,4 +1,5 @@
 #include "AppEnvironment.h"
+#include "PortalServiceFixture.h"
 #include "UiImports.h"
 
 #include <QApplication>
@@ -68,6 +69,7 @@ struct XEvents {
     QList<xcb_window_t> focusIns;
     QList<xcb_window_t> iconifyRequests;
     QList<xcb_window_t> unmapped;
+    QList<xcb_window_t> normalRequests;
 };
 
 // Independent observation connection, not the application's ITaskWindows.
@@ -184,6 +186,8 @@ public:
                     result.activations.append(event->window);
                 if (event->type == atom("WM_CHANGE_STATE") && event->data.data32[0] == 3)
                     result.iconifyRequests.append(event->window);
+                if (event->type == atom("WM_CHANGE_STATE") && event->data.data32[0] == 1)
+                    result.normalRequests.append(event->window);
             } else if (type == XCB_FOCUS_IN) {
                 const auto *event = reinterpret_cast<xcb_focus_in_event_t *>(raw);
                 if (event->mode == XCB_NOTIFY_MODE_NORMAL && event->detail != XCB_NOTIFY_DETAIL_POINTER)
@@ -437,15 +441,20 @@ private slots:
     void productionPortal_data()
     {
         QTest::addColumn<QString>("action");
+        QTest::addColumn<bool>("activeHost");
         for (const char *action : {"select-dwell", "select-click", "cancel-button", "leave-grid", "leave-window",
                                   "drop-gate", "drop-tile", "escape", "hide", "close", "destroy",
-                                  "previously-minimized", "other-workspace", "reused-XID"})
-            QTest::newRow(action) << QString::fromLatin1(action);
+                                  "previously-minimized", "other-workspace", "reused-XID"}) {
+            const auto choice = QString::fromLatin1(action);
+            QTest::newRow(action) << choice << false; // The real shell's transient Portal.
+            QTest::addRow("top-level-%s", action) << choice << true;
+        }
     }
 
     void productionPortal()
     {
         QFETCH(QString, action);
+        QFETCH(bool, activeHost);
         XObserver x;
         QVERIFY(x.connected());
         QVERIFY(startWm(x));
@@ -464,15 +473,45 @@ private slots:
 
         auto host = createShellHost();
         AppEnvironment app(*host); // Its production PlatformBridge owns the one real W5 backend/session.
-        QVERIFY(app.load());
-        auto *portal = app.qml.rootObjects().first()->findChild<QQuickWindow *>("portalWindow");
+        QQuickWindow *portal = nullptr;
+        if (activeHost) {
+            // A distinct, independently managed top-level chooser. Load the same complete
+            // Portal component and handlers; do not alter the production shell's window.
+            app.qml.setInitialProperties({{"store", QVariant::fromValue(&app.desk)},
+                {"platform", QVariant::fromValue(&app.platform)}, {"extensions", QVariant::fromValue(&app.extensions)},
+                {"preferredManualSize", QSize(900, 680)},
+                {"flags", QVariant::fromValue(Qt::WindowFlags(Qt::Window | Qt::WindowStaysOnTopHint))}});
+            app.qml.loadFromModule("Gxde.Desktop", "PortalWindow");
+            portal = qobject_cast<QQuickWindow *>(app.qml.rootObjects().value(0));
+        } else {
+            QVERIFY(app.load());
+            portal = app.qml.rootObjects().first()->findChild<QQuickWindow *>("portalWindow");
+        }
         QVERIFY(portal);
         QVERIFY(app.platform.property("gridRequiresDrag").toBool());
         QVERIFY(!app.platform.property("gridActive").toBool());
         QVERIFY(app.platform.windows().isEmpty());
         QVERIFY(x.visible(twins.a) && x.visible(twins.b));
-        app.activate("portal");
+        if (activeHost) {
+            app.platform.refreshWindows();
+            portal->show();
+        } else {
+            app.activate("portal");
+        }
         QVERIFY(QTest::qWaitForWindowExposed(portal));
+        const auto chooser = static_cast<xcb_window_t>(portal->winId());
+        QVERIFY(until([&] { return x.visible(chooser) && x.words(x.root(), "_NET_CLIENT_LIST_STACKING", XCB_ATOM_WINDOW).contains(chooser); }));
+        const auto owner = x.words(chooser, "WM_TRANSIENT_FOR", XCB_ATOM_WINDOW).value(0);
+        const auto types = x.words(chooser, "_NET_WM_WINDOW_TYPE", XCB_ATOM_ATOM);
+        if (activeHost) {
+            QVERIFY(!portal->parent() && !portal->transientParent());
+            QCOMPARE(owner, 0u);
+            QVERIFY(types.contains(x.atom("_NET_WM_WINDOW_TYPE_NORMAL")));
+            QVERIFY(!types.contains(x.atom("_NET_WM_WINDOW_TYPE_UTILITY")));
+        } else {
+            QVERIFY(owner != XCB_WINDOW_NONE);
+            QVERIFY(types.contains(x.atom("_NET_WM_WINDOW_TYPE_UTILITY")));
+        }
         QVERIFY(app.platform.available());
         auto *gate = item(portal, "deskGridEntry");
         QVERIFY(until([&] { return usable(gate); }));
@@ -491,17 +530,30 @@ private slots:
             witness("open/plain-hover/refresh", x, twins, "no iconify or unmap; rows=0");
         }
 
-        const auto staged = app.desk.addAttachments({
+        QTemporaryDir portalHome;
+        QVERIFY(portalHome.isValid());
+        PortalTestSession service(portalHome.path()); service.bind(app.desk);
+        const auto staged = PortalTest::stage(app.desk, {
             QVariantMap{{"name", "drag source"}, {"text", "held payload stays in staging\n"}},
             QVariantMap{{"name", "unrelated control"}, {"text", "control item must remain byte-for-byte unchanged"}}});
         QCOMPARE(staged.size(), 2);
         QVERIFY(app.desk.setPinned(staged.back(), true));
+        QTRY_VERIFY(app.desk.item(staged.back()).value("pinned").toBool());
+        QVERIFY(PortalTest::idle(app.desk));
+        QFile manifest(service.serviceManifest());
+        QVERIFY(manifest.open(QIODevice::ReadOnly));
+        const auto committedBefore = manifest.readAll();
+        QVERIFY(!committedBefore.isEmpty());
+        manifest.close();
         const auto itemsBefore = app.desk.items();
         QSignalSpy changes(&app.desk, &DeskStore::itemsChanged);
         QSignalSpy drafts(&app.desk, &DeskStore::askRequested);
         std::unique_ptr<QMimeData> mime(app.desk.createMimeData(staged.front()));
         QVERIFY(mime);
         const auto payloadBefore = mime->text();
+        QCOMPARE(payloadBefore, QStringLiteral("held payload stays in staging\n"));
+        const auto formatsBefore = mime->formats();
+        QCOMPARE(mime->data("text/plain"), payloadBefore.toUtf8());
 
         const bool preMinimized = action == "previously-minimized";
         const bool offWorkspace = action == "other-workspace";
@@ -524,7 +576,23 @@ private slots:
         QVERIFY(drag.enter(center(gate))); // Explicit held drag, not beginWindowGrid()/grid.begin().
         QVERIFY(until([&] { return app.platform.property("gridActive").toBool(); }));
         QVERIFY(!app.platform.property("gridBusy").toBool());
-        QVERIFY(until([&] { return x.iconic(twins.a) && (offWorkspace || x.iconic(twins.b)); }));
+        if (activeHost) {
+            QVERIFY(until([&] { return x.iconic(twins.a) && (offWorkspace || x.iconic(twins.b)); }));
+        } else {
+            QVERIFY(x.focused(twins.a) && x.visible(twins.a));
+            if (preMinimized) QVERIFY(x.iconic(twins.b));
+            else if (offWorkspace) QCOMPARE(x.wmState(twins.b), excludedWmState);
+            else QVERIFY(x.visible(twins.b));
+        }
+        QVERIFY(x.visible(chooser));
+        const auto admission = x.events();
+        const bool admitB = !preMinimized && !offWorkspace;
+        QCOMPARE(admission.iconifyRequests.count(twins.a), activeHost ? 1 : 0);
+        QCOMPARE(admission.iconifyRequests.count(twins.b), activeHost && admitB ? 1 : 0);
+        QCOMPARE(admission.iconifyRequests.size(), activeHost ? 1 + int(admitB) : 0);
+        QCOMPARE(admission.unmapped.contains(twins.a), activeHost);
+        QCOMPARE(admission.unmapped.contains(twins.b), activeHost && admitB);
+        QVERIFY(admission.activations.isEmpty());
         const auto snapshot = app.platform.windows();
         QCOMPARE(snapshot.size(), preMinimized || offWorkspace ? 1 : 2);
         QString idA, idB, sessionKey;
@@ -567,7 +635,7 @@ private slots:
         const auto gatePosition = center(gate);
         QVERIFY(drag.move(gatePosition + QPoint(2, 0)));
         QVERIFY(click(portal, "deskGridRefresh"));
-        QCOMPARE(app.platform.windows(), snapshot); // Live rows are now minimized; this must stay the original snapshot.
+        QCOMPARE(app.platform.windows(), snapshot); // Refresh must not replace either mode's session identities.
         QVERIFY(until(tilesReady)); // Model notification may recreate delegates, not snapshot identities.
         QCOMPARE(rowOnTile(tileA), rowA);
         if (tileB)
@@ -578,13 +646,23 @@ private slots:
         if (action == "select-dwell") {
             QTest::qWait(grid->property("hoverDelay").toInt() + 80);
             QVERIFY(app.platform.property("gridActive").toBool());
-            QVERIFY(x.iconic(twins.a) && x.iconic(twins.b));
+            if (activeHost) QVERIFY(x.iconic(twins.a) && x.iconic(twins.b));
+            else QVERIFY(x.visible(twins.a) && x.visible(twins.b));
             QCOMPARE(app.platform.windows(), snapshot); // Layout under an unmoved gate pointer cannot select a tile.
             QVERIFY(until(tilesReady));
         }
         witness(action + "/held-drag", x, twins,
-            QStringLiteral("session=%1 rowA=%2 rowB=%3; refresh preserved snapshot").arg(sessionKey, idA, idB));
-        (void)x.events();
+            QStringLiteral("chooser=0x%1 transientFor=0x%2 iconifyRequests=%3 session=%4 rowA=%5 rowB=%6; refresh preserved snapshot")
+                .arg(chooser, 0, 16).arg(owner, 0, 16).arg(admission.iconifyRequests.size()).arg(sessionKey, idA, idB));
+        const auto held = x.events();
+        QVERIFY(held.iconifyRequests.isEmpty() && held.normalRequests.isEmpty() && held.activations.isEmpty());
+        const bool chooserKeepsFocus = !activeHost && (action == "escape" || action == "cancel-button");
+        if (chooserKeepsFocus && action == "cancel-button") {
+            // A passive cancellation must not restore A over the user's subsequent focus.
+            QVERIFY(x.request(chooser, "_NET_ACTIVE_WINDOW", 2));
+            QVERIFY(until([&] { return x.focused(chooser); }));
+            (void)x.events();
+        }
 
         const bool selected = action == "select-dwell" || action == "select-click";
         if (selected) {
@@ -644,6 +722,12 @@ private slots:
             QCOMPARE(app.platform.windows(), snapshot);
             QVERIFY(until(tilesReady));
             QCOMPARE(rowOnTile(tileB), rowB);
+            if (!activeHost) {
+                // Remapping B is a fixture action and may focus it. Measure the stale
+                // click and cancellation from a known, visible A without touching B again.
+                QVERIFY(x.request(twins.a, "_NET_ACTIVE_WINDOW", 2));
+                QVERIFY(until([&] { return x.focused(twins.a); }));
+            }
             (void)x.events();
             QSignalSpy failed(grid, SIGNAL(activationFailed()));
             QVERIFY(click(portal, "deskGridTile_" + idB));
@@ -655,9 +739,11 @@ private slots:
             const auto remaining = app.platform.windows();
             QCOMPARE(remaining.size(), 1);
             QCOMPARE(remaining.constFirst().toMap(), rowA); // Retire only B; never substitute its same-XID successor.
-            QVERIFY(x.iconic(twins.a) && x.iconic(twins.b));
+            if (activeHost) QVERIFY(x.iconic(twins.a) && x.iconic(twins.b));
+            else QVERIFY(x.visible(twins.a) && x.iconic(twins.b));
             const auto rejected = x.events();
             QVERIFY(rejected.activations.isEmpty());
+            QVERIFY(rejected.iconifyRequests.isEmpty() && rejected.normalRequests.isEmpty());
             QVERIFY(!rejected.focusIns.contains(twins.a) && !rejected.focusIns.contains(twins.b));
             witness("reused-XID/stale-tile", x, twins, "old row=" + idB + "; failed visibly; no activation; replacement untouched");
             QVERIFY(click(portal, "deskGridCancel"));
@@ -667,7 +753,7 @@ private slots:
 
         QVERIFY(until([&] { return !app.platform.property("gridActive").toBool(); }));
         QVERIFY(app.platform.windows().isEmpty());
-        const auto target = selected ? twins.b : twins.a;
+        const auto target = selected ? twins.b : chooserKeepsFocus ? chooser : twins.a;
         QVERIFY(until([&] { return x.visible(twins.a) && x.focused(target); }));
         if (preMinimized || action == "reused-XID") {
             QVERIFY(x.iconic(twins.b));
@@ -680,19 +766,32 @@ private slots:
             QVERIFY(until([&] { return x.visible(twins.b); }));
         }
         const auto restored = x.events();
-        if (preMinimized || offWorkspace || action == "reused-XID")
-            QVERIFY(!restored.iconifyRequests.contains(twins.b));
-        QCOMPARE(restored.activations, QList<xcb_window_t>{target});
-        QVERIFY(restored.focusIns.contains(target));
+        QVERIFY(restored.iconifyRequests.isEmpty());
+        QCOMPARE(restored.normalRequests.count(twins.a), activeHost ? 1 : 0);
+        const bool restoreB = activeHost && admitB && action != "reused-XID";
+        QCOMPARE(restored.normalRequests.count(twins.b), restoreB ? 1 : 0);
+        QCOMPARE(restored.normalRequests.size(), activeHost ? 1 + int(restoreB) : 0);
+        if (activeHost || selected) {
+            QCOMPARE(restored.activations, QList<xcb_window_t>{target});
+            QVERIFY(restored.focusIns.contains(target));
+        } else {
+            QVERIFY(restored.activations.isEmpty());
+            QVERIFY(!restored.focusIns.contains(twins.a) && !restored.focusIns.contains(twins.b));
+        }
         const auto peer = selected ? twins.a : twins.b;
-        QVERIFY2(!restored.focusIns.contains(peer), "Restoring the unchosen peer must not give it keyboard focus");
+        QVERIFY2(!restored.focusIns.contains(peer), "The unchosen peer must not receive keyboard focus");
         QCOMPARE(app.desk.items(), itemsBefore);
         QCOMPARE(changes.count(), 0);
         QCOMPARE(drafts.count(), 0);
         QCOMPARE(mime->text(), payloadBefore);
+        QCOMPARE(mime->formats(), formatsBefore);
+        QCOMPARE(mime->data("text/plain"), payloadBefore.toUtf8());
+        QVERIFY(manifest.open(QIODevice::ReadOnly));
+        QCOMPARE(manifest.readAll(), committedBefore);
         witness(action + "/finished", x, twins,
-            QStringLiteral("target=%1; explicit peer activations=0; peer FocusIn=0; rows=0; staging/control/payload unchanged%2")
-                .arg(selected ? "B" : "A", action.startsWith("drop-") ? "; drop=Ignore" : ""));
+            QStringLiteral("target=0x%1 activations=%2 restores=%3; no peer focus; rows=0; service manifest, UI and MIME unchanged%4")
+                .arg(target, 0, 16).arg(restored.activations.size()).arg(restored.normalRequests.size())
+                .arg(action.startsWith("drop-") ? "; drop=Ignore" : ""));
     }
 
     void cleanupTestCase()
@@ -710,7 +809,7 @@ private slots:
 int main(int argc, char **argv)
 {
     if (!privateDesktop()) {
-        std::fprintf(stderr, "Run only through W5 tests/f031/private-desktop.sh (private X11, PID and network namespaces).\n");
+        std::fprintf(stderr, "Run via the portalgrid_x11 private X11 CTest launcher.\n");
         return 2;
     }
     if (argc == 2 && QByteArray(argv[1]) == "--documents")

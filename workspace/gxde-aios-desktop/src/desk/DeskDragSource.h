@@ -36,9 +36,11 @@ protected:
 
 private:
     void startNativeDrag();
+    void executeNativeDrag();
     QPointer<DeskStore> m_store;
     QString m_itemId;
     QPointF m_pressPosition;
     bool m_pressed = false;
+    bool m_preparing = false;
     bool m_dragging = false;
 };

@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writ
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as portal from '../src/index.js';
-import type { DshPromptContent, PortalConfig, PortalScope } from '../src/index.js';
+import type { DshPromptContent, PortalConfig, PortalScope, StageInput } from '../src/index.js';
 
 interface Fixture {
   sources: { see: string; dsh: string };
@@ -93,6 +93,87 @@ describe('real Cordis portal staging', () => {
     expect(service.snapshot(scope).revision).toBe(3);
     await service.remove(scope, [first.item.id], 3);
     expect(service.readBytes(scope, anotherName.item.id)).toEqual(binary(0));
+  });
+
+  test('stages an owned atomic batch in first-input order with only this request in its receipt', async () => {
+    const { ctx, fiber, service } = await boot();
+    const original = { kind: 'text' as const, text: 'Pinned duplicate' };
+    const first = await service.stage(scope, original, 0);
+    await service.update(scope, first.item.id, { pinned: true, checked: true }, 1);
+    const control = await service.stage(scope, { kind: 'text', text: 'Unselected control' }, 2);
+    const bytes = binary(0);
+    const file = { kind: 'file' as const, name: 'batch.bin', mediaType: 'application/octet-stream', bytes };
+    const pending = service.stageBatch(scope, [original, file, original, { kind: 'text', text: 'Last input' }, file], 3);
+    bytes.fill(0);
+    original.text = 'Changed after admission';
+    const result = await pending;
+    expect(result.snapshot.revision).toBe(4);
+    expect(result.snapshot.items.map(item => item.name)).toEqual(['Pinned duplicate', 'batch.bin', 'Last input', 'Unselected control']);
+    expect(result.itemIds).toEqual(result.snapshot.items.slice(0, 3).map(item => item.id));
+    expect(result.itemIds[0]).toBe(first.item.id);
+    expect(result.itemIds).not.toContain(control.item.id);
+    expect(result.snapshot.items[0]).toMatchObject({ pinned: true, checked: true, createdAt: first.item.createdAt });
+    expect(result.snapshot.items[3]).toEqual(control.item);
+    expect(service.readBytes(scope, result.itemIds[1])).toEqual(binary(0));
+    await fiber.restart();
+    const reopened = ctx.get('gxdePortal')!;
+    expect(reopened.snapshot(scope)).toEqual(result.snapshot);
+    const again = await reopened.stageBatch(scope, [{ kind: 'text', text: 'Last input' }, { ...file, bytes: binary(0) }], 4);
+    expect(again.itemIds).toEqual([result.itemIds[2], result.itemIds[1]]);
+    expect(again.snapshot.items.map(item => item.id)).toEqual([result.itemIds[2], result.itemIds[1], first.item.id, control.item.id]);
+  });
+
+  test('refuses an entire malformed or over-limit batch without publishing an earlier input', async () => {
+    const { service } = await boot({ maxItems: 3, maxBlobBytes: 15, maxTextBytes: 8, maxStoredBytes: 20 });
+    const baseline = (await service.stage(scope, { kind: 'text', text: 'keep' }, 0)).snapshot;
+    const file = { kind: 'file' as const, name: 'new.bin', mediaType: 'application/octet-stream', bytes: binary(0) };
+    const cases: { inputs: unknown; code: string }[] = [
+      { inputs: [], code: 'invalid' },
+      { inputs: null, code: 'invalid' },
+      { inputs: [{ kind: 'text', text: 'first' }, { ...file, bytes: [1, 2] }], code: 'invalid' },
+      { inputs: [{ kind: 'text', text: 'first' }, { ...file, mediaType: 'not a mime' }], code: 'invalid' },
+      { inputs: [{ kind: 'text', text: 'first' }, { ...file, name: null }], code: 'invalid' },
+      { inputs: [{ kind: 'text', text: 'first', sourcePath: '/not-an-input' }], code: 'invalid' },
+      { inputs: [{ ...file, bytes: new Uint8Array(16) }], code: 'limit' },
+      { inputs: [{ kind: 'text', text: '123456789' }], code: 'limit' },
+      { inputs: Array.from({ length: 201 }, () => ({ kind: 'text', text: 'same' })), code: 'limit' },
+      { inputs: [file, { kind: 'text', text: '12345678' }], code: 'limit' },
+      // Fits the incoming byte bound, but the existing control makes the commit exceed the host quota.
+      { inputs: [file, { kind: 'text', text: '12' }], code: 'limit' },
+      { inputs: ['a', 'b', 'c'].map(text => ({ kind: 'text', text })), code: 'limit' },
+    ];
+    for (const { inputs, code } of cases) {
+      await expect(service.stageBatch(scope, inputs as StageInput[], 1)).rejects.toMatchObject({ code });
+      expect(service.snapshot(scope)).toEqual(baseline);
+    }
+    await expect(service.stageBatch({ ...scope, hostId: 'not-this-host' }, [file], 1)).rejects.toMatchObject({ code: 'scope' });
+    expect(service.snapshot(scope)).toEqual(baseline);
+  });
+
+  test('serializes batch receipts, reads and single-item writers with one CAS and cancellation boundary', async () => {
+    const { service } = await boot();
+    const first = service.stageBatch(scope, [{ kind: 'text', text: 'First' }, imageInput()], 0);
+    const captured = service.readSnapshot(scope);
+    const competing = service.stage(scope, { kind: 'text', text: 'Stale single writer' }, 0);
+    const outcomes = await Promise.allSettled([first, captured, competing]);
+    expect(outcomes.map(result => result.status)).toEqual(['fulfilled', 'fulfilled', 'rejected']);
+    const result = await first;
+    expect(await captured).toEqual(result.snapshot);
+    await expect(competing).rejects.toMatchObject({ code: 'revision' });
+    const changed = service.update(scope, result.itemIds[0], { pinned: true }, 1);
+    const staleBytes = service.readStagedBytes(scope, result.itemIds[1], 1);
+    const later = await Promise.allSettled([changed, staleBytes]);
+    expect(later.map(value => value.status)).toEqual(['fulfilled', 'rejected']);
+    await expect(staleBytes).rejects.toMatchObject({ code: 'revision' });
+    const attachment = await service.readStagedBytes(scope, result.itemIds[1], 2);
+    expect(attachment.bytes).toEqual(imageInput().bytes);
+    expect({ sha256: attachment.sha256, byteLength: attachment.byteLength }).toEqual(result.snapshot.items[1].blob!);
+    const controller = new AbortController();
+    const cancelled = service.stageBatch(scope, [{ kind: 'text', text: 'Cancelled A' }, { kind: 'text', text: 'Cancelled B' }], 2, controller.signal);
+    controller.abort();
+    await expect(cancelled).rejects.toMatchObject({ name: 'AbortError' });
+    expect(service.snapshot(scope)).toEqual(await changed);
+    expect(result.snapshot.items[0].pinned).toBe(false);
   });
 
   test('isolates host, workspace and session, including delivery tickets and binary reads', async () => {

@@ -13,6 +13,8 @@ import { mountSender } from './delivery.js';
 import { isRecord } from './type-guard.js';
 import { fileLabel, fileReferenceText, inlineTextByteLimit, isInlineTextMime, selectedFileBody, selectedFileText } from './selected-file.js';
 import { LegacyResourceError, legacyPathReason, legacyResourceDirs, readLegacyResource } from './legacy-resource.js';
+import { stagingRoute } from './route.js';
+import { stageBatchLimits, validateStageInput } from './staging-input.js';
 import { PortalError } from './types.js';
 import type { ComposerDraft, DeliveryOutcome, DeliveryTicket, DraftRequest, DshPromptContent, FactoryAction, FactoryActionId, FactoryResult, FileReceiptBinding, MigrationOptions, MigrationReport, PendingFile, PortalConfig, PortalScope, PortalSnapshot, StageFileInput, StageInput, StagedItem, StageResult } from './types.js';
 
@@ -30,6 +32,10 @@ interface Prepared { item: StagedItem; bytes?: Uint8Array; }
 /** In-process only. A native receipt can only be minted after these verified, user-selected bytes are staged. */
 export interface AuthorizedFile { type:'authorized-file'; file:PendingFile; bytes:Uint8Array }
 const itemKey = (item: StagedItem): string => JSON.stringify([item.kind, item.name, item.mediaType, item.text ?? item.blob?.sha256, item.sourcePath ?? null]);
+// A desktop drop may present one image both as a named file and as inline image bytes.
+// Keep the first row's presentation and pin; ordinary files still have filename identity.
+const desktopItemKey = (item: StagedItem): string => item.kind === 'image' && !item.sourcePath
+  ? JSON.stringify([item.kind, item.mediaType, item.blob!.sha256]) : itemKey(item);
 const hasOwn = (object: object, key: PropertyKey): boolean => Object.prototype.hasOwnProperty.call(object, key);
 
 /** Local business service. Its scope is isolation metadata, not an authentication credential. */
@@ -72,6 +78,12 @@ export class PortalService {
     return structuredClone(this.bucket(scope));
   }
 
+  /** Ordered with writes, so route reads never overtake an already admitted mutation. */
+  readSnapshot(scope: PortalScope): Promise<PortalSnapshot> {
+    const boundScope = { ...scope };
+    return this.enqueue(() => this.snapshot(boundScope));
+  }
+
   /** Validate local picker references without loading a single binary or creating a delivery ticket. */
   assertSelection(scope:PortalScope,itemIds:readonly string[],revision:number,uploadFileIds:readonly string[]=[]):void {
     const items=this.select(this.bucket(scope,revision),itemIds);
@@ -108,7 +120,11 @@ export class PortalService {
   }
 
   private prepare(input: StageInput, sourcePath?: string): Prepared {
-    if (!input || !['text', 'image', 'file'].includes(input.kind)) throw new PortalError('invalid', 'Unsupported staging content.');
+    validateStageInput(input, this.#storage.limits);
+    return this.prepareValidated(input, sourcePath);
+  }
+
+  private prepareValidated(input: StageInput, sourcePath?: string): Prepared {
     const now = Date.now();
     const item: StagedItem = {
       id: randomUUID(), kind: input.kind, name: '', mediaType: '',
@@ -116,55 +132,72 @@ export class PortalService {
     };
     let bytes: Uint8Array | undefined;
     if (input.kind === 'text') {
-      if (typeof input.text !== 'string') throw new PortalError('invalid', 'Text must be a string.');
-      if (Buffer.byteLength(input.text, 'utf8') > this.#storage.limits.maxTextBytes) throw new PortalError('limit', 'Text byte limit exceeded.');
       // Preserve the entire original string, including whitespace and newlines.
       item.text = input.text;
       item.name = input.name ?? input.text.replace(/\s+/g, ' ').slice(0, 60);
       item.mediaType = 'text/plain';
     } else {
-      if (!(input.bytes instanceof Uint8Array)) throw new PortalError('invalid', 'Attachment bytes must be a Uint8Array.');
-      if (input.bytes.byteLength > this.#storage.limits.maxBlobBytes) throw new PortalError('limit', 'Attachment byte limit exceeded.');
-      if (typeof input.mediaType !== 'string' || !/^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/.test(input.mediaType)) throw new PortalError('invalid', 'A valid media type is required.');
-      if (input.kind === 'image' && !input.mediaType.startsWith('image/') && input.mediaType !== 'application/octet-stream') {
-        throw new PortalError('invalid', 'Image content requires an image media type or opaque binary content.');
-      }
       bytes = input.bytes;
       item.name = input.name;
       item.mediaType = input.mediaType;
       item.blob = { sha256: digest(bytes), byteLength: bytes.byteLength };
     }
-    if (typeof item.name !== 'string' || item.name.length > 1024 || item.name.includes('\0')) throw new PortalError('invalid', 'Invalid display name.');
     if (sourcePath !== undefined) item.sourcePath = sourcePath;
     return { item, bytes };
   }
 
-  private insert(bucket: PortalSnapshot, prepared: Prepared, signal?: AbortSignal): StageResult {
-    const index = bucket.items.findIndex((entry) => itemKey(entry) === itemKey(prepared.item));
-    const items = bucket.items.slice();
-    let item = prepared.item;
-    if (index >= 0) {
-      item = { ...items[index], updatedAt: item.updatedAt };
-      items.splice(index, 1);
-    }
-    items.unshift(item);
+  private admitStage(scope: PortalScope, inputs: readonly StageInput[], expectedRevision: number, signal?: AbortSignal): Prepared[] {
     this.check(signal);
-    const blobs = prepared.bytes ? new Map([[item.blob!.sha256, prepared.bytes]]) : undefined;
+    validateScope(scope, this.hostId);
+    if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0) throw new PortalError('revision', 'A valid staging revision is required.');
+    if (!Array.isArray(inputs) || !inputs.length) throw new PortalError('invalid', 'Stage at least one item.');
+    if (inputs.length > stageBatchLimits.items) throw new PortalError('limit', 'Staging batch item limit exceeded.');
+    let size = 0;
+    for (const input of inputs) {
+      size += validateStageInput(input, this.#storage.limits);
+      if (size > Math.min(stageBatchLimits.bytes, this.#storage.limits.maxStoredBytes)) throw new PortalError('limit', 'Staging batch byte limit exceeded.');
+    }
+    // Copy only after the entire batch is admitted, before callers can reuse their buffers.
+    return inputs.map(input => this.prepareValidated(input.kind === 'text' ? input : { ...input, bytes: Buffer.from(input.bytes) }));
+  }
+
+  private insertBatch(bucket: PortalSnapshot, prepared: readonly Prepared[], keyFor: typeof itemKey, signal?: AbortSignal): { snapshot: PortalSnapshot; itemIds: string[] } {
+    const existing = new Map<string, StagedItem>();
+    for (const item of bucket.items) {
+      const key = keyFor(item);
+      if (!existing.has(key)) existing.set(key, item);
+    }
+    const front = new Map<string, StagedItem>(), blobs = new Map<string, Uint8Array>();
+    for (const entry of prepared) {
+      const key = keyFor(entry.item);
+      if (front.has(key)) continue;
+      const previous = existing.get(key);
+      const item = previous ? { ...previous, updatedAt: entry.item.updatedAt } : entry.item;
+      front.set(key, item);
+      if (entry.bytes) blobs.set(item.blob!.sha256, entry.bytes);
+    }
+    const selected = new Set(Array.from(front.values(), item => item.id));
+    const items = [...front.values(), ...bucket.items.filter(item => !selected.has(item.id))];
+    this.check(signal);
     const snapshot = this.commit(bucket, items, blobs);
-    return { item: structuredClone(item), snapshot, deduplicated: index >= 0 };
+    return { snapshot, itemIds: [...selected] };
+  }
+
+  private insert(bucket: PortalSnapshot, prepared: Prepared, signal?: AbortSignal): StageResult {
+    const { snapshot } = this.insertBatch(bucket, [prepared], itemKey, signal);
+    const item = snapshot.items[0];
+    return { item: structuredClone(item), snapshot, deduplicated: bucket.items.some(entry => entry.id === item.id) };
   }
 
   async stage(scope: PortalScope, input: StageInput, expectedRevision: number, signal?: AbortSignal): Promise<StageResult> {
-    this.check(signal);
-    if (!input || !['text', 'image', 'file'].includes(input.kind)) throw new PortalError('invalid', 'Unsupported staging content.');
-    if (input.kind !== 'text') {
-      if (!(input.bytes instanceof Uint8Array)) throw new PortalError('invalid', 'Attachment bytes must be a Uint8Array.');
-      if (input.bytes.byteLength > this.#storage.limits.maxBlobBytes) throw new PortalError('limit', 'Attachment byte limit exceeded.');
-    }
-    // Copy at the API boundary: callers may reuse/mutate their byte buffer while queued.
-    const owned: StageInput = input.kind === 'text' ? { ...input } : { ...input, bytes: Buffer.from(input.bytes) };
-    const boundScope = { ...scope };
-    return this.enqueue(() => this.insert(this.bucket(boundScope, expectedRevision), this.prepare(owned), signal), signal);
+    const boundScope = { ...scope }, prepared = this.admitStage(boundScope, [input], expectedRevision, signal);
+    return this.enqueue(() => this.insert(this.bucket(boundScope, expectedRevision), prepared[0], signal), signal);
+  }
+
+  /** One CAS and one durable commit; duplicate inputs retain their first position and stable identity. */
+  async stageBatch(scope: PortalScope, inputs: readonly StageInput[], expectedRevision: number, signal?: AbortSignal): Promise<{ snapshot: PortalSnapshot; itemIds: string[] }> {
+    const boundScope = { ...scope }, prepared = this.admitStage(boundScope, inputs, expectedRevision, signal);
+    return this.enqueue(() => this.insertBatch(this.bucket(boundScope, expectedRevision), prepared, desktopItemKey, signal), signal);
   }
 
   private async readSource(path: string, maxBytes: number, signal?: AbortSignal): Promise<Buffer> {
@@ -210,6 +243,16 @@ export class PortalService {
 
   readBytes(scope: PortalScope, itemId: string): Buffer {
     return this.#storage.readBytes(this.select(this.bucket(scope), [itemId])[0]);
+  }
+
+  /** The bytes receipt is bound to one named item at the observed revision, never a caller-supplied path. */
+  readStagedBytes(scope: PortalScope, itemId: string, expectedRevision: number): Promise<{ bytes: Buffer; sha256: string; byteLength: number }> {
+    const boundScope = { ...scope };
+    return this.enqueue(() => {
+      const item = this.select(this.bucket(boundScope, expectedRevision), [itemId])[0];
+      const bytes = this.#storage.readBytes(item);
+      return { bytes, sha256: item.blob!.sha256, byteLength: item.blob!.byteLength };
+    });
   }
 
   update(scope: PortalScope, itemId: string, patch: Partial<Pick<StagedItem, 'name' | 'pinned' | 'checked'>>, expectedRevision: number): Promise<PortalSnapshot> {
@@ -506,4 +549,8 @@ export function apply(ctx: Context, config: PortalConfig = {}): void {
   ctx.effect(() => () => service.close());
   ctx.provide('gxdePortal', service);
   mountSender(ctx, service);
+  // Stock Connection authenticates the carrier and admits only owner Peers to exact routes.
+  ctx.inject(['connection'], host => {
+    host.effect(() => host.connection.fetch.register(stagingRoute(service)), 'gxde-portal: desktop staging route');
+  });
 }
