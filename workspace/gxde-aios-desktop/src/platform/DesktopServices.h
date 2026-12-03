@@ -15,10 +15,13 @@ public:
     virtual const QMimeData *clipboard() const = 0;
     virtual void setClipboard(QMimeData *data) = 0; // transfers ownership
     virtual void copyText(const QString &text) = 0;
-    enum class FilePurpose { ChatAttachments, ImportLegacyChat, RestoreLegacyChat, ImportPreferences, SaveFactoryOriginal, DesktopDataDirectory };
+    enum class FilePurpose { ChatAttachments, ImportLegacyChat, RestoreLegacyChat, ImportPreferences, SaveFactoryOriginal, DesktopDataDirectory, SaveDownload };
     using FileSelection = std::function<void(const QList<QUrl> &)>;
     virtual void chooseFiles(QWindow &parent, FilePurpose purpose, const QString &startDirectory,
                              QObject *owner, FileSelection done) = 0;
+    // An empty path means cancel; replace is true only after explicit confirmation for this path.
+    void chooseDownloadTarget(QWindow &parent, const QString &suggestedPath, QObject *owner,
+                              std::function<void(const QString &path, bool replace)> done);
     virtual bool openExternal(const QUrl &url) = 0;
 };
 IDesktopServices &desktopServices();

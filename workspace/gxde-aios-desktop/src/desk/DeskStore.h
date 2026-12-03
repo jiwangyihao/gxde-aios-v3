@@ -16,6 +16,7 @@
 #include <memory>
 
 class QJsonObject;
+class LinkDownload;
 
 class DeskStore : public QObject
 {
@@ -136,6 +137,7 @@ private:
     QStringList stageAttachments(const QVariantList &attachments, const QString &requiredAction);
     static QVariantList factoryActions(const Entry &entry, bool exists);
     bool chooseSaveAs(const Entry &entry, QWindow *window);
+    bool downloadLink(const QUrl &url, bool chooseTarget, QWindow *window);
     QMimeData *makeMimeData(const Entry &entry);
     bool writeOriginal(Entry &entry);
     QUrl entryUrl(const Entry &entry) const;
@@ -149,6 +151,7 @@ private:
     QString modelPrompt(const QString &action) const;
 
     QString m_directory;
+    LinkDownload *m_linkDownload = nullptr;
     struct ActiveDrag {
         QString token, itemId;
         bool protectedItem = false;

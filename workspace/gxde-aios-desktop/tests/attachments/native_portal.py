@@ -23,6 +23,8 @@ class Portal(_Desktop):
         work = root/'portal'; work.mkdir(mode=0o700)
         _private_environment(work)
         super().__init__(args.app, args.source, work, {}, {}, args.artifacts)
+        # Portal scenarios address the shipping Chinese UI; leave helper processes in the launcher locale.
+        self.env.update(LANG='zh_CN.UTF-8', LC_ALL='zh_CN.UTF-8')
 
     def launch(self):
         with (self.artifacts/'desktop.log').open('ab') as log:
@@ -34,6 +36,31 @@ class Portal(_Desktop):
 
     def controls(self, name):
         return [n for n in self.nodes() if n.name == name and 'Action' in n.interfaces and n.enabled]
+
+    @staticmethod
+    def dialog_label(node):
+        # Qt translates standard controls independently of the application. AT-SPI may keep its mnemonic.
+        return re.sub(r'\([A-Za-z]\)$', '', node.name.replace('&', '').rstrip(':：'))
+
+    def filename_editor(self):
+        return self.wait('native QFileDialog filename editor', lambda: next((n for n in self.nodes()
+            if n.enabled and 'EditableText' in n.interfaces
+            and self.dialog_label(n) in ('File name', '文件名称', '文件名')), None), 6)
+
+    def dialog_button(self, label):
+        texts = {'Save': '保存', 'Cancel': '取消', 'Yes': '是', 'No': '否'}
+        def lookup():
+            matches = [n for n in self.nodes() if n.enabled and 'Action' in n.interfaces
+                       and self.dialog_label(n) in (label, texts[label])]
+            require(len(matches) <= 1, 'Ambiguous native dialog button: ' + label)
+            return matches[0] if matches else None
+        return self.wait('native dialog button ' + label, lookup, 5)
+
+    def click_dialog_button(self, label):
+        node = self.dialog_button(label)
+        x, y, width, height = node.rect
+        _run('xdotool', 'mousemove', x + width // 2, y + height // 2, 'click', 1)
+        return node.name
 
     def checked(self):
         return {n.name[3:] for n in self.nodes() if n.name.startswith('选择 ') and n.states & _CHECKED}

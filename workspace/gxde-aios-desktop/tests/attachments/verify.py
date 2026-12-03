@@ -159,19 +159,20 @@ def line(fd, timeout):
     return bytes(data).split(b'\n',1)[0].decode().strip()
 
 
-def boot_display(stack, root):
+def boot_display(stack, root, *, isolated_socket_dir=False):
     # Wildcard-family Xauthority file created BEFORE the server listens. -displayfd chooses a free number.
     auth = root/'Xauthority'; cookie = secrets.token_bytes(16)
     def field(b): return struct.pack('!H',len(b))+b
     auth.write_bytes(struct.pack('!H',65535)+field(b'')+field(b'')+field(b'MIT-MAGIC-COOKIE-1')+field(cookie))
-    r,w = os.pipe()
-    try:
-        x = sp.Popen(['Xvfb','-displayfd',str(w),'-auth',str(auth),'-nolisten','tcp','-screen','0','1600x1000x24','-dpi','96','-noreset'],pass_fds=(w,),stdout=sp.DEVNULL)
-        stack.callback(stop,x); os.close(w); w=-1
-        number = line(r,6); require(number.isdecimal(), 'Xvfb did not allocate a private display')
-    finally:
-        os.close(r)
-        if w>=0: os.close(w)
+    # Keep the readiness pipe on stdout: an X server may close inherited auxiliary fds.
+    argv = ['Xvfb', '-displayfd', '1', '-auth', str(auth), '-nolisten', 'tcp',
+            '-screen', '0', '1600x1000x24', '-dpi', '96', '-noreset']
+    if isolated_socket_dir:
+        argv.append('-nolock')  # Both abstract and filesystem sockets are private to this test.
+    x = sp.Popen(argv, stdout=sp.PIPE)
+    stack.callback(stop, x)
+    number = line(x.stdout.fileno(), 16)
+    require(number.isdecimal(), 'Xvfb did not allocate a private display')
     os.environ.update(DISPLAY=':'+number,XAUTHORITY=str(auth),GXDE_ATTACHMENT_XVFB_PID=str(x.pid))
     sp.run(['xdpyinfo'],check=True,stdout=sp.DEVNULL,timeout=4)
     wm = sp.Popen(['openbox','--sm-disable'],stdout=sp.DEVNULL,stderr=sp.DEVNULL); stack.callback(stop,wm)
@@ -240,12 +241,17 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for k in ('app','source','artifacts'): p.add_argument('--'+k,type=Path,required=True)
     for k in ('node','receiver','fixture'): p.add_argument('--'+k,type=Path)
-    p.add_argument('--scenario', choices=('portal', 'clipboard', 'links', 'copy', 'words', 'factory'), default='portal')
+    p.add_argument('--scenario', choices=('portal', 'clipboard', 'links', 'copy', 'words', 'factory', 'download'), default='portal')
     args=p.parse_args(); os.umask(0o077)
     for k in ('app','source','node','receiver','fixture'):
         path=getattr(args,k)
         if path is not None: setattr(args,k,path.resolve(strict=True))
         elif args.scenario in ('portal','clipboard'): p.error('--'+k+' is required for '+args.scenario)
+    if args.scenario == 'download':
+        # Its bounded-filesystem case also requires a private mount namespace.
+        from portal_download import main as download_main
+        raise SystemExit(download_main(['--app', str(args.app), '--source', str(args.source),
+                                       '--artifacts', str(args.artifacts)]))
     mode=os.environ.get('GXDE_ATTACHMENT_WORKER','')
     if mode:
         root=Path(os.environ['GXDE_W4_PRIVATE_X']).resolve(strict=True)

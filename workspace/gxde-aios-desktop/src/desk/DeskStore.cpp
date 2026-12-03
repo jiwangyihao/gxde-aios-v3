@@ -1,5 +1,6 @@
 #include "DeskStore.h"
 #include "FactoryFile.h"
+#include "LinkDownload.h"
 #include "input/SelectedFilePolicy.h"
 #include "platform/DesktopServices.h"
 #include "preferences/PreferenceTargetFile.h"
@@ -21,6 +22,7 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
+#include <QStandardPaths>
 #include <QStringDecoder>
 #include <QUuid>
 #include <unicode/ubrk.h>
@@ -1193,6 +1195,10 @@ QVariantList DeskStore::factoryActions(const Entry &entry, bool exists)
     } else if (entry.kind == QStringLiteral("link")) {
         add(QStringLiteral("open"), QStringLiteral("打开链接"), true);
         add(QStringLiteral("copy_markdown"), QStringLiteral("复制 Markdown 链接"), true);
+        if (LinkDownload::supports(QUrl(entry.text.trimmed(), QUrl::StrictMode))) {
+            add(QStringLiteral("download"), tr("下载"), true);
+            add(QStringLiteral("save_as"), tr("另存为"), true);
+        }
     }
     if (readableText) {
         add(QStringLiteral("trim"), QStringLiteral("整理首尾空白"), exists);
@@ -1266,6 +1272,38 @@ bool DeskStore::segmentText(const QString &text)
     return true;
 }
 
+bool DeskStore::downloadLink(const QUrl &url, bool chooseTarget, QWindow *window)
+{
+    const QString directory = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+    const QString name = LinkDownload::suggestedName(url);
+    auto start = [this, url](const QString &path, LinkDownload::Destination policy) {
+        if (!m_linkDownload) {
+            m_linkDownload = new LinkDownload(this);
+            connect(m_linkDownload, &LinkDownload::saved, this, [this](const QString &dest) {
+                clearError();
+                emit notice(tr("下载完成：%1").arg(dest));
+            });
+            connect(m_linkDownload, &LinkDownload::failed, this, [this](const QString &reason) {
+                fail(tr("下载失败：%1").arg(reason));
+            });
+        }
+        m_linkDownload->start(url, path, policy);
+    };
+    if (!chooseTarget) {
+        if (directory.isEmpty() || !QDir().mkpath(directory))
+            return fail(tr("下载失败：无法创建下载目录。"));
+        start(QDir(directory).filePath(name), LinkDownload::Destination::AutoRename);
+        return true;
+    }
+    if (!window) return fail(tr("请从传送门窗口选择下载位置。"));
+    const QString suggested = QDir(directory.isEmpty() ? QDir::homePath() : directory).filePath(name);
+    desktopServices().chooseDownloadTarget(*window, suggested, this, [this, start](const QString &path, bool replace) {
+        if (path.isEmpty()) { emit notice(tr("已取消下载，未写入文件。")); return; }
+        start(path, replace ? LinkDownload::Destination::Replace : LinkDownload::Destination::NewFile);
+    });
+    return true;
+}
+
 bool DeskStore::chooseSaveAs(const Entry &entry, QWindow *window)
 {
     if (!window) return fail(QStringLiteral("请从传送门窗口选择另存位置。"));
@@ -1302,6 +1340,8 @@ bool DeskStore::runAction(const QString &id, const QString &action, QWindow *win
     if (!offers(actionsFor(id), action))
         return fail(QStringLiteral("该操作不适用于当前内容，或原始文件已不可用。"));
     const Entry entry = m_entries.at(index);
+    if (entry.kind == QStringLiteral("link") && (action == QStringLiteral("download") || action == QStringLiteral("save_as")))
+        return downloadLink(QUrl(entry.text.trimmed(), QUrl::StrictMode), action == QStringLiteral("save_as"), window);
     if (action == QStringLiteral("save_as")) return chooseSaveAs(entry, window);
     if (action == QStringLiteral("inspect_file")) {
         FactoryFile::Info info;

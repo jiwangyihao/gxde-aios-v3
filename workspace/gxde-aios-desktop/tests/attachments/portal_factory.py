@@ -104,8 +104,7 @@ class FactoryPortal(Portal):
     def picker(self, source, destination, key, *, cancel=False):
         self.action(source.name, '另存为')
         self.find(_SAVE_DIALOG)
-        field = self.wait('native QFileDialog filename editor', lambda: next((node for node in self.nodes()
-            if node.name == 'File name:' and 'EditableText' in node.interfaces and node.enabled), None), 6)
+        field = self.filename_editor()
         x, y, w, h = field.rect
         _run('xdotool', 'mousemove', x + w // 2, y + h // 2, 'click', 1)
         self.key('ctrl+a')
@@ -120,7 +119,7 @@ class FactoryPortal(Portal):
         observation = {'window': {'pid': self.main.pid, 'xid': xid, 'title': title},
                        'destination': str(destination.relative_to(self.artifacts)),
                        'confirmation': 'Cancel' if cancel else 'Save', 'screen': self.capture(key)}
-        self.click(observation['confirmation'])
+        self.click_dialog_button(observation['confirmation'])
         self.absent(_SAVE_DIALOG)
         return observation
 
