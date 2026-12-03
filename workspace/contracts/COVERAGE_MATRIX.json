@@ -1,36 +1,36 @@
 {
-  "as_of_utc": "2026-12-03T00:10:56Z",
+  "as_of_utc": "2026-12-03T01:21:58Z",
   "contract_version": 1,
   "coverage": {
     "by_module": {
       "workspace/gxde-aios-desktop": {
-        "not_yet_passed": 12,
-        "partial": 9,
-        "passed": 36,
+        "not_yet_passed": 11,
+        "partial": 8,
+        "passed": 38,
         "total": 57
       },
       "workspace/gxde-aios-platform": {
         "not_yet_passed": 1,
-        "partial": 5,
-        "passed": 4,
+        "partial": 4,
+        "passed": 5,
         "total": 10
       },
       "workspace/gxde-aios-plugins": {
-        "not_yet_passed": 28,
+        "not_yet_passed": 27,
         "partial": 13,
-        "passed": 37,
+        "passed": 38,
         "total": 78
       }
     },
     "by_status": {
-      "partial-evidence": 27,
-      "passed": 77,
-      "planned-unverified": 9,
-      "unverified": 32
+      "partial-evidence": 25,
+      "passed": 81,
+      "planned-unverified": 8,
+      "unverified": 31
     },
     "denominator": 145,
-    "fraction": "77/145",
-    "tested_passed": 77
+    "fraction": "81/145",
+    "tested_passed": 81
   },
   "features": [
     {
@@ -319,7 +319,7 @@
       "name": "暂存区去重限额与失效清理",
       "responsible_repo": "workspace/gxde-aios-desktop",
       "source_row": 70,
-      "status": "partial-evidence"
+      "status": "passed"
     },
     {
       "id": "F037",
@@ -623,7 +623,7 @@
       "name": "QwenCloud Token Plan",
       "responsible_repo": "workspace/gxde-aios-plugins",
       "source_row": 115,
-      "status": "unverified"
+      "status": "passed"
     },
     {
       "id": "F075",
@@ -1095,7 +1095,7 @@
       "name": "Portal 触摸拖拽",
       "responsible_repo": "workspace/gxde-aios-platform",
       "source_row": 202,
-      "status": "partial-evidence"
+      "status": "passed"
     },
     {
       "id": "F134",
@@ -1167,7 +1167,7 @@
       "name": "桌面代理服务器设置",
       "responsible_repo": "workspace/gxde-aios-desktop",
       "source_row": 211,
-      "status": "planned-unverified"
+      "status": "passed"
     },
     {
       "id": "F143",
