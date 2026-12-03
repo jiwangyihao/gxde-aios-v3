@@ -1,0 +1,26 @@
+find_package(Qt6 6.10 REQUIRED COMPONENTS Core Gui Widgets)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(F132_PEER_WAYLAND REQUIRED IMPORTED_TARGET wayland-client>=1.20)
+pkg_check_modules(F132_PEER_PROTOCOLS REQUIRED wayland-protocols)
+pkg_get_variable(F132_PEER_PROTOCOL_DIR wayland-protocols pkgdatadir)
+find_program(F132_PEER_SCANNER wayland-scanner REQUIRED)
+set(F132_PEER_XDG_XML "${F132_PEER_PROTOCOL_DIR}/stable/xdg-shell/xdg-shell.xml")
+set(F132_PEER_XDG_HEADER "${CMAKE_CURRENT_BINARY_DIR}/f132-xdg-shell-client.h")
+set(F132_PEER_XDG_CODE "${CMAKE_CURRENT_BINARY_DIR}/f132-xdg-shell-protocol.c")
+add_custom_command(OUTPUT "${F132_PEER_XDG_HEADER}" "${F132_PEER_XDG_CODE}"
+    COMMAND "${F132_PEER_SCANNER}" client-header "${F132_PEER_XDG_XML}" "${F132_PEER_XDG_HEADER}"
+    COMMAND "${F132_PEER_SCANNER}" private-code "${F132_PEER_XDG_XML}" "${F132_PEER_XDG_CODE}"
+    DEPENDS "${F132_PEER_XDG_XML}" VERBATIM)
+add_executable(f132_cross_source "${CMAKE_CURRENT_LIST_DIR}/source.cpp")
+add_executable(f132_cross_target "${CMAKE_CURRENT_LIST_DIR}/target.cpp"
+    "${F132_PEER_XDG_HEADER}" "${F132_PEER_XDG_CODE}")
+target_include_directories(f132_cross_target PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+target_link_libraries(f132_cross_source PRIVATE Qt6::Gui Qt6::Widgets PkgConfig::F132_PEER_WAYLAND)
+target_link_libraries(f132_cross_target PRIVATE Qt6::Core PkgConfig::F132_PEER_WAYLAND)
+foreach(peer IN ITEMS f132_cross_source f132_cross_target)
+    target_compile_features(${peer} PRIVATE cxx_std_17)
+    target_compile_definitions(${peer} PRIVATE _GNU_SOURCE)
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        target_link_options(${peer} PRIVATE -static-libstdc++ -static-libgcc)
+    endif()
+endforeach()
