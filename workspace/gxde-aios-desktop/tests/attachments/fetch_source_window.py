@@ -308,13 +308,22 @@ class FetchWindow(_Desktop):
         if len(status) != 1:
             return None
         ancestors = self.ancestors(header, by_key)
-        viewports = [node for node in ancestors if node.role in ("list", "scroll pane")]
-        require(bool(viewports), "Cannot attest the real transcript clipping viewport")
-        result = {"header": header, "toggle": toggle, "status": status[0], "viewport": viewports[0]}
-        if not expanded:
-            return result
         toggle_ancestors = {node.key for node in self.ancestors(toggle, by_key)}
         container = next(node for node in ancestors if node.key in toggle_ancestors)
+        panes = [node for node in ancestors if node.role in ("list", "scroll pane")]
+        if panes:
+            viewport = panes[0].rect
+        else:
+            # Qt Quick can flatten the ListView out of AT-SPI. Its vertical scrollbar
+            # remains beside the message delegates, with exactly the viewport's top and height.
+            x, _, width, _ = container.rect
+            bars = [node for node in present if node.role == "scroll bar" and node.parent == container.parent
+                    and node.rect[3] > node.rect[2] and node.rect[0] >= x + width]
+            require(len(bars) == 1, "Cannot identify the transcript scrollbar beside the tool card")
+            viewport = (x, bars[0].rect[1], width, bars[0].rect[3])
+        result = {"header": header, "toggle": toggle, "status": status[0], "viewport": viewport}
+        if not expanded:
+            return result
         members = [node for node in present if container.key in {a.key for a in self.ancestors(node, by_key)}]
         labels = {}
         for key, name in (("inputLabel", "输入"), ("resultLabel", "结果")):
@@ -342,7 +351,7 @@ class FetchWindow(_Desktop):
         for _ in range(24):
             tool = self.wait("expanded native tool fields", lambda: self.tool(True), 5)
             rect = union([tool[key] for key in keys])
-            viewport = tool["viewport"].rect
+            viewport = tool["viewport"]
             require(rect[3] <= viewport[3], "Result region is taller than the visible transcript")
             if contains(viewport, rect) and all(tool[key].visible for key in keys):
                 return tool
@@ -377,7 +386,7 @@ class FetchWindow(_Desktop):
         for node in nodes:
             self.journal.private.public(node.name + "\n" + node.text + "\n" + node.description)
         rect = union(nodes)
-        require(contains(tool["viewport"].rect, rect), "Screenshot would include clipped tool text")
+        require(contains(tool["viewport"], rect), "Screenshot would include clipped tool text")
         require(int(command("xdotool", "getwindowpid", self.xid)) == self.main.pid
                 and int(command("xdotool", "getactivewindow")) == int(self.xid),
                 "Screenshot must belong to the active shipping chat window")
