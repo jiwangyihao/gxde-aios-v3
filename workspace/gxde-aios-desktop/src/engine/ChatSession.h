@@ -136,7 +136,7 @@ private:
     void queueAction(const QString &itemId, const QJsonObject &action);
     bool canAct();
     bool addRequest(const QJsonObject &event, quint64 epoch);
-    void resolveRequest(const QString &eventId);
+    void resolveRequest(const QString &eventId, const QString &approvalOutcome = {});
     void reconcileRequests();
     void reconcileQuestions();
     void waitUpdate(const QString &eventId, const QJsonObject &value);

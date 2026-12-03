@@ -202,6 +202,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GXDE_TEST_DSH_NODE)
         --source $<TARGET_FILE:portal_drag_source> --node "${GXDE_TEST_DSH_NODE}" --host "${GXDE_TEST_FETCH_SOURCE_HOST}"
         --artifacts "${CMAKE_BINARY_DIR}/artifacts/web-fetch-source")
     set_tests_properties(web_fetch_source_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 200)
+    add_test(NAME workspace_read_approval_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/workspace_read_approval_x11.py" --app $<TARGET_FILE:gxde-aios-desktop>
+        --source $<TARGET_FILE:portal_drag_source> --node "${GXDE_TEST_DSH_NODE}"
+        --host "${CMAKE_SOURCE_DIR}/../gxde-aios-plugins/packages/workspace/test/read-approval-host.mjs"
+        --artifacts "${CMAKE_BINARY_DIR}/artifacts/workspace-read-approval")
+    set_tests_properties(workspace_read_approval_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 180)
     add_test(NAME chat_welcome_transition_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B "${CMAKE_CURRENT_SOURCE_DIR}/welcome_transition_x11.py"
         --app $<TARGET_FILE:gxde-aios-desktop> --helper $<TARGET_FILE:portal_drag_source>
         --scope "${GXDE_CONTRACTS_DIR}/checks/session-scope" --artifacts "${CMAKE_BINARY_DIR}/artifacts/welcome-transition")

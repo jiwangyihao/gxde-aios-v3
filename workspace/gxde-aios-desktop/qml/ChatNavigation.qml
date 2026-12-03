@@ -186,6 +186,7 @@ Frame {
                 delegate: ItemDelegate {
                     required property var modelData
                     width: workspaceSelector.width
+                    Accessible.name: qsTr("筛选工作区：%1").arg(modelData.title || modelData.path || modelData.workspaceId)
                     contentItem: Label {
                         text: modelData.title || modelData.path || modelData.workspaceId
                         textFormat: Text.PlainText

@@ -98,6 +98,10 @@ Frame {
             }
             Label {
                 text: root.request.state === "sending" ? qsTr("正在提交…")
+                      : root.request.approvalOutcome === "rejected" ? qsTr("已拒绝，未执行此操作")
+                      : root.request.approvalOutcome === "allowed-once" ? qsTr("已允许这一次")
+                      : root.request.approvalOutcome === "cancelled" ? qsTr("审批已取消，未获许可")
+                      : root.request.approvalOutcome === "unavailable" ? qsTr("没有可用审批通道，未获许可")
                       : root.request.state === "resolved" ? qsTr("已处理")
                       : root.request.state === "stale" ? qsTr("已失效")
                       : root.request.continued ? qsTr("可在新回合回答")

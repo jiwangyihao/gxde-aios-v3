@@ -722,12 +722,12 @@ void ChatSession::applyEvent(const QJsonObject &event, bool replay)
     } else if (type == "approval/asked") {
         m_approvalCalls.insert(data.value("id").toString(), data.value("callId").toString());
     } else if (type == "approval/decided" && !replay) {
-        const auto callId = m_approvalCalls.value(data.value("id").toString());
+        const auto callId = m_approvalCalls.take(data.value("id").toString());
         QStringList resolved;
         for (auto it = m_requests.cbegin(); it != m_requests.cend(); ++it)
             if (it->card.value(QStringLiteral("kind")) == QStringLiteral("approval")
                 && !callId.isEmpty() && it->card.value(QStringLiteral("callId")).toString() == callId) resolved.append(it.key());
-        for (const auto &eventId : resolved) resolveRequest(eventId);
+        for (const auto &eventId : resolved) resolveRequest(eventId, data.value("outcome").toString());
     }
     if (!replay) {
         if (type == "session/title") applyProjection(QStringLiteral("title"), data.value("title"), seq);
@@ -1318,7 +1318,13 @@ bool ChatSession::addRequest(const QJsonObject &event, quint64 epoch)
     pending.card.insert(QStringLiteral("remainingMs"), -1);
     if (approval) {
         const auto display = payload.value("displayReason").toObject();
-        pending.card.insert(QStringLiteral("reason"), display.value("en").toString(payload.value("reason").toString()));
+        QString reason;
+        for (const auto &language : QLocale().uiLanguages()) {
+            reason = display.value(language).toString();
+            if (!reason.isEmpty()) break;
+        }
+        if (reason.isEmpty()) reason = display.value("en").toString(payload.value("reason").toString());
+        pending.card.insert(QStringLiteral("reason"), reason);
     } else {
         const auto wait = payload.value("wait").toObject();
         pending.card.insert(QStringLiteral("callId"), wait.value("callId").toString());
@@ -1330,10 +1336,14 @@ bool ChatSession::addRequest(const QJsonObject &event, quint64 epoch)
     return true;
 }
 
-void ChatSession::resolveRequest(const QString &eventId)
+void ChatSession::resolveRequest(const QString &eventId, const QString &approvalOutcome)
 {
     auto it = m_requests.find(eventId);
-    if (it == m_requests.end() || it->card.value(QStringLiteral("state")) == QStringLiteral("resolved")) return;
+    if (it == m_requests.end()) return;
+    // A transport acknowledgement or cancel may have closed the card before the audited outcome arrives.
+    const bool wasResolved = it->card.value(QStringLiteral("state")) == QStringLiteral("resolved");
+    if (wasResolved && (approvalOutcome.isEmpty() || it->card.value(QStringLiteral("approvalOutcome")) == approvalOutcome)) return;
+    if (!approvalOutcome.isEmpty()) it->card.insert(QStringLiteral("approvalOutcome"), approvalOutcome);
     m_engine->cancelStream(it->waitStream);
     it->waitStream.clear();
     it->deadline = -1;
