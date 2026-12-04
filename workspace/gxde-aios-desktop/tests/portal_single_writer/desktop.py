@@ -387,6 +387,10 @@ class UI(Portal):
         finally:
             self.children.terminate(child, "clipboard-offer-complete")
 
+    def editor_text(self, name):
+        # Qt exposes paragraph breaks as U+2029 through AT-SPI Text.
+        return self.find(name).text.replace("\u2029", "\n")
+
     def fill_draft(self, text):
         path = self.work / "typed-private-input.txt"
         path.write_text(text, encoding="utf-8")
@@ -396,7 +400,7 @@ class UI(Portal):
         with self.offer("--offer-text", path):
             self.click("待暂存文本", action=False)
             self.key("ctrl+v")
-            self.wait("exact text in the actual draft", lambda: self.find("待暂存文本").text == text)
+            self.wait("exact text in the actual draft", lambda: self.editor_text("待暂存文本") == text)
         self.capture("draft-before-save")
 
     def add_text(self, text, expected_names):
@@ -405,7 +409,7 @@ class UI(Portal):
         self.absent("待暂存文本")
         self.expect_rows(expected_names)
 
-    def refuse_add(self, text, phase):
+    def refuse_add(self, text, phase, expected_prefix):
         self.fill_draft(text)
         self.click("保存")
         def refusal():
@@ -413,14 +417,19 @@ class UI(Portal):
             # exact dialog refusal and its position, never the notice behind the modal.
             alerts = self.nodes()
             editor = self.find("待暂存文本")
-            button = self.find("保存", action=True)
+            buttons = [node for node in alerts if node.name == "保存" and node.visible
+                       and "Action" in node.interfaces and "Text" not in node.interfaces]
+            require(len(buttons) <= 1, "Ambiguous dialog save button")
+            if not buttons:
+                return None
+            button = buttons[0]  # Unknown saves deliberately disable this control.
             x, y, width, height = editor.rect
             messages = [node.text or node.name for node in alerts if node.visible
                         and x <= node.rect[0] + node.rect[2] // 2 < x + width
                         and y + height <= node.rect[1] < node.rect[1] + node.rect[3] <= button.rect[1]
-                        and (node.text or node.name).startswith("暂存服务未确认，本次未保存。")]
+                        and (node.text or node.name).startswith(expected_prefix)]
             return messages[0] if messages else None
-        reason = self.wait("visible staging-service refusal in the add dialog", refusal)
+        reason = self.wait("visible truthful save outcome in the add dialog", refusal)
         require(self.find("待暂存文本").text == text, "Refused add destroyed or changed the user's draft")
         require(text not in self.rows(), "Refused add appeared as a staged success")
         self.no_legacy_rows()
@@ -613,7 +622,9 @@ class Proof:
 
         before = business_storage()
         host.close()
-        ui.refuse_add("W3 offline draft must survive", "offline")
+        # Closing the host does not revoke Qt's cached cookie/ready snapshot. Its
+        # subsequent dispatch has no native receipt: do not claim definite no-save.
+        ui.refuse_add("W3 offline draft must survive", "offline", "保存状态待确认。请刷新暂存区核对，内容已保留。")
         require(business_storage() == before, "Offline add changed service business storage")
         save(OUTPUT / "offline-service-storage.json", business_storage())
         ui.close_qt()
@@ -623,11 +634,13 @@ class Proof:
         ui.launch(host)
         ui.expect_rows([])
         ui.capture("authenticated-host-without-portal")
-        ui.refuse_add("W3 absent service draft must survive", "absent-service")
+        ui.refuse_add("W3 absent service draft must survive", "absent-service", "未提交。")
         absent = host.observe("absent-service-after-add")
         body = absent["carrier"]["body"]
         require(absent["snapshot"] is None and not (isinstance(body, dict) and body.get("ok") is True),
                 "Missing service classified an add as success")
+        require(not any(row["source"] == "qt" and row["path"] == ROUTE and row["method"] == "POST"
+                        for row in absent["requests"]), "Locally unavailable service still received a Qt stage POST")
         require(business_storage() == before, "Authenticated missing-service add changed persistent Portal records")
         save(OUTPUT / "absent-service-storage.json", business_storage())
         ui.close_qt()

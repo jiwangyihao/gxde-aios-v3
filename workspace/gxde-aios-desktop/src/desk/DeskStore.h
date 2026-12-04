@@ -98,7 +98,7 @@ signals:
     void itemsChanged();
     void portalStateChanged();
     void attachmentsStaged(const QStringList &ids, const QString &requestToken);
-    void attachmentsStageFailed(const QString &requestToken, const QString &message);
+    void attachmentsStageFailed(const QString &requestToken, const QString &message, bool unconfirmed);
     void previewReady(const QVariantMap &entry);
     void readingAudioPropertiesChanged();
     void audioPropertiesRead(const QString &token, const QVariantMap &report);
@@ -184,6 +184,8 @@ private:
     quint64 m_projectionEpoch = 0;
     bool m_readingAudio = false;
     bool m_staging = false;
+    bool m_stagingSubmitted = false;
+    quint64 m_stagingSerial = 0;
     QString m_stagingToken;
     bool m_refreshRequested = false;
     LinkDownload *m_linkDownload = nullptr;

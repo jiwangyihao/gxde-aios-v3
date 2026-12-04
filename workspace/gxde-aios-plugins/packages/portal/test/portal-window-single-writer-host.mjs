@@ -1,5 +1,5 @@
 // Private acceptance host: stock DSH boot, real Portal, observation only by default.
-// W7 remove-ack scenes additionally gate one real response; only clients mutate staging.
+// Opt-in W7 remove/save scenes witness native receipts; only the armed lost response is withheld.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile, readlink, realpath, stat, writeFile } from 'node:fs/promises';
@@ -10,6 +10,8 @@ import { pathToFileURL } from 'node:url';
 
 const mode = process.argv[2];
 const removeAckScene = ['remove-ack-normal', 'remove-ack-lost'].includes(process.env.W7_PORTAL_SCENE)
+  ? process.env.W7_PORTAL_SCENE : null;
+const saveAckScene = /^save-ack-(text|result)-(normal|local|refused|lost)$/.test(process.env.W7_PORTAL_SCENE ?? '')
   ? process.env.W7_PORTAL_SCENE : null;
 const state = '/mnt/profile/host';
 const route = '/api/gxde-portal/v1/staging';
@@ -27,7 +29,7 @@ const suppress = (chunk, encoding, callback) => {
 };
 process.stdout.write = suppress;
 process.stderr.write = suppress;
-let host, input, readerCookie, origin, removeAck;
+let host, input, readerCookie, origin, removeAck, saveAck;
 const requests = [];
 let modelRequests = 0;
 let promptRequests = 0;
@@ -98,7 +100,7 @@ async function observe(phase) {
   }
   return { ok: true, phase, mode, pid: process.pid, ...service, carrier,
     modelRequests, requests: requests.map(row => ({ ...row })), diagnostics: { ...diagnostics },
-    ...(removeAck && { removeAck: removeAck.evidence() }) };
+    ...(removeAck && { removeAck: removeAck.evidence() }), ...(saveAck && { saveAck: saveAck.evidence() }) };
 }
 
 async function boot() {
@@ -135,6 +137,11 @@ async function boot() {
     removeAck = new RemoveAckWitness({ scene: removeAckScene,
       portal: ctx.get('gxdePortal'), requests, onFailure: () => { process.exitCode = 1; } });
   }
+  if (saveAckScene) {
+    const { SaveAckWitness } = await import('./portal-save-ack-witness.mjs');
+    saveAck = new SaveAckWitness({ scene: saveAckScene,
+      portal: ctx.get('gxdePortal'), requests, onFailure: () => { process.exitCode = 1; } });
+  }
   disposers.push(ctx.on('llm-pi-ai/request-headers', (_request, _headers, next) => {
     modelRequests++;
     return next();
@@ -146,6 +153,7 @@ async function boot() {
     if (!pathname.startsWith('/api/')) return next();
     if (pathname === '/api/session/prompt') promptRequests++;
     if (removeAck) return removeAck.request(req, res, next);
+    if (saveAck) return saveAck.request(req, res, next);
     assert.ok(requests.length < 2000, 'unexpectedly many private API requests');
     const row = { order: requests.length + 1, at: Date.now(), method: req.method, path: pathname,
       source: req.headers['x-gxde-w3-observer'] === 'read-only' ? 'observer' : 'qt' };
@@ -180,6 +188,7 @@ async function close() {
   closed = true;
   for (const dispose of disposers.splice(0)) dispose();
   removeAck?.dispose();
+  saveAck?.dispose();
   if (host) await host.shutdown.shutdown(Number(process.exitCode ?? 0));
 }
 
@@ -196,6 +205,9 @@ try {
       else if (removeAck && command.op === 'arm-remove') emit(removeAck.arm(command));
       else if (removeAck && command.op === 'held-remove') emit(await removeAck.held());
       else if (removeAck && command.op === 'drop-remove') emit(await removeAck.drop());
+      else if (saveAck && command.op === 'arm-save') emit(saveAck.arm(command));
+      else if (saveAck && command.op === 'held-save') emit(await saveAck.held());
+      else if (saveAck && command.op === 'drop-save') emit(await saveAck.drop());
       else if (command.op === 'quit') {
         const final = await observe('host-stop');
         await close();
@@ -204,11 +216,12 @@ try {
         break;
       } else assert.fail('unsupported read-only controller operation');
     } catch (error) {
-      if (!removeAck || command?.op === 'quit') throw error;
+      if ((!removeAck && !saveAck) || command?.op === 'quit') throw error;
       // Failed or timed-out gates must still permit observation and orderly quit.
       // Never echo input, native errors, capabilities, or filesystem paths.
       process.exitCode = 1;
-      emit({ ok: false, error: 'PRIVATE_REMOVE_CONTROL_FAILURE', removeAck: removeAck.evidence(),
+      emit({ ok: false, error: saveAck ? 'PRIVATE_SAVE_CONTROL_FAILURE' : 'PRIVATE_REMOVE_CONTROL_FAILURE',
+        ...(removeAck && { removeAck: removeAck.evidence() }), ...(saveAck && { saveAck: saveAck.evidence() }),
         requests: requests.map(row => ({ ...row })) });
     }
   }

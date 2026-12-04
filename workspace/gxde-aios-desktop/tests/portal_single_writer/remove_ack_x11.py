@@ -183,9 +183,9 @@ class Proof(w.Proof):
         self.hosts.append(host)
         return host
 
-    def prepare_display(self):
+    def prepare_display(self, *, scenes=SCENES):
         scene = os.environ.get('W7_PORTAL_SCENE')
-        require(scene in SCENES and os.environ.get('W7_GEOMETRY') == '0', 'Only the isolated remove-ack scene may run')
+        require(scene in scenes and os.environ.get('W7_GEOMETRY') == '0', 'Only the selected isolated response scene may run')
         require(os.environ.get('M9_LANE') == '/mnt'
                 and os.environ.get('HOME') == os.environ.get('M9_TEST_HOME') == '/mnt/profile/home'
                 and os.environ.get('DSH_HOME') == '/mnt/profile/dsh', 'Private HOME/DSH_HOME contract differs')

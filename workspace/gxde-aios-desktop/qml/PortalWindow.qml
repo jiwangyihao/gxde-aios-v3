@@ -161,6 +161,13 @@ ApplicationWindow {
     function stage(items) {
         return store.addAttachments(items)
     }
+    function detachSave(dialog) {
+        // Receipt state belongs to this dialog generation, not to retained content.
+        dialog.requestToken = ""
+        dialog.submittedText = ""
+        dialog.saveUnconfirmed = false
+        dialog.saveError = ""
+    }
     function itemPosition(id) {
         return store.items.findIndex(item => item.id === id)
     }
@@ -222,6 +229,8 @@ ApplicationWindow {
         function onAttachmentsStaged(ids, requestToken) {
             if (requestToken === textDialog.requestToken && requestToken !== "") {
                 textDialog.requestToken = ""
+                textDialog.saveError = ""
+                textDialog.saveUnconfirmed = false
                 portal.selectedIds = Array.from(ids)
                 if (inputText.text === textDialog.submittedText) {
                     inputText.clear()
@@ -229,20 +238,24 @@ ApplicationWindow {
                 }
             } else if (requestToken === resultDialog.requestToken && requestToken !== "") {
                 resultDialog.requestToken = ""
+                resultDialog.saveError = ""
+                resultDialog.saveUnconfirmed = false
                 portal.selectedIds = Array.from(ids)
                 if (resultText.text === resultDialog.submittedText) resultDialog.close()
             } else if (requestToken === "" && portal.selectedIds.length <= 1) {
                 portal.selectedIds = Array.from(ids)
             }
         }
-        function onAttachmentsStageFailed(requestToken, message) {
+        function onAttachmentsStageFailed(requestToken, message, unconfirmed) {
             if (requestToken !== "" && requestToken === textDialog.requestToken) {
                 textDialog.requestToken = ""
-                textDialog.saveError = "暂存服务未确认，本次未保存。" + message
+                textDialog.saveUnconfirmed = unconfirmed
+                textDialog.saveError = message
             }
             if (requestToken !== "" && requestToken === resultDialog.requestToken) {
                 resultDialog.requestToken = ""
-                resultDialog.saveError = "暂存服务未确认，本次未保存。" + message
+                resultDialog.saveUnconfirmed = unconfirmed
+                resultDialog.saveError = message
             }
         }
         function onPreviewReady(entry) {
@@ -273,6 +286,7 @@ ApplicationWindow {
         }
         function onTodoRequested() { portal.todoRequested() }
         function onTextResult(title, text) {
+            portal.detachSave(resultDialog)
             resultDialog.title = title
             resultText.text = text
             resultDialog.open()
@@ -850,6 +864,7 @@ ApplicationWindow {
         property string requestToken: ""
         property string submittedText: ""
         property string saveError: ""
+        property bool saveUnconfirmed: false
         title: "添加文本或链接"
         anchors.centerIn: parent
         width: Math.min(520, portal.width - 48)
@@ -874,11 +889,20 @@ ApplicationWindow {
                 objectName: "deskTextSaveError"
                 Layout.fillWidth: true
                 Layout.minimumHeight: implicitHeight
-                visible: textDialog.saveError.length > 0
-                text: textDialog.saveError
+                visible: text.length > 0
+                text: textDialog.requestToken !== "" ? qsTr("正在等待暂存服务确认…")
+                    : inputText.text === textDialog.submittedText ? textDialog.saveError : ""
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
                 Accessible.role: Accessible.AlertMessage
+            }
+            GX.Button {
+                objectName: "deskRefreshTextStaging"
+                text: qsTr("刷新暂存区")
+                Accessible.name: text
+                visible: textDialog.saveError.length > 0 && inputText.text === textDialog.submittedText
+                enabled: textDialog.requestToken === "" && !portal.store.portalBusy
+                onClicked: portal.store.refreshAvailability()
             }
         }
         footer: GX.DialogButtonBox {
@@ -886,8 +910,10 @@ ApplicationWindow {
                 objectName: "deskSaveText"
                 text: "保存"
                 enabled: inputText.text.length > 0 && textDialog.requestToken === "" && !portal.store.portalBusy
+                    && !(textDialog.saveUnconfirmed && inputText.text === textDialog.submittedText)
                 onClicked: {
                     textDialog.saveError = ""
+                    textDialog.saveUnconfirmed = false
                     textDialog.submittedText = inputText.text
                     textDialog.requestToken = portal.requestPrefix + ":text:" + (++portal.submissionSerial)
                     portal.store.addAttachments([{ name: "", mime: "text/plain", text: inputText.text }], textDialog.requestToken)
@@ -899,7 +925,7 @@ ApplicationWindow {
             }
             GX.Button { text: "取消"; onClicked: textDialog.close() }
         }
-        onClosed: requestToken = "" // A late acknowledgment must not consume a reopened draft.
+        onClosed: portal.detachSave(textDialog) // A late receipt cannot consume or unlock a reopened draft.
     }
 
     GX.Dialog {
@@ -949,15 +975,18 @@ ApplicationWindow {
         property string requestToken: ""
         property string submittedText: ""
         property string saveError: ""
+        property bool saveUnconfirmed: false
         anchors.centerIn: parent
         width: Math.min(580, portal.width - 48)
         modal: true
         contentItem: ColumnLayout {
             GX.ScrollView {
                 Layout.fillWidth: true
-                implicitHeight: 290
+                Layout.fillHeight: true
+                Layout.preferredHeight: 290
                 GX.TextArea {
                     id: resultText
+                    objectName: "deskResultText"
                     readOnly: true
                     selectByMouse: true
                     selectByKeyboard: true
@@ -969,12 +998,22 @@ ApplicationWindow {
                 }
             }
             GX.Label {
+                objectName: "deskResultSaveError"
                 Layout.fillWidth: true
-                visible: resultDialog.saveError.length > 0
-                text: resultDialog.saveError
+                visible: text.length > 0
+                text: resultDialog.requestToken !== "" ? qsTr("正在等待暂存服务确认…")
+                    : resultText.text === resultDialog.submittedText ? resultDialog.saveError : ""
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
                 Accessible.role: Accessible.AlertMessage
+            }
+            GX.Button {
+                objectName: "deskRefreshResultStaging"
+                text: qsTr("刷新暂存区")
+                Accessible.name: text
+                visible: resultDialog.saveError.length > 0 && resultText.text === resultDialog.submittedText
+                enabled: resultDialog.requestToken === "" && !portal.store.portalBusy
+                onClicked: portal.store.refreshAvailability()
             }
         }
         footer: GX.DialogButtonBox {
@@ -989,10 +1028,13 @@ ApplicationWindow {
                 }
             }
             GX.Button {
+                objectName: "deskSaveResult"
                 text: "保存到暂存区"
                 enabled: resultText.text.length > 0 && resultDialog.requestToken === "" && !portal.store.portalBusy
+                    && !(resultDialog.saveUnconfirmed && resultText.text === resultDialog.submittedText)
                 onClicked: {
                     resultDialog.saveError = ""
+                    resultDialog.saveUnconfirmed = false
                     resultDialog.submittedText = resultText.text
                     resultDialog.requestToken = portal.requestPrefix + ":result:" + (++portal.submissionSerial)
                     portal.store.addAttachments([{ text: resultText.text }], resultDialog.requestToken)
@@ -1000,6 +1042,6 @@ ApplicationWindow {
             }
             GX.Button { text: "关闭"; onClicked: resultDialog.close() }
         }
-        onClosed: requestToken = ""
+        onClosed: portal.detachSave(resultDialog)
     }
 }
