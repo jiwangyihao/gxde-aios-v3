@@ -168,17 +168,18 @@ private:
     }
 };
 
-QQuickItem *findVisualItem(QQuickItem *root, const QString &name)
+template<typename Predicate>
+QQuickItem *findVisualItem(QQuickItem *root, const Predicate &matches)
 {
-    if (root->objectName() == name) return root;
+    if (matches(root)) return root;
     for (auto *child : root->childItems())
-        if (auto *found = findVisualItem(child, name)) return found;
+        if (auto *found = findVisualItem(child, matches)) return found;
     return nullptr;
 }
 
 QQuickItem *windowItem(QQuickWindow *window, const QString &name)
 {
-    return findVisualItem(window->contentItem(), name);
+    return findVisualItem(window->contentItem(), [&](QQuickItem *item) { return item->objectName() == name; });
 }
 
 QString label(QQuickWindow *window, const char *name)
@@ -298,6 +299,96 @@ private slots:
         settings.sync();
         QCOMPARE(settings.status(), QSettings::NoError);
     }
+    void engineAndStagingMessages_data()
+    {
+        QTest::addColumn<QString>("localeName");
+        QTest::newRow("Chinese") << QStringLiteral("zh_CN");
+        QTest::newRow("English") << QStringLiteral("en_US");
+        QTest::newRow("British-English-fallback") << QStringLiteral("en_GB");
+    }
+
+    void engineAndStagingMessages()
+    {
+        QFETCH(QString, localeName);
+        const bool chinese = localeName == QStringLiteral("zh_CN");
+        DesktopTranslations translations;
+        QVERIFY(translations.install(QLocale(localeName)));
+        AboutPeer peer;
+        QVERIFY(peer.start());
+        auto shell = createShellHost();
+        AppEnvironment app(*shell);
+        QVERIFY(app.load());
+        app.activate(QStringLiteral("chat"));
+        auto *win = qobject_cast<QQuickWindow *>(app.qml.rootObjects().first());
+        QVERIFY(win);
+        QTRY_VERIFY(win->isExposed());
+        auto *menu = win->findChild<QQuickItem *>(QStringLiteral("desktopMenuButton"));
+        auto *settings = win->findChild<QQuickItem *>(QStringLiteral("settingsMenuItem"));
+        auto *dialog = win->findChild<QQuickWindow *>(QStringLiteral("settingsDialog"));
+        QVERIFY(menu && settings && dialog && dialog != win);
+        menu->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(win, Qt::Key_Space);
+        QTRY_VERIFY(settings->hasActiveFocus());
+        QVERIFY(settings->window());
+        QTest::keyClick(settings->window(), Qt::Key_Return);
+        QTRY_VERIFY(dialog->isVisible() && dialog->isExposed());
+
+        // An authenticated external engine is usable, but the local Stop and Restart controls cannot act on it.
+        app.transport.login(peer.launch());
+        QTRY_VERIFY(app.chat.connected());
+        const QString owner = chinese ? QStringLiteral("工作台未启动此引擎。要停止或重启外部引擎，请回到启动它的终端或应用。")
+            : QStringLiteral("The workspace did not start this engine. To stop or restart an external engine, use the terminal or app that started it.");
+        const auto visibleOwner = [&](QQuickItem *item) {
+            return item->isVisible() && item->width() > 0 && item->height() > 0
+                && item->property("text").toString() == owner;
+        };
+        QTRY_VERIFY2(findVisualItem(dialog->contentItem(), visibleOwner), qPrintable(app.ownedEngine.statusText()));
+        for (const auto name : {"ownedEngineStop", "ownedEngineRestart"}) {
+            auto *button = windowItem(dialog, QString::fromLatin1(name));
+            QVERIFY(button && !button->isEnabled());
+        }
+        app.transport.logout();
+        QTest::keyClick(dialog, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog->isVisible());
+        app.activate(QStringLiteral("portal"));
+        QQuickWindow *portal = nullptr;
+        for (QWindow *window : QGuiApplication::allWindows())
+            if (window->objectName() == QStringLiteral("portalWindow")) portal = qobject_cast<QQuickWindow *>(window);
+        QVERIFY(portal);
+        QTRY_VERIFY(portal->isExposed());
+        const auto previous = app.desk.items();
+        QVERIFY(!app.desk.addAttachments({QVariantMap{{"text", "private test note"}}}));
+        const QString refusal = chinese ? QStringLiteral("本机暂存服务尚未就绪，请连接本机服务后刷新暂存区。")
+            : QStringLiteral("Local staging is not ready. Connect to the local service, then refresh staging.");
+        auto *notice = portal->findChild<QQuickItem *>(QStringLiteral("deskRetentionStatus"));
+        QVERIFY(notice);
+        QTRY_VERIFY(notice->isVisible() && notice->width() > 0 && notice->height() > 0);
+        QTRY_COMPARE(notice->property("text").toString(), refusal);
+        // Exercise the actual draft dialog: the service reason has no prefix, the dialog adds it exactly once.
+        auto *add = portal->findChild<QQuickItem *>(QStringLiteral("deskAddText"));
+        auto *editor = portal->findChild<QQuickItem *>(QStringLiteral("deskNewText"));
+        auto *save = portal->findChild<QQuickItem *>(QStringLiteral("deskSaveText"));
+        auto *feedback = portal->findChild<QQuickItem *>(QStringLiteral("deskTextSaveError"));
+        auto *refresh = portal->findChild<QQuickItem *>(QStringLiteral("deskRefreshTextStaging"));
+        QVERIFY(add && editor && save && feedback && refresh);
+        auto click = [portal](QQuickItem *item) {
+            const auto center = item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
+            QTest::mouseClick(portal, Qt::LeftButton, Qt::NoModifier, center.toPoint());
+        };
+        click(add);
+        QTRY_VERIFY(editor->isVisible() && editor->hasActiveFocus());
+        QTest::keyClick(portal, Qt::Key_A);
+        QTRY_VERIFY(save->isEnabled());
+        click(save);
+        const QString prefix = chinese ? QStringLiteral("未提交。") : QStringLiteral("Not submitted. ");
+        QTRY_VERIFY(feedback->isVisible());
+        QTRY_COMPARE(feedback->property("text").toString(), prefix + refusal);
+        QVERIFY(refresh->isVisible());
+        QCOMPARE(refresh->property("text").toString(), chinese ? QStringLiteral("刷新暂存区") : QStringLiteral("Refresh staging"));
+        QCOMPARE(app.desk.items(), previous);
+        QVERIFY(!app.ownedEngine.hasProcess());
+    }
+
     void settingsGroupNavigation_data()
     {
         QTest::addColumn<QString>("localeName");
