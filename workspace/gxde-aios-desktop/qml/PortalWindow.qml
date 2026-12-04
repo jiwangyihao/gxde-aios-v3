@@ -831,9 +831,9 @@ ApplicationWindow {
         id: previewDialog
         objectName: "deskPreviewDialog"
         title: "暂存内容预览"
-        closePolicy: Popup.CloseOnEscape
-        width: Math.min(620, portal.width - GX.Theme.spaceXL)
-        height: Math.min(480, portal.height - GX.Theme.spaceXL)
+        transientParent: portal
+        frameWidth: Math.min(620, portal.width - 16)
+        frameHeight: Math.min(480, portal.height - 16)
     }
 
     GX.Dialog {

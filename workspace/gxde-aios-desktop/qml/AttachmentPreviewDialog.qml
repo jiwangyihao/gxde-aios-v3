@@ -2,9 +2,9 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Gxde.Native 1.0
-import GxdeKit 1.0 as GX
+import QtQuick.Controls.Gxde 1.0 as GX
 
-GX.Dialog {
+WorkbenchDialog {
     id: dialog
     property var content: ({})
     readonly property string problem: content.previewError || (content.deliveryMode === "unavailable" ? content.fileError : "") || ""
@@ -14,7 +14,6 @@ GX.Dialog {
         content = item.deliveryMode === "inline-text" ? SelectedFilePolicy.previewText(item) : item
         open()
     }
-    focus: true
     onOpened: {
         if (textual) {
             textBody.cursorPosition = 0
@@ -24,12 +23,11 @@ GX.Dialog {
         }
     }
     onClosed: content = ({})
-    modal: true
-    parent: Overlay.overlay
-    anchors.centerIn: parent
-    width: Math.min(580, parent ? parent.width - 32 : 580)
-    height: Math.min(450, parent ? parent.height - 32 : 450)
-    contentItem: ColumnLayout {
+    modality: Qt.WindowModal
+    frameWidth: Math.max(280, Math.min(580, transientParent ? transientParent.width - 2 * shadowRadius - 32 : 580))
+    frameHeight: Math.max(280, Math.min(450, transientParent ? transientParent.height - 2 * shadowRadius - 32 : 450))
+    ColumnLayout {
+        anchors.fill: parent
         Accessible.role: Accessible.Dialog
         Accessible.name: dialog.title
         spacing: 10
@@ -46,8 +44,10 @@ GX.Dialog {
             Accessible.name: qsTr("原图预览：%1").arg(dialog.content.name || "")
             Accessible.description: details
         }
-        GX.ScrollView {
+        ScrollView {
             visible: dialog.textual; Layout.fillWidth: true; Layout.fillHeight: true
+            contentWidth: availableWidth
+            clip: true
             GX.TextArea {
                 id: textBody
                 objectName: "originalPreviewText"
@@ -61,6 +61,6 @@ GX.Dialog {
             Layout.fillWidth: true; wrapMode: Text.Wrap
         }
         GX.Label { Layout.fillWidth: true; text: qsTr("仅在本机预览，不上传、不发送，也不执行模型处理。"); wrapMode: Text.Wrap }
-        GX.Button { id: closeButton; objectName: "closeAttachmentPreview"; Layout.alignment: Qt.AlignRight; text: qsTr("关闭预览"); Accessible.name: text; onClicked: dialog.close() }
+        GX.Button { id: closeButton; objectName: "closeAttachmentPreview"; Layout.alignment: Qt.AlignRight; text: qsTr("关闭预览"); Accessible.name: text; onClicked: dialog.reject() }
     }
 }
