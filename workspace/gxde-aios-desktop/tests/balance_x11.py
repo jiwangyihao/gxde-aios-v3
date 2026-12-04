@@ -224,7 +224,7 @@ def main_window(ui, null):
 
 
 def enable_balance(ui):
-    ui.click('Extensions')
+    ui.open_desktop_route('Desktop menu', 'Extensions')
     ui.find('Community extensions')
     def settings():
         return next((node for node in ui.accessibility.nodes(ui.main.pid, role='dialog')

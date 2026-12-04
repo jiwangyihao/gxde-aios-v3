@@ -1,14 +1,14 @@
-// F088: isolated stock Host, retained W3 facts, and an explicitly local Platform wallet.
-// This is a usage-only history projection, NOT a recovered transcript or a new receipt.
+// F088: test-owned stored events through stock DSH projections and an explicit local Platform wallet.
+// These deterministic usage fixtures are not inference receipts, prices or recovered user history.
 import assert from 'node:assert/strict';
-import {createHash, randomUUID} from 'node:crypto';
+import {randomUUID} from 'node:crypto';
 import {once} from 'node:events';
 import {readFile, readlink, stat, writeFile} from 'node:fs/promises';
 import {createServer, Server} from 'node:http';
 import {createRequire} from 'node:module';
-import {join, resolve} from 'node:path';
+import {join} from 'node:path';
 import {createInterface} from 'node:readline';
-import {fileURLToPath, pathToFileURL} from 'node:url';
+import {pathToFileURL} from 'node:url';
 import {gunzipSync} from 'node:zlib';
 import {contextHome, startContextHost} from '../../gxde-aios-plugins/test/context-host.mjs';
 
@@ -28,18 +28,24 @@ process.stderr.write = quietWrite;
 
 const requireInstalled = createRequire(new URL('../../gxde-aios-plugins/package.json', import.meta.url));
 const installed = name => pathToFileURL(requireInstalled.resolve(name)).href;
-const digest = value => createHash('sha256').update(value).digest('hex');
 const line = value => stdout((typeof value === 'string' ? value : JSON.stringify(value)) + '\n');
 const scopeKeys = ['a', 'b', 'empty'];
-const titles = {a: 'W4 A retained usage', b: 'W4 B retained usage', empty: 'W4 Empty retained scope'};
-const receiptDigest = '83adbe8472caaab12afbb6559052734982d9b33bc4d0549fdbfcd0495b08dac8';
+const titles = {a: 'Accounting A stored usage', b: 'Accounting B stored usage', empty: 'Accounting empty session'};
+const usageFixtures = {
+  a: [{inputTokens: 11, outputTokens: 5, cacheReadTokens: 7, cacheWriteTokens: 2, totalTokens: 25},
+    {inputTokens: 23, outputTokens: 13, cacheReadTokens: 3, cacheWriteTokens: 4, totalTokens: 43}],
+  b: [{inputTokens: 31, outputTokens: 17, cacheReadTokens: 11, cacheWriteTokens: 1, totalTokens: 60}],
+  empty: [],
+};
+const source = {kind: 'model', provider: 'deepseek', model: 'deepseek-chat'};
 const walletPayload = {
   normal_wallets: [{currency: 'USD', balance: '27.375'}, {currency: 'CNY', balance: '0E-16'}],
   bonus_wallets: [{currency: 'USD', balance: '0.000'}, {currency: 'CNY', balance: '4.125'}],
 };
 const walletExpected = {status: 'ready', value: walletPayload.normal_wallets, bonusWallets: walletPayload.bonus_wallets};
-const wire = {accountGetState: 0, accountGetBalance: 0, bridgeViews: 0, sessionEvents: 0, sessionProjections: 0,
-  otherHostRequests: 0, observerBridgeViews: 0, observerSessionEvents: 0, observerSessionProjections: 0};
+const wire = {accountGetState: 0, accountGetBalance: 0, bridgeViews: 0, balanceSessions: [],
+  sessionEvents: 0, sessionProjections: 0, sessionPrompts: 0,
+  otherHostRequests: 0, observerSessionEvents: 0, observerSessionProjections: 0};
 const wallet = {queries: 0, authenticatedQueries: 0, deniedQueries: 0, unexpectedCalls: 0,
   invalidClientHeaders: 0, responseDecodeFailures: 0, denialArmed: false, responses: []};
 let inferenceRequests = 0, stage = 'isolation', host, receiver, stopInference;
@@ -98,10 +104,11 @@ Server.prototype.emit = function(event, ...args) {
       wire.accountGetBalance++;
       tapWalletResponse(response);
     } else if (path === '/api/account/getState') wire.accountGetState++;
-    else if (path === '/dsh-go/v1/views/gxde-plugin-account-cost/account-cost') {
+    else if (path === '/dsh-go/v1/views/gxde-plugin-balance/balance') {
       wire.bridgeViews++;
-      if (observer) wire.observerBridgeViews++;
-    } else if (path === '/api/session/events') {
+      wire.balanceSessions.push(new URL(request.url, 'http://127.0.0.1').searchParams.get('sessionId'));
+    } else if (path === '/api/session/prompt') wire.sessionPrompts++;
+    else if (path === '/api/session/events') {
       wire.sessionEvents++;
       if (observer) wire.observerSessionEvents++;
     } else if (path === '/api/session/projections') {
@@ -126,44 +133,16 @@ try {
     if (/(?:API_KEY|ACCESS_TOKEN|AUTH_TOKEN)$/.test(name) || /^(?:https?|all|no)_proxy$/i.test(name)) delete process.env[name];
   }
   const isolation = await contextHome();
-  const receiptPath = process.argv[3] ? resolve(process.argv[3])
-    : fileURLToPath(new URL('../../gxde-aios-plugins/.tmp/session-usage/native-usage.json', import.meta.url));
-  stage = 'retained-evidence';
-  const receiptBytes = await readFile(receiptPath);
-  assert.equal(digest(receiptBytes), receiptDigest, 'Expected the retained W3 receipt, not newly seeded model calls');
-  const retained = JSON.parse(receiptBytes);
-  assert.equal(retained.live.versions.dsh, '0.2.2-rc.1');
-  assert.deepEqual(retained.cold.scopes, retained.live.scopes);
-  const scopes = retained.cold.scopes;
-  const {hostId, workspaceId} = scopes.a.scope;
-  const sessions = Object.fromEntries(scopeKeys.map(key => [key, {id: scopes[key].scope.sessionId, title: titles[key]}]));
-  assert.equal(new Set(scopeKeys.map(key => sessions[key].id)).size, 3);
-  for (const key of scopeKeys) {
-    assert.equal(scopes[key].scope.hostId, hostId);
-    assert.equal(scopes[key].scope.workspaceId, workspaceId);
-    for (const row of scopes[key].rows) {
-      assert.deepEqual(row.scope, scopes[key].scope);
-      assert.equal(row.reported, null);
-      const completion = retained.live.completions.find(item => item.scope.sessionId === row.scope.sessionId && item.nativeEvent.seq === row.native.seq);
-      assert.ok(completion);
-      assert.deepEqual(completion.ledger, row);
-      assert.equal(completion.nativeEvent.type, 'assistant/message');
-    }
-  }
-  assert.deepEqual(scopes.a.summary.estimated, {EUR: {amount: 13.625, requests: 3}});
-  assert.equal(scopes.a.summary.unpricedRequests, 2);
-  assert.deepEqual(scopes.b.summary.estimated, {});
-  assert.equal(scopes.b.summary.unpricedRequests, 1);
-  assert.equal(scopes.empty.rows.length, 0);
+  const hostId = 'accounting-' + randomUUID(), workspaceId = 'workspace-' + randomUUID();
+  const sessions = Object.fromEntries(scopeKeys.map(key => [key, {id: 'session-' + randomUUID(), title: titles[key]}]));
 
   stage = 'installed-packages';
   const dshVersion = JSON.parse(await readFile(new URL('../package.json', installed('@deepseek-ai/dsh/profile-boot')), 'utf8')).version;
   assert.equal(dshVersion, '0.2.2-rc.1');
-  const [{Context}, {default: Storage}, storageJson, storageDomain, {workspaceDomainSpec}, {credentialKey}, {costView}] = await Promise.all([
+  const [{Context}, {default: Storage}, storageJson, storageDomain, {workspaceDomainSpec}, {credentialKey}] = await Promise.all([
     import(installed('@deepseek-ai/cordis')), import(installed('@deepseek-ai/dsh-storage')),
     import(installed('@deepseek-ai/dsh-storage-json')), import(installed('@deepseek-ai/dsh-storage-domain')),
     import(installed('@deepseek-ai/dsh-workspace')), import(installed('@deepseek-ai/dsh-credentials')),
-    import(new URL('./panel.js', installed('gxde-plugin-account-cost'))),
   ]);
 
   stage = 'local-platform';
@@ -218,39 +197,11 @@ try {
     const domain = await seedContext.storageDomain.open(workspaceDomainSpec);
     try {
       const timestamp = new Date(fixtureTime).toISOString();
-      await domain.table('workspaces').put(workspaceId, {path: isolation.workspace, title: 'W4 retained W3 usage',
+      await domain.table('workspaces').put(workspaceId, {path: isolation.workspace, title: 'Accounting display fixtures',
         sessionIds: [], createdAt: timestamp, updatedAt: timestamp});
       await domain.global.set({initialized: true, workspaceIds: [workspaceId], archivedSessionIds: [], pinnedSessionIds: []});
     } finally { await domain.close(); }
   } finally { for (const fiber of fibers.reverse()) await fiber.dispose(); }
-
-  // Only the connection metadata is relocated. The six historical RequestRecords, including
-  // original account IDs, settled amounts and missing dimensions, are imported without mutation.
-  // No new recordRequest/recordProviderUsage call, tariff calculation or balance query is made.
-  stage = 'ledger-restore';
-  const originalRoutes = {
-    a: {accountId: 'account-a', provider: 'openrouter', credential: 'GXDE_USAGE_A'},
-    b: {accountId: 'account-b', provider: 'gxde-usage-other', credential: 'GXDE_USAGE_B'},
-  };
-  const rows = scopeKeys.flatMap(key => scopes[key].rows);
-  const accounts = Object.entries(originalRoutes).map(([key, route]) => ({
-    id: route.accountId, name: 'Controlled loopback account ' + key, providerId: route.provider,
-    nativeProvider: route.provider, protocol: 'openai', baseUrl: platformOrigin + '/native/' + key + '/v1',
-    credentialRef: route.credential, billing: 'none',
-    models: [...new Set(rows.filter(row => row.accountId === route.accountId).map(row => row.model))]
-      .map(id => ({id, ...(key === 'a' ? {pricing: retained.live.tariff} : {})})),
-  }));
-  const finalRoute = retained.live.replay.currentRoute;
-  assert.deepEqual(finalRoute.scope, scopes.a.scope);
-  const statePath = join(isolation.home, 'retained-account-cost.json');
-  const importedState = JSON.stringify({version: 1, accounts,
-    routes: [finalRoute, {scope: scopes.empty.scope, accountId: finalRoute.accountId, model: finalRoute.model}], requests: rows});
-  await writeFile(statePath, importedState, {flag: 'wx', mode: 0o600});
-  const providers = Object.fromEntries(accounts.map(account => [account.nativeProvider, {
-    api: 'openai-completions', baseURL: account.baseUrl, apiKeyEnv: account.credentialRef,
-    models: account.models.map(model => ({id: model.id, input: ['text']})),
-    timeoutMs: 2000, retryPolicy: {mode: 'normal', maxRetries: 0},
-  }]));
 
   stage = 'stock-host';
   host = await startContextHost({...isolation, workspaceConfig: {hostId}, allowedOrigins: [platformOrigin], patches: [
@@ -258,21 +209,18 @@ try {
     {id: 'credentials', config: {watch: false}},
     {id: 'deepseek-account', config: {platformOrigin, inferenceOrigin: platformOrigin, allowLoopbackHttp: true,
       requestTimeoutMs: 2000, balanceTimeoutMs: 2000, logoutMaxRetries: 0}},
-    {id: 'llm-pi-ai', config: {providers}},
-    {id: 'agent-default-model', config: {provider: originalRoutes.a.provider, model: accounts[0].models[0].id}},
     {insert: [{id: 'dsh-go-bridge', name: installed('dsh-go-bridge')},
-      {id: 'gxde-plugin-account-cost', name: installed('gxde-plugin-account-cost'), config: {hostId, statePath}}]},
+      {id: 'gxde-plugin-balance', name: installed('gxde-plugin-balance')}]},
   ]});
   const {ctx} = host;
   stopInference = ctx.on('llm/stream', () => {
     inferenceRequests++;
-    throw new Error('W4 retained-evidence fixture forbids inference');
+    throw new Error('Accounting display fixture forbids inference');
   });
-  assert.ok(ctx.gxdeAccountCost && ctx.dshGo && ctx.workspaceRegistry && ctx.sessionTitle);
+  assert.ok(ctx.sessionController && ctx.dshGo && ctx.workspaceRegistry && ctx.sessionTitle);
   const workspace = ctx.workspaceRegistry.get(workspaceId);
   assert.ok(workspace);
   assert.equal(workspace.path, isolation.workspace);
-  assert.equal(ctx.gxdeAccountCost.hostId, hostId);
 
   stage = 'private-wallet-grant';
   const grantKey = credentialKey('deepseek-account-platform', 'default');
@@ -282,36 +230,26 @@ try {
   });
   assert.equal((await ctx.deepseekAccount.getState()).status, 'credential-stored');
 
-  const projected = {};
-  stage = 'native-usage-projection';
+  const seeded = {};
+  stage = 'native-usage-fixtures';
   for (const key of scopeKeys) {
-    const completions = retained.live.completions.filter(item => item.scope.sessionId === sessions[key].id)
-      .sort((a, b) => a.nativeEvent.seq - b.nativeEvent.seq);
-    const end = completions.length ? completions.at(-1).nativeEvent.seq + 3 : 1;
-    const seed = Array.from({length: end}, (_, seq) => ({type: 'plugin:gxde-accounting/omitted-history', seq,
-      time: fixtureTime + seq, ignorable: true,
-      data: {origin: 'W4 test scaffolding', reason: 'Original transcript event not retained; no historical content claimed'}}));
-    const completionSeqs = new Set();
-    const place = (seq, type, data, surface = false) => {
-      assert.equal(seed[seq].type, 'plugin:gxde-accounting/omitted-history');
-      seed[seq] = {type, seq, time: fixtureTime + seq, data, ...(surface ? {surfaceOp: 'append'} : {})};
-    };
-    for (const completion of completions) {
-      const {seq, turn, step, source, usage, usageChunks} = completion.nativeEvent;
-      // Brackets and headers make the usage-only projection readable by stock consumers.
-      // Their positions/times are scaffold, not claims about the missing W3 transcript.
-      place(seq - 5, 'turn/start', {turn});
-      place(seq - 4, 'step/start', {turn, step});
-      place(seq - 3, 'request/header', {header: {config: {provider: source.provider, model: source.model}},
-        reason: completion === completions[0] ? 'initial' : 'change'});
-      place(seq - 2, 'request/context', {provider: source.provider, model: source.model});
-      place(seq, 'assistant/message', {turn, step, usage,
-        message: {id: 'w4-usage-projection-' + randomUUID(), role: 'assistant', source, content: []},
-        stream: usageChunks.map(chunk => ({type: 'chunk', time: fixtureTime + seq, chunk: {type: 'usage', usage: chunk}})),
+    const seed = [];
+    const append = (type, data, surface = false) => seed.push({type, seq: seed.length,
+      time: fixtureTime + seed.length, data, ...(surface ? {surfaceOp: 'append'} : {})});
+    for (const [index, usage] of usageFixtures[key].entries()) {
+      const turn = index + 1, step = 1;
+      append('turn/start', {turn});
+      append('step/start', {turn, step});
+      append('request/header', {header: {config: {provider: source.provider, model: source.model}},
+        reason: index === 0 ? 'initial' : 'change'});
+      append('request/context', {provider: source.provider, model: source.model});
+      append('assistant/message', {turn, step, usage,
+        message: {id: 'accounting-fixture-' + randomUUID(), role: 'assistant', source,
+          content: [{type: 'text', text: 'Test-owned stored usage; no inference was performed.'}]},
+        stream: [{type: 'chunk', time: fixtureTime + seed.length, chunk: {type: 'usage', usage}}],
       }, true);
-      place(seq + 1, 'step/end', {turn, step});
-      place(seq + 2, 'turn/end', {turn, reason: {kind: 'completed'}});
-      completionSeqs.add(seq);
+      append('step/end', {turn, step});
+      append('turn/end', {turn, reason: {kind: 'completed'}});
     }
     const session = ctx.sessions.create(sessions[key].id, {seed, meta: {cwd: isolation.workspace,
       createdAt: fixtureTime, isSeeded: false}});
@@ -319,8 +257,7 @@ try {
     await ctx.sessions.flush(session);
     await workspace.attachSession(session.id);
     assert.ok(workspace.sessionIds.includes(session.id));
-    projected[key] = {completions, completionSeqs: [...completionSeqs],
-      scaffoldSeqs: seed.filter(event => !completionSeqs.has(event.seq)).map(event => event.seq)};
+    seeded[key] = seed;
   }
   assert.deepEqual(new Set(workspace.sessionIds), new Set(scopeKeys.map(key => sessions[key].id)));
 
@@ -348,76 +285,61 @@ try {
   const numericProjection = value => value && typeof value === 'object'
     ? Object.fromEntries(Object.entries(value).filter(([, item]) => item === null || typeof item === 'number' || typeof item === 'boolean')) : null;
   async function observeSession(key) {
-    const {id, title} = sessions[key], expected = scopes[key];
-    const actualRows = ctx.gxdeAccountCost.listRequests(expected.scope);
-    const summary = ctx.gxdeAccountCost.summaryForSession(id);
-    assert.deepEqual(actualRows, expected.rows);
-    assert.deepEqual(summary, expected.summary);
+    const {id, title} = sessions[key];
     const projection = await rpc('session/projections', {request: {sessionId: id}});
     const history = await rpc('session/events', {request: {address: {kind: 'session', sessionId: id}, maxMessages: 100}});
     assert.equal(history.hasMore, false);
     const events = history.records.map(record => record.event);
     assert.equal(events.filter(event => event.type === 'user/message').length, 0);
-    const completions = projected[key].completions.map(original => {
-      const event = events.find(event => event.seq === original.nativeEvent.seq);
-      assert.equal(event.type, original.nativeEvent.type);
-      assert.equal(event.data.turn, original.nativeEvent.turn);
-      assert.equal(event.data.step, original.nativeEvent.step);
-      assert.deepEqual(event.data.message.source, original.nativeEvent.source);
-      assert.deepEqual(event.data.message.content, []);
-      assert.deepEqual(event.data.usage, original.nativeEvent.usage);
-      assert.deepEqual(event.data.stream.map(record => record.chunk.usage), original.nativeEvent.usageChunks);
+    const completions = seeded[key].filter(event => event.type === 'assistant/message').map(original => {
+      const event = events.find(event => event.seq === original.seq);
+      assert.equal(event.type, original.type);
+      assert.deepEqual(event.data, original.data);
+      assert.equal(event.data.usage.cost, undefined);
       return {seq: event.seq, turn: event.data.turn, step: event.data.step, usage: event.data.usage,
-        sourceMatchesRetained: true, nativeMoney: null};
+        source: event.data.message.source, cost: null};
     });
     assert.equal(events.filter(event => event.type === 'assistant/message').length, completions.length);
+    const usage = projection.values.tokenUsage, stats = projection.values.sessionStats;
+    if (completions.length) assert.ok(usage && stats);
+    if (usage) {
+      for (const [field, input] of Object.entries({uncachedInputTokens: 'inputTokens', outputTokens: 'outputTokens',
+        cacheReadTokens: 'cacheReadTokens', cacheWriteTokens: 'cacheWriteTokens'})) {
+        assert.equal(usage[field], usageFixtures[key].reduce((sum, item) => sum + item[input], 0));
+      }
+    }
+    if (stats) {
+      assert.equal(stats.turns, completions.length);
+      assert.equal(stats.steps, completions.length);
+    }
+    assert.equal(projection.values.cost ?? null, null, 'Token counts alone must not acquire a monetary price');
     assert.equal(projection.values.title, title);
-    const panelUrl = new URL('/dsh-go/v1/views/gxde-plugin-account-cost/account-cost', origin);
-    panelUrl.search = new URLSearchParams({v: '1', app: '0.1.0', locale: 'en-US', sessionId: id}).toString();
-    const response = await fetch(panelUrl, {headers: observerHeaders, redirect: 'error', signal: AbortSignal.timeout(5000)});
-    assert.equal(response.status, 200);
-    const panel = await response.json();
-    assert.equal(panel.v, 1);
-    assert.equal(panel.pkg, 'gxde-plugin-account-cost');
-    assert.equal(panel.id, 'account-cost');
-    assert.deepEqual(panel.view, costView(summary));
-    return {id, title, scope: expected.scope, summary,
+    return {id, title,
       projection: {asOfSeq: projection.asOfSeq, contextPressure: numericProjection(projection.values.contextPressure),
-        tokenUsage: numericProjection(projection.values.tokenUsage),
-        sessionStats: numericProjection(projection.values.sessionStats)},
-      completions, records: actualRows.map(row => ({id: row.id, accountId: row.accountId, usage: row.usage,
-        rowSha256: digest(JSON.stringify(row)), usageSource: row.usageSource, reported: row.reported,
-        unverifiedZeroDimensions: row.native.unverifiedZeroDimensions ?? []})),
-      bridge: {pkg: panel.pkg, id: panel.id, view: panel.view},
-      provenance: {preservedCompletionSeqs: projected[key].completionSeqs, scaffoldSeqs: projected[key].scaffoldSeqs}};
+        tokenUsage: numericProjection(projection.values.tokenUsage), cost: projection.values.cost ?? null,
+        sessionStats: numericProjection(projection.values.sessionStats)}, completions};
   }
   const provenance = {
-    source: '.tmp/session-usage/native-usage.json', sha256: receiptDigest,
-    fullNativeTranscriptAvailable: false, liveAndColdRowsEqual: true,
-    ledger: 'Unchanged W3 cold.scopes rows restored by the installed AccountCost Store; no new settlements',
-    native: 'Usage-only projection through stock SessionStore.create and Workspace.attachSession; NOT the original full history',
-    preserved: ['hostId', 'workspaceId', 'sessionId', 'ledger rows including accountId and estimate',
-      'completion seq/type/turn/step/source/usage', 'usage chunk values and order'],
-    scaffolding: ['private cwd relocation', 'workspace timestamps/title', 'session header/timestamps/title',
-      'gap records', 'turn/step brackets and terminal reason', 'request header/context positions',
-      'assistant message IDs and empty content', 'usage chunk timestamps'],
-    absent: ['original messages', 'original complete stream', 'original timing', 'native Money', 'provider invoice'],
-    tariff: 'Retained explicit synthetic W3 tariff estimate, not a provider report',
-    wallet: 'Independent test-owned Platform service through stock account/getBalance and managed local grant; not W3 /user/balance or gateway snapshots',
+    dshVersion,
+    source: 'Test-owned in-memory event fixtures, stored by the installed SessionStore; not inference receipts',
+    projections: 'Stock sessionController, token-meter and session-stats; no replacement projection or provider',
+    money: 'No Money was supplied; tokens and initialized counters do not imply a fee or a wallet balance',
+    wallet: 'Independent test-owned Platform service through stock account/getBalance and a managed local grant',
   };
   async function observation() {
     const beforeQueries = wallet.queries;
+    const inventory = await rpc('session/list', {_request: {}});
+    const active = new Set(inventory.items.map(item => item.sessionId));
     const observedSessions = {};
-    for (const key of scopeKeys) observedSessions[key] = await observeSession(key);
-    assert.equal(await readFile(statePath, 'utf8'), importedState, 'Observation must not write another accounting record');
+    for (const key of scopeKeys) if (active.has(sessions[key].id)) observedSessions[key] = await observeSession(key);
     // No balance read is performed here. The parent separately requires no automatic UI reads.
-    return {schema: 1, walletQueries: wallet.queries, inferenceRequests, sessions: observedSessions,
+    return {schema: 2, walletQueries: wallet.queries, inferenceRequests, sessions: observedSessions,
       wallet: {expected: walletExpected, responses: wallet.responses, authenticatedQueries: wallet.authenticatedQueries,
         client:wallet.client, lastReply:wallet.lastReply,
         deniedQueries: wallet.deniedQueries, denialArmed: wallet.denialArmed, invalidClientHeaders: wallet.invalidClientHeaders,
         responseDecodeFailures: wallet.responseDecodeFailures, sourceQueriesDuringObservation: wallet.queries - beforeQueries},
       wire: {...wire, unexpectedUpstreamCalls: wallet.unexpectedCalls, blockedNetworkOperations: host.network.blocked},
-      provenance: {...provenance, ledgerBytesUnchanged: true}, suppressedNativeOutputWrites: suppressedOutputWrites};
+      provenance, suppressedNativeOutputWrites: suppressedOutputWrites};
   }
 
   stage = 'ready-observation';
@@ -434,6 +356,21 @@ try {
     if (command === 'deny-wallet') {
       assert.equal(wallet.denialArmed, false);
       wallet.denialArmed = true;
+      line('OK');
+    } else if (command === 'check-delete-refusal') {
+      stage = 'stock-delete-capability';
+      const cap = await fetch(new URL('/dsh-go/v1/sessions/deletion', origin), {headers:observerHeaders, redirect:'error', signal:AbortSignal.timeout(5000)});
+      assert.equal(cap.status, 200);
+      assert.deepEqual(await cap.json(), {version:1, supported:false});
+      stage = 'stock-delete-refusal';
+      const response = await fetch(new URL('/dsh-go/v1/sessions/delete', origin), {method: 'POST', redirect: 'error',
+        signal: AbortSignal.timeout(5000), headers: {...observerHeaders, 'content-type': 'application/json'},
+        body: JSON.stringify({sessionId: sessions.a.id})});
+      assert.equal(response.status, 503);
+      assert.equal((await response.json()).error.code, 'unavailable');
+      const inventory = await rpc('session/list', {_request: {}});
+      assert.ok(inventory.items.some(item => item.sessionId === sessions.a.id));
+      stage = 'ready';
       line('OK');
     } else if (command === 'observe') {
       stage = 'observation';

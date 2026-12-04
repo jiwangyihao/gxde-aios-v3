@@ -27,7 +27,7 @@ try {
   assert.equal(todo.getUser(task).text, 'Check attachments');
   assert.equal(portal.snapshot(scope).items[0].id, staged.item.id);
   assert.equal(portal.snapshot(scope).items[0].text, 'private draft');
-  for (const name of ['gxdeAccountCost', 'gxdeSearchPolicy', 'gxdeRemoteCompanion', 'gxdeDesktopControl']) {
+  for (const name of ['gxdeSearchPolicy', 'gxdeRemoteCompanion', 'gxdeDesktopControl']) {
     assert.equal(ctx.get(name), undefined, name + ' is not part of the official distribution');
   }
   assert.equal(ctx.get('browserUse'), undefined, 'Browser control is not implicitly enabled');

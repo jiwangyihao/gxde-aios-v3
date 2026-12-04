@@ -12,11 +12,8 @@
       "evidenceLimit": "Raw wire shape and data are captured; permission presets in an idle session are configuration history, not an exported tool/OS grant. No running-turn cancellation or remote pairing handshake was exercised."
     },
     "account-cost-capture": {
-      "path": "workspace/gxde-aios-plugins/packages/account-cost/src/accounting.ts",
-      "publicExports": "workspace/gxde-aios-plugins/packages/account-cost/src/index.ts",
-      "exporter": "workspace/gxde-aios-plugins/packages/account-cost/test/capture-cost.ts",
-      "command": "cd workspace/gxde-aios-plugins && bun run packages/account-cost/test/capture-cost.ts",
-      "evidence": "Actual estimate/providerUsage function return values with synthetic tariff/usage inputs. No provider call, billing account, credential lookup or actual monetary charge."
+      "commit": "ae55d2c25c2e6dd859d00f1f3f9099dfab3b15c7",
+      "evidence": "Historical return values of the removed optional account-cost package at this revision, with synthetic tariff and usage inputs. Not a live provider charge, official cost projection or runnable acceptance command."
     },
     "remote-bundle": {
       "path": "workspace/gxde-aios-plugins/node_modules/ds-harness-remote/dist/index.js",
@@ -66,11 +63,6 @@
     "cost": "Stock tokenUsage.uncachedInputTokens/outputTokens/cacheReadTokens/cacheWriteTokens and sessionStats are counters/timings, not money. GXDE per-request Usage.inputTokens is uncached input; counts are disjoint. Tariffs are per million tokens, not live provider rates. tariff-estimate is separate from provider-reported money/provider-billing. Missing cache counters, price or currency remain unknown; never assume USD or convert currencies."
   },
   "consumers": {
-    "accounting": {
-      "owner": "W3",
-      "path": "workspace/gxde-aios-plugins/packages/account-cost/test/contracts.test.ts",
-      "requirement": "Read all four cost-* cases from this shared file; call public estimate/providerUsage and compare value. No local fallback copy or provider request."
-    },
     "remoteProducer": {
       "owner": "W3",
       "entrypoint": "workspace/gxde-aios-plugins/packages/remote-companion/src",
@@ -100,7 +92,6 @@
   },
   "verification": {
     "producer": "cd workspace/gxde-aios-plugins && bunx --no-install tsc -b packages/workspace && bun test packages/workspace/test/native.test.ts",
-    "accounting": "cd workspace/gxde-aios-plugins && bun test packages/account-cost/test/contracts.test.ts",
     "consumer": "ctest --test-dir \"$GXDE_DESKTOP_BUILD\" -R \"^(engine|remote)$\" --output-on-failure",
     "resultPolicy": "Commands are replay instructions, not a passed-test claim. Parent runs joined checks; fixtures alone are not coverage."
   },
