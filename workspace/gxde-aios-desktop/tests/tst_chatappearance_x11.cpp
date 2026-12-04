@@ -547,6 +547,7 @@ private slots:
             {"appConnectionProxy", QVariant::fromValue(&env.connectionProxy)},
             {"appAbout", QVariant::fromValue(&env.about)},
             {"appDesk", QVariant::fromValue(&env.desk)}, {"appHistory", QVariant::fromValue(&env.history)},
+            {"appSharedTodos", QVariant::fromValue(&env.sharedTodos)},
             {"appPanelPreferences", QVariant::fromValue(&env.panelPreferences)},
             {"appKeepalivePreferences", QVariant::fromValue(&env.keepalive)},
             {"appPreferenceMigration", QVariant::fromValue(&env.preferenceMigration)},
