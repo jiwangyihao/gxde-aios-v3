@@ -74,7 +74,7 @@ WorkbenchDialog {
                     Line { text: qsTr("余额扩展只显示独立余额和官方会话用量；打开后才查询已配置的余额来源，不推算费用。") }
                     Line {
                         visible: !root.balancePanel
-                        text: qsTr("未启用可用的余额扩展；不会自动启用。")
+                        text: qsTr("余额面板暂不可用。请到“社区扩展”查看余额扩展的状态，按需手动启用。")
                     }
                     GX.Button {
                         enabled: !!root.balancePanel && root.engine.connected && !!root.session

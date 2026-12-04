@@ -62,7 +62,7 @@ SurfaceCard {
             }
             GX.Label {
                 visible: (root.message.status || "").length > 0
-                text: root.message.status || ""
+                text: root.message.status === "complete" ? qsTr("已完成") : (root.message.status || "")
                 textFormat: Text.PlainText
                 opacity: 0.65
                 font.pixelSize: Metrics.captionSize

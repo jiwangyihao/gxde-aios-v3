@@ -433,7 +433,7 @@ Control {
                         anchors.fill: parent
                         GX.Label {
                             Layout.fillWidth: true
-                            text: root.connectionError || qsTr("请先连接主机，再发送消息。草稿和附件已保留，不会自动发送。")
+                            text: root.connectionError || qsTr("尚未连接主机。草稿和附件已保留，连接后请手动发送。")
                             textFormat: Text.PlainText
                             wrapMode: Text.Wrap
                         }

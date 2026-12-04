@@ -19,7 +19,7 @@ Item {
         GX.Label { Layout.fillWidth: true; text: qsTr("扩展"); font.pixelSize: Metrics.titleSize; font.bold: true; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading }
         GX.Label {
             Layout.fillWidth: true
-            text: qsTr("扩展默认关闭。你可以为当前连接逐个启用；扩展不会自动收到草稿、剪贴板或消息正文。")
+            text: qsTr("扩展默认关闭。你可以为当前连接逐个启用。启用扩展不会自动分享草稿、剪贴板内容或消息正文。")
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
         }

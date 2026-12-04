@@ -189,7 +189,7 @@ class SettingsWindow(Desktop):
         title = one([n for n in nodes if n.role == 'heading' and n.name == HEADINGS[2] and self.contained(n)], 'visible extensions heading')
         button = one([n for n in nodes if n.role == 'push button' and n.name == '刷新扩展' and self.contained(n)], 'visible refresh button')
         tx, ty, _, th = title.rect; bx, by, _, _ = button.rect
-        description = '扩展默认关闭。你可以为当前连接逐个启用；扩展不会自动收到草稿、剪贴板或消息正文。'
+        description = '扩展默认关闭。你可以为当前连接逐个启用。启用扩展不会自动分享草稿、剪贴板内容或消息正文。'
         body = one([n for n in nodes if n.role in ('label', 'static', 'text') and n.name == description
                     and self.contained(n)], 'actual wrapped extensions description')
         x, y, width, height = body.rect
