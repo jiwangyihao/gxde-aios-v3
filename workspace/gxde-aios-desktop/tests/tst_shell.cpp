@@ -136,6 +136,24 @@ class ShellTest : public QObject {
         QVERIFY2(item, name); QVERIFY2(item->isVisible() && item->isEnabled(),name);
         QTest::mouseClick(window,Qt::LeftButton,{},item->mapToScene(item->boundingRect().center()).toPoint());
     }
+    static void selectDesktopMenuAction(QQuickWindow *window, const char *name) {
+        auto *menu = window->findChild<QObject *>(QStringLiteral("desktopMenu"));
+        QVERIFY(menu && !menu->property("visible").toBool());
+        click(window, "desktopMenuButton");
+        QTRY_VERIFY(menu->property("opened").toBool());
+        auto *item = menu->findChild<QQuickItem *>(QString::fromLatin1(name));
+        QVERIFY2(item && item->isVisible() && item->isEnabled() && item->window(), name);
+        auto *accessible = QAccessible::queryAccessibleInterface(item);
+        QVERIFY(accessible);
+        QCOMPARE(accessible->role(), QAccessible::MenuItem);
+        QTest::mouseClick(item->window(), Qt::LeftButton, {}, item->mapToScene(item->boundingRect().center()).toPoint());
+        QTRY_VERIFY(!menu->property("visible").toBool());
+    }
+    static void verifyDesktopMenuFocus(QQuickWindow *window) {
+        auto *opener = window->findChild<QQuickItem *>(QStringLiteral("desktopMenuButton"));
+        QVERIFY(opener);
+        QTRY_VERIFY(opener->hasActiveFocus());
+    }
     static void capture(QQuickWindow *window, const QString &name) {
         QImage image;
         QTRY_VERIFY(!(image=window->grabWindow()).isNull());
@@ -212,7 +230,7 @@ private slots:
             auto *panel = main->findChild<QQuickWindow *>("portalWindow");
             QVERIFY(panel);
             app.activate("chat"); QTRY_VERIFY(main->isExposed());
-            click(main, "connectionButton");
+            selectDesktopMenuAction(main, "settingsMenuItem");
             auto *dialog = main->findChild<QObject *>("settingsDialog");
             auto *option = main->findChild<QQuickItem *>("portalHideOnFullscreen");
             QVERIFY(dialog && option); QTRY_VERIFY(dialog->property("opened").toBool());
@@ -224,6 +242,7 @@ private slots:
             QTRY_COMPARE(panel->property("hideOnFullscreen").toBool(), enabled);
             QTRY_VERIFY_WITH_TIMEOUT(QSettings().contains(key) && QSettings().value(key).toBool() == enabled, 2500);
             QTest::keyClick(main, Qt::Key_Escape); QTRY_VERIFY(!dialog->property("visible").toBool());
+            verifyDesktopMenuFocus(main);
 
             app.activate("portal"); QTRY_VERIFY(panel->isExposed());
             QVERIFY(!panel->property("panelPinned").toBool()); // Neither manual opening nor a previous pin sets it.
@@ -266,7 +285,7 @@ private slots:
             click(panel, "portalPanelPinned");
             QTRY_VERIFY(panel->property("panelPinned").toBool());
             app.activate("chat"); QTRY_VERIFY(main->isExposed());
-            click(main, "connectionButton");
+            selectDesktopMenuAction(main, "settingsMenuItem");
             auto *dialog = main->findChild<QObject *>("settingsDialog");
             QVERIFY(dialog); QTRY_VERIFY(dialog->property("opened").toBool());
             auto *workspaceSwitch = main->findChild<QQuickItem *>("chatPortalAutoPopup");
@@ -284,6 +303,7 @@ private slots:
                 QTRY_COMPARE(QGuiApplication::focusWindow(), static_cast<QWindow *>(main));
                 QTest::keyClick(QGuiApplication::focusWindow(), Qt::Key_Escape);
                 QTRY_VERIFY(!dialog->property("visible").toBool());
+                verifyDesktopMenuFocus(main);
                 QVERIFY(panel->isVisible() && panel->property("panelPinned").toBool());
                 app.activate("portal");
             }
@@ -371,12 +391,13 @@ private slots:
         auto *main=qobject_cast<QQuickWindow *>(app.qml.rootObjects().first()); QVERIFY(main);
         app.activate("chat"); QTRY_VERIFY(main->isExposed());
         capture(main,"workspace");
-        click(main,"connectionButton");
+        selectDesktopMenuAction(main, "settingsMenuItem");
         auto *dialog = main->findChild<QObject *>("settingsDialog"); QVERIFY(dialog);
         QTRY_VERIFY(dialog->property("opened").toBool());
         auto *field=main->findChild<QQuickItem *>("launchUrl"); QVERIFY(field); QTRY_VERIFY(field->isVisible());
         QTest::keyClick(main,Qt::Key_Escape); QTRY_VERIFY(!dialog->property("visible").toBool());
-        click(main,"todoButton");
+        verifyDesktopMenuFocus(main);
+        selectDesktopMenuAction(main, "todoButton");
         auto *todo=main->findChild<QQuickWindow *>("todoWindow"); QVERIFY(todo); QTRY_VERIFY(todo->isExposed());
         auto *input=todo->findChild<QQuickItem *>("todoNewText"); QVERIFY(input); input->forceActiveFocus();
         QTest::keyClick(todo,Qt::Key_A); QTest::keyClick(todo,Qt::Key_B); QTest::keyClick(todo,Qt::Key_Return);

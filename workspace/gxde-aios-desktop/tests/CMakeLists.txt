@@ -215,6 +215,14 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_link_libraries(tst_chatappearance_x11 PRIVATE gxde_app Qt6::DBus Qt6::Test PkgConfig::GXDE_APPEARANCE_XCB)
         add_test(NAME chatappearance_x11 COMMAND sh "${appearance_fixture_dir}/private-display.sh" $<TARGET_FILE:tst_chatappearance_x11> compare-system)
         set_tests_properties(chatappearance_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 75)
+
+        # Synthetic capability on a separate, test-owned X server: protocol acceptance, not titlebar pixels.
+        add_executable(tst_chatdecoration_x11 tst_chatdecoration_x11.cpp)
+        target_link_libraries(tst_chatdecoration_x11 PRIVATE gxde_app Qt6::DBus Qt6::Test PkgConfig::GXDE_APPEARANCE_XCB)
+        add_test(NAME chatdecoration_surface_x11 COMMAND tst_chatdecoration_x11 explicitModeTracksNativeSurfaces)
+        add_test(NAME chatdecoration_follow_system_x11 COMMAND tst_chatdecoration_x11 followSystemRestoresOnlyBoundWindow)
+        set_tests_properties(chatdecoration_surface_x11 chatdecoration_follow_system_x11
+            PROPERTIES LABELS "integration;private-x11;protocol-only" TIMEOUT 30)
     endif()
 endif()
 

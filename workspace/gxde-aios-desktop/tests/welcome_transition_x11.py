@@ -120,12 +120,12 @@ def journey(args, out, ui, host, m, result):
         baseline=m.disk(host)
         for initial,target,reduced in [('b','a',False),('a','b',False),('b','a',True)]:
             if reduced:
-                ui.click('外观'); ui.click('减少会话切换动画'); need(ui.find('减少会话切换动画').states&_CHECKED,'Motion preference did not change'); ui.click('完成'); ui.absent('减少会话切换动画')
+                ui.click('桌面菜单'); ui.click('外观'); ui.click('减少会话切换动画'); need(ui.find('减少会话切换动画').states&_CHECKED,'Motion preference did not change'); ui.click('完成'); ui.absent('减少会话切换动画')
             label=('reduced-' if reduced else '')+initial+'-to-'+target; ui.active(ids[initial],spec[initial]['title']); row=ui.find('打开会话：'+spec[target]['title'],action=True); need(m.row_has_id(ui,row.name,ids[target]),'Sidebar identity mismatch'); series=px.click_series(out,label,row,regions); motion[label]=series
             ui.active(ids[target],spec[target]['title']); cur=stage(label); counters(cur,2,2); s=cur['surface']; need(all(s['markerRects'][target][key] and not s['markerRects'][initial][key] for key in ('reply','prompt')) and cur['host']==baseline,'Wrong transcript identity or an unsolicited host mutation'); checked={key:fade(out,series,key,coords[target][key]) for key in regions}; result.setdefault('switches',{})[label]=checked
             for key,v in checked.items():
                 mids=v['incomingSamples']; need(not mids if reduced else len({(r['dy'],r['contrast']) for r in mids})>=2, label+': unexpected translated incoming ink in '+key)
-        first_pid=ui.main.pid; ui.stop(ui.main); ui.main=None; ui.start(); ui.click('外观'); restored=bool(ui.find('减少会话切换动画').states&_CHECKED); need(restored and ui.main.pid!=first_pid,'Motion preference did not survive a new process'); result['reducedMotionAfterRestart']={'oldPid':first_pid,'newPid':ui.main.pid,'checked':restored}; ui.click('完成')
+        first_pid=ui.main.pid; ui.stop(ui.main); ui.main=None; ui.start(); ui.click('桌面菜单'); ui.click('外观'); restored=bool(ui.find('减少会话切换动画').states&_CHECKED); need(restored and ui.main.pid!=first_pid,'Motion preference did not survive a new process'); result['reducedMotionAfterRestart']={'oldPid':first_pid,'newPid':ui.main.pid,'checked':restored}; ui.click('完成')
         result['finalHost']=m.disk(host); need(result['finalHost']==baseline,'Restart or idle mutated DSH state')
 
 

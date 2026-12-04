@@ -159,13 +159,28 @@ QString label(QQuickWindow *window, const char *name)
 class AboutLocalizationTest final : public QObject
 {
     Q_OBJECT
-    static void openAbout(QQuickWindow *window)
+    static void openAbout(QQuickWindow *window, const QString &expectedName = {})
     {
-        auto *button = window->findChild<QQuickItem *>(QStringLiteral("aboutButton"));
-        QVERIFY(button && button->isVisible() && button->isEnabled());
-        button->forceActiveFocus(Qt::TabFocusReason);
-        QTRY_VERIFY(button->hasActiveFocus());
+        auto *opener = window->findChild<QQuickItem *>(QStringLiteral("desktopMenuButton"));
+        auto *menu = window->findChild<QObject *>(QStringLiteral("desktopMenu"));
+        QVERIFY(opener && opener->isVisible() && opener->isEnabled());
+        QVERIFY(menu && !menu->property("visible").toBool());
+        opener->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(opener->hasActiveFocus());
         QTest::keyClick(window, Qt::Key_Space);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        auto *item = menu->findChild<QQuickItem *>(QStringLiteral("aboutButton"));
+        QVERIFY(item && item->isVisible() && item->isEnabled());
+        auto *accessible = QAccessible::queryAccessibleInterface(item);
+        QVERIFY(accessible);
+        QCOMPARE(accessible->role(), QAccessible::MenuItem);
+        if (!expectedName.isEmpty())
+            QCOMPARE(accessible->text(QAccessible::Name), expectedName);
+        for (int remaining = menu->property("count").toInt(); !item->hasActiveFocus() && remaining > 0; --remaining)
+            QTest::keyClick(window, Qt::Key_Down);
+        QTRY_VERIFY(item->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_Space);
+        QTRY_VERIFY(!menu->property("visible").toBool());
         auto *dialog = window->findChild<QObject *>(QStringLiteral("aboutDialog"));
         QVERIFY(dialog);
         QTRY_VERIFY(dialog->property("opened").toBool());
@@ -226,13 +241,10 @@ private slots:
         QVERIFY(window);
         environment.activate(QStringLiteral("chat"));
         QTRY_VERIFY(window->isExposed());
-        auto *button = window->findChild<QQuickItem *>(QStringLiteral("aboutButton"));
-        QVERIFY(button);
-        auto *accessible = QAccessible::queryAccessibleInterface(button);
-        QVERIFY(accessible);
-        QCOMPARE(accessible->text(QAccessible::Name), chinese ? QStringLiteral("关于") : QStringLiteral("About"));
+        auto *opener = window->findChild<QQuickItem *>(QStringLiteral("desktopMenuButton"));
+        QVERIFY(opener);
         QCOMPARE(label(window, "connectionButton"), chinese ? QStringLiteral("连接 DSH") : QStringLiteral("Connect DSH"));
-        openAbout(window);
+        openAbout(window, chinese ? QStringLiteral("关于") : QStringLiteral("About"));
         auto *dialog = window->findChild<QObject *>(QStringLiteral("aboutDialog"));
         QVERIFY(dialog);
         QCOMPARE(dialog->property("title").toString(), chinese ? QStringLiteral("关于 GXDE AIOS") : QStringLiteral("About GXDE AIOS"));
@@ -259,10 +271,12 @@ private slots:
         QCOMPARE(close->property("text").toString(), chinese ? QStringLiteral("关闭") : QStringLiteral("Close"));
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!dialog->property("visible").toBool());
+        QTRY_VERIFY(opener->hasActiveFocus());
         openAbout(window);
         QTRY_VERIFY(close->hasActiveFocus());
         QTest::keyClick(window, Qt::Key_Return);
         QTRY_VERIFY(!dialog->property("visible").toBool());
+        QTRY_VERIFY(opener->hasActiveFocus());
     }
     void connectedMetadataAndInvalidation()
     {
@@ -326,6 +340,9 @@ private slots:
         auto *dialog = window->findChild<QObject *>(QStringLiteral("aboutDialog"));
         QVERIFY(dialog);
         QTRY_VERIFY(!dialog->property("visible").toBool());
+        auto *opener = window->findChild<QQuickItem *>(QStringLiteral("desktopMenuButton"));
+        QVERIFY(opener);
+        QTRY_VERIFY(opener->hasActiveFocus());
     }
 };
 

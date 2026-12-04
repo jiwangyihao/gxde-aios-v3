@@ -47,9 +47,13 @@ class SettingsWindow(Desktop):
         raise AssertionError(f'Could not tab to {names}; focused: {focused}')
 
     def press_opener(self):
-        _, opener = self.tab_to(('设置',), 48)
-        require(opener.role == 'push button' and opener.enabled, 'Settings opener must be a focused real button')
-        self.record['opener'] = snapshot(opener); self.record['keys'].append('Space@设置'); self.key('space')
+        _, opener = self.tab_to(('桌面菜单',), 48)
+        require(opener.role == 'push button' and opener.enabled, 'Desktop menu opener must be a focused real button')
+        self.record['opener'] = snapshot(opener); self.record['keys'].append('Space@桌面菜单'); self.key('space')
+        action = self.wait('focused Settings menu action', lambda: self.observe_focus(('设置',)), 4)
+        require(action.role == 'menu item' and action.enabled, 'Settings must be the focused real menu item')
+        self.record['menuAction'] = snapshot(action); self.record['keys'].append('Return@设置'); self.key('Return')
+        self.absent('设置')
 
     def page(self, index):
         def selected():
@@ -120,7 +124,7 @@ class SettingsWindow(Desktop):
             self.main = sp.Popen([self.app,'--chat'],cwd=self.work,env=self.env,stdout=log,stderr=log)
             try:
                 self.xid = self.window(self.main.pid, 'GXDE AIOS · 桌面工作台', 12, 28, round(740*scale), round(520*scale))
-                self.find('设置',action=True)
+                self.find('桌面菜单',action=True)
                 exe = Path('/proc')/str(self.main.pid)/'exe'; require(exe.resolve() == self.app, 'Unexpected window owner')
                 info = _run('xwininfo','-id',self.xid)
                 x,y,w,h = [int(re.search(r'^\s*'+k+r':\s*(-?\d+)',info,re.M)[1]) for k in ('Absolute upper-left X','Absolute upper-left Y','Width','Height')]
@@ -140,7 +144,7 @@ class SettingsWindow(Desktop):
                 self.nav('Right'); self.page(0); self.nav('Left'); self.page(5)
                 _,radio=self.tab_to(('直接连接',),3); require(radio.role=='radio button' and radio.states & _CHECKED, 'Direct route is not the checked, focused radio')
                 self.record['controls'].append(snapshot(radio)); self.nav('Escape'); self.absent(TABS[5]); self.absent('直接连接')
-                back=self.wait('focus returned to Settings',lambda:self.observe_focus(('设置',)),4)
+                back=self.wait('focus returned to Desktop menu',lambda:self.observe_focus(('桌面菜单',)),4)
                 require(back.role==self.record['opener']['role'], 'Escape did not restore the opener'); self.record['returnedTo']=snapshot(back)
                 self.find('连接 DSH',action=True); self.key('alt+F4'); self.record['exit']=self.main.wait(timeout=5); require(self.record['exit']==0,'Desktop exited abnormally')
             finally:

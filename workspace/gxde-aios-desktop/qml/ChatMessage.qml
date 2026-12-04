@@ -2,8 +2,9 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "ChatColors.js" as Colors
+import GxdeKit 1.0 as GX
 
-Frame {
+GX.Card {
     id: root
     required property var message
     required property var extensions
@@ -32,8 +33,8 @@ Frame {
     }
 
     background: Rectangle {
-        radius: 8
-        color: root.message.kind === "user" ? root.palette.alternateBase : root.palette.base
+        radius: GX.Theme.radiusL
+        color: root.message.kind === "user" ? GX.Theme.subtle(root.palette) : GX.Theme.raised(root.palette)
         border.width: root.message.kind === "error" ? 1 : 0
         border.color: Colors.errorInk(root.palette)
     }
@@ -43,7 +44,7 @@ Frame {
         spacing: 10
         RowLayout {
             Layout.fillWidth: true
-            Label {
+            GX.Label {
                 Layout.fillWidth: true
                 text: root.message.kind === "user" ? qsTr("你")
                       : root.message.kind === "tool" ? qsTr("工具 · %1").arg(root.message.toolName || "")
@@ -53,24 +54,24 @@ Frame {
                 font.bold: true
                 elide: Text.ElideRight
             }
-            BusyIndicator {
+            GX.BusyIndicator {
                 visible: !!root.message.streaming
                 running: visible
                 implicitWidth: 20
                 implicitHeight: 20
             }
-            Label {
+            GX.Label {
                 visible: (root.message.status || "").length > 0
                 text: root.message.status || ""
                 textFormat: Text.PlainText
                 opacity: 0.65
-                font.pixelSize: 11
+                font.pixelSize: GX.Theme.captionSize
             }
         }
         ColumnLayout {
             Layout.fillWidth: true
             visible: (root.message.thinking || "").length > 0 || root.message.kind === "thinking"
-            ToolButton {
+            GX.ToolButton {
                 objectName: "toggleReasoning"
                 text: root.reasoningExpanded ? qsTr("收起推理") : qsTr("展开推理")
                 onClicked: root.reasoningExpanded = !root.reasoningExpanded
@@ -102,7 +103,7 @@ Frame {
         ColumnLayout {
             Layout.fillWidth: true
             visible: root.message.kind === "tool"
-            ToolButton {
+            GX.ToolButton {
                 text: root.toolExpanded ? qsTr("收起工具输入与结果") : qsTr("查看工具输入与结果")
                 onClicked: root.toolExpanded = !root.toolExpanded
             }
@@ -111,8 +112,8 @@ Frame {
                 active: root.toolExpanded && root.message.kind === "tool"
                 visible: active
                 sourceComponent: ColumnLayout {
-                    Label { text: qsTr("输入"); font.bold: true }
-                    TextArea {
+                    GX.Label { text: qsTr("输入"); font.bold: true }
+                    GX.TextArea {
                         Layout.fillWidth: true
                         text: root.display(root.message.toolArguments)
                         textFormat: TextEdit.PlainText
@@ -123,8 +124,8 @@ Frame {
                         background: null
                         padding: 0
                     }
-                    Label { text: qsTr("结果"); font.bold: true }
-                    TextArea {
+                    GX.Label { text: qsTr("结果"); font.bold: true }
+                    GX.TextArea {
                         Layout.fillWidth: true
                         text: root.display(root.message.toolResult) || root.message.text || ""
                         textFormat: TextEdit.PlainText
@@ -140,11 +141,11 @@ Frame {
         }
         Repeater {
             model: root.message.attachments || []
-            delegate: Frame {
+            delegate: GX.Card {
                 required property var modelData
                 Layout.fillWidth: true
-                padding: 8
-                Label {
+                padding: GX.Theme.spaceM
+                GX.Label {
                     width: parent.width
                     text: qsTr("附件：%1%2").arg(modelData.name || qsTr("文件"))
                           .arg(modelData.mime ? " · " + modelData.mime : "")
@@ -155,29 +156,29 @@ Frame {
         }
         Flow {
             Layout.fillWidth: true
-            spacing: 4
-            ToolButton { text: qsTr("复制"); onClicked: root.copyText() }
-            ToolButton {
+            spacing: GX.Theme.spaceXS
+            GX.ToolButton { text: qsTr("复制"); onClicked: root.copyText() }
+            GX.ToolButton {
                 visible: !!root.message.canEdit
                 enabled: root.actionsEnabled
                 text: qsTr("编辑并分支")
                 Accessible.description: root.sessionId + " · " + root.message.messageId
                 onClicked: root.editRequested(root.message.messageId, root.message.text || "")
             }
-            ToolButton {
+            GX.ToolButton {
                 visible: root.message.kind === "user"
                 enabled: root.actionsEnabled
                 text: qsTr("版本历史")
                 Accessible.description: root.sessionId + " · " + root.message.messageId
                 onClicked: root.versionsRequested(root.message.messageId)
             }
-            ToolButton {
+            GX.ToolButton {
                 visible: !!root.message.canRetry
                 enabled: root.actionsEnabled
                 text: qsTr("重新生成")
                 onClicked: root.retryRequested(root.message.messageId)
             }
-            ToolButton {
+            GX.ToolButton {
                 enabled: root.actionsEnabled && root.message.seq >= 0 && !root.message.streaming
                 text: qsTr("从此处分支")
                 onClicked: root.forkRequested(root.message.seq)

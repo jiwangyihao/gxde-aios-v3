@@ -1,8 +1,9 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import GxdeKit 1.0 as GX
 
-Dialog {
+GX.Dialog {
     id: root
     required property var engine
     property string anchorSession: ""
@@ -70,13 +71,13 @@ Dialog {
         }
     }
     contentItem: ColumnLayout {
-        spacing: 8
-        Label {
+        spacing: GX.Theme.spaceM
+        GX.Label {
             Layout.fillWidth: true
             text: qsTr("仅列本桌面资料在当前主机观察到的编辑分支；正文从对应的主机会话读取。")
             wrapMode: Text.Wrap
         }
-        Label {
+        GX.Label {
             visible: root.family.length === 0
             text: qsTr("这条消息没有已确认的本机编辑记录。")
         }
@@ -86,9 +87,9 @@ Dialog {
             Layout.preferredHeight: root.parent ? Math.min(contentHeight, root.parent.height * 0.32) : 0
             clip: true
             model: root.family
-            spacing: 4
-            ScrollBar.vertical: ScrollBar {}
-            delegate: ItemDelegate {
+            spacing: GX.Theme.spaceXS
+            ScrollBar.vertical: GX.ScrollBar {}
+            delegate: GX.ItemDelegate {
                 id: row
                 required property var modelData
                 width: list.width - 12
@@ -101,14 +102,14 @@ Dialog {
                     cutSeq: modelData.cutSeq, depth: modelData.depth})
                 contentItem: ColumnLayout {
                     spacing: 2
-                    Label {
+                    GX.Label {
                         Layout.fillWidth: true
                         text: (row.modelData.depth ? qsTr("编辑版本") : qsTr("原版本")) + " · " + row.modelData.messageId
                               + (row.modelData.available ? "" : qsTr("（会话不可用）"))
                         textFormat: Text.PlainText
                         elide: Text.ElideMiddle
                     }
-                    Label {
+                    GX.Label {
                         Layout.fillWidth: true
                         text: row.modelData.depth ? qsTr("父消息：%1 · 分叉截点 #%2").arg(row.modelData.parentMessageId).arg(row.modelData.cutSeq)
                                                   : qsTr("会话：%1 · 消息 #%2").arg(row.modelData.sessionId).arg(row.modelData.seq)
@@ -120,26 +121,26 @@ Dialog {
                 onClicked: root.choose(modelData.sessionId, modelData.messageId)
             }
         }
-        Label {
+        GX.Label {
             visible: !!root.pendingMessage || !!root.problem
             Layout.fillWidth: true
             text: root.problem || qsTr("正在核对主机中的消息…")
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
         }
-        Label {
+        GX.Label {
             Layout.fillWidth: true
             visible: root.current
             text: qsTr("当前版本：") + root.shownMessage
             textFormat: Text.PlainText
             elide: Text.ElideMiddle
         }
-        ScrollView {
+        GX.ScrollView {
             Layout.fillWidth: true
             Layout.preferredHeight: root.parent ? Math.min(body.implicitHeight, root.parent.height * 0.22) : 0
             visible: root.current
             clip: true
-            TextArea {
+            GX.TextArea {
                 id: body
                 readOnly: true
                 selectByMouse: true
@@ -149,14 +150,14 @@ Dialog {
                 Accessible.name: text
             }
         }
-        Label {
+        GX.Label {
             Layout.fillWidth: true
             text: qsTr("不支持单独删除消息版本；不会删除会话或级联删除其他版本。")
             wrapMode: Text.Wrap
         }
     }
-    footer: DialogButtonBox {
-        Button { text: qsTr("删除此版本"); enabled: false }
-        Button { text: qsTr("返回会话"); onClicked: root.close() }
+    footer: GX.DialogButtonBox {
+        GX.Button { text: qsTr("删除此版本"); enabled: false }
+        GX.Button { text: qsTr("返回会话"); onClicked: root.close() }
     }
 }

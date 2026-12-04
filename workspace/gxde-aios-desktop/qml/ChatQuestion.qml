@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import GxdeKit 1.0 as GX
 
 ColumnLayout {
     id: root
@@ -11,7 +12,7 @@ ColumnLayout {
     readonly property var selected: value.selected || []
     readonly property bool answered: selected.length > 0 || (value.custom || "").trim().length > 0
     signal changed(var answer)
-    spacing: 8
+    spacing: GX.Theme.spaceM
 
     function choose(label) {
         let choices = []
@@ -28,7 +29,7 @@ ColumnLayout {
         changed({ selected: choices, custom: value.custom || "" })
     }
 
-    Label {
+    GX.Label {
         Layout.fillWidth: true
         visible: (root.question.header || "").length > 0
         text: root.question.header || ""
@@ -36,14 +37,14 @@ ColumnLayout {
         font.bold: true
         wrapMode: Text.Wrap
     }
-    Label {
+    GX.Label {
         Layout.fillWidth: true
         text: root.question.question || ""
         textFormat: Text.PlainText
         wrapMode: Text.Wrap
         font.bold: true
     }
-    Label {
+    GX.Label {
         Layout.fillWidth: true
         visible: (root.question.detail || "").length > 0
         text: root.question.detail || ""
@@ -51,10 +52,10 @@ ColumnLayout {
         wrapMode: Text.Wrap
         opacity: 0.75
     }
-    Label {
+    GX.Label {
         visible: root.options.length > 0
         text: root.question.multiSelect ? qsTr("可多选，也可补充文字") : qsTr("请选择一项，也可补充文字")
-        font.pixelSize: 12
+        font.pixelSize: GX.Theme.smallSize
         opacity: 0.7
     }
     Repeater {
@@ -64,12 +65,14 @@ ColumnLayout {
             required property var modelData
             Layout.fillWidth: true
             spacing: 2
-            CheckBox {
-                contentItem: Label {
+            GX.CheckBox {
+                id: multiChoice
+                contentItem: GX.Label {
                     text: option.modelData.label || ""
                     textFormat: Text.PlainText
                     wrapMode: Text.Wrap
-                    leftPadding: 28
+                    leftPadding: multiChoice.mirrored ? 0 : multiChoice.indicator.width + multiChoice.spacing
+                    rightPadding: multiChoice.mirrored ? multiChoice.indicator.width + multiChoice.spacing : 0
                     verticalAlignment: Text.AlignVCenter
                 }
                 Layout.fillWidth: true
@@ -79,12 +82,14 @@ ColumnLayout {
                 checked: root.selected.indexOf(text) >= 0
                 onClicked: root.choose(text)
             }
-            RadioButton {
-                contentItem: Label {
+            GX.RadioButton {
+                id: singleChoice
+                contentItem: GX.Label {
                     text: option.modelData.label || ""
                     textFormat: Text.PlainText
                     wrapMode: Text.Wrap
-                    leftPadding: 28
+                    leftPadding: singleChoice.mirrored ? 0 : singleChoice.indicator.width + singleChoice.spacing
+                    rightPadding: singleChoice.mirrored ? singleChoice.indicator.width + singleChoice.spacing : 0
                     verticalAlignment: Text.AlignVCenter
                 }
                 Layout.fillWidth: true
@@ -95,7 +100,7 @@ ColumnLayout {
                 checked: root.selected.indexOf(text) >= 0
                 onClicked: root.choose(text)
             }
-            Label {
+            GX.Label {
                 Layout.fillWidth: true
                 Layout.leftMargin: 30
                 visible: (option.modelData.description || "").length > 0
@@ -106,7 +111,7 @@ ColumnLayout {
             }
         }
     }
-    TextArea {
+    GX.TextArea {
         objectName: "questionCustomAnswer"
         Layout.fillWidth: true
         enabled: root.replyEnabled

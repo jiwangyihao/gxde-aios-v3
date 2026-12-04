@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import GxdeKit 1.0 as GX
 
 Item {
     id: root
@@ -11,7 +12,6 @@ Item {
     required property var trigger
     property int depth: 0
     implicitHeight: loader.item ? loader.item.implicitHeight : 0
-    SystemPalette { id: colors }
 
     function label(value, fallback) {
         return value === undefined || value === null ? (fallback === undefined ? "—" : fallback) : String(value)
@@ -47,7 +47,7 @@ Item {
     }
     Component {
         id: depthLimit
-        Label {
+        GX.Label {
             objectName: "kit-depth-limit"
             text: qsTr("Plugin content exceeds the maximum nesting depth")
             textFormat: Text.PlainText
@@ -56,16 +56,17 @@ Item {
     }
     Component {
         id: text
-        Label {
+        GX.Label {
+            id: nodeText
             text: root.label(root.node.text)
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
-            color: root.node.type === "unsupported" ? colors.mid : colors.text
+            color: root.node.type === "unsupported" ? GX.Theme.muted(palette) : GX.Theme.ink(palette)
             padding: root.node.type === "callout" ? 12 : 0
             background: Rectangle {
                 visible: root.node.type === "callout"
-                color: colors.alternateBase
-                radius: 4
+                color: GX.Theme.subtle(nodeText.palette)
+                radius: GX.Theme.radiusS
             }
         }
     }
@@ -73,7 +74,7 @@ Item {
         id: container
         GridLayout {
             columns: root.node.type === "row" ? Math.max(1, Math.min((root.node.children || []).length, Math.floor(width / 160))) : 1
-            columnSpacing: 12
+            columnSpacing: GX.Theme.spaceL
             rowSpacing: 10
             Repeater {
                 model: root.node.children || []
@@ -100,18 +101,18 @@ Item {
     Component {
         id: metric
         ColumnLayout {
-            spacing: 4
-            Label { Layout.fillWidth: true; text: root.label(root.node.label); textFormat: Text.PlainText; wrapMode: Text.Wrap }
-            Label { Layout.fillWidth: true; text: root.label(root.node.value); textFormat: Text.PlainText; wrapMode: Text.Wrap; font.pixelSize: 26; font.bold: true }
-            Label { Layout.fillWidth: true; visible: text.length > 0; text: root.label(root.node.caption, ""); textFormat: Text.PlainText; wrapMode: Text.Wrap }
+            spacing: GX.Theme.spaceXS
+            GX.Label { Layout.fillWidth: true; text: root.label(root.node.label); textFormat: Text.PlainText; wrapMode: Text.Wrap }
+            GX.Label { Layout.fillWidth: true; text: root.label(root.node.value); textFormat: Text.PlainText; wrapMode: Text.Wrap; font.pixelSize: 26; font.bold: true }
+            GX.Label { Layout.fillWidth: true; visible: text.length > 0; text: root.label(root.node.caption, ""); textFormat: Text.PlainText; wrapMode: Text.Wrap }
         }
     }
     Component {
         id: progress
         ColumnLayout {
-            Label { Layout.fillWidth: true; text: root.label(root.node.label, ""); textFormat: Text.PlainText; wrapMode: Text.Wrap; visible: text.length > 0 }
-            ProgressBar { Layout.fillWidth: true; from: 0; to: root.node.max || 100; value: root.node.value || 0 }
-            Label { Layout.fillWidth: true; text: root.label(root.node.caption, Math.round(100 * (root.node.value || 0) / (root.node.max || 100)) + "%"); textFormat: Text.PlainText; wrapMode: Text.Wrap }
+            GX.Label { Layout.fillWidth: true; text: root.label(root.node.label, ""); textFormat: Text.PlainText; wrapMode: Text.Wrap; visible: text.length > 0 }
+            GX.ProgressBar { Layout.fillWidth: true; from: 0; to: root.node.max || 100; value: root.node.value || 0 }
+            GX.Label { Layout.fillWidth: true; text: root.label(root.node.caption, Math.round(100 * (root.node.value || 0) / (root.node.max || 100)) + "%"); textFormat: Text.PlainText; wrapMode: Text.Wrap }
         }
     }
     Component {
@@ -119,7 +120,7 @@ Item {
         ColumnLayout {
             Repeater {
                 model: root.node.items || []
-                delegate: Button {
+                delegate: GX.Button {
                     id: actionButton
                     required property var modelData
                     Layout.fillWidth: true
@@ -140,18 +141,19 @@ Item {
     Component {
         id: confirmation
         Flow {
-            spacing: 8
+            spacing: GX.Theme.spaceM
             Repeater {
                 model: [true, false]
-                delegate: Button {
+                delegate: GX.Button {
                     id: confirmButton
                     required property bool modelData
+                    highlighted: modelData
                     objectName: "kit-confirm-" + modelData
                     width: parent.width < 300 ? parent.width : (parent.width - 8) / 2
                     height: Math.max(48, implicitHeight)
                     enabled: !!root.node.id && !root.waiting(root.node.id)
                     text: modelData ? root.node.confirmLabel : root.node.cancelLabel
-                    contentItem: Label { text: confirmButton.text; textFormat: Text.PlainText; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter }
+                    contentItem: GX.Label { text: confirmButton.text; color: confirmButton.enabled ? (confirmButton.highlighted ? GX.Theme.onAccent(confirmButton.palette) : GX.Theme.ink(confirmButton.palette)) : GX.Theme.muted(confirmButton.palette); textFormat: Text.PlainText; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter }
                     onClicked: root.trigger(root.node.id, {confirmed: modelData})
                 }
             }
@@ -164,18 +166,19 @@ Item {
             property var selection: Array.isArray(root.node.selected) ? root.node.selected.slice() : root.node.selected === undefined || root.node.selected === null ? [] : [root.node.selected]
             Repeater {
                 model: root.node.options || []
-                delegate: CheckBox {
+                delegate: GX.CheckBox {
                     id: choice
                     required property var modelData
                     Layout.fillWidth: true
                     text: root.label(modelData.label) + (modelData.description ? " — " + modelData.description : "")
                     enabled: !!root.node.id && !root.waiting(root.node.id)
                     checked: optionsGroup.selection.indexOf(modelData.value) !== -1
-                    contentItem: Label {
+                    contentItem: GX.Label {
                         text: choice.text
                         textFormat: Text.PlainText
                         wrapMode: Text.Wrap
-                        leftPadding: choice.indicator.width + choice.spacing
+                        leftPadding: choice.mirrored ? 0 : choice.indicator.width + choice.spacing
+                        rightPadding: choice.mirrored ? choice.indicator.width + choice.spacing : 0
                         verticalAlignment: Text.AlignVCenter
                     }
                     onClicked: {
@@ -191,7 +194,7 @@ Item {
                     }
                 }
             }
-            Label { visible: (root.node.options || []).length === 0; text: qsTr("No data") }
+            GX.Label { visible: (root.node.options || []).length === 0; text: qsTr("No data") }
         }
     }
     Component {
@@ -212,7 +215,7 @@ Item {
                     }
                     Accessible.name: root.label(root.node.alt, qsTr("Plugin image"))
                 }
-                Label {
+                GX.Label {
                     anchors.centerIn: parent
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
@@ -221,7 +224,7 @@ Item {
                     visible: picture.status !== Image.Ready
                 }
             }
-            Label { Layout.fillWidth: true; text: root.label(root.node.caption, ""); visible: text.length > 0; textFormat: Text.PlainText; wrapMode: Text.Wrap }
+            GX.Label { Layout.fillWidth: true; text: root.label(root.node.caption, ""); visible: text.length > 0; textFormat: Text.PlainText; wrapMode: Text.Wrap }
         }
     }
     Component {
@@ -232,11 +235,11 @@ Item {
                 delegate: RowLayout {
                     required property var modelData
                     Layout.fillWidth: true
-                    Label { Layout.fillWidth: true; Layout.preferredWidth: 1; text: root.label(modelData.label); textFormat: Text.PlainText; wrapMode: Text.Wrap }
-                    Label { Layout.fillWidth: true; Layout.preferredWidth: 1; text: root.label(modelData.value); textFormat: Text.PlainText; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignRight }
+                    GX.Label { Layout.fillWidth: true; Layout.preferredWidth: 1; text: root.label(modelData.label); textFormat: Text.PlainText; wrapMode: Text.Wrap }
+                    GX.Label { Layout.fillWidth: true; Layout.preferredWidth: 1; text: root.label(modelData.value); textFormat: Text.PlainText; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignRight }
                 }
             }
-            Label { visible: (root.node.items || []).length === 0; text: qsTr("No data") }
+            GX.Label { visible: (root.node.items || []).length === 0; text: qsTr("No data") }
         }
     }
     Component {
@@ -247,15 +250,15 @@ Item {
             contentHeight: cells.implicitHeight
             contentWidth: Math.max(width, (root.node.columns || []).length * 100)
             clip: true
-            ScrollBar.horizontal: ScrollBar {}
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.horizontal: GX.ScrollBar {}
+            ScrollBar.vertical: GX.ScrollBar {}
             GridLayout {
                 id: cells
                 width: tableFlick.contentWidth
                 columns: Math.max(1, (root.node.columns || []).length)
                 Repeater {
                     model: root.node.columns || []
-                    delegate: Label { required property var modelData; Layout.fillWidth: true; Layout.preferredWidth: 100; text: root.label(modelData); textFormat: Text.PlainText; wrapMode: Text.Wrap; font.bold: true; padding: 6 }
+                    delegate: GX.Label { required property var modelData; Layout.fillWidth: true; Layout.preferredWidth: 100; text: root.label(modelData); textFormat: Text.PlainText; wrapMode: Text.Wrap; font.bold: true; padding: GX.Theme.spaceS }
                 }
                 Repeater {
                     model: {
@@ -264,7 +267,7 @@ Item {
                         for (let i = 0; i < rows.length; ++i) flattened = flattened.concat(rows[i])
                         return flattened
                     }
-                    delegate: Label { required property var modelData; Layout.fillWidth: true; Layout.preferredWidth: 100; text: root.label(modelData); textFormat: Text.PlainText; wrapMode: Text.Wrap; padding: 6 }
+                    delegate: GX.Label { required property var modelData; Layout.fillWidth: true; Layout.preferredWidth: 100; text: root.label(modelData); textFormat: Text.PlainText; wrapMode: Text.Wrap; padding: GX.Theme.spaceS }
                 }
             }
         }
@@ -274,21 +277,21 @@ Item {
         ColumnLayout {
             Repeater {
                 model: root.node.items || []
-                delegate: ItemDelegate {
+                delegate: GX.ItemDelegate {
                     id: row
                     required property var modelData
                     Layout.fillWidth: true
                     enabled: !modelData.action || !root.waiting(modelData.action.id)
                     text: root.label(modelData.title, root.label(modelData.label))
                     contentItem: ColumnLayout {
-                        Label { Layout.fillWidth: true; text: row.text + (row.modelData.trailing ? "  ·  " + row.modelData.trailing : ""); textFormat: Text.PlainText; wrapMode: Text.Wrap; font.bold: !!row.modelData.action }
-                        Label { Layout.fillWidth: true; text: root.label(row.modelData.subtitle, root.label(row.modelData.detail, "")); textFormat: Text.PlainText; wrapMode: Text.Wrap; visible: text.length > 0 }
-                        Label { Layout.fillWidth: true; text: root.label(row.modelData.status, ""); textFormat: Text.PlainText; visible: text.length > 0 }
+                        GX.Label { Layout.fillWidth: true; text: row.text + (row.modelData.trailing ? "  ·  " + row.modelData.trailing : ""); textFormat: Text.PlainText; wrapMode: Text.Wrap; font.bold: !!row.modelData.action }
+                        GX.Label { Layout.fillWidth: true; text: root.label(row.modelData.subtitle, root.label(row.modelData.detail, "")); textFormat: Text.PlainText; wrapMode: Text.Wrap; visible: text.length > 0 }
+                        GX.Label { Layout.fillWidth: true; text: root.label(row.modelData.status, ""); textFormat: Text.PlainText; visible: text.length > 0 }
                     }
                     onClicked: root.invoke(modelData.action)
                 }
             }
-            Label { visible: (root.node.items || []).length === 0; text: qsTr("No data") }
+            GX.Label { visible: (root.node.items || []).length === 0; text: qsTr("No data") }
         }
     }
     Component {
@@ -296,12 +299,12 @@ Item {
         ColumnLayout {
             Repeater {
                 model: root.node.items || []
-                delegate: Frame {
+                delegate: GX.Card {
                     required property var modelData
                     Layout.fillWidth: true
                     ColumnLayout {
                         width: parent.width
-                        Label { Layout.fillWidth: true; text: root.label(modelData.title) + (modelData.badge ? " · " + modelData.badge : ""); textFormat: Text.PlainText; wrapMode: Text.Wrap; font.bold: true }
+                        GX.Label { Layout.fillWidth: true; text: root.label(modelData.title) + (modelData.badge ? " · " + modelData.badge : ""); textFormat: Text.PlainText; wrapMode: Text.Wrap; font.bold: true }
                         Loader {
                             id: comparisonRows
                             Layout.fillWidth: true
@@ -322,7 +325,7 @@ Item {
                     }
                 }
             }
-            Label { visible: (root.node.items || []).length === 0; text: qsTr("No data") }
+            GX.Label { visible: (root.node.items || []).length === 0; text: qsTr("No data") }
         }
     }
     Component {

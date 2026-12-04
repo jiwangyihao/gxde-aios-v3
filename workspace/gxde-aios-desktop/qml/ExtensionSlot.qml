@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import GxdeKit 1.0 as GX
 
 Item {
     id: root
@@ -31,10 +32,10 @@ Item {
     Flow {
         id: actions
         width: root.width
-        spacing: 6
+        spacing: GX.Theme.spaceS
         Repeater {
             model: root.entries
-            delegate: ToolButton {
+            delegate: GX.ToolButton {
                 id: actionButton
                 required property var modelData
                 objectName: "extension-" + root.slotName + "-" + modelData.id
@@ -50,17 +51,17 @@ Item {
                 Keys.onReturnPressed: event => { if (enabled && !event.isAutoRepeat) clicked() }
                 Keys.onEnterPressed: event => { if (enabled && !event.isAutoRepeat) clicked() }
                 width: Math.min(implicitWidth, root.width)
-                contentItem: Label {
+                contentItem: GX.Label {
                     text: actionButton.text
                     textFormat: Text.PlainText
                     wrapMode: Text.Wrap
                     horizontalAlignment: Text.AlignHCenter
                 }
-                ToolTip {
+                GX.ToolTip {
                     id: attribution
-                    visible: actionButton.hovered
+                    visible: actionButton.hovered || actionButton.visualFocus
                     text: qsTr("Plugin: %1\n%2").arg(actionButton.modelData.pluginTitle).arg(actionButton.modelData.reason || actionButton.modelData.pkg)
-                    contentItem: Label { text: attribution.text; textFormat: Text.PlainText; wrapMode: Text.Wrap }
+                    contentItem: GX.Label { text: attribution.text; textFormat: Text.PlainText; wrapMode: Text.Wrap }
                 }
                 onClicked: root.host.activateContribution(modelData.pkg, modelData.surface, modelData.id, root.sessionId, root.messageId)
             }

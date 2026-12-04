@@ -39,7 +39,7 @@ AFTER_SECONDS = .35
 
 def same_caption(actual, title):
     # Qt may append its display name to the native client or accessible window title.
-    return actual == title or actual in (title + ' — GXDE AIOS 桌面工作台', title + ' – GXDE AIOS 桌面工作台')
+    return actual == title or (title != MAIN and actual in (title + ' — ' + MAIN, title + ' – ' + MAIN))
 
 
 def save(path, value):
