@@ -200,7 +200,7 @@ GX.Pane {
                 }
                 GX.Label {
                     Layout.fillWidth: true
-                    text: "传送门"
+                    text: qsTr("传送门")
                     font.pixelSize: GX.Theme.titleSize
                     font.weight: Font.DemiBold
                     horizontalAlignment: Text.AlignHCenter
@@ -209,7 +209,7 @@ GX.Pane {
                 }
                 GX.Label {
                     Layout.fillWidth: true
-                    text: !grid.platform.available ? "窗口跃迁不可用"
+                    text: !grid.platform.available ? qsTr("暂时无法切换窗口")
                         : grid.platform.gridActive ? "保持拖拽\n移到目标窗口"
                         : grid.platform.gridRequiresDrag ? "拖到这里\n选择窗口跃迁" : "拖拽悬停或点击窗口"
                     textFormat: Text.PlainText
