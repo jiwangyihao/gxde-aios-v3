@@ -19,7 +19,7 @@ import tarfile
 import xml.etree.ElementTree as ET
 
 sys.dont_write_bytecode = True
-from dependencies import inspect_elf
+from dependencies import inspect_elf, require_gxtk7_depends
 
 APP = 'gxde-aios-desktop'
 ENTRIES = {'chat': ('gxde-aios-desktop.desktop', 'gxde-aios-desktop'),
@@ -196,6 +196,7 @@ def read_control(package):
     version = core[1].strip().split(':')[-1]
     if subprocess.run(['dpkg', '--compare-versions', version, 'ge', MIN_QT]).returncode != 0:
         raise ValueError('Depends permits Qt older than ' + MIN_QT)
+    require_gxtk7_depends(control['Depends'])
     return control
 
 

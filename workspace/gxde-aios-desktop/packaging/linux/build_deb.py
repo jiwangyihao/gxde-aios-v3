@@ -19,7 +19,7 @@ import tempfile
 import time
 
 sys.dont_write_bytecode = True
-from dependencies import analyze
+from dependencies import analyze, preflight_gxtk7
 from verify import APP, MIN_QT, digest, inspect_payload, verify_package
 
 SOURCE = Path(__file__).resolve().parents[2]
@@ -50,7 +50,7 @@ def cache_values(path):
     return values
 
 
-def validate_cache(build):
+def validate_cache(build, toolkit):
     cache = cache_values(build / 'CMakeCache.txt')
     if Path(cache.get('CMAKE_HOME_DIRECTORY', '')).resolve() != SOURCE:
         raise ValueError('build directory belongs to another source tree')
@@ -59,6 +59,8 @@ def validate_cache(build):
                        'CMAKE_INSTALL_LIBEXECDIR': 'libexec'}.items():
         if cache.get(key) != value:
             raise ValueError('Debian Desktop staging requires ' + key + '=' + value)
+    if cache.get('GXDE_GXTK7_QML_ROOT') != toolkit['qml_root']:
+        raise ValueError('build GXDE_GXTK7_QML_ROOT does not match the package-owned native module root')
     return cache
 
 
@@ -152,6 +154,7 @@ def build_package(args):
               'officialDistribution': False, 'installationPerformed': False,
               'applicationStarted': False, 'uploaded': False, 'commands': []}
     try:
+        toolkit = report['gxtk7Preflight'] = preflight_gxtk7()
         with tempfile.TemporaryDirectory(prefix='.stage-', dir=output) as temporary:
             work = Path(temporary); env = environment(work)
             def command(name, argv, extra=None):
@@ -169,8 +172,10 @@ def build_package(args):
                         '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_INSTALL_PREFIX=/usr',
                         '-DCMAKE_INSTALL_BINDIR=bin', '-DCMAKE_INSTALL_DATADIR=share',
                         '-DCMAKE_INSTALL_LIBEXECDIR=libexec', '-DBUILD_TESTING=OFF',
-                        '-DGXDE_BUILD_COMPUTER_USE=OFF', '-DCMAKE_AUTOGEN_PARALLEL=2'])
-            cache = validate_cache(build)
+                        '-DGXDE_BUILD_COMPUTER_USE=OFF', '-DCMAKE_AUTOGEN_PARALLEL=2',
+                        '-DGXDE_GXTK7_QML_ROOT=' + toolkit['qml_root'],
+                        '-DCMAKE_PREFIX_PATH=' + toolkit['bernese_prefix']])
+            cache = validate_cache(build, toolkit)
             report['managedRuntimeConfigured'] = bool(cache.get('GXDE_DSH_RUNTIME_DIR'))
             command('build', ['cmake', '--build', build, '--config', 'Release', '--target', APP, '--parallel', '2'])
             stage = work / 'payload'; stage.mkdir(mode=0o755); stage.chmod(0o755)

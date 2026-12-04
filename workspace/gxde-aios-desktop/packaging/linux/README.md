@@ -6,6 +6,18 @@
 
 在目标 Debian 系发行版的原生构建环境中，准备已有 Desktop 构建依赖、CMake、Ninja、`dpkg-dev`、`binutils`，以及该系统 Qt 的 `qtpaths6`、`qmlimportscanner`。Qt 必须为 6.10.0 或更新的 Qt 6；较旧的 stock Qt 不能满足要求。
 
+构建前还必须有同一原生架构的真实上游包：
+
+| 用途 | 实际 Debian 二进制包名 | 固定源码所需版本 |
+|---|---|---|
+| 正版 QML 模块 | `qml6-module-qtquick-controls-gxde` | `>= 0.1.4-4` |
+| Bernese 运行库 | `libgxde-bernese-qt6-0` | `>= 1.0.3-gxde6` |
+| Bernese CMake 配置／头文件 | `libgxde-bernese-qt6-dev` | 与运行库版本一致 |
+
+这些名称和版本来自固定 [GXTK7](https://github.com/GXDE-OS/GXTK7/tree/c69c9a0e4ac39a3521f990e241ef0cd4adf71623/debian) 与 [Bernese](https://github.com/GXDE-OS/gxde-bernese/tree/dd60c1188281a88333e26158e75cb26ce12d376a/debian) 的 `control`／`changelog`。GXTK7 的该条记录仍标为 `UNRELEASED`，不是软件源可用性承诺。Bernese 的 CMake API 版本 `0.1.1` 不是 Debian 包版本。`qtquick-controls-gxde`、`libgxde-bernese-qt6` 不作为这些实际包名的替代。
+
+缺包、未配置完成、架构或版本不符，会在 CMake 构建前失败。私有 SDK 的编译／安装记录不能冒充系统包归属；本入口不会安装依赖，也不会自动把私有前缀当作可发行的系统运行时。
+
 在 Desktop 源目录运行，构建目录位于源码外，输出目录必须不存在：
 
 ```sh
@@ -15,13 +27,15 @@ python3 -B packaging/linux/build_deb.py \
   --version 0.1.0+local1
 ```
 
-新构建使用 Release、`/usr` 安装前缀及最多两个编译任务。已有构建必须来自当前源码目录，并使用相同安装布局；若它已经配置受管 DSH payload，仅复用原有 CMake 安装规则。此入口不准备或下载 payload。
+新构建使用 Release、`/usr` 安装前缀及最多两个编译任务，并把包拥有的导入根传给 `GXDE_GXTK7_QML_ROOT`、把原生 Bernese 前缀传给 `CMAKE_PREFIX_PATH`。已有构建必须来自当前源码目录，使用相同安装布局和真实模块根；若它已经配置受管 DSH payload，仅复用原有 CMake 安装规则。此入口不准备或下载 payload。
 
 `--expect-system ubuntu:26.04` 可要求实际构建系统匹配该身份，不是跨发行版标签。默认维护者为明确的本地构建身份；只有获得授权才能通过 `--maintainer` 指定真实发行维护者。输出不是官方 GXDE 或发行版软件包。
 
 ## 依赖与验包
 
 ELF 架构来自实际文件头。本包 ELF 的依赖由 `dpkg-shlibdeps` 计算；系统 QML／插件通过原生导入扫描及 `dpkg-query` 文件归属确定所属包，并保留这些包声明的依赖，包括 X11 QPA 和 SVG 插件。实际目标及解析链中的符号链接均须有包归属；缺失、私有、越界、未知或歧义依赖会点名失败，不依赖文件别名猜测所属包。
+
+`QtQuick.Controls.Gxde` 必须是实际动态 QML 模块，其插件必须依赖上游 backing library，后者必须依赖实际 Bernese Qt 6 运行库。`qmldir`、类型信息、插件和 backing library 的归属及版本逐项核对，保存实际文件摘要；Bernese 是原生库，不伪造同名 QML 模块。保留上游真实使用的 Basic imports，但拒绝用本地 `GxdeKit` 冒充正版模块。
 
 `Depends` 保留 ELF 所需版本下限；动态 QML／插件依赖保守采用所检查系统中的包版本。`dpkg-checkbuilddeps` 只证明当前已安装包快照满足这些条件，不证明干净系统的软件源可用性、安装事务，或其他 Debian／Ubuntu／GXDE 版本兼容性。具体版本、包归属、命令及原始输出保存在 `package-report.json` 和 `dependency-audit/`。
 
@@ -31,7 +45,7 @@ ELF 架构来自实际文件头。本包 ELF 的依赖由 `dpkg-shlibdeps` 计�
 python3 -B packaging/linux/verify.py package.deb --output /path/to/new-extraction
 ```
 
-验包检查 control、架构、正式入口／图标、ELF 摘要和归档边界；拒绝维护脚本、特殊文件、重复成员及经链接父路径写入的成员。原有目录不会被替换。
+验包检查 control、架构、正式入口／图标、ELF 摘要和归档边界；除 Qt 下限外，必须声明上述两项上游运行包及足够版本，不能用可选替代包绕过。拒绝维护脚本、特殊文件、重复成员及经链接父路径写入的成员。原有目录不会被替换。
 
 ## 定向验证
 
