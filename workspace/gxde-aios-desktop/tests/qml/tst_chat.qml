@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtTest
-import "../../qml" as Chat
+import Gxde.Desktop 1.0 as Chat
 
 TestCase {
     id: testCase
@@ -742,6 +742,99 @@ TestCase {
         search.text = "修复"
         tryCompare(list, "count", 1)
         nav.toggleSelection("A")
+        compare(nav.selectedIds, ["B"])
+    }
+
+    function test_navigationTracksLiveFilterAndSortRoles() {
+        const f = orderFixture()
+        f.nav.toggleSelection("B")
+        f.nav.toggleSelection("X")
+        f.engine.sessions.setProperty(orderModelIndex(f, "D"), "manualRank", -1)
+        tryVerify(() => orderIds(f).join(",") === "D,A,B,C,X")
+        f.engine.sessions.setProperty(orderModelIndex(f, "C"), "workspaceId", "zz")
+        tryVerify(() => orderIds(f).join(",") === "D,A,B,X,C")
+
+        const search = findChild(f.nav, "sessionSearch")
+        search.text = " \ufeff\t\n\ufeff "
+        tryVerify(() => orderIds(f).join(",") === "D,A,B,X,C")
+        verify(f.nav.orderAllowed)
+        search.text = "\ufeff \t rÉSUMÉ \n \ufeff"
+        tryCompare(f.list, "count", 0)
+        f.engine.sessions.setProperty(orderModelIndex(f, "B"), "title", "Résumé du travail")
+        tryVerify(() => orderIds(f).join(",") === "B")
+        f.engine.sessions.setProperty(orderModelIndex(f, "X"), "cwd", "/work/RÉSUMÉ")
+        tryVerify(() => orderIds(f).join(",") === "B,X")
+        f.engine.sessions.setProperty(orderModelIndex(f, "B"), "title", "Autre titre")
+        tryVerify(() => orderIds(f).join(",") === "X")
+        f.engine.sessions.setProperty(orderModelIndex(f, "X"), "cwd", "/work/other")
+        tryCompare(f.list, "count", 0)
+
+        search.text = ""
+        f.engine.selectedWorkspaceId = "w"
+        tryVerify(() => orderIds(f).join(",") === "D,A,B")
+        f.engine.sessions.setProperty(orderModelIndex(f, "B"), "archived", true)
+        tryVerify(() => orderIds(f).join(",") === "D,A")
+        f.nav.showArchived = true
+        tryVerify(() => orderIds(f).join(",") === "D,A,B")
+        f.engine.sessions.setProperty(orderModelIndex(f, "B"), "archived", false)
+        f.nav.showArchived = false
+        tryVerify(() => orderIds(f).join(",") === "D,A,B")
+        f.engine.sessions.setProperty(orderModelIndex(f, "B"), "workspaceId", "z")
+        tryVerify(() => orderIds(f).join(",") === "D,A")
+        f.engine.selectedWorkspaceId = "z"
+        tryVerify(() => orderIds(f).join(",") === "X,B")
+        compare(f.engine.selectedSessionId, "B")
+        verify(orderItem(f, "B").highlighted)
+        compare(f.nav.selectedIds, ["B", "X"])
+    }
+
+    function test_navigationTracksLateRowsAndReplacementModels() {
+        const engine = createTemporaryObject(engineFactory, testCase)
+        const nav = createView(navigationFactory, {engine: engine, extensions: noExtensions})
+        verify(nav)
+        const list = findChild(nav, "sessionList")
+        const f = {engine: engine, nav: nav, list: list}
+        tryCompare(list, "count", 0)
+        const a = makeSession("A")
+        const b = makeSession("B")
+        b.title = "Beta"
+        addSession(engine, b, "w", false, 1)
+        addSession(engine, a, "w", false, 0)
+        tryVerify(() => orderIds(f).join(",") === "A,B")
+        engine.selectSession("B")
+        nav.toggleSelection("B")
+        engine.selectedWorkspaceId = "w"
+        findChild(nav, "sessionSearch").text = " beta "
+        tryVerify(() => orderIds(f).join(",") === "B")
+
+        const original = engine.sessions
+        const replacement = createTemporaryObject(engineFactory, testCase)
+        // Introduce the roles in a different order in the new ListModel.
+        replacement.sessions.append({cwd: "/work/BETA", manualRank: 4, archived: false,
+            workspaceId: "w", title: "Replacement", sessionId: "B", session: b,
+            running: false, unread: true, status: "idle", orderMovable: true})
+        addSession(replacement, a, "z", false, 0)
+        engine.sessions = replacement.sessions
+        tryVerify(() => orderIds(f).join(",") === "B" && orderItem(f, "B").title === "Replacement")
+        compare(orderItem(f, "B").unread, true)
+        original.setProperty(0, "archived", true)
+        compare(orderIds(f), ["B"])
+        replacement.sessions.clear()
+        tryCompare(list, "count", 0)
+        addSession(replacement, b, "w", false, 0)
+        tryVerify(() => orderIds(f).join(",") === "B")
+        // ChatEngine.sessions is always a QAbstractItemModel, including when empty.
+        const empty = createTemporaryObject(engineFactory, testCase)
+        engine.sessions = empty.sessions
+        tryCompare(list, "count", 0)
+        addSession(empty, a, "w", false, 0)
+        tryCompare(list, "count", 0)
+        addSession(empty, b, "w", false, 1)
+        tryVerify(() => orderIds(f).join(",") === "B")
+        engine.sessions = replacement.sessions
+        tryVerify(() => orderIds(f).join(",") === "B")
+        compare(engine.selectedSessionId, "B")
+        verify(orderItem(f, "B").highlighted)
         compare(nav.selectedIds, ["B"])
     }
 

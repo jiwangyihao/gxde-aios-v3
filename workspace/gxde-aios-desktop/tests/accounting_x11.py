@@ -103,7 +103,7 @@ def exercise(args, root):
             os.readlink('/proc/self/ns/pid')!=os.environ['GXDE_ACCOUNTING_OUTER_PID'] and
             os.readlink('/proc/1/ns/pid')==os.readlink('/proc/self/ns/pid') and
             {v['ifname'] for v in json.loads(sp.check_output(['ip','-j','link','show']))}=={'lo'}, 'Not an isolated desktop')
-    result={'status':'failed','scope':'Qt 6.10 XCB/software, isolated Xvfb/Openbox, stock DSH projections and balance bridge',
+    result={'status':'failed','scope':'Qt 6 XCB/software, isolated Xvfb/Openbox, stock DSH projections and balance bridge',
             'sessions':{},'wallet':{}}
     stage='start-host'
     try:

@@ -488,8 +488,9 @@ def process_identity(ui, args):
     require(command == [str(args.app), '--portal'], 'Process was not launched through the shipping --portal entry')
     qt = sorted({line.split()[-1] for line in (proc / 'maps').read_text().splitlines()
                  if '/libQt6Core.so.' in line})
-    require(len(qt) == 1 and re.search(r'libQt6Core\.so\.6\.10(?:\.|$)', qt[0]),
-            'The shipping process must actually load Qt 6.10')
+    version = re.search(r'/libQt6Core\.so\.(\d+)\.(\d+)\.(\d+)$', qt[0]) if len(qt) == 1 else None
+    require(version is not None and int(version[1]) == 6 and tuple(map(int, version.groups())) >= (6, 8, 2),
+            'The shipping process must actually load Qt 6.8.2 or newer Qt 6')
     return {'pid': ui.main.pid, 'image': str(args.app), 'requestedSha256': expected,
             'runningImageSha256': actual, 'sameExecutableInode': True, 'argv': command[1:],
             'qtCoreImage': qt[0], 'clipboardHelperSha256': digest(args.source)}

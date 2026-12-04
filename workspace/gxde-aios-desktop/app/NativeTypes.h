@@ -11,6 +11,9 @@
 #include "desk/PortalPlacement.h"
 #include "desk/TodoWindowPlacement.h"
 #include "remote/RemoteQrCode.h"
+#if QT_VERSION < QT_VERSION_CHECK(6, 10, 0)
+#include "engine/SessionFilterModel.h"
+#endif
 
 struct MimeDropRegistration {
     Q_GADGET
@@ -68,3 +71,10 @@ struct PairingQrRegistration {
     QML_FOREIGN(RemoteQrCode)
     QML_NAMED_ELEMENT(RemoteQrCode)
 };
+#if QT_VERSION < QT_VERSION_CHECK(6, 10, 0)
+struct SessionFilterRegistration {
+    Q_GADGET
+    QML_FOREIGN(SessionFilterModel)
+    QML_NAMED_ELEMENT(SessionFilterModel)
+};
+#endif

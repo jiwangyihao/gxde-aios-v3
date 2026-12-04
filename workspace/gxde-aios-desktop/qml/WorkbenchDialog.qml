@@ -7,6 +7,8 @@ GX.GXAbstractDialog {
     default property alias bodyData: body.data
     property alias standardButtons: buttons.standardButtons
     property real contentPadding: 16
+    // Hidden sibling dialogs must not compete for the active window's Cancel shortcut.
+    closeOnEscape: activeFocusItem !== null
     signal accepted()
     signal rejected()
 
@@ -47,6 +49,11 @@ GX.GXAbstractDialog {
         ColumnLayout {
             anchors.fill: parent
             spacing: 0
+            // Let the focused child handle Escape first (for example an open picker).
+            Keys.onEscapePressed: event => {
+                event.accepted = dialog.closeOnEscape && event.modifiers === Qt.NoModifier
+                if (event.accepted) dialog.reject()
+            }
             GX.Label {
                 Layout.fillWidth: true
                 Layout.margins: dialog.contentPadding

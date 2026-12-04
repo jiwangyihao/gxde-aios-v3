@@ -1,7 +1,9 @@
+#include "UiImports.h"
 #include "engine/ChatEngine.h"
 #include "input/AttachmentDrop.h"
 #include "net/DshTransport.h"
 
+#include <QAbstractItemModel>
 #include <QBuffer>
 #include <QDragEnterEvent>
 #include <QDragMoveEvent>
@@ -9,10 +11,12 @@
 #include <QFile>
 #include <QImage>
 #include <QJsonDocument>
+#include <QLocale>
 #include <QMimeData>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -62,7 +66,8 @@ struct Navigation {
             }
         )", {});
         extensions.reset(extensionComponent.create());
-        QQmlComponent component(&qml, QUrl::fromLocalFile(QFINDTESTDATA("../qml/ChatNavigation.qml")));
+        QQmlComponent component(&qml);
+        component.loadFromModule("Gxde.Desktop", "ChatNavigation");
         root.reset(component.createWithInitialProperties({
             {QStringLiteral("engine"), QVariant::fromValue(engine)},
             {QStringLiteral("extensions"), QVariant::fromValue(extensions.get())}}));
@@ -177,9 +182,55 @@ private:
         engine.selectSession(QStringLiteral("a"));
     }
 private slots:
-    void initTestCase()
+    void sessionSearchUsesDefaultLocale_data()
     {
-        qmlRegisterType<AttachmentDrop>("Gxde.Native", 1, 0, "AttachmentDrop");
+        QTest::addColumn<QString>("title");
+        QTest::addColumn<QString>("cwd");
+        QTest::addColumn<QString>("query");
+        QTest::addColumn<int>("matches");
+        QTest::newRow("title-dotless-query") << QStringLiteral("I") << QStringLiteral("/work") << QStringLiteral("ı") << 1;
+        QTest::newRow("title-uppercase-query") << QStringLiteral("ı") << QStringLiteral("/work") << QStringLiteral("I") << 1;
+        QTest::newRow("title-dotted-query") << QStringLiteral("I") << QStringLiteral("/work") << QStringLiteral("i") << 0;
+        QTest::newRow("cwd-dotless-query") << QStringLiteral("work") << QStringLiteral("/I") << QStringLiteral("ı") << 1;
+        QTest::newRow("cwd-uppercase-query") << QStringLiteral("work") << QStringLiteral("/ı") << QStringLiteral("I") << 1;
+        QTest::newRow("cwd-dotted-query") << QStringLiteral("work") << QStringLiteral("/I") << QStringLiteral("i") << 0;
+    }
+    void sessionSearchUsesDefaultLocale()
+    {
+        QFETCH(QString, title);
+        QFETCH(QString, cwd);
+        QFETCH(QString, query);
+        QFETCH(int, matches);
+        const QLocale previousLocale;
+        const auto restoreLocale = qScopeGuard([previousLocale] { QLocale::setDefault(previousLocale); });
+        QLocale::setDefault(QLocale(QStringLiteral("tr_TR")));
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQml
+            import QtQml.Models
+            import Gxde.Desktop
+            ChatSessionFilter {
+                id: root
+                required property string rowTitle
+                required property string rowCwd
+                model: ListModel { id: sessions }
+                Component.onCompleted: sessions.append({sessionId: "one", title: root.rowTitle,
+                    cwd: root.rowCwd, workspaceId: "work", archived: false, manualRank: 0})
+            }
+        )", {});
+        const std::unique_ptr<QObject> object(component.createWithInitialProperties({
+            {QStringLiteral("rowTitle"), title}, {QStringLiteral("rowCwd"), cwd}}));
+        QVERIFY2(object, qPrintable(component.errorString()));
+        auto *filtered = qobject_cast<QAbstractItemModel *>(object.get());
+        QVERIFY(filtered);
+        QCOMPARE(filtered->rowCount(), 1);
+        QVERIFY(filtered->setProperty("query", query));
+        QTRY_COMPARE(filtered->rowCount(), matches);
+        if (matches) {
+            const int idRole = filtered->roleNames().key(QByteArrayLiteral("sessionId"), -1);
+            QCOMPARE(filtered->index(0, 0).data(idRole).toString(), QStringLiteral("one"));
+        }
     }
     void encodedAndRawAlternativesKeepOneOriginal_data()
     {

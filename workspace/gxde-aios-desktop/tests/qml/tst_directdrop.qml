@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtTest
-import "../../qml" as Chat
+import Gxde.Desktop 1.0 as Chat
 
 TestCase {
     id: testCase

@@ -5,7 +5,7 @@ import Gxde.Native 1.0
 import QtQuick.Controls.Gxde 1.0 as GX
 import "ShellMetrics.js" as Metrics
 
-GX.Frame {
+DeskItemCard {
     id: tile
     required property var store
     required property var entry
@@ -39,7 +39,15 @@ GX.Frame {
     signal contextRequested(Item anchor)
     signal previewRequested()
 
-    ContextMenu.onRequested: tile.contextRequested(more)
+    onContextMenuRequested: tile.contextRequested(more)
+    // Menu keys bubble from every focusable control in the row.
+    Keys.onPressed: event => {
+        if ((event.key === Qt.Key_Menu && event.modifiers === Qt.NoModifier)
+                || (event.key === Qt.Key_F10 && event.modifiers === Qt.ShiftModifier)) {
+            tile.contextMenuRequested()
+            event.accepted = true
+        }
+    }
 
     objectName: "deskItem_" + entry.id
     implicitWidth: 320
@@ -94,12 +102,6 @@ GX.Frame {
                 Accessible.description: qsTr("方向键浏览，Alt+上、下移动已选项；菜单键或 Shift+F10 打开内容操作。")
                 onClicked: tile.selectionToggled()
                 Keys.onPressed: event => {
-                    if ((event.key === Qt.Key_F10 && event.modifiers === Qt.ShiftModifier)
-                            || (event.key === Qt.Key_Menu && event.modifiers === Qt.NoModifier)) {
-                        tile.contextRequested(more)
-                        event.accepted = true
-                        return
-                    }
                     if ((event.key !== Qt.Key_Up && event.key !== Qt.Key_Down)
                         || (event.modifiers !== Qt.NoModifier && event.modifiers !== Qt.AltModifier)) return
                     tile.rowStep(event.key === Qt.Key_Up ? -1 : 1, event.modifiers === Qt.AltModifier)

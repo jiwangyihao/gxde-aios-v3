@@ -6,6 +6,7 @@
 #include <QCryptographicHash>
 #include <QFile>
 #include <QImage>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QMimeData>
 #include <QTemporaryDir>
@@ -57,6 +58,52 @@ private slots:
         QCOMPARE(QJsonDocument::fromJson(request.body).object()["payload"].toObject()["args"].toObject(), QJsonObject({{"_request",QJsonObject{}}}));
         client.rpc("session/create", {}, this, cb); QTRY_COMPARE(settled, 2); QVERIFY(!error.isEmpty()); QVERIFY(result.isNull());
         client.logout(); QVERIFY(!client.authenticated()); QVERIFY(client.socketRequest("/api/remote.mux").url().isEmpty());
+    }
+    void jsonValues_data() {
+        QTest::addColumn<QByteArray>("body");
+        QTest::addColumn<QJsonValue>("expected");
+        QTest::newRow("object") << QByteArray("{\"value\":1}") << QJsonValue(QJsonObject{{"value", 1}});
+        QTest::newRow("array") << QByteArray("[false,null]") << QJsonValue(QJsonArray{false, QJsonValue()});
+        QTest::newRow("empty-array") << QByteArray("[]") << QJsonValue(QJsonArray{});
+        QTest::newRow("string") << QByteArray("\"\\u4f60\\u597d\"") << QJsonValue(QStringLiteral("你好"));
+        QTest::newRow("null") << QByteArray("null") << QJsonValue();
+        QTest::newRow("true") << QByteArray("true") << QJsonValue(true);
+        QTest::newRow("false") << QByteArray("false") << QJsonValue(false);
+        QTest::newRow("integer") << QByteArray("9007199254740993") << QJsonValue(qint64(9007199254740993LL));
+        QTest::newRow("fraction") << QByteArray("-1.25e2") << QJsonValue(-125.0);
+        QTest::newRow("whitespace") << QByteArray(" \t\r\nnull \t\n") << QJsonValue();
+        QTest::newRow("bom-scalar") << QByteArray("\xef\xbb\xbfnull") << QJsonValue();
+        QTest::newRow("bom-object") << QByteArray("\xef\xbb\xbf{}") << QJsonValue(QJsonObject{});
+        QTest::newRow("bom-array") << QByteArray("\xef\xbb\xbf[]") << QJsonValue(QJsonArray{});
+        for (const QByteArray &body : {QByteArray(), QByteArray(" \t\n"), QByteArray("null,true"),
+                 QByteArray("true false"), QByteArray("[1,]"), QByteArray("{\"value\":"),
+                 QByteArray("{} []"), QByteArray("[1]false"), QByteArray("01"), QByteArray("null garbage"),
+                 QByteArray("\vnull"), QByteArray("null\f"), QByteArray(" \xef\xbb\xbfnull"), QByteArray("\"\xff\"")})
+            QTest::addRow("invalid-%s", body.toHex().constData()) << body << QJsonValue(QJsonValue::Undefined);
+    }
+    void jsonValues() {
+        QFETCH(QByteArray, body);
+        QFETCH(QJsonValue, expected);
+        HttpPeer peer; QVERIFY(peer.listen(QHostAddress::LocalHost));
+        int status = 200;
+        peer.handler = [body, &status](const HttpMessage &request) -> HttpAnswer {
+            return request.target.startsWith("/?") ? HttpPeer::login() : HttpAnswer{status, body, {}};
+        };
+        DshTransport client;
+        client.login(peer.launch()); QTRY_VERIFY(client.authenticated());
+        for (const int responseStatus : {200, 400}) {
+            status = responseStatus;
+            QJsonValue result;
+            QString error;
+            bool settled = false;
+            client.json("GET", QUrl("/json-value"), {}, this, [&](QJsonValue value, QString failure) {
+                result = value; error = failure; settled = true;
+            });
+            QTRY_VERIFY(settled);
+            QCOMPARE(error.isEmpty(), status == 200 && !expected.isUndefined());
+            if (status == 400) QVERIFY(error.contains(QStringLiteral("400")));
+            QCOMPARE(result, expected);
+        }
     }
     void proxyMountSurvivesHttpAndWebSocketResolution() {
         HttpPeer peer; QVERIFY(peer.listen(QHostAddress::LocalHost));
