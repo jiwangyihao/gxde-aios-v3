@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { testNode } from './isolated-node.js';
 
-test('packaging preserves user directories and rejects installed path or dependency escapes', async () => {
+test('managed host guards preserve user data and enforce native Node, Mach-O and selected DSH dependencies', async () => {
   const home = await mkdtemp(join(tmpdir(), 'gxde-runtime-package-'));
   try {
     const output = await testNode(new URL('./package-host-checks.mjs', import.meta.url), home);
