@@ -457,6 +457,7 @@ void DeskStore::bindPortal(PortalStagingClient *client)
     m_portal = client;
     if (!client) return;
     connect(client, &PortalStagingClient::snapshotChanged, this, &DeskStore::projectSnapshot);
+    connect(client, &PortalStagingClient::removalReconciled, this, &DeskStore::removalReconciled);
     connect(client, &PortalStagingClient::operationFailed, this, [this](const QString &message) {
         if (!m_loadingOriginal.isEmpty()) {
             const auto id = std::exchange(m_loadingOriginal, {});
@@ -1164,7 +1165,9 @@ bool DeskStore::removeItems(const QStringList &ids)
     if (ids.isEmpty()) return false;
     for (const auto &id : ids)
         if (itemIndex(id) < 0) return fail(tr("选择的暂存内容已改变，未移除记录。"));
-    return m_portal->remove(ids);
+    return m_portal->remove(ids, [self = QPointer<DeskStore>(this), count = ids.size()](const QStringList &) {
+        if (self) emit self->notice(tr("已确认移除 %1 项暂存记录，磁盘上的原件未删除。").arg(count));
+    });
 }
 
 bool DeskStore::removeMissing()

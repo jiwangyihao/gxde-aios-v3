@@ -104,6 +104,7 @@ signals:
     void todoGeometryChanged();
     void operationFailed(const QString &message);
     void notice(const QString &message);
+    void removalReconciled(const QStringList &ids, const QString &message);
     void askRequested(const QString &text, const QVariantList &attachments);
     void openExternalRequested(const QUrl &url);
     void localOpenRequested(const QString &id, const QString &name, const QString &path);

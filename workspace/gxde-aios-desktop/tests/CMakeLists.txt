@@ -245,6 +245,13 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GXDE_DSH_RUNTIME_DIR)
         --app $<TARGET_FILE:gxde-aios-desktop> --source $<TARGET_FILE:portal_drag_source>
         --runtime "${GXDE_DSH_RUNTIME_DIR}" --artifacts "${draft_artifacts}")
     set_tests_properties(portal_draft_consumer_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 265)
+    set(remove_ack_artifacts "${CMAKE_BINARY_DIR}/artifacts/portal-remove-ack")
+    file(MAKE_DIRECTORY "${remove_ack_artifacts}")
+    add_test(NAME portal_remove_ack_x11 COMMAND bash
+        "${CMAKE_CURRENT_SOURCE_DIR}/portal_single_writer/run-isolated.sh" --remove-ack
+        --app $<TARGET_FILE:gxde-aios-desktop> --source $<TARGET_FILE:portal_drag_source>
+        --runtime "${GXDE_DSH_RUNTIME_DIR}" --artifacts "${remove_ack_artifacts}")
+    set_tests_properties(portal_remove_ack_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 325)
 endif()
 
 # Opt in with a built stock distribution that provides the Workspace native action.

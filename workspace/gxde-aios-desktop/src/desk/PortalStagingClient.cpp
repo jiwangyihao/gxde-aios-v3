@@ -32,6 +32,11 @@ bool PortalStagingClient::localHost() const {
     return m_transport.authenticated() && DshTransport::isLoopback(m_transport.origin());
 }
 
+QString PortalStagingClient::pendingRemovalMessage() const {
+    return tr("暂存服务未确认修改，请重新读取列表后核对。没有本地写入，也不会自动重试。所选 %1 项的移除结果待核对。")
+        .arg(m_removal->ids.size());
+}
+
 void PortalStagingClient::reset() {
     ++m_epoch;
     const bool unknown = m_request == Writing;
@@ -42,7 +47,8 @@ void PortalStagingClient::reset() {
     m_blobs.clear();
     emit snapshotChanged({});
     emit stateChanged();
-    if (unknown) emit operationFailed(tr("暂存服务连接已改变，上一次修改结果未确认。重连后请核对列表；不会重发或写入本地。"));
+    if (m_removal) emit operationFailed(pendingRemovalMessage());
+    else if (unknown) emit operationFailed(tr("暂存服务连接已改变，上一次修改结果未确认。重连后请核对列表；不会重发或写入本地。"));
 }
 
 void PortalStagingClient::failRequest(const QString &message) {
@@ -62,7 +68,8 @@ void PortalStagingClient::refresh() {
         if (epoch != m_epoch) return;
         QStringList ignored;
         if (!error.isEmpty() || !adopt(value.toObject(), {}, ignored))
-            failRequest(tr("暂存服务不可用或快照无效，暂存区只读；未使用本地后备。%1").arg(error));
+            failRequest(m_removal ? pendingRemovalMessage()
+                                  : tr("暂存服务不可用或快照无效，暂存区只读；未使用本地后备。%1").arg(error));
     });
 }
 
@@ -80,22 +87,29 @@ bool PortalStagingClient::reorder(const QStringList &ids) {
     return mutate({{"op", "reorder"}, {"itemIds", QJsonArray::fromStringList(ids)}});
 }
 bool PortalStagingClient::remove(const QStringList &ids, Done done) {
-    return mutate({{"op", "remove"}, {"itemIds", QJsonArray::fromStringList(ids)}}, std::move(done));
+    return mutate({{"op", "remove"}, {"itemIds", QJsonArray::fromStringList(ids)}}, std::move(done), ids);
 }
 bool PortalStagingClient::pin(const QString &id, bool pinned) {
     return mutate({{"op", "update"}, {"itemId", id}, {"patch", QJsonObject{{"pinned", pinned}}}});
 }
 
-bool PortalStagingClient::mutate(QJsonObject body, Done done) {
+bool PortalStagingClient::mutate(QJsonObject body, Done done, const QStringList &removing) {
     if (!writable()) return false;
     const auto epoch = m_epoch;
     body.insert("expectedRevision", m_revision);
     m_request = Writing;
     emit stateChanged();
     if (epoch != m_epoch) return false;
+    if (!removing.isEmpty()) m_removal = RemovalReview{m_transport.origin(), m_host, m_revision, removing};
     m_transport.json("POST", route, body, this, [this, epoch, body, done=std::move(done)](QJsonValue value, QString error) {
         if (epoch != m_epoch) return;
         const auto refusal = value.toObject();
+        if (m_removal && !error.isEmpty() && refusal.value("ok") == QJsonValue(false)
+            && refusal.value("code").toString().startsWith(QStringLiteral("portal/"))) {
+            m_removal.reset(); // A complete service refusal is not a lost acknowledgement.
+            failRequest(tr("暂存服务已拒绝本次移除，请重新读取暂存区并核对选择。"));
+            return;
+        }
         const auto limit = integer(refusal.value("maxItems"));
         if (!error.isEmpty() && refusal.value("ok").isBool() && !refusal.value("ok").toBool()
             && refusal.value("code") == QStringLiteral("portal/limit") && limit > 0) {
@@ -106,7 +120,8 @@ bool PortalStagingClient::mutate(QJsonObject body, Done done) {
         }
         QStringList added;
         if (!error.isEmpty() || !adopt(value.toObject(), body, added)) {
-            failRequest(tr("暂存服务未确认修改，请重新读取列表后核对。没有本地写入，也不会自动重试。%1").arg(error));
+            failRequest(m_removal ? pendingRemovalMessage()
+                                  : tr("暂存服务未确认修改，请重新读取列表后核对。没有本地写入，也不会自动重试。%1").arg(error));
             return;
         }
         if (done && epoch == m_epoch) done(added);
@@ -165,6 +180,22 @@ bool PortalStagingClient::adopt(const QJsonObject &reply, const QJsonObject &req
             if (index < 0 || rows.at(index).toObject().value("pinned") != request.value("patch").toObject().value("pinned")) return false;
         }
     }
+    QStringList reviewedIds;
+    QString reviewMessage;
+    if (request.isEmpty() && m_removal) {
+        if (m_removal->host == host && m_removal->origin == m_transport.origin()) {
+            if (revision < m_removal->revision) return false;
+            reviewedIds = std::move(m_removal->ids);
+            qsizetype remaining = 0;
+            for (const auto &id : reviewedIds) remaining += seen.contains(id);
+            reviewMessage = tr("已核对当前列表（修订 %1）：原选 %2 项中仍有 %3 项在列表内。未重发移除请求。")
+                .arg(revision).arg(reviewedIds.size()).arg(remaining);
+        } else {
+            reviewMessage = tr("当前列表来自其他暂存服务，不能核对上次移除；未重发请求。");
+        }
+    }
+    m_removal.reset(); // A valid removal receipt or a readback; neither schedules another write.
+    const auto epoch = m_epoch;
     m_host = host;
     m_revision = revision;
     m_blobs = std::move(blobs);
@@ -172,6 +203,7 @@ bool PortalStagingClient::adopt(const QJsonObject &reply, const QJsonObject &req
     m_request = Idle;
     emit snapshotChanged(rows);
     emit stateChanged();
+    if (!reviewMessage.isEmpty() && epoch == m_epoch) emit removalReconciled(reviewedIds, reviewMessage);
     return true;
 }
 

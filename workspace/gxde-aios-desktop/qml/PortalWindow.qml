@@ -256,6 +256,11 @@ ApplicationWindow {
                 if (stagingList.moveFocusId) Qt.callLater(stagingList.finishMove)
             }
         }
+        function onRemovalReconciled(ids, message) {
+            const reviewed = new Set(ids)
+            portal.selectedIds = portal.selectedIds.filter(id => !reviewed.has(id))
+            portal.showMessage(message)
+        }
         function onNotice(message) { portal.showMessage(message) }
         function onOperationFailed(message) { portal.showMessage(message) }
         function onAskRequested(text, attachments) { portal.askRequested(text, attachments) }
