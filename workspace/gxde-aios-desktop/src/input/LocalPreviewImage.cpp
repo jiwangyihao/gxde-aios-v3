@@ -36,7 +36,7 @@ void LocalPreviewImage::readLocal() {
     else if (mime == "image/jpeg") format = "jpeg";
     else if (mime == "image/gif") format = "gif";
     else if (mime == "image/webp") format = "webp";
-    else { m_details = tr("此类型不支持本地位图预览：%1。原件仍保留。").arg(mime); return; }
+    else { m_details = tr("无法预览 %1 格式的图片。").arg(mime); return; }
     constexpr qsizetype limit = 20 * 1024 * 1024;
     QByteArray bytes;
     if (a.contains("data")) bytes = a.value("data").toByteArray();

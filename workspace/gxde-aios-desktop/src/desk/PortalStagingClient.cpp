@@ -76,7 +76,8 @@ void PortalStagingClient::refresh() {
         QStringList ignored;
         if (!error.isEmpty() || !adopt(value.toObject(), {}, ignored))
             failRequest(m_removal ? pendingRemovalMessage()
-                                  : tr("暂存服务不可用或快照无效，暂存区只读；未使用本地后备。%1").arg(error));
+                                  : tr("暂存列表未能载入，当前只读。请检查本机暂存服务后刷新。%1")
+                                        .arg(error.isEmpty() ? error : u'\n' + error));
     });
 }
 

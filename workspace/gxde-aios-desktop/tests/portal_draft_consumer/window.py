@@ -242,7 +242,7 @@ class _Window(Portal):
         original.close()
         proof = {"control": node.name, "rect": node.rect, "screen": _receipt(path, self.artifacts),
                  "sourceRgba": pixels, "screenRgb": actual, "sampleCount": len(pixels),
-                 "maximumChannelError": max(errors), "notice": "仅在本机预览，不上传、不发送，也不执行模型处理。"}
+                 "maximumChannelError": max(errors), "notice": "在本机查看原始内容。"}
         self.click("关闭预览")
         self.absent("关闭预览")
         return proof

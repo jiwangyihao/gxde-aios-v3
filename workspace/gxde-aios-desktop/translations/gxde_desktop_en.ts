@@ -259,8 +259,8 @@
             <translation>No system tray; use the command line to open the workspace, Portal, or to-do window.</translation>
         </message>
         <message>
-            <source>目标会话已变化，未加入其他草稿；原件仍在暂存区。</source>
-            <translation>The target conversation changed. Nothing was added to another draft; originals remain in staging.</translation>
+            <source>目标会话已变更，草稿未添加。请从暂存区重新选择会话。</source>
+            <translation>The destination conversation changed. Nothing was added to the draft. Choose a conversation again from the staging area.</translation>
         </message>
         <message>
             <source>在系统浏览器中打开？</source>
@@ -401,16 +401,68 @@
             <translation>Local staging service</translation>
         </message>
         <message>
-            <source>填写文本或链接，再点“保存”放入暂存区。内容不会自动发送给模型。</source>
-            <translation>Enter text or a link, then select Save to add it to staging. Staging does not send it to a model.</translation>
+            <source>打开输入框，填写要暂存的文本或链接。</source>
+            <translation>Open the editor to enter text or a link for staging.</translation>
         </message>
         <message>
-            <source>无法确认接收结果时，原件会留在暂存区。请先到接收应用查看。</source>
-            <translation>If delivery cannot be confirmed, the original stays in staging. Check the receiving app first.</translation>
+            <source>拖出后请到接收应用查看；未确认接收的内容仍在暂存区。</source>
+            <translation>After dragging an item out, check the receiving app. Items with unconfirmed delivery stay in staging.</translation>
         </message>
         <message>
-            <source>输入文本或链接。点“保存”后，请等待本机暂存服务确认；内容不会自动发送给模型。</source>
-            <translation>Enter text or a link and select Save. Wait for the local staging service to confirm. This does not send the content to a model.</translation>
+            <source>输入要暂存的文本或链接。</source>
+            <translation>Enter text or a link to stage.</translation>
+        </message>
+        <message>
+            <source>暂存区只读</source>
+            <translation>Staging is read-only</translation>
+        </message>
+        <message>
+            <source>暂存服务处理中</source>
+            <translation>The staging service is busy</translation>
+        </message>
+        <message>
+            <source>清理未固定的失效引用</source>
+            <translation>Remove unavailable unpinned references</translation>
+        </message>
+        <message>
+            <source>本机操作</source>
+            <translation>Local action</translation>
+        </message>
+        <message>
+            <source>只移除暂存记录，不删除磁盘文件。</source>
+            <translation>Only the staging records will be removed. Files on disk will not be deleted.</translation>
+        </message>
+        <message>
+            <source>把内容放在这里</source>
+            <translation>Drop items here</translation>
+        </message>
+        <message>
+            <source>松开以暂存</source>
+            <translation>Release to stage</translation>
+        </message>
+        <message>
+            <source>拖入或粘贴文件、图片、文本</source>
+            <translation>Drag or paste files, images, or text</translation>
+        </message>
+        <message>
+            <source>拖到动作上松手</source>
+            <translation>Drop an item onto an action</translation>
+        </message>
+        <message>
+            <source>添加文本或链接</source>
+            <translation>Add text or a link</translation>
+        </message>
+        <message>
+            <source>保存</source>
+            <translation>Save</translation>
+        </message>
+        <message>
+            <source>取消</source>
+            <translation>Cancel</translation>
+        </message>
+        <message>
+            <source>待暂存文本</source>
+            <translation>Text to stage</translation>
         </message>
     </context>
     <context>
@@ -1036,6 +1088,26 @@ Select the destination conversation before restoring the text and images. You st
             <source>仅启动桌面集成，等待拖放或唤醒</source>
             <translation>Start desktop integration only, waiting for drag-and-drop or activation</translation>
         </message>
+        <message>
+            <source>DSH 响应超过大小限制</source>
+            <translation>The DSH response exceeded the size limit.</translation>
+        </message>
+        <message>
+            <source>DSH 返回 HTTP %1</source>
+            <translation>DSH returned HTTP %1</translation>
+        </message>
+        <message>
+            <source>无法连接 DSH（网络错误 %1）</source>
+            <translation>Could not connect to DSH (network error %1)</translation>
+        </message>
+        <message>
+            <source>DSH 响应中断（%1）</source>
+            <translation>The DSH response was interrupted (%1)</translation>
+        </message>
+        <message>
+            <source>DSH 返回了无效 JSON</source>
+            <translation>DSH returned invalid JSON</translation>
+        </message>
     </context>
     <context>
         <name>KeepalivePreferences</name>
@@ -1342,6 +1414,10 @@ Select the destination conversation before restoring the text and images. You st
             <source>本机引擎意外退出（代码 %1），请求未重发。如需继续，请手动启动引擎，核对会话记录后再重试。</source>
             <translation>The local engine exited unexpectedly (code %1). No requests were resent. To continue, start the engine manually and check the conversation history before retrying.</translation>
         </message>
+        <message>
+            <source>正在启动本机引擎…</source>
+            <translation>Starting the local engine…</translation>
+        </message>
     </context>
     <context>
         <name>DeskStore</name>
@@ -1405,6 +1481,50 @@ Select the destination conversation before restoring the text and images. You st
             <source>暂存服务已保存 %1 项原始内容</source>
             <translation>Items saved by the staging service: %1</translation>
         </message>
+        <message>
+            <source>暂存图片过大或无法解码。请检查图片后重新暂存。</source>
+            <translation>The staged image is too large or could not be decoded. Check the image before staging it again.</translation>
+        </message>
+        <message>
+            <source>本机临时目录不可用，暂时无法打开这份原件。</source>
+            <translation>The local temporary folder is unavailable. This original cannot be opened right now.</translation>
+        </message>
+        <message>
+            <source>找不到引用的文件或文件夹。请检查原路径。</source>
+            <translation>The linked file or folder cannot be found. Check its original location.</translation>
+        </message>
+        <message>
+            <source>暂存原件缺失。请刷新暂存区；仍找不到时，重新添加原件。</source>
+            <translation>The staged original is missing. Refresh the staging area. If it is still missing, add the original again.</translation>
+        </message>
+        <message>
+            <source>原件不可读取。请检查文件及其读取权限。</source>
+            <translation>The original cannot be read. Check the file and its read permissions.</translation>
+        </message>
+        <message>
+            <source>暂存原件的大小与记录不符。请核对源文件后重新暂存。</source>
+            <translation>The staged original has a different size than recorded. Check the source file before staging it again.</translation>
+        </message>
+        <message>
+            <source>暂存原件未通过完整性校验。请核对源文件后重新暂存。</source>
+            <translation>The staged original failed its integrity check. Check the source file before staging it again.</translation>
+        </message>
+        <message>
+            <source>接收结果待确认。请先到目标应用查看，再决定是否移除暂存项。</source>
+            <translation>Delivery is unconfirmed. Check the receiving app before deciding whether to remove the staged item.</translation>
+        </message>
+        <message>
+            <source>拖动已取消或目标未接收。可以从暂存区再拖一次。</source>
+            <translation>The drag was cancelled or the destination did not accept it. You can drag the item from staging again.</translation>
+        </message>
+        <message>
+            <source>已收到接收确认，但暂存项未移除：%1</source>
+            <translation>Delivery was confirmed, but the staged item was not removed: %1</translation>
+        </message>
+        <message>
+            <source>无法打开「%1」：%2</source>
+            <translation>Could not open “%1”: %2</translation>
+        </message>
     </context>
     <context>
         <name>PortalStagingClient</name>
@@ -1463,6 +1583,10 @@ Select the destination conversation before restoring the text and images. You st
         <message>
             <source>暂存区的修改结果尚未确认。请刷新列表，核对后再决定是否重试。%1</source>
             <translation>The change to staging is unconfirmed. Refresh the list and check it before deciding whether to retry.%1</translation>
+        </message>
+        <message>
+            <source>暂存列表未能载入，当前只读。请检查本机暂存服务后刷新。%1</source>
+            <translation>Could not load the staging list. It is read-only. Check the local staging service, then refresh.%1</translation>
         </message>
     </context>
     <context>
@@ -1566,6 +1690,10 @@ Select the destination conversation before restoring the text and images. You st
         <message>
             <source>当前模型路由账号的余额 / API Key 额度：DSH 会话费用不提供；不能用登录钱包或费用小计替代。</source>
             <translation>Balance / API key quota for the current model-route account: not provided by DSH conversation costs. The signed-in wallet and cost subtotals cannot be used instead.</translation>
+        </message>
+        <message>
+            <source>关闭</source>
+            <translation>Close</translation>
         </message>
     </context>
     <context>
@@ -2401,16 +2529,16 @@ You can keep editing your draft.</translation>
     <context>
         <name>KitSettings</name>
         <message>
-            <source>关闭</source>
-            <translation>Close</translation>
+            <source>不使用形象包</source>
+            <translation>Off</translation>
         </message>
         <message>
             <source>扩展</source>
             <translation>Extensions</translation>
         </message>
         <message>
-            <source>扩展默认关闭。你可以为当前连接逐个启用。启用扩展不会自动分享草稿、剪贴板内容或消息正文。</source>
-            <translation>Extensions are off by default. You can enable them individually for this connection. Enabling an extension does not share drafts, clipboard contents, or message text by itself.</translation>
+            <source>扩展默认关闭，可为当前连接逐个开启。是否分享草稿、剪贴板内容或消息正文，由你决定。</source>
+            <translation>Extensions are off by default. Enable them individually for this connection. You decide whether to share drafts, clipboard contents, or message text.</translation>
         </message>
         <message>
             <source>正在刷新…</source>
@@ -2465,8 +2593,8 @@ You can keep editing your draft.</translation>
             <translation>Mascot packs</translation>
         </message>
         <message>
-            <source>请选择有权使用的本地形象包。应用不附带第三方作品。浅色和深色图片需分别提供作者、HTTPS 来源、版权、修改说明，以及许可链接或本地许可文本。仅支持静态 PNG：单文件不超过 1 MiB，单边不超过 4096 像素，解码后不超过 16 MiB。每幅图保留独立署名；缺失或无效的图片不显示。</source>
-            <translation>Choose a local mascot pack you have permission to use. The app does not include third-party artwork. Each light and dark image needs its own author, HTTPS source, copyright notice, description of changes, and license link or local license text. Only static PNGs are supported: up to 1 MiB per file, 4096 pixels per side, and 16 MiB when decoded. Each image keeps its own attribution. Missing or invalid images are not shown.</translation>
+            <source>选择有权使用的本地形象包，选中后可查看作者和许可。</source>
+            <translation>Choose a local mascot pack you have permission to use. Select it to view the author and license.</translation>
         </message>
         <message>
             <source>形象包文件夹的完整路径</source>
@@ -2996,6 +3124,46 @@ Fingerprint: %3</translation>
         <message>
             <source>模型切换结果尚未确认，正在重新同步会话。草稿已保留，请在同步后核对模型，再手动发送。%1</source>
             <translation>The model change is unconfirmed. The conversation is syncing again. Your draft has been kept. Check the model after sync, then select Send when ready.%1</translation>
+        </message>
+    </context>
+    <context>
+        <name>AttachmentDrop</name>
+        <message>
+            <source>此处不能接收拖入的内容。请换一个目标。</source>
+            <translation>This destination cannot accept the drop. Choose another destination.</translation>
+        </message>
+        <message>
+            <source>目标已更改或无法接收内容。请重新选择目标。</source>
+            <translation>The destination changed or cannot accept the content. Choose the destination again.</translation>
+        </message>
+    </context>
+    <context>
+        <name>LocalPreviewImage</name>
+        <message>
+            <source>无法预览 %1 格式的图片。</source>
+            <translation>No preview is available for images of type %1.</translation>
+        </message>
+    </context>
+    <context>
+        <name>AttachmentPreviewDialog</name>
+        <message>
+            <source>在本机查看原始内容。</source>
+            <translation>Preview the original content on this device.</translation>
+        </message>
+    </context>
+    <context>
+        <name>DraftDestinationDialog</name>
+        <message>
+            <source>选择会话，将图文放入本机草稿，检查后再发送。</source>
+            <translation>Choose a conversation for the local draft. Review the text and images before sending.</translation>
+        </message>
+        <message>
+            <source>连接中断。请重新连接，再从暂存区选择会话。</source>
+            <translation>Disconnected. Reconnect, then choose a conversation from the staging area.</translation>
+        </message>
+        <message>
+            <source>还没有会话。请先新建会话，再回来添加图文。</source>
+            <translation>No conversations yet. Create one, then return here to add your text and images.</translation>
         </message>
     </context>
 </TS>

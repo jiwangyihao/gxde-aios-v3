@@ -263,7 +263,7 @@ Native.GXMainWindow {
         availableArea: root.workArea
         onTransferRequested: (session, text, items) => {
             if (!chat.composeFor(session, text, items))
-                root.notify(qsTr("目标会话已变化，未加入其他草稿；原件仍在暂存区。"))
+                root.notify(qsTr("目标会话已变更，草稿未添加。请从暂存区重新选择会话。"))
         }
     }
     Connections {

@@ -10,7 +10,7 @@ Item {
     required property var host
     implicitWidth: 560
     implicitHeight: contents.implicitHeight
-    readonly property var packs: [{id: "", name: qsTr("关闭")}].concat(host.mascotPacks)
+    readonly property var packs: [{id: "", name: qsTr("不使用形象包")}].concat(host.mascotPacks)
 
     ColumnLayout {
         id: contents
@@ -19,7 +19,7 @@ Item {
         GX.Label { Layout.fillWidth: true; text: qsTr("扩展"); font.pixelSize: Metrics.titleSize; font.bold: true; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading }
         GX.Label {
             Layout.fillWidth: true
-            text: qsTr("扩展默认关闭。你可以为当前连接逐个启用。启用扩展不会自动分享草稿、剪贴板内容或消息正文。")
+            text: qsTr("扩展默认关闭，可为当前连接逐个开启。是否分享草稿、剪贴板内容或消息正文，由你决定。")
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
         }
@@ -89,7 +89,7 @@ Item {
         GX.Label { Layout.topMargin: Metrics.spaceM; Layout.fillWidth: true; text: qsTr("形象包"); font.pixelSize: Metrics.titleSize; font.bold: true; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading }
         GX.Label {
             Layout.fillWidth: true
-            text: qsTr("请选择有权使用的本地形象包。应用不附带第三方作品。浅色和深色图片需分别提供作者、HTTPS 来源、版权、修改说明，以及许可链接或本地许可文本。仅支持静态 PNG：单文件不超过 1 MiB，单边不超过 4096 像素，解码后不超过 16 MiB。每幅图保留独立署名；缺失或无效的图片不显示。")
+            text: qsTr("选择有权使用的本地形象包，选中后可查看作者和许可。")
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
         }
@@ -117,6 +117,7 @@ Item {
                 required property int index
                 width: packChoice.width
                 text: modelData.name
+                Accessible.name: packOption.text
                 highlighted: packChoice.highlightedIndex === index
                 contentItem: GX.Label { text: packOption.text; color: packOption.selected ? GX.GxdePalette.highlightedText : GX.GxdePalette.text; textFormat: Text.PlainText; wrapMode: Text.Wrap }
             }

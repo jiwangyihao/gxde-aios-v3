@@ -1435,7 +1435,7 @@ void DeskTest::dragCompletion()
     if (outcome == DeskStore::DragDelivery::Unconfirmed || outcome == DeskStore::DragDelivery::NotDelivered) {
         QCOMPARE(notices.size(), 1);
         const auto message = notices.first().first().toString();
-        QVERIFY(message.contains(outcome == DeskStore::DragDelivery::Unconfirmed ? QStringLiteral("交付未确认") : QStringLiteral("取消或未被接收")));
+        QVERIFY(message.contains(outcome == DeskStore::DragDelivery::Unconfirmed ? QStringLiteral("先到目标应用查看") : QStringLiteral("从暂存区再拖一次")));
     }
     QCOMPARE(store.item(id).isEmpty(), consumed);
     PortalTestStore restored(directory.path());

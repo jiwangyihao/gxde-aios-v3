@@ -60,7 +60,7 @@ WorkbenchDialog {
             visible: text.length > 0; text: dialog.problem || image.details; textFormat: Text.PlainText
             Layout.fillWidth: true; wrapMode: Text.Wrap
         }
-        GX.Label { Layout.fillWidth: true; text: qsTr("仅在本机预览，不上传、不发送，也不执行模型处理。"); wrapMode: Text.Wrap }
+        GX.Label { Layout.fillWidth: true; text: qsTr("在本机查看原始内容。"); wrapMode: Text.Wrap }
         GX.Button { id: closeButton; objectName: "closeAttachmentPreview"; Layout.alignment: Qt.AlignRight; text: qsTr("关闭预览"); Accessible.name: text; onClicked: dialog.reject() }
     }
 }

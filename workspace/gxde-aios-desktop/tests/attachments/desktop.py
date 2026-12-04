@@ -452,7 +452,7 @@ class _Desktop:
         self.evidence.setdefault("notices", {})[key] = observed
 
     def local_notice(self):
-        self.notice("仅在本机预览，不上传、不发送，也不执行模型处理。", "preview")
+        self.notice("在本机查看原始内容。", "preview")
 
     def send(self):
         self.notice("目前仅保存在本机。点击发送，才会把原件（可能含元数据）和文字交给当前会话的模型。", "composer")
