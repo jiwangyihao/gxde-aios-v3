@@ -55,7 +55,7 @@ GX.Card {
             response.push(answer)
         }
         const accepted = session.answerQuestion(request.eventId, response)
-        error = accepted ? "" : qsTr("回答未提交，请检查连接或请求状态。")
+        error = accepted ? "" : qsTr("回答没有提交。请检查连接，再回到这张卡片。")
         return accepted
     }
 
@@ -127,8 +127,14 @@ GX.Card {
         }
         GX.Label {
             Layout.fillWidth: true
-            visible: !!root.request.continued
-            text: qsTr("原来的等待已结束。回答将作为新回合发送，不会改写之前的回合。")
+            objectName: "answerHint"
+            visible: root.request.kind === "question" && root.request.state === "pending"
+            text: root.request.sessionId !== root.session.sessionId ? qsTr("请回到这个问题所在的会话回答。")
+                : !root.session.ready ? qsTr("连接已断开。重新连接并同步后，再提交回答。")
+                : !root.replyEnabled ? qsTr("答题时间已到，不能再提交这次回答。")
+                : !root.allAnswered ? qsTr("还有问题未回答。请为每个问题选择选项或填写回答。")
+                : root.request.continued ? qsTr("回答尚未发送。提交后会开始新回合。")
+                : qsTr("回答已填好。点“提交回答”发送。")
             wrapMode: Text.Wrap
             opacity: 0.75
         }
@@ -185,8 +191,8 @@ GX.Card {
         }
         GX.Label {
             Layout.fillWidth: true
-            visible: !root.session.ready && root.request.state === "pending"
-            text: qsTr("连接恢复并同步后才能回复。不会自动提交你的选择。")
+            visible: root.request.kind === "approval" && !root.session.ready && root.request.state === "pending"
+            text: qsTr("连接已断开。重新连接并同步后，再决定是否允许。")
             wrapMode: Text.Wrap
         }
         GX.Label {
