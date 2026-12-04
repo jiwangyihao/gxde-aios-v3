@@ -25,29 +25,33 @@
   "coverage": {
     "by_module": {
       "workspace/gxde-aios-desktop": {
+        "cancelled": 0,
         "not_yet_passed": 5,
         "partial": 7,
         "passed": 45,
         "total": 57
       },
       "workspace/gxde-aios-platform": {
+        "cancelled": 0,
         "not_yet_passed": 1,
         "partial": 4,
         "passed": 5,
         "total": 10
       },
       "workspace/gxde-aios-plugins": {
-        "not_yet_passed": 24,
+        "cancelled": 1,
+        "not_yet_passed": 23,
         "partial": 10,
         "passed": 44,
         "total": 78
       }
     },
     "by_status": {
+      "cancelled": 1,
       "partial-evidence": 21,
       "passed": 94,
       "planned-unverified": 6,
-      "unverified": 24
+      "unverified": 23
     },
     "denominator": 145,
     "fraction": "94/145",
@@ -1496,7 +1500,7 @@
       "name": "可选浏览器子代理",
       "responsible_repo": "workspace/gxde-aios-plugins",
       "source_row": 168,
-      "status": "unverified"
+      "status": "cancelled"
     },
     {
       "architecture": {
