@@ -722,12 +722,12 @@ bool DeskStore::materialize(Entry &entry, const QByteArray &bytes)
         buffer.open(QIODevice::ReadOnly);
         QImageReader reader(&buffer);
         if (bytes.size() > maximumImageBytes || !reader.canRead() || !reader.size().isValid()) {
-            entry.payloadError = tr("服务图像原件超出限制或无法解码；记录保留，未改用源路径。");
+            entry.payloadError = tr("暂存图片过大或无法解码。请检查图片后重新暂存。");
             return fail(entry.payloadError);
         }
     }
     if (!m_views.isValid()) {
-        entry.payloadError = tr("无法建立临时原件视图；服务原件保留，未改用本地旧文件。");
+        entry.payloadError = tr("本机临时目录不可用，暂时无法打开这份原件。");
         return fail(entry.payloadError);
     }
     QString suffix = QMimeDatabase().mimeTypeForName(entry.mime).preferredSuffix();
@@ -866,19 +866,19 @@ QString DeskStore::availabilityError(const Entry &entry, bool verify) const
     const QString path = entryUrl(entry).toLocalFile();
     const QFileInfo info(path);
     if (!info.exists())
-        return entry.blob.isEmpty() ? QStringLiteral("暂时无法访问引用的源路径，未保存原件；暂存记录已保留。")
-                                    : QStringLiteral("已保存的原件缺失；暂存记录已保留。");
+        return entry.blob.isEmpty() ? tr("找不到引用的文件或文件夹。请检查原路径。")
+                                    : tr("暂存原件缺失。请刷新暂存区；仍找不到时，重新添加原件。");
     if (entry.localReference && (info.canonicalFilePath() != path
         || nativeParentIdentity(path, false) != entry.sourceParentIdentity))
         return tr("引用路径身份已改变，未使用该路径。");
     if (entry.kind == QStringLiteral("folder"))
         return info.isDir() && info.isReadable() ? QString() : QStringLiteral("文件夹不可读取。");
     if (!info.isFile() || !info.isReadable())
-        return QStringLiteral("原件不可读取；暂存记录已保留。");
+        return tr("原件不可读取。请检查文件及其读取权限。");
     if (entry.kind == QStringLiteral("image") && info.size() > maximumImageBytes)
         return QStringLiteral("图像限制为每张 20 MiB；未缩放或截断原件。");
     if (!entry.blob.isEmpty() && info.size() != entry.size)
-        return QStringLiteral("已保存的原件大小不符，可能已损坏；暂存记录已保留。");
+        return tr("暂存原件的大小与记录不符。请核对源文件后重新暂存。");
     const QDateTime modified = info.lastModified();
     const QDateTime changed = info.fileTime(QFileDevice::FileMetadataChangeTime);
     const auto checked = m_originalChecks.constFind(path);
@@ -893,7 +893,7 @@ QString DeskStore::availabilityError(const Entry &entry, bool verify) const
     QString error;
     const QString digest = fileDigest(file, entry.size, error);
     if (error.isEmpty() && digest != entry.blob.left(64))
-        error = QStringLiteral("已保存的原件校验失败，内容已损坏；未改用源路径，暂存记录已保留。");
+        error = tr("暂存原件未通过完整性校验。请核对源文件后重新暂存。");
     m_originalChecks.insert(path, {info.size(), modified, changed, error});
     return error;
 }
@@ -1275,18 +1275,18 @@ bool DeskStore::completeDrag(const QString &token, DragDelivery delivery)
     if (index < 0 || drag.reordered || delivery == DragDelivery::Internal)
         return false;
     if (delivery == DragDelivery::Unconfirmed) {
-        emit notice(tr("交付未确认，暂存原件已保留。请在目标应用核对后再手动移除。"));
+        emit notice(tr("接收结果待确认。请先到目标应用查看，再决定是否移除暂存项。"));
         return false;
     }
     if (delivery == DragDelivery::NotDelivered) {
-        emit notice(tr("拖动已取消或未被接收，暂存原件已保留。"));
+        emit notice(tr("拖动已取消或目标未接收。可以从暂存区再拖一次。"));
         return false;
     }
     if (delivery != DragDelivery::ConfirmedExternal || drag.protectedItem || m_entries.at(index).pinned)
         return false;
     const QString error = availabilityError(m_entries.at(index), true);
     if (!error.isEmpty()) {
-        fail(QStringLiteral("原件交付未完成，暂存记录已保留：%1").arg(error));
+        fail(tr("已收到接收确认，但暂存项未移除：%1").arg(error));
         emit itemsChanged();
         return false;
     }
@@ -1633,7 +1633,7 @@ bool DeskStore::openConfirmedLocalItem(const QString &id)
     if (!error.isEmpty()) return fail(tr("无法打开「%1」：%2").arg(entry.name, error));
     const auto mime = entry.kind == QStringLiteral("folder") ? QStringLiteral("inode/directory") : entry.mime;
     const auto status = gxde::platform::openLocalFile(target, mime);
-    if (!status) return fail(tr("无法打开「%1」：%2 暂存原件已保留。").arg(entry.name, status.message));
+    if (!status) return fail(tr("无法打开「%1」：%2").arg(entry.name, status.message));
     clearError();
     emit notice(tr("已向系统提交打开请求：%1").arg(entry.name));
     return true;

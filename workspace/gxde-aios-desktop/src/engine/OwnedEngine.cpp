@@ -377,7 +377,7 @@ void OwnedEngine::launch()
             fail(tr("本机引擎的私有进程通道失败，已取消连接；未转发子进程输出。"));
         }
     });
-    m_status = tr("正在启动本机引擎（仅回环地址、临时端口；不自动打开网页界面）…");
+    m_status = tr("正在启动本机引擎…");
     m_startup.start(StartupTimeout);
     process->start(QIODevice::ReadOnly);
     if (m_process == process) emit changed();

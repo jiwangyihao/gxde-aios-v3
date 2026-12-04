@@ -8,4 +8,11 @@
             <translation>Licence</translation>
         </message>
     </context>
+    <context>
+        <name>KitSettings</name>
+        <message>
+            <source>选择有权使用的本地形象包，选中后可查看作者和许可。</source>
+            <translation>Choose a local mascot pack you have permission to use. Select it to view the author and licence.</translation>
+        </message>
+    </context>
 </TS>

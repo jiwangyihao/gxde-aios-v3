@@ -333,8 +333,8 @@ def exercise(args, root, isolation):
                     return next((node.text or node.name for node in ui.nodes()
                                  if (node.text or node.name).startswith('无法打开「' + name + '」：')), None)
                 status = ui.wait('visible missing-association reason for ' + name, failure, 6)
-                require('没有可用的关联应用' in status and rows[name]['mime'] in status
-                        and status.endswith(' 暂存原件已保留。'), 'Failure did not identify a genuine missing MIME association')
+                require('没有可用的关联应用' in status and rows[name]['mime'] in status,
+                        'Failure did not identify a genuine missing MIME association')
             evidence['uiStatus'] = status
             evidence['statusScreen'] = ui.capture(key + '-status')
             visible = [node.text or node.name for node in ui.nodes()]

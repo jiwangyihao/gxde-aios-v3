@@ -101,7 +101,7 @@ void AttachmentDrop::dragLeaveEvent(QDragLeaveEvent *e) {
 void AttachmentDrop::dropEvent(QDropEvent *e) {
     if (!filter(e, QStringLiteral("drop"))) {
         ignoreDrop(e);
-        emit rejected(tr("此位置或会话无法接收投递；原件仍在来源，未创建会话或发送消息。"));
+        emit rejected(tr("此处不能接收拖入的内容。请换一个目标。"));
     } else if (take(e->mimeData())) {
         acceptCopy(e);
     } else {
@@ -126,7 +126,7 @@ bool AttachmentDrop::take(const QMimeData *data) {
             // A handler may reject with this operation's precise reason. False
             // (and invalid return types) keep the default rejection for other targets.
             const QString reason = result.isString() ? result.toString() : QString();
-            emit rejected(reason.isEmpty() ? tr("目标已改变或无法接收投递；原件仍在来源，未发送消息。") : reason);
+            emit rejected(reason.isEmpty() ? tr("目标已更改或无法接收内容。请重新选择目标。") : reason);
             return false;
         }
         return true;
