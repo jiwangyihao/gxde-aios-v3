@@ -67,7 +67,7 @@ public:
     Q_INVOKABLE QVariantList entriesForSlot(const QString &slot, const QString &sessionId = {}, const QString &messageId = {}) const;
     Q_INVOKABLE void activateContribution(const QString &package, const QString &surface, const QString &id,
                                          const QString &sessionId = {}, const QString &messageId = {});
-    Q_INVOKABLE void invokePanel(const QString &action, const QVariantMap &args);
+    Q_INVOKABLE void invokePanel(const QString &viewToken, const QString &action, const QVariantMap &args);
     Q_INVOKABLE bool actionBusy(const QString &package, const QString &id, const QString &action = {}) const;
     Q_INVOKABLE void closePanel();
     Q_INVOKABLE void refreshPanel();
@@ -116,7 +116,9 @@ private:
     bool enabled(const QString &package) const;
     void openPanel(const QString &package, const QString &id, const QString &sessionId, const QString &messageId);
     void requestPanel();
-    void retirePanelActions();
+    bool retirePanelGeneration();
+    void invalidatePanel(const QString &reason = {});
+    QString panelSubscriptionKey() const;
     void invoke(const Invocation &invocation, const QJsonObject &args = {});
     void applyEffects(const Invocation &invocation, const QJsonArray &effects, bool deferred = false, bool staticAction = false);
     void updatePanelRendering();
@@ -146,9 +148,9 @@ private:
     QElapsedTimer m_clock;
     qint64 m_lastFrame = 0;
     qsizetype m_imageBytes = 0;
-    quint64 m_epoch = 0, m_panelGeneration = 0, m_catalogGeneration = 0;
-    int m_revision = 0, m_serial = 0, m_backoff = 0;
-    bool m_loading = false, m_panelVisible = false, m_panelLoading = false, m_streamReady = false;
+    quint64 m_epoch = 0, m_panelGeneration = 0, m_catalogGeneration = 0, m_serial = 0;
+    int m_revision = 0, m_backoff = 0;
+    bool m_loading = false, m_panelVisible = false, m_panelLoading = false, m_streamReady = false, m_streamInterrupted = false;
     QString m_error, m_connection;
     QJsonObject m_panel;
     QVariantMap m_rendered;

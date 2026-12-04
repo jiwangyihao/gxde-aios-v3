@@ -1,6 +1,7 @@
-// Official-host witness only: no HTTP client, replacement plugin, or synthetic UI/effect.
+// Stock-host witness: only owner lifecycle operations and private transport faults; never invoke a panel handler.
 import assert from 'node:assert/strict';
 import { channel } from 'node:diagnostics_channel';
+import { createHash } from 'node:crypto';
 import { appendFileSync, closeSync, existsSync, lstatSync, mkdirSync, openSync,
   readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -26,6 +27,7 @@ const counters = {
   originalActionCount: 0, successfulActionResponses: 0, pinTransitions: 0,
   controlPinTransitions: 0, authenticatedRequests: 0, unauthenticatedRequests: 0,
   otherRequests: 0, pendingPluginRequests: 0, modelRequests: 0, userMessages: 0,
+  withheldActionResponses: 0,
 };
 let host, input, offRequests, lifecycle, readyPath, registry, selectedId, controlId;
 let stage = 'arguments', stopReason, sequence = 0, shutdownReturned = false;
@@ -148,6 +150,15 @@ function boundedBody(limit) {
 function observeHttp(port, connection, manifest, record) {
   const incoming = channel('http.server.request.start');
   let serial = 0, lastPins = authority();
+  const sockets = new Set();
+  let disconnected = false, rejectedConnections = 0, loseNextReply = false, heldReply;
+  const accepted = channel('net.server.socket');
+  const observeSocket = ({ socket }) => {
+    if (socket.localPort !== port) return;
+    if (disconnected) { rejectedConnections++; socket.destroy(); return; }
+    sockets.add(socket);
+    socket.once('close', () => sockets.delete(socket));
+  };
   const observe = ({ request: req, response: res }) => {
     if (req.socket.localPort !== port) return;
     const url = new URL(req.url, 'http://127.0.0.1');
@@ -176,6 +187,8 @@ function observeHttp(port, connection, manifest, record) {
       || (req.method === 'POST' && kind === 'invoke');
     const responseBody = capture ? boundedBody(256 * 1024) : null;
     let originalAction = false, requestCaptureError;
+    let withhold = false;
+    const writtenBefore = req.socket.bytesWritten;
     let restoreRequest = () => {};
     if (req.method === 'POST' && kind === 'invoke') {
       const body = boundedBody(64 * 1024);
@@ -202,6 +215,12 @@ function observeHttp(port, connection, manifest, record) {
                 ? Object.keys(value.scope).length : 0;
               originalAction = authentication === 'authenticated';
               if (originalAction) counters.originalActionCount++;
+              if (originalAction && loseNextReply) {
+                assert.equal(entry.sessionId, 'selected'); assert.equal(value.action, 'pin-session');
+                assert.ok(empty); assert.equal(entry.invokeScopeFieldCount, 1);
+                loseNextReply = false;
+                withhold = true;
+              }
             } else entry.invoke = null;
           } catch {
             requestCaptureError = 'Request was not bounded JSON';
@@ -213,14 +232,33 @@ function observeHttp(port, connection, manifest, record) {
       req.emit = tappedEmit;
     }
     if (capture) {
-      const write = res.write, end = res.end;
+      const write = res.write, end = res.end, flushHeaders = res.flushHeaders;
+      res.flushHeaders = function () {
+        if (!withhold) return flushHeaders.call(this);
+      };
       res.write = function (chunk, encoding, callback) {
         responseBody.take(chunk, encoding);
-        return write.call(this, chunk, encoding, callback);
+        if (!withhold) return write.call(this, chunk, encoding, callback);
+        const done = typeof encoding === 'function' ? encoding : callback;
+        if (done) queueMicrotask(done);
+        return true;
       };
       res.end = function (chunk, encoding, callback) {
         responseBody.take(chunk, encoding);
-        return end.call(this, chunk, encoding, callback);
+        if (!withhold) return end.call(this, chunk, encoding, callback);
+        // The real route has already executed. Suppress delivery, not admission,
+        // execution or the response it authored. Do not emit a synthetic finish.
+        assert.equal(res.statusCode, 200);
+        assert.equal(req.socket.bytesWritten, writtenBefore, 'No response byte may escape the private gate');
+        const after = authority();
+        assert.ok(after.selectedPinned && !after.controlPinned);
+        assert.ok(!entry.authorityBefore.selectedPinned && !entry.authorityBefore.controlPinned);
+        counters.withheldActionResponses++;
+        const reply = complete('withheld');
+        assert.ok(!reply.captureError && !reply.requestCaptureError);
+        assert.deepEqual(reply.response.effects, [{ type: 'refresh', id: panelId }]);
+        heldReply = { request: req, response: res, entry, writtenBefore, transmittedBytes: 0 };
+        return this;
       };
     }
     let completed = false;
@@ -238,7 +276,7 @@ function observeHttp(port, connection, manifest, record) {
         ...(responseBody ? { bytes: responseBody.bytes } : {}),
         ...(kind === 'invoke' ? { authorityAfter: after } : {}) };
       if (requestCaptureError) reply.requestCaptureError = requestCaptureError;
-      if (capture && phase === 'response' && res.statusCode === 200) {
+      if (capture && ['response', 'withheld'].includes(phase) && res.statusCode === 200) {
         try {
           const body = responseBody.json(res.getHeader('content-encoding'));
           if (kind === 'panel-view') {
@@ -281,12 +319,50 @@ function observeHttp(port, connection, manifest, record) {
         }
       }
       record({ ...reply, counters: { ...counters } });
+      return reply;
     };
     res.once('finish', () => complete('response'));
     res.once('close', () => { if (!res.writableFinished) complete('aborted'); });
   };
   incoming.subscribe(observe);
-  return () => incoming.unsubscribe(observe);
+  accepted.subscribe(observeSocket);
+  return {
+    close() {
+      incoming.unsubscribe(observe);
+      accepted.unsubscribe(observeSocket);
+      heldReply?.response.destroy();
+    },
+    disconnect() {
+      assert.ok(!disconnected && !heldReply, 'No other transport fault may overlap');
+      const live = [...sockets].filter(socket => !socket.destroyed);
+      assert.ok(live.length > 0, 'Live native sockets required');
+      const peers = live.map(socket => ({ peerAddress: socket.remoteAddress,
+        peerPort: socket.remotePort, localPort: socket.localPort }));
+      disconnected = true;
+      for (const socket of live) socket.destroy();
+      return { operation: 'private-loopback-socket-drop', closedSockets: live.length,
+        sockets: peers, hostStillRunning: true };
+    },
+    reconnect() {
+      assert.ok(disconnected);
+      disconnected = false;
+      return { operation: 'remove-private-socket-drop', rejectedConnections, hostStillRunning: true };
+    },
+    armLostReply() {
+      assert.ok(!disconnected && !loseNextReply && !heldReply && !authority().selectedPinned);
+      loseNextReply = true;
+      return { operation: 'withhold-next-original-pin-response-after-real-execution' };
+    },
+    async dropReply() {
+      assert.ok(heldReply, 'The original route must finish before its reply is dropped');
+      const { request, response, entry, writtenBefore, transmittedBytes } = heldReply;
+      assert.equal(request.socket.bytesWritten, writtenBefore);
+      await new Promise(resolve => { response.once('close', resolve); response.destroy(); });
+      record({ ...entry, phase: 'reply-dropped', transmittedBytes, authorityAfter: authority(), counters: { ...counters } });
+      heldReply = undefined;
+      return { operation: 'drop-withheld-original-response', requestId: entry.requestId, transmittedBytes };
+    },
+  };
 }
 
 process.once('exit', exitCode => {
@@ -372,6 +448,7 @@ try {
   assert.equal(Number(origin.port), server.port);
   get('dshGo'); get('workspaceController'); registry = get('workspaceRegistry');
   const entries = [...get('loader').entries()];
+  let workspaceEntryId;
   const pluginChain = [workspace, bridge].map(({ entry, manifest: pkg }) => {
     const active = entries.find(candidate => {
       const name = candidate.options?.name;
@@ -379,6 +456,7 @@ try {
         || (typeof name === 'string' && name.startsWith('file:') && fileURLToPath(name) === entry));
     });
     assert.ok(active, 'Required real plugin is not active');
+    if (pkg.name === packageName) workspaceEntryId = active.id;
     return { package: pkg.name, version: pkg.version, entry: relative(runtime, entry), active: true,
       fiberState: active.fiber.state };
   });
@@ -398,7 +476,8 @@ try {
   ctx.on('session/event', (_session, event) => {
     if (event.type === 'user/message' && event.data?.source?.kind === 'user') counters.userMessages++;
   }, { global: true });
-  offRequests = observeHttp(server.port, connection, manifest, journal(join(receipt, 'events.jsonl'), true));
+  const witness = observeHttp(server.port, connection, manifest, journal(join(receipt, 'events.jsonl'), true));
+  offRequests = witness.close;
   const versions = { node: process.versions.node, [cli.manifest.name]: cli.manifest.version,
     [workspace.manifest.name]: workspace.manifest.version, [bridge.manifest.name]: bridge.manifest.version };
   for (const name of profile.startedBundles) versions[name] = metadata(name).manifest.version;
@@ -407,39 +486,80 @@ try {
     sourceChain: ['scripts/start-host.mjs', 'scripts/local-profile.mjs', 'gxde-plugin-workspace/cordis.patch.yml',
       'gxde-plugin-workspace/dist/index.js', 'gxde-plugin-workspace/dist/panel.js'],
     entrypoint: 'scripts/start-host.mjs', browserUse: false, offlineDisabledRows: disabled,
+    sourceFingerprints: [join(runtime, 'scripts/start-host.mjs'), join(runtime, 'scripts/local-profile.mjs'),
+      workspace.entry, join(dirname(workspace.entry), 'panel.js'), bridge.entry].map(path => ({
+        path: relative(runtime, path), sha256: createHash('sha256').update(readFileSync(path)).digest('hex'),
+      })),
     hostPort: server.port, observerPid: process.pid, sessionIdEncoding: 'role-alias', sessionTitle, controlTitle,
     authorityMethod: 'scoped-native-invocation-plus-registry-delta', authority: 'workspaceRegistry.pinnedSessionIds',
     originalActionCountMeaning: 'Authenticated original workspace session-pin invoke bodies consumed by the stock host; not a callback hook',
     counterSemantics: { pinTransitions: 'Selected pin changes between authoritative response-time reads',
-      otherRequests: 'Non-target routes, independent of authentication', successfulActionResponses: 'Original actions with native HTTP 200' },
-    observation: 'http.server.request.start; transparent request/response byte observation; no observer HTTP client',
+      otherRequests: 'Non-target routes, independent of authentication',
+      successfulActionResponses: 'Original HTTP 200 responses finished on the real socket',
+      withheldActionResponses: 'Original HTTP 200 responses withheld only after the real pin committed' },
+    observation: 'http.server.request.start; bounded original byte observation; no observer HTTP client or panel invocation',
+    faultBoundary: 'private accepted sockets and response delivery only; official Loader owns entry enablement',
     isolation: { loopbackOnly: true, privateEnvironment: true, namespaces }, initial,
   });
   // This is the only outward file containing raw session IDs or a login capability.
   readyPath = join(root, 'ready.json');
   jsonFile(readyPath, { launchUrl: connection.authenticatedUrl(origin.href), sessionId: selectedId,
     sessionTitle, controlSessionId: controlId, controlTitle });
-  const snapshot = phase => {
+  const snapshot = (phase, details = {}) => {
     const path = join(receipt, phase + '.json'), temporary = path + '.next';
-    jsonFile(temporary, { schemaVersion, at: Date.now(), phase, sequence, ...authority(), counters: { ...counters } });
+    jsonFile(temporary, { schemaVersion, at: Date.now(), phase, sequence, hostPid: process.pid,
+      hostPort: server.port, ...authority(), counters: { ...counters }, ...details });
     renameSync(temporary, path);
     output('PLUGIN_ACTION_' + phase.toUpperCase() + '\n');
   };
   stage = 'supervisor-commands';
   input = createInterface({ input: process.stdin, crlfDelay: Infinity, terminal: false });
+  const checkpoints = new Set(['opened', 'before', 'after', 'cancelled', 'disabled-idle', 'reenabled-idle',
+    'disconnected-idle', 'reconnected-idle', 'committed', 'unknown-idle', 'readback-closed']);
+  let commands = Promise.resolve();
   input.on('line', line => {
-    if (stopReason) return;
-    try {
+    commands = commands.then(async () => {
+      if (stopReason) return;
       const command = line.trim();
-      if (command === 'before' || command === 'after') snapshot(command);
+      if (checkpoints.has(command)) snapshot(command);
+      else if (command === 'disable' || command === 'enable') {
+        const enabled = command === 'enable', loader = get('loader');
+        const state = () => {
+          const entry = loader.resolve(workspaceEntryId);
+          return { enabled: !entry.disabled, fiberState: entry.fiber?.state ?? null,
+            workspaceServiceActive: ctx.get('gxdeWorkspace') !== undefined };
+        };
+        stage = enabled ? 'before-owner-enable' : 'before-owner-disable';
+        const before = state();
+        assert.notEqual(before.enabled, enabled);
+        assert.equal(before.workspaceServiceActive, !enabled);
+        // The stock launcher inserts this row in its last overlay. Use its
+        // official live owner API, not an earlier profile patch or field writes.
+        stage = enabled ? 'official-loader-enable' : 'official-loader-disable';
+        await loader.update(workspaceEntryId, { disabled: !enabled });
+        await loader.await();
+        stage = enabled ? 'after-owner-enable' : 'after-owner-disable';
+        const after = state();
+        assert.equal(after.enabled, enabled);
+        assert.equal(after.workspaceServiceActive, enabled);
+        if (enabled) assert.equal(after.fiberState, pluginChain.find(row => row.package === packageName).fiberState);
+        registry = get('workspaceRegistry');
+        snapshot(command, { ownerOperation: { service: 'loader.update', settledBy: 'loader.await',
+          authority: 'trusted local stock-host owner; not a panel action', package: packageName,
+          enabled, before, after } });
+        stage = 'supervisor-commands';
+      } else if (command === 'disconnect') snapshot(command, { fault: witness.disconnect() });
+      else if (command === 'reconnect') snapshot(command, { fault: witness.reconnect() });
+      else if (command === 'arm-lost-reply') snapshot(command, { fault: witness.armLostReply() });
+      else if (command === 'drop-reply') snapshot(command, { fault: await witness.dropReply() });
       else if (command === 'quit') stop('supervisor-quit');
       else if (command !== '') throw new Error('Unknown supervisor command');
-    } catch {
+    }).catch(() => {
       process.exitCode = 1;
-      lifecycle({ phase: 'failed', stage: 'supervisor-commands' });
-      errorOutput('PLUGIN_ACTION_FAILED: supervisor-commands\n');
+      lifecycle({ phase: 'failed', stage });
+      errorOutput('PLUGIN_ACTION_FAILED: ' + stage + '\n');
       stop('supervisor-command-failed');
-    }
+    });
   });
   input.once('close', () => stop('supervisor-stdin-closed'));
   lifecycle({ phase: 'ready', observerPid: process.pid });
@@ -453,11 +573,11 @@ try {
   if (readyPath) { rmSync(readyPath, { force: true }); readyPath = undefined; }
   input?.close();
   process.stdin.pause();
+  offRequests?.();
   if (host) {
     lifecycle?.({ phase: 'cleanup-requested', reason: stopReason ?? 'startup-failed', exitCode: Number(process.exitCode ?? 0) });
     await host.shutdown.shutdown(Number(process.exitCode ?? 0));
     shutdownReturned = true;
     lifecycle?.({ phase: 'stock-shutdown-returned', exitCode: Number(process.exitCode ?? 0) });
   }
-  offRequests?.();
 }

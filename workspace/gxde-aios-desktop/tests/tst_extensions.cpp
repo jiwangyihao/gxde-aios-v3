@@ -5,6 +5,7 @@
 #include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QPointer>
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -85,7 +86,36 @@ class BridgePeer : public QTcpServer {
 public:
     QList<QJsonObject> invocations;
     QList<QUrl> requests;
+    QList<QByteArray> methods;
     QList<QByteArray> cookies;
+    QList<QPointer<QTcpSocket>> pendingViews, pendingInvocations;
+    bool holdViews = false, holdInvocations = false, loseNextInvocationAck = false;
+    const QByteArray invocationResponse = QJsonDocument(QJsonObject{{"v", 1}, {"effects", QJsonArray{QJsonObject{{"type", "insert"}, {"text", "Invoked draft"}}}}, {"issues", QJsonArray{}}}).toJson(QJsonDocument::Compact);
+
+    int requestCount(const QByteArray &method, const QString &path) const
+    {
+        int count = 0;
+        for (qsizetype i = 0; i < requests.size(); ++i)
+            if (methods[i] == method && requests[i].path() == path) ++count;
+        return count;
+    }
+    static void reply(QTcpSocket *socket, const QByteArray &body, const QByteArray &status = "200 OK", const QByteArray &headers = {})
+    {
+        socket->write("HTTP/1.1 " + status + "\r\n" + headers + "Content-Type: application/json\r\nConnection: close\r\nContent-Length: " + QByteArray::number(body.size()) + "\r\n\r\n" + body);
+        socket->disconnectFromHost();
+    }
+    void finishView(const QJsonObject &document = viewResponse(), bool succeeded = true)
+    {
+        const auto socket = pendingViews.takeFirst();
+        if (!socket || socket->state() != QAbstractSocket::ConnectedState) return;
+        if (succeeded) reply(socket, QJsonDocument(document).toJson(QJsonDocument::Compact));
+        else reply(socket, "{\"error\":{\"code\":\"unavailable\",\"message\":\"Panel reload failed\"}}", "503 Service Unavailable");
+    }
+    void finishInvocation()
+    {
+        const auto socket = pendingInvocations.takeFirst();
+        if (socket && socket->state() == QAbstractSocket::ConnectedState) reply(socket, invocationResponse);
+    }
     BridgePeer()
     {
         connect(this, &QTcpServer::newConnection, this, [this] {
@@ -108,6 +138,7 @@ public:
                     socket->setProperty("answered", true);
                     const QUrl url = QUrl::fromEncoded(lines.first().split(' ').at(1));
                     requests.append(url);
+                    methods.append(lines.first().split(' ').first());
                     cookies.append(cookie);
                     QByteArray response, status("200 OK"), headers;
                     if (QUrlQuery(url).hasQueryItem("token")) {
@@ -127,16 +158,25 @@ public:
                         plugins[0] = plugin;
                         result.insert("plugins", plugins);
                         response = QJsonDocument(result).toJson(QJsonDocument::Compact);
-                    } else if (url.path() == "/dsh-go/v1/views/@owned/test/detail") response = QJsonDocument(viewResponse()).toJson(QJsonDocument::Compact);
-                    else if (url.path() == "/dsh-go/v1/invoke") {
+                    } else if (url.path() == "/dsh-go/v1/views/@owned/test/detail") {
+                        if (holdViews) { pendingViews.append(socket); return; }
+                        response = QJsonDocument(viewResponse()).toJson(QJsonDocument::Compact);
+                    } else if (url.path() == "/dsh-go/v1/invoke") {
                         invocations.append(QJsonDocument::fromJson(bytes.mid(headEnd + 4, length)).object());
-                        response = QJsonDocument(QJsonObject{{"v", 1}, {"effects", QJsonArray{QJsonObject{{"type", "insert"}, {"text", "Invoked draft"}}}}, {"issues", QJsonArray{}}}).toJson(QJsonDocument::Compact);
+                        if (holdInvocations) { pendingInvocations.append(socket); return; }
+                        if (loseNextInvocationAck) {
+                            loseNextInvocationAck = false;
+                            // The peer consumed the action, but its acknowledgment never finished.
+                            socket->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: 64\r\n\r\n{\"v\":");
+                            socket->disconnectFromHost();
+                            return;
+                        }
+                        response = invocationResponse;
                     } else {
                         status = "404 Not Found";
                         response = "{\"error\":{\"code\":\"not-found\",\"message\":\"Not used by this offline peer\"}}";
                     }
-                    socket->write("HTTP/1.1 " + status + "\r\n" + headers + "Content-Type: application/json\r\nConnection: close\r\nContent-Length: " + QByteArray::number(response.size()) + "\r\n\r\n" + response);
-                    socket->disconnectFromHost();
+                    reply(socket, response, status, headers);
                 });
             }
         });
@@ -361,19 +401,24 @@ private slots:
         host.activateContribution("@owned/test", "panels", "detail", "session-1", "message-1");
         QTRY_VERIFY_WITH_TIMEOUT(host.panel().contains("rendered") && !host.panelBusy(), 1000);
         const auto confirmed = host.panel().value("rendered");
+        const auto initialToken = host.panel().value("viewToken").toString();
+        QVERIFY(!initialToken.isEmpty());
         host.refreshPanel();
         QVERIFY(host.panelBusy());
         QCOMPARE(host.panel().value("rendered"), confirmed);
-        host.invokePanel("pick", {{"token", "chosen"}});
+        host.invokePanel(initialToken, "pick", {{"token", "chosen"}});
         QTRY_VERIFY_WITH_TIMEOUT(!host.panelBusy(), 1000);
         QVERIFY(peer.invocations.isEmpty());
+        const auto viewToken = host.panel().value("viewToken").toString();
+        QVERIFY(!viewToken.isEmpty());
+        QVERIFY(viewToken != initialToken);
         const auto children = host.panel().value("rendered").toMap().value("children").toList();
         QCOMPARE(children[0].toMap().value("value").toString(), "3");
         QSignalSpy inserts(&host, &ExtensionHost::insertRequested);
-        host.invokePanel("pick", {{"token", "forged"}});
+        host.invokePanel(viewToken, "pick", {{"token", "forged"}});
         QVERIFY(peer.invocations.isEmpty());
         QVERIFY(host.lastError().contains("not declared"));
-        host.invokePanel("pick", {{"token", "chosen"}});
+        host.invokePanel(viewToken, "pick", {{"token", "chosen"}});
         QTRY_COMPARE_WITH_TIMEOUT(inserts.count(), 1, 1000);
         QCOMPARE(peer.invocations.size(), 1);
         const auto invocation = peer.invocations.first();
@@ -413,11 +458,285 @@ private slots:
         host.refreshPanel();
         QTRY_VERIFY_WITH_TIMEOUT(!host.panelBusy() && !host.panel().value("error").toString().isEmpty(), 2000);
         QVERIFY(!host.panel().contains("rendered"));
-        host.invokePanel("pick", {{"token", "chosen"}});
+        host.invokePanel(viewToken, "pick", {{"token", "chosen"}});
         QCOMPARE(peer.invocations.size(), 1);
         transport.logout();
         QVERIFY(host.plugins().isEmpty());
         QVERIFY(!host.panelVisible());
+    }
+    void panelTokenCannotRetargetAnotherSession()
+    {
+        BridgePeer peer;
+        QVERIFY(peer.listen(QHostAddress::LocalHost, 0));
+        QTemporaryDir directory;
+        DshTransport transport;
+        ExtensionHost host(&transport, nullptr, directory.filePath("prefs.ini"));
+        transport.login(QUrl(QString("http://127.0.0.1:%1/?token=offline").arg(peer.serverPort())));
+        QTRY_COMPARE_WITH_TIMEOUT(host.plugins().size(), 1, 1000);
+        host.setPluginEnabled("@owned/test", true);
+        host.activateContribution("@owned/test", "panels", "detail", "session-a", "message-a");
+        QTRY_VERIFY_WITH_TIMEOUT(host.panel().contains("rendered") && !host.panelBusy(), 1000);
+        const auto oldToken = host.panel().value("viewToken").toString();
+        const auto oldDocument = host.panel().value("rendered");
+        QVERIFY(!oldToken.isEmpty());
+
+        host.activateContribution("@owned/test", "panels", "detail", "session-b", "message-b");
+        host.invokePanel(oldToken, "pick", {{"token", "chosen"}});
+        QTRY_VERIFY_WITH_TIMEOUT(host.panel().contains("rendered") && !host.panelBusy(), 1000);
+        const auto currentToken = host.panel().value("viewToken").toString();
+        QVERIFY(!currentToken.isEmpty());
+        QVERIFY(currentToken != oldToken);
+        QCOMPARE(host.panel().value("rendered"), oldDocument);
+        host.invokePanel(oldToken, "pick", {{"token", "chosen"}});
+        host.invokePanel(QString(), "pick", {{"token", "chosen"}});
+        QVERIFY(!host.actionBusy("@owned/test", "detail", "pick"));
+
+        QSignalSpy inserts(&host, &ExtensionHost::insertRequested);
+        host.invokePanel(currentToken, "pick", {{"token", "chosen"}});
+        QTRY_COMPARE_WITH_TIMEOUT(inserts.count(), 1, 1000);
+        QCOMPARE(inserts.first()[0].toString(), "session-b");
+        QCOMPARE(peer.requestCount("GET", "/dsh-go/v1/views/@owned/test/detail"), 2);
+        QCOMPARE(peer.requestCount("POST", "/dsh-go/v1/invoke"), 1);
+        QCOMPARE(peer.invocations.size(), 1);
+        const auto invocation = peer.invocations.first();
+        QCOMPARE(invocation.value("scope").toObject(), (QJsonObject{{"sessionId", "session-b"}, {"messageId", "message-b"}}));
+        QCOMPARE(invocation.value("action").toString(), "pick");
+        QCOMPARE(invocation.value("value").toObject(), (QJsonObject{{"token", "chosen"}}));
+        int viewIndex = 0;
+        for (const auto &url : peer.requests) {
+            if (url.path() != "/dsh-go/v1/views/@owned/test/detail") continue;
+            const QUrlQuery query(url);
+            QCOMPARE(query.queryItemValue("sessionId"), viewIndex == 0 ? "session-a" : "session-b");
+            QCOMPARE(query.queryItemValue("messageId"), viewIndex == 0 ? "message-a" : "message-b");
+            ++viewIndex;
+        }
+    }
+    void panelTokensStayRetiredAfterLifecycleReset_data()
+    {
+        QTest::addColumn<QString>("reset");
+        for (const auto &reset : {"close", "disable", "close-and-disable", "logout", "same-host-reconnect"})
+            QTest::newRow(reset) << QString::fromLatin1(reset);
+    }
+    void panelTokensStayRetiredAfterLifecycleReset()
+    {
+        QFETCH(QString, reset);
+        BridgePeer peer;
+        QVERIFY(peer.listen(QHostAddress::LocalHost, 0));
+        QTemporaryDir directory;
+        DshTransport transport;
+        ExtensionHost host(&transport, nullptr, directory.filePath("prefs.ini"));
+        const QUrl login(QString("http://127.0.0.1:%1/?token=offline").arg(peer.serverPort()));
+        transport.login(login);
+        QTRY_COMPARE_WITH_TIMEOUT(host.plugins().size(), 1, 1000);
+        host.setPluginEnabled("@owned/test", true);
+        host.activateContribution("@owned/test", "panels", "detail", "session-old", "message-old");
+        QTRY_VERIFY_WITH_TIMEOUT(host.panel().contains("rendered") && !host.panelBusy(), 1000);
+        const auto oldToken = host.panel().value("viewToken").toString();
+        QVERIFY(!oldToken.isEmpty());
+        QSignalSpy inserts(&host, &ExtensionHost::insertRequested);
+        peer.holdInvocations = true;
+        host.invokePanel(oldToken, "pick", {{"token", "chosen"}});
+        QTRY_COMPARE_WITH_TIMEOUT(peer.pendingInvocations.size(), 1, 1000);
+        QCOMPARE(peer.invocations.size(), 1);
+
+        if (reset == "close" || reset == "close-and-disable") host.closePanel();
+        if (reset == "disable" || reset == "close-and-disable") host.setPluginEnabled("@owned/test", false);
+        if (reset == "logout") transport.logout();
+        if (reset == "same-host-reconnect") transport.login(login);
+        QVERIFY(!host.panelVisible());
+        host.invokePanel(oldToken, "pick", {{"token", "chosen"}});
+        QVERIFY(!host.actionBusy("@owned/test", "detail", "pick"));
+
+        const bool reconnect = reset == "logout" || reset == "same-host-reconnect";
+        if (reset == "logout") transport.login(login);
+        if (reconnect) {
+            QTRY_VERIFY_WITH_TIMEOUT(transport.authenticated(), 1000);
+            QTRY_COMPARE_WITH_TIMEOUT(host.plugins().size(), 1, 1000);
+            QCOMPARE(peer.requestCount("GET", "/dsh-go/v1/contributions"), 2);
+            QVERIFY(!host.plugins().first().toMap().value("enabled").toBool());
+        }
+        if (reset != "close") {
+            host.activateContribution("@owned/test", "panels", "detail", "session-new", "message-new");
+            QVERIFY(!host.panelVisible());
+            QCOMPARE(peer.requestCount("GET", "/dsh-go/v1/views/@owned/test/detail"), 1);
+            host.setPluginEnabled("@owned/test", true);
+        }
+        QVERIFY(!host.panelVisible());
+        host.invokePanel(oldToken, "pick", {{"token", "chosen"}});
+        QVERIFY(!host.actionBusy("@owned/test", "detail", "pick"));
+        host.activateContribution("@owned/test", "panels", "detail", "session-new", "message-new");
+        QTRY_VERIFY_WITH_TIMEOUT(host.panel().contains("rendered") && !host.panelBusy(), 1000);
+        const auto currentToken = host.panel().value("viewToken").toString();
+        QVERIFY(!currentToken.isEmpty());
+        QVERIFY(currentToken != oldToken);
+        peer.holdInvocations = false;
+        peer.finishInvocation();
+        host.invokePanel(oldToken, "pick", {{"token", "chosen"}});
+        QVERIFY(!host.actionBusy("@owned/test", "detail", "pick"));
+        host.invokePanel(currentToken, "pick", {{"token", "chosen"}});
+        QTRY_VERIFY_WITH_TIMEOUT(!host.actionBusy("@owned/test", "detail", "pick"), 1000);
+        QCOMPARE(inserts.count(), 1);
+        QCOMPARE(inserts.first()[0].toString(), "session-new");
+        QCOMPARE(peer.requestCount("GET", "/dsh-go/v1/views/@owned/test/detail"), 2);
+        QCOMPARE(peer.requestCount("POST", "/dsh-go/v1/invoke"), 2);
+        QCOMPARE(peer.invocations.size(), 2);
+        QCOMPARE(peer.invocations.first().value("scope").toObject(), (QJsonObject{{"sessionId", "session-old"}, {"messageId", "message-old"}}));
+        QCOMPARE(peer.invocations.last().value("scope").toObject(), (QJsonObject{{"sessionId", "session-new"}, {"messageId", "message-new"}}));
+    }
+    void panelReloadRetiresPreviousControls_data()
+    {
+        QTest::addColumn<bool>("succeeded");
+        QTest::newRow("finished-reload") << true;
+        QTest::newRow("failed-reload-then-recovery") << false;
+    }
+    void panelReloadRetiresPreviousControls()
+    {
+        QFETCH(bool, succeeded);
+        BridgePeer peer;
+        QVERIFY(peer.listen(QHostAddress::LocalHost, 0));
+        QTemporaryDir directory;
+        DshTransport transport;
+        ExtensionHost host(&transport, nullptr, directory.filePath("prefs.ini"));
+        transport.login(QUrl(QString("http://127.0.0.1:%1/?token=offline").arg(peer.serverPort())));
+        QTRY_COMPARE_WITH_TIMEOUT(host.plugins().size(), 1, 1000);
+        host.setPluginEnabled("@owned/test", true);
+        host.activateContribution("@owned/test", "panels", "detail", "session-reload", "message-reload");
+        QTRY_VERIFY_WITH_TIMEOUT(host.panel().contains("rendered") && !host.panelBusy(), 1000);
+        const auto oldToken = host.panel().value("viewToken").toString();
+        const auto confirmed = host.panel().value("rendered");
+        QVERIFY(!oldToken.isEmpty());
+        peer.holdViews = true;
+        host.refreshPanel();
+        QVERIFY(host.panelBusy());
+        QCOMPARE(host.panel().value("rendered"), confirmed);
+        host.invokePanel(oldToken, "pick", {{"token", "chosen"}});
+        QTRY_COMPARE_WITH_TIMEOUT(peer.pendingViews.size(), 1, 1000);
+        host.invokePanel(oldToken, "pick", {{"token", "chosen"}});
+        QVERIFY(!host.actionBusy("@owned/test", "detail", "pick"));
+        QCOMPARE(peer.requestCount("GET", "/dsh-go/v1/views/@owned/test/detail"), 2);
+        peer.holdViews = false;
+        peer.finishView(viewResponse(), succeeded);
+        QTRY_VERIFY_WITH_TIMEOUT(!host.panelBusy(), 1000);
+        host.invokePanel(oldToken, "pick", {{"token", "chosen"}});
+        QVERIFY(!host.actionBusy("@owned/test", "detail", "pick"));
+        if (!succeeded) {
+            QVERIFY(!host.panel().value("error").toString().isEmpty());
+            QVERIFY(!host.panel().contains("rendered"));
+            host.refreshPanel();
+            QTRY_VERIFY_WITH_TIMEOUT(host.panel().contains("rendered") && !host.panelBusy(), 1000);
+        }
+        const auto currentToken = host.panel().value("viewToken").toString();
+        QVERIFY(!currentToken.isEmpty());
+        QVERIFY(currentToken != oldToken);
+        QCOMPARE(host.panel().value("rendered"), confirmed);
+        host.invokePanel(oldToken, "pick", {{"token", "chosen"}});
+        QVERIFY(!host.actionBusy("@owned/test", "detail", "pick"));
+        QSignalSpy inserts(&host, &ExtensionHost::insertRequested);
+        host.invokePanel(currentToken, "pick", {{"token", "chosen"}});
+        QTRY_COMPARE_WITH_TIMEOUT(inserts.count(), 1, 1000);
+        QCOMPARE(inserts.first()[0].toString(), "session-reload");
+        QCOMPARE(peer.requestCount("GET", "/dsh-go/v1/views/@owned/test/detail"), succeeded ? 2 : 3);
+        QCOMPARE(peer.requestCount("POST", "/dsh-go/v1/invoke"), 1);
+        QCOMPARE(peer.invocations.size(), 1);
+        QCOMPARE(peer.invocations.first().value("scope").toObject(), (QJsonObject{{"sessionId", "session-reload"}, {"messageId", "message-reload"}}));
+    }
+    void lateReloadCannotReplaceCurrentPanel()
+    {
+        BridgePeer peer;
+        QVERIFY(peer.listen(QHostAddress::LocalHost, 0));
+        QTemporaryDir directory;
+        DshTransport transport;
+        ExtensionHost host(&transport, nullptr, directory.filePath("prefs.ini"));
+        transport.login(QUrl(QString("http://127.0.0.1:%1/?token=offline").arg(peer.serverPort())));
+        QTRY_COMPARE_WITH_TIMEOUT(host.plugins().size(), 1, 1000);
+        host.setPluginEnabled("@owned/test", true);
+        host.activateContribution("@owned/test", "panels", "detail", "session-old", "message-old");
+        QTRY_VERIFY_WITH_TIMEOUT(host.panel().contains("rendered") && !host.panelBusy(), 1000);
+        const auto oldToken = host.panel().value("viewToken").toString();
+        peer.holdViews = true;
+        host.refreshPanel();
+        QTRY_COMPARE_WITH_TIMEOUT(peer.pendingViews.size(), 1, 1000);
+        peer.holdViews = false;
+        host.activateContribution("@owned/test", "panels", "detail", "session-new", "message-new");
+        QTRY_VERIFY_WITH_TIMEOUT(host.panel().contains("rendered") && !host.panelBusy(), 1000);
+        const auto currentToken = host.panel().value("viewToken").toString();
+        const auto currentDocument = host.panel().value("rendered");
+        QVERIFY(!currentToken.isEmpty());
+        QVERIFY(currentToken != oldToken);
+        auto stale = viewResponse();
+        stale.insert("data", QJsonObject{{"count", 99}, {"token", "retired-target"}});
+        peer.finishView(stale);
+        host.invokePanel(oldToken, "pick", {{"token", "chosen"}});
+        QVERIFY(!host.actionBusy("@owned/test", "detail", "pick"));
+        QSignalSpy inserts(&host, &ExtensionHost::insertRequested);
+        host.invokePanel(currentToken, "pick", {{"token", "chosen"}});
+        QTRY_COMPARE_WITH_TIMEOUT(inserts.count(), 1, 1000);
+        QCOMPARE(host.panel().value("viewToken").toString(), currentToken);
+        QCOMPARE(host.panel().value("rendered"), currentDocument);
+        QCOMPARE(inserts.first()[0].toString(), "session-new");
+        QCOMPARE(peer.requestCount("GET", "/dsh-go/v1/views/@owned/test/detail"), 3);
+        QCOMPARE(peer.requestCount("POST", "/dsh-go/v1/invoke"), 1);
+        QCOMPARE(peer.invocations.size(), 1);
+        QCOMPARE(peer.invocations.first().value("scope").toObject(), (QJsonObject{{"sessionId", "session-new"}, {"messageId", "message-new"}}));
+    }
+    void panelLostAcknowledgementRequiresExplicitReload()
+    {
+        BridgePeer peer;
+        QVERIFY(peer.listen(QHostAddress::LocalHost, 0));
+        QTemporaryDir directory;
+        DshTransport transport;
+        ExtensionHost host(&transport, nullptr, directory.filePath("prefs.ini"));
+        transport.login(QUrl(QString("http://127.0.0.1:%1/?token=offline").arg(peer.serverPort())));
+        QTRY_COMPARE_WITH_TIMEOUT(host.plugins().size(), 1, 1000);
+        host.setPluginEnabled("@owned/test", true);
+        host.activateContribution("@owned/test", "panels", "detail", "session-unknown", "message-unknown");
+        QTRY_VERIFY_WITH_TIMEOUT(host.panel().contains("rendered") && !host.panelBusy(), 1000);
+        const auto oldToken = host.panel().value("viewToken").toString();
+        QVERIFY(!oldToken.isEmpty());
+        QSignalSpy inserts(&host, &ExtensionHost::insertRequested);
+        peer.loseNextInvocationAck = true;
+        host.invokePanel(oldToken, "pick", {{"token", "chosen"}});
+        QTRY_VERIFY_WITH_TIMEOUT(host.panel().value("outcomeUnknown").toBool(), 1000);
+        QTRY_VERIFY_WITH_TIMEOUT(!host.actionBusy("@owned/test", "detail", "pick"), 1000);
+        QCOMPARE(host.panel().value("error").toString(), ExtensionHost::tr("操作结果未知。请刷新面板核对；不会自动重发。"));
+        QCOMPARE(peer.invocations.size(), 1);
+        QCOMPARE(inserts.count(), 0);
+        host.invokePanel(oldToken, "pick", {{"token", "chosen"}});
+        host.invokePanel(host.panel().value("viewToken").toString(), "pick", {{"token", "chosen"}});
+        QVERIFY(!host.actionBusy("@owned/test", "detail", "pick"));
+        QCOMPARE(peer.requestCount("GET", "/dsh-go/v1/views/@owned/test/detail"), 1);
+
+        peer.holdViews = true;
+        host.refreshPanel();
+        QTRY_COMPARE_WITH_TIMEOUT(peer.pendingViews.size(), 1, 1000);
+        QVERIFY(host.panelBusy());
+        host.invokePanel(oldToken, "pick", {{"token", "chosen"}});
+        QVERIFY(!host.actionBusy("@owned/test", "detail", "pick"));
+        QCOMPARE(peer.requestCount("POST", "/dsh-go/v1/invoke"), 1);
+        auto recovered = viewResponse();
+        recovered.insert("rev", "two");
+        recovered.insert("data", QJsonObject{{"count", 4}, {"token", "new-target"}});
+        peer.holdViews = false;
+        peer.finishView(recovered);
+        QTRY_VERIFY_WITH_TIMEOUT(host.panel().contains("rendered") && !host.panelBusy(), 1000);
+        QVERIFY(!host.panel().value("outcomeUnknown").toBool());
+        const auto currentToken = host.panel().value("viewToken").toString();
+        QVERIFY(!currentToken.isEmpty());
+        QVERIFY(currentToken != oldToken);
+        QCOMPARE(peer.invocations.size(), 1);
+        QCOMPARE(inserts.count(), 0);
+        host.invokePanel(oldToken, "pick", {{"token", "new-target"}});
+        host.invokePanel(currentToken, "pick", {{"token", "chosen"}});
+        QVERIFY(!host.actionBusy("@owned/test", "detail", "pick"));
+        host.invokePanel(currentToken, "pick", {{"token", "new-target"}});
+        QTRY_COMPARE_WITH_TIMEOUT(inserts.count(), 1, 1000);
+        QCOMPARE(inserts.first()[0].toString(), "session-unknown");
+        QCOMPARE(peer.invocations.size(), 2);
+        QCOMPARE(peer.requestCount("POST", "/dsh-go/v1/invoke"), 2);
+        QCOMPARE(peer.requestCount("GET", "/dsh-go/v1/views/@owned/test/detail"), 2);
+        QCOMPARE(peer.invocations.first().value("value").toObject(), (QJsonObject{{"token", "chosen"}}));
+        QCOMPARE(peer.invocations.last().value("value").toObject(), (QJsonObject{{"token", "new-target"}}));
+        QCOMPARE(peer.invocations.last().value("scope").toObject(), (QJsonObject{{"sessionId", "session-unknown"}, {"messageId", "message-unknown"}}));
     }
     void untrustedAssetsAreContained()
     {

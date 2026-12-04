@@ -37,6 +37,30 @@ TestCase {
         function imageSource(pkg, source) { return "" }
         function selectMascot(id) { selectedMascot = id; if (!id) { mascotSource = ""; mascotCredit = "" } }
     }
+    QtObject {
+        id: panelHost
+        property int revision: 0
+        property var panel: ({})
+        property bool panelVisible: false
+        property bool panelBusy: false
+        property string lastError: ""
+        property int reloadRequests: 0
+        property int closeRequests: 0
+        signal attempted(string viewToken, string action, var args)
+        signal invoked(string viewToken, string action, var args)
+        function actionBusy(pkg, panelId, action) { return false }
+        function imageSource(pkg, source) { return "" }
+        function invokePanel(viewToken, action, args) {
+            attempted(viewToken, action, args)
+            if (!panelVisible || panelBusy || panel.outcomeUnknown || !viewToken || viewToken !== panel.viewToken) return
+            panelHost.invoked(viewToken, action, args)
+        }
+        function refreshPanel() { ++reloadRequests; panelBusy = true; ++revision }
+        function closePanel() { ++closeRequests; panelVisible = false; panel = ({}); ++revision }
+    }
+    SignalSpy { id: panelAttempts; target: panelHost; signalName: "attempted" }
+    SignalSpy { id: panelInvoked; target: panelHost; signalName: "invoked" }
+    Component { id: panelComponent; KitPanel { host: panelHost } }
     SignalSpy { id: invoked; target: host; signalName: "invoked" }
     SignalSpy { id: contributions; target: host; signalName: "contribution" }
     Component { id: slotComponent; ExtensionSlot { host: testCase.extensionHost; width: 320; slotName: "message-footer"; sessionId: "session-a"; messageId: "message-b" } }
@@ -61,9 +85,25 @@ TestCase {
         }
         return null
     }
+    function panelDocument(viewToken) {
+        return {pkg: "owned", id: "panel", title: "Owned panel", viewToken: viewToken, sessionId: "session-a",
+            rendered: {type: "stack", children: [
+                {type: "actions", items: [{label: "Use row", action: {id: "pick", args: {row: 3, token: "bound"}}}]},
+                {type: "confirm", id: "choose", confirmLabel: "Yes", cancelLabel: "No"}
+            ]}}
+    }
     function init() {
         invoked.clear()
         contributions.clear()
+        panelAttempts.clear()
+        panelInvoked.clear()
+        panelHost.panelVisible = false
+        panelHost.panelBusy = false
+        panelHost.panel = ({})
+        panelHost.lastError = ""
+        panelHost.reloadRequests = 0
+        panelHost.closeRequests = 0
+        ++panelHost.revision
         host.working = false
         host.mascotEnabled = false
         host.selectedMascot = ""
@@ -71,6 +111,10 @@ TestCase {
         host.mascotCredit = ""
         host.mascotError = ""
         ++host.revision
+    }
+    function cleanup() {
+        panelHost.panelVisible = false
+        panelHost.panel = ({})
     }
     function test_slotPreservesMessageContext() {
         const slot = createTemporaryObject(slotComponent, testCase)
@@ -164,6 +208,109 @@ TestCase {
         compare(invoked.count, 2)
         compare(Array.from(invoked.signalArguments[0]), ["choose", {confirmed: true}])
         compare(Array.from(invoked.signalArguments[1]), ["choose", {confirmed: false}])
+        compare(contributions.count, 0)
+    }
+    function test_panelReplacementDoesNotRetargetHeldKey() {
+        panelHost.panel = panelDocument("document-a")
+        panelHost.panelVisible = true
+        const dialog = createTemporaryObject(panelComponent, testCase)
+        verify(dialog)
+        tryCompare(dialog, "opened", true)
+        tryVerify(function() { return findChild(dialog.contentItem, "kit-action-pick") !== null })
+        const oldButton = findChild(dialog.contentItem, "kit-action-pick")
+        tryVerify(function() { return oldButton.width > 0 && oldButton.height >= 48 })
+        oldButton.forceActiveFocus()
+        keyClick(Qt.Key_Return)
+        compare(panelInvoked.count, 1)
+        compare(Array.from(panelInvoked.signalArguments[0]), ["document-a", "pick", {row: 3, token: "bound"}])
+        oldButton.forceActiveFocus()
+        keyPress(Qt.Key_Space)
+        verify(oldButton.down)
+        const attemptsBeforeReplacement = panelAttempts.count
+        // Identical content is still a different confirmed session. Do not let
+        // a key release from the old control borrow the replacement's token.
+        panelHost.panel = Object.assign({}, panelHost.panel, {viewToken: "document-b", sessionId: "session-b"})
+        ++panelHost.revision
+        keyRelease(Qt.Key_Space)
+        tryVerify(function() { return findChild(dialog.contentItem, "kit-action-pick") !== null })
+        compare(panelInvoked.count, 1)
+        for (let i = attemptsBeforeReplacement; i < panelAttempts.count; ++i)
+            compare(panelAttempts.signalArguments[i][0], "document-a")
+        const currentButton = findChild(dialog.contentItem, "kit-action-pick")
+        tryVerify(function() { return currentButton.width > 0 && currentButton.height >= 48 })
+        currentButton.forceActiveFocus()
+        keyClick(Qt.Key_Return)
+        compare(panelInvoked.count, 2)
+        compare(Array.from(panelInvoked.signalArguments[1]), ["document-b", "pick", {row: 3, token: "bound"}])
+        compare(contributions.count, 0)
+    }
+    function test_panelCancelAndEscapeKeepTheirDocumentContext() {
+        panelHost.panel = panelDocument("document-a")
+        panelHost.panelVisible = true
+        const dialog = createTemporaryObject(panelComponent, testCase)
+        verify(dialog)
+        tryCompare(dialog, "opened", true)
+        tryVerify(function() { return findChild(dialog.contentItem, "kit-confirm-false") !== null })
+        const cancel = findChild(dialog.contentItem, "kit-confirm-false")
+        tryVerify(function() { return cancel.width > 0 && cancel.height >= 48 })
+        cancel.forceActiveFocus()
+        keyClick(Qt.Key_Space)
+        compare(panelInvoked.count, 1)
+        compare(Array.from(panelInvoked.signalArguments[0]), ["document-a", "choose", {confirmed: false}])
+        compare(panelHost.panelVisible, true)
+        const confirm = findChild(dialog.contentItem, "kit-confirm-true")
+        verify(confirm)
+        confirm.forceActiveFocus()
+        keyClick(Qt.Key_Space)
+        compare(panelInvoked.count, 2)
+        compare(Array.from(panelInvoked.signalArguments[1]), ["document-a", "choose", {confirmed: true}])
+        cancel.forceActiveFocus()
+        keyPress(Qt.Key_Space)
+        keyClick(Qt.Key_Escape)
+        keyRelease(Qt.Key_Space)
+        tryCompare(dialog, "opened", false)
+        compare(panelHost.panelVisible, false)
+        compare(panelHost.closeRequests, 1)
+        compare(panelInvoked.count, 2)
+        panelHost.panel = panelDocument("document-b")
+        panelHost.panelVisible = true
+        tryCompare(dialog, "opened", true)
+        tryVerify(function() { return findChild(dialog.contentItem, "kit-confirm-false") !== null })
+        const replacementCancel = findChild(dialog.contentItem, "kit-confirm-false")
+        replacementCancel.forceActiveFocus()
+        keyClick(Qt.Key_Space)
+        compare(panelInvoked.count, 3)
+        compare(Array.from(panelInvoked.signalArguments[2]), ["document-b", "choose", {confirmed: false}])
+        compare(contributions.count, 0)
+    }
+    function test_panelReloadWaitsForConfirmedReplacement() {
+        panelHost.panel = {pkg: "owned", id: "panel", title: "Owned panel", viewToken: "", outcomeUnknown: true,
+            error: "Action outcome unknown. Reload panel before using another action."}
+        panelHost.panelVisible = true
+        const dialog = createTemporaryObject(panelComponent, testCase)
+        verify(dialog)
+        tryCompare(dialog, "opened", true)
+        compare(findChild(dialog.contentItem, "kit-action-pick"), null)
+        const reload = findText(dialog.contentItem, "Reload panel")
+        verify(reload)
+        reload.forceActiveFocus()
+        keyClick(Qt.Key_Space)
+        compare(panelHost.reloadRequests, 1)
+        compare(panelHost.panelBusy, true)
+        tryCompare(reload, "enabled", false)
+        keyClick(Qt.Key_Space)
+        compare(panelHost.reloadRequests, 1)
+        compare(panelAttempts.count, 0)
+        panelHost.panel = panelDocument("recovered-document")
+        panelHost.panelBusy = false
+        ++panelHost.revision
+        tryVerify(function() { return findChild(dialog.contentItem, "kit-action-pick") !== null })
+        const button = findChild(dialog.contentItem, "kit-action-pick")
+        tryVerify(function() { return button.width > 0 && button.height >= 48 })
+        button.forceActiveFocus()
+        keyClick(Qt.Key_Return)
+        compare(panelInvoked.count, 1)
+        compare(Array.from(panelInvoked.signalArguments[0]), ["recovered-document", "pick", {row: 3, token: "bound"}])
         compare(contributions.count, 0)
     }
     function test_mascotMissingAndOffHaveNoPlaceholder() {
