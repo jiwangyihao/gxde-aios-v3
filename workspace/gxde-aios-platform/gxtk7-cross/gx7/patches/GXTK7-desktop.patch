@@ -1,0 +1,657 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -32,7 +32,6 @@
+ set(QT_NO_PRIVATE_MODULE_WARNING ON)
+ find_package(Qt6 REQUIRED COMPONENTS
+   Core
+-  DBus
+   Gui
+   Qml
+   Quick
+@@ -47,6 +46,7 @@
+ # QWindowKit, vendored in libs/qwindowkit, makes GXMainWindow frameless.  Only
+ # its Quick module is needed; it is built static and linked into the style
+ # library, so nothing of it is installed.
++set(QWINDOWKIT_ENABLE_WINDOWS_SYSTEM_BORDERS OFF)
+ set(QWINDOWKIT_BUILD_STATIC ON)
+ set(QWINDOWKIT_BUILD_WIDGETS OFF)
+ set(QWINDOWKIT_BUILD_QUICK ON)
+@@ -90,6 +90,7 @@
+   PRIVATE
+     # The generated QML type registration includes QML_ELEMENT headers by
+     # file name only.
++    ${GX7_PORT_DIR}/appkit
+     ${CMAKE_CURRENT_SOURCE_DIR}/src/style/avatar_image
+     ${CMAKE_CURRENT_SOURCE_DIR}/src/style/file_system_model
+     ${CMAKE_CURRENT_SOURCE_DIR}/src/style/gxde_theme
+@@ -108,7 +109,6 @@
+     Qt6::Quick
+     Qt6::QuickControls2
+   PRIVATE
+-    Qt6::DBus
+     Qt6::GuiPrivate
+     GxdeBernese::Qt6
+     QWindowKit::Quick
+--- a/src/style/gxde_theme/gxde_theme.h
++++ b/src/style/gxde_theme/gxde_theme.h
+@@ -20,7 +20,6 @@
+ 
+ #include <QtQmlIntegration/qqmlintegration.h>
+ 
+-#include <QDBusVariant>
+ #include <QObject>
+ #include <QQmlEngine>
+ 
+@@ -124,17 +123,9 @@
+   void followSystemChanged();  // NOLINT(readability-identifier-naming)
+   void systemDarkChanged();    // NOLINT(readability-identifier-naming)
+ 
+- private slots:
+-  // Slot for the portal's Settings.SettingChanged D-Bus signal.
+-  void OnPortalSettingChanged(const QString& group, const QString& key,
+-                              const QDBusVariant& value);
+-
+  private:
+   // Sets up the system preference sources.  Needs a QGuiApplication.
+   void WatchSystem();
+-  // Reads the portal color-scheme: 0 no preference, 1 dark, 2 light, or -1
+-  // when there is no portal.
+-  static int ReadPortalColorScheme();
+   // Recomputes system_dark_ and applies it when following the system.
+   void UpdateSystemDark();
+   void ApplyDark(bool dark);
+@@ -142,8 +133,6 @@
+   bool is_dark_{false};
+   bool follow_system_{true};
+   bool system_dark_{false};
+-  // Last portal color-scheme, -1 when unknown.
+-  int portal_scheme_{-1};
+ };
+ 
+ }  // namespace gxde
+--- a/src/style/gxde_theme/gxde_theme.cc
++++ b/src/style/gxde_theme/gxde_theme.cc
+@@ -17,41 +17,10 @@
+ 
+ #include "src/style/gxde_theme/gxde_theme.h"
+ 
+-#include <QDBusConnection>
+-#include <QDBusMessage>
+ #include <QGuiApplication>
+ #include <QStyleHints>
+ 
+ namespace gxde {
+-
+-namespace {
+-
+-const char kPortalService[] = "org.freedesktop.portal.Desktop";
+-const char kPortalPath[] = "/org/freedesktop/portal/desktop";
+-const char kPortalInterface[] = "org.freedesktop.portal.Settings";
+-const char kAppearanceGroup[] = "org.freedesktop.appearance";
+-const char kColorSchemeKey[] = "color-scheme";
+-
+-// The theme is read while the first window loads, so do not let a missing
+-// portal hold it up for long.
+-constexpr int kPortalTimeoutMs = 300;
+-
+-// Settings.Read wraps the value in one more variant than Settings.ReadOne
+-// and SettingChanged do, so unwrap as many as there are.
+-QVariant Unwrap(QVariant value) {
+-  while (value.metaType() == QMetaType::fromType<QDBusVariant>()) {
+-    value = qvariant_cast<QDBusVariant>(value).variant();
+-  }
+-  return value;
+-}
+-
+-int ToColorScheme(const QVariant& value) {
+-  bool ok = false;
+-  const uint scheme = Unwrap(value).toUInt(&ok);
+-  return ok && scheme <= 2 ? static_cast<int>(scheme) : -1;
+-}
+-
+-}  // namespace
+ 
+ GxdeTheme::GxdeTheme(QObject* parent) : QObject(parent) {
+   WatchSystem();
+@@ -97,15 +66,6 @@
+   return system_dark_;
+ }
+ 
+-void GxdeTheme::OnPortalSettingChanged(const QString& group, const QString& key,
+-                                       const QDBusVariant& value) {
+-  if (group != QLatin1String(kAppearanceGroup) || key != QLatin1String(kColorSchemeKey)) {
+-    return;
+-  }
+-  portal_scheme_ = ToColorScheme(value.variant());
+-  UpdateSystemDark();
+-}
+-
+ void GxdeTheme::WatchSystem() {
+   // The singleton may in theory be made before the application; then there
+   // is nothing to watch and the theme stays light.
+@@ -116,47 +76,11 @@
+   connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this,
+           &GxdeTheme::UpdateSystemDark);
+ 
+-  QDBusConnection bus = QDBusConnection::sessionBus();
+-  if (bus.isConnected()) {
+-    bus.connect(QLatin1String(kPortalService), QLatin1String(kPortalPath),
+-                QLatin1String(kPortalInterface), QStringLiteral("SettingChanged"), this,
+-                SLOT(OnPortalSettingChanged(QString, QString, QDBusVariant)));
+-    portal_scheme_ = ReadPortalColorScheme();
+-  }
+-
+   UpdateSystemDark();
+ }
+ 
+-int GxdeTheme::ReadPortalColorScheme() {
+-  QDBusConnection bus = QDBusConnection::sessionBus();
+-  // ReadOne is portal version 2; Read is the older call.
+-  for (const char* method : {"ReadOne", "Read"}) {
+-    QDBusMessage call = QDBusMessage::createMethodCall(
+-        QLatin1String(kPortalService), QLatin1String(kPortalPath),
+-        QLatin1String(kPortalInterface), QLatin1String(method));
+-    call << QLatin1String(kAppearanceGroup) << QLatin1String(kColorSchemeKey);
+-    const QDBusMessage reply = bus.call(call, QDBus::Block, kPortalTimeoutMs);
+-    if (reply.type() == QDBusMessage::ReplyMessage && !reply.arguments().isEmpty()) {
+-      return ToColorScheme(reply.arguments().constFirst());
+-    }
+-    // Only an old portal makes trying Read worth it.
+-    if (reply.errorName() != QLatin1String("org.freedesktop.DBus.Error.UnknownMethod")) {
+-      break;
+-    }
+-  }
+-  return -1;
+-}
+-
+ void GxdeTheme::UpdateSystemDark() {
+-  bool dark = false;
+-  if (portal_scheme_ == 1) {
+-    dark = true;
+-  } else if (portal_scheme_ == 2) {
+-    dark = false;
+-  } else if (qGuiApp != nullptr) {
+-    // No portal, or no preference there.
+-    dark = QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
+-  }
++  const bool dark = qGuiApp && QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
+ 
+   if (system_dark_ != dark) {
+     system_dark_ = dark;
+--- a/src/style/main_window_background/main_window_background.cc
++++ b/src/style/main_window_background/main_window_background.cc
+@@ -18,6 +18,7 @@
+ #include "src/style/main_window_background/main_window_background.h"
+ 
+ #include <QCoreApplication>
++#include <QStandardPaths>
+ #include <QDir>
+ #include <QFile>
+ #include <QFileInfo>
+@@ -112,18 +113,15 @@
+ 
+ void MainWindowBackground::refresh() {  // NOLINT(readability-identifier-naming)
+   const QString theme = QLatin1String(GxdeTheme::Instance()->IsDark() ? "dark" : "light");
+-  const QString home = QDir::homePath();
+-
++  // locateAll returns user first; later matches win in this upstream lookup.
++  const QStringList roots = QStandardPaths::standardLocations(QStandardPaths::GenericConfigLocation);
+   QStringList bases;
+-  if (use_global_background_) {
+-    bases << QStringLiteral("/usr/share/backgrounds/GXDE/dtk2/global/background-") + theme
+-          << home + QStringLiteral("/.config/GXDE/dtk2/global/background-") + theme;
+-  }
+-  if (!app_name_.isEmpty()) {
+-    bases << QStringLiteral("/usr/share/backgrounds/GXDE/dtk2/") + app_name_ +
+-                 QStringLiteral("/background-") + theme
+-          << home + QStringLiteral("/.config/GXDE/") + app_name_ + QStringLiteral("/background-") +
+-                 theme;
++  for (auto it = roots.crbegin(); it != roots.crend(); ++it) {
++    const QString base = *it + QStringLiteral("/GXDE/");
++    if (use_global_background_)
++      bases << base + QStringLiteral("dtk2/global/background-") + theme;
++    if (!app_name_.isEmpty())
++      bases << base + app_name_ + QStringLiteral("/background-") + theme;
+   }
+   bases << custom_background_paths_;
+ 
+@@ -206,7 +204,7 @@
+ }
+ 
+ QString MainWindowBackground::UserPath(Theme theme, Place place) const {
+-  return QDir::homePath() + QStringLiteral("/.config/GXDE/") + app_name_ +
++  return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/GXDE/") + app_name_ +
+          QStringLiteral("/background-") + QLatin1String(ThemeName(theme)) + QLatin1Char('-') +
+          QLatin1String(kPlaceNames[place]) + QStringLiteral(".png");
+ }
+--- a/src/style/window_agent/window_agent.cc
++++ b/src/style/window_agent/window_agent.cc
+@@ -18,13 +18,19 @@
+ #include "src/style/window_agent/window_agent.h"
+ 
+ #include <QWKQuick/quickwindowagent.h>
++#ifdef Q_OS_MACOS
++#include "mac_native_menu.h"
++#endif
+ 
+ namespace gxde {
+ 
+ WindowAgent::WindowAgent(QObject* parent)
+     : QObject(parent), agent_(new QWK::QuickWindowAgent(this)) {}
+ 
+-WindowAgent::~WindowAgent() = default;
++WindowAgent::~WindowAgent() {
++  if (ready_ && window_)
++    window_->setProperty("_gx7_qwkNativeFrame", false);
++}
+ 
+ QQuickWindow* WindowAgent::Window() const {
+   return window_;
+@@ -115,7 +121,11 @@
+ 
+ void WindowAgent::showSystemMenu(const QPoint& pos) {  // NOLINT(readability-identifier-naming)
+   if (ready_) {
++#ifdef Q_OS_MACOS
++    gx7ShowMacSystemMenu(window_, pos);
++#else
+     agent_->showSystemMenu(pos);
++#endif
+   }
+ }
+ 
+@@ -134,7 +144,12 @@
+     qWarning("GXWindowAgent: QWindowKit could not set the window up");
+     return;
+   }
++#ifdef Q_OS_MACOS
++  // GXTitleBar supplies the controls; leave material and shadow to Bernese.
++  agent_->setWindowAttribute(QStringLiteral("no-system-buttons"), true);
++#endif
+   ready_ = true;
++  window_->setProperty("_gx7_qwkNativeFrame", true);
+   ApplyItems();
+   emit readyChanged();
+ }
+--- a/src/style/window_effects/window_effects.h
++++ b/src/style/window_effects/window_effects.h
+@@ -22,6 +22,7 @@
+ 
+ #include <QObject>
+ #include <QRectF>
++#include <QSet>
+ #include <QWindow>
+ 
+ namespace gxde {
+@@ -129,6 +130,14 @@
+    * @param y Offset down, in logical pixels.
+    */
+   Q_INVOKABLE void setPopupOffset(QWindow* window, int x, int y);  // NOLINT
++
++ signals:
++  void platformStateChanged(QWindow* window);
++
++ private:
++  void watch(QWindow* window);
++  bool eventFilter(QObject* object, QEvent* event) override;
++  QSet<QWindow*> watched_;
+ };
+ 
+ }  // namespace gxde
+--- a/src/style/window_effects/window_effects.cc
++++ b/src/style/window_effects/window_effects.cc
+@@ -20,7 +20,8 @@
+ #include <QGuiApplication>
+ #include <QMargins>
+ #include <QRect>
+-#include <QtGui/qpa/qplatformwindow_p.h>
++#include <QDynamicPropertyChangeEvent>
++#include <QPlatformSurfaceEvent>
+ #include <QPoint>
+ 
+ #include "src/style/window_effects/window_effects.h"
+@@ -35,6 +36,7 @@
+ 
+ bool WindowEffects::setBlurBehind(QWindow* window,  // NOLINT
+                                   const QRectF& area, int radius) {
++  watch(window);
+   return bernese::window_effects::SetBlurBehind(
+       window, {area.toAlignedRect()}, radius);
+ }
+@@ -44,13 +46,11 @@
+ }
+ 
+ bool WindowEffects::hasCompositing() const {  // NOLINT
+-  if (QGuiApplication::platformName() != QLatin1String("xcb")) {
+-    return true;
+-  }
+   return bernese::window_effects::HasCompositingManager();
+ }
+ 
+ bool WindowEffects::setNoTitleBar(QWindow* window, bool no_title_bar) {  // NOLINT
++  watch(window);
+   return bernese::window_effects::SetNoTitleBar(window, no_title_bar);
+ }
+ 
+@@ -60,37 +60,47 @@
+ 
+ bool WindowEffects::setWindowMargins(QWindow* window, int left,  // NOLINT
+                                      int top, int right, int bottom) {
+-#if QT_CONFIG(wayland)
+-  if (window == nullptr || window->handle() == nullptr) {
+-    return false;
+-  }
+-  auto* wayland =
+-      window->nativeInterface<QNativeInterface::Private::QWaylandWindow>();
+-  if (wayland == nullptr) {
+-    return false;
+-  }
+-  // Qt grows the window by the margins, as for a window that drew none
+-  // before.  The window here has its room for them already.
+-  const QRect geometry = window->geometry();
+-  wayland->setCustomMargins(QMargins(left, top, right, bottom));
+-  if (window->geometry() != geometry) {
+-    window->setGeometry(geometry);
+-  }
+-  return true;
+-#else
+   Q_UNUSED(window)
+   Q_UNUSED(left)
+   Q_UNUSED(top)
+   Q_UNUSED(right)
+   Q_UNUSED(bottom)
+   return false;
+-#endif
+ }
+ 
+ void WindowEffects::setPopupOffset(QWindow* window, int x, int y) {  // NOLINT
+-  if (window != nullptr) {
+-    window->setProperty("_q_waylandPopupOffset", QPoint(x, y));
++  Q_UNUSED(window)
++  Q_UNUSED(x)
++  Q_UNUSED(y)
++}
++
++void WindowEffects::watch(QWindow* window) {
++  if (!window || watched_.contains(window)) return;
++  watched_.insert(window);
++  window->installEventFilter(this);
++  connect(window, &QObject::destroyed, this, [this, window] { watched_.remove(window); });
++  connect(window, &QWindow::screenChanged, this, [this, window] { emit platformStateChanged(window); });
++}
++
++bool WindowEffects::eventFilter(QObject* object, QEvent* event) {
++  switch (event->type()) {
++    case QEvent::DynamicPropertyChange: {
++      const auto name = static_cast<QDynamicPropertyChangeEvent*>(event)->propertyName();
++      if (name != "_gx7_berneseEffectsRevision" && name != "_gx7_qwkNativeFrame") return false;
++      break;
++    }
++    case QEvent::PlatformSurface:
++      if (static_cast<QPlatformSurfaceEvent*>(event)->surfaceEventType() != QPlatformSurfaceEvent::SurfaceCreated) return false;
++      break;
++    case QEvent::DevicePixelRatioChange:
++    case QEvent::ThemeChange:
++    case QEvent::WindowActivate:
++    case QEvent::WindowDeactivate:
++      break;
++    default: return false;
+   }
++  emit platformStateChanged(static_cast<QWindow*>(object));
++  return false;
+ }
+ 
+ }  // namespace gxde
+--- a/src/style/qml/gxde/GXMainWindow.qml
++++ b/src/style/qml/gxde/GXMainWindow.qml
+@@ -68,7 +68,7 @@
+   readonly property bool decorated: priv.decorated
+   // True when the compositor draws the frame, see above.
+   readonly property bool compositorFrame: priv.compositorFrame
+-  readonly property bool blurActive: enableBlurWindow && priv.blurSupported
++  readonly property bool blurActive: priv.blurSent
+   readonly property int frameMarginLeft: priv.marginLeft
+   readonly property int frameMarginTop: priv.marginTop
+   readonly property int frameMarginRight: priv.marginRight
+@@ -96,20 +96,19 @@
+   }
+ 
+   function updatePlatformWindow() {
+-    if (!visible)
+-      return
+-    if (WindowEffects.setNoTitleBar(window, true))
+-      priv.compositorFrame = true
+-    if (blurActive) {
+-      WindowEffects.setBlurBehind(window, frameRect, priv.radius)
+-      priv.blurSent = true
++    if (!visible) return
++    const radiusAccepted = WindowEffects.setWindowRadius(window, window.windowRadius)
++    const frameAccepted = WindowEffects.setNoTitleBar(window, true)
++    priv.compositorFrame = radiusAccepted && frameAccepted
++    if (enableBlurWindow) {
++      priv.blurSent = WindowEffects.setBlurBehind(window, frameRect, priv.radius)
+     } else if (priv.blurSent) {
+       WindowEffects.clearBlurBehind(window)
+       priv.blurSent = false
+     }
+   }
+ 
+-  flags: Qt.Window | Qt.FramelessWindowHint | Qt.WindowTitleHint | Qt.WindowSystemMenuHint
++  flags: Qt.Window | (Qt.platform.os === "osx" ? 0 : Qt.FramelessWindowHint) | Qt.WindowTitleHint | Qt.WindowSystemMenuHint
+          | Qt.WindowMinimizeButtonHint | Qt.WindowMaximizeButtonHint | Qt.WindowCloseButtonHint
+   color: "transparent"
+   title: Qt.application.displayName
+@@ -118,20 +117,27 @@
+   onVisibilityChanged: Qt.callLater(updatePlatformWindow)
+   onWidthChanged: Qt.callLater(updatePlatformWindow)
+   onHeightChanged: Qt.callLater(updatePlatformWindow)
+-  onBlurActiveChanged: Qt.callLater(updatePlatformWindow)
++  onEnableBlurWindowChanged: Qt.callLater(updatePlatformWindow)
++  onWindowRadiusChanged: Qt.callLater(updatePlatformWindow)
+   Component.onCompleted: {
+     updateHitTest()
+     Qt.callLater(updatePlatformWindow)
+   }
+ 
+   contentData: [
++    Connections {
++      target: WindowEffects
++      function onPlatformStateChanged(changed) {
++        if (changed === window) Qt.callLater(window.updatePlatformWindow)
++      }
++    },
++
+     QtObject {
+       id: priv
+ 
+       property bool blurSent: false
+       property var hitTestItems: []
+       property bool compositorFrame: false
+-      readonly property bool blurSupported: WindowEffects.isBlurSupported()
+       readonly property bool compositing: WindowEffects.hasCompositing()
+ 
+       readonly property bool decorated: compositing && !compositorFrame
+@@ -166,6 +172,7 @@
+       id: agent
+ 
+       window: window
++      onReadyChanged: Qt.callLater(window.updatePlatformWindow)
+       titleBar: titleBar
+       minimizeButton: titleBar.minimizeButton
+       maximizeButton: titleBar.maximizeButton
+@@ -347,6 +354,7 @@
+ 
+         width: parent.width
+         targetWindow: window
++        nativeWindowAgent: agent
+         aboutVisible: window.aboutActionVisible
+         quitVisible: window.quitActionVisible
+         backgroundVisible: window.backgroundActionVisible
+@@ -441,7 +449,7 @@
+       }
+ 
+       anchors.fill: parent
+-      enabled: window.enableSystemResize && priv.decorated && priv.resizable
++      enabled: !agent.ready && window.enableSystemResize && priv.decorated && priv.resizable
+       hoverEnabled: true
+       acceptedButtons: Qt.LeftButton
+ 
+--- a/src/style/qml/gxde/GXAbstractDialog.qml
++++ b/src/style/qml/gxde/GXAbstractDialog.qml
+@@ -60,7 +60,7 @@
+   property bool movable: true
+   property bool closeOnEscape: true
+ 
+-  readonly property bool blurActive: enableBlurWindow && dialogPriv.blurSupported
++  readonly property bool blurActive: dialogPriv.blurSent
+   readonly property bool compositorFrame: dialogPriv.compositorFrame
+   // The radius of the corners of the frame, which are square without a
+   // compositor.
+@@ -84,25 +84,19 @@
+   }
+ 
+   function updatePlatformWindow() {
+-    if (!visible)
+-      return
+-    if (WindowEffects.setNoTitleBar(control, true))
+-      dialogPriv.compositorFrame = true
+-    WindowEffects.setWindowMargins(control, dialogPriv.marginLeft, dialogPriv.marginTop,
+-                                   dialogPriv.marginRight, dialogPriv.marginBottom)
+-    if (dialogPriv.compositorFrame)
+-      WindowEffects.setWindowRadius(control, control.windowRadius)
+-    if (blurActive) {
+-      WindowEffects.setBlurBehind(control, Qt.rect(frame.x, frame.y, frame.width, frame.height),
+-                                  control.windowRadius)
+-      dialogPriv.blurSent = true
++    if (!visible) return
++    const radiusAccepted = WindowEffects.setWindowRadius(control, control.windowRadius)
++    const frameAccepted = WindowEffects.setNoTitleBar(control, true)
++    dialogPriv.compositorFrame = radiusAccepted && frameAccepted
++    if (enableBlurWindow) {
++      dialogPriv.blurSent = WindowEffects.setBlurBehind(control, Qt.rect(frame.x, frame.y, frame.width, frame.height), dialogPriv.radius)
+     } else if (dialogPriv.blurSent) {
+       WindowEffects.clearBlurBehind(control)
+       dialogPriv.blurSent = false
+     }
+   }
+ 
+-  flags: Qt.Dialog | Qt.FramelessWindowHint | Qt.WindowTitleHint | Qt.WindowCloseButtonHint
++  flags: Qt.Dialog | (Qt.platform.os === "osx" ? 0 : Qt.FramelessWindowHint) | Qt.WindowTitleHint | Qt.WindowCloseButtonHint
+   modality: Qt.WindowModal
+   color: "transparent"
+   width: dialogPriv.windowWidth
+@@ -121,18 +115,25 @@
+   }
+   onWidthChanged: Qt.callLater(updatePlatformWindow)
+   onHeightChanged: Qt.callLater(updatePlatformWindow)
+-  onBlurActiveChanged: Qt.callLater(updatePlatformWindow)
++  onEnableBlurWindowChanged: Qt.callLater(updatePlatformWindow)
++  onWindowRadiusChanged: Qt.callLater(updatePlatformWindow)
+ 
+   // Set out, as the children of the dialog go in the frame.
+   data: [
++    Connections {
++      target: WindowEffects
++      function onPlatformStateChanged(changed) {
++        if (changed === control) Qt.callLater(control.updatePlatformWindow)
++      }
++    },
++
+     QtObject {
+       id: dialogPriv
+ 
+       property bool compositorFrame: false
+       property bool blurSent: false
+-      readonly property bool blurSupported: WindowEffects.isBlurSupported()
+       // Without a compositor, the room for the shadow would show black.
+-      readonly property bool decorated: WindowEffects.hasCompositing()
++      readonly property bool decorated: !compositorFrame && WindowEffects.hasCompositing()
+       readonly property int radius: decorated ? control.windowRadius : 0
+       // Room for the shadow, offset with it; none without a shadow.
+       readonly property int shadowExtent: decorated ? Math.max(0, control.shadowRadius) : 0
+@@ -145,6 +146,12 @@
+       readonly property int windowHeight: control.frameHeight + marginTop + marginBottom
+     },
+ 
++    GXWindowAgent {
++      id: dialogAgent
++      window: control
++      onReadyChanged: Qt.callLater(control.updatePlatformWindow)
++    },
++
+     Shortcut {
+       sequences: [StandardKey.Cancel]
+       enabled: control.closeOnEscape
+@@ -214,8 +221,12 @@
+ 
+         anchors.fill: parent
+         enabled: control.movable
+-        acceptedButtons: Qt.LeftButton
+-        onPressed: moveOnDrag = true
++        acceptedButtons: Qt.LeftButton | Qt.RightButton
++        onPressed: mouse => {
++          moveOnDrag = mouse.button === Qt.LeftButton
++          if (mouse.button === Qt.RightButton && dialogAgent.ready)
++            dialogAgent.showSystemMenu(mapToGlobal(mouse.x, mouse.y))
++        }
+         onReleased: moveOnDrag = false
+         onPositionChanged: {
+           if (moveOnDrag) {
+--- a/src/style/qml/gxde/GXTitleBar.qml
++++ b/src/style/qml/gxde/GXTitleBar.qml
+@@ -26,6 +26,7 @@
+   id: control
+ 
+   property QtObject targetWindow: Window.window
++  property QtObject nativeWindowAgent: null
+ 
+   property string title: targetWindow && targetWindow.title ? targetWindow.title
+                                                              : Qt.application.name
+@@ -361,12 +362,17 @@
+       property bool moveOnDrag: false
+ 
+       anchors.fill: parent
+-      acceptedButtons: Qt.LeftButton | Qt.RightButton
++      acceptedButtons: control.nativeWindowAgent && control.nativeWindowAgent.ready
++                       ? (Qt.platform.os === "osx" ? Qt.RightButton : Qt.NoButton)
++                       : Qt.LeftButton | Qt.RightButton
+ 
+       onPressed: mouse => {
+ 
+-        if (mouse.button === Qt.RightButton)
++        if (mouse.button === Qt.RightButton) {
++          if (control.nativeWindowAgent && control.nativeWindowAgent.ready)
++            control.nativeWindowAgent.showSystemMenu(mapToGlobal(mouse.x, mouse.y))
+           return
++        }
+         moveOnDrag = mouse.buttons === Qt.LeftButton
+         control.mousePressed(mouse.buttons)
+       }
+--- a/src/style/qml/gxde/Menu.qml
++++ b/src/style/qml/gxde/Menu.qml
+@@ -60,10 +60,22 @@
+     if (!opened || !window || (parent && window === parent.Window.window))
+       return
+ 
+-    blurBehind = WindowEffects.isBlurSupported()
+-    if (blurBehind)
+-      WindowEffects.setBlurBehind(window, panel.mapToItem(null, 0, 0, panel.width, panel.height),
+-                                  radius)
++    blurBehind = WindowEffects.setBlurBehind(window,
++        panel.mapToItem(null, 0, 0, panel.width, panel.height), radius)
++  }
++
++  Connections {
++    target: WindowEffects
++    function onPlatformStateChanged(changed) {
++      if (control.opened && changed === control.background.Window.window)
++        Qt.callLater(control.updateBlur)
++    }
++  }
++  onClosed: {
++    const popupWindow = background.Window.window
++    if (blurBehind && popupWindow && (!parent || popupWindow !== parent.Window.window))
++      WindowEffects.clearBlurBehind(popupWindow)
++    blurBehind = false
+   }
+ 
+   // Before Qt 6.11.1, a popup window that follows the menu's implicit size,

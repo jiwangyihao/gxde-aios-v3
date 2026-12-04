@@ -1,0 +1,2006 @@
+{
+  "schema": 1,
+  "upstream": "GXTK7",
+  "commit": "c69c9a0e4ac39a3521f990e241ef0cd4adf71623",
+  "provenance": "CMakeLists.txt GXDE_STYLE_QML_FILES/QT_QML_INTERNAL_TYPE and eight src/style QML registration headers; asset bytes at this pin. QML source hashes intentionally omitted because platform integration patches the genuine QML.",
+  "module": "QtQuick.Controls.Gxde",
+  "version": "1.0",
+  "minimumQt": "6.10.0",
+  "resourcePrefix": "/qt-project.org/imports/QtQuick/Controls/Gxde/",
+  "qmlTypes": [
+    {
+      "name": "ApplicationWindow",
+      "file": "ApplicationWindow.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "ArrowRectangle",
+      "file": "ArrowRectangle.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "Avatar",
+      "file": "Avatar.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "BusyIndicator",
+      "file": "BusyIndicator.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "Button",
+      "file": "Button.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "CheckBox",
+      "file": "CheckBox.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "ComboBox",
+      "file": "ComboBox.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "Dialog",
+      "file": "Dialog.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "DialogButtonBox",
+      "file": "DialogButtonBox.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "Frame",
+      "file": "Frame.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "GXAboutDialog",
+      "file": "GXAboutDialog.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "GXAbstractDialog",
+      "file": "GXAbstractDialog.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "GXCrumbBar",
+      "file": "GXCrumbBar.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "GXDialog",
+      "file": "GXDialog.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "GXFileToolBar",
+      "file": "GXFileToolBar.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "GXFileView",
+      "file": "GXFileView.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "GroupBox",
+      "file": "GroupBox.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "GXMainWindow",
+      "file": "GXMainWindow.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "GXSettingsDialog",
+      "file": "GXSettingsDialog.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "GXSideBar",
+      "file": "GXSideBar.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "GXTitleBar",
+      "file": "GXTitleBar.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "GxdePalette",
+      "file": "GxdePalette.qml",
+      "internal": false,
+      "singleton": true
+    },
+    {
+      "name": "ImageButton",
+      "file": "ImageButton.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "ItemDelegate",
+      "file": "ItemDelegate.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "Label",
+      "file": "Label.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "Menu",
+      "file": "Menu.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "MenuItem",
+      "file": "MenuItem.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "MenuSeparator",
+      "file": "MenuSeparator.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "Page",
+      "file": "Page.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "Pane",
+      "file": "Pane.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "Popup",
+      "file": "Popup.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "ProgressBar",
+      "file": "ProgressBar.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "RadioButton",
+      "file": "RadioButton.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "ScrollBar",
+      "file": "ScrollBar.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "SettingsModule",
+      "file": "SettingsModule.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "SettingsView",
+      "file": "SettingsView.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "Slider",
+      "file": "Slider.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "SpinBox",
+      "file": "SpinBox.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "Switch",
+      "file": "Switch.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "TabBar",
+      "file": "TabBar.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "TabButton",
+      "file": "TabButton.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "TextArea",
+      "file": "TextArea.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "TextField",
+      "file": "TextField.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "ToolBar",
+      "file": "ToolBar.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "ToolButton",
+      "file": "ToolButton.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "ToolTip",
+      "file": "ToolTip.qml",
+      "internal": false,
+      "singleton": false
+    },
+    {
+      "name": "ButtonPanel",
+      "file": "impl/ButtonPanel.qml",
+      "internal": true,
+      "singleton": false
+    },
+    {
+      "name": "DialogCloseButton",
+      "file": "impl/DialogCloseButton.qml",
+      "internal": true,
+      "singleton": false
+    },
+    {
+      "name": "EditFrame",
+      "file": "impl/EditFrame.qml",
+      "internal": true,
+      "singleton": false
+    },
+    {
+      "name": "ModuleListDelegate",
+      "file": "impl/ModuleListDelegate.qml",
+      "internal": true,
+      "singleton": false
+    },
+    {
+      "name": "ModuleTile",
+      "file": "impl/ModuleTile.qml",
+      "internal": true,
+      "singleton": false
+    },
+    {
+      "name": "SettingsButtonGroup",
+      "file": "impl/SettingsButtonGroup.qml",
+      "internal": true,
+      "singleton": false
+    },
+    {
+      "name": "SettingsNavigation",
+      "file": "impl/SettingsNavigation.qml",
+      "internal": true,
+      "singleton": false
+    },
+    {
+      "name": "ShortcutEdit",
+      "file": "impl/ShortcutEdit.qml",
+      "internal": true,
+      "singleton": false
+    },
+    {
+      "name": "TitleBarButton",
+      "file": "impl/TitleBarButton.qml",
+      "internal": true,
+      "singleton": false
+    },
+    {
+      "name": "ToolBarButton",
+      "file": "impl/ToolBarButton.qml",
+      "internal": true,
+      "singleton": false
+    },
+    {
+      "name": "WheelScroller",
+      "file": "impl/WheelScroller.qml",
+      "internal": false,
+      "singleton": false
+    }
+  ],
+  "nativeTypes": [
+    {
+      "name": "AvatarImage",
+      "class": "gxde::AvatarImage",
+      "properties": [
+        "source",
+        "selected",
+        "ringWidth"
+      ]
+    },
+    {
+      "name": "GXFileSystemModel",
+      "class": "gxde::FileSystemModel",
+      "properties": [
+        "folder",
+        "parentFolder",
+        "showHidden",
+        "showFiles",
+        "nameFilters",
+        "sortField",
+        "sortOrder",
+        "count",
+        "exists"
+      ],
+      "methods": [
+        "get",
+        "indexOf",
+        "selectionOf",
+        "refresh"
+      ]
+    },
+    {
+      "name": "GxdeTheme",
+      "class": "gxde::GxdeTheme",
+      "singleton": true,
+      "properties": [
+        "isDark",
+        "followSystem",
+        "systemDark"
+      ]
+    },
+    {
+      "name": "GXKeySequence",
+      "class": "gxde::KeySequence",
+      "singleton": true,
+      "methods": [
+        "text",
+        "isModifier"
+      ]
+    },
+    {
+      "name": "GXMainWindowBackground",
+      "class": "gxde::MainWindowBackground",
+      "properties": [
+        "appName",
+        "useGlobalBackground",
+        "customBackgroundPaths",
+        "isSet",
+        "userBackgroundSet",
+        "sources"
+      ],
+      "methods": [
+        "refresh",
+        "source",
+        "setUserBackground",
+        "removeUserBackground",
+        "isUserBackgroundSet"
+      ]
+    },
+    {
+      "name": "GXThemeIcon",
+      "class": "gxde::ThemeIcon",
+      "properties": [
+        "name",
+        "fallbackName",
+        "valid"
+      ]
+    },
+    {
+      "name": "GXWindowAgent",
+      "class": "gxde::WindowAgent",
+      "properties": [
+        "window",
+        "titleBar",
+        "minimizeButton",
+        "maximizeButton",
+        "closeButton",
+        "ready"
+      ],
+      "methods": [
+        "setHitTestVisible",
+        "showSystemMenu"
+      ]
+    },
+    {
+      "name": "WindowEffects",
+      "class": "gxde::WindowEffects",
+      "singleton": true,
+      "methods": [
+        "isBlurSupported",
+        "setBlurBehind",
+        "clearBlurBehind",
+        "hasCompositing",
+        "setNoTitleBar",
+        "setWindowRadius",
+        "setWindowMargins",
+        "setPopupOffset"
+      ]
+    }
+  ],
+  "assets": [
+    {
+      "file": "assets/common/arrow-right.svg",
+      "sha256": "495fdf4fa99c7d88497d24b5abca2b4724552320eb7598fd7ab50941f52054ac"
+    },
+    {
+      "file": "assets/common/back.png",
+      "sha256": "c42b08c885b0ab295b83d3661fa7031f9e09a7d2ba3a62b826d8a0350fdb2dda"
+    },
+    {
+      "file": "assets/common/back@2x.png",
+      "sha256": "611409c654a30b60d2665b161c5053ae79ae3e0ec4843dc7c184d4286c0ac0ab"
+    },
+    {
+      "file": "assets/common/check.svg",
+      "sha256": "bb6a22257d076f9af374d4a99940a5b1c1d74c9c48d6c16c27106d39b6a2bae2"
+    },
+    {
+      "file": "assets/common/dialog_close_round_hover.png",
+      "sha256": "388f6f2504508711183ef54d85dfdfef9df3c3306aa8dd1e13518ffd8c1c9ae0"
+    },
+    {
+      "file": "assets/common/dialog_close_round_hover@2x.png",
+      "sha256": "a0e475384370239cf20cafc60acdc3e86a733af9bd6357e5e1605b0c2799a91d"
+    },
+    {
+      "file": "assets/common/dialog_close_round_normal.png",
+      "sha256": "2c134e2010fd2d0d6fb087bd38d960d07228dc92c5cfe4d6afc21a00cd0020fc"
+    },
+    {
+      "file": "assets/common/dialog_close_round_normal@2x.png",
+      "sha256": "a45ffdbe529f50c037ff5d28362b89c443305e3d7521aa855e9f083562063b67"
+    },
+    {
+      "file": "assets/common/dialog_close_round_press.png",
+      "sha256": "69a3a3d809bf9abe8f62f26c68d9e190666a2b0bb859973b09f711da84c51fec"
+    },
+    {
+      "file": "assets/common/dialog_close_round_press@2x.png",
+      "sha256": "aefe65e2f3a0ae77b247a2560e95cb4d008034a42c9297f3b902f62383f72af0"
+    },
+    {
+      "file": "assets/common/gxde_logo.png",
+      "sha256": "45e5f1dbd352c89cde5557fb4fb7297ef60dca6ecff79f388cee00bf7adb7686"
+    },
+    {
+      "file": "assets/crumb/computer_checked.svg",
+      "sha256": "7f7a2262fc8154d5a38e0585d95e7b1c458123296cca3303562259cc9d84ea1f"
+    },
+    {
+      "file": "assets/crumb/disk_checked.svg",
+      "sha256": "e8b9d007ca724061c057f93c0481f65724613da71404736e05f24ca6c749f1ca"
+    },
+    {
+      "file": "assets/crumb/dvd_checked.svg",
+      "sha256": "42d7fca5ee2cf9e7bf76bb8b9ee743d52e4ad08458f80a9cb831992d97b46e21"
+    },
+    {
+      "file": "assets/crumb/home_checked.svg",
+      "sha256": "c5fa7ffea1088ae793e41cd40bc5a2eab9175942bdf166729d2cd48112999fb0"
+    },
+    {
+      "file": "assets/crumb/network_checked.svg",
+      "sha256": "ebb842027fcaac53857772622b6e88db26af4404c7e95a1dfa6b2170a3f620d2"
+    },
+    {
+      "file": "assets/crumb/recent_checked.svg",
+      "sha256": "eab431c57b1f8f281ca5f440eb37f0eefc4de5d671e92b525c7ea2d81a5bfd97"
+    },
+    {
+      "file": "assets/crumb/trash_checked.svg",
+      "sha256": "5dc6411266fded70e770f18833b18904a5ba41166d5cce157ec41e58ccd6d59c"
+    },
+    {
+      "file": "assets/crumb/usb_checked.svg",
+      "sha256": "3f28212f2c6556a6366f7fc0c0c416fa829bb5c7abb795809f58d95da69184e6"
+    },
+    {
+      "file": "assets/dark/checkbox/checkbox_checked.png",
+      "sha256": "84e28be0b9be82683e71014aef540982d8eedeb6ecb153a603eee5072a7a9ae8"
+    },
+    {
+      "file": "assets/dark/checkbox/checkbox_checked@2x.png",
+      "sha256": "1e344cd5e64c69cc34fcdcc482b5094bbe353379448fa978c2f1b64ceb7cf649"
+    },
+    {
+      "file": "assets/dark/checkbox/checkbox_checked_focus.png",
+      "sha256": "cd1f50a3b801e9dd8e20a7bb1f7f42ab5a975a3b48d993f3605d3430bde8018b"
+    },
+    {
+      "file": "assets/dark/checkbox/checkbox_checked_focus@2x.png",
+      "sha256": "164e8fa417952db898bf7db6aa4fe3309b7710c7a7145943b586431ea4099049"
+    },
+    {
+      "file": "assets/dark/checkbox/checkbox_checked_hover.png",
+      "sha256": "ba0675cd5608877c8b29fd3f59d31aa91de1a05ad56961bab9cc1f6c3870582c"
+    },
+    {
+      "file": "assets/dark/checkbox/checkbox_checked_hover@2x.png",
+      "sha256": "7b0af3fc9d16fa66366369cab495365b5cae546521ff7daf478f213e0b1e196f"
+    },
+    {
+      "file": "assets/dark/checkbox/checkbox_checked_insensitive.png",
+      "sha256": "8d85d966f0cac5cc83c45b19cecd78a42f427777b87df854b7709fb7e062fdce"
+    },
+    {
+      "file": "assets/dark/checkbox/checkbox_checked_insensitive@2x.png",
+      "sha256": "ff0d89964b7ab2afc991ea9f5e796ad56b780273507d5c499c79a3afafc45b6f"
+    },
+    {
+      "file": "assets/dark/checkbox/checkbox_checked_press.png",
+      "sha256": "856a26f0a4407af6090cd27a965902c52eec0b1150c7c3462afdbb4528e6aa50"
+    },
+    {
+      "file": "assets/dark/checkbox/checkbox_checked_press@2x.png",
+      "sha256": "c7ecc390aedb4ea21c8b16633495a066c8bad460aa0196396ec3830cc15766e5"
+    },
+    {
+      "file": "assets/dark/checkbox/checkbox_mixed.png",
+      "sha256": "d7902f0de906dbdb6fdceeff90d9de5ba123b1f21419729e729f877b3c6f685f"
+    },
+    {
+      "file": "assets/dark/checkbox/checkbox_mixed@2x.png",
+      "sha256": "69aafcfdeb4da767dd2ec05a15dc3c06be3efc52da582a59e5436ddf8d6d2598"
+    },
+    {
+      "file": "assets/dark/checkbox/checkbox_mixed_focus.png",
+      "sha256": "23b845c821bdaba1ebe54853792f2e09c34363d627f59beb0004f60443ae0049"
+    },
+    {
+      "file": "assets/dark/checkbox/checkbox_mixed_focus@2x.png",
+      "sha256": "7d4bca6e16293d293829468ca19b647f3e0055de910ac78c9016eb9dd2f95400"
+    },
+    {
+      "file": "assets/dark/checkbox/checkbox_mixed_hover.png",
+      "sha256": "ba79aa67e65759f848184ef382a671a3593bb3fd1328cffc247fc80dcd401ebe"
+    },
+    {
+      "file": "assets/dark/checkbox/checkbox_mixed_hover@2x.png",
+      "sha256": "2132abd897a7227666f8ef4a6fb2b62d6d6dd32bc6ae9a831758d662e1928d64"
+    },
+    {
+      "file": "assets/dark/checkbox/checkbox_mixed_insensitive.png",
+      "sha256": "5f9e8a8f96c35a7d34731777545049161d4a5d5c14e603c06d2aa683173320a7"
+    },
+    {
+      "file": "assets/dark/checkbox/checkbox_mixed_insensitive@2x.png",
+      "sha256": "efc1300e890c73f68b8fc6c7145c5c6b1a716a0ffd3b219c42c3b61bd13f273f"
+    },
+    {
+      "file": "assets/dark/checkbox/checkbox_mixed_press.png",
+      "sha256": "61c51ef33f1683d57e0ec1d2c097575b40d68277da0d30ee3676d6bbcaaa71fc"
+    },
+    {
+      "file": "assets/dark/checkbox/checkbox_mixed_press@2x.png",
+      "sha256": "efc6dd26a84c0164dd00648ed635396e9d584498e9b747fa134f5ea6c98c5a18"
+    },
+    {
+      "file": "assets/dark/checkbox/checkbox_unchecked.png",
+      "sha256": "0bca8719254cf982a852a4e5e9dc4fe3b7e3001df5aef2f6fd79754990147fd1"
+    },
+    {
+      "file": "assets/dark/checkbox/checkbox_unchecked@2x.png",
+      "sha256": "0c4a0fa00419e6af737efe031d55dfa0463251b1d352ade44b90858bb6a64dab"
+    },
+    {
+      "file": "assets/dark/checkbox/checkbox_unchecked_focus.png",
+      "sha256": "62f2474391179032c6fa4f0e2b8629e94517f8c264df2375f8589c4def22c491"
+    },
+    {
+      "file": "assets/dark/checkbox/checkbox_unchecked_focus@2x.png",
+      "sha256": "0447b0472062e001d12ac3de91bca4e62e63142001dd548014ce1284b1e87f02"
+    },
+    {
+      "file": "assets/dark/checkbox/checkbox_unchecked_hover.png",
+      "sha256": "070f7ae21eefe7f150c057b95761ef89c62f15f24b4e823baa3e0e6523c1cb64"
+    },
+    {
+      "file": "assets/dark/checkbox/checkbox_unchecked_hover@2x.png",
+      "sha256": "60a5e4ab5f9be85423aac4fef003e1451fa777c1d685f3e801fc99560025bfa5"
+    },
+    {
+      "file": "assets/dark/checkbox/checkbox_unchecked_insensitive.png",
+      "sha256": "8bab9e733dcf6ad9c079a558ffad87abe1ed4b888171d7acacfea080f9c298b2"
+    },
+    {
+      "file": "assets/dark/checkbox/checkbox_unchecked_insensitive@2x.png",
+      "sha256": "c7aac012fedbc75c6775bce60b04085d7e6f20b36a2ce0d4fb3162241aa329f6"
+    },
+    {
+      "file": "assets/dark/checkbox/checkbox_unchecked_press.png",
+      "sha256": "66116787cc592b5cdc008797346f00074983eafd6c20bc86177bfc1b5170ccdc"
+    },
+    {
+      "file": "assets/dark/checkbox/checkbox_unchecked_press@2x.png",
+      "sha256": "aec6a1c9b6d414c5cb8bb5c73d0f87e399999e1bcdeda8dcdaca10aad901fa25"
+    },
+    {
+      "file": "assets/dark/checkbox/radio_checked.png",
+      "sha256": "f355525e593fc5d367693b0fc771c82c4b44f1149bd44bb136f591487b2c5446"
+    },
+    {
+      "file": "assets/dark/checkbox/radio_checked@2x.png",
+      "sha256": "c56362920eec6bdffcaf6b963a2990141f58bc190c0ef5e5789ee66c369d6830"
+    },
+    {
+      "file": "assets/dark/checkbox/radio_checked_focus.png",
+      "sha256": "1600fad0a3c9d853b93d8286a6fb5d8b17d0e8fa1d5faedd8164fb2c1479e87b"
+    },
+    {
+      "file": "assets/dark/checkbox/radio_checked_focus@2x.png",
+      "sha256": "4d49af3342e8bd9414d82f00db40ea492523bb0e037157d8d5ce05b9e586363d"
+    },
+    {
+      "file": "assets/dark/checkbox/radio_checked_hover.png",
+      "sha256": "8fb6d2fdf523b226637abeec93b1313cebcda8d029a527ea9749e367dfe22283"
+    },
+    {
+      "file": "assets/dark/checkbox/radio_checked_hover@2x.png",
+      "sha256": "088156988b028ef6e84a1dab3d335d79404a7b726a38c87c241633a917c31c2c"
+    },
+    {
+      "file": "assets/dark/checkbox/radio_checked_insensitive.png",
+      "sha256": "4292d1b440fdddd98bb1980461357195b6c386d81d29fe961939b9d645f9515c"
+    },
+    {
+      "file": "assets/dark/checkbox/radio_checked_insensitive@2x.png",
+      "sha256": "1042a7fdd59f40d33bb5da48c42eb2b0ced8ec410b9a2099462c9978fa0916d4"
+    },
+    {
+      "file": "assets/dark/checkbox/radio_checked_press.png",
+      "sha256": "e20c98c46e1b4841b50c07086621c97cffd028c99cdf53f5477dbe90ba61e2f5"
+    },
+    {
+      "file": "assets/dark/checkbox/radio_checked_press@2x.png",
+      "sha256": "9b22920571bb379268fa8565f4920697f70ca3a251d4e377e1c5c4368dd18d47"
+    },
+    {
+      "file": "assets/dark/checkbox/radio_mixed.png",
+      "sha256": "ffd038122903640d766265f9f8d6ad2ce55f1401ad01f3e2d5a7de1c238c6131"
+    },
+    {
+      "file": "assets/dark/checkbox/radio_mixed@2x.png",
+      "sha256": "7937dc8b2974ced1ca317869df70ce53a4aa591c5ad634e0e3e96160be8707ec"
+    },
+    {
+      "file": "assets/dark/checkbox/radio_mixed_focus.png",
+      "sha256": "87f93150aaefdc0cc4df8a7976d49a354c21ed7fe66499c0a5daec5427e067db"
+    },
+    {
+      "file": "assets/dark/checkbox/radio_mixed_focus@2x.png",
+      "sha256": "8c847b09f3b71ec93509cfc4e269657d243ce286598cac2f80cd4598b9b78c4a"
+    },
+    {
+      "file": "assets/dark/checkbox/radio_mixed_hover.png",
+      "sha256": "0570b24ebb5c2bb1bd91827ba2acc6986c6327a13caeeb46eccf6614af85fac0"
+    },
+    {
+      "file": "assets/dark/checkbox/radio_mixed_hover@2x.png",
+      "sha256": "463237354d3b66ca0fc61fd45c2721bdc62d22e4a3f37f6e9ca3dddb46bd4dfa"
+    },
+    {
+      "file": "assets/dark/checkbox/radio_mixed_insensitive.png",
+      "sha256": "0927c05b2751955d748572d7bdcf2acb90a2a856b1af78288e043c2336bdbf40"
+    },
+    {
+      "file": "assets/dark/checkbox/radio_mixed_insensitive@2x.png",
+      "sha256": "bdafeb71cd9d9e9004352985f48b6ab732189d5787a1e14618515bb3106eb134"
+    },
+    {
+      "file": "assets/dark/checkbox/radio_mixed_press.png",
+      "sha256": "d4af80fe6149e727212d08f4a83167c1fd20256239a2857f2c2ba705e300b803"
+    },
+    {
+      "file": "assets/dark/checkbox/radio_mixed_press@2x.png",
+      "sha256": "83dc7e5da08c55ff96d47c5c3ad6eb6adc919bfa79c9e443a122d809c3963dc5"
+    },
+    {
+      "file": "assets/dark/checkbox/radio_unchecked.png",
+      "sha256": "d916ee70accb3d20a3c19db398c9a31e4cb9771f69e10f4bacd25079eaa1e1fd"
+    },
+    {
+      "file": "assets/dark/checkbox/radio_unchecked@2x.png",
+      "sha256": "84ec6a5758866de8de190f2d1ca45922519e6caf2b9afdaec7471d5d73975e4f"
+    },
+    {
+      "file": "assets/dark/checkbox/radio_unchecked_focus.png",
+      "sha256": "9c2ed69c120a1dd2d90be7afa8f0fe2a2d73522b34af939f3c413ef5021d9188"
+    },
+    {
+      "file": "assets/dark/checkbox/radio_unchecked_focus@2x.png",
+      "sha256": "8c7f740a34ccea1d0dfa9b50723a8737f901302c0ba1c1e734bba8df45fa4cee"
+    },
+    {
+      "file": "assets/dark/checkbox/radio_unchecked_hover_dark.png",
+      "sha256": "f4e4546a509b752587f0da37d017112cb4f9c072fce2286ca0574189153a5f2b"
+    },
+    {
+      "file": "assets/dark/checkbox/radio_unchecked_hover_dark@2x.png",
+      "sha256": "4c4e41b8021aeca2f374337d2b2a79f828ae39546a1a78d48de195c13cc41f76"
+    },
+    {
+      "file": "assets/dark/checkbox/radio_unchecked_insensitive.png",
+      "sha256": "1b6c17b2b15d373d2774fdc9bf4dcc75e7975634e06e6309b05639849e65efc3"
+    },
+    {
+      "file": "assets/dark/checkbox/radio_unchecked_insensitive@2x.png",
+      "sha256": "5da1e4bbaedce21186ada9ab9116ef0b05ba55f6c93e640df92d2b13b482a754"
+    },
+    {
+      "file": "assets/dark/checkbox/radio_unchecked_press_dark.png",
+      "sha256": "fd9882b78a5d5d50b10baab3d77e84ce82a135a501048f6546d2c2b2b34e6f25"
+    },
+    {
+      "file": "assets/dark/checkbox/radio_unchecked_press_dark@2x.png",
+      "sha256": "64919d72f4cae2762beac2aa452103e335031db933b94a7db22d90106187fc31"
+    },
+    {
+      "file": "assets/dark/header_arrow_down.svg",
+      "sha256": "8620a47d936d0cf5d282843842cad9e92140a72d82a892c82d2b05943e5237e8"
+    },
+    {
+      "file": "assets/dark/sidebar/android_active.svg",
+      "sha256": "bb9ffa77ed0962700adc85cb673204c70aae276031c0134c02e7d766c9cbdfac"
+    },
+    {
+      "file": "assets/dark/sidebar/android_normal.svg",
+      "sha256": "7e82a492733318ad1ae1e60ec665674d4ff269baa9da329def572c1de02d9e00"
+    },
+    {
+      "file": "assets/dark/sidebar/bookmarks_active.svg",
+      "sha256": "2a6bfe7c9eda08715bf05f2c0b0c67385ede539125078228abf22eccf62290d1"
+    },
+    {
+      "file": "assets/dark/sidebar/bookmarks_normal.svg",
+      "sha256": "02744406560443788d396a05322cdcab0f80b2e395f78aa46bd29e59328eeb98"
+    },
+    {
+      "file": "assets/dark/sidebar/computer_active.svg",
+      "sha256": "c83e8412740e0d4a2a979c7515a2bb6728eae6058de9f7b049bfc494e7f21742"
+    },
+    {
+      "file": "assets/dark/sidebar/computer_normal.svg",
+      "sha256": "feae7220f7a4a48c6d4852adf4d45f1f9c9b0cf057bace28ea0ce4bf77e59b3d"
+    },
+    {
+      "file": "assets/dark/sidebar/desktop_active.svg",
+      "sha256": "04566701ca9b83d37e46d8539eaa562dcc8e6c167a581505eb5ef515d843a048"
+    },
+    {
+      "file": "assets/dark/sidebar/desktop_normal.svg",
+      "sha256": "0772364253701e335d38281327342bd918863468d20875cd566551d46c24a690"
+    },
+    {
+      "file": "assets/dark/sidebar/disk_active.svg",
+      "sha256": "fbb4f28a399ad319f9b944779c615afcb118fea066b0b786cf10ff9cdc7b6662"
+    },
+    {
+      "file": "assets/dark/sidebar/disk_normal.svg",
+      "sha256": "52875a7fbdc975f7cce2e646a5ec622453ac0d9642466fcb0ff16f43126f7fa0"
+    },
+    {
+      "file": "assets/dark/sidebar/documents_active.svg",
+      "sha256": "59f3930a067494068b527eb2051eb5df4f53f690e6b3910860eefa7b0a4fb8be"
+    },
+    {
+      "file": "assets/dark/sidebar/documents_normal.svg",
+      "sha256": "a21140ac10ec3f22fe8979fae70be5c10228183331410ffcac228e322cc5b7f7"
+    },
+    {
+      "file": "assets/dark/sidebar/downloads_active.svg",
+      "sha256": "f4193b22938cbaf2134f654cbcbe79ead135a1bcd51c30676a9f26ba4e59232c"
+    },
+    {
+      "file": "assets/dark/sidebar/downloads_normal.svg",
+      "sha256": "db713c0c24d0f58d4a6dee52afafa0330e6725ec1615fcff713924700019e95a"
+    },
+    {
+      "file": "assets/dark/sidebar/dvd_active.svg",
+      "sha256": "b43f2913704e0b60eb996969cc4293fb2a2ec95bd208b19cb9c277de3f466618"
+    },
+    {
+      "file": "assets/dark/sidebar/dvd_normal.svg",
+      "sha256": "6061ae674f454d58791b9515174d55c62037049ce2276c2400f965629cb37b9b"
+    },
+    {
+      "file": "assets/dark/sidebar/file_active.svg",
+      "sha256": "24075b5e982b4a4549f9c9d7757162f3d56c14b4e9b4748a4df42ba7e577e117"
+    },
+    {
+      "file": "assets/dark/sidebar/file_normal.svg",
+      "sha256": "e6c848d34d69fc5154bf04bdb31255a726a4af1dfee9c519929b424ae71ac036"
+    },
+    {
+      "file": "assets/dark/sidebar/home_active.svg",
+      "sha256": "06944abd135c652689f1922af4b907c63d3bfeddba257f349bd86206b8124936"
+    },
+    {
+      "file": "assets/dark/sidebar/home_normal.svg",
+      "sha256": "75894dff824333e653d3e78a08ea018a80a4c36c2cc02a92814b7cb6bac5f9e9"
+    },
+    {
+      "file": "assets/dark/sidebar/iphone_active.svg",
+      "sha256": "feb85b1ac955d73cea94f5587afbf240eea8ab932a7fb1f652de5870a78bb5d4"
+    },
+    {
+      "file": "assets/dark/sidebar/iphone_normal.svg",
+      "sha256": "7633a644b9760ea288db20270251e9adf881f2972fbf3d0b74877be770635d15"
+    },
+    {
+      "file": "assets/dark/sidebar/music_active.svg",
+      "sha256": "5d8a9d0895d01afa04052a507ec34cb2ec31f7d24bf23a0e5ef47d4bdac241c4"
+    },
+    {
+      "file": "assets/dark/sidebar/music_normal.svg",
+      "sha256": "e447f5b6b05aafab3a704356de34817dd56aa3889739836894af957d2bac4a33"
+    },
+    {
+      "file": "assets/dark/sidebar/network_active.svg",
+      "sha256": "7138a218366d4619890f9b2edabf3fb765e13499673b80246de497759ef53553"
+    },
+    {
+      "file": "assets/dark/sidebar/network_normal.svg",
+      "sha256": "141dd3b50290c8ee6611cad4cc708134abc0abfc3c3ed9f41a8ca4b320abe5ae"
+    },
+    {
+      "file": "assets/dark/sidebar/pictures_active.svg",
+      "sha256": "1cf71cba7aac5afdc7452c8cbadefc2f8d9814bfc423d8e0e633ffe9084b6b93"
+    },
+    {
+      "file": "assets/dark/sidebar/pictures_normal.svg",
+      "sha256": "ff80915523c88916705e2c2c4962fa02529459c47ff29271da74ceae4e720df9"
+    },
+    {
+      "file": "assets/dark/sidebar/recent_active.svg",
+      "sha256": "e343a91b0ec00e7b124b9c06cc81066a66123cb8b8ada4e2ce0129cdc46c16ff"
+    },
+    {
+      "file": "assets/dark/sidebar/recent_normal.svg",
+      "sha256": "d485f1b4dbf4332d01282ddcd9600e5a1e13205c68ec169858fe9fe1fdc63ce7"
+    },
+    {
+      "file": "assets/dark/sidebar/trash_active.svg",
+      "sha256": "76d52942778e1edc4f4230af70a3e4d3f0d471697285ab9360397957ed9e536a"
+    },
+    {
+      "file": "assets/dark/sidebar/trash_normal.svg",
+      "sha256": "351b54ae80eaf14497cb67b7646d9de7a6eeba7db25a29207010721f8b23c9c6"
+    },
+    {
+      "file": "assets/dark/sidebar/unmount_active.svg",
+      "sha256": "e894c219e8d95d552b3b393c5e76a434279ceab206918aece377bc12d97b9a58"
+    },
+    {
+      "file": "assets/dark/sidebar/unmount_hover.svg",
+      "sha256": "636f912463c591f66202f3956f6f42259241b56dea359da77e15d16069a3678d"
+    },
+    {
+      "file": "assets/dark/sidebar/unmount_normal.svg",
+      "sha256": "98ebe809cc767ec4954ce093fc84986ed41794fcda6b13e4b8ac57156f4374b2"
+    },
+    {
+      "file": "assets/dark/sidebar/unmount_press.svg",
+      "sha256": "3c9539641a232e3de06a12fcec5a355c719f2a82bef5ff6ea28163a413b6a134"
+    },
+    {
+      "file": "assets/dark/sidebar/usb_active.svg",
+      "sha256": "a956d93aaf146fcfd9f4c6b249f1d6aae0dd3182969055e57b9e7659b906cc43"
+    },
+    {
+      "file": "assets/dark/sidebar/usb_normal.svg",
+      "sha256": "651de2e177178a0e0636dfa08121d5ff188e8f8b97610c958a6cf6c51ae44864"
+    },
+    {
+      "file": "assets/dark/sidebar/usershare_active.svg",
+      "sha256": "8d6eb05f885d766b724b18015bcb11ce7334d09335c184261ec6bb76c70d3785"
+    },
+    {
+      "file": "assets/dark/sidebar/usershare_normal.svg",
+      "sha256": "a4fbc7748f89e2d155291482ee34d320a6c835514844d1785589d01a20d30e7c"
+    },
+    {
+      "file": "assets/dark/sidebar/videos_active.svg",
+      "sha256": "2ead34211be68bdc32056191e86072c41eae16579a131cd10dfaa504e3ddb6b8"
+    },
+    {
+      "file": "assets/dark/sidebar/videos_normal.svg",
+      "sha256": "f19aea8f73e69a39fb4995fbd1ab62a00001aba20075f647049cd8092d1b0f9d"
+    },
+    {
+      "file": "assets/dark/slider/slider_handle_focus.svg",
+      "sha256": "e433dc113a4b3e089431f4d414d34a72d61cdda98530dc24a85ed55c09813066"
+    },
+    {
+      "file": "assets/dark/slider/slider_handle_insensitive.svg",
+      "sha256": "ceb69657a18bfc780ba0bf4f0495c99467bddc96b80e59f2c1eb4fe312e6bbfe"
+    },
+    {
+      "file": "assets/dark/slider/slider_handle_normal.svg",
+      "sha256": "c7ac84d7f168fe4876f852736db90153507738b644d2593d10f6a92d80d23bde"
+    },
+    {
+      "file": "assets/dark/slider/slider_handle_press.svg",
+      "sha256": "d0d3f9f94b842c701d37f701757ef4c41ad4ae1834006c715a58b47c2a110d24"
+    },
+    {
+      "file": "assets/dark/spinbox/spinbutton_down_hover.png",
+      "sha256": "1356c44fb60059bac492659686b27e68d083eda9ab6276f7a6fb033044d87d7a"
+    },
+    {
+      "file": "assets/dark/spinbox/spinbutton_down_insensitive.png",
+      "sha256": "3f341102cb72df396a9a3f8dd80b40428a4702b9ba85302e4f1a3f94c8bfae4d"
+    },
+    {
+      "file": "assets/dark/spinbox/spinbutton_down_normal.png",
+      "sha256": "e5682d853926cc9d53a1036642606844e35a4170df789d6fdb36e44a7605403b"
+    },
+    {
+      "file": "assets/dark/spinbox/spinbutton_down_press.png",
+      "sha256": "aa6ef62a11f215c88962b0f1db7802e6e4d4215edc280a549bda5e5ddfdfde91"
+    },
+    {
+      "file": "assets/dark/spinbox/spinbutton_up_hover.png",
+      "sha256": "004b51aa3250f7b9104f4670de0621039c617e88470f1682235249aaca3d0bcf"
+    },
+    {
+      "file": "assets/dark/spinbox/spinbutton_up_insensitive.png",
+      "sha256": "b71af58a89ace0e1595297ed4c05e8f204aa4a99980e1e67d81d9f37999c85cd"
+    },
+    {
+      "file": "assets/dark/spinbox/spinbutton_up_normal.png",
+      "sha256": "03c8c0aa4b68d9f4466f5d131659a60a51ffab5c1a76fcbbfb032fc870e87a4e"
+    },
+    {
+      "file": "assets/dark/spinbox/spinbutton_up_press.png",
+      "sha256": "e881aedbb18869f023f7045e55f414899fa2357f5adf803f65288227a6f77b75"
+    },
+    {
+      "file": "assets/dark/toolbar/back_disabled.svg",
+      "sha256": "46b1ebf613521310cacdb7fb5f64f1e3ad8eb85dfd2f88e4c1e91773211a7090"
+    },
+    {
+      "file": "assets/dark/toolbar/back_hover.svg",
+      "sha256": "7dfb0222a234153ba5657a6762f7caf98757cc4c40f464b616d1ef9ed9cc910c"
+    },
+    {
+      "file": "assets/dark/toolbar/back_normal.svg",
+      "sha256": "976a469ec98b3ca6356f740bed9548e8d72787f20bf52e57fe24112b352af714"
+    },
+    {
+      "file": "assets/dark/toolbar/back_press.svg",
+      "sha256": "758ba5f90edb2d5e67ef6b54a2a8d6e157f8d0c5b489bef2e6df81863a7c58ea"
+    },
+    {
+      "file": "assets/dark/toolbar/clear_hover.svg",
+      "sha256": "9ba083328bf37d7e382ded7abe89fa09c46c698b0e5b0092abd5a8a33d553dfc"
+    },
+    {
+      "file": "assets/dark/toolbar/clear_normal.svg",
+      "sha256": "5b5cd58fca60c04bdde1092ae708081defd99d444fe4b0929004c9f3006a7ed0"
+    },
+    {
+      "file": "assets/dark/toolbar/clear_press.svg",
+      "sha256": "dc363b8aa67bea0d170fd1dd89bb64f0a6b3a909435c0251fe5b5501865e4213"
+    },
+    {
+      "file": "assets/dark/toolbar/details_checked.svg",
+      "sha256": "5bb67ce3cc9f7ad7bb704495191337b7f2f91518076e3cb91090de794fbb8faf"
+    },
+    {
+      "file": "assets/dark/toolbar/details_hover.svg",
+      "sha256": "5bb67ce3cc9f7ad7bb704495191337b7f2f91518076e3cb91090de794fbb8faf"
+    },
+    {
+      "file": "assets/dark/toolbar/details_normal.svg",
+      "sha256": "32176810b3c688f4d559c68cb0e4aa53515cdc98b4bf4dd68113a4189fd92556"
+    },
+    {
+      "file": "assets/dark/toolbar/details_press.svg",
+      "sha256": "5bb67ce3cc9f7ad7bb704495191337b7f2f91518076e3cb91090de794fbb8faf"
+    },
+    {
+      "file": "assets/dark/toolbar/forward_disabled.svg",
+      "sha256": "8464314a79a844920d443c5c1d902307b87530522cf8f0bb0f41c4d403675fe0"
+    },
+    {
+      "file": "assets/dark/toolbar/forward_hover.svg",
+      "sha256": "018d40aeffa855892bb009f6615d3ba92d754b942027230ae2832a1060228ca2"
+    },
+    {
+      "file": "assets/dark/toolbar/forward_normal.svg",
+      "sha256": "ab588ea32b6202c1d9c9cb5ad599e5e87d64e119a09776d958bc569489c4269f"
+    },
+    {
+      "file": "assets/dark/toolbar/forward_press.svg",
+      "sha256": "1d1a430a5a46365a9d45b7748f7b8c9bef51c547864b536d74b731d9e58410e6"
+    },
+    {
+      "file": "assets/dark/toolbar/icon_view_checked.svg",
+      "sha256": "894995a1b8020e924b70fea6c323d69555966222cdcae809fe409b2fb92e6926"
+    },
+    {
+      "file": "assets/dark/toolbar/icon_view_hover.svg",
+      "sha256": "53c66682c423a36825accf8b9efb095628f92f948794b7e16f7bc86a0220ddbc"
+    },
+    {
+      "file": "assets/dark/toolbar/icon_view_normal.svg",
+      "sha256": "b09f78668b8a66914379fcc6aa912297fff7f3983fb5cbb45f1a6294af470120"
+    },
+    {
+      "file": "assets/dark/toolbar/icon_view_press.svg",
+      "sha256": "894995a1b8020e924b70fea6c323d69555966222cdcae809fe409b2fb92e6926"
+    },
+    {
+      "file": "assets/dark/toolbar/indicator_jump.svg",
+      "sha256": "f31804132792d309e94c2d6256123f1a0ef6051c0ac451f0fd1da417dbc12703"
+    },
+    {
+      "file": "assets/dark/toolbar/indicator_search.svg",
+      "sha256": "81d22b9cbbbc0711d8c1954049335490e118759d8f42fb478eca672e695dc6ab"
+    },
+    {
+      "file": "assets/dark/toolbar/list_view_checked.svg",
+      "sha256": "c865c32c465e3913c9d42b2db4840802ecac6756d6037334fa82a92151b3b571"
+    },
+    {
+      "file": "assets/dark/toolbar/list_view_hover.svg",
+      "sha256": "588eda298fb8308a7240f6b5bc0bc6e4477c525bcf64b84905d80a6a1849a293"
+    },
+    {
+      "file": "assets/dark/toolbar/list_view_normal.svg",
+      "sha256": "27845ab4ddcebaef8cc0bb74d35ec5f84554aa69ef20ebfcc2b400348ea1592d"
+    },
+    {
+      "file": "assets/dark/toolbar/list_view_press.svg",
+      "sha256": "c865c32c465e3913c9d42b2db4840802ecac6756d6037334fa82a92151b3b571"
+    },
+    {
+      "file": "assets/dark/toolbar/search_hover.svg",
+      "sha256": "47af586e6a1e7f72f5b9c1fa00fc0ebd9fd88c599f97651b16344d633f388152"
+    },
+    {
+      "file": "assets/dark/toolbar/search_normal.svg",
+      "sha256": "67b0ffac1149a809831697383299b46bfd53fe5167c2683297abf393c107fe05"
+    },
+    {
+      "file": "assets/dark/toolbar/search_press.svg",
+      "sha256": "c17bf547247997f360d33f6eeff19d5e2b5f3437fef0968f462759fb35d57a7e"
+    },
+    {
+      "file": "assets/dark/toolbar/sidebar_checked.svg",
+      "sha256": "02541b470231f7b32fe324c3064deed52409828e92def6477c4beef93a6daa57"
+    },
+    {
+      "file": "assets/dark/toolbar/sidebar_hover.svg",
+      "sha256": "02541b470231f7b32fe324c3064deed52409828e92def6477c4beef93a6daa57"
+    },
+    {
+      "file": "assets/dark/toolbar/sidebar_normal.svg",
+      "sha256": "1e8e1f8c3d57266e97d262ddccb026673486097c66d75bda8e34ee3437ab1c18"
+    },
+    {
+      "file": "assets/dark/toolbar/sidebar_press.svg",
+      "sha256": "02541b470231f7b32fe324c3064deed52409828e92def6477c4beef93a6daa57"
+    },
+    {
+      "file": "assets/dark/toolbar/up_disabled.svg",
+      "sha256": "97f16a2fb20683eb28de851e15be7eb8f0e437cdb305e575e3b040cf3b4f616a"
+    },
+    {
+      "file": "assets/dark/toolbar/up_hover.svg",
+      "sha256": "82150584f386f0ad121701ebc5b6fb7fd7d6ec851917611b1d61e1fdc9599be7"
+    },
+    {
+      "file": "assets/dark/toolbar/up_normal.svg",
+      "sha256": "ff0eabcc2da58419eb11c731ab6ce835b50fbb8ba094c7b52ed64fe529968020"
+    },
+    {
+      "file": "assets/dark/toolbar/up_press.svg",
+      "sha256": "c52f968a7240b5d579986afb51a72bdd55663ec76e7c97f6314bbba5ba70bb36"
+    },
+    {
+      "file": "assets/dark/window/close_disabled.svg",
+      "sha256": "4c8f6b72bb5fb6b396669e489607a59be791683ff6125d3b6f3f118bea243d01"
+    },
+    {
+      "file": "assets/dark/window/close_hover.svg",
+      "sha256": "2fb15a34153dda57910f8349438c4514753a850cca15e431588b3e2888b5d717"
+    },
+    {
+      "file": "assets/dark/window/close_normal.svg",
+      "sha256": "079838e310ec116d423b7c19ab347ae7b5640f4543de57d7b1a16996d01964b7"
+    },
+    {
+      "file": "assets/dark/window/close_press.svg",
+      "sha256": "7ef688dfbf1185b93c3a1205e94280034bf89fbb6edd75a444e73be0aaef3715"
+    },
+    {
+      "file": "assets/dark/window/fullscreen_hover.svg",
+      "sha256": "4ee380d680a79807c99b27985d3692bdc941a0b217275e388abc3705be0f7f1a"
+    },
+    {
+      "file": "assets/dark/window/fullscreen_normal.svg",
+      "sha256": "0791c47a7b8e6b030d77c833e9e3b79d264fd8ed228ef538135e36a103358506"
+    },
+    {
+      "file": "assets/dark/window/fullscreen_press.svg",
+      "sha256": "695e0de86a93d75924c17f7132721f3038bb4666cab7576d897039cd63d7d46c"
+    },
+    {
+      "file": "assets/dark/window/maximize_disabled.svg",
+      "sha256": "98713ebd2e70ef44bd1a1136fffee55ccaa78a1efa3931477e7de27f8c577dac"
+    },
+    {
+      "file": "assets/dark/window/maximize_hover.svg",
+      "sha256": "f721a02941391d385ca18ae419dc73e63eb247414f8ba4fe9f92dd5de8d0cab0"
+    },
+    {
+      "file": "assets/dark/window/maximize_normal.svg",
+      "sha256": "6858e139f69d8aa5ca117c662385ed6f4f13ab0186642ba99dcac1443f3b299a"
+    },
+    {
+      "file": "assets/dark/window/maximize_press.svg",
+      "sha256": "582161fd5e50757c2be04a74b78e24706444688985b2142ffdf415d58c1aa308"
+    },
+    {
+      "file": "assets/dark/window/menu_disabled.svg",
+      "sha256": "cc4d22bc52be7cc498b48074c1e0914f75651e4b4d08a11b60892969996b249f"
+    },
+    {
+      "file": "assets/dark/window/menu_hover.svg",
+      "sha256": "f1341c38fbdf6a18dfce7128a6748bb6dd5f7a88cf3ac0fea6dd4683698829c2"
+    },
+    {
+      "file": "assets/dark/window/menu_normal.svg",
+      "sha256": "7d6a55da888f986f64ca56a347f17011b349f1fa7a2a2e6603e567f23ba56496"
+    },
+    {
+      "file": "assets/dark/window/menu_press.svg",
+      "sha256": "c0cf3a3c2f4dd2a1744363ecd1bb57b8dc109960024b38abec6b6384806a41f2"
+    },
+    {
+      "file": "assets/dark/window/minimize_disabled.svg",
+      "sha256": "559b83603eb081cdb61397229910de1948a65682eb67265a78c100aa5603a5e6"
+    },
+    {
+      "file": "assets/dark/window/minimize_hover.svg",
+      "sha256": "542df20df21d80e739cca923f1a09aa5c6a0baafba5421dbc6eaad6a01ee13fa"
+    },
+    {
+      "file": "assets/dark/window/minimize_normal.svg",
+      "sha256": "2422eacfb47b351e54bfb8764bfe5150ad44b778de096297516f193cd7a811ac"
+    },
+    {
+      "file": "assets/dark/window/minimize_press.svg",
+      "sha256": "1112d12e024339d2321677b2c8c57d627b00f5ffb8a788a6bd68a758764be7db"
+    },
+    {
+      "file": "assets/dark/window/quit_fullscreen_hover.svg",
+      "sha256": "63cb494b9dc6f61bfa1f901a6f6c40ddd55bb19838266648d1ce4d7a2222b244"
+    },
+    {
+      "file": "assets/dark/window/quit_fullscreen_normal.svg",
+      "sha256": "2e184409dff1863f1e6648567fc75ba9cb0994b7428870b9f0ada4ada29579ad"
+    },
+    {
+      "file": "assets/dark/window/quit_fullscreen_press.svg",
+      "sha256": "a7fc8fe148367d32b806e6c6fe7c8bef9c6359e852e9543e76888bb97e54ee9e"
+    },
+    {
+      "file": "assets/dark/window/unmaximize_disabled.svg",
+      "sha256": "14ab5baecfe1a46a44fcfc83fac9c0cdd831f889eea58a61269f3399379d6f8d"
+    },
+    {
+      "file": "assets/dark/window/unmaximize_hover.svg",
+      "sha256": "360b829ca1f10442dbcdf05bfb37ec5d9ecff57aa8dde5ea1d21ac4d17681ed2"
+    },
+    {
+      "file": "assets/dark/window/unmaximize_normal.svg",
+      "sha256": "52ae14bb477dd2e79945d3671539f19d7ca8cd87a15f731f569ddcfb132c101a"
+    },
+    {
+      "file": "assets/dark/window/unmaximize_press.svg",
+      "sha256": "2e4617a18a49dcb9fd3ce81f2deb64d84a07457823b9b475a7cb61ee7b127d97"
+    },
+    {
+      "file": "assets/light/checkbox/checkbox_checked.png",
+      "sha256": "69affe77dde51410a80fd611e74ee7014cb337d6d7e536de016bece068f7c9d8"
+    },
+    {
+      "file": "assets/light/checkbox/checkbox_checked@2x.png",
+      "sha256": "160d5f7dab70d38200e6903345eb9786812c394abaad15a5421feef15658ac9b"
+    },
+    {
+      "file": "assets/light/checkbox/checkbox_checked_focus.png",
+      "sha256": "518c29175d559e11efdde8c8f5d024890ea5c23bf1e32b5fabfcd14032761686"
+    },
+    {
+      "file": "assets/light/checkbox/checkbox_checked_focus@2x.png",
+      "sha256": "08e24e8eb9adc00c83e764b6ffcdb145074a5a2c9f79e47e8c4e53e3d271e82d"
+    },
+    {
+      "file": "assets/light/checkbox/checkbox_checked_hover.png",
+      "sha256": "fd8eca2958b45d2320e528cdcb4cb412a45b4fcdb1c0e2b900f47accf570e9ba"
+    },
+    {
+      "file": "assets/light/checkbox/checkbox_checked_hover@2x.png",
+      "sha256": "665f2bbfce42933c676580d421c3226de3965487ff547e0d8bbbbaa69e3748f2"
+    },
+    {
+      "file": "assets/light/checkbox/checkbox_checked_insensitive.png",
+      "sha256": "c94808083c3f49c77df6ce6c136e24074e3e56d13d70ebe1147e3162b55a8bb0"
+    },
+    {
+      "file": "assets/light/checkbox/checkbox_checked_insensitive@2x.png",
+      "sha256": "296f9ec1e7d41248267f014d7db47ce9399a2b8e0896ce941c14814f0c988d8d"
+    },
+    {
+      "file": "assets/light/checkbox/checkbox_checked_press.png",
+      "sha256": "856a26f0a4407af6090cd27a965902c52eec0b1150c7c3462afdbb4528e6aa50"
+    },
+    {
+      "file": "assets/light/checkbox/checkbox_checked_press@2x.png",
+      "sha256": "c7ecc390aedb4ea21c8b16633495a066c8bad460aa0196396ec3830cc15766e5"
+    },
+    {
+      "file": "assets/light/checkbox/checkbox_mixed.png",
+      "sha256": "67b1ac6aa9ead81d2fa27a34a95c2797271c2caec39a785b7e2bff5ec233a210"
+    },
+    {
+      "file": "assets/light/checkbox/checkbox_mixed@2x.png",
+      "sha256": "970d7f9da2b290486dd04f7502cde987ade55547a455a56eae5b114a3213208b"
+    },
+    {
+      "file": "assets/light/checkbox/checkbox_mixed_focus.png",
+      "sha256": "a9146fd9c9c58cd12c329ca14394141a0a51dccd864043bf7e3c9d1af53c0f31"
+    },
+    {
+      "file": "assets/light/checkbox/checkbox_mixed_focus@2x.png",
+      "sha256": "8dacc32d381e93a4c992f0dda096807f94c99a348108bb09c8e787a1df2ab320"
+    },
+    {
+      "file": "assets/light/checkbox/checkbox_mixed_hover.png",
+      "sha256": "5e935e16372d680474f6c503a30e27ffac0437eb80fca14d98b7fe9f8caf9bad"
+    },
+    {
+      "file": "assets/light/checkbox/checkbox_mixed_hover@2x.png",
+      "sha256": "0ce56ec6025729c41d316d6e1d9a3099361dd040d7baf5836423ce3116e6db40"
+    },
+    {
+      "file": "assets/light/checkbox/checkbox_mixed_insensitive.png",
+      "sha256": "bb940ceeedbcbdac8c042292bd01a17884599f1f73cdffc241f0e32ba1c8d152"
+    },
+    {
+      "file": "assets/light/checkbox/checkbox_mixed_insensitive@2x.png",
+      "sha256": "d00f568e01541a6054ffc29d911f63229f1b8e4569819c1ff50f2e973f7b5f16"
+    },
+    {
+      "file": "assets/light/checkbox/checkbox_mixed_press.png",
+      "sha256": "61c51ef33f1683d57e0ec1d2c097575b40d68277da0d30ee3676d6bbcaaa71fc"
+    },
+    {
+      "file": "assets/light/checkbox/checkbox_mixed_press@2x.png",
+      "sha256": "efc6dd26a84c0164dd00648ed635396e9d584498e9b747fa134f5ea6c98c5a18"
+    },
+    {
+      "file": "assets/light/checkbox/checkbox_unchecked.png",
+      "sha256": "e72e7f24a32b69abbc59862ea8640d1b6017cfad1d5fee6702cc7872d57c3a62"
+    },
+    {
+      "file": "assets/light/checkbox/checkbox_unchecked@2x.png",
+      "sha256": "450e9c6a56a84b19fd14109d3778060da5858413c51fb2374ae54d0c8d5be2b3"
+    },
+    {
+      "file": "assets/light/checkbox/checkbox_unchecked_focus.png",
+      "sha256": "ade8384a9b6c4034a6d2b851d299726fada03d37f9e08145edaf45c360725315"
+    },
+    {
+      "file": "assets/light/checkbox/checkbox_unchecked_focus@2x.png",
+      "sha256": "5d798b85ea15ce34b22bbb24ae398c93f69f4a698958c0f010cb6aebc654bc50"
+    },
+    {
+      "file": "assets/light/checkbox/checkbox_unchecked_hover.png",
+      "sha256": "c2395358af9a6c39d5d5b8e1023e98ea0c4ef6f88d3d9c5f09f8cc7968bd4068"
+    },
+    {
+      "file": "assets/light/checkbox/checkbox_unchecked_hover@2x.png",
+      "sha256": "bb75939ee7db13ea6a297731c3539a1551706cbd55fb4a78cfa79f7d46723690"
+    },
+    {
+      "file": "assets/light/checkbox/checkbox_unchecked_insensitive.png",
+      "sha256": "a753a7a6ab93adbcf856b96bc426e9b29619c7640d933c240afd9cdf106245fa"
+    },
+    {
+      "file": "assets/light/checkbox/checkbox_unchecked_insensitive@2x.png",
+      "sha256": "5283143737c29bcfc67af17363c2cbb0719bb7f3296608949c0323ea0f5a70f1"
+    },
+    {
+      "file": "assets/light/checkbox/checkbox_unchecked_press.png",
+      "sha256": "66116787cc592b5cdc008797346f00074983eafd6c20bc86177bfc1b5170ccdc"
+    },
+    {
+      "file": "assets/light/checkbox/checkbox_unchecked_press@2x.png",
+      "sha256": "aec6a1c9b6d414c5cb8bb5c73d0f87e399999e1bcdeda8dcdaca10aad901fa25"
+    },
+    {
+      "file": "assets/light/checkbox/radio_checked.png",
+      "sha256": "6af4c79e4c20b964df53c52cc3ed790d424ab790aa8529fc0dc3704450a95f00"
+    },
+    {
+      "file": "assets/light/checkbox/radio_checked@2x.png",
+      "sha256": "fa1069488f224d43466c3cc6d8c438044b0dace236c4117e94e5712353887d7e"
+    },
+    {
+      "file": "assets/light/checkbox/radio_checked_focus.png",
+      "sha256": "a45e821fd699bef6fbf406660e11189029646e4b2e119844600fe3bafd9d8a50"
+    },
+    {
+      "file": "assets/light/checkbox/radio_checked_focus@2x.png",
+      "sha256": "a42f9e0adeff75384b1ef8b0d23078cc1e6a353fa7c41f3e8efab3edd82e42d7"
+    },
+    {
+      "file": "assets/light/checkbox/radio_checked_hover.png",
+      "sha256": "5abba60c87fe208557dbc07fb07d75254a548f10fe2563550f1671902af1c71c"
+    },
+    {
+      "file": "assets/light/checkbox/radio_checked_hover@2x.png",
+      "sha256": "74df92f28ea3e829af3da78d976c61440ccca71d4078d588931a6311c5fdd5c0"
+    },
+    {
+      "file": "assets/light/checkbox/radio_checked_insensitive.png",
+      "sha256": "815d785e3317085508595bf440636eba0fb395d5e843d922c842c136281596d8"
+    },
+    {
+      "file": "assets/light/checkbox/radio_checked_insensitive@2x.png",
+      "sha256": "5227c7f00e5cb54cf589470c8b59057e77eb7c5432512431d8650c572ebb6dc2"
+    },
+    {
+      "file": "assets/light/checkbox/radio_checked_press.png",
+      "sha256": "e20c98c46e1b4841b50c07086621c97cffd028c99cdf53f5477dbe90ba61e2f5"
+    },
+    {
+      "file": "assets/light/checkbox/radio_checked_press@2x.png",
+      "sha256": "9b22920571bb379268fa8565f4920697f70ca3a251d4e377e1c5c4368dd18d47"
+    },
+    {
+      "file": "assets/light/checkbox/radio_mixed.png",
+      "sha256": "889353cdbf25c13f4e1623cf5e0a24c2088824265e1577046fe791c552b7a4e5"
+    },
+    {
+      "file": "assets/light/checkbox/radio_mixed@2x.png",
+      "sha256": "9592fac7e4fdbd1eef225d24110f673cea9a32cc0a3229d845bd620142e80b9a"
+    },
+    {
+      "file": "assets/light/checkbox/radio_mixed_focus.png",
+      "sha256": "173f847beac4e4583c428be522460f800a168fc895cd56d07d04522a42b41bb0"
+    },
+    {
+      "file": "assets/light/checkbox/radio_mixed_focus@2x.png",
+      "sha256": "d8a5ebce5168950e8d10e4268dc8517e25da1242798c0c70f4a36814fe5809a6"
+    },
+    {
+      "file": "assets/light/checkbox/radio_mixed_hover.png",
+      "sha256": "2400e24f6a2680d85085269453821af726b54f9861b231089482554b3c99dfb5"
+    },
+    {
+      "file": "assets/light/checkbox/radio_mixed_hover@2x.png",
+      "sha256": "06954124d789c3885377baa4bf4635558da84a2d289da696656ecd82731cb842"
+    },
+    {
+      "file": "assets/light/checkbox/radio_mixed_insensitive.png",
+      "sha256": "d1b62ca4f1088ee51b7040e571eed14937885e9259c7ecaffd9a03103bb25217"
+    },
+    {
+      "file": "assets/light/checkbox/radio_mixed_insensitive@2x.png",
+      "sha256": "86685f6e89b3769ac5a2d816f52fd223ca8925414c8cab2b97432e3d7c87bd97"
+    },
+    {
+      "file": "assets/light/checkbox/radio_mixed_press.png",
+      "sha256": "d4af80fe6149e727212d08f4a83167c1fd20256239a2857f2c2ba705e300b803"
+    },
+    {
+      "file": "assets/light/checkbox/radio_mixed_press@2x.png",
+      "sha256": "83dc7e5da08c55ff96d47c5c3ad6eb6adc919bfa79c9e443a122d809c3963dc5"
+    },
+    {
+      "file": "assets/light/checkbox/radio_unchecked.png",
+      "sha256": "09041265019f91ecfbea873b87d26dbdfb293f77577c02d11967f5eb171c260c"
+    },
+    {
+      "file": "assets/light/checkbox/radio_unchecked@2x.png",
+      "sha256": "0fce0aeb9df87f7c860960c8a9a3253de865f5b84df069c1db43ddd73b1bb6a1"
+    },
+    {
+      "file": "assets/light/checkbox/radio_unchecked_focus.png",
+      "sha256": "b634da5458a212a7cfe2269ee2b6d0a4cc109f1ecaa2eb6f5de89c77a2b1ac17"
+    },
+    {
+      "file": "assets/light/checkbox/radio_unchecked_focus@2x.png",
+      "sha256": "befb369041e22700a51d10ff774b388268885cf04c88087c276868e342c1b674"
+    },
+    {
+      "file": "assets/light/checkbox/radio_unchecked_hover.png",
+      "sha256": "3f3017b9e83ea926cd88293598d861e392578ceba61f5ebea0383cfe0ffe5b4b"
+    },
+    {
+      "file": "assets/light/checkbox/radio_unchecked_hover@2x.png",
+      "sha256": "91d0874ddf5d16955ada6a37b7c1a91ee3fcbf44f213c0b74c455c193fe70766"
+    },
+    {
+      "file": "assets/light/checkbox/radio_unchecked_insensitive.png",
+      "sha256": "b0d015d5727a1ebe4d444d7822945ce64d2ea47438386316ef956fe9c973eda7"
+    },
+    {
+      "file": "assets/light/checkbox/radio_unchecked_insensitive@2x.png",
+      "sha256": "1e4735b3b579c76cd54e3802b403f269eb909dc3192bcd51d34f51b6d10cd2c9"
+    },
+    {
+      "file": "assets/light/checkbox/radio_unchecked_press.png",
+      "sha256": "fd9882b78a5d5d50b10baab3d77e84ce82a135a501048f6546d2c2b2b34e6f25"
+    },
+    {
+      "file": "assets/light/checkbox/radio_unchecked_press@2x.png",
+      "sha256": "64919d72f4cae2762beac2aa452103e335031db933b94a7db22d90106187fc31"
+    },
+    {
+      "file": "assets/light/header_arrow_down.png",
+      "sha256": "e539da7c6c23e29e647496eccfec671add317748bb06dd1854149f27d9e28da0"
+    },
+    {
+      "file": "assets/light/sidebar/android_active.svg",
+      "sha256": "99b61296a11d53e1f97d2ea885cebe299e60dc63650f4774e973d728f8c03959"
+    },
+    {
+      "file": "assets/light/sidebar/android_normal.svg",
+      "sha256": "b5a55d6ba60d48f5f2b7309ab84e272bb967502ead3a6ec2479f8eb8ad7e5464"
+    },
+    {
+      "file": "assets/light/sidebar/bookmarks_active.svg",
+      "sha256": "7130c6e2466481d194af2331a2c35fe5933efaf6000a4d17007e25643acc5f08"
+    },
+    {
+      "file": "assets/light/sidebar/bookmarks_normal.svg",
+      "sha256": "ad83d0c474e66945d1b0ba1ad7409433995f2ac8fbe4492129602fbc5f0db290"
+    },
+    {
+      "file": "assets/light/sidebar/computer_active.svg",
+      "sha256": "009235cf38f44241c2e61a6cddc4c176f35e693552dee7822eb81b1c1e0201f6"
+    },
+    {
+      "file": "assets/light/sidebar/computer_normal.svg",
+      "sha256": "bc382eb27efe5208cab6de3cb386aab5d1f3bda184a281731f22e73b397d2291"
+    },
+    {
+      "file": "assets/light/sidebar/desktop_active.svg",
+      "sha256": "d34e8219eddd5f5202bf5def648ede575ddb511bdb94d5ab7bb58f9fd449b9e0"
+    },
+    {
+      "file": "assets/light/sidebar/desktop_normal.svg",
+      "sha256": "a7a0ee73b11bc4fd243da05f7c983aefe1046266417bc080f38c9ef2b2a5f0ef"
+    },
+    {
+      "file": "assets/light/sidebar/disk_active.svg",
+      "sha256": "ab2ae6b3b282608daa3b9ce7968f2fbb7140840018f6fe79e315ca028c5c99e0"
+    },
+    {
+      "file": "assets/light/sidebar/disk_normal.svg",
+      "sha256": "276ba411b6359fa8eaab041ad2195f4d1816f810b4c5a23d84c558a20529c8ff"
+    },
+    {
+      "file": "assets/light/sidebar/documents_active.svg",
+      "sha256": "487eed7a3cca90fcc581b3faaf0e7dad3c89b4f9d928c13a7703811ba8b6d74d"
+    },
+    {
+      "file": "assets/light/sidebar/documents_normal.svg",
+      "sha256": "d59f8595e0da74454cad36c5de09bc5605f04d9811b2803a234c141216541e98"
+    },
+    {
+      "file": "assets/light/sidebar/downloads_active.svg",
+      "sha256": "9db087c73dd66ad742bf7d77396f04fa2a1790f1c7ffe70ccfa71261d3328f9b"
+    },
+    {
+      "file": "assets/light/sidebar/downloads_normal.svg",
+      "sha256": "05dd723af817468185d160144176862e1b0ba6a7571a7c194b7c99b652624d21"
+    },
+    {
+      "file": "assets/light/sidebar/dvd_active.svg",
+      "sha256": "a14bb60840e96fa03373900d065973fca0acd8adb05ae280f7771c9779a9604b"
+    },
+    {
+      "file": "assets/light/sidebar/dvd_normal.svg",
+      "sha256": "95282be05aeeff292e33b3c37b35a0ce4481d3f6e3909973128d473f34b396f6"
+    },
+    {
+      "file": "assets/light/sidebar/file_active.svg",
+      "sha256": "35c96c7c82e921a1afa732f779041d19e04e4f98676e36dcd5f93f1da06b97f3"
+    },
+    {
+      "file": "assets/light/sidebar/file_normal.svg",
+      "sha256": "e494861033c2746101d241042975570a644575abae29951e9a14406b3173533d"
+    },
+    {
+      "file": "assets/light/sidebar/home_active.svg",
+      "sha256": "2a569a302586f1d1519c9fc52f0eb4bae85744ff61a6c1585374b5c0b9e5d464"
+    },
+    {
+      "file": "assets/light/sidebar/home_normal.svg",
+      "sha256": "afc7e67c98d31c754dbc965e23380309546f596441cca571327c5d0281fb527f"
+    },
+    {
+      "file": "assets/light/sidebar/iphone_active.svg",
+      "sha256": "efc0c33cdf6a324796356376146b58dbc475b10053eb5ac4e132024fbee42cb6"
+    },
+    {
+      "file": "assets/light/sidebar/iphone_normal.svg",
+      "sha256": "e2f93b9f01347e713876ba57a9bb0dbc7386dd34852219cb3d8bacfe1f1b6181"
+    },
+    {
+      "file": "assets/light/sidebar/music_active.svg",
+      "sha256": "f6b05c9bc606d0686aaeecac19b21921132da3cf34857a0a3ae33985c6f7b048"
+    },
+    {
+      "file": "assets/light/sidebar/music_normal.svg",
+      "sha256": "75e448672883880e2fa2ade0666b46c85980cb12bac8c156e65bcb00978035ec"
+    },
+    {
+      "file": "assets/light/sidebar/network_active.svg",
+      "sha256": "eb04a8a946784493d9056875539d8fe85d33d55cd81e1b8c4681b77912c7b7a9"
+    },
+    {
+      "file": "assets/light/sidebar/network_normal.svg",
+      "sha256": "c1581bd0929ceafafb48352f0b7c89637feb27700330049689af6a805128c2cc"
+    },
+    {
+      "file": "assets/light/sidebar/pictures_active.svg",
+      "sha256": "db04abdbf9662426386e694c35ab33436b0d5950a34a34a62f331c3146b9c238"
+    },
+    {
+      "file": "assets/light/sidebar/pictures_normal.svg",
+      "sha256": "3739519a8673f7fb465d73d101d11f5bf63dccbb82bb3f54d3d935e12d9d2202"
+    },
+    {
+      "file": "assets/light/sidebar/recent_active.svg",
+      "sha256": "d996bdfa3c31e23554471f304705e3f72dd2f5f6e4465186b1ffbb5bdc1f54cb"
+    },
+    {
+      "file": "assets/light/sidebar/recent_normal.svg",
+      "sha256": "a9b7c84ea8d50175c979039d3eab9dd92c500ed35dae50dcd5fe2af73ab3b8d0"
+    },
+    {
+      "file": "assets/light/sidebar/trash_active.svg",
+      "sha256": "29ed422b58594de87e4d371d6aeebe0a8648168ffb3afc166d01822190a15eee"
+    },
+    {
+      "file": "assets/light/sidebar/trash_normal.svg",
+      "sha256": "c359375000d4b773e8ee10f9392e6272da415423a876fc25f067c72fc4c098eb"
+    },
+    {
+      "file": "assets/light/sidebar/unmount_active.svg",
+      "sha256": "db7321c51829da782d8f4099207ec6a4ba0777debc388d770388163c7de30d70"
+    },
+    {
+      "file": "assets/light/sidebar/unmount_hover.svg",
+      "sha256": "72b97892c83370f02263732c6f5e83fed3807b2e08d0acd4f1198b3d4b3a7112"
+    },
+    {
+      "file": "assets/light/sidebar/unmount_normal.svg",
+      "sha256": "7592a4cafe205e182502a99621bfc1d67aef0fecabe8e09f9772b1d2c6750b0f"
+    },
+    {
+      "file": "assets/light/sidebar/unmount_press.svg",
+      "sha256": "3d45dab42a3163dd607220f6a58004eba58ba3b913ab6707e02e57151ce630f9"
+    },
+    {
+      "file": "assets/light/sidebar/usb_active.svg",
+      "sha256": "93609fea4ee9a9f4e9e84336766395acad4d48106193b5acc0516bafda17bc47"
+    },
+    {
+      "file": "assets/light/sidebar/usb_normal.svg",
+      "sha256": "88921f8c2275c6cb6f80a7d7869525e105f35b7c85d46e766c9ae4a687b1c6a9"
+    },
+    {
+      "file": "assets/light/sidebar/usershare_active.svg",
+      "sha256": "2fafafa5eed50ca62fb7a02f93763e1f61c4ed05a4d33f66b4ad3f2d1b7ca746"
+    },
+    {
+      "file": "assets/light/sidebar/usershare_normal.svg",
+      "sha256": "4df150e7c9f4761d832a7547e4fb4db5a7ef6f4414302ad4314d32bd5518aeb3"
+    },
+    {
+      "file": "assets/light/sidebar/videos_active.svg",
+      "sha256": "bd65e774904a2b1cbf03f6102dad5ed6e717d5a2d189c9724bcc98c6aacc6693"
+    },
+    {
+      "file": "assets/light/sidebar/videos_normal.svg",
+      "sha256": "c777da5f80ed9d22055ede28f17a9ee3d0a64c6e505e556194b12b33e2c7b6e3"
+    },
+    {
+      "file": "assets/light/slider/slider_handle_focus.svg",
+      "sha256": "12481c58e4e9243c8e4691cbea9b95920ad8bd1ce86c19f0b3263bd4ebfc82f4"
+    },
+    {
+      "file": "assets/light/slider/slider_handle_insensitive.svg",
+      "sha256": "8ee4d8b2b2240265567ed8e7d7be608fb4b1b0be50a4bbc437e778749724a015"
+    },
+    {
+      "file": "assets/light/slider/slider_handle_normal.svg",
+      "sha256": "9bb4de43870ea12479e337f4b37f9eefcacd868ff052269a478984b03838b12f"
+    },
+    {
+      "file": "assets/light/slider/slider_handle_press.svg",
+      "sha256": "1fb75b33ef81ee7642c3fd06611f0d9617defeee9f2aee66ea21ad97bad4a2f8"
+    },
+    {
+      "file": "assets/light/spinbox/spinbutton_down_hover.png",
+      "sha256": "b1206574b874ca938d92ea619fc43aa11affd9addf493468b07199ec59d5c4b5"
+    },
+    {
+      "file": "assets/light/spinbox/spinbutton_down_insensitive.png",
+      "sha256": "2f55db1e0c7ec790d742c1882e5515583cb3926a5bddf53035263857a3531d75"
+    },
+    {
+      "file": "assets/light/spinbox/spinbutton_down_normal.png",
+      "sha256": "20b21e11d753a28a606663b00afb9813120fb41d99a542249ed5dba4012301d4"
+    },
+    {
+      "file": "assets/light/spinbox/spinbutton_down_press.png",
+      "sha256": "aa6ef62a11f215c88962b0f1db7802e6e4d4215edc280a549bda5e5ddfdfde91"
+    },
+    {
+      "file": "assets/light/spinbox/spinbutton_up_hover.png",
+      "sha256": "8c06e2759c3f1614f9b1800f768abaecc3c4c710643bd2a60c3b4a8eaadcfb2c"
+    },
+    {
+      "file": "assets/light/spinbox/spinbutton_up_insensitive.png",
+      "sha256": "ac0c4f255c3951781cab5f52c8d2c82ac3bbba7f3253a9fd40119424d8e03ca6"
+    },
+    {
+      "file": "assets/light/spinbox/spinbutton_up_normal.png",
+      "sha256": "55ff571a3d8da5f35cb918b33c7779b8960145da98ad64cc3f76b75123166bf8"
+    },
+    {
+      "file": "assets/light/spinbox/spinbutton_up_press.png",
+      "sha256": "e881aedbb18869f023f7045e55f414899fa2357f5adf803f65288227a6f77b75"
+    },
+    {
+      "file": "assets/light/toolbar/back_disabled.png",
+      "sha256": "4a2bf7434aa93edef6cf377e912991909b91549ba68082019dd935ce6e0fed93"
+    },
+    {
+      "file": "assets/light/toolbar/back_disabled@2x.png",
+      "sha256": "a0a09b06d24fca51a59d29750ecbda505f36c00746521d236153e2fcd90e29c6"
+    },
+    {
+      "file": "assets/light/toolbar/back_hover.png",
+      "sha256": "66d0bed2feaee7b6c843470a6dc057a672a9adb459b13a78344e7541eb9581bf"
+    },
+    {
+      "file": "assets/light/toolbar/back_hover@2x.png",
+      "sha256": "afec202c90bab05e25942fdf560e7a0419ce95dafd0b874cbaeb76eb946b7049"
+    },
+    {
+      "file": "assets/light/toolbar/back_normal.png",
+      "sha256": "a266e5b239acc02a95b5e3e23a5af4d390ba5ec29626b3b563c5d222d08a60ff"
+    },
+    {
+      "file": "assets/light/toolbar/back_normal@2x.png",
+      "sha256": "0437ca7e8c0ee1f9084c904eeae8f79bd9e1dd43d10d6b86102a944a25ebdc97"
+    },
+    {
+      "file": "assets/light/toolbar/back_press.png",
+      "sha256": "66d0bed2feaee7b6c843470a6dc057a672a9adb459b13a78344e7541eb9581bf"
+    },
+    {
+      "file": "assets/light/toolbar/back_press@2x.png",
+      "sha256": "afec202c90bab05e25942fdf560e7a0419ce95dafd0b874cbaeb76eb946b7049"
+    },
+    {
+      "file": "assets/light/toolbar/clear_hover.svg",
+      "sha256": "2ecd9d6df8fca9074269ea1ea724244287cac09be11d6c68aff773545e9af743"
+    },
+    {
+      "file": "assets/light/toolbar/clear_normal.svg",
+      "sha256": "1dbba1a3ef8a307a3edadc843fbf15571dcc652e3ff2b98cf372ae92f5f20bb6"
+    },
+    {
+      "file": "assets/light/toolbar/clear_press.svg",
+      "sha256": "fd7794c74dac4436ca28d7e7183c54ef7621cc4d0447f9baa10090f41bda4c79"
+    },
+    {
+      "file": "assets/light/toolbar/details_checked.svg",
+      "sha256": "5bb67ce3cc9f7ad7bb704495191337b7f2f91518076e3cb91090de794fbb8faf"
+    },
+    {
+      "file": "assets/light/toolbar/details_hover.svg",
+      "sha256": "5bb67ce3cc9f7ad7bb704495191337b7f2f91518076e3cb91090de794fbb8faf"
+    },
+    {
+      "file": "assets/light/toolbar/details_normal.svg",
+      "sha256": "f4d0d80e1e2a6700a48c46f25026ad35846aab048c1026ac3cda863a43460177"
+    },
+    {
+      "file": "assets/light/toolbar/details_press.svg",
+      "sha256": "5bb67ce3cc9f7ad7bb704495191337b7f2f91518076e3cb91090de794fbb8faf"
+    },
+    {
+      "file": "assets/light/toolbar/forward_disabled.png",
+      "sha256": "4994093395e24a67e4700efb6fb07bb6897ac12a6738b7d385ec9030cad84868"
+    },
+    {
+      "file": "assets/light/toolbar/forward_disabled@2x.png",
+      "sha256": "f5617adc8673fae85bb5aa2aa98c57881fb4dc80f0c9dd278cd7a7608a551c28"
+    },
+    {
+      "file": "assets/light/toolbar/forward_hover.png",
+      "sha256": "66a4a9b51ffae25f542c2cc244c67a5ab195421d15e8ee15d00b5a2de78f24bc"
+    },
+    {
+      "file": "assets/light/toolbar/forward_hover@2x.png",
+      "sha256": "32ceef18cf26ec025ecfb32d5464843961b05dde51563057d2bc196fffc0c6bf"
+    },
+    {
+      "file": "assets/light/toolbar/forward_normal.png",
+      "sha256": "6d8c1930a29c551ef115c5c60763ee4f9b74ff409c98428a3e0212519d90dab6"
+    },
+    {
+      "file": "assets/light/toolbar/forward_normal@2x.png",
+      "sha256": "8aa721840be8f99f5f384464815c756d5502acf6aff7b5499ed6e1e9ad9ebed7"
+    },
+    {
+      "file": "assets/light/toolbar/forward_press.png",
+      "sha256": "66a4a9b51ffae25f542c2cc244c67a5ab195421d15e8ee15d00b5a2de78f24bc"
+    },
+    {
+      "file": "assets/light/toolbar/forward_press@2x.png",
+      "sha256": "32ceef18cf26ec025ecfb32d5464843961b05dde51563057d2bc196fffc0c6bf"
+    },
+    {
+      "file": "assets/light/toolbar/icon_view_checked.svg",
+      "sha256": "c3fdca0150a85dd9c2160f02f605c29bde9936acd05706bd20a3906dce65bc9c"
+    },
+    {
+      "file": "assets/light/toolbar/icon_view_hover.svg",
+      "sha256": "c3fdca0150a85dd9c2160f02f605c29bde9936acd05706bd20a3906dce65bc9c"
+    },
+    {
+      "file": "assets/light/toolbar/icon_view_normal.svg",
+      "sha256": "6e9c89bc27ef017ef431cc4e8005296444d12e7cbf45b5190eadee806b1b7276"
+    },
+    {
+      "file": "assets/light/toolbar/icon_view_press.svg",
+      "sha256": "c3fdca0150a85dd9c2160f02f605c29bde9936acd05706bd20a3906dce65bc9c"
+    },
+    {
+      "file": "assets/light/toolbar/indicator_jump.svg",
+      "sha256": "f163d25eaad14c779e783fe454e1e8813260b3857be2b144a025ba0ee87a4ed9"
+    },
+    {
+      "file": "assets/light/toolbar/indicator_search.svg",
+      "sha256": "61098174518f50e6b2d1630e561239bf1cdb455a6d1c5b5f2d3873cfcb3276a2"
+    },
+    {
+      "file": "assets/light/toolbar/list_view_checked.svg",
+      "sha256": "db61915ef5c84dca1665ed3625921a313689d0b2cc26717a9096a23f43a04e1a"
+    },
+    {
+      "file": "assets/light/toolbar/list_view_hover.svg",
+      "sha256": "db61915ef5c84dca1665ed3625921a313689d0b2cc26717a9096a23f43a04e1a"
+    },
+    {
+      "file": "assets/light/toolbar/list_view_normal.svg",
+      "sha256": "c4d6e157af17939478f2aac303e917cc79d5f67a763d91e7564a121913fd603b"
+    },
+    {
+      "file": "assets/light/toolbar/list_view_press.svg",
+      "sha256": "db61915ef5c84dca1665ed3625921a313689d0b2cc26717a9096a23f43a04e1a"
+    },
+    {
+      "file": "assets/light/toolbar/search_hover.svg",
+      "sha256": "a4d84f94b5d9f5ce1264627d7a70f2a11b06e89eb80e65da53060a5308f87fb5"
+    },
+    {
+      "file": "assets/light/toolbar/search_normal.svg",
+      "sha256": "bc25f04350cee90c285ac945e52adf2a5215f5ec5901909e4bde57ddd58d7a92"
+    },
+    {
+      "file": "assets/light/toolbar/search_press.svg",
+      "sha256": "47af586e6a1e7f72f5b9c1fa00fc0ebd9fd88c599f97651b16344d633f388152"
+    },
+    {
+      "file": "assets/light/toolbar/sidebar_checked.svg",
+      "sha256": "02541b470231f7b32fe324c3064deed52409828e92def6477c4beef93a6daa57"
+    },
+    {
+      "file": "assets/light/toolbar/sidebar_hover.svg",
+      "sha256": "02541b470231f7b32fe324c3064deed52409828e92def6477c4beef93a6daa57"
+    },
+    {
+      "file": "assets/light/toolbar/sidebar_normal.svg",
+      "sha256": "b271e07f31c21d612674d190f0ad1896c6a6b1b1331317f05f26545a25fa8fc5"
+    },
+    {
+      "file": "assets/light/toolbar/sidebar_press.svg",
+      "sha256": "02541b470231f7b32fe324c3064deed52409828e92def6477c4beef93a6daa57"
+    },
+    {
+      "file": "assets/light/toolbar/up_disabled.png",
+      "sha256": "9358cb19011b7aba5e406d0d971596f8bd20688e8dd057a5e27417969001cc3e"
+    },
+    {
+      "file": "assets/light/toolbar/up_disabled@2x.png",
+      "sha256": "0a4cd30410d1d2c6becb627b497488d8ac564b33aed455fab669a6edb146586a"
+    },
+    {
+      "file": "assets/light/toolbar/up_hover.png",
+      "sha256": "28bcb8bf59ebf20967c20e14cd6af57911bfc8f919324b8b6abfd7606c214f14"
+    },
+    {
+      "file": "assets/light/toolbar/up_hover@2x.png",
+      "sha256": "02daf4a6e687058d1297046713c2a983c60d7168c26e7d9e051c81c9b2f45550"
+    },
+    {
+      "file": "assets/light/toolbar/up_normal.png",
+      "sha256": "d3b0b20a036c843dc73d33a54ddadaf53c2ab7c4f7b18639bbd9f0285e7efd3e"
+    },
+    {
+      "file": "assets/light/toolbar/up_normal@2x.png",
+      "sha256": "2e87428cddc1db831cdaf88c34c4859c010190f1dcb6a14f9e6788fc7794dca5"
+    },
+    {
+      "file": "assets/light/toolbar/up_press.png",
+      "sha256": "60e1fbfae00d49b89904ace7a6f15287225bc49e049650b4de063de1b82bd8f5"
+    },
+    {
+      "file": "assets/light/toolbar/up_press@2x.png",
+      "sha256": "02daf4a6e687058d1297046713c2a983c60d7168c26e7d9e051c81c9b2f45550"
+    },
+    {
+      "file": "assets/light/window/close_disabled.svg",
+      "sha256": "e6a7fc2cb0a99d0cc9a55a68e80403acb8fe93328a444584df9110a269f1525d"
+    },
+    {
+      "file": "assets/light/window/close_hover.svg",
+      "sha256": "0c136e090a8b3760458fd8ed2540eced6be9c61ca54ba7f262861b3ffdf0db69"
+    },
+    {
+      "file": "assets/light/window/close_normal.svg",
+      "sha256": "099c30729660e4c2248830236c4f7acbc65fdf3a9b428abe1b0a4cf9689335d5"
+    },
+    {
+      "file": "assets/light/window/close_press.svg",
+      "sha256": "97996d8dc8197f0044898035c0d11d597f2e82313acba157d51a3f6c30f21324"
+    },
+    {
+      "file": "assets/light/window/fullscreen_hover.svg",
+      "sha256": "5d7f8bb95ecf63632d0dc0f9463649f9a1dd807dc0a5f49d64d397f52eff23d4"
+    },
+    {
+      "file": "assets/light/window/fullscreen_normal.svg",
+      "sha256": "1b3aa4af778524e601d1e3cb571abbf9e212250ad7d3302006f2fc4a1dfe3505"
+    },
+    {
+      "file": "assets/light/window/fullscreen_press.svg",
+      "sha256": "ad78c0116c6b11149e294200f88fd4d62416be55c3385709c80703c63ea0351f"
+    },
+    {
+      "file": "assets/light/window/maximize_disabled.svg",
+      "sha256": "8ec4a0d49163e89a02e69865bb8ab67b59d22b1a65d5ce23b38dcc7179e645fc"
+    },
+    {
+      "file": "assets/light/window/maximize_hover.svg",
+      "sha256": "b82aa68c18c21802e6647f580ed2543a5bd20982fe5139f1368ac3416ec9331a"
+    },
+    {
+      "file": "assets/light/window/maximize_normal.svg",
+      "sha256": "22a520f8f52c54083557bfb4a7e87c59c80f8781d945f4b40f8e0a20e5b93e40"
+    },
+    {
+      "file": "assets/light/window/maximize_press.svg",
+      "sha256": "905a0da1b8a98257f150362c459f63e47caf9bf9c3e079941a982afddecdaca4"
+    },
+    {
+      "file": "assets/light/window/menu_disabled.svg",
+      "sha256": "da28a37556e352a00b863af342e8cdca3b787af4f2fdc014534057ee7afc19fa"
+    },
+    {
+      "file": "assets/light/window/menu_hover.svg",
+      "sha256": "9687433b74b8924687b75ea7d65be04f5d8e9d42987ab9ee4929e4feb1c0575c"
+    },
+    {
+      "file": "assets/light/window/menu_normal.svg",
+      "sha256": "922739a89e375c871508a4be0482907c56d23970563cd68a8f185fcc66b97da4"
+    },
+    {
+      "file": "assets/light/window/menu_press.svg",
+      "sha256": "3d00b13a077cc0730a8a1236e895f7bc31293e4c07ac73e7f614dbde7eb4a5b3"
+    },
+    {
+      "file": "assets/light/window/minimize_disabled.svg",
+      "sha256": "2d21a91d59cb12c209de94867b18397a9ddb98d80755df33e3cecda9c7312d05"
+    },
+    {
+      "file": "assets/light/window/minimize_hover.svg",
+      "sha256": "69af8fdb9b21c73833eac3bafa74f52c4eeab97fe53adddc4b6936740bfc2e5f"
+    },
+    {
+      "file": "assets/light/window/minimize_normal.svg",
+      "sha256": "450b22d44e66d8690f4b32d797215ac6a55c1b55d6a2fe198e19fab33b5f4114"
+    },
+    {
+      "file": "assets/light/window/minimize_press.svg",
+      "sha256": "def2f379cef262174d00f9cde2d02389028c3045c1c077a77e6a7b0b5c0605b2"
+    },
+    {
+      "file": "assets/light/window/quit_fullscreen_hover.svg",
+      "sha256": "6ecb49bcbb300cc0222d992cf4731acb408d05af4cf884d215b30ba5fde35d14"
+    },
+    {
+      "file": "assets/light/window/quit_fullscreen_normal.svg",
+      "sha256": "9728b801f0043e06e1b1bf15da3f7bced298e9c9aa5792a05736f1cc0cc7f830"
+    },
+    {
+      "file": "assets/light/window/quit_fullscreen_press.svg",
+      "sha256": "20ad3ad55ba615d1b82b28ccd943456de07e45f3aa823fcb80dd6b6a1cfb74b7"
+    },
+    {
+      "file": "assets/light/window/unmaximize_disabled.svg",
+      "sha256": "feb0392dbb3ab4d5695e56f45073a04b39378af888e77b0d24184a6f342e1aff"
+    },
+    {
+      "file": "assets/light/window/unmaximize_hover.svg",
+      "sha256": "c23f51a5b2958c14b841132d1b970102b0a057ee9a1fa2789e5b5d6e369e788c"
+    },
+    {
+      "file": "assets/light/window/unmaximize_normal.svg",
+      "sha256": "e52454bae4d82be93c6b04798a283a0040cc9b20b42745468d0186feb39c5823"
+    },
+    {
+      "file": "assets/light/window/unmaximize_press.svg",
+      "sha256": "752fdebaab4ca4ba5da7a860e09463aeb11337da3e9d88922d1a7242810a49db"
+    }
+  ]
+}

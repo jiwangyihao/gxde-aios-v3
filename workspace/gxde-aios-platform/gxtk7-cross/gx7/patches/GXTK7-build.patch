@@ -1,0 +1,51 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -42,7 +42,9 @@
+ if(Qt6_VERSION VERSION_GREATER_EQUAL 6.9)
+   find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
+ endif()
+-find_package(GxdeBerneseQt6 0.1.1 REQUIRED)
++if(NOT TARGET GxdeBernese::Qt6)
++  find_package(GxdeBerneseQt6 0.1.1 REQUIRED)
++endif()
+ 
+ # QWindowKit, vendored in libs/qwindowkit, makes GXMainWindow frameless.  Only
+ # its Quick module is needed; it is built static and linked into the style
+@@ -245,15 +247,28 @@
+   QMLDIR GXDE_STYLE_QMLDIR
+   TYPEINFO GXDE_STYLE_TYPEINFO
+ )
+-set(GXDE_STYLE_INSTALL_DIR "${QT6_INSTALL_QML}/${GXDE_STYLE_TARGET_PATH}")
+-
+-set_target_properties(${GXDE_STYLE_PLUGIN_TARGET} PROPERTIES
+-  INSTALL_RPATH "$ORIGIN"
+-)
+-
+-install(TARGETS gxde_style_plugin ${GXDE_STYLE_PLUGIN_TARGET}
+-  LIBRARY DESTINATION "${GXDE_STYLE_INSTALL_DIR}"
+-)
++set(GXDE_STYLE_INSTALL_DIR "qml/${GXDE_STYLE_TARGET_PATH}")
++set(_resource_names)
++foreach(input IN LISTS GXDE_STYLE_QML_FILES GXDE_STYLE_ASSETS)
++  file(RELATIVE_PATH entry "${CMAKE_CURRENT_SOURCE_DIR}/${GXDE_STYLE_QML_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/${input}")
++  list(APPEND _resource_names "${entry}")
++endforeach()
++list(JOIN _resource_names "\n" _resources)
++file(WRITE "${CMAKE_CURRENT_SOURCE_DIR}/../gx7-rcc.txt" "${_resources}\n")
++
++if(APPLE)
++  set(_origin "@loader_path")
++  set_target_properties(gxde_style_plugin PROPERTIES INSTALL_NAME_DIR "@rpath" MACOSX_RPATH ON)
++else()
++  set(_origin "$ORIGIN")
++endif()
++file(RELATIVE_PATH _to_lib "/${GXDE_STYLE_INSTALL_DIR}" "/${CMAKE_INSTALL_LIBDIR}")
++set_target_properties(${GXDE_STYLE_PLUGIN_TARGET} PROPERTIES INSTALL_RPATH "${_origin}/${_to_lib}")
++set_target_properties(gxde_style_plugin PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON INSTALL_RPATH "${_origin}")
++install(TARGETS gxde_style_plugin LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
++  RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}" ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
++install(TARGETS ${GXDE_STYLE_PLUGIN_TARGET} LIBRARY DESTINATION "${GXDE_STYLE_INSTALL_DIR}"
++  RUNTIME DESTINATION "${GXDE_STYLE_INSTALL_DIR}")
+ install(FILES "${GXDE_STYLE_QMLDIR}" "${GXDE_STYLE_TYPEINFO}"
+   DESTINATION "${GXDE_STYLE_INSTALL_DIR}"
+ )
