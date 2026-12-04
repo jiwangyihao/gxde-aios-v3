@@ -26,13 +26,14 @@ from urllib.parse import urlsplit
 
 sys.dont_write_bytecode = True
 from attachments.desktop import _Accessibility, _CHECKED, _private_environment, _run
-from attachments.verify import boot_display, line, require, stop
+from attachments.verify import boot_display, line, records, require, stop
 
 
-IDS = {kind: "gxde-aios-" + kind + ".desktop" for kind in ("portal", "todo")}
+IDS = {"chat": "gxde-aios-desktop.desktop", "portal": "gxde-aios-portal.desktop", "todo": "gxde-aios-todo.desktop"}
 TITLES = {"portal": "传送门 · GXDE AIOS", "todo": "待办 · GXDE AIOS",
           "chat": "GXDE AIOS · 桌面工作台"}
-NAMES = {"portal": ("GXDE AIOS Portal", "GXDE AIOS 传送门"),
+NAMES = {"chat": ("GXDE AIOS Chat", "GXDE AIOS 聊天"),
+         "portal": ("GXDE AIOS Portal", "GXDE AIOS 传送门"),
          "todo": ("GXDE AIOS Todo", "GXDE AIOS 待办")}
 PORTAL_OFFLINE = "暂存区只读"
 OWNED_TEXT = "W4 installed Portal 自有文本\n  保留空格与 UTF-8：λ  \n最后一行"
@@ -72,9 +73,10 @@ def relative_directory(value):
 
 def common_arguments(args):
     return ["--build", str(args.build), "--bindir", str(args.bindir),
-            "--datadir", str(args.datadir), "--tray", str(args.tray),
-            "--clipboard", str(args.clipboard), "--artifacts", str(args.artifacts),
-            "--portal-runtime", str(args.portal_runtime)]
+            "--datadir", str(args.datadir), "--tray", str(args.tray), "--artifacts", str(args.artifacts),
+            "--portal-runtime", str(args.portal_runtime),
+            *(["--clipboard", str(args.clipboard)] if args.clipboard else []),
+            *(["--chat-menu-only"] if args.chat_menu_only else [])]
 
 
 def attest_namespace(root):
@@ -150,8 +152,8 @@ def discover(args, root):
         keyfile.load_from_file(str(filename), GLib.KeyFileFlags.KEEP_TRANSLATIONS)
         require(entry.get_name() == NAMES[kind][0]
                 and keyfile.get_locale_string("Desktop Entry", "Name", "zh_CN") == NAMES[kind][1],
-                "Installed Portal and Todo names are not distinguishable")
-        icon_name = "gxde-aios-" + kind
+                "Unexpected installed menu name: " + desktop_id)
+        icon_name = desktop_id.removesuffix(".desktop")
         icon = entry.get_icon()
         require(isinstance(icon, Gio.ThemedIcon) and icon_name in icon.get_names()
                 and keyfile.get_string("Desktop Entry", "Icon") == icon_name,
@@ -161,9 +163,11 @@ def discover(args, root):
         executable = shutil.which(entry.get_executable())
         require(executable is not None and os.path.samefile(executable, app),
                 "Installed desktop entry does not resolve to the installed official executable")
+        command = keyfile.get_string("Desktop Entry", "Exec")
+        require(command == "gxde-aios-desktop --" + kind, "Wrong installed entry action: " + desktop_id)
         found[kind] = entry
         evidence[kind] = {"desktopId": desktop_id, "filename": str(filename.relative_to(prefix)),
-                          "name": entry.get_name(), "localizedName": NAMES[kind][1], "icon": icon_name,
+                          "name": entry.get_name(), "localizedName": NAMES[kind][1], "icon": icon_name, "exec": command,
                           "desktopSha256": digest(filename.read_bytes()),
                           "iconSha256": digest(icon_file.read_bytes()), "visibleInGioAppInfo": True}
     return found, evidence
@@ -208,7 +212,7 @@ def launch_worker(args, root):
     context.setenv("LOCPATH", str(root / "locale"))
     context.setenv("LANG", "zh_CN.UTF-8")
     context.setenv("LC_ALL", "zh_CN.UTF-8")
-    launch_file = root / "private-portal-launch"
+    launch_file = root / "private-host-launch"
     if launch_file.exists():
         context.setenv("GXDE_DSH_LAUNCH_URL", launch_file.read_text())
 
@@ -326,7 +330,7 @@ class Desktop:
         return {"title": TITLES[kind], "xid": xid, "netWmPid": int(owner[1])}
 
     def launch(self, kind):
-        require(kind in IDS, "Only installed Portal/Todo IDs are launchable")
+        require(kind in IDS, "Unknown installed desktop ID")
         before = installed_processes(self.app)
         if self.identity is None:
             require(not before, "Cold installed launch already has an application process")
@@ -604,12 +608,83 @@ def start_portal(args, root, ui, stack):
     ready = line(proc.stdout.fileno(), 12)
     require(ready.startswith("PORTAL_TEST_READY "), "Private Portal did not start")
     launch = json.loads(ready.split(" ", 1)[1])["url"]
+    provide_launch_url(root, ui, stack, launch)
+
+
+def provide_launch_url(root, ui, stack, launch):
     origin = urlsplit(launch)
-    require(origin.scheme == "http" and origin.hostname == "127.0.0.1" and origin.port, "Unexpected Portal origin")
+    require(origin.scheme == "http" and origin.hostname == "127.0.0.1" and origin.port, "Unexpected private host origin")
     ui.portal_port = origin.port
-    cap = root / "private-portal-launch"
+    cap = root / "private-host-launch"
     cap.write_text(launch); cap.chmod(0o600)
     stack.callback(cap.unlink)
+
+
+def chat_menu_round_trip(args, root, ui, stack):
+    """Both launches must go through Gio; the independent receiver sees no implicit turn."""
+    receiver = root / "chat-receiver"
+    node = args.portal_runtime / "node_modules/node/bin/node"
+    supervisor = args.portal_runtime / "test/portal-host-cli.mjs"
+    host = sp.Popen([node, supervisor, receiver], cwd=root, stdin=sp.PIPE, stdout=sp.PIPE,
+                    stderr=stack.enter_context((root / "chat-host.log").open("wb")))
+    stack.callback(stop, host)
+    require(line(host.stdout.fileno(), 24) == "PORTAL_HOST_READY", "Chat receiver did not start")
+    ready = json.loads((receiver / "ready.json").read_bytes())
+    provide_launch_url(root, ui, stack, ready["launchUrl"])
+
+    def no_submission():
+        wire = records(receiver / "wire.jsonl")
+        events = records(receiver / "native-events.jsonl")
+        require(all((receiver / f).is_file() for f in ("wire.jsonl", "native-events.jsonl", "receive.jsonl")),
+                "Missing native chat receiver evidence")
+        counts = {"promptOrUpload": sum(r["phase"] == "request" for r in wire),
+                  "committed": sum(r.get("type") == "user/message" and (r.get("source") or {}).get("kind") == "user" for r in events),
+                  "modelPrepared": sum(r["kind"] == "model-prepared" for r in events),
+                  "modelReceived": len(records(receiver / "receive.jsonl"))}
+        require(not any(counts.values()), "Menu activation or editing submitted the draft")
+        return counts
+
+    cold = ui.launch("chat")
+    require(not ui.windows("portal") and not ui.windows("todo"), "Chat menu entry opened a different window")
+    title = ready["titles"]["target"]
+    ui.find("DSH 已连接", action=True)
+    ui.click("打开会话：" + title)
+    ui.find("当前会话：" + title)
+    draft = "Menu draft: keep  two spaces"
+    def read_draft():
+        return ui.find("消息草稿").text
+    ui.click("消息草稿", action=False)
+    _run("xdotool", "type", "--clearmodifiers", "--", draft)
+    wait("typed chat draft", lambda: read_draft() == draft)
+    ui.find("发送", action=True)
+    before = no_submission()
+    xid = cold["window"]["xid"]
+    _run("xdotool", "windowactivate", "--sync", xid)
+    require(int(_run("xdotool", "getactivewindow")) == int(xid), "Chat is not the active close target")
+    _run("xdotool", "key", "--clearmodifiers", "alt+F4")
+    wait("WM close hides the chat surface", lambda: not ui.windows("chat"))
+    ui.stable()
+    require("Map State: IsUnMapped" in _run("xwininfo", "-id", xid), "Chat window was destroyed rather than hidden")
+    hidden = no_submission()
+    warm = ui.launch("chat")
+    require(warm["window"] == cold["window"] and warm["survivingPrimary"] == cold["survivingPrimary"],
+            "Warm menu activation replaced the window or process")
+    wait("reopened chat is active", lambda: int(_run("xdotool", "getactivewindow")) == int(xid))
+    ui.find("当前会话：" + title)
+    require(read_draft() == draft, "Warm menu activation changed the draft")
+    after = no_submission()
+    ui.click("消息草稿", action=False)
+    _run("xdotool", "key", "--clearmodifiers", "ctrl+End")
+    _run("xdotool", "type", "--clearmodifiers", "--", " / edited")
+    wait("restored chat is editable", lambda: read_draft() == draft + " / edited")
+    ui.find("发送", action=True)
+    ui.shutdown()
+    host.stdin.close()
+    require(host.wait(timeout=12) == 0, "Synthetic chat host did not exit normally")
+    return {"sessionId": ready["targetSessionId"], "draftSha256": digest(draft.encode()),
+            "editedSha256": digest((draft + " / edited").encode()), "hiddenXid": xid,
+            "counts": {"typed": before, "hidden": hidden, "restored": after, "final": no_submission()},
+            "sideEffects": ui.audit()}
 
 
 def profile_files(root):
@@ -626,15 +701,17 @@ def worker(args, root):
     require({row["ifname"] for row in json.loads(sp.check_output(["ip", "-j", "link", "show"]))} == {"lo"},
             "Private network contains a non-loopback interface")
     require("DISPLAY" not in os.environ, "Refusing an inherited display")
-    result = {"scenario": "installed-entrypoints-x11", "status": "failed", "launches": [], "stages": [],
-              "features": {key: {"status": "not-run", "observations": []} for key in ("F026", "F027", "F028")},
+    features = ("D-CHAT-MENU",) if args.chat_menu_only else ("F026", "F027", "F028")
+    result = {"scenario": "installed-chat-menu-x11" if args.chat_menu_only else "installed-entrypoints-x11",
+              "status": "failed", "launches": [], "stages": [],
+              "features": {key: {"status": "not-run", "observations": []} for key in features},
               "isolation": "disposable PREFIX+DESTDIR, HOME/XDG, user/network/PID/mount namespaces, private Xvfb/Openbox and D-Bus/AT-SPI",
               "limitations": ["W1 acceptance ledger is unchanged; these are separate run results.",
                               "Private Linux/X11 and real stalonetray/XEmbed only; no GXDE shell, Wayland, SNI, or host menu claim.",
                               "Offline refusal is separate from acknowledged local Portal staging; no external network, model or F029 claim.",
                               "The second cold start uses the same test profile, including observed installed-startup/local writes.",
                               "Controlled process teardown is not evidence of the global tray quit action."]}
-    active = "F026"
+    active = features[0]
     try:
         result["features"][active]["status"] = "running"
         locale_root = root / "locale"
@@ -646,11 +723,26 @@ def worker(args, root):
         result["installation"] = {"component": "Desktop", "disposablePrefix": True, "destdirGuard": True,
                                   "builtDuringTest": False, "executableSha256": digest(app.read_bytes())}
         with ExitStack() as stack:
+            if args.chat_menu_only:
+                # The isolated XDG config search path has no system Openbox shortcuts.
+                # Openbox also uses XDG to find its system theme. Keep host applications out of Gio's search path.
+                (Path(os.environ["XDG_DATA_HOME"]) / "themes").symlink_to("/usr/share/themes", target_is_directory=True)
+                wm_config = Path(os.environ["XDG_CONFIG_HOME"]) / "openbox"
+                wm_config.mkdir()
+                (wm_config / "rc.xml").write_text(
+                    '<openbox_config xmlns="http://openbox.org/3.4/rc">'
+                    '<keyboard><keybind key="A-F4"><action name="Close"/></keybind></keyboard>'
+                    '</openbox_config>\n', encoding="utf-8")
             boot_display(stack, root)
             _private_environment(root)
             result["trayFrontend"] = boot_tray(stack, args, root)
             ui = Desktop(args, root, app, result)
             stack.callback(ui.close)
+            if args.chat_menu_only:
+                result["limitations"] = ["Private X11 and XDG/Gio menu resolution; not a physical desktop menu or cross-process draft recovery."]
+                result["features"][active]["observations"].append(chat_menu_round_trip(args, root, ui, stack))
+                result["features"][active]["status"] = result["status"] = "passed"
+                return
             require(not profile_files(root), "Cold Portal profile is not fresh")
             ui.launch("portal")
             require(not ui.windows("chat") and not ui.windows("todo"), "Cold Portal opened another surface")
@@ -744,14 +836,18 @@ def main():
     parser.add_argument("--bindir", required=True, type=relative_directory)
     parser.add_argument("--datadir", required=True, type=relative_directory)
     parser.add_argument("--tray", required=True, type=Path)
-    parser.add_argument("--clipboard", required=True, type=Path)
+    parser.add_argument("--clipboard", type=Path, help="Clipboard helper for the Portal/Todo tray scenario")
+    parser.add_argument("--chat-menu-only", action="store_true", help="Test only chat activation and discovery of all three menu entries")
     parser.add_argument("--portal-runtime", type=Path, default=os.environ.get("GXDE_PORTAL_TEST_RUNTIME")
                         or Path(__file__).resolve().parents[2] / "gxde-aios-plugins")
     parser.add_argument("--artifacts", required=True, type=Path)
     args = parser.parse_args()
     os.umask(0o077)
     args.build = args.build.resolve(strict=True)
-    args.clipboard = args.clipboard.resolve(strict=True)
+    if args.clipboard:
+        args.clipboard = args.clipboard.resolve(strict=True)
+    elif not args.chat_menu_only:
+        parser.error("--clipboard is required for the Portal/Todo scenario")
     args.portal_runtime = args.portal_runtime.resolve(strict=True)
     require(args.tray.is_absolute(), "--tray must be an absolute path to real stalonetray")
     args.tray = args.tray.resolve(strict=True)
@@ -821,14 +917,16 @@ def main():
                 process.wait(timeout=3)
         summary = args.artifacts / "result.json"
         if not summary.exists():
-            features = {feature: {"status": "not-run", "observations": []} for feature in ("F026", "F027", "F028")}
-            save(summary, {"scenario": "installed-entrypoints-x11", "status": "failed", "features": features,
+            keys = ("D-CHAT-MENU",) if args.chat_menu_only else ("F026", "F027", "F028")
+            features = {feature: {"status": "not-run", "observations": []} for feature in keys}
+            save(summary, {"scenario": "installed-chat-menu-x11" if args.chat_menu_only else "installed-entrypoints-x11",
+                           "status": "failed", "features": features,
                            "failure": {"type": "Timeout" if timed_out else "IsolatedWorkerExit",
                                        "exitCode": process.returncode}})
             for feature, observation in features.items():
                 save(args.artifacts / (feature + ".json"), observation)
         require(succeeded, "Installed entrypoint witness failed; inspect " + str(summary))
-    print("PASS: installed Portal/Todo IDs and real XEmbed tray; evidence:", args.artifacts)
+    print("PASS: installed XDG entrypoint witness; evidence:", args.artifacts)
 
 
 if __name__ == "__main__":

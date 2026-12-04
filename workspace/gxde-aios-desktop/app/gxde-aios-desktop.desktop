@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=GXDE AIOS Chat
+Name[zh_CN]=GXDE AIOS 聊天
+Comment=Open the chat workspace
+Comment[zh_CN]=打开聊天工作区
+TryExec=gxde-aios-desktop
+Exec=gxde-aios-desktop --chat
+Icon=gxde-aios-desktop
+Terminal=false
+Categories=Utility;
+StartupNotify=false
