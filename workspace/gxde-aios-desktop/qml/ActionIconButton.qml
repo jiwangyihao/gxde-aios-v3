@@ -6,12 +6,18 @@ GX.ToolButton {
     required property string glyph
     implicitWidth: 32
     implicitHeight: 32
-    padding: 7
+    leftPadding: 7
+    rightPadding: 7
+    topPadding: 7
+    bottomPadding: 7
+    focusPolicy: Qt.StrongFocus
     hoverEnabled: true
     Accessible.name: text
     contentItem: AppGlyph {
         glyph: control.glyph
-        color: control.enabled ? GX.GxdePalette.text : GX.GxdePalette.textDisabled
+        readonly property color idleInk: control.checked || control.highlighted ? GX.GxdePalette.suggestText : GX.GxdePalette.buttonText
+        color: GX.GxdePalette.pick(control, idleInk, GX.GxdePalette.buttonHoverText,
+                                   GX.GxdePalette.buttonPressText, idleInk, GX.GxdePalette.buttonDisabledText)
     }
     GX.ToolTip {
         parent: control

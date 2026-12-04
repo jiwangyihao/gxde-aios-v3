@@ -6,8 +6,6 @@ foreach(name IN LISTS native_tests)
     target_compile_definitions(tst_${name} PRIVATE GXDE_CONTRACTS_DIR="${GXDE_CONTRACTS_DIR}")
     add_test(NAME ${name} COMMAND tst_${name})
 endforeach()
-# File-based Portal tests register Gxde.Native themselves; import the shared visual kit independently.
-target_link_libraries(tst_desk PRIVATE gxde_kitplugin)
 include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/DesktopAboutTests.cmake")
 add_executable(tst_shell tst_shell.cpp)
 target_link_libraries(tst_shell PRIVATE gxde_app Qt6::Test)

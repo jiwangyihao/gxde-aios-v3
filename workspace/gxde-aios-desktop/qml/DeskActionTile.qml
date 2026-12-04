@@ -2,7 +2,8 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Gxde.Native 1.0
-import GxdeKit 1.0 as GX
+import QtQuick.Controls.Gxde 1.0 as GX
+import "ShellMetrics.js" as Metrics
 
 GX.Button {
     id: actionTile
@@ -19,9 +20,17 @@ GX.Button {
              ocr: "image", describe: "image", inspect_file: "about" })[actionId] || "extensions"
     signal rejected(string reason)
 
-    implicitHeight: Math.max(GX.Theme.controlHeight, actionContent.implicitHeight + topPadding + bottomPadding)
-    horizontalPadding: GX.Theme.spaceM
-    padding: GX.Theme.spaceS
+    implicitWidth: Math.max(Metrics.controlHeight, implicitContentWidth + leftPadding + rightPadding)
+    implicitHeight: Math.max(Metrics.controlHeight, actionContent.implicitHeight + topPadding + bottomPadding)
+    horizontalPadding: Metrics.spaceM
+    padding: Metrics.spaceS
+    leftPadding: horizontalPadding
+    rightPadding: horizontalPadding
+    topPadding: padding
+    bottomPadding: padding
+    font.pixelSize: Metrics.bodySize
+    focusPolicy: Qt.StrongFocus
+    hoverEnabled: true
     checked: dragHovered
     Accessible.name: title
     Accessible.description: detail + "。可点击处理选中内容，也可直接拖入原始文件、图片或文本。"
@@ -35,18 +44,28 @@ GX.Button {
             store.runActions(selectedIds, actionId, actionTile.Window.window)
         }
     }
+    // The native button panel does not paint the checked state.
+    Rectangle {
+        parent: actionTile.background
+        anchors.fill: parent
+        radius: Metrics.radiusS
+        visible: actionTile.enabled && (actionTile.checked || actionTile.visualFocus)
+        color: actionTile.checked ? GX.GxdePalette.settingsNavSelected : "transparent"
+        border.width: actionTile.visualFocus ? Metrics.focusWidth : 1
+        border.color: GX.GxdePalette.highlight
+        Accessible.ignored: true
+    }
     contentItem: RowLayout {
         id: actionContent
-        spacing: GX.Theme.spaceS
-        GX.Icon {
+        spacing: Metrics.spaceS
+        AppGlyph {
             glyph: actionTile.dragHovered ? "down" : actionTile.glyph
-            color: !actionTile.enabled ? GX.Theme.muted(actionTile.palette)
-                : actionTile.highlighted ? GX.Theme.onAccent(actionTile.palette) : GX.Theme.ink(actionTile.palette)
+            color: GX.GxdePalette.buttonTextColor(actionTile, actionTile.highlighted)
         }
         ColumnLayout {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
-            spacing: GX.Theme.spaceXS / 2
+            spacing: Metrics.spaceXS / 2
             GX.Label {
                 objectName: "deskActionTitle"
                 Layout.fillWidth: true
@@ -54,10 +73,9 @@ GX.Button {
                 text: actionTile.title
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
-                font.pixelSize: GX.Theme.smallSize
+                font.pixelSize: Metrics.smallSize
                 font.weight: Font.Medium
-                color: !actionTile.enabled ? GX.Theme.muted(actionTile.palette)
-                    : actionTile.highlighted ? GX.Theme.onAccent(actionTile.palette) : GX.Theme.ink(actionTile.palette)
+                color: GX.GxdePalette.buttonTextColor(actionTile, actionTile.highlighted)
                 Accessible.ignored: true
             }
             GX.Label {
@@ -67,14 +85,18 @@ GX.Button {
                 text: actionTile.detail
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
-                font.pixelSize: GX.Theme.captionSize
-                color: actionTile.enabled && actionTile.highlighted
-                    ? GX.Theme.onAccent(actionTile.palette) : GX.Theme.muted(actionTile.palette)
+                font.pixelSize: Metrics.captionSize
+                color: !actionTile.enabled || actionTile.down || actionTile.hovered || actionTile.highlighted
+                    ? GX.GxdePalette.buttonTextColor(actionTile, actionTile.highlighted) : GX.GxdePalette.dialogMessage
                 Accessible.ignored: true
             }
         }
     }
     GX.ToolTip {
+        padding: Metrics.spaceM
+        margins: Metrics.spaceM
+        y: -implicitHeight - Metrics.spaceS
+        font.pixelSize: Metrics.smallSize
         visible: actionTile.hovered || actionTile.visualFocus
         text: actionTile.title + (actionTile.detail ? "\n" + actionTile.detail : "") + "\n可点击或拖入原始内容"
         delay: 500

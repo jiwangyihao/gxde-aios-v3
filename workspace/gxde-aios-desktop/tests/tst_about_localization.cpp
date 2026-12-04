@@ -791,7 +791,7 @@ int main(int argc, char **argv)
     for (const char *name : {"DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "GXDE_DSH_LAUNCH_URL"}) qunsetenv(name);
     qputenv("QT_QPA_PLATFORM", "offscreen");
     qputenv("QT_QUICK_BACKEND", "software");
-    qputenv("QT_QUICK_CONTROLS_STYLE", "GxdeKit");
+    qputenv("QT_QUICK_CONTROLS_STYLE", "QtQuick.Controls.Gxde");
     QSettings::setDefaultFormat(QSettings::IniFormat);
     for (auto scope : {QSettings::UserScope, QSettings::SystemScope})
         QSettings::setPath(QSettings::IniFormat, scope, qEnvironmentVariable("XDG_CONFIG_HOME"));
@@ -800,7 +800,7 @@ int main(int argc, char **argv)
     QCoreApplication::setApplicationName("private-about-localization");
     QCoreApplication::setApplicationVersion(QStringLiteral(GXDE_EXPECTED_DESKTOP_RELEASE));
     QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::NoProxy));
-    QQuickStyle::setStyle("GxdeKit");
+    QQuickStyle::setStyle("QtQuick.Controls.Gxde");
     QQuickStyle::setFallbackStyle("Basic");
     AboutLocalizationTest test;
     return QTest::qExec(&test, argc, argv);

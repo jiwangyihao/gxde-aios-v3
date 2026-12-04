@@ -1,7 +1,8 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import GxdeKit 1.0 as GX
+import QtQuick.Controls.Gxde 1.0 as GX
+import "ShellMetrics.js" as Metrics
 
 GX.Button {
     id: target
@@ -14,9 +15,15 @@ GX.Button {
     signal selectionRequested(string sessionKey, string windowId)
 
     implicitWidth: 164
-    implicitHeight: GX.Theme.rowHeight * 2 + GX.Theme.spaceXS
-    padding: GX.Theme.spaceM
+    implicitHeight: Metrics.rowHeight * 2 + Metrics.spaceXS
+    padding: Metrics.spaceM
     horizontalPadding: padding
+    leftPadding: horizontalPadding
+    rightPadding: horizontalPadding
+    topPadding: padding
+    bottomPadding: padding
+    font.pixelSize: Metrics.bodySize
+    hoverEnabled: true
     focusPolicy: Qt.StrongFocus
     text: windowInfo.title || "未命名窗口"
     Accessible.name: "切换到窗口：" + text
@@ -32,30 +39,42 @@ GX.Button {
             selectionRequested(String(windowInfo.sessionKey), String(windowInfo.id))
     }
 
+    // Keep the active-window and keyboard-focus markers over the native panel.
+    Rectangle {
+        parent: target.background
+        anchors.fill: parent
+        radius: Metrics.radiusS
+        visible: target.enabled && (target.checked || target.visualFocus)
+        color: target.checked ? GX.GxdePalette.settingsNavSelected : "transparent"
+        border.width: target.visualFocus ? Metrics.focusWidth : 1
+        border.color: GX.GxdePalette.highlight
+        Accessible.ignored: true
+    }
     contentItem: RowLayout {
-        spacing: GX.Theme.spaceM
+        spacing: Metrics.spaceM
         ColumnLayout {
-            spacing: GX.Theme.spaceXS
-            GX.Icon {
+            spacing: Metrics.spaceXS
+            AppGlyph {
                 Layout.alignment: Qt.AlignHCenter
-                implicitWidth: GX.Theme.iconSize + GX.Theme.spaceL
+                implicitWidth: Metrics.iconSize + Metrics.spaceL
                 implicitHeight: implicitWidth
                 glyph: "portal"
-                color: !target.enabled ? GX.Theme.muted(target.palette)
-                    : target.dragHovered ? GX.Theme.onAccent(target.palette) : GX.Theme.accent(target.palette)
+                color: target.enabled && !target.down && !target.hovered
+                    ? GX.GxdePalette.highlight : GX.GxdePalette.buttonTextColor(target, target.highlighted)
             }
             GX.Label {
                 Layout.alignment: Qt.AlignHCenter
                 text: target.windowNumber > 0 ? String(target.windowNumber) : ""
-                font.pixelSize: GX.Theme.captionSize
-                color: target.enabled && target.dragHovered ? GX.Theme.onAccent(target.palette) : GX.Theme.muted(target.palette)
+                font.pixelSize: Metrics.captionSize
+                color: !target.enabled || target.down || target.hovered || target.highlighted
+                    ? GX.GxdePalette.buttonTextColor(target, target.highlighted) : GX.GxdePalette.dialogMessage
                 Accessible.ignored: true
             }
         }
         ColumnLayout {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
-            spacing: GX.Theme.spaceXS
+            spacing: Metrics.spaceXS
             GX.Label {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
@@ -64,10 +83,9 @@ GX.Button {
                 elide: Text.ElideRight
                 wrapMode: Text.Wrap
                 maximumLineCount: 2
-                font.pixelSize: GX.Theme.smallSize
+                font.pixelSize: Metrics.smallSize
                 font.weight: Font.Medium
-                color: !target.enabled ? GX.Theme.muted(target.palette)
-                    : target.dragHovered ? GX.Theme.onAccent(target.palette) : GX.Theme.ink(target.palette)
+                color: GX.GxdePalette.buttonTextColor(target, target.highlighted)
                 Accessible.ignored: true
             }
             GX.Label {
@@ -77,13 +95,18 @@ GX.Button {
                     + (target.windowInfo.active ? " · 当前窗口" : "") + (target.windowInfo.minimized ? " · 已最小化" : "")
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
-                font.pixelSize: GX.Theme.captionSize
-                color: target.enabled && target.dragHovered ? GX.Theme.onAccent(target.palette) : GX.Theme.muted(target.palette)
+                font.pixelSize: Metrics.captionSize
+                color: !target.enabled || target.down || target.hovered || target.highlighted
+                    ? GX.GxdePalette.buttonTextColor(target, target.highlighted) : GX.GxdePalette.dialogMessage
                 Accessible.ignored: true
             }
         }
     }
     GX.ToolTip {
+        padding: Metrics.spaceM
+        margins: Metrics.spaceM
+        y: -implicitHeight - Metrics.spaceS
+        font.pixelSize: Metrics.smallSize
         visible: target.hovered || target.visualFocus
         text: target.text + "\n" + target.windowDetails
         delay: 500
