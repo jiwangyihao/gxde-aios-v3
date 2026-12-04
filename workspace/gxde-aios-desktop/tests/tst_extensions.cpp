@@ -202,6 +202,29 @@ private slots:
         const auto missing = KitDocument::render({{"type", "text"}, {"text", bound("data.unknown")}}, data);
         QCOMPARE(missing.value("root").toMap().value("text").toString(), QString::fromUtf8("—"));
     }
+    void chartBindingsKeepGapsAndPercentagePoints()
+    {
+        const QJsonObject view{{"type", "chart"}, {"categories", bound("data.days")}, {"series", QJsonArray{
+            QJsonObject{{"values", bound("data.first")}},
+            QJsonObject{{"name", bound("data.absent")}, {"values", QJsonArray{bound("data.absent"), 0}}}
+        }}, {"unit", bound("data.unit")}};
+        const QString prefix(210, 'X');
+        const QJsonObject data{{"days", QJsonArray{prefix + "A", prefix + "B", "C", "D", "E", "F", "G"}},
+                               {"first", QJsonArray{" -1,024.5 ", "2_500", "38 %", QJsonValue::Null, false, "1e999", "0", 9000}}};
+        const auto node = KitDocument::render(view, data).value("root").toMap();
+        QCOMPARE(node.value("categories").toList().mid(0, 2), (QVariantList{prefix + "A", prefix + "B"}));
+        const auto series = node.value("series").toList();
+        QCOMPARE(series.size(), 2);
+        QCOMPARE(series.at(0).toMap().value("values").toList(), (QVariantList{-1024.5, 2500., 38., {}, {}, {}, 0.}));
+        const auto second = series.at(1).toMap();
+        QCOMPARE(second.value("values").toList(), (QVariantList{{}, 0., {}, {}, {}, {}, {}}));
+        QVERIFY(second.value("name").toString().isEmpty());
+        QVERIFY(!node.contains("unit"));
+        const auto cleared = KitDocument::mergePatch(data, QJsonObject{{"days", QJsonArray{"new"}}, {"first", QJsonValue::Null}});
+        const auto changed = KitDocument::render(view, cleared).value("root").toMap();
+        QCOMPARE(changed.value("categories").toList(), (QVariantList{"new"}));
+        QCOMPARE(changed.value("series").toList().first().toMap().value("values").toList(), (QVariantList{QVariant()}));
+    }
     void boundedRenderingAndActions()
     {
         auto response = viewResponse();

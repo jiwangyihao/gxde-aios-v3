@@ -1002,4 +1002,31 @@ Text and images remain local. Check the conversation list, then explicitly resto
             <translation>Extensions have changed. Reload the panel.</translation>
         </message>
     </context>
+    <context>
+        <name>KitChart</name>
+        <message>
+            <source>%1 图表；各项读数列在下方。</source>
+            <translation>%1 chart. Individual values are listed below.</translation>
+        </message>
+        <message>
+            <source>暂无数据</source>
+            <translation>No data</translation>
+        </message>
+        <message>
+            <source>未提供</source>
+            <translation>Not provided</translation>
+        </message>
+        <message>
+            <source>数据列 %1</source>
+            <translation>Series %1</translation>
+        </message>
+        <message>
+            <source>环图仅绘制第一列的正值，全部读数列在下方。</source>
+            <translation>Only positive values from the first series are plotted in the donut. All values are listed below.</translation>
+        </message>
+        <message>
+            <source>第一列没有可绘制的正值，全部读数列在下方。</source>
+            <translation>The first series has no positive values to plot. All values are listed below.</translation>
+        </message>
+    </context>
 </TS>

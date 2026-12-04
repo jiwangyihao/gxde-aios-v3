@@ -21,6 +21,24 @@ QString text(const QJsonValue &v, int limit = 200)
     if (v.isDouble() && std::isfinite(v.toDouble())) return QString::number(v.toDouble(), 'g', 12);
     return QStringLiteral("—");
 }
+QString chartLabel(const QJsonValue &v)
+{
+    // The expanded document is already bounded. Keep distinguishing suffixes in the readout.
+    return v.isString() ? v.toString() : text(v);
+}
+// The plugin-kit number is a finite numeric value or decimal string. A percent
+// suffix denotes percentage points; absent/invalid readings are gaps, not zero.
+QVariant chartNumber(const QJsonValue &v)
+{
+    if (v.isDouble()) return std::isfinite(v.toDouble()) ? QVariant(v.toDouble()) : QVariant();
+    if (!v.isString()) return {};
+    QString s = v.toString().trimmed();
+    s.remove(',').remove('_');
+    if (s.endsWith('%')) s.chop(1);
+    bool ok;
+    const double number = s.toDouble(&ok);
+    return ok && std::isfinite(number) ? QVariant(number) : QVariant();
+}
 QJsonArray array(const QJsonValue &v)
 {
     return v.isObject() ? v.toObject().value("item").toArray() : v.toArray();
@@ -116,7 +134,7 @@ struct Parser {
         QVariantMap out{{"type", type}};
         // All author data is rendered as plain text. Host labels are outside this tree.
         for (const auto &key : {"title", "label", "caption", "tone", "unit", "alt"})
-            if (n.contains(key)) out.insert(key, text(n.value(key)));
+            if (n.contains(key) && !(type == "chart" && n.value(key).isNull())) out.insert(key, text(n.value(key)));
         if (n.contains("style")) issue(path + ".style", "Author styling ignored; native theme and geometry are used");
         if (type == "stack" || type == "row") {
             QVariantList children;
@@ -180,16 +198,16 @@ struct Parser {
             const QString kind = n.value("kind").toString("bar");
             out.insert("kind", QStringList{"bar", "hbar", "line", "donut"}.contains(kind) ? kind : QStringLiteral("bar"));
             QVariantList categories, series;
-            for (const auto &v : bounded(n.value("categories"), 60, path + ".categories")) categories.append(text(v));
+            for (const auto &v : bounded(n.value("categories"), 60, path + ".categories")) categories.append(chartLabel(v));
             for (const auto &s : bounded(n.value("series"), 6, path + ".series")) {
                 const auto obj = s.toObject();
                 QVariantList vals;
-                for (const auto &v : bounded(obj.value("values"), 60, path + ".values")) {
-                    bool ok;
-                    const double d = v.toVariant().toDouble(&ok);
-                    vals.append(ok && !v.isNull() && std::isfinite(d) ? QVariant(d) : QVariant());
-                }
-                series.append(QVariantMap{{"name", obj.contains("name") ? text(obj.value("name")) : QString()}, {"values", vals}});
+                const auto values = bounded(obj.value("values"), 60, path + ".values");
+                vals.reserve(categories.size());
+                for (qsizetype i = 0; i < categories.size(); ++i)
+                    vals.append(i < values.size() ? chartNumber(values.at(i)) : QVariant());
+                const auto name = obj.value("name");
+                series.append(QVariantMap{{"name", name.isUndefined() || name.isNull() ? QString() : chartLabel(name)}, {"values", vals}});
             }
             out.insert("categories", categories);
             out.insert("series", series);
