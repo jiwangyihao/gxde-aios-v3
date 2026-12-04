@@ -74,7 +74,7 @@ cd workspace/gxde-aios-plugins
 bun install --frozen-lockfile
 export PATH="$PWD/node_modules/node/bin:$PATH"
 node scripts/prepare-contracts.mjs
-node node_modules/typescript/bin/tsc -b packages/plugin-kit packages/workspace packages/portal packages/todo
+node node_modules/typescript/bin/tsc -b packages/plugin-kit packages/workspace packages/portal packages/todo packages/balance
 node scripts/start-host.mjs web --no-open --host 127.0.0.1 --port 0
 ```
 

@@ -4443,7 +4443,7 @@
       "progress": {
         "acceptance": "重启/双端冲突不丢完成状态",
         "as_of_utc": "2026-12-04T13:20:10Z",
-        "boundary": "尚无两个受支持的用户端对同一稳定 ID 提交不同修订并保留完成状态的端到端证据。Qt 写 desk.json；同一私有 HOME/DSH_HOME 的 W3 全局用户清单前后均未包含桌面 ID。单实例转发、插件内部的 revision 冲突和两套清单均不能代替双端冲突验收。最小接缝是明确共享记录的所有者，令第二个正式写入方读到同一 ID 和修订，再核过期更新被拒或确定地合并；勿强开双写。 最新证据：只签140db40上的这一双客户端交错与私有Linux/X11，不晋升F050或F125整行，不代签原机、断网、重启或全局幂等。",
+        "boundary": "当前由 Todo 服务唯一写入；Qt 通过服务提交并读回。已验普通保存、改名冲突保稿及目标删除后不误改同名项。断网、重启和跨归属的完整场景仍待验。 最新证据：只签140db40上的这一双客户端交错与私有Linux/X11，不晋升F050或F125整行，不代签原机、断网、重启或全局幂等。",
         "closed": false,
         "device": false,
         "evidence": [
@@ -4519,7 +4519,7 @@
             "ancestor_of_product_head": true,
             "boundary": "只签140db40上的这一双客户端交错与私有Linux/X11，不晋升F050或F125整行，不代签原机、断网、重启或全局幂等。",
             "commit": "140db40c57f88c0de31b6da66146bcca4c95a7fc",
-            "evidence_digest": "8a998996a2afabd9e9d6e80d17c9191cd272d0cce4acf77c61fe50c9a2614f54",
+            "evidence_digest": "2cf8358b3edda2da7e6cfee74534fcef03587e1e1adc3b32090c8c4c8afcaa70",
             "evidence_recorded_at_utc": "2026-12-04T13:20:10Z",
             "id": "F050-merged-two-client-journey",
             "kind": "isolated-subcase",
@@ -4541,6 +4541,7 @@
           }
         ],
         "evidence_as_of_utc": "2026-12-04T13:20:10Z",
+        "historical_boundary": "尚无两个受支持的用户端对同一稳定 ID 提交不同修订并保留完成状态的端到端证据。Qt 写 desk.json；同一私有 HOME/DSH_HOME 的 W3 全局用户清单前后均未包含桌面 ID。单实例转发、插件内部的 revision 冲突和两套清单均不能代替双端冲突验收。最小接缝是明确共享记录的所有者，令第二个正式写入方读到同一 ID 和修订，再核过期更新被拒或确定地合并；勿强开双写。",
         "isolated": false,
         "lost_bindings": [],
         "merged": true,
