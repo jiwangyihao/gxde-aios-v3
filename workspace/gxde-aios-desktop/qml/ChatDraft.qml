@@ -18,6 +18,9 @@ QtObject {
     property var requestAnswers: Object.create(null)
     property bool followTail: true
     property real scrollY: 0
+    property string readingId: ""
+    property int readingIndex: -1
+    property real readingOffset: 0
 
     onSessionChanged: {
         pending = null
