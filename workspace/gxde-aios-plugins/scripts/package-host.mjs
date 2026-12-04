@@ -6,12 +6,13 @@ import { createRequire } from 'node:module';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
-import { installedRuntime, managedBrowserConfig, runtimeManifestName } from './runtime-manifest.mjs';
+import { installedRuntime, managedBrowserConfig, requireInstalledNativeModules, runtimeFile, runtimeManifestName } from './runtime-manifest.mjs';
+import { requireMachO, requireNativeEnvironment, requireNodeIdentity } from './native-runtime.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const run = promisify(execFile);
 const selectedWorkspaces = new Set(['@gxde-aios/plugin-kit', 'gxde-plugin-workspace', 'gxde-plugin-portal', 'gxde-plugin-todo', 'gxde-plugin-balance']);
-const hostScripts = ['start-host.mjs', 'local-profile.mjs', 'runtime-manifest.mjs'];
+const hostScripts = ['start-host.mjs', 'local-profile.mjs', 'runtime-manifest.mjs', 'native-runtime.mjs'];
 const json = async path => JSON.parse(await readFile(path, 'utf8'));
 const inside = (root, path) => {
   const value = relative(root, path);
@@ -98,6 +99,8 @@ async function copyBrowser(staging, cache, versions, node) {
   await walkLinks(browserDirectory, async path => {
     if (!inside(actualBrowserDirectory, await realpath(path))) throw new Error(`Browser cache has an external link: ${path}`);
   });
+  await access(executable, constants.X_OK);
+  if (process.platform === 'darwin') requireMachO(executable, process.arch, true);
   const { stdout: browserVersion } = await run(executable, ['--version'], { env: {} });
   if (!browserVersion.trim().endsWith(' ' + descriptor.browserVersion)) {
     throw new Error(`Browser cache does not contain pinned Chromium ${descriptor.browserVersion}`);
@@ -121,9 +124,10 @@ export async function packageHost({ output, browserCache } = {}) {
   if (typeof output !== 'string' || !output) throw new Error('--output is required');
   const destination = resolve(output);
   await requireEmptyOutput(destination);
-  if (process.platform !== 'linux' && !(process.platform === 'darwin' && process.arch === 'arm64')) {
-    throw new Error('Host runtime packaging supports native Linux and macOS arm64 only');
+  if (process.platform !== 'linux' && !(process.platform === 'darwin' && ['x64', 'arm64'].includes(process.arch))) {
+    throw new Error(`Host runtime packaging does not support ${process.platform}/${process.arch}; use native Linux or macOS x64/arm64, without cross-target overrides`);
   }
+  requireNativeEnvironment();
   const source = await json(join(root, 'package.json'));
   const expectedBun = source.packageManager.replace(/^bun@/, '');
   const { stdout: bunVersion } = await run('bun', ['--version']);
@@ -175,9 +179,16 @@ export async function packageHost({ output, browserCache } = {}) {
       if (expected && /^\d/.test(expected) && manifest.version !== expected) throw new Error(`Installed ${name} ${manifest.version}, expected ${expected}`);
     }
     const nodeRelative = 'node_modules/node/bin/node';
-    const node = join(staging, nodeRelative);
-    const { stdout: nodeVersion } = await run(node, ['--version']);
-    if (nodeVersion.trim() !== 'v' + versions.node) throw new Error('Installed Node executable does not match its pinned package');
+    const node = runtimeFile({ root: staging }, nodeRelative, 'Node executable', true);
+    if (process.platform === 'darwin') requireMachO(node, process.arch, true);
+    try {
+      const { stdout } = await run(node, ['--input-type=module', '--eval',
+        'process.stdout.write(JSON.stringify({platform:process.platform,arch:process.arch,version:process.versions.node,execPath:process.execPath}));'],
+      { cwd: staging, env: {}, timeout: 10000 });
+      requireNodeIdentity(node, { platform: process.platform, arch: process.arch, version: versions.node }, JSON.parse(stdout));
+    } catch (cause) {
+      throw new Error(`Bundled Node verification failed for ${node}: ${cause.message}. Reinstall the pinned Node package on this native host before packaging.`, { cause });
+    }
     // node's trusted installer fetches its native archive. Keep its binary and license,
     // not a duplicate executable, development headers or the installer's nested npm lock.
     const nodePackage = join(staging, 'node_modules', 'node');
@@ -200,6 +211,7 @@ export async function packageHost({ output, browserCache } = {}) {
     // Publish readable artifacts even when preparation used a private HOME and restrictive umask.
     await finishLinks(staging, [], true);
     const runtime = installedRuntime(staging);
+    requireInstalledNativeModules(runtime);
     if (browserExecutable) managedBrowserConfig(runtime);
     await requireEmptyOutput(destination);
     // rename replaces only a new/empty directory; it never recursively deletes the user's output.

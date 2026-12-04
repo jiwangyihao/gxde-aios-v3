@@ -2,6 +2,7 @@ import { accessSync, constants, lstatSync, readFileSync, realpathSync, statSync 
 import { createRequire } from 'node:module';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { requireDarwinDependencies, requireMachO, requireNativeEnvironment, requireNodeIdentity } from './native-runtime.mjs';
 
 export const runtimeManifestName = 'gxde-host-runtime.json';
 const distributionRoot = fileURLToPath(new URL('..', import.meta.url));
@@ -28,7 +29,7 @@ export function runtimeFile(runtime, path, label, executable = false) {
     if (!statSync(actual).isFile()) throw new Error('not a regular file');
     accessSync(actual, executable ? constants.X_OK : constants.R_OK);
   } catch (cause) {
-    throw new Error(`Installed host runtime ${label} is missing, inaccessible or outside the managed payload: ${path}`, { cause });
+    throw new Error(`Installed host runtime ${label} is missing, inaccessible or outside the managed payload: ${path}. Recreate or reinstall the complete managed payload; do not substitute files from another installation.`, { cause });
   }
   return actual;
 }
@@ -55,30 +56,47 @@ export function installedRuntime(root = distributionRoot) {
   const runtime = { root: realpathSync(root), require: createRequire(join(root, 'package.json')) };
   const manifest = JSON.parse(readFileSync(runtimeFile(runtime, runtimeManifestName, 'manifest'), 'utf8'));
   if (!manifest || manifest.schemaVersion !== 1 || manifest.platform !== process.platform || manifest.arch !== process.arch) {
-    throw new Error('Installed host runtime manifest has an unsupported schema, platform or architecture');
+    throw new Error(`Installed host runtime manifest ${path} has an unsupported schema, platform or architecture; install a schema 1 payload for ${process.platform}/${process.arch}.`);
   }
+  requireNativeEnvironment();
   if (!manifest.versions || typeof manifest.versions !== 'object' || Array.isArray(manifest.versions)
     || typeof manifest.versions.node !== 'string'
     || Object.values(manifest.versions).some(value => typeof value !== 'string' || !value)) {
     throw new Error('Installed host runtime manifest is missing its package versions');
   }
-  if (manifest.browserExecutable !== null) relativeFile(manifest.browserExecutable, 'browserExecutable');
   runtime.manifest = manifest;
-  runtimeFile(runtime, manifest.node, 'Node executable', true);
+  const node = runtimeFile(runtime, manifest.node, 'Node executable', true);
+  if (manifest.platform === 'darwin') requireMachO(node, manifest.arch, true);
   runtimeFile(runtime, manifest.entry, 'entry');
+  if (manifest.browserExecutable !== null) {
+    const browser = runtimeFile(runtime, manifest.browserExecutable, 'managed Chromium executable', true);
+    if (manifest.platform === 'darwin') requireMachO(browser, manifest.arch, true);
+  }
   return runtime;
 }
 
 /** Validate the host before importing it, so Node cannot use an ancestor checkout as a fallback. */
 export function requireInstalledHost(runtime) {
-  if (process.versions.node !== runtime.manifest.versions.node) {
-    throw new Error(`Installed host runtime requires its managed Node ${runtime.manifest.versions.node}; running ${process.versions.node}`);
-  }
+  requireNodeIdentity(runtimeFile(runtime, runtime.manifest.node, 'Node executable', true), {
+    platform: runtime.manifest.platform, arch: runtime.manifest.arch, version: runtime.manifest.versions.node,
+  }, { platform: process.platform, arch: process.arch, version: process.versions.node, execPath: process.execPath });
   for (const specifier of ['@deepseek-ai/dsh/profile-boot', '@deepseek-ai/dsh-app-boot',
     '@deepseek-ai/dsh-base', 'dsh-go-bridge', '@gxde-aios/plugin-kit/host',
     '@gxde-aios/plugin-kit/local-input', '@gxde-aios/plugin-kit/writer-lock',
     'gxde-plugin-workspace', 'gxde-plugin-portal', 'gxde-plugin-todo', 'gxde-plugin-balance']) {
     runtimeModule(runtime, specifier);
+  }
+  requireInstalledNativeModules(runtime);
+}
+
+/** Packaging and startup share the same selected native files, without loading foreign addons. */
+export function requireInstalledNativeModules(runtime) {
+  if (runtime.manifest.platform !== 'darwin') return;
+  try {
+    return requireDarwinDependencies(runtime, (path, executable) => runtimeFile(runtime,
+      relative(runtime.root, path).split(sep).join('/'), 'native dependency', executable));
+  } catch (cause) {
+    throw new Error(`Installed Darwin/${runtime.manifest.arch} host dependencies are unusable: ${cause.message}. Recreate the payload on the matching native Mac with optional dependencies enabled.`, { cause });
   }
 }
 
@@ -92,6 +110,7 @@ export function managedBrowserConfig(runtime) {
   if (runtime.manifest.browserExecutable === null) {
     throw new Error('Installed host runtime has no managed Chromium. Prepare it with --browser-cache before enabling --browser-use.');
   }
-  return { mode: 'launch', headless: true,
-    executablePath: runtimeFile(runtime, runtime.manifest.browserExecutable, 'managed Chromium executable', true) };
+  const executablePath = runtimeFile(runtime, runtime.manifest.browserExecutable, 'managed Chromium executable', true);
+  if (runtime.manifest.platform === 'darwin') requireMachO(executablePath, runtime.manifest.arch, true);
+  return { mode: 'launch', headless: true, executablePath };
 }
