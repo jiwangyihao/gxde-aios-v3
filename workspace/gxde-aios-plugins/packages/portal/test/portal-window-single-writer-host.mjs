@@ -1,5 +1,5 @@
-// Private W3 acceptance host: stock DSH boot, real Portal, observation only.
-// No staging/reorder/remove/update call is permitted in this fixture.
+// Private acceptance host: stock DSH boot, real Portal, observation only by default.
+// W7 remove-ack scenes additionally gate one real response; only clients mutate staging.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile, readlink, realpath, stat, writeFile } from 'node:fs/promises';
@@ -9,6 +9,8 @@ import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 
 const mode = process.argv[2];
+const removeAckScene = ['remove-ack-normal', 'remove-ack-lost'].includes(process.env.W7_PORTAL_SCENE)
+  ? process.env.W7_PORTAL_SCENE : null;
 const state = '/mnt/profile/host';
 const route = '/api/gxde-portal/v1/staging';
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -25,14 +27,16 @@ const suppress = (chunk, encoding, callback) => {
 };
 process.stdout.write = suppress;
 process.stderr.write = suppress;
-let host, input, readerCookie, origin;
+let host, input, readerCookie, origin, removeAck;
 const requests = [];
 let modelRequests = 0;
+let promptRequests = 0;
 const disposers = [];
 let closed = false;
 
 async function attest() {
   assert.ok(mode === 'present' || mode === 'absent', 'unsupported private host mode');
+  if (removeAckScene) assert.equal(mode, 'present', 'remove acknowledgment requires the real Portal');
   assert.equal(process.env.HOME, '/mnt/profile/home');
   assert.equal(process.env.DSH_HOME, '/mnt/profile/dsh');
   assert.equal(process.env.DSH_AGENTS_HOME, '/mnt/profile/agents');
@@ -82,6 +86,7 @@ async function observe(phase) {
   assert.match(phase, /^[a-z0-9-]{1,80}$/);
   assert.equal(modelRequests, 0, 'Portal-only journey prepared a model request');
   assert.ok(!requests.some(row => row.path === '/api/session/prompt'), 'Portal-only journey submitted a prompt');
+  assert.equal(promptRequests, 0, 'Portal-only journey submitted a prompt');
   const service = snapshot();
   const carrier = await routeSnapshot();
   if (mode === 'present') {
@@ -92,7 +97,8 @@ async function observe(phase) {
     assert.notEqual(carrier.body?.ok, true, 'missing Portal service reported success');
   }
   return { ok: true, phase, mode, pid: process.pid, ...service, carrier,
-    modelRequests, requests: requests.map(row => ({ ...row })), diagnostics: { ...diagnostics } };
+    modelRequests, requests: requests.map(row => ({ ...row })), diagnostics: { ...diagnostics },
+    ...(removeAck && { removeAck: removeAck.evidence() }) };
 }
 
 async function boot() {
@@ -124,15 +130,22 @@ async function boot() {
   host = await runProfile({ profile: 'web', environment: loadLayeredEnv('w3-portal-window-single-writer'),
     patchFiles: [overlay], args: ['--no-open', '--host', '127.0.0.1', '--port', '0'] });
   const { ctx } = host;
+  if (removeAckScene) {
+    const { RemoveAckWitness } = await import('./portal-remove-ack-witness.mjs');
+    removeAck = new RemoveAckWitness({ scene: removeAckScene,
+      portal: ctx.get('gxdePortal'), requests, onFailure: () => { process.exitCode = 1; } });
+  }
   disposers.push(ctx.on('llm-pi-ai/request-headers', (_request, _headers, next) => {
     modelRequests++;
     return next();
   }));
-  // Official authenticated carrier event. Do not consume bodies, wrap handlers,
-  // synthesize replies, or turn transport status into business acknowledgment.
+  // The default observer remains passive. The opt-in witness tees only staging
+  // metadata and gates the one armed response, never replacing a stock handler.
   disposers.push(ctx.on('connection/request', (req, res, next) => {
     const pathname = new URL(req.url, 'http://127.0.0.1').pathname;
     if (!pathname.startsWith('/api/')) return next();
+    if (pathname === '/api/session/prompt') promptRequests++;
+    if (removeAck) return removeAck.request(req, res, next);
     assert.ok(requests.length < 2000, 'unexpectedly many private API requests');
     const row = { order: requests.length + 1, at: Date.now(), method: req.method, path: pathname,
       source: req.headers['x-gxde-w3-observer'] === 'read-only' ? 'observer' : 'qt' };
@@ -166,6 +179,7 @@ async function close() {
   if (closed) return;
   closed = true;
   for (const dispose of disposers.splice(0)) dispose();
+  removeAck?.dispose();
   if (host) await host.shutdown.shutdown(Number(process.exitCode ?? 0));
 }
 
@@ -174,16 +188,29 @@ try {
   input = createInterface({ input: process.stdin, crlfDelay: Infinity });
   let quit = false;
   for await (const line of input) {
-    assert.ok(line.length <= 1024, 'bounded private controller input required');
-    const command = JSON.parse(line);
-    if (command.op === 'observe') emit(await observe(command.phase));
-    else if (command.op === 'quit') {
-      const final = await observe('host-stop');
-      await close();
-      emit({ ...final, bye: true });
-      quit = true;
-      break;
-    } else assert.fail('unsupported read-only controller operation');
+    let command;
+    try {
+      assert.ok(line.length <= 1024, 'bounded private controller input required');
+      command = JSON.parse(line);
+      if (command.op === 'observe') emit(await observe(command.phase));
+      else if (removeAck && command.op === 'arm-remove') emit(removeAck.arm(command));
+      else if (removeAck && command.op === 'held-remove') emit(await removeAck.held());
+      else if (removeAck && command.op === 'drop-remove') emit(await removeAck.drop());
+      else if (command.op === 'quit') {
+        const final = await observe('host-stop');
+        await close();
+        emit({ ...final, bye: true });
+        quit = true;
+        break;
+      } else assert.fail('unsupported read-only controller operation');
+    } catch (error) {
+      if (!removeAck || command?.op === 'quit') throw error;
+      // Failed or timed-out gates must still permit observation and orderly quit.
+      // Never echo input, native errors, capabilities, or filesystem paths.
+      process.exitCode = 1;
+      emit({ ok: false, error: 'PRIVATE_REMOVE_CONTROL_FAILURE', removeAck: removeAck.evidence(),
+        requests: requests.map(row => ({ ...row })) });
+    }
   }
   assert.ok(quit, 'controller input ended without orderly shutdown');
 } catch (error) {
