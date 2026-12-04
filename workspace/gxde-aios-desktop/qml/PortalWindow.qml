@@ -298,6 +298,8 @@ ApplicationWindow {
             if (event.key === Qt.Key_Escape) {
                 if (portal.platform.gridActive) windowGrid.cancelNavigation()
                 else portal.dismissByUser()
+            } else if (event.matches(StandardKey.New)) {
+                textDialog.open()
             } else if (event.matches(StandardKey.Paste)) {
                 stagingDrop.paste()
             } else if (event.matches(StandardKey.SelectAll)) {
@@ -319,10 +321,11 @@ ApplicationWindow {
             }
             Item { Layout.fillWidth: true }
             GX.IconButton {
+                id: organizeButton
                 objectName: "deskRetentionOrganize"
                 glyph: "menu"; text: qsTr("暂存区批量操作")
                 Accessible.description: qsTr("全选、反选、取消选择或清理失效引用。")
-                onClicked: selectionMenu.popup()
+                onClicked: selectionMenu.popup(organizeButton, 0, organizeButton.height)
                 GX.Menu {
                     id: selectionMenu
                     GX.MenuItem { text: qsTr("全选"); onTriggered: portal.selectedIds = portal.store.items.map(item => item.id) }
@@ -333,7 +336,12 @@ ApplicationWindow {
                 }
             }
             GX.IconButton { glyph: "paste"; text: qsTr("粘贴原始图片、文件或文本"); onClicked: stagingDrop.paste() }
-            GX.Button { id: addTextButton; objectName: "deskAddText"; text: qsTr("添加文本"); onClicked: textDialog.open() }
+            GX.IconButton {
+                id: addTextButton; objectName: "deskAddText"
+                glyph: "add"; text: qsTr("添加文本")
+                Accessible.description: qsTr("新建暂存文本或链接，不会自动发送给模型。")
+                onClicked: textDialog.open()
+            }
             GX.IconButton { glyph: "close"; text: qsTr("隐藏传送门"); onClicked: portal.dismissByUser() }
         }
 
@@ -476,7 +484,7 @@ ApplicationWindow {
                                     onActivated: portal.selectOnly(modelData.id)
                                     onSelectionToggled: portal.toggleSelection(modelData.id)
                                     onRowStep: (delta, moving) => stagingList.step(modelData.id, delta, moving)
-                                    onContextRequested: itemMenu.openFor(modelData.id)
+                                    onContextRequested: anchor => itemMenu.openFor(modelData.id, anchor)
                                     onPreviewRequested: portal.preview(modelData.id)
                                 }
                             }
@@ -648,12 +656,17 @@ ApplicationWindow {
             const id = itemId
             stagingList.moveRow(id, portal.itemPosition(id) + delta, reason)
         }
-        function openFor(id) {
+        function openFor(id, anchor) {
             if (portal.itemPosition(id) < 0) return
             itemId = id
             if (portal.selectedIds.indexOf(id) < 0)
                 portal.selectOnly(id)
-            popup()
+            if (anchor) {
+                const at = anchor.mapToItem(portal.contentItem, 0, anchor.height)
+                popup(portal.contentItem, at.x, at.y)
+            } else {
+                popup()
+            }
         }
         Instantiator {
             model: itemMenu.actions
