@@ -2,7 +2,7 @@
 
 **状态：桌面产品持续收口，原机整体验收与正式发行未完成；144 个有效条目中，79 项尚待收口。**
 
-统计更新（北京时间）**2026-12-04 23:21:28（UTC+08:00）** · 本页统计的代码 **`5a826f2`** · 实时公开主线 [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
+统计更新（北京时间）**2026-12-05 00:36:18（UTC+08:00）** · 本页统计的代码 **`bbb7b25`** · 实时公开主线 [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
 
 **桌面做产品，DSH 做内核，不复刻 Gemini CLI。** [运行与安装](#官方-dsh-发行入口) · [源码导航](#文件导航) · [逐项台账](workspace/contracts/COVERAGE_MATRIX.json) · [公开实拍/缺陷](docs/real-device-qa/PROGRESS.md)。静态代码号绑定本页统计，实时徽章跟随公开 `main`（可能缓存一分钟）。
 
@@ -47,14 +47,12 @@
 | N08 · 可插拔静态形象、逐作品署名、关闭和缺包 | 部分实现：静态形象加载/署名，关闭及缺包无占位。 | 逐作品授权和可发行素材；合成测试图片不是发行资产。 |
 N03 公开源码核对点：[真实模型接收端的字节/来源断言](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/tests/attachments/verify.py#L78-L113)、[仅本机预览提示](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/AttachmentPreviewDialog.qml#L58-L64)、[明确发送边界](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/ChatComposer.qml#L193-L197)。源码可审计，不公开私有原始收件或截图。
 ## 最近合入（日期为提交的北京时间）
+- **2026-12-05 · 其他主线：** [M9 INFRA: Integrate worker/M9/GX7-zero-footer-release · `bbb7b25`](https://github.com/jiwangyihao/gxde-aios-v3/commit/bbb7b25bd49bee7358607dd2d487a4e730d246e4)。
+- **2026-12-04 · 其他主线：** [M9 INFRA: Integrate worker/W1/GX7-sdk-layout · `a05d2eb`](https://github.com/jiwangyihao/gxde-aios-v3/commit/a05d2ebc3c4a580f7b010f89c40cfcad621ec978)；[M9 INFRA: Integrate worker/W1/GX7-source-linux · `3efbe05`](https://github.com/jiwangyihao/gxde-aios-v3/commit/3efbe05a6f8aee44eb8d4258bc7214ebd53c096f)；[M9 INFRA: Integrate worker/M9/DOCS-GX7-checked-runtime · `75c3479`](https://github.com/jiwangyihao/gxde-aios-v3/commit/75c347971eaad75f3510d718f7827ed1270634a3)。
 - **2026-12-04 · macOS 桌面：** [只为宿主匹配的单一 arm64 目标生成安装规则 · `5a826f2`](https://github.com/jiwangyihao/gxde-aios-v3/commit/5a826f225ab6eb60bc63184f509bb6b2205b6795)。
 - **2026-12-04 · 受管宿主：** [核对 macOS 平台与基线架构，拒绝重复 FAT 架构键 · `1e43d88`](https://github.com/jiwangyihao/gxde-aios-v3/commit/1e43d88952fd9407640ed23dd7e65bd3a694a45b)。
 - **2026-12-04 · Linux 打包：** [缺少正版 GXTK7 或 Bernese 包时在配置前停止 · `d75d4bf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/d75d4bf204e4ee6b695e7dca247ee1b4dabc980c)。
 - **2026-12-04 · 跨端控件库：** [校验已安装控件模块、支撑库和 Bernese 的系统及架构 · `38f8121`](https://github.com/jiwangyihao/gxde-aios-v3/commit/38f812197bae5dd344129cffa9b66cadd9b90e43)。
-- **2026-12-04 · 其他主线：** [M9 INFRA: Integrate worker/M9/DOCS-GX7-sdk-save · `22919e6`](https://github.com/jiwangyihao/gxde-aios-v3/commit/22919e615a6df954da27388446e9befaa2a394cf)。
-- **2026-12-04 · 聊天与待办：** [会话同步期间保留已填回答，等用户明确提交 · `707bab5`](https://github.com/jiwangyihao/gxde-aios-v3/commit/707bab54da7996a9861160a7894da3e8ae4386dc)。
-- **2026-12-04 · Portal：** [保存状态中英同步，回执未知时只读刷新 · `d96fd06`](https://github.com/jiwangyihao/gxde-aios-v3/commit/d96fd067e71d860124a2b39648e92f0341b40d6f)。
-- **2026-12-04 · 三端控件库：** [同源 GXTK7 控件与 DWM、AppKit 后端源码 · `06dd73d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/06dd73d9099c504ce75db198c62dbe4ba6df5eac)。
 
 ## 发布前 TODO
 - 优先完成上方 GXTK7 跨平台移植与 UI 人话重构，按原生控件、窗体和文案逐项验收，不以旧换装代替。
