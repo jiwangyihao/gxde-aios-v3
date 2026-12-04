@@ -567,6 +567,24 @@ ApplicationWindow {
                                 onRejected: reason => portal.showMessage(reason)
                             }
                         }
+                        Repeater {
+                            model: portal.store.activeDownloads
+                            delegate: RowLayout {
+                                id: downloadRow
+                                required property var modelData
+                                Layout.fillWidth: true
+                                GX.Label {
+                                    Layout.fillWidth: true
+                                    text: qsTr("正在下载：%1").arg(downloadRow.modelData.path)
+                                    textFormat: Text.PlainText; elide: Text.ElideMiddle
+                                }
+                                GX.Button {
+                                    text: qsTr("取消下载")
+                                    Accessible.name: qsTr("取消下载：%1").arg(downloadRow.modelData.path)
+                                    onClicked: portal.store.cancelDownload(downloadRow.modelData.id)
+                                }
+                            }
+                        }
                         GX.Button {
                             objectName: "deskReadAudioProperties"
                             text: qsTr("读取音频属性")

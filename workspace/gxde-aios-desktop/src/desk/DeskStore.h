@@ -36,6 +36,7 @@ class DeskStore : public QObject
     Q_PROPERTY(int maximumItems READ maximumItems CONSTANT)
     Q_PROPERTY(QString dataDirectory READ dataDirectory NOTIFY dataDirectoryChanged)
     Q_PROPERTY(bool readingAudioProperties READ readingAudioProperties NOTIFY readingAudioPropertiesChanged)
+    Q_PROPERTY(QVariantList activeDownloads READ activeDownloads NOTIFY activeDownloadsChanged)
 
 public:
     explicit DeskStore(QObject *parent = nullptr);
@@ -46,6 +47,8 @@ public:
     bool prepareItem(const QString &id, std::function<void(bool)> done);
     bool readingAudioProperties() const { return m_readingAudio; }
     Q_INVOKABLE void readAudioProperties(const QString &id, const QString &token);
+    QVariantList activeDownloads() const;
+    Q_INVOKABLE void cancelDownload(const QString &id);
 
     QVariantList items() const;
     bool hasStagedItems() const { return !m_entries.isEmpty(); }
@@ -99,6 +102,7 @@ signals:
     void previewReady(const QVariantMap &entry);
     void readingAudioPropertiesChanged();
     void audioPropertiesRead(const QString &token, const QVariantMap &report);
+    void activeDownloadsChanged();
     void errorChanged();
     void todoOnTopChanged();
     void todoGeometryChanged();

@@ -1480,6 +1480,16 @@ bool DeskStore::segmentText(const QString &text)
     return true;
 }
 
+QVariantList DeskStore::activeDownloads() const
+{
+    return m_linkDownload ? m_linkDownload->activeDownloads() : QVariantList{};
+}
+
+void DeskStore::cancelDownload(const QString &id)
+{
+    if (m_linkDownload) m_linkDownload->cancel(id);
+}
+
 bool DeskStore::downloadLink(const QUrl &url, bool chooseTarget, QWindow *window)
 {
     const QString directory = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
@@ -1487,6 +1497,11 @@ bool DeskStore::downloadLink(const QUrl &url, bool chooseTarget, QWindow *window
     auto start = [this, url](const QString &path, LinkDownload::Destination policy) {
         if (!m_linkDownload) {
             m_linkDownload = new LinkDownload(this);
+            connect(m_linkDownload, &LinkDownload::activeDownloadsChanged, this, &DeskStore::activeDownloadsChanged);
+            connect(m_linkDownload, &LinkDownload::cancelled, this, [this](const QString &path) {
+                clearError();
+                emit notice(tr("已取消下载：%1").arg(path));
+            });
             connect(m_linkDownload, &LinkDownload::saved, this, [this](const QString &dest) {
                 clearError();
                 emit notice(tr("下载完成：%1").arg(dest));

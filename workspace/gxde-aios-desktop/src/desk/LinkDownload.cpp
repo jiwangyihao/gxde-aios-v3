@@ -9,6 +9,7 @@
 #include <QPointer>
 #include <QSaveFile>
 #include <QTemporaryFile>
+#include <QUuid>
 
 #include <cerrno>
 #include <filesystem>
@@ -99,19 +100,24 @@ bool redirectStatus(int status)
 {
     return status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
 }
+} // namespace
 
-class DownloadTransfer final : public QObject {
+class LinkDownload::Transfer final : public QObject {
 public:
-    DownloadTransfer(LinkDownload *owner, QNetworkAccessManager *network,
-                     const QString &path, LinkDownload::Destination destination)
-        : QObject(owner), m_owner(owner), m_network(network), m_path(path), m_destination(destination)
+    Transfer(LinkDownload *owner, const QString &path, Destination destination)
+        : QObject(owner), m_owner(owner), m_path(path), m_destination(destination)
     {
     }
 
-    ~DownloadTransfer() override
+    ~Transfer() override
     {
         releaseReply();
     }
+
+    const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    const QString &path() const { return m_path; }
+
+    void cancel() { settle(&LinkDownload::cancelled, m_path); }
 
     void start(const QUrl &url)
     {
@@ -136,6 +142,8 @@ public:
             return;
         }
         request(url);
+        m_owner->m_active.append(this);
+        emit m_owner->activeDownloadsChanged();
     }
 
 private:
@@ -147,10 +155,15 @@ private:
         request.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
         request.setAttribute(QNetworkRequest::CacheSaveControlAttribute, false);
         request.setTransferTimeout(TransferTimeoutMs);
-        m_reply = m_network->get(request);
-        m_reply->setReadBufferSize(ReadBufferSize);
-        connect(m_reply.data(), &QIODevice::readyRead, this, [this] { drain(); });
-        connect(m_reply.data(), &QNetworkReply::finished, this, [this] { finish(); });
+        auto *reply = m_owner->m_network->get(request);
+        m_reply = reply;
+        reply->setReadBufferSize(ReadBufferSize);
+        connect(reply, &QIODevice::readyRead, this, [this, reply] {
+            if (m_reply == reply) drain();
+        });
+        connect(reply, &QNetworkReply::finished, this, [this, reply] {
+            if (m_reply == reply) finish();
+        });
     }
 
     bool drain()
@@ -236,7 +249,7 @@ private:
                 fail(QStringLiteral("无法原子替换目标文件：%1").arg(m_output->errorString()));
                 return;
             }
-            succeed(m_path);
+            settle(&LinkDownload::saved, m_path);
             return;
         }
         publishNewFile();
@@ -277,7 +290,7 @@ private:
                 // A hard link leaves the source for QTemporaryFile to clean up.
                 if (moved)
                     temporary->setAutoRemove(false);
-                succeed(candidate);
+                settle(&LinkDownload::saved, candidate);
                 return;
             }
             if (m_destination != LinkDownload::Destination::AutoRename || error != std::errc::file_exists) {
@@ -301,24 +314,21 @@ private:
         reply->deleteLater();
     }
 
-    void fail(const QString &reason)
+    void settle(void (LinkDownload::*outcome)(const QString &), QString value)
     {
-        releaseReply();
+        QPointer<LinkDownload> owner(m_owner);
+        releaseReply(); // Disconnect before abort: abort can emit finished synchronously.
         m_output.reset();
         deleteLater();
-        emit m_owner->failed(reason);
+        if (owner->m_active.removeOne(this))
+            emit owner->activeDownloadsChanged();
+        if (owner)
+            (owner.data()->*outcome)(value);
     }
 
-    void succeed(QString path)
-    {
-        releaseReply();
-        m_output.reset();
-        deleteLater();
-        emit m_owner->saved(path);
-    }
+    void fail(const QString &reason) { settle(&LinkDownload::failed, reason); }
 
     LinkDownload *m_owner;
-    QNetworkAccessManager *m_network;
     QString m_path;
     LinkDownload::Destination m_destination;
     QPointer<QNetworkReply> m_reply;
@@ -326,11 +336,35 @@ private:
     qint64 m_received = 0;
     int m_redirects = 0;
 };
-}
 
 LinkDownload::LinkDownload(QObject *parent)
     : QObject(parent), m_network(new QNetworkAccessManager(this))
 {
+}
+
+LinkDownload::~LinkDownload()
+{
+    // Disconnect live replies before QObject destroys the shared network manager.
+    qDeleteAll(m_active);
+}
+
+QVariantList LinkDownload::activeDownloads() const
+{
+    QVariantList jobs;
+    jobs.reserve(m_active.size());
+    for (const Transfer *job : m_active)
+        jobs.append(QVariantMap{{QStringLiteral("id"), job->id}, {QStringLiteral("path"), job->path()}});
+    return jobs;
+}
+
+void LinkDownload::cancel(const QString &id)
+{
+    for (auto *job : std::as_const(m_active)) {
+        if (job->id == id) {
+            job->cancel();
+            return;
+        }
+    }
 }
 
 bool LinkDownload::supports(const QUrl &url)
@@ -397,5 +431,5 @@ void LinkDownload::start(const QUrl &url, const QString &absolutePath, Destinati
         emit failed(QStringLiteral("不能替换目录、链接或特殊文件；请选择普通文件路径。"));
         return;
     }
-    (new DownloadTransfer(this, m_network, target.absoluteFilePath(), destination))->start(url);
+    (new Transfer(this, target.absoluteFilePath(), destination))->start(url);
 }
