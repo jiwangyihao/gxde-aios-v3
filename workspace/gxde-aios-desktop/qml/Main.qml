@@ -359,10 +359,10 @@ ApplicationWindow {
     Component {
         id: todoComponent
         TodoWindow {
+            palette: root.palette
             store: root.appDesk; service: root.appSharedTodos; transientParent: null
             onConnectionRequested: { root.activate("chat"); root.openSettings(0) }
             windowLifetime: root.appWindowLifetime
-            palette: root.palette
         }
     }
     Dialog {

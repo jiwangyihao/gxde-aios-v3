@@ -1,5 +1,5 @@
 add_subdirectory(message_versions)
-set(native_tests transport engine notifiedapproval remote desk extensions chatview directdrop dragpreview legacy_ini todo_preference model_request_settings keepalive connection_proxy)
+set(native_tests transport engine notifiedapproval remote desk extensions chatview directdrop dragpreview legacy_ini todo_preference model_request_settings keepalive connection_proxy todo_surface)
 foreach(name IN LISTS native_tests)
     add_executable(tst_${name} tst_${name}.cpp)
     target_link_libraries(tst_${name} PRIVATE gxde_desktop_core Qt6::Test)
@@ -44,6 +44,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set_tests_properties(owned_engine PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
 
     find_program(GXDE_PREFERENCE_PYTHON NAMES python3 HINTS /usr/bin REQUIRED)
+    add_test(NAME balance_observation_safety COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/balance_x11.py" --self-test)
+    set_tests_properties(balance_observation_safety PROPERTIES TIMEOUT 20)
     add_test(NAME proxy_settings_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/f142/settings_x11.py" --app $<TARGET_FILE:gxde-aios-desktop>
         --artifacts "${CMAKE_BINARY_DIR}/artifacts/f142")

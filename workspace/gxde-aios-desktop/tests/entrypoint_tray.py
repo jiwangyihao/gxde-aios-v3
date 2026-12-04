@@ -15,7 +15,7 @@ import re
 import subprocess
 import time
 
-from attachments.desktop import _Accessibility, _private_environment, _require, _run
+from attachments.desktop import _Accessibility, _CHECKED, _private_environment, _require, _run
 
 
 _TITLES = {"chat": "GXDE AIOS · 桌面工作台", "portal": "传送门 · GXDE AIOS",
@@ -392,7 +392,15 @@ class _TrayExercise:
         self.baseline = self.ui()
         _require(self.baseline["draft"] and self.baseline["portal"] and not self.baseline["todos"],
                  "A disconnected Todo window must not invent persisted cards")
+        toggle = self.find("展开待办筛选", action=True)
+        _require(not toggle.states & _CHECKED, "Filters are expanded on default installed entry")
+        self.absent("筛选待办文本")
+        self.click("展开待办筛选")
         _require(self.find("筛选待办文本").text == "", "Driver left a Todo text filter active")
+        _require(self.find("收起待办筛选", action=True).states & _CHECKED, "Expanded filter state not exposed")
+        self.click("收起待办筛选")
+        self.absent("筛选待办文本")  # Restore the compact default before real tray actions.
+        _require(not self.find("展开待办筛选", action=True).states & _CHECKED, "Collapsed filter state not restored")
         original_portal = self.portal_contents()
         self.evidence["portal_originals"] = {name: _digest(value) for name, value in original_portal.items()}
         self.checkpoint("initial", "visible", self.baseline["todos"])

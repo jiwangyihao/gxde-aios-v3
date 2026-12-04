@@ -13,7 +13,10 @@ ApplicationWindow {
     property var pending: null
     property var editRef: null
     property var removeRef: null
+    property bool filtersOpen: false
+    readonly property int rowHeight: Math.max(36, Math.ceil(font.pixelSize * 1.8))
     readonly property bool writable: service.ready && !service.busy && !pending
+    readonly property bool needsServiceAttention: !service.ready || !!service.error
     readonly property var rows: service.todos
     readonly property int pendingCount: rows.filter(item => !item.done).length
     readonly property string serviceStatus: !service.authenticated ? qsTr("DSH 未连接；待办只保留输入。")
@@ -31,13 +34,19 @@ ApplicationWindow {
 
     objectName: "todoWindow"
     title: "待办 · GXDE AIOS"
-    width: 390
-    height: 520
-    minimumWidth: 320
-    minimumHeight: 320
+    minimumWidth: Math.min(320, Screen.desktopAvailableWidth || 320)
+    maximumWidth: minimumWidth
+    width: minimumWidth
+    minimumHeight: Math.min(100, Screen.desktopAvailableHeight || 100)
+    height: Math.max(minimumHeight, Math.min(panel.implicitHeight + 12, Screen.desktopAvailableHeight || 480))
     visible: false
-    flags: Qt.Window | Qt.WindowTitleHint | Qt.WindowSystemMenuHint | Qt.WindowCloseButtonHint
-        | Qt.WindowMinMaxButtonsHint | (store.todoOnTop ? Qt.WindowStaysOnTopHint : 0)
+    flags: Qt.Window | Qt.FramelessWindowHint | (store.todoOnTop ? Qt.WindowStaysOnTopHint : 0)
+    color: "transparent"
+    background: Rectangle {
+        color: todoWindow.palette.window
+        opacity: placement.backdropActive ? 0.86 : 1.0
+        radius: placement.backdropActive ? 12 : 0
+    }
 
     function openWindow() {
         if (visibility === Window.Minimized) showNormal()
@@ -53,6 +62,10 @@ ApplicationWindow {
     function appendDraft(text) {
         if (!text) return
         newTodo.text = newTodo.text ? newTodo.text + "\n" + text : text
+        if (pending?.field === newTodo) {
+            pending.appendedText = pending.appendedText ? pending.appendedText + "\n" + text : text
+            pending.expectedText = newTodo.text
+        }
         newTodo.forceActiveFocus()
     }
     function canAdd(field) {
@@ -61,7 +74,8 @@ ApplicationWindow {
     function submitText(field, dialog, ref) {
         if (ref ? !canWrite(ref) || !field.text.trim() : !canAdd(field)) return
         const owner = service.ownerId
-        pending = {field, dialog, owner, text: field.text}
+        if (!ref) field.draftOwner = owner
+        pending = {field, dialog, owner, expectedText: field.text, appendedText: ""}
         const sent = ref ? service.updateTodo(owner, ref.id, ref.revision, {text: field.text})
                          : service.addTodo(owner, field.text)
         if (!sent) pending = null
@@ -92,8 +106,9 @@ ApplicationWindow {
             todoWindow.pending = null
             if (!ok || !submission || submission.owner !== todoWindow.service.ownerId) return
             if (submission.field) {
-                if (submission.field.text !== submission.text) return
-                submission.field.clear()
+                if (submission.field.text !== submission.expectedText) return
+                if (submission.appendedText) submission.field.text = submission.appendedText
+                else submission.field.clear()
             }
             if (submission.dialog) submission.dialog.close()
         }
@@ -106,10 +121,15 @@ ApplicationWindow {
             else if (!draftOwner && todoWindow.service.ready) draftOwner = todoWindow.service.ownerId
         }
     }
+    function showFilters() {
+        filtersOpen = true
+        search.forceActiveFocus(Qt.ShortcutFocusReason)
+        search.selectAll()
+    }
     function clearFilters() {
         search.clear()
         filter.currentIndex = 0
-        const next = rows.length ? search : newTodo
+        const next = filtersOpen && rows.length ? search : newTodo
         next.forceActiveFocus(Qt.TabFocusReason)
     }
 
@@ -135,42 +155,99 @@ ApplicationWindow {
         }
     }
     Shortcut { sequence: "Escape"; enabled: todoWindow.visible && !editDialog.opened && !newEntry.opened && !removeDialog.opened; onActivated: todoWindow.hideWindow() }
-    Shortcut { sequences: [StandardKey.New]; enabled: todoWindow.visible; onActivated: newTodo.forceActiveFocus() }
+    Shortcut { sequences: [StandardKey.New]; enabled: todoWindow.visible && !newEntry.opened && !editDialog.opened && !removeDialog.opened; onActivated: newTodo.forceActiveFocus() }
     Shortcut {
         sequences: [StandardKey.Find]
-        enabled: todoWindow.active && !newEntry.opened && !editDialog.opened
-        onActivated: { search.forceActiveFocus(Qt.ShortcutFocusReason); search.selectAll() }
+        enabled: todoWindow.active && !newEntry.opened && !editDialog.opened && !removeDialog.opened
+        onActivated: todoWindow.showFilters()
     }
 
     ColumnLayout {
+        id: panel
         anchors.fill: parent
-        anchors.margins: 16
-        spacing: 12
+        anchors.leftMargin: 10
+        anchors.rightMargin: 10
+        anchors.topMargin: 6
+        anchors.bottomMargin: 6
+        spacing: 3
         RowLayout {
             Layout.fillWidth: true
-            ColumnLayout {
+            spacing: 4
+            Label { text: qsTr("待办"); font.bold: true; Accessible.role: Accessible.Heading }
+            Label { text: qsTr("%1 项").arg(todoWindow.rows.length); color: todoWindow.palette.placeholderText }
+            MouseArea {
+                objectName: "todoTitleDrag"
                 Layout.fillWidth: true
-                spacing: 4
-                Label { text: "今天，做一点"; font.pixelSize: 22; font.bold: true }
-                Label {
-                    visible: todoWindow.visibleTodos.length > 0
-                    text: todoWindow.pendingCount ? "还有 " + todoWindow.pendingCount + " 项待办" : "所有待办已完成，歇一会儿吧"
-                    color: todoWindow.palette.placeholderText
-                    font.pixelSize: 12
+                Layout.fillHeight: true
+                acceptedButtons: Qt.LeftButton
+                onPressed: mouse => { mouse.accepted = placement.startMove() }
+            }
+            ToolButton {
+                id: actionsButton
+                text: "⋯"
+                Accessible.name: qsTr("待办窗口操作")
+                focusPolicy: Qt.StrongFocus
+                onClicked: {
+                    actionsMenu.owner = todoWindow.service.ownerId
+                    actionsMenu.popup(actionsButton)
+                }
+                Keys.onReturnPressed: event => { if (!event.isAutoRepeat) clicked() }
+                Keys.onEnterPressed: event => { if (!event.isAutoRepeat) clicked() }
+                Menu {
+                    id: actionsMenu
+                    property string owner: ""
+                    MenuItem {
+                        objectName: "todoOnTop"
+                        text: qsTr("待办窗口始终置顶")
+                        checkable: true; checked: todoWindow.store.todoOnTop
+                        onTriggered: todoWindow.store.todoOnTop = !todoWindow.store.todoOnTop
+                    }
+                    MenuItem {
+                        objectName: "todoClearCompleted"
+                        text: qsTr("清理已完成")
+                        enabled: todoWindow.writable && actionsMenu.owner === todoWindow.service.ownerId
+                                 && todoWindow.rows.length > todoWindow.pendingCount
+                        onTriggered: todoWindow.service.clearCompleted(actionsMenu.owner)
+                    }
+                    MenuItem {
+                        visible: !todoWindow.needsServiceAttention
+                        text: qsTr("连接待办主机")
+                        onTriggered: todoWindow.connectionRequested()
+                    }
+                    MenuItem {
+                        visible: !todoWindow.needsServiceAttention
+                        text: qsTr("刷新共享待办")
+                        enabled: service.authenticated && !service.busy
+                        onTriggered: service.refresh()
+                    }
                 }
             }
-            CheckBox {
-                objectName: "todoOnTop"
-                text: "置顶"
-                checked: todoWindow.store.todoOnTop
-                Accessible.name: "待办窗口始终置顶"
-                onClicked: todoWindow.store.todoOnTop = !todoWindow.store.todoOnTop
+            ToolButton {
+                objectName: "todoWindowNew"
+                text: "+"
+                Accessible.name: qsTr("新建待办")
+                focusPolicy: Qt.StrongFocus
+                onClicked: todoWindow.openNewEntry()
+                Keys.onReturnPressed: event => { if (!event.isAutoRepeat) clicked() }
+                Keys.onEnterPressed: event => { if (!event.isAutoRepeat) clicked() }
+                ToolTip.text: Accessible.name; ToolTip.visible: hovered
+            }
+            ToolButton {
+                objectName: "todoWindowHide"
+                text: "×"
+                Accessible.name: qsTr("隐藏待办窗口")
+                focusPolicy: Qt.StrongFocus
+                onClicked: todoWindow.hideWindow()
+                Keys.onReturnPressed: event => { if (!event.isAutoRepeat) clicked() }
+                Keys.onEnterPressed: event => { if (!event.isAutoRepeat) clicked() }
+                ToolTip.text: Accessible.name; ToolTip.visible: hovered
             }
         }
         RowLayout {
             Layout.fillWidth: true
             AddField {
                 id: newTodo
+                Layout.minimumWidth: 0
                 objectName: "todoNewText"
                 Layout.fillWidth: true
                 placeholderText: "添加一件想做的事…"
@@ -181,9 +258,26 @@ ApplicationWindow {
             Button {
                 objectName: "todoAdd"
                 text: "添加"
+                Layout.preferredWidth: contentItem.implicitWidth + 20
                 highlighted: true
                 enabled: todoWindow.canAdd(newTodo)
                 onClicked: todoWindow.submitText(newTodo, null, null)
+            }
+            ToolButton {
+                text: qsTr("筛选")
+                Accessible.name: todoWindow.filtersOpen ? qsTr("收起待办筛选") : qsTr("展开待办筛选")
+                checkable: true; checked: todoWindow.filtersOpen
+                focusPolicy: Qt.StrongFocus
+                onClicked: {
+                    if (!todoWindow.filtersOpen) todoWindow.showFilters()
+                    else {
+                        todoWindow.clearFilters()
+                        todoWindow.filtersOpen = false
+                        newTodo.forceActiveFocus(Qt.TabFocusReason)
+                    }
+                }
+                Keys.onReturnPressed: event => { if (!event.isAutoRepeat) clicked() }
+                Keys.onEnterPressed: event => { if (!event.isAutoRepeat) clicked() }
             }
         }
         Button {
@@ -192,6 +286,8 @@ ApplicationWindow {
             onClicked: newTodo.draftOwner = service.ownerId
         }
         RowLayout {
+            visible: todoWindow.filtersOpen
+            spacing: 4
             Layout.fillWidth: true
             TextField {
                 id: search
@@ -208,14 +304,16 @@ ApplicationWindow {
                 model: ["全部", "未完成", "已完成"]
                 Accessible.name: "按完成状态筛选"
             }
-            Button {
+            ToolButton {
                 objectName: "todoClearFilters"
-                text: qsTr("清除筛选")
+                text: "×"
+                Accessible.name: qsTr("清除筛选")
                 visible: todoWindow.filtering
-                Layout.minimumWidth: implicitWidth
+                focusPolicy: Qt.StrongFocus
                 onClicked: todoWindow.clearFilters()
                 Keys.onReturnPressed: event => { if (!event.isAutoRepeat) todoWindow.clearFilters() }
                 Keys.onEnterPressed: event => { if (!event.isAutoRepeat) todoWindow.clearFilters() }
+                ToolTip.text: Accessible.name; ToolTip.visible: hovered
             }
         }
         ListView {
@@ -223,25 +321,26 @@ ApplicationWindow {
             objectName: "todoList"
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.minimumHeight: 0
+            // Filtering must not resize the window under the pointer.
+            Layout.preferredHeight: Math.max(52, Math.min(6, todoWindow.rows.length) * todoWindow.rowHeight)
             model: todoWindow.visibleTodos
-            spacing: 8
+            spacing: 0
             clip: true
             ScrollBar.vertical: ScrollBar {}
             delegate: Rectangle {
                 id: todoRow
                 required property var modelData
                 width: todoList.width - (todoList.ScrollBar.vertical.visible ? 12 : 0)
-                height: Math.max(68, todoText.implicitHeight + 24)
-                radius: 10
-                color: todoWindow.palette.base
-                border.color: todoWindow.palette.mid
+                height: todoWindow.rowHeight
+                color: "transparent"
                 Accessible.role: Accessible.ListItem
                 Accessible.name: "共享待办：" + modelData.text + (modelData.done ? "，已完成" : "，未完成")
                 Accessible.description: "ID=" + modelData.id + "; revision=" + modelData.revision
                 RowLayout {
                     anchors.fill: parent
-                    anchors.margins: 8
-                    spacing: 8
+                    anchors.leftMargin: 1; anchors.rightMargin: 1
+                    spacing: 4
                     CheckBox {
                         objectName: "todoDone_" + todoRow.modelData.id
                         Layout.minimumWidth: implicitWidth
@@ -262,8 +361,8 @@ ApplicationWindow {
                         Layout.preferredWidth: 0
                         text: todoRow.modelData.text
                         textFormat: Text.PlainText
-                        wrapMode: Text.Wrap
-                        maximumLineCount: 3
+                        wrapMode: Text.NoWrap
+                        maximumLineCount: 1
                         elide: Text.ElideRight
                         clip: true
                         font.strikeout: todoRow.modelData.done
@@ -271,20 +370,23 @@ ApplicationWindow {
                     }
                     ToolButton {
                         Layout.minimumWidth: implicitWidth
-                        text: "更多"
+                        text: "⋯"
+                        focusPolicy: Qt.StrongFocus
                         Accessible.name: "管理待办：" + todoRow.modelData.text
                         onClicked: {
                             rowMenu.captured = todoWindow.captureRow(todoRow.modelData)
                             rowMenu.popup(this)
                         }
+                        Keys.onReturnPressed: event => { if (!event.isAutoRepeat) clicked() }
+                        Keys.onEnterPressed: event => { if (!event.isAutoRepeat) clicked() }
                     }
                 }
             }
             ColumnLayout {
                 anchors.centerIn: parent
-                width: parent.width - 30
+                width: Math.max(0, parent.width - 12)
                 visible: todoList.count === 0
-                spacing: 10
+                spacing: 2
                 Label {
                     Layout.alignment: Qt.AlignHCenter
                     text: !service.ready ? qsTr("共享待办未就绪")
@@ -295,8 +397,9 @@ ApplicationWindow {
                 Label {
                     Layout.fillWidth: true
                     text: !service.ready ? qsTr("连接待办主机后才能读取和保存。")
-                          : !todoWindow.rows.length ? qsTr("在上方输入内容，按回车添加第一项待办。")
+                          : !todoWindow.rows.length ? qsTr("输入后按回车，或用 + 新建。")
                           : qsTr("清除筛选可查看全部待办。")
+                    visible: todoList.height >= 42
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
                     color: todoWindow.palette.placeholderText
@@ -308,29 +411,29 @@ ApplicationWindow {
             Layout.fillWidth: true
             Label {
                 Layout.fillWidth: true
-                text: service.hostId ? qsTr("共享所有者：") + service.hostId : qsTr("等待待办主机")
+                Layout.minimumWidth: 0
+                text: service.hostId ? qsTr("由主机保存 · %1").arg(service.hostId) : qsTr("等待待办主机")
                 elide: Text.ElideRight
-                Accessible.name: text
+                Accessible.name: service.hostId ? qsTr("共享所有者：") + service.hostId : qsTr("等待待办主机")
                 color: todoWindow.palette.placeholderText
                 font.pixelSize: 11
             }
             Button {
+                visible: todoWindow.needsServiceAttention
+                Layout.preferredWidth: contentItem.implicitWidth + 20
                 text: qsTr("连接"); Accessible.name: qsTr("连接待办主机")
                 onClicked: todoWindow.connectionRequested()
             }
             Button {
+                visible: todoWindow.needsServiceAttention
+                Layout.preferredWidth: contentItem.implicitWidth + 20
                 text: qsTr("刷新"); Accessible.name: qsTr("刷新共享待办")
                 enabled: service.authenticated && !service.busy
                 onClicked: service.refresh()
             }
-            Button {
-                objectName: "todoClearCompleted"
-                text: "清理已完成"
-                enabled: todoWindow.writable && todoWindow.rows.length > todoWindow.pendingCount
-                onClicked: service.clearCompleted(service.ownerId)
-            }
         }
         Label {
+            visible: todoWindow.needsServiceAttention
             Layout.fillWidth: true
             text: todoWindow.serviceStatus
             textFormat: Text.PlainText
@@ -343,7 +446,11 @@ ApplicationWindow {
     Menu {
         id: rowMenu
         property var captured: null
-        MenuItem { text: qsTr("编辑"); onTriggered: todoWindow.editItem(rowMenu.captured) }
+        MenuItem {
+            text: qsTr("编辑")
+            enabled: !!rowMenu.captured && rowMenu.captured.owner === todoWindow.service.ownerId
+            onTriggered: todoWindow.editItem(rowMenu.captured)
+        }
         MenuItem {
             text: qsTr("上移"); enabled: todoWindow.canWrite(rowMenu.captured) && rowMenu.captured.previous !== null
             onTriggered: service.moveTodo(rowMenu.captured.owner, rowMenu.captured.id, rowMenu.captured.previous, rowMenu.captured.order)
@@ -364,27 +471,46 @@ ApplicationWindow {
         title: qsTr("新建待办")
         anchors.centerIn: parent
         width: Math.min(360, todoWindow.width - 32)
+        height: Math.min(implicitHeight, todoWindow.height - 4)
         modal: true
         onOpened: entryText.forceActiveFocus()
         closePolicy: todoWindow.pending ? Popup.NoAutoClose : Popup.CloseOnEscape
-        onRejected: entryText.clear()
-        contentItem: ColumnLayout {
-            AddField {
-                id: entryText
-                Layout.fillWidth: true
-                placeholderText: qsTr("要做的事…")
-                Accessible.name: qsTr("新待办内容")
-                onAccepted: todoWindow.submitText(entryText, newEntry, null)
-            }
-            Label { text: todoWindow.serviceStatus; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText }
-            Button {
-                visible: !!entryText.draftOwner && service.ready && entryText.draftOwner !== service.ownerId
-                text: qsTr("将现有草稿用于当前主机"); onClicked: entryText.draftOwner = service.ownerId
+        contentItem: ScrollView {
+            id: entryContent
+            implicitHeight: entryFields.implicitHeight
+            contentWidth: availableWidth
+            clip: true
+            ColumnLayout {
+                id: entryFields
+                width: entryContent.availableWidth
+                AddField {
+                    id: entryText
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    placeholderText: qsTr("要做的事…")
+                    Accessible.name: qsTr("新待办内容")
+                    onAccepted: todoWindow.submitText(entryText, newEntry, null)
+                }
+                Label { text: todoWindow.serviceStatus; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText }
+                Button {
+                    visible: !!entryText.draftOwner && service.ready && entryText.draftOwner !== service.ownerId
+                    text: qsTr("将现有草稿用于当前主机"); onClicked: entryText.draftOwner = service.ownerId
+                }
             }
         }
         footer: DialogButtonBox {
-            Button { text: qsTr("添加待办"); enabled: todoWindow.canAdd(entryText); onClicked: todoWindow.submitText(entryText, newEntry, null) }
-            Button { text: qsTr("取消"); enabled: !todoWindow.pending; onClicked: newEntry.reject() }
+            Button {
+                text: qsTr("添加待办")
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                enabled: todoWindow.canAdd(entryText)
+                onClicked: todoWindow.submitText(entryText, newEntry, null)
+            }
+            Button {
+                text: qsTr("取消")
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                enabled: !todoWindow.pending
+                onClicked: newEntry.reject()
+            }
         }
     }
 
@@ -392,14 +518,18 @@ ApplicationWindow {
         id: editDialog
         title: "编辑待办"
         anchors.centerIn: parent
-        width: Math.min(440, todoWindow.width - 32)
+        width: Math.min(440, todoWindow.width - 16)
+        height: Math.min(212, todoWindow.height - 4)
         modal: true
         onOpened: editText.forceActiveFocus()
         closePolicy: todoWindow.pending ? Popup.NoAutoClose : Popup.CloseOnEscape
         contentItem: ColumnLayout {
             ScrollView {
                 Layout.fillWidth: true
-                implicitHeight: 150
+                Layout.fillHeight: true
+                Layout.minimumHeight: 0
+                Layout.preferredHeight: 150
+                clip: true
                 TextArea {
                     id: editText
                     objectName: "todoEditText"
@@ -415,10 +545,16 @@ ApplicationWindow {
         footer: DialogButtonBox {
             Button {
                 text: "保存"
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
                 enabled: todoWindow.canWrite(todoWindow.editRef) && editText.text.trim().length > 0
                 onClicked: todoWindow.submitText(editText, editDialog, todoWindow.editRef)
             }
-            Button { text: "取消"; enabled: !todoWindow.pending; onClicked: editDialog.close() }
+            Button {
+                text: "取消"
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                enabled: !todoWindow.pending
+                onClicked: editDialog.close()
+            }
         }
     }
     Dialog {
@@ -426,20 +562,35 @@ ApplicationWindow {
         title: qsTr("删除待办")
         anchors.centerIn: parent
         width: Math.min(360, todoWindow.width - 32)
+        height: Math.min(implicitHeight, todoWindow.height - 4)
         modal: true
         closePolicy: todoWindow.pending ? Popup.NoAutoClose : Popup.CloseOnEscape
         onOpened: removeButton.forceActiveFocus()
-        contentItem: ColumnLayout {
-            Label { text: todoWindow.removeRef?.text || ""; Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap }
-            Label { text: todoWindow.serviceStatus; Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap }
+        contentItem: ScrollView {
+            id: removeContent
+            implicitHeight: removeDetails.implicitHeight
+            contentWidth: availableWidth
+            clip: true
+            ColumnLayout {
+                id: removeDetails
+                width: removeContent.availableWidth
+                Label { text: todoWindow.removeRef?.text || ""; Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap }
+                Label { text: todoWindow.serviceStatus; Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap }
+            }
         }
         footer: DialogButtonBox {
             Button {
                 id: removeButton; text: qsTr("删除"); enabled: todoWindow.canWrite(todoWindow.removeRef)
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
                 onClicked: todoWindow.confirmRemove()
                 Keys.onReturnPressed: event => { if (!event.isAutoRepeat) todoWindow.confirmRemove() }
             }
-            Button { text: qsTr("取消"); enabled: !todoWindow.pending; onClicked: removeDialog.close() }
+            Button {
+                text: qsTr("取消")
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                enabled: !todoWindow.pending
+                onClicked: removeDialog.close()
+            }
         }
     }
 }
