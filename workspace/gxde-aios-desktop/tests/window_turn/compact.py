@@ -59,7 +59,7 @@ class CompactJourney(Journey):
         def mapped():
             # Qt's platform title may append the translated application display name.
             title = "待办 · GXDE AIOS"
-            app_name = self.ui.label("QObject", "GXDE AIOS 桌面工作台")
+            app_name = self.ui.title
             captions = (title, title + " — " + app_name, title + " – " + app_name)
             hits = [(xid, caption) for caption in captions
                     for xid in self.native.windows(self.primary.pid, caption)]

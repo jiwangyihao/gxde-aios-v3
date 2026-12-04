@@ -2,8 +2,9 @@ import QtQuick
 import QtQuick.Window
 import QtQuick.Controls
 import QtQuick.Layouts
+import GxdeKit 1.0 as GX
 
-Dialog {
+GX.Dialog {
     id: dialog
     objectName: "legacyHistoryDialog"
     required property var archive
@@ -49,13 +50,13 @@ Dialog {
         id: choices
         signal activated(int row)
         clip: true
-        spacing: 4
+        spacing: GX.Theme.spaceXS
         boundsBehavior: Flickable.StopAtBounds
         activeFocusOnTab: true
         keyNavigationEnabled: true
         keyNavigationWraps: false
         Accessible.role: Accessible.List
-        ScrollBar.vertical: ScrollBar {
+        ScrollBar.vertical: GX.ScrollBar {
             objectName: choices.objectName + "ScrollBar"
             Accessible.name: choices.Accessible.name + qsTr("滚动条")
         }
@@ -94,15 +95,15 @@ Dialog {
     title: qsTr("旧版聊天归档")
     width: Math.min(1120, ownerWindow.width - 24)
     height: Math.min(780, ownerWindow.height - 24)
-    padding: 12
+    padding: GX.Theme.spaceL
     onOpened: archive.refresh()
 
     contentItem: ColumnLayout {
-        spacing: 8
+        spacing: GX.Theme.spaceM
         Accessible.role: Accessible.Dialog
         Accessible.name: dialog.title
 
-        Label {
+        GX.Label {
             Layout.fillWidth: true
             text: qsTr("只读本机历史：工具、系统记录、待审批与差异仅显示文本，不执行、不授权、不重发。")
             textFormat: Text.PlainText
@@ -110,14 +111,14 @@ Dialog {
         }
         RowLayout {
             Layout.fillWidth: true
-            Button {
+            GX.PrimaryButton {
                 objectName: "importLegacyHistory"
                 text: qsTr("导入旧 chat.json")
                 Accessible.name: text
                 enabled: !dialog.archive.busy
                 onClicked: dialog.archive.chooseImport(dialog.ownerWindow)
             }
-            Button {
+            GX.Button {
                 objectName: "restoreLegacyHistory"
                 text: qsTr("恢复到新文件")
                 Accessible.name: text
@@ -125,7 +126,7 @@ Dialog {
                 enabled: !dialog.archive.busy && dialog.archive.archiveId.length > 0
                 onClicked: dialog.archive.chooseRestore(dialog.ownerWindow)
             }
-            Button {
+            GX.Button {
                 objectName: "refreshLegacyHistory"
                 text: qsTr("刷新归档")
                 Accessible.name: text
@@ -135,7 +136,7 @@ Dialog {
             Item { Layout.fillWidth: true }
         }
 
-        SplitView {
+        GX.SplitView {
             id: panes
             objectName: "legacyHistoryPanes"
             Layout.fillWidth: true
@@ -143,7 +144,7 @@ Dialog {
             Layout.minimumHeight: 186
             orientation: Qt.Horizontal
 
-            SplitView {
+            GX.SplitView {
                 id: navigation
                 objectName: "legacyHistoryNavigation"
                 orientation: Qt.Vertical
@@ -152,16 +153,16 @@ Dialog {
                 SplitView.maximumWidth: Math.max(190, panes.width - 280)
 
                 ColumnLayout {
-                    spacing: 4
+                    spacing: GX.Theme.spaceXS
                     SplitView.minimumHeight: 80
                     SplitView.preferredHeight: Math.max(100, navigation.height * 0.35)
                     SplitView.maximumHeight: Math.max(80, navigation.height - 106)
-                    Label {
+                    GX.Label {
                         text: qsTr("本机归档（%1）").arg(archives.count)
                         font.bold: true
                         textFormat: Text.PlainText
                     }
-                    Frame {
+                    GX.Frame {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         padding: 2
@@ -173,7 +174,7 @@ Dialog {
                             enabled: !dialog.archive.busy
                             model: dialog.archive.archives
                             onActivated: row => dialog.archive.openArchive(dialog.archive.archives[row])
-                            delegate: ItemDelegate {
+                            delegate: GX.ItemDelegate {
                                 id: archiveRow
                                 required property int index
                                 required property string modelData
@@ -182,7 +183,7 @@ Dialog {
                                              || (archives.activeFocus && ListView.isCurrentItem)
                                 Accessible.name: qsTr("打开归档：%1").arg(modelData)
                                 Accessible.selected: modelData === dialog.archive.archiveId
-                                contentItem: Label {
+                                contentItem: GX.Label {
                                     text: archiveRow.modelData
                                     textFormat: Text.PlainText
                                     wrapMode: Text.WrapAnywhere
@@ -195,11 +196,11 @@ Dialog {
                                     archives.activated(index)
                                 }
                             }
-                            Label {
+                            GX.Label {
                                 // Keep empty states in the viewport, not Flickable.contentItem.
                                 parent: archives
                                 anchors.fill: parent
-                                anchors.margins: 8
+                                anchors.margins: GX.Theme.spaceM
                                 visible: archives.count === 0
                                 text: dialog.archive.busy ? qsTr("正在处理本机归档…")
                                       : dialog.archive.failed ? qsTr("尚无可显示的归档，请查看下方状态。")
@@ -212,15 +213,15 @@ Dialog {
                 }
 
                 ColumnLayout {
-                    spacing: 4
+                    spacing: GX.Theme.spaceXS
                     SplitView.minimumHeight: 100
                     SplitView.fillHeight: true
-                    Label {
+                    GX.Label {
                         text: qsTr("历史会话（%1）").arg(conversations.count)
                         textFormat: Text.PlainText
                         font.bold: true
                     }
-                    Frame {
+                    GX.Frame {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         padding: 2
@@ -232,7 +233,7 @@ Dialog {
                             enabled: !dialog.archive.busy
                             model: dialog.archive.conversations
                             onActivated: row => dialog.archive.selectConversation(row)
-                            delegate: ItemDelegate {
+                            delegate: GX.ItemDelegate {
                                 id: conversationRow
                                 required property int index
                                 required property var modelData
@@ -246,8 +247,8 @@ Dialog {
                                 Accessible.description: qsTr("原始会话序号：%1；旧 ID：%2").arg(index + 1).arg(modelData.id)
                                 Accessible.selected: index === dialog.archive.currentConversation
                                 contentItem: ColumnLayout {
-                                    spacing: 4
-                                    Label {
+                                    spacing: GX.Theme.spaceXS
+                                    GX.Label {
                                         Layout.fillWidth: true
                                         visible: conversationRow.startsGroup
                                         text: conversationRow.modelData.kind === "Code"
@@ -256,7 +257,7 @@ Dialog {
                                         wrapMode: Text.WrapAnywhere
                                         font.bold: true
                                     }
-                                    Label {
+                                    GX.Label {
                                         Layout.fillWidth: true
                                         text: conversationRow.modelData.title.length > 0
                                               ? conversationRow.modelData.title : qsTr("（无标题）")
@@ -264,7 +265,7 @@ Dialog {
                                         wrapMode: Text.Wrap
                                         font.bold: conversationRow.index === dialog.archive.currentConversation
                                     }
-                                    Label {
+                                    GX.Label {
                                         Layout.fillWidth: true
                                         text: qsTr("旧 ID：%1").arg(conversationRow.modelData.id)
                                         textFormat: Text.PlainText
@@ -277,10 +278,10 @@ Dialog {
                                     conversations.activated(index)
                                 }
                             }
-                            Label {
+                            GX.Label {
                                 parent: conversations
                                 anchors.fill: parent
-                                anchors.margins: 8
+                                anchors.margins: GX.Theme.spaceM
                                 visible: conversations.count === 0
                                 text: dialog.archive.busy ? qsTr("正在处理本机归档…")
                                       : dialog.archive.archiveId.length === 0 ? qsTr("请先打开一份归档。")
@@ -295,10 +296,10 @@ Dialog {
             }
 
             ColumnLayout {
-                spacing: 4
+                spacing: GX.Theme.spaceXS
                 SplitView.minimumWidth: 280
                 SplitView.fillWidth: true
-                Label {
+                GX.Label {
                     objectName: "legacyHistoryConversationTitle"
                     Layout.fillWidth: true
                     text: dialog.selectedConversation ? qsTr("正在查看：%1").arg(dialog.conversationName(dialog.selectedConversation))
@@ -308,13 +309,13 @@ Dialog {
                     elide: Text.ElideMiddle
                     font.bold: true
                 }
-                Label {
+                GX.Label {
                     Layout.fillWidth: true
                     text: qsTr("共 %1 条 · 按原始顺序 · 历史详情仅为文本").arg(transcript.count)
                     textFormat: Text.PlainText
                     wrapMode: Text.Wrap
                 }
-                Frame {
+                GX.Frame {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     padding: 2
@@ -326,36 +327,36 @@ Dialog {
                         Accessible.description: qsTr("上下键滚动，Page Up / Page Down 翻页，Home / End 跳到开头或结尾。正文与详情均为只读文本。")
                         model: dialog.archive.messages
                         clip: true
-                        spacing: 8
+                        spacing: GX.Theme.spaceM
                         boundsBehavior: Flickable.StopAtBounds
                         activeFocusOnTab: true
                         keyNavigationEnabled: false
                         onModelChanged: positionViewAtBeginning()
                         Keys.onPressed: event => dialog.scrollMessages(event)
-                        ScrollBar.vertical: ScrollBar {
+                        ScrollBar.vertical: GX.ScrollBar {
                             objectName: "legacyHistoryTranscriptScrollBar"
                             Accessible.name: qsTr("历史消息滚动条")
                         }
-                        delegate: Pane {
+                        delegate: GX.Pane {
                             id: messageRow
                             required property int index
                             required property var modelData
                             readonly property string messageName: qsTr("历史消息：%1：%2").arg(index + 1).arg(modelData.role)
                             objectName: "legacyHistoryMessage" + (index + 1)
                             width: transcript.width - transcript.ScrollBar.vertical.width
-                            padding: 8
+                            padding: GX.Theme.spaceM
                             Accessible.role: Accessible.ListItem
                             Accessible.name: messageName
                             contentItem: ColumnLayout {
-                                spacing: 6
-                                Label {
+                                spacing: GX.Theme.spaceS
+                                GX.Label {
                                     Layout.fillWidth: true
                                     text: qsTr("%1 · %2").arg(messageRow.index + 1).arg(messageRow.modelData.role)
                                     textFormat: Text.PlainText
                                     wrapMode: Text.WrapAnywhere
                                     font.bold: true
                                 }
-                                TextArea {
+                                GX.TextArea {
                                     objectName: "legacyHistoryContent" + (messageRow.index + 1)
                                     Layout.fillWidth: true
                                     Accessible.name: qsTr("历史正文：%1：%2").arg(messageRow.index + 1).arg(messageRow.modelData.role)
@@ -370,14 +371,14 @@ Dialog {
                                     background: null
                                     Keys.onPressed: event => dialog.scrollMessages(event)
                                 }
-                                Label {
+                                GX.Label {
                                     Layout.fillWidth: true
                                     visible: messageRow.modelData.details.length > 0
                                     text: qsTr("历史详情（仅文本，不执行）")
                                     textFormat: Text.PlainText
                                     wrapMode: Text.Wrap
                                 }
-                                TextArea {
+                                GX.TextArea {
                                     objectName: "legacyHistoryDetails" + (messageRow.index + 1)
                                     Layout.fillWidth: true
                                     visible: messageRow.modelData.details.length > 0
@@ -397,10 +398,10 @@ Dialog {
                                 }
                             }
                         }
-                        Label {
+                        GX.Label {
                             parent: transcript
                             anchors.fill: parent
-                            anchors.margins: 12
+                            anchors.margins: GX.Theme.spaceL
                             visible: transcript.count === 0
                             text: dialog.archive.busy ? qsTr("正在处理本机归档…")
                                   : dialog.archive.archiveId.length === 0 ? qsTr("打开归档后，在左侧选择 Chat 或 Code 工作区会话。")
@@ -417,24 +418,24 @@ Dialog {
 
         RowLayout {
             Layout.fillWidth: true
-            BusyIndicator {
+            GX.BusyIndicator {
                 running: dialog.archive.busy
                 visible: running
                 implicitWidth: 24
                 implicitHeight: 24
                 Accessible.name: qsTr("正在处理本机归档")
             }
-            Label {
+            GX.Label {
                 text: dialog.archive.busy ? qsTr("处理中") : dialog.archive.failed ? qsTr("操作失败") : qsTr("状态")
                 textFormat: Text.PlainText
                 font.bold: dialog.archive.failed
             }
-            ScrollView {
+            GX.ScrollView {
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.min(56, Math.max(28, statusText.implicitHeight))
                 contentWidth: availableWidth
                 clip: true
-                TextArea {
+                GX.TextArea {
                     id: statusText
                     objectName: "legacyHistoryStatus"
                     Accessible.name: qsTr("旧版聊天归档状态")
@@ -450,8 +451,8 @@ Dialog {
         }
     }
 
-    footer: DialogButtonBox {
-        Button {
+    footer: GX.DialogButtonBox {
+        GX.Button {
             objectName: "closeLegacyHistory"
             text: qsTr("关闭归档")
             Accessible.name: text

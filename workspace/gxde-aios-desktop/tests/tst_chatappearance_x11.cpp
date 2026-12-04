@@ -229,16 +229,18 @@ public:
         navigation = window.findChild<QQuickItem *>("chatNavigation");
         workspace = window.findChild<QQuickItem *>("chatWorkspace");
         dialog = window.findChild<QObject *>("chatAppearanceDialog");
-        if (window.objectName() != "workspaceWindow" || !navigation || !workspace || !dialog)
-            return fail("Missing production Main/workspace/navigation/appearance objectNames");
+        desktopMenu = window.findChild<QObject *>("desktopMenu");
+        if (window.objectName() != "workspaceWindow" || !navigation || !workspace || !dialog || !desktopMenu)
+            return fail("Missing production Main/workspace/navigation/appearance/desktop-menu objectNames");
         sidebarHeading = heading(*navigation, QStringLiteral("会话"));
         bodyHeading = heading(*workspace, QStringLiteral("Chat / Code 工作区"));
         if (!sidebarHeading || !bodyHeading)
             return fail("Missing real W5 sidebar/body heading labels");
-        auto *button = control("chatAppearanceButton");
-        auto *accessible = button ? QAccessible::queryAccessibleInterface(button) : nullptr;
-        if (!accessible || accessible->text(QAccessible::Name) != QStringLiteral("外观"))
-            return fail("Appearance toolbar entry has no discoverable 外观 accessible name");
+        menuOpener = control("desktopMenuButton");
+        auto *accessible = menuOpener ? QAccessible::queryAccessibleInterface(menuOpener) : nullptr;
+        if (!accessible || accessible->role() != QAccessible::Button
+            || accessible->text(QAccessible::Name) != QStringLiteral("桌面菜单"))
+            return fail("Desktop menu opener has no discoverable 桌面菜单 button");
         return true;
     }
 
@@ -301,7 +303,6 @@ public:
         if (!open())
             return false;
         const std::pair<const char *, QString> labels[] = {
-            {"chatAppearanceButton", QStringLiteral("外观")},
             {"chatAppearanceSystem", QStringLiteral("跟随系统")},
             {"chatAppearanceLight", QStringLiteral("浅色")},
             {"chatAppearanceDark", QStringLiteral("深色")},
@@ -422,7 +423,8 @@ private:
     QString phase;
     QQuickItem *navigation = nullptr, *workspace = nullptr;
     QQuickItem *sidebarHeading = nullptr, *bodyHeading = nullptr;
-    QObject *dialog = nullptr;
+    QQuickItem *menuOpener = nullptr;
+    QObject *dialog = nullptr, *desktopMenu = nullptr;
 
     static std::array<std::pair<const char *, QString>, 3> choices()
     {
@@ -452,17 +454,31 @@ private:
     }
     bool open()
     {
-        if (!dialog || dialog->property("visible").toBool() || !click("chatAppearanceButton"))
-            return fail("Cannot open appearance through the real toolbar entry");
-        return until([&] { return dialog->property("opened").toBool(); })
-            || fail("Appearance dialog did not open after the toolbar click");
+        if (!dialog || dialog->property("visible").toBool() || desktopMenu->property("visible").toBool()
+            || !click("desktopMenuButton"))
+            return fail("Cannot open the real desktop menu");
+        if (!until([&] { return desktopMenu->property("opened").toBool(); }))
+            return fail("Desktop menu did not open after clicking its opener");
+        auto *entry = desktopMenu->findChild<QQuickItem *>("chatAppearanceButton");
+        if (!entry || entry != control("chatAppearanceButton"))
+            return fail("Appearance action is not visibly usable in the root desktop menu");
+        auto *accessible = QAccessible::queryAccessibleInterface(entry);
+        if (!accessible || accessible->role() != QAccessible::MenuItem
+            || accessible->text(QAccessible::Name) != QStringLiteral("外观")
+            || entry->property("text").toString() != QStringLiteral("外观"))
+            return fail("Desktop menu has no discoverable 外观 action");
+        if (!click("chatAppearanceButton"))
+            return false;
+        return until([&] { return !desktopMenu->property("visible").toBool()
+                              && dialog->property("opened").toBool(); })
+            || fail("Appearance dialog did not open after selecting its desktop menu action");
     }
     bool close()
     {
         if (!click("closeChatAppearance"))
             return false;
-        return until([&] { return !dialog->property("visible").toBool(); })
-            || fail("Appearance dialog did not close through 完成");
+        return until([&] { return !dialog->property("visible").toBool() && menuOpener->hasActiveFocus(); })
+            || fail("Appearance dialog did not close through 完成 and restore focus to the desktop menu opener");
     }
 };
 } // namespace
@@ -528,8 +544,10 @@ private slots:
             {"appEngine", QVariant::fromValue(&env.chat)}, {"appRemote", QVariant::fromValue(&env.remote)},
             {"appOwnedEngine", QVariant::fromValue(&env.ownedEngine)}, {"appApprovalNotices", QVariant::fromValue(&env.approvalNotices)},
             {"appModelRequestSettings", QVariant::fromValue(&env.modelRequestSettings)},
+            {"appConnectionProxy", QVariant::fromValue(&env.connectionProxy)},
             {"appAbout", QVariant::fromValue(&env.about)},
             {"appDesk", QVariant::fromValue(&env.desk)}, {"appHistory", QVariant::fromValue(&env.history)},
+            {"appSharedTodos", QVariant::fromValue(&env.sharedTodos)},
             {"appPanelPreferences", QVariant::fromValue(&env.panelPreferences)},
             {"appKeepalivePreferences", QVariant::fromValue(&env.keepalive)},
             {"appPreferenceMigration", QVariant::fromValue(&env.preferenceMigration)},
@@ -540,6 +558,7 @@ private slots:
         QVERIFY(!env.qml.rootObjects().isEmpty());
         auto *main = qobject_cast<QQuickWindow *>(env.qml.rootObjects().first());
         QVERIFY(main);
+        env.platform.bindChatMainWindow(*main);
         env.activate("chat");
         QVERIFY(QTest::qWaitForWindowExposed(main));
         QCOMPARE(main->rendererInterface()->graphicsApi(), QSGRendererInterface::Software);

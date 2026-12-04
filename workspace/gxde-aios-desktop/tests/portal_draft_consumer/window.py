@@ -90,7 +90,10 @@ class _Window(Portal):
 
     def portal(self):
         self.main_window()
-        self.click("传送门")
+        self.click("桌面菜单")
+        portal = self.wait("visible Portal menu item", lambda: self.menu_item("传送门"))
+        x, y, width, height = portal.rect
+        _run("xdotool", "mousemove", x + width // 2, y + height // 2, "click", 1)
         self.xid = self.window(self.main.pid, "传送门 · GXDE AIOS", 12, 32,
                                min(1400, self.screen[0] - 24), min(910, self.screen[1] - 64))
         self.find("添加文本", action=True)

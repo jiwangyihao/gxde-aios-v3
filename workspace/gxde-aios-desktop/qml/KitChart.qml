@@ -1,12 +1,16 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import GxdeKit 1.0 as GX
 
 ColumnLayout {
     id: root
     required property var chart
-    SystemPalette { id: colors }
-    readonly property var inks: ["#4978d0", "#ba672a", "#25805b", "#9b7520", "#a25187", "#7858b0"]
+    readonly property var inks: {
+        const seriesColors = ["#4978d0", "#ba672a", "#25805b", "#9b7520", "#a25187", "#7858b0"]
+        return GX.Theme.isDark(emptyState.palette) ? seriesColors.map(ink => Qt.lighter(ink, 1.45)) : seriesColors
+    }
+    readonly property color axisInk: GX.Theme.line(emptyState.palette)
     readonly property var series: chart.series || []
     readonly property var categories: chart.categories || []
     readonly property bool hasData: series.length > 0 && categories.length > 0
@@ -51,7 +55,7 @@ ColumnLayout {
                 }
                 return
             }
-            ctx.strokeStyle = colors.mid
+            ctx.strokeStyle = root.axisInk
             ctx.beginPath(); ctx.moveTo(0, y(0)); ctx.lineTo(W, y(0)); ctx.stroke()
             for (let s = 0; s < all.length; ++s) {
                 const values = all[s].values
@@ -81,10 +85,14 @@ ColumnLayout {
                 if (root.chart.kind === "line") ctx.stroke()
             }
         }
-        Connections { target: root; function onChartChanged() { plot.requestPaint() } }
-        Connections { target: colors; function onPaletteChanged() { plot.requestPaint() } }
+        Connections {
+            target: root
+            function onChartChanged() { plot.requestPaint() }
+            function onAxisInkChanged() { plot.requestPaint() }
+            function onInksChanged() { plot.requestPaint() }
+        }
     }
-    Label { visible: !root.hasData; text: qsTr("No data") }
+    GX.Label { id: emptyState; visible: !root.hasData; text: qsTr("No data") }
     Repeater {
         model: root.series
         delegate: ColumnLayout {
@@ -92,8 +100,8 @@ ColumnLayout {
             required property var modelData
             required property int index
             Layout.fillWidth: true
-            Label { Layout.fillWidth: true; text: root.chart.kind === "donut" && seriesRow.index > 0 ? qsTr("Additional series: %1").arg(seriesRow.modelData.name || "") : seriesRow.modelData.name || ""; textFormat: Text.PlainText; wrapMode: Text.Wrap; font.bold: true; visible: text.length > 0 }
-            Label {
+            GX.Label { Layout.fillWidth: true; text: root.chart.kind === "donut" && seriesRow.index > 0 ? qsTr("Additional series: %1").arg(seriesRow.modelData.name || "") : seriesRow.modelData.name || ""; textFormat: Text.PlainText; wrapMode: Text.Wrap; font.bold: true; visible: text.length > 0 }
+            GX.Label {
                 Layout.fillWidth: true
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
@@ -108,5 +116,5 @@ ColumnLayout {
             }
         }
     }
-    Label { Layout.fillWidth: true; text: root.chart.caption || ""; visible: text.length > 0; textFormat: Text.PlainText; wrapMode: Text.Wrap }
+    GX.Label { Layout.fillWidth: true; text: root.chart.caption || ""; visible: text.length > 0; textFormat: Text.PlainText; wrapMode: Text.Wrap }
 }

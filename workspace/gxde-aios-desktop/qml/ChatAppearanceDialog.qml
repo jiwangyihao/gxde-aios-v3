@@ -13,9 +13,9 @@ GX.Dialog {
     property bool materialWanted: true
     property bool reduceMotion: false
     readonly property bool effectiveDark: scheme === "dark" || (scheme === "system" && platform.dark)
-    // This preference belongs to this application; the window manager owns the native frame.
-    onSchemeChanged: Qt.styleHints.colorScheme = scheme === "dark" ? Qt.Dark
-                                                  : scheme === "light" ? Qt.Light : Qt.Unknown
+    function applyFrameChoice() {
+        platform.setChatDecorationScheme(scheme === "dark" ? Qt.Dark : scheme === "light" ? Qt.Light : Qt.Unknown)
+    }
     title: qsTr("聊天外观")
     modal: true
     focus: true
@@ -31,6 +31,7 @@ GX.Dialog {
         materialWanted = savedMaterial === true || savedMaterial === "true"
         const savedMotion = preferences.value("reduceMotion", false)
         reduceMotion = savedMotion === true || savedMotion === "true"
+        applyFrameChoice()
         platform.configureChatBackdrop(chatWindow, materialWanted)
     }
     function choose(mode) {
@@ -38,6 +39,7 @@ GX.Dialog {
         preferences.setValue("scheme", mode)
         preferences.sync()
         scheme = mode
+        applyFrameChoice()
     }
     function chooseMaterial(wanted) {
         if (materialWanted === wanted) return
@@ -67,6 +69,11 @@ GX.Dialog {
             onClicked: dialog.choose("dark")
         }
         GX.MenuSeparator { Layout.fillWidth: true }
+        GX.Label {
+            objectName: "chatDecorationStatus"; Layout.fillWidth: true
+            text: dialog.platform.chatDecorationStatus; visible: text.length > 0
+            textFormat: Text.PlainText; wrapMode: Text.Wrap
+        }
         GX.CheckBox {
             text: qsTr("减少会话切换动画"); Accessible.name: text
             checked: dialog.reduceMotion

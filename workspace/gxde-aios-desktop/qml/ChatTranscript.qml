@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import GxdeKit 1.0 as GX
 
 Item {
     id: root
@@ -211,7 +212,7 @@ Item {
             if (!root.restoring && root.draft.followTail && !dragging && !flicking)
                 root.scheduleTail()
         }
-        ScrollBar.vertical: ScrollBar {
+        ScrollBar.vertical: GX.ScrollBar {
             onPressedChanged: {
                 if (pressed)
                     root.pauseFollow()
@@ -228,7 +229,7 @@ Item {
         header: Item {
             width: transcript.width
             height: root.session.hasMoreHistory || root.session.loadingHistory ? 52 : 12
-            Button {
+            GX.Button {
                 anchors.centerIn: parent
                 visible: root.session.hasMoreHistory || root.session.loadingHistory
                 enabled: root.session.ready && !root.session.loadingHistory
@@ -278,7 +279,7 @@ Item {
             }
             Item { Layout.preferredHeight: 12 }
         }
-        Label {
+        GX.Label {
             anchors.centerIn: parent
             width: Math.min(parent.width - 32, 460)
             visible: transcript.count === 0 && root.session.pendingRequests.length === 0
@@ -289,11 +290,11 @@ Item {
             opacity: 0.65
         }
     }
-    Button {
+    GX.Button {
         objectName: "jumpToLatest"
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        anchors.margins: 12
+        anchors.margins: GX.Theme.spaceL
         visible: !root.draft.followTail && !transcript.atYEnd
         text: qsTr("回到最新消息 ↓")
         onClicked: root.jumpToLatest()

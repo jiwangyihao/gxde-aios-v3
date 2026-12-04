@@ -20,6 +20,7 @@ class PlatformBridge final : public QObject {
     Q_PROPERTY(QColor accent READ accent NOTIFY themeChanged)
     Q_PROPERTY(bool chatBackdropActive READ chatBackdropActive NOTIFY chatBackdropChanged)
     Q_PROPERTY(QString chatBackdropStatus READ chatBackdropStatus NOTIFY chatBackdropChanged)
+    Q_PROPERTY(QString chatDecorationStatus READ chatDecorationStatus NOTIFY chatDecorationStatusChanged)
 public:
     explicit PlatformBridge(QObject *parent = nullptr);
     ~PlatformBridge() override;
@@ -36,6 +37,10 @@ public:
     bool chatBackdropActive() const;
     QString chatBackdropStatus() const;
     Q_INVOKABLE void configureChatBackdrop(QWindow *window, bool wanted);
+    // C++ binds the loaded application root; QML chooses a scheme, never an arbitrary window.
+    void bindChatMainWindow(QWindow &window);
+    Q_INVOKABLE void setChatDecorationScheme(Qt::ColorScheme scheme);
+    QString chatDecorationStatus() const { return m_decorationStatus; }
     void startDaemonWindowCheck();
     Q_INVOKABLE void refreshWindows();
     Q_INVOKABLE bool beginWindowGrid(QWindow *portal);
@@ -52,11 +57,14 @@ signals:
     void gridChanged();
     void themeChanged();
     void chatBackdropChanged();
+    void chatDecorationStatusChanged();
     void dragEntered();
     void dragEnded();
     void portalDismissed();
     void fullscreenChanged(bool fullscreen);
 private:
+    bool eventFilter(QObject *object, QEvent *event) override;
+    void applyChatDecoration();
     struct WindowNavigation;
     struct ChatBackdrop;
     enum class GridOperation { Begin, Select, Cancel };
@@ -69,6 +77,11 @@ private:
     std::shared_ptr<WindowNavigation> m_navigation;
     std::unique_ptr<gxde::platform::PlatformTheme> m_theme;
     std::unique_ptr<ChatBackdrop> m_chatBackdrop;
+    QPointer<QWindow> m_chatWindow;
+    std::unique_ptr<gxde::platform::WindowEffects> m_decorationEffects;
+    gxde::platform::DecorationScheme m_decorationScheme = gxde::platform::DecorationScheme::FollowSystem;
+    QString m_decorationStatus;
+    bool m_chatSurfaceReady = false;
     std::unique_ptr<gxde::platform::IOverlayWindow> m_overlay;
     QPointer<QWindow> m_window;
     QVariantList m_windows;

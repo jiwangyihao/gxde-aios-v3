@@ -2,8 +2,9 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "ChatColors.js" as Colors
+import GxdeKit 1.0 as GX
 
-Frame {
+GX.Card {
     id: root
     required property var request
     required property var session
@@ -59,9 +60,9 @@ Frame {
     }
 
     background: Rectangle {
-        radius: 8
-        color: root.palette.alternateBase
-        border.color: root.replyEnabled ? root.palette.highlight : root.palette.mid
+        radius: GX.Theme.radiusL
+        color: GX.Theme.subtle(root.palette)
+        border.color: root.replyEnabled ? GX.Theme.accent(root.palette) : GX.Theme.line(root.palette)
         border.width: root.notificationTarget ? 3 : 1
     }
     Timer {
@@ -72,8 +73,8 @@ Frame {
     }
     ColumnLayout {
         anchors.fill: parent
-        spacing: 12
-        Label {
+        spacing: GX.Theme.spaceL
+        GX.Label {
             id: notificationHeading
             objectName: "notifiedApprovalHeading"
             Layout.fillWidth: true
@@ -91,12 +92,12 @@ Frame {
         }
         RowLayout {
             Layout.fillWidth: true
-            Label {
+            GX.Label {
                 Layout.fillWidth: true
                 text: root.request.kind === "approval" ? qsTr("需要你的许可") : qsTr("需要你的回答")
                 font.bold: true
             }
-            Label {
+            GX.Label {
                 text: root.request.state === "sending" ? qsTr("正在提交…")
                       : root.request.approvalOutcome === "rejected" ? qsTr("已拒绝，未执行此操作")
                       : root.request.approvalOutcome === "allowed-once" ? qsTr("已允许这一次")
@@ -110,21 +111,21 @@ Frame {
                 opacity: 0.7
             }
         }
-        Label {
+        GX.Label {
             Layout.fillWidth: true
             visible: (root.request.toolName || "").length > 0
             text: qsTr("工具：%1").arg(root.request.toolName || "")
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
         }
-        Label {
+        GX.Label {
             Layout.fillWidth: true
             visible: (root.request.reason || "").length > 0
             text: root.request.reason || ""
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
         }
-        Label {
+        GX.Label {
             Layout.fillWidth: true
             visible: !!root.request.continued
             text: qsTr("原来的等待已结束。回答将作为新回合发送，不会改写之前的回合。")
@@ -144,21 +145,21 @@ Frame {
         }
         Flow {
             Layout.fillWidth: true
-            spacing: 8
+            spacing: GX.Theme.spaceM
             visible: root.request.kind === "approval"
-            Button {
+            GX.PrimaryButton {
                 objectName: "approvalAllow"
                 text: qsTr("允许这一次")
                 enabled: root.replyEnabled
                 onClicked: root.approve("allow")
             }
-            Button {
+            GX.Button {
                 objectName: "approvalDeny"
                 text: qsTr("拒绝")
                 enabled: root.replyEnabled
                 onClicked: root.approve("deny")
             }
-            Button {
+            GX.Button {
                 objectName: "approvalPass"
                 text: qsTr("转交审批")
                 enabled: root.replyEnabled
@@ -167,13 +168,13 @@ Frame {
         }
         RowLayout {
             visible: root.request.kind === "question"
-            Button {
+            GX.PrimaryButton {
                 objectName: "submitAnswers"
                 text: root.request.continued ? qsTr("作为新回合发送回答") : qsTr("提交回答")
                 enabled: root.replyEnabled && root.allAnswered
                 onClicked: root.submitAnswers()
             }
-            Button {
+            GX.Button {
                 text: root.request.continued ? qsTr("忽略此问题") : qsTr("不回答")
                 enabled: root.replyEnabled
                 onClicked: {
@@ -182,13 +183,13 @@ Frame {
                 }
             }
         }
-        Label {
+        GX.Label {
             Layout.fillWidth: true
             visible: !root.session.ready && root.request.state === "pending"
             text: qsTr("连接恢复并同步后才能回复。不会自动提交你的选择。")
             wrapMode: Text.Wrap
         }
-        Label {
+        GX.Label {
             Layout.fillWidth: true
             visible: root.error.length > 0
             text: root.error

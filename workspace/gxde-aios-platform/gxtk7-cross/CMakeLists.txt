@@ -1,5 +1,5 @@
 target_compile_features(gxde_window_effects PUBLIC cxx_std_17)
-target_sources(gxde_window_effects PRIVATE window_common.h)
+target_sources(gxde_window_effects PRIVATE window_common.h decoration_scheme.cpp)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(Qt6 REQUIRED COMPONENTS DBus)
