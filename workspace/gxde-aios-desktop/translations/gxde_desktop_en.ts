@@ -63,6 +63,14 @@
             <source>关闭</source>
             <translation>Close</translation>
         </message>
+        <message>
+            <source>项目源码：%1</source>
+            <translation>Project source: %1</translation>
+        </message>
+        <message>
+            <source>旧版参考项目：gxde-ai-see（GXDE OS Team，GPL-3.0-or-later）。</source>
+            <translation>Legacy reference project: gxde-ai-see (GXDE OS Team, GPL-3.0-or-later).</translation>
+        </message>
     </context>
     <context>
         <name>Main</name>
@@ -989,6 +997,14 @@ Text and images remain local. Check the conversation list, then explicitly resto
         <message>
             <source>草稿附件预览</source>
             <translation>Draft attachment preview</translation>
+        </message>
+        <message>
+            <source>正在提交，请稍候。草稿会保留到主机确认。</source>
+            <translation>Submitting. Your draft is kept until the host confirms.</translation>
+        </message>
+        <message>
+            <source>将图文恢复到此草稿</source>
+            <translation>Restore text and images to this draft</translation>
         </message>
     </context>
     <context>
