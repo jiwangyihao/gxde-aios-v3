@@ -983,4 +983,23 @@ Text and images remain local. Check the conversation list, then explicitly resto
             <translation>Draft attachment preview</translation>
         </message>
     </context>
+    <context>
+        <name>ExtensionHost</name>
+        <message>
+            <source>操作结果未知。请刷新面板核对；不会自动重发。</source>
+            <translation>Action outcome unknown. Reload the panel to check; the action will not be sent again automatically.</translation>
+        </message>
+        <message>
+            <source>扩展连接已中断。重新连接后请刷新面板。</source>
+            <translation>The extension connection was interrupted. Reconnect, then reload the panel.</translation>
+        </message>
+        <message>
+            <source>无法核实扩展状态。请刷新面板。</source>
+            <translation>The extension status could not be verified. Reload the panel.</translation>
+        </message>
+        <message>
+            <source>扩展已更改。请刷新面板。</source>
+            <translation>Extensions have changed. Reload the panel.</translation>
+        </message>
+    </context>
 </TS>

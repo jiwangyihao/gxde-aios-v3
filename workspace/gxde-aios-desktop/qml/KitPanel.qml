@@ -6,6 +6,11 @@ import GxdeKit 1.0 as GX
 GX.Dialog {
     id: root
     required property var host
+    property string selectedSessionId: ""
+    readonly property string documentToken: host.panel.rendered ? host.panel.viewToken || "" : ""
+    onSelectedSessionIdChanged: {
+        if (host && host.panelVisible && host.panel.sessionId && host.panel.sessionId !== selectedSessionId) host.closePanel()
+    }
     parent: Overlay.overlay
     modal: true
     visible: host.panelVisible
@@ -15,8 +20,7 @@ GX.Dialog {
     y: parent ? (parent.height - height) / 2 : 0
     title: qsTr("Extension panel")
     standardButtons: Dialog.Close
-    onRejected: host.closePanel()
-    onClosed: { if (host.panelVisible) host.closePanel() }
+    onAboutToHide: { if (host.panelVisible) host.closePanel() }
     contentItem: GX.ScrollView {
         Accessible.name: qsTr("扩展面板内容")
         clip: true
@@ -39,16 +43,22 @@ GX.Dialog {
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
             }
-            KitView {
-                Layout.fillWidth: true
-                visible: !!root.host.panel.rendered
-                enabled: !root.host.panelBusy
-                host: root.host
-                packageName: root.host.panel.pkg || ""
-                panelId: root.host.panel.id || ""
-                document: root.host.panel.rendered || ({})
-                attribution: root.host.panel.pkg || ""
-                onActionTriggered: (id, args) => root.host.invokePanel(id, args)
+            Repeater {
+                model: root.documentToken ? [root.documentToken] : []
+                delegate: KitView {
+                    required property string modelData
+                    Layout.fillWidth: true
+                    enabled: !root.host.panelBusy
+                    host: root.host
+                    packageName: root.host.panel.pkg || ""
+                    panelId: root.host.panel.id || ""
+                    document: root.host.panel.rendered || ({})
+                    // A key/mouse release on this instance never borrows a replacement view's token.
+                    Component.onCompleted: {
+                        const token = modelData
+                        actionTriggered.connect((id, args) => root.host.invokePanel(token, id, args))
+                    }
+                }
             }
             GX.Label {
                 Layout.fillWidth: true
@@ -64,7 +74,7 @@ GX.Dialog {
                 wrapMode: Text.Wrap
                 visible: text.length > 0
             }
-            GX.Button { text: qsTr("Reload panel"); enabled: !root.host.panelBusy; onClicked: root.host.refreshPanel() }
+            GX.Button { text: qsTr("Reload panel"); enabled: !root.host.panelBusy && root.host.panel.canReload !== false; onClicked: root.host.refreshPanel() }
         }
     }
 }

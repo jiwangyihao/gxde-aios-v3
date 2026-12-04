@@ -407,7 +407,7 @@ ApplicationWindow {
         onClosed: { root.restoreFocus(routeOpener); routeOpener = null }
     }
     PreferenceMigrationDialog { migration: root.appPreferenceMigration }
-    KitPanel { host: root.appExtensions }
+    KitPanel { host: root.appExtensions; selectedSessionId: root.appEngine.selectedSessionId }
     DraftDestinationDialog {
         id: destinationChooser; objectName: "draftDestinationDialog"; engine: root.appEngine
         onTransferRequested: (session, text, items) => {

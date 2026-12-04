@@ -243,6 +243,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GXDE_TEST_PLUGIN_ACTION_RUNTIME)
         "${CMAKE_CURRENT_SOURCE_DIR}/plugin_action/window.py" --app $<TARGET_FILE:gxde-aios-desktop>
         --runtime "${GXDE_TEST_PLUGIN_ACTION_RUNTIME}" --artifacts "${CMAKE_BINARY_DIR}/artifacts/workspace-plugin-action")
     set_tests_properties(workspace_plugin_action_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 220)
+    add_test(NAME workspace_plugin_action_stale_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/plugin_action/window.py" --stale --app $<TARGET_FILE:gxde-aios-desktop>
+        --runtime "${GXDE_TEST_PLUGIN_ACTION_RUNTIME}" --artifacts "${CMAKE_BINARY_DIR}/artifacts/workspace-plugin-action-stale")
+    set_tests_properties(workspace_plugin_action_stale_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 220)
 endif()
 
 # Optional real-host check: explicitly select the installed pinned runtime. The

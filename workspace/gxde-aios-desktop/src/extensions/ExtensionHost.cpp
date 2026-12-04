@@ -59,9 +59,13 @@ ExtensionHost::ExtensionHost(DshTransport *transport, QObject *parent, const QSt
     connect(&m_socket, &QWebSocket::textMessageReceived, this, &ExtensionHost::streamMessage);
     connect(&m_socket, &QWebSocket::disconnected, this, [this] {
         m_connection.clear();
+        if (m_streamReady && m_transport && m_transport->authenticated() && !m_enabled.isEmpty()) {
+            m_streamInterrupted = true;
+            if (m_panelVisible) invalidatePanel(tr("扩展连接已中断。重新连接后请刷新面板。"));
+        }
         m_streamReady = false;
         m_heartbeat.stop();
-        if (!m_pending.isEmpty()) fail(tr("The extension connection closed; unfinished actions were cancelled and will not be replayed."));
+        if (!m_pending.isEmpty()) fail(tr("The extension connection closed; outstanding results are unknown. Actions will not be replayed."));
         m_pending.clear();
         m_earlyCompletions.clear();
         touch();
@@ -84,18 +88,24 @@ ExtensionHost::ExtensionHost(DshTransport *transport, QObject *parent, const QSt
             if (it.value().first < now) it = m_earlyCompletions.erase(it); else ++it;
         }
         bool expired = false;
+        bool panelExpired = false;
         for (auto it = m_pending.begin(); it != m_pending.end();) {
             if (it->deadline <= now) {
                 sendFrame({{"t", "cancel"}, {"pending", it.key()}});
+                panelExpired |= it->surface == "panel";
                 it = m_pending.erase(it);
                 expired = true;
             } else ++it;
         }
         for (auto it = m_inflight.begin(); it != m_inflight.end();) {
-            if (it->deadline <= now) { it = m_inflight.erase(it); expired = true; }
-            else ++it;
+            if (it->deadline <= now) {
+                panelExpired |= it->surface == "panel";
+                it = m_inflight.erase(it);
+                expired = true;
+            } else ++it;
         }
-        if (expired) fail(tr("An extension action timed out; no effects were applied."));
+        if (panelExpired) invalidatePanel();
+        else if (expired) fail(tr("An extension action timed out. Its result is unknown and it will not be replayed."));
         if (m_pending.isEmpty() && m_earlyCompletions.isEmpty() && m_inflight.isEmpty()) m_expiry.stop();
     });
     if (m_transport) {
@@ -124,6 +134,9 @@ void ExtensionHost::resetHost()
     m_enabled.clear();
     m_reconnect.stop();
     m_refreshDebounce.stop();
+    m_error.clear();
+    m_streamInterrupted = false;
+    closePanel();
     m_socket.abort();
     m_connection.clear();
     m_streamReady = false;
@@ -136,8 +149,6 @@ void ExtensionHost::resetHost()
     m_bridgeVersion.clear();
     m_images.clear();
     m_loading = false;
-    m_error.clear();
-    closePanel();
     touch();
 }
 QVariantList ExtensionHost::plugins() const
@@ -164,6 +175,7 @@ bool ExtensionHost::ingestContributions(const QJsonObject &response)
 {
     m_bridgeVersion.clear(); // Invalid, missing or old metadata is not a release report.
     if (response.value("v").toInt() != 1 || !response.value("plugins").isArray() || response.value("plugins").toArray().size() > 128 || QJsonDocument(response).toJson(QJsonDocument::Compact).size() > 1048576) {
+        if (m_panelVisible) invalidatePanel(tr("无法核实扩展状态。请刷新面板。"));
         fail(tr("Invalid extension contributions response (expected protocol v1 and at most 128 plugins)."));
         return false;
     }
@@ -173,6 +185,7 @@ bool ExtensionHost::ingestContributions(const QJsonObject &response)
         const auto plugin = value.toObject();
         const auto package = plugin.value("pkg").toString();
         if (!KitDocument::validPackage(package) || found.contains(package)) {
+            if (m_panelVisible) invalidatePanel(tr("无法核实扩展状态。请刷新面板。"));
             fail(tr("Invalid or duplicate extension package identifier."));
             return false;
         }
@@ -214,8 +227,11 @@ void ExtensionHost::refresh()
         [this, epoch, generation](QJsonValue value, QString error) {
         if (epoch != m_epoch || generation != m_catalogGeneration) return;
         m_loading = false;
-        if (!error.isEmpty()) { m_bridgeVersion.clear(); fail(tr("Extension discovery failed: %1").arg(error)); }
-        else if (ingestContributions(value.toObject())) { m_error.clear(); touch(); }
+        if (!error.isEmpty()) {
+            m_bridgeVersion.clear();
+            if (m_panelVisible) invalidatePanel(tr("无法核实扩展状态。请刷新面板。"));
+            fail(tr("Extension discovery failed: %1").arg(error));
+        } else if (ingestContributions(value.toObject())) { m_error.clear(); touch(); }
     });
 }
 void ExtensionHost::setPluginEnabled(const QString &package, bool active)
@@ -227,17 +243,17 @@ void ExtensionHost::setPluginEnabled(const QString &package, bool active)
     }
     if (active && !present) { fail(tr("This extension has no compatible native contribution.")); return; }
     if (enabled(package) == active) return;
+    if (active) m_enabled.insert(package);
+    else {
+        m_enabled.remove(package);
+        if (m_panelVisible && m_panel.value("pkg").toString() == package) closePanel();
+    }
     for (auto it = m_inflight.begin(); it != m_inflight.end();) {
         if (it->package == package) it = m_inflight.erase(it); else ++it;
     }
     for (auto it = m_pending.begin(); it != m_pending.end();) {
         if (it->package == package) { sendFrame({{"t", "cancel"}, {"pending", it.key()}}); it = m_pending.erase(it); }
         else ++it;
-    }
-    if (active) m_enabled.insert(package);
-    else {
-        m_enabled.remove(package);
-        if (m_panel.value("pkg").toString() == package) closePanel();
     }
     reconcileSubscriptions();
     if (m_enabled.isEmpty()) { m_reconnect.stop(); m_socket.close(); }
@@ -335,9 +351,10 @@ void ExtensionHost::activateContribution(const QString &package, const QString &
     if (item.contains("effect")) applyEffects(i, item.value("effect").toArray(), false, true);
     else invoke(i);
 }
-void ExtensionHost::invokePanel(const QString &action, const QVariantMap &args)
+void ExtensionHost::invokePanel(const QString &viewToken, const QString &action, const QVariantMap &args)
 {
-    if (!m_panelVisible || m_panelLoading || m_panel.contains("error") || !KitDocument::validActionId(action)) return;
+    if (!m_panelVisible || m_panelLoading || m_panel.contains("error") || viewToken.isEmpty() ||
+        viewToken != m_panel.value("viewToken").toString() || !KitDocument::validActionId(action)) return;
     const auto object = QJsonObject::fromVariantMap(args);
     if (QJsonDocument(object).toJson(QJsonDocument::Compact).size() > 1024) { fail(tr("Extension action arguments exceed 1 KiB.")); return; }
     const auto package = m_panel.value("pkg").toString(), id = m_panel.value("id").toString();
@@ -389,14 +406,25 @@ void ExtensionHost::invoke(const Invocation &i, const QJsonObject &args)
         if (i.epoch != m_epoch || !m_inflight.contains(key)) return;
         m_inflight.remove(key);
         if (!enabled(i.package) || (i.surface == "panel" && i.panelGeneration != m_panelGeneration)) { touch(); return; }
-        if (!error.isEmpty()) { fail(tr("Extension action failed: %1").arg(error)); return; }
-        if (m_clock.elapsed() > i.deadline) { fail(tr("Extension response arrived too late; effects were discarded.")); return; }
+        const auto unconfirmed = [this, &i](const QString &diagnostic) {
+            if (i.surface == "panel") invalidatePanel();
+            else fail(diagnostic);
+        };
+        if (!error.isEmpty()) {
+            // These bridge rejections precede dispatch. A lost reply or a handler timeout does not prove rollback.
+            const auto code = value.toObject().value("error").toObject().value("code").toString();
+            if (i.surface == "panel" && (code == "not-found" || code == "not-native" || code == "rate-limited" || code == "unsupported"))
+                invalidatePanel(tr("Extension action refused: %1").arg(error));
+            else unconfirmed(tr("Extension action failed: %1").arg(error));
+            return;
+        }
+        if (m_clock.elapsed() > i.deadline) { unconfirmed(tr("Extension response arrived too late; effects were discarded.")); return; }
         const auto response = value.toObject();
-        if (response.value("v").toInt() != 1 || !response.value("effects").isArray()) { fail(tr("Invalid extension invoke response.")); return; }
+        if (response.value("v").toInt() != 1 || !response.value("effects").isArray()) { unconfirmed(tr("Invalid extension invoke response.")); return; }
         if (response.contains("pending")) {
             const auto pending = response.value("pending").toObject();
             const auto id = pending.value("id").toString();
-            if (id.isEmpty() || id.size() > 64 || m_connection.isEmpty() || m_pending.size() >= 256) { fail(tr("Invalid deferred extension action.")); return; }
+            if (id.isEmpty() || id.size() > 64 || m_connection.isEmpty() || m_pending.size() >= 256) { unconfirmed(tr("Invalid deferred extension action.")); return; }
             auto waiting = i;
             waiting.deadline = m_clock.elapsed() + qBound(1000, pending.value("timeoutMs").toInt(30000), 60000);
             m_pending.insert(id, waiting);
@@ -429,14 +457,15 @@ void ExtensionHost::applyEffects(const Invocation &i, const QJsonArray &effects,
             else emit pageRequested(page);
         } else if (type == "patch" || type == "refresh") {
             const auto target = e.value("id").toString(i.surface == "panel" ? i.id : QString());
-            if (target.isEmpty() || m_panel.value("pkg").toString() != i.package || m_panel.value("id").toString() != target ||
-                m_panel.value("sessionId").toString() != i.sessionId || (i.surface == "panel" && i.panelGeneration != m_panelGeneration)) continue;
+            if (target.isEmpty() || m_panelLoading || m_panel.contains("error") || m_panel.value("pkg").toString() != i.package ||
+                m_panel.value("id").toString() != target || m_panel.value("sessionId").toString() != i.sessionId ||
+                m_panel.value("messageId").toString() != i.messageId || (i.surface == "panel" && i.panelGeneration != m_panelGeneration)) continue;
             if (type == "refresh") refreshPanel();
             else {
                 const auto data = KitDocument::mergePatch(m_panel.value("data"), e.value("data"));
                 if (QJsonDocument(data.toObject()).toJson(QJsonDocument::Compact).size() > 32768) { issues.append(tr("Patched panel data exceeds 32 KiB.")); continue; }
                 m_panel.insert("data", data);
-                if (m_subscriptions.contains("panel")) m_subscriptions["panel"].data = data;
+                if (auto sub = m_subscriptions.find(panelSubscriptionKey()); sub != m_subscriptions.end()) sub->data = data;
                 updatePanelRendering();
                 touch();
             }
@@ -451,6 +480,7 @@ QVariantMap ExtensionHost::panel() const
     // readable, but not actionable, while the new generation is loading.
     if (m_panel.contains("view") && !m_panel.contains("error")) result.insert("rendered", m_rendered.value("root"));
     result.insert("issues", m_rendered.value("issues"));
+    result.insert("canReload", !m_streamInterrupted);
     return result;
 }
 void ExtensionHost::openPanel(const QString &package, const QString &id, const QString &sessionId, const QString &messageId)
@@ -466,37 +496,60 @@ void ExtensionHost::openPanel(const QString &package, const QString &id, const Q
     m_panelVisible = true;
     requestPanel();
 }
-void ExtensionHost::retirePanelActions()
+QString ExtensionHost::panelSubscriptionKey() const
 {
+    return QStringLiteral("panel%1").arg(m_panelGeneration);
+}
+
+bool ExtensionHost::retirePanelGeneration()
+{
+    const auto key = panelSubscriptionKey();
+    if (m_subscriptions.remove(key)) sendFrame({{"t", "unsub"}, {"sub", key}});
+    ++m_panelGeneration;
+    bool outstanding = false;
     for (auto it = m_pending.begin(); it != m_pending.end();) {
-        if (it->surface == "panel") { sendFrame({{"t", "cancel"}, {"pending", it.key()}}); it = m_pending.erase(it); }
-        else ++it;
+        if (it->surface != "panel") { ++it; continue; }
+        outstanding = true;
+        sendFrame({{"t", "cancel"}, {"pending", it.key()}});
+        it = m_pending.erase(it);
     }
     for (auto it = m_inflight.begin(); it != m_inflight.end();) {
-        if (it->surface == "panel") it = m_inflight.erase(it); else ++it;
+        if (it->surface != "panel") { ++it; continue; }
+        outstanding = true;
+        it = m_inflight.erase(it);
     }
+    return outstanding;
 }
+void ExtensionHost::invalidatePanel(const QString &reason)
+{
+    const bool outstanding = retirePanelGeneration();
+    const bool unknown = reason.isEmpty() || outstanding || m_panel.value("outcomeUnknown").toBool();
+    m_panelLoading = false;
+    m_panel.remove("viewToken");
+    m_panel.insert("outcomeUnknown", unknown);
+    m_panel.insert("error", unknown ? tr("操作结果未知。请刷新面板核对；不会自动重发。") : reason);
+    touch();
+}
+
 void ExtensionHost::closePanel()
 {
-    retirePanelActions();
-    ++m_panelGeneration;
+    const bool outstanding = retirePanelGeneration();
     m_panelVisible = false;
     m_panelLoading = false;
     m_panel = {};
     m_rendered.clear();
-    if (m_subscriptions.remove("panel")) sendFrame({{"t", "unsub"}, {"sub", "panel"}});
     touch();
+    if (outstanding) emit noticeRequested(tr("操作结果未知。请刷新面板核对；不会自动重发。"));
 }
-void ExtensionHost::refreshPanel() { if (m_panelVisible) requestPanel(); }
+void ExtensionHost::refreshPanel() { if (m_panelVisible && !m_streamInterrupted) requestPanel(); }
 void ExtensionHost::requestPanel()
 {
-    if (!m_transport || !m_transport->authenticated()) {
-        m_panel.insert("error", tr("Connect to DSH to open an extension panel."));
-        fail(m_panel.value("error").toString());
+    if (!m_transport || !m_transport->authenticated() || m_streamInterrupted) {
+        invalidatePanel(tr("Connect to DSH to open an extension panel."));
         return;
     }
-    retirePanelActions();
-    const auto generation = ++m_panelGeneration;
+    retirePanelGeneration();
+    const auto generation = m_panelGeneration;
     const auto epoch = m_epoch;
     const auto pkg = m_panel.value("pkg").toString(), id = m_panel.value("id").toString();
     m_panelLoading = true;
@@ -505,15 +558,16 @@ void ExtensionHost::requestPanel()
         [this, generation, epoch, pkg, id](QJsonValue value, QString error) {
         if (epoch != m_epoch || generation != m_panelGeneration || !m_panelVisible || !enabled(pkg)) return;
         m_panelLoading = false;
-        if (!error.isEmpty()) { m_panel.insert("error", error); fail(tr("Extension panel failed: %1").arg(error)); return; }
+        if (!error.isEmpty()) { invalidatePanel(tr("Extension panel failed: %1").arg(error)); return; }
         const auto response = value.toObject();
         if (response.value("v").toInt() != 1 || response.value("pkg").toString() != pkg || response.value("id").toString() != id || !response.value("view").isObject()) {
-            m_panel.insert("error", tr("Invalid panel response")); fail(tr("Invalid extension view response.")); return;
+            invalidatePanel(tr("Invalid extension panel response. Please reload the panel.")); return;
         }
         if (QJsonDocument(QJsonObject{{"data", response.value("data")}}).toJson(QJsonDocument::Compact).size() > 32780) {
-            m_panel.insert("error", tr("Panel data exceeds 32 KiB")); fail(tr("Panel data exceeds 32 KiB.")); return;
+            invalidatePanel(tr("Panel data exceeds 32 KiB.")); return;
         }
         m_panel.remove("error");
+        m_panel.remove("outcomeUnknown");
         m_panel.insert("view", response.value("view"));
         m_panel.insert("data", response.value("data"));
         m_panel.insert("rev", response.value("rev"));
@@ -527,6 +581,7 @@ void ExtensionHost::requestPanel()
 void ExtensionHost::updatePanelRendering()
 {
     m_rendered = KitDocument::render(m_panel.value("view").toObject(), m_panel.value("data"));
+    m_panel.insert("viewToken", QString::number(++m_serial)); // Local UI identity, not part of the bridge protocol.
 }
 QString ExtensionHost::watchSlot(const QString &slot, const QString &sessionId, const QString &messageId)
 {
@@ -539,8 +594,8 @@ void ExtensionHost::unwatchSlot(const QString &token) { m_watches.remove(token);
 void ExtensionHost::reconcileSubscriptions()
 {
     QHash<QString, Subscription> wanted;
-    if (m_panelVisible && m_panel.value("live").toBool() && enabled(m_panel.value("pkg").toString()))
-        wanted.insert("panel", {m_panel.value("pkg").toString(), m_panel.value("id").toString(), m_panel.value("sessionId").toString(), m_panel.value("messageId").toString(), m_panel.value("rev").toString(), m_panel.value("data"), true});
+    if (m_panelVisible && !m_panelLoading && !m_panel.contains("error") && m_panel.value("live").toBool() && enabled(m_panel.value("pkg").toString()))
+        wanted.insert(panelSubscriptionKey(), {m_panel.value("pkg").toString(), m_panel.value("id").toString(), m_panel.value("sessionId").toString(), m_panel.value("messageId").toString(), m_panel.value("rev").toString(), m_panel.value("data"), true});
     QSet<QString> identities;
     for (const auto &watch : m_watches) {
         if (watch.value("slot").toString() != frozenSlotPolicy().value("ordinary").toObject().value("composer.strip").toString()) continue;
@@ -568,7 +623,7 @@ void ExtensionHost::reconcileSubscriptions()
     const auto old = m_subscriptions;
     m_subscriptions = wanted;
     for (auto it = wanted.begin(); it != wanted.end(); ++it)
-        if (!old.contains(it.key()) || it.key() == "panel") sendSubscription(it.key());
+        if (!old.contains(it.key())) sendSubscription(it.key());
 }
 void ExtensionHost::connectStream()
 {
@@ -599,11 +654,15 @@ void ExtensionHost::streamMessage(const QString &text)
         if (frame.value("v").toInt() != 1) { fail(tr("Unsupported extension stream version.")); m_socket.close(); return; }
         m_connection = frame.value("conn").toString();
         m_streamReady = true;
+        if (m_streamInterrupted) { m_streamInterrupted = false; refresh(); }
         m_backoff = 0;
         const int interval = qBound(1, frame.value("hb").toInt(25), 30);
         m_heartbeat.start(interval * 1000);
         for (auto it = m_subscriptions.begin(); it != m_subscriptions.end(); ++it) sendSubscription(it.key());
-    } else if (type == "changed") m_refreshDebounce.start();
+    } else if (type == "changed") {
+        if (m_panelVisible) invalidatePanel(tr("扩展已更改。请刷新面板。"));
+        m_refreshDebounce.start();
+    }
     else if (type == "error") fail(tr("Extension stream: %1").arg(frame.value("message").toString(frame.value("code").toString())));
     else if (type == "done" || type == "void") {
         const auto id = frame.value("pending").toString();
@@ -620,7 +679,12 @@ void ExtensionHost::streamMessage(const QString &text)
             if (sub.revision != frame.value("base").toString()) { sendSubscription(key); return; }
             next = KitDocument::mergePatch(sub.data, frame.value("merge"));
         } else if (type == "stale") { if (sub.panel) refreshPanel(); return; }
-        else if (type == "end") { fail(tr("Extension data stopped: %1").arg(frame.value("reason").toString())); m_subscriptions.remove(key); return; }
+        else if (type == "end") {
+            const QString reason = tr("Extension data stopped: %1").arg(frame.value("reason").toString());
+            if (sub.panel) invalidatePanel(reason);
+            else { m_subscriptions.remove(key); fail(reason); }
+            return;
+        }
         else return;
         if (QJsonDocument(QJsonObject{{"data", next}}).toJson(QJsonDocument::Compact).size() > 32780) { fail(tr("Extension live data exceeds 32 KiB.")); return; }
         sub.data = next;
@@ -633,8 +697,9 @@ void ExtensionHost::finishPending(const QString &id, const QJsonObject &message)
 {
     if (!m_pending.contains(id)) return;
     const auto i = m_pending.take(id);
-    if (i.epoch != m_epoch || !enabled(i.package) || m_clock.elapsed() > i.deadline || (i.surface == "panel" && i.panelGeneration != m_panelGeneration)) { touch(); return; }
-    if (message.value("t") == "done") applyEffects(i, message.value("effects").toArray(), true);
+    if (i.epoch != m_epoch || !enabled(i.package) || (i.surface == "panel" && i.panelGeneration != m_panelGeneration)) { touch(); return; }
+    if (message.value("t") == "done" && m_clock.elapsed() <= i.deadline) applyEffects(i, message.value("effects").toArray(), true);
+    else if (i.surface == "panel") invalidatePanel();
     else fail(tr("Extension action did not complete: %1").arg(message.value("reason").toString()));
     touch();
 }

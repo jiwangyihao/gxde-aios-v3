@@ -3,7 +3,8 @@
 
 Usage: /usr/bin/python3 -B tests/plugin_action/window.py --app ELF --runtime RUNTIME --artifacts DIRECTORY
 Optional --qt-prefix PREFIX supplies an installed Qt's lib/, plugins/ and qml/.
-No builds, fixtures, HTTP clients, product-state writes or inherited desktop are used.
+--stale exercises real disable/drop/recovery and committed pin with lost acknowledgement.
+No builds, replacement services, HTTP clients, direct panel calls or inherited desktop are used.
 """
 from contextlib import ExitStack
 import argparse
@@ -37,6 +38,9 @@ TITLE = '会话置顶'
 VIEW_PATH = '/dsh-go/v1/views/' + PACKAGE + '/' + PANEL
 INVOKE_PATH = '/dsh-go/v1/invoke'
 NAMESPACES = ('net', 'mnt', 'pid')
+UNKNOWN = '操作结果未知。请刷新面板核对；不会自动重发。'
+CONTRIBUTIONS_PATH = '/dsh-go/v1/contributions'
+FOCUSED = 1 << 12  # AT-SPI STATE_FOCUSED; read-only focus witness, never an accessibility action.
 ACTION_COUNTERS = ('originalActionCount', 'successfulActionResponses', 'pinTransitions')
 READY_KEYS = {'launchUrl', 'sessionId', 'sessionTitle', 'controlSessionId', 'controlTitle'}
 ROOT = Path('/work')
@@ -231,7 +235,214 @@ def physical_click(ui, node, area, xid):
                'name': node.name, 'rect': list(node.rect), 'point': list(point), 'count': 1, 'started': clock()}
     _run('xdotool', 'click', 1)
     receipt['finished'] = clock()
+    record_input(ui, receipt)
     return receipt
+
+
+def record_input(ui, receipt):
+    with (ui.artifacts / 'physical-inputs.jsonl').open('a', encoding='utf-8') as stream:
+        stream.write(json.dumps({'schemaVersion': 1, **receipt}, ensure_ascii=False) + '\n')
+
+
+def physical_key(ui, xid, key, purpose):
+    require(key in ('Tab', 'Return', 'Escape', 'space'), 'Only non-text physical test keys are permitted')
+    focused = _run('xdotool', 'getwindowfocus')
+    require(int(_run('xdotool', 'getwindowpid', focused)) == ui.main.pid,
+            'Keyboard focus must remain in the owned native process')
+    receipt = {'method': 'X11 XTEST via xdotool key', 'nativePid': ui.main.pid, 'xid': xid,
+               'focusedXid': focused, 'key': key, 'purpose': purpose, 'count': 1, 'started': clock()}
+    _run('xdotool', 'key', '--clearmodifiers', key)
+    receipt['finished'] = clock()
+    record_input(ui, receipt)
+    return receipt
+
+
+def keyboard_button(ui, xid, name):
+    area = window_area(xid)
+    for _ in range(32):
+        node = button(ui, name, area)
+        if node.states & FOCUSED:
+            record_input(ui, {'method': 'read-only AT-SPI focus after physical keyboard input',
+                              'nativePid': ui.main.pid, 'xid': xid, 'name': name, 'states': node.states,
+                              'rect': list(node.rect), 'observed': clock()})
+            return node
+        physical_key(ui, xid, 'Tab', 'focus ' + name)
+    raise AssertionError('Native control is not reachable by Tab: ' + name)
+
+
+def inert_panel(ui, xid, phase, message=None):
+    from PIL import ImageGrab
+    area = window_area(xid)
+    if message:
+        ui.find(message)
+    def inert():
+        return not any(node.name in ('置顶此会话', '取消置顶') and node.enabled
+                       for node in ui.nodes() if inside(node.rect, area))
+    ui.wait('old panel actions become inert: ' + phase, inert)
+    names = {TITLE, '当前会话未置顶', '当前会话已置顶', '置顶此会话', '取消置顶', 'Reload panel', UNKNOWN}
+    nodes = [node for node in ui.nodes() if node.name in names and inside(node.rect, area)]
+    if message:
+        require(any(node.name == message for node in nodes), 'Unknown-result diagnostic is not visible')
+        button(ui, 'Reload panel', area)
+    _run('xdotool', 'mousemove', area[0] + 8, area[1] + 8)
+    started = clock()
+    image = ImageGrab.grab(bbox=area, xdisplay=os.environ['DISPLAY'])
+    if message:
+        for node in (item for item in nodes if item.name == message):
+            x, y, width, height = node.rect
+            ink = image.crop((x - area[0], y - area[1], x + width - area[0], y + height - area[1]))
+            low, high = ink.convert('L').getextrema()
+            require(high - low >= 30, 'Unknown-result diagnostic did not paint visible ink')
+    path = ui.artifacts / (phase + '.png')
+    image.save(path)
+    receipt = {'schemaVersion': 1, 'phase': phase, 'started': started, 'finished': clock(),
+               'source': 'read-only native AT-SPI + original private X11 app pixels',
+               'nativePid': ui.main.pid, 'xid': xid, 'actionsInert': True,
+               'screenshot': path.name, 'screenshotSha256': digest(path),
+               'nodes': [{'name': node.name, 'rect': list(node.rect), 'enabled': node.enabled,
+                          'states': node.states} for node in nodes]}
+    write_json(ui.artifacts / (phase + '-visible.json'), receipt)
+    return receipt
+
+
+def quiet_panel(ui, wire, sequence, *, no_views=False):
+    started = clock()
+    deadline = time.monotonic() + 1.2
+    while time.monotonic() < deadline:
+        require(ui.main.poll() is None, 'Native actor exited during the no-replay observation')
+        requests = [row for row in records(wire) if row['phase'] == 'request' and row['sequence'] > sequence]
+        require(not any(row['path'] == INVOKE_PATH or (no_views and row['path'] == VIEW_PATH) for row in requests),
+                'An old action or unknown-result readback was sent without a new explicit input')
+        time.sleep(.05)
+    return {'started': started, 'finished': clock(), 'noInvoke': True, 'noPanelGet': no_views}
+
+
+def fresh_discovery(ui, xid, wire, sequence, result, phase):
+    # Use the existing native settings route and diagnostic label, not a product
+    # method call or another client. Scroll only within the owned settings dialog.
+    started = clock()
+    ui.open_desktop_route('桌面菜单', '扩展')
+    def settings_dialog():
+        dialogs = [node for node in ui.accessibility.nodes(ui.main.pid, role='dialog')
+                   if node.visible and node.name == '工作台设置']
+        require(len(dialogs) <= 1, 'Ambiguous native settings dialog')
+        return dialogs[0] if dialogs else None
+    x, y, width, height = ui.wait('actual native recovery settings', settings_dialog).rect
+    point = (x + width // 2, y + height // 2)
+    scroll = {'method': 'X11 XTEST via xdotool wheel', 'nativePid': ui.main.pid, 'xid': xid,
+              'purpose': 'reach native extension discovery', 'point': list(point), 'direction': 'up',
+              'count': 24, 'started': clock()}
+    _run('xdotool', 'mousemove', *point, 'click', '--repeat', 24, '--delay', 25, 4)
+    scroll['finished'] = clock()
+    record_input(ui, scroll)
+    refresh = physical_click(ui, button(ui, 'Refresh native extensions', window_area(xid)), window_area(xid), xid)
+    discovery = ui.wait('fresh actual native discovery: ' + phase, lambda: next(
+        (row for row in records(wire) if row['sequence'] > sequence and row['phase'] == 'response'
+         and row['path'] == CONTRIBUTIONS_PATH and row['at'] >= refresh['started']['at']
+         and row.get('workspaceContribution')), None))
+    contribution = discovery['workspaceContribution']
+    require(discovery['statusCode'] == 200 and discovery['authentication'] == 'authenticated'
+            and contribution['native'] and contribution['state'] == 'ok'
+            and any(panel['id'] == PANEL and panel.get('ready') for panel in contribution['contributes']['panels']),
+            'Recovery did not rediscover the real ready pin panel')
+    physical_key(ui, xid, 'Escape', 'close discovery settings')
+    ui.absent('社区扩展')
+    enablement = {}
+    enable_workspace(ui, enablement)
+    result['recoveries'][phase] = {'started': started, 'finished': clock(), 'refreshInput': refresh,
+                                  'discovery': discovery, 'localEnablement': enablement['enablement']}
+
+
+def exercise_stale(ui, xid, host, receipts, result):
+    wire, area = receipts / 'events.jsonl', window_area(xid)
+    result['visible']['opened'] = result['visible'].pop('before')
+    result['authority'], result['recoveries'], result['quiet'] = {}, {}, {}
+
+    def snapshot(phase, pinned=False):
+        value = checkpoint(host, receipts, phase)
+        pin_state(value, pinned)
+        result['authority'][phase] = value
+        return value
+
+    def open_fresh(phase, sequence):
+        clicked = physical_click(ui, button(ui, TITLE, area), area, xid)
+        response = ui.wait('new real unpinned panel: ' + phase, lambda: next(
+            (row for row in records(wire) if row['phase'] == 'response' and row['path'] == VIEW_PATH
+             and row['sequence'] > sequence and row['at'] >= clicked['started']['at']), None))
+        result['visible'][phase] = capture(ui, xid, response, phase, False)
+        return response
+
+    result['stage'] = 'keyboard-cancel-without-action'
+    opened = snapshot('opened')
+    keyboard_button(ui, xid, '置顶此会话')
+    result['cancelKey'] = physical_key(ui, xid, 'Escape', 'cancel focused pin without invoking')
+    ui.absent('Reload panel')
+    result['visible']['cancelled'] = inert_panel(ui, xid, 'cancelled')
+    result['quiet']['cancelled'] = quiet_panel(ui, wire, opened['sequence'], no_views=True)
+    cancelled = snapshot('cancelled')
+    open_fresh('cancel-reopened', cancelled['sequence'])
+
+    result['stage'] = 'official-owner-disable-while-open'
+    keyboard_button(ui, xid, '置顶此会话')
+    cursor = records(wire)[-1]['sequence']
+    disabled = snapshot('disable')
+    result['disabledDiscovery'] = ui.wait('real disabled Workspace discovery', lambda: next(
+        (row for row in records(wire) if row['sequence'] > cursor and row['phase'] == 'response'
+         and row['path'] == CONTRIBUTIONS_PATH and row['statusCode'] == 200
+         and (not row.get('workspaceContribution')
+              or not any(panel['id'] == PANEL and panel.get('ready')
+                         for panel in row['workspaceContribution']['contributes']['panels']))), None))
+    result['visible']['disabled'] = inert_panel(ui, xid, 'disabled')
+    result['quiet']['disabled'] = quiet_panel(ui, wire, disabled['sequence'])
+    snapshot('disabled-idle')
+    physical_key(ui, xid, 'Escape', 'close invalidated disabled panel')
+    ui.absent('Reload panel')
+    enabled = snapshot('enable')
+    fresh_discovery(ui, xid, wire, enabled['sequence'], result, 'after-disable')
+    reenabled = snapshot('reenabled-idle')
+    open_fresh('after-disable', reenabled['sequence'])
+
+    result['stage'] = 'real-connection-drop-while-open'
+    keyboard_button(ui, xid, '置顶此会话')
+    disconnected = snapshot('disconnect')
+    result['visible']['disconnected'] = inert_panel(ui, xid, 'disconnected')
+    result['quiet']['disconnected'] = quiet_panel(ui, wire, disconnected['sequence'])
+    snapshot('disconnected-idle')
+    physical_key(ui, xid, 'Escape', 'close invalidated disconnected panel')
+    ui.absent('Reload panel')
+    reconnected = snapshot('reconnect')
+    fresh_discovery(ui, xid, wire, reconnected['sequence'], result, 'same-host-reconnect')
+    recovered = snapshot('reconnected-idle')
+    open_fresh('before', recovered['sequence'])
+
+    result['stage'] = 'single-pin-real-commit-withheld-reply'
+    snapshot('arm-lost-reply')
+    before = snapshot('before')
+    result['actionClick'] = physical_click(ui, button(ui, '置顶此会话', area), area, xid)
+    write_json(ui.artifacts / 'click.json', result['actionClick'])
+    withheld = ui.wait('original response withheld after authoritative real pin', lambda: next(
+        (row for row in records(wire) if row['sequence'] > before['sequence'] and row['phase'] == 'withheld'
+         and row['path'] == INVOKE_PATH), None))
+    result['withheldResponse'] = withheld
+    snapshot('committed', True)
+    snapshot('drop-reply', True)
+    result['stage'] = 'unknown-result-requires-explicit-readback'
+    result['visible']['unknown'] = inert_panel(ui, xid, 'unknown', UNKNOWN)
+    result['quiet']['unknown'] = quiet_panel(ui, wire, withheld['sequence'], no_views=True)
+    snapshot('unknown-idle', True)
+    keyboard_button(ui, xid, 'Reload panel')
+    result['reloadKey'] = physical_key(ui, xid, 'space', 'explicit Reload panel after unknown result')
+    after = ui.wait('explicit fresh pinned readback, without replay', lambda: next(
+        (row for row in records(wire) if row['sequence'] > withheld['sequence']
+         and row['phase'] == 'response' and row['path'] == VIEW_PATH), None))
+    result['visible']['after'] = capture(ui, xid, after, 'after', True)
+    ui.absent(UNKNOWN)
+    snapshot('after', True)
+    keyboard_button(ui, xid, '取消置顶')
+    result['readbackCancelKey'] = physical_key(ui, xid, 'Escape', 'cancel focused unpin after readback')
+    ui.absent('Reload panel')
+    result['quiet']['readback-closed'] = quiet_panel(ui, wire, after['sequence'], no_views=True)
+    snapshot('readback-closed', True)
 
 
 def document_state(row, pinned):
@@ -318,8 +529,9 @@ def checkpoint(host, receipts, phase):
 
 def pin_state(snapshot, wanted):
     require(snapshot['selectedPinned'] is wanted and snapshot['controlPinned'] is False
-            and snapshot['pinnedSessionIds'] == (['selected'] if wanted else []),
-            'Authority pin state is not isolated to the selected session')
+            and snapshot['pinnedSessionIds'] == (['selected'] if wanted else [])
+            and snapshot['selectedArchived'] is False and snapshot['controlArchived'] is False,
+            'Authority pin/archive state is not isolated to the selected session')
 
 
 def verify_journal(artifacts, result):
@@ -374,12 +586,26 @@ def verify_journal(artifacts, result):
     require(result['visible']['before']['requestId'] == before_view['requestId']
             and result['visible']['after']['requestId'] == after_view['requestId'],
             'Visible evidence is not tied to the two actual native responses')
+    actor = native_actor(artifacts, result, requests, responses)
+    proof = {'schemaVersion': 1, 'authorityMethod': result['hostStartup']['authorityMethod'],
+             'originalActionCount': 1, 'successfulActionResponses': 1, 'pinTransitions': 1,
+             'panelGetCount': 2, 'physicalActionClicks': 1, 'manualReloads': 0,
+             'selectedPinned': True, 'controlPinned': False, 'nativeActor': actor,
+             'beforeView': before_view, 'invoke': invocation, 'refreshedView': after_view,
+             'callbackClaim': 'authenticated original scoped invocation + authoritative registry delta, not a direct callback probe'}
+    write_json(artifacts / 'proof.json', proof)
+    return proof
+
+
+def native_actor(artifacts, result, requests, responses):
     sockets = load(artifacts / 'native-sockets.json')
     require(sockets['finished'] and not sockets['errors'], 'Passive native socket capture failed')
     actor = []
     for request in requests:
         response = responses[request['requestId']]
         peer = normalized_ip(request['peerAddress'])
+        require(request['authentication'] == response['authentication'] == 'authenticated',
+                'Every observed plugin request must pass the actual Connection admission check')
         require(peer == normalized_ip(response['peerAddress']) and request['peerPort'] == response['peerPort'],
                 'Request and response changed peer identity')
         require(peer.is_loopback, 'Host received a non-private actor')
@@ -391,22 +617,130 @@ def verify_journal(artifacts, result):
         require(matched, 'No contemporaneous kernel-owned Qt socket for the real host request')
         actor.append({'requestId': request['requestId'], 'requestSequence': request['sequence'],
                       'responseSequence': response['sequence'], 'nativePid': sockets['pid'],
-                      'peerAddress': str(peer),
-                      'peerPort': request['peerPort'], 'socketInodes': sorted({sample['inode'] for sample in matched})})
-    proof = {'schemaVersion': 1, 'authorityMethod': result['hostStartup']['authorityMethod'],
-             'originalActionCount': 1, 'successfulActionResponses': 1, 'pinTransitions': 1,
-             'panelGetCount': 2, 'physicalActionClicks': 1, 'manualReloads': 0,
-             'selectedPinned': True, 'controlPinned': False, 'nativeActor': actor,
-             'beforeView': before_view, 'invoke': invocation, 'refreshedView': after_view,
-             'callbackClaim': 'authenticated original scoped invocation + authoritative registry delta, not a direct callback probe'}
+                      'peerAddress': str(peer), 'peerPort': request['peerPort'],
+                      'socketInodes': sorted({sample['inode'] for sample in matched})})
+    return actor
+
+
+def verify_stale_journal(artifacts, result):
+    rows = records(artifacts / 'host' / 'events.jsonl')
+    require(rows and all(row['schemaVersion'] == 1 for row in rows), 'Missing real host journal')
+    require(all(a['sequence'] < b['sequence'] for a, b in zip(rows, rows[1:])), 'Host journal is not ordered')
+    relevant = [row for row in rows if row['path'] in (VIEW_PATH, INVOKE_PATH, CONTRIBUTIONS_PATH)]
+    require(not any(row.get('captureError') or row.get('requestCaptureError') for row in relevant),
+            'Original authenticated request/response capture failed')
+    requests = [row for row in relevant if row['phase'] == 'request']
+    invokes = [row for row in requests if row['path'] == INVOKE_PATH]
+    withheld = [row for row in relevant if row['phase'] == 'withheld']
+    dropped = [row for row in relevant if row['phase'] == 'reply-dropped']
+    require(len(invokes) == len(withheld) == len(dropped) == 1,
+            'Expected one original pin, one withheld reply and one physical connection drop; no replay')
+    invocation = withheld[0]
+    require(invokes[0]['requestId'] == invocation['requestId'] == dropped[0]['requestId']
+            and invocation['method'] == 'POST' and invocation['statusCode'] == 200
+            and invocation['authentication'] == 'authenticated' and dropped[0]['transmittedBytes'] == 0,
+            'Lost acknowledgement is not tied to the one admitted real request with zero delivered bytes')
+    require(invocation['invoke'] == {'v': 1, 'pkg': PACKAGE, 'surface': 'panel', 'id': PANEL,
+                                    'action': 'pin-session', 'value': {}, 'scope': {'sessionId': 'selected'}}
+            and invocation['invokeScopeFieldCount'] == 1, 'Unexpected real scoped pin payload')
+    require(invocation['response']['v'] == 1
+            and invocation['response']['effects'] == [{'type': 'refresh', 'id': PANEL}]
+            and invocation['effectCount'] == 1 and invocation['omittedEffects'] == 0,
+            'The stock plugin did not author its real refresh response')
+    pin_state(invocation['authorityBefore'], False)
+    pin_state(invocation['authorityAfter'], True)
+    responses = {row['requestId']: row for row in relevant if row['phase'] in ('response', 'withheld', 'aborted')}
+    require(len(responses) == len(requests) and all(row['requestId'] in responses for row in requests),
+            'A plugin request lacks its original host completion')
+    interrupted = [row for row in relevant if row['phase'] == 'aborted']
+    disconnect, reconnect = result['authority']['disconnect'], result['authority']['reconnect']
+    require(all(row['method'] == 'GET' and disconnect['sequence'] < row['sequence'] <= reconnect['sequence']
+                for row in interrupted), 'A request aborted outside the explicit connection-drop boundary')
+    actor = native_actor(artifacts, result, requests, responses)
+    # Also correlate the later actual close, not merely the buffered response.
+    native_actor(artifacts, result, invokes, {dropped[0]['requestId']: dropped[0]})
+    sockets = load(artifacts / 'native-sockets.json')
+    peers = disconnect['fault']['sockets']
+    require(peers and disconnect['fault']['closedSockets'] == len(peers), 'Missing actual dropped socket identities')
+    for peer in peers:
+        address = normalized_ip(peer['peerAddress'])
+        require(address.is_loopback and peer['localPort'] == sockets['hostPort']
+                and any(sample['pid'] == result['desktop']['pid']
+                        and normalized_ip(sample['localAddress']) == address
+                        and sample['localPort'] == peer['peerPort']
+                        and sample['first']['at'] - 100 <= disconnect['at'] <= sample['last']['at'] + 100
+                        for sample in sockets['sockets']),
+                'Dropped connection is not a contemporaneous kernel-owned native socket')
+    after_commit = {'committed', 'drop-reply', 'unknown-idle', 'after', 'readback-closed'}
+    for phase, snapshot in result['authority'].items():
+        pinned = phase in after_commit
+        pin_state(snapshot, pinned)
+        require(snapshot['hostPid'] == result['hostStartup']['observerPid']
+                and snapshot['hostPort'] == result['hostStartup']['hostPort'], 'Recovery replaced the actual host')
+        for key in ('originalActionCount', 'pinTransitions', 'withheldActionResponses'):
+            require(snapshot['counters'][key] == int(pinned), 'Unexpected authoritative action count: ' + phase + '/' + key)
+        require(all(snapshot['counters'][key] == 0 for key in ('successfulActionResponses', 'controlPinTransitions',
+                    'modelRequests', 'userMessages')), 'Unexpected side effect or delivered acknowledgement')
+    require(result['authority']['readback-closed']['counters']['pendingPluginRequests'] == 0,
+            'A native plugin request remained unfinished after readback')
+    for phase, wanted in (('disable', False), ('enable', True)):
+        operation = result['authority'][phase]['ownerOperation']
+        require(operation['service'] == 'loader.update' and operation['settledBy'] == 'loader.await'
+                and operation['enabled'] is wanted and operation['before']['enabled'] is not wanted
+                and operation['after']['enabled'] is wanted, 'Disable/enable did not use the real official owner operation')
+    views = [row for row in requests if row['path'] == VIEW_PATH]
+    for request in views:
+        response = responses[request['requestId']]
+        if response['phase'] != 'aborted':
+            document_state(response, request['sequence'] > invokes[0]['sequence'])
+    before_visible, after_visible = result['visible']['before'], result['visible']['after']
+    before_view, after_view = responses[before_visible['requestId']], responses[after_visible['requestId']]
+    reload_input, click = result['reloadKey'], result['actionClick']
+    unknown_idle, committed = result['authority']['unknown-idle'], result['authority']['committed']
+    require(before_view['sequence'] <= result['authority']['before']['sequence'] < invokes[0]['sequence']
+            < invocation['sequence'] <= committed['sequence'] < dropped[0]['sequence'] <= unknown_idle['sequence']
+            < after_view['sequence'], 'Commit, lost reply, unknown UI and explicit readback are not ordered')
+    require(click['count'] == 1 and click['name'] == '置顶此会话'
+            and click['started']['at'] <= invokes[0]['at'] <= invocation['at'] <= committed['at']
+            <= dropped[0]['at'] <= result['visible']['unknown']['started']['at'] <= unknown_idle['at']
+            <= reload_input['started']['at'] <= after_view['at'] <= after_visible['started']['at'],
+            'Physical action and original host/screen receipts are not causally ordered')
+    post_action_views = [row for row in views if row['sequence'] > invokes[0]['sequence']]
+    require(len(post_action_views) == 1 and post_action_views[0]['at'] >= reload_input['started']['at'],
+            'Unknown result triggered an automatic GET or more than one readback')
+    require(all(result['visible'][phase]['actionsInert'] for phase in ('cancelled', 'disabled', 'disconnected', 'unknown')),
+            'An invalidated native action remained usable')
+    for phase, recovery in result['recoveries'].items():
+        view = result['visible']['after-disable' if phase == 'after-disable' else 'before']
+        require(recovery['discovery']['sequence'] < view['responseSequence'], 'Recovery used a view before fresh discovery')
+    inputs = records(artifacts / 'physical-inputs.jsonl')
+    require(any(row.get('key') == 'Tab' for row in inputs)
+            and any(row.get('purpose') == 'cancel focused pin without invoking' for row in inputs)
+            and any(row.get('purpose') == 'explicit Reload panel after unknown result' for row in inputs),
+            'Missing actual keyboard cancellation and reload inputs')
+    proof = {'schemaVersion': 1, 'scenario': 'stale', 'authorityMethod': result['hostStartup']['authorityMethod'],
+             'originalActionCount': 1, 'successfulActionResponses': 0, 'withheldActionResponses': 1,
+             'pinTransitions': 1, 'controlPinTransitions': 0, 'selectedPinned': True, 'controlPinned': False,
+             'physicalActionClicks': 1, 'manualReloads': 1, 'automaticReplays': 0, 'panelGetCount': len(views),
+             'sameHostPid': result['hostStartup']['observerPid'], 'nativeActor': actor,
+             'beforeView': before_view, 'withheldInvoke': invocation, 'droppedReply': dropped[0], 'readback': after_view,
+             'interruptedReads': interrupted, 'droppedConnections': peers,
+             'realUiEdges': ['Escape cancellation', 'Tab focus', 'while-open official disable',
+                             'while-open connection drop', 'same-host fresh discovery and reopen',
+                             'committed pin with lost reply', 'unknown diagnostic and inert action',
+                             'keyboard explicit reload without replay'],
+             'unitOnlyEdges': ['opaque viewToken mismatch', 'outcomeUnknown property',
+                               'stale delegate callback after close/disable/logout', 'actual host reload generation']}
     write_json(artifacts / 'proof.json', proof)
     return proof
 
 
 def exercise(args):
     result = {'schemaVersion': 1, 'status': 'failed', 'stage': 'isolation',
-              'scope': 'Real W3 Workspace session-pin through the W4 native renderer',
-              'claims': {'balanceDependency': False, 'manualReload': False, 'directProductStateInvocation': False,
+              'scope': 'Real installed Workspace session-pin through the native GxdeKit renderer',
+              'scenario': 'stale' if args.stale else 'acknowledged',
+              'claims': {'balanceDependency': False, 'manualReload': args.stale, 'directPanelInvocation': False,
+                         'officialOwnerLifecycleOperations': args.stale, 'privateTransportFaults': args.stale,
                          'naturalProductExit': False, 'personalDisplayAccess': False}}
     ready = {}
     receipts = args.artifacts / 'host'
@@ -501,18 +835,21 @@ def exercise(args):
                              and row['phase'] == 'response' and row['path'] == VIEW_PATH), None)
 
             before_view = ui.wait('actual unpinned host document', lambda: response_after(0))
-            result['visible'] = {'before': capture(ui, xid, before_view, 'before', False)}
-            before = checkpoint(host, receipts, 'before')
-            result['authority'] = {'before': before}
-            pin_state(before, False)
-            require(all(before['counters'][key] == 0 for key in ACTION_COUNTERS), 'Action occurred before the physical click')
-            result['stage'] = 'single-physical-pin-click'
-            result['actionClick'] = physical_click(ui, button(ui, '置顶此会话', area), area, xid)
-            write_json(args.artifacts / 'click.json', result['actionClick'])
-            result['stage'] = 'host-confirmed-automatic-refresh'
-            after_view = ui.wait('fresh real document after the action', lambda: response_after(before['sequence']))
-            result['visible']['after'] = capture(ui, xid, after_view, 'after', True)
-            result['authority']['after'] = checkpoint(host, receipts, 'after')
+            result['visible'] = {'before': capture(ui, xid, before_view, 'opened' if args.stale else 'before', False)}
+            if args.stale:
+                exercise_stale(ui, xid, host, receipts, result)
+            else:
+                before = checkpoint(host, receipts, 'before')
+                result['authority'] = {'before': before}
+                pin_state(before, False)
+                require(all(before['counters'][key] == 0 for key in ACTION_COUNTERS), 'Action occurred before the physical click')
+                result['stage'] = 'single-physical-pin-click'
+                result['actionClick'] = physical_click(ui, button(ui, '置顶此会话', area), area, xid)
+                write_json(args.artifacts / 'click.json', result['actionClick'])
+                result['stage'] = 'host-confirmed-automatic-refresh'
+                after_view = ui.wait('fresh real document after the action', lambda: response_after(before['sequence']))
+                result['visible']['after'] = capture(ui, xid, after_view, 'after', True)
+                result['authority']['after'] = checkpoint(host, receipts, 'after')
             require(host.poll() is None and ui.main.poll() is None, 'Host or native actor exited before collection completed')
             result['stage'] = 'clean-stock-host-shutdown'
         require(result['cleanup']['host']['returncode'] == 0
@@ -530,7 +867,7 @@ def exercise(args):
         require(result['cleanup']['desktop']['logReaderFinished'] and not result['cleanup']['desktop']['logCaptureErrors'],
                 'Native diagnostic capture failed')
         result['stage'] = 'passive-cross-process-proof'
-        result['proof'] = verify_journal(args.artifacts, result)
+        result['proof'] = verify_stale_journal(args.artifacts, result) if args.stale else verify_journal(args.artifacts, result)
         result.update(status='passed', stage='complete')
     except Exception as error:
         result['failure'] = {'stage': result['stage'], 'type': type(error).__name__,
@@ -554,7 +891,8 @@ def prepare(args):
     Path('/tmp/.X11-unix').mkdir(mode=0o1777)
     Path('/tmp/.X11-unix').chmod(0o1777)
     os.execv('/usr/bin/dbus-run-session', ['dbus-run-session', '--', '/usr/bin/python3', '-B', __file__,
-             '--app', str(args.app), '--runtime', str(args.runtime), '--artifacts', str(args.artifacts), '--worker'])
+             '--app', str(args.app), '--runtime', str(args.runtime), '--artifacts', str(args.artifacts), '--worker',
+             *(['--stale'] if args.stale else [])])
 
 
 def launch(args):
@@ -622,7 +960,8 @@ def launch(args):
         for key, value in env.items():
             command += ['--setenv', key, value]
         command += ['--', '/usr/bin/python3', '-B', '/tests/plugin_action/window.py',
-                    '--app', '/app/gxde-aios-desktop', '--runtime', '/runtime', '--artifacts', '/artifacts', '--prepare']
+                    '--app', '/app/gxde-aios-desktop', '--runtime', '/runtime', '--artifacts', '/artifacts', '--prepare',
+                    *(['--stale'] if args.stale else [])]
         timed_out = False
         print('Plugin action evidence:', args.artifacts, flush=True)
         with (args.artifacts / 'launcher.log').open('wb') as log:
@@ -655,7 +994,8 @@ def launch(args):
         write_json(result_file, result)
         print(json.dumps(result['launcherFailure']), file=sys.stderr)
         return 1
-    print('PASS: one physical native pin click, real authority transition, automatic refreshed document, clean host shutdown')
+    print('PASS: stale native actions inert; one committed pin, lost reply, explicit readback without replay'
+          if args.stale else 'PASS: one physical native pin click, real authority transition, automatic refreshed document, clean host shutdown')
     return 0
 
 
@@ -664,6 +1004,7 @@ def main():
     for key in ('app', 'runtime', 'artifacts'):
         parser.add_argument('--' + key, type=Path, required=True)
     parser.add_argument('--qt-prefix', type=Path, help='Installed Qt prefix, if the ELF needs a non-system Qt')
+    parser.add_argument('--stale', action='store_true', help='Real disable/drop/recovery and committed action with lost acknowledgement')
     parser.add_argument('--prepare', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--worker', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
