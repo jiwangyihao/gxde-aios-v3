@@ -12,12 +12,23 @@ GX.Card {
     property bool selected: false
     readonly property bool canPreview: !entry.inspectOnly && (entry.kind === "image" || entry.kind === "text"
         || entry.kind === "link" || entry.mime.indexOf("text/") === 0 || entry.mime === "application/json")
-    readonly property string typeName: ({ text: "文本", link: "链接", file: "文件", folder: "文件夹", image: "图片" })[entry.kind] || "文件"
+    readonly property string typeName: {
+        switch (entry.kind) {
+        case "text": return qsTr("文本")
+        case "link": return qsTr("链接")
+        case "folder": return qsTr("文件夹")
+        case "image": return qsTr("图片")
+        default: return qsTr("文件")
+        }
+    }
     readonly property string typeGlyph: ({ text: "text", link: "link", folder: "folder", image: "image" })[entry.kind] || "file"
     readonly property string storageDescription: !entry.available ? entry.availabilityError
-        : entry.owned ? (entry.storageState === "saved-original-source-missing" ? "源路径失效 · 已保存原件" : "已保存原件")
-        : entry.kind === "text" || entry.kind === "link" ? "完整原文 · 仅本地" : "源文件引用"
-    readonly property string subtitle: typeName + " · " + (entry.available && (entry.kind === "text" || entry.kind === "link")
+        : entry.owned ? (entry.storageState === "saved-original-source-missing" ? qsTr("源路径失效 · 已保存原件") : qsTr("已保存原件"))
+        : entry.kind === "text" || entry.kind === "link" ? qsTr("已暂存原文") : qsTr("链接到原文件")
+    function formatSubtitle(detail: string): string {
+        return qsTr("%1 · %2").arg(typeName).arg(detail)
+    }
+    readonly property string subtitle: formatSubtitle(entry.available && (entry.kind === "text" || entry.kind === "link")
         ? entry.text.slice(0, 120).replace(/\s+/g, " ") : storageDescription)
     readonly property bool keyboardFocus: check.visualFocus || preview.visualFocus || pin.visualFocus || more.visualFocus
     signal activated()
@@ -168,7 +179,7 @@ GX.Card {
                     HoverHandler { id: detailsHover }
                     GX.ToolTip {
                         visible: detailsHover.hovered
-                        text: tile.typeName + " · " + tile.storageDescription
+                        text: tile.formatSubtitle(tile.storageDescription)
                         delay: 500
                     }
                 }
