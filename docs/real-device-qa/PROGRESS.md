@@ -24,7 +24,26 @@
 
 **换装代码已在公开 main，整体风格仍待原机签收。** [聊天主壳](https://github.com/jiwangyihao/gxde-aios-v3/commit/97409027f1f376d269706b81ea15568cfa608ac8)、[Portal](https://github.com/jiwangyihao/gxde-aios-v3/commit/7191ae2cd71f83f91dfb32a9750c80c909bc6371)和[加入新待办的联合件](https://github.com/jiwangyihao/gxde-aios-v3/commit/99f6463db0933cbbc1cc4e6caa355ab8c4b59489)已依次合入。研发机 Openbox 下，主壳两组浅色场景的标题栏与客户区明暗仍不一致，合成材质未证实。联合件 `605e7439` 的待办在 168 DPI、175% 缩放下，浅色和深色均无系统窗框；输入草稿不写入，明确按回车才新增一条。宿主退出后不能提交，同一窗口仍可编辑草稿。这些结果不关闭原机风格单或 Portal 006。
 
-**原机进度：** 在 GXDE/KWin X11（2560 × 1600、168 DPI）上，已用原机 Qt 6.10.1 独立构建并打开含新主壳和 Portal 的 `c4b3df70459a`。首屏是 32 位原生表面，系统标题栏高 40 像素；这不是模糊生效或框色匹配的证明。此次未启动宿主或模型，也不是新待办联合件的同机实拍。下方保留旧候选的实拍和失败结论，不作为新版效果图。
+### c4b3 主聊天窗原机复验：材质透色，深色标题栏仍是浅色
+
+在同一台 GXDE/KWin X11 原机（2560 × 1600、168 DPI、175% 缩放）上，用 Qt 6.10.1 独立构建并运行 `c4b3df70459a`；主壳与 Portal 的产品源码对应[公开合并 `7191ae2`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7191ae2cd71f83f91dfb32a9750c80c909bc6371)。这是未连接宿主的聊天窗口；没有启动宿主或模型，不是整包部署验收，也不是新待办联合件的实拍。
+
+**材质：开启时能透出底景，关闭后测试区域不再透色。** 将窗口后的合成底景从蓝色换成红色，浅色与深色模式下，侧栏采样区都随底景变化，正文采样区也变，但幅度较小。关闭材质后，同样两个区域在红、蓝底景下逐像素相同。这验证了透色与不透明回退，没有测量模糊强度。
+
+[![同一聊天窗口在浅色和深色模式下的材质开关对照，四块均为原像素局部](images/p1-c4b3-compare-current-material-on-off.png)](images/p1-c4b3-compare-current-material-on-off.png)
+
+**系统标题栏：本机没有随应用切成深色。** 主窗口的系统标题栏高 40 个物理像素，浅色、深色、跟随系统三个状态均保持系统浅色；参考窗的固定采样区也未变。应用提示此环境不支持单窗配色，KWin 未声明 `_DEEPIN_CHAMELEON`。选回“跟随系统”后，客户区恢复当前系统的浅色；没有切换系统主题，不能据此签收动态跟随。
+
+[![同一原机上方的系统标题栏：显式浅色、显式深色、跟随当前浅色系统](images/p1-c4b3-compare-current-native-frames.png)](images/p1-c4b3-compare-current-native-frames.png)
+
+| 应用状态 | 整窗原图（链接附 UTC 采图时刻） |
+| --- | --- |
+| 浅色 | [材质开／蓝底](images/p1-c4b3-c4-light-material-on-blue.png "2026-12-04T05:35:13.712090+00:00 UTC") · [材质开／红底](images/p1-c4b3-c4-light-material-on-red.png "2026-12-04T05:36:49.083198+00:00 UTC") · [材质关／蓝底](images/p1-c4b3-c4-light-material-off-blue.png "2026-12-04T05:37:57.105129+00:00 UTC") |
+| 深色 | [材质开／蓝底](images/p1-c4b3-c4-dark-material-on-blue.png "2026-12-04T05:38:59.209808+00:00 UTC") · [材质开／红底](images/p1-c4b3-c4-dark-material-on-red.png "2026-12-04T05:39:00.198137+00:00 UTC") · [材质关／蓝底](images/p1-c4b3-c4-dark-material-off-blue.png "2026-12-04T05:39:48.086180+00:00 UTC") · [外观设置提示](images/p1-c4b3-c4-dark-appearance-material-on.png "2026-12-04T05:37:58.474663+00:00 UTC") |
+| 跟随系统 | [当前系统浅色／材质开](images/p1-c4b3-c4-follow-system-material-on-blue.png "2026-12-04T05:39:49.931246+00:00 UTC") |
+| 独立参考窗（不是产品） | [蓝底](images/p1-c4b3-c4-light-material-on-blue-control.png) · [红底](images/p1-c4b3-c4-light-material-on-red-control.png) |
+
+**仍未签收：** 前台窗口归属变化后，保护检查在第一次关闭输入之前停止了操作，关闭／重开未执行。原版程序已就绪，但还没有原版主聊天窗的同状态实拍；下方历史待办对照不替代它。完整 6A 仍开放。
 
 ### 原版与旧候选的待办：同机实拍
 
