@@ -115,9 +115,16 @@ TestCase {
             property string connectionState: "connected"
             property string error: ""
             property var account: ({})
+            property var orderMoves: []
             signal operationFailed(string sessionId, string message)
             signal sessionCreated(string requestId, var session)
             signal sessionCreateFailed(string requestId, string reason)
+            signal sessionOrderFailed(string sessionId, string reason)
+            function moveSessionBefore(workspaceId, sessionId, beforeSessionId, observedOrder, observedEpoch, expectedOrderRevision) {
+                orderMoves = orderMoves.concat([{workspaceId: workspaceId, sessionId: sessionId,
+                                                beforeSessionId: beforeSessionId, observedOrder: Array.from(observedOrder),
+                                                observedEpoch: observedEpoch, expectedOrderRevision: expectedOrderRevision}])
+            }
             signal modelAboutToBeReset()
             signal sessionRemoved(string sessionId)
             signal sessionInventoryReady(int epoch)
@@ -156,10 +163,12 @@ TestCase {
     function makeSession(id) {
         return createTemporaryObject(sessionFactory, testCase, {sessionId: id})
     }
-    function addSession(engine, session, group, archived) {
+    function addSession(engine, session, group, archived, manualRank) {
         engine.sessions.append({sessionId: session.sessionId, title: session.title,
                                 workspaceId: group || "", cwd: session.cwd, running: false,
-                                unread: false, status: "idle", session: session, archived: !!archived})
+                                unread: false, status: "idle", session: session, archived: !!archived,
+                                manualRank: manualRank === undefined ? engine.sessions.count : manualRank,
+                                orderMovable: !!group && !archived})
     }
     function row(id, text) {
         return {messageId: id, kind: "assistant", text: text, thinking: "", toolName: "",
@@ -615,8 +624,8 @@ TestCase {
 
     function test_navigationFiltersGroupsAndKeepsSelectionByIdentity() {
         const engine = createTemporaryObject(engineFactory, testCase)
-        engine.workspaces = [{workspaceId: "code", title: "代码", path: "/work/code"},
-                             {workspaceId: "notes", title: "笔记", path: "/work/notes"}]
+        engine.workspaces = [{workspaceId: "code", title: "代码", path: "/work/code", sessionIds: ["A", "C"], orderRevision: "code-first"},
+                             {workspaceId: "notes", title: "笔记", path: "/work/notes", sessionIds: ["B"], orderRevision: "notes-first"}]
         const a = makeSession("A")
         const b = makeSession("B")
         const c = makeSession("C")
@@ -642,6 +651,206 @@ TestCase {
         tryCompare(list, "count", 1)
         nav.toggleSelection("A")
         compare(nav.selectedIds, ["B"])
+    }
+
+    function orderFixture() {
+        const engine = createTemporaryObject(engineFactory, testCase)
+        engine.workspaces = [{workspaceId: "w", title: "工作区", sessionIds: ["A", "B", "C", "D"]},
+                             {workspaceId: "z", title: "另一个工作区", sessionIds: ["X"], orderRevision: "foreign:first"}]
+        const sessions = {}
+        for (const id of ["D", "B", "A", "C", "X"]) {
+            sessions[id] = makeSession(id)
+            sessions[id].workspaceId = id === "X" ? "z" : "w"
+            addSession(engine, sessions[id], sessions[id].workspaceId, false, id === "X" ? 0 : ["A", "B", "C", "D"].indexOf(id))
+        }
+        engine.selectSession("B")
+        const nav = createView(navigationFactory, {engine: engine, extensions: noExtensions})
+        verify(nav)
+        const list = findChild(nav, "sessionList")
+        const fixture = {engine: engine, nav: nav, list: list, sessions: sessions}
+        tryVerify(() => orderIds(fixture).join(",") === "A,B,C,D,X")
+        return fixture
+    }
+    function orderIds(fixture) {
+        const ids = []
+        for (let i = 0; i < fixture.list.count; ++i) {
+            const item = fixture.list.itemAtIndex(i)
+            ids.push(item ? item.sessionId : "")
+        }
+        return ids
+    }
+    function orderItem(fixture, id) {
+        let item = null
+        tryVerify(() => {
+            for (let i = 0; i < fixture.list.count; ++i) {
+                const candidate = fixture.list.itemAtIndex(i)
+                if (candidate && candidate.sessionId === id) {
+                    item = candidate
+                    return true
+                }
+            }
+            return false
+        })
+        return item
+    }
+    function orderModelIndex(fixture, id) {
+        for (let i = 0; i < fixture.engine.sessions.count; ++i)
+            if (fixture.engine.sessions.get(i).sessionId === id) return i
+        fail("Missing source row " + id)
+        return -1
+    }
+    function pressOrderGrip(fixture, id) {
+        const grip = findChild(orderItem(fixture, id), "sessionOrderGrip-" + id)
+        verify(grip && grip.enabled)
+        const point = grip.mapToItem(fixture.list, grip.width / 2, grip.height / 2)
+        mousePress(fixture.list, point.x, point.y, Qt.LeftButton)
+    }
+    function orderPoint(fixture, id, fraction) {
+        const item = orderItem(fixture, id)
+        return item.mapToItem(fixture.list, item.width / 2, item.height * fraction)
+    }
+    function releaseOrder(fixture, point) {
+        mouseMove(fixture.list, point.x, point.y, 20)
+        mouseRelease(fixture.list, point.x, point.y, Qt.LeftButton)
+    }
+    function replaceOrder(fixture, ids, revision) {
+        fixture.engine.workspaces = [{workspaceId: "w", title: "工作区", sessionIds: ids, orderRevision: revision},
+                                     {workspaceId: "z", title: "另一个工作区", sessionIds: ["X"], orderRevision: "foreign:first"}]
+        // A follow refresh can destroy every delegate while the button is held.
+        fixture.engine.sessions.clear()
+        for (let i = ids.length - 1; i >= 0; --i)
+            addSession(fixture.engine, fixture.sessions[ids[i]], "w", false, i)
+        addSession(fixture.engine, fixture.sessions.X, "z", false, 0)
+        tryVerify(() => orderIds(fixture).join(",") === ids.concat(["X"]).join(","))
+    }
+    function test_navigationGripPreservesClicksAndWaitsForAuthoritativeOrder() {
+        const f = orderFixture()
+        const a = orderItem(f, "A")
+        mouseClick(a, a.width / 2, a.height / 2)
+        compare(f.engine.selectedSessionId, "A")
+        const grip = findChild(orderItem(f, "D"), "sessionOrderGrip-D")
+        mouseClick(grip)
+        compare(f.engine.selectedSessionId, "A")
+        compare(f.engine.orderMoves, [])
+        pressOrderGrip(f, "D")
+        releaseOrder(f, orderPoint(f, "B", 0.25))
+        compare(f.engine.orderMoves, [{workspaceId: "w", sessionId: "D", beforeSessionId: "B", observedOrder: ["A", "B", "C", "D"], observedEpoch: 1, expectedOrderRevision: ""}])
+        compare(f.engine.selectedSessionId, "A")
+        compare(orderIds(f), ["A", "B", "C", "D", "X"])
+        replaceOrder(f, ["A", "D", "B", "C"], "opaque:accepted")
+        compare(orderIds(f), ["A", "D", "B", "C", "X"])
+    }
+    function test_navigationGripKeepsObservedOrderAcrossDelegateReplacement() {
+        const f = orderFixture()
+        pressOrderGrip(f, "D")
+        const before = orderPoint(f, "B", 0.25)
+        mouseMove(f.list, before.x, before.y, 20)
+        replaceOrder(f, ["D", "A", "B", "C"], "opaque:newer")
+        releaseOrder(f, orderPoint(f, "C", 0.25))
+        compare(f.engine.orderMoves, [{workspaceId: "w", sessionId: "D", beforeSessionId: "C", observedOrder: ["A", "B", "C", "D"], observedEpoch: 1, expectedOrderRevision: ""}])
+        compare(f.engine.selectedSessionId, "B")
+        f.engine.sessionOrderFailed("D", "workspace/order-conflict: source D")
+        const error = findChild(f.nav, "sessionOrderError")
+        tryVerify(() => error.visible && error.text.indexOf("workspace/order-conflict") >= 0)
+        verify(error.text.indexOf("会话 D") >= 0)
+        verify(error.text.indexOf("重新拖动") >= 0)
+        compare(orderIds(f), ["D", "A", "B", "C", "X"])
+    }
+    function test_navigationGripIgnoresOutOfScopeFailures_data() {
+        return ["workspace", "returned-workspace", "unsubmitted-source", "new-epoch"].map(value => ({tag: value}))
+    }
+    function test_navigationGripIgnoresOutOfScopeFailures(data) {
+        const f = orderFixture()
+        f.engine.selectedWorkspaceId = "w"
+        tryCompare(f.list, "count", 4)
+        pressOrderGrip(f, "D")
+        releaseOrder(f, orderPoint(f, "B", 0.25))
+        compare(f.engine.orderMoves, [{workspaceId: "w", sessionId: "D", beforeSessionId: "B", observedOrder: ["A", "B", "C", "D"], observedEpoch: 1, expectedOrderRevision: ""}])
+        if (data.tag === "workspace" || data.tag === "returned-workspace") {
+            f.engine.selectedWorkspaceId = "z"
+            tryCompare(f.list, "count", 1)
+            if (data.tag === "returned-workspace") {
+                f.engine.selectedWorkspaceId = "w"
+                tryCompare(f.list, "count", 4)
+            }
+        }
+        if (data.tag === "new-epoch") ++f.engine.connectionEpoch
+        const source = data.tag === "unsubmitted-source" ? "A" : "D"
+        f.engine.sessionOrderFailed(source, "workspace/order-conflict: source " + source)
+        const error = findChild(f.nav, "sessionOrderError")
+        verify(!error.visible)
+        compare(error.text, "")
+    }
+    function test_navigationEscapeCancelsHeldMove() {
+        const f = orderFixture()
+        pressOrderGrip(f, "D")
+        const dest = orderPoint(f, "B", 0.25)
+        mouseMove(f.list, dest.x, dest.y, 20)
+        tryCompare(f.nav, "orderDragging", true)
+        keyClick(Qt.Key_Escape)
+        tryCompare(f.nav, "orderDragging", false)
+        mouseRelease(f.list, dest.x, dest.y, Qt.LeftButton)
+        compare(f.engine.orderMoves, [])
+        compare(f.engine.selectedSessionId, "B")
+        compare(orderIds(f), ["A", "B", "C", "D", "X"])
+    }
+    function test_navigationGripAppendsOnlyWithinItsWorkspace_data() {
+        return [{tag: "last-row"}, {tag: "blank"}]
+    }
+    function test_navigationGripAppendsOnlyWithinItsWorkspace(data) {
+        const f = orderFixture()
+        pressOrderGrip(f, "A")
+        let point = orderPoint(f, "D", 0.75)
+        if (data.tag === "blank") {
+            const blank = findChild(f.nav, "sessionListBlank")
+            verify(blank.visible && blank.height > 12)
+            point = blank.mapToItem(f.list, blank.width / 2, blank.height / 2)
+        }
+        releaseOrder(f, point)
+        compare(f.engine.orderMoves, [{workspaceId: "w", sessionId: "A", beforeSessionId: "", observedOrder: ["A", "B", "C", "D"], observedEpoch: 1, expectedOrderRevision: ""}])
+        compare(orderIds(f), ["A", "B", "C", "D", "X"])
+    }
+    function test_navigationGripRejectsChangedOrForeignTargets_data() {
+        return ["foreign", "header", "search", "workspace", "archived-source", "archived-target",
+                "removed-source", "epoch", "disconnect", "multiselect"].map(value => ({tag: value}))
+    }
+    function test_navigationGripRejectsChangedOrForeignTargets(data) {
+        const f = orderFixture()
+        if (data.tag === "archived-target") f.nav.showArchived = true
+        pressOrderGrip(f, "D")
+        const before = orderPoint(f, "B", 0.25)
+        mouseMove(f.list, before.x, before.y, 20)
+        let targetId = "A"
+        if (data.tag === "foreign" || data.tag === "workspace") targetId = "X"
+        if (data.tag === "search") {
+            findChild(f.nav, "sessionSearch").text = "A"
+            tryCompare(f.list, "count", 1)
+        }
+        if (data.tag === "workspace") {
+            f.engine.selectedWorkspaceId = "z"
+            tryCompare(f.list, "count", 1)
+        }
+        if (data.tag === "archived-source" || data.tag === "archived-target") {
+            const at = orderModelIndex(f, data.tag === "archived-source" ? "D" : "A")
+            f.engine.sessions.setProperty(at, "archived", true)
+            f.engine.sessions.setProperty(at, "orderMovable", false)
+            if (data.tag === "archived-source") tryCompare(f.list, "count", 4)
+        }
+        if (data.tag === "removed-source") {
+            f.engine.sessions.remove(orderModelIndex(f, "D"))
+            tryCompare(f.list, "count", 4)
+        }
+        if (data.tag === "epoch") ++f.engine.connectionEpoch
+        if (data.tag === "disconnect") f.engine.connected = false
+        if (data.tag === "multiselect") f.nav.multiSelect = true
+        let point = orderPoint(f, targetId, 0.25)
+        if (data.tag === "header") {
+            const first = orderItem(f, "A")
+            point = first.mapToItem(f.list, first.width / 2, -6)
+        }
+        releaseOrder(f, point)
+        compare(f.engine.orderMoves, [])
+        compare(f.engine.selectedSessionId, "B")
     }
 
     function test_questionTypesRequireAnswersAndNeverSubmitStaleCards() {

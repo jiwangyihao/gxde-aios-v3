@@ -150,6 +150,8 @@ private:
     ChatEngine *m_engine;
     const QString m_id;
     QString m_workspace, m_cwd, m_error, m_mode = QStringLiteral("queue");
+    int m_manualRank = -1;
+    bool m_orderMovable = false;
     ChatMessageModel m_messages;
     QJsonObject m_projections;
     QHash<QString, int> m_projectionSeq;

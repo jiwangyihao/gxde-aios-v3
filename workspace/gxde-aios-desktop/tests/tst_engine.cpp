@@ -106,6 +106,22 @@ QJsonObject imageEcho(const QString &id, const QString &requestId)
     return message;
 }
 
+QJsonObject orderedWorkspace(const QString &id, const QJsonArray &sessionIds,
+                             const QJsonValue &revision = QJsonValue(QJsonValue::Undefined))
+{
+    QJsonObject workspace{{"workspaceId", id}, {"sessionIds", sessionIds}};
+    if (!revision.isUndefined()) workspace.insert("orderRevision", revision);
+    return workspace;
+}
+QVariant sessionRole(const ChatEngine &engine, const QString &id, int role)
+{
+    for (int row = 0; row < engine.rowCount(); ++row) {
+        const auto index = engine.index(row);
+        if (engine.data(index, ChatEngine::SessionIdRole).toString() == id) return engine.data(index, role);
+    }
+    return {};
+}
+
 // An actual loopback HTTP server and WebSocket upgrade, not an injected parser
 // or a transport subclass. Shapes are from dsh_client's captured rc.2 fixtures
 // and the public dsh-api-session-controller/user-questions rc.1 declarations.
@@ -129,11 +145,15 @@ public:
     QList<QPointer<QWebSocket>> sockets;
     QMap<QString, QJsonObject> snapshots{{QStringLiteral("a"), snapshot(QStringLiteral("a"))},
                                       {QStringLiteral("b"), snapshot(QStringLiteral("b"))}};
+    QJsonObject workspaceState{{"items", QJsonArray{
+        QJsonObject{{"workspaceId", "wa"}, {"title", "Work A"}, {"path", "/host/a"}, {"sessionIds", QJsonArray{"a"}}},
+        QJsonObject{{"workspaceId", "wb"}, {"title", "Work B"}, {"path", "/host/b"}, {"sessionIds", QJsonArray{"b"}}}}},
+        {"archivedSessionIds", QJsonArray{}}};
     QJsonArray pendingEvents;
     QHash<QString, QList<Pending>> held;
     QSet<QString> hold;
     std::function<QJsonValue(const QString &, const QJsonObject &)> handler;
-    bool autoReady = true, autoSnapshot = true, rejectUpload = false;
+    bool autoReady = true, autoSnapshot = true, autoWorkspace = true, rejectUpload = false;
     bool deletionSupported = false;
     int connections = 0;
     QString clientId;
@@ -169,11 +189,8 @@ public:
                     const auto address = request.value("address").toObject();
                     if (address.value("kind") != QStringLiteral("session") || !request.value("assistantStream").toBool()) protocolFailure = QStringLiteral("bad follow address");
                     item(id, snapshots.value(address.value("sessionId").toString()), socket);
-                } else if (endpoint == "workspace/follow") {
-                    item(id, {{"type", "baseline"}, {"value", QJsonObject{{"items", QJsonArray{
-                        QJsonObject{{"workspaceId", "wa"}, {"title", "Work A"}, {"path", "/host/a"}, {"sessionIds", QJsonArray{"a"}}},
-                        QJsonObject{{"workspaceId", "wb"}, {"title", "Work B"}, {"path", "/host/b"}, {"sessionIds", QJsonArray{"b"}}}}},
-                        {"archivedSessionIds", QJsonArray{}}}}}, socket);
+                } else if (endpoint == "workspace/follow" && autoWorkspace) {
+                    item(id, {{"type", "baseline"}, {"value", workspaceState}}, socket);
                 } else if (endpoint == "session/control") {
                     item(id, {{"type", "baseline"}, {"value", QJsonObject{{"projections", QJsonObject{}}}}}, socket);
                 } else if (endpoint == "userQuestions/attachWait") item(id, {{"remainingMs", 10000}}, socket);
@@ -375,6 +392,18 @@ private slots:
     void interleavedSessionsAndDurableReplacement();
     void handshakeAndStreamErrors();
     void reconnectDoesNotReplayAndRetiresReplies();
+    void workspaceOrderFeedProjectsNativeRanks();
+    void workspaceOrderRejectsUnavailable_data();
+    void workspaceOrderRejectsUnavailable();
+    void workspaceOrderRejectsChangedCapture();
+    void workspaceOrderSuppressesNoOps();
+    void workspaceOrderWritesWaitForFeed();
+    void workspaceOrderAdvertisedRevisionOnly();
+    void workspaceOrderFailureIsScopedAndNotRetried_data();
+    void workspaceOrderFailureIsScopedAndNotRetried();
+    void workspaceOrderScopeChangeRetiresPending_data();
+    void workspaceOrderScopeChangeRetiresPending();
+    void workspaceOrderIgnoresWorkspaceRpcReceipts();
     void cancelAcknowledgementSerializesSubmissions_data();
     void cancelAcknowledgementSerializesSubmissions();
     void cancelFailureAllowsRetry_data();
@@ -553,6 +582,388 @@ void EngineTest::reconnectDoesNotReplayAndRetiresReplies()
     QTRY_COMPARE_WITH_TIMEOUT(card(session, "approval-1").value("state").toString(), QStringLiteral("resolved"), 1000);
     host.release("$events/result", QJsonObject{});
     QVERIFY(!session->respondApproval("approval-1", "allow"));
+}
+
+void EngineTest::workspaceOrderFeedProjectsNativeRanks()
+{
+    HostPeer host;
+    QVERIFY(host.start());
+    for (const auto &id : {"c", "d", "unaccounted"}) host.snapshots.insert(id, snapshot(id));
+    host.workspaceState = {{"items", QJsonArray{orderedWorkspace("wa", {"c", "a", "b"}),
+        orderedWorkspace("wb", {"d"})}}, {"archivedSessionIds", QJsonArray{}}};
+    host.hold.insert("session/list");
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_COMPARE_WITH_TIMEOUT(engine.workspaces().size(), 2, 1000);
+    QCOMPARE(engine.rowCount(), 0);
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("session/list"), 1, 1000);
+    host.release("session/list", QJsonObject{{"items", QJsonArray{
+        QJsonObject{{"sessionId", "a"}}, QJsonObject{{"sessionId", "b"}}, QJsonObject{{"sessionId", "c"}},
+        QJsonObject{{"sessionId", "d"}}, QJsonObject{{"sessionId", "unaccounted"}}}}});
+    QTRY_COMPARE_WITH_TIMEOUT(engine.rowCount(), 5, 1000);
+    QCOMPARE(sessionRole(engine, "c", ChatEngine::ManualRankRole).toInt(), 0);
+    QCOMPARE(sessionRole(engine, "a", ChatEngine::ManualRankRole).toInt(), 1);
+    QCOMPARE(sessionRole(engine, "b", ChatEngine::ManualRankRole).toInt(), 2);
+    QCOMPARE(sessionRole(engine, "d", ChatEngine::ManualRankRole).toInt(), 0);
+    QCOMPARE(sessionRole(engine, "unaccounted", ChatEngine::ManualRankRole).toInt(), -1);
+    QVERIFY(!sessionRole(engine, "unaccounted", ChatEngine::OrderMovableRole).toBool());
+    QVERIFY(sessionRole(engine, "a", ChatEngine::OrderMovableRole).toBool());
+    QVERIFY(!engine.workspaces().first().toMap().contains("orderRevision"));
+    engine.selectSession("b");
+    QSignalSpy rowsChanged(&engine, &QAbstractItemModel::dataChanged);
+    host.item(host.stream("workspace/follow"), {{"type", "upsert"},
+        {"workspace", orderedWorkspace("wa", {"b", "c", "a"})}});
+    QTRY_COMPARE_WITH_TIMEOUT(sessionRole(engine, "a", ChatEngine::ManualRankRole).toInt(), 2, 1000);
+    QCOMPARE(sessionRole(engine, "b", ChatEngine::ManualRankRole).toInt(), 0);
+    QCOMPARE(engine.selectedSessionId(), QStringLiteral("b"));
+    QVERIFY(!rowsChanged.isEmpty());
+    host.item(host.stream("workspace/follow"), {{"type", "archived"}, {"archivedSessionIds", QJsonArray{"b"}}});
+    QTRY_VERIFY_WITH_TIMEOUT(!sessionRole(engine, "b", ChatEngine::OrderMovableRole).toBool(), 1000);
+    QCOMPARE(sessionRole(engine, "b", ChatEngine::ManualRankRole).toInt(), 0);
+
+    host.autoWorkspace = false;
+    engine.refresh();
+    QCOMPARE(sessionRole(engine, "a", ChatEngine::ManualRankRole).toInt(), -1);
+    QVERIFY(!sessionRole(engine, "a", ChatEngine::OrderMovableRole).toBool());
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("session/list"), 2, 1000);
+    host.item(host.stream("workspace/follow"), {{"type", "upsert"},
+        {"workspace", orderedWorkspace("wa", {"a", "b", "c"})}});
+    QTest::qWait(20);
+    QCOMPARE(sessionRole(engine, "a", ChatEngine::ManualRankRole).toInt(), -1);
+    host.item(host.stream("workspace/follow"), {{"type", "baseline"}, {"value", host.workspaceState}});
+    QTRY_COMPARE_WITH_TIMEOUT(sessionRole(engine, "a", ChatEngine::ManualRankRole).toInt(), 1, 1000);
+    QVERIFY(sessionRole(engine, "b", ChatEngine::OrderMovableRole).toBool());
+    const QJsonObject ended{{"type", "error"}, {"streamId", host.stream("workspace/follow")},
+        {"error", QJsonObject{{"code", "gateway/internal"}, {"message", "feed lost"}}}};
+    host.sockets.last()->sendTextMessage(QString::fromUtf8(QJsonDocument(ended).toJson(QJsonDocument::Compact)));
+    QTRY_COMPARE_WITH_TIMEOUT(sessionRole(engine, "a", ChatEngine::ManualRankRole).toInt(), -1, 1000);
+    QVERIFY(!sessionRole(engine, "a", ChatEngine::OrderMovableRole).toBool());
+    QVERIFY(engine.connected());
+}
+
+void EngineTest::workspaceOrderRejectsUnavailable_data()
+{
+    QTest::addColumn<QString>("fault");
+    for (const auto *fault : {"no-baseline", "missing-source", "missing-target", "unaccounted-source", "unaccounted-target",
+                             "wrong-workspace", "cross-workspace-source", "cross-workspace-target", "archived-source",
+                             "archived-target", "duplicate-session", "duplicate-workspace", "cross-workspace-duplicate",
+                             "missing-session-list", "malformed-session-id", "malformed-revision", "empty-revision"})
+        QTest::newRow(fault) << QString::fromLatin1(fault);
+}
+
+void EngineTest::workspaceOrderRejectsUnavailable()
+{
+    QFETCH(QString, fault);
+    HostPeer host;
+    QVERIFY(host.start());
+    host.snapshots.insert("c", snapshot("c"));
+    host.snapshots.insert("unaccounted", snapshot("unaccounted"));
+    auto workspace = orderedWorkspace("wa", {"a", "b"});
+    auto other = orderedWorkspace("wb", {"c"});
+    if (fault == "duplicate-session") workspace.insert("sessionIds", QJsonArray{"a", "a", "b"});
+    if (fault == "missing-session-list") workspace.remove("sessionIds");
+    if (fault == "malformed-session-id") workspace.insert("sessionIds", QJsonArray{"a", 7, "b"});
+    if (fault == "malformed-revision") workspace.insert("orderRevision", 7);
+    if (fault == "empty-revision") workspace.insert("orderRevision", "");
+    if (fault == "cross-workspace-duplicate") other.insert("sessionIds", QJsonArray{"c", "a"});
+    QJsonArray items{workspace, other};
+    if (fault == "duplicate-workspace") items.append(workspace);
+    QJsonArray archived;
+    if (fault == "archived-source") archived.append("a");
+    if (fault == "archived-target") archived.append("b");
+    host.workspaceState = {{"items", items}, {"archivedSessionIds", archived}};
+    host.autoWorkspace = fault != "no-baseline";
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    QSignalSpy failed(&engine, &ChatEngine::sessionOrderFailed);
+    transport.login(host.url());
+    QTRY_COMPARE_WITH_TIMEOUT(engine.rowCount(), 4, 1000);
+    if (host.autoWorkspace) QTRY_COMPARE_WITH_TIMEOUT(engine.workspaces().size(), items.size(), 1000);
+    QString source = "a", target = "b", workspaceId = "wa";
+    if (fault == "missing-source") source = "absent";
+    if (fault == "missing-target") target = "absent";
+    if (fault == "unaccounted-source") source = "unaccounted";
+    if (fault == "unaccounted-target") target = "unaccounted";
+    if (fault == "wrong-workspace") workspaceId = "absent";
+    if (fault == "cross-workspace-source") source = "c";
+    if (fault == "cross-workspace-target") target = "c";
+    engine.moveSessionBefore(workspaceId, source, target, {"a", "b"}, engine.connectionEpoch(), {});
+    QCOMPARE(failed.count(), 1);
+    QCOMPARE(failed.first().at(0).toString(), source);
+    QVERIFY(failed.first().at(1).toString().contains("workspace/order-unavailable"));
+    QTest::qWait(20);
+    QCOMPARE(host.count("workspace/insertSessionBefore"), 0);
+}
+
+void EngineTest::workspaceOrderRejectsChangedCapture()
+{
+    HostPeer host;
+    QVERIFY(host.start());
+    host.snapshots.insert("c", snapshot("c"));
+    host.workspaceState = {{"items", QJsonArray{orderedWorkspace("wa", {"a", "b", "c"})}},
+        {"archivedSessionIds", QJsonArray{}}};
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    QSignalSpy failed(&engine, &ChatEngine::sessionOrderFailed);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(sessionRole(engine, "b", ChatEngine::OrderMovableRole).toBool(), 1000);
+    const QStringList captured{"a", "b", "c"};
+    const auto epoch = engine.connectionEpoch();
+    host.item(host.stream("workspace/follow"), {{"type", "upsert"},
+        {"workspace", orderedWorkspace("wa", {"b", "a", "c"})}});
+    QTRY_COMPARE_WITH_TIMEOUT(sessionRole(engine, "a", ChatEngine::ManualRankRole).toInt(), 1, 1000);
+    engine.moveSessionBefore("wa", "b", "c", captured, epoch, {});
+    QCOMPARE(failed.count(), 1);
+    QVERIFY(failed.last().at(1).toString().contains("workspace/order-changed"));
+    host.item(host.stream("workspace/follow"), {{"type", "upsert"},
+        {"workspace", orderedWorkspace("wa", {"b", "a"})}});
+    QTRY_COMPARE_WITH_TIMEOUT(sessionRole(engine, "c", ChatEngine::ManualRankRole).toInt(), -1, 1000);
+    engine.moveSessionBefore("wa", "a", "b", {"b", "a", "c"}, epoch, {});
+    QCOMPARE(failed.count(), 2);
+    QVERIFY(failed.last().at(1).toString().contains("workspace/order-changed"));
+    engine.moveSessionBefore("wa", "a", "b", {"b", "a"}, epoch + 1, {});
+    QCOMPARE(failed.count(), 3);
+    QVERIFY(failed.last().at(1).toString().contains("workspace/order-retired"));
+    QTest::qWait(20);
+    QCOMPARE(host.count("workspace/insertSessionBefore"), 0);
+}
+
+void EngineTest::workspaceOrderSuppressesNoOps()
+{
+    HostPeer host;
+    QVERIFY(host.start());
+    host.snapshots.insert("c", snapshot("c"));
+    host.workspaceState = {{"items", QJsonArray{orderedWorkspace("wa", {"a", "b", "c"})}},
+        {"archivedSessionIds", QJsonArray{}}};
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    QSignalSpy failed(&engine, &ChatEngine::sessionOrderFailed);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(sessionRole(engine, "c", ChatEngine::OrderMovableRole).toBool(), 1000);
+    const QStringList captured{"a", "b", "c"};
+    const auto epoch = engine.connectionEpoch();
+    engine.moveSessionBefore("wa", "a", "a", captured, epoch, {});
+    engine.moveSessionBefore("wa", "a", "b", captured, epoch, {});
+    engine.moveSessionBefore("wa", "c", {}, captured, epoch, {});
+    QTest::qWait(20);
+    QCOMPARE(host.count("workspace/insertSessionBefore"), 0);
+    QCOMPARE(failed.count(), 0);
+}
+
+void EngineTest::workspaceOrderWritesWaitForFeed()
+{
+    HostPeer host;
+    QVERIFY(host.start());
+    for (const auto &id : {"c", "d", "e"}) host.snapshots.insert(id, snapshot(id));
+    auto workspace = orderedWorkspace("wa", {"a", "b", "c"});
+    workspace.insert("updatedAt", "2026-12-03T00:00:00Z");
+    host.workspaceState = {{"items", QJsonArray{workspace, orderedWorkspace("wb", {"d", "e"})}},
+        {"archivedSessionIds", QJsonArray{}}};
+    host.hold.insert("workspace/insertSessionBefore");
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    QSignalSpy failed(&engine, &ChatEngine::sessionOrderFailed);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(sessionRole(engine, "c", ChatEngine::OrderMovableRole).toBool(), 1000);
+    engine.selectSession("b");
+    const QStringList captured{"a", "b", "c"};
+    const auto epoch = engine.connectionEpoch();
+    workspace.insert("updatedAt", "2026-12-04T00:00:00Z");
+    host.item(host.stream("workspace/follow"), {{"type", "upsert"}, {"workspace", workspace}});
+    QTRY_COMPARE_WITH_TIMEOUT(engine.workspaces().first().toMap().value("updatedAt").toString(),
+                             QStringLiteral("2026-12-04T00:00:00Z"), 1000);
+    engine.moveSessionBefore("wa", "c", "a", captured, epoch, {});
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("workspace/insertSessionBefore"), 1, 1000);
+    QCOMPARE(host.lastArgs("workspace/insertSessionBefore"), (QJsonObject{{"request", QJsonObject{
+        {"workspaceId", "wa"}, {"sessionId", "c"}, {"beforeSessionId", "a"}}}}));
+    QCOMPARE(sessionRole(engine, "c", ChatEngine::ManualRankRole).toInt(), 2);
+    QVERIFY(!sessionRole(engine, "a", ChatEngine::OrderMovableRole).toBool());
+    QVERIFY(sessionRole(engine, "d", ChatEngine::OrderMovableRole).toBool());
+    engine.moveSessionBefore("wa", "b", "a", captured, epoch, {});
+    QCOMPARE(failed.count(), 1);
+    QVERIFY(failed.first().at(1).toString().contains("workspace/order-pending"));
+    engine.moveSessionBefore("wb", "e", "d", {"d", "e"}, epoch, {});
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("workspace/insertSessionBefore"), 2, 1000);
+    host.item(host.stream("workspace/follow"), {{"type", "upsert"},
+        {"workspace", orderedWorkspace("wa", {"c", "a", "b"})}});
+    host.item(host.stream("workspace/follow"), {{"type", "upsert"},
+        {"workspace", orderedWorkspace("wb", {"e", "d"})}});
+    QTRY_COMPARE_WITH_TIMEOUT(sessionRole(engine, "c", ChatEngine::ManualRankRole).toInt(), 0, 1000);
+    QTRY_COMPARE_WITH_TIMEOUT(sessionRole(engine, "e", ChatEngine::ManualRankRole).toInt(), 0, 1000);
+    host.item(host.stream("workspace/follow"), {{"type", "upsert"},
+        {"workspace", orderedWorkspace("wa", {"a", "c", "b"})}});
+    QTRY_COMPARE_WITH_TIMEOUT(sessionRole(engine, "a", ChatEngine::ManualRankRole).toInt(), 0, 1000);
+    host.release("workspace/insertSessionBefore", QJsonObject{{"workspace", orderedWorkspace("wa", {"c", "a", "b"})}});
+    QTRY_VERIFY_WITH_TIMEOUT(sessionRole(engine, "a", ChatEngine::OrderMovableRole).toBool(), 1000);
+    QCOMPARE(sessionRole(engine, "c", ChatEngine::ManualRankRole).toInt(), 1);
+    QCOMPARE(engine.selectedSessionId(), QStringLiteral("b"));
+
+    engine.moveSessionBefore("wa", "a", {}, {"a", "c", "b"}, epoch, {});
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("workspace/insertSessionBefore"), 3, 1000);
+    QCOMPARE(host.lastArgs("workspace/insertSessionBefore"), (QJsonObject{{"request", QJsonObject{
+        {"workspaceId", "wa"}, {"sessionId", "a"}}}}));
+    QCOMPARE(sessionRole(engine, "a", ChatEngine::ManualRankRole).toInt(), 0);
+    host.release("workspace/insertSessionBefore", QJsonObject{{"workspace", orderedWorkspace("wa", {"c", "b", "a"})}});
+    QTRY_VERIFY_WITH_TIMEOUT(sessionRole(engine, "a", ChatEngine::OrderMovableRole).toBool(), 1000);
+    QCOMPARE(sessionRole(engine, "a", ChatEngine::ManualRankRole).toInt(), 0);
+    host.item(host.stream("workspace/follow"), {{"type", "upsert"},
+        {"workspace", orderedWorkspace("wa", {"c", "b", "a"})}});
+    QTRY_COMPARE_WITH_TIMEOUT(sessionRole(engine, "a", ChatEngine::ManualRankRole).toInt(), 2, 1000);
+    QCOMPARE(host.count("workspace/insertSessionBefore"), 3);
+    QCOMPARE(failed.count(), 1);
+}
+
+void EngineTest::workspaceOrderAdvertisedRevisionOnly()
+{
+    HostPeer host;
+    QVERIFY(host.start());
+    host.snapshots.insert("c", snapshot("c"));
+    host.workspaceState = {{"items", QJsonArray{orderedWorkspace("wa", {"a", "b", "c"}, "opaque:r1")}},
+        {"archivedSessionIds", QJsonArray{}}};
+    host.hold.insert("workspace/insertSessionBefore");
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    QSignalSpy failed(&engine, &ChatEngine::sessionOrderFailed);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(sessionRole(engine, "c", ChatEngine::OrderMovableRole).toBool(), 1000);
+    const QStringList captured{"a", "b", "c"};
+    const auto epoch = engine.connectionEpoch();
+    engine.moveSessionBefore("wa", "c", "a", captured, epoch, {});
+    QCOMPARE(failed.count(), 1);
+    host.item(host.stream("workspace/follow"), {{"type", "upsert"},
+        {"workspace", orderedWorkspace("wa", {"a", "b", "c"}, "opaque:r2")}});
+    QTRY_COMPARE_WITH_TIMEOUT(engine.workspaces().first().toMap().value("orderRevision").toString(),
+                             QStringLiteral("opaque:r2"), 1000);
+    engine.moveSessionBefore("wa", "c", "a", captured, epoch, "opaque:r1");
+    QCOMPARE(failed.count(), 2);
+    engine.moveSessionBefore("wa", "c", "a", captured, epoch, "opaque:r2");
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("workspace/insertSessionBefore"), 1, 1000);
+    QCOMPARE(host.lastArgs("workspace/insertSessionBefore"), (QJsonObject{{"request", QJsonObject{
+        {"workspaceId", "wa"}, {"sessionId", "c"}, {"beforeSessionId", "a"}, {"expectedOrderRevision", "opaque:r2"}}}}));
+    host.release("workspace/insertSessionBefore", QJsonObject{{"workspace", orderedWorkspace("wa", {"c", "a", "b"}, "opaque:r3")}});
+    QTRY_VERIFY_WITH_TIMEOUT(sessionRole(engine, "a", ChatEngine::OrderMovableRole).toBool(), 1000);
+    QCOMPARE(sessionRole(engine, "c", ChatEngine::ManualRankRole).toInt(), 2);
+}
+
+void EngineTest::workspaceOrderFailureIsScopedAndNotRetried_data()
+{
+    QTest::addColumn<QString>("code");
+    QTest::newRow("native-membership-refusal") << QStringLiteral("workspace/move-invalid");
+    QTest::newRow("retryable-host-error") << QStringLiteral("gateway/internal");
+    QTest::newRow("uncertain-transport") << QString();
+}
+
+void EngineTest::workspaceOrderFailureIsScopedAndNotRetried()
+{
+    QFETCH(QString, code);
+    HostPeer host;
+    QVERIFY(host.start());
+    host.workspaceState = {{"items", QJsonArray{orderedWorkspace("wa", {"a", "b"})}}, {"archivedSessionIds", QJsonArray{}}};
+    host.hold.insert("workspace/insertSessionBefore");
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    QSignalSpy failed(&engine, &ChatEngine::sessionOrderFailed);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(sessionRole(engine, "a", ChatEngine::OrderMovableRole).toBool(), 1000);
+    engine.moveSessionBefore("wa", "a", {}, {"a", "b"}, engine.connectionEpoch(), {});
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("workspace/insertSessionBefore"), 1, 1000);
+    engine.selectSession("b");
+    if (code.isEmpty()) {
+        const auto pending = host.held.take("workspace/insertSessionBefore");
+        for (const auto &entry : pending) if (entry.socket) entry.socket->abort();
+    } else {
+        host.releaseError("workspace/insertSessionBefore", {{"code", code}, {"message", "order refused"},
+            {"details", QJsonObject{{"retryable", true}}}});
+    }
+    QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 1000);
+    QCOMPARE(failed.first().at(0).toString(), QStringLiteral("a"));
+    QVERIFY(!failed.first().at(1).toString().isEmpty());
+    if (!code.isEmpty()) QVERIFY(failed.first().at(1).toString().contains(code));
+    QVERIFY(engine.sessionForId("b")->error().isEmpty());
+    QCOMPARE(sessionRole(engine, "a", ChatEngine::ManualRankRole).toInt(), 0);
+    engine.refresh();
+    QTRY_VERIFY_WITH_TIMEOUT(sessionRole(engine, "a", ChatEngine::OrderMovableRole).toBool(), 1000);
+    QTest::qWait(50);
+    QCOMPARE(host.count("workspace/insertSessionBefore"), 1);
+    QCOMPARE(failed.count(), 1);
+    QCOMPARE(engine.selectedSessionId(), QStringLiteral("b"));
+}
+
+void EngineTest::workspaceOrderScopeChangeRetiresPending_data()
+{
+    QTest::addColumn<bool>("switchHost");
+    QTest::newRow("reconnect") << false;
+    QTest::newRow("new-authority") << true;
+}
+
+void EngineTest::workspaceOrderScopeChangeRetiresPending()
+{
+    QFETCH(bool, switchHost);
+    HostPeer host, replacement;
+    QVERIFY(host.start());
+    QVERIFY(replacement.start());
+    host.snapshots.insert("c", snapshot("c"));
+    replacement.snapshots.insert("c", snapshot("c"));
+    host.workspaceState = {{"items", QJsonArray{orderedWorkspace("wa", {"a", "b", "c"})}}, {"archivedSessionIds", QJsonArray{}}};
+    replacement.workspaceState = {{"items", QJsonArray{orderedWorkspace("wa", {"b", "c", "a"})}}, {"archivedSessionIds", QJsonArray{}}};
+    host.hold.insert("workspace/insertSessionBefore");
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    QSignalSpy failed(&engine, &ChatEngine::sessionOrderFailed);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(sessionRole(engine, "a", ChatEngine::OrderMovableRole).toBool(), 1000);
+    const auto epoch = engine.connectionEpoch();
+    engine.moveSessionBefore("wa", "a", {}, {"a", "b", "c"}, epoch, {});
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("workspace/insertSessionBefore"), 1, 1000);
+    if (switchHost) transport.login(replacement.url());
+    else { host.workspaceState = replacement.workspaceState; host.drop(); }
+    QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 1000);
+    QCOMPARE(failed.first().at(0).toString(), QStringLiteral("a"));
+    QVERIFY(failed.first().at(1).toString().contains("workspace/order-retired"));
+    QTRY_VERIFY_WITH_TIMEOUT(engine.connected() && engine.connectionEpoch() != epoch, 1500);
+    QTRY_COMPARE_WITH_TIMEOUT(sessionRole(engine, "a", ChatEngine::ManualRankRole).toInt(), 2, 1000);
+    engine.moveSessionBefore("wa", "b", "a", {"b", "c", "a"}, epoch, {});
+    QCOMPARE(failed.count(), 2);
+    QVERIFY(failed.last().at(1).toString().contains("workspace/order-retired"));
+    host.releaseError("workspace/insertSessionBefore", {{"code", "gateway/internal"}, {"message", "late old reply"}});
+    QTest::qWait(30);
+    QCOMPARE(failed.count(), 2);
+    QCOMPARE(host.count("workspace/insertSessionBefore"), 1);
+    QCOMPARE(replacement.count("workspace/insertSessionBefore"), 0);
+    QCOMPARE(sessionRole(engine, "a", ChatEngine::ManualRankRole).toInt(), 2);
+    QVERIFY(!engine.sessionForId("a")->error().contains("late old reply"));
+}
+
+void EngineTest::workspaceOrderIgnoresWorkspaceRpcReceipts()
+{
+    HostPeer host;
+    QVERIFY(host.start());
+    host.snapshots.insert("c", snapshot("c"));
+    host.workspaceState = {{"items", QJsonArray{orderedWorkspace("wa", {"a", "b", "c"})}}, {"archivedSessionIds", QJsonArray{}}};
+    for (const auto &endpoint : {"workspace/create", "workspace/rename", "workspace/delete"}) host.hold.insert(endpoint);
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(sessionRole(engine, "a", ChatEngine::OrderMovableRole).toBool(), 1000);
+    engine.renameWorkspace("wa", "renamed");
+    engine.deleteWorkspace("wa");
+    engine.createWorkspace("/host/a");
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("workspace/create"), 1, 1000);
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("workspace/rename"), 1, 1000);
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("workspace/delete"), 1, 1000);
+    auto latest = orderedWorkspace("wa", {"c", "a", "b"});
+    latest.insert("title", "latest feed title");
+    host.item(host.stream("workspace/follow"), {{"type", "upsert"}, {"workspace", latest}});
+    QTRY_COMPARE_WITH_TIMEOUT(sessionRole(engine, "c", ChatEngine::ManualRankRole).toInt(), 0, 1000);
+    const QJsonObject receipt{{"workspace", orderedWorkspace("wa", {"a", "b", "c"})}};
+    host.release("workspace/rename", receipt);
+    host.release("workspace/delete", QJsonObject{});
+    host.release("workspace/create", receipt);
+    QTRY_COMPARE_WITH_TIMEOUT(engine.selectedWorkspaceId(), QStringLiteral("wa"), 1000);
+    QTest::qWait(20);
+    QCOMPARE(engine.workspaces(), QVariantList{latest.toVariantMap()});
+    QCOMPARE(sessionRole(engine, "c", ChatEngine::ManualRankRole).toInt(), 0);
 }
 
 void EngineTest::cancelAcknowledgementSerializesSubmissions_data()

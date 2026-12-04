@@ -6,6 +6,7 @@
 #include <QAbstractListModel>
 #include <QPointer>
 #include <QTimer>
+#include <QStringList>
 #include <QWebSocket>
 
 class ChatEngine final : public QAbstractListModel
@@ -27,7 +28,8 @@ class ChatEngine final : public QAbstractListModel
     Q_PROPERTY(QVariantMap wallet READ wallet NOTIFY walletChanged)
 public:
     enum Role { SessionIdRole = Qt::UserRole + 1, TitleRole, WorkspaceIdRole, CwdRole,
-                RunningRole, UnreadRole, StatusRole, SessionRole, ArchivedRole };
+                RunningRole, UnreadRole, StatusRole, SessionRole, ArchivedRole,
+                ManualRankRole, OrderMovableRole };
     explicit ChatEngine(DshTransport *transport, QObject *parent = nullptr);
     ~ChatEngine() override;
     QAbstractItemModel *sessions() { return this; }
@@ -61,6 +63,9 @@ public:
     Q_INVOKABLE ChatSession *sessionForId(const QString &id) const { return m_sessions.value(id); }
     Q_INVOKABLE bool hasVerifiedSession(const QString &id) const;
     Q_INVOKABLE void renameSession(const QString &id, const QString &title);
+    Q_INVOKABLE void moveSessionBefore(const QString &workspaceId, const QString &sessionId,
+                                      const QString &beforeSessionId, const QStringList &observedOrder,
+                                      quint64 observedEpoch, const QString &observedRevision);
     Q_INVOKABLE void forkSession(const QString &id, int atSeq = -1);
     Q_INVOKABLE void deleteSession(const QString &id);
     Q_INVOKABLE void createWorkspace(const QString &path, const QString &title = {});
@@ -81,6 +86,7 @@ signals:
     void operationFailed(const QString &sessionId, const QString &message);
     void sessionCreated(const QString &requestId, ChatSession *session);
     void sessionCreateFailed(const QString &requestId, const QString &message);
+    void sessionOrderFailed(const QString &sessionId, const QString &message);
     void sessionRemoved(const QString &sessionId);
 
 private:
@@ -109,6 +115,8 @@ private:
     void workspaceFrame(const QJsonObject &frame);
     void controlFrame(const QJsonObject &frame);
     void reconcileWorkspaces();
+    void invalidateWorkspaceOrder();
+    void failSessionOrder(const QString &sessionId, const QString &reason);
     ChatSession *ensureSession(const QString &id);
     void removeSession(const QString &id);
     void fail(const QString &sessionId, const QString &message);
@@ -155,6 +163,9 @@ private:
     struct Stream { QString endpoint; QPointer<ChatSession> session; QString eventId; };
     QHash<QString, Stream> m_streams;
     QVariantList m_workspaces, m_models;
+    bool m_workspaceHasBaseline = false;
+    struct SessionOrderRequest { QString operation, sessionId; };
+    QHash<QString, SessionOrderRequest> m_sessionOrderRequests;
     QVariantMap m_account, m_permissionCatalog;
     QVariantMap m_wallet;
     QString m_walletWatch;
