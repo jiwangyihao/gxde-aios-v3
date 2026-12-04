@@ -172,7 +172,7 @@ void ChatEngine::removeSession(const QString &id)
     cancelStream(session->m_followId);
     for (const auto &pending : std::as_const(session->m_requests)) cancelStream(pending.waitStream);
     session->lost(tr("Session removed by host."));
-    session->recoverImagePrompts(tr("原会话已移除，模型处理结果无法确认；图文已保留，不会自动发送到其他会话"));
+    session->recoverImagePrompts(tr("原会话已移除，图文处理结果未知。如需重发，请选好目标会话，核对原图和文字后手动发送。"));
     const int row = int(m_order.indexOf(session));
     beginRemoveRows({}, row, row);
     m_order.removeAt(row);
@@ -506,7 +506,7 @@ void ChatEngine::loseSocket(const QString &reason, bool retry)
     emit changed();
     const auto creates = std::exchange(m_creates, {});
     for (const auto &id : creates)
-        emit sessionCreateFailed(id, tr("连接目标已改变或中断，无法确认新会话；图文仍在本机，不会自动重试。"));
+        emit sessionCreateFailed(id, tr("新会话是否已创建尚不确定。图文仍在本机，请先到原主机查看会话列表。"));
     const auto orders = std::exchange(m_sessionOrderRequests, {});
     for (const auto &order : orders)
         failSessionOrder(order.sessionId, QStringLiteral("workspace/order-retired: ")
@@ -519,7 +519,7 @@ void ChatEngine::resetHost()
     loseSocket({}, false);
     m_deferredVersionSelection = false;
     for (auto *session : std::as_const(m_order))
-        session->recoverImagePrompts(tr("连接目标已重置，模型处理结果无法确认；原图和文字已保留，不会自动重发"));
+        session->recoverImagePrompts(tr("主机连接已重置，图文处理结果未知。请回到原主机核对会话记录，再决定是否手动重发。"));
     beginResetModel();
     const auto old = m_order;
     m_order.clear();

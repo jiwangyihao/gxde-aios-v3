@@ -33,7 +33,7 @@ bool PortalStagingClient::localHost() const {
 }
 
 QString PortalStagingClient::pendingRemovalMessage() const {
-    return tr("暂存服务未确认修改，请重新读取列表后核对。没有本地写入，也不会自动重试。所选 %1 项的移除结果待核对。")
+    return tr("所选 %1 项的移除结果待核对。请刷新原暂存区，再决定是否重试。")
         .arg(m_removal->ids.size());
 }
 
@@ -161,7 +161,8 @@ bool PortalStagingClient::mutate(QJsonObject body, Done done, const QStringList 
                 failRequest(tr("保存状态待确认。请刷新暂存区核对，内容已保留。"));
             } else {
                 failRequest(m_removal ? pendingRemovalMessage()
-                                     : tr("暂存服务未确认修改，请重新读取列表后核对。没有本地写入，也不会自动重试。%1").arg(error));
+                                     : tr("暂存区的修改结果尚未确认。请刷新列表，核对后再决定是否重试。%1")
+                                           .arg(error.isEmpty() ? error : u'\n' + error));
             }
             return;
         }

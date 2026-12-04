@@ -743,7 +743,7 @@ private slots:
         host.invokePanel(oldToken, "pick", {{"token", "chosen"}});
         QTRY_VERIFY_WITH_TIMEOUT(host.panel().value("outcomeUnknown").toBool(), 1000);
         QTRY_VERIFY_WITH_TIMEOUT(!host.actionBusy("@owned/test", "detail", "pick"), 1000);
-        QCOMPARE(host.panel().value("error").toString(), ExtensionHost::tr("操作结果未知。请刷新面板核对；不会自动重发。"));
+        QCOMPARE(host.panel().value("error").toString(), ExtensionHost::tr("扩展操作结果待确认。请在扩展面板中刷新并核对，再决定是否重试。"));
         QCOMPARE(peer.invocations.size(), 1);
         QCOMPARE(inserts.count(), 0);
         host.invokePanel(oldToken, "pick", {{"token", "chosen"}});
