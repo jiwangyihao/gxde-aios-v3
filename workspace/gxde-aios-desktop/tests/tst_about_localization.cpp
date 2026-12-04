@@ -154,6 +154,49 @@ QString label(QQuickWindow *window, const char *name)
     auto *item = window->findChild<QObject *>(QString::fromLatin1(name));
     return item ? item->property("text").toString() : QString{};
 }
+
+// A real translation lookup exercises a caption wider than the narrow tab viewport.
+class LongTabTranslation final : public QTranslator {
+public:
+    bool isEmpty() const override { return false; }
+    QString translate(const char *context, const char *source, const char *, int) const override {
+        if (qstrcmp(context, "Main") == 0 && qstrcmp(source, "社区扩展") == 0)
+            return QStringLiteral("Extensions de la communauté — options d’accessibilité et de personnalisation "
+                                  "des extensions installées dans cet espace de travail");
+        return {};
+    }
+};
+
+QString tabCaptionProblem(QQuickItem *tab, QQuickItem *bar, QQuickWindow *window)
+{
+    // The accessibility name still contains the whole string when the painted label is clipped.
+    QList<QQuickItem *> pending{tab};
+    while (!pending.isEmpty()) {
+        auto *item = pending.takeLast();
+        pending.append(item->childItems());
+        if (!item->isVisible() || !item->property("truncated").isValid()
+            || item->property("text").toString() != tab->property("text").toString()) continue;
+        if (item->property("truncated").toBool() || item->width() <= 0 || item->height() <= 0
+            || item->property("contentHeight").toReal() > item->height() + 0.5)
+            return QStringLiteral("%1: text area %2x%3, painted height %4, truncated %5")
+                .arg(tab->objectName()).arg(item->width()).arg(item->height())
+                .arg(item->property("contentHeight").toReal()).arg(item->property("truncated").toBool());
+        for (auto *ancestor = item->parentItem(); ancestor; ancestor = ancestor->parentItem()) {
+            const auto bounds = item->mapRectToItem(ancestor, item->boundingRect());
+            if ((ancestor == bar || ancestor->clip())
+                && !ancestor->boundingRect().adjusted(-0.5, -0.5, 0.5, 0.5).contains(bounds))
+                return QStringLiteral("%1: label %2 outside %3 %4; contentX %5")
+                    .arg(tab->objectName(), QDebug::toString(bounds), ancestor->metaObject()->className(),
+                         QDebug::toString(ancestor->boundingRect()),
+                         bar->property("contentItem").value<QQuickItem *>()->property("contentX").toString());
+        }
+        const auto bounds = item->mapRectToScene(item->boundingRect());
+        if (!QRectF(QPointF(), window->size()).contains(bounds))
+            return QStringLiteral("%1: label %2 outside window %3").arg(tab->objectName(), QDebug::toString(bounds), QDebug::toString(window->size()));
+        return {};
+    }
+    return tab->objectName() + QStringLiteral(": painted caption missing");
+}
 }
 
 class AboutLocalizationTest final : public QObject
@@ -214,6 +257,109 @@ private slots:
         settings.sync();
         QCOMPARE(settings.status(), QSettings::NoError);
     }
+    void settingsTabNavigation_data()
+    {
+        QTest::addColumn<QString>("localeName");
+        QTest::addColumn<bool>("narrow");
+        QTest::addColumn<bool>("longCaption");
+        QTest::newRow("fr_CA-wide") << QStringLiteral("fr_CA") << false << false;
+        QTest::newRow("fr_CA-narrow") << QStringLiteral("fr_CA") << true << false;
+        QTest::newRow("zh_CN-wide") << QStringLiteral("zh_CN") << false << false;
+        QTest::newRow("zh_CN-narrow") << QStringLiteral("zh_CN") << true << false;
+        QTest::newRow("long-translation-narrow") << QStringLiteral("fr_CA") << true << true;
+    }
+
+    void settingsTabNavigation()
+    {
+        QFETCH(QString, localeName); QFETCH(bool, narrow); QFETCH(bool, longCaption);
+        DesktopTranslations translations;
+        QVERIFY(translations.install(QLocale(localeName)));
+        LongTabTranslation extra;
+        if (longCaption) QVERIFY(QCoreApplication::installTranslator(&extra));
+        auto host = createShellHost();
+        AppEnvironment app(*host);
+        QVERIFY(app.load());
+        auto *win = qobject_cast<QQuickWindow *>(app.qml.rootObjects().first());
+        QVERIFY(win);
+        if (narrow) win->resize(win->minimumWidth(), win->height());
+        app.activate(QStringLiteral("chat"));
+        QTRY_VERIFY(win->isExposed());
+        auto *menu = win->findChild<QQuickItem *>(QStringLiteral("desktopMenuButton"));
+        auto *settings = win->findChild<QQuickItem *>(QStringLiteral("settingsMenuItem"));
+        auto *bar = win->findChild<QQuickItem *>(QStringLiteral("settingsTabs"));
+        QVERIFY(menu && settings && bar);
+        menu->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(win, Qt::Key_Space);
+        QTRY_VERIFY(settings->hasActiveFocus());
+        QTest::keyClick(win, Qt::Key_Return);
+        const char *tabs[] = {"engineSettingsTab", "remoteSettingsTab", "extensionsSettingsTab",
+                              "modelSettingsTab", "dataSettingsTab", "proxySettingsTab"};
+        const char *contexts[] = {"Main", "RemotePanel", "KitSettings", "ModelRequestSettingsPage", "DataDirectoryPage", "ConnectionProxyPage"};
+        const char *titles[] = {"连接到 DSH", "Remote access", "Extensions", "模型请求参数", "桌面数据目录", "桌面到 DSH 的连接代理"};
+        const auto checkPage = [&](int index) {
+            auto *tab = win->findChild<QQuickItem *>(QString::fromLatin1(tabs[index]));
+            QVERIFY(tab);
+            QTRY_VERIFY(tab->hasActiveFocus() && tab->property("checked").toBool());
+            QCOMPARE(bar->property("currentIndex").toInt(), index);
+            auto *accessible = QAccessible::queryAccessibleInterface(tab);
+            QVERIFY(accessible && accessible->role() == QAccessible::PageTab && accessible->state().selected);
+            QCOMPARE(accessible->text(QAccessible::Name), tab->property("text").toString());
+            QString problem;
+            QTRY_VERIFY2((problem = tabCaptionProblem(tab, bar, win)).isEmpty(), qPrintable(problem));
+            const auto heading = QCoreApplication::translate(contexts[index], titles[index]);
+            const auto headingVisible = [&] {
+                for (auto *item : win->findChildren<QQuickItem *>()) {
+                    if (item->isVisible() && item->property("text").toString() == heading) {
+                        auto *a = QAccessible::queryAccessibleInterface(item);
+                        if (a && a->role() == QAccessible::Heading) return true;
+                    }
+                }
+                return false;
+            };
+            QTRY_VERIFY2(headingVisible(), qPrintable(heading));
+        };
+        checkPage(0);
+        if (!narrow) {
+            // Shorter neighbors must not steal space from the English fallback on a wide window.
+            for (const auto *id : tabs) {
+                auto *item = win->findChild<QQuickItem *>(QString::fromLatin1(id));
+                QVERIFY(item);
+                QString problem;
+                QTRY_VERIFY2((problem = tabCaptionProblem(item, bar, win)).isEmpty(), qPrintable(problem));
+            }
+        }
+        for (int index = 1; index < 6; ++index) {
+            QTest::keyClick(win, Qt::Key_Right); checkPage(index);
+            if (index == 4) {
+                // Enter the active page without invoking a directory picker or changing a setting.
+                const auto fieldFocused = [&] {
+                    auto *focus = win->activeFocusItem();
+                    auto *a = focus ? QAccessible::queryAccessibleInterface(focus) : nullptr;
+                    return a && a->role() == QAccessible::EditableText
+                        && a->text(QAccessible::Name) == QCoreApplication::translate("DataDirectoryPage", "新数据目录");
+                };
+                int steps = 0;
+                while (!fieldFocused() && steps < 3) { QTest::keyClick(win, Qt::Key_Tab); ++steps; }
+                QVERIFY(fieldFocused());
+                while (steps-- > 0) QTest::keyClick(win, Qt::Key_Backtab);
+                checkPage(index);
+            }
+            if (index == 2) {
+                auto *item = win->activeFocusItem(); QVERIFY(item);
+                if (longCaption) {
+                    QCOMPARE(item->property("text").toString(), extra.translate("Main", "社区扩展", nullptr, -1));
+                    QVERIFY(item->implicitWidth() > bar->property("availableWidth").toReal());
+                } else if (localeName == QStringLiteral("fr_CA")) {
+                    QCOMPARE(item->property("text").toString(), QStringLiteral("Community extensions"));
+                }
+            }
+        }
+        QTest::keyClick(win, Qt::Key_Right); checkPage(0);
+        QTest::keyClick(win, Qt::Key_Left); checkPage(5);
+        QTest::keyClick(win, Qt::Key_Escape);
+        QTRY_VERIFY(menu->hasActiveFocus());
+    }
+
     void localizedAbout_data()
     {
         QTest::addColumn<QString>("localeName");

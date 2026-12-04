@@ -232,17 +232,31 @@ ApplicationWindow {
             settingsTabs.currentItem.forceActiveFocus(Qt.PopupFocusReason)
         }
         anchors.centerIn: parent
-        width: Math.min(720, root.width - 32); height: Math.min(650, root.height - 48)
+        // Grow only as far as needed for the localized tab strip, never beyond the workbench.
+        width: Math.min(root.width - 32, Math.max(720, settingsTabs.naturalTabSpan
+                        + settingsTabs.leftPadding + settingsTabs.rightPadding + 2 * GX.Theme.spaceXL))
+        height: Math.min(650, root.height - 48)
         title: qsTr("工作台设置"); standardButtons: Dialog.Close
         contentItem: ColumnLayout {
             spacing: 12
             GX.TabBar {
                 id: settingsTabs; objectName: "settingsTabs"; Layout.fillWidth: true
+                Layout.minimumWidth: 0
                 function movePage(delta) {
                     setCurrentIndex((currentIndex + delta + count) % count)
                     currentItem.forceActiveFocus(Qt.TabFocusReason)
                 }
                 component SettingsTab: GX.TabButton {
+                    id: tab
+                    TextMetrics { id: unwrapped; text: tab.text; font: tab.font }
+                    implicitWidth: Math.ceil(unwrapped.advanceWidth) + leftPadding + rightPadding
+                    width: Math.min(settingsTabs.availableWidth, Math.ceil(implicitWidth) + settingsTabs.extraPerTab)
+                    contentItem: GX.Label {
+                        text: tab.text; font: tab.font; color: tab.icon.color
+                        textFormat: Text.PlainText; wrapMode: Text.Wrap
+                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                        Accessible.ignored: true
+                    }
                     // One stop for the tab list; Tab continues into the selected page.
                     focusPolicy: checked ? Qt.StrongFocus : Qt.ClickFocus
                     Accessible.name: text
