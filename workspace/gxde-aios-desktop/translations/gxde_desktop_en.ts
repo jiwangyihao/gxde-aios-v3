@@ -1165,4 +1165,58 @@ Text and images remain local. Check the conversation list, then explicitly resto
             <translation>Local staging is not ready. Connect to the local service, then refresh staging.</translation>
         </message>
     </context>
+    <context>
+        <name>DeskItemTile</name>
+        <message>
+            <source>%1 · %2</source>
+            <translation>%1 · %2</translation>
+        </message>
+        <message>
+            <source>文本</source>
+            <translation>Text</translation>
+        </message>
+        <message>
+            <source>链接</source>
+            <translation>Link</translation>
+        </message>
+        <message>
+            <source>文件</source>
+            <translation>File</translation>
+        </message>
+        <message>
+            <source>文件夹</source>
+            <translation>Folder</translation>
+        </message>
+        <message>
+            <source>图片</source>
+            <translation>Image</translation>
+        </message>
+        <message>
+            <source>已保存原件</source>
+            <translation>Saved original</translation>
+        </message>
+        <message>
+            <source>源路径失效 · 已保存原件</source>
+            <translation>Source path unavailable · Saved original</translation>
+        </message>
+        <message>
+            <source>已暂存原文</source>
+            <translation>Original text staged</translation>
+        </message>
+        <message>
+            <source>链接到原文件</source>
+            <translation>Linked to the original file</translation>
+        </message>
+    </context>
+    <context>
+        <name>WindowJumpGrid</name>
+        <message>
+            <source>传送门</source>
+            <translation>Portal</translation>
+        </message>
+        <message>
+            <source>暂时无法切换窗口</source>
+            <translation>Window switching is unavailable</translation>
+        </message>
+    </context>
 </TS>
