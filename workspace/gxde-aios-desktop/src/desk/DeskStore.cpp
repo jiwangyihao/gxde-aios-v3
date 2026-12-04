@@ -828,7 +828,12 @@ bool DeskStore::saveWindowPreferences(bool onTop, const QVariantMap *geometry)
             state = QJsonDocument::fromJson(prior).object();
         }
         state.insert(QStringLiteral("todoOnTop"), onTop);
-        if (geometry) state.insert(QStringLiteral("todoGeometry"), QJsonObject::fromVariantMap(*geometry));
+        if (geometry) {
+            auto stored = state.value(QStringLiteral("todoGeometry")).toObject();
+            for (auto it = geometry->cbegin(); it != geometry->cend(); ++it)
+                stored.insert(it.key(), it.value().toInt());
+            state.insert(QStringLiteral("todoGeometry"), stored);
+        }
         QSaveFile file(path);
         if (!file.open(QIODevice::WriteOnly))
             return QStringLiteral("无法保存本地数据：%1").arg(file.errorString());
@@ -1809,19 +1814,20 @@ PreferenceOutcome DeskStore::importTodoOnTop(bool proposed)
 
 bool DeskStore::saveTodoGeometry(const QVariantMap &geometry)
 {
-    const int width = geometry.value(QStringLiteral("width")).toInt();
-    const int height = geometry.value(QStringLiteral("height")).toInt();
-    // Window placement fits the native client to its work area; compact sizes are valid.
-    if (width <= 0 || height <= 0)
-        return false;
-    const QVariantMap normalized{{QStringLiteral("x"), geometry.value(QStringLiteral("x")).toInt()},
-                                 {QStringLiteral("y"), geometry.value(QStringLiteral("y")).toInt()},
-                                 {QStringLiteral("width"), width}, {QStringLiteral("height"), height}};
-    if (normalized == m_todoGeometry)
+    QVariantMap changes;
+    for (const auto &key : {QStringLiteral("x"), QStringLiteral("y"),
+                            QStringLiteral("width"), QStringLiteral("height")}) {
+        const int value = geometry.value(key).toInt();
+        if (value <= 0 && (key == QStringLiteral("width") || key == QStringLiteral("height")))
+            return false;
+        if (m_todoGeometry.value(key) != value)
+            changes.insert(key, value);
+    }
+    if (changes.isEmpty())
         return true;
-    if (!saveWindowPreferences(m_todoOnTop, &normalized))
+    if (!saveWindowPreferences(m_todoOnTop, &changes))
         return false;
-    m_todoGeometry = normalized;
+    m_todoGeometry.insert(changes);
     emit todoGeometryChanged();
     return true;
 }
