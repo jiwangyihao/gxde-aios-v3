@@ -262,8 +262,30 @@ private slots:
         rendered = KitDocument::render({{"type", "list"}, {"items", rows}}, {});
         QCOMPARE(rendered.value("root").toMap().value("items").toList().size(), 50);
         QVERIFY(rendered.value("issues").toStringList().join('\n').contains("Truncated"));
-        rendered = KitDocument::render({{"type", "table"}, {"columns", QJsonArray{"A", "B"}}, {"rows", QJsonArray{QJsonArray{"first"}}}}, {});
-        QCOMPARE(rendered.value("root").toMap().value("rows").toList()[0].toList()[1].toString(), QString::fromUtf8("—"));
+    }
+    void tableKeepsColumnIdentityAndCellValues()
+    {
+        const QString prefix(216, 'L');
+        const auto first = prefix + "A", second = prefix + "B";
+        const QJsonObject view{{"type", "table"}, {"columns", bound("data.headings")}, {"rows", bound("data.lines")}};
+        const QJsonObject data{{"headings", QJsonArray{first, QJsonObject{{"label", second}, {"align", "end"}}, "note"}},
+                               {"lines", QJsonArray{QJsonArray{0, false, first}, QJsonArray{QJsonValue::Null, "", second},
+                                                   QJsonArray{QStringLiteral("—")}, QJsonArray{"kept", "only", "these", "surplus"}}}};
+        const auto result = KitDocument::render(view, data);
+        QVERIFY(result.value("issues").toStringList().isEmpty());
+        const auto node = result.value("root").toMap();
+        const auto columns = node.value("columns").toList(), rows = node.value("rows").toList();
+        QCOMPARE(columns.size(), 3);
+        QCOMPARE(columns.at(0).toMap().value("label").toString(), first);
+        QCOMPARE(columns.at(1).toMap().value("label").toString(), second);
+        QCOMPARE(columns.at(1).toMap().value("align").toString(), "end");
+        QCOMPARE(rows.at(0).toList(), (QVariantList{"0", "false", first}));
+        QCOMPARE(rows.at(1).toList(), (QVariantList{QVariant(), QStringLiteral(""), second}));
+        QCOMPARE(rows.at(2).toList(), (QVariantList{QStringLiteral("—"), {}, {}}));
+        QCOMPARE(rows.at(3).toList(), (QVariantList{"kept", "only", "these"}));
+        const auto next = KitDocument::mergePatch(data, QJsonObject{{"lines", QJsonArray{QJsonArray{second}}}});
+        QCOMPARE(KitDocument::render(view, next).value("root").toMap().value("rows").toList(),
+                 (QVariantList{QVariant(QVariantList{second, {}, {}})}));
     }
     void realSurfacePlacement()
     {

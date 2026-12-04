@@ -244,32 +244,62 @@ Item {
     }
     Component {
         id: table
-        Flickable {
-            id: tableFlick
-            implicitHeight: Math.min(560, cells.implicitHeight)
-            contentHeight: cells.implicitHeight
-            contentWidth: Math.max(width, (root.node.columns || []).length * 100)
-            clip: true
-            ScrollBar.horizontal: GX.ScrollBar {}
-            ScrollBar.vertical: GX.ScrollBar {}
-            GridLayout {
-                id: cells
-                width: tableFlick.contentWidth
-                columns: Math.max(1, (root.node.columns || []).length)
-                Repeater {
-                    model: root.node.columns || []
-                    delegate: GX.Label { required property var modelData; Layout.fillWidth: true; Layout.preferredWidth: 100; text: root.label(modelData); textFormat: Text.PlainText; wrapMode: Text.Wrap; font.bold: true; padding: GX.Theme.spaceS }
-                }
-                Repeater {
-                    model: {
-                        let flattened = []
-                        let rows = root.node.rows || []
-                        for (let i = 0; i < rows.length; ++i) flattened = flattened.concat(rows[i])
-                        return flattened
+        ColumnLayout {
+            id: tableBody
+            readonly property var headings: root.node.columns || []
+            readonly property var rows: root.node.rows || []
+            readonly property bool compact: width < Math.max(2, headings.length) * 10 * GX.Theme.bodySize
+            readonly property bool showHeader: !compact && rows.length > 0
+            spacing: GX.Theme.spaceM
+
+            Repeater {
+                model: tableBody.rows.length + (tableBody.showHeader ? 1 : 0)
+                delegate: ColumnLayout {
+                    id: band
+                    required property int index
+                    readonly property int rowIndex: index - (tableBody.showHeader ? 1 : 0)
+                    readonly property bool header: rowIndex < 0
+                    readonly property var cells: header ? [] : tableBody.rows[rowIndex]
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    spacing: GX.Theme.spaceXS
+                    GX.Label {
+                        visible: tableBody.compact
+                        text: qsTr("第 %1 行").arg(band.rowIndex + 1)
+                        font.bold: true
                     }
-                    delegate: GX.Label { required property var modelData; Layout.fillWidth: true; Layout.preferredWidth: 100; text: root.label(modelData); textFormat: Text.PlainText; wrapMode: Text.Wrap; padding: GX.Theme.spaceS }
+                    GridLayout {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        columns: tableBody.compact ? 1 : Math.max(1, tableBody.headings.length)
+                        uniformCellWidths: true
+                        columnSpacing: GX.Theme.spaceM
+                        rowSpacing: GX.Theme.spaceXS
+                        Repeater {
+                            model: tableBody.headings
+                            delegate: GX.Label {
+                                required property int index
+                                required property var modelData
+                                readonly property string heading: modelData.label || qsTr("第 %1 列").arg(index + 1)
+                                readonly property var value: band.cells ? band.cells[index] : null
+                                readonly property string reading: value == null ? qsTr("未提供") : value === "" ? qsTr("空文本") : value
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                Layout.preferredWidth: 1
+                                Layout.alignment: Qt.AlignTop
+                                textFormat: Text.PlainText
+                                wrapMode: Text.Wrap
+                                horizontalAlignment: !tableBody.compact && modelData.align === "end" ? Text.AlignRight : Text.AlignLeft
+                                font.bold: band.header
+                                text: band.header ? heading : tableBody.compact ? heading + ": " + reading : reading
+                                Accessible.name: band.header ? heading : qsTr("第 %1 行，第 %2 列").arg(band.rowIndex + 1).arg(index + 1)
+                                                         + " · " + heading + ": " + reading
+                            }
+                        }
+                    }
                 }
             }
+            GX.Label { visible: tableBody.rows.length === 0; text: qsTr("暂无数据行") }
         }
     }
     Component {
