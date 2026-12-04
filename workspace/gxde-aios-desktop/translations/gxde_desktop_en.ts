@@ -340,6 +340,14 @@
             <source>复制结果</source>
             <translation>Copy result</translation>
         </message>
+        <message>
+            <source>刷新暂存区</source>
+            <translation>Refresh staging</translation>
+        </message>
+        <message>
+            <source>正在等待暂存服务确认…</source>
+            <translation>Waiting for the staging service to confirm…</translation>
+        </message>
     </context>
     <context>
         <name>PlatformBridge</name>
@@ -1086,16 +1094,75 @@ Text and images remain local. Check the conversation list, then explicitly resto
     <context>
         <name>DeskStore</name>
         <message>
-            <source>暂存服务不可用，操作未提交。请检查引擎连接和暂存服务后重试。</source>
-            <translation>Staging is unavailable. Nothing was submitted. Check the engine connection and staging service, then try again.</translation>
+            <source>保存状态待确认。请刷新暂存区核对，内容已保留。</source>
+            <translation>Save not confirmed. Refresh staging to check. Your content has been kept.</translation>
         </message>
         <message>
-            <source>暂存服务正忙，操作未提交。请等当前操作结束后重试。</source>
-            <translation>Staging is busy. Nothing was submitted. Wait for the current operation to finish, then try again.</translation>
+            <source>暂存服务正在处理请求，请等待完成后再操作。</source>
+            <translation>The staging service is busy. Wait for the current request to finish.</translation>
         </message>
         <message>
-            <source>连接已更改，暂存结果待核对。请连接到原来的引擎，查看暂存区，缺少的内容再添加。</source>
-            <translation>The connection changed before the save was confirmed. Reconnect to the original engine and check staging. Add only what is missing.</translation>
+            <source>暂存服务连接已改变，请连接本机服务后刷新暂存区。</source>
+            <translation>The staging connection changed. Reconnect to the local service and refresh staging.</translation>
+        </message>
+        <message>
+            <source>未提交。%1</source>
+            <translation>Not submitted. %1</translation>
+        </message>
+        <message>
+            <source>本机暂存服务尚未就绪，请连接本机服务后刷新暂存区。</source>
+            <translation>Local staging is not ready. Connect to the local service, then refresh staging.</translation>
+        </message>
+    </context>
+    <context>
+        <name>PortalStagingClient</name>
+        <message>
+            <source>保存状态待确认。请刷新暂存区核对，内容已保留。</source>
+            <translation>Save not confirmed. Refresh staging to check. Your content has been kept.</translation>
+        </message>
+        <message>
+            <source>保存请求不属于当前暂存服务，请重新连接本机服务并刷新暂存区。</source>
+            <translation>This save request belongs to a different staging service. Reconnect to the local service and refresh staging.</translation>
+        </message>
+        <message>
+            <source>保存请求不符合暂存服务要求，请检查内容后重新保存。</source>
+            <translation>The staging service could not accept this request. Check the content before saving again.</translation>
+        </message>
+        <message>
+            <source>暂存内容达到服务限制，请减少内容或整理暂存区后重新保存。</source>
+            <translation>The staging limit has been reached. Reduce the content or clear space in staging before saving again.</translation>
+        </message>
+        <message>
+            <source>暂存区已被其他操作更新，请刷新暂存区后重新保存。</source>
+            <translation>Another operation changed staging. Refresh staging before saving again.</translation>
+        </message>
+        <message>
+            <source>暂存区最多 %1 项，请整理现有内容或减少本次保存项数后重新保存。</source>
+            <translation>Staging holds up to %1 items. Remove existing items or save fewer at a time.</translation>
+        </message>
+        <message>
+            <source>暂存服务已拒绝保存。%1</source>
+            <translation>The staging service refused the save. %1</translation>
+        </message>
+        <message>
+            <source>暂存服务正在处理请求，请等待完成后再操作。</source>
+            <translation>The staging service is busy. Wait for the current request to finish.</translation>
+        </message>
+        <message>
+            <source>暂存服务连接已改变，请连接本机服务后刷新暂存区。</source>
+            <translation>The staging connection changed. Reconnect to the local service and refresh staging.</translation>
+        </message>
+        <message>
+            <source>暂存项目已改变，请刷新暂存区后重新保存。</source>
+            <translation>The staged item changed. Refresh staging before saving again.</translation>
+        </message>
+        <message>
+            <source>未提交。%1</source>
+            <translation>Not submitted. %1</translation>
+        </message>
+        <message>
+            <source>本机暂存服务尚未就绪，请连接本机服务后刷新暂存区。</source>
+            <translation>Local staging is not ready. Connect to the local service, then refresh staging.</translation>
         </message>
     </context>
 </TS>

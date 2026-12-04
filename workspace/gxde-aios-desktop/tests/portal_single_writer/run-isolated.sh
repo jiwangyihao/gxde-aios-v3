@@ -37,11 +37,12 @@ if [[ ${1:-} == --inside ]]; then
     exec dbus-run-session -- timeout --signal=TERM --kill-after=8s 240s /usr/bin/python3 -B "$here/desktop.py"
 fi
 usage() {
-    printf 'Usage: bash %s --app BUILD/gxde-aios-desktop --source BUILD/tests/portal_drag_source --runtime RUNTIME --artifacts EVIDENCE_DIR [--save-ack | --cancel-download | --remove-ack | --draft-consumer | --fullscreen | --audio-details | --geometry --screen-probe PROBE [--scene edge|roomy|limited|all] [--preview]]\n' "$0" >&2
+    printf 'Usage: bash %s --app APP --source HELPER --runtime RUNTIME --artifacts DIR [--save-ack [--scene text|result followed by -normal|-local|-refused|-lost] [--locale zh_CN|en_US|en_GB] | --cancel-download | --remove-ack | --draft-consumer | --fullscreen | --audio-details | --geometry --screen-probe PROBE [--scene edge|roomy|limited|all] [--preview]]\n' "$0" >&2
     printf 'Geometry requires M9_LANE, M9_TEST_HOME under its profile, and artifacts under its evidence directory. No build or dependency download is performed.\n' >&2
     exit 2
 }
 app= source= runtime= artifacts= probe= scene=all geometry=0 preview=0 draft_consumer=0 fullscreen=0 audio=0 remove_ack=0 cancel_download=0 save_ack=0
+locale=zh_CN
 while [[ $# -gt 0 ]]; do
     case $1 in
         --draft-consumer) draft_consumer=1; shift; continue ;;
@@ -61,11 +62,13 @@ while [[ $# -gt 0 ]]; do
         --artifacts) artifacts=$(realpath -e "$2") ;;
         --screen-probe) probe=$(realpath -e "$2") ;;
         --scene) scene=$2 ;;
+        --locale) locale=$2 ;;
         *) usage ;;
     esac
     shift 2
 done
 (( geometry + draft_consumer + fullscreen + audio + remove_ack + cancel_download + save_ack <= 1 )) || usage
+[[ $locale == zh_CN || ( $save_ack == 1 && ( $locale == en_US || $locale == en_GB ) ) ]] || usage
 [[ -x $app && -x $source && -d $artifacts && -d $runtime/node_modules ]] || usage
 [[ -x $runtime/node_modules/node/bin/node && -f $runtime/node_modules/@deepseek-ai/dsh/lib/bin.js ]] || usage
 extra=()
@@ -85,7 +88,7 @@ if [[ $geometry == 1 ]]; then
     if [[ $scene == all ]]; then scenes=(edge roomy limited); fi
     prefix=w7-portal-released
 else
-    [[ -z $probe && $scene == all && $preview == 0 ]] || usage
+    [[ -z $probe && ( $scene == all || $save_ack == 1 ) && $preview == 0 ]] || usage
     if [[ $draft_consumer == 1 ]]; then
         scenes=(draft-consumer)
         prefix=portal-draft-consumer
@@ -106,9 +109,13 @@ else
         scenes=(cancel-download)
         prefix=portal-cancel-download
     elif [[ $save_ack == 1 ]]; then
-        extra=(--cap-drop ALL)
+        extra=(--cap-drop ALL --setenv W7_SAVE_LOCALE "$locale")
         scenes=(save-ack-text-normal save-ack-text-local save-ack-text-refused save-ack-text-lost
                 save-ack-result-normal save-ack-result-local save-ack-result-refused save-ack-result-lost)
+        if [[ $scene != all ]]; then
+            [[ $scene =~ ^(text|result)-(normal|local|refused|lost)$ ]] || usage
+            scenes=("save-ack-$scene")
+        fi
         prefix=portal-save-ack
     elif [[ $remove_ack == 1 ]]; then
         extra=(--cap-drop ALL)

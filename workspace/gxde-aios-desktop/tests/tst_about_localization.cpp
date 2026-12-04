@@ -313,12 +313,33 @@ private slots:
         QTRY_VERIFY(portal->isExposed());
         const auto previous = app.desk.items();
         QVERIFY(!app.desk.addAttachments({QVariantMap{{"text", "private test note"}}}));
-        const QString refusal = chinese ? QStringLiteral("暂存服务不可用，操作未提交。请检查引擎连接和暂存服务后重试。")
-            : QStringLiteral("Staging is unavailable. Nothing was submitted. Check the engine connection and staging service, then try again.");
+        const QString refusal = chinese ? QStringLiteral("本机暂存服务尚未就绪，请连接本机服务后刷新暂存区。")
+            : QStringLiteral("Local staging is not ready. Connect to the local service, then refresh staging.");
         auto *notice = portal->findChild<QQuickItem *>(QStringLiteral("deskRetentionStatus"));
         QVERIFY(notice);
         QTRY_VERIFY(notice->isVisible() && notice->width() > 0 && notice->height() > 0);
         QTRY_COMPARE(notice->property("text").toString(), refusal);
+        // Exercise the actual draft dialog: the service reason has no prefix, the dialog adds it exactly once.
+        auto *add = portal->findChild<QQuickItem *>(QStringLiteral("deskAddText"));
+        auto *editor = portal->findChild<QQuickItem *>(QStringLiteral("deskNewText"));
+        auto *save = portal->findChild<QQuickItem *>(QStringLiteral("deskSaveText"));
+        auto *feedback = portal->findChild<QQuickItem *>(QStringLiteral("deskTextSaveError"));
+        auto *refresh = portal->findChild<QQuickItem *>(QStringLiteral("deskRefreshTextStaging"));
+        QVERIFY(add && editor && save && feedback && refresh);
+        auto click = [portal](QQuickItem *item) {
+            const auto center = item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
+            QTest::mouseClick(portal, Qt::LeftButton, Qt::NoModifier, center.toPoint());
+        };
+        click(add);
+        QTRY_VERIFY(editor->isVisible() && editor->hasActiveFocus());
+        QTest::keyClick(portal, Qt::Key_A);
+        QTRY_VERIFY(save->isEnabled());
+        click(save);
+        const QString prefix = chinese ? QStringLiteral("未提交。") : QStringLiteral("Not submitted. ");
+        QTRY_VERIFY(feedback->isVisible());
+        QTRY_COMPARE(feedback->property("text").toString(), prefix + refusal);
+        QVERIFY(refresh->isVisible());
+        QCOMPARE(refresh->property("text").toString(), chinese ? QStringLiteral("刷新暂存区") : QStringLiteral("Refresh staging"));
         QCOMPARE(app.desk.items(), previous);
         QVERIFY(!app.ownedEngine.hasProcess());
     }

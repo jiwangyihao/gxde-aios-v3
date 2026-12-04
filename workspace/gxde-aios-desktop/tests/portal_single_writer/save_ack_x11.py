@@ -21,6 +21,14 @@ REFUSED = '暂存服务已拒绝保存。'
 CONFLICT = '暂存区已被其他操作更新，请刷新暂存区后重新保存。'
 UNKNOWN = '保存状态待确认。请刷新暂存区核对，内容已保留。'
 REFRESH = '刷新暂存区'
+LOCALE = os.environ.get('W7_SAVE_LOCALE', 'zh_CN')
+if LOCALE in ('en_US', 'en_GB'):
+    PENDING = 'Waiting for the staging service to confirm…'
+    LOCAL = 'Not submitted. '
+    REFUSED = 'The staging service refused the save. '
+    CONFLICT = 'Another operation changed staging. Refresh staging before saving again.'
+    UNKNOWN = 'Save not confirmed. Refresh staging to check. Your content has been kept.'
+    REFRESH = 'Refresh staging'
 
 
 class Host(w.Host):
@@ -36,6 +44,15 @@ class Host(w.Host):
 
 
 class UI(ack.UI):
+    def __init__(self, children, report):
+        super().__init__(children, report)
+        self.env.update(LANG=LOCALE + '.UTF-8', LC_ALL=LOCALE + '.UTF-8')
+
+    def find(self, name, *, pid=None, action=False):
+        if LOCALE != 'zh_CN':
+            name = {'添加文本': 'Add text', '分词预览': 'Word selection preview'}.get(name, name)
+        return super().find(name, pid=pid, action=action)
+
     def button(self, name):
         def visible_button():
             nodes = [node for node in self.nodes() if node.visible and node.name == name
@@ -188,7 +205,7 @@ class Proof(w.Proof):
     def run(self):
         scene = os.environ['W7_PORTAL_SCENE']
         _, _, consumer, self.kind = scene.split('-')
-        self.report.update(consumer=consumer, classification=self.kind)
+        self.report.update(consumer=consumer, classification=self.kind, locale=LOCALE)
         host = self.start_host('absent' if self.kind == 'local' else 'present')
         ui = self.ui = UI(self.children, self.report)
         ui.launch(host)
@@ -224,7 +241,9 @@ class Proof(w.Proof):
         ui.click(ui.save_label)
         if self.kind == 'local':
             message = ui.message(LOCAL)
-            require(len(message) > len(LOCAL) and '请' in message, 'Local predispatch copy lacks an actual correction')
+            reason = ('本机暂存服务尚未就绪，请连接本机服务后刷新暂存区。' if LOCALE == 'zh_CN' else
+                      'Local staging is not ready. Connect to the local service, then refresh staging.')
+            require(message == LOCAL + reason, 'Local refusal must show one predispatch prefix and its correction')
             ui.intact()
             ui.capture('local-definite-not-submitted')
             final = self.observe(host, 'local-no-request', posts=0, gets=baseline_gets)
