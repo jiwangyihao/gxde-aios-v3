@@ -19,16 +19,17 @@ import sys
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from deploy import check_existing_main, prepare_build_source, sha, snapshot_qml
-from macho import inspect
-from verify import APP, verify
+from deploy import check_existing_main, prepare_build_source, relative_load, sha, sign_copy, snapshot_qml
+from macho import HOST_MARKER, HOST_SECTION, QML_SECTION, bundle_images, inspect
+from verify import APP, HOST_ROOT, REQUIRED_HOST_PACKAGES, verify
 
 
 MODULES = {'QML': (), 'QtQml': ('QML', 'QtQml.Models'), 'QtQml.Models': ('QML',),
            'QtCore': ('QtQml',), 'QtQuick': ('QtQml',), 'QtQuick.Window': ('QtQuick',),
            'QtQuick.Layouts': ('QtQuick',), 'QtQuick.Templates': ('QtQuick',),
-           'QtQuick.Controls': ('QtQuick',), 'QtQuick.Controls.Fusion': ('QtQuick.Controls.Basic',),
-           'QtQuick.Controls.Basic': ('QtQuick.Templates',)}
+           'QtQuick.Shapes': ('QtQuick',), 'QtQuick.Controls': ('QtQuick',),
+           'QtQuick.Controls.impl': ('QtQuick.Templates',),
+           'QtQuick.Controls.Basic': ('QtQuick.Controls.impl', 'QtQuick.Templates')}
 FRAMEWORKS = ('QtCore', 'QtGui', 'QtWidgets', 'QtNetwork', 'QtWebSockets', 'QtQml', 'QtQuick', 'QtQuickControls2', 'QtSvg')
 
 
@@ -44,6 +45,10 @@ def exercise_qml_reuse(root, linker, object_file):
     # Only the linker targets macOS. Exercise the same target_link_options as the native entry.
     (source / 'CMakeLists.txt').write_text(r'''cmake_minimum_required(VERSION 3.22)
 project(QmlPair LANGUAGES CXX)
+# This linked specimen models the managed target settings; it is not a Qt application.
+set(GXDE_DSH_MANAGED_RUNTIME ON)
+set(GXDE_DSH_RUNTIME_PLATFORM "darwin")
+set(GXDE_DSH_RUNTIME_RELATIVE_DIR "../Resources/gxde-aios/host")
 # The fixture calls Darwin ld directly, not the configured host compiler/linker.
 set(CMAKE_LINK_DEPENDS_USE_LINKER FALSE)
 set(CMAKE_CXX_LINKER_WRAPPER_FLAG "")
@@ -95,7 +100,54 @@ set_target_properties(gxde-aios-desktop PROPERTIES LINKER_LANGUAGE CXX)
     subprocess.run([*linker, '-arch', 'arm64', '-platform_version', 'macos', '12.0', '12.0',
                     '-e', '_main', '-o', plain, object_file], check=True)
     reject('legacy unmarked executable', plain, sha(plain), b, 'no build-time QML fingerprint')
+    unmanaged = root / 'unmanaged-main'
+    qml_marker = root / 'unmanaged-qml.bin'
+    qml_marker.write_bytes(bytes.fromhex(b))
+    subprocess.run([*linker, '-arch', 'arm64', '-platform_version', 'macos', '12.0', '12.0',
+                    '-e', '_main', '-sectcreate', '__TEXT', QML_SECTION, qml_marker,
+                    '-o', unmanaged, object_file], check=True)
+    reject('QML-matched but unmanaged main', unmanaged, sha(unmanaged), b, 'managed-host build binding')
     return {'matched': {'A': a, 'B': b}, 'relocatedA': moved_a, 'refused': refused}
+
+
+def exercise_runtime_install(root, bundle, expected):
+    """Evaluate the Darwin CMake install branch as a directory fixture, not a native build."""
+    source = root / 'source'; source.mkdir(parents=True)
+    (source / 'stub.cpp').write_text('void fixture_core() {}\n')
+    module = Path(__file__).resolve().parents[3] / 'cmake/ManagedHostRuntime.cmake'
+    (source / 'CMakeLists.txt').write_text(
+        'cmake_minimum_required(VERSION 3.22)\nproject(RuntimeLayout LANGUAGES CXX)\n'
+        'add_library(gxde_desktop_core STATIC stub.cpp)\n'
+        'set(CMAKE_SYSTEM_NAME Darwin)\ninclude("' + module.as_posix() + '")\n')
+    build = root / 'build'
+    subprocess.run(['cmake', '-S', source, '-B', build,
+                    '-DGXDE_DSH_RUNTIME_DIR=' + str(bundle / 'Contents' / HOST_ROOT)], check=True)
+    header = (build / 'ManagedHostRuntime.h').read_text()
+    assert '#define GXDE_DSH_MANAGED_RUNTIME 1' in header
+    def setting(name):
+        match = re.search(r'^#define ' + name + r' "([^"]*)"$', header, re.M)
+        assert match, name
+        return match[1]
+    relative = setting('GXDE_DSH_RUNTIME_RELATIVE_DIR')
+    platform = setting('GXDE_DSH_RUNTIME_PLATFORM')
+    prefix = root / 'first install prefix'
+    installed = prefix / (APP + '.app')
+    shutil.copytree(bundle, installed, symlinks=True)
+    shutil.rmtree(installed / 'Contents' / HOST_ROOT)
+    subprocess.run(['cmake', '--install', build, '--prefix', prefix, '--component', 'Desktop'], check=True)
+    def consume(app):
+        runtime = (app / 'Contents/MacOS' / relative).resolve(strict=True)
+        metadata = json.loads((runtime / 'gxde-host-runtime.json').read_text())
+        assert metadata['platform'] == platform
+        assert (runtime / metadata['node']).is_file() and (runtime / metadata['entry']).is_file()
+        assert verify(app) == expected
+    consume(installed)
+    moved = root / 'moved install prefix with spaces'; prefix.rename(moved)
+    installed = moved / (APP + '.app'); renamed = moved / 'GXDE CMake moved.app'; installed.rename(renamed)
+    consume(renamed)
+    return {'scope': 'Darwin CMake branch evaluated on ' + sys.platform + '; directory fixture only',
+            'bundle': str(renamed.relative_to(root)), 'compiledRelativeRoot': relative,
+            'compiledPlatform': platform, 'darwinCompilation': False, 'nodeOrGuiStarted': False}
 
 
 def main():
@@ -117,12 +169,18 @@ def main():
         for target, name in [('arm64-apple-macos12', 'arm64'), ('x86_64-apple-macos12', 'x86_64'), ('arm64-apple-ios16', 'ios-arm64')]:
             subprocess.run([cc, '-target', target, '-x', 'c', '-c', '-ffreestanding', '-o', objdir/(name+'.o'), '-'],
                            input=b'int main(void) { return 0; }\n', check=True)
-    def link(path, install_id=None, deps=(), rpaths=(), arch='arm64', osname='macos'):
+    host_marker = out / 'managed-host.bin'
+    host_marker.write_bytes(HOST_MARKER)
+    def link(path, install_id=None, deps=(), rpaths=(), arch='arm64', osname='macos', managed=False, module=False):
         path.parent.mkdir(parents=True, exist_ok=True)
         ver = '12.0' if osname == 'macos' else '16.0'
         obj = objdir/(('ios-' if osname == 'ios' else '') + arch + '.o')
+        kind = ['-bundle', '-undefined', 'dynamic_lookup'] if module else (
+            ['-dylib', '-install_name', install_id] if install_id else ['-e', '_main'])
         argv = [*linker, '-arch', arch, '-platform_version', osname, ver, ver, '-headerpad_max_install_names',
-                *(['-dylib', '-install_name', install_id] if install_id else ['-e', '_main']), '-o', path, obj]
+                *kind, '-o', path, obj]
+        if managed:
+            argv += ['-sectcreate', '__TEXT', HOST_SECTION, str(host_marker)]
         for dep in deps: argv.extend(['-needed_library', dep])
         for rp in rpaths: argv.extend(['-rpath', rp])
         subprocess.run(argv, check=True)
@@ -158,14 +216,47 @@ def main():
             libname = 'lib'+name+'.dylib'; real = c/'PlugIns/quick'/libname
             if not real.exists(): plugin('quick', libname, 'QtQml')
             (md/libname).symlink_to(os.path.relpath(real, md))
-    main = link(c/'MacOS'/APP, deps=[*frameworks.values(),icu,qr], rpaths=['@executable_path/../Frameworks'])
+    runtime = c / HOST_ROOT
+    versions = {name: '0.1.0-fixture' for name in REQUIRED_HOST_PACKAGES}
+    versions['node'] = '24.12.0'
+    versions['bun'] = '1.3.14'
+    for name, version in versions.items():
+        if name == 'bun': continue
+        package = runtime / 'node_modules' / name
+        package.mkdir(parents=True, exist_ok=True)
+        (package / 'package.json').write_text(json.dumps({'name': name, 'version': version}))
+    # Exercise a real internal workspace-style link, not a path outside the payload.
+    kit = runtime / 'node_modules/@gxde-aios/plugin-kit'
+    kit_target = runtime / 'packages/plugin-kit'
+    kit_target.parent.mkdir(parents=True)
+    kit.rename(kit_target)
+    kit.symlink_to(os.path.relpath(kit_target, kit.parent), target_is_directory=True)
+    host_node = runtime / 'node_modules/node/bin/node'
+    link(host_node, rpaths=[relative_load(host_node, fw)])
+    support = link(runtime / 'node_modules/node/lib/libhostsupport.dylib',
+                   '@executable_path/../lib/libhostsupport.dylib')
+    link(runtime / 'node_modules/native-fixture/addon.node', deps=[support, qr], module=True)
+    scripts = runtime / 'scripts'; scripts.mkdir()
+    plugin_source = Path(__file__).resolve().parents[4] / 'gxde-aios-plugins'
+    for name in ('start-host.mjs', 'local-profile.mjs', 'runtime-manifest.mjs'):
+        shutil.copy2(plugin_source / 'scripts' / name, scripts / name)
+    (runtime / 'package.json').write_text(json.dumps({'name': 'static-host-fixture', 'type': 'module'}))
+    host_metadata = {'schemaVersion': 1, 'platform': 'darwin', 'arch': 'arm64',
+                     'node': 'node_modules/node/bin/node', 'entry': 'scripts/start-host.mjs',
+                     'browserExecutable': None, 'versions': versions}
+    (runtime / 'gxde-host-runtime.json').write_text(json.dumps(host_metadata))
+    main = link(c/'MacOS'/APP, deps=[*frameworks.values(),icu,qr],
+                rpaths=['@executable_path/../Frameworks'], managed=True)
     assert 'arm64' in inspect(main).architectures
     before = verify(bundle)
-    relocated = out/'moved prefix'/(APP+'.app'); relocated.parent.mkdir(); bundle.rename(relocated); bundle.parent.rmdir()
+    directory_fixture = exercise_runtime_install(out / 'CMake layout fixture', bundle, before)
+    relocated = out/'moved prefix with spaces'/'GXDE AIOS moved.app'; relocated.parent.mkdir(); bundle.rename(relocated); bundle.parent.rmdir()
     after = verify(relocated); assert before == after, 'audit depends on the original bundle location'
     c = relocated/'Contents'; main = c/'MacOS'/APP
-    report = {'scope':'test binaries linked for macOS, not the GXDE executable or Apple Qt distribution; no image executed',
+    runtime = c / HOST_ROOT; host_node = runtime / host_metadata['node']
+    report = {'scope':'test images genuinely linked for macOS plus synthetic package manifests; not GXDE, Apple Qt, Node or DSH binaries; no image or host executed',
               'relocatedBundle':str(relocated.relative_to(out)), 'missingOrInvalid':{}, 'accepted':after}
+    report['directoryInstallFixture'] = directory_fixture
     report['qmlReuse'] = exercise_qml_reuse(out / 'QML provenance', linker, objdir / 'arm64.o')
     def reject(label, expected):
         try: verify(relocated)
@@ -181,23 +272,88 @@ def main():
     with absent(c/'Frameworks/libqrencode.4.dylib'): reject('missing QR library','libqrencode.4.dylib')
     with absent(c/'PlugIns/platforms/libqcocoa.dylib'): reject('missing Cocoa','libqcocoa.dylib')
     with absent(c/'PlugIns/imageformats/libqsvg.dylib'): reject('missing SVG','libqsvg.dylib')
-    with absent(c/'Resources/qml/QtQuick/Controls/Fusion/qmldir'): reject('missing dynamic Fusion import','QtQuick/Controls/Fusion/qmldir')
-    fusion_link = next((c/'Resources/qml/QtQuick/Controls/Fusion').glob('*.dylib'))
-    with absent(fusion_link): reject('missing declared QML plugin', fusion_link.name)
+    with absent(c/'Resources/qml/QtQuick/Controls/Basic/qmldir'): reject('missing Basic fallback','QtQuick/Controls/Basic/qmldir')
+    with absent(c/'Resources/qml/QtQuick/Shapes/qmldir'): reject('missing Shapes import','QtQuick/Shapes/qmldir')
+    basic_link = next((c/'Resources/qml/QtQuick/Controls/Basic').glob('*.dylib'))
+    with absent(basic_link): reject('missing declared QML plugin', basic_link.name)
     conf = c/'Resources/qt.conf'
     with absent(conf):
         conf.write_text('[Paths]\nPlugins=/build/Qt/plugins\nQmlImports=Resources/qml\n'); reject('SDK plugin root','bundle-relative'); conf.unlink()
     outside = c/'Resources/escaped'; outside.symlink_to('../../../link-inputs')
     try: reject('external symlink','symlink')
     finally: outside.unlink()
+    # An ambient engine exists, but required package members must never fall back to it.
+    ambient = out / 'ambient HOME and PATH'; ambient.mkdir()
+    link(ambient / 'node')
+    ambient_entry = ambient / 'host.mjs'; ambient_entry.write_text('throw Error("test-only ambient entry");\n')
+    previous = {key: os.environ.get(key) for key in ('HOME', 'PATH', 'GXDE_DSH_NODE', 'GXDE_DSH_CLI')}
+    os.environ.update(HOME=str(ambient), PATH=str(ambient), GXDE_DSH_NODE=str(ambient/'node'), GXDE_DSH_CLI=str(ambient_entry))
+    try:
+        for label, path, expected in (
+                ('missing managed host', runtime, 'gxde-aios/host'),
+                ('missing host manifest', runtime/'gxde-host-runtime.json', 'gxde-host-runtime.json'),
+                ('missing managed Node despite ambient engine', host_node, 'node'),
+                ('missing managed entry despite ambient engine', runtime/host_metadata['entry'], 'start-host.mjs'),
+                ('missing declared DSH package', runtime/'node_modules/@deepseek-ai/dsh', '@deepseek-ai/dsh'),
+                ('missing host indirect library', runtime/'node_modules/node/lib/libhostsupport.dylib', 'libhostsupport.dylib')):
+            with absent(path): reject(label, expected)
+    finally:
+        for key, value in previous.items():
+            if value is None: os.environ.pop(key, None)
+            else: os.environ[key] = value
+    manifest = runtime / 'gxde-host-runtime.json'
+    original_manifest = manifest.read_bytes()
+    for label, key, value, expected in (
+            ('Linux host is not a Darwin payload', 'platform', 'linux', 'platform darwin'),
+            ('wrong host architecture', 'arch', 'x64', 'arch arm64'),
+            ('absolute host Node', 'node', str(host_node), 'relative file'),
+            ('parent traversal host entry', 'entry', '../outside.mjs', 'relative file'),
+            ('empty host versions', 'versions', {}, 'package versions'),
+            ('wrong host schema', 'schemaVersion', 2, 'schemaVersion')):
+        changed = dict(host_metadata); changed[key] = value
+        try: manifest.write_text(json.dumps(changed)); reject(label, expected)
+        finally: manifest.write_bytes(original_manifest)
+    omitted = dict(versions); omitted.pop('@deepseek-ai/dsh')
+    try:
+        manifest.write_text(json.dumps({**host_metadata, 'versions': omitted}))
+        reject('omitted required host package declaration', 'required host package')
+    finally: manifest.write_bytes(original_manifest)
+    package = runtime / 'node_modules/node/package.json'; package_bytes = package.read_bytes()
+    try:
+        package.write_text(json.dumps({'name': 'node', 'version': '0.0.0'}))
+        reject('mismatched installed Node version', 'installed manifest')
+    finally: package.write_bytes(package_bytes)
+    with absent(host_node):
+        host_node.write_bytes(b'\x7fELFnot-a-Darwin-image'); host_node.chmod(0o755)
+        reject('Linux binary cannot be relabelled as Node', 'MH_EXECUTE'); host_node.unlink()
+        link(host_node, arch='x86_64'); reject('x86-only Node', 'arm64'); host_node.unlink()
+        link(host_node, osname='ios'); reject('iOS Node', 'macOS'); host_node.unlink()
+        host_node.symlink_to(ambient/'node'); reject('external Node symlink', 'local file'); host_node.unlink()
+    node_mode = host_node.stat().st_mode
+    try: host_node.chmod(0o644); reject('non-executable Node', 'non-executable')
+    finally: host_node.chmod(node_mode)
+    addon = runtime / 'node_modules/native-fixture/addon.node'
+    with absent(addon):
+        addon.write_bytes(b'\x7fELFnot-a-Darwin-addon')
+        reject('Linux native addon cannot pass as a resource', 'native addon'); addon.unlink()
+    browser = runtime / 'bin/browser'
+    link(browser)
+    try:
+        manifest.write_text(json.dumps({**host_metadata, 'browserExecutable': 'bin/browser'}))
+        assert verify(relocated)['managedHost']['browserExecutable'].endswith('/bin/browser')
+        with absent(browser): reject('missing managed browser', 'bin/browser')
+    finally:
+        manifest.write_bytes(original_manifest); browser.unlink(); browser.parent.rmdir()
     with absent(main):
-        link(main,arch='x86_64'); reject('wrong executable architecture','arm64'); main.unlink()
-        link(main,osname='ios'); reject('wrong Apple platform','macOS'); main.unlink()
-        link(main,rpaths=['/build/Qt/lib']); reject('external runpath','/build/Qt/lib'); main.unlink()
+        link(main,arch='x86_64',managed=True); reject('wrong executable architecture','arm64'); main.unlink()
+        link(main,osname='ios',managed=True); reject('wrong Apple platform','macOS'); main.unlink()
+        link(main,rpaths=['/build/Qt/lib'],managed=True); reject('external runpath','/build/Qt/lib'); main.unlink()
         qr_moved = c/'Frameworks/libqrencode.4.dylib'
-        link(main,deps=[qr_moved],rpaths=['@executable_path/wrong']); reject('present but unreachable library','unresolved @rpath/libqrencode.4.dylib'); main.unlink()
+        link(main,deps=[qr_moved],rpaths=['@executable_path/wrong'],managed=True); reject('present but unreachable library','unresolved @rpath/libqrencode.4.dylib'); main.unlink()
         host_only = link(out/'link-inputs/libhostonly.dylib','/build/Qt/libhostonly.dylib')
-        link(main,deps=[host_only]); reject('absolute build install name','/build/Qt/libhostonly.dylib'); main.unlink()
+        link(main,deps=[host_only],managed=True); reject('absolute build install name','/build/Qt/libhostonly.dylib'); main.unlink()
+        link(main,rpaths=['@executable_path/../Frameworks'])
+        reject('unmanaged main with a complete host directory', 'managed-host bundle marker'); main.unlink()
     # Universal container backed by two real, independently linked slices.
     arm = main.read_bytes(); intel = link(out/'intel-main',arch='x86_64').read_bytes(); align=16384
     off1=align; off2=((off1+len(arm)+align-1)//align)*align
@@ -209,6 +365,20 @@ def main():
         assert verify(relocated)['machO']['images']['MacOS/'+APP]['slices']==('arm64','x86_64')
         report['universalSlices']=['arm64','x86_64']; main.unlink()
     assert verify(relocated) == after
+    # Exercise production ordering, not Apple signing: the callback never executes codesign.
+    images = bundle_images(c); signed = set(); signing_order = []
+    def observe_sign(argv):
+        path = Path(argv[-1])
+        if '--verify' in argv:
+            assert path == relocated and relocated in signed and set(images).issubset(signed)
+            return
+        if path.is_dir():
+            assert all(image in signed for image in images if image.is_relative_to(path))
+            assert all(child in signed for child in path.rglob('*.framework'))
+        signed.add(path); signing_order.append(path.relative_to(relocated).as_posix())
+    sign_copy(relocated, images, observe_sign)
+    assert host_node in signed and addon in signed and signing_order[-1] == '.'
+    report['signingOrderFixture'] = {'images': len(images), 'order': signing_order, 'codesignExecuted': False}
     (out/'checks.json').write_text(json.dumps(report,indent=2)+'\n')
     print('PASS: verified relocated linked specimen, universal arm64 slice and',len(report['missingOrInvalid']),'negative cases;',out/'checks.json')
 

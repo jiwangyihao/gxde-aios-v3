@@ -171,7 +171,7 @@ class OwnedEngineTest final : public QObject
 private slots:
     void initTestCase()
     {
-        sandbox = qEnvironmentVariable("GXDE_TEST_OWNED_ROOT");
+        sandbox = QFileInfo(qEnvironmentVariable("GXDE_TEST_OWNED_ROOT")).canonicalFilePath();
         QVERIFY(!sandbox.isEmpty());
         QVERIFY(QCoreApplication::applicationFilePath().startsWith(sandbox + '/'));
 #if GXDE_DSH_MANAGED_RUNTIME
@@ -193,7 +193,9 @@ private slots:
     }
     void init()
     {
-        if (QFileInfo::exists(runtime)) QVERIFY(QDir(runtime).removeRecursively());
+        const QFileInfo runtimeInfo(runtime);
+        if (runtimeInfo.isSymLink()) QVERIFY(QFile::remove(runtime));
+        else if (runtimeInfo.exists()) QVERIFY(QDir(runtime).removeRecursively());
         QVERIFY(QDir().mkpath(runtime + "/bin"));
         QVERIFY(QDir().mkpath(runtime + "/scripts"));
         QVERIFY(::link(QFile::encodeName(QCoreApplication::applicationFilePath()).constData(),
@@ -205,7 +207,7 @@ private slots:
         if (architecture == "x86_64") architecture = QStringLiteral("x64");
         else if (architecture == "aarch64") architecture = QStringLiteral("arm64");
         else if (architecture == "i386") architecture = QStringLiteral("ia32");
-        metadata = {{"schemaVersion", 1}, {"platform", "linux"}, {"arch", architecture},
+        metadata = {{"schemaVersion", 1}, {"platform", QStringLiteral(GXDE_DSH_RUNTIME_PLATFORM)}, {"arch", architecture},
                     {"node", "bin/node"}, {"entry", "scripts/fixture.mjs"},
                     {"browserExecutable", "bin/browser"}, {"versions", QJsonObject{{"node", "24.12.0"}}}};
         QVERIFY(saveManifest());
@@ -305,12 +307,17 @@ private slots:
                                  "node-symlink", "entry-symlink", "manifest-symlink", "missing-browser", "outside-browser",
                                  "browser-not-packaged"})
             QTest::newRow(fault) << QString::fromLatin1(fault);
+#ifdef Q_OS_MACOS
+        QTest::newRow("runtime-symlink") << QStringLiteral("runtime-symlink");
+#endif
     }
     void managedDependencyRefusal()
     {
         QFETCH(QString, fault);
         if (fault == "schema") metadata.insert("schemaVersion", 2);
-        else if (fault == "platform") metadata.insert("platform", "not-linux");
+        else if (fault == "platform") metadata.insert("platform",
+            QStringLiteral(GXDE_DSH_RUNTIME_PLATFORM) == QStringLiteral("darwin")
+                ? QStringLiteral("linux") : QStringLiteral("darwin"));
         else if (fault == "arch") metadata.insert("arch", "different-architecture");
         else if (fault == "absolute-node") metadata.insert("node", ambient + "/node");
         else if (fault == "parent-node") metadata.insert("node", QDir(runtime).relativeFilePath(ambient + "/node"));
@@ -318,6 +325,14 @@ private slots:
         else if (fault == "browser-not-packaged") metadata.insert("browserExecutable", QJsonValue::Null);
         QVERIFY(saveManifest());
         if (fault == "missing-runtime") QVERIFY(QDir(runtime).removeRecursively());
+#ifdef Q_OS_MACOS
+        else if (fault == "runtime-symlink") {
+            // A sibling sharing the Contents prefix is still outside the bundle's Contents.
+            const auto outside = QFileInfo(QCoreApplication::applicationDirPath()).dir().path() + "-outside";
+            QVERIFY(QDir().rename(runtime, outside));
+            QVERIFY(QFile::link(outside, runtime));
+        }
+#endif
         else if (fault == "missing-manifest") QVERIFY(QFile::remove(runtime + "/gxde-host-runtime.json"));
         else if (fault == "malformed-manifest") QVERIFY(save(runtime + "/gxde-host-runtime.json", "not JSON"));
         else if (fault == "missing-node" || fault == "nonexecutable-node" || fault == "node-symlink") {
@@ -390,7 +405,11 @@ int main(int argc, char **argv)
         // payload, build directory runtime, or any real installed desktop.
         QTemporaryDir sandbox(QDir::temp().filePath(QStringLiteral("gxde-owned-engine-XXXXXX")));
         if (!sandbox.isValid()) return 2;
+#if GXDE_DSH_MANAGED_RUNTIME && defined(Q_OS_MACOS)
+        const auto bin = sandbox.filePath(QStringLiteral("gxde-aios-desktop.app/Contents/MacOS"));
+#else
         const auto bin = sandbox.filePath(QStringLiteral(GXDE_OWNED_TEST_BINDIR));
+#endif
         const auto executable = bin + "/tst_owned_engine";
         if (!QDir().mkpath(bin) || !QFile::copy(application.applicationFilePath(), executable)) return 2;
         QProcess child;

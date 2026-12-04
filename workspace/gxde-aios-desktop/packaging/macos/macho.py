@@ -17,6 +17,10 @@ KINDS = {2: 'execute', 6: 'dylib', 8: 'bundle'}
 # LC_LOAD_DYLIB, LC_LOAD_WEAK_DYLIB, LC_REEXPORT_DYLIB, LC_LAZY_LOAD_DYLIB, LC_LOAD_UPWARD_DYLIB.
 LOADS = {0xc, 0x80000018, 0x8000001f, 0x20, 0x80000023}
 QML_SECTION = '__gxde_qml_v1'
+HOST_SECTION = '__gxde_host_v1'
+HOST_MARKER = b'GXDE_HOST_DARWIN_BUNDLE_V1'.ljust(32, b'\0')
+_QML_NAME = QML_SECTION.encode('ascii').ljust(16, b'\0')
+_HOST_NAME = HOST_SECTION.encode('ascii').ljust(16, b'\0')
 
 
 @dataclass(frozen=True)
@@ -27,6 +31,7 @@ class Image:
     loads: tuple
     rpaths: tuple
     qml_fingerprint: str
+    managed_host: bool
 
 
 def _arch(cpu, subtype):
@@ -81,7 +86,7 @@ def _parse(data):
     if filetype not in KINDS or stop > off + size or ncmds > cmdbytes // 8:
         raise ValueError('invalid image type or load command table')
     paths, deps, identifiers, platforms = [], [], [], set()
-    fingerprint = ''
+    bindings = {}
     for _ in range(ncmds):
         if pos + 8 > stop:
             raise ValueError('missing load command header')
@@ -116,17 +121,18 @@ def _parse(data):
             text = b'__TEXT'.ljust(16, b'\0')
             if data[pos + 8:pos + 24] == text:
                 for section in range(pos + 72, pos + length, 80):
-                    if data[section:section + 16] != QML_SECTION.encode('ascii').ljust(16, b'\0'):
+                    name = data[section:section + 16]
+                    if name not in (_QML_NAME, _HOST_NAME):
                         continue
                     vm, vsize, fileoff, filesize = struct.unpack_from('<4Q', data, pos + 24)
                     addr, count, start = struct.unpack_from('<QQI', data, section + 32)
                     flags, = struct.unpack_from('<I', data, section + 64)
-                    if (fingerprint or data[section + 16:section + 32] != text or count != 32
+                    if (name in bindings or data[section + 16:section + 32] != text or count != 32
                             or flags & 0xff or off + start < stop or fileoff + filesize > size
                             or not fileoff <= start <= fileoff + filesize - count
                             or addr != vm + start - fileoff or addr + count > vm + vsize):
-                        raise ValueError('invalid or duplicate build-time QML fingerprint section')
-                    fingerprint = data[off + start:off + start + count].hex()
+                        raise ValueError('invalid or duplicate build-time binding section')
+                    bindings[name] = data[off + start:off + start + count]
         elif cmd == 0x32:  # LC_BUILD_VERSION
             if length < 24:
                 raise ValueError('truncated build-version command')
@@ -140,7 +146,11 @@ def _parse(data):
         raise ValueError('inconsistent load command table or dylib ID')
     if platforms != {1}:
         raise ValueError('arm64 slice does not declare macOS as its target platform')
-    return Image(archs, KINDS[filetype], identifiers[0] if identifiers else '', tuple(deps), tuple(paths), fingerprint)
+    managed = bindings.get(_HOST_NAME, b'')
+    if managed and managed != HOST_MARKER:
+        raise ValueError('invalid managed-host build marker')
+    return Image(archs, KINDS[filetype], identifiers[0] if identifiers else '', tuple(deps), tuple(paths),
+                 bindings.get(_QML_NAME, b'').hex(), managed == HOST_MARKER)
 
 
 def inspect(path):
@@ -186,6 +196,8 @@ def bundle_images(contents):
                 edges.append(item)
             elif stat.S_ISREG(mode):
                 image = inspect(item)
+                if item.suffix == '.node' and (image is None or image.kind not in ('dylib', 'bundle')):
+                    raise ValueError(f'{item.relative_to(contents)}: native addon is not an arm64 macOS loadable image')
                 if image is not None:
                     images[item] = image
             else:
@@ -215,7 +227,7 @@ def _system(ref):
     return ref.startswith(('/System/Library/', '/usr/lib/')) and '..' not in PurePosixPath(ref).parts
 
 
-def audit_links(contents, executable, dynamic_roots):
+def audit_links(contents, executable, dynamic_roots, runtime=None):
     contents = contents.resolve(strict=True)
     images = bundle_images(contents)
     executable = executable.resolve(strict=True)
@@ -240,6 +252,9 @@ def audit_links(contents, executable, dynamic_roots):
             raise ValueError(f'{loader.relative_to(contents)}: unresolved {ref}; searched {[str(p.relative_to(contents)) for p in runs]}')
         return member(_anchored(ref, loader, main), loader, ref)
     main_runs = runpaths(executable, executable, ())
+    runtime_root = runtime[0].resolve(strict=True) if runtime else None
+    runtime_main = runtime[1].resolve(strict=True) if runtime else None
+    runtime_runs = runpaths(runtime_main, runtime_main, ()) if runtime else ()
     queue = deque([(executable, executable, ())]); seen = set(); reached = set(); edges = {}
     def schedule(path):
         real = path.resolve(strict=True)
@@ -249,7 +264,8 @@ def audit_links(contents, executable, dynamic_roots):
         if images[real].kind == 'execute':
             queue.append((real, real, ()))
         else:
-            queue.append((real, executable, main_runs))
+            main = runtime_main if runtime_root and real.is_relative_to(runtime_root) else executable
+            queue.append((real, main, runtime_runs if main == runtime_main else main_runs))
     for root in dynamic_roots:
         if root.resolve(strict=True) not in images or images[root.resolve(strict=True)].kind not in ('dylib','bundle'):
             raise ValueError(f'{root.relative_to(contents)}: plugin is not an arm64 loadable module')

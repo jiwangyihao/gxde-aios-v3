@@ -6,16 +6,135 @@ Prints one JSON receipt. No Qt, Apple tools, GUI, certificate or network require
 """
 import argparse
 import json
+import os
 from pathlib import Path
 import plistlib
+import re
 import sys
 
 sys.dont_write_bytecode = True
-from macho import audit_links
-from qt_layout import audit_qt
+from macho import audit_links, inspect
+from qt_layout import audit_qt, local
 
 
 APP = 'gxde-aios-desktop'
+HOST_ROOT = Path('Resources/gxde-aios/host')
+REQUIRED_HOST_PACKAGES = ('node', '@deepseek-ai/dsh', '@deepseek-ai/dsh-app-boot', '@deepseek-ai/dsh-base',
+                          'dsh-go-bridge', '@gxde-aios/plugin-kit', 'gxde-plugin-workspace',
+                          'gxde-plugin-portal', 'gxde-plugin-todo', 'gxde-plugin-balance')
+
+
+def _runtime_file(root, value, label, *, executable=False):
+    if (not isinstance(value, str) or not value or '\\' in value or '\0' in value
+            or any(part in ('', '.', '..') for part in value.split('/'))):
+        raise ValueError(f'managed host {label}: expected a relative file inside the managed payload')
+    path = local(root, root / value)
+    mode = path.stat().st_mode
+    if not mode & 0o444 or not os.access(path, os.R_OK):
+        raise ValueError(f'managed host {label}: unreadable file: {value}')
+    if executable and (not mode & 0o111 or not os.access(path, os.X_OK)):
+        raise ValueError(f'managed host {label}: non-executable file: {value}')
+    return path
+
+
+def _runtime_links(root):
+    # Package/workspace links are allowed, but must survive moving the entire payload.
+    pending = [root]
+    while pending:
+        with os.scandir(pending.pop()) as entries:
+            for entry in entries:
+                if entry.is_symlink():
+                    path = Path(entry.path)
+                    name = path.relative_to(root)
+                    target = Path(os.readlink(path))
+                    if target.is_absolute():
+                        raise ValueError(f'managed host {name}: absolute, non-relocatable symlink')
+                    depth = len(name.parent.parts)
+                    for part in target.parts:
+                        depth += -1 if part == '..' else int(part != '.')
+                        if depth < 0:
+                            raise ValueError(f'managed host {name}: symlink leaves the managed payload')
+                    try:
+                        actual = path.resolve(strict=True)
+                    except (OSError, RuntimeError) as error:
+                        raise ValueError(f'managed host {name}: broken or cyclic symlink') from error
+                    if not actual.is_relative_to(root):
+                        raise ValueError(f'managed host {name}: symlink leaves the managed payload')
+                elif entry.is_dir():
+                    pending.append(entry.path)
+                elif not entry.is_file():
+                    raise ValueError(f'managed host {Path(entry.path).relative_to(root)}: unsupported file type')
+
+
+def _executable_image(path, label):
+    try:
+        image = inspect(path)
+    except ValueError as error:
+        detail = str(error).removeprefix(str(path) + ': ')
+        raise ValueError(f'{label}: {detail}') from error
+    if image is None or image.kind != 'execute':
+        raise ValueError(f'{label}: expected an arm64 macOS MH_EXECUTE image')
+    return image
+
+
+def _reject_json_constant(value):
+    raise ValueError(f'invalid JSON constant: {value}')
+
+
+def inspect_runtime(root):
+    """Inspect the existing managed-host schema and native images without starting them."""
+    root = Path(root).resolve(strict=True)
+    if not root.is_dir():
+        raise ValueError('managed host runtime root must be a directory')
+    manifest = _runtime_file(root, 'gxde-host-runtime.json', 'manifest')
+    metadata = json.loads(manifest.read_text(encoding='utf-8'), parse_constant=_reject_json_constant)
+    if (not isinstance(metadata, dict) or type(metadata.get('schemaVersion')) not in (int, float)
+            or metadata['schemaVersion'] != 1 or metadata.get('platform') != 'darwin'
+            or metadata.get('arch') != 'arm64'):
+        raise ValueError('managed host manifest must declare schemaVersion 1, platform darwin and arch arm64')
+    versions = metadata.get('versions')
+    if (not isinstance(versions, dict) or not isinstance(versions.get('node'), str)
+            or any(not isinstance(value, str) or not value.strip() for value in versions.values())):
+        raise ValueError('managed host manifest must declare nonempty package versions, including node')
+    missing = set(REQUIRED_HOST_PACKAGES).difference(versions)
+    if missing:
+        raise ValueError('managed host manifest is missing required host package versions: ' + ', '.join(sorted(missing)))
+    node = _runtime_file(root, metadata.get('node'), 'Node executable', executable=True)
+    entry = _runtime_file(root, metadata.get('entry'), 'entry')
+    if entry.suffix.lower() not in ('.js', '.mjs', '.cjs'):
+        raise ValueError('managed host entry must be a JavaScript file')
+    if 'browserExecutable' not in metadata:
+        raise ValueError('managed host manifest must declare browserExecutable or null')
+    browser = (None if metadata['browserExecutable'] is None else
+               _runtime_file(root, metadata['browserExecutable'], 'browser executable', executable=True))
+    _executable_image(node, 'managed host Node executable')
+    if browser is not None:
+        _executable_image(browser, 'managed host browser executable')
+    for name, version in versions.items():
+        # The producer records its Bun tool and optional Chromium image, not npm packages, here.
+        if name in ('bun', 'chromium'):
+            continue
+        if not re.fullmatch(r'(?:@[^/@]+/)?[^/@]+', name):
+            raise ValueError(f'managed host versions: invalid package name: {name!r}')
+        package = _runtime_file(root, f'node_modules/{name}/package.json', f'package {name}')
+        installed = json.loads(package.read_text(encoding='utf-8'), parse_constant=_reject_json_constant)
+        if not isinstance(installed, dict) or installed.get('name') != name or installed.get('version') != version:
+            raise ValueError(f'managed host package {name}: installed manifest does not match declared name and version {version!r}')
+    _runtime_links(root)
+    return {'root': root, 'manifest': manifest, 'metadata': metadata, 'node': node, 'entry': entry, 'browser': browser}
+
+
+def audit_host(contents):
+    contents = Path(contents).resolve(strict=True)
+    runtime = inspect_runtime(local(contents, contents / HOST_ROOT, directory=True))
+    short = lambda path: path.relative_to(contents).as_posix()
+    metadata = runtime['metadata']
+    return ({'root': short(runtime['root']), 'manifest': short(runtime['manifest']),
+             'schemaVersion': metadata['schemaVersion'], 'platform': metadata['platform'], 'arch': metadata['arch'],
+             'node': short(runtime['node']), 'entry': short(runtime['entry']),
+             'browserExecutable': short(runtime['browser']) if runtime['browser'] is not None else None,
+             'versions': metadata['versions'], 'check': 'static manifest, installed package versions and Mach-O headers',
+             'engineStarted': False}, runtime)
 
 
 def verify(bundle):
@@ -33,10 +152,14 @@ def verify(bundle):
     executable = contents / 'MacOS' / APP
     if executable.is_symlink() or executable.parent.is_symlink() or not executable.is_file() or not executable.stat().st_mode & 0o111:
         raise ValueError('missing or non-executable Contents/MacOS/' + APP)
+    image = _executable_image(executable, 'Contents/MacOS/' + APP)
+    if not image.managed_host:
+        raise ValueError('main executable has no build-time managed-host bundle marker')
     layout, roots = audit_qt(contents)
-    links = audit_links(contents, executable, roots)
+    host, runtime = audit_host(contents)
+    links = audit_links(contents, executable, roots, runtime=(runtime['root'], runtime['node']))
     return {'status': 'passed', 'check': 'static macOS arm64 bundle closure', 'executable': 'Contents/MacOS/' + APP,
-            'qt': layout, 'machO': links, 'appLaunched': False, 'codeSignatureChecked': False,
+            'qt': layout, 'machO': links, 'managedHost': host, 'appLaunched': False, 'codeSignatureChecked': False,
             'notarizationChecked': False}
 
 
