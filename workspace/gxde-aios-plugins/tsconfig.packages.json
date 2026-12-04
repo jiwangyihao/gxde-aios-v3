@@ -17,9 +17,6 @@
       "path": "./packages/account-cost"
     },
     {
-      "path": "./packages/search-policy"
-    },
-    {
       "path": "./packages/remote-companion"
     },
     {

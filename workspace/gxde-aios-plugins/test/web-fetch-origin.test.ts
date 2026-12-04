@@ -10,7 +10,7 @@ import {promisify} from 'node:util';
 test.skipIf(process.platform!=='linux')('F100: stock web_fetch preserves successful final origins and distinguishes empty pages, status, refusal, failed transport and cancellation',async()=>{
   const home=await mkdtemp(join(tmpdir(),'gxde-fetch-origins-'));
   try{
-    const node=fileURLToPath(new URL('../../../node_modules/node/bin/node',import.meta.url));
+    const node=fileURLToPath(new URL('../node_modules/node/bin/node',import.meta.url));
     const script=fileURLToPath(new URL('./web-fetch-origin-host.mjs',import.meta.url));
     const env={PATH:dirname(node)+':/usr/bin:/bin',HOME:home,USERPROFILE:home,DSH_HOME:join(home,'dsh'),DSH_AGENTS_HOME:join(home,'agents'),
       CI:'true',DSH_TELEMETRY_DISABLED:'1',OTEL_SDK_DISABLED:'true',GXDE_FETCH_OUTER_NET:await readlink('/proc/self/ns/net')};
