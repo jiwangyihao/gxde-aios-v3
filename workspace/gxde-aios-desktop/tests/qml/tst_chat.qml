@@ -899,30 +899,115 @@ TestCase {
         compare(session.replies.length, 1)
     }
 
+    function readingSpot(list) {
+        const y = list.contentY
+        const item = list.itemAt(1, y + 1) || list.itemAt(1, y + list.spacing + 1)
+        if (!item) return null
+        const body = findChild(item, "messageBody")
+        return {id: item.message.messageId, text: body ? body.plainText : "",
+                index: item.index, offset: y - item.y}
+    }
+
+    function sameReadingSpot(list, expected) {
+        const spot = readingSpot(list)
+        return spot && spot.id === expected.id && spot.text === expected.text
+                && Math.abs(spot.offset - expected.offset) <= 2
+    }
+
+    function browseBack(list) {
+        tryVerify(() => list.atYEnd && list.contentHeight > list.height * 2)
+        const bottom = list.contentY
+        mouseWheel(list, list.width / 2, list.height / 2, 0, 480)
+        tryVerify(() => !list.moving && list.contentY < bottom - 8 && readingSpot(list) !== null)
+        tryVerify(() => !list.parent.navigating)
+        const spot = readingSpot(list)
+        verify(spot.text.length > 0)
+        return spot
+    }
+
     function test_streamingDoesNotDragReaderAwayFromHistory() {
         const session = makeSession("scroll")
-        const draft = createTemporaryObject(draftFactory, testCase, {session: session})
-        for (let i = 0; i < 18; ++i)
-            session.messages.append(row("message-" + i, "第 " + i + " 条消息\n\n第一段。\n\n第二段。"))
-        const transcript = createView(transcriptFactory, {session: session, draft: draft, extensions: noExtensions})
-        verify(transcript)
-        tryVerify(() => transcript.view.contentHeight > transcript.height * 2)
-        transcript.jumpToLatest()
-        tryVerify(() => transcript.view.atYEnd)
-        transcript.restorePosition()
-        transcript.pauseFollow()
-        transcript.view.contentY = transcript.view.originY + 70
-        const browsedY = transcript.view.contentY
-        const previousHeight = transcript.view.contentHeight
-        session.messages.append(row("new-message", "新到达的消息\n\n仍然在生成内容。"))
-        tryVerify(() => transcript.view.contentHeight > previousHeight)
-        compare(transcript.view.contentY, browsedY)
+        const draft = createTemporaryObject(draftFactory, testCase, {session: session, text: "unsent A"})
+        const original = []
+        for (let i = 0; i < 24; ++i) {
+            const message = row("message-" + i, "Historical entry " + i + "\n\nSecond paragraph.")
+            original.push(message)
+            session.messages.append(message)
+        }
+        const display = createView(transcriptFactory, {session: session, draft: draft, extensions: noExtensions})
+        const list = display.view
+        const spot = browseBack(list)
         verify(!draft.followTail)
-        const jump = findChild(transcript, "jumpToLatest")
+        const jump = findChild(display, "jumpToLatest")
         verify(jump.visible)
+        verify(spot.index > 0)
+
+        // Streaming Markdown publishes its height asynchronously. Grow the row immediately
+        // above the reader, not just an append below a stationary viewport.
+        const preceding = list.itemAtIndex(spot.index - 1)
+        verify(preceding)
+        const before = preceding.height
+        // The enlarged row may leave the ListView cache before the assertion runs.
+        let peak = before
+        preceding.heightChanged.connect(() => { peak = Math.max(peak, preceding.height) })
+        const expanded = "Expanded line with a marker. ".repeat(240)
+        session.messages.setProperty(spot.index - 1, "streaming", true)
+        session.messages.setProperty(spot.index - 1, "text", expanded)
+        tryVerify(() => peak > before + list.height)
+        tryVerify(() => sameReadingSpot(list, spot))
+        session.messages.append(row("new-tail", "New reply"))
+        tryCompare(list, "count", original.length + 1)
+        tryVerify(() => sameReadingSpot(list, spot))
+
+        // ChatSession::loadOlder rebuilds the model, invalidating previous delegates/indices.
+        session.messages.clear()
+        for (let i = 0; i < 7; ++i) session.messages.append(row("older-" + i, "Older page " + i))
+        for (const message of original) session.messages.append(message)
+        session.messages.append(row("new-tail", "New reply"))
+        session.changed()
+        tryVerify(() => sameReadingSpot(list, spot) && readingSpot(list).index === spot.index + 7)
+        verify(!draft.followTail)
         mouseClick(jump)
-        tryVerify(() => transcript.view.atYEnd)
-        verify(draft.followTail)
+        tryVerify(() => list.atYEnd && draft.followTail)
+        const tailIndex = list.count
+        session.messages.append(row("newest", "After deliberate return"))
+        tryVerify(() => list.atYEnd && list.itemAtIndex(tailIndex)
+                  && list.itemAtIndex(tailIndex).y < list.contentY + list.height)
+        compare(draft.text, "unsent A")
+        compare(session.sent.length, 0)
+    }
+
+    function test_switchingSessionsKeepsEachReadingSpot() {
+        const engine = createTemporaryObject(engineFactory, testCase)
+        const a = makeSession("A"), b = makeSession("B"), empty = makeSession("E")
+        for (const session of [a, b, empty]) addSession(engine, session)
+        for (let i = 0; i < 28; ++i) {
+            a.messages.append(row("id-" + i, "Session A history " + i))
+            b.messages.append(row("id-" + i, "Session B history " + i + "\n\nMore text"))
+        }
+        engine.selectSession("A")
+        const workspace = createView(workspaceFactory, {engine: engine, extensions: noExtensions})
+        const list = findChild(workspace, "chatTranscript")
+        verify(list)
+        workspace.currentDraft.text = "A stays local"
+        const aSpot = browseBack(list)
+        engine.selectSession("B")
+        workspace.currentDraft.text = "B stays local"
+        const bSpot = browseBack(list)
+        verify(aSpot.text !== bSpot.text)
+        engine.selectSession("E")
+        tryCompare(list, "count", 0)
+        verify(!findChild(workspace, "jumpToLatest").visible)
+        engine.selectSession("")
+        tryVerify(() => !findChild(workspace, "chatTranscript"))
+        engine.selectSession("A")
+        const restored = findChild(workspace, "chatTranscript")
+        tryVerify(() => sameReadingSpot(restored, aSpot))
+        compare(workspace.currentDraft.text, "A stays local")
+        engine.selectSession("B")
+        tryVerify(() => sameReadingSpot(restored, bSpot))
+        compare(workspace.currentDraft.text, "B stays local")
+        compare(a.sent.length + b.sent.length + empty.sent.length, 0)
     }
 
     function test_multilineMessageReservesItsGrowingRowHeight() {
