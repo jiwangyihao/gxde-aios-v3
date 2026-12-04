@@ -311,7 +311,7 @@ def snapshot(ui, w1, host, ids, xid, peer, trace, destination):
     return dict(currentTitle=current[0], activeWindow=w1.active_xid(), xFocus=focus,
                 focusedWindow=sp.check_output(['xdotool', 'getwindowname', str(focus)], text=True, timeout=3).strip(),
                 qtFocusedControls=[node.name for node in nodes if node.states & (1 << 12)], relativeStack=relative,
-                noticeHeadings=[node.name for node in nodes if node.name.startswith(('此通知已过期：', '通知中的原审批：'))],
+                noticeHeadings=[node.name for node in nodes if node.name.startswith(('这条通知已过期。', '通知中的原审批：'))],
                 counts=decision_counts(w1, host, ids),
                 boundary=dict(sessionBus=boundary, atSpiRoot=list(ui.accessibility._root(ui.main.pid)),
                               visibleQtNodes=len(nodes), hostHistoryRead=True))

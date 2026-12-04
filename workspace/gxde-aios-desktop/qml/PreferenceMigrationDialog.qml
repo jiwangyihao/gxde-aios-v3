@@ -61,7 +61,7 @@ GX.Dialog {
         GX.Label {
             Layout.fillWidth: true
             visible: dialog.migration.capacityNotice
-            text: qsTr("暂存容量仅作说明：旧版满额会逐出尾项；桌面使用固定容量，插件按分区拒绝超额。不会更改限额或移除条目。")
+            text: qsTr("迁移不会更改暂存容量或移除条目。容量已满时，新条目可能无法加入。")
             textFormat: Text.PlainText; Accessible.name: text
             wrapMode: Text.Wrap
         }

@@ -66,9 +66,9 @@ GX.Dialog {
                 width: scroll.availableWidth; spacing: 10
                 ColumnLayout {
                     Layout.fillWidth: true; spacing: 10; visible: tabs.currentIndex === 0
-                    Line { font.bold: true; text: qsTr("宿主费用记录") }
-                    Line { text: qsTr("单请求费用（最近结算）：%1").arg(root.amount(root.request.cost)) }
-                    Line { text: qsTr("整会话费用（宿主投影）：%1").arg(root.amount(root.session ? root.session.cost : null)) }
+                    Line { font.bold: true; text: qsTr("费用记录") }
+                    Line { text: qsTr("最近一次请求费用：%1").arg(root.amount(root.request.cost)) }
+                    Line { text: qsTr("会话费用：%1").arg(root.amount(root.session ? root.session.cost : null)) }
                     Line { text: qsTr("未报告不是免费。Token 数量和上下文窗口都不是金额。") }
                     GX.MenuSeparator { Layout.fillWidth: true }
                     Line { text: qsTr("余额扩展只显示独立余额和官方会话用量；打开后才查询已配置的余额来源，不推算费用。") }

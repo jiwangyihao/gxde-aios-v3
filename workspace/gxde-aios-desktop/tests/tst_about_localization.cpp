@@ -258,7 +258,7 @@ class AboutLocalizationTest final : public QObject
                             {"appRelease", QStringLiteral(GXDE_EXPECTED_DESKTOP_RELEASE)},
                             {"qtRuntime", QString::fromLatin1(qVersion())}};
         for (const char *field : {"aboutApplicationVersion", "aboutQtVersion", "aboutDshVersion", "aboutBridgeVersion",
-                                  "aboutLicenseHeading", "aboutShellLicense", "aboutShellSource", "aboutTranslationCoverage"})
+                                  "aboutLicenseHeading", "aboutShellLicense", "aboutShellSource", "aboutLegacyReference"})
             receipt.insert(QString::fromLatin1(field), label(window, field));
         QSaveFile output(directory + '/' + name + ".json");
         QVERIFY(output.open(QIODevice::WriteOnly));
@@ -506,14 +506,16 @@ private slots:
                  (chinese ? QStringLiteral("Qt 运行时：%1") : QStringLiteral("Qt runtime: %1")).arg(QString::fromLatin1(qVersion())));
         QCOMPARE(label(window, "aboutDshVersion"), chinese ? QStringLiteral("DSH 运行时：未知（未连接）")
                  : QStringLiteral("DSH runtime: Unknown (not connected)"));
-        QCOMPARE(label(window, "aboutBridgeVersion"), chinese ? QStringLiteral("扩展桥接版本：未知（未取得发布版本）")
-                 : QStringLiteral("Extension bridge release: Unknown (no release received)"));
-        QCOMPARE(label(window, "aboutShellLicense"), chinese
-                 ? QStringLiteral("当前原生壳许可证：未声明（本源码树没有 LICENSE/COPYING）。")
-                 : QStringLiteral("Native shell license: Not declared (this source tree has no LICENSE/COPYING)."));
+        QCOMPARE(label(window, "aboutBridgeVersion"), chinese ? QStringLiteral("扩展桥接版本：未知")
+                 : QStringLiteral("Extension bridge release: Unknown"));
+        QCOMPARE(label(window, "aboutShellLicense"), chinese ? QStringLiteral("当前应用尚未声明许可证。")
+                 : QStringLiteral("This application has not declared a license."));
         QCOMPARE(label(window, "aboutShellSource"), chinese
-                 ? QStringLiteral("当前原生壳源码仓库：未配置（本检出没有远程地址）。")
-                 : QStringLiteral("Native shell source repository: Not configured (this checkout has no remote URL)."));
+                 ? QStringLiteral("项目源码：https://github.com/jiwangyihao/gxde-aios-v3")
+                 : QStringLiteral("Project source: https://github.com/jiwangyihao/gxde-aios-v3"));
+        QCOMPARE(label(window, "aboutLegacyReference"), chinese
+                 ? QStringLiteral("旧版参考项目：gxde-ai-see（GXDE OS Team，GPL-3.0-or-later）。")
+                 : QStringLiteral("Legacy reference project: gxde-ai-see (GXDE OS Team, GPL-3.0-or-later)."));
         capture(window, localeName);
         auto *close = window->findChild<QQuickItem *>(QStringLiteral("aboutCloseButton"));
         QVERIFY(close && close->isVisible());
@@ -616,12 +618,12 @@ private slots:
         QCOMPARE(label(window, "aboutApplicationVersion"),
             QStringLiteral("Application release: ") + QStringLiteral(GXDE_EXPECTED_DESKTOP_RELEASE));
         QCOMPARE(label(window, "aboutQtVersion"), QStringLiteral("Qt runtime: ") + QString::fromLatin1(qVersion()));
-        const auto connected = QStringLiteral("DSH runtime: Unknown (connected; ready metadata does not report a release)");
+        const auto connected = QStringLiteral("DSH runtime: Unknown (connected)");
         QCOMPARE(label(window, "aboutDshVersion"), connected);
         capture(window, QStringLiteral("connected-private-wire-peer"));
 
         // A blank release must not produce a label with an empty value.
-        const auto unknownBridge = QStringLiteral("Extension bridge release: Unknown (no release received)");
+        const auto unknownBridge = QStringLiteral("Extension bridge release: Unknown");
         peer.advertisedBridge = QStringLiteral(" \t ");
         environment.extensions.refresh();
         QTRY_COMPARE_WITH_TIMEOUT(label(window, "aboutBridgeVersion"), unknownBridge, 2500);

@@ -14,8 +14,8 @@ GX.Dialog {
 
     function conversationName(conversation) {
         return conversation.kind === "Code"
-                ? qsTr("Code：") + conversation.workspace + "：" + conversation.title
-                : qsTr("Chat：") + conversation.title
+                ? qsTr("代码：") + conversation.workspace + "：" + conversation.title
+                : qsTr("聊天：") + conversation.title
     }
 
     function scrollMessages(event) {
@@ -252,7 +252,7 @@ GX.Dialog {
                                         Layout.fillWidth: true
                                         visible: conversationRow.startsGroup
                                         text: conversationRow.modelData.kind === "Code"
-                                              ? qsTr("Code：%1").arg(conversationRow.modelData.workspace) : "Chat"
+                                              ? qsTr("代码：%1").arg(conversationRow.modelData.workspace) : qsTr("聊天")
                                         textFormat: Text.PlainText
                                         wrapMode: Text.WrapAnywhere
                                         font.bold: true

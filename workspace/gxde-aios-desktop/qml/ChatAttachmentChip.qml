@@ -58,9 +58,9 @@ GX.Card {
             Layout.fillWidth: true
             visible: chip.file || chip.item.deliveryMode === "unavailable"
             text: chip.item.deliveryMode === "unavailable" ? chip.item.fileError
-                  : chip.granted ? qsTr("发送时上传原件；模型收到文件引用，不是正文。")
-                  : chip.item.deliveryMode === "inline-text" ? qsTr("发送文件名和 UTF-8 正文；不上传原件。")
-                  : qsTr("仅发送文件名、类型、大小和摘要；不上传、不发送正文。")
+                  : chip.granted ? qsTr("发送时上传原件（可能含元数据），并把文件引用交给模型。")
+                  : chip.item.deliveryMode === "inline-text" ? qsTr("发送文件名与 UTF-8 正文，不上传原件。")
+                  : qsTr("仅发送文件名、类型、大小和摘要，不发送正文或原件。")
             textFormat: Text.PlainText; wrapMode: Text.Wrap; font.pixelSize: GX.Theme.captionSize
             color: GX.Theme.muted(chip.palette)
         }
