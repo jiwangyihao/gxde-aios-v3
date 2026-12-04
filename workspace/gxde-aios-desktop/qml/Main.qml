@@ -27,7 +27,19 @@ Native.GXMainWindow {
     required property var appHost
     required property var appWindowLifetime
     property TodoWindow todo: null
-    width: 1180; height: 780; minimumWidth: 740; minimumHeight: 520
+    readonly property rect workArea: appPlatform.chatWorkArea
+    width: 1180; height: 780
+    minimumWidth: workArea.width > 0 ? Math.min(740, workArea.width) : 740
+    minimumHeight: workArea.height > 0 ? Math.min(520, workArea.height) : 520
+    function fitWorkbench() {
+        const area = workArea
+        if (area.width <= 0 || area.height <= 0 || visibility === Window.Maximized || visibility === Window.FullScreen) return
+        if (width > area.width) width = area.width
+        if (height > area.height) height = area.height
+        x = Math.max(area.x, Math.min(x, area.x + area.width - width))
+        y = Math.max(area.y, Math.min(y, area.y + area.height - height))
+    }
+    onWorkAreaChanged: if (visible && visibility === Window.Windowed) Qt.callLater(fitWorkbench)
     title: qsTr("GXDE AIOS · 桌面工作台")
     visible: false
     onClosing: close => {
@@ -96,7 +108,9 @@ Native.GXMainWindow {
             return
         }
         if (intent !== "chat") return
+        fitWorkbench()
         if (!visible || visibility === Window.Minimized) showNormal()
+        Qt.callLater(fitWorkbench)
         raise(); requestActivate()
     }
     function restoreFocus(opener) {
@@ -423,6 +437,8 @@ Native.GXMainWindow {
     KitPanel { host: root.appExtensions; selectedSessionId: root.appEngine.selectedSessionId }
     DraftDestinationDialog {
         id: destinationChooser; objectName: "draftDestinationDialog"; engine: root.appEngine
+        transientParent: root
+        availableArea: root.workArea
         onTransferRequested: (session, text, items) => {
             if (!chat.composeFor(session, text, items))
                 root.notify(qsTr("目标会话已变化，未加入其他草稿；原件仍在暂存区。"))
@@ -447,6 +463,8 @@ Native.GXMainWindow {
             root.manualPortalSize = logicalSize
         }
         onAskRequested: (text, attachments) => {
+            // Capture the Portal's screen before hiding it. QScreen and Window both use global logical coordinates.
+            if (portal.screen && root.screen !== portal.screen) root.screen = portal.screen
             portal.hidePanel()
             root.activate("chat")
             if (root.appEngine.connected || root.appEngine.selectedSession) destinationChooser.choose(text, attachments)

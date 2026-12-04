@@ -21,6 +21,7 @@ class PlatformBridge final : public QObject {
     Q_PROPERTY(bool chatBackdropActive READ chatBackdropActive NOTIFY chatBackdropChanged)
     Q_PROPERTY(QString chatBackdropStatus READ chatBackdropStatus NOTIFY chatBackdropChanged)
     Q_PROPERTY(QString chatDecorationStatus READ chatDecorationStatus NOTIFY chatDecorationStatusChanged)
+    Q_PROPERTY(QRect chatWorkArea READ chatWorkArea NOTIFY chatWorkAreaChanged)
 public:
     explicit PlatformBridge(QObject *parent = nullptr);
     ~PlatformBridge() override;
@@ -39,6 +40,7 @@ public:
     Q_INVOKABLE void configureChatBackdrop(QWindow *window, bool wanted);
     // C++ binds the loaded application root; QML chooses a scheme, never an arbitrary window.
     void bindChatMainWindow(QWindow &window);
+    QRect chatWorkArea() const;
     Q_INVOKABLE void setChatDecorationScheme(Qt::ColorScheme scheme);
     QString chatDecorationStatus() const { return m_decorationStatus; }
     void startDaemonWindowCheck();
@@ -58,6 +60,7 @@ signals:
     void themeChanged();
     void chatBackdropChanged();
     void chatDecorationStatusChanged();
+    void chatWorkAreaChanged();
     void dragEntered();
     void dragEnded();
     void portalDismissed();
@@ -78,6 +81,7 @@ private:
     std::unique_ptr<gxde::platform::PlatformTheme> m_theme;
     std::unique_ptr<ChatBackdrop> m_chatBackdrop;
     QPointer<QWindow> m_chatWindow;
+    QMetaObject::Connection m_workAreaConnection;
     std::unique_ptr<gxde::platform::WindowEffects> m_decorationEffects;
     gxde::platform::DecorationScheme m_decorationScheme = gxde::platform::DecorationScheme::FollowSystem;
     QString m_decorationStatus;
