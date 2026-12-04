@@ -6,6 +6,10 @@ ApprovalNotices::ApprovalNotices(ChatEngine &chat) : m_chat(chat) {
 #ifdef GXDE_DESKTOP_NOTIFICATIONS
     m_service = gxde::platform::createNotifications();
     connect(m_service.get(), &gxde::platform::INotifications::activated, this, &ApprovalNotices::activate);
+    connect(m_service.get(), &gxde::platform::INotifications::closed, this, &ApprovalNotices::retire);
+    connect(m_service.get(), &gxde::platform::INotifications::republishRequested, this, [this](const QString &key) {
+        if (pendingTarget(key)) post(key);
+    });
     m_status = tr("后台收到审批时发送系统通知；点击只定位原请求。");
 #else
     m_status = tr("当前平台未提供可导航的系统通知；待审批请求仍可在聊天中查看。");
@@ -23,13 +27,22 @@ void ApprovalNotices::publish(const QString &sessionId, const QString &eventId, 
     auto *session = m_chat.sessionForId(sessionId);
     if (!session || !session->hasPendingApproval(eventId, epoch)) return;
     const QString key = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    m_targets.insert(key, new Target{session, eventId, epoch});
+    const auto watch = connect(session, &ChatSession::changed, this, [this, key] { pendingTarget(key); });
+    m_targets.insert(key, {session, eventId, epoch, watch});
+    post(key);
+#else
+    Q_UNUSED(sessionId); Q_UNUSED(eventId); Q_UNUSED(epoch);
+#endif
+}
+
+#ifdef GXDE_DESKTOP_NOTIFICATIONS
+void ApprovalNotices::post(const QString &key) {
     const auto result = m_service->publish(key, tr("GXDE AIOS · 待审批"), tr("有一项请求等待确认。点击仅定位原项。"));
     if (result) {
         setStatus(tr("系统已接收审批通知；是否显示或点击由通知服务决定。"));
         return;
     }
-    m_targets.remove(key);
+    retire(key);
     using gxde::platform::Code;
     switch (result.code) {
     case Code::NotFound: setStatus(tr("系统通知服务不可用；待审批请求仍在聊天中。")); break;
@@ -38,18 +51,33 @@ void ApprovalNotices::publish(const QString &sessionId, const QString &eventId, 
     case Code::Failed: setStatus(tr("未能发布可导航的通知：%1。待审批请求仍在聊天中。").arg(result.message)); break;
     default: setStatus(tr("未能发布可导航的通知；待审批请求仍在聊天中。")); break;
     }
-#else
-    Q_UNUSED(sessionId); Q_UNUSED(eventId); Q_UNUSED(epoch);
-#endif
+}
+
+void ApprovalNotices::retire(const QString &key) {
+    const auto it = m_targets.find(key);
+    if (it == m_targets.end()) return;
+    disconnect(it->watch);
+    m_targets.erase(it);
+    m_service->forget(key);
+}
+
+const ApprovalNotices::Target *ApprovalNotices::pendingTarget(const QString &key) {
+    const auto it = m_targets.constFind(key);
+    if (it == m_targets.cend()) return nullptr;
+    auto *session = it->session.data();
+    if (session && m_chat.sessionForId(session->sessionId()) == session
+        && session->hasPendingApproval(it->eventId, it->epoch)) return &it.value();
+    retire(key);
+    return nullptr;
 }
 
 void ApprovalNotices::activate(const QString &key) {
-    const auto *target = m_targets.object(key);
-    if (!target || !target->session || !m_chat.connected() || target->epoch != m_chat.connectionEpoch() ||
-        m_chat.sessionForId(target->session->sessionId()) != target->session) {
-        emit navigationRequested({}, {}, 0);
-        return;
-    }
-    // The view still checks that this exact approval is pending before focusing its heading.
-    emit navigationRequested(target->session->sessionId(), target->eventId, target->epoch);
+    const auto *target = pendingTarget(key);
+    if (!target) return; // Never raise a window or focus a different card for an expired action.
+    const QString sessionId = target->session->sessionId();
+    const QString eventId = target->eventId;
+    const auto epoch = target->epoch;
+    retire(key);
+    emit navigationRequested(sessionId, eventId, epoch);
 }
+#endif

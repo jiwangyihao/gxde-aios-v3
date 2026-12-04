@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.22)
+project(gxde_notice_history_fixture LANGUAGES CXX)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets)
+add_executable(notice_history_window history_window.cpp)
+target_compile_features(notice_history_window PRIVATE cxx_std_17)
+target_link_libraries(notice_history_window PRIVATE Qt6::Widgets)
