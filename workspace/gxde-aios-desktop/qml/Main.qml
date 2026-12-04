@@ -66,6 +66,15 @@ Native.GXMainWindow {
         category: "panel"
     }
     Connections {
+        target: appearance
+        function applyScheme() {
+            if (appearance.scheme === "system") Native.GxdeTheme.followSystem = true
+            else Native.GxdeTheme.isDark = appearance.scheme === "dark"
+        }
+        function onSchemeChanged() { applyScheme() }
+        Component.onCompleted: applyScheme()
+    }
+    Connections {
         target: root.appPanelPreferences
         function onSaveRequested(enabled) {
             // Do not bind a default property on Settings: absence is significant for migration.
