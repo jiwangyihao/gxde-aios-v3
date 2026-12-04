@@ -13,7 +13,7 @@ GX.Card {
     readonly property bool canPreview: !entry.inspectOnly && (entry.kind === "image" || entry.kind === "text"
         || entry.kind === "link" || entry.mime.indexOf("text/") === 0 || entry.mime === "application/json")
     readonly property string typeName: ({ text: "文本", link: "链接", file: "文件", folder: "文件夹", image: "图片" })[entry.kind] || "文件"
-    readonly property string typeGlyph: ({ text: "edit", link: "attach", file: "attach", folder: "folder", image: "image" })[entry.kind] || "attach"
+    readonly property string typeGlyph: ({ text: "text", link: "link", folder: "folder", image: "image" })[entry.kind] || "file"
     readonly property string storageDescription: !entry.available ? entry.availabilityError
         : entry.owned ? (entry.storageState === "saved-original-source-missing" ? "源路径失效 · 已保存原件" : "已保存原件")
         : entry.kind === "text" || entry.kind === "link" ? "完整原文 · 仅本地" : "源文件引用"
@@ -24,8 +24,10 @@ GX.Card {
     signal selectionToggled()
     signal rowStep(int delta, bool moving)
     function focusCheck(reason) { check.forceActiveFocus(reason) }
-    signal contextRequested()
+    signal contextRequested(Item anchor)
     signal previewRequested()
+
+    ContextMenu.onRequested: tile.contextRequested(more)
 
     objectName: "deskItem_" + entry.id
     implicitWidth: 320
@@ -59,7 +61,7 @@ GX.Card {
             acceptedButtons: Qt.LeftButton | Qt.RightButton
             onClicked: mouse => {
                 if (mouse.button === Qt.RightButton)
-                    tile.contextRequested()
+                    tile.contextRequested(null)
                 else
                     tile.activated()
             }
@@ -77,9 +79,15 @@ GX.Card {
                 checked: tile.selected
                 focusPolicy: Qt.StrongFocus
                 Accessible.name: "选择 " + tile.entry.name
-                Accessible.description: "上、下方向键浏览行；Alt+上、下方向键移动当前行。"
+                Accessible.description: qsTr("方向键浏览，Alt+上、下移动已选项；菜单键或 Shift+F10 打开内容操作。")
                 onClicked: tile.selectionToggled()
                 Keys.onPressed: event => {
+                    if ((event.key === Qt.Key_F10 && event.modifiers === Qt.ShiftModifier)
+                            || (event.key === Qt.Key_Menu && event.modifiers === Qt.NoModifier)) {
+                        tile.contextRequested(more)
+                        event.accepted = true
+                        return
+                    }
                     if ((event.key !== Qt.Key_Up && event.key !== Qt.Key_Down)
                         || (event.modifiers !== Qt.NoModifier && event.modifiers !== Qt.AltModifier)) return
                     tile.rowStep(event.key === Qt.Key_Up ? -1 : 1, event.modifiers === Qt.AltModifier)
@@ -186,7 +194,7 @@ GX.Card {
                 text: "内容操作 " + tile.entry.name
                 Accessible.name: text
                 Accessible.description: "打开复制原文或原件、预览、固定、上移、下移与移除菜单。"
-                onClicked: tile.contextRequested()
+                onClicked: tile.contextRequested(more)
             }
             Rectangle {
                 implicitWidth: GX.Theme.compactHeight
@@ -200,7 +208,7 @@ GX.Card {
                 HoverHandler { id: dragHover }
                 GX.Icon {
                     anchors.centerIn: parent
-                    glyph: "menu"
+                    glyph: "drag"
                     color: !dragSource.enabled ? GX.Theme.muted(tile.palette)
                         : dragSource.dragging ? GX.Theme.accent(tile.palette) : GX.Theme.muted(tile.palette)
                 }
