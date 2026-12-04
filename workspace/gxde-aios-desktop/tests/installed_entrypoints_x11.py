@@ -76,7 +76,8 @@ def common_arguments(args):
             "--datadir", str(args.datadir), "--tray", str(args.tray), "--artifacts", str(args.artifacts),
             "--portal-runtime", str(args.portal_runtime),
             *(["--clipboard", str(args.clipboard)] if args.clipboard else []),
-            *(["--chat-menu-only"] if args.chat_menu_only else [])]
+            *(["--chat-menu-only"] if args.chat_menu_only else []),
+            *(["--tray-recovery", args.tray_recovery] if args.tray_recovery else [])]
 
 
 def attest_namespace(root):
@@ -265,7 +266,7 @@ def selection_owner():
         xlib.XCloseDisplay(display)
 
 
-def boot_tray(stack, args, root):
+def boot_tray(stack, args, root, *, before_application=True):
     with args.tray.open("rb") as binary:
         require(binary.read(4) == b"\x7fELF", "--tray must be the extracted real stalonetray executable")
     log = stack.enter_context((root / "stalonetray.output").open("wb"))
@@ -291,7 +292,7 @@ def boot_tray(stack, args, root):
     return {"pid": process.pid, "selection": name, "selectionOwnerXid": hex(owner),
             "wmPid": int(wm_pid[1]) if wm_pid else None,
             "exeInode": args.tray.stat().st_ino, "exeSha256": digest(args.tray.read_bytes()),
-            "frontend": "stalonetray/XEmbed", "registeredBeforeApplication": True}
+            "frontend": "stalonetray/XEmbed", "registeredBeforeApplication": before_application}
 
 
 class Desktop:
@@ -344,7 +345,7 @@ class Desktop:
                    GXDE_ENTRYPOINT_SEQUENCE=str(sequence))
         with (self.root / "application.output").open("ab") as log:
             command = ["strace", "-D", "-ff", "-qq", "-xx", "-s", "256", "-e",
-                       "trace=socket,connect,sendto,sendmsg,execve,execveat", "-o", str(trace), "--",
+                       "trace=socket,connect,sendto,sendmsg,execve,execveat,exit_group", "-o", str(trace), "--",
                        sys.executable, "-B", str(Path(__file__).resolve()), *common_arguments(self.args)]
             child = sp.Popen(command, env=env, cwd=self.root, stdout=log, stderr=log)
             try:
@@ -620,7 +621,7 @@ def provide_launch_url(root, ui, stack, launch):
     stack.callback(cap.unlink)
 
 
-def chat_menu_round_trip(args, root, ui, stack):
+def chat_menu_round_trip(args, root, ui, stack, recovery=None):
     """Both launches must go through Gio; the independent receiver sees no implicit turn."""
     receiver = root / "chat-receiver"
     node = args.portal_runtime / "node_modules/node/bin/node"
@@ -659,6 +660,8 @@ def chat_menu_round_trip(args, root, ui, stack):
     ui.find("发送", action=True)
     before = no_submission()
     xid = cold["window"]["xid"]
+    if recovery:
+        recovery.before_close(ui)
     _run("xdotool", "windowactivate", "--sync", xid)
     require(int(_run("xdotool", "getactivewindow")) == int(xid), "Chat is not the active close target")
     _run("xdotool", "key", "--clearmodifiers", "alt+F4")
@@ -666,6 +669,8 @@ def chat_menu_round_trip(args, root, ui, stack):
     ui.stable()
     require("Map State: IsUnMapped" in _run("xwininfo", "-id", xid), "Chat window was destroyed rather than hidden")
     hidden = no_submission()
+    if recovery:
+        recovery.while_hidden(ui, xid)
     warm = ui.launch("chat")
     require(warm["window"] == cold["window"] and warm["survivingPrimary"] == cold["survivingPrimary"],
             "Warm menu activation replaced the window or process")
@@ -678,6 +683,8 @@ def chat_menu_round_trip(args, root, ui, stack):
     _run("xdotool", "type", "--clearmodifiers", "--", " / edited")
     wait("restored chat is editable", lambda: read_draft() == draft + " / edited")
     ui.find("发送", action=True)
+    if recovery:
+        recovery.close_without_manager(ui, xid)
     ui.shutdown()
     host.stdin.close()
     require(host.wait(timeout=12) == 0, "Synthetic chat host did not exit normally")
@@ -701,8 +708,8 @@ def worker(args, root):
     require({row["ifname"] for row in json.loads(sp.check_output(["ip", "-j", "link", "show"]))} == {"lo"},
             "Private network contains a non-loopback interface")
     require("DISPLAY" not in os.environ, "Refusing an inherited display")
-    features = ("D-CHAT-MENU",) if args.chat_menu_only else ("F026", "F027", "F028")
-    result = {"scenario": "installed-chat-menu-x11" if args.chat_menu_only else "installed-entrypoints-x11",
+    features = ("D-TRAY-RECOVERY",) if args.tray_recovery else ("D-CHAT-MENU",) if args.chat_menu_only else ("F026", "F027", "F028")
+    result = {"scenario": args.scenario,
               "status": "failed", "launches": [], "stages": [],
               "features": {key: {"status": "not-run", "observations": []} for key in features},
               "isolation": "disposable PREFIX+DESTDIR, HOME/XDG, user/network/PID/mount namespaces, private Xvfb/Openbox and D-Bus/AT-SPI",
@@ -723,7 +730,7 @@ def worker(args, root):
         result["installation"] = {"component": "Desktop", "disposablePrefix": True, "destdirGuard": True,
                                   "builtDuringTest": False, "executableSha256": digest(app.read_bytes())}
         with ExitStack() as stack:
-            if args.chat_menu_only:
+            if args.chat_menu_only or args.tray_recovery:
                 # The isolated XDG config search path has no system Openbox shortcuts.
                 # Openbox also uses XDG to find its system theme. Keep host applications out of Gio's search path.
                 (Path(os.environ["XDG_DATA_HOME"]) / "themes").symlink_to("/usr/share/themes", target_is_directory=True)
@@ -735,12 +742,17 @@ def worker(args, root):
                     '</openbox_config>\n', encoding="utf-8")
             boot_display(stack, root)
             _private_environment(root)
-            result["trayFrontend"] = boot_tray(stack, args, root)
+            recovery = None
+            if args.tray_recovery:
+                from tray_recovery import TrayRecovery
+                recovery = TrayRecovery(args, root, stack, result["stages"], boot_tray, selection_owner)
+            else:
+                result["trayFrontend"] = boot_tray(stack, args, root)
             ui = Desktop(args, root, app, result)
             stack.callback(ui.close)
-            if args.chat_menu_only:
-                result["limitations"] = ["Private X11 and XDG/Gio menu resolution; not a physical desktop menu or cross-process draft recovery."]
-                result["features"][active]["observations"].append(chat_menu_round_trip(args, root, ui, stack))
+            if args.chat_menu_only or recovery:
+                result["limitations"] = ["Private X11/XEmbed and XDG/Gio; not a physical desktop menu, Wayland, or cross-process draft recovery."]
+                result["features"][active]["observations"].append(chat_menu_round_trip(args, root, ui, stack, recovery))
                 result["features"][active]["status"] = result["status"] = "passed"
                 return
             require(not profile_files(root), "Cold Portal profile is not fresh")
@@ -837,16 +849,20 @@ def main():
     parser.add_argument("--datadir", required=True, type=relative_directory)
     parser.add_argument("--tray", required=True, type=Path)
     parser.add_argument("--clipboard", type=Path, help="Clipboard helper for the Portal/Todo tray scenario")
-    parser.add_argument("--chat-menu-only", action="store_true", help="Test only chat activation and discovery of all three menu entries")
+    scenario = parser.add_mutually_exclusive_group()
+    scenario.add_argument("--chat-menu-only", action="store_true", help="Test only chat activation and discovery of all three menu entries")
+    scenario.add_argument("--tray-recovery", choices=("late", "restart"), help="Exercise changing XEmbed ownership with the installed chat entry")
     parser.add_argument("--portal-runtime", type=Path, default=os.environ.get("GXDE_PORTAL_TEST_RUNTIME")
                         or Path(__file__).resolve().parents[2] / "gxde-aios-plugins")
     parser.add_argument("--artifacts", required=True, type=Path)
     args = parser.parse_args()
+    args.scenario = ("installed-tray-" + args.tray_recovery + "-x11" if args.tray_recovery else
+                     "installed-chat-menu-x11" if args.chat_menu_only else "installed-entrypoints-x11")
     os.umask(0o077)
     args.build = args.build.resolve(strict=True)
     if args.clipboard:
         args.clipboard = args.clipboard.resolve(strict=True)
-    elif not args.chat_menu_only:
+    elif not (args.chat_menu_only or args.tray_recovery):
         parser.error("--clipboard is required for the Portal/Todo scenario")
     args.portal_runtime = args.portal_runtime.resolve(strict=True)
     require(args.tray.is_absolute(), "--tray must be an absolute path to real stalonetray")
@@ -917,9 +933,9 @@ def main():
                 process.wait(timeout=3)
         summary = args.artifacts / "result.json"
         if not summary.exists():
-            keys = ("D-CHAT-MENU",) if args.chat_menu_only else ("F026", "F027", "F028")
+            keys = ("D-TRAY-RECOVERY",) if args.tray_recovery else ("D-CHAT-MENU",) if args.chat_menu_only else ("F026", "F027", "F028")
             features = {feature: {"status": "not-run", "observations": []} for feature in keys}
-            save(summary, {"scenario": "installed-chat-menu-x11" if args.chat_menu_only else "installed-entrypoints-x11",
+            save(summary, {"scenario": args.scenario,
                            "status": "failed", "features": features,
                            "failure": {"type": "Timeout" if timed_out else "IsolatedWorkerExit",
                                        "exitCode": process.returncode}})

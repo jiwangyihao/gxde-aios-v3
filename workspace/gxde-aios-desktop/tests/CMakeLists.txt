@@ -171,6 +171,14 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             --clipboard $<TARGET_FILE:portal_drag_source>
             --tray "${GXDE_TEST_STALONETRAY}" --artifacts "${CMAKE_BINARY_DIR}/artifacts/installed-entrypoints")
         set_tests_properties(installed_entrypoints_x11 PROPERTIES LABELS "integration;private-x11;installation" TIMEOUT 150)
+        foreach(transition late restart)
+            add_test(NAME installed_tray_${transition}_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
+                "${CMAKE_CURRENT_SOURCE_DIR}/installed_entrypoints_x11.py" --build "${CMAKE_BINARY_DIR}"
+                --bindir "${CMAKE_INSTALL_BINDIR}" --datadir "${CMAKE_INSTALL_DATADIR}"
+                --tray "${GXDE_TEST_STALONETRAY}" --tray-recovery "${transition}"
+                --artifacts "${CMAKE_BINARY_DIR}/artifacts/installed-tray-${transition}")
+            set_tests_properties(installed_tray_${transition}_x11 PROPERTIES LABELS "integration;private-x11;installation" TIMEOUT 150)
+        endforeach()
     endif()
 
     if(GXDE_DSH_MANAGED_RUNTIME)

@@ -76,6 +76,15 @@ def _window(xid, properties=None):
                      number("Width"), number("Height")]}
 
 
+def embedded_icons(manager_xid):
+    icons = []
+    for xid in sorted(_tree(manager_xid), key=lambda value: int(value, 16)):
+        properties = _properties(xid)
+        if properties["xembed_info"] is not None:
+            icons.append(_window(xid, properties))
+    return icons
+
+
 def _inside(inner, outer):
     x, y, width, height = inner
     ox, oy, ow, oh = outer
@@ -158,12 +167,7 @@ class _TrayExercise:
         return xid in _tree() and _window(xid)["map_state"] == "IsViewable"
 
     def embedded(self):
-        icons = []
-        for xid in sorted(_tree(self.tray["xid"]), key=lambda value: int(value, 16)):
-            properties = _properties(xid)
-            if properties["xembed_info"] is not None:
-                icons.append(_window(xid, properties))
-        return icons
+        return embedded_icons(self.tray["xid"])
 
     def ready_icons(self, count):
         icons = self.embedded()

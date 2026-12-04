@@ -39,21 +39,24 @@ bool AppEnvironment::load() {
 }
 void AppEnvironment::activate(const QString &intent) { emit m_host.activated(intent); }
 void AppEnvironment::configureWindowClose(const QString &intent) {
-    m_resident = m_host.trayAvailable() || intent == QStringLiteral("daemon");
+    m_launchMode = intent == QStringLiteral("daemon") ? LaunchMode::Daemon : LaunchMode::Interactive;
     QObject::connect(&ownedEngine, &OwnedEngine::changed, this, &AppEnvironment::updateWindowClosePolicy,
                      Qt::UniqueConnection);
     updateWindowClosePolicy();
 }
+bool AppEnvironment::needsBackgroundProcess() const {
+    return !m_quitting && (m_launchMode == LaunchMode::Daemon || ownedEngine.hasProcess());
+}
 bool AppEnvironment::hideOnClose() const {
-    return !m_quitting && (m_resident || ownedEngine.hasProcess());
+    return needsBackgroundProcess() || (!m_quitting && m_launchMode == LaunchMode::Interactive && m_host.trayAvailable());
 }
 bool AppEnvironment::keepCompactOnClose() const {
     // A connection alone is not a job or an owned process. Check all sessions at the close edge.
     return hideOnClose() || (!m_quitting && chat.hasActiveTurn());
 }
 void AppEnvironment::updateWindowClosePolicy() {
-    QGuiApplication::setQuitOnLastWindowClosed(!hideOnClose());
-    emit windowClosePolicyChanged();
+    // A tray-backed WM close is rejected and hides the surface; it is never a last-window close.
+    QGuiApplication::setQuitOnLastWindowClosed(!needsBackgroundProcess());
 }
 void AppEnvironment::quit() {
     m_quitting = true;
