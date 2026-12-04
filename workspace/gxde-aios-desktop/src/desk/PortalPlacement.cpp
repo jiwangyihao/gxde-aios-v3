@@ -96,6 +96,7 @@ void PortalPlacement::beginManual(QWindow *window, bool fitToContent)
         && QGuiApplication::platformName().startsWith(QLatin1String("wayland")))
         window->destroy();
     m_window = window;
+    m_normalMinimumHeight = window->minimumHeight();
     m_size = window->size();
     m_contentFitSize = fitToContent ? m_size : QSize{};
     m_hasOffset = false;
@@ -148,6 +149,8 @@ void PortalPlacement::endManual()
     if (m_window) {
         m_window->removeEventFilter(this);
         disconnect(m_window, nullptr, this, nullptr);
+        if (m_window->minimumHeight() != m_normalMinimumHeight)
+            m_window->setMinimumHeight(m_normalMinimumHeight);
     }
     if (m_screen) disconnect(m_screen, nullptr, this, nullptr);
     m_window = nullptr;
@@ -186,6 +189,11 @@ void PortalPlacement::fit(bool fromCurrentOrigin)
     if (!m_window || !m_screen || m_window->windowStates() != Qt::WindowNoState) return;
     const auto space = manualWorkArea(*m_screen).marginsRemoved(m_window->frameMargins());
     if (space.isEmpty()) return;
+    // A native minimum-size hint also constrains the WM. A bounded client rectangle
+    // alone cannot fit a decorated frame if that hint exceeds the remaining work area.
+    const int minimumHeight = std::min(m_normalMinimumHeight, space.height());
+    if (m_window->minimumHeight() != minimumHeight)
+        m_window->setMinimumHeight(minimumHeight);
     const auto size = m_size.boundedTo(space.size()).boundedTo(m_window->maximumSize())
         .expandedTo(m_window->minimumSize());
     if (m_contentFitSize.isValid()) m_contentFitSize = size;

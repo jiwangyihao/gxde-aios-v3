@@ -311,6 +311,7 @@ ApplicationWindow {
         }
         RowLayout {
             id: header
+            Layout.minimumHeight: implicitHeight
             Layout.fillWidth: true
             spacing: GX.Theme.spaceXS
             GX.Label { text: qsTr("暂存区"); font.weight: Font.DemiBold; font.pixelSize: GX.Theme.titleSize }
@@ -349,6 +350,8 @@ ApplicationWindow {
             id: scroll
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.minimumHeight: 0
+            contentHeight: body.implicitHeight
             contentWidth: availableWidth
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
             ColumnLayout {
@@ -601,6 +604,7 @@ ApplicationWindow {
         ColumnLayout {
             id: footer
             Layout.fillWidth: true
+            Layout.minimumHeight: implicitHeight
             spacing: GX.Theme.spaceXS
             GX.Label {
                 objectName: "deskRetentionStatus"
