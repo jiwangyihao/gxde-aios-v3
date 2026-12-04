@@ -30,7 +30,7 @@ ApplicationWindow {
     title: qsTr("GXDE AIOS · 桌面工作台")
     visible: false
     onClosing: close => {
-        if (root.appWindowLifetime.hideOnClose) {
+        if (root.appWindowLifetime.hideOnClose()) {
             // Accepting close destroys the native surface even when the process stays alive.
             close.accepted = false
             root.hide()
@@ -371,7 +371,17 @@ ApplicationWindow {
                             onClicked: root.appPreferenceMigration.choose(root)
                         }
                         GX.Label { text: root.appPlatform.status; textFormat: Text.PlainText; wrapMode: Text.WordWrap; Layout.fillWidth: true }
-                        GX.Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: root.appHost.trayAvailable ? qsTr("系统托盘可用") : qsTr("无系统托盘，可用命令行唤醒工作台、传送门和待办窗") }
+                        GX.Label {
+                            id: trayStatus
+                            Layout.fillWidth: true; wrapMode: Text.Wrap
+                            property bool available: false
+                            text: available ? qsTr("系统托盘可用") : qsTr("无系统托盘，可用命令行唤醒工作台、传送门和待办窗")
+                            Timer {
+                                running: root.visible && settings.visible && loginPage.visible
+                                interval: 1000; repeat: true; triggeredOnStart: true
+                                onTriggered: trayStatus.available = root.appHost.trayAvailable()
+                            }
+                        }
                     }
                 }
                 RemotePanel { remote: root.appRemote }

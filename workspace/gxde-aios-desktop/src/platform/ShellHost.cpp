@@ -65,7 +65,7 @@ public:
     }
     bool trayAvailable() const override { return QSystemTrayIcon::isSystemTrayAvailable(); }
     void installTray() override {
-        if (!trayAvailable()) return;
+        // Qt docks a visible icon when a tray manager becomes available, including after restart.
         menu = std::make_unique<QMenu>();
         auto action = [this](const QString &label, const QString &intent) {
             menu->addAction(label, this, [this, intent] { emit activated(intent); });
@@ -91,7 +91,7 @@ public:
             }
             return;
         }
-        if (todoTray || !trayAvailable()) return;
+        if (todoTray) return;
         todoMenu = std::make_unique<QMenu>();
         const auto action = [this](const QString &label, const QString &intent) {
             todoMenu->addAction(label, this, [this, intent] { emit activated(intent); });

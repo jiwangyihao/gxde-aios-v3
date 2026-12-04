@@ -22,14 +22,13 @@
 
 class AppEnvironment : public QObject {
     Q_OBJECT
-    Q_PROPERTY(bool hideOnClose READ hideOnClose NOTIFY windowClosePolicyChanged)
 public:
     explicit AppEnvironment(ShellHost &host);
     ~AppEnvironment() override;
     bool load();
     void activate(const QString &intent);
     void configureWindowClose(const QString &intent);
-    bool hideOnClose() const;
+    Q_INVOKABLE bool hideOnClose() const;
     Q_INVOKABLE bool keepCompactOnClose() const;
     Q_INVOKABLE void quit();
 
@@ -51,11 +50,11 @@ public:
     PreferenceMigration preferenceMigration{panelPreferences, desk};
     PlatformBridge platform;
     QQmlApplicationEngine qml;
-signals:
-    void windowClosePolicyChanged();
 private:
+    enum class LaunchMode { Embedded, Interactive, Daemon };
+    bool needsBackgroundProcess() const;
     void updateWindowClosePolicy();
     ShellHost &m_host;
-    bool m_resident = false;
+    LaunchMode m_launchMode = LaunchMode::Embedded;
     bool m_quitting = false;
 };

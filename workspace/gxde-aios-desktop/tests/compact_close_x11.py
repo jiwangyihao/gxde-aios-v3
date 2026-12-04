@@ -74,9 +74,15 @@ def observe(app, out):
             def send(child, row, verb, key):
                 xid = mapped(child, verb)
                 _run('xdotool', 'windowactivate', '--sync', xid)
-                require(native.active() == xid and 'WM_DELETE_WINDOW' in _run('xprop', '-id', xid, 'WM_PROTOCOLS'),
-                        'Will not close an unfocused or unmanaged client')
-                row['events'].append({'window': verb, 'xid': xid, 'physicalKey': key})
+                # _NET_ACTIVE_WINDOW can change before Openbox gives the client keyboard focus.
+                def focused():
+                    state = native.snapshot()
+                    return state if state['activeWindow'] == state['focusWindow'] == xid else None
+                focus = wait_for('WM and keyboard focus on ' + verb, focused, 5)
+                require('WM_DELETE_WINDOW' in _run('xprop', '-id', xid, 'WM_PROTOCOLS'),
+                        'Will not close an unmanaged client')
+                row['events'].append({'window': verb, 'xid': xid, 'physicalKey': key,
+                                      'activeWindow': focus['activeWindow'], 'focusWindow': focus['focusWindow']})
                 _run('xdotool', 'key', '--clearmodifiers', key)
                 return xid
 
@@ -98,6 +104,8 @@ def observe(app, out):
                 mapped(child, first)
                 forward(second)
                 survivor = mapped(child, second)
+                # A map precedes Openbox's reply to the forwarded window's requestActivate().
+                wait_for('WM activation of forwarded ' + second, lambda: native.active() == survivor, 5)
                 if minimize:
                     _run('xdotool', 'windowminimize', survivor)
                     wait_for('minimized remaining window', lambda: '_NET_WM_STATE_HIDDEN' in
