@@ -35,7 +35,7 @@ _CAPTION_INITIAL = "B image caption cobalt-23: anonymous geometric colors."
 _CAPTION_EDIT = "B offline edit violet-47: keep the original PNG, still unsent."
 _IMAGE_CAPTION = _CAPTION_INITIAL + "\n" + _CAPTION_EDIT
 _CHIP = "预览草稿附件："
-_OFFLINE = "当前未连接。你可以继续编辑草稿，恢复连接后手动发送。"
+_OFFLINE = "尚未连接。你可以继续编辑草稿，连接后再发送。"
 _RESULT = "window.json"
 
 

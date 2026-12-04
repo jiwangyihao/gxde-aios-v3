@@ -1,9 +1,10 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import GxdeKit 1.0 as GX
+import QtQuick.Controls.Gxde 1.0 as GX
+import "ShellMetrics.js" as Metrics
 
-GX.Dialog {
+WorkbenchDialog {
     id: root
     required property var engine
     property string anchorSession: ""
@@ -26,13 +27,20 @@ GX.Dialog {
     }
 
     title: qsTr("消息版本历史")
-    parent: Overlay.overlay
-    anchors.centerIn: parent
-    width: parent ? Math.min(640, parent.width - 24) : 0
-    modal: true
-    closePolicy: Popup.CloseOnEscape
+    frameWidth: Math.max(280, Math.min(640, transientParent ? transientParent.width - 2 * shadowRadius - 24 : 640))
+    frameHeight: Math.max(320, Math.min(620, transientParent ? transientParent.height - 2 * shadowRadius - 24 : 620))
+    modality: Qt.WindowModal
+    standardButtons: DialogButtonBox.Close
+    onOpened: {
+        const button = standardButton(DialogButtonBox.Close)
+        button.text = qsTr("返回会话")
+        button.forceActiveFocus(Qt.PopupFocusReason)
+    }
 
     function openFor(sessionId, messageId) {
+        if (!engine.connected) return
+        if (pendingMessage) engine.cancelMessageVersionOpen()
+        pendingSession = pendingMessage = shownSession = shownMessage = shownText = ""
         anchorSession = sessionId
         anchorMessage = messageId
         epoch = engine.connectionEpoch
@@ -42,7 +50,7 @@ GX.Dialog {
             choose(sessionId, messageId)
     }
     function choose(sessionId, messageId) {
-        if (!sameAuthority) return
+        if (!sameAuthority || !family.some(n => n.sessionId === sessionId && n.messageId === messageId && n.available)) return
         shownSession = shownMessage = shownText = problem = ""
         pendingSession = sessionId
         pendingMessage = messageId
@@ -70,24 +78,29 @@ GX.Dialog {
             root.problem = reason
         }
     }
-    contentItem: ColumnLayout {
-        spacing: GX.Theme.spaceM
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: Metrics.spaceM
         GX.Label {
             Layout.fillWidth: true
-            text: qsTr("仅列本桌面资料在当前主机观察到的编辑分支；正文从对应的主机会话读取。")
+            text: qsTr("显示本机保存的消息编辑记录；选择版本可从当前主机读取正文并返回对应会话。")
             wrapMode: Text.Wrap
         }
         GX.Label {
             visible: root.family.length === 0
-            text: qsTr("这条消息没有已确认的本机编辑记录。")
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            text: qsTr("这条消息没有本机编辑记录。")
         }
         ListView {
             id: list
             Layout.fillWidth: true
-            Layout.preferredHeight: root.parent ? Math.min(contentHeight, root.parent.height * 0.32) : 0
+            Layout.preferredHeight: Math.min(contentHeight, root.frameHeight * 0.32)
+            Layout.fillHeight: !root.current
+            activeFocusOnTab: true
             clip: true
             model: root.family
-            spacing: GX.Theme.spaceXS
+            spacing: Metrics.spaceXS
             ScrollBar.vertical: GX.ScrollBar {}
             delegate: GX.ItemDelegate {
                 id: row
@@ -97,9 +110,9 @@ GX.Dialog {
                 enabled: root.sameAuthority && modelData.available
                 highlighted: root.current && root.shownSession === modelData.sessionId && root.shownMessage === modelData.messageId
                 Accessible.name: qsTr("查看版本：") + modelData.messageId
-                Accessible.description: JSON.stringify({sessionId: modelData.sessionId, messageId: modelData.messageId,
-                    seq: modelData.seq, parentSessionId: modelData.parentSessionId, parentMessageId: modelData.parentMessageId,
-                    cutSeq: modelData.cutSeq, depth: modelData.depth})
+                Accessible.description: modelData.depth
+                    ? qsTr("父消息：%1 · 分叉截点 #%2").arg(modelData.parentMessageId).arg(modelData.cutSeq)
+                    : qsTr("会话：%1 · 消息 #%2").arg(modelData.sessionId).arg(modelData.seq)
                 contentItem: ColumnLayout {
                     spacing: 2
                     GX.Label {
@@ -135,9 +148,11 @@ GX.Dialog {
             textFormat: Text.PlainText
             elide: Text.ElideMiddle
         }
-        GX.ScrollView {
+        ScrollView {
             Layout.fillWidth: true
-            Layout.preferredHeight: root.parent ? Math.min(body.implicitHeight, root.parent.height * 0.22) : 0
+            Layout.fillHeight: true
+            Layout.preferredHeight: Math.min(body.implicitHeight, root.frameHeight * 0.3)
+            contentWidth: availableWidth
             visible: root.current
             clip: true
             GX.TextArea {
@@ -155,9 +170,5 @@ GX.Dialog {
             text: qsTr("不支持单独删除消息版本；不会删除会话或级联删除其他版本。")
             wrapMode: Text.Wrap
         }
-    }
-    footer: GX.DialogButtonBox {
-        GX.Button { text: qsTr("删除此版本"); enabled: false }
-        GX.Button { text: qsTr("返回会话"); onClicked: root.close() }
     }
 }

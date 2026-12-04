@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
-import GxdeKit 1.0 as GX
+import QtQuick.Controls.Gxde 1.0 as GX
+import "ShellMetrics.js" as Metrics
 
 Item {
     id: root
@@ -32,7 +33,7 @@ Item {
     Flow {
         id: actions
         width: root.width
-        spacing: GX.Theme.spaceS
+        spacing: Metrics.spaceS
         Repeater {
             model: root.entries
             delegate: GX.ToolButton {
@@ -43,7 +44,7 @@ Item {
                     root.host.revision
                     return root.host.actionBusy(modelData.pkg, modelData.id, "")
                 }
-                text: (waiting ? qsTr("Working… ") : "") + modelData.label
+                text: (waiting ? qsTr("处理中… ") : "") + modelData.label
                 enabled: modelData.available && !waiting
                 focusPolicy: Qt.StrongFocus
                 Accessible.name: modelData.label
@@ -53,6 +54,7 @@ Item {
                 width: Math.min(implicitWidth, root.width)
                 contentItem: GX.Label {
                     text: actionButton.text
+                    color: GX.GxdePalette.buttonTextColor(actionButton, false)
                     textFormat: Text.PlainText
                     wrapMode: Text.Wrap
                     horizontalAlignment: Text.AlignHCenter
@@ -60,8 +62,8 @@ Item {
                 GX.ToolTip {
                     id: attribution
                     visible: actionButton.hovered || actionButton.visualFocus
-                    text: qsTr("Plugin: %1\n%2").arg(actionButton.modelData.pluginTitle).arg(actionButton.modelData.reason || actionButton.modelData.pkg)
-                    contentItem: GX.Label { text: attribution.text; textFormat: Text.PlainText; wrapMode: Text.Wrap }
+                    text: qsTr("扩展：%1\n%2").arg(actionButton.modelData.pluginTitle).arg(actionButton.modelData.reason || actionButton.modelData.pkg)
+                    contentItem: GX.Label { text: attribution.text; color: GX.GxdePalette.toolTipText; textFormat: Text.PlainText; wrapMode: Text.Wrap }
                 }
                 onClicked: root.host.activateContribution(modelData.pkg, modelData.surface, modelData.id, root.sessionId, root.messageId)
             }

@@ -1,0 +1,620 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Templates as T
+import QtQuick.Layouts
+import QtQuick.Controls.Gxde 1.0 as GX
+import "ShellMetrics.js" as Metrics
+
+GX.GXSettingsDialog {
+    id: settingsDialog
+    objectName: "settingsDialog"
+    required property var shell
+    required property var portalGate
+
+    transientParent: shell
+    closeOnEscape: activeFocusItem !== null
+    title: qsTr("工作台设置")
+    translationContext: "WorkbenchSettings"
+    frameWidth: Math.max(480, Math.min(940, shell.width - 48))
+    frameHeight: Math.max(320, Math.min(700, shell.height - 64))
+
+    property int selectedSection: 0
+    property Item opener: null
+    readonly property var sectionKeys: ["engine", "remote", "extensions", "model", "data", "proxy"]
+    readonly property var sectionNames: [qsTr("引擎连接"), qsTr("远程设备"), qsTr("社区扩展"),
+                                        qsTr("模型请求"), qsTr("数据目录"), qsTr("连接代理")]
+    property var sectionItems: ({})
+    property ListView navigationItem: null
+    property Flickable settingsViewport: null
+    property bool restoringSection: false
+    property bool scrollSelectsSection: false
+    property var sectionHeadings: ({})
+
+    // Custom options invoke the existing controllers; no second preference backend.
+    settings: ({ groups: [
+        { key: "engine", name: sectionNames[0], groups: [{ key: "page", options: [{ key: "content", type: "engine", sectionIndex: 0 }] }] },
+        { key: "remote", name: sectionNames[1], groups: [{ key: "page", options: [{ key: "content", type: "remote", sectionIndex: 1 }] }] },
+        { key: "extensions", name: sectionNames[2], groups: [{ key: "page", options: [{ key: "content", type: "extensions", sectionIndex: 2 }] }] },
+        { key: "model", name: sectionNames[3], groups: [{ key: "page", options: [{ key: "content", type: "model", sectionIndex: 3 }] }] },
+        { key: "data", name: sectionNames[4], groups: [{ key: "page", options: [{ key: "content", type: "data", sectionIndex: 4 }] }] },
+        { key: "proxy", name: sectionNames[5], groups: [{ key: "page", options: [{ key: "content", type: "proxy", sectionIndex: 5 }] }] }
+    ] })
+    delegates: ({ engine: engineDelegate, remote: remoteDelegate, extensions: extensionsDelegate,
+                  model: modelDelegate, data: dataDelegate, proxy: proxyDelegate })
+
+    function openSection(index, opener) {
+        if (!visible) settingsDialog.opener = opener || shell.activeFocusItem
+        if (Number.isInteger(index) && index >= 0 && index < sectionKeys.length)
+            selectedSection = index
+        if (visible) {
+            raise()
+            requestActivate()
+            restoreSection()
+        } else {
+            open()
+        }
+    }
+
+    function registerSection(index, item) {
+        sectionItems[index] = item
+        Qt.callLater(updateNavigationTarget)
+    }
+
+    function updateNavigationTarget() {
+        if (!navigationItem) return
+        navigationItem.KeyNavigation.tab = Qt.binding(() => {
+            const section = sectionItems[selectedSection]
+            return section ? section.firstFocusable() : null
+        })
+        navigationItem.Accessible.description = sectionNames[selectedSection]
+    }
+
+    function restoreSection() {
+        if (!visible) return
+        scrollSelectsSection = false
+        restoringSection = true
+        scrollToGroup(sectionKeys[selectedSection], false)
+        alignSelectedHeading()
+        Qt.callLater(alignSelectedHeading)
+        restoringSection = false
+        updateNavigationTarget()
+        if (navigationItem) navigationItem.forceActiveFocus(Qt.PopupFocusReason)
+    }
+
+    function alignSelectedHeading() {
+        if (!visible || scrollSelectsSection || !settingsViewport || focusedSection()) return
+        const heading = sectionHeadings[sectionKeys[selectedSection]]
+        if (!heading) return
+        const top = heading.mapToItem(settingsViewport.contentItem, 0, 0).y - Metrics.spaceS
+        settingsViewport.contentY = Math.max(0, Math.min(top, settingsViewport.contentHeight - settingsViewport.height))
+    }
+
+    function moveSection(delta) {
+        scrollSelectsSection = false
+        selectedSection = (selectedSection + delta + sectionKeys.length) % sectionKeys.length
+        restoreSection()
+    }
+
+    function adaptNavigationEntries() {
+        if (!navigationItem) return
+        for (const entry of navigationItem.contentItem.children) {
+            const data = entry["modelData"]
+            if (!data || data.level < 1) continue
+            entry.objectName = "settingsNavigation_" + data.key
+            for (const caption of entry.children) {
+                if (!(caption instanceof Text)) continue
+                caption.objectName = "settingsNavigationLabel_" + data.key
+                caption.width = Qt.binding(() => Math.max(0, entry.width - caption.x - Metrics.spaceM))
+                caption.wrapMode = Text.Wrap
+                caption.elide = Text.ElideNone
+                caption.textFormat = Text.PlainText
+                caption.Accessible.ignored = true
+                entry.height = Qt.binding(() => Math.max(30, caption.implicitHeight + 2 * Metrics.spaceS))
+            }
+            if (entry.Accessible.role !== Accessible.ListItem) {
+                entry.Accessible.role = Accessible.ListItem
+                entry.Accessible.focusable = true
+                entry.Accessible.selected = Qt.binding(() => entry["selected"])
+                entry.Accessible.pressAction.connect(() => {
+                    navigationItem.forceActiveFocus(Qt.OtherFocusReason)
+                    navigationItem.groupClicked(entry["modelData"].key)
+                })
+            }
+            entry.Accessible.name = data.text
+        }
+        Qt.callLater(() => navigationItem.positionViewAtIndex(navigationItem.currentIndex, ListView.Contain))
+    }
+
+    Connections {
+        target: settingsDialog.navigationItem ? settingsDialog.navigationItem.contentItem : null
+        function onChildrenChanged() { Qt.callLater(settingsDialog.adaptNavigationEntries) }
+    }
+    Connections {
+        target: settingsDialog.navigationItem
+        function onGroupClicked(key) {
+            const index = settingsDialog.sectionKeys.indexOf(key)
+            if (index < 0) return
+            settingsDialog.scrollSelectsSection = false
+            settingsDialog.selectedSection = index
+        }
+    }
+    Connections {
+        target: settingsDialog.settingsViewport
+        function onMovementStarted() { settingsDialog.scrollSelectsSection = true }
+    }
+    Connections {
+        target: settingsDialog.settingsViewport ? settingsDialog.settingsViewport.ScrollBar.vertical : null
+        function onPressedChanged() { if (target.pressed) settingsDialog.scrollSelectsSection = true }
+    }
+    // Observe wheel input without consuming it: GXSettingsDialog owns the scrolling.
+    WheelHandler {
+        parent: settingsDialog.settingsViewport
+        target: null
+        blocking: false
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        onWheel: event => {
+            if (event.angleDelta.y || event.pixelDelta.y) settingsDialog.scrollSelectsSection = true
+            event.accepted = false
+        }
+    }
+
+    // GXSettingsDialog owns the navigation and scroller. Identify only their
+    // direct native types, never translated captions or positional child indices.
+    function adaptNativeLayout() {
+        for (const item of frameData) {
+            if (item instanceof ListView) navigationItem = item
+            else if (item instanceof Flickable) settingsViewport = item
+        }
+        if (navigationItem) {
+            navigationItem.objectName = "settingsNavigation"
+            navigationItem["currentKey"] = Qt.binding(() => sectionKeys[selectedSection])
+            navigationItem.Accessible.role = Accessible.List
+            navigationItem.Accessible.name = qsTr("设置分区")
+            updateNavigationTarget()
+            adaptNavigationEntries()
+        }
+        if (!settingsViewport) return
+        settingsViewport.objectName = "settingsViewport"
+        for (const column of settingsViewport.contentItem.children) {
+            if (!(column instanceof Column)) continue
+            for (const row of column.children) {
+                if (row["isTitle"] && row["entry"].kind === "title") {
+                    for (const titleRow of row.children) {
+                        if (!(titleRow instanceof Row)) continue
+                        for (const caption of titleRow.children) {
+                            if (!(caption instanceof Text)) continue
+                            caption.objectName = "settingsHeading_" + row["entry"].key
+                            sectionHeadings[row["entry"].key] = caption
+                            caption.width = Qt.binding(() => Math.max(0, titleRow.width - 16))
+                            caption.wrapMode = Text.Wrap
+                            caption.textFormat = Text.PlainText
+                            caption.Accessible.role = Accessible.Heading
+                            titleRow.height = Qt.binding(() => Math.max(20, caption.implicitHeight))
+                            row.height = Qt.binding(() => titleRow.height + 8)
+                        }
+                    }
+                }
+                if (!(row instanceof GX.Button)) continue
+                const button = row
+                // Upstream always provides a reset button, but these independent
+                // connection, authorization and host actions have no global reset.
+                button.objectName = "settingsResetUnavailable"
+                button.enabled = false
+                button.highlighted = false
+                button.text = qsTr("不提供统一重置")
+                button.Accessible.description = qsTr("连接、授权、模型和数据设置分别保存，不会在这里统一重置。")
+                button.width = Qt.binding(() => Math.min(310, column.width))
+            }
+        }
+    }
+
+    function focusedSection() {
+        let section = activeFocusItem
+        while (section && !(section instanceof SettingsSection)) section = section.parent
+        return section
+    }
+
+    function revealFocusedItem() {
+        if (!visible || !settingsViewport || !activeFocusItem) return
+        const section = focusedSection()
+        if (!section || activeFocusItem === section || !activeFocusItem.enabled) return
+        const index = section.option.sectionIndex
+        scrollSelectsSection = false
+        restoringSection = true
+        if (selectedSection !== index) {
+            selectedSection = index
+            scrollToGroup(sectionKeys[index], false)
+        }
+        const rect = activeFocusItem.mapToItem(settingsViewport.contentItem,
+                                               Qt.rect(0, 0, activeFocusItem.width, activeFocusItem.height))
+        let position = settingsViewport.contentY
+        if (rect.y < position + Metrics.spaceM)
+            position = rect.y - Metrics.spaceM
+        else if (rect.y + rect.height > position + settingsViewport.height - Metrics.spaceM)
+            position = rect.y + rect.height - settingsViewport.height + Metrics.spaceM
+        settingsViewport.contentY = Math.max(0, Math.min(position,
+                                            settingsViewport.contentHeight - settingsViewport.height))
+        restoringSection = false
+    }
+
+    onCurrentGroupChanged: {
+        if (!visible || restoringSection || !scrollSelectsSection) return
+        const index = sectionKeys.indexOf(currentGroup)
+        if (index >= 0) {
+            const section = focusedSection()
+            if (section && section.option.sectionIndex !== index && navigationItem)
+                navigationItem.forceActiveFocus(Qt.OtherFocusReason)
+            selectedSection = index
+        }
+    }
+    onSelectedSectionChanged: Qt.callLater(updateNavigationTarget)
+    onActiveFocusItemChanged: Qt.callLater(revealFocusedItem)
+    Component.onCompleted: Qt.callLater(adaptNativeLayout)
+    onOpened: {
+        shell.appKeepalivePreferences.refresh()
+        Qt.callLater(restoreSection)
+    }
+    onClosed: {
+        if (shell.visible) shell.requestActivate()
+        shell.restoreFocus(opener)
+        opener = null
+    }
+
+    Shortcut {
+        sequence: "Down"
+        context: Qt.WindowShortcut
+        enabled: settingsDialog.visible && settingsDialog.navigationItem && settingsDialog.navigationItem.activeFocus
+        onActivated: settingsDialog.moveSection(1)
+    }
+    Shortcut {
+        sequence: "Up"
+        context: Qt.WindowShortcut
+        enabled: settingsDialog.visible && settingsDialog.navigationItem && settingsDialog.navigationItem.activeFocus
+        onActivated: settingsDialog.moveSection(-1)
+    }
+
+    Shortcut {
+        sequences: ["Ctrl+Tab", "Ctrl+PageDown"]
+        context: Qt.WindowShortcut
+        enabled: settingsDialog.activeFocusItem !== null
+        onActivated: settingsDialog.moveSection(1)
+    }
+    Shortcut {
+        sequences: ["Ctrl+Shift+Tab", "Ctrl+PageUp"]
+        context: Qt.WindowShortcut
+        enabled: settingsDialog.activeFocusItem !== null
+        onActivated: settingsDialog.moveSection(-1)
+    }
+
+    component SettingsSection: FocusScope {
+        id: section
+        objectName: "settingsSection_" + dialog.sectionKeys[option.sectionIndex]
+        required property var option
+        required property var dialog
+        default property alias sectionContent: body.data
+        readonly property bool editing: dialog.visible && dialog.selectedSection === option.sectionIndex
+        // Upstream's option holder sizes itself from childrenRect: using its
+        // width here would form a binding loop. Its parent is the full-width row.
+        width: Math.max(0, parent.parent.width - parent.x)
+        implicitHeight: body.implicitHeight
+        height: implicitHeight
+        Accessible.role: Accessible.Grouping
+        Accessible.name: dialog.sectionNames[option.sectionIndex]
+        KeyNavigation.backtab: dialog.navigationItem
+        Component.onCompleted: {
+            dialog.registerSection(option.sectionIndex, section)
+            Qt.callLater(dialog.adaptNativeLayout)
+            Qt.callLater(labelControls, body)
+        }
+
+        function labelControls(parentItem) {
+            for (const item of parentItem.children) {
+                if (item instanceof T.AbstractButton && !item.Accessible.name.length)
+                    item.Accessible.name = Qt.binding(() => item.text)
+                labelControls(item)
+            }
+        }
+
+        function firstFocusable() {
+            let item = nextItemInFocusChain(true)
+            while (item && item !== section) {
+                let ancestor = item.parent
+                while (ancestor && ancestor !== section) ancestor = ancestor.parent
+                if (!ancestor) break
+                if (item.activeFocusOnTab && item.visible && item.enabled) return item
+                item = item.nextItemInFocusChain(true)
+            }
+            return section
+        }
+        ColumnLayout {
+            id: body
+            enabled: section.editing
+            width: section.width
+            spacing: Metrics.spaceL
+        }
+    }
+
+    Component {
+        id: engineDelegate
+        SettingsSection {
+            id: engineSection
+            onEditingChanged: if (!editing) launchUrl.clear()
+            Connections {
+                target: engineSection.dialog
+                function onClosed() { launchUrl.clear() }
+            }
+            GX.Label {
+                Layout.fillWidth: true
+                text: qsTr("连接到 DSH")
+                font.pixelSize: Metrics.titleSize
+                font.bold: true
+                wrapMode: Text.Wrap
+                Accessible.role: Accessible.Heading
+            }
+            GX.Label {
+                text: qsTr("启动 dsh web 后，在这里粘贴它输出的完整启动链接。凭据只保存在内存中。")
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+            GX.TextField {
+                id: launchUrl
+                objectName: "launchUrl"
+                Layout.fillWidth: true
+                enabled: engineSection.editing
+                placeholderText: "http://127.0.0.1:3080/?token=…"
+                echoMode: TextInput.Password
+                inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
+                Accessible.name: qsTr("DSH 启动链接")
+                selectByMouse: true
+                onAccepted: if (loginButton.enabled) loginButton.clicked()
+            }
+            Flow {
+                Layout.fillWidth: true
+                spacing: Metrics.spaceM
+                GX.Button {
+                    id: loginButton
+                    objectName: "loginButton"
+                    highlighted: true
+                    text: qsTr("连接")
+                    Accessible.name: text
+                    enabled: engineSection.editing && launchUrl.text.trim().length > 0 && !engineSection.dialog.shell.appTransport.authenticating
+                    onClicked: {
+                        engineSection.dialog.shell.appTransport.login(launchUrl.text.trim())
+                        launchUrl.clear()
+                    }
+                }
+                GX.Button {
+                    objectName: "disconnectEngine"
+                    text: qsTr("断开")
+                    enabled: engineSection.dialog.shell.appTransport.authenticated || engineSection.dialog.shell.appTransport.authenticating
+                    onClicked: engineSection.dialog.shell.appTransport.logout()
+                }
+                GX.BusyIndicator {
+                    running: engineSection.dialog.shell.appTransport.authenticating
+                    visible: running
+                    implicitHeight: 24
+                    implicitWidth: 24
+                    Accessible.name: qsTr("正在连接 DSH")
+                }
+            }
+            GX.Label {
+                text: engineSection.dialog.shell.appTransport.statusText
+                wrapMode: Text.WrapAnywhere
+                textFormat: Text.PlainText
+                Layout.fillWidth: true
+                Accessible.role: Accessible.StatusBar
+            }
+            GX.Label {
+                text: engineSection.dialog.shell.appTransport.origin.toString()
+                textFormat: Text.PlainText
+                Layout.fillWidth: true
+                wrapMode: Text.WrapAnywhere
+            }
+            GX.Label {
+                Layout.topMargin: Metrics.spaceM
+                Layout.fillWidth: true
+                text: qsTr("桌面管理的本机引擎")
+                font.bold: true
+                wrapMode: Text.Wrap
+                Accessible.role: Accessible.Heading
+            }
+            GX.Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
+                text: engineSection.dialog.shell.appOwnedEngine.statusText
+            }
+            GX.CheckBox {
+                objectName: "browserUseEnabled"
+                Layout.fillWidth: true
+                text: qsTr("本次启用隔离浏览器工具")
+                checked: engineSection.dialog.shell.appOwnedEngine.browserUseEnabled
+                enabled: engineSection.dialog.shell.appOwnedEngine.browserUseSupported && engineSection.dialog.shell.appOwnedEngine.canStart
+                onToggled: engineSection.dialog.shell.appOwnedEngine.browserUseEnabled = checked
+                Accessible.description: qsTr("仅在启动前选择；启动后不能更改，主动重启沿用本次选择。浏览器操作没有逐次授权询问。")
+            }
+            GX.Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
+                text: engineSection.dialog.shell.appOwnedEngine.browserUseSupported
+                    ? qsTr("默认关闭，仅在启动前选择；运行期间不可更改，重启沿用本次选择。启用后浏览器操作没有逐次授权询问；此选项不是每次操作的批准。缺少随安装提供的隔离浏览器时会拒绝启动，不会使用个人浏览器。")
+                    : qsTr("此开发构建不提供受管隔离浏览器选择；不会向开发用 Node/CLI 添加浏览器参数。浏览器操作没有逐次授权询问。")
+            }
+            Flow {
+                Layout.fillWidth: true
+                spacing: Metrics.spaceM
+                GX.Button {
+                    objectName: "ownedEngineStart"
+                    text: qsTr("启动本机引擎")
+                    enabled: engineSection.dialog.shell.appOwnedEngine.canStart
+                    onClicked: engineSection.dialog.shell.appOwnedEngine.start()
+                }
+                GX.Button {
+                    objectName: "ownedEngineRestart"
+                    text: qsTr("重启本机引擎")
+                    enabled: engineSection.dialog.shell.appOwnedEngine.canRestart
+                    onClicked: engineSection.dialog.shell.appOwnedEngine.restart()
+                }
+                GX.Button {
+                    objectName: "ownedEngineStop"
+                    text: qsTr("停止本机引擎")
+                    enabled: engineSection.dialog.shell.appOwnedEngine.canStop
+                    onClicked: engineSection.dialog.shell.appOwnedEngine.stop()
+                }
+            }
+            GX.Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: qsTr("粘贴链接只建立连接，不授予进程控制权。重启会中断运行中的工作，不会撤销已完成的工具操作或重发提示。")
+            }
+            GX.MenuSeparator { Layout.fillWidth: true }
+            GX.Label {
+                Layout.fillWidth: true
+                text: qsTr("桌面集成")
+                font.bold: true
+                wrapMode: Text.Wrap
+                Accessible.role: Accessible.Heading
+            }
+            GX.Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
+                text: engineSection.dialog.shell.appApprovalNotices.statusText
+            }
+            GX.CheckBox {
+                objectName: "portalHideOnFullscreen"
+                Layout.fillWidth: true
+                text: qsTr("全屏时隐藏传送门")
+                Accessible.name: text
+                Accessible.description: qsTr("退出全屏后，仅在面板已固定或暂存区有内容时恢复。")
+                checked: engineSection.dialog.shell.appPanelPreferences.hideOnFullscreen
+                onToggled: engineSection.dialog.shell.appPanelPreferences.hideOnFullscreen = checked
+            }
+            PortalAutoPopupSwitch {
+                objectName: "chatPortalAutoPopup"
+                Layout.fillWidth: true
+                gate: engineSection.dialog.portalGate
+                onSaveFailed: engineSection.dialog.shell.notify(qsTr("自动弹出偏好未能保存。"))
+            }
+            GX.CheckBox {
+                objectName: "desktopKeepalive"
+                Layout.fillWidth: true
+                visible: Qt.platform.os === "linux"
+                text: qsTr("登录后保持桌面工作台运行")
+                Accessible.name: text
+                Accessible.description: qsTr("仅管理当前用户的桌面工作台，不启动或停止 DSH。")
+                checked: engineSection.dialog.shell.appKeepalivePreferences.enabled
+                nextCheckState: function() {
+                    const prefs = engineSection.dialog.shell.appKeepalivePreferences
+                    if (!prefs.setEnabled(!checked)) engineSection.dialog.shell.notify(prefs.error)
+                    return prefs.enabled ? Qt.Checked : Qt.Unchecked
+                }
+            }
+            GX.Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
+                visible: Qt.platform.os === "linux" && !engineSection.dialog.shell.appKeepalivePreferences.available
+                text: engineSection.dialog.shell.appKeepalivePreferences.unavailableReason
+            }
+            GX.Button {
+                objectName: "chooseLegacyPreferences"
+                text: qsTr("选择旧 config.ini")
+                Accessible.name: text
+                Accessible.description: qsTr("预览旧版桌面偏好；仅在逐项选择并确认后写入。")
+                enabled: !engineSection.dialog.shell.appPreferenceMigration.choosing
+                onClicked: engineSection.dialog.shell.appPreferenceMigration.choose(engineSection.dialog)
+            }
+            GX.Label {
+                text: engineSection.dialog.shell.appPlatform.status
+                textFormat: Text.PlainText
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+            GX.Label {
+                id: trayStatus
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                property bool available: false
+                text: available ? qsTr("系统托盘可用") : qsTr("无系统托盘，可用命令行唤醒工作台、传送门和待办窗")
+                Timer {
+                    running: engineSection.editing && engineSection.dialog.shell.visible
+                    interval: 1000
+                    repeat: true
+                    triggeredOnStart: true
+                    onTriggered: trayStatus.available = engineSection.dialog.shell.appHost.trayAvailable()
+                }
+            }
+        }
+    }
+
+    Component {
+        id: remoteDelegate
+        SettingsSection {
+            id: remoteSection
+            RemotePanel {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                remote: remoteSection.dialog.shell.appRemote
+                editing: remoteSection.editing
+            }
+        }
+    }
+    Component {
+        id: extensionsDelegate
+        SettingsSection {
+            id: extensionsSection
+            KitSettings {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                host: extensionsSection.dialog.shell.appExtensions
+            }
+            ExtensionSlot {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                host: extensionsSection.dialog.shell.appExtensions
+                slotName: "settings"
+                sessionId: extensionsSection.dialog.shell.appEngine.selectedSessionId
+            }
+        }
+    }
+    Component {
+        id: modelDelegate
+        SettingsSection {
+            id: modelSection
+            ModelRequestSettingsPage {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                controller: modelSection.dialog.shell.appModelRequestSettings
+                editing: modelSection.editing
+            }
+        }
+    }
+    Component {
+        id: dataDelegate
+        SettingsSection {
+            id: dataSection
+            DataDirectoryPage {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                store: dataSection.dialog.shell.appDesk
+                ownerWindow: dataSection.dialog
+            }
+        }
+    }
+    Component {
+        id: proxyDelegate
+        SettingsSection {
+            id: proxySection
+            ConnectionProxyPage {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                controller: proxySection.dialog.shell.appConnectionProxy
+                editing: proxySection.editing
+            }
+        }
+    }
+}

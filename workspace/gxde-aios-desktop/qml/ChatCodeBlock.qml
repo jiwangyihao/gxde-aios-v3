@@ -1,9 +1,10 @@
 import QtQuick
 import QtQuick.Controls
 import Gxde.Native 1.0
-import GxdeKit 1.0 as GX
+import QtQuick.Controls.Gxde 1.0 as GX
+import "ShellMetrics.js" as Metrics
 
-GX.Card {
+SurfaceCard {
     id: root
     property string markdown: ""
     property string codeSource: ""
@@ -14,21 +15,21 @@ GX.Card {
 
     implicitWidth: 0
     implicitHeight: codeColumn.implicitHeight + topPadding + bottomPadding
-    padding: GX.Theme.spaceM
+    padding: Metrics.spaceM
     Accessible.role: Accessible.Grouping
     Accessible.name: qsTr("代码块")
 
     background: Rectangle {
-        color: GX.Theme.subtle(root.palette)
-        radius: GX.Theme.radiusM
+        color: Qt.tint(GX.GxdePalette.window, GX.GxdePalette.itemHover)
+        radius: Metrics.radiusM
     }
     contentItem: Column {
         id: codeColumn
-        spacing: GX.Theme.spaceS
+        spacing: Metrics.spaceS
 
         Flow {
             width: parent.width
-            spacing: GX.Theme.spaceS
+            spacing: Metrics.spaceS
 
             GX.Label {
                 visible: root.language.length > 0
@@ -96,8 +97,8 @@ GX.Card {
                     id: renderer
                     document: codeText.textDocument
                     source: root.markdown
-                    foreground: GX.Theme.ink(codeText.palette)
-                    background: GX.Theme.subtle(codeText.palette)
+                    foreground: GX.GxdePalette.text
+                    background: Qt.tint(GX.GxdePalette.window, GX.GxdePalette.itemHover)
                 }
             }
             ScrollBar.horizontal: GX.ScrollBar {

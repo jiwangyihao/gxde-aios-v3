@@ -228,6 +228,9 @@ class _Desktop:
 
     def open_desktop_route(self, menu, item):
         self.click(menu)
+        self.click_menu_item(item)
+
+    def click_menu_item(self, item):
         def entry():
             matches = [node for node in self.accessibility.nodes(self.main.pid, menu_item=item)
                        if node.visible and node.enabled]
@@ -503,7 +506,7 @@ class _Desktop:
         _require(sorted(names) == expected, "Draft attachments were lost, duplicated, or routed to another session")
 
     def recover_draft(self, text, attachment):
-        restore = "将失败的图文恢复到此草稿"
+        restore = "将图文恢复到此草稿"
 
         def recovery_state():
             nodes = self.nodes()
@@ -576,7 +579,7 @@ class _Desktop:
             # provider's body. Require a new reason, not an old rejection or a
             # generic error heading/recovery control.
             return next((value for value in errors
-                         if value not in ("发生错误", "将失败的图文恢复到此草稿")
+                         if value not in ("发生错误", "将图文恢复到此草稿")
                          and len(value.strip()) > 6
                          and re.search(r"[\s:：]|[\u4e00-\u9fff]", value)), None)
 

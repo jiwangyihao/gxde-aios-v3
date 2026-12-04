@@ -1,9 +1,10 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import GxdeKit 1.0 as GX
+import QtQuick.Controls.Gxde 1.0 as GX
+import "ShellMetrics.js" as Metrics
 
-GX.Card {
+SurfaceCard {
     id: chip
     required property var item
     required property var draft
@@ -17,24 +18,24 @@ GX.Card {
         && item.originalGrant.sessionId === draft.session.sessionId
     readonly property string label: item.name || qsTr("附件")
     width: Math.min(maximumWidth, file || item.deliveryMode === "unavailable" ? 300 : 230)
-    padding: GX.Theme.spaceS
+    padding: Metrics.spaceS
+    cornerRadius: Metrics.radiusXL
     background: Rectangle {
-        color: GX.Theme.subtle(chip.palette)
-        border.color: GX.Theme.line(chip.palette)
-        radius: GX.Theme.radiusL
+        color: GX.GxdePalette.itemHover
+        border.color: GX.GxdePalette.frameBorder
+        radius: chip.cornerRadius
     }
     contentItem: ColumnLayout {
-        spacing: GX.Theme.spaceXS
+        spacing: Metrics.spaceXS
         RowLayout {
-            Layout.fillWidth: true; spacing: GX.Theme.spaceXS
-            GX.Icon { glyph: chip.item.deliveryMode === "image" ? "image" : "attach"; color: GX.Theme.muted(chip.palette) }
-            GX.Button {
+            Layout.fillWidth: true; spacing: Metrics.spaceXS
+            AppGlyph { glyph: chip.item.deliveryMode === "image" ? "image" : "attach"; color: GX.GxdePalette.textDisabled }
+            GX.ToolButton {
                 id: previewButton
                 objectName: "previewChatAttachment_" + chip.itemIndex
-                flat: true
                 Layout.fillWidth: true; Layout.minimumWidth: 0
                 text: chip.label; Accessible.name: qsTr("预览草稿附件：%1").arg(text)
-                contentItem: GX.Label { text: previewButton.text; color: GX.Theme.ink(chip.palette); textFormat: Text.PlainText; elide: Text.ElideMiddle; font.pixelSize: GX.Theme.smallSize; verticalAlignment: Text.AlignVCenter }
+                contentItem: GX.Label { text: previewButton.text; color: GX.GxdePalette.text; textFormat: Text.PlainText; elide: Text.ElideMiddle; font.pixelSize: Metrics.smallSize; verticalAlignment: Text.AlignVCenter }
                 onClicked: chip.previewRequested(chip.item, previewButton)
                 Keys.onPressed: event => {
                     if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
@@ -43,7 +44,7 @@ GX.Card {
                     }
                 }
             }
-            GX.IconButton {
+            ActionIconButton {
                 objectName: "removeChatAttachment_" + chip.itemIndex
                 glyph: "close"
                 text: qsTr("移除附件 %1").arg(chip.label)
@@ -58,14 +59,15 @@ GX.Card {
             Layout.fillWidth: true
             visible: chip.file || chip.item.deliveryMode === "unavailable"
             text: chip.item.deliveryMode === "unavailable" ? chip.item.fileError
-                  : chip.granted ? qsTr("发送时上传原件；模型收到文件引用，不是正文。")
-                  : chip.item.deliveryMode === "inline-text" ? qsTr("发送文件名和 UTF-8 正文；不上传原件。")
-                  : qsTr("仅发送文件名、类型、大小和摘要；不上传、不发送正文。")
-            textFormat: Text.PlainText; wrapMode: Text.Wrap; font.pixelSize: GX.Theme.captionSize
-            color: GX.Theme.muted(chip.palette)
+                  : chip.granted ? qsTr("发送时上传原件（可能含元数据），并把文件引用交给模型。")
+                  : chip.item.deliveryMode === "inline-text" ? qsTr("发送文件名与 UTF-8 正文，不上传原件。")
+                  : qsTr("仅发送文件名、类型、大小和摘要，不发送正文或原件。")
+            textFormat: Text.PlainText; wrapMode: Text.Wrap; font.pixelSize: Metrics.captionSize
+            color: GX.GxdePalette.textDisabled
         }
         GX.CheckBox {
             objectName: "allowOriginalAttachment_" + chip.itemIndex
+            Layout.fillWidth: true
             visible: chip.file
             enabled: !!chip.draft.session && chip.draft.session.ready && !!chip.draft.currentGrantScope && !chip.draft.submitting
             text: qsTr("允许上传原件"); Accessible.name: qsTr("允许上传原件：%1").arg(chip.label)

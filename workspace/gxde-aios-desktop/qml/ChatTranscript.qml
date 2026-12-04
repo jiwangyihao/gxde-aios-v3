@@ -1,7 +1,8 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import GxdeKit 1.0 as GX
+import QtQuick.Controls.Gxde 1.0 as GX
+import "ShellMetrics.js" as Metrics
 
 Item {
     id: root
@@ -145,7 +146,7 @@ Item {
                 if (!transcript.atYEnd) transcript.positionViewAtEnd()
                 return
             }
-            let targetY = draft.scrollY
+            const fallbackY = draft.scrollY
             const id = draft.readingId
             if (id) {
                 let index = draft.readingIndex
@@ -164,11 +165,16 @@ Item {
                         item = null
                     }
                 }
-                if (item) targetY = item.y + Math.min(draft.readingOffset, Math.max(0, item.height - 1))
+                if (item) {
+                    // A virtualized ListView estimates contentHeight. Its end estimate can
+                    // precede a real delegate after another message changes height.
+                    transcript.contentY = item.y + Math.min(draft.readingOffset, Math.max(0, item.height - 1))
+                    return
+                }
             }
             const first = transcript.originY
             const last = Math.max(first, first + transcript.contentHeight - transcript.height)
-            transcript.contentY = Math.max(first, Math.min(targetY, last))
+            transcript.contentY = Math.max(first, Math.min(fallbackY, last))
         } finally {
             positioning = false
         }
@@ -314,7 +320,7 @@ Item {
         objectName: "jumpToLatest"
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        anchors.margins: GX.Theme.spaceL
+        anchors.margins: Metrics.spaceL
         visible: root.ownsDraft && !root.draft.followTail && !transcript.atYEnd
         text: qsTr("回到最新消息 ↓")
         onClicked: root.jumpToLatest()

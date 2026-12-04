@@ -3,6 +3,8 @@ qt_add_qml_module(gxde_ui STATIC URI Gxde.Desktop VERSION 1.0 CLASS_NAME GxdeDes
     IMPORT_PATH "${CMAKE_BINARY_DIR}"
     QML_FILES
         WorkbenchDialog.qml
+        WorkbenchSettings.qml SurfaceCard.qml ActionIconButton.qml AppGlyph.qml
+        gxtk/Glyphs.js
         Main.qml ChatWorkspace.qml ChatNavigation.qml ChatTranscript.qml ChatMessage.qml
         ChatAppearanceDialog.qml ChatColors.js
         ChatComposer.qml ChatMarkdown.qml ChatDraft.qml ChatRequestCard.qml ChatQuestion.qml

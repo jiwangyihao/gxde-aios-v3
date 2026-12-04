@@ -19,7 +19,7 @@ from attachments.desktop import _Desktop, _private_environment, _run
 from attachments.verify import boot_display, line, require, stop
 
 
-PREFIXES = ("上次请求：", "下次选用：", "提供方报告的输入：", "上下文上限：", "下次输入估算：")
+PREFIXES = ("上次请求：", "下次请求将使用：", "提供方报告的输入：", "上下文上限：", "下次输入预计：")
 
 
 def capture(ui, case, receipt, evidence, area):
@@ -29,11 +29,11 @@ def capture(ui, case, receipt, evidence, area):
     estimated = receipt.get('projectedTokens')
     require(isinstance(used, int) and used > 0, 'Missing independent measured input')
     actual_route = PREFIXES[0] + provider + ' / ' + model
-    reported = PREFIXES[2] + str(used) + ' token'
+    reported = PREFIXES[2] + str(used) + ' 个 token'
     following = receipt.get('nextProvider')
-    next_route = (PREFIXES[1] + following + ' / ' + model + '（不是上次请求）'
+    next_route = (PREFIXES[1] + following + ' / ' + model
                   if following and following != provider else None)
-    projected = PREFIXES[4] + str(estimated) + ' token（非实际用量）' if estimated is not None else None
+    projected = PREFIXES[4] + str(estimated) + ' 个 token' if estimated is not None else None
     def matched():
         rows = {(n.text or n.name): n for n in ui.nodes() if (n.text or n.name).startswith(PREFIXES)}
         if actual_route not in rows or reported not in rows or (projected and projected not in rows):
@@ -47,7 +47,7 @@ def capture(ui, case, receipt, evidence, area):
         if limit is None:
             if label != '上下文上限：未知':
                 return None
-        elif not re.fullmatch(r'上下文上限：' + str(limit) + r' token（模型(?:配置|目录)声明） · 上次输入占 .+', label):
+        elif not re.fullmatch(r'上下文上限：' + str(limit) + r' 个 token（模型(?:配置|目录)） · 上次输入占 .+', label):
             return None
         return rows
     try:
@@ -147,7 +147,7 @@ def observe(args, root):
             ui.click('收起用量与上下文')
             stage = 'switch'; select('Capacity known')
             ui.click('会话模型'); ui.click('选用模型：' + ready['unknownOption'])
-            pending_label = PREFIXES[1] + ready['unknownProvider'] + ' / ' + ready['model'] + '（不是上次请求）'
+            pending_label = PREFIXES[1] + ready['unknownProvider'] + ' / ' + ready['model']
             ui.find(pending_label)
             ui.click('消息草稿', action=False)
             _run('xdotool', 'type', '--clearmodifiers', '--', 'Check capacity with the selected route.')

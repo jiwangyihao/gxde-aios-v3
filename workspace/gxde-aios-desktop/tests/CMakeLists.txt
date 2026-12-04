@@ -306,7 +306,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GXDE_TEST_DSH_NODE)
     set_tests_properties(workspace_read_approval_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 180)
     add_test(NAME chat_welcome_transition_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B "${CMAKE_CURRENT_SOURCE_DIR}/welcome_transition_x11.py"
         --app $<TARGET_FILE:gxde-aios-desktop> --helper $<TARGET_FILE:portal_drag_source>
-        --scope "${GXDE_CONTRACTS_DIR}/checks/session-scope" --artifacts "${CMAKE_BINARY_DIR}/artifacts/welcome-transition")
+        --qml-import "${GXDE_GXTK7_QML_ROOT}" --scope "${GXDE_CONTRACTS_DIR}/checks/session-scope"
+        --artifacts "${CMAKE_BINARY_DIR}/artifacts/welcome-transition")
     set_tests_properties(chat_welcome_transition_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 145)
     add_test(NAME chat_plain_paste_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B "${CMAKE_CURRENT_SOURCE_DIR}/plain_paste_x11.py"
         --app $<TARGET_FILE:gxde-aios-desktop> --helper $<TARGET_FILE:portal_drag_source>

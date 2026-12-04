@@ -1,16 +1,18 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import GxdeKit 1.0 as GX
+import QtQuick.Controls.Gxde 1.0 as GX
+import "ShellMetrics.js" as Metrics
 
-GX.ScrollView {
+Item {
     id: page
     required property var controller
     required property bool editing
-    clip: true
-    contentWidth: availableWidth
+    implicitHeight: contents.implicitHeight
+    property bool initialized: false
 
-    onEditingChanged: {
+    function updateEditing() {
+        if (!initialized) return
         if (editing) {
             outputOption.checked = true
             controller.open()
@@ -18,15 +20,19 @@ GX.ScrollView {
             controller.close()
         }
     }
+    onEditingChanged: updateEditing()
+    Component.onCompleted: { initialized = true; if (editing) updateEditing() }
+    Component.onDestruction: if (editing) controller.close()
     Connections {
         target: page.controller
         function onLoaded() { limitField.text = page.controller.cap }
     }
 
     ColumnLayout {
-        width: page.availableWidth
-        spacing: GX.Theme.spaceM
-        GX.Label { Layout.fillWidth: true; text: qsTr("模型请求参数"); font.pixelSize: GX.Theme.titleSize; font.bold: true; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading }
+        id: contents
+        width: page.width
+        spacing: Metrics.spaceM
+        GX.Label { Layout.fillWidth: true; text: qsTr("模型请求参数"); font.pixelSize: Metrics.titleSize; font.bold: true; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading }
         GX.Label {
             Layout.fillWidth: true
             text: qsTr("此处修改宿主中指定提供者和模型的请求配置，不切换会话模型。输出上限不是上下文窗口，也不是实际用量。")
@@ -46,7 +52,7 @@ GX.ScrollView {
             id: targetBox
             Layout.fillWidth: true
             Accessible.name: qsTr("请求设置模型")
-            enabled: !page.controller.busy && count > 0
+            enabled: page.editing && !page.controller.busy && count > 0
             model: page.controller.targets
             textRole: "label"
             currentIndex: page.controller.selectedIndex
@@ -65,12 +71,16 @@ GX.ScrollView {
                 }
             }
         }
-        RowLayout {
+        Flow {
+            Layout.fillWidth: true
+            spacing: Metrics.spaceM
             GX.RadioButton { id: outputOption; text: qsTr("输出上限"); checked: true }
             GX.RadioButton { id: temperatureOption; text: qsTr("默认温度") }
             GX.RadioButton { id: topPOption; text: qsTr("默认 Top-p") }
         }
         GX.Label {
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
             visible: page.controller.selectedIndex >= 0
             text: page.controller.cap ? qsTr("宿主输出上限：%1 token").arg(page.controller.cap) : qsTr("宿主输出上限：未配置")
             textFormat: Text.PlainText
@@ -79,7 +89,7 @@ GX.ScrollView {
             id: limitField
             Layout.fillWidth: true
             visible: outputOption.checked
-            enabled: page.controller.writable && !page.controller.busy
+            enabled: page.editing && page.controller.writable && !page.controller.busy
             Accessible.name: qsTr("最大输出 token 数")
             placeholderText: qsTr("输入正整数，单位：token")
             selectByMouse: true
@@ -93,15 +103,18 @@ GX.ScrollView {
                 ? qsTr("当前适配器不支持保存模型默认温度。单次请求可指定温度，但不会成为这个模型的默认值。")
                 : qsTr("当前适配器不支持保存模型默认 Top-p；不会将该值写入宿主。")
         }
-        RowLayout {
-            GX.PrimaryButton {
+        Flow {
+            Layout.fillWidth: true
+            spacing: Metrics.spaceM
+            GX.Button {
+                highlighted: true
                 text: qsTr("保存输出上限")
-                enabled: outputOption.checked && page.controller.writable && !page.controller.busy
+                enabled: page.editing && outputOption.checked && page.controller.writable && !page.controller.busy
                     && limitField.text.length > 0 && limitField.text !== page.controller.cap
                 onClicked: page.controller.save(limitField.text)
             }
             GX.Button {
-                text: qsTr("重新读取模型设置"); enabled: !page.controller.busy
+                text: qsTr("重新读取模型设置"); enabled: page.editing && !page.controller.busy
                 onClicked: page.controller.open()
             }
             GX.BusyIndicator { running: page.controller.busy; visible: running; implicitHeight: 24; implicitWidth: 24 }
