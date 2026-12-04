@@ -25,7 +25,12 @@ WorkbenchDialog {
     modality: Qt.WindowModal
     title: qsTr("费用与余额")
     standardButtons: DialogButtonBox.Close
-    onOpened: tabs.currentItem.forceActiveFocus(Qt.PopupFocusReason)
+    onOpened: {
+        const closeButton = standardButton(DialogButtonBox.Close)
+        closeButton.text = qsTr("关闭")
+        closeButton.Accessible.name = closeButton.text
+        tabs.currentItem.forceActiveFocus(Qt.PopupFocusReason)
+    }
 
     component Line: GX.Label {
         Layout.fillWidth: true

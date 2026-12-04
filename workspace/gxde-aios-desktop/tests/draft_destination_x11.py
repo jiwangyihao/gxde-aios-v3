@@ -25,7 +25,7 @@ SCENES = {'short': (71, 575, 2470, 375), 'regular': (37, 24, 2504, 1526)}
 FOCUSED = 1 << 12
 MAIN = 'GXDE AIOS · 桌面工作台'
 CHOOSER = '选择草稿会话'
-EXPLANATION = '选择原图和文字要加入的草稿。此步只在本机操作，不上传，也不发送。'
+EXPLANATION = '选择会话，将图文放入本机草稿，检查后再发送。'
 JOIN = '加入此会话草稿'
 
 

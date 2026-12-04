@@ -316,7 +316,7 @@ class UI(Portal):
             # This existing menu action is enabled only by a ready, non-busy
             # service projection. Observe it; never trigger a cleanup operation.
             self.click("暂存区批量操作")
-            self.wait("acknowledged service-ready controls", lambda: self.menu_item("清理失效引用（保留固定项与已保存原件）"))
+            self.wait("acknowledged service-ready controls", lambda: self.menu_item("清理未固定的失效引用"))
             self.key("Escape")
         self.no_legacy_rows()
 
