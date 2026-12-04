@@ -3,6 +3,7 @@
 #include <QWebSocket>
 #include <utility>
 
+#include <QByteArrayView>
 #include <QHostAddress>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -25,7 +26,35 @@ QString httpError(QNetworkReply &reply, int status) {
 }
 QJsonValue decode(QNetworkReply &reply, QString &error) {
     QJsonParseError parse;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
     const auto result = QJsonValue::fromJson(reply.readAll(), &parse);
+#else
+    const auto bytes = reply.readAll();
+    QByteArrayView json(bytes);
+    if (json.startsWith("\xef\xbb\xbf"))
+        json = json.sliced(3);
+    const auto token = json.trimmed();
+    QJsonValue result(QJsonValue::Undefined);
+    if (token.startsWith('{') || token.startsWith('[')) {
+        const auto document = QJsonDocument::fromJson(bytes, &parse);
+        if (parse.error == QJsonParseError::NoError)
+            result = document.isObject() ? QJsonValue(document.object()) : QJsonValue(document.array());
+    } else {
+        // Qt 6.8's public parser requires a document. Wrap only scalar input,
+        // retaining whitespace so invalid JSON is not silently normalized.
+        QByteArray wrapped;
+        wrapped.reserve(json.size() + 2);
+        wrapped.append('[').append(json.data(), json.size()).append(']');
+        const auto document = QJsonDocument::fromJson(wrapped, &parse);
+        if (parse.error == QJsonParseError::NoError) {
+            const auto values = document.array();
+            if (values.size() == 1)
+                result = values.first();
+            else
+                parse.error = QJsonParseError::IllegalValue;
+        }
+    }
+#endif
     if (parse.error != QJsonParseError::NoError) error = QObject::tr("DSH 返回了无效 JSON");
     return result;
 }

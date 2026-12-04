@@ -301,8 +301,9 @@ QString extractedLinks(const QString &text)
         if (match.hasCaptured(1)) {
             value = withoutProseTail(value);
             if (value.size() <= match.capturedLength(1)) continue;
-            const QString address = value.startsWith(u"www.", Qt::CaseInsensitive)
-                ? QStringLiteral("http://") + value : value.toString();
+            QString address;
+            if (value.startsWith(u"www.", Qt::CaseInsensitive)) address = QStringLiteral("http://");
+            address += value;
             if (!isLink(address)) continue; // Parse locally; never open or normalize the returned spelling.
         }
         if (seen.contains(value)) continue;

@@ -263,28 +263,15 @@ GX.Frame {
         }
     }
 
-    SortFilterProxyModel {
+    ChatSessionFilter {
         id: groupedSessions
         model: root.engine.sessions
-        sorters: [RoleSorter { roleName: "workspaceId" }, RoleSorter { roleName: "manualRank" }]
-        filters: [FunctionFilter {
-            component RoleData: QtObject {
-                property string title
-                property string cwd
-                property string workspaceId
-                property bool archived
-            }
-            function filter(data: RoleData): bool {
-                const query = search.text.trim().toLocaleLowerCase()
-                return (root.showArchived || !data.archived)
-                       && (!root.engine.selectedWorkspaceId || data.workspaceId === root.engine.selectedWorkspaceId)
-                       && (!query || data.title.toLocaleLowerCase().includes(query)
-                           || data.cwd.toLocaleLowerCase().includes(query))
-            }
-        }]
+        query: search.text.trim()
+        workspaceId: root.workspaceFilter
+        showArchived: root.showArchived
     }
-    onWorkspaceFilterChanged: { invalidateDrop(); invalidateOrderDrag(); groupedSessions.invalidate() }
-    onShowArchivedChanged: { invalidateDrop(); invalidateOrderDrag(); groupedSessions.invalidate() }
+    onWorkspaceFilterChanged: { invalidateDrop(); invalidateOrderDrag() }
+    onShowArchivedChanged: { invalidateDrop(); invalidateOrderDrag() }
 
     ColumnLayout {
         anchors.fill: parent
@@ -314,7 +301,7 @@ GX.Frame {
             placeholderText: qsTr("搜索会话或工作目录")
             Accessible.name: placeholderText
             selectByMouse: true
-            onTextChanged: { root.invalidateDrop(); root.invalidateOrderDrag(); groupedSessions.invalidate() }
+            onTextChanged: { root.invalidateDrop(); root.invalidateOrderDrag() }
         }
         RowLayout {
             Layout.fillWidth: true

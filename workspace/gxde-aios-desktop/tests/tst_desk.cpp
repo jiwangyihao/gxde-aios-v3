@@ -1,12 +1,11 @@
+#include "UiImports.h"
 #include <QtTest>
 
 #include "desk/DeskStore.h"
 #include "PortalServiceFixture.h"
-#include "desk/DeskDragSource.h"
 #include "desk/FactoryFile.h"
 #include "desk/LinkDownload.h"
 #include "desk/PortalPopupGate.h"
-#include "desk/PortalPlacement.h"
 #include "extensions/ExtensionHost.h"
 #include "input/AttachmentDrop.h"
 #include "input/LocalPreviewImage.h"
@@ -46,7 +45,6 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
-#include <QtQml/qqml.h>
 
 #include <future>
 #include <memory>
@@ -213,7 +211,8 @@ public:
           backend(true)
     {
         clock.start();
-        QQmlComponent component(&engine, QUrl::fromLocalFile(QFINDTESTDATA("../qml/PortalWindow.qml")));
+        QQmlComponent component(&engine);
+        component.loadFromModule("Gxde.Desktop", "PortalWindow");
         if (component.isReady()) {
             root.reset(component.createWithInitialProperties({
                 {QStringLiteral("store"), QVariant::fromValue(&store)},
@@ -328,11 +327,6 @@ void DeskTest::initTestCase()
 {
     QCoreApplication::setOrganizationName(QStringLiteral("GXDE-Test"));
     QCoreApplication::setApplicationName(QStringLiteral("desk"));
-    qmlRegisterType<AttachmentDrop>("Gxde.Native", 1, 0, "AttachmentDrop");
-    qmlRegisterType<DeskDragSource>("Gxde.Native", 1, 0, "DeskDragSource");
-    qmlRegisterType<LocalPreviewImage>("Gxde.Native", 1, 0, "LocalPreviewImage");
-    qmlRegisterType<PortalPopupGate>("Gxde.Native", 1, 0, "PortalPopupGate");
-    qmlRegisterType<PortalPlacement>("Gxde.Native", 1, 0, "PortalPlacement");
 }
 
 void DeskTest::init()
@@ -405,9 +399,9 @@ void DeskTest::portalOpeningPreservesKeyboardFocus()
     ExtensionHost extensions(nullptr, nullptr, directory.filePath(QStringLiteral("extensions.ini")));
     PortalBackendFixture backend(supported);
     QQmlEngine engine;
-    const QString portalPath = QFINDTESTDATA("../qml/PortalWindow.qml");
-    QVERIFY(!portalPath.isEmpty());
-    QQmlComponent component(&engine, QUrl::fromLocalFile(portalPath));
+    const QString portalPath = QStringLiteral(":/qt/qml/Gxde/Desktop/PortalWindow.qml");
+    QVERIFY(QFile::exists(portalPath));
+    QQmlComponent component(&engine, QUrl(QStringLiteral("qrc") + portalPath));
     QVERIFY2(component.isReady(), qPrintable(component.errorString()));
     std::unique_ptr<QObject> root(component.createWithInitialProperties({
         {QStringLiteral("store"), QVariant::fromValue(&store)},
@@ -1133,9 +1127,9 @@ void DeskTest::portalPreviewPreservesSelection()
     ExtensionHost extensions(nullptr, nullptr, directory.filePath(QStringLiteral("extensions.ini")));
     PortalBackendFixture backend(false);
     QQmlEngine engine;
-    const QString portalPath = QFINDTESTDATA("../qml/PortalWindow.qml");
-    QVERIFY(!portalPath.isEmpty());
-    QQmlComponent component(&engine, QUrl::fromLocalFile(portalPath));
+    const QString portalPath = QStringLiteral(":/qt/qml/Gxde/Desktop/PortalWindow.qml");
+    QVERIFY(QFile::exists(portalPath));
+    QQmlComponent component(&engine, QUrl(QStringLiteral("qrc") + portalPath));
     QVERIFY2(component.isReady(), qPrintable(component.errorString()));
     std::unique_ptr<QObject> root(component.createWithInitialProperties({
         {QStringLiteral("store"), QVariant::fromValue(&store)},
@@ -1157,10 +1151,25 @@ void DeskTest::portalPreviewPreservesSelection()
     QSignalSpy drafts(&store, &DeskStore::askRequested);
     QSignalSpy external(&store, &DeskStore::openExternalRequested);
     QSignalSpy localOpen(&store, &DeskStore::localOpenRequested);
+    auto *menu = portal->findChild<QObject *>(QStringLiteral("deskItemMenu"));
+    QVERIFY(menu);
     for (const QString &id : ids) {
         QQuickItem *button = nullptr;
         QTRY_VERIFY((button = findVisualItem(portal->contentItem(), QStringLiteral("deskPreview_") + id)));
         QTRY_VERIFY(button->isVisible() && button->isEnabled() && button->width() > 0 && button->height() > 0);
+        for (int input = 0; input < 3; ++input) {
+            button->forceActiveFocus(Qt::TabFocusReason);
+            if (input == 0)
+                QTest::mouseClick(portal, Qt::RightButton, {}, button->mapToScene(button->boundingRect().center()).toPoint());
+            else
+                QTest::keyClick(portal, input == 1 ? Qt::Key_Menu : Qt::Key_F10,
+                                input == 1 ? Qt::NoModifier : Qt::ShiftModifier);
+            QTRY_VERIFY(menu->property("opened").toBool());
+            QCOMPARE(menu->property("itemId").toString(), id);
+            QCOMPARE(selection(), ids);
+            QTest::keyClick(portal, Qt::Key_Escape);
+            QTRY_VERIFY(!menu->property("visible").toBool());
+        }
         QTest::mouseClick(portal, Qt::LeftButton, {}, button->mapToScene(button->boundingRect().center()).toPoint());
         auto *dialog = portal->findChild<QQuickWindow *>(QStringLiteral("deskPreviewDialog"));
         QVERIFY(dialog);
@@ -1291,9 +1300,9 @@ void DeskTest::nativeDropsOverExistingList()
     ExtensionHost extensions(nullptr, nullptr, directory.filePath(QStringLiteral("extensions.ini")));
     PortalBackendFixture backend(false);
     QQmlEngine engine;
-    const QString portalPath = QFINDTESTDATA("../qml/PortalWindow.qml");
-    QVERIFY(!portalPath.isEmpty());
-    QQmlComponent component(&engine, QUrl::fromLocalFile(portalPath));
+    const QString portalPath = QStringLiteral(":/qt/qml/Gxde/Desktop/PortalWindow.qml");
+    QVERIFY(QFile::exists(portalPath));
+    QQmlComponent component(&engine, QUrl(QStringLiteral("qrc") + portalPath));
     QVERIFY2(component.isReady(), qPrintable(component.errorString()));
     std::unique_ptr<QObject> root(component.createWithInitialProperties({
         {QStringLiteral("store"), QVariant::fromValue(&store)},
