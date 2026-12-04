@@ -44,7 +44,8 @@ add_library(gxde_desktop_core STATIC
     extensions/KitDocument.cpp extensions/KitDocument.h extensions/MascotPacks.cpp extensions/MascotPacks.h)
 target_include_directories(gxde_desktop_core PUBLIC . "${GXDE_CONTRACTS_DIR}/include" PRIVATE "${QRENCODE_INCLUDE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}")
 target_link_libraries(gxde_desktop_core PUBLIC Qt6::Core Qt6::Gui Qt6::Quick Qt6::QuickControls2
-    Qt6::Network Qt6::WebSockets Qt6::Widgets GXDE::Portal GXDE::WindowEffects PRIVATE "${QRENCODE_LIBRARY}" ICU::i18n ICU::uc)
+    Qt6::Network Qt6::WebSockets Qt6::Widgets GXDE::Portal GXDE::WindowEffects
+    PRIVATE GXDE::AudioMetadata "${QRENCODE_LIBRARY}" ICU::i18n ICU::uc)
 if(TARGET GXDE::Notifications)
     target_link_libraries(gxde_desktop_core PUBLIC GXDE::Notifications)
     target_compile_definitions(gxde_desktop_core PUBLIC GXDE_DESKTOP_NOTIFICATIONS=1)

@@ -171,6 +171,13 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             --app $<TARGET_FILE:gxde-aios-desktop> --source $<TARGET_FILE:portal_drag_source>
             --runtime "${GXDE_DSH_RUNTIME_DIR}" --artifacts "${fullscreen_artifacts}")
         set_tests_properties(portal_fullscreen_foreground_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 105)
+        set(audio_artifacts "${CMAKE_BINARY_DIR}/artifacts/portal-audio-details")
+        file(MAKE_DIRECTORY "${audio_artifacts}")
+        add_test(NAME portal_audio_details_x11 COMMAND bash
+            "${CMAKE_CURRENT_SOURCE_DIR}/portal_single_writer/run-isolated.sh" --audio-details
+            --app $<TARGET_FILE:gxde-aios-desktop> --source $<TARGET_FILE:portal_drag_source>
+            --runtime "${GXDE_DSH_RUNTIME_DIR}" --artifacts "${audio_artifacts}")
+        set_tests_properties(portal_audio_details_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 105)
     endif()
 
     # The grid uses W5's two native document actors and the authenticated desktop Portal service.
