@@ -11,6 +11,7 @@
 #include "input/AttachmentDrop.h"
 #include "input/LocalPreviewImage.h"
 
+#include <QAccessible>
 #include <QAbstractEventDispatcher>
 #include <QApplication>
 #include <QBuffer>
@@ -278,6 +279,7 @@ class DeskTest : public QObject
 private slots:
     void initTestCase();
     void init();
+    void narrowAskButtonReadsAndActivates();
     void portalOpeningPreservesKeyboardFocus_data();
     void portalOpeningPreservesKeyboardFocus();
     void portalHeldDragWaitsForMinimum();
@@ -342,6 +344,52 @@ void DeskTest::init()
     settings.clear();
     settings.sync();
     QCOMPARE(settings.status(), QSettings::NoError);
+}
+
+void DeskTest::narrowAskButtonReadsAndActivates()
+{
+    QTemporaryDir directory;
+    PortalWindowFixture panel(directory.path());
+    QVERIFY2(panel.valid(), qPrintable(panel.error));
+    const QString original = QStringLiteral("窄窗里选择的原文");
+    const QString title = QStringLiteral("问问小埃同学");
+    panel.window->setProperty("preferredManualSize", QSize(368, 850));
+    QVERIFY(QMetaObject::invokeMethod(panel.window, "openManual"));
+    QVERIFY(QTest::qWaitForWindowExposed(panel.window));
+    const QStringList ids = panel.store.stageAndWait({textAttachment(original)});
+    QCOMPARE(ids.size(), 1);
+    QTRY_COMPARE(panel.window->width(), 368);
+    auto *button = panel.window->findChild<QQuickItem *>(QStringLiteral("deskAskTile"));
+    QVERIFY(button);
+    auto *label = button->findChild<QQuickItem *>(QStringLiteral("deskActionTitle"));
+    QVERIFY(label);
+    QTRY_VERIFY(label->isVisible() && label->property("contentWidth").toReal() > 0);
+    QCOMPARE(label->property("text").toString(), title);
+    QVERIFY(!label->property("truncated").toBool());
+    QVERIFY(label->property("contentWidth").toReal() <= label->width() + 1);
+    QVERIFY(label->property("contentHeight").toReal() <= label->height() + 1);
+    const QRectF inkBox = label->mapRectToItem(button, label->boundingRect());
+    QVERIFY(button->boundingRect().adjusted(-1, -1, 1, 1).contains(inkBox));
+    const QRectF buttonBox = button->mapRectToScene(button->boundingRect());
+    QVERIFY(buttonBox.left() >= 0 && buttonBox.right() <= panel.window->width() + 1);
+    auto *accessible = QAccessible::queryAccessibleInterface(button);
+    QVERIFY(accessible);
+    QCOMPARE(accessible->role(), QAccessible::Button);
+    QCOMPARE(accessible->text(QAccessible::Name), title);
+    QCOMPARE(accessible->text(QAccessible::Description), QStringLiteral("打开聊天草稿"));
+    for (auto *child : button->findChildren<QQuickItem *>()) {
+        if (child != label && child->isVisible() && child->property("contentWidth").isValid())
+            QVERIFY(child->property("text").toString().isEmpty());
+    }
+    QSignalSpy drafts(&panel.store, &DeskStore::askRequested);
+    button->forceActiveFocus(Qt::TabFocusReason);
+    QTRY_VERIFY(button->hasActiveFocus());
+    QTest::keyClick(panel.window, Qt::Key_A, Qt::ControlModifier);
+    QTRY_COMPARE(panel.window->property("currentId").toString(), ids.first());
+    QTest::keyClick(panel.window, Qt::Key_Space);
+    QTRY_COMPARE(drafts.size(), 1);
+    QCOMPARE(drafts.first().first().toString(), original);
+    QCOMPARE(panel.store.items().size(), 1);
 }
 
 void DeskTest::portalOpeningPreservesKeyboardFocus_data()

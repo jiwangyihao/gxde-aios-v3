@@ -48,11 +48,12 @@ GX.Button {
             Layout.minimumWidth: 0
             spacing: GX.Theme.spaceXS / 2
             GX.Label {
+                objectName: "deskActionTitle"
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 text: actionTile.title
                 textFormat: Text.PlainText
-                elide: Text.ElideRight
+                wrapMode: Text.Wrap
                 font.pixelSize: GX.Theme.smallSize
                 font.weight: Font.Medium
                 color: !actionTile.enabled ? GX.Theme.muted(actionTile.palette)
