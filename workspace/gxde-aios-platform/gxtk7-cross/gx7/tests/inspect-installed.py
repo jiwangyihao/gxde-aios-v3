@@ -11,8 +11,9 @@ import json
 import os
 from pathlib import Path
 import re
-import struct
 import sys
+
+from native_image import arch_name, binary_kind
 
 
 def sha256(path):
@@ -21,26 +22,6 @@ def sha256(path):
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
-
-
-def binary_kind(path):
-    with path.open("rb") as stream:
-        header = stream.read(64)
-        if header[:4] == b"\x7fELF" and len(header) >= 20:
-            order = "<" if header[5] == 1 else ">"
-            return {"format": "ELF", "bits": {1: 32, 2: 64}.get(header[4]),
-                    "machine": struct.unpack(order + "H", header[18:20])[0]}
-        if header[:2] == b"MZ" and len(header) == 64:
-            stream.seek(struct.unpack("<I", header[60:64])[0])
-            signature = stream.read(6)
-            if signature[:4] == b"PE\0\0" and len(signature) == 6:
-                return {"format": "PE", "machine": struct.unpack("<H", signature[4:])[0]}
-        if header[:4] in (b"\xfe\xed\xfa\xce", b"\xce\xfa\xed\xfe",
-                          b"\xfe\xed\xfa\xcf", b"\xcf\xfa\xed\xfe",
-                          b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca",
-                          b"\xca\xfe\xba\xbf", b"\xbf\xba\xfe\xca"):
-            return {"format": "Mach-O", "magic": header[:4].hex()}
-    return {"format": "unrecognized"}
 
 
 def qmldir(text):
@@ -113,6 +94,8 @@ def main():
                         help="Installed root containing QtQuick/Controls/Gxde")
     parser.add_argument("--evidence", type=Path, help="Optional JSON evidence path; stdout is always JSON")
     parser.add_argument("--qt-version", help="Build-record Qt version (reported, not runtime-observed)")
+    parser.add_argument("--platform", choices=("linux", "windows", "macos"), help="Independent expected target OS")
+    parser.add_argument("--arch", action="append", type=arch_name, help="Expected CPU; repeat for the exact slice set")
     arguments = parser.parse_args()
     if not arguments.qml_root:
         parser.error("--qml-root or GX7_QML_ROOT is required")
@@ -159,6 +142,22 @@ def main():
         root = Path(arguments.qml_root).resolve().parent
         layout = json.loads((root / "share/gxde-gxtk7-cross/layout.json").read_text(encoding="utf-8"))
         check("installed-sdk-schema", layout.get("schema") == "gxde.gxtk7-cross.layout.v1", str(root))
+        platform = layout.get("platform")
+        declared = layout.get("architectures")
+        if platform not in {"linux", "windows", "macos"} or not isinstance(declared, list) or not declared:
+            raise ValueError("missing or unsupported SDK target declaration")
+        if not all(isinstance(a, str) and a.strip() for a in declared):
+            raise ValueError("invalid architecture in layout.json")
+        arches = sorted(arch_name(a) for a in declared)
+        if len(arches) != len(set(arches)):
+            raise ValueError("duplicate architecture in layout.json")
+        report["declaredTarget"] = {"platform": platform, "architectures": arches}
+        if arguments.platform:
+            check("requested-platform", arguments.platform == platform,
+                  {"requested": arguments.platform, "declared": platform})
+        if arguments.arch:
+            requested = sorted(set(arguments.arch))
+            check("requested-architectures", requested == arches, {"requested": requested, "declared": arches})
         roles = {"plugin", "backing", "bernese"}
         images = [entry for entry in layout["files"] if entry["role"] in roles]
         check("complete-installed-images", len(images) == 3 and {item["role"] for item in images} == roles,
@@ -175,11 +174,19 @@ def main():
             if role == "plugin":
                 check("declared-plugin-file-present", path.parent == directory and bool(metadata.get("plugin"))
                       and metadata["plugin"] in path.name, str(path))
+            try:
+                binary = binary_kind(path)
+            except ValueError as error:
+                check("image-target-" + role, False, {"path": str(path), "error": str(error)})
+                binary = None
+            else:
+                matches = (binary["platform"] == platform and binary["architectures"] == arches
+                           and (platform != "macos" or role == "plugin" or binary["kind"] == "dylib"))
+                check("image-target-" + role, matches, {"path": str(path), "actual": binary,
+                      "expected": report["declaredTarget"]})
             libraries.append({"role": role, "path": str(path), "sha256": digest, "bytes": size,
-                              "binary": binary_kind(path), "evidence": "file-present; not loaded"})
+                              "binary": binary, "evidence": "file-present; not loaded"})
         report["libraries"] = libraries
-        check("binary-container-recognized", bool(libraries) and all(entry["binary"]["format"] != "unrecognized" for entry in libraries),
-              "ELF/PE/Mach-O container metadata, not execution")
         report["qmlTypesDeclared"] = exports
         report["nativeClassesDeclared"] = native
     except (OSError, ValueError) as error:

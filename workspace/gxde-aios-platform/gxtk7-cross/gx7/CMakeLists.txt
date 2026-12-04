@@ -67,10 +67,7 @@ install(FILES "${_src}/bernese/debian/copyright" DESTINATION "${_notices}" RENAM
 install(FILES "${_src}/GXTK7/libs/qwindowkit/LICENSE" DESTINATION "${_notices}" RENAME QWindowKit-LICENSE)
 qt_query_qml_module(gxde_style_plugin PLUGIN_TARGET _plugin TARGET_PATH _uri QMLDIR _qmldir TYPEINFO _types)
 get_filename_component(_types_name "${_types}" NAME)
-set(_arch "${CMAKE_SYSTEM_PROCESSOR}")
-if(APPLE AND CMAKE_OSX_ARCHITECTURES)
-    set(_arch "${CMAKE_OSX_ARCHITECTURES}")
-endif()
+include("${GX7_PORT_DIR}/target-architectures.cmake")
 if(WIN32)
     set(_dlls "${CMAKE_INSTALL_BINDIR}")
 else()
@@ -81,7 +78,7 @@ set(_mod "qml/${_uri}")
 # images; arch metadata must also be checked against the PE/Mach-O by packagers.
 set(_emit [=[
 execute_process(COMMAND "@Python3_EXECUTABLE@" -B "@GX7_PORT_DIR@/layout.py"
-    --prefix "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}" --platform "@_target@" --architectures "@_arch@"
+    --prefix "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}" --platform "@_target@" --architectures "@GX7_TARGET_ARCHITECTURES@"
     --qt-version "@Qt6_VERSION@" --source-root "@_src@/GXTK7" --resource-list "@_src@/gx7-rcc.txt"
     --plugin "@_mod@/$<TARGET_FILE_NAME:@_plugin@>" --backing "@_dlls@/$<TARGET_FILE_NAME:gxde_style_plugin>"
     --bernese "@_dlls@/$<TARGET_FILE_NAME:bernese>" --qmldir "@_mod@/qmldir" --typeinfo "@_mod@/@_types_name@"
