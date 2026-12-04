@@ -16,6 +16,9 @@ if(NOT TARGET GXDE::Portal)
     set(GXDE_PLATFORM_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../gxde-aios-platform" CACHE PATH "gxde-aios-platform checkout")
     add_subdirectory("${GXDE_PLATFORM_SOURCE_DIR}" platform EXCLUDE_FROM_ALL)
 endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    include(cmake/gxtk7/Discover.cmake)
+endif()
 add_subdirectory(src)
 include(cmake/ManagedHostRuntime.cmake)
 qt_add_qml_module(gxde_native STATIC URI Gxde.Native VERSION 1.0 CLASS_NAME GxdeNativePlugin
@@ -30,6 +33,10 @@ target_include_directories(gxde_app PUBLIC app)
 target_link_libraries(gxde_app PUBLIC gxde_desktop_core gxde_nativeplugin gxde_uiplugin gxde_kitplugin)
 include(cmake/DesktopAbout.cmake)
 qt_add_executable(gxde-aios-desktop WIN32 MACOSX_BUNDLE app/main.cpp)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set_property(TARGET gxde_ui APPEND PROPERTY QT_QML_IMPORT_PATH "${GXDE_GXTK7_QML_ROOT}")
+    target_compile_definitions(gxde-aios-desktop PRIVATE GXDE_DESKTOP_GXTK7)
+endif()
 get_target_property(qt_library_type Qt6::Core TYPE)
 if(qt_library_type STREQUAL "SHARED_LIBRARY")
     # System QML plugins load dynamically; the application modules are imported in UiImports.h.
@@ -41,6 +48,9 @@ install(TARGETS gxde-aios-desktop
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}" COMPONENT Desktop
     BUNDLE DESTINATION . COMPONENT Desktop)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    install(FILES cmake/gxtk7/licenses/GPL-3.0.txt cmake/gxtk7/licenses/Apache-2.0.txt
+        cmake/gxtk7/licenses/LGPL-2.1.txt cmake/gxtk7/licenses/UPSTREAM-NOTICES.txt
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/gxde-aios-desktop/licenses/gxtk7" COMPONENT Desktop)
     set(GXDE_K9_SLIMY_DIR "/usr/share/gxde-k9/slimy" CACHE PATH "User hook directory scanned by GXDE k9")
     set(desktop_executable "${CMAKE_INSTALL_FULL_BINDIR}/gxde-aios-desktop")
     set(desktop_hook "${CMAKE_CURRENT_BINARY_DIR}/gxde-aios-desktop.slimy")

@@ -1,0 +1,622 @@
+{
+  "schema": 1,
+  "pins": {
+    "GXTK7": {
+      "repository": "https://github.com/GXDE-OS/GXTK7.git",
+      "commit": "c69c9a0e4ac39a3521f990e241ef0cd4adf71623",
+      "tree": "188cd457af2019fbe1e86d3bc41acd89bf0daa8e"
+    },
+    "gxde-bernese": {
+      "repository": "https://github.com/GXDE-OS/gxde-bernese.git",
+      "commit": "dd60c1188281a88333e26158e75cb26ce12d376a",
+      "tree": "7131526b3e837adb01f5dd3c2850002a00a97cf4"
+    }
+  },
+  "profile": {
+    "platform": "Linux",
+    "qt_version": "6.10.2",
+    "GXTK7_BUILD_EXAMPLES": false,
+    "BUILD_TESTING": false,
+    "QWINDOWKIT_BUILD_STATIC": true,
+    "QWINDOWKIT_BUILD_QUICK": true,
+    "QWINDOWKIT_BUILD_WIDGETS": false,
+    "QWINDOWKIT_BUILD_EXAMPLES": false,
+    "QWINDOWKIT_BUILD_TESTS": false,
+    "QWINDOWKIT_BUILD_DOCUMENTATIONS": false,
+    "QWINDOWKIT_ENABLE_STYLE_AGENT": false,
+    "QWINDOWKIT_INSTALL": false
+  },
+  "license_rules": [
+    {
+      "source": "GXTK7",
+      "paths": [
+        "*"
+      ],
+      "license": "GPL-3.0-or-later",
+      "copyright": [
+        "2026 CharOfString <root@charofstring.cc>"
+      ],
+      "evidence": [
+        "debian/copyright:6-8",
+        "COPYING"
+      ],
+      "note": "Project declaration; overridden by file notices and specific rules, not a grant for unidentified foreign material."
+    },
+    {
+      "source": "gxde-bernese",
+      "paths": [
+        "*"
+      ],
+      "license": "GPL-3.0-or-later",
+      "copyright": [
+        "2016-2018 Deepin Technology Co., Ltd.",
+        "2016-2018 dragondjf",
+        "2026 CharOfString"
+      ],
+      "evidence": [
+        "debian/copyright:4-15",
+        "LICENSE"
+      ],
+      "note": "Project declaration; per-file native notices and protocols override it."
+    },
+    {
+      "source": "GXTK7",
+      "paths": [
+        "libs/qwindowkit/*"
+      ],
+      "license": "Apache-2.0",
+      "copyright": [
+        "2021-2023 wangwenx190 (Yuhang Zhao)",
+        "2023-present Stdware Collections (https://www.github.com/stdware)",
+        "2025-2027 Wing-summer (wingsummer)"
+      ],
+      "evidence": [
+        "libs/qwindowkit/LICENSE",
+        "libs/README.md:1-7",
+        "debian/copyright:31-38"
+      ],
+      "note": "Vendored QWindowKit 7d6336a1e50e97cdb40bfcccc43c57ec84365445. File headers narrow authorship. No standalone NOTICE is present in this locked subtree."
+    },
+    {
+      "source": "GXTK7",
+      "paths": [
+        "docs/*"
+      ],
+      "license": "NOASSERTION",
+      "copyright": [],
+      "evidence": [
+        "@self"
+      ],
+      "note": "Generated documentation mixes project content with Doxygen/template code and imagery. A project-wide declaration is not sufficient evidence for every foreign component. Excluded except separately classified man pages; investigate original generator/package grants before redistributing."
+    },
+    {
+      "source": "GXTK7",
+      "paths": [
+        "docs/man/*"
+      ],
+      "license": "GPL-3.0-or-later",
+      "copyright": [
+        "2026 CharOfString <root@charofstring.cc>"
+      ],
+      "evidence": [
+        "debian/copyright",
+        "@self"
+      ],
+      "note": "Generated project API text, not a third-party image/template. Bernese man pages install with the unqualified upstream SDK install, but are not required in the runtime binary package."
+    },
+    {
+      "source": "GXTK7",
+      "paths": [
+        "docs/html/clipboard.js",
+        "docs/html/codefolding.js",
+        "docs/html/cookie.js",
+        "docs/html/menu.js",
+        "docs/html/menudata.js",
+        "docs/html/navtree.js",
+        "docs/html/navtreedata.js",
+        "docs/html/search/search.js"
+      ],
+      "license": "MIT",
+      "copyright": [],
+      "evidence": [
+        "@self"
+      ],
+      "note": "Doxygen/Doxygen Awesome JavaScript has an explicit per-file MIT grant. Retain its original notice if distributing documentation; excluded from runtime."
+    },
+    {
+      "source": "GXTK7",
+      "paths": [
+        "docs/latex/etoc_doxygen.sty"
+      ],
+      "license": "LPPL-1.3c",
+      "copyright": [
+        "2012-2023 Jean-Francois B. <user jfbu at github>"
+      ],
+      "evidence": [
+        "docs/latex/etoc_doxygen.sty:1-32"
+      ],
+      "note": "etoc 1.2b; retain the original notice and observe LPPL source/renaming conditions if distributing documentation. Excluded; not relicensed by project GPL."
+    },
+    {
+      "source": "gxde-bernese",
+      "paths": [
+        "docs/*"
+      ],
+      "license": "NOASSERTION",
+      "copyright": [],
+      "evidence": [
+        "@self"
+      ],
+      "note": "Generated documentation mixes project content with Doxygen/template code and imagery. A project-wide declaration is not sufficient evidence for every foreign component. Excluded except separately classified man pages; investigate original generator/package grants before redistributing."
+    },
+    {
+      "source": "gxde-bernese",
+      "paths": [
+        "docs/man/*"
+      ],
+      "license": "GPL-3.0-or-later",
+      "copyright": [
+        "2026 CharOfString",
+        "2016-2018 Deepin Technology Co., Ltd.",
+        "2016-2018 dragondjf"
+      ],
+      "evidence": [
+        "debian/copyright",
+        "@self"
+      ],
+      "note": "Generated project API text, not a third-party image/template. Bernese man pages install with the unqualified upstream SDK install, but are not required in the runtime binary package."
+    },
+    {
+      "source": "gxde-bernese",
+      "paths": [
+        "docs/html/clipboard.js",
+        "docs/html/codefolding.js",
+        "docs/html/cookie.js",
+        "docs/html/dynsections.js",
+        "docs/html/menu.js",
+        "docs/html/menudata.js",
+        "docs/html/search/search.js"
+      ],
+      "license": "MIT",
+      "copyright": [],
+      "evidence": [
+        "@self"
+      ],
+      "note": "Doxygen/Doxygen Awesome JavaScript has an explicit per-file MIT grant. Retain its original notice if distributing documentation; excluded from runtime."
+    },
+    {
+      "source": "gxde-bernese",
+      "paths": [
+        "docs/latex/etoc_doxygen.sty"
+      ],
+      "license": "LPPL-1.3c",
+      "copyright": [
+        "2012-2023 Jean-Francois B. <user jfbu at github>"
+      ],
+      "evidence": [
+        "docs/latex/etoc_doxygen.sty:1-32"
+      ],
+      "note": "etoc 1.2b; retain the original notice and observe LPPL source/renaming conditions if distributing documentation. Excluded; not relicensed by project GPL."
+    },
+    {
+      "source": "gxde-bernese",
+      "paths": [
+        "docs/html/jquery.js"
+      ],
+      "license": "MIT AND NOASSERTION",
+      "copyright": [
+        "OpenJS Foundation and other contributors (jQuery 3.6.0)",
+        "jQuery Foundation and other contributors (jQuery UI 1.13.2)",
+        "2007 Ariel Flesler (jQuery.scrollTo 2.1.2)",
+        "2018 Steven Benner (PowerTip 1.3.1)",
+        "2011–2014 Dave Furfero (Touch Punch 0.2.3; MIT option)",
+        "Vasil Dinkov, Vadikom Web Ltd. (SmartMenus 1.1.0)"
+      ],
+      "evidence": [
+        "@self"
+      ],
+      "note": "The bundle declares MIT for the latter components, and MIT OR GPL-2 for Touch Punch. jQuery itself gives only jquery.org/license, not the complete grant in this pin; preserve all component comments and obtain matching complete terms before redistribution. Excluded."
+    },
+    {
+      "source": "gxde-bernese",
+      "paths": [
+        "docs/latex/longtable_doxygen.sty"
+      ],
+      "license": "LPPL-1.3c+",
+      "copyright": [
+        "1993-2016 The LaTeX3 Project and individual authors",
+        "1990-2001 David Carlisle"
+      ],
+      "evidence": [
+        "docs/latex/longtable_doxygen.sty:1-38"
+      ],
+      "note": "Header additionally requires distribution with the LaTeX Tools Bundle; manifest.txt/source bundle is not included here. Excluded; do not redistribute this generated file alone."
+    },
+    {
+      "source": "gxde-bernese",
+      "paths": [
+        "docs/latex/tabu_doxygen.sty"
+      ],
+      "license": "LicenseRef-LPPL-1.3-or-later",
+      "copyright": [
+        "2010-2011 FC <florent.chervet@free.fr>"
+      ],
+      "evidence": [
+        "docs/latex/tabu_doxygen.sty:50-70"
+      ],
+      "note": "Header explicitly grants LPPL version 1.3 or later; this LicenseRef preserves that wording without guessing a subrevision. Retain notice and source/work conditions for tabu.dtx and derived files. Excluded."
+    },
+    {
+      "source": "GXTK7",
+      "paths": [
+        "README.md",
+        "docs/xml/README_8md.xml",
+        "docs/xml/indexpage.xml",
+        "docs/html/index.html",
+        "docs/latex/index.tex"
+      ],
+      "license": "GPL-3.0-or-later AND NOASSERTION",
+      "copyright": [
+        "2026 CharOfString <root@charofstring.cc>"
+      ],
+      "evidence": [
+        "README.md:1-9",
+        "README.md:279-282",
+        "debian/copyright:6-8"
+      ],
+      "note": "Contains acknowledged Best-README-Template material and/or its generated derivative. That template grant is not supplied in this pin; do not assume project GPL grants the foreign template or linked/screenshot art. Excluded."
+    },
+    {
+      "source": "gxde-bernese",
+      "paths": [
+        "CODE_OF_CONDUCT.md"
+      ],
+      "license": "NOASSERTION",
+      "copyright": [],
+      "evidence": [
+        "@self"
+      ],
+      "note": "Acknowledges Contributor Covenant 2.0 and Mozilla guidelines but supplies no specific grant for those foreign texts. Excluded; obtain matching original terms before redistribution."
+    },
+    {
+      "source": "GXTK7",
+      "paths": [
+        "libs/qwindowkit/docs/images/*",
+        "libs/qwindowkit/examples/shared/resources/*.svg",
+        "libs/qwindowkit/examples/shared/resources/*.png",
+        "libs/qwindowkit/examples/shared/resources/*.ico",
+        "libs/qwindowkit/examples/shared/resources/*.icns"
+      ],
+      "license": "NOASSERTION",
+      "copyright": [],
+      "evidence": [
+        "@self",
+        "libs/qwindowkit/LICENSE"
+      ],
+      "note": "No per-artwork author/origin/grant established for example app icons, window-bar SVGs, or screenshots. General QWindowKit licensing is not treated as proof of ownership of foreign art. Excluded; do not copy into product resources."
+    },
+    {
+      "source": "GXTK7",
+      "paths": [
+        "libs/qwindowkit/docs/doxygen/*"
+      ],
+      "license": "NOASSERTION",
+      "copyright": [],
+      "evidence": [
+        "@self"
+      ],
+      "note": "Documentation templates are excluded and have no demonstrated individual grant in the pinned files; do not apply the library license to unidentified generator/theme material."
+    },
+    {
+      "source": "GXTK7",
+      "paths": [
+        "libs/qwindowkit/docs/framelesshelper-related.md"
+      ],
+      "license": "MIT",
+      "copyright": [
+        "2021-2023 wangwenx190 (Yuhang Zhao)"
+      ],
+      "evidence": [
+        "@self"
+      ],
+      "note": "Embedded original FramelessHelper MIT grant overrides the enclosing Apache default. Excluded documentation."
+    },
+    {
+      "source": "GXTK7",
+      "paths": [
+        "src/style/qml/gxde/assets/*"
+      ],
+      "license": "GPL-3.0-or-later",
+      "copyright": [
+        "2017 Deepin.Inc <support@deepin.com>"
+      ],
+      "evidence": [
+        "debian/copyright:10-14",
+        "COPYING"
+      ],
+      "note": "Explicit resource stanza, copied from https://github.com/GXDE-OS/gxde-qt6-integration. No per-file license inside the PNG/SVG; rely on this specific upstream declaration, not a guessed license from appearance or project root. All matching PNG/SVG files are embedded, including unused/high-DPI variants."
+    },
+    {
+      "source": "GXTK7",
+      "paths": [
+        "src/style/qml/gxde/assets/common/back.png",
+        "src/style/qml/gxde/assets/common/back@2x.png",
+        "examples/control_center/icons/*"
+      ],
+      "license": "GPL-3.0-or-later",
+      "copyright": [
+        "2015 Deepin Technology Co., Ltd."
+      ],
+      "evidence": [
+        "debian/copyright:16-22",
+        "COPYING"
+      ],
+      "note": "Explicit gxde-control-center resource exception. The two back images embed in runtime; control-center example icons do not. Provenance: https://github.com/GXDE-OS/gxde-control-center."
+    },
+    {
+      "source": "GXTK7",
+      "paths": [
+        "src/style/qml/gxde/assets/dark/window/*",
+        "src/style/qml/gxde/assets/light/window/*"
+      ],
+      "license": "GPL-3.0-or-later",
+      "copyright": [
+        "2017 Deepin Technology Co., Ltd."
+      ],
+      "evidence": [
+        "debian/copyright:24-29",
+        "COPYING"
+      ],
+      "note": "Explicit window-button resource exception, from https://gitee.com/GXDE-OS/dtk2widget-qt6; embedded at runtime."
+    },
+    {
+      "source": "gxde-bernese",
+      "paths": [
+        "src/window_effects/protocols/blur.xml",
+        "src/window_effects/protocols/plasma-shell.xml"
+      ],
+      "license": "LGPL-2.1-or-later",
+      "copyright": [],
+      "evidence": [
+        "@self"
+      ],
+      "note": "File SPDX overrides the Debian GPL default. wayland-scanner generates client headers/private C compiled into libgxde-bernese-qt6 even on an X11 session; retain XML copyright plus LGPL-2.1 text and corresponding generated/source inputs."
+    },
+    {
+      "source": "gxde-bernese",
+      "paths": [
+        "src/window_effects/protocols/dde-shell.xml"
+      ],
+      "license": "LicenseRef-dde-shell-permission",
+      "copyright": [
+        "2020 wugang <wugang@uniontech.com>"
+      ],
+      "evidence": [
+        "src/window_effects/protocols/dde-shell.xml:3-26"
+      ],
+      "note": "Use/copy/modify/distribute/sell grant requires copyright in all copies, copyright and permission in supporting documentation, and no advertising using holders names without permission. Do not replace the verbatim notice with GPL or an imprecise MIT label. Generated C is compiled into Bernese."
+    },
+    {
+      "source": "GXTK7",
+      "paths": [
+        "COPYING"
+      ],
+      "license": "LicenseRef-License-Text",
+      "copyright": [],
+      "evidence": [
+        "COPYING"
+      ],
+      "note": "Original license document, distributed verbatim as legal material; not a declaration that the license text itself is project code."
+    },
+    {
+      "source": "GXTK7",
+      "paths": [
+        "libs/qwindowkit/LICENSE"
+      ],
+      "license": "LicenseRef-License-Text",
+      "copyright": [],
+      "evidence": [
+        "libs/qwindowkit/LICENSE"
+      ],
+      "note": "Original license document, distributed verbatim as legal material; not a declaration that the license text itself is project code."
+    },
+    {
+      "source": "gxde-bernese",
+      "paths": [
+        "LICENSE"
+      ],
+      "license": "LicenseRef-License-Text",
+      "copyright": [],
+      "evidence": [
+        "LICENSE"
+      ],
+      "note": "Original license document, distributed verbatim as legal material; not a declaration that the license text itself is project code."
+    }
+  ],
+  "external_evidence": {
+    "xlib": {
+      "url": "https://raw.githubusercontent.com/mirror/libX11/696d19d5db7bcb1c1f582c2b1846520e7e0870cb/include/X11/Xlib.h",
+      "sha256": "748265b305975ae8396cdb310bcafa47d338211c977bfda9bf88d187a3a37c03",
+      "blob": "29ea571505963342c882dc428fd2b2ea1c29a737",
+      "copyright": [
+        "1985, 1986, 1987, 1991, 1998 The Open Group"
+      ],
+      "selected_license": "LicenseRef-Xlib-Open-Group",
+      "applies_to": "libs/qwindowkit/src/core/contexts/linuxx11context.cpp",
+      "note": "QWindowKit says copy from X11 library and simplify it. This pinned Xlib.h has matching Screen, _XPrivDisplay and XClientMessageEvent declarations and their grant. This establishes matching source/notice, not the exact revision QWindowKit copied. Retain its complete notice in supporting documentation.",
+      "notice": "/*\n\nCopyright 1985, 1986, 1987, 1991, 1998  The Open Group\n\nPermission to use, copy, modify, distribute, and sell this software and its\ndocumentation for any purpose is hereby granted without fee, provided that\nthe above copyright notice appear in all copies and that both that\ncopyright notice and this permission notice appear in supporting\ndocumentation.\n\nThe above copyright notice and this permission notice shall be included in\nall copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL THE\nOPEN GROUP BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN\nAN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN\nCONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.\n\nExcept as contained in this notice, the name of The Open Group shall not be\nused in advertising or otherwise to promote the sale, use or other dealings\nin this Software without prior written authorization from The Open Group.\n\n*/\n"
+    },
+    "qt": {
+      "url": "https://raw.githubusercontent.com/qt/qtbase/e26a87f1ecc40bc8c6aa5b889fce67410a57a702/src/corelib/kernel/qcoreapplication.cpp",
+      "sha256": "fefe922551a8911185304a0eb35c2032b5a1b5bbcfe6f631019890d422368663",
+      "blob": "297d721d537b0db1df330a4996d28a81b3cdb933",
+      "copyright": [
+        "2021 The Qt Company Ltd.",
+        "2021 Intel Corporation."
+      ],
+      "declared_license": "LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only",
+      "selected_license": "GPL-3.0-only",
+      "applies_to": "libs/qwindowkit/src/core/qwkglobal.cpp",
+      "note": "The cited e26a87f qcoreapplication.cpp object-event-filter fragment is adapted in QWindowKit. Conservatively preserve its copyright and GPL-3.0 option in addition to QWindowKit Apache notices; this is not a declaration that Qt was relicensed Apache.",
+      "notice": "// Copyright (C) 2021 The Qt Company Ltd.\n// Copyright (C) 2021 Intel Corporation.\n// SPDX-License-Identifier: LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only\n"
+    },
+    "lgpl": {
+      "url": "https://api.github.com/repos/spdx/license-list-data/git/blobs/c6487f4fdf701640ac0f559eb0130cdf76c5d3f4",
+      "sha256": "5749785c8bdefafcb5d798270ed0a967036fe2ca63dcedade1627565dfef81d2",
+      "blob": "c6487f4fdf701640ac0f559eb0130cdf76c5d3f4"
+    }
+  },
+  "native_inputs": {
+    "GXTK7": [
+      "src/style/avatar_image/avatar_image.cc",
+      "src/style/avatar_image/avatar_image.h",
+      "src/style/file_system_model/file_system_model.cc",
+      "src/style/file_system_model/file_system_model.h",
+      "src/style/gxde_theme/gxde_theme.cc",
+      "src/style/gxde_theme/gxde_theme.h",
+      "src/style/key_sequence/key_sequence.cc",
+      "src/style/key_sequence/key_sequence.h",
+      "src/style/main_window_background/main_window_background.cc",
+      "src/style/main_window_background/main_window_background.h",
+      "src/style/theme_icon/theme_icon.cc",
+      "src/style/theme_icon/theme_icon.h",
+      "src/style/window_agent/window_agent.cc",
+      "src/style/window_agent/window_agent.h",
+      "src/style/window_effects/window_effects.cc",
+      "src/style/window_effects/window_effects.h",
+      "libs/qwindowkit/src/core/qwkglobal.h",
+      "libs/qwindowkit/src/core/qwkglobal_p.h",
+      "libs/qwindowkit/src/core/qwkglobal.cpp",
+      "libs/qwindowkit/src/core/windowagentbase.h",
+      "libs/qwindowkit/src/core/windowagentbase_p.h",
+      "libs/qwindowkit/src/core/windowagentbase.cpp",
+      "libs/qwindowkit/src/core/windowitemdelegate_p.h",
+      "libs/qwindowkit/src/core/windowitemdelegate.cpp",
+      "libs/qwindowkit/src/core/kernel/nativeeventfilter_p.h",
+      "libs/qwindowkit/src/core/kernel/nativeeventfilter.cpp",
+      "libs/qwindowkit/src/core/kernel/sharedeventfilter_p.h",
+      "libs/qwindowkit/src/core/kernel/sharedeventfilter.cpp",
+      "libs/qwindowkit/src/core/kernel/winidchangeeventfilter_p.h",
+      "libs/qwindowkit/src/core/kernel/winidchangeeventfilter.cpp",
+      "libs/qwindowkit/src/core/shared/systemwindow_p.h",
+      "libs/qwindowkit/src/core/contexts/abstractwindowcontext_p.h",
+      "libs/qwindowkit/src/core/contexts/abstractwindowcontext.cpp",
+      "libs/qwindowkit/src/core/contexts/qtwindowcontext_p.h",
+      "libs/qwindowkit/src/core/contexts/qtwindowcontext.cpp",
+      "libs/qwindowkit/src/core/qwindowkit_linux.h",
+      "libs/qwindowkit/src/core/qwindowkit_linux.cpp",
+      "libs/qwindowkit/src/core/contexts/linuxx11context_p.h",
+      "libs/qwindowkit/src/core/contexts/linuxx11context.cpp",
+      "libs/qwindowkit/src/core/contexts/linuxwaylandcontext_p.h",
+      "libs/qwindowkit/src/core/contexts/linuxwaylandcontext.cpp",
+      "libs/qwindowkit/src/quick/qwkquickglobal.h",
+      "libs/qwindowkit/src/quick/qwkquickglobal.cpp",
+      "libs/qwindowkit/src/quick/quickitemdelegate_p.h",
+      "libs/qwindowkit/src/quick/quickitemdelegate.cpp",
+      "libs/qwindowkit/src/quick/quickwindowagent.h",
+      "libs/qwindowkit/src/quick/quickwindowagent_p.h",
+      "libs/qwindowkit/src/quick/quickwindowagent.cpp"
+    ],
+    "gxde-bernese": [
+      "src/image_utils/image_utils.cc",
+      "src/text_layout_utils/text_layout_utils.cc",
+      "src/file_dialog_utils/file_dialog_utils.cc",
+      "src/x11_info/x11_info.cc",
+      "src/window_utils/window_geometry.cc",
+      "src/window_utils/window_stack.cc",
+      "src/window_utils/window_utils.cc",
+      "src/window_effects/window_effects.cc",
+      "src/window_effects/wayland_effects.cc",
+      "src/backdrop_origin/backdrop_origin.cc",
+      "src/image_utils/image_utils.h",
+      "src/text_layout_utils/text_layout_utils.h",
+      "src/file_dialog_utils/file_dialog_utils.h",
+      "src/x11_info/x11_info.h",
+      "src/window_utils/window_geometry.h",
+      "src/window_utils/window_stack.h",
+      "src/window_utils/window_utils.h",
+      "src/window_effects/window_effects.h",
+      "src/backdrop_origin/backdrop_origin.h",
+      "src/image_utils/channel_sum/channel_sum.h",
+      "src/backdrop_origin/connection/connection.h",
+      "src/window_effects/wayland_effects.h"
+    ]
+  },
+  "outside_tree": [
+    {
+      "kind": "system-theme-icons",
+      "shipped": false,
+      "license": "NOASSERTION",
+      "evidence": "GXTK7/src/style/theme_icon/theme_icon.cc:86-120",
+      "detail": "QIcon::fromTheme and fallback candidates gxde, deepin, bloom, Papirus, breeze, Adwaita resolve externally installed theme files. A theme/icon name grants no redistribution rights. Inventory the actual provider package and each copied file if bundling icons."
+    },
+    {
+      "kind": "system-fonts",
+      "shipped": false,
+      "license": "NOASSERTION",
+      "detail": "Neither pinned tree contains .ttf/.otf/.ttc/.woff/.woff2/.bdf/.pcf files. Qt/system font lookup is external; font-family strings are not font files or a grant. Bundled fonts require independent file identity, original license and reserved-name review."
+    },
+    {
+      "kind": "original-See-mascot",
+      "shipped": false,
+      "license": "NOASSERTION",
+      "detail": "Original See/小埃 mascot artwork is not supplied by this integration and no mascot redistribution grant is demonstrated by these source pins. No original mascot image may be added or extracted from screenshots on the strength of GPL/Apache project declarations."
+    },
+    {
+      "kind": "Qt-and-native-libraries",
+      "shipped": "external-dependency",
+      "license": "provider-package-specific",
+      "detail": "Qt6 Core/DBus/Gui/Qml/Quick/QuickControls2/Widgets and private build headers, X11, xcb, xcb-randr, wayland-client are dependencies, not file contents of these source trees. CMake/pkg-config/wayland-scanner are build tools. Audit the exact redistributed dependency versions and original notices separately; this inventory is not their SBOM."
+    }
+  ],
+  "bernese_public_headers": [
+    "src/image_utils/image_utils.h",
+    "src/text_layout_utils/text_layout_utils.h",
+    "src/file_dialog_utils/file_dialog_utils.h",
+    "src/x11_info/x11_info.h",
+    "src/window_utils/window_geometry.h",
+    "src/window_utils/window_stack.h",
+    "src/window_utils/window_utils.h",
+    "src/window_effects/window_effects.h",
+    "src/backdrop_origin/backdrop_origin.h"
+  ],
+  "build_evidence": {
+    "GXTK7": [
+      "CMakeLists.txt:24-62",
+      "CMakeLists.txt:67-84",
+      "CMakeLists.txt:117-192",
+      "CMakeLists.txt:229-264",
+      "libs/qwindowkit/src/core/CMakeLists.txt:6-101",
+      "libs/qwindowkit/src/quick/CMakeLists.txt:6-30"
+    ],
+    "gxde-bernese": [
+      "CMakeLists.txt:24-46",
+      "src/CMakeLists.txt:19-63",
+      "src/CMakeLists.txt:98-170"
+    ]
+  },
+  "notice_files": {
+    "GPL-3.0.txt": {
+      "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+      "sources": [
+        "GXTK7/COPYING",
+        "gxde-bernese/LICENSE"
+      ],
+      "note": "These pinned originals are byte-identical; one verbatim copy serves both."
+    },
+    "Apache-2.0.txt": {
+      "sha256": "7c206d76878f26d737fc633dc221754047963640900f53bf3fc31a8836353b53",
+      "sources": [
+        "GXTK7/libs/qwindowkit/LICENSE"
+      ]
+    },
+    "LGPL-2.1.txt": {
+      "sha256": "5749785c8bdefafcb5d798270ed0a967036fe2ca63dcedade1627565dfef81d2",
+      "sources": [
+        "https://api.github.com/repos/spdx/license-list-data/git/blobs/c6487f4fdf701640ac0f559eb0130cdf76c5d3f4"
+      ],
+      "note": "Complete text missing from Bernese source pin. This is a verbatim SPDX license-list blob, not fetched at audit/build time."
+    }
+  },
+  "inventory_semantics": "Source-level Linux Qt6 build selection, not a measured binary SBOM. Every locked tracked file is enumerated with Git blob and SHA-256; explicit file headers override directory/project defaults. LicenseRef and NOASSERTION are described by their evidence, not inferred from file names."
+}
