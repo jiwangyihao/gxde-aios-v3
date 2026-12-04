@@ -47,10 +47,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     include(cmake/ConfigureKeepaliveHook.cmake)
     target_compile_definitions(gxde_desktop_core PRIVATE GXDE_K9_HOOK_PATH="${GXDE_K9_SLIMY_DIR}/gxde-aios-desktop.slimy")
     install(PROGRAMS "${desktop_hook}" DESTINATION "${GXDE_K9_SLIMY_DIR}" COMPONENT DesktopK9)
-    install(FILES app/gxde-aios-portal.desktop app/gxde-aios-todo.desktop
+    install(FILES app/gxde-aios-desktop.desktop app/gxde-aios-portal.desktop app/gxde-aios-todo.desktop
         DESTINATION "${CMAKE_INSTALL_DATADIR}/applications" COMPONENT Desktop)
     install(FILES app/gxde-aios-portal.svg app/gxde-aios-todo.svg
         DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps" COMPONENT Desktop)
+    install(FILES app/icon.svg DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps"
+        RENAME gxde-aios-desktop.svg COMPONENT Desktop)
 endif()
 if(BUILD_TESTING)
     find_package(Qt6 6.10 REQUIRED COMPONENTS Test QuickTest)
