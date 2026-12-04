@@ -102,17 +102,24 @@ export function requireMachO(path, arch, executable = false) {
       const count = uint(4), width = wide ? 32 : 20, tableEnd = 8 + count * width;
       if (!count || count > 64 || tableEnd > status.size) throw new Error('invalid universal Mach-O architecture table');
       let rejected;
-      const ranges = [];
+      const entries = [];
       for (let index = 0; index < count; index++) {
         read(8 + index * width, width);
         const declaredCPU = uint(0), subtype = uint(4);
         const offset = wide ? uint64(8) : uint(8), size = wide ? uint64(16) : uint(12), alignment = uint(wide ? 24 : 16);
         if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(size) || size < 32 || offset < tableEnd
-          || offset > status.size - size || alignment > 52 || offset % (2 ** alignment)
-          || ranges.some(([start, end]) => offset < end && offset + size > start)) {
-          throw new Error('invalid or overlapping universal Mach-O slice bounds');
+          || offset > status.size - size || alignment > 52 || offset % (2 ** alignment)) {
+          throw new Error('invalid universal Mach-O slice bounds');
         }
-        ranges.push([offset, offset + size]);
+        // lipo identifies an architecture by CPU and the low 24 subtype bits, not capabilities or platform.
+        const baseSubtype = subtype & 0x00ffffff;
+        for (const entry of entries) {
+          if (declaredCPU === entry.cpu && baseSubtype === entry.baseSubtype) {
+            throw new Error('duplicate universal Mach-O architecture');
+          }
+          if (offset < entry.end && offset + size > entry.start) throw new Error('overlapping universal Mach-O slices');
+        }
+        entries.push({ cpu: declaredCPU, baseSubtype, start: offset, end: offset + size });
         const slice = thin(offset, size);
         if (slice.cpu !== declaredCPU || slice.subtype !== subtype) throw new Error('universal Mach-O table disagrees with its slice header');
         if (declaredCPU === cpu) {

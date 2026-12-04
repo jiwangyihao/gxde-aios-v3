@@ -226,19 +226,32 @@ try {
       const generic = macho(arch, 8, little, { subtype });
       await put(binaryPath, generic);
       assert.deepEqual(requireMachO(binaryPath, arch), { arch, fileType: 8, sliceOffset: 0, universal: false });
-      for (const sibling of [
-        macho(arch, 8, little, { subtype: arch === 'x64' ? 8 : 2 }),
-        macho(arch, 8, little, { subtype: arch === 'x64' ? 0x80000008 : 0x80000002 }),
-        macho(arch, 8, little, { versions: [{ command: 0x32, platform: 7 }] }),
-        macho(arch, 8, little, { versions: [{ command: 0x25 }] }),
-        macho(arch, 8, little, { versions: [] }),
-      ]) {
-        for (const slices of [[sibling, generic], [generic, sibling]]) {
-          await put(binaryPath, universal(slices));
-          assert.deepEqual(requireMachO(binaryPath, arch), {
-            arch, fileType: 8, sliceOffset: slices[0] === generic ? 4096 : 8192, universal: true,
-          });
+      const otherCPU = macho(arch === 'x64' ? 'arm64' : 'x64', 8, little);
+      for (const wide of [false, true]) {
+        for (const specialist of [arch === 'x64' ? 8 : 2, arch === 'x64' ? 0x80000008 : 0x80000002]) {
+          const sibling = macho(arch, 8, little, { subtype: specialist });
+          for (const slices of [[sibling, generic], [generic, sibling]]) {
+            await put(binaryPath, universal(slices, wide, little));
+            assert.deepEqual(requireMachO(binaryPath, arch), {
+              arch, fileType: 8, sliceOffset: slices[0] === generic ? 4096 : 8192, universal: true,
+            });
+          }
         }
+        for (const duplicate of [generic,
+          macho(arch, 8, little, { subtype: (subtype ^ 0x80000000) >>> 0 }),
+          macho(arch, 8, little, { subtype: (subtype | 0x01000000) >>> 0 }),
+          macho(arch, 8, little, { versions: [{ command: 0x32, platform: 7 }] }),
+          macho(arch, 8, little, { versions: [{ command: 0x25 }] }),
+          macho(arch, 8, little, { versions: [] }),
+        ]) {
+          for (const slices of [[generic, duplicate], [duplicate, generic]]) {
+            await put(binaryPath, universal(slices, wide, little));
+            assert.throws(() => requireMachO(binaryPath, arch), /duplicate universal Mach-O architecture/);
+          }
+        }
+        // The file passed to the OS is invalid even if the duplicates are not the requested CPU.
+        await put(binaryPath, universal([generic, otherCPU, otherCPU], wide, little));
+        assert.throws(() => requireMachO(binaryPath, arch), /duplicate universal Mach-O architecture/);
       }
     }
 
@@ -250,7 +263,7 @@ try {
       [{ command: 0x24 }, { command: 0x2f }],
     ]) {
       for (const versions of [pair, [pair[1], pair[0]]]) {
-        const conflict = macho(arch, 8, true, { versions }), generic = macho(arch);
+        const conflict = macho(arch, 8, true, { subtype: arch === 'x64' ? 8 : 2, versions }), generic = macho(arch);
         for (const invalid of [conflict, universal([conflict]), universal([conflict, generic]), universal([generic, conflict])]) {
           await put(binaryPath, invalid);
           assert.throws(() => requireMachO(binaryPath, arch), error => error.message.includes('conflicting Mach-O platforms')
