@@ -11,7 +11,7 @@
       "path": "sdk/plugin-kit"
     },
     "protocol": "https://github.com/ccch1mneyyy/dsh-go/blob/04aab0ac3010f69118dc5e4fcdb83ea30426a253/docs/design/native-plugins-protocol.md",
-    "importedFrom": "../../gxde-aios-plugins/packages/plugin-kit/node_modules/@dsh-go/plugin-kit/",
+    "importedFrom": "The SDK in vendorArchive (historical schema import; not a dependency of the GXDE host utilities).",
     "vendorArchive": {
       "path": "../../gxde-aios-plugins/vendor/dsh-go-plugin-kit-0.1.0.tgz",
       "sha256": "246aa1805d4a4e16df4ffaa0e61a4bca8cec4ed65af127c43c1eba83533933e0"
@@ -62,13 +62,13 @@
     },
     "slots.json": {
       "kind": "gxde-local-ui-projection",
-      "origin": "../../gxde-aios-plugins/packages/plugin-kit/src/index.ts",
+      "origin": "Historical GXDE TypeScript slot projection; current consumer: ../../gxde-aios-desktop/src/extensions/KitDocument.cpp",
       "originSha256": "e633e4260e3aaf2a230f8ff36d69d82139fe0821cab5527243c0317eeea6d240",
       "originSymbols": [
         "DesktopSlot",
         "projectSlots"
       ],
-      "usage": "Single local slot/surface/placement mapping; not an upstream wire schema. Row/item gates and per-panel destination deduplication mirror W3 projectSlots. Annotation eligibility is not clickability or rendering support.",
+      "usage": "Qt-local slot/surface/placement mapping. Eligibility is not clickability or rendering support; there is no TypeScript projection at runtime.",
       "upstreamSemantics": "docs/design/native-plugins-protocol.md:99-114,272 and sdk/plugin-kit/lib/bridge/manifest.js:247-254 at upstream.commit; turn.note is a session-scoped stream annotation. placementFor filters unavailable negotiated placements and falls back to session.tab only when no known placement remains."
     },
     "projection-cases.json": {
@@ -156,15 +156,9 @@
   },
   "consumers": [
     {
-      "repository": "../../gxde-aios-plugins/",
-      "implementation": "packages/plugin-kit/src/index.ts#projectSlots",
-      "test": "packages/plugin-kit/test/protocol.test.ts",
-      "usage": "Validate the shared contributions fixtures against the shared upstream schemas, then compare actual projectSlots output against projection-cases expected tuples."
-    },
-    {
       "repository": "../../gxde-aios-desktop/",
       "implementation": "src/extensions/ExtensionHost.cpp#ingestContributions and #entriesForSlot; src/extensions/KitDocument.cpp#slots",
-      "usage": "Read the same contributions through production ingestion and local slot reader. Compare observable supported entries; explicitly reject unsupported turn.note activation rather than represent it as a generic action. Do not infer renderer support from W3 projection output.",
+      "usage": "Read contributions through production ingestion and compare the supported slot entries. A turn.note annotation is not a generic clickable action.",
       "test": "tests/tst_extensions.cpp"
     }
   ]

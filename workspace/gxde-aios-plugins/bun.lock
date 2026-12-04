@@ -86,7 +86,6 @@
       "version": "0.1.0",
       "dependencies": {
         "@deepseek-ai/dsh-home-paths": "0.2.2-rc.1",
-        "@dsh-go/plugin-kit": "file:../../vendor/dsh-go-plugin-kit-0.1.0.tgz",
       },
     },
     "packages/portal": {
@@ -1781,8 +1780,6 @@
     "@deepseek-ai/dsh-user-questions/zod": ["zod@4.4.3", "", {}, "sha512-ytENFjIJFl2UwYglde2jchW2Hwm4GJFLDiSXWdTrJQBIN9Fcyp7n4DhxJEiWNAJMV1/BqWfW/kkg71UDcHJyTQ=="],
 
     "@deepseek-ai/dsh-workspace/zod": ["zod@4.4.3", "", {}, "sha512-ytENFjIJFl2UwYglde2jchW2Hwm4GJFLDiSXWdTrJQBIN9Fcyp7n4DhxJEiWNAJMV1/BqWfW/kkg71UDcHJyTQ=="],
-
-    "@gxde-aios/plugin-kit/@dsh-go/plugin-kit": ["@dsh-go/plugin-kit@../../vendor/dsh-go-plugin-kit-0.1.0.tgz", { "bin": { "dsh-go-plugin-check": "bin/check.mjs" } }, "sha512-qYJJObXAG1tzNtMTHG937jh9luRY/EwI/ew8i/OeNd4jlvtD1Iq6ENK8+iAsvHnRcdhWBW7/bQx+v5RDOMUKMw=="],
 
     "compression/debug": ["debug@2.6.9", "", { "dependencies": { "ms": "2.0.0" } }, "sha512-bC7ElrdJaJnPbAP+1EotYvqZsb3ecl5wi6Bfi6BJTUcNowp6cvspg0jXznRTKDjm/E7AdgFBVeAPVMNcKGsHMA=="],
 

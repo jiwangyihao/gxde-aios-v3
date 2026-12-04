@@ -101,7 +101,6 @@
   "verification": {
     "producer": "cd workspace/gxde-aios-plugins && bunx --no-install tsc -b packages/workspace && bun test packages/workspace/test/native.test.ts",
     "accounting": "cd workspace/gxde-aios-plugins && bun test packages/account-cost/test/contracts.test.ts",
-    "producerProtocol": "cd workspace/gxde-aios-plugins && bun test packages/plugin-kit/test/protocol.test.ts",
     "consumer": "ctest --test-dir \"$GXDE_DESKTOP_BUILD\" -R \"^(engine|remote)$\" --output-on-failure",
     "resultPolicy": "Commands are replay instructions, not a passed-test claim. Parent runs joined checks; fixtures alone are not coverage."
   },
