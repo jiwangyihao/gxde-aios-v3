@@ -1,4 +1,5 @@
 #include "TodoWindowPlacement.h"
+#include "TodoPlacementGeometry_p.h"
 #include <gxde_platform/theme.h>
 
 #include <QEvent>
@@ -7,41 +8,43 @@
 #include <QScreen>
 #include <QSurfaceFormat>
 #include <QWindow>
-#include <algorithm>
 #include <utility>
 
 namespace {
-// All rectangles are in Qt global logical coordinates. Keep a still-present
-// saved screen; if it disappeared, use the window's current screen.
-QScreen *restoreScreen(const QRect &saved, QScreen *current)
+QRect workArea(const QScreen &screen)
 {
-    const auto overlap = [&saved](QScreen *screen) -> qint64 {
-        if (!screen) return 0;
-        const auto r = screen->geometry().intersected(saved);
-        return qint64(r.width()) * r.height();
-    };
-    auto best = overlap(current);
-    for (auto *screen : QGuiApplication::screens()) {
-        const auto area = overlap(screen);
-        if (area > best) { best = area; current = screen; }
-    }
-    return current;
+    const auto area = screen.availableGeometry();
+    const auto platform = QGuiApplication::platformName();
+    return platform == QStringLiteral("xcb") || platform == QStringLiteral("dxcb")
+        ? TodoPlacementGeometry::xcbWorkArea(area, screen.geometry().topLeft(), screen.devicePixelRatio())
+        : area;
 }
 
-QRect fitClient(const QWindow &window, const QRect &client, const QRect &work)
+QScreen *placementScreen(const QRect &frame, QScreen *current)
 {
-    const auto space = work.marginsRemoved(window.frameMargins());
-    if (space.isEmpty()) return {};
-    const auto size = client.size().boundedTo(space.size()).boundedTo(window.maximumSize()).expandedTo(window.minimumSize());
-    // If even the native minimum does not fit, keep the title/leading edge
-    // accessible; such a partial frame is never persisted as a valid placement.
-    // A fractional-scale WM can round native size and origin independently. One
-    // logical unit at the far edge keeps the last native pixel inside the work area.
-    const auto scale = window.devicePixelRatio();
-    const int inset = qFuzzyCompare(scale, qreal(qRound(scale))) ? 0 : 1;
-    const auto x = std::clamp(client.x(), space.x(), space.x() + std::max(0, space.width() - size.width() - inset));
-    const auto y = std::clamp(client.y(), space.y(), space.y() + std::max(0, space.height() - size.height() - inset));
-    return QRect(QPoint(x, y), size);
+    auto *best = current ? current : QGuiApplication::primaryScreen();
+    if (!best) return nullptr;
+    const auto overlap = [&frame](const QRect &area) -> qint64 {
+        const QRect part = frame.intersected(area);
+        return qint64(part.width()) * part.height();
+    };
+    const auto initial = workArea(*best);
+    if (initial.contains(frame)) return best;
+    auto bestArea = overlap(initial);
+    for (auto *screen : best->virtualSiblings()) {
+        if (screen == current) continue;
+        const auto area = workArea(*screen);
+        if (area.contains(frame)) return screen;
+        const auto size = overlap(area);
+        if (size > bestArea) { best = screen; bestArea = size; }
+    }
+    return best;
+}
+
+QRect fitClient(const QWindow &window, const QRect &client, const QScreen &screen)
+{
+    return TodoPlacementGeometry::fitClient(client, workArea(screen), window.frameMargins(),
+                                            window.minimumSize(), window.maximumSize(), screen.devicePixelRatio());
 }
 }
 
@@ -121,9 +124,9 @@ void TodoWindowPlacement::restore(QWindow *window, const QVariantMap &saved)
     m_restore = QRect(saved.value("x").toInt(), saved.value("y").toInt(),
                       saved.value("width").toInt(), saved.value("height").toInt());
     if (m_restore.isEmpty()) return; // First launch: let the WM choose the initial position.
-    if (auto *screen = restoreScreen(m_restore, window->screen())) {
+    if (auto *screen = placementScreen(m_restore.marginsAdded(window->frameMargins()), window->screen())) {
         if (window->screen() != screen) window->setScreen(screen);
-        const auto target = fitClient(*window, m_restore, screen->availableGeometry());
+        const auto target = fitClient(*window, m_restore, *screen);
         if (target.isValid()) window->setGeometry(target);
     }
     // Decorations may not exist until the WM maps the window. Keep the original
@@ -184,13 +187,14 @@ bool TodoWindowPlacement::eventFilter(QObject *, QEvent *event)
 
 void TodoWindowPlacement::reconcile(bool save)
 {
-    if (!m_window || !m_screen || !m_window->isExposed() || m_window->visibility() != QWindow::Windowed) return;
-    const auto work = m_screen->availableGeometry();
-    if (work.isEmpty()) return;
+    if (!m_window || !m_window->isExposed() || m_window->visibility() != QWindow::Windowed) return;
     const auto actual = m_window->geometry();
-    const auto preferred = std::exchange(m_restore, QRect{});
-    const auto target = fitClient(*m_window, preferred.isValid() ? preferred : actual, work);
+    const auto preferred = m_restore.isValid() ? m_restore : actual;
+    auto *screen = placementScreen(preferred.marginsAdded(m_window->frameMargins()), m_window->screen());
+    if (!screen) return;
+    const auto target = fitClient(*m_window, preferred, *screen);
     if (!target.isValid()) return;
+    m_restore = {};
     if (target != actual) {
         if (target != m_requested) {
             m_requested = target;
@@ -211,6 +215,7 @@ void TodoWindowPlacement::saveBeforeHide()
 {
     if (!m_window || !m_screen || !m_window->isExposed() || m_window->visibility() != QWindow::Windowed) return;
     if (m_restore.isValid() || (m_requested.isValid() && m_requested != m_window->geometry())) return;
-    if (m_screen->availableGeometry().contains(m_window->frameGeometry()))
-        emit geometrySettled(m_window->geometry());
+    const auto frame = m_window->frameGeometry();
+    auto *screen = placementScreen(frame, m_window->screen());
+    if (screen && workArea(*screen).contains(frame)) emit geometrySettled(m_window->geometry());
 }
