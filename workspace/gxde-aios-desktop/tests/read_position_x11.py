@@ -54,6 +54,33 @@ def overlaps(rect, bounds):
     return w > 0 and h > 0 and x < left + width and left < x + w and y < top + height and top < y + h
 
 
+def transcript_band(on_screen, header, editor):
+    # The attached vertical scrollbar spans the clipped ListView, including when
+    # its thumb fades. Exclude the sidebar (left) and the editor's bars (below).
+    left, editor_y, width, _ = editor
+    tracks = [n.rect for n in on_screen if 'Value' in n.interfaces
+              and 0 < n.rect[2] < n.rect[3] and n.rect[0] >= left + width / 2
+              and n.rect[1] >= header[1] + header[3] and n.rect[1] + n.rect[3] <= editor_y]
+    require(len(tracks) <= 1, 'Ambiguous transcript scrollbar')
+    if not tracks:
+        return None
+    bar_x, top, _, height = tracks[0]
+    return left, top, min(left + width, bar_x) - left, height
+
+
+def pagination_target(nodes, name, band):
+    # A cached header may export a button over the fixed toolbar. Its extent
+    # guides the wheel, but is not a hit target until fully inside the list.
+    buttons = [n for n in nodes if n.name == name and n.enabled and 'Action' in n.interfaces]
+    require(len(buttons) <= 1, 'Ambiguous older-page control')
+    if not buttons:
+        return None, None
+    node = buttons[0]
+    x, y, width, height = node.rect
+    point = (x + width // 2, y + height // 2) if node.visible and inside(node.rect, band) else None
+    return node.rect, point
+
+
 class Redactor:
     def __init__(self):
         self.secrets = ()
@@ -231,6 +258,18 @@ class Window(_Desktop):
         self.inputs.append({'kind': 'click', 'name': name, 'rect': node.rect, 'atNs': time.monotonic_ns()})
         return node
 
+    def click_page(self, parked):
+        # Take a fresh read at the input edge, not another whole-window lookup.
+        current = self.state()
+        require(current and current['olderPoint'] is not None and all(current[k] == parked[k] for k in
+                ('sessionId', 'draft', 'readingBand', 'olderRect', 'olderPoint')),
+                'Pagination target moved or is no longer inside the transcript; no click sent')
+        self.owned()
+        point = current['olderPoint']
+        _run('xdotool', 'mousemove', *point, 'click', 1)
+        self.inputs.append({'kind': 'click', 'name': self.older_name, 'rect': current['olderRect'], 'point': point,
+                            'readingBand': current['readingBand'], 'atNs': time.monotonic_ns()})
+
     def choose(self, key):
         from window_turn.ui import ReadOnlyAccessibility
         case = self.cases[key]
@@ -256,13 +295,11 @@ class Window(_Desktop):
         if len(drafts) != 1 or len(selected) != 1:
             return None
         draft, (key, header) = drafts[0], selected[0]
-        headings = [header] + [n for n in on_screen if n.name in {
-            self.label('ChatWorkspace', '主机工作目录'), self.label('Main', 'DSH 已连接')}]
-        # A conservative interior band derived from normal header/composer screen rectangles.
-        # It excludes clipped ListView cache delegates, the header and the composer's padding.
-        top = max(n.rect[1] + n.rect[3] for n in headings) + 16
-        band = (draft.rect[0] - 24, top, draft.rect[2] + 24, draft.rect[1] - 48 - top)
+        band = transcript_band(on_screen, header.rect, draft.rect)
+        if band is None:
+            return None
         require(inside(band, self.area) and band[3] > 180, 'No usable native transcript reading band')
+        older_rect, older_point = pagination_target(nodes, self.older_name, band)
         markers, exports = {}, []
         for node in nodes:
             if 'Text' not in node.interfaces or not overlaps(node.rect, band):
@@ -281,7 +318,7 @@ class Window(_Desktop):
                  'draft': draft.text, 'draftRect': draft.rect, 'readingBand': band,
                  'markers': sorted(markers.values(), key=lambda m: (m['rect'][1], m['rect'][0])),
                  'jump': any(n.name == self.jump_name and n.enabled for n in on_screen),
-                 'older': any(n.name == self.older_name and n.enabled and inside(n.rect, band) for n in on_screen),
+                 'older': older_point is not None, 'olderRect': older_rect, 'olderPoint': older_point,
                  'empty': any(n.name == self.empty_name for n in on_screen),
                  'connected': any(n.name == self.label('Main', 'DSH 已连接') for n in on_screen),
                  'textExports': exports, 'accessible': raw}
@@ -301,7 +338,7 @@ class Window(_Desktop):
             if not condition(state):
                 previous, count = None, 0
                 return None
-            signature = (state['draftRect'], state['readingBand'], state['jump'], state['older'], state['empty'],
+            signature = (state['draftRect'], state['readingBand'], state['jump'], state['olderRect'], state['olderPoint'], state['empty'],
                          tuple((m['label'], m['rect']) for m in state['markers']),
                          tuple((n['text'], n['rect']) for n in state['textExports']))
             if signature != previous:
@@ -530,14 +567,21 @@ def journey(ui, host, proof):
     for _ in range(60):
         if state['older']:
             break
-        ui.wheel(state, 6)
+        rect, band = state['olderRect'], state['readingBand']
+        if rect and inside(rect, ui.area):
+            proof.setdefault('clippedPageCandidates', []).append({'rect': rect, 'readingBand': band, 'atNs': state['atNs']})
+        # Approach one notch at a time near the viewport, without clicking a partly revealed header.
+        near = rect and rect[1] + rect[3] >= band[1] - band[3]
+        ui.wheel(state, 1 if near else 6)
         state = ui.settle('A', drafts['A'], lambda s: bool(s['markers']))
     require(state['older'], 'The real older-page button never became visible through wheel input')
     page_anchor = anchor(state, first=True)
+    require(page_anchor['label'] == ui.host['seed']['firstPages']['A']['first'], 'Wrong visible first-page anchor')
     before_pages = host.counts()
     ui.record('05-A-before-older-page', state, anchor=page_anchor, counts=before_pages)
-    ui.click(ui.older_name)
+    ui.click_page(state)
     after_pages = ui.wait('actual Qt history page receiver', lambda: (c if (c := host.counts())['pages'] > before_pages['pages'] else None))
+    require(after_pages['pages'] == before_pages['pages'] + 1, 'One physical click must trigger exactly one page read')
     state = ui.settle('A', drafts['A'])
     ui.record('06-A-page-anchor-retained', state, retained=retained(state, page_anchor), counts=after_pages)
     for _ in range(20):
@@ -602,7 +646,7 @@ def journey(ui, host, proof):
     state = ui.tail('A', drafts['A'], 'A subsequent tail visibly followed')
     proof['finalCounts'] = host.counts()
     ui.record('17-A-subsequent-tail', state, counts=proof['finalCounts'])
-    require(proof['finalCounts']['pages'] > proof['baselineCounts']['pages'], 'No actual Qt older-page read was received')
+    require(proof['finalCounts']['pages'] == proof['baselineCounts']['pages'] + 1, 'Expected exactly one Qt older-page read')
     proof['rollup'].update(visibleBottomFollow=True, subsequentTailFollow=True, noPromptUploadOrModel=True)
 
 
