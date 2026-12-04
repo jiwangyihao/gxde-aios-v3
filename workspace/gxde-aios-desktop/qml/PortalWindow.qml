@@ -359,7 +359,7 @@ ApplicationWindow {
             GX.IconButton {
                 id: addTextButton; objectName: "deskAddText"
                 glyph: "add"; text: qsTr("添加文本")
-                Accessible.description: qsTr("新建暂存文本或链接，不会自动发送给模型。")
+                Accessible.description: qsTr("填写文本或链接，再点“保存”放入暂存区。内容不会自动发送给模型。")
                 onClicked: textDialog.open()
             }
             GX.IconButton { glyph: "close"; text: qsTr("隐藏传送门"); onClicked: portal.dismissByUser() }
@@ -682,7 +682,7 @@ ApplicationWindow {
                 GX.Label {
                     text: portal.store.portalBusy ? qsTr("暂存服务处理中") : portal.store.portalReady ? qsTr("本机暂存服务") : qsTr("暂存区只读")
                     font.pixelSize: GX.Theme.captionSize; color: GX.Theme.muted(portal.palette)
-                    Accessible.description: (portal.platform.status || "") + qsTr("。无法确认外部收件时保留原件。")
+                    Accessible.description: (portal.platform.status ? portal.platform.status + " " : "") + qsTr("无法确认接收结果时，原件会留在暂存区。请先到接收应用查看。")
                 }
             }
         }
@@ -878,7 +878,7 @@ ApplicationWindow {
                 GX.TextArea {
                     id: inputText
                     objectName: "deskNewText"
-                    placeholderText: "输入内容，由本机暂存服务确认保存；不会自动发送给模型。"
+                    placeholderText: qsTr("输入文本或链接。点“保存”后，请等待本机暂存服务确认；内容不会自动发送给模型。")
                     wrapMode: TextEdit.Wrap
                     selectByMouse: true
                     readOnly: textDialog.requestToken !== ""

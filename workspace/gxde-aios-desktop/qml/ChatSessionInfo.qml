@@ -28,6 +28,9 @@ ColumnLayout {
     function modelName(item) {
         return (item.providerName || item.provider) + " / " + (item.name || item.id)
     }
+    function permissionName(option) {
+        return option.value === "read-only" ? qsTr("只读") : (option.name || option.value)
+    }
 
     function tokenCount(value) {
         return Number.isSafeInteger(value) && value >= 0 ? qsTr("%1 个 token").arg(String(value)) : qsTr("未报告")
@@ -106,7 +109,8 @@ ColumnLayout {
                 }
                 return -1
             }
-            displayText: currentIndex >= 0 ? root.permissionOptions[currentIndex].name : qsTr("权限策略")
+            displayText: currentIndex >= 0 ? root.permissionName(root.permissionOptions[currentIndex])
+                                           : (root.session?.permissions?.currentValue || qsTr("权限策略"))
             contentItem: GX.Label {
                 text: permissionSelector.displayText
                 textFormat: Text.PlainText
@@ -119,17 +123,20 @@ ColumnLayout {
                 required property var modelData
                 required property int index
                 width: permissionSelector.width
-                text: modelData.name
+                text: root.permissionName(modelData)
+                Accessible.name: text
                 highlighted: permissionSelector.highlightedIndex === index
                 contentItem: GX.Label {
                     text: permissionOption.text
                     color: permissionOption.selected ? GX.GxdePalette.highlightedText : GX.GxdePalette.text
+                    Accessible.ignored: true
                     textFormat: Text.PlainText
                     wrapMode: Text.Wrap
                 }
             }
             onActivated: index => root.session.setPermissionPreset(root.permissionOptions[index].value)
             Accessible.name: qsTr("会话权限策略")
+            Accessible.description: displayText
         }
         Repeater {
             model: root.credentialNames
