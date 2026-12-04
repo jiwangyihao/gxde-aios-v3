@@ -4,12 +4,14 @@
 #include "PortalServiceFixture.h"
 #include "desk/DeskDragSource.h"
 #include "desk/FactoryFile.h"
+#include "desk/LinkDownload.h"
 #include "desk/PortalPopupGate.h"
 #include "desk/PortalPlacement.h"
 #include "extensions/ExtensionHost.h"
 #include "input/AttachmentDrop.h"
 #include "input/LocalPreviewImage.h"
 
+#include <QAbstractEventDispatcher>
 #include <QApplication>
 #include <QBuffer>
 #include <QColor>
@@ -19,8 +21,11 @@
 #include <QDragMoveEvent>
 #include <QDropEvent>
 #include <QElapsedTimer>
+#include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
+#include <QHostAddress>
 #include <QImage>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -30,6 +35,8 @@
 #include <QSemaphore>
 #include <QSettings>
 #include <QSignalSpy>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QGuiApplication>
@@ -66,6 +73,45 @@ QByteArray readFile(const QString &path)
     if (!file.open(QIODevice::ReadOnly))
         return {};
     return file.readAll();
+}
+
+template<typename Predicate>
+bool waitForDownloadEvent(Predicate ready)
+{
+    if (ready())
+        return true;
+    QEventLoop loop;
+    QTimer deadline;
+    deadline.setSingleShot(true);
+    QObject::connect(&deadline, &QTimer::timeout, &loop, &QEventLoop::quit);
+    QObject::connect(QAbstractEventDispatcher::instance(), &QAbstractEventDispatcher::aboutToBlock,
+                     &loop, [&] { if (ready()) loop.quit(); });
+    deadline.start(5000); // A failure deadline, not a timing condition for success.
+    loop.exec();
+    return ready();
+}
+
+QStringList downloadTemporaryFiles(const QString &destination)
+{
+    const QFileInfo target(destination);
+    const QDir directory(target.absolutePath());
+    QStringList paths;
+    for (const QFileInfo &entry : directory.entryInfoList(QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot)) {
+        if (entry.absoluteFilePath() != destination)
+            paths.append(entry.absoluteFilePath());
+    }
+#ifdef Q_OS_LINUX
+    // Qt can use unnamed temporary files. Observe their real bytes/descriptors,
+    // without finding private transfer objects or materializing their file names.
+    const QDir descriptors(QStringLiteral("/proc/self/fd"));
+    for (const QString &name : descriptors.entryList(QDir::AllEntries | QDir::NoDotAndDotDot)) {
+        const QString path = descriptors.filePath(name);
+        const QString linked = QFileInfo(path).symLinkTarget();
+        if (linked.startsWith(directory.absolutePath() + u'/') && linked != destination)
+            paths.append(path);
+    }
+#endif
+    return paths;
 }
 
 QVariantMap textAttachment(const QString &text)
@@ -269,6 +315,8 @@ private slots:
     void factoryDraftsAreLosslessAndAtomic();
     void todoDraftsAreLosslessAndAtomic();
     void localActionsPreserveSource();
+    void linkDownloadCancellationIsolatesRestart_data();
+    void linkDownloadCancellationIsolatesRestart();
     void emptyBinaryOriginalRoundTrips();
     void unknownFactoryActionsStayLocal_data();
     void unknownFactoryActionsStayLocal();
@@ -1589,6 +1637,264 @@ void DeskTest::localActionsPreserveSource()
     QVERIFY(linkMime);
     QVERIFY(!linkMime->hasFormat(DeskStore::dragMimeType()));
     QCOMPARE(linkMime->urls(), QList<QUrl>{url});
+}
+
+void DeskTest::linkDownloadCancellationIsolatesRestart_data()
+{
+    QTest::addColumn<bool>("replaceExisting");
+    QTest::newRow("new-file") << false;
+    QTest::newRow("replace-existing") << true;
+}
+
+void DeskTest::linkDownloadCancellationIsolatesRestart()
+{
+    QFETCH(bool, replaceExisting);
+    QTemporaryDir directory, parallelDirectory, failureDirectory;
+    QVERIFY(directory.isValid());
+    QVERIFY(parallelDirectory.isValid());
+    QVERIFY(failureDirectory.isValid());
+    const QString target = directory.filePath(QStringLiteral("download.bin"));
+    const QString parallelTarget = parallelDirectory.filePath(QStringLiteral("parallel.bin"));
+    const QString failureTarget = failureDirectory.filePath(QStringLiteral("failed.bin"));
+    const QByteArray original = QByteArray::fromHex("000102ff") + "original must survive cancellation";
+    if (replaceExisting) {
+        QFile file(target);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(original), original.size());
+    }
+    const auto destination = replaceExisting ? LinkDownload::Destination::Replace
+                                             : LinkDownload::Destination::NewFile;
+
+    QTcpServer server;
+    server.setProxy(QNetworkProxy::NoProxy);
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    QHash<QByteArray, QTcpSocket *> responses;
+    QHash<QByteArray, int> requests;
+    int connections = 0;
+    connect(&server, &QTcpServer::newConnection, &server, [&] {
+        while (QTcpSocket *socket = server.nextPendingConnection()) {
+            ++connections;
+            // Keep closed peers alive until the test ends so late-response
+            // attempts can report the actual transport state, not invent it.
+            connect(socket, &QTcpSocket::readyRead, &server,
+                    [&, socket, bytes = QByteArray(), recorded = false]() mutable {
+                bytes += socket->readAll();
+                if (recorded || !bytes.contains("\r\n\r\n"))
+                    return;
+                recorded = true;
+                const QByteArray path = bytes.split(' ').value(1);
+                ++requests[path];
+                responses.insert(path, socket);
+            });
+        }
+    });
+    const auto url = [&](const QString &path) {
+        return QUrl(QStringLiteral("http://127.0.0.1:%1%2").arg(server.serverPort()).arg(path));
+    };
+    const auto sendPrefix = [](QTcpSocket *socket, const QByteArray &prefix, qsizetype total) {
+        const QByteArray response = "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Type: application/octet-stream\r\nContent-Length: "
+            + QByteArray::number(total) + "\r\n\r\n" + prefix;
+        return socket->write(response) == response.size();
+    };
+
+    LinkDownload download;
+    QSignalSpy saved(&download, &LinkDownload::saved);
+    QSignalSpy failed(&download, &LinkDownload::failed);
+    QSignalSpy cancelled(&download, &LinkDownload::cancelled);
+    QSignalSpy changed(&download, &LinkDownload::activeDownloadsChanged);
+    const auto activeJob = [&](const QString &path) {
+        for (const QVariant &entry : download.activeDownloads()) {
+            const QVariantMap job = entry.toMap();
+            if (job.value(QStringLiteral("path")).toString() == path)
+                return job;
+        }
+        return QVariantMap();
+    };
+    download.start(url(QStringLiteral("/old")), target, destination);
+    download.start(url(QStringLiteral("/parallel")), parallelTarget, LinkDownload::Destination::NewFile);
+    QCOMPARE(download.activeDownloads().size(), 2);
+    const QVariantMap oldJob = activeJob(target);
+    const QVariantMap parallelJob = activeJob(parallelTarget);
+    const QString oldId = oldJob.value(QStringLiteral("id")).toString();
+    const QString parallelId = parallelJob.value(QStringLiteral("id")).toString();
+    QVERIFY(!oldId.isEmpty());
+    QVERIFY(!parallelId.isEmpty());
+    QVERIFY(oldId != parallelId);
+    QCOMPARE(oldJob.value(QStringLiteral("id")).metaType(), QMetaType::fromType<QString>());
+    QCOMPARE(oldJob.value(QStringLiteral("path")).metaType(), QMetaType::fromType<QString>());
+    QVERIFY(waitForDownloadEvent([&] { return responses.contains("/old") && responses.contains("/parallel"); }));
+    QTcpSocket *oldSocket = responses.value("/old");
+    QTcpSocket *parallelSocket = responses.value("/parallel");
+    const QByteArray oldPrefix(128 * 1024, 'o');
+    const QByteArray oldTailBefore = "cancelled bytes offered after restart";
+    const QByteArray oldTailAfter = "cancelled bytes offered at saved notification";
+    const QByteArray parallelPrefix = QByteArrayLiteral("independent partial\0bytes");
+    const QByteArray parallelTail = "independent complete";
+    QVERIFY(sendPrefix(oldSocket, oldPrefix, oldPrefix.size() + oldTailBefore.size() + oldTailAfter.size()));
+    QVERIFY(sendPrefix(parallelSocket, parallelPrefix, parallelPrefix.size() + parallelTail.size()));
+    QVERIFY2(waitForDownloadEvent([&] {
+        for (const QString &path : downloadTemporaryFiles(target)) {
+            QFile file(path);
+            if (!file.open(QIODevice::ReadOnly))
+                continue;
+            const QByteArray bytes = file.read(oldPrefix.size());
+            // The last QFile write can still be buffered; enough earlier bytes
+            // must be on disk to prove this is a partial transfer, not a picker cancel.
+            if (bytes.size() >= 64 * 1024 && oldPrefix.startsWith(bytes))
+                return true;
+        }
+        return false;
+    }), "The held HTTP response did not reach a real temporary file");
+    QCOMPARE(oldSocket->state(), QAbstractSocket::ConnectedState);
+    QCOMPARE(QFileInfo::exists(target), replaceExisting);
+    QCOMPARE(readFile(target), replaceExisting ? original : QByteArray());
+    QVERIFY(saved.isEmpty());
+    QVERIFY(failed.isEmpty());
+    QVERIFY(cancelled.isEmpty());
+
+    bool removedBeforeRestart = false;
+    bool cleanedBeforeRestart = false;
+    bool originalPreserved = false;
+    connect(&download, &LinkDownload::cancelled, &download, [&](const QString &path) {
+        if (path != target)
+            return;
+        removedBeforeRestart = download.activeDownloads() == QVariantList{parallelJob};
+        cleanedBeforeRestart = downloadTemporaryFiles(target).isEmpty();
+        originalPreserved = QFileInfo::exists(target) == replaceExisting
+            && readFile(target) == (replaceExisting ? original : QByteArray());
+        // Re-enter immediately from cancellation, without an intervening event loop.
+        download.start(url(QStringLiteral("/restart")), target, destination);
+    });
+    download.cancel(oldId);
+    QVERIFY(removedBeforeRestart);
+    QVERIFY(cleanedBeforeRestart);
+    QVERIFY(originalPreserved);
+    QCOMPARE(cancelled.size(), 1);
+    QCOMPARE(cancelled.first().first().toString(), target);
+    QVERIFY(saved.isEmpty());
+    QVERIFY(failed.isEmpty());
+    QCOMPARE(download.activeDownloads().size(), 2);
+    const QVariantMap restartJob = activeJob(target);
+    const QString restartId = restartJob.value(QStringLiteral("id")).toString();
+    QVERIFY(!restartId.isEmpty());
+    QVERIFY(restartId != oldId);
+    QVERIFY(restartId != parallelId);
+    QCOMPARE(activeJob(parallelTarget), parallelJob);
+    const QVariantList restarted = download.activeDownloads();
+    const auto restartChanges = changed.size();
+    download.cancel(oldId);
+    download.cancel(oldId);
+    QCOMPARE(download.activeDownloads(), restarted);
+    QCOMPARE(changed.size(), restartChanges);
+
+    const auto offerOldTail = [&](const QByteArray &bytes, const char *phase) {
+        if (oldSocket->state() != QAbstractSocket::ConnectedState) {
+            qInfo("%s: original peer already closed; no late body delivery is claimed", phase);
+            return;
+        }
+        const qint64 accepted = oldSocket->write(bytes);
+        oldSocket->flush();
+        qInfo("%s: old peer accepted %lld bytes for writing; client delivery is not assumed",
+              phase, static_cast<long long>(accepted));
+    };
+    offerOldTail(oldTailBefore, "after immediate restart");
+    QVERIFY(waitForDownloadEvent([&] {
+        return responses.contains("/restart");
+    }));
+    QCOMPARE(download.activeDownloads(), restarted);
+    QCOMPARE(changed.size(), restartChanges);
+    QCOMPARE(cancelled.size(), 1);
+    QVERIFY(saved.isEmpty());
+    QVERIFY(failed.isEmpty());
+    QCOMPARE(QFileInfo::exists(target), replaceExisting);
+    QCOMPARE(readFile(target), replaceExisting ? original : QByteArray());
+
+    QTcpSocket *restartSocket = responses.value("/restart");
+    const QByteArray restartPrefix = QByteArray::fromHex("ff00017f") + "new transfer prefix";
+    const QByteArray restartTail = "new transfer final bytes";
+    QVERIFY(sendPrefix(restartSocket, restartPrefix, restartPrefix.size() + restartTail.size()));
+    int queuedStaleCancels = 0;
+    QMetaObject::invokeMethod(&download, [&] {
+        download.cancel(oldId);
+        ++queuedStaleCancels;
+    }, Qt::QueuedConnection);
+    connect(&download, &LinkDownload::saved, &download, [&](const QString &path) {
+        if (path != target)
+            return;
+        offerOldTail(oldTailAfter, "at restart publication");
+        download.cancel(oldId);
+        QMetaObject::invokeMethod(&download, [&] {
+            download.cancel(oldId);
+            ++queuedStaleCancels;
+        }, Qt::QueuedConnection);
+    });
+    QCOMPARE(restartSocket->write(restartTail), restartTail.size());
+    restartSocket->disconnectFromHost();
+    QVERIFY(waitForDownloadEvent([&] { return saved.size() == 1 && queuedStaleCancels == 2; }));
+    QCOMPARE(saved.first().first().toString(), target);
+    QCOMPARE(readFile(target), restartPrefix + restartTail);
+    QCOMPARE(cancelled.size(), 1);
+    QVERIFY(failed.isEmpty());
+    QCOMPARE(download.activeDownloads(), QVariantList{parallelJob});
+    QCOMPARE(parallelSocket->state(), QAbstractSocket::ConnectedState);
+    QVERIFY(!QFileInfo::exists(parallelTarget));
+    QVERIFY(downloadTemporaryFiles(target).isEmpty());
+
+    const auto beforeStale = changed.size();
+    download.cancel(oldId);
+    download.cancel(restartId);
+    QCOMPARE(changed.size(), beforeStale);
+    QCOMPARE(download.activeDownloads(), QVariantList{parallelJob});
+    QCOMPARE(parallelSocket->write(parallelTail), parallelTail.size());
+    parallelSocket->disconnectFromHost();
+    QVERIFY(waitForDownloadEvent([&] { return saved.size() == 2; }));
+    QCOMPARE(saved.at(1).first().toString(), parallelTarget);
+    QCOMPARE(readFile(parallelTarget), parallelPrefix + parallelTail);
+    QVERIFY(download.activeDownloads().isEmpty());
+    QCOMPARE(cancelled.size(), 1);
+    QVERIFY(failed.isEmpty());
+
+    // A genuine truncated response is failure, not cancellation or success.
+    download.start(url(QStringLiteral("/failure")), failureTarget, LinkDownload::Destination::NewFile);
+    QVERIFY(waitForDownloadEvent([&] { return responses.contains("/failure"); }));
+    QTcpSocket *failureSocket = responses.value("/failure");
+    QVERIFY(sendPrefix(failureSocket, QByteArrayLiteral("truncated"), 1024));
+    failureSocket->disconnectFromHost();
+    QVERIFY(waitForDownloadEvent([&] { return failed.size() == 1; }));
+    QVERIFY(!failed.first().first().toString().isEmpty());
+    QVERIFY(download.activeDownloads().isEmpty());
+    QVERIFY(!QFileInfo::exists(failureTarget));
+    QVERIFY(waitForDownloadEvent([&] {
+        return restartSocket->state() == QAbstractSocket::UnconnectedState
+            && parallelSocket->state() == QAbstractSocket::UnconnectedState
+            && failureSocket->state() == QAbstractSocket::UnconnectedState;
+    }));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QCoreApplication::processEvents(QEventLoop::AllEvents);
+    const auto terminalChanges = changed.size();
+    download.cancel(oldId);
+    download.cancel(oldId);
+    download.cancel(restartId);
+    download.cancel(parallelId);
+    QCoreApplication::processEvents(QEventLoop::AllEvents);
+    QCOMPARE(changed.size(), terminalChanges);
+    QCOMPARE(cancelled.size(), 1);
+    QCOMPARE(cancelled.first().first().toString(), target);
+    QCOMPARE(saved.size(), 2);
+    QCOMPARE(saved.at(0).first().toString(), target);
+    QCOMPARE(saved.at(1).first().toString(), parallelTarget);
+    QCOMPARE(failed.size(), 1);
+    QCOMPARE(readFile(target), restartPrefix + restartTail);
+    QCOMPARE(readFile(parallelTarget), parallelPrefix + parallelTail);
+    QVERIFY(downloadTemporaryFiles(target).isEmpty());
+    QVERIFY(downloadTemporaryFiles(parallelTarget).isEmpty());
+    QVERIFY(downloadTemporaryFiles(failureTarget).isEmpty());
+    const QDir::Filters entries = QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot;
+    QCOMPARE(QDir(directory.path()).entryList(entries), QStringList{QStringLiteral("download.bin")});
+    QCOMPARE(QDir(parallelDirectory.path()).entryList(entries), QStringList{QStringLiteral("parallel.bin")});
+    QVERIFY(QDir(failureDirectory.path()).entryList(entries).isEmpty());
+    QCOMPARE(requests, (QHash<QByteArray, int>{{"/old", 1}, {"/parallel", 1}, {"/restart", 1}, {"/failure", 1}}));
+    QCOMPARE(connections, 4);
 }
 
 void DeskTest::emptyBinaryOriginalRoundTrips()

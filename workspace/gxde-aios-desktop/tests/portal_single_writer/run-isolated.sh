@@ -21,6 +21,10 @@ if [[ ${1:-} == --inside ]]; then
         exec timeout --signal=TERM --kill-after=8s 150s dbus-run-session -- \
             xvfb-run -a -s '-screen 0 1600x1000x24 -dpi 96 -nolisten tcp -noreset' \
             /usr/bin/python3 -B "$here/remove_ack_x11.py"
+    elif [[ $W7_PORTAL_SCENE == cancel-download ]]; then
+        exec timeout --signal=TERM --kill-after=8s 150s dbus-run-session -- \
+            xvfb-run -a -s '-screen 0 1600x1000x24 -dpi 96 -nolisten tcp -noreset' \
+            /usr/bin/python3 -B "$here/download_cancel_x11.py"
     elif [[ $W7_PORTAL_SCENE == audio-details ]]; then
         exec dbus-run-session -- timeout --signal=TERM --kill-after=5s 90s /usr/bin/python3 -B "$here/audio_details_x11.py"
     elif [[ ${W5_FULLSCREEN:-0} == 1 ]]; then
@@ -29,16 +33,17 @@ if [[ ${1:-} == --inside ]]; then
     exec dbus-run-session -- timeout --signal=TERM --kill-after=8s 240s /usr/bin/python3 -B "$here/desktop.py"
 fi
 usage() {
-    printf 'Usage: bash %s --app BUILD/gxde-aios-desktop --source BUILD/tests/portal_drag_source --runtime RUNTIME --artifacts EVIDENCE_DIR [--remove-ack | --draft-consumer | --fullscreen | --audio-details | --geometry --screen-probe PROBE [--scene edge|roomy|limited|all] [--preview]]\n' "$0" >&2
+    printf 'Usage: bash %s --app BUILD/gxde-aios-desktop --source BUILD/tests/portal_drag_source --runtime RUNTIME --artifacts EVIDENCE_DIR [--cancel-download | --remove-ack | --draft-consumer | --fullscreen | --audio-details | --geometry --screen-probe PROBE [--scene edge|roomy|limited|all] [--preview]]\n' "$0" >&2
     printf 'Geometry requires M9_LANE, M9_TEST_HOME under its profile, and artifacts under its evidence directory. No build or dependency download is performed.\n' >&2
     exit 2
 }
-app= source= runtime= artifacts= probe= scene=all geometry=0 preview=0 draft_consumer=0 fullscreen=0 audio=0 remove_ack=0
+app= source= runtime= artifacts= probe= scene=all geometry=0 preview=0 draft_consumer=0 fullscreen=0 audio=0 remove_ack=0 cancel_download=0
 while [[ $# -gt 0 ]]; do
     case $1 in
         --draft-consumer) draft_consumer=1; shift; continue ;;
         --fullscreen) fullscreen=1; shift; continue ;;
         --audio-details) audio=1; shift; continue ;;
+        --cancel-download) cancel_download=1; shift; continue ;;
         --remove-ack) remove_ack=1; shift; continue ;;
         --geometry) geometry=1; shift; continue ;;
         --preview) preview=1; shift; continue ;;
@@ -55,7 +60,7 @@ while [[ $# -gt 0 ]]; do
     esac
     shift 2
 done
-(( geometry + draft_consumer + fullscreen + audio + remove_ack <= 1 )) || usage
+(( geometry + draft_consumer + fullscreen + audio + remove_ack + cancel_download <= 1 )) || usage
 [[ -x $app && -x $source && -d $artifacts && -d $runtime/node_modules ]] || usage
 [[ -x $runtime/node_modules/node/bin/node && -f $runtime/node_modules/@deepseek-ai/dsh/lib/bin.js ]] || usage
 extra=()
@@ -91,6 +96,10 @@ else
         extra=(--cap-drop ALL)
         scenes=(audio-details)
         prefix=portal-audio-details
+    elif [[ $cancel_download == 1 ]]; then
+        extra=(--cap-drop ALL)
+        scenes=(cancel-download)
+        prefix=portal-cancel-download
     elif [[ $remove_ack == 1 ]]; then
         extra=(--cap-drop ALL)
         scenes=(remove-ack-normal remove-ack-lost)
@@ -98,7 +107,7 @@ else
     fi
 fi
 for tool in bwrap dbus-run-session dbus-daemon Xvfb openbox xdotool xdpyinfo xwininfo xprop timeout; do command -v "$tool" >/dev/null; done
-if [[ $remove_ack == 1 ]]; then
+if (( remove_ack || cancel_download )); then
     for tool in xvfb-run xauth; do command -v "$tool" >/dev/null; done
 fi
 source_root=$(cd "$here/../../.." && pwd -P)
