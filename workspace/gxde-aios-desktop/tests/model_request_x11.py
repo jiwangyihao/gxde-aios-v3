@@ -110,8 +110,8 @@ def no_dispatch(state):
     require(all(row['modelRequests'] == row['collectionRequests'] == 0
                 for row in state['receiver']['routes'].values()),
             'Settings interaction queried a model collection or sent a prompt')
-    require(all(not row['users'] and row['header'] is None and row['answer'] is None and not row['ledger']
-                for row in state['sessions'].values()), 'Settings interaction changed a session or account ledger')
+    require(all(not row['users'] and row['header'] is None and row['answer'] is None and row['end'] is None
+                for row in state['sessions'].values()), 'Settings interaction started a native session turn')
 
 
 def same_state(actual, expected, label):
@@ -135,8 +135,8 @@ def observe(args, root):
             'Refusing an inherited display, network or PID namespace')
     started = time.monotonic()
     result = {'status': 'failed', 'stages': [], 'checkpoints': {},
-              'scope': 'Production Qt --chat/XCB on private Xvfb/Openbox; pinned native DSH, installed W3, owned loopback only',
-              'limits': 'One saved output cap and two UI-disabled sampling choices; not the W3 host refusal matrix, context size, or Reasoning Effort'}
+              'scope': 'Production Qt --chat/XCB on private Xvfb/Openbox; official native DSH settings and sessions, owned loopback only',
+              'limits': 'One saved output cap and two UI-disabled sampling choices; no host sampling-refusal, context-size, or Reasoning Effort claim'}
     stack = ExitStack(); ui = area = None; stage = 'host-startup'
     try:
         host_root = root / 'host'; host_root.mkdir(mode=0o700)
@@ -166,7 +166,10 @@ def observe(args, root):
         target, peer, model, other = (ready[key] for key in ('target', 'peer', 'model', 'otherModel'))
         target_session, peer_session = ready['sessions'][target], ready['sessions'][peer]
         require(target != peer and target_session['sessionId'] != peer_session['sessionId'] and
-                ready['accounts'][target] != ready['accounts'][peer], 'Fixture account/session identities are not distinct')
+                ready['credentialRefs'][target] != ready['credentialRefs'][peer], 'Fixture credentials/session identities are not distinct')
+        require(ready['requestSettings']['declaredRequestFields'] == ['maxTokens'] and
+                all(ready['catalog'][provider] == sorted([model, other]) for provider in (target, peer)),
+                'Official editable fields or model catalog disagree with the fixture')
 
         def request(label):
             host.stdin.write(b'observe\n'); host.stdin.flush()
@@ -213,6 +216,9 @@ def observe(args, root):
         # Deliberately edit the TARGET provider while the PEER session is current.
         select_session(peer_session)
         initial = request('before-settings'); no_dispatch(initial)
+        require(initial['settings']['writable'] and initial['settings']['namespace'] == ready['requestSettings']['namespace'] and
+                all(initial['sessions'][provider]['modelSelection']['next'] == {'provider': provider, 'model': model}
+                    for provider in (target, peer)), 'Official settings or native session selections are not ready')
         require(cap_at(initial['settings'], target, model) == cap_at(initial['settings'], peer, model) == 41 and
                 cap_at(initial['settings'], target, other) == cap_at(initial['settings'], peer, other) == 29,
                 'Fixture did not seed the same model ID and distinguishable other row')
@@ -222,7 +228,7 @@ def observe(args, root):
         for choice, case in (('默认温度', 'unsupported-temperature'), ('默认 Top-p', 'unsupported-top-p')):
             stage = case; click(choice)
             record(case, choice=choice)
-            # A physical attempt on the visibly disabled shipping button must not reach native mutation.
+            # A physical click on the disabled Qt button must leave native settings untouched.
             click(SAVE, action=False)
             record(case + '-after-click', choice=choice)
             same_state(request(case), initial, choice)
@@ -291,30 +297,30 @@ def observe(args, root):
                 all(row['collectionRequests'] == 0 for row in receiver['routes'].values()) and len(receiver['receipts']) == 1,
                 'Duplicate delivery, peer collection/request, or an unowned network operation')
         receipt = receiver['receipts'][0]
-        require(receipt['provider'] == target and receipt['accountId'] == ready['accounts'][target] and
-                receipt['authenticated'] and receipt['cookieAbsent'] and receipt['marker'] == ready['marker'] and
-                receipt['markerMatches'] == 1 and receipt['wireParams'] == {'max_completion_tokens': 73},
-                'The independent receiver did not get the exact selected cap/account/marker without sampling parameters')
+        require(receipt['provider'] == target and receipt['credentialRef'] == ready['credentialRefs'][target] and
+                receipt['model'] == model and receipt['stream'] and receipt['authenticated'] and receipt['cookieAbsent'] and
+                receipt['marker'] == ready['marker'] and receipt['markerMatches'] == 1 and
+                receipt['wireParams'] == {'max_completion_tokens': 73},
+                'The independent receiver did not get the selected cap/credential/marker without sampling parameters')
         require(len(turn['users']) == 1 and turn['users'][0]['marker'] == ready['marker'] and turn['users'][0]['requestId'] and
                 turn['header']['config'] == {'provider': target, 'model': model, 'maxTokens': 73} and
                 turn['answer']['text'] == ready['reply'] and turn['answer']['provider'] == target and turn['answer']['model'] == model and
                 turn['users'][0]['seq'] < turn['header']['seq'] < turn['answer']['seq'] < turn['end']['seq'],
                 'The receiver marker/reply did not correlate with the intended native session/request')
-        require(len(turn['ledger']) == 1 and turn['ledger'][0]['accountId'] == ready['accounts'][target] and
-                turn['ledger'][0]['sessionId'] == target_session['sessionId'] and turn['ledger'][0]['model'] == model and
-                turn['ledger'][0]['usageSource'] == 'native-normalized', 'Native receipt was collected by the wrong account/session')
-        raw_input = (args.artifacts / receipt['input']).read_bytes()
-        raw_output = (args.artifacts / receipt['output']).read_bytes()
-        body = json.loads(raw_input)
-        require(hashlib.sha256(raw_input).hexdigest() == receipt['inputSha256'] and
-                hashlib.sha256(raw_output).hexdigest() == receipt['outputSha256'] and body['max_completion_tokens'] == 73 and
-                not any(field in body for field in ('temperature', 'top_p', 'topP', 'max_tokens')),
-                'Retained original model input/output disagrees with the receiver receipt')
+        usage = turn['answer']['usage']
+        require(turn['sessionId'] == target_session['sessionId'] and
+                turn['modelSelection']['next'] == turn['modelSelection']['lastUsed'] == {'provider': target, 'model': model} and
+                usage is not None and
+                (usage.get('inputTokens'), usage.get('outputTokens'), usage.get('totalTokens')) ==
+                (receipt['usage']['prompt_tokens'], receipt['usage']['completion_tokens'], receipt['usage']['total_tokens']) == (11, 5, 16) and
+                turn['answer']['textSha256'] == receipt['replySha256'],
+                'Official completion usage or model selection disagrees with the receiver/session attribution')
         gui_receipt = {'guiPid': ui.main.pid, 'previousGuiPid': result['guiPids'][0], 'sessionId': target_session['sessionId'],
                        'requestId': turn['users'][0]['requestId'], 'marker': ready['marker'], 'reply': ready['reply'],
                        'nativeUserSeq': turn['users'][0]['seq'], 'nativeHeaderSeq': turn['header']['seq'],
-                       'nativeAnswerSeq': turn['answer']['seq'], 'receiverInput': receipt['input'], 'receiverOutput': receipt['output'],
-                       'source': 'Physical production composer Send; PID belongs to GUI, not the raw HTTP body'}
+                       'nativeAnswerSeq': turn['answer']['seq'], 'nativeUsage': usage, 'receiverReceiptIndex': receipt['index'],
+                       'receiverInputSha256': receipt['inputSha256'], 'receiverOutputSha256': receipt['outputSha256'],
+                       'source': 'Physical production composer Send; receiver retains only attribution, parameters, usage and digests'}
         save(args.artifacts / 'ui-receipt.json', gui_receipt)
         result['delivery'] = gui_receipt; result['status'] = 'passed'
     except Exception as error:
@@ -354,7 +360,7 @@ def main():
     try:
         with tempfile.TemporaryDirectory(prefix='gxde-request-') as temporary:
             root = Path(temporary)
-            env = {'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8', 'QT_QUICK_CONTROLS_STYLE': 'Fusion',
+            env = {'PATH': '/usr/bin:/bin', 'LANG': 'zh_CN.UTF-8', 'QT_QUICK_CONTROLS_STYLE': 'Fusion',
                    'PYTHONDONTWRITEBYTECODE': '1', 'DSH_TELEMETRY_DISABLED': '1', 'OTEL_SDK_DISABLED': 'true',
                    'DBUS_SYSTEM_BUS_ADDRESS': 'unix:path=' + temporary + '/no-system-bus',
                    'GXDE_REQUEST_OUTER_NET': os.readlink('/proc/self/ns/net'),

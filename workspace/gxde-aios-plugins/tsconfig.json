@@ -5,7 +5,6 @@
     "allowJs": true,
     "checkJs": true,
     "paths": {
-      "gxde-plugin-balance/reader": ["./packages/balance/src/reader.ts"],
       "gxde-plugin-*": ["./packages/*/src/index.ts"]
     },
     "types": [

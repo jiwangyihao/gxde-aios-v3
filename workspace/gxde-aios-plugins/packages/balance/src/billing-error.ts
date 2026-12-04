@@ -4,7 +4,7 @@ import type { BillingEndpoint, BillingReason } from './types.js';
 /** Only public reasons/paths cross the UI boundary, never a provider's body, headers or native error. */
 export class BillingError extends Error {
   constructor(readonly reason: BillingReason, readonly httpStatus?: number, readonly failedAt?: BillingEndpoint) {
-    super('account-cost: ' + (reason === 'cancelled' ? 'request cancelled' : reason.replaceAll('-', ' ')));
+    super('balance: ' + (reason === 'cancelled' ? 'request cancelled' : reason.replaceAll('-', ' ')));
   }
 }
 

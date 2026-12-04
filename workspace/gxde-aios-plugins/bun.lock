@@ -26,28 +26,6 @@
         "typescript": "5.9.3",
       },
     },
-    "packages/account-cost": {
-      "name": "gxde-plugin-account-cost",
-      "version": "0.1.0",
-      "dependencies": {
-        "@deepseek-ai/dsh-home-paths": "0.2.2-rc.1",
-        "@deepseek-ai/schemastery": "3.19.0",
-        "@dsh-go/plugin-kit": "file:../../vendor/dsh-go-plugin-kit-0.1.0.tgz",
-        "@earendil-works/pi-ai": "1.7.0",
-        "@gxde-aios/plugin-kit": "workspace:*",
-        "gxde-plugin-balance": "workspace:*",
-      },
-      "peerDependencies": {
-        "@deepseek-ai/cordis": "4.1.x",
-        "@deepseek-ai/dsh-api-session-controller": "0.2.2-rc.1",
-        "@deepseek-ai/dsh-credentials": "0.2.2-rc.1",
-        "@deepseek-ai/dsh-llm": "0.2.2-rc.1",
-        "@deepseek-ai/dsh-llm-pi-ai": "0.2.2-rc.1",
-        "@deepseek-ai/dsh-session": "0.2.2-rc.1",
-        "@deepseek-ai/dsh-settings": "0.2.2-rc.1",
-        "@deepseek-ai/dsh-workspace": "0.2.2-rc.1",
-      },
-    },
     "packages/balance": {
       "name": "gxde-plugin-balance",
       "version": "0.1.0",
@@ -1315,8 +1293,6 @@
 
     "got": ["got@14.6.6", "", { "dependencies": { "@sindresorhus/is": "^7.0.1", "byte-counter": "^0.1.0", "cacheable-lookup": "^7.0.0", "cacheable-request": "^13.0.12", "decompress-response": "^10.0.0", "form-data-encoder": "^4.0.2", "http2-wrapper": "^2.2.1", "keyv": "^5.5.3", "lowercase-keys": "^3.0.0", "p-cancelable": "^4.0.1", "responselike": "^4.0.2", "type-fest": "^4.26.1" } }, "sha512-QLV1qeYSo5l13mQzWgP/y0LbMr5Plr5fJilgAIwgnwseproEbtNym8xpLsDzeZ6MWXgNE6kdWGBjdh3zT/Qerg=="],
 
-    "gxde-plugin-account-cost": ["gxde-plugin-account-cost@workspace:packages/account-cost"],
-
     "gxde-plugin-balance": ["gxde-plugin-balance@workspace:packages/balance"],
 
     "gxde-plugin-desktop-control": ["gxde-plugin-desktop-control@workspace:packages/desktop-control"],
@@ -1768,8 +1744,6 @@
     "ds-harness-remote/@deepseek-ai/schemastery": ["@deepseek-ai/schemastery@3.20.0-alpha.2", "", { "dependencies": { "@deepseek-ai/cosmokit": "~1.10.0-alpha.2", "@standard-schema/spec": "^1.1.0" } }, "sha512-o0WnC245W+eOuAEdcdJTF0tvF7N+/lhOLJqjwDCD2+jlLBhE7+90yOKkYCiGnKUlObica0fQCaJLaFH+TLpNLw=="],
 
     "gaxios/https-proxy-agent": ["https-proxy-agent@7.0.6", "", { "dependencies": { "agent-base": "^7.1.2", "debug": "4" } }, "sha512-vK9P5/iUfdl95AI+JVyUuIcVtd4ofvtrOr3HNtM2yxC9bnMbEdp3x01OhQNnjb8IJYi38VlTE3mBXwcfvywuSw=="],
-
-    "gxde-plugin-account-cost/@dsh-go/plugin-kit": ["@dsh-go/plugin-kit@../../vendor/dsh-go-plugin-kit-0.1.0.tgz", { "bin": { "dsh-go-plugin-check": "bin/check.mjs" } }, "sha512-qYJJObXAG1tzNtMTHG937jh9luRY/EwI/ew8i/OeNd4jlvtD1Iq6ENK8+iAsvHnRcdhWBW7/bQx+v5RDOMUKMw=="],
 
     "gxde-plugin-balance/@dsh-go/plugin-kit": ["@dsh-go/plugin-kit@../../vendor/dsh-go-plugin-kit-0.1.0.tgz", { "bin": { "dsh-go-plugin-check": "bin/check.mjs" } }, "sha512-qYJJObXAG1tzNtMTHG937jh9luRY/EwI/ew8i/OeNd4jlvtD1Iq6ENK8+iAsvHnRcdhWBW7/bQx+v5RDOMUKMw=="],
 
