@@ -17,11 +17,13 @@ class PortalStagingClient final : public QObject {
 public:
     using Done = std::function<void(const QStringList &itemIds)>;
     using BytesDone = std::function<void(const QByteArray &bytes)>;
+    enum class StageOutcome { Saved, NotSubmitted, Rejected, Unconfirmed };
+    using StageDone = std::function<void(StageOutcome, const QStringList &itemIds, const QString &message)>;
     explicit PortalStagingClient(DshTransport &transport, QObject *parent = nullptr);
     bool ready() const { return m_ready; }
     bool busy() const { return m_request != Idle; }
     void refresh();
-    bool stage(const QJsonArray &items, Done done = {});
+    bool stage(const QJsonArray &items, StageDone done = {});
     bool reorder(const QStringList &ids);
     bool remove(const QStringList &ids, Done done = {});
     bool pin(const QString &id, bool pinned);
@@ -34,21 +36,22 @@ signals:
     void stateChanged();
 
 private:
-    enum Request { Idle, Reading, Writing };
+    enum Request { Idle, Reading, PreparingWrite, Writing };
     struct Blob { QString hash; qint64 length; };
     struct RemovalReview { QUrl origin; QString host; qint64 revision; QStringList ids; };
     QString pendingRemovalMessage() const;
     bool localHost() const;
-    bool writable();
+    bool writable(QString &message) const;
     void reset();
-    void failRequest(const QString &message);
-    bool mutate(QJsonObject body, Done done = {}, const QStringList &removing = {});
+    void failRequest(const QString &message, StageOutcome outcome = StageOutcome::Unconfirmed, bool keepReady = false);
+    bool mutate(QJsonObject body, Done done = {}, const QStringList &removing = {}, StageDone staged = {});
     bool adopt(const QJsonObject &reply, const QJsonObject &request, QStringList &added);
     DshTransport &m_transport;
     QString m_host;
     qint64 m_revision = -1;
     QHash<QString, Blob> m_blobs;
     std::optional<RemovalReview> m_removal; // Correlation only; never a request to replay.
+    StageDone m_stageDone;
     quint64 m_epoch = 0;
     Request m_request = Idle;
     bool m_ready = false;
