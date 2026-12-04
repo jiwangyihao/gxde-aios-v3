@@ -130,7 +130,7 @@ GX.Card {
             objectName: "answerHint"
             visible: root.request.kind === "question" && root.request.state === "pending"
             text: root.request.sessionId !== root.session.sessionId ? qsTr("请回到这个问题所在的会话回答。")
-                : !root.session.ready ? qsTr("连接已断开。重新连接并同步后，再提交回答。")
+                : !root.session.ready ? qsTr("会话尚未就绪。请在同步完成后提交回答。")
                 : !root.replyEnabled ? qsTr("答题时间已到，不能再提交这次回答。")
                 : !root.allAnswered ? qsTr("还有问题未回答。请为每个问题选择选项或填写回答。")
                 : root.request.continued ? qsTr("回答尚未发送。提交后会开始新回合。")
@@ -192,7 +192,7 @@ GX.Card {
         GX.Label {
             Layout.fillWidth: true
             visible: root.request.kind === "approval" && !root.session.ready && root.request.state === "pending"
-            text: qsTr("连接已断开。重新连接并同步后，再决定是否允许。")
+            text: qsTr("会话尚未就绪。请在同步完成后决定是否允许。")
             wrapMode: Text.Wrap
         }
         GX.Label {

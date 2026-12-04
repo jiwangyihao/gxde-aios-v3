@@ -885,7 +885,7 @@ TestCase {
         card.request = Object.assign({}, request, {state: "pending"})
         session.ready = false
         verify(!card.submitAnswers())
-        verify(hint.text.includes("重新连接"))
+        compare(hint.text, "会话尚未就绪。请在同步完成后提交回答。")
         compare(session.replies.length, 1)
     }
 

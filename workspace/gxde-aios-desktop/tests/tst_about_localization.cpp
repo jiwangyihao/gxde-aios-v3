@@ -12,6 +12,7 @@
 #include <QJsonDocument>
 #include <QNetworkProxy>
 #include <QPointer>
+#include <QQmlComponent>
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
@@ -38,6 +39,15 @@ public:
     QJsonValue advertisedBridge{QStringLiteral("7.8.9+private-peer")};
     bool unavailable = false;
     QList<QPointer<QWebSocket>> sockets;
+    QJsonArray sessionItems;
+    QString eventsStream, followStream;
+    QList<QJsonObject> answers;
+
+    void sendItem(const QString &stream, const QJsonObject &value) {
+        sockets.last()->sendTextMessage(QString::fromUtf8(QJsonDocument(QJsonObject{
+            {"type", "item"}, {"streamId", stream}, {"value", value}
+        }).toJson(QJsonDocument::Compact)));
+    }
 
     AboutPeer()
     {
@@ -51,15 +61,19 @@ public:
             auto *socket = websocket.nextPendingConnection();
             sockets.append(socket);
             connect(socket, &QWebSocket::disconnected, socket, &QObject::deleteLater);
-            connect(socket, &QWebSocket::textMessageReceived, this, [socket](const QString &text) {
+            connect(socket, &QWebSocket::textMessageReceived, this, [this, socket](const QString &text) {
                 const auto request = QJsonDocument::fromJson(text.toUtf8()).object();
                 if (request.value("type") != QStringLiteral("open")) return;
                 const auto endpoint = request.value("endpoint").toString();
                 QJsonObject value;
-                if (endpoint == QStringLiteral("$events"))
+                if (endpoint == QStringLiteral("$events")) {
+                    eventsStream = request.value("streamId").toString();
                     value = {{"type", "ready"}, {"clientId", "about-private-client"},
                              {"host", QJsonObject{{"home", "/private-host"}}}};
-                else if (endpoint == QStringLiteral("workspace/follow"))
+                } else if (endpoint == QStringLiteral("session/follow")) {
+                    followStream = request.value("streamId").toString();
+                    return; // The card test releases this snapshot on the same open socket.
+                } else if (endpoint == QStringLiteral("workspace/follow"))
                     value = {{"type", "baseline"}, {"value", QJsonObject{
                         {"items", QJsonArray{}}, {"archivedSessionIds", QJsonArray{}}}}};
                 else if (endpoint == QStringLiteral("session/control"))
@@ -137,7 +151,11 @@ private:
         const auto envelope = QJsonDocument::fromJson(body).object();
         const auto method = envelope.value("method").toString();
         QJsonObject value;
-        if (method == QStringLiteral("session/list")) value = {{"items", QJsonArray{}}};
+        if (method == QStringLiteral("session/list")) value = {{"items", sessionItems}};
+        else if (method == QStringLiteral("$events/result")) {
+            answers.append(envelope.value("payload").toObject().value("args").toObject());
+            value = {{"accepted", true}};
+        }
         else if (method == QStringLiteral("session/modelCatalog")) value = {{"groups", QJsonArray{}}};
         else if (method == QStringLiteral("permissionPresets/catalog"))
             value = {{"options", QJsonArray{}}, {"defaultPreset", "read-only"}};
@@ -424,6 +442,73 @@ private slots:
         QTRY_VERIFY(!dialog->property("visible").toBool());
         QTRY_VERIFY(opener->hasActiveFocus());
     }
+    void onlineQuestionAwaitsFollow()
+    {
+        AboutPeer peer;
+        peer.sessionItems = {QJsonObject{{"sessionId", "s"}, {"agentAvailable", true}}};
+        QVERIFY(peer.start());
+        DshTransport transport;
+        ChatEngine chat(&transport);
+        transport.login(peer.launch());
+        QTRY_VERIFY(chat.connected() && chat.selectedSession() && !peer.eventsStream.isEmpty() && !peer.followStream.isEmpty());
+        auto *session = chat.selectedSession();
+        QCOMPARE(session->sessionId(), QStringLiteral("s"));
+        const auto epoch = chat.connectionEpoch();
+        const QJsonArray questions{QJsonObject{{"id", "note"}, {"question", "Your answer?"}}};
+        peer.sendItem(peer.eventsStream, {{"type", "waterfall"}, {"event", "user-questions/request"},
+            {"eventId", "question-1"}, {"agentId", "s"}, {"request", QJsonObject{{"questions", questions}}}});
+        QTRY_COMPARE(session->pendingRequests().size(), 1);
+        QVERIFY(!session->ready());
+
+        QQmlEngine qml;
+        QQmlComponent component(&qml);
+        component.setData(R"(
+            import QtQuick
+            import Gxde.Desktop
+            ChatRequestCard {
+                required property var liveSession
+                width: 500
+                session: liveSession
+                request: session.pendingRequests[0] || ({})
+                draft: ChatDraft { session: liveSession }
+                Component.onCompleted: draft.setAnswer(request.eventId, "note", {selected: [], custom: "retained"})
+            })", QUrl());
+        QQuickWindow window;
+        window.resize(540, 440);
+        std::unique_ptr<QObject> card(component.createWithInitialProperties({{"liveSession", QVariant::fromValue(session)}}));
+        QVERIFY2(card, qPrintable(component.errorString()));
+        auto *item = qobject_cast<QQuickItem *>(card.get());
+        QVERIFY(item);
+        item->setParentItem(window.contentItem());
+        window.show();
+        QTRY_VERIFY(window.isExposed());
+        auto *hint = item->findChild<QQuickItem *>("answerHint");
+        auto *send = item->findChild<QQuickItem *>("submitAnswers");
+        QVERIFY(hint && send && hint->isVisible() && hint->width() > 0 && hint->height() > 0);
+        QCOMPARE(hint->property("text").toString(), QStringLiteral("会话尚未就绪。请在同步完成后提交回答。"));
+        QVERIFY(item->property("allAnswered").toBool() && !send->isEnabled());
+        QCOMPARE(peer.sockets.size(), 1);
+        QCOMPARE(peer.sockets.first()->state(), QAbstractSocket::ConnectedState);
+        QVERIFY(chat.connected());
+        const auto center = send->mapToScene(send->boundingRect().center()).toPoint();
+        QVERIFY(QRect(QPoint(), window.size()).contains(center));
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, center);
+        QVariant accepted;
+        QVERIFY(QMetaObject::invokeMethod(item, "submitAnswers", Q_RETURN_ARG(QVariant, accepted)));
+        QVERIFY(!accepted.toBool());
+        QCOMPARE(peer.answers.size(), 0);
+
+        peer.sendItem(peer.followStream, {{"type", "snapshot"}, {"header", QJsonObject{{"id", "s"}}},
+                                         {"cursor", -1}, {"records", QJsonArray{}}});
+        QTRY_VERIFY(session->ready() && send->isEnabled());
+        QCOMPARE(chat.connectionEpoch(), epoch);
+        QCOMPARE(peer.sockets.size(), 1);
+        QCOMPARE(peer.answers.size(), 0); // Synchronization alone does not submit the retained answer.
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, send->mapToScene(send->boundingRect().center()).toPoint());
+        QTRY_COMPARE(peer.answers.size(), 1);
+        QCOMPARE(peer.answers.first().value("eventId").toString(), QStringLiteral("question-1"));
+    }
+
     void connectedMetadataAndInvalidation()
     {
         DesktopTranslations translations;
