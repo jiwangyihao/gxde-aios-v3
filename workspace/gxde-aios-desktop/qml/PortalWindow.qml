@@ -697,7 +697,7 @@ GX.ApplicationWindow {
                 GX.Label {
                     text: portal.store.portalBusy ? qsTr("暂存服务处理中") : portal.store.portalReady ? qsTr("本机暂存服务") : qsTr("暂存区只读")
                     font.pixelSize: Metrics.captionSize; color: GX.GxdePalette.dialogMessage
-                    Accessible.description: (portal.platform.status ? portal.platform.status + " " : "") + qsTr("无法确认接收结果时，原件会留在暂存区。请先到接收应用查看。")
+                    Accessible.description: (portal.platform.status ? portal.platform.status + " " : "") + qsTr("拖出后请到接收应用查看；未确认接收的内容仍在暂存区。")
                 }
             }
         }
@@ -888,7 +888,7 @@ GX.ApplicationWindow {
         property string submittedText: ""
         property string saveError: ""
         property bool saveUnconfirmed: false
-        title: "添加文本或链接"
+        title: qsTr("添加文本或链接")
         parent: Overlay.overlay
         anchors.centerIn: parent
         width: Math.min(520, portal.width - 48)
@@ -911,7 +911,7 @@ GX.ApplicationWindow {
                     objectName: "deskNewText"
                     leftPadding: Metrics.spaceL
                     rightPadding: Metrics.spaceL
-                    placeholderText: qsTr("输入文本或链接。点“保存”后，请等待本机暂存服务确认；内容不会自动发送给模型。")
+                    placeholderText: qsTr("输入要暂存的文本或链接。")
                     wrapMode: TextEdit.Wrap
                     selectByMouse: true
                     readOnly: textDialog.requestToken !== ""
@@ -948,7 +948,7 @@ GX.ApplicationWindow {
                 width: textActions.availableWidth / textActions.count
                 implicitHeight: Metrics.controlHeight
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
-                text: "保存"
+                text: qsTr("保存")
                 enabled: inputText.text.length > 0 && textDialog.requestToken === "" && !portal.store.portalBusy
                     && !(textDialog.saveUnconfirmed && inputText.text === textDialog.submittedText)
                 onClicked: {
@@ -967,7 +967,7 @@ GX.ApplicationWindow {
                 onClicked: { if (portal.store.segmentText(inputText.text)) textDialog.close() }
             }
             GX.Button {
-                text: "取消"
+                text: qsTr("取消")
                 width: textActions.availableWidth / textActions.count
                 implicitHeight: Metrics.controlHeight
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
