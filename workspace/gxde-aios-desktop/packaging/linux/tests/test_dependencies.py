@@ -332,6 +332,55 @@ class DependencyEvidenceTests(unittest.TestCase):
                 dependencies._shlibdeps_depends(output)
 
 
+class GenuineToolkitTests(unittest.TestCase):
+    def record(self, name):
+        source, minimum = dependencies.GXTK7_REQUIREMENTS[name]
+        return {"package": name, "binary_package": name + ":amd64", "source": source,
+                "source_version": minimum, "version": minimum}
+
+    def test_qualified_selector_accepts_the_non_multiarch_canonical_name(self):
+        name = "libgxde-bernese-qt6-0"
+        row = "\t".join((name, name, "1.0.3-gxde6", "amd64", "install ok installed",
+                         "gxde-bernese", "1.0.3-gxde6", "", "no", "")) + "\n"
+        commands = SimpleNamespace(run=lambda argv, **kwargs: subprocess.CompletedProcess(argv, 0, row, ""))
+        packages = dependencies._Packages(commands, "amd64")
+        self.assertEqual(packages.named(name)["binary_package"], name)
+        self.assertEqual(set(packages.records), {name})
+
+    def test_qualified_selector_cannot_accept_an_unrelated_package_record(self):
+        row = "\t".join(("unrelated", "unrelated", "1.0", "amd64", "install ok installed",
+                         "unrelated", "1.0", "", "no", "")) + "\n"
+        commands = SimpleNamespace(run=lambda argv, **kwargs: subprocess.CompletedProcess(argv, 0, row, ""))
+        with self.assertRaisesRegex(dependencies.DependencyError, "Missing or unexpected"):
+            dependencies._Packages(commands, "amd64").named("libgxde-bernese-qt6-0")
+
+
+    def test_alias_name_or_wrong_source_cannot_claim_genuine_ownership(self):
+        name = "qml6-module-qtquick-controls-gxde"
+        for field, value in (("package", "qtquick-controls-gxde"), ("source", "unrelated-style")):
+            record = self.record(name)
+            record[field] = value
+            with self.subTest(field=field), self.assertRaisesRegex(dependencies.DependencyError, "must be owned"):
+                dependencies._require_gxtk7_record(SimpleNamespace(), record, name)
+
+    def test_cmake_api_version_does_not_replace_debian_runtime_version(self):
+        packages = SimpleNamespace(commands=dependencies._Commands())
+        record = self.record("libgxde-bernese-qt6-0")
+        record["version"] = "0.1.1"
+        with self.assertRaisesRegex(dependencies.DependencyError, "libgxde-bernese-qt6-0 >= 1.0.3-gxde6"):
+            dependencies._require_gxtk7_record(packages, record, "libgxde-bernese-qt6-0")
+
+    def test_named_module_without_native_plugin_or_backing_dependency_is_rejected(self):
+        module = {"name": "QtQuick.Controls.Gxde", "plugins": []}
+        with self.assertRaisesRegex(dependencies.DependencyError, "native QML plugin"):
+            dependencies._gxtk7_runtime(SimpleNamespace(), {"modules": [module]}, {})
+        module["plugins"] = ["/usr/lib/qt6/qml/QtQuick/Controls/Gxde/libplugin.so"]
+        with self.assertRaisesRegex(dependencies.DependencyError, "backing-library dependency"):
+            dependencies._gxtk7_runtime(SimpleNamespace(), {"modules": [module]}, {
+                module["plugins"][0]: {"needed": ["libQt6Qml.so.6"]},
+            })
+
+
 class QmlEvidenceTests(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
@@ -341,7 +390,7 @@ class QmlEvidenceTests(unittest.TestCase):
         self.source.mkdir()
         self.imports = self.root / "system-qml"
         self.entries = []
-        for name in ("QtQuick.Controls.Basic", "QtQuick.Controls.impl", "QtQuick.Shapes"):
+        for name in ("QtQuick.Controls.Gxde", "QtQuick.Controls.Basic", "QtQuick.Controls.impl", "QtQuick.Shapes"):
             path = self.imports.joinpath(*name.split("."))
             path.mkdir(parents=True)
             (path / "qmldir").write_text(f"module {name}\n", encoding="utf-8")
@@ -371,6 +420,16 @@ class QmlEvidenceTests(unittest.TestCase):
     def test_unknown_unresolved_module_is_not_treated_as_embedded(self):
         self.entries.append({"name": "Vendor.Secret", "type": "module"})
         with self.assertRaisesRegex(dependencies.DependencyError, "Unresolved required/unknown.*Vendor.Secret"):
+            self.inventory()
+
+    def test_basic_only_does_not_replace_the_genuine_gxde_module(self):
+        self.entries = [entry for entry in self.entries if entry["name"] != "QtQuick.Controls.Gxde"]
+        with self.assertRaisesRegex(dependencies.DependencyError, "omitted required imports.*QtQuick.Controls.Gxde"):
+            self.inventory()
+
+    def test_legacy_gxdekit_is_not_an_accepted_embedded_module(self):
+        self.entries.append({"name": "GxdeKit", "type": "module"})
+        with self.assertRaisesRegex(dependencies.DependencyError, "Unresolved required/unknown.*GxdeKit"):
             self.inventory()
 
     def test_missing_shapes_cannot_produce_a_seemingly_complete_depends(self):

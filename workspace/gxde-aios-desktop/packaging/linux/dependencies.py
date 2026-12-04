@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -15,10 +16,15 @@ import subprocess
 
 
 QT_MINIMUM = "6.10.0"
-_EMBEDDED = frozenset({"Gxde.Native", "Gxde.Desktop", "GxdeKit"})
+_EMBEDDED = frozenset({"Gxde.Native", "Gxde.Desktop"})
 _STYLE_IMPORTS = frozenset({
-    "QtQuick.Controls.Basic", "QtQuick.Controls.impl", "QtQuick.Shapes",
+    "QtQuick.Controls.Gxde", "QtQuick.Controls.Basic", "QtQuick.Controls.impl", "QtQuick.Shapes",
 })
+# Debian versions in the fixed upstream sources; not a claim of repository availability.
+GXTK7_REQUIREMENTS = {
+    "qml6-module-qtquick-controls-gxde": ("gxtk7", "0.1.4-4"),
+    "libgxde-bernese-qt6-0": ("gxde-bernese", "1.0.3-gxde6"),
+}
 _PACKAGE = r"[a-z0-9][a-z0-9+.-]+"
 _VERSION = r"[0-9][A-Za-z0-9.+:~\-]*"
 _ATOM = re.compile(
@@ -235,6 +241,40 @@ class _Packages:
         self.lookups = {}
         self._qt_checked = set()
 
+    @staticmethod
+    def _matches(selector: str, record: dict) -> bool:
+        name, separator, architecture = selector.partition(":")
+        return record["package"] == name and (not separator or record["architecture"] == architecture)
+
+    def load(self, names) -> None:
+        missing = sorted(name for name in set(names) if name not in self.records
+                         and not any(self._matches(name, record) for record in self.records.values()))
+        if not missing:
+            return
+        result = self.commands.run([
+            "dpkg-query", "--show",
+            "--showformat=${Package}\t${binary:Package}\t${Version}\t${Architecture}\t"
+            "${Status}\t${source:Package}\t${source:Version}\t${Provides}\t${Essential}\t${Depends}\n", *missing,
+        ])
+        records = _parse_packages(result.stdout, self.architecture)
+        if (any(sum(self._matches(name, record) for record in records.values()) != 1 for name in missing)
+            or any(not any(self._matches(name, record) for name in missing) for record in records.values())):
+            raise DependencyError(f"Missing or unexpected dpkg package records: {missing!r}")
+        for record in records.values():
+            identity = (record["source"], record["source_version"])
+            if record["source"].startswith("qt6-") and identity not in self._qt_checked:
+                _require_qt_version(_qt_release(record["source_version"]), record["binary_package"])
+                minimum = _version_floor(record["source_version"], QT_MINIMUM)
+                if not _version_at_least(self.commands, record["source_version"], minimum):
+                    raise DependencyError(f"Qt >= {QT_MINIMUM} is required; {identity!r} is too old")
+                self._qt_checked.add(identity)
+        self.records.update(records)
+
+    def named(self, name: str) -> dict:
+        selector = f"{name}:{self.architecture}"
+        self.load([selector])
+        return next(record for record in self.records.values() if self._matches(selector, record))
+
     def add(self, paths) -> None:
         requested = set()
         for path in paths:
@@ -279,25 +319,7 @@ class _Packages:
                     if len(selected) != 1:
                         raise DependencyError(f"Ambiguous runtime directory alias ownership: {path}: {choices!r}")
                     owners[path] = selected.pop()
-            missing = sorted(set(owners.values()) - self.records.keys())
-            if missing:
-                result = self.commands.run([
-                    "dpkg-query", "--show",
-                    "--showformat=${Package}\t${binary:Package}\t${Version}\t${Architecture}\t"
-                    "${Status}\t${source:Package}\t${source:Version}\t${Provides}\t${Essential}\t${Depends}\n", *missing,
-                ])
-                records = _parse_packages(result.stdout, self.architecture)
-                if set(records) != set(missing):
-                    raise DependencyError(f"Missing or unexpected dpkg package records: {missing!r}")
-                for record in records.values():
-                    identity = (record["source"], record["source_version"])
-                    if record["source"].startswith("qt6-") and identity not in self._qt_checked:
-                        _require_qt_version(_qt_release(record["source_version"]), record["binary_package"])
-                        minimum = _version_floor(record["source_version"], QT_MINIMUM)
-                        if not _version_at_least(self.commands, record["source_version"], minimum):
-                            raise DependencyError(f"Qt >= {QT_MINIMUM} is required; {identity!r} is too old")
-                        self._qt_checked.add(identity)
-                self.records.update(records)
+            self.load(owners.values())
             self.files.update(owners)
 
     def evidence(self, path: Path) -> dict:
@@ -338,6 +360,116 @@ def _version_at_least(commands: _Commands, version: str, minimum: str) -> bool:
     if result.returncode not in (0, 1):
         raise DependencyError(f"Invalid Debian version comparison: {version!r}, {minimum!r}: {result.stderr}")
     return result.returncode == 0
+
+
+def _require_gxtk7_record(packages: _Packages, record: dict, name: str) -> dict:
+    source, minimum = GXTK7_REQUIREMENTS[name]
+    if record["package"] != name or record["source"] != source:
+        raise DependencyError(f"Genuine GXTK7 dependency must be owned by {name} from {source}: {record!r}")
+    if not _version_at_least(packages.commands, record["version"], minimum):
+        raise DependencyError(f"Genuine GXTK7 requires {name} >= {minimum}; found {record['version']}")
+    return record
+
+
+def _package_member(packages: _Packages, record: dict, suffix: str) -> Path:
+    result = packages.commands.run(["dpkg-query", "--listfiles", record["binary_package"]])
+    paths = [Path(line) for line in result.stdout.splitlines() if line.endswith(suffix)]
+    if len(paths) != 1:
+        raise DependencyError(f"Expected one {suffix} from {record['binary_package']}; found {paths!r}")
+    packages.add(paths)
+    evidence = packages.evidence(paths[0])
+    if evidence["owner"] != record["binary_package"]:
+        raise DependencyError(f"Package member resolves to another owner: {paths[0]}: {evidence['owner']}")
+    return paths[0]
+
+
+def _gxtk7_file_evidence(packages: _Packages, path: Path) -> dict:
+    value = hashlib.sha256()
+    size = 0
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(65536), b""):
+            value.update(block)
+            size += len(block)
+    return {**packages.evidence(path), "bytes": size, "sha256": value.hexdigest()}
+
+
+def preflight_gxtk7() -> dict:
+    """Require actual native distro packages before spending time on a Desktop build."""
+    commands = _Commands()
+    native = commands.run(["dpkg", "--print-architecture"]).stdout.strip()
+    packages = _Packages(commands, native)
+    names = [f"{name}:{native}" for name in GXTK7_REQUIREMENTS]
+    development = f"libgxde-bernese-qt6-dev:{native}"
+    packages.load([*names, development])
+    records = [_require_gxtk7_record(packages, packages.named(name), name) for name in GXTK7_REQUIREMENTS]
+    dev = packages.named("libgxde-bernese-qt6-dev")
+    if dev["source"] != "gxde-bernese" or dev["version"] != records[1]["version"]:
+        raise DependencyError("Bernese development package must match its native runtime package version")
+    qmldir = _package_member(packages, records[0], "/QtQuick/Controls/Gxde/qmldir")
+    if not re.search(r"^module\s+QtQuick\.Controls\.Gxde\s*$", qmldir.read_text(encoding="utf-8"), re.MULTILINE):
+        raise DependencyError(f"Native GXTK7 qmldir has the wrong module identity: {qmldir}")
+    config = _package_member(packages, dev, "/cmake/GxdeBerneseQt6/GxdeBerneseQt6Config.cmake")
+    return {"module": "QtQuick.Controls.Gxde", "qml_root": str(qmldir.parents[3]),
+            "bernese_prefix": "/usr", "qmldir": packages.evidence(qmldir),
+            "bernese_config": packages.evidence(config), "runtime_packages": records,
+            "development_package": dev, "commands": commands.records}
+
+
+def require_gxtk7_depends(expression: str) -> None:
+    commands = _Commands()
+    groups = _parse_depends(expression)
+    for name, (_source, minimum) in GXTK7_REQUIREMENTS.items():
+        matches = [group[0] for group in groups if len(group) == 1 and group[0][0] == name
+                   and group[0][1] in (None, "native") and group[0][2] in ("=", ">=")]
+        if len(matches) != 1 or not _version_at_least(commands, matches[0][3], minimum):
+            raise DependencyError(f"Depends must require {name} >= {minimum}, without an alternative substitute")
+
+
+def _gxtk7_runtime(packages: _Packages, qml: dict, images: dict) -> dict:
+    module = next((item for item in qml["modules"] if item["name"] == "QtQuick.Controls.Gxde"), None)
+    if module is None or len(module["plugins"]) != 1:
+        raise DependencyError("Genuine QtQuick.Controls.Gxde requires its native QML plugin")
+    plugin = Path(module["plugins"][0])
+    if "libgxde_style_plugin.so" not in images[str(plugin)]["needed"]:
+        raise DependencyError(f"Gxde QML plugin has no upstream backing-library dependency: {plugin}")
+    directory = Path(module["path"])
+    qmldir = directory / "qmldir"
+    declarations = qmldir.read_text(encoding="utf-8")
+    typeinfos = re.findall(r"^typeinfo\s+([^\s]+)\s*$", declarations, re.MULTILINE)
+    if len(typeinfos) != 1 or not re.fullmatch(r"[A-Za-z0-9_.-]+\.qmltypes", typeinfos[0]):
+        raise DependencyError(f"Missing or invalid genuine GXTK7 type information: {qmldir}")
+    if "prefer :/qt-project.org/imports/QtQuick/Controls/Gxde/" not in declarations.splitlines():
+        raise DependencyError(f"GXTK7 module does not declare its upstream embedded resource root: {qmldir}")
+    for name in ("GXMainWindow", "GXSettingsDialog", "GXAbstractDialog"):
+        if not re.search(r"^" + name + r"\s+1\.0\s+" + name + r"\.qml\s*$", declarations, re.MULTILINE):
+            raise DependencyError(f"Genuine GXTK7 module is missing {name}: {qmldir}")
+    backing = directory / "libgxde_style_plugin.so"
+    typeinfo = directory / typeinfos[0]
+    members = [qmldir, typeinfo, plugin, backing]
+    packages.add(members)
+    for path in members:
+        _require_gxtk7_record(packages, packages.records[packages.evidence(path)["owner"]],
+                             "qml6-module-qtquick-controls-gxde")
+    backing_elf = inspect_elf(backing)
+    if backing_elf["architecture"] != packages.architecture or backing_elf["type"] != "DYN":
+        raise DependencyError(f"GXTK7 backing library is not a native shared ELF: {backing}")
+    backing_elf.update(_dynamic(backing, packages.commands))
+    if "libgxde-bernese-qt6.so.0" not in backing_elf["needed"]:
+        raise DependencyError(f"GXTK7 backing library has no native Bernese dependency: {backing}")
+    bernese_record = _require_gxtk7_record(packages, packages.named("libgxde-bernese-qt6-0"), "libgxde-bernese-qt6-0")
+    bernese = _package_member(packages, bernese_record, "/libgxde-bernese-qt6.so.0")
+    bernese_elf = inspect_elf(bernese)
+    if bernese_elf["architecture"] != packages.architecture or bernese_elf["type"] != "DYN":
+        raise DependencyError(f"Bernese runtime is not a native shared ELF: {bernese}")
+    for path in (str(typeinfo), str(backing)):
+        if path not in module["files"]:
+            module["files"].append(path)
+    evidence = {path: _gxtk7_file_evidence(packages, path) for path in [*members, bernese]}
+    return {"module": module["name"], "resource_prefix": ":/qt-project.org/imports/QtQuick/Controls/Gxde/",
+            "files": [evidence[path] for path in members],
+            "backing": {**evidence[backing], "elf": backing_elf},
+            "bernese": {**evidence[bernese], "elf": bernese_elf},
+            "bernese_package": bernese_record}
 
 
 def _parse_depends(expression: str) -> list[list[tuple]]:
@@ -525,7 +657,7 @@ def _qml_inventory(output: str, source: Path, import_root: Path, direct: dict) -
             "name": name, "path": str(path), "imports": direct.get(name, []),
             "qmldir_imports": declarations, "files": sorted(files),
             "plugins": [item[1] for item in plugins],
-            "required_for_gxdekit": name in _STYLE_IMPORTS,
+            "required_for_gxtk7": name in _STYLE_IMPORTS,
         })
     missing = required - modules.keys() - _EMBEDDED
     if missing:
@@ -716,6 +848,7 @@ def analyze(stage: Path, qml_source: Path, work: Path) -> dict:
         if identity["architecture"] != native or identity["type"] != "DYN":
             raise DependencyError(f"Qt plugin architecture/type is not native: {path}: {identity}")
         system_plugins[path] = {**_dynamic(Path(path), commands), **identity}
+    gxtk7 = _gxtk7_runtime(packages, qml, system_plugins)
 
     work.mkdir(parents=True, exist_ok=True)
     control_dir = work / "shlibdeps" / "debian"
@@ -746,6 +879,10 @@ def analyze(stage: Path, qml_source: Path, work: Path) -> dict:
         (" | ".join(map(_format_atom, group)), _dependency_reason(group, packages)) for group in groups
     ]
     contributions.extend(packages.alias_dependencies())
+    bernese = gxtk7["bernese_package"]
+    contributions.append((f"{bernese['package']} (>= {bernese['version']})", {
+        "kind": "genuine-bernese-runtime", **gxtk7["bernese"],
+    }))
     for module in qml["modules"]:
         module["files"] = [packages.evidence(Path(file)) for file in module["files"]]
         for owner in sorted({file["owner"] for file in module["files"]}):
@@ -753,7 +890,7 @@ def analyze(stage: Path, qml_source: Path, work: Path) -> dict:
             contributions.append((f"{record['package']} (>= {record['version']})", {
                 "kind": "qml-owner", "module": module["name"], "owner": owner,
                 "files": [file["path"] for file in module["files"] if file["owner"] == owner],
-                "imports": module["imports"], "required_for_gxdekit": module["required_for_gxdekit"],
+                "imports": module["imports"], "required_for_gxtk7": module["required_for_gxtk7"],
             }))
     for plugin in plugins:
         plugin.update(packages.evidence(Path(plugin["path"])))
@@ -781,6 +918,7 @@ def analyze(stage: Path, qml_source: Path, work: Path) -> dict:
         "architecture": native, "depends": depends, "target": target,
         "qt": {"version": version, "minimum": QT_MINIMUM, "tools": tools, "core": core[0]},
         "elf": elf, "qml": qml, "plugins": plugins,
+        "gxtk7": gxtk7,
         "system_plugin_elf": system_plugins,
         "packages": [packages.records[key] for key in sorted(packages.records)],
         "dependency_reasons": reasons,

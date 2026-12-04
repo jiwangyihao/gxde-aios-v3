@@ -15,7 +15,7 @@ import unittest
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from build_deb import DEFAULT_MAINTAINER, validate_identity, write_control
-from dependencies import inspect_elf
+from dependencies import DependencyError, inspect_elf
 from verify import APP, ENTRIES, audit_archive, desktop_entry, inspect_payload, safe_member, verify_package
 
 
@@ -44,11 +44,18 @@ class PackageContract(unittest.TestCase):
         self.temporary.cleanup()
 
     def dependencies(self, qt='6.10.0'):
-        return {'architecture': self.architecture, 'depends': 'libqt6core6t64 (>= ' + qt + ')',
+        return {'architecture': self.architecture, 'depends': 'libqt6core6t64 (>= ' + qt + '), '
+                'qml6-module-qtquick-controls-gxde (>= 0.1.4-4), libgxde-bernese-qt6-0 (>= 1.0.3-gxde6)',
                 'target': {'id': 'fixture', 'version_id': '0'}}
 
-    def package(self, qt='6.10.0'):
-        write_control(self.stage, '0.1.0+localtest1', DEFAULT_MAINTAINER, self.dependencies(qt))
+    def package(self, qt='6.10.0', depends=None):
+        metadata = self.dependencies(qt)
+        if depends is not None:
+            metadata['depends'] = depends
+        control = self.stage / 'DEBIAN'
+        if control.exists():
+            shutil.rmtree(control)
+        write_control(self.stage, '0.1.0+localtest1', DEFAULT_MAINTAINER, metadata)
         package = self.root / 'fixture.deb'
         subprocess.run(['dpkg-deb', '--root-owner-group', '--build', self.stage, package],
                        check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -86,6 +93,22 @@ class PackageContract(unittest.TestCase):
     def test_declared_old_qt_cannot_be_accepted_as_installable(self):
         with self.assertRaisesRegex(ValueError, 'older than 6.10.0'):
             verify_package(self.package('6.8.2'), self.root / 'old-qt-extract')
+
+    def test_missing_genuine_toolkit_runtime_is_rejected_before_extraction(self):
+        for missing in ('qml6-module-qtquick-controls-gxde', 'libgxde-bernese-qt6-0'):
+            expression = ', '.join(part for part in self.dependencies()['depends'].split(', ')
+                                   if not part.startswith(missing + ' '))
+            with self.subTest(missing=missing), self.assertRaisesRegex(DependencyError, missing):
+                verify_package(self.package(depends=expression), self.root / ('missing-' + missing))
+
+    def test_old_or_optional_substitute_toolkit_dependencies_are_rejected(self):
+        expression = self.dependencies()['depends']
+        for changed in (expression.replace('0.1.4-4', '0.1.0'),
+                        expression.replace('1.0.3-gxde6', '1.0.3-gxde1'),
+                        expression.replace('qml6-module-qtquick-controls-gxde (>= 0.1.4-4)',
+                                           'qml6-module-qtquick-controls-gxde (>= 0.1.4-4) | qtquick-controls-gxde')):
+            with self.subTest(depends=changed), self.assertRaises(DependencyError):
+                verify_package(self.package(depends=changed), self.root / 'unaccepted-toolkit')
 
     def test_foreign_architecture_is_not_a_label_change(self):
         other = 'arm64' if self.architecture != 'arm64' else 'amd64'
