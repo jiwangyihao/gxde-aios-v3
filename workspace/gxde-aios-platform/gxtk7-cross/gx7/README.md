@@ -22,6 +22,8 @@ The consumer links to Qt, not GXTK7. Give the application the installed QML impo
 
 For deployment read `share/gxde-gxtk7-cross/layout.json`: paths are relative to the installed prefix. `files` identifies each image/metadata/notice by role and hashes the installed bytes, `links` records library aliases, and `embedded` hashes the actual resource compiler inputs (not the bytes of a signed image). Verify target machine type and binary dependencies separately. Preserve plugin layout, notices and aliases during relocation. Put DLLs in the Windows application's loader path and supply matching Qt libraries, native platform plugins and QML imports; on macOS deploy and sign inside-out after fixing dependency paths. An SDK install is not a packaged application, native installation, or GUI acceptance.
 
+CI can run `ctest --test-dir build-consumer -C Release -L sdk-inspection --output-on-failure` on the build host. This checks all three installed images against the kit target and the SDK manifest before a native CTest run can load the plugin. For an independent target use `tests/inspect-installed.py --qml-root PREFIX/qml --platform macos --arch arm64 --arch x86_64`; repeated `--arch` values specify the **exact** set, not merely an acceptable slice. Mach-O slices must declare macOS rather than iOS, Catalyst or a simulator. Cross builds register only static inspection; on a native runner use the unfiltered CTest command above. Windows runtime tests locate the SDK DLLs from the installed manifest and the Qt DLLs from the selected kit without changing the system path. A static pass is not a native launch.
+
 ## Platform behavior by class
 
 | Class / API | Windows | macOS |
