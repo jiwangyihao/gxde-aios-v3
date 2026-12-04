@@ -2,9 +2,10 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "ChatColors.js" as Colors
-import GxdeKit 1.0 as GX
+import QtQuick.Controls.Gxde 1.0 as GX
+import "ShellMetrics.js" as Metrics
 
-GX.Card {
+SurfaceCard {
     id: root
     required property var request
     required property var session
@@ -60,9 +61,9 @@ GX.Card {
     }
 
     background: Rectangle {
-        radius: GX.Theme.radiusL
-        color: GX.Theme.subtle(root.palette)
-        border.color: root.replyEnabled ? GX.Theme.accent(root.palette) : GX.Theme.line(root.palette)
+        radius: Metrics.radiusL
+        color: GX.GxdePalette.window
+        border.color: root.replyEnabled ? GX.GxdePalette.highlight : GX.GxdePalette.frameBorder
         border.width: root.notificationTarget ? 3 : 1
     }
     Timer {
@@ -73,7 +74,7 @@ GX.Card {
     }
     ColumnLayout {
         anchors.fill: parent
-        spacing: GX.Theme.spaceL
+        spacing: Metrics.spaceL
         GX.Label {
             id: notificationHeading
             objectName: "notifiedApprovalHeading"
@@ -151,9 +152,10 @@ GX.Card {
         }
         Flow {
             Layout.fillWidth: true
-            spacing: GX.Theme.spaceM
+            spacing: Metrics.spaceM
             visible: root.request.kind === "approval"
-            GX.PrimaryButton {
+            GX.Button {
+                highlighted: true
                 objectName: "approvalAllow"
                 text: qsTr("允许这一次")
                 enabled: root.replyEnabled
@@ -174,7 +176,8 @@ GX.Card {
         }
         RowLayout {
             visible: root.request.kind === "question"
-            GX.PrimaryButton {
+            GX.Button {
+                highlighted: true
                 objectName: "submitAnswers"
                 text: root.request.continued ? qsTr("作为新回合发送回答") : qsTr("提交回答")
                 enabled: root.replyEnabled && root.allAnswered
@@ -200,7 +203,7 @@ GX.Card {
             visible: root.error.length > 0
             text: root.error
             textFormat: Text.PlainText
-            color: Colors.errorInk(root.palette)
+            color: Colors.errorInk(GX.GxdePalette)
             wrapMode: Text.Wrap
         }
     }

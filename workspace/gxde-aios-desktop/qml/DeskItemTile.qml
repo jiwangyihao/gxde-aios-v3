@@ -2,9 +2,10 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Gxde.Native 1.0
-import GxdeKit 1.0 as GX
+import QtQuick.Controls.Gxde 1.0 as GX
+import "ShellMetrics.js" as Metrics
 
-GX.Card {
+GX.Frame {
     id: tile
     required property var store
     required property var entry
@@ -42,24 +43,21 @@ GX.Card {
 
     objectName: "deskItem_" + entry.id
     implicitWidth: 320
-    implicitHeight: Math.max(GX.Theme.rowHeight + 2 * GX.Theme.spaceM,
+    implicitHeight: Math.max(Metrics.rowHeight + 2 * Metrics.spaceM,
                              rowContent.implicitHeight + topPadding + bottomPadding)
-    padding: GX.Theme.spaceS
-    cornerRadius: GX.Theme.radiusL
-    fillColor: !enabled ? GX.Theme.subtle(palette)
-        : rowMouse.pressed ? GX.Theme.pressed(palette)
-        : reorder.containsDrag || selected ? GX.Theme.selected(palette)
-        : rowHover.hovered ? GX.Theme.hover(palette) : "transparent"
-    strokeColor: keyboardFocus || reorder.containsDrag ? GX.Theme.accent(palette) : "transparent"
+    padding: Metrics.spaceS
     Accessible.role: Accessible.ListItem
     Accessible.name: entry.name + (entry.pinned ? "，已固定" : "") + (!entry.available ? "，原件不可用" : "")
     Accessible.description: typeName + "。" + storageDescription
         + "。勾选后用上、下方向键浏览，Alt+上、下方向键重排；内容操作菜单可复制、预览或移除。"
     background: Rectangle {
-        radius: tile.cornerRadius
-        color: tile.fillColor
-        border.color: tile.strokeColor
-        border.width: tile.keyboardFocus || reorder.containsDrag ? GX.Theme.focusWidth : 0
+        radius: Metrics.radiusL
+        color: !tile.enabled ? GX.GxdePalette.settingsTile
+            : rowMouse.pressed ? GX.GxdePalette.settingsTilePress
+            : reorder.containsDrag || tile.selected ? GX.GxdePalette.settingsNavSelected
+            : rowHover.hovered ? GX.GxdePalette.settingsTileHover : "transparent"
+        border.color: GX.GxdePalette.highlight
+        border.width: tile.keyboardFocus || reorder.containsDrag ? Metrics.focusWidth : 0
     }
 
     contentItem: Item {
@@ -81,12 +79,15 @@ GX.Card {
         RowLayout {
             id: rowContent
             anchors.fill: parent
-            spacing: GX.Theme.spaceXS
+            spacing: Metrics.spaceXS
             GX.CheckBox {
                 id: check
                 objectName: "deskSelection_" + tile.entry.id
-                Layout.preferredWidth: GX.Theme.compactHeight
-                Layout.preferredHeight: GX.Theme.compactHeight
+                Layout.preferredWidth: Metrics.compactHeight
+                Layout.preferredHeight: Metrics.compactHeight
+                padding: Metrics.spaceXS
+                topPadding: padding
+                hoverEnabled: true
                 checked: tile.selected
                 focusPolicy: Qt.StrongFocus
                 Accessible.name: "选择 " + tile.entry.name
@@ -105,28 +106,33 @@ GX.Card {
                     event.accepted = true
                 }
             }
-            GX.Button {
+            GX.ToolButton {
                 id: preview
                 objectName: "deskPreview_" + tile.entry.id
-                implicitWidth: GX.Theme.controlHeight + GX.Theme.spaceXS
+                implicitWidth: Metrics.controlHeight + Metrics.spaceXS
                 implicitHeight: implicitWidth
                 enabled: tile.canPreview
-                flat: true
-                padding: GX.Theme.spaceXS / 2
+                focusPolicy: Qt.StrongFocus
+                hoverEnabled: true
+                padding: Metrics.spaceXS / 2
                 horizontalPadding: padding
+                leftPadding: horizontalPadding
+                rightPadding: horizontalPadding
+                topPadding: padding
+                bottomPadding: padding
                 Accessible.name: (tile.canPreview ? "预览 " : "暂存内容类型 ") + tile.entry.name
                 Accessible.description: tile.entry.kind === "text" || tile.entry.kind === "link"
                     ? "打开完整原文，可选择复制或编辑文本。" : "查看原始内容，不改变原件。"
                 onClicked: tile.previewRequested()
                 contentItem: Rectangle {
-                    radius: GX.Theme.radiusS
-                    color: GX.Theme.subtle(tile.palette)
+                    radius: Metrics.radiusS
+                    color: GX.GxdePalette.settingsTile
                     clip: true
                     Image {
                         id: thumbnail
                         objectName: "deskThumbnail_" + tile.entry.id
                         anchors.fill: parent
-                        anchors.margins: GX.Theme.spaceXS / 2
+                        anchors.margins: Metrics.spaceXS / 2
                         source: tile.entry.kind === "image" && tile.entry.available ? tile.entry.url : ""
                         sourceSize.width: Math.ceil(width * 2)
                         sourceSize.height: Math.ceil(height * 2)
@@ -136,16 +142,20 @@ GX.Card {
                         Accessible.name: "暂存缩略图 " + tile.entry.name
                         fillMode: Image.PreserveAspectFit
                     }
-                    GX.Icon {
+                    AppGlyph {
                         anchors.centerIn: parent
-                        width: GX.Theme.iconSize + GX.Theme.spaceS
+                        width: Metrics.iconSize + Metrics.spaceS
                         height: width
                         visible: thumbnail.status !== Image.Ready
                         glyph: tile.typeGlyph
-                        color: tile.enabled && tile.entry.available ? GX.Theme.ink(tile.palette) : GX.Theme.muted(tile.palette)
+                        color: tile.enabled && tile.entry.available ? GX.GxdePalette.text : GX.GxdePalette.textDisabled
                     }
                 }
                 GX.ToolTip {
+                    padding: Metrics.spaceM
+                    margins: Metrics.spaceM
+                    y: -implicitHeight - Metrics.spaceS
+                    font.pixelSize: Metrics.smallSize
                     visible: preview.hovered || preview.visualFocus
                     text: preview.Accessible.name
                     delay: 500
@@ -154,16 +164,16 @@ GX.Card {
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                spacing: GX.Theme.spaceXS / 2
+                spacing: Metrics.spaceXS / 2
                 GX.Label {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     text: tile.entry.name
                     textFormat: Text.PlainText
                     elide: Text.ElideMiddle
-                    font.pixelSize: GX.Theme.bodySize
+                    font.pixelSize: Metrics.bodySize
                     font.weight: Font.Medium
-                    color: tile.enabled ? GX.Theme.ink(tile.palette) : GX.Theme.muted(tile.palette)
+                    color: tile.enabled ? GX.GxdePalette.text : GX.GxdePalette.textDisabled
                     Accessible.ignored: true
                 }
                 GX.Label {
@@ -173,22 +183,27 @@ GX.Card {
                     text: tile.subtitle
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
-                    font.pixelSize: GX.Theme.captionSize
-                    color: tile.enabled && !tile.entry.available ? GX.Theme.accent(tile.palette) : GX.Theme.muted(tile.palette)
+                    font.pixelSize: Metrics.captionSize
+                    color: !tile.enabled ? GX.GxdePalette.textDisabled
+                        : !tile.entry.available ? GX.GxdePalette.highlight : GX.GxdePalette.dialogMessage
                     Accessible.ignored: true
                     HoverHandler { id: detailsHover }
                     GX.ToolTip {
+                        padding: Metrics.spaceM
+                        margins: Metrics.spaceM
+                        y: -implicitHeight - Metrics.spaceS
+                        font.pixelSize: Metrics.smallSize
                         visible: detailsHover.hovered
                         text: tile.formatSubtitle(tile.storageDescription)
                         delay: 500
                     }
                 }
             }
-            GX.IconButton {
+            ActionIconButton {
                 id: pin
                 objectName: "deskPin_" + tile.entry.id
-                implicitWidth: GX.Theme.compactHeight
-                implicitHeight: GX.Theme.compactHeight
+                implicitWidth: Metrics.compactHeight
+                implicitHeight: Metrics.compactHeight
                 glyph: "pin"
                 text: (tile.entry.pinned ? "取消固定 " : "固定 ") + tile.entry.name
                 checked: tile.entry.pinned
@@ -196,11 +211,11 @@ GX.Card {
                 enabled: tile.store.portalReady && !tile.store.portalBusy
                 onClicked: tile.store.setPinned(tile.entry.id, !tile.entry.pinned)
             }
-            GX.IconButton {
+            ActionIconButton {
                 id: more
                 objectName: "deskMore_" + tile.entry.id
-                implicitWidth: GX.Theme.compactHeight
-                implicitHeight: GX.Theme.compactHeight
+                implicitWidth: Metrics.compactHeight
+                implicitHeight: Metrics.compactHeight
                 glyph: "more"
                 text: "内容操作 " + tile.entry.name
                 Accessible.name: text
@@ -208,20 +223,20 @@ GX.Card {
                 onClicked: tile.contextRequested(more)
             }
             Rectangle {
-                implicitWidth: GX.Theme.compactHeight
-                implicitHeight: GX.Theme.controlHeight + GX.Theme.spaceXS
-                radius: GX.Theme.radiusM
-                color: !dragSource.enabled ? GX.Theme.subtle(tile.palette)
-                    : dragSource.dragging ? GX.Theme.selected(tile.palette)
-                    : dragHover.hovered ? GX.Theme.hover(tile.palette) : "transparent"
+                implicitWidth: Metrics.compactHeight
+                implicitHeight: Metrics.controlHeight + Metrics.spaceXS
+                radius: Metrics.radiusM
+                color: !dragSource.enabled ? GX.GxdePalette.settingsTile
+                    : dragSource.dragging ? GX.GxdePalette.settingsNavSelected
+                    : dragHover.hovered ? GX.GxdePalette.settingsTileHover : "transparent"
                 border.width: dragSource.dragging ? 1 : 0
-                border.color: GX.Theme.accent(tile.palette)
+                border.color: GX.GxdePalette.highlight
                 HoverHandler { id: dragHover }
-                GX.Icon {
+                AppGlyph {
                     anchors.centerIn: parent
                     glyph: "drag"
-                    color: !dragSource.enabled ? GX.Theme.muted(tile.palette)
-                        : dragSource.dragging ? GX.Theme.accent(tile.palette) : GX.Theme.muted(tile.palette)
+                    color: !dragSource.enabled ? GX.GxdePalette.textDisabled
+                        : dragSource.dragging ? GX.GxdePalette.highlight : GX.GxdePalette.dialogMessage
                 }
                 DeskDragSource {
                     id: dragSource
@@ -235,6 +250,10 @@ GX.Card {
                     onClicked: tile.activated()
                 }
                 GX.ToolTip {
+                    padding: Metrics.spaceM
+                    margins: Metrics.spaceM
+                    y: -implicitHeight - Metrics.spaceS
+                    font.pixelSize: Metrics.smallSize
                     visible: dragHover.hovered && !dragSource.dragging
                     text: dragSource.enabled ? "拖出原始内容，也可拖动排序" : "原件不可用"
                     delay: 500

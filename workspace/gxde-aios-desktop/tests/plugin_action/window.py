@@ -737,7 +737,7 @@ def verify_stale_journal(artifacts, result):
 
 def exercise(args):
     result = {'schemaVersion': 1, 'status': 'failed', 'stage': 'isolation',
-              'scope': 'Real installed Workspace session-pin through the native GxdeKit renderer',
+              'scope': 'Real installed Workspace session-pin through the native desktop renderer',
               'scenario': 'stale' if args.stale else 'acknowledged',
               'claims': {'balanceDependency': False, 'manualReload': args.stale, 'directPanelInvocation': False,
                          'officialOwnerLifecycleOperations': args.stale, 'privateTransportFaults': args.stale,
