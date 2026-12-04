@@ -29,6 +29,8 @@ SCALE = 1.75
 TITLE_PATTERN = '^' + re.escape(TITLE) + r'( [—–] GXDE AIOS 桌面工作台)?$'
 ROOT_CONTROLS = (PLUS, HIDE, EXPAND, COLLAPSE, OPERATIONS, QUICK, '添加', SEARCH, FILTER, CLEAR)
 TOGGLE, ENDPOINT = '切换完成状态：', '/api/gxde-todo/v1/users'
+ROW = re.compile(r'^共享待办：(.*)，(已完成|未完成)$', re.DOTALL)
+IDENTITY = re.compile(r'^ID=(.+); revision=(\d+)$')
 
 
 def save(path, obj):
@@ -89,6 +91,30 @@ def contains(outer, inner):
 
 def desktop_environment():
     return dict(os.environ, LANG='zh_CN.UTF-8', LC_ALL='zh_CN.UTF-8', LOCPATH='/mnt/profile/locale')
+
+
+class _TodoAccessibility(_Accessibility):
+    """Read the same public row descriptions as the authority witness."""
+    def __init__(self):
+        super().__init__()
+        self.names, self.descriptions = {}, {}
+
+    def _call(self, bus, path, interface, method, *args):
+        value = super()._call(bus, path, interface, method, *args)
+        accessible = 'org.a11y.atspi.Accessible'
+        if interface == 'org.freedesktop.DBus.Properties' and method == 'Get' and args == (accessible, 'Name'):
+            self.names[bus, path] = str(value)
+        elif interface == 'org.a11y.atspi.Component' and method == 'GetExtents':
+            name = self.names.get((bus, path), '')
+            if ROW.fullmatch(name):
+                self.descriptions[name, tuple(map(int, value))] = str(super()._call(
+                    bus, path, 'org.freedesktop.DBus.Properties', 'Get', accessible, 'Description'))
+        return value
+
+    def nodes(self, pid, **options):
+        self.names.clear()
+        self.descriptions.clear()
+        return super().nodes(pid, **options)
 
 
 class HostProtocol:
@@ -215,6 +241,24 @@ class Todo:
         return [n.name[len(MANAGE):] for n in sorted(self.nodes(), key=lambda n: n.rect[1])
                 if n.name.startswith(MANAGE) and contains(self.view, self.box(n))]
 
+    def business_rows(self, nodes):
+        rows = []
+        for node in sorted(nodes, key=lambda n: (n.rect[1], n.rect[0])):
+            label = ROW.fullmatch(node.name)
+            if not label or not contains(self.view, self.box(node)):
+                continue
+            description = self.access.descriptions.get((node.name, node.rect), '')
+            identity = IDENTITY.fullmatch(description)
+            _require(identity, 'Visible shared row is missing its actual ID/revision')
+            ident, revision = identity.groups()
+            checks = [n for n in nodes if n.name == TOGGLE + ident]
+            _require(len(checks) == 1, 'Shared row has no unique ID-bound checkbox')
+            rows.append(dict(id=ident, text=label[1], done=label[2] == '已完成', revision=int(revision),
+                checked=bool(checks[0].states & _CHECKED), accessibleName=node.name,
+                accessibleDescription=description, native=self.box(node)))
+        _require(len({row['id'] for row in rows}) == len(rows), 'Duplicate visible business IDs')
+        return rows
+
     def rows(self, expected):
         self.refresh_geometry()
         until('visible rows ' + repr(expected), lambda: self.visible_rows() == expected)
@@ -238,12 +282,18 @@ class Todo:
         _require(len(paths) <= 1, 'Multiple native stores')
         return json.loads(paths[0].read_bytes()) if paths else {}
 
-    def snap(self, name, *, surface=False):
+    def snap(self, name, *, surface=False, offline_state=None):
         from PIL import ImageGrab
         self.refresh_geometry()
         x, y, w, h = self.view
         path = self.out / (name + '.png')
-        ImageGrab.grab(bbox=(x, y, x+w, y+h), xdisplay=os.environ['DISPLAY']).save(path)
+        with ImageGrab.grab(bbox=(x, y, x+w, y+h), xdisplay=os.environ['DISPLAY']).convert('RGB') as client:
+            client.save(path)
+            if name == '01-empty':
+                # Observe this window's rendered pixels, not merely its requested preference.
+                gray = client.convert('L').getextrema()
+                colors = client.getcolors(client.width * client.height)
+                count, rgb = max(colors, key=lambda item: item[0])
         nodes = self.nodes()
         controls = []
         for n in nodes:
@@ -252,17 +302,38 @@ class Todo:
                 controls.append(dict(name=n.name, accessible=n.rect, native=rect,
                     logical=[round((rect[0]-x)/SCALE, 3), round((rect[1]-y)/SCALE, 3),
                              round(rect[2]/SCALE, 3), round(rect[3]/SCALE, 3)],
-                    enabled=n.enabled, checked=bool(n.states & _CHECKED), focused=bool(n.states & FOCUSED),
+                    text=n.text, enabled=n.enabled, checked=bool(n.states & _CHECKED), focused=bool(n.states & FOCUSED),
                     insideClient=contains(self.view, rect)))
-        state = self.observation()
+        business_rows = self.business_rows(nodes)
+        state = self.observation() if offline_state is None else None
         stage = dict(screenshot=path.name, sha256=sha(path), native=self.view,
             logicalSize=[round(w/SCALE, 3), round(h/SCALE, 3)], accessible=self.ui_window,
             accessibilityToNative=[self.sx, self.sy], workAreaNative=work_area(), controls=controls,
-            visibleRows=self.visible_rows(), focus=[n.name for n in nodes if n.states & FOCUSED],
+            visibleRows=self.visible_rows(), businessRows=business_rows,
+            focus=[n.name for n in nodes if n.states & FOCUSED],
             messages=[n.name for n in nodes if n.name in (EMPTY, MISS, NO_STATE)],
-            clearVisible=any(n.name == CLEAR for n in nodes), stored=state['snapshot']['items'],
-            hostSnapshot=state['snapshot'], nativePostCount=state['postCount'])
+            clearVisible=any(n.name == CLEAR for n in nodes), authorityAvailable=state is not None)
         self.report['stages'][name] = stage
+        if state is not None:
+            stage.update(stored=state['snapshot']['items'], hostSnapshot=state['snapshot'],
+                         nativePostCount=state['postCount'], hostDiskSha256=state['disk']['sha256'])
+        else:
+            _require(self.host.process.poll() == 0, 'Offline capture requires an observed normal host exit')
+            stage.update(lastConfirmedHostSnapshot=offline_state['snapshot'],
+                         nativePostCountAtShutdown=offline_state['postCount'])
+        if name in ('01-empty', '02-populated', '03-confirmed', 'completed', 'more-menu', 'edit-dialog'):
+            edges = _run('xprop', '-id', self.xid, '_NET_FRAME_EXTENTS')
+            parts = re.search(r'=\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d+)$', edges)
+            _require(parts, 'Missing actual WM frame extents')
+            extents = list(map(int, parts.groups()))
+            _require(extents == [0, 0, 0, 0], 'Shipping Todo must have no external WM frame')
+            # The public window is frameless: the client crop is the whole actual window.
+            stage.update(frameExtents=extents, outerRect=[x, y, x+w, y+h],
+                         windowScreenshot=path.name, windowSha256=stage['sha256'])
+        if name == '01-empty':
+            stage.update(dominantRgb=rgb, dominantPixelCount=count, grayscaleRange=gray)
+            _require(max(rgb) < 110 if self.scheme == 'dark' else min(rgb) > 150,
+                     'Rendered window does not match the requested application scheme: ' + str(rgb))
         save(self.out/'result.json', self.report)
         if surface:
             stage['surface'] = measure_surface(self.process.pid, self.xid, self.scheme, self.composited, self.out, name)
@@ -275,8 +346,11 @@ class Todo:
         self.find(SEARCH, focused=True)
         self.report.setdefault('clearTabCounts', []).append(count)
 
-    def select_completed(self):
+    def select_completed(self, capture=False):
         self.click(FILTER)
+        if capture:
+            self.find('已完成')
+            self.snap('state-menu')
         self.key('End'); self.key('Return')
 
     def added(self, title, before):
@@ -448,7 +522,7 @@ class Todo:
             finalLogicalSize=stage['logicalSize'], containedInWorkArea=contains(area, self.view))
         self.focus_by_tab(PLUS); self.focus_by_tab(HIDE)
 
-    def run(self):
+    def ready_empty(self):
         self.find(EMPTY); self.rows([])
         for name in (PLUS, HIDE, EXPAND, OPERATIONS, QUICK, '添加', '待办'):
             self.find(name)
@@ -462,6 +536,93 @@ class Todo:
         ratio = self.view[2]/logical
         _require(abs(ratio-SCALE) < .02, f'Qt client has physical/logical ratio {ratio}, not {SCALE}')
         self.report.update(logicalClientWidth=logical, deviceRatio=ratio, logicalScaleSource='explicit QT_SCREEN_SCALE_FACTORS')
+        self.find('共享所有者：' + empty['hostSnapshot']['owner']['hostId'])
+        return empty
+
+    def run_smoke(self):
+        self.ready_empty()
+        before = self.observation()
+        _require(before['postCount'] == 0 and not before['snapshot']['items'], 'Smoke must start with a virgin owner')
+        self.key('ctrl+n'); self.find(QUICK, focused=True); self.type(SHORT)
+        _require(self.find(QUICK, focused=True).text == SHORT and self.find('添加').enabled,
+                 'Ready inline draft lost its text or writable authority')
+        draft = self.snap('02-input-only')
+        _require(draft['hostSnapshot'] == before['snapshot'] and draft['nativePostCount'] == 0
+                 and draft['hostDiskSha256'] == before['disk']['sha256'] and not draft['businessRows'],
+                 'Typing a draft wrote a Todo or displayed an optimistic row')
+        self.report['inputOnly'] = dict(text=SHORT, nativePostCount=0, screenshot=draft['screenshot'])
+        self.key('Return')
+        until('single host-confirmed inline input clear', lambda: self.find(QUICK).text == '')
+        row = self.added(SHORT, before)
+        self.rows([SHORT]); self.find('1 项')
+        accepted = self.snap('03-confirmed')
+        fields = ('id', 'text', 'done', 'revision')
+        expected = [{key: row[key] for key in fields}]
+        _require([{key: item[key] for key in fields} for item in accepted['businessRows']] == expected
+                 and all(item['checked'] == item['done'] for item in accepted['businessRows'])
+                 and accepted['nativePostCount'] == 1,
+                 'Visible ID/text/done/revision or POST count differs from the one confirmed host row')
+        self.report['singleConfirmation'] = dict(keys=['Ctrl+N', 'Return'], rows=expected,
+            nativePostCount=accepted['nativePostCount'], screenshot=accepted['screenshot'])
+
+        offline_text = SHORT + ' - offline draft'
+        self.key('ctrl+n'); self.find(QUICK, focused=True); self.type(offline_text)
+        state = self.observation()
+        _require(self.find(QUICK, focused=True).text == offline_text
+                 and state['snapshot'] == accepted['hostSnapshot'] and state['postCount'] == 1
+                 and state['disk']['sha256'] == accepted['hostDiskSha256'], 'Second unconfirmed draft changed authority')
+        _require(self.host.ask(dict(op='quit'), 15).get('bye') and self.host.process.wait(timeout=10) == 0,
+                 'Offline witness requires the real host to drain and exit normally')
+        self.report['hostExit'] = self.host.process.returncode
+        ledger = self.out/'host-1.jsonl'
+        records = [json.loads(entry) for entry in ledger.read_text(encoding='utf-8').splitlines()]
+        final = next(entry for entry in reversed(records) if entry['kind'] == 'final-observation')
+        exited = next(entry for entry in reversed(records) if entry['kind'] == 'process-exit')
+        _require(final['snapshot'] == state['snapshot'] and final['disk'] == state['disk']
+                 and final['writes'] == state['writes'] and final['postCount'] == 1
+                 and exited['code'] == 0 and exited['shutdownComplete'] and exited['quitRequested']
+                 and exited['postCount'] == 1, 'Host shutdown changed the single-write ledger')
+        ledger_sha = sha(ledger)
+        until('offline authority disables add', lambda: not self.find('添加').enabled)
+        def unavailable_status():
+            return next((value for node in self.nodes() for value in (node.name, node.text)
+                if value and re.search(r'未连接|未就绪|不可用|不能写入|无法|失败|拒绝|离线|refused|unavailable|disconnected|closed|failed',
+                                       value, re.I)), None)
+        status = until('visible unavailable authority status', unavailable_status)
+        _require(self.find(QUICK, focused=True).text == offline_text, 'Host loss discarded or moved the existing draft')
+        self.type(' - kept')
+        offline_text += ' - kept'
+        self.key('Return')
+        time.sleep(.2)  # Observe the queued physical key after the unavailable handler runs.
+        _require(self.find(QUICK, focused=True).text == offline_text and not self.find('添加').enabled,
+                 'Rejected offline Return cleared the draft or re-enabled writes')
+        path = Path(state['disk']['path'])
+        _require(path == Path(os.environ['DSH_HOME'])/'gxde/todo/state.json', 'Wrong private authoritative database')
+        data = path.read_bytes()
+        durable = json.loads(data)
+        _require(hashlib.sha256(data).hexdigest() == state['disk']['sha256']
+                 and durable['users'] == state['snapshot']['items']
+                 and all(durable[key] == [] for key in ('agents', 'links', 'imports'))
+                 and sha(ledger) == ledger_sha and not self.disk().get('todos'),
+                 'Offline input changed durable owner rows, the stopped ledger, or a local business store')
+        offline = self.snap('04-offline-rejected', offline_state=state)
+        visible = [{key: item[key] for key in fields} for item in offline['businessRows']]
+        # Authentication loss may hide the old snapshot; any remaining row must still be confirmed.
+        _require(window(self.process.pid) == self.xid and all(item in expected for item in visible)
+                 and all(item['checked'] == item['done'] for item in offline['businessRows']),
+                 'Offline attempt replaced the window or showed an unconfirmed business row')
+        self.report['offlineRejection'] = dict(pid=self.process.pid, xid=self.xid, hostExit=0,
+            draftBeforeShutdown=SHORT + ' - offline draft', draftAfterReturn=offline_text,
+            submitEnabled=False, status=status, rows=visible, lastConfirmedRows=expected, nativePostCountAtShutdown=1,
+            hostDiskSha256=state['disk']['sha256'], hostLedgerSha256=ledger_sha,
+            screenshot=offline['screenshot'], observation='host exited before Return; durable bytes and final POST ledger unchanged')
+        # Abandon the proved draft explicitly, rather than discarding it implicitly on close.
+        self.key('ctrl+a'); self.key('BackSpace')
+        until('explicitly abandoned offline draft', lambda: self.find(QUICK).text == '')
+
+    def run(self):
+        empty = self.ready_empty()
+        width, height = empty['logicalSize']
         self.add_while_opening_dialog(SHORT, LONG)
         order = [LONG, SHORT]
         self.rows(order); self.find('2 项')
@@ -476,7 +637,7 @@ class Todo:
         prior = self.observation()
         self.click(EXPAND); self.find(SEARCH, focused=True)
         _require(self.find(COLLAPSE).states & _CHECKED, 'Filter toggle is not checkable/expanded')
-        self.select_completed(); self.find(NO_STATE); self.rows([])
+        self.select_completed(capture=True); self.find(NO_STATE); self.rows([])
         self.snap('03-state-only-zero')
         self.clear_by_keyboard(); self.rows(order)
         state = self.observation()
@@ -488,11 +649,14 @@ class Todo:
         baseline = self.observation()
         _require([(i['text'], i['done']) for i in baseline['snapshot']['items']] == [(LONG, True), (SHORT, False)],
                  'Completion changed the wrong row')
+        self.snap('completed')
         more = self.click(MANAGE + LONG)
         _require(checkbox[0]+checkbox[2] <= more[0], 'Row actions overlap')
+        self.find('编辑'); self.snap('more-menu')
         self.click('编辑')
         editor = self.find('编辑待办内容', focused=True)
         _require(editor.text == LONG, 'Long row action opened a different or truncated item')
+        self.snap('edit-dialog')
         draft = LONG + '-cancelled-edit'
         self.key('ctrl+a'); self.type(draft)
         # A wrapped TextArea scrolls its origin above the viewport as the user types.
@@ -567,11 +731,13 @@ class Todo:
         _require(code == 0, f'Standard final-window close failed: {code}')
 
 
-def worker(app, out, scheme='light', limited=False, compositor=None):
+def worker(app, out, scheme='light', limited=False, compositor=None, p1_smoke=False):
     setup = f'{scheme}-{"composited" if compositor else "opaque"}-{"limited" if limited else "normal"}'
     report = dict(passed=False, stages={}, appSha256=sha(app), setup=setup, scheme=scheme, limited=limited,
+        case='p1-smoke' if p1_smoke else 'compact-search',
         scope='compact shipping --todo; authenticated native user Todo authority; no local business store',
-        cleanupScope='hide/reentry before standard nonresident close; signals only after failure')
+        cleanupScope=('same-window offline rejection, explicit draft abandonment, standard nonresident close' if p1_smoke
+                      else 'hide/reentry before standard nonresident close; signals only after failure'))
     try:
         _require(all(os.readlink('/proc/self/ns/'+k) != os.environ['SEARCH_OUTER_'+k] for k in ('net', 'mnt', 'pid')),
                  'Missing private namespaces')
@@ -607,23 +773,29 @@ def worker(app, out, scheme='light', limited=False, compositor=None):
             _require(not settings.exists(), 'Theme settings are not a fresh disposable profile')
             settings.write_text('[ChatAppearance]\nscheme=' + scheme + '\n', encoding='utf-8')
             report['themeSetting'] = dict(file=str(settings), key='ChatAppearance/scheme', value=scheme, beforeSha256=sha(settings))
-            access = _Accessibility(); stack.callback(access.close)
+            access = _TodoAccessibility(); stack.callback(access.close)
             with (out/'desktop.log').open('wb') as log:
                 proc = sp.Popen([str(app), '--todo'], env=dict(desktop_environment(), GXDE_DSH_LAUNCH_URL=ready['url']), stdout=log, stderr=log)
                 try:
                     _require(Path('/proc', str(proc.pid), 'exe').resolve() == app, 'Wrong desktop executable')
                     journey = Todo(proc, access, out, report, host, scheme=scheme, composited=bool(compositor), limited=limited)
-                    journey.run()
+                    if p1_smoke:
+                        journey.run_smoke()
+                    else:
+                        journey.run()
                     saved = configparser.ConfigParser(); saved.read(settings, encoding='utf-8')
                     _require(saved.get('ChatAppearance', 'scheme') == scheme, 'The selected application theme changed')
                     report['themeSetting']['afterSha256'] = sha(settings)
                     journey.close_standard()
+                    _require(not journey.disk().get('todos'), 'Closing Todo persisted a local business list')
                 finally:
                     if proc.poll() is None:
                         report['failureCleanup'] = 'SIGTERM, then SIGKILL only if needed; not a successful close observation'
                         stop(proc)
                     report['desktopCleanupExit'] = proc.returncode
-            _require(host.ask(dict(op='quit'), 15).get('bye') and host.process.wait(timeout=10) == 0, 'Native host shutdown failed')
+            if not p1_smoke:
+                _require(host.ask(dict(op='quit'), 15).get('bye') and host.process.wait(timeout=10) == 0, 'Native host shutdown failed')
+                report['hostExit'] = host.process.returncode
             report['passed'] = True
     except Exception as exc:
         report['failure'] = f'{type(exc).__name__}: {exc}'
@@ -642,10 +814,12 @@ def main():
     parser.add_argument('--scheme', choices=('light', 'dark'), default='light')
     parser.add_argument('--limited', action='store_true', help='Use a constrained 1280x490 native-pixel work area')
     parser.add_argument('--compositor', type=Path, help='Verified xcompmgr executable; omitted means verified opaque fallback')
+    parser.add_argument('--p1-smoke', action='store_true',
+                        help='Short ready-empty theme/frame proof, keyboard draft/one POST, same-window offline rejection')
     parser.add_argument('--worker', action='store_true', help=argparse.SUPPRESS)
     a = parser.parse_args(); os.umask(0o077)
     if a.worker:
-        worker(a.app, a.artifacts, a.scheme, a.limited, a.compositor)
+        worker(a.app, a.artifacts, a.scheme, a.limited, a.compositor, a.p1_smoke)
         return 0
     app = a.app.resolve(strict=True)
     build = (a.build_root or app.parent.parent).resolve(strict=True)
@@ -660,6 +834,8 @@ def main():
     compositor = a.compositor.resolve(strict=True) if a.compositor else None
     a.artifacts.mkdir(parents=True, exist_ok=True)
     setup = f'{a.scheme}-{"composited" if compositor else "opaque"}-{"limited" if a.limited else "normal"}'
+    if a.p1_smoke:
+        setup = 'p1-smoke-' + setup
     out = Path(tempfile.mkdtemp(prefix='run-' + setup + '-', dir=a.artifacts.resolve()))
     print(out, flush=True)
     argv = ['bwrap', '--die-with-parent', '--new-session', '--unshare-all', '--clearenv', '--ro-bind', '/usr', '/usr',
@@ -691,6 +867,8 @@ def main():
         'xvfb-run', '-a', '-e', '/mnt/evidence/search/xvfb.log', '-s', '-screen 0 ' + screen + ' -dpi 168 -nolisten tcp -noreset',
         'dbus-run-session', '--', '/usr/bin/python3', '-B', str(Path(__file__).resolve()),
         '--worker', '--app', str(app), '--artifacts', '/mnt/evidence/search', '--scheme', a.scheme]
+    if a.p1_smoke:
+        argv.append('--p1-smoke')
     if a.limited:
         argv.append('--limited')
     if compositor:
@@ -704,10 +882,16 @@ def main():
     print('search witness', setup, 'exit:', code, flush=True)
     if (out/'result.json').is_file():
         report = json.loads((out/'result.json').read_bytes())
-        for name in ('01-empty', '02-populated', '08-completed-cleared', '10-height-cap'):
+        for name in ('01-empty', '02-input-only', '03-confirmed', '04-offline-rejected',
+                     '02-populated', '08-completed-cleared', '10-height-cap'):
             stage = report.get('stages', {}).get(name)
             if stage:
                 print(name, 'native:', stage['native'], 'logical:', stage['logicalSize'], 'screenshot:', out/stage['screenshot'], flush=True)
+        if a.p1_smoke:
+            print('single confirmation:', json.dumps(report.get('singleConfirmation'), ensure_ascii=False), flush=True)
+            print('offline rejection:', json.dumps(report.get('offlineRejection'), ensure_ascii=False), flush=True)
+        print('desktop exit:', report.get('desktopCleanupExit'), 'host exit:', report.get('hostExit'),
+              'passed:', report.get('passed'), flush=True)
     return code
 
 
