@@ -381,14 +381,16 @@ void TodoPreferenceTest::unknownLegacyStagingRowsArePreserved()
     const QString path = directory.filePath(QStringLiteral("desk.json"));
     auto initial = legacyState();
     initial.insert(QStringLiteral("items"), QJsonArray{QJsonObject{{"id", "old-row"}, {"unknown-field", 17}}});
+    initial.insert(QStringLiteral("todoGeometry"), QStringLiteral("legacy placement not understood by Qt"));
     QVERIFY(writeFile(path, QJsonDocument(initial).toJson()));
     DeskStore store(directory.path());
     QVERIFY(store.items().isEmpty()); // Not a service snapshot.
     QCOMPARE(store.importTodoOnTop(false), PreferenceOutcome::Applied);
-    const auto saved = QJsonDocument::fromJson(readFile(path)).object();
-    QCOMPARE(saved.value("items"), initial.value("items"));
-    QCOMPARE(saved.value("todos"), initial.value("todos"));
-    QCOMPARE(saved.value("todoOnTop"), QJsonValue(false));
+    initial.insert(QStringLiteral("todoOnTop"), false);
+    QCOMPARE(QJsonDocument::fromJson(readFile(path)).object(), initial);
+    store.setTodoOnTop(true);
+    initial.insert(QStringLiteral("todoOnTop"), true);
+    QCOMPARE(QJsonDocument::fromJson(readFile(path)).object(), initial);
 }
 
 void TodoPreferenceTest::badPreferenceDoesNotBlockOrdinarySaves()

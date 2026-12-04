@@ -142,10 +142,8 @@ private:
     void load();
     bool fail(const QString &message);
     void clearError();
-    bool saveState(bool onTop, const QVariantMap &geometry);
-    // A null replacement checks the loaded revision without rewriting desk.json.
-    bool commitCurrentManifest(const QJsonObject *replacement);
-    PreferenceOutcome todoOnTopImportStatus(bool proposed, QJsonObject *state = nullptr) const;
+    bool saveWindowPreferences(bool onTop, const QVariantMap *geometry = nullptr);
+    PreferenceOutcome todoOnTopImportStatus(bool proposed) const;
     bool normalize(const QVariantMap &attachment, Entry &entry);
     bool stageAttachments(const QVariantList &attachments, const QString &requiredAction,
                           QWindow *window = nullptr, const QString &requestToken = QString());
@@ -173,7 +171,6 @@ private:
 
     QString m_directory;
     QPointer<PortalStagingClient> m_portal;
-    QJsonObject m_legacyState; // Opaque legacy business data, never used in either live list.
     QTemporaryDir m_views; // Verified, disposable delivery views, not a staging database.
     QByteArray m_referenceKey;
     QStringList m_originalQueue;
