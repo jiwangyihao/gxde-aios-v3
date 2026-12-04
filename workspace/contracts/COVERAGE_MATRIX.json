@@ -20,7 +20,7 @@
     "principle": "桌面做产品，DSH 做内核，不复刻 Gemini CLI",
     "status_basis": "commit_scoped_accepted_evidence; historical_test_evidence_separate"
   },
-  "as_of_utc": "2026-12-04T13:20:10Z",
+  "as_of_utc": "2026-12-04T13:36:43Z",
   "contract_version": 1,
   "coverage": {
     "by_module": {
@@ -57,7 +57,7 @@
     "fraction": "65/145",
     "tested_passed": 65
   },
-  "evidence_as_of_utc": "2026-12-04T13:20:10Z",
+  "evidence_as_of_utc": "2026-12-04T13:36:43Z",
   "features": [
     {
       "architecture": {
@@ -4858,8 +4858,8 @@
       "name": "GXTK7 主题背景与半透明侧栏",
       "progress": {
         "acceptance": "明暗切换/不可透明回退",
-        "as_of_utc": "2026-12-04T08:48:50Z",
-        "boundary": "旧整行通过不能继承：存在已退役绑定或已知候选回归。仅签 07 原行的 Chat 明暗切换及可读不透明回退（Linux xcb、软件绘制）；没有正向物理 GPU/合成器模糊、Wayland/macOS/Windows 或全桌面主题验收。旧版本 f054-visible-system-follow 的原始 exit 1 保留为历史，非新版本实测。 最新证据：未在原机或旧 Chameleon 复验，不关闭 F054 原机差距。",
+        "as_of_utc": "2026-12-04T13:36:43Z",
+        "boundary": "旧整行通过不能继承：存在已退役绑定或已知候选回归。仅签 07 原行的 Chat 明暗切换及可读不透明回退（Linux xcb、软件绘制）；没有正向物理 GPU/合成器模糊、Wayland/macOS/Windows 或全桌面主题验收。旧版本 f054-visible-system-follow 的原始 exit 1 保留为历史，非新版本实测。 最新证据：本机不支持逐窗标题栏配色。此签件只覆盖旧版客户区切换及系统框回退，未测模糊强度、动态切换系统主题、正版 GXTK7 CSD 或整项 F054。",
         "closed": false,
         "device": false,
         "evidence": [
@@ -4937,6 +4937,20 @@
           {
             "acceptance_scope": "subcase",
             "ancestor_of_product_head": true,
+            "boundary": "本机不支持逐窗标题栏配色。此签件只覆盖旧版客户区切换及系统框回退，未测模糊强度、动态切换系统主题、正版 GXTK7 CSD 或整项 F054。",
+            "commit": "9cc6a1bbb724191f61f4a6ad367418df08e4140c",
+            "evidence_digest": "196cb9bb622eda150c3effee3583bf967f00fe0c095c317e79eeb0aa515ddb21",
+            "evidence_recorded_at_utc": "2026-12-04T13:36:43.606Z",
+            "id": "F054-round-four-system-frame",
+            "kind": "device-subcase",
+            "locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/9cc6a1bbb724191f61f4a6ad367418df08e4140c",
+            "recorded_at_utc": "2026-12-04T13:36:43.606Z",
+            "summary": "旧版 9cc6a1b 在 GXDE/KWin X11 的浅色、深色、跟随系统三态实测：侧栏与正文变暗，在当前系统浅色条件下恢复。三种状态的原生标题栏白色区域字节相同。",
+            "timestamp_basis": "W9 同机七图清单生成时间；W2 独立复核三态共十二处像素区域。"
+          },
+          {
+            "acceptance_scope": "subcase",
+            "ancestor_of_product_head": true,
             "boundary": "上述均未签完整功能行，因此 device 计数不增加。",
             "commit": "97d1fad8ff2a4ffbecd4ecc88e7d990254044b8c",
             "id": "device-subcases-F054",
@@ -4945,7 +4959,7 @@
             "summary": "原机记录仅签明确操作：F050 回车新增两项；F001/F055 冷启中文标题；F054 旧版本材质开关和隐藏后唤起；N05 列表布局与两页文案。首图入栈伴随006出屏；005仍开放。Windows/macOS 构建不计 GUI。"
           }
         ],
-        "evidence_as_of_utc": "2026-12-04T05:39:49Z",
+        "evidence_as_of_utc": "2026-12-04T13:36:43Z",
         "isolated": false,
         "lost_bindings": [],
         "merged": true,
@@ -12973,7 +12987,7 @@
     }
   ],
   "progress": {
-    "as_of_utc": "2026-12-04T13:20:10Z",
+    "as_of_utc": "2026-12-04T13:36:43Z",
     "by_disposition": {
       "cancelled": {
         "closed": 0,
@@ -13008,7 +13022,7 @@
         "total": 36
       }
     },
-    "evidence_as_of_utc": "2026-12-04T13:20:10Z",
+    "evidence_as_of_utc": "2026-12-04T13:36:43Z",
     "historical_anchor": "97d1fad8ff2a4ffbecd4ecc88e7d990254044b8c",
     "historical_checks": [
       {

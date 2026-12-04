@@ -2,12 +2,12 @@
 
 **状态：桌面产品持续收口，原机整体验收与正式发行未完成；144 个有效条目中，79 项尚待收口。**
 
-统计更新（北京时间）**2026-12-04 21:20:10（UTC+08:00）** · 本页统计的代码 **`5c8318b`** · 实时公开主线 [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
+统计更新（北京时间）**2026-12-04 21:36:43（UTC+08:00）** · 本页统计的代码 **`5c8318b`** · 实时公开主线 [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
 
 **桌面做产品，DSH 做内核，不复刻 Gemini CLI。** [运行与安装](#官方-dsh-发行入口) · [源码导航](#文件导航) · [逐项台账](workspace/contracts/COVERAGE_MATRIX.json) · [公开实拍/缺陷](docs/real-device-qa/PROGRESS.md)。静态代码号绑定本页统计，实时徽章跟随公开 `main`（可能缓存一分钟）。
 
-> **新主线｜GXTK7 跨平台完整移植 & UI 人话重构：立项／已派，尚未完成，不签产品完成。**
-> `99f6463` 仅是旧换装；`9cc6a1b` 的本地 Basic GxdeKit + 系统栏不是正版 GXTK7。目标：Linux 真接 [GXDE-OS/GXTK7 `c69c9a0`](https://github.com/GXDE-OS/GXTK7/commit/c69c9a0) 和 [GXDE-OS/gxde-bernese `dd60c11`](https://github.com/GXDE-OS/gxde-bernese/commit/dd60c11)，采用 GXMainWindow 圆角 CSD；Win/mac 完整移植控件、窗体、阴影和模糊。Chat/设置/对话窗、无系统框 Portal/Todo 与三端对照均待验；`qml`、`src`、`translations` 全量改写审计腔。后续按实证更新。
+> **新主线｜GXTK7 跨平台完整移植 & UI 人话重构：七席开发中，正版控件与新窗体尚未合入。**
+> `99f6463` 仅是旧换装；`9cc6a1b` 的本地 Basic GxdeKit + 系统栏不是正版 GXTK7。Linux 接入 [GXDE-OS/GXTK7 `c69c9a0`](https://github.com/GXDE-OS/GXTK7/tree/c69c9a0e4ac39a3521f990e241ef0cd4adf71623) 和 [GXDE-OS/gxde-bernese `dd60c11`](https://github.com/GXDE-OS/gxde-bernese/tree/dd60c1188281a88333e26158e75cb26ce12d376a)，目标是 GXMainWindow 的圆角客户端标题栏（CSD）；Win/mac 完整移植控件、窗体、阴影和模糊。Chat/设置/对话窗、无系统框 Portal/Todo 与三端对照均待验；`qml`、`src`、`translations` 全量改写审计腔。后续按实证更新。
 ## 总体进度
 | 最终归属 | 条目总数 | 代码已合入 | 隔离整行通过 | 真机整行通过 | 剩余待收口 |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -20,7 +20,7 @@
 
 ## 六个工作面
 
-1. **旧换装三窗（2026-12-04 原机，非完整 GXTK7 移植）：** Chat：更正的 f7 + QtCore ↔ `9cc6a1b` 整窗已私有限签、尚未公开；“恢复连接后手动发送”无同屏矛盾，真实重连未测。Portal：原版有图，新版待同状态，同轮图对及首图入栈后的 006 仍待验。Todo：本轮原版自然尺寸两项已有单边整窗，当前新版待服务，同场景未签。005、F054/深色窗饰和完整 6A 仍开放。
+1. **风格换装与原版对照（1/3）：** `99f6463` 已合入旧换装。Chat：原版 f7 与 `9cc6a1b` 的未连接整窗已同机核对；Portal：有原版图，缺新版同状态图；Todo：原版两项列表已拍，新版待真实服务。旧版 F054 实测客户区可切换明暗，白色系统标题栏三态未变。正版 CSD、模糊强度、005/006 和整套 6A 仍待验。
 2. **桌面交互：** 原生菜单/页签、附件预览、托盘/窗口恢复、图表与面板回执已合入。本轮另合入历史阅读位置、通知生命周期、下载取消保原件、编辑冲突保稿、窄表逐行可读。原机菜单、热插拔及关闭/重开仍缺复验。`140db40` 合并态 Todo 隔离旅程 **35/35**（11 POST：9 接受、2 业务拒绝），不晋升 F050 整行或原机通过。
 3. **五批清理（已合入及残余）：**
    - [模型/账务：删重复路由、目录和账本；保留官方 DSH 与轻量余额，未配置不算零 · `126717f`](https://github.com/jiwangyihao/gxde-aios-v3/commit/126717f300869da9e2b1995569cadc1eb0a8c44e)。
