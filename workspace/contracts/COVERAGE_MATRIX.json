@@ -1,12 +1,12 @@
 {
-  "as_of_utc": "2026-12-03T23:57:50Z",
+  "as_of_utc": "2026-12-04T01:34:34Z",
   "contract_version": 1,
   "coverage": {
     "by_module": {
       "workspace/gxde-aios-desktop": {
-        "not_yet_passed": 7,
+        "not_yet_passed": 6,
         "partial": 6,
-        "passed": 44,
+        "passed": 45,
         "total": 57
       },
       "workspace/gxde-aios-platform": {
@@ -24,13 +24,13 @@
     },
     "by_status": {
       "partial-evidence": 20,
-      "passed": 93,
-      "planned-unverified": 8,
+      "passed": 94,
+      "planned-unverified": 7,
       "unverified": 24
     },
     "denominator": 145,
-    "fraction": "93/145",
-    "tested_passed": 93
+    "fraction": "94/145",
+    "tested_passed": 94
   },
   "features": [
     {
@@ -1079,7 +1079,7 @@
       "name": "音频时长码率信息",
       "responsible_repo": "workspace/gxde-aios-desktop",
       "source_row": 200,
-      "status": "planned-unverified"
+      "status": "passed"
     },
     {
       "id": "F132",
