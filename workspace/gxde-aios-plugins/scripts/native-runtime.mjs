@@ -3,6 +3,8 @@ import { createRequire } from 'node:module';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 const darwinCPUs = { x64: 0x01000007, arm64: 0x0100000c };
+// LC_VERSION_MIN_MACOSX, IPHONEOS, TVOS and WATCHOS map to their LC_BUILD_VERSION platforms.
+const legacyMachOPlatforms = { 0x24: 1, 0x25: 2, 0x2f: 3, 0x30: 4 };
 const inside = (root, path) => {
   const value = relative(root, path);
   return value !== '..' && !value.startsWith('..' + sep) && !isAbsolute(value);
@@ -35,6 +37,8 @@ export function requireMachO(path, arch, executable = false) {
   try {
     const cpu = darwinCPUs[arch];
     if (!cpu) throw new Error(`unsupported architecture ${arch}`);
+    // CPU_SUBTYPE_*_ALL: x86_64 is 3 (optionally LIB64), arm64 is 0, without pointer-auth ABI bits.
+    const baseline = subtype => arch === 'x64' ? (subtype & 0x7fffffff) === 3 : subtype === 0;
     fd = openSync(path, 'r');
     const status = fstatSync(fd);
     if (!status.isFile()) throw new Error('not a regular file');
@@ -55,17 +59,33 @@ export function requireMachO(path, arch, executable = false) {
         throw new Error(`Mach-O file type ${fileType} is not ${executable ? 'an executable' : 'a dylib or bundle'}`);
       }
       if (!commands || commandBytes < commands * 8 || commandBytes > size - 32) throw new Error('invalid Mach-O load-command bounds');
-      let position = offset + 32;
+      let position = offset + 32, platform;
       const end = position + commandBytes;
       for (let index = 0; index < commands; index++) {
         if (position > end - 8) throw new Error('truncated Mach-O load command');
         read(position, 8);
-        const length = uint(4);
+        const command = uint(0), length = uint(4);
         if (length < 8 || length % 8 || length > end - position) throw new Error('invalid Mach-O load-command size');
+        let declaredPlatform;
+        if (command === 0x32) { // LC_BUILD_VERSION
+          if (length < 24) throw new Error('invalid LC_BUILD_VERSION size');
+          read(position, 24);
+          if (length !== 24 + uint(20) * 8) throw new Error('invalid LC_BUILD_VERSION tool count');
+          declaredPlatform = uint(8);
+        } else if (legacyMachOPlatforms[command] !== undefined) {
+          if (length !== 16) throw new Error('invalid LC_VERSION_MIN size');
+          declaredPlatform = legacyMachOPlatforms[command];
+        }
+        if (declaredPlatform !== undefined) {
+          if (platform !== undefined && platform !== declaredPlatform) {
+            throw new Error(`conflicting Mach-O platforms ${platform} and ${declaredPlatform} in slice at offset ${offset}`);
+          }
+          platform = declaredPlatform;
+        }
         position += length;
       }
       if (position !== end) throw new Error('inconsistent Mach-O load-command count');
-      return { cpu: sliceCPU, subtype, fileType, sliceOffset: offset };
+      return { cpu: sliceCPU, subtype, fileType, platform, sliceOffset: offset };
     }
     read(0, 8);
     const magic = bytes.readUInt32BE(0);
@@ -81,6 +101,7 @@ export function requireMachO(path, arch, executable = false) {
       const uint64 = position => Number(little ? bytes.readBigUInt64LE(position) : bytes.readBigUInt64BE(position));
       const count = uint(4), width = wide ? 32 : 20, tableEnd = 8 + count * width;
       if (!count || count > 64 || tableEnd > status.size) throw new Error('invalid universal Mach-O architecture table');
+      let rejected;
       const ranges = [];
       for (let index = 0; index < count; index++) {
         read(8 + index * width, width);
@@ -94,9 +115,21 @@ export function requireMachO(path, arch, executable = false) {
         ranges.push([offset, offset + size]);
         const slice = thin(offset, size);
         if (slice.cpu !== declaredCPU || slice.subtype !== subtype) throw new Error('universal Mach-O table disagrees with its slice header');
-        if (declaredCPU === cpu) selected ??= slice;
+        if (declaredCPU === cpu) {
+          if (baseline(slice.subtype) && slice.platform === 1) selected ??= slice;
+          else rejected ??= slice;
+        }
       }
+      selected ??= rejected;
       if (!selected) throw new Error(`universal Mach-O has no ${arch} slice`);
+    }
+    if (!baseline(selected.subtype)) {
+      throw new Error(`Mach-O CPU subtype 0x${selected.subtype.toString(16)} is not the generic ${arch} baseline`);
+    }
+    if (selected.platform !== 1) {
+      throw new Error(selected.platform === undefined
+        ? 'Mach-O slice has no macOS platform declaration (LC_BUILD_VERSION or LC_VERSION_MIN_MACOSX)'
+        : `Mach-O platform ${selected.platform} is not macOS (PLATFORM_MACOS)`);
     }
     return { arch, fileType: selected.fileType, sliceOffset: selected.sliceOffset, universal: fat };
   } catch (cause) {

@@ -8,14 +8,16 @@ import { installedRuntime, requireInstalledHost, requireInstalledNativeModules, 
 import { requireMachO, requireNativeEnvironment, requireNodeIdentity } from '../scripts/native-runtime.mjs';
 
 // File-only fixtures: valid 64-bit Mach-O headers and bounded load commands, never executable proof.
-function macho(arch, type = 8, little = true) {
-  const bytes = Buffer.alloc(type === 2 ? 152 : 128);
+function macho(arch, type = 8, little = true, { subtype = arch === 'x64' ? 3 : 0,
+  versions = [{ command: 0x32, platform: 1 }] } = {}) {
+  const commandLength = ({ command, tools = 0 }) => command === 0x32 ? 24 + tools * 8 : 16;
+  const bytes = Buffer.alloc((type === 2 ? 152 : 128) + versions.reduce((size, version) => size + commandLength(version), 0));
   const uint = (value, offset) => little ? bytes.writeUInt32LE(value, offset) : bytes.writeUInt32BE(value, offset);
   uint(0xfeedfacf, 0);
   uint(arch === 'x64' ? 0x01000007 : 0x0100000c, 4);
-  uint(arch === 'x64' ? 3 : 0, 8);
+  uint(subtype, 8);
   uint(type, 12);
-  uint(type === 2 ? 3 : 2, 16);
+  uint((type === 2 ? 3 : 2) + versions.length, 16);
   uint(bytes.length - 32, 20);
   uint(0x19, 32); // LC_SEGMENT_64
   uint(72, 36);
@@ -23,6 +25,18 @@ function macho(arch, type = 8, little = true) {
   uint(0x1b, 104); // LC_UUID
   uint(24, 108);
   if (type === 2) { uint(0x80000028, 128); uint(24, 132); } // LC_MAIN
+  let position = type === 2 ? 152 : 128;
+  for (const version of versions) {
+    const { command, platform, tools = 0 } = version, length = commandLength(version);
+    uint(command, position); uint(length, position + 4);
+    if (command === 0x32) {
+      uint(platform, position + 8); uint(tools, position + 20);
+      for (let tool = 0; tool < tools; tool++) {
+        uint(tool + 1, position + 24 + tool * 8); uint(0x10000, position + 28 + tool * 8);
+      }
+    }
+    position += length;
+  }
   return bytes;
 }
 
@@ -33,8 +47,9 @@ function universal(slices, wide = false, little = false) {
   uint(slices.length, 4);
   for (const [index, slice] of slices.entries()) {
     const entry = 8 + index * (wide ? 32 : 20), offset = (index + 1) * 4096;
-    uint(slice.readUInt32LE(4), entry);
-    uint(slice.readUInt32LE(8), entry + 4);
+    const sliceUint = slice.readUInt32BE(0) === 0xcffaedfe ? position => slice.readUInt32LE(position) : position => slice.readUInt32BE(position);
+    uint(sliceUint(4), entry);
+    uint(sliceUint(8), entry + 4);
     if (wide) {
       if (little) { bytes.writeBigUInt64LE(BigInt(offset), entry + 8); bytes.writeBigUInt64LE(BigInt(slice.length), entry + 16); }
       else { bytes.writeBigUInt64BE(BigInt(offset), entry + 8); bytes.writeBigUInt64BE(BigInt(slice.length), entry + 16); }
@@ -156,16 +171,91 @@ try {
   const binaryPath = join(directory, 'binary fixture');
   for (const arch of ['x64', 'arm64']) {
     for (const type of [2, 6, 8]) {
-      for (const little of [true, false]) {
-        await put(binaryPath, macho(arch, type, little));
+      for (const little of [true, false]) for (const versions of [
+        [{ command: 0x32, platform: 1 }], [{ command: 0x24 }],
+      ]) {
+        await put(binaryPath, macho(arch, type, little, { versions }));
         assert.deepEqual(requireMachO(binaryPath, arch, type === 2), { arch, fileType: type, sliceOffset: 0, universal: false });
         assert.throws(() => requireMachO(binaryPath, arch === 'x64' ? 'arm64' : 'x64', type === 2), /does not match/);
       }
       for (const wide of [false, true]) for (const little of [false, true]) {
-        await put(binaryPath, universal([macho('x64', type), macho('arm64', type)], wide, little));
+        await put(binaryPath, universal([macho('x64', type, little), macho('arm64', type, little)], wide, little));
         assert.deepEqual(requireMachO(binaryPath, arch, type === 2), {
           arch, fileType: type, sliceOffset: arch === 'x64' ? 4096 : 8192, universal: true,
         });
+      }
+    }
+
+    for (const little of [true, false]) for (const versions of [
+      [{ command: 0x32, platform: 1, tools: 2 }],
+      [{ command: 0x24 }, { command: 0x32, platform: 1 }],
+      [{ command: 0x32, platform: 1 }, { command: 0x24 }],
+    ]) {
+      await put(binaryPath, macho(arch, 8, little, { versions }));
+      assert.deepEqual(requireMachO(binaryPath, arch), { arch, fileType: 8, sliceOffset: 0, universal: false });
+    }
+
+    for (const versions of [
+      [],
+      ...[0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0xffffffff].map(platform => [{ command: 0x32, platform }]),
+      ...[0x25, 0x2f, 0x30].map(command => [{ command }]),
+    ]) {
+      for (const little of [true, false]) {
+        const wrongPlatform = macho(arch, 8, little, { versions });
+        for (const invalid of [wrongPlatform, universal([wrongPlatform])]) {
+          await put(binaryPath, invalid);
+          assert.throws(() => requireMachO(binaryPath, arch), error => error.message.includes('macOS')
+            && error.message.includes(binaryPath) && error.message.includes('Recreate the managed payload'));
+        }
+      }
+    }
+
+    for (const subtype of arch === 'x64'
+      ? [0, 4, 8, 0x80000008, 0x01000003, 0xff000003]
+      : [1, 2, 0x80000002, 0x81000002, 0x80000000, 0x01000000]) {
+      const specialized = macho(arch, 8, true, { subtype });
+      for (const invalid of [specialized, universal([specialized])]) {
+        await put(binaryPath, invalid);
+        assert.throws(() => requireMachO(binaryPath, arch), error => error.message.includes(`generic ${arch} baseline`)
+          && error.message.includes(binaryPath) && error.message.includes('Recreate the managed payload'));
+      }
+    }
+
+    // LIB64 is baseline-compatible on x86_64, not permission to mask arbitrary capability/ABI bits.
+    for (const subtype of arch === 'x64' ? [3, 0x80000003] : [0]) for (const little of [true, false]) {
+      const generic = macho(arch, 8, little, { subtype });
+      await put(binaryPath, generic);
+      assert.deepEqual(requireMachO(binaryPath, arch), { arch, fileType: 8, sliceOffset: 0, universal: false });
+      for (const sibling of [
+        macho(arch, 8, little, { subtype: arch === 'x64' ? 8 : 2 }),
+        macho(arch, 8, little, { subtype: arch === 'x64' ? 0x80000008 : 0x80000002 }),
+        macho(arch, 8, little, { versions: [{ command: 0x32, platform: 7 }] }),
+        macho(arch, 8, little, { versions: [{ command: 0x25 }] }),
+        macho(arch, 8, little, { versions: [] }),
+      ]) {
+        for (const slices of [[sibling, generic], [generic, sibling]]) {
+          await put(binaryPath, universal(slices));
+          assert.deepEqual(requireMachO(binaryPath, arch), {
+            arch, fileType: 8, sliceOffset: slices[0] === generic ? 4096 : 8192, universal: true,
+          });
+        }
+      }
+    }
+
+    for (const pair of [
+      [{ command: 0x32, platform: 1 }, { command: 0x32, platform: 2 }],
+      [{ command: 0x32, platform: 0 }, { command: 0x32, platform: 1 }],
+      [{ command: 0x24 }, { command: 0x32, platform: 7 }],
+      [{ command: 0x25 }, { command: 0x32, platform: 1 }],
+      [{ command: 0x24 }, { command: 0x2f }],
+    ]) {
+      for (const versions of [pair, [pair[1], pair[0]]]) {
+        const conflict = macho(arch, 8, true, { versions }), generic = macho(arch);
+        for (const invalid of [conflict, universal([conflict]), universal([conflict, generic]), universal([generic, conflict])]) {
+          await put(binaryPath, invalid);
+          assert.throws(() => requireMachO(binaryPath, arch), error => error.message.includes('conflicting Mach-O platforms')
+            && error.message.includes(binaryPath) && error.message.includes('Recreate the managed payload'));
+        }
       }
     }
   }
@@ -174,8 +264,20 @@ try {
   const badCPU = universal([macho('arm64')]); badCPU.writeUInt32BE(0x01000007, 8);
   const badBounds = universal([macho('x64')]); badBounds.writeUInt32BE(badBounds.length + 1, 16);
   const overlap = universal([macho('x64'), macho('arm64')]); overlap.writeUInt32BE(4096, 36);
+  const badSubtype = universal([macho('x64')]); badSubtype.writeUInt32BE(0x80000003, 12);
+  const shortBuild = macho('x64'); shortBuild.writeUInt32LE(16, 132);
+  const missingTool = macho('x64'); missingTool.writeUInt32LE(1, 148);
+  const overflowingTools = macho('x64'); overflowingTools.writeUInt32LE(0xffffffff, 148);
+  const surplusTool = macho('x64', 8, true, { versions: [{ command: 0x32, platform: 1, tools: 1 }] });
+  surplusTool.writeUInt32LE(0, 148);
+  const shortLegacy = macho('x64', 8, true, { versions: [{ command: 0x24 }] }); shortLegacy.writeUInt32LE(8, 132);
+  const longLegacy = macho('x64', 8, true, { versions: [{ command: 0x24 }, { command: 0x24 }] }); longLegacy.writeUInt32LE(24, 132);
+  const malformedSibling = macho('arm64', 8, true, { subtype: 2, versions: [{ command: 0x32, platform: 2 }] });
+  malformedSibling.writeUInt32LE(1, 148);
   for (const invalid of [Buffer.from('\x7fELF' + 'x'.repeat(128)), Buffer.from('MZ' + 'x'.repeat(128)),
-    Buffer.from('#!/bin/sh\necho fake Node\n'), Buffer.alloc(0), truncated, badCommand, badCPU, badBounds, overlap]) {
+    Buffer.from('#!/bin/sh\necho fake Node\n'), Buffer.alloc(0), truncated, badCommand, badCPU, badBounds, overlap,
+    badSubtype, shortBuild, missingTool, overflowingTools, surplusTool, shortLegacy, longLegacy,
+    universal([macho('x64'), missingTool]), universal([macho('x64'), malformedSibling]), universal([malformedSibling, macho('x64')])]) {
     await put(binaryPath, invalid);
     assert.throws(() => requireMachO(binaryPath, 'x64'), error => error.message.includes(binaryPath) && error.message.includes('Recreate the managed payload'));
   }
