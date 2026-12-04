@@ -2,9 +2,10 @@ import QtCore as Core
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Controls.Gxde 1.0 as Native
 import GxdeKit 1.0 as GX
 
-ApplicationWindow {
+Native.GXMainWindow {
     id: root
     objectName: "workspaceWindow"
     required property var appTransport
@@ -42,9 +43,11 @@ ApplicationWindow {
         followingSystem: appearance.scheme === "system"
         systemAccent: root.appPlatform.accent
     }
-    // Select an alpha-capable native surface at creation, even while the material is disabled.
-    color: "transparent"
-    background: Rectangle { color: root.palette.window; visible: !root.appPlatform.chatBackdropActive }
+    titlebar.iconSource: "qrc:/app/icon.svg"
+    titlebar.menuVisible: false // The workbench menu also restores focus to its opener.
+    windowColor: Native.GxdePalette.window
+    borderColor: Native.GxdeTheme.isDark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(0, 0, 0, 0.11)
+    translucentBackground: appPlatform.chatBackdropActive
     property size manualPortalSize: panelPreferences.value("manualSize", Qt.size(-1, -1))
     Core.Settings {
         id: panelPreferences
