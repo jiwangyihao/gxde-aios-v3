@@ -290,7 +290,7 @@ ApplicationWindow {
                             Layout.fillWidth: true; wrapMode: Text.WordWrap; textFormat: Text.PlainText
                             text: root.appOwnedEngine.statusText
                         }
-                        CheckBox {
+                        GX.CheckBox {
                             objectName: "browserUseEnabled"
                             Layout.fillWidth: true
                             text: qsTr("本次启用隔离浏览器工具")
@@ -299,16 +299,16 @@ ApplicationWindow {
                             onToggled: root.appOwnedEngine.browserUseEnabled = checked
                             Accessible.description: qsTr("仅在启动前选择；启动后不能更改，主动重启沿用本次选择。浏览器操作没有逐次授权询问。")
                         }
-                        Label {
+                        GX.Label {
                             Layout.fillWidth: true; wrapMode: Text.WordWrap; textFormat: Text.PlainText
                             text: root.appOwnedEngine.browserUseSupported
                                 ? qsTr("默认关闭，仅在启动前选择；运行期间不可更改，重启沿用本次选择。启用后浏览器操作没有逐次授权询问；此选项不是每次操作的批准。缺少随安装提供的隔离浏览器时会拒绝启动，不会使用个人浏览器。")
                                 : qsTr("此开发构建不提供受管隔离浏览器选择；不会向开发用 Node/CLI 添加浏览器参数。浏览器操作没有逐次授权询问。")
                         }
                         RowLayout {
-                            Button { objectName: "ownedEngineStart"; text: qsTr("启动本机引擎"); enabled: root.appOwnedEngine.canStart; onClicked: root.appOwnedEngine.start() }
-                            Button { objectName: "ownedEngineRestart"; text: qsTr("重启本机引擎"); enabled: root.appOwnedEngine.canRestart; onClicked: root.appOwnedEngine.restart() }
-                            Button { objectName: "ownedEngineStop"; text: qsTr("停止本机引擎"); enabled: root.appOwnedEngine.canStop; onClicked: root.appOwnedEngine.stop() }
+                            GX.Button { objectName: "ownedEngineStart"; text: qsTr("启动本机引擎"); enabled: root.appOwnedEngine.canStart; onClicked: root.appOwnedEngine.start() }
+                            GX.Button { objectName: "ownedEngineRestart"; text: qsTr("重启本机引擎"); enabled: root.appOwnedEngine.canRestart; onClicked: root.appOwnedEngine.restart() }
+                            GX.Button { objectName: "ownedEngineStop"; text: qsTr("停止本机引擎"); enabled: root.appOwnedEngine.canStop; onClicked: root.appOwnedEngine.stop() }
                         }
                         GX.Label {
                             Layout.fillWidth: true; wrapMode: Text.WordWrap

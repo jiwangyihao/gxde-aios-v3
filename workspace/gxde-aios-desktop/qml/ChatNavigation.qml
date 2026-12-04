@@ -464,8 +464,8 @@ GX.Frame {
                 model: groupedSessions
                 delegate: sessionRow
             }
-            spacing: 3
-            ScrollBar.vertical: ScrollBar {}
+            spacing: 2
+            ScrollBar.vertical: GX.ScrollBar {}
             onCountChanged: root.invalidateDrop()
             onContentYChanged: root.invalidateDrop()
             Item {
@@ -540,7 +540,7 @@ GX.Frame {
             }
             Component {
                 id: sessionRow
-                ItemDelegate {
+                GX.ItemDelegate {
                     id: row
                     required property int index
                     required property string sessionId
@@ -555,12 +555,16 @@ GX.Frame {
                     required property var session
                     readonly property Item orderGrip: grip
                     width: sessionList.width
+                    implicitHeight: Math.max(GX.Theme.rowHeight, contentItem.implicitHeight + topPadding + bottomPadding)
+                    topPadding: GX.Theme.spaceXS; bottomPadding: GX.Theme.spaceXS
+                    leftPadding: GX.Theme.spaceL; rightPadding: GX.Theme.spaceXS
                     highlighted: root.engine.selectedSessionId === sessionId
+                    Accessible.selected: highlighted
                     Accessible.name: qsTr("打开会话：%1").arg(title || sessionId)
                     Accessible.description: cwd + " · " + sessionId
                     contentItem: RowLayout {
                         spacing: 6
-                        Label {
+                        GX.Label {
                             id: grip
                             objectName: "sessionOrderGrip-" + row.sessionId
                             Layout.preferredWidth: 24
@@ -576,7 +580,7 @@ GX.Frame {
                             Accessible.name: qsTr("拖动排序：%1").arg(row.sessionId)
                             Accessible.description: qsTr("按住并拖动，在同一工作区内排序") + " · " + row.sessionId
                         }
-                        CheckBox {
+                        GX.CheckBox {
                             visible: root.multiSelect
                             checked: root.selectedIds.indexOf(row.sessionId) >= 0
                             Accessible.name: qsTr("选择会话 %1").arg(row.title)
@@ -584,29 +588,41 @@ GX.Frame {
                         }
                         ColumnLayout {
                             Layout.fillWidth: true
-                            spacing: 3
-                            Label {
+                            spacing: 2
+                            GX.Label {
                                 Layout.fillWidth: true
                                 text: row.title || qsTr("未命名会话")
                                 textFormat: Text.PlainText
                                 elide: Text.ElideRight
-                                font.bold: row.unread
+                                font.bold: row.unread || row.highlighted
+                                color: row.highlighted ? GX.Theme.accent(row.palette) : GX.Theme.ink(row.palette)
                             }
-                            Label {
+                            GX.Label {
                                 Layout.fillWidth: true
                                 text: row.running ? qsTr("正在运行…") : row.cwd || row.status
                                 textFormat: Text.PlainText
                                 elide: Text.ElideMiddle
-                                opacity: 0.65
-                                font.pixelSize: 11
+                                color: GX.Theme.muted(row.palette)
+                                font.pixelSize: GX.Theme.captionSize
                             }
                         }
-                        ToolButton {
+                        GX.IconButton {
+                            id: rowActions
+                            objectName: "sessionActions_" + row.sessionId
                             visible: !root.multiSelect
-                            text: "…"
-                            Accessible.name: qsTr("会话操作")
-                            onClicked: rowMenu.popup()
+                            glyph: "more"
+                            text: qsTr("会话操作")
+                            Accessible.description: row.title || row.sessionId
+                            onClicked: { root.actionOpener = rowActions; rowMenu.popup(rowActions, 0, height) }
+                            Keys.onDownPressed: clicked()
                         }
+                    }
+                    Rectangle {
+                        visible: row.highlighted
+                        anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                        width: 3; height: parent.height - GX.Theme.spaceXL
+                        radius: 1.5
+                        color: GX.Theme.accent(row.palette)
                     }
                     onClicked: {
                         if (root.multiSelect)
@@ -614,22 +630,25 @@ GX.Frame {
                         else
                             root.engine.selectSession(sessionId)
                     }
-                    Menu {
+                    GX.Menu {
                         id: rowMenu
-                        MenuItem {
+                        property bool launchingAction: false
+                        onAboutToShow: launchingAction = false
+                        onClosed: if (!launchingAction) root.restoreMenuFocus(rowActions)
+                        GX.MenuItem {
                             text: qsTr("重命名…")
                             enabled: root.engine.connected
-                            onTriggered: root.renameRequested(row.sessionId, row.title)
+                            onTriggered: root.afterMenu(rowMenu, () => root.renameRequested(row.sessionId, row.title))
                         }
-                        MenuItem {
+                        GX.MenuItem {
                             text: qsTr("创建分支")
                             enabled: root.engine.connected
                             onTriggered: root.engine.forkSession(row.sessionId, -1)
                         }
-                        MenuItem {
+                        GX.MenuItem {
                             text: qsTr("删除…")
                             enabled: root.engine.connected
-                            onTriggered: root.deleteRequested([row.sessionId])
+                            onTriggered: root.afterMenu(rowMenu, () => root.deleteRequested([row.sessionId]))
                         }
                     }
                 }
@@ -645,7 +664,7 @@ GX.Frame {
                 color: GX.Theme.muted(root.palette)
             }
         }
-        Label {
+        GX.Label {
             objectName: "sessionOrderError"
             Layout.fillWidth: true
             visible: text.length > 0

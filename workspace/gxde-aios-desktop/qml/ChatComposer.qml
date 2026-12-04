@@ -163,7 +163,7 @@ GX.Card {
                 text: root.session && root.session.cancellationPending ? qsTr("正在确认停止…") : qsTr("停止")
                 onClicked: root.session.cancel()
             }
-            Button {
+            GX.PrimaryButton {
                 id: sendButton
                 objectName: "sendMessage"
                 text: root.draft.submitting ? qsTr("发送中…")

@@ -132,7 +132,7 @@ Item {
                     Accessible.name: text
                     Keys.onReturnPressed: event => { if (enabled && !event.isAutoRepeat) clicked() }
                     Keys.onEnterPressed: event => { if (enabled && !event.isAutoRepeat) clicked() }
-                    contentItem: Label { text: actionButton.text; textFormat: Text.PlainText; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter }
+                    contentItem: GX.Label { text: actionButton.text; textFormat: Text.PlainText; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter }
                     onClicked: root.invoke(modelData.action)
                 }
             }

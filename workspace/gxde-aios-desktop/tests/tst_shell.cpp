@@ -409,7 +409,7 @@ private slots:
         PortalTestSession service(portalHome.path()); service.bind(app.desk);
         const auto ids = PortalTest::stage(app.desk, {QVariantMap{{"text","keep exact text"},{"name","原始文本"},{"mime","text/plain"}}});
         QCOMPARE(ids.size(), 1);
-        click(main,"portalButton"); auto *portal=main->findChild<QQuickWindow *>("portalWindow"); QVERIFY(portal); QTRY_VERIFY(portal->isExposed()); capture(portal,"portal");
+        selectDesktopMenuAction(main,"portalButton"); auto *portal=main->findChild<QQuickWindow *>("portalWindow"); QVERIFY(portal); QTRY_VERIFY(portal->isExposed()); capture(portal,"portal");
         QVERIFY(app.desk.askItems(ids,"Inspect without sending"));
         auto *editor=main->findChild<QQuickItem *>("chatInput"); QVERIFY(editor);
         QTRY_VERIFY(editor->property("text").toString().contains("Inspect without sending"));
