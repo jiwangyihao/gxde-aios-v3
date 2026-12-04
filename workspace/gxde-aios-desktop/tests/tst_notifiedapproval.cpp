@@ -126,6 +126,14 @@ void ApprovalNotificationTest::matchingNeverSubstitutesAnotherPendingRequest()
     QVERIFY(!engine.sessionForId(QStringLiteral("a")));
     QVERIFY(!a->hasPendingApproval(QStringLiteral("later"), 13));
     QVERIFY(b->hasPendingApproval(QStringLiteral("other-session"), 13));
+
+    // A notification addresses the original session object, not just two reusable strings.
+    engine.receiveHostEvent(approval(QStringLiteral("a"), QStringLiteral("later")));
+    auto *replacement = engine.sessionForId(QStringLiteral("a"));
+    QVERIFY(replacement && replacement != a);
+    QVERIFY(replacement->hasPendingApproval(QStringLiteral("later"), 13));
+    QVERIFY(!a->hasPendingApproval(QStringLiteral("later"), 13));
+    QVERIFY(!replacement->hasPendingApproval(QStringLiteral("original"), 13));
 }
 
 void ApprovalNotificationTest::disconnectAndNewGenerationExpireOldIdentity()

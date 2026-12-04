@@ -488,8 +488,8 @@ ApplicationWindow {
         target: root.appApprovalNotices
         function onNavigationRequested(sessionId, eventId, epoch) {
             if (settings.visible) settings.close()
-            chat.openNotifiedApproval(sessionId, eventId, epoch)
-            root.activate("chat")
+            if (chat.openNotifiedApproval(sessionId, eventId, epoch))
+                root.activate("chat")
         }
     }
     Connections { target: root.appPlatform; function onPortalDismissed() { portal.hidePanel() } }

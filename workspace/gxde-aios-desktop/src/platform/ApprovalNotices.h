@@ -1,6 +1,6 @@
 #pragma once
 
-#include <QCache>
+#include <QHash>
 #include <QObject>
 #include <QPointer>
 #ifdef GXDE_DESKTOP_NOTIFICATIONS
@@ -24,14 +24,21 @@ signals:
     void navigationRequested(const QString &sessionId, const QString &eventId, quint64 epoch);
 
 private:
-    void activate(const QString &key);
     void setStatus(const QString &text);
     QString m_status;
 #ifdef GXDE_DESKTOP_NOTIFICATIONS
+    struct Target {
+        QPointer<ChatSession> session;
+        QString eventId;
+        quint64 epoch;
+        QMetaObject::Connection watch;
+    };
+    const Target *pendingTarget(const QString &key);
+    void retire(const QString &key);
+    void post(const QString &key);
+    void activate(const QString &key);
     std::unique_ptr<gxde::platform::INotifications> m_service;
+    QHash<QString, Target> m_targets; // Only open notifications for still-pending requests.
 #endif
-    struct Target { QPointer<ChatSession> session; QString eventId; quint64 epoch; };
     ChatEngine &m_chat;
-    // Bound retained system history. An evicted notification can never select a newer request.
-    QCache<QString, Target> m_targets{256};
 };

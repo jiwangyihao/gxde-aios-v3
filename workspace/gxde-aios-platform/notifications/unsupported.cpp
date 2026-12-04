@@ -8,6 +8,7 @@ public:
         if (key.isEmpty()) return {Code::Invalid, tr("An empty navigation key cannot identify a request")};
         return {Code::Unsupported, tr("Per-notification navigation is not implemented on this platform")};
     }
+    void forget(const QString &) override {}
 };
 }
 std::unique_ptr<INotifications> createNotifications() { return std::make_unique<UnsupportedNotifications>(); }
