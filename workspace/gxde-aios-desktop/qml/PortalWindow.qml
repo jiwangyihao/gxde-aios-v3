@@ -20,6 +20,7 @@ ApplicationWindow {
     property int submissionSerial: 0
     readonly property string requestPrefix: Date.now().toString() + "-" + Math.random().toString(16).slice(2)
     property string previewRequestId: ""
+    onCurrentIdChanged: if (audioDetails.visible) audioDetails.close()
     readonly property int compactWidth: 480
     readonly property int naturalHeight: Math.max(minimumHeight, Math.ceil(body.implicitHeight
             + header.implicitHeight + footer.implicitHeight + 2 * GX.Theme.spaceM + 2 * GX.Theme.spaceS))
@@ -175,6 +176,7 @@ ApplicationWindow {
     onVisibleChanged: {
         if (!visible) {
             previewRequestId = ""
+            if (audioDetails.visible) audioDetails.close()
             windowGrid.cancelNavigation()
         }
     }
@@ -212,6 +214,7 @@ ApplicationWindow {
         function onItemsChanged() {
             const ids = portal.store.items.map(item => item.id)
             portal.selectedIds = portal.selectedIds.filter(id => ids.indexOf(id) >= 0)
+            if (audioDetails.visible && audioDetails.report !== null) audioDetails.close()
             if (itemMenu.visible && (!portal.store.portalReady || !ids.includes(itemMenu.itemId))) itemMenu.close()
             if (!portal.store.portalReady || ids.indexOf(localOpenConfirm.itemId) < 0)
                 localOpenConfirm.reject()
@@ -287,7 +290,7 @@ ApplicationWindow {
         // Handle keys delivered to this window's contents, never to its transient parent.
         Keys.priority: Keys.AfterItem
         Keys.onPressed: event => {
-            if (removeDialog.visible || localOpenConfirm.visible || textDialog.visible || resultDialog.visible
+            if (audioDetails.visible || removeDialog.visible || localOpenConfirm.visible || textDialog.visible || resultDialog.visible
                     || previewDialog.visible || itemMenu.visible || selectionMenu.visible) return
             for (let node = portal.activeFocusItem; node; node = node.parent) {
                 if (node instanceof TextInput || node instanceof TextEdit) return
@@ -547,6 +550,13 @@ ApplicationWindow {
                                 enabled: portal.selectionAllowsModel; selectedIds: portal.selectedIds
                                 onRejected: reason => portal.showMessage(reason)
                             }
+                        }
+                        GX.Button {
+                            objectName: "deskReadAudioProperties"
+                            text: qsTr("读取音频属性")
+                            visible: portal.currentItem.audioPropertiesCandidate === true
+                            enabled: !portal.store.readingAudioProperties
+                            onClicked: audioDetails.inspect()
                         }
                         GridLayout {
                             Layout.fillWidth: true
@@ -840,6 +850,47 @@ ApplicationWindow {
             GX.Button { text: "取消"; onClicked: textDialog.close() }
         }
         onClosed: requestToken = "" // A late acknowledgment must not consume a reopened draft.
+    }
+
+    GX.Dialog {
+        id: audioDetails
+        objectName: "deskAudioDetails"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(460, portal.width - GX.Theme.spaceXL)
+        modal: true
+        focus: true
+        title: qsTr("音频详情")
+        property string requestToken: ""
+        property string fileName: ""
+        property var report: null
+        readonly property string placeholder: report === null ? qsTr("读取中…") : qsTr("未知")
+        function inspect() {
+            report = null
+            fileName = portal.currentItem.name
+            requestToken = portal.requestPrefix + ":audio:" + (++portal.submissionSerial)
+            open()
+            portal.store.readAudioProperties(portal.currentId, requestToken)
+        }
+        Connections {
+            target: audioDetails.visible ? portal.store : null
+            function onAudioPropertiesRead(token, report) {
+                if (token === audioDetails.requestToken) audioDetails.report = report
+            }
+        }
+        contentItem: ColumnLayout {
+            GX.Label { Layout.fillWidth: true; text: audioDetails.fileName; textFormat: Text.PlainText; wrapMode: Text.WrapAnywhere }
+            GX.Label { objectName: "deskAudioDuration"; text: qsTr("时长：%1").arg(audioDetails.report?.duration || audioDetails.placeholder) }
+            GX.Label { objectName: "deskAudioBitRate"; text: qsTr("音频码率：%1").arg(audioDetails.report?.bitRate || audioDetails.placeholder) }
+            GX.Label {
+                Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap
+                text: audioDetails.report?.reason || qsTr("仅报告核实的整数 PCM 音频流读数；不将容器或可变码率的平均值当作固定码率。1 kbit/s = 1000 bit/s。")
+            }
+        }
+        footer: GX.DialogButtonBox {
+            GX.Button { text: qsTr("关闭"); onClicked: audioDetails.close() }
+        }
+        onClosed: { requestToken = ""; report = null; fileName = "" }
     }
 
     GX.Dialog {

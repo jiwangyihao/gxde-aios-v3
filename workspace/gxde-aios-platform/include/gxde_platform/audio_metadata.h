@@ -1,0 +1,1 @@
+../../../contracts/include/gxde_platform/audio_metadata.h
