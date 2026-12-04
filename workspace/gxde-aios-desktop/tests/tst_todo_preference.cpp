@@ -8,6 +8,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLockFile>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 
@@ -82,6 +83,8 @@ private slots:
     void ordinarySaveDuringPreviewWins();
     void legacyRecordsSurviveImport_data();
     void legacyRecordsSurviveImport();
+    void geometryUpdatesOnlyManagedKeys_data();
+    void geometryUpdatesOnlyManagedKeys();
     void changedStateIsNotOverwritten_data();
     void changedStateIsNotOverwritten();
     void malformedStateIsNotEmpty_data();
@@ -267,14 +270,69 @@ void TodoPreferenceTest::legacyRecordsSurviveImport()
     const QVariantMap moved{{QStringLiteral("x"), 30}, {QStringLiteral("y"), 40},
                             {QStringLiteral("width"), 420}, {QStringLiteral("height"), 550}};
     QVERIFY(restored.saveTodoGeometry(moved));
+    auto expectedGeometry = geometry;
+    expectedGeometry.insert(moved);
     const QJsonObject saved = QJsonDocument::fromJson(readFile(path)).object();
-    QCOMPARE(saved.value(QStringLiteral("todos")), legacyTodos);
-    QCOMPARE(saved.value(QStringLiteral("legacyMetadata")), expected.value(QStringLiteral("legacyMetadata")));
+    expected.insert(QStringLiteral("todoOnTop"), !proposed);
+    expected.insert(QStringLiteral("todoGeometry"), QJsonObject::fromVariantMap(expectedGeometry));
+    QCOMPARE(saved, expected);
     DeskStore afterWrites(directory.path());
     QVERIFY(afterWrites.error().isEmpty());
     QCOMPARE(afterWrites.items(), restored.items());
     QCOMPARE(afterWrites.todoOnTop(), !proposed);
-    QCOMPARE(afterWrites.todoGeometry(), moved);
+    QCOMPARE(afterWrites.todoGeometry(), expectedGeometry);
+}
+
+void TodoPreferenceTest::geometryUpdatesOnlyManagedKeys_data()
+{
+    QTest::addColumn<bool>("move");
+    QTest::newRow("same-four-keys-no-write") << false;
+    QTest::newRow("one-coordinate-changed-keeps-unknown-keys") << true;
+}
+
+void TodoPreferenceTest::geometryUpdatesOnlyManagedKeys()
+{
+    QFETCH(bool, move);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath(QStringLiteral("desk.json"));
+    auto expected = legacyState(); // Includes legacyScreen, staging rows, todos and unrelated metadata.
+    expected.insert(QStringLiteral("todoOnTop"), false);
+    auto geometry = expected.value(QStringLiteral("todoGeometry")).toObject();
+    geometry.insert(QStringLiteral("futureLayout"), QJsonObject{{"scales", QJsonArray{1, 2}}});
+    expected.insert(QStringLiteral("todoGeometry"), geometry);
+    const auto before = QJsonDocument(expected).toJson(QJsonDocument::Indented);
+    QVERIFY(writeFile(path, before));
+
+    DeskStore store(directory.path());
+    QSignalSpy changed(&store, &DeskStore::todoGeometryChanged);
+    const QVariantMap placement{{"x", move ? -99 : -100}, {"y", 210}, {"width", 410}, {"height", 540}};
+    {
+        QLockFile busy(path + QStringLiteral(".lock"));
+        QVERIFY(busy.tryLock(0));
+        // An unchanged placement needs no write lock; a real move must not bypass it.
+        QCOMPARE(store.saveTodoGeometry(placement), !move);
+        QCOMPARE(changed.count(), 0);
+        QCOMPARE(store.todoGeometry(), geometry.toVariantMap());
+        QCOMPARE(readFile(path), before);
+    }
+    if (move) {
+        DeskStore stale(directory.path());
+        QVERIFY2(store.saveTodoGeometry(placement), qPrintable(store.error()));
+        QCOMPARE(changed.count(), 1);
+        geometry.insert(QStringLiteral("x"), -99);
+        expected.insert(QStringLiteral("todoGeometry"), geometry);
+        const auto committed = readFile(path);
+        auto competing = placement;
+        competing.insert(QStringLiteral("y"), 211);
+        QVERIFY(!stale.saveTodoGeometry(competing));
+        QCOMPARE(readFile(path), committed);
+    }
+    QCOMPARE(QJsonDocument::fromJson(readFile(path)).object(), expected);
+    QCOMPARE(store.todoGeometry(), geometry.toVariantMap());
+    DeskStore reopened(directory.path());
+    QCOMPARE(reopened.todoGeometry(), geometry.toVariantMap());
+    QVERIFY(!reopened.todoOnTop());
 }
 
 void TodoPreferenceTest::changedStateIsNotOverwritten_data()
@@ -381,14 +439,16 @@ void TodoPreferenceTest::unknownLegacyStagingRowsArePreserved()
     const QString path = directory.filePath(QStringLiteral("desk.json"));
     auto initial = legacyState();
     initial.insert(QStringLiteral("items"), QJsonArray{QJsonObject{{"id", "old-row"}, {"unknown-field", 17}}});
+    initial.insert(QStringLiteral("todoGeometry"), QStringLiteral("legacy placement not understood by Qt"));
     QVERIFY(writeFile(path, QJsonDocument(initial).toJson()));
     DeskStore store(directory.path());
     QVERIFY(store.items().isEmpty()); // Not a service snapshot.
     QCOMPARE(store.importTodoOnTop(false), PreferenceOutcome::Applied);
-    const auto saved = QJsonDocument::fromJson(readFile(path)).object();
-    QCOMPARE(saved.value("items"), initial.value("items"));
-    QCOMPARE(saved.value("todos"), initial.value("todos"));
-    QCOMPARE(saved.value("todoOnTop"), QJsonValue(false));
+    initial.insert(QStringLiteral("todoOnTop"), false);
+    QCOMPARE(QJsonDocument::fromJson(readFile(path)).object(), initial);
+    store.setTodoOnTop(true);
+    initial.insert(QStringLiteral("todoOnTop"), true);
+    QCOMPARE(QJsonDocument::fromJson(readFile(path)).object(), initial);
 }
 
 void TodoPreferenceTest::badPreferenceDoesNotBlockOrdinarySaves()
@@ -418,7 +478,9 @@ void TodoPreferenceTest::badPreferenceDoesNotBlockOrdinarySaves()
     QVERIFY(store.saveTodoGeometry(moved));
     QVERIFY(store.error().isEmpty());
     QCOMPARE(store.items(), items);
-    QCOMPARE(store.todoGeometry(), moved);
+    auto expectedGeometry = geometry;
+    expectedGeometry.insert(moved);
+    QCOMPARE(store.todoGeometry(), expectedGeometry);
     const QJsonObject saved = QJsonDocument::fromJson(readFile(path)).object();
     QCOMPARE(saved.value(QStringLiteral("items")), root.value(QStringLiteral("items")));
     QVERIFY(saved.value(QStringLiteral("todoOnTop")).isBool());
@@ -426,7 +488,7 @@ void TodoPreferenceTest::badPreferenceDoesNotBlockOrdinarySaves()
     QCOMPARE(saved.value(QStringLiteral("todos")), legacyTodos);
     DeskStore restored(directory.path());
     QCOMPARE(restored.items(), items);
-    QCOMPARE(restored.todoGeometry(), moved);
+    QCOMPARE(restored.todoGeometry(), expectedGeometry);
     QCOMPARE(restored.previewTodoOnTop(true), PreferenceOutcome::Kept);
 }
 

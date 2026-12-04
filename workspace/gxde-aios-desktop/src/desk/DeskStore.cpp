@@ -791,23 +791,13 @@ void DeskStore::load()
         corrupt(QStringLiteral("文件格式或版本无法识别"));
         return;
     }
-    // Preserve legacy items and todos without treating either as an authoritative list.
-    m_legacyState = root;
+    // Keep only the window preferences and revision; neither legacy list is a live projection.
     m_todoOnTop = root.value(QStringLiteral("todoOnTop")).toBool(true);
     m_todoGeometry = root.value(QStringLiteral("todoGeometry")).toObject().toVariantMap();
     m_stateDigest = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256);
 }
 
-bool DeskStore::saveState(bool onTop, const QVariantMap &geometry)
-{
-    QJsonObject state = m_legacyState;
-    if (state.isEmpty()) state = {{QStringLiteral("version"), 1}, {QStringLiteral("items"), QJsonArray{}}};
-    state.insert(QStringLiteral("todoOnTop"), onTop);
-    state.insert(QStringLiteral("todoGeometry"), QJsonObject::fromVariantMap(geometry));
-    return commitCurrentManifest(&state);
-}
-
-bool DeskStore::commitCurrentManifest(const QJsonObject *replacement)
+bool DeskStore::saveWindowPreferences(bool onTop, const QVariantMap *geometry)
 {
     const QString path = QDir(m_directory).filePath(QStringLiteral("desk.json"));
     if (m_unreadableState)
@@ -820,28 +810,37 @@ bool DeskStore::commitCurrentManifest(const QJsonObject *replacement)
     const auto transact = [&]() -> QString {
         QLockFile lock(path + QStringLiteral(".lock"));
         if (!lock.tryLock()) return tr("暂存清单正在写入或无法加锁；本次操作未保存，请稍后重试。");
+        QJsonObject state;
         const QFileInfo info(path);
         if (preferenceTargetIsAbsent(info)) {
             if (!m_stateDigest.isEmpty()) return tr("原暂存清单已移走，未用旧记录覆盖。请重新启动桌面工作台后重试。");
+            state = {{QStringLiteral("version"), 1}, {QStringLiteral("items"), QJsonArray{}}};
         } else {
             QFile current(path);
             if (!info.isFile() || info.isSymLink() || !current.open(QIODevice::ReadOnly))
                 return tr("当前暂存清单无法读取；本次操作未保存。");
-            QCryptographicHash hash(QCryptographicHash::Sha256);
-            if (!hash.addData(&current) || current.error() != QFileDevice::NoError)
+            const QByteArray prior = current.readAll();
+            if (current.error() != QFileDevice::NoError)
                 return tr("无法核对暂存清单版本；本次操作未保存。");
-            if (hash.result() != m_stateDigest)
+            if (QCryptographicHash::hash(prior, QCryptographicHash::Sha256) != m_stateDigest)
                 return tr("暂存清单已在其他窗口更改；本次操作未保存。请重新启动桌面工作台，载入最新清单后重试。");
+            // These bytes match the validated manifest. Preserve every field this write does not own.
+            state = QJsonDocument::fromJson(prior).object();
         }
-        if (!replacement) return {};
+        state.insert(QStringLiteral("todoOnTop"), onTop);
+        if (geometry) {
+            auto stored = state.value(QStringLiteral("todoGeometry")).toObject();
+            for (auto it = geometry->cbegin(); it != geometry->cend(); ++it)
+                stored.insert(it.key(), it.value().toInt());
+            state.insert(QStringLiteral("todoGeometry"), stored);
+        }
         QSaveFile file(path);
         if (!file.open(QIODevice::WriteOnly))
             return QStringLiteral("无法保存本地数据：%1").arg(file.errorString());
-        const QByteArray bytes = QJsonDocument(*replacement).toJson(QJsonDocument::Compact);
+        const QByteArray bytes = QJsonDocument(state).toJson(QJsonDocument::Compact);
         if (file.write(bytes) != bytes.size() || !file.commit())
             return QStringLiteral("本地数据保存失败，原有数据未改动：%1").arg(file.errorString());
         m_stateDigest = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256);
-        m_legacyState = *replacement;
         return {};
     };
     const QString error = transact();
@@ -1746,13 +1745,13 @@ bool DeskStore::applyToAttachments(const QString &action, const QVariantList &at
 
 void DeskStore::setTodoOnTop(bool enabled)
 {
-    if (m_todoOnTop == enabled || !saveState(enabled, m_todoGeometry))
+    if (m_todoOnTop == enabled || !saveWindowPreferences(enabled))
         return;
     m_todoOnTop = enabled;
     emit todoOnTopChanged();
 }
 
-PreferenceOutcome DeskStore::todoOnTopImportStatus(bool proposed, QJsonObject *state) const
+PreferenceOutcome DeskStore::todoOnTopImportStatus(bool proposed) const
 {
     if (m_unreadableState)
         return PreferenceOutcome::Unavailable;
@@ -1780,8 +1779,6 @@ PreferenceOutcome DeskStore::todoOnTopImportStatus(bool proposed, QJsonObject *s
     if (!onTop.isUndefined() || m_stateDigest.isEmpty()
         || QCryptographicHash::hash(bytes, QCryptographicHash::Sha256) != m_stateDigest)
         return PreferenceOutcome::Unavailable;
-    if (state)
-        *state = root;
     return PreferenceOutcome::Eligible;
 }
 
@@ -1796,8 +1793,7 @@ PreferenceOutcome DeskStore::previewTodoOnTop(bool proposed) const
 
 PreferenceOutcome DeskStore::importTodoOnTop(bool proposed)
 {
-    QJsonObject state;
-    const PreferenceOutcome outcome = todoOnTopImportStatus(proposed, &state);
+    const PreferenceOutcome outcome = todoOnTopImportStatus(proposed);
     if (outcome != PreferenceOutcome::Eligible) {
         if (outcome == PreferenceOutcome::Unavailable)
             fail(QStringLiteral("本地待办设置无法安全读取或已发生变化，未迁移。"));
@@ -1807,15 +1803,7 @@ PreferenceOutcome DeskStore::importTodoOnTop(bool proposed)
         fail(QStringLiteral("待办设置目标只读，未迁移。"));
         return PreferenceOutcome::WriteFailed;
     }
-    bool saved;
-    if (state.isEmpty()) {
-        saved = saveState(proposed, m_todoGeometry);
-    } else {
-        // Preserve all legacy fields, including fields this version does not interpret.
-        state.insert(QStringLiteral("todoOnTop"), proposed);
-        saved = commitCurrentManifest(&state);
-    }
-    if (!saved)
+    if (!saveWindowPreferences(proposed))
         return PreferenceOutcome::WriteFailed;
     if (m_todoOnTop != proposed) {
         m_todoOnTop = proposed;
@@ -1826,19 +1814,20 @@ PreferenceOutcome DeskStore::importTodoOnTop(bool proposed)
 
 bool DeskStore::saveTodoGeometry(const QVariantMap &geometry)
 {
-    const int width = geometry.value(QStringLiteral("width")).toInt();
-    const int height = geometry.value(QStringLiteral("height")).toInt();
-    // Window placement fits the native client to its work area; compact sizes are valid.
-    if (width <= 0 || height <= 0)
-        return false;
-    const QVariantMap normalized{{QStringLiteral("x"), geometry.value(QStringLiteral("x")).toInt()},
-                                 {QStringLiteral("y"), geometry.value(QStringLiteral("y")).toInt()},
-                                 {QStringLiteral("width"), width}, {QStringLiteral("height"), height}};
-    if (normalized == m_todoGeometry)
+    QVariantMap changes;
+    for (const auto &key : {QStringLiteral("x"), QStringLiteral("y"),
+                            QStringLiteral("width"), QStringLiteral("height")}) {
+        const int value = geometry.value(key).toInt();
+        if (value <= 0 && (key == QStringLiteral("width") || key == QStringLiteral("height")))
+            return false;
+        if (m_todoGeometry.value(key) != value)
+            changes.insert(key, value);
+    }
+    if (changes.isEmpty())
         return true;
-    if (!saveState(m_todoOnTop, normalized))
+    if (!saveWindowPreferences(m_todoOnTop, &changes))
         return false;
-    m_todoGeometry = normalized;
+    m_todoGeometry.insert(changes);
     emit todoGeometryChanged();
     return true;
 }
