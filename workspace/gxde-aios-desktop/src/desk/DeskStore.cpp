@@ -5,6 +5,7 @@
 #include "input/SelectedFilePolicy.h"
 #include "platform/DesktopServices.h"
 #include "preferences/PreferenceTargetFile.h"
+#include <gxde_platform/audio_metadata.h>
 #include <gxde_portal/local_file_opener.h>
 
 #include <QBuffer>
@@ -13,6 +14,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QFutureWatcher>
 #include <QImage>
 #include <QImageReader>
 #include <QJsonArray>
@@ -22,12 +24,14 @@
 #include <QMimeData>
 #include <QMessageAuthenticationCode>
 #include <QMimeDatabase>
+#include <QPromise>
 #include <QRegularExpression>
 #include <QRandomGenerator>
 #include <QSaveFile>
 #include <QSet>
 #include <QStandardPaths>
 #include <QStringDecoder>
+#include <QThreadPool>
 #include <QTimer>
 #include <QUuid>
 #include <unicode/ubrk.h>
@@ -391,6 +395,13 @@ void DeskStore::Entry::classifyFactory()
 {
     inspectOnly = (kind == QStringLiteral("file") || kind == QStringLiteral("image")) && !registeredFactoryType(mime);
     if (inspectOnly) kind = QStringLiteral("file"); // A legacy image hint is not a decoder grant.
+}
+
+bool DeskStore::Entry::audioCandidate() const
+{
+    // A filename can offer inspection, never a duration or a bitrate.
+    return kind == QStringLiteral("file") && (mime.startsWith("audio/") || (inspectOnly
+        && QMimeDatabase().mimeTypeForFile(name, QMimeDatabase::MatchExtension).name().startsWith("audio/")));
 }
 
 DeskStore::DeskStore(const QString &storageDirectory, QObject *parent)
@@ -905,6 +916,7 @@ QVariantMap DeskStore::entryMap(const Entry &entry) const
     return {{QStringLiteral("id"), entry.id}, {QStringLiteral("name"), entry.name},
             {QStringLiteral("mime"), entry.mime}, {QStringLiteral("kind"), entry.kind},
             {QStringLiteral("inspectOnly"), entry.inspectOnly},
+            {QStringLiteral("audioPropertiesCandidate"), entry.audioCandidate()},
             {QStringLiteral("text"), entry.text}, {QStringLiteral("url"), entryUrl(entry)},
             {QStringLiteral("sourceUrl"), entry.localReference ? entry.url : QUrl()}, {QStringLiteral("sourceAvailable"), sourceAvailable},
             {QStringLiteral("sha256"), owned ? entry.blob.left(64) : QString()},
@@ -1533,6 +1545,61 @@ bool DeskStore::chooseSaveAs(const Entry &entry, QWindow *window)
     return true;
 }
 
+void DeskStore::readAudioProperties(const QString &id, const QString &token)
+{
+    const int index = itemIndex(id);
+    if (m_readingAudio || index < 0 || !m_entries.at(index).audioCandidate()) {
+        emit audioPropertiesRead(token, {{"reason", tr("未能读取所选音频。")}});
+        return;
+    }
+    const auto epoch = m_projectionEpoch;
+    const auto key = m_entries.at(index).key;
+    const auto current = [this, id, key, epoch]() -> const Entry * {
+        const int pos = itemIndex(id);
+        return portalReady() && epoch == m_projectionEpoch && pos >= 0 && m_entries.at(pos).key == key
+            ? &m_entries.at(pos) : nullptr;
+    };
+    const auto finish = [this, token](const QVariantMap &report) {
+        m_readingAudio = false;
+        emit readingAudioPropertiesChanged();
+        emit audioPropertiesRead(token, report);
+    };
+    m_readingAudio = true;
+    emit readingAudioPropertiesChanged();
+    prepareItem(id, [this, current, finish](bool prepared) {
+        const auto *entry = current();
+        if (!prepared || !entry || !entry->audioCandidate()) {
+            finish({{"reason", tr("暂存原件不可用或已改变。")}});
+            return;
+        }
+        // prepareItem resolves authenticated references and verifies service-owned bytes.
+        // Never interpret a reference descriptor digest as the digest of its audio file.
+        const auto path = entryUrl(*entry).toLocalFile();
+        const auto digest = entry->localReference ? QString{} : entry->blob;
+        using gxde::platform::AudioMetadata;
+        auto *watcher = new QFutureWatcher<AudioMetadata>(this);
+        connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, current, finish] {
+            const auto result = watcher->result();
+            watcher->deleteLater();
+            const auto *entry = current();
+            if (!entry || !availabilityError(*entry).isEmpty()) {
+                finish({{"reason", tr("暂存原件不可用或已改变。")}});
+            } else if (!result.stream) {
+                finish({{"reason", result.reason}});
+            } else {
+                finish({{"duration", result.stream->durationText()}, {"bitRate", result.stream->bitRateText()}});
+            }
+        });
+        QPromise<AudioMetadata> promise;
+        promise.start();
+        watcher->setFuture(promise.future());
+        QThreadPool::globalInstance()->start([path, digest, promise = std::move(promise)]() mutable {
+            promise.addResult(gxde::platform::audioMetadataReader().read(path, digest));
+            promise.finish();
+        });
+    });
+}
+
 bool DeskStore::openConfirmedLocalItem(const QString &id)
 {
     const int index = itemIndex(id);
@@ -1761,7 +1828,8 @@ bool DeskStore::saveTodoGeometry(const QVariantMap &geometry)
 {
     const int width = geometry.value(QStringLiteral("width")).toInt();
     const int height = geometry.value(QStringLiteral("height")).toInt();
-    if (width < 280 || height < 260)
+    // Window placement fits the native client to its work area; compact sizes are valid.
+    if (width <= 0 || height <= 0)
         return false;
     const QVariantMap normalized{{QStringLiteral("x"), geometry.value(QStringLiteral("x")).toInt()},
                                  {QStringLiteral("y"), geometry.value(QStringLiteral("y")).toInt()},

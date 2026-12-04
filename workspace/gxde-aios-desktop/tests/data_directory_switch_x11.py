@@ -113,9 +113,14 @@ class Desktop(_Desktop):
     def toggle_on_top(self, was_on):
         self.open_todo()
         name = '待办窗口始终置顶'
+        self.click('待办窗口操作')
         require(bool(self.find(name).states & _CHECKED) == was_on, 'Wrong original preference in the window')
         self.click(name)
-        self.wait('new on-top state', lambda: bool(self.find(name).states & _CHECKED) != was_on)
+        self.absent(name)
+        self.click('待办窗口操作')
+        require(bool(self.find(name).states & _CHECKED) != was_on, 'New on-top preference was not retained')
+        self.key('Escape')
+        self.absent(name)
         self.close_todo()
 
 

@@ -1,0 +1,35 @@
+cmake_minimum_required(VERSION 3.22)
+project(gxde_f053_live_wayland LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
+set(GXDE_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(GXDE_BUILD_COMPUTER_USE OFF CACHE BOOL "" FORCE)
+set(QT_QML_GENERATE_QMLLS_INI OFF CACHE BOOL "" FORCE)
+get_filename_component(GXDE_PLATFORM_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../.." ABSOLUTE)
+set(GXDE_DESKTOP_SOURCE_DIR "${GXDE_PLATFORM_SOURCE_DIR}/../gxde-aios-desktop" CACHE PATH "Desktop sources")
+set(F053_LAB_ROOT "" CACHE PATH "Extracted labwc runtime with Wayland output and keyboard tools")
+set(F053_ARTIFACT_DIR "${CMAKE_BINARY_DIR}/evidence" CACHE PATH "Private evidence outside the source tree")
+foreach(tool labwc Xwayland wlr-randr wtype wlrctl wayland-info)
+    if(NOT EXISTS "${F053_LAB_ROOT}/usr/bin/${tool}")
+        message(FATAL_ERROR "F053_LAB_ROOT lacks ${tool}")
+    endif()
+endforeach()
+find_package(Qt6 6.10 REQUIRED COMPONENTS Core Gui)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(F053_SERVER REQUIRED IMPORTED_TARGET wayland-server)
+# Run the ordinary desktop binary; the existing observer only reads properties
+# over an inherited private socket. No window geometry or DPR is set by it.
+add_subdirectory("${GXDE_DESKTOP_SOURCE_DIR}" desktop EXCLUDE_FROM_ALL)
+add_library(f053_live_observer MODULE "${GXDE_DESKTOP_SOURCE_DIR}/tests/d1/placement_observer.cpp")
+target_link_libraries(f053_live_observer PRIVATE Qt6::Gui)
+# Observe requests and events on the actual rendering connection; a process-level
+# WAYLAND_DEBUG stream can interleave unrelated clients with identical object IDs.
+add_library(f053_server_trace MODULE server_trace.c)
+target_link_libraries(f053_server_trace PRIVATE PkgConfig::F053_SERVER ${CMAKE_DL_LIBS})
+add_custom_target(f053_live_binaries DEPENDS gxde-aios-desktop f053_live_observer f053_server_trace)
+enable_testing()
+add_test(NAME f053_wayland_mapped_output_dpi COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/private-session.sh"
+    "$<TARGET_FILE:gxde-aios-desktop>" "$<TARGET_FILE:f053_live_observer>" "$<TARGET_FILE:f053_server_trace>"
+    "${F053_LAB_ROOT}" "${F053_ARTIFACT_DIR}")
+set_tests_properties(f053_wayland_mapped_output_dpi PROPERTIES TIMEOUT 120 LABELS "integration;private-wayland")

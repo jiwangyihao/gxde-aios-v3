@@ -66,13 +66,7 @@ Status nativeRoot(xcb_connection_t *connection, xcb_window_t window, xcb_window_
     return {};
 }
 
-struct XCapability {
-    Status status;
-    xcb_atom_t kde = XCB_ATOM_NONE;
-    xcb_atom_t deepin = XCB_ATOM_NONE;
-};
-
-XCapability capability(xcb_connection_t *connection, xcb_window_t root)
+Status compositionStatus(xcb_connection_t *connection, xcb_window_t root)
 {
     int screenIndex = 0;
     auto screen = xcb_setup_roots_iterator(xcb_get_setup(connection));
@@ -81,19 +75,35 @@ XCapability capability(xcb_connection_t *connection, xcb_window_t root)
         xcb_screen_next(&screen);
     }
     if (!screen.rem)
-        return {{Code::Failed, QStringLiteral("Cannot identify the X11 screen")}};
+        return {Code::Failed, QStringLiteral("Cannot identify the X11 screen")};
     const QByteArray selectionName = "_NET_WM_CM_S" + QByteArray::number(screenIndex);
     xcb_atom_t selection = XCB_ATOM_NONE;
     if (const auto status = atom(connection, selectionName.constData(), selection); !status)
-        return {status};
+        return status;
     if (selection == XCB_ATOM_NONE)
-        return {{Code::Unsupported, QStringLiteral("No X11 compositing manager owns this screen")}};
+        return {Code::Unsupported, QStringLiteral("No X11 compositing manager owns this screen")};
+    // An atom or a blur advertisement is not a compositor: require a live
+    // selection owner for the actual client root's X screen, not a Qt output.
     XReply<xcb_get_selection_owner_reply_t> owner(xcb_get_selection_owner_reply(connection,
         xcb_get_selection_owner(connection, selection), nullptr), &std::free);
     if (!owner)
-        return {{Code::Failed, QStringLiteral("Cannot query the X11 compositing manager")}};
+        return {Code::Failed, QStringLiteral("Cannot query the X11 compositing manager")};
     if (owner->owner == XCB_WINDOW_NONE)
-        return {{Code::Unsupported, QStringLiteral("No X11 compositing manager owns this screen")}};
+        return {Code::Unsupported, QStringLiteral("No X11 compositing manager owns this screen")};
+    return {};
+}
+
+struct XCapability {
+    Status status;
+    xcb_atom_t kde = XCB_ATOM_NONE;
+    xcb_atom_t deepin = XCB_ATOM_NONE;
+};
+
+XCapability capability(xcb_connection_t *connection, xcb_window_t root)
+{
+    // Blur still requires its advertised protocol in addition to composition.
+    if (const auto status = compositionStatus(connection, root); !status)
+        return {status};
     XCapability result;
     xcb_atom_t kde = XCB_ATOM_NONE, deepin = XCB_ATOM_NONE, supported = XCB_ATOM_NONE;
     for (auto entry : {std::pair{kdeBlur, &kde}, std::pair{deepinBlur, &deepin},
@@ -381,6 +391,41 @@ private:
     QHash<QWindow *, TrackedWindow> windows_;
 };
 } // namespace
+
+Status translucentWindowStatus(QWindow &window)
+{
+    if (const auto status = detail::windowAccess(window); !status)
+        return status;
+    const QString platform = QGuiApplication::platformName();
+    const bool wayland = platform.startsWith(QLatin1String("wayland"));
+    if (platform != QLatin1String("xcb") && !wayland)
+        return {Code::Unsupported, QStringLiteral("This Qt platform has no native translucency backend")};
+    // winId() can create a window. Guard it, and use format(), which reports
+    // the existing native surface rather than a pre-creation alpha request.
+    if (!window.handle())
+        return {Code::Busy, QStringLiteral("Translucency requires an existing native surface")};
+    if (wayland && !window.isVisible())
+        return {Code::Busy, QStringLiteral("Translucency requires a shown Wayland surface")};
+    if (window.format().alphaBufferSize() <= 0)
+        return {Code::Invalid, QStringLiteral("The existing native surface has no alpha buffer")};
+    // Wayland always composites. Qt can retain its platform window after a
+    // hidden wl_surface is destroyed, hence the shown-surface guard above.
+    // No blur protocol or desktop preference is evidence for composition.
+    if (wayland)
+        return {};
+    auto *connection = xConnection();
+    if (!connection)
+        return {Code::Unsupported, QStringLiteral("Qt has no native X11 connection")};
+    if (xcb_connection_has_error(connection))
+        return {Code::Failed, QStringLiteral("The X11 connection was lost")};
+    const auto id = xcb_window_t(window.winId());
+    if (id == XCB_WINDOW_NONE)
+        return {Code::Busy, QStringLiteral("Qt has no native X11 window")};
+    xcb_window_t root = XCB_WINDOW_NONE;
+    if (const auto status = nativeRoot(connection, id, root); !status)
+        return status;
+    return compositionStatus(connection, root);
+}
 
 std::unique_ptr<WindowEffects> createWindowEffects() { return std::make_unique<LinuxEffects>(); }
 } // namespace gxde::platform

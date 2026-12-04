@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Observe the shipping --todo view at 168 DPI against an isolated, authenticated DSH host."""
+"""Observe compact shipping --todo on private X11 at 168 DPI against an authenticated DSH host."""
 import argparse
 from contextlib import ExitStack
+import configparser
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import select
 import subprocess as sp
 import sys
 import tempfile
@@ -14,11 +16,19 @@ import time
 
 from attachments.desktop import _Accessibility, _CHECKED, _private_environment, _require, _run
 from attachments.verify import line, stop
+from todo_compact_surface import measure_surface, start_compositor
 
 TITLE, QUICK, SEARCH = '待办 · GXDE AIOS', '新的待办内容', '筛选待办文本'
 FILTER, CLEAR, EMPTY, MISS, NO_STATE = '按完成状态筛选', '清除筛选', '没有待办', '本次搜索无结果', '没有符合条件的待办'
 SHORT, LONG = 'Cedar meeting', 'Ledger-' + 'LongUnbrokenSegment' * 12 + '-NeedleTail'
-MANAGE, FOCUSED = '管理待办：', 1 << 12
+MANAGE, FOCUSABLE, FOCUSED = '管理待办：', 1 << 11, 1 << 12
+PLUS, HIDE, EXPAND, COLLAPSE, OPERATIONS = '新建待办', '隐藏待办窗口', '展开待办筛选', '收起待办筛选', '待办窗口操作'
+NEW_EDITOR, NEW_ADD, ON_TOP, CLEAR_DONE = '新待办内容', '添加待办', '待办窗口始终置顶', '清理已完成'
+THIRD, FOURTH, FIFTH, SIXTH = 'Maple completed', 'Birch space', 'Willow return', 'Pine pointer'
+SCALE = 1.75
+TITLE_PATTERN = '^' + re.escape(TITLE) + r'( [—–] GXDE AIOS 桌面工作台)?$'
+ROOT_CONTROLS = (PLUS, HIDE, EXPAND, COLLAPSE, OPERATIONS, QUICK, '添加', SEARCH, FILTER, CLEAR)
+TOGGLE, ENDPOINT = '切换完成状态：', '/api/gxde-todo/v1/users'
 
 
 def save(path, obj):
@@ -43,7 +53,7 @@ def until(reason, check, timeout=8):
 
 
 def window(pid):
-    p = sp.run(['xdotool', 'search', '--onlyvisible', '--pid', str(pid), '--name', '^' + re.escape(TITLE) + '$'],
+    p = sp.run(['xdotool', 'search', '--all', '--onlyvisible', '--pid', str(pid), '--name', TITLE_PATTERN],
                capture_output=True, text=True, timeout=3)
     ids = p.stdout.split()
     _require(p.returncode in (0, 1) and len(ids) <= 1, 'Ambiguous native Todo window')
@@ -56,38 +66,119 @@ def native_rect(xid):
                  for label in ('Absolute upper-left X', 'Absolute upper-left Y', 'Width', 'Height'))
 
 
+def work_area():
+    def published():
+        raw = _run('xprop', '-root', '_NET_CURRENT_DESKTOP', '_NET_WORKAREA')
+        desktop = re.search(r'^_NET_CURRENT_DESKTOP\(CARDINAL\)\s*=\s*(\d+)\s*$', raw, re.M)
+        work = re.search(r'^_NET_WORKAREA\(CARDINAL\)\s*=\s*(-?\d+(?:,\s*-?\d+)*)\s*$', raw, re.M)
+        # Openbox can publish its supporting window before either of these properties.
+        if not desktop or not work:
+            return None
+        index = int(desktop[1])*4
+        values = [int(n) for n in work[1].split(',')]
+        area = tuple(values[index:index+4])
+        return area if len(area) == 4 and area[2] > 0 and area[3] > 0 else None
+    return until('WM current-desktop and work-area publication', published)
+
+
+def contains(outer, inner):
+    x, y, w, h = inner
+    ox, oy, ow, oh = outer
+    return w > 0 and h > 0 and ox <= x and oy <= y and x+w <= ox+ow+1 and y+h <= oy+oh+1
+
+
+def desktop_environment():
+    return dict(os.environ, LANG='zh_CN.UTF-8', LC_ALL='zh_CN.UTF-8', LOCPATH='/mnt/profile/locale')
+
+
+class HostProtocol:
+    def __init__(self, process):
+        self.process = process
+        self.buffer = bytearray()
+
+    def read(self, timeout):
+        # Observations include the complete POST ledger and each receipt's snapshot.
+        # Keep framing across reads without the startup helper's 8 KiB size limit.
+        deadline, start = time.monotonic() + timeout, 0
+        while True:
+            end = self.buffer.find(b'\n', start)
+            if end >= 0:
+                message = self.buffer[:end]
+                del self.buffer[:end+1]
+                return json.loads(message)
+            start = len(self.buffer)
+            remaining = deadline - time.monotonic()
+            _require(remaining > 0 and select.select([self.process.stdout], [], [], remaining)[0],
+                     'Authenticated Todo host reply timed out')
+            chunk = os.read(self.process.stdout.fileno(), 65536)
+            _require(chunk, 'Authenticated Todo host closed its reply pipe (exit=' + str(self.process.poll()) + ')')
+            self.buffer.extend(chunk)
+
+    def ask(self, value, timeout):
+        _require(self.process.poll() is None, 'The authenticated Todo host exited during observation')
+        self.process.stdin.write((json.dumps(value) + '\n').encode())
+        self.process.stdin.flush()
+        return self.read(timeout)
+
+
 class Todo:
-    def __init__(self, process, access, directory, report, host):
+    def __init__(self, process, access, directory, report, host, *, scheme='light', composited=False, limited=False):
         self.host = host
         self.process, self.access, self.out, self.report = process, access, directory, report
+        self.scheme, self.composited, self.limited = scheme, composited, limited
+        self.app = Path(process.args[0])
         self.xid = until('native --todo window', lambda: window(process.pid))
         _require(int(_run('xdotool', 'getwindowpid', self.xid)) == process.pid, 'Wrong native window PID')
         _run('xdotool', 'windowactivate', '--sync', self.xid)
-        self.view = native_rect(self.xid)
-        self.ui_window = until('accessible Todo window bounds', lambda: next((n.rect for n in self.nodes()
-                                if n.name == TITLE and n.rect[2] >= 300 and n.rect[3] >= 280), None))
-        # AT-SPI may use device-independent or native pixels; bind its measured window to the native XID.
-        self.sx, self.sy = self.view[2] / self.ui_window[2], self.view[3] / self.ui_window[3]
-        _require(abs(self.sx - self.sy) < .12 and .9 <= self.sx <= 1.85, 'Unmatched accessible/native geometry')
+        self.refresh_geometry()
         self.report['nativeWindow'] = dict(pid=process.pid, xid=self.xid, native=self.view, accessible=self.ui_window)
 
-    def nodes(self):
+    def nodes(self, *, role=None):
         _require(self.process.poll() is None, 'The Todo process exited during observation')
-        return [n for n in self.access.nodes(self.process.pid) if n.visible]
+        return [n for n in self.access.nodes(self.process.pid, role=role) if n.visible]
 
-    def find(self, name, *, focused=False):
+    def find(self, name, *, focused=False, focusable=False):
+        role = 'push button' if name in (PLUS, HIDE) else None
         def match():
-            matches = [n for n in self.nodes() if n.name == name and (not focused or n.states & FOCUSED)]
+            matches = [n for n in self.nodes(role=role) if n.name == name and (not focused or n.states & FOCUSED)
+                       and (not focusable or n.states & FOCUSABLE)]
             _require(len(matches) <= 1, 'Ambiguous control: ' + name)
             return matches[0] if matches else None
         return until(('focused ' if focused else 'visible ') + name, match)
 
+    def refresh_geometry(self):
+        # Content, filter expansion and work-area constraints legitimately resize this window.
+        previous, since = None, time.monotonic()
+        def settled():
+            nonlocal previous, since
+            rect = native_rect(self.xid)
+            roots = [n.rect for n in self.nodes() if re.fullmatch(TITLE_PATTERN, n.name)]
+            _require(len(roots) <= 1, 'Ambiguous accessible Todo window')
+            current = (rect, roots[0] if roots else None)
+            if current != previous:
+                previous, since = current, time.monotonic()
+            return current if current[1] and time.monotonic()-since >= .18 else None
+        self.view, self.ui_window = until('settled native/accessibility geometry', settled)
+        self.sx, self.sy = self.view[2]/self.ui_window[2], self.view[3]/self.ui_window[3]
+        _require(abs(self.sx-self.sy) < .04 and min(abs(self.sx-1), abs(self.sx-SCALE)) < .04,
+                 'Unmatched accessible/native geometry')
+        _require(contains(work_area(), self.view), 'Todo extends outside the actual WM work area')
+        return self.view
+
+    def input_owned(self):
+        active = _run('xdotool', 'getactivewindow')
+        if active != self.xid:
+            transient = _run('xprop', '-id', active, 'WM_TRANSIENT_FOR')
+            parent = re.search(r'window id # (0x[0-9a-fA-F]+)', transient)
+            _require(int(_run('xdotool', 'getwindowpid', active)) == self.process.pid
+                     and parent and int(parent[1], 16) == int(self.xid), 'Input would leave Todo and its popup')
+
     def key(self, keys):
-        _require(_run('xdotool', 'getactivewindow') == self.xid, 'Input would leave the owned Todo window')
+        self.input_owned()
         _run('xdotool', 'key', '--clearmodifiers', keys)
 
     def type(self, text):
-        _require(_run('xdotool', 'getactivewindow') == self.xid, 'Text input would leave Todo')
+        self.input_owned()
         _run('xdotool', 'type', '--clearmodifiers', '--delay', 1, '--', text)
 
     def box(self, n):
@@ -96,195 +187,527 @@ class Todo:
                 self.view[1] + round((y - self.ui_window[1]) * self.sy), round(w*self.sx), round(h*self.sy))
 
     def click(self, name):
-        n = self.find(name)
+        self.refresh_geometry()
+        n = self.find(name, focusable=name in (PLUS, HIDE))
         _require(n.enabled, 'Disabled action: ' + name)
-        x, y, w, h = self.box(n)
-        vx, vy, vw, vh = self.view
-        _require(w > 0 and h > 0 and vx <= x < x+w <= vx+vw+1 and vy <= y < y+h <= vy+vh+1,
-                 'Action outside of the client: ' + name)
+        rect = self.box(n)
+        bounds = self.view if name in ROOT_CONTROLS or name.startswith((MANAGE, TOGGLE)) else work_area()
+        _require(contains(bounds, rect), 'Action is clipped or outside the owned surface: ' + name)
+        x, y, w, h = rect
         _run('xdotool', 'mousemove', x+w//2, y+h//2, 'click', 1)
-        return (x, y, w, h)
+        return rect
+
+    def focus_by_tab(self, name):
+        # Reopening under the pointer can show a tooltip with the button's accessible name.
+        self.find(name, focusable=True)
+        trace = []
+        for count in range(64):
+            nodes = self.nodes(role='push button' if name in (PLUS, HIDE) else None)
+            trace.append([n.name for n in nodes if n.states & FOCUSED])
+            if any(n.name == name and n.states & FOCUSED for n in nodes):
+                self.report.setdefault('keyboardReachability', []).append(dict(control=name, tabs=count, trace=trace))
+                return count
+            self.key('Tab')
+        raise AssertionError('Tab could not reach ' + name)
 
     def visible_rows(self):
-        # The management button is a real action and carries the unelided title for each visible row.
-        return [n.name[len(MANAGE):] for n in sorted(self.nodes(), key=lambda n: n.rect[1]) if n.name.startswith(MANAGE)]
+        # The management action exposes the full title even when the painted label is elided.
+        return [n.name[len(MANAGE):] for n in sorted(self.nodes(), key=lambda n: n.rect[1])
+                if n.name.startswith(MANAGE) and contains(self.view, self.box(n))]
 
     def rows(self, expected):
+        self.refresh_geometry()
         until('visible rows ' + repr(expected), lambda: self.visible_rows() == expected)
 
+    def observation(self):
+        reply = self.host.ask(dict(op='observe', phase='search-checkpoint'), 10)
+        _require(reply.get('observer') == dict(method='GET', path=ENDPOINT, http=200, authenticated=True),
+                 'Search must observe the exact authenticated native Todo route')
+        _require(reply['disk']['items'] == reply['snapshot']['items']
+                 and reply['postCount'] == len(reply['writes']) and reply['pendingPosts'] == 0,
+                 'Host checkpoint disagrees with durable rows or the drained POST ledger')
+        _require(not self.disk().get('todos'), 'Qt persisted a second user Todo list')
+        return reply
+
     def inventory(self):
-        self.host.stdin.write(b'{"op":"observe","phase":"search-checkpoint"}\n')
-        self.host.stdin.flush()
-        reply = json.loads(line(self.host.stdout.fileno(), 10))
-        return reply['snapshot']['items']
+        return self.observation()['snapshot']['items']
 
     def disk(self):
+        # Only geometry/on-top preferences and absence of a second business list are read here.
         paths = list(Path(os.environ['XDG_DATA_HOME']).rglob('desk.json'))
         _require(len(paths) <= 1, 'Multiple native stores')
         return json.loads(paths[0].read_bytes()) if paths else {}
 
-    def snap(self, name):
+    def snap(self, name, *, surface=False):
         from PIL import ImageGrab
-        rect = native_rect(self.xid)
-        _require(rect == self.view, 'Unexpected window move during the measurement')
-        x, y, w, h = rect
+        self.refresh_geometry()
+        x, y, w, h = self.view
         path = self.out / (name + '.png')
-        ImageGrab.grab(bbox=(x,y,x+w,y+h), xdisplay=os.environ['DISPLAY']).save(path)
+        ImageGrab.grab(bbox=(x, y, x+w, y+h), xdisplay=os.environ['DISPLAY']).save(path)
         nodes = self.nodes()
-        self.report['stages'][name] = dict(screenshot=path.name, sha256=sha(path),
+        controls = []
+        for n in nodes:
+            if n.name in ROOT_CONTROLS or n.name in (NEW_EDITOR, NEW_ADD, '取消', '编辑待办内容', CLEAR_DONE, ON_TOP) or n.name.startswith((MANAGE, TOGGLE)):
+                rect = self.box(n)
+                controls.append(dict(name=n.name, accessible=n.rect, native=rect,
+                    logical=[round((rect[0]-x)/SCALE, 3), round((rect[1]-y)/SCALE, 3),
+                             round(rect[2]/SCALE, 3), round(rect[3]/SCALE, 3)],
+                    enabled=n.enabled, checked=bool(n.states & _CHECKED), focused=bool(n.states & FOCUSED),
+                    insideClient=contains(self.view, rect)))
+        state = self.observation()
+        stage = dict(screenshot=path.name, sha256=sha(path), native=self.view,
+            logicalSize=[round(w/SCALE, 3), round(h/SCALE, 3)], accessible=self.ui_window,
+            accessibilityToNative=[self.sx, self.sy], workAreaNative=work_area(), controls=controls,
             visibleRows=self.visible_rows(), focus=[n.name for n in nodes if n.states & FOCUSED],
             messages=[n.name for n in nodes if n.name in (EMPTY, MISS, NO_STATE)],
-            clearVisible=any(n.name == CLEAR for n in nodes), stored=self.inventory())
+            clearVisible=any(n.name == CLEAR for n in nodes), stored=state['snapshot']['items'],
+            hostSnapshot=state['snapshot'], nativePostCount=state['postCount'])
+        self.report['stages'][name] = stage
         save(self.out/'result.json', self.report)
+        if surface:
+            stage['surface'] = measure_surface(self.process.pid, self.xid, self.scheme, self.composited, self.out, name)
+            save(self.out/'result.json', self.report)
+        return stage
 
     def clear_by_keyboard(self):
-        self.find(CLEAR)
-        for count in range(25):
-            if any(n.name == CLEAR and n.states & FOCUSED for n in self.nodes()):
-                break
-            self.key('Tab')
-        else:
-            raise AssertionError('Tab could not reach the clear action')
+        count = self.focus_by_tab(CLEAR)
         self.key('Return')
         self.find(SEARCH, focused=True)
         self.report.setdefault('clearTabCounts', []).append(count)
 
     def select_completed(self):
         self.click(FILTER)
-        _run('xdotool', 'key', '--clearmodifiers', 'End', 'Return')
+        self.key('End'); self.key('Return')
+
+    def added(self, title, before):
+        # Called only after the UI acknowledges the mutation, never across an in-flight POST.
+        state = self.observation()
+        todos, previous = state['snapshot']['items'], before['snapshot']['items']
+        _require(len(todos) == len(previous)+1 and todos[0]['text'] == title,
+                 'Host did not add exactly one row with the exact submitted text')
+        _require(todos[1:] == previous and not todos[0]['done']
+                 and todos[0]['id'] not in {row['id'] for row in previous}, 'Addition rewrote or duplicated another row')
+        writes = state['writes'][before['postCount']:]
+        _require(len(writes) == 1, 'One physical confirmation must issue exactly one native POST')
+        receipt = writes[0]
+        _require(receipt['method'] == 'POST' and receipt['path'] == ENDPOINT and receipt['http'] == 200
+                 and receipt['authenticated'] is True and receipt['request'] == dict(op='add', owner=before['snapshot']['owner'], text=title)
+                 and receipt['response']['ok'] is True and receipt['response']['snapshot'] == state['snapshot'],
+                 'Physical addition did not receive the exact authenticated native owner receipt')
+        self.report.setdefault('nativeAdditions', []).append(dict(id=todos[0]['id'], receipt=receipt))
+        return todos[0]
+
+    def add_while_opening_dialog(self, inline, dialog_text):
+        before = self.observation()
+        seq = before['postCount'] + 1
+        _require(self.host.ask({'op': 'hold-next-reply'}, 5) == {'armed': seq}, 'Wrong reply barrier')
+        self.key('ctrl+n'); self.find(QUICK, focused=True); self.type(inline); self.key('Return')
+        held = self.host.ask(dict(op='wait-held-reply', sequence=seq), 12)
+        _require(held['held']['http'] == 200 and held['held']['bytes'] > 0
+                 and [r['text'] for r in held['disk']['items']] == [inline],
+                 'Real plugin must persist the item before its native reply is released')
+        self.click(PLUS); self.find(NEW_EDITOR, focused=True)
+        prefix, suffix = dialog_text[:-5], dialog_text[-5:]
+        self.type(prefix)
+        _require(self.find(NEW_EDITOR, focused=True).text == prefix and not self.find(NEW_ADD).enabled,
+                 'Second editor must accept input while the inline POST awaits acknowledgement')
+        _require(self.host.ask(dict(op='release-held-reply', sequence=seq), 8) == {'released': held['held']},
+                 'Did not release the same native response')
+        until('inline acknowledgement processed with dialog open', lambda: self.find(NEW_ADD).enabled)
+        _require(self.find(NEW_EDITOR, focused=True).text == prefix, 'Late reply moved focus or discarded modal input')
+        # No click, tab or focus call: the suffix must reach the already-focused editor.
+        self.type(suffix)
+        _require(self.find(NEW_EDITOR, focused=True).text == dialog_text, 'Typing after the late reply reached the wrong field')
+        first = self.added(inline, before)
+        state = self.observation()
+        _require(state['postCount'] == seq and state['disk'] == held['disk'], 'Late reply replayed or changed the write')
+        self.snap('late-inline-ack-with-modal-input')
+        self.report['lateInlineAcknowledgement'] = dict(sequence=seq, receipt=held['held'], itemId=first['id'],
+            focusedEditor=NEW_EDITOR, beforeRelease=prefix, afterTyping=dialog_text,
+            postCountBefore=before['postCount'], postCountAfter=state['postCount'], diskSha256=held['disk']['sha256'])
+        self.key('Return')
+        until('second explicit submission closes its own dialog', lambda: not any(n.name == NEW_EDITOR for n in self.nodes()))
+        second = self.added(dialog_text, state)
+        self.report.setdefault('additions', []).extend([
+            dict(id=first['id'], text=inline, opener='Ctrl+N', submit='Return'),
+            dict(id=second['id'], text=dialog_text, opener='pointer', submit='Return')])
+
+    def add_inline(self, title, *, pointer=False):
+        before = self.observation()
+        if pointer:
+            self.click(QUICK)
+        else:
+            self.key('ctrl+n')
+        self.find(QUICK, focused=True)
+        self.type(title)
+        _require(self.find(QUICK).text == title, 'Inline editor lost exact text')
+        if pointer:
+            self.click('添加')
+        else:
+            self.key('Return')
+        until('host-confirmed inline input clear', lambda: self.find(QUICK).text == '')
+        row = self.added(title, before)
+        self.report.setdefault('additions', []).append(dict(id=row['id'], text=title,
+            opener='pointer inline' if pointer else 'Ctrl+N', submit='pointer 添加' if pointer else 'Return'))
+
+    def add_dialog(self, title, *, opener, submit):
+        before = self.observation()
+        if opener == 'pointer':
+            button = self.click(PLUS)
+        else:
+            self.focus_by_tab(PLUS)
+            button = self.box(self.find(PLUS, focused=True))
+            self.key(opener)
+        self.find(NEW_EDITOR, focused=True)
+        self.find(NEW_ADD); self.find('取消')
+        self.type(title)
+        _require(self.find(NEW_EDITOR).text == title, 'New-item dialog lost exact text')
+        self.snap('add-dialog-' + opener + '-' + submit)
+        if submit == 'pointer':
+            self.click(NEW_ADD)
+        else:
+            self.key(submit)
+        until('host-confirmed add dialog dismissal', lambda: not any(n.name == NEW_EDITOR for n in self.nodes()))
+        row = self.added(title, before)
+        self.report.setdefault('additions', []).append(dict(id=row['id'], text=title, opener=opener, submit=submit, button=button))
+
+    def hide_and_reopen(self, method):
+        before = self.observation()
+        self.refresh_geometry()
+        old_size = self.view[2:]
+        if method == 'pointer':
+            self.click(HIDE)
+        elif method == 'Escape':
+            self.key('Escape')
+        else:
+            self.focus_by_tab(HIDE)
+            self.key(method)
+        record = dict(method=method, pid=self.process.pid, xid=self.xid)
+        self.report.setdefault('hideReopen', []).append(record)
+        def hidden():
+            _require(self.process.poll() is None, 'Hide exited the desktop instead of hiding Todo')
+            return window(self.process.pid) is None
+        until('Todo hides without exiting', hidden)
+        native = _run('xwininfo', '-id', self.xid)
+        _require(re.search(r'Map State:\s*IsUnMapped', native), 'Hide did not unmap the original XID')
+        record['hiddenWmState'] = _run('xprop', '-id', self.xid, 'WM_STATE')
+        _require('Iconic' not in record['hiddenWmState'], 'Hide minimized Todo instead of hiding it')
+        record['hiddenAlive'] = self.process.poll() is None
+        with (self.out/('reopen-' + method + '.log')).open('wb') as log:
+            secondary = sp.Popen([str(self.app), '--todo'], env=desktop_environment(), stdout=log, stderr=log)
+            record['entryPid'] = secondary.pid
+            try:
+                record['entryExit'] = secondary.wait(timeout=8)
+            finally:
+                if secondary.poll() is None:
+                    stop(secondary)
+                    record['entryCleanupExit'] = secondary.returncode
+        _require(record['entryExit'] == 0, 'Official --todo reentry failed')
+        xid = until('official --todo reopens original window', lambda: window(self.process.pid))
+        _require(self.process.poll() is None and xid == self.xid
+                 and int(_run('xdotool', 'getwindowpid', xid)) == self.process.pid, 'Reentry replaced the original PID or XID')
+        _run('xdotool', 'windowactivate', '--sync', self.xid)
+        self.rows([row['text'] for row in before['snapshot']['items']])
+        stage = self.snap('reopened-' + method)
+        _require(self.view[2:] == old_size and stage['hostSnapshot'] == before['snapshot']
+                 and stage['nativePostCount'] == before['postCount'], 'Hide/reopen changed size or host inventory')
+        record.update(reopenedPid=self.process.pid, reopenedXid=xid, native=self.view)
+
+    def height_cap(self):
+        original = self.inventory()
+        sizes = []
+        for count in range(len(original)+1, 13):
+            self.add_inline('Capacity row ' + str(count))
+            rect = self.refresh_geometry()
+            sizes.append(dict(items=count, native=rect, logicalHeight=round(rect[3]/SCALE, 3)))
+        _require(len(sizes) >= 3 and max(s['native'][3] for s in sizes[-3:])-min(s['native'][3] for s in sizes[-3:]) <= 1,
+                 'Natural list growth did not reach a stable height cap')
+        _require(sizes[-1]['native'][3] > self.report['stages']['02-populated']['native'][3],
+                 'Adding rows never grew the natural window height')
+        _require(self.inventory()[-len(original):] == original, 'Height-cap additions changed earlier IDs or contents')
+        area = work_area()
+        available = area[3]/SCALE
+        two_height = self.report['stages']['02-populated']['native'][3]/SCALE
+        pitch = self.report['compactDimensions']['rowPitchLogical']
+        four_height, six_height = two_height + 2*pitch, two_height + 4*pitch
+        final_height = sizes[-1]['native'][3]/SCALE
+        if self.limited:
+            _require(four_height < available < six_height,
+                     f'Constrained work area {available} must lie between natural four/six-row heights {four_height}/{six_height}')
+            _require(abs(sizes[-1]['native'][3]-area[3]) <= 2 and final_height < six_height,
+                     'Limited plateau did not reach the actual work-area boundary below the natural six-row cap')
+        else:
+            _require(available > six_height and abs(final_height-six_height) <= 4/SCALE,
+                     f'Normal plateau {final_height} did not reach the natural six-row height {six_height}')
+        stage = self.snap('10-height-cap', surface=True)
+        self.report['heightCap'] = dict(limited=self.limited, workAreaNative=area,
+            workAreaLogical=[round(value/SCALE, 3) for value in area], samples=sizes,
+            measuredTwoItemHeightLogical=two_height, measuredRowPitchLogical=pitch,
+            naturalFourItemHeightLogical=four_height, naturalSixItemHeightLogical=six_height,
+            limitSource='work-area' if self.limited else 'six-row natural limit',
+            finalLogicalSize=stage['logicalSize'], containedInWorkArea=contains(area, self.view))
+        self.focus_by_tab(PLUS); self.focus_by_tab(HIDE)
 
     def run(self):
-        self.find(EMPTY)
-        self.rows([])
-        _require(not self.inventory() and not any(n.name in (MISS,NO_STATE,CLEAR) or '所有待办已完成' in n.name for n in self.nodes()),
-                 'Fresh inventory was reported as filtered or completed')
+        self.find(EMPTY); self.rows([])
+        for name in (PLUS, HIDE, EXPAND, OPERATIONS, QUICK, '添加', '待办'):
+            self.find(name)
+        _require(not self.find(EXPAND).states & _CHECKED, 'Filters are expanded by default')
+        _require(not self.inventory() and not any(n.name in (SEARCH, FILTER, MISS, NO_STATE, CLEAR)
+                 or '所有待办已完成' in n.name for n in self.nodes()), 'Fresh inventory was reported as filtered or completed')
+        empty = self.snap('01-empty', surface=True)
+        width, height = empty['logicalSize']
+        _require(304 <= width <= 336 and height < 160, f'Empty Todo is not compact: {empty["logicalSize"]}')
         logical = until('recorded logical client geometry', lambda: self.disk().get('todoGeometry', {}).get('width'))
         ratio = self.view[2]/logical
-        _require(abs(ratio-1.75) < .02, f'Qt client has physical/logical ratio {ratio}, not 1.75')
-        self.report.update(logicalClientWidth=logical, deviceRatio=ratio)
-        self.snap('01-empty')
-        for title in (SHORT,LONG):
-            self.key('ctrl+n'); self.find(QUICK, focused=True); self.type(title); self.key('Return')
-            until('host-confirmed addition', lambda: any(i['text']==title for i in self.inventory()))
-        order = [LONG,SHORT]
-        self.rows(order); self.snap('02-populated')
-        prior = self.inventory()
+        _require(abs(ratio-SCALE) < .02, f'Qt client has physical/logical ratio {ratio}, not {SCALE}')
+        self.report.update(logicalClientWidth=logical, deviceRatio=ratio, logicalScaleSource='explicit QT_SCREEN_SCALE_FACTORS')
+        self.add_while_opening_dialog(SHORT, LONG)
+        order = [LONG, SHORT]
+        self.rows(order); self.find('2 项')
+        populated = self.snap('02-populated', surface=True)
+        _require(abs(populated['logicalSize'][0]-width) <= 1 and height < populated['logicalSize'][1] < 185,
+                 f'Two-item natural size is not compact/growing: {populated["logicalSize"]}')
+        actions = sorted((c for c in populated['controls'] if c['name'].startswith(MANAGE)), key=lambda c: c['native'][1])
+        _require(len(actions) == 2 and all(c['insideClient'] for c in actions), 'Two row actions are not fully visible')
+        pitch = (actions[1]['native'][1]-actions[0]['native'][1])/SCALE
+        _require(35.5 <= pitch <= 40.5, f'Rows are not 36–40 logical pixels apart: {pitch}')
+        self.report['compactDimensions'] = dict(empty=empty['logicalSize'], two=populated['logicalSize'], rowPitchLogical=pitch)
+        prior = self.observation()
+        self.click(EXPAND); self.find(SEARCH, focused=True)
+        _require(self.find(COLLAPSE).states & _CHECKED, 'Filter toggle is not checkable/expanded')
         self.select_completed(); self.find(NO_STATE); self.rows([])
         self.snap('03-state-only-zero')
         self.clear_by_keyboard(); self.rows(order)
-        _require(self.inventory()==prior, 'State-only filtering changed data')
-        checkbox = self.click('切换完成状态：' + next(item['id'] for item in prior if item['text']==LONG))
-        until('only the correct long row changed', lambda: [(i['text'],i['done']) for i in self.inventory()] == [(LONG, True),(SHORT,False)])
+        state = self.observation()
+        _require(state['snapshot'] == prior['snapshot'] and state['postCount'] == prior['postCount'],
+                 'State-only filtering changed data or submitted a mutation')
+        long_id = next(item['id'] for item in prior['snapshot']['items'] if item['text'] == LONG)
+        checkbox = self.click(TOGGLE + long_id)
+        until('host-confirmed long-row completion', lambda: self.find(TOGGLE + long_id).states & _CHECKED)
+        baseline = self.observation()
+        _require([(i['text'], i['done']) for i in baseline['snapshot']['items']] == [(LONG, True), (SHORT, False)],
+                 'Completion changed the wrong row')
         more = self.click(MANAGE + LONG)
         _require(checkbox[0]+checkbox[2] <= more[0], 'Row actions overlap')
-        # Locate the actual menu item after the popup maps, not an assumed key index.
         self.click('编辑')
-        _require(self.find('编辑待办内容').text == LONG, 'Long row action opened a different or truncated item')
-        self.report['longRowActions'] = dict(checkbox=checkbox, more=more, editorText=LONG)
-        _run('xdotool', 'key', '--clearmodifiers', 'Escape')
-        until('editor dismissed', lambda: not any(n.name=='编辑待办内容' for n in self.nodes()))
-        baseline = self.inventory()
-        self.key('ctrl+f'); self.find(SEARCH, focused=True); self.type('needletail')
-        self.rows([LONG]); self.snap('04-tail-match')
+        editor = self.find('编辑待办内容', focused=True)
+        _require(editor.text == LONG, 'Long row action opened a different or truncated item')
+        draft = LONG + '-cancelled-edit'
+        self.key('ctrl+a'); self.type(draft)
+        # A wrapped TextArea scrolls its origin above the viewport as the user types.
+        # Return to the first line by keyboard; this neither sets focus nor changes the draft.
+        self.key('ctrl+Home')
+        _require(self.find('编辑待办内容', focused=True).text == draft, 'Long edit draft or focus was lost')
+        self.snap('long-edit-before-cancel')
+        self.key('Escape')
+        until('editor dismissed without hiding Todo', lambda: window(self.process.pid) == self.xid
+              and not any(n.name == '编辑待办内容' for n in self.nodes()))
+        state = self.observation()
+        _require(state['snapshot'] == baseline['snapshot'] and state['postCount'] == baseline['postCount'],
+                 'Cancelling edit changed text, IDs or completion state')
+        self.report['longRowActions'] = dict(checkbox=checkbox, more=more, editorText=LONG, cancelledDraft=draft,
+                                            unchangedAfterCancel=baseline['snapshot']['items'])
+        self.key('ctrl+f'); self.find(SEARCH, focused=True)
+        _require(self.find(COLLAPSE).states & _CHECKED, 'Ctrl+F did not expand filters')
+        self.type('needletail'); self.rows([LONG]); self.snap('04-tail-match')
         self.key('ctrl+a'); self.type('absent-token-xyz'); self.find(MISS); self.rows([])
         self.select_completed(); self.find(MISS); self.rows([])
         _require(not any(n.name == EMPTY for n in self.nodes()), 'Filtered list claimed there are no todos')
         self.snap('05-compound-zero')
         self.clear_by_keyboard(); self.rows(order)
-        _require(self.find(SEARCH).text == '' and not any(n.name in (EMPTY,MISS,NO_STATE,CLEAR) for n in self.nodes()),
+        _require(self.find(SEARCH).text == '' and not any(n.name in (EMPTY, MISS, NO_STATE, CLEAR) for n in self.nodes()),
                  'Clear did not remove both filters and the no-match state')
         self.snap('06-restored')
-        # No mouse, Tab or focus call between clearing and this input.
+        # No mouse, Tab, focus manipulation, surface-helper call or other input between clear and typing.
         self.type('CEDAR'); self.rows([SHORT]); self.find(SEARCH, focused=True)
         self.snap('07-keyboard-continues')
-        _require(self.inventory()==baseline, 'Search or clear rewrote an ID, text, order or completion state')
-        _require(not self.disk().get('todos'), 'Qt persisted a second user Todo list')
-        self.report['unchangedRows'] = baseline
+        state = self.observation()
+        _require(state['snapshot'] == baseline['snapshot'] and state['postCount'] == baseline['postCount'],
+                 'Search or clear rewrote an ID, text, order, revision or completion state')
+        self.report['unchangedRows'] = baseline['snapshot']['items']
+        self.clear_by_keyboard(); self.rows(order)
+        self.focus_by_tab(COLLAPSE); self.key('space')
+        until('filters collapse', lambda: not any(n.name == SEARCH for n in self.nodes()))
+        _require(not self.find(EXPAND).states & _CHECKED, 'Collapsed filter control did not return')
+        self.add_dialog(THIRD, opener='pointer', submit='pointer')
+        self.add_dialog(FOURTH, opener='space', submit='pointer')
+        self.add_dialog(FIFTH, opener='Return', submit='Return')
+        self.add_inline(SIXTH, pointer=True)
+        third_id = next(row['id'] for row in self.inventory() if row['text'] == THIRD)
+        self.click(TOGGLE + third_id)
+        until('host-confirmed second completed item', lambda: self.find(TOGGLE + third_id).states & _CHECKED)
+        before_clear = self.inventory()
+        _require({row['text'] for row in before_clear if row['done']} == {LONG, THIRD}, 'Wrong completed items')
+        before_clear_rect = self.refresh_geometry()
+        self.click(OPERATIONS)
+        self.find(CLEAR_DONE)
+        _require(bool(self.find(ON_TOP).states & _CHECKED) == bool(self.disk().get('todoOnTop', True)),
+                 'Always-on-top menu state differs from the existing preference')
+        self.snap('window-operations')
+        self.click(CLEAR_DONE)
+        remaining = [row for row in before_clear if not row['done']]
+        self.rows([row['text'] for row in remaining])
+        _require(self.inventory() == remaining, 'Clearing completed rows removed or changed other IDs')
+        cleared = self.snap('08-completed-cleared')
+        _require(cleared['native'][3] < before_clear_rect[3], 'Removing completed rows did not shrink the window naturally')
+        self.report['clearCompleted'] = dict(before=before_clear, after=remaining,
+            removedIds=[row['id'] for row in before_clear if row['done']], beforeNative=before_clear_rect,
+            afterNative=cleared['native'])
+        for method in ('pointer', 'space', 'Return', 'Escape'):
+            self.hide_and_reopen(method)
+        self.height_cap()
+
+    def close_standard(self):
+        # The observation host is external; no tray, owned Host or active turn is staged here.
+        self.report['standardClose'] = dict(method='physical Openbox Alt+F4', pid=self.process.pid, xid=self.xid)
+        self.key('alt+F4')
+        code = self.process.wait(timeout=8)
+        self.report['standardClose']['exit'] = code
+        _require(code == 0, f'Standard final-window close failed: {code}')
 
 
-def worker(app, out):
-    report = dict(passed=False, stages={}, appSha256=sha(app), cleanupScope='after observations, not a last-window policy test')
+def worker(app, out, scheme='light', limited=False, compositor=None):
+    setup = f'{scheme}-{"composited" if compositor else "opaque"}-{"limited" if limited else "normal"}'
+    report = dict(passed=False, stages={}, appSha256=sha(app), setup=setup, scheme=scheme, limited=limited,
+        scope='compact shipping --todo; authenticated native user Todo authority; no local business store',
+        cleanupScope='hide/reentry before standard nonresident close; signals only after failure')
     try:
-        _require(all(os.readlink('/proc/self/ns/'+k) != os.environ['SEARCH_OUTER_'+k] for k in ('net','mnt','pid')),
+        _require(all(os.readlink('/proc/self/ns/'+k) != os.environ['SEARCH_OUTER_'+k] for k in ('net', 'mnt', 'pid')),
                  'Missing private namespaces')
-        _require({x['ifname'] for x in json.loads(_run('ip','-j','link','show'))}=={'lo'}, 'Network is not loopback-only')
-        _require(Path(os.environ['HOME'])==Path('/mnt/profile/home') and os.environ['HOME']==os.environ['M9_TEST_HOME']
-                 and os.environ['DSH_HOME']=='/mnt/profile/dsh', 'Unexpected private profile')
+        _require({x['ifname'] for x in json.loads(_run('ip', '-j', 'link', 'show'))} == {'lo'}, 'Network is not loopback-only')
+        _require(Path(os.environ['HOME']) == Path('/mnt/profile/home') and os.environ['HOME'] == os.environ['M9_TEST_HOME']
+                 and os.environ['DSH_HOME'] == '/mnt/profile/dsh', 'Unexpected private profile')
         os.environ['GXDE_ATTACHMENT_XVFB_PID'] = Path('/tmp/.X'+os.environ['DISPLAY'].split(':')[1]+'-lock').read_text().strip()
         with ExitStack() as stack:
-            host = sp.Popen(['/mnt/deps/node_modules/node/bin/node', str(Path(os.environ['F050_SOURCE_ROOT']) /
-                            'gxde-aios-desktop/tests/todo_authority/host.mjs'), '1'], stdin=sp.PIPE, stdout=sp.PIPE)
-            stack.callback(stop, host)
-            ready = json.loads(line(host.stdout.fileno(), 30))
+            host = HostProtocol(sp.Popen(['/mnt/deps/node_modules/node/bin/node', str(Path(os.environ['F050_SOURCE_ROOT']) /
+                                         'gxde-aios-desktop/tests/todo_authority/host.mjs'), '1'], stdin=sp.PIPE, stdout=sp.PIPE))
+            stack.callback(stop, host.process)
+            ready = host.read(30)
             _require(ready.get('ready') and ready.get('url'), 'Native user Todo host did not start: ' + str(ready.get('error')))
-            wm = sp.Popen(['openbox','--sm-disable'],stdout=sp.DEVNULL,stderr=sp.DEVNULL)
+            report['host'] = dict(pid=ready['pid'], origin=ready['origin'], owner=ready['owner'], plugin=ready['plugin'])
+            wm_log = stack.enter_context((out/'openbox.log').open('wb'))
+            wm = sp.Popen(['openbox', '--sm-disable'], stdout=wm_log, stderr=wm_log)
             stack.callback(stop, wm)
-            until('private WM',lambda: 'window id #' in _run('xprop','-root','_NET_SUPPORTING_WM_CHECK'))
-            _run('xprop','-root','-f','RESOURCE_MANAGER','8s','-set','RESOURCE_MANAGER','Xft.dpi:\t168\n')
-            bus = sp.Popen(['dbus-daemon','--session','--nofork','--nopidfile','--address=unix:path=/mnt/profile/a11y','--print-address=1'],stdout=sp.PIPE)
-            stack.callback(stop,bus); os.environ['AT_SPI_BUS_ADDRESS']=line(bus.stdout.fileno(),5)
-            _run('xprop','-root','-f','AT_SPI_BUS','8s','-set','AT_SPI_BUS',os.environ['AT_SPI_BUS_ADDRESS'])
+            until('private WM', lambda: 'window id #' in _run('xprop', '-root', '_NET_SUPPORTING_WM_CHECK'))
+            _run('xprop', '-root', '-f', 'RESOURCE_MANAGER', '8s', '-set', 'RESOURCE_MANAGER', 'Xft.dpi:\t168\n')
+            bus = sp.Popen(['dbus-daemon', '--session', '--nofork', '--nopidfile', '--address=unix:path=/mnt/profile/a11y', '--print-address=1'], stdout=sp.PIPE)
+            stack.callback(stop, bus); os.environ['AT_SPI_BUS_ADDRESS'] = line(bus.stdout.fileno(), 5)
+            _run('xprop', '-root', '-f', 'AT_SPI_BUS', '8s', '-set', 'AT_SPI_BUS', os.environ['AT_SPI_BUS_ADDRESS'])
             _private_environment(out)
-            info = _run('xdpyinfo'); dpi=re.search(r'resolution:\s*(\d+)x(\d+) dots per inch',info)
-            _require(dpi and all(abs(int(n)-168)<=1 for n in dpi.groups()), 'Wrong X server DPI')
-            report['screen'] = {'xdpyinfoDpi':list(map(int,dpi.groups())), 'xft':_run('xprop','-root','RESOURCE_MANAGER'),
-                                'size':_run('xdotool','getdisplaygeometry')}
+            report['compositor'] = start_compositor(stack, str(compositor) if compositor else None)
+            _require(report['compositor']['active'] == bool(compositor), 'Compositor setup differs from the requested case')
+            info = _run('xdpyinfo'); dpi = re.search(r'resolution:\s*(\d+)x(\d+) dots per inch', info)
+            _require(dpi and all(abs(int(n)-168) <= 1 for n in dpi.groups()), 'Wrong X server DPI')
+            _require(os.environ.get('QT_SCREEN_SCALE_FACTORS') == str(SCALE), 'Logical-size measurements require the explicit Qt scale')
+            report['screen'] = dict(xdpyinfoDpi=list(map(int, dpi.groups())), xft=_run('xprop', '-root', 'RESOURCE_MANAGER'),
+                size=_run('xdotool', 'getdisplaygeometry'), workAreaNative=work_area(), qtScreenScale=SCALE)
+            settings = Path(os.environ['XDG_CONFIG_HOME'])/'GXDE/gxde-aios-desktop.conf'
+            settings.parent.mkdir(parents=True, exist_ok=True)
+            _require(not settings.exists(), 'Theme settings are not a fresh disposable profile')
+            settings.write_text('[ChatAppearance]\nscheme=' + scheme + '\n', encoding='utf-8')
+            report['themeSetting'] = dict(file=str(settings), key='ChatAppearance/scheme', value=scheme, beforeSha256=sha(settings))
             access = _Accessibility(); stack.callback(access.close)
             with (out/'desktop.log').open('wb') as log:
-                proc=sp.Popen([str(app),'--todo'],env=dict(os.environ, GXDE_DSH_LAUNCH_URL=ready['url'], LANG='zh_CN.UTF-8',LC_ALL='zh_CN.UTF-8',LOCPATH='/mnt/profile/locale'),stdout=log,stderr=log)
+                proc = sp.Popen([str(app), '--todo'], env=dict(desktop_environment(), GXDE_DSH_LAUNCH_URL=ready['url']), stdout=log, stderr=log)
                 try:
-                    _require(Path('/proc',str(proc.pid),'exe').resolve()==app, 'Wrong desktop executable')
-                    Todo(proc,access,out,report,host).run()
-                    report['passed']=True
+                    _require(Path('/proc', str(proc.pid), 'exe').resolve() == app, 'Wrong desktop executable')
+                    journey = Todo(proc, access, out, report, host, scheme=scheme, composited=bool(compositor), limited=limited)
+                    journey.run()
+                    saved = configparser.ConfigParser(); saved.read(settings, encoding='utf-8')
+                    _require(saved.get('ChatAppearance', 'scheme') == scheme, 'The selected application theme changed')
+                    report['themeSetting']['afterSha256'] = sha(settings)
+                    journey.close_standard()
                 finally:
-                    stop(proc); report['desktopCleanupExit']=proc.returncode
-            host.stdin.write(b'{"op":"quit"}\n'); host.stdin.flush()
-            _require(json.loads(line(host.stdout.fileno(), 15)).get('bye') and host.wait(timeout=10)==0, 'Native host shutdown failed')
+                    if proc.poll() is None:
+                        report['failureCleanup'] = 'SIGTERM, then SIGKILL only if needed; not a successful close observation'
+                        stop(proc)
+                    report['desktopCleanupExit'] = proc.returncode
+            _require(host.ask(dict(op='quit'), 15).get('bye') and host.process.wait(timeout=10) == 0, 'Native host shutdown failed')
+            report['passed'] = True
     except Exception as exc:
-        report['failure']=f'{type(exc).__name__}: {exc}'
+        report['failure'] = f'{type(exc).__name__}: {exc}'
         raise
     finally:
         save(out/'result.json', report)
 
 
 def main():
-    parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--app',type=Path,required=True); parser.add_argument('--artifacts',type=Path,required=True)
-    parser.add_argument('--worker',action='store_true',help=argparse.SUPPRESS)
-    a=parser.parse_args(); os.umask(0o077)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--app', type=Path, required=True)
+    parser.add_argument('--artifacts', type=Path, required=True)
+    parser.add_argument('--build-root', type=Path, default=os.environ.get('F050_BUILD_ROOT'),
+                        help='Matching F050 root containing plugins/ (default: F050_BUILD_ROOT or APP/../..)')
+    parser.add_argument('--deps', type=Path, help='Private Node/DSH dependency root containing node_modules/ (default: M9_LANE/deps)')
+    parser.add_argument('--scheme', choices=('light', 'dark'), default='light')
+    parser.add_argument('--limited', action='store_true', help='Use a constrained 1280x490 native-pixel work area')
+    parser.add_argument('--compositor', type=Path, help='Verified xcompmgr executable; omitted means verified opaque fallback')
+    parser.add_argument('--worker', action='store_true', help=argparse.SUPPRESS)
+    a = parser.parse_args(); os.umask(0o077)
     if a.worker:
-        worker(a.app,a.artifacts); return 0
-    a.artifacts.mkdir(parents=True,exist_ok=True)
-    out=Path(tempfile.mkdtemp(prefix='run-',dir=a.artifacts.resolve())); print(out,flush=True)
-    build = a.app.resolve(strict=True).parent.parent
+        worker(a.app, a.artifacts, a.scheme, a.limited, a.compositor)
+        return 0
+    app = a.app.resolve(strict=True)
+    build = (a.build_root or app.parent.parent).resolve(strict=True)
     source = Path(__file__).resolve().parents[2]
-    modules = Path(os.environ['M9_LANE']).resolve(strict=True) / 'deps'
-    _require((modules/'node_modules/node/bin/node').is_file() and (build/'plugins/packages/todo/dist/index.js').is_file(),
-             'Use the matching candidate desktop, compiled Todo plugin and private Node dependencies')
-    argv=['bwrap','--die-with-parent','--new-session','--unshare-all','--clearenv','--ro-bind','/usr','/usr',
-          '--symlink','usr/bin','/bin','--symlink','usr/lib','/lib','--symlink','usr/lib64','/lib64','--symlink','usr/sbin','/sbin',
-          '--ro-bind','/etc','/etc','--proc','/proc','--dev','/dev','--tmpfs','/dev/shm','--tmpfs','/tmp','--tmpfs','/run','--tmpfs','/mnt',
-          '--dir','/mnt/profile','--ro-bind',str(source),str(source),'--ro-bind',str(build),str(build),
-          '--ro-bind',str(modules),'/mnt/deps','--ro-bind',str(modules),str(modules),
-          '--bind',str(out),'/mnt/evidence/search','--chdir','/mnt/profile']
-    env=dict(PATH='/usr/bin:/bin', LANG='C.UTF-8',LC_ALL='C.UTF-8',M9_LANE='/mnt',M9_TEST_HOME='/mnt/profile/home',HOME='/mnt/profile/home',
-             DSH_HOME='/mnt/profile/dsh',DSH_AGENTS_HOME='/mnt/profile/agents',XDG_RUNTIME_DIR='/mnt/profile/run',XDG_DATA_HOME='/mnt/profile/data',
-             XDG_CONFIG_HOME='/mnt/profile/config',XDG_CACHE_HOME='/mnt/profile/cache',XDG_STATE_HOME='/mnt/profile/state',TMPDIR='/tmp',
-             QT_QPA_PLATFORM='xcb',QT_QUICK_BACKEND='software',QT_QUICK_CONTROLS_STYLE='Fusion',QT_SCALE_FACTOR_ROUNDING_POLICY='PassThrough',
-             QT_LINUX_ACCESSIBILITY_ALWAYS_ON='1',QT_ACCESSIBILITY='1',GTK_USE_PORTAL='0',DBUS_SYSTEM_BUS_ADDRESS='unix:path=/run/no-system-bus',
-             DSH_TELEMETRY_DISABLED='1',OTEL_SDK_DISABLED='true',PYTHONDONTWRITEBYTECODE='1')
-    env.update({'SEARCH_OUTER_'+k:os.readlink('/proc/self/ns/'+k) for k in ('net','mnt','pid')})
-    env.update({'F050_OUTER_'+k.upper(): os.readlink('/proc/self/ns/'+k) for k in ('net','mnt','pid')})
+    if a.deps is None and not os.environ.get('M9_LANE'):
+        parser.error('supply --deps or M9_LANE for the authenticated native Todo host')
+    modules = (a.deps or Path(os.environ['M9_LANE'])/'deps').resolve(strict=True)
+    plugin = build/'plugins/packages/todo/dist/index.js'
+    _require((modules/'node_modules/node/bin/node').is_file() and plugin.is_file()
+             and (build/'plugins/packages/plugin-kit/dist').is_dir() and not build.is_relative_to(source),
+             'Use the matching candidate desktop, separate compiled Todo/plugin-kit build and private Node/DSH dependencies')
+    compositor = a.compositor.resolve(strict=True) if a.compositor else None
+    a.artifacts.mkdir(parents=True, exist_ok=True)
+    setup = f'{a.scheme}-{"composited" if compositor else "opaque"}-{"limited" if a.limited else "normal"}'
+    out = Path(tempfile.mkdtemp(prefix='run-' + setup + '-', dir=a.artifacts.resolve()))
+    print(out, flush=True)
+    argv = ['bwrap', '--die-with-parent', '--new-session', '--unshare-all', '--clearenv', '--ro-bind', '/usr', '/usr',
+        '--symlink', 'usr/bin', '/bin', '--symlink', 'usr/lib', '/lib', '--symlink', 'usr/lib64', '/lib64', '--symlink', 'usr/sbin', '/sbin',
+        '--ro-bind', '/etc', '/etc', '--proc', '/proc', '--dev', '/dev', '--tmpfs', '/dev/shm', '--tmpfs', '/tmp', '--tmpfs', '/run', '--tmpfs', '/mnt',
+        '--dir', '/mnt/profile', '--ro-bind', str(source), str(source), '--ro-bind', str(build), str(build),
+        '--ro-bind', str(modules), '/mnt/deps', '--ro-bind', str(modules), str(modules),
+        '--bind', str(out), '/mnt/evidence/search', '--chdir', '/mnt/profile']
+    if not app.is_relative_to(build):
+        argv.extend(('--ro-bind', str(app.parent), str(app.parent)))
+    if compositor:
+        argv.extend(('--ro-bind', str(compositor), '/mnt/xcompmgr'))
+    env = dict(PATH='/mnt/deps/node_modules/node/bin:/usr/bin:/bin', LANG='C.UTF-8', LC_ALL='C.UTF-8', M9_LANE='/mnt', M9_TEST_HOME='/mnt/profile/home', HOME='/mnt/profile/home',
+        DSH_HOME='/mnt/profile/dsh', DSH_AGENTS_HOME='/mnt/profile/agents', XDG_RUNTIME_DIR='/mnt/profile/run', XDG_DATA_HOME='/mnt/profile/data',
+        XDG_CONFIG_HOME='/mnt/profile/config', XDG_CACHE_HOME='/mnt/profile/cache', XDG_STATE_HOME='/mnt/profile/state', TMPDIR='/tmp',
+        QT_QPA_PLATFORM='xcb', QT_QUICK_BACKEND='software', QT_QUICK_CONTROLS_STYLE='Fusion', QT_SCALE_FACTOR_ROUNDING_POLICY='PassThrough',
+        QT_SCREEN_SCALE_FACTORS=str(SCALE), QT_SCALE_FACTOR='1',
+        QT_LINUX_ACCESSIBILITY_ALWAYS_ON='1', QT_ACCESSIBILITY='1', GTK_USE_PORTAL='0', DBUS_SYSTEM_BUS_ADDRESS='unix:path=/run/no-system-bus',
+        DSH_TELEMETRY_DISABLED='1', OTEL_SDK_DISABLED='true', PYTHONDONTWRITEBYTECODE='1')
+    env.update({'SEARCH_OUTER_'+k: os.readlink('/proc/self/ns/'+k) for k in ('net', 'mnt', 'pid')})
+    env.update({'F050_OUTER_'+k.upper(): os.readlink('/proc/self/ns/'+k) for k in ('net', 'mnt', 'pid')})
     env.update(F050_SOURCE_ROOT=str(source), F050_BUILD_ROOT=str(build), F050_MODULES='/mnt/deps/node_modules',
-               F050_STATE='/mnt/profile/f050', F050_RUN='/mnt/evidence/search', F050_PLUGIN=str(build/'plugins/packages/todo/dist/index.js'))
-    for k,v in env.items():argv.extend(('--setenv',k,v))
-    argv+=['--','/bin/sh','-ec','umask 077; mkdir -p home dsh agents run data config cache state locale f050; '
-           'localedef --no-archive -i zh_CN -f UTF-8 /mnt/profile/locale/zh_CN.UTF-8; exec "$@"','todo-search',
-           'xvfb-run','-a','-e','/mnt/evidence/search/xvfb.log','-s','-screen 0 2560x1600x24 -dpi 168 -nolisten tcp -noreset',
-           'dbus-run-session','--','/usr/bin/python3','-B',str(Path(__file__).resolve()),'--worker','--app',str(a.app.resolve()),'--artifacts','/mnt/evidence/search']
+               F050_STATE='/mnt/profile/f050', F050_RUN='/mnt/evidence/search', F050_PLUGIN=str(plugin), F050_DESKTOP=str(app))
+    for k, v in env.items():
+        argv.extend(('--setenv', k, v))
+    screen = '1280x490x24' if a.limited else '2560x1600x24'
+    argv += ['--', '/bin/sh', '-ec', 'umask 077; mkdir -p home dsh agents run data config cache state locale f050; '
+        'localedef --no-archive -i zh_CN -f UTF-8 /mnt/profile/locale/zh_CN.UTF-8; exec "$@"', 'todo-search',
+        'xvfb-run', '-a', '-e', '/mnt/evidence/search/xvfb.log', '-s', '-screen 0 ' + screen + ' -dpi 168 -nolisten tcp -noreset',
+        'dbus-run-session', '--', '/usr/bin/python3', '-B', str(Path(__file__).resolve()),
+        '--worker', '--app', str(app), '--artifacts', '/mnt/evidence/search', '--scheme', a.scheme]
+    if a.limited:
+        argv.append('--limited')
+    if compositor:
+        argv.extend(('--compositor', '/mnt/xcompmgr'))
+    save(out/'invocation.json', dict(setup=setup, command=argv, app=str(app), appSha256=sha(app),
+        sourceRoot=str(source), buildRoot=str(build), deps=str(modules), pluginSha256=sha(plugin),
+        compositor=str(compositor) if compositor else None, compositorSha256=sha(compositor) if compositor else None))
     with (out/'runner.log').open('wb') as log:
-        code=sp.run(argv,stdout=log,stderr=sp.STDOUT).returncode
-    (out/'runner.exit').write_text(str(code)+'\n');print('search witness exit:',code,flush=True)
+        code = sp.run(argv, stdout=log, stderr=sp.STDOUT).returncode
+    (out/'runner.exit').write_text(str(code) + '\n')
+    print('search witness', setup, 'exit:', code, flush=True)
+    if (out/'result.json').is_file():
+        report = json.loads((out/'result.json').read_bytes())
+        for name in ('01-empty', '02-populated', '08-completed-cleared', '10-height-cap'):
+            stage = report.get('stages', {}).get(name)
+            if stage:
+                print(name, 'native:', stage['native'], 'logical:', stage['logicalSize'], 'screenshot:', out/stage['screenshot'], flush=True)
     return code
 
 

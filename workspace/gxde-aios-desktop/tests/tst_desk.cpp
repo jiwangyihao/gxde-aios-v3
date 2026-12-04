@@ -1715,7 +1715,7 @@ void DeskTest::windowStatePersistsWithoutTodoRows()
 {
     QTemporaryDir directory;
     const QVariantMap geometry{{QStringLiteral("x"), -100}, {QStringLiteral("y"), 200},
-                               {QStringLiteral("width"), 410}, {QStringLiteral("height"), 540}};
+                               {QStringLiteral("width"), 320}, {QStringLiteral("height"), 144}};
     {
         DeskStore store(directory.path());
         store.setTodoOnTop(false);

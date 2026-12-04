@@ -1,5 +1,5 @@
 add_subdirectory(message_versions)
-set(native_tests transport engine notifiedapproval remote desk extensions chatview directdrop dragpreview legacy_ini todo_preference model_request_settings keepalive connection_proxy)
+set(native_tests transport engine notifiedapproval remote desk extensions chatview directdrop dragpreview legacy_ini todo_preference model_request_settings keepalive connection_proxy todo_surface)
 foreach(name IN LISTS native_tests)
     add_executable(tst_${name} tst_${name}.cpp)
     target_link_libraries(tst_${name} PRIVATE gxde_desktop_core Qt6::Test)
@@ -44,6 +44,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set_tests_properties(owned_engine PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
 
     find_program(GXDE_PREFERENCE_PYTHON NAMES python3 HINTS /usr/bin REQUIRED)
+    add_test(NAME balance_observation_safety COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/balance_x11.py" --self-test)
+    set_tests_properties(balance_observation_safety PROPERTIES TIMEOUT 20)
     add_test(NAME attachment_picker_keys_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/attachment_picker_keys_x11.py" --app $<TARGET_FILE:gxde-aios-desktop>
         --artifacts "${CMAKE_BINARY_DIR}/artifacts/attachment-picker-keys")
@@ -175,6 +178,13 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             --app $<TARGET_FILE:gxde-aios-desktop> --source $<TARGET_FILE:portal_drag_source>
             --runtime "${GXDE_DSH_RUNTIME_DIR}" --artifacts "${fullscreen_artifacts}")
         set_tests_properties(portal_fullscreen_foreground_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 105)
+        set(audio_artifacts "${CMAKE_BINARY_DIR}/artifacts/portal-audio-details")
+        file(MAKE_DIRECTORY "${audio_artifacts}")
+        add_test(NAME portal_audio_details_x11 COMMAND bash
+            "${CMAKE_CURRENT_SOURCE_DIR}/portal_single_writer/run-isolated.sh" --audio-details
+            --app $<TARGET_FILE:gxde-aios-desktop> --source $<TARGET_FILE:portal_drag_source>
+            --runtime "${GXDE_DSH_RUNTIME_DIR}" --artifacts "${audio_artifacts}")
+        set_tests_properties(portal_audio_details_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 105)
     endif()
 
     # The grid uses W5's two native document actors and the authenticated desktop Portal service.
