@@ -538,11 +538,15 @@ ApplicationWindow {
                     padding: GX.Theme.spaceS
                     contentItem: ColumnLayout {
                         spacing: GX.Theme.spaceXS
-                        RowLayout {
+                        GridLayout {
+                            id: factoryHeader
+                            columns: width < 420 ? 2 : 3
                             Layout.fillWidth: true
-                            spacing: GX.Theme.spaceS
+                            columnSpacing: GX.Theme.spaceS
+                            rowSpacing: GX.Theme.spaceXS
                             ColumnLayout {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 spacing: 0
                                 GX.Label { text: qsTr("内容工厂"); font.weight: Font.DemiBold }
                                 GX.Label {
@@ -560,9 +564,13 @@ ApplicationWindow {
                                 checkable: true
                             }
                             DeskActionTile {
-                                Layout.preferredWidth: 148
+                                objectName: "deskAskTile"
+                                Layout.columnSpan: factoryHeader.columns === 2 ? 2 : 1
+                                Layout.fillWidth: factoryHeader.columns === 2
+                                Layout.preferredWidth: Math.max(148, implicitWidth)
                                 store: portal.store; actionId: "ask"; highlighted: true
-                                title: qsTr("问小埃"); detail: qsTr("保留原件，由你确认后发送")
+                                title: qsTr("问问小埃同学")
+                                Accessible.description: qsTr("打开聊天草稿")
                                 enabled: portal.selectionAllowsModel; selectedIds: portal.selectedIds
                                 onRejected: reason => portal.showMessage(reason)
                             }
