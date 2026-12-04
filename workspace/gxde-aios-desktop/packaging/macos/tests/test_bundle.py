@@ -125,7 +125,8 @@ def exercise_runtime_install(root, bundle, expected, intel_node):
     seed = root / 'configuration-only seed'; seed.mkdir()
     (seed / 'gxde-host-runtime.json').write_text('{"configurationFixture":true}\n')
     admission = []
-    def configure(name, system, architectures, detected, target, payload, allowed):
+    def configure(name, system, architectures, detected, target, payload, allowed,
+                  refusal='CMAKE_OSX_ARCHITECTURES=arm64'):
         source = root / (name + '-source'); source.mkdir()
         (source / 'stub.cpp').write_text('void fixture_core() {}\n')
         # Inputs model compiler metadata on Linux; this is not a native Darwin toolchain.
@@ -151,7 +152,7 @@ def exercise_runtime_install(root, bundle, expected, intel_node):
             assert '#define GXDE_DSH_MANAGED_RUNTIME ' + str(int(bool(payload))) in configured
             assert '#define GXDE_DSH_RUNTIME_PLATFORM "' + system.lower() + '"' in configured
         else:
-            assert result.returncode != 0 and 'CMAKE_OSX_ARCHITECTURES=arm64' in result.stdout, name
+            assert result.returncode != 0 and refusal in ' '.join(result.stdout.split()), name
             assert not (build / 'cmake_install.cmake').exists(), name
         admission.append({'case': name, 'system': system, 'architectures': architectures,
                           'compilerArchitecture': detected, 'compilerTarget': target,
@@ -176,6 +177,16 @@ def exercise_runtime_install(root, bundle, expected, intel_node):
             ('darwin-developer', 'Darwin', 'x86_64', 'x86_64', '', None, True),
             ('darwin-unknown-developer', 'Darwin', None, '', '', None, True)):
         configure(*case)
+    configure('darwin-arm64-no-host', 'Darwin', 'arm64', '', '', root / 'absent', False,
+              'gxde-host-runtime.json')
+    configure('darwin-arm64-intel-manifest', 'Darwin', 'arm64', '', '', intel_payload, False,
+              'arch arm64')
+    wrong_node = root / 'matching manifest with Intel executable'
+    shutil.copytree(arm_payload, wrong_node, symlinks=True)
+    metadata = json.loads((wrong_node / 'gxde-host-runtime.json').read_text())
+    shutil.copy2(intel_node, wrong_node / metadata['node'])
+    configure('darwin-arm64-intel-node', 'Darwin', 'arm64', '', '', wrong_node, False,
+              'expected exactly one compatible arm64 slice; found x86_64')
     header = (build / 'ManagedHostRuntime.h').read_text()
     assert '#define GXDE_DSH_MANAGED_RUNTIME 1' in header
     def setting(name):

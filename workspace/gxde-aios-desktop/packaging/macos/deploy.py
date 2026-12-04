@@ -273,7 +273,7 @@ def deploy(args):
     required_file(qt / 'plugins/platforms', 'libqcocoa.dylib')
     existing = args.existing_app.resolve(strict=True) if args.existing_app else None
     qml_input = (args.qml_source if existing else SOURCE / 'qml').resolve(strict=True)
-    runtime = inspect_runtime(args.host_runtime)
+    runtime = inspect_runtime(args.host_runtime, 'arm64')
     bundle_images(runtime['root'])  # Reject invalid native code/links before CMake copies the payload.
     # /tmp and /var are symlinks on macOS; all catalog keys must use the same canonical parent.
     prefix = args.prefix.parent.resolve(strict=True) / args.prefix.name
@@ -331,7 +331,7 @@ def deploy(args):
                     shutil.rmtree(host)
                 host.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copytree(runtime['root'], host, symlinks=True)
-            staged_runtime = inspect_runtime(contents / HOST_ROOT)
+            staged_runtime = inspect_runtime(contents / HOST_ROOT, 'arm64')
             if sha(staged_runtime['manifest']) != result['hostInputManifestSha256']:
                 raise ValueError('staged managed-host manifest does not match the selected payload')
             result['inputExecutableSha256'] = sha(main)

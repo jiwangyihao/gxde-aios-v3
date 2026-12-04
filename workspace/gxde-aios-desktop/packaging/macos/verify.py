@@ -81,8 +81,10 @@ def _reject_json_constant(value):
     raise ValueError(f'invalid JSON constant: {value}')
 
 
-def inspect_runtime(root):
+def inspect_runtime(root, architecture):
     """Inspect the existing managed-host schema and native images without starting them."""
+    if architecture != 'arm64':
+        raise ValueError('this managed-host verifier supports only the arm64 desktop target')
     root = Path(root).resolve(strict=True)
     if not root.is_dir():
         raise ValueError('managed host runtime root must be a directory')
@@ -126,7 +128,7 @@ def inspect_runtime(root):
 
 def audit_host(contents):
     contents = Path(contents).resolve(strict=True)
-    runtime = inspect_runtime(local(contents, contents / HOST_ROOT, directory=True))
+    runtime = inspect_runtime(local(contents, contents / HOST_ROOT, directory=True), 'arm64')
     short = lambda path: path.relative_to(contents).as_posix()
     metadata = runtime['metadata']
     return ({'root': short(runtime['root']), 'manifest': short(runtime['manifest']),
