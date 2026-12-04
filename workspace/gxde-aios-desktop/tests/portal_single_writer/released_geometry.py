@@ -40,7 +40,7 @@ OUTPUT, PROFILE = w.OUTPUT, w.PROFILE
 SCALE = 1.75
 PIN, MORE, LESS = "固定传送门面板", "更多操作", "收起操作"
 CANCELLED = "已取消移除。"
-REFUSAL = "暂存服务未确认修改，请重新读取列表后核对。没有本地写入，也不会自动重试。"
+REFUSAL = "所选 1 项的移除结果待核对。请刷新原暂存区，再决定是否重试。"
 RELOAD = "重新读取暂存区"
 FOCUSED, CHECKABLE = 1 << 12, 1 << 41
 LIBC = ctypes.CDLL(None, use_errno=True)

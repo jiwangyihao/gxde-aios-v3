@@ -400,6 +400,18 @@
             <source>本机暂存服务</source>
             <translation>Local staging service</translation>
         </message>
+        <message>
+            <source>填写文本或链接，再点“保存”放入暂存区。内容不会自动发送给模型。</source>
+            <translation>Enter text or a link, then select Save to add it to staging. Staging does not send it to a model.</translation>
+        </message>
+        <message>
+            <source>无法确认接收结果时，原件会留在暂存区。请先到接收应用查看。</source>
+            <translation>If delivery cannot be confirmed, the original stays in staging. Check the receiving app first.</translation>
+        </message>
+        <message>
+            <source>输入文本或链接。点“保存”后，请等待本机暂存服务确认；内容不会自动发送给模型。</source>
+            <translation>Enter text or a link and select Save. Wait for the local staging service to confirm. This does not send the content to a model.</translation>
+        </message>
     </context>
     <context>
         <name>PlatformBridge</name>
@@ -893,8 +905,8 @@ Text and images remain local. Check the conversation list, then explicitly resto
             <translation>Your text and images are in the draft for “%1”. Your current conversation has not changed. Open the new conversation to review and send the draft.</translation>
         </message>
         <message>
-            <source>请先连接主机，再发送消息。草稿和附件已保留，不会自动发送。</source>
-            <translation>Connect to the host before sending a message. Your draft and attachments have been kept and will not be sent automatically.</translation>
+            <source>尚未连接主机。草稿和附件已保留，连接后请手动发送。</source>
+            <translation>Not connected to the host. Your draft and attachments have been kept. Connect, then select Send.</translation>
         </message>
         <message>
             <source>
@@ -1206,8 +1218,8 @@ Select the destination conversation before restoring the text and images. You st
     <context>
         <name>ExtensionHost</name>
         <message>
-            <source>操作结果未知。请刷新面板核对；不会自动重发。</source>
-            <translation>Action outcome unknown. Reload the panel to check; the action will not be sent again automatically.</translation>
+            <source>扩展操作结果待确认。请在扩展面板中刷新并核对，再决定是否重试。</source>
+            <translation>The outcome of the extension action is unconfirmed. Refresh the extension panel and check the result before deciding whether to retry.</translation>
         </message>
         <message>
             <source>扩展连接已中断。重新连接后请刷新面板。</source>
@@ -1321,6 +1333,14 @@ Select the destination conversation before restoring the text and images. You st
         <message>
             <source>工作台未启动此引擎。要停止或重启外部引擎，请回到启动它的终端或应用。</source>
             <translation>The workspace did not start this engine. To stop or restart an external engine, use the terminal or app that started it.</translation>
+        </message>
+        <message>
+            <source>当前连接与工作台启动的本机引擎分开管理。点“停止本机引擎”只会停止该进程，不会切换当前连接。</source>
+            <translation>The current connection is managed separately from the local engine started by this workspace. Selecting “Stop local engine” stops only that process. It does not switch the current connection.</translation>
+        </message>
+        <message>
+            <source>本机引擎意外退出（代码 %1），请求未重发。如需继续，请手动启动引擎，核对会话记录后再重试。</source>
+            <translation>The local engine exited unexpectedly (code %1). No requests were resent. To continue, start the engine manually and check the conversation history before retrying.</translation>
         </message>
     </context>
     <context>
@@ -1436,6 +1456,14 @@ Select the destination conversation before restoring the text and images. You st
             <source>本机暂存服务尚未就绪，请连接本机服务后刷新暂存区。</source>
             <translation>Local staging is not ready. Connect to the local service, then refresh staging.</translation>
         </message>
+        <message>
+            <source>所选 %1 项的移除结果待核对。请刷新原暂存区，再决定是否重试。</source>
+            <translation>Removal not confirmed (selected: %1). Refresh the original staging area and check before retrying.</translation>
+        </message>
+        <message>
+            <source>暂存区的修改结果尚未确认。请刷新列表，核对后再决定是否重试。%1</source>
+            <translation>The change to staging is unconfirmed. Refresh the list and check it before deciding whether to retry.%1</translation>
+        </message>
     </context>
     <context>
         <name>ChatAccountingDialog</name>
@@ -1480,8 +1508,8 @@ Select the destination conversation before restoring the text and images. You st
             <translation>The balance extension shows a separate balance and official conversation usage. It queries configured balance sources only when opened and does not estimate costs.</translation>
         </message>
         <message>
-            <source>未启用可用的余额扩展；不会自动启用。</source>
-            <translation>No usable balance extension is enabled. It will not be enabled automatically.</translation>
+            <source>余额面板暂不可用。请到“社区扩展”查看余额扩展的状态，按需手动启用。</source>
+            <translation>The balance panel is unavailable. Open Community extensions to check the balance extension and enable it if needed.</translation>
         </message>
         <message>
             <source>查看已启用的余额扩展</source>
@@ -1728,6 +1756,10 @@ Select the destination conversation before restoring the text and images. You st
         <message>
             <source>下次输入构成估算：系统 %1 · 工具 %2 · 消息 %3</source>
             <translation>Estimated next input breakdown: system %1 · tools %2 · messages %3</translation>
+        </message>
+        <message>
+            <source>只读</source>
+            <translation>Read-only</translation>
         </message>
     </context>
     <context>
@@ -2174,6 +2206,10 @@ Select the destination conversation before restoring the text and images. You st
             <source>从此处分支</source>
             <translation>Branch from here</translation>
         </message>
+        <message>
+            <source>已完成</source>
+            <translation>Completed</translation>
+        </message>
     </context>
     <context>
         <name>ChatQuestion</name>
@@ -2373,8 +2409,8 @@ You can keep editing your draft.</translation>
             <translation>Extensions</translation>
         </message>
         <message>
-            <source>扩展默认关闭。你可以为当前连接逐个启用；扩展不会自动收到草稿、剪贴板或消息正文。</source>
-            <translation>Extensions are off by default. Enable them individually for this connection. They do not automatically receive drafts, clipboard contents, or message text.</translation>
+            <source>扩展默认关闭。你可以为当前连接逐个启用。启用扩展不会自动分享草稿、剪贴板内容或消息正文。</source>
+            <translation>Extensions are off by default. You can enable them individually for this connection. Enabling an extension does not share drafts, clipboard contents, or message text by itself.</translation>
         </message>
         <message>
             <source>正在刷新…</source>
@@ -2938,6 +2974,28 @@ Fingerprint: %3</translation>
         <message>
             <source>无系统托盘，可用命令行唤醒工作台、传送门和待办窗</source>
             <translation>No system tray; use the command line to open the workspace, Portal, or to-do window.</translation>
+        </message>
+    </context>
+    <context>
+        <name>ChatEngine</name>
+        <message>
+            <source>原会话已移除，图文处理结果未知。如需重发，请选好目标会话，核对原图和文字后手动发送。</source>
+            <translation>The original conversation was removed. The result of the image request is unknown. To resend, choose the destination conversation, review the original images and text, then select Send.</translation>
+        </message>
+        <message>
+            <source>新会话是否已创建尚不确定。图文仍在本机，请先到原主机查看会话列表。</source>
+            <translation>It is not clear whether the new conversation was created. Your text and images are still on this computer. Check the conversation list on the original host first.</translation>
+        </message>
+        <message>
+            <source>主机连接已重置，图文处理结果未知。请回到原主机核对会话记录，再决定是否手动重发。</source>
+            <translation>The host connection was reset. The result of the image request is unknown. Check the conversation history on the original host before deciding whether to resend.</translation>
+        </message>
+    </context>
+    <context>
+        <name>ChatSession</name>
+        <message>
+            <source>模型切换结果尚未确认，正在重新同步会话。草稿已保留，请在同步后核对模型，再手动发送。%1</source>
+            <translation>The model change is unconfirmed. The conversation is syncing again. Your draft has been kept. Check the model after sync, then select Send when ready.%1</translation>
         </message>
     </context>
 </TS>

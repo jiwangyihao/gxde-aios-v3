@@ -502,7 +502,7 @@ void OwnedEngine::revokeConnection()
         if (restarting) m_stopResult = tr("本机引擎已停止；自动重启已取消，连接目标不会被替换。");
         emit changed();
     } else {
-        setStatus(tr("自有本机进程与当前连接已分离；不会自动切换、重启或恢复会话。停止仅作用于本桌面启动的进程。"));
+        setStatus(tr("当前连接与工作台启动的本机引擎分开管理。点“停止本机引擎”只会停止该进程，不会切换当前连接。"));
     }
 }
 
@@ -606,6 +606,6 @@ void OwnedEngine::finish(QProcess *process, quint64 generation, int code, QProce
     } else if (stopping) {
         setStatus(m_stopResult);
     } else {
-        setStatus(tr("自有本机进程意外退出（代码 %1）；不会自动重启或重放请求。").arg(code));
+        setStatus(tr("本机引擎意外退出（代码 %1），请求未重发。如需继续，请手动启动引擎，核对会话记录后再重试。").arg(code));
     }
 }

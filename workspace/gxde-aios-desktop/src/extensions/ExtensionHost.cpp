@@ -527,7 +527,7 @@ void ExtensionHost::invalidatePanel(const QString &reason)
     m_panelLoading = false;
     m_panel.remove("viewToken");
     m_panel.insert("outcomeUnknown", unknown);
-    m_panel.insert("error", unknown ? tr("操作结果未知。请刷新面板核对；不会自动重发。") : reason);
+    m_panel.insert("error", unknown ? tr("扩展操作结果待确认。请在扩展面板中刷新并核对，再决定是否重试。") : reason);
     touch();
 }
 
@@ -539,7 +539,7 @@ void ExtensionHost::closePanel()
     m_panel = {};
     m_rendered.clear();
     touch();
-    if (outstanding) emit noticeRequested(tr("操作结果未知。请刷新面板核对；不会自动重发。"));
+    if (outstanding) emit noticeRequested(tr("扩展操作结果待确认。请在扩展面板中刷新并核对，再决定是否重试。"));
 }
 void ExtensionHost::refreshPanel() { if (m_panelVisible && !m_streamInterrupted) requestPanel(); }
 void ExtensionHost::requestPanel()

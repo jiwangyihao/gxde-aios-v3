@@ -1281,7 +1281,8 @@ void ChatSession::setModel(const QString &provider, const QString &modelId)
         if (!error.isEmpty() || selected.value("provider").toString() != provider
             || selected.value("model").toString() != modelId || provider.isEmpty() || modelId.isEmpty()) {
             m_modelChangeId.clear();
-            resync(tr("模型切换结果无法确认，正在重新同步目标会话；草稿已保留，不会自动发送。%1").arg(error));
+            resync(tr("模型切换结果尚未确认，正在重新同步会话。草稿已保留，请在同步后核对模型，再手动发送。%1")
+                       .arg(error.isEmpty() ? error : u'\n' + error));
             return;
         }
         m_error.clear();
