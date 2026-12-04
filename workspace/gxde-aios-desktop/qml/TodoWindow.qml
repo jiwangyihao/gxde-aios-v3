@@ -12,6 +12,7 @@ ApplicationWindow {
     signal connectionRequested()
     property QtObject windowLifetime
     property var pending: null
+    property string confirmedNotice: ""
     property var editRef: null
     property var removeRef: null
     property bool filtersOpen: false
@@ -23,13 +24,15 @@ ApplicationWindow {
     readonly property int pendingCount: rows.filter(item => !item.done).length
     readonly property string serviceStatus: {
         if (reviewingAdd) {
-            if (!service.ready) return qsTr("上次新增已发送，结果待确认。请连接原主机后刷新核对；不会自动重发。")
-            if (!service.canReeditAdd) return qsTr("当前不是上次新增的主机。请回到原主机核对，或放弃核对。")
-            return qsTr("已重新读取列表。请核对上次新增是否已存在；只有需要再次新增时才重新编辑。")
+            if (!service.authenticated) return qsTr("新增结果待确认。重新连接原主机，再刷新列表。")
+            if (!service.ready) return qsTr("新增结果待确认。请刷新列表，看看这条待办是否已添加。")
+            if (!service.canReeditAdd) return qsTr("待办发往了另一台主机。请回到原主机核对。")
+            return qsTr("列表已重新读取。若找到了这条待办，结束核对；若仍需添加，重新编辑后再提交。")
         }
-        return service.error || (!service.authenticated ? qsTr("DSH 未连接；待办只保留输入。")
-            : !service.ready ? qsTr("尚未取得共享待办，不能写入。")
-            : service.busy ? qsTr("正在等待主机确认…") : qsTr("共享待办 · 由主机保存"))
+        if (service.error) return service.error
+        if (!service.authenticated) return qsTr("未连接待办主机。可以先写草稿，连接后再保存。")
+        if (!service.ready) return qsTr("尚未读到待办。请刷新列表。")
+        return service.busy ? qsTr("正在保存，请等待主机确认。") : qsTr("待办已同步。")
     }
     readonly property bool filtering: search.text.length > 0 || filter.currentIndex !== 0
     readonly property var visibleTodos: {
@@ -110,6 +113,8 @@ ApplicationWindow {
     }
     Connections {
         target: todoWindow.service
+        function onOwnerIdChanged() { todoWindow.confirmedNotice = "" }
+        function onBusyChanged() { if (todoWindow.service.busy) todoWindow.confirmedNotice = "" }
         function onMutationFinished(ok, code) {
             const submission = todoWindow.pending
             todoWindow.pending = null
@@ -127,6 +132,8 @@ ApplicationWindow {
                 return
             }
             if (!ok || submission.owner !== todoWindow.service.ownerId) return
+            todoWindow.confirmedNotice = submission.adding ? qsTr("待办已添加。")
+                : submission.dialog === removeDialog ? qsTr("待办已删除。") : qsTr("修改已保存。")
             if (submission.field) {
                 if (submission.field.text !== submission.expectedText) return
                 if (submission.appendedText) submission.field.text = submission.appendedText
@@ -436,9 +443,11 @@ ApplicationWindow {
             GX.Label {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                text: service.hostId ? qsTr("由主机保存 · %1").arg(service.hostId) : qsTr("等待待办主机")
+                text: service.busy ? qsTr("正在保存…") : !service.ready || service.error ? qsTr("待办需要核对")
+                    : todoWindow.confirmedNotice || qsTr("待办已同步。")
                 elide: Text.ElideRight
                 Accessible.name: service.hostId ? qsTr("共享所有者：") + service.hostId : qsTr("等待待办主机")
+                Accessible.description: text
                 color: GX.Theme.muted(todoWindow.palette)
                 font.pixelSize: GX.Theme.captionSize
             }
@@ -610,9 +619,9 @@ ApplicationWindow {
                     }
                     GX.Label {
                         Layout.fillWidth: true
-                        text: !editDialog.sameOwner ? qsTr("归属已改变；请取消后重新选择。")
-                            : !service.ready ? qsTr("服务端状态待核对；请连接后刷新。")
-                            : !editDialog.currentRow ? qsTr("原事项已移除；同名事项不会被选中。")
+                        text: !editDialog.sameOwner ? qsTr("已切换主机。请取消编辑，再到原主机选择待办。")
+                            : !service.ready ? qsTr("还没有读到最新内容。请连接原主机后刷新。")
+                            : !editDialog.currentRow ? qsTr("原事项已移除。请复制要保留的草稿，然后取消编辑。")
                             : qsTr("服务端当前内容：%1").arg(editDialog.currentRow.text)
                         textFormat: Text.PlainText
                         wrapMode: Text.Wrap
@@ -667,9 +676,12 @@ ApplicationWindow {
             GX.Label {
                 Layout.fillWidth: true
                 text: editDialog.reviewing ? (editDialog.refusal === "todo/outcome-unknown"
-                    ? qsTr("未收到确认。请先核对服务端；草稿不会自动重发。")
-                    : qsTr("事项已变化。草稿已保留，不会自动提交。"))
-                    : service.ready && !service.busy ? qsTr("保存只修改已选事项。") : todoWindow.serviceStatus
+                    ? qsTr("未收到保存确认。草稿已保留，请先刷新核对。")
+                    : !editDialog.currentRow || editDialog.refusal === "todo/wrong-owner"
+                      ? qsTr("本次修改未保存。草稿仍在下方。")
+                      : qsTr("待办已在别处修改，你的草稿未保存。核对后选择“按此版本编辑”，再点“保存”。"))
+                    : service.busy ? qsTr("正在保存，请等待主机确认。")
+                    : service.ready ? qsTr("编辑完成后，点“保存”或按 Ctrl+Enter。") : todoWindow.serviceStatus
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText
             }

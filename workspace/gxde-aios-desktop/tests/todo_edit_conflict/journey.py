@@ -19,7 +19,7 @@ PRIMARY = 'primary-qt'
 PEER = 'peer-http'
 ROW_FIELDS = ('id', 'revision', 'text', 'done')
 EDIT_NAME = '编辑待办内容'
-REMOVED_LABEL = '原事项已移除；同名事项不会被选中。'
+REMOVED_LABEL = '原事项已移除。请复制要保留的草稿，然后取消编辑。'
 QUIET_SECONDS = 0.15
 POLL_INTERVAL_MS = 1500
 # Less than even a 5%-early coarse Qt timer; server completion precedes Qt rearming it.
@@ -480,8 +480,10 @@ def conflict(captured, draft, current=None):
                 '原事项 ID：' + captured['id'] + ' · 原版本 ' + str(captured['revision'])}
     if current is not None:
         required.update({'服务端当前内容：' + current['text'], '当前版本：' + str(current['revision'])})
+        required.add('待办已在别处修改，你的草稿未保存。核对后选择“按此版本编辑”，再点“保存”。')
     else:
         required.add(REMOVED_LABEL)
+        required.add('本次修改未保存。草稿仍在下方。')
 
     def matches(view):
         editor = view['editor']
