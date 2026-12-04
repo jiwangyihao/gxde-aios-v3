@@ -1029,4 +1029,31 @@ Text and images remain local. Check the conversation list, then explicitly resto
             <translation>The first series has no positive values to plot. All values are listed below.</translation>
         </message>
     </context>
+    <context>
+        <name>KitNode</name>
+        <message>
+            <source>第 %1 行</source>
+            <translation>Row %1</translation>
+        </message>
+        <message>
+            <source>第 %1 列</source>
+            <translation>Column %1</translation>
+        </message>
+        <message>
+            <source>第 %1 行，第 %2 列</source>
+            <translation>Row %1, column %2</translation>
+        </message>
+        <message>
+            <source>未提供</source>
+            <translation>Not provided</translation>
+        </message>
+        <message>
+            <source>空文本</source>
+            <translation>Empty text</translation>
+        </message>
+        <message>
+            <source>暂无数据行</source>
+            <translation>No data rows</translation>
+        </message>
+    </context>
 </TS>

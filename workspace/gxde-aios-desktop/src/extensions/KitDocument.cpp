@@ -21,6 +21,13 @@ QString text(const QJsonValue &v, int limit = 200)
     if (v.isDouble() && std::isfinite(v.toDouble())) return QString::number(v.toDouble(), 'g', 12);
     return QStringLiteral("—");
 }
+// The resolved document has a byte budget. Do not lose label suffixes, or
+// conflate an absent cell with an authored empty string or dash.
+QVariant tableValue(const QJsonValue &v)
+{
+    if (v.isString() || v.isDouble() || v.isBool()) return v.toVariant().toString();
+    return {};
+}
 QString chartLabel(const QJsonValue &v)
 {
     // The expanded document is already bounded. Keep distinguishing suffixes in the readout.
@@ -183,13 +190,23 @@ struct Parser {
             out.insert("items", pairs(n.value("items"), 24, path + ".items"));
         } else if (type == "table") {
             QVariantList columns, rows;
-            for (const auto &v : bounded(n.value("columns"), 8, path + ".columns"))
-                columns.append(text(v.isObject() ? v.toObject().value("label") : v));
+            for (const auto &v : bounded(n.value("columns"), 8, path + ".columns")) {
+                const auto column = v.toObject();
+                columns.append(QVariantMap{{"label", tableValue(v.isObject() ? column.value("label") : v)},
+                                          {"align", column.value("align") == "end" ? QStringLiteral("end") : QStringLiteral("start")}});
+            }
             if (columns.isEmpty()) { issue(path + ".columns", "Table columns must not be empty"); return placeholder("Invalid plugin table"); }
-            for (const auto &row : bounded(n.value("rows"), 50, path + ".rows")) {
+            const auto sourceRows = bounded(n.value("rows"), 50, path + ".rows");
+            for (qsizetype row = 0; row < sourceRows.size(); ++row) {
+                if (!sourceRows.at(row).isArray()) {
+                    issue(path + ".rows[" + QString::number(row) + "]", "Skipped a non-array table row");
+                    continue;
+                }
+                const auto values = sourceRows.at(row).toArray();
                 QVariantList cells;
-                const auto a = row.toArray();
-                for (qsizetype i = 0; i < columns.size(); ++i) cells.append(text(i < a.size() ? a.at(i) : QJsonValue()));
+                cells.reserve(columns.size());
+                for (qsizetype i = 0; i < columns.size(); ++i)
+                    cells.append(i < values.size() ? tableValue(values.at(i)) : QVariant());
                 rows.append(QVariant(cells));
             }
             out.insert("columns", columns);
