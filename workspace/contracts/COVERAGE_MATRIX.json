@@ -1,12 +1,12 @@
 {
-  "as_of_utc": "2026-12-03T23:16:13Z",
+  "as_of_utc": "2026-12-03T23:57:50Z",
   "contract_version": 1,
   "coverage": {
     "by_module": {
       "workspace/gxde-aios-desktop": {
-        "not_yet_passed": 8,
+        "not_yet_passed": 7,
         "partial": 6,
-        "passed": 43,
+        "passed": 44,
         "total": 57
       },
       "workspace/gxde-aios-platform": {
@@ -16,21 +16,21 @@
         "total": 10
       },
       "workspace/gxde-aios-plugins": {
-        "not_yet_passed": 25,
+        "not_yet_passed": 24,
         "partial": 10,
-        "passed": 43,
+        "passed": 44,
         "total": 78
       }
     },
     "by_status": {
       "partial-evidence": 20,
-      "passed": 91,
+      "passed": 93,
       "planned-unverified": 8,
-      "unverified": 26
+      "unverified": 24
     },
     "denominator": 145,
-    "fraction": "91/145",
-    "tested_passed": 91
+    "fraction": "93/145",
+    "tested_passed": 93
   },
   "features": [
     {
@@ -487,7 +487,7 @@
       "name": "国际化与关于窗口",
       "responsible_repo": "workspace/gxde-aios-desktop",
       "source_row": 91,
-      "status": "unverified"
+      "status": "passed"
     },
     {
       "id": "F058",
@@ -983,7 +983,7 @@
       "name": "SDK",
       "responsible_repo": "workspace/gxde-aios-plugins",
       "source_row": 181,
-      "status": "unverified"
+      "status": "passed"
     },
     {
       "id": "F120",
