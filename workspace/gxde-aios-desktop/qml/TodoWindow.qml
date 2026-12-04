@@ -81,8 +81,8 @@ ApplicationWindow {
         return !reviewingAdd && writable && field.text.trim().length > 0 && (!field.draftOwner || field.draftOwner === service.ownerId)
     }
     function submitText(field, dialog, ref) {
-        if (ref ? !canWrite(ref) || !field.text.trim() : !canAdd(field)) return
-        const owner = service.ownerId
+        if (ref ? !editDialog.canSave : !canAdd(field)) return
+        const owner = ref ? ref.owner : service.ownerId
         if (!ref) field.draftOwner = owner
         pending = {field, dialog, owner, adding: !ref, expectedText: field.text, appendedText: ""}
         const sent = ref ? service.updateTodo(owner, ref.id, ref.revision, {text: field.text})
@@ -114,6 +114,11 @@ ApplicationWindow {
             const submission = todoWindow.pending
             todoWindow.pending = null
             if (!submission) return
+            if (!ok && submission.dialog === editDialog
+                    && ["todo/stale-row", "todo/not-found", "todo/wrong-owner", "todo/outcome-unknown"].includes(code)) {
+                editDialog.refusal = code
+                return
+            }
             if (!ok && code === "todo/outcome-unknown" && submission.adding && todoWindow.reviewingAdd) {
                 // Only detach what was sent. Portal text appended while waiting is still a draft.
                 if (submission.field.text === submission.expectedText)
@@ -565,13 +570,84 @@ ApplicationWindow {
     GX.Dialog {
         id: editDialog
         title: "编辑待办"
+        property string refusal: ""
+        readonly property bool sameOwner: !!todoWindow.editRef && todoWindow.editRef.owner === service.ownerId
+        readonly property bool reviewing: !!todoWindow.editRef && (!!refusal || !sameOwner)
+        // Resolve only the captured ID on its original connection. A read never changes editRef.
+        readonly property var currentRow: reviewing && sameOwner && service.ready
+            ? todoWindow.rows.find(row => row.id === todoWindow.editRef.id) || null : null
+        readonly property bool canSave: opened && !reviewing && todoWindow.canWrite(todoWindow.editRef)
+            && editText.text.trim().length > 0
+        // The compact list may be shorter than the review controls. Do not resize the Todo window.
+        popupType: Popup.Window
         anchors.centerIn: parent
-        width: Math.min(440, todoWindow.width - 16)
-        height: Math.min(212, todoWindow.height - 4)
+        width: Math.min(440, (Screen.desktopAvailableWidth || 456) - 16)
+        height: Math.min(reviewing ? 420 : 212, (Screen.desktopAvailableHeight || 460) - 16)
         modal: true
         onOpened: editText.forceActiveFocus()
+        onClosed: {
+            todoWindow.editRef = null
+            refusal = ""
+            editText.clear()
+        }
         closePolicy: todoWindow.pending ? Popup.NoAutoClose : Popup.CloseOnEscape
         contentItem: ColumnLayout {
+            GX.ScrollView {
+                id: reviewScroll
+                visible: editDialog.reviewing
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(120, comparison.implicitHeight)
+                contentWidth: availableWidth
+                clip: true
+                ColumnLayout {
+                    id: comparison
+                    width: reviewScroll.availableWidth
+                    GX.Label {
+                        Layout.fillWidth: true
+                        text: todoWindow.editRef ? qsTr("原事项 ID：%1 · 原版本 %2").arg(todoWindow.editRef.id).arg(todoWindow.editRef.revision) : ""
+                        textFormat: Text.PlainText
+                        wrapMode: Text.WrapAnywhere
+                    }
+                    GX.Label {
+                        Layout.fillWidth: true
+                        text: !editDialog.sameOwner ? qsTr("归属已改变；请取消后重新选择。")
+                            : !service.ready ? qsTr("服务端状态待核对；请连接后刷新。")
+                            : !editDialog.currentRow ? qsTr("原事项已移除；同名事项不会被选中。")
+                            : qsTr("服务端当前内容：%1").arg(editDialog.currentRow.text)
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                        Accessible.name: text
+                    }
+                    GX.Label {
+                        visible: !!editDialog.currentRow
+                        text: editDialog.currentRow ? qsTr("当前版本：%1").arg(editDialog.currentRow.revision) : ""
+                    }
+                }
+            }
+            RowLayout {
+                visible: editDialog.reviewing
+                GX.Button {
+                    text: qsTr("刷新编辑状态")
+                    enabled: service.authenticated && !service.busy && !todoWindow.pending
+                    onClicked: service.refresh()
+                }
+                GX.Button {
+                    text: qsTr("按此版本编辑")
+                    enabled: !!editDialog.currentRow && todoWindow.writable && editDialog.refusal !== "todo/wrong-owner"
+                    property var pressedRef: null
+                    onPressed: pressedRef = editDialog.currentRow ? todoWindow.captureRow(editDialog.currentRow) : null
+                    onClicked: {
+                        const ref = pressedRef
+                        pressedRef = null
+                        if (!ref || !editDialog.currentRow || !todoWindow.canWrite(ref)
+                                || ref.id !== todoWindow.editRef.id || ref.revision !== editDialog.currentRow.revision) return
+                        todoWindow.editRef = ref
+                        editDialog.refusal = ""
+                        editText.forceActiveFocus()
+                    }
+                }
+            }
+            GX.Label { visible: editDialog.reviewing; text: qsTr("本地草稿") }
             GX.ScrollView {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -588,13 +664,21 @@ ApplicationWindow {
                     Shortcut { sequence: "Ctrl+Return"; enabled: editDialog.opened; onActivated: todoWindow.submitText(editText, editDialog, todoWindow.editRef) }
                 }
             }
-            GX.Label { text: todoWindow.serviceStatus; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText }
+            GX.Label {
+                Layout.fillWidth: true
+                text: editDialog.reviewing ? (editDialog.refusal === "todo/outcome-unknown"
+                    ? qsTr("未收到确认。请先核对服务端；草稿不会自动重发。")
+                    : qsTr("事项已变化。草稿已保留，不会自动提交。"))
+                    : service.ready && !service.busy ? qsTr("保存只修改已选事项。") : todoWindow.serviceStatus
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+            }
         }
         footer: GX.DialogButtonBox {
             GX.PrimaryButton {
                 text: "保存"
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
-                enabled: todoWindow.canWrite(todoWindow.editRef) && editText.text.trim().length > 0
+                enabled: editDialog.canSave
                 onClicked: todoWindow.submitText(editText, editDialog, todoWindow.editRef)
             }
             GX.Button {
