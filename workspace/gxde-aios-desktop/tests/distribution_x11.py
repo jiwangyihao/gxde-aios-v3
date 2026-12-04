@@ -153,7 +153,7 @@ def stop_host(host, result):
 
 
 def enable_workspace(ui, result):
-    ui.click('扩展')
+    ui.open_desktop_route('桌面菜单', '扩展')
     ui.find('社区扩展')
 
     def dialog():

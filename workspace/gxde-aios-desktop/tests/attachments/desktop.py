@@ -226,6 +226,16 @@ class _Desktop:
         _run("xdotool", "mousemove", x + width // 2, y + height // 2, "click", 1)
         return node
 
+    def open_desktop_route(self, menu, item):
+        self.click(menu)
+        def entry():
+            matches = [node for node in self.accessibility.nodes(self.main.pid, menu_item=item)
+                       if node.visible and node.enabled]
+            _require(len(matches) <= 1, f"Ambiguous desktop menu item: {item}")
+            return matches[0] if matches else None
+        x, y, width, height = self.wait(item, entry).rect
+        _run("xdotool", "mousemove", x + width // 2, y + height // 2, "click", 1)
+
     def key(self, sequence):
         _run("xdotool", "key", "--clearmodifiers", sequence)
 

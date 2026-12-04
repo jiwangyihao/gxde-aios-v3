@@ -1,4 +1,4 @@
-// A self-owned HTTP page and the same OpenAI-shaped loopback boundary used by concurrent-turns.mjs.
+// A self-owned HTTP page and loopback model receiver for the official browser fixture.
 // Only model replies are synthetic. This never registers a tool, browser provider, policy, or approval answerer.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
