@@ -1,0 +1,12 @@
+diff --git a/src/style/qml/gxde/DialogButtonBox.qml b/src/style/qml/gxde/DialogButtonBox.qml
+--- a/src/style/qml/gxde/DialogButtonBox.qml
++++ b/src/style/qml/gxde/DialogButtonBox.qml
+@@ -104,7 +104,7 @@
+     }
+ 
+     Repeater {
+-      model: control.count - 1
++      model: Math.max(0, control.count - 1)
+ 
+       Rectangle {
+         required property int index

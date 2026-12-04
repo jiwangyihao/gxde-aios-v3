@@ -23,6 +23,8 @@ def main():
         out = dest / directory
         materialize(repo.resolve(strict=True), rev, members, out)
         patches = [here / 'patches' / (directory + '-build.patch')]
+        if directory == 'GXTK7':
+            patches.append(here / 'patches' / 'GXTK7-empty-footer.patch')
         if args.platform != 'linux':
             patches.append(here / 'patches' / (directory + '-desktop.patch'))
         for patch in patches:

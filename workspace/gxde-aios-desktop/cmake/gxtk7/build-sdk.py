@@ -250,6 +250,10 @@ def main():
     }
     for name, checkout in checkouts.items():
         manifest["sources"][name] = extract_source(checkout, run / "sources" / name, pins[name])
+    patch = (Path(__file__).resolve().parents[3] / "gxde-aios-platform" / "gxtk7-cross" / "gx7"
+             / "patches" / "GXTK7-empty-footer.patch")
+    subprocess.run(["git", "apply", "--no-index", str(patch)], cwd=run / "sources" / "GXTK7", check=True)
+    manifest["source_changes"].append({"source": "GXTK7", "patch": patch.name, "sha256": sha256(patch)})
     private = run / "qt-private"
     private.mkdir()
     manifest["private_header_packages"] = extract_private_packages(
