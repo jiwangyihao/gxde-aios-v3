@@ -67,6 +67,9 @@ TestCase {
             property string selectedWorkspaceId: ""
             property bool connected: true
             property int connectionEpoch: 1
+            property string draftScope: "https://direct-drop.invalid:443"
+            property bool inventoryReady: true
+            onConnectedChanged: if (!connected) inventoryReady = false
             property string connectionState: "connected"
             property string error: ""
             property var account: ({})
@@ -79,6 +82,18 @@ TestCase {
             function moveSessionBefore(workspaceId, sessionId, beforeSessionId, observedOrder, observedEpoch, expectedOrderRevision) {
                 orderMoves = orderMoves.concat([{workspaceId: workspaceId, sessionId: sessionId,
                                                 beforeSessionId: beforeSessionId, expectedOrderRevision: expectedOrderRevision}])
+            }
+            signal modelAboutToBeReset()
+            signal sessionRemoved(string sessionId)
+            signal sessionInventoryReady(int epoch)
+            onSessionInventoryReady: epoch => {
+                if (connected && epoch === connectionEpoch) inventoryReady = true
+            }
+            function hasVerifiedSession(id) {
+                let matches = 0
+                for (let i = 0; i < sessions.count; ++i)
+                    if (sessions.get(i).sessionId === id) ++matches
+                return connected && !!draftScope && inventoryReady && matches === 1
             }
             function sessionForId(id) {
                 for (let i = 0; i < sessions.count; ++i)
@@ -197,8 +212,9 @@ TestCase {
         compare(f.view.currentDraft.text, "B before\n" + originalText)
         compare(f.view.currentDraft.attachments.length, 1)
         compare(f.view.currentDraft.attachments[0].url, image().url)
-        compare(f.view.draftStates.a.text, "A stays")
-        compare(f.view.draftStates.a.attachments.length, 1)
+        f.engine.selectSession("a")
+        compare(f.view.currentDraft.text, "A stays")
+        compare(f.view.currentDraft.attachments.length, 1)
         compare(f.engine.creates.length, 0)
         noSends(f)
     }
@@ -235,9 +251,11 @@ TestCase {
         const target = complete(f, dropRequest, "drop-session")
         compare(f.engine.selectedSession, independent)
         compare(f.view.currentDraft.text, "side draft")
-        compare(f.view.draftStates["drop-session"].text, originalText)
-        compare(f.view.draftStates["drop-session"].attachments.length, 1)
-        compare(f.view.draftStates.a.text, "A remains")
+        f.engine.selectSession("drop-session")
+        compare(f.view.currentDraft.text, originalText)
+        compare(f.view.currentDraft.attachments.length, 1)
+        f.engine.selectSession("a")
+        compare(f.view.currentDraft.text, "A remains")
         compare(f.view.pendingDrops.length, 0)
         compare(f.engine.creates.length, 2)
         noSends(f, [independent, target])
@@ -252,12 +270,13 @@ TestCase {
         const second = complete(f, secondId, "second-chat")
         const first = complete(f, firstId, "first-chat")
         compare(f.engine.selectedSession, second)
-        compare(f.view.draftStates["first-chat"].text, "first  original\n")
-        compare(f.view.draftStates["second-chat"].text, "second  original\n")
-        compare(f.view.draftStates["first-chat"].attachments.length, 1)
-        compare(f.view.draftStates["second-chat"].attachments.length, 1)
+        compare(f.view.currentDraft.text, "second  original\n")
+        compare(f.view.currentDraft.attachments.length, 1)
         f.engine.sessionCreated(firstId, first)
-        compare(f.view.draftStates["first-chat"].attachments.length, 1)
+        compare(f.engine.selectedSession, second)
+        f.engine.selectSession("first-chat")
+        compare(f.view.currentDraft.text, "first  original\n")
+        compare(f.view.currentDraft.attachments.length, 1)
         compare(f.view.pendingDrops.length, 0)
         noSends(f, [first, second])
     }
@@ -323,11 +342,14 @@ TestCase {
         compare(f.view.pendingDrops[0].attachments.length, 1)
         verify(f.view.pendingDrops[0].error.length > 0)
         f.engine.connected = true
+        if (data.changeHost) f.engine.sessionInventoryReady(f.engine.connectionEpoch)
         const late = addSession(f.engine, "late-session")
         f.engine.sessionCreated(requestId, late)
         compare(f.engine.selectedSession, f.a)
         compare(f.view.pendingDrops.length, 1)
-        verify(!f.view.draftStates["late-session"])
+        f.engine.selectSession("late-session")
+        compare(f.view.currentDraft.text, "")
+        compare(f.view.currentDraft.attachments.length, 0)
         f.engine.selectSession("b")
         f.view.currentDraft.text = "B before"
         const restore = findChild(f.view, "recoverDrop_" + requestId)
@@ -346,7 +368,8 @@ TestCase {
         tryVerify(() => f.view.pendingDrops.length === 0)
         compare(f.view.currentDraft.text, "B before\n" + originalText)
         compare(f.view.currentDraft.attachments.length, 1)
-        compare(f.view.draftStates.a.text, "A untouched")
+        f.engine.selectSession("a")
+        compare(f.view.currentDraft.text, "A untouched")
         compare(f.engine.creates.length, 1)
         noSends(f, [late])
     }

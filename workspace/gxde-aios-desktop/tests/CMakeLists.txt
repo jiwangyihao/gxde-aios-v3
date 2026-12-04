@@ -163,6 +163,23 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         set_tests_properties(installed_entrypoints_x11 PROPERTIES LABELS "integration;private-x11;installation" TIMEOUT 150)
     endif()
 
+    if(GXDE_DSH_MANAGED_RUNTIME)
+        set(fullscreen_artifacts "${CMAKE_BINARY_DIR}/artifacts/portal-fullscreen")
+        file(MAKE_DIRECTORY "${fullscreen_artifacts}")
+        add_test(NAME portal_fullscreen_foreground_x11 COMMAND bash
+            "${CMAKE_CURRENT_SOURCE_DIR}/portal_single_writer/run-isolated.sh" --fullscreen
+            --app $<TARGET_FILE:gxde-aios-desktop> --source $<TARGET_FILE:portal_drag_source>
+            --runtime "${GXDE_DSH_RUNTIME_DIR}" --artifacts "${fullscreen_artifacts}")
+        set_tests_properties(portal_fullscreen_foreground_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 105)
+        set(audio_artifacts "${CMAKE_BINARY_DIR}/artifacts/portal-audio-details")
+        file(MAKE_DIRECTORY "${audio_artifacts}")
+        add_test(NAME portal_audio_details_x11 COMMAND bash
+            "${CMAKE_CURRENT_SOURCE_DIR}/portal_single_writer/run-isolated.sh" --audio-details
+            --app $<TARGET_FILE:gxde-aios-desktop> --source $<TARGET_FILE:portal_drag_source>
+            --runtime "${GXDE_DSH_RUNTIME_DIR}" --artifacts "${audio_artifacts}")
+        set_tests_properties(portal_audio_details_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 105)
+    endif()
+
     # The grid uses W5's two native document actors and the authenticated desktop Portal service.
     # The exercised UI and window-grid lifetime are the production W4 components.
     set(grid_fixture_dir "${GXDE_PLATFORM_SOURCE_DIR}/tests/f031")
@@ -192,6 +209,16 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         add_test(NAME chatappearance_x11 COMMAND sh "${appearance_fixture_dir}/private-display.sh" $<TARGET_FILE:tst_chatappearance_x11> compare-system)
         set_tests_properties(chatappearance_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 75)
     endif()
+endif()
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GXDE_DSH_RUNTIME_DIR)
+    set(draft_artifacts "${CMAKE_BINARY_DIR}/artifacts/portal-draft-consumer")
+    file(MAKE_DIRECTORY "${draft_artifacts}")
+    add_test(NAME portal_draft_consumer_x11 COMMAND bash
+        "${CMAKE_CURRENT_SOURCE_DIR}/portal_single_writer/run-isolated.sh" --draft-consumer
+        --app $<TARGET_FILE:gxde-aios-desktop> --source $<TARGET_FILE:portal_drag_source>
+        --runtime "${GXDE_DSH_RUNTIME_DIR}" --artifacts "${draft_artifacts}")
+    set_tests_properties(portal_draft_consumer_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 265)
 endif()
 
 # Opt in with a built stock distribution that provides the Workspace native action.

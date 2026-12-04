@@ -35,6 +35,7 @@ class DeskStore : public QObject
     Q_PROPERTY(QVariantMap todoGeometry READ todoGeometry NOTIFY todoGeometryChanged)
     Q_PROPERTY(int maximumItems READ maximumItems CONSTANT)
     Q_PROPERTY(QString dataDirectory READ dataDirectory NOTIFY dataDirectoryChanged)
+    Q_PROPERTY(bool readingAudioProperties READ readingAudioProperties NOTIFY readingAudioPropertiesChanged)
 
 public:
     explicit DeskStore(QObject *parent = nullptr);
@@ -43,6 +44,8 @@ public:
     bool portalReady() const;
     bool portalBusy() const;
     bool prepareItem(const QString &id, std::function<void(bool)> done);
+    bool readingAudioProperties() const { return m_readingAudio; }
+    Q_INVOKABLE void readAudioProperties(const QString &id, const QString &token);
 
     QVariantList items() const;
     bool hasStagedItems() const { return !m_entries.isEmpty(); }
@@ -94,6 +97,8 @@ signals:
     void attachmentsStaged(const QStringList &ids, const QString &requestToken);
     void attachmentsStageFailed(const QString &requestToken, const QString &message);
     void previewReady(const QVariantMap &entry);
+    void readingAudioPropertiesChanged();
+    void audioPropertiesRead(const QString &token, const QVariantMap &report);
     void errorChanged();
     void todoOnTopChanged();
     void todoGeometryChanged();
@@ -125,6 +130,7 @@ private:
         bool pinned = false;
         bool inspectOnly = false; // Derived on admission and reload, never trusted from a manifest.
         void classifyFactory();
+        bool audioCandidate() const;
     };
     struct OriginalCheck {
         qint64 size;
@@ -174,6 +180,7 @@ private:
     QHash<QString, QList<std::function<void(bool)>>> m_originalWaiters;
     QString m_loadingOriginal;
     quint64 m_projectionEpoch = 0;
+    bool m_readingAudio = false;
     bool m_staging = false;
     QString m_stagingToken;
     bool m_refreshRequested = false;

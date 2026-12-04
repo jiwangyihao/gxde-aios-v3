@@ -1,0 +1,41 @@
+{
+  "name": "gxde-plugin-readme-digest",
+  "version": "0.1.0",
+  "description": "Optional human command for the SHA-256 digest of an explicitly trusted workspace README.md.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": ["dist/index.js", "dist/index.d.ts", "cordis.patch.yml"],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "scripts": {
+    "build": "tsc -b && bun run bundle",
+    "bundle": "bun build src/index.ts --target=node --format=esm --external=@deepseek-ai/* --outfile=dist/index.js",
+    "test": "bun test ./test"
+  },
+  "engines": {
+    "node": ">=24.9.0",
+    "dsh": "0.2.2-rc.1"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "devDependencies": {
+    "@gxde-aios/plugin-kit": "0.1.0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@deepseek-ai/cordis-plugin-loader": "1.1.0",
+    "@deepseek-ai/dsh-commands": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-workspace": "0.2.2-rc.1",
+    "@deepseek-ai/schemastery": "3.19.0"
+  }
+}

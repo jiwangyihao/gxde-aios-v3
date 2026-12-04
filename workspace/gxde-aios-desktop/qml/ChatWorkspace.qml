@@ -9,6 +9,8 @@ Control {
     required property var extensions
     signal settingsRequested()
     readonly property var session: engine.selectedSession
+    readonly property string draftScope: engine.draftScope
+    readonly property bool connected: engine.connected
     property var draftStates: Object.create(null)
     property var currentDraft: scratchDraft
     property bool initialized: false
@@ -78,27 +80,62 @@ Control {
         return true
     }
 
+    // W1 F049 (f0f70d1ac79a): drafts outlive their session QObjects, not their authority.
     function draftFor(target) {
-        const id = target.sessionId
-        let draft = draftStates[id]
-        if (!draft || draft.session !== target) {
-            if (draft)
-                draft.destroy()
-            draft = draftFactory.createObject(root, {session: target})
-            draftStates[id] = draft
+        const key = JSON.stringify([draftScope, target.sessionId])
+        let draft = draftStates[key]
+        if (!draft) {
+            draft = draftFactory.createObject(root, {session: connected ? target : null, replySession: target})
+            draftStates[key] = draft
         }
         return draft
+    }
+
+    function detachDrafts() {
+        for (const key of Object.keys(draftStates))
+            draftStates[key].session = null
+    }
+    function discardDraft(key) {
+        const draft = draftStates[key]
+        if (!draft) return
+        if (currentDraft === draft) currentDraft = scratchDraft
+        delete draftStates[key]
+        draft.destroy()
+    }
+    function reconcileDrafts(epoch) {
+        if (!engine.connected || epoch !== engine.connectionEpoch || !draftScope) return
+        for (const key of Object.keys(draftStates)) {
+            const identity = JSON.parse(key)
+            if (identity[0] !== draftScope) continue
+            if (!engine.hasVerifiedSession(identity[1])) {
+                discardDraft(key)
+            } else {
+                // Only the unique authenticated inventory can reattach a
+                // detached draft; an early notification or added row cannot.
+                const target = engine.sessionForId(identity[1])
+                if (draftStates[key].session !== target)
+                    draftStates[key].session = target
+            }
+        }
+        // Inventory reconciliation is not a gesture to transfer scratch.
+        if (session) currentDraft = draftFor(session)
     }
 
     function activateSession() {
         if (!initialized)
             return
         if (!session) {
-            currentDraft = scratchDraft
+            // A host reset also removed the owning row. Ordinary deselection
+            // during a socket outage must still open scratch.
+            if (engine.connected || currentDraft === scratchDraft
+                || (currentDraft.replySession
+                    && engine.sessionForId(currentDraft.replySession.sessionId) === currentDraft.replySession))
+                currentDraft = scratchDraft
             return
         }
         const draft = draftFor(session)
-        if (!preserveScratch && (scratchDraft.text.length > 0 || scratchDraft.attachments.length > 0)) {
+        if (draft.session === session && !preserveScratch
+            && (scratchDraft.text.length > 0 || scratchDraft.attachments.length > 0)) {
             draft.append(scratchDraft.text, scratchDraft.attachments)
             scratchDraft.text = ""
             scratchDraft.attachments = []
@@ -170,7 +207,12 @@ Control {
                 return
             }
         } else {
-            draftFor(target).append(entry.text, entry.attachments)
+            const draft = draftFor(target)
+            if (draft.session !== target) {
+                failDrop(requestId, qsTr("新会话已不可用；图文仍在本机。"))
+                return
+            }
+            draft.append(entry.text, entry.attachments)
             dropMessage = qsTr("图文已保存在新会话 %1 的草稿中，未改变当前会话，也未发送。").arg(target.title || target.sessionId)
         }
         pendingDrops = pendingDrops.filter(value => value.requestId !== requestId)
@@ -214,6 +256,13 @@ Control {
         actionDialog.close()
     }
 
+    onConnectedChanged: {
+        if (initialized && !connected) detachDrafts()
+    }
+    onDraftScopeChanged: {
+        if (initialized && draftScope && !session)
+            currentDraft = scratchDraft
+    }
     onSessionChanged: {
         ++selectionRevision
         activateSession()
@@ -234,6 +283,11 @@ Control {
         }
         function onSessionCreated(requestId, session) { root.completeDrop(requestId, session) }
         function onSessionCreateFailed(requestId, message) { root.failDrop(requestId, message) }
+        function onModelAboutToBeReset() { root.detachDrafts() }
+        function onSessionInventoryReady(epoch) { root.reconcileDrafts(epoch) }
+        function onSessionRemoved(sessionId) {
+            root.discardDraft(JSON.stringify([root.draftScope, sessionId]))
+        }
     }
 
     // Keep the two tints disjoint: stacking a body fill behind the sidebar would
@@ -525,6 +579,7 @@ Control {
                     session: root.session
                     draft: root.currentDraft
                     connected: root.engine.connected
+                               && (root.currentDraft === scratchDraft || root.currentDraft.session === root.session)
                     extensions: root.extensions
                     onCreateRequested: root.openAction("newSession", {workspaceId: root.engine.selectedWorkspaceId})
                 }

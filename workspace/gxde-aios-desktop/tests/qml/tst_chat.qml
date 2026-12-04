@@ -109,6 +109,9 @@ TestCase {
             property string selectedWorkspaceId: ""
             property bool connected: true
             property int connectionEpoch: 1
+            property string draftScope: "https://host-a.invalid:443"
+            property bool inventoryReady: true
+            onConnectedChanged: if (!connected) inventoryReady = false
             property string connectionState: "connected"
             property string error: ""
             property var account: ({})
@@ -122,14 +125,28 @@ TestCase {
                                                 beforeSessionId: beforeSessionId, observedOrder: Array.from(observedOrder),
                                                 observedEpoch: observedEpoch, expectedOrderRevision: expectedOrderRevision}])
             }
+            signal modelAboutToBeReset()
+            signal sessionRemoved(string sessionId)
+            signal sessionInventoryReady(int epoch)
+            onSessionInventoryReady: epoch => {
+                if (connected && epoch === connectionEpoch) inventoryReady = true
+            }
+            function hasVerifiedSession(id) {
+                let matches = 0
+                for (let i = 0; i < sessions.count; ++i)
+                    if (sessions.get(i).sessionId === id) ++matches
+                return connected && !!draftScope && inventoryReady && matches === 1
+            }
+            function sessionForId(id) {
+                for (let i = 0; i < sessions.count; ++i)
+                    if (sessions.get(i).sessionId === id) return sessions.get(i).session
+                return null
+            }
             function selectSession(id) {
-                for (let i = 0; i < sessions.count; ++i) {
-                    if (sessions.get(i).sessionId === id) {
-                        selectedSessionId = id
-                        selectedSession = sessions.get(i).session
-                        return
-                    }
-                }
+                const target = sessionForId(id)
+                if (id && !target) return
+                selectedSessionId = id
+                selectedSession = target
             }
             function refresh() {}
         }
@@ -253,6 +270,7 @@ TestCase {
         const image = {name: "image.png", mime: "image/png", data: bytes}
         draft.append("original", [image]); verify(draft.submit()); a.sendAccepted("image-request")
         draft.text = "newer draft"
+        draft.session = null
         a.imagePromptFailed("image-request", "原模型拒绝图像", "original", [image])
         compare(draft.text, "newer draft"); compare(other.text, "other session")
         compare(draft.recoverable[0].id, "image-request"); compare(draft.error, "原模型拒绝图像")
@@ -286,6 +304,294 @@ TestCase {
         compare(workspace.currentDraft.attachments.length, 1)
         compare(a.sent.length, 0)
         compare(b.sent.length, 0)
+    }
+
+    function test_logoutKeepsEditorAndReattachesOnlyItsSession() {
+        const engine = createTemporaryObject(engineFactory, testCase)
+        const scope = engine.draftScope
+        const a = makeSession("A"), b = makeSession("B")
+        addSession(engine, a); addSession(engine, b)
+        const view = createView(workspaceFactory, {engine: engine, extensions: noExtensions})
+        const scratch = view.currentDraft
+        scratch.text = "scratch stays local"
+        const original = "  原文  two spaces\n第二行\n  "
+        const image = {name: "source.png", mime: "image/png",
+                       url: Qt.resolvedUrl("../../../contracts/attachments/source.png").toString()}
+        verify(view.composeFor(a, original, [image]))
+        const retained = view.currentDraft
+        const hash = retained.attachments[0].sha256
+        compare(retained.attachments[0].deliveryMode, "image")
+        verify(hash.length > 0)
+
+        // Shipping resetHost loses readiness, resets the model, then clears
+        // selection and destroys the old session QObjects.
+        a.ready = false; b.ready = false
+        engine.connected = false
+        engine.draftScope = ""
+        ++engine.connectionEpoch
+        engine.modelAboutToBeReset()
+        engine.sessions.clear()
+        engine.selectSession("")
+        compare(a.sent.length, 0); compare(b.sent.length, 0)
+        a.destroy(); b.destroy()
+        wait(0)
+        compare(view.currentDraft, retained)
+        compare(retained.session, null)
+        compare(view.composer.editor.text, original)
+        verify(!view.composer.editor.readOnly)
+        view.composer.editor.forceActiveFocus()
+        view.composer.editor.cursorPosition = original.length
+        keyClick(Qt.Key_Backspace)
+        const edited = original.slice(0, -1)
+        compare(retained.text, edited)
+        verify(!findChild(view, "sendMessage").enabled)
+        verify(!retained.submit())
+
+        engine.draftScope = scope
+        engine.connected = true
+        const nextA = makeSession("A"), nextB = makeSession("B")
+        addSession(engine, nextA); addSession(engine, nextB)
+        engine.selectSession("A")
+        compare(view.currentDraft, retained)
+        compare(retained.session, null)
+        verify(!findChild(view, "sendMessage").enabled)
+        verify(!retained.submit())
+        verify(!view.composeFor(nextA, "unverified payload", []))
+        engine.sessionInventoryReady(engine.connectionEpoch - 1)
+        compare(retained.session, null)
+        verify(!retained.submit())
+        engine.sessionInventoryReady(engine.connectionEpoch)
+        compare(retained.session, nextA)
+        compare(view.composer.editor.text, edited)
+        compare(scratch.text, "scratch stays local")
+        scratch.text = ""
+        engine.selectSession("B")
+        compare(view.composer.editor.text, "")
+        compare(view.currentDraft.attachments.length, 0)
+        view.compose("B keeps its own draft", [])
+        engine.selectSession("A")
+        compare(view.currentDraft, retained)
+        compare(retained.session, nextA)
+        compare(view.composer.editor.text, edited)
+        compare(retained.attachments.length, 1)
+        compare(retained.attachments[0].url, image.url)
+        compare(retained.attachments[0].sha256, hash)
+        engine.selectSession("B")
+        compare(view.composer.editor.text, "B keeps its own draft")
+        compare(view.currentDraft.attachments.length, 0)
+        engine.selectSession("A")
+        compare(view.composer.editor.text, edited)
+        compare(nextA.sent.length, 0); compare(nextB.sent.length, 0)
+        const send = findChild(view, "sendMessage")
+        verify(send.enabled)
+        mouseClick(send)
+        compare(nextA.sent.length, 1); compare(nextB.sent.length, 0)
+        compare(nextA.sent[0].text, edited)
+        compare(nextA.sent[0].attachments[0].sha256, hash)
+    }
+
+    function test_recreatedSessionIdCannotCrossHostScope_data() {
+        return [{tag: "other-host", scope: "https://host-b.invalid:443"},
+                {tag: "other-port", scope: "https://host-a.invalid:8443"},
+                {tag: "other-mount", scope: "https://host-a.invalid:443/other"}]
+    }
+    function test_recreatedSessionIdCannotCrossHostScope(data) {
+        const engine = createTemporaryObject(engineFactory, testCase)
+        const scope = engine.draftScope
+        const a = makeSession("A")
+        addSession(engine, a); engine.selectSession("A")
+        const view = createView(workspaceFactory, {engine: engine, extensions: noExtensions})
+        const bytes = new Uint8Array([0, 255, 42]).buffer
+        view.compose("host A only", [{name: "local.bin", mime: "application/octet-stream", data: bytes}])
+        const retained = view.currentDraft
+        engine.connected = false; engine.draftScope = ""
+        engine.modelAboutToBeReset(); engine.sessions.clear(); engine.selectSession("")
+        engine.draftScope = data.scope; engine.connected = true
+        const other = makeSession("A")
+        addSession(engine, other)
+        engine.sessionInventoryReady(engine.connectionEpoch)
+        engine.selectSession("A")
+        compare(view.composer.editor.text, "")
+        compare(view.currentDraft.attachments.length, 0)
+        view.compose("other host only", [])
+
+        engine.connected = false; engine.draftScope = ""
+        engine.modelAboutToBeReset(); engine.sessions.clear(); engine.selectSession("")
+        engine.draftScope = scope; engine.connected = true
+        const restored = makeSession("A")
+        addSession(engine, restored)
+        engine.sessionInventoryReady(engine.connectionEpoch)
+        engine.selectSession("A")
+        compare(view.currentDraft, retained)
+        compare(view.composer.editor.text, "host A only")
+        verify(view.currentDraft.attachments[0].data === bytes)
+        compare(a.sent.length, 0); compare(other.sent.length, 0); compare(restored.sent.length, 0)
+    }
+
+    function test_absentRemovedOrAmbiguousSessionCannotReclaimDetachedDraft_data() {
+        return [{tag: "offline-deletion", mode: "absent"},
+                {tag: "unknown-removal", mode: "removed"},
+                {tag: "duplicate-id", mode: "ambiguous"}]
+    }
+    function test_absentRemovedOrAmbiguousSessionCannotReclaimDetachedDraft(data) {
+        const engine = createTemporaryObject(engineFactory, testCase)
+        const scope = engine.draftScope
+        const a = makeSession("A")
+        addSession(engine, a); engine.selectSession("A")
+        const view = createView(workspaceFactory, {engine: engine, extensions: noExtensions})
+        view.compose("belongs to the retired A", [{name: "local.bin", mime: "application/octet-stream",
+                                                 data: new Uint8Array([0, 255, 42]).buffer}])
+        engine.connected = false; engine.draftScope = ""
+        engine.modelAboutToBeReset(); engine.sessions.clear(); engine.selectSession("")
+        engine.draftScope = scope; engine.connected = true
+        const b = makeSession("B")
+        addSession(engine, b)
+        if (data.mode === "ambiguous") {
+            addSession(engine, makeSession("A")); addSession(engine, makeSession("A"))
+            engine.selectSession("A")
+            compare(view.currentDraft.session, null)
+            verify(!view.currentDraft.submit())
+        }
+        if (data.mode === "removed") engine.sessionRemoved("A")
+        else engine.sessionInventoryReady(engine.connectionEpoch)
+        if (data.mode === "ambiguous") {
+            engine.selectSession(""); engine.sessions.clear(); addSession(engine, b)
+        }
+        engine.selectSession("B")
+        compare(view.composer.editor.text, "")
+        compare(view.currentDraft.attachments.length, 0)
+
+        // A later unique row with the old ID cannot reclaim text or files
+        // invalidated by the preceding inventory/removal.
+        const replacement = makeSession("A")
+        addSession(engine, replacement)
+        engine.sessionInventoryReady(engine.connectionEpoch)
+        engine.selectSession("A")
+        compare(view.composer.editor.text, "")
+        compare(view.currentDraft.attachments.length, 0)
+        compare(a.sent.length, 0); compare(b.sent.length, 0); compare(replacement.sent.length, 0)
+    }
+
+    function test_socketRetryKeepsDraftDetachedUntilVerifiedInventory() {
+        const engine = createTemporaryObject(engineFactory, testCase)
+        const a = makeSession("A"), b = makeSession("B"), c = makeSession("C")
+        addSession(engine, a); addSession(engine, b); addSession(engine, c)
+        engine.selectSession("A")
+        const view = createView(workspaceFactory, {engine: engine, extensions: noExtensions})
+        const original = "A original  text\n"
+        const image = {name: "source.png", mime: "image/png",
+                       url: Qt.resolvedUrl("../../../contracts/attachments/source.png").toString()}
+        view.compose(original, [image])
+        const retained = view.currentDraft
+        const hash = retained.attachments[0].sha256
+        verify(view.composeFor(b, "B stays separate", []))
+        engine.selectSession("A")
+
+        // A socket retry keeps the model rows and QObjects, unlike resetHost.
+        a.ready = false; b.ready = false; c.ready = false
+        engine.connected = false
+        ++engine.connectionEpoch
+        compare(engine.selectedSession, a)
+        compare(view.currentDraft, retained)
+        compare(retained.session, null)
+        verify(!view.composer.editor.readOnly)
+        view.composer.editor.forceActiveFocus()
+        view.composer.editor.cursorPosition = original.length
+        keyClick(Qt.Key_Backspace)
+        const edited = original.slice(0, -1)
+        compare(retained.text, edited)
+        compare(retained.attachments[0].sha256, hash)
+        verify(!retained.submit())
+        engine.selectSession("C")
+        view.compose("C written offline", [])
+        compare(view.currentDraft.session, null)
+        engine.selectSession("")
+        compare(view.composer.editor.text, "")
+        engine.selectSession("A")
+        compare(view.currentDraft, retained)
+
+        // session/follow can finish before session/list on the same QObjects.
+        engine.connected = true
+        a.ready = true; b.ready = true; c.ready = true
+        verify(!engine.hasVerifiedSession("A"))
+        engine.selectSession("B")
+        compare(view.composer.editor.text, "B stays separate")
+        compare(view.currentDraft.session, null)
+        verify(!findChild(view, "sendMessage").enabled)
+        engine.selectSession("C")
+        compare(view.composer.editor.text, "C written offline")
+        compare(view.currentDraft.session, null)
+        engine.selectSession("A")
+        compare(view.currentDraft, retained)
+        verify(!findChild(view, "sendMessage").enabled)
+        verify(!retained.submit())
+        view.composer.editor.forceActiveFocus()
+        keyClick(Qt.Key_Return, Qt.ControlModifier)
+        compare(a.sent.length, 0); compare(b.sent.length, 0); compare(c.sent.length, 0)
+        engine.sessionInventoryReady(engine.connectionEpoch - 1)
+        compare(retained.session, null)
+        verify(!findChild(view, "sendMessage").enabled)
+
+        engine.sessionInventoryReady(engine.connectionEpoch)
+        verify(engine.hasVerifiedSession("A"))
+        compare(view.currentDraft, retained)
+        compare(retained.session, a)
+        compare(view.composer.editor.text, edited)
+        compare(retained.attachments[0].sha256, hash)
+        compare(a.sent.length, 0); compare(b.sent.length, 0); compare(c.sent.length, 0)
+        const send = findChild(view, "sendMessage")
+        verify(send.enabled)
+        mouseClick(send)
+        compare(a.sent.length, 1); compare(b.sent.length, 0); compare(c.sent.length, 0)
+        compare(a.sent[0].text, edited)
+        compare(a.sent[0].attachments[0].sha256, hash)
+    }
+
+    function test_deselectionAndRemovalDoNotRetainAnActiveOwner() {
+        const engine = createTemporaryObject(engineFactory, testCase)
+        const a = makeSession("A")
+        addSession(engine, a); engine.selectSession("A")
+        const view = createView(workspaceFactory, {engine: engine, extensions: noExtensions})
+        view.compose("A only", [])
+        // An explicit scratch selection during a transient outage is not logout.
+        engine.connected = false
+        engine.selectSession("")
+        compare(view.composer.editor.text, "")
+        view.compose("scratch", [])
+        engine.connected = true
+        engine.sessionInventoryReady(engine.connectionEpoch)
+        engine.selectSession("A")
+        compare(view.composer.editor.text, "A only\nscratch")
+        engine.sessions.clear(); engine.selectSession(""); engine.sessionRemoved("A")
+        const replacement = makeSession("A")
+        addSession(engine, replacement); engine.selectSession("A")
+        compare(view.composer.editor.text, "")
+        compare(view.currentDraft.attachments.length, 0)
+        compare(a.sent.length, 0); compare(replacement.sent.length, 0)
+    }
+
+    function test_detachedDraftRetainsContentNotSubmissionAnswersOrGrants() {
+        const a = makeSession("A")
+        const draft = createTemporaryObject(draftFactory, testCase, {session: a})
+        const bytes = new Uint8Array([0, 255, 42]).buffer
+        draft.append("keep this text", [{name: "local.bin", mime: "application/octet-stream", data: bytes}])
+        draft.setOriginalPermission(0, true)
+        verify(draft.attachments[0].originalGrant)
+        draft.setAnswer("old-request", "question", {selected: [], custom: "old answer"})
+        verify(draft.submit())
+        draft.session = null
+        verify(!draft.submitting)
+        verify(!draft.attachments[0].originalGrant)
+        verify(!draft.requestAnswers["old-request"])
+        a.sendAccepted("retired-request")
+        const replacement = makeSession("A")
+        draft.session = replacement
+        replacement.sendAccepted("unrelated-request")
+        compare(draft.text, "keep this text")
+        verify(draft.attachments[0].data === bytes)
+        verify(!draft.attachments[0].originalGrant)
+        verify(!draft.submitting)
+        compare(a.sent.length, 1); compare(replacement.sent.length, 0)
     }
 
     function test_composeReplacesSelectedTextWithoutParsingMarkup() {

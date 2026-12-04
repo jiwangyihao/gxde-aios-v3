@@ -11,16 +11,26 @@ if [[ ${1:-} == --inside ]]; then
     if [[ $W7_GEOMETRY == 1 ]]; then
         exec /usr/bin/python3 -B "$here/geometry_bootstrap.py"
     fi
+    if [[ $W7_PORTAL_SCENE == draft-consumer ]]; then
+        exec dbus-run-session -- timeout --signal=TERM --kill-after=8s 240s /usr/bin/python3 -B "$here/../portal_draft_consumer/receipts.py"
+    elif [[ $W7_PORTAL_SCENE == audio-details ]]; then
+        exec dbus-run-session -- timeout --signal=TERM --kill-after=5s 90s /usr/bin/python3 -B "$here/audio_details_x11.py"
+    elif [[ ${W5_FULLSCREEN:-0} == 1 ]]; then
+        exec dbus-run-session -- timeout --signal=TERM --kill-after=5s 90s /usr/bin/python3 -B "$here/fullscreen_x11.py"
+    fi
     exec dbus-run-session -- timeout --signal=TERM --kill-after=8s 240s /usr/bin/python3 -B "$here/desktop.py"
 fi
 usage() {
-    printf 'Usage: bash %s --app BUILD/gxde-aios-desktop --source BUILD/tests/portal_drag_source --runtime RUNTIME --artifacts EVIDENCE_DIR [--geometry --screen-probe PROBE [--scene edge|roomy|limited|all] [--preview]]\n' "$0" >&2
+    printf 'Usage: bash %s --app BUILD/gxde-aios-desktop --source BUILD/tests/portal_drag_source --runtime RUNTIME --artifacts EVIDENCE_DIR [--draft-consumer | --fullscreen | --audio-details | --geometry --screen-probe PROBE [--scene edge|roomy|limited|all] [--preview]]\n' "$0" >&2
     printf 'Geometry requires M9_LANE, M9_TEST_HOME under its profile, and artifacts under its evidence directory. No build or dependency download is performed.\n' >&2
     exit 2
 }
-app= source= runtime= artifacts= probe= scene=all geometry=0 preview=0
+app= source= runtime= artifacts= probe= scene=all geometry=0 preview=0 draft_consumer=0 fullscreen=0 audio=0
 while [[ $# -gt 0 ]]; do
     case $1 in
+        --draft-consumer) draft_consumer=1; shift; continue ;;
+        --fullscreen) fullscreen=1; shift; continue ;;
+        --audio-details) audio=1; shift; continue ;;
         --geometry) geometry=1; shift; continue ;;
         --preview) preview=1; shift; continue ;;
     esac
@@ -36,6 +46,7 @@ while [[ $# -gt 0 ]]; do
     esac
     shift 2
 done
+(( geometry + draft_consumer + fullscreen + audio <= 1 )) || usage
 [[ -x $app && -x $source && -d $artifacts && -d $runtime/node_modules ]] || usage
 [[ -x $runtime/node_modules/node/bin/node && -f $runtime/node_modules/@deepseek-ai/dsh/lib/bin.js ]] || usage
 extra=()
@@ -56,6 +67,22 @@ if [[ $geometry == 1 ]]; then
     prefix=w7-portal-released
 else
     [[ -z $probe && $scene == all && $preview == 0 ]] || usage
+    if [[ $draft_consumer == 1 ]]; then
+        scenes=(draft-consumer)
+        prefix=portal-draft-consumer
+        # Load the current test supervisor against the selected runtime, not source-tree node_modules.
+        extra=(--cap-drop ALL --dir /mnt/consumer-host
+               --ro-bind "$here/../../../gxde-aios-plugins/test" /mnt/consumer-host/test
+               --symlink /mnt/runtime/scripts /mnt/consumer-host/scripts
+               --symlink /mnt/runtime/node_modules /mnt/consumer-host/node_modules)
+    elif [[ $fullscreen == 1 ]]; then
+        extra=(--cap-drop ALL --setenv W5_FULLSCREEN 1)
+        prefix=portal-fullscreen
+    elif [[ $audio == 1 ]]; then
+        extra=(--cap-drop ALL)
+        scenes=(audio-details)
+        prefix=portal-audio-details
+    fi
 fi
 for tool in bwrap dbus-run-session dbus-daemon Xvfb openbox xdotool xdpyinfo xwininfo xprop timeout; do command -v "$tool" >/dev/null; done
 source_root=$(cd "$here/../../.." && pwd -P)

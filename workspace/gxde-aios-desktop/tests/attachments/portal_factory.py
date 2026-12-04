@@ -12,7 +12,7 @@ from verify import records, require
 
 _FACTORY = {'查看文件信息', '另存为'}
 _STAGING = {'固定，拖出后保留', '上移', '下移', '移除暂存记录'}
-_MODEL = ('送入聊天草稿', '请模型总结', '请模型翻译')
+_MODEL = ('问小埃', '请模型总结', '请模型翻译')
 _SAVE_DIALOG = '原件另存为新文件'
 _URI_MIME = 'application/octet-stream'
 

@@ -289,11 +289,16 @@ private slots:
         QCOMPARE(label(window, "aboutDshVersion"), connected);
         capture(window, QStringLiteral("connected-private-wire-peer"));
 
-        // A protocol number or a missing field is not a bridge release.
+        // A blank release must not produce a label with an empty value.
+        const auto unknownBridge = QStringLiteral("Extension bridge release: Unknown (no release received)");
+        peer.advertisedBridge = QStringLiteral(" \t ");
+        environment.extensions.refresh();
+        QTRY_COMPARE_WITH_TIMEOUT(label(window, "aboutBridgeVersion"), unknownBridge, 2500);
+        // A protocol number is not a bridge release either.
         peer.advertisedBridge = 1;
         environment.extensions.refresh();
-        const auto unknownBridge = QStringLiteral("Extension bridge release: Unknown (no release received)");
-        QTRY_COMPARE_WITH_TIMEOUT(label(window, "aboutBridgeVersion"), unknownBridge, 2500);
+        QTRY_VERIFY_WITH_TIMEOUT(!environment.extensions.busy(), 2500);
+        QCOMPARE(label(window, "aboutBridgeVersion"), unknownBridge);
         QCOMPARE(label(window, "aboutDshVersion"), connected);
         peer.advertisedBridge = QStringLiteral("8.0.1+private-peer");
         environment.extensions.refresh();
