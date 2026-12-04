@@ -60,7 +60,7 @@ TestCase {
     }
     SignalSpy { id: panelAttempts; target: panelHost; signalName: "attempted" }
     SignalSpy { id: panelInvoked; target: panelHost; signalName: "invoked" }
-    Component { id: panelComponent; KitPanel { host: panelHost } }
+    Component { id: panelComponent; KitPanel { host: panelHost; transientParent: testCase.Window.window } }
     SignalSpy { id: invoked; target: host; signalName: "invoked" }
     SignalSpy { id: contributions; target: host; signalName: "contribution" }
     Component { id: slotComponent; ExtensionSlot { host: testCase.extensionHost; width: 320; slotName: "message-footer"; sessionId: "session-a"; messageId: "message-b" } }
@@ -215,7 +215,7 @@ TestCase {
         panelHost.panelVisible = true
         const dialog = createTemporaryObject(panelComponent, testCase)
         verify(dialog)
-        tryCompare(dialog, "opened", true)
+        tryCompare(dialog, "visible", true)
         tryVerify(function() { return findChild(dialog.contentItem, "kit-action-pick") !== null })
         const oldButton = findChild(dialog.contentItem, "kit-action-pick")
         tryVerify(function() { return oldButton.width > 0 && oldButton.height >= 48 })
@@ -249,7 +249,7 @@ TestCase {
         panelHost.panelVisible = true
         const dialog = createTemporaryObject(panelComponent, testCase)
         verify(dialog)
-        tryCompare(dialog, "opened", true)
+        tryCompare(dialog, "visible", true)
         tryVerify(function() { return findChild(dialog.contentItem, "kit-confirm-false") !== null })
         const cancel = findChild(dialog.contentItem, "kit-confirm-false")
         tryVerify(function() { return cancel.width > 0 && cancel.height >= 48 })
@@ -268,13 +268,13 @@ TestCase {
         keyPress(Qt.Key_Space)
         keyClick(Qt.Key_Escape)
         keyRelease(Qt.Key_Space)
-        tryCompare(dialog, "opened", false)
+        tryCompare(dialog, "visible", false)
         compare(panelHost.panelVisible, false)
         compare(panelHost.closeRequests, 1)
         compare(panelInvoked.count, 2)
         panelHost.panel = panelDocument("document-b")
         panelHost.panelVisible = true
-        tryCompare(dialog, "opened", true)
+        tryCompare(dialog, "visible", true)
         tryVerify(function() { return findChild(dialog.contentItem, "kit-confirm-false") !== null })
         const replacementCancel = findChild(dialog.contentItem, "kit-confirm-false")
         replacementCancel.forceActiveFocus()
@@ -289,11 +289,13 @@ TestCase {
         panelHost.panelVisible = true
         const dialog = createTemporaryObject(panelComponent, testCase)
         verify(dialog)
-        tryCompare(dialog, "opened", true)
+        tryCompare(dialog, "visible", true)
         compare(findChild(dialog.contentItem, "kit-action-pick"), null)
-        const reload = findText(dialog.contentItem, "Reload panel")
+        const reload = findChild(dialog.contentItem, "reloadExtensionPanel")
         verify(reload)
-        reload.forceActiveFocus()
+        tryVerify(() => dialog.active && reload.visible && reload.enabled && reload.width > 0 && reload.height > 0)
+        reload.forceActiveFocus(Qt.TabFocusReason)
+        tryCompare(dialog, "activeFocusItem", reload)
         keyClick(Qt.Key_Space)
         compare(panelHost.reloadRequests, 1)
         compare(panelHost.panelBusy, true)

@@ -1165,29 +1165,36 @@ void DeskTest::portalPreviewPreservesSelection()
         QTRY_VERIFY((button = findVisualItem(portal->contentItem(), QStringLiteral("deskPreview_") + id)));
         QTRY_VERIFY(button->isVisible() && button->isEnabled() && button->width() > 0 && button->height() > 0);
         QTest::mouseClick(portal, Qt::LeftButton, {}, button->mapToScene(button->boundingRect().center()).toPoint());
-        auto *dialog = portal->findChild<QObject *>(QStringLiteral("deskPreviewDialog"));
+        auto *dialog = portal->findChild<QQuickWindow *>(QStringLiteral("deskPreviewDialog"));
         QVERIFY(dialog);
-        QTRY_VERIFY(dialog->property("opened").toBool());
+        QTRY_VERIFY(dialog->isVisible() && dialog->isActive());
+        QCOMPARE(dialog->transientParent(), portal);
+        QCOMPARE(dialog->modality(), Qt::WindowModal);
         QCOMPARE(selection(), ids);
         if (id == ids.first()) {
             LocalPreviewImage *image = nullptr;
             QTRY_VERIFY((image = qobject_cast<LocalPreviewImage *>(findVisualItem(
-                portal->contentItem(), QStringLiteral("originalPreviewImage")))));
+                dialog->contentItem(), QStringLiteral("originalPreviewImage")))));
             QTRY_VERIFY(image->ready() && image->isVisible() && image->width() > 0 && image->height() > 0);
             QCOMPARE(image->attachment().value(QStringLiteral("url")).toUrl(), store.item(id).value(QStringLiteral("url")).toUrl());
         } else {
             QQuickItem *body = nullptr;
-            QTRY_VERIFY((body = findVisualItem(portal->contentItem(), QStringLiteral("originalPreviewText"))));
+            QTRY_VERIFY((body = findVisualItem(dialog->contentItem(), QStringLiteral("originalPreviewText"))));
             QTRY_VERIFY(body->isVisible() && body->width() > 0 && body->height() > 0);
             QCOMPARE(body->property("text").toString(), text);
             QCOMPARE(body->property("textFormat").toInt(), int(Qt::PlainText));
             QVERIFY(body->property("readOnly").toBool());
         }
         QQuickItem *close = nullptr;
-        QTRY_VERIFY((close = findVisualItem(portal->contentItem(), QStringLiteral("closeAttachmentPreview"))));
+        QTRY_VERIFY((close = findVisualItem(dialog->contentItem(), QStringLiteral("closeAttachmentPreview"))));
         QTRY_VERIFY(close->isVisible() && close->isEnabled() && close->width() > 0 && close->height() > 0);
-        QTest::mouseClick(portal, Qt::LeftButton, {}, close->mapToScene(close->boundingRect().center()).toPoint());
-        QTRY_VERIFY(!dialog->property("opened").toBool());
+        if (id == ids.first())
+            QTest::keyClick(dialog, Qt::Key_Escape);
+        else
+            QTest::mouseClick(dialog, Qt::LeftButton, {}, close->mapToScene(close->boundingRect().center()).toPoint());
+        QTRY_VERIFY(!dialog->isVisible());
+        QTRY_VERIFY(portal->isActive());
+        QTRY_COMPARE(portal->activeFocusItem(), button);
         QCOMPARE(selection(), ids);
         QVERIFY(portal->isVisible());
     }

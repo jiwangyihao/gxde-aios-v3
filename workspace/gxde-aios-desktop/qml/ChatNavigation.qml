@@ -3,7 +3,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQml.Models
 import Gxde.Native 1.0
-import GxdeKit 1.0 as GX
+import QtQuick.Controls.Gxde 1.0 as GX
+import "ShellMetrics.js" as Metrics
 
 GX.Frame {
     id: root
@@ -33,15 +34,11 @@ GX.Frame {
     signal workspaceRequested(string action, string workspaceId, string title)
     signal portalRequested()
     signal todoRequested()
-    padding: GX.Theme.spaceM
+    padding: Metrics.spaceL
     background: Rectangle {
-        color: GX.Theme.subtle(root.palette)
+        color: GX.GxdePalette.window
         opacity: root.materialActive ? 0.84 : 1
-        Rectangle {
-            anchors { top: parent.top; bottom: parent.bottom; right: root.mirrored ? undefined : parent.right; left: root.mirrored ? parent.left : undefined }
-            width: 1
-            color: GX.Theme.line(root.palette)
-        }
+        Rectangle { anchors.fill: parent; color: GX.GxdePalette.settingsNav }
     }
 
     function focusSearch() { search.forceActiveFocus(Qt.BacktabFocusReason) }
@@ -58,14 +55,22 @@ GX.Frame {
         id: actionControl
         property string glyph
         flat: true
+        implicitHeight: Metrics.rowHeight
+        background: Rectangle {
+            radius: Metrics.radiusXL
+            color: actionControl.down || actionControl.hovered ? GX.GxdePalette.itemHover : "transparent"
+            border.width: actionControl.visualFocus ? Metrics.focusWidth : 0
+            border.color: GX.GxdePalette.highlight
+        }
         Accessible.name: text
         contentItem: RowLayout {
-            spacing: GX.Theme.spaceM
-            GX.Icon { glyph: actionControl.glyph; color: actionControl.enabled ? GX.Theme.ink(actionControl.palette) : GX.Theme.muted(actionControl.palette) }
+            spacing: Metrics.spaceM
+            AppGlyph { glyph: actionControl.glyph; color: actionControl.enabled ? GX.GxdePalette.text : GX.GxdePalette.textDisabled }
             GX.Label {
                 Layout.fillWidth: true
                 text: actionControl.text; textFormat: Text.PlainText; elide: Text.ElideRight
-                color: actionControl.enabled ? GX.Theme.ink(actionControl.palette) : GX.Theme.muted(actionControl.palette)
+                Accessible.ignored: true
+                color: actionControl.enabled ? GX.GxdePalette.text : GX.GxdePalette.textDisabled
             }
         }
     }
@@ -177,7 +182,7 @@ GX.Frame {
         const source = orderScopeValid(captured) ? orderRow(captured.sessionId) : null
         const destination = source ? orderTargetAt(x, y, captured) : null
         if (!source || !source.orderMovable || source.archived || source.workspaceId !== captured.workspaceId || !destination) {
-            orderError = qsTr("会话 %1 未排序：目标无效，或连接、筛选、归档状态已变化。").arg(captured.sessionId)
+            orderError = qsTr("会话 %1 未能排序。连接、筛选或归档状态已变化，请重新拖动。").arg(captured.sessionId)
             return
         }
         if (destination.beforeSessionId === captured.sessionId) return
@@ -253,8 +258,8 @@ GX.Frame {
             root.lastOrderSubmission = null
             if (!root.orderScopeValid(submitted)) return
             root.orderError = reason.indexOf("workspace/order-conflict") >= 0
-                ? qsTr("会话 %1 排序冲突：顺序已改变，请重新拖动。%2").arg(sessionId).arg(reason)
-                : qsTr("会话 %1 排序失败：%2").arg(sessionId).arg(reason)
+                ? qsTr("会话 %1 的顺序已更新，请按新顺序重新拖动。").arg(sessionId)
+                : qsTr("会话 %1 未能排序，请重试。\n%2").arg(sessionId).arg(reason)
         }
     }
 
@@ -283,14 +288,14 @@ GX.Frame {
 
     ColumnLayout {
         anchors.fill: parent
-        spacing: GX.Theme.spaceM
+        spacing: Metrics.spaceM
         GX.Label {
             Layout.fillWidth: true
-            Layout.margins: GX.Theme.spaceS
-            text: "GXDE AIOS"
-            font.pixelSize: GX.Theme.titleSize
+            Layout.margins: Metrics.spaceS
+            text: "Chat / Code"
+            font.pixelSize: Metrics.titleSize
             font.bold: true
-            color: GX.Theme.ink(root.palette)
+            color: GX.GxdePalette.text
             Accessible.role: Accessible.Heading
         }
         SidebarAction {
@@ -332,8 +337,7 @@ GX.Frame {
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     verticalAlignment: Text.AlignVCenter
-                    leftPadding: 6
-                    rightPadding: 22
+                    color: workspaceSelector.labelColor
                 }
                 delegate: GX.ItemDelegate {
                     id: workspaceOption
@@ -342,25 +346,26 @@ GX.Frame {
                     width: ListView.view.width
                     palette: workspaceSelector.palette
                     font: workspaceSelector.font
-                    spacing: GX.Theme.spaceM
+                    spacing: Metrics.spaceM
                     text: modelData.title || modelData.path || modelData.workspaceId
                     highlighted: workspaceSelector.highlightedIndex === index
                     hoverEnabled: workspaceSelector.hoverEnabled
                     Accessible.name: qsTr("筛选工作区：%1").arg(text)
                     Accessible.selected: workspaceSelector.currentIndex === index
-                    indicator: GX.Icon {
-                        implicitWidth: GX.Theme.spaceXL
-                        implicitHeight: GX.Theme.spaceXL
+                    indicator: AppGlyph {
+                        implicitWidth: Metrics.spaceXL
+                        implicitHeight: Metrics.spaceXL
                         x: workspaceOption.mirrored ? workspaceOption.width - width - workspaceOption.rightPadding : workspaceOption.leftPadding
                         y: workspaceOption.topPadding + (workspaceOption.availableHeight - height) / 2
                         glyph: "check"
-                        color: GX.Theme.accent(workspaceOption.palette)
+                        color: workspaceOption.selected ? GX.GxdePalette.highlightedText : GX.GxdePalette.highlight
                         visible: workspaceSelector.currentIndex === workspaceOption.index
                         Accessible.ignored: true
                     }
                     contentItem: GX.Label {
                         text: workspaceOption.text
                         font: workspaceOption.font
+                        color: workspaceOption.selected ? GX.GxdePalette.highlightedText : GX.GxdePalette.text
                         leftPadding: !workspaceOption.mirrored ? workspaceOption.indicator.width + workspaceOption.spacing : 0
                         rightPadding: workspaceOption.mirrored ? workspaceOption.indicator.width + workspaceOption.spacing : 0
                         horizontalAlignment: workspaceOption.mirrored ? Text.AlignRight : Text.AlignLeft
@@ -374,7 +379,7 @@ GX.Frame {
                 onActivated: index => root.engine.selectedWorkspaceId = model[index].workspaceId
                 Accessible.name: qsTr("工作区筛选")
             }
-            GX.IconButton {
+            ActionIconButton {
                 id: workspaceActions
                 objectName: "workspaceActionsButton"
                 glyph: "more"
@@ -384,6 +389,7 @@ GX.Frame {
                 GX.Menu {
                     id: workspaceMenu
                     objectName: "workspaceActionsMenu"
+                    popupType: Popup.Item
                     property bool launchingAction: false
                     onAboutToShow: launchingAction = false
                     onClosed: if (!launchingAction) root.restoreMenuFocus(workspaceActions)
@@ -425,10 +431,9 @@ GX.Frame {
         }
         RowLayout {
             Layout.fillWidth: true
-            GX.Label { Layout.fillWidth: true; text: qsTr("会话"); font.bold: true; color: GX.Theme.muted(root.palette); Accessible.role: Accessible.Heading }
-            GX.Button {
+            GX.Label { Layout.fillWidth: true; text: qsTr("会话"); font.bold: true; color: GX.GxdePalette.textDisabled; Accessible.role: Accessible.Heading }
+            GX.ToolButton {
                 objectName: "selectChatSessions"
-                flat: true
                 text: root.multiSelect ? qsTr("完成") : qsTr("多选")
                 onClicked: {
                     root.multiSelect = !root.multiSelect
@@ -477,10 +482,10 @@ GX.Frame {
                 height: sessionList.height - y
                 visible: height > 0 && (root.blankDropAllowed || root.orderAllowed)
                 Accessible.role: Accessible.Pane
-                Accessible.name: qsTr("会话列表空白投递区")
+                Accessible.name: qsTr("会话列表空白区域")
                 Accessible.description: root.blankDropAllowed
-                    ? qsTr("拖动会话到此处移至原工作区末尾；拖入图文只新建一个 Chat 会话并保存草稿，不会发送。")
-                    : qsTr("拖动会话到此处移至原工作区末尾。")
+                    ? qsTr("拖动会话到这里，可移到原工作区末尾。拖入图文会新建 Chat 会话并保存草稿，检查后再发送。")
+                    : qsTr("拖动会话到这里，可移到原工作区末尾。")
             }
             AttachmentDrop {
                 objectName: "sessionListDrop"
@@ -523,20 +528,20 @@ GX.Frame {
                 width: sessionList.width - 12
                 height: 2
                 visible: !!root.orderTarget
-                color: root.palette.highlight
+                color: GX.GxdePalette.highlight
             }
             section.property: "workspaceId"
             section.criteria: ViewSection.FullString
             section.delegate: GX.Label {
                 required property string section
                 width: sessionList.width
-                topPadding: GX.Theme.spaceL
-                bottomPadding: GX.Theme.spaceS
+                topPadding: Metrics.spaceL
+                bottomPadding: Metrics.spaceS
                 text: root.workspaceTitle(section)
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 font.bold: true
-                color: GX.Theme.muted(root.palette)
+                color: GX.GxdePalette.textDisabled
             }
             Component {
                 id: sessionRow
@@ -555,10 +560,17 @@ GX.Frame {
                     required property var session
                     readonly property Item orderGrip: grip
                     width: sessionList.width
-                    implicitHeight: Math.max(GX.Theme.rowHeight, contentItem.implicitHeight + topPadding + bottomPadding)
-                    topPadding: GX.Theme.spaceXS; bottomPadding: GX.Theme.spaceXS
-                    leftPadding: GX.Theme.spaceL; rightPadding: GX.Theme.spaceXS
+                    implicitHeight: Math.max(Metrics.rowHeight, contentItem.implicitHeight + topPadding + bottomPadding)
+                    topPadding: Metrics.spaceXS; bottomPadding: Metrics.spaceXS
+                    leftPadding: Metrics.spaceL; rightPadding: Metrics.spaceXS
                     highlighted: root.engine.selectedSessionId === sessionId
+                    background: Rectangle {
+                        radius: Metrics.radiusXL
+                        color: row.highlighted ? GX.GxdePalette.window
+                             : row.down || row.hovered ? GX.GxdePalette.itemHover : "transparent"
+                        border.width: row.visualFocus ? Metrics.focusWidth : 0
+                        border.color: GX.GxdePalette.highlight
+                    }
                     Accessible.selected: highlighted
                     Accessible.name: qsTr("打开会话：%1").arg(title || sessionId)
                     Accessible.description: cwd + " · " + sessionId
@@ -595,18 +607,18 @@ GX.Frame {
                                 textFormat: Text.PlainText
                                 elide: Text.ElideRight
                                 font.bold: row.unread || row.highlighted
-                                color: row.highlighted ? GX.Theme.accent(row.palette) : GX.Theme.ink(row.palette)
+                                color: GX.GxdePalette.text
                             }
                             GX.Label {
                                 Layout.fillWidth: true
                                 text: row.running ? qsTr("正在运行…") : row.cwd || row.status
                                 textFormat: Text.PlainText
                                 elide: Text.ElideMiddle
-                                color: GX.Theme.muted(row.palette)
-                                font.pixelSize: GX.Theme.captionSize
+                                color: GX.GxdePalette.textDisabled
+                                font.pixelSize: Metrics.captionSize
                             }
                         }
-                        GX.IconButton {
+                        ActionIconButton {
                             id: rowActions
                             objectName: "sessionActions_" + row.sessionId
                             visible: !root.multiSelect
@@ -620,9 +632,9 @@ GX.Frame {
                     Rectangle {
                         visible: row.highlighted
                         anchors { left: parent.left; verticalCenter: parent.verticalCenter }
-                        width: 3; height: parent.height - GX.Theme.spaceXL
+                        width: 3; height: parent.height - Metrics.spaceXL
                         radius: 1.5
-                        color: GX.Theme.accent(row.palette)
+                        color: GX.GxdePalette.highlight
                     }
                     onClicked: {
                         if (root.multiSelect)
@@ -632,6 +644,7 @@ GX.Frame {
                     }
                     GX.Menu {
                         id: rowMenu
+                        popupType: Popup.Item
                         property bool launchingAction: false
                         onAboutToShow: launchingAction = false
                         onClosed: if (!launchingAction) root.restoreMenuFocus(rowActions)
@@ -661,7 +674,7 @@ GX.Frame {
                       : root.engine.connected ? qsTr("还没有会话\n选择“新建会话”开始") : qsTr("连接主机后查看会话")
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
-                color: GX.Theme.muted(root.palette)
+                color: GX.GxdePalette.textDisabled
             }
         }
         GX.Label {
@@ -681,10 +694,10 @@ GX.Frame {
             sessionId: root.engine.selectedSessionId
         }
         GX.MenuSeparator { Layout.fillWidth: true }
-        GX.Label { text: qsTr("桌面工具"); color: GX.Theme.muted(root.palette); font.pixelSize: GX.Theme.smallSize; Accessible.role: Accessible.Heading }
+        GX.Label { text: qsTr("桌面工具"); color: GX.GxdePalette.textDisabled; font.pixelSize: Metrics.smallSize; Accessible.role: Accessible.Heading }
         RowLayout {
             Layout.fillWidth: true
-            spacing: GX.Theme.spaceXS
+            spacing: Metrics.spaceXS
             SidebarAction {
                 objectName: "portalSidebarButton"
                 Layout.fillWidth: true

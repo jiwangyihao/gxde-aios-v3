@@ -19,6 +19,7 @@
 #include <QSaveFile>
 #include <QSettings>
 #include <QTcpServer>
+#include <QSignalSpy>
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTest>
@@ -167,53 +168,68 @@ private:
     }
 };
 
-QString label(QQuickWindow *window, const char *name)
+template<typename Predicate>
+QQuickItem *findVisualItem(QQuickItem *root, const Predicate &matches)
 {
-    auto *item = window->findChild<QObject *>(QString::fromLatin1(name));
-    return item ? item->property("text").toString() : QString{};
+    if (matches(root)) return root;
+    for (auto *child : root->childItems())
+        if (auto *found = findVisualItem(child, matches)) return found;
+    return nullptr;
 }
 
-// A real translation lookup exercises a caption wider than the narrow tab viewport.
-class LongTabTranslation final : public QTranslator {
+QQuickItem *windowItem(QQuickWindow *window, const QString &name)
+{
+    return findVisualItem(window->contentItem(), [&](QQuickItem *item) { return item->objectName() == name; });
+}
+
+QString label(QQuickWindow *window, const char *name)
+{
+    auto *item = windowItem(window, QString::fromLatin1(name));
+    return item && item->window() == window ? item->property("text").toString() : QString{};
+}
+
+// A geometry stress translation, not evidence of shipped French language coverage.
+class LongGroupTranslation final : public QTranslator {
 public:
     bool isEmpty() const override { return false; }
     QString translate(const char *context, const char *source, const char *, int) const override {
-        if (qstrcmp(context, "Main") == 0 && qstrcmp(source, "社区扩展") == 0)
+        if (qstrcmp(context, "WorkbenchSettings") == 0 && qstrcmp(source, "社区扩展") == 0)
             return QStringLiteral("Extensions de la communauté — options d’accessibilité et de personnalisation "
                                   "des extensions installées dans cet espace de travail");
         return {};
     }
 };
 
-QString tabCaptionProblem(QQuickItem *tab, QQuickItem *bar, QQuickWindow *window)
+QString itemBoundsProblem(QQuickItem *item, QQuickWindow *window)
 {
-    // The accessibility name still contains the whole string when the painted label is clipped.
-    QList<QQuickItem *> pending{tab};
-    while (!pending.isEmpty()) {
-        auto *item = pending.takeLast();
-        pending.append(item->childItems());
-        if (!item->isVisible() || !item->property("truncated").isValid()
-            || item->property("text").toString() != tab->property("text").toString()) continue;
-        if (item->property("truncated").toBool() || item->width() <= 0 || item->height() <= 0
-            || item->property("contentHeight").toReal() > item->height() + 0.5)
-            return QStringLiteral("%1: text area %2x%3, painted height %4, truncated %5")
-                .arg(tab->objectName()).arg(item->width()).arg(item->height())
-                .arg(item->property("contentHeight").toReal()).arg(item->property("truncated").toBool());
-        for (auto *ancestor = item->parentItem(); ancestor; ancestor = ancestor->parentItem()) {
-            const auto bounds = item->mapRectToItem(ancestor, item->boundingRect());
-            if ((ancestor == bar || ancestor->clip())
-                && !ancestor->boundingRect().adjusted(-0.5, -0.5, 0.5, 0.5).contains(bounds))
-                return QStringLiteral("%1: label %2 outside %3 %4; contentX %5")
-                    .arg(tab->objectName(), QDebug::toString(bounds), ancestor->metaObject()->className(),
-                         QDebug::toString(ancestor->boundingRect()),
-                         bar->property("contentItem").value<QQuickItem *>()->property("contentX").toString());
-        }
-        const auto bounds = item->mapRectToScene(item->boundingRect());
-        if (!QRectF(QPointF(), window->size()).contains(bounds))
-            return QStringLiteral("%1: label %2 outside window %3").arg(tab->objectName(), QDebug::toString(bounds), QDebug::toString(window->size()));
-        return {};
+    if (!item || item->window() != window || !item->isVisible() || item->width() <= 0 || item->height() <= 0)
+        return QStringLiteral("Missing visible item in the owning window");
+    for (auto *ancestor = item->parentItem(); ancestor; ancestor = ancestor->parentItem()) {
+        const auto bounds = item->mapRectToItem(ancestor, item->boundingRect());
+        if (ancestor->clip() && !ancestor->boundingRect().adjusted(-0.5, -0.5, 0.5, 0.5).contains(bounds))
+            return QStringLiteral("%1: %2 clipped by %3 %4")
+                .arg(item->objectName(), QDebug::toString(bounds), ancestor->metaObject()->className(),
+                     QDebug::toString(ancestor->boundingRect()));
     }
-    return tab->objectName() + QStringLiteral(": painted caption missing");
+    const auto bounds = item->mapRectToScene(item->boundingRect());
+    if (!QRectF(QPointF(), window->size()).adjusted(-0.5, -0.5, 0.5, 0.5).contains(bounds))
+        return QStringLiteral("%1: %2 outside window %3")
+            .arg(item->objectName(), QDebug::toString(bounds), QDebug::toString(window->size()));
+    return {};
+}
+
+QString captionProblem(QQuickItem *caption, QQuickWindow *window)
+{
+    const auto bounds = itemBoundsProblem(caption, window);
+    if (!bounds.isEmpty()) return bounds;
+    if (!caption->property("truncated").isValid() || caption->property("text").toString().isEmpty())
+        return QStringLiteral("Painted caption missing");
+    if (caption->property("truncated").toBool()
+        || caption->property("contentHeight").toReal() > caption->height() + 0.5
+        || caption->property("contentWidth").toReal() > caption->width() + 0.5)
+        return QStringLiteral("%1: caption does not fit %2x%3")
+            .arg(caption->objectName()).arg(caption->width()).arg(caption->height());
+    return {};
 }
 }
 
@@ -232,19 +248,24 @@ class AboutLocalizationTest final : public QObject
         QTRY_VERIFY(menu->property("opened").toBool());
         auto *item = menu->findChild<QQuickItem *>(QStringLiteral("aboutButton"));
         QVERIFY(item && item->isVisible() && item->isEnabled());
+        QVERIFY(item->window());
         auto *accessible = QAccessible::queryAccessibleInterface(item);
         QVERIFY(accessible);
         QCOMPARE(accessible->role(), QAccessible::MenuItem);
         if (!expectedName.isEmpty())
             QCOMPARE(accessible->text(QAccessible::Name), expectedName);
         for (int remaining = menu->property("count").toInt(); !item->hasActiveFocus() && remaining > 0; --remaining)
-            QTest::keyClick(window, Qt::Key_Down);
+            QTest::keyClick(item->window(), Qt::Key_Down);
         QTRY_VERIFY(item->hasActiveFocus());
-        QTest::keyClick(window, Qt::Key_Space);
+        auto *dialog = window->findChild<QQuickWindow *>(QStringLiteral("aboutDialog"));
+        QVERIFY(dialog && dialog != window);
+        QCOMPARE(dialog->transientParent(), window);
+        QSignalSpy opened(dialog, SIGNAL(opened()));
+        QVERIFY(opened.isValid());
+        QTest::keyClick(item->window(), Qt::Key_Space);
         QTRY_VERIFY(!menu->property("visible").toBool());
-        auto *dialog = window->findChild<QObject *>(QStringLiteral("aboutDialog"));
-        QVERIFY(dialog);
-        QTRY_VERIFY(dialog->property("opened").toBool());
+        QTRY_VERIFY(dialog->isVisible() && dialog->isExposed());
+        QCOMPARE(opened.size(), 1);
     }
     static void capture(QQuickWindow *window, const QString &name)
     {
@@ -256,9 +277,12 @@ class AboutLocalizationTest final : public QObject
         QVERIFY(image.save(directory + '/' + name + ".png"));
         QJsonObject receipt{{"case", name}, {"platform", QGuiApplication::platformName()},
                             {"appRelease", QStringLiteral(GXDE_EXPECTED_DESKTOP_RELEASE)},
-                            {"qtRuntime", QString::fromLatin1(qVersion())}};
+                            {"qtRuntime", QString::fromLatin1(qVersion())},
+                            {"window", window->objectName()}, {"title", window->title()},
+                            {"devicePixelRatio", window->devicePixelRatio()}};
         for (const char *field : {"aboutApplicationVersion", "aboutQtVersion", "aboutDshVersion", "aboutBridgeVersion",
-                                  "aboutLicenseHeading", "aboutShellLicense", "aboutShellSource", "aboutLegacyReference"})
+                                  "aboutLicenseHeading", "aboutShellLicense", "aboutShellSource",
+                                  "aboutLegacyReference", "aboutUpstreamSource"})
             receipt.insert(QString::fromLatin1(field), label(window, field));
         QSaveFile output(directory + '/' + name + ".json");
         QVERIFY(output.open(QIODevice::WriteOnly));
@@ -300,29 +324,32 @@ private slots:
         QTRY_VERIFY(win->isExposed());
         auto *menu = win->findChild<QQuickItem *>(QStringLiteral("desktopMenuButton"));
         auto *settings = win->findChild<QQuickItem *>(QStringLiteral("settingsMenuItem"));
-        QVERIFY(menu && settings);
+        auto *dialog = win->findChild<QQuickWindow *>(QStringLiteral("settingsDialog"));
+        QVERIFY(menu && settings && dialog && dialog != win);
         menu->forceActiveFocus(Qt::TabFocusReason);
         QTest::keyClick(win, Qt::Key_Space);
         QTRY_VERIFY(settings->hasActiveFocus());
-        QTest::keyClick(win, Qt::Key_Return);
+        QVERIFY(settings->window());
+        QTest::keyClick(settings->window(), Qt::Key_Return);
+        QTRY_VERIFY(dialog->isVisible() && dialog->isExposed());
 
         // An authenticated external engine is usable, but the local Stop and Restart controls cannot act on it.
         app.transport.login(peer.launch());
         QTRY_VERIFY(app.chat.connected());
         const QString owner = chinese ? QStringLiteral("工作台未启动此引擎。要停止或重启外部引擎，请回到启动它的终端或应用。")
             : QStringLiteral("The workspace did not start this engine. To stop or restart an external engine, use the terminal or app that started it.");
-        const auto visibleOwner = [&] {
-            for (auto *item : win->findChildren<QQuickItem *>())
-                if (item->isVisible() && item->width() > 0 && item->height() > 0 && item->property("text").toString() == owner) return true;
-            return false;
+        const auto visibleOwner = [&](QQuickItem *item) {
+            return item->isVisible() && item->width() > 0 && item->height() > 0
+                && item->property("text").toString() == owner;
         };
-        QTRY_VERIFY2(visibleOwner(), qPrintable(app.ownedEngine.statusText()));
+        QTRY_VERIFY2(findVisualItem(dialog->contentItem(), visibleOwner), qPrintable(app.ownedEngine.statusText()));
         for (const auto name : {"ownedEngineStop", "ownedEngineRestart"}) {
-            auto *button = win->findChild<QQuickItem *>(QString::fromLatin1(name));
+            auto *button = windowItem(dialog, QString::fromLatin1(name));
             QVERIFY(button && !button->isEnabled());
         }
         app.transport.logout();
-        QTest::keyClick(win, Qt::Key_Escape);
+        QTest::keyClick(dialog, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog->isVisible());
         app.activate(QStringLiteral("portal"));
         QQuickWindow *portal = nullptr;
         for (QWindow *window : QGuiApplication::allWindows())
@@ -361,7 +388,8 @@ private slots:
         QCOMPARE(app.desk.items(), previous);
         QVERIFY(!app.ownedEngine.hasProcess());
     }
-    void settingsTabNavigation_data()
+
+    void settingsGroupNavigation_data()
     {
         QTest::addColumn<QString>("localeName");
         QTest::addColumn<bool>("narrow");
@@ -370,98 +398,145 @@ private slots:
         QTest::newRow("fr_CA-narrow") << QStringLiteral("fr_CA") << true << false;
         QTest::newRow("zh_CN-wide") << QStringLiteral("zh_CN") << false << false;
         QTest::newRow("zh_CN-narrow") << QStringLiteral("zh_CN") << true << false;
+        QTest::newRow("long-translation-wide") << QStringLiteral("fr_CA") << false << true;
         QTest::newRow("long-translation-narrow") << QStringLiteral("fr_CA") << true << true;
     }
 
-    void settingsTabNavigation()
+    void settingsGroupNavigation()
     {
         QFETCH(QString, localeName); QFETCH(bool, narrow); QFETCH(bool, longCaption);
         DesktopTranslations translations;
         QVERIFY(translations.install(QLocale(localeName)));
-        LongTabTranslation extra;
+        LongGroupTranslation extra;
         if (longCaption) QVERIFY(QCoreApplication::installTranslator(&extra));
         auto host = createShellHost();
         AppEnvironment app(*host);
         QVERIFY(app.load());
         auto *win = qobject_cast<QQuickWindow *>(app.qml.rootObjects().first());
         QVERIFY(win);
-        if (narrow) win->resize(win->minimumWidth(), win->height());
+        win->resize(narrow ? win->minimumWidth() : 1180, narrow ? 520 : 780);
         app.activate(QStringLiteral("chat"));
         QTRY_VERIFY(win->isExposed());
         auto *menu = win->findChild<QQuickItem *>(QStringLiteral("desktopMenuButton"));
         auto *settings = win->findChild<QQuickItem *>(QStringLiteral("settingsMenuItem"));
-        auto *bar = win->findChild<QQuickItem *>(QStringLiteral("settingsTabs"));
-        QVERIFY(menu && settings && bar);
+        auto *dialog = win->findChild<QQuickWindow *>(QStringLiteral("settingsDialog"));
+        QVERIFY(menu && settings && dialog && dialog != win);
+        QCOMPARE(dialog->transientParent(), win);
+        QCOMPARE(dialog->modality(), Qt::WindowModal);
         menu->forceActiveFocus(Qt::TabFocusReason);
         QTest::keyClick(win, Qt::Key_Space);
         QTRY_VERIFY(settings->hasActiveFocus());
-        QTest::keyClick(win, Qt::Key_Return);
-        const char *tabs[] = {"engineSettingsTab", "remoteSettingsTab", "extensionsSettingsTab",
-                              "modelSettingsTab", "dataSettingsTab", "proxySettingsTab"};
-        const char *contexts[] = {"Main", "RemotePanel", "KitSettings", "ModelRequestSettingsPage", "DataDirectoryPage", "ConnectionProxyPage"};
-        const char *titles[] = {"连接到 DSH", "Remote access", "Extensions", "模型请求参数", "桌面数据目录", "桌面到 DSH 的连接代理"};
+        auto *menuAccessibility = QAccessible::queryAccessibleInterface(settings);
+        QVERIFY(menuAccessibility && menuAccessibility->role() == QAccessible::MenuItem);
+        QCOMPARE(menuAccessibility->text(QAccessible::Name), QCoreApplication::translate("ChatWorkspace", "设置"));
+        QVERIFY(menuAccessibility->state().focused && !menuAccessibility->state().disabled);
+        QVERIFY(settings->window());
+        QTest::keyClick(settings->window(), Qt::Key_Return);
+        QTRY_VERIFY(dialog->isVisible() && dialog->isExposed());
+        auto *navigation = windowItem(dialog, QStringLiteral("settingsNavigation"));
+        QVERIFY(navigation && navigation->window() == dialog);
+        auto *list = QAccessible::queryAccessibleInterface(navigation);
+        QVERIFY(list && list->role() == QAccessible::List);
+        QCOMPARE(list->text(QAccessible::Name), QCoreApplication::translate("WorkbenchSettings", "设置分区"));
+        const char *keys[] = {"engine", "remote", "extensions", "model", "data", "proxy"};
+        const char *names[] = {"引擎连接", "远程设备", "社区扩展", "模型请求", "数据目录", "连接代理"};
+        const char *contexts[] = {"WorkbenchSettings", "RemotePanel", "KitSettings", "ModelRequestSettingsPage", "DataDirectoryPage", "ConnectionProxyPage"};
+        const char *titles[] = {"连接到 DSH", "远程访问", "扩展", "模型请求参数", "桌面数据目录", "桌面到 DSH 的连接代理"};
+        const char *controls[] = {"DSH 启动链接", nullptr, "刷新扩展", "输出上限", "新数据目录", "直接连接"};
+        const QAccessible::Role roles[] = {QAccessible::EditableText, QAccessible::Grouping, QAccessible::Button,
+                                           QAccessible::RadioButton, QAccessible::EditableText, QAccessible::RadioButton};
+        for (int index = 0; index < 6; ++index) {
+            auto *section = windowItem(dialog, QStringLiteral("settingsSection_") + QLatin1String(keys[index]));
+            QVERIFY2(section && section->window() == dialog, keys[index]);
+            auto *group = QAccessible::queryAccessibleInterface(section);
+            QVERIFY(group && group->role() == QAccessible::Grouping);
+            QCOMPARE(group->text(QAccessible::Name), QCoreApplication::translate("WorkbenchSettings", names[index]));
+        }
         const auto checkPage = [&](int index) {
-            auto *tab = win->findChild<QQuickItem *>(QString::fromLatin1(tabs[index]));
-            QVERIFY(tab);
-            QTRY_VERIFY(tab->hasActiveFocus() && tab->property("checked").toBool());
-            QCOMPARE(bar->property("currentIndex").toInt(), index);
-            auto *accessible = QAccessible::queryAccessibleInterface(tab);
-            QVERIFY(accessible && accessible->role() == QAccessible::PageTab && accessible->state().selected);
-            QCOMPARE(accessible->text(QAccessible::Name), tab->property("text").toString());
+            QTRY_VERIFY(navigation->hasActiveFocus());
+            QCOMPARE(dialog->property("selectedSection").toInt(), index);
+            auto *entry = windowItem(dialog, QStringLiteral("settingsNavigation_") + QLatin1String(keys[index]));
+            QVERIFY(entry);
+            auto *accessible = QAccessible::queryAccessibleInterface(entry);
+            QVERIFY(accessible && accessible->role() == QAccessible::ListItem && accessible->state().selected);
+            QCOMPARE(accessible->text(QAccessible::Name), QCoreApplication::translate("WorkbenchSettings", names[index]));
+            auto *caption = windowItem(dialog, QStringLiteral("settingsNavigationLabel_") + QLatin1String(keys[index]));
+            QVERIFY(caption);
+            QCOMPARE(caption->property("text").toString(), accessible->text(QAccessible::Name));
             QString problem;
-            QTRY_VERIFY2((problem = tabCaptionProblem(tab, bar, win)).isEmpty(), qPrintable(problem));
+            QTRY_VERIFY2((problem = captionProblem(caption, dialog)).isEmpty(), qPrintable(problem));
+            auto *groupHeading = windowItem(dialog, QStringLiteral("settingsHeading_") + QLatin1String(keys[index]));
+            QTRY_VERIFY2((problem = captionProblem(groupHeading, dialog)).isEmpty(), qPrintable(problem));
             const auto heading = QCoreApplication::translate(contexts[index], titles[index]);
             const auto headingVisible = [&] {
-                for (auto *item : win->findChildren<QQuickItem *>()) {
-                    if (item->isVisible() && item->property("text").toString() == heading) {
-                        auto *a = QAccessible::queryAccessibleInterface(item);
-                        if (a && a->role() == QAccessible::Heading) return true;
-                    }
+                QList<QQuickItem *> pending{dialog->contentItem()};
+                while (!pending.isEmpty()) {
+                    auto *item = pending.takeLast();
+                    pending.append(item->childItems());
+                    if (item->property("text").toString() != heading || !itemBoundsProblem(item, dialog).isEmpty()) continue;
+                    auto *a = QAccessible::queryAccessibleInterface(item);
+                    if (a && a->role() == QAccessible::Heading) return true;
                 }
                 return false;
             };
             QTRY_VERIFY2(headingVisible(), qPrintable(heading));
-        };
-        checkPage(0);
-        if (!narrow) {
-            // Shorter neighbors must not steal space from the English fallback on a wide window.
-            for (const auto *id : tabs) {
-                auto *item = win->findChild<QQuickItem *>(QString::fromLatin1(id));
-                QVERIFY(item);
-                QString problem;
-                QTRY_VERIFY2((problem = tabCaptionProblem(item, bar, win)).isEmpty(), qPrintable(problem));
-            }
-        }
-        for (int index = 1; index < 6; ++index) {
-            QTest::keyClick(win, Qt::Key_Right); checkPage(index);
-            if (index == 4) {
-                // Enter the active page without invoking a directory picker or changing a setting.
-                const auto fieldFocused = [&] {
-                    auto *focus = win->activeFocusItem();
-                    auto *a = focus ? QAccessible::queryAccessibleInterface(focus) : nullptr;
-                    return a && a->role() == QAccessible::EditableText
-                        && a->text(QAccessible::Name) == QCoreApplication::translate("DataDirectoryPage", "新数据目录");
-                };
-                int steps = 0;
-                while (!fieldFocused() && steps < 3) { QTest::keyClick(win, Qt::Key_Tab); ++steps; }
-                QVERIFY(fieldFocused());
-                while (steps-- > 0) QTest::keyClick(win, Qt::Key_Backtab);
-                checkPage(index);
-            }
             if (index == 2) {
-                auto *item = win->activeFocusItem(); QVERIFY(item);
                 if (longCaption) {
-                    QCOMPARE(item->property("text").toString(), extra.translate("Main", "社区扩展", nullptr, -1));
-                    QVERIFY(item->implicitWidth() > bar->property("availableWidth").toReal());
+                    QCOMPARE(caption->property("text").toString(), extra.translate("WorkbenchSettings", "社区扩展", nullptr, -1));
+                    QVERIFY(caption->implicitWidth() > caption->width());
+                    QVERIFY(caption->property("lineCount").toInt() > 1);
                 } else if (localeName == QStringLiteral("fr_CA")) {
-                    QCOMPARE(item->property("text").toString(), QStringLiteral("Community extensions"));
+                    QCOMPARE(caption->property("text").toString(), QStringLiteral("Community extensions"));
                 }
             }
+        };
+        const auto enterPage = [&](int index) {
+            QTest::keyClick(dialog, Qt::Key_Tab);
+            QTRY_VERIFY(dialog->activeFocusItem() && dialog->activeFocusItem() != navigation);
+            auto *focus = dialog->activeFocusItem();
+            auto *section = windowItem(dialog, QStringLiteral("settingsSection_") + QLatin1String(keys[index]));
+            QVERIFY(section && (focus == section || section->isAncestorOf(focus)));
+            QVERIFY(focus->isEnabled());
+            auto *a = QAccessible::queryAccessibleInterface(focus);
+            QVERIFY(a && a->role() == roles[index]);
+            QCOMPARE(a->text(QAccessible::Name), controls[index]
+                     ? QCoreApplication::translate(contexts[index], controls[index])
+                     : QCoreApplication::translate("WorkbenchSettings", names[index]));
+            // Offline remote management has no enabled action. It must retain
+            // focus in its real group, not jump into another group's editor.
+            if (controls[index]) {
+                QString problem;
+                QTRY_VERIFY2((problem = itemBoundsProblem(focus, dialog)).isEmpty(), qPrintable(problem));
+            } else {
+                QCOMPARE(focus, section);
+            }
+            if (index == 4) {
+                QTest::keyClick(dialog, Qt::Key_Tab);
+                auto *browse = QAccessible::queryAccessibleInterface(dialog->activeFocusItem());
+                QVERIFY(browse && browse->role() == QAccessible::Button);
+                QCOMPARE(browse->text(QAccessible::Name), QCoreApplication::translate("DataDirectoryPage", "浏览目录…"));
+                QTest::keyClick(dialog, Qt::Key_Backtab);
+                QTRY_VERIFY(focus->hasActiveFocus());
+            }
+            QTest::keyClick(dialog, Qt::Key_Backtab);
+            QTRY_VERIFY(navigation->hasActiveFocus());
+        };
+        for (int index = 0; index < 6; ++index) {
+            if (index) QTest::keyClick(dialog, Qt::Key_Down);
+            checkPage(index);
+            enterPage(index);
+            // Returning from a deep field must also reveal the selected heading.
+            QTest::keyClick(dialog, Qt::Key_Tab, Qt::ControlModifier);
+            QTest::keyClick(dialog, Qt::Key_Tab, Qt::ControlModifier | Qt::ShiftModifier);
+            checkPage(index);
         }
-        QTest::keyClick(win, Qt::Key_Right); checkPage(0);
-        QTest::keyClick(win, Qt::Key_Left); checkPage(5);
-        QTest::keyClick(win, Qt::Key_Escape);
+        QTest::keyClick(dialog, Qt::Key_Down); checkPage(0);
+        QTest::keyClick(dialog, Qt::Key_Up); checkPage(5);
+        QTest::keyClick(dialog, Qt::Key_Tab);
+        QTest::keyClick(dialog, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog->isVisible());
         QTRY_VERIFY(menu->hasActiveFocus());
+        QTRY_VERIFY(win->isActive());
     }
 
     void localizedAbout_data()
@@ -495,39 +570,73 @@ private slots:
         QVERIFY(opener);
         QCOMPARE(label(window, "connectionButton"), chinese ? QStringLiteral("连接 DSH") : QStringLiteral("Connect DSH"));
         openAbout(window, chinese ? QStringLiteral("关于") : QStringLiteral("About"));
-        auto *dialog = window->findChild<QObject *>(QStringLiteral("aboutDialog"));
-        QVERIFY(dialog);
+        auto *dialog = window->findChild<QQuickWindow *>(QStringLiteral("aboutDialog"));
+        QVERIFY(dialog && dialog != window);
         QCOMPARE(dialog->property("title").toString(), chinese ? QStringLiteral("关于 GXDE AIOS") : QStringLiteral("About GXDE AIOS"));
-        QCOMPARE(label(window, "aboutLicenseHeading"), licenseHeading);
-        QCOMPARE(label(window, "aboutApplicationVersion"),
+        QCOMPARE(label(dialog, "aboutLicenseHeading"), licenseHeading);
+        QCOMPARE(label(dialog, "aboutApplicationVersion"),
                  (chinese ? QStringLiteral("应用版本：%1") : QStringLiteral("Application release: %1"))
                      .arg(QStringLiteral(GXDE_EXPECTED_DESKTOP_RELEASE)));
-        QCOMPARE(label(window, "aboutQtVersion"),
+        QCOMPARE(label(dialog, "aboutQtVersion"),
                  (chinese ? QStringLiteral("Qt 运行时：%1") : QStringLiteral("Qt runtime: %1")).arg(QString::fromLatin1(qVersion())));
-        QCOMPARE(label(window, "aboutDshVersion"), chinese ? QStringLiteral("DSH 运行时：未知（未连接）")
+        QCOMPARE(label(dialog, "aboutDshVersion"), chinese ? QStringLiteral("DSH 运行时：未知（未连接）")
                  : QStringLiteral("DSH runtime: Unknown (not connected)"));
-        QCOMPARE(label(window, "aboutBridgeVersion"), chinese ? QStringLiteral("扩展桥接版本：未知")
+        QCOMPARE(label(dialog, "aboutBridgeVersion"), chinese ? QStringLiteral("扩展桥接版本：未知")
                  : QStringLiteral("Extension bridge release: Unknown"));
-        QCOMPARE(label(window, "aboutShellLicense"), chinese ? QStringLiteral("当前应用尚未声明许可证。")
+        QCOMPARE(label(dialog, "aboutShellLicense"), chinese ? QStringLiteral("当前应用尚未声明许可证。")
                  : QStringLiteral("This application has not declared a license."));
-        QCOMPARE(label(window, "aboutShellSource"), chinese
-                 ? QStringLiteral("项目源码：https://github.com/jiwangyihao/gxde-aios-v3")
+        QCOMPARE(label(dialog, "aboutShellSource"), chinese ? QStringLiteral("项目源码：https://github.com/jiwangyihao/gxde-aios-v3")
                  : QStringLiteral("Project source: https://github.com/jiwangyihao/gxde-aios-v3"));
-        QCOMPARE(label(window, "aboutLegacyReference"), chinese
+        QCOMPARE(label(dialog, "aboutLegacyReference"), chinese
                  ? QStringLiteral("旧版参考项目：gxde-ai-see（GXDE OS Team，GPL-3.0-or-later）。")
                  : QStringLiteral("Legacy reference project: gxde-ai-see (GXDE OS Team, GPL-3.0-or-later)."));
-        capture(window, localeName);
-        auto *close = window->findChild<QQuickItem *>(QStringLiteral("aboutCloseButton"));
-        QVERIFY(close && close->isVisible());
+        capture(dialog, localeName);
+        auto *close = windowItem(dialog, QStringLiteral("aboutCloseButton"));
+        QVERIFY(close && close->isVisible() && close->window() == dialog);
         QTRY_VERIFY(close->hasActiveFocus());
         QCOMPARE(close->property("text").toString(), chinese ? QStringLiteral("关闭") : QStringLiteral("Close"));
-        QTest::keyClick(window, Qt::Key_Escape);
-        QTRY_VERIFY(!dialog->property("visible").toBool());
-        QTRY_VERIFY(opener->hasActiveFocus());
+        QTest::keyClick(dialog, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog->isVisible());
+        QTRY_VERIFY2_WITH_TIMEOUT(opener->hasActiveFocus(), qPrintable(QStringLiteral("owner active=%1 focus=%2 native focus=%3")
+            .arg(window->isActive()).arg(window->activeFocusItem() ? window->activeFocusItem()->objectName() : QStringLiteral("none"))
+            .arg(QGuiApplication::focusWindow() ? QGuiApplication::focusWindow()->objectName() : QStringLiteral("none"))), 2000);
         openAbout(window);
         QTRY_VERIFY(close->hasActiveFocus());
-        QTest::keyClick(window, Qt::Key_Return);
-        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QTest::keyClick(dialog, Qt::Key_Return);
+        QTRY_VERIFY(!dialog->isVisible());
+        QTRY_VERIFY(opener->hasActiveFocus());
+
+        openAbout(window);
+        auto *source = windowItem(dialog, QStringLiteral("aboutUpstreamSource"));
+        QVERIFY(source && source->window() == dialog);
+        QCOMPARE(source->property("text").toString(), chinese
+                 ? QStringLiteral("旧版参考源码：github.com/GXDE-OS/gxde-ai-see")
+                 : QStringLiteral("Legacy reference source: github.com/GXDE-OS/gxde-ai-see"));
+        QSignalSpy external(dialog, SIGNAL(openExternalRequested(QUrl)));
+        QVERIFY(external.isValid());
+        QTest::keyClick(dialog, Qt::Key_Backtab);
+        QTRY_VERIFY(source->hasActiveFocus());
+        QString problem;
+        QTRY_VERIFY2((problem = itemBoundsProblem(source, dialog)).isEmpty(), qPrintable(problem));
+        QTest::keyClick(dialog, Qt::Key_Space);
+        QCOMPARE(external.size(), 1);
+        QCOMPARE(external.first().first().toUrl(), QUrl(QStringLiteral("https://github.com/GXDE-OS/gxde-ai-see")));
+        const auto findConfirmation = [&]() -> QQuickWindow * {
+            for (auto *candidate : QGuiApplication::topLevelWindows())
+                if (candidate->transientParent() == dialog && candidate->isVisible())
+                    return qobject_cast<QQuickWindow *>(candidate);
+            return nullptr;
+        };
+        QQuickWindow *confirmation = nullptr;
+        QTRY_VERIFY((confirmation = findConfirmation()));
+        QTRY_VERIFY(confirmation->isExposed() && confirmation->isActive());
+        QTest::keyClick(confirmation, Qt::Key_Escape);
+        QTRY_VERIFY_WITH_TIMEOUT(!confirmation->isVisible(), 2000);
+        QTRY_VERIFY_WITH_TIMEOUT(source->hasActiveFocus(), 2000);
+        QTest::keyClick(dialog, Qt::Key_Tab);
+        QTRY_VERIFY(close->hasActiveFocus());
+        QTest::keyClick(dialog, Qt::Key_Return);
+        QTRY_VERIFY(!dialog->isVisible());
         QTRY_VERIFY(opener->hasActiveFocus());
     }
     void onlineQuestionAwaitsFollow()
@@ -611,54 +720,54 @@ private slots:
         environment.activate(QStringLiteral("chat"));
         QTRY_VERIFY(window->isExposed());
         openAbout(window);
+        auto *dialog = window->findChild<QQuickWindow *>(QStringLiteral("aboutDialog"));
+        QVERIFY(dialog);
         environment.transport.login(peer.launch());
         QTRY_VERIFY_WITH_TIMEOUT(environment.chat.connected(), 2500);
-        QTRY_COMPARE_WITH_TIMEOUT(label(window, "aboutBridgeVersion"),
+        QTRY_COMPARE_WITH_TIMEOUT(label(dialog, "aboutBridgeVersion"),
             QStringLiteral("Extension bridge release: 7.8.9+private-peer"), 2500);
-        QCOMPARE(label(window, "aboutApplicationVersion"),
+        QCOMPARE(label(dialog, "aboutApplicationVersion"),
             QStringLiteral("Application release: ") + QStringLiteral(GXDE_EXPECTED_DESKTOP_RELEASE));
-        QCOMPARE(label(window, "aboutQtVersion"), QStringLiteral("Qt runtime: ") + QString::fromLatin1(qVersion()));
+        QCOMPARE(label(dialog, "aboutQtVersion"), QStringLiteral("Qt runtime: ") + QString::fromLatin1(qVersion()));
         const auto connected = QStringLiteral("DSH runtime: Unknown (connected)");
-        QCOMPARE(label(window, "aboutDshVersion"), connected);
-        capture(window, QStringLiteral("connected-private-wire-peer"));
+        QCOMPARE(label(dialog, "aboutDshVersion"), connected);
+        capture(dialog, QStringLiteral("connected-private-wire-peer"));
 
         // A blank release must not produce a label with an empty value.
         const auto unknownBridge = QStringLiteral("Extension bridge release: Unknown");
         peer.advertisedBridge = QStringLiteral(" \t ");
         environment.extensions.refresh();
-        QTRY_COMPARE_WITH_TIMEOUT(label(window, "aboutBridgeVersion"), unknownBridge, 2500);
+        QTRY_COMPARE_WITH_TIMEOUT(label(dialog, "aboutBridgeVersion"), unknownBridge, 2500);
         // A protocol number is not a bridge release either.
         peer.advertisedBridge = 1;
         environment.extensions.refresh();
         QTRY_VERIFY_WITH_TIMEOUT(!environment.extensions.busy(), 2500);
-        QCOMPARE(label(window, "aboutBridgeVersion"), unknownBridge);
-        QCOMPARE(label(window, "aboutDshVersion"), connected);
+        QCOMPARE(label(dialog, "aboutBridgeVersion"), unknownBridge);
+        QCOMPARE(label(dialog, "aboutDshVersion"), connected);
         peer.advertisedBridge = QStringLiteral("8.0.1+private-peer");
         environment.extensions.refresh();
-        QTRY_COMPARE_WITH_TIMEOUT(label(window, "aboutBridgeVersion"),
+        QTRY_COMPARE_WITH_TIMEOUT(label(dialog, "aboutBridgeVersion"),
             QStringLiteral("Extension bridge release: 8.0.1+private-peer"), 2500);
         peer.unavailable = true;
         environment.extensions.refresh();
-        QTRY_COMPARE_WITH_TIMEOUT(label(window, "aboutBridgeVersion"), unknownBridge, 2500);
-        QCOMPARE(label(window, "aboutDshVersion"), connected);
-        capture(window, QStringLiteral("connected-bridge-unavailable"));
+        QTRY_COMPARE_WITH_TIMEOUT(label(dialog, "aboutBridgeVersion"), unknownBridge, 2500);
+        QCOMPARE(label(dialog, "aboutDshVersion"), connected);
+        capture(dialog, QStringLiteral("connected-bridge-unavailable"));
 
         peer.unavailable = false;
         peer.advertisedBridge = QJsonValue(QJsonValue::Undefined);
         environment.transport.logout();
-        QCOMPARE(label(window, "aboutDshVersion"), QStringLiteral("DSH runtime: Unknown (not connected)"));
-        QCOMPARE(label(window, "aboutBridgeVersion"), unknownBridge);
+        QCOMPARE(label(dialog, "aboutDshVersion"), QStringLiteral("DSH runtime: Unknown (not connected)"));
+        QCOMPARE(label(dialog, "aboutBridgeVersion"), unknownBridge);
         environment.transport.login(peer.launch());
         QTRY_VERIFY_WITH_TIMEOUT(environment.chat.connected(), 2500);
         QTRY_VERIFY_WITH_TIMEOUT(!environment.extensions.busy(), 2500);
-        QCOMPARE(label(window, "aboutBridgeVersion"), unknownBridge);
-        QCOMPARE(label(window, "aboutDshVersion"), connected);
-        capture(window, QStringLiteral("connected-no-releases-advertised"));
+        QCOMPARE(label(dialog, "aboutBridgeVersion"), unknownBridge);
+        QCOMPARE(label(dialog, "aboutDshVersion"), connected);
+        capture(dialog, QStringLiteral("connected-no-releases-advertised"));
         environment.transport.logout();
-        QTest::keyClick(window, Qt::Key_Escape);
-        auto *dialog = window->findChild<QObject *>(QStringLiteral("aboutDialog"));
-        QVERIFY(dialog);
-        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QTest::keyClick(dialog, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog->isVisible());
         auto *opener = window->findChild<QQuickItem *>(QStringLiteral("desktopMenuButton"));
         QVERIFY(opener);
         QTRY_VERIFY(opener->hasActiveFocus());
@@ -682,7 +791,7 @@ int main(int argc, char **argv)
     for (const char *name : {"DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "GXDE_DSH_LAUNCH_URL"}) qunsetenv(name);
     qputenv("QT_QPA_PLATFORM", "offscreen");
     qputenv("QT_QUICK_BACKEND", "software");
-    qputenv("QT_QUICK_CONTROLS_STYLE", "Fusion");
+    qputenv("QT_QUICK_CONTROLS_STYLE", "GxdeKit");
     QSettings::setDefaultFormat(QSettings::IniFormat);
     for (auto scope : {QSettings::UserScope, QSettings::SystemScope})
         QSettings::setPath(QSettings::IniFormat, scope, qEnvironmentVariable("XDG_CONFIG_HOME"));
@@ -691,7 +800,8 @@ int main(int argc, char **argv)
     QCoreApplication::setApplicationName("private-about-localization");
     QCoreApplication::setApplicationVersion(QStringLiteral(GXDE_EXPECTED_DESKTOP_RELEASE));
     QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::NoProxy));
-    QQuickStyle::setStyle("Fusion");
+    QQuickStyle::setStyle("GxdeKit");
+    QQuickStyle::setFallbackStyle("Basic");
     AboutLocalizationTest test;
     return QTest::qExec(&test, argc, argv);
 }

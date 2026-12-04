@@ -1,7 +1,8 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import GxdeKit 1.0 as GX
+import QtQuick.Controls.Gxde 1.0 as GX
+import "ShellMetrics.js" as Metrics
 
 Item {
     id: root
@@ -49,7 +50,7 @@ Item {
         id: depthLimit
         GX.Label {
             objectName: "kit-depth-limit"
-            text: qsTr("Plugin content exceeds the maximum nesting depth")
+            text: qsTr("扩展内容嵌套过深，无法显示。")
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
         }
@@ -61,12 +62,12 @@ Item {
             text: root.label(root.node.text)
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
-            color: root.node.type === "unsupported" ? GX.Theme.muted(palette) : GX.Theme.ink(palette)
+            color: root.node.type === "unsupported" ? GX.GxdePalette.textDisabled : GX.GxdePalette.text
             padding: root.node.type === "callout" ? 12 : 0
             background: Rectangle {
                 visible: root.node.type === "callout"
-                color: GX.Theme.subtle(nodeText.palette)
-                radius: GX.Theme.radiusS
+                color: GX.GxdePalette.itemHover
+                radius: Metrics.radiusS
             }
         }
     }
@@ -74,7 +75,7 @@ Item {
         id: container
         GridLayout {
             columns: root.node.type === "row" ? Math.max(1, Math.min((root.node.children || []).length, Math.floor(width / 160))) : 1
-            columnSpacing: GX.Theme.spaceL
+            columnSpacing: Metrics.spaceL
             rowSpacing: 10
             Repeater {
                 model: root.node.children || []
@@ -101,7 +102,7 @@ Item {
     Component {
         id: metric
         ColumnLayout {
-            spacing: GX.Theme.spaceXS
+            spacing: Metrics.spaceXS
             GX.Label { Layout.fillWidth: true; text: root.label(root.node.label); textFormat: Text.PlainText; wrapMode: Text.Wrap }
             GX.Label { Layout.fillWidth: true; text: root.label(root.node.value); textFormat: Text.PlainText; wrapMode: Text.Wrap; font.pixelSize: 26; font.bold: true }
             GX.Label { Layout.fillWidth: true; visible: text.length > 0; text: root.label(root.node.caption, ""); textFormat: Text.PlainText; wrapMode: Text.Wrap }
@@ -132,7 +133,7 @@ Item {
                     Accessible.name: text
                     Keys.onReturnPressed: event => { if (enabled && !event.isAutoRepeat) clicked() }
                     Keys.onEnterPressed: event => { if (enabled && !event.isAutoRepeat) clicked() }
-                    contentItem: GX.Label { text: actionButton.text; textFormat: Text.PlainText; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter }
+                    contentItem: GX.Label { text: actionButton.text; color: GX.GxdePalette.buttonTextColor(actionButton, actionButton.highlighted); textFormat: Text.PlainText; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter }
                     onClicked: root.invoke(modelData.action)
                 }
             }
@@ -141,7 +142,7 @@ Item {
     Component {
         id: confirmation
         Flow {
-            spacing: GX.Theme.spaceM
+            spacing: Metrics.spaceM
             Repeater {
                 model: [true, false]
                 delegate: GX.Button {
@@ -153,7 +154,7 @@ Item {
                     height: Math.max(48, implicitHeight)
                     enabled: !!root.node.id && !root.waiting(root.node.id)
                     text: modelData ? root.node.confirmLabel : root.node.cancelLabel
-                    contentItem: GX.Label { text: confirmButton.text; color: confirmButton.enabled ? (confirmButton.highlighted ? GX.Theme.onAccent(confirmButton.palette) : GX.Theme.ink(confirmButton.palette)) : GX.Theme.muted(confirmButton.palette); textFormat: Text.PlainText; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter }
+                    contentItem: GX.Label { text: confirmButton.text; color: GX.GxdePalette.buttonTextColor(confirmButton, confirmButton.highlighted); textFormat: Text.PlainText; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter }
                     onClicked: root.trigger(root.node.id, {confirmed: modelData})
                 }
             }
@@ -194,7 +195,7 @@ Item {
                     }
                 }
             }
-            GX.Label { visible: (root.node.options || []).length === 0; text: qsTr("No data") }
+            GX.Label { visible: (root.node.options || []).length === 0; text: qsTr("暂无数据") }
         }
     }
     Component {
@@ -213,14 +214,14 @@ Item {
                         root.host.revision
                         return root.node.src ? root.host.imageSource(root.packageName, root.node.src) : ""
                     }
-                    Accessible.name: root.label(root.node.alt, qsTr("Plugin image"))
+                    Accessible.name: root.label(root.node.alt, qsTr("扩展图片"))
                 }
                 GX.Label {
                     anchors.centerIn: parent
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
-                    text: picture.status === Image.Loading ? qsTr("Loading image…") : qsTr("Image unavailable")
+                    text: picture.status === Image.Loading ? qsTr("正在加载图片…") : qsTr("无法显示图片")
                     visible: picture.status !== Image.Ready
                 }
             }
@@ -239,7 +240,7 @@ Item {
                     GX.Label { Layout.fillWidth: true; Layout.preferredWidth: 1; text: root.label(modelData.value); textFormat: Text.PlainText; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignRight }
                 }
             }
-            GX.Label { visible: (root.node.items || []).length === 0; text: qsTr("No data") }
+            GX.Label { visible: (root.node.items || []).length === 0; text: qsTr("暂无数据") }
         }
     }
     Component {
@@ -248,9 +249,9 @@ Item {
             id: tableBody
             readonly property var headings: root.node.columns || []
             readonly property var rows: root.node.rows || []
-            readonly property bool compact: width < Math.max(2, headings.length) * 10 * GX.Theme.bodySize
+            readonly property bool compact: width < Math.max(2, headings.length) * 10 * Metrics.bodySize
             readonly property bool showHeader: !compact && rows.length > 0
-            spacing: GX.Theme.spaceM
+            spacing: Metrics.spaceM
 
             Repeater {
                 model: tableBody.rows.length + (tableBody.showHeader ? 1 : 0)
@@ -262,7 +263,7 @@ Item {
                     readonly property var cells: header ? [] : tableBody.rows[rowIndex]
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
-                    spacing: GX.Theme.spaceXS
+                    spacing: Metrics.spaceXS
                     GX.Label {
                         visible: tableBody.compact
                         text: qsTr("第 %1 行").arg(band.rowIndex + 1)
@@ -273,8 +274,8 @@ Item {
                         Layout.minimumWidth: 0
                         columns: tableBody.compact ? 1 : Math.max(1, tableBody.headings.length)
                         uniformCellWidths: true
-                        columnSpacing: GX.Theme.spaceM
-                        rowSpacing: GX.Theme.spaceXS
+                        columnSpacing: Metrics.spaceM
+                        rowSpacing: Metrics.spaceXS
                         Repeater {
                             model: tableBody.headings
                             delegate: GX.Label {
@@ -314,14 +315,14 @@ Item {
                     enabled: !modelData.action || !root.waiting(modelData.action.id)
                     text: root.label(modelData.title, root.label(modelData.label))
                     contentItem: ColumnLayout {
-                        GX.Label { Layout.fillWidth: true; text: row.text + (row.modelData.trailing ? "  ·  " + row.modelData.trailing : ""); textFormat: Text.PlainText; wrapMode: Text.Wrap; font.bold: !!row.modelData.action }
-                        GX.Label { Layout.fillWidth: true; text: root.label(row.modelData.subtitle, root.label(row.modelData.detail, "")); textFormat: Text.PlainText; wrapMode: Text.Wrap; visible: text.length > 0 }
-                        GX.Label { Layout.fillWidth: true; text: root.label(row.modelData.status, ""); textFormat: Text.PlainText; visible: text.length > 0 }
+                        GX.Label { color: row.selected ? GX.GxdePalette.highlightedText : row.enabled ? GX.GxdePalette.text : GX.GxdePalette.textDisabled; Layout.fillWidth: true; text: row.text + (row.modelData.trailing ? "  ·  " + row.modelData.trailing : ""); textFormat: Text.PlainText; wrapMode: Text.Wrap; font.bold: !!row.modelData.action }
+                        GX.Label { color: row.selected ? GX.GxdePalette.highlightedText : row.enabled ? GX.GxdePalette.text : GX.GxdePalette.textDisabled; Layout.fillWidth: true; text: root.label(row.modelData.subtitle, root.label(row.modelData.detail, "")); textFormat: Text.PlainText; wrapMode: Text.Wrap; visible: text.length > 0 }
+                        GX.Label { color: row.selected ? GX.GxdePalette.highlightedText : row.enabled ? GX.GxdePalette.text : GX.GxdePalette.textDisabled; Layout.fillWidth: true; text: root.label(row.modelData.status, ""); textFormat: Text.PlainText; visible: text.length > 0 }
                     }
                     onClicked: root.invoke(modelData.action)
                 }
             }
-            GX.Label { visible: (root.node.items || []).length === 0; text: qsTr("No data") }
+            GX.Label { visible: (root.node.items || []).length === 0; text: qsTr("暂无数据") }
         }
     }
     Component {
@@ -329,7 +330,7 @@ Item {
         ColumnLayout {
             Repeater {
                 model: root.node.items || []
-                delegate: GX.Card {
+                delegate: SurfaceCard {
                     required property var modelData
                     Layout.fillWidth: true
                     ColumnLayout {
@@ -355,7 +356,7 @@ Item {
                     }
                 }
             }
-            GX.Label { visible: (root.node.items || []).length === 0; text: qsTr("No data") }
+            GX.Label { visible: (root.node.items || []).length === 0; text: qsTr("暂无数据") }
         }
     }
     Component {

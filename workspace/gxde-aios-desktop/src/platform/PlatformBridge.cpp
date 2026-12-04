@@ -307,12 +307,24 @@ QString PlatformBridge::chatBackdropStatus() const {
 void PlatformBridge::configureChatBackdrop(QWindow *window, bool wanted) {
     m_chatBackdrop->configure(window, wanted);
 }
+QRect PlatformBridge::chatWorkArea() const {
+    const auto *screen = m_chatWindow ? m_chatWindow->screen() : nullptr;
+    return screen ? screen->availableGeometry() : QRect{};
+}
 void PlatformBridge::bindChatMainWindow(QWindow &window) {
     if (m_chatWindow) {
         Q_ASSERT(m_chatWindow == &window);
         return;
     }
     m_chatWindow = &window;
+    const auto watchScreen = [this](QScreen *screen) {
+        disconnect(m_workAreaConnection);
+        if (screen) m_workAreaConnection = connect(screen, &QScreen::availableGeometryChanged,
+                                                  this, &PlatformBridge::chatWorkAreaChanged);
+        emit chatWorkAreaChanged();
+    };
+    connect(&window, &QWindow::screenChanged, this, watchScreen);
+    watchScreen(window.screen());
     window.installEventFilter(this);
     m_chatSurfaceReady = window.handle() != nullptr;
     applyChatDecoration();

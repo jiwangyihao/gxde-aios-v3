@@ -1,7 +1,8 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import GxdeKit 1.0 as GX
+import QtQuick.Controls.Gxde 1.0 as GX
+import "ShellMetrics.js" as Metrics
 
 ColumnLayout {
     id: root
@@ -17,7 +18,7 @@ ColumnLayout {
     readonly property var nextRoute: session ? session.model : ({})
     readonly property var settlement: session ? session.requestAccounting || ({}) : ({})
     readonly property bool hasDetails: !!session
-    spacing: GX.Theme.spaceS
+    spacing: Metrics.spaceS
 
     function disjoint(usage, inputKey) {
         return qsTr("非缓存输入 %1 · 缓存读 %2 · 缓存写 %3 · 输出 %4")
@@ -38,7 +39,7 @@ ColumnLayout {
 
     Flow {
         Layout.fillWidth: true
-        spacing: GX.Theme.spaceM
+        spacing: Metrics.spaceM
         GX.ComboBox {
             id: modelSelector
             visible: root.models.length > 0
@@ -63,17 +64,19 @@ ColumnLayout {
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 verticalAlignment: Text.AlignVCenter
-                leftPadding: GX.Theme.spaceS
-                rightPadding: 22
+                color: modelSelector.labelColor
             }
             delegate: GX.ItemDelegate {
                 required property var modelData
+                required property int index
                 id: modelOption
                 text: root.modelName(modelData)
                 Accessible.name: qsTr("选用模型：%1").arg(text)
                 width: modelSelector.width
+                highlighted: modelSelector.highlightedIndex === index
                 contentItem: GX.Label {
                     text: modelOption.text
+                    color: modelOption.selected ? GX.GxdePalette.highlightedText : GX.GxdePalette.text
                     Accessible.ignored: true // The option, not its decorative label, owns the action.
                     textFormat: Text.PlainText
                     wrapMode: Text.Wrap
@@ -87,7 +90,7 @@ ColumnLayout {
             visible: !!root.session && root.models.length === 0 && !!root.session.model.model
             text: root.session ? qsTr("模型：%1").arg(root.session.model.model || "") : ""
             textFormat: Text.PlainText
-            padding: GX.Theme.spaceS
+            padding: Metrics.spaceS
         }
         GX.ComboBox {
             id: permissionSelector
@@ -109,14 +112,18 @@ ColumnLayout {
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 verticalAlignment: Text.AlignVCenter
-                leftPadding: GX.Theme.spaceS
-                rightPadding: 22
+                color: permissionSelector.labelColor
             }
             delegate: GX.ItemDelegate {
+                id: permissionOption
                 required property var modelData
+                required property int index
                 width: permissionSelector.width
+                text: modelData.name
+                highlighted: permissionSelector.highlightedIndex === index
                 contentItem: GX.Label {
-                    text: modelData.name
+                    text: permissionOption.text
+                    color: permissionOption.selected ? GX.GxdePalette.highlightedText : GX.GxdePalette.text
                     textFormat: Text.PlainText
                     wrapMode: Text.Wrap
                 }
@@ -134,8 +141,8 @@ ColumnLayout {
                       + (metadata && metadata.source === "env" ? qsTr("（环境变量）")
                          : metadata && metadata.source === "file" ? qsTr("（配置文件）") : "")
                 textFormat: Text.PlainText
-                padding: GX.Theme.spaceS
-                font.pixelSize: GX.Theme.captionSize
+                padding: Metrics.spaceS
+                font.pixelSize: Metrics.captionSize
                 opacity: 0.7
             }
         }
@@ -149,11 +156,11 @@ ColumnLayout {
             onClicked: root.accountingRequested()
         }
     }
-    GX.Card {
+    SurfaceCard {
         id: capacityPanel
         Layout.fillWidth: true
         visible: !!root.session && Object.keys(root.capacity).length > 0
-        padding: GX.Theme.spaceM
+        padding: Metrics.spaceM
         readonly property bool known: Number.isSafeInteger(root.capacity.window) && root.capacity.window > 0
                                       && (root.capacity.windowSource === "configuration" || root.capacity.windowSource === "catalog")
         contentItem: ColumnLayout {
@@ -193,18 +200,20 @@ ColumnLayout {
             }
         }
     }
-    GX.Card {
+    SurfaceCard {
         Layout.fillWidth: true
         visible: root.detailsExpanded && root.hasDetails
-        padding: GX.Theme.spaceM
-        GX.ScrollView {
+        padding: Metrics.spaceM
+        ScrollView {
+            id: detailsScroll
             width: parent.width
+            contentWidth: availableWidth
             implicitHeight: Math.min(220, details.implicitHeight)
             clip: true
             ColumnLayout {
                 id: details
-                width: parent.width
-                spacing: GX.Theme.spaceS
+                width: detailsScroll.availableWidth
+                spacing: Metrics.spaceS
                 GX.Label {
                     Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap; font.bold: true
                     text: Number.isSafeInteger(root.settlement.seq)

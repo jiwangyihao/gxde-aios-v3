@@ -270,6 +270,10 @@
             <source>无法打开此地址；只允许 HTTP 或 HTTPS</source>
             <translation>Cannot open this address; only HTTP or HTTPS is allowed.</translation>
         </message>
+        <message>
+            <source>会话已切换，未将扩展文本写入其他会话</source>
+            <translation>The conversation changed. Extension text was not inserted into another conversation.</translation>
+        </message>
     </context>
     <context>
         <name>PortalAutoPopupSwitch</name>
@@ -450,6 +454,18 @@
             <source>完成</source>
             <translation>Done</translation>
         </message>
+        <message>
+            <source>应用外观</source>
+            <translation>App appearance</translation>
+        </message>
+        <message>
+            <source>应用配色</source>
+            <translation>App colors</translation>
+        </message>
+        <message>
+            <source>配色仅影响本应用，不更改系统设置。</source>
+            <translation>These colors apply only to this app. System settings do not change.</translation>
+        </message>
     </context>
     <context>
         <name>ChatNavigation</name>
@@ -588,6 +604,44 @@ Click + to start</translation>
         <message>
             <source>连接主机后查看会话</source>
             <translation>Connect to a host to view conversations</translation>
+        </message>
+        <message>
+            <source>会话 %1 未能排序。连接、筛选或归档状态已变化，请重新拖动。</source>
+            <translation>Could not reorder conversation %1. The connection, filter, or archive status changed. Drag the conversation again.</translation>
+        </message>
+        <message>
+            <source>会话 %1 的顺序已更新，请按新顺序重新拖动。</source>
+            <translation>The order of conversation %1 changed. Drag it again using the new order.</translation>
+        </message>
+        <message>
+            <source>会话 %1 未能排序，请重试。
+%2</source>
+            <translation>Could not reorder conversation %1. Try again.
+%2</translation>
+        </message>
+        <message>
+            <source>筛选工作区：%1</source>
+            <translation>Filter workspace: %1</translation>
+        </message>
+        <message>
+            <source>会话列表空白区域</source>
+            <translation>Empty area in the conversation list</translation>
+        </message>
+        <message>
+            <source>拖动会话到这里，可移到原工作区末尾。拖入图文会新建 Chat 会话并保存草稿，检查后再发送。</source>
+            <translation>Drag a conversation here to move it to the end of its current workspace. Dropping text or images here creates a Chat conversation and keeps them as a draft for you to review and send.</translation>
+        </message>
+        <message>
+            <source>拖动会话到这里，可移到原工作区末尾。</source>
+            <translation>Drag a conversation here to move it to the end of its current workspace.</translation>
+        </message>
+        <message>
+            <source>拖动排序：%1</source>
+            <translation>Drag to reorder: %1</translation>
+        </message>
+        <message>
+            <source>按住并拖动，在同一工作区内排序</source>
+            <translation>Press and drag to reorder within the same workspace</translation>
         </message>
     </context>
     <context>
@@ -875,6 +929,26 @@ Select the destination conversation before restoring the text and images. You st
         <message>
             <source>此链接来自模型，尚未打开。请核对地址后，再复制到浏览器访问。</source>
             <translation>This link came from the model and has not been opened. Check the address before copying it into your browser.</translation>
+        </message>
+        <message>
+            <source>代码工作区</source>
+            <translation>Code workspace</translation>
+        </message>
+        <message>
+            <source>聊天</source>
+            <translation>Chat</translation>
+        </message>
+        <message>
+            <source>聊天内容滚动条</source>
+            <translation>Conversation scrollbar</translation>
+        </message>
+        <message>
+            <source>新建 Code 会话</source>
+            <translation>New Code conversation</translation>
+        </message>
+        <message>
+            <source>新建 Chat 会话</source>
+            <translation>New Chat conversation</translation>
         </message>
     </context>
     <context>
@@ -1201,6 +1275,26 @@ Select the destination conversation before restoring the text and images. You st
             <source>暂无数据行</source>
             <translation>No data rows</translation>
         </message>
+        <message>
+            <source>扩展内容嵌套过深，无法显示。</source>
+            <translation>This extension’s content is nested too deeply to display.</translation>
+        </message>
+        <message>
+            <source>暂无数据</source>
+            <translation>No data</translation>
+        </message>
+        <message>
+            <source>扩展图片</source>
+            <translation>Extension image</translation>
+        </message>
+        <message>
+            <source>正在加载图片…</source>
+            <translation>Loading image…</translation>
+        </message>
+        <message>
+            <source>无法显示图片</source>
+            <translation>Could not display the image</translation>
+        </message>
     </context>
     <context>
         <name>OwnedEngine</name>
@@ -1357,6 +1451,94 @@ Select the destination conversation before restoring the text and images. You st
             <source>会话费用：%1</source>
             <translation>Session cost: %1</translation>
         </message>
+        <message>
+            <source>费用与余额</source>
+            <translation>Costs and balance</translation>
+        </message>
+        <message>
+            <source>未报告</source>
+            <translation>Not reported</translation>
+        </message>
+        <message>
+            <source>%1（币种未知，不计入合计）</source>
+            <translation>%1 (currency unknown; excluded from totals)</translation>
+        </message>
+        <message>
+            <source>会话费用</source>
+            <translation>Conversation costs</translation>
+        </message>
+        <message>
+            <source>账号余额</source>
+            <translation>Account balance</translation>
+        </message>
+        <message>
+            <source>未报告不是免费。Token 数量和上下文窗口都不是金额。</source>
+            <translation>Not reported does not mean free. Token counts and context windows are not monetary amounts.</translation>
+        </message>
+        <message>
+            <source>余额扩展只显示独立余额和官方会话用量；打开后才查询已配置的余额来源，不推算费用。</source>
+            <translation>The balance extension shows a separate balance and official conversation usage. It queries configured balance sources only when opened and does not estimate costs.</translation>
+        </message>
+        <message>
+            <source>未启用可用的余额扩展；不会自动启用。</source>
+            <translation>No usable balance extension is enabled. It will not be enabled automatically.</translation>
+        </message>
+        <message>
+            <source>查看已启用的余额扩展</source>
+            <translation>View enabled balance extension</translation>
+        </message>
+        <message>
+            <source>DSH 登录的 DeepSeek 账号 · 钱包余额</source>
+            <translation>DeepSeek account signed in on DSH · Wallet balance</translation>
+        </message>
+        <message>
+            <source>由宿主使用已有登录授权查询。此钱包不一定属于当前模型路由；余额不是本次请求或整个会话的费用。</source>
+            <translation>The host uses its existing sign-in authorization to query this wallet. It may not belong to the account used by the current model route. Its balance is not the cost of this request or conversation.</translation>
+        </message>
+        <message>
+            <source>正在读取钱包…</source>
+            <translation>Reading wallet…</translation>
+        </message>
+        <message>
+            <source>查询登录账号余额</source>
+            <translation>Query signed-in account balance</translation>
+        </message>
+        <message>
+            <source>等待宿主钱包回执。</source>
+            <translation>Waiting for the host to return wallet details.</translation>
+        </message>
+        <message>
+            <source>宿主未登录 DeepSeek 账号，余额未知。</source>
+            <translation>The host is not signed in to a DeepSeek account. The balance is unknown.</translation>
+        </message>
+        <message>
+            <source>宿主未能提供余额；金额未知，未沿用旧快照。</source>
+            <translation>The host could not provide a balance. The amount is unknown; an older snapshot has not been reused.</translation>
+        </message>
+        <message>
+            <source>钱包快照 · 查询时间：%1</source>
+            <translation>Wallet snapshot · Queried at: %1</translation>
+        </message>
+        <message>
+            <source>未查询；打开展示面板不会查询余额。</source>
+            <translation>Not queried. Opening this panel does not query the balance.</translation>
+        </message>
+        <message>
+            <source>充值钱包：%1 %2</source>
+            <translation>Top-up wallet: %1 %2</translation>
+        </message>
+        <message>
+            <source>奖励钱包：%1 %2</source>
+            <translation>Reward wallet: %1 %2</translation>
+        </message>
+        <message>
+            <source>来源未返回任何币种的钱包余额；不能视为零。</source>
+            <translation>The source returned no wallet balance in any currency. This does not mean zero.</translation>
+        </message>
+        <message>
+            <source>当前模型路由账号的余额 / API Key 额度：DSH 会话费用不提供；不能用登录钱包或费用小计替代。</source>
+            <translation>Balance / API key quota for the current model-route account: not provided by DSH conversation costs. The signed-in wallet and cost subtotals cannot be used instead.</translation>
+        </message>
     </context>
     <context>
         <name>ChatAttachmentChip</name>
@@ -1371,6 +1553,30 @@ Select the destination conversation before restoring the text and images. You st
         <message>
             <source>仅发送文件名、类型、大小和摘要，不发送正文或原件。</source>
             <translation>Send only the filename, type, size, and digest. Do not send the contents or the original file.</translation>
+        </message>
+        <message>
+            <source>附件</source>
+            <translation>Attachment</translation>
+        </message>
+        <message>
+            <source>预览草稿附件：%1</source>
+            <translation>Preview draft attachment: %1</translation>
+        </message>
+        <message>
+            <source>移除附件 %1</source>
+            <translation>Remove attachment %1</translation>
+        </message>
+        <message>
+            <source>允许上传原件</source>
+            <translation>Allow original upload</translation>
+        </message>
+        <message>
+            <source>允许上传原件：%1</source>
+            <translation>Allow original upload: %1</translation>
+        </message>
+        <message>
+            <source>只对当前会话中的这一项有效；点击发送时才上传。</source>
+            <translation>Applies only to this attachment in the current conversation. It is uploaded only when you send.</translation>
         </message>
     </context>
     <context>
@@ -1423,6 +1629,106 @@ Select the destination conversation before restoring the text and images. You st
             <source>部分请求可能未返回用量；缺失的用量显示为“未报告”，不计为零。</source>
             <translation>Some requests may not report usage. Missing values appear as “Not reported”, not zero.</translation>
         </message>
+        <message>
+            <source>非缓存输入 %1 · 缓存读 %2 · 缓存写 %3 · 输出 %4</source>
+            <translation>Uncached input — %1 · Cache reads — %2 · Cache writes — %3 · Output — %4</translation>
+        </message>
+        <message>
+            <source>未报告</source>
+            <translation>Not reported</translation>
+        </message>
+        <message>
+            <source>低于 0.01%</source>
+            <translation>Below 0.01%</translation>
+        </message>
+        <message>
+            <source>选择模型</source>
+            <translation>Choose a model</translation>
+        </message>
+        <message>
+            <source>选用模型：%1</source>
+            <translation>Use model: %1</translation>
+        </message>
+        <message>
+            <source>会话模型</source>
+            <translation>Conversation model</translation>
+        </message>
+        <message>
+            <source>选择下一次请求的模型，不改变上一笔请求的记录。</source>
+            <translation>Choose the model for the next request. This does not change the previous request record.</translation>
+        </message>
+        <message>
+            <source>模型：%1</source>
+            <translation>Model: %1</translation>
+        </message>
+        <message>
+            <source>权限策略</source>
+            <translation>Permission policy</translation>
+        </message>
+        <message>
+            <source>会话权限策略</source>
+            <translation>Conversation permission policy</translation>
+        </message>
+        <message>
+            <source>已配置</source>
+            <translation>Configured</translation>
+        </message>
+        <message>
+            <source>未配置</source>
+            <translation>Not configured</translation>
+        </message>
+        <message>
+            <source>（环境变量）</source>
+            <translation> (environment variable)</translation>
+        </message>
+        <message>
+            <source>（配置文件）</source>
+            <translation> (configuration file)</translation>
+        </message>
+        <message>
+            <source>收起用量与上下文</source>
+            <translation>Hide usage and context</translation>
+        </message>
+        <message>
+            <source>用量与上下文</source>
+            <translation>Usage and context</translation>
+        </message>
+        <message>
+            <source>费用与余额</source>
+            <translation>Costs and balance</translation>
+        </message>
+        <message>
+            <source>上次请求：%1 / %2</source>
+            <translation>Last request: %1 / %2</translation>
+        </message>
+        <message>
+            <source>提供方报告的输入：%1</source>
+            <translation>Input reported by provider: %1</translation>
+        </message>
+        <message>
+            <source>上下文上限：未知</source>
+            <translation>Context limit: unknown</translation>
+        </message>
+        <message>
+            <source>上下文上限：%1（%2）</source>
+            <translation>Context limit: %1 (%2)</translation>
+        </message>
+        <message>
+            <source> · 上次输入占 %1</source>
+            <translation> · Last input used %1</translation>
+        </message>
+        <message>
+            <source>模型未知</source>
+            <translation>Unknown model</translation>
+        </message>
+        <message>
+            <source>本次请求：%1</source>
+            <translation>This request: %1</translation>
+        </message>
+        <message>
+            <source>下次输入构成估算：系统 %1 · 工具 %2 · 消息 %3</source>
+            <translation>Estimated next input breakdown: system %1 · tools %2 · messages %3</translation>
+        </message>
     </context>
     <context>
         <name>LegacyHistoryDialog</name>
@@ -1442,6 +1748,186 @@ Select the destination conversation before restoring the text and images. You st
             <source>聊天</source>
             <translation>Chat</translation>
         </message>
+        <message>
+            <source>滚动条</source>
+            <translation> scrollbar</translation>
+        </message>
+        <message>
+            <source>旧版聊天归档</source>
+            <translation>Legacy chat archive</translation>
+        </message>
+        <message>
+            <source>关闭归档</source>
+            <translation>Close archive</translation>
+        </message>
+        <message>
+            <source>只读本机历史：工具、系统记录、待审批与差异仅显示文本，不执行、不授权、不重发。</source>
+            <translation>Read-only local history. Tools, system records, pending approvals, and diffs are shown as text only. Nothing is executed, authorized, or sent again.</translation>
+        </message>
+        <message>
+            <source>导入旧 chat.json</source>
+            <translation>Import legacy chat.json</translation>
+        </message>
+        <message>
+            <source>恢复到新文件</source>
+            <translation>Restore to a new file</translation>
+        </message>
+        <message>
+            <source>恢复所选归档的原始字节；只能保存到新文件，不覆盖已有文件。</source>
+            <translation>Restore the selected archive’s original bytes to a new file only. Existing files will not be overwritten.</translation>
+        </message>
+        <message>
+            <source>刷新归档</source>
+            <translation>Refresh archives</translation>
+        </message>
+        <message>
+            <source>本机归档（%1）</source>
+            <translation>Local archives (%1)</translation>
+        </message>
+        <message>
+            <source>本机归档列表</source>
+            <translation>Local archive list</translation>
+        </message>
+        <message>
+            <source>上下键选择；回车或空格打开归档。</source>
+            <translation>Use Up/Down to select. Press Enter or Space to open an archive.</translation>
+        </message>
+        <message>
+            <source>打开归档：%1</source>
+            <translation>Open archive: %1</translation>
+        </message>
+        <message>
+            <source>正在处理本机归档…</source>
+            <translation>Processing local archive…</translation>
+        </message>
+        <message>
+            <source>尚无可显示的归档，请查看下方状态。</source>
+            <translation>No archives can be displayed yet. See the status below.</translation>
+        </message>
+        <message>
+            <source>暂无本机归档。请导入旧 chat.json。</source>
+            <translation>No local archives. Import a legacy chat.json file.</translation>
+        </message>
+        <message>
+            <source>历史会话（%1）</source>
+            <translation>Archived conversations (%1)</translation>
+        </message>
+        <message>
+            <source>Chat 与 Code 工作区历史会话</source>
+            <translation>Archived Chat and Code workspace conversations</translation>
+        </message>
+        <message>
+            <source>保留归档中的会话顺序；上下键选择，回车或空格查看。</source>
+            <translation>The archive’s conversation order is preserved. Use Up/Down to select, then Enter or Space to view.</translation>
+        </message>
+        <message>
+            <source>原始会话序号：%1；旧 ID：%2</source>
+            <translation>Original conversation number: %1; legacy ID: %2</translation>
+        </message>
+        <message>
+            <source>（无标题）</source>
+            <translation>(Untitled)</translation>
+        </message>
+        <message>
+            <source>旧 ID：%1</source>
+            <translation>Legacy ID: %1</translation>
+        </message>
+        <message>
+            <source>请先打开一份归档。</source>
+            <translation>Open an archive first.</translation>
+        </message>
+        <message>
+            <source>没有可显示的会话，请查看下方状态。</source>
+            <translation>No conversations can be displayed. See the status below.</translation>
+        </message>
+        <message>
+            <source>此归档没有 Chat 或 Code 会话。</source>
+            <translation>This archive has no Chat or Code conversations.</translation>
+        </message>
+        <message>
+            <source>正在查看：%1</source>
+            <translation>Viewing: %1</translation>
+        </message>
+        <message>
+            <source>历史消息</source>
+            <translation>Archived messages</translation>
+        </message>
+        <message>
+            <source>共 %1 条 · 按原始顺序 · 历史详情仅为文本</source>
+            <translation>Messages: %1 · Original order · Historical details are text only</translation>
+        </message>
+        <message>
+            <source>历史消息列表（按原始顺序）</source>
+            <translation>Archived message list (original order)</translation>
+        </message>
+        <message>
+            <source>上下键滚动，Page Up / Page Down 翻页，Home / End 跳到开头或结尾。正文与详情均为只读文本。</source>
+            <translation>Use Up/Down to scroll, Page Up/Page Down to move a page, and Home/End to reach the beginning or end. Message bodies and details are read-only text.</translation>
+        </message>
+        <message>
+            <source>历史消息滚动条</source>
+            <translation>Archived message scrollbar</translation>
+        </message>
+        <message>
+            <source>历史消息：%1：%2</source>
+            <translation>Archived message: %1: %2</translation>
+        </message>
+        <message>
+            <source>%1 · %2</source>
+            <translation>%1 · %2</translation>
+        </message>
+        <message>
+            <source>历史正文：%1：%2</source>
+            <translation>Archived message body: %1: %2</translation>
+        </message>
+        <message>
+            <source>历史详情（仅文本，不执行）</source>
+            <translation>Historical details (text only; not executed)</translation>
+        </message>
+        <message>
+            <source>历史详情：%1</source>
+            <translation>Historical details: %1</translation>
+        </message>
+        <message>
+            <source>原始附加字段；工具、审批、差异和未知字段不会激活任何操作。</source>
+            <translation>Original additional fields. Tools, approvals, diffs, and unknown fields do not activate any action.</translation>
+        </message>
+        <message>
+            <source>打开归档后，在左侧选择 Chat 或 Code 工作区会话。</source>
+            <translation>Open an archive, then select a Chat or Code workspace conversation on the left.</translation>
+        </message>
+        <message>
+            <source>请选择一个历史会话。</source>
+            <translation>Select an archived conversation.</translation>
+        </message>
+        <message>
+            <source>没有可显示的消息，请查看下方状态。</source>
+            <translation>No messages can be displayed. See the status below.</translation>
+        </message>
+        <message>
+            <source>此会话没有消息。</source>
+            <translation>This conversation has no messages.</translation>
+        </message>
+        <message>
+            <source>正在处理本机归档</source>
+            <translation>Processing local archive</translation>
+        </message>
+        <message>
+            <source>处理中</source>
+            <translation>Processing</translation>
+        </message>
+        <message>
+            <source>操作失败</source>
+            <translation>Operation failed</translation>
+        </message>
+        <message>
+            <source>状态</source>
+            <translation>Status</translation>
+        </message>
+        <message>
+            <source>旧版聊天归档状态</source>
+            <translation>Legacy chat archive status</translation>
+        </message>
     </context>
     <context>
         <name>MessageVersionsDialog</name>
@@ -1453,12 +1939,92 @@ Select the destination conversation before restoring the text and images. You st
             <source>这条消息没有本机编辑记录。</source>
             <translation>There is no local edit history for this message.</translation>
         </message>
+        <message>
+            <source>消息版本历史</source>
+            <translation>Message version history</translation>
+        </message>
+        <message>
+            <source>返回会话</source>
+            <translation>Return to conversation</translation>
+        </message>
+        <message>
+            <source>查看版本：</source>
+            <translation>View version: </translation>
+        </message>
+        <message>
+            <source>父消息：%1 · 分叉截点 #%2</source>
+            <translation>Parent message: %1 · Branch point #%2</translation>
+        </message>
+        <message>
+            <source>会话：%1 · 消息 #%2</source>
+            <translation>Conversation: %1 · Message #%2</translation>
+        </message>
+        <message>
+            <source>编辑版本</source>
+            <translation>Edited version</translation>
+        </message>
+        <message>
+            <source>原版本</source>
+            <translation>Original version</translation>
+        </message>
+        <message>
+            <source>（会话不可用）</source>
+            <translation> (conversation unavailable)</translation>
+        </message>
+        <message>
+            <source>正在核对主机中的消息…</source>
+            <translation>Checking the message on the host…</translation>
+        </message>
+        <message>
+            <source>当前版本：</source>
+            <translation>Current version: </translation>
+        </message>
+        <message>
+            <source>版本正文：</source>
+            <translation>Version text: </translation>
+        </message>
+        <message>
+            <source>不支持单独删除消息版本；不会删除会话或级联删除其他版本。</source>
+            <translation>Individual message versions cannot be deleted. No conversation or related version will be deleted.</translation>
+        </message>
     </context>
     <context>
         <name>PreferenceMigrationDialog</name>
         <message>
             <source>迁移不会更改暂存容量或移除条目。容量已满时，新条目可能无法加入。</source>
             <translation>Migration does not change staging capacity or remove items. If staging is full, new items may not fit.</translation>
+        </message>
+        <message>
+            <source>旧版偏好迁移预览</source>
+            <translation>Preview legacy preference migration</translation>
+        </message>
+        <message>
+            <source>迁移全屏隐藏传送门</source>
+            <translation>Migrate “Hide Portal in fullscreen”</translation>
+        </message>
+        <message>
+            <source>全屏偏好：%1</source>
+            <translation>Fullscreen preference: %1</translation>
+        </message>
+        <message>
+            <source>迁移待办窗口置顶</source>
+            <translation>Migrate “Keep To-do window on top”</translation>
+        </message>
+        <message>
+            <source>待办偏好：%1</source>
+            <translation>To-do preference: %1</translation>
+        </message>
+        <message>
+            <source>关闭迁移结果</source>
+            <translation>Close migration results</translation>
+        </message>
+        <message>
+            <source>取消迁移</source>
+            <translation>Cancel migration</translation>
+        </message>
+        <message>
+            <source>应用所选偏好</source>
+            <translation>Apply selected preferences</translation>
         </message>
     </context>
     <context>
@@ -1513,6 +2079,865 @@ Select the destination conversation before restoring the text and images. You st
         <message>
             <source>暂时无法切换窗口</source>
             <translation>Window switching is unavailable</translation>
+        </message>
+    </context>
+    <context>
+        <name>ChatCodeBlock</name>
+        <message>
+            <source>代码块</source>
+            <translation>Code block</translation>
+        </message>
+        <message>
+            <source>复制代码</source>
+            <translation>Copy code</translation>
+        </message>
+        <message>
+            <source>代码换行</source>
+            <translation>Wrap code</translation>
+        </message>
+        <message>
+            <source>代码水平滚动</source>
+            <translation>Horizontal code scrollbar</translation>
+        </message>
+    </context>
+    <context>
+        <name>ChatMessage</name>
+        <message>
+            <source>你</source>
+            <translation>You</translation>
+        </message>
+        <message>
+            <source>工具 · %1</source>
+            <translation>Tool · %1</translation>
+        </message>
+        <message>
+            <source>发生错误</source>
+            <translation>An error occurred</translation>
+        </message>
+        <message>
+            <source>推理过程</source>
+            <translation>Reasoning</translation>
+        </message>
+        <message>
+            <source>助手</source>
+            <translation>Assistant</translation>
+        </message>
+        <message>
+            <source>收起推理</source>
+            <translation>Hide reasoning</translation>
+        </message>
+        <message>
+            <source>展开推理</source>
+            <translation>Show reasoning</translation>
+        </message>
+        <message>
+            <source>收起工具输入与结果</source>
+            <translation>Hide tool input and results</translation>
+        </message>
+        <message>
+            <source>查看工具输入与结果</source>
+            <translation>View tool input and results</translation>
+        </message>
+        <message>
+            <source>输入</source>
+            <translation>Input</translation>
+        </message>
+        <message>
+            <source>结果</source>
+            <translation>Result</translation>
+        </message>
+        <message>
+            <source>附件：%1%2</source>
+            <translation>Attachment: %1%2</translation>
+        </message>
+        <message>
+            <source>文件</source>
+            <translation>File</translation>
+        </message>
+        <message>
+            <source>复制</source>
+            <translation>Copy</translation>
+        </message>
+        <message>
+            <source>编辑并分支</source>
+            <translation>Edit and branch</translation>
+        </message>
+        <message>
+            <source>版本历史</source>
+            <translation>Version history</translation>
+        </message>
+        <message>
+            <source>重新生成</source>
+            <translation>Regenerate</translation>
+        </message>
+        <message>
+            <source>从此处分支</source>
+            <translation>Branch from here</translation>
+        </message>
+    </context>
+    <context>
+        <name>ChatQuestion</name>
+        <message>
+            <source>可多选，也可补充文字</source>
+            <translation>Choose multiple options and add text if needed</translation>
+        </message>
+        <message>
+            <source>请选择一项，也可补充文字</source>
+            <translation>Choose one option and add text if needed</translation>
+        </message>
+        <message>
+            <source>补充或自定义回答…</source>
+            <translation>Add details or write your own answer…</translation>
+        </message>
+        <message>
+            <source>请输入回答…</source>
+            <translation>Enter your answer…</translation>
+        </message>
+        <message>
+            <source>回答</source>
+            <translation>Answer</translation>
+        </message>
+    </context>
+    <context>
+        <name>ChatQueue</name>
+        <message>
+            <source>收起待发送队列（%1）</source>
+            <translation>Hide send queue (%1)</translation>
+        </message>
+        <message>
+            <source>查看待发送队列（%1）</source>
+            <translation>View send queue (%1)</translation>
+        </message>
+        <message>
+            <source>包含附件的消息</source>
+            <translation>Message with attachments</translation>
+        </message>
+        <message>
+            <source>编辑</source>
+            <translation>Edit</translation>
+        </message>
+        <message>
+            <source>立即引导</source>
+            <translation>Steer now</translation>
+        </message>
+        <message>
+            <source>移除</source>
+            <translation>Remove</translation>
+        </message>
+    </context>
+    <context>
+        <name>ChatTranscript</name>
+        <message>
+            <source>正在加载历史…</source>
+            <translation>Loading history…</translation>
+        </message>
+        <message>
+            <source>加载更早的消息</source>
+            <translation>Load earlier messages</translation>
+        </message>
+        <message>
+            <source>这个会话还没有消息
+描述你的问题，或添加文件开始协作。</source>
+            <translation>No messages in this conversation yet
+Describe your question or add files to get started.</translation>
+        </message>
+        <message>
+            <source>正在等待会话同步…
+草稿可以继续编辑。</source>
+            <translation>Waiting for the conversation to synchronize…
+You can keep editing your draft.</translation>
+        </message>
+        <message>
+            <source>回到最新消息 ↓</source>
+            <translation>Back to latest messages ↓</translation>
+        </message>
+    </context>
+    <context>
+        <name>ConnectionProxyPage</name>
+        <message>
+            <source>桌面到 DSH 的连接代理</source>
+            <translation>Desktop connection proxy for DSH</translation>
+        </message>
+        <message>
+            <source>代理仅用于绑定的 DSH HTTPS 目标及其实时连接。回环地址始终直连；不会修改系统代理或引擎的对外请求。更换路由后须重新登录。</source>
+            <translation>This proxy is used only for its bound DSH HTTPS address and real-time connection. Loopback addresses always connect directly. It does not change the system proxy or the engine’s outgoing requests. Sign in again after changing the route.</translation>
+        </message>
+        <message>
+            <source>直接连接</source>
+            <translation>Direct connection</translation>
+        </message>
+        <message>
+            <source>HTTP 代理</source>
+            <translation>HTTP proxy</translation>
+        </message>
+        <message>
+            <source>代理绑定的 DSH 地址</source>
+            <translation>DSH address bound to the proxy</translation>
+        </message>
+        <message>
+            <source>HTTP 代理地址</source>
+            <translation>HTTP proxy address</translation>
+        </message>
+        <message>
+            <source>已输入代理认证，仅本次运行有效。</source>
+            <translation>Proxy credentials entered. They apply only to this run.</translation>
+        </message>
+        <message>
+            <source>本次未填写代理认证；留空保存不使用认证。</source>
+            <translation>No proxy credentials entered for this run. Saving with these fields blank uses no authentication.</translation>
+        </message>
+        <message>
+            <source>代理用户名</source>
+            <translation>Proxy username</translation>
+        </message>
+        <message>
+            <source>代理密码</source>
+            <translation>Proxy password</translation>
+        </message>
+        <message>
+            <source>保存桌面连接代理</source>
+            <translation>Save desktop connection proxy</translation>
+        </message>
+    </context>
+    <context>
+        <name>DataDirectoryPage</name>
+        <message>
+            <source>桌面数据目录</source>
+            <translation>Desktop data directory</translation>
+        </message>
+        <message>
+            <source>当前目录：%1</source>
+            <translation>Current directory: %1</translation>
+        </message>
+        <message>
+            <source>将窗口设置和已有的旧版备份复制到所选目录的 desk 文件夹，保留原目录。当前暂存记录和原件由 Portal 服务保存，用户待办由 Todo 服务保存；切换此目录不会迁移这些业务数据，也不会更改 DSH 或系统偏好。</source>
+            <translation>Copy window settings and existing legacy backups to the desk folder in the selected directory, keeping the original directory. Staged records and originals are stored by the Portal service; to-do items are stored by the Todo service. Changing this directory does not move that data or change DSH or system preferences.</translation>
+        </message>
+        <message>
+            <source>新目录的绝对路径</source>
+            <translation>Absolute path of the new directory</translation>
+        </message>
+        <message>
+            <source>新数据目录</source>
+            <translation>New data directory</translation>
+        </message>
+        <message>
+            <source>浏览目录…</source>
+            <translation>Browse directories…</translation>
+        </message>
+        <message>
+            <source>切换桌面数据目录</source>
+            <translation>Change desktop data directory</translation>
+        </message>
+        <message>
+            <source>本地目录已启用，旧版备份已保留；暂存和待办的宿主存储位置不变。</source>
+            <translation>The local directory is now in use and legacy backups have been preserved. Host storage locations for staging and to-do items are unchanged.</translation>
+        </message>
+    </context>
+    <context>
+        <name>ExtensionSlot</name>
+        <message>
+            <source>处理中… </source>
+            <translation>Processing… </translation>
+        </message>
+        <message>
+            <source>扩展：%1
+%2</source>
+            <translation>Extension: %1
+%2</translation>
+        </message>
+    </context>
+    <context>
+        <name>KitPanel</name>
+        <message>
+            <source>扩展</source>
+            <translation>Extensions</translation>
+        </message>
+        <message>
+            <source>扩展面板内容</source>
+            <translation>Extension panel content</translation>
+        </message>
+        <message>
+            <source>刷新扩展</source>
+            <translation>Refresh extension</translation>
+        </message>
+    </context>
+    <context>
+        <name>KitSettings</name>
+        <message>
+            <source>关闭</source>
+            <translation>Close</translation>
+        </message>
+        <message>
+            <source>扩展</source>
+            <translation>Extensions</translation>
+        </message>
+        <message>
+            <source>扩展默认关闭。你可以为当前连接逐个启用；扩展不会自动收到草稿、剪贴板或消息正文。</source>
+            <translation>Extensions are off by default. Enable them individually for this connection. They do not automatically receive drafts, clipboard contents, or message text.</translation>
+        </message>
+        <message>
+            <source>正在刷新…</source>
+            <translation>Refreshing…</translation>
+        </message>
+        <message>
+            <source>刷新扩展</source>
+            <translation>Refresh extensions</translation>
+        </message>
+        <message>
+            <source>未找到扩展。连接服务器后再刷新。</source>
+            <translation>No extensions found. Connect to the server, then refresh.</translation>
+        </message>
+        <message>
+            <source>可用</source>
+            <translation>Available</translation>
+        </message>
+        <message>
+            <source>无法在应用内启用此扩展。网页扩展可在浏览器中打开。</source>
+            <translation>This extension cannot be enabled inside the app. Web extensions can open in your browser.</translation>
+        </message>
+        <message>
+            <source>此应用不支持：%1</source>
+            <translation>Not supported by this app: %1</translation>
+        </message>
+        <message>
+            <source>网页扩展</source>
+            <translation>Web extensions</translation>
+        </message>
+        <message>
+            <source>输入扩展的 HTTPS 地址，确认后将在浏览器中打开。应用不会向该扩展发送服务器凭据。</source>
+            <translation>Enter the extension’s HTTPS address. It will open in your browser after you confirm. The app will not send server credentials to the extension.</translation>
+        </message>
+        <message>
+            <source>允许在浏览器中打开网页扩展</source>
+            <translation>Allow web extensions to open in the browser</translation>
+        </message>
+        <message>
+            <source>https://…</source>
+            <translation>https://…</translation>
+        </message>
+        <message>
+            <source>网页扩展地址</source>
+            <translation>Web extension address</translation>
+        </message>
+        <message>
+            <source>在浏览器中打开</source>
+            <translation>Open in browser</translation>
+        </message>
+        <message>
+            <source>形象包</source>
+            <translation>Mascot packs</translation>
+        </message>
+        <message>
+            <source>请选择有权使用的本地形象包。应用不附带第三方作品。浅色和深色图片需分别提供作者、HTTPS 来源、版权、修改说明，以及许可链接或本地许可文本。仅支持静态 PNG：单文件不超过 1 MiB，单边不超过 4096 像素，解码后不超过 16 MiB。每幅图保留独立署名；缺失或无效的图片不显示。</source>
+            <translation>Choose a local mascot pack you have permission to use. The app does not include third-party artwork. Each light and dark image needs its own author, HTTPS source, copyright notice, description of changes, and license link or local license text. Only static PNGs are supported: up to 1 MiB per file, 4096 pixels per side, and 16 MiB when decoded. Each image keeps its own attribution. Missing or invalid images are not shown.</translation>
+        </message>
+        <message>
+            <source>形象包文件夹的完整路径</source>
+            <translation>Full path to the mascot pack folder</translation>
+        </message>
+        <message>
+            <source>形象包目录</source>
+            <translation>Mascot pack folder</translation>
+        </message>
+        <message>
+            <source>刷新形象包</source>
+            <translation>Refresh mascot packs</translation>
+        </message>
+        <message>
+            <source>显示所选形象</source>
+            <translation>Show selected mascot</translation>
+        </message>
+        <message>
+            <source>当前形象包</source>
+            <translation>Current mascot pack</translation>
+        </message>
+        <message>
+            <source>查看作品许可</source>
+            <translation>View artwork licenses</translation>
+        </message>
+        <message>
+            <source>关闭扩展错误提示</source>
+            <translation>Dismiss extension error</translation>
+        </message>
+        <message>
+            <source>作品许可</source>
+            <translation>Artwork licenses</translation>
+        </message>
+    </context>
+    <context>
+        <name>KitView</name>
+        <message>
+            <source>扩展 · %1</source>
+            <translation>Extension · %1</translation>
+        </message>
+        <message>
+            <source>暂无内容</source>
+            <translation>No content yet</translation>
+        </message>
+    </context>
+    <context>
+        <name>MascotHost</name>
+        <message>
+            <source>所选形象</source>
+            <translation>Selected mascot</translation>
+        </message>
+        <message>
+            <source>查看作品许可</source>
+            <translation>View artwork licenses</translation>
+        </message>
+        <message>
+            <source>关闭形象</source>
+            <translation>Hide mascot</translation>
+        </message>
+        <message>
+            <source>作品许可</source>
+            <translation>Artwork licenses</translation>
+        </message>
+    </context>
+    <context>
+        <name>ModelRequestSettingsPage</name>
+        <message>
+            <source>模型请求参数</source>
+            <translation>Model request settings</translation>
+        </message>
+        <message>
+            <source>此处修改宿主中指定提供者和模型的请求配置，不切换会话模型。输出上限不是上下文窗口，也不是实际用量。</source>
+            <translation>These settings change request configuration for the specified provider and model on the host, not the conversation’s model selection. The output limit is neither the context window nor actual usage.</translation>
+        </message>
+        <message>
+            <source>当前请求设置模型：%1</source>
+            <translation>Model being configured: %1</translation>
+        </message>
+        <message>
+            <source>提供者 / 模型</source>
+            <translation>Provider / model</translation>
+        </message>
+        <message>
+            <source>请求设置模型</source>
+            <translation>Model for request settings</translation>
+        </message>
+        <message>
+            <source>选择请求设置模型：</source>
+            <translation>Choose model to configure: </translation>
+        </message>
+        <message>
+            <source>输出上限</source>
+            <translation>Output limit</translation>
+        </message>
+        <message>
+            <source>默认温度</source>
+            <translation>Default temperature</translation>
+        </message>
+        <message>
+            <source>默认 Top-p</source>
+            <translation>Default Top-p</translation>
+        </message>
+        <message>
+            <source>宿主输出上限：%1 token</source>
+            <translation>Host output limit (tokens): %1</translation>
+        </message>
+        <message>
+            <source>宿主输出上限：未配置</source>
+            <translation>Host output limit: not configured</translation>
+        </message>
+        <message>
+            <source>最大输出 token 数</source>
+            <translation>Maximum output token count</translation>
+        </message>
+        <message>
+            <source>输入正整数，单位：token</source>
+            <translation>Enter a positive integer in tokens</translation>
+        </message>
+        <message>
+            <source>当前适配器不支持保存模型默认温度。单次请求可指定温度，但不会成为这个模型的默认值。</source>
+            <translation>The current adapter cannot save a model’s default temperature. A temperature can be set for an individual request, but it will not become this model’s default.</translation>
+        </message>
+        <message>
+            <source>当前适配器不支持保存模型默认 Top-p；不会将该值写入宿主。</source>
+            <translation>The current adapter cannot save a model’s default Top-p. The value will not be written to the host.</translation>
+        </message>
+        <message>
+            <source>保存输出上限</source>
+            <translation>Save output limit</translation>
+        </message>
+        <message>
+            <source>重新读取模型设置</source>
+            <translation>Reload model settings</translation>
+        </message>
+    </context>
+    <context>
+        <name>RemotePanel</name>
+        <message>
+            <source>远程访问</source>
+            <translation>Remote access</translation>
+        </message>
+        <message>
+            <source>管理此电脑上的远程连接与手机配对</source>
+            <translation>Manage remote connections and phone pairing on this computer</translation>
+        </message>
+        <message>
+            <source>正在更新远程状态</source>
+            <translation>Updating remote status</translation>
+        </message>
+        <message>
+            <source>刷新</source>
+            <translation>Refresh</translation>
+        </message>
+        <message>
+            <source>关闭提示</source>
+            <translation>Dismiss message</translation>
+        </message>
+        <message>
+            <source>此电脑</source>
+            <translation>This computer</translation>
+        </message>
+        <message>
+            <source>电脑：%1</source>
+            <translation>Computer: %1</translation>
+        </message>
+        <message>
+            <source>宿主设备：%1</source>
+            <translation>Host device: %1</translation>
+        </message>
+        <message>
+            <source>远程服务：%1</source>
+            <translation>Remote service: %1</translation>
+        </message>
+        <message>
+            <source>远程账户：%1</source>
+            <translation>Remote account: %1</translation>
+        </message>
+        <message>
+            <source>状态接收时间：%1</source>
+            <translation>Status received: %1</translation>
+        </message>
+        <message>
+            <source>上次状态：%1（已不是当前状态）</source>
+            <translation>Last status: %1 (no longer current)</translation>
+        </message>
+        <message>
+            <source>重新连接此电脑</source>
+            <translation>Reconnect this computer</translation>
+        </message>
+        <message>
+            <source>退出远程登录…</source>
+            <translation>Sign out of remote access…</translation>
+        </message>
+        <message>
+            <source>配对手机</source>
+            <translation>Pair a phone</translation>
+        </message>
+        <message>
+            <source>配对仅授权一部手机与此电脑建立连接，不是 DSH 工具操作的批准。请在手机上使用 DSH Go；切勿将二维码或八位验证码发送到聊天、日志或模型。</source>
+            <translation>Pairing lets one phone connect to this computer. It does not approve DSH tool actions. Use DSH Go on your phone. Never send the QR code or eight-digit verification code to a chat, a log, or a model.</translation>
+        </message>
+        <message>
+            <source>此插件不支持配对，或尚未确认是否支持。请刷新以检查；不会改用安全性更低的登录方式。</source>
+            <translation>Pairing is not supported by this plugin, or support has not been confirmed. Refresh to check. A less secure sign-in method will not be used.</translation>
+        </message>
+        <message>
+            <source>生成配对二维码…</source>
+            <translation>Generate pairing QR code…</translation>
+        </message>
+        <message>
+            <source>私密且限时有效的手机配对二维码</source>
+            <translation>Private, time-limited QR code for phone pairing</translation>
+        </message>
+        <message>
+            <source>将在 %1 秒后过期</source>
+            <translation>Expires in %1 seconds</translation>
+        </message>
+        <message>
+            <source>请与手机核对此电脑的指纹：
+%1</source>
+            <translation>Compare this computer’s fingerprint with the one on your phone:
+%1</translation>
+        </message>
+        <message>
+            <source>请求配对的手机：%1
+设备：%2
+指纹：%3</source>
+            <translation>Phone requesting pairing: %1
+Device: %2
+Fingerprint: %3</translation>
+        </message>
+        <message>
+            <source>未命名手机</source>
+            <translation>Unnamed phone</translation>
+        </message>
+        <message>
+            <source>手机上显示的八位验证码</source>
+            <translation>Eight-digit code shown on your phone</translation>
+        </message>
+        <message>
+            <source>手机验证码</source>
+            <translation>Phone verification code</translation>
+        </message>
+        <message>
+            <source>确认绑定设备…</source>
+            <translation>Confirm device pairing…</translation>
+        </message>
+        <message>
+            <source>查询原提交结果</source>
+            <translation>Check the original submission</translation>
+        </message>
+        <message>
+            <source>拒绝或取消配对</source>
+            <translation>Decline or cancel pairing</translation>
+        </message>
+        <message>
+            <source>请在这台电脑上核对手机验证码，再确认配对。</source>
+            <translation>Check the verification code shown on your phone here on this computer before confirming pairing.</translation>
+        </message>
+        <message>
+            <source>已认证的在线设备</source>
+            <translation>Authenticated devices online</translation>
+        </message>
+        <message>
+            <source>暂时无法读取设备状态。请稍后刷新。</source>
+            <translation>Device status is temporarily unavailable. Refresh later.</translation>
+        </message>
+        <message>
+            <source>该连接未提供设备列表。</source>
+            <translation>This connection did not provide a device list.</translation>
+        </message>
+        <message>
+            <source>当前无在线设备。</source>
+            <translation>No devices are online.</translation>
+        </message>
+        <message>
+            <source>当前在线设备：</source>
+            <translation>Devices currently online:</translation>
+        </message>
+        <message>
+            <source>未命名设备</source>
+            <translation>Unnamed device</translation>
+        </message>
+        <message>
+            <source>已连接 · %1 · %2
+%3</source>
+            <translation>Connected · %1 · %2
+%3</translation>
+        </message>
+        <message>
+            <source>未知平台</source>
+            <translation>Unknown platform</translation>
+        </message>
+        <message>
+            <source>断开连接不会撤销授权。要管理单个设备或撤销授权，请打开远程服务的设备管理。</source>
+            <translation>Disconnecting does not revoke authorization. To manage or revoke access for an individual device, open device management in the remote service.</translation>
+        </message>
+        <message>
+            <source>DSH 会话授权仍在聊天中处理</source>
+            <translation>DSH session approvals stay in chat</translation>
+        </message>
+        <message>
+            <source>请在选中的 DSH 会话中查看并处理待批准的工具操作。设备配对不会批准工具、授予永久工具权限、回答问题或接管桌面会话。远程管理变更后会刷新共享的会话状态。</source>
+            <translation>Review pending tool requests in the selected DSH conversation. Pairing a device does not approve tools, grant permanent tool permissions, answer questions, or give control of a desktop session. Changes to remote management refresh shared session status.</translation>
+        </message>
+        <message>
+            <source>刷新 DSH 会话状态</source>
+            <translation>Refresh DSH session status</translation>
+        </message>
+        <message>
+            <source>取消</source>
+            <translation>Cancel</translation>
+        </message>
+        <message>
+            <source>正在更新状态…</source>
+            <translation>Updating status…</translation>
+        </message>
+        <message>
+            <source>确认</source>
+            <translation>Confirm</translation>
+        </message>
+        <message>
+            <source>远程连接或配对状态已变化，请取消后重新打开确认。</source>
+            <translation>The connection or pairing status changed. Cancel and reopen this confirmation.</translation>
+        </message>
+        <message>
+            <source>生成私密配对码？</source>
+            <translation>Generate a private pairing code?</translation>
+        </message>
+        <message>
+            <source>这会将远程插件切回本地模式，并在此电脑生成限时二维码。仅使用您要授权的手机扫描，核对显示的服务地址和宿主指纹，然后在这里输入手机上的验证码。仅展示二维码不会授权任何设备。</source>
+            <translation>This will switch the remote plugin back to local mode and generate a time-limited QR code on this computer. Scan it only with the phone you want to authorize. Check the service address and host fingerprint, then enter the code from your phone here. Showing the QR code alone does not authorize a device.</translation>
+        </message>
+        <message>
+            <source>使用唯一一次验证码校验机会？</source>
+            <translation>Use the one verification attempt?</translation>
+        </message>
+        <message>
+            <source>请确认上方显示的手机身份和指纹与您的手机一致。服务只接受一次验证码提交，验证码错误会终止本次配对。若结果不明确，只能查询原提交的结果，不能重新尝试验证码。</source>
+            <translation>Check that the phone identity and fingerprint shown above match your phone. The service accepts only one code submission. A wrong code ends this pairing. If the result is unclear, you can check the original submission but cannot try another code.</translation>
+        </message>
+        <message>
+            <source>取消此次设备配对？</source>
+            <translation>Cancel this device pairing?</translation>
+        </message>
+        <message>
+            <source>请求取消此次配对。已完成的设备授权关系无法通过取消配对撤销；请以服务返回的状态为准。</source>
+            <translation>Ask the service to cancel this pairing. Canceling cannot revoke access already granted to a device. Check the status returned by the service.</translation>
+        </message>
+        <message>
+            <source>重新连接此远程宿主？</source>
+            <translation>Reconnect this remote host?</translation>
+        </message>
+        <message>
+            <source>这会明确启用插件的宿主控制，并使用已有授权请求重新连接。不会批准任何待处理的 DSH 工具操作。</source>
+            <translation>This enables host control in the plugin and requests reconnection using the existing authorization. It does not approve pending DSH tool actions.</translation>
+        </message>
+        <message>
+            <source>退出两种远程身份？</source>
+            <translation>Sign out of both remote identities?</translation>
+        </message>
+        <message>
+            <source>这会退出此安装中的远程宿主和远程客户端两种身份，请求服务端撤销其授权，清除插件保存的授权并停止连接；不限于某一部手机。若请求失败，本地退出仍可能已完成，必须核实服务端是否已撤权。DSH 登录不受影响。</source>
+            <translation>This signs out both the remote host and remote client for this installation, asks the service to revoke their authorizations, clears the plugin’s saved authorizations, and stops the connection. It is not limited to one phone. Local sign-out may complete even if the request fails. Check whether the service revoked access. Your DSH sign-in does not change.</translation>
+        </message>
+    </context>
+    <context>
+        <name>WorkbenchSettings</name>
+        <message>
+            <source>工作台设置</source>
+            <translation>Workspace settings</translation>
+        </message>
+        <message>
+            <source>引擎连接</source>
+            <translation>Engine connection</translation>
+        </message>
+        <message>
+            <source>远程设备</source>
+            <translation>Remote devices</translation>
+        </message>
+        <message>
+            <source>社区扩展</source>
+            <translation>Community extensions</translation>
+        </message>
+        <message>
+            <source>模型请求</source>
+            <translation>Model requests</translation>
+        </message>
+        <message>
+            <source>数据目录</source>
+            <translation>Data directory</translation>
+        </message>
+        <message>
+            <source>连接代理</source>
+            <translation>Connection proxy</translation>
+        </message>
+        <message>
+            <source>设置分区</source>
+            <translation>Settings sections</translation>
+        </message>
+        <message>
+            <source>不提供统一重置</source>
+            <translation>No single reset option</translation>
+        </message>
+        <message>
+            <source>连接、授权、模型和数据设置分别保存，不会在这里统一重置。</source>
+            <translation>Connection, authorization, model, and data settings are saved separately. They cannot be reset together here.</translation>
+        </message>
+        <message>
+            <source>连接到 DSH</source>
+            <translation>Connect to DSH</translation>
+        </message>
+        <message>
+            <source>启动 dsh web 后，在这里粘贴它输出的完整启动链接。凭据只保存在内存中。</source>
+            <translation>Start dsh web and paste its complete launch URL here. Credentials are kept in memory only.</translation>
+        </message>
+        <message>
+            <source>DSH 启动链接</source>
+            <translation>DSH launch URL</translation>
+        </message>
+        <message>
+            <source>连接</source>
+            <translation>Connect</translation>
+        </message>
+        <message>
+            <source>断开</source>
+            <translation>Disconnect</translation>
+        </message>
+        <message>
+            <source>正在连接 DSH</source>
+            <translation>Connecting to DSH</translation>
+        </message>
+        <message>
+            <source>桌面管理的本机引擎</source>
+            <translation>Desktop-managed local engine</translation>
+        </message>
+        <message>
+            <source>本次启用隔离浏览器工具</source>
+            <translation>Enable isolated browser tools for this run</translation>
+        </message>
+        <message>
+            <source>仅在启动前选择；启动后不能更改，主动重启沿用本次选择。浏览器操作没有逐次授权询问。</source>
+            <translation>Choose before starting only. This cannot be changed after startup; a manual restart keeps the same choice. Browser actions do not ask for permission individually.</translation>
+        </message>
+        <message>
+            <source>默认关闭，仅在启动前选择；运行期间不可更改，重启沿用本次选择。启用后浏览器操作没有逐次授权询问；此选项不是每次操作的批准。缺少随安装提供的隔离浏览器时会拒绝启动，不会使用个人浏览器。</source>
+            <translation>Off by default. Choose before starting only; this cannot be changed while running, and a restart keeps the same choice. When enabled, browser actions do not ask for permission individually. This option is not approval of each action. Startup is refused if the bundled isolated browser is missing; your personal browser will not be used.</translation>
+        </message>
+        <message>
+            <source>此开发构建不提供受管隔离浏览器选择；不会向开发用 Node/CLI 添加浏览器参数。浏览器操作没有逐次授权询问。</source>
+            <translation>This development build does not offer a managed isolated-browser option and will not add browser arguments to the development Node/CLI. Browser actions do not ask for permission individually.</translation>
+        </message>
+        <message>
+            <source>启动本机引擎</source>
+            <translation>Start local engine</translation>
+        </message>
+        <message>
+            <source>重启本机引擎</source>
+            <translation>Restart local engine</translation>
+        </message>
+        <message>
+            <source>停止本机引擎</source>
+            <translation>Stop local engine</translation>
+        </message>
+        <message>
+            <source>粘贴链接只建立连接，不授予进程控制权。重启会中断运行中的工作，不会撤销已完成的工具操作或重发提示。</source>
+            <translation>Pasting a URL only connects; it does not grant process control. Restarting interrupts active work, but does not undo completed tool actions or resend prompts.</translation>
+        </message>
+        <message>
+            <source>桌面集成</source>
+            <translation>Desktop integration</translation>
+        </message>
+        <message>
+            <source>全屏时隐藏传送门</source>
+            <translation>Hide Portal in fullscreen</translation>
+        </message>
+        <message>
+            <source>退出全屏后，仅在面板已固定或暂存区有内容时恢复。</source>
+            <translation>After leaving fullscreen, restore only if the panel is pinned or the staging area contains items.</translation>
+        </message>
+        <message>
+            <source>自动弹出偏好未能保存。</source>
+            <translation>Could not save the automatic popup preference.</translation>
+        </message>
+        <message>
+            <source>登录后保持桌面工作台运行</source>
+            <translation>Keep the desktop workspace running after login</translation>
+        </message>
+        <message>
+            <source>仅管理当前用户的桌面工作台，不启动或停止 DSH。</source>
+            <translation>Manages only the current user's desktop workspace; does not start or stop DSH.</translation>
+        </message>
+        <message>
+            <source>选择旧 config.ini</source>
+            <translation>Choose legacy config.ini</translation>
+        </message>
+        <message>
+            <source>预览旧版桌面偏好；仅在逐项选择并确认后写入。</source>
+            <translation>Preview legacy desktop preferences; nothing is written until you select entries and confirm.</translation>
+        </message>
+        <message>
+            <source>系统托盘可用</source>
+            <translation>System tray available</translation>
+        </message>
+        <message>
+            <source>无系统托盘，可用命令行唤醒工作台、传送门和待办窗</source>
+            <translation>No system tray; use the command line to open the workspace, Portal, or to-do window.</translation>
         </message>
     </context>
 </TS>

@@ -1,16 +1,17 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import GxdeKit 1.0 as GX
+import QtQuick.Controls.Gxde 1.0 as GX
+import "ShellMetrics.js" as Metrics
 
 ColumnLayout {
     id: root
     required property var chart
     readonly property var inks: {
         const seriesColors = ["#4978d0", "#ba672a", "#25805b", "#9b7520", "#a25187", "#7858b0"]
-        return GX.Theme.isDark(emptyState.palette) ? seriesColors.map(ink => Qt.lighter(ink, 1.45)) : seriesColors
+        return GX.GxdePalette.dark ? seriesColors.map(ink => Qt.lighter(ink, 1.45)) : seriesColors
     }
-    readonly property color axisInk: GX.Theme.line(emptyState.palette)
+    readonly property color axisInk: GX.GxdePalette.frameBorder
     readonly property var series: chart.series || []
     readonly property var categories: chart.categories || []
     // Only category/value pairs belong to the plot; zero is a supplied measurement.
@@ -122,7 +123,7 @@ ColumnLayout {
             function onInksChanged() { plot.requestPaint() }
         }
     }
-    GX.Label { id: emptyState; visible: !root.domain.provided; text: qsTr("暂无数据") }
+    GX.Label { visible: !root.domain.provided; text: qsTr("暂无数据") }
     GX.Label {
         Layout.fillWidth: true
         Layout.minimumWidth: 0
@@ -140,7 +141,7 @@ ColumnLayout {
             readonly property string title: modelData.name || qsTr("数据列 %1").arg(index + 1)
             Layout.fillWidth: true
             Layout.minimumWidth: 0
-            spacing: GX.Theme.spaceXS
+            spacing: Metrics.spaceXS
             GX.Label {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0

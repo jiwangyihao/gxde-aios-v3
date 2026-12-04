@@ -1,11 +1,14 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import GxdeKit 1.0 as GX
+import QtQuick.Controls.Gxde 1.0 as GX
+import "ShellMetrics.js" as Metrics
 
-GX.Dialog {
+WorkbenchDialog {
     id: chooser
     required property var engine
+    required property rect availableArea
+    readonly property bool compact: availableArea.height > 0 && availableArea.height < 360
     property var destination: null
     property string stagedText: ""
     property var stagedItems: []
@@ -14,30 +17,55 @@ GX.Dialog {
         stagedText = text
         stagedItems = items
         destination = engine.selectedSession
+        choices.positionViewAtBeginning()
         open()
+        fitPosition()
     }
+    function fitPosition() {
+        if (!visible || availableArea.width <= 0 || availableArea.height <= 0) return
+        x = Math.max(availableArea.x, Math.min(x, availableArea.x + availableArea.width - width))
+        y = Math.max(availableArea.y, Math.min(y, availableArea.y + availableArea.height - height))
+    }
+    onAvailableAreaChanged: if (visible) Qt.callLater(fitPosition)
+    onOpened: cancelButton.forceActiveFocus(Qt.PopupFocusReason)
     onClosed: { destination = null; stagedText = ""; stagedItems = [] }
-    parent: Overlay.overlay
-    anchors.centerIn: parent
-    modal: true
+    modality: Qt.WindowModal
     title: qsTr("选择草稿会话")
-    width: Math.min(610, parent ? parent.width - 40 : 610)
-    height: Math.min(540, parent ? parent.height - 40 : 540)
-    contentItem: ColumnLayout {
+    // Keep normal frame dimensions. Give the work area to content rather than shadow on short screens.
+    shadowRadius: compact ? 0 : 20
+    contentPadding: compact ? Metrics.spaceS : Metrics.spaceXL
+    frameWidth: Math.max(1, Math.min(610, availableArea.width > 0 ? availableArea.width - 2 * shadowRadius : 610,
+                                      transientParent ? Math.max(280, transientParent.width - 2 * shadowRadius - 40) : 610))
+    frameHeight: Math.max(1, Math.min(540, availableArea.height > 0 ? availableArea.height - 2 * shadowRadius : 540,
+                                       transientParent ? (compact ? transientParent.height : Math.max(280, transientParent.height - 2 * shadowRadius - 40)) : 540))
+    ColumnLayout {
+        anchors.fill: parent
         GX.Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: qsTr("选择原图和文字要加入的草稿。此步只在本机操作，不上传，也不发送。") }
         GX.Label { Layout.fillWidth: true; visible: !chooser.engine.connected; wrapMode: Text.Wrap; text: qsTr("连接中断，暂不能选择目标。原件仍在暂存区。") }
+        GX.Label { Layout.fillWidth: true; visible: choices.count === 0; wrapMode: Text.Wrap; text: qsTr("尚无会话。请先创建会话；原件仍在暂存区。") }
         ListView {
             id: choices
-            Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: GX.Theme.spaceXS
+            Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: Metrics.spaceXS
+            activeFocusOnTab: count > 0 && chooser.engine.connected
+            keyNavigationEnabled: true
+            KeyNavigation.tab: joinButton.enabled ? joinButton : cancelButton
+            KeyNavigation.backtab: cancelButton
+            Keys.onSpacePressed: if (currentItem && currentItem.enabled) chooser.destination = currentItem.session
+            Keys.onReturnPressed: if (currentItem && currentItem.enabled) chooser.destination = currentItem.session
+            Keys.onEnterPressed: if (currentItem && currentItem.enabled) chooser.destination = currentItem.session
             model: chooser.engine.sessions
             ScrollBar.vertical: GX.ScrollBar {}
             delegate: GX.ItemDelegate {
                 id: row
+                required property int index
                 required property string title
                 required property string sessionId
                 required property string cwd
                 required property var session
                 width: choices.width
+                enabled: chooser.engine.connected
+                activeFocusOnTab: false
+                focus: ListView.isCurrentItem
                 highlighted: chooser.destination === session
                 Accessible.name: qsTr("选择草稿目标：%1").arg(title || sessionId)
                 Accessible.description: cwd + " · " + sessionId
@@ -45,21 +73,32 @@ GX.Dialog {
                     GX.Label { Layout.fillWidth: true; text: row.title || qsTr("未命名会话"); textFormat: Text.PlainText; elide: Text.ElideRight; font.bold: row.highlighted }
                     GX.Label { Layout.fillWidth: true; text: row.cwd + " · " + row.sessionId; textFormat: Text.PlainText; elide: Text.ElideMiddle; opacity: 0.75 }
                 }
-                onClicked: chooser.destination = session
+                onClicked: { choices.currentIndex = index; chooser.destination = session }
             }
-            GX.Label { anchors.centerIn: parent; visible: choices.count === 0; text: qsTr("尚无会话。请先创建会话；原件仍在暂存区。") }
         }
         RowLayout {
             Layout.fillWidth: true
-            GX.Button { text: qsTr("取消"); onClicked: chooser.reject() }
+            GX.Button {
+                id: cancelButton
+                text: qsTr("取消")
+                KeyNavigation.tab: choices.activeFocusOnTab ? choices : joinButton
+                KeyNavigation.backtab: joinButton.enabled ? joinButton : choices
+                onClicked: chooser.reject()
+            }
             Item { Layout.fillWidth: true }
-            GX.PrimaryButton {
+            GX.Button {
+                id: joinButton
+                KeyNavigation.tab: cancelButton
+                KeyNavigation.backtab: choices
+                highlighted: true
                 objectName: "confirmDraftDestination"
                 text: qsTr("加入此会话草稿")
                 enabled: chooser.engine.connected && !!chooser.destination
                 onClicked: {
+                    if (!chooser.engine.connected || !chooser.destination
+                            || chooser.engine.sessionForId(chooser.destination.sessionId) !== chooser.destination) return
                     chooser.transferRequested(chooser.destination, chooser.stagedText, chooser.stagedItems)
-                    chooser.close()
+                    chooser.accept()
                 }
             }
         }

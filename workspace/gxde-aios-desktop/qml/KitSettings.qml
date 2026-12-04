@@ -1,31 +1,33 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import GxdeKit 1.0 as GX
+import QtQuick.Controls.Gxde 1.0 as GX
+import QtQuick.Window
+import "ShellMetrics.js" as Metrics
 
 Item {
     id: root
     required property var host
     implicitWidth: 560
     implicitHeight: contents.implicitHeight
-    readonly property var packs: [{id: "", name: qsTr("Off")}].concat(host.mascotPacks)
+    readonly property var packs: [{id: "", name: qsTr("关闭")}].concat(host.mascotPacks)
 
     ColumnLayout {
         id: contents
         width: root.width
-        spacing: GX.Theme.spaceM
-        GX.Label { Layout.fillWidth: true; text: qsTr("Extensions"); font.pixelSize: GX.Theme.titleSize; font.bold: true; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading }
+        spacing: Metrics.spaceM
+        GX.Label { Layout.fillWidth: true; text: qsTr("扩展"); font.pixelSize: Metrics.titleSize; font.bold: true; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading }
         GX.Label {
             Layout.fillWidth: true
-            text: qsTr("Native extensions are off until you enable them for this DSH connection. Their panels are data, not executable QML or JavaScript. Draft, clipboard and message contents are not shared automatically.")
+            text: qsTr("扩展默认关闭。你可以为当前连接逐个启用；扩展不会自动收到草稿、剪贴板或消息正文。")
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
         }
-        GX.Button { text: root.host.busy ? qsTr("Discovering…") : qsTr("Refresh native extensions"); enabled: !root.host.busy; onClicked: root.host.refresh() }
-        GX.Label { Layout.fillWidth: true; text: qsTr("No native extensions discovered. Connect to DSH and refresh."); wrapMode: Text.Wrap; visible: root.host.plugins.length === 0 }
+        GX.Button { text: root.host.busy ? qsTr("正在刷新…") : qsTr("刷新扩展"); enabled: !root.host.busy; onClicked: root.host.refresh() }
+        GX.Label { Layout.fillWidth: true; text: qsTr("未找到扩展。连接服务器后再刷新。"); wrapMode: Text.Wrap; visible: root.host.plugins.length === 0 }
         Repeater {
             model: root.host.plugins
-            delegate: GX.Card {
+            delegate: SurfaceCard {
                 id: pluginRow
                 required property var modelData
                 Layout.fillWidth: true
@@ -47,14 +49,14 @@ Item {
                         }
                         onToggled: root.host.setPluginEnabled(pluginRow.modelData.pkg, checked)
                     }
-                    GX.Label { Layout.fillWidth: true; text: pluginRow.modelData.pkg + " · " + pluginRow.modelData.state; textFormat: Text.PlainText; wrapMode: Text.Wrap }
+                    GX.Label { Layout.fillWidth: true; text: pluginRow.modelData.pkg + " · " + (pluginRow.modelData.state === "ok" ? qsTr("可用") : pluginRow.modelData.state); textFormat: Text.PlainText; wrapMode: Text.Wrap }
                     GX.Label {
                         Layout.fillWidth: true
                         visible: text.length > 0
                         text: !activation.enabled
-                              ? qsTr("No compatible native UI. Web content and scripts do not run in this window.")
+                              ? qsTr("无法在应用内启用此扩展。网页扩展可在浏览器中打开。")
                               : pluginRow.modelData.unsupportedSurfaces
-                              ? qsTr("Not rendered by this desktop: %1").arg(pluginRow.modelData.unsupportedSurfaces) : ""
+                              ? qsTr("此应用不支持：%1").arg(pluginRow.modelData.unsupportedSurfaces) : ""
                         textFormat: Text.PlainText
                         wrapMode: Text.Wrap
                     }
@@ -62,33 +64,32 @@ Item {
                 }
             }
         }
-        ExtensionSlot { Layout.fillWidth: true; host: root.host; slotName: "settings" }
-        GX.Label { Layout.topMargin: GX.Theme.spaceM; Layout.fillWidth: true; text: qsTr("Web extensions"); font.pixelSize: GX.Theme.titleSize; font.bold: true; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading }
+        GX.Label { Layout.topMargin: Metrics.spaceM; Layout.fillWidth: true; text: qsTr("网页扩展"); font.pixelSize: Metrics.titleSize; font.bold: true; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading }
         GX.Label {
             Layout.fillWidth: true
-            text: qsTr("Optional: open a Web-only extension in your external browser after confirmation. No embedded browser is used, and this app never forwards its DSH credentials. Enter the extension's actual HTTPS address; no server route is assumed.")
+            text: qsTr("输入扩展的 HTTPS 地址，确认后将在浏览器中打开。应用不会向该扩展发送服务器凭据。")
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
         }
-        GX.Switch { text: qsTr("Enable external Web extension entry"); checked: root.host.webExtensionsEnabled; onToggled: root.host.webExtensionsEnabled = checked }
+        GX.Switch { text: qsTr("允许在浏览器中打开网页扩展"); checked: root.host.webExtensionsEnabled; onToggled: root.host.webExtensionsEnabled = checked }
         GX.TextField {
             id: webAddress
             Layout.fillWidth: true
             placeholderText: qsTr("https://…")
             text: root.host.webExtensionUrl.toString()
             selectByMouse: true
-            Accessible.name: qsTr("Web extension address")
+            Accessible.name: qsTr("网页扩展地址")
             onEditingFinished: root.host.webExtensionUrl = text
         }
         GX.Button {
-            text: qsTr("Open Web extensions in browser")
+            text: qsTr("在浏览器中打开")
             enabled: root.host.webExtensionsEnabled
             onClicked: root.host.openWebExtensionAddress(webAddress.text)
         }
-        GX.Label { Layout.topMargin: GX.Theme.spaceM; Layout.fillWidth: true; text: qsTr("Mascot packs"); font.pixelSize: GX.Theme.titleSize; font.bold: true; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading }
+        GX.Label { Layout.topMargin: Metrics.spaceM; Layout.fillWidth: true; text: qsTr("形象包"); font.pixelSize: Metrics.titleSize; font.bold: true; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading }
         GX.Label {
             Layout.fillWidth: true
-            text: qsTr("No third-party artwork is bundled. Install only packs you have permission to use. Each pack folder needs mascot.json version 2: id, name, and assets.light/assets.dark objects. Every artwork requires path, author, HTTPS source, license, copyright, changes, and at least one licenseUrl or contained .txt licenseFile. Use local static PNGs only, at most 1 MiB, 4096 pixels per side and 16 MiB decoded. Each theme shows that file's own credit; missing artwork is hidden.")
+            text: qsTr("请选择有权使用的本地形象包。应用不附带第三方作品。浅色和深色图片需分别提供作者、HTTPS 来源、版权、修改说明，以及许可链接或本地许可文本。仅支持静态 PNG：单文件不超过 1 MiB，单边不超过 4096 像素，解码后不超过 16 MiB。每幅图保留独立署名；缺失或无效的图片不显示。")
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
         }
@@ -97,50 +98,75 @@ Item {
             Layout.fillWidth: true
             text: root.host.mascotDirectory
             selectByMouse: true
-            placeholderText: qsTr("Absolute local pack directory")
-            Accessible.name: qsTr("Mascot pack directory")
+            placeholderText: qsTr("形象包文件夹的完整路径")
+            Accessible.name: qsTr("形象包目录")
             onEditingFinished: root.host.mascotDirectory = text
         }
-        GX.Button { text: qsTr("Discover disk packs"); onClicked: { root.host.mascotDirectory = packDirectory.text; root.host.reloadMascots() } }
-        GX.Switch { text: qsTr("Show selected mascot"); checked: root.host.mascotEnabled; onToggled: root.host.mascotEnabled = checked }
+        GX.Button { text: qsTr("刷新形象包"); onClicked: { root.host.mascotDirectory = packDirectory.text; root.host.reloadMascots() } }
+        GX.Switch { text: qsTr("显示所选形象"); checked: root.host.mascotEnabled; onToggled: root.host.mascotEnabled = checked }
         GX.ComboBox {
             id: packChoice
             Layout.fillWidth: true
             model: root.packs
             textRole: "name"
             valueRole: "id"
-            contentItem: GX.Label { text: packChoice.displayText; textFormat: Text.PlainText; elide: Text.ElideRight; verticalAlignment: Text.AlignVCenter; leftPadding: GX.Theme.spaceM; rightPadding: packChoice.indicator.width + 8 }
+            contentItem: GX.Label { text: packChoice.displayText; color: packChoice.labelColor; textFormat: Text.PlainText; elide: Text.ElideRight; verticalAlignment: Text.AlignVCenter }
             delegate: GX.ItemDelegate {
+                id: packOption
                 required property var modelData
                 required property int index
                 width: packChoice.width
                 text: modelData.name
                 highlighted: packChoice.highlightedIndex === index
-                contentItem: GX.Label { text: parent.text; textFormat: Text.PlainText; wrapMode: Text.Wrap }
+                contentItem: GX.Label { text: packOption.text; color: packOption.selected ? GX.GxdePalette.highlightedText : GX.GxdePalette.text; textFormat: Text.PlainText; wrapMode: Text.Wrap }
             }
             currentIndex: {
                 for (let i = 0; i < root.packs.length; ++i) if (root.packs[i].id === root.host.selectedMascot) return i
                 return 0
             }
             onActivated: { root.host.selectMascot(currentValue); if (!currentValue) root.host.mascotEnabled = false }
-            Accessible.name: qsTr("Active mascot pack")
+            Accessible.name: qsTr("当前形象包")
         }
         GX.Label { Layout.fillWidth: true; text: root.host.mascotCredit; textFormat: Text.PlainText; wrapMode: Text.Wrap; visible: text.length > 0 }
-        GX.Button { text: qsTr("Read active artwork license"); visible: root.host.mascotLicenseText.length > 0; onClicked: licenseDialog.open() }
+        GX.Button {
+            id: artworkLicenseButton
+            text: qsTr("查看作品许可")
+            visible: root.host.mascotLicenseText.length > 0
+            onClicked: licenseDialog.open()
+        }
         GX.Label { Layout.fillWidth: true; text: root.host.mascotError; textFormat: Text.PlainText; wrapMode: Text.Wrap; visible: text.length > 0 }
         GX.Label { Layout.fillWidth: true; text: root.host.lastError; textFormat: Text.PlainText; wrapMode: Text.Wrap; visible: text.length > 0 }
-        GX.Button { text: qsTr("Dismiss extension error"); visible: root.host.lastError.length > 0; onClicked: root.host.dismissError() }
+        GX.Button { text: qsTr("关闭扩展错误提示"); visible: root.host.lastError.length > 0; onClicked: root.host.dismissError() }
     }
-    GX.Dialog {
+    WorkbenchDialog {
         id: licenseDialog
-        parent: Overlay.overlay
-        title: qsTr("Active artwork license")
-        modal: true
-        width: Math.min(560, parent ? parent.width - 24 : 560)
-        height: Math.min(480, parent ? parent.height - 24 : 480)
-        standardButtons: Dialog.Close
-        contentItem: GX.ScrollView {
-            GX.TextArea { text: root.host.mascotLicenseText; textFormat: TextEdit.PlainText; readOnly: true; wrapMode: TextEdit.Wrap; selectByMouse: true }
+        transientParent: root.Window.window
+        title: qsTr("作品许可")
+        frameWidth: Math.min(560, transientParent ? transientParent.width - 48 : 560)
+        frameHeight: Math.min(480, transientParent ? transientParent.height - 48 : 480)
+        standardButtons: DialogButtonBox.Close
+        onOpened: licenseText.forceActiveFocus(Qt.OtherFocusReason)
+        onClosed: {
+            if (transientParent) transientParent.requestActivate()
+            artworkLicenseButton.forceActiveFocus(Qt.OtherFocusReason)
+        }
+        ScrollView {
+            id: licenseScroll
+            anchors.fill: parent
+            clip: true
+            contentWidth: availableWidth
+            GX.TextArea {
+                id: licenseText
+                width: licenseScroll.availableWidth
+                text: root.host.mascotLicenseText
+                textFormat: TextEdit.PlainText
+                readOnly: true
+                wrapMode: TextEdit.Wrap
+                selectByMouse: true
+                selectByKeyboard: true
+                activeFocusOnTab: true
+                Accessible.name: licenseDialog.title
+            }
         }
     }
 }

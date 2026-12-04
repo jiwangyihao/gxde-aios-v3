@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import Gxde.Native 1.0
-import GxdeKit 1.0 as GX
+import QtQuick.Controls.Gxde 1.0 as GX
 
 GX.TextArea {
     id: root
@@ -27,7 +27,7 @@ GX.TextArea {
         id: renderer
         document: root.textDocument
         source: root.markdown
-        foreground: GX.Theme.ink(root.palette)
-        background: GX.Theme.subtle(root.palette)
+        foreground: GX.GxdePalette.text
+        background: Qt.tint(GX.GxdePalette.window, GX.GxdePalette.itemHover)
     }
 }

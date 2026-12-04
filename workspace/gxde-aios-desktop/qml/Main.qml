@@ -3,7 +3,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Controls.Gxde 1.0 as Native
-import GxdeKit 1.0 as GX
 
 Native.GXMainWindow {
     id: root
@@ -27,7 +26,19 @@ Native.GXMainWindow {
     required property var appHost
     required property var appWindowLifetime
     property TodoWindow todo: null
-    width: 1180; height: 780; minimumWidth: 740; minimumHeight: 520
+    readonly property rect workArea: appPlatform.chatWorkArea
+    width: 1180; height: 780
+    minimumWidth: workArea.width > 0 ? Math.min(740, workArea.width) : 740
+    minimumHeight: workArea.height > 0 ? Math.min(520, workArea.height) : 520
+    function fitWorkbench() {
+        const area = workArea
+        if (area.width <= 0 || area.height <= 0 || visibility === Window.Maximized || visibility === Window.FullScreen) return
+        if (width > area.width) width = area.width
+        if (height > area.height) height = area.height
+        x = Math.max(area.x, Math.min(x, area.x + area.width - width))
+        y = Math.max(area.y, Math.min(y, area.y + area.height - height))
+    }
+    onWorkAreaChanged: if (visible && visibility === Window.Windowed) Qt.callLater(fitWorkbench)
     title: qsTr("GXDE AIOS · 桌面工作台")
     visible: false
     onClosing: close => {
@@ -37,21 +48,24 @@ Native.GXMainWindow {
             root.hide()
         }
     }
-    GX.WindowPalette {
-        target: root
-        night: appearance.effectiveDark
-        followingSystem: appearance.scheme === "system"
-        systemAccent: root.appPlatform.accent
-    }
     titlebar.iconSource: "qrc:/app/icon.svg"
     titlebar.menuVisible: false // The workbench menu also restores focus to its opener.
     windowColor: Native.GxdePalette.window
-    borderColor: Native.GxdeTheme.isDark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(0, 0, 0, 0.11)
+    borderColor: Native.GxdePalette.frameBorder
     translucentBackground: appPlatform.chatBackdropActive
     property size manualPortalSize: panelPreferences.value("manualSize", Qt.size(-1, -1))
     Core.Settings {
         id: panelPreferences
         category: "panel"
+    }
+    Connections {
+        target: appearance
+        function applyScheme() {
+            if (appearance.scheme === "system") Native.GxdeTheme.followSystem = true
+            else Native.GxdeTheme.isDark = appearance.scheme === "dark"
+        }
+        function onSchemeChanged() { applyScheme() }
+        Component.onCompleted: applyScheme()
     }
     Connections {
         target: root.appPanelPreferences
@@ -96,7 +110,9 @@ Native.GXMainWindow {
             return
         }
         if (intent !== "chat") return
+        fitWorkbench()
         if (!visible || visibility === Window.Minimized) showNormal()
+        Qt.callLater(fitWorkbench)
         raise(); requestActivate()
     }
     function restoreFocus(opener) {
@@ -104,11 +120,12 @@ Native.GXMainWindow {
         else chat.focusDesktopMenu()
     }
     function openSettings(section, opener) {
-        if (!settings.visible) settings.opener = opener || root.activeFocusItem
-        settingsTabs.currentIndex = section
-        settings.open()
+        settings.openSection(section, opener || root.activeFocusItem)
     }
-    function confirmUrl(url) {
+    function confirmUrl(url, owner = root) {
+        if (linkConfirm.visible) return
+        linkConfirm.returnFocusItem = owner.activeFocusItem
+        linkConfirm.transientParent = owner
         linkConfirm.targetUrl = String(url)
         linkConfirm.open()
     }
@@ -126,10 +143,12 @@ Native.GXMainWindow {
         case "todo": root.activate("todo"); break
         }
     }
-    GX.Menu {
+    Native.Menu {
         id: desktopMenu
         objectName: "desktopMenu"
         title: qsTr("桌面菜单")
+        // Keep the native controls in the owning window's accessibility tree.
+        popupType: Popup.Item
         focus: true
         width: 248
         property Item opener: null
@@ -155,42 +174,42 @@ Native.GXMainWindow {
             if (pendingRoute) finishRoute()
             else root.restoreFocus(opener)
         }
-        GX.MenuItem { text: qsTr("工作台"); enabled: false; font.bold: true }
-        GX.MenuItem {
+        Native.MenuItem { text: qsTr("工作台"); enabled: false; font.bold: true }
+        Native.MenuItem {
             objectName: "settingsMenuItem"; text: qsTranslate("ChatWorkspace", "设置"); Accessible.name: text
             onTriggered: desktopMenu.activateRoute("settings")
         }
-        GX.MenuItem {
+        Native.MenuItem {
             objectName: "remoteButton"
             text: root.appRemote.online ? qsTr("远控在线") : (root.appRemote.available ? qsTr("远控离线") : qsTr("远控"))
             Accessible.name: text
             onTriggered: desktopMenu.activateRoute("remote")
         }
-        GX.MenuItem {
+        Native.MenuItem {
             objectName: "extensionsButton"; text: qsTr("扩展"); Accessible.name: text
             onTriggered: desktopMenu.activateRoute("extensions")
         }
-        GX.MenuItem {
+        Native.MenuItem {
             objectName: "legacyHistoryButton"; text: qsTr("旧版聊天归档"); Accessible.name: text
             onTriggered: desktopMenu.activateRoute("history")
         }
-        GX.MenuSeparator {}
-        GX.MenuItem { text: qsTr("桌面工具"); enabled: false; font.bold: true }
-        GX.MenuItem {
+        Native.MenuSeparator {}
+        Native.MenuItem { text: qsTr("桌面工具"); enabled: false; font.bold: true }
+        Native.MenuItem {
             objectName: "portalButton"; text: qsTr("传送门"); Accessible.name: text
             onTriggered: desktopMenu.activateRoute("portal")
         }
-        GX.MenuItem {
+        Native.MenuItem {
             objectName: "todoButton"; text: qsTr("待办"); Accessible.name: text
             onTriggered: desktopMenu.activateRoute("todo")
         }
-        GX.MenuSeparator {}
-        GX.MenuItem { text: qsTr("外观与帮助"); enabled: false; font.bold: true }
-        GX.MenuItem {
+        Native.MenuSeparator {}
+        Native.MenuItem { text: qsTr("外观与帮助"); enabled: false; font.bold: true }
+        Native.MenuItem {
             objectName: "chatAppearanceButton"; text: qsTr("外观"); Accessible.name: text
             onTriggered: desktopMenu.activateRoute("appearance")
         }
-        GX.MenuItem {
+        Native.MenuItem {
             objectName: "aboutButton"; text: qsTr("关于"); Accessible.name: text
             onTriggered: desktopMenu.activateRoute("about")
         }
@@ -208,7 +227,7 @@ Native.GXMainWindow {
             onPortalRequested: root.activate("portal")
             onTodoRequested: root.activate("todo")
         }
-        GX.Pane {
+        Native.Pane {
             visible: !!root.appExtensions.mascotSource && root.width >= 1080
             Layout.preferredWidth: 202; Layout.alignment: Qt.AlignBottom
             MascotHost { host: root.appExtensions; width: parent.width }
@@ -216,8 +235,9 @@ Native.GXMainWindow {
     }
     AboutDialog {
         id: aboutDialog; about: root.appAbout
+        transientParent: root
         property Item routeOpener: null
-        onOpenExternalRequested: address => root.confirmUrl(address)
+        onOpenExternalRequested: address => root.confirmUrl(address, aboutDialog)
         onClosed: { root.restoreFocus(routeOpener); routeOpener = null }
     }
     ChatAppearanceDialog {
@@ -225,204 +245,22 @@ Native.GXMainWindow {
         property Item routeOpener: null
         onClosed: { root.restoreFocus(routeOpener); routeOpener = null }
     }
-    GX.Dialog {
-        id: settings; objectName: "settingsDialog"; modal: true; parent: Overlay.overlay
-        focus: true
-        property Item opener: null
-        padding: width < 720 ? 12 : 16
-        onOpened: {
-            root.appKeepalivePreferences.refresh()
-            settingsTabs.currentItem.forceActiveFocus(Qt.PopupFocusReason)
-        }
-        anchors.centerIn: parent
-        // Grow only as far as needed for the localized tab strip, never beyond the workbench.
-        width: Math.min(root.width - 32, Math.max(720, settingsTabs.naturalTabSpan
-                        + settingsTabs.leftPadding + settingsTabs.rightPadding + 2 * GX.Theme.spaceXL))
-        height: Math.min(650, root.height - 48)
-        title: qsTr("工作台设置"); standardButtons: Dialog.Close
-        contentItem: ColumnLayout {
-            spacing: 12
-            GX.TabBar {
-                id: settingsTabs; objectName: "settingsTabs"; Layout.fillWidth: true
-                Layout.minimumWidth: 0
-                function movePage(delta) {
-                    setCurrentIndex((currentIndex + delta + count) % count)
-                    currentItem.forceActiveFocus(Qt.TabFocusReason)
-                }
-                component SettingsTab: GX.TabButton {
-                    id: tab
-                    TextMetrics { id: unwrapped; text: tab.text; font: tab.font }
-                    implicitWidth: Math.ceil(unwrapped.advanceWidth) + leftPadding + rightPadding
-                    width: Math.min(settingsTabs.availableWidth, Math.ceil(implicitWidth) + settingsTabs.extraPerTab)
-                    contentItem: GX.Label {
-                        text: tab.text; font: tab.font; color: tab.icon.color
-                        textFormat: Text.PlainText; wrapMode: Text.Wrap
-                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                        Accessible.ignored: true
-                    }
-                    // One stop for the tab list; Tab continues into the selected page.
-                    focusPolicy: checked ? Qt.StrongFocus : Qt.ClickFocus
-                    Accessible.name: text
-                    Accessible.selected: checked
-                    Keys.onLeftPressed: TabBar.tabBar.movePage(mirrored ? 1 : -1)
-                    Keys.onRightPressed: TabBar.tabBar.movePage(mirrored ? -1 : 1)
-                }
-                SettingsTab { objectName: "engineSettingsTab"; text: qsTr("引擎连接") }
-                SettingsTab { objectName: "remoteSettingsTab"; text: qsTr("远程设备") }
-                SettingsTab { objectName: "extensionsSettingsTab"; text: qsTr("社区扩展") }
-                SettingsTab { objectName: "modelSettingsTab"; text: qsTr("模型请求") }
-                SettingsTab { objectName: "dataSettingsTab"; text: qsTr("数据目录") }
-                SettingsTab { objectName: "proxySettingsTab"; text: qsTr("连接代理") }
-            }
-            StackLayout {
-                currentIndex: settingsTabs.currentIndex; Layout.fillWidth: true; Layout.fillHeight: true
-                GX.ScrollView {
-                    id: loginPage; clip: true; contentWidth: availableWidth
-                    ColumnLayout {
-                        width: loginPage.availableWidth; spacing: 8
-                        GX.Label { Layout.fillWidth: true; text: qsTr("连接到 DSH"); font.pixelSize: 20; font.bold: true; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading }
-                        GX.Label {
-                            text: qsTr("启动 dsh web 后，在这里粘贴它输出的完整启动链接。凭据只保存在内存中。")
-                            wrapMode: Text.WordWrap; Layout.fillWidth: true
-                        }
-                        GX.TextField {
-                            id: launchUrl; objectName: "launchUrl"; Layout.fillWidth: true
-                            placeholderText: "http://127.0.0.1:3080/?token=…"; echoMode: TextInput.Password
-                            Accessible.name: qsTr("DSH 启动链接"); selectByMouse: true
-                            onAccepted: if (loginButton.enabled) loginButton.clicked()
-                        }
-                        RowLayout {
-                            GX.PrimaryButton {
-                                id: loginButton; objectName: "loginButton"; text: qsTr("连接"); Accessible.name: text
-                                enabled: launchUrl.text.trim().length > 0 && !root.appTransport.authenticating
-                                onClicked: { root.appTransport.login(launchUrl.text.trim()); launchUrl.clear() }
-                            }
-                            GX.Button { objectName: "disconnectEngine"; text: qsTr("断开"); enabled: root.appTransport.authenticated || root.appTransport.authenticating; onClicked: root.appTransport.logout() }
-                            GX.BusyIndicator { running: root.appTransport.authenticating; visible: running; implicitHeight: 24; implicitWidth: 24 }
-                        }
-                        GX.Label { text: root.appTransport.statusText; wrapMode: Text.WrapAnywhere; textFormat: Text.PlainText; Layout.fillWidth: true }
-                        GX.Label { text: root.appTransport.origin.toString(); textFormat: Text.PlainText; Layout.fillWidth: true; elide: Text.ElideMiddle }
-                        GX.Label { Layout.topMargin: 8; Layout.fillWidth: true; text: qsTr("桌面管理的本机引擎"); font.bold: true; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading }
-                        GX.Label {
-                            Layout.fillWidth: true; wrapMode: Text.WordWrap; textFormat: Text.PlainText
-                            text: root.appOwnedEngine.statusText
-                        }
-                        GX.CheckBox {
-                            objectName: "browserUseEnabled"
-                            Layout.fillWidth: true
-                            text: qsTr("本次启用隔离浏览器工具")
-                            checked: root.appOwnedEngine.browserUseEnabled
-                            enabled: root.appOwnedEngine.browserUseSupported && root.appOwnedEngine.canStart
-                            onToggled: root.appOwnedEngine.browserUseEnabled = checked
-                            Accessible.description: qsTr("仅在启动前选择；启动后不能更改，主动重启沿用本次选择。浏览器操作没有逐次授权询问。")
-                        }
-                        GX.Label {
-                            Layout.fillWidth: true; wrapMode: Text.WordWrap; textFormat: Text.PlainText
-                            text: root.appOwnedEngine.browserUseSupported
-                                ? qsTr("默认关闭，仅在启动前选择；运行期间不可更改，重启沿用本次选择。启用后浏览器操作没有逐次授权询问；此选项不是每次操作的批准。缺少随安装提供的隔离浏览器时会拒绝启动，不会使用个人浏览器。")
-                                : qsTr("此开发构建不提供受管隔离浏览器选择；不会向开发用 Node/CLI 添加浏览器参数。浏览器操作没有逐次授权询问。")
-                        }
-                        RowLayout {
-                            GX.Button { objectName: "ownedEngineStart"; text: qsTr("启动本机引擎"); enabled: root.appOwnedEngine.canStart; onClicked: root.appOwnedEngine.start() }
-                            GX.Button { objectName: "ownedEngineRestart"; text: qsTr("重启本机引擎"); enabled: root.appOwnedEngine.canRestart; onClicked: root.appOwnedEngine.restart() }
-                            GX.Button { objectName: "ownedEngineStop"; text: qsTr("停止本机引擎"); enabled: root.appOwnedEngine.canStop; onClicked: root.appOwnedEngine.stop() }
-                        }
-                        GX.Label {
-                            Layout.fillWidth: true; wrapMode: Text.WordWrap
-                            text: qsTr("粘贴链接只建立连接，不授予进程控制权。重启会中断运行中的工作，不会撤销已完成的工具操作或重发提示。")
-                        }
-                        GX.MenuSeparator { Layout.fillWidth: true }
-                        GX.Label { Layout.fillWidth: true; text: qsTr("桌面集成"); font.bold: true; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading }
-                        GX.Label {
-                            Layout.fillWidth: true; wrapMode: Text.WordWrap; textFormat: Text.PlainText
-                            text: root.appApprovalNotices.statusText
-                        }
-                        GX.CheckBox {
-                            objectName: "portalHideOnFullscreen"
-                            text: qsTr("全屏时隐藏传送门"); Accessible.name: text
-                            Accessible.description: qsTr("退出全屏后，仅在面板已固定或暂存区有内容时恢复。")
-                            checked: root.appPanelPreferences.hideOnFullscreen
-                            onToggled: root.appPanelPreferences.hideOnFullscreen = checked
-                        }
-                        PortalAutoPopupSwitch {
-                            objectName: "chatPortalAutoPopup"
-                            gate: portal.autoPopup
-                            onSaveFailed: root.notify(qsTr("自动弹出偏好未能保存。"))
-                        }
-                        GX.CheckBox {
-                            objectName: "desktopKeepalive"
-                            visible: Qt.platform.os === "linux"
-                            text: qsTr("登录后保持桌面工作台运行"); Accessible.name: text
-                            Accessible.description: qsTr("仅管理当前用户的桌面工作台，不启动或停止 DSH。")
-                            checked: root.appKeepalivePreferences.enabled
-                            nextCheckState: function() {
-                                const prefs = root.appKeepalivePreferences
-                                if (!prefs.setEnabled(!checked)) root.notify(prefs.error)
-                                return prefs.enabled ? Qt.Checked : Qt.Unchecked
-                            }
-                        }
-                        GX.Label {
-                            Layout.fillWidth: true; wrapMode: Text.WordWrap; textFormat: Text.PlainText
-                            visible: Qt.platform.os === "linux" && !root.appKeepalivePreferences.available
-                            text: root.appKeepalivePreferences.unavailableReason
-                        }
-                        GX.Button {
-                            objectName: "chooseLegacyPreferences"
-                            text: qsTr("选择旧 config.ini"); Accessible.name: text
-                            Accessible.description: qsTr("预览旧版桌面偏好；仅在逐项选择并确认后写入。")
-                            enabled: !root.appPreferenceMigration.choosing
-                            onClicked: root.appPreferenceMigration.choose(root)
-                        }
-                        GX.Label { text: root.appPlatform.status; textFormat: Text.PlainText; wrapMode: Text.WordWrap; Layout.fillWidth: true }
-                        GX.Label {
-                            id: trayStatus
-                            Layout.fillWidth: true; wrapMode: Text.Wrap
-                            property bool available: false
-                            text: available ? qsTr("系统托盘可用") : qsTr("无系统托盘，可用命令行唤醒工作台、传送门和待办窗")
-                            Timer {
-                                running: root.visible && settings.visible && loginPage.visible
-                                interval: 1000; repeat: true; triggeredOnStart: true
-                                onTriggered: trayStatus.available = root.appHost.trayAvailable()
-                            }
-                        }
-                    }
-                }
-                RemotePanel { remote: root.appRemote }
-                GX.ScrollView {
-                    id: extensionsPage; contentWidth: availableWidth; clip: true
-                    ColumnLayout {
-                        width: extensionsPage.availableWidth
-                        KitSettings { Layout.fillWidth: true; host: root.appExtensions }
-                        ExtensionSlot { Layout.fillWidth: true; host: root.appExtensions; slotName: "settings"; sessionId: root.appEngine.selectedSessionId }
-                    }
-                }
-                ModelRequestSettingsPage {
-                    controller: root.appModelRequestSettings
-                    editing: settings.visible && settingsTabs.currentIndex === 3
-                }
-                DataDirectoryPage { store: root.appDesk; ownerWindow: root }
-                ConnectionProxyPage {
-                    id: proxyPage
-                    controller: root.appConnectionProxy
-                    editing: settings.visible && settingsTabs.currentIndex === StackLayout.index
-                }
-            }
-        }
-        onClosed: {
-            launchUrl.clear()
-            root.restoreFocus(opener)
-            opener = null
-        }
+    WorkbenchSettings {
+        id: settings
+        shell: root
+        portalGate: portal.autoPopup
     }
     LegacyHistoryDialog {
         id: legacyHistory; objectName: "legacyHistoryDialog"; archive: root.appHistory; ownerWindow: root
         property Item routeOpener: null
         onClosed: { root.restoreFocus(routeOpener); routeOpener = null }
     }
-    PreferenceMigrationDialog { migration: root.appPreferenceMigration }
-    KitPanel { host: root.appExtensions; selectedSessionId: root.appEngine.selectedSessionId }
+    PreferenceMigrationDialog { migration: root.appPreferenceMigration; transientParent: settings }
+    KitPanel { host: root.appExtensions; selectedSessionId: root.appEngine.selectedSessionId; transientParent: settings.visible ? settings : root }
     DraftDestinationDialog {
         id: destinationChooser; objectName: "draftDestinationDialog"; engine: root.appEngine
+        transientParent: root
+        availableArea: root.workArea
         onTransferRequested: (session, text, items) => {
             if (!chat.composeFor(session, text, items))
                 root.notify(qsTr("目标会话已变化，未加入其他草稿；原件仍在暂存区。"))
@@ -447,6 +285,8 @@ Native.GXMainWindow {
             root.manualPortalSize = logicalSize
         }
         onAskRequested: (text, attachments) => {
+            // Capture the Portal's screen before hiding it. QScreen and Window both use global logical coordinates.
+            if (portal.screen && root.screen !== portal.screen) root.screen = portal.screen
             portal.hidePanel()
             root.activate("chat")
             if (root.appEngine.connected || root.appEngine.selectedSession) destinationChooser.choose(text, attachments)
@@ -464,17 +304,35 @@ Native.GXMainWindow {
             windowLifetime: root.appWindowLifetime
         }
     }
-    GX.Dialog {
-        id: linkConfirm; modal: true; parent: Overlay.overlay; anchors.centerIn: parent
-        property string targetUrl; width: Math.min(520, root.width - 24)
-        title: qsTr("在系统浏览器中打开？"); standardButtons: Dialog.Open | Dialog.Cancel
-        contentItem: GX.Label { text: linkConfirm.targetUrl; textFormat: Text.PlainText; wrapMode: Text.WrapAnywhere }
-        onAccepted: if (!root.appPlatform.openExternal(targetUrl)) root.notify(qsTr("无法打开此地址；只允许 HTTP 或 HTTPS"))
-        onClosed: targetUrl = ""
+    Native.GXDialog {
+        id: linkConfirm
+        transientParent: root
+        property string targetUrl
+        property Item returnFocusItem: null
+        title: qsTr("在系统浏览器中打开？")
+        standardButtons: DialogButtonBox.Open | DialogButtonBox.Cancel
+        frameWidth: Math.max(280, Math.min(520, transientParent.width - 48))
+        Native.Label { width: parent.width; text: linkConfirm.targetUrl; textFormat: Text.PlainText; wrapMode: Text.WrapAnywhere }
+        onAccepted: {
+            returnFocusItem = null // Do not reclaim focus from a browser opened by the user.
+            if (!root.appPlatform.openExternal(targetUrl)) root.notify(qsTr("无法打开此地址；只允许 HTTP 或 HTTPS"))
+        }
+        onClosed: {
+            const opener = returnFocusItem
+            const owner = transientParent
+            returnFocusItem = null
+            targetUrl = ""
+            Qt.callLater(() => {
+                if (linkConfirm.visible || !owner || !owner.visible || !opener || !opener.visible
+                        || !opener.enabled || opener.Window.window !== owner) return
+                owner.requestActivate()
+                opener.forceActiveFocus(Qt.BacktabFocusReason)
+            })
+        }
     }
-    GX.Popup {
+    Native.Popup {
         id: toast; property string message; parent: Overlay.overlay; x: (parent.width - width) / 2; y: parent.height - height - 22
-        width: Math.min(560, root.width - 24); contentItem: GX.Label { text: toast.message; textFormat: Text.PlainText; wrapMode: Text.WordWrap }
+        width: Math.min(560, root.width - 24); contentItem: Native.Label { text: toast.message; textFormat: Text.PlainText; wrapMode: Text.WordWrap }
         Timer { id: toastExpiry; interval: 4500; onTriggered: toast.close() }
     }
     Binding { target: root.appExtensions; property: "darkTheme"; value: appearance.effectiveDark }
