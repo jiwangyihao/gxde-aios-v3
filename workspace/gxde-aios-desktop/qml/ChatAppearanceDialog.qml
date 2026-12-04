@@ -71,7 +71,10 @@ GX.Dialog {
         GX.MenuSeparator { Layout.fillWidth: true }
         GX.Label {
             objectName: "chatDecorationStatus"; Layout.fillWidth: true
-            text: dialog.platform.chatDecorationStatus; visible: text.length > 0
+            text: dialog.platform.chatDecorationStatus.length && dialog.scheme !== "system"
+                  ? qsTr("%1 — %2").arg(dialog.effectiveDark ? qsTr("聊天内容：深色") : qsTr("聊天内容：浅色")).arg(dialog.platform.chatDecorationStatus)
+                  : dialog.platform.chatDecorationStatus
+            visible: text.length > 0
             textFormat: Text.PlainText; wrapMode: Text.Wrap
         }
         GX.CheckBox {

@@ -1,6 +1,7 @@
 #include "window_common.h"
 
 #if defined(Q_OS_LINUX) && defined(QT_FEATURE_xcb) && QT_FEATURE_xcb == 1
+#include "linux/breeze_scheme.h"
 #include <QPlatformSurfaceEvent>
 #include <QtEndian>
 #include <QtGui/qguiapplication_platform.h>
@@ -102,11 +103,14 @@ class WindowOverride final : public QObject {
 public:
     explicit WindowOverride(QWindow &window) : QObject(&window) { window.installEventFilter(this); }
     std::optional<Saved> saved;
+    std::optional<detail::BreezeOverride> breeze;
     bool eventFilter(QObject *, QEvent *event) override
     {
         if (event->type() == QEvent::PlatformSurface && static_cast<QPlatformSurfaceEvent *>(event)->surfaceEventType()
-                == QPlatformSurfaceEvent::SurfaceAboutToBeDestroyed)
+                == QPlatformSurfaceEvent::SurfaceAboutToBeDestroyed) {
             saved.reset(); // Even a subsequently reused XID is a different surface.
+            breeze.reset();
+        }
         return false;
     }
 };
@@ -140,22 +144,11 @@ Status checkDecorator(xcb_connection_t *c, xcb_window_t id)
     return {Code::Unsupported, QStringLiteral("The X11 decorator does not advertise the GXDE per-window theme protocol")};
 }
 
-Status requestX11(QWindow &window, DecorationScheme scheme)
+Status applyChameleon(QWindow &window, WindowOverride *state, xcb_connection_t *c, xcb_window_t id, DecorationScheme scheme)
 {
-    WindowOverride *state = nullptr;
-    for (auto *child : window.children()) {
-        if ((state = dynamic_cast<WindowOverride *>(child))) break;
-    }
     const bool withdraw = scheme == DecorationScheme::FollowSystem;
     Saved *saved = state && state->saved ? &*state->saved : nullptr;
-    if (withdraw && !saved) return {}; // Never remove another caller's initial window settings.
-    auto *native = qGuiApp->nativeInterface<QNativeInterface::QX11Application>();
-    auto *c = native ? native->connection() : nullptr;
-    if (!c || xcb_connection_has_error(c)) return xFailure();
-    const auto id = xcb_window_t(window.winId()); // caller already has a surface
-    if (!withdraw) {
-        if (const auto s = checkDecorator(c, id); !s) return s;
-    }
+    if (withdraw && !saved) return {};
     xcb_atom_t key = XCB_ATOM_NONE;
     if (auto s = atom(c, setting, false, key); !s) return s;
     const auto current = reply(xcb_get_property_reply(c, xcb_get_property(c, false, id, key,
@@ -202,6 +195,49 @@ Status requestX11(QWindow &window, DecorationScheme scheme)
         state->saved->serial = serial;
     }
     return {Code::Ok, QStringLiteral("Window decoration hint submitted; rendering is not confirmed")};
+}
+
+Status requestX11(QWindow &window, DecorationScheme scheme)
+{
+    WindowOverride *state = nullptr;
+    for (auto *child : window.children()) {
+        if ((state = dynamic_cast<WindowOverride *>(child))) break;
+    }
+    const bool withdraw = scheme == DecorationScheme::FollowSystem;
+    if (withdraw && (!state || (!state->saved && !state->breeze))) return {};
+    auto *native = qGuiApp->nativeInterface<QNativeInterface::QX11Application>();
+    auto *c = native ? native->connection() : nullptr;
+    if (!c || xcb_connection_has_error(c)) return xFailure();
+    const auto id = xcb_window_t(window.winId()); // caller already has a surface
+    if (withdraw) {
+        if (state->breeze) return detail::updateBreezeHint(c, id, {}, state->breeze);
+        return applyChameleon(window, state, c, id, scheme);
+    }
+    const Status chameleon = checkDecorator(c, id);
+    if (chameleon) {
+        if (state && state->breeze) {
+            if (const auto s = detail::updateBreezeHint(c, id, {}, state->breeze); !s) return s;
+        }
+        return applyChameleon(window, state, c, id, scheme);
+    }
+    if (chameleon.code != Code::Unsupported) return chameleon;
+    if (state && state->saved) {
+        if (const auto s = applyChameleon(window, state, c, id, DecorationScheme::FollowSystem); !s) return s;
+    }
+    const QByteArray path = detail::breezeSchemePath(c, id, scheme);
+    if (path.isEmpty()) {
+        if (state && state->breeze) {
+            if (const auto s = detail::updateBreezeHint(c, id, {}, state->breeze); !s) return s;
+        }
+        return {Code::Unsupported, QStringLiteral("No verified per-window decoration scheme on this X11 screen")};
+    }
+    std::optional<detail::BreezeOverride> first;
+    const Status result = detail::updateBreezeHint(c, id, path, state ? state->breeze : first);
+    if (first) {
+        state = new WindowOverride(window);
+        state->breeze = std::move(first);
+    }
+    return result;
 }
 } // namespace
 #endif
