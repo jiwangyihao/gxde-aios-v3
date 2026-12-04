@@ -1,0 +1,235 @@
+#!/usr/bin/env python3
+"""Build a local Debian package from the existing CMake Desktop component.
+
+No package is installed into the host. No Qt/DSH runtime is downloaded or invented.
+Use a new output directory and a private build directory outside the source checkout.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+sys.dont_write_bytecode = True
+from dependencies import analyze
+from verify import APP, MIN_QT, digest, inspect_payload, verify_package
+
+SOURCE = Path(__file__).resolve().parents[2]
+DEFAULT_MAINTAINER = 'Local Build <local-build@example.invalid>'
+
+
+def one_line(value, label):
+    if not value or any(ch in value for ch in ('\n', '\r', '\0')):
+        raise ValueError(label + ' must be a nonempty single line')
+    return value
+
+
+def validate_identity(version, maintainer):
+    one_line(version, 'version')
+    one_line(maintainer, 'maintainer')
+    if not re.fullmatch(r'[^<>]+ <[^<>\s@]+@[^<>\s@]+>', maintainer):
+        raise ValueError('maintainer must be an explicitly authorized Name <email>, or the local-build default')
+    subprocess.run(['dpkg', '--validate-version', version], check=True)
+
+
+def cache_values(path):
+    values = {}
+    for line in path.read_text(encoding='utf-8').splitlines():
+        if line.startswith(('#', '//')) or '=' not in line:
+            continue
+        key, value = line.split('=', 1)
+        values[key.split(':', 1)[0]] = value
+    return values
+
+
+def validate_cache(build):
+    cache = cache_values(build / 'CMakeCache.txt')
+    if Path(cache.get('CMAKE_HOME_DIRECTORY', '')).resolve() != SOURCE:
+        raise ValueError('build directory belongs to another source tree')
+    for key, value in {'CMAKE_BUILD_TYPE': 'Release', 'CMAKE_INSTALL_PREFIX': '/usr',
+                       'CMAKE_INSTALL_BINDIR': 'bin', 'CMAKE_INSTALL_DATADIR': 'share',
+                       'CMAKE_INSTALL_LIBEXECDIR': 'libexec'}.items():
+        if cache.get(key) != value:
+            raise ValueError('Debian Desktop staging requires ' + key + '=' + value)
+    return cache
+
+
+def environment(work):
+    env = {'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8', 'LC_ALL': 'C.UTF-8',
+           'CMAKE_BUILD_PARALLEL_LEVEL': '2', 'CMAKE_AUTOGEN_PARALLEL': '2',
+           'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': '/dev/null', 'GIT_TERMINAL_PROMPT': '0',
+           'PYTHONDONTWRITEBYTECODE': '1', 'OTEL_SDK_DISABLED': 'true', 'CI': 'true'}
+    for key in ('HOME', 'TMPDIR', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME',
+                'XDG_CACHE_HOME', 'XDG_RUNTIME_DIR', 'CCACHE_DIR'):
+        folder = work / key.lower(); folder.mkdir(mode=0o700)
+        env[key] = str(folder)
+    env['M9_TEST_HOME'] = env['HOME']
+    epoch = os.environ.get('SOURCE_DATE_EPOCH')
+    if epoch is not None and not epoch.isdecimal():
+        raise ValueError('SOURCE_DATE_EPOCH must be an integer timestamp')
+    env['SOURCE_DATE_EPOCH'] = epoch or str(int(time.time()))
+    return env
+
+
+def write_documentation(stage, dependencies):
+    doc = stage / 'usr/share/doc' / APP
+    doc.mkdir(parents=True, exist_ok=True)
+    for path in (stage / 'usr/share/doc', doc):
+        path.chmod(0o755)
+    target = dependencies['target']
+    text = ('GXDE AIOS desktop — local Debian build\n\n'
+            'This is a local verification artifact, not an official GXDE or distribution release.\n'
+            'Build environment: ' + target['id'] + ' ' + target['version_id'] + '.\n'
+            'Qt runtime minimum: ' + MIN_QT + '; the binary control Depends field is authoritative.\n'
+            'Older stock Qt does not satisfy this package. Availability in other releases or repositories is not implied.\n'
+            'Only the existing CMake Desktop component is packaged: Chat, Portal and Todo entries/icons.\n'
+            'No host installer, runtime downloader, autostart action or maintainer script is added.\n'
+            'DSH must be connected/configured through its existing supported entry; an explicitly prepared\n'
+            'CMake managed payload is reused only if the supplied build already configured one.\n'
+            'DesktopK9 is a separate component and is not included here.\n'
+            'Extraction and private-window startup are not proof of a clean native package-install transaction.\n')
+    (doc / 'README.Debian').write_text(text, encoding='utf-8')
+    (doc / 'copyright').write_text(
+        'Local build provenance notice; not a new license grant.\n'
+        'Source: https://github.com/jiwangyihao/gxde-aios-v3\n'
+        'Copyright and licensing remain those stated in the source and third-party notices.\n'
+        'Redistribution and distribution-maintainer approval are not established by this local package.\n'
+        'Shared system libraries are not copied; their licenses are supplied by their respective packages.\n', encoding='utf-8')
+    for path in doc.iterdir():
+        path.chmod(0o644)
+
+
+def write_control(stage, version, maintainer, dependencies):
+    control = stage / 'DEBIAN'; control.mkdir(mode=0o755); control.chmod(0o755)
+    target = dependencies['target']
+    depends = one_line(dependencies['depends'], 'Depends')
+    architecture = one_line(dependencies['architecture'], 'Architecture')
+    target_name = one_line(target['id'] + ':' + target['version_id'], 'target system')
+    size = sum(path.stat().st_size for path in stage.rglob('*')
+               if path.is_file() and not path.is_symlink() and not path.is_relative_to(control))
+    fields = [('Package', APP), ('Version', version), ('Section', 'utils'), ('Priority', 'optional'),
+              ('Architecture', architecture), ('Maintainer', maintainer), ('Depends', depends),
+              ('Installed-Size', str((size + 1023) // 1024)),
+              ('Homepage', 'https://github.com/jiwangyihao/gxde-aios-v3'),
+              ('X-GXDE-Target-System', target_name), ('X-GXDE-Minimum-Qt', MIN_QT),
+              ('Description', 'GXDE AIOS native desktop with Chat, Portal and Todo entries\n'
+               ' Local build using system Qt libraries and QML modules.\n'
+               ' Not an official distribution package or a bundled DSH installer.')]
+    (control / 'control').write_text(''.join(key + ': ' + value + '\n' for key, value in fields), encoding='utf-8')
+    sums = []
+    for path in sorted(stage.rglob('*')):
+        if path.is_file() and not path.is_symlink() and not path.is_relative_to(control):
+            sums.append(digest(path, 'md5') + '  ' + path.relative_to(stage).as_posix())
+    (control / 'md5sums').write_text('\n'.join(sums) + '\n', encoding='utf-8')
+    for path in control.iterdir():
+        path.chmod(0o644)
+
+
+def build_package(args):
+    if sys.platform != 'linux':
+        raise ValueError('Linux and the target Debian-family system package database are required')
+    validate_identity(args.version, args.maintainer)
+    output = args.output.parent.resolve(strict=True) / args.output.name
+    build = args.build_dir.resolve()
+    if output.is_relative_to(SOURCE) or build.is_relative_to(SOURCE) or output == build:
+        raise ValueError('use private output/build directories outside the source checkout')
+    if output.exists() or output.is_symlink():
+        raise ValueError('output directory must be new; nothing was replaced')
+    if build.exists() and (not build.is_dir() or not (build / 'CMakeCache.txt').is_file()):
+        raise ValueError('existing build directory must be a configured CMake tree')
+    output.mkdir(mode=0o700)
+    checks = output / 'checks'; checks.mkdir(mode=0o700)
+    report = {'schema': 'gxde.linux.deb-build.v1', 'status': 'failed', 'source': str(SOURCE),
+              'build': str(build), 'version': args.version, 'maintainer': args.maintainer,
+              'officialDistribution': False, 'installationPerformed': False,
+              'applicationStarted': False, 'uploaded': False, 'commands': []}
+    try:
+        with tempfile.TemporaryDirectory(prefix='.stage-', dir=output) as temporary:
+            work = Path(temporary); env = environment(work)
+            def command(name, argv, extra=None):
+                argv = list(map(str, argv))
+                (checks / (name + '.command.json')).write_text(json.dumps(argv, ensure_ascii=False, indent=2) + '\n')
+                with (checks / (name + '.log')).open('wb') as stream:
+                    result = subprocess.run(argv, cwd=work, env={**env, **(extra or {})}, stdout=stream, stderr=subprocess.STDOUT)
+                (checks / (name + '.exit')).write_text(str(result.returncode) + '\n')
+                report['commands'].append({'name': name, 'argv': argv, 'exitCode': result.returncode,
+                                           'log': 'checks/' + name + '.log'})
+                if result.returncode:
+                    raise ValueError(name + ' failed; inspect ' + str(checks / (name + '.log')))
+            if not (build / 'CMakeCache.txt').exists():
+                command('configure', ['cmake', '-S', SOURCE, '-B', build, '-G', 'Ninja',
+                        '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_INSTALL_PREFIX=/usr',
+                        '-DCMAKE_INSTALL_BINDIR=bin', '-DCMAKE_INSTALL_DATADIR=share',
+                        '-DCMAKE_INSTALL_LIBEXECDIR=libexec', '-DBUILD_TESTING=OFF',
+                        '-DGXDE_BUILD_COMPUTER_USE=OFF', '-DCMAKE_AUTOGEN_PARALLEL=2'])
+            cache = validate_cache(build)
+            report['managedRuntimeConfigured'] = bool(cache.get('GXDE_DSH_RUNTIME_DIR'))
+            command('build', ['cmake', '--build', build, '--config', 'Release', '--target', APP, '--parallel', '2'])
+            stage = work / 'payload'; stage.mkdir(mode=0o755); stage.chmod(0o755)
+            command('install-desktop', ['cmake', '--install', build, '--prefix', '/usr', '--config', 'Release',
+                    '--component', 'Desktop'], {'DESTDIR': str(stage)})
+            staged = inspect_payload(stage)
+            audit = output / 'dependency-audit'; audit.mkdir(mode=0o700)
+            dependencies = analyze(stage, SOURCE / 'qml', audit)
+            if dependencies['architecture'] != staged['architecture']:
+                raise ValueError('system package architecture does not match the staged application')
+            target = dependencies['target']['id'] + ':' + dependencies['target']['version_id']
+            if args.expect_system and args.expect_system != target:
+                raise ValueError('native build system is ' + target + ', not requested ' + args.expect_system)
+            report['dependencies'] = dependencies
+            write_documentation(stage, dependencies)
+            write_control(stage, args.version, args.maintainer, dependencies)
+            name = APP + '_' + args.version + '_' + dependencies['architecture'] + '.deb'
+            candidate = work / name
+            command('dpkg-deb', ['dpkg-deb', '--root-owner-group', '--uniform-compression', '-Zxz',
+                                 '--build', stage, candidate])
+            verified = verify_package(candidate, work / 'extracted check')
+            if verified['payload']['elf']['sha256'] != staged['elf']['sha256']:
+                raise ValueError('packaged executable differs from CMake Desktop staging')
+            if verified['payload']['desktopEntries'] != staged['desktopEntries']:
+                raise ValueError('packaged desktop entries/icons differ from Desktop staging')
+            destination = output / name
+            candidate.rename(destination)
+            report['package'] = {**verified['package'], 'path': str(destination)}
+            report['payload'] = verified['payload']
+            report['verification'] = {'archiveMembers': verified['archiveMembers'],
+                                      'temporaryExtractionMatchedStage': True,
+                                      'installationPerformed': False, 'applicationStarted': False}
+            report['status'] = 'passed'
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+        report['error'] = str(error)
+        raise
+    finally:
+        (output / 'package-report.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
+    return report
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--build-dir', required=True, type=Path, help='new or matching private Release build directory')
+    parser.add_argument('--output', required=True, type=Path, help='new directory for the deb and retained checks')
+    parser.add_argument('--version', required=True, help='Debian version; use an explicitly local suffix for evaluation builds')
+    parser.add_argument('--maintainer', default=DEFAULT_MAINTAINER, help='authorized identity; default is explicitly nonofficial')
+    parser.add_argument('--expect-system', help='optional native-system assertion such as ubuntu:26.04; not a cross-build label')
+    args = parser.parse_args()
+    try:
+        report = build_package(args)
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+        print('Linux Debian packaging: ' + str(error), file=sys.stderr)
+        return 1
+    print(json.dumps({'status': 'passed', 'package': report['package'],
+                      'report': str(args.output / 'package-report.json'), 'installationPerformed': False}, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == '__main__':
+    os.umask(0o077)
+    sys.exit(main())
