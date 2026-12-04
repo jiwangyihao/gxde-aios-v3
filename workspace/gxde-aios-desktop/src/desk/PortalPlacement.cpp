@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QEvent>
 #include <QGuiApplication>
+#include <QResizeEvent>
 #include <QScreen>
 #include <QVariantMap>
 #include <algorithm>
@@ -89,6 +90,11 @@ void PortalPlacement::beginManual(QWindow *window, bool fitToContent)
     if (m_window == window) return; // Raising an already-manual window is not a restore.
     endManual();
     if (!window) return;
+    // An unmapped Wayland surface need not receive leave for its old output.
+    // Start a fresh native lifetime on reopen, not during a mapped screen change.
+    if (!window->isVisible() && window->handle()
+        && QGuiApplication::platformName().startsWith(QLatin1String("wayland")))
+        window->destroy();
     m_window = window;
     m_size = window->size();
     m_contentFitSize = fitToContent ? m_size : QSize{};
@@ -263,6 +269,15 @@ bool PortalPlacement::eventFilter(QObject *, QEvent *event)
         break;
     case QEvent::Move:
     case QEvent::Resize:
+        if (event->type() == QEvent::Resize && event->spontaneous() && !m_requested.isValid() && normal()) {
+            const auto *resize = static_cast<QResizeEvent *>(event);
+            if (resize->oldSize().isValid() && resize->size() != m_contentFitSize) {
+                // A queued fit must honor a newer native resize, even before
+                // the preference debounce runs. Our own fits are acknowledged below.
+                m_size = resize->size();
+                m_contentFitSize = {};
+            }
+        }
         if (event->spontaneous() && m_requested.isValid() && m_window
             && m_requested.size() == m_window->size()
             && (!m_requestedPosition || m_requested == m_window->geometry()))
