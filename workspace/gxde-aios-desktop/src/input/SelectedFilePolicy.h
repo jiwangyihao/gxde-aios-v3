@@ -21,6 +21,7 @@ public:
 
     explicit SelectedFilePolicy(QObject *parent = nullptr) : QObject(parent) {}
     Q_INVOKABLE QVariantMap describe(const QVariantMap &item) const;
+    Q_INVOKABLE QVariantMap previewText(const QVariantMap &item) const;
     Q_INVOKABLE QVariantMap authorize(const QVariantMap &item, const QString &sessionId, const QString &scope) const;
 
     static QString mimeForLocalName(const QString &name);

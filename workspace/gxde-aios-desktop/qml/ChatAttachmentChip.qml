@@ -10,7 +10,7 @@ GX.Card {
     required property int itemIndex
     required property real maximumWidth
     property Item focusReturn: null
-    signal previewRequested(var attachment)
+    signal previewRequested(var attachment, Item opener)
     readonly property bool file: item.deliveryMode === "inline-text" || item.deliveryMode === "reference"
     readonly property bool granted: !!item.originalGrant && !!draft.session
         && item.originalGrant.scope === draft.currentGrantScope
@@ -35,7 +35,13 @@ GX.Card {
                 Layout.fillWidth: true; Layout.minimumWidth: 0
                 text: chip.label; Accessible.name: qsTr("预览草稿附件：%1").arg(text)
                 contentItem: GX.Label { text: previewButton.text; color: GX.Theme.ink(chip.palette); textFormat: Text.PlainText; elide: Text.ElideMiddle; font.pixelSize: GX.Theme.smallSize; verticalAlignment: Text.AlignVCenter }
-                onClicked: chip.previewRequested(chip.item)
+                onClicked: chip.previewRequested(chip.item, previewButton)
+                Keys.onPressed: event => {
+                    if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                        event.accepted = true
+                        if (!event.isAutoRepeat && !(event.modifiers & ~Qt.KeypadModifier)) clicked()
+                    }
+                }
             }
             GX.IconButton {
                 objectName: "removeChatAttachment_" + chip.itemIndex

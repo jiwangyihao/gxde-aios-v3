@@ -9,6 +9,7 @@
 #include <QFileDialog>
 #include <QJSValue>
 #include <QTemporaryFile>
+#include <QPointer>
 #include <QProcess>
 #include <QNetworkProxy>
 #include <QGuiApplication>
@@ -356,6 +357,109 @@ private slots:
             QVERIFY(QMetaObject::invokeMethod(panel, "hidePanel"));
             QTRY_VERIFY(!panel->isVisible());
         }
+    }
+
+    void attachmentPreviewReturnsToItsSource() {
+        QTemporaryDir files;
+        QVERIFY(files.isValid());
+        const QString picture = files.filePath("first.png"), note = files.filePath("second.txt"), bad = files.filePath("not-an-image.png");
+        QImage pixels(32, 16, QImage::Format_RGB32);
+        pixels.fill(QColor(32, 116, 184));
+        QVERIFY(pixels.save(picture));
+        const QString text = QStringLiteral("<b>local only</b> · 第二项\n").repeated(160) + QStringLiteral("last line Ω");
+        const auto write = [](const QString &path, const QByteArray &bytes) {
+            QFile file(path);
+            return file.open(QIODevice::WriteOnly | QIODevice::Truncate) && file.write(bytes) == bytes.size() && file.flush();
+        };
+        QVERIFY(write(note, text.toUtf8()));
+        QVERIFY(write(bad, "Ordinary text, not a decodable PNG."));
+        QVariantList filesSelected;
+        for (const auto &path : {picture, note, bad})
+            filesSelected.append(QVariantMap{{"url", QUrl::fromLocalFile(path)}, {"name", QFileInfo(path).fileName()}});
+        auto host = createShellHost(); AppEnvironment app(*host);
+        QVERIFY(app.load());
+        auto *win = qobject_cast<QQuickWindow *>(app.qml.rootObjects().first()); QVERIFY(win);
+        win->resize(win->minimumWidth(), win->minimumHeight());
+        app.activate("chat"); QTRY_VERIFY(win->isExposed() && win->isActive());
+        auto *workspace = win->findChild<QQuickItem *>("chatWorkspace"); QVERIFY(workspace);
+        QVERIFY(QMetaObject::invokeMethod(workspace,"compose", Q_ARG(QVariant,QStringLiteral("keep my draft")), Q_ARG(QVariant,filesSelected)));
+        auto *editor = workspace->findChild<QQuickItem *>("chatInput"); QVERIFY(editor);
+        auto *draft = workspace->property("currentDraft").value<QObject *>(); QVERIFY(draft);
+        auto *dialog = win->findChild<QObject *>("chatAttachmentPreview"); QVERIFY(dialog);
+        const auto visible = [win](const QString &name) -> QQuickItem * {
+            QList<QQuickItem *> pending{win->contentItem()};
+            while (!pending.isEmpty()) {
+                auto *item = pending.takeLast();
+                if (!item->isVisible()) continue;
+                if (item->objectName() == name) return item;
+                pending.append(item->childItems());
+            }
+            return nullptr;
+        };
+        const auto open = [&](int index, Qt::Key key) {
+            const auto name = QStringLiteral("previewChatAttachment_%1").arg(index);
+            QQuickItem *button = nullptr;
+            QTRY_VERIFY((button = visible(name)));
+            for (int i = 0; !button->hasActiveFocus() && i < 64; ++i) QTest::keyClick(win, Qt::Key_Tab);
+            QVERIFY2(button->hasActiveFocus(), qPrintable(name));
+            QCOMPARE(QAccessible::queryAccessibleInterface(button)->role(), QAccessible::Button);
+            QTest::keyClick(win, key);
+            QTRY_VERIFY(dialog->property("opened").toBool());
+        };
+        auto closeTo = [&](QQuickItem *target) {
+            QVERIFY(target);
+            QTest::keyClick(win, Qt::Key_Escape);
+            QTRY_VERIFY(!dialog->property("visible").toBool());
+            QTRY_VERIFY(target->hasActiveFocus());
+            QCOMPARE(win->activeFocusItem(), target);
+            QVERIFY(win->isActive() && !QApplication::activeModalWidget());
+            QCOMPARE(editor->property("text").toString(), QStringLiteral("keep my draft"));
+        };
+        const auto chips = [draft] { return draft->property("attachments").value<QJSValue>().toVariant().toList(); };
+        const auto initial = chips(); QCOMPARE(initial.size(), 3);
+        auto *second = visible("previewChatAttachment_1"); QVERIFY(second);
+        open(1, Qt::Key_Return);
+        auto *body = visible("originalPreviewText"); QVERIFY(body && body->hasActiveFocus());
+        QCOMPARE(body->property("text").toString(), text);
+        QCOMPARE(body->property("textFormat").toInt(), int(Qt::PlainText));
+        QVERIFY(body->property("readOnly").toBool());
+        QVERIFY(!visible("originalPreviewImage"));
+        QTest::keyClick(win, Qt::Key_End, Qt::ControlModifier);
+        QTRY_COMPARE(body->property("cursorPosition").toInt(), text.size());
+        closeTo(second);
+
+        open(0, Qt::Key_Space);
+        auto *image = visible("originalPreviewImage"); QVERIFY(image && image->property("ready").toBool());
+        QVERIFY(image->property("details").toString().contains(QStringLiteral("32 × 16")));
+        QVERIFY(!visible("originalPreviewText"));
+        closeTo(visible("previewChatAttachment_0"));
+        open(2, Qt::Key_Enter);
+        QVERIFY(!visible("originalPreviewImage") && !visible("originalPreviewText"));
+        auto *notice = visible("attachmentPreviewDetails"); QVERIFY(notice);
+        QCOMPARE(notice->property("text").toString(), initial[2].toMap().value("fileError").toString());
+        QVERIFY(!notice->property("text").toString().isEmpty());
+        closeTo(visible("previewChatAttachment_2"));
+        QCOMPARE(chips(), initial);
+
+        // A different file with the same name and length must not silently replace the selected original.
+        auto replacement = text.toUtf8(); replacement[0] = '!';
+        QVERIFY(write(note, replacement));
+        open(1, Qt::Key_Space);
+        QVERIFY(!visible("originalPreviewImage") && !visible("originalPreviewText"));
+        notice = visible("attachmentPreviewDetails"); QVERIFY(notice);
+        QVERIFY(notice->property("text").toString().contains("SHA-256"));
+        closeTo(second);
+        QVERIFY(write(note, text.toUtf8()));
+        open(1, Qt::Key_Return);
+        body = visible("originalPreviewText"); QVERIFY(body);
+        QCOMPARE(body->property("text").toString(), text);
+        QCOMPARE(body->property("cursorPosition").toInt(), 0);
+        QPointer<QQuickItem> removed = second;
+        QVERIFY(QMetaObject::invokeMethod(draft, "removeAttachment", Q_ARG(QVariant, 1)));
+        QTRY_VERIFY(removed.isNull());
+        closeTo(editor);
+        QCOMPARE(chips(), QVariantList({initial[0], initial[2]}));
+        QVERIFY(!draft->property("submitting").toBool());
     }
 
     void cancelledDirectPickerPreservesDraft() {
