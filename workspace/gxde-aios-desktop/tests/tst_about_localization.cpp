@@ -257,6 +257,71 @@ private slots:
         settings.sync();
         QCOMPARE(settings.status(), QSettings::NoError);
     }
+    void engineAndStagingMessages_data()
+    {
+        QTest::addColumn<QString>("localeName");
+        QTest::newRow("Chinese") << QStringLiteral("zh_CN");
+        QTest::newRow("English") << QStringLiteral("en_US");
+        QTest::newRow("British-English-fallback") << QStringLiteral("en_GB");
+    }
+
+    void engineAndStagingMessages()
+    {
+        QFETCH(QString, localeName);
+        const bool chinese = localeName == QStringLiteral("zh_CN");
+        DesktopTranslations translations;
+        QVERIFY(translations.install(QLocale(localeName)));
+        AboutPeer peer;
+        QVERIFY(peer.start());
+        auto shell = createShellHost();
+        AppEnvironment app(*shell);
+        QVERIFY(app.load());
+        app.activate(QStringLiteral("chat"));
+        auto *win = qobject_cast<QQuickWindow *>(app.qml.rootObjects().first());
+        QVERIFY(win);
+        QTRY_VERIFY(win->isExposed());
+        auto *menu = win->findChild<QQuickItem *>(QStringLiteral("desktopMenuButton"));
+        auto *settings = win->findChild<QQuickItem *>(QStringLiteral("settingsMenuItem"));
+        QVERIFY(menu && settings);
+        menu->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(win, Qt::Key_Space);
+        QTRY_VERIFY(settings->hasActiveFocus());
+        QTest::keyClick(win, Qt::Key_Return);
+
+        // An authenticated external engine is usable, but the local Stop and Restart controls cannot act on it.
+        app.transport.login(peer.launch());
+        QTRY_VERIFY(app.chat.connected());
+        const QString owner = chinese ? QStringLiteral("工作台未启动此引擎。要停止或重启外部引擎，请回到启动它的终端或应用。")
+            : QStringLiteral("The workspace did not start this engine. To stop or restart an external engine, use the terminal or app that started it.");
+        const auto visibleOwner = [&] {
+            for (auto *item : win->findChildren<QQuickItem *>())
+                if (item->isVisible() && item->width() > 0 && item->height() > 0 && item->property("text").toString() == owner) return true;
+            return false;
+        };
+        QTRY_VERIFY2(visibleOwner(), qPrintable(app.ownedEngine.statusText()));
+        for (const auto name : {"ownedEngineStop", "ownedEngineRestart"}) {
+            auto *button = win->findChild<QQuickItem *>(QString::fromLatin1(name));
+            QVERIFY(button && !button->isEnabled());
+        }
+        app.transport.logout();
+        QTest::keyClick(win, Qt::Key_Escape);
+        app.activate(QStringLiteral("portal"));
+        QQuickWindow *portal = nullptr;
+        for (QWindow *window : QGuiApplication::allWindows())
+            if (window->objectName() == QStringLiteral("portalWindow")) portal = qobject_cast<QQuickWindow *>(window);
+        QVERIFY(portal);
+        QTRY_VERIFY(portal->isExposed());
+        const auto previous = app.desk.items();
+        QVERIFY(!app.desk.addAttachments({QVariantMap{{"text", "private test note"}}}));
+        const QString refusal = chinese ? QStringLiteral("暂存服务不可用，操作未提交。请检查引擎连接和暂存服务后重试。")
+            : QStringLiteral("Staging is unavailable. Nothing was submitted. Check the engine connection and staging service, then try again.");
+        auto *notice = portal->findChild<QQuickItem *>(QStringLiteral("deskRetentionStatus"));
+        QVERIFY(notice);
+        QTRY_VERIFY(notice->isVisible() && notice->width() > 0 && notice->height() > 0);
+        QTRY_COMPARE(notice->property("text").toString(), refusal);
+        QCOMPARE(app.desk.items(), previous);
+        QVERIFY(!app.ownedEngine.hasProcess());
+    }
     void settingsTabNavigation_data()
     {
         QTest::addColumn<QString>("localeName");
