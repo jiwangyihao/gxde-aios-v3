@@ -3,9 +3,10 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Window
 import Gxde.Native 1.0
-import GxdeKit 1.0 as GX
+import QtQuick.Controls.Gxde 1.0 as GX
+import "ShellMetrics.js" as Metrics
 
-ApplicationWindow {
+GX.ApplicationWindow {
     id: todoWindow
     required property var store
     required property var service
@@ -16,7 +17,7 @@ ApplicationWindow {
     property var editRef: null
     property var removeRef: null
     property bool filtersOpen: false
-    readonly property int rowHeight: Math.max(GX.Theme.rowHeight, Math.ceil(font.pixelSize * 1.8))
+    readonly property int rowHeight: Math.max(Metrics.rowHeight, Math.ceil(font.pixelSize * 1.8))
     readonly property bool writable: service.ready && !service.busy && !pending
     readonly property bool reviewingAdd: !!service.unconfirmedAdd
     readonly property bool needsServiceAttention: !service.ready || !!service.error || reviewingAdd
@@ -55,9 +56,9 @@ ApplicationWindow {
     flags: Qt.Window | Qt.FramelessWindowHint | (store.todoOnTop ? Qt.WindowStaysOnTopHint : 0)
     color: "transparent"
     background: Rectangle {
-        color: GX.Theme.surface(todoWindow.palette)
+        color: GX.GxdePalette.window
         opacity: placement.backdropActive ? 0.86 : 1.0
-        radius: placement.backdropActive ? GX.Theme.radiusXL : 0
+        radius: placement.backdropActive ? Metrics.radiusXL : 0
     }
 
     function openWindow() {
@@ -144,6 +145,14 @@ ApplicationWindow {
     }
     component AddField: GX.TextField {
         property string draftOwner: ""
+        font.pixelSize: Metrics.bodySize
+        implicitHeight: Math.max(Metrics.controlHeight, contentHeight + topPadding + bottomPadding)
+        leftPadding: Metrics.spaceL
+        rightPadding: Metrics.spaceL
+        topPadding: Metrics.spaceS
+        bottomPadding: Metrics.spaceS
+        hoverEnabled: true
+        selectByMouse: true
         readOnly: todoWindow.pending?.field === this
         onTextChanged: {
             if (!text.length) draftOwner = ""
@@ -194,17 +203,17 @@ ApplicationWindow {
     ColumnLayout {
         id: panel
         anchors.fill: parent
-        anchors.leftMargin: GX.Theme.spaceL
-        anchors.rightMargin: GX.Theme.spaceL
-        anchors.topMargin: GX.Theme.spaceS
-        anchors.bottomMargin: GX.Theme.spaceS
-        spacing: GX.Theme.spaceXS
+        anchors.leftMargin: Metrics.spaceL
+        anchors.rightMargin: Metrics.spaceL
+        anchors.topMargin: Metrics.spaceS
+        anchors.bottomMargin: Metrics.spaceS
+        spacing: Metrics.spaceXS
         RowLayout {
             Layout.fillWidth: true
-            spacing: GX.Theme.spaceXS
-            GX.Icon { glyph: "todo"; color: GX.Theme.accent(todoWindow.palette) }
-            GX.Label { text: qsTr("待办"); font.weight: Font.DemiBold; Accessible.role: Accessible.Heading }
-            GX.Label { text: qsTr("%1 项").arg(todoWindow.rows.length); color: GX.Theme.muted(todoWindow.palette) }
+            spacing: Metrics.spaceXS
+            AppGlyph { glyph: "todo"; color: GX.GxdePalette.accent }
+            GX.Label { text: qsTr("待办"); font.pixelSize: Metrics.bodySize; font.weight: Font.DemiBold; Accessible.role: Accessible.Heading }
+            GX.Label { text: qsTr("%1 项").arg(todoWindow.rows.length); font.pixelSize: Metrics.bodySize; color: GX.GxdePalette.dialogMessage }
             MouseArea {
                 objectName: "todoTitleDrag"
                 Layout.fillWidth: true
@@ -212,7 +221,7 @@ ApplicationWindow {
                 acceptedButtons: Qt.LeftButton
                 onPressed: mouse => { mouse.accepted = placement.startMove() }
             }
-            GX.IconButton {
+            ActionIconButton {
                 id: actionsButton
                 glyph: "more"
                 text: qsTr("待办窗口操作")
@@ -226,6 +235,8 @@ ApplicationWindow {
                 GX.Menu {
                     id: actionsMenu
                     property string owner: ""
+                    font.pixelSize: Metrics.bodySize
+                    focus: true
                     GX.MenuItem {
                         objectName: "todoOnTop"
                         text: qsTr("待办窗口始终置顶")
@@ -252,7 +263,7 @@ ApplicationWindow {
                     }
                 }
             }
-            GX.IconButton {
+            ActionIconButton {
                 objectName: "todoWindowNew"
                 glyph: "add"
                 text: qsTr("新建待办")
@@ -261,7 +272,7 @@ ApplicationWindow {
                 Keys.onReturnPressed: event => { if (!event.isAutoRepeat) clicked() }
                 Keys.onEnterPressed: event => { if (!event.isAutoRepeat) clicked() }
             }
-            GX.IconButton {
+            ActionIconButton {
                 objectName: "todoWindowHide"
                 glyph: "close"
                 text: qsTr("隐藏待办窗口")
@@ -283,14 +294,22 @@ ApplicationWindow {
                 Accessible.name: "新的待办内容"
                 onAccepted: todoWindow.submitText(newTodo, null, null)
             }
-            GX.PrimaryButton {
+            GX.Button {
+                highlighted: true
+                font.weight: Font.DemiBold
+                font.pixelSize: Metrics.bodySize
+                implicitWidth: Math.max(Metrics.controlHeight, implicitContentWidth + leftPadding + rightPadding)
+                implicitHeight: Math.max(Metrics.controlHeight, implicitContentHeight + topPadding + bottomPadding)
+                hoverEnabled: true
+                focusPolicy: Qt.StrongFocus
                 objectName: "todoAdd"
                 text: "添加"
-                horizontalPadding: GX.Theme.spaceM
+                leftPadding: Metrics.spaceM
+                rightPadding: Metrics.spaceM
                 enabled: todoWindow.canAdd(newTodo)
                 onClicked: todoWindow.submitText(newTodo, null, null)
             }
-            GX.IconButton {
+            ActionIconButton {
                 glyph: "filter"
                 text: todoWindow.filtersOpen ? qsTr("收起待办筛选") : qsTr("展开待办筛选")
                 checkable: true; checked: todoWindow.filtersOpen
@@ -308,16 +327,30 @@ ApplicationWindow {
             }
         }
         GX.Button {
+            font.pixelSize: Metrics.bodySize
+            implicitWidth: Math.max(Metrics.controlHeight, implicitContentWidth + leftPadding + rightPadding)
+            implicitHeight: Math.max(Metrics.controlHeight, implicitContentHeight + topPadding + bottomPadding)
+            leftPadding: Metrics.spaceL
+            rightPadding: Metrics.spaceL
+            hoverEnabled: true
+            focusPolicy: Qt.StrongFocus
             visible: !!newTodo.draftOwner && service.ready && newTodo.draftOwner !== service.ownerId
             text: qsTr("将现有草稿用于当前主机")
             onClicked: newTodo.draftOwner = service.ownerId
         }
         RowLayout {
             visible: todoWindow.filtersOpen
-            spacing: 4
+            spacing: Metrics.spaceXS
             Layout.fillWidth: true
             GX.TextField {
                 id: search
+                font.pixelSize: Metrics.bodySize
+                implicitHeight: Math.max(Metrics.controlHeight, contentHeight + topPadding + bottomPadding)
+                leftPadding: Metrics.spaceL
+                rightPadding: Metrics.spaceL
+                topPadding: Metrics.spaceS
+                bottomPadding: Metrics.spaceS
+                hoverEnabled: true
                 objectName: "todoSearch"
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
@@ -328,10 +361,16 @@ ApplicationWindow {
             GX.ComboBox {
                 id: filter
                 objectName: "todoFilter"
+                font.pixelSize: Metrics.bodySize
+                implicitWidth: Math.max(160, implicitContentWidth + leftPadding + rightPadding)
+                implicitHeight: Math.max(Metrics.controlHeight, implicitContentHeight + topPadding + bottomPadding,
+                                         implicitIndicatorHeight + topPadding + bottomPadding)
+                hoverEnabled: true
+                focusPolicy: Qt.StrongFocus
                 model: ["全部", "未完成", "已完成"]
                 Accessible.name: "按完成状态筛选"
             }
-            GX.IconButton {
+            ActionIconButton {
                 objectName: "todoClearFilters"
                 glyph: "close"
                 text: qsTr("清除筛选")
@@ -360,19 +399,28 @@ ApplicationWindow {
                 required property var modelData
                 width: todoList.width - (todoList.ScrollBar.vertical.visible ? todoList.ScrollBar.vertical.width : 0)
                 height: todoWindow.rowHeight
+                font.pixelSize: Metrics.bodySize
                 padding: 0
-                leftPadding: GX.Theme.spaceM
-                rightPadding: GX.Theme.spaceXS
-                fillColor: rowHover.hovered ? GX.Theme.hover(palette) : "transparent"
-                strokeColor: "transparent"
+                leftPadding: Metrics.spaceM
+                rightPadding: Metrics.spaceXS
+                background: Rectangle {
+                    radius: Metrics.radiusL
+                    color: rowHover.hovered ? GX.GxdePalette.itemHover : "transparent"
+                }
                 HoverHandler { id: rowHover; blocking: false }
                 Accessible.role: Accessible.ListItem
                 Accessible.name: "共享待办：" + modelData.text + (modelData.done ? "，已完成" : "，未完成")
                 Accessible.description: "ID=" + modelData.id + "; revision=" + modelData.revision
                 contentItem: RowLayout {
-                    spacing: GX.Theme.spaceS
+                    spacing: Metrics.spaceS
                     GX.CheckBox {
                         objectName: "todoDone_" + todoRow.modelData.id
+                        implicitWidth: Math.max(Metrics.controlHeight, implicitIndicatorWidth + leftPadding + rightPadding)
+                        implicitHeight: Math.max(Metrics.controlHeight, implicitIndicatorHeight + topPadding + bottomPadding)
+                        padding: Metrics.spaceXS
+                        topPadding: padding
+                        hoverEnabled: true
+                        focusPolicy: Qt.StrongFocus
                         Layout.minimumWidth: implicitWidth
                         checked: todoRow.modelData.done
                         enabled: todoWindow.writable
@@ -396,9 +444,9 @@ ApplicationWindow {
                         elide: Text.ElideRight
                         clip: true
                         font.strikeout: todoRow.modelData.done
-                        color: todoRow.modelData.done ? GX.Theme.muted(todoWindow.palette) : GX.Theme.ink(todoWindow.palette)
+                        color: todoRow.modelData.done ? GX.GxdePalette.dialogMessage : GX.GxdePalette.text
                     }
-                    GX.IconButton {
+                    ActionIconButton {
                         Layout.minimumWidth: implicitWidth
                         glyph: "more"
                         text: qsTr("更多")
@@ -417,9 +465,10 @@ ApplicationWindow {
                 anchors.centerIn: parent
                 width: Math.max(0, parent.width - 12)
                 visible: todoList.count === 0
-                spacing: GX.Theme.spaceXS
+                spacing: Metrics.spaceXS
                 GX.Label {
                     Layout.alignment: Qt.AlignHCenter
+                    font.pixelSize: Metrics.bodySize
                     text: !service.ready ? qsTr("共享待办未就绪")
                           : !todoWindow.rows.length ? qsTr("没有待办")
                           : search.text.length ? qsTr("本次搜索无结果") : qsTr("没有符合条件的待办")
@@ -433,8 +482,8 @@ ApplicationWindow {
                     visible: todoList.height >= 42
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
-                    color: GX.Theme.muted(todoWindow.palette)
-                    font.pixelSize: GX.Theme.smallSize
+                    color: GX.GxdePalette.dialogMessage
+                    font.pixelSize: Metrics.smallSize
                 }
             }
         }
@@ -448,24 +497,37 @@ ApplicationWindow {
                 elide: Text.ElideRight
                 Accessible.name: service.hostId ? qsTr("共享所有者：") + service.hostId : qsTr("等待待办主机")
                 Accessible.description: text
-                color: GX.Theme.muted(todoWindow.palette)
-                font.pixelSize: GX.Theme.captionSize
+                color: GX.GxdePalette.dialogMessage
+                font.pixelSize: Metrics.captionSize
             }
             GX.Button {
+                font.pixelSize: Metrics.bodySize
+                implicitWidth: Math.max(Metrics.controlHeight, implicitContentWidth + leftPadding + rightPadding)
+                implicitHeight: Math.max(Metrics.controlHeight, implicitContentHeight + topPadding + bottomPadding)
+                hoverEnabled: true
+                focusPolicy: Qt.StrongFocus
                 visible: todoWindow.needsServiceAttention
-                horizontalPadding: GX.Theme.spaceM
+                leftPadding: Metrics.spaceM
+                rightPadding: Metrics.spaceM
                 text: qsTr("连接"); Accessible.name: qsTr("连接待办主机")
                 onClicked: todoWindow.connectionRequested()
             }
             GX.Button {
+                font.pixelSize: Metrics.bodySize
+                implicitWidth: Math.max(Metrics.controlHeight, implicitContentWidth + leftPadding + rightPadding)
+                implicitHeight: Math.max(Metrics.controlHeight, implicitContentHeight + topPadding + bottomPadding)
+                hoverEnabled: true
+                focusPolicy: Qt.StrongFocus
                 visible: todoWindow.needsServiceAttention
-                horizontalPadding: GX.Theme.spaceM
+                leftPadding: Metrics.spaceM
+                rightPadding: Metrics.spaceM
                 text: qsTr("刷新"); Accessible.name: qsTr("刷新共享待办")
                 enabled: service.authenticated && !service.busy
                 onClicked: service.refresh()
             }
         }
         GX.Label {
+            font.pixelSize: Metrics.bodySize
             visible: todoWindow.reviewingAdd
             Layout.fillWidth: true
             text: qsTr("上次新增内容：%1").arg(todoWindow.service.unconfirmedAdd || "")
@@ -479,11 +541,25 @@ ApplicationWindow {
             visible: todoWindow.reviewingAdd
             Layout.fillWidth: true
             GX.Button {
+                font.pixelSize: Metrics.bodySize
+                implicitWidth: Math.max(Metrics.controlHeight, implicitContentWidth + leftPadding + rightPadding)
+                implicitHeight: Math.max(Metrics.controlHeight, implicitContentHeight + topPadding + bottomPadding)
+                leftPadding: Metrics.spaceL
+                rightPadding: Metrics.spaceL
+                hoverEnabled: true
+                focusPolicy: Qt.StrongFocus
                 text: service.ready && !service.canReeditAdd ? qsTr("放弃核对") : qsTr("结束核对")
                 enabled: service.ready
                 onClicked: service.finishAddReview()
             }
             GX.Button {
+                font.pixelSize: Metrics.bodySize
+                implicitWidth: Math.max(Metrics.controlHeight, implicitContentWidth + leftPadding + rightPadding)
+                implicitHeight: Math.max(Metrics.controlHeight, implicitContentHeight + topPadding + bottomPadding)
+                leftPadding: Metrics.spaceL
+                rightPadding: Metrics.spaceL
+                hoverEnabled: true
+                focusPolicy: Qt.StrongFocus
                 text: qsTr("重新编辑上次新增")
                 enabled: !!service.canReeditAdd && !newTodo.text.length
                 onClicked: {
@@ -500,7 +576,7 @@ ApplicationWindow {
             text: todoWindow.serviceStatus
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
-            font.pixelSize: GX.Theme.captionSize
+            font.pixelSize: Metrics.captionSize
             Accessible.role: Accessible.AlertMessage
         }
     }
@@ -508,6 +584,8 @@ ApplicationWindow {
     GX.Menu {
         id: rowMenu
         property var captured: null
+        font.pixelSize: Metrics.bodySize
+        focus: true
         GX.MenuItem {
             text: qsTr("编辑")
             enabled: !!rowMenu.captured && rowMenu.captured.owner === todoWindow.service.ownerId
@@ -530,6 +608,11 @@ ApplicationWindow {
 
     GX.Dialog {
         id: newEntry
+        font.pixelSize: Metrics.bodySize
+        focus: true
+        movable: false
+        blurBehind: false
+        margins: Metrics.spaceXL
         title: qsTr("新建待办")
         anchors.centerIn: parent
         width: Math.min(360, todoWindow.width - 32)
@@ -537,7 +620,9 @@ ApplicationWindow {
         modal: true
         onOpened: entryText.forceActiveFocus()
         closePolicy: todoWindow.pending ? Popup.NoAutoClose : Popup.CloseOnEscape
-        contentItem: GX.ScrollView {
+        contentItem: ScrollView {
+            ScrollBar.vertical: GX.ScrollBar {}
+            ScrollBar.horizontal: GX.ScrollBar {}
             id: entryContent
             implicitHeight: entryFields.implicitHeight
             contentWidth: availableWidth
@@ -556,18 +641,43 @@ ApplicationWindow {
                 GX.Label { text: todoWindow.serviceStatus; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText }
                 GX.Button {
                     visible: !!entryText.draftOwner && service.ready && entryText.draftOwner !== service.ownerId
+                    implicitWidth: Math.max(Metrics.controlHeight, implicitContentWidth + leftPadding + rightPadding)
+                    implicitHeight: Math.max(Metrics.controlHeight, implicitContentHeight + topPadding + bottomPadding)
+                    leftPadding: Metrics.spaceL
+                    rightPadding: Metrics.spaceL
+                    hoverEnabled: true
+                    focusPolicy: Qt.StrongFocus
                     text: qsTr("将现有草稿用于当前主机"); onClicked: entryText.draftOwner = service.ownerId
                 }
             }
         }
         footer: GX.DialogButtonBox {
-            GX.PrimaryButton {
+            id: entryButtons
+            // Size the row for the supplied buttons rather than the native box's standard delegates.
+            contentItem.implicitHeight: Math.max(entrySubmitButton.implicitHeight, entryCancelButton.implicitHeight)
+            GX.Button {
+                id: entrySubmitButton
+                highlighted: true
+                font.weight: Font.DemiBold
+                width: entryButtons.availableWidth / entryButtons.count
+                implicitHeight: Math.max(Metrics.controlHeight, implicitContentHeight + topPadding + bottomPadding)
+                leftPadding: Metrics.spaceL
+                rightPadding: Metrics.spaceL
+                hoverEnabled: true
+                focusPolicy: Qt.StrongFocus
                 text: qsTr("添加待办")
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
                 enabled: todoWindow.canAdd(entryText)
                 onClicked: todoWindow.submitText(entryText, newEntry, null)
             }
             GX.Button {
+                id: entryCancelButton
+                width: entryButtons.availableWidth / entryButtons.count
+                implicitHeight: Math.max(Metrics.controlHeight, implicitContentHeight + topPadding + bottomPadding)
+                leftPadding: Metrics.spaceL
+                rightPadding: Metrics.spaceL
+                hoverEnabled: true
+                focusPolicy: Qt.StrongFocus
                 text: qsTr("取消")
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
                 enabled: !todoWindow.pending
@@ -579,6 +689,11 @@ ApplicationWindow {
     GX.Dialog {
         id: editDialog
         title: "编辑待办"
+        font.pixelSize: Metrics.bodySize
+        focus: true
+        movable: false
+        blurBehind: false
+        margins: Metrics.spaceXL
         property string refusal: ""
         readonly property bool sameOwner: !!todoWindow.editRef && todoWindow.editRef.owner === service.ownerId
         readonly property bool reviewing: !!todoWindow.editRef && (!!refusal || !sameOwner)
@@ -601,7 +716,9 @@ ApplicationWindow {
         }
         closePolicy: todoWindow.pending ? Popup.NoAutoClose : Popup.CloseOnEscape
         contentItem: ColumnLayout {
-            GX.ScrollView {
+            ScrollView {
+                ScrollBar.vertical: GX.ScrollBar {}
+                ScrollBar.horizontal: GX.ScrollBar {}
                 id: reviewScroll
                 visible: editDialog.reviewing
                 Layout.fillWidth: true
@@ -636,11 +753,23 @@ ApplicationWindow {
             RowLayout {
                 visible: editDialog.reviewing
                 GX.Button {
+                    implicitWidth: Math.max(Metrics.controlHeight, implicitContentWidth + leftPadding + rightPadding)
+                    implicitHeight: Math.max(Metrics.controlHeight, implicitContentHeight + topPadding + bottomPadding)
+                    leftPadding: Metrics.spaceL
+                    rightPadding: Metrics.spaceL
+                    hoverEnabled: true
+                    focusPolicy: Qt.StrongFocus
                     text: qsTr("刷新编辑状态")
                     enabled: service.authenticated && !service.busy && !todoWindow.pending
                     onClicked: service.refresh()
                 }
                 GX.Button {
+                    implicitWidth: Math.max(Metrics.controlHeight, implicitContentWidth + leftPadding + rightPadding)
+                    implicitHeight: Math.max(Metrics.controlHeight, implicitContentHeight + topPadding + bottomPadding)
+                    leftPadding: Metrics.spaceL
+                    rightPadding: Metrics.spaceL
+                    hoverEnabled: true
+                    focusPolicy: Qt.StrongFocus
                     text: qsTr("按此版本编辑")
                     enabled: !!editDialog.currentRow && todoWindow.writable && editDialog.refusal !== "todo/wrong-owner"
                     property var pressedRef: null
@@ -657,7 +786,9 @@ ApplicationWindow {
                 }
             }
             GX.Label { visible: editDialog.reviewing; text: qsTr("本地草稿") }
-            GX.ScrollView {
+            ScrollView {
+                ScrollBar.vertical: GX.ScrollBar {}
+                ScrollBar.horizontal: GX.ScrollBar {}
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.minimumHeight: 0
@@ -668,6 +799,9 @@ ApplicationWindow {
                     objectName: "todoEditText"
                     wrapMode: TextEdit.Wrap
                     selectByMouse: true
+                    leftPadding: Metrics.spaceL
+                    rightPadding: Metrics.spaceL
+                    hoverEnabled: true
                     readOnly: todoWindow.pending?.field === this
                     Accessible.name: "编辑待办内容"
                     Shortcut { sequence: "Ctrl+Return"; enabled: editDialog.opened; onActivated: todoWindow.submitText(editText, editDialog, todoWindow.editRef) }
@@ -687,13 +821,31 @@ ApplicationWindow {
             }
         }
         footer: GX.DialogButtonBox {
-            GX.PrimaryButton {
+            id: editButtons
+            contentItem.implicitHeight: Math.max(editSaveButton.implicitHeight, editCancelButton.implicitHeight)
+            GX.Button {
+                id: editSaveButton
+                highlighted: true
+                font.weight: Font.DemiBold
+                width: editButtons.availableWidth / editButtons.count
+                implicitHeight: Math.max(Metrics.controlHeight, implicitContentHeight + topPadding + bottomPadding)
+                leftPadding: Metrics.spaceL
+                rightPadding: Metrics.spaceL
+                hoverEnabled: true
+                focusPolicy: Qt.StrongFocus
                 text: "保存"
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
                 enabled: editDialog.canSave
                 onClicked: todoWindow.submitText(editText, editDialog, todoWindow.editRef)
             }
             GX.Button {
+                id: editCancelButton
+                width: editButtons.availableWidth / editButtons.count
+                implicitHeight: Math.max(Metrics.controlHeight, implicitContentHeight + topPadding + bottomPadding)
+                leftPadding: Metrics.spaceL
+                rightPadding: Metrics.spaceL
+                hoverEnabled: true
+                focusPolicy: Qt.StrongFocus
                 text: "取消"
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
                 enabled: !todoWindow.pending
@@ -703,6 +855,11 @@ ApplicationWindow {
     }
     GX.Dialog {
         id: removeDialog
+        font.pixelSize: Metrics.bodySize
+        focus: true
+        movable: false
+        blurBehind: false
+        margins: Metrics.spaceXL
         title: qsTr("删除待办")
         anchors.centerIn: parent
         width: Math.min(360, todoWindow.width - 32)
@@ -710,7 +867,9 @@ ApplicationWindow {
         modal: true
         closePolicy: todoWindow.pending ? Popup.NoAutoClose : Popup.CloseOnEscape
         onOpened: removeButton.forceActiveFocus()
-        contentItem: GX.ScrollView {
+        contentItem: ScrollView {
+            ScrollBar.vertical: GX.ScrollBar {}
+            ScrollBar.horizontal: GX.ScrollBar {}
             id: removeContent
             implicitHeight: removeDetails.implicitHeight
             contentWidth: availableWidth
@@ -723,13 +882,28 @@ ApplicationWindow {
             }
         }
         footer: GX.DialogButtonBox {
+            id: removeButtons
+            contentItem.implicitHeight: Math.max(removeButton.implicitHeight, removeCancelButton.implicitHeight)
             GX.Button {
+                width: removeButtons.availableWidth / removeButtons.count
+                implicitHeight: Math.max(Metrics.controlHeight, implicitContentHeight + topPadding + bottomPadding)
+                leftPadding: Metrics.spaceL
+                rightPadding: Metrics.spaceL
+                hoverEnabled: true
+                focusPolicy: Qt.StrongFocus
                 id: removeButton; text: qsTr("删除"); enabled: todoWindow.canWrite(todoWindow.removeRef)
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
                 onClicked: todoWindow.confirmRemove()
                 Keys.onReturnPressed: event => { if (!event.isAutoRepeat) todoWindow.confirmRemove() }
             }
             GX.Button {
+                id: removeCancelButton
+                width: removeButtons.availableWidth / removeButtons.count
+                implicitHeight: Math.max(Metrics.controlHeight, implicitContentHeight + topPadding + bottomPadding)
+                leftPadding: Metrics.spaceL
+                rightPadding: Metrics.spaceL
+                hoverEnabled: true
+                focusPolicy: Qt.StrongFocus
                 text: qsTr("取消")
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
                 enabled: !todoWindow.pending

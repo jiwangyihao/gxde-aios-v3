@@ -347,6 +347,7 @@ class Witness:
         legacy_imports = [line for line in trace.splitlines()
                           if re.search(r'addLibraryImport:.*[\"\s]GxdeKit[\"\s]', line)]
         self.row['legacyKitImportsObserved'] = len(legacy_imports)
+        require(not legacy_imports, 'The formal Desktop loaded the retired GxdeKit module')
         (self.out / 'loaded-qmldir.txt').write_text(qmldir.read_text())
         self.row['moduleIdentity'] = {'module': 'QtQuick.Controls.Gxde', 'qmldir': identity(qmldir),
                                       'plugin': identity(plugin), 'backing': identity(backing),
@@ -366,7 +367,12 @@ class Witness:
         require(bool(state['compositorOwner']) == self.composited, 'Unexpected X11 compositor state')
         if self.composited:
             require(state['depth'] == 32, 'Composited client has no ARGB visual')
-        positions = {'root': (5, 5), 'cornerLeft': (x + 1, y + 1),
+        screen_w, screen_h = self.n.geometry(self.n.root)['rect'][2:]
+        corners = ((5, 5), (screen_w-6, 5), (5, screen_h-6), (screen_w-6, screen_h-6))
+        distance = lambda p: max(cx-p[0], p[0]-(cx+cw-1), cy-p[1], p[1]-(cy+ch-1))
+        root_point = max(corners, key=distance)
+        require(distance(root_point) > 20, 'No exposed private desktop background outside the client and its shadow')
+        positions = {'root': root_point, 'cornerLeft': (x + 1, y + 1),
                      'cornerRight': (x + width - 2, y + 1), 'interior': (x + width // 3, y + 3),
                      'topEdgeLeft': (x + 20, y + 1), 'topEdgeRight': (x + width - 21, y + 1),
                      'topEdgeCenter': (x + width // 3, y + 1)}

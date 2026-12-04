@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Shapes
 import QtQuick.Controls.Gxde 1.0 as GX
-import "gxtk/Glyphs.js" as Glyphs
+import "Glyphs.js" as Glyphs
 
 Item {
     id: symbol

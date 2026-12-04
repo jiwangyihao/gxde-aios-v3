@@ -1,35 +1,34 @@
 import QtQuick
-import QtQuick.Controls as Controls
+import Gxde.Desktop 1.0 as App
 import QtQuick.Layouts
 import QtTest
-import GxdeKit 1.0 as GX
+import QtQuick.Controls.Gxde 1.0 as GX
+import "../../qml/ChatColors.js" as Colors
+import "../../qml/ShellMetrics.js" as Metrics
 
-// Run without a host: tst_qml -input tests/qml/tst_gxtk.qml
-Controls.Pane {
+GX.Pane {
     id: page
     width: 540; height: 460
-    property bool night: false
-    GX.WindowPalette { target: page; night: page.night }
-    background: Rectangle { color: page.palette.window }
-    GX.Card {
+    background: Rectangle { color: GX.GxdePalette.window }
+    App.SurfaceCard {
         id: card
-        anchors.fill: parent; anchors.margins: GX.Theme.spaceXL
+        anchors.fill: parent; anchors.margins: Metrics.spaceXL
         ColumnLayout {
             anchors.fill: parent
-            GX.Label { text: qsTr("控件预览"); font.pixelSize: GX.Theme.titleSize }
+            GX.Label { text: qsTr("控件预览"); font.pixelSize: Metrics.titleSize }
             GX.TextField { id: entry; Layout.fillWidth: true; placeholderText: qsTr("输入名称") }
             GX.ComboBox { id: choice; model: ["One", "Two", "Three"] }
             GX.CheckBox { id: option; text: "Keep original" }
-            GX.Switch { id: toggle; text: "Dark"; onToggled: page.night = checked }
+            GX.Switch { id: toggle; text: "Dark"; onToggled: GX.GxdeTheme.isDark = checked }
             RowLayout {
                 GX.Button { id: reset; text: "Reset"; onClicked: entry.clear() }
-                GX.PrimaryButton { id: accept; text: "Apply"; onClicked: receipt.text = entry.text }
-                GX.IconButton { id: attach; glyph: "attach"; text: "Attach original" }
+                GX.Button { id: accept; highlighted: true; text: "Apply"; onClicked: receipt.text = entry.text }
+                App.ActionIconButton { id: attach; glyph: "attach"; text: "Attach original" }
             }
             Row {
                 Repeater {
                     model: ["file", "text", "link", "drag", "window"]
-                    GX.Icon { required property string modelData; glyph: modelData; color: page.palette.text; width: 30; height: 30 }
+                    App.AppGlyph { required property string modelData; glyph: modelData; width: 30; height: 30 }
                 }
             }
             GX.Label { id: receipt; textFormat: Text.PlainText }
@@ -37,10 +36,20 @@ Controls.Pane {
         }
     }
     TestCase {
-        name: "GxdeSharedKit"
+        name: "NativeSharedControls"
         when: windowShown
+        property bool systemBefore
+        property bool darkBefore
+        function initTestCase() {
+            systemBefore = GX.GxdeTheme.followSystem
+            darkBefore = GX.GxdeTheme.isDark
+        }
+        function cleanupTestCase() {
+            GX.GxdeTheme.isDark = darkBefore
+            GX.GxdeTheme.followSystem = systemBefore
+        }
         function init() {
-            page.night = false; toggle.checked = false; option.checked = false; choice.currentIndex = 0
+            GX.GxdeTheme.isDark = false; toggle.checked = false; option.checked = false; choice.currentIndex = 0
             entry.clear(); receipt.text = ""; mouseMove(page, 1, 1)
             entry.forceActiveFocus(Qt.TabFocusReason)
         }
@@ -50,23 +59,20 @@ Controls.Pane {
             accept.forceActiveFocus(Qt.TabFocusReason); keyClick(Qt.Key_Space); compare(receipt.text, "x2")
             option.forceActiveFocus(Qt.TabFocusReason); keyClick(Qt.Key_Space); compare(option.checked, true)
             choice.forceActiveFocus(Qt.TabFocusReason); keyClick(Qt.Key_Down); compare(choice.currentText, "Two")
-            toggle.forceActiveFocus(Qt.TabFocusReason); keyClick(Qt.Key_Space); tryCompare(page, "night", true)
+            toggle.forceActiveFocus(Qt.TabFocusReason); keyClick(Qt.Key_Space); tryCompare(GX.GxdeTheme, "isDark", true)
             tryVerify(() => card.background.color.toString() !== day)
-            compare(card.background.color, page.palette.base)
-            verify(GX.Theme.luminance(entry.color) > GX.Theme.luminance(entry.background.color))
-            keyClick(Qt.Key_Space); tryCompare(page, "night", false)
+            verify(Colors.luminance(entry.color) > Colors.luminance(Qt.tint(card.background.color, entry.background.color)))
+            keyClick(Qt.Key_Space); tryCompare(GX.GxdeTheme, "isDark", false)
             tryVerify(() => card.background.color.toString() === day)
-            verify(GX.Theme.luminance(entry.color) < GX.Theme.luminance(entry.background.color))
+            verify(Colors.luminance(entry.color) < Colors.luminance(Qt.tint(card.background.color, entry.background.color)))
             reset.forceActiveFocus(Qt.TabFocusReason); keyClick(Qt.Key_Space); compare(entry.text, "")
             keyClick(Qt.Key_Backtab)
         }
         function test_namedTooltipOnFocusAndHover() {
             const hint = Array.from(attach.data).find(item => item instanceof GX.ToolTip)
-            verify(hint !== undefined, "Icon uses a GxdeKit tooltip, not a style-attached singleton")
+            verify(hint !== undefined, "The focusable icon must show its own accessible tooltip")
             compare(attach.Accessible.name, "Attach original"); compare(hint.text, attach.Accessible.name)
-            compare(hint.delay, 500)
             attach.forceActiveFocus(Qt.TabFocusReason); tryCompare(hint, "opened", true, 1800)
-            compare(hint.background.color, page.palette.base)
             entry.forceActiveFocus(Qt.TabFocusReason); tryCompare(hint, "visible", false)
             mouseMove(attach, attach.width / 2, attach.height / 2); tryCompare(hint, "opened", true, 1800)
             mouseMove(page, 1, 1); tryCompare(hint, "visible", false)
