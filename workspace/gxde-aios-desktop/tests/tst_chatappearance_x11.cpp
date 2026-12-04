@@ -321,6 +321,14 @@ public:
         if (!reason || !active.isValid() || active.toBool() || status().isEmpty()
             || !reason->property("text").toString().contains(status()))
             return fail("Private unsupported material needs an inactive state and visible reason");
+        if (expectedMode != QStringLiteral("system")) {
+            auto *label = control("chatDecorationStatus");
+            const auto text = label ? label->property("text").toString() : QString();
+            const auto client = expectedMode == QStringLiteral("dark") ? QStringLiteral("聊天内容：深色")
+                                                                      : QStringLiteral("聊天内容：浅色");
+            if (!text.contains(client) || !text.contains(QStringLiteral("保留系统窗饰")))
+                return fail(QStringLiteral("Explicit appearance must distinguish the client from the preserved system frame: %1").arg(text));
+        }
         // Compact crop of the actual menu client, not an assembled or synthesized UI.
         QRectF area;
         for (const auto *name : {"chatAppearanceSystem", "chatAppearanceLight", "chatAppearanceDark",
