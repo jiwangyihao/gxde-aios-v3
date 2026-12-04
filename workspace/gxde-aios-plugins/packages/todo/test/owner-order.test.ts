@@ -248,6 +248,80 @@ describe('owner todo order transactions', () => {
     expect(moved.snapshot.items[0]).toEqual(anchor);
   });
 
+  test('serializes concurrent authorized imports and preserves owner receipts across reimport and cold activation', async () => {
+    const source = join(directory, 'selected-todo.json');
+    const sourceBytes = await readFile(new URL('../fixtures/todo.json', import.meta.url));
+    const legacy = JSON.parse(sourceBytes.toString('utf8')) as {
+      items: Pick<UserTodo, 'id' | 'text' | 'done' | 'createdAt'>[];
+    };
+    await writeFile(source, sourceBytes);
+    const sourceBefore = await stat(source);
+    const { ctx, service, origin } = await nativeHost();
+    const first = await client(ctx, origin);
+    const second = await client(ctx, origin);
+    const added = await wireCommand(first, service, { op: 'add', text: 'Already confirmed by the owner' });
+    expect(added.ok).toBe(true);
+    const control = added.snapshot.items[0]!;
+    const refs = legacy.items.map(({ id }) => ({ ...service.owner, id }));
+    const importedRows = legacy.items.map(item => ({ ...service.owner, ...item, updatedAt: item.createdAt, revision: 1 }));
+
+    // Both selections may finish reading before either durable transaction completes.
+    // The import ledger must be checked inside the writer queue, not before it.
+    const imports = await Promise.all([
+      service.importLegacy(service.owner, source),
+      service.importLegacy(service.owner, source),
+    ]);
+    expect(imports.flatMap(result => result.imported)).toEqual(refs);
+    expect(imports.flatMap(result => result.skipped)).toEqual(refs);
+    const imported = await wireSnapshot(first);
+    expect(imported.items).toEqual([...importedRows, control]);
+    expect(await wireSnapshot(second)).toEqual(imported);
+    const [target, removed, sameTitle] = importedRows;
+
+    const edited = await wireCommand(first, service, {
+      op: 'update', id: target!.id, expectedRevision: target!.revision,
+      patch: { text: 'Keep the owner-confirmed edit', done: true },
+    });
+    expect(edited.ok).toBe(true);
+    const current = edited.snapshot.items.find(row => row.id === target!.id)!;
+    expect(current).toEqual({ ...target!, text: 'Keep the owner-confirmed edit', done: true, revision: 2, updatedAt: current.updatedAt });
+    const moved = await wireCommand(second, service, {
+      op: 'move', id: current.id, beforeId: null, expectedOrderRevision: edited.snapshot.orderRevision,
+    });
+    expect(moved.ok).toBe(true);
+    expect(moved.snapshot.items).toEqual([removed!, sameTitle!, control, current]);
+    const deleted = await wireCommand(second, service, {
+      op: 'remove', id: removed!.id, expectedRevision: removed!.revision,
+    });
+    expect(deleted.ok).toBe(true);
+    expect(deleted.snapshot.items).toEqual([sameTitle!, control, current]);
+    const durable = await disk();
+
+    const repeats = await Promise.all([
+      service.importLegacy(service.owner, source),
+      service.importLegacy(service.owner, source),
+      wireSnapshot(first),
+    ]);
+    expect(repeats).toEqual([
+      { imported: [], skipped: refs }, { imported: [], skipped: refs }, deleted.snapshot,
+    ]);
+    // Content equality alone misses a redundant persistence/replay of identical rows.
+    expect(await disk()).toEqual(durable);
+    await ctx.fiber.dispose();
+
+    const cold = await nativeHost();
+    const reconnected = await client(cold.ctx, cold.origin);
+    expect(await wireSnapshot(reconnected)).toEqual(deleted.snapshot);
+    expect(await disk()).toEqual(durable);
+    expect(await cold.service.importLegacy(cold.service.owner, source)).toEqual({ imported: [], skipped: refs });
+    expect(await wireSnapshot(reconnected)).toEqual(deleted.snapshot);
+    expect(await disk()).toEqual(durable);
+    const sourceAfter = await stat(source);
+    expect(await readFile(source)).toEqual(sourceBytes);
+    expect([sourceAfter.ino, sourceAfter.mtimeMs, sourceAfter.size])
+      .toEqual([sourceBefore.ino, sourceBefore.mtimeMs, sourceBefore.size]);
+  });
+
   test('accepts legacy state without rewriting it and keeps captured scoped tokens valid through reopen and row-only persistence', async () => {
     const a: UserTodo = { namespace: 'user', hostId, workspaceId: null, sessionId: null, id: 'f125-a', text: 'Legacy A', done: false, createdAt: 10, updatedAt: 11, revision: 2 };
     const b: UserTodo = { ...a, id: 'f125-b', text: 'Legacy B', done: true, createdAt: 20, updatedAt: 21, revision: 3 };
