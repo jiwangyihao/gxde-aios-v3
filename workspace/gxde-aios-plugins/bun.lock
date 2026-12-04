@@ -113,6 +113,20 @@
         "gxde-plugin-workspace": "workspace:*",
       },
     },
+    "packages/readme-digest": {
+      "name": "gxde-plugin-readme-digest",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@gxde-aios/plugin-kit": "0.1.0",
+      },
+      "peerDependencies": {
+        "@deepseek-ai/cordis": "4.1.0",
+        "@deepseek-ai/cordis-plugin-loader": "1.1.0",
+        "@deepseek-ai/dsh-commands": "0.2.2-rc.1",
+        "@deepseek-ai/dsh-workspace": "0.2.2-rc.1",
+        "@deepseek-ai/schemastery": "3.19.0",
+      },
+    },
     "packages/remote-companion": {
       "name": "gxde-plugin-remote-companion",
       "version": "0.1.0",
@@ -1329,6 +1343,8 @@
     "gxde-plugin-mascot-pack": ["gxde-plugin-mascot-pack@workspace:packages/mascot-pack"],
 
     "gxde-plugin-portal": ["gxde-plugin-portal@workspace:packages/portal"],
+
+    "gxde-plugin-readme-digest": ["gxde-plugin-readme-digest@workspace:packages/readme-digest"],
 
     "gxde-plugin-remote-companion": ["gxde-plugin-remote-companion@workspace:packages/remote-companion"],
 
