@@ -68,7 +68,10 @@ GX.Card {
                         item: modelData; itemIndex: index; draft: root.draft
                         maximumWidth: chipFlow.width
                         focusReturn: input
-                        onPreviewRequested: item => preview.openFor(item)
+                        onPreviewRequested: (item, opener) => {
+                            preview.opener = opener
+                            preview.openFor(item)
+                        }
                     }
                 }
             }
@@ -232,7 +235,19 @@ GX.Card {
         onReceived: items => root.receive(items)
         onRejected: reason => root.draft.error = reason
     }
-    AttachmentPreviewDialog { id: preview; title: qsTr("草稿附件预览") }
+    AttachmentPreviewDialog {
+        id: preview
+        objectName: "chatAttachmentPreview"
+        title: qsTr("草稿附件预览")
+        property Item opener: null
+        onClosed: {
+            const owner = root.Window.window
+            const target = opener && opener.visible && opener.enabled && opener.Window.window === owner ? opener : input
+            opener = null
+            if (owner && owner.active && target.visible && target.enabled)
+                target.forceActiveFocus(Qt.BacktabFocusReason)
+        }
+    }
     ChatFilePicker {
         id: filePicker
         onFilesPicked: (owner, files) => {

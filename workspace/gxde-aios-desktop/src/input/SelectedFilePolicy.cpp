@@ -15,7 +15,7 @@
 namespace {
 constexpr qint64 inlineTextLimit = 524288;
 constexpr qint64 imageLimit = 20 * 1024 * 1024;
-enum class Purpose { Describe, Authorize, Send };
+enum class Purpose { Describe, PreviewText, Authorize, Send };
 
 QString fileLabel(QString name)
 {
@@ -93,7 +93,7 @@ bool prepareLocal(const QVariantMap &item, const QString &sessionId, const QStri
     if (item.contains("url")) {
         const QUrl url = item.value("url").toUrl();
         const QFileInfo info(url.toLocalFile());
-        if (!url.isLocalFile() || !info.isFile()) {
+        if (!url.isLocalFile() || (purpose == Purpose::PreviewText && !url.host().isEmpty()) || !info.isFile()) {
             error = QObject::tr("附件原件缺失或不是可读取的本地文件：%1；未发送，内容已保留").arg(attachment.name);
             return false;
         }
@@ -136,6 +136,10 @@ bool prepareLocal(const QVariantMap &item, const QString &sessionId, const QStri
         return false;
     }
     const bool textCandidate = !image && inlineMime(attachment.mime) && attachment.size <= inlineTextLimit;
+    if (purpose == Purpose::PreviewText && !textCandidate) {
+        error = QObject::tr("原件不适合本地文本预览。");
+        return false;
+    }
     QByteArray bytes;
     QCryptographicHash hash(QCryptographicHash::Sha256);
     QSharedPointer<QTemporaryFile> snapshot;
@@ -225,6 +229,13 @@ bool prepareLocal(const QVariantMap &item, const QString &sessionId, const QStri
         QString body;
         const bool text = textCandidate && inlineBody(bytes, body);
         attachment.mode = text ? QStringLiteral("inline-text") : QStringLiteral("reference");
+        if (purpose == Purpose::PreviewText) {
+            if (!text) {
+                error = QObject::tr("原件不是可预览的 UTF-8 文本。");
+                return false;
+            }
+            attachment.content.insert("text", body);
+        }
         if (purpose == Purpose::Send) {
             attachment.content = {{"type", "text"}, {"text", text
                 ? QStringLiteral("【附件】%1\n%2").arg(attachment.name, body) : referenceText(attachment)}};
@@ -255,6 +266,15 @@ QVariantMap SelectedFilePolicy::describe(const QVariantMap &item) const
     if (available && !attachment.sha256.isEmpty()) result.insert("sha256", attachment.sha256);
     if (!available) result.insert("error", error);
     return result;
+}
+
+QVariantMap SelectedFilePolicy::previewText(const QVariantMap &item) const
+{
+    Attachment attachment;
+    QString error;
+    if (!prepareLocal(item, {}, {}, Purpose::PreviewText, attachment, error))
+        return {{"name", attachment.name}, {"previewError", error}};
+    return {{"name", attachment.name}, {"text", attachment.content.value("text").toString()}};
 }
 
 QVariantMap SelectedFilePolicy::authorize(const QVariantMap &item, const QString &sessionId, const QString &scope) const
