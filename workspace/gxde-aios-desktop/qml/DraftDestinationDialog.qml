@@ -40,9 +40,9 @@ WorkbenchDialog {
                                        transientParent ? (compact ? transientParent.height : Math.max(280, transientParent.height - 2 * shadowRadius - 40)) : 540))
     ColumnLayout {
         anchors.fill: parent
-        GX.Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: qsTr("选择原图和文字要加入的草稿。此步只在本机操作，不上传，也不发送。") }
-        GX.Label { Layout.fillWidth: true; visible: !chooser.engine.connected; wrapMode: Text.Wrap; text: qsTr("连接中断，暂不能选择目标。原件仍在暂存区。") }
-        GX.Label { Layout.fillWidth: true; visible: choices.count === 0; wrapMode: Text.Wrap; text: qsTr("尚无会话。请先创建会话；原件仍在暂存区。") }
+        GX.Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: qsTr("选择会话，将图文放入本机草稿，检查后再发送。") }
+        GX.Label { Layout.fillWidth: true; visible: !chooser.engine.connected; wrapMode: Text.Wrap; text: qsTr("连接中断。请重新连接，再从暂存区选择会话。") }
+        GX.Label { Layout.fillWidth: true; visible: choices.count === 0; wrapMode: Text.Wrap; text: qsTr("还没有会话。请先新建会话，再回来添加图文。") }
         ListView {
             id: choices
             Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: Metrics.spaceXS

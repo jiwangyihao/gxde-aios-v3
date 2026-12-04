@@ -352,14 +352,14 @@ ApplicationWindow {
                     GX.MenuItem { text: qsTr("反选"); onTriggered: portal.selectedIds = portal.store.items.filter(item => !portal.selectedIds.includes(item.id)).map(item => item.id) }
                     GX.MenuItem { text: qsTr("取消选择"); onTriggered: portal.selectedIds = [] }
                     GX.MenuSeparator {}
-                    GX.MenuItem { objectName: "deskCleanMissing"; text: qsTr("清理失效引用（保留固定项与已保存原件）"); enabled: portal.stagingWritable; onTriggered: portal.store.removeMissing() }
+                    GX.MenuItem { objectName: "deskCleanMissing"; text: qsTr("清理未固定的失效引用"); enabled: portal.stagingWritable; onTriggered: portal.store.removeMissing() }
                 }
             }
             GX.IconButton { glyph: "paste"; text: qsTr("粘贴原始图片、文件或文本"); onClicked: stagingDrop.paste() }
             GX.IconButton {
                 id: addTextButton; objectName: "deskAddText"
                 glyph: "add"; text: qsTr("添加文本")
-                Accessible.description: qsTr("填写文本或链接，再点“保存”放入暂存区。内容不会自动发送给模型。")
+                Accessible.description: qsTr("打开输入框，填写要暂存的文本或链接。")
                 onClicked: textDialog.open()
             }
             GX.IconButton { glyph: "close"; text: qsTr("隐藏传送门"); onClicked: portal.dismissByUser() }
@@ -635,7 +635,7 @@ ApplicationWindow {
                                     required property var modelData
                                     Layout.fillWidth: true
                                     store: portal.store; actionId: modelData.id; title: modelData.label
-                                    detail: modelData.model ? qsTr("需要模型 · 放入聊天草稿") : qsTr("本地执行 · 原件保留")
+                                    detail: modelData.model ? qsTr("需要模型 · 放入聊天草稿") : qsTr("本机操作")
                                     enabled: modelData.enabled; selectedIds: portal.currentId ? [portal.currentId] : []
                                     onRejected: reason => portal.showMessage(reason)
                                 }
@@ -682,7 +682,7 @@ ApplicationWindow {
                 GX.Label {
                     text: portal.store.portalBusy ? qsTr("暂存服务处理中") : portal.store.portalReady ? qsTr("本机暂存服务") : qsTr("暂存区只读")
                     font.pixelSize: GX.Theme.captionSize; color: GX.Theme.muted(portal.palette)
-                    Accessible.description: (portal.platform.status ? portal.platform.status + " " : "") + qsTr("无法确认接收结果时，原件会留在暂存区。请先到接收应用查看。")
+                    Accessible.description: (portal.platform.status ? portal.platform.status + " " : "") + qsTr("拖出后请到接收应用查看；未确认接收的内容仍在暂存区。")
                 }
             }
         }
@@ -788,7 +788,7 @@ ApplicationWindow {
         contentItem: ColumnLayout {
             GX.Label {
                 Layout.fillWidth: true
-                text: qsTr("仅移除所选记录，保留磁盘上的原件。")
+                text: qsTr("只移除暂存记录，不删除磁盘文件。")
                 wrapMode: Text.Wrap
             }
             RowLayout {
@@ -865,7 +865,7 @@ ApplicationWindow {
         property string submittedText: ""
         property string saveError: ""
         property bool saveUnconfirmed: false
-        title: "添加文本或链接"
+        title: qsTr("添加文本或链接")
         anchors.centerIn: parent
         width: Math.min(520, portal.width - 48)
         modal: true
@@ -878,11 +878,11 @@ ApplicationWindow {
                 GX.TextArea {
                     id: inputText
                     objectName: "deskNewText"
-                    placeholderText: qsTr("输入文本或链接。点“保存”后，请等待本机暂存服务确认；内容不会自动发送给模型。")
+                    placeholderText: qsTr("输入要暂存的文本或链接。")
                     wrapMode: TextEdit.Wrap
                     selectByMouse: true
                     readOnly: textDialog.requestToken !== ""
-                    Accessible.name: "待暂存文本"
+                    Accessible.name: qsTr("待暂存文本")
                 }
             }
             GX.Label {
@@ -908,7 +908,7 @@ ApplicationWindow {
         footer: GX.DialogButtonBox {
             GX.Button {
                 objectName: "deskSaveText"
-                text: "保存"
+                text: qsTr("保存")
                 enabled: inputText.text.length > 0 && textDialog.requestToken === "" && !portal.store.portalBusy
                     && !(textDialog.saveUnconfirmed && inputText.text === textDialog.submittedText)
                 onClicked: {
@@ -923,7 +923,7 @@ ApplicationWindow {
                 text: qsTr("分词预览")
                 onClicked: { if (portal.store.segmentText(inputText.text)) textDialog.close() }
             }
-            GX.Button { text: "取消"; onClicked: textDialog.close() }
+            GX.Button { text: qsTr("取消"); onClicked: textDialog.close() }
         }
         onClosed: portal.detachSave(textDialog) // A late receipt cannot consume or unlock a reopened draft.
     }
