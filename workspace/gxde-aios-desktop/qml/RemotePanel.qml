@@ -2,22 +2,42 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Gxde.Native 1.0
-import GxdeKit 1.0 as GX
+import QtQuick.Controls.Gxde 1.0 as GX
+import "ShellMetrics.js" as Metrics
 
-GX.ScrollView {
+Item {
     id: root
     required property var remote
+    required property bool editing
     property bool initialized: false
-    clip: true
-    contentWidth: availableWidth
-    Component.onCompleted: { initialized = true; remote.active = visible }
-    onVisibleChanged: {
+    implicitHeight: contents.implicitHeight
+
+    function updateEditing() {
         if (!initialized) return
-        remote.active = visible
-        if (!visible)
+        remote.active = editing
+        if (!editing) {
             verificationCode.clear()
+            startConfirmation.close()
+            codeConfirmation.close()
+            cancelConfirmation.close()
+            reconnectConfirmation.close()
+            signOutConfirmation.close()
+        }
     }
+    Component.onCompleted: {
+        verificationCode.consentScope = remote.actionScope
+        initialized = true
+        updateEditing()
+    }
+    onEditingChanged: updateEditing()
     Component.onDestruction: remote.active = false
+
+    Connections {
+        target: root.Window.window
+        function onVisibleChanged() {
+            if (!root.Window.window.visible) verificationCode.clear()
+        }
+    }
 
     Connections {
         target: root.remote
@@ -31,26 +51,26 @@ GX.ScrollView {
     }
 
     ColumnLayout {
-        width: root.availableWidth
-        spacing: GX.Theme.spaceL
+        id: contents
+        width: root.width
+        spacing: Metrics.spaceL
 
         RowLayout {
             Layout.fillWidth: true
-            Layout.leftMargin: 20; Layout.rightMargin: 20
             ColumnLayout {
                 Layout.fillWidth: true
-                spacing: GX.Theme.spaceM
+                spacing: Metrics.spaceM
                 GX.Label {
-                    text: qsTr("Remote access")
+                    text: qsTr("远程访问")
                     Layout.fillWidth: true
-                    font.pixelSize: GX.Theme.titleSize
+                    font.pixelSize: Metrics.titleSize
                     wrapMode: Text.Wrap
                     Accessible.role: Accessible.Heading
                     font.bold: true
                 }
                 GX.Label {
                     Layout.fillWidth: true
-                    text: qsTr("Native Host management for ds-harness-remote")
+                    text: qsTr("管理此电脑上的远程连接与手机配对")
                     wrapMode: Text.WordWrap
                 }
             }
@@ -59,19 +79,17 @@ GX.ScrollView {
                 visible: running
                 Layout.preferredWidth: 32
                 Layout.preferredHeight: 32
-                Accessible.name: qsTr("Updating Remote status")
+                Accessible.name: qsTr("正在更新远程状态")
             }
             GX.Button {
-                text: qsTr("Refresh")
-                enabled: root.remote.authenticated && root.remote.localManagement && !root.remote.busy
+                text: qsTr("刷新")
+                enabled: root.editing && root.remote.authenticated && root.remote.localManagement && !root.remote.busy
                 onClicked: root.remote.refresh()
             }
         }
 
-        GX.Card {
+        SurfaceCard {
             Layout.fillWidth: true
-            Layout.leftMargin: 20
-            Layout.rightMargin: 20
             visible: root.remote.errorText.length > 0
             ColumnLayout {
                 anchors.fill: parent
@@ -83,7 +101,7 @@ GX.ScrollView {
                     Accessible.role: Accessible.AlertMessage
                 }
                 GX.Button {
-                    text: qsTr("Dismiss message")
+                    text: qsTr("关闭提示")
                     onClicked: root.remote.clearError()
                 }
             }
@@ -91,8 +109,6 @@ GX.ScrollView {
 
         GX.Label {
             Layout.fillWidth: true
-            Layout.leftMargin: 20
-            Layout.rightMargin: 20
             visible: root.remote.notice.length > 0
             text: root.remote.notice
             textFormat: Text.PlainText
@@ -100,10 +116,8 @@ GX.ScrollView {
         }
 
         GX.GroupBox {
-            title: qsTr("This Host")
+            title: qsTr("此电脑")
             Layout.fillWidth: true
-            Layout.leftMargin: 20
-            Layout.rightMargin: 20
             ColumnLayout {
                 anchors.fill: parent
                 spacing: 10
@@ -117,28 +131,28 @@ GX.ScrollView {
                 GX.Label {
                     Layout.fillWidth: true
                     visible: root.remote.hostName.length > 0
-                    text: qsTr("Computer: %1").arg(root.remote.hostName)
+                    text: qsTr("电脑：%1").arg(root.remote.hostName)
                     textFormat: Text.PlainText
                     wrapMode: Text.WrapAnywhere
                 }
                 GX.Label {
                     Layout.fillWidth: true
                     visible: root.remote.hostDeviceId.length > 0
-                    text: qsTr("Host device: %1").arg(root.remote.hostDeviceId)
+                    text: qsTr("宿主设备：%1").arg(root.remote.hostDeviceId)
                     textFormat: Text.PlainText
                     wrapMode: Text.WrapAnywhere
                 }
                 GX.Label {
                     Layout.fillWidth: true
                     visible: root.remote.serverOrigin.length > 0
-                    text: qsTr("Remote service: %1").arg(root.remote.serverOrigin)
+                    text: qsTr("远程服务：%1").arg(root.remote.serverOrigin)
                     textFormat: Text.PlainText
                     wrapMode: Text.WrapAnywhere
                 }
                 GX.Label {
                     Layout.fillWidth: true
                     visible: root.remote.account.length > 0
-                    text: qsTr("Remote account: %1").arg(root.remote.account)
+                    text: qsTr("远程账户：%1").arg(root.remote.account)
                     textFormat: Text.PlainText
                     wrapMode: Text.WrapAnywhere
                 }
@@ -146,51 +160,45 @@ GX.ScrollView {
                     Layout.fillWidth: true
                     visible: root.remote.updatedAt.length > 0
                     text: root.remote.available
-                          ? qsTr("Status received: %1").arg(root.remote.updatedAt)
-                          : qsTr("Last status: %1 — no longer current").arg(root.remote.updatedAt)
+                          ? qsTr("状态接收时间：%1").arg(root.remote.updatedAt)
+                          : qsTr("上次状态：%1（已不是当前状态）").arg(root.remote.updatedAt)
                     textFormat: Text.PlainText
                     wrapMode: Text.WordWrap
                 }
                 Flow {
                     Layout.fillWidth: true
-                    spacing: GX.Theme.spaceM
+                    spacing: Metrics.spaceM
                     GX.Button {
-                        text: qsTr("Reconnect Host")
+                        id: reconnectButton
+                        text: qsTr("重新连接此电脑")
                         enabled: root.remote.canReconnectHost
-                        onClicked: {
-                            reconnectConfirmation.consentScope = root.remote.actionScope
-                            reconnectConfirmation.open()
-                        }
+                        onClicked: reconnectConfirmation.openFrom(reconnectButton, root.remote.actionScope)
                     }
                     GX.Button {
-                        text: qsTr("Sign out Remote identities…")
+                        id: signOutButton
+                        text: qsTr("退出远程登录…")
                         enabled: root.remote.canSignOut
-                        onClicked: {
-                            signOutConfirmation.consentScope = root.remote.actionScope
-                            signOutConfirmation.open()
-                        }
+                        onClicked: signOutConfirmation.openFrom(signOutButton, root.remote.actionScope)
                     }
                 }
             }
         }
 
         GX.GroupBox {
-            title: qsTr("Pair a phone")
+            title: qsTr("配对手机")
             Layout.fillWidth: true
-            Layout.leftMargin: 20
-            Layout.rightMargin: 20
             ColumnLayout {
                 anchors.fill: parent
-                spacing: GX.Theme.spaceL
+                spacing: Metrics.spaceL
                 GX.Label {
                     Layout.fillWidth: true
-                    text: qsTr("Pairing authorizes one phone–Host relationship. It is not a DSH tool approval. Use DSH Go on the phone; never send the QR or its eight-digit code to a chat, log, or model.")
+                    text: qsTr("配对仅授权一部手机与此电脑建立连接，不是 DSH 工具操作的批准。请在手机上使用 DSH Go；切勿将二维码或八位验证码发送到聊天、日志或模型。")
                     wrapMode: Text.WordWrap
                 }
                 GX.Label {
                     Layout.fillWidth: true
                     visible: root.remote.available && root.remote.hostConfigured && !root.remote.pairingSupported
-                    text: qsTr("Pairing is unavailable or has not been confirmed by this plugin. Refresh to probe support; no weaker sign-in method is used as a fallback.")
+                    text: qsTr("此插件不支持配对，或尚未确认是否支持。请刷新以检查；不会改用安全性更低的登录方式。")
                     wrapMode: Text.WordWrap
                 }
                 GX.Label {
@@ -199,33 +207,32 @@ GX.ScrollView {
                     textFormat: Text.PlainText
                     wrapMode: Text.WordWrap
                 }
-                GX.PrimaryButton {
-                    text: qsTr("Create pairing QR…")
+                GX.Button {
+                    id: startPairingButton
+                    highlighted: true
+                    text: qsTr("生成配对二维码…")
                     enabled: root.remote.canStartPairing
-                    onClicked: {
-                        startConfirmation.consentScope = root.remote.actionScope
-                        startConfirmation.open()
-                    }
+                    onClicked: startConfirmation.openFrom(startPairingButton, root.remote.actionScope)
                 }
                 RemoteQrCode {
-                    remote: root.remote
+                    remote: root.remote.hasQr ? root.remote : null
                     visible: root.remote.hasQr
                     Layout.alignment: Qt.AlignHCenter
-                    Layout.preferredWidth: Math.min(320, root.availableWidth - 80)
+                    Layout.preferredWidth: Math.max(0, Math.min(320, root.width - 40))
                     Layout.preferredHeight: Layout.preferredWidth
                     Accessible.role: Accessible.Graphic
-                    Accessible.name: qsTr("Private, expiring phone pairing QR code")
+                    Accessible.name: qsTr("私密且限时有效的手机配对二维码")
                 }
                 GX.Label {
                     Layout.fillWidth: true
                     visible: root.remote.secondsRemaining > 0
-                    text: qsTr("Expires in %1 seconds").arg(root.remote.secondsRemaining)
+                    text: qsTr("将在 %1 秒后过期").arg(root.remote.secondsRemaining)
                     wrapMode: Text.WordWrap
                 }
                 GX.Label {
                     Layout.fillWidth: true
                     visible: root.remote.hostFingerprint.length > 0
-                    text: qsTr("Compare this Host fingerprint with the phone:\n%1").arg(root.remote.hostFingerprint)
+                    text: qsTr("请与手机核对此电脑的指纹：\n%1").arg(root.remote.hostFingerprint)
                     textFormat: Text.PlainText
                     font.family: "monospace"
                     wrapMode: Text.WrapAnywhere
@@ -233,8 +240,8 @@ GX.ScrollView {
                 GX.Label {
                     Layout.fillWidth: true
                     visible: root.remote.mobileDeviceId.length > 0
-                    text: qsTr("Claiming phone: %1\nDevice: %2\nFingerprint: %3")
-                          .arg(root.remote.mobileName || qsTr("Unnamed phone"))
+                    text: qsTr("请求配对的手机：%1\n设备：%2\n指纹：%3")
+                          .arg(root.remote.mobileName || qsTr("未命名手机"))
                           .arg(root.remote.mobileDeviceId)
                           .arg(root.remote.mobileFingerprint)
                     textFormat: Text.PlainText
@@ -242,93 +249,90 @@ GX.ScrollView {
                 }
                 GX.TextField {
                     id: verificationCode
+                    objectName: "remoteVerificationCode"
                     property string consentScope: ""
                     Layout.fillWidth: true
                     Layout.maximumWidth: 320
                     visible: root.remote.pairingState === "claimed"
-                    enabled: root.remote.canConfirmPairing
-                    placeholderText: qsTr("Eight digits displayed on the phone")
+                    enabled: root.editing && root.remote.canConfirmPairing
+                    placeholderText: qsTr("手机上显示的八位验证码")
                     echoMode: TextInput.Password
                     maximumLength: 8
                     selectByMouse: false
                     inputMethodHints: Qt.ImhDigitsOnly | Qt.ImhNoPredictiveText | Qt.ImhSensitiveData
                     validator: RegularExpressionValidator { regularExpression: /^[0-9]{8}$/ }
-                    Accessible.name: qsTr("Phone verification code")
+                    Accessible.name: qsTr("手机验证码")
                 }
                 Flow {
                     Layout.fillWidth: true
-                    spacing: GX.Theme.spaceM
-                    GX.PrimaryButton {
-                        text: qsTr("Confirm device binding…")
+                    spacing: Metrics.spaceM
+                    GX.Button {
+                        id: confirmPairingButton
+                        highlighted: true
+                        text: qsTr("确认绑定设备…")
                         visible: root.remote.pairingState === "claimed"
                         enabled: root.remote.canConfirmPairing && verificationCode.acceptableInput
-                        onClicked: {
-                            codeConfirmation.consentScope = verificationCode.consentScope
-                            codeConfirmation.open()
-                        }
+                        onClicked: codeConfirmation.openFrom(confirmPairingButton, verificationCode.consentScope)
                     }
                     GX.Button {
-                        text: qsTr("Recover original submission")
+                        text: qsTr("查询原提交结果")
                         visible: root.remote.canRecoverPairing
                         enabled: root.remote.canRecoverPairing
                         onClicked: root.remote.recoverPairing(root.remote.actionScope)
                     }
                     GX.Button {
-                        text: qsTr("Reject / cancel pairing")
+                        id: cancelPairingButton
+                        text: qsTr("拒绝或取消配对")
                         visible: ["created", "claimed", "approved"].indexOf(root.remote.pairingState) >= 0
                         enabled: root.remote.canCancelPairing
-                        onClicked: {
-                            cancelConfirmation.consentScope = root.remote.actionScope
-                            cancelConfirmation.open()
-                        }
+                        onClicked: cancelConfirmation.openFrom(cancelPairingButton, root.remote.actionScope)
                     }
                 }
                 GX.Label {
                     Layout.fillWidth: true
-                    text: qsTr("Only confirm on the computer being paired. The plugin verifies key ownership and the phone code; local owner access is not proof of a physical human and cannot prevent local automation.")
+                    text: qsTr("请在这台电脑上核对手机验证码，再确认配对。")
                     wrapMode: Text.WordWrap
-                    font.pixelSize: GX.Theme.smallSize
+                    font.pixelSize: Metrics.smallSize
                 }
             }
         }
 
         GX.GroupBox {
-            title: qsTr("Authenticated connected devices")
+            title: qsTr("已认证的在线设备")
             Layout.fillWidth: true
-            Layout.leftMargin: 20
-            Layout.rightMargin: 20
             ColumnLayout {
                 anchors.fill: parent
-                spacing: GX.Theme.spaceL
+                spacing: Metrics.spaceL
                 GX.Label {
                     Layout.fillWidth: true
                     text: !root.remote.available
-                          ? qsTr("Device status is unavailable; an empty list does not mean there are no authorized devices.")
+                          ? qsTr("暂时无法读取设备状态。请稍后刷新。")
                           : !root.remote.devicesReported
-                            ? qsTr("This plugin does not report connected clients through its local status API.")
+                            ? qsTr("该连接未提供设备列表。")
                             : root.remote.devices.length === 0
-                              ? qsTr("The Host reports no currently connected clients.")
-                              : qsTr("These are the authenticated live peers reported by the Host, not a complete list of saved authorizations.")
+                              ? qsTr("当前无在线设备。")
+                              : qsTr("当前在线设备：")
                     wrapMode: Text.WordWrap
                 }
                 Repeater {
                     model: root.remote.devices
-                    delegate: GX.Card {
+                    delegate: SurfaceCard {
                         required property var modelData
                         Layout.fillWidth: true
                         ColumnLayout {
                             anchors.fill: parent
                             GX.Label {
+                                objectName: "remoteDeviceName"
                                 Layout.fillWidth: true
-                                text: modelData.name || qsTr("Unnamed device")
+                                text: modelData.name || qsTr("未命名设备")
                                 textFormat: Text.PlainText
                                 font.bold: true
                                 wrapMode: Text.WordWrap
                             }
                             GX.Label {
                                 Layout.fillWidth: true
-                                text: qsTr("Connected · %1 · %2\n%3")
-                                      .arg(modelData.platform || qsTr("Unknown platform"))
+                                text: qsTr("已连接 · %1 · %2\n%3")
+                                      .arg(modelData.platform || qsTr("未知平台"))
                                       .arg(modelData.transport).arg(modelData.deviceId)
                                 textFormat: Text.PlainText
                                 wrapMode: Text.WrapAnywhere
@@ -338,83 +342,107 @@ GX.ScrollView {
                 }
                 GX.Label {
                     Layout.fillWidth: true
-                    text: qsTr("This public plugin control API does not expose offline membership listing, individual-device revocation, or exclusive desktop takeover. Use the Remote service's own device controls for a single relationship, or explicitly sign out both Remote identities above. A stopped connection is not a revocation.")
+                    text: qsTr("断开连接不会撤销授权。要管理单个设备或撤销授权，请打开远程服务的设备管理。")
                     wrapMode: Text.WordWrap
                 }
             }
         }
 
         GX.GroupBox {
-            title: qsTr("DSH session decisions stay in Chat")
+            title: qsTr("DSH 会话授权仍在聊天中处理")
             Layout.fillWidth: true
-            Layout.leftMargin: 20
-            Layout.rightMargin: 20
-            Layout.bottomMargin: 20
             ColumnLayout {
                 anchors.fill: parent
                 GX.Label {
                     Layout.fillWidth: true
-                    text: qsTr("Review and answer pending tool permissions in the selected DSH session. Device pairing never approves a tool, grants permanent tool access, answers a question, or takes over a desktop session. Remote management changes refresh the shared session engine.")
+                    text: qsTr("请在选中的 DSH 会话中查看并处理待批准的工具操作。设备配对不会批准工具、授予永久工具权限、回答问题或接管桌面会话。远程管理变更后会刷新共享的会话状态。")
                     wrapMode: Text.WordWrap
                 }
                 GX.Button {
-                    text: qsTr("Refresh DSH session state")
-                    enabled: root.remote.authenticated
+                    text: qsTr("刷新 DSH 会话状态")
+                    enabled: root.editing && root.remote.authenticated
                     onClicked: root.remote.refreshSessionState()
                 }
             }
         }
     }
 
-    component ConsentDialog: GX.Dialog {
+    component ConsentDialog: GX.GXDialog {
         id: consent
-        property string consentScope
+        property string consentScope: ""
         property bool actionReady: false
         property var submitAction
-        modal: true
-        anchors.centerIn: Overlay.overlay
-        width: Math.min(500, root.width - 32)
-        footer: GX.DialogButtonBox {
-            GX.Button {
-                text: qsTr("Cancel")
-                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+        property Item opener: null
+        transientParent: root.Window.window
+        frameWidth: Math.max(320, Math.min(520, transientParent.width - 48))
+        closeButtonVisible: true
+
+        function openFrom(anchor, scope) {
+            opener = anchor
+            consentScope = scope
+            open()
+        }
+        onOpened: cancelButton.forceActiveFocus(Qt.PopupFocusReason)
+        onClosed: {
+            const anchor = opener
+            opener = null
+            consentScope = ""
+            if (root.editing && anchor && anchor.visible && anchor.enabled) {
+                root.Window.window.requestActivate()
+                anchor.forceActiveFocus(Qt.BacktabFocusReason)
             }
-            GX.PrimaryButton {
-                text: root.remote.busy ? qsTr("Updating status…") : qsTr("Confirm")
-                enabled: consent.actionReady && consent.consentScope === root.remote.actionScope
-                // ActionRole deliberately avoids DialogButtonBox's automatic
-                // accept/close. A read poll or changed scope cannot consume consent.
+        }
+        buttonBox.contentData: [
+            GX.Button {
+                id: cancelButton
+                text: qsTr("取消")
+                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+            },
+            GX.Button {
+                highlighted: true
+                text: root.remote.busy ? qsTr("正在更新状态…") : qsTr("确认")
+                enabled: root.editing && consent.actionReady && consent.consentScope === root.remote.actionScope
+                // ActionRole keeps consent and input intact when dispatch is refused.
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
                 onClicked: {
-                    if (consent.actionReady
+                    if (root.editing && consent.actionReady
                             && consent.consentScope === root.remote.actionScope
                             && consent.submitAction())
                         consent.accept()
                 }
             }
+        ]
+        GX.Label {
+            width: parent.width
+            visible: consent.consentScope !== "" && consent.consentScope !== root.remote.actionScope
+            text: qsTr("远程连接或配对状态已变化，请取消后重新打开确认。")
+            wrapMode: Text.Wrap
+            Accessible.role: Accessible.AlertMessage
         }
     }
 
     ConsentDialog {
         id: startConfirmation
-        title: qsTr("Create a private pairing code?")
+        objectName: "remoteStartConfirmation"
+        title: qsTr("生成私密配对码？")
         actionReady: root.remote.canStartPairing
         submitAction: () => root.remote.startPairing(consentScope)
         GX.Label {
             width: parent.width
-            text: qsTr("This returns the Remote plugin to local mode and creates an expiring QR on this computer. Scan only with the phone you intend to authorize, verify the displayed service and Host fingerprint, then enter that phone's code here. No device is authorized merely by showing the QR.")
+            text: qsTr("这会将远程插件切回本地模式，并在此电脑生成限时二维码。仅使用您要授权的手机扫描，核对显示的服务地址和宿主指纹，然后在这里输入手机上的验证码。仅展示二维码不会授权任何设备。")
             wrapMode: Text.WordWrap
         }
     }
 
     ConsentDialog {
         id: codeConfirmation
-        title: qsTr("Use the single verification attempt?")
+        objectName: "remoteCodeConfirmation"
+        title: qsTr("使用唯一一次验证码校验机会？")
         actionReady: root.remote.canConfirmPairing && verificationCode.acceptableInput
         submitAction: () => root.remote.confirmPairing(consentScope, verificationCode.text)
         GX.Label {
             width: parent.width
-            text: qsTr("Confirm that the phone identity and fingerprint shown above match your phone. The service accepts exactly one code attempt. An incorrect code closes this pairing. If the result is uncertain, only the original submission may be recovered.")
+            text: qsTr("请确认上方显示的手机身份和指纹与您的手机一致。服务只接受一次验证码提交，验证码错误会终止本次配对。若结果不明确，只能查询原提交的结果，不能重新尝试验证码。")
             wrapMode: Text.WordWrap
         }
         onAccepted: verificationCode.clear()
@@ -422,12 +450,13 @@ GX.ScrollView {
 
     ConsentDialog {
         id: cancelConfirmation
-        title: qsTr("Cancel this device pairing?")
+        objectName: "remoteCancelConfirmation"
+        title: qsTr("取消此次设备配对？")
         actionReady: root.remote.canCancelPairing
         submitAction: () => root.remote.cancelPairing(consentScope)
         GX.Label {
             width: parent.width
-            text: qsTr("Request cancellation of this pairing. Cancellation cannot revoke a device relationship that has already completed; the returned service state is authoritative.")
+            text: qsTr("请求取消此次配对。已完成的设备授权关系无法通过取消配对撤销；请以服务返回的状态为准。")
             wrapMode: Text.WordWrap
         }
         onAccepted: verificationCode.clear()
@@ -435,24 +464,26 @@ GX.ScrollView {
 
     ConsentDialog {
         id: reconnectConfirmation
-        title: qsTr("Reconnect this Remote Host?")
+        objectName: "remoteReconnectConfirmation"
+        title: qsTr("重新连接此远程宿主？")
         actionReady: root.remote.canReconnectHost
         submitAction: () => root.remote.reconnectHost(consentScope)
         GX.Label {
             width: parent.width
-            text: qsTr("This explicitly enables Host control in the plugin and requests reconnection using its existing authorization. It does not approve any pending DSH tool request.")
+            text: qsTr("这会明确启用插件的宿主控制，并使用已有授权请求重新连接。不会批准任何待处理的 DSH 工具操作。")
             wrapMode: Text.WordWrap
         }
     }
 
     ConsentDialog {
         id: signOutConfirmation
-        title: qsTr("Sign out BOTH Remote identities?")
+        objectName: "remoteSignOutConfirmation"
+        title: qsTr("退出两种远程身份？")
         actionReady: root.remote.canSignOut
         submitAction: () => root.remote.signOutRemote(consentScope)
         GX.Label {
             width: parent.width
-            text: qsTr("This signs out the Remote Host and Remote Client roles on this installation, requests their server-side revocation, clears the plugin's stored authorizations, and stops their connections. It is not limited to one phone. If the request fails, local sign-out may still have happened; server revocation must be verified. DSH login is separate.")
+            text: qsTr("这会退出此安装中的远程宿主和远程客户端两种身份，请求服务端撤销其授权，清除插件保存的授权并停止连接；不限于某一部手机。若请求失败，本地退出仍可能已完成，必须核实服务端是否已撤权。DSH 登录不受影响。")
             wrapMode: Text.WordWrap
         }
         onAccepted: verificationCode.clear()

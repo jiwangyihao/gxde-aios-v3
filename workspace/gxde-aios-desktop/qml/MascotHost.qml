@@ -1,7 +1,9 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import GxdeKit 1.0 as GX
+import QtQuick.Controls.Gxde 1.0 as GX
+import QtQuick.Window
+import "ShellMetrics.js" as Metrics
 
 Item {
     id: root
@@ -12,7 +14,7 @@ Item {
     ColumnLayout {
         id: contents
         width: root.width
-        spacing: GX.Theme.spaceS
+        spacing: Metrics.spaceS
         Image {
             id: mascot
             objectName: "mascot-image"
@@ -21,7 +23,7 @@ Item {
             source: root.host.mascotSource
             fillMode: Image.PreserveAspectFit
             asynchronous: true
-            Accessible.name: qsTr("User-selected mascot")
+            Accessible.name: qsTr("所选形象")
         }
         GX.Label {
             objectName: "mascot-credit"
@@ -29,21 +31,45 @@ Item {
             text: root.host.mascotCredit
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
-            font.pixelSize: GX.Theme.captionSize
+            font.pixelSize: Metrics.captionSize
         }
-        GX.Button { text: qsTr("Read artwork license"); visible: root.host.mascotLicenseText.length > 0; onClicked: licenseDialog.open() }
-        GX.Button { objectName: "mascot-off"; text: qsTr("Turn mascot off"); onClicked: root.host.mascotEnabled = false }
+        GX.Button {
+            id: artworkLicenseButton
+            text: qsTr("查看作品许可")
+            visible: root.host.mascotLicenseText.length > 0
+            onClicked: licenseDialog.open()
+        }
+        GX.Button { objectName: "mascot-off"; text: qsTr("关闭形象"); onClicked: root.host.mascotEnabled = false }
     }
-    GX.Dialog {
+    WorkbenchDialog {
         id: licenseDialog
-        parent: Overlay.overlay
-        title: qsTr("Active artwork license")
-        modal: true
-        width: Math.min(560, parent ? parent.width - 24 : 560)
-        height: Math.min(480, parent ? parent.height - 24 : 480)
-        standardButtons: Dialog.Close
-        contentItem: GX.ScrollView {
-            GX.TextArea { text: root.host.mascotLicenseText; textFormat: TextEdit.PlainText; readOnly: true; wrapMode: TextEdit.Wrap; selectByMouse: true }
+        transientParent: root.Window.window
+        title: qsTr("作品许可")
+        frameWidth: Math.min(560, transientParent ? transientParent.width - 48 : 560)
+        frameHeight: Math.min(480, transientParent ? transientParent.height - 48 : 480)
+        standardButtons: DialogButtonBox.Close
+        onOpened: licenseText.forceActiveFocus(Qt.OtherFocusReason)
+        onClosed: {
+            if (transientParent) transientParent.requestActivate()
+            artworkLicenseButton.forceActiveFocus(Qt.OtherFocusReason)
+        }
+        ScrollView {
+            id: licenseScroll
+            anchors.fill: parent
+            clip: true
+            contentWidth: availableWidth
+            GX.TextArea {
+                id: licenseText
+                width: licenseScroll.availableWidth
+                text: root.host.mascotLicenseText
+                textFormat: TextEdit.PlainText
+                readOnly: true
+                wrapMode: TextEdit.Wrap
+                selectByMouse: true
+                selectByKeyboard: true
+                activeFocusOnTab: true
+                Accessible.name: licenseDialog.title
+            }
         }
     }
 }

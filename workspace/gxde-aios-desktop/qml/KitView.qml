@@ -1,9 +1,9 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import GxdeKit 1.0 as GX
+import QtQuick.Controls.Gxde 1.0 as GX
 
-GX.Card {
+SurfaceCard {
     id: root
     required property var host
     required property string packageName
@@ -19,7 +19,7 @@ GX.Card {
         spacing: 10
         GX.Label {
             Layout.fillWidth: true
-            text: qsTr("Plugin content · %1").arg(root.attribution)
+            text: qsTr("扩展 · %1").arg(root.attribution)
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
             font.bold: true
@@ -30,7 +30,7 @@ GX.Card {
             host: root.host
             packageName: root.packageName
             panelId: root.panelId
-            node: root.document || ({type: "unsupported", text: qsTr("No plugin view")})
+            node: root.document || ({type: "unsupported", text: qsTr("暂无内容")})
             trigger: function(id, args) { root.actionTriggered(id, args) }
         }
     }

@@ -228,6 +228,9 @@ class _Desktop:
 
     def open_desktop_route(self, menu, item):
         self.click(menu)
+        self.click_menu_item(item)
+
+    def click_menu_item(self, item):
         def entry():
             matches = [node for node in self.accessibility.nodes(self.main.pid, menu_item=item)
                        if node.visible and node.enabled]

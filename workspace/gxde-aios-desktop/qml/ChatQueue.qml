@@ -1,17 +1,18 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import GxdeKit 1.0 as GX
+import QtQuick.Controls.Gxde 1.0 as GX
+import "ShellMetrics.js" as Metrics
 
-GX.Card {
+SurfaceCard {
     id: root
     property var session: null
     property bool expanded: false
     signal editRequested(string itemId, string text)
-    padding: GX.Theme.spaceM
+    padding: Metrics.spaceM
     ColumnLayout {
         anchors.fill: parent
-        spacing: GX.Theme.spaceXS
+        spacing: Metrics.spaceXS
         GX.ToolButton {
             text: root.expanded ? qsTr("收起待发送队列（%1）").arg(root.session ? root.session.queuedMessages.length : 0)
                                 : qsTr("查看待发送队列（%1）").arg(root.session ? root.session.queuedMessages.length : 0)
@@ -23,14 +24,14 @@ GX.Card {
             Layout.preferredHeight: Math.min(160, contentHeight)
             visible: root.expanded
             clip: true
-            spacing: GX.Theme.spaceXS
+            spacing: Metrics.spaceXS
             model: root.expanded && root.session ? root.session.queuedMessages : []
             ScrollBar.vertical: GX.ScrollBar {}
             delegate: RowLayout {
                 id: row
                 required property var modelData
                 width: queue.width - 12
-                spacing: GX.Theme.spaceS
+                spacing: Metrics.spaceS
                 GX.Label {
                     Layout.fillWidth: true
                     text: row.modelData.text || qsTr("包含附件的消息")

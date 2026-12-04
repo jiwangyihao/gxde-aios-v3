@@ -1,7 +1,8 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import GxdeKit 1.0 as GX
+import QtQuick.Controls.Gxde 1.0 as GX
+import "ShellMetrics.js" as Metrics
 
 ColumnLayout {
     id: root
@@ -12,7 +13,7 @@ ColumnLayout {
     readonly property var selected: value.selected || []
     readonly property bool answered: selected.length > 0 || (value.custom || "").trim().length > 0
     signal changed(var answer)
-    spacing: GX.Theme.spaceM
+    spacing: Metrics.spaceM
 
     function choose(label) {
         let choices = []
@@ -55,7 +56,7 @@ ColumnLayout {
     GX.Label {
         visible: root.options.length > 0
         text: root.question.multiSelect ? qsTr("可多选，也可补充文字") : qsTr("请选择一项，也可补充文字")
-        font.pixelSize: GX.Theme.smallSize
+        font.pixelSize: Metrics.smallSize
         opacity: 0.7
     }
     Repeater {

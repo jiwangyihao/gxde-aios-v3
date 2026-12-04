@@ -1,30 +1,58 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import GxdeKit 1.0 as GX
+import QtQuick.Controls.Gxde 1.0 as GX
+import "ShellMetrics.js" as Metrics
 
-GX.Dialog {
+WorkbenchDialog {
     id: dialog
     objectName: "aboutDialog"
     required property var about
     signal openExternalRequested(url address)
     title: qsTr("关于 GXDE AIOS")
-    modal: true
-    focus: true
-    parent: Overlay.overlay
-    anchors.centerIn: parent
-    width: Math.min(680, parent.width - 32)
-    height: Math.min(650, parent.height - 32)
-    closePolicy: Popup.CloseOnEscape
-    onOpened: closeButton.forceActiveFocus(Qt.PopupFocusReason)
+    modality: Qt.WindowModal
+    closeOnEscape: activeFocusItem !== null
+    frameWidth: Math.max(280, Math.min(680, transientParent ? transientParent.width - 2 * shadowRadius - 32 : 680))
+    frameHeight: Math.max(280, Math.min(560, transientParent ? transientParent.height - 2 * shadowRadius - 32 : 560))
+    standardButtons: DialogButtonBox.Close
+    onOpened: {
+        const button = standardButton(DialogButtonBox.Close)
+        button.objectName = "aboutCloseButton"
+        button.text = qsTr("关闭")
+        button.Accessible.name = button.text
+        button.KeyNavigation.backtab = upstreamSource
+        upstreamSource.KeyNavigation.tab = button
+        button.forceActiveFocus(Qt.PopupFocusReason)
+    }
+    onClosed: {
+        const owner = transientParent
+        Qt.callLater(() => { if (owner && owner.visible) owner.requestActivate() })
+    }
+    Shortcut {
+        sequences: ["Return", "Enter"]
+        context: Qt.WindowShortcut
+        enabled: dialog.visible && dialog.activeFocusItem === dialog.standardButton(DialogButtonBox.Close)
+        onActivated: dialog.reject()
+    }
+    onActiveFocusItemChanged: Qt.callLater(revealFocusedLink)
 
-    contentItem: GX.ScrollView {
+    function revealFocusedLink() {
+        if (!visible || activeFocusItem !== upstreamSource) return
+        const viewport = scroll.contentItem
+        const rect = upstreamSource.mapToItem(viewport.contentItem,
+                                              Qt.rect(0, 0, upstreamSource.width, upstreamSource.height))
+        viewport.contentY = Math.max(0, Math.min(rect.y + rect.height - viewport.height,
+                                               viewport.contentHeight - viewport.height))
+    }
+
+    ScrollView {
         id: scroll
+        anchors.fill: parent
         clip: true
         contentWidth: availableWidth
         ColumnLayout {
             width: scroll.availableWidth
-            spacing: GX.Theme.spaceL
+            spacing: Metrics.spaceL
             GX.Label {
                 text: "GXDE AIOS"
                 font.pixelSize: 23
@@ -89,24 +117,20 @@ GX.Dialog {
                 wrapMode: Text.WordWrap
             }
             GX.Button {
+                id: upstreamSource
                 objectName: "aboutUpstreamSource"
                 text: qsTr("旧版参考源码：github.com/GXDE-OS/gxde-ai-see")
                 Accessible.name: text
                 Layout.fillWidth: true
+                contentItem: GX.Label {
+                    text: upstreamSource.text
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
                 onClicked: dialog.openExternalRequested("https://github.com/GXDE-OS/gxde-ai-see")
             }
         }
-    }
-    footer: GX.DialogButtonBox {
-        GX.Button {
-            id: closeButton
-            objectName: "aboutCloseButton"
-            text: qsTr("关闭")
-            Accessible.name: text
-            Keys.onReturnPressed: closeButton.click()
-            Keys.onEnterPressed: closeButton.click()
-            DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
-        }
-        onRejected: dialog.reject()
     }
 }

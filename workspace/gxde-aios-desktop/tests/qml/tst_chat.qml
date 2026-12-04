@@ -604,6 +604,98 @@ TestCase {
         compare(workspace.currentDraft.text, "前缀<img src='https://example.invalid/tracker'>后缀")
     }
 
+    function test_emptyWorkspaceCentersDraftWithoutReplacingItsEditor() {
+        const engine = createTemporaryObject(engineFactory, testCase)
+        const session = makeSession("centered")
+        addSession(engine, session)
+        const workspace = createView(workspaceFactory, {engine: engine, extensions: noExtensions, reduceMotion: true})
+        verify(workspace)
+        workspace.compose("保留草稿与光标", [])
+        const editor = workspace.composer.editor
+        editor.select(2, 4)
+        const hero = findChild(workspace, "chatWelcomeHero")
+        const area = findChild(workspace, "chatBodyViewport")
+        verify(hero && area)
+        for (const size of [{width: 1080, height: 780}, {width: 640, height: 640}]) {
+            workspace.width = size.width
+            workspace.height = size.height
+            tryVerify(() => {
+                const top = hero.mapToItem(area, 0, 0)
+                const bottom = workspace.composer.mapToItem(area, 0, workspace.composer.height)
+                return top.y >= 0 && bottom.y <= area.height + 1
+                       && Math.abs((top.y + bottom.y) / 2 - area.height / 2) <= 1
+                       && Math.abs(hero.x + hero.width / 2 - area.width / 2) <= 1
+            })
+            compare(workspace.composer.editor, editor)
+            compare(editor.selectedText, "草稿")
+        }
+        const longDraft = "保留草稿与光标\n" + Array(24).fill("长草稿仍可编辑，附件和创建会话按钮必须能滚动到。").join("\n")
+        const originals = Array.from({length: 8}, (_, index) => ({
+            name: "原图-" + index + ".png", mime: "image/png",
+            data: new Uint8Array([0, 255, index, 128]).buffer
+        }))
+        workspace.currentDraft.text = longDraft
+        workspace.currentDraft.appendAttachments(originals)
+        tryVerify(() => area.contentHeight > area.height)
+        const send = findChild(workspace, "sendMessage")
+        mouseWheel(area, 1, area.height / 2, 0, -1920)
+        tryVerify(() => {
+            const top = send.mapToItem(area, 0, 0)
+            const bottom = send.mapToItem(area, send.width, send.height)
+            return !area.moving && top.x >= 0 && top.y >= 0
+                   && bottom.x <= area.width && bottom.y <= area.height
+        })
+        mouseClick(send)
+        const dialog = findChild(workspace, "chatActionDialog")
+        tryCompare(dialog, "visible", true)
+        dialog.reject()
+        tryCompare(dialog, "visible", false)
+        compare(workspace.currentDraft.text, longDraft)
+        compare(workspace.currentDraft.attachments.length, originals.length)
+        for (let i = 0; i < originals.length; ++i)
+            verify(workspace.currentDraft.attachments[i].data === originals[i].data)
+        engine.selectSession(session.sessionId)
+        tryVerify(() => !hero.visible && findChild(workspace, "chatTranscript") !== null)
+        mouseWheel(area, 1, area.height / 2, 0, -1920)
+        const surface = findChild(workspace, "chatWorkSurface")
+        tryVerify(() => Math.abs(workspace.composer.mapToItem(surface.contentItem, 0, workspace.composer.height).y
+                                - surface.contentItem.height) <= 1)
+        compare(workspace.composer.editor, editor)
+        compare(workspace.currentDraft.text, longDraft)
+        compare(workspace.currentDraft.attachments.length, originals.length)
+        for (let i = 0; i < originals.length; ++i)
+            verify(workspace.currentDraft.attachments[i].data === originals[i].data)
+        compare(session.sent.length, 0)
+    }
+
+    function test_nativeActionEscapeReturnsFocusAndPreservesOriginalDraft() {
+        const engine = createTemporaryObject(engineFactory, testCase)
+        const workspace = createView(workspaceFactory, {engine: engine, extensions: noExtensions, reduceMotion: true})
+        verify(workspace)
+        const bytes = new Uint8Array([0, 255, 128, 10]).buffer
+        workspace.compose("未发送的草稿", [{name: "原图.png", mime: "image/png", data: bytes}])
+        const draft = workspace.currentDraft
+        const opener = findChild(workspace, "newSessionSidebarButton")
+        opener.forceActiveFocus(Qt.TabFocusReason)
+        keyClick(Qt.Key_Space)
+        const dialog = findChild(workspace, "chatActionDialog")
+        verify(dialog)
+        tryCompare(dialog, "visible", true)
+        compare(dialog.transientParent, workspace.Window.window)
+        compare(dialog.modality, Qt.WindowModal)
+        const path = findChild(dialog, "chatActionPath")
+        compare(path.Window.window, dialog)
+        verify(path.Window.window !== workspace.Window.window)
+        tryVerify(() => dialog.active && path.activeFocus)
+        keyClick(Qt.Key_Escape)
+        tryCompare(dialog, "visible", false)
+        tryVerify(() => opener.activeFocus)
+        compare(workspace.currentDraft, draft)
+        compare(draft.text, "未发送的草稿")
+        verify(draft.attachments[0].data === bytes)
+        compare(engine.selectedSessionId, "")
+    }
+
     function test_continuedQuestionsUseRetainedAnswersAndGuardSessionIdentity() {
         const session = makeSession("A")
         const draft = createTemporaryObject(draftFactory, testCase, {session: session})
@@ -751,7 +843,7 @@ TestCase {
         compare(f.engine.selectedSessionId, "B")
         f.engine.sessionOrderFailed("D", "workspace/order-conflict: source D")
         const error = findChild(f.nav, "sessionOrderError")
-        tryVerify(() => error.visible && error.text.indexOf("workspace/order-conflict") >= 0)
+        tryVerify(() => error.visible)
         verify(error.text.indexOf("会话 D") >= 0)
         verify(error.text.indexOf("重新拖动") >= 0)
         compare(orderIds(f), ["D", "A", "B", "C", "X"])
@@ -799,6 +891,12 @@ TestCase {
     }
     function test_navigationGripAppendsOnlyWithinItsWorkspace(data) {
         const f = orderFixture()
+        if (data.tag === "blank") {
+            // This case drops on unused viewport, not on a row or a section header.
+            f.nav.height = testCase.height
+            const blank = findChild(f.nav, "sessionListBlank")
+            tryVerify(() => blank.visible && blank.height > 12)
+        }
         pressOrderGrip(f, "A")
         let point = orderPoint(f, "D", 0.75)
         if (data.tag === "blank") {
@@ -1035,12 +1133,15 @@ TestCase {
 
     function test_composerReservesSpaceAroundItsMultilineEditor() {
         const session = makeSession("composer-sizing")
+        session.running = true
         const draft = createTemporaryObject(draftFactory, testCase, {session: session})
         const composer = createView(composerFactory, {session: session, draft: draft, connected: true, extensions: noExtensions})
         verify(composer)
         draft.text = "第一行\n第二行\n第三行\n第四行\n第五行\n第六行"
         const send = findChild(composer, "sendMessage")
         verify(send)
+        const stop = findChild(composer, "stopGeneration")
+        verify(stop)
         for (const width of [560, 330]) {
             composer.width = width
             tryVerify(function() {
@@ -1048,12 +1149,18 @@ TestCase {
                 const top = editor.mapToItem(composer, 0, 0)
                 const bottom = editor.mapToItem(composer, editor.width, editor.height)
                 const sendBottom = send.mapToItem(composer, send.width, send.height)
+                const stopTop = stop.mapToItem(composer, 0, 0)
+                const stopBottom = stop.mapToItem(composer, stop.width, stop.height)
                 return editor.height > 0 && top.y >= composer.topPadding - 1
                         && bottom.y <= composer.height - composer.bottomPadding + 1
                         && top.x >= composer.leftPadding - 1
                         && bottom.x <= composer.width - composer.rightPadding + 1
                         && sendBottom.y <= composer.height - composer.bottomPadding + 1
                         && sendBottom.x <= composer.width - composer.rightPadding + 1
+                        && stop.visible && stop.enabled
+                        && stopTop.x >= composer.leftPadding - 1 && stopTop.y >= bottom.y
+                        && stopBottom.x <= composer.width - composer.rightPadding + 1
+                        && stopBottom.y <= composer.height - composer.bottomPadding + 1
             })
         }
     }

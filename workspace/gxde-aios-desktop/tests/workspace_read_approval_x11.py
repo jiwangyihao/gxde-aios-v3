@@ -155,6 +155,7 @@ def exercise(args, root, proof):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for field in ('app','source','node','host','artifacts'): parser.add_argument('--'+field, required=True, type=Path)
+    parser.add_argument('--sdk', type=Path, help='Private GXTK7 installation prefix (otherwise use installed Qt modules)')
     parser.add_argument('--worker', type=Path); args=parser.parse_args(); os.umask(0o077)
     for field in ('app','source','node','host'): setattr(args,field,getattr(args,field).resolve(strict=True))
     if args.worker:
@@ -171,9 +172,14 @@ def main():
     with tempfile.TemporaryDirectory(prefix='f1-',dir='/tmp') as isolated:
         root=Path(isolated)
         (root/'namespaces.json').write_text(json.dumps({k:os.readlink('/proc/self/ns/'+k) for k in ('user','mnt','net')}))
-        env={'PATH':'/usr/bin:/bin','LANG':'C.UTF-8','LC_ALL':'C.UTF-8','QT_QUICK_CONTROLS_STYLE':'Fusion',
+        env={'PATH':'/usr/bin:/bin','LANG':'C.UTF-8','LC_ALL':'C.UTF-8',
              'QT_QPA_PLATFORM':'xcb','QT_QUICK_BACKEND':'software','PYTHONDONTWRITEBYTECODE':'1','CI':'1',
              'DSH_TELEMETRY_DISABLED':'1','OTEL_SDK_DISABLED':'true','DBUS_SYSTEM_BUS_ADDRESS':'unix:path='+isolated+'/no-system'}
+        if args.sdk:
+            lib = args.sdk.resolve(strict=True) / 'lib'
+            imports = lib / 'qt6/qml'
+            (imports / 'QtQuick/Controls/Gxde/qmldir').resolve(strict=True)
+            env.update(QML_IMPORT_PATH=str(imports), LD_LIBRARY_PATH=str(lib))
         for key in ('HOME','XDG_DATA_HOME','XDG_CONFIG_HOME','XDG_CACHE_HOME','XDG_STATE_HOME','XDG_RUNTIME_DIR','TMPDIR'):
             dest=root/key; dest.mkdir(mode=0o700); env[key]=str(dest)
         sp.run(['unshare','--user','--map-root-user','--mount','--propagation','private','--net','--fork','--kill-child=KILL',

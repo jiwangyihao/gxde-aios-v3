@@ -1,10 +1,10 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import "ChatColors.js" as Colors
-import GxdeKit 1.0 as GX
+import QtQuick.Controls.Gxde 1.0 as GX
+import "ShellMetrics.js" as Metrics
 
-GX.Card {
+SurfaceCard {
     id: root
     required property var message
     required property var extensions
@@ -33,10 +33,10 @@ GX.Card {
     }
 
     background: Rectangle {
-        radius: GX.Theme.radiusL
-        color: root.message.kind === "user" ? GX.Theme.subtle(root.palette) : GX.Theme.raised(root.palette)
+        radius: Metrics.radiusL
+        color: root.message.kind === "user" ? Qt.tint(GX.GxdePalette.window, GX.GxdePalette.itemHover) : GX.GxdePalette.window
         border.width: root.message.kind === "error" ? 1 : 0
-        border.color: Colors.errorInk(root.palette)
+        border.color: GX.GxdePalette.dialogWarningText
     }
     ColumnLayout {
         id: messageContent
@@ -65,7 +65,7 @@ GX.Card {
                 text: root.message.status || ""
                 textFormat: Text.PlainText
                 opacity: 0.65
-                font.pixelSize: GX.Theme.captionSize
+                font.pixelSize: Metrics.captionSize
             }
         }
         ColumnLayout {
@@ -141,10 +141,10 @@ GX.Card {
         }
         Repeater {
             model: root.message.attachments || []
-            delegate: GX.Card {
+            delegate: SurfaceCard {
                 required property var modelData
                 Layout.fillWidth: true
-                padding: GX.Theme.spaceM
+                padding: Metrics.spaceM
                 GX.Label {
                     width: parent.width
                     text: qsTr("附件：%1%2").arg(modelData.name || qsTr("文件"))
@@ -156,7 +156,7 @@ GX.Card {
         }
         Flow {
             Layout.fillWidth: true
-            spacing: GX.Theme.spaceXS
+            spacing: Metrics.spaceXS
             GX.ToolButton { text: qsTr("复制"); onClicked: root.copyText() }
             GX.ToolButton {
                 visible: !!root.message.canEdit
