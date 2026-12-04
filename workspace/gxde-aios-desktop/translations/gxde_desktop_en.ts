@@ -71,6 +71,18 @@
             <source>旧版参考项目：gxde-ai-see（GXDE OS Team，GPL-3.0-or-later）。</source>
             <translation>Legacy reference project: gxde-ai-see (GXDE OS Team, GPL-3.0-or-later).</translation>
         </message>
+        <message>
+            <source>DSH 运行时：未知（已连接）</source>
+            <translation>DSH runtime: Unknown (connected)</translation>
+        </message>
+        <message>
+            <source>扩展桥接版本：未知</source>
+            <translation>Extension bridge release: Unknown</translation>
+        </message>
+        <message>
+            <source>当前应用尚未声明许可证。</source>
+            <translation>This application has not declared a license.</translation>
+        </message>
     </context>
     <context>
         <name>Main</name>
@@ -782,6 +794,60 @@ Text and images remain local. Check the conversation list, then explicitly resto
             <source>复制链接</source>
             <translation>Copy link</translation>
         </message>
+        <message>
+            <source>这条通知已过期。审批可能已处理，或连接已更新；请在会话中查看当前待确认事项。</source>
+            <translation>This notification has expired. The approval may have been handled or the connection may have changed. Open the conversation to see what still needs approval.</translation>
+        </message>
+        <message>
+            <source>连接或目标会话已变化，图文已保留。请选择会话后恢复草稿。</source>
+            <translation>The connection or destination conversation changed. Your text and images have been kept. Select a conversation to restore the draft.</translation>
+        </message>
+        <message>
+            <source>新会话已不可用，图文已保留。请选择其他会话后恢复草稿。</source>
+            <translation>The new conversation is no longer available. Your text and images have been kept. Choose another conversation to restore the draft.</translation>
+        </message>
+        <message>
+            <source>图文已存入“%1”的草稿。当前会话未改变，请打开新会话检查后发送。</source>
+            <translation>Your text and images are in the draft for “%1”. Your current conversation has not changed. Open the new conversation to review and send the draft.</translation>
+        </message>
+        <message>
+            <source>请先连接主机，再发送消息。草稿和附件已保留，不会自动发送。</source>
+            <translation>Connect to the host before sending a message. Your draft and attachments have been kept and will not be sent automatically.</translation>
+        </message>
+        <message>
+            <source>
+请先选择目标会话，再恢复图文。恢复后仍需手动发送。</source>
+            <translation>
+Select the destination conversation before restoring the text and images. You still need to send the draft yourself.</translation>
+        </message>
+        <message>
+            <source>正在创建会话，图文暂存在本机。创建完成后请检查草稿并发送。</source>
+            <translation>Creating a conversation. Your text and images are on this computer. Once the conversation is ready, review the draft and send it.</translation>
+        </message>
+        <message>
+            <source>代码 · %1</source>
+            <translation>Code · %1</translation>
+        </message>
+        <message>
+            <source>将删除 %1 个会话及其消息和草稿。请先保存需要的内容；删除后无法撤销。</source>
+            <translation>This will delete %1 conversations, including their messages and drafts. Save anything you need first. This cannot be undone.</translation>
+        </message>
+        <message>
+            <source>确定删除工作区“%1”？删除后无法撤销。</source>
+            <translation>Delete workspace “%1”? This cannot be undone.</translation>
+        </message>
+        <message>
+            <source>将在这条消息之前创建分支，再提交新请求。原会话历史会保留。</source>
+            <translation>A branch will be created before this message, then the new request will be submitted. The original conversation history will be kept.</translation>
+        </message>
+        <message>
+            <source>请输入运行 DSH 的主机上的目录；远程连接时，这不是本机目录。</source>
+            <translation>Enter a directory on the host running DSH. For a remote connection, this is not a directory on this computer.</translation>
+        </message>
+        <message>
+            <source>此链接来自模型，尚未打开。请核对地址后，再复制到浏览器访问。</source>
+            <translation>This link came from the model and has not been opened. Check the address before copying it into your browser.</translation>
+        </message>
     </context>
     <context>
         <name>ShellHost</name>
@@ -1006,6 +1072,34 @@ Text and images remain local. Check the conversation list, then explicitly resto
             <source>将图文恢复到此草稿</source>
             <translation>Restore text and images to this draft</translation>
         </message>
+        <message>
+            <source>点击发送后，才会将草稿发送给当前会话的模型。</source>
+            <translation>Your draft goes to this conversation’s model only when you select Send.</translation>
+        </message>
+        <message>
+            <source>正在停止…</source>
+            <translation>Stopping…</translation>
+        </message>
+        <message>
+            <source>图片和文字暂存在本机。点击发送后，会将图片原件（可能含元数据）和文字发送给当前会话的模型。</source>
+            <translation>The image and text are on this computer. Selecting Send will send the original image (which may contain metadata) and the text to this conversation’s model.</translation>
+        </message>
+        <message>
+            <source>附件暂存在本机。发送时，图片使用原件；其他文件按各项说明发送正文或摘要。只有单独勾选授权的文件才会上传原件。</source>
+            <translation>The attachments are on this computer. Sending uses the original images; other files are sent as text or a digest as indicated for each item. An original file is uploaded only if you select it for upload.</translation>
+        </message>
+        <message>
+            <source>尚未连接。你可以继续编辑草稿，连接后再发送。</source>
+            <translation>Not connected. You can still edit your draft and send it after connecting.</translation>
+        </message>
+        <message>
+            <source>正在等待主机确认停止。草稿已保留，停止后可发送下一条消息。</source>
+            <translation>Waiting for the host to confirm the stop. Your draft is kept; you can send your next message once it stops.</translation>
+        </message>
+        <message>
+            <source>正在同步会话，请稍候再发送。</source>
+            <translation>Syncing the conversation. Wait for sync to finish before sending.</translation>
+        </message>
     </context>
     <context>
         <name>ExtensionHost</name>
@@ -1179,6 +1273,124 @@ Text and images remain local. Check the conversation list, then explicitly resto
         <message>
             <source>本机暂存服务尚未就绪，请连接本机服务后刷新暂存区。</source>
             <translation>Local staging is not ready. Connect to the local service, then refresh staging.</translation>
+        </message>
+    </context>
+    <context>
+        <name>ChatAccountingDialog</name>
+        <message>
+            <source>费用记录</source>
+            <translation>Cost history</translation>
+        </message>
+        <message>
+            <source>最近一次请求费用：%1</source>
+            <translation>Last request cost: %1</translation>
+        </message>
+        <message>
+            <source>会话费用：%1</source>
+            <translation>Session cost: %1</translation>
+        </message>
+    </context>
+    <context>
+        <name>ChatAttachmentChip</name>
+        <message>
+            <source>发送时上传原件（可能含元数据），并把文件引用交给模型。</source>
+            <translation>Sending uploads the original file, which may include metadata, and gives the model a reference to it.</translation>
+        </message>
+        <message>
+            <source>发送文件名与 UTF-8 正文，不上传原件。</source>
+            <translation>Send the filename and UTF-8 text without uploading the original file.</translation>
+        </message>
+        <message>
+            <source>仅发送文件名、类型、大小和摘要，不发送正文或原件。</source>
+            <translation>Send only the filename, type, size, and digest. Do not send the contents or the original file.</translation>
+        </message>
+    </context>
+    <context>
+        <name>ChatSessionInfo</name>
+        <message>
+            <source>%1 个 token</source>
+            <translation>Tokens: %1</translation>
+        </message>
+        <message>
+            <source>上次请求：模型信息未提供</source>
+            <translation>Last request: no model information provided</translation>
+        </message>
+        <message>
+            <source>下次请求将使用：%1 / %2</source>
+            <translation>Next request will use: %1 / %2</translation>
+        </message>
+        <message>
+            <source>模型配置</source>
+            <translation>Model configuration</translation>
+        </message>
+        <message>
+            <source>模型目录</source>
+            <translation>Model catalog</translation>
+        </message>
+        <message>
+            <source>下次输入预计：%1</source>
+            <translation>Estimated next input: %1</translation>
+        </message>
+        <message>
+            <source>最近一次用量 · 记录 #%1 · %2 / %3</source>
+            <translation>Latest usage · Record #%1 · %2 / %3</translation>
+        </message>
+        <message>
+            <source>提供方未知</source>
+            <translation>Unknown provider</translation>
+        </message>
+        <message>
+            <source>最近一次用量：暂无用量记录</source>
+            <translation>Latest usage: no usage record</translation>
+        </message>
+        <message>
+            <source>本次总量：%1 · 其中推理输出：%2</source>
+            <translation>Total for this request: %1 · Reasoning output included: %2</translation>
+        </message>
+        <message>
+            <source>会话累计（服务器统计）：%1</source>
+            <translation>Session total (reported by the server): %1</translation>
+        </message>
+        <message>
+            <source>部分请求可能未返回用量；缺失的用量显示为“未报告”，不计为零。</source>
+            <translation>Some requests may not report usage. Missing values appear as “Not reported”, not zero.</translation>
+        </message>
+    </context>
+    <context>
+        <name>LegacyHistoryDialog</name>
+        <message>
+            <source>代码：</source>
+            <translation>Code:</translation>
+        </message>
+        <message>
+            <source>聊天：</source>
+            <translation>Chat:</translation>
+        </message>
+        <message>
+            <source>代码：%1</source>
+            <translation>Code: %1</translation>
+        </message>
+        <message>
+            <source>聊天</source>
+            <translation>Chat</translation>
+        </message>
+    </context>
+    <context>
+        <name>MessageVersionsDialog</name>
+        <message>
+            <source>显示本机保存的消息编辑记录；选择版本可从当前主机读取正文并返回对应会话。</source>
+            <translation>View edits saved on this computer. Select a version to read its text from the current host and return to its conversation.</translation>
+        </message>
+        <message>
+            <source>这条消息没有本机编辑记录。</source>
+            <translation>There is no local edit history for this message.</translation>
+        </message>
+    </context>
+    <context>
+        <name>PreferenceMigrationDialog</name>
+        <message>
+            <source>迁移不会更改暂存容量或移除条目。容量已满时，新条目可能无法加入。</source>
+            <translation>Migration does not change staging capacity or remove items. If staging is full, new items may not fit.</translation>
         </message>
     </context>
 </TS>
