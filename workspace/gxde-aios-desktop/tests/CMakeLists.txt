@@ -317,13 +317,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GXDE_TEST_DSH_NODE)
         "${CMAKE_CURRENT_SOURCE_DIR}/model_request_x11.py" --app $<TARGET_FILE:gxde-aios-desktop>
         --node "${GXDE_TEST_DSH_NODE}" --artifacts "${CMAKE_BINARY_DIR}/artifacts/model-request-settings")
     set_tests_properties(model_request_settings_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 140)
-    set(GXDE_TEST_USAGE_RECEIPT "${CMAKE_SOURCE_DIR}/../gxde-aios-plugins/.tmp/session-usage/native-usage.json" CACHE FILEPATH "Retained W3 native-usage observations for the private F088 test")
-    if(EXISTS "${GXDE_TEST_USAGE_RECEIPT}")
-        add_test(NAME chat_accounting_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
-            "${CMAKE_CURRENT_SOURCE_DIR}/accounting_x11.py" --app $<TARGET_FILE:gxde-aios-desktop>
-            --node "${GXDE_TEST_DSH_NODE}" --receipt "${GXDE_TEST_USAGE_RECEIPT}" --artifacts "${CMAKE_BINARY_DIR}/artifacts/chat-accounting")
-        set_tests_properties(chat_accounting_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 120)
-    endif()
+    add_test(NAME chat_accounting_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/accounting_x11.py" --app $<TARGET_FILE:gxde-aios-desktop>
+        --node "${GXDE_TEST_DSH_NODE}" --artifacts "${CMAKE_BINARY_DIR}/artifacts/chat-accounting")
+    set_tests_properties(chat_accounting_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 120)
     set(GXDE_TEST_PORTAL_HOST "${CMAKE_SOURCE_DIR}/../gxde-aios-plugins/test/portal-host-cli.mjs" CACHE FILEPATH "W3 loopback-only native DSH attachment receiver")
     if(GXDE_TEST_PORTAL_HOST)
         find_program(GXDE_ATTACHMENT_PYTHON NAMES python3 HINTS /usr/bin REQUIRED)

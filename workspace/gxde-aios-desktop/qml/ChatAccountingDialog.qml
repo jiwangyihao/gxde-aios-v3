@@ -7,12 +7,12 @@ Dialog {
     required property var engine
     required property var extensions
     required property var session
-    readonly property string ledgerPackage: "gxde-plugin-account-cost"
-    readonly property var ledger: {
+    readonly property string balancePackage: "gxde-plugin-balance"
+    readonly property var balancePanel: {
         if (!visible || !extensions) return null
         for (const plugin of extensions.plugins || []) {
-            if (plugin.pkg === ledgerPackage && plugin.native && plugin.state === "ok" &&
-                    (plugin.contributes?.panels || []).some(p => p.id === "account-cost" && p.ready && !(p.requires || []).length))
+            if (plugin.pkg === balancePackage && plugin.enabled && plugin.native && plugin.state === "ok" &&
+                    (plugin.contributes?.panels || []).some(p => p.id === "balance" && p.ready && !(p.requires || []).length))
                 return plugin
         }
         return null
@@ -38,17 +38,16 @@ Dialog {
         return value.currency ? String(value.amount) + " " + value.currency
                               : qsTr("%1（币种未知，不计入合计）").arg(String(value.amount))
     }
-    function openLedger() {
-        if (!ledger || !engine.connected || !session) return
+    function openBalancePanel() {
+        if (!balancePanel || !engine.connected || !session) return
         const id = session.sessionId
-        if (!ledger.enabled) extensions.setPluginEnabled(ledgerPackage, true)
         close()
-        extensions.activateContribution(ledgerPackage, "panels", "account-cost", id, "")
+        extensions.activateContribution(balancePackage, "panels", "balance", id, "")
     }
     onSessionChanged: {
         if (visible) close()
-        if (extensions && extensions.panelVisible && extensions.panel.pkg === ledgerPackage &&
-                extensions.panel.id === "account-cost" && extensions.panel.sessionId !== (session ? session.sessionId : ""))
+        if (extensions && extensions.panelVisible && extensions.panel.pkg === balancePackage &&
+                extensions.panel.id === "balance" && extensions.panel.sessionId !== (session ? session.sessionId : ""))
             extensions.closePanel()
     }
     onClosed: { engine.clearWallet(); tabs.currentIndex = 0 }
@@ -71,17 +70,16 @@ Dialog {
                     Line { text: qsTr("整会话费用（宿主投影）：%1").arg(root.amount(root.session ? root.session.cost : null)) }
                     Line { text: qsTr("未报告不是免费。Token 数量和上下文窗口都不是金额。") }
                     MenuSeparator { Layout.fillWidth: true }
-                    Line { font.bold: true; text: qsTr("费率估价与供应商报告") }
-                    Line { text: qsTr("GXDE 会话账本按币种列出已计价请求的小计和未计价请求数。费率估价不是供应商实收，两者不相加。") }
+                    Line { text: qsTr("余额扩展只显示独立余额和官方会话用量；打开后才查询已配置的余额来源，不推算费用。") }
                     Line {
-                        visible: !root.ledger
-                        text: qsTr("此连接未提供可读的会话费率账本；估价未知。")
+                        visible: !root.balancePanel
+                        text: qsTr("未启用可用的余额扩展；不会自动启用。")
                     }
                     Button {
-                        enabled: !!root.ledger && root.engine.connected && !!root.session
-                        text: root.ledger && !root.ledger.enabled ? qsTr("启用本连接的费用扩展并查看账本") : qsTr("查看当前会话费率账本")
+                        enabled: !!root.balancePanel && root.engine.connected && !!root.session
+                        text: qsTr("查看已启用的余额扩展")
                         Accessible.name: text
-                        onClicked: root.openLedger()
+                        onClicked: root.openBalancePanel()
                     }
                 }
                 ColumnLayout {
@@ -117,7 +115,7 @@ Dialog {
                         visible: root.wallet.state === "ready" && !(root.wallet.normal || []).length && !(root.wallet.bonus || []).length
                         text: qsTr("来源未返回任何币种的钱包余额；不能视为零。")
                     }
-                    Line { text: qsTr("当前模型路由账号的余额 / API Key 额度：会话账本不提供；不能用登录钱包或费用小计替代。") }
+                    Line { text: qsTr("当前模型路由账号的余额 / API Key 额度：DSH 会话费用不提供；不能用登录钱包或费用小计替代。") }
                 }
             }
         }

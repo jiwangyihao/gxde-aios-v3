@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""F088: real chat controls, retained settlements and a separate test-owned Platform wallet."""
+"""F088: official stored usage projections and explicit wallet reads on an isolated real Qt desktop."""
 import argparse
 from contextlib import ExitStack
 import hashlib
@@ -14,7 +14,7 @@ import tempfile
 import time
 from urllib.parse import urlsplit
 
-from attachments.desktop import _Desktop, _private_environment, _run
+from attachments.desktop import _CHECKED, _Desktop, _private_environment, _run
 from attachments.verify import boot_display, require, stop
 
 
@@ -61,35 +61,38 @@ def token_fields(values, input_key):
                     [('非缓存输入',input_key),('缓存读','cacheReadTokens'),('缓存写','cacheWriteTokens'),('输出','outputTokens')])
 
 
-def measure_ledger(ui, scope_id, session, key, area, enable):
-    # All reads are ordinary authenticated bridge views; to grant the package the user must click explicitly.
-    ui.click('启用本连接的费用扩展并查看账本' if enable else '查看当前会话费率账本')
-    ui.find('GXDE 账本 · 会话 '+scope_id)
-    viewport = ui.find('会话账本内容').rect
+def measure_balance(ui, session, key, area):
+    ui.click('查看已启用的余额扩展')
+    viewport = ui.find('扩展面板内容').rect
     x,y,w,h = viewport; bounds = (x,y,x+w,y+h)
-    require(inside(viewport,area),'Ledger viewport is outside the owned window')
-    host_metrics={r['label']:r for r in session['bridge']['view']['children'] if r['type']=='metric'}
-    names=['Provider-reported request charges','Model tariff estimates']
+    require(inside(viewport,area),'Balance viewport is outside the owned window')
+    projection = session['projection']; usage = projection['tokenUsage']; stats = projection['sessionStats']
+    metrics = {
+        'DeepSeek 余额': ('未配置', '来源：https://api.deepseek.com/user/balance（账户）'),
+        '中转余额': ('未配置', '来源：未配置中转站'),
+        '会话用量': (str(sum(usage[k] for k in ('uncachedInputTokens','outputTokens','cacheReadTokens','cacheWriteTokens')))+' tokens',
+                     '来源：DSH token-meter · 已记录的输入、输出、缓存读写，不是余额或费用'),
+        '会话统计': (str(stats['turns'])+' 轮 · '+str(stats['steps'])+' 步', '来源：DSH session-stats · 已记录的会话'),
+    }
     samples={}
     for _ in range(24):
         visible = [n for n in ui.nodes() if inside(n.rect,bounds)]
-        for name in names:
+        for index,(name,(expected,caption_text)) in enumerate(metrics.items()):
             if name in samples: continue
-            metric=host_metrics[name]
             header=next((n for n in visible if (n.text or n.name)==name),None)
             if header is None: continue
-            value=next((n for n in sorted(visible,key=lambda n:n.rect[1]) if (n.text or n.name)==metric['value']
+            value=next((n for n in sorted(visible,key=lambda n:n.rect[1]) if (n.text or n.name)==expected
                         and header.rect[1]+header.rect[3]-1 <= n.rect[1] <= header.rect[1]+header.rect[3]+16),None)
             if value is None: continue
-            caption=next((n for n in visible if (n.text or n.name)==metric['caption'] and
+            caption=next((n for n in visible if (n.text or n.name)==caption_text and
                           value.rect[1]+value.rect[3]-1 <= n.rect[1] <= value.rect[1]+value.rect[3]+16),None)
             if caption is not None:
-                samples[name]=capture(ui,[header,value,caption],key+('-estimate' if name==names[1] else '-reported'),area)
-        if len(samples)==len(names): break
+                samples[name]=capture(ui,[header,value,caption],key+'-balance-'+str(index),area)
+        if len(samples)==len(metrics): break
         _run('xdotool','mousemove',x+w//2,y+h//2,'click',5); time.sleep(.07)
-    require(len(samples)==len(names), 'Did not find the Host-scoped, visible fee rows: '+str(list(samples)))
-    ui.key('Escape'); ui.absent('会话账本内容')
-    return {'sessionId':scope_id,'metrics':samples}
+    require(len(samples)==len(metrics), 'Did not find the official, visible balance/usage rows: '+str(list(samples)))
+    ui.key('Escape'); ui.absent('扩展面板内容')
+    return {'sessionId':session['id'],'metrics':samples}
 
 
 def exercise(args, root):
@@ -100,15 +103,14 @@ def exercise(args, root):
             os.readlink('/proc/self/ns/pid')!=os.environ['GXDE_ACCOUNTING_OUTER_PID'] and
             os.readlink('/proc/1/ns/pid')==os.readlink('/proc/self/ns/pid') and
             {v['ifname'] for v in json.loads(sp.check_output(['ip','-j','link','show']))}=={'lo'}, 'Not an isolated desktop')
-    receipt = json.loads(args.receipt.read_bytes()); scopes=receipt['cold']['scopes']
-    result={'status':'failed','scope':'Qt 6.10 XCB/software, isolated Xvfb/Openbox, stock DSH and existing GXDE account-cost bridge',
-            'receiptSha256':hashlib.sha256(args.receipt.read_bytes()).hexdigest(),'sessions':{},'wallet':{}}
+    result={'status':'failed','scope':'Qt 6.10 XCB/software, isolated Xvfb/Openbox, stock DSH projections and balance bridge',
+            'sessions':{},'wallet':{}}
     stage='start-host'
     try:
         with ExitStack() as stack:
             home=root/'host'; home.mkdir(mode=0o700)
             env=dict(os.environ,HOME=str(home),USERPROFILE=str(home),DSH_HOME=str(home/'dsh'),DSH_AGENTS_HOME=str(home/'agents'))
-            host=sp.Popen([args.node,Path(__file__).with_name('accounting_host.mjs'),home,args.receipt],cwd=home,env=env,
+            host=sp.Popen([args.node,Path(__file__).with_name('accounting_host.mjs'),home],cwd=home,env=env,
                           stdin=sp.PIPE,stdout=sp.PIPE,bufsize=0,stderr=stack.enter_context((root/'host.log').open('wb')))
             def close():
                 try:
@@ -120,39 +122,72 @@ def exercise(args, root):
             require(url.scheme=='http' and url.hostname=='127.0.0.1' and url.port and not url.username,'Refusing a non-fixture Host')
             def observe():
                 host.stdin.write(b'observe\n'); value=json.loads(read_line(host.stdout));
-                require(value['inferenceRequests']==0 and value['wire']['blockedNetworkOperations']==0 and
-                        value['wire']['unexpectedUpstreamCalls']==0,'Display caused an unplanned upstream operation')
+                require(value['inferenceRequests']==0 and value['wire']['sessionPrompts']==0 and
+                        value['wire']['blockedNetworkOperations']==0 and value['wire']['unexpectedUpstreamCalls']==0 and
+                        value['wallet']['sourceQueriesDuringObservation']==0,'Display caused an unplanned upstream operation')
                 return value
             before=observe(); write_json(args.artifacts/'host-before.json',before)
-            require(before['walletQueries']==0 and before['provenance']['ledgerBytesUnchanged'],'Fixture initialized with side effects')
-            for k in ('a','b','empty'):
-                require(ready['sessions'][k]['id']==scopes[k]['scope']['sessionId'] and
-                        before['sessions'][k]['summary']==scopes[k]['summary'],'Historical session identity or totals changed')
+            require(before['walletQueries']==before['wire']['accountGetBalance']==before['wire']['bridgeViews']==0,
+                    'Fixture initialized with side effects')
+            require(set(before['sessions'])=={'a','b','empty'},'Missing official session fixtures')
+            for key,session in before['sessions'].items():
+                require(ready['sessions'][key]['id']==session['id'] and session['projection']['cost'] is None and
+                        all(item['cost'] is None for item in session['completions']), 'Fixture invented a fee or changed session identity')
+            result['provenance']=before['provenance']
             stage='start-chat'; boot_display(stack,root); work=root/'ui';work.mkdir(mode=0o700);_private_environment(work)
             ui=_Desktop(args.app,args.app,work,{},ready,args.artifacts);stack.callback(ui.close);ui.start()
             xid=ui.window(ui.main.pid,'GXDE AIOS · 桌面工作台',12,25,1450,920); geometry=_run('xwininfo','-id',xid)
             x,y,w,h=[int(re.search(r'^\s*'+re.escape(k)+r':\s*(-?\d+)',geometry,re.M)[1]) for k in
                      ('Absolute upper-left X','Absolute upper-left Y','Width','Height')]; area=(x,y,x+w,y+h)
             result.update(pid=ui.main.pid,chatXid=xid,desktopSha256=hashlib.sha256(args.app.read_bytes()).hexdigest())
-            for i,key in enumerate(('b','a')):
-                stage=key+'-usage'; s=before['sessions'][key]; last=scopes[key]['rows'][-1]
-                ui.click('打开会话：'+s['title']); ui.find('当前会话：'+s['title']); ui.click('用量与上下文')
-                source=ui.find('最近一次结算 · 宿主事件 #'+str(last['native']['seq'])+' · '+last['native']['provider']+' / '+last['model'])
-                counts=ui.find('本次请求：'+token_fields(last['usage'],'inputTokens'))
-                cumulative={k:v for k,v in s['projection']['tokenUsage'].items() if v>0}
-                sums=ui.find('会话累计（DSH 计数）：'+token_fields(cumulative,'uncachedInputTokens'))
-                usage=capture(ui,[source,counts,sums],key+'-usage',area)
-                limit=ui.find('上下文上限：未知')
-                require('%' not in (limit.text or limit.name), 'Invented context percentage')
-                result['sessions'][key]={'usage':usage,'limit':limit.text or limit.name,'settlementId':last['id']}
+            for key in ('b','a','empty'):
+                stage=key+'-usage'; session=before['sessions'][key]
+                ui.click('打开会话：'+session['title']); ui.find('当前会话：'+session['title']); ui.click('用量与上下文')
+                labels=[]
+                if session['completions']:
+                    last=session['completions'][-1]
+                    labels.append(ui.find('最近一次结算 · 宿主事件 #'+str(last['seq'])+' · '+last['source']['provider']+' / '+last['source']['model']))
+                    labels.append(ui.find('本次请求：'+token_fields(last['usage'],'inputTokens')))
+                    limit=ui.find('上下文上限：未知')
+                    require('%' not in (limit.text or limit.name), 'Invented context percentage')
+                else:
+                    labels.append(ui.find('最近一次结算：没有可归属的请求记录'))
+                    require(not any((n.text or n.name).startswith('本次请求：') for n in ui.nodes()), 'Empty session retained another request')
+                cumulative={k:v for k,v in (session['projection']['tokenUsage'] or {}).items() if v>0}
+                labels.append(ui.find('会话累计（DSH 计数）：'+token_fields(cumulative,'uncachedInputTokens')))
+                result['sessions'][key]={'usage':capture(ui,labels,key+'-usage',area)}
                 ui.click('收起用量与上下文'); stage=key+'-money'; ui.click('费用与余额')
                 missing=[ui.find('单请求费用（最近结算）：未报告'),ui.find('整会话费用（宿主投影）：未报告')]
                 result['sessions'][key]['nativeMoney']=capture(ui,missing,key+'-fees',area)
-                result['sessions'][key]['ledger']=measure_ledger(ui,s['id'],s,key,area,i==0)
+                require(not ui.find('查看已启用的余额扩展').enabled, 'Fee dialog enabled a disabled native plugin')
+                ui.key('Escape'); ui.absent('单请求费用（最近结算）：未报告')
+                switched=observe()
+                require(switched['sessions']==before['sessions'] and
+                        switched['walletQueries']==switched['wire']['accountGetBalance']==switched['wire']['bridgeViews']==0,
+                        'Session switching or opening/closing fees changed projections or queried a balance')
+            stage='explicit-extension-enablement'; ui.click('扩展'); ui.find('社区扩展')
+            def balance_switch():
+                nodes=[node for node in ui.accessibility.nodes(ui.main.pid,role='check box')
+                       if node.name=='账户余额' and node.visible and node.enabled and inside(node.rect,area)]
+                require(len(nodes)<=1,'Ambiguous balance extension switch')
+                return nodes[0] if nodes else None
+            activation=ui.wait('visible balance extension switch',balance_switch)
+            require(not activation.states & _CHECKED,'Native balance was enabled without an explicit user choice')
+            sx,sy,sw,sh=activation.rect
+            _run('xdotool','mousemove',sx+sw//2,sy+sh//2,'click',1)
+            ui.wait('explicit balance plugin enablement',lambda: (node:=balance_switch()) and node.states & _CHECKED)
+            ui.key('Escape'); ui.absent('社区扩展')
+            require(observe()['wire']['bridgeViews']==0,'Enabling the plugin queried its balance panel')
+            for index,key in enumerate(('b','a')):
+                stage=key+'-balance-panel'; session=before['sessions'][key]
+                ui.click('打开会话：'+session['title']); ui.find('当前会话：'+session['title']); ui.click('费用与余额')
+                require(observe()['wire']['bridgeViews']==index,'Opening fees automatically queried the enabled balance plugin')
+                result['sessions'][key]['balancePanel']=measure_balance(ui,session,key,area)
             stage='explicit-wallet'; ui.click('费用与余额');ui.click('账号余额');ui.find('未查询；打开展示面板不会查询余额。')
             not_requested=observe(); require(not_requested['walletQueries']==0 and not_requested['wire']['accountGetBalance']==0,
-                                             'Opening usage, a ledger or the wallet tab triggered a balance query')
-            require(not_requested['wire']['bridgeViews']-not_requested['wire']['observerBridgeViews']>=2,'No independent Qt ledger reads')
+                                             'Opening fees, a balance panel or the wallet tab queried the login wallet')
+            require(not_requested['wire']['balanceSessions']==[before['sessions'][k]['id'] for k in ('b','a')],
+                    'Native balance panel did not use the selected official session')
             ui.click('查询登录账号余额'); wallets=before['wallet']['expected']; rows=[]
             try:
                 def completed_wallet():
@@ -175,13 +210,26 @@ def exercise(args, root):
             ui.click('查询登录账号余额'); unknown=ui.find('宿主未能提供余额；金额未知，未沿用旧快照。')
             require(not any((n.text or n.name).startswith(('充值钱包：','奖励钱包：')) for n in ui.nodes()),'A failed query retained old monetary values')
             result['wallet']['refusal']=capture(ui,[unknown],'wallet-refused',area);ui.key('Escape')
+            unchanged=observe()
+            require(unchanged['walletQueries']==unchanged['wire']['accountGetBalance']==2 and unchanged['wallet']['deniedQueries']==1 and
+                    unchanged['wallet']['invalidClientHeaders']==unchanged['wallet']['responseDecodeFailures']==0 and
+                    unchanged['wallet']['responses'][-1]['value']=={'status':'failed'} and unchanged['sessions']==before['sessions'],
+                    'Refusal or official session projection invariants did not hold')
+            stage='unavailable-delete'; ui.click('费用与余额'); ui.click('查看已启用的余额扩展'); ui.find('扩展面板内容')
+            host.stdin.write(b'check-delete-refusal\n'); require(read_line(host.stdout)=='OK','Stock host did not preserve the session on refusal')
+            ui.find('扩展面板内容'); ui.key('Escape'); ui.absent('扩展面板内容')
+            stage='closed-fees'; ui.click('打开会话：'+before['sessions']['b']['title']); ui.click('费用与余额')
+            ui.find('单请求费用（最近结算）：未报告'); ui.key('Escape'); ui.absent('单请求费用（最近结算）：未报告')
+            stage='empty-wallet-after-close'; ui.click('打开会话：'+before['sessions']['empty']['title']); ui.click('费用与余额'); ui.click('账号余额')
+            ui.find('未查询；打开展示面板不会查询余额。')
+            require(not any((n.text or n.name).startswith(('充值钱包：','奖励钱包：')) for n in ui.nodes()),'Closed dialog leaked an earlier wallet snapshot')
+            ui.key('Escape'); ui.absent('查询登录账号余额')
             final=observe();write_json(args.artifacts/'host-after.json',final)
-            require(final['walletQueries']==final['wire']['accountGetBalance']==2 and final['wallet']['deniedQueries']==1 and
-                    final['wallet']['invalidClientHeaders']==final['wallet']['responseDecodeFailures']==0 and
-                    final['wallet']['responses'][-1]['value']=={'status':'failed'} and final['sessions']==before['sessions'] and
-                    final['provenance']['ledgerBytesUnchanged'],'Refusal, ownership or ledger invariants did not hold')
-            result.update(status='passed',inferenceRequests=0,walletQueriesBeforeClick=0,walletQueries=2,
-                          confirmedWalletReads=1,refusedWalletReads=1,ledgerBytesUnchanged=True)
+            require(final['sessions']==before['sessions'] and final['walletQueries']==final['wire']['accountGetBalance']==2 and
+                    final['wire']['balanceSessions']==[before['sessions'][k]['id'] for k in ('b','a','a')],
+                    'Closing a view or a refused delete changed a session or queried a balance')
+            result.update(status='passed',inferenceRequests=final['inferenceRequests'],walletQueriesBeforeClick=0,walletQueries=final['walletQueries'],
+                          confirmedWalletReads=1,refusedWalletReads=1,deleteRefusedSessionPreserved=True,closedViewsCleared=True)
     except Exception as e:
         result['failure']={'stage':stage,'type':type(e).__name__,'check':str(e) if isinstance(e,AssertionError) else type(e).__name__}
         log=root/'host.log'
@@ -192,23 +240,23 @@ def exercise(args, root):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    for option in ('app','node','receipt','artifacts'): parser.add_argument('--'+option,type=Path,required=True)
+    for option in ('app','node','artifacts'): parser.add_argument('--'+option,type=Path,required=True)
     parser.add_argument('--worker',type=Path); args=parser.parse_args();os.umask(0o077)
-    for key in ('app','node','receipt'): setattr(args,key,getattr(args,key).resolve(strict=True))
+    for key in ('app','node'): setattr(args,key,getattr(args,key).resolve(strict=True))
     if args.worker: exercise(args,args.worker.resolve(strict=True));return
     args.artifacts.mkdir(parents=True,exist_ok=True); out=Path(tempfile.mkdtemp(prefix='run-',dir=args.artifacts.resolve()))
     print('Accounting evidence:',out,flush=True)
     with tempfile.TemporaryDirectory(prefix='gxde-fees-') as temp:
-        root=Path(temp);env={'PATH':'/usr/bin:/bin','LANG':'C.UTF-8','QT_QUICK_CONTROLS_STYLE':'Fusion','PYTHONDONTWRITEBYTECODE':'1',
+        root=Path(temp);env={'PATH':'/usr/bin:/bin','LANG':'zh_CN.UTF-8','QT_QUICK_CONTROLS_STYLE':'Fusion','PYTHONDONTWRITEBYTECODE':'1',
             'DBUS_SYSTEM_BUS_ADDRESS':'unix:path='+temp+'/no-system-bus','DSH_TELEMETRY_DISABLED':'1','OTEL_SDK_DISABLED':'true',
             'GXDE_ACCOUNTING_OUTER_NET':os.readlink('/proc/self/ns/net'),'GXDE_ACCOUNTING_OUTER_PID':os.readlink('/proc/self/ns/pid')}
         for key in ('HOME','XDG_CONFIG_HOME','XDG_CACHE_HOME','XDG_DATA_HOME','XDG_STATE_HOME','XDG_RUNTIME_DIR','TMPDIR'):
             directory=root/key;directory.mkdir(mode=0o700);env[key]=str(directory)
         sp.run(['unshare','--user','--map-root-user','--mount','--net','--pid','--fork','--mount-proc','--kill-child=KILL',
                 'sh','-ec','ip link set lo up; exec dbus-run-session -- "$@"','private-accounting',sys.executable,'-B',str(Path(__file__).resolve()),
-                '--app',str(args.app),'--node',str(args.node),'--receipt',str(args.receipt),'--artifacts',str(out),'--worker',temp],
+                '--app',str(args.app),'--node',str(args.node),'--artifacts',str(out),'--worker',temp],
                cwd=root,env=env,check=True,timeout=108)
-    print('PASS: visible scoped usage, reported/estimated costs, and explicitly queried host login wallet',flush=True)
+    print('PASS: official scoped usage, unknown fees, closed views, and explicitly queried host login wallet',flush=True)
 
 
 if __name__=='__main__': main()
