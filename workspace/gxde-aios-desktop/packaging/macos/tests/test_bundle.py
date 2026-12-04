@@ -110,18 +110,72 @@ set_target_properties(gxde-aios-desktop PROPERTIES LINKER_LANGUAGE CXX)
     return {'matched': {'A': a, 'B': b}, 'relocatedA': moved_a, 'refused': refused}
 
 
-def exercise_runtime_install(root, bundle, expected):
+def exercise_runtime_install(root, bundle, expected, intel_node):
     """Evaluate the Darwin CMake install branch as a directory fixture, not a native build."""
-    source = root / 'source'; source.mkdir(parents=True)
-    (source / 'stub.cpp').write_text('void fixture_core() {}\n')
     module = Path(__file__).resolve().parents[3] / 'cmake/ManagedHostRuntime.cmake'
-    (source / 'CMakeLists.txt').write_text(
-        'cmake_minimum_required(VERSION 3.22)\nproject(RuntimeLayout LANGUAGES CXX)\n'
-        'add_library(gxde_desktop_core STATIC stub.cpp)\n'
-        'set(CMAKE_SYSTEM_NAME Darwin)\ninclude("' + module.as_posix() + '")\n')
-    build = root / 'build'
-    subprocess.run(['cmake', '-S', source, '-B', build,
-                    '-DGXDE_DSH_RUNTIME_DIR=' + str(bundle / 'Contents' / HOST_ROOT)], check=True)
+    arm_payload = bundle / 'Contents' / HOST_ROOT
+    intel_payload = root / 'Intel configuration payload'
+    (intel_payload / 'bin').mkdir(parents=True)
+    (intel_payload / 'scripts').mkdir()
+    shutil.copy2(intel_node, intel_payload / 'bin/node')
+    shutil.copy2(arm_payload / 'scripts/start-host.mjs', intel_payload / 'scripts/start-host.mjs')
+    (intel_payload / 'gxde-host-runtime.json').write_text(json.dumps({
+        'schemaVersion': 1, 'platform': 'darwin', 'arch': 'x64', 'node': 'bin/node',
+        'entry': 'scripts/start-host.mjs', 'browserExecutable': None}))
+    seed = root / 'configuration-only seed'; seed.mkdir()
+    (seed / 'gxde-host-runtime.json').write_text('{"configurationFixture":true}\n')
+    admission = []
+    def configure(name, system, architectures, detected, target, payload, allowed):
+        source = root / (name + '-source'); source.mkdir()
+        (source / 'stub.cpp').write_text('void fixture_core() {}\n')
+        # Inputs model compiler metadata on Linux; this is not a native Darwin toolchain.
+        (source / 'CMakeLists.txt').write_text(
+            'cmake_minimum_required(VERSION 3.22)\nproject(RuntimeLayout LANGUAGES CXX)\n'
+            'include(GNUInstallDirs)\nadd_library(gxde_desktop_core STATIC stub.cpp)\n'
+            'set(CMAKE_SYSTEM_NAME "' + system + '")\n'
+            'set(CMAKE_HOST_SYSTEM_PROCESSOR arm64)\n'
+            'set(CMAKE_CXX_COMPILER_ARCHITECTURE_ID "' + detected + '")\n'
+            'set(CMAKE_CXX_COMPILER_TARGET "' + target + '")\n'
+            'include("' + module.as_posix() + '")\n')
+        build = root / name
+        command = ['cmake', '-S', str(source), '-B', str(build),
+                   '-DGXDE_DSH_RUNTIME_DIR=' + (str(payload) if payload else '')]
+        if architectures is not None:
+            command.append('-DCMAKE_OSX_ARCHITECTURES=' + architectures)
+        result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        log = root / (name + '.log'); log.write_text(result.stdout)
+        print(result.stdout, end='')
+        if allowed:
+            assert result.returncode == 0, name
+            configured = (build / 'ManagedHostRuntime.h').read_text()
+            assert '#define GXDE_DSH_MANAGED_RUNTIME ' + str(int(bool(payload))) in configured
+            assert '#define GXDE_DSH_RUNTIME_PLATFORM "' + system.lower() + '"' in configured
+        else:
+            assert result.returncode != 0 and 'CMAKE_OSX_ARCHITECTURES=arm64' in result.stdout, name
+            assert not (build / 'cmake_install.cmake').exists(), name
+        admission.append({'case': name, 'system': system, 'architectures': architectures,
+                          'compilerArchitecture': detected, 'compilerTarget': target,
+                          'fixtureHostCPU': 'arm64', 'managed': bool(payload), 'allowed': allowed,
+                          'exitCode': result.returncode, 'command': command,
+                          'log': str(log.relative_to(root)),
+                          'installScriptGenerated': (build / 'cmake_install.cmake').exists()})
+        return build
+    build = configure('darwin-arm64', 'Darwin', 'arm64', 'x86_64', '', arm_payload, True)
+    for case in (
+            ('darwin-intel', 'Darwin', 'x86_64', 'x86_64', '', intel_payload, False),
+            ('darwin-universal', 'Darwin', 'arm64;x86_64', 'arm64;x86_64', '', intel_payload, False),
+            ('darwin-arm64e', 'Darwin', 'arm64e', 'arm64e', '', arm_payload, False),
+            ('darwin-default-arm64', 'Darwin', None, 'arm64', '', arm_payload, True),
+            ('darwin-toolchain-arm64', 'Darwin', None, '', 'aarch64-apple-darwin', arm_payload, True),
+            ('darwin-default-intel', 'Darwin', None, 'x86_64', '', intel_payload, False),
+            ('darwin-default-universal', 'Darwin', None, 'arm64;x86_64', '', intel_payload, False),
+            ('darwin-unknown', 'Darwin', None, '', '', arm_payload, False),
+            ('darwin-conflicting-target', 'Darwin', None, 'arm64', 'x86_64-apple-darwin', intel_payload, False),
+            ('linux-managed', 'Linux', 'x86_64', 'x86_64', '', seed, True),
+            ('linux-developer', 'Linux', None, 'x86_64', '', None, True),
+            ('darwin-developer', 'Darwin', 'x86_64', 'x86_64', '', None, True),
+            ('darwin-unknown-developer', 'Darwin', None, '', '', None, True)):
+        configure(*case)
     header = (build / 'ManagedHostRuntime.h').read_text()
     assert '#define GXDE_DSH_MANAGED_RUNTIME 1' in header
     def setting(name):
@@ -147,7 +201,8 @@ def exercise_runtime_install(root, bundle, expected):
     consume(renamed)
     return {'scope': 'Darwin CMake branch evaluated on ' + sys.platform + '; directory fixture only',
             'bundle': str(renamed.relative_to(root)), 'compiledRelativeRoot': relative,
-            'compiledPlatform': platform, 'darwinCompilation': False, 'nodeOrGuiStarted': False}
+            'compiledPlatform': platform, 'architectureAdmission': admission,
+            'darwinCompilation': False, 'nodeOrGuiStarted': False}
 
 
 def main():
@@ -249,7 +304,8 @@ def main():
                 rpaths=['@executable_path/../Frameworks'], managed=True)
     assert 'arm64' in inspect(main).architectures
     before = verify(bundle)
-    directory_fixture = exercise_runtime_install(out / 'CMake layout fixture', bundle, before)
+    intel_node = link(out / 'intel-config-node', arch='x86_64')
+    directory_fixture = exercise_runtime_install(out / 'CMake layout fixture', bundle, before, intel_node)
     relocated = out/'moved prefix with spaces'/'GXDE AIOS moved.app'; relocated.parent.mkdir(); bundle.rename(relocated); bundle.parent.rmdir()
     after = verify(relocated); assert before == after, 'audit depends on the original bundle location'
     c = relocated/'Contents'; main = c/'MacOS'/APP
