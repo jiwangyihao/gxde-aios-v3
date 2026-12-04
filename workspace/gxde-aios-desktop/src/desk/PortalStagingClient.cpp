@@ -40,22 +40,29 @@ QString PortalStagingClient::pendingRemovalMessage() const {
 void PortalStagingClient::reset() {
     ++m_epoch;
     const bool unknown = m_request == Writing;
+    const bool preparing = m_request == PreparingWrite;
+    auto staged = std::exchange(m_stageDone, {});
     m_request = Idle;
     m_ready = false;
     m_revision = -1;
     m_host.clear();
     m_blobs.clear();
+    if (staged) staged(preparing ? StageOutcome::NotSubmitted : StageOutcome::Unconfirmed, {},
+        preparing ? tr("未提交。%1").arg(tr("暂存服务连接已改变，请连接本机服务后刷新暂存区。"))
+                  : tr("保存状态待确认。请刷新暂存区核对，内容已保留。"));
     emit snapshotChanged({});
     emit stateChanged();
     if (m_removal) emit operationFailed(pendingRemovalMessage());
-    else if (unknown) emit operationFailed(tr("暂存服务连接已改变，上一次修改结果未确认。重连后请核对列表；不会重发或写入本地。"));
+    else if (unknown && !staged) emit operationFailed(tr("暂存服务连接已改变，上一次修改结果未确认。重连后请核对列表；不会重发或写入本地。"));
 }
 
-void PortalStagingClient::failRequest(const QString &message) {
+void PortalStagingClient::failRequest(const QString &message, StageOutcome outcome, bool keepReady) {
+    auto staged = std::exchange(m_stageDone, {});
     m_request = Idle;
-    m_ready = false;
+    if (!keepReady) m_ready = false;
+    if (staged) staged(outcome, {}, message);
     emit stateChanged();
-    emit operationFailed(message);
+    if (!staged) emit operationFailed(message);
 }
 
 void PortalStagingClient::refresh() {
@@ -73,15 +80,15 @@ void PortalStagingClient::refresh() {
     });
 }
 
-bool PortalStagingClient::writable() {
+bool PortalStagingClient::writable(QString &message) const {
     if (localHost() && ready() && !busy()) return true;
-    emit operationFailed(busy() ? tr("暂存服务正在处理请求，本次操作未发送。")
-                               : tr("本机暂存服务不可用，本次操作未发送，未保存到本地。请连接后重新打开暂存区。"));
+    message = busy() ? tr("暂存服务正在处理请求，请等待完成后再操作。")
+                     : tr("本机暂存服务尚未就绪，请连接本机服务后刷新暂存区。");
     return false;
 }
 
-bool PortalStagingClient::stage(const QJsonArray &items, Done done) {
-    return mutate({{"op", "stage"}, {"items", items}}, std::move(done));
+bool PortalStagingClient::stage(const QJsonArray &items, StageDone done) {
+    return mutate({{"op", "stage"}, {"items", items}}, {}, {}, std::move(done));
 }
 bool PortalStagingClient::reorder(const QStringList &ids) {
     return mutate({{"op", "reorder"}, {"itemIds", QJsonArray::fromStringList(ids)}});
@@ -93,17 +100,47 @@ bool PortalStagingClient::pin(const QString &id, bool pinned) {
     return mutate({{"op", "update"}, {"itemId", id}, {"patch", QJsonObject{{"pinned", pinned}}}});
 }
 
-bool PortalStagingClient::mutate(QJsonObject body, Done done, const QStringList &removing) {
-    if (!writable()) return false;
+bool PortalStagingClient::mutate(QJsonObject body, Done done, const QStringList &removing, StageDone staged) {
+    QString message;
+    if (!writable(message)) {
+        if (staged) staged(StageOutcome::NotSubmitted, {}, tr("未提交。%1").arg(message));
+        else emit operationFailed(message);
+        return false;
+    }
     const auto epoch = m_epoch;
     body.insert("expectedRevision", m_revision);
-    m_request = Writing;
+    m_stageDone = std::move(staged);
+    m_request = PreparingWrite;
     emit stateChanged();
     if (epoch != m_epoch) return false;
+    m_request = Writing; // No signals between this boundary and the transport submission.
     if (!removing.isEmpty()) m_removal = RemovalReview{m_transport.origin(), m_host, m_revision, removing};
     m_transport.json("POST", route, body, this, [this, epoch, body, done=std::move(done)](QJsonValue value, QString error) {
         if (epoch != m_epoch) return;
         const auto refusal = value.toObject();
+        const bool staging = body.value("op") == QStringLiteral("stage");
+        if (staging && refusal.value("ok") == QJsonValue(false)
+            && !refusal.contains("snapshot") && !refusal.contains("itemIds")) {
+            const auto code = refusal.value("code").toString();
+            const auto limit = integer(refusal.value("maxItems"));
+            QString reason;
+            if (code == QStringLiteral("portal/revision"))
+                reason = tr("暂存区已被其他操作更新，请刷新暂存区后重新保存。");
+            else if (code == QStringLiteral("portal/limit") && (!refusal.contains("maxItems") || limit > 0))
+                reason = limit > 0 ? tr("暂存区最多 %1 项，请整理现有内容或减少本次保存项数后重新保存。").arg(limit)
+                                   : tr("暂存内容达到服务限制，请减少内容或整理暂存区后重新保存。");
+            else if (code == QStringLiteral("portal/invalid-request"))
+                reason = tr("保存请求不符合暂存服务要求，请检查内容后重新保存。");
+            else if (code == QStringLiteral("portal/scope"))
+                reason = tr("保存请求不属于当前暂存服务，请重新连接本机服务并刷新暂存区。");
+            else if (code == QStringLiteral("portal/missing"))
+                reason = tr("暂存项目已改变，请刷新暂存区后重新保存。");
+            if (!reason.isEmpty()) {
+                failRequest(tr("暂存服务已拒绝保存。%1").arg(reason), StageOutcome::Rejected,
+                            code == QStringLiteral("portal/limit"));
+                return;
+            }
+        }
         if (m_removal && !error.isEmpty() && refusal.value("ok") == QJsonValue(false)
             && refusal.value("code").toString().startsWith(QStringLiteral("portal/"))) {
             m_removal.reset(); // A complete service refusal is not a lost acknowledgement.
@@ -111,7 +148,7 @@ bool PortalStagingClient::mutate(QJsonObject body, Done done, const QStringList 
             return;
         }
         const auto limit = integer(refusal.value("maxItems"));
-        if (!error.isEmpty() && refusal.value("ok").isBool() && !refusal.value("ok").toBool()
+        if (!staging && !error.isEmpty() && refusal.value("ok").isBool() && !refusal.value("ok").toBool()
             && refusal.value("code") == QStringLiteral("portal/limit") && limit > 0) {
             m_request = Idle; // The service rejected this whole batch; the confirmed list remains usable.
             emit stateChanged();
@@ -120,11 +157,18 @@ bool PortalStagingClient::mutate(QJsonObject body, Done done, const QStringList 
         }
         QStringList added;
         if (!error.isEmpty() || !adopt(value.toObject(), body, added)) {
-            failRequest(m_removal ? pendingRemovalMessage()
-                                  : tr("暂存服务未确认修改，请重新读取列表后核对。没有本地写入，也不会自动重试。%1").arg(error));
+            if (staging) {
+                failRequest(tr("保存状态待确认。请刷新暂存区核对，内容已保留。"));
+            } else {
+                failRequest(m_removal ? pendingRemovalMessage()
+                                     : tr("暂存服务未确认修改，请重新读取列表后核对。没有本地写入，也不会自动重试。%1").arg(error));
+            }
             return;
         }
-        if (done && epoch == m_epoch) done(added);
+        if (epoch != m_epoch) return;
+        auto staged = std::exchange(m_stageDone, {});
+        if (staged) staged(StageOutcome::Saved, added, {});
+        if (done) done(added);
     });
     return true;  // Submitted only. The UI must wait for the acknowledged snapshot/callback.
 }

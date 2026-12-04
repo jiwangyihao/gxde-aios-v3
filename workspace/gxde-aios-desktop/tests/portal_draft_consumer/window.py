@@ -263,7 +263,7 @@ def exercise(args, root, ready, checkpoint):
     old_umask = os.umask(0o077)
     ui = None
     launch_url = ""
-    result = {"feature": "F049", "status": "incomplete", "entry": "--chat → 传送门 → 问小埃",
+    result = {"feature": "F049", "status": "incomplete", "entry": "--chat → 传送门 → 问问小埃同学",
               "input": "private XTest mouse/keyboard; synthetic clipboard only",
               "observation": "read-only AT-SPI and private window pixels",
               "stages": {}, "bindings": {}, "readbacks": {"target": {}, "other": {}},
@@ -327,7 +327,22 @@ def exercise(args, root, ready, checkpoint):
         active(owner + "-factory-selection")
         selection = ui.select_one(name)
         checking(owner + "-before-factory")
-        action = ui.click("问小埃")
+        _run("xdotool", "windowsize", "--sync", ui.xid, 368, min(850, ui.screen[1] - 64))
+        geometry = dict(line.split("=", 1) for line in _run("xdotool", "getwindowgeometry", "--shell", ui.xid).splitlines())
+        require(int(geometry["WIDTH"]) == 368, "Portal did not reach minimum logical width at scale 1")
+        title = "问问小埃同学"
+        def ask_button():
+            buttons = [n for n in ui.accessibility.nodes(ui.main.pid, role="push button")
+                       if n.visible and n.enabled and n.name == title and "Action" in n.interfaces]
+            require(len(buttons) <= 1, "Ambiguous narrow Portal ask button")
+            return buttons[0] if buttons else None
+        action = ui.wait("real narrow Portal ask button", ask_button)
+        screen = ui.capture(owner + "-narrow-ask")
+        x, y, width, height = action.rect
+        left, top = screen["rect"][:2]
+        require(left <= x and x + width <= left + 369 and top <= y and y + height <= top + int(geometry["HEIGHT"]),
+                "Ask button is clipped outside the narrow Portal")
+        _run("xdotool", "mousemove", x + width // 2, y + height // 2, "click", 1)
         ui.main_window()
         ui.find("选择草稿会话")
         candidates = {key: ui.identity(session, chooser=True) for key, session in sessions.items()}
@@ -337,7 +352,8 @@ def exercise(args, root, ready, checkpoint):
         ui.absent("选择草稿会话")
         binding = ui.selected_identity(sessions[owner])
         result["bindings"][owner] = {"item": name, "selection": selection,
-            "factory": {"control": action.name, "rect": action.rect}, "candidates": candidates,
+            "factory": {"control": action.name, "role": "push button", "rect": action.rect,
+                        "clientWidth": int(geometry["WIDTH"]), "screen": screen}, "candidates": candidates,
             "choice": {"control": chosen.name, "rect": chosen.rect},
             "confirmation": {"control": confirmation.name, "rect": confirmation.rect}, "selected": binding}
         return binding

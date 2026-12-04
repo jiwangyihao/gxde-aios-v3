@@ -422,8 +422,8 @@ bool DeskStore::portalBusy() const
 
 bool DeskStore::requirePortal()
 {
-    if (!portalReady()) return fail(tr("暂存服务不可用，操作未提交。请检查引擎连接和暂存服务后重试。"));
-    if (portalBusy()) return fail(tr("暂存服务正忙，操作未提交。请等当前操作结束后重试。"));
+    if (!portalReady()) return fail(tr("本机暂存服务尚未就绪，请连接本机服务后刷新暂存区。"));
+    if (portalBusy()) return fail(tr("暂存服务正在处理请求，请等待完成后再操作。"));
     return true;
 }
 
@@ -443,7 +443,10 @@ void DeskStore::clearProjection()
     if (m_staging) {
         m_staging = false;
         const auto token = std::exchange(m_stagingToken, {});
-        emit attachmentsStageFailed(token, tr("连接已更改，暂存结果待核对。请连接到原来的引擎，查看暂存区，缺少的内容再添加。"));
+        const bool unconfirmed = std::exchange(m_stagingSubmitted, false);
+        emit attachmentsStageFailed(token, unconfirmed
+            ? tr("保存状态待确认。请刷新暂存区核对，内容已保留。")
+            : tr("未提交。%1").arg(tr("暂存服务连接已改变，请连接本机服务后刷新暂存区。")), unconfirmed);
     }
     emit itemsChanged();
     emit portalStateChanged();
@@ -465,10 +468,6 @@ void DeskStore::bindPortal(PortalStagingClient *client)
             if (index >= 0) m_entries[index].payloadError = message;
             finishOriginal(id, false);
             emit itemsChanged();
-        }
-        if (m_staging) {
-            m_staging = false;
-            emit attachmentsStageFailed(std::exchange(m_stagingToken, {}), message);
         }
         fail(message);
         emit portalStateChanged();
@@ -1077,7 +1076,7 @@ bool DeskStore::stageAttachments(const QVariantList &attachments, const QString 
                                  QWindow *window, const QString &requestToken)
 {
     const auto refused = [this, &requestToken] {
-        emit attachmentsStageFailed(requestToken, m_error);
+        emit attachmentsStageFailed(requestToken, tr("未提交。%1").arg(m_error), false);
         return false;
     };
     if (!requirePortal()) return refused();
@@ -1116,14 +1115,23 @@ bool DeskStore::stageAttachments(const QVariantList &attachments, const QString 
         inputs.append(std::move(input));
     }
     m_staging = true;
+    m_stagingSubmitted = false;
     m_stagingToken = requestToken;
     QPointer<DeskStore> self(this);
     QPointer<QWindow> owner(window);
-    const auto epoch = m_projectionEpoch;
-    const bool queued = m_portal->stage(inputs, [self, owner, requiredAction, requestToken, epoch](const QStringList &ids) {
-        if (!self || epoch != self->m_projectionEpoch) return;
+    const auto serial = ++m_stagingSerial;
+    const bool queued = m_portal->stage(inputs, [self, owner, requiredAction, requestToken, serial](
+        PortalStagingClient::StageOutcome outcome, const QStringList &ids, const QString &message) {
+        if (!self || !self->m_staging || serial != self->m_stagingSerial) return;
         self->m_staging = false;
+        self->m_stagingSubmitted = false;
         self->m_stagingToken.clear();
+        if (outcome != PortalStagingClient::StageOutcome::Saved) {
+            emit self->attachmentsStageFailed(requestToken, message, outcome == PortalStagingClient::StageOutcome::Unconfirmed);
+            self->fail(message);
+            emit self->portalStateChanged();
+            return;
+        }
         if (!self->m_drag.token.isEmpty() && ids.contains(self->m_drag.itemId)) self->m_drag.protectedItem = true;
         self->clearError();
         emit self->portalStateChanged();
@@ -1131,11 +1139,7 @@ bool DeskStore::stageAttachments(const QVariantList &attachments, const QString 
         emit self->notice(tr("暂存服务已保存 %1 项原始内容").arg(ids.size()));
         if (!requiredAction.isEmpty()) self->runActions(ids, requiredAction, owner);
     });
-    if (!queued && m_staging) {
-        m_staging = false;
-        m_stagingToken.clear();
-        return refused();
-    }
+    if (m_staging && serial == m_stagingSerial) m_stagingSubmitted = queued;
     return queued;
 }
 
