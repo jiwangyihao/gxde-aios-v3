@@ -44,6 +44,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set_tests_properties(owned_engine PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
 
     find_program(GXDE_PREFERENCE_PYTHON NAMES python3 HINTS /usr/bin REQUIRED)
+    add_test(NAME attachment_picker_keys_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/attachment_picker_keys_x11.py" --app $<TARGET_FILE:gxde-aios-desktop>
+        --artifacts "${CMAKE_BINARY_DIR}/artifacts/attachment-picker-keys")
+    set_tests_properties(attachment_picker_keys_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 100)
     add_test(NAME proxy_settings_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/f142/settings_x11.py" --app $<TARGET_FILE:gxde-aios-desktop>
         --artifacts "${CMAKE_BINARY_DIR}/artifacts/f142")
