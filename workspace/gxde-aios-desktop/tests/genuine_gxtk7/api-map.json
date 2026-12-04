@@ -1,0 +1,129 @@
+{
+  "sources": {
+    "GXTK7": {
+      "repository": "https://github.com/GXDE-OS/GXTK7.git",
+      "commit": "c69c9a0e4ac39a3521f990e241ef0cd4adf71623",
+      "tree": "188cd457af2019fbe1e86d3bc41acd89bf0daa8e"
+    },
+    "gxde-bernese": {
+      "repository": "https://github.com/GXDE-OS/gxde-bernese.git",
+      "commit": "dd60c1188281a88333e26158e75cb26ce12d376a",
+      "tree": "7131526b3e837adb01f5dd3c2850002a00a97cf4"
+    }
+  },
+  "module": "QtQuick.Controls.Gxde",
+  "version": "1.0",
+  "exports": {
+    "GXMainWindow": {
+      "source": "GXTK7",
+      "path": "src/style/qml/gxde/GXMainWindow.qml",
+      "resource": ":/qt-project.org/imports/QtQuick/Controls/Gxde/GXMainWindow.qml",
+      "sha256": "b4ed3d0cb19242b3f4d0b1d725fa4ea4753ae123c227a39f914df134980d91ee",
+      "api": [
+        "visible",
+        "titlebar",
+        "decorated",
+        "windowAgent"
+      ]
+    },
+    "GXSettingsDialog": {
+      "source": "GXTK7",
+      "path": "src/style/qml/gxde/GXSettingsDialog.qml",
+      "resource": ":/qt-project.org/imports/QtQuick/Controls/Gxde/GXSettingsDialog.qml",
+      "sha256": "5e64046f8b6b8459fd5aed7a75049f09c5fdbda248211c4bd9c9c3e9f430f0e2",
+      "api": [
+        "settings",
+        "value()",
+        "defaultValue()",
+        "setValue()",
+        "restoreDefaults()",
+        "optionChanged",
+        "scrollToGroup()",
+        "open()"
+      ]
+    },
+    "GXAbstractDialog": {
+      "source": "GXTK7",
+      "path": "src/style/qml/gxde/GXAbstractDialog.qml",
+      "resource": ":/qt-project.org/imports/QtQuick/Controls/Gxde/GXAbstractDialog.qml",
+      "sha256": "749cdffd60ca4b8fb59866d4e57cdd3910b7d48d67b29b97b091f019fa4e38b5",
+      "api": [
+        "frameData",
+        "frameWidth",
+        "frameHeight",
+        "open()",
+        "opened",
+        "close()"
+      ]
+    },
+    "Button": {
+      "source": "GXTK7",
+      "path": "src/style/qml/gxde/Button.qml",
+      "resource": ":/qt-project.org/imports/QtQuick/Controls/Gxde/Button.qml",
+      "sha256": "dd1c867e327741ad01d3948f532ae6e1d918efe2a2500be3d9ad97f627ff0d2b",
+      "api": [
+        "text",
+        "clicked"
+      ]
+    },
+    "Label": {
+      "source": "GXTK7",
+      "path": "src/style/qml/gxde/Label.qml",
+      "resource": ":/qt-project.org/imports/QtQuick/Controls/Gxde/Label.qml",
+      "sha256": "74ba337f0c475ff2dcc150440cf186019b9aa6c005f364c1ea81a860fb3afae1",
+      "api": [
+        "text",
+        "color"
+      ]
+    },
+    "TextField": {
+      "source": "GXTK7",
+      "path": "src/style/qml/gxde/TextField.qml",
+      "resource": ":/qt-project.org/imports/QtQuick/Controls/Gxde/TextField.qml",
+      "sha256": "797e8d66e281ec133bcc07673798496690b0afa00e33e722cb89adaba3a5dd0a",
+      "api": [
+        "text"
+      ]
+    },
+    "Switch": {
+      "source": "GXTK7",
+      "path": "src/style/qml/gxde/Switch.qml",
+      "resource": ":/qt-project.org/imports/QtQuick/Controls/Gxde/Switch.qml",
+      "sha256": "dc13d5af317b6bfba7645972a20afb6980527a1f8165cb682a3930525f8e4ebc",
+      "api": [
+        "checked",
+        "toggled"
+      ]
+    },
+    "GxdePalette": {
+      "source": "GXTK7",
+      "path": "src/style/qml/gxde/GxdePalette.qml",
+      "resource": ":/qt-project.org/imports/QtQuick/Controls/Gxde/GxdePalette.qml",
+      "sha256": "cb4faa95334a972686502eb2e1812d8e1671a4f2b1243cc5ad009e8229eb1c4d",
+      "api": [
+        "window",
+        "text"
+      ]
+    },
+    "GxdeTheme": {
+      "source": "GXTK7",
+      "path": "src/style/gxde_theme/gxde_theme.h",
+      "line": 48,
+      "sha256": "1ba512e33cbdccaa929e352db9786babb395d2caf533fa800f40c819b44ab3fb",
+      "runtimeClass": "gxde::GxdeTheme",
+      "api": [
+        "isDark",
+        "followSystem",
+        "systemDark"
+      ]
+    },
+    "bernese::window_utils::NativeWindowGeometry": {
+      "source": "gxde-bernese",
+      "path": "src/window_utils/window_geometry.h",
+      "line": 75,
+      "sha256": "990f1db94f0903d160de43e00f0c2ee2ff7886e55fefddf9c8daf2507f696fb0",
+      "cmakePackage": "GxdeBerneseQt6 0.1.1 CONFIG",
+      "cmakeTarget": "GxdeBernese::Qt6"
+    }
+  }
+}

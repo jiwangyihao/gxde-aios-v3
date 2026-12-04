@@ -5,6 +5,9 @@
 #include <QCommandLineParser>
 #include <QIcon>
 #include <QQuickStyle>
+#ifdef GXDE_DESKTOP_GXTK7
+#include <QQmlComponent>
+#endif
 
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
@@ -15,7 +18,12 @@ int main(int argc, char **argv) {
     app.setApplicationDisplayName(QCoreApplication::translate("Main", "GXDE AIOS · 桌面工作台"));
     app.setApplicationVersion(AboutInfo::applicationRelease());
     app.setWindowIcon(QIcon(":/app/icon.svg"));
+#ifdef GXDE_DESKTOP_GXTK7
+    const auto gxStyle = QStringLiteral("QtQuick.Controls.Gxde");
+    QQuickStyle::setStyle(gxStyle);
+#else
     QQuickStyle::setStyle("GxdeKit");
+#endif
     QQuickStyle::setFallbackStyle("Basic");
     QCommandLineParser parser;
     parser.setApplicationDescription(QObject::tr("GXDE 原生 AI 工作台。用 dsh web 的启动链接连接；也可设置 GXDE_DSH_LAUNCH_URL。"));
@@ -41,6 +49,14 @@ int main(int argc, char **argv) {
     if (start == ShellHost::Start::Forwarded) return 0;
     if (start == ShellHost::Start::Failure) { qCritical().noquote() << error; return 1; }
     AppEnvironment window(*host);
+#ifdef GXDE_DESKTOP_GXTK7
+    // Basic supplies controls not implemented by GXTK7; it must not hide a missing installation.
+    if (QQmlComponent module(&window.qml, gxStyle, u"GXMainWindow", QQmlComponent::PreferSynchronous); !module.isReady()) {
+        qCritical().noquote() << QObject::tr("无法加载 QtQuick.Controls.Gxde。请安装 qml6-module-qtquick-controls-gxde 和 libgxde-bernese-qt6-0；私有安装请检查 QML_IMPORT_PATH。")
+                              << module.errorString();
+        return 1;
+    }
+#endif
     if (!window.load()) return 1;
     if (intent == "daemon") window.platform.startDaemonWindowCheck();
     host->installTray();

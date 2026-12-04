@@ -1,0 +1,445 @@
+GXTK7 / GXDE Bernese — Linux redistribution notices
+
+These are original notices, not a new license grant. File/protocol notices override
+the broad Debian/project defaults quoted below. This bundle covers Linux runtime
+inputs and the Qt < 6.9 compatibility source; excluded examples/docs/art are not
+authorized by it. See RIGHTS.txt and license-policy.json for scope and obligations.
+
+GXTK7: https://github.com/GXDE-OS/GXTK7.git
+Commit: c69c9a0e4ac39a3521f990e241ef0cd4adf71623
+Tree: 188cd457af2019fbe1e86d3bc41acd89bf0daa8e
+
+--- Original GXTK7/debian/copyright ---
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: GXTK7
+Upstream-Contact: CharOfString <root@charofstring.cc>
+Source: https://github.com/GXDE-OS/GXTK7
+
+Files: *
+Copyright: 2026 CharOfString <root@charofstring.cc>
+License: GPL-3+
+
+Files: src/style/qml/gxde/assets/*
+Copyright: 2017 Deepin.Inc <support@deepin.com>
+License: GPL-3+
+Comment: Copied from the dstyleplugin-qt6 assets of gxde-qt6-integration
+ (https://github.com/GXDE-OS/gxde-qt6-integration).
+
+Files: src/style/qml/gxde/assets/common/back.png
+       src/style/qml/gxde/assets/common/back@2x.png
+       examples/control_center/icons/*
+Copyright: 2015 Deepin Technology Co., Ltd.
+License: GPL-3+
+Comment: Copied from gxde-control-center
+ (https://github.com/GXDE-OS/gxde-control-center).
+
+Files: src/style/qml/gxde/assets/dark/window/*
+       src/style/qml/gxde/assets/light/window/*
+Copyright: 2017 Deepin Technology Co., Ltd.
+License: GPL-3+
+Comment: Copied from the window button pictures of dtk2widget-qt6
+ (https://gitee.com/GXDE-OS/dtk2widget-qt6).
+
+Files: libs/qwindowkit/*
+Copyright: 2021-2023 wangwenx190 (Yuhang Zhao)
+           2023-2026 Stdware Collections (https://www.github.com/stdware)
+           2025-2027 Wing-summer (wingsummer)
+License: Apache-2.0
+Comment: Vendored from QWindowKit (https://github.com/stdware/qwindowkit)
+ at commit 7d6336a1e50e97cdb40bfcccc43c57ec84365445, without modification.
+ See libs/README.md for details.
+
+License: GPL-3+
+ This program is free software: you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation, either version 3 of the License, or
+ (at your option) any later version.
+ .
+ This program is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ GNU General Public License for more details.
+ .
+ You should have received a copy of the GNU General Public License
+ along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ .
+ On Debian systems, the complete text of the GNU General Public License
+ version 3 can be found in "/usr/share/common-licenses/GPL-3".
+
+License: Apache-2.0
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+ .
+ http://www.apache.org/licenses/LICENSE-2.0
+ .
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+ .
+ On Debian systems, the complete text of the Apache License, Version 2.0
+ can be found in "/usr/share/common-licenses/Apache-2.0".
+
+gxde-bernese: https://github.com/GXDE-OS/gxde-bernese.git
+Commit: dd60c1188281a88333e26158e75cb26ce12d376a
+Tree: 7131526b3e837adb01f5dd3c2850002a00a97cf4
+
+--- Original gxde-bernese/debian/copyright ---
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: gxde-bernese
+
+Files: *
+Copyright: 2016-2018 Deepin Technology Co., Ltd.
+           2016-2018 dragondjf
+           2026 CharOfString
+License: GPL-3+
+ This program is free software: you can redistribute it and/or modify it
+ under the terms of the GNU General Public License as published by the
+ Free Software Foundation, either version 3 of the License, or (at your
+ option) any later version.
+ .
+ On Debian systems the complete text of version 3 of the GNU General Public
+ License is in /usr/share/common-licenses/GPL-3.
+
+--- Original file notice ---
+Files:
+GXTK7/libs/qwindowkit/src/core/contexts/abstractwindowcontext.cpp
+GXTK7/libs/qwindowkit/src/core/contexts/abstractwindowcontext_p.h
+GXTK7/libs/qwindowkit/src/core/contexts/qtwindowcontext.cpp
+GXTK7/libs/qwindowkit/src/core/contexts/qtwindowcontext_p.h
+
+// Copyright (C) 2021-2023 wangwenx190 (Yuhang Zhao)
+// Copyright (C) 2023-present Stdware Collections (https://www.github.com/stdware)
+// SPDX-License-Identifier: Apache-2.0
+
+--- Original file notice ---
+Files:
+GXTK7/libs/qwindowkit/src/core/contexts/linuxwaylandcontext.cpp
+GXTK7/libs/qwindowkit/src/core/contexts/linuxwaylandcontext_p.h
+GXTK7/libs/qwindowkit/src/core/contexts/linuxx11context.cpp
+GXTK7/libs/qwindowkit/src/core/contexts/linuxx11context_p.h
+GXTK7/libs/qwindowkit/src/core/qwindowkit_linux.cpp
+GXTK7/libs/qwindowkit/src/core/qwindowkit_linux.h
+
+// Copyright (C) 2021-2023 wangwenx190 (Yuhang Zhao)
+// Copyright (C) 2023-present Stdware Collections (https://www.github.com/stdware)
+// Copyright (C) 2025-2027 Wing-summer (wingsummer)
+// SPDX-License-Identifier: Apache-2.0
+
+--- Original file notice ---
+Files:
+GXTK7/libs/qwindowkit/src/core/kernel/nativeeventfilter.cpp
+GXTK7/libs/qwindowkit/src/core/kernel/nativeeventfilter_p.h
+GXTK7/libs/qwindowkit/src/core/kernel/sharedeventfilter.cpp
+GXTK7/libs/qwindowkit/src/core/kernel/sharedeventfilter_p.h
+GXTK7/libs/qwindowkit/src/core/kernel/winidchangeeventfilter.cpp
+GXTK7/libs/qwindowkit/src/core/kernel/winidchangeeventfilter_p.h
+GXTK7/libs/qwindowkit/src/core/qwkglobal.cpp
+GXTK7/libs/qwindowkit/src/core/qwkglobal.h
+GXTK7/libs/qwindowkit/src/core/qwkglobal_p.h
+GXTK7/libs/qwindowkit/src/core/shared/systemwindow_p.h
+GXTK7/libs/qwindowkit/src/core/windowagentbase.cpp
+GXTK7/libs/qwindowkit/src/core/windowagentbase.h
+GXTK7/libs/qwindowkit/src/core/windowagentbase_p.h
+GXTK7/libs/qwindowkit/src/core/windowitemdelegate.cpp
+GXTK7/libs/qwindowkit/src/core/windowitemdelegate_p.h
+GXTK7/libs/qwindowkit/src/quick/quickitemdelegate.cpp
+GXTK7/libs/qwindowkit/src/quick/quickitemdelegate_p.h
+GXTK7/libs/qwindowkit/src/quick/quickwindowagent.cpp
+GXTK7/libs/qwindowkit/src/quick/quickwindowagent.h
+GXTK7/libs/qwindowkit/src/quick/quickwindowagent_p.h
+GXTK7/libs/qwindowkit/src/quick/qwkquickglobal.cpp
+GXTK7/libs/qwindowkit/src/quick/qwkquickglobal.h
+
+// Copyright (C) 2023-present Stdware Collections (https://www.github.com/stdware)
+// Copyright (C) 2021-2023 wangwenx190 (Yuhang Zhao)
+// SPDX-License-Identifier: Apache-2.0
+
+--- Original file notice ---
+Files:
+GXTK7/src/style/avatar_image/avatar_image.cc
+GXTK7/src/style/avatar_image/avatar_image.h
+GXTK7/src/style/file_system_model/file_system_model.cc
+GXTK7/src/style/file_system_model/file_system_model.h
+GXTK7/src/style/gxde_theme/gxde_theme.cc
+GXTK7/src/style/gxde_theme/gxde_theme.h
+GXTK7/src/style/key_sequence/key_sequence.cc
+GXTK7/src/style/key_sequence/key_sequence.h
+GXTK7/src/style/main_window_background/main_window_background.cc
+GXTK7/src/style/main_window_background/main_window_background.h
+GXTK7/src/style/qml/gxde/ApplicationWindow.qml
+GXTK7/src/style/qml/gxde/ArrowRectangle.qml
+GXTK7/src/style/qml/gxde/Avatar.qml
+GXTK7/src/style/qml/gxde/BusyIndicator.qml
+GXTK7/src/style/qml/gxde/Button.qml
+GXTK7/src/style/qml/gxde/CheckBox.qml
+GXTK7/src/style/qml/gxde/ComboBox.qml
+GXTK7/src/style/qml/gxde/Dialog.qml
+GXTK7/src/style/qml/gxde/DialogButtonBox.qml
+GXTK7/src/style/qml/gxde/Frame.qml
+GXTK7/src/style/qml/gxde/GXAboutDialog.qml
+GXTK7/src/style/qml/gxde/GXAbstractDialog.qml
+GXTK7/src/style/qml/gxde/GXCrumbBar.qml
+GXTK7/src/style/qml/gxde/GXDialog.qml
+GXTK7/src/style/qml/gxde/GXFileToolBar.qml
+GXTK7/src/style/qml/gxde/GXFileView.qml
+GXTK7/src/style/qml/gxde/GXMainWindow.qml
+GXTK7/src/style/qml/gxde/GXSettingsDialog.qml
+GXTK7/src/style/qml/gxde/GXSideBar.qml
+GXTK7/src/style/qml/gxde/GXTitleBar.qml
+GXTK7/src/style/qml/gxde/GroupBox.qml
+GXTK7/src/style/qml/gxde/GxdePalette.qml
+GXTK7/src/style/qml/gxde/ImageButton.qml
+GXTK7/src/style/qml/gxde/ItemDelegate.qml
+GXTK7/src/style/qml/gxde/Label.qml
+GXTK7/src/style/qml/gxde/Menu.qml
+GXTK7/src/style/qml/gxde/MenuItem.qml
+GXTK7/src/style/qml/gxde/MenuSeparator.qml
+GXTK7/src/style/qml/gxde/Page.qml
+GXTK7/src/style/qml/gxde/Pane.qml
+GXTK7/src/style/qml/gxde/Popup.qml
+GXTK7/src/style/qml/gxde/ProgressBar.qml
+GXTK7/src/style/qml/gxde/RadioButton.qml
+GXTK7/src/style/qml/gxde/RectangularShadow.qml
+GXTK7/src/style/qml/gxde/ScrollBar.qml
+GXTK7/src/style/qml/gxde/Slider.qml
+GXTK7/src/style/qml/gxde/SpinBox.qml
+GXTK7/src/style/qml/gxde/Switch.qml
+GXTK7/src/style/qml/gxde/TabBar.qml
+GXTK7/src/style/qml/gxde/TabButton.qml
+GXTK7/src/style/qml/gxde/TextArea.qml
+GXTK7/src/style/qml/gxde/TextField.qml
+GXTK7/src/style/qml/gxde/ToolBar.qml
+GXTK7/src/style/qml/gxde/ToolButton.qml
+GXTK7/src/style/qml/gxde/ToolTip.qml
+GXTK7/src/style/qml/gxde/impl/ButtonPanel.qml
+GXTK7/src/style/qml/gxde/impl/DialogCloseButton.qml
+GXTK7/src/style/qml/gxde/impl/EditFrame.qml
+GXTK7/src/style/qml/gxde/impl/SettingsButtonGroup.qml
+GXTK7/src/style/qml/gxde/impl/SettingsNavigation.qml
+GXTK7/src/style/qml/gxde/impl/ShortcutEdit.qml
+GXTK7/src/style/qml/gxde/impl/TitleBarButton.qml
+GXTK7/src/style/qml/gxde/impl/ToolBarButton.qml
+GXTK7/src/style/qml/gxde/impl/WheelScroller.qml
+GXTK7/src/style/theme_icon/theme_icon.cc
+GXTK7/src/style/theme_icon/theme_icon.h
+GXTK7/src/style/window_agent/window_agent.cc
+GXTK7/src/style/window_agent/window_agent.h
+GXTK7/src/style/window_effects/window_effects.cc
+GXTK7/src/style/window_effects/window_effects.h
+
+/*
+ * Copyright (C) 2026 CharOfString <root@charofstring.cc>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+--- Original file notice ---
+Files:
+GXTK7/src/style/qml/gxde/SettingsModule.qml
+GXTK7/src/style/qml/gxde/SettingsView.qml
+GXTK7/src/style/qml/gxde/impl/ModuleListDelegate.qml
+GXTK7/src/style/qml/gxde/impl/ModuleTile.qml
+
+/*
+ * Copyright (C) 2026 CharOfString <root@charofstring.cc>
+ * Copyright (C) 2026 shenmo <shenmo@spark-app.store>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+--- Original file notice ---
+Files:
+gxde-bernese/src/backdrop_origin/backdrop_origin.cc
+gxde-bernese/src/backdrop_origin/backdrop_origin.h
+gxde-bernese/src/backdrop_origin/connection/connection.h
+gxde-bernese/src/file_dialog_utils/file_dialog_utils.cc
+gxde-bernese/src/file_dialog_utils/file_dialog_utils.h
+gxde-bernese/src/image_utils/channel_sum/channel_sum.h
+gxde-bernese/src/image_utils/image_utils.cc
+gxde-bernese/src/image_utils/image_utils.h
+gxde-bernese/src/window_effects/wayland_effects.cc
+gxde-bernese/src/window_effects/wayland_effects.h
+gxde-bernese/src/window_effects/window_effects.cc
+gxde-bernese/src/window_effects/window_effects.h
+gxde-bernese/src/window_utils/window_geometry.cc
+gxde-bernese/src/window_utils/window_geometry.h
+gxde-bernese/src/window_utils/window_stack.cc
+gxde-bernese/src/window_utils/window_stack.h
+gxde-bernese/src/x11_info/x11_info.cc
+gxde-bernese/src/x11_info/x11_info.h
+
+/*
+ * Copyright (C) 2026 CharOfString <root@charofstring.cc>
+ *
+ * This program is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
+ * more details.
+ *
+ * You should have received a copy of the GNU General Public License along with
+ * this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+--- Original file notice ---
+Files:
+gxde-bernese/src/text_layout_utils/text_layout_utils.cc
+gxde-bernese/src/text_layout_utils/text_layout_utils.h
+gxde-bernese/src/window_utils/window_utils.cc
+gxde-bernese/src/window_utils/window_utils.h
+
+/*
+ * Copyright (C) 2026 CharOfString <root@charofstring.cc>
+ *
+ * This program is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
+ * more details.
+ *
+ * You should have received a copy of the GNU General Public License along with
+ * this program. If not, see <https://www.gnu.org/licenses/>.
+ * ----------------------------------------------------------------------------
+ * Copyright (C) 2016 ~ 2018 Deepin Technology Co., Ltd.
+ *               2016 ~ 2018 dragondjf
+ *               2026 CharOfString
+ *
+ * Author: dragondjf <dingjiangfeng@deepin.com>
+ *         CharOfString <root@charofstring.cc>
+ *
+ * Maintainer: CharOfString <root@charofstring.cc>
+ *             dragondjf<dingjiangfeng@deepin.com>
+ *             zccrs<zhangjide@deepin.com>
+ *             Tangtong<tangtong@deepin.com>
+ * ----------------------------------------------------------------------------
+ * This class was adapted & modified from Deepin DDE.
+ */
+
+--- Original file notice ---
+Files:
+gxde-bernese/src/window_effects/protocols/blur.xml
+
+<copyright><![CDATA[
+    SPDX-FileCopyrightText: 2015 Martin Gräßlin
+    SPDX-FileCopyrightText: 2015 Marco Martin
+
+    SPDX-License-Identifier: LGPL-2.1-or-later
+  ]]></copyright>
+
+--- Original file notice ---
+Files:
+gxde-bernese/src/window_effects/protocols/dde-shell.xml
+
+<copyright><![CDATA[
+        Copyright © 2020  wugang <wugang@uniontech.com>
+
+        Permission to use, copy, modify, distribute, and sell this
+        software and its documentation for any purpose is hereby granted
+        without fee, provided that the above copyright notice appear in
+        all copies and that both that copyright notice and this permission
+        notice appear in supporting documentation, and that the name of
+        the copyright holders not be used in advertising or publicity
+        pertaining to distribution of the software without specific,
+        written prior permission.  The copyright holders make no
+        representations about the suitability of this software for any
+        purpose.  It is provided "as is" without express or implied
+        warranty.
+
+        THE COPYRIGHT HOLDERS DISCLAIM ALL WARRANTIES WITH REGARD TO THIS
+        SOFTWARE, INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+        FITNESS, IN NO EVENT SHALL THE COPYRIGHT HOLDERS BE LIABLE FOR ANY
+        SPECIAL, INDIRECT OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+        WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN
+        AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+        ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+        THIS SOFTWARE.
+        ]]></copyright>
+
+--- Original file notice ---
+Files:
+gxde-bernese/src/window_effects/protocols/plasma-shell.xml
+
+<copyright><![CDATA[
+    SPDX-FileCopyrightText: 2013-2014 Pier Luigi Fiorini
+
+    SPDX-License-Identifier: LGPL-2.1-or-later
+  ]]></copyright>
+
+--- Additional original qt notice ---
+Applies to: GXTK7/libs/qwindowkit/src/core/qwkglobal.cpp
+Source: https://raw.githubusercontent.com/qt/qtbase/e26a87f1ecc40bc8c6aa5b889fce67410a57a702/src/corelib/kernel/qcoreapplication.cpp
+Source SHA-256: fefe922551a8911185304a0eb35c2032b5a1b5bbcfe6f631019890d422368663
+The cited e26a87f qcoreapplication.cpp object-event-filter fragment is adapted in QWindowKit. Conservatively preserve its copyright and GPL-3.0 option in addition to QWindowKit Apache notices; this is not a declaration that Qt was relicensed Apache.
+
+// Copyright (C) 2021 The Qt Company Ltd.
+// Copyright (C) 2021 Intel Corporation.
+// SPDX-License-Identifier: LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
+
+--- Additional original xlib notice ---
+Applies to: GXTK7/libs/qwindowkit/src/core/contexts/linuxx11context.cpp
+Source: https://raw.githubusercontent.com/mirror/libX11/696d19d5db7bcb1c1f582c2b1846520e7e0870cb/include/X11/Xlib.h
+Source SHA-256: 748265b305975ae8396cdb310bcafa47d338211c977bfda9bf88d187a3a37c03
+QWindowKit says copy from X11 library and simplify it. This pinned Xlib.h has matching Screen, _XPrivDisplay and XClientMessageEvent declarations and their grant. This establishes matching source/notice, not the exact revision QWindowKit copied. Retain its complete notice in supporting documentation.
+
+/*
+
+Copyright 1985, 1986, 1987, 1991, 1998  The Open Group
+
+Permission to use, copy, modify, distribute, and sell this software and its
+documentation for any purpose is hereby granted without fee, provided that
+the above copyright notice appear in all copies and that both that
+copyright notice and this permission notice appear in supporting
+documentation.
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL THE
+OPEN GROUP BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN
+AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+Except as contained in this notice, the name of The Open Group shall not be
+used in advertising or otherwise to promote the sale, use or other dealings
+in this Software without prior written authorization from The Open Group.
+
+*/
+
+Full license texts accompanying these notices: GPL-3.0.txt, Apache-2.0.txt, LGPL-2.1.txt.
+Preserve the GPL and LGPL corresponding-source/relinking obligations as applicable;
+shipping notices or a source URL alone does not discharge those obligations.

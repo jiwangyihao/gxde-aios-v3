@@ -1,0 +1,197 @@
+GXTK7 / GXDE Bernese — Linux source rights inventory
+==================================================
+
+Scope and reproducibility
+-------------------------
+This inventory covers every tracked file in the two trees locked by sources.json:
+
+GXTK7 c69c9a0e4ac39a3521f990e241ef0cd4adf71623
+  tree 188cd457af2019fbe1e86d3bc41acd89bf0daa8e
+  https://github.com/GXDE-OS/GXTK7/tree/c69c9a0e4ac39a3521f990e241ef0cd4adf71623
+GXDE Bernese dd60c1188281a88333e26158e75cb26ce12d376a
+  tree 7131526b3e837adb01f5dd3c2850002a00a97cf4
+  https://github.com/GXDE-OS/gxde-bernese/tree/dd60c1188281a88333e26158e75cb26ce12d376a
+
+The reviewed profile is Linux, Qt 6.10.2, GXTK7 examples OFF, Bernese tests OFF,
+and the upstream static QWindowKit Core/Quick configuration (Widgets, style agent,
+examples, tests, documentation and QWindowKit installation OFF). This is a
+source-level selection inventory, not a claim that a built/staged binary has
+been inspected or that every compiled instruction survives the linker.
+
+Generate the complete per-file JSON without downloading or building anything:
+
+  python3 cmake/gxtk7/license-inventory.py --sources /path/to/sources \
+      --qt-version 6.10.2 > /path/to/license-inventory.json
+  python3 cmake/gxtk7/license-inventory.py --sources /path/to/sources \
+      --qt-version 6.10.2 --audit
+
+The sources directory must contain unchanged GXTK7 and gxde-bernese Git
+checkouts. Python 3.9+ and Git suffice. The generator checks source commit/tree
+identities, the bytes of every tracked file against its Git blob, the actual
+runtime image glob (including untracked/ignored images), rule coverage and the
+original license/notice bundle. A changed source pin requires a new rights
+review: simply changing sources.json does not approve it. Changed source bytes,
+unknown runtime images or selected binary inputs with NOASSERTION fail the audit.
+
+The manifest supplies path, Git blob, SHA-256, mode, applicable grant, explicit
+file-header grant, attribution, pin-linked evidence, native provenance links,
+binary contribution, raw SDK installation and exclusion reason for every file.
+The build_evidence entries identify the pinned CMake selection logic. License
+rules are ordered, last matching rule wins, then explicit file notices override
+defaults, then documented copied-code grants are added. NOASSERTION means no
+complete demonstrable grant was established here, not a claim that nobody could
+license the work. LicenseRef identifiers have their exact terms in the cited
+original notices; this JSON is not represented as a formal SPDX document.
+
+What enters the Linux runtime
+-----------------------------
+* GXTK7 embeds its selected QML and all 385 PNG/SVG files under
+  src/style/qml/gxde/assets/ (170 PNG, 215 SVG). The asset glob includes unused,
+  light/dark and high-DPI variants. At Qt 6.10.2, RectangularShadow.qml is excluded;
+  Qt < 6.9 embeds that GPL-3.0-or-later compatibility file instead.
+* Native GXTK7 inputs compile into gxde_style_plugin. Vendored QWindowKit
+  Core/Quick is statically incorporated, even though QWindowKit has no separate
+  installed library. Its notices must not be dropped on that account.
+* Bernese is a shared runtime dependency. Its three Wayland XML protocols generate
+  C/header inputs compiled into libgxde-bernese-qt6 even when used on X11.
+* Native headers and CMake/configuration inputs are source/build dependencies,
+  not raw runtime resources. Nine public Bernese headers and generated development
+  metadata install in the SDK. Unqualified upstream Bernese installation also
+  installs LICENSE and nine man3 files; those man pages need not be in the runtime
+  package. Other generated docs and all examples/tests are excluded.
+
+Grants, attribution and exceptions
+---------------------------------
+Project-owned code is GPL-3.0-or-later, supported by explicit file headers and
+both Debian copyright declarations, not merely the root license filename.
+Headers retain CharOfString, shenmo where present, and Bernese's inherited Deepin,
+dragondjf and named author/maintainer notices. A project's root declaration does
+not establish ownership of every foreign resource in its tree.
+
+The 385 runtime images have specific declarations in GXTK7/debian/copyright:
+  lines 10–14: 2017 Deepin.Inc <support@deepin.com>, GPL-3+, copied from
+    https://github.com/GXDE-OS/gxde-qt6-integration
+  lines 16–22: common/back.png and back@2x.png, and the 15 EXCLUDED
+    examples/control_center/icons SVGs: 2015 Deepin Technology Co., Ltd., GPL-3+,
+    copied from https://github.com/GXDE-OS/gxde-control-center
+  lines 24–29: light/window/* and dark/window/*: 2017 Deepin Technology Co., Ltd.,
+    GPL-3+, copied from https://gitee.com/GXDE-OS/dtk2widget-qt6
+The generator expands these specific declarations onto actual pinned file
+identities. PNG/SVG files do not themselves contain grants. These are upstream's
+explicit provenance/rights declarations, not an independent assertion that the
+unversioned origin repositories were byte-matched or that visual similarity
+proves a license.
+
+QWindowKit is vendored at 7d6336a1e50e97cdb40bfcccc43c57ec84365445 (GXTK7
+libs/README.md). Its native files declare Apache-2.0 and their individual holders:
+wangwenx190 (Yuhang Zhao), Stdware Collections and, on relevant Linux files,
+Wing-summer. There is no separate NOTICE file in this locked subtree. Additional
+foreign-native provenance is not hidden behind that Apache declaration:
+  * src/core/qwkglobal.cpp cites/adapts Qt's object-event-filter implementation.
+    The cited Qt object at e26a87f1ecc40bc8c6aa5b889fce67410a57a702 carries The Qt
+    Company and Intel notices and commercial/LGPL-3.0/GPL-2.0/GPL-3.0 alternatives.
+    This inventory conservatively selects GPL-3.0-only for that adapted fragment
+    alongside Apache-2.0 for QWindowKit's code. It does not relicense Qt as Apache,
+    or change the project's own GPL-3.0-or-later declaration. Preserve the selected
+    GPL-3.0 terms for this combination rather than promising arbitrary later
+    versions for every third-party component.
+  * src/core/contexts/linuxx11context.cpp explicitly copies/simplifies Xlib
+    declarations. A separately pinned Xlib.h with matching Screen, _XPrivDisplay
+    and XClientMessageEvent declarations supplies The Open Group's full notice
+    and permission. The original revision copied by QWindowKit is not identified;
+    the additional pin documents matching source and grant, not a guessed history.
+Both original notices, immutable reference URLs and source hashes are retained
+in license-policy.json and licenses/UPSTREAM-NOTICES.txt. Other platform source
+citations remain visible in the per-file manifest but are excluded on Linux;
+this inventory does not certify Windows/macOS redistribution.
+
+Bernese protocol exceptions override its blanket Debian GPL statement:
+  src/window_effects/protocols/blur.xml:
+    LGPL-2.1-or-later; 2015 Martin Gräßlin and 2015 Marco Martin.
+  src/window_effects/protocols/plasma-shell.xml:
+    LGPL-2.1-or-later; 2013–2014 Pier Luigi Fiorini.
+  src/window_effects/protocols/dde-shell.xml:
+    2020 wugang <wugang@uniontech.com>; original use/copy/modify/distribute/sell
+    permission, with copyright in copies, copyright plus permission in supporting
+    documentation and a restriction on using holders' names in advertising.
+    It is retained verbatim, not relabeled GPL or loosely called MIT.
+LGPL-2.1 applies to generated protocol inputs too; these are not merely external
+system libraries. Retain protocol source, generated-source notices and applicable
+LGPL source/modification/relinking obligations. If electing a GPL conversion under
+LGPL section 3, document that choice and the required changed notices in the
+actual distribution; this inventory does not silently perform a conversion.
+
+Excluded foreign material and external dependencies
+--------------------------------------------------
+* QWindowKit example app/window-bar artwork and documentation screenshots have
+  no separately demonstrated artwork grant here. They are NOASSERTION and must
+  not be copied into the product. The GXTK7 control-center example icons have a
+  specific GPL declaration, but examples remain disabled and excluded.
+* Generated Doxygen documentation is not blanket GPL: explicitly licensed
+  Doxygen/Doxygen Awesome JavaScript is MIT; etoc is LPPL-1.3c; longtable is
+  LPPL-1.3c-or-later and explicitly requires accompanying LaTeX Tools Bundle files;
+  tabu says LPPL 1.3 or later with source/work conditions. The jQuery bundle has
+  multiple named components and license declarations, including Touch Punch's
+  MIT-or-GPL-2 choice; jQuery's linked grant is not supplied in that pin. Unresolved
+  documentation templates, styles, schemas, images and mixed generated pages are
+  NOASSERTION, not runtime redistributables. Do not ship entire upstream docs/
+  directories or source archives indiscriminately: first resolve their original
+  grants and any required companion source bundles. The inventory also flags the
+  acknowledged Best-README-Template and Contributor Covenant material.
+* QIcon::fromTheme resolves EXTERNAL theme packages. The source's fallback names
+  gxde/deepin/bloom/Papirus/breeze/Adwaita are not bundled artwork or redistribution
+  grants. System file icons/backgrounds/avatar paths are likewise runtime inputs,
+  not an authorization to collect and bundle their contents.
+* Neither pinned tree contains font files (.ttf/.otf/.ttc/.woff/.woff2/.bdf/.pcf).
+  System fonts and font-family names do not establish a font redistribution grant.
+  Any future font bundle needs an independent identity/license/reserved-name audit.
+* Original See/小埃 mascot artwork is NOT packaged by this integration. No mascot
+  grant is demonstrated by these pins. Do not add it or extract it from upstream
+  screenshots using these GPL/Apache project declarations as permission.
+* Qt6 libraries/private build headers, X11, xcb, xcb-randr and wayland-client are
+  external dependencies; CMake, pkg-config and wayland-scanner are build tools.
+  A declaration of a linked dependency is not the contents/rights inventory of
+  the package supplying it. Copying its libraries/plugins/fonts/icons into an
+  installer requires a separate exact-version provider SBOM and original notices.
+
+Copies that must accompany redistributed runtime binaries
+--------------------------------------------------------
+Install/distribute ALL FOUR files from this directory's licenses/ subdirectory
+in an accessible legal-information location, for example
+share/doc/gxde-aios-desktop/licenses/gxtk7/ (and link it from the product's legal
+information/help). Keep their names or an equally discoverable mapping:
+
+  licenses/GPL-3.0.txt
+    Verbatim GXTK7/COPYING and Bernese/LICENSE; those originals are byte-identical.
+  licenses/Apache-2.0.txt
+    Verbatim GXTK7/libs/qwindowkit/LICENSE, needed despite static incorporation.
+  licenses/LGPL-2.1.txt
+    Complete original text for blur.xml/plasma-shell.xml. The pinned Bernese tree
+    lacks it; this verbatim copy is pinned to SPDX license-list blob
+    c6487f4fdf701640ac0f559eb0130cdf76c5d3f4, with SHA-256 in license-policy.json.
+  licenses/UPSTREAM-NOTICES.txt
+    Original GXTK7/debian/copyright and Bernese/debian/copyright; deduplicated
+    original source/QML notices with their full file lists; all three original
+    XML copyright/permission blocks; and the additional original Qt/Xlib notices.
+    This is a downstream aggregation, not an invented upstream NOTICE or grant.
+
+The full manifest's required_notice_files lists the originals and hashes;
+--notices reproduces the attribution bundle. Preserve this explanation and the
+policy/manifest with the distribution's corresponding-source/rights records.
+The raw upstream CMake install is NOT sufficient legal packaging: it installs
+Bernese/LICENSE but does not install all GXTK7/QWindowKit/protocol notices.
+
+Notices alone are not GPL/LGPL compliance. Supply the appropriate Corresponding
+Source for the actual binary, including native/QML/resource sources, protocol XML
+and generation/build/install inputs, downstream modifications, and the required
+source-access/offer and installation/relinking information for the distribution
+method chosen. Retain Apache notices and identify modifications as required.
+Do not strip copyright/disclaimer text from source distributions. Do not use
+rights-holder names as endorsements. If the application only depends on separately
+installed distribution packages, retain access to their original copyright/license
+files instead of pretending this inventory covers their contents; redistribution
+of bundled copies carries the distributor's own obligations.
+
+No artwork, fonts, mascot images, upstream implementation files or external
+library binaries are copied into this rights directory. Only license text,
+original notices, auditable policy and the inventory generator are supplied.
