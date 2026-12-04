@@ -1,5 +1,26 @@
 {
-  "as_of_utc": "2026-12-04T02:30:16Z",
+  "architecture": {
+    "active_scope_items": 144,
+    "as_of_utc": "2026-12-04T05:09:55Z",
+    "cancelled_ids": [
+      "F111"
+    ],
+    "constitution_date": "2026-12-03",
+    "disposition_counts": {
+      "cancelled": 1,
+      "desktop_product": 43,
+      "dsh_with_desktop": 65,
+      "official_dsh": 36
+    },
+    "historical_route_counts": {
+      "keep_custom": 35,
+      "thin_shell_over_dsh": 96,
+      "use_dsh": 14
+    },
+    "principle": "桌面做产品，DSH 做内核，不复刻 Gemini CLI",
+    "status_basis": "historical_test_evidence"
+  },
+  "as_of_utc": "2026-12-04T05:09:55Z",
   "contract_version": 1,
   "coverage": {
     "by_module": {
@@ -32,8 +53,14 @@
     "fraction": "94/145",
     "tested_passed": 94
   },
+  "evidence_as_of_utc": "2026-12-04T02:30:16Z",
   "features": [
     {
+      "architecture": {
+        "area": "S",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F001",
       "migration_row": 185,
       "name": "Chat 对话入口",
@@ -42,6 +69,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "S",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F002",
       "migration_row": 186,
       "name": "Code 工作区会话",
@@ -50,6 +82,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "S",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F003",
       "migration_row": 187,
       "name": "多会话新建与切换",
@@ -58,6 +95,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "S",
+        "disposition": "official_dsh",
+        "historical_route": "use_dsh"
+      },
       "id": "F004",
       "migration_row": 188,
       "name": "会话重命名与自动标题",
@@ -66,6 +108,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "S",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F005",
       "migration_row": 189,
       "name": "会话多选与批量删除",
@@ -74,6 +121,11 @@
       "status": "partial-evidence"
     },
     {
+      "architecture": {
+        "area": "S",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F006",
       "migration_row": 190,
       "name": "回复重试",
@@ -82,6 +134,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "S",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F007",
       "migration_row": 191,
       "name": "用户消息编辑",
@@ -90,6 +147,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "S",
+        "disposition": "official_dsh",
+        "historical_route": "use_dsh"
+      },
       "id": "F008",
       "migration_row": 192,
       "name": "消息分叉新会话",
@@ -98,6 +160,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "S",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F009",
       "migration_row": 193,
       "name": "本地对话持久化",
@@ -106,6 +173,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "S",
+        "disposition": "official_dsh",
+        "historical_route": "use_dsh"
+      },
       "id": "F010",
       "migration_row": 194,
       "name": "Core 会话复用与重建回放",
@@ -114,6 +186,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "Q",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F011",
       "migration_row": 195,
       "name": "流式 Markdown 对话渲染",
@@ -122,6 +199,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "Q",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F012",
       "migration_row": 196,
       "name": "思考与工具过程展示",
@@ -130,6 +212,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "Q",
+        "disposition": "desktop_product",
+        "historical_route": "keep_custom"
+      },
       "id": "F013",
       "migration_row": 197,
       "name": "欢迎页和切换动效",
@@ -138,6 +225,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "Q",
+        "disposition": "desktop_product",
+        "historical_route": "keep_custom"
+      },
       "id": "F014",
       "migration_row": 198,
       "name": "关闭重开 WebView 表面保活",
@@ -146,6 +238,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "Q",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F015",
       "migration_row": 199,
       "name": "文件选择与附件预览",
@@ -154,6 +251,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "Q",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F016",
       "migration_row": 200,
       "name": "跨窗口拖拽附件投递",
@@ -162,6 +264,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "Q",
+        "disposition": "desktop_product",
+        "historical_route": "keep_custom"
+      },
       "id": "F017",
       "migration_row": 201,
       "name": "普通文本剪贴板粘贴",
@@ -170,6 +277,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "Q",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F018",
       "migration_row": 202,
       "name": "多模态 ACP 附件编码",
@@ -178,6 +290,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "P",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F019",
       "migration_row": 203,
       "name": "Ask User Question",
@@ -186,6 +303,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "P",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F020",
       "migration_row": 204,
       "name": "工具审批及权限模式",
@@ -194,6 +316,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "P",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F021",
       "migration_row": 205,
       "name": "后台审批桌面通知",
@@ -202,6 +329,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "S",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F022",
       "migration_row": 206,
       "name": "中止回合与重启 Core",
@@ -210,6 +342,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "Q",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F023",
       "migration_row": 207,
       "name": "附加系统提示词",
@@ -218,6 +355,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "M",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F024",
       "migration_row": 208,
       "name": "上下文压缩与窗口检查",
@@ -226,6 +368,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "M",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F025",
       "migration_row": 209,
       "name": "按会话选择账号模型",
@@ -234,6 +381,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "D",
+        "disposition": "desktop_product",
+        "historical_route": "keep_custom"
+      },
       "id": "F026",
       "migration_row": 210,
       "name": "Portal 独立桌面入口",
@@ -242,6 +394,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "D",
+        "disposition": "desktop_product",
+        "historical_route": "keep_custom"
+      },
       "id": "F027",
       "migration_row": 211,
       "name": "Todo 独立桌面入口",
@@ -250,6 +407,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "D",
+        "disposition": "desktop_product",
+        "historical_route": "keep_custom"
+      },
       "id": "F028",
       "migration_row": 212,
       "name": "托盘入口",
@@ -258,6 +420,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "D",
+        "disposition": "desktop_product",
+        "historical_route": "keep_custom"
+      },
       "id": "F029",
       "migration_row": 213,
       "name": "单实例与窗口唤醒",
@@ -266,6 +433,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "D",
+        "disposition": "desktop_product",
+        "historical_route": "keep_custom"
+      },
       "id": "F030",
       "migration_row": 214,
       "name": "GXDE 原生 Portal 跃迁",
@@ -274,6 +446,11 @@
       "status": "partial-evidence"
     },
     {
+      "architecture": {
+        "area": "D",
+        "disposition": "desktop_product",
+        "historical_route": "keep_custom"
+      },
       "id": "F031",
       "migration_row": 215,
       "name": "X11/Wlr 窗口网格降级",
@@ -282,6 +459,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "D",
+        "disposition": "desktop_product",
+        "historical_route": "keep_custom"
+      },
       "id": "F032",
       "migration_row": 216,
       "name": "全局拖拽感知",
@@ -290,6 +472,11 @@
       "status": "partial-evidence"
     },
     {
+      "architecture": {
+        "area": "T",
+        "disposition": "desktop_product",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F033",
       "migration_row": 217,
       "name": "暂存区多类型持久化",
@@ -298,6 +485,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "T",
+        "disposition": "desktop_product",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F034",
       "migration_row": 218,
       "name": "暂存区排序与批量选择删除",
@@ -306,6 +498,11 @@
       "status": "partial-evidence"
     },
     {
+      "architecture": {
+        "area": "T",
+        "disposition": "desktop_product",
+        "historical_route": "keep_custom"
+      },
       "id": "F035",
       "migration_row": 219,
       "name": "暂存项固定及成功拖出消耗",
@@ -314,6 +511,11 @@
       "status": "partial-evidence"
     },
     {
+      "architecture": {
+        "area": "T",
+        "disposition": "desktop_product",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F036",
       "migration_row": 220,
       "name": "暂存区去重限额与失效清理",
@@ -322,6 +524,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "E",
+        "disposition": "desktop_product",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F037",
       "migration_row": 221,
       "name": "内容工厂分类及 DropButton 动作",
@@ -330,6 +537,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "D",
+        "disposition": "desktop_product",
+        "historical_route": "keep_custom"
+      },
       "id": "F038",
       "migration_row": 222,
       "name": "外部打开预览播放",
@@ -338,6 +550,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "D",
+        "disposition": "desktop_product",
+        "historical_route": "keep_custom"
+      },
       "id": "F039",
       "migration_row": 223,
       "name": "链接类型识别及真实地址解析",
@@ -346,6 +563,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "D",
+        "disposition": "desktop_product",
+        "historical_route": "keep_custom"
+      },
       "id": "F040",
       "migration_row": 224,
       "name": "下载与另存为",
@@ -354,6 +576,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "D",
+        "disposition": "desktop_product",
+        "historical_route": "keep_custom"
+      },
       "id": "F041",
       "migration_row": 225,
       "name": "多格式复制",
@@ -362,6 +589,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "D",
+        "disposition": "desktop_product",
+        "historical_route": "keep_custom"
+      },
       "id": "F042",
       "migration_row": 226,
       "name": "中文分词",
@@ -370,6 +602,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "D",
+        "disposition": "desktop_product",
+        "historical_route": "keep_custom"
+      },
       "id": "F043",
       "migration_row": 227,
       "name": "提取链接",
@@ -378,6 +615,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "V",
+        "disposition": "desktop_product",
+        "historical_route": "keep_custom"
+      },
       "id": "F044",
       "migration_row": 228,
       "name": "本地朗读",
@@ -386,6 +628,11 @@
       "status": "unverified"
     },
     {
+      "architecture": {
+        "area": "Q",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F045",
       "migration_row": 229,
       "name": "模型翻译草稿",
@@ -394,6 +641,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "Q",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F046",
       "migration_row": 230,
       "name": "模型 OCR 草稿",
@@ -402,6 +654,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "Q",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F047",
       "migration_row": 231,
       "name": "模型图片描述草稿",
@@ -410,6 +667,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "D",
+        "disposition": "desktop_product",
+        "historical_route": "keep_custom"
+      },
       "id": "F048",
       "migration_row": 232,
       "name": "拖入图片另存",
@@ -418,6 +680,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "Q",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F049",
       "migration_row": 233,
       "name": "问小埃内容投递",
@@ -426,6 +693,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "T",
+        "disposition": "desktop_product",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F050",
       "migration_row": 234,
       "name": "Todo 增删完成及持久化",
@@ -434,6 +706,11 @@
       "status": "partial-evidence"
     },
     {
+      "architecture": {
+        "area": "D",
+        "disposition": "desktop_product",
+        "historical_route": "keep_custom"
+      },
       "id": "F051",
       "migration_row": 235,
       "name": "Todo 置顶与位置保持",
@@ -442,6 +719,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "D",
+        "disposition": "desktop_product",
+        "historical_route": "keep_custom"
+      },
       "id": "F052",
       "migration_row": 236,
       "name": "全屏隐藏联动",
@@ -450,6 +732,11 @@
       "status": "partial-evidence"
     },
     {
+      "architecture": {
+        "area": "D",
+        "disposition": "desktop_product",
+        "historical_route": "keep_custom"
+      },
       "id": "F053",
       "migration_row": 237,
       "name": "Portal 位置大小控制",
@@ -458,6 +745,11 @@
       "status": "partial-evidence"
     },
     {
+      "architecture": {
+        "area": "D",
+        "disposition": "desktop_product",
+        "historical_route": "keep_custom"
+      },
       "id": "F054",
       "migration_row": 238,
       "name": "GXTK7 主题背景与半透明侧栏",
@@ -466,6 +758,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "D",
+        "disposition": "desktop_product",
+        "historical_route": "keep_custom"
+      },
       "id": "F055",
       "migration_row": 239,
       "name": "Wayland/X11/UKUI 窗口融合",
@@ -474,6 +771,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "D",
+        "disposition": "desktop_product",
+        "historical_route": "keep_custom"
+      },
       "id": "F056",
       "migration_row": 240,
       "name": "gxde-k9 后台保活",
@@ -482,6 +784,11 @@
       "status": "unverified"
     },
     {
+      "architecture": {
+        "area": "D",
+        "disposition": "desktop_product",
+        "historical_route": "keep_custom"
+      },
       "id": "F057",
       "migration_row": 241,
       "name": "国际化与关于窗口",
@@ -490,6 +797,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "D",
+        "disposition": "desktop_product",
+        "historical_route": "keep_custom"
+      },
       "id": "F058",
       "migration_row": 242,
       "name": "不支持 Portal 环境的保留能力",
@@ -498,6 +810,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "K",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F059",
       "migration_row": 243,
       "name": "原生账号设置与 CRUD",
@@ -506,6 +823,11 @@
       "status": "partial-evidence"
     },
     {
+      "architecture": {
+        "area": "M",
+        "disposition": "official_dsh",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F060",
       "migration_row": 244,
       "name": "Gemini 协议账号",
@@ -514,6 +836,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "K",
+        "disposition": "official_dsh",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F061",
       "migration_row": 245,
       "name": "Core Google/Vertex/ADC 鉴权",
@@ -522,6 +849,11 @@
       "status": "unverified"
     },
     {
+      "architecture": {
+        "area": "M",
+        "disposition": "official_dsh",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F062",
       "migration_row": 246,
       "name": "OpenAI-compatible 协议账号",
@@ -530,6 +862,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "M",
+        "disposition": "official_dsh",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F063",
       "migration_row": 247,
       "name": "Anthropic 协议账号",
@@ -538,6 +875,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "M",
+        "disposition": "official_dsh",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F064",
       "migration_row": 248,
       "name": "Mistral 兼容接入",
@@ -546,6 +888,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "M",
+        "disposition": "official_dsh",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F065",
       "migration_row": 249,
       "name": "Alibaba Coding Plan",
@@ -554,6 +901,11 @@
       "status": "unverified"
     },
     {
+      "architecture": {
+        "area": "M",
+        "disposition": "official_dsh",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F066",
       "migration_row": 250,
       "name": "Alibaba Standard",
@@ -562,6 +914,11 @@
       "status": "unverified"
     },
     {
+      "architecture": {
+        "area": "M",
+        "disposition": "official_dsh",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F067",
       "migration_row": 251,
       "name": "Alibaba Token Plan",
@@ -570,6 +927,11 @@
       "status": "unverified"
     },
     {
+      "architecture": {
+        "area": "M",
+        "disposition": "official_dsh",
+        "historical_route": "use_dsh"
+      },
       "id": "F068",
       "migration_row": 252,
       "name": "DeepSeek",
@@ -578,6 +940,11 @@
       "status": "unverified"
     },
     {
+      "architecture": {
+        "area": "M",
+        "disposition": "official_dsh",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F069",
       "migration_row": 253,
       "name": "Idealab",
@@ -586,6 +953,11 @@
       "status": "unverified"
     },
     {
+      "architecture": {
+        "area": "M",
+        "disposition": "official_dsh",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F070",
       "migration_row": 254,
       "name": "MiniMax",
@@ -594,6 +966,11 @@
       "status": "unverified"
     },
     {
+      "architecture": {
+        "area": "M",
+        "disposition": "official_dsh",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F071",
       "migration_row": 255,
       "name": "ModelScope",
@@ -602,6 +979,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "M",
+        "disposition": "official_dsh",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F072",
       "migration_row": 256,
       "name": "Moonshot/Kimi",
@@ -610,6 +992,11 @@
       "status": "unverified"
     },
     {
+      "architecture": {
+        "area": "M",
+        "disposition": "official_dsh",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F073",
       "migration_row": 257,
       "name": "QwenCloud Standard",
@@ -618,6 +1005,11 @@
       "status": "unverified"
     },
     {
+      "architecture": {
+        "area": "M",
+        "disposition": "official_dsh",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F074",
       "migration_row": 258,
       "name": "QwenCloud Token Plan",
@@ -626,6 +1018,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "M",
+        "disposition": "official_dsh",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F075",
       "migration_row": 259,
       "name": "Z.AI",
@@ -634,6 +1031,11 @@
       "status": "unverified"
     },
     {
+      "architecture": {
+        "area": "M",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F076",
       "migration_row": 260,
       "name": "Reasoning Effort",
@@ -642,6 +1044,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "M",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F077",
       "migration_row": 261,
       "name": "上游动态模型发现",
@@ -650,6 +1057,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "M",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F078",
       "migration_row": 262,
       "name": "模型 metadata 保留与桌面缺口",
@@ -658,6 +1070,11 @@
       "status": "partial-evidence"
     },
     {
+      "architecture": {
+        "area": "M",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F079",
       "migration_row": 263,
       "name": "模型上下文窗口覆盖",
@@ -666,6 +1083,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "K",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F080",
       "migration_row": 264,
       "name": "账号凭据分离存储",
@@ -674,6 +1096,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "L",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F081",
       "migration_row": 265,
       "name": "统一会话用量账本",
@@ -682,6 +1109,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "L",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F082",
       "migration_row": 266,
       "name": "上游请求费用采纳",
@@ -690,6 +1122,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "L",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F083",
       "migration_row": 267,
       "name": "自定义单价及估算分母",
@@ -698,6 +1135,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "L",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F084",
       "migration_row": 268,
       "name": "Mistral Large 4 官方费率估算",
@@ -706,6 +1148,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "L",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F085",
       "migration_row": 269,
       "name": "DeepSeek 时段费率估算",
@@ -714,6 +1161,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "L",
+        "disposition": "desktop_product",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F086",
       "migration_row": 270,
       "name": "DeepSeek 账号余额查询",
@@ -722,6 +1174,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "L",
+        "disposition": "desktop_product",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F087",
       "migration_row": 271,
       "name": "中转站账号用量余额查询",
@@ -730,6 +1187,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "L",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F088",
       "migration_row": 272,
       "name": "桌面上下文与费用展示口径",
@@ -738,6 +1200,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "K",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F089",
       "migration_row": 273,
       "name": "搜索密钥独立管理",
@@ -746,6 +1213,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "W",
+        "disposition": "official_dsh",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F090",
       "migration_row": 274,
       "name": "Google grounded search",
@@ -754,6 +1226,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "W",
+        "disposition": "official_dsh",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F091",
       "migration_row": 275,
       "name": "DashScope 联网搜索",
@@ -762,6 +1239,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "W",
+        "disposition": "official_dsh",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F092",
       "migration_row": 276,
       "name": "DeepSeek 搜索 Provider",
@@ -770,6 +1252,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "W",
+        "disposition": "official_dsh",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F093",
       "migration_row": 277,
       "name": "Exa 搜索 Provider",
@@ -778,6 +1265,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "W",
+        "disposition": "official_dsh",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F094",
       "migration_row": 278,
       "name": "Perplexity 搜索 Provider",
@@ -786,6 +1278,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "W",
+        "disposition": "official_dsh",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F095",
       "migration_row": 279,
       "name": "搜索选路与 grounded fallback 边界",
@@ -794,6 +1291,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "H",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F096",
       "migration_row": 280,
       "name": "本地文件读取与目录浏览",
@@ -802,6 +1304,11 @@
       "status": "partial-evidence"
     },
     {
+      "architecture": {
+        "area": "H",
+        "disposition": "official_dsh",
+        "historical_route": "use_dsh"
+      },
       "id": "F097",
       "migration_row": 281,
       "name": "文件定位与内容搜索",
@@ -810,6 +1317,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "H",
+        "disposition": "official_dsh",
+        "historical_route": "use_dsh"
+      },
       "id": "F098",
       "migration_row": 282,
       "name": "文件编辑与写入",
@@ -818,6 +1330,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "H",
+        "disposition": "official_dsh",
+        "historical_route": "use_dsh"
+      },
       "id": "F099",
       "migration_row": 283,
       "name": "Shell 与后台进程",
@@ -826,6 +1343,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "W",
+        "disposition": "official_dsh",
+        "historical_route": "use_dsh"
+      },
       "id": "F100",
       "migration_row": 284,
       "name": "网页抓取",
@@ -834,6 +1356,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "P",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F101",
       "migration_row": 285,
       "name": "工具策略与工作区信任",
@@ -842,6 +1369,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "P",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F102",
       "migration_row": 286,
       "name": "可选沙箱",
@@ -850,6 +1382,11 @@
       "status": "unverified"
     },
     {
+      "architecture": {
+        "area": "H",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F103",
       "migration_row": 287,
       "name": "Plan 与任务依赖追踪",
@@ -858,6 +1395,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "H",
+        "disposition": "official_dsh",
+        "historical_route": "use_dsh"
+      },
       "id": "F104",
       "migration_row": 288,
       "name": "Agent 内部 Todo",
@@ -866,6 +1408,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "H",
+        "disposition": "official_dsh",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F105",
       "migration_row": 289,
       "name": "项目记忆",
@@ -874,6 +1421,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "E",
+        "disposition": "official_dsh",
+        "historical_route": "use_dsh"
+      },
       "id": "F106",
       "migration_row": 290,
       "name": "Skills",
@@ -882,6 +1434,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "E",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F107",
       "migration_row": 291,
       "name": "扩展包与自定义命令",
@@ -890,6 +1447,11 @@
       "status": "partial-evidence"
     },
     {
+      "architecture": {
+        "area": "E",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F108",
       "migration_row": 292,
       "name": "生命周期 Hooks",
@@ -898,6 +1460,11 @@
       "status": "partial-evidence"
     },
     {
+      "architecture": {
+        "area": "H",
+        "disposition": "official_dsh",
+        "historical_route": "use_dsh"
+      },
       "id": "F109",
       "migration_row": 293,
       "name": "本地子代理委派",
@@ -906,6 +1473,11 @@
       "status": "unverified"
     },
     {
+      "architecture": {
+        "area": "R",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F110",
       "migration_row": 294,
       "name": "远程 A2A 代理调用",
@@ -914,6 +1486,11 @@
       "status": "unverified"
     },
     {
+      "architecture": {
+        "area": "G",
+        "disposition": "cancelled",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F111",
       "migration_row": 295,
       "name": "可选浏览器子代理",
@@ -922,6 +1499,11 @@
       "status": "unverified"
     },
     {
+      "architecture": {
+        "area": "M",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F112",
       "migration_row": 296,
       "name": "可选 Gemma 分类路由",
@@ -930,6 +1512,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "R",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F113",
       "migration_row": 297,
       "name": "Core 交互终端与无头调用",
@@ -938,6 +1525,11 @@
       "status": "unverified"
     },
     {
+      "architecture": {
+        "area": "R",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F114",
       "migration_row": 298,
       "name": "ACP 服务与会话恢复接口",
@@ -946,6 +1538,11 @@
       "status": "partial-evidence"
     },
     {
+      "architecture": {
+        "area": "E",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F115",
       "migration_row": 299,
       "name": "See MCP stdio 配置",
@@ -954,6 +1551,11 @@
       "status": "unverified"
     },
     {
+      "architecture": {
+        "area": "E",
+        "disposition": "official_dsh",
+        "historical_route": "use_dsh"
+      },
       "id": "F116",
       "migration_row": 300,
       "name": "Core MCP 多传输客户端",
@@ -962,6 +1564,11 @@
       "status": "partial-evidence"
     },
     {
+      "architecture": {
+        "area": "E",
+        "disposition": "official_dsh",
+        "historical_route": "use_dsh"
+      },
       "id": "F117",
       "migration_row": 301,
       "name": "MCP 服务端扩展示例",
@@ -970,6 +1577,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "R",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F118",
       "migration_row": 302,
       "name": "A2A server",
@@ -978,6 +1590,11 @@
       "status": "unverified"
     },
     {
+      "architecture": {
+        "area": "R",
+        "disposition": "official_dsh",
+        "historical_route": "use_dsh"
+      },
       "id": "F119",
       "migration_row": 303,
       "name": "SDK",
@@ -986,6 +1603,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "R",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F120",
       "migration_row": 304,
       "name": "DevTools",
@@ -994,6 +1616,11 @@
       "status": "unverified"
     },
     {
+      "architecture": {
+        "area": "R",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F121",
       "migration_row": 305,
       "name": "VS Code IDE Companion",
@@ -1002,6 +1629,11 @@
       "status": "unverified"
     },
     {
+      "architecture": {
+        "area": "E",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F122",
       "migration_row": 306,
       "name": "可复用测试与协议样例",
@@ -1010,6 +1642,11 @@
       "status": "partial-evidence"
     },
     {
+      "architecture": {
+        "area": "S",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F123",
       "migration_row": 307,
       "name": "消息版本树",
@@ -1018,6 +1655,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "S",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F124",
       "migration_row": 308,
       "name": "会话拖拽排序",
@@ -1026,6 +1668,11 @@
       "status": "partial-evidence"
     },
     {
+      "architecture": {
+        "area": "T",
+        "disposition": "desktop_product",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F125",
       "migration_row": 309,
       "name": "Todo 拖拽排序",
@@ -1034,6 +1681,11 @@
       "status": "partial-evidence"
     },
     {
+      "architecture": {
+        "area": "V",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F126",
       "migration_row": 310,
       "name": "GXDE Daemon OCR/TTS/翻译",
@@ -1042,6 +1694,11 @@
       "status": "partial-evidence"
     },
     {
+      "architecture": {
+        "area": "V",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F127",
       "migration_row": 311,
       "name": "音视频转写",
@@ -1050,6 +1707,11 @@
       "status": "planned-unverified"
     },
     {
+      "architecture": {
+        "area": "V",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F128",
       "migration_row": 312,
       "name": "图片去背景",
@@ -1058,6 +1720,11 @@
       "status": "planned-unverified"
     },
     {
+      "architecture": {
+        "area": "V",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F129",
       "migration_row": 313,
       "name": "音频人声提取",
@@ -1066,6 +1733,11 @@
       "status": "planned-unverified"
     },
     {
+      "architecture": {
+        "area": "V",
+        "disposition": "desktop_product",
+        "historical_route": "keep_custom"
+      },
       "id": "F130",
       "migration_row": 314,
       "name": "图片主色提取",
@@ -1074,6 +1746,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "V",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F131",
       "migration_row": 315,
       "name": "音频时长码率信息",
@@ -1082,6 +1759,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "D",
+        "disposition": "desktop_product",
+        "historical_route": "keep_custom"
+      },
       "id": "F132",
       "migration_row": 316,
       "name": "Portal 跨屏完整跃迁",
@@ -1090,6 +1772,11 @@
       "status": "partial-evidence"
     },
     {
+      "architecture": {
+        "area": "D",
+        "disposition": "desktop_product",
+        "historical_route": "keep_custom"
+      },
       "id": "F133",
       "migration_row": 317,
       "name": "Portal 触摸拖拽",
@@ -1098,6 +1785,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "D",
+        "disposition": "desktop_product",
+        "historical_route": "keep_custom"
+      },
       "id": "F134",
       "migration_row": 318,
       "name": "Windows Portal",
@@ -1106,6 +1798,11 @@
       "status": "planned-unverified"
     },
     {
+      "architecture": {
+        "area": "D",
+        "disposition": "desktop_product",
+        "historical_route": "keep_custom"
+      },
       "id": "F135",
       "migration_row": 319,
       "name": "合成器文本拖拽预览",
@@ -1114,6 +1811,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "D",
+        "disposition": "desktop_product",
+        "historical_route": "keep_custom"
+      },
       "id": "F136",
       "migration_row": 320,
       "name": "更多窗口原生控件迁移",
@@ -1122,6 +1824,11 @@
       "status": "partial-evidence"
     },
     {
+      "architecture": {
+        "area": "D",
+        "disposition": "desktop_product",
+        "historical_route": "keep_custom"
+      },
       "id": "F137",
       "migration_row": 321,
       "name": "DReorderListWidget 随库发布接入",
@@ -1130,6 +1837,11 @@
       "status": "planned-unverified"
     },
     {
+      "architecture": {
+        "area": "H",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F138",
       "migration_row": 322,
       "name": "长期自主主动助手",
@@ -1138,6 +1850,11 @@
       "status": "unverified"
     },
     {
+      "architecture": {
+        "area": "Q",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F139",
       "migration_row": 323,
       "name": "专门的剪贴板图片附件入口",
@@ -1146,6 +1863,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "M",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F140",
       "migration_row": 324,
       "name": "桌面生成参数设置",
@@ -1154,6 +1876,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "S",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F141",
       "migration_row": 325,
       "name": "会话置顶",
@@ -1162,6 +1889,11 @@
       "status": "planned-unverified"
     },
     {
+      "architecture": {
+        "area": "R",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F142",
       "migration_row": 326,
       "name": "桌面代理服务器设置",
@@ -1170,6 +1902,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "D",
+        "disposition": "desktop_product",
+        "historical_route": "keep_custom"
+      },
       "id": "F143",
       "migration_row": 327,
       "name": "桌面数据目录设置",
@@ -1178,6 +1915,11 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "V",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F144",
       "migration_row": 328,
       "name": "Core 语音模式",
@@ -1186,6 +1928,11 @@
       "status": "unverified"
     },
     {
+      "architecture": {
+        "area": "S",
+        "disposition": "dsh_with_desktop",
+        "historical_route": "thin_shell_over_dsh"
+      },
       "id": "F145",
       "migration_row": 329,
       "name": "Core 检查点与回退",
@@ -1196,6 +1943,10 @@
   ],
   "new_capabilities": [
     {
+      "architecture": {
+        "area": "D",
+        "disposition": "desktop_product"
+      },
       "counted_in_145": false,
       "id": "N01",
       "name": "纯 Qt 6/QML，不依赖 WebEngine 的轻量主窗",
@@ -1203,6 +1954,10 @@
       "status": "partial-unverified"
     },
     {
+      "architecture": {
+        "area": "S",
+        "disposition": "dsh_with_desktop"
+      },
       "counted_in_145": false,
       "id": "N02",
       "name": "多会话并发与断线恢复",
@@ -1210,6 +1965,10 @@
       "status": "partial-unverified"
     },
     {
+      "architecture": {
+        "area": "Q",
+        "disposition": "dsh_with_desktop"
+      },
       "counted_in_145": false,
       "id": "N03",
       "name": "无损多模态与本地/模型能力标识",
@@ -1217,6 +1976,10 @@
       "status": "passed"
     },
     {
+      "architecture": {
+        "area": "R",
+        "disposition": "dsh_with_desktop"
+      },
       "counted_in_145": false,
       "id": "N04",
       "name": "内置远端配对、会话接续、双端审批",
@@ -1224,6 +1987,10 @@
       "status": "partial-unverified"
     },
     {
+      "architecture": {
+        "area": "E",
+        "disposition": "desktop_product"
+      },
       "counted_in_145": false,
       "id": "N05",
       "name": "声明式 UI、六位置和可选隔离扩展",
@@ -1231,6 +1998,10 @@
       "status": "partial-unverified"
     },
     {
+      "architecture": {
+        "area": "G",
+        "disposition": "desktop_product"
+      },
       "counted_in_145": false,
       "id": "N06",
       "name": "Computer Use 本地确认、有限租约、撤销和物理急停",
@@ -1238,6 +2009,10 @@
       "status": "partial-unverified"
     },
     {
+      "architecture": {
+        "area": "D",
+        "disposition": "desktop_product"
+      },
       "counted_in_145": false,
       "id": "N07",
       "name": "独立平台层与三端一致性",
@@ -1245,6 +2020,10 @@
       "status": "partial-unverified"
     },
     {
+      "architecture": {
+        "area": "D",
+        "disposition": "desktop_product"
+      },
       "counted_in_145": false,
       "id": "N08",
       "name": "可插拔静态形象、逐作品署名、关闭和缺包",
