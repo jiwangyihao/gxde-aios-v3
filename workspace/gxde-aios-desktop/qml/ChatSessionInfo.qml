@@ -29,7 +29,7 @@ ColumnLayout {
     }
 
     function tokenCount(value) {
-        return Number.isSafeInteger(value) && value >= 0 ? qsTr("%1 token").arg(String(value)) : qsTr("未报告")
+        return Number.isSafeInteger(value) && value >= 0 ? qsTr("%1 个 token").arg(String(value)) : qsTr("未报告")
     }
     function occupancy(used, limit) {
         const percent = 100 * used / limit
@@ -162,14 +162,14 @@ ColumnLayout {
                 Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.WrapAnywhere
                 text: root.capacity.provider && root.capacity.model
                       ? qsTr("上次请求：%1 / %2").arg(root.capacity.provider).arg(root.capacity.model)
-                      : qsTr("上次请求：路由未知")
+                      : qsTr("上次请求：模型信息未提供")
                 font.bold: true
             }
             GX.Label {
                 Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.WrapAnywhere
                 visible: !!root.capacity.provider && !!root.nextRoute.provider && !!root.nextRoute.model
                          && (root.nextRoute.provider !== root.capacity.provider || root.nextRoute.model !== root.capacity.model)
-                text: visible ? qsTr("下次选用：%1 / %2（不是上次请求）").arg(root.nextRoute.provider).arg(root.nextRoute.model) : ""
+                text: visible ? qsTr("下次请求将使用：%1 / %2").arg(root.nextRoute.provider).arg(root.nextRoute.model) : ""
             }
             GX.Label {
                 Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap
@@ -179,7 +179,7 @@ ColumnLayout {
                 Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap
                 text: {
                     if (!capacityPanel.known) return qsTr("上下文上限：未知")
-                    const source = root.capacity.windowSource === "configuration" ? qsTr("模型配置声明") : qsTr("模型目录声明")
+                    const source = root.capacity.windowSource === "configuration" ? qsTr("模型配置") : qsTr("模型目录")
                     const limit = qsTr("上下文上限：%1（%2）").arg(root.tokenCount(root.capacity.window)).arg(source)
                     const used = root.capacity.reportedTokens
                     return Number.isSafeInteger(used) && used >= 0
@@ -189,7 +189,7 @@ ColumnLayout {
             GX.Label {
                 Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap
                 visible: Number.isSafeInteger(root.capacity.projectedTokens) && root.capacity.projectedTokens >= 0
-                text: qsTr("下次输入估算：%1（非实际用量）").arg(root.tokenCount(root.capacity.projectedTokens))
+                text: qsTr("下次输入预计：%1").arg(root.tokenCount(root.capacity.projectedTokens))
             }
         }
     }
@@ -208,9 +208,9 @@ ColumnLayout {
                 GX.Label {
                     Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap; font.bold: true
                     text: Number.isSafeInteger(root.settlement.seq)
-                          ? qsTr("最近一次结算 · 宿主事件 #%1 · %2 / %3").arg(String(root.settlement.seq))
-                            .arg(root.settlement.provider || qsTr("路由未知")).arg(root.settlement.model || qsTr("模型未知"))
-                          : qsTr("最近一次结算：没有可归属的请求记录")
+                          ? qsTr("最近一次用量 · 记录 #%1 · %2 / %3").arg(String(root.settlement.seq))
+                            .arg(root.settlement.provider || qsTr("提供方未知")).arg(root.settlement.model || qsTr("模型未知"))
+                          : qsTr("最近一次用量：暂无用量记录")
                 }
                 GX.Label {
                     visible: Number.isSafeInteger(root.settlement.seq); Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap
@@ -218,16 +218,16 @@ ColumnLayout {
                 }
                 GX.Label {
                     visible: Number.isSafeInteger(root.settlement.seq); Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap
-                    text: qsTr("本次总量（不另加）：%1 · 输出中的推理：%2")
+                    text: qsTr("本次总量：%1 · 其中推理输出：%2")
                           .arg(root.tokenCount((root.settlement.usage || {}).totalTokens)).arg(root.tokenCount((root.settlement.usage || {}).reasoningTokens))
                 }
                 GX.Label {
                     Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap
-                    text: qsTr("会话累计（DSH 计数）：%1").arg(root.disjoint(root.session ? root.session.usage : ({}), "uncachedInputTokens"))
+                    text: qsTr("会话累计（服务器统计）：%1").arg(root.disjoint(root.session ? root.session.usage : ({}), "uncachedInputTokens"))
                 }
                 GX.Label {
                     Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap
-                    text: qsTr("累计计数不表示每笔都有用量回执；没有证据的请求维度不补零。")
+                    text: qsTr("部分请求可能未返回用量；缺失的用量显示为“未报告”，不计为零。")
                 }
                 GX.Label {
                     visible: Object.keys(root.breakdown).length > 0; Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap

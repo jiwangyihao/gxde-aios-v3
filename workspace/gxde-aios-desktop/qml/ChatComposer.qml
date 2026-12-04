@@ -130,7 +130,7 @@ GX.Card {
             sessionId: root.session ? root.session.sessionId : ""
         }
         RowLayout {
-            Accessible.description: qsTr("只有明确发送才会把草稿交给所选会话的模型。")
+            Accessible.description: qsTr("点击发送后，才会将草稿发送给当前会话的模型。")
             Layout.fillWidth: true
             spacing: GX.Theme.spaceS
             GX.IconButton {
@@ -163,7 +163,7 @@ GX.Card {
                 objectName: "stopGeneration"
                 visible: !!root.session && (root.session.running || root.session.cancellationPending)
                 enabled: !!root.session && root.session.ready && !root.session.cancellationPending
-                text: root.session && root.session.cancellationPending ? qsTr("正在确认停止…") : qsTr("停止")
+                text: root.session && root.session.cancellationPending ? qsTr("正在停止…") : qsTr("停止")
                 onClicked: root.session.cancel()
             }
             GX.PrimaryButton {
@@ -193,8 +193,8 @@ GX.Card {
         GX.Label {
             Layout.fillWidth: true; visible: root.draft.attachments.length > 0
             text: root.draft.attachments.every(item => item.deliveryMode === "image")
-                  ? qsTr("目前仅保存在本机。点击发送，才会把原件（可能含元数据）和文字交给当前会话的模型。")
-                  : qsTr("目前仅保存在本机。点击发送才会向当前会话提交：图片按原件发送；普通文件按各项标注发送正文或引用。只有单独授权的文件才上传原件。")
+                  ? qsTr("图片和文字暂存在本机。点击发送后，会将图片原件（可能含元数据）和文字发送给当前会话的模型。")
+                  : qsTr("附件暂存在本机。发送时，图片使用原件；其他文件按各项说明发送正文或摘要。只有单独勾选授权的文件才会上传原件。")
             textFormat: Text.PlainText; wrapMode: Text.Wrap; font.pixelSize: GX.Theme.smallSize
             color: GX.Theme.muted(root.palette)
         }
@@ -202,10 +202,10 @@ GX.Card {
             Layout.fillWidth: true
             visible: root.draft.submitting || !root.connected
                      || (root.session && (!root.session.ready || root.session.cancellationPending))
-            text: root.draft.submitting ? qsTr("正在提交到所选会话；主机接收入队不等于模型已收到原件。")
-                  : !root.connected ? qsTr("当前未连接。你可以继续编辑草稿，恢复连接后手动发送。")
-                  : root.session && root.session.cancellationPending ? qsTr("正在等待主机确认停止请求；草稿已保留，确认后可手动发送下一条消息。")
-                  : qsTr("正在同步会话，暂不能发送。")
+            text: root.draft.submitting ? qsTr("正在提交，请稍候。草稿会保留到主机确认。")
+                  : !root.connected ? qsTr("尚未连接。你可以继续编辑草稿，连接后再发送。")
+                  : root.session && root.session.cancellationPending ? qsTr("正在等待主机确认停止。草稿已保留，停止后可发送下一条消息。")
+                  : qsTr("正在同步会话，请稍候再发送。")
             wrapMode: Text.Wrap
             color: GX.Theme.muted(root.palette)
             font.pixelSize: GX.Theme.smallSize
@@ -223,7 +223,7 @@ GX.Card {
             delegate: GX.Button {
                 required property var modelData
                 objectName: "restoreChatSubmission_" + modelData.id
-                text: qsTr("将失败的图文恢复到此草稿")
+                text: qsTr("将图文恢复到此草稿")
                 Accessible.description: modelData.reason
                 onClicked: root.draft.restoreSubmission(modelData.id)
             }

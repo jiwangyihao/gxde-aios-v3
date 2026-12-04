@@ -74,12 +74,12 @@ GX.Dialog {
         spacing: GX.Theme.spaceM
         GX.Label {
             Layout.fillWidth: true
-            text: qsTr("仅列本桌面资料在当前主机观察到的编辑分支；正文从对应的主机会话读取。")
+            text: qsTr("显示本机保存的消息编辑记录；选择版本可从当前主机读取正文并返回对应会话。")
             wrapMode: Text.Wrap
         }
         GX.Label {
             visible: root.family.length === 0
-            text: qsTr("这条消息没有已确认的本机编辑记录。")
+            text: qsTr("这条消息没有本机编辑记录。")
         }
         ListView {
             id: list

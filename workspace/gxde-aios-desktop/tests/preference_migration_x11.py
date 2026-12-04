@@ -43,7 +43,7 @@ PREFIXES = {"panel": "全屏偏好：", "todo": "待办偏好："}
 ELIGIBLE = "可迁移"
 KEPT = "目标已有相同设置，已保留"
 CONFLICT = "目标已有不同设置，已保留"
-CAPACITY = "暂存容量仅作说明：旧版满额会逐出尾项；桌面使用固定容量，插件按分区拒绝超额。不会更改限额或移除条目。"
+CAPACITY = "迁移不会更改暂存容量或移除条目。容量已满时，新条目可能无法加入。"
 PORTAL_TITLE = "传送门 · GXDE AIOS"
 TODO_TITLE = "待办 · GXDE AIOS"
 

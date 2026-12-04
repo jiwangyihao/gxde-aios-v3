@@ -56,7 +56,7 @@ def capture(ui, nodes, name, area):
 
 def token_fields(values, input_key):
     def quantity(k):
-        return str(values[k])+' token' if k in values else '未报告'
+        return str(values[k])+' 个 token' if k in values else '未报告'
     return ' · '.join(label+' '+quantity(k) for label,k in
                     [('非缓存输入',input_key),('缓存读','cacheReadTokens'),('缓存写','cacheWriteTokens'),('输出','outputTokens')])
 
@@ -146,21 +146,21 @@ def exercise(args, root):
                 labels=[]
                 if session['completions']:
                     last=session['completions'][-1]
-                    labels.append(ui.find('最近一次结算 · 宿主事件 #'+str(last['seq'])+' · '+last['source']['provider']+' / '+last['source']['model']))
+                    labels.append(ui.find('最近一次用量 · 记录 #'+str(last['seq'])+' · '+last['source']['provider']+' / '+last['source']['model']))
                     labels.append(ui.find('本次请求：'+token_fields(last['usage'],'inputTokens')))
                     limit=ui.find('上下文上限：未知')
                     require('%' not in (limit.text or limit.name), 'Invented context percentage')
                 else:
-                    labels.append(ui.find('最近一次结算：没有可归属的请求记录'))
+                    labels.append(ui.find('最近一次用量：暂无用量记录'))
                     require(not any((n.text or n.name).startswith('本次请求：') for n in ui.nodes()), 'Empty session retained another request')
                 cumulative={k:v for k,v in (session['projection']['tokenUsage'] or {}).items() if v>0}
-                labels.append(ui.find('会话累计（DSH 计数）：'+token_fields(cumulative,'uncachedInputTokens')))
+                labels.append(ui.find('会话累计（服务器统计）：'+token_fields(cumulative,'uncachedInputTokens')))
                 result['sessions'][key]={'usage':capture(ui,labels,key+'-usage',area)}
                 ui.click('收起用量与上下文'); stage=key+'-money'; ui.click('费用与余额')
-                missing=[ui.find('单请求费用（最近结算）：未报告'),ui.find('整会话费用（宿主投影）：未报告')]
+                missing=[ui.find('最近一次请求费用：未报告'),ui.find('会话费用：未报告')]
                 result['sessions'][key]['nativeMoney']=capture(ui,missing,key+'-fees',area)
                 require(not ui.find('查看已启用的余额扩展').enabled, 'Fee dialog enabled a disabled native plugin')
-                ui.key('Escape'); ui.absent('单请求费用（最近结算）：未报告')
+                ui.key('Escape'); ui.absent('最近一次请求费用：未报告')
                 switched=observe()
                 require(switched['sessions']==before['sessions'] and
                         switched['walletQueries']==switched['wire']['accountGetBalance']==switched['wire']['bridgeViews']==0,
@@ -219,7 +219,7 @@ def exercise(args, root):
             host.stdin.write(b'check-delete-refusal\n'); require(read_line(host.stdout)=='OK','Stock host did not preserve the session on refusal')
             ui.find('扩展面板内容'); ui.key('Escape'); ui.absent('扩展面板内容')
             stage='closed-fees'; ui.click('打开会话：'+before['sessions']['b']['title']); ui.click('费用与余额')
-            ui.find('单请求费用（最近结算）：未报告'); ui.key('Escape'); ui.absent('单请求费用（最近结算）：未报告')
+            ui.find('最近一次请求费用：未报告'); ui.key('Escape'); ui.absent('最近一次请求费用：未报告')
             stage='empty-wallet-after-close'; ui.click('打开会话：'+before['sessions']['empty']['title']); ui.click('费用与余额'); ui.click('账号余额')
             ui.find('未查询；打开展示面板不会查询余额。')
             require(not any((n.text or n.name).startswith(('充值钱包：','奖励钱包：')) for n in ui.nodes()),'Closed dialog leaked an earlier wallet snapshot')

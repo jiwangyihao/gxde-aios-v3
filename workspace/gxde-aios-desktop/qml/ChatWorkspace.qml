@@ -55,7 +55,7 @@ Control {
     function expireNotifiedApproval(focusNotice) {
         if (transcriptLoader.item)
             transcriptLoader.item.clearNotifiedApproval()
-        notificationMessage = qsTr("此通知已过期：原审批已处理、已移除或连接已改变。未跳转到其他请求，也未提交任何决定。")
+        notificationMessage = qsTr("这条通知已过期。审批可能已处理，或连接已更新；请在会话中查看当前待确认事项。")
         if (focusNotice)
             notificationNotice.forceActiveFocus(Qt.OtherFocusReason)
         return false
@@ -201,23 +201,23 @@ Control {
         if (!entry || entry.error) return
         if (!engine.connected || entry.epoch !== engine.connectionEpoch || !target
             || engine.sessionForId(target.sessionId) !== target) {
-            failDrop(requestId, qsTr("创建结果的连接或目标已改变；图文仍在本机，不会投到其他会话。"))
+            failDrop(requestId, qsTr("连接或目标会话已变化，图文已保留。请选择会话后恢复草稿。"))
             return
         }
         const selectTarget = entry.selectionRevision === selectionRevision && navigation.blankDropAllowed
         if (selectTarget) {
             if (!composeFor(target, entry.text, entry.attachments)) {
-                failDrop(requestId, qsTr("新会话已不可用；图文仍在本机。"))
+                failDrop(requestId, qsTr("新会话已不可用，图文已保留。请选择其他会话后恢复草稿。"))
                 return
             }
         } else {
             const draft = draftFor(target)
             if (draft.session !== target) {
-                failDrop(requestId, qsTr("新会话已不可用；图文仍在本机。"))
+                failDrop(requestId, qsTr("新会话已不可用，图文已保留。请选择其他会话后恢复草稿。"))
                 return
             }
             draft.append(entry.text, entry.attachments)
-            dropMessage = qsTr("图文已保存在新会话 %1 的草稿中，未改变当前会话，也未发送。").arg(target.title || target.sessionId)
+            dropMessage = qsTr("图文已存入“%1”的草稿。当前会话未改变，请打开新会话检查后发送。").arg(target.title || target.sessionId)
         }
         pendingDrops = pendingDrops.filter(value => value.requestId !== requestId)
     }
@@ -427,7 +427,7 @@ Control {
                         anchors.fill: parent
                         GX.Label {
                             Layout.fillWidth: true
-                            text: root.connectionError || qsTr("连接主机后即可发送消息。现有草稿和附件不会自动发送。")
+                            text: root.connectionError || qsTr("请先连接主机，再发送消息。草稿和附件已保留，不会自动发送。")
                             textFormat: Text.PlainText
                             wrapMode: Text.Wrap
                         }
@@ -499,8 +499,8 @@ Control {
                                 GX.Label {
                                     Layout.fillWidth: true
                                     text: modelData.error
-                                          ? modelData.error + qsTr("\n图文保留在本机。请先检查会话列表，再明确恢复到选定会话；不会自动重试创建或发送。")
-                                          : qsTr("正在新建会话；图文仅复制到本机，尚未发送。")
+                                          ? modelData.error + qsTr("\n请先选择目标会话，再恢复图文。恢复后仍需手动发送。")
+                                          : qsTr("正在创建会话，图文暂存在本机。创建完成后请检查草稿并发送。")
                                     textFormat: Text.PlainText
                                     wrapMode: Text.Wrap
                                     Accessible.name: text
@@ -564,7 +564,7 @@ Control {
                         }
                         GX.Label {
                             Layout.fillWidth: true
-                            text: root.welcomeDirectory ? qsTr("Code · %1").arg(root.welcomeDirectory) : qsTr("有什么可以帮你？")
+                            text: root.welcomeDirectory ? qsTr("代码 · %1").arg(root.welcomeDirectory) : qsTr("有什么可以帮你？")
                             textFormat: Text.PlainText
                             Accessible.role: Accessible.Heading
                             font.pixelSize: GX.Theme.titleSize + GX.Theme.spaceXS
@@ -683,9 +683,9 @@ Control {
             GX.Label {
                 Layout.fillWidth: true
                 visible: actionDialog.destructive || actionDialog.action === "retryMessage" || actionDialog.action === "editMessage"
-                text: actionDialog.action === "deleteSessions" ? qsTr("将删除 %1 个会话。请确认不再需要其中的消息及草稿；此操作无法在此撤销。").arg((actionDialog.values.sessionIds || []).length)
-                      : actionDialog.action === "deleteWorkspace" ? qsTr("确定删除工作区“%1”？此操作无法在此撤销。").arg(actionDialog.values.title || "")
-                      : qsTr("主机将从这条消息之前创建分支，再提交新的请求。原会话历史会保留。")
+                text: actionDialog.action === "deleteSessions" ? qsTr("将删除 %1 个会话及其消息和草稿。请先保存需要的内容；删除后无法撤销。").arg((actionDialog.values.sessionIds || []).length)
+                      : actionDialog.action === "deleteWorkspace" ? qsTr("确定删除工作区“%1”？删除后无法撤销。").arg(actionDialog.values.title || "")
+                      : qsTr("将在这条消息之前创建分支，再提交新请求。原会话历史会保留。")
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
             }
@@ -701,7 +701,7 @@ Control {
             GX.Label {
                 Layout.fillWidth: true
                 visible: actionDialog.needsPath
-                text: qsTr("填写运行 DSH 的主机上的目录，不是本机路径。")
+                text: qsTr("请输入运行 DSH 的主机上的目录；远程连接时，这不是本机目录。")
                 wrapMode: Text.Wrap
                 opacity: 0.75
             }
@@ -757,7 +757,7 @@ Control {
         contentItem: ColumnLayout {
             GX.Label {
                 Layout.fillWidth: true
-                text: qsTr("链接来自模型内容，尚未打开或加载。确认地址后可复制到浏览器。")
+                text: qsTr("此链接来自模型，尚未打开。请核对地址后，再复制到浏览器访问。")
                 wrapMode: Text.Wrap
             }
             GX.TextField {
