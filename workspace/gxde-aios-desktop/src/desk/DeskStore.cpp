@@ -1392,10 +1392,10 @@ QVariantList DeskStore::factoryActions(const Entry &entry, bool exists)
         add(QStringLiteral("save_as"), QStringLiteral("另存为"), exists);
         return actions;
     }
-    add(QStringLiteral("copy"), text ? QStringLiteral("复制原文") : QStringLiteral("复制原件"), exists);
-    add(QStringLiteral("copy_name"), QStringLiteral("复制名称"), true);
+    add(QStringLiteral("copy"), text ? tr("复制原文") : tr("复制原件"), exists);
+    add(QStringLiteral("copy_name"), tr("复制名称"), true);
     if (!text) {
-        add(QStringLiteral("copy_path"), QStringLiteral("复制文件路径"), true);
+        add(QStringLiteral("copy_path"), tr("复制文件路径"), true);
         const bool media = entry.mime.startsWith(QStringLiteral("audio/")) || entry.mime.startsWith(QStringLiteral("video/"));
         const auto label = media ? tr("用默认应用播放")
             : entry.mime == QStringLiteral("application/pdf") ? tr("用默认应用预览") : tr("用默认应用打开");
@@ -1412,10 +1412,10 @@ QVariantList DeskStore::factoryActions(const Entry &entry, bool exists)
         }
     }
     if (readableText) {
-        add(QStringLiteral("trim"), QStringLiteral("整理首尾空白"), exists);
-        add(QStringLiteral("extract_links"), QStringLiteral("提取链接与邮箱"), exists);
-        add(QStringLiteral("segment"), QStringLiteral("本地分词"), exists);
-        add(QStringLiteral("todo"), QStringLiteral("送入待办草稿"), exists);
+        add(QStringLiteral("trim"), tr("整理首尾空白"), exists);
+        add(QStringLiteral("extract_links"), tr("提取链接与邮箱"), exists);
+        add(QStringLiteral("segment"), tr("本地分词"), exists);
+        add(QStringLiteral("todo"), tr("送入待办草稿"), exists);
     }
     if (entry.kind != QStringLiteral("folder")) {
         add(QStringLiteral("ask"), QStringLiteral("问小埃"), exists, true);

@@ -348,6 +348,34 @@
             <source>正在等待暂存服务确认…</source>
             <translation>Waiting for the staging service to confirm…</translation>
         </message>
+        <message>
+            <source>暂存区</source>
+            <translation>Staging area</translation>
+        </message>
+        <message>
+            <source>已选 %1 项</source>
+            <translation>Selected: %1</translation>
+        </message>
+        <message>
+            <source>送入聊天</source>
+            <translation>Add to chat</translation>
+        </message>
+        <message>
+            <source>移除</source>
+            <translation>Remove</translation>
+        </message>
+        <message>
+            <source>内容工厂</source>
+            <translation>Content tools</translation>
+        </message>
+        <message>
+            <source>问问小埃同学</source>
+            <translation>Ask Xiao Ai</translation>
+        </message>
+        <message>
+            <source>本机暂存服务</source>
+            <translation>Local staging service</translation>
+        </message>
     </context>
     <context>
         <name>PlatformBridge</name>
@@ -1112,6 +1140,46 @@ Text and images remain local. Check the conversation list, then explicitly resto
         <message>
             <source>本机暂存服务尚未就绪，请连接本机服务后刷新暂存区。</source>
             <translation>Local staging is not ready. Connect to the local service, then refresh staging.</translation>
+        </message>
+        <message>
+            <source>复制原文</source>
+            <translation>Copy original text</translation>
+        </message>
+        <message>
+            <source>复制原件</source>
+            <translation>Copy original</translation>
+        </message>
+        <message>
+            <source>复制名称</source>
+            <translation>Copy name</translation>
+        </message>
+        <message>
+            <source>复制文件路径</source>
+            <translation>Copy file path</translation>
+        </message>
+        <message>
+            <source>用默认应用打开</source>
+            <translation>Open in default app</translation>
+        </message>
+        <message>
+            <source>整理首尾空白</source>
+            <translation>Trim whitespace</translation>
+        </message>
+        <message>
+            <source>提取链接与邮箱</source>
+            <translation>Extract links and email addresses</translation>
+        </message>
+        <message>
+            <source>本地分词</source>
+            <translation>Local word segmentation</translation>
+        </message>
+        <message>
+            <source>送入待办草稿</source>
+            <translation>Add to to-do draft</translation>
+        </message>
+        <message>
+            <source>暂存服务已保存 %1 项原始内容</source>
+            <translation>Items saved by the staging service: %1</translation>
         </message>
     </context>
     <context>
