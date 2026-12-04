@@ -98,9 +98,9 @@ OwnedEngine::OwnedEngine(DshTransport *transport, ChatEngine *engine, QObject *p
 {
     Q_ASSERT(transport && engine);
 #ifdef Q_OS_UNIX
-    m_status = tr("尚未启动本机引擎；外部连接不授予进程管理权限。");
+    m_status = tr("本机引擎尚未启动。你可以在这里启动引擎，也可以粘贴已有引擎的启动链接。");
 #else
-    m_status = tr("可启动本机引擎；此平台不支持通过 Qt 向控制台引擎发送 SIGTERM，停止可能需要强制结束，自动重启不可用。");
+    m_status = tr("本机引擎尚未启动。启动后，停止引擎可能会强制结束未完成的任务；此平台不支持自动重启。");
 #endif
     m_startup.setSingleShot(true);
     m_shutdown.setSingleShot(true);
@@ -116,7 +116,7 @@ OwnedEngine::OwnedEngine(DshTransport *transport, ChatEngine *engine, QObject *p
     connect(transport, &DshTransport::statusChanged, this, [this] {
         if (m_phase == Phase::Connecting && m_connectionOwned && !m_connectionCallActive
             && !m_transport->authenticating() && !m_transport->authenticated())
-            fail(tr("本机引擎登录失败；未保留启动凭据，也不会自动重试。"));
+            fail(tr("无法登录本机引擎。请重新启动引擎后再连接。"));
     });
     connect(engine, &ChatEngine::sessionInventoryReady, this, &OwnedEngine::inventoryReady);
     connect(engine, &ChatEngine::selectedSessionChanged, this, [this] {
@@ -128,7 +128,7 @@ OwnedEngine::OwnedEngine(DshTransport *transport, ChatEngine *engine, QObject *p
     connect(engine, &QObject::destroyed, this, &OwnedEngine::revokeConnection);
     connect(&m_startup, &QTimer::timeout, this, [this] {
         if (m_phase == Phase::Starting || m_phase == Phase::Connecting)
-            fail(tr("本机引擎未在 30 秒内完成启动、登录和会话清单同步，已取消连接。"));
+            fail(tr("本机引擎未能在 30 秒内就绪。连接已取消，请检查引擎后重新启动。"));
     });
     connect(&m_shutdown, &QTimer::timeout, this, [this] {
         if (!m_process || m_phase != Phase::Stopping) return;
@@ -460,7 +460,7 @@ void OwnedEngine::readyLine()
     }
     m_expectedConnectionRequest = false;
     if (m_connectionOwned && m_phase == Phase::Connecting)
-        setStatus(tr("本机引擎已启动，正在等待登录和新的权威会话清单…"));
+        setStatus(tr("本机引擎已启动，正在连接并读取会话列表…"));
 }
 
 void OwnedEngine::inventoryReady(quint64 connectionEpoch)
@@ -497,7 +497,7 @@ void OwnedEngine::revokeConnection()
         m_phase = Phase::Running;
     }
     if (!m_process) {
-        setStatus(tr("连接由外部操作管理；不会终止或重启该连接的引擎。可另行启动本机引擎。"));
+        setStatus(tr("工作台未启动此引擎。要停止或重启外部引擎，请回到启动它的终端或应用。"));
     } else if (m_phase == Phase::Stopping || m_phase == Phase::StopFailed) {
         if (restarting) m_stopResult = tr("本机引擎已停止；自动重启已取消，连接目标不会被替换。");
         emit changed();

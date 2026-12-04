@@ -1056,4 +1056,46 @@ Text and images remain local. Check the conversation list, then explicitly resto
             <translation>No data rows</translation>
         </message>
     </context>
+    <context>
+        <name>OwnedEngine</name>
+        <message>
+            <source>本机引擎尚未启动。你可以在这里启动引擎，也可以粘贴已有引擎的启动链接。</source>
+            <translation>The local engine is not running. Start it here or paste the launch link for an existing engine.</translation>
+        </message>
+        <message>
+            <source>本机引擎尚未启动。启动后，停止引擎可能会强制结束未完成的任务；此平台不支持自动重启。</source>
+            <translation>The local engine is not running. Stopping it may force unfinished tasks to end. Automatic restart is unavailable on this platform.</translation>
+        </message>
+        <message>
+            <source>无法登录本机引擎。请重新启动引擎后再连接。</source>
+            <translation>Could not sign in to the local engine. Restart the engine, then reconnect.</translation>
+        </message>
+        <message>
+            <source>本机引擎未能在 30 秒内就绪。连接已取消，请检查引擎后重新启动。</source>
+            <translation>The local engine was not ready within 30 seconds. The connection was cancelled. Check the engine, then start it again.</translation>
+        </message>
+        <message>
+            <source>本机引擎已启动，正在连接并读取会话列表…</source>
+            <translation>The local engine has started. Connecting and loading conversations…</translation>
+        </message>
+        <message>
+            <source>工作台未启动此引擎。要停止或重启外部引擎，请回到启动它的终端或应用。</source>
+            <translation>The workspace did not start this engine. To stop or restart an external engine, use the terminal or app that started it.</translation>
+        </message>
+    </context>
+    <context>
+        <name>DeskStore</name>
+        <message>
+            <source>暂存服务不可用，操作未提交。请检查引擎连接和暂存服务后重试。</source>
+            <translation>Staging is unavailable. Nothing was submitted. Check the engine connection and staging service, then try again.</translation>
+        </message>
+        <message>
+            <source>暂存服务正忙，操作未提交。请等当前操作结束后重试。</source>
+            <translation>Staging is busy. Nothing was submitted. Wait for the current operation to finish, then try again.</translation>
+        </message>
+        <message>
+            <source>连接已更改，暂存结果待核对。请连接到原来的引擎，查看暂存区，缺少的内容再添加。</source>
+            <translation>The connection changed before the save was confirmed. Reconnect to the original engine and check staging. Add only what is missing.</translation>
+        </message>
+    </context>
 </TS>

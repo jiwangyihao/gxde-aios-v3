@@ -422,8 +422,8 @@ bool DeskStore::portalBusy() const
 
 bool DeskStore::requirePortal()
 {
-    if (!portalReady()) return fail(tr("本机暂存服务不可用，本次未保存；不会使用本地后备。"));
-    if (portalBusy()) return fail(tr("暂存服务正在处理请求，本次操作未发送。"));
+    if (!portalReady()) return fail(tr("暂存服务不可用，操作未提交。请检查引擎连接和暂存服务后重试。"));
+    if (portalBusy()) return fail(tr("暂存服务正忙，操作未提交。请等当前操作结束后重试。"));
     return true;
 }
 
@@ -443,7 +443,7 @@ void DeskStore::clearProjection()
     if (m_staging) {
         m_staging = false;
         const auto token = std::exchange(m_stagingToken, {});
-        emit attachmentsStageFailed(token, tr("暂存服务连接已改变，本次保存结果未确认；请重连后核对，未自动重发。"));
+        emit attachmentsStageFailed(token, tr("连接已更改，暂存结果待核对。请连接到原来的引擎，查看暂存区，缺少的内容再添加。"));
     }
     emit itemsChanged();
     emit portalStateChanged();
