@@ -75,7 +75,8 @@ export function requireInstalledHost(runtime) {
     throw new Error(`Installed host runtime requires its managed Node ${runtime.manifest.versions.node}; running ${process.versions.node}`);
   }
   for (const specifier of ['@deepseek-ai/dsh/profile-boot', '@deepseek-ai/dsh-app-boot',
-    '@deepseek-ai/dsh-base', 'dsh-go-bridge', '@gxde-aios/plugin-kit',
+    '@deepseek-ai/dsh-base', 'dsh-go-bridge', '@gxde-aios/plugin-kit/host',
+    '@gxde-aios/plugin-kit/local-input', '@gxde-aios/plugin-kit/writer-lock',
     'gxde-plugin-workspace', 'gxde-plugin-portal', 'gxde-plugin-todo', 'gxde-plugin-balance']) {
     runtimeModule(runtime, specifier);
   }

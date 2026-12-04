@@ -3,24 +3,16 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
   "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
-    },
     "./host": { "types": "./dist/host.d.ts", "bun": "./src/host.ts", "default": "./dist/host.js" },
     "./local-input": { "types": "./dist/local-input.d.ts", "bun": "./src/local-input.ts", "default": "./dist/local-input.js" },
     "./writer-lock": { "types": "./dist/writer-lock.d.ts", "bun": "./src/writer-lock.ts", "default": "./dist/writer-lock.js" },
     "./package.json": "./package.json"
   },
   "scripts": {
-    "build": "node ../../scripts/prepare-contracts.mjs && tsc -b",
-    "test": "bun test ./test"
+    "build": "tsc -b"
   },
   "dependencies": {
-    "@deepseek-ai/dsh-home-paths": "0.2.2-rc.1",
-    "@dsh-go/plugin-kit": "file:../../vendor/dsh-go-plugin-kit-0.1.0.tgz"
+    "@deepseek-ai/dsh-home-paths": "0.2.2-rc.1"
   }
 }
