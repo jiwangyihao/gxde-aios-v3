@@ -270,7 +270,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GXDE_TEST_DSH_NODE)
         --host "${CMAKE_SOURCE_DIR}/../gxde-aios-plugins/test/balance-ui-host.mjs"
         --artifacts "${CMAKE_BINARY_DIR}/artifacts/balance")
     set_tests_properties(balance_native_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 200)
-    set(GXDE_TEST_FETCH_SOURCE_HOST "${CMAKE_SOURCE_DIR}/../gxde-aios-plugins/packages/search-policy/test/fetch-display-host.mjs" CACHE FILEPATH "Loopback web_fetch source receipt host")
+    set(GXDE_TEST_FETCH_SOURCE_HOST "${CMAKE_SOURCE_DIR}/../gxde-aios-plugins/test/fetch-display-host.mjs" CACHE FILEPATH "Loopback web_fetch source receipt host")
     add_test(NAME web_fetch_source_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/attachments/fetch_source_window.py" --app $<TARGET_FILE:gxde-aios-desktop>
         --source $<TARGET_FILE:portal_drag_source> --node "${GXDE_TEST_DSH_NODE}" --host "${GXDE_TEST_FETCH_SOURCE_HOST}"

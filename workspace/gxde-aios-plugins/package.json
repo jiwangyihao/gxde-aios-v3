@@ -17,7 +17,6 @@
     "package:host": "node scripts/package-host.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "chat-history": "node packages/workspace/chat-history.mjs",
-    "search-settings": "node packages/search-policy/search-settings.mjs",
     "legacy-migrate": "node scripts/legacy-migrate.mjs",
     "profile:patch": "node scripts/local-profile.mjs",
     "test": "bun test"

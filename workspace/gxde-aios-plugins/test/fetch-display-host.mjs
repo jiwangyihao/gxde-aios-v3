@@ -8,7 +8,7 @@ import { chmod, lstat, mkdir, readFile, readdir, realpath, rm, writeFile } from 
 import { createServer } from 'node:http';
 import { dirname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { contextHome } from '../../../test/context-host.mjs';
+import { contextHome } from './context-host.mjs';
 
 const provider = 'f100-display-owned', model = 'owned-fetch-turn', toolName = 'web_fetch';
 const completionText = 'The owned fetch turn has ended.';

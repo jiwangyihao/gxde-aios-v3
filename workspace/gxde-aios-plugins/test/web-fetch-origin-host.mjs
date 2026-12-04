@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { loadLayeredEnv } from '@deepseek-ai/dsh-app-boot';
 import { runProfile } from '@deepseek-ai/dsh/profile-boot';
 import { LlmAdapter } from '@deepseek-ai/dsh-llm';
-import { contextHome } from '../../../test/context-host.mjs';
+import { contextHome } from './context-host.mjs';
 
 const route='f100-owned-fixture', model='fetch-receipt', name='web_fetch';
 const document='The indigo catalogue contains three notebooks.', unavailable='The catalogue is temporarily unavailable.';
