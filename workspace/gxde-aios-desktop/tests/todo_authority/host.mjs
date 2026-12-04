@@ -34,15 +34,22 @@ const safeMessage = error => {
 };
 let host, input, unwatch, hooks, logFd, owner, origin, identity, previous;
 let phase = 'environment', shutdownComplete = false, quitRequested = false, observationError;
-const writes = [], pending = new Set(), loaded = new Map();
-let processIdentity, sequence = 0;
-// Private stdin-only barrier: delay delivery of one real response, never the mutation itself.
+const writes = [], gets = [], pending = new Set(), pendingReplies = new Set(), pendingGets = new Set(), loaded = new Map();
+const observerReads = new Map(), getCounts = {client: 0, observer: 0, probe: 0};
+let processIdentity, sequence = 0, getSequence = 0, droppedReplySequence;
+let intentionalAbortCount = 0, unexpectedAbortCount = 0, extraResponseWrites = 0;
+// Private stdin-only barrier: hold one native response, never the mutation itself.
 let replyBarrier;
 const record = (kind, fields = {}) => {
   const line = JSON.stringify({kind, generation, pid: process.pid, phase, ...fields}) + '\n';
   for (const secret of secrets) assert.ok(!line.includes(secret), 'Refusing to persist a login capability');
   assert.ok(!/dsh-auth-|[?&]token=/i.test(line), 'Refusing to persist authentication material');
   writeSync(logFd, line);
+};
+const observationFailure = (error, fields = {}) => {
+  const message = safeMessage(error);
+  observationError ??= message;
+  record('observation-failure', {...fields, error: message});
 };
 const startTicks = text => text.slice(text.lastIndexOf(')') + 2).split(' ')[19];
 const fingerprints = () => [...loaded.values()].sort((a, b) => a.path.localeCompare(b.path));
@@ -69,23 +76,84 @@ function validateSnapshot(snapshot) {
   }
 }
 
+// The marker identifies only this observer's GET, not a client identity or capability.
+// It is consumed once in memory and never appears in evidence or the native route.
+const todoGet = async (source, options) => {
+  const marker = randomUUID(), observation = {source, seen: false};
+  observerReads.set(marker, observation);
+  try {
+    const response = await fetch(new URL(endpoint, origin), {
+      ...options, headers: {...options.headers, 'X-Gxde-Todo-Observer': marker},
+    });
+    assert.equal(observation.seen, true, 'Observer GET escaped the native transport ledger');
+    return response;
+  } finally { observerReads.delete(marker); }
+};
+
 function watchPosts() {
   const sockets = new WeakMap();
   let nextSocket = 0;
   const requests = channel('http.server.request.start');
   const watch = ({request, response}) => {
-    if (request.method !== 'POST' || request.url.split('?')[0] !== endpoint) return;
+    if (!['GET', 'POST'].includes(request.method) || request.url.split('?')[0] !== endpoint) return;
     const socket = request.socket;
     if (!sockets.has(socket)) sockets.set(socket, ++nextSocket);
+    const connection = {id: `${generation}:${sockets.get(socket)}`, remoteAddress: socket.remoteAddress,
+      remotePort: socket.remotePort, localAddress: socket.localAddress, localPort: socket.localPort};
+    if (request.method === 'GET') {
+      const marker = request.headers['x-gxde-todo-observer'], observation = observerReads.get(marker);
+      const source = observation?.source ?? 'client';
+      if (observation) {
+        observation.seen = true;
+        observerReads.delete(marker);
+      }
+      const receipt = {sequence: ++getSequence, generation, method: 'GET', path: endpoint, source,
+        phaseAtRequest: phase, startedAt: Date.now(), connection, actor: null,
+        attribution: source === 'client' ? 'transport-only' : 'private-observer-marker'};
+      gets.push(receipt);
+      ++getCounts[source];
+      if (marker !== undefined && !observation)
+        observationFailure(new Error('Unrecognized or reused observer GET marker'), {getSequence: receipt.sequence});
+      let complete, finished = false;
+      const completion = new Promise(resolve => { complete = resolve; });
+      pendingGets.add(completion);
+      const finish = aborted => {
+        if (finished) return;
+        finished = true;
+        receipt.http = response.statusCode;
+        receipt.completedAt = Date.now();
+        receipt.aborted = aborted;
+        if (aborted) ++unexpectedAbortCount;
+        try {
+          record('get', receipt);
+          assert.equal(request.url, endpoint, 'Todo GET must use the exact admitted route');
+          assert.equal(aborted, false, 'Native Todo GET was aborted');
+        } catch (error) { observationFailure(error, {getSequence: receipt.sequence}); }
+        finally {
+          pendingGets.delete(completion);
+          complete();
+        }
+      };
+      response.once('finish', () => finish(false));
+      response.once('close', () => finish(!response.writableFinished));
+      return;
+    }
     const receipt = {sequence: ++sequence, generation, method: 'POST', path: endpoint,
-      phaseAtRequest: phase, startedAt: Date.now(),
-      connection: {id: `${generation}:${sockets.get(socket)}`, remoteAddress: socket.remoteAddress,
-        remotePort: socket.remotePort, localAddress: socket.localAddress, localPort: socket.localPort},
+      phaseAtRequest: phase, startedAt: Date.now(), connection,
       // A TCP connection is not a Qt PID. The driver supplies physical-action/PID barriers.
-      actor: null, attribution: 'transport-only'};
+      actor: null, attribution: 'transport-only', authenticated: false, nativeAccepted: false};
     writes.push(receipt);
     const gate = replyBarrier?.sequence === receipt.sequence ? replyBarrier : undefined;
-    const incoming = [], outgoing = [];
+    if (replyBarrier && !gate)
+      observationFailure(new Error('An extra POST crossed the held response barrier'), {sequence: receipt.sequence, heldSequence: replyBarrier.sequence});
+    const startBytes = socket.bytesWritten, incoming = [], outgoing = [];
+    receipt.delivery = {state: gate ? 'held' : 'pending', bytes: 0, finished: false, intentionalAbort: false};
+    let complete, completeNative, finished = false, captured = false;
+    const completion = new Promise(resolve => { complete = resolve; });
+    const nativeCompletion = new Promise(resolve => { completeNative = resolve; });
+    pending.add(nativeCompletion);
+    pendingReplies.add(completion);
+    if (gate) Object.assign(gate, {request, response, socket, startBytes, receipt, completion});
     // Tee only reads made by the native body reader: no data listener, extra read,
     // flow-mode change, replacement response, or separate mutation service.
     const read = request.read;
@@ -94,60 +162,100 @@ function watchPosts() {
       if (chunk !== null && chunk !== undefined) incoming.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
       return chunk;
     };
-    for (const method of ['write', 'end']) {
-      const original = response[method];
-      response[method] = function(chunk, ...args) {
-        if (Buffer.isBuffer(chunk)) outgoing.push(chunk);
-        else if (typeof chunk === 'string') outgoing.push(Buffer.from(chunk, typeof args[0] === 'string' ? args[0] : 'utf8'));
-        else if (chunk instanceof Uint8Array) outgoing.push(Buffer.from(chunk));
-        if (gate) {
-          gate.forward.push(() => Reflect.apply(original, this, [chunk, ...args]));
-          if (method === 'end') {
-            const body = Buffer.concat(outgoing);
-            const held = {sequence: receipt.sequence, http: response.statusCode, bytes: body.length, sha256: hash(body)};
-            record('native-reply-held', held);
-            gate.ready.resolve(held);
-          }
-          return method === 'write' ? true : this;
-        }
-        return Reflect.apply(original, this, [chunk, ...args]);
-      };
-    }
-    let complete, finished = false;
-    const completion = new Promise(resolve => { complete = resolve; });
-    pending.add(completion);
-    const finish = aborted => {
-      if (finished) return;
-      finished = true;
+    const captureNative = ended => {
+      captured = true;
+      receipt.http = response.statusCode;
+      receipt.nativeEnded = ended;
+      receipt.nativeCompletedAt = ended ? Date.now() : null;
+      const body = Buffer.concat(outgoing), requestBody = Buffer.concat(incoming);
+      receipt.bytes = body.length;
+      receipt.sha256 = hash(body);
+      receipt.requestSha256 = hash(requestBody);
       try {
-        receipt.http = response.statusCode;
-        receipt.completedAt = Date.now();
-        receipt.aborted = aborted;
-        receipt.request = JSON.parse(Buffer.concat(incoming).toString('utf8'));
-        let bytes = Buffer.concat(outgoing);
+        receipt.request = JSON.parse(requestBody.toString('utf8'));
+        let bytes = body;
         const encoding = String(response.getHeader('content-encoding') ?? 'identity').toLowerCase();
         if (encoding === 'gzip') bytes = gunzipSync(bytes);
         else if (encoding === 'br') bytes = brotliDecompressSync(bytes);
         else if (encoding === 'deflate') bytes = inflateSync(bytes);
         else assert.equal(encoding, 'identity', 'Unrecognized native response encoding');
         receipt.response = JSON.parse(bytes.toString('utf8'));
-        // HTTP 200 plus the native owner receipt witnesses exact-route admission;
-        // a claimed owner, cookie presence, or caller-supplied actor tag does not.
+        // Native admission and mutation acceptance are not delivery to Qt. In
+        // particular a held, accepted response has not written a success byte.
         receipt.authenticated = receipt.http === 200 && typeof receipt.response.ok === 'boolean'
           && owner !== undefined && JSON.stringify(receipt.response.snapshot?.owner) === JSON.stringify(owner);
         receipt.authenticationBasis = 'native-owner-exact-route-response';
+        receipt.nativeAccepted = ended && receipt.authenticated && receipt.response.ok === true;
+      } catch (error) { observationFailure(error, {sequence: receipt.sequence}); }
+      finally {
+        incoming.length = outgoing.length = 0;
+        pending.delete(nativeCompletion);
+        completeNative();
+      }
+    };
+    for (const method of ['write', 'end', 'flushHeaders', 'writeContinue', 'writeProcessing', 'writeEarlyHints']) {
+      const original = response[method];
+      response[method] = function(...args) {
+        if (captured) {
+          ++extraResponseWrites;
+          record('native-reply-extra-write', {sequence: receipt.sequence, method});
+          observationFailure(new Error('Native response wrote again after end'), {sequence: receipt.sequence, method});
+        }
+        if (method === 'write' || method === 'end') {
+          const chunk = args[0];
+          if (Buffer.isBuffer(chunk)) outgoing.push(chunk);
+          else if (typeof chunk === 'string') outgoing.push(Buffer.from(chunk, typeof args[1] === 'string' ? args[1] : 'utf8'));
+          else if (chunk instanceof Uint8Array) outgoing.push(Buffer.from(chunk));
+          if (method === 'end' && !captured) captureNative(true);
+        }
+        if (gate?.mode === 'holding') {
+          gate.forward.push(() => Reflect.apply(original, this, args));
+          if (method === 'end' && !gate.held) {
+            receipt.delivery.bytes = socket.bytesWritten - startBytes;
+            gate.held = {...receipt, delivery: {...receipt.delivery}};
+            record('native-reply-held', gate.held);
+            if (receipt.delivery.bytes !== 0)
+              observationFailure(new Error('Held native response already wrote to its Qt connection'), {sequence: receipt.sequence});
+            gate.ready.resolve(gate.held);
+          }
+          return method === 'write' ? true : method === 'end' ? this : undefined;
+        }
+        return Reflect.apply(original, this, args);
+      };
+    }
+    const finish = aborted => {
+      if (finished) return;
+      finished = true;
+      if (!captured) captureNative(false);
+      const bytes = socket.bytesWritten - startBytes;
+      const intentionalAbort = aborted && gate?.dropRequested === true
+        && droppedReplySequence === receipt.sequence && gate.response === response && gate.socket === socket
+        && receipt.nativeAccepted && bytes === 0 && !response.writableFinished;
+      receipt.completedAt = Date.now();
+      receipt.aborted = aborted;
+      // "delivered" witnesses socket finish, not a claim that Qt read the receipt.
+      receipt.delivery = {state: intentionalAbort ? 'dropped' : aborted ? 'aborted' : 'delivered',
+        bytes, finished: response.writableFinished, intentionalAbort};
+      if (aborted) {
+        if (intentionalAbort) ++intentionalAbortCount;
+        else ++unexpectedAbortCount;
+      }
+      try {
         record('post', receipt);
+        if (aborted) record('native-reply-aborted', {sequence: receipt.sequence, connection, ...receipt.delivery});
         assert.equal(request.url, endpoint, 'Qt must use the exact admitted todo route');
-        assert.equal(aborted, false, 'Native todo response was aborted');
+        assert.ok(!aborted || intentionalAbort, 'Native todo response was unexpectedly aborted');
+        assert.ok(!gate?.dropRequested || intentionalAbort, 'The designated dropped response unexpectedly finished');
+        assert.equal(receipt.nativeEnded, true, 'Native response ended without a complete native receipt');
         assert.equal(generation, 1, 'Cold restored generation must not submit any POST');
-      } catch (error) {
-        observationError ??= safeMessage(error);
-        record('observation-failure', {sequence: receipt.sequence, error: observationError});
-      } finally {
-        pending.delete(completion);
+      } catch (error) { observationFailure(error, {sequence: receipt.sequence}); }
+      finally {
+        gate?.ready.resolve(gate.held ?? {...receipt, delivery: {...receipt.delivery}});
+        pendingReplies.delete(completion);
         complete();
       }
     };
+    request.once('aborted', () => observationFailure(new Error('Native Todo POST request was aborted'), {sequence: receipt.sequence}));
     response.once('finish', () => finish(false));
     response.once('close', () => finish(!response.writableFinished));
   };
@@ -199,7 +307,9 @@ try {
   assert.equal(await realpath(process.execPath), await realpath(join(modules, 'node/bin/node')));
   processIdentity = {pid: process.pid, startTicks: startTicks(await readFile('/proc/self/stat', 'utf8'))};
   logFd = openSync(join(evidence, `host-${generation}.jsonl`), 'wx', 0o600);
-  process.once('exit', code => record('process-exit', {code, process: processIdentity, shutdownComplete, quitRequested, postCount: sequence}));
+  process.once('exit', code => record('process-exit', {code, process: processIdentity, shutdownComplete, quitRequested,
+    postCount: sequence, clientGetCount: getCounts.client, observerGetCount: getCounts.observer, probeGetCount: getCounts.probe,
+    intentionalAbortCount, unexpectedAbortCount, extraResponseWrites}));
 
   const plugin = await canonicalPath('F050_PLUGIN');
   assert.equal(plugin, join(build, 'plugins/packages/todo/dist/index.js'));
@@ -385,7 +495,7 @@ try {
   };
   const nativeSessions = await sessionWitness();
   if (identity) assert.deepEqual(nativeSessions, identity.nativeSessions, 'Restart changed native session identities/history');
-  const anonymous = await fetch(new URL(endpoint, origin), {redirect: 'manual', signal: AbortSignal.timeout(5000)});
+  const anonymous = await todoGet('probe', {redirect: 'manual', signal: AbortSignal.timeout(5000)});
   const unauthenticatedStatus = anonymous.status;
   await anonymous.body?.cancel();
   assert.ok([401, 403, 302, 303].includes(unauthenticatedStatus), 'Todo route must not admit an unauthenticated request');
@@ -393,9 +503,14 @@ try {
     source: 'official authenticated session/list and session/events; no synthetic events or task ledger'});
   const observe = async kind => {
     await Promise.all(pending);
+    // A complete native receipt may be deliberately withheld from Qt. Wait for
+    // every other reply, but do not release this one to perform a read-only GET.
+    const heldCompletion = replyBarrier?.mode === 'holding' && replyBarrier.held ? replyBarrier.completion : undefined;
+    await Promise.all([...pendingReplies].filter(completion => completion !== heldCompletion));
+    await Promise.all(pendingGets);
     assert.equal(observationError, undefined, observationError);
     const barrier = sequence;
-    const response = await fetch(new URL(endpoint, origin), {
+    const response = await todoGet('observer', {
       headers: {cookie}, redirect: 'manual', signal: AbortSignal.timeout(5000),
     });
     assert.equal(response.status, 200, 'Authenticated native owner GET failed');
@@ -415,11 +530,14 @@ try {
     }
     const sessions = await sessionWitness();
     assert.deepEqual(sessions, nativeSessions, 'User Todo action changed a native session history');
+    while (pendingGets.size) await Promise.all(pendingGets);
     assert.ok(sequence === barrier && pending.size === 0, 'A POST crossed the native session observation barrier');
     assert.equal(observationError, undefined, observationError);
     const result = {pid: process.pid, origin, snapshot: value.snapshot, writes, disk, sessions,
       observer: {method: 'GET', path: endpoint, http: response.status, authenticated: true},
-      postCount: sequence, pendingPosts: pending.size};
+      postCount: sequence, pendingPosts: pending.size, pendingReplies: pendingReplies.size, gets, pendingGets: pendingGets.size,
+      clientGetCount: getCounts.client, observerGetCount: getCounts.observer, probeGetCount: getCounts.probe,
+      droppedReplySequence: droppedReplySequence ?? null, intentionalAbortCount, unexpectedAbortCount, extraResponseWrites};
     record(kind, result);
     return result;
   };
@@ -442,32 +560,96 @@ try {
     const command = JSON.parse(line);
     if (command.op === 'hold-next-reply') {
       assert.equal(generation, 1);
-      assert.ok(!replyBarrier && pending.size === 0);
-      replyBarrier = {sequence: sequence + 1, ready: Promise.withResolvers(), forward: []};
+      assert.ok(!replyBarrier && pending.size === 0 && pendingReplies.size === 0);
+      const nextSequence = sequence + 1, beforeDisk = await diskSnapshot();
+      assert.ok(sequence + 1 === nextSequence && pending.size === 0 && pendingReplies.size === 0, 'A POST crossed reply gate arming');
+      replyBarrier = {sequence: nextSequence, mode: 'holding', beforeDisk, ready: Promise.withResolvers(), forward: []};
+      record('native-reply-armed', {sequence: nextSequence, beforeDiskSha256: beforeDisk.sha256});
       send({armed: replyBarrier.sequence});
       continue;
     }
-    if (command.op === 'wait-held-reply' || command.op === 'release-held-reply') {
-      assert.ok(replyBarrier && command.sequence === replyBarrier.sequence);
-      const held = await replyBarrier.ready.promise;
+    if (['wait-held-reply', 'release-held-reply', 'drop-held-reply'].includes(command.op)) {
+      const gate = replyBarrier;
+      assert.ok(gate && command.sequence === gate.sequence);
+      const held = await gate.ready.promise;
+      assert.equal(observationError, undefined, observationError);
       if (command.op === 'wait-held-reply') {
         send({held, disk: await diskSnapshot()});
-      } else {
-        const callbacks = replyBarrier.forward;
+      } else if (command.op === 'release-held-reply') {
+        const callbacks = gate.forward;
+        gate.forward = [];
+        gate.mode = 'released';
         replyBarrier = undefined;
         record('native-reply-released', held);
         for (const forward of callbacks) forward();
         send({released: held});
+      } else {
+        assert.equal(generation, 1);
+        assert.equal(droppedReplySequence, undefined, 'The acknowledgement-loss fault is one-shot');
+        assert.equal(sequence, gate.sequence, 'Another POST crossed the held native response');
+        assert.equal(pending.size, 0, 'Native mutation must have finished before dropping its reply');
+        assert.ok(pendingReplies.size === 1 && pendingReplies.has(gate.completion), 'Only the designated native reply may be pending');
+        assert.equal(held.nativeAccepted, true, 'Only a native accepted response may be dropped');
+        assert.equal(held.request.op, 'add', 'Acknowledgement loss must bind to the original add');
+        assert.deepEqual(held.request.owner, owner, 'Original POST did not claim the native owner');
+        assert.equal(typeof held.request.text, 'string');
+        validateSnapshot(held.response.snapshot);
+        const beforeIds = new Set(gate.beforeDisk.items.map(row => row.id));
+        const added = held.response.snapshot.items.filter(row => !beforeIds.has(row.id));
+        assert.equal(added.length, 1, 'Native add did not produce exactly one new identity');
+        const row = added[0];
+        assert.equal(row.text, held.request.text.trim(), 'Accepted row differs from the original sent text');
+        assert.equal(row.done, false);
+        assert.equal(row.revision, 1);
+        assert.deepEqual(held.response.snapshot.items.filter(item => item.id !== row.id), gate.beforeDisk.items,
+          'Native add changed a pre-existing Todo');
+        // This fresh disk read is independent of the response body and of any
+        // earlier wait-held-reply read. No observer GET or POST runs to repair it.
+        const disk = await diskSnapshot();
+        assert.deepEqual(disk.items, held.response.snapshot.items, 'Accepted add was not durably committed before acknowledgement loss');
+        assert.ok(disk.sha256 && disk.sha256 !== gate.beforeDisk.sha256, 'Native add did not change durable storage');
+        assert.equal(observationError, undefined, observationError);
+        assert.ok(sequence === gate.sequence && pending.size === 0 && pendingReplies.size === 1
+          && pendingReplies.has(gate.completion), 'A POST crossed the pre-drop disk witness');
+        assert.equal(gate.request.url, endpoint, 'Drop requires the exact admitted Todo route');
+        assert.equal(gate.request.complete, true, 'Original POST body is incomplete');
+        assert.equal(gate.request.socket, gate.socket);
+        assert.equal(gate.response.socket, gate.socket, 'Drop target is no longer the original Qt connection');
+        assert.equal(gate.socket.destroyed, false);
+        assert.equal(gate.response.writableEnded, false);
+        assert.equal(gate.response.writableFinished, false);
+        assert.equal(gate.socket.bytesWritten - gate.startBytes, 0, 'A success byte escaped before the drop');
+        const binding = {sequence: gate.sequence, connection: held.connection, owner, id: row.id,
+          requestSha256: held.requestSha256, replySha256: held.sha256, diskSha256: disk.sha256,
+          unchangedIds: gate.beforeDisk.items.map(item => item.id), bytes: 0};
+        record('native-reply-drop-authorized', binding);
+        gate.dropRequested = true;
+        gate.mode = 'dropped';
+        droppedReplySequence = gate.sequence;
+        gate.forward.length = 0;
+        gate.response.destroy();
+        await gate.completion;
+        assert.equal(observationError, undefined, observationError);
+        assert.deepEqual(gate.receipt.delivery, {state: 'dropped', bytes: 0, finished: false, intentionalAbort: true});
+        assert.equal(intentionalAbortCount, 1, 'Exactly one intentional native response abort is allowed');
+        const dropped = {...held, owner, id: row.id, diskSha256: disk.sha256,
+          completedAt: gate.receipt.completedAt, aborted: gate.receipt.aborted, delivery: {...gate.receipt.delivery}};
+        replyBarrier = undefined;
+        record('native-reply-dropped', dropped);
+        send({dropped, disk});
       }
       continue;
     }
     if (command.op === 'quit') {
+      assert.ok(!replyBarrier, 'Release or drop the held reply before orderly shutdown');
       quitRequested = true;
       phase = 'shutdown';
       const final = await observe('final-observation');
       await host.shutdown.shutdown(0);
       host = undefined;
       assert.equal(pending.size, 0, 'A native POST remained during shutdown');
+      assert.equal(pendingReplies.size, 0, 'A native reply remained during shutdown');
+      assert.equal(pendingGets.size, 0, 'A native Todo GET remained during shutdown');
       assert.equal(sequence, final.postCount, 'A POST crossed the shutdown observation barrier');
       assert.equal(observationError, undefined, observationError);
       if (generation > 1) assert.equal(sequence, 0);
@@ -489,6 +671,13 @@ try {
   send({ready: false, ...failure});
 } finally {
   input?.close();
+  if (replyBarrier?.response) {
+    // Failure disposal never releases held success bytes or blesses another abort.
+    replyBarrier.forward.length = 0;
+    replyBarrier.mode = 'disposed';
+    replyBarrier.response.destroy();
+    await replyBarrier.completion;
+  }
   try { await host?.shutdown.shutdown(process.exitCode ?? 2); }
   catch (error) {
     process.exitCode = 2;

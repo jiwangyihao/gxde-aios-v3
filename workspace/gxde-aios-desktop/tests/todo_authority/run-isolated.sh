@@ -3,17 +3,20 @@
 set -euo pipefail
 umask 077
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
-if [[ ${1:-} == --inside ]]; then
-    [[ $# == 1 && $M9_LANE == /mnt && $HOME == "$M9_TEST_HOME" && $DSH_HOME == /mnt/profile/dsh ]]
+inside=false
+if [[ ${1:-} == --inside ]]; then inside=true; shift; fi
+[[ $# == 0 || ( $# == 1 && $1 == --ack-loss ) ]]
+if $inside; then
+    [[ $M9_LANE == /mnt && $HOME == "$M9_TEST_HOME" && $DSH_HOME == /mnt/profile/dsh ]]
     for ns in net mnt pid; do
         key="F050_OUTER_${ns^^}"
         [[ $(readlink "/proc/self/ns/$ns") != "${!key}" ]]
     done
     mkdir -m 700 -p "$HOME" "$DSH_HOME" "$DSH_AGENTS_HOME" "$F050_STATE" "$XDG_CONFIG_HOME" \
         "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME" "$XDG_RUNTIME_DIR"
+    if [[ ${1:-} == --ack-loss ]]; then exec /usr/bin/python3 -B "$here/ack_loss.py"; fi
     exec /usr/bin/python3 -B "$here/desktop.py"
 fi
-[[ $# == 0 ]]
 lane=$(realpath -e "${M9_LANE:?}")
 build=$(realpath -e "${F050_BUILD_ROOT:?}")
 evidence=$(realpath -e "${M9_EVIDENCE:?}")
@@ -48,7 +51,7 @@ strace -f -qq -e trace=clone,clone3,fork,vfork,wait4,waitid,exit,exit_group -e s
     --setenv QT_QUICK_BACKEND software --setenv QT_QUICK_CONTROLS_STYLE Fusion --setenv QT_ACCESSIBILITY 1 \
     --setenv QT_LINUX_ACCESSIBILITY_ALWAYS_ON 1 --setenv GTK_USE_PORTAL 0 --setenv NO_PROXY 127.0.0.1,localhost \
     --setenv DBUS_SYSTEM_BUS_ADDRESS unix:path=/run/no-todo-authority-system-bus --setenv DSH_TELEMETRY_DISABLED 1 \
-    --setenv OTEL_SDK_DISABLED true --setenv PYTHONDONTWRITEBYTECODE 1 -- /bin/bash "$here/run-isolated.sh" --inside \
+    --setenv OTEL_SDK_DISABLED true --setenv PYTHONDONTWRITEBYTECODE 1 -- /bin/bash "$here/run-isolated.sh" --inside "$@" \
     >"$run/launcher.stdout" 2>"$run/launcher.stderr"
 code=$?
 printf '%d\n' "$code" >"$run/launcher.exit"

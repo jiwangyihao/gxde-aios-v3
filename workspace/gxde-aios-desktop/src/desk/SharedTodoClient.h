@@ -24,6 +24,8 @@ class SharedTodoClient final : public QObject {
     Q_PROPERTY(QString hostId READ hostId NOTIFY hostIdChanged)
     Q_PROPERTY(QString orderRevision READ orderRevision NOTIFY orderRevisionChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
+    Q_PROPERTY(QString unconfirmedAdd READ unconfirmedAdd NOTIFY addReviewChanged)
+    Q_PROPERTY(bool canReeditAdd READ canReeditAdd NOTIFY addReviewChanged)
     Q_PROPERTY(QVariantList todos READ todos NOTIFY todosChanged)
     Q_PROPERTY(quint64 epoch READ epoch NOTIFY epochChanged)
 public:
@@ -37,6 +39,8 @@ public:
     QString hostId() const { return m_owner.value("hostId").toString(); }
     QString orderRevision() const { return m_orderRevision; }
     QString error() const { return m_error; }
+    QString unconfirmedAdd() const { return m_addReview.text; }
+    bool canReeditAdd() const;
     QVariantList todos() const { return m_todos; }
     quint64 epoch() const { return m_epoch; }
 
@@ -45,6 +49,8 @@ public:
     // refresh, which only reads and never replays a mutation.
     Q_INVOKABLE void setActive(bool active);
     Q_INVOKABLE void refresh();
+    // Local acknowledgement of the review, not a retry or a business mutation.
+    Q_INVOKABLE void finishAddReview();
 
     // true means submitted, not committed. No optimistic changes or retries.
     // A double preserves invalid fractional/unsafe QML revisions for rejection.
@@ -67,6 +73,7 @@ signals:
     void readyChanged();
     void busyChanged();
     void errorChanged();
+    void addReviewChanged();
     // Business refusals install the authoritative snapshot. Local admission
     // failures emit synchronously. A retired write or missing/untrustworthy
     // receipt reports todo/outcome-unknown, and is never replayed.
@@ -75,7 +82,7 @@ signals:
 private:
     enum Change : unsigned {
         Authenticated = 1 << 0, Ready = 1 << 1, Busy = 1 << 2, Owner = 1 << 3,
-        Todos = 1 << 4, Error = 1 << 5, Epoch = 1 << 6, Order = 1 << 7
+        Todos = 1 << 4, Error = 1 << 5, Epoch = 1 << 6, Order = 1 << 7, AddReview = 1 << 8
     };
     struct Snapshot {
         QJsonObject owner;
@@ -99,6 +106,7 @@ private:
     bool decode(const QJsonValue &value, bool mutation, Envelope &result, QString &failure) const;
     unsigned install(Snapshot snapshot);
     unsigned setError(QString error);
+    unsigned retireAdd(bool unknown);
     void publish(unsigned changes);
     bool reject(const QString &code, const QString &message);
     void schedulePoll();
@@ -107,6 +115,9 @@ private:
     QTimer m_poll;
     // Retiring this owner aborts only our request and suppresses its callback.
     std::unique_ptr<QObject> m_request;
+    // An add has no client-generated row ID. Never infer its outcome by matching text.
+    struct { QString text, hostId; QUrl authority; } m_addReview;
+    QString m_sentAdd;
     QUrl m_authority;
     QJsonObject m_owner;
     QJsonArray m_items;

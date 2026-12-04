@@ -257,11 +257,51 @@ class Client:
         return dict(defaultShared=True, initialView=initial, todoWindow=self.window_info(self.todo_window),
                     startupNavigation='none; untouched argv --todo, no source selection or profile edits')
 
+    def ack_state(self, command):
+        stage, expected = command['stage'], projection(command['snapshot'])
+        require(stage in ('pending', 'reviewed', 'finished'), 'Unknown acknowledgement review stage')
+        sent_name = '上次新增内容：' + command['sentText']
+        def matches():
+            nodes = self.access.nodes()
+            def named(name):
+                found = [node for node in nodes if node.name == name]
+                require(len(found) <= 1, 'Ambiguous acknowledgement control: ' + name)
+                return found[0] if found else None
+            field, add = named('新的待办内容'), named('添加')
+            owner = named('共享所有者：' + command['snapshot']['owner']['hostId'])
+            sent, finish, reedit = (named(name) for name in (sent_name, '结束核对', '重新编辑上次新增'))
+            rows = self.rows(nodes)
+            statuses = [value for node in nodes for value in (node.name, node.text)
+                        if value and ('结果待确认' in value or '已重新读取' in value)]
+            if not field or not add or not owner or field.text != command['text'] or projection(dict(items=rows)) != expected:
+                return None
+            if not all(row['done'] == row['checked'] for row in rows):
+                return None
+            if stage == 'finished':
+                if sent or finish or reedit or statuses or add.enabled != bool(field.text):
+                    return None
+            else:
+                marker = '结果待确认' if stage == 'pending' else '已重新读取'
+                if not sent or add.enabled or not any(marker in value for value in statuses):
+                    return None
+                if stage == 'reviewed':
+                    if not finish or not finish.enabled or not reedit or reedit.enabled != (not field.text):
+                        return None
+                elif any(control and control.enabled for control in (finish, reedit)):
+                    return None
+            return dict(stage=stage, draftText=field.text, sentText=sent.name[len('上次新增内容：'):] if sent else None,
+                        submitEnabled=add.enabled, reviewStatus=list(dict.fromkeys(statuses)),
+                        finishEnabled=finish.enabled if finish else False, reeditEnabled=reedit.enabled if reedit else False,
+                        rows=rows, ownerId=command['snapshot']['owner']['hostId'], qtPid=self.proc.pid,
+                        observation='read-only AT-SPI names/text/states and stable ID/revision descriptions')
+        value = self.wait(matches, stage + ' acknowledgement review with separate unsent draft', seconds=25)
+        return self.capture(command['artifact'], value)
+
     def command(self, command):
         op, keyboard = command['op'], command.get('keyboard', False)
         if op == 'view':
             return self.view(command['snapshot'], command['artifact'])
-        if op not in ('view', 'draft-state') and self.todo_window:
+        if op not in ('view', 'draft-state', 'ack-state') and self.todo_window:
             # AT-SPI focus is a Qt item property; XTEST delivers to the actual X input focus.
             run('xdotool', 'windowactivate', '--sync', self.todo_window)
             require(run('xdotool', 'getactivewindow') == self.todo_window, 'Private seat has the wrong active window')
@@ -279,6 +319,34 @@ class Client:
             require(len(added) == 1 and added[0]['text'] == command['text'] and added[0]['done'] is False,
                     'Unexpected visible row after physical add')
             return dict(typedText=command['text'], addedRow=added[0], keyboard=keyboard)
+        if op == 'submit-add':
+            field = self.find('新的待办内容', enabled=True)
+            require(field.text == command['text'] and self.find('添加').enabled,
+                    'Submit only the original physically typed draft, without replacing or retyping it')
+            before = self.rows()
+            if keyboard:
+                self.focus('新的待办内容')
+                self.action('keyboard-submit-held-add', 'key', '--clearmodifiers', 'Return', accessibleName='新的待办内容')
+            else:
+                self.click('添加', kind='submit-held-add')
+            self.wait(lambda: not self.find('添加').enabled, 'outstanding native add disables submission')
+            require(self.find('新的待办内容').text == command['text'], 'Outstanding add retains its locked submitted field')
+            return self.capture(command['artifact'], dict(submittedText=field.text, beforeRows=before, rows=self.rows(),
+                                qtPid=self.proc.pid, submitEnabled=False, keyboard=keyboard))
+        if op in ('ack-state', 'ack-return', 'ack-refresh', 'ack-finish'):
+            if op == 'ack-return':
+                require(command['stage'] in ('pending', 'reviewed'), 'Blind Return is only tested while review gates submission')
+                require(self.find('新的待办内容').text == command['text'] and not self.find('添加').enabled,
+                        'Do not submit an unrelated draft after review has ended')
+                self.focus('新的待办内容')
+                self.action('ack-review-blind-return', 'key', '--clearmodifiers', 'Return', accessibleName='新的待办内容')
+            elif op == 'ack-refresh':
+                require(command['stage'] == 'reviewed', 'Refresh must read the authority before ending review')
+                self.click('刷新共享待办', kind='explicit-ack-authority-refresh')
+            elif op == 'ack-finish':
+                require(command['stage'] == 'finished', 'End review must not resubmit or copy the old add')
+                self.click('结束核对', kind='explicit-end-ack-review')
+            return self.ack_state(command)
         if op == 'toggle':
             before = self.rows()
             target = next((row for row in before if row['id'] == command['id']), None)
