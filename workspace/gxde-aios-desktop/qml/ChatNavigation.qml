@@ -17,6 +17,13 @@ Frame {
     property var activeDrop: null
     readonly property bool blankDropAllowed: !!dropReceiver && engine.connected
                                              && !workspaceFilter && !search.text.trim().length && !showArchived
+    readonly property bool orderAllowed: visible && engine.connected && !multiSelect && !search.text.trim().length
+    property var orderDrag: null
+    property bool orderDragging: false
+    property string orderError: ""
+    property var lastOrderSubmission: null
+    readonly property var orderTarget: orderDragging && orderDrag
+                                       ? orderTargetAt(orderPointer.mouseX, orderPointer.mouseY, orderDrag) : null
     signal dropRejected(string reason)
     signal newSessionRequested()
     signal renameRequested(string sessionId, string title)
@@ -51,6 +58,101 @@ Frame {
         selectedIds = []
         multiSelect = false
     }
+    function rowAt(x, y) {
+        if (x < 0 || y < 0 || x >= sessionList.width || y >= sessionList.height)
+            return null
+        const item = sessionList.itemAt(x + sessionList.contentX, y + sessionList.contentY)
+        if (!item) return null
+        const point = item.mapFromItem(sessionList, x, y)
+        return point.x >= 0 && point.y >= 0 && point.x < item.width && point.y < item.height ? item : null
+    }
+    function orderRow(sessionId) {
+        // DelegateModel keeps role data available even when a source delegate
+        // has been destroyed or moved out of the viewport during the gesture.
+        for (let i = 0; i < sessionRows.items.count; ++i) {
+            const data = sessionRows.items.get(i).model
+            if (data.sessionId === sessionId) return data
+        }
+        return null
+    }
+    function orderGripAt(x, y) {
+        if (!orderAllowed) return null
+        const item = rowAt(x, y)
+        if (!item || !item.orderMovable || item.archived) return null
+        const grip = item.orderGrip
+        const point = grip.mapFromItem(sessionList, x, y)
+        return point.x >= 0 && point.y >= 0 && point.x < grip.width && point.y < grip.height ? item : null
+    }
+    function cancelOrderDrag() {
+        orderDrag = null
+        orderDragging = false
+    }
+    function invalidateOrderDrag() {
+        cancelOrderDrag()
+        lastOrderSubmission = null
+        orderError = ""
+    }
+    function orderScopeValid(captured) {
+        return orderAllowed && captured.epoch === engine.connectionEpoch
+               && captured.workspaceFilter === workspaceFilter && captured.showArchived === showArchived
+    }
+    function beginOrderDrag(x, y) {
+        const item = orderGripAt(x, y)
+        if (!item) return false
+        const workspace = engine.workspaces.find(value => value.workspaceId === item.workspaceId)
+        if (!workspace || !workspace.sessionIds || workspace.sessionIds.indexOf(item.sessionId) < 0)
+            return false
+        // Capture only stable values, never a delegate, row index or live revision binding.
+        orderDrag = {sessionId: item.sessionId, workspaceId: item.workspaceId,
+                     observedOrder: Array.from(workspace.sessionIds), epoch: engine.connectionEpoch,
+                     revision: workspace.orderRevision || "",
+                     workspaceFilter: workspaceFilter, showArchived: showArchived,
+                     x: x, y: y}
+        orderDragging = false
+        lastOrderSubmission = null
+        orderError = ""
+        return true
+    }
+    function orderTargetAt(x, y, captured) {
+        if (!orderScopeValid(captured) || x < 0 || y < 0 || x >= sessionList.width || y >= sessionList.height)
+            return null
+        const item = rowAt(x, y)
+        if (item) {
+            if (!item.orderMovable || item.archived || item.workspaceId !== captured.workspaceId)
+                return null
+            const top = item.mapToItem(sessionList, 0, 0).y
+            if (y < top + item.height / 2)
+                return {beforeSessionId: item.sessionId, lineY: top}
+            const next = item.index + 1 < sessionRows.items.count ? sessionRows.items.get(item.index + 1).model : null
+            if (next && next.workspaceId === captured.workspaceId) {
+                if (!next.orderMovable || next.archived) return null
+                return {beforeSessionId: next.sessionId, lineY: top + item.height + sessionList.spacing / 2}
+            }
+            return {beforeSessionId: "", lineY: top + item.height}
+        }
+        // The actual trailing viewport appends to the captured workspace,
+        // never to another group. Section headers, gaps and outside reject.
+        if (y < blankRegion.y || sessionRows.items.count === 0) return null
+        return {beforeSessionId: "", lineY: blankRegion.y}
+    }
+    function finishOrderDrag(x, y) {
+        const captured = orderDrag
+        const moved = orderDragging
+        cancelOrderDrag()
+        if (!captured || !moved) return
+        const source = orderScopeValid(captured) ? orderRow(captured.sessionId) : null
+        const destination = source ? orderTargetAt(x, y, captured) : null
+        if (!source || !source.orderMovable || source.archived || source.workspaceId !== captured.workspaceId || !destination) {
+            orderError = qsTr("会话 %1 未排序：目标无效，或连接、筛选、归档状态已变化。").arg(captured.sessionId)
+            return
+        }
+        if (destination.beforeSessionId === captured.sessionId) return
+        // Never substitute a new feed snapshot for the order the user actually dragged.
+        lastOrderSubmission = captured
+        engine.moveSessionBefore(captured.workspaceId, captured.sessionId, destination.beforeSessionId,
+                                 captured.observedOrder, captured.epoch, captured.revision)
+    }
+
 
     function invalidateDrop() {
         if (activeDrop) activeDrop.invalid = true
@@ -58,12 +160,8 @@ Frame {
     function dropTargetAt(x, y) {
         if (x < 0 || y < 0 || x >= sessionList.width || y >= sessionList.height)
             return null
-        const item = sessionList.itemAt(x + sessionList.contentX, y + sessionList.contentY)
-        if (item) {
-            const point = item.mapFromItem(sessionList, x, y)
-            if (point.x >= 0 && point.y >= 0 && point.x < item.width && point.y < item.height)
-                return {sessionId: item.sessionId, session: item.session}
-        }
+        const item = rowAt(x, y)
+        if (item) return {sessionId: item.sessionId, session: item.session}
         // Gaps and section headings are not blank targets. Only the actual
         // remaining viewport below the list may create a Chat session.
         return y >= blankRegion.y ? {sessionId: "", session: null} : null
@@ -100,18 +198,36 @@ Frame {
         return dropReceiver(activeDrop.target.session, items)
     }
 
-    onVisibleChanged: invalidateDrop()
+    Shortcut {
+        sequence: "Escape"
+        enabled: !!root.orderDrag
+        onActivated: root.cancelOrderDrag()
+    }
+    onVisibleChanged: { invalidateDrop(); invalidateOrderDrag() }
+    onOrderAllowedChanged: { if (!orderAllowed) invalidateOrderDrag() }
     Connections {
         target: groupedSessions
         function onModelReset() { root.invalidateDrop() }
         function onRowsRemoved() { root.invalidateDrop() }
         function onLayoutChanged() { root.invalidateDrop() }
     }
+    Connections {
+        target: root.engine
+        function onSessionOrderFailed(sessionId, reason) {
+            const submitted = root.lastOrderSubmission
+            if (!submitted || submitted.sessionId !== sessionId) return
+            root.lastOrderSubmission = null
+            if (!root.orderScopeValid(submitted)) return
+            root.orderError = reason.indexOf("workspace/order-conflict") >= 0
+                ? qsTr("会话 %1 排序冲突：顺序已改变，请重新拖动。%2").arg(sessionId).arg(reason)
+                : qsTr("会话 %1 排序失败：%2").arg(sessionId).arg(reason)
+        }
+    }
 
     SortFilterProxyModel {
         id: groupedSessions
         model: root.engine.sessions
-        sorters: [RoleSorter { roleName: "workspaceId" }]
+        sorters: [RoleSorter { roleName: "workspaceId" }, RoleSorter { roleName: "manualRank" }]
         filters: [FunctionFilter {
             component RoleData: QtObject {
                 property string title
@@ -128,8 +244,8 @@ Frame {
             }
         }]
     }
-    onWorkspaceFilterChanged: { invalidateDrop(); groupedSessions.invalidate() }
-    onShowArchivedChanged: { invalidateDrop(); groupedSessions.invalidate() }
+    onWorkspaceFilterChanged: { invalidateDrop(); invalidateOrderDrag(); groupedSessions.invalidate() }
+    onShowArchivedChanged: { invalidateDrop(); invalidateOrderDrag(); groupedSessions.invalidate() }
 
     ColumnLayout {
         anchors.fill: parent
@@ -158,7 +274,7 @@ Frame {
             Layout.fillWidth: true
             placeholderText: qsTr("搜索会话或工作目录")
             selectByMouse: true
-            onTextChanged: { root.invalidateDrop(); groupedSessions.invalidate() }
+            onTextChanged: { root.invalidateDrop(); root.invalidateOrderDrag(); groupedSessions.invalidate() }
         }
         RowLayout {
             Layout.fillWidth: true
@@ -250,7 +366,11 @@ Frame {
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
-            model: groupedSessions
+            model: DelegateModel {
+                id: sessionRows
+                model: groupedSessions
+                delegate: sessionRow
+            }
             spacing: 3
             ScrollBar.vertical: ScrollBar {}
             onCountChanged: root.invalidateDrop()
@@ -262,10 +382,12 @@ Frame {
                 y: Math.max(0, Math.min(sessionList.height, sessionList.originY + sessionList.contentHeight - sessionList.contentY))
                 width: sessionList.width
                 height: sessionList.height - y
-                visible: root.blankDropAllowed && height > 0
+                visible: height > 0 && (root.blankDropAllowed || root.orderAllowed)
                 Accessible.role: Accessible.Pane
                 Accessible.name: qsTr("会话列表空白投递区")
-                Accessible.description: qsTr("拖入图文只新建一个 Chat 会话并保存草稿；不会发送。")
+                Accessible.description: root.blankDropAllowed
+                    ? qsTr("拖动会话到此处移至原工作区末尾；拖入图文只新建一个 Chat 会话并保存草稿，不会发送。")
+                    : qsTr("拖动会话到此处移至原工作区末尾。")
             }
             AttachmentDrop {
                 objectName: "sessionListDrop"
@@ -277,6 +399,38 @@ Frame {
                 dropHandler: items => root.receiveDrop(items)
                 onDragExited: root.activeDrop = null
                 onRejected: reason => root.dropRejected(reason)
+            }
+            MouseArea {
+                id: orderPointer
+                objectName: "sessionOrderPointer"
+                parent: sessionList
+                anchors.fill: parent
+                z: 3
+                acceptedButtons: Qt.LeftButton
+                hoverEnabled: true
+                preventStealing: true
+                scrollGestureEnabled: false
+                cursorShape: root.orderDragging ? Qt.ClosedHandCursor
+                             : root.orderGripAt(mouseX, mouseY) ? Qt.OpenHandCursor : Qt.ArrowCursor
+                onPressed: mouse => { mouse.accepted = root.beginOrderDrag(mouse.x, mouse.y) }
+                onPositionChanged: mouse => {
+                    if (root.orderDrag && (Math.abs(mouse.x - root.orderDrag.x) >= drag.threshold
+                                           || Math.abs(mouse.y - root.orderDrag.y) >= drag.threshold))
+                        root.orderDragging = true
+                }
+                onReleased: mouse => root.finishOrderDrag(mouse.x, mouse.y)
+                onCanceled: root.cancelOrderDrag()
+                onWheel: wheel => { wheel.accepted = false }
+            }
+            Rectangle {
+                parent: sessionList
+                z: 4
+                x: 6
+                y: root.orderTarget ? root.orderTarget.lineY : 0
+                width: sessionList.width - 12
+                height: 2
+                visible: !!root.orderTarget
+                color: root.palette.highlight
             }
             section.property: "workspaceId"
             section.criteria: ViewSection.FullString
@@ -291,75 +445,99 @@ Frame {
                 font.bold: true
                 opacity: 0.65
             }
-            delegate: ItemDelegate {
-                id: row
-                required property string sessionId
-                required property string title
-                required property string cwd
-                required property bool running
-                required property bool unread
-                required property string status
-                required property var session
-                width: sessionList.width
-                highlighted: root.engine.selectedSessionId === sessionId
-                Accessible.name: qsTr("打开会话：%1").arg(title || sessionId)
-                Accessible.description: cwd + " · " + sessionId
-                contentItem: RowLayout {
-                    spacing: 6
-                    CheckBox {
-                        visible: root.multiSelect
-                        checked: root.selectedIds.indexOf(row.sessionId) >= 0
-                        Accessible.name: qsTr("选择会话 %1").arg(row.title)
-                        onClicked: root.toggleSelection(row.sessionId)
-                    }
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 3
+            Component {
+                id: sessionRow
+                ItemDelegate {
+                    id: row
+                    required property int index
+                    required property string sessionId
+                    required property string title
+                    required property string cwd
+                    required property string workspaceId
+                    required property bool archived
+                    required property bool orderMovable
+                    required property bool running
+                    required property bool unread
+                    required property string status
+                    required property var session
+                    readonly property Item orderGrip: grip
+                    width: sessionList.width
+                    highlighted: root.engine.selectedSessionId === sessionId
+                    Accessible.name: qsTr("打开会话：%1").arg(title || sessionId)
+                    Accessible.description: cwd + " · " + sessionId
+                    contentItem: RowLayout {
+                        spacing: 6
                         Label {
-                            Layout.fillWidth: true
-                            text: row.title || qsTr("未命名会话")
-                            textFormat: Text.PlainText
-                            elide: Text.ElideRight
-                            font.bold: row.unread
+                            id: grip
+                            objectName: "sessionOrderGrip-" + row.sessionId
+                            Layout.preferredWidth: 24
+                            Layout.preferredHeight: 36
+                            Layout.alignment: Qt.AlignVCenter
+                            text: "⋮⋮"
+                            font.pixelSize: 18
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            enabled: root.orderAllowed && row.orderMovable && !row.archived
+                            opacity: enabled ? 0.7 : 0.25
+                            Accessible.role: Accessible.Button
+                            Accessible.name: qsTr("拖动排序：%1").arg(row.sessionId)
+                            Accessible.description: qsTr("按住并拖动，在同一工作区内排序") + " · " + row.sessionId
                         }
-                        Label {
+                        CheckBox {
+                            visible: root.multiSelect
+                            checked: root.selectedIds.indexOf(row.sessionId) >= 0
+                            Accessible.name: qsTr("选择会话 %1").arg(row.title)
+                            onClicked: root.toggleSelection(row.sessionId)
+                        }
+                        ColumnLayout {
                             Layout.fillWidth: true
-                            text: row.running ? qsTr("正在运行…") : row.cwd || row.status
-                            textFormat: Text.PlainText
-                            elide: Text.ElideMiddle
-                            opacity: 0.65
-                            font.pixelSize: 11
+                            spacing: 3
+                            Label {
+                                Layout.fillWidth: true
+                                text: row.title || qsTr("未命名会话")
+                                textFormat: Text.PlainText
+                                elide: Text.ElideRight
+                                font.bold: row.unread
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: row.running ? qsTr("正在运行…") : row.cwd || row.status
+                                textFormat: Text.PlainText
+                                elide: Text.ElideMiddle
+                                opacity: 0.65
+                                font.pixelSize: 11
+                            }
+                        }
+                        ToolButton {
+                            visible: !root.multiSelect
+                            text: "…"
+                            Accessible.name: qsTr("会话操作")
+                            onClicked: rowMenu.popup()
                         }
                     }
-                    ToolButton {
-                        visible: !root.multiSelect
-                        text: "…"
-                        Accessible.name: qsTr("会话操作")
-                        onClicked: rowMenu.popup()
+                    onClicked: {
+                        if (root.multiSelect)
+                            root.toggleSelection(sessionId)
+                        else
+                            root.engine.selectSession(sessionId)
                     }
-                }
-                onClicked: {
-                    if (root.multiSelect)
-                        root.toggleSelection(sessionId)
-                    else
-                        root.engine.selectSession(sessionId)
-                }
-                Menu {
-                    id: rowMenu
-                    MenuItem {
-                        text: qsTr("重命名…")
-                        enabled: root.engine.connected
-                        onTriggered: root.renameRequested(row.sessionId, row.title)
-                    }
-                    MenuItem {
-                        text: qsTr("创建分支")
-                        enabled: root.engine.connected
-                        onTriggered: root.engine.forkSession(row.sessionId, -1)
-                    }
-                    MenuItem {
-                        text: qsTr("删除…")
-                        enabled: root.engine.connected
-                        onTriggered: root.deleteRequested([row.sessionId])
+                    Menu {
+                        id: rowMenu
+                        MenuItem {
+                            text: qsTr("重命名…")
+                            enabled: root.engine.connected
+                            onTriggered: root.renameRequested(row.sessionId, row.title)
+                        }
+                        MenuItem {
+                            text: qsTr("创建分支")
+                            enabled: root.engine.connected
+                            onTriggered: root.engine.forkSession(row.sessionId, -1)
+                        }
+                        MenuItem {
+                            text: qsTr("删除…")
+                            enabled: root.engine.connected
+                            onTriggered: root.deleteRequested([row.sessionId])
+                        }
                     }
                 }
             }
@@ -373,6 +551,16 @@ Frame {
                 wrapMode: Text.Wrap
                 opacity: 0.6
             }
+        }
+        Label {
+            objectName: "sessionOrderError"
+            Layout.fillWidth: true
+            visible: text.length > 0
+            text: root.orderError
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
         }
         ExtensionSlot {
             Layout.fillWidth: true

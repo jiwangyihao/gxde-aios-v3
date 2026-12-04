@@ -61,7 +61,7 @@ TestCase {
         id: engineFactory
         QtObject {
             property ListModel sessions: ListModel { dynamicRoles: true }
-            property var workspaces: [{workspaceId: "wb", title: "Code", path: "/host/code"}]
+            property var workspaces: [{workspaceId: "wb", title: "Code", path: "/host/code", sessionIds: ["b"], orderRevision: "drop:first"}]
             property var selectedSession: null
             property string selectedSessionId: ""
             property string selectedWorkspaceId: ""
@@ -71,9 +71,15 @@ TestCase {
             property string error: ""
             property var account: ({})
             property var creates: []
+            property var orderMoves: []
             signal operationFailed(string sessionId, string message)
             signal sessionCreated(string requestId, var session)
             signal sessionCreateFailed(string requestId, string message)
+            signal sessionOrderFailed(string sessionId, string reason)
+            function moveSessionBefore(workspaceId, sessionId, beforeSessionId, observedOrder, observedEpoch, expectedOrderRevision) {
+                orderMoves = orderMoves.concat([{workspaceId: workspaceId, sessionId: sessionId,
+                                                beforeSessionId: beforeSessionId, expectedOrderRevision: expectedOrderRevision}])
+            }
             function sessionForId(id) {
                 for (let i = 0; i < sessions.count; ++i)
                     if (sessions.get(i).sessionId === id) return sessions.get(i).session
@@ -108,7 +114,8 @@ TestCase {
         verify(session)
         engine.sessions.append({sessionId: id, title: session.title, session: session,
                                 workspaceId: session.workspaceId, cwd: session.cwd,
-                                running: false, unread: false, status: "idle", archived: false})
+                                running: false, unread: false, status: "idle", archived: false,
+                                manualRank: engine.sessions.count, orderMovable: !!session.workspaceId})
         return session
     }
     function setup(scratch) {
@@ -168,6 +175,7 @@ TestCase {
         return target
     }
     function noSends(fixture, others) {
+        compare(fixture.engine.orderMoves, [])
         for (const session of [fixture.a, fixture.b, fixture.c].concat(others || []))
             compare(session.sent.length, 0)
     }
