@@ -4,9 +4,10 @@ from pathlib import Path, PurePosixPath
 import re
 
 
-# The last import is selected at runtime by QQuickStyle::setStyle("Fusion").
+# Shared SDK imports consumed by the embedded GxdeKit style and its Basic fallback.
 REQUIRED_MODULES = ('QtCore', 'QtQml.Models', 'QtQuick', 'QtQuick.Window', 'QtQuick.Layouts',
-                    'QtQuick.Controls', 'QtQuick.Controls.Fusion')
+                    'QtQuick.Controls', 'QtQuick.Controls.Basic', 'QtQuick.Controls.impl',
+                    'QtQuick.Templates', 'QtQuick.Shapes')
 FRAMEWORKS = ('QtCore', 'QtGui', 'QtNetwork', 'QtWebSockets', 'QtQml', 'QtQuick',
               'QtQuickControls2', 'QtWidgets', 'QtSvg')
 MODULE = re.compile(r'[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\Z', re.ASCII)
@@ -118,5 +119,6 @@ def audit_qt(contents):
         todo.extend(deps)
     return ({'config': 'Resources/qt.conf', 'pluginRoot': short(plugins), 'qmlRoot': short(imports),
              'cocoa': short(platform), 'svg': short(svg), 'frameworks': frameworks, 'modules': modules,
-             'embeddedByProductBuild': ['Gxde.Native', 'Gxde.Desktop'], 'runtimeStyle': 'Fusion'},
+             'embeddedByProductBuild': ['Gxde.Native', 'Gxde.Desktop', 'GxdeKit'],
+             'runtimeStyle': 'GxdeKit', 'fallbackStyle': 'Basic'},
             list(dict.fromkeys(roots)))

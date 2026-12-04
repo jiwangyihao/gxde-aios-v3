@@ -240,6 +240,13 @@ bool OwnedEngine::prepareLaunch(bool restarting)
         setStatus(tr("本安装的受管运行时缺失；请修复桌面安装。不会使用 PATH 或 GXDE_DSH_NODE/CLI 中的其他引擎。"));
         return false;
     }
+#ifdef Q_OS_MACOS
+    const auto contentsPath = QFileInfo(QCoreApplication::applicationDirPath()).dir().canonicalPath();
+    if (contentsPath.isEmpty() || !rootPath.startsWith(contentsPath + u'/')) {
+        setStatus(tr("本安装的受管运行时路径越出应用包；请修复桌面安装，不会改用其他引擎。"));
+        return false;
+    }
+#endif
     const QDir root(rootPath);
     const auto manifestPath = managedFile(root, QStringLiteral("gxde-host-runtime.json"));
     QFile manifest(manifestPath);
@@ -250,7 +257,7 @@ bool OwnedEngine::prepareLaunch(bool restarting)
     const auto document = QJsonDocument::fromJson(manifest.readAll());
     const auto metadata = document.object();
     if (!document.isObject() || metadata.value("schemaVersion").toDouble(-1) != 1
-        || metadata.value("platform") != QStringLiteral("linux")
+        || metadata.value("platform") != QStringLiteral(GXDE_DSH_RUNTIME_PLATFORM)
         || metadata.value("arch") != nodeArchitecture()) {
         setStatus(tr("本安装的受管运行时清单无效或不适用于此桌面；不会改用其他引擎。"));
         return false;

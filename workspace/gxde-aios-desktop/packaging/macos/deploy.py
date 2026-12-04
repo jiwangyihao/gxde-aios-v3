@@ -2,12 +2,12 @@
 """Stage and statically verify a standalone GXDE Qt desktop .app on an authorized arm64 Mac.
 
 Fresh build (explicit native SDK/dependency prefixes; PREFIX must not exist):
-  python3 -B deploy.py --prefix PREFIX --qt QT --icu ICU --qrencode QR
+  python3 -B deploy.py --prefix PREFIX --qt QT --icu ICU --qrencode QR --host-runtime PAYLOAD
 Reuse a build from this entry without modifying it (pin its trusted executable digest):
-  python3 -B deploy.py --prefix PREFIX --qt QT --icu ICU --qrencode QR \
+  python3 -B deploy.py --prefix PREFIX --qt QT --icu ICU --qrencode QR --host-runtime PAYLOAD \
       --existing-app INPUT.app --executable-sha256 HEX --qml-source MATCHING_CHECKOUT/qml
-The main executable must contain the build-time QML fingerprint. All relative file names
-and contents under --qml-source must match. For a legacy or mixed pair, use a fresh build.
+The main executable must contain the QML fingerprint and managed-host build marker. All
+relative QML names and contents must match; old unmanaged binaries require a fresh build.
 
 Uses the existing CMake Desktop install component and the selected Qt SDK's macdeployqt.
 Never launches the product, installs an SDK, invokes Gatekeeper, uses a signing identity,
@@ -27,8 +27,9 @@ import sys
 import tempfile
 
 sys.dont_write_bytecode = True
-from macho import QML_SECTION, bundle_images, inspect
-from verify import APP, verify
+from macho import HOST_MARKER, HOST_SECTION, QML_SECTION, bundle_images, inspect
+from verify import APP, HOST_ROOT, inspect_runtime, verify
+from qt_layout import REQUIRED_MODULES
 
 
 SOURCE = Path(__file__).resolve().parents[2]
@@ -57,6 +58,10 @@ def inside(path, directory):
     return path.resolve().is_relative_to(directory.resolve())
 
 
+def relative_load(loader, target):
+    return '@loader_path/' + Path(os.path.relpath(target, loader.parent)).as_posix()
+
+
 def snapshot_qml(source, destination):
     """Hash the private tree that the build and import scanner actually consume."""
     shutil.copytree(source, destination, symlinks=True)
@@ -82,11 +87,20 @@ def prepare_build_source(source, work, fingerprint):
     build.mkdir()
     marker = build / 'gxde-qml-v1.bin'
     marker.write_bytes(bytes.fromhex(fingerprint))
+    host_marker = build / 'gxde-host-v1.bin'
+    host_marker.write_bytes(HOST_MARKER)
     # Link the root Desktop target only. The relative input also works in paths with spaces or commas.
     project = view / 'CMakeLists.txt'
     project.write_bytes((source / project.name).read_bytes())
     with project.open('a', encoding='utf-8') as stream:
-        stream.write(f'\ntarget_link_options({APP} PRIVATE "LINKER:-sectcreate,__TEXT,{QML_SECTION},{marker.name}")\n')
+        stream.write('\nif(NOT GXDE_DSH_MANAGED_RUNTIME\n'
+                     '   OR NOT GXDE_DSH_RUNTIME_PLATFORM STREQUAL "darwin"\n'
+                     '   OR NOT GXDE_DSH_RUNTIME_RELATIVE_DIR STREQUAL "../Resources/gxde-aios/host")\n'
+                     '  message(FATAL_ERROR "macOS deployment requires the bundle-local managed host configuration")\n'
+                     'endif()\n')
+        stream.write(f'target_link_options({APP} PRIVATE '
+                     f'"LINKER:-sectcreate,__TEXT,{QML_SECTION},{marker.name}" '
+                     f'"LINKER:-sectcreate,__TEXT,{HOST_SECTION},{host_marker.name}")\n')
 
 
 def require_qml_binding(image, fingerprint):
@@ -97,19 +111,27 @@ def require_qml_binding(image, fingerprint):
     if image.qml_fingerprint != fingerprint:
         raise ValueError('QML inputs do not match the executable build-time fingerprint; use a fresh build')
 
+def require_managed_binding(image):
+    if image is None or image.kind != 'execute' or not image.managed_host:
+        raise ValueError('main executable has no managed-host build binding; use a fresh build')
+
+
 
 def check_existing_main(main, expected_sha, fingerprint):
     if sha(main) != expected_sha.lower():
         raise ValueError('existing app main executable SHA-256 does not match the expected input')
-    require_qml_binding(inspect(main), fingerprint)
+    image = inspect(main)
+    require_qml_binding(image, fingerprint)
+    require_managed_binding(image)
 
 
-def configure_args(cmake, work, qt, icu, qr):
+def configure_args(cmake, work, qt, icu, qr, runtime):
     # Temporary discovery rpaths are confined to staging and removed before verification.
     libdirs = [str(prefix / 'lib') for prefix in (qt, icu, qr)] + ['/usr/lib']
     return [cmake, '-S', work / 'source', '-B', work / 'build', '-G', 'Unix Makefiles',
             '-DGXDE_PLATFORM_SOURCE_DIR=' + str(SOURCE.parent / 'gxde-aios-platform'),
             '-DGXDE_CONTRACTS_DIR=' + str(SOURCE.parent / 'contracts'),
+            '-DGXDE_DSH_RUNTIME_DIR=' + str(runtime),
             '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_OSX_ARCHITECTURES=arm64',
             '-DCMAKE_PREFIX_PATH=' + ';'.join(map(str, (qt, icu, qr))), '-DICU_ROOT=' + str(icu),
             '-DQRENCODE_INCLUDE_DIR=' + str(qr / 'include'),
@@ -163,7 +185,7 @@ def stage_libraries(contents, icu, qr, run):
                 target.chmod(target.stat().st_mode | 0o200)
                 copied[canonical] = sha(src)
             pending.append(target.resolve(strict=True))
-            new_ref = '@executable_path/../Frameworks/' + canonical
+            new_ref = relative_load(path, target)
             if ref != new_ref:
                 changes.extend(['-change', ref, new_ref])
         if changes:
@@ -192,14 +214,17 @@ def bundle_paths(contents, qt, run):
                     raise ValueError(f'{path.relative_to(contents)}: Qt dependency not deployed: {ref}')
                 args += ['-change', ref, '@rpath/' + suffix.as_posix()]
             elif source.is_relative_to(contents) and source.is_file():
-                args += ['-change', ref, '@executable_path/../' + source.relative_to(contents).as_posix()]
+                args += ['-change', ref, relative_load(path, source)]
         for ref in dict.fromkeys(image.rpaths):
             token, _, suffix = ref.partition('/')
-            anchor = {'@loader_path': path.parent, '@executable_path': main_dir}.get(token)
+            if token == '@executable_path' and image.kind != 'execute':
+                continue  # The independent audit checks the actual consumer's executable context.
+            anchor = {'@loader_path': path.parent, '@executable_path': path.parent}.get(token)
             if anchor is None or not inside(anchor / suffix, contents):
                 args += ['-delete_rpath', ref]
-        if path == main_dir / APP and FRAMEWORK_RUNPATH not in image.rpaths:
-            args += ['-add_rpath', FRAMEWORK_RUNPATH]
+        framework_path = FRAMEWORK_RUNPATH if path == main_dir / APP else relative_load(path, frameworks)
+        if image.kind == 'execute' and framework_path not in image.rpaths:
+            args += ['-add_rpath', framework_path]
         if args:
             run(['/usr/bin/install_name_tool', *args, path])
     return images
@@ -222,7 +247,7 @@ def sign_copy(bundle, images, run):
 
 def arguments():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    for flag in ('prefix', 'qt', 'icu', 'qrencode'):
+    for flag in ('prefix', 'qt', 'icu', 'qrencode', 'host-runtime'):
         parser.add_argument('--' + flag, required=True, type=Path)
     parser.add_argument('--cmake', help='path to CMake, default: current PATH (only for a fresh build)')
     parser.add_argument('--existing-app', type=Path, help='copy an existing development bundle instead of building')
@@ -248,9 +273,11 @@ def deploy(args):
     required_file(qt / 'plugins/platforms', 'libqcocoa.dylib')
     existing = args.existing_app.resolve(strict=True) if args.existing_app else None
     qml_input = (args.qml_source if existing else SOURCE / 'qml').resolve(strict=True)
+    runtime = inspect_runtime(args.host_runtime)
+    bundle_images(runtime['root'])  # Reject invalid native code/links before CMake copies the payload.
     # /tmp and /var are symlinks on macOS; all catalog keys must use the same canonical parent.
     prefix = args.prefix.parent.resolve(strict=True) / args.prefix.name
-    for input_dir in (SOURCE, qt, icu, qr, existing, qml_input):
+    for input_dir in (SOURCE, qt, icu, qr, existing, qml_input, runtime['root']):
         if input_dir and inside(prefix, input_dir):
             raise ValueError('use a new output prefix outside the source and all SDK/input directories')
     if existing and (existing.suffix != '.app' or not existing.is_dir()):
@@ -260,7 +287,8 @@ def deploy(args):
         raise ValueError('CMake not found; use --cmake /absolute/path/to/cmake')
     prefix.mkdir(mode=0o700)  # Refuse an existing prefix, even if empty; never overwrite a previous package.
     result = {'status': 'failed', 'appLaunched': False, 'notarized': False, 'signing': 'not yet signed',
-              'source': 'existing developer bundle' if existing else 'native CMake Desktop install'}
+              'source': 'existing managed developer bundle' if existing else 'native CMake Desktop install',
+              'hostInputManifestSha256': sha(runtime['manifest']), 'hostVersions': runtime['metadata']['versions']}
     try:
         with tempfile.TemporaryDirectory(prefix='.stage-', dir=prefix) as tmp:
             work = Path(tmp); env = {'PATH': os.pathsep.join([str(qt/'bin'), '/usr/bin', '/bin', '/usr/sbin', '/sbin']),
@@ -288,12 +316,24 @@ def deploy(args):
                 run(['/usr/bin/ditto', existing, app])
             else:
                 prepare_build_source(SOURCE, work, fingerprint)
-                run(configure_args(cmake, work, qt, icu, qr))
+                run(configure_args(cmake, work, qt, icu, qr, runtime['root']))
                 run([cmake, '--build', work/'build', '--config', 'Release', '--target', APP, '--parallel', '2'])
                 run([cmake, '--install', work/'build', '--prefix', install, '--config', 'Release', '--component', 'Desktop'])
             images = bundle_images(contents)  # Check staged links before invoking any mutating tools.
             main = contents / 'MacOS' / APP
             require_qml_binding(images.get(main), fingerprint)
+            require_managed_binding(images.get(main))
+            if existing:
+                host = contents / HOST_ROOT
+                if host.is_symlink():
+                    host.unlink()
+                elif host.exists():
+                    shutil.rmtree(host)
+                host.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copytree(runtime['root'], host, symlinks=True)
+            staged_runtime = inspect_runtime(contents / HOST_ROOT)
+            if sha(staged_runtime['manifest']) != result['hostInputManifestSha256']:
+                raise ValueError('staged managed-host manifest does not match the selected payload')
             result['inputExecutableSha256'] = sha(main)
             if existing and result['inputExecutableSha256'] != args.executable_sha256.lower():
                 raise ValueError('staged executable no longer matches input digest')
@@ -307,7 +347,8 @@ def deploy(args):
             if str(qt/'lib') not in images[main].rpaths:
                 run(['/usr/bin/install_name_tool', '-add_rpath', qt/'lib', main])
             scan = work/'style-import'; scan.mkdir()
-            (scan/'RuntimeStyle.qml').write_text('import QtQuick\nimport QtQuick.Controls.Fusion\nItem {}\n', encoding='utf-8')
+            (scan/'RuntimeStyle.qml').write_text(''.join('import ' + uri + '\n' for uri in REQUIRED_MODULES)
+                                               + 'Item {}\n', encoding='utf-8')
             run([qt_tool, app, '-no-strip', '-verbose=1', '-qmldir=' + str(qml), '-qmldir=' + str(scan),
                  '-qmlimport=' + str(qt/'qml'), '-libpath=' + str(qt/'lib'), '-libpath=' + str(icu/'lib'),
                  '-libpath=' + str(qr/'lib'), '-executable=' + str(svg_out)])
@@ -323,9 +364,11 @@ def deploy(args):
             sign_copy(app, images, run)
             result['signing'] = 'ad hoc (-), verified locally; no Developer ID or notarization'
             # Relocate under a different parent before checking. Publish the whole bundle only after the audit.
-            relocated = work/'relocated package'/app.name; relocated.parent.mkdir(); app.rename(relocated)
+            relocated = work/'relocated package'/'GXDE AIOS moved.app'; relocated.parent.mkdir(); app.rename(relocated)
             result['audit'] = verify(relocated)
             require_qml_binding(inspect(relocated / 'Contents/MacOS' / APP), fingerprint)
+            run(['/usr/bin/codesign', '--verify', '--deep', '--strict', relocated])
+            result['signatureVerifiedAfterRelocation'] = True
             result['executableSha256'] = sha(relocated/'Contents/MacOS'/APP)
             relocated.rename(prefix/app.name); result.update(status='passed', bundle=app.name)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, plistlib.InvalidFileException) as error:

@@ -31,7 +31,7 @@ add_test(NAME qml COMMAND tst_qml -input "${CMAKE_CURRENT_SOURCE_DIR}/qml")
 set_tests_properties(${native_tests} qml shell preference_migration PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_QUICK_CONTROLS_STYLE=Fusion" TIMEOUT 60)
 
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR CMAKE_SYSTEM_NAME STREQUAL "Darwin")
     add_executable(tst_owned_engine tst_owned_engine.cpp)
     target_link_libraries(tst_owned_engine PRIVATE gxde_desktop_core Qt6::Test)
     target_include_directories(tst_owned_engine PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/..")
@@ -42,6 +42,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     endif()
     add_test(NAME owned_engine COMMAND tst_owned_engine)
     set_tests_properties(owned_engine PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
+endif()
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 
     find_program(GXDE_PREFERENCE_PYTHON NAMES python3 HINTS /usr/bin REQUIRED)
     add_test(NAME balance_observation_safety COMMAND "${GXDE_PREFERENCE_PYTHON}" -B

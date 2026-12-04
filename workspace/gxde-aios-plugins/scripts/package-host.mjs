@@ -108,12 +108,22 @@ async function copyBrowser(staging, cache, versions, node) {
   return relative(staging, join(destination, relative(browserDirectory, executable))).split(sep).join('/');
 }
 
+/** node-bin-setup uses a different native package family on Apple arm64. */
+export async function copyNativeNodeLicense(nodePackage, platform = process.platform, arch = process.arch) {
+  const family = platform === 'darwin' && arch === 'arm64' ? 'node-bin' : 'node';
+  const nodeRequire = createRequire(join(nodePackage, 'package.json'));
+  const nativeNode = dirname(nodeRequire.resolve(family + '-' + platform + '-' + arch + '/package.json'));
+  await copyFile(join(nativeNode, 'LICENSE'), join(nodePackage, 'LICENSE'));
+}
+
 /** Prepare a native payload from the existing lock, not a second profile recipe or dependency store. */
 export async function packageHost({ output, browserCache } = {}) {
   if (typeof output !== 'string' || !output) throw new Error('--output is required');
   const destination = resolve(output);
   await requireEmptyOutput(destination);
-  if (process.platform !== 'linux') throw new Error('Host runtime packaging currently supports native Linux only');
+  if (process.platform !== 'linux' && !(process.platform === 'darwin' && process.arch === 'arm64')) {
+    throw new Error('Host runtime packaging supports native Linux and macOS arm64 only');
+  }
   const source = await json(join(root, 'package.json'));
   const expectedBun = source.packageManager.replace(/^bun@/, '');
   const { stdout: bunVersion } = await run('bun', ['--version']);
@@ -130,7 +140,7 @@ export async function packageHost({ output, browserCache } = {}) {
     if (!workspaces.some(workspace => workspace.manifest.name === name)) throw new Error(`Missing runtime workspace: ${name}`);
   }
   await mkdir(dirname(destination), { recursive: true });
-  const staging = await mkdtemp(join(dirname(destination), '.gxde-host-runtime-'));
+  const staging = await realpath(await mkdtemp(join(dirname(destination), '.gxde-host-runtime-')));
   try {
     for (const name of ['package.json', 'bun.lock', 'bunfig.toml']) await copyFile(join(root, name), join(staging, name));
     for (const name of ['vendor', 'patches']) await cp(join(root, name), join(staging, name), { recursive: true });
@@ -171,9 +181,7 @@ export async function packageHost({ output, browserCache } = {}) {
     // node's trusted installer fetches its native archive. Keep its binary and license,
     // not a duplicate executable, development headers or the installer's nested npm lock.
     const nodePackage = join(staging, 'node_modules', 'node');
-    const nodeRequire = createRequire(join(nodePackage, 'package.json'));
-    const nativeNode = dirname(nodeRequire.resolve(`node-${process.platform}-${process.arch}/package.json`));
-    await copyFile(join(nativeNode, 'LICENSE'), join(nodePackage, 'LICENSE'));
+    await copyNativeNodeLicense(nodePackage);
     await rm(join(nodePackage, 'node_modules'), { recursive: true, force: true });
     const browserExecutable = browserCache ? await copyBrowser(staging, browserCache, versions, node) : null;
     const discarded = workspaces.filter(workspace => !workspace.files).map(workspace => join(staging, workspace.path));
