@@ -54,6 +54,17 @@ if(GXDE_DSH_RUNTIME_DIR)
         OR IS_DIRECTORY "${GXDE_DSH_RUNTIME_DIR}/gxde-host-runtime.json")
         message(FATAL_ERROR "GXDE_DSH_RUNTIME_DIR must contain a prepared gxde-host-runtime.json payload")
     endif()
+    if(GXDE_DSH_RUNTIME_PLATFORM STREQUAL "darwin")
+        # Run only our static checker with a build-host interpreter, never the payload's Node.
+        find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
+        execute_process(COMMAND "${Python3_EXECUTABLE}" -E -s -B
+            "${CMAKE_CURRENT_LIST_DIR}/../packaging/macos/check_host.py"
+            "${GXDE_DSH_RUNTIME_DIR}"
+            RESULT_VARIABLE _gxde_host_check ERROR_VARIABLE _gxde_host_error)
+        if(NOT _gxde_host_check STREQUAL "0")
+            message(FATAL_ERROR "Managed macOS host rejected for ${_gxde_runtime_architectures}: ${_gxde_host_error}")
+        endif()
+    endif()
     set(GXDE_DSH_MANAGED_RUNTIME ON)
     install(DIRECTORY "${GXDE_DSH_RUNTIME_DIR}/"
         DESTINATION "${runtime_destination}" USE_SOURCE_PERMISSIONS COMPONENT Desktop)
