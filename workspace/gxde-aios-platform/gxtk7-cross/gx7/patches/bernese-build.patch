@@ -1,0 +1,14 @@
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -29,6 +29,11 @@
+ )
+ 
+ set(bernese_public_headers ${bernese_public_headers} PARENT_SCOPE)
++# GXTK7 imports installed-style <bernese/...> headers in a combined build.
++foreach(header IN LISTS bernese_public_headers)
++  get_filename_component(name "${header}" NAME)
++  configure_file("${header}" "${PROJECT_BINARY_DIR}/generated/bernese/${name}" COPYONLY)
++endforeach()
+ 
+ set(protocol_dir ${CMAKE_CURRENT_BINARY_DIR}/wayland/protocols)
+ set(protocol_sources)

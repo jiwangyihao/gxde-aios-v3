@@ -1,0 +1,21 @@
+{
+  "GXTK7": {
+    "url": "https://github.com/GXDE-OS/GXTK7",
+    "commit": "c69c9a0e4ac39a3521f990e241ef0cd4adf71623",
+    "tree": "188cd457af2019fbe1e86d3bc41acd89bf0daa8e",
+    "license": "GPL-3.0-or-later"
+  },
+  "gxde-bernese": {
+    "url": "https://github.com/GXDE-OS/gxde-bernese",
+    "commit": "dd60c1188281a88333e26158e75cb26ce12d376a",
+    "tree": "7131526b3e837adb01f5dd3c2850002a00a97cf4",
+    "license": "GPL-3.0-or-later"
+  },
+  "QWindowKit": {
+    "url": "https://github.com/stdware/qwindowkit",
+    "commit": "7d6336a1e50e97cdb40bfcccc43c57ec84365445",
+    "tree": "9bbac0700d5761b69f833fd1baa7e468bec2a22a",
+    "license": "Apache-2.0",
+    "vendoredIn": "GXTK7:libs/qwindowkit"
+  }
+}

@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Prepare reproducible, out-of-tree sources for the GXTK7 superbuild."""
+import argparse
+from pathlib import Path
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True
+from pinned import BERNESE, BERNESE_FILES, GXTK7, STYLE_FILES, materialize
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('gxtk7', type=Path)
+    parser.add_argument('bernese', type=Path)
+    parser.add_argument('destination', type=Path)
+    parser.add_argument('platform', choices=('linux', 'windows', 'macos'))
+    args = parser.parse_args()
+    dest = args.destination.resolve()
+    here = Path(__file__).resolve().parent
+    for repo, rev, members, directory in ((args.gxtk7, GXTK7, STYLE_FILES, 'GXTK7'),
+                                          (args.bernese, BERNESE, BERNESE_FILES, 'bernese')):
+        out = dest / directory
+        materialize(repo.resolve(strict=True), rev, members, out)
+        patches = [here / 'patches' / (directory + '-build.patch')]
+        if args.platform != 'linux':
+            patches.append(here / 'patches' / (directory + '-desktop.patch'))
+        for patch in patches:
+            subprocess.run(['git', 'apply', '--no-index', '--whitespace=nowarn', str(patch)], cwd=out, check=True)
+
+
+if __name__ == '__main__':
+    main()
