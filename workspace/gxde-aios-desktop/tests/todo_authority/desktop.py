@@ -33,7 +33,7 @@ EDITOR_OFFLINE = 'W8 editor draft typed while offline'
 TEXTS = (TARGET, EDITED_TARGET, GUARD, SPARE, QUICK_BEFORE, QUICK_OFFLINE, EDITOR_BEFORE, EDITOR_OFFLINE)
 
 
-def client_storage(profile, row_ids=(), scan=False):
+def client_storage(profile, row_ids=(), scan=False, texts=()):
     """Read-only witness: preferences may persist, shared rows may not persist locally."""
     profile = Path(profile)
     require(profile.parent == Path(os.environ['F050_STATE']) / 'clients' and profile.name in ('A', 'B'),
@@ -56,7 +56,7 @@ def client_storage(profile, row_ids=(), scan=False):
                                       sha256=hashlib.sha256(data).hexdigest() if data is not None else None))
     if scan:
         # Run only after the real Qt process exits, so caches cannot be mid-write.
-        needles = {value.encode('utf-8') for value in (*TEXTS, *row_ids)}
+        needles = {value.encode('utf-8') for value in (*TEXTS, *texts, *row_ids)}
         inspected, total_bytes = 0, 0
         for path in profile.rglob('*'):
             if not path.is_file():

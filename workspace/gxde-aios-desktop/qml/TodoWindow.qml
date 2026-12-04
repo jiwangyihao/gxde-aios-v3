@@ -17,12 +17,20 @@ ApplicationWindow {
     property bool filtersOpen: false
     readonly property int rowHeight: Math.max(GX.Theme.rowHeight, Math.ceil(font.pixelSize * 1.8))
     readonly property bool writable: service.ready && !service.busy && !pending
-    readonly property bool needsServiceAttention: !service.ready || !!service.error
+    readonly property bool reviewingAdd: !!service.unconfirmedAdd
+    readonly property bool needsServiceAttention: !service.ready || !!service.error || reviewingAdd
     readonly property var rows: service.todos
     readonly property int pendingCount: rows.filter(item => !item.done).length
-    readonly property string serviceStatus: !service.authenticated ? qsTr("DSH 未连接；待办只保留输入。")
-        : service.error || (!service.ready ? qsTr("尚未取得共享待办，不能写入。")
-        : service.busy ? qsTr("正在等待主机确认…") : qsTr("共享待办 · 由主机保存"))
+    readonly property string serviceStatus: {
+        if (reviewingAdd) {
+            if (!service.ready) return qsTr("上次新增已发送，结果待确认。请连接原主机后刷新核对；不会自动重发。")
+            if (!service.canReeditAdd) return qsTr("当前不是上次新增的主机。请回到原主机核对，或放弃核对。")
+            return qsTr("已重新读取列表。请核对上次新增是否已存在；只有需要再次新增时才重新编辑。")
+        }
+        return service.error || (!service.authenticated ? qsTr("DSH 未连接；待办只保留输入。")
+            : !service.ready ? qsTr("尚未取得共享待办，不能写入。")
+            : service.busy ? qsTr("正在等待主机确认…") : qsTr("共享待办 · 由主机保存"))
+    }
     readonly property bool filtering: search.text.length > 0 || filter.currentIndex !== 0
     readonly property var visibleTodos: {
         const items = rows
@@ -70,13 +78,13 @@ ApplicationWindow {
         newTodo.forceActiveFocus()
     }
     function canAdd(field) {
-        return writable && field.text.trim().length > 0 && (!field.draftOwner || field.draftOwner === service.ownerId)
+        return !reviewingAdd && writable && field.text.trim().length > 0 && (!field.draftOwner || field.draftOwner === service.ownerId)
     }
     function submitText(field, dialog, ref) {
         if (ref ? !canWrite(ref) || !field.text.trim() : !canAdd(field)) return
         const owner = service.ownerId
         if (!ref) field.draftOwner = owner
-        pending = {field, dialog, owner, expectedText: field.text, appendedText: ""}
+        pending = {field, dialog, owner, adding: !ref, expectedText: field.text, appendedText: ""}
         const sent = ref ? service.updateTodo(owner, ref.id, ref.revision, {text: field.text})
                          : service.addTodo(owner, field.text)
         if (!sent) pending = null
@@ -105,7 +113,15 @@ ApplicationWindow {
         function onMutationFinished(ok, code) {
             const submission = todoWindow.pending
             todoWindow.pending = null
-            if (!ok || !submission || submission.owner !== todoWindow.service.ownerId) return
+            if (!submission) return
+            if (!ok && code === "todo/outcome-unknown" && submission.adding && todoWindow.reviewingAdd) {
+                // Only detach what was sent. Portal text appended while waiting is still a draft.
+                if (submission.field.text === submission.expectedText)
+                    submission.field.text = submission.appendedText
+                if (submission.dialog) submission.dialog.close()
+                return
+            }
+            if (!ok || submission.owner !== todoWindow.service.ownerId) return
             if (submission.field) {
                 if (submission.field.text !== submission.expectedText) return
                 if (submission.appendedText) submission.field.text = submission.appendedText
@@ -433,6 +449,35 @@ ApplicationWindow {
                 text: qsTr("刷新"); Accessible.name: qsTr("刷新共享待办")
                 enabled: service.authenticated && !service.busy
                 onClicked: service.refresh()
+            }
+        }
+        GX.Label {
+            visible: todoWindow.reviewingAdd
+            Layout.fillWidth: true
+            text: qsTr("上次新增内容：%1").arg(todoWindow.service.unconfirmedAdd || "")
+            textFormat: Text.PlainText
+            maximumLineCount: 2
+            elide: Text.ElideRight
+            wrapMode: Text.Wrap
+            Accessible.name: text
+        }
+        RowLayout {
+            visible: todoWindow.reviewingAdd
+            Layout.fillWidth: true
+            GX.Button {
+                text: service.ready && !service.canReeditAdd ? qsTr("放弃核对") : qsTr("结束核对")
+                enabled: service.ready
+                onClicked: service.finishAddReview()
+            }
+            GX.Button {
+                text: qsTr("重新编辑上次新增")
+                enabled: !!service.canReeditAdd && !newTodo.text.length
+                onClicked: {
+                    const previous = service.unconfirmedAdd
+                    service.finishAddReview()
+                    newTodo.text = previous
+                    newTodo.forceActiveFocus()
+                }
             }
         }
         GX.Label {

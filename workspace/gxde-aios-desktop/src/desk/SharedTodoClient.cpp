@@ -77,7 +77,7 @@ bool SharedTodoClient::current(quint64 epoch, const QUrl &authority) const {
 void SharedTodoClient::resetConnection(bool authenticated) {
     const bool pendingWrite = m_mutating && m_requestSent;
     const bool nextAuthenticated = authenticated && m_transport && m_transport->authenticated();
-    unsigned changes = Epoch;
+    unsigned changes = Epoch | retireAdd(pendingWrite);
     if (m_authenticated != nextAuthenticated) changes |= Authenticated;
     if (m_ready) changes |= Ready;
     if (busy()) changes |= Busy;
@@ -161,7 +161,30 @@ void SharedTodoClient::schedulePoll() {
     if (m_active && !m_request && !m_pollPaused && current(m_epoch, m_authority)) m_poll.start();
 }
 
+bool SharedTodoClient::canReeditAdd() const {
+    return !m_addReview.text.isEmpty() && m_ready && m_authority == m_addReview.authority
+        && hostId() == m_addReview.hostId;
+}
+
+void SharedTodoClient::finishAddReview() {
+    if (!m_ready || m_addReview.text.isEmpty()) return;
+    m_addReview = {};
+    emit addReviewChanged();
+}
+
+unsigned SharedTodoClient::retireAdd(bool unknown) {
+    if (m_sentAdd.isEmpty()) return 0;
+    if (!unknown) {
+        m_sentAdd.clear();
+        return 0;
+    }
+    m_addReview = {std::exchange(m_sentAdd, {}), hostId(), m_authority};
+    return AddReview;
+}
+
 bool SharedTodoClient::addTodo(const QString &ownerId, const QString &text) {
+    if (!m_addReview.text.isEmpty())
+        return reject(QStringLiteral("todo/add-review-required"), tr("请先核对上次新增；本次没有发送。"));
     if (text.trimmed().isEmpty()) return reject(QStringLiteral("todo/invalid-request"), tr("待办内容不能为空。"));
     return submit(ownerId, {{"op", "add"}, {"text", text}});
 }
@@ -247,6 +270,7 @@ bool SharedTodoClient::dispatch(QJsonObject body, bool mutation, bool explicitRe
     if (!guard || !current(epoch, authority) || request != m_requestId || !m_request || !m_active) return false;
 
     static const QUrl path(QStringLiteral("/api/gxde-todo/v1/users"));
+    if (mutation && body.value("op") == QStringLiteral("add")) m_sentAdd = body.value("text").toString();
     m_requestSent = true;
     m_transport->json(mutation ? QByteArrayLiteral("POST") : QByteArrayLiteral("GET"), path, body, m_request.get(),
         [guard, request, epoch, authority, mutation, explicitRefresh](QJsonValue value, QString failure) {
@@ -371,6 +395,7 @@ void SharedTodoClient::complete(quint64 request, quint64 epoch, const QUrl &auth
         m_ready = false;
         m_pollPaused = true;
         if (mutation) {
+            changes |= retireAdd(true);
             m_unknownOutcome = true;
             code = QStringLiteral("todo/outcome-unknown");
             changes |= setError(coded(tr("无法确认本次待办修改是否生效（%1）；请手动刷新核对，勿直接重试。").arg(failure), code));
@@ -383,6 +408,7 @@ void SharedTodoClient::complete(quint64 request, quint64 epoch, const QUrl &auth
             changes |= setError(coded(message, code));
         }
     } else {
+        if (mutation) retireAdd(false);
         ok = envelope.ok;
         code = std::move(envelope.code);
         changes |= install(std::move(envelope.snapshot));
@@ -434,4 +460,7 @@ void SharedTodoClient::publish(unsigned changes) {
     if (changes & Busy) emit busyChanged();
     if (!guard || epoch != m_epoch) return;
     if (changes & Error) emit errorChanged();
+    if (!guard || epoch != m_epoch) return;
+    if (changes & AddReview || ((changes & (Ready | Owner)) && !m_addReview.text.isEmpty()))
+        emit addReviewChanged();
 }
