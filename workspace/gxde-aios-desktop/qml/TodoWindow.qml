@@ -410,7 +410,8 @@ GX.ApplicationWindow {
                 HoverHandler { id: rowHover; blocking: false }
                 Accessible.role: Accessible.ListItem
                 Accessible.name: (modelData.done ? qsTr("共享待办：%1，已完成") : qsTr("共享待办：%1，未完成")).arg(modelData.text)
-                Accessible.description: qsTr("ID=%1; revision=%2").arg(modelData.id).arg(modelData.revision)
+                Accessible.description: qsTr("ID=%1; revision=%2").replace(
+                    /%[12](?!\d)/g, token => token === "%1" ? modelData.id : String(modelData.revision))
                 contentItem: RowLayout {
                     spacing: Metrics.spaceS
                     GX.CheckBox {
