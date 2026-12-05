@@ -2,7 +2,7 @@
 
 **状态：桌面产品持续收口，原机整体验收与正式发行未完成；144 个有效条目中，79 项尚待收口。**
 
-统计更新（北京时间）**2026-12-05 19:39:37（UTC+08:00）** · 本页统计的代码 **`6cadae2`** · 实时公开主线 [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
+统计更新（北京时间）**2026-12-05 19:43:51（UTC+08:00）** · 本页统计的代码 **`db20f2c`** · 实时公开主线 [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
 
 **桌面做产品，DSH 做内核，不复刻 Gemini CLI。** [运行与安装](#官方-dsh-发行入口) · [源码导航](#文件导航) · [逐项台账](workspace/contracts/COVERAGE_MATRIX.json) · [公开实拍/缺陷](docs/real-device-qa/PROGRESS.md)。静态代码号绑定本页统计，实时徽章跟随公开 `main`（可能缓存一分钟）。
 
@@ -50,9 +50,9 @@
 | N08 · 可插拔静态形象、逐作品署名、关闭和缺包 | 部分实现：星小火随独立数据包安装，首次显示带逐图署名，关闭后重启仍隐藏。运行中换色同步切换图片与署名。 | 在正式系统安装及目标平台复验形象显示和设置。 |
 N03 公开源码核对点：[真实模型接收端的字节/来源断言](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/tests/attachments/verify.py#L78-L113)、[仅本机预览提示](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/AttachmentPreviewDialog.qml#L58-L64)、[明确发送边界](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/ChatComposer.qml#L193-L197)。源码可审计，不公开私有原始收件或截图。
 ## 最近合入（日期为提交的北京时间）
+- **2026-12-05 · 其他主线：** [M9 INFRA: Integrate worker/M9/sparky-controls-public-board · `db20f2c`](https://github.com/jiwangyihao/gxde-aios-v3/commit/db20f2cf9cc0f1656ec564a28cb22d8616c6cd32)；[M9 INFRA: Integrate worker/M9/1616-docs-kit-panel · `f330848`](https://github.com/jiwangyihao/gxde-aios-v3/commit/f3308485d712b3218a210fa22f2504df5eb7328f)；[M9 INFRA: Integrate worker/M9/1438-docs-message-version · `9536e3c`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9536e3cbbc46c28325b23d687224e6b159b3ea9e)；[M9 INFRA: Integrate worker/W4/1438-message-version-viewport · `e9bd70a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/e9bd70acc2711471fa6c3b1083197d86b2b0f6f3)。
 - **2026-12-05 · 桌面控件：** [外观窗与模型、草稿和自定义下拉框的键盘和读屏 · `6cadae2`](https://github.com/jiwangyihao/gxde-aios-v3/commit/6cadae2943ab09448c8227163dce901688c629a5)。
 - **2026-12-05 · 星小火：** [首次显示、随系统换色、记住关闭选择 · `3d93ad1`](https://github.com/jiwangyihao/gxde-aios-v3/commit/3d93ad133309a992a2995bfb9dcbb7f4eeeb4b77)；[随包安装明暗立绘和逐图署名 · `33e2bfd`](https://github.com/jiwangyihao/gxde-aios-v3/commit/33e2bfd6b2336d517e893206bccb905bfae36076)。
-- **2026-12-05 · 其他主线：** [M9 INFRA: Integrate worker/M9/1616-docs-kit-panel · `f330848`](https://github.com/jiwangyihao/gxde-aios-v3/commit/f3308485d712b3218a210fa22f2504df5eb7328f)；[M9 INFRA: Integrate worker/M9/1438-docs-message-version · `9536e3c`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9536e3cbbc46c28325b23d687224e6b159b3ea9e)；[M9 INFRA: Integrate worker/W4/1438-message-version-viewport · `e9bd70a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/e9bd70acc2711471fa6c3b1083197d86b2b0f6f3)；[M9 INFRA: Integrate worker/M9/1438-docs-preference · `2ae1bdd`](https://github.com/jiwangyihao/gxde-aios-v3/commit/2ae1bdd8af91797cef85780f205acea180170a08)。
 - **2026-12-05 · Qt 插件界面：** [扩展面板可用键盘翻页，末端按钮随焦点滚入视口 · `eec487c`](https://github.com/jiwangyihao/gxde-aios-v3/commit/eec487cbf5e17f5b510cbe50fe91bba2527021d4)。
 
 ## 发布前 TODO
