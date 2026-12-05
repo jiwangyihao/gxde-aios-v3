@@ -1,16 +1,18 @@
 #!/usr/bin/env node
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { access, chmod, copyFile, cp, lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rename, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
-import { loadOverlayPatches } from '@deepseek-ai/dsh-app-boot';
 import { installedRuntime, managedBrowserConfig, requireInstalledPackages, requireInstalledNativeModules, runtimeFile, runtimeManifestName, runtimeModule } from './runtime-manifest.mjs';
 import { requireMachO, requireNativeEnvironment, requireNodeIdentity } from './native-runtime.mjs';
 import { requireWindowsPE } from './windows-runtime.mjs';
 import { computerUseHelper as computerUseHelperFile, computerUsePackage, computerUseProviderName, readComputerUsePackage, requireComputerUseHelper } from './computer-use-runtime.mjs';
+import { fileSha256 } from './host-preparation.mjs';
+import { copyInstalledDependencies, inspectInstalledInput } from './installed-host-input.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const run = promisify(execFile);
@@ -138,13 +140,38 @@ async function copyBrowser(staging, cache, versions, node) {
   return relative(staging, join(destination, relative(browserDirectory, executable))).split(sep).join('/');
 }
 
-/** node-bin-setup uses a different native package family on Apple arm64. */
-export async function copyNativeNodeLicense(nodePackage, platform = process.platform, arch = process.arch) {
+/** Windows npm Node capsules omit notices; bind the full official ZIP notice to the packaged binary. */
+export async function copyNativeNodeLicense(nodePackage, platform = process.platform, arch = process.arch, nodeDistribution = dirname(process.execPath)) {
   const family = platform === 'darwin' && arch === 'arm64' ? 'node-bin' : 'node';
   const nodeRequire = createRequire(join(nodePackage, 'package.json'));
   const nativePlatform = platform === 'win32' ? 'win' : platform;
   const nativeNode = dirname(nodeRequire.resolve(family + '-' + nativePlatform + '-' + arch + '/package.json'));
-  await copyFile(join(nativeNode, 'LICENSE'), join(nodePackage, 'LICENSE'));
+  if (platform !== 'win32') {
+    await copyFile(join(nativeNode, 'LICENSE'), join(nodePackage, 'LICENSE'));
+    return;
+  }
+  const release = await json(fileURLToPath(new URL('./windows-node-release.json', import.meta.url)));
+  const manifest = await json(join(nodePackage, 'package.json')), nativeManifest = await json(join(nativeNode, 'package.json'));
+  if (release.schemaVersion !== 1 || release.platform !== platform || release.arch !== arch
+    || manifest.version !== release.version || nativeManifest.name !== 'node-win-' + arch || nativeManifest.version !== release.version) {
+    throw new Error('Windows Node license input does not match the pinned Node version and architecture');
+  }
+  if (typeof nodeDistribution !== 'string' || !isAbsolute(nodeDistribution)) throw new Error('An absolute official Node distribution directory is required');
+  const official = await realpath(nodeDistribution), managed = await realpath(nodePackage);
+  if (inside(official, managed) || inside(managed, official) || !inside(managed, await realpath(nativeNode))) {
+    throw new Error('Official Node input must be separate from the managed Node package and its native capsule');
+  }
+  const licensePath = runtimeFile({ root: official }, release.license, 'official Node LICENSE');
+  const bytes = await readFile(licensePath);
+  if (bytes.length !== release.licenseBytes || createHash('sha256').update(bytes).digest('hex') !== release.licenseSha256) {
+    throw new Error('Official Windows Node LICENSE does not match the approved complete notices');
+  }
+  await fileSha256(runtimeFile({ root: official }, release.executable, 'official Node executable'), release.executableSha256);
+  await fileSha256(runtimeFile({ root: managed }, 'bin/node.exe', 'packaged Node executable'), release.executableSha256);
+  await writeFile(join(managed, 'LICENSE'), bytes);
+  return { version: release.version, platform, arch, file: 'node_modules/node/LICENSE',
+    sha256: release.licenseSha256, executableSha256: release.executableSha256,
+    matchingReleaseArchive: release.archive, matchingReleaseArchiveSha256: release.archiveSha256 };
 }
 
 // Resolve an output that need not exist yet without creating anything in an input tree.
@@ -200,10 +227,15 @@ async function copyComputerUse(staging, input, versions) {
 }
 
 /** Prepare a native payload from the existing lock, not a second profile recipe or dependency store. */
-export async function packageHost({ output, browserCache, computerUseProvider, computerUseHelper } = {}) {
+export async function packageHost({ output, browserCache, computerUseProvider, computerUseHelper,
+  installedSource, installReceipt, installReceiptSha256, nodeDistribution } = {}) {
   if (typeof output !== 'string' || !output) throw new Error('--output is required');
   const destination = resolve(output);
   await requireEmptyOutput(destination);
+  const recovery = [installedSource, installReceipt, installReceiptSha256];
+  if (recovery.some(value => value !== undefined) && recovery.some(value => typeof value !== 'string' || !value)) {
+    throw new Error('--installed-source, --install-receipt and --install-receipt-sha256 must be supplied together');
+  }
   const computerUseSource = await computerUseInput(computerUseProvider, computerUseHelper, destination);
   if (process.platform !== 'linux' && !(process.platform === 'darwin' && ['x64', 'arm64'].includes(process.arch))
     && !(process.platform === 'win32' && process.arch === 'x64')) {
@@ -212,8 +244,10 @@ export async function packageHost({ output, browserCache, computerUseProvider, c
   requireNativeEnvironment();
   const source = await json(join(root, 'package.json'));
   const expectedBun = source.packageManager.replace(/^bun@/, '');
-  const { stdout: bunVersion } = await run('bun', ['--version']);
-  if (bunVersion.trim() !== expectedBun) throw new Error(`Packaging requires pinned Bun ${expectedBun}, not ${bunVersion.trim()}`);
+  const installed = installedSource ? await inspectInstalledInput({ candidateRoot: root, installedSource,
+    receiptPath: installReceipt, receiptSha256: installReceiptSha256, output: destination }) : null;
+  const bunVersion = installed ? installed.receipt.bunVersion : (await run('bun', ['--version'])).stdout.trim();
+  if (bunVersion !== expectedBun) throw new Error(`Packaging requires pinned Bun ${expectedBun}, not ${bunVersion}`);
   const workspaces = [];
   for (const entry of await readdir(join(root, 'packages'), { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
@@ -229,21 +263,26 @@ export async function packageHost({ output, browserCache, computerUseProvider, c
   const staging = await realpath(await mkdtemp(join(dirname(destination), '.gxde-host-runtime-')));
   try {
     for (const name of ['package.json', 'bun.lock', 'bunfig.toml']) await copyFile(join(root, name), join(staging, name));
-    for (const name of ['vendor', 'patches']) await cp(join(root, name), join(staging, name), { recursive: true });
-    // Bun 1.3.14 rejects a frozen pruned-workspace lock. Keep only the original manifests
-    // as install metadata, use the original lock and filters, then discard unrelated workspaces.
-    for (const workspace of workspaces) {
-      await mkdir(join(staging, workspace.path), { recursive: true });
-      await copyFile(join(root, workspace.path, 'package.json'), join(staging, workspace.path, 'package.json'));
+    if (!installed) {
+      for (const name of ['vendor', 'patches']) await cp(join(root, name), join(staging, name), { recursive: true });
+      // Bun rejects a frozen pruned-workspace lock. Preserve install metadata until it finishes.
+      for (const workspace of workspaces) {
+        await mkdir(join(staging, workspace.path), { recursive: true });
+        await copyFile(join(root, workspace.path, 'package.json'), join(staging, workspace.path, 'package.json'));
+      }
     }
-    const filters = [source.name, ...selectedWorkspaces].flatMap(name => ['--filter', name]);
-    const { stdout, stderr } = await run('bun', ['install', '--production', '--frozen-lockfile', '--backend=copyfile', ...filters], {
-      cwd: staging, env: { ...process.env, PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }, maxBuffer: 4 * 1024 * 1024,
-    });
-    process.stdout.write(stdout);
-    process.stderr.write(stderr);
+    if (installed) {
+      await copyInstalledDependencies(installed, staging, workspaces);
+    } else {
+      const filters = [source.name, ...selectedWorkspaces].flatMap(name => ['--filter', name]);
+      const { stdout, stderr } = await run('bun', ['install', '--production', '--frozen-lockfile', '--backend=copyfile', ...filters], {
+        cwd: staging, env: { ...process.env, PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }, maxBuffer: 4 * 1024 * 1024,
+      });
+      process.stdout.write(stdout);
+      process.stderr.write(stderr);
+    }
     for (const workspace of workspaces) {
-      if (!workspace.files) continue;
+      if (installed || !workspace.files) continue;
       for (const file of workspace.files) {
         await cp(join(root, workspace.path, file), join(staging, workspace.path, file), {
           recursive: true, verbatimSymlinks: true, force: false, errorOnExist: true,
@@ -259,6 +298,7 @@ export async function packageHost({ output, browserCache, computerUseProvider, c
     // Materialize the package's one authoritative bundle against this payload. Relative
     // file entries survive installation moves and cannot fall back to profile/ancestor modules.
     const payload = { root: staging, require: createRequire(join(staging, 'package.json')) };
+    const { loadOverlayPatches } = await import(pathToFileURL(runtimeModule(payload, '@deepseek-ai/dsh-app-boot')).href);
     const companionPatch = runtimeModule(payload, 'gxde-plugin-remote-companion/cordis.patch.yml');
     const companionLayer = loadOverlayPatches('dsh', companionPatch);
     for (const patch of companionLayer) for (const row of patch.insert ?? []) {
@@ -268,7 +308,7 @@ export async function packageHost({ output, browserCache, computerUseProvider, c
       row.name = './' + relative(dirname(companionPatch), path).split(sep).join('/');
     }
     await writeFile(companionPatch, JSON.stringify(companionLayer, null, 2) + '\n');
-    const versions = { bun: bunVersion.trim() };
+    const versions = { bun: bunVersion };
     const computerUse = computerUseSource ? await copyComputerUse(staging, computerUseSource, versions) : null;
     for (const name of new Set([...Object.keys(source.dependencies), ...selectedWorkspaces, '@playwright/mcp', 'playwright', 'playwright-core'])) {
       const manifest = await json(join(staging, 'node_modules', name, 'package.json'));
@@ -291,15 +331,15 @@ export async function packageHost({ output, browserCache, computerUseProvider, c
     // node's trusted installer fetches its native archive. Keep its binary and license,
     // not a duplicate executable, development headers or the installer's nested npm lock.
     const nodePackage = join(staging, 'node_modules', 'node');
-    await copyNativeNodeLicense(nodePackage);
+    const nodeLicense = await copyNativeNodeLicense(nodePackage, process.platform, process.arch, nodeDistribution);
     await rm(join(nodePackage, 'node_modules'), { recursive: true, force: true });
     if (process.platform === 'win32') await rm(join(nodePackage, 'bin/node'), { force: true });
     const browserExecutable = browserCache ? await copyBrowser(staging, browserCache, versions, node) : null;
     // Remove links while their targets still exist, including any unselected workspace bins.
     await finishLinks(staging, discarded);
-    if (process.platform === 'win32') await rm(join(staging, 'packages'), { recursive: true });
+    if (process.platform === 'win32' || installed) await rm(join(staging, 'packages'), { recursive: true, force: true });
     else for (const path of discarded) await rm(path, { recursive: true });
-    for (const path of ['vendor', 'patches', 'bun.lock', 'bunfig.toml']) await rm(join(staging, path), { recursive: true });
+    for (const path of [...(installed ? [] : ['vendor', 'patches']), 'bun.lock', 'bunfig.toml']) await rm(join(staging, path), { recursive: true });
     await writeFile(join(staging, 'package.json'), JSON.stringify({
       name: source.name, version: source.version, private: true, type: source.type, engines: source.engines,
       bin: { 'gxde-aios-host': './scripts/start-host.mjs' },
@@ -307,6 +347,8 @@ export async function packageHost({ output, browserCache, computerUseProvider, c
     await writeFile(join(staging, runtimeManifestName), JSON.stringify({
       schemaVersion: 1, platform: process.platform, arch: process.arch,
       node: nodeRelative, entry: 'scripts/start-host.mjs', browserExecutable, versions,
+      ...(nodeLicense ? { nodeLicense } : {}),
+      ...(installed ? { installedDependencyInput: installed.provenance } : {}),
       ...(computerUse ? { computerUse } : {}),
     }, null, 2) + '\n', { flag: 'wx' });
     // Publish readable artifacts even when preparation used a private HOME and restrictive umask.
@@ -334,12 +376,16 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
     const { values } = parseArgs({ options: {
       output: { type: 'string' }, 'browser-cache': { type: 'string' }, help: { type: 'boolean', short: 'h' },
       'computer-use-provider': { type: 'string' }, 'computer-use-helper': { type: 'string' },
+      'installed-source': { type: 'string' }, 'install-receipt': { type: 'string' },
+      'install-receipt-sha256': { type: 'string' }, 'node-distribution': { type: 'string' },
     } });
     if (values.help) process.stdout.write('Usage: node scripts/package-host.mjs --output <new-or-empty-directory> [--browser-cache <official-playwright-cache>] [--computer-use-provider <installed-package-directory> --computer-use-helper <absolute-native-helper>]\n'
-      + 'Build the selected runtime packages first. Uses pinned Bun and the existing frozen production lock. Computer-use inputs are Linux-only and must be supplied together.\n');
+      + 'Build the selected runtime packages first. Uses the frozen production lock, or read-only --installed-source with --install-receipt and --install-receipt-sha256. Windows requires the exact official --node-distribution (defaults beside the packager Node) for complete notices.\n');
     else process.stdout.write(`Prepared host runtime: ${await packageHost({
       output: values.output, browserCache: values['browser-cache'],
       computerUseProvider: values['computer-use-provider'], computerUseHelper: values['computer-use-helper'],
+      installedSource: values['installed-source'], installReceipt: values['install-receipt'],
+      installReceiptSha256: values['install-receipt-sha256'], nodeDistribution: values['node-distribution'],
     })}\n`);
   } catch (error) {
     process.stderr.write(`package-host: ${error.message}\n${error.stderr || ''}`);

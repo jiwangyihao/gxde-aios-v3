@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "version": "24.12.0",
+  "platform": "win32",
+  "arch": "x64",
+  "archive": "https://nodejs.org/dist/v24.12.0/node-v24.12.0-win-x64.zip",
+  "archiveSha256": "9c125f61ae947b52e779095830f9cac267846a043ef7192183c84016aaad2812",
+  "executable": "node.exe",
+  "executableSha256": "2ffe3acc0458fdde999f50d11809bbe7c9b7ef204dcf17094e325d26ace101d8",
+  "license": "LICENSE",
+  "licenseBytes": 145976,
+  "licenseSha256": "b4c7840e841ab8f14543646bd941d01a459fb0f8ce1249244341b2a63272ca79"
+}

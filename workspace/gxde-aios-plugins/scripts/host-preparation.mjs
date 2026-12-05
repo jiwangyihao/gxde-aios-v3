@@ -34,7 +34,7 @@ export function assertSeparatePreparationPaths(namedPaths, platform = process.pl
   }
 }
 
-async function canonicalPreparationPath(value) {
+export async function canonicalPreparationPath(value) {
   const requested = localPreparationPath(value);
   let actual;
   try { actual = await realpath(requested); }

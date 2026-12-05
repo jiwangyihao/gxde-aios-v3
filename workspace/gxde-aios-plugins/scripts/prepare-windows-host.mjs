@@ -7,7 +7,8 @@ import { delimiter, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { requireWindowsPE } from './windows-runtime.mjs';
-import { assertSeparatePreparationPaths, fileSha256, localPreparationPath, openPreparationAttempt, runPreparationStep } from './host-preparation.mjs';
+import { assertSeparatePreparationPaths, canonicalPreparationPath, fileSha256, localPreparationPath, openPreparationAttempt, runPreparationStep } from './host-preparation.mjs';
+import { inspectInstalledInput } from './installed-host-input.mjs';
 
 const source = fileURLToPath(new URL('..', import.meta.url));
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -20,17 +21,25 @@ try {
   if (process.env.NODE_OPTIONS || process.env.NODE_PATH) throw new Error('Start with an unmodified official Node, without NODE_OPTIONS or NODE_PATH');
   const { values } = parseArgs({ options: { bun: { type: 'string' }, 'state-root': { type: 'string' }, output: { type: 'string' },
     'reuse-cache-from': { type: 'string' }, 'step-timeout-ms': { type: 'string', default: '180000' },
-    'node-sha256': { type: 'string' }, 'bun-sha256': { type: 'string' } } });
+    'node-sha256': { type: 'string' }, 'bun-sha256': { type: 'string' }, 'node-distribution': { type: 'string' },
+    'installed-source': { type: 'string' }, 'install-receipt': { type: 'string' }, 'install-receipt-sha256': { type: 'string' } } });
   for (const name of ['node-sha256', 'bun-sha256']) if (!/^[a-f0-9]{64}$/.test(values[name] ?? '')) throw new Error('--' + name + ' requires the approved executable SHA-256');
   const timeoutMs = Number(values['step-timeout-ms']);
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2147483647) throw new Error('--step-timeout-ms requires 1 through 2147483647');
   const cacheFrom = values['reuse-cache-from'] === undefined ? null : localPreparationPath(values['reuse-cache-from']);
+  const recoveryNames = ['installed-source', 'install-receipt', 'install-receipt-sha256'];
+  const recovery = recoveryNames.some(name => values[name] !== undefined);
+  if (recovery && (cacheFrom || recoveryNames.some(name => typeof values[name] !== 'string' || !values[name]))) {
+    throw new Error('Package-only recovery requires its source, receipt and receipt digest together, without cache reuse');
+  }
+  if (recovery) for (const name of ['installed-source', 'install-receipt']) localPreparationPath(values[name]);
   for (const name of ['bun', 'state-root', 'output']) localPreparationPath(values[name]);
   const bun = await realpath(values.bun), output = localPreparationPath(values.output);
   state = localPreparationPath(values['state-root']);
   const root = await realpath(localPreparationPath(source));
   for (const path of [bun, root]) localPreparationPath(path);
-  assertSeparatePreparationPaths({ source: root, state, output, ...(cacheFrom ? { oldState: cacheFrom } : {}) });
+  const nodeDistribution = await canonicalPreparationPath(values['node-distribution'] ?? dirname(process.execPath));
+  assertSeparatePreparationPaths({ source: root, state, output, nodeDistribution, ...(cacheFrom ? { oldState: cacheFrom } : {}) });
   const manifestBytes = await readFile(join(root, 'package.json')), manifest = JSON.parse(manifestBytes);
   const lockBytes = await readFile(join(root, 'bun.lock'));
   if (process.versions.node !== manifest.dependencies.node) throw new Error('Use the exact Node version in the production manifest');
@@ -45,7 +54,10 @@ try {
     manifestSha256: digest(manifestBytes), lockSha256: digest(lockBytes),
     preparationEntrySha256: await fileSha256(fileURLToPath(import.meta.url)),
     preparationSupportSha256: await fileSha256(fileURLToPath(new URL('./host-preparation.mjs', import.meta.url))) };
+  const installed = recovery ? await inspectInstalledInput({ candidateRoot: root, installedSource: values['installed-source'],
+    receiptPath: values['install-receipt'], receiptSha256: values['install-receipt-sha256'], output, state }) : null;
   attempt = await openPreparationAttempt(state, binding, cacheFrom);
+  if (installed) { attempt.receipt.installedDependencyInput = installed.provenance; await attempt.save(); }
   process.stdout.write(JSON.stringify({ status: 'preparing', receipt: attempt.path, timeoutMs,
     cacheReuse: attempt.receipt.previous?.reuse ?? null }) + '\n');
   const path = name => join(state, name);
@@ -69,8 +81,10 @@ try {
   const version = await step('bun-version', bun, ['--version'], 10000);
   if ((await readFile(version.stdout, 'utf8')).trim() !== bunVersion) throw new Error('Use the exact Bun version in packageManager');
   const selected = ['gxde-aios-plugins', '@gxde-aios/plugin-kit', 'gxde-plugin-workspace', 'gxde-plugin-portal', 'gxde-plugin-todo', 'gxde-plugin-balance', 'gxde-plugin-remote-companion'];
-  await step('install', bun, ['install', '--production', '--frozen-lockfile', '--backend=copyfile', '--verbose', ...selected.flatMap(name => ['--filter', name])]);
-  await step('package', process.execPath, ['scripts/package-host.mjs', '--output', output]);
+  if (!installed) await step('install', bun, ['install', '--production', '--frozen-lockfile', '--backend=copyfile', '--verbose', ...selected.flatMap(name => ['--filter', name])]);
+  const packageArgs = ['scripts/package-host.mjs', '--output', output, '--node-distribution', nodeDistribution];
+  if (installed) packageArgs.push('--installed-source', values['installed-source'], '--install-receipt', values['install-receipt'], '--install-receipt-sha256', values['install-receipt-sha256']);
+  await step('package', process.execPath, packageArgs);
   if (digest(await readFile(join(root, 'bun.lock'))) !== binding.lockSha256) throw new Error('The source production lock changed');
   const runtime = JSON.parse(await readFile(join(output, 'gxde-host-runtime.json'), 'utf8'));
   if (runtime.platform !== 'win32' || runtime.arch !== 'x64' || runtime.versions.node !== process.versions.node) throw new Error('Unexpected installed runtime identity');
