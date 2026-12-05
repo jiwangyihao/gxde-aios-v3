@@ -279,6 +279,95 @@ class SettingsWindow(Desktop):
                 (self.artifacts / 'case.json').write_text(json.dumps(self.record, ensure_ascii=False, indent=2) + '\n')
 
 
+def window_actions(ui, sdk_files):
+    """Test the real window owners; never persist the draft or type in a settings field."""
+    ui.scale = 1
+    ui.record = {'keys': [], 'pages': [], 'controls': [], 'roundTrips': []}
+    ui.env['USERPROFILE'] = str(ui.home)
+    draft = '消息草稿'
+    marker = os.urandom(12).hex()
+
+    def check_draft(value):
+        def matches():
+            return any(n.visible and n.name == draft and n.text == value
+                       for n in ui.accessibility.nodes(ui.main.pid, role=editor.role))
+        ui.wait('original unsent draft text', matches, 4)
+
+    def owner_active(window):
+        return int(_run('xdotool', 'getactivewindow')) == int(window)
+
+    def require_focus(name):
+        return ui.wait('keyboard focus on ' + name, lambda: ui.observe_focus((name,)), 4)
+
+    ui.main = sp.Popen([ui.app, '--chat'], cwd=ui.work, env=ui.env, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+    try:
+        ui.main_xid = ui.window(ui.main.pid, MAIN, 16, 34, 740, 520)
+        ui.xid = ui.main_xid
+        _run('xdotool', 'windowactivate', '--sync', ui.main_xid)
+        ui.accessibility.title = MAIN
+        editor = ui.find(draft)
+        ui.click_node(editor)
+        require_focus(draft)
+        ui.command('type', '--clearmodifiers', '--file', '-', value=marker)
+        check_draft(marker)
+        exe = Path('/proc') / str(ui.main.pid) / 'exe'
+        require(exe.resolve() == ui.app, 'Wrong workbench executable')
+        mapped = {r.split(maxsplit=5)[5] for r in (exe.parent / 'maps').read_text().splitlines()
+                  if len(r.split(maxsplit=5)) == 6}
+        require(all(str(lib) in mapped for lib in sdk_files[1:]), 'Genuine GXTK7 libraries not mapped')
+        frame = ui.bounds_of(ui.main_xid)
+        require((frame[2] - frame[0], frame[3] - frame[1]) == (740, 520), 'Not the narrow workbench')
+        ui.record.update(mainXid=ui.main_xid, mainClientPx=frame, exeSha256=digest(exe),
+                         sdkSha256=[digest(lib) for lib in sdk_files], hostStarted=False)
+        for source, dismiss in ((draft, 'Escape'), ('桌面菜单', 'alt+F4')):
+            if source == draft:
+                ui.key('ctrl+comma')
+            else:
+                ui.tab_to((source,), 48)
+                _run('xdotool', 'mousemove', 1, 1)
+                ui.key('space')
+                ui.wait('visible Settings menu item', lambda: next((n for n in ui.nodes()
+                        if n.name == '设置' and n.role == 'menu item' and n.enabled), None), 4)
+                ui.key('Return')
+            ui.xid = ui.wait('settings opened from ' + source, lambda: ui.visible_window(SETTINGS), 4)
+            ui.wait('active settings window', lambda: owner_active(ui.xid), 4)
+            transient = re.search(r'0x[0-9a-fA-F]+', _run('xprop', '-id', ui.xid, 'WM_TRANSIENT_FOR'))
+            require(transient and int(transient[0], 16) == int(ui.main_xid), 'Wrong transient parent')
+            ui.accessibility.title = SETTINGS
+            ui.bounds = ui.bounds_of(ui.xid)
+            require_focus('设置分区')
+            ui.key('ctrl+comma')
+            ui.nav('Tab')
+            field = ui.wait('Tab enters a visible settings editor', lambda: next((n for n in ui.nodes()
+                            if n.states & _FOCUSED and n.enabled and n.role in ('text', 'entry', 'password text')
+                            and ui.contained(n)), None), 4)
+            require(ui.visible_window(SETTINGS) == ui.xid and owner_active(ui.xid),
+                    'Repeated Preferences did not keep the single original settings window')
+            ui.nav('shift+Tab')
+            require_focus('设置分区')
+            ui.nav('Tab')
+            ui.key(dismiss)
+            ui.wait('only settings closed', lambda: not ui.visible_window(SETTINGS)
+                    and ui.visible_window(MAIN) == ui.main_xid and owner_active(ui.main_xid), 5)
+            ui.accessibility.title = MAIN
+            settings_xid, ui.xid = ui.xid, ui.main_xid
+            returned = require_focus(source)
+            if source == draft:
+                ui.command('type', '--clearmodifiers', '--file', '-', value='x')
+                marker += 'x'
+            check_draft(marker)
+            ui.record['roundTrips'].append({'source': source, 'settingsXid': settings_xid,
+                    'dismiss': dismiss, 'firstControlRole': field.role, 'focusReturnedTo': returned.name,
+                    'draftMatches': True})
+        ui.key('alt+F4')
+        ui.record['exit'] = ui.main.wait(timeout=5)
+        require(ui.record['exit'] == 0, 'Chat did not close normally')
+    finally:
+        ui.stop(ui.main)
+        ui.accessibility.close()
+        (ui.artifacts / 'window-actions.json').write_text(json.dumps(ui.record, ensure_ascii=False, indent=2) + '\n')
+
+
 def exercise(args, output, root):
     outer = json.loads((root / 'namespaces.json').read_bytes())
     private = {key: os.readlink('/proc/self/ns/' + key) for key in outer}
@@ -291,6 +380,9 @@ def exercise(args, output, root):
     sp.run(['mount', '--bind', sock, '/tmp/.X11-unix'], check=True)
     with ExitStack() as stack:
         boot_display(stack, root, isolated_socket_dir=True); _private_environment(root)
+        if args.window_actions:
+            window_actions(SettingsWindow(args.app, root, output, {}), sdk_files)
+            return
         for scale in (1, 1.75):
             for narrow in (True, False):
                 name = ('narrow' if narrow else 'wide') + '-scale-' + str(scale)
@@ -306,6 +398,7 @@ if __name__ == '__main__':
     parser.add_argument('--sdk', type=Path, required=True)
     parser.add_argument('--qml-root', type=Path, required=True)
     parser.add_argument('--artifacts', type=Path, required=True)
+    parser.add_argument('--window-actions', action='store_true', help='Only the narrow chat/settings opening and closing journey')
     parser.add_argument('--worker', type=Path)
     args = parser.parse_args(); os.umask(0o077)
     args.app = args.app.resolve(strict=True); args.sdk = args.sdk.resolve(strict=True)
@@ -322,4 +415,5 @@ if __name__ == '__main__':
             sp.run(['unshare', '--user', '--map-root-user', '--mount', '--propagation', 'private', '--net', '--fork', '--kill-child=KILL',
                     'sh', '-ec', 'ip link set lo up; exec dbus-run-session -- "$@"', 'private-settings', sys.executable, '-B',
                     Path(__file__).resolve(), '--worker', root, '--app', args.app, '--sdk', args.sdk,
-                    '--qml-root', args.qml_root, '--artifacts', dest], cwd=root, env=env, check=True, timeout=180)
+                    '--qml-root', args.qml_root, '--artifacts', dest, *(['--window-actions'] if args.window_actions else [])],
+                   cwd=root, env=env, check=True, timeout=180)
