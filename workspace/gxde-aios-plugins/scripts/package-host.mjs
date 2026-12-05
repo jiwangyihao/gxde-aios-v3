@@ -174,6 +174,27 @@ export async function copyNativeNodeLicense(nodePackage, platform = process.plat
     matchingReleaseArchive: release.archive, matchingReleaseArchiveSha256: release.archiveSha256 };
 }
 
+/** The production first-launch boundary. Windows admission must finish before launch is reachable. */
+export async function preparePackagedNode(staging, versions, { nodeDistribution, platform = process.platform,
+  arch = process.arch, launch = run } = {}) {
+  const nodeRelative = 'node_modules/node/bin/' + (platform === 'win32' ? 'node.exe' : 'node');
+  const node = runtimeFile({ root: staging }, nodeRelative, 'Node executable', true);
+  if (platform === 'darwin') requireMachO(node, arch, true);
+  if (platform === 'win32') requireWindowsPE(node, arch, true);
+  const nodePackage = join(staging, 'node_modules', 'node');
+  const nodeLicense = platform === 'win32' ? await copyNativeNodeLicense(nodePackage, platform, arch, nodeDistribution) : undefined;
+  try {
+    const { stdout } = await launch(node, ['--input-type=module', '--eval',
+      'process.stdout.write(JSON.stringify({platform:process.platform,arch:process.arch,version:process.versions.node,execPath:process.execPath}));'],
+    { cwd: staging, env: nativeChildEnv(), timeout: 10000 });
+    requireNodeIdentity(node, { platform, arch, version: versions.node }, JSON.parse(stdout));
+  } catch (cause) {
+    throw new Error(`Bundled Node verification failed for ${node}: ${cause.message}. Reinstall the pinned Node package on this native host before packaging.`, { cause });
+  }
+  if (platform !== 'win32') await copyNativeNodeLicense(nodePackage, platform, arch, nodeDistribution);
+  return { nodeRelative, node, nodePackage, nodeLicense };
+}
+
 // Resolve an output that need not exist yet without creating anything in an input tree.
 async function canonicalOutput(path) {
   try { return await realpath(path); }
@@ -316,22 +337,9 @@ export async function packageHost({ output, browserCache, computerUseProvider, c
       const expected = source.dependencies[name];
       if (expected && /^\d/.test(expected) && manifest.version !== expected) throw new Error(`Installed ${name} ${manifest.version}, expected ${expected}`);
     }
-    const nodeRelative = 'node_modules/node/bin/' + (process.platform === 'win32' ? 'node.exe' : 'node');
-    const node = runtimeFile({ root: staging }, nodeRelative, 'Node executable', true);
-    if (process.platform === 'darwin') requireMachO(node, process.arch, true);
-    if (process.platform === 'win32') requireWindowsPE(node, process.arch, true);
-    try {
-      const { stdout } = await run(node, ['--input-type=module', '--eval',
-        'process.stdout.write(JSON.stringify({platform:process.platform,arch:process.arch,version:process.versions.node,execPath:process.execPath}));'],
-      { cwd: staging, env: nativeChildEnv(), timeout: 10000 });
-      requireNodeIdentity(node, { platform: process.platform, arch: process.arch, version: versions.node }, JSON.parse(stdout));
-    } catch (cause) {
-      throw new Error(`Bundled Node verification failed for ${node}: ${cause.message}. Reinstall the pinned Node package on this native host before packaging.`, { cause });
-    }
+    const { nodeRelative, node, nodePackage, nodeLicense } = await preparePackagedNode(staging, versions, { nodeDistribution });
     // node's trusted installer fetches its native archive. Keep its binary and license,
     // not a duplicate executable, development headers or the installer's nested npm lock.
-    const nodePackage = join(staging, 'node_modules', 'node');
-    const nodeLicense = await copyNativeNodeLicense(nodePackage, process.platform, process.arch, nodeDistribution);
     await rm(join(nodePackage, 'node_modules'), { recursive: true, force: true });
     if (process.platform === 'win32') await rm(join(nodePackage, 'bin/node'), { force: true });
     const browserExecutable = browserCache ? await copyBrowser(staging, browserCache, versions, node) : null;
