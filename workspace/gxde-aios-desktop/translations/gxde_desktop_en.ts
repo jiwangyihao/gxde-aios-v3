@@ -87,6 +87,10 @@
     <context>
         <name>Main</name>
         <message>
+            <source>本机安全中心</source>
+            <translation>Local safety center</translation>
+        </message>
+        <message>
             <source>桌面菜单</source>
             <translation>Desktop menu</translation>
         </message>
@@ -1207,6 +1211,18 @@ Select the destination conversation before restoring the text and images. You st
     </context>
     <context>
         <name>ShellHost</name>
+        <message>
+            <source>未安装本机安全中心（gxde-computer-use）。请安装桌面控制组件。</source>
+            <translation>The local safety center (gxde-computer-use) is not installed. Install the desktop control component.</translation>
+        </message>
+        <message>
+            <source>无法启动本机安全中心。请检查桌面控制组件的安装。</source>
+            <translation>Could not start the local safety center. Check that the desktop control component is installed correctly.</translation>
+        </message>
+        <message>
+            <source>此平台不提供本机安全中心。</source>
+            <translation>The local safety center is not available on this platform.</translation>
+        </message>
         <message>
             <source>无法建立应用数据目录</source>
             <translation>Cannot create the application data directory</translation>
@@ -3285,6 +3301,14 @@ Fingerprint: %3</translation>
     </context>
     <context>
         <name>WorkbenchSettings</name>
+        <message>
+            <source>打开本机安全中心</source>
+            <translation>Open local safety center</translation>
+        </message>
+        <message>
+            <source>查看或停止本机电脑控制，无需连接 DSH。</source>
+            <translation>View or stop desktop access on this computer. No DSH connection is required.</translation>
+        </message>
         <message>
             <source>工作台设置</source>
             <translation>Workspace settings</translation>

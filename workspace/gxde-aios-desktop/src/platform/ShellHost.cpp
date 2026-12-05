@@ -3,14 +3,31 @@
 #include <QCryptographicHash>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QFileInfo>
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QLockFile>
 #include <QMenu>
+#include <QProcess>
 #include <QStandardPaths>
 #include <QSystemTrayIcon>
 #include <QThread>
 #include <QTimer>
+
+QString ShellHost::openLocalSafetyCenter() const {
+#ifdef Q_OS_LINUX
+    const QFileInfo helper(QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("gxde-computer-use")));
+    if (!helper.exists())
+        return tr("未安装本机安全中心（gxde-computer-use）。请安装桌面控制组件。");
+    // Use the same installed binary as the desktop entry, never PATH, DSH, or a supplied command.
+    if (!helper.isFile() || helper.isSymLink() || !helper.isExecutable()
+        || !QProcess::startDetached(helper.absoluteFilePath(), {QStringLiteral("--safety")}))
+        return tr("无法启动本机安全中心。请检查桌面控制组件的安装。");
+    return {};
+#else
+    return tr("此平台不提供本机安全中心。");
+#endif
+}
 
 namespace {
 class QtShellHost final : public ShellHost {

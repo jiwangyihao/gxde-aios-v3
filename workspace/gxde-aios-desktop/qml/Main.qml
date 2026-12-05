@@ -122,6 +122,13 @@ Native.GXMainWindow {
     function openSettings(section, opener) {
         settings.openSection(section, opener || root.activeFocusItem)
     }
+    function openLocalSafetyCenter(owner) {
+        const reason = appHost.openLocalSafetyCenter()
+        if (!reason) return
+        safetyUnavailable.transientParent = owner
+        safetyUnavailable.reason = reason
+        safetyUnavailable.open()
+    }
     function confirmUrl(url, owner = root) {
         if (linkConfirm.visible) return
         linkConfirm.returnFocusItem = owner.activeFocusItem
@@ -136,6 +143,7 @@ Native.GXMainWindow {
         case "settings": root.openSettings(0, opener); break
         case "remote": root.openSettings(1, opener); break
         case "extensions": root.openSettings(2, opener); break
+        case "localSafety": root.openLocalSafetyCenter(root); break
         case "appearance": appearance.routeOpener = opener; appearance.open(); break
         case "history": legacyHistory.routeOpener = opener; legacyHistory.open(); break
         case "about": aboutDialog.routeOpener = opener; aboutDialog.open(); break
@@ -203,6 +211,12 @@ Native.GXMainWindow {
             objectName: "todoButton"; text: qsTr("待办"); Accessible.name: text
             onTriggered: desktopMenu.activateRoute("todo")
         }
+        Native.MenuItem {
+            objectName: "localSafetyMenuItem"
+            visible: Qt.platform.os === "linux"
+            text: qsTr("本机安全中心"); Accessible.name: text
+            onTriggered: desktopMenu.activateRoute("localSafety")
+        }
         Native.MenuSeparator {}
         Native.MenuItem { text: qsTr("外观与帮助"); enabled: false; font.bold: true }
         Native.MenuItem {
@@ -249,6 +263,24 @@ Native.GXMainWindow {
         id: settings
         shell: root
         portalGate: portal.autoPopup
+    }
+    WorkbenchDialog {
+        id: safetyUnavailable
+        objectName: "localSafetyUnavailableDialog"
+        property string reason
+        title: qsTr("本机安全中心")
+        transientParent: root
+        modality: Qt.WindowModal
+        standardButtons: DialogButtonBox.Close
+        frameWidth: Math.min(460, transientParent.width - 32)
+        frameHeight: Math.min(transientParent.height - 32, Math.max(168, safetyReason.implicitHeight + 112))
+        onOpened: standardButton(DialogButtonBox.Close).forceActiveFocus(Qt.PopupFocusReason)
+        Native.Label {
+            id: safetyReason
+            width: parent.width
+            anchors.verticalCenter: parent.verticalCenter
+            text: safetyUnavailable.reason; textFormat: Text.PlainText; wrapMode: Text.Wrap
+        }
     }
     LegacyHistoryDialog {
         id: legacyHistory; objectName: "legacyHistoryDialog"; archive: root.appHistory; ownerWindow: root
