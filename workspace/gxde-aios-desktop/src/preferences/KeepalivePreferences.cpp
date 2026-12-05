@@ -55,7 +55,7 @@ bool KeepalivePreferences::available() const {
 
 QString KeepalivePreferences::unavailableReason() const {
     if (available()) return {};
-    return tr("当前未提供普通用户的 gxde-k9 保活服务或本应用的保活脚本。开关仍会保存；手动启动不受影响。");
+    return tr("当前无法保活。设置会保留，仍可手动启动应用。");
 }
 
 void KeepalivePreferences::refresh() {
