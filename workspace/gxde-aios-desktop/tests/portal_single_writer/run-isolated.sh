@@ -6,7 +6,7 @@ here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 if [[ ${1:-} == --inside ]]; then
     [[ $# == 1 && $HOME == /mnt/profile/home && $DSH_HOME == /mnt/profile/dsh ]]
     for ns in user net mnt pid; do key=W3_OUTER_${ns^^}; [[ $(readlink /proc/self/ns/"$ns") != "${!key}" ]]; done
-    if [[ $W7_PORTAL_SCENE == staging-order || $W7_PORTAL_SCENE == remove-ack-normal || $W7_PORTAL_SCENE == remove-ack-lost || $W7_PORTAL_SCENE == save-ack-* ]]; then
+    if [[ $W7_PORTAL_SCENE == staging-order* || $W7_PORTAL_SCENE == remove-ack-normal || $W7_PORTAL_SCENE == remove-ack-lost || $W7_PORTAL_SCENE == save-ack-* ]]; then
         # The Qt legacy-store check reads data beneath this verified private HOME.
         export XDG_DATA_HOME="$HOME/data"
     fi
@@ -17,7 +17,7 @@ if [[ ${1:-} == --inside ]]; then
     fi
     if [[ $W7_PORTAL_SCENE == draft-consumer ]]; then
         exec dbus-run-session -- timeout --signal=TERM --kill-after=8s 240s /usr/bin/python3 -B "$here/../portal_draft_consumer/receipts.py"
-    elif [[ $W7_PORTAL_SCENE == staging-order ]]; then
+    elif [[ $W7_PORTAL_SCENE == staging-order* ]]; then
         exec timeout --signal=TERM --kill-after=8s 120s dbus-run-session -- \
             xvfb-run -a -s '-screen 0 1600x1000x24 -dpi 96 -nolisten tcp -noreset' \
             /usr/bin/python3 -B "$here/staging_order_x11.py"
@@ -41,7 +41,7 @@ if [[ ${1:-} == --inside ]]; then
     exec dbus-run-session -- timeout --signal=TERM --kill-after=8s 240s /usr/bin/python3 -B "$here/desktop.py"
 fi
 usage() {
-    printf 'Usage: bash %s --app APP --source HELPER --runtime RUNTIME --artifacts DIR [--gxtk7-prefix SDK] [--save-ack [--scene text|result followed by -normal|-local|-refused|-lost] [--locale zh_CN|en_US|en_GB] | --cancel-download | --remove-ack | --staging-order | --draft-consumer | --fullscreen | --audio-details | --geometry --screen-probe PROBE [--scene edge|roomy|limited|all] [--preview]]\n' "$0" >&2
+    printf 'Usage: bash %s --app APP --source HELPER --runtime RUNTIME --artifacts DIR [--gxtk7-prefix SDK] [--save-ack [--scene text|result followed by -normal|-local|-refused|-lost] [--locale zh_CN|en_US|en_GB] | --cancel-download | --remove-ack | --staging-order [--scene order|concurrent|all] | --draft-consumer | --fullscreen | --audio-details | --geometry --screen-probe PROBE [--scene edge|roomy|limited|all] [--preview]]\n' "$0" >&2
     printf 'Geometry requires M9_LANE, M9_TEST_HOME under its profile, and artifacts under its evidence directory. No build or dependency download is performed.\n' >&2
     exit 2
 }
@@ -96,7 +96,7 @@ if [[ $geometry == 1 ]]; then
     if [[ $scene == all ]]; then scenes=(edge roomy limited); fi
     prefix=w7-portal-released
 else
-    [[ -z $probe && ( $scene == all || $save_ack == 1 ) && $preview == 0 ]] || usage
+    [[ -z $probe && ( $scene == all || $save_ack == 1 || $staging_order == 1 ) && $preview == 0 ]] || usage
     if [[ $draft_consumer == 1 ]]; then
         scenes=(draft-consumer)
         prefix=portal-draft-consumer
@@ -127,7 +127,12 @@ else
         prefix=portal-save-ack
     elif [[ $staging_order == 1 ]]; then
         extra=(--cap-drop ALL)
-        scenes=(staging-order)
+        case $scene in
+            order) scenes=(staging-order) ;;
+            concurrent) scenes=(staging-order-concurrent) ;;
+            all) scenes=(staging-order staging-order-concurrent) ;;
+            *) usage ;;
+        esac
         prefix=portal-staging-order
     elif [[ $remove_ack == 1 ]]; then
         extra=(--cap-drop ALL)
@@ -155,7 +160,7 @@ printf '%s\n' "$output"
 overall=0
 for current in "${scenes[@]}"; do
     destination=$output
-    if [[ $geometry == 1 || $remove_ack == 1 || $save_ack == 1 ]]; then destination=$output/$current; mkdir -m 700 "$destination"; fi
+    if [[ $geometry == 1 || $remove_ack == 1 || $save_ack == 1 || $staging_order == 1 ]]; then destination=$output/$current; mkdir -m 700 "$destination"; fi
     set +e
     bwrap --die-with-parent --new-session --unshare-all --unshare-user --clearenv \
         --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/sbin /sbin --symlink usr/lib /lib --symlink usr/lib64 /lib64 \

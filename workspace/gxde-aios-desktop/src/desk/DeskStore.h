@@ -30,6 +30,7 @@ class DeskStore : public QObject
     Q_PROPERTY(bool hasStagedItems READ hasStagedItems NOTIFY itemsChanged)
     Q_PROPERTY(bool portalReady READ portalReady NOTIFY portalStateChanged)
     Q_PROPERTY(bool portalBusy READ portalBusy NOTIFY portalStateChanged)
+    Q_PROPERTY(qint64 portalRevision READ portalRevision NOTIFY portalStateChanged)
     Q_PROPERTY(bool stagingPending READ stagingPending NOTIFY portalStateChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(bool todoOnTop READ todoOnTop WRITE setTodoOnTop NOTIFY todoOnTopChanged)
@@ -45,6 +46,7 @@ public:
     void bindPortal(PortalStagingClient *client);
     bool portalReady() const;
     bool portalBusy() const;
+    qint64 portalRevision() const;
     bool stagingPending() const { return m_staging; }
     bool prepareItem(const QString &id, std::function<void(bool)> done);
     bool readingAudioProperties() const { return m_readingAudio; }

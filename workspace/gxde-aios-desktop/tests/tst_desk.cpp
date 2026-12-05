@@ -1218,13 +1218,16 @@ void DeskTest::portalPreviewPreservesSelection()
 void DeskTest::portalRemovalFeedback_data()
 {
     QTest::addColumn<bool>("blocked");
-    QTest::newRow("cancel-then-confirm") << false;
-    QTest::newRow("cancel-then-write-fails") << true;
+    QTest::addColumn<bool>("refreshInDialog");
+    QTest::newRow("cancel-then-confirm") << false << false;
+    QTest::newRow("cancel-then-write-fails") << true << false;
+    QTest::newRow("refresh-while-confirmation-open") << true << true;
 }
 
 void DeskTest::portalRemovalFeedback()
 {
     QFETCH(bool, blocked);
+    QFETCH(bool, refreshInDialog);
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     PortalWindowFixture portal(directory.path());
@@ -1262,10 +1265,17 @@ void DeskTest::portalRemovalFeedback()
     QSignalSpy failed(&portal.store, &DeskStore::operationFailed);
     QTest::keyClick(portal.window, Qt::Key_Delete);
     QTRY_VERIFY(dialog->property("opened").toBool());
+    if (refreshInDialog) QVERIFY(portal.store.refreshAndWait());
     auto *confirm = findVisualItem(portal.window->contentItem(), QStringLiteral("deskConfirmRemove"));
     QVERIFY(confirm && confirm->isVisible() && confirm->isEnabled());
     QTest::mouseClick(portal.window, Qt::LeftButton, {}, confirm->mapToScene(confirm->boundingRect().center()).toPoint());
-    if (blocked) {
+    if (refreshInDialog) {
+        QTRY_VERIFY(status->isVisible() && status->property("text").toString().contains(QStringLiteral("重新确认")));
+        QCOMPARE(failed.size(), 0);
+        QVERIFY(portal.store.portalReady());
+        QVERIFY(portal.store.item(ids.first()).value(QStringLiteral("pinned")).toBool());
+        QCOMPARE(readFile(manifest), authoritative);
+    } else if (blocked) {
         QTRY_COMPARE(failed.size(), 1);
         QVERIFY(!portal.store.portalReady());
         QVERIFY(status->isVisible() && !portal.store.error().isEmpty());

@@ -153,14 +153,102 @@ class Proof(ack.Proof):
         ui.close_qt(); host.close(); self.protected_unchanged('final')
 
 
+class ConcurrentProof(Proof):
+    def start_host(self):
+        # Observe ordinary responses, including 409. No response gate or replay.
+        host = w.Host(self.children, 'present', len(self.hosts) + 1)
+        self.hosts.append(host)
+        return host
+
+    @staticmethod
+    def posts(view):
+        return [r for r in view['requests'] if r['path'] == w.ROUTE and r['method'] == 'POST']
+
+    def checkpoint(self, host, phase, revision, keys):
+        view = host.observe(phase)
+        expected = {'scope': self.scope, 'revision': revision, 'items': [self.entries[k] for k in keys]}
+        require(view['snapshot'] == expected == self.disk(), 'Unexpected persisted IDs or order: ' + phase)
+        require(view['carrier']['status'] == 200 and view['carrier']['body'] == {'ok': True, 'snapshot': expected}
+                and view['originals'] == [{'itemId': row['id'], **row['blob']} for row in expected['items']],
+                'Authenticated read or service original differs: ' + phase)
+        self.protected_unchanged(phase)
+        self.report['checkpoints'].append({'phase': phase, 'revision': revision,
+                                         'itemIds': [r['id'] for r in expected['items']]})
+        return view
+
+    def run(self):
+        host = self.start_host()
+        self.ui = ui = UI(self.children, self.report)
+        self.fixtures()
+        ui.launch(host)
+        initial = host.initial['snapshot']
+        self.scope = initial['scope']
+        require(initial['revision'] == 0 and initial['items'] == [] and not w.business_storage(), 'Dirty dataset')
+        keys = []
+        for key in ('A', 'B', 'guard'):
+            ui.stage_file(self.files[key])
+            keys.insert(0, key)
+            ui.expect_rows([self.files[k].name for k in keys])
+            self.entry(key, host.observe('input-' + key.lower())['snapshot']['items'][0])
+        ui.clear_selection()
+        for key in ('A', 'B'):
+            ui.click_node(ui.checks()[keys.index(key)])
+        ui.selection(keys, ['A', 'B'])
+        ui.click('移除'); ui.find('确认移除', action=True)
+        opened = self.checkpoint(host, 'confirmation-open', 3, keys)
+        self.report['confirmedIds'] = [self.entries[k]['id'] for k in ('A', 'B')]
+        self.peer = ack.Peer(host)
+        require(self.peer.request() == opened['snapshot'], 'Peer read a different bucket')
+        added = self.peer.stage(self.files['C'], 3)
+        self.entry('C', added['items'][0]); keys.insert(0, 'C')
+        winner = self.checkpoint(host, 'same-name-arrival', 4, keys)
+        require(added == winner['snapshot'] and [r['status'] for r in self.posts(winner)[len(self.posts(opened)):]] == [200],
+                'Independent stage changed more than one item or revision')
+        self.peer.close(); self.peer = None
+        storage = w.business_storage()
+        ui.click('确认移除'); ui.absent('确认移除'); ui.notice('拒绝', '移除')
+        stale = self.checkpoint(host, 'stale-confirmation-refused', 4, keys)
+        refused = self.posts(stale)[len(self.posts(winner)):]
+        require([r['status'] for r in refused] == [409] and w.business_storage() == storage,
+                'Stale confirmation changed storage or retried')
+        ui.click('重新读取暂存区'); ui.expect_rows([self.files[k].name for k in keys])
+        require(not ui.checks()[0].states & _CHECKED, 'New twin inherited the original selection')
+        ui.clear_selection()
+        for key in ('A', 'B'):
+            ui.click_node(ui.checks()[keys.index(key)])
+        ui.selection(keys, ['A', 'B'])
+        ui.click('移除'); ui.find('确认移除', action=True)
+        fresh = self.checkpoint(host, 'fresh-confirmation-open', 4, keys)
+        require(self.posts(fresh) == self.posts(stale) and w.business_storage() == storage,
+                'Reread or opening the confirmation repeated the removal')
+        ui.click('确认移除'); ui.absent('确认移除'); ui.notice('已确认移除')
+        keys = ['C', 'guard']; ui.expect_rows([self.files[k].name for k in keys])
+        done = self.checkpoint(host, 'only-original-ids-removed', 5, keys)
+        confirmed = self.posts(done)[len(self.posts(fresh)):]
+        require([r['status'] for r in confirmed] == [200], 'Fresh confirmation did not write exactly once')
+        self.report.update(refused=refused, confirmed=confirmed, beforeCold={'portalPid': ui.main.pid,
+                           'hostPid': host.child.pid, 'snapshot': done['snapshot'], 'runtime': host.initial['runtime']})
+        ui.close_qt(); host.close(); storage = w.business_storage()
+        host = self.start_host(); ui.launch(host); ui.expect_rows([self.files[k].name for k in keys]); ui.selection(keys, [])
+        cold = self.checkpoint(host, 'cold-peer-survives', 5, keys)
+        require(host.initial['snapshot'] == done['snapshot'] and not self.posts(cold) and w.business_storage() == storage,
+                'Cold reopen replayed a write or changed IDs, bytes, or order')
+        require(ui.main.pid != self.report['beforeCold']['portalPid'] and host.child.pid != self.report['beforeCold']['hostPid'],
+                'Both processes must be cold')
+        self.report['afterCold'] = {'portalPid': ui.main.pid, 'hostPid': host.child.pid, 'snapshot': cold['snapshot']}
+        ui.close_qt(); host.close(); self.protected_unchanged('final')
+
+
 def main():
     os.umask(0o077)
-    report = {'test': 'portal_staging_order_x11', 'status': 'failed', 'children': [], 'checkpoints': [], 'cleanupErrors': []}
-    proof = Proof(report)
+    scene = os.environ.get('W7_PORTAL_SCENE')
+    report = {'test': 'portal_staging_order_x11', 'scene': scene, 'status': 'failed',
+              'children': [], 'checkpoints': [], 'cleanupErrors': []}
+    proof = ConcurrentProof(report) if scene == 'staging-order-concurrent' else Proof(report)
     try:
         (w.OUTPUT / 'snapshots').mkdir(mode=0o700)
         try:
-            proof.prepare_display(scenes=('staging-order',))
+            proof.prepare_display(scenes=('staging-order', 'staging-order-concurrent'))
             proof.run()
         except Exception:
             proof.failure_evidence()
