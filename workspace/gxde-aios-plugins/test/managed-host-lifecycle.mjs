@@ -8,7 +8,7 @@
 import { spawn, execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, writeFileSync } from 'node:fs';
-import { lstat, mkdir, readFile, realpath, rename, stat, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readFile, realpath, rename, stat, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -24,7 +24,7 @@ export function safeFailure(error) {
 
 const rootDirectories = Object.freeze(['home', 'dsh', 'agents', 'config', 'cache', 'data', 'state', 'run',
   'appdata', 'localappdata', 'tmp', 'workspace', 'receipts']);
-const rootOperations = new Set(['validate-root-path', 'resolve-parent', 'create-root', 'seal-windows-acl',
+const rootOperations = new Set(['validate-root-path', 'resolve-parent', 'create-root', 'create-windows-bootstrap', 'seal-windows-acl',
   'stat-root', 'validate-root-type', 'resolve-root', 'validate-root-owner', 'write-owner-marker',
   ...rootDirectories.map(name => 'create-directory:' + name), 'write-launch-patch', 'complete']);
 const rootErrorCategories = Object.freeze({ EEXIST: 'already-exists', ENOENT: 'missing-path',
@@ -118,8 +118,17 @@ export function privateEnvironment(root, node, bootstrap = false) {
   return environment;
 }
 
-export async function sealWindowsRoot(root, node) {
-  const env = { ...privateEnvironment(root, node, true), GXDE_LIFECYCLE_PRIVATE_ROOT: root };
+// A derived USERPROFILE/AppData must not collide with independently-created runtime data.
+// Console reopens also get a new profile: never adopt or delete a previous bootstrap directory.
+export async function createWindowsBootstrap(root, node, onStep) {
+  onStep?.('create-windows-bootstrap');
+  const cwd = await mkdtemp(join(root, '.acl-bootstrap-'));
+  return { cwd, env: { ...privateEnvironment(cwd, node, true), GXDE_LIFECYCLE_PRIVATE_ROOT: root } };
+}
+
+export async function sealWindowsRoot(root, node, onStep) {
+  const { cwd, env } = await createWindowsBootstrap(root, node, onStep);
+  onStep?.('seal-windows-acl');
   const command = `
 $ErrorActionPreference = 'Stop'
 $path = $env:GXDE_LIFECYCLE_PRIVATE_ROOT
@@ -139,7 +148,7 @@ if (-not $actual.AreAccessRulesProtected -or $actual.GetOwner([System.Security.P
   await new Promise((accept, reject) => {
     execFile(join(env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
       ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', command],
-      { cwd: root, env, windowsHide: true, timeout: 10000, maxBuffer: 4096 }, (error, stdout) => {
+      { cwd, env, windowsHide: true, timeout: 10000, maxBuffer: 4096 }, (error, stdout) => {
         if (error || stdout.trim() !== 'private-root-v1') reject(new ProbeFailure('private-windows-acl-failed'));
         else accept();
       });
@@ -159,10 +168,7 @@ export async function reserveRoot(input, runtime, runId, onStep) {
     if (error.code === 'EEXIST') throw new ProbeFailure('probe-root-must-not-exist');
     throw error;
   }
-  if (process.platform === 'win32') {
-    onStep?.('seal-windows-acl');
-    await sealWindowsRoot(root, runtime.node);
-  }
+  if (process.platform === 'win32') await sealWindowsRoot(root, runtime.node, onStep);
   onStep?.('stat-root');
   const info = await lstat(root);
   onStep?.('validate-root-type');
