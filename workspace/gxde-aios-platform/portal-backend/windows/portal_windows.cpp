@@ -2,11 +2,8 @@
 
 #include <windows.h>
 #include "../../native/dwm.h"
-#include <shellapi.h>
-#include <shobjidl.h>
+#include "application_identity.h"
 #include <shellscalingapi.h>
-#include <propkey.h>
-#include <propvarutil.h>
 
 #include <QAbstractNativeEventFilter>
 #include <QGuiApplication>
@@ -408,27 +405,6 @@ QString windowTitle(HWND window)
     return QString::fromWCharArray(buffer.data(), length);
 }
 
-QString applicationId(HWND window, DWORD pid)
-{
-    IPropertyStore *store = nullptr;
-    if (SUCCEEDED(SHGetPropertyStoreForWindow(window, IID_PPV_ARGS(&store)))) {
-        PROPVARIANT value{};
-        QString appId;
-        if (SUCCEEDED(store->GetValue(PKEY_AppUserModel_ID, &value)) && value.vt == VT_LPWSTR && value.pwszVal)
-            appId = QString::fromWCharArray(value.pwszVal);
-        PropVariantClear(&value);
-        store->Release();
-        if (!appId.isEmpty()) return appId;
-    }
-    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-    if (!process) return {};
-    std::vector<wchar_t> path(32768);
-    DWORD count = DWORD(path.size());
-    const BOOL success = QueryFullProcessImageNameW(process, 0, path.data(), &count);
-    CloseHandle(process);
-    return success ? QString::fromWCharArray(path.data(), int(count)) : QString{};
-}
-
 bool taskWindow(HWND window)
 {
     if (!IsWindowVisible(window) || GetAncestor(window, GA_ROOT) != window) return false;
@@ -485,7 +461,7 @@ public:
                 if (old != entries_.cend() && old->pid == pid && old->thread == thread) identity.id = old->id;
             }
             if (identity.id.isEmpty()) identity.id = QStringLiteral("windows:%1:%2").arg(prefix_).arg(++serial_);
-            TaskWindow window{identity.id, windowTitle(handle), applicationId(handle, pid),
+            TaskWindow window{identity.id, windowTitle(handle), detail::taskApplicationId(handle, pid),
                               foreground == handle, IsIconic(handle) != FALSE};
             if (!sameWindow(identity)) continue;
             byHandle.insert(reinterpret_cast<quintptr>(handle), identity.id);
