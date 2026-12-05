@@ -210,6 +210,49 @@ TestCase {
         compare(Array.from(invoked.signalArguments[1]), ["choose", {confirmed: false}])
         compare(contributions.count, 0)
     }
+    function test_longPanelKeyboardNavigationKeepsActionsInView() {
+        const tail = "Last ‹row›: <b>原文</b> & %2"
+        const children = Array.from({length: 16}, (_, i) => ({type: "text", text: "Line " + i + " — " + tail}))
+        children.push({type: "text", text: tail},
+                      {type: "actions", items: [{label: "Use last row", action: {id: "pick", args: {value: tail}}}]})
+        const dialog = createTemporaryObject(panelComponent, testCase, {frameWidth: 360, frameHeight: 320})
+        verify(dialog)
+        panelHost.panel = {pkg: "owned", id: "detail", viewToken: "long-view", rendered: {type: "stack", children}}
+        panelHost.panelVisible = true
+        tryVerify(() => dialog.active && findText(dialog.contentItem, tail) !== null)
+        const last = findText(dialog.contentItem, tail)
+        const reload = findChild(dialog.contentItem, "reloadExtensionPanel")
+        const action = findChild(dialog.contentItem, "kit-action-pick")
+        verify(last && reload && action)
+        let viewport = last.parent
+        while (viewport && !(viewport instanceof Flickable)) viewport = viewport.parent
+        verify(viewport)
+        const inView = item => {
+            const bounds = item.mapToItem(viewport, Qt.rect(0, 0, item.width, item.height))
+            return item.visible && item.height > 0 && bounds.y >= -1 && bounds.y + bounds.height <= viewport.height + 1
+        }
+        const close = dialog.standardButton(DialogButtonBox.Close)
+        close.forceActiveFocus(Qt.TabFocusReason)
+        tryCompare(dialog, "activeFocusItem", close)
+        tryVerify(() => viewport.contentHeight > viewport.height * 2 && !inView(last))
+        const top = viewport.contentY
+        keyClick(Qt.Key_PageDown)
+        tryVerify(() => viewport.contentY > top + 1)
+        keyClick(Qt.Key_End)
+        tryVerify(() => inView(last) && inView(reload))
+        keyClick(Qt.Key_PageUp)
+        tryVerify(() => !inView(reload))
+        keyClick(Qt.Key_Home)
+        tryVerify(() => Math.abs(viewport.contentY - top) < 1)
+        for (let i = 0; i < 8 && !action.activeFocus; ++i) keyClick(Qt.Key_Tab)
+        tryVerify(() => action.activeFocus && inView(action))
+        compare(panelAttempts.count, 0)
+        compare(panelHost.reloadRequests, 0)
+        keyClick(Qt.Key_Return)
+        compare(panelInvoked.count, 1)
+        compare(Array.from(panelInvoked.signalArguments[0]), ["long-view", "pick", {value: tail}])
+    }
+
     function test_panelReplacementDoesNotRetargetHeldKey() {
         panelHost.panel = panelDocument("document-a")
         panelHost.panelVisible = true
