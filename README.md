@@ -2,12 +2,15 @@
 
 **状态：桌面产品持续收口，原机整体验收与正式发行未完成；144 个有效条目中，79 项尚待收口。**
 
-统计更新（北京时间）**2026-12-05 17:00:35（UTC+08:00）** · 本页统计的代码 **`eec487c`** · 实时公开主线 [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
+统计更新（北京时间）**2026-12-05 19:39:37（UTC+08:00）** · 本页统计的代码 **`6cadae2`** · 实时公开主线 [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
 
 **桌面做产品，DSH 做内核，不复刻 Gemini CLI。** [运行与安装](#官方-dsh-发行入口) · [源码导航](#文件导航) · [逐项台账](workspace/contracts/COVERAGE_MATRIX.json) · [公开实拍/缺陷](docs/real-device-qa/PROGRESS.md)。静态代码号绑定本页统计，实时徽章跟随公开 `main`（可能缓存一分钟）。
 
 > **新主线｜GXTK7 跨平台完整移植 & UI 人话重构：Linux 正式聊天窗已换用上游 GXMainWindow，私有 X11 已验窗口操作。**
 > 固定上游：[GXTK7 `c69c9a0`](https://github.com/GXDE-OS/GXTK7/tree/c69c9a0e4ac39a3521f990e241ef0cd4adf71623) 和 [Bernese `dd60c11`](https://github.com/GXDE-OS/gxde-bernese/tree/dd60c1188281a88333e26158e75cb26ce12d376a)。聊天内容、设置与对话窗、无框 Portal/Todo 继续迁移。跨端控件库已合入；Windows 默认渲染与 macOS 原生运行仍待验。
+
+**本批已合入：** 星小火默认显示并保留关闭选择；聊天外观窗和模型、草稿等选择器已过中英键盘与读屏验证。 [查看 Linux 实窗图](docs/real-device-qa/PROGRESS.md#服务器实窗星小火与桌面选择器)。Windows 三窗单列原机验收。
+
 ## 总体进度
 | 最终归属 | 条目总数 | 代码已合入 | 隔离整行通过 | 真机整行通过 | 剩余待收口 |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -44,11 +47,13 @@
 | N05 · 声明式 UI、六位置和可选隔离扩展 | 部分实现：声明式六位置协议、Qt 渲染器、图表与面板动作。 | 全部位置的生产插件交互、社区插件兼容与可选隔离/Web 降级。 |
 | N06 · Computer Use 本地确认、有限租约、撤销和物理急停 | 部分实现：本机确认、有限租约；同一租约撤销后观察被拒绝。 | 物理急停、真实 Wayland 输入与合成器、其他平台；不是整机控制全过。 |
 | N07 · 独立平台层与三端一致性 | 部分实现：同源 GXTK7 模块已在 Linux SDK 实跑；Windows x64 已编译安装，Wine 软件渲染可操作。 | Windows 默认渲染首帧及原生验证，macOS AppKit 编译、安装、起窗，以及三端一致性。 |
-| N08 · 可插拔静态形象、逐作品署名、关闭和缺包 | 部分实现：静态形象加载/署名，关闭及缺包无占位。 | 逐作品授权和可发行素材；合成测试图片不是发行资产。 |
+| N08 · 可插拔静态形象、逐作品署名、关闭和缺包 | 部分实现：星小火随独立数据包安装，首次显示带逐图署名，关闭后重启仍隐藏。运行中换色同步切换图片与署名。 | 在正式系统安装及目标平台复验形象显示和设置。 |
 N03 公开源码核对点：[真实模型接收端的字节/来源断言](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/tests/attachments/verify.py#L78-L113)、[仅本机预览提示](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/AttachmentPreviewDialog.qml#L58-L64)、[明确发送边界](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/ChatComposer.qml#L193-L197)。源码可审计，不公开私有原始收件或截图。
 ## 最近合入（日期为提交的北京时间）
+- **2026-12-05 · 桌面控件：** [外观窗与模型、草稿和自定义下拉框的键盘和读屏 · `6cadae2`](https://github.com/jiwangyihao/gxde-aios-v3/commit/6cadae2943ab09448c8227163dce901688c629a5)。
+- **2026-12-05 · 星小火：** [首次显示、随系统换色、记住关闭选择 · `3d93ad1`](https://github.com/jiwangyihao/gxde-aios-v3/commit/3d93ad133309a992a2995bfb9dcbb7f4eeeb4b77)；[随包安装明暗立绘和逐图署名 · `33e2bfd`](https://github.com/jiwangyihao/gxde-aios-v3/commit/33e2bfd6b2336d517e893206bccb905bfae36076)。
+- **2026-12-05 · 其他主线：** [M9 INFRA: Integrate worker/M9/1616-docs-kit-panel · `f330848`](https://github.com/jiwangyihao/gxde-aios-v3/commit/f3308485d712b3218a210fa22f2504df5eb7328f)；[M9 INFRA: Integrate worker/M9/1438-docs-message-version · `9536e3c`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9536e3cbbc46c28325b23d687224e6b159b3ea9e)；[M9 INFRA: Integrate worker/W4/1438-message-version-viewport · `e9bd70a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/e9bd70acc2711471fa6c3b1083197d86b2b0f6f3)；[M9 INFRA: Integrate worker/M9/1438-docs-preference · `2ae1bdd`](https://github.com/jiwangyihao/gxde-aios-v3/commit/2ae1bdd8af91797cef85780f205acea180170a08)。
 - **2026-12-05 · Qt 插件界面：** [扩展面板可用键盘翻页，末端按钮随焦点滚入视口 · `eec487c`](https://github.com/jiwangyihao/gxde-aios-v3/commit/eec487cbf5e17f5b510cbe50fe91bba2527021d4)。
-- **2026-12-05 · 其他主线：** [M9 INFRA: Integrate worker/M9/1438-docs-message-version · `9536e3c`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9536e3cbbc46c28325b23d687224e6b159b3ea9e)；[M9 INFRA: Integrate worker/W4/1438-message-version-viewport · `e9bd70a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/e9bd70acc2711471fa6c3b1083197d86b2b0f6f3)；[M9 INFRA: Integrate worker/M9/1438-docs-preference · `2ae1bdd`](https://github.com/jiwangyihao/gxde-aios-v3/commit/2ae1bdd8af91797cef85780f205acea180170a08)；[M9 INFRA: Integrate worker/W3/1438-preference-migration · `f2c079c`](https://github.com/jiwangyihao/gxde-aios-v3/commit/f2c079c344a33f5059acdef62493eeb978a03b6e)；[M9 INFRA: Integrate worker/M9/1438-docs-final · `7f39b05`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7f39b05db2fe8210c177f4bf347336e6bc396d62)；[M9 INFRA: Integrate worker/M9/1438-win-deploy · `912f364`](https://github.com/jiwangyihao/gxde-aios-v3/commit/912f36401b50937b8692334268b5809fd8771f3d)；[M9 INFRA: Integrate worker/M9/1438-win-product · `1198c96`](https://github.com/jiwangyihao/gxde-aios-v3/commit/1198c96c14c17c94d16596b5a017e949798d819d)。
 
 ## 发布前 TODO
 - 优先完成上方 GXTK7 跨平台移植与 UI 人话重构，按原生控件、窗体和文案逐项验收，不以旧换装代替。
