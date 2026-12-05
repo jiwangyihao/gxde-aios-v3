@@ -7,8 +7,10 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QPushButton>
+#include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTest>
@@ -80,6 +82,56 @@ private slots:
         QCOMPARE(app.preferenceMigration.todoReason(), QStringLiteral("已迁移"));
         QVERIFY(!QSettings().contains(panelKey)); QCOMPARE(QSettings().value("unrelated/keep").toString(), QStringLiteral("unchanged"));
         QVERIFY(!DeskStore().todoOnTop());
+    }
+
+    void keyboardCanReadLastNoticeBeforeApplying() {
+        const QFont previous = QApplication::font();
+        const auto restoreFont = qScopeGuard([previous] { QApplication::setFont(previous); });
+        QFont large = previous;
+        large.setPointSize(30);
+        QApplication::setFont(large);
+
+        auto host = createShellHost(); AppEnvironment app(*host); preview(app);
+        auto *dialog = app.qml.rootObjects().first()->findChild<QQuickWindow *>(QStringLiteral("preferenceMigrationDialog"));
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->isExposed());
+        auto *notice = dialog->findChild<QQuickItem *>(QStringLiteral("migrationCapacityNotice"));
+        auto *panel = dialog->findChild<QQuickItem *>(QStringLiteral("migrateFullscreenChoice"));
+        auto *todo = dialog->findChild<QQuickItem *>(QStringLiteral("migrateTodoChoice"));
+        auto *apply = dialog->findChild<QQuickItem *>(QStringLiteral("applySelectedPreferences"));
+        auto *close = dialog->findChild<QQuickItem *>(QStringLiteral("cancelPreferenceMigration"));
+        QVERIFY(notice && panel && todo && apply && close);
+        auto *view = notice->parentItem();
+        while (view && !view->property("contentY").isValid()) view = view->parentItem();
+        QVERIFY(view);
+        const auto fullyVisible = [view](QQuickItem *item) {
+            const auto bounds = item->mapRectToItem(view, item->boundingRect());
+            return bounds.top() >= -1 && bounds.bottom() <= view->height() + 1;
+        };
+        QTRY_VERIFY(view->height() > 0 && !fullyVisible(notice));
+        const qreal top = view->property("contentY").toReal();
+        QCOMPARE(dialog->activeFocusItem(), close);
+        QTest::keyClick(dialog, Qt::Key_PageDown);
+        QTRY_VERIFY(view->property("contentY").toReal() > top + 1);
+        QTest::keyClick(dialog, Qt::Key_End);
+        QTRY_VERIFY(fullyVisible(notice));
+        QVERIFY(!panel->property("checked").toBool() && !todo->property("checked").toBool() && !apply->isEnabled());
+        QTest::keyClick(dialog, Qt::Key_Home);
+        QTRY_VERIFY(qAbs(view->property("contentY").toReal() - top) < 1);
+        QTest::keyClick(dialog, Qt::Key_Tab);
+        QTRY_VERIFY(panel->hasActiveFocus() && fullyVisible(panel));
+        QTest::keyClick(dialog, Qt::Key_Space);
+        QTRY_VERIFY(apply->isEnabled());
+        QTest::keyClick(dialog, Qt::Key_Tab);
+        QTRY_VERIFY(todo->hasActiveFocus() && fullyVisible(todo));
+        QTest::keyClick(dialog, Qt::Key_Tab);
+        QTRY_VERIFY(close->hasActiveFocus());
+        QTest::keyClick(dialog, Qt::Key_Tab);
+        QTRY_VERIFY(apply->hasActiveFocus());
+        QTest::keyClick(dialog, Qt::Key_Space);
+        QTRY_VERIFY(app.preferenceMigration.finished() && close->hasActiveFocus());
+        QCOMPARE(app.preferenceMigration.todoReason(), QStringLiteral("未选择"));
+        QVERIFY(QSettings().value(panelKey).toBool());
     }
 
     void reportOnlyLegacyLimitDoesNotCreateOfflineStaging() {
