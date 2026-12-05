@@ -21,6 +21,23 @@ export function check(condition, code) {
 export function safeFailure(error) {
   return error instanceof ProbeFailure ? error.code : 'operation-failed';
 }
+
+const rootDirectories = Object.freeze(['home', 'dsh', 'agents', 'config', 'cache', 'data', 'state', 'run',
+  'appdata', 'localappdata', 'tmp', 'workspace', 'receipts']);
+const rootOperations = new Set(['validate-root-path', 'resolve-parent', 'create-root', 'seal-windows-acl',
+  'stat-root', 'validate-root-type', 'resolve-root', 'validate-root-owner', 'write-owner-marker',
+  ...rootDirectories.map(name => 'create-directory:' + name), 'write-launch-patch', 'complete']);
+const rootErrorCategories = Object.freeze({ EEXIST: 'already-exists', ENOENT: 'missing-path',
+  ENOTDIR: 'not-a-directory', EISDIR: 'is-a-directory', EACCES: 'access-denied', EPERM: 'operation-not-permitted',
+  ENAMETOOLONG: 'path-too-long', EROFS: 'read-only-filesystem', ENOSPC: 'storage-full', EDQUOT: 'storage-full',
+  EIO: 'io-failure', EMFILE: 'file-handle-limit', ENFILE: 'file-handle-limit', EBUSY: 'resource-busy',
+  EINVAL: 'invalid-argument', ERR_INVALID_ARG_TYPE: 'invalid-argument' });
+/** No message, path, stack, identity, ACL or arbitrary error code crosses this boundary. */
+export function privateRootDiagnostic(operation, error) {
+  const code = error && typeof error === 'object' && typeof error.code === 'string' ? error.code : '';
+  return { operation: rootOperations.has(operation) ? operation : 'unknown',
+    errorCategory: Object.hasOwn(rootErrorCategories, code) ? rootErrorCategories[code] : 'unknown' };
+}
 export const samePath = (left, right) => relative(left, right) === '';
 export function isWithin(root, path) {
   const tail = relative(root, path);
@@ -129,35 +146,52 @@ if (-not $actual.AreAccessRulesProtected -or $actual.GetOwner([System.Security.P
   });
 }
 
-async function reserveRoot(input, runtime, runId) {
+export async function reserveRoot(input, runtime, runId, onStep) {
+  onStep?.('validate-root-path');
   const root = localPath(resolve(input));
   check(root !== dirname(root) && !isWithin(runtime.root, root) && !isWithin(root, runtime.root), 'separate-probe-root-required');
+  onStep?.('resolve-parent');
   check(samePath(await realpath(dirname(root)), dirname(root)), 'canonical-probe-parent-required');
   // EEXIST is a refusal, including empty roots: never adopt, erase, or "resume" unknown input data.
+  onStep?.('create-root');
   try { await mkdir(root, { mode: 0o700 }); }
   catch (error) {
     if (error.code === 'EEXIST') throw new ProbeFailure('probe-root-must-not-exist');
     throw error;
   }
-  if (process.platform === 'win32') await sealWindowsRoot(root, runtime.node);
+  if (process.platform === 'win32') {
+    onStep?.('seal-windows-acl');
+    await sealWindowsRoot(root, runtime.node);
+  }
+  onStep?.('stat-root');
   const info = await lstat(root);
-  check(info.isDirectory() && !info.isSymbolicLink() && samePath(await realpath(root), root), 'private-root-required');
-  if (process.platform !== 'win32') check(info.uid === process.getuid() && (info.mode & 0o077) === 0, 'private-root-permissions-required');
+  onStep?.('validate-root-type');
+  check(info.isDirectory() && !info.isSymbolicLink(), 'private-root-required');
+  onStep?.('resolve-root');
+  check(samePath(await realpath(root), root), 'private-root-required');
+  if (process.platform !== 'win32') {
+    onStep?.('validate-root-owner');
+    check(info.uid === process.getuid() && (info.mode & 0o077) === 0, 'private-root-permissions-required');
+  }
+  onStep?.('write-owner-marker');
   await writeFile(join(root, '.managed-host-lifecycle-owner.json'), JSON.stringify({ schemaVersion: 1, runId }), { flag: 'wx', mode: 0o600 });
-  const directories = ['home', 'dsh', 'agents', 'config', 'cache', 'data', 'state', 'run', 'appdata', 'localappdata',
-    'tmp', 'workspace', 'receipts'];
-  for (const name of directories) await mkdir(join(root, name), { mode: 0o700 });
+  for (const name of rootDirectories) {
+    onStep?.('create-directory:' + name);
+    await mkdir(join(root, name), { mode: 0o700 });
+  }
   // Ordinary native launch patches only; neither business service nor authentication is replaced.
   const disabled = ['session-title-llm', 'llm-deepseek', 'llm-deepseek-account', 'llm-pi-ai', 'deepseek-account',
     'web-search-deepseek', 'web-deepseek-api', 'web-fetch-http', 'session-telemetry-otel',
     'desktop-product-telemetry', 'product-analytics', 'workspace-changes', 'tool-working-directory',
     'directory-picker', 'open-in-app', 'ui-sidebar-browser', 'preset-minimal', 'preset-ptc', 'preset-cordis',
     'plugin-package-inventory-deepseek', 'ds-harness-remote', 'gxde-plugin-remote-companion'];
+  onStep?.('write-launch-patch');
   await writeFile(join(root, 'launch.patch.json'), JSON.stringify([
     ...disabled.map(id => ({ id, disabled: true })),
     { id: 'web-runtime', config: { openBrowser: false, printUrl: false, surfaceContext: false } },
     { id: 'session-controller', config: { nativeOpen: false } },
   ]), { flag: 'wx', mode: 0o600 });
+  onStep?.('complete');
   return { root };
 }
 
@@ -283,7 +317,7 @@ async function main() {
   const abort = new AbortController();
   const interrupt = () => abort.abort();
   process.on('SIGINT', interrupt); process.on('SIGTERM', interrupt);
-  let sandbox, phase = 'arguments';
+  let sandbox, phase = 'arguments', rootOperation = 'unknown';
   try {
     const args = options(process.argv.slice(2));
     process.umask(0o077);
@@ -308,7 +342,7 @@ async function main() {
       report.relocation = { from: runtime.root, to: relocation, method: 'rename', moved: false };
     }
     phase = 'private-root';
-    sandbox = await reserveRoot(args.root, runtime, report.runId);
+    sandbox = await reserveRoot(args.root, runtime, report.runId, operation => { rootOperation = operation; });
     report.probeRoot = sandbox.root;
     process.once('exit', code => {
       try { writeFileSync(join(sandbox.root, 'receipts', 'driver-exit.json'), JSON.stringify({ schemaVersion: 1,
@@ -330,7 +364,10 @@ async function main() {
     await runGeneration(runtime, sandbox, report.runId, 2, first.records, report, args.timeoutMs, abort.signal);
     check(!abort.signal.aborted, 'owner-interrupted');
     report.ok = true;
-  } catch (error) { report.failure = { phase, code: safeFailure(error) }; }
+  } catch (error) {
+    report.failure = { phase, code: safeFailure(error),
+      ...(phase === 'private-root' ? privateRootDiagnostic(rootOperation, error) : {}) };
+  }
   finally {
     process.removeListener('SIGINT', interrupt); process.removeListener('SIGTERM', interrupt);
   }
