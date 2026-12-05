@@ -910,6 +910,28 @@ TestCase {
         addSession(fixture.engine, fixture.sessions.X, "z", false, 0)
         tryVerify(() => orderIds(fixture).join(",") === ids.concat(["X"]).join(","))
     }
+    function test_modifierSelectionUsesVisibleOrder_data() {
+        return [{tag: "Ctrl", toggle: Qt.ControlModifier}, {tag: "Meta", toggle: Qt.MetaModifier}]
+    }
+    function test_modifierSelectionUsesVisibleOrder(data) {
+        const f = orderFixture()  // visible: A B C D X; source: D B A C X; active: B
+        function pick(id, modifiers) {
+            const item = orderItem(f, id)
+            mouseClick(item, item.width / 2, item.height / 2, Qt.LeftButton, modifiers)
+        }
+        pick("D", data.toggle); compare(f.nav.selectedIds, ["B", "D"])
+        pick("B", data.toggle); compare(f.nav.selectedIds, ["D"])
+        verify(!orderItem(f, "B").highlighted)
+        pick("D", Qt.ShiftModifier); compare(f.nav.selectedIds, ["B", "C", "D"])
+        pick("A", Qt.ShiftModifier); compare(f.nav.selectedIds, ["A", "B"])
+        compare(f.engine.selectedSessionId, "B"); compare(f.engine.orderMoves, [])
+        pick("C", Qt.NoModifier)
+        compare(f.nav.selectedIds, []); compare(f.engine.selectedSessionId, "C")
+        pick("A", Qt.ShiftModifier); compare(f.nav.selectedIds, ["A", "B", "C"])
+        f.engine.connectionEpoch++
+        compare(f.nav.selectedIds, []); verify(!f.nav.multiSelect)
+    }
+
     function test_navigationGripPreservesClicksAndWaitsForAuthoritativeOrder() {
         const f = orderFixture()
         const a = orderItem(f, "A")
