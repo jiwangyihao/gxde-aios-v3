@@ -468,6 +468,192 @@
             <source>待暂存文本</source>
             <translation>Text to stage</translation>
         </message>
+        <message>
+            <source>暂存区批量操作</source>
+            <translation>Staging actions</translation>
+        </message>
+        <message>
+            <source>暂存区放置区</source>
+            <translation>Staging drop area</translation>
+        </message>
+        <message>
+            <source>更多操作</source>
+            <translation>More actions</translation>
+        </message>
+        <message>
+            <source>重新读取暂存区</source>
+            <translation>Reload staging area</translation>
+        </message>
+        <message>
+            <source>收起操作</source>
+            <translation>Collapse actions</translation>
+        </message>
+        <message>
+            <source>全选、反选、取消选择或清理失效引用。</source>
+            <translation>Select all, invert or clear the selection, or remove unavailable references.</translation>
+        </message>
+        <message>
+            <source>仅提交给已认证的本机暂存服务；服务确认后才保存，不发送给模型。</source>
+            <translation>Dropped items go to the authenticated local staging service, not to a model. They are saved only after the service confirms.</translation>
+        </message>
+        <message>
+            <source>%1 / %2</source>
+            <translation>%1 / %2</translation>
+        </message>
+        <message>
+            <source>上移</source>
+            <translation>Move up</translation>
+        </message>
+        <message>
+            <source>下移</source>
+            <translation>Move down</translation>
+        </message>
+        <message>
+            <source>交给关联应用？</source>
+            <translation>Open in the default app?</translation>
+        </message>
+        <message>
+            <source>仅报告核实的整数 PCM 音频流读数；不将容器或可变码率的平均值当作固定码率。1 kbit/s = 1000 bit/s。</source>
+            <translation>Only verified readings from integer PCM audio streams are shown. A container or variable-rate stream average is not a constant bit rate. 1 kbit/s = 1000 bit/s.</translation>
+        </message>
+        <message>
+            <source>仅查看信息或另存为 · </source>
+            <translation>View details or save a copy only · </translation>
+        </message>
+        <message>
+            <source>仅移除暂存记录，不删除磁盘上的原始文件。</source>
+            <translation>Only the staging record is removed. The original file stays on disk.</translation>
+        </message>
+        <message>
+            <source>保存到暂存区</source>
+            <translation>Save to staging</translation>
+        </message>
+        <message>
+            <source>全选</source>
+            <translation>Select all</translation>
+        </message>
+        <message>
+            <source>反选</source>
+            <translation>Invert selection</translation>
+        </message>
+        <message>
+            <source>取消下载</source>
+            <translation>Cancel download</translation>
+        </message>
+        <message>
+            <source>取消下载：%1</source>
+            <translation>Cancel download: %1</translation>
+        </message>
+        <message>
+            <source>取消固定</source>
+            <translation>Unpin</translation>
+        </message>
+        <message>
+            <source>取消选择</source>
+            <translation>Clear selection</translation>
+        </message>
+        <message>
+            <source>固定，拖出后保留</source>
+            <translation>Pin to keep in staging after dragging out</translation>
+        </message>
+        <message>
+            <source>将由系统的默认应用接收「%1」：
+%2</source>
+            <translation>The system’s default app will receive “%1”:
+%2</translation>
+        </message>
+        <message>
+            <source>已取消移除。</source>
+            <translation>Removal cancelled.</translation>
+        </message>
+        <message>
+            <source>已选内容</source>
+            <translation>Selected content</translation>
+        </message>
+        <message>
+            <source>打开聊天草稿</source>
+            <translation>Open a chat draft</translation>
+        </message>
+        <message>
+            <source>时长：%1</source>
+            <translation>Duration: %1</translation>
+        </message>
+        <message>
+            <source>暂存内容预览</source>
+            <translation>Staged content preview</translation>
+        </message>
+        <message>
+            <source>未知</source>
+            <translation>Unknown</translation>
+        </message>
+        <message>
+            <source>本地处理结果</source>
+            <translation>Local processing result</translation>
+        </message>
+        <message>
+            <source>正在下载：%1</source>
+            <translation>Downloading: %1</translation>
+        </message>
+        <message>
+            <source>此环境不支持全局拖拽浮层，请从主窗口手动打开传送门。</source>
+            <translation>The drag overlay is not available in this environment. Open Portal from the main window.</translation>
+        </message>
+        <message>
+            <source>没有匹配的内容；原文已保留。</source>
+            <translation>No matches. The original text is unchanged.</translation>
+        </message>
+        <message>
+            <source>目标窗口未能激活，请重试或取消窗口选择。</source>
+            <translation>Could not activate the destination window. Try again or cancel window selection.</translation>
+        </message>
+        <message>
+            <source>确认移除</source>
+            <translation>Confirm removal</translation>
+        </message>
+        <message>
+            <source>移除 %1 项暂存记录？</source>
+            <translation>Remove the selected staging records (%1)?</translation>
+        </message>
+        <message>
+            <source>移除暂存记录</source>
+            <translation>Remove from staging</translation>
+        </message>
+        <message>
+            <source>继续打开</source>
+            <translation>Continue opening</translation>
+        </message>
+        <message>
+            <source>请模型总结</source>
+            <translation>Ask the model to summarize</translation>
+        </message>
+        <message>
+            <source>请模型翻译</source>
+            <translation>Ask the model to translate</translation>
+        </message>
+        <message>
+            <source>读取中…</source>
+            <translation>Reading…</translation>
+        </message>
+        <message>
+            <source>读取音频属性</source>
+            <translation>Read audio properties</translation>
+        </message>
+        <message>
+            <source>退出全屏时恢复面板；不固定暂存项。</source>
+            <translation>Restore the panel after leaving fullscreen. This does not pin staged items.</translation>
+        </message>
+        <message>
+            <source>需要模型 · 放入聊天草稿</source>
+            <translation>Requires a model · Add to a chat draft</translation>
+        </message>
+        <message>
+            <source>音频码率：%1</source>
+            <translation>Audio bit rate: %1</translation>
+        </message>
+        <message>
+            <source>音频详情</source>
+            <translation>Audio details</translation>
+        </message>
     </context>
     <context>
         <name>PlatformBridge</name>
@@ -486,6 +672,10 @@
         <message>
             <source>已请求本窗口的标题栏配色，实际颜色由窗口管理器决定。</source>
             <translation>Title bar colors were requested for this window. The window manager decides how they look.</translation>
+        </message>
+        <message>
+            <source>全局拖拽已启用</source>
+            <translation>Global drag is enabled.</translation>
         </message>
     </context>
     <context>
@@ -2233,6 +2423,78 @@ Select the destination conversation before restoring the text and images. You st
             <source>链接到原文件</source>
             <translation>Linked to the original file</translation>
         </message>
+        <message>
+            <source>%1。%2。勾选后用上、下方向键浏览，Alt+上、下方向键重排；内容操作菜单可复制、预览或移除。</source>
+            <translation>%1. %2. After selecting the item, use Up or Down to browse and Alt+Up or Alt+Down to reorder. Use the item actions menu to copy, preview, or remove it.</translation>
+        </message>
+        <message>
+            <source>%1，原件不可用</source>
+            <translation>%1, original unavailable</translation>
+        </message>
+        <message>
+            <source>%1，已固定</source>
+            <translation>%1, pinned</translation>
+        </message>
+        <message>
+            <source>内容操作 %1</source>
+            <translation>Actions for %1</translation>
+        </message>
+        <message>
+            <source>原件不可用</source>
+            <translation>Original unavailable</translation>
+        </message>
+        <message>
+            <source>取消固定 %1</source>
+            <translation>Unpin %1</translation>
+        </message>
+        <message>
+            <source>固定 %1</source>
+            <translation>Pin %1</translation>
+        </message>
+        <message>
+            <source>打开复制原文或原件、预览、固定、上移、下移与移除菜单。</source>
+            <translation>Open the menu to copy the original text or file, preview, pin, move up or down, or remove this item.</translation>
+        </message>
+        <message>
+            <source>打开完整原文，可选择复制或编辑文本。</source>
+            <translation>Open the full original text to select, copy, or edit it.</translation>
+        </message>
+        <message>
+            <source>拖出原始内容 %1</source>
+            <translation>Drag out the original: %1</translation>
+        </message>
+        <message>
+            <source>拖出原始内容，也可拖动排序</source>
+            <translation>Drag the original out, or drag to reorder</translation>
+        </message>
+        <message>
+            <source>拖动可排序或送往应用；也可在内容操作菜单中上移或下移。</source>
+            <translation>Drag to reorder or drop in another app. You can also move the item up or down from its actions menu.</translation>
+        </message>
+        <message>
+            <source>方向键浏览，Alt+上、下移动已选项；菜单键或 Shift+F10 打开内容操作。</source>
+            <translation>Use the arrow keys to browse. Alt+Up or Alt+Down moves the selected item. Press the Menu key or Shift+F10 for item actions.</translation>
+        </message>
+        <message>
+            <source>暂存内容类型 %1</source>
+            <translation>Staged content type: %1</translation>
+        </message>
+        <message>
+            <source>暂存缩略图 %1</source>
+            <translation>Staging thumbnail: %1</translation>
+        </message>
+        <message>
+            <source>查看原始内容，不改变原件。</source>
+            <translation>View the original content without changing it.</translation>
+        </message>
+        <message>
+            <source>选择 %1</source>
+            <translation>Select %1</translation>
+        </message>
+        <message>
+            <source>预览 %1</source>
+            <translation>Preview %1</translation>
+        </message>
     </context>
     <context>
         <name>WindowJumpGrid</name>
@@ -2243,6 +2505,50 @@ Select the destination conversation before restoring the text and images. You st
         <message>
             <source>暂时无法切换窗口</source>
             <translation>Window switching is unavailable</translation>
+        </message>
+        <message>
+            <source>窗口跃迁区</source>
+            <translation>Window switcher</translation>
+        </message>
+        <message>
+            <source>保持拖拽进入此区域以选择窗口；普通悬停、点击和刷新不会开始窗口选择。这里只导航，不接收内容。</source>
+            <translation>Drag an item into this area to choose a window. Hovering without dragging, clicking, or refreshing does not start window selection. This area switches windows; it does not accept drops.</translation>
+        </message>
+        <message>
+            <source>保持拖拽
+移到目标窗口</source>
+            <translation>Keep dragging
+to a window</translation>
+        </message>
+        <message>
+            <source>拖到这里
+选择窗口跃迁</source>
+            <translation>Drag here
+to pick a window</translation>
+        </message>
+        <message>
+            <source>拖拽悬停或点击窗口</source>
+            <translation>Drag over or click a window</translation>
+        </message>
+        <message>
+            <source>刷新</source>
+            <translation>Refresh</translation>
+        </message>
+        <message>
+            <source>仅刷新窗口信息，不开始窗口选择，也不最小化窗口。</source>
+            <translation>Refresh the window list without entering window selection or minimizing any window.</translation>
+        </message>
+        <message>
+            <source>取消窗口选择</source>
+            <translation>Cancel window selection</translation>
+        </message>
+        <message>
+            <source>恢复本次选择改变的窗口与焦点；原始拖拽内容不受影响。</source>
+            <translation>Restore the windows and focus changed during selection. The item being dragged is unchanged.</translation>
+        </message>
+        <message>
+            <source>没有可跃迁的窗口</source>
+            <translation>No windows to switch to</translation>
         </message>
     </context>
     <context>
@@ -3168,6 +3474,37 @@ Fingerprint: %3</translation>
         <message>
             <source>还没有会话。请先新建会话，再回来添加图文。</source>
             <translation>No conversations yet. Create one, then return here to add your text and images.</translation>
+        </message>
+    </context>
+    <context>
+        <name>DeskWindowTarget</name>
+        <message>
+            <source>%1。拖拽时悬停切换窗口，继续拖入目标应用后再松手；此按钮不会代替目标应用接收内容。</source>
+            <translation>%1. While dragging, hover here to switch windows, then continue into the destination app before releasing. This button does not accept the drop for the app.</translation>
+        </message>
+        <message>
+            <source>切换到窗口：%1</source>
+            <translation>Switch to window: %1</translation>
+        </message>
+        <message>
+            <source>已最小化</source>
+            <translation>Minimized</translation>
+        </message>
+        <message>
+            <source>应用未知</source>
+            <translation>Unknown app</translation>
+        </message>
+        <message>
+            <source>当前窗口</source>
+            <translation>Current window</translation>
+        </message>
+        <message>
+            <source>未命名窗口</source>
+            <translation>Untitled window</translation>
+        </message>
+        <message>
+            <source>窗口 %1</source>
+            <translation>Window %1</translation>
         </message>
     </context>
 </TS>
