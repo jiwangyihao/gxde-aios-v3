@@ -1,6 +1,6 @@
 # 本地 Debian 包
 
-此入口只复用 CMake 的 `Desktop` 安装组件，包含原生程序及 Chat、Portal、Todo 三个桌面入口和图标。不安装宿主系统，不运行维护脚本，不下载或另造 Qt／DSH 运行时，不包含独立的 `DesktopK9` 组件。
+此入口只复用 CMake 的 `Desktop` 安装组件，包含原生程序及 Chat、Portal、Todo 三个主要桌面入口和图标，以及原生 `gxde-computer-use` 和独立的计算机控制安全中心菜单入口。安装不会自动启动程序或授予计算机控制权限。不安装宿主系统，不运行维护脚本，不下载或另造 Qt／DSH 运行时，不包含独立的 `DesktopK9` 组件。
 
 ## 构建
 
@@ -27,13 +27,13 @@ python3 -B packaging/linux/build_deb.py \
   --version 0.1.0+local1
 ```
 
-新构建使用 Release、`/usr` 安装前缀及最多两个编译任务，并把包拥有的导入根传给 `GXDE_GXTK7_QML_ROOT`、把原生 Bernese 前缀传给 `CMAKE_PREFIX_PATH`。已有构建必须来自当前源码目录，使用相同安装布局和真实模块根；若它已经配置受管 DSH payload，仅复用原有 CMake 安装规则。此入口不准备或下载 payload。
+新构建使用 Release、`/usr` 安装前缀及最多两个编译任务，显式设置 `GXDE_BUILD_COMPUTER_USE=ON`，并把包拥有的导入根传给 `GXDE_GXTK7_QML_ROOT`、把原生 Bernese 前缀传给 `CMAKE_PREFIX_PATH`。Desktop 目标会同时构建原生控制程序，构建环境也必须具备其系统开发依赖。已有构建必须来自当前源码目录，使用相同安装布局和真实模块根，且缓存中 `GXDE_BUILD_COMPUTER_USE` 必须为 `ON`；若它已经配置受管 DSH payload，仅复用原有 CMake 安装规则。此入口不准备或下载 payload。普通 CMake 构建仍可显式关闭原生控制，但不能用于本 Linux 交付入口。
 
 `--expect-system ubuntu:26.04` 可要求实际构建系统匹配该身份，不是跨发行版标签。默认维护者为明确的本地构建身份；只有获得授权才能通过 `--maintainer` 指定真实发行维护者。输出不是官方 GXDE 或发行版软件包。
 
 ## 依赖与验包
 
-ELF 架构来自实际文件头。本包 ELF 的依赖由 `dpkg-shlibdeps` 计算；系统 QML／插件通过原生导入扫描及 `dpkg-query` 文件归属确定所属包，并保留这些包声明的依赖，包括 X11 QPA 和 SVG 插件。实际目标及解析链中的符号链接均须有包归属；缺失、私有、越界、未知或歧义依赖会点名失败，不依赖文件别名猜测所属包。
+ELF 架构来自实际文件头。本包所有 ELF（包括 `gxde-computer-use`）的依赖由 `dpkg-shlibdeps` 计算；系统 QML／插件通过原生导入扫描及 `dpkg-query` 文件归属确定所属包，并保留这些包声明的依赖，包括 X11 QPA 和 SVG 插件。实际目标及解析链中的符号链接均须有包归属；缺失、私有、越界、未知或歧义依赖会点名失败，不依赖文件别名猜测所属包。
 
 `QtQuick.Controls.Gxde` 必须是实际动态 QML 模块，其插件必须依赖上游 backing library，后者必须依赖实际 Bernese Qt 6 运行库。`qmldir`、类型信息、插件和 backing library 的归属及版本逐项核对，保存实际文件摘要；Bernese 是原生库，不伪造同名 QML 模块。保留上游真实使用的 Basic imports，但拒绝用本地 `GxdeKit` 冒充正版模块。
 
@@ -45,7 +45,7 @@ ELF 架构来自实际文件头。本包 ELF 的依赖由 `dpkg-shlibdeps` 计�
 python3 -B packaging/linux/verify.py package.deb --output /path/to/new-extraction
 ```
 
-验包检查 control、架构、正式入口／图标、ELF 摘要和归档边界；除 Qt 下限外，必须声明上述两项上游运行包及足够版本，不能用可选替代包绕过。拒绝维护脚本、特殊文件、重复成员及经链接父路径写入的成员。原有目录不会被替换。
+验包检查 control、架构、正式入口／图标、ELF 摘要和归档边界。`/usr/bin/gxde-computer-use` 必须是与应用架构一致、可执行且非符号链接的 ELF；应用菜单必须包含 `gxde-computer-use-safety.desktop`，通过标准安装程序 `gxde-computer-use --safety` 打开本地安全中心，不替换三个主要入口，也不启动控制会话。除 Qt 下限外，必须声明上述两项上游运行包及足够版本，不能用可选替代包绕过。拒绝维护脚本、特殊文件、重复成员及经链接父路径写入的成员。原有目录不会被替换。
 
 ## 定向验证
 

@@ -6,6 +6,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { isolateStopState } from './private-stop-state.mjs'
 import { Context } from '@deepseek-ai/cordis'
 import Registry from '@deepseek-ai/dsh-computer-use'
 import Tools from '@deepseek-ai/dsh-tools'
@@ -60,6 +61,7 @@ test('real local Qt dialog denies by default; approved observation captures only
 })
 test('actual Cordis registry remains exclusive until desktop tools are disposed', async t => {
   isolated()
+  isolateStopState(t)
   const ctx = new Context()
   const prompt = await ctx.plugin(SystemPrompt,{}); t.after(() => prompt.dispose())
   const toolService = await ctx.plugin(Tools,{}); t.after(() => toolService.dispose())

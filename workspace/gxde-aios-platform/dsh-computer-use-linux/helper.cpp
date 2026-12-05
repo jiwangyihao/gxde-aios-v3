@@ -1,6 +1,8 @@
 #include "backend_p.h"
 #include "emergency_p.h"
 #include "local_consent.h"
+#include "local_stop_gate.h"
+#include "safety_window.h"
 #include <QApplication>
 #include <QBuffer>
 #include <QDialog>
@@ -54,7 +56,7 @@ class Server {
     std::shared_ptr<IEmergencyStop> stop;
     QHash<QString, QString> labels;
     std::unique_ptr<IComputerUseBackend> backend = createComputerUseBackend(stop, localConsent(labels));
-    QPushButton stopButton{QObject::tr("Stop GXDE desktop access")};
+    QPushButton stopButton;
     QFile output;
     QSocketNotifier input{STDIN_FILENO, QSocketNotifier::Read};
     QByteArray buffer;
@@ -63,7 +65,7 @@ class Server {
     bool handling = false;
     void send(const QJsonObject &frame) {
         const auto data = QJsonDocument(frame).toJson(QJsonDocument::Compact) + '\n';
-        if (output.write(data) != data.size() || !output.flush()) { stop->trip(); qApp->quit(); }
+        if (output.write(data) != data.size() || !output.flush()) { detail::retireHelperSession(*stop); qApp->quit(); }
     }
     void publish() {
         const auto view = detail::leaseView(*backend);
@@ -73,13 +75,26 @@ class Server {
         const QJsonObject state{{"version",1},{"state",stopped ? "stopped" : active ? "active" : "idle"},
             {"level",active ? QJsonValue(view.level == LeaseLevel::Control ? "control" : "observe") : QJsonValue(QJsonValue::Null)},
             {"expiresAt",active ? QJsonValue(view.expiresAt) : QJsonValue(QJsonValue::Null)}};
-        if (state != lastState) { lastState = state; stopButton.setVisible(active); send({{"event","safety"},{"value",state}}); }
+        if (state != lastState) {
+            lastState = state;
+            if (active) stopButton.setText(view.level == LeaseLevel::Control
+                ? QObject::tr("Control permitted for one window — Stop desktop access")
+                : QObject::tr("Read-only access to one window — Stop desktop access"));
+            stopButton.setVisible(active);
+            send({{"event","safety"},{"value",state}});
+        }
         if (stopped || lostLease) {
             if (auto *modal = qobject_cast<QDialog *>(QApplication::activeModalWidget())) modal->reject();
         }
-        if (stopped) qApp->quit();
+        if (stopped) QTimer::singleShot(0, qApp, &QCoreApplication::quit);
     }
     Status dispatch(const QString &method, const QJsonObject &p, QJsonObject &result) {
+        if (stop->tripped()) return {Code::Stopped, QStringLiteral("Desktop access stopped; local reset required")};
+        if (method == "hello") {
+            if (!p.isEmpty()) return invalid();
+            result = {{"version", 1}, {"provider", "gxde-computer-use-linux"}, {"reset", "local-only"}};
+            return {};
+        }
         const auto lease = p.value("lease").toString();
         if (method == "list") {
             QList<ComputerWindow> windows; auto s = backend->list(windows); if (!s) return s;
@@ -147,7 +162,7 @@ class Server {
         else send({{"id",id},{"error",QJsonObject{{"code",codeName(status.code)},{"message",status.message}}}});
     }
 public:
-    explicit Server(bool supervised) : stop(supervised ? detail::createSupervisedStop(3) : createEmergencyStop()) {
+    explicit Server(bool supervised) : stop(detail::createHelperStop(supervised ? 3 : -1)) {
         if (!output.open(stdout,QIODevice::WriteOnly)) {
             qCritical("Cannot open native response pipe");
             std::exit(EXIT_FAILURE);
@@ -158,17 +173,17 @@ public:
         if (supervised) {
             auto *wake = new QSocketNotifier(3,QSocketNotifier::Read,&tick);
             QObject::connect(wake,&QSocketNotifier::activated,wake,[this,wake]{
-                wake->setEnabled(false); stop->trip(); publish();
+                wake->setEnabled(false); publish();
             });
         }
         QObject::connect(&input,&QSocketNotifier::activated,&input,[this]{
             input.setEnabled(false); char chunk[8192]; ssize_t n = ::read(STDIN_FILENO,chunk,sizeof chunk);
             if (n < 0 && errno == EINTR) { input.setEnabled(true); return; }
-            if (n <= 0) { stop->trip(); qApp->quit(); return; }
+            if (n <= 0) { detail::retireHelperSession(*stop); qApp->quit(); return; }
             buffer.append(chunk,n);
             while (!stop->tripped()) {
                 auto end = buffer.indexOf('\n');
-                if ((end < 0 ? buffer.size() : end) > frameLimit) { stop->trip(); break; }
+                if ((end < 0 ? buffer.size() : end) > frameLimit) { detail::retireHelperSession(*stop); qApp->quit(); break; }
                 if (end < 0) break;
                 auto data = buffer.left(end); buffer.remove(0,end+1); line(data);
             }
@@ -179,9 +194,19 @@ public:
 };
 }
 int main(int argc, char **argv) {
-    const bool supervised = argc == 2 && QByteArray(argv[1]) == "--supervised";
+    const QByteArray mode = argc == 2 ? QByteArray(argv[1]) : QByteArray();
+    if (argc == 2 && mode == "--stop") {
+        detail::LocalStopGate gate;
+        if (!gate.trip()) { std::fputs("Cannot persist the local emergency stop.\n", stderr); return 1; }
+        std::puts("Desktop access stopped. Reset is available only in the local safety window.");
+        return 0;
+    }
+    const bool supervised = mode == "--supervised";
+    if (argc != 1 && (argc != 2 || (!supervised && mode != "--safety"))) return 2;
     if (supervised && fcntl(3,F_GETFD) == -1) return 2;
     std::signal(SIGPIPE,SIG_IGN);
-    QApplication app(argc,argv); app.setApplicationName("gxde-computer-use"); app.setQuitOnLastWindowClosed(false);
+    QApplication app(argc,argv); app.setApplicationName("gxde-computer-use");
+    if (mode == "--safety") return local::runSafetyWindow(app);
+    app.setQuitOnLastWindowClosed(false);
     Server server(supervised); return app.exec();
 }

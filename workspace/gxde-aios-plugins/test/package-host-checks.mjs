@@ -4,8 +4,9 @@ import { chmod, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } fro
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { copyNativeNodeLicense, packageHost } from '../scripts/package-host.mjs';
-import { installedRuntime, requireInstalledHost, requireInstalledNativeModules, runtimeFile, runtimeManifestName, runtimeModule } from '../scripts/runtime-manifest.mjs';
+import { installedRuntime, requireInstalledHost, requireInstalledPackages, requireInstalledNativeModules, runtimeFile, runtimeManifestName, runtimeModule } from '../scripts/runtime-manifest.mjs';
 import { requireMachO, requireNativeEnvironment, requireNodeIdentity } from '../scripts/native-runtime.mjs';
+import { checkComputerUsePackage } from './computer-use-package-checks.mjs';
 
 // File-only fixtures: valid 64-bit Mach-O headers and bounded load commands, never executable proof.
 function macho(arch, type = 8, little = true, { subtype = arch === 'x64' ? 3 : 0,
@@ -121,6 +122,7 @@ async function nativeFixture(parent, arch, suffix = '') {
 
 const directory = await mkdtemp(join(process.env.HOME, 'runtime-package-guards-'));
 try {
+  await checkComputerUsePackage(directory);
   const output = join(directory, 'existing');
   await mkdir(output);
   const original = Buffer.from('Owned directory contents must not be replaced.\n');
@@ -145,6 +147,52 @@ try {
   runtime.require = createRequire(join(output, 'package.json'));
   assert.throws(() => runtimeModule(runtime, 'escape-test'), /relative file inside/);
 
+  // File-resolution fixtures only: every required entry must remain inside its payload.
+  // In particular, a source checkout above an installation must never repair missing Remote files.
+  for (const [target, file] of [
+    ['gxde-plugin-remote-companion', 'dist/index.js'],
+    ['gxde-plugin-remote-companion', 'cordis.patch.yml'],
+    ['ds-harness-remote', 'dist/index.js'],
+    ['ds-harness-remote', 'dist/client.js'],
+    ['ds-harness-remote', 'cordis.patch.yml'],
+  ]) for (const failure of ['missing', 'ancestor', 'symlink', 'bundle-path', 'bundle-missing', 'bundle-name']) {
+    if (failure.startsWith('bundle-') && (target !== 'gxde-plugin-remote-companion' || file !== 'cordis.patch.yml')) continue;
+    const fixture = await mkdtemp(join(directory, 'remote-files-'));
+    const payload = join(fixture, 'payload');
+    await put(join(payload, 'package.json'), '{"private":true}');
+    for (const name of ['@deepseek-ai/dsh', '@deepseek-ai/dsh-app-boot', '@deepseek-ai/dsh-base',
+      'dsh-go-bridge', '@gxde-aios/plugin-kit', 'gxde-plugin-workspace', 'gxde-plugin-portal',
+      'gxde-plugin-todo', 'gxde-plugin-balance', 'gxde-plugin-remote-companion', 'ds-harness-remote']) {
+      const packageRoot = join(failure === 'ancestor' && name === target ? fixture : payload, 'node_modules', name);
+      const exports = { '.': './dist/index.js', './package.json': './package.json',
+        './cordis.patch.yml': './cordis.patch.yml', './client': './dist/client.js',
+        './profile-boot': './dist/index.js', './host': './dist/index.js',
+        './local-input': './dist/index.js', './writer-lock': './dist/index.js' };
+      await put(join(packageRoot, 'package.json'), JSON.stringify({ name, exports }));
+      for (const entry of ['dist/index.js', 'dist/client.js', 'cordis.patch.yml']) {
+        if (failure === 'missing' && name === target && entry === file) continue;
+        const path = join(packageRoot, entry);
+        if (failure === 'symlink' && name === target && entry === file) {
+          const outside = join(fixture, 'outside');
+          await put(outside, '// Not part of the payload.');
+          await mkdir(dirname(path), { recursive: true });
+          await symlink(outside, path);
+        } else if (name === 'gxde-plugin-remote-companion' && entry === 'cordis.patch.yml') {
+          const nativeName = failure === 'bundle-path' ? './../../../outside'
+            : failure === 'bundle-missing' ? './missing.js'
+            : failure === 'bundle-name' ? 'ds-harness-remote' : './../ds-harness-remote/dist/index.js';
+          await put(path, JSON.stringify([{ insert: [
+            { id: 'ds-harness-remote', name: nativeName },
+            { id: 'gxde-plugin-remote-companion', name: './dist/index.js' },
+          ] }]));
+        } else await put(path, entry.endsWith('.yml') ? '[]' : '// File-resolution fixture, never imported.');
+      }
+    }
+    const installed = { root: payload, require: createRequire(join(payload, 'package.json')) };
+    assert.throws(() => requireInstalledPackages(installed),
+      /missing required package|relative file inside|outside the managed payload|requires one materialized companion bundle entry/,
+      target + '/' + file + ' must fail closed: ' + failure);
+  }
   await symlink(join(empty, 'missing-manifest'), join(empty, runtimeManifestName));
   assert.throws(() => installedRuntime(empty), /manifest is missing/);
 

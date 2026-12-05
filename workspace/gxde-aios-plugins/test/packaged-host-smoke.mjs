@@ -5,6 +5,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { contextHome } from './context-host.mjs';
+import { verifyUnconfiguredRemote } from './remote-control.mjs';
 
 const {home} = await contextHome();
 process.env.M9_TEST_HOME = home;
@@ -13,6 +14,8 @@ await mkdir(process.env.XDG_STATE_HOME, {mode: 0o700});
 const runtime = resolve(process.argv[2]);
 const manifest = JSON.parse(await readFile(join(runtime, 'gxde-host-runtime.json'), 'utf8'));
 assert.equal(manifest.browserExecutable, null, 'Use the actual no-browser payload');
+assert.equal(manifest.versions['ds-harness-remote'], '0.6.9');
+assert.ok(manifest.versions['gxde-plugin-remote-companion'], 'The built companion must be shipped');
 const node = join(runtime, manifest.node), entry = join(runtime, manifest.entry);
 const overlay = join(home, 'smoke.patch.json');
 await writeFile(overlay, JSON.stringify([
@@ -51,6 +54,7 @@ try {
   assert.equal(response.status, 200);
   const document = await response.json();
   assert.equal(document.data.label, 'No workspace selected');
+  await verifyUnconfiguredRemote(url, cookie);
   buffered = '';
 } finally {
   clearTimeout(timeout);
@@ -61,4 +65,5 @@ await assert.rejects(promisify(execFile)(node, [entry, 'web', '--browser-use', '
   {cwd: home, env: process.env, timeout: 10000}), error => error.code === 1
   && !error.stdout.includes('dsh web: ') && error.stderr.includes('no managed Chromium'));
 console.log('GXDE_PACKAGED_HOST_SMOKE ' + JSON.stringify({defaultHostUsable: true, nativeUnauthenticatedStatus: 401,
-  authenticatedView: 'No workspace selected', explicitBrowserEnableRefused: true, stopExit: 0}));
+  authenticatedView: 'No workspace selected', remoteHostUnconfigured: true, nativePairing: 'SERVER_NOT_CONFIGURED',
+  explicitBrowserEnableRefused: true, stopExit: 0}));

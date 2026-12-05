@@ -25,6 +25,8 @@ APP = 'gxde-aios-desktop'
 ENTRIES = {'chat': ('gxde-aios-desktop.desktop', 'gxde-aios-desktop'),
            'portal': ('gxde-aios-portal.desktop', 'gxde-aios-portal'),
            'todo': ('gxde-aios-todo.desktop', 'gxde-aios-todo')}
+NATIVE_HELPER = 'gxde-computer-use'
+SAFETY_ENTRY = NATIVE_HELPER + '-safety.desktop'
 MIN_QT = '6.10.0'
 
 
@@ -69,6 +71,24 @@ def desktop_entry(path, mode):
             'tryExec': entry['TryExec'], 'icon': expected_icon, 'sha256': digest(path)}
 
 
+def safety_entry(path):
+    config = configparser.ConfigParser(interpolation=None, strict=True)
+    config.optionxform = str
+    config.read_string(path.read_text(encoding='utf-8'))
+    if config.sections() != ['Desktop Entry']:
+        raise ValueError('expected one Desktop Entry section: ' + path.name)
+    entry = config['Desktop Entry']
+    if (entry.get('Type') != 'Application' or not entry.get('Name')
+            or entry.get('Terminal') != 'false' or entry.get('TryExec') != NATIVE_HELPER
+            or shlex.split(entry.get('Exec', '')) != [NATIVE_HELPER, '--safety']
+            or entry.get('OnlyShowIn') or entry.get('NotShowIn')
+            or any(entry.get(key, 'false') != 'false'
+                   for key in ('Hidden', 'NoDisplay', 'DBusActivatable'))):
+        raise ValueError('unexpected local safety desktop entry: ' + path.name)
+    return {'id': path.name, 'mode': 'safety', 'name': entry['Name'], 'exec': entry['Exec'],
+            'tryExec': entry['TryExec'], 'sha256': digest(path)}
+
+
 def inspect_payload(root, architecture=None):
     root = Path(root).resolve(strict=True)
     app = local_file(root, 'usr/bin/' + APP)
@@ -77,6 +97,14 @@ def inspect_payload(root, architecture=None):
     elf = inspect_elf(app)
     if architecture is not None and elf['architecture'] != architecture:
         raise ValueError('Debian architecture does not match the actual application ELF')
+    helper = local_file(root, 'usr/bin/' + NATIVE_HELPER)
+    if helper.is_symlink() or not helper.stat().st_mode & 0o001:
+        raise ValueError('the installed native helper must be an executable regular ELF')
+    helper_elf = inspect_elf(helper)
+    if helper_elf['type'] not in ('EXEC', 'DYN'):
+        raise ValueError('the installed native helper must be an executable regular ELF')
+    if helper_elf['architecture'] != elf['architecture']:
+        raise ValueError('native helper ELF architecture does not match the application')
     entries = []
     for mode, (desktop_id, icon_name) in ENTRIES.items():
         entry = desktop_entry(local_file(root, 'usr/share/applications/' + desktop_id), mode)
@@ -86,6 +114,7 @@ def inspect_payload(root, architecture=None):
         entry['iconFile'] = icon.relative_to(root).as_posix()
         entry['iconSha256'] = digest(icon)
         entries.append(entry)
+    safety = safety_entry(local_file(root, 'usr/share/applications/' + SAFETY_ENTRY))
     files = []
     for path in sorted(root.rglob('*')):
         relative = path.relative_to(root).as_posix()
@@ -110,7 +139,10 @@ def inspect_payload(root, architecture=None):
         if path.is_file() and not path.is_symlink():
             files.append({'path': relative, 'bytes': path.stat().st_size, 'sha256': digest(path)})
     return {'architecture': elf['architecture'], 'elf': {**elf, 'path': 'usr/bin/' + APP,
-            'sha256': digest(app), 'bytes': app.stat().st_size}, 'desktopEntries': entries,
+            'sha256': digest(app), 'bytes': app.stat().st_size},
+            'nativeHelper': {**helper_elf, 'path': 'usr/bin/' + NATIVE_HELPER,
+                             'sha256': digest(helper), 'bytes': helper.stat().st_size},
+            'desktopEntries': entries, 'safetyEntry': safety,
             'files': files, 'installed': False, 'applicationStarted': False}
 
 

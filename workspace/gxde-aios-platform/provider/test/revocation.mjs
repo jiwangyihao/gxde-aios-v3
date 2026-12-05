@@ -6,6 +6,7 @@ import { readlinkSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
+import { isolateStopState } from './private-stop-state.mjs'
 import { Context } from '@deepseek-ai/cordis'
 import Registry from '@deepseek-ai/dsh-computer-use'
 import Tools from '@deepseek-ai/dsh-tools'
@@ -67,8 +68,9 @@ function button({nodes}) {
   assert.equal(matches.length,1); return matches[0].id
 }
 
-test('official tools: one granted window, expiry during consent, terminal stop and fresh local grant', { timeout: 28000 }, async t => {
+test('official tools: window grants, expiry, unload and persistent emergency stop', { timeout: 28000 }, async t => {
   const receipts=await windows(t), ctx=new Context()
+  isolateStopState(t)
   const prompt=await ctx.plugin(SystemPrompt,{}), tools=await ctx.plugin(Tools,{}), registry=await ctx.plugin(Registry)
   let mount=await ctx.plugin(provider,{helperPath:helper})
   t.after(async () => { await mount.dispose(); await registry.dispose(); await tools.dispose(); await prompt.dispose() })
@@ -103,6 +105,16 @@ test('official tools: one granted window, expiry during consent, terminal stop a
   await assert.rejects(click(short,oldNode)); assert.deepEqual(await receipts(),[1,0])
   t.diagnostic('TTL expired with input confirmation open: denied; stale/overlapping calls did not change either window')
 
+  // Normal unload is not a durable stop. A replacement must ask for its own lease.
+  await mount.dispose(); mount=await ctx.plugin(provider,{helperPath:helper})
+  id=await target(() => call('list'))
+  await assert.rejects(answer(acquire('observe',20000),'Escape'),e=>e.code==='denied')
+  const observe=(await answer(acquire('observe',20000),'alt+y')).lease
+  assert.notEqual(observe,short); assert.deepEqual((await caps(observe)).inputs,[])
+  await assert.rejects(caps(short),e=>e.code==='denied')
+  await assert.rejects(click(observe,await inspect(observe)),e=>e.code==='denied')
+  await call('release',{lease:observe})
+
   const current=(await answer(acquire('control',20000),'alt+y')).lease
   const node=await inspect(current), inflight=settled(click(current,node)); await dialog()
   const safety=ctx.gxdeDesktopSafety, oldDefinition=ctx.tools.get('gxde_desktop_click_element')
@@ -110,17 +122,13 @@ test('official tools: one granted window, expiry during consent, terminal stop a
   await assert.rejects(click(current,node)); await stopping
   assert.ok((await inflight).error); await assert.rejects(acquire('control',20000),/terminal/)
   assert.deepEqual(await receipts(),[1,0]); await mount.dispose()
-  // Explicit local provider lifecycle, not an agent/reset tool. The replacement starts ungranted.
-  mount=await ctx.plugin(provider,{helperPath:helper}); assert.equal(ctx.gxdeDesktopSafety.snapshot().state,'idle')
-  await assert.rejects(oldDefinition.execute({lease:current,node},exec)); await assert.rejects(caps(current))
-  id=await target(() => call('list'))
-  await assert.rejects(answer(acquire('observe',20000),'Escape'),e=>e.code==='denied')
-  const observe=(await answer(acquire('observe',20000),'alt+y')).lease
-  assert.notEqual(observe,current); assert.deepEqual((await caps(observe)).inputs,[])
-  await assert.rejects(caps(current),e=>e.code==='denied')
-  await assert.rejects(click(observe,await inspect(observe)),e=>e.code==='denied')
-  assert.deepEqual(await receipts(),[1,0]); await ctx.gxdeDesktopSafety.requestStop()
-  t.diagnostic('stop while input pending: target=1 sibling=0; explicit remount + fresh local No/Yes; new observe grant has no input')
+  mount=await ctx.plugin(provider,{helperPath:helper})
+  await assert.rejects(call('list'))
+  assert.equal(ctx.gxdeDesktopSafety.snapshot().state,'stopped')
+  await assert.rejects(oldDefinition.execute({lease:current,node},exec),/terminal/)
+  await assert.rejects(acquire('observe',20000),/terminal/)
+  assert.deepEqual(await receipts(),[1,0])
+  t.diagnostic('pending input and fresh helper after explicit stop: refused; target/sibling still 1/0')
 })
 
 test('supervised helper: complete commands buffered behind consent are discarded on stop', {timeout:14000}, async t => {
