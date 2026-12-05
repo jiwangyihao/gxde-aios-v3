@@ -673,6 +673,10 @@
             <source>已请求本窗口的标题栏配色，实际颜色由窗口管理器决定。</source>
             <translation>Title bar colors were requested for this window. The window manager decides how they look.</translation>
         </message>
+        <message>
+            <source>全局拖拽已启用</source>
+            <translation>Global drag is enabled.</translation>
+        </message>
     </context>
     <context>
         <name>ChatAppearanceDialog</name>
