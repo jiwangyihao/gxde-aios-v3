@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { chmod, link, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fileSha256, openPreparationAttempt, runPreparationStep } from '../scripts/host-preparation.mjs';
+import { assertSeparatePreparationPaths, fileSha256, localPreparationPath, openPreparationAttempt, runPreparationStep } from '../scripts/host-preparation.mjs';
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 async function fixture(t) {
@@ -34,10 +34,33 @@ async function fixture(t) {
 }
 const env = () => ({ ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}) });
 
- test('explicit matching cache reuse keeps prior logs and rejects the prior partial installation', async t => {
+test('matching cache copies accept installer overwrites and additions without changing the old state', async t => {
   const f = await fixture(t), state = join(f.root, 'new-state');
+  const before = {};
+  for (const name of ['bun-cache', 'npm-cache']) {
+    const old = join(f.oldState, name);
+    await writeFile(join(old, 'entry'), 'Original ' + name);
+    await link(join(old, 'entry'), join(old, 'alias'));
+    await chmod(join(old, 'entry'), 0o444);
+    before[name] = await readdir(old);
+  }
+  const beforeRoot = await readdir(f.oldState);
   const attempt = await openPreparationAttempt(state, f.binding, f.oldState);
-  assert.deepEqual(attempt.caches, { 'bun-cache': join(f.oldState, 'bun-cache'), 'npm-cache': join(f.oldState, 'npm-cache') });
+  assert.deepEqual(attempt.caches, { 'bun-cache': join(state, 'bun-cache'), 'npm-cache': join(state, 'npm-cache') });
+  const result = await runPreparationStep(attempt, 'cache-writer', process.execPath, ['-e',
+    'const fs=require("node:fs"),p=require("node:path"); for(const dir of [process.env.BUN_INSTALL_CACHE_DIR,process.env.npm_config_cache]){fs.writeFileSync(p.join(dir,"entry"),"Installer replacement");fs.writeFileSync(p.join(dir,"new-entry"),"Installer addition");}'],
+  { cwd: f.source, env: { ...env(), BUN_INSTALL_CACHE_DIR: attempt.caches['bun-cache'], npm_config_cache: attempt.caches['npm-cache'] }, timeoutMs: 2000 });
+  assert.equal(result.exit, 0);
+  for (const name of ['bun-cache', 'npm-cache']) {
+    assert.equal(await readFile(join(attempt.caches[name], 'entry'), 'utf8'), 'Installer replacement');
+    assert.equal(await readFile(join(attempt.caches[name], 'new-entry'), 'utf8'), 'Installer addition');
+    assert.equal(await readFile(join(attempt.caches[name], 'alias'), 'utf8'), 'Original ' + name);
+    assert.equal(await readFile(join(f.oldState, name, 'entry'), 'utf8'), 'Original ' + name);
+    assert.equal(await readFile(join(f.oldState, name, 'alias'), 'utf8'), 'Original ' + name);
+    assert.deepEqual(await readdir(join(f.oldState, name)), before[name]);
+    if (process.platform === 'win32') await chmod(join(f.oldState, name, 'entry'), 0o600);
+  }
+  assert.deepEqual(await readdir(f.oldState), beforeRoot);
   assert.equal(attempt.receipt.previous.sha256, hash(f.previousBytes));
   assert.equal(attempt.receipt.previous.sourceInstallationReused, false);
   assert.equal(attempt.receipt.previous.outputReused, false);
@@ -45,6 +68,23 @@ const env = () => ({ ...(process.env.SystemRoot ? { SystemRoot: process.env.Syst
   assert.equal(await readFile(f.previousPath, 'utf8'), f.previousBytes);
   assert.equal(await readFile(join(f.oldState, 'install.log'), 'utf8'), 'Preserved original failure bytes.\n');
   assert.equal(await readFile(join(f.oldSource, 'node_modules', 'partial'), 'utf8'), 'Prior partial installation: must not be used.');
+});
+
+test('linked cache directories are refused instead of retained as writable aliases', async t => {
+  const f = await fixture(t), state = join(f.root, 'new-state');
+  const outside = join(f.root, 'outside-cache');
+  await mkdir(outside);
+  await writeFile(join(outside, 'entry'), 'Outside sentinel');
+  const alias = join(f.oldState, 'bun-cache', 'linked-directory');
+  await symlink(outside, alias, 'junction');
+  await assert.rejects(openPreparationAttempt(state, f.binding, f.oldState), /Cannot safely copy linked or special cache/);
+  assert.equal((await lstat(alias)).isSymbolicLink(), true);
+  assert.equal(await readFile(join(outside, 'entry'), 'utf8'), 'Outside sentinel');
+  assert.equal(await readFile(f.previousPath, 'utf8'), f.previousBytes);
+  const saved = JSON.parse(await readFile(join(state, 'result.json'), 'utf8'));
+  assert.equal(saved.status, 'failed');
+  assert.equal(saved.error.phase, 'cache-copy');
+  assert.deepEqual(saved.steps, []);
 });
 
 test('cache reuse rejects mismatching manifest, lock and tool identities without creating new state', async t => {
@@ -100,6 +140,9 @@ test('normal child exit preserves separate raw stdout and stderr', async t => {
   assert.equal(row.exit, 0);
   assert.equal(row.signal, null);
   assert.equal(row.spawnError, null);
+  assert.equal(row.spawned, true);
+  assert.equal(row.exitObserved, true);
+  assert.deepEqual(row.close, { code: 0, signal: null });
   assert.equal(row.timedOut, false);
   assert.equal(row.termination, null);
   assert.equal(await readFile(row.stdout, 'utf8'), 'native stdout\n');
@@ -114,6 +157,9 @@ test('a child-owned nonzero exit is not reported as parent timeout', async t => 
   const row = attempt.receipt.steps[0], saved = JSON.parse(await readFile(attempt.path, 'utf8')).steps[0];
   assert.equal(row.exit, 23);
   assert.equal(row.signal, null);
+  assert.equal(row.spawned, true);
+  assert.equal(row.exitObserved, true);
+  assert.deepEqual(row.close, { code: 23, signal: null });
   assert.equal(row.timedOut, false);
   assert.equal(row.termination, null);
   assert.equal(saved.exit, 23);
@@ -155,6 +201,14 @@ test('spawn failure retains the OS error independently of timeout and child exit
     { cwd: f.source, env: env(), timeoutMs: 2000 }), { code: 'ENOENT' });
   const row = attempt.receipt.steps[0];
   assert.equal(row.pid, null);
+  assert.equal(row.spawned, false);
+  assert.equal(row.exitObserved, false);
+  assert.equal(row.exit, null);
+  assert.equal(row.signal, null);
+  assert.equal(row.close.signal, null);
+  const saved = JSON.parse(await readFile(attempt.path, 'utf8')).steps[0];
+  assert.equal(saved.exit, null);
+  assert.equal(saved.signal, null);
   assert.equal(row.spawnError.code, 'ENOENT');
   assert.equal(row.timedOut, false);
   assert.equal(row.termination, null);
@@ -170,4 +224,43 @@ test('approved tool bytes are checked before cache reuse', async t => {
   await writeFile(tool, 'different bytes at the same path');
   await assert.rejects(fileSha256(tool, hash(bytes)), /tool SHA-256 mismatch/);
   await assert.rejects(fileSha256(tool, 'not-a-sha256'), /approved lowercase SHA-256/);
+});
+
+test('Windows preparation paths reject remote, device and ambiguous names before filesystem access', () => {
+  for (const path of ['\\\\server\\share\\cache', '\\\\?\\C:\\qa\\cache', 'C:relative', 'C:\\qa\\cache.', 'C:\\qa\\cache ', 'C:\\qa\\cache:stream', 'C:\\qa\\NUL']) {
+    assert.throws(() => localPreparationPath(path, 'win32'), /local-drive|absolute local|Noncanonical/);
+  }
+  for (const [a, b] of [['C:\\QA\\source', 'c:/qa/SOURCE'], ['C:\\qa\\state', 'c:/QA/state/cache'], ['C:\\qa\\output', 'C:\\qa\\output\\..\\output\\child']]) {
+    assert.throws(() => assertSeparatePreparationPaths({ a, b }, 'win32'), /overlap/);
+  }
+  assert.doesNotThrow(() => assertSeparatePreparationPaths({ source: 'C:\\qa\\source', state: 'c:/qa/source-copy', output: 'D:\\qa\\output' }, 'win32'));
+});
+
+test('every new directory role is separated from every previous directory role before creation', async t => {
+  for (const current of ['source', 'state', 'output']) for (const previous of ['source', 'state', 'output']) {
+    await t.test(current + ' inside old ' + previous, async t => {
+      const f = await fixture(t), old = { source: f.oldSource, state: f.oldState, output: f.prior.output }[previous];
+      await mkdir(old, { recursive: true });
+      const nested = join(old, 'new-' + current);
+      const binding = { ...f.binding };
+      let state = join(f.root, 'new-state');
+      if (current === 'source') { await mkdir(nested); binding.source = nested; }
+      else if (current === 'state') state = nested;
+      else binding.output = nested;
+      const before = await readdir(old);
+      await assert.rejects(openPreparationAttempt(state, binding, f.oldState), /overlap/);
+      assert.deepEqual(await readdir(old), before);
+      assert.equal(existsSync(state), false);
+      assert.equal(await readFile(f.previousPath, 'utf8'), f.previousBytes);
+    });
+  }
+});
+
+test('an output parent alias cannot redirect a fresh output into an old tree', async t => {
+  const f = await fixture(t), alias = join(f.root, 'output-parent-alias'), state = join(f.root, 'new-state');
+  await symlink(f.oldSource, alias, 'junction');
+  await assert.rejects(openPreparationAttempt(state, { ...f.binding, output: join(alias, 'nested-output') }, f.oldState), /canonical|overlap/);
+  assert.equal(existsSync(state), false);
+  assert.equal(existsSync(join(f.oldSource, 'nested-output')), false);
+  assert.equal(await readFile(f.previousPath, 'utf8'), f.previousBytes);
 });

@@ -3,15 +3,14 @@
 // Official Node ZIP supplies this node.exe and npm.cmd; Bun is an explicit, pinned input.
 import { createHash } from 'node:crypto';
 import { lstat, mkdir, readFile, realpath } from 'node:fs/promises';
-import { delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { delimiter, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { requireWindowsPE } from './windows-runtime.mjs';
-import { fileSha256, openPreparationAttempt, runPreparationStep } from './host-preparation.mjs';
+import { assertSeparatePreparationPaths, fileSha256, localPreparationPath, openPreparationAttempt, runPreparationStep } from './host-preparation.mjs';
 
 const source = fileURLToPath(new URL('..', import.meta.url));
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
-const within = (root, path) => { const tail = relative(root, path); return tail === '' || tail !== '..' && !tail.startsWith('..' + sep) && !isAbsolute(tail); };
 let state, attempt;
 const cancellation = new AbortController();
 const cancel = () => cancellation.abort();
@@ -25,14 +24,13 @@ try {
   for (const name of ['node-sha256', 'bun-sha256']) if (!/^[a-f0-9]{64}$/.test(values[name] ?? '')) throw new Error('--' + name + ' requires the approved executable SHA-256');
   const timeoutMs = Number(values['step-timeout-ms']);
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2147483647) throw new Error('--step-timeout-ms requires 1 through 2147483647');
-  if (values['reuse-cache-from'] !== undefined && !isAbsolute(values['reuse-cache-from'])) throw new Error('--reuse-cache-from requires the original absolute state path');
-  for (const name of ['bun', 'state-root', 'output']) if (!values[name] || !isAbsolute(values[name])) throw new Error('--' + name + ' requires an absolute local path');
-  const bun = await realpath(values.bun), output = resolve(values.output);
-  state = resolve(values['state-root']);
-  const root = await realpath(source);
-  for (const path of [bun, output, state, root]) if (!/^[A-Za-z]:\\/.test(path)) throw new Error('Only owned local-drive paths are supported');
-  if (within(root, output) || within(output, root) || within(root, state) || within(state, root)
-    || within(state, output) || within(output, state)) throw new Error('Source, build state and final output must be separate directories');
+  const cacheFrom = values['reuse-cache-from'] === undefined ? null : localPreparationPath(values['reuse-cache-from']);
+  for (const name of ['bun', 'state-root', 'output']) localPreparationPath(values[name]);
+  const bun = await realpath(values.bun), output = localPreparationPath(values.output);
+  state = localPreparationPath(values['state-root']);
+  const root = await realpath(localPreparationPath(source));
+  for (const path of [bun, root]) localPreparationPath(path);
+  assertSeparatePreparationPaths({ source: root, state, output, ...(cacheFrom ? { oldState: cacheFrom } : {}) });
   const manifestBytes = await readFile(join(root, 'package.json')), manifest = JSON.parse(manifestBytes);
   const lockBytes = await readFile(join(root, 'bun.lock'));
   if (process.versions.node !== manifest.dependencies.node) throw new Error('Use the exact Node version in the production manifest');
@@ -47,7 +45,7 @@ try {
     manifestSha256: digest(manifestBytes), lockSha256: digest(lockBytes),
     preparationEntrySha256: await fileSha256(fileURLToPath(import.meta.url)),
     preparationSupportSha256: await fileSha256(fileURLToPath(new URL('./host-preparation.mjs', import.meta.url))) };
-  attempt = await openPreparationAttempt(state, binding, values['reuse-cache-from'] ? resolve(values['reuse-cache-from']) : null);
+  attempt = await openPreparationAttempt(state, binding, cacheFrom);
   process.stdout.write(JSON.stringify({ status: 'preparing', receipt: attempt.path, timeoutMs,
     cacheReuse: attempt.receipt.previous?.reuse ?? null }) + '\n');
   const path = name => join(state, name);
