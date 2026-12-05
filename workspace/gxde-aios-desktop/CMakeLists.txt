@@ -50,6 +50,14 @@ install(TARGETS gxde-aios-desktop
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}" COMPONENT Desktop
     BUNDLE DESTINATION . COMPONENT Desktop)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    if(GXDE_BUILD_COMPUTER_USE)
+        add_dependencies(gxde-aios-desktop gxde-computer-use)
+        install(TARGETS gxde-computer-use
+            RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}" COMPONENT Desktop)
+        get_target_property(computer_use_source_dir gxde-computer-use SOURCE_DIR)
+        install(FILES "${computer_use_source_dir}/gxde-computer-use-safety.desktop"
+            DESTINATION "${CMAKE_INSTALL_DATADIR}/applications" COMPONENT Desktop)
+    endif()
     install(FILES cmake/gxtk7/licenses/GPL-3.0.txt cmake/gxtk7/licenses/Apache-2.0.txt
         cmake/gxtk7/licenses/LGPL-2.1.txt cmake/gxtk7/licenses/UPSTREAM-NOTICES.txt
         DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/gxde-aios-desktop/licenses/gxtk7" COMPONENT Desktop)

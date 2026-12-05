@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import struct
 import sys
 import tarfile
 import tempfile
@@ -14,9 +15,26 @@ import unittest
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from build_deb import DEFAULT_MAINTAINER, validate_identity, write_control
+from build_deb import DEFAULT_MAINTAINER, SOURCE, validate_cache, validate_identity, write_control
 from dependencies import DependencyError, inspect_elf
-from verify import APP, ENTRIES, audit_archive, desktop_entry, inspect_payload, safe_member, verify_package
+from verify import (APP, ENTRIES, NATIVE_HELPER, SAFETY_ENTRY, audit_archive, desktop_entry,
+                    inspect_payload, safe_member, verify_package)
+
+
+class BuildCacheContract(unittest.TestCase):
+    def test_reused_delivery_cache_cannot_omit_or_disable_native_control(self):
+        values = {'CMAKE_HOME_DIRECTORY': str(SOURCE), 'CMAKE_BUILD_TYPE': 'Release',
+                  'CMAKE_INSTALL_PREFIX': '/usr', 'CMAKE_INSTALL_BINDIR': 'bin',
+                  'CMAKE_INSTALL_DATADIR': 'share', 'CMAKE_INSTALL_LIBEXECDIR': 'libexec',
+                  'GXDE_GXTK7_QML_ROOT': '/usr/lib/fixture/qml'}
+        base = ''.join(key + ':STRING=' + value + '\n' for key, value in values.items())
+        with tempfile.TemporaryDirectory(prefix='gxde-deb-cache-') as directory:
+            build = Path(directory)
+            for native in ('', 'GXDE_BUILD_COMPUTER_USE:BOOL=OFF\n'):
+                with self.subTest(native=native):
+                    (build / 'CMakeCache.txt').write_text(base + native, encoding='utf-8')
+                    with self.assertRaisesRegex(ValueError, 'GXDE_BUILD_COMPUTER_USE=ON'):
+                        validate_cache(build, {'qml_root': values['GXDE_GXTK7_QML_ROOT']})
 
 
 class PackageContract(unittest.TestCase):
@@ -28,6 +46,7 @@ class PackageContract(unittest.TestCase):
         app.parent.mkdir(parents=True)
         shutil.copy2(shutil.which('true'), app)
         self.architecture = inspect_elf(app)['architecture']
+        shutil.copy2(app, app.with_name(NATIVE_HELPER))
         for mode, (desktop_id, icon) in ENTRIES.items():
             entry = self.stage / 'usr/share/applications' / desktop_id
             entry.parent.mkdir(parents=True, exist_ok=True)
@@ -37,6 +56,11 @@ class PackageContract(unittest.TestCase):
             picture = self.stage / 'usr/share/icons/hicolor/scalable/apps' / (icon + '.svg')
             picture.parent.mkdir(parents=True, exist_ok=True)
             picture.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><path d="M1 1h14v14H1z"/></svg>\n')
+        safety = self.stage / 'usr/share/applications' / SAFETY_ENTRY
+        safety.write_text('[Desktop Entry]\nType=Application\nName=Computer-use safety\n'
+                          'TryExec=' + NATIVE_HELPER + '\nExec=' + NATIVE_HELPER + ' --safety\n'
+                          'Icon=preferences-system\nTerminal=false\nCategories=Settings;System;\n',
+                          encoding='utf-8')
         for directory in [self.stage, *[p for p in self.stage.rglob('*') if p.is_dir()]]:
             directory.chmod(0o755)
 
@@ -81,11 +105,13 @@ class PackageContract(unittest.TestCase):
                     output.write(b'\n')
         return package
 
-    def test_real_deb_round_trip_preserves_three_entrypoints_and_elf(self):
+    def test_real_deb_round_trip_preserves_desktop_and_safety_entrypoints(self):
         before = inspect_payload(self.stage)
         result = verify_package(self.package(), self.root / 'extracted with spaces')
         self.assertEqual(result['payload']['elf']['sha256'], before['elf']['sha256'])
         self.assertEqual(result['payload']['desktopEntries'], before['desktopEntries'])
+        self.assertEqual(result['payload']['nativeHelper'], before['nativeHelper'])
+        self.assertEqual(result['payload']['safetyEntry'], before['safetyEntry'])
         self.assertEqual(result['package']['control']['Maintainer'], DEFAULT_MAINTAINER)
         self.assertFalse(result['installationPerformed'])
         self.assertFalse(result['applicationStarted'])
@@ -114,6 +140,73 @@ class PackageContract(unittest.TestCase):
         other = 'arm64' if self.architecture != 'arm64' else 'amd64'
         with self.assertRaisesRegex(ValueError, 'architecture does not match'):
             inspect_payload(self.stage, other)
+
+    def test_missing_native_helper_or_safety_menu_is_refused(self):
+        for relative in ('usr/bin/' + NATIVE_HELPER, 'usr/share/applications/' + SAFETY_ENTRY):
+            path = self.stage / relative
+            saved, mode = path.read_bytes(), path.stat().st_mode & 0o777
+            path.unlink()
+            with self.subTest(path=relative), self.assertRaisesRegex(ValueError, path.name):
+                inspect_payload(self.stage)
+            path.write_bytes(saved)
+            path.chmod(mode)
+
+    def test_native_helper_must_be_executable_regular_elf(self):
+        helper = self.stage / 'usr/bin' / NATIVE_HELPER
+        for mode in (0o644, 0o700):
+            helper.chmod(mode)
+            with self.subTest(mode=oct(mode)), self.assertRaisesRegex(
+                    ValueError, 'native helper must be an executable regular ELF'):
+                inspect_payload(self.stage)
+        helper.unlink()
+        helper.symlink_to(APP)
+        with self.assertRaisesRegex(ValueError, 'native helper must be an executable regular ELF'):
+            inspect_payload(self.stage)
+        helper.unlink()
+        helper.write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
+        helper.chmod(0o755)
+        with self.assertRaisesRegex(DependencyError, 'Not an ELF'):
+            inspect_payload(self.stage)
+
+    def test_native_helper_object_or_core_file_is_not_an_executable(self):
+        helper = self.stage / 'usr/bin' / NATIVE_HELPER
+        order = inspect_elf(helper)['byte_order']
+        for kind in (1, 4):
+            with helper.open('r+b') as stream:
+                stream.seek(16)
+                stream.write(kind.to_bytes(2, order))
+            with self.subTest(kind=kind), self.assertRaisesRegex(ValueError, 'executable regular ELF'):
+                inspect_payload(self.stage)
+
+    def test_native_helper_cannot_have_a_foreign_architecture(self):
+        header = bytearray(64)
+        header[:7] = b'\x7fELF\x02\x01\x01'
+        machine = 183 if self.architecture != 'arm64' else 62
+        struct.pack_into('<HHI', header, 16, 3, machine, 1)
+        struct.pack_into('<IH', header, 48, 0, 64)
+        (self.stage / 'usr/bin' / NATIVE_HELPER).write_bytes(header)
+        with self.assertRaisesRegex(ValueError, 'native helper ELF architecture does not match'):
+            inspect_payload(self.stage)
+
+    def test_safety_menu_cannot_redirect_hide_or_enable_control(self):
+        path = self.stage / 'usr/share/applications' / SAFETY_ENTRY
+        saved = path.read_text(encoding='utf-8')
+        changes = (('Exec', NATIVE_HELPER + ' --supervised'), ('Exec', NATIVE_HELPER + ' --stop'),
+                   ('Exec', '/tmp/' + NATIVE_HELPER + ' --safety'),
+                   ('Exec', 'sh -c "' + NATIVE_HELPER + ' --safety"'),
+                   ('TryExec', '/tmp/' + NATIVE_HELPER), ('Terminal', 'true'),
+                   ('Hidden', 'true'), ('NoDisplay', 'true'), ('DBusActivatable', 'true'),
+                   ('OnlyShowIn', 'Nonexistent;'), ('NotShowIn', 'GXDE;'))
+        for key, value in changes:
+            with self.subTest(key=key, value=value):
+                config = configparser.ConfigParser(interpolation=None, strict=True)
+                config.optionxform = str
+                config.read_string(saved)
+                config['Desktop Entry'][key] = value
+                with path.open('w', encoding='utf-8') as stream:
+                    config.write(stream, space_around_delimiters=False)
+                with self.assertRaisesRegex(ValueError, 'local safety desktop entry'):
+                    inspect_payload(self.stage)
 
     def test_missing_formal_entry_and_icon_are_refused(self):
         entry = self.stage / 'usr/share/applications/gxde-aios-portal.desktop'
