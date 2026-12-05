@@ -54,6 +54,16 @@ def require(condition, message):
         raise AssertionError(message)
 
 
+def delete_receipts_complete(receipts, confirmed_ids):
+    seen = set()
+    for receipt in receipts:
+        sid = receipt["id"]
+        require(sid in confirmed_ids and sid not in seen, "Unexpected or duplicate delete POST")
+        require(receipt["status"] == 200, "Host did not confirm the deletion")
+        seen.add(sid)
+    return len(seen) == len(confirmed_ids)
+
+
 def stamp():
     return time.monotonic_ns()
 
@@ -665,20 +675,21 @@ class Driver:
                 ctypes.byref(wx), ctypes.byref(wy), ctypes.byref(mask)), "Cannot observe the real X pointer")
         return {"point": [x.value, y.value], "mask": mask.value, "at": stamp()}
 
-    def observe(self, host, phase, labels, posts):
+    def observe(self, host, phase, labels, confirmed_ids):
         observed = host.observe(phase)
-        require(set(observed["ids"]) == {self.ids[label] for label in labels},
-                "Native authoritative IDs differ at " + phase)
-        require(observed["deletePosts"] == posts, "Unexpected native delete HTTP trace at " + phase)
+        require(observed["ids"] == [self.ids[label] for label in labels],
+                "Native authoritative session order or membership differs at " + phase)
+        require(delete_receipts_complete(observed["deletePosts"], confirmed_ids),
+                "Missing confirmed delete receipt at " + phase)
         self.save()
         return observed
 
-    def quiet(self, host, phase, labels, posts):
+    def quiet(self, host, phase, labels, confirmed_ids):
         # Two passive observations bound delayed accidental writes, with no retries
         # of user actions and no direct storage manipulation.
-        self.observe(host, phase + "-before-settle", labels, posts)
+        self.observe(host, phase + "-before-settle", labels, confirmed_ids)
         time.sleep(0.6)
-        self.observe(host, phase, labels, posts)
+        self.observe(host, phase, labels, confirmed_ids)
 
     def selection_journey(self, ui, host):
         view = ui.snapshot("initial", "ABCD", capture=True)
@@ -768,19 +779,22 @@ class Driver:
         self.observe(host, "immediately-before-confirm", "ABCD", [])
         ui.click(confirm, window=window)
         ui.dismissed()
-        posts = [{"id": self.ids[label], "status": 200} for label in "BC"]
+        confirmed_ids = {self.ids[label] for label in "BC"}
+        survivors = [self.ids[label] for label in "AD"]
         def deleted():
             value = host.observe("await-native-delete-receipts")
-            require(len(value["deletePosts"]) <= 2
-                    and all(post["id"] in (self.ids["B"], self.ids["C"]) and post["status"] == 200
-                            for post in value["deletePosts"]), "Deletion escaped the selected IDs or failed HTTP")
-            return value if set(value["ids"]) == {self.ids["A"], self.ids["D"]} and value["deletePosts"] == posts else None
+            complete = delete_receipts_complete(value["deletePosts"], confirmed_ids)
+            require([sid for sid in value["ids"] if sid not in confirmed_ids] == survivors,
+                    "An unselected session disappeared or changed order")
+            return complete and value["ids"] == survivors
         ui.wait("native strict deletion receipts and survivors", deleted)
-        ui.snapshot("only-B-C-deleted", "AD", current="A", capture=True)
+        view = ui.snapshot("only-B-C-deleted", "AD", multi=True, selected=(), current="A", capture=True)
         search = ui.wait("sidebar search focus target", lambda: ui.one(ui.nodes(), SEARCH))
         ui.focus(search)
-        self.quiet(host, "confirmed-only-selected-IDs", "AD", posts)
-        return "AD", posts
+        ui.click(view["toggle"])
+        ui.snapshot("done-after-bulk-delete", "AD", current="A")
+        self.quiet(host, "confirmed-only-selected-IDs", "AD", confirmed_ids)
+        return "AD", confirmed_ids
 
     def run(self):
         self.setup()
@@ -790,9 +804,9 @@ class Driver:
         ui = Desktop(self, host, "seed")
         self.selection_journey(ui, host)
         self.single_journey(ui, host)
-        survivors, posts = self.bulk_journey(ui, host)
+        survivors, confirmed_ids = self.bulk_journey(ui, host)
         ui.close()
-        self.quiet(host, "desktop-closed-no-extra-delete", survivors, posts)
+        self.quiet(host, "desktop-closed-no-extra-delete", survivors, confirmed_ids)
         host.stop()
         cold = Host(self, "reopen")
         self.observe(cold, "cold-host-before-desktop", survivors, [])
