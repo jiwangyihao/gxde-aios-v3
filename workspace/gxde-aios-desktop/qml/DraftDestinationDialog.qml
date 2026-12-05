@@ -16,7 +16,7 @@ WorkbenchDialog {
     function choose(text, items) {
         stagedText = text
         stagedItems = items
-        destination = engine.selectedSession
+        destination = engine.connected ? engine.selectedSession : null
         choices.positionViewAtBeginning()
         open()
         fitPosition()
@@ -25,6 +25,24 @@ WorkbenchDialog {
         if (!visible || availableArea.width <= 0 || availableArea.height <= 0) return
         x = Math.max(availableArea.x, Math.min(x, availableArea.x + availableArea.width - width))
         y = Math.max(availableArea.y, Math.min(y, availableArea.y + availableArea.height - height))
+    }
+    function reconcileDestination() {
+        if (destination && engine.sessionForId(destination.sessionId) !== destination) {
+            if (visible && joinButton.activeFocus)
+                cancelButton.forceActiveFocus(Qt.OtherFocusReason)
+            destination = null
+        }
+    }
+    Connections {
+        target: chooser.engine.sessions
+        function onRowsRemoved() { chooser.reconcileDestination() }
+        function onModelReset() { chooser.reconcileDestination() }
+    }
+    Connections {
+        target: chooser.engine
+        function onChanged() {
+            if (!chooser.engine.connected) chooser.destination = null
+        }
     }
     onAvailableAreaChanged: if (visible) Qt.callLater(fitPosition)
     onOpened: cancelButton.forceActiveFocus(Qt.PopupFocusReason)
@@ -46,7 +64,12 @@ WorkbenchDialog {
         ListView {
             id: choices
             Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: Metrics.spaceXS
-            activeFocusOnTab: count > 0 && chooser.engine.connected
+            activeFocusOnTab: true
+            enabled: count > 0 && chooser.engine.connected
+            onEnabledChanged: {
+                if (!enabled && chooser.visible)
+                    cancelButton.forceActiveFocus(Qt.OtherFocusReason)
+            }
             keyNavigationEnabled: true
             KeyNavigation.tab: joinButton.enabled ? joinButton : cancelButton
             KeyNavigation.backtab: cancelButton
@@ -84,8 +107,8 @@ WorkbenchDialog {
             GX.Button {
                 id: cancelButton
                 text: qsTr("取消")
-                KeyNavigation.tab: choices.activeFocusOnTab ? choices : joinButton
-                KeyNavigation.backtab: joinButton.enabled ? joinButton : choices
+                KeyNavigation.tab: choices.enabled ? choices : (joinButton.enabled ? joinButton : cancelButton)
+                KeyNavigation.backtab: joinButton.enabled ? joinButton : (choices.enabled ? choices : cancelButton)
                 onClicked: chooser.reject()
             }
             Item { Layout.fillWidth: true }

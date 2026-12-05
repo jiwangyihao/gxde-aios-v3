@@ -43,24 +43,18 @@ ColumnLayout {
     Flow {
         Layout.fillWidth: true
         spacing: Metrics.spaceM
-        GX.ComboBox {
+        LiveComboBox {
             id: modelSelector
             visible: root.models.length > 0
             enabled: !!root.session && root.session.ready
             width: Math.min(300, root.width)
-            model: root.models
+            sourceModel: root.models
+            owner: root.session
+            identityRoles: ["provider", "id"]
+            displayRoles: ["providerName", "name"]
+            selection: root.session ? {provider: root.session.model.provider, id: root.session.model.model} : null
             textRole: "name"
-            currentIndex: {
-                if (!root.session)
-                    return -1
-                for (let i = 0; i < root.models.length; ++i) {
-                    if (root.models[i].provider === root.session.model.provider
-                            && root.models[i].id === root.session.model.model)
-                        return i
-                }
-                return -1
-            }
-            displayText: currentIndex >= 0 ? root.modelName(root.models[currentIndex])
+            displayText: currentIndex >= 0 ? root.modelName(model[currentIndex])
                                           : root.session && root.session.model.model ? root.session.model.model : qsTr("选择模型")
             contentItem: GX.Label {
                 text: modelSelector.displayText
@@ -74,6 +68,8 @@ ColumnLayout {
                 required property int index
                 id: modelOption
                 text: root.modelName(modelData)
+                enabled: modelSelector.enabled
+                onPressed: modelSelector.beginChoice(index)
                 Accessible.name: qsTr("选用模型：%1").arg(text)
                 Accessible.role: Accessible.ListItem
                 Accessible.selectable: enabled
@@ -88,7 +84,7 @@ ColumnLayout {
                     wrapMode: Text.Wrap
                 }
             }
-            onActivated: index => root.session.setModel(root.models[index].provider, root.models[index].id)
+            onChosen: row => root.session.setModel(row.provider, row.id)
             Accessible.name: qsTr("会话模型")
             Accessible.description: qsTr("选择下一次请求的模型，不改变上一笔请求的记录。")
         }
@@ -98,21 +94,17 @@ ColumnLayout {
             textFormat: Text.PlainText
             padding: Metrics.spaceS
         }
-        GX.ComboBox {
+        LiveComboBox {
             id: permissionSelector
             visible: root.permissionOptions.length > 0
             enabled: !!root.session && root.session.ready
             width: Math.min(210, root.width)
-            model: root.permissionOptions
+            sourceModel: root.permissionOptions
+            owner: root.session
+            identityRoles: ["value"]
+            selection: root.session ? {value: root.session.permissions.currentValue} : null
             textRole: "name"
-            currentIndex: {
-                for (let i = 0; i < root.permissionOptions.length; ++i) {
-                    if (root.permissionOptions[i].value === root.session.permissions.currentValue)
-                        return i
-                }
-                return -1
-            }
-            displayText: currentIndex >= 0 ? root.permissionName(root.permissionOptions[currentIndex])
+            displayText: currentIndex >= 0 ? root.permissionName(model[currentIndex])
                                            : (root.session?.permissions?.currentValue || qsTr("权限策略"))
             contentItem: GX.Label {
                 text: permissionSelector.displayText
@@ -127,6 +119,8 @@ ColumnLayout {
                 required property int index
                 width: permissionSelector.width
                 text: root.permissionName(modelData)
+                enabled: permissionSelector.enabled
+                onPressed: permissionSelector.beginChoice(index)
                 Accessible.name: text
                 Accessible.role: Accessible.ListItem
                 Accessible.selectable: enabled
@@ -140,7 +134,7 @@ ColumnLayout {
                     wrapMode: Text.Wrap
                 }
             }
-            onActivated: index => root.session.setPermissionPreset(root.permissionOptions[index].value)
+            onChosen: row => root.session.setPermissionPreset(row.value)
             Accessible.name: qsTr("会话权限策略")
             Accessible.description: displayText
         }

@@ -16,6 +16,7 @@ qt_add_qml_module(gxde_ui STATIC URI Gxde.Desktop VERSION 1.0 CLASS_NAME GxdeDes
     QML_FILES
         ${chat_session_filter} ${desk_item_card}
         WorkbenchDialog.qml
+        LiveComboBox.qml
         WorkbenchSettings.qml SurfaceCard.qml ActionIconButton.qml AppGlyph.qml
         Glyphs.js
         Main.qml ChatWorkspace.qml ChatNavigation.qml ChatTranscript.qml ChatMessage.qml
