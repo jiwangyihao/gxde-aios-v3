@@ -9,7 +9,9 @@
 > **新主线｜GXTK7 跨平台完整移植 & UI 人话重构：Linux 正式聊天窗已换用上游 GXMainWindow，私有 X11 已验窗口操作。**
 > 固定上游：[GXTK7 `c69c9a0`](https://github.com/GXDE-OS/GXTK7/tree/c69c9a0e4ac39a3521f990e241ef0cd4adf71623) 和 [Bernese `dd60c11`](https://github.com/GXDE-OS/gxde-bernese/tree/dd60c1188281a88333e26158e75cb26ce12d376a)。聊天内容、设置与对话窗、无框 Portal/Todo 继续迁移。Windows 11 x64 已在原机显示三个窗口；macOS 仍待原生起窗。
 
-**最新进展：** [星小火常规窗、800×600 窗及作品许可](docs/real-device-qa/PROGRESS.md#服务器实窗星小火与桌面选择器) 已更新；审批断线恢复通过四个服务器场景。[Windows 11 原生三窗](docs/real-device-qa/PROGRESS.md#windows-11-x64三个原生窗口) 已显示并响应，尚未接业务服务。
+**20A 已合入 `main`。** [星小火常规窗、800×600 窗及作品许可](docs/real-device-qa/PROGRESS.md#服务器实窗星小火与桌面选择器)：立绘放大，主窗保留两行署名。[N02 断线审批](https://github.com/jiwangyihao/gxde-aios-v3/commit/720fb52379dd1f94120a54ef60b1ebc7e93a8826)通过四个服务器场景。
+
+[Windows 11 原生三窗](docs/real-device-qa/PROGRESS.md#windows-11-x64三个原生窗口)均能显示、响应和缩放恢复，消息发送和保存读回仍待验。[N06 Linux 电脑控制](https://github.com/jiwangyihao/gxde-aios-v3/commit/ba47d60e574e153dd9230ca1c360f7e6761aff09)已在隔离安装环境验证本机许可和急停；[附件、关于、数据目录和暂存的中英提示](https://github.com/jiwangyihao/gxde-aios-v3/commit/ae6a5d3d4ac27aa7a72489537858692ad3edba2c)已更新。
 
 ## 总体进度
 | 最终归属 | 条目总数 | 代码已合入 | 隔离整行通过 | 真机整行通过 | 剩余待收口 |
@@ -43,7 +45,7 @@
 | N01 · 纯 Qt 6/QML，不依赖 WebEngine 的轻量主窗 | 部分实现：纯 Qt 三窗；Linux 正式聊天窗已实跑上游圆角标题栏、窗口操作和带草稿唤回。选择期间模型目录变动或连接断开时，旧操作不会写入；重新确认才提交。 | 继续迁移内容控件与对话窗，补三端、原机外观和冷启/内存对照。 |
 | N02 · 多会话并发与断线恢复 | 部分实现：双会话并行；隔离断线后已结算回复读回、不重复发送。 断线后待决请求可恢复；其他客户端已拒绝或取消时，重连可见终态，旧按键不会再次批准。 | 断线期间待决审批/工具事件的完整恢复，更多真实网络交错。 |
 | N03 · 无损多模态与本地/模型能力标识 | **通过（限定范围）**：隔离 Linux/X11 原图跨窗、重开、草稿与显式发送；接收字节、类型、次序和来源已核对。 | 既定本地图文范围已通过；公网模型、其他 OS、通用 OCR/文档解析不在此结论内。 |
-| N04 · 内置远端配对、会话接续、双端审批 | 部分实现：Remote companion 已安装并验证本地控制；不会因远端配对开启电脑输入。 | 需要支持 device-pairing 的官方 API 和 Gateway，才能实测双端扫码、关联和撤销。 |
+| N04 · 内置远端配对、会话接续、双端审批 | 部分实现：Remote companion 已接入正式 Host，本地控制已验；电脑输入另需本机许可。 | 双端扫码、关联、撤销及撤销后拒绝未验。暂无可用的官方 deepseek-harness-server 源码或隔离测试服务，单列跟踪，不阻塞 20A 发布。 |
 | N05 · 声明式 UI、六位置和可选隔离扩展 | 部分实现：声明式六位置协议、Qt 渲染器、图表与面板动作。 | 全部位置的生产插件交互、社区插件兼容与可选隔离/Web 降级。 |
 | N06 · Computer Use 本地确认、有限租约、撤销和物理急停 | 部分实现：Linux 发行 Host 默认关闭电脑控制。显式启用后，隔离窗口只接受本机确认的输入，急停和冷启都拒绝旧租约。断开 DSH 时，菜单与设置仍可打开本机安全中心；停止后重开保持停止。 | 物理设备急停、原生 Wayland 输入和其他目标平台待验。 |
 | N07 · 独立平台层与三端一致性 | 部分实现：Linux SDK 已实跑；Windows 11 x64 原机的 Chat、Portal、Todo 三窗均可见、可响应、可缩放恢复。 | Windows 真实服务收发与保存读回、macOS AppKit 原生起窗，以及三端外观对照。 |
