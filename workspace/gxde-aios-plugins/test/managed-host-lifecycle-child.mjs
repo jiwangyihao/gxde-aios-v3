@@ -12,7 +12,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { ProbeFailure, check, safeFailure, inspectRuntime, assertBundledNode, privateEnvironment,
-  samePath, isWithin } from './managed-host-lifecycle.mjs';
+  samePath, isWithin, nativeServiceDiagnostic, checkServiceReadback } from './managed-host-lifecycle.mjs';
 
 // A fail-closed test boundary, not a provider or response simulator. Stock Node/HTTP still does all I/O.
 // The only admitted network destination is the actual server bound by the native Host to port 0.
@@ -128,6 +128,7 @@ async function main() {
   let config, host, boundary, operation = Promise.resolve(), stopping;
   let failed = false, resultSent = false, ownerRequested = false, nativeShutdownCompleted = false;
   let naturalBeforeExit = false, exitPath, intentionalDisconnect = false, phase = 'control';
+  let serviceOperation = null;
 
   function send(message) {
     return new Promise((accept, reject) => {
@@ -139,13 +140,18 @@ async function main() {
       } catch { reject(new ProbeFailure('private-ipc-failed')); }
     });
   }
-  function fail(error) {
+  // Only run() failures carry its current operation; asynchronous/control failures have no inferred callee.
+  function fail(error, atOperation) {
     if (failed) return;
     failed = true;
     process.exitCode = 1;
-    void send({ kind: 'failure', phase, code: safeFailure(error) }).catch(() => {});
+    void send({ kind: 'failure', phase, code: safeFailure(error),
+      ...nativeServiceDiagnostic(phase, atOperation, error) }).catch(() => {});
   }
-  function continuing() { check(!ownerRequested && !failed, 'owner-stopped-before-result'); }
+  function continuing() {
+    serviceOperation = 'check-owner-continuation';
+    check(!ownerRequested && !failed, 'owner-stopped-before-result');
+  }
   function disconnect() {
     intentionalDisconnect = true;
     process.removeListener('message', command);
@@ -225,10 +231,18 @@ async function main() {
     continuing();
 
     async function readServices() {
+      serviceOperation = 'portal-read';
       const portalSnapshot = await portal.readSnapshot(scope);
+      serviceOperation = 'todo-read';
       const todoSnapshot = await todo.readUsers();
-      check(isDeepStrictEqual(await auth.read('portal'), portalSnapshot), 'portal-http-service-mismatch');
-      check(isDeepStrictEqual(await auth.read('todo'), todoSnapshot), 'todo-http-service-mismatch');
+      serviceOperation = 'portal-http-read';
+      const portalReadback = await auth.read('portal');
+      serviceOperation = 'check-portal-http-readback';
+      checkServiceReadback(portalReadback, portalSnapshot, 'portal-http-service-mismatch');
+      serviceOperation = 'todo-http-read';
+      const todoReadback = await auth.read('todo');
+      serviceOperation = 'check-todo-http-readback';
+      checkServiceReadback(todoReadback, todoSnapshot, 'todo-http-service-mismatch');
       return { portalSnapshot, todoSnapshot };
     }
     const portalText = `Managed Host lifecycle ${config.runId}\n  Private Portal text: 持久化 café.\n`;
@@ -237,51 +251,73 @@ async function main() {
     let observed;
     if (config.generation === 1) {
       phase = 'empty-service-state';
+      serviceOperation = 'check-first-generation-input';
       check(config.expected === null, 'first-generation-cannot-adopt-expectations');
       const initial = await readServices();
+      serviceOperation = 'check-empty-service-state';
       check(initial.portalSnapshot.items.length === 0 && initial.portalSnapshot.revision === 0
         && initial.todoSnapshot.items.length === 0, 'initial-business-state-not-empty');
       continuing();
       phase = 'native-service-writes';
+      serviceOperation = 'portal-stage';
       const staged = await portal.stage(scope, { kind: 'text', name: 'Managed Host lifecycle text', text: portalText }, initial.portalSnapshot.revision);
+      serviceOperation = 'check-portal-stage-receipt';
       check(!staged.deduplicated && typeof staged.item.id === 'string' && staged.item.id.length > 0
         && staged.item.kind === 'text' && staged.item.text === portalText, 'portal-write-receipt-mismatch');
       continuing();
+      serviceOperation = 'todo-add-first';
       const first = await todo.addUser(todo.owner, firstText);
       continuing();
+      serviceOperation = 'todo-add-second';
       const second = await todo.addUser(todo.owner, secondText);
+      serviceOperation = 'check-todo-add-receipts';
       check(typeof first.id === 'string' && first.id.length > 0 && typeof second.id === 'string' && second.id.length > 0
         && first.id !== second.id && first.done === false && second.done === false, 'todo-add-receipt-mismatch');
+      serviceOperation = 'todo-read-inserted';
       const inserted = await todo.readUsers();
+      serviceOperation = 'check-todo-insertion-order';
       check(isDeepStrictEqual(inserted.items.map(item => item.id), [second.id, first.id]), 'todo-insertion-order-mismatch');
       continuing();
       // Deliberately persist a non-default order, so restart cannot pass by reconstructing insertion order.
+      serviceOperation = 'todo-move-first';
       await todo.moveUser(first, second.id, inserted.orderRevision);
       continuing();
+      serviceOperation = 'todo-complete-first';
       const completed = await todo.updateUser(first, { done: true }, first.revision);
+      serviceOperation = 'check-todo-completion-receipt';
       check(completed.id === first.id && completed.text === firstText && completed.done === true
         && completed.revision === first.revision + 1, 'target-completion-receipt-mismatch');
       observed = await readServices();
+      serviceOperation = 'check-written-portal';
       check(observed.portalSnapshot.items.length === 1 && observed.portalSnapshot.items[0].id === staged.item.id
         && observed.portalSnapshot.items[0].text === portalText, 'portal-written-state-mismatch');
+      serviceOperation = 'check-written-todo-order';
       check(isDeepStrictEqual(observed.todoSnapshot.items.map(item => item.id), [first.id, second.id]), 'todo-written-order-mismatch');
+      serviceOperation = 'check-written-todo-completion';
       check(isDeepStrictEqual(observed.todoSnapshot.items, [completed, second]), 'completion-changed-another-todo');
+      serviceOperation = 'check-written-todo-order-revision';
       check(observed.todoSnapshot.orderRevision !== inserted.orderRevision, 'todo-order-change-not-retained');
     } else {
       phase = 'native-service-reopen';
+      serviceOperation = 'check-first-generation-receipts';
       check(config.expected?.portal && config.expected?.todo, 'first-generation-receipts-required');
       observed = await readServices();
       // Expected data is the first child's actual service receipts, not a seeded store or fixed identifiers.
+      serviceOperation = 'check-persisted-service-records';
       check(isDeepStrictEqual(records(observed.portalSnapshot, observed.todoSnapshot), config.expected), 'persisted-service-records-mismatch');
     }
     phase = 'consumer-assertions';
+    serviceOperation = 'check-consumer-portal';
     check(observed.portalSnapshot.items.length === 1 && observed.portalSnapshot.items[0].kind === 'text'
       && observed.portalSnapshot.items[0].text === portalText, 'original-portal-text-not-retained');
+    serviceOperation = 'check-consumer-todo';
     check(observed.todoSnapshot.items.length === 2 && observed.todoSnapshot.items[0].text === firstText
       && observed.todoSnapshot.items[0].done === true && observed.todoSnapshot.items[1].text === secondText
       && observed.todoSnapshot.items[1].done === false, 'original-todo-order-or-completion-not-retained');
+    serviceOperation = 'check-network-boundary';
     check(boundary.counts.deniedOperations === 0, 'prohibited-operation-during-lifecycle');
     continuing();
+    serviceOperation = null;
     const result = {
       binding: runtime.binding, node: { platform: process.platform, arch: process.arch, version: process.versions.node,
         abi: process.versions.modules, execPath: runtime.node },
@@ -298,7 +334,7 @@ async function main() {
   function command(message) {
     if (!started && message?.kind === 'start') {
       started = true;
-      operation = run(message).catch(error => { fail(error); });
+      operation = run(message).catch(error => { fail(error, serviceOperation); });
       return;
     }
     if (config && message?.kind === 'shutdown' && message.runId === config.runId && message.generation === config.generation && !ownerRequested) {
