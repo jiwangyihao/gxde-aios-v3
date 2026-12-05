@@ -3360,6 +3360,12 @@ Fingerprint: %3</translation>
     </context>
     <context>
         <name>ChatEngine</name>
+        <message><source>正在检查主机的删除能力…</source><translation>Checking whether the host can delete conversations…</translation></message>
+        <message><source>无法确认主机的删除能力，暂不能删除会话。</source><translation>Could not verify deletion support. Conversations cannot be deleted right now.</translation></message>
+        <message><source>当前主机不支持永久删除会话。</source><translation>This host does not support permanent conversation deletion.</translation></message>
+        <message><source>会话列表已改变，本次未提交删除。请重新选择。</source><translation>The conversation list changed. Nothing was submitted for deletion. Select the conversations again.</translation></message>
+        <message><source>主机拒绝删除会话 %1：%2</source><translation>The host refused to delete conversation %1: %2</translation></message>
+        <message><source>会话 %1 的删除结果未确认。请刷新列表核对。</source><translation>Deletion of conversation %1 was not confirmed. Refresh the list to check.</translation></message>
         <message>
             <source>原会话已移除，图文处理结果未知。如需重发，请选好目标会话，核对原图和文字后手动发送。</source>
             <translation>The original conversation was removed. The result of the image request is unknown. To resend, choose the destination conversation, review the original images and text, then select Send.</translation>

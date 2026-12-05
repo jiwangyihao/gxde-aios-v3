@@ -477,9 +477,20 @@ GX.Frame {
                 id: deleteSelected
                 objectName: "deleteSelectedSessions"
                 text: qsTr("删除")
-                enabled: root.engine.connected && root.selectedIds.length > 0
+                enabled: root.engine.deletionSupported && !root.engine.deletionPending && root.selectedIds.length > 0
+                Accessible.description: root.engine.deletionHint
                 onClicked: { root.actionOpener = deleteSelected; root.deleteRequested(root.selectedIds.slice()) }
             }
+        }
+        GX.Label {
+            objectName: "sessionDeletionHint"
+            Layout.fillWidth: true
+            visible: root.engine.connected && text.length > 0
+            text: root.engine.deletionHint
+            wrapMode: Text.Wrap
+            textFormat: Text.PlainText
+            Accessible.role: Accessible.StatusBar
+            Accessible.name: text
         }
         ListView {
             id: sessionList
@@ -700,9 +711,16 @@ GX.Frame {
                             onTriggered: root.engine.forkSession(row.sessionId, -1)
                         }
                         GX.MenuItem {
+                            objectName: "deleteSessionAction"
                             text: qsTr("删除…")
-                            enabled: root.engine.connected
-                            onTriggered: root.afterMenu(rowMenu, () => root.deleteRequested([row.sessionId]))
+                            enabled: root.engine.deletionSupported && !root.engine.deletionPending
+                            Accessible.description: root.engine.deletionHint
+                            onTriggered: {
+                                const id = row.sessionId, epoch = root.engine.connectionEpoch
+                                root.afterMenu(rowMenu, () => {
+                                    if (epoch === root.engine.connectionEpoch) root.deleteRequested([id])
+                                })
+                            }
                         }
                     }
                 }

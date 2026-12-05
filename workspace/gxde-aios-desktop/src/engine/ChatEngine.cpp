@@ -478,6 +478,9 @@ void ChatEngine::loseSocket(const QString &reason, bool retry)
 {
     ++m_epoch;
     m_connected = false;
+    m_deletionSupported = false;
+    m_deleting.clear();
+    m_deletionHint.clear();
     invalidateWorkspaceOrder();
     resetVersionHistory();
     m_declaredWindows.clear();
@@ -674,6 +677,7 @@ void ChatEngine::receiveHostEvent(const QJsonObject &event)
         }
         readSessions();
         readCatalogs();
+        readDeletionCapability();
         m_reconcile.start(3000);
         emit changed();
         emit hostReady(event.toVariantMap());
@@ -864,6 +868,7 @@ void ChatEngine::refresh()
     }
     readSessions();
     readCatalogs();
+    if (!deletionPending()) readDeletionCapability();
     const auto streams = m_streams;
     for (auto it = streams.cbegin(); it != streams.cend(); ++it) {
         if (it->endpoint == "workspace/follow" || it->endpoint == "session/control") cancelStream(it.key());
@@ -1276,32 +1281,71 @@ void ChatEngine::forkSession(const QString &id, int atSeq)
     });
 }
 
-void ChatEngine::deleteSession(const QString &id)
+void ChatEngine::readDeletionCapability(std::function<void()> checked)
 {
-    if (!requireConnection(id) || !m_sessions.contains(id)) return;
-    const auto epoch = m_epoch;
+    const auto epoch = m_epoch, probe = ++m_deletionProbe;
+    m_deletionSupported = false;
+    m_deletionHint = tr("正在检查主机的删除能力…");
     m_transport->json("GET", QUrl(QStringLiteral("/dsh-go/v1/sessions/deletion")), {}, this,
-                     [this, id, epoch](QJsonValue value, const QString &error) {
-        if (epoch != m_epoch || !m_connected || !m_sessions.contains(id)) return;
-        const auto capability = value.toObject();
-        if (!error.isEmpty() || capability.value("version").toInt() != 1 || !capability.value("supported").toBool()) {
-            fail(id, error.isEmpty() ? tr("This host does not support permanent session deletion.") : error);
-            return;
-        }
-        m_transport->json("POST", QUrl(QStringLiteral("/dsh-go/v1/sessions/delete")), {{"sessionId", id}}, this,
-                         [this, id, epoch](QJsonValue result, const QString &failure) {
-            if (epoch != m_epoch || !m_connected) return;
-            if (!failure.isEmpty()) { fail(id, failure); return; }
-            const auto confirmation = result.toObject();
-            if (!confirmation.value("deleted").toBool() || confirmation.value("sessionId").toString() != id) {
-                fail(id, tr("Host did not confirm deletion; refresh before trying again."));
+        [this, epoch, probe, checked = std::move(checked)](QJsonValue value, const QString &error) {
+            if (!m_connected || epoch != m_epoch || probe != m_deletionProbe) return;
+            const auto cap = value.toObject();
+            const bool known = error.isEmpty() && cap.value("version") == QJsonValue(1) && cap.value("supported").isBool();
+            m_deletionSupported = known && cap.value("supported").toBool();
+            m_deletionHint = !known ? tr("无法确认主机的删除能力，暂不能删除会话。")
+                           : !m_deletionSupported ? tr("当前主机不支持永久删除会话。") : QString();
+            if (checked) checked();
+            emit changed();
+        }, DshTransport::JsonReply::Receipt);
+    emit changed();
+}
+
+bool ChatEngine::deleteSessions(const QStringList &ids, quint64 confirmedEpoch)
+{
+    if (confirmedEpoch != m_epoch || !m_connected || !deletionSupported() || deletionPending() || ids.isEmpty()) return false;
+    QSet<QString> unique;
+    for (const auto &id : ids) {
+        if (!hasVerifiedSession(id) || unique.contains(id)) return false;
+        unique.insert(id);
+    }
+    m_deleting = std::move(unique);
+    // One fresh capability read for the confirmed batch. No delete is replayed on reconnect.
+    readDeletionCapability([this, ids, confirmedEpoch] {
+        if (!deletionSupported()) { m_deleting.clear(); return; }
+        for (const auto &id : ids) {
+            if (!hasVerifiedSession(id)) {
+                m_deleting.clear();
+                m_deletionHint = tr("会话列表已改变，本次未提交删除。请重新选择。");
                 return;
             }
-            ++m_membershipRevision;
-            removeSession(id);
-            readSessions();
-        });
+        }
+        for (const auto &id : ids) {
+            if (m_epoch != confirmedEpoch) return;
+            m_transport->json("POST", QUrl(QStringLiteral("/dsh-go/v1/sessions/delete")), {{"sessionId", id}}, this,
+                [this, id, confirmedEpoch](QJsonValue result, const QString &failure) {
+                    if (m_epoch != confirmedEpoch || !m_deleting.remove(id)) return;
+                    const auto reply = result.toObject();
+                    if (failure.isEmpty() && reply.value("deleted") == QJsonValue(true) && reply.value("sessionId").toString() == id) {
+                        ++m_membershipRevision;
+                        if (m_sessions.contains(id)) removeSession(id);
+                    } else {
+                        const auto refusal = reply.value("error").toObject();
+                        const auto code = refusal.value("code").toString();
+                        const bool refused = !failure.isEmpty() && (code == "session-active" || code == "session-related" || code == "writer-held"
+                                               || code == "not-found" || code == "unavailable");
+                        const auto message = refused ? tr("主机拒绝删除会话 %1：%2").arg(id, remoteError(refusal))
+                                                     : tr("会话 %1 的删除结果未确认。请刷新列表核对。").arg(id);
+                        if (!m_deletionHint.isEmpty()) m_deletionHint += '\n';
+                        m_deletionHint += message;
+                        fail(id, message);
+                    }
+                    // Read authoritative membership once when all individual responses arrive.
+                    if (m_epoch == confirmedEpoch && !deletionPending()) readSessions();
+                    emit changed();
+                }, DshTransport::JsonReply::Receipt);
+        }
     });
+    return true;
 }
 
 void ChatEngine::createWorkspace(const QString &path, const QString &title)

@@ -269,7 +269,7 @@ QNetworkRequest DshTransport::socketRequest(const QString &path) const {
     url.setScheme(url.scheme() == "https" ? "wss" : "ws");
     return request(url);
 }
-void DshTransport::json(const QByteArray &method, const QUrl &relative, const QJsonObject &body, QObject *owner, Callback done) {
+void DshTransport::json(const QByteArray &method, const QUrl &relative, const QJsonObject &body, QObject *owner, Callback done, JsonReply policy) {
     const auto url = resolve(relative);
     if (url.isEmpty()) { done({}, tr("未登录或请求路径无效")); return; }
     auto req = request(url);
@@ -280,11 +280,16 @@ void DshTransport::json(const QByteArray &method, const QUrl &relative, const QJ
         req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
         reply = m_network->post(req, QJsonDocument(body).toJson(QJsonDocument::Compact));
     } else { done({}, tr("不支持的请求方法")); return; }
-    observe(reply, owner, 64 * MiB, [done = std::move(done)](QNetworkReply &r, int code) {
+    observe(reply, owner, policy == JsonReply::Receipt ? 8192 : 64 * MiB, [policy, done = std::move(done)](QNetworkReply &r, int code) {
         QString error = httpError(r, code);
+        if (policy == JsonReply::Receipt && error.isEmpty() && (code != 200 ||
+                r.header(QNetworkRequest::ContentTypeHeader).toString().section(';', 0, 0).trimmed().compare("application/json", Qt::CaseInsensitive) != 0)) {
+            done({}, QObject::tr("DSH 返回了无效 JSON"));
+            return;
+        }
         QJsonValue value;
         if (error.isEmpty() && code != 204) value = decode(r, error);
-        else if (code >= 400 && code < 500 && !r.property("overLimit").toBool() && r.bytesAvailable() <= 4096
+        else if (code >= 400 && (code < 500 || (policy == JsonReply::Receipt && code == 503)) && !r.property("overLimit").toBool() && r.bytesAvailable() <= 4096
                  && r.header(QNetworkRequest::ContentTypeHeader).toString().section(';', 0, 0).trimmed() == "application/json") {
             // Preserve bounded business refusal details without turning the HTTP error into success.
             QString parseError;

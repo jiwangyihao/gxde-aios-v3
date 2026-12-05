@@ -110,6 +110,14 @@ TestCase {
             property string selectedSessionId: ""
             property string selectedWorkspaceId: ""
             property bool connected: true
+            property bool deletionSupported: true
+            property bool deletionPending: false
+            property string deletionHint: ""
+            property var deleteBatches: []
+            function deleteSessions(ids, epoch) {
+                deleteBatches = deleteBatches.concat([{ids: Array.from(ids), epoch: epoch}])
+                return true
+            }
             property int connectionEpoch: 1
             property string draftScope: "https://host-a.invalid:443"
             property bool inventoryReady: true
@@ -668,6 +676,31 @@ TestCase {
         for (let i = 0; i < originals.length; ++i)
             verify(workspace.currentDraft.attachments[i].data === originals[i].data)
         compare(session.sent.length, 0)
+    }
+
+    function test_deleteConfirmationFreezesIdsAndAuthority() {
+        const engine = createTemporaryObject(engineFactory, testCase)
+        for (const id of ["A", "B", "C"]) addSession(engine, makeSession(id))
+        const view = createView(workspaceFactory, {engine: engine, extensions: noExtensions})
+        const nav = findChild(view, "chatNavigation"), dialog = findChild(view, "chatActionDialog")
+        const confirm = findChild(dialog, "confirmChatAction"), cancel = findChild(dialog, "cancelChatAction")
+        const ids = ["A", "C"]
+        nav.deleteRequested(ids); tryCompare(dialog, "visible", true)
+        tryVerify(() => cancel.activeFocus); keyClick(Qt.Key_Space); tryCompare(dialog, "visible", false)
+        compare(engine.deleteBatches, [])
+        nav.deleteRequested(ids); tryCompare(dialog, "visible", true)
+        engine.connectionEpoch++
+        tryCompare(confirm, "enabled", false); keyClick(Qt.Key_Escape); tryCompare(dialog, "visible", false)
+        compare(engine.deleteBatches, [])
+        nav.deleteRequested(ids); tryCompare(dialog, "visible", true)
+        ids.splice(0, 2, "B")
+        tryVerify(() => cancel.activeFocus); keyClick(Qt.Key_Tab); tryVerify(() => confirm.activeFocus)
+        keyClick(Qt.Key_Space); tryCompare(dialog, "visible", false)
+        compare(engine.deleteBatches, [{ids: ["A", "C"], epoch: engine.connectionEpoch}])
+        engine.deletionSupported = false
+        nav.multiSelect = true; nav.toggleSelection("B")
+        compare(findChild(nav, "deleteSelectedSessions").enabled, false)
+        nav.deleteRequested(["B"]); compare(dialog.visible, false)
     }
 
     function test_nativeActionEscapeReturnsFocusAndPreservesOriginalDraft() {
