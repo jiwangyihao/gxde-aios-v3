@@ -6,8 +6,10 @@ if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
     set(CMAKE_INSTALL_DATADIR "share" CACHE PATH "Read-only architecture-independent data")
 endif()
 
+include("${CMAKE_CURRENT_SOURCE_DIR}/InstallLayout.cmake")
+gxde_mascot_layout("${CMAKE_SYSTEM_NAME}" gxde_desktop_core data_dir)
 set(pack spark.sparky)
-set(pack_dir "${CMAKE_INSTALL_DATADIR}/gxde-aios/mascots/${pack}")
+set(pack_dir "${data_dir}/mascots/${pack}")
 install(SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/CheckRelease.cmake" COMPONENT MascotSparky)
 install(FILES "${pack}/mascot.json" DESTINATION "${pack_dir}" COMPONENT MascotSparky)
 foreach(dir IN ITEMS art originals)
@@ -17,7 +19,7 @@ endforeach()
 install(FILES "${pack}/licenses/ATTRIBUTION.txt"
         DESTINATION "${pack_dir}/licenses" COMPONENT MascotSparky)
 # Host-side trust pins are never read from the untrusted mascot.json itself.
-install(FILES "${pack}.approval.json" DESTINATION "${CMAKE_INSTALL_DATADIR}/gxde-aios/mascot-approvals"
+install(FILES "${pack}.approval.json" DESTINATION "${data_dir}/mascot-approvals"
         RENAME "${pack}.json" COMPONENT MascotSparky)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     install(FILES "${pack}/licenses/ATTRIBUTION.txt"

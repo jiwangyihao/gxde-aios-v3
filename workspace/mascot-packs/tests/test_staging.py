@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -25,7 +26,7 @@ class Staging(unittest.TestCase):
         self.build = self.work / 'build'
         self.prefix = self.work / 'install'
         shutil.copytree(SOURCE / ID, self.pack)
-        for name in ('CMakeLists.txt', 'CheckRelease.cmake', self.policy.name):
+        for name in ('CMakeLists.txt', 'InstallLayout.cmake', 'CheckRelease.cmake', self.policy.name):
             shutil.copy2(SOURCE / name, self.source / name)
         subprocess.run(['cmake', '-S', self.source, '-B', self.build], check=True, capture_output=True)
 
@@ -42,14 +43,16 @@ class Staging(unittest.TestCase):
     def test_reviewed_inputs_install_with_their_approved_bytes(self):
         result = self.install()
         self.assertEqual(result.returncode, 0, result.stderr)
-        installed = self.prefix / 'share/gxde-aios/mascots' / ID
-        policy = json.loads((self.prefix / 'share/gxde-aios/mascot-approvals' / f'{ID}.json').read_bytes())
+        resources = self.prefix / ('Contents/Resources' if sys.platform == 'darwin' else 'share')
+        installed = resources / 'gxde-aios/mascots' / ID
+        policy = json.loads((resources / 'gxde-aios/mascot-approvals' / f'{ID}.json').read_bytes())
         for name, sha in {'mascot.json': policy['manifestSha256'], **policy['files']}.items():
             self.assertEqual(hashlib.sha256((installed / name).read_bytes()).hexdigest(), sha)
         for name in ('figure.png', 'figure-dark.png'):
             self.assertEqual((installed / 'originals' / name).read_bytes(), (SOURCE / ID / 'originals' / name).read_bytes())
-        self.assertEqual((installed / NOTICE).read_bytes(),
-                         (self.prefix / 'share/doc/gxde-aios-mascot-sparky/copyright').read_bytes())
+        if sys.platform.startswith('linux'):
+            self.assertEqual((installed / NOTICE).read_bytes(),
+                             (self.prefix / 'share/doc/gxde-aios-mascot-sparky/copyright').read_bytes())
 
     def test_post_configure_changes_do_not_get_staged(self):
         for name in (NOTICE, 'mascot.json', 'art/figure-dark.png', 'originals/figure.png'):

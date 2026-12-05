@@ -9,12 +9,24 @@ cmake -S workspace/mascot-packs -B build/mascot-sparky
 (cd build/mascot-sparky && cpack -G DEB)
 ```
 
-要安装到自己的前缀（例如测试或非 Debian 平台），运行 `cmake --install build/mascot-sparky --prefix /your/prefix`。整桌面 CMake 构建也提供 `MascotSparky` 安装组件。仅装 `Desktop` 组件的发行包不占用形象包文件，可另装 `gxde-aios-mascot-sparky` 数据包。
+形象包是选装件。只装 `Desktop` 不带立绘；全新配置未装包时不显示形象，不会借用当前工作目录或上一层的同名包。安装也不会覆盖用户手选的形象目录或重新打开已关闭的形象。
 
-- 发现根：`<prefix>/share/gxde-aios/mascots`，其下是 `spark.sparky/mascot.json`，而不是把 `spark.sparky` 自己作为发现根。Linux 数据包前缀为 `/usr`。Qt 宿主可以显式选此目录；用户的自定义形象包目录不需搬迁。
+单独配置本目录后，用 `cmake --install build/mascot-sparky --component MascotSparky --prefix "目标"` 安装。使用与发行物相同的目标平台；以下为默认布局：
+
+| 平台 | 单独安装时的“目标” | 形象包发现目录 |
+|---|---|---|
+| Windows 便携发行目录 | 放 `gxde-aios-desktop.exe` 的目录 | EXE 旁的 `share/gxde-aios/mascots` |
+| macOS | 正在装配的 `.app` 本身，不是它的父目录 | `.app/Contents/Resources/gxde-aios/mascots` |
+| Linux | 安装前缀（Debian 为 `/usr`） | `<prefix>/share/gxde-aios/mascots` |
+
+整桌面 CMake 工程中的 `MascotSparky` 组件与 `Desktop` 使用同一个 `--prefix`：Windows 原始安装的 EXE 和它的 `share` 均在 `bin/` 下；macOS 会装到该前缀里的 `gxde-aios-desktop.app`。本地选装可读，不表示发行件已收录该包。若要随 Windows 发行，须由打包方把资源纳入来源清单；macOS 须在签名前装配。不要向已签名 `.app` 或已核定摘要的发行件原地添文件。随发行目录搬移或给 `.app` 改名，不需要改默认设置。
+
+- 发现目录的下一层才是 `spark.sparky/mascot.json`；用户显式选择目录时选 `mascots`，而不是角色目录。
 - 显示资源：`art/figure.png`（浅色）和 `art/figure-dark.png`（深色），分别从两张官网原件等比缩放，满足加载器的 PNG 字节和解码像素上限。`originals/` 保留所选原文件，不能直接当作有界显示资源。
 - 署名：读当前主题的 `author`、`source`、`license`、`copyright`、`changes` 及 `licenseFile`；两件共用 [完整署名和许可说明](spark.sparky/licenses/ATTRIBUTION.txt)。原始设定稿为钛山 Tyson Tan 的 CC BY-SA 作品，原文未注明版本。
-- DSH 消费者如需固定文件哈希，使用发行方提供的 `<prefix>/share/gxde-aios/mascot-approvals/spark.sparky.json` 作为 `Config.packs` 的一项，并显式设置 `Config.root`。不要从任意用户包自行生成或信任审批数据。
+- `mascot-approvals/spark.sparky.json` 与 `mascots/` 同级。DSH 消费者如需固定文件哈希，使用该发行方文件作为 `Config.packs` 的一项，并显式设置 `Config.root`。不要从任意用户包自行生成或信任审批数据。
+
+运行 `python3 workspace/mascot-packs/tests/test_relocation.py` 可在开发机验证以上目录布局；需要 CMake、Ninja、C++17 及 Qt 6 Core/Gui/Network/WebSockets。检查使用桌面的实际形象包加载器，不启动 GUI；不等同于 Windows 或 macOS 原机验收。
 
 ## 核对安装、同版覆盖和卸载（Linux）
 
