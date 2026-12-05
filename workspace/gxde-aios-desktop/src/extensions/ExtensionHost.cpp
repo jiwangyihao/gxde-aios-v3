@@ -775,10 +775,17 @@ void ExtensionHost::setMascotEnabled(bool enabled)
     else {
         m_mascotSource.clear();
         m_mascotCredit.clear();
-        m_mascotLicenseText.clear();
+        m_mascotArtwork.clear();
         emit mascotChanged();
     }
 }
+QString ExtensionHost::mascotShortCredit() const
+{
+    if (m_mascotArtwork.isEmpty()) return {};
+    return QStringLiteral("%1 · %2\n%3").arg(m_mascotArtwork.value("name").toString().simplified(),
+        m_mascotArtwork.value("author").toString().simplified(), m_mascotArtwork.value("license").toString().simplified());
+}
+
 void ExtensionHost::updateMascot()
 {
     QStringList issues;
@@ -801,7 +808,7 @@ void ExtensionHost::updateMascot()
     m_mascotError = issues.join('\n');
     m_mascotSource.clear();
     m_mascotCredit.clear();
-    m_mascotLicenseText.clear();
+    m_mascotArtwork.clear();
     if (m_mascotEnabled && !m_selectedPack.isEmpty()) {
         bool found = false;
         for (const auto &value : m_packs) {
@@ -812,7 +819,8 @@ void ExtensionHost::updateMascot()
             m_mascotSource = MascotPacks::image(pack, m_dark, &error);
             if (!m_mascotSource.isEmpty()) {
                 m_mascotCredit = MascotPacks::credit(pack, m_dark);
-                m_mascotLicenseText = pack.value("assets").toMap().value(m_dark ? "dark" : "light").toMap().value("licenseText").toString();
+                m_mascotArtwork = pack.value("assets").toMap().value(m_dark ? "dark" : "light").toMap();
+                m_mascotArtwork.insert(QStringLiteral("name"), pack.value("name"));
             }
             if (!error.isEmpty()) m_mascotError = error;
             break;

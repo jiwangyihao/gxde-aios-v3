@@ -32,6 +32,8 @@ class ExtensionHost : public QObject {
     Q_PROPERTY(bool mascotEnabled READ mascotEnabled WRITE setMascotEnabled NOTIFY mascotChanged)
     Q_PROPERTY(QString mascotSource READ mascotSource NOTIFY mascotChanged)
     Q_PROPERTY(QString mascotCredit READ mascotCredit NOTIFY mascotChanged)
+    Q_PROPERTY(QString mascotShortCredit READ mascotShortCredit NOTIFY mascotChanged)
+    Q_PROPERTY(QVariantMap mascotArtwork READ mascotArtwork NOTIFY mascotChanged)
     Q_PROPERTY(QString mascotLicenseText READ mascotLicenseText NOTIFY mascotChanged)
     Q_PROPERTY(QString mascotError READ mascotError NOTIFY mascotChanged)
     Q_PROPERTY(bool darkTheme READ darkTheme WRITE setDarkTheme NOTIFY mascotChanged)
@@ -56,7 +58,9 @@ public:
     Q_INVOKABLE void setMascotEnabled(bool enabled);
     QString mascotSource() const { return m_mascotSource; }
     QString mascotCredit() const { return m_mascotCredit; }
-    QString mascotLicenseText() const { return m_mascotLicenseText; }
+    QString mascotShortCredit() const;
+    QVariantMap mascotArtwork() const { return m_mascotArtwork; }
+    QString mascotLicenseText() const { return m_mascotArtwork.value(QStringLiteral("licenseText")).toString(); }
     QString mascotError() const { return m_mascotError; }
     bool darkTheme() const { return m_dark; }
     bool webExtensionsEnabled() const { return m_webEnabled; }
@@ -155,7 +159,8 @@ private:
     QJsonObject m_panel;
     QVariantMap m_rendered;
     QVariantList m_packs;
-    QString m_packDirectory, m_selectedPack, m_mascotSource, m_mascotCredit, m_mascotLicenseText, m_mascotError;
+    QVariantMap m_mascotArtwork;
+    QString m_packDirectory, m_selectedPack, m_mascotSource, m_mascotCredit, m_mascotError;
     bool m_dark = false, m_webEnabled = false, m_mascotEnabled = false;
     QUrl m_webUrl;
 };
