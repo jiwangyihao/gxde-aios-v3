@@ -15,3 +15,11 @@ qt_add_executable(genuine-gxtk7-probe main.cpp)
 qt_add_resources(genuine-gxtk7-probe probe_qml PREFIX "/probe" FILES Probe.qml)
 target_link_libraries(genuine-gxtk7-probe PRIVATE
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 GxdeBernese::Qt6)
+
+include(CTest)
+if(BUILD_TESTING)
+    find_package(Qt6 6.8 REQUIRED COMPONENTS Test)
+    qt_add_executable(tst_combobox_accessibility tst_combobox_accessibility.cpp)
+    target_link_libraries(tst_combobox_accessibility PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Test)
+    add_test(NAME combobox_option_accessibility COMMAND tst_combobox_accessibility)
+endif()

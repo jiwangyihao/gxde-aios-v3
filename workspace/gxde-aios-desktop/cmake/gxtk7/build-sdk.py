@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the locked, unmodified Linux GXTK7 SDK without installing on the host.
+"""Build the pinned, project-patched Linux GXTK7 SDK without installing on the host.
 
 Requires Python 3.10+, CMake 3.24+, Ninja, Git, Bubblewrap with --ro-overlay,
 Qt 6 development tools/headers, and the upstream X11/XCB/Wayland dependencies.
@@ -250,10 +250,11 @@ def main():
     }
     for name, checkout in checkouts.items():
         manifest["sources"][name] = extract_source(checkout, run / "sources" / name, pins[name])
-    patch = (Path(__file__).resolve().parents[3] / "gxde-aios-platform" / "gxtk7-cross" / "gx7"
-             / "patches" / "GXTK7-empty-footer.patch")
-    subprocess.run(["git", "apply", "--no-index", str(patch)], cwd=run / "sources" / "GXTK7", check=True)
-    manifest["source_changes"].append({"source": "GXTK7", "patch": patch.name, "sha256": sha256(patch)})
+    patches = Path(__file__).resolve().parents[3] / "gxde-aios-platform" / "gxtk7-cross" / "gx7" / "patches"
+    for filename in ("GXTK7-empty-footer.patch", "GXTK7-combobox-accessibility.patch"):
+        patch = patches / filename
+        subprocess.run(["git", "apply", "--no-index", str(patch)], cwd=run / "sources" / "GXTK7", check=True)
+        manifest["source_changes"].append({"source": "GXTK7", "patch": filename, "sha256": sha256(patch)})
     private = run / "qt-private"
     private.mkdir()
     manifest["private_header_packages"] = extract_private_packages(
