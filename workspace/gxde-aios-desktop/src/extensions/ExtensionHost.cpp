@@ -782,6 +782,8 @@ void ExtensionHost::setMascotEnabled(bool enabled)
 QString ExtensionHost::mascotShortCredit() const
 {
     if (m_mascotArtwork.isEmpty()) return {};
+    const auto alias = m_mascotArtwork.constFind(QStringLiteral("shortCredit"));
+    if (alias != m_mascotArtwork.cend()) return alias->toString();
     return QStringLiteral("%1 · %2\n%3").arg(m_mascotArtwork.value("name").toString().simplified(),
         m_mascotArtwork.value("author").toString().simplified(), m_mascotArtwork.value("license").toString().simplified());
 }
@@ -816,12 +818,8 @@ void ExtensionHost::updateMascot()
             if (pack.value("id").toString() != m_selectedPack) continue;
             found = true;
             QString error;
-            m_mascotSource = MascotPacks::image(pack, m_dark, &error);
-            if (!m_mascotSource.isEmpty()) {
-                m_mascotCredit = MascotPacks::credit(pack, m_dark);
-                m_mascotArtwork = pack.value("assets").toMap().value(m_dark ? "dark" : "light").toMap();
-                m_mascotArtwork.insert(QStringLiteral("name"), pack.value("name"));
-            }
+            m_mascotSource = MascotPacks::image(pack, m_dark, &error, &m_mascotArtwork);
+            if (!m_mascotSource.isEmpty()) m_mascotCredit = MascotPacks::credit(pack, m_dark);
             if (!error.isEmpty()) m_mascotError = error;
             break;
         }

@@ -1,6 +1,7 @@
 #include "MascotPacks.h"
 #include "KitDocument.h"
 
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -17,6 +18,18 @@
 #include <QtEndian>
 
 namespace {
+// Display aliases for this reviewed release only. A new release keeps its own
+// attribution unless the alias is reviewed again (see spark.sparky.approval.json).
+constexpr auto sparkyManifest = "b24d71f4217e87aa5abaf3803f4888d6a8e2e837e8bb0364120016511921f21f";
+constexpr auto sparkyNotice = "b6d6c1705e17f7c2e31e5156856a5ee55dcc18c84f4b0479bef3c4ddba582e9c";
+constexpr auto sparkyLight = "f9a9369af36dbfc97495272f1490214a674a66fd9b783a7d0ab5005b5db5dcb7";
+constexpr auto sparkyDark = "2b8f48b69248ee0a808c1cbb1958baf5104a1244795306957227579d597bc245";
+
+bool matchesPin(QByteArrayView bytes, const char *pin)
+{
+    return QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex() == pin;
+}
+
 bool citation(const QJsonValue &value)
 {
     static const QRegularExpression pattern(QStringLiteral("^https://[^\\s/@:?#]+(?::[0-9]+)?(?:[/?#][^\\s]*)?$"));
@@ -106,7 +119,8 @@ QVariantList discover(const QString &root, QStringList *issues)
             continue;
         }
         QJsonParseError parseError;
-        const auto document = QJsonDocument::fromJson(file.read(16385), &parseError);
+        const auto manifestBytes = file.read(16385);
+        const auto document = QJsonDocument::fromJson(manifestBytes, &parseError);
         const auto object = document.object();
         QString error;
         if (parseError.error != QJsonParseError::NoError || !document.isObject() || object.value("version").toDouble() != 2)
@@ -117,6 +131,7 @@ QVariantList discover(const QString &root, QStringList *issues)
         if (!onlyFields(object, {"version", "id", "name", "assets"})) error = "unknown manifest fields are not allowed";
         const auto assets = object.value("assets").toObject();
         if (!onlyFields(assets, {"light", "dark"})) error = "unknown theme fields are not allowed";
+        const bool reviewedManifest = id == QStringLiteral("spark.sparky") && matchesPin(manifestBytes, sparkyManifest);
         QVariantMap artworks;
         QStringList canonicalAssets;
         for (const auto &theme : {"light", "dark"}) {
@@ -152,6 +167,8 @@ QVariantList discover(const QString &root, QStringList *issues)
                     if (bytes.size() > 16384 || decoder.hasError()) error = QString("%1 licenseFile must be bounded UTF-8 text").arg(theme);
                     safe.insert("licenseText", licenseText);
                     safe.insert("licenseFile", relativeLicense);
+                    if (reviewedManifest && matchesPin(bytes, sparkyNotice))
+                        safe.insert(QStringLiteral("reviewedSparkyCredit"), true);
                 }
             }
             artworks.insert(theme, safe);
@@ -167,8 +184,9 @@ QVariantList discover(const QString &root, QStringList *issues)
     }
     return packs;
 }
-QString image(const QVariantMap &pack, bool dark, QString *error)
+QString image(const QVariantMap &pack, bool dark, QString *error, QVariantMap *displayedArtwork)
 {
+    if (displayedArtwork) displayedArtwork->clear();
     const auto directory = pack.value("directory").toString();
     if (QFileInfo(directory).canonicalFilePath() != directory || !directory.startsWith(pack.value("root").toString() + '/')) {
         if (error) *error = "The pack directory is no longer contained in the selected root";
@@ -181,7 +199,17 @@ QString image(const QVariantMap &pack, bool dark, QString *error)
         return {};
     }
     const auto bytes = staticPng(path, error);
-    return bytes.isEmpty() ? QString() : QStringLiteral("data:image/png;base64,") + QString::fromLatin1(bytes.toBase64());
+    if (bytes.isEmpty()) return {};
+    if (displayedArtwork) {
+        *displayedArtwork = artwork;
+        displayedArtwork->insert(QStringLiteral("name"), pack.value("name"));
+        // Check the bytes actually displayed, not a filename or a discovery-time image.
+        if (displayedArtwork->take(QStringLiteral("reviewedSparkyCredit")).toBool()
+            && matchesPin(bytes, dark ? sparkyDark : sparkyLight)) {
+            displayedArtwork->insert(QStringLiteral("shortCredit"), QStringLiteral("星小火 Sparky · Tyson Tan\nCC BY-SA"));
+        }
+    }
+    return QStringLiteral("data:image/png;base64,") + QString::fromLatin1(bytes.toBase64());
 }
 QString credit(const QVariantMap &pack, bool dark)
 {
