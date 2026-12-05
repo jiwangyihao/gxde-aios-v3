@@ -117,7 +117,7 @@ GX.ApplicationWindow {
         width = compactWidth
         height = compactHeight
         if (!platform.showPortal(portal)) {
-            showMessage(platform.status || "此环境不支持全局拖拽浮层，请从主窗口手动打开传送门。")
+            showMessage(platform.status || qsTr("此环境不支持全局拖拽浮层，请从主窗口手动打开传送门。"))
             return false
         }
         // Never re-anchor to a cursor that has moved into the window grid during this drag.
@@ -785,23 +785,23 @@ GX.ApplicationWindow {
         GX.MenuSeparator {}
         GX.MenuItem {
             objectName: "deskMenuPin"
-            text: itemMenu.entry.pinned ? "取消固定" : "固定，拖出后保留"
+            text: itemMenu.entry.pinned ? qsTr("取消固定") : qsTr("固定，拖出后保留")
             enabled: portal.stagingWritable && !!itemMenu.entry.id
             onTriggered: portal.store.setPinned(itemMenu.itemId, !itemMenu.entry.pinned)
         }
         GX.MenuItem {
-            text: "上移"
+            text: qsTr("上移")
             enabled: portal.stagingWritable && portal.itemPosition(itemMenu.itemId) > 0
             onTriggered: itemMenu.moveBy(-1, visualFocus ? Qt.TabFocusReason : Qt.MouseFocusReason)
         }
         GX.MenuItem {
-            text: "下移"
+            text: qsTr("下移")
             enabled: portal.stagingWritable && portal.itemPosition(itemMenu.itemId) >= 0 && portal.itemPosition(itemMenu.itemId) < portal.store.items.length - 1
             onTriggered: itemMenu.moveBy(1, visualFocus ? Qt.TabFocusReason : Qt.MouseFocusReason)
         }
         GX.MenuItem {
             objectName: "deskMenuRemove"
-            text: "移除暂存记录"
+            text: qsTr("移除暂存记录")
             enabled: portal.stagingWritable && !!itemMenu.entry.id
             onTriggered: removeDialog.openFor([itemMenu.itemId], itemMenu.itemId,
                                                visualFocus ? Qt.TabFocusReason : Qt.MouseFocusReason)
@@ -913,7 +913,7 @@ GX.ApplicationWindow {
     AttachmentPreviewDialog {
         id: previewDialog
         objectName: "deskPreviewDialog"
-        title: "暂存内容预览"
+        title: qsTr("暂存内容预览")
         transientParent: portal
         frameWidth: Math.min(620, portal.width - 16)
         frameHeight: Math.min(480, portal.height - 16)
@@ -1100,8 +1100,8 @@ GX.ApplicationWindow {
                     persistentSelection: true
                     wrapMode: TextEdit.Wrap
                     textFormat: TextEdit.PlainText
-                    Accessible.name: "本地处理结果"
-                    placeholderText: "没有匹配的内容；原文已保留。"
+                    Accessible.name: qsTr("本地处理结果")
+                    placeholderText: qsTr("没有匹配的内容；原文已保留。")
                 }
             }
             GX.Label {
@@ -1145,7 +1145,7 @@ GX.ApplicationWindow {
                 width: resultActions.availableWidth / resultActions.count
                 implicitHeight: Metrics.controlHeight
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
-                text: "保存到暂存区"
+                text: qsTr("保存到暂存区")
                 enabled: resultText.text.length > 0 && resultDialog.requestToken === "" && !portal.store.portalBusy
                     && !(resultDialog.saveUnconfirmed && resultText.text === resultDialog.submittedText)
                 onClicked: {
@@ -1157,7 +1157,7 @@ GX.ApplicationWindow {
                 }
             }
             GX.Button {
-                text: "关闭"
+                text: qsTr("关闭")
                 width: resultActions.availableWidth / resultActions.count
                 implicitHeight: Metrics.controlHeight
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole

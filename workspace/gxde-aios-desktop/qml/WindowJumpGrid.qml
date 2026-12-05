@@ -164,8 +164,8 @@ GX.Pane {
                 : grid.gateOccupied ? GX.GxdePalette.settingsNavSelected
                 : gateHover.hovered ? GX.GxdePalette.settingsTileHover : GX.GxdePalette.settingsTile
             Accessible.role: Accessible.Pane
-            Accessible.name: "窗口跃迁区"
-            Accessible.description: "保持拖拽进入此区域以选择窗口；普通悬停、点击和刷新不会开始窗口选择。这里只导航，不接收内容。"
+            Accessible.name: qsTr("窗口跃迁区")
+            Accessible.description: qsTr("保持拖拽进入此区域以选择窗口；普通悬停、点击和刷新不会开始窗口选择。这里只导航，不接收内容。")
             HoverHandler { id: gateHover }
             Shape {
                 anchors.fill: parent
@@ -211,8 +211,8 @@ GX.Pane {
                 GX.Label {
                     Layout.fillWidth: true
                     text: !grid.platform.available ? qsTr("暂时无法切换窗口")
-                        : grid.platform.gridActive ? "保持拖拽\n移到目标窗口"
-                        : grid.platform.gridRequiresDrag ? "拖到这里\n选择窗口跃迁" : "拖拽悬停或点击窗口"
+                        : grid.platform.gridActive ? qsTr("保持拖拽\n移到目标窗口")
+                        : grid.platform.gridRequiresDrag ? qsTr("拖到这里\n选择窗口跃迁") : qsTr("拖拽悬停或点击窗口")
                     textFormat: Text.PlainText
                     font.pixelSize: Metrics.captionSize
                     horizontalAlignment: Text.AlignHCenter
@@ -229,9 +229,9 @@ GX.Pane {
                 implicitWidth: Metrics.compactHeight
                 implicitHeight: Metrics.compactHeight
                 glyph: "refresh"
-                text: "刷新"
+                text: qsTr("刷新")
                 enabled: grid.platform.available && !grid.platform.gridBusy
-                Accessible.description: "仅刷新窗口信息，不开始窗口选择，也不最小化窗口。"
+                Accessible.description: qsTr("仅刷新窗口信息，不开始窗口选择，也不最小化窗口。")
                 onClicked: grid.platform.refreshWindows()
             }
             GX.ToolTip {
@@ -260,10 +260,10 @@ GX.Pane {
                 font.pixelSize: Metrics.bodySize
                 focusPolicy: Qt.StrongFocus
                 hoverEnabled: true
-                text: "取消窗口选择"
+                text: qsTr("取消窗口选择")
                 enabled: grid.platform.gridActive
                 Accessible.name: text
-                Accessible.description: "恢复本次选择改变的窗口与焦点；原始拖拽内容不受影响。"
+                Accessible.description: qsTr("恢复本次选择改变的窗口与焦点；原始拖拽内容不受影响。")
                 onClicked: grid.cancelNavigation()
             }
         }
@@ -299,7 +299,7 @@ GX.Pane {
                 anchors.centerIn: parent
                 width: parent.width - 2 * Metrics.spaceL
                 visible: windowList.count === 0
-                text: "没有可跃迁的窗口"
+                text: qsTr("没有可跃迁的窗口")
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
                 horizontalAlignment: Text.AlignHCenter
