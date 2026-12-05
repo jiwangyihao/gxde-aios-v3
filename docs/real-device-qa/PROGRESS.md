@@ -152,9 +152,9 @@
 
 2026-12-05 · Windows 11 x64 build 26340，Qt 6.10.2 Release。[受测源码 `4c98eebd`](https://github.com/jiwangyihao/gxde-aios-v3/commit/4c98eebd3e55aab501d97af3f4986b086fb93bcc) · [打包接线 `912f3640`](https://github.com/jiwangyihao/gxde-aios-v3/commit/912f36401b50937b8692334268b5809fd8771f3d)。目标机部署文件 1454/1454 匹配；每个窗口均从该目录加载 Qt、GXTK7 与 Bernese。下列是各自窗口内容的脱敏预览。
 
-**Chat · 主窗。** 显示未连接状态和输入区，响应窗口检查，缩放后恢复原尺寸。
+**Chat · 主窗。** 显示未连接状态和输入区，响应窗口检查，缩放后恢复原尺寸。下图从同一次原机采图重新导出，向左多保留 24 像素，以完整显示侧栏字首；应用布局未改。
 
-![Windows 原生 Chat 窗口内容](images/windows-x64-chat.png)
+![Windows 原生 Chat 主窗：搜索框、会话和桌面工具的左侧字首完整可见](images/windows-x64-chat.png)
 
 **Portal · 暂存区。** 显示暂存区、内容工厂和底栏，缩放与恢复通过。灰块完整遮盖所列桌面窗口的标题、图标和路径。
 
