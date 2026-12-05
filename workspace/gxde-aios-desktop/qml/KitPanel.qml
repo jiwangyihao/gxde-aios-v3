@@ -38,13 +38,44 @@ WorkbenchDialog {
         id: windowState
         property Item returnFocusItem: null
     }
+    // Close is outside the viewport. These keys also work when it has focus.
+    readonly property bool canPage: active && panelBar.size < 1
+    Shortcut { sequence: "PgDown"; enabled: root.canPage; onActivated: panelBar.position = Math.min(1 - panelBar.size, panelBar.position + panelBar.size) }
+    Shortcut { sequence: "PgUp"; enabled: root.canPage; onActivated: panelBar.position = Math.max(0, panelBar.position - panelBar.size) }
+    Shortcut { sequence: "Home"; enabled: root.canPage; onActivated: panelBar.position = 0 }
+    Shortcut { sequence: "End"; enabled: root.canPage; onActivated: panelBar.position = 1 - panelBar.size }
+
+    function revealFocusedControl() {
+        const control = activeFocusItem
+        for (let item = control; item; item = item.parent) {
+            if (item !== panelContent) continue
+            const view = panelScroll.contentItem
+            const y = control.mapToItem(view, 0, 0).y
+            if (y < 0 || control.height > view.height) view.contentY += y
+            else if (y + control.height > view.height) view.contentY += y + control.height - view.height
+            return
+        }
+    }
+    onActiveFocusItemChanged: Qt.callLater(revealFocusedControl)
+
     ScrollView {
         id: panelScroll
         anchors.fill: parent
         Accessible.name: qsTr("扩展面板内容")
         clip: true
         contentWidth: availableWidth
+        leftPadding: mirrored ? panelBar.implicitWidth : 0
+        rightPadding: mirrored ? 0 : panelBar.implicitWidth
+        ScrollBar.vertical: GX.ScrollBar {
+            id: panelBar
+            parent: panelScroll
+            x: panelScroll.mirrored ? 0 : panelScroll.width - width
+            y: panelScroll.topPadding
+            height: panelScroll.availableHeight
+            visible: size < 1
+        }
         ColumnLayout {
+            id: panelContent
             width: panelScroll.availableWidth
             spacing: Metrics.spaceL
             GX.Label {
