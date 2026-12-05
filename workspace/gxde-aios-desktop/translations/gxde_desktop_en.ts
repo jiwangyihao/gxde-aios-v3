@@ -219,10 +219,6 @@
             <translation>Stop local engine</translation>
         </message>
         <message>
-            <source>粘贴链接只建立连接，不授予进程控制权。重启会中断运行中的工作，不会撤销已完成的工具操作或重发提示。</source>
-            <translation>Pasting a URL only connects; it does not grant process control. Restarting interrupts active work, but does not undo completed tool actions or resend prompts.</translation>
-        </message>
-        <message>
             <source>桌面集成</source>
             <translation>Desktop integration</translation>
         </message>
@@ -743,7 +739,7 @@
             <source>还没有会话
 选择“新建会话”开始</source>
             <translation>No conversations yet
-Choose “New session” to begin</translation>
+Choose “New conversation” to begin.</translation>
         </message>
         <message>
             <source>未分组</source>
@@ -1322,8 +1318,8 @@ Select the destination conversation before restoring the text and images. You st
     <context>
         <name>KeepalivePreferences</name>
         <message>
-            <source>当前未提供普通用户的 gxde-k9 保活服务或本应用的保活脚本。开关仍会保存；手动启动不受影响。</source>
-            <translation>The current user has no gxde-k9 keepalive service or this application's keepalive script. The preference is still saved; manual launch is unaffected.</translation>
+            <source>当前无法保活。设置会保留，仍可手动启动应用。</source>
+            <translation>Keepalive is unavailable. Your setting is saved, and you can still start the app manually.</translation>
         </message>
         <message>
             <source>保活配置目录必须是当前用户的绝对路径。</source>
@@ -3362,16 +3358,12 @@ Fingerprint: %3</translation>
             <translation>Enable isolated browser tools for this run</translation>
         </message>
         <message>
-            <source>仅在启动前选择；启动后不能更改，主动重启沿用本次选择。浏览器操作没有逐次授权询问。</source>
-            <translation>Choose before starting only. This cannot be changed after startup; a manual restart keeps the same choice. Browser actions do not ask for permission individually.</translation>
+            <source>启动引擎前可开启隔离浏览器。开启后，浏览器操作不会逐次询问。</source>
+            <translation>Turn this on before starting the engine to use the isolated browser. It won’t ask before each action.</translation>
         </message>
         <message>
-            <source>默认关闭，仅在启动前选择；运行期间不可更改，重启沿用本次选择。启用后浏览器操作没有逐次授权询问；此选项不是每次操作的批准。缺少随安装提供的隔离浏览器时会拒绝启动，不会使用个人浏览器。</source>
-            <translation>Off by default. Choose before starting only; this cannot be changed while running, and a restart keeps the same choice. When enabled, browser actions do not ask for permission individually. This option is not approval of each action. Startup is refused if the bundled isolated browser is missing; your personal browser will not be used.</translation>
-        </message>
-        <message>
-            <source>此开发构建不提供受管隔离浏览器选择；不会向开发用 Node/CLI 添加浏览器参数。浏览器操作没有逐次授权询问。</source>
-            <translation>This development build does not offer a managed isolated-browser option and will not add browser arguments to the development Node/CLI. Browser actions do not ask for permission individually.</translation>
+            <source>此版本不提供隔离浏览器。</source>
+            <translation>The isolated browser isn’t available in this build.</translation>
         </message>
         <message>
             <source>启动本机引擎</source>
@@ -3386,8 +3378,8 @@ Fingerprint: %3</translation>
             <translation>Stop local engine</translation>
         </message>
         <message>
-            <source>粘贴链接只建立连接，不授予进程控制权。重启会中断运行中的工作，不会撤销已完成的工具操作或重发提示。</source>
-            <translation>Pasting a URL only connects; it does not grant process control. Restarting interrupts active work, but does not undo completed tool actions or resend prompts.</translation>
+            <source>粘贴链接即可连接。重启本机引擎会中断当前任务。</source>
+            <translation>Paste a link to connect. Restarting the local engine interrupts running tasks.</translation>
         </message>
         <message>
             <source>桌面集成</source>
