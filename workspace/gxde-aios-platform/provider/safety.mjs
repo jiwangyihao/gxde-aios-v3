@@ -1,5 +1,7 @@
-import { spawn } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
+import { promisify } from 'node:util'
 
+const runFile = promisify(execFile)
 const limit = 17 * 1024 * 1024
 const empty = state => Object.freeze({ version: 1, state, level: null, expiresAt: null })
 function validate(value) {
@@ -23,7 +25,7 @@ export class NativeSession {
         try { listener(this.#view) } catch (e) { this.#listeners.delete(listener); throw e }
         return () => this.#listeners.delete(listener)
       },
-      requestStop: () => this.stop(),
+      requestStop: () => this.#requestStop(),
     })
   }
   #publish(view) {
@@ -72,8 +74,26 @@ export class NativeSession {
     }))
   }
   #stopping = false
-  // A write-side close alone wakes the native stop monitor; no unread stop byte on exit.
-  #signalStop() { const pipe = this.#child?.stdio[3]; if (pipe && !pipe.destroyed && !pipe.writableEnded) pipe.end() }
+  #emergency
+  #signalStop(byte) {
+    const pipe = this.#child?.stdio[3]
+    if (pipe && !pipe.destroyed && !pipe.writableEnded) pipe.end(byte)
+  }
+  #requestStop() {
+    if (this.#emergency) return this.#emergency
+    // Install the receipt before notifying synchronous subscribers. The byte
+    // interrupts pending input; only --stop confirms that the lock persisted.
+    const persisted = Promise.resolve().then(() => runFile(this.#exe, ['--stop'], {
+      timeout: 3500, killSignal: 'SIGKILL',
+    }))
+    const closed = this.#closed
+    this.#emergency = persisted.catch(cause => {
+      throw new Error('Native emergency stop was not confirmed', { cause })
+    }).finally(() => closed)
+    this.#signalStop('!')
+    void this.stop()
+    return this.#emergency
+  }
   async stop() {
     this.#stopping = this.#blocked = true
     const child = this.#child

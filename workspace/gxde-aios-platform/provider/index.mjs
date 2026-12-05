@@ -1,5 +1,6 @@
-import { accessSync, constants } from 'node:fs'
-import { delimiter, isAbsolute, join } from 'node:path'
+import { hash } from 'node:crypto'
+import { accessSync, constants, readFileSync, realpathSync, statSync } from 'node:fs'
+import { isAbsolute } from 'node:path'
 import { ComputerUseProviderName } from '@deepseek-ai/dsh-computer-use/brand'
 import { NativeSession } from './safety.mjs'
 import { captureForAgent, framePoint } from './image.mjs'
@@ -20,18 +21,26 @@ const operations = {
   clickPoint: ['Request one locally confirmed left click at a pixel of the last captured X11 window.', { lease: str, frameId: str, x: integer, y: integer }],
   key: ['Request one locally confirmed navigation key at verified focus. Chords are not supported.', { lease: str, frameId: str, key: str }],
 }
-function executable(path) {
-  const candidates = path ? [path] : (process.env.PATH ?? '').split(delimiter).filter(isAbsolute).map(p => join(p,'gxde-computer-use'))
-  for (const candidate of candidates) {
-    if (!isAbsolute(candidate)) continue
-    try { accessSync(candidate, constants.X_OK); return candidate } catch { /* not installed in this prefix */ }
-  }
+function installedHelper(path, environment) {
+  const managed = environment != null && Object.hasOwn(environment, 'gxdeComputerUse')
+  const choice = managed && environment.gxdeComputerUse
+  if (managed && (!Object.isFrozen(choice) || choice?.version !== 1 || choice.enabled !== true))
+    throw new Error('Computer Use is not enabled by this managed host')
+  if (typeof path !== 'string' || !isAbsolute(path)) throw new TypeError('An absolute installed helperPath is required')
+  const file = realpathSync(path)
+  if (managed && file !== choice.helperPath) throw new Error('Desktop helper path does not match the managed launch selection')
+  if (!statSync(file).isFile()) throw new Error('The installed desktop helper must be a regular file')
+  accessSync(file, constants.X_OK)
+  if (managed && hash('sha256', readFileSync(file)) !== choice.helperSha256)
+    throw new Error('Desktop helper SHA-256 does not match the managed launch selection')
+  return file
 }
 export function apply(ctx, config = {}) {
   if (process.platform !== 'linux') throw Error('This provider is Linux-only; select an installed ecosystem bridge')
+  const helper = installedHelper(config.helperPath, ctx.root.get('launchEnvironment'))
   ctx.effect(function* () {
     yield ctx.computerUse.register(ComputerUseProviderName(name))
-    const session = new NativeSession(executable(config.helperPath))
+    const session = new NativeSession(helper)
     yield () => session.stop()
     yield ctx.provide('gxdeDesktopSafety', session.safety)
     // A session-supplied bearer token alone is not sufficient across DSH agents.
@@ -49,6 +58,7 @@ export function apply(ctx, config = {}) {
         async execute(params, exec) {
           const identity = exec?.agent?.id ?? exec?.agent
           if (!identity) throw Error('An active DSH agent is required')
+          if (session.safety.snapshot().state === 'stopped') throw Error('Native desktop session is terminal')
           if (method !== 'list' && method !== 'acquire' && identity !== owner) throw Error('Lease belongs to a different agent')
           if (pending) throw Error('Another desktop operation is pending')
           pending = true

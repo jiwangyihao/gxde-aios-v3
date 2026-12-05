@@ -1,0 +1,87 @@
+// node test/managed-admission.mjs <isolated installed host prefix> <installed Linux helper>
+// Registration only: use private copies and do not call any desktop tool or stop service.
+import assert from 'node:assert/strict'
+import { hash } from 'node:crypto'
+import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { test } from 'node:test'
+import { pathToFileURL } from 'node:url'
+
+const [prefix, inputHelper] = process.argv.slice(2)
+if (!prefix || !inputHelper) throw Error('Expected an installed host prefix and its local helper')
+const anchor = pathToFileURL(join(resolve(prefix), 'package.json')).href
+const requireHost = createRequire(anchor)
+const { boot } = await import(pathToFileURL(requireHost.resolve('@deepseek-ai/dsh-app-boot')))
+const { createLaunchEnvironmentSnapshot } = await import(pathToFileURL(requireHost.resolve('@deepseek-ai/dsh-launch-environment')))
+const pkg = 'gxde-dsh-computer-use'
+const stock = createLaunchEnvironmentSnapshot([])
+const managed = record => Object.freeze({ ...stock, gxdeComputerUse: record })
+const writeRows = (path, rows) => writeFile(path, JSON.stringify(rows), { mode: 0o600 })
+
+function registration(host, expected) {
+  const registry = host.get('computerUse'), tools = host.get('tools')
+  assert.ok(registry && tools, 'the official registry and tool service must be active')
+  assert.equal(registry.providerName, expected ? 'gxde-computer-use-linux' : undefined)
+  for (const tool of ['gxde_desktop_list', 'gxde_desktop_acquire']) assert.equal(Boolean(tools.get(tool)), expected)
+  assert.equal(host.get('gxdeDesktopSafety')?.snapshot().state, expected ? 'idle' : undefined)
+}
+
+test('installed provider: per-host activation through a native Include', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'gxde-activation-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const leaf = join(dir, 'extension.json'), root = join(dir, 'root.json')
+  const selected = join(dir, 'selected', 'gxde-computer-use'), other = join(dir, 'other', 'gxde-computer-use')
+  for (const prefix of ['selected','other']) await mkdir(join(dir, prefix))
+  for (const dest of [selected, other]) await copyFile(inputHelper, dest)
+  const choice = Object.freeze({ version: 1, enabled: true, helperPath: await realpath(selected),
+    helperSha256: hash('sha256', await readFile(selected)) })
+  assert.equal(requireHost(pkg + '/package.json').gxdeComputerUse.launchBinding, 1)
+  const row = helperPath => ({ id: 'local-provider', name: pkg, config: { helperPath }, isolate: { launchEnvironment: true } })
+  await writeRows(leaf, [row(selected)])
+  await writeRows(root, [
+    { id:'system-prompt', name:'@deepseek-ai/dsh-system-prompt' }, { id:'tools', name:'@deepseek-ai/dsh-tools' },
+    { id:'registry', name:'@deepseek-ai/dsh-computer-use' },
+    { id:'project-extensions', name:'cordis:include', config:{ path:pathToFileURL(leaf).href } },
+  ])
+  const open = snapshot => boot('n06-admission', root, [], ctx => { ctx.provide('launchEnvironment', snapshot) }, anchor)
+  const withHost = async (snapshot, fn) => {
+    const host = await open(snapshot)
+    try { await fn(host) } finally { await host.fiber.dispose() }
+  }
+  const refresh = async host => {
+    const include = host.loader.resolve('include:project-extensions').subtree
+    await include.refresh(); await host.loader.await()
+  }
+  await t.test('two live roots preserve independent choices across Include reloads', async () => {
+    await withHost(managed(choice), async allowed => {
+      await withHost(managed(Object.freeze({version:1, enabled:false})), async denied => {
+        const replace = async rows => {
+          await writeRows(leaf, rows); await refresh(allowed); await refresh(denied)
+        }
+        registration(allowed, true); registration(denied, false)
+        // Same filename and bytes, different installation path.
+        await replace([row(other)]); registration(allowed, false); registration(denied, false)
+        // Correct path, changed bytes in our private copy. Never change the installed input.
+        await writeFile(selected, 'private non-program test input\n')
+        await replace([row(selected)]); registration(allowed, false); registration(denied, false)
+        await replace([]); await copyFile(inputHelper, selected)
+        await replace([row(selected)]); registration(allowed, true); registration(denied, false)
+      })
+      registration(allowed, true)
+    })
+  })
+  await t.test('stock launch requires an explicit usable local helper', async () => {
+    await withHost(stock, async host => {
+      registration(host, true)
+      await writeRows(leaf, [row(undefined)]); await refresh(host); registration(host, false)
+      await writeRows(leaf, [row(selected)]); await refresh(host); registration(host, true)
+    })
+  })
+  for (const [label, record] of [
+    ['present undefined', undefined], ['present null', null], ['mutable record', {...choice}],
+    ['wrong version', Object.freeze({...choice, version:2})], ['non-boolean enable', Object.freeze({...choice, enabled:'true'})],
+    ['no helper digest', Object.freeze({version:1,enabled:true,helperPath:choice.helperPath})],
+  ]) await t.test(label + ' does not fall back to stock', () => withHost(managed(record), host => registration(host, false)))
+})
