@@ -159,14 +159,14 @@ def line(fd, timeout):
     return bytes(data).split(b'\n',1)[0].decode().strip()
 
 
-def boot_display(stack, root, *, isolated_socket_dir=False):
+def boot_display(stack, root, *, isolated_socket_dir=False, screen_size=(1600, 1000)):
     # Wildcard-family Xauthority file created BEFORE the server listens. -displayfd chooses a free number.
     auth = root/'Xauthority'; cookie = secrets.token_bytes(16)
     def field(b): return struct.pack('!H',len(b))+b
     auth.write_bytes(struct.pack('!H',65535)+field(b'')+field(b'')+field(b'MIT-MAGIC-COOKIE-1')+field(cookie))
     # Keep the readiness pipe on stdout: an X server may close inherited auxiliary fds.
     argv = ['Xvfb', '-displayfd', '1', '-auth', str(auth), '-nolisten', 'tcp',
-            '-screen', '0', '1600x1000x24', '-dpi', '96', '-noreset']
+            '-screen', '0', f'{screen_size[0]}x{screen_size[1]}x24', '-dpi', '96', '-noreset']
     if isolated_socket_dir:
         argv.append('-nolock')  # Both abstract and filesystem sockets are private to this test.
     x = sp.Popen(argv, stdout=sp.PIPE)

@@ -22,6 +22,10 @@ TestCase {
         onMascotEnabledChanged: { if (!mascotEnabled) { mascotSource = ""; mascotCredit = "" } }
         property string mascotSource: ""
         property string mascotCredit: ""
+        property string mascotShortCredit: ""
+        property var mascotArtwork: ({})
+        property bool darkTheme: false
+        signal copyRequested(string text)
         property string mascotLicenseText: ""
         property string mascotError: ""
         signal invoked(string action, var args)
@@ -109,6 +113,7 @@ TestCase {
         host.selectedMascot = ""
         host.mascotSource = ""
         host.mascotCredit = ""
+        host.mascotShortCredit = ""
         host.mascotError = ""
         ++host.revision
     }
@@ -365,26 +370,51 @@ TestCase {
         host.selectedMascot = "missing"
         host.mascotError = "Missing disk pack"
         compare(mascot.visible, false)
-        host.selectedMascot = "owned"
-        host.mascotEnabled = true
-        // Generated one-pixel RGBA red PNG, not a shipped or community artwork.
-        host.mascotSource = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg=="
-        host.mascotCredit = "Owned red square · Author A\nLicense: CC0-1.0\nChanges: original"
-        host.mascotError = ""
-        const image = findChild(mascot, "mascot-image")
-        tryCompare(image, "status", Image.Ready)
-        tryCompare(mascot, "visible", true)
+        showOwnedMascot(mascot)
         const credit = findChild(mascot, "mascot-credit")
-        compare(credit.text, host.mascotCredit)
+        compare(credit.text, host.mascotShortCredit)
+        verify(!credit.text.includes("Changes:"))
         compare(credit.textFormat, Text.PlainText)
-        host.mascotCredit = "Owned blue square · Author B\nLicense: MIT\nChanges: original"
-        compare(credit.text, host.mascotCredit)
+        host.mascotShortCredit = "Owned blue square · Author B\nMIT"
+        compare(credit.text, host.mascotShortCredit)
         const button = findChild(mascot, "mascot-off")
         verify(button)
         button.forceActiveFocus()
+        tryCompare(button, "activeFocus", true)
         keyClick(Qt.Key_Space)
         tryCompare(mascot, "visible", false)
         compare(host.mascotEnabled, false)
         compare(host.selectedMascot, "owned")
+    }
+    function showOwnedMascot(mascot) {
+        host.selectedMascot = "owned"
+        host.mascotEnabled = true
+        // Generated one-pixel RGBA red PNG; not a distributed artwork.
+        host.mascotSource = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg=="
+        host.mascotCredit = "Owned red square · Author A\nLicense: CC0-1.0\nChanges: original"
+        host.mascotShortCredit = "Owned red square · Author A\nCC0-1.0"
+        host.mascotError = ""
+        tryCompare(findChild(mascot, "mascot-image"), "status", Image.Ready)
+        tryCompare(mascot, "visible", true)
+    }
+    function test_mascotUrlOnlyOpensDetails() {
+        const mascot = createTemporaryObject(mascotComponent, testCase)
+        verify(mascot)
+        showOwnedMascot(mascot)
+        // URL-only artwork has no bundled notice, but its source and license remain reachable.
+        host.mascotArtwork = { name: "Owned red square", author: "Author A", license: "CC0-1.0",
+                               copyright: "Test author", changes: "Original", path: "red.png",
+                               source: "https://example.invalid/work", licenseUrl: "https://example.invalid/terms" }
+        compare(host.mascotLicenseText, "")
+        const details = findChild(mascot, "mascot-license")
+        verify(details.visible && details.enabled)
+        mouseClick(details)
+        const dialog = findChild(mascot, "mascotLicenseDialog")
+        tryCompare(dialog, "visible", true)
+        verify(findChild(dialog.contentItem, "mascotLicenseDetails").text.includes(host.mascotArtwork.licenseUrl))
+        dialog.close()
+        tryCompare(dialog, "visible", false)
+        // Closing the native detail window restores its opener on the next event turn.
+        tryCompare(details, "activeFocus", true)
     }
 }

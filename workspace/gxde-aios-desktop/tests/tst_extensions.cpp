@@ -834,17 +834,24 @@ private slots:
             QVERIFY(host.mascotSource().isEmpty());
             host.selectMascot("owned");
             QVERIFY(host.mascotSource().isEmpty());
+            QVERIFY(host.mascotShortCredit().isEmpty());
             host.setMascotEnabled(true);
             light = host.mascotSource();
             QVERIFY(!light.isEmpty());
             QVERIFY(host.mascotCredit().contains("Light author"));
             QVERIFY(host.mascotCredit().contains("CC0-1.0"));
+            QCOMPARE(host.mascotShortCredit(), QStringLiteral("Owned squares · Light author\nCC0-1.0"));
+            QCOMPARE(host.mascotArtwork().value("path").toString(), QStringLiteral("light.png"));
+            QCOMPARE(host.mascotArtwork().value("licenseUrl").toString(), QStringLiteral("https://example.invalid/license/CC0-1.0"));
+            QVERIFY(host.mascotLicenseText().isEmpty()); // URL-only packs have no bundled notice to copy.
             host.setDarkTheme(true);
             QVERIFY(!host.mascotSource().isEmpty());
             QVERIFY(host.mascotSource() != light);
             QVERIFY(host.mascotCredit().contains("Dark author"));
             QVERIFY(host.mascotCredit().contains("MIT"));
             QVERIFY(!host.mascotCredit().contains("Light author"));
+            QCOMPARE(host.mascotShortCredit(), QStringLiteral("Owned squares · Dark author\nMIT"));
+            QCOMPARE(host.mascotArtwork().value("path").toString(), QStringLiteral("dark.png"));
         }
         {
             ExtensionHost host(nullptr, nullptr, preferences);
@@ -854,6 +861,8 @@ private slots:
             host.setDarkTheme(true);
             QVERIFY(host.mascotSource().isEmpty());
             QVERIFY(host.mascotCredit().isEmpty());
+            QVERIFY(host.mascotShortCredit().isEmpty());
+            QVERIFY(host.mascotArtwork().isEmpty());
         }
         {
             ExtensionHost host(nullptr, nullptr, preferences);
@@ -866,6 +875,8 @@ private slots:
             host.reloadMascots();
             QVERIFY(host.mascotSource().isEmpty());
             QVERIFY(host.mascotCredit().isEmpty());
+            QVERIFY(host.mascotShortCredit().isEmpty());
+            QVERIFY(host.mascotArtwork().isEmpty());
         }
     }
     void webEntryRequiresExplicitOptIn()
