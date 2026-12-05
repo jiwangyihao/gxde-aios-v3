@@ -306,6 +306,8 @@ class ReleasedUI(w.UI):
 
     def geometry(self):
         raw = self.commands.text("xwininfo", "-id", self.xid)
+        require('Map State: IsViewable' in raw and 'Override Redirect State: no' in raw,
+                'Manual Portal is not a mapped managed client')
         labels = ("Absolute upper-left X", "Absolute upper-left Y", "Width", "Height")
         client = tuple(int(re.search(r"^\s*" + label + r":\s*(-?\d+)", raw, re.M)[1]) for label in labels)
         def cardinals(*argv):
@@ -313,7 +315,8 @@ class ReleasedUI(w.UI):
         left, right, top, bottom = cardinals("-id", self.xid, "_NET_FRAME_EXTENTS")
         desktop, = cardinals("-root", "_NET_CURRENT_DESKTOP")
         area = cardinals("-root", "_NET_WORKAREA")[desktop * 4:desktop * 4 + 4]
-        require(len(area) == 4 and top > 0, "No measured native decorations/work area")
+        require(len(area) == 4, "No measured native work area")
+        require([left, right, top, bottom] == [0, 0, 0, 0], "Manual Portal still has native WM decorations")
         x, y, width, height = client
         return {"client": client, "frame": (x-left, y-top, width+left+right, height+top+bottom),
                 "workarea": area, "frameExtents": [left, right, top, bottom], "desktop": desktop}
@@ -331,7 +334,7 @@ class ReleasedUI(w.UI):
             if geometry != last[0]:
                 last[:] = [geometry, time.monotonic()]
             return geometry if time.monotonic() - last[1] >= .55 else None
-        return self.wait("stationary decorated Portal frame", settled)
+        return self.wait("stationary managed frameless Portal", settled)
 
     def capture(self, phase):
         self.shot += 1
@@ -372,7 +375,7 @@ class ReleasedUI(w.UI):
                 "Native work area does not match current QScreen availability")
         require(geometry["workarea"][0] > ox and geometry["workarea"][1] > oy,
                 "Both native work-area origin insets must be nonzero")
-        require(row["frameFits"], "Decorated Portal frame escaped the current work area")
+        require(row["frameFits"], "Frameless Portal escaped the current work area")
         return row
 
     def focus(self, name):

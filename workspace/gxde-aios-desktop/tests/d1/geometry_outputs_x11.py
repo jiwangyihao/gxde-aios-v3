@@ -88,7 +88,8 @@ class Journey:
         x,y,w,h = [int(re.search(r'^\s*'+name+r':\s*(-?\d+)',text,re.M)[1]) for name in
                    ('Absolute upper-left X','Absolute upper-left Y','Width','Height')]
         margins = integers('xprop','-id',self.xid,'_NET_FRAME_EXTENTS')
-        if len(margins) != 4 or margins[2] <= 0: return None
+        if len(margins) != 4: return None
+        require(margins == [0,0,0,0], 'Manual Portal still has native WM decorations')
         l,r,t,b = margins
         frame = [x-l,y-t,w+l+r,h+t+b]
         match = [n for n,s in self.outputs.rows.items() if inside(frame,s['nativePx'])]
@@ -136,8 +137,30 @@ class Journey:
         return row
 
     def move(self, target):
-        row=until(self.native,'No frame for a physical title-bar gesture');x,y,w,h=row['framePx']; top=row['frameMarginsPx'][2]
-        Geometry.drag((x+w//3,y+max(1,top//2)),(target[0]-x,target[1]-y))
+        row=until(self.sample,'No measured client for a physical header gesture');x,y,w,h=row['native']['clientPx']
+        start=(x+w//2,y+round(22*row['qt']['window']['dpr']));delta=(target[0]-x,target[1]-y)
+        run('xdotool','mousemove',*start,'mousedown',1)
+        try:
+            for step in range(1,7):
+                run('xdotool','mousemove','--sync',start[0]+delta[0]*step//6,start[1]+delta[1]*step//6)
+                time.sleep(.015)
+            # Native move starts at DragHandler activation, not at the original press.
+            # Keep the button held while measuring and correcting that lost motion.
+            last=[None,time.monotonic()]
+            def settled():
+                native=self.native()
+                if native!=last[0]: last[:]=[native,time.monotonic()]
+                return native if native and native['clientPx'][:2]!=[x,y] and time.monotonic()-last[1]>=.05 else None
+            moved=until(settled,'Client header drag did not start a native move')
+            dx,dy=target[0]-moved['clientPx'][0],target[1]-moved['clientPx'][1]
+            if dx or dy:
+                pointer=run('xdotool','getmouselocation','--shell')
+                px,py=[int(re.search(r'^'+key+r'=(-?\d+)$',pointer,re.M)[1]) for key in ('X','Y')]
+                run('xdotool','mousemove','--sync',px+dx,py+dy)
+            until(lambda:(native:=self.native()) and near(native['clientPx'][:2],target),
+                  'Native client-header drag did not reach the requested origin')
+        finally:
+            run('xdotool','mouseup',1)
 
     def hide(self):
         run('xdotool','windowactivate','--sync',self.xid,'key','--clearmodifiers','alt+F4')
@@ -176,8 +199,8 @@ class Journey:
         self.move((ox+360,oy+80))
         moved=self.capture('moved-to-secondary',self.wait_geometry(B,1,lambda r:near(r['native']['framePx'][:2],[ox+360,oy+80]),'user move to secondary'))
         require(near(moved['native']['clientPx'][2:],initial['native']['clientPx'][2:]),'Move unexpectedly resized window')
-        fx,fy,fw,fh=moved['native']['framePx'];cw,ch=moved['native']['clientPx'][2:]
-        Geometry.drag((fx+fw-1,fy+fh-1),(850-cw,630-ch))
+        x,y,cw,ch=moved['native']['clientPx'];inset=round(3*moved['qt']['window']['dpr'])
+        Geometry.drag((x+cw-inset,y+ch-inset),(850-cw,630-ch))
         def saved_actual(row):
             s=row['stored']; fx,fy,_,_=row['native']['framePx']; size=row['native']['clientPx'][2:]
             return (near(size,[850,630]) and s and s['output'].get('name')==B and 'size' in s and

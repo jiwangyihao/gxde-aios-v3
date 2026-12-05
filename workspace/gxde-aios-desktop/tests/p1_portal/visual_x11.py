@@ -306,17 +306,21 @@ class Witness(FactoryPortal):
         time.sleep(.10)  # Rendering only; state preconditions are checked by the caller.
         client, raw_info = rectangle(self.xid)
         require(int(_run('xdotool', 'getwindowpid', self.xid)) == self.main.pid, 'Capture window has a foreign owner')
+        require('Map State: IsViewable' in raw_info and 'Override Redirect State: no' in raw_info,
+                'Manual Portal is not a mapped managed client')
         raw_extents = _run('xprop', '-id', self.xid, '_NET_FRAME_EXTENTS')
         extents = re.search(r'=\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d+)', raw_extents)
-        left, right, top, bottom = map(int, extents.groups()) if extents else (0, 0, 0, 0)
+        require(extents is not None, 'WM supplied no measured frame extents for manual Portal')
+        left, right, top, bottom = map(int, extents.groups())
+        require([left, right, top, bottom] == [0, 0, 0, 0], 'Manual Portal still has native WM decorations')
         x, y, w, h = client
         frame = (x - left, y - top, w + left + right, h + top + bottom)
         state = {'stage': key, 'pid': self.main.pid, 'xid': self.xid,
                  'theme': self.args.theme, 'requestedDpi': self.args.dpi,
                  'configuredQtScale': self.args.dpi / 96,
                  'clientLogicalSizeAtConfiguredScale': [w * 96 / self.args.dpi, h * 96 / self.args.dpi],
-                 'frameExtents': [left, right, top, bottom] if extents else None,
-                 'decorationCapture': 'whole native frame' if extents else 'unavailable: WM supplied no extents; whole desktop retained',
+                 'frameExtents': [left, right, top, bottom],
+                 'decorationCapture': 'whole managed frameless client',
                  'xwininfo': raw_info, 'xprop': raw_extents,
                  'nativeFocusXid': _run('xdotool', 'getwindowfocus'),
                  'pointer': _run('xdotool', 'getmouselocation', '--shell'),
@@ -335,13 +339,13 @@ class Witness(FactoryPortal):
             state['store'] = {'path': str(manifest), 'snapshot': copy.name,
                               'sha256': hashlib.sha256(raw).hexdigest()}
         with ImageGrab.grab(xdisplay=os.environ['DISPLAY']) as screen:
-            if desktop or not extents or not inside(frame, (0, 0, *screen.size)):
+            if desktop or not inside(frame, (0, 0, *screen.size)):
                 path = self.artifacts / (key + '.desktop.png')
                 screen.save(path)
                 state['desktop'] = {'file': path.name, 'sha256': digest(path),
                                     'pixels': list(screen.size), 'mode': screen.mode, 'format': 'PNG'}
-            require(inside(frame, (0, 0, *screen.size)), 'Natural decorated Portal extends beyond the private screen')
-            boundaries = (('window', frame), ('client', client)) if extents else (('client', client),)
+            require(inside(frame, (0, 0, *screen.size)), 'Natural frameless Portal extends beyond the private screen')
+            boundaries = (('window', frame), ('client', client))
             for role, rect in boundaries:
                 a, b, c, d = rect
                 # Exact whole native boundaries; no control crop, annotation, resize or repaint.
@@ -417,7 +421,7 @@ class Witness(FactoryPortal):
         self.result['appearance'] = {'file': str(preference), 'pin': pin(preference),
                                      'section': 'ChatAppearance', 'key': 'scheme', 'value': self.args.theme,
                                      'observedEmptyClientLuma': empty['client']['averageLuma'],
-                                     'nativeDecoration': 'Unmodified private Openbox decoration; real GXDE/W9 titlebar comparison pending.'}
+                                     'nativeDecoration': 'Managed manual frameless Portal with measured zero WM extents; private Openbox.'}
         luma = empty['client']['averageLuma']
         require(luma > 128 if self.args.theme == 'light' else luma < 128,
                 'Visible empty Portal does not show the requested light/dark palette', 'theme')

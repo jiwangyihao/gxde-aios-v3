@@ -373,6 +373,10 @@
             <translation>Waiting for the staging service to confirm…</translation>
         </message>
         <message>
+            <source>传送门 · GXDE AIOS</source>
+            <translation>Portal · GXDE AIOS</translation>
+        </message>
+        <message>
             <source>暂存区</source>
             <translation>Staging area</translation>
         </message>
