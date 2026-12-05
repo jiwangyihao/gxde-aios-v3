@@ -1,0 +1,20 @@
+diff --git a/src/style/qml/gxde/ComboBox.qml b/src/style/qml/gxde/ComboBox.qml
+--- a/src/style/qml/gxde/ComboBox.qml
++++ b/src/style/qml/gxde/ComboBox.qml
+@@ -55,11 +55,15 @@ T.ComboBox {
+     rightPadding: 7
+     topPadding: 3
+     bottomPadding: 4
++    text: delegate.model[control.textRole]
+     highlighted: control.highlightedIndex === index
+     hoverEnabled: control.hoverEnabled
++    Accessible.name: delegate.text
++    Accessible.selectable: delegate.enabled
++    Accessible.selected: control.currentIndex === delegate.index
+ 
+     contentItem: Text {
+-      text: delegate.model[control.textRole]
++      text: delegate.text
+       font: control.font
+       color: delegate.highlighted ? GxdePalette.highlightedText
+            : delegate.enabled ? GxdePalette.text : GxdePalette.textDisabled
