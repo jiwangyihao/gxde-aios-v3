@@ -136,7 +136,7 @@ SurfaceCard {
             sessionId: root.session ? root.session.sessionId : ""
         }
         GridLayout {
-            Accessible.description: qsTr("点击发送后，才会将草稿发送给当前会话的模型。")
+            Accessible.description: qsTr("草稿留在本机，发送时才提交到当前会话。")
             Layout.fillWidth: true
             columns: root.availableWidth < 440 ? 1 : 2
             columnSpacing: Metrics.spaceL
@@ -210,8 +210,8 @@ SurfaceCard {
         GX.Label {
             Layout.fillWidth: true; visible: root.draft.attachments.length > 0
             text: root.draft.attachments.every(item => item.deliveryMode === "image")
-                  ? qsTr("图片和文字暂存在本机。点击发送后，会将图片原件（可能含元数据）和文字发送给当前会话的模型。")
-                  : qsTr("附件暂存在本机。发送时，图片使用原件；其他文件按各项说明发送正文或摘要。只有单独勾选授权的文件才会上传原件。")
+                  ? qsTr("图文暂留本机。发送时，文字和原图会提交到当前会话供模型使用。原图可能含元数据。")
+                  : qsTr("附件暂留本机。发送时使用原图（可能含元数据）；其他文件按各项说明发送正文或摘要。要上传其他文件的原件，请逐项勾选。")
             textFormat: Text.PlainText; wrapMode: Text.Wrap; font.pixelSize: Metrics.smallSize
             color: GX.GxdePalette.textDisabled
         }
@@ -219,7 +219,7 @@ SurfaceCard {
             Layout.fillWidth: true
             visible: root.draft.submitting || !root.connected
                      || (root.session && (!root.session.ready || root.session.cancellationPending))
-            text: root.draft.submitting ? qsTr("正在提交，请稍候。草稿会保留到主机确认。")
+            text: root.draft.submitting ? qsTr("正在提交。主机确认入队前保留草稿。")
                   : !root.connected ? qsTr("尚未连接。你可以继续编辑草稿，连接后再发送。")
                   : root.session && root.session.cancellationPending ? qsTr("正在等待主机确认停止。草稿已保留，停止后可发送下一条消息。")
                   : qsTr("正在同步会话，请稍候再发送。")

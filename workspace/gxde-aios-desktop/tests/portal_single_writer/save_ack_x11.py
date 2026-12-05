@@ -15,19 +15,19 @@ from attachments.verify import require
 
 SCENES = tuple(f'save-ack-{consumer}-{kind}' for consumer in ('text', 'result')
                for kind in ('normal', 'local', 'refused', 'lost'))
-PENDING = '正在等待暂存服务确认…'
+PENDING = '正在等待保存确认…'
 LOCAL = '未提交。'
-REFUSED = '暂存服务已拒绝保存。'
-CONFLICT = '暂存区已被其他操作更新，请刷新暂存区后重新保存。'
-UNKNOWN = '保存状态待确认。请刷新暂存区核对，内容已保留。'
+REFUSED = '保存被拒绝。'
+CONFLICT = '暂存区已更新。请刷新后再保存。'
+UNKNOWN = '尚不确定是否已保存。内容仍在此处，请刷新暂存区核对。'
 REFRESH = '刷新暂存区'
 LOCALE = os.environ.get('W7_SAVE_LOCALE', 'zh_CN')
 if LOCALE in ('en_US', 'en_GB'):
-    PENDING = 'Waiting for the staging service to confirm…'
+    PENDING = 'Waiting for save confirmation…'
     LOCAL = 'Not submitted. '
-    REFUSED = 'The staging service refused the save. '
-    CONFLICT = 'Another operation changed staging. Refresh staging before saving again.'
-    UNKNOWN = 'Save not confirmed. Refresh staging to check. Your content has been kept.'
+    REFUSED = 'Save refused. '
+    CONFLICT = 'Staging has changed. Refresh it, then save again.'
+    UNKNOWN = 'Save not confirmed. Your content is still here. Refresh staging to check.'
     REFRESH = 'Refresh staging'
 
 
@@ -44,14 +44,23 @@ class Host(w.Host):
 
 
 class UI(ack.UI):
+    labels = {
+        '传送门 · GXDE AIOS': 'Portal · GXDE AIOS', 'GXDE AIOS 桌面工作台': 'GXDE AIOS Desktop workspace',
+        '选择 ': 'Select ', '暂存区批量操作': 'Staging actions', '清理未固定的失效引用': 'Remove unavailable unpinned references',
+        '添加文本': 'Add text', '分词预览': 'Word selection preview', '待暂存文本': 'Text to stage',
+        '本地处理结果': 'Local processing result', '保存': 'Save', '保存到暂存区': 'Save to staging',
+        '取消': 'Cancel', '关闭': 'Close',
+    } if LOCALE != 'zh_CN' else {}
+
     def __init__(self, children, report):
         super().__init__(children, report)
         self.env.update(LANG=LOCALE + '.UTF-8', LC_ALL=LOCALE + '.UTF-8')
 
     def find(self, name, *, pid=None, action=False):
-        if LOCALE != 'zh_CN':
-            name = {'添加文本': 'Add text', '分词预览': 'Word selection preview'}.get(name, name)
-        return super().find(name, pid=pid, action=action)
+        return super().find(self.label(name), pid=pid, action=action)
+
+    def absent(self, name):
+        return super().absent(self.label(name))
 
     def button(self, name):
         def visible_button():
@@ -82,9 +91,9 @@ class UI(ack.UI):
 
     def prepare(self, consumer):
         self.consumer = consumer
-        self.editor = '待暂存文本' if consumer == 'text' else '本地处理结果'
-        self.save_label = '保存' if consumer == 'text' else '保存到暂存区'
-        self.cancel_label = '取消' if consumer == 'text' else '关闭'
+        self.editor = self.label('待暂存文本' if consumer == 'text' else '本地处理结果')
+        self.save_label = self.label('保存' if consumer == 'text' else '保存到暂存区')
+        self.cancel_label = self.label('取消' if consumer == 'text' else '关闭')
         self.source_text = 'W7SaveWitness\n原文保持完整  second line'
         self.fill_draft(self.source_text)
         if consumer == 'result':
@@ -241,7 +250,7 @@ class Proof(w.Proof):
         ui.click(ui.save_label)
         if self.kind == 'local':
             message = ui.message(LOCAL)
-            reason = ('本机暂存服务尚未就绪，请连接本机服务后刷新暂存区。' if LOCALE == 'zh_CN' else
+            reason = ('本机暂存服务未就绪。请连接后刷新暂存区。' if LOCALE == 'zh_CN' else
                       'Local staging is not ready. Connect to the local service, then refresh staging.')
             require(message == LOCAL + reason, 'Local refusal must show one predispatch prefix and its correction')
             ui.intact()

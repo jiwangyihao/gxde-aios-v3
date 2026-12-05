@@ -100,19 +100,19 @@ WorkbenchDialog {
             }
             GX.Label {
                 objectName: "aboutShellLicense"
-                text: qsTr("当前应用尚未声明许可证。")
+                text: qsTr("本版 GXDE AIOS 未声明应用许可证。")
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
             }
             GX.Label {
                 objectName: "aboutShellSource"
-                text: qsTr("项目源码：%1").arg("https://github.com/jiwangyihao/gxde-aios-v3")
+                text: qsTr("本应用源码：%1").arg("https://github.com/jiwangyihao/gxde-aios-v3")
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
             }
             GX.Label {
                 objectName: "aboutLegacyReference"
-                text: qsTr("旧版参考项目：gxde-ai-see（GXDE OS Team，GPL-3.0-or-later）。")
+                text: qsTr("旧版参考项目 gxde-ai-see（GXDE OS Team）的许可是 GPL-3.0-or-later。")
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
             }

@@ -233,6 +233,11 @@ class Host:
 
 
 class UI(Portal):
+    labels = {}
+
+    def label(self, source):
+        return self.labels.get(source, source)
+
     def __init__(self, children, report):
         args = SimpleNamespace(app=Path(os.environ["W3_APP"]), source=Path(os.environ["W3_CLIPBOARD"]), artifacts=OUTPUT)
         super().__init__(args, PROFILE)
@@ -291,7 +296,7 @@ class UI(Portal):
         self.launches += 1
         self.main = self.children.start([self.app, "--portal"], env=dict(self.env, GXDE_DSH_LAUNCH_URL=host.launch_url))
         require((Path("/proc") / str(self.main.pid) / "exe").resolve() == self.app, "Wrong shipping Qt executable")
-        pattern = "^" + re.escape(TITLE) + r"( [—–] GXDE AIOS 桌面工作台)?$"
+        pattern = '^' + re.escape(self.label(TITLE)) + r'( [—–] ' + re.escape(self.label('GXDE AIOS 桌面工作台')) + r')?$'
         def mapped():
             result = self.commands.run("xdotool", "search", "--all", "--onlyvisible", "--pid", self.main.pid,
                                        "--name", pattern, allowed=(0, 1))
@@ -316,7 +321,7 @@ class UI(Portal):
             # This existing menu action is enabled only by a ready, non-busy
             # service projection. Observe it; never trigger a cleanup operation.
             self.click("暂存区批量操作")
-            self.wait("acknowledged service-ready controls", lambda: self.menu_item("清理未固定的失效引用"))
+            self.wait('acknowledged service-ready controls', lambda: self.menu_item(self.label('清理未固定的失效引用')))
             self.key("Escape")
         self.no_legacy_rows()
 
@@ -335,9 +340,10 @@ class UI(Portal):
         self.commands.run("xdotool", "key", "--clearmodifiers", sequence)
 
     def rows(self):
-        rows = [node for node in self.nodes() if node.name.startswith("选择 ")]
+        prefix = self.label('选择 ')
+        rows = [node for node in self.nodes() if node.name.startswith(prefix)]
         rows.sort(key=lambda node: (node.rect[1], node.rect[0]))
-        return [node.name[3:] for node in rows]
+        return [node.name[len(prefix):] for node in rows]
 
     def no_legacy_rows(self):
         require(not any("W3 legacy" in node.name or LEGACY in node.name for node in self.nodes()),
@@ -467,7 +473,7 @@ class UI(Portal):
         window_closed = False
         while old.poll() is None and time.monotonic() < deadline:
             visible = self.commands.run("xdotool", "search", "--onlyvisible", "--pid", old.pid,
-                                        "--name", re.escape(TITLE), allowed=(0, 1))
+                                        "--name", re.escape(self.label(TITLE)), allowed=(0, 1))
             if not visible.stdout.strip():
                 window_closed = True
                 break
@@ -624,7 +630,7 @@ class Proof:
         host.close()
         # Closing the host does not revoke Qt's cached cookie/ready snapshot. Its
         # subsequent dispatch has no native receipt: do not claim definite no-save.
-        ui.refuse_add("W3 offline draft must survive", "offline", "保存状态待确认。请刷新暂存区核对，内容已保留。")
+        ui.refuse_add("W3 offline draft must survive", "offline", "尚不确定是否已保存。内容仍在此处，请刷新暂存区核对。")
         require(business_storage() == before, "Offline add changed service business storage")
         save(OUTPUT / "offline-service-storage.json", business_storage())
         ui.close_qt()

@@ -423,8 +423,8 @@ bool DeskStore::portalBusy() const
 
 bool DeskStore::requirePortal()
 {
-    if (!portalReady()) return fail(tr("本机暂存服务尚未就绪，请连接本机服务后刷新暂存区。"));
-    if (portalBusy()) return fail(tr("暂存服务正在处理请求，请等待完成后再操作。"));
+    if (!portalReady()) return fail(tr("本机暂存服务未就绪。请连接后刷新暂存区。"));
+    if (portalBusy()) return fail(tr("暂存区正忙。请等当前操作结束。"));
     return true;
 }
 
@@ -446,8 +446,8 @@ void DeskStore::clearProjection()
         const auto token = std::exchange(m_stagingToken, {});
         const bool unconfirmed = std::exchange(m_stagingSubmitted, false);
         emit attachmentsStageFailed(token, unconfirmed
-            ? tr("保存状态待确认。请刷新暂存区核对，内容已保留。")
-            : tr("未提交。%1").arg(tr("暂存服务连接已改变，请连接本机服务后刷新暂存区。")), unconfirmed);
+            ? tr("尚不确定是否已保存。内容仍在此处，请刷新暂存区核对。")
+            : tr("未提交。%1").arg(tr("暂存连接已更改。请重连本机服务，再刷新暂存区。")), unconfirmed);
     }
     emit itemsChanged();
     emit portalStateChanged();
@@ -1137,7 +1137,7 @@ bool DeskStore::stageAttachments(const QVariantList &attachments, const QString 
         self->clearError();
         emit self->portalStateChanged();
         emit self->attachmentsStaged(ids, requestToken);
-        emit self->notice(tr("暂存服务已保存 %1 项原始内容").arg(ids.size()));
+        emit self->notice(tr("已保存到暂存区：%1 项。").arg(ids.size()));
         if (!requiredAction.isEmpty()) self->runActions(ids, requiredAction, owner);
     });
     if (m_staging && serial == m_stagingSerial) m_stagingSubmitted = queued;

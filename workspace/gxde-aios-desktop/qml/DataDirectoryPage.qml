@@ -16,7 +16,7 @@ ColumnLayout {
     }
     GX.Label {
         Layout.fillWidth: true; wrapMode: Text.WordWrap
-        text: qsTr("将窗口设置和已有的旧版备份复制到所选目录的 desk 文件夹，保留原目录。当前暂存记录和原件由 Portal 服务保存，用户待办由 Todo 服务保存；切换此目录不会迁移这些业务数据，也不会更改 DSH 或系统偏好。")
+        text: qsTr("选择本机目录。窗口设置和已有的旧版备份会复制到其中的 desk 文件夹，原目录保留。暂存记录、原件和待办不移动，DSH 和系统偏好不变。")
     }
     GridLayout {
         columns: page.width < 440 ? 1 : 2
@@ -33,7 +33,7 @@ ColumnLayout {
         text: qsTr("切换桌面数据目录"); enabled: candidate.text.length > 0
         onClicked: {
             if (page.store.switchDataDirectory(candidate.text)) {
-                result.text = qsTr("本地目录已启用，旧版备份已保留；暂存和待办的宿主存储位置不变。")
+                result.text = qsTr("已启用所选目录。原目录保留，暂存内容和待办未移动。")
                 candidate.clear()
             } else result.text = page.store.error
         }
