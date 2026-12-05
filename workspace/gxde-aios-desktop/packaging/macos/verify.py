@@ -15,6 +15,7 @@ import sys
 sys.dont_write_bytecode = True
 from macho import audit_links, inspect
 from qt_layout import audit_qt, local
+from gxtk7_layout import NATIVE, audit_toolkit, audit_toolkit_links, fingerprint, read_json
 
 
 APP = 'gxde-aios-desktop'
@@ -157,12 +158,27 @@ def verify(bundle):
     image = _executable_image(executable, 'Contents/MacOS/' + APP)
     if not image.managed_host:
         raise ValueError('main executable has no build-time managed-host bundle marker')
+    inputs = read_json(local(contents, contents / 'Resources/gxde-aios/qml-inputs.json'))
+    if (not isinstance(inputs, dict) or 'Main.qml' not in inputs
+            or any(not isinstance(name, str) or not name or name.startswith('/')
+                   or any(ch in name for ch in ('\\', ':', '$', '\0'))
+                   or any(part in ('', '.', '..') for part in name.split('/'))
+                   or not isinstance(digest, str) or not re.fullmatch('[0-9a-f]{64}', digest)
+                   for name, digest in inputs.items())
+            or not image.qml_fingerprint or fingerprint(inputs) != image.qml_fingerprint):
+        raise ValueError('QML input inventory does not match the executable build-time fingerprint')
+    toolkit, toolkit_paths = audit_toolkit(contents, image)
     layout, roots = audit_qt(contents)
     host, runtime = audit_host(contents)
+    if toolkit_paths['plugin'] not in roots:
+        raise ValueError('QML import resolver did not select the declared genuine GXTK7 plugin')
+    roots = list(dict.fromkeys([*roots, *(toolkit_paths[role] for role in sorted(NATIVE))]))
     links = audit_links(contents, executable, roots, runtime=(runtime['root'], runtime['node']))
+    audit_toolkit_links(toolkit, links)
     return {'status': 'passed', 'check': 'static macOS arm64 bundle closure', 'executable': 'Contents/MacOS/' + APP,
-            'qt': layout, 'machO': links, 'managedHost': host, 'appLaunched': False, 'codeSignatureChecked': False,
-            'notarizationChecked': False}
+            'qt': layout, 'gxtk7': toolkit, 'qmlInputsSha256': image.qml_fingerprint,
+            'machO': links, 'managedHost': host, 'appLaunched': False,
+            'codeSignatureChecked': False, 'notarizationChecked': False}
 
 
 def main():

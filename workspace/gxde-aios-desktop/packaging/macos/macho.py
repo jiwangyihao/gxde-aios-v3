@@ -1,6 +1,7 @@
 """Read the arm64 Mach-O load commands without loading or executing the image."""
 from collections import deque
 from dataclasses import dataclass
+import hashlib
 import mmap
 import os
 from pathlib import Path, PurePosixPath
@@ -18,9 +19,13 @@ KINDS = {2: 'execute', 6: 'dylib', 8: 'bundle'}
 LOADS = {0xc, 0x80000018, 0x8000001f, 0x20, 0x80000023}
 QML_SECTION = '__gxde_qml_v1'
 HOST_SECTION = '__gxde_host_v1'
+# Only the genuine-target integration gate emits v2; the old ungated marker is not reusable.
+GX7_SECTION = '__gxde_gx7_v2'
 HOST_MARKER = b'GXDE_HOST_DARWIN_BUNDLE_V1'.ljust(32, b'\0')
 _QML_NAME = QML_SECTION.encode('ascii').ljust(16, b'\0')
 _HOST_NAME = HOST_SECTION.encode('ascii').ljust(16, b'\0')
+_GX7_NAME = GX7_SECTION.encode('ascii').ljust(16, b'\0')
+_LEGACY_IDENTIFIERS = (b'GxdeKitPlugin', b'GxdeKit\0', 'GxdeKit\0'.encode('utf-16le'))
 
 
 @dataclass(frozen=True)
@@ -32,6 +37,8 @@ class Image:
     rpaths: tuple
     qml_fingerprint: str
     managed_host: bool
+    gxtk7_fingerprint: str
+    payload_sha256: str
 
 
 def _arch(cpu, subtype):
@@ -71,7 +78,7 @@ def _slices(data):
     return result
 
 
-def _parse(data):
+def _parse(data, fingerprint_payload):
     slices = _slices(data)
     archs = tuple(arch for arch, _, _ in slices)
     arm = [(off, size) for arch, off, size in slices if arch == 'arm64']
@@ -87,6 +94,7 @@ def _parse(data):
         raise ValueError('invalid image type or load command table')
     paths, deps, identifiers, platforms = [], [], [], set()
     bindings = {}
+    payload = hashlib.sha256() if fingerprint_payload else None
     for _ in range(ncmds):
         if pos + 8 > stop:
             raise ValueError('missing load command header')
@@ -112,27 +120,48 @@ def _parse(data):
                 identifiers.append(path)
             elif cmd == 0x8000001c:
                 paths.append(path)
-        elif cmd == 0x19 and filetype == 2:  # LC_SEGMENT_64 in the arm64 executable
+        elif cmd == 0x19 and (filetype == 2 or fingerprint_payload):  # LC_SEGMENT_64
             if length < 72:
                 raise ValueError('truncated segment command')
             sections, = struct.unpack_from('<I', data, pos + 64)
             if length != 72 + 80 * sections:
                 raise ValueError('invalid segment section table')
+            segment = data[pos + 8:pos + 24]
             text = b'__TEXT'.ljust(16, b'\0')
-            if data[pos + 8:pos + 24] == text:
-                for section in range(pos + 72, pos + length, 80):
-                    name = data[section:section + 16]
-                    if name not in (_QML_NAME, _HOST_NAME):
-                        continue
-                    vm, vsize, fileoff, filesize = struct.unpack_from('<4Q', data, pos + 24)
-                    addr, count, start = struct.unpack_from('<QQI', data, section + 32)
-                    flags, = struct.unpack_from('<I', data, section + 64)
-                    if (name in bindings or data[section + 16:section + 32] != text or count != 32
-                            or flags & 0xff or off + start < stop or fileoff + filesize > size
-                            or not fileoff <= start <= fileoff + filesize - count
-                            or addr != vm + start - fileoff or addr + count > vm + vsize):
-                        raise ValueError('invalid or duplicate build-time binding section')
-                    bindings[name] = data[off + start:off + start + count]
+            vm, vsize, fileoff, filesize = struct.unpack_from('<4Q', data, pos + 24)
+            for section in range(pos + 72, pos + length, 80):
+                name = data[section:section + 16]
+                owner = data[section + 16:section + 32]
+                addr, count, start = struct.unpack_from('<QQI', data, section + 32)
+                flags, = struct.unpack_from('<I', data, section + 64)
+                if owner != segment or addr < vm or addr + count > vm + vsize:
+                    raise ValueError('section does not belong to its segment')
+                zero_fill = flags & 0xff in (1, 0xc, 0x12)
+                if count and not zero_fill:
+                    if (off + start < stop or fileoff + filesize > size
+                            or not fileoff <= start <= fileoff + filesize - count):
+                        raise ValueError('section payload is outside its Mach-O segment or slice')
+                    # A managed main must not retain the replaced static style/plugin.
+                    # Scan loaded data, not instructions, debug paths or bundled notices.
+                    if (filetype == 2 and segment != b'__DWARF'.ljust(16, b'\0')
+                            and not flags & 0x80000000
+                            and any(data.find(token, off + start, off + start + count) >= 0
+                                    for token in _LEGACY_IDENTIFIERS)):
+                        raise ValueError('legacy GxdeKit implementation remains linked in the executable')
+                if payload is not None:
+                    # Bind section identity, shape and bytes, not editable load commands or
+                    # __LINKEDIT signatures. install_name_tool/codesign leave these intact.
+                    payload.update(owner + name + struct.pack('<QI', count, flags))
+                    if count and not zero_fill:
+                        with memoryview(data)[off + start:off + start + count] as view:
+                            payload.update(view)
+                if filetype != 2 or segment != text or name not in (_QML_NAME, _HOST_NAME, _GX7_NAME):
+                    continue
+                if (name in bindings or count != 32 or flags & 0xff or off + start < stop
+                        or fileoff + filesize > size or not fileoff <= start <= fileoff + filesize - count
+                        or addr != vm + start - fileoff):
+                    raise ValueError('invalid or duplicate build-time binding section')
+                bindings[name] = data[off + start:off + start + count]
         elif cmd == 0x32:  # LC_BUILD_VERSION
             if length < 24:
                 raise ValueError('truncated build-version command')
@@ -150,10 +179,11 @@ def _parse(data):
     if managed and managed != HOST_MARKER:
         raise ValueError('invalid managed-host build marker')
     return Image(archs, KINDS[filetype], identifiers[0] if identifiers else '', tuple(deps), tuple(paths),
-                 bindings.get(_QML_NAME, b'').hex(), managed == HOST_MARKER)
+                 bindings.get(_QML_NAME, b'').hex(), managed == HOST_MARKER,
+                 bindings.get(_GX7_NAME, b'').hex(), payload.hexdigest() if payload is not None else '')
 
 
-def inspect(path):
+def inspect(path, *, fingerprint_payload=False):
     """Return None for resource/data files; a recognized but unusable Mach-O is an error."""
     with Path(path).open('rb') as stream:
         magic = stream.read(4)
@@ -161,7 +191,7 @@ def inspect(path):
             return None
         try:
             with mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as data:
-                return _parse(data)
+                return _parse(data, fingerprint_payload)
         except (ValueError, struct.error) as error:
             raise ValueError(f'{path}: {error}') from error
 
