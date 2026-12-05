@@ -468,6 +468,192 @@
             <source>待暂存文本</source>
             <translation>Text to stage</translation>
         </message>
+        <message>
+            <source>暂存区批量操作</source>
+            <translation>Staging actions</translation>
+        </message>
+        <message>
+            <source>暂存区放置区</source>
+            <translation>Staging drop area</translation>
+        </message>
+        <message>
+            <source>更多操作</source>
+            <translation>More actions</translation>
+        </message>
+        <message>
+            <source>重新读取暂存区</source>
+            <translation>Reload staging area</translation>
+        </message>
+        <message>
+            <source>收起操作</source>
+            <translation>Collapse actions</translation>
+        </message>
+        <message>
+            <source>全选、反选、取消选择或清理失效引用。</source>
+            <translation>Select all, invert or clear the selection, or remove unavailable references.</translation>
+        </message>
+        <message>
+            <source>仅提交给已认证的本机暂存服务；服务确认后才保存，不发送给模型。</source>
+            <translation>Dropped items go to the authenticated local staging service, not to a model. They are saved only after the service confirms.</translation>
+        </message>
+        <message>
+            <source>%1 / %2</source>
+            <translation>%1 / %2</translation>
+        </message>
+        <message>
+            <source>上移</source>
+            <translation>Move up</translation>
+        </message>
+        <message>
+            <source>下移</source>
+            <translation>Move down</translation>
+        </message>
+        <message>
+            <source>交给关联应用？</source>
+            <translation>Open in the default app?</translation>
+        </message>
+        <message>
+            <source>仅报告核实的整数 PCM 音频流读数；不将容器或可变码率的平均值当作固定码率。1 kbit/s = 1000 bit/s。</source>
+            <translation>Only verified readings from integer PCM audio streams are shown. A container or variable-rate stream average is not a constant bit rate. 1 kbit/s = 1000 bit/s.</translation>
+        </message>
+        <message>
+            <source>仅查看信息或另存为 · </source>
+            <translation>View details or save a copy only · </translation>
+        </message>
+        <message>
+            <source>仅移除暂存记录，不删除磁盘上的原始文件。</source>
+            <translation>Only the staging record is removed. The original file stays on disk.</translation>
+        </message>
+        <message>
+            <source>保存到暂存区</source>
+            <translation>Save to staging</translation>
+        </message>
+        <message>
+            <source>全选</source>
+            <translation>Select all</translation>
+        </message>
+        <message>
+            <source>反选</source>
+            <translation>Invert selection</translation>
+        </message>
+        <message>
+            <source>取消下载</source>
+            <translation>Cancel download</translation>
+        </message>
+        <message>
+            <source>取消下载：%1</source>
+            <translation>Cancel download: %1</translation>
+        </message>
+        <message>
+            <source>取消固定</source>
+            <translation>Unpin</translation>
+        </message>
+        <message>
+            <source>取消选择</source>
+            <translation>Clear selection</translation>
+        </message>
+        <message>
+            <source>固定，拖出后保留</source>
+            <translation>Pin to keep in staging after dragging out</translation>
+        </message>
+        <message>
+            <source>将由系统的默认应用接收「%1」：
+%2</source>
+            <translation>The system’s default app will receive “%1”:
+%2</translation>
+        </message>
+        <message>
+            <source>已取消移除。</source>
+            <translation>Removal cancelled.</translation>
+        </message>
+        <message>
+            <source>已选内容</source>
+            <translation>Selected content</translation>
+        </message>
+        <message>
+            <source>打开聊天草稿</source>
+            <translation>Open a chat draft</translation>
+        </message>
+        <message>
+            <source>时长：%1</source>
+            <translation>Duration: %1</translation>
+        </message>
+        <message>
+            <source>暂存内容预览</source>
+            <translation>Staged content preview</translation>
+        </message>
+        <message>
+            <source>未知</source>
+            <translation>Unknown</translation>
+        </message>
+        <message>
+            <source>本地处理结果</source>
+            <translation>Local processing result</translation>
+        </message>
+        <message>
+            <source>正在下载：%1</source>
+            <translation>Downloading: %1</translation>
+        </message>
+        <message>
+            <source>此环境不支持全局拖拽浮层，请从主窗口手动打开传送门。</source>
+            <translation>The drag overlay is not available in this environment. Open Portal from the main window.</translation>
+        </message>
+        <message>
+            <source>没有匹配的内容；原文已保留。</source>
+            <translation>No matches. The original text is unchanged.</translation>
+        </message>
+        <message>
+            <source>目标窗口未能激活，请重试或取消窗口选择。</source>
+            <translation>Could not activate the destination window. Try again or cancel window selection.</translation>
+        </message>
+        <message>
+            <source>确认移除</source>
+            <translation>Confirm removal</translation>
+        </message>
+        <message>
+            <source>移除 %1 项暂存记录？</source>
+            <translation>Remove the selected staging records (%1)?</translation>
+        </message>
+        <message>
+            <source>移除暂存记录</source>
+            <translation>Remove from staging</translation>
+        </message>
+        <message>
+            <source>继续打开</source>
+            <translation>Continue opening</translation>
+        </message>
+        <message>
+            <source>请模型总结</source>
+            <translation>Ask the model to summarize</translation>
+        </message>
+        <message>
+            <source>请模型翻译</source>
+            <translation>Ask the model to translate</translation>
+        </message>
+        <message>
+            <source>读取中…</source>
+            <translation>Reading…</translation>
+        </message>
+        <message>
+            <source>读取音频属性</source>
+            <translation>Read audio properties</translation>
+        </message>
+        <message>
+            <source>退出全屏时恢复面板；不固定暂存项。</source>
+            <translation>Restore the panel after leaving fullscreen. This does not pin staged items.</translation>
+        </message>
+        <message>
+            <source>需要模型 · 放入聊天草稿</source>
+            <translation>Requires a model · Add to a chat draft</translation>
+        </message>
+        <message>
+            <source>音频码率：%1</source>
+            <translation>Audio bit rate: %1</translation>
+        </message>
+        <message>
+            <source>音频详情</source>
+            <translation>Audio details</translation>
+        </message>
     </context>
     <context>
         <name>PlatformBridge</name>
@@ -486,6 +672,10 @@
         <message>
             <source>已请求本窗口的标题栏配色，实际颜色由窗口管理器决定。</source>
             <translation>Title bar colors were requested for this window. The window manager decides how they look.</translation>
+        </message>
+        <message>
+            <source>全局拖拽已启用</source>
+            <translation>Global drag is enabled.</translation>
         </message>
     </context>
     <context>
@@ -1111,6 +1301,22 @@ Select the destination conversation before restoring the text and images. You st
         <message>
             <source>DSH 返回了无效 JSON</source>
             <translation>DSH returned invalid JSON</translation>
+        </message>
+        <message>
+            <source>事项已被其他客户端修改；已载入最新列表，草稿未应用，请核对后重新操作。</source>
+            <translation>Another client changed this item. The list has been refreshed, but your draft was not applied. Review the item before trying again.</translation>
+        </message>
+        <message>
+            <source>列表顺序或成员已改变；已载入最新列表，本次移动未执行，请重新拖动。</source>
+            <translation>The list order or its items have changed. The latest list is loaded; this move was not applied. Drag the item again.</translation>
+        </message>
+        <message>
+            <source>事项已不存在；已载入最新列表，本次操作未执行。</source>
+            <translation>This item no longer exists. The list has been refreshed. The operation was not performed.</translation>
+        </message>
+        <message>
+            <source>待办归属已改变；已载入当前列表，本次操作未执行，请重新选择事项。</source>
+            <translation>The to-do list has changed to a different owner. The current list is loaded; this operation was not applied. Select the item again.</translation>
         </message>
     </context>
     <context>
@@ -2233,6 +2439,78 @@ Select the destination conversation before restoring the text and images. You st
             <source>链接到原文件</source>
             <translation>Linked to the original file</translation>
         </message>
+        <message>
+            <source>%1。%2。勾选后用上、下方向键浏览，Alt+上、下方向键重排；内容操作菜单可复制、预览或移除。</source>
+            <translation>%1. %2. After selecting the item, use Up or Down to browse and Alt+Up or Alt+Down to reorder. Use the item actions menu to copy, preview, or remove it.</translation>
+        </message>
+        <message>
+            <source>%1，原件不可用</source>
+            <translation>%1, original unavailable</translation>
+        </message>
+        <message>
+            <source>%1，已固定</source>
+            <translation>%1, pinned</translation>
+        </message>
+        <message>
+            <source>内容操作 %1</source>
+            <translation>Actions for %1</translation>
+        </message>
+        <message>
+            <source>原件不可用</source>
+            <translation>Original unavailable</translation>
+        </message>
+        <message>
+            <source>取消固定 %1</source>
+            <translation>Unpin %1</translation>
+        </message>
+        <message>
+            <source>固定 %1</source>
+            <translation>Pin %1</translation>
+        </message>
+        <message>
+            <source>打开复制原文或原件、预览、固定、上移、下移与移除菜单。</source>
+            <translation>Open the menu to copy the original text or file, preview, pin, move up or down, or remove this item.</translation>
+        </message>
+        <message>
+            <source>打开完整原文，可选择复制或编辑文本。</source>
+            <translation>Open the full original text to select, copy, or edit it.</translation>
+        </message>
+        <message>
+            <source>拖出原始内容 %1</source>
+            <translation>Drag out the original: %1</translation>
+        </message>
+        <message>
+            <source>拖出原始内容，也可拖动排序</source>
+            <translation>Drag the original out, or drag to reorder</translation>
+        </message>
+        <message>
+            <source>拖动可排序或送往应用；也可在内容操作菜单中上移或下移。</source>
+            <translation>Drag to reorder or drop in another app. You can also move the item up or down from its actions menu.</translation>
+        </message>
+        <message>
+            <source>方向键浏览，Alt+上、下移动已选项；菜单键或 Shift+F10 打开内容操作。</source>
+            <translation>Use the arrow keys to browse. Alt+Up or Alt+Down moves the selected item. Press the Menu key or Shift+F10 for item actions.</translation>
+        </message>
+        <message>
+            <source>暂存内容类型 %1</source>
+            <translation>Staged content type: %1</translation>
+        </message>
+        <message>
+            <source>暂存缩略图 %1</source>
+            <translation>Staging thumbnail: %1</translation>
+        </message>
+        <message>
+            <source>查看原始内容，不改变原件。</source>
+            <translation>View the original content without changing it.</translation>
+        </message>
+        <message>
+            <source>选择 %1</source>
+            <translation>Select %1</translation>
+        </message>
+        <message>
+            <source>预览 %1</source>
+            <translation>Preview %1</translation>
+        </message>
     </context>
     <context>
         <name>WindowJumpGrid</name>
@@ -2243,6 +2521,50 @@ Select the destination conversation before restoring the text and images. You st
         <message>
             <source>暂时无法切换窗口</source>
             <translation>Window switching is unavailable</translation>
+        </message>
+        <message>
+            <source>窗口跃迁区</source>
+            <translation>Window switcher</translation>
+        </message>
+        <message>
+            <source>保持拖拽进入此区域以选择窗口；普通悬停、点击和刷新不会开始窗口选择。这里只导航，不接收内容。</source>
+            <translation>Drag an item into this area to choose a window. Hovering without dragging, clicking, or refreshing does not start window selection. This area switches windows; it does not accept drops.</translation>
+        </message>
+        <message>
+            <source>保持拖拽
+移到目标窗口</source>
+            <translation>Keep dragging
+to a window</translation>
+        </message>
+        <message>
+            <source>拖到这里
+选择窗口跃迁</source>
+            <translation>Drag here
+to pick a window</translation>
+        </message>
+        <message>
+            <source>拖拽悬停或点击窗口</source>
+            <translation>Drag over or click a window</translation>
+        </message>
+        <message>
+            <source>刷新</source>
+            <translation>Refresh</translation>
+        </message>
+        <message>
+            <source>仅刷新窗口信息，不开始窗口选择，也不最小化窗口。</source>
+            <translation>Refresh the window list without entering window selection or minimizing any window.</translation>
+        </message>
+        <message>
+            <source>取消窗口选择</source>
+            <translation>Cancel window selection</translation>
+        </message>
+        <message>
+            <source>恢复本次选择改变的窗口与焦点；原始拖拽内容不受影响。</source>
+            <translation>Restore the windows and focus changed during selection. The item being dragged is unchanged.</translation>
+        </message>
+        <message>
+            <source>没有可跃迁的窗口</source>
+            <translation>No windows to switch to</translation>
         </message>
     </context>
     <context>
@@ -3168,6 +3490,495 @@ Fingerprint: %3</translation>
         <message>
             <source>还没有会话。请先新建会话，再回来添加图文。</source>
             <translation>No conversations yet. Create one, then return here to add your text and images.</translation>
+        </message>
+    </context>
+    <context>
+        <name>DeskWindowTarget</name>
+        <message>
+            <source>%1。拖拽时悬停切换窗口，继续拖入目标应用后再松手；此按钮不会代替目标应用接收内容。</source>
+            <translation>%1. While dragging, hover here to switch windows, then continue into the destination app before releasing. This button does not accept the drop for the app.</translation>
+        </message>
+        <message>
+            <source>切换到窗口：%1</source>
+            <translation>Switch to window: %1</translation>
+        </message>
+        <message>
+            <source>已最小化</source>
+            <translation>Minimized</translation>
+        </message>
+        <message>
+            <source>应用未知</source>
+            <translation>Unknown app</translation>
+        </message>
+        <message>
+            <source>当前窗口</source>
+            <translation>Current window</translation>
+        </message>
+        <message>
+            <source>未命名窗口</source>
+            <translation>Untitled window</translation>
+        </message>
+        <message>
+            <source>窗口 %1</source>
+            <translation>Window %1</translation>
+        </message>
+    </context>
+    <context>
+        <name>SharedTodoClient</name>
+        <message>
+            <source>DSH 连接已改变，无法确认上一次待办修改是否生效；请连接后手动刷新核对，勿直接重试。</source>
+            <translation>The DSH connection changed. The last to-do change is unconfirmed. Reconnect, then refresh the list manually and check it before trying again.</translation>
+        </message>
+        <message>
+            <source>共享待办当前不可见，本次操作未发送。</source>
+            <translation>Shared to-dos are not visible. This operation was not sent.</translation>
+        </message>
+        <message>
+            <source>请先登录 DSH，再刷新共享待办。</source>
+            <translation>Sign in to DSH, then refresh the shared to-do list.</translation>
+        </message>
+        <message>
+            <source>请先核对上次新增；本次没有发送。</source>
+            <translation>Check the previous addition first. This operation was not sent.</translation>
+        </message>
+        <message>
+            <source>待办内容不能为空。</source>
+            <translation>Enter text for the to-do item.</translation>
+        </message>
+        <message>
+            <source>修改需要事项标识、有效的原始版本及修改内容。</source>
+            <translation>Editing requires the item ID, a valid original version, and the changes to apply.</translation>
+        </message>
+        <message>
+            <source>只能修改非空的待办内容或布尔完成状态。</source>
+            <translation>Only nonempty to-do text or a true/false completion status can be changed.</translation>
+        </message>
+        <message>
+            <source>删除需要事项标识及有效的原始版本。</source>
+            <translation>Deleting an item requires its ID and a valid original version.</translation>
+        </message>
+        <message>
+            <source>没有可清理的已完成待办。</source>
+            <translation>There are no completed to-dos to clear.</translation>
+        </message>
+        <message>
+            <source>移动需要事项标识及拖动开始时的列表版本。</source>
+            <translation>Moving an item requires its ID and the list version from the start of the drag.</translation>
+        </message>
+        <message>
+            <source>当前宿主未提供列表版本，无法调整共享顺序。</source>
+            <translation>This host did not provide a list version, so shared to-dos cannot be reordered.</translation>
+        </message>
+        <message>
+            <source>请先显示并选择共享待办，本次操作未发送。</source>
+            <translation>This operation was not sent. Open shared to-dos and select an item first.</translation>
+        </message>
+        <message>
+            <source>请先登录 DSH，本次操作未发送。</source>
+            <translation>This operation was not sent. Sign in to DSH first.</translation>
+        </message>
+        <message>
+            <source>上一次修改的结果仍未知；请先手动刷新核对，本次操作未发送。</source>
+            <translation>The previous change is still unconfirmed. Refresh and check the list first. This operation was not sent.</translation>
+        </message>
+        <message>
+            <source>请先刷新并读取有效的共享待办，本次操作未发送。</source>
+            <translation>Refresh and load the shared to-do list first. This operation was not sent.</translation>
+        </message>
+        <message>
+            <source>此操作来自旧连接或其他归属的列表；请重新选择事项，本次操作未发送。</source>
+            <translation>This operation came from an old connection or a different list. Select the item again. This operation was not sent.</translation>
+        </message>
+        <message>
+            <source>上一项修改尚未完成，本次操作未发送。</source>
+            <translation>The previous change is still in progress. This operation was not sent.</translation>
+        </message>
+        <message>
+            <source>响应缺少有效的操作结果</source>
+            <translation>The response does not contain a valid operation result</translation>
+        </message>
+        <message>
+            <source>响应包含未知的拒绝代码</source>
+            <translation>The response contains an unknown rejection code</translation>
+        </message>
+        <message>
+            <source>响应不是当前宿主的用户级待办快照</source>
+            <translation>The response is not a user-scoped to-do snapshot from the current host</translation>
+        </message>
+        <message>
+            <source>快照归属与本次登录已确认的归属不一致，请重新连接 DSH</source>
+            <translation>The snapshot owner does not match the owner for this sign-in. Reconnect to DSH</translation>
+        </message>
+        <message>
+            <source>快照中的列表版本无效或已缺失</source>
+            <translation>The list version in the snapshot is missing or invalid</translation>
+        </message>
+        <message>
+            <source>快照缺少事项列表</source>
+            <translation>The snapshot does not contain an item list</translation>
+        </message>
+        <message>
+            <source>快照中的事项或事项版本无效</source>
+            <translation>The snapshot contains an invalid item or item version</translation>
+        </message>
+        <message>
+            <source>快照包含重复的事项标识</source>
+            <translation>The snapshot contains duplicate item IDs</translation>
+        </message>
+        <message>
+            <source>快照中的事项不属于已确认的用户列表</source>
+            <translation>An item in the snapshot does not belong to the confirmed user’s list</translation>
+        </message>
+        <message>
+            <source>无法确认本次待办修改是否生效（%1）；请手动刷新核对，勿直接重试。</source>
+            <translation>This to-do change could not be confirmed (%1). Refresh and check the list before resubmitting.</translation>
+        </message>
+        <message>
+            <source>上一次修改的结果仍未知，刷新失败（%1）；已暂停同步，请手动刷新核对。</source>
+            <translation>The previous change is still unconfirmed and refresh failed (%1). Sync is paused. Refresh manually and check the list.</translation>
+        </message>
+        <message>
+            <source>无法读取共享待办（%1）；已暂停同步，请手动刷新。</source>
+            <translation>Shared to-dos could not be loaded (%1). Sync is paused. Refresh manually.</translation>
+        </message>
+    </context>
+    <context>
+        <name>TodoWindow</name>
+        <message>
+            <source>新增结果待确认。重新连接原主机，再刷新列表。</source>
+            <translation>The addition is unconfirmed. Reconnect to the original host, then refresh the list.</translation>
+        </message>
+        <message>
+            <source>新增结果待确认。请刷新列表，看看这条待办是否已添加。</source>
+            <translation>The addition is unconfirmed. Refresh the list to see whether this to-do item was added.</translation>
+        </message>
+        <message>
+            <source>待办发往了另一台主机。请回到原主机核对。</source>
+            <translation>The to-do item was sent to another host. Return to the original host to check.</translation>
+        </message>
+        <message>
+            <source>列表已重新读取。若找到了这条待办，结束核对；若仍需添加，重新编辑后再提交。</source>
+            <translation>The list has been reloaded. If you found the item, finish checking. If it still needs to be added, edit it again before submitting.</translation>
+        </message>
+        <message>
+            <source>未连接待办主机。可以先写草稿，连接后再保存。</source>
+            <translation>Not connected to the to-do host. You can write a draft now and save it after connecting.</translation>
+        </message>
+        <message>
+            <source>尚未读到待办。请刷新列表。</source>
+            <translation>To-do items have not been loaded yet. Refresh the list.</translation>
+        </message>
+        <message>
+            <source>正在保存，请等待主机确认。</source>
+            <translation>Saving. Wait for the host to confirm.</translation>
+        </message>
+        <message>
+            <source>待办已同步。</source>
+            <translation>To-do items synchronized.</translation>
+        </message>
+        <message>
+            <source>待办 · GXDE AIOS</source>
+            <translation>To-do · GXDE AIOS</translation>
+        </message>
+        <message>
+            <source>待办已添加。</source>
+            <translation>To-do item added.</translation>
+        </message>
+        <message>
+            <source>待办已删除。</source>
+            <translation>To-do item deleted.</translation>
+        </message>
+        <message>
+            <source>修改已保存。</source>
+            <translation>Changes saved.</translation>
+        </message>
+        <message>
+            <source>待办</source>
+            <translation>To-do</translation>
+        </message>
+        <message>
+            <source>%1 项</source>
+            <translation>Items: %1</translation>
+        </message>
+        <message>
+            <source>待办窗口操作</source>
+            <translation>To-do window actions</translation>
+        </message>
+        <message>
+            <source>待办窗口始终置顶</source>
+            <translation>Keep To-do window on top</translation>
+        </message>
+        <message>
+            <source>清理已完成</source>
+            <translation>Clear completed items</translation>
+        </message>
+        <message>
+            <source>连接待办主机</source>
+            <translation>Connect to the to-do host</translation>
+        </message>
+        <message>
+            <source>刷新共享待办</source>
+            <translation>Refresh shared to-do items</translation>
+        </message>
+        <message>
+            <source>新建待办</source>
+            <translation>New to-do item</translation>
+        </message>
+        <message>
+            <source>隐藏待办窗口</source>
+            <translation>Hide To-do window</translation>
+        </message>
+        <message>
+            <source>添加一件想做的事…</source>
+            <translation>Add something to do…</translation>
+        </message>
+        <message>
+            <source>新的待办内容</source>
+            <translation>New to-do text</translation>
+        </message>
+        <message>
+            <source>添加</source>
+            <translation>Add</translation>
+        </message>
+        <message>
+            <source>收起待办筛选</source>
+            <translation>Hide to-do filters</translation>
+        </message>
+        <message>
+            <source>展开待办筛选</source>
+            <translation>Show to-do filters</translation>
+        </message>
+        <message>
+            <source>将现有草稿用于当前主机</source>
+            <translation>Use the existing draft on the current host</translation>
+        </message>
+        <message>
+            <source>查找待办</source>
+            <translation>Search to-do items</translation>
+        </message>
+        <message>
+            <source>筛选待办文本</source>
+            <translation>Filter to-do items by text</translation>
+        </message>
+        <message>
+            <source>全部</source>
+            <translation>All</translation>
+        </message>
+        <message>
+            <source>未完成</source>
+            <translation>Incomplete</translation>
+        </message>
+        <message>
+            <source>已完成</source>
+            <translation>Completed</translation>
+        </message>
+        <message>
+            <source>按完成状态筛选</source>
+            <translation>Filter by completion status</translation>
+        </message>
+        <message>
+            <source>清除筛选</source>
+            <translation>Clear filters</translation>
+        </message>
+        <message>
+            <source>共享待办：%1，已完成</source>
+            <translation>Shared to-do: %1, completed</translation>
+        </message>
+        <message>
+            <source>共享待办：%1，未完成</source>
+            <translation>Shared to-do: %1, incomplete</translation>
+        </message>
+        <message>
+            <source>ID=%1; revision=%2</source>
+            <translation>ID=%1; revision=%2</translation>
+        </message>
+        <message>
+            <source>切换完成状态：%1</source>
+            <translation>Toggle completion: %1</translation>
+        </message>
+        <message>
+            <source>标为未完成：%1</source>
+            <translation>Mark as incomplete: %1</translation>
+        </message>
+        <message>
+            <source>完成：%1</source>
+            <translation>Mark as complete: %1</translation>
+        </message>
+        <message>
+            <source>更多</source>
+            <translation>More</translation>
+        </message>
+        <message>
+            <source>管理待办：%1</source>
+            <translation>Manage to-do item: %1</translation>
+        </message>
+        <message>
+            <source>共享待办未就绪</source>
+            <translation>Shared to-do items are not ready</translation>
+        </message>
+        <message>
+            <source>没有待办</source>
+            <translation>No to-do items</translation>
+        </message>
+        <message>
+            <source>本次搜索无结果</source>
+            <translation>No search results</translation>
+        </message>
+        <message>
+            <source>没有符合条件的待办</source>
+            <translation>No matching to-do items</translation>
+        </message>
+        <message>
+            <source>连接待办主机后才能读取和保存。</source>
+            <translation>Connect to the to-do host to read and save items.</translation>
+        </message>
+        <message>
+            <source>输入后按回车，或用 + 新建。</source>
+            <translation>Type and press Enter, or use + to create an item.</translation>
+        </message>
+        <message>
+            <source>清除筛选可查看全部待办。</source>
+            <translation>Clear the filters to see all to-do items.</translation>
+        </message>
+        <message>
+            <source>正在保存…</source>
+            <translation>Saving…</translation>
+        </message>
+        <message>
+            <source>待办需要核对</source>
+            <translation>To-do items need checking</translation>
+        </message>
+        <message>
+            <source>共享所有者：%1</source>
+            <translation>Shared list owner: %1</translation>
+        </message>
+        <message>
+            <source>等待待办主机</source>
+            <translation>Waiting for the to-do host</translation>
+        </message>
+        <message>
+            <source>连接</source>
+            <translation>Connect</translation>
+        </message>
+        <message>
+            <source>刷新</source>
+            <translation>Refresh</translation>
+        </message>
+        <message>
+            <source>上次新增内容：%1</source>
+            <translation>Previous addition: %1</translation>
+        </message>
+        <message>
+            <source>放弃核对</source>
+            <translation>Stop checking</translation>
+        </message>
+        <message>
+            <source>结束核对</source>
+            <translation>Finish checking</translation>
+        </message>
+        <message>
+            <source>重新编辑上次新增</source>
+            <translation>Edit previous addition again</translation>
+        </message>
+        <message>
+            <source>编辑</source>
+            <translation>Edit</translation>
+        </message>
+        <message>
+            <source>上移</source>
+            <translation>Move up</translation>
+        </message>
+        <message>
+            <source>下移</source>
+            <translation>Move down</translation>
+        </message>
+        <message>
+            <source>删除</source>
+            <translation>Delete</translation>
+        </message>
+        <message>
+            <source>要做的事…</source>
+            <translation>Something to do…</translation>
+        </message>
+        <message>
+            <source>新待办内容</source>
+            <translation>New to-do content</translation>
+        </message>
+        <message>
+            <source>添加待办</source>
+            <translation>Add to-do item</translation>
+        </message>
+        <message>
+            <source>取消</source>
+            <translation>Cancel</translation>
+        </message>
+        <message>
+            <source>编辑待办</source>
+            <translation>Edit to-do item</translation>
+        </message>
+        <message>
+            <source>原事项 ID：%1 · 原版本 %2</source>
+            <translation>Original item ID: %1 · Original version %2</translation>
+        </message>
+        <message>
+            <source>已切换主机。请取消编辑，再到原主机选择待办。</source>
+            <translation>The host changed. Cancel editing, then select the item on the original host.</translation>
+        </message>
+        <message>
+            <source>还没有读到最新内容。请连接原主机后刷新。</source>
+            <translation>The latest content has not been loaded yet. Connect to the original host and refresh.</translation>
+        </message>
+        <message>
+            <source>原事项已移除。请复制要保留的草稿，然后取消编辑。</source>
+            <translation>The original item was removed. Copy any draft text you want to keep, then cancel editing.</translation>
+        </message>
+        <message>
+            <source>服务端当前内容：%1</source>
+            <translation>Current content on the server: %1</translation>
+        </message>
+        <message>
+            <source>当前版本：%1</source>
+            <translation>Current version: %1</translation>
+        </message>
+        <message>
+            <source>刷新编辑状态</source>
+            <translation>Refresh edit status</translation>
+        </message>
+        <message>
+            <source>按此版本编辑</source>
+            <translation>Edit this version</translation>
+        </message>
+        <message>
+            <source>本地草稿</source>
+            <translation>Local draft</translation>
+        </message>
+        <message>
+            <source>编辑待办内容</source>
+            <translation>Edit to-do text</translation>
+        </message>
+        <message>
+            <source>未收到保存确认。草稿已保留，请先刷新核对。</source>
+            <translation>No save confirmation received. Your draft is preserved. Refresh to check first.</translation>
+        </message>
+        <message>
+            <source>本次修改未保存。草稿仍在下方。</source>
+            <translation>These changes were not saved. Your draft is still below.</translation>
+        </message>
+        <message>
+            <source>待办已在别处修改，你的草稿未保存。核对后选择“按此版本编辑”，再点“保存”。</source>
+            <translation>The to-do item was changed elsewhere; your draft has not been saved. Check the changes, choose “Edit this version”, then select “Save”.</translation>
+        </message>
+        <message>
+            <source>编辑完成后，点“保存”或按 Ctrl+Enter。</source>
+            <translation>When you finish editing, select “Save” or press Ctrl+Enter.</translation>
+        </message>
+        <message>
+            <source>保存</source>
+            <translation>Save</translation>
+        </message>
+        <message>
+            <source>删除待办</source>
+            <translation>Delete to-do item</translation>
         </message>
     </context>
 </TS>
