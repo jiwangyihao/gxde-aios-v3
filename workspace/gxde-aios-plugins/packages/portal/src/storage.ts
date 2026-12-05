@@ -129,6 +129,14 @@ function atomicWrite(path: string, bytes: string | Uint8Array): void {
   }
 }
 
+function syncDirectory(path: string): void {
+  // Windows FlushFileBuffers cannot flush a read-only directory handle.
+  // atomicWrite still syncs each writable file before replacing its destination.
+  if (process.platform === 'win32') return;
+  const fd = openSync(path, 'r');
+  try { fsyncSync(fd); } finally { closeSync(fd); }
+}
+
 /** SQLite's exclusive transaction holds an OS-released lock for the entire writer lifetime. */
 export class PortalStorage {
   readonly root: string;
@@ -223,12 +231,10 @@ export class PortalStorage {
         if (!existsSync(path)) atomicWrite(path, bytes);
         else if (!readFileSync(path).equals(bytes)) throw new PortalError('corrupt', 'Existing content-addressed blob differs from its content.');
       }
-      const blobDirectory = openSync(this.blobDir, 'r');
-      try { fsyncSync(blobDirectory); } finally { closeSync(blobDirectory); }
+      syncDirectory(this.blobDir);
       atomicWrite(join(this.root, 'index.json'), JSON.stringify(next));
       this.state = next;
-      const directory = openSync(this.root, 'r');
-      try { fsyncSync(directory); } finally { closeSync(directory); }
+      syncDirectory(this.root);
     } finally {
       this.collectGarbage();
     }
