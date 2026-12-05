@@ -18,6 +18,26 @@
 
 ![模型选择器局部：已提交的 paper-sampler 与高亮的 other-row 分开显示](images/server-model-choice-preview.png)
 
+## 服务器实窗：原版与新版 Portal、待办
+
+2026-12-05，在同一台服务器的隔离 X11/Openbox 桌面新拍。每张图左边是[原版小埃 `f7f8afda`](https://github.com/GXDE-OS/gxde-ai-see/tree/f7f8afdac9c086f98daea366fc52297bb48f63c9)（Qt 6.8.2），右边是[已安装的新版 `047a3018`](https://github.com/jiwangyihao/gxde-aios-v3/commit/047a30185830c71c8bbf4f1c0602e413a2f2411e)（Qt 6.10.2）。两侧均用中文、2560×1600 工作区、168 DPI。左右窗口按原像素拼接，保留原版深色蒙版、新版浅色外观和各自的自然尺寸。
+
+**Portal · 手动打开，暂存区为空。**
+
+![左为原版、右为新版；两侧暂存区都显示零项](images/server-compare-portal-empty.png)
+
+**Portal · 仅一条未选中的文本。** 两侧保存后读回同一段自制文字。原版通过拖入暂存，新版通过“＋”保存；本次没有验证两种入口等价。
+
+![原版与新版的暂存区各有一条相同文本，均未选中](images/server-compare-portal-one-text.png)
+
+**待办 · 两条均未完成。** 两侧顺序相同：先是 Review project notes，再是 Plan tomorrow。
+
+![原版与新版的两条待办按相同顺序排列，均未勾选](images/server-compare-todo-two-open.png)
+
+**待办 · 只勾选第一条。** 两侧均显示第一条完成，第二条仍待办。这四组是服务器实窗对照，GXDE 原机的外观验收另列。
+
+![原版与新版均只将 Review project notes 标为完成](images/server-compare-todo-review-done.png)
+
 ## W9-ORIGINAL-COMPARE-001：桌面风格退修
 
 **P1 · OPEN：换装前的 v3 风格未通过。** 七张既有 GXDE 原机实拍支持四个具体问题：共享输入框与按钮保留裸 Fusion 外观；主窗横排八项文字导航；输入区主次不清，深色主体与亮白标题栏割裂；待办标题、卡片和留白未体现原版的紧凑布局。四类问题沿用这一张单，不重开材质单，不计入逐项缺陷表的分母。
