@@ -203,7 +203,6 @@ try {
     ['darwin', 'arm64', 'node-bin-darwin-arm64', 'node-darwin-arm64'],
     ['darwin', 'x64', 'node-darwin-x64', 'node-bin-darwin-x64'],
     ['linux', 'x64', 'node-linux-x64', 'node-bin-linux-x64'],
-    ['win32', 'x64', 'node-win-x64', 'node-win32-x64'],
   ]) {
     const nodePackage = join(directory, platform + ' ' + arch + ' moved prefix', 'node');
     await mkdir(nodePackage, { recursive: true });
