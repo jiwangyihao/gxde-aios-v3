@@ -9,11 +9,12 @@ import { parseArgs, promisify } from 'node:util';
 import { loadOverlayPatches } from '@deepseek-ai/dsh-app-boot';
 import { installedRuntime, managedBrowserConfig, requireInstalledPackages, requireInstalledNativeModules, runtimeFile, runtimeManifestName, runtimeModule } from './runtime-manifest.mjs';
 import { requireMachO, requireNativeEnvironment, requireNodeIdentity } from './native-runtime.mjs';
+import { computerUseHelper as computerUseHelperFile, computerUsePackage, computerUseProviderName, readComputerUsePackage, requireComputerUseHelper } from './computer-use-runtime.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const run = promisify(execFile);
 const selectedWorkspaces = new Set(['@gxde-aios/plugin-kit', 'gxde-plugin-workspace', 'gxde-plugin-portal', 'gxde-plugin-todo', 'gxde-plugin-balance', 'gxde-plugin-remote-companion']);
-const hostScripts = ['start-host.mjs', 'local-profile.mjs', 'runtime-manifest.mjs', 'native-runtime.mjs'];
+const hostScripts = ['start-host.mjs', 'local-profile.mjs', 'runtime-manifest.mjs', 'native-runtime.mjs', 'computer-use-runtime.mjs'];
 const json = async path => JSON.parse(await readFile(path, 'utf8'));
 const inside = (root, path) => {
   const value = relative(root, path);
@@ -120,11 +121,64 @@ export async function copyNativeNodeLicense(nodePackage, platform = process.plat
   await copyFile(join(nativeNode, 'LICENSE'), join(nodePackage, 'LICENSE'));
 }
 
+// Resolve an output that need not exist yet without creating anything in an input tree.
+async function canonicalOutput(path) {
+  try { return await realpath(path); }
+  catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    const parent = dirname(path);
+    if (parent === path) throw error;
+    return join(await canonicalOutput(parent), relative(parent, path));
+  }
+}
+
+async function computerUseInput(provider, helper, output) {
+  if (provider === undefined && helper === undefined) return null;
+  if (provider === undefined || helper === undefined) {
+    throw new Error('--computer-use-provider and --computer-use-helper must be supplied together');
+  }
+  if (process.platform !== 'linux') throw new Error('Computer-use packaging requires native Linux');
+  if (typeof provider !== 'string' || !provider || typeof helper !== 'string' || !isAbsolute(helper)) {
+    throw new Error('--computer-use-provider must be a package directory and --computer-use-helper must be an absolute file');
+  }
+  const input = readComputerUsePackage(resolve(provider));
+  const helperPath = await realpath(helper);
+  for (const destination of [output, await canonicalOutput(output)]) {
+    for (const source of [resolve(provider), input.directory, helper, helperPath]) {
+      if (inside(source, destination) || inside(destination, source)) {
+        throw new Error('--output must not overlap the computer-use provider or helper input');
+      }
+    }
+  }
+  return { ...input, helperPath, helperSha256: requireComputerUseHelper(helperPath) };
+}
+
+async function copyComputerUse(staging, input, versions) {
+  const destination = join(staging, 'node_modules', computerUsePackage);
+  await mkdir(destination);
+  // Copy the real installed pack verbatim, including materialized declarations, never its
+  // node_modules, source/tests, or lifecycle scripts. The producer patch is not rewritten.
+  for (const [name, source] of input.files) {
+    const target = join(destination, name);
+    await mkdir(dirname(target), { recursive: true });
+    await copyFile(source, target, constants.COPYFILE_EXCL);
+  }
+  const helper = join(staging, computerUseHelperFile);
+  await mkdir(dirname(helper), { recursive: true });
+  await copyFile(input.helperPath, helper, constants.COPYFILE_EXCL);
+  await chmod(helper, 0o755);
+  const helperSha256 = requireComputerUseHelper(helper);
+  if (helperSha256 !== input.helperSha256) throw new Error('Computer-use helper changed while copying; nothing was published');
+  versions[computerUsePackage] = input.manifest.version;
+  return { package: computerUsePackage, provider: computerUseProviderName, helper: computerUseHelperFile, helperSha256 };
+}
+
 /** Prepare a native payload from the existing lock, not a second profile recipe or dependency store. */
-export async function packageHost({ output, browserCache } = {}) {
+export async function packageHost({ output, browserCache, computerUseProvider, computerUseHelper } = {}) {
   if (typeof output !== 'string' || !output) throw new Error('--output is required');
   const destination = resolve(output);
   await requireEmptyOutput(destination);
+  const computerUseSource = await computerUseInput(computerUseProvider, computerUseHelper, destination);
   if (process.platform !== 'linux' && !(process.platform === 'darwin' && ['x64', 'arm64'].includes(process.arch))) {
     throw new Error(`Host runtime packaging does not support ${process.platform}/${process.arch}; use native Linux or macOS x64/arm64, without cross-target overrides`);
   }
@@ -185,6 +239,7 @@ export async function packageHost({ output, browserCache } = {}) {
     }
     await writeFile(companionPatch, JSON.stringify(companionLayer, null, 2) + '\n');
     const versions = { bun: bunVersion.trim() };
+    const computerUse = computerUseSource ? await copyComputerUse(staging, computerUseSource, versions) : null;
     for (const name of new Set([...Object.keys(source.dependencies), ...selectedWorkspaces, '@playwright/mcp', 'playwright', 'playwright-core'])) {
       const manifest = await json(join(staging, 'node_modules', name, 'package.json'));
       versions[name] = manifest.version;
@@ -220,6 +275,7 @@ export async function packageHost({ output, browserCache } = {}) {
     await writeFile(join(staging, runtimeManifestName), JSON.stringify({
       schemaVersion: 1, platform: process.platform, arch: process.arch,
       node: nodeRelative, entry: 'scripts/start-host.mjs', browserExecutable, versions,
+      ...(computerUse ? { computerUse } : {}),
     }, null, 2) + '\n', { flag: 'wx' });
     // Publish readable artifacts even when preparation used a private HOME and restrictive umask.
     await finishLinks(staging, [], true);
@@ -240,10 +296,14 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
   try {
     const { values } = parseArgs({ options: {
       output: { type: 'string' }, 'browser-cache': { type: 'string' }, help: { type: 'boolean', short: 'h' },
+      'computer-use-provider': { type: 'string' }, 'computer-use-helper': { type: 'string' },
     } });
-    if (values.help) process.stdout.write('Usage: node scripts/package-host.mjs --output <new-or-empty-directory> [--browser-cache <official-playwright-cache>]\n'
-      + 'Build the selected runtime packages first. Uses pinned Bun and the existing frozen production lock.\n');
-    else process.stdout.write(`Prepared host runtime: ${await packageHost({ output: values.output, browserCache: values['browser-cache'] })}\n`);
+    if (values.help) process.stdout.write('Usage: node scripts/package-host.mjs --output <new-or-empty-directory> [--browser-cache <official-playwright-cache>] [--computer-use-provider <installed-package-directory> --computer-use-helper <absolute-native-helper>]\n'
+      + 'Build the selected runtime packages first. Uses pinned Bun and the existing frozen production lock. Computer-use inputs are Linux-only and must be supplied together.\n');
+    else process.stdout.write(`Prepared host runtime: ${await packageHost({
+      output: values.output, browserCache: values['browser-cache'],
+      computerUseProvider: values['computer-use-provider'], computerUseHelper: values['computer-use-helper'],
+    })}\n`);
   } catch (error) {
     process.stderr.write(`package-host: ${error.message}\n${error.stderr || ''}`);
     process.exitCode = 1;

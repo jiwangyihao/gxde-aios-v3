@@ -14,9 +14,15 @@ await writeFile(overlay, JSON.stringify([
   { id: 'web-runtime', config: { openBrowser: false, printUrl: false, surfaceContext: false } },
   { id: 'session-controller', config: { nativeOpen: false } },
 ]));
+process.env.gxdeComputerUse = JSON.stringify({ version: 1, enabled: true, helperPath: '/untrusted/helper' });
 const { startHost } = await import('../scripts/start-host.mjs');
 const { ctx, shutdown } = await startHost({ patchFiles: [overlay], args: ['--port', '0'] });
 try {
+  const launch = ctx.root.get('launchEnvironment');
+  assert.deepEqual(launch.gxdeComputerUse, { version: 1, enabled: false }, 'Environment values cannot opt in');
+  assert.ok(Object.isFrozen(launch) && Object.isFrozen(launch.gxdeComputerUse));
+  assert.throws(() => { launch.gxdeComputerUse.enabled = true; }, TypeError);
+  assert.throws(() => { launch.gxdeComputerUse = { version: 1, enabled: true }; }, TypeError);
   assert.equal(ctx.get('profileContext').startedBundles[0], '@deepseek-ai/dsh-base');
   const workspace = ctx.get('gxdeWorkspace'), portal = ctx.get('gxdePortal'), todo = ctx.get('gxdeTodo');
   const { ref } = await workspace.openDirectory(directory);
@@ -44,6 +50,9 @@ try {
   assert.ok(cookie);
   const headers = { cookie };
   const remoteSettings = await verifyUnconfiguredRemote(origin, cookie);
+  assert.equal(ctx.get('computerUse'), undefined, 'A ready Remote Host does not enable Computer Use');
+  assert.equal(ctx.get('tools').definitions().some(tool => tool.name.startsWith('gxde_desktop_')), false,
+    'Remote readiness does not install desktop control tools');
   assert.ok(ctx.get('dshRemote'), 'The canonical native Remote Host is mounted');
   const companion = ctx.get('gxdeRemoteCompanion');
   assert.ok(companion, 'The built companion is part of the distribution');

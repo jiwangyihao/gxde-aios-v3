@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { copyNativeNodeLicense, packageHost } from '../scripts/package-host.mjs';
 import { installedRuntime, requireInstalledHost, requireInstalledPackages, requireInstalledNativeModules, runtimeFile, runtimeManifestName, runtimeModule } from '../scripts/runtime-manifest.mjs';
 import { requireMachO, requireNativeEnvironment, requireNodeIdentity } from '../scripts/native-runtime.mjs';
+import { checkComputerUsePackage } from './computer-use-package-checks.mjs';
 
 // File-only fixtures: valid 64-bit Mach-O headers and bounded load commands, never executable proof.
 function macho(arch, type = 8, little = true, { subtype = arch === 'x64' ? 3 : 0,
@@ -121,6 +122,7 @@ async function nativeFixture(parent, arch, suffix = '') {
 
 const directory = await mkdtemp(join(process.env.HOME, 'runtime-package-guards-'));
 try {
+  await checkComputerUsePackage(directory);
   const output = join(directory, 'existing');
   await mkdir(output);
   const original = Buffer.from('Owned directory contents must not be replaced.\n');

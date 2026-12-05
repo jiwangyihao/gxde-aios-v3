@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { requireDarwinDependencies, requireMachO, requireNativeEnvironment, requireNodeIdentity } from './native-runtime.mjs';
+import { computerUseHelper, computerUsePackage, computerUsePeers, computerUseProviderName, readComputerUsePackage, requireComputerUseHelper } from './computer-use-runtime.mjs';
 
 export const runtimeManifestName = 'gxde-host-runtime.json';
 const distributionRoot = fileURLToPath(new URL('..', import.meta.url));
@@ -111,6 +112,69 @@ export function requireInstalledPackages(runtime) {
       throw new Error('Installed host runtime companion bundle does not reference its required package: ' + name);
     }
   }
+  if (Object.hasOwn(runtime.manifest ?? {}, 'computerUse')) requireInstalledComputerUse(runtime);
+}
+
+/** One opt-in capability, bound to this installation; never resolve a helper through PATH. */
+export function requireInstalledComputerUse(runtime) {
+  if (!Object.hasOwn(runtime?.manifest ?? {}, 'computerUse')) {
+    throw new Error('Installed host runtime has no packaged computer-use capability. Prepare it with --computer-use-provider and --computer-use-helper before enabling --computer-use.');
+  }
+  const { manifest } = runtime, capability = manifest.computerUse;
+  if (process.platform !== 'linux' || manifest.platform !== 'linux' || manifest.arch !== process.arch) {
+    throw new Error('Installed computer-use capability requires native Linux with a matching architecture');
+  }
+  if (!capability || capability.package !== computerUsePackage || capability.provider !== computerUseProviderName
+    || capability.helper !== computerUseHelper || typeof capability.helperSha256 !== 'string'
+    || !/^[a-f0-9]{64}$/.test(capability.helperSha256)) {
+    throw new Error('Installed host runtime has an invalid computer-use capability manifest');
+  }
+  const metadata = runtimeFile(runtime, `node_modules/${computerUsePackage}/package.json`, 'computer-use package metadata');
+  const provider = readComputerUsePackage(dirname(metadata));
+  if (manifest.versions?.[computerUsePackage] !== provider.manifest.version) {
+    throw new Error('Installed computer-use provider version does not match the runtime manifest');
+  }
+  for (const [specifier, name] of [[computerUsePackage, 'index.mjs'],
+    [`${computerUsePackage}/package.json`, 'package.json'], [`${computerUsePackage}/bridge`, 'bridge.mjs'],
+    [`${computerUsePackage}/cordis.patch.yml`, 'cordis.patch.yml']]) {
+    if (runtimeModule(runtime, specifier) !== provider.files.get(name)) {
+      throw new Error(`Installed computer-use package must resolve from its canonical package directory: ${specifier}`);
+    }
+  }
+  const canonical = new Map();
+  for (const [name, version] of Object.entries(computerUsePeers)) {
+    const path = runtimeFile(runtime, `node_modules/${name}/package.json`, `computer-use peer ${name}`);
+    const peer = JSON.parse(readFileSync(path, 'utf8'));
+    if (peer.name !== name || peer.version !== version || manifest.versions?.[name] !== version) {
+      throw new Error(`Installed computer-use requires exact peer ${name}@${version}`);
+    }
+    if (runtimeModule(runtime, `${name}/package.json`) !== path) {
+      throw new Error(`Installed computer-use peer metadata is not canonical: ${name}`);
+    }
+    const specifiers = [name, `${name}/package.json`];
+    if (name === '@deepseek-ai/dsh-computer-use') specifiers.push(`${name}/brand`);
+    for (const specifier of specifiers) {
+      const entry = runtimeModule(runtime, specifier);
+      runtimeFile({ root: dirname(path) }, relative(dirname(path), entry).split(sep).join('/'), `computer-use peer entry ${specifier}`);
+      canonical.set(specifier, entry);
+    }
+  }
+  // The provider, official registry and Host must share the same Cordis/registry identity,
+  // including the brand export. Same-version private copies are still different registries.
+  for (const anchor of [provider.files.get('index.mjs'), canonical.get('@deepseek-ai/dsh-computer-use'),
+    runtimeModule(runtime, '@deepseek-ai/dsh/profile-boot'), runtimeModule(runtime, '@deepseek-ai/dsh-app-boot')]) {
+    const consumer = { ...runtime, require: createRequire(anchor) };
+    for (const [specifier, entry] of canonical) {
+      if (runtimeModule(consumer, specifier) !== entry) {
+        throw new Error(`Installed computer-use requires one canonical peer installation: ${specifier}`);
+      }
+    }
+  }
+  const helperPath = runtimeFile(runtime, computerUseHelper, 'computer-use helper', true);
+  if (requireComputerUseHelper(helperPath, manifest.arch) !== capability.helperSha256) {
+    throw new Error('Installed computer-use helper SHA-256 digest does not match the runtime manifest; reinstall the complete payload');
+  }
+  return { helperPath, patchPath: provider.files.get('cordis.patch.yml'), providerName: computerUseProviderName };
 }
 
 /** Packaging and startup share the same selected native files, without loading foreign addons. */

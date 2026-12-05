@@ -3,33 +3,53 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { installedRuntime, requireInstalledHost } from './runtime-manifest.mjs';
+import { installedRuntime, requireInstalledHost, requireInstalledComputerUse } from './runtime-manifest.mjs';
 
-/** Start the stock base-backed web profile; explicit native overlays remain last. */
-export async function startHost({ browserUse = false, args = [], patchFiles = [] } = {}) {
+/** Start the stock web profile; user overlays precede the installation-owned helper binding. */
+export async function startHost({ browserUse = false, computerUse = false, args = [], patchFiles = [] } = {}) {
+  if (typeof computerUse !== 'boolean') throw new TypeError('computerUse must be an explicit local boolean selection');
   const runtime = installedRuntime();
   if (runtime) requireInstalledHost(runtime);
-  const [{ loadLayeredEnv, loadOptionalPatches, loadOverlayPatches }, { INSTALL_ANCHOR, homePatchPath, prepareProfile, runProfile }, { localProfile, prepareRemoteCompanionProfile }] = await Promise.all([
+  const computerUseBinding = computerUse ? requireInstalledComputerUse(runtime) : null;
+  const [{ loadLayeredEnv, loadOptionalPatches, loadOverlayPatches }, { INSTALL_ANCHOR, homePatchPath, prepareProfile, runProfile }, { localProfile, prepareRemoteCompanionProfile, prepareComputerUseProfile }] = await Promise.all([
     import('@deepseek-ai/dsh-app-boot'), import('@deepseek-ai/dsh/profile-boot'), import('./local-profile.mjs'),
   ]);
-  const environment = loadLayeredEnv('dsh');
-  const userOverlays = [
-    ...loadOptionalPatches('dsh', homePatchPath()) ?? [],
-    ...patchFiles.flatMap(path => loadOverlayPatches('dsh', path)),
-  ];
-  const { profile, remoteCompanion } = prepareRemoteCompanionProfile(prepareProfile('web'), INSTALL_ANCHOR, userOverlays);
-  const patches = localProfile({ browserUse, remoteCompanion });
+  // Native runProfile publishes this application-owned snapshot before mounting any entry.
+  // Keep the original environment lookup closures; configuration and process.env cannot select this capability.
+  const environment = Object.freeze({
+    ...loadLayeredEnv('dsh'),
+    gxdeComputerUse: Object.freeze(computerUseBinding
+      ? { version: 1, enabled: true, helperPath: computerUseBinding.helperPath,
+        helperSha256: runtime.manifest.computerUse.helperSha256 }
+      : { version: 1, enabled: false }),
+  });
+  const homeOverlays = loadOptionalPatches('dsh', homePatchPath()) ?? [];
+  const userOverlays = patchFiles.flatMap(path => loadOverlayPatches('dsh', path));
+  const prepared = prepareProfile('web');
+  // Diagnose visible unselected entries before Remote provisioning can write the user's profile.
+  // Include/reload admission is enforced by the provider against the root snapshot, not this scan.
+  if (!computerUse) prepareComputerUseProfile(prepared, runtime, { overlays: [...homeOverlays, ...userOverlays] });
+  const remote = prepareRemoteCompanionProfile(prepared, INSTALL_ANCHOR, [...homeOverlays, ...userOverlays]);
+  const patches = localProfile({ browserUse, remoteCompanion: remote.remoteCompanion });
+  // Bind selected entries against the same complete patch order that runProfile will apply.
+  const admitted = computerUse ? prepareComputerUseProfile(remote.profile, runtime, {
+    computerUse, overlays: [...homeOverlays, ...patches, ...userOverlays],
+  }) : { profile: remote.profile, patches: [] };
+  const profile = admitted.profile;
+  const computerUsePatches = admitted.patches;
   const directory = await mkdtemp(join(tmpdir(), 'gxde-aios-host-'));
   try {
     const overlay = join(directory, 'distribution.patch.json');
     await writeFile(overlay, JSON.stringify(patches), { mode: 0o600, flag: 'wx' });
+    const binding = join(directory, 'computer-use.patch.json');
+    if (computerUsePatches.length) await writeFile(binding, JSON.stringify(computerUsePatches), { mode: 0o600, flag: 'wx' });
     // runProfile reads overlays into its native profile context before returning.
     // The stock loader, authentication, readiness and shutdown remain authoritative.
     return await runProfile({
       profile: 'web',
       environment,
       resolvedProfile: { profile, installAnchor: INSTALL_ANCHOR },
-      patchFiles: [overlay, ...patchFiles],
+      patchFiles: [overlay, ...patchFiles, ...(computerUsePatches.length ? [binding] : [])],
       args: ['--no-open', '--host', '127.0.0.1', ...args],
     });
   } finally {
@@ -38,7 +58,7 @@ export async function startHost({ browserUse = false, args = [], patchFiles = []
 }
 
 function launchOptions(argv) {
-  const options = { browserUse: false, args: [], patchFiles: [] };
+  const options = { browserUse: false, computerUse: false, args: [], patchFiles: [] };
   let index = argv[0] === 'web' ? 1 : 0;
   if (index === 0 && argv[0] && !argv[0].startsWith('-')) {
     throw new TypeError('gxde-aios-host supports the official web profile only');
@@ -46,6 +66,7 @@ function launchOptions(argv) {
   for (; index < argv.length; index++) {
     const argument = argv[index];
     if (argument === '--browser-use') options.browserUse = true;
+    else if (argument === '--computer-use') options.computerUse = true;
     else if (argument === '--patch') {
       const path = argv[++index];
       if (!path || path.startsWith('--')) throw new TypeError('--patch needs a file path');
@@ -58,7 +79,7 @@ function launchOptions(argv) {
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   const argv = process.argv.slice(2);
   if (argv.includes('--help') || argv.includes('-h')) {
-    process.stdout.write('Usage: gxde-aios-host [web] [--browser-use] [--patch FILE] [web options]\n'
+    process.stdout.write('Usage: gxde-aios-host [web] [--browser-use] [--computer-use] [--patch FILE] [web options]\n'
       + 'Starts official dsh-base/web with Portal, Todo and the native account balance panel.\n'
       + 'Balance uses DSH credentials. To add a New API balance, supply --patch FILE with an overlay row\n'
       + '  {"id":"gxde-plugin-balance","config":{"gateway":{"origin":"https://gateway.example","credentialRef":"RELAY_API_KEY"}}}.\n'
@@ -66,6 +87,8 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
       + 'Remote companion uses native local pairing/settings; configure its Server URL there to opt in.\n'
       + 'Remote terminals, model tools, host control and Codex/ACP backends are disabled by default.\n'
       + 'Browser use is off by default; --browser-use enables the official isolated Chromium backend.\n'
+      + 'Computer Use is off by default; --computer-use requires the packaged Linux provider and native helper.\n'
+      + 'It does not grant desktop consent, confirm input or enable Computer Use through Remote pairing.\n'
       + 'Remaining options go to DSH web, including --host, --port and --no-open.\n');
   } else {
     try {
