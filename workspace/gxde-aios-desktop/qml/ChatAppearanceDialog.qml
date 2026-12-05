@@ -24,7 +24,37 @@ WorkbenchDialog {
         const button = standardButton(DialogButtonBox.Ok)
         button.objectName = "closeChatAppearance"
         button.text = qsTr("完成")
+        button.Accessible.name = Qt.binding(() => button.text)
         button.forceActiveFocus(Qt.PopupFocusReason)
+    }
+    onActiveFocusItemChanged: Qt.callLater(revealFocusedOption)
+
+    function revealFocusedOption() {
+        const item = activeFocusItem
+        if (!visible || !item || item.parent !== options) return
+        const view = scroll.contentItem
+        const top = item.mapToItem(view.contentItem, 0, 0).y
+        const bottom = top + Math.min(item.height, view.height)
+        const target = Math.min(top, Math.max(view.contentY, bottom - view.height))
+        view.contentY = Math.max(view.originY, Math.min(target, view.originY + view.contentHeight - view.height))
+    }
+
+    component WrappingCheckBox: GX.CheckBox {
+        id: option
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        Accessible.name: text
+        contentItem: GX.Label {
+            leftPadding: option.mirrored ? 0 : option.indicator.width + option.spacing
+            rightPadding: option.mirrored ? option.indicator.width + option.spacing : 0
+            text: option.text
+            font: option.font
+            color: option.enabled ? GX.GxdePalette.text : GX.GxdePalette.textDisabled
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            verticalAlignment: Text.AlignVCenter
+            Accessible.ignored: true
+        }
     }
 
     Core.Settings { id: preferences; category: "ChatAppearance" }
@@ -56,34 +86,72 @@ WorkbenchDialog {
         anchors.fill: parent
         contentWidth: availableWidth
         clip: true
+        leftPadding: mirrored ? bar.implicitWidth : 0
+        rightPadding: mirrored ? 0 : bar.implicitWidth
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+        ScrollBar.vertical: GX.ScrollBar {
+            id: bar
+            parent: scroll
+            x: scroll.mirrored ? 0 : scroll.width - width
+            y: scroll.topPadding
+            height: scroll.availableHeight
+            visible: size < 1
+        }
+        onAvailableHeightChanged: Qt.callLater(dialog.revealFocusedOption)
+        onAvailableWidthChanged: Qt.callLater(dialog.revealFocusedOption)
         ColumnLayout {
+            id: options
             width: scroll.availableWidth
             spacing: Metrics.spaceS
+            Keys.onPressed: event => {
+                if (event.modifiers !== Qt.NoModifier) return
+                if (event.key === Qt.Key_Up || event.key === Qt.Key_Down) {
+                    const radios = schemes.buttons
+                    const index = radios.indexOf(dialog.activeFocusItem)
+                    if (index < 0) return
+                    const offset = event.key === Qt.Key_Down ? 1 : -1
+                    const next = radios[(index + offset + radios.length) % radios.length]
+                    next.forceActiveFocus(Qt.TabFocusReason)
+                    next.click()
+                } else if (event.key === Qt.Key_PageUp || event.key === Qt.Key_PageDown) {
+                    const page = event.key === Qt.Key_PageDown ? bar.size : -bar.size
+                    bar.position = Math.max(0, Math.min(1 - bar.size, bar.position + page))
+                } else if (event.key === Qt.Key_Home || event.key === Qt.Key_End) {
+                    bar.position = event.key === Qt.Key_End ? 1 - bar.size : 0
+                } else {
+                    return
+                }
+                event.accepted = true
+            }
             GX.Label { text: qsTr("应用配色"); font.bold: true }
-            ButtonGroup { id: schemes }
+            ButtonGroup {
+                id: schemes
+                buttons: options.children.filter(child => child instanceof GX.RadioButton)
+            }
             GX.RadioButton {
                 objectName: "chatAppearanceSystem"; text: qsTr("跟随系统"); Accessible.name: text
-                ButtonGroup.group: schemes; checked: dialog.scheme === "system"
+                checked: dialog.scheme === "system"
                 onClicked: dialog.choose("system")
             }
             GX.RadioButton {
                 objectName: "chatAppearanceLight"; text: qsTr("浅色"); Accessible.name: text
-                ButtonGroup.group: schemes; checked: dialog.scheme === "light"
+                checked: dialog.scheme === "light"
                 onClicked: dialog.choose("light")
             }
             GX.RadioButton {
                 objectName: "chatAppearanceDark"; text: qsTr("深色"); Accessible.name: text
-                ButtonGroup.group: schemes; checked: dialog.scheme === "dark"
+                checked: dialog.scheme === "dark"
                 onClicked: dialog.choose("dark")
             }
             GX.Label {
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
                 text: qsTr("配色仅影响本应用，不更改系统设置。")
                 textFormat: Text.PlainText; wrapMode: Text.Wrap
             }
             GX.MenuSeparator { Layout.fillWidth: true }
-            GX.CheckBox {
-                text: qsTr("减少会话切换动画"); Accessible.name: text
+            WrappingCheckBox {
+                objectName: "chatReduceMotion"; text: qsTr("减少会话切换动画")
                 checked: dialog.reduceMotion
                 onToggled: {
                     dialog.reduceMotion = checked
@@ -91,13 +159,23 @@ WorkbenchDialog {
                     preferences.sync()
                 }
             }
-            GX.CheckBox {
-                objectName: "chatBackdropPreference"; text: qsTr("使用系统背景材质"); Accessible.name: text
+            WrappingCheckBox {
+                objectName: "chatBackdropPreference"; text: qsTr("使用系统背景材质")
+                Accessible.description: backdropStatus.text
                 checked: dialog.materialWanted
                 onClicked: dialog.chooseMaterial(checked)
             }
             GX.Label {
+                id: backdropStatus
                 objectName: "chatBackdropStatus"; Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                activeFocusOnTab: text.length > 0 && bar.size < 1
+                background: Rectangle {
+                    visible: backdropStatus.activeFocus
+                    color: "transparent"
+                    border.color: GX.GxdePalette.highlight
+                    radius: Metrics.radiusS
+                }
                 text: dialog.platform.chatBackdropStatus; textFormat: Text.PlainText; wrapMode: Text.Wrap
             }
         }

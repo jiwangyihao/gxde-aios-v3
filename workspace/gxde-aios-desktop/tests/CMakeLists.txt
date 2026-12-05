@@ -225,6 +225,17 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         set_tests_properties(portalgrid_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 90)
     endif()
 
+    add_executable(tst_chatappearance_navigation tst_chatappearance_navigation.cpp)
+    target_link_libraries(tst_chatappearance_navigation PRIVATE gxde_app Qt6::Test)
+    foreach(locale IN ITEMS zh_CN en_US)
+        foreach(layout IN ITEMS narrow normal)
+            set(case_name "chatappearance_navigation_${locale}_${layout}")
+            add_test(NAME ${case_name} COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/chatappearance_navigation.sh"
+                $<TARGET_FILE:tst_chatappearance_navigation> ${locale} ${layout} "${CMAKE_BINARY_DIR}/artifacts/${case_name}")
+            set_tests_properties(${case_name} PROPERTIES LABELS "integration;private-x11" TIMEOUT 60)
+        endforeach()
+    endforeach()
+
     # Measure the real Main through the existing isolated W5 display and unchanged ROIs.
     set(appearance_fixture_dir "${GXDE_PLATFORM_SOURCE_DIR}/tests/f054")
     if(EXISTS "${appearance_fixture_dir}/surface_evidence.cpp" AND EXISTS "${appearance_fixture_dir}/private-display.sh")
