@@ -505,6 +505,25 @@ private slots:
         QCOMPARE(chips(),initial);
     }
 
+    void todoRowDescriptionPreservesLiteralId() {
+        auto host = createShellHost();
+        AppEnvironment app(*host);
+        QVERIFY(app.load());
+        app.activate("todo");
+        auto *todo = app.qml.rootObjects().constFirst()->findChild<QQuickWindow *>("todoWindow");
+        QVERIFY(todo);
+        QTRY_VERIFY(todo->isExposed());
+        auto *list = todo->findChild<QQuickItem *>("todoList");
+        QVERIFY(list);
+        const QVariantMap item{{"id", "task%2"}, {"revision", 1}, {"text", "Example"}, {"done", false}};
+        QVERIFY(list->setProperty("model", QVariantList{item}));
+        QQuickItem *row = nullptr;
+        QTRY_VERIFY((row = list->property("currentItem").value<QQuickItem *>()));
+        auto *accessible = QAccessible::queryAccessibleInterface(row);
+        QVERIFY(accessible);
+        QCOMPARE(accessible->text(QAccessible::Description), QStringLiteral("ID=task%2; revision=1"));
+    }
+
     void actualWindowsAndDraftTransfer() {
         QStringList warnings;
         auto host = createShellHost(); AppEnvironment app(*host);

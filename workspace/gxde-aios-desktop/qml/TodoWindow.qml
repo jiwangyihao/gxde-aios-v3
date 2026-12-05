@@ -46,7 +46,7 @@ GX.ApplicationWindow {
     }
 
     objectName: "todoWindow"
-    title: "待办 · GXDE AIOS"
+    title: qsTr("待办 · GXDE AIOS")
     minimumWidth: Math.min(320, Screen.desktopAvailableWidth || 320)
     maximumWidth: minimumWidth
     width: minimumWidth
@@ -289,9 +289,9 @@ GX.ApplicationWindow {
                 Layout.minimumWidth: 0
                 objectName: "todoNewText"
                 Layout.fillWidth: true
-                placeholderText: "添加一件想做的事…"
+                placeholderText: qsTr("添加一件想做的事…")
                 selectByMouse: true
-                Accessible.name: "新的待办内容"
+                Accessible.name: qsTr("新的待办内容")
                 onAccepted: todoWindow.submitText(newTodo, null, null)
             }
             GX.Button {
@@ -303,7 +303,7 @@ GX.ApplicationWindow {
                 hoverEnabled: true
                 focusPolicy: Qt.StrongFocus
                 objectName: "todoAdd"
-                text: "添加"
+                text: qsTr("添加")
                 leftPadding: Metrics.spaceM
                 rightPadding: Metrics.spaceM
                 enabled: todoWindow.canAdd(newTodo)
@@ -354,8 +354,8 @@ GX.ApplicationWindow {
                 objectName: "todoSearch"
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                placeholderText: "查找待办"
-                Accessible.name: "筛选待办文本"
+                placeholderText: qsTr("查找待办")
+                Accessible.name: qsTr("筛选待办文本")
                 selectByMouse: true
             }
             GX.ComboBox {
@@ -367,8 +367,8 @@ GX.ApplicationWindow {
                                          implicitIndicatorHeight + topPadding + bottomPadding)
                 hoverEnabled: true
                 focusPolicy: Qt.StrongFocus
-                model: ["全部", "未完成", "已完成"]
-                Accessible.name: "按完成状态筛选"
+                model: [qsTr("全部"), qsTr("未完成"), qsTr("已完成")]
+                Accessible.name: qsTr("按完成状态筛选")
             }
             ActionIconButton {
                 objectName: "todoClearFilters"
@@ -409,8 +409,9 @@ GX.ApplicationWindow {
                 }
                 HoverHandler { id: rowHover; blocking: false }
                 Accessible.role: Accessible.ListItem
-                Accessible.name: "共享待办：" + modelData.text + (modelData.done ? "，已完成" : "，未完成")
-                Accessible.description: "ID=" + modelData.id + "; revision=" + modelData.revision
+                Accessible.name: (modelData.done ? qsTr("共享待办：%1，已完成") : qsTr("共享待办：%1，未完成")).arg(modelData.text)
+                Accessible.description: qsTr("ID=%1; revision=%2").replace(
+                    /%[12](?!\d)/g, token => token === "%1" ? modelData.id : String(modelData.revision))
                 contentItem: RowLayout {
                     spacing: Metrics.spaceS
                     GX.CheckBox {
@@ -424,8 +425,8 @@ GX.ApplicationWindow {
                         Layout.minimumWidth: implicitWidth
                         checked: todoRow.modelData.done
                         enabled: todoWindow.writable
-                        Accessible.name: "切换完成状态：" + todoRow.modelData.id
-                        Accessible.description: (todoRow.modelData.done ? qsTr("标为未完成：") : qsTr("完成：")) + todoRow.modelData.text
+                        Accessible.name: qsTr("切换完成状态：%1").arg(todoRow.modelData.id)
+                        Accessible.description: (todoRow.modelData.done ? qsTr("标为未完成：%1") : qsTr("完成：%1")).arg(todoRow.modelData.text)
                         property var pressedRow: null
                         onPressed: pressedRow = todoWindow.captureRow(todoRow.modelData)
                         nextCheckState: () => checkState  // Only the returned host snapshot changes the tick.
@@ -451,7 +452,7 @@ GX.ApplicationWindow {
                         glyph: "more"
                         text: qsTr("更多")
                         focusPolicy: Qt.StrongFocus
-                        Accessible.name: "管理待办：" + todoRow.modelData.text
+                        Accessible.name: qsTr("管理待办：%1").arg(todoRow.modelData.text)
                         onClicked: {
                             rowMenu.captured = todoWindow.captureRow(todoRow.modelData)
                             rowMenu.popup(this)
@@ -495,7 +496,7 @@ GX.ApplicationWindow {
                 text: service.busy ? qsTr("正在保存…") : !service.ready || service.error ? qsTr("待办需要核对")
                     : todoWindow.confirmedNotice || qsTr("待办已同步。")
                 elide: Text.ElideRight
-                Accessible.name: service.hostId ? qsTr("共享所有者：") + service.hostId : qsTr("等待待办主机")
+                Accessible.name: service.hostId ? qsTr("共享所有者：%1").arg(service.hostId) : qsTr("等待待办主机")
                 Accessible.description: text
                 color: GX.GxdePalette.dialogMessage
                 font.pixelSize: Metrics.captionSize
@@ -688,7 +689,7 @@ GX.ApplicationWindow {
 
     GX.Dialog {
         id: editDialog
-        title: "编辑待办"
+        title: qsTr("编辑待办")
         font.pixelSize: Metrics.bodySize
         focus: true
         movable: false
@@ -803,7 +804,7 @@ GX.ApplicationWindow {
                     rightPadding: Metrics.spaceL
                     hoverEnabled: true
                     readOnly: todoWindow.pending?.field === this
-                    Accessible.name: "编辑待办内容"
+                    Accessible.name: qsTr("编辑待办内容")
                     Shortcut { sequence: "Ctrl+Return"; enabled: editDialog.opened; onActivated: todoWindow.submitText(editText, editDialog, todoWindow.editRef) }
                 }
             }
@@ -833,7 +834,7 @@ GX.ApplicationWindow {
                 rightPadding: Metrics.spaceL
                 hoverEnabled: true
                 focusPolicy: Qt.StrongFocus
-                text: "保存"
+                text: qsTr("保存")
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
                 enabled: editDialog.canSave
                 onClicked: todoWindow.submitText(editText, editDialog, todoWindow.editRef)
@@ -846,7 +847,7 @@ GX.ApplicationWindow {
                 rightPadding: Metrics.spaceL
                 hoverEnabled: true
                 focusPolicy: Qt.StrongFocus
-                text: "取消"
+                text: qsTr("取消")
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
                 enabled: !todoWindow.pending
                 onClicked: editDialog.close()
