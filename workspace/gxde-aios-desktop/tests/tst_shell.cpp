@@ -522,8 +522,25 @@ private slots:
         QCOMPARE(body->property("textFormat").toInt(), int(Qt::PlainText));
         QVERIFY(body->property("readOnly").toBool());
         QVERIFY(!previewItem("originalPreviewImage"));
+        QTest::keyClick(dialog, Qt::Key_X);
+        QCOMPARE(body->property("text").toString(), text);
+        auto *viewport = body->parentItem();
+        while (viewport && !viewport->property("contentY").isValid()) viewport = viewport->parentItem();
+        QVERIFY(viewport);
+        QTRY_VERIFY(viewport->property("contentHeight").toReal() > viewport->height());
+        const auto caretInView = [&] {
+            return viewport->boundingRect().contains(body->mapRectToItem(
+                viewport, body->property("cursorRectangle").toRectF()).center());
+        };
+        QTRY_VERIFY(caretInView());
+        const auto initialY = viewport->property("contentY").toReal();
         QTest::keyClick(dialog, Qt::Key_End, Qt::ControlModifier);
         QTRY_COMPARE(body->property("cursorPosition").toInt(), text.size());
+        QTRY_VERIFY(viewport->property("contentY").toReal() > initialY);
+        QTRY_VERIFY(caretInView());
+        QTest::keyClick(dialog, Qt::Key_Home, Qt::ControlModifier);
+        QTRY_COMPARE(body->property("cursorPosition").toInt(), 0);
+        QTRY_COMPARE(viewport->property("contentY").toReal(), initialY);
         closeTo(second);
 
         open(0, Qt::Key_Space);
