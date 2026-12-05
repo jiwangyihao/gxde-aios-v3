@@ -1,22 +1,22 @@
 # GXDE AIOS
 
-**状态：桌面产品持续收口，原机整体验收与正式发行未完成；144 个有效条目中，78 项尚待收口。**
+**状态：桌面产品持续收口，原机整体验收与正式发行未完成；144 个有效条目中，77 项尚待收口。**
 
-统计更新（北京时间）**2026-12-05 23:49:05（UTC+08:00）** · 本页统计的代码 **`dc63c21`** · 实时公开主线 [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
+统计更新（北京时间）**2026-12-06 00:04:27（UTC+08:00）** · 本页统计的代码 **`d3908af`** · 实时公开主线 [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
 
 **桌面做产品，DSH 做内核，不复刻 Gemini CLI。** [运行与安装](#官方-dsh-发行入口) · [源码导航](#文件导航) · [逐项台账](workspace/contracts/COVERAGE_MATRIX.json) · [公开实拍/缺陷](docs/real-device-qa/PROGRESS.md)。静态代码号绑定本页统计，实时徽章跟随公开 `main`（可能缓存一分钟）。
 
 > **新主线｜GXTK7 跨平台完整移植 & UI 人话重构：Linux 正式聊天窗已换用上游 GXMainWindow，私有 X11 已验窗口操作。**
 > 固定上游：[GXTK7 `c69c9a0`](https://github.com/GXDE-OS/GXTK7/tree/c69c9a0e4ac39a3521f990e241ef0cd4adf71623) 和 [Bernese `dd60c11`](https://github.com/GXDE-OS/gxde-bernese/tree/dd60c1188281a88333e26158e75cb26ce12d376a)。聊天内容、设置与对话窗、无框 Portal/Todo 继续迁移。Windows 11 x64 已在原机显示三个窗口；macOS 仍待原生起窗。
 
-**20B 已合入：** [形象包搬移修复](https://github.com/jiwangyihao/gxde-aios-v3/commit/d5bd229c9d0a6aef8541ab7337bd3835027d6cda)通过三种发行目录布局验证；[F034 传送门整理](https://github.com/jiwangyihao/gxde-aios-v3/commit/0917718405cd3e334ac4b64ece8dfec28d505694)已在 Linux/X11 整项通过：拖排和批删后，另一端新增的同名条目在冷重开后仍保留。[Windows 三窗](docs/real-device-qa/PROGRESS.md#windows-11-x64三个原生窗口)已能显示并响应；真实收发和保存读回单独验收。
+**20B 已合入：** [形象包搬移修复](https://github.com/jiwangyihao/gxde-aios-v3/commit/d5bd229c9d0a6aef8541ab7337bd3835027d6cda)通过三种发行目录布局验证；[F034 传送门整理](https://github.com/jiwangyihao/gxde-aios-v3/commit/0917718405cd3e334ac4b64ece8dfec28d505694)已在 Linux/X11 整项通过：拖排和批删后，另一端新增的同名条目在冷重开后仍保留。[F125 待办拖排](https://github.com/jiwangyihao/gxde-aios-v3/commit/c3edc36cc2ec4d0daf3027dd56e28bdaf7e00106)在 Linux/X11 双端通过：先提交者生效，陈旧拖动被拒绝；冷重开顺序不变。[Windows 三窗](docs/real-device-qa/PROGRESS.md#windows-11-x64三个原生窗口)已能显示并响应；真实收发和保存读回单独验收。
 
 ## 总体进度
 | 最终归属 | 条目总数 | 代码已合入 | 隔离整行通过 | 真机整行通过 | 剩余待收口 |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 官方 DSH 直接承载 | 36 | 18 | 12 | 0 | **24** |
 | DSH + 桌面接入 | 65 | 44 | 27 | 0 | **38** |
-| GXDE 桌面产品 | 43 | 37 | 27 | 0 | **16** |
+| GXDE 桌面产品 | 43 | 37 | 28 | 0 | **15** |
 | 已取消（F111） | 1 | 0 | 0 | 0 | **0** |
 
 “合入”只计有实际实现绑定且进入上述代码祖先链的条目；隔离/真机按各自整行签收，三列可重叠、不可相加。剩余直接取台账的未关闭项，不用历史通过数相减；取消项不算待办。局部截图、编译或一次修复通过不升格为整行完成。
@@ -50,7 +50,8 @@
 | N08 · 可插拔静态形象、逐作品署名、关闭和缺包 | 部分实现：星小火随独立数据包安装，首次显示带逐图署名，关闭后重启仍隐藏。运行中换色同步切换图片与署名。同版本覆盖恢复缺失署名，卸载保留其他形象包与用户设置。 立绘已放大，主窗只留两行署名，完整出处和许可可在详情中复制。 移动发行目录后，选装包的两张图和许可仍能读到。 | 在正式系统安装及目标平台复验形象显示和设置。 |
 N03 公开源码核对点：[真实模型接收端的字节/来源断言](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/tests/attachments/verify.py#L78-L113)、[仅本机预览提示](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/AttachmentPreviewDialog.qml#L58-L64)、[明确发送边界](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/ChatComposer.qml#L193-L197)。源码可审计，不公开私有原始收件或截图。
 ## 最近合入（日期为提交的北京时间）
-- **2026-12-05 · 其他主线：** [M9 INFRA: Integrate worker/W6/20B-windows-host-public-ref · `dc63c21`](https://github.com/jiwangyihao/gxde-aios-v3/commit/dc63c21ead011b1ab6af733fee412655a9ebe28b)；[M9 INFRA: Integrate worker/M9/20B-chat-export-English-progress · `05e59de`](https://github.com/jiwangyihao/gxde-aios-v3/commit/05e59def69fd0f1b796a37ac86a5e553000ba015)；[M9 INFRA: Integrate worker/W3/F034-removal-reconfirm-en · `7eb29bb`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7eb29bbbc33b8027814a66cca940d69f28363010)；[M9 INFRA: Integrate worker/M9/20B-windows-chat-export · `ce761de`](https://github.com/jiwangyihao/gxde-aios-v3/commit/ce761de69f4cb8d7f462697df9928a64f15e0c0b)；[M9 INFRA: Integrate worker/M9/20B-F034-accepted-progress · `7ee694b`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7ee694b3447a111863e23661656a0d9ef98ded67)；[M9 INFRA: Integrate worker/M9/20B-F034-concurrency-reviewed · `da7e7fc`](https://github.com/jiwangyihao/gxde-aios-v3/commit/da7e7fc89a29ad644234ffb8fd95bd94795b1716)；[M9 INFRA: Integrate worker/M9/20B-portal-mascot-progress · `d22aab5`](https://github.com/jiwangyihao/gxde-aios-v3/commit/d22aab5d64e7ead21b40a3dcda2457bf1c5ce6f4)；[M9 INFRA: Integrate worker/M9/20B-F034-reviewed · `8a4520f`](https://github.com/jiwangyihao/gxde-aios-v3/commit/8a4520f1d780d10287a50579842a66d384016a12)。
+- **2026-12-06 · 其他主线：** [M9 INFRA: Integrate worker/M9/20B-F125-reviewed · `d3908af`](https://github.com/jiwangyihao/gxde-aios-v3/commit/d3908af284fcd3836be83f260e113318644da010)。
+- **2026-12-05 · 其他主线：** [M9 INFRA: Integrate worker/M9/20B-reviewed-host-progress · `8b4e426`](https://github.com/jiwangyihao/gxde-aios-v3/commit/8b4e42681365d21bd4a3003b46f92f224e719794)；[M9 INFRA: Integrate worker/W6/20B-windows-host-public-ref · `dc63c21`](https://github.com/jiwangyihao/gxde-aios-v3/commit/dc63c21ead011b1ab6af733fee412655a9ebe28b)；[M9 INFRA: Integrate worker/M9/20B-chat-export-English-progress · `05e59de`](https://github.com/jiwangyihao/gxde-aios-v3/commit/05e59def69fd0f1b796a37ac86a5e553000ba015)；[M9 INFRA: Integrate worker/W3/F034-removal-reconfirm-en · `7eb29bb`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7eb29bbbc33b8027814a66cca940d69f28363010)；[M9 INFRA: Integrate worker/M9/20B-windows-chat-export · `ce761de`](https://github.com/jiwangyihao/gxde-aios-v3/commit/ce761de69f4cb8d7f462697df9928a64f15e0c0b)；[M9 INFRA: Integrate worker/M9/20B-F034-accepted-progress · `7ee694b`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7ee694b3447a111863e23661656a0d9ef98ded67)；[M9 INFRA: Integrate worker/M9/20B-F034-concurrency-reviewed · `da7e7fc`](https://github.com/jiwangyihao/gxde-aios-v3/commit/da7e7fc89a29ad644234ffb8fd95bd94795b1716)。
 
 ## 发布前 TODO
 - 继续完成 GXTK7 三端控件、窗体和文案验收。
