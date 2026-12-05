@@ -242,9 +242,12 @@ Native.GXMainWindow {
             onTodoRequested: root.activate("todo")
         }
         Native.Pane {
-            visible: !!root.appExtensions.mascotSource && root.width >= 1080
-            Layout.preferredWidth: 202; Layout.alignment: Qt.AlignBottom
-            MascotHost { host: root.appExtensions; width: parent.width }
+            // Reserve space beside the conversation, never over its text or composer.
+            visible: !!root.appExtensions.mascotSource && root.width >= 740 && root.height >= 400
+            Layout.fillHeight: true
+            Layout.preferredWidth: Math.min(304, Math.max(Math.floor(root.width / 4),
+                                                          mascotHost.implicitWidth + leftPadding + rightPadding))
+            contentItem: MascotHost { id: mascotHost; host: root.appExtensions }
         }
     }
     AboutDialog {
