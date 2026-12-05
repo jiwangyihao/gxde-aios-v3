@@ -75,6 +75,9 @@ ColumnLayout {
                 id: modelOption
                 text: root.modelName(modelData)
                 Accessible.name: qsTr("选用模型：%1").arg(text)
+                Accessible.role: Accessible.ListItem
+                Accessible.selectable: enabled
+                Accessible.selected: index === modelSelector.currentIndex
                 width: modelSelector.width
                 highlighted: modelSelector.highlightedIndex === index
                 contentItem: GX.Label {
@@ -125,6 +128,9 @@ ColumnLayout {
                 width: permissionSelector.width
                 text: root.permissionName(modelData)
                 Accessible.name: text
+                Accessible.role: Accessible.ListItem
+                Accessible.selectable: enabled
+                Accessible.selected: index === permissionSelector.currentIndex
                 highlighted: permissionSelector.highlightedIndex === index
                 contentItem: GX.Label {
                     text: permissionOption.text

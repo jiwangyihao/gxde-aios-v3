@@ -69,6 +69,9 @@ WorkbenchDialog {
                 highlighted: chooser.destination === session
                 Accessible.name: qsTr("选择草稿目标：%1").arg(title || sessionId)
                 Accessible.description: cwd + " · " + sessionId
+                Accessible.role: Accessible.ListItem
+                Accessible.selectable: enabled
+                Accessible.selected: chooser.destination === session
                 contentItem: ColumnLayout {
                     GX.Label { Layout.fillWidth: true; text: row.title || qsTr("未命名会话"); textFormat: Text.PlainText; elide: Text.ElideRight; font.bold: row.highlighted }
                     GX.Label { Layout.fillWidth: true; text: row.cwd + " · " + row.sessionId; textFormat: Text.PlainText; elide: Text.ElideMiddle; opacity: 0.75 }
