@@ -58,7 +58,7 @@ GX.ApplicationWindow {
     signal manualSizeChosen(size logicalSize)
 
     objectName: "portalWindow"
-    title: "传送门 · GXDE AIOS"
+    title: qsTr("传送门 · GXDE AIOS")
     font.pixelSize: Metrics.bodySize
     width: Math.max(minimumWidth, preferredManualSize.width > 0 ? preferredManualSize.width : compactWidth)
     height: Math.max(minimumHeight, preferredManualSize.height > 0 ? preferredManualSize.height : naturalHeight)
@@ -66,7 +66,8 @@ GX.ApplicationWindow {
     minimumHeight: 216
     visible: false
     color: "transparent"
-    flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
+    readonly property int manualWindowFlags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
+    flags: manualWindowFlags
 
     PortalPlacement {
         id: placement
@@ -95,8 +96,7 @@ GX.ApplicationWindow {
             const restore = !visible || automaticOpening
             // Native overlays retain no-focus configuration until released, not merely hidden.
             platform.releasePortal()
-            flags = Qt.Tool | Qt.WindowTitleHint | Qt.WindowSystemMenuHint
-                | Qt.WindowCloseButtonHint | Qt.WindowMinMaxButtonsHint | Qt.WindowStaysOnTopHint
+            flags = manualWindowFlags
             if (restore) {
                 width = Math.max(minimumWidth, preferredManualSize.width > 0 ? preferredManualSize.width : compactWidth)
                 height = Math.max(minimumHeight, preferredManualSize.height > 0 ? preferredManualSize.height : naturalHeight)
@@ -335,13 +335,27 @@ GX.ApplicationWindow {
             Layout.minimumHeight: implicitHeight
             Layout.fillWidth: true
             spacing: Metrics.spaceXS
-            GX.Label { text: qsTr("暂存区"); font.weight: Font.DemiBold; font.pixelSize: Metrics.titleSize }
-            GX.Label {
-                objectName: "deskRetentionCount"
-                text: qsTr("%1 / %2").arg(portal.store.items.length).arg(portal.store.maximumItems)
-                color: GX.GxdePalette.dialogMessage; font.pixelSize: Metrics.smallSize
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: header.spacing
+                GX.Label { text: qsTr("暂存区"); font.weight: Font.DemiBold; font.pixelSize: Metrics.titleSize }
+                GX.Label {
+                    objectName: "deskRetentionCount"
+                    text: qsTr("%1 / %2").arg(portal.store.items.length).arg(portal.store.maximumItems)
+                    color: GX.GxdePalette.dialogMessage; font.pixelSize: Metrics.smallSize
+                }
+                Item { Layout.fillWidth: true }
+                DragHandler {
+                    enabled: !portal.automaticOpening
+                    target: null
+                    onActiveChanged: if (active) portal.startSystemMove()
+                }
+                TapHandler {
+                    enabled: !portal.automaticOpening
+                    onDoubleTapped: portal.visibility === Window.Maximized ? portal.showNormal() : portal.showMaximized()
+                }
             }
-            Item { Layout.fillWidth: true }
             ActionIconButton {
                 id: organizeButton
                 objectName: "deskRetentionOrganize"
@@ -701,6 +715,30 @@ GX.ApplicationWindow {
                 }
             }
         }
+    }
+
+    // Only the outer margin receives resize presses; controls and drop targets keep their input.
+    MouseArea {
+        id: resizeBorder
+        anchors.fill: parent
+        enabled: !portal.automaticOpening && portal.visibility === Window.Windowed
+        hoverEnabled: true
+        function edgesAt(x, y) {
+            if (x < 0 || y < 0 || x >= width || y >= height) return 0
+            const grip = Metrics.spaceXS
+            return (x < grip ? Qt.LeftEdge : x >= width - grip ? Qt.RightEdge : 0)
+                 | (y < grip ? Qt.TopEdge : y >= height - grip ? Qt.BottomEdge : 0)
+        }
+        containmentMask: QtObject {
+            function contains(point: point): bool { return resizeBorder.edgesAt(point.x, point.y) !== 0 }
+        }
+        cursorShape: {
+            const edges = edgesAt(mouseX, mouseY)
+            if (edges === (Qt.TopEdge | Qt.LeftEdge) || edges === (Qt.BottomEdge | Qt.RightEdge)) return Qt.SizeFDiagCursor
+            if (edges === (Qt.TopEdge | Qt.RightEdge) || edges === (Qt.BottomEdge | Qt.LeftEdge)) return Qt.SizeBDiagCursor
+            return edges & (Qt.LeftEdge | Qt.RightEdge) ? Qt.SizeHorCursor : Qt.SizeVerCursor
+        }
+        onPressed: mouse => { mouse.accepted = portal.startSystemResize(edgesAt(mouse.x, mouse.y)) }
     }
 
     GX.Menu {

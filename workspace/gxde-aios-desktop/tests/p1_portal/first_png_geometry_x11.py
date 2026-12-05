@@ -15,7 +15,7 @@ import time
 
 HERE = Path(__file__).resolve().parent
 # Insets in native pixels on a 2560 x 1600 screen. No action places or resizes the mapped Portal.
-# The last work area is shorter than the ordinary minimum client height (216 * 1.75), even before decoration.
+# The last work area is shorter than the ordinary minimum client height (216 * 1.75).
 SCENES = {'roomy': (37, 24, 50, '100'), 'edge': (37, 24, 50, '-0'),
           'limited': (37, 300, 674, '-0'), 'short': (71, 575, 650, '-0')}
 
@@ -93,7 +93,8 @@ def exercise(scene, geom, report, stack):
     initial = host.observe('empty')['snapshot']
     require(initial['revision'] == 0 and initial['items'] == [] and ui.rows() == [], 'Not an empty Portal')
     area = work_area(scene)
-    require(before['workarea'] == area and before['frameExtents'][2] > 0, 'Wrong native work area or missing decorations')
+    require(before['workarea'] == area and before['frameExtents'] == [0, 0, 0, 0],
+            'Wrong native work area or manual Portal is not frameless')
     gap = area[1]+area[3]-before['frame'][1]-before['frame'][3]
     require(gap > 300 if scene == 'roomy' else 0 <= gap < 90, 'WM did not supply the requested natural placement')
     sample = make_samples(w.PROFILE / 'samples')['image']
@@ -117,7 +118,7 @@ def exercise(scene, geom, report, stack):
                 and after['client'][3] > before['client'][3], 'Roomy natural growth unnecessarily moved the window')
     elif scene == 'edge':
         require(after['client'][3] > before['client'][3] and after['frame'][1] < before['frame'][1],
-                'Edge growth did not move the decorated frame upwards')
+                'Edge growth did not move the frameless client upwards')
     else:
         require(0 <= viewport_bound-after['client'][3] <= 4, 'Content did not use the bounded viewport')
         if scene == 'short':

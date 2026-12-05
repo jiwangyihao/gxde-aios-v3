@@ -2,7 +2,7 @@
 """F053: shipping manual Portal geometry on an owned X11 desktop.
 
 python3 -B tests/d1/portal_geometry_x11.py --app <exe> --artifacts <directory>
-Uses real title-bar/edge gestures and the genuine hide control, never writes app
+Uses real client-header/corner gestures and the genuine hide control, never writes app
 preferences or calls product hooks. Cross-PID QT_SCALE_FACTOR=1 -> 1.25 is an
 explicit Qt scaling stimulus, NOT evidence of live output-DPI propagation.
 The existing Wayland trace remains the evidence for that unsupported boundary.
@@ -65,8 +65,9 @@ class Geometry:
             return None
         require(not window['overrideRedirect'], 'Manual Portal is not an ordinary managed window')
         margins = self.native.property(window['xid'], '_NET_FRAME_EXTENTS')
-        if not margins or len(margins) != 4 or margins[2] <= 0:
+        if not margins or len(margins) != 4:
             return None
+        require(margins == [0, 0, 0, 0], 'Manual Portal still has native WM decorations')
         desktop = (self.native.property(self.native.root, '_NET_CURRENT_DESKTOP') or [0])[0]
         areas = self.native.property(self.native.root, '_NET_WORKAREA') or []
         work = areas[desktop * 4:desktop * 4 + 4]
@@ -83,7 +84,7 @@ class Geometry:
         row = self.until(ready, 'Native geometry did not restore at ' + name)
         x, y, width, height = row['framePx']; wx, wy, ww, wh = row['workPx']
         require(wx <= x and wy <= y and x + width <= wx + ww and y + height <= wy + wh,
-                'The visible decorated frame escaped the available work area at ' + name)
+                'The visible frameless client escaped the available work area at ' + name)
         from PIL import ImageGrab
         path = self.args.artifacts / (name + '.png')
         with ImageGrab.grab(bbox=(x, y, x + width, y + height), xdisplay=os.environ['DISPLAY']) as image:
@@ -100,7 +101,7 @@ class Geometry:
         executable = Path('/proc') / str(self.app.pid) / 'exe'
         self.until(lambda: executable.exists(), 'Shipping process did not start')
         require(executable.resolve() == self.args.app, 'Launched process is not the requested shipping binary')
-        self.until(lambda: self.geometry(), 'Manual Portal did not map with native decorations')
+        self.until(lambda: self.geometry(), 'Managed manual Portal did not map with measured zero frame extents')
 
     def reopen(self):
         child = sp.run([self.args.app, '--portal'], stdout=self.log, stderr=self.log, timeout=6)
@@ -144,18 +145,19 @@ class Geometry:
         # Let the initial native configure settle before the user's first gesture.
         self.until(lambda: 'manualPlacement' in self.preferences(), 'Initial accepted local placement was not stored')
         initial = self.snapshot('initial')
-        x, y, width, _ = initial['clientPx']; top = initial['marginsPx'][2]
+        x, y, width, _ = initial['clientPx']
         fx, fy, _, _ = initial['framePx']; wx, wy, _, _ = initial['workPx']
-        self.drag((x + width // 3, y - max(1, top // 2)), (wx + 480 - fx, wy + 150 - fy))
+        self.drag((x + width // 2, y + round(22 * self.scale)), (wx + 480 - fx, wy + 150 - fy))
         moved = self.until(lambda: (row := self.geometry())
                            and not near(row['clientPx'][:2], initial['clientPx'][:2], 20) and row,
-                           'A real title-bar drag did not displace Portal')
+                           'A real client-header drag did not displace Portal')
         require(near(moved['clientPx'][2:], initial['clientPx'][2:]), 'Moving unexpectedly resized Portal')
-        fx, fy, fw, fh = moved['framePx']
-        self.drag((fx + fw - 1, fy + fh - 1), (66, 32))
+        x, y, width, height = moved['clientPx']
+        inset = round(3 * self.scale)
+        self.drag((x + width - inset, y + height - inset), (66, 32))
         self.until(lambda: (row := self.geometry()) and row['clientPx'][2] > moved['clientPx'][2] + 30
                    and row['clientPx'][3] > moved['clientPx'][3] + 15,
-                   'A real frame-edge drag did not resize Portal')
+                   'A real inset client-corner drag did not resize Portal')
         chosen = self.snapshot('user-displaced-resized')
         self.hide()  # No save-debounce wait after the last user geometry change.
         self.until(lambda: len(self.preferences()) == 2, 'Manual geometry preferences were not durably written')
@@ -165,20 +167,20 @@ class Geometry:
         self.snapshot('same-pid-reopen', chosen['clientPx'])
 
         # A maximized frame must not replace the user's normal placement/size.
-        row = self.geometry(); x, y, width, _ = row['clientPx']; top = row['marginsPx'][2]
-        _run('xdotool', 'mousemove', x + width // 3, y - max(1, top // 2),
+        row = self.geometry(); x, y, width, _ = row['clientPx']
+        _run('xdotool', 'mousemove', x + width // 2, y + round(22 * self.scale),
              'click', '--repeat', 2, '--delay', 80, 1)
         maximized = {self.native.atom('_NET_WM_STATE_MAXIMIZED_HORZ'), self.native.atom('_NET_WM_STATE_MAXIMIZED_VERT')}
         self.until(lambda: maximized.issubset(set(self.native.property(row['xid'], '_NET_WM_STATE') or [])),
-                   'Genuine title-bar double-click did not maximize Portal')
+                   'Genuine client-header double-click did not maximize Portal')
         self.hide()
         require(self.preferences() == stored, 'Maximized geometry overwrote normal manual preferences')
         first_pid = self.app.pid; stop(self.app)
 
         self.launch(1.25)
         require(self.app.pid != first_pid, 'The scale-change stage must be a fresh process')
-        # Compare independent native pixels, not a preference echo. Decoration
-        # dimensions come from the new WM frame and are not assumed to scale.
+        # Compare independent native pixels, not a preference echo. The fresh
+        # managed window must still report zero WM decoration margins.
         def scaled():
             row = self.geometry()
             if not row:
@@ -204,7 +206,7 @@ class Geometry:
 
 def observe(args, root):
     result = {'feature': 'F053', 'status': 'failed', 'steps': [], 'binary': identity(args.app),
-              'scope': 'Shipping Qt manual Portal; private Xvfb/Openbox; physical title-bar and frame-edge input',
+              'scope': 'Shipping Qt manual frameless Portal; private Xvfb/Openbox; physical client-header and inset-corner input',
               'scaleStimulus': 'Fresh PID at QT_SCALE_FACTOR=1.25 after 1.0; not a live output scale change',
               'unsupportedWaylandEvidence': WAYLAND_EVIDENCE,
               'limits': ['No Wayland position claim or rerun; its retained trace remains partial.',
