@@ -66,6 +66,7 @@ TestCase {
             property var cost: ({})
             property var permissions: ({})
             property var pendingRequests: []
+            property int approvalIntent: 1
             property var queuedMessages: []
             property var sent: []
             property var replies: []
@@ -81,8 +82,9 @@ TestCase {
                 sent = sent.concat([{ text: text, attachments: attachments }])
                 return true
             }
-            function respondApproval(eventId, decision) {
-                replies = replies.concat([{eventId: eventId, decision: decision}])
+            function respondApproval(eventId, decision, displayedSessionId, displayedEpoch, displayedIntent) {
+                replies = replies.concat([{eventId: eventId, decision: decision, sessionId: displayedSessionId,
+                                           epoch: displayedEpoch, intent: displayedIntent}])
                 return true
             }
             function answerQuestion(eventId, answers) {
@@ -1083,18 +1085,94 @@ TestCase {
     function test_approvalRequiresLivePendingRequest() {
         const session = makeSession("A")
         const draft = createTemporaryObject(draftFactory, testCase, {session: session})
-        const request = {eventId: "approval-1", sessionId: "A", kind: "approval", state: "stale", timed: false,
+        const request = {eventId: "approval-1", sessionId: "A", epoch: 7, kind: "approval", state: "stale", timed: false,
                          toolName: "shell", reason: "运行命令", questions: []}
         const card = createView(requestFactory, {request: request, session: session, draft: draft})
         verify(card)
-        verify(!card.approve("allow"))
+        verify(!card.approve("allow", card.captureApproval()))
         compare(session.replies.length, 0)
         card.request = Object.assign({}, request, {state: "pending"})
-        verify(card.approve("deny"))
-        compare(session.replies[0], {eventId: "approval-1", decision: "deny"})
+        verify(card.approve("deny", card.captureApproval()))
+        compare(session.replies[0], {eventId: "approval-1", decision: "deny", sessionId: "A", epoch: 7, intent: 1})
         card.request = Object.assign({}, request, {state: "sending"})
-        verify(!card.approve("allow"))
+        verify(!card.approve("allow", card.captureApproval()))
         compare(session.replies.length, 1)
+    }
+
+    function test_approvalPressCannotCrossDelivery_data() {
+        return [{tag: "epoch"}, {tag: "selection"}, {tag: "session-object"}, {tag: "event"}, {tag: "keyboard"}]
+    }
+
+    function test_approvalPressCannotCrossDelivery(data) {
+        const session = makeSession("A")
+        const draft = createTemporaryObject(draftFactory, testCase, {session: session})
+        const request = {eventId: "approval-1", sessionId: "A", epoch: 7, kind: "approval", state: "pending",
+                         timed: false, toolName: "shell", reason: "运行命令"}
+        const card = createView(requestFactory, {request: request, session: session, draft: draft})
+        const allow = findChild(card, "approvalAllow")
+        verify(allow.enabled)
+        if (data.tag === "keyboard") {
+            allow.forceActiveFocus()
+            keyPress(Qt.Key_Space)
+        } else mousePress(allow)
+        verify(allow.pressed)
+        if (data.tag === "selection") session.approvalIntent++
+        else if (data.tag === "session-object") card.session = makeSession("A")
+        else card.request = Object.assign({}, request, data.tag === "event" ? {eventId: "approval-2"} : {epoch: 8})
+        if (data.tag === "keyboard") keyRelease(Qt.Key_Space)
+        else mouseRelease(allow)
+        compare(session.replies, [])
+        compare(card.session.replies, [])
+        mouseClick(allow)
+        compare(card.session.replies, [{eventId: card.request.eventId, decision: "allow", sessionId: "A",
+                                       epoch: card.request.epoch, intent: card.session.approvalIntent}])
+    }
+
+    function test_approvalCapturedBeforeReconnectCannotRebind() {
+        const session = makeSession("A")
+        const draft = createTemporaryObject(draftFactory, testCase, {session: session})
+        const request = {eventId: "approval-1", sessionId: "A", epoch: 7, kind: "approval", state: "pending", timed: false}
+        const card = createView(requestFactory, {request: request, session: session, draft: draft})
+        const old = card.captureApproval()
+        session.approvalIntent++
+        card.request = Object.assign({}, request, {epoch: 8})
+        verify(!card.approve("allow", old))
+        compare(session.replies, [])
+        mouseClick(findChild(card, "approvalDeny"))
+        compare(session.replies, [{eventId: "approval-1", decision: "deny", sessionId: "A", epoch: 8, intent: 2}])
+    }
+
+    function test_approvalClickOnlyActivation_data() {
+        return [{tag: "allow", button: "approvalAllow"}, {tag: "deny", button: "approvalDeny"},
+                {tag: "pass", button: "approvalPass"}]
+    }
+
+    function test_approvalClickOnlyActivation(data) {
+        const session = makeSession("A")
+        const draft = createTemporaryObject(draftFactory, testCase, {session: session})
+        const request = {eventId: "approval-1", sessionId: "A", epoch: 7, kind: "approval", state: "pending", timed: false}
+        const card = createView(requestFactory, {request: request, session: session, draft: draft})
+        const button = findChild(card, data.button)
+        // Qt accessibility can emit clicked without the pointer/key pressed signal.
+        button.clicked()
+        compare(session.replies, [{eventId: "approval-1", decision: data.tag, sessionId: "A", epoch: 7, intent: 1}])
+        card.request = Object.assign({}, request, {state: "resolved", approvalOutcome: "cancelled"})
+        button.clicked()
+        compare(session.replies.length, 1)
+        verify(!button.enabled)
+    }
+
+    function test_approvalExplicitKeyboardActivation() {
+        const session = makeSession("A")
+        const draft = createTemporaryObject(draftFactory, testCase, {session: session})
+        const request = {eventId: "approval-1", sessionId: "A", epoch: 7, kind: "approval", state: "pending", timed: false}
+        const card = createView(requestFactory, {request: request, session: session, draft: draft})
+        const allow = findChild(card, "approvalAllow")
+        allow.forceActiveFocus()
+        keyPress(Qt.Key_Space)
+        compare(session.replies, [])
+        keyRelease(Qt.Key_Space)
+        compare(session.replies, [{eventId: "approval-1", decision: "allow", sessionId: "A", epoch: 7, intent: 1}])
     }
 
     function readingSpot(list) {

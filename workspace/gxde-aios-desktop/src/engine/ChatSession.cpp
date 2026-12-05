@@ -263,6 +263,11 @@ QVariantList ChatSession::pendingRequests() const
     return result;
 }
 
+quint64 ChatSession::approvalIntent() const
+{
+    return m_ready && m_engine->selectedSession() == this ? m_approvalIntent : 0;
+}
+
 bool ChatSession::hasPendingApproval(const QString &eventId, quint64 epoch) const
 {
     if (!m_engine->connected() || epoch != m_engine->connectionEpoch()) return false;
@@ -324,6 +329,7 @@ void ChatSession::applyProjection(const QString &key, const QJsonValue &value, i
 
 void ChatSession::beginFollow()
 {
+    ++m_approvalIntent;
     ++m_followEpoch;
     m_followId.clear();
     m_ready = false;
@@ -509,12 +515,12 @@ void ChatSession::finishSnapshot(const QJsonObject &snapshot, const QMap<int, QJ
 void ChatSession::rebuildMessages()
 {
     m_messages.clear();
-    m_approvalCalls.clear();
     m_currentTurn = 0;
     m_contextSample = {};
     m_requestAccounting.clear();
     m_explicitZeroCounters.clear();
     for (const auto &event : std::as_const(m_events)) applyEvent(event, true);
+    reconcileApprovals();
 }
 
 int ChatSession::forkPoint(int promptSeq) const
@@ -717,19 +723,13 @@ void ChatSession::applyEvent(const QJsonObject &event, bool replay)
         if (!replay) {
             QStringList resolved;
             for (auto it = m_requests.cbegin(); it != m_requests.cend(); ++it)
-                if (it->card.value(QStringLiteral("callId")).toString() == callId && !it->continued) resolved.append(it.key());
+                if (it->card.value(QStringLiteral("callId")).toString() == callId && !it->continued
+                    && it->card.value(QStringLiteral("kind")) != QStringLiteral("approval")) resolved.append(it.key());
             for (const auto &eventId : resolved) resolveRequest(eventId);
         }
-    } else if (type == "approval/asked") {
-        m_approvalCalls.insert(data.value("id").toString(), data.value("callId").toString());
-    } else if (type == "approval/decided" && !replay) {
-        const auto callId = m_approvalCalls.take(data.value("id").toString());
-        QStringList resolved;
-        for (auto it = m_requests.cbegin(); it != m_requests.cend(); ++it)
-            if (it->card.value(QStringLiteral("kind")) == QStringLiteral("approval")
-                && !callId.isEmpty() && it->card.value(QStringLiteral("callId")).toString() == callId) resolved.append(it.key());
-        for (const auto &eventId : resolved) resolveRequest(eventId, data.value("outcome").toString());
     }
+    if (!replay && (type == "approval/asked" || type == "approval/decided" || type == "tool/result"))
+        reconcileApprovals();
     if (!replay) {
         if (type == "session/title") applyProjection(QStringLiteral("title"), data.value("title"), seq);
         else if (type == "model/selection") {
@@ -1330,6 +1330,14 @@ bool ChatSession::addRequest(const QJsonObject &event, quint64 epoch)
     const auto existing = m_requests.constFind(id);
     if (existing != m_requests.cend() && existing->epoch == epoch) return false;
     Request pending;
+    if (approval) {
+        // Reconnection rebinds a delivery, not its original audit/sequence identity.
+        if (existing != m_requests.cend()) {
+            if (existing->approvalSettled) return false;
+            pending.approvalId = existing->approvalId;
+            pending.approvalAfterSeq = existing->approvalAfterSeq;
+        } else pending.approvalAfterSeq = m_cursor;
+    }
     pending.epoch = epoch;
     pending.card = payload.toVariantMap();
     pending.card.insert(QStringLiteral("eventId"), id);
@@ -1353,6 +1361,7 @@ bool ChatSession::addRequest(const QJsonObject &event, quint64 epoch)
         pending.card.insert(QStringLiteral("timed"), wait.value("timed").toBool());
     }
     m_requests.insert(id, pending);
+    if (approval) reconcileApprovals(id);
     updateWaitClaims(m_engine->selectedSessionId() == m_id);
     emit changed();
     return true;
@@ -1373,10 +1382,70 @@ void ChatSession::resolveRequest(const QString &eventId, const QString &approval
     emit changed();
 }
 
+void ChatSession::reconcileApprovals(const QString &deliveredEventId)
+{
+    for (auto it = m_requests.begin(); it != m_requests.end(); ++it) {
+        if (it->card.value(QStringLiteral("kind")) != QStringLiteral("approval")) continue;
+        if (it->approvalSettled && !it->card.value(QStringLiteral("approvalOutcome")).toString().isEmpty()) continue;
+        const auto callId = it->card.value(QStringLiteral("callId")).toString();
+        if (callId.isEmpty()) continue;
+        const QJsonObject *asked = nullptr;
+        int completedSeq = -1;
+        for (auto event = m_events.cend(); event != m_events.cbegin();) {
+            --event;
+            const auto type = event->value("type").toString();
+            const auto data = event->value("data").toObject();
+            if (type == "tool/result" && completedSeq < 0 && event.key() > it->approvalAfterSeq
+                && data.value("message").toObject().value("toolCallId").toString() == callId)
+                completedSeq = event.key();
+            if (type == "approval/asked" && data.value("callId").toString() == callId
+                && (it->approvalId.isEmpty() || data.value("id").toString() == it->approvalId)) {
+                asked = &event.value();
+                break;
+            }
+        }
+        if (asked) {
+            const int askedSeq = asked->value("seq").toInt();
+            const auto auditId = asked->value("data").toObject().value("id").toString();
+            // A cached open audit may already belong to an older waterfall delivery.
+            if (it->approvalId.isEmpty() && std::any_of(m_requests.cbegin(), m_requests.cend(),
+                    [&auditId](const Request &other) { return other.approvalId == auditId; })) continue;
+            QString outcome;
+            bool decided = false;
+            for (auto event = m_events.upperBound(askedSeq); event != m_events.end(); ++event) {
+                if (event->value("type") != QStringLiteral("approval/decided")) continue;
+                const auto data = event->value("data").toObject();
+                if (data.value("id").toString() != auditId) continue;
+                outcome = data.value("outcome").toString();
+                decided = true;
+                break;
+            }
+            // An already observed, settled call cannot consume a later delivery.
+            // Only an outstanding ask may precede its first waterfall arrival.
+            const bool bind = !it->approvalId.isEmpty() || askedSeq > it->approvalAfterSeq
+                || (it.key() == deliveredEventId && !decided && completedSeq < 0);
+            if (bind) {
+                it->approvalId = auditId;
+                if (decided) {
+                    it->approvalSettled = true;
+                    resolveRequest(it.key(), outcome);
+                    continue;
+                }
+                if (completedSeq <= askedSeq) continue;
+            }
+        }
+        if (completedSeq >= 0) {
+            it->approvalSettled = true;
+            resolveRequest(it.key()); // A real tool result settles the request, but does not imply permission.
+        }
+    }
+}
+
 void ChatSession::reconcileRequests()
 {
     QStringList stale;
     for (auto it = m_requests.cbegin(); it != m_requests.cend(); ++it) {
+        if (it->card.value(QStringLiteral("kind")) == QStringLiteral("approval")) continue;
         if (it->epoch != m_engine->m_epoch || it->card.value(QStringLiteral("state")) == QStringLiteral("stale")) stale.append(it.key());
     }
     for (const auto &id : stale) resolveRequest(id);
@@ -1501,8 +1570,12 @@ bool ChatSession::reply(const QString &eventId, const QJsonObject &outcome)
     return true;
 }
 
-bool ChatSession::respondApproval(const QString &eventId, const QString &decision)
+bool ChatSession::respondApproval(const QString &eventId, const QString &decision,
+                                  const QString &displayedSessionId, quint64 displayedEpoch,
+                                  quint64 displayedIntent)
 {
+    if (displayedSessionId != m_id || m_engine->selectedSession() != this
+        || displayedEpoch != m_engine->m_epoch || !displayedIntent || displayedIntent != m_approvalIntent) return false;
     const auto it = m_requests.constFind(eventId);
     if (it == m_requests.cend() || it->card.value(QStringLiteral("kind")) != QStringLiteral("approval")) return false;
     if (decision == "pass") return reply(eventId, {{"kind", "next"}});

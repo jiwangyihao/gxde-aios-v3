@@ -67,6 +67,12 @@ QVariantMap card(ChatSession *session, const QString &id)
         if (entry.toMap().value(QStringLiteral("eventId")).toString() == id) return entry.toMap();
     return {};
 }
+bool replyApproval(ChatSession *session, const QString &eventId, const QString &decision)
+{
+    const auto displayed = card(session, eventId);
+    return session->respondApproval(eventId, decision, displayed.value("sessionId").toString(),
+                                    displayed.value("epoch").toULongLong(), session->approvalIntent());
+}
 QByteArray fixtureData(const QString &name)
 {
     QFile file(QStringLiteral(GXDE_CONTRACTS_DIR "/attachments/") + name);
@@ -392,6 +398,13 @@ private slots:
     void interleavedSessionsAndDurableReplacement();
     void handshakeAndStreamErrors();
     void reconnectDoesNotReplayAndRetiresReplies();
+    void approvalReplaySettlesFromAudit_data();
+    void approvalReplaySettlesFromAudit();
+    void approvalAbsenceRemainsStale();
+    void approvalReplayDoesNotSettleLaterDelivery();
+    void approvalIntentRejectsChangedDelivery();
+    void approvalReplyCannotOverrideAuditedOutcome_data();
+    void approvalReplyCannotOverrideAuditedOutcome();
     void workspaceOrderFeedProjectsNativeRanks();
     void workspaceOrderRejectsUnavailable_data();
     void workspaceOrderRejectsUnavailable();
@@ -555,18 +568,20 @@ void EngineTest::reconnectDoesNotReplayAndRetiresReplies()
     QSignalSpy failed(session, &ChatSession::sendFailed);
     QSignalSpy accepted(session, &ChatSession::sendAccepted);
     QVERIFY(session->send("One prompt", {}));
-    QVERIFY(session->respondApproval("approval-1", "allow"));
-    QVERIFY(!session->respondApproval("approval-1", "allow"));
+    const auto displayedEpoch = card(session, "approval-1").value("epoch").toULongLong();
+    const auto displayedIntent = session->approvalIntent();
+    QVERIFY(replyApproval(session, "approval-1", "allow"));
+    QVERIFY(!replyApproval(session, "approval-1", "allow"));
     QTRY_COMPARE_WITH_TIMEOUT(host.count("session/prompt"), 1, 1000);
     QTRY_COMPARE_WITH_TIMEOUT(host.count("$events/result"), 1, 1000);
     const auto firstClient = host.lastArgs("$events/result").value("clientId").toString();
     host.autoReady = false;
     host.drop();
     QTRY_VERIFY_WITH_TIMEOUT(!session->ready(), 1000);
-    QVERIFY(!session->respondApproval("approval-1", "deny"));
+    QVERIFY(!replyApproval(session, "approval-1", "deny"));
     QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 1000);
     host.release("session/prompt");
-    host.release("$events/result", QJsonObject{});
+    const auto oldReplies = host.held.take("$events/result");
     host.autoReady = true;
     engine.refresh();
     QTRY_VERIFY_WITH_TIMEOUT(session->ready(), 1500);
@@ -574,14 +589,231 @@ void EngineTest::reconnectDoesNotReplayAndRetiresReplies()
     QCOMPARE(host.count("$events/result"), 1);
     QCOMPARE(accepted.count(), 0);
     QCOMPARE(card(session, "approval-1").value("state").toString(), QStringLiteral("pending"));
-    QVERIFY(session->respondApproval("approval-1", "deny"));
+    QVERIFY(!session->respondApproval("approval-1", "allow", session->sessionId(), displayedEpoch, displayedIntent));
+    QVERIFY(replyApproval(session, "approval-1", "deny"));
     QTRY_COMPARE_WITH_TIMEOUT(host.count("$events/result"), 2, 1000);
     QVERIFY(host.lastArgs("$events/result").value("clientId").toString() != firstClient);
     QCOMPARE(host.lastArgs("$events/result").value("outcome").toObject().value("value").toString(), QStringLiteral("rejected"));
+    const auto freshReplies = host.held.take("$events/result");
+    host.held.insert("$events/result", oldReplies);
+    host.release("$events/result", QJsonObject{});
+    QTest::qWait(20);
+    QCOMPARE(card(session, "approval-1").value("state").toString(), QStringLiteral("sending"));
+    host.held.insert("$events/result", freshReplies);
     host.event({{"type", "cancel"}, {"eventId", "approval-1"}});
     QTRY_COMPARE_WITH_TIMEOUT(card(session, "approval-1").value("state").toString(), QStringLiteral("resolved"), 1000);
     host.release("$events/result", QJsonObject{});
-    QVERIFY(!session->respondApproval("approval-1", "allow"));
+    QVERIFY(!replyApproval(session, "approval-1", "allow"));
+}
+
+void EngineTest::approvalReplaySettlesFromAudit_data()
+{
+    QTest::addColumn<QString>("outcome");
+    QTest::newRow("denied-offline") << QStringLiteral("rejected");
+    QTest::newRow("cancelled-offline") << QStringLiteral("cancelled");
+}
+
+void EngineTest::approvalReplaySettlesFromAudit()
+{
+    QFETCH(QString, outcome);
+    HostPeer host;
+    QVERIFY(host.start());
+    const auto asked = logEvent(0, "approval/asked", {{"id", "audit-a"}, {"callId", "call-1"}});
+    host.snapshots["a"] = snapshot("a", {asked});
+    host.snapshots["b"] = snapshot("b", {logEvent(0, "approval/asked", {{"id", "audit-b"}, {"callId", "call-1"}})});
+    host.pendingEvents = {approval("delivery-a", "a"), approval("delivery-b", "b")};
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    auto *session = engine.sessionForId("a");
+    auto *other = engine.sessionForId("b");
+    QTRY_VERIFY_WITH_TIMEOUT(other && other->ready(), 1000);
+    host.autoReady = false;
+    host.drop();
+    QTRY_VERIFY_WITH_TIMEOUT(!session->ready(), 1000);
+    host.snapshots["a"] = snapshot("a", {asked,
+        logEvent(1, "approval/decided", {{"id", "delivery-a"}, {"outcome", "allowed-once"}}),
+        logEvent(2, "approval/decided", {{"id", "audit-a"}, {"outcome", outcome}}),
+        logEvent(3, "tool/result", {{"message", QJsonObject{{"toolCallId", "call-1"}, {"isError", true},
+            {"content", QJsonArray{QJsonObject{{"type", "text"}, {"text", "Operation not permitted"}}}}}}})});
+    host.pendingEvents = {approval("delivery-b", "b")};
+    host.autoReady = true;
+    engine.refresh();
+    QTRY_VERIFY_WITH_TIMEOUT(session->ready() && other->ready(), 1500);
+    QCOMPARE(card(session, "delivery-a").value("state").toString(), QStringLiteral("resolved"));
+    QCOMPARE(card(session, "delivery-a").value("approvalOutcome").toString(), outcome);
+    QCOMPARE(card(other, "delivery-b").value("state").toString(), QStringLiteral("pending"));
+    QVERIFY(!card(other, "delivery-b").contains("approvalOutcome"));
+    QVERIFY(!replyApproval(session, "delivery-a", "allow"));
+    QCOMPARE(host.count("$events/result"), 0);
+    host.event(approval("delivery-a", "a"));
+    QTest::qWait(20);
+    QCOMPARE(card(session, "delivery-a").value("approvalOutcome").toString(), outcome);
+    QCOMPARE(card(session, "delivery-a").value("state").toString(), QStringLiteral("resolved"));
+    QVERIFY(!session->hasPendingApproval("delivery-a", engine.connectionEpoch()));
+}
+
+void EngineTest::approvalAbsenceRemainsStale()
+{
+    HostPeer host;
+    QVERIFY(host.start());
+    host.pendingEvents = {approval("delivery-a", "a")};
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    auto *session = engine.selectedSession();
+    QTRY_VERIFY_WITH_TIMEOUT(session->hasPendingApproval("delivery-a", engine.connectionEpoch()), 1000);
+    const auto oldEpoch = engine.connectionEpoch();
+    host.autoReady = false;
+    host.drop();
+    QTRY_VERIFY_WITH_TIMEOUT(!engine.connected() && !session->ready(), 1000);
+    host.pendingEvents = {};
+    host.autoReady = true;
+    engine.refresh();
+    QTRY_VERIFY_WITH_TIMEOUT(engine.connectionEpoch() != oldEpoch && engine.connected() && session->ready(), 1500);
+    session->reconcileRequests(); // The timer's expiry is not settlement evidence.
+    QCOMPARE(card(session, "delivery-a").value("state").toString(), QStringLiteral("stale"));
+    QVERIFY(!card(session, "delivery-a").contains("approvalOutcome"));
+    QVERIFY(!replyApproval(session, "delivery-a", "allow"));
+    QCOMPARE(host.count("$events/result"), 0);
+}
+
+void EngineTest::approvalReplayDoesNotSettleLaterDelivery()
+{
+    HostPeer host;
+    QVERIFY(host.start());
+    host.snapshots["a"] = snapshot("a", {
+        logEvent(0, "approval/asked", {{"id", "old-audit"}, {"callId", "call-1"}}),
+        logEvent(1, "approval/decided", {{"id", "old-audit"}, {"outcome", "rejected"}}),
+        logEvent(2, "tool/result", {{"message", QJsonObject{{"toolCallId", "call-1"}, {"isError", true}}}})});
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    auto *session = engine.selectedSession();
+    QVERIFY(session->pendingRequests().isEmpty());
+    host.event(approval("later-delivery", "a"));
+    QTRY_COMPARE_WITH_TIMEOUT(card(session, "later-delivery").value("state").toString(), QStringLiteral("pending"), 1000);
+    engine.reopen(session);
+    QTRY_VERIFY_WITH_TIMEOUT(session->ready(), 1000);
+    QCOMPARE(card(session, "later-delivery").value("state").toString(), QStringLiteral("pending"));
+    QVERIFY(!card(session, "later-delivery").contains("approvalOutcome"));
+    host.durable("a", logEvent(3, "approval/asked", {{"id", "later-audit"}, {"callId", "call-1"}}));
+    host.durable("a", logEvent(4, "approval/decided", {{"id", "later-audit"}, {"outcome", "cancelled"}}));
+    QTRY_COMPARE_WITH_TIMEOUT(card(session, "later-delivery").value("approvalOutcome").toString(), QStringLiteral("cancelled"), 1000);
+    QCOMPARE(host.count("$events/result"), 0);
+
+    // The next owner can deliver a different event before follow refreshes a cached open ask.
+    const auto previousAsk = logEvent(5, "approval/asked", {{"id", "owner-audit"}, {"callId", "call-1"}});
+    host.durable("a", previousAsk);
+    host.event(approval("owner-before", "a"));
+    QTRY_COMPARE_WITH_TIMEOUT(card(session, "owner-before").value("state").toString(), QStringLiteral("pending"), 1000);
+    host.autoReady = false;
+    host.drop();
+    QTRY_VERIFY_WITH_TIMEOUT(!session->ready(), 1000);
+    host.snapshots["a"] = snapshot("a", {previousAsk,
+        logEvent(6, "approval/decided", {{"id", "owner-audit"}, {"outcome", "rejected"}}),
+        logEvent(7, "approval/asked", {{"id", "fresh-owner-audit"}, {"callId", "call-1"}})});
+    host.pendingEvents = {approval("owner-after", "a")};
+    host.autoSnapshot = false;
+    host.autoReady = true;
+    engine.refresh();
+    QTRY_COMPARE_WITH_TIMEOUT(card(session, "owner-after").value("state").toString(), QStringLiteral("pending"), 1500);
+    QVERIFY(!session->ready());
+    QCOMPARE(card(session, "owner-before").value("state").toString(), QStringLiteral("stale"));
+    QCOMPARE(host.count("$events/result"), 0);
+    QTRY_VERIFY_WITH_TIMEOUT(!host.stream("session/follow", "a").isEmpty(), 1000);
+    host.follow("a", host.snapshots.value("a"));
+    QTRY_VERIFY_WITH_TIMEOUT(session->ready(), 1000);
+    QCOMPARE(card(session, "owner-before").value("state").toString(), QStringLiteral("resolved"));
+    QCOMPARE(card(session, "owner-before").value("approvalOutcome").toString(), QStringLiteral("rejected"));
+    QCOMPARE(card(session, "owner-after").value("state").toString(), QStringLiteral("pending"));
+    QVERIFY(!card(session, "owner-after").contains("approvalOutcome"));
+    QCOMPARE(host.count("$events/result"), 0);
+    QVERIFY(replyApproval(session, "owner-after", "deny"));
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("$events/result"), 1, 1000);
+    QCOMPARE(host.lastArgs("$events/result").value("eventId").toString(), QStringLiteral("owner-after"));
+}
+
+void EngineTest::approvalIntentRejectsChangedDelivery()
+{
+    HostPeer host;
+    QVERIFY(host.start());
+    host.pendingEvents = {approval("delivery-a", "a"), approval("delivery-b", "b")};
+    host.hold.insert("$events/result");
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    auto *session = engine.sessionForId("a");
+    const auto epoch = engine.connectionEpoch();
+    const auto intent = session->approvalIntent();
+    QVERIFY(intent);
+    engine.selectSession("b");
+    QVERIFY(!session->respondApproval("delivery-a", "allow", "a", epoch, intent));
+    auto *other = engine.selectedSession();
+    QTRY_VERIFY_WITH_TIMEOUT(other->ready(), 1000);
+    QVERIFY(!other->respondApproval("delivery-b", "allow", "a", epoch, other->approvalIntent()));
+    engine.selectSession("a");
+    QVERIFY(!session->respondApproval("delivery-a", "allow", "a", epoch, intent));
+    const auto beforeFollow = session->approvalIntent();
+    engine.reopen(session);
+    QTRY_VERIFY_WITH_TIMEOUT(session->ready(), 1000);
+    QVERIFY(!session->respondApproval("delivery-a", "allow", "a", epoch, beforeFollow));
+    QCOMPARE(host.count("$events/result"), 0);
+    QVERIFY(replyApproval(session, "delivery-a", "deny"));
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("$events/result"), 1, 1000);
+    QCOMPARE(host.lastArgs("$events/result").value("eventId").toString(), QStringLiteral("delivery-a"));
+    QCOMPARE(host.lastArgs("$events/result").value("outcome").toObject().value("value").toString(), QStringLiteral("rejected"));
+    engine.selectSession("b");
+    auto next = approval("delivery-next", "a");
+    auto payload = next.value("request").toObject();
+    payload.insert("callId", "call-next");
+    next.insert("request", payload);
+    host.event(next);
+    QTRY_COMPARE_WITH_TIMEOUT(card(session, "delivery-next").value("state").toString(), QStringLiteral("pending"), 1000);
+    host.release("$events/result", QJsonObject{});
+    QTRY_COMPARE_WITH_TIMEOUT(card(session, "delivery-a").value("state").toString(), QStringLiteral("resolved"), 1000);
+    QCOMPARE(card(session, "delivery-next").value("state").toString(), QStringLiteral("pending"));
+    engine.selectSession("a");
+    QVERIFY(replyApproval(session, "delivery-next", "deny"));
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("$events/result"), 2, 1000);
+    QCOMPARE(host.lastArgs("$events/result").value("eventId").toString(), QStringLiteral("delivery-next"));
+}
+
+void EngineTest::approvalReplyCannotOverrideAuditedOutcome_data()
+{
+    QTest::addColumn<bool>("failedReply");
+    QTest::newRow("late-acknowledgement") << false;
+    QTest::newRow("late-error") << true;
+}
+
+void EngineTest::approvalReplyCannotOverrideAuditedOutcome()
+{
+    QFETCH(bool, failedReply);
+    HostPeer host;
+    QVERIFY(host.start());
+    host.snapshots["a"] = snapshot("a", {logEvent(0, "approval/asked", {{"id", "audit-a"}, {"callId", "call-1"}})});
+    host.pendingEvents = {approval("delivery-a", "a")};
+    host.hold.insert("$events/result");
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    auto *session = engine.selectedSession();
+    QVERIFY(replyApproval(session, "delivery-a", "deny"));
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("$events/result"), 1, 1000);
+    host.durable("a", logEvent(1, "approval/decided", {{"id", "audit-a"}, {"outcome", "cancelled"}}));
+    QTRY_COMPARE_WITH_TIMEOUT(card(session, "delivery-a").value("approvalOutcome").toString(), QStringLiteral("cancelled"), 1000);
+    if (failedReply) host.releaseError("$events/result", {{"code", "gateway/internal"}, {"message", "late receipt failure"}});
+    else host.release("$events/result", QJsonObject{});
+    QTest::qWait(20);
+    QCOMPARE(card(session, "delivery-a").value("state").toString(), QStringLiteral("resolved"));
+    QCOMPARE(card(session, "delivery-a").value("approvalOutcome").toString(), QStringLiteral("cancelled"));
+    QVERIFY(!replyApproval(session, "delivery-a", "allow"));
+    QCOMPARE(host.count("$events/result"), 1);
 }
 
 void EngineTest::workspaceOrderFeedProjectsNativeRanks()
@@ -2923,7 +3155,7 @@ void EngineTest::publicContractFrames()
         QVERIFY(!eventId.isEmpty());
         QCOMPARE(card(session, eventId).value("state").toString(), QStringLiteral("resolved"));
         session->m_ready = true;
-        QVERIFY(!session->respondApproval(eventId, QStringLiteral("allow")));
+        QVERIFY(!replyApproval(session, eventId, QStringLiteral("allow")));
         QVERIFY(!session->answerQuestion(eventId, answer()));
     }
 }

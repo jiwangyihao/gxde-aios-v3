@@ -10,6 +10,7 @@
 #include <QHostAddress>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QKeyEvent>
 #include <QNetworkProxy>
 #include <QPointer>
 #include <QQmlComponent>
@@ -17,6 +18,7 @@
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QSaveFile>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QTcpServer>
 #include <QSignalSpy>
@@ -720,6 +722,93 @@ private slots:
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, send->mapToScene(send->boundingRect().center()).toPoint());
         QTRY_COMPARE(peer.answers.size(), 1);
         QCOMPARE(peer.answers.first().value("eventId").toString(), QStringLiteral("question-1"));
+    }
+
+    void approvalHeldKeysAndAccessibleActivation_data()
+    {
+        QTest::addColumn<bool>("accessible");
+        QTest::newRow("fresh-key-press") << false;
+        QTest::newRow("click-only-accessibility") << true;
+    }
+
+    void approvalHeldKeysAndAccessibleActivation()
+    {
+        QFETCH(bool, accessible);
+        AboutPeer peer;
+        peer.sessionItems = {QJsonObject{{"sessionId", "s"}, {"agentAvailable", true}}};
+        QVERIFY(peer.start());
+        DshTransport transport;
+        ChatEngine chat(&transport);
+        transport.login(peer.launch());
+        QTRY_VERIFY(chat.connected() && chat.selectedSession() && !peer.eventsStream.isEmpty() && !peer.followStream.isEmpty());
+        auto *session = chat.selectedSession();
+        peer.sendItem(peer.eventsStream, {{"type", "waterfall"}, {"event", "approval/request"},
+            {"eventId", "approval-1"}, {"agentId", "s"},
+            {"request", QJsonObject{{"toolName", "read_file"}, {"callId", "call-1"}}}});
+        peer.sendItem(peer.followStream, {{"type", "snapshot"}, {"header", QJsonObject{{"id", "s"}}},
+                                         {"cursor", -1}, {"records", QJsonArray{}}});
+        QTRY_VERIFY(session->ready() && session->pendingRequests().size() == 1);
+
+        QQmlEngine qml;
+        QQmlComponent component(&qml);
+        component.setData(R"(
+            import QtQuick
+            import Gxde.Desktop
+            ChatRequestCard {
+                required property var liveSession
+                width: 500
+                session: liveSession
+                request: session.pendingRequests[0] || ({})
+                draft: ChatDraft { session: liveSession }
+            })", QUrl());
+        QQuickWindow window;
+        window.resize(540, 440);
+        std::unique_ptr<QObject> card(component.createWithInitialProperties({{"liveSession", QVariant::fromValue(session)}}));
+        QVERIFY2(card, qPrintable(component.errorString()));
+        auto *item = qobject_cast<QQuickItem *>(card.get());
+        QVERIFY(item);
+        item->setParentItem(window.contentItem());
+        window.show();
+        window.requestActivate();
+        QTRY_VERIFY(window.isExposed());
+        auto *allow = item->findChild<QQuickItem *>("approvalAllow");
+        QVERIFY(allow && allow->isEnabled());
+        allow->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(allow->hasActiveFocus());
+        QTest::keyPress(&window, Qt::Key_Space);
+        QVERIFY(allow->property("pressed").toBool());
+        const auto repeat = [&window](QEvent::Type type) {
+            QKeyEvent event(type, Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "), true);
+            QCoreApplication::sendEvent(&window, &event);
+        };
+        repeat(QEvent::KeyPress);
+        repeat(QEvent::KeyRelease);
+        QCOMPARE(session->pendingRequests().first().toMap().value("state").toString(), QStringLiteral("pending"));
+        QTest::qWait(20);
+        QCOMPARE(peer.answers.size(), 0);
+
+        // Keep the physical key and original card alive across an owner-intent boundary.
+        chat.selectSession({});
+        chat.selectSession("s");
+        repeat(QEvent::KeyPress);
+        repeat(QEvent::KeyRelease);
+        QTest::keyRelease(&window, Qt::Key_Space);
+        QCOMPARE(session->pendingRequests().first().toMap().value("state").toString(), QStringLiteral("pending"));
+        QTest::qWait(20);
+        QCOMPARE(peer.answers.size(), 0);
+        QVERIFY(allow->isEnabled());
+        if (accessible) {
+            // The isolated offscreen test has no screen reader to activate Qt Quick's accessible objects.
+            const bool wasActive = QAccessible::isActive();
+            const auto restoreAccessibility = qScopeGuard([wasActive] { QAccessible::setActive(wasActive); });
+            QAccessible::setActive(true);
+            auto *interface = QAccessible::queryAccessibleInterface(allow);
+            QVERIFY(interface && interface->actionInterface());
+            interface->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+        } else QTest::keyClick(&window, Qt::Key_Space);
+        QTRY_COMPARE(peer.answers.size(), 1);
+        QCOMPARE(peer.answers.first().value("eventId").toString(), QStringLiteral("approval-1"));
+        QCOMPARE(peer.answers.first().value("outcome").toObject().value("value").toString(), QStringLiteral("allowed-once"));
     }
 
     void connectedMetadataAndInvalidation()
