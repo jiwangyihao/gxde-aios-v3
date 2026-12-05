@@ -12,6 +12,8 @@ public:
     Q_INVOKABLE virtual bool trayAvailable() const = 0;
     virtual void installTray() = 0;
     Q_INVOKABLE virtual void setTodoTrayEnabled(bool enabled) = 0;
+    // Opens only the installed local safety UI; returns an explanation if it cannot start.
+    Q_INVOKABLE QString openLocalSafetyCenter() const;
 signals:
     void activated(const QString &intent);
     void quitRequested();

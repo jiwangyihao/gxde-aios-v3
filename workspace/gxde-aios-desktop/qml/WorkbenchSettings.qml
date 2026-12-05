@@ -479,6 +479,17 @@ GX.GXSettingsDialog {
                 wrapMode: Text.Wrap
                 Accessible.role: Accessible.Heading
             }
+            GX.Button {
+                id: localSafetyButton
+                objectName: "localSafetySettingsButton"
+                visible: Qt.platform.os === "linux"
+                text: qsTr("打开本机安全中心"); Accessible.name: text
+                Accessible.description: qsTr("查看或停止本机电脑控制，无需连接 DSH。")
+                onClicked: {
+                    forceActiveFocus(Qt.OtherFocusReason)
+                    engineSection.dialog.shell.openLocalSafetyCenter(engineSection.dialog)
+                }
+            }
             GX.Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
