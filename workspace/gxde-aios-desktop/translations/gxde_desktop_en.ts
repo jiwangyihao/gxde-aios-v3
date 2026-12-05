@@ -594,6 +594,10 @@
             <source>音频详情</source>
             <translation>Audio details</translation>
         </message>
+        <message>
+            <source>暂存列表已改变，本次未移除。请核对选择后重新确认。</source>
+            <translation>The staging list changed. No items were removed by this action. Review your selection and confirm again.</translation>
+        </message>
     </context>
     <context>
         <name>PlatformBridge</name>
