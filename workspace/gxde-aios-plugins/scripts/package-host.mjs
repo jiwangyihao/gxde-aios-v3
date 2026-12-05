@@ -6,12 +6,13 @@ import { createRequire } from 'node:module';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
-import { installedRuntime, managedBrowserConfig, requireInstalledNativeModules, runtimeFile, runtimeManifestName } from './runtime-manifest.mjs';
+import { loadOverlayPatches } from '@deepseek-ai/dsh-app-boot';
+import { installedRuntime, managedBrowserConfig, requireInstalledPackages, requireInstalledNativeModules, runtimeFile, runtimeManifestName, runtimeModule } from './runtime-manifest.mjs';
 import { requireMachO, requireNativeEnvironment, requireNodeIdentity } from './native-runtime.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const run = promisify(execFile);
-const selectedWorkspaces = new Set(['@gxde-aios/plugin-kit', 'gxde-plugin-workspace', 'gxde-plugin-portal', 'gxde-plugin-todo', 'gxde-plugin-balance']);
+const selectedWorkspaces = new Set(['@gxde-aios/plugin-kit', 'gxde-plugin-workspace', 'gxde-plugin-portal', 'gxde-plugin-todo', 'gxde-plugin-balance', 'gxde-plugin-remote-companion']);
 const hostScripts = ['start-host.mjs', 'local-profile.mjs', 'runtime-manifest.mjs', 'native-runtime.mjs'];
 const json = async path => JSON.parse(await readFile(path, 'utf8'));
 const inside = (root, path) => {
@@ -171,6 +172,18 @@ export async function packageHost({ output, browserCache } = {}) {
     }
     await mkdir(join(staging, 'scripts'));
     for (const file of hostScripts) await copyFile(join(root, 'scripts', file), join(staging, 'scripts', file));
+    // Materialize the package's one authoritative bundle against this payload. Relative
+    // file entries survive installation moves and cannot fall back to profile/ancestor modules.
+    const payload = { root: staging, require: createRequire(join(staging, 'package.json')) };
+    const companionPatch = runtimeModule(payload, 'gxde-plugin-remote-companion/cordis.patch.yml');
+    const companionLayer = loadOverlayPatches('dsh', companionPatch);
+    for (const patch of companionLayer) for (const row of patch.insert ?? []) {
+      const path = row.name.startsWith('file:')
+        ? runtimeFile(payload, relative(staging, fileURLToPath(row.name)).split(sep).join('/'), 'companion bundle entry')
+        : runtimeModule(payload, row.name);
+      row.name = './' + relative(dirname(companionPatch), path).split(sep).join('/');
+    }
+    await writeFile(companionPatch, JSON.stringify(companionLayer, null, 2) + '\n');
     const versions = { bun: bunVersion.trim() };
     for (const name of new Set([...Object.keys(source.dependencies), ...selectedWorkspaces, '@playwright/mcp', 'playwright', 'playwright-core'])) {
       const manifest = await json(join(staging, 'node_modules', name, 'package.json'));
@@ -211,6 +224,7 @@ export async function packageHost({ output, browserCache } = {}) {
     // Publish readable artifacts even when preparation used a private HOME and restrictive umask.
     await finishLinks(staging, [], true);
     const runtime = installedRuntime(staging);
+    requireInstalledPackages(runtime);
     requireInstalledNativeModules(runtime);
     if (browserExecutable) managedBrowserConfig(runtime);
     await requireEmptyOutput(destination);

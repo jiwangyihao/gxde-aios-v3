@@ -1,6 +1,6 @@
 import { accessSync, constants, lstatSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { requireDarwinDependencies, requireMachO, requireNativeEnvironment, requireNodeIdentity } from './native-runtime.mjs';
 
@@ -80,13 +80,37 @@ export function requireInstalledHost(runtime) {
   requireNodeIdentity(runtimeFile(runtime, runtime.manifest.node, 'Node executable', true), {
     platform: runtime.manifest.platform, arch: runtime.manifest.arch, version: runtime.manifest.versions.node,
   }, { platform: process.platform, arch: process.arch, version: process.versions.node, execPath: process.execPath });
+  requireInstalledPackages(runtime);
+  requireInstalledNativeModules(runtime);
+}
+
+/** Validate required packages both before publishing and before loading an installation. */
+export function requireInstalledPackages(runtime) {
   for (const specifier of ['@deepseek-ai/dsh/profile-boot', '@deepseek-ai/dsh-app-boot',
     '@deepseek-ai/dsh-base', 'dsh-go-bridge', '@gxde-aios/plugin-kit/host',
     '@gxde-aios/plugin-kit/local-input', '@gxde-aios/plugin-kit/writer-lock',
-    'gxde-plugin-workspace', 'gxde-plugin-portal', 'gxde-plugin-todo', 'gxde-plugin-balance']) {
+    'gxde-plugin-workspace', 'gxde-plugin-portal', 'gxde-plugin-todo', 'gxde-plugin-balance',
+    'gxde-plugin-remote-companion', 'gxde-plugin-remote-companion/package.json',
+    'gxde-plugin-remote-companion/cordis.patch.yml', 'ds-harness-remote',
+    'ds-harness-remote/package.json', 'ds-harness-remote/cordis.patch.yml', 'ds-harness-remote/client']) {
     runtimeModule(runtime, specifier);
   }
-  requireInstalledNativeModules(runtime);
+  // packageHost materializes this standard patch as JSON (also valid YAML), with
+  // installation-relative file names. Check it before importing the native Loader.
+  const patchPath = runtimeModule(runtime, 'gxde-plugin-remote-companion/cordis.patch.yml');
+  const patches = JSON.parse(readFileSync(patchPath, 'utf8'));
+  const rows = patches.flatMap(patch => patch.insert ?? []);
+  for (const name of ['ds-harness-remote', 'gxde-plugin-remote-companion']) {
+    const entries = rows.filter(row => row.id === name);
+    if (entries.length !== 1 || typeof entries[0].name !== 'string' || !entries[0].name.startsWith('./')) {
+      throw new Error('Installed host runtime requires one materialized companion bundle entry for ' + name);
+    }
+    const path = resolve(dirname(patchPath), entries[0].name);
+    const file = runtimeFile(runtime, relative(runtime.root, path).split(sep).join('/'), 'bundle entry ' + name);
+    if (file !== runtimeModule(runtime, name)) {
+      throw new Error('Installed host runtime companion bundle does not reference its required package: ' + name);
+    }
+  }
 }
 
 /** Packaging and startup share the same selected native files, without loading foreign addons. */

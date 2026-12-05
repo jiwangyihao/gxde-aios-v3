@@ -9,10 +9,16 @@ import { installedRuntime, requireInstalledHost } from './runtime-manifest.mjs';
 export async function startHost({ browserUse = false, args = [], patchFiles = [] } = {}) {
   const runtime = installedRuntime();
   if (runtime) requireInstalledHost(runtime);
-  const [{ loadLayeredEnv }, { runProfile }, { localProfile }] = await Promise.all([
+  const [{ loadLayeredEnv, loadOptionalPatches, loadOverlayPatches }, { INSTALL_ANCHOR, homePatchPath, prepareProfile, runProfile }, { localProfile, prepareRemoteCompanionProfile }] = await Promise.all([
     import('@deepseek-ai/dsh-app-boot'), import('@deepseek-ai/dsh/profile-boot'), import('./local-profile.mjs'),
   ]);
-  const patches = localProfile({ browserUse });
+  const environment = loadLayeredEnv('dsh');
+  const userOverlays = [
+    ...loadOptionalPatches('dsh', homePatchPath()) ?? [],
+    ...patchFiles.flatMap(path => loadOverlayPatches('dsh', path)),
+  ];
+  const { profile, remoteCompanion } = prepareRemoteCompanionProfile(prepareProfile('web'), INSTALL_ANCHOR, userOverlays);
+  const patches = localProfile({ browserUse, remoteCompanion });
   const directory = await mkdtemp(join(tmpdir(), 'gxde-aios-host-'));
   try {
     const overlay = join(directory, 'distribution.patch.json');
@@ -21,7 +27,8 @@ export async function startHost({ browserUse = false, args = [], patchFiles = []
     // The stock loader, authentication, readiness and shutdown remain authoritative.
     return await runProfile({
       profile: 'web',
-      environment: loadLayeredEnv('dsh'),
+      environment,
+      resolvedProfile: { profile, installAnchor: INSTALL_ANCHOR },
       patchFiles: [overlay, ...patchFiles],
       args: ['--no-open', '--host', '127.0.0.1', ...args],
     });
@@ -56,6 +63,8 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
       + 'Balance uses DSH credentials. To add a New API balance, supply --patch FILE with an overlay row\n'
       + '  {"id":"gxde-plugin-balance","config":{"gateway":{"origin":"https://gateway.example","credentialRef":"RELAY_API_KEY"}}}.\n'
       + 'Use a dedicated credential reference, never a key value. Open 账户余额 in the desktop extensions.\n'
+      + 'Remote companion uses native local pairing/settings; configure its Server URL there to opt in.\n'
+      + 'Remote terminals, model tools, host control and Codex/ACP backends are disabled by default.\n'
       + 'Browser use is off by default; --browser-use enables the official isolated Chromium backend.\n'
       + 'Remaining options go to DSH web, including --host, --port and --no-open.\n');
   } else {

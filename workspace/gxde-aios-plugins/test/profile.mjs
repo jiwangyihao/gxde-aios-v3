@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { contextHome } from './context-host.mjs';
+import { remoteValue, verifyUnconfiguredRemote } from './remote-control.mjs';
 
 const { home, workspace: directory } = await contextHome();
 process.env.M9_TEST_HOME = home;
@@ -27,7 +28,10 @@ try {
   assert.equal(todo.getUser(task).text, 'Check attachments');
   assert.equal(portal.snapshot(scope).items[0].id, staged.item.id);
   assert.equal(portal.snapshot(scope).items[0].text, 'private draft');
-  for (const name of ['gxdeSearchPolicy', 'gxdeRemoteCompanion', 'gxdeDesktopControl']) {
+  for (const tool of ctx.get('tools').definitions()) {
+    assert.ok(!/^(remote_|companion_)/.test(tool.name), 'Remote integration does not grant model tools');
+  }
+  for (const name of ['gxdeSearchPolicy', 'gxdeDesktopControl']) {
     assert.equal(ctx.get(name), undefined, name + ' is not part of the official distribution');
   }
   assert.equal(ctx.get('browserUse'), undefined, 'Browser control is not implicitly enabled');
@@ -39,6 +43,19 @@ try {
   const cookie = login.headers.getSetCookie().find(value => value.startsWith('dsh-auth-'))?.split(';')[0];
   assert.ok(cookie);
   const headers = { cookie };
+  const remoteSettings = await verifyUnconfiguredRemote(origin, cookie);
+  assert.ok(ctx.get('dshRemote'), 'The canonical native Remote Host is mounted');
+  const companion = ctx.get('gxdeRemoteCompanion');
+  assert.ok(companion, 'The built companion is part of the distribution');
+  const remote = await companion.refreshRemote();
+  assert.equal(remote.available, true);
+  assert.equal(remote.configured, false);
+  assert.equal(remote.pairing, null);
+  assert.deepEqual(remote.connectedClients, []);
+  const sidebarEntry = remoteSettings.config.sidebar?.entry === 'compact' ? 'standard' : 'compact';
+  await remoteValue(origin, cookie, 'settings.appearance.set', { sidebarEntry });
+  assert.equal((await remoteValue(origin, cookie, 'settings.get')).config.sidebar.entry, sidebarEntry,
+    'Native settings writes remain effective instead of being shadowed by a launch overlay');
   const response = await fetch(contributions, { headers });
   assert.equal(response.status, 200);
   const { plugins } = await response.json();

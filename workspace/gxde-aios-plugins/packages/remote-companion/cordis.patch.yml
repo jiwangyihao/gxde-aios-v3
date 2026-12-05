@@ -1,3 +1,22 @@
 - insert:
+    - id: ds-harness-remote
+      name: ds-harness-remote
+      inject:
+        - webServer
+      config:
+        enabled: true
+        role: host
+        terminal:
+          enabled: false
+        remoteTools:
+          enabled: false
+        hostControl:
+          enabled: false
+        codex:
+          enabled: false
+        cursor:
+          enabled: false
+        acp:
+          enabled: false
     - id: gxde-plugin-remote-companion
-      name: gxde-plugin-remote-companion
+      name: ./dist/index.js
