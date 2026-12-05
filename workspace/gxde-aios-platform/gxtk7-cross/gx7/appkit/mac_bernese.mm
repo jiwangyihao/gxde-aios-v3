@@ -875,7 +875,10 @@ bool gx7ShowMacSystemMenu(QWindow *window, const QPoint &globalPosition) {
         || window->width() <= 0 || window->height() <= 0)
         return false;
     NSMenu *menu = [[NSMenu alloc] initWithTitle:@""];
-    GX7MacMenuTarget *target = [[GX7MacMenuTarget alloc] initWithWindow:window native:native];
+    // NSMenuItem does not retain its target. ARC may otherwise end this
+    // local's lifetime before the synchronous popup enters its nested loop.
+    GX7MacMenuTarget *target __attribute__((objc_precise_lifetime)) =
+        [[GX7MacMenuTarget alloc] initWithWindow:window native:native];
     const auto add = [&](const char *title, SEL action) {
         NSMenuItem *item = [[NSMenuItem alloc]
             initWithTitle:QCoreApplication::translate("GX7MacSystemMenu", title).toNSString()

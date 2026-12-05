@@ -8,15 +8,33 @@
    Gui
    Qml
    Quick
-@@ -47,6 +46,7 @@
+@@ -49,6 +48,10 @@
  # QWindowKit, vendored in libs/qwindowkit, makes GXMainWindow frameless.  Only
  # its Quick module is needed; it is built static and linked into the style
  # library, so nothing of it is installed.
 +set(QWINDOWKIT_ENABLE_WINDOWS_SYSTEM_BORDERS OFF)
++if(APPLE)
++  set(QWINDOWKIT_FORCE_QT_WINDOW_CONTEXT OFF)
++endif()
  set(QWINDOWKIT_BUILD_STATIC ON)
  set(QWINDOWKIT_BUILD_WIDGETS OFF)
  set(QWINDOWKIT_BUILD_QUICK ON)
-@@ -90,6 +90,7 @@
+@@ -64,6 +67,14 @@
+ add_subdirectory(libs/qwindowkit EXCLUDE_FROM_ALL)
+ 
++if(APPLE)
++  # QWK's Cocoa context owns retain/release; only Bernese uses ARC.
++  set_target_properties(QWKCore PROPERTIES
++    OBJCXX_STANDARD 17 OBJCXX_STANDARD_REQUIRED YES OBJCXX_EXTENSIONS NO
++    OBJCXX_VISIBILITY_PRESET hidden)
++  target_compile_options(QWKCore PRIVATE "$<$<COMPILE_LANGUAGE:OBJCXX>:-fno-objc-arc>")
++endif()
++
+ set(CMAKE_AUTOMOC ON)
+ set(CMAKE_AUTORCC ON)
+ 
+ qt_add_library(gxde_style_plugin SHARED
+@@ -92,6 +103,7 @@
    PRIVATE
      # The generated QML type registration includes QML_ELEMENT headers by
      # file name only.
@@ -24,7 +42,7 @@
      ${CMAKE_CURRENT_SOURCE_DIR}/src/style/avatar_image
      ${CMAKE_CURRENT_SOURCE_DIR}/src/style/file_system_model
      ${CMAKE_CURRENT_SOURCE_DIR}/src/style/gxde_theme
-@@ -108,7 +109,6 @@
+@@ -110,7 +122,6 @@
      Qt6::Quick
      Qt6::QuickControls2
    PRIVATE

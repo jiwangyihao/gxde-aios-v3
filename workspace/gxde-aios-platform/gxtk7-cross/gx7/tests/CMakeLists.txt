@@ -22,6 +22,17 @@ qt_add_resources(gx7-installed-consumer consumer-fixtures
     FILES Consumer.qml upstream-inventory.json
 )
 
+if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+    set_target_properties(gx7-installed-consumer PROPERTIES
+        MACOSX_BUNDLE TRUE
+        MACOSX_BUNDLE_GUI_IDENTIFIER "org.gxde.gx7-installed-consumer")
+    set_property(TARGET gx7-installed-consumer APPEND PROPERTY
+        INSTALL_RPATH "@executable_path/../Frameworks")
+    # This installs the real Qt consumer, not Qt or the SDK. A developer kit
+    # may supply CMAKE_INSTALL_RPATH; self-contained deployment is separate.
+    install(TARGETS gx7-installed-consumer BUNDLE DESTINATION .)
+endif()
+
 set(GX7_QML_ROOT "$ENV{GX7_QML_ROOT}" CACHE PATH
     "Installed import root containing QtQuick/Controls/Gxde/qmldir")
 set(GX7_EVIDENCE_DIR "" CACHE PATH "Optional directory for JSON and PNG evidence")
