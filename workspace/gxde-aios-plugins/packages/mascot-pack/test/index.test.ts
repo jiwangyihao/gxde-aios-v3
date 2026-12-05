@@ -7,6 +7,7 @@ import { cp, link, readFile, realpath, rename, rm, symlink, truncate, writeFile 
 import { createServer } from 'node:net';
 import { join, resolve, sep } from 'node:path';
 import { setImmediate as tick } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
 import * as plugin from '../src/index.js';
 import type { ApprovedPack, Config, MascotManifest, Selection, Theme } from '../src/index.js';
@@ -14,15 +15,13 @@ import { fixture, materialize } from './support.js';
 import type { MaterializedPack as Sandbox, Vector } from './support.js';
 
 // Sole format authority: workspace/contracts/mascot/{pack.schema,behavior,
-// conformance}.json. W2 HANDOFF approves ZERO community assets. All pixels
-// below are W1's generated transparent test bytes, never default artwork.
+// conformance}.json. Its generated transparent pixels are never release artwork.
 const conformance = await fixture();
 const base = conformance.baseManifest as unknown as MascotManifest;
 const valid = conformance.cases.find((item) => item.id === 'different-per-file-credits')!;
 const provenance = JSON.parse(await readFile(new URL('../fixtures/provenance.json', import.meta.url), 'utf8')) as {
   installable: boolean;
   conformance: string;
-  w2: { approvedAssets: number; characterAttribution: string; rightsSource: string };
 };
 const disposers: (() => void | Promise<void>)[] = [];
 afterEach(async () => {
@@ -173,20 +172,34 @@ describe('W1 shared presentation sequences', () => {
   }
 });
 
-test('W2 rights evidence does not install or approve artwork', async () => {
+test('synthetic fixtures and an unconfigured host do not approve artwork', async () => {
   expect(provenance.installable).toBe(false);
-  expect(provenance.w2.approvedAssets).toBe(0);
-  expect(provenance.w2.characterAttribution).toBe('星小火 Sparky — 钛山 Tyson Tan');
-  expect(provenance.w2.rightsSource).toContain('4aa5149c917f57c912dc700b36c47d3bdefd0aca/docs/Community/Sparky.md');
   const canonical = await readFile(new URL(provenance.conformance, new URL('../fixtures/provenance.json', import.meta.url)), 'utf8');
   expect(JSON.parse(canonical)).toEqual(conformance);
   const app = await mount();
   expect(await app.service().list()).toEqual([]);
-  for (const id of ['sparky', 'stella']) absent(await app.service().select(id));
+  for (const id of ['spark.sparky', 'stella']) absent(await app.service().select(id));
   absent(await app.service().disable());
   await app.runtime.restart();
   expect(app.service().current.enabled).toBe(false);
   expect(await app.service().list()).toEqual([]);
+});
+
+test('release approval loads the correct Sparky drawing and credit for each theme', async () => {
+  const root = fileURLToPath(new URL('../../../../mascot-packs/', import.meta.url));
+  const pack: ApprovedPack = JSON.parse(await readFile(join(root, 'spark.sparky.approval.json'), 'utf8'));
+  const app = await mount({ root, packs: [pack], selectedId: 'spark.sparky', enabled: true });
+  for (const [theme, filename] of [['light', 'figure.png'], ['dark', 'figure-dark.png']] as const) {
+    const current = theme === 'light' ? app.service().current : await app.service().setTheme(theme);
+    if (current.status !== 'active') throw new Error(`${theme}: ${current.reason}: ${current.detail ?? ''}`);
+    expect(current.credits.path).toBe(`art/${filename}`);
+    expect(digest(new Uint8Array(await current.image.arrayBuffer()))).toBe(pack.files[`art/${filename}`]);
+    expect(current.credits.author).toContain('钛山 Tyson Tan');
+    expect(current.credits.source.endsWith(`/assets/images/index/${filename}`)).toBe(true);
+    expect(current.credits.license).toBe('CC BY-SA（仅原始设定稿；版本未注明）');
+    expect(current.credits.licenseText).toContain('使用 CC BY-SA 许可证进行授权');
+  }
+  absent(await app.service().disable());
 });
 
 test('selection/theme/disable persist through real Cordis commits and reloads', async () => {

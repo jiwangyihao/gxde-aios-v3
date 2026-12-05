@@ -1,0 +1,11 @@
+{
+  "id": "spark.sparky",
+  "directory": "spark.sparky",
+  "manifestSha256": "b24d71f4217e87aa5abaf3803f4888d6a8e2e837e8bb0364120016511921f21f",
+  "approval": "Project-approved release: the light and dark Sparky website artworks and their documented resized display files; not approval of other community artwork.",
+  "files": {
+    "art/figure.png": "f9a9369af36dbfc97495272f1490214a674a66fd9b783a7d0ab5005b5db5dcb7",
+    "art/figure-dark.png": "2b8f48b69248ee0a808c1cbb1958baf5104a1244795306957227579d597bc245",
+    "licenses/ATTRIBUTION.txt": "b6d6c1705e17f7c2e31e5156856a5ee55dcc18c84f4b0479bef3c4ddba582e9c"
+  }
+}

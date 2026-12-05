@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "id": "spark.sparky",
+  "name": "星小火 Sparky",
+  "assets": {
+    "light": {
+      "path": "art/figure.png",
+      "author": "钛山 Tyson Tan（原始设定稿）",
+      "source": "https://github.com/spark-store-project/spark-store-abyss/blob/66f4e5b7f925ba8c194ac345cd498410e70f30f6/assets/images/index/figure.png",
+      "license": "CC BY-SA（仅原始设定稿；版本未注明）",
+      "copyright": "原始设定稿由钛山 Tyson Tan 设计；官网导出未单列独立制作者。保留图中星火字样和标志。",
+      "changes": "浅色版由随包原件 originals/figure.png 从 1903×2901 等比缩放至 840×1280，保留透明背景，未裁切、未换色。",
+      "licenseFile": "licenses/ATTRIBUTION.txt"
+    },
+    "dark": {
+      "path": "art/figure-dark.png",
+      "author": "钛山 Tyson Tan（原始设定稿）",
+      "source": "https://github.com/spark-store-project/spark-store-abyss/blob/66f4e5b7f925ba8c194ac345cd498410e70f30f6/assets/images/index/figure-dark.png",
+      "license": "CC BY-SA（仅原始设定稿；版本未注明）",
+      "copyright": "原始设定稿由钛山 Tyson Tan 设计；官网导出未单列独立制作者。保留图中星火字样和标志。",
+      "changes": "深色版由随包原件 originals/figure-dark.png 从 1903×2901 等比缩放至 840×1280，保留透明背景，未裁切、未换色。",
+      "licenseFile": "licenses/ATTRIBUTION.txt"
+    }
+  }
+}

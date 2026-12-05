@@ -8,7 +8,7 @@
 namespace MascotPacks {
 // Frozen mascot.json v2: id/name plus light/dark artwork objects, each containing
 // path, author, source, license, copyright, changes and licenseUrl or licenseFile.
-// Only contained, static PNGs are accepted, including artwork in the installed data component.
+// Only contained, static PNGs are accepted. Discovery never installs or enables a pack.
 QVariantList discover(const QString &root, QStringList *issues);
 QString image(const QVariantMap &pack, bool dark, QString *error);
 QString credit(const QVariantMap &pack, bool dark);
