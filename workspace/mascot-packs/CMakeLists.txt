@@ -8,6 +8,7 @@ endif()
 
 set(pack spark.sparky)
 set(pack_dir "${CMAKE_INSTALL_DATADIR}/gxde-aios/mascots/${pack}")
+install(SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/CheckRelease.cmake" COMPONENT MascotSparky)
 install(FILES "${pack}/mascot.json" DESTINATION "${pack_dir}" COMPONENT MascotSparky)
 foreach(dir IN ITEMS art originals)
     install(FILES "${pack}/${dir}/figure.png" "${pack}/${dir}/figure-dark.png"
