@@ -18,7 +18,7 @@ import traceback
 
 HERE = Path(__file__).resolve().parent
 PROFILE, OUTPUT = Path('/mnt/profile'), Path('/mnt/evidence')
-CASES = ('f050', 'f125')
+CASES = {'f050': 2, 'f125': 2, 'f050_done_conflict': 1}  # Required Host generations.
 NODE = '/mnt/runtime/node_modules/node/bin/node'
 APP = Path('/mnt/install/usr/bin/gxde-aios-desktop')
 
@@ -146,6 +146,10 @@ class Lab:
         assert re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]{0,30}',name) and name not in self.actors
         assert self.host is not None and mode in ('--portal','--todo')
         tag = f'{name}-g{self.generation}'
+        previous = sum(p['kind'] == 'desktop' and p['generation'] == self.generation and p['actor'] == name
+                       for p in self.processes)
+        if previous:
+            tag += f'-open{previous + 1}'  # Reuse the profile, never overwrite the earlier launch receipt.
         artifacts = OUTPUT/tag; artifacts.mkdir(mode=0o700,exist_ok=True)
         env = dict(os.environ,**profile_env(PROFILE/'clients'/name),F050_RUN=str(artifacts))
         argv = ['xvfb-run','-a','-s','-screen 0 1600x1000x24 -nolisten tcp -noreset','dbus-run-session','--',
@@ -202,7 +206,7 @@ def inside(case):
     lab = Lab(case); lab.save('installed',app)
     try:
         result = importlib.import_module(case).run(lab)
-        assert lab.generation >= 2 and lab.host is None and not lab.actors, 'Missing complete warm and cold lifecycles'
+        assert lab.generation == CASES[case] and lab.host is None and not lab.actors, 'Incomplete scenario lifecycle'
         lab.save('result',{'case':case,'passed':True,'business':result,'processes':lab.processes,'installed':app})
         return 0
     except Exception:
