@@ -65,7 +65,8 @@ GX.ApplicationWindow {
     minimumWidth: 368
     minimumHeight: 216
     visible: false
-    color: "transparent"
+    // The manual Windows panel is rectangular; it does not need a transparent DirectComposition swapchain.
+    color: Qt.platform.os === "windows" && !automaticOpening ? Qt.alpha(GX.GxdePalette.window, 1) : "transparent"
     readonly property int manualWindowFlags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
     flags: manualWindowFlags
 

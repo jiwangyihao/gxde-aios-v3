@@ -2,6 +2,10 @@
 #include <QGuiApplication>
 #include <QQmlEngine>
 #include <QWindow>
+#ifdef Q_OS_WIN
+#include "WindowsPortalSurface.h"
+#include <QQuickWindow>
+#endif
 
 AppEnvironment::AppEnvironment(ShellHost &host) : m_host(host) {
     desk.bindPortal(&portalStaging);
@@ -27,6 +31,10 @@ bool AppEnvironment::load() {
     qml.loadFromModule("Gxde.Desktop", "Main");
     auto *window = qobject_cast<QWindow *>(qml.rootObjects().value(0));
     if (!window) return false;
+#ifdef Q_OS_WIN
+    if (auto *portal = window->findChild<QQuickWindow *>(QStringLiteral("portalWindow")))
+        bindWindowsPortalSurface(*portal);
+#endif
     platform.bindChatMainWindow(*window);
     QObject::connect(&chat, &ChatEngine::approvalPending, window,
         [this, window](const QString &session, const QString &event, quint64 epoch) {
