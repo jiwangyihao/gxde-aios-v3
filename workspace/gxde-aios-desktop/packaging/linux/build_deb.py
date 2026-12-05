@@ -56,6 +56,7 @@ def validate_cache(build, toolkit):
         raise ValueError('build directory belongs to another source tree')
     for key, value in {'CMAKE_BUILD_TYPE': 'Release', 'CMAKE_INSTALL_PREFIX': '/usr',
                        'CMAKE_INSTALL_BINDIR': 'bin', 'CMAKE_INSTALL_DATADIR': 'share',
+                       'GXDE_BUILD_COMPUTER_USE': 'ON',
                        'CMAKE_INSTALL_LIBEXECDIR': 'libexec'}.items():
         if cache.get(key) != value:
             raise ValueError('Debian Desktop staging requires ' + key + '=' + value)
@@ -172,7 +173,7 @@ def build_package(args):
                         '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_INSTALL_PREFIX=/usr',
                         '-DCMAKE_INSTALL_BINDIR=bin', '-DCMAKE_INSTALL_DATADIR=share',
                         '-DCMAKE_INSTALL_LIBEXECDIR=libexec', '-DBUILD_TESTING=OFF',
-                        '-DGXDE_BUILD_COMPUTER_USE=OFF', '-DCMAKE_AUTOGEN_PARALLEL=2',
+                        '-DGXDE_BUILD_COMPUTER_USE=ON', '-DCMAKE_AUTOGEN_PARALLEL=2',
                         '-DGXDE_GXTK7_QML_ROOT=' + toolkit['qml_root'],
                         '-DCMAKE_PREFIX_PATH=' + toolkit['bernese_prefix']])
             cache = validate_cache(build, toolkit)
@@ -197,10 +198,12 @@ def build_package(args):
             command('dpkg-deb', ['dpkg-deb', '--root-owner-group', '--uniform-compression', '-Zxz',
                                  '--build', stage, candidate])
             verified = verify_package(candidate, work / 'extracted check')
-            if verified['payload']['elf']['sha256'] != staged['elf']['sha256']:
-                raise ValueError('packaged executable differs from CMake Desktop staging')
-            if verified['payload']['desktopEntries'] != staged['desktopEntries']:
-                raise ValueError('packaged desktop entries/icons differ from Desktop staging')
+            for key in ('elf', 'nativeHelper'):
+                if verified['payload'][key]['sha256'] != staged[key]['sha256']:
+                    raise ValueError('packaged executable differs from CMake Desktop staging: ' + key)
+            for key in ('desktopEntries', 'safetyEntry'):
+                if verified['payload'][key] != staged[key]:
+                    raise ValueError('packaged desktop entries/icons differ from Desktop staging: ' + key)
             destination = output / name
             candidate.rename(destination)
             report['package'] = {**verified['package'], 'path': str(destination)}

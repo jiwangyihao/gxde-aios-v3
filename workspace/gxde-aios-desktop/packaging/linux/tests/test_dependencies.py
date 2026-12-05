@@ -96,11 +96,13 @@ class ElfArchitectureTests(unittest.TestCase):
 
 
 class AnalyzePreconditionTests(unittest.TestCase):
-    def analyze_fixture(self, *, machine=62, native="amd64", qt="6.10.2"):
+    def analyze_fixture(self, *, machine=62, native="amd64", qt="6.10.2", helper_machine=None):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             stage = root / "stage"
             write_elf(stage / "usr/bin/gxde-aios-desktop", machine=machine)
+            write_elf(stage / "usr/bin/gxde-computer-use",
+                      machine=machine if helper_machine is None else helper_machine)
             source = root / "qml"
             source.mkdir()
 
@@ -134,6 +136,11 @@ class AnalyzePreconditionTests(unittest.TestCase):
     def test_native_architecture_is_not_assumed_to_be_amd64(self):
         with self.assertRaisesRegex(dependencies.DependencyError, "amd64/DYN; native architecture is arm64"):
             self.analyze_fixture(native="arm64")
+
+    def test_native_helper_is_in_full_elf_architecture_collection(self):
+        with self.assertRaisesRegex(dependencies.DependencyError,
+                                    r"gxde-computer-use.*arm64/DYN; native architecture is amd64"):
+            self.analyze_fixture(helper_machine=183)
 
 
 class DependencyEvidenceTests(unittest.TestCase):

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=GXDE Desktop Access Safety
+Name[zh_CN]=GXDE 桌面控制急停
+Comment=Stop desktop access or locally allow new permission requests
+Comment[zh_CN]=停止桌面控制，或在本机明确允许重新申请权限
+Icon=preferences-security
+TryExec=gxde-computer-use
+Exec=gxde-computer-use --safety
+Terminal=false
+Categories=Settings;Security;
