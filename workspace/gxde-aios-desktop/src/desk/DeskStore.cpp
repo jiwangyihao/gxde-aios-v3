@@ -421,6 +421,11 @@ bool DeskStore::portalBusy() const
     return m_staging || !m_loadingOriginal.isEmpty() || (m_portal && m_portal->busy());
 }
 
+qint64 DeskStore::portalRevision() const
+{
+    return portalReady() ? m_portal->revision() : -1;
+}
+
 bool DeskStore::requirePortal()
 {
     if (!portalReady()) return fail(tr("本机暂存服务未就绪。请连接后刷新暂存区。"));

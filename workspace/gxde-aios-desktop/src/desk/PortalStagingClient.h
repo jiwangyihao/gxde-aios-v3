@@ -22,6 +22,7 @@ public:
     explicit PortalStagingClient(DshTransport &transport, QObject *parent = nullptr);
     bool ready() const { return m_ready; }
     bool busy() const { return m_request != Idle; }
+    qint64 revision() const { return m_revision; }
     void refresh();
     bool stage(const QJsonArray &items, StageDone done = {});
     bool reorder(const QStringList &ids);

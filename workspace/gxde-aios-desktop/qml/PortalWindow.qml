@@ -813,6 +813,7 @@ GX.ApplicationWindow {
         id: removeDialog
         objectName: "deskRemoveDialog"
         property var itemIds: []
+        property double revisionAtOpen: -1
         property string sourceDirectory: ""
         property var orderAtOpen: []
         property string focusOrigin: ""
@@ -827,6 +828,7 @@ GX.ApplicationWindow {
             if (visible || !portal.stagingWritable || !selection.length) return
             restorePending = false
             itemIds = selection.slice()
+            revisionAtOpen = portal.store.portalRevision
             orderAtOpen = portal.store.items.map(row => row.id)
             focusOrigin = origin || itemIds[itemIds.length - 1]
             returnReason = reason
@@ -876,6 +878,10 @@ GX.ApplicationWindow {
             // A new confirmation supersedes the previous notice; keep any result the store reports.
             noticeTimer.stop()
             portal.noticeText = ""
+            if (revisionAtOpen !== portal.store.portalRevision) {
+                portal.showMessage(qsTr("暂存列表已改变，本次未移除。请核对选择后重新确认。"))
+                return
+            }
             portal.store.removeItems(itemIds)
         }
         onRejected: portal.showMessage(qsTr("已取消移除。"))
