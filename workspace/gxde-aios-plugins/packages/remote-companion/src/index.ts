@@ -302,10 +302,11 @@ export class CompanionPeer {
 
 /** Cordis-only integration facade. This is intentionally not Typert-exported. */
 export class RemoteCompanion {
-  #remote?: NativeRemoteHost;
+  #remote?: () => NativeRemoteHost | undefined;
   #engine?: NativeEngine;
   #status: RemoteStatus;
   #refresh?: Promise<RemoteStatus>;
+  #readingRemote?: NativeRemoteHost;
   #peers = new Set<CompanionPeer>();
   #listeners = new Set<(status: RemoteStatus) => void>();
   #closed = false;
@@ -320,15 +321,26 @@ export class RemoteCompanion {
 
   /** Status is native read-only. Pairing start/confirm/QR remain upstream-local. */
   refreshRemote(): Promise<RemoteStatus> {
-    if (this.#refresh) return this.#refresh;
-    const remote = this.#remote;
-    if (!remote || this.#closed) return Promise.resolve(this.#status);
+    if (this.#closed) return Promise.resolve(this.#status);
+    const resolveRemote = this.#remote;
+    const remote = resolveRemote?.();
+    if (!remote) {
+      if (this.#status.available) this.#publish(unavailableRemote(this.hostId));
+      return Promise.resolve(this.#status);
+    }
+    if (this.#refresh && this.#readingRemote === remote) return this.#refresh;
     const operation = readRemoteStatus(remote, this.hostId).then(status => {
-      if (this.#remote === remote && !this.#closed) this.#publish(status);
+      if (!this.#closed && this.#remote === resolveRemote && resolveRemote?.() === remote) this.#publish(status);
       return this.#status;
     });
     this.#refresh = operation;
-    void operation.finally(() => { if (this.#refresh === operation) this.#refresh = undefined; });
+    this.#readingRemote = remote;
+    void operation.finally(() => {
+      if (this.#refresh === operation) {
+        this.#refresh = undefined;
+        this.#readingRemote = undefined;
+      }
+    });
     return operation;
   }
 
@@ -343,14 +355,16 @@ export class RemoteCompanion {
     catch (error) { await view.close(); throw error; }
   }
 
-  /** Internal Cordis lifecycle binding, never a user-input or remote method. */
-  bindRemote(remote: NativeRemoteHost): () => void {
+  /** Resolve the current Cordis service; native Server changes replace its Host instance. */
+  bindRemote(remote: () => NativeRemoteHost | undefined): () => void {
     this.#remote = remote;
     this.#refresh = undefined;
+    this.#readingRemote = undefined;
     return () => {
       if (this.#remote !== remote) return;
       this.#remote = undefined;
       this.#refresh = undefined;
+      this.#readingRemote = undefined;
       this.#publish(unavailableRemote(this.hostId));
     };
   }
@@ -393,7 +407,7 @@ export function apply(ctx: Context, config: Config = {}): void {
     native.effect(() => release, 'remote-companion native sessions');
   });
   ctx.inject(['dshRemote'], native => {
-    const release = companion.bindRemote(native.get('dshRemote') as NativeRemoteHost);
+    const release = companion.bindRemote(() => native.get('dshRemote') as NativeRemoteHost | undefined);
     let active = true;
     let timer: NodeJS.Timeout | undefined;
     const read = async () => {

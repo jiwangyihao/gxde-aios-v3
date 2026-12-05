@@ -261,6 +261,42 @@ test('ds-harness-remote 0.6.9 real offline runtime is read-only and unloads thro
   }
 }, 10000);
 
+test('companion follows real native Host replacement without retaining the old identity', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'gxde-native-remote-replacement-'));
+  const ctx = new Context();
+  const native = NativeRemote as unknown as RuntimeExports;
+  const runtimes = ['first', 'replacement'].map(name => new native.HostPluginRuntime(
+    native.resolveConfig({ enabled: true, role: 'host', deviceName: name, codex: { enabled: false },
+      acp: { enabled: false }, terminal: { enabled: false }, hostControl: { enabled: false } }, {}),
+    new native.IdentityStore({ directory: join(directory, name), role: 'host' }),
+    ctx.logger('isolated-native-replacement'),
+  ));
+  try {
+    await mount(ctx, plugin, { statusIntervalMs: 0 });
+    let provider!: Context;
+    await mount(ctx, { async apply(scope: Context) {
+      provider = scope;
+      scope.effect(() => async () => { await Promise.all(runtimes.map(runtime => runtime.close())); });
+      await Promise.all(runtimes.map(runtime => runtime.start()));
+      scope.provide('dshRemote', runtimes[0]);
+    } });
+    const observed = Promise.withResolvers<plugin.RemoteStatus>();
+    const release = ctx.gxdeRemoteCompanion.subscribe(status => { if (status.available) observed.resolve(status); });
+    const first = await observed.promise.finally(release);
+    expect(first.hostId).toBe(runtimes[0]!.hostStatus().deviceId!);
+    await runtimes[0]!.close();
+    (provider as Context & { dshRemote: NativeRemoteHost }).dshRemote = runtimes[1]!;
+    const replacement = await ctx.gxdeRemoteCompanion.refreshRemote();
+    expect(replacement.hostId).toBe(runtimes[1]!.hostStatus().deviceId!);
+    expect(replacement.hostId).not.toBe(first.hostId);
+    expect(replacement).toMatchObject({ available: true, configured: false, authorized: false,
+      online: false, pairing: null, connectedClients: [] });
+  } finally {
+    await ctx.fiber.dispose();
+    await rm(directory, { recursive: true, force: true });
+  }
+}, 10000);
+
 function bounded<T>(operation: Promise<T>, step: string): Promise<T> {
   const gate = Promise.withResolvers<T>();
   const timer = setTimeout(() => gate.reject(new Error(`Native lifecycle stalled: ${step}`)), 1500);

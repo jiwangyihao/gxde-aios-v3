@@ -4,6 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { contextHome } from './context-host.mjs';
+import { verifyUnconfiguredRemote } from './remote-control.mjs';
 
 const { home } = await contextHome();
 process.env.M9_TEST_HOME = home;
@@ -50,6 +51,7 @@ try {
   const document = await view.json();
   assert.equal(document.data.label, 'No workspace selected');
   assert.equal(document.view.type, 'text');
+  await verifyUnconfiguredRemote(url, cookie);
   output = '';
 } finally {
   clearTimeout(deadline);
