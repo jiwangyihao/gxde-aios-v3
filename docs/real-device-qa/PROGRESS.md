@@ -4,6 +4,20 @@
 
 查一次操作实际测到了什么，见[按功能点逐项实机验收展示](#按功能点逐项实机验收展示)；查某个问题是否修好，见[缺陷修复与复验](#缺陷修复与复验)。首次通过、没有缺陷单的操作也在功能区展示，不计入缺陷单分母。
 
+## 服务器实窗：星小火与桌面选择器
+
+2026-12-05 · Linux / Qt 6.8.2 / GXTK7，隔离 X11。以下是已安装桌面的实际窗口，不计入实机缺陷通过率。
+
+**N08 · 星小火。** 安装[数据包 `4a7dd179`](https://github.com/jiwangyihao/gxde-aios-v3/commit/4a7dd179395136e75c5629f4b05dda12d0a14e92)后，[聊天窗 `202a8b32`](https://github.com/jiwangyihao/gxde-aios-v3/commit/202a8b32e1b2a42ad46cc8f067fbd55562be539f)在没有既有选择时显示星小火和本图署名。用户关闭后，重开仍隐藏。原始设定稿：钛山 Tyson Tan，CC BY-SA（原文未注明版本）；两张官网导出和显示版的来源、修改见[逐图署名](../../workspace/mascot-packs/spark.sparky/licenses/ATTRIBUTION.txt)。
+
+![安装星小火后，聊天窗右侧显示浅色立绘、署名及关闭入口](images/server-sparky-first-launch.png)
+
+[后继 `017ed4c0`](https://github.com/jiwangyihao/gxde-aios-v3/commit/017ed4c057010e88db1d9b6787cd3ee970db7f46)另验了运行时切换：同一窗口随配色一起更换图片和署名；门户指定配色时优先，撤销后恢复桌面配色。主动关闭后，后续切换与重启均未重新显示。
+
+**N01 · 选择器与外观窗。** [控件合批 `0fc96bc2`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0fc96bc25fd3fef9cb80eb1b846f349b4134ea9c)在简中、英文各验模型、草稿目标和自定义下拉框。图中上方仍是已提交的模型，列表内蓝色高亮是方向键移动后的候选；取消保留原选择，确认才切换。[外观窗 `35da7bdb`](https://github.com/jiwangyihao/gxde-aios-v3/commit/35da7bdb0b4a80db8b4d6ef7972ed2caf5caabae)在两种语言的常规窗和窄窗中均能用键盘返回可见选项。
+
+![模型选择器局部：已提交的 paper-sampler 与高亮的 other-row 分开显示](images/server-model-choice-preview.png)
+
 ## W9-ORIGINAL-COMPARE-001：桌面风格退修
 
 **P1 · OPEN：换装前的 v3 风格未通过。** 七张既有 GXDE 原机实拍支持四个具体问题：共享输入框与按钮保留裸 Fusion 外观；主窗横排八项文字导航；输入区主次不清，深色主体与亮白标题栏割裂；待办标题、卡片和留白未体现原版的紧凑布局。四类问题沿用这一张单，不重开材质单，不计入逐项缺陷表的分母。
