@@ -397,6 +397,7 @@ GX.ApplicationWindow {
             delegate: GX.Frame {
                 id: todoRow
                 required property var modelData
+                readonly property Item dragLabel: todoText
                 width: todoList.width - (todoList.ScrollBar.vertical.visible ? todoList.ScrollBar.vertical.width : 0)
                 height: todoWindow.rowHeight
                 font.pixelSize: Metrics.bodySize
@@ -459,6 +460,75 @@ GX.ApplicationWindow {
                         }
                         Keys.onReturnPressed: event => { if (!event.isAutoRepeat) clicked() }
                         Keys.onEnterPressed: event => { if (!event.isAutoRepeat) clicked() }
+                    }
+                }
+            }
+            // Keep the grab on the viewport: a host poll can replace every delegate mid-drag.
+            MouseArea {
+                id: rowDrag
+                parent: todoList
+                anchors.fill: parent
+                anchors.rightMargin: todoList.ScrollBar.vertical.visible ? todoList.ScrollBar.vertical.width : 0
+                z: 1
+                enabled: todoWindow.writable && !todoWindow.filtering && todoList.count > 1 && !!service.orderRevision
+                acceptedButtons: Qt.LeftButton
+                preventStealing: true
+                containmentMask: QtObject {
+                    function contains(p: point): bool {
+                        if (p.x < 0 || p.y < 0 || p.x >= rowDrag.width || p.y >= rowDrag.height) return false
+                        if (rowDrag.gesture) return true
+                        const row = todoList.itemAt(p.x + todoList.contentX, p.y + todoList.contentY)
+                        if (!row) return false
+                        const label = row.dragLabel
+                        const x = label.mapFromItem(rowDrag, p.x, p.y).x
+                        return x >= 0 && x < label.width
+                    }
+                }
+                property var gesture: null
+                property bool moving: false
+                property real startY: 0
+                readonly property int slot: !moving || !containsMouse ? -1 : Math.max(0, Math.min(todoList.count,
+                    Math.floor((mouseY + todoList.contentY - todoList.originY) / todoWindow.rowHeight + 0.5)))
+                cursorShape: moving ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                onPressed: mouse => {
+                    const row = todoList.itemAt(mouse.x + todoList.contentX, mouse.y + todoList.contentY)
+                    if (!row || mouse.source !== Qt.MouseEventNotSynthesized) {
+                        mouse.accepted = false
+                        return
+                    }
+                    gesture = {owner: service.ownerId, id: row.modelData.id, order: service.orderRevision}
+                    startY = mouse.y
+                }
+                onPositionChanged: mouse => {
+                    if (gesture && Math.abs(mouse.y - startY) >= Qt.styleHints.startDragDistance) moving = true
+                }
+                onCanceled: { gesture = null; moving = false }
+                onReleased: mouse => {
+                    const ref = gesture
+                    const pos = slot
+                    gesture = null
+                    moving = false
+                    if (!ref || ref.owner !== service.ownerId || pos < 0 || mouse.x < 0 || mouse.x >= width
+                            || mouse.y < 0 || mouse.y >= height) return
+                    service.moveTodo(ref.owner, ref.id, pos < todoList.count ? todoWindow.rows[pos].id : "", ref.order)
+                }
+                Rectangle {
+                    visible: rowDrag.slot >= 0
+                    height: 2
+                    width: parent.width
+                    y: Math.max(0, Math.min(parent.height - height,
+                        todoList.originY + rowDrag.slot * todoWindow.rowHeight - todoList.contentY))
+                    color: GX.GxdePalette.accent
+                }
+                Timer {
+                    interval: 75
+                    repeat: true
+                    running: rowDrag.moving && rowDrag.containsMouse && todoList.contentHeight > todoList.height
+                        && (rowDrag.mouseY < todoWindow.rowHeight / 2 || rowDrag.mouseY > rowDrag.height - todoWindow.rowHeight / 2)
+                    onTriggered: {
+                        const step = rowDrag.mouseY < rowDrag.height / 2 ? -1 : 1
+                        todoList.contentY = Math.max(todoList.originY, Math.min(todoList.originY + todoList.contentHeight - todoList.height,
+                            todoList.contentY + step * todoWindow.rowHeight / 2))
                     }
                 }
             }
