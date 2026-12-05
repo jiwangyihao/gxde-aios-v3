@@ -335,7 +335,12 @@ Native.GXMainWindow {
         width: Math.min(560, root.width - 24); contentItem: Native.Label { text: toast.message; textFormat: Text.PlainText; wrapMode: Text.WordWrap }
         Timer { id: toastExpiry; interval: 4500; onTriggered: toast.close() }
     }
-    Binding { target: root.appExtensions; property: "darkTheme"; value: appearance.effectiveDark }
+    Binding {
+        target: root.appExtensions
+        property: "darkTheme"
+        // Follow the native desktop, including GXDE GtkTheme when the portal has no preference.
+        value: appearance.scheme === "system" ? root.appPlatform.dark : appearance.effectiveDark
+    }
     Connections {
         target: root.appHost
         function onActivated(intent) { root.activate(intent) }

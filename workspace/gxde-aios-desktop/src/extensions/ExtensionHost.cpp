@@ -13,6 +13,11 @@
 #include <algorithm>
 
 namespace {
+const QString sparkyId = QStringLiteral("spark.sparky");
+QString installedMascotRoot()
+{
+    return QDir::cleanPath(QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral(GXDE_INSTALLED_MASCOT_ROOT)));
+}
 const QStringList surfaces{"composer.actions", "message.actions", "composer.strip", "panels", "composer.tools", "session.actions"};
 // Upstream negotiates the plugin placement through surfaces, but it is not an
 // invokable contribution surface and must not enter the dispatch allowlist.
@@ -38,8 +43,14 @@ ExtensionHost::ExtensionHost(DshTransport *transport, QObject *parent, const QSt
       m_settings(settingsFile.isEmpty() ? std::make_unique<QSettings>() : std::make_unique<QSettings>(settingsFile, QSettings::IniFormat))
 {
     m_clock.start();
-    m_packDirectory = m_settings->value("extensions/mascotDirectory", QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/mascots").toString();
-    m_selectedPack = m_settings->value("extensions/mascot", QString()).toString();
+    const auto selected = m_settings->value("extensions/mascot");
+    // Before the data component existed, an explicitly selected pack without a saved
+    // directory came from the user's app-data directory, not the installation.
+    const auto defaultRoot = selected.isValid()
+        ? QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/mascots")
+        : installedMascotRoot();
+    m_packDirectory = m_settings->value("extensions/mascotDirectory", defaultRoot).toString();
+    m_selectedPack = selected.toString();
     m_mascotEnabled = m_settings->value("extensions/mascotEnabled", false).toBool();
     m_webEnabled = m_settings->value("extensions/webEnabled", false).toBool();
     m_webUrl = m_settings->value("extensions/webUrl").toUrl();
@@ -745,6 +756,8 @@ void ExtensionHost::selectMascot(const QString &id)
 {
     m_selectedPack = id;
     m_settings->setValue("extensions/mascot", id);
+    m_settings->setValue("extensions/mascotDirectory", m_packDirectory);
+    m_settings->setValue("extensions/mascotEnabled", m_mascotEnabled);
     if (m_mascotEnabled) updateMascot(); else emit mascotChanged();
 }
 void ExtensionHost::setDarkTheme(bool dark)
@@ -770,6 +783,21 @@ void ExtensionHost::updateMascot()
 {
     QStringList issues;
     m_packs = MascotPacks::discover(m_packDirectory, &issues);
+    if (!m_settings->contains("extensions/mascot")) {
+        m_selectedPack.clear();
+        const QDir installed(installedMascotRoot());
+        if (QDir(m_packDirectory) == installed) {
+            const auto expected = QDir::cleanPath(installed.canonicalPath() + '/' + sparkyId);
+            for (const auto &candidate : std::as_const(m_packs)) {
+                const auto pack = candidate.toMap();
+                if (pack.value("id").toString() == sparkyId && pack.value("directory").toString() == expected) {
+                    m_selectedPack = sparkyId;
+                    break;
+                }
+            }
+        }
+        m_mascotEnabled = m_settings->value("extensions/mascotEnabled", !m_selectedPack.isEmpty()).toBool();
+    }
     m_mascotError = issues.join('\n');
     m_mascotSource.clear();
     m_mascotCredit.clear();

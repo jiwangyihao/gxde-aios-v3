@@ -45,6 +45,14 @@ add_library(gxde_desktop_core STATIC
 if(Qt6_VERSION VERSION_LESS 6.10)
     target_sources(gxde_desktop_core PRIVATE engine/SessionFilterModel.cpp engine/SessionFilterModel.h)
 endif()
+# Find the data component relative to the executable, including after --prefix relocation.
+if(APPLE)
+    set(mascot_executable_dir "${CMAKE_INSTALL_PREFIX}/gxde-aios-desktop.app/Contents/MacOS")
+else()
+    set(mascot_executable_dir "${CMAKE_INSTALL_FULL_BINDIR}")
+endif()
+file(RELATIVE_PATH mascot_root "${mascot_executable_dir}" "${CMAKE_INSTALL_FULL_DATADIR}/gxde-aios/mascots")
+target_compile_definitions(gxde_desktop_core PRIVATE GXDE_INSTALLED_MASCOT_ROOT="${mascot_root}")
 target_include_directories(gxde_desktop_core PUBLIC . "${GXDE_CONTRACTS_DIR}/include" PRIVATE "${QRENCODE_INCLUDE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}")
 target_link_libraries(gxde_desktop_core PUBLIC Qt6::Core Qt6::Gui Qt6::Quick Qt6::QuickControls2
     Qt6::Network Qt6::WebSockets Qt6::Widgets GXDE::Portal GXDE::WindowEffects

@@ -71,11 +71,11 @@ QJsonObject asset(const QString &path, const QString &author, const QString &lic
     return {{"path", path}, {"author", author}, {"source", "https://example.invalid/owned-test-geometry"},
             {"license", license}, {"licenseUrl", "https://example.invalid/license/" + license}, {"changes", "Original four-pixel square fixture"}, {"copyright", "Copyright test authors"}};
 }
-bool makePack(const QString &root)
+bool makePack(const QString &root, const QString &id = QStringLiteral("owned"))
 {
     const auto directory = root + "/owned";
     if (!QDir().mkpath(directory)) return false;
-    const QJsonObject manifest{{"version", 2}, {"id", "owned"}, {"name", "Owned squares"},
+    const QJsonObject manifest{{"version", 2}, {"id", id}, {"name", "Owned squares"},
         {"assets", QJsonObject{{"light", asset("light.png", "Light author", "CC0-1.0")}, {"dark", asset("dark.png", "Dark author", "MIT")}}}};
     return writeBytes(directory + "/light.png", ownedRaster(qRgb(255, 0, 0))) &&
            writeBytes(directory + "/dark.png", ownedRaster(qRgb(0, 0, 255))) &&
@@ -803,6 +803,22 @@ private slots:
         QStringList issues;
         QVERIFY(MascotPacks::discover(root.path(), &issues).isEmpty());
         QVERIFY(!issues.isEmpty());
+    }
+    void customSparkyIsNotTheInstalledDefault()
+    {
+        QTemporaryDir dir;
+        QVERIFY(makePack(dir.path(), QStringLiteral("spark.sparky")));
+        const auto preferences = dir.filePath("prefs.ini");
+        {
+            ExtensionHost host(nullptr, nullptr, preferences);
+            host.setMascotDirectory(dir.path());
+            QCOMPARE(host.mascotPacks().size(), 1);
+            QVERIFY(host.selectedMascot().isEmpty());
+            QVERIFY(host.mascotSource().isEmpty());
+        }
+        ExtensionHost reopened(nullptr, nullptr, preferences);
+        QVERIFY(!reopened.mascotEnabled());
+        QVERIFY(reopened.mascotSource().isEmpty());
     }
     void mascotThemeCreditAndOffPersistence()
     {
