@@ -9,6 +9,8 @@ Usage: build-native.sh QT_PREFIX GXTK7_REPO BERNESE_REPO NEW_WORK_DIR ARCHITECTU
 
 Run on an authorized macOS/Xcode runner with an existing Qt 6.10+ macOS kit,
 matching private development headers and runnable host tools. No downloads.
+Ninja is preferred; otherwise the existing Xcode make uses Unix Makefiles.
+Quote path arguments, including any path containing spaces.
 ARCHITECTURES is arm64, x86_64, or 'arm64;x86_64'; it is never inferred from
 uname or from a universal Qt kit. The managed Desktop product remains arm64.
 NEW_WORK_DIR must have an existing parent and must not exist itself.
@@ -38,9 +40,17 @@ if [[ $(uname -s) != Darwin ]]; then
     echo 'Native macOS with an authorized Apple SDK is required; Linux objects are not a substitute.' >&2
     exit 2
 fi
-for tool in xcrun cmake ninja python3 git; do
+for tool in xcrun cmake python3 git; do
     command -v "$tool" >/dev/null || { echo "Required native build tool missing: $tool" >&2; exit 2; }
 done
+if build_tool=$(command -v ninja); then
+    generator=Ninja
+elif build_tool=$(xcrun --sdk macosx --find make); then
+    generator='Unix Makefiles'
+else
+    echo 'Neither installed Ninja nor Xcode make is available.' >&2
+    exit 2
+fi
 
 source_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 qt=$(cd "$1" && pwd -P)
@@ -74,10 +84,10 @@ run() {
     printf '\n' | tee -a "$work/commands.log"
     "$@" 2>&1 | tee -a "$work/commands.log"
 }
-printf 'SDK: %s\nCompiler: %s\nQt prefix: %s\nTarget slices: %s\n' \
-    "$sysroot" "$cxx" "$qt" "$architectures" | tee "$work/commands.log"
+printf 'SDK: %s\nCompiler: %s\nQt prefix: %s\nTarget slices: %s\nGenerator: %s\nBuild tool: %s\n' \
+    "$sysroot" "$cxx" "$qt" "$architectures" "$generator" "$build_tool" | tee "$work/commands.log"
 
-native=(-G Ninja -DCMAKE_BUILD_TYPE=Release
+native=(-G "$generator" "-DCMAKE_MAKE_PROGRAM=$build_tool" -DCMAKE_BUILD_TYPE=Release
     "-DCMAKE_OSX_ARCHITECTURES=$architectures" "-DCMAKE_OSX_SYSROOT=$sysroot"
     "-DCMAKE_CXX_COMPILER=$cxx" "-DQt6_DIR=$qt/lib/cmake/Qt6"
     -DCMAKE_EXPORT_COMPILE_COMMANDS=ON)
