@@ -374,7 +374,7 @@ private slots:
         }
         const auto previous = app.desk.items();
         QVERIFY(!app.desk.addAttachments({QVariantMap{{"text", "private test note"}}}));
-        const QString refusal = chinese ? QStringLiteral("本机暂存服务尚未就绪，请连接本机服务后刷新暂存区。")
+        const QString refusal = chinese ? QStringLiteral("本机暂存服务未就绪。请连接后刷新暂存区。")
             : QStringLiteral("Local staging is not ready. Connect to the local service, then refresh staging.");
         auto *notice = portal->findChild<QQuickItem *>(QStringLiteral("deskRetentionStatus"));
         QVERIFY(notice);
@@ -599,13 +599,13 @@ private slots:
                  : QStringLiteral("DSH runtime: Unknown (not connected)"));
         QCOMPARE(label(dialog, "aboutBridgeVersion"), chinese ? QStringLiteral("扩展桥接版本：未知")
                  : QStringLiteral("Extension bridge release: Unknown"));
-        QCOMPARE(label(dialog, "aboutShellLicense"), chinese ? QStringLiteral("当前应用尚未声明许可证。")
-                 : QStringLiteral("This application has not declared a license."));
-        QCOMPARE(label(dialog, "aboutShellSource"), chinese ? QStringLiteral("项目源码：https://github.com/jiwangyihao/gxde-aios-v3")
-                 : QStringLiteral("Project source: https://github.com/jiwangyihao/gxde-aios-v3"));
+        QCOMPARE(label(dialog, "aboutShellLicense"), chinese ? QStringLiteral("本版 GXDE AIOS 未声明应用许可证。")
+                 : QStringLiteral("This release of GXDE AIOS does not declare an application license."));
+        QCOMPARE(label(dialog, "aboutShellSource"), chinese ? QStringLiteral("本应用源码：https://github.com/jiwangyihao/gxde-aios-v3")
+                 : QStringLiteral("Source for this application: https://github.com/jiwangyihao/gxde-aios-v3"));
         QCOMPARE(label(dialog, "aboutLegacyReference"), chinese
-                 ? QStringLiteral("旧版参考项目：gxde-ai-see（GXDE OS Team，GPL-3.0-or-later）。")
-                 : QStringLiteral("Legacy reference project: gxde-ai-see (GXDE OS Team, GPL-3.0-or-later)."));
+                 ? QStringLiteral("旧版参考项目 gxde-ai-see（GXDE OS Team）的许可是 GPL-3.0-or-later。")
+                 : QStringLiteral("Legacy reference: gxde-ai-see by GXDE OS Team, licensed under GPL-3.0-or-later."));
         capture(dialog, localeName);
         auto *close = windowItem(dialog, QStringLiteral("aboutCloseButton"));
         QVERIFY(close && close->isVisible() && close->window() == dialog);

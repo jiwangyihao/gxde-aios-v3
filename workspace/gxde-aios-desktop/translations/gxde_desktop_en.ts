@@ -16,10 +16,6 @@
             <translation>Qt runtime: %1</translation>
         </message>
         <message>
-            <source>DSH 运行时：未知（已连接；ready 元数据未提供版本）</source>
-            <translation>DSH runtime: Unknown (connected; ready metadata does not report a release)</translation>
-        </message>
-        <message>
             <source>DSH 运行时：未知（未连接）</source>
             <translation>DSH runtime: Unknown (not connected)</translation>
         </message>
@@ -28,48 +24,24 @@
             <translation>Extension bridge release: %1</translation>
         </message>
         <message>
-            <source>扩展桥接版本：未知（未取得发布版本）</source>
-            <translation>Extension bridge release: Unknown (no release received)</translation>
-        </message>
-        <message>
-            <source>应用版本来自此构建的 CMake PROJECT_VERSION；Qt 来自当前运行库。桥接版本仅取自已认证宿主的 contributions.bridge，不是协议版本。</source>
-            <translation>The application release comes from this build’s CMake PROJECT_VERSION; Qt is the loaded runtime. The bridge release comes only from the authenticated host’s contributions.bridge, not its protocol number.</translation>
-        </message>
-        <message>
             <source>许可证</source>
             <translation>License</translation>
-        </message>
-        <message>
-            <source>当前原生壳许可证：未声明（本源码树没有 LICENSE/COPYING）。</source>
-            <translation>Native shell license: Not declared (this source tree has no LICENSE/COPYING).</translation>
-        </message>
-        <message>
-            <source>当前原生壳源码仓库：未配置（本检出没有远程地址）。</source>
-            <translation>Native shell source repository: Not configured (this checkout has no remote URL).</translation>
-        </message>
-        <message>
-            <source>旧版参考：gxde-ai-see；GXDE OS Team；GPL-3.0-or-later。依据：上游 src/ui/aboutdialog.cpp 与 LICENSE。此许可与仓库不代表当前原生壳。</source>
-            <translation>Legacy reference: gxde-ai-see, GXDE OS Team, GPL-3.0-or-later. Sources: upstream src/ui/aboutdialog.cpp and LICENSE. That license and repository do not describe this native shell.</translation>
         </message>
         <message>
             <source>旧版参考源码：github.com/GXDE-OS/gxde-ai-see</source>
             <translation>Legacy reference source: github.com/GXDE-OS/gxde-ai-see</translation>
         </message>
         <message>
-            <source>翻译范围：关于、工作台核心导航和输入、桌面集成控制。尚未完整翻译：暂存与内容工厂、待办、模型/远程主机返回内容、扩展提供的内容、深层业务对话框和部分状态/错误。缺少非中文地区或语言翻译时回退英文；中文保持中文。</source>
-            <translation>Translation coverage: About, core workspace navigation and input, and desktop integration controls. Not fully translated: staging and content factory, to-do, model/remote-host output, extension content, deeper feature dialogs, and some status/error messages. Missing non-Chinese regional or language translations fall back to English; Chinese stays Chinese.</translation>
-        </message>
-        <message>
             <source>关闭</source>
             <translation>Close</translation>
         </message>
         <message>
-            <source>项目源码：%1</source>
-            <translation>Project source: %1</translation>
+            <source>本应用源码：%1</source>
+            <translation>Source for this application: %1</translation>
         </message>
         <message>
-            <source>旧版参考项目：gxde-ai-see（GXDE OS Team，GPL-3.0-or-later）。</source>
-            <translation>Legacy reference project: gxde-ai-see (GXDE OS Team, GPL-3.0-or-later).</translation>
+            <source>旧版参考项目 gxde-ai-see（GXDE OS Team）的许可是 GPL-3.0-or-later。</source>
+            <translation>Legacy reference: gxde-ai-see by GXDE OS Team, licensed under GPL-3.0-or-later.</translation>
         </message>
         <message>
             <source>DSH 运行时：未知（已连接）</source>
@@ -80,8 +52,8 @@
             <translation>Extension bridge release: Unknown</translation>
         </message>
         <message>
-            <source>当前应用尚未声明许可证。</source>
-            <translation>This application has not declared a license.</translation>
+            <source>本版 GXDE AIOS 未声明应用许可证。</source>
+            <translation>This release of GXDE AIOS does not declare an application license.</translation>
         </message>
     </context>
     <context>
@@ -289,18 +261,6 @@
     <context>
         <name>PortalWindow</name>
         <message>
-            <source>传送门</source>
-            <translation>Portal</translation>
-        </message>
-        <message>
-            <source>待办</source>
-            <translation>To-do</translation>
-        </message>
-        <message>
-            <source>粘贴</source>
-            <translation>Paste</translation>
-        </message>
-        <message>
             <source>添加文本</source>
             <translation>Add text</translation>
         </message>
@@ -317,20 +277,8 @@
             <translation>Paste original images, files, or text</translation>
         </message>
         <message>
-            <source>隐藏</source>
-            <translation>Hide</translation>
-        </message>
-        <message>
             <source>隐藏传送门</source>
             <translation>Hide Portal</translation>
-        </message>
-        <message>
-            <source>暂存区保存在本机</source>
-            <translation>Staged items are stored locally</translation>
-        </message>
-        <message>
-            <source>DSH 未连接：仅在本机暂存，未发送。</source>
-            <translation>DSH is not connected: staged locally only, not sent.</translation>
         </message>
         <message>
             <source>拖动时弹出</source>
@@ -341,16 +289,8 @@
             <translation>Could not save the automatic popup preference.</translation>
         </message>
         <message>
-            <source>固定面板</source>
-            <translation>Pin panel</translation>
-        </message>
-        <message>
             <source>固定传送门面板</source>
             <translation>Pin the Portal panel</translation>
-        </message>
-        <message>
-            <source>退出全屏时即使暂存区为空也恢复此面板；不固定暂存项。</source>
-            <translation>Restore this panel after fullscreen even when staging is empty; this does not pin staged items.</translation>
         </message>
         <message>
             <source>分词预览</source>
@@ -369,8 +309,8 @@
             <translation>Refresh staging</translation>
         </message>
         <message>
-            <source>正在等待暂存服务确认…</source>
-            <translation>Waiting for the staging service to confirm…</translation>
+            <source>正在等待保存确认…</source>
+            <translation>Waiting for save confirmation…</translation>
         </message>
         <message>
             <source>传送门 · GXDE AIOS</source>
@@ -493,8 +433,8 @@
             <translation>Select all, invert or clear the selection, or remove unavailable references.</translation>
         </message>
         <message>
-            <source>仅提交给已认证的本机暂存服务；服务确认后才保存，不发送给模型。</source>
-            <translation>Dropped items go to the authenticated local staging service, not to a model. They are saved only after the service confirms.</translation>
+            <source>内容只交给已认证的本机暂存服务，不发给模型。收到确认才显示为已保存。</source>
+            <translation>Content goes only to the authenticated local staging service, not to the model. It is shown as saved only after confirmation.</translation>
         </message>
         <message>
             <source>%1 / %2</source>
@@ -1393,10 +1333,6 @@ Select the destination conversation before restoring the text and images. You st
             <translation>Message draft</translation>
         </message>
         <message>
-            <source>只有明确发送才会把草稿交给所选会话的模型。</source>
-            <translation>The draft reaches the selected conversation's model only when you explicitly send it.</translation>
-        </message>
-        <message>
             <source>添加文件</source>
             <translation>Add files</translation>
         </message>
@@ -1445,56 +1381,32 @@ Select the destination conversation before restoring the text and images. You st
             <translation>Send</translation>
         </message>
         <message>
-            <source>目前仅保存在本机。点击发送，才会把原件（可能含元数据）和文字交给当前会话的模型。</source>
-            <translation>Stored locally only. Sending passes the originals (which may contain metadata) and text to the current conversation's model.</translation>
-        </message>
-        <message>
-            <source>目前仅保存在本机。点击发送才会向当前会话提交：图片按原件发送；普通文件按各项标注发送正文或引用。只有单独授权的文件才上传原件。</source>
-            <translation>Stored locally only until you send to the current conversation. Images are sent as originals; other files are sent as text or references as indicated. Original files are uploaded only when separately authorized.</translation>
-        </message>
-        <message>
-            <source>正在提交到所选会话；主机接收入队不等于模型已收到原件。</source>
-            <translation>Submitting to the selected conversation; host queue acceptance does not mean the model has received the originals.</translation>
-        </message>
-        <message>
-            <source>当前未连接。你可以继续编辑草稿，恢复连接后手动发送。</source>
-            <translation>Not connected. You can keep editing the draft and send it manually after reconnecting.</translation>
-        </message>
-        <message>
-            <source>正在同步会话，暂不能发送。</source>
-            <translation>Synchronizing the conversation; sending is temporarily unavailable.</translation>
-        </message>
-        <message>
-            <source>将失败的图文恢复到此草稿</source>
-            <translation>Restore failed text and images to this draft</translation>
-        </message>
-        <message>
             <source>草稿附件预览</source>
             <translation>Draft attachment preview</translation>
         </message>
         <message>
-            <source>正在提交，请稍候。草稿会保留到主机确认。</source>
-            <translation>Submitting. Your draft is kept until the host confirms.</translation>
+            <source>正在提交。主机确认入队前保留草稿。</source>
+            <translation>Submitting. Your draft stays here until the host confirms it is queued.</translation>
         </message>
         <message>
             <source>将图文恢复到此草稿</source>
             <translation>Restore text and images to this draft</translation>
         </message>
         <message>
-            <source>点击发送后，才会将草稿发送给当前会话的模型。</source>
-            <translation>Your draft goes to this conversation’s model only when you select Send.</translation>
+            <source>草稿留在本机，发送时才提交到当前会话。</source>
+            <translation>Your draft stays on this device until you send it to this conversation.</translation>
         </message>
         <message>
             <source>正在停止…</source>
             <translation>Stopping…</translation>
         </message>
         <message>
-            <source>图片和文字暂存在本机。点击发送后，会将图片原件（可能含元数据）和文字发送给当前会话的模型。</source>
-            <translation>The image and text are on this computer. Selecting Send will send the original image (which may contain metadata) and the text to this conversation’s model.</translation>
+            <source>图文暂留本机。发送时，文字和原图会提交到当前会话供模型使用。原图可能含元数据。</source>
+            <translation>Images and text stay on this device until you send. Send submits the text and original images to this conversation. Original images may contain metadata.</translation>
         </message>
         <message>
-            <source>附件暂存在本机。发送时，图片使用原件；其他文件按各项说明发送正文或摘要。只有单独勾选授权的文件才会上传原件。</source>
-            <translation>The attachments are on this computer. Sending uses the original images; other files are sent as text or a digest as indicated for each item. An original file is uploaded only if you select it for upload.</translation>
+            <source>附件暂留本机。发送时使用原图（可能含元数据）；其他文件按各项说明发送正文或摘要。要上传其他文件的原件，请逐项勾选。</source>
+            <translation>Attachments stay on this device until you send. Images are sent as originals and may contain metadata. Other files send text or file details as shown. Select each file separately to upload its original.</translation>
         </message>
         <message>
             <source>尚未连接。你可以继续编辑草稿，连接后再发送。</source>
@@ -1644,23 +1556,23 @@ Select the destination conversation before restoring the text and images. You st
     <context>
         <name>DeskStore</name>
         <message>
-            <source>保存状态待确认。请刷新暂存区核对，内容已保留。</source>
-            <translation>Save not confirmed. Refresh staging to check. Your content has been kept.</translation>
+            <source>尚不确定是否已保存。内容仍在此处，请刷新暂存区核对。</source>
+            <translation>Save not confirmed. Your content is still here. Refresh staging to check.</translation>
         </message>
         <message>
-            <source>暂存服务正在处理请求，请等待完成后再操作。</source>
-            <translation>The staging service is busy. Wait for the current request to finish.</translation>
+            <source>暂存区正忙。请等当前操作结束。</source>
+            <translation>Staging is busy. Wait for the current action to finish.</translation>
         </message>
         <message>
-            <source>暂存服务连接已改变，请连接本机服务后刷新暂存区。</source>
-            <translation>The staging connection changed. Reconnect to the local service and refresh staging.</translation>
+            <source>暂存连接已更改。请重连本机服务，再刷新暂存区。</source>
+            <translation>The staging connection changed. Reconnect to the local service, then refresh staging.</translation>
         </message>
         <message>
             <source>未提交。%1</source>
             <translation>Not submitted. %1</translation>
         </message>
         <message>
-            <source>本机暂存服务尚未就绪，请连接本机服务后刷新暂存区。</source>
+            <source>本机暂存服务未就绪。请连接后刷新暂存区。</source>
             <translation>Local staging is not ready. Connect to the local service, then refresh staging.</translation>
         </message>
         <message>
@@ -1700,8 +1612,8 @@ Select the destination conversation before restoring the text and images. You st
             <translation>Add to to-do draft</translation>
         </message>
         <message>
-            <source>暂存服务已保存 %1 项原始内容</source>
-            <translation>Items saved by the staging service: %1</translation>
+            <source>已保存到暂存区：%1 项。</source>
+            <translation>Items saved to staging: %1.</translation>
         </message>
         <message>
             <source>暂存图片过大或无法解码。请检查图片后重新暂存。</source>
@@ -1751,51 +1663,51 @@ Select the destination conversation before restoring the text and images. You st
     <context>
         <name>PortalStagingClient</name>
         <message>
-            <source>保存状态待确认。请刷新暂存区核对，内容已保留。</source>
-            <translation>Save not confirmed. Refresh staging to check. Your content has been kept.</translation>
+            <source>尚不确定是否已保存。内容仍在此处，请刷新暂存区核对。</source>
+            <translation>Save not confirmed. Your content is still here. Refresh staging to check.</translation>
         </message>
         <message>
-            <source>保存请求不属于当前暂存服务，请重新连接本机服务并刷新暂存区。</source>
-            <translation>This save request belongs to a different staging service. Reconnect to the local service and refresh staging.</translation>
+            <source>保存目标不符。请重连本机服务，再刷新暂存区。</source>
+            <translation>The request is for a different staging service. Reconnect to the local service, then refresh staging.</translation>
         </message>
         <message>
-            <source>保存请求不符合暂存服务要求，请检查内容后重新保存。</source>
-            <translation>The staging service could not accept this request. Check the content before saving again.</translation>
+            <source>内容不符合暂存要求。请检查后再试。</source>
+            <translation>The content does not meet the staging requirements. Check it and try again.</translation>
         </message>
         <message>
-            <source>暂存内容达到服务限制，请减少内容或整理暂存区后重新保存。</source>
-            <translation>The staging limit has been reached. Reduce the content or clear space in staging before saving again.</translation>
+            <source>已达暂存上限。请减少内容或清理暂存区，再试一次。</source>
+            <translation>Staging is at its limit. Save less content or remove some items, then try again.</translation>
         </message>
         <message>
-            <source>暂存区已被其他操作更新，请刷新暂存区后重新保存。</source>
-            <translation>Another operation changed staging. Refresh staging before saving again.</translation>
+            <source>暂存区已更新。请刷新后再保存。</source>
+            <translation>Staging has changed. Refresh it, then save again.</translation>
         </message>
         <message>
-            <source>暂存区最多 %1 项，请整理现有内容或减少本次保存项数后重新保存。</source>
-            <translation>Staging holds up to %1 items. Remove existing items or save fewer at a time.</translation>
+            <source>最多可暂存 %1 项。请清理暂存区或减少本次保存的项目，再试一次。</source>
+            <translation>Staging holds up to %1 items. Remove some items or save fewer at once, then try again.</translation>
         </message>
         <message>
-            <source>暂存服务已拒绝保存。%1</source>
-            <translation>The staging service refused the save. %1</translation>
+            <source>保存被拒绝。%1</source>
+            <translation>Save refused. %1</translation>
         </message>
         <message>
-            <source>暂存服务正在处理请求，请等待完成后再操作。</source>
-            <translation>The staging service is busy. Wait for the current request to finish.</translation>
+            <source>暂存区正忙。请等当前操作结束。</source>
+            <translation>Staging is busy. Wait for the current action to finish.</translation>
         </message>
         <message>
-            <source>暂存服务连接已改变，请连接本机服务后刷新暂存区。</source>
-            <translation>The staging connection changed. Reconnect to the local service and refresh staging.</translation>
+            <source>暂存连接已更改。请重连本机服务，再刷新暂存区。</source>
+            <translation>The staging connection changed. Reconnect to the local service, then refresh staging.</translation>
         </message>
         <message>
-            <source>暂存项目已改变，请刷新暂存区后重新保存。</source>
-            <translation>The staged item changed. Refresh staging before saving again.</translation>
+            <source>该项目已更改。请刷新后再保存。</source>
+            <translation>The item has changed. Refresh staging, then save again.</translation>
         </message>
         <message>
             <source>未提交。%1</source>
             <translation>Not submitted. %1</translation>
         </message>
         <message>
-            <source>本机暂存服务尚未就绪，请连接本机服务后刷新暂存区。</source>
+            <source>本机暂存服务未就绪。请连接后刷新暂存区。</source>
             <translation>Local staging is not ready. Connect to the local service, then refresh staging.</translation>
         </message>
         <message>
@@ -2812,8 +2724,8 @@ You can keep editing your draft.</translation>
             <translation>Current directory: %1</translation>
         </message>
         <message>
-            <source>将窗口设置和已有的旧版备份复制到所选目录的 desk 文件夹，保留原目录。当前暂存记录和原件由 Portal 服务保存，用户待办由 Todo 服务保存；切换此目录不会迁移这些业务数据，也不会更改 DSH 或系统偏好。</source>
-            <translation>Copy window settings and existing legacy backups to the desk folder in the selected directory, keeping the original directory. Staged records and originals are stored by the Portal service; to-do items are stored by the Todo service. Changing this directory does not move that data or change DSH or system preferences.</translation>
+            <source>选择本机目录。窗口设置和已有的旧版备份会复制到其中的 desk 文件夹，原目录保留。暂存记录、原件和待办不移动，DSH 和系统偏好不变。</source>
+            <translation>Choose a local folder. Window settings and any legacy backups are copied to its desk subfolder. The old folder is kept. Staged items, their originals and to-dos stay where they are. DSH and system preferences do not change.</translation>
         </message>
         <message>
             <source>新目录的绝对路径</source>
@@ -2832,8 +2744,8 @@ You can keep editing your draft.</translation>
             <translation>Change desktop data directory</translation>
         </message>
         <message>
-            <source>本地目录已启用，旧版备份已保留；暂存和待办的宿主存储位置不变。</source>
-            <translation>The local directory is now in use and legacy backups have been preserved. Host storage locations for staging and to-do items are unchanged.</translation>
+            <source>已启用所选目录。原目录保留，暂存内容和待办未移动。</source>
+            <translation>The selected folder is now in use. The old folder was kept. Staged content and to-dos have not moved.</translation>
         </message>
     </context>
     <context>
@@ -3467,6 +3379,10 @@ Fingerprint: %3</translation>
             <source>模型切换结果尚未确认，正在重新同步会话。草稿已保留，请在同步后核对模型，再手动发送。%1</source>
             <translation>The model change is unconfirmed. The conversation is syncing again. Your draft has been kept. Check the model after sync, then select Send when ready.%1</translation>
         </message>
+        <message>
+            <source>未确认入队。原图和文字已保留，请先核对会话记录再决定是否重试。</source>
+            <translation>The host did not confirm that the message was queued. Your images and text are still here. Check the conversation before trying again.</translation>
+        </message>
     </context>
     <context>
         <name>AttachmentDrop</name>
@@ -3995,6 +3911,57 @@ Fingerprint: %3</translation>
         <message>
             <source>删除待办</source>
             <translation>Delete to-do item</translation>
+        </message>
+    </context>
+    <context>
+        <name>MascotLicenseDialog</name>
+        <message>
+            <source>作品许可</source>
+            <translation>Artwork license</translation>
+        </message>
+        <message>
+            <source>关闭</source>
+            <translation>Close</translation>
+        </message>
+        <message>
+            <source>深色形象：%1</source>
+            <translation>Dark theme artwork: %1</translation>
+        </message>
+        <message>
+            <source>浅色形象：%1</source>
+            <translation>Light theme artwork: %1</translation>
+        </message>
+        <message>
+            <source>作者：%1</source>
+            <translation>Author: %1</translation>
+        </message>
+        <message>
+            <source>许可：%1</source>
+            <translation>License: %1</translation>
+        </message>
+        <message>
+            <source>来源：%1</source>
+            <translation>Source: %1</translation>
+        </message>
+        <message>
+            <source>显示文件：%1</source>
+            <translation>Displayed file: %1</translation>
+        </message>
+        <message>
+            <source>修改说明：%1</source>
+            <translation>Changes: %1</translation>
+        </message>
+        <message>
+            <source>许可链接：%1</source>
+            <translation>License link: %1</translation>
+        </message>
+        <message>
+            <source>随包许可：%1</source>
+            <translation>Bundled license: %1</translation>
+        </message>
+        <message>
+            <source>复制完整许可</source>
+            <translation>Copy full license text</translation>
         </message>
     </context>
 </TS>

@@ -1029,7 +1029,7 @@ void ChatSession::sendContent(QJsonArray content, const QString &requestId)
                    {"mode", m_mode}, {"content", content}, {"clientTimeZone", QString::fromUtf8(QTimeZone::systemTimeZoneId())}}), this,
                    [this, requestId](QJsonValue value, const QString &error) {
         finishSend(requestId, !error.isEmpty() ? error : value.toObject().value("accepted").toBool()
-            ? QString() : tr("DSH 未确认请求入队；原图和文字已保留，请检查会话记录后明确重试"));
+            ? QString() : tr("未确认入队。原图和文字已保留，请先核对会话记录再决定是否重试。"));
     });
 }
 

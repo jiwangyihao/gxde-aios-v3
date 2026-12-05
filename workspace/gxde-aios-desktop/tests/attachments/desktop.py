@@ -455,7 +455,7 @@ class _Desktop:
         self.notice("在本机查看原始内容。", "preview")
 
     def send(self):
-        self.notice("目前仅保存在本机。点击发送，才会把原件（可能含元数据）和文字交给当前会话的模型。", "composer")
+        self.notice("图文暂留本机。发送时，文字和原图会提交到当前会话供模型使用。原图可能含元数据。", "composer")
         self.click("发送")
         self.evidence["explicit_send_clicks"] = self.evidence.get("explicit_send_clicks", 0) + 1
 

@@ -48,8 +48,8 @@ void PortalStagingClient::reset() {
     m_host.clear();
     m_blobs.clear();
     if (staged) staged(preparing ? StageOutcome::NotSubmitted : StageOutcome::Unconfirmed, {},
-        preparing ? tr("未提交。%1").arg(tr("暂存服务连接已改变，请连接本机服务后刷新暂存区。"))
-                  : tr("保存状态待确认。请刷新暂存区核对，内容已保留。"));
+        preparing ? tr("未提交。%1").arg(tr("暂存连接已更改。请重连本机服务，再刷新暂存区。"))
+                  : tr("尚不确定是否已保存。内容仍在此处，请刷新暂存区核对。"));
     emit snapshotChanged({});
     emit stateChanged();
     if (m_removal) emit operationFailed(pendingRemovalMessage());
@@ -83,8 +83,8 @@ void PortalStagingClient::refresh() {
 
 bool PortalStagingClient::writable(QString &message) const {
     if (localHost() && ready() && !busy()) return true;
-    message = busy() ? tr("暂存服务正在处理请求，请等待完成后再操作。")
-                     : tr("本机暂存服务尚未就绪，请连接本机服务后刷新暂存区。");
+    message = busy() ? tr("暂存区正忙。请等当前操作结束。")
+                     : tr("本机暂存服务未就绪。请连接后刷新暂存区。");
     return false;
 }
 
@@ -126,18 +126,18 @@ bool PortalStagingClient::mutate(QJsonObject body, Done done, const QStringList 
             const auto limit = integer(refusal.value("maxItems"));
             QString reason;
             if (code == QStringLiteral("portal/revision"))
-                reason = tr("暂存区已被其他操作更新，请刷新暂存区后重新保存。");
+                reason = tr("暂存区已更新。请刷新后再保存。");
             else if (code == QStringLiteral("portal/limit") && (!refusal.contains("maxItems") || limit > 0))
-                reason = limit > 0 ? tr("暂存区最多 %1 项，请整理现有内容或减少本次保存项数后重新保存。").arg(limit)
-                                   : tr("暂存内容达到服务限制，请减少内容或整理暂存区后重新保存。");
+                reason = limit > 0 ? tr("最多可暂存 %1 项。请清理暂存区或减少本次保存的项目，再试一次。").arg(limit)
+                                   : tr("已达暂存上限。请减少内容或清理暂存区，再试一次。");
             else if (code == QStringLiteral("portal/invalid-request"))
-                reason = tr("保存请求不符合暂存服务要求，请检查内容后重新保存。");
+                reason = tr("内容不符合暂存要求。请检查后再试。");
             else if (code == QStringLiteral("portal/scope"))
-                reason = tr("保存请求不属于当前暂存服务，请重新连接本机服务并刷新暂存区。");
+                reason = tr("保存目标不符。请重连本机服务，再刷新暂存区。");
             else if (code == QStringLiteral("portal/missing"))
-                reason = tr("暂存项目已改变，请刷新暂存区后重新保存。");
+                reason = tr("该项目已更改。请刷新后再保存。");
             if (!reason.isEmpty()) {
-                failRequest(tr("暂存服务已拒绝保存。%1").arg(reason), StageOutcome::Rejected,
+                failRequest(tr("保存被拒绝。%1").arg(reason), StageOutcome::Rejected,
                             code == QStringLiteral("portal/limit"));
                 return;
             }
@@ -159,7 +159,7 @@ bool PortalStagingClient::mutate(QJsonObject body, Done done, const QStringList 
         QStringList added;
         if (!error.isEmpty() || !adopt(value.toObject(), body, added)) {
             if (staging) {
-                failRequest(tr("保存状态待确认。请刷新暂存区核对，内容已保留。"));
+                failRequest(tr("尚不确定是否已保存。内容仍在此处，请刷新暂存区核对。"));
             } else {
                 failRequest(m_removal ? pendingRemovalMessage()
                                      : tr("暂存区的修改结果尚未确认。请刷新列表，核对后再决定是否重试。%1")

@@ -96,7 +96,7 @@ class Desktop(_Desktop):
                                if '不可写' in n.name or '不可写' in n.text), None))
         else:
             self.find('当前目录：' + str(root))
-            status = self.find('本地目录已启用，旧版备份已保留；暂存和待办的宿主存储位置不变。').name
+            status = self.find('已启用所选目录。原目录保留，暂存内容和待办未移动。').name
         self.key('Escape')
         self.absent('切换桌面数据目录')
         return status

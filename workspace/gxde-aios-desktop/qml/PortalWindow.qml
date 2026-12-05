@@ -436,7 +436,7 @@ GX.ApplicationWindow {
                                 ignoredFormat: "application/x-gxde-desk-item"
                                 Accessible.role: Accessible.Pane
                                 Accessible.name: qsTr("暂存区放置区")
-                                Accessible.description: qsTr("仅提交给已认证的本机暂存服务；服务确认后才保存，不发送给模型。")
+                                Accessible.description: qsTr("内容只交给已认证的本机暂存服务，不发给模型。收到确认才显示为已保存。")
                                 dragFilter: (x, y, phase) => { over = phase !== "drop"; return true }
                                 onDragExited: over = false
                                 dropHandler: items => portal.stage(items) || portal.store.error || false
@@ -962,7 +962,7 @@ GX.ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.minimumHeight: implicitHeight
                 visible: text.length > 0
-                text: textDialog.requestToken !== "" ? qsTr("正在等待暂存服务确认…")
+                text: textDialog.requestToken !== "" ? qsTr("正在等待保存确认…")
                     : inputText.text === textDialog.submittedText ? textDialog.saveError : ""
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
@@ -1109,7 +1109,7 @@ GX.ApplicationWindow {
                 objectName: "deskResultSaveError"
                 Layout.fillWidth: true
                 visible: text.length > 0
-                text: resultDialog.requestToken !== "" ? qsTr("正在等待暂存服务确认…")
+                text: resultDialog.requestToken !== "" ? qsTr("正在等待保存确认…")
                     : resultText.text === resultDialog.submittedText ? resultDialog.saveError : ""
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
