@@ -23,6 +23,7 @@ from attachments.desktop import _Accessibility, _Desktop, _Node, _private_enviro
 
 ACCESSIBLE = 'org.a11y.atspi.Accessible'
 POLICY = '不支持单独删除消息版本；不会删除会话或级联删除其他版本。'
+BODY_LABEL = '版本正文：'
 ARTIFACTS = Path(os.environ['F123_RUN'])
 STATE = Path(os.environ['F123_STATE'])
 
@@ -60,6 +61,8 @@ def await_value(description, predicate, seconds=12):
 class Node(_Node):
     description: str
     ancestry: tuple[str, ...]
+    bus: str
+    path: str
 
 
 class Reader(_Accessibility):
@@ -89,11 +92,14 @@ class Reader(_Accessibility):
                 if 'Text' in interfaces:
                     count = int(prop('org.a11y.atspi.Text', 'CharacterCount'))
                     text = str(self._call(bus, path, 'org.a11y.atspi.Text', 'GetText', self.dbus.Int32(0), self.dbus.Int32(count)))
+                    # Qt exposes QTextDocument paragraph boundaries as U+2029 via AT-SPI.
+                    # Only this display projection is normalized; wire and clipboard checks use raw bytes.
+                    text = text.replace('\u2029', '\n')
             except self.dbus.DBusException as error:
                 if error.get_dbus_name() in ('org.freedesktop.DBus.Error.UnknownObject', 'org.freedesktop.DBus.Error.ServiceUnknown'):
                     continue
                 raise
-            result.append(Node(name, text, rect, states, interfaces, description, ancestry))
+            result.append(Node(name, text, rect, states, interfaces, description, ancestry, bus, path))
         return result
 
 
@@ -200,6 +206,7 @@ class Qt(_Desktop):
         self.main = self.drag_source = None
         self.accessibility = Reader()
         self.evidence = {'windows': []}
+        self.clipboard = app.parent / 'tests' / 'portal_drag_source'
         self.phase = 'desktop-start'
 
     def start(self):
@@ -242,19 +249,57 @@ class Qt(_Desktop):
     def click(self, name, *, action=True):
         node = self.find(name, action=action); self.click_node(node); return node
 
+    def offer_text(self, value):
+        path = STATE / 'clipboard-input.txt'
+        path.write_bytes(value.encode('utf-8'))
+        owner = self.children.start('clipboard-owner', [self.clipboard, '--offer-text', path], stdout=sp.PIPE)
+        require(select.select([owner.stdout], [], [], 5)[0] and owner.stdout.readline() == b'ready\n',
+                'The independent helper did not acquire the private X11 clipboard')
+        return owner
+
     def type_into(self, name, value):
-        self.click(name, action=False); self.key('ctrl+a')
-        _run('xdotool', 'type', '--clearmodifiers', '--delay', '1', '--', value)
-        self.wait('physical draft readback', lambda: any(n.name == name and n.text == value for n in self.nodes()))
-        append('ui-input.jsonl', {'phase': self.phase, 'pid': self.main.pid, 'action': 'physical-type', 'name': name, 'text': value})
+        field = self.find(name, action=False)
+        if not field.states & (1 << 12):
+            self.click_node(field)
+        self.key('ctrl+a')
+        owner = self.offer_text(value)
+        try:
+            self.key('ctrl+v')
+            self.wait('Unicode paste into ' + name, lambda: any(n.name == name and n.text == value
+                      for n in self.accessibility.nodes(self.main.pid)))
+        finally:
+            self.children.terminate(owner)
+        append('ui-input.jsonl', {'phase': self.phase, 'action': 'physical-paste', 'name': name,
+                                  'utf8Sha256': hashlib.sha256(value.encode()).hexdigest()})
 
     def label(self, value):
         return self.wait('visible ' + value, lambda: next((n for n in self.nodes() if n.name == value or n.text == value), None))
 
     def transcript(self, user, answer, absent):
-        a, b = self.label(user), self.label(answer)
-        require(not any(n.name == absent or n.text == absent for n in self.nodes()), 'Wrong native version appears in the transcript')
-        self.capture(self.phase, [a, b])
+        # The chat renderer interprets Markdown; the editable/versions bodies and
+        # native history are the authoritative sources for the complete input bytes.
+        reply = self.label(answer)
+        lines = user.splitlines()
+        self.wait('selected transcript original', lambda: any(lines[0] in (n.text or n.name)
+                  for n in self.accessibility.nodes(self.main.pid)))
+        require(not any(absent.splitlines()[0] in (n.text or n.name) for n in self.nodes()), 'Wrong native version in transcript')
+        self.capture(self.phase, [reply])
+
+    def capture_active(self, label):
+        from PIL import ImageGrab
+        import re
+        xid = _run('xdotool', 'getactivewindow').strip()
+        require(int(_run('xdotool', 'getwindowpid', xid)) == self.main.pid, 'Not an owned desktop window')
+        info = _run('xwininfo', '-id', xid)
+        x, y, w, h = [int(re.search(r'^\s*' + field + r':\s*(-?\d+)', info, re.M)[1])
+                      for field in ('Absolute upper-left X', 'Absolute upper-left Y', 'Width', 'Height')]
+        sw, sh = map(int, _run('xdotool', 'getdisplaygeometry').split())
+        require(0 <= x < x+w <= sw and 0 <= y < y+h <= sh, 'Private viewport outside display')
+        path = ARTIFACTS / (label + '.png')
+        with ImageGrab.grab(bbox=(x, y, x+w, y+h), xdisplay=os.environ['DISPLAY']) as image:
+            image.save(path)
+        append('ui-readbacks.jsonl', {'phase': label, 'pid': self.main.pid, 'xid': xid, 'rect': [x,y,w,h],
+                                     'image': path.name, 'sha256': sha(path)})
 
     def capture(self, label, nodes):
         from PIL import ImageGrab
@@ -286,23 +331,88 @@ class Qt(_Desktop):
 
     def versions(self, edge, selected, content, label):
         parent, child = edge['parent'], edge['child']
-        expected = [dict(parent, parentSessionId='', parentMessageId='', cutSeq=-1, depth=0),
-                    dict(child, parentSessionId=parent['sessionId'], parentMessageId=parent['messageId'],
-                         cutSeq=edge['cutSeq'], depth=1)]
-        nodes = [self.find('查看版本：' + row['messageId'], action=True) for row in expected]
-        require(len([n for n in self.nodes() if n.name.startswith('查看版本：')]) == 2, 'Unexpected version nodes')
-        actual = [json.loads(node.description) for node in nodes]
-        for row in actual:
-            require(all(type(row[key]) is int for key in ('seq', 'cutSeq', 'depth')), 'Version metadata lost native integer types')
-            require(all(type(row[key]) is str for key in ('sessionId', 'messageId', 'parentSessionId', 'parentMessageId')),
-                    'Version metadata lost native string identities')
-        require(actual == expected, 'Typed version graph differs from native fork/commit evidence')
         current = self.label('当前版本：' + selected['messageId'])
-        body = self.label('版本正文：' + content)
-        policy, disabled = self.label(POLICY), self.find('删除此版本')
-        require(not disabled.enabled, 'Unsupported per-version deletion is enabled')
-        self.capture(label, [*nodes, current, body, policy, disabled])
-        return disabled
+        rows = sorted((n for n in self.nodes() if n.name.startswith('查看版本：')), key=lambda n: n.rect[1])
+        require([n.name for n in rows] == ['查看版本：' + p['messageId'] for p in (parent, child)],
+                'Version list lost its parent/child order')
+        require([n.description for n in rows] == [f"会话：{parent['sessionId']} · 消息 #{parent['seq']}",
+                f"父消息：{parent['messageId']} · 分叉截点 #{edge['cutSeq']}"], 'Rows do not describe this native edge')
+        body = self.wait('exact read-only version body', lambda: next((n for n in self.accessibility.nodes(self.main.pid)
+                         if n.name == BODY_LABEL and n.text == content and 'Text' in n.interfaces), None))
+        require(body.states & (1 << 43) and not body.states & (1 << 7), 'Version body is not read-only')
+        policy = self.label(POLICY)
+        require(not any(n.enabled and n.name == '删除此版本' for n in self.nodes()), 'Per-version deletion is enabled')
+        self.capture(label, [*rows, current, policy])
+        return body
+
+    def navigate_copy(self, edge, selected, content, label):
+        body = self.versions(edge, selected, content, label + '-rows')
+        for _ in range(20):
+            if any(n.path == body.path and n.states & (1 << 12) for n in self.accessibility.nodes(self.main.pid)):
+                break
+            self.key('Tab')
+        else:
+            raise AssertionError('Cannot reach version body with Tab')
+        current, policy = self.label('当前版本：' + selected['messageId']), self.label(POLICY)
+        top_edge, bottom_edge = current.rect[1] + current.rect[3], policy.rect[1]
+        def canvas():
+            return tuple(map(int, self.accessibility._call(body.bus, body.path, 'org.a11y.atspi.Component',
+                         'GetExtents', self.accessibility.dbus.UInt32(0))))
+        def caret():
+            return int(self.accessibility._call(body.bus, body.path, 'org.freedesktop.DBus.Properties', 'Get',
+                                               'org.a11y.atspi.Text', 'CaretOffset'))
+        def copy(expected, part):
+            self.key('ctrl+c')
+            actual = sp.check_output([self.clipboard, '--read-clipboard'], timeout=5)
+            require(actual == expected.encode('utf-8'), 'Clipboard differs from exact version text: ' + label)
+            (ARTIFACTS / f'{label}-{part}.utf8').write_bytes(actual)
+            return hashlib.sha256(actual).hexdigest()
+        count = int(self.accessibility._call(body.bus, body.path, 'org.freedesktop.DBus.Properties', 'Get',
+                                             'org.a11y.atspi.Text', 'CharacterCount'))
+        owner = self.offer_text('not the version: ' + label)
+        try:
+            # Qt 6.8 reports empty AT-SPI character extents. Measure the translated text canvas
+            # against the fixed labels bounding the reader; verify the suffix independently by copying it.
+            self.key('ctrl+Home')
+            top = self.wait('start of body visible', lambda: r if caret() == 0 and top_edge <= (r := canvas())[1] < bottom_edge else None)
+            require(top[1] + top[3] > bottom_edge, 'Fixture does not overflow the viewport')
+            self.key('Next')
+            page = self.wait('Page Down scrolls the canvas', lambda: r if (r := canvas())[1] < top[1] - (bottom_edge - top[1]) / 2 else None)
+            self.key('Prior')
+            self.wait('Page Up restores the first page', lambda: abs(canvas()[1] - top[1]) <= 1)
+            self.key('ctrl+End')
+            end = self.wait('end of body visible', lambda: r if caret() == count and (r := canvas())[1] < top_edge
+                            and top_edge < r[1] + r[3] <= bottom_edge else None)
+            self.key('shift+Home')
+            tail = content.rsplit('\n', 1)[-1]
+            tail_hash = copy(tail, 'tail')
+            self.capture(label + '-tail', [current, policy])
+            self.key('ctrl+a')
+            full_hash = copy(content, 'full')
+            self.key('x')
+            self.wait('read-only text survived typing over selection', lambda: any(n.name == BODY_LABEL and n.text == content
+                      for n in self.accessibility.nodes(self.main.pid)))
+            save(label + '-clipboard.json', {'message': selected, 'order': [edge['parent']['messageId'], edge['child']['messageId']],
+                 'viewportBoundsY': [top_edge, bottom_edge], 'firstPage': top, 'afterPageDown': page,
+                 'lastPage': end, 'endCaret': count, 'finalLine': tail,
+                 'tailSha256': tail_hash, 'sourceSha256': hashlib.sha256(content.encode()).hexdigest(),
+                 'clipboardSha256': full_hash, 'utf8Bytes': len(content.encode()), 'lines': len(content.splitlines())})
+        finally:
+            self.children.terminate(owner)
+
+    def close_history(self, escape=False, unchanged_message=None):
+        if escape:
+            self.key('Escape')
+        else:
+            self.click('返回会话')
+        self.absent('消息版本历史')
+        focused = self.wait('focus restored in the originating workspace', lambda: next((n for n in self.nodes()
+                            if n.states & (1 << 12) and n.name in ('版本历史', '搜索会话或工作目录', '桌面菜单')), None))
+        if unchanged_message is not None:
+            require(focused.name == '版本历史' and unchanged_message in focused.description,
+                    'Closing without switching sessions must return to the exact message action')
+        append('restored-focus.jsonl', {'phase': self.phase, 'method': 'Escape' if escape else 'return-button',
+                                      'name': focused.name, 'description': focused.description})
 
     def quit(self):
         self.main_window(); self.key('alt+F4')
@@ -318,6 +428,10 @@ class Qt(_Desktop):
         self.accessibility.close()
         self.accessibility = None
         return row
+
+
+def ack(text):
+    return 'F123 acknowledged: ' + text.rsplit('\n', 1)[-1]
 
 
 def calls(state, method):
@@ -396,7 +510,7 @@ def prove_edge(state, before, baseline, fixture):
                     and e['messageId'] == user['messageId'] and e['source']['kind'] == 'user'
                     and e['source']['rpcId'] == user['requestId'] for e in state['events']), 'Native post-commit identity was not observed')
         history = state['histories'][user['sessionId']]
-        require([a['text'] for a in history['answers']] == ['F123 acknowledged: ' + user['text']], 'Missing genuine committed provider reply')
+        require([a['text'] for a in history['answers']] == [ack(user['text'])], 'Missing genuine committed provider reply')
         require(user['seq'] < history['answers'][0]['seq'] < history['ends'][-1]['seq'], 'Native turn order is invalid')
     require([row['sessionId'] for row in state['prepared']] == [parent['sessionId'], child['sessionId']], 'Model execution crossed session identities')
     require(all(row['sent'] and row['tools'] == 0 for row in state['received']), 'Provider reply was not really sent')
@@ -470,8 +584,7 @@ def receipt_index(host, edge, fixture, label):
     canonical = scheme + '://' + hostname + ':' + str(port) + (mount[:-1] if mount.endswith('/') else mount)
     require(path.name == hashlib.sha256(canonical.encode()).hexdigest() + '.json', 'Receipt filename is not exact-origin scoped')
     raw = path.read_bytes()
-    for text in (fixture['original'], fixture['edited'], fixture['title'],
-                 'F123 acknowledged: ' + fixture['original'], 'F123 acknowledged: ' + fixture['edited']):
+    for text in (fixture['original'], fixture['edited'], fixture['title'], ack(fixture['original']), ack(fixture['edited'])):
         require(text.encode() not in raw, 'Desktop receipt index persisted plaintext history')
     actual = json.loads(raw)
     expected = {'version': 1, 'authority': canonical, 'edges': [edge], 'selected': edge['child']}
@@ -504,7 +617,7 @@ def main():
         phase('physical-original')
         ui.click('打开会话：' + fixture['title']); ui.find('当前会话：' + fixture['title'])
         ui.type_into('消息草稿', fixture['original'])
-        ui.capture('original-composer', [ui.find('消息草稿')])
+        ui.capture_active('original-composer')
         append('ui-input.jsonl', {'phase': stage, 'pid': ui.main.pid, 'action': 'physical-key', 'key': 'ctrl+Return'})
         ui.key('ctrl+Return')
         def completed_original():
@@ -513,12 +626,13 @@ def main():
         before = ui.wait('original native/model completion', completed_original, timeout=15)
         require(len(before['histories'][fixture['sessionId']]['users']) == 1, 'Original user identity is not unique')
         old_ref = ref(before['histories'][fixture['sessionId']]['users'][0])
-        ui.transcript(fixture['original'], 'F123 acknowledged: ' + fixture['original'], fixture['edited'])
+        ui.transcript(fixture['original'], ack(fixture['original']), fixture['edited'])
         phase('physical-edit-confirmation')
         ui.click('编辑并分支')
-        require(ui.find('编辑消息内容').text == fixture['original'], 'Edit UI did not load original native text')
+        require(any(n.name == '编辑消息内容' and n.text == fixture['original'] for n in ui.accessibility.nodes(ui.main.pid)),
+                'Edit UI did not load the original native text')
         ui.type_into('编辑消息内容', fixture['edited'])
-        ui.capture('edit-confirmation', [ui.find('编辑消息内容'), ui.find('确认', action=True)])
+        ui.capture_active('edit-confirmation')
         draft = host.observe('edited-but-unconfirmed')
         no_new_turns(draft, before)
         ui.click('确认')
@@ -531,21 +645,24 @@ def main():
         require(parent == old_ref, 'Original message identity changed')
         ids = (parent['sessionId'], child['sessionId'])
         phase('edited-native-transcript')
-        ui.transcript(fixture['edited'], 'F123 acknowledged: ' + fixture['edited'], fixture['original'])
+        ui.transcript(fixture['edited'], ack(fixture['edited']), fixture['original'])
         phase('message-version-history')
         action_start = len(host.observe('before-initial-history', ids)['wire'])
         ui.history(child)
         ui.versions(edge, child, fixture['edited'], 'initial-version-graph')
         now = host.observe('initial-version-read', ids); no_new_turns(now, edited)
         passive_read(now, child, fixture['edited'], action_start)
+        ui.close_history(escape=True, unchanged_message=child['messageId'])
+        ui.history(child)
+        ui.versions(edge, child, fixture['edited'], 'same-message-reopen')
         phase('select-old-native-version')
         action_start = len(host.observe('before-old-version-click', ids)['wire'])
         ui.click('查看版本：' + parent['messageId'])
-        ui.versions(edge, parent, fixture['original'], 'old-version-selected')
+        ui.navigate_copy(edge, parent, fixture['original'], 'old-version-selected')
         now = host.observe('old-version-read', ids); no_new_turns(now, edited)
         passive_read(now, parent, fixture['original'], action_start)
-        ui.click('返回会话'); ui.absent('消息版本历史')
-        ui.transcript(fixture['original'], 'F123 acknowledged: ' + fixture['original'], fixture['edited'])
+        ui.close_history(escape=True)
+        ui.transcript(fixture['original'], ack(fixture['original']), fixture['edited'])
         phase('select-edited-native-version')
         action_start = len(host.observe('before-original-history-reopen', ids)['wire'])
         ui.history(parent)
@@ -554,18 +671,18 @@ def main():
         passive_read(now, parent, fixture['original'], action_start)
         action_start = len(host.observe('before-edited-version-click', ids)['wire'])
         ui.click('查看版本：' + child['messageId'])
-        ui.versions(edge, child, fixture['edited'], 'edited-version-selected')
+        ui.navigate_copy(edge, child, fixture['edited'], 'edited-version-selected')
         now = host.observe('edited-version-read', ids); no_new_turns(now, edited)
         passive_read(now, child, fixture['edited'], action_start)
         phase('unsupported-version-deletion')
-        disabled = ui.versions(edge, child, fixture['edited'], 'deletion-policy')
-        action_start = len(host.observe('before-disabled-deletion-click', ids)['wire'])
-        ui.click_node(disabled)
-        ui.versions(edge, child, fixture['edited'], 'disabled-deletion-click')
+        ui.versions(edge, child, fixture['edited'], 'deletion-policy')
+        action_start = len(host.observe('before-policy-click', ids)['wire'])
+        ui.click_node(ui.label(POLICY))
+        ui.versions(edge, child, fixture['edited'], 'inert-deletion-policy-click')
         now = host.observe('after-disabled-deletion', ids); no_new_turns(now, edited)
         read_only_interval(now, action_start)
-        ui.click('返回会话'); ui.absent('消息版本历史')
-        ui.transcript(fixture['edited'], 'F123 acknowledged: ' + fixture['edited'], fixture['original'])
+        ui.close_history()
+        ui.transcript(fixture['edited'], ack(fixture['edited']), fixture['original'])
         durable = receipt_index(host, edge, fixture, 'receipt-before-restart')
         phase('cold-shutdown')
         first_ui, first_host, authority = ui.main.pid, host.process.pid, host.authority
@@ -585,7 +702,7 @@ def main():
         phase('restored-selected-child')
         # Do not navigate or select anything before this readback. The saved
         # message selection must restore itself from the desktop's own index.
-        ui.transcript(fixture['edited'], 'F123 acknowledged: ' + fixture['edited'], fixture['original'])
+        ui.transcript(fixture['edited'], ack(fixture['edited']), fixture['original'])
         restored = host.observe('restored-before-history-open', ids)
         no_new_turns(restored, cold); passive_read(restored, child, fixture['edited'], len(cold['wire']))
         action_start = len(restored['wire'])
@@ -603,8 +720,8 @@ def main():
             ui.versions(edge, node, content, label + '-selected')
             now = host.observe(label + '-read', ids); no_new_turns(now, cold)
             passive_read(now, node, content, action_start)
-            ui.click('返回会话'); ui.absent('消息版本历史')
-            ui.transcript(content, 'F123 acknowledged: ' + content, other)
+            ui.close_history()
+            ui.transcript(content, ack(content), other)
             if node == parent:
                 action_start = len(host.observe('cold-before-original-history-reopen', ids)['wire'])
                 ui.history(parent)

@@ -71,6 +71,9 @@ WorkbenchDialog {
             root.shownSession = sessionId
             root.shownMessage = messageId
             root.shownText = text
+            body.cursorPosition = 0
+            body.deselect()
+            bodyScroll.contentItem.contentY = bodyScroll.contentItem.originY
         }
         function onVersionNavigationFailed(reason) {
             if (!root.visible || !root.pendingMessage) return
@@ -148,21 +151,49 @@ WorkbenchDialog {
             textFormat: Text.PlainText
             elide: Text.ElideMiddle
         }
+        GX.Label {
+            id: bodyLabel
+            visible: root.current
+            text: qsTr("版本正文：")
+        }
         ScrollView {
+            id: bodyScroll
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.preferredHeight: Math.min(body.implicitHeight, root.frameHeight * 0.3)
             contentWidth: availableWidth
+            leftPadding: mirrored ? bodyBar.implicitWidth : 0
+            rightPadding: mirrored ? 0 : bodyBar.implicitWidth
             visible: root.current
             clip: true
+            ScrollBar.vertical: GX.ScrollBar {
+                id: bodyBar
+                parent: bodyScroll
+                x: bodyScroll.mirrored ? 0 : bodyScroll.width - width
+                y: bodyScroll.topPadding
+                height: bodyScroll.availableHeight
+                visible: size < 1
+            }
             GX.TextArea {
                 id: body
+                width: bodyScroll.availableWidth
+                activeFocusOnTab: true
                 readOnly: true
                 selectByMouse: true
+                selectByKeyboard: true
                 textFormat: TextEdit.PlainText
                 wrapMode: TextEdit.Wrap
-                text: qsTr("版本正文：") + root.shownText
-                Accessible.name: text
+                text: root.shownText
+                Accessible.name: bodyLabel.text
+                Accessible.readOnly: true
+                Accessible.editable: false
+                Keys.onPressed: event => {
+                    if (event.modifiers !== Qt.NoModifier || (event.key !== Qt.Key_PageUp && event.key !== Qt.Key_PageDown))
+                        return
+                    const page = event.key === Qt.Key_PageDown ? bodyBar.size : -bodyBar.size
+                    bodyBar.position = Math.max(0, Math.min(1 - bodyBar.size, bodyBar.position + page))
+                    event.accepted = true
+                }
             }
         }
         GX.Label {

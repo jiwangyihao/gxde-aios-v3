@@ -138,7 +138,7 @@ async function receive(req,res) {
     }
   }
   assert.equal(positions.length, 1, 'Exact submitted text must occur once in the actual model request');
-  const reply = 'F123 acknowledged: ' + prompt;
+  const reply = 'F123 acknowledged: ' + prompt.split('\n').at(-1);
   const id = 'f123-' + randomUUID(), created = Math.floor(Date.now() / 1000);
   const chunk = (delta,finish_reason,usage) => 'data: ' + JSON.stringify({id,created,object:'chat.completion.chunk',
     model:fixture.model,choices:[{index:0,delta,finish_reason}],...(usage ? {usage} : {})}) + '\n\n';
@@ -189,7 +189,12 @@ async function main() {
   assert.equal(dsh.version,'0.2.2-rc.1');
   if (generation === 1) {
     const nonce = randomUUID();
-    fixture = {original:'F123 original red maple ' + nonce,edited:'F123 edited blue cedar ' + nonce,
+    const versionText = label => [
+      `F123 ${label} ${nonce}`,
+      ...Array.from({length: 48}, (_, i) => `${String(i + 1).padStart(2, '0')} · ${label} · 星河 🚀 · e\u0301 · <原文> & %1`),
+      `${label} 末尾 Ω`,
+    ].join('\n');
+    fixture = {original:versionText('原版'),edited:versionText('编辑版'),
       title:'F123 physical edit ' + nonce,model:'f123-owned-no-tools',provider:'f123-loopback',secret:randomUUID(),port:0,providerPort:0};
     await mkdir(join(root,'workspace'), {mode:0o700});
   } else fixture = JSON.parse(await readFile(join(root,'fixture.json'),'utf8'));
