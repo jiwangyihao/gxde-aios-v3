@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { requireDarwinDependencies, requireMachO, requireNativeEnvironment, requireNodeIdentity } from './native-runtime.mjs';
+import { requireWindowsPE, requireWindowsDependencies } from './windows-runtime.mjs';
 import { computerUseHelper, computerUsePackage, computerUsePeers, computerUseProviderName, readComputerUsePackage, requireComputerUseHelper } from './computer-use-runtime.mjs';
 
 export const runtimeManifestName = 'gxde-host-runtime.json';
@@ -68,10 +69,12 @@ export function installedRuntime(root = distributionRoot) {
   runtime.manifest = manifest;
   const node = runtimeFile(runtime, manifest.node, 'Node executable', true);
   if (manifest.platform === 'darwin') requireMachO(node, manifest.arch, true);
+  if (manifest.platform === 'win32') requireWindowsPE(node, manifest.arch, true);
   runtimeFile(runtime, manifest.entry, 'entry');
   if (manifest.browserExecutable !== null) {
     const browser = runtimeFile(runtime, manifest.browserExecutable, 'managed Chromium executable', true);
     if (manifest.platform === 'darwin') requireMachO(browser, manifest.arch, true);
+    if (manifest.platform === 'win32') requireWindowsPE(browser, manifest.arch, true);
   }
   return runtime;
 }
@@ -179,6 +182,14 @@ export function requireInstalledComputerUse(runtime) {
 
 /** Packaging and startup share the same selected native files, without loading foreign addons. */
 export function requireInstalledNativeModules(runtime) {
+  if (runtime.manifest.platform === 'win32') {
+    try {
+      return requireWindowsDependencies(runtime, (path, executable) => runtimeFile(runtime,
+        relative(runtime.root, path).split(sep).join('/'), 'Windows native dependency', executable));
+    } catch (cause) {
+      throw new Error(`Installed Windows/${runtime.manifest.arch} host dependencies are unusable: ${cause.message}. Recreate the payload on native Windows x64 with the frozen lock and optional dependencies enabled.`, { cause });
+    }
+  }
   if (runtime.manifest.platform !== 'darwin') return;
   try {
     return requireDarwinDependencies(runtime, (path, executable) => runtimeFile(runtime,
@@ -200,5 +211,6 @@ export function managedBrowserConfig(runtime) {
   }
   const executablePath = runtimeFile(runtime, runtime.manifest.browserExecutable, 'managed Chromium executable', true);
   if (runtime.manifest.platform === 'darwin') requireMachO(executablePath, runtime.manifest.arch, true);
+  if (runtime.manifest.platform === 'win32') requireWindowsPE(executablePath, runtime.manifest.arch, true);
   return { mode: 'launch', headless: true, executablePath };
 }

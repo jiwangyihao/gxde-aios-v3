@@ -9,12 +9,16 @@ import { parseArgs, promisify } from 'node:util';
 import { loadOverlayPatches } from '@deepseek-ai/dsh-app-boot';
 import { installedRuntime, managedBrowserConfig, requireInstalledPackages, requireInstalledNativeModules, runtimeFile, runtimeManifestName, runtimeModule } from './runtime-manifest.mjs';
 import { requireMachO, requireNativeEnvironment, requireNodeIdentity } from './native-runtime.mjs';
+import { requireWindowsPE } from './windows-runtime.mjs';
 import { computerUseHelper as computerUseHelperFile, computerUsePackage, computerUseProviderName, readComputerUsePackage, requireComputerUseHelper } from './computer-use-runtime.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const run = promisify(execFile);
+const nativeChildEnv = () => process.platform === 'win32'
+  ? Object.fromEntries(['SystemRoot', 'WINDIR', 'TEMP', 'TMP', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA']
+    .filter(key => process.env[key] !== undefined).map(key => [key, process.env[key]])) : {};
 const selectedWorkspaces = new Set(['@gxde-aios/plugin-kit', 'gxde-plugin-workspace', 'gxde-plugin-portal', 'gxde-plugin-todo', 'gxde-plugin-balance', 'gxde-plugin-remote-companion']);
-const hostScripts = ['start-host.mjs', 'local-profile.mjs', 'runtime-manifest.mjs', 'native-runtime.mjs', 'computer-use-runtime.mjs'];
+const hostScripts = ['start-host.mjs', 'local-profile.mjs', 'runtime-manifest.mjs', 'native-runtime.mjs', 'windows-runtime.mjs', 'computer-use-runtime.mjs'];
 const json = async path => JSON.parse(await readFile(path, 'utf8'));
 const inside = (root, path) => {
   const value = relative(root, path);
@@ -41,17 +45,37 @@ async function walkLinks(directory, visit, publicPermissions = false) {
   }
 }
 
-async function finishLinks(directory, discarded = [], publicPermissions = false) {
+/** Windows junction targets are absolute and ordinary symlink creation needs extra privileges.
+ * Materialize only in-payload aliases; the resulting Host needs neither after relocation.
+ */
+export async function finishLinks(directory, discarded = [], publicPermissions = false, platform = process.platform) {
+  async function copyInside(source, destination, ancestors = new Set()) {
+    const actual = await realpath(source);
+    if (!inside(directory, actual)) throw new Error(`Runtime link leaves the payload: ${relative(directory, source)}`);
+    const stat = await lstat(actual);
+    if (stat.isDirectory()) {
+      if (ancestors.has(actual)) throw new Error('Cyclic runtime directory link');
+      ancestors.add(actual);
+      await mkdir(destination);
+      for (const entry of await readdir(actual)) await copyInside(join(actual, entry), join(destination, entry), ancestors);
+      ancestors.delete(actual);
+    } else if (stat.isFile()) await copyFile(actual, destination);
+    else throw new Error(`Unsupported runtime link target: ${relative(directory, actual)}`);
+  }
   await walkLinks(directory, async path => {
     const target = await readlink(path);
     const resolved = resolve(dirname(path), target);
     if (discarded.some(workspace => inside(workspace, resolved))) {
-      await unlink(path);
+      await rm(path, { recursive: true });
       return;
     }
     const actual = await realpath(path);
     if (!inside(directory, actual)) throw new Error(`Runtime link leaves the payload: ${relative(directory, path)}`);
-    if (isAbsolute(target)) {
+    if (platform === 'win32') {
+      if (actual === path || inside(actual, path)) throw new Error('Cyclic runtime directory link');
+      await rm(path, { recursive: true });
+      await copyInside(actual, path);
+    } else if (isAbsolute(target)) {
       await unlink(path);
       await symlink(relative(dirname(path), actual), path);
     }
@@ -90,7 +114,7 @@ async function copyBrowser(staging, cache, versions, node) {
   // Let the installed, pinned official API select its native browser path; never discover a user browser.
   const { stdout } = await run(node, ['--input-type=module', '--eval',
     'import { chromium } from "playwright"; process.stdout.write(chromium.executablePath());'], {
-    cwd: staging, env: { PLAYWRIGHT_BROWSERS_PATH: ownedCache },
+    cwd: staging, env: { ...nativeChildEnv(), PLAYWRIGHT_BROWSERS_PATH: ownedCache },
   });
   const executable = stdout.trim();
   const browserDirectory = join(ownedCache, `chromium-${descriptor.revision}`);
@@ -103,7 +127,8 @@ async function copyBrowser(staging, cache, versions, node) {
   });
   await access(executable, constants.X_OK);
   if (process.platform === 'darwin') requireMachO(executable, process.arch, true);
-  const { stdout: browserVersion } = await run(executable, ['--version'], { env: {} });
+  if (process.platform === 'win32') requireWindowsPE(executable, process.arch, true);
+  const { stdout: browserVersion } = await run(executable, ['--version'], { env: nativeChildEnv() });
   if (!browserVersion.trim().endsWith(' ' + descriptor.browserVersion)) {
     throw new Error(`Browser cache does not contain pinned Chromium ${descriptor.browserVersion}`);
   }
@@ -117,7 +142,8 @@ async function copyBrowser(staging, cache, versions, node) {
 export async function copyNativeNodeLicense(nodePackage, platform = process.platform, arch = process.arch) {
   const family = platform === 'darwin' && arch === 'arm64' ? 'node-bin' : 'node';
   const nodeRequire = createRequire(join(nodePackage, 'package.json'));
-  const nativeNode = dirname(nodeRequire.resolve(family + '-' + platform + '-' + arch + '/package.json'));
+  const nativePlatform = platform === 'win32' ? 'win' : platform;
+  const nativeNode = dirname(nodeRequire.resolve(family + '-' + nativePlatform + '-' + arch + '/package.json'));
   await copyFile(join(nativeNode, 'LICENSE'), join(nodePackage, 'LICENSE'));
 }
 
@@ -179,8 +205,9 @@ export async function packageHost({ output, browserCache, computerUseProvider, c
   const destination = resolve(output);
   await requireEmptyOutput(destination);
   const computerUseSource = await computerUseInput(computerUseProvider, computerUseHelper, destination);
-  if (process.platform !== 'linux' && !(process.platform === 'darwin' && ['x64', 'arm64'].includes(process.arch))) {
-    throw new Error(`Host runtime packaging does not support ${process.platform}/${process.arch}; use native Linux or macOS x64/arm64, without cross-target overrides`);
+  if (process.platform !== 'linux' && !(process.platform === 'darwin' && ['x64', 'arm64'].includes(process.arch))
+    && !(process.platform === 'win32' && process.arch === 'x64')) {
+    throw new Error(`Host runtime packaging does not support ${process.platform}/${process.arch}; use native Linux, macOS x64/arm64 or Windows x64, without cross-target overrides`);
   }
   requireNativeEnvironment();
   const source = await json(join(root, 'package.json'));
@@ -226,6 +253,9 @@ export async function packageHost({ output, browserCache, computerUseProvider, c
     }
     await mkdir(join(staging, 'scripts'));
     for (const file of hostScripts) await copyFile(join(root, 'scripts', file), join(staging, 'scripts', file));
+    const discarded = workspaces.filter(workspace => !workspace.files).map(workspace => join(staging, workspace.path));
+    // Resolve native bundle entries only after Windows workspace junctions become portable directories.
+    if (process.platform === 'win32') await finishLinks(staging, discarded);
     // Materialize the package's one authoritative bundle against this payload. Relative
     // file entries survive installation moves and cannot fall back to profile/ancestor modules.
     const payload = { root: staging, require: createRequire(join(staging, 'package.json')) };
@@ -246,13 +276,14 @@ export async function packageHost({ output, browserCache, computerUseProvider, c
       const expected = source.dependencies[name];
       if (expected && /^\d/.test(expected) && manifest.version !== expected) throw new Error(`Installed ${name} ${manifest.version}, expected ${expected}`);
     }
-    const nodeRelative = 'node_modules/node/bin/node';
+    const nodeRelative = 'node_modules/node/bin/' + (process.platform === 'win32' ? 'node.exe' : 'node');
     const node = runtimeFile({ root: staging }, nodeRelative, 'Node executable', true);
     if (process.platform === 'darwin') requireMachO(node, process.arch, true);
+    if (process.platform === 'win32') requireWindowsPE(node, process.arch, true);
     try {
       const { stdout } = await run(node, ['--input-type=module', '--eval',
         'process.stdout.write(JSON.stringify({platform:process.platform,arch:process.arch,version:process.versions.node,execPath:process.execPath}));'],
-      { cwd: staging, env: {}, timeout: 10000 });
+      { cwd: staging, env: nativeChildEnv(), timeout: 10000 });
       requireNodeIdentity(node, { platform: process.platform, arch: process.arch, version: versions.node }, JSON.parse(stdout));
     } catch (cause) {
       throw new Error(`Bundled Node verification failed for ${node}: ${cause.message}. Reinstall the pinned Node package on this native host before packaging.`, { cause });
@@ -262,11 +293,12 @@ export async function packageHost({ output, browserCache, computerUseProvider, c
     const nodePackage = join(staging, 'node_modules', 'node');
     await copyNativeNodeLicense(nodePackage);
     await rm(join(nodePackage, 'node_modules'), { recursive: true, force: true });
+    if (process.platform === 'win32') await rm(join(nodePackage, 'bin/node'), { force: true });
     const browserExecutable = browserCache ? await copyBrowser(staging, browserCache, versions, node) : null;
-    const discarded = workspaces.filter(workspace => !workspace.files).map(workspace => join(staging, workspace.path));
     // Remove links while their targets still exist, including any unselected workspace bins.
     await finishLinks(staging, discarded);
-    for (const path of discarded) await rm(path, { recursive: true });
+    if (process.platform === 'win32') await rm(join(staging, 'packages'), { recursive: true });
+    else for (const path of discarded) await rm(path, { recursive: true });
     for (const path of ['vendor', 'patches', 'bun.lock', 'bunfig.toml']) await rm(join(staging, path), { recursive: true });
     await writeFile(join(staging, 'package.json'), JSON.stringify({
       name: source.name, version: source.version, private: true, type: source.type, engines: source.engines,
@@ -281,7 +313,12 @@ export async function packageHost({ output, browserCache, computerUseProvider, c
     await finishLinks(staging, [], true);
     const runtime = installedRuntime(staging);
     requireInstalledPackages(runtime);
-    requireInstalledNativeModules(runtime);
+    if (process.platform === 'win32') {
+      // Use the installed Node, not the packager's Node/Bun ABI, to load selected native addons.
+      await run(node, ['--input-type=module', '--eval',
+        'import { installedRuntime, requireInstalledHost } from "./scripts/runtime-manifest.mjs"; requireInstalledHost(installedRuntime());'],
+      { cwd: staging, env: nativeChildEnv(), timeout: 15000 });
+    } else requireInstalledNativeModules(runtime);
     if (browserExecutable) managedBrowserConfig(runtime);
     await requireEmptyOutput(destination);
     // rename replaces only a new/empty directory; it never recursively deletes the user's output.
