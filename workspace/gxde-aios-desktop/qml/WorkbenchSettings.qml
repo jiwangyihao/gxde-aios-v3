@@ -433,15 +433,16 @@ GX.GXSettingsDialog {
                 checked: engineSection.dialog.shell.appOwnedEngine.browserUseEnabled
                 enabled: engineSection.dialog.shell.appOwnedEngine.browserUseSupported && engineSection.dialog.shell.appOwnedEngine.canStart
                 onToggled: engineSection.dialog.shell.appOwnedEngine.browserUseEnabled = checked
-                Accessible.description: qsTr("仅在启动前选择；启动后不能更改，主动重启沿用本次选择。浏览器操作没有逐次授权询问。")
+                Accessible.description: browserUseHint.text
             }
             GX.Label {
+                id: browserUseHint
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 textFormat: Text.PlainText
                 text: engineSection.dialog.shell.appOwnedEngine.browserUseSupported
-                    ? qsTr("默认关闭，仅在启动前选择；运行期间不可更改，重启沿用本次选择。启用后浏览器操作没有逐次授权询问；此选项不是每次操作的批准。缺少随安装提供的隔离浏览器时会拒绝启动，不会使用个人浏览器。")
-                    : qsTr("此开发构建不提供受管隔离浏览器选择；不会向开发用 Node/CLI 添加浏览器参数。浏览器操作没有逐次授权询问。")
+                    ? qsTr("启动引擎前可开启隔离浏览器。开启后，浏览器操作不会逐次询问。")
+                    : qsTr("此版本不提供隔离浏览器。")
             }
             Flow {
                 Layout.fillWidth: true
@@ -468,7 +469,7 @@ GX.GXSettingsDialog {
             GX.Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                text: qsTr("粘贴链接只建立连接，不授予进程控制权。重启会中断运行中的工作，不会撤销已完成的工具操作或重发提示。")
+                text: qsTr("粘贴链接即可连接。重启本机引擎会中断当前任务。")
             }
             GX.MenuSeparator { Layout.fillWidth: true }
             GX.Label {
@@ -505,7 +506,7 @@ GX.GXSettingsDialog {
                 visible: Qt.platform.os === "linux"
                 text: qsTr("登录后保持桌面工作台运行")
                 Accessible.name: text
-                Accessible.description: qsTr("仅管理当前用户的桌面工作台，不启动或停止 DSH。")
+                Accessible.description: keepaliveHint.visible ? keepaliveHint.text : qsTr("仅管理当前用户的桌面工作台，不启动或停止 DSH。")
                 checked: engineSection.dialog.shell.appKeepalivePreferences.enabled
                 nextCheckState: function() {
                     const prefs = engineSection.dialog.shell.appKeepalivePreferences
@@ -514,6 +515,7 @@ GX.GXSettingsDialog {
                 }
             }
             GX.Label {
+                id: keepaliveHint
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 textFormat: Text.PlainText
