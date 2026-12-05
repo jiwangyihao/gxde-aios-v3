@@ -95,6 +95,7 @@ def _parse(data, fingerprint_payload):
     paths, deps, identifiers, platforms = [], [], [], set()
     bindings = {}
     payload = hashlib.sha256() if fingerprint_payload else None
+    has_payload = False
     for _ in range(ncmds):
         if pos + 8 > stop:
             raise ValueError('missing load command header')
@@ -155,6 +156,7 @@ def _parse(data, fingerprint_payload):
                     if count and not zero_fill:
                         with memoryview(data)[off + start:off + start + count] as view:
                             payload.update(view)
+                        has_payload = True
                 if filetype != 2 or segment != text or name not in (_QML_NAME, _HOST_NAME, _GX7_NAME):
                     continue
                 if (name in bindings or count != 32 or flags & 0xff or off + start < stop
@@ -175,6 +177,8 @@ def _parse(data, fingerprint_payload):
         raise ValueError('inconsistent load command table or dylib ID')
     if platforms != {1}:
         raise ValueError('arm64 slice does not declare macOS as its target platform')
+    if payload is not None and not has_payload:
+        raise ValueError('native payload has no nonempty file-backed section')
     managed = bindings.get(_HOST_NAME, b'')
     if managed and managed != HOST_MARKER:
         raise ValueError('invalid managed-host build marker')

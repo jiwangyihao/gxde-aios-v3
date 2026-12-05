@@ -12,12 +12,12 @@ import unittest
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from gxtk7_layout import (BINDING, BUNDLE_LAYOUT, LAYOUT, MODULE, NATIVE, NOTICES, RCC, SOURCES,
-                         audit_toolkit, audit_toolkit_links, bundle_path, inspect_install, sha, stage_toolkit)
+                         audit_toolkit, audit_toolkit_links, bundle_path, fingerprint, inspect_install, sha, stage_toolkit)
 from macho import ARM64, GX7_SECTION, audit_links, inspect
 
 
 def synthetic_image(payload, install_id=None, *, loads=(), rpaths=(), cpu=ARM64, platform=1,
-                    signature=b'synthetic signature bytes', binding=False):
+                    signature=b'synthetic signature bytes', binding=False, include_section=True, section_kind=0):
     """Emit only the wire structures consumed by the static audit, not runnable machine code."""
     def dylib_command(kind, name):
         value = name.encode('utf-8') + b'\0'
@@ -28,13 +28,15 @@ def synthetic_image(payload, install_id=None, *, loads=(), rpaths=(), cpu=ARM64,
     linkedit = (offset + len(payload) + 15) // 16 * 16
     text = b'__TEXT'.ljust(16, b'\0')
     name = (GX7_SECTION if binding else '__fixture').encode('ascii').ljust(16, b'\0')
-    segment = struct.pack('<II16sQQQQiiII', 0x19, 152, text, vm, 8192,
-                          0, offset + len(payload), 5, 5, 1, 0)
+    section_count = int(include_section)
+    segment = struct.pack('<II16sQQQQiiII', 0x19, 72 + 80 * section_count, text, vm, 8192,
+                          0, offset + len(payload), 5, 5, section_count, 0)
     section = struct.pack('<16s16sQQ8I', name, text, vm + offset, len(payload),
-                          offset, 0, 0, 0, 0, 0, 0, 0)
+                          offset, 0, 0, 0, section_kind, 0, 0, 0)
     tail = struct.pack('<II16sQQQQiiII', 0x19, 72, b'__LINKEDIT'.ljust(16, b'\0'),
                        vm + 8192, 4096, linkedit, len(signature), 1, 1, 0, 0)
-    commands = [segment + section, tail, struct.pack('<6I', 0x32, 24, platform, 0xc0000, 0xc0000, 0),
+    commands = [segment + (section if include_section else b''), tail,
+                struct.pack('<6I', 0x32, 24, platform, 0xc0000, 0xc0000, 0),
                 struct.pack('<4I', 0x1d, 16, linkedit, len(signature))]
     if install_id is not None:
         commands.append(dylib_command(0xd, install_id))
@@ -158,6 +160,55 @@ class ToolkitAuditEdges(unittest.TestCase):
                         audit_toolkit(contents, inspect(main))
                 finally:
                     path.write_bytes(original)
+
+    def test_native_roles_require_nonempty_file_backed_sections(self):
+        toolkit, contents, main = self.deploy_specimen()
+        binding_path = contents / BINDING
+        original_binding, original_main = binding_path.read_bytes(), main.read_bytes()
+        section_identity = b'__TEXT'.ljust(16, b'\0') + b'__fixture'.ljust(16, b'\0')
+        ignored = b'ignored file bytes'
+        for role in sorted(NATIVE):
+            path = self.sdk / self.members[role]
+            staged = contents / bundle_path(self.members[role], role)
+            original, original_staged = path.read_bytes(), staged.read_bytes()
+            cases = [
+                ('metadata without sections',
+                 synthetic_image(b'', self.ids[role], loads=self.loads[role], include_section=False), b''),
+                ('empty section', synthetic_image(b'', self.ids[role], loads=self.loads[role]),
+                 section_identity + struct.pack('<QI', 0, 0)),
+            ]
+            for kind in (1, 0xc, 0x12):
+                cases.append((f'zero-fill only {kind:#x}',
+                              synthetic_image(ignored, self.ids[role], loads=self.loads[role], section_kind=kind),
+                              section_identity + struct.pack('<QI', len(ignored), kind)))
+            for label, data, metadata in cases:
+                with self.subTest(role=role, invalid=label, scope='installed'):
+                    try:
+                        path.write_bytes(data)
+                        document = copy.deepcopy(self.document)
+                        next(record for record in document['files'] if record['role'] == role).update(
+                            bytes=path.stat().st_size, sha256=sha(path))
+                        self.save_layout(document)
+                        with self.assertRaisesRegex(ValueError, 'no nonempty file-backed section'):
+                            inspect_install(self.sdk)
+                    finally:
+                        path.write_bytes(original)
+                        self.save_layout(self.document)
+                with self.subTest(role=role, invalid=label, scope='relocated'):
+                    try:
+                        staged.write_bytes(data)
+                        binding = copy.deepcopy(toolkit['binding'])
+                        # Rebind the metadata-only digest accepted by the old rule, so
+                        # neither a stale ledger nor a stale main fingerprint rejects first.
+                        binding['nativePayloadSha256'][self.members[role]] = hashlib.sha256(metadata).hexdigest()
+                        binding_path.write_text(json.dumps(binding))
+                        main.write_bytes(synthetic_image(bytes.fromhex(fingerprint(binding)), binding=True))
+                        with self.assertRaisesRegex(ValueError, 'no nonempty file-backed section'):
+                            audit_toolkit(contents, inspect(main))
+                    finally:
+                        staged.write_bytes(original_staged)
+                        binding_path.write_bytes(original_binding)
+                        main.write_bytes(original_main)
 
     def test_inventory_rejects_ambiguous_or_escaping_records(self):
         for label, mutate, expected in (
