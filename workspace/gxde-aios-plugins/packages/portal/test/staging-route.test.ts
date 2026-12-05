@@ -97,6 +97,25 @@ async function post(owner: Client, body: unknown, status = 200): Promise<Reply> 
 }
 
 describe('native authenticated Portal staging route', () => {
+  test('one text save from an empty bucket returns the ID and text retained after reopening', async () => {
+    const writer = await client(), reader = await client();
+    const before = await snapshot(reader);
+    expect(before).toEqual({ scope, revision: 0, items: [] });
+    const text = 'Fresh Portal fixture — 同步\nsecond line';
+    const added = await post(writer, { op: 'stage', expectedRevision: before.revision, items: [{ kind: 'text', text }] });
+    const live = await snapshot(reader);
+    expect(live.items).toHaveLength(1);
+    expect(live.items[0].id).toBeTruthy();
+    expect(added.itemIds).toEqual([live.items[0].id]);
+    expect(live.items[0]).toMatchObject({ kind: 'text', text });
+    expect(live.revision).toBe(1);
+    expect(added.snapshot).toEqual(live);
+    await unload();
+    const cold = new portal.PortalService({ dataDir: join(directory, 'store'), hostId: scope.hostId });
+    try { expect(await cold.readSnapshot(scope)).toEqual(live); }
+    finally { await cold.close(); }
+  });
+
   test('shares the exact wire across owners and restores batch order, pinning and saved originals cold', async () => {
     const first = await client(), second = await client();
     expect(await snapshot(first)).toEqual({ scope, revision: 0, items: [] });
