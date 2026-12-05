@@ -20,15 +20,26 @@ QJsonObject modelForm() {
 }
 
 struct SettingsPeer : HttpPeer {
-    const QString ns = QStringLiteral("local-adapter"), provider = QStringLiteral("test-route");
+    const QString ns = QStringLiteral("local-adapter"), provider = QStringLiteral("test-route"), otherProvider = QStringLiteral("zz-route");
     QJsonArray models{QJsonObject{{"id","paper"},{"maxTokens",41}}, QJsonObject{{"id","spare"},{"maxTokens",29}}};
+    QJsonArray otherModels;
+    QJsonArray directory{QJsonObject{{"provider",provider},{"settingsNs",ns},
+        {"declared",true},{"settingsPath",QJsonArray{"providers",provider}}}};
+    QJsonObject lastMutation;
     int revision = 3, writes = 0;
     bool raceOnWrite = false, writable = true;
     std::function<void(QJsonObject &)> alterReceipt;
 
     QJsonObject section() const {
+        QJsonObject profiles{{provider,QJsonObject{{"models",models}}}};
+        if (!otherModels.isEmpty()) profiles.insert(otherProvider,QJsonObject{{"models",otherModels}});
         return {{"ns",ns}, {"schema",modelForm()}, {"applies","live"}, {"revision",revision},
-                {"value",QJsonObject{{"providers",QJsonObject{{provider,QJsonObject{{"models",models}}}}}}}};
+                {"value",QJsonObject{{"providers",profiles}}}};
+    }
+    void addOtherProvider() {
+        otherModels = QJsonArray{QJsonObject{{"id","spare"},{"maxTokens",83}}};
+        directory.append(QJsonObject{{"provider",otherProvider},{"settingsNs",ns},
+            {"declared",true},{"settingsPath",QJsonArray{"providers",otherProvider}}});
     }
     void externalEdit() {
         models = QJsonArray{models.last(), QJsonObject{{"id","paper"},{"maxTokens",57}}};
@@ -43,25 +54,28 @@ struct SettingsPeer : HttpPeer {
             QJsonValue value;
             QString refusal;
             if (method == "llm/listConfigurableProviders") {
-                value = QJsonArray{QJsonObject{{"provider",provider},{"settingsNs",ns},
-                    {"declared",true},{"settingsPath",QJsonArray{"providers",provider}}}};
+                value = directory;
             } else if (method == "settings/describe") {
                 value = QJsonObject{{"writable",writable},{"namespaces",QJsonArray{section()}}};
             } else if (method == "settings/mutate") {
                 ++writes;
+                lastMutation = args;
                 if (raceOnWrite) { externalEdit(); raceOnWrite = false; }
                 const auto ops = args.value("ops").toArray();
                 const auto op = ops.isEmpty() ? QJsonObject{} : ops.first().toObject();
                 const auto path = op.value("path").toArray();
+                const auto requestedProvider = path.at(1).toString();
+                auto &rows = requestedProvider == otherProvider ? otherModels : models;
                 bool ok = false;
                 const int row = path.at(3).toString().toInt(&ok);
                 if (args.value("expectedRevision").toInt(-1) != revision) refusal = "settings/conflict";
                 else if (!writable || args.value("ns").toString() != ns || ops.size() != 1 || op.value("op") != "set" || !ok
-                    || row < 0 || row >= models.size() || path != QJsonArray{"providers",provider,"models",QString::number(row),"maxTokens"})
+                    || (requestedProvider != provider && requestedProvider != otherProvider)
+                    || row < 0 || row >= rows.size() || path != QJsonArray{"providers",requestedProvider,"models",QString::number(row),"maxTokens"})
                     refusal = "settings/rejected";
                 else {
-                    auto current = models.at(row).toObject(); current.insert("maxTokens",op.value("value"));
-                    models[row] = current; ++revision;
+                    auto current = rows.at(row).toObject(); current.insert("maxTokens",op.value("value"));
+                    rows[row] = current; ++revision;
                     auto receipt = section();
                     if (alterReceipt) alterReceipt(receipt);
                     value = receipt;
@@ -74,6 +88,15 @@ struct SettingsPeer : HttpPeer {
         };
     }
 };
+
+int targetIndex(const ModelRequestSettings &page, const QString &provider, const QString &model) {
+    const auto targets = page.targets();
+    for (qsizetype index = 0; index < targets.size(); ++index) {
+        const auto target = targets.at(index).toMap();
+        if (target.value("provider").toString() == provider && target.value("model").toString() == model) return int(index);
+    }
+    return -1;
+}
 }
 
 class ModelSettingsTest : public QObject {
@@ -150,6 +173,200 @@ private slots:
         transport.login(host.launch()); QTRY_VERIFY(transport.authenticated() && !page.busy() && page.cap() == "41");
         QVERIFY(!page.writable()); page.save("73");
         QCOMPARE(host.revision,3); QCOMPARE(host.writes,0);
+    }
+    void selectedIdentitySurvivesReorder() {
+        SettingsPeer host; host.addOtherProvider(); QVERIFY(host.listen(QHostAddress::LocalHost));
+        DshTransport transport; ModelRequestSettings page(&transport);
+        transport.login(host.launch()); QTRY_VERIFY(transport.authenticated());
+        page.open(); QTRY_VERIFY(page.writable() && page.cap() == "41");
+        const auto oldIndex = targetIndex(page,host.provider,QStringLiteral("spare"));
+        QVERIFY(oldIndex >= 0);
+        page.select(oldIndex); QTRY_VERIFY(!page.busy() && page.cap() == "29");
+        QCOMPARE(host.writes,0);
+
+        host.models = QJsonArray{host.models.last(), QJsonObject{{"id","ahead"},{"maxTokens",17}}, host.models.first()};
+        host.directory = QJsonArray{host.directory.last(),host.directory.first()};
+        ++host.revision;
+        page.open(); QTRY_VERIFY(!page.busy());
+        QCOMPARE(page.selectedIndex(),targetIndex(page,host.provider,QStringLiteral("spare")));
+        QVERIFY(page.selectedIndex() != oldIndex);
+        QCOMPARE(page.cap(),QStringLiteral("29")); QVERIFY(page.writable());
+        QCOMPARE(host.writes,0);
+
+        const int revision = host.revision;
+        page.save("73"); QTRY_VERIFY(!page.busy());
+        QCOMPARE(host.writes,1); QCOMPARE(page.cap(),QStringLiteral("73"));
+        QCOMPARE(host.lastMutation.value("ns").toString(),host.ns);
+        QCOMPARE(host.lastMutation.value("expectedRevision").toInt(),revision);
+        QCOMPARE(host.lastMutation.value("ops").toArray(),
+                 (QJsonArray{QJsonObject{{"op","set"},{"path",QJsonArray{"providers",host.provider,"models","0","maxTokens"}},{"value",73}}}));
+        QCOMPARE(host.models,(QJsonArray{QJsonObject{{"id","spare"},{"maxTokens",73}},
+            QJsonObject{{"id","ahead"},{"maxTokens",17}}, QJsonObject{{"id","paper"},{"maxTokens",41}}}));
+        QCOMPARE(host.otherModels,(QJsonArray{QJsonObject{{"id","spare"},{"maxTokens",83}}}));
+    }
+    void missingTargetNeverFallsBack_data() {
+        QTest::addColumn<QString>("change");
+        QTest::addColumn<bool>("pending");
+        for (const auto change : {"model-removed", "provider-removed", "provider-unavailable", "empty-snapshot"}) {
+            for (const bool pending : {false,true}) {
+                QTest::newRow((QByteArray(change) + (pending ? "-pending" : "-selected")).constData())
+                    << QString::fromLatin1(change) << pending;
+            }
+        }
+    }
+    void missingTargetNeverFallsBack() {
+        QFETCH(QString,change);
+        QFETCH(bool,pending);
+        SettingsPeer host; host.addOtherProvider(); QVERIFY(host.listen(QHostAddress::LocalHost));
+        DshTransport transport; ModelRequestSettings page(&transport);
+        transport.login(host.launch()); QTRY_VERIFY(transport.authenticated());
+        page.open(); QTRY_VERIFY(page.writable() && page.cap() == "41");
+        const auto index = targetIndex(page,host.provider,QStringLiteral("spare"));
+        QVERIFY(index >= 0);
+        page.select(index);
+        QVERIFY(page.busy());
+        if (!pending) { QTRY_VERIFY(!page.busy() && page.cap() == "29"); }
+        // In the pending case, change the real reply before select()'s fresh read completes.
+        if (change == "model-removed") host.models.removeAt(1);
+        else if (change == "provider-removed") host.directory.removeAt(0);
+        else if (change == "provider-unavailable") {
+            auto owner = host.directory.first().toObject();
+            owner.insert("error","provider-unavailable");
+            host.directory[0] = owner;
+        } else {
+            host.models = {};
+            host.otherModels = {};
+        }
+        ++host.revision;
+        if (!pending) page.open();
+        QTRY_VERIFY(!page.busy());
+        if (change == "empty-snapshot") {
+            QCOMPARE(page.selectedIndex(),-1); QVERIFY(!page.writable());
+            page.save("73"); QTRY_VERIFY(!page.busy());
+            QCOMPARE(host.writes,0);
+            // A later snapshot containing only another provider must not forget the lost identity.
+            host.otherModels = QJsonArray{QJsonObject{{"id","spare"},{"maxTokens",83}}};
+            ++host.revision;
+            page.open(); QTRY_VERIFY(!page.busy());
+        }
+        const auto unchanged = host.section();
+        for (int reload = 0; reload < 2; ++reload) {
+            if (reload) { page.open(); QTRY_VERIFY(!page.busy()); }
+            QCOMPARE(host.writes,0); // Neither snapshot adoption nor a repeated read is a write.
+            page.save("73"); QTRY_VERIFY(!page.busy());
+            QCOMPARE(host.writes,0); // The old input must not be saved into a fallback target.
+            QCOMPARE(host.section(),unchanged);
+            QCOMPARE(page.selectedIndex(),-1); QVERIFY(!page.writable()); QVERIFY(page.cap().isEmpty());
+        }
+
+        const auto otherIndex = targetIndex(page,host.otherProvider,QStringLiteral("spare"));
+        QVERIFY(otherIndex >= 0);
+        page.select(otherIndex); QTRY_VERIFY(!page.busy() && page.writable() && page.cap() == "83");
+        QCOMPARE(host.writes,0);
+        const auto untouchedModels = host.models;
+        const int revision = host.revision;
+        page.save("73"); QTRY_VERIFY(!page.busy());
+        QCOMPARE(host.writes,1); QCOMPARE(page.cap(),QStringLiteral("73"));
+        QCOMPARE(host.lastMutation.value("ns").toString(),host.ns);
+        QCOMPARE(host.lastMutation.value("expectedRevision").toInt(),revision);
+        QCOMPARE(host.lastMutation.value("ops").toArray(),
+                 (QJsonArray{QJsonObject{{"op","set"},{"path",QJsonArray{"providers",host.otherProvider,"models","0","maxTokens"}},{"value",73}}}));
+        QCOMPARE(host.otherModels,(QJsonArray{QJsonObject{{"id","spare"},{"maxTokens",73}}}));
+        QCOMPARE(host.models,untouchedModels);
+    }
+    void unwritableSnapshotKeepsIdentity_data() {
+        QTest::addColumn<bool>("readOnly");
+        QTest::addColumn<bool>("refresh");
+        QTest::newRow("read-only-refresh") << true << true;
+        QTest::newRow("read-only-save-preflight") << true << false;
+        QTest::newRow("invalid-cap-refresh") << false << true;
+        QTest::newRow("invalid-cap-save-preflight") << false << false;
+    }
+    void unwritableSnapshotKeepsIdentity() {
+        QFETCH(bool,readOnly);
+        QFETCH(bool,refresh);
+        SettingsPeer host; host.addOtherProvider(); QVERIFY(host.listen(QHostAddress::LocalHost));
+        DshTransport transport; ModelRequestSettings page(&transport);
+        transport.login(host.launch()); QTRY_VERIFY(transport.authenticated());
+        page.open(); QTRY_VERIFY(page.writable() && page.cap() == "41");
+        const auto index = targetIndex(page,host.provider,QStringLiteral("spare"));
+        QVERIFY(index >= 0);
+        page.select(index); QTRY_VERIFY(!page.busy() && page.cap() == "29");
+        const auto validModels = host.models;
+        if (readOnly) host.writable = false;
+        else {
+            host.models[1] = QJsonObject{{"id","spare"},{"maxTokens",0}};
+            ++host.revision;
+        }
+        if (refresh) { page.open(); QTRY_VERIFY(!page.busy()); }
+        QCOMPARE(host.writes,0);
+        const auto unchanged = host.section();
+        page.save("73"); QTRY_VERIFY(!page.busy());
+        QCOMPARE(host.writes,0); QVERIFY(!page.writable());
+        QVERIFY(page.selectedIndex() >= 0);
+        QCOMPARE(page.selectedIndex(),targetIndex(page,host.provider,QStringLiteral("spare")));
+        page.save("74"); QTRY_VERIFY(!page.busy());
+        QCOMPARE(host.writes,0); QCOMPARE(host.section(),unchanged);
+
+        host.writable = true;
+        if (!readOnly) { host.models = validModels; ++host.revision; }
+        const auto otherIndex = targetIndex(page,host.otherProvider,QStringLiteral("spare"));
+        QVERIFY(otherIndex >= 0);
+        page.select(otherIndex); QTRY_VERIFY(!page.busy() && page.writable() && page.cap() == "83");
+        QCOMPARE(host.writes,0);
+        page.save("73"); QTRY_VERIFY(!page.busy());
+        QCOMPARE(host.writes,1); QCOMPARE(page.cap(),QStringLiteral("73"));
+        QCOMPARE(host.lastMutation.value("ops").toArray(),
+                 (QJsonArray{QJsonObject{{"op","set"},{"path",QJsonArray{"providers",host.otherProvider,"models","0","maxTokens"}},{"value",73}}}));
+        QCOMPARE(host.otherModels,(QJsonArray{QJsonObject{{"id","spare"},{"maxTokens",73}}}));
+        QCOMPARE(host.models,validModels);
+    }
+    void retainedIdentityFollowsHostOwnership() {
+        SettingsPeer host; host.addOtherProvider(); QVERIFY(host.listen(QHostAddress::LocalHost));
+        DshTransport transport; ModelRequestSettings page(&transport);
+        transport.login(host.launch()); QTRY_VERIFY(transport.authenticated());
+        page.open(); QTRY_VERIFY(page.writable() && page.cap() == "41");
+        const auto index = targetIndex(page,host.provider,QStringLiteral("spare"));
+        QVERIFY(index >= 0);
+        page.select(index); QTRY_VERIFY(!page.busy() && page.cap() == "29");
+
+        const auto availableDirectory = host.directory;
+        page.close();
+        QVERIFY(page.targets().isEmpty()); QVERIFY(page.cap().isEmpty()); QVERIFY(!page.writable());
+        host.directory.removeAt(0);
+        ++host.revision;
+        page.open(); QTRY_VERIFY(!page.busy());
+        page.save("73"); QTRY_VERIFY(!page.busy());
+        QCOMPARE(host.writes,0); QCOMPARE(page.selectedIndex(),-1); QVERIFY(!page.writable());
+
+        // Closing an editor is not a host change: a returning target still owns its selection.
+        page.close();
+        host.directory = availableDirectory;
+        ++host.revision;
+        page.open(); QTRY_VERIFY(!page.busy());
+        QCOMPARE(page.selectedIndex(),targetIndex(page,host.provider,QStringLiteral("spare")));
+        QCOMPARE(page.cap(),QStringLiteral("29")); QVERIFY(page.writable());
+        QCOMPARE(host.writes,0);
+
+        // Closing during a fresh selection read also retains only that explicit identity.
+        const auto otherIndex = targetIndex(page,host.otherProvider,QStringLiteral("spare"));
+        QVERIFY(otherIndex >= 0);
+        page.select(otherIndex); QVERIFY(page.busy());
+        page.close();
+        QVERIFY(page.targets().isEmpty()); QVERIFY(!page.writable());
+        page.open(); QTRY_VERIFY(!page.busy() && page.writable() && page.cap() == "83");
+        QCOMPARE(page.selectedIndex(),targetIndex(page,host.otherProvider,QStringLiteral("spare")));
+        QCOMPARE(host.writes,0);
+
+        // A real connection boundary clears the old host's retained target, even while closed.
+        page.close();
+        transport.logout();
+        SettingsPeer nextHost; QVERIFY(nextHost.listen(QHostAddress::LocalHost));
+        transport.login(nextHost.launch()); QTRY_VERIFY(transport.authenticated());
+        QVERIFY(page.targets().isEmpty()); QVERIFY(!page.writable());
+        page.open(); QTRY_VERIFY(!page.busy() && page.writable() && page.cap() == "41");
+        QCOMPARE(page.selectedIndex(),targetIndex(page,nextHost.provider,QStringLiteral("paper")));
+        QCOMPARE(host.writes,0); QCOMPARE(nextHost.writes,0);
     }
 };
 QTEST_GUILESS_MAIN(ModelSettingsTest)

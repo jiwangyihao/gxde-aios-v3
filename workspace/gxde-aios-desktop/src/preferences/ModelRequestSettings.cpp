@@ -265,14 +265,14 @@ void ModelRequestSettings::adopt(Snapshot snapshot) {
                                     {"label", target.provider + QStringLiteral(" / ") + target.model}});
         if (target.provider == m_provider && target.model == m_model) m_selected = int(index);
     }
-    if (m_selected < 0 && !m_rows.isEmpty()) m_selected = 0;
+    // Only the initial load may pick a default; a refresh must not retarget an edit.
+    if (m_selected < 0 && m_provider.isEmpty() && m_model.isEmpty() && !m_rows.isEmpty()) m_selected = 0;
     m_busy = false;
     m_writable = false;
     m_cap.clear();
     if (m_selected < 0) {
-        m_provider.clear();
-        m_model.clear();
-        m_status = snapshot.catalogUnavailable ? tr("宿主的内置模型目录暂不可用，请重新读取模型设置")
+        m_status = !m_provider.isEmpty() ? tr("当前模型设置不可写，请重新读取模型设置")
+            : snapshot.catalogUnavailable ? tr("宿主的内置模型目录暂不可用，请重新读取模型设置")
             : tr("宿主未配置可编辑的模型请求设置；目前仅支持 pi-ai 的每模型输出上限");
         return;
     }

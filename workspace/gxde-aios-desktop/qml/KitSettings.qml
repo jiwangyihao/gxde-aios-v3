@@ -104,10 +104,14 @@ Item {
         }
         GX.Button { text: qsTr("刷新形象包"); onClicked: { root.host.mascotDirectory = packDirectory.text; root.host.reloadMascots() } }
         GX.Switch { text: qsTr("显示所选形象"); checked: root.host.mascotEnabled; onToggled: root.host.mascotEnabled = checked }
-        GX.ComboBox {
+        LiveComboBox {
             id: packChoice
             Layout.fillWidth: true
-            model: root.packs
+            sourceModel: root.packs
+            owner: root.host
+            identityRoles: ["id"]
+            selection: ({id: root.host.selectedMascot})
+            displayText: currentIndex >= 0 ? model[currentIndex].name : root.host.selectedMascot
             textRole: "name"
             valueRole: "id"
             contentItem: GX.Label { text: packChoice.displayText; color: packChoice.labelColor; textFormat: Text.PlainText; elide: Text.ElideRight; verticalAlignment: Text.AlignVCenter }
@@ -117,6 +121,8 @@ Item {
                 required property int index
                 width: packChoice.width
                 text: modelData.name
+                enabled: packChoice.enabled
+                onPressed: packChoice.beginChoice(index)
                 Accessible.name: packOption.text
                 Accessible.role: Accessible.ListItem
                 Accessible.selectable: enabled
@@ -124,11 +130,7 @@ Item {
                 highlighted: packChoice.highlightedIndex === index
                 contentItem: GX.Label { text: packOption.text; color: packOption.selected ? GX.GxdePalette.highlightedText : GX.GxdePalette.text; textFormat: Text.PlainText; wrapMode: Text.Wrap }
             }
-            currentIndex: {
-                for (let i = 0; i < root.packs.length; ++i) if (root.packs[i].id === root.host.selectedMascot) return i
-                return 0
-            }
-            onActivated: { root.host.selectMascot(currentValue); if (!currentValue) root.host.mascotEnabled = false }
+            onChosen: row => { root.host.selectMascot(row.id); if (row.id === "") root.host.mascotEnabled = false }
             Accessible.name: qsTr("当前形象包")
         }
         GX.Label { Layout.fillWidth: true; text: root.host.mascotCredit; textFormat: Text.PlainText; wrapMode: Text.Wrap; visible: text.length > 0 }

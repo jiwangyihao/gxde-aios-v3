@@ -48,21 +48,25 @@ Item {
             textFormat: Text.PlainText
             wrapMode: Text.WrapAnywhere
         }
-        GX.ComboBox {
+        LiveComboBox {
             id: targetBox
             Layout.fillWidth: true
             Accessible.name: qsTr("请求设置模型")
             enabled: page.editing && !page.controller.busy && count > 0
-            model: page.controller.targets
+            sourceModel: page.controller.targets
+            owner: page.controller
+            identityRoles: ["provider", "model"]
+            selection: page.controller.targets[page.controller.selectedIndex] || null
             textRole: "label"
-            currentIndex: page.controller.selectedIndex
-            onActivated: index => page.controller.select(index)
+            onChosen: (row, index) => page.controller.select(index)
             delegate: GX.ItemDelegate {
                 id: targetOption
                 required property int index
                 required property var modelData
                 width: targetBox.width
                 text: modelData.label
+                enabled: targetBox.enabled
+                onPressed: targetBox.beginChoice(index)
                 Accessible.name: qsTr("选择请求设置模型：") + text
                 Accessible.role: Accessible.ListItem
                 Accessible.selectable: enabled
