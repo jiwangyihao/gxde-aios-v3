@@ -122,6 +122,14 @@ Native.GXMainWindow {
     function openSettings(section, opener) {
         settings.openSection(section, opener || root.activeFocusItem)
     }
+    Shortcut {
+        // Qt maps the portable Ctrl modifier to Command on macOS.
+        sequence: "Ctrl+,"
+        context: Qt.WindowShortcut
+        enabled: !settings.visible && !desktopMenu.visible
+        autoRepeat: false
+        onActivated: root.openSettings(0)
+    }
     function openLocalSafetyCenter(owner) {
         const reason = appHost.openLocalSafetyCenter()
         if (!reason) return
