@@ -2,17 +2,20 @@
   "name": "gxde-dsh-computer-use",
   "version": "1.0.0",
   "private": true,
+  "description": "Local-consent Linux desktop tools for the DSH Computer Use registry",
   "type": "module",
   "main": "./index.mjs",
   "exports": {
     ".": "./index.mjs",
-    "./safety": { "types": "./safety.d.ts" },
+    "./safety": { "types": "./dist/safety.d.ts" },
     "./bridge": "./bridge.mjs",
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./package.json": "./package.json"
   },
+  "files": ["index.mjs", "safety.mjs", "image.mjs", "bridge.mjs", "cordis.patch.yml", "dist/safety.d.ts"],
   "dsh": {
     "bundle": {
+      "platforms": ["linux"],
       "patch": "./cordis.patch.yml"
     }
   },
@@ -20,6 +23,8 @@
     "node": ">=22"
   },
   "scripts": {
+    "build": "mkdir -p dist && cp -L safety.d.ts dist/safety.d.ts",
+    "prepack": "npm run build",
     "test": "node --test test/provider.test.mjs"
   },
   "peerDependencies": {
