@@ -11,6 +11,7 @@ import { createReadStream, writeFileSync } from 'node:fs';
 import { lstat, mkdir, mkdtemp, readFile, realpath, rename, stat, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 
 export class ProbeFailure extends Error {
   constructor(code) { super(code); this.code = code; }
@@ -38,6 +39,55 @@ export function privateRootDiagnostic(operation, error) {
   return { operation: rootOperations.has(operation) ? operation : 'unknown',
     errorCategory: Object.hasOwn(rootErrorCategories, code) ? rootErrorCategories[code] : 'unknown' };
 }
+
+const nativeServicePhases = new Set(['empty-service-state', 'native-service-writes', 'native-service-reopen', 'consumer-assertions']);
+const nativeServiceOperations = new Set(['check-owner-continuation', 'portal-read', 'todo-read',
+  'portal-http-read', 'check-portal-http-readback', 'todo-http-read', 'check-todo-http-readback',
+  'check-first-generation-input', 'check-empty-service-state', 'portal-stage', 'check-portal-stage-receipt',
+  'todo-add-first', 'todo-add-second', 'check-todo-add-receipts', 'todo-read-inserted', 'check-todo-insertion-order',
+  'todo-move-first', 'todo-complete-first', 'check-todo-completion-receipt', 'check-written-portal',
+  'check-written-todo-order', 'check-written-todo-completion', 'check-written-todo-order-revision',
+  'check-first-generation-receipts', 'check-persisted-service-records', 'check-consumer-portal',
+  'check-consumer-todo', 'check-network-boundary']);
+// Exact declared PortalError/TodoError codes, not arbitrary exception content or prefix matching.
+const portalErrorCategories = Object.freeze({ scope: 'portal-scope', revision: 'portal-revision', limit: 'portal-limit',
+  invalid: 'portal-invalid', missing: 'portal-missing', closed: 'portal-closed', busy: 'portal-busy',
+  corrupt: 'portal-corrupt', unavailable: 'portal-unavailable' });
+const todoErrorCategories = Object.freeze({ 'todo/stale-row': 'todo-stale-row', 'todo/stale-order': 'todo-stale-order',
+  'todo/not-found': 'todo-not-found', 'todo/wrong-owner': 'todo-wrong-owner' });
+const nativeErrorCategories = new Set([...Object.values(rootErrorCategories), ...Object.values(portalErrorCategories),
+  ...Object.values(todoErrorCategories), 'probe-failure', 'type-error', 'syntax-error', 'range-error', 'timeout', 'aborted', 'unknown']);
+function nativeServiceDetails(operation, errorCategory) {
+  return { operation: nativeServiceOperations.has(operation) ? operation : 'unknown',
+    errorCategory: nativeErrorCategories.has(errorCategory) ? errorCategory : 'unknown' };
+}
+export function nativeServiceDiagnostic(phase, operation, error) {
+  if (!nativeServicePhases.has(phase)) return;
+  let category = 'unknown';
+  if (error instanceof ProbeFailure) category = 'probe-failure';
+  else if (error && typeof error === 'object') {
+    const code = typeof error.code === 'string' ? error.code : '';
+    if (Object.hasOwn(rootErrorCategories, code)) category = rootErrorCategories[code];
+    else if (error.name === 'PortalError' && Object.hasOwn(portalErrorCategories, code)) category = portalErrorCategories[code];
+    else if (Object.hasOwn(todoErrorCategories, code)) category = todoErrorCategories[code];
+    else if (error instanceof TypeError) category = 'type-error';
+    else if (error instanceof SyntaxError) category = 'syntax-error';
+    else if (error instanceof RangeError) category = 'range-error';
+    else if (error instanceof DOMException && error.name === 'TimeoutError') category = 'timeout';
+    else if (error instanceof DOMException && error.name === 'AbortError') category = 'aborted';
+  }
+  return nativeServiceDetails(operation, category);
+}
+/** Reapply the same finite vocabulary at the parent IPC boundary; never copy extra fields. */
+export function generationFailure(message) {
+  const phase = typeof message.phase === 'string' && /^[a-z-]{1,64}$/.test(message.phase) ? message.phase : 'child';
+  const code = typeof message.code === 'string' && /^[a-z0-9-]{1,96}$/.test(message.code) ? message.code : 'child-failed';
+  return { phase, code, ...(nativeServicePhases.has(phase) ? nativeServiceDetails(message.operation, message.errorCategory) : {}) };
+}
+export function checkServiceReadback(actual, expected, code) {
+  check(isDeepStrictEqual(actual, expected), code);
+}
+
 export const samePath = (left, right) => relative(left, right) === '';
 export function isWithin(root, path) {
   const tail = relative(root, path);
@@ -252,8 +302,7 @@ async function runGeneration(runtime, sandbox, runId, generation, expected, repo
       receipt.shutdownAcknowledged = true;
     } else if (message.kind === 'failure') {
       // Only controlled error codes cross the channel, never exception messages or stacks.
-      receipt.failure = { phase: /^[a-z-]{1,64}$/.test(message.phase) ? message.phase : 'child',
-        code: /^[a-z0-9-]{1,96}$/.test(message.code) ? message.code : 'child-failed' };
+      receipt.failure = generationFailure(message);
       ready.reject(new ProbeFailure('child-' + receipt.failure.code));
     } else refuse('unexpected-private-ipc-message');
   });
