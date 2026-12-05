@@ -118,6 +118,9 @@ Item {
                 width: packChoice.width
                 text: modelData.name
                 Accessible.name: packOption.text
+                Accessible.role: Accessible.ListItem
+                Accessible.selectable: enabled
+                Accessible.selected: index === packChoice.currentIndex
                 highlighted: packChoice.highlightedIndex === index
                 contentItem: GX.Label { text: packOption.text; color: packOption.selected ? GX.GxdePalette.highlightedText : GX.GxdePalette.text; textFormat: Text.PlainText; wrapMode: Text.Wrap }
             }

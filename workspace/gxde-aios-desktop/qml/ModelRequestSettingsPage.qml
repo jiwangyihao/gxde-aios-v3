@@ -64,6 +64,9 @@ Item {
                 width: targetBox.width
                 text: modelData.label
                 Accessible.name: qsTr("选择请求设置模型：") + text
+                Accessible.role: Accessible.ListItem
+                Accessible.selectable: enabled
+                Accessible.selected: index === targetBox.currentIndex
                 highlighted: targetBox.highlightedIndex === index
                 contentItem: GX.Label {
                     text: targetOption.text; textFormat: Text.PlainText; elide: Text.ElideMiddle
