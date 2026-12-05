@@ -68,10 +68,10 @@
     }
   ],
   "distribution": {
-    "approvedCommunityAssets": 0,
-    "approvedCommunityPacks": 0,
-    "evidence": "../../../mascot-research/mascot-pack/HANDOFF.md",
-    "requirement": "No community artwork/package is included or released by this contract. conformance.json contains generated synthetic test bytes only, not a deliverable mascot pack. Never install its data as a default or count it as artwork approval. Successful absence/disable tests establish absence behavior, not a releasable pack."
+    "approvedCommunityAssets": 2,
+    "approvedCommunityPacks": 1,
+    "evidence": "../../mascot-packs/spark.sparky.approval.json",
+    "requirement": "Product approval is limited to the two Sparky website artworks in spark.sparky and their documented display renditions. The pack carries the exact source PNGs and a local attribution notice; do not infer a Creative Commons version or extend approval to other research files. A manifest cannot approve itself. conformance.json contains synthetic test bytes only; never install them as default artwork or treat an absence/disable test as release approval."
   },
   "conformance": {
     "file": "conformance.json",

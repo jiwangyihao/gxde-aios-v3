@@ -1,0 +1,28 @@
+星小火 / Sparky — 作品署名与授权说明
+
+角色：星火社区吉祥物星小火 Sparky。
+原始设定稿设计：钛山 Tyson Tan（https://tai3.cn/）。官网的两个 PNG 未列独立导出制作者；不把仓库提交者当作画师。
+
+星火社区 Wiki《星火社区吉祥物》鸣谢原文：
+“社区吉祥物 星小火Sparky 的原始设定稿由钛山设计，使用 CC BY-SA 许可证进行授权。在此，我们致以诚挚的感谢。”
+https://gitee.com/spark-store-project/Spark-Wiki/blob/4aa5149c917f57c912dc700b36c47d3bdefd0aca/docs/Community/Sparky.md
+
+许可按原文记为 CC BY-SA（仅原始设定稿；版本未注明）。署名、保留来源和许可说明，标明所做修改；公开分享受该许可约束的改作时按相同方式共享。原文没有指定版本，本包不补写版本号或版本化法律条文，不把官网代码的 MPL-2.0、Wiki 仓库的许可版本或桌面程序的许可当作这些导出文件的单件许可。
+
+本包采用经本项目用户审定的星火商店官网浅色与深色导出，出处为 spark-store-project/spark-store-abyss，提交 66f4e5b7f925ba8c194ac345cd498410e70f30f6。本次收录范围仅限下列两件及其注明的显示版，不是对其他社区角色、二创或商标的通用授权，也不表示原作者为本软件背书。
+
+浅色：assets/images/index/figure.png
+作品页面：https://github.com/spark-store-project/spark-store-abyss/blob/66f4e5b7f925ba8c194ac345cd498410e70f30f6/assets/images/index/figure.png
+随包原件 originals/figure.png（1903×2901，字节未改）
+SHA-256: f9e18921576754621257375dad0b76b8b3a035d5a14ab091dde8df0163376b4b
+显示版 art/figure.png（840×1280）
+SHA-256: f9a9369af36dbfc97495272f1490214a674a66fd9b783a7d0ab5005b5db5dcb7
+
+深色：assets/images/index/figure-dark.png
+作品页面：https://github.com/spark-store-project/spark-store-abyss/blob/66f4e5b7f925ba8c194ac345cd498410e70f30f6/assets/images/index/figure-dark.png
+随包原件 originals/figure-dark.png（1903×2901，字节未改）
+SHA-256: f1fbbc1ea73e76ee4b488f9cf7236b7010a8b90932a351dba5ac0acd23bcd04d
+显示版 art/figure-dark.png（840×1280）
+SHA-256: 2b8f48b69248ee0a808c1cbb1958baf5104a1244795306957227579d597bc245
+
+显示版分别由对应原件按原比例以 Lanczos 重采样到 1280 像素高，重新编码为静态透明 PNG，以满足本地加载器上限。未裁边、未换色、未移除原图中的星火字样或标志；深色图不是由浅色图临时着色。显示用的两个原图路径、SHA-256、原设署名及许可适用范围取自本项目研究清单 mascot-research/assets/MANIFEST.json 的 spark/figure.png 与 spark/figure-dark.png 记录。
