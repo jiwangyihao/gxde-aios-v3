@@ -18,6 +18,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 from todo_edit_conflict.ui import UI, run
 from attachments.verify import stop
+from run import CASES
 
 APP = Path('/mnt/install/usr/bin/gxde-aios-desktop')
 
@@ -66,7 +67,7 @@ def picture(ui, label):
 def main():
     name, mode, case = sys.argv[1:]
     assert re.fullmatch(r'[a-zA-Z][a-zA-Z0-9_-]{0,30}',name) and mode in ('--todo','--portal')
-    assert case in ('f050','f125')
+    assert case in CASES
     assert Path(os.environ['HOME']).parent == Path('/mnt/profile/clients') / name
     assert os.environ['M9_TEST_HOME'] == os.environ['HOME'] and os.environ.get('GXDE_DSH_LAUNCH_URL') is None
     setup = json.loads(sys.stdin.readline())
