@@ -99,6 +99,8 @@ def prepare_build_source(source, work, fingerprint, toolkit_fingerprint):
     for entry in source.iterdir():
         if entry.name not in ('qml', 'CMakeLists.txt'):
             (view / entry.name).symlink_to(entry, target_is_directory=entry.is_dir())
+    # Desktop also configures ../mascot-packs; installing only Desktop still omits that component.
+    (view.parent / 'mascot-packs').symlink_to(source.parent / 'mascot-packs', target_is_directory=True)
     build = work / 'build'
     build.mkdir()
     marker = build / 'gxde-qml-v1.bin'

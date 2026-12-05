@@ -136,6 +136,29 @@ class CMakeInputs(TemporaryInputs):
     def configure(self, command):
         return subprocess.run(list(map(str, command)), capture_output=True, text=True, timeout=15)
 
+    def test_staged_source_can_configure_its_separate_optional_component(self):
+        work = self.root / '搬移 work'
+        view = work / 'source'
+        source = deployment.SOURCE
+        _, digest = deployment.snapshot_qml(source / 'qml', view / 'qml')
+        deployment.prepare_build_source(source, work, digest, TOOLKIT_FINGERPRINT)
+
+        # Consume the real sibling from the same relative location as Desktop CMake.
+        pack_build = work / 'pack build'
+        prefix = work / 'private install'
+        result = self.configure([CMAKE, '-S', view / '../mascot-packs', '-B', pack_build])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for component in ('Desktop', 'MascotSparky'):
+            result = self.configure([CMAKE, '--install', pack_build, '--prefix', prefix,
+                                     '--component', component])
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            pack = prefix / 'share/gxde-aios/mascots/spark.sparky/mascot.json'
+            if component == 'Desktop':
+                self.assertFalse(pack.exists())
+            else:
+                self.assertEqual(pack.read_bytes(),
+                                 (source.parent / 'mascot-packs/spark.sparky/mascot.json').read_bytes())
+
     def test_isolated_sdk_wins_over_toolkit_files_in_the_qt_prefix(self):
         qt, sdk, icu, qr, runtime = (self.root / name for name in ('qt', 'selected sdk', 'icu', 'qr', 'host'))
         for prefix, identity in ((qt, 'unselected-qt-copy'), (sdk, 'selected-toolkit')):
