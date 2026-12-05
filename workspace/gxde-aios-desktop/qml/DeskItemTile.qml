@@ -55,9 +55,11 @@ DeskItemCard {
                              rowContent.implicitHeight + topPadding + bottomPadding)
     padding: Metrics.spaceS
     Accessible.role: Accessible.ListItem
-    Accessible.name: entry.name + (entry.pinned ? "，已固定" : "") + (!entry.available ? "，原件不可用" : "")
-    Accessible.description: typeName + "。" + storageDescription
-        + "。勾选后用上、下方向键浏览，Alt+上、下方向键重排；内容操作菜单可复制、预览或移除。"
+    Accessible.name: {
+        const name = entry.pinned ? qsTr("%1，已固定").arg(entry.name) : entry.name
+        return entry.available ? name : qsTr("%1，原件不可用").arg(name)
+    }
+    Accessible.description: qsTr("%1。%2。勾选后用上、下方向键浏览，Alt+上、下方向键重排；内容操作菜单可复制、预览或移除。").arg(typeName).arg(storageDescription)
     background: Rectangle {
         radius: Metrics.radiusL
         color: !tile.enabled ? GX.GxdePalette.settingsTile
@@ -98,7 +100,7 @@ DeskItemCard {
                 hoverEnabled: true
                 checked: tile.selected
                 focusPolicy: Qt.StrongFocus
-                Accessible.name: "选择 " + tile.entry.name
+                Accessible.name: qsTr("选择 %1").arg(tile.entry.name)
                 Accessible.description: qsTr("方向键浏览，Alt+上、下移动已选项；菜单键或 Shift+F10 打开内容操作。")
                 onClicked: tile.selectionToggled()
                 Keys.onPressed: event => {
@@ -122,9 +124,9 @@ DeskItemCard {
                 rightPadding: horizontalPadding
                 topPadding: padding
                 bottomPadding: padding
-                Accessible.name: (tile.canPreview ? "预览 " : "暂存内容类型 ") + tile.entry.name
+                Accessible.name: (tile.canPreview ? qsTr("预览 %1") : qsTr("暂存内容类型 %1")).arg(tile.entry.name)
                 Accessible.description: tile.entry.kind === "text" || tile.entry.kind === "link"
-                    ? "打开完整原文，可选择复制或编辑文本。" : "查看原始内容，不改变原件。"
+                    ? qsTr("打开完整原文，可选择复制或编辑文本。") : qsTr("查看原始内容，不改变原件。")
                 onClicked: tile.previewRequested()
                 contentItem: Rectangle {
                     radius: Metrics.radiusS
@@ -141,7 +143,7 @@ DeskItemCard {
                         asynchronous: true
                         cache: false
                         Accessible.role: Accessible.Graphic
-                        Accessible.name: "暂存缩略图 " + tile.entry.name
+                        Accessible.name: qsTr("暂存缩略图 %1").arg(tile.entry.name)
                         fillMode: Image.PreserveAspectFit
                     }
                     AppGlyph {
@@ -207,7 +209,7 @@ DeskItemCard {
                 implicitWidth: Metrics.compactHeight
                 implicitHeight: Metrics.compactHeight
                 glyph: "pin"
-                text: (tile.entry.pinned ? "取消固定 " : "固定 ") + tile.entry.name
+                text: (tile.entry.pinned ? qsTr("取消固定 %1") : qsTr("固定 %1")).arg(tile.entry.name)
                 checked: tile.entry.pinned
                 Accessible.name: text
                 enabled: tile.store.portalReady && !tile.store.portalBusy
@@ -219,9 +221,9 @@ DeskItemCard {
                 implicitWidth: Metrics.compactHeight
                 implicitHeight: Metrics.compactHeight
                 glyph: "more"
-                text: "内容操作 " + tile.entry.name
+                text: qsTr("内容操作 %1").arg(tile.entry.name)
                 Accessible.name: text
-                Accessible.description: "打开复制原文或原件、预览、固定、上移、下移与移除菜单。"
+                Accessible.description: qsTr("打开复制原文或原件、预览、固定、上移、下移与移除菜单。")
                 onClicked: tile.contextRequested(more)
             }
             Rectangle {
@@ -247,8 +249,8 @@ DeskItemCard {
                     enabled: tile.entry.available || tile.entry.fetchable
                     store: tile.store
                     itemId: tile.entry.id
-                    Accessible.name: "拖出原始内容 " + tile.entry.name
-                    Accessible.description: "拖动可排序或送往应用；也可在内容操作菜单中上移或下移。"
+                    Accessible.name: qsTr("拖出原始内容 %1").arg(tile.entry.name)
+                    Accessible.description: qsTr("拖动可排序或送往应用；也可在内容操作菜单中上移或下移。")
                     onClicked: tile.activated()
                 }
                 GX.ToolTip {
@@ -257,7 +259,7 @@ DeskItemCard {
                     y: -implicitHeight - Metrics.spaceS
                     font.pixelSize: Metrics.smallSize
                     visible: dragHover.hovered && !dragSource.dragging
-                    text: dragSource.enabled ? "拖出原始内容，也可拖动排序" : "原件不可用"
+                    text: dragSource.enabled ? qsTr("拖出原始内容，也可拖动排序") : qsTr("原件不可用")
                     delay: 500
                 }
             }

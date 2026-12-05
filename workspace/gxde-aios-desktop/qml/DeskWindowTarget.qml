@@ -9,9 +9,10 @@ GX.Button {
     required property var windowInfo
     property int windowNumber: 0
     property bool dragHovered: false
-    readonly property string windowDetails: (windowNumber > 0 ? "窗口 " + windowNumber + " · " : "")
-        + (windowInfo.appId || "应用未知") + (windowInfo.active ? " · 当前窗口" : "")
-        + (windowInfo.minimized ? " · 已最小化" : "")
+    readonly property string appDetails: (windowInfo.appId || qsTr("应用未知"))
+        + (windowInfo.active ? " · " + qsTr("当前窗口") : "")
+        + (windowInfo.minimized ? " · " + qsTr("已最小化") : "")
+    readonly property string windowDetails: (windowNumber > 0 ? qsTr("窗口 %1").arg(windowNumber) + " · " : "") + appDetails
     signal selectionRequested(string sessionKey, string windowId)
 
     implicitWidth: 164
@@ -25,9 +26,9 @@ GX.Button {
     font.pixelSize: Metrics.bodySize
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
-    text: windowInfo.title || "未命名窗口"
-    Accessible.name: "切换到窗口：" + text
-    Accessible.description: windowDetails + "。拖拽时悬停切换窗口，继续拖入目标应用后再松手；此按钮不会代替目标应用接收内容。"
+    text: windowInfo.title || qsTr("未命名窗口")
+    Accessible.name: qsTr("切换到窗口：%1").arg(text)
+    Accessible.description: qsTr("%1。拖拽时悬停切换窗口，继续拖入目标应用后再松手；此按钮不会代替目标应用接收内容。").arg(windowDetails)
     highlighted: dragHovered
     checked: windowInfo.active === true
     onClicked: requestSelection()
@@ -91,8 +92,7 @@ GX.Button {
             GX.Label {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                text: (target.windowInfo.appId || "应用未知")
-                    + (target.windowInfo.active ? " · 当前窗口" : "") + (target.windowInfo.minimized ? " · 已最小化" : "")
+                text: target.appDetails
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 font.pixelSize: Metrics.captionSize

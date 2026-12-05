@@ -356,6 +356,22 @@ private slots:
             if (window->objectName() == QStringLiteral("portalWindow")) portal = qobject_cast<QQuickWindow *>(window);
         QVERIFY(portal);
         QTRY_VERIFY(portal->isExposed());
+        // Icon buttons expose their translated caption through accessibility, not painted text.
+        const struct { const char *id; const char *zh; const char *en; } portalControls[] = {
+            {"deskRetentionOrganize", "暂存区批量操作", "Staging actions"},
+            {"deskGridEntry", "窗口跃迁区", "Window switcher"},
+            {"deskGridRefresh", "刷新", "Refresh"},
+            {"deskStagingDrop", "暂存区放置区", "Staging drop area"},
+            {"deskMoreFactoryActions", "更多操作", "More actions"},
+            {"deskReloadStaging", "重新读取暂存区", "Reload staging area"}
+        };
+        for (const auto &control : portalControls) {
+            auto *item = windowItem(portal, QString::fromLatin1(control.id));
+            QVERIFY2(item && item->isVisible(), control.id);
+            auto *accessible = QAccessible::queryAccessibleInterface(item);
+            QVERIFY2(accessible, control.id);
+            QCOMPARE(accessible->text(QAccessible::Name), QString::fromUtf8(chinese ? control.zh : control.en));
+        }
         const auto previous = app.desk.items();
         QVERIFY(!app.desk.addAttachments({QVariantMap{{"text", "private test note"}}}));
         const QString refusal = chinese ? QStringLiteral("本机暂存服务尚未就绪，请连接本机服务后刷新暂存区。")
