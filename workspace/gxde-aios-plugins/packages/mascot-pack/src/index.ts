@@ -276,9 +276,8 @@ class MascotPacks implements MascotPackService {
   }
 }
 
-/** W2 HANDOFF: zero approved distributable community images. An empty config
- * stays image-free. Cordis's real config-update/commit lifecycle persists user
- * selection, theme and the independent enabled flag through the host loader. */
+/** Installation does not grant host approval. An empty config stays image-free.
+ * Cordis persists selection, theme and the independent enabled flag. */
 export async function apply(ctx: Context, config: Config = {}): Promise<() => void> {
   const service = new MascotPacks(
     config.root,

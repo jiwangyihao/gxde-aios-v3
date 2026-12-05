@@ -22,6 +22,8 @@ if(NOT TARGET GXDE::Portal)
 endif()
 include(cmake/gxtk7/Discover.cmake)
 add_subdirectory(src)
+# Ship optional artwork as its own install component, not as compiled QML data.
+add_subdirectory(../mascot-packs "${CMAKE_CURRENT_BINARY_DIR}/mascot-packs")
 include(cmake/ManagedHostRuntime.cmake)
 qt_add_qml_module(gxde_native STATIC URI Gxde.Native VERSION 1.0 CLASS_NAME GxdeNativePlugin
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/Gxde/Native" SOURCES app/NativeTypes.h)
