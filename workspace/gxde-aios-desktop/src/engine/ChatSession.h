@@ -29,6 +29,7 @@ class ChatSession final : public QObject
     Q_PROPERTY(bool sending READ sending NOTIFY changed)
     Q_PROPERTY(ChatMessageModel *messages READ messages CONSTANT)
     Q_PROPERTY(QVariantList pendingRequests READ pendingRequests NOTIFY changed)
+    Q_PROPERTY(quint64 approvalIntent READ approvalIntent NOTIFY changed)
     Q_PROPERTY(QVariantList queuedMessages READ queuedMessages NOTIFY changed)
     Q_PROPERTY(bool hasMoreHistory READ hasMoreHistory NOTIFY changed)
     Q_PROPERTY(bool loadingHistory READ loadingHistory NOTIFY changed)
@@ -57,6 +58,7 @@ public:
     bool sending() const { return !m_sendId.isEmpty() || !m_branchId.isEmpty(); }
     ChatMessageModel *messages() { return &m_messages; }
     QVariantList pendingRequests() const;
+    quint64 approvalIntent() const;
     QVariantList queuedMessages() const;
     bool hasMoreHistory() const { return m_hasMore; }
     bool loadingHistory() const { return m_loadingHistory; }
@@ -85,7 +87,9 @@ public:
     Q_INVOKABLE void setModel(const QString &provider, const QString &modelId);
     Q_INVOKABLE void setPermissionPreset(const QString &preset);
     Q_INVOKABLE bool hasPendingApproval(const QString &eventId, quint64 epoch) const;
-    Q_INVOKABLE bool respondApproval(const QString &eventId, const QString &decision);
+    Q_INVOKABLE bool respondApproval(const QString &eventId, const QString &decision,
+                                    const QString &displayedSessionId, quint64 displayedEpoch,
+                                    quint64 displayedIntent);
     Q_INVOKABLE bool answerQuestion(const QString &eventId, const QVariantList &answers);
     Q_INVOKABLE bool rejectQuestion(const QString &eventId);
 
@@ -139,6 +143,7 @@ private:
     bool canAct();
     bool addRequest(const QJsonObject &event, quint64 epoch);
     void resolveRequest(const QString &eventId, const QString &approvalOutcome = {});
+    void reconcileApprovals(const QString &deliveredEventId = {});
     void reconcileRequests();
     void reconcileQuestions();
     void waitUpdate(const QString &eventId, const QJsonObject &value);
@@ -158,7 +163,6 @@ private:
     QVariantMap m_requestAccounting;
     QSet<QString> m_explicitZeroCounters;
     QMap<int, QJsonObject> m_events;
-    QHash<QString, QString> m_approvalCalls;
     struct ContextSample {
         QString provider, model;
         qint64 budget = -1, reported = -1;
@@ -171,6 +175,7 @@ private:
     bool m_cancellationPending = false;
     int m_followFailures = 0;
     quint64 m_followEpoch = 0;
+    quint64 m_approvalIntent = 1;
     QString m_followId, m_sendId, m_branchId, m_attemptId, m_modelChangeId;
     QVariantMap m_sendModel;
     QString m_sendGrantScope;
@@ -193,6 +198,9 @@ private:
         quint64 epoch = 0;
         qint64 deadline = -1;
         QString waitStream;
+        QString approvalId;
+        int approvalAfterSeq = -1;
+        bool approvalSettled = false;
         bool continued = false;
     };
     QMap<QString, Request> m_requests;

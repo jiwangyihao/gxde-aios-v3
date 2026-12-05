@@ -218,11 +218,14 @@ void ChatEngine::setSelectedSession(const QString &id, bool explicitSelection)
     }
     const bool different = m_selected != id;
     if (different) clearWallet();
-    if (different && selectedSession()) {
-        selectedSession()->abandonPreparation();
-        selectedSession()->updateWaitClaims(false);
+    auto *previous = selectedSession();
+    if (different && previous) {
+        previous->abandonPreparation();
+        previous->updateWaitClaims(false);
+        ++previous->m_approvalIntent;
     }
     m_selected = id;
+    if (different && previous) emit previous->changed();
     if (auto *session = selectedSession()) {
         session->m_unread = false;
         emit session->changed();

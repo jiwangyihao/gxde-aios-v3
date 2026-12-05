@@ -37,12 +37,27 @@ SurfaceCard {
         notificationHeading.forceActiveFocus(Qt.OtherFocusReason)
     }
 
-    function approve(decision) {
-        if (!replyEnabled)
+    function captureApproval() {
+        if (!replyEnabled || !session.approvalIntent)
+            return null
+        return {session: session, sessionId: request.sessionId, eventId: request.eventId,
+                epoch: request.epoch, intent: session.approvalIntent}
+    }
+
+    function approve(decision, captured) {
+        if (!replyEnabled || !captured || captured.session !== session
+                || captured.sessionId !== request.sessionId || captured.eventId !== request.eventId
+                || captured.epoch !== request.epoch || captured.intent !== session.approvalIntent)
             return false
-        const accepted = session.respondApproval(request.eventId, decision)
+        const accepted = captured.session.respondApproval(captured.eventId, decision,
+                                                           captured.sessionId, captured.epoch, captured.intent)
         error = accepted ? "" : qsTr("无法回复：请求可能已过期或连接已中断。")
         return accepted
+    }
+
+    function ignoreRepeatedApprovalKey(event) {
+        if (event.isAutoRepeat && (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter))
+            event.accepted = true
     }
     function submitAnswers() {
         if (!replyEnabled || !allAnswered)
@@ -159,19 +174,47 @@ SurfaceCard {
                 objectName: "approvalAllow"
                 text: qsTr("允许这一次")
                 enabled: root.replyEnabled
-                onClicked: root.approve("allow")
+                property var pressedApproval: null
+                onPressed: pressedApproval = root.captureApproval()
+                onCanceled: pressedApproval = null
+                Keys.onPressed: event => root.ignoreRepeatedApprovalKey(event)
+                Keys.onReleased: event => root.ignoreRepeatedApprovalKey(event)
+                onClicked: {
+                    // Accessibility may activate without a preceding pointer/key press.
+                    const captured = pressedApproval || root.captureApproval()
+                    pressedApproval = null
+                    root.approve("allow", captured)
+                }
             }
             GX.Button {
                 objectName: "approvalDeny"
                 text: qsTr("拒绝")
                 enabled: root.replyEnabled
-                onClicked: root.approve("deny")
+                property var pressedApproval: null
+                onPressed: pressedApproval = root.captureApproval()
+                onCanceled: pressedApproval = null
+                Keys.onPressed: event => root.ignoreRepeatedApprovalKey(event)
+                Keys.onReleased: event => root.ignoreRepeatedApprovalKey(event)
+                onClicked: {
+                    const captured = pressedApproval || root.captureApproval()
+                    pressedApproval = null
+                    root.approve("deny", captured)
+                }
             }
             GX.Button {
                 objectName: "approvalPass"
                 text: qsTr("转交审批")
                 enabled: root.replyEnabled
-                onClicked: root.approve("pass")
+                property var pressedApproval: null
+                onPressed: pressedApproval = root.captureApproval()
+                onCanceled: pressedApproval = null
+                Keys.onPressed: event => root.ignoreRepeatedApprovalKey(event)
+                Keys.onReleased: event => root.ignoreRepeatedApprovalKey(event)
+                onClicked: {
+                    const captured = pressedApproval || root.captureApproval()
+                    pressedApproval = null
+                    root.approve("pass", captured)
+                }
             }
         }
         RowLayout {
