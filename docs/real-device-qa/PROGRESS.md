@@ -1,18 +1,24 @@
 # 实机与视觉验收进度
 
-更新于 2026-12-04。**按各自范围通过 5/7 项缺陷：GXDE 界面 4/6，Windows 编译 1/1。** 005（P2 页签截断）与 006（P1 传送门增高出屏）仍开放。整体风格单独验收，不计入这七项，也不改变[工程功能覆盖率](../../README.md#总体进度)。
+更新于 2026-12-05。**所列缺陷按各自范围通过 5/7 项：GXDE 界面 4/6，Windows 编译 1/1。** 005 与 006 继续保留复验项；本次 Windows 三窗里程碑和服务器视觉对照单列。
 
 查一次操作实际测到了什么，见[按功能点逐项实机验收展示](#按功能点逐项实机验收展示)；查某个问题是否修好，见[缺陷修复与复验](#缺陷修复与复验)。首次通过、没有缺陷单的操作也在功能区展示，不计入缺陷单分母。
 
 ## 服务器实窗：星小火与桌面选择器
 
-2026-12-05 · Linux / Qt 6.8.2 / GXTK7，隔离 X11。以下是已安装桌面的实际窗口，不计入实机缺陷通过率。
+以下为 2026-12-05 在 Linux 隔离 X11 桌面拍摄的实际窗口；各项使用的版本在图旁注明。
 
-**N08 · 星小火。** 安装[数据包 `4a7dd179`](https://github.com/jiwangyihao/gxde-aios-v3/commit/4a7dd179395136e75c5629f4b05dda12d0a14e92)后，[聊天窗 `202a8b32`](https://github.com/jiwangyihao/gxde-aios-v3/commit/202a8b32e1b2a42ad46cc8f067fbd55562be539f)在没有既有选择时显示星小火和本图署名。用户关闭后，重开仍隐藏。原始设定稿：钛山 Tyson Tan，CC BY-SA（原文未注明版本）；两张官网导出和显示版的来源、修改见[逐图署名](../../workspace/mascot-packs/spark.sparky/licenses/ATTRIBUTION.txt)。
+**N08 · 星小火侧栏。** [受测桌面 `144d3a2d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/144d3a2d3039b97c24eb66afa7dab834624c92bd) 的主窗只显示两行署名：“星小火 Sparky · Tyson Tan”和“CC BY-SA”。长链接、原文件路径和缩放说明移到“查看作品许可”。在同样的 1180×780 窗口内，浅色立绘的可见部分从 76×119 增至 248×389 像素。
 
-![安装星小火后，聊天窗右侧显示浅色立绘、署名及关闭入口](images/server-sparky-first-launch.png)
+![新版常规窗：聊天输入区旁显示放大的星小火和两行署名](images/server-sparky-sidebar.png)
 
-[后继 `017ed4c0`](https://github.com/jiwangyihao/gxde-aios-v3/commit/017ed4c057010e88db1d9b6787cd3ee970db7f46)另验了运行时切换：同一窗口随配色一起更换图片和署名；门户指定配色时优先，撤销后恢复桌面配色。主动关闭后，后续切换与重启均未重新显示。
+[查看改版前的同尺寸整窗](images/server-sparky-first-launch.png)。在 800×600 的窄窗下，立绘可见部分为 214×336 像素；两行署名都留在侧栏内，输入区、许可和隐藏按钮可用。
+
+![800×600 的聊天窗：作者和许可完整显示，输入区未被遮挡](images/server-sparky-sidebar-compact.png)
+
+许可窗可滚读、复制完整说明，关闭后焦点回到入口。常规窗和窄窗的浅色、深色四次复制都与随包的 2712 字节原文一致。钛山 Tyson Tan 的原始设定稿按 CC BY-SA 授权，原文未注明版本；官网导出与显示版的来源、修改见[逐图署名](../../workspace/mascot-packs/spark.sparky/licenses/ATTRIBUTION.txt)。切换配色会同步更新作品与署名，主动隐藏后重启仍隐藏。
+
+![从正式主窗打开作品许可，可以查看来源、缩放说明、路径及完整随包正文](images/server-sparky-artwork-license.png)
 
 **N01 · 选择器与外观窗。** [控件合批 `0fc96bc2`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0fc96bc25fd3fef9cb80eb1b846f349b4134ea9c)在简中、英文各验模型、草稿目标和自定义下拉框。图中上方仍是已提交的模型，列表内蓝色高亮是方向键移动后的候选；取消保留原选择，确认才切换。[外观窗 `35da7bdb`](https://github.com/jiwangyihao/gxde-aios-v3/commit/35da7bdb0b4a80db8b4d6ef7972ed2caf5caabae)在两种语言的常规窗和窄窗中均能用键盘返回可见选项。
 
@@ -137,10 +143,29 @@
 | 真实测试平台 | 构建 | 运行与视觉 |
 | --- | --- | --- |
 | GXDE OS 25.5 · x86_64 · Deepin/KWin X11 | 桌面主程序和插件已构建 | 旧版中文标题、扩展开关间距、两页文案和材质各按限定范围通过。`8b66f4c130a5` 的材质与深色窗框失败；005 页签截断待复验。`f0a3e3392f03` 的传送门成功接收 PNG，增高后底部出屏（006）。 |
-| Windows 11 · x64 · Qt 6.10.1 / MSVC 19.44 | 修复版完整桌面目标编译成功，生成新 EXE；插件已构建 | **GUI 未启动**。个人配置目录隔离与授权条件尚未满足。无 Windows 界面截图，也不据此判定 Windows Portal 通过。 |
+| Windows 11 · x64 · build 26340 | Qt 6.10.2 x64 Release，核对目标机 1454 个部署文件；早期 MSVC/Qt 6.10.1 另有编译结果 | [Chat、Portal、Todo 原机图](#windows-11-x64三个原生窗口)：三窗均显示并响应，缩放后可恢复；业务服务未接入。 |
 | macOS 27.2.1 · arm64 · Qt 6.10.3 | 基线 `0a62f460a9f8` 的桌面目标及插件编译成功，使用了兼容编译参数，仍有 QML 类型警告 | **GUI 未启动**。原生偏好设置隔离尚未证实；未签安装、运行或视觉通过。macOS 暂无已登记缺陷，不计作一次通过。 |
 
 ## 按功能点逐项实机验收展示
+
+### Windows 11 x64：三个原生窗口
+
+2026-12-05 · Windows 11 x64 build 26340，Qt 6.10.2 Release。[受测源码 `4c98eebd`](https://github.com/jiwangyihao/gxde-aios-v3/commit/4c98eebd3e55aab501d97af3f4986b086fb93bcc) · [打包接线 `912f3640`](https://github.com/jiwangyihao/gxde-aios-v3/commit/912f36401b50937b8692334268b5809fd8771f3d)。目标机部署文件 1454/1454 匹配；每个窗口均从该目录加载 Qt、GXTK7 与 Bernese。下列是各自窗口内容的脱敏预览。
+
+**Chat · 主窗。** 显示未连接状态和输入区，响应窗口检查，缩放后恢复原尺寸。
+
+![Windows 原生 Chat 窗口内容](images/windows-x64-chat.png)
+
+**Portal · 暂存区。** 显示暂存区、内容工厂和底栏，缩放与恢复通过。灰块完整遮盖所列桌面窗口的标题、图标和路径。
+
+![Windows 原生 Portal 窗口内容，窗口列表已不透明遮盖](images/windows-x64-portal-redacted.png)
+
+**Todo · 待办。** 显示待办输入区及未连接提示，缩放与恢复通过。
+
+![Windows 原生 Todo 窗口内容](images/windows-x64-todo.png)
+
+三项均只签原机窗口启动、可见与响应；没有接入业务服务，未验证聊天生成、暂存写入或待办读回。关闭请求后测试进程受控结束。
+
 
 ### 传送门：首张 PNG 已入栈
 
@@ -210,7 +235,7 @@
 
 2026-12-03，GXDE OS 25.5 / KWin X11、Qt 6.10.1、168 DPI。`564556cdface` 用独立的 `zh_CN` 和 `fr_CA` 资料分别启动正式 `--chat`，接入同版隔离回环宿主后进入两页设置。**003 通过，限实际显示的文案。** 中文标题、按钮、说明和三个第一方名称正确；`fr_CA` 下目标应用文案回退英文，包 ID 和 `ok` 保持原样。[双语实拍](#w9-lnx-003设置页双语实拍)。未操作配对、远控或插件启停。
 
-**其他平台：** Windows 与 macOS 当前只有[三端进度](#三端进度)中列出的原生构建证据，均未启动 GUI，暂无可展示的逐功能界面实拍。
+**其他平台：** Windows 三窗的原生运行结果见[本页实拍](#windows-11-x64三个原生窗口)；macOS 仍只有构建记录。
 
 ## 缺陷修复与复验
 
