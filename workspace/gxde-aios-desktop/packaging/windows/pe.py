@@ -1,4 +1,4 @@
-"""Static PE32+ AMD64 import validation for a relocatable Windows stage.
+"""Static native x64/arm64 PE32+ import validation for a relocatable Windows stage.
 
 No target code is executed and no host search path is consulted. This validates
 normal and delay-import DLL dependencies, not exports, dynamic LoadLibrary calls,
@@ -58,6 +58,8 @@ _DELAY_IMPORT = struct.Struct("<IIIIIIII")
 _MAX_IMPORT_DESCRIPTORS = 4096
 _MAX_DLL_NAME = 255
 _REQUIRED_EXE = "gxde-aios-desktop.exe"
+_MACHINES = {"x64": 0x8664, "arm64": 0xAA64}
+_MACHINE_NAMES = {"x64": "AMD64", "arm64": "ARM64"}
 
 
 def _windows_basename(name: str) -> str:
@@ -91,10 +93,12 @@ class _ImageInfo(NamedTuple):
     imports: set[str]
     is_dll: bool
     subsystem: int
+    architecture: str
+    certificate_table: bool
 
 
 class _PE:
-    def __init__(self, data: mmap.mmap, path: Path):
+    def __init__(self, data: mmap.mmap, path: Path, architecture: str | None):
         self.data = data
         self.path = path
         if len(data) < 64 or data[:2] != b"MZ":
@@ -104,8 +108,13 @@ class _PE:
             raise self.error("missing or truncated PE signature")
         coff = self.file_fields(_COFF, pe_offset + 4, "COFF header")
         machine, section_count, _, _, _, optional_size, self.characteristics = coff
-        if machine != 0x8664:
-            raise self.error(f"expected AMD64 (0x8664), found machine 0x{machine:04x}")
+        if architecture is not None and architecture not in _MACHINES:
+            raise self.error(f"unsupported target architecture {architecture!r}; expected x64 or arm64")
+        self.architecture = next((name for name, value in _MACHINES.items() if value == machine), None)
+        if self.architecture is None:
+            raise self.error(f"expected native x64 or arm64 PE, found machine 0x{machine:04x}; hybrid/emulated images are not accepted")
+        if architecture is not None and self.architecture != architecture:
+            raise self.error(f"expected {architecture} ({_MACHINE_NAMES[architecture]}), found {self.architecture} machine 0x{machine:04x}")
         if not self.characteristics & 0x0002:
             raise self.error("PE is not marked as an executable image")
         if not 1 <= section_count <= 96:
@@ -131,6 +140,8 @@ class _PE:
             raise self.error("SizeOfImage does not contain the PE headers")
 
         self.sections: list[tuple[int, int, int, int]] = []
+        self.readable_data: list[tuple[int, int, int]] = []
+        self.executable_code: list[tuple[int, int, int]] = []
         for index in range(section_count):
             section = self.file_fields(_SECTION, section_table + index * _SECTION.size, "section")
             _, virtual_size, virtual_address, raw_size, raw_offset, *_ = section
@@ -143,10 +154,20 @@ class _PE:
             if virtual_address < self.header_size or end > self.image_size:
                 raise self.error(f"section {index} is outside SizeOfImage or overlaps headers")
             self.sections.append((virtual_address, end, raw_offset, raw_size))
+            # RCC arrays must be resident initialized data, never certificates,
+            # overlays, executable code or discardable debug sections.
+            if raw_size and (section[-1] & 0x40000040) == 0x40000040 and not (section[-1] & 0x22000000):
+                self.readable_data.append((raw_offset, raw_offset + min(raw_size, virtual_size or raw_size), virtual_address))
+            if raw_size and section[-1] & 0x20000000:
+                self.executable_code.append((raw_offset, raw_offset + min(raw_size, virtual_size or raw_size), virtual_address))
         self.sections.sort()
         for previous, current in zip(self.sections, self.sections[1:]):
             if current[0] < previous[1]:
                 raise self.error("overlapping PE section RVAs are ambiguous")
+        self.readable_data.sort()
+        for previous, current in zip(self.readable_data, self.readable_data[1:]):
+            if current[0] < previous[1]:
+                raise self.error("overlapping initialized PE data ranges are ambiguous")
 
     def error(self, message: str) -> ValueError:
         return ValueError(f"{self.path}: {message}")
@@ -248,29 +269,50 @@ class _PE:
             imports.add(self.dll_name(name))
         raise self.error(f"{label} has no null descriptor within its declared size")
 
+    def certificate_table(self) -> bool:
+        # Security directory uses file offsets, not RVAs. Presence is NOT an
+        # Authenticode verification or a trust/timestamp/revocation decision.
+        if self.directory_count <= 4:
+            return False
+        offset, size = self.file_fields(_DIRECTORY, self.directory_offset + 4 * 8, "security directory")
+        if not offset and not size:
+            return False
+        if offset % 8 or offset < self.header_size or size < 8 or offset + size > len(self.data):
+            raise self.error("truncated or invalid certificate table")
+        end = offset + size
+        while offset < end:
+            length = self.file_fields(_U32, offset, "WIN_CERTIFICATE")[0]
+            if length < 8 or offset + length > end:
+                raise self.error("invalid WIN_CERTIFICATE length")
+            offset += (length + 7) & ~7
+        if offset != end:
+            raise self.error("invalid certificate table alignment")
+        return True
 
-def _read_image(path: Path) -> _ImageInfo:
+
+def _read_image(path: Path, architecture: str | None = None) -> _ImageInfo:
     info = path.stat()
     if not stat.S_ISREG(info.st_mode):
         raise ValueError(f"{path}: expected a regular PE file")
     if info.st_size < 64:
         raise ValueError(f"{path}: missing or truncated DOS header")
     with path.open("rb") as stream, mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as data:
-        image = _PE(data, path)
+        image = _PE(data, path, architecture)
         imports = image.imports_from(1, delayed=False)
         imports.update(image.imports_from(13, delayed=True))
-        return _ImageInfo(imports, bool(image.characteristics & 0x2000), image.subsystem)
+        return _ImageInfo(imports, bool(image.characteristics & 0x2000), image.subsystem,
+                          image.architecture, image.certificate_table())
 
 
-def read_imports(path: Path) -> set[str]:
+def read_imports(path: Path, architecture: str | None = None) -> set[str]:
     """Return casefolded basenames from direct normal and delay imports.
 
-    The input must be a file-backed AMD64 PE32+ executable image. Malformed,
-    truncated, unsupported images or non-local names raise ValueError; filesystem
+    The input must be a native x64 or arm64 PE32+ image, matching architecture if
+    supplied. Malformed, truncated, unsupported images or non-local names raise ValueError; filesystem
     failures raise OSError. RVA mapping includes headers and raw section padding,
     but import data cannot refer to unmapped or uninitialized virtual bytes.
     """
-    return _read_image(path).imports
+    return _read_image(path, architecture).imports
 
 
 def _is_link(info: os.stat_result) -> bool:
@@ -282,15 +324,16 @@ def _walk_error(error: OSError) -> None:
     raise error
 
 
-def audit_pe(root: Path) -> dict:
+def audit_pe(root: Path, architecture: str | None = None) -> dict:
     """Validate the stage's complete static PE import graph without executing it.
 
     Every EXE/DLL under root is inspected, including otherwise unreachable QML
     and plugin images. Non-system dependencies must be flat, root-local files:
     recursive basename discovery is not a Windows loader search path. Native
     basename collisions and symlinks/reparse points are rejected. The returned
-    JSON-serializable summary lists files and aggregate dependency counts, not
-    symbols or full per-file import tables. No QML/qt.conf policy is imposed.
+    JSON-serializable summary includes per-image imports and certificate-table
+    presence (not signature verification). An omitted architecture is taken from
+    the entry executable; every other image must match. No QML/qt.conf policy is imposed.
     """
     info = root.lstat()
     if _is_link(info) or not stat.S_ISDIR(info.st_mode):
@@ -319,13 +362,16 @@ def audit_pe(root: Path) -> dict:
     executable = binaries.get(_REQUIRED_EXE)
     if executable is None or executable.parent != root:
         raise ValueError(f"{root}: required root executable {_REQUIRED_EXE!r} is missing")
+    entry_image = _read_image(executable, architecture)
+    architecture = entry_image.architecture
 
     system_dlls: set[str] = set()
     import_count = 0
     files = []
+    images = []
     for path in sorted(binaries.values(), key=lambda value: value.relative_to(root).as_posix().casefold()):
         relative = path.relative_to(root).as_posix()
-        image = _read_image(path)
+        image = entry_image if path == executable else _read_image(path, architecture)
         expected_dll = path.suffix.casefold() == ".dll"
         if image.is_dll != expected_dll:
             raise ValueError(f"{relative}: PE DLL characteristic disagrees with filename extension")
@@ -346,13 +392,20 @@ def audit_pe(root: Path) -> dict:
                 )
         import_count += len(image.imports)
         files.append(relative)
+        images.append({"path": relative, "architecture": image.architecture,
+                       "imports": sorted(image.imports), "certificateTablePresent": image.certificate_table})
     return {
         "validation": "static-import-validation",
         "runtime_tested": False,
         "pe_format": "PE32+",
-        "machine": "AMD64",
+        "machine": _MACHINE_NAMES[architecture],
+        "architecture": architecture,
         "file_count": len(files),
         "import_count": import_count,
         "files": files,
         "system_dlls": sorted(system_dlls),
+        "images": images,
+        "signing": {"authenticodeVerified": False, "dependencies": files,
+                    "certificateTableFiles": [image["path"] for image in images if image["certificateTablePresent"]],
+                    "limits": "No certificate-chain, publisher, timestamp, revocation or catalog-signature verification; no files are signed."},
     }

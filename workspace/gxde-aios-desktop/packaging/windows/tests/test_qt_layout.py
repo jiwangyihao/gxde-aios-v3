@@ -17,7 +17,8 @@ _SPEC = importlib.util.spec_from_file_location(
 )
 _QT = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(_QT)
-audit_qt = _QT.audit_qt
+def audit_qt(root):
+    return _QT.audit_qt(root, _GX, {'images': []})
 
 
 _CONFIG = '''[Paths]
@@ -29,7 +30,7 @@ QmlImports=qml
 Translations=translations
 '''
 # Independent, reduced SDK descriptors: these fixtures exercise module identity,
-# recursive dependencies, optional plugins and the actual GxdeKit Basic fallback.
+# recursive dependencies, optional plugins and genuine upstream Gxde's Basic import.
 _MODULES = {
     'QML': (None, 'static\nsystem\n'),
     'QtCore': ('qtqmlcoreplugin', 'depends QtQml auto\n'),
@@ -38,6 +39,10 @@ _MODULES = {
     'QtQml.WorkerScript': ('workerscriptplugin', 'depends QML 1.0\n'),
     'QtQuick': ('qtquick2plugin', 'import QtQml auto\n'),
     'QtQuick.Controls': ('qtquickcontrols2plugin', 'depends QtQuick\ndefault import QtQuick.Controls.Basic auto\noptional import QtQuick.Controls.Fusion auto\n'),
+    'QtQuick.Controls.Gxde': ('actual_gxde_plugin', 'import QtQuick.Controls.Basic\nGXMainWindow 1.0 GXMainWindow.qml\n'),
+    'QtQuick.Dialogs': ('fixture_dialog_plugin', 'depends QtQuick auto\ndepends QtQuick.Dialogs.quickimpl auto\n'),
+    'QtQuick.Dialogs.quickimpl': ('fixture_dialog_impl_plugin', 'depends QtQuick auto\ndepends QtQuick.Templates auto\ndepends QtQuick.Layouts auto\n'),
+    'QtQuick.Effects': ('fixture_effects_plugin', 'depends QtQuick auto\n'),
     'QtQuick.Controls.Basic': ('qtquickcontrols2basicstyleplugin', 'depends QtQuick auto\ndepends QtQuick.Templates auto\nButton 6.0 Button.qml\nBusyIndicator 6.0 BusyIndicator.qml\nMenuItem 6.0 MenuItem.qml\n'),
     'QtQuick.Controls.Basic.impl': ('qtquickcontrols2basicstyleimplplugin', 'depends QtQuick auto\n'),
     'QtQuick.Controls.impl': ('qtquickcontrols2implplugin', 'depends QtQuick auto\ndepends QtQuick.Templates auto\n'),
@@ -48,6 +53,11 @@ _MODULES = {
 }
 _RESOURCES = ('Button.qml', 'BusyIndicator.qml', 'MenuItem.qml',
               'images/check.png', 'images/arrow-indicator.png')
+_GX = {
+    'binaryRoots': ['upstream-controls.dll', 'native-bernese.dll', 'qml/QtQuick/Controls/Gxde/actual_gxde_plugin.dll'],
+    'qmlImports': ['QtQuick.Dialogs', 'QtQuick.Effects'],
+    'resources': {'source': 'embedded', 'provider': 'upstream-controls.dll', 'count': 4},
+}
 
 
 def _name_record(name):
@@ -91,6 +101,8 @@ def _stage(root):
     for plugin in ('platforms/qwindows.dll', 'imageformats/qsvg.dll', 'iconengines/qsvgicon.dll'):
         _put(root, 'plugins/' + plugin)
     _put(root, 'Qt6QuickControls2Basic.dll', _resource_image())
+    _put(root, 'upstream-controls.dll')
+    _put(root, 'native-bernese.dll')
     for uri, (plugin, declarations) in _MODULES.items():
         directory = 'qml/' + uri.replace('.', '/')
         text = f'module {uri}\n'
@@ -132,7 +144,11 @@ class QtLayoutTests(unittest.TestCase):
         self.assertIn('QtQml.WorkerScript', report['modules'])
         self.assertNotIn('QtQuick.Controls.Fusion', report['modules'])
         self.assertNotIn('GxdeKit', report['modules'])
-        self.assertIn('GxdeKit', report['embeddedByProductBuild'])
+        self.assertNotIn('GxdeKit', report['embeddedByProductBuild'])
+        self.assertIn('QtQuick.Controls.Gxde', report['modules'])
+        self.assertIn('QtQuick.Dialogs', report['modules'])
+        self.assertIn('QtQuick.Effects', report['modules'])
+        self.assertEqual(report['runtimeStyle'], 'QtQuick.Controls.Gxde')
         self.assertEqual(report['plugins']['qpa'], 'plugins/platforms/qwindows.dll')
         self.assertNotIn(str(self.home), json.dumps(report))
         self.assertTrue(all(not Path(path).is_absolute() for path in report['binaryRoots']))
@@ -148,7 +164,13 @@ class QtLayoutTests(unittest.TestCase):
     def test_missing_modules_and_all_three_dynamic_plugins(self):
         missing = (
             'qml/QtQuick/Controls/Basic/qmldir',
+            'qml/QtQuick/Controls/Gxde/qmldir',
+            'qml/QtQuick/Controls/Gxde/actual_gxde_plugin.dll',
             'qml/QtQuick/Shapes/qmldir',
+            'qml/QtQuick/Dialogs/qmldir',
+            'qml/QtQuick/Dialogs/fixture_dialog_plugin.dll',
+            'qml/QtQuick/Dialogs/quickimpl/qmldir',
+            'qml/QtQuick/Dialogs/quickimpl/fixture_dialog_impl_plugin.dll',
             'qml/QtCore/qmldir',
             'plugins/platforms/qwindows.dll',
             'plugins/imageformats/qsvg.dll',
@@ -167,6 +189,52 @@ class QtLayoutTests(unittest.TestCase):
     def test_missing_transitive_module_names_the_parent(self):
         shutil.rmtree(self.root / 'qml/QtQml/WorkerScript')
         with self.assertRaisesRegex(ValueError, 'QtQml requires QtQml.WorkerScript'):
+            audit_qt(self.root)
+
+    def test_external_sdk_import_requires_dialogs_transitive_helper(self):
+        shutil.rmtree(self.root / 'qml/QtQuick/Dialogs/quickimpl')
+        with self.assertRaisesRegex(ValueError, r'QtQuick.Dialogs requires QtQuick.Dialogs.quickimpl'):
+            audit_qt(self.root)
+
+    def test_dialog_file_selector_variants_are_retained_and_all_required(self):
+        directory = 'qml/QtQuick/Dialogs/quickimpl'
+        descriptor = self.root / directory / 'qmldir'
+        text = descriptor.read_text(encoding='utf-8').replace(
+            'prefer :/qt-project.org/imports/QtQuick/Dialogs/quickimpl/', 'prefer ./')
+        files = ('qml/FileDialog.qml', 'qml/+Fusion/FileDialog.qml', 'qml/+Material/FileDialog.qml')
+        descriptor.write_text(text + ''.join(f'FileDialog 6.0 {name}\n' for name in files), encoding='utf-8')
+        for name in files:
+            _put(self.root, directory + '/' + name, 'import QtQuick\nItem {}\n')
+        report = audit_qt(self.root)
+        self.assertEqual(report['modules']['QtQuick.Dialogs.quickimpl']['resources'], {'source': 'local', 'count': 3})
+        (self.root / directory / files[-1]).unlink()
+        with self.assertRaisesRegex(ValueError, r'QtQuick.Dialogs.quickimpl.*\+Material/FileDialog.qml'):
+            audit_qt(self.root)
+
+    def test_file_selectors_do_not_allow_unrelated_ambiguous_components(self):
+        descriptor = self.root / 'qml/QtQuick/Dialogs/quickimpl/qmldir'
+        descriptor.write_text(descriptor.read_text(encoding='utf-8') +
+                              'FileDialog 6.0 qml/FileDialog.qml\nFileDialog 6.0 qml/+Fusion/OtherDialog.qml\n',
+                              encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, 'ambiguous component FileDialog'):
+            audit_qt(self.root)
+
+    def test_helper_qml_import_missing_from_qmldir_is_still_required(self):
+        helper = 'qml/QtQuick/Dialogs/quickimpl'
+        descriptor = self.root / helper / 'qmldir'
+        text = descriptor.read_text(encoding='utf-8').replace(
+            'prefer :/qt-project.org/imports/QtQuick/Dialogs/quickimpl/', 'prefer ./')
+        descriptor.write_text(text + 'FileDialog 6.0 qml/FileDialog.qml\nFolderDialog 6.0 qml/FolderDialog.qml\n',
+                              encoding='utf-8')
+        for name in ('FileDialog', 'FolderDialog'):
+            _put(self.root, f'{helper}/qml/{name}.qml', 'import QtQuick\nimport Qt.labs.folderlistmodel\nItem {}\n')
+        module = 'qml/Qt/labs/folderlistmodel'
+        _put(self.root, module + '/qmldir', 'module Qt.labs.folderlistmodel\noptional plugin qmlfolderlistmodelplugin\ndepends QtQml.Models auto\n')
+        _put(self.root, module + '/qmlfolderlistmodelplugin.dll')
+        report = audit_qt(self.root)
+        self.assertIn('Qt.labs.folderlistmodel', report['modules'])
+        shutil.rmtree(self.root / module)
+        with self.assertRaisesRegex(ValueError, r'QtQuick.Dialogs.quickimpl requires Qt.labs.folderlistmodel'):
             audit_qt(self.root)
 
     def test_qmldir_identity_and_declared_plugin_are_checked(self):
@@ -239,6 +307,36 @@ class QtLayoutTests(unittest.TestCase):
                 _put(root, override)
                 with self.assertRaisesRegex(ValueError, 'override'):
                     audit_qt(root)
+
+    def test_obsolete_embedded_style_and_loose_gxde_replacement_fail(self):
+        executable = self.root / 'gxde-aios-desktop.exe'
+        original = executable.read_bytes()
+        executable.write_bytes(original + _name_record('GxdeKit'))
+        with self.assertRaisesRegex(ValueError, 'obsolete embedded GxdeKit'):
+            audit_qt(self.root)
+        executable.write_bytes(original)
+        path = self.root / 'qml/QtQuick/Controls/Gxde/qmldir'
+        path.write_text(path.read_text(encoding='utf-8').replace('prefer :/qt-project.org/imports/QtQuick/Controls/Gxde/', 'prefer .'), encoding='utf-8')
+        _put(path.parent, 'GXMainWindow.qml', 'import QtQuick\nItem {}\n')
+        with self.assertRaisesRegex(ValueError, 'genuine embedded backing library'):
+            audit_qt(self.root)
+
+    def test_other_embedded_qt_module_uses_actual_plugin_import_provider(self):
+        descriptor = self.root / 'qml/QtQuick/Dialogs/qmldir'
+        descriptor.write_text(descriptor.read_text(encoding='utf-8') + 'FileDialog 6.0 FileDialog.qml\n', encoding='utf-8')
+        names = ('qt-project.org', 'imports', 'QtQuick', 'Dialogs', 'FileDialog.qml')
+        data = b''.join(_name_record(name) for name in names)
+        data += '/qt-project.org/imports/QtQuick/Dialogs/FileDialog.qml'.encode('utf-16-le')
+        provider = _put(self.root, 'renamed-qt-dialogs.dll', data)
+        pe = {'images': [
+            {'path': 'qml/QtQuick/Dialogs/fixture_dialog_plugin.dll', 'imports': [provider.name]},
+            {'path': provider.name, 'imports': []},
+        ]}
+        report = _QT.audit_qt(self.root, _GX, pe)
+        self.assertEqual(report['modules']['QtQuick.Dialogs']['resources']['provider'], provider.name)
+        provider.write_bytes(b'wrong resource provider')
+        with self.assertRaisesRegex(ValueError, 'QtQuick.Dialogs.*PE-linked RCC resource provider'):
+            _QT.audit_qt(self.root, _GX, pe)
 
     def test_qmldir_cannot_redirect_plugins_or_resources(self):
         path = self.root / 'qml/QtQuick/Shapes/qmldir'

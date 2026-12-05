@@ -1,6 +1,6 @@
-# Windows x64 桌面目录：搬移和首次启动
+# Windows x64 / arm64 桌面目录：部署、搬移和首次启动
 
-请复制或解压**整个**发行目录，而不是单独复制 `gxde-aios-desktop.exe`。`qt.conf`、同目录的 DLL、`plugins/`、`qml/` 和 `translations/` 应保持原有层级。路径可以含空格。不需要安装 Qt SDK，也不要把开发机的 Qt `bin` 加入 `PATH`，或设置 `QT_PLUGIN_PATH`、`QT_QPA_PLATFORM_PLUGIN_PATH`、`QML_IMPORT_PATH`、`QML2_IMPORT_PATH` 来补文件。
+请复制或解压**整个**发行目录，而不是单独复制 `gxde-aios-desktop.exe`。`qt.conf`、同目录的 DLL、`plugins/`、`qml/`、`translations/` 和 `share/` 应保持原有层级。x64 与 arm64 是独立原生目标，不能混装。路径可以含空格。不需要安装 Qt SDK，也不要把开发机的 Qt `bin` 加入 `PATH`，或设置 `QT_PLUGIN_PATH`、`QT_QPA_PLATFORM_PLUGIN_PATH`、`QML_IMPORT_PATH`、`QML2_IMPORT_PATH` 来补文件。
 
 从上一级目录的普通 PowerShell 选择一个入口：
 
@@ -21,9 +21,30 @@ $app = (Resolve-Path '.\GXDE Desktop Release\gxde-aios-desktop.exe').Path
 
 显示离线状态不等于崩溃，也不表示可以写入服务。只有标题栏、空白客户区或错误弹窗不算首屏可用。
 
+## 从匹配的正版 SDK 部署
+
+输入为本轮正式产品源码、同一 Release 构建缓存、匹配架构的 Qt kit，以及已安装的正版 GXTK7/Bernese 前缀。前缀必须有 `share/gxde-gxtk7-cross/layout.json`；SDK 控件消费者、历史 EXE 或源码目录本身不等于正式产品输入。
+
+```powershell
+python -B packaging/windows/deploy.py --arch x64 --source 'C:/src/desktop' --build 'C:/build/desktop-x64' --qt 'C:/Qt/6.10.2/mingw_64' --gxtk7-prefix 'C:/sdk/gxtk7-x64' --runtime-dir 'C:/reviewed-runtime/x64' --out 'C:/stage/GXDE Desktop x64'
+```
+
+`--arch arm64` 使用独立的匹配输入。上述命令是接口示例，不是原生构建或启动回执。
+
+- 缓存的 `CMAKE_HOME_DIRECTORY`、`CMAKE_CACHEFILE_DIR`、`Qt6_DIR`、`GXDE_GXTK7_QML_ROOT` 和 `GxdeBerneseQt6_DIR` 必须分别匹配所选源码、构建目录、Qt、SDK 的 `qml` 与 Bernese 包目录；部署过程中缓存改变会拒绝发布目录。
+- 默认构建并安装 CMake `Desktop` 组件。`--skip-build` 只复用已完成构建，仍会执行安装。只读协作可用 `--executable`，但 EXE 必须是该缓存配置的构建目录内 Release 输出，不接受另一构建、Debug 输出或符号链接替代；此模式不写上游构建目录。
+- 目标 Qt 工具应原生运行；跨宿主仅显式使用获准的 `--tool-runner` 执行 `qtpaths`、`windeployqt` 等 CLI，不能由此推导桌面 GUI 授权。Qt DLL 只来自同一 kit；额外运行库目录必须明确指定，不使用日常 PATH 或系统目录补齐。
+- 按 SDK 清单的 `role/path/bytes/sha256` 部署插件、后备库、Bernese、qmldir、typeinfo 和原始许可，不猜 DLL 名。每个 PE 的 CPU 必须匹配，拒绝 x86、ARM64EC/ARM64X 替代。QWindowKit 的静态链接不被编造成独立 DLL。
+- Qt RCC 内容按真实注册调用及树/名称/数据绑定校验；校验机需已有 Python Capstone，zstd 资源另需 zstandard。静态解析不执行 DLL，也不证明初始化器或 QML 引擎已运行。
+- `share/gxde-aios/windows-deployment.json` 使用 `gxde.windows.deployment.v2`：保留原文件来源和摘要、同 kit 的 helper QML 导入、官方翻译生成输入与输出。Qt 工具使用 `--no-patchqt`；搬移校验不回访原 SDK 或重新生成译表。旧 v1 清单须由原部署者重新生成，不能静默降级。
+
+源码路径、缓存摘要和 EXE 摘要不是签名的编译可重放证明。仍须由构建者交付准确源码修订与同版 PE 关系；发行签名、许可证及 x64/arm64 原生运行结果另外核验。
+
 ## 缺件与图形问题
 
-- 在源码树中运行 `python -B packaging/windows/verify.py "搬移后的发行目录"`（工作目录为 `workspace/gxde-aios-desktop`）。它只读取目录，不启动程序。缺 `plugins/platforms/qwindows.dll`、`QtQuick.Controls.Basic` 或 `QtQuick.Shapes` 等会返回非零并指明依赖。优先重新获取完整发行目录，不要从别的 Qt 版本拷 DLL。
+- 在源码树中运行 `python -B packaging/windows/verify.py --arch x64 "搬移后的发行目录"`（arm64 改为 `--arch arm64`，工作目录为 `workspace/gxde-aios-desktop`）。它只读取目录，不启动程序。缺正版 Gxde 插件/后备库/Bernese、许可、`plugins/platforms/qwindows.dll`、Basic、Shapes 或依赖闭包会返回非零并指明成员；不要从别的 Qt 版本补 DLL。
+- `QtQuick.Dialogs` 需要其真实 `qmldir` 与 helper QML 导入闭包，包括 `QtQuick.Dialogs.quickimpl`、Templates、Layouts 以及 `Qt.labs.folderlistmodel`。合法文件选择器变体须保留；没有散装 helper QML 时也按 v2 记录审计，不能只检查插件名称。
+- 资源已准备不等于已带入某次测量；缺件、渲染失败、无响应和无效窗口必须分开取证，不能未经运行原件互相归因。
 - 图像/图标显示异常时，同时检查 `plugins/imageformats/qsvg.dll`、`plugins/iconengines/qsvgicon.dll` 与 `Qt6Svg.dll`。静态校验通过，不代表 QPA、QML 或渲染器已经运行。
 - 对 Wine 的测试，先用默认后端。若需诊断，用另一个私有前缀和显示单独试 `QT_QUICK_BACKEND=software`；记录默认结果、软件后端结果和错误日志，不以软件模式代签默认模式。Wine 不等同于原生 Windows。
 - 若 `--portal` 的 Wine 日志明确报告 `unimplemented function PROPSYS.dll.SHGetPropertyStoreForWindow`，表示本次 Wine 运行时不提供该系统调用。它与 Qt 报“无法初始化平台插件”不是同一问题。不要替换系统 DLL 或添加 SDK 路径；在独立环境验证兼容性，不能据此推断原生 Windows 的结果。
@@ -34,7 +55,7 @@ $app = (Resolve-Path '.\GXDE Desktop Release\gxde-aios-desktop.exe').Path
 
 `tests/boot_probe.cpp` 是独立的 Win32 观察程序，不装进发行目录。它的参数依次是目标 EXE 的绝对路径、一个入口参数、一个独立的空输出目录。对每个入口保存自己的 `receipt.json` 与 `window.bmp`；用进程路径和模块路径确认窗口来自该发行目录，而非另一个已运行的桌面实例。
 
-以下是**无网络、无个人资料的专用 Windows 测试环境**示例。先在 MinGW-w64 开发环境中构建独立探针（不链接 Qt）：
+以下仅是**既有本轮授权范围内**的无网络、无个人资料测试环境示例。先在匹配的工具链环境中构建独立探针；当前 Wine 适配器仅支持 Linux 上的 x64，不构成 arm64 或原生 Windows 验证：
 
 ```sh
 x86_64-w64-mingw32-g++ -std=c++17 -O2 -municode -static tests/boot_probe.cpp -o boot-probe.exe -lgdi32
@@ -62,3 +83,30 @@ python -B packaging/windows/tests/check_first_screen.py todo "证据/todo/window
 ```
 
 文字检查不启动程序，只判断当前截图里是否有相应首屏内容。识别不到时先看原图；仅有标题、日志中的文字或另一入口的截图，不足以证明当前入口可用。
+
+## 获准 Wine 入口与帧证据
+
+`tests/launch_probe.py` 只调用所有者授权的 Python CLI，不导入或调用隔离器内部 `run()`。CLI 须接受 `--release`、`--probe`、`--intent`、`--renderer`、`--out`、`--timeout`、`--init-timeout`，并在写入、挂载和启动前执行自己的路径许可与隔离检查。调用者的 `--evidence-root` 不是授权；旧固定入口和旧白名单也不是新目标的授权。
+
+```sh
+python -B packaging/windows/tests/launch_probe.py --runner /authorized/current-gui-entry.py --evidence-root /owned/evidence --release '/owned/Current Release' --probe /owned/tools/boot-probe.exe --intent portal --renderer default --out /owned/evidence/portal-default
+```
+
+默认和 `--renderer software` 必须用不同的新输出/profile。探针启用 `QSG_INFO=1` 但不据此选择默认后端；声明的环境、Qt 创建尝试、实际后端、窗口像素和交互分别记录。宿主 Mesa/Wine 驱动约束不能因 Qt 变量为空而被忽略。
+
+`GXDE_PORTAL_FRAME` 的 `firstFrameSwapped`、PID、HWND、QWindow 和 graphicsApi 字段保留。匹配信号、同一图像摘要绑定的日志截点、真实非空客户区和完整模块归属是不同证据。另一张 PNG 的截点不能给正在检查的 BMP 背书；不得从退出后日志长度伪造采图边界。
+
+当前适配器输出 `frameAssessment`：`supportedEvidenceConsistent` 只说明已提供的声明、信号、图像及边界没有在这些检查中相互矛盾；`evidenceGaps` 与 `unobservedProof` 分别列出实件缺口和接口尚不能证明的事项。状态仍为未确认，不把非零指针或先前 swap 自动提升为有效环境和同次呈现的独立证明，也不能用新增摘要布尔值补证。真实默认帧、软件输入/保存及原生 Windows 结果仍须分别核对。
+
+`E_NOTIMPL` 后的超时不证明已显示 D3D 或永久阻塞。像素/颜色门槛返回 false 后再读取的 `GetLastError` 不是可靠的失窗原因；保留原错误值，并绑定真正失败的 API/阶段。出现窗口或可输入草稿也不等于服务已接受保存。
+
+## 定向静态检查
+
+```sh
+cd packaging/windows/tests
+python -B -m unittest -v test_pe test_qt_layout test_gxtk7 test_launch_probe
+python -B ../verify.py --arch x64 '/owned/Current Release'
+python -B check_relocation.py --arch x64 '/owned/Current Release' --work /owned/new-scratch
+```
+
+单元测试中的 PE/RCC 与授权 CLI 是明确的合成夹具，不是产品、Wine 或设备运行证据。搬移/缺件检查只作用于新的私有副本，不改原发行目录。

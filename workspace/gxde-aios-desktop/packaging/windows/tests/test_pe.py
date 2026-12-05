@@ -126,6 +126,39 @@ class PEClosureTests(unittest.TestCase):
         self.assertIn("qml/QtQuick/quickplugin.dll", report["files"])
         self.assertEqual(json.loads(json.dumps(report)), report)
 
+    def test_native_arm64_closure_and_explicit_target(self) -> None:
+        executable = self.put("gxde-aios-desktop.exe", machine=0xAA64, imports=("native.dll",))
+        self.put("native.dll", machine=0xAA64, delayed=("kernel32.dll",))
+        self.put("qml/Native/plugin.dll", machine=0xAA64, imports=("native.dll",))
+        report = pe.audit_pe(self.root, "arm64")
+        self.assertEqual(report["machine"], "ARM64")
+        self.assertEqual({image["architecture"] for image in report["images"]}, {"arm64"})
+        self.assertEqual(pe.read_imports(executable, "arm64"), {"native.dll"})
+        with self.assertRaisesRegex(ValueError, "gxde-aios-desktop.exe.*expected x64.*arm64"):
+            pe.audit_pe(self.root, "x64")
+
+    def test_mixed_native_architectures_reject_plugin_by_name(self) -> None:
+        for target, machine, other in (("x64", 0x8664, 0xAA64), ("arm64", 0xAA64, 0x8664)):
+            with self.subTest(target=target):
+                self.put("gxde-aios-desktop.exe", machine=machine)
+                self.put("qml/Native/plugin.dll", machine=other)
+                with self.assertRaisesRegex(ValueError, "plugin.dll.*expected " + target):
+                    pe.audit_pe(self.root, target)
+
+    def test_certificate_table_is_reported_without_claiming_signature_trust(self) -> None:
+        path = self.stage()
+        data = bytearray(path.read_bytes())
+        struct.pack_into("<II", data, _DIRECTORIES + 4 * 8, len(data), 8)
+        data.extend(struct.pack("<IHH", 8, 0x200, 2))
+        path.write_bytes(data)
+        report = pe.audit_pe(self.root)
+        self.assertEqual(report["signing"]["certificateTableFiles"], [path.name])
+        self.assertFalse(report["signing"]["authenticodeVerified"])
+        data.pop()
+        path.write_bytes(data)
+        with self.assertRaisesRegex(ValueError, "certificate table"):
+            pe.audit_pe(self.root)
+
     def test_deleting_non_system_runtime_breaks_transitive_closure(self) -> None:
         self.stage(("first.dll",))
         self.put("first.dll", imports=("libstdc++-6.dll",))
@@ -144,18 +177,18 @@ class PEClosureTests(unittest.TestCase):
                     pe.audit_pe(self.root)
                 plugin.unlink()
 
-    def test_all_nested_native_files_require_amd64(self) -> None:
+    def test_all_nested_native_files_require_supported_machine(self) -> None:
         self.stage()
         for relative in ("plugins/platforms/qwindows.dll", "qml/Tools/helper.EXE"):
             with self.subTest(relative=relative):
                 binary = self.put(relative, machine=0x14C)
-                with self.assertRaisesRegex(ValueError, "expected AMD64"):
+                with self.assertRaisesRegex(ValueError, "expected native x64 or arm64"):
                     pe.audit_pe(self.root)
                 binary.unlink()
 
     def test_wrong_machine_and_optional_header_are_rejected(self) -> None:
         for options, message in (
-            ({"machine": 0xAA64}, "expected AMD64"),
+            ({"machine": 0xA641}, "expected native x64 or arm64"),
             ({"magic": 0x10B}, "expected PE32\\+"),
         ):
             with self.subTest(options=options):
