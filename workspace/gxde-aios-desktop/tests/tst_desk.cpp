@@ -1194,11 +1194,15 @@ void DeskTest::portalPreviewPreservesSelection()
         QQuickItem *close = nullptr;
         QTRY_VERIFY((close = findVisualItem(dialog->contentItem(), QStringLiteral("closeAttachmentPreview"))));
         QTRY_VERIFY(close->isVisible() && close->isEnabled() && close->width() > 0 && close->height() > 0);
-        if (id == ids.first())
+        QSignalSpy rejected(dialog, SIGNAL(rejected()));
+        QVERIFY(rejected.isValid());
+        if (id == ids.first()) {
+            QTRY_VERIFY(close->hasActiveFocus());
             QTest::keyClick(dialog, Qt::Key_Escape);
-        else
+        } else
             QTest::mouseClick(dialog, Qt::LeftButton, {}, close->mapToScene(close->boundingRect().center()).toPoint());
         QTRY_VERIFY(!dialog->isVisible());
+        QCOMPARE(rejected.count(), 1);
         QTRY_VERIFY(portal->isActive());
         QTRY_COMPARE(portal->activeFocusItem(), button);
         QCOMPARE(selection(), ids);

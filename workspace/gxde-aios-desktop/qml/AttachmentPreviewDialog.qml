@@ -14,7 +14,12 @@ WorkbenchDialog {
         content = item.deliveryMode === "inline-text" ? SelectedFilePolicy.previewText(item) : item
         open()
     }
+    standardButtons: DialogButtonBox.Close
     onOpened: {
+        const closeButton = standardButton(DialogButtonBox.Close)
+        closeButton.objectName = "closeAttachmentPreview"
+        closeButton.text = qsTr("关闭预览")
+        closeButton.Accessible.name = closeButton.text
         if (textual) {
             textBody.cursorPosition = 0
             textBody.forceActiveFocus(Qt.PopupFocusReason)
@@ -48,6 +53,7 @@ WorkbenchDialog {
             visible: dialog.textual; Layout.fillWidth: true; Layout.fillHeight: true
             contentWidth: availableWidth
             clip: true
+            ScrollBar.vertical: GX.ScrollBar {}
             GX.TextArea {
                 id: textBody
                 objectName: "originalPreviewText"
@@ -61,6 +67,5 @@ WorkbenchDialog {
             Layout.fillWidth: true; wrapMode: Text.Wrap
         }
         GX.Label { Layout.fillWidth: true; text: qsTr("在本机查看原始内容。"); wrapMode: Text.Wrap }
-        GX.Button { id: closeButton; objectName: "closeAttachmentPreview"; Layout.alignment: Qt.AlignRight; text: qsTr("关闭预览"); Accessible.name: text; onClicked: dialog.reject() }
     }
 }
