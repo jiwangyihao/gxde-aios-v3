@@ -1,6 +1,6 @@
 {
   "name": "gxde-dsh-computer-use",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Local-consent Linux desktop tools for the DSH Computer Use registry",
   "type": "module",
@@ -13,6 +13,7 @@
     "./package.json": "./package.json"
   },
   "files": ["index.mjs", "safety.mjs", "image.mjs", "bridge.mjs", "cordis.patch.yml", "dist/safety.d.ts"],
+  "gxdeComputerUse": { "launchBinding": 1 },
   "dsh": {
     "bundle": {
       "platforms": ["linux"],

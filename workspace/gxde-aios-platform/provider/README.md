@@ -25,6 +25,20 @@ to that installation's absolute executable path. Missing or unusable helpers
 fail provider activation; there is no PATH search. Discovery is not consent.
 Do not select this bundle for remote pairing or on a non-Linux host.
 
+The package metadata field `gxdeComputerUse.launchBinding: 1` advertises
+support for managed admission; it does not enable the provider.
+
+The GXDE managed launcher supplies a frozen, per-host `gxdeComputerUse` record
+on the root `launchEnvironment` snapshot before loading entries. Every provider
+activation, including an included or reloaded entry, requires version 1, explicit
+`enabled: true`, and a helper whose real path and SHA-256 match `helperPath` and
+`helperSha256` in that record. A present but invalid record grants nothing.
+Stock DSH without that field retains the explicit local installation behavior.
+This checks the installed file at activation; it does not grant a window lease.
+In an isolated test profile, run `node test/managed-admission.mjs HOST_PREFIX HELPER`
+to check the installed provider with the host's native Include and reload API
+without dispatching desktop operations.
+
 ## Native boundary
 
 One provider lifetime owns one lazy child, started without a shell as
