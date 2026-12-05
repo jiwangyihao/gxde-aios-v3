@@ -5,9 +5,10 @@
 //                       <absolute existing empty output directory>
 // The caller MUST provide a fresh isolated desktop/profile, no network or host
 // credentials, and GXDE_BOOT_PROBE_CLEAN_ENV=1. This marker is an assertion, not
-// a sandbox: run-gui.py is responsible for enforcing isolation. Only an explicitly
+// a sandbox: the caller is responsible for enforcing isolation. Only an explicitly
 // labelled diagnostic may set BOTH GXDE_BOOT_PROBE_RENDERER=software and
-// QT_QUICK_BACKEND=software. All other Qt/QML overrides are discarded.
+// QT_QUICK_BACKEND=software. All other Qt/QML overrides are discarded; QSG_INFO
+// records Qt renderer diagnostics without selecting a renderer.
 //
 // receipt.json is UTF-8, schema_version=1; paths/HWNDs/PID/modules bind the capture.
 // The parent must independently bind the EXE/package and BMP hashes and assess
@@ -723,6 +724,7 @@ void prepareEnvironment(State &s) {
         const auto value = environmentValue(name);
         if (!value.empty()) s.childEnvironment[name] = value;
     }
+    s.childEnvironment[L"QSG_INFO"] = L"1";
     if (s.renderer == L"software") s.childEnvironment[L"QT_QUICK_BACKEND"] = L"software";
     LPWCH block = GetEnvironmentStringsW();
     if (!block) failWin("environment_error", "Read inherited environment names", 2);
