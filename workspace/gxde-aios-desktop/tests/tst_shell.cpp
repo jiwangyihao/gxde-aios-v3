@@ -1,8 +1,10 @@
 #include "AppEnvironment.h"
+#include "MascotVectors.h"
 #include "PortalServiceFixture.h"
 #include "UiImports.h"
 #include <QApplication>
 #include <QAccessible>
+#include <QClipboard>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -382,6 +384,84 @@ private slots:
             QVERIFY(QMetaObject::invokeMethod(panel, "hidePanel"));
             QTRY_VERIFY(!panel->isVisible());
         }
+    }
+
+    void artworkLicenseKeyboard() {
+        QFile vectors(QStringLiteral(GXDE_CONTRACTS_DIR "/mascot/conformance.json"));
+        QVERIFY(vectors.open(QIODevice::ReadOnly));
+        const auto suite = QJsonDocument::fromJson(vectors.readAll()).object();
+        MascotVectors::Install pack(suite, {});
+        QVERIFY2(pack.error.isEmpty(), qPrintable(pack.error));
+        // Repeat only the approved notice in this temporary pack to exercise a multi-page document.
+        QFile notice(QDir(pack.pack).filePath(QStringLiteral("licenses/light.txt")));
+        QVERIFY(notice.open(QIODevice::ReadWrite));
+        const QByteArray paragraph = notice.readAll();
+        QVERIFY(!paragraph.isEmpty());
+        const QByteArray tail = paragraph.repeated(23);
+        QCOMPARE(notice.write(tail), tail.size());
+        notice.close();
+        const QString original = QString::fromUtf8(paragraph + tail);
+
+        auto host = createShellHost();
+        AppEnvironment app(*host);
+        QVERIFY(app.load());
+        app.activate(QStringLiteral("chat"));
+        auto *main = qobject_cast<QQuickWindow *>(app.qml.rootObjects().first());
+        QVERIFY(main);
+        QTRY_VERIFY(main->isExposed());
+        app.extensions.setMascotDirectory(pack.root);
+        app.extensions.setDarkTheme(false);
+        app.extensions.setMascotEnabled(true);
+        app.extensions.selectMascot(pack.manifest.value("id").toString());
+        QCOMPARE(app.extensions.mascotLicenseText(), original);
+        selectDesktopMenuAction(main, "extensionsButton");
+        auto *settings = main->findChild<QQuickWindow *>(QStringLiteral("settingsDialog"));
+        QVERIFY(settings);
+        QTRY_VERIFY(settings->isExposed());
+        auto *opener = visibleItem(settings, QStringLiteral("artworkLicenseButton"));
+        QVERIFY(opener);
+        tabToSetting(settings, opener);
+        QTest::keyClick(settings, Qt::Key_Space);
+        QTRY_VERIFY(QGuiApplication::focusWindow() && QGuiApplication::focusWindow()->transientParent() == settings);
+        auto *license = qobject_cast<QQuickWindow *>(QGuiApplication::focusWindow());
+        QVERIFY(license);
+        QTRY_VERIFY(license->activeFocusItem() && license->activeFocusItem()->property("readOnly").toBool());
+        auto *text = license->activeFocusItem();
+        auto *accessible = QAccessible::queryAccessibleInterface(text);
+        QVERIFY(accessible && accessible->state().readOnly && !accessible->state().editable);
+        QCOMPARE(accessible->text(QAccessible::Value), original);
+        auto *viewport = text->parentItem();
+        while (viewport && !viewport->property("contentY").isValid()) viewport = viewport->parentItem();
+        QVERIFY(viewport && viewport->property("contentHeight").toReal() > viewport->height());
+        const auto scrollY = [viewport] { return viewport->property("contentY").toReal(); };
+        const qreal top = scrollY();
+        QTest::keyClick(license, Qt::Key_PageDown);
+        QTRY_VERIFY(scrollY() > top + 1);
+        QTest::keyClick(license, Qt::Key_PageUp);
+        QTRY_VERIFY(qAbs(scrollY() - top) < 1);
+
+        QTest::keySequence(license, QKeySequence(QKeySequence::SelectAll));
+        QTest::keySequence(license, QKeySequence(QKeySequence::Copy));
+        QCOMPARE(QGuiApplication::clipboard()->text(), original);
+        QTest::keyClick(license, Qt::Key_X);
+        QCOMPARE(text->property("text").toString(), original);
+
+        QTest::keyClick(license, Qt::Key_Home, Qt::ControlModifier);
+        QTRY_VERIFY(qAbs(scrollY() - top) < 1);
+        auto *bar = visibleItem(license, QStringLiteral("artworkLicenseScrollBar"));
+        QVERIFY(bar);
+        auto *thumb = bar->property("contentItem").value<QQuickItem *>();
+        QVERIFY(thumb);
+        const QPoint grab = thumb->mapToScene(thumb->boundingRect().center()).toPoint();
+        const QPoint bottom = bar->mapToScene(QPointF(bar->width() / 2, bar->height() - 1)).toPoint();
+        QTest::mousePress(license, Qt::LeftButton, {}, grab);
+        QTest::mouseMove(license, (grab + bottom) / 2);
+        QTest::mouseMove(license, bottom);
+        QTest::mouseRelease(license, Qt::LeftButton, {}, bottom);
+        QTRY_VERIFY(viewport->property("atYEnd").toBool());
+        QTest::keyClick(license, Qt::Key_Escape);
+        QTRY_VERIFY(!license->isVisible());
+        QTRY_VERIFY(settings->isActive() && settings->activeFocusItem() == opener);
     }
 
     void attachmentPreviewReturnsToItsSource() {

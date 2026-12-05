@@ -131,6 +131,7 @@ Item {
         GX.Label { Layout.fillWidth: true; text: root.host.mascotCredit; textFormat: Text.PlainText; wrapMode: Text.Wrap; visible: text.length > 0 }
         GX.Button {
             id: artworkLicenseButton
+            objectName: "artworkLicenseButton"
             text: qsTr("查看作品许可")
             visible: root.host.mascotLicenseText.length > 0
             onClicked: licenseDialog.open()
@@ -156,6 +157,17 @@ Item {
             anchors.fill: parent
             clip: true
             contentWidth: availableWidth
+            leftPadding: mirrored ? licenseBar.implicitWidth : 0
+            rightPadding: mirrored ? 0 : licenseBar.implicitWidth
+            ScrollBar.vertical: GX.ScrollBar {
+                id: licenseBar
+                objectName: "artworkLicenseScrollBar"
+                parent: licenseScroll
+                x: licenseScroll.mirrored ? 0 : licenseScroll.width - width
+                y: licenseScroll.topPadding
+                height: licenseScroll.availableHeight
+                visible: size < 1
+            }
             GX.TextArea {
                 id: licenseText
                 width: licenseScroll.availableWidth
@@ -167,6 +179,15 @@ Item {
                 selectByKeyboard: true
                 activeFocusOnTab: true
                 Accessible.name: licenseDialog.title
+                Accessible.readOnly: licenseText.readOnly
+                Accessible.editable: !licenseText.readOnly
+                Keys.onPressed: event => {
+                    if (event.modifiers !== Qt.NoModifier || (event.key !== Qt.Key_PageUp && event.key !== Qt.Key_PageDown))
+                        return
+                    const page = event.key === Qt.Key_PageDown ? licenseBar.size : -licenseBar.size
+                    licenseBar.position = Math.max(0, Math.min(1 - licenseBar.size, licenseBar.position + page))
+                    event.accepted = true
+                }
             }
         }
     }
