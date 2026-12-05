@@ -2,12 +2,14 @@
 """Stage and statically verify a standalone GXDE Qt desktop .app on an authorized arm64 Mac.
 
 Fresh build (explicit native SDK/dependency prefixes; PREFIX must not exist):
-  python3 -B deploy.py --prefix PREFIX --qt QT --icu ICU --qrencode QR --host-runtime PAYLOAD
+  python3 -B deploy.py --prefix PREFIX --qt QT --gxtk7-prefix SDK --icu ICU --qrencode QR --host-runtime PAYLOAD
 Reuse a build from this entry without modifying it (pin its trusted executable digest):
-  python3 -B deploy.py --prefix PREFIX --qt QT --icu ICU --qrencode QR --host-runtime PAYLOAD \
+  python3 -B deploy.py --prefix PREFIX --qt QT --gxtk7-prefix SDK --icu ICU --qrencode QR --host-runtime PAYLOAD \
       --existing-app INPUT.app --executable-sha256 HEX --qml-source MATCHING_CHECKOUT/qml
-The main executable must contain the QML fingerprint and managed-host build marker. All
-relative QML names and contents must match; old unmanaged binaries require a fresh build.
+The main executable must contain matching QML and genuine-toolkit fingerprints plus the
+managed-host build marker. Old unmanaged or ungated toolkit binaries require a fresh build.
+SDK is the installed GXTK7/Bernese prefix with its authoritative layout.v1 manifest;
+its qml/ import root and lib/cmake/GxdeBerneseQt6 package are separate from the Qt SDK.
 
 Uses the existing CMake Desktop install component and the selected Qt SDK's macdeployqt.
 Never launches the product, installs an SDK, invokes Gatekeeper, uses a signing identity,
@@ -27,9 +29,10 @@ import sys
 import tempfile
 
 sys.dont_write_bytecode = True
-from macho import HOST_MARKER, HOST_SECTION, QML_SECTION, bundle_images, inspect
+from macho import GX7_SECTION, HOST_MARKER, HOST_SECTION, QML_SECTION, bundle_images, inspect
 from verify import APP, HOST_ROOT, inspect_runtime, verify
 from qt_layout import REQUIRED_MODULES
+from gxtk7_layout import bundle_path, inspect_install, stage_toolkit
 
 
 SOURCE = Path(__file__).resolve().parents[2]
@@ -58,6 +61,19 @@ def inside(path, directory):
     return path.resolve().is_relative_to(directory.resolve())
 
 
+def require_separate_output(prefix, inputs):
+    for input_dir in inputs:
+        if input_dir and (inside(prefix, input_dir) or inside(input_dir, prefix)):
+            raise ValueError('use a new output prefix outside the source and all SDK/input directories')
+
+
+def require_qt_version(qt_version, toolkit):
+    if not re.fullmatch(r'6\.10\.\d+', qt_version):
+        raise ValueError('expected Qt 6.10.x, got ' + qt_version)
+    if qt_version != toolkit['document']['qtVersion']:
+        raise ValueError('selected Qt SDK version does not match the genuine toolkit layout')
+
+
 def relative_load(loader, target):
     return '@loader_path/' + Path(os.path.relpath(target, loader.parent)).as_posix()
 
@@ -77,7 +93,7 @@ def snapshot_qml(source, destination):
     return inputs, hashlib.sha256(manifest).hexdigest()
 
 
-def prepare_build_source(source, work, fingerprint):
+def prepare_build_source(source, work, fingerprint, toolkit_fingerprint):
     # CMake and macdeployqt use the same private qml/. The rest of the checkout stays read-only.
     view = work / 'source'
     for entry in source.iterdir():
@@ -89,6 +105,8 @@ def prepare_build_source(source, work, fingerprint):
     marker.write_bytes(bytes.fromhex(fingerprint))
     host_marker = build / 'gxde-host-v1.bin'
     host_marker.write_bytes(HOST_MARKER)
+    toolkit_marker = build / 'gxde-gx7-v2.bin'
+    toolkit_marker.write_bytes(bytes.fromhex(toolkit_fingerprint))
     # Link the root Desktop target only. The relative input also works in paths with spaces or commas.
     project = view / 'CMakeLists.txt'
     project.write_bytes((source / project.name).read_bytes())
@@ -98,9 +116,32 @@ def prepare_build_source(source, work, fingerprint):
                      '   OR NOT GXDE_DSH_RUNTIME_RELATIVE_DIR STREQUAL "../Resources/gxde-aios/host")\n'
                      '  message(FATAL_ERROR "macOS deployment requires the bundle-local managed host configuration")\n'
                      'endif()\n')
+        # The formal target earns this binding only after genuine SDK discovery, not by staging files.
+        stream.write('if(TARGET gxde_kit OR TARGET gxde_kitplugin)\n'
+                     '  message(FATAL_ERROR "macOS deployment refuses legacy GxdeKit targets; remove the old linked/imported toolkit")\n'
+                     'endif()\n')
+        stream.write('if(NOT TARGET GxdeBernese::Qt6)\n'
+                     '  message(FATAL_ERROR "macOS deployment requires genuine SDK discovery: GxdeBernese::Qt6")\n'
+                     'endif()\n')
+        stream.write(f'get_target_property(_gxde_packaged_definitions {APP} COMPILE_DEFINITIONS)\n'
+                     'if(NOT "GXDE_DESKTOP_GXTK7" IN_LIST _gxde_packaged_definitions)\n'
+                     '  message(FATAL_ERROR "macOS deployment requires genuine Darwin integration: GXDE_DESKTOP_GXTK7 on the desktop target")\n'
+                     'endif()\n')
+        # find_package may ignore an absent/incompatible _DIR and resolve a different SDK.
+        stream.write('if(NOT GxdeBerneseQt6_CONFIG OR NOT EXISTS "${GxdeBerneseQt6_CONFIG}"\n'
+                     '   OR NOT GXDE_GXTK7_QML_ROOT)\n'
+                     '  message(FATAL_ERROR "macOS deployment requires a resolved Bernese config in the selected GXTK7 SDK")\n'
+                     'endif()\n'
+                     'file(REAL_PATH "${GxdeBerneseQt6_CONFIG}" _gxde_packaged_bernese_config)\n'
+                     'get_filename_component(_gxde_packaged_bernese_dir "${_gxde_packaged_bernese_config}" DIRECTORY)\n'
+                     'file(REAL_PATH "${GXDE_GXTK7_QML_ROOT}/../lib/cmake/GxdeBerneseQt6" _gxde_packaged_expected_bernese_dir)\n'
+                     'if(NOT _gxde_packaged_bernese_dir STREQUAL _gxde_packaged_expected_bernese_dir)\n'
+                     '  message(FATAL_ERROR "macOS deployment refuses a Bernese package outside the selected GXTK7 SDK")\n'
+                     'endif()\n')
         stream.write(f'target_link_options({APP} PRIVATE '
                      f'"LINKER:-sectcreate,__TEXT,{QML_SECTION},{marker.name}" '
-                     f'"LINKER:-sectcreate,__TEXT,{HOST_SECTION},{host_marker.name}")\n')
+                     f'"LINKER:-sectcreate,__TEXT,{HOST_SECTION},{host_marker.name}" '
+                     f'"LINKER:-sectcreate,__TEXT,{GX7_SECTION},{toolkit_marker.name}")\n')
 
 
 def require_qml_binding(image, fingerprint):
@@ -115,25 +156,32 @@ def require_managed_binding(image):
     if image is None or image.kind != 'execute' or not image.managed_host:
         raise ValueError('main executable has no managed-host build binding; use a fresh build')
 
+def require_toolkit_binding(image, fingerprint):
+    if image is None or image.kind != 'execute' or image.gxtk7_fingerprint != fingerprint:
+        raise ValueError('main executable has no matching genuine-toolkit build-time fingerprint; use a fresh build')
 
 
-def check_existing_main(main, expected_sha, fingerprint):
+def check_existing_main(main, expected_sha, fingerprint, toolkit_fingerprint):
     if sha(main) != expected_sha.lower():
         raise ValueError('existing app main executable SHA-256 does not match the expected input')
     image = inspect(main)
     require_qml_binding(image, fingerprint)
     require_managed_binding(image)
+    require_toolkit_binding(image, toolkit_fingerprint)
 
 
-def configure_args(cmake, work, qt, icu, qr, runtime):
+def configure_args(cmake, work, qt, icu, qr, runtime, toolkit):
     # Temporary discovery rpaths are confined to staging and removed before verification.
-    libdirs = [str(prefix / 'lib') for prefix in (qt, icu, qr)] + ['/usr/lib']
+    libdirs = list(map(str, (qt / 'lib', *toolkit['library_dirs'], icu / 'lib', qr / 'lib'))) + ['/usr/lib']
     return [cmake, '-S', work / 'source', '-B', work / 'build', '-G', 'Unix Makefiles',
             '-DGXDE_PLATFORM_SOURCE_DIR=' + str(SOURCE.parent / 'gxde-aios-platform'),
             '-DGXDE_CONTRACTS_DIR=' + str(SOURCE.parent / 'contracts'),
             '-DGXDE_DSH_RUNTIME_DIR=' + str(runtime),
             '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_OSX_ARCHITECTURES=arm64',
-            '-DCMAKE_PREFIX_PATH=' + ';'.join(map(str, (qt, icu, qr))), '-DICU_ROOT=' + str(icu),
+            '-DGXDE_GXTK7_QML_ROOT=' + str(toolkit['root'] / 'qml'),
+            '-DGxdeBerneseQt6_DIR=' + str(toolkit['root'] / 'lib/cmake/GxdeBerneseQt6'),
+            '-DCMAKE_PREFIX_PATH=' + ';'.join(map(str, (toolkit['root'], qt, icu, qr))), '-DICU_ROOT=' + str(icu),
+            '-DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF', '-DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=OFF',
             '-DQRENCODE_INCLUDE_DIR=' + str(qr / 'include'),
             '-DQRENCODE_LIBRARY=' + str(required_file(qr / 'lib', 'libqrencode.dylib')),
             '-DGXDE_ABOUT_QTPATHS=' + str(required_file(qt, 'bin/qtpaths', 'bin/qtpaths6')),
@@ -193,6 +241,37 @@ def stage_libraries(contents, icu, qr, run):
     return copied
 
 
+def toolkit_edges(contents, toolkit, run):
+    """Bind declared toolkit loads to the selected installed payload, never a basename search."""
+    replacements = {}
+
+    def bind(identity, target):
+        if identity in replacements and replacements[identity] != target:
+            raise ValueError('ambiguous toolkit native load identity: ' + identity)
+        replacements[identity] = target
+
+    for role in ('plugin', 'backing', 'bernese'):
+        source = toolkit['paths'][role]
+        target = contents / bundle_path(toolkit['roles'][role]['path'], role)
+        image = inspect(source)
+        bind(str(source), target)
+        if image.install_id:
+            bind(image.install_id, target)
+        for alias in toolkit['document']['links']:
+            if alias['role'] == role:
+                bind(str(toolkit['root'] / alias['path']), target)
+                bind('@rpath/' + Path(alias['path']).name, target)
+    for path, image in bundle_images(contents).items():
+        changes = []
+        for ref in dict.fromkeys(image.loads):
+            if ref in replacements:
+                new_ref = relative_load(path, replacements[ref])
+                if ref != new_ref:
+                    changes += ['-change', ref, new_ref]
+        if changes:
+            run(['/usr/bin/install_name_tool', *changes, path])
+
+
 def bundle_paths(contents, qt, run):
     """Drop SDK/build runpaths only in staged images; leave verification to an independent walk."""
     frameworks = contents / 'Frameworks'; main_dir = contents / 'MacOS'
@@ -245,15 +324,15 @@ def sign_copy(bundle, images, run):
     run(['/usr/bin/codesign', '--verify', '--deep', '--strict', bundle])
 
 
-def arguments():
+def arguments(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    for flag in ('prefix', 'qt', 'icu', 'qrencode', 'host-runtime'):
+    for flag in ('prefix', 'qt', 'gxtk7-prefix', 'icu', 'qrencode', 'host-runtime'):
         parser.add_argument('--' + flag, required=True, type=Path)
     parser.add_argument('--cmake', help='path to CMake, default: current PATH (only for a fresh build)')
     parser.add_argument('--existing-app', type=Path, help='copy an existing development bundle instead of building')
     parser.add_argument('--executable-sha256', help='required expected digest of the existing main executable')
     parser.add_argument('--qml-source', type=Path, help='QML tree to compare to the fingerprint linked into the existing main')
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     reuse = (args.existing_app, args.executable_sha256, args.qml_source)
     if any(value is not None for value in reuse) and any(value is None for value in reuse):
         parser.error('reuse requires --existing-app, --executable-sha256 and its corresponding --qml-source')
@@ -266,6 +345,7 @@ def deploy(args):
     if sys.platform != 'darwin' or platform.machine() != 'arm64':
         raise ValueError('native arm64 macOS is required for deployment; use verify.py for a read-only audit on any host')
     qt, icu, qr = [v.resolve(strict=True) for v in (args.qt, args.icu, args.qrencode)]
+    toolkit = inspect_install(args.gxtk7_prefix)
     qt_tool = required_file(qt / 'bin', 'macdeployqt')
     qtpaths = required_file(qt / 'bin', 'qtpaths', 'qtpaths6')
     required_file(qt, 'libexec/qmlimportscanner', 'bin/qmlimportscanner')
@@ -277,9 +357,7 @@ def deploy(args):
     bundle_images(runtime['root'])  # Reject invalid native code/links before CMake copies the payload.
     # /tmp and /var are symlinks on macOS; all catalog keys must use the same canonical parent.
     prefix = args.prefix.parent.resolve(strict=True) / args.prefix.name
-    for input_dir in (SOURCE, qt, icu, qr, existing, qml_input, runtime['root']):
-        if input_dir and inside(prefix, input_dir):
-            raise ValueError('use a new output prefix outside the source and all SDK/input directories')
+    require_separate_output(prefix, (SOURCE, qt, toolkit['root'], icu, qr, existing, qml_input, runtime['root']))
     if existing and (existing.suffix != '.app' or not existing.is_dir()):
         raise ValueError('--existing-app must be a development .app directory')
     cmake = (shutil.which(args.cmake or 'cmake') if not existing else None)
@@ -304,25 +382,36 @@ def deploy(args):
             def run(argv):
                 subprocess.run(list(map(str, argv)), cwd=work, env=env, check=True, stdout=sys.stderr)
             qt_version = subprocess.check_output([qtpaths, '--query', 'QT_VERSION'], cwd=work, env=env, text=True).strip()
-            if not re.fullmatch(r'6\.10\.\d+', qt_version):
-                raise ValueError('expected Qt 6.10.x, got ' + qt_version)
+            require_qt_version(qt_version, toolkit)
             result['qtVersion'] = qt_version
+            result['gxtk7InputFingerprint'] = toolkit['fingerprint']
             qml = work / 'source' / 'qml'
             result['qmlInputs'], fingerprint = snapshot_qml(qml_input, qml)
             result['qmlInputsSha256'] = fingerprint
             install = work / 'install'; install.mkdir(); app = install / (APP + '.app'); contents = app / 'Contents'
             if existing:
-                check_existing_main(existing / 'Contents/MacOS' / APP, args.executable_sha256, fingerprint)
+                check_existing_main(existing / 'Contents/MacOS' / APP, args.executable_sha256,
+                                    fingerprint, toolkit['fingerprint'])
                 run(['/usr/bin/ditto', existing, app])
             else:
-                prepare_build_source(SOURCE, work, fingerprint)
-                run(configure_args(cmake, work, qt, icu, qr, runtime['root']))
+                prepare_build_source(SOURCE, work, fingerprint, toolkit['fingerprint'])
+                run(configure_args(cmake, work, qt, icu, qr, runtime['root'], toolkit))
                 run([cmake, '--build', work/'build', '--config', 'Release', '--target', APP, '--parallel', '2'])
                 run([cmake, '--install', work/'build', '--prefix', install, '--config', 'Release', '--component', 'Desktop'])
             images = bundle_images(contents)  # Check staged links before invoking any mutating tools.
             main = contents / 'MacOS' / APP
             require_qml_binding(images.get(main), fingerprint)
             require_managed_binding(images.get(main))
+            require_toolkit_binding(images.get(main), toolkit['fingerprint'])
+            # Pin the copied/installed main before toolkit_edges or any other Mach-O mutation.
+            result['inputExecutableSha256'] = sha(main)
+            if existing and result['inputExecutableSha256'] != args.executable_sha256.lower():
+                raise ValueError('staged executable no longer matches input digest')
+            qml_inventory = contents / 'Resources/gxde-aios/qml-inputs.json'
+            qml_inventory.parent.mkdir(parents=True, exist_ok=True)
+            qml_inventory.write_text(json.dumps(result['qmlInputs'], sort_keys=True) + '\n', encoding='utf-8')
+            stage_toolkit(toolkit, contents)
+            toolkit_edges(contents, toolkit, run)
             if existing:
                 host = contents / HOST_ROOT
                 if host.is_symlink():
@@ -334,9 +423,6 @@ def deploy(args):
             staged_runtime = inspect_runtime(contents / HOST_ROOT, 'arm64')
             if sha(staged_runtime['manifest']) != result['hostInputManifestSha256']:
                 raise ValueError('staged managed-host manifest does not match the selected payload')
-            result['inputExecutableSha256'] = sha(main)
-            if existing and result['inputExecutableSha256'] != args.executable_sha256.lower():
-                raise ValueError('staged executable no longer matches input digest')
             # macdeployqt only includes the SVG image handler when it sees a link to QtSvg.
             # GXDE loads its SVG resources dynamically: seed the real SDK handler as an additional binary.
             svg_out = contents/'PlugIns/imageformats'/svg.name
@@ -349,9 +435,14 @@ def deploy(args):
             scan = work/'style-import'; scan.mkdir()
             (scan/'RuntimeStyle.qml').write_text(''.join('import ' + uri + '\n' for uri in REQUIRED_MODULES)
                                                + 'Item {}\n', encoding='utf-8')
+            toolkit_binaries = [contents / bundle_path(toolkit['roles'][role]['path'], role)
+                                for role in ('plugin', 'backing', 'bernese')]
             run([qt_tool, app, '-no-strip', '-verbose=1', '-qmldir=' + str(qml), '-qmldir=' + str(scan),
-                 '-qmlimport=' + str(qt/'qml'), '-libpath=' + str(qt/'lib'), '-libpath=' + str(icu/'lib'),
-                 '-libpath=' + str(qr/'lib'), '-executable=' + str(svg_out)])
+                 '-qmlimport=' + str(toolkit['root'] / 'qml'), '-qmlimport=' + str(qt / 'qml'),
+                 *['-libpath=' + str(path) for path in toolkit['library_dirs']], '-libpath=' + str(qt / 'lib'),
+                 '-libpath=' + str(icu / 'lib'), '-libpath=' + str(qr / 'lib'),
+                 *['-executable=' + str(path) for path in (svg_out, *toolkit_binaries)]])
+            toolkit_edges(contents, toolkit, run)
             result['copiedThirdPartyInputs'].update(stage_libraries(contents, icu, qr, run))
             # W9's Qt SDK is universal but its non-Qt libraries are arm64. Ship only the slice we audit.
             for path, image in bundle_images(contents).items():
@@ -366,7 +457,10 @@ def deploy(args):
             # Relocate under a different parent before checking. Publish the whole bundle only after the audit.
             relocated = work/'relocated package'/'GXDE AIOS moved.app'; relocated.parent.mkdir(); app.rename(relocated)
             result['audit'] = verify(relocated)
-            require_qml_binding(inspect(relocated / 'Contents/MacOS' / APP), fingerprint)
+            relocated_main = inspect(relocated / 'Contents/MacOS' / APP)
+            require_qml_binding(relocated_main, fingerprint)
+            require_managed_binding(relocated_main)
+            require_toolkit_binding(relocated_main, toolkit['fingerprint'])
             run(['/usr/bin/codesign', '--verify', '--deep', '--strict', relocated])
             result['signatureVerifiedAfterRelocation'] = True
             result['executableSha256'] = sha(relocated/'Contents/MacOS'/APP)

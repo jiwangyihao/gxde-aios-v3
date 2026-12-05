@@ -4,10 +4,11 @@ from pathlib import Path, PurePosixPath
 import re
 
 
-# Shared SDK imports consumed by the embedded GxdeKit style and its Basic fallback.
+# Upstream GXTK7 embeds these imports; Basic remains its explicit shared dependency.
 REQUIRED_MODULES = ('QtCore', 'QtQml.Models', 'QtQuick', 'QtQuick.Window', 'QtQuick.Layouts',
                     'QtQuick.Controls', 'QtQuick.Controls.Basic', 'QtQuick.Controls.impl',
-                    'QtQuick.Templates', 'QtQuick.Shapes')
+                    'QtQuick.Templates', 'QtQuick.Shapes', 'QtQuick.Effects', 'QtQuick.Dialogs',
+                    'QtQuick.Controls.Gxde')
 FRAMEWORKS = ('QtCore', 'QtGui', 'QtNetwork', 'QtWebSockets', 'QtQml', 'QtQuick',
               'QtQuickControls2', 'QtWidgets', 'QtSvg')
 MODULE = re.compile(r'[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\Z', re.ASCII)
@@ -66,6 +67,8 @@ def paths_from_config(contents):
 def audit_qt(contents):
     contents = Path(contents).resolve(strict=True)
     plugins, imports = paths_from_config(contents)
+    if (imports / 'GxdeKit').exists() or (imports / 'GxdeKit').is_symlink():
+        raise ValueError('obsolete local imitation GxdeKit must not be deployed')
     platform = local(contents, plugins / 'platforms/libqcocoa.dylib')
     svg = local(contents, plugins / 'imageformats/libqsvg.dylib')
     roots = [platform, svg]
@@ -119,6 +122,6 @@ def audit_qt(contents):
         todo.extend(deps)
     return ({'config': 'Resources/qt.conf', 'pluginRoot': short(plugins), 'qmlRoot': short(imports),
              'cocoa': short(platform), 'svg': short(svg), 'frameworks': frameworks, 'modules': modules,
-             'embeddedByProductBuild': ['Gxde.Native', 'Gxde.Desktop', 'GxdeKit'],
-             'runtimeStyle': 'GxdeKit', 'fallbackStyle': 'Basic'},
+             'embeddedByProductBuild': ['Gxde.Native', 'Gxde.Desktop'],
+             'runtimeStyle': 'Gxde', 'upstreamBasicImport': 'QtQuick.Controls.Basic'},
             list(dict.fromkeys(roots)))

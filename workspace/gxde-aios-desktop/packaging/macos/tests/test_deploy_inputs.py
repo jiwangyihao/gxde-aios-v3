@@ -1,0 +1,256 @@
+#!/usr/bin/env python3
+"""Deployment input guards; static Mach-O specimens and compiler-free CMake discovery only.
+
+No specimen is executed, and no Qt, SDK, product build or native deployment is performed.
+"""
+from contextlib import redirect_stderr
+import io
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import deploy as deployment
+from macho import GX7_SECTION, HOST_MARKER, HOST_SECTION, QML_SECTION
+
+
+QML_FINGERPRINT = '11' * 32
+TOOLKIT_FINGERPRINT = '22' * 32
+CMAKE = shutil.which('cmake')
+
+
+def write_input(root, relative, text):
+    path = root / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding='utf-8')
+    return path
+
+
+def write_bound_specimen(path, toolkit_section=GX7_SECTION):
+    """Encode only the static binding records needed by check_existing_main, never runnable code."""
+    bindings = [(QML_SECTION, bytes.fromhex(QML_FINGERPRINT)), (HOST_SECTION, HOST_MARKER)]
+    if toolkit_section:
+        bindings.append((toolkit_section, bytes.fromhex(TOOLKIT_FINGERPRINT)))
+    segment_size = 72 + 80 * len(bindings)
+    command_size = 24 + segment_size
+    payload_start = 32 + command_size
+    file_size = payload_start + 32 * len(bindings)
+    vm = 0x100000000
+    text = b'__TEXT'.ljust(16, b'\0')
+    header = struct.pack('<8I', 0xfeedfacf, 0x0100000c, 0, 2, 2, command_size, 0, 0)
+    version = struct.pack('<6I', 0x32, 24, 1, 0x000c0000, 0x000c0000, 0)
+    segment = struct.pack('<II16sQQQQIIII', 0x19, segment_size, text,
+                          vm, file_size, 0, file_size, 5, 5, len(bindings), 0)
+    sections = []
+    for index, (name, payload) in enumerate(bindings):
+        offset = payload_start + index * 32
+        sections.append(struct.pack('<16s16sQQ8I', name.encode('ascii').ljust(16, b'\0'), text,
+                                    vm + offset, len(payload), offset, 0, 0, 0, 0, 0, 0, 0))
+    path.write_bytes(header + version + segment + b''.join(sections)
+                     + b''.join(payload for _, payload in bindings))
+
+
+class TemporaryInputs(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix='gxde-deploy-inputs-')
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+
+    def cli(self, *, sdk=True):
+        values = ['--prefix', str(self.root / 'output'), '--qt', str(self.root / 'qt'),
+                  '--icu', str(self.root / 'icu'), '--qrencode', str(self.root / 'qr'),
+                  '--host-runtime', str(self.root / 'host')]
+        if sdk:
+            values += ['--gxtk7-prefix', str(self.root / 'selected sdk')]
+        return values
+
+
+class InputAdmission(TemporaryInputs):
+    def test_separate_toolkit_prefix_is_required(self):
+        diagnostic = io.StringIO()
+        with redirect_stderr(diagnostic), self.assertRaises(SystemExit) as rejected:
+            deployment.arguments(self.cli(sdk=False))
+        self.assertEqual(rejected.exception.code, 2)
+        self.assertIn('--gxtk7-prefix', diagnostic.getvalue())
+
+    def test_qt_patch_version_disagreement_is_rejected(self):
+        toolkit = {'document': {'qtVersion': '6.10.1'}}
+        deployment.require_qt_version('6.10.1', toolkit)
+        with self.assertRaisesRegex(ValueError, 'does not match the genuine toolkit layout'):
+            deployment.require_qt_version('6.10.2', toolkit)
+        with self.assertRaisesRegex(ValueError, 'expected Qt 6.10.x'):
+            deployment.require_qt_version('6.9.2', toolkit)
+
+    def test_sdk_output_overlap_in_either_direction_is_rejected(self):
+        sdk = self.root / 'selected sdk'
+        sdk.mkdir()
+        alias = self.root / 'sdk alias'
+        alias.symlink_to(sdk, target_is_directory=True)
+        for output in (sdk, sdk / 'output', self.root, alias / 'output'):
+            with self.subTest(output=output), self.assertRaisesRegex(ValueError, 'all SDK/input directories'):
+                deployment.require_separate_output(output, (sdk,))
+        # Adjacent names are not containment; an independent output remains usable.
+        output = self.root / 'selected sdk-package'
+        deployment.require_separate_output(output, (sdk,))
+        output.mkdir()
+        self.assertTrue(output.is_dir())
+
+    def test_deployment_refuses_non_native_hosts_before_touching_inputs(self):
+        args = deployment.arguments(self.cli())
+        for host, machine in (('linux', 'arm64'), ('darwin', 'x86_64'), ('win32', 'ARM64')):
+            with self.subTest(host=host, machine=machine):
+                with patch.object(deployment.sys, 'platform', host), \
+                     patch.object(deployment.platform, 'machine', return_value=machine):
+                    with self.assertRaisesRegex(ValueError, 'native arm64 macOS is required'):
+                        deployment.deploy(args)
+                self.assertFalse(args.prefix.exists())
+
+
+class PrebuiltToolkitBinding(TemporaryInputs):
+    def test_swapped_toolkit_fails_even_with_the_correct_executable_pin(self):
+        main = self.root / 'managed-main'
+        write_bound_specimen(main)
+        pin = deployment.sha(main)
+        deployment.check_existing_main(main, pin, QML_FINGERPRINT, TOOLKIT_FINGERPRINT)
+        with self.assertRaisesRegex(ValueError, 'genuine-toolkit build-time fingerprint'):
+            deployment.check_existing_main(main, pin, QML_FINGERPRINT, '33' * 32)
+
+    def test_old_or_missing_toolkit_binding_cannot_be_reused(self):
+        for section in (None, '__gxde_gx7_v1'):
+            with self.subTest(section=section):
+                main = self.root / ('old-main' if section else 'unbound-main')
+                write_bound_specimen(main, section)
+                with self.assertRaisesRegex(ValueError, 'genuine-toolkit build-time fingerprint'):
+                    deployment.check_existing_main(main, deployment.sha(main), QML_FINGERPRINT,
+                                                   TOOLKIT_FINGERPRINT)
+
+
+@unittest.skipUnless(CMAKE, 'CMake is required for compiler-free discovery and gate fixtures')
+class CMakeInputs(TemporaryInputs):
+    def configure(self, command):
+        return subprocess.run(list(map(str, command)), capture_output=True, text=True, timeout=15)
+
+    def test_isolated_sdk_wins_over_toolkit_files_in_the_qt_prefix(self):
+        qt, sdk, icu, qr, runtime = (self.root / name for name in ('qt', 'selected sdk', 'icu', 'qr', 'host'))
+        for prefix, identity in ((qt, 'unselected-qt-copy'), (sdk, 'selected-toolkit')):
+            # These are discovery-only data, not a claimed installed native SDK.
+            write_input(prefix, 'share/gxde-gxtk7-cross/layout.json', identity + '-layout\n')
+            write_input(prefix, 'qml/QtQuick/Controls/Gxde/qmldir', identity + '-qml\n')
+            write_input(prefix, 'lib/libbernese.dylib', identity + '-native-location\n')
+            write_input(prefix, 'lib/cmake/GxdeBerneseQt6/GxdeBerneseQt6Config.cmake', '''
+add_library(GxdeBernese::Qt6 SHARED IMPORTED)
+get_filename_component(_lib "${CMAKE_CURRENT_LIST_DIR}/../../libbernese.dylib" ABSOLUTE)
+set_target_properties(GxdeBernese::Qt6 PROPERTIES IMPORTED_LOCATION "${_lib}")
+''')
+        for relative in ('bin/qtpaths', 'bin/lrelease'):
+            write_input(qt, relative, 'discovery-only, not executed\n')
+        write_input(qr, 'lib/libqrencode.dylib', 'discovery-only, not linked\n')
+        work = self.root / 'private work'
+        write_input(work, 'source/CMakeLists.txt', '''cmake_minimum_required(VERSION 3.22)
+project(SelectedSdk LANGUAGES NONE)
+find_file(_layout NAMES layout.json PATHS ${CMAKE_PREFIX_PATH}
+    PATH_SUFFIXES share/gxde-gxtk7-cross NO_DEFAULT_PATH REQUIRED)
+find_package(GxdeBerneseQt6 CONFIG REQUIRED)
+get_target_property(_bernese GxdeBernese::Qt6 IMPORTED_LOCATION)
+file(SHA256 "${_layout}" _layout_sha)
+file(SHA256 "${_bernese}" _bernese_sha)
+file(READ "${GXDE_GXTK7_QML_ROOT}/QtQuick/Controls/Gxde/qmldir" _module)
+file(WRITE "${CMAKE_BINARY_DIR}/selected-inputs.txt" "${_layout_sha}\\n${_bernese_sha}\\n${_module}")
+''')
+        toolkit = {'root': sdk, 'library_dirs': (sdk / 'lib',)}
+        result = self.configure(deployment.configure_args(CMAKE, work, qt, icu, qr, runtime, toolkit))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        selected = (work / 'build/selected-inputs.txt').read_text(encoding='utf-8').splitlines()
+        self.assertEqual(selected, [deployment.sha(sdk / 'share/gxde-gxtk7-cross/layout.json'),
+                                    deployment.sha(sdk / 'lib/libbernese.dylib'), 'selected-toolkit-qml'])
+
+    def test_foreign_bernese_fallback_cannot_earn_the_selected_sdk_binding(self):
+        for state in ('missing', 'incompatible'):
+            with self.subTest(selected_config=state):
+                root = self.root / state
+                qt, sdk, icu, qr, runtime = (root / name for name in ('qt', 'selected sdk', 'icu', 'qr', 'host'))
+                write_input(sdk, 'qml/QtQuick/Controls/Gxde/qmldir', 'selected-toolkit-qml\n')
+                for prefix, version in ((qt, '0.1.1'), (sdk, '0.0.1')):
+                    if prefix == sdk and state == 'missing':
+                        continue
+                    package = prefix / 'lib/cmake/GxdeBerneseQt6'
+                    write_input(package, 'GxdeBerneseQt6Config.cmake',
+                                'add_library(GxdeBernese::Qt6 INTERFACE IMPORTED)\n')
+                    write_input(package, 'GxdeBerneseQt6ConfigVersion.cmake',
+                                f'set(PACKAGE_VERSION "{version}")\n'
+                                'if(PACKAGE_VERSION VERSION_LESS PACKAGE_FIND_VERSION)\n'
+                                '  set(PACKAGE_VERSION_COMPATIBLE FALSE)\n'
+                                'else()\n'
+                                '  set(PACKAGE_VERSION_COMPATIBLE TRUE)\n'
+                                'endif()\n')
+                for relative in ('bin/qtpaths', 'bin/lrelease'):
+                    write_input(qt, relative, 'discovery-only, not executed\n')
+                write_input(qr, 'lib/libqrencode.dylib', 'discovery-only, not linked\n')
+                source = root / 'checkout'
+                write_input(source, 'qml/Main.qml', 'import QtQuick\nItem {}\n')
+                write_input(source, 'main.c', 'int main(void) { return 0; }\n')
+                write_input(source, 'CMakeLists.txt', '''cmake_minimum_required(VERSION 3.22)
+project(ForeignBernese LANGUAGES NONE)
+set(GXDE_DSH_MANAGED_RUNTIME ON)
+set(GXDE_DSH_RUNTIME_PLATFORM "darwin")
+set(GXDE_DSH_RUNTIME_RELATIVE_DIR "../Resources/gxde-aios/host")
+find_package(GxdeBerneseQt6 0.1.1 QUIET CONFIG)
+file(WRITE "${CMAKE_BINARY_DIR}/resolved-bernese.txt" "${GxdeBerneseQt6_CONFIG}")
+add_executable(gxde-aios-desktop main.c)
+target_compile_definitions(gxde-aios-desktop PRIVATE GXDE_DESKTOP_GXTK7)
+''')
+                work = root / 'private'
+                _, fingerprint = deployment.snapshot_qml(source / 'qml', work / 'source/qml')
+                deployment.prepare_build_source(source, work, fingerprint, TOOLKIT_FINGERPRINT)
+                toolkit = {'root': sdk, 'library_dirs': (sdk / 'lib',)}
+                result = self.configure(deployment.configure_args(CMAKE, work, qt, icu, qr, runtime, toolkit))
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn('Bernese package outside the selected GXTK7 SDK',
+                              ' '.join((result.stdout + result.stderr).split()))
+                selected = Path((work / 'build/resolved-bernese.txt').read_text(encoding='utf-8'))
+                self.assertEqual(selected.resolve(),
+                                 (qt / 'lib/cmake/GxdeBerneseQt6/GxdeBerneseQt6Config.cmake').resolve())
+
+    def test_missing_genuine_target_integration_cannot_earn_a_binding(self):
+        cases = (
+            ('missing-definition', False, True, False, 'GXDE_DESKTOP_GXTK7'),
+            ('missing-bernese', True, False, False, 'GxdeBernese::Qt6'),
+            ('legacy-toolkit', True, True, True, 'legacy GxdeKit targets'),
+        )
+        for label, genuine, bernese, legacy, diagnostic in cases:
+            with self.subTest(case=label):
+                source = self.root / label / 'checkout'
+                write_input(source, 'qml/Main.qml', 'import QtQuick\nItem {}\n')
+                write_input(source, 'main.c', 'int main(void) { return 0; }\n')
+                project = '''cmake_minimum_required(VERSION 3.22)
+project(RejectedIntegration LANGUAGES NONE)
+set(GXDE_DSH_MANAGED_RUNTIME ON)
+set(GXDE_DSH_RUNTIME_PLATFORM "darwin")
+set(GXDE_DSH_RUNTIME_RELATIVE_DIR "../Resources/gxde-aios/host")
+add_executable(gxde-aios-desktop main.c)
+'''
+                if genuine:
+                    project += 'target_compile_definitions(gxde-aios-desktop PRIVATE GXDE_DESKTOP_GXTK7)\n'
+                if bernese:
+                    project += 'add_library(GxdeBernese::Qt6 INTERFACE IMPORTED)\n'
+                if legacy:
+                    project += 'add_library(gxde_kitplugin INTERFACE)\n'
+                write_input(source, 'CMakeLists.txt', project)
+                work = source.parent / 'private'
+                _, fingerprint = deployment.snapshot_qml(source / 'qml', work / 'source/qml')
+                deployment.prepare_build_source(source, work, fingerprint, TOOLKIT_FINGERPRINT)
+                result = self.configure([CMAKE, '-G', 'Unix Makefiles', '-S', work / 'source',
+                                         '-B', work / 'build'])
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn(diagnostic, result.stdout + result.stderr)
+                self.assertFalse((work / 'build' / deployment.APP).exists())
+
+
+if __name__ == '__main__':
+    unittest.main()
