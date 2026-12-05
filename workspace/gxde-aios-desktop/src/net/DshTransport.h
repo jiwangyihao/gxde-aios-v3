@@ -25,6 +25,7 @@ public:
     using Callback = std::function<void(QJsonValue, QString)>;
     using Attachment = SelectedFilePolicy::Attachment;
     enum class ProxyPolicy { Direct, Explicit };
+    enum class JsonReply { Standard, Receipt }; // A guarded receipt requires a bounded HTTP 200 JSON response.
     explicit DshTransport(QObject *parent = nullptr);
     ~DshTransport() override;
     bool authenticated() const { return !m_cookie.isEmpty(); }
@@ -34,7 +35,8 @@ public:
     Q_INVOKABLE void login(const QUrl &launchUrl);
     Q_INVOKABLE void logout();
     void rpc(const QString &endpoint, const QJsonObject &args, QObject *owner, Callback done);
-    void json(const QByteArray &method, const QUrl &relative, const QJsonObject &body, QObject *owner, Callback done);
+    void json(const QByteArray &method, const QUrl &relative, const QJsonObject &body, QObject *owner, Callback done,
+              JsonReply policy = JsonReply::Standard);
     void asset(const QUrl &relative, QObject *owner, std::function<void(QByteArray, QString)> done);
     void upload(const QString &sessionId, const QVariantMap &attachment, QObject *owner, Callback done);
     QString fileGrantScope(const QString &sessionId, const QString &workspaceId = {}, quint64 lifetime = 0) const;

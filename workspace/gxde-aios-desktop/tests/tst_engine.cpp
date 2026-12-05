@@ -161,6 +161,8 @@ public:
     std::function<QJsonValue(const QString &, const QJsonObject &)> handler;
     bool autoReady = true, autoSnapshot = true, autoWorkspace = true, rejectUpload = false;
     bool deletionSupported = false;
+    QStringList deletePosts;
+    QString rejectedId, mismatchedId;
     int connections = 0;
     QString clientId;
     QString protocolFailure;
@@ -341,6 +343,15 @@ private:
         }
         if (target.path() == "/dsh-go/v1/sessions/delete") {
             const auto id = QJsonDocument::fromJson(body).object().value("sessionId").toString();
+            deletePosts.append(id);
+            if (id == rejectedId) {
+                http(socket, 409, R"({"error":{"code":"writer-held","message":"Another writer owns the session."}})");
+                return;
+            }
+            if (id == mismatchedId) {
+                http(socket, 200, R"({"deleted":true,"sessionId":"not-the-requested-id"})");
+                return;
+            }
             snapshots.remove(id);
             http(socket, 200, QJsonDocument(QJsonObject{{"deleted", true}, {"sessionId", id}}).toJson());
             return;
@@ -433,6 +444,7 @@ private slots:
     void uploadReceiptAdmissionAndFailure();
     void historyGapRepairAndLatePages();
     void controlsAndHistoricalBranch();
+    void deletionPreservesUnconfirmedSessions();
     void lateNavigationDoesNotReplaceUserSelection_data();
     void lateNavigationDoesNotReplaceUserSelection();
     void messageVersionsRequireDurableCorrelation();
@@ -2035,15 +2047,55 @@ void EngineTest::controlsAndHistoricalBranch()
     QCOMPARE(host.lastArgs("session/prompt").value("request").toObject().value("sessionId").toString(), QStringLiteral("fork-1"));
     QCOMPARE(source->messages()->get(0).value("text").toString(), QStringLiteral("Old prompt"));
     QCOMPARE(engine.selectedSessionId(), QStringLiteral("fork-1"));
-    engine.deleteSession("a");
-    QTRY_VERIFY_WITH_TIMEOUT(source->error().contains("does not support"), 1000);
+    QVERIFY(!engine.deleteSessions({"a"}, engine.connectionEpoch()));
+    QVERIFY(host.deletePosts.isEmpty());
     QVERIFY(engine.m_sessions.contains("a"));
     host.deletionSupported = true;
-    engine.deleteSession("a");
+    engine.refresh();
+    QTRY_VERIFY_WITH_TIMEOUT(engine.deletionSupported(), 1000);
+    QVERIFY(!engine.deleteSessions({"a"}, engine.connectionEpoch() - 1));
+    QVERIFY(!engine.deleteSessions({"a", "missing"}, engine.connectionEpoch()));
+    QVERIFY(host.deletePosts.isEmpty());
+    QVERIFY(engine.deleteSessions({"a"}, engine.connectionEpoch()));
     QTRY_VERIFY_WITH_TIMEOUT(!engine.m_sessions.contains("a"), 1000);
+    QCOMPARE(host.deletePosts, QStringList{"a"});
     engine.createSession("wa", {});
     QTRY_COMPARE_WITH_TIMEOUT(engine.selectedSessionId(), QStringLiteral("new-1"), 1000);
     QCOMPARE(host.lastArgs("session/create").value("request").toObject().value("workspaceId").toString(), QStringLiteral("wa"));
+}
+
+void EngineTest::deletionPreservesUnconfirmedSessions()
+{
+    HostPeer host;
+    host.deletionSupported = true;
+    host.rejectedId = "a";
+    host.mismatchedId = "b";
+    host.snapshots["untouched"] = snapshot("untouched");
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY(engine.deletionSupported() && engine.hasVerifiedSession("untouched"));
+    const auto epoch = engine.connectionEpoch();
+    host.deletionSupported = false;
+    QVERIFY(engine.deleteSessions({"a", "b"}, epoch));
+    QTRY_VERIFY(!engine.deletionPending());
+    QVERIFY(host.deletePosts.isEmpty());
+    QVERIFY(!engine.deletionSupported());
+    host.deletionSupported = true;
+    engine.refresh();
+    QTRY_VERIFY(engine.deletionSupported());
+    QVERIFY(engine.deleteSessions({"a", "b"}, epoch));
+    QVERIFY(!engine.deleteSessions({"a", "b"}, epoch));
+    QTRY_VERIFY(!engine.deletionPending());
+    QCOMPARE(host.deletePosts.size(), 2);
+    QCOMPARE(host.deletePosts.count("a"), 1);
+    QCOMPARE(host.deletePosts.count("b"), 1);
+    QVERIFY(engine.deletionHint().contains(QStringLiteral("主机拒绝删除会话 a")));
+    QVERIFY(engine.deletionHint().contains(QStringLiteral("会话 b 的删除结果未确认")));
+    QVERIFY(engine.sessionForId("a") && engine.sessionForId("b") && engine.sessionForId("untouched"));
+    transport.logout();
+    QVERIFY(!engine.deletionSupported());
 }
 
 void EngineTest::messageVersionsRequireDurableCorrelation()

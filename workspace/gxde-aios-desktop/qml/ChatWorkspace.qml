@@ -262,9 +262,7 @@ Control {
         case "newSession": engine.createSession(value.workspaceId || "", pathField.text.trim()); break
         case "renameSession": engine.renameSession(value.sessionId, primaryField.text.trim()); break
         case "deleteSessions":
-            for (const id of value.sessionIds)
-                engine.deleteSession(id)
-            navigation.resetSelection()
+            if (!engine.deleteSessions(value.sessionIds, value.epoch)) return
             break
         case "newWorkspace": engine.createWorkspace(pathField.text.trim(), primaryField.text.trim()); break
         case "renameWorkspace": engine.renameWorkspace(value.workspaceId, primaryField.text.trim()); break
@@ -306,6 +304,8 @@ Control {
         function onModelAboutToBeReset() { root.detachDrafts() }
         function onSessionInventoryReady(epoch) { root.reconcileDrafts(epoch) }
         function onSessionRemoved(sessionId) {
+            if (actionDialog.visible && actionDialog.action === "deleteSessions" && actionDialog.values.sessionIds.includes(sessionId))
+                actionDialog.reject()
             root.discardDraft(JSON.stringify([root.draftScope, sessionId]))
         }
     }
@@ -331,7 +331,10 @@ Control {
             onDropRejected: reason => root.dropMessage = reason
             onNewSessionRequested: root.openAction("newSession", {workspaceId: root.engine.selectedWorkspaceId}, navigation.actionOpener)
             onRenameRequested: (sessionId, title) => root.openAction("renameSession", {sessionId: sessionId, title: title}, navigation.actionOpener)
-            onDeleteRequested: sessionIds => root.openAction("deleteSessions", {sessionIds: sessionIds}, navigation.actionOpener)
+            onDeleteRequested: sessionIds => {
+                if (root.engine.deletionSupported && !root.engine.deletionPending && sessionIds.length)
+                    root.openAction("deleteSessions", {sessionIds: Array.from(sessionIds), epoch: root.engine.connectionEpoch}, navigation.actionOpener)
+            }
             onWorkspaceRequested: (action, workspaceId, title) => {
                 root.openAction(action === "create" ? "newWorkspace" : action === "rename" ? "renameWorkspace" : "deleteWorkspace",
                                 {workspaceId: workspaceId, title: title}, navigation.actionOpener)
@@ -734,6 +737,8 @@ Control {
         readonly property bool needsPath: action === "newSession" || action === "newWorkspace"
         readonly property bool destructive: action === "deleteSessions" || action === "deleteWorkspace"
         readonly property bool canConfirm: root.engine.connected
+                                          && (action !== "deleteSessions" || (root.engine.deletionSupported && !root.engine.deletionPending
+                                              && values.epoch === root.engine.connectionEpoch))
                                           && (action !== "editMessage" || (values.session === root.session && values.epoch === root.engine.connectionEpoch))
                                           && (!needsName || action === "newWorkspace" || primaryField.text.trim().length > 0)
                                           && (action !== "newWorkspace" || pathField.text.trim().length > 0)

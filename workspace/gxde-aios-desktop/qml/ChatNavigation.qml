@@ -13,6 +13,10 @@ GX.Frame {
     property bool materialActive: false
     property bool multiSelect: false
     property var selectedIds: []
+    property string rangeAnchor: ""
+    property bool gestureSelection: false
+    readonly property var selectionEpoch: engine.connectionEpoch
+    onSelectionEpochChanged: resetSelection()
     property bool showArchived: false
     readonly property string workspaceFilter: engine.selectedWorkspaceId
     property var dropReceiver: null
@@ -92,10 +96,38 @@ GX.Frame {
         else
             selected.splice(at, 1)
         selectedIds = selected
+        rangeAnchor = id
+    }
+    function visibleIndex(id) {
+        for (let i = 0; id && i < sessionRows.items.count; ++i)
+            if (sessionRows.items.get(i).model.sessionId === id) return i
+        return -1
+    }
+    function modifiedClick(id, modifiers) {
+        const current = engine.selectedSessionId
+        if (!multiSelect) {
+            gestureSelection = true
+            multiSelect = true
+            selectedIds = visibleIndex(current) < 0 ? [] : [current]
+        }
+        if (modifiers & (Qt.ControlModifier | Qt.MetaModifier)) {
+            toggleSelection(id)
+            return
+        }
+        const end = visibleIndex(id)
+        let start = visibleIndex(rangeAnchor || current)
+        if (start < 0) start = end
+        const range = []
+        for (let i = Math.min(start, end); i <= Math.max(start, end); ++i)
+            range.push(sessionRows.items.get(i).model.sessionId)
+        rangeAnchor = sessionRows.items.get(start).model.sessionId
+        selectedIds = range
     }
     function resetSelection() {
         selectedIds = []
         multiSelect = false
+        gestureSelection = false
+        rangeAnchor = ""
     }
     function rowAt(x, y) {
         if (x < 0 || y < 0 || x >= sessionList.width || y >= sessionList.height)
@@ -252,6 +284,10 @@ GX.Frame {
     }
     Connections {
         target: root.engine
+        function onSessionRemoved(id) {
+            if (root.selectedIds.includes(id)) root.selectedIds = root.selectedIds.filter(value => value !== id)
+            if (root.rangeAnchor === id) root.rangeAnchor = ""
+        }
         function onSessionOrderFailed(sessionId, reason) {
             const submitted = root.lastOrderSubmission
             if (!submitted || submitted.sessionId !== sessionId) return
@@ -423,8 +459,8 @@ GX.Frame {
                 objectName: "selectChatSessions"
                 text: root.multiSelect ? qsTr("完成") : qsTr("多选")
                 onClicked: {
-                    root.multiSelect = !root.multiSelect
-                    if (!root.multiSelect) root.selectedIds = []
+                    if (root.multiSelect) root.resetSelection()
+                    else root.multiSelect = true
                 }
             }
         }
@@ -435,15 +471,26 @@ GX.Frame {
             GX.Button {
                 text: qsTr("清除")
                 enabled: root.selectedIds.length > 0
-                onClicked: root.selectedIds = []
+                onClicked: { root.selectedIds = []; root.rangeAnchor = "" }
             }
             GX.Button {
                 id: deleteSelected
                 objectName: "deleteSelectedSessions"
                 text: qsTr("删除")
-                enabled: root.engine.connected && root.selectedIds.length > 0
+                enabled: root.engine.deletionSupported && !root.engine.deletionPending && root.selectedIds.length > 0
+                Accessible.description: root.engine.deletionHint
                 onClicked: { root.actionOpener = deleteSelected; root.deleteRequested(root.selectedIds.slice()) }
             }
+        }
+        GX.Label {
+            objectName: "sessionDeletionHint"
+            Layout.fillWidth: true
+            visible: root.engine.connected && text.length > 0
+            text: root.engine.deletionHint
+            wrapMode: Text.Wrap
+            textFormat: Text.PlainText
+            Accessible.role: Accessible.StatusBar
+            Accessible.name: text
         }
         ListView {
             id: sessionList
@@ -488,6 +535,7 @@ GX.Frame {
             MouseArea {
                 id: orderPointer
                 objectName: "sessionOrderPointer"
+                property var pick: null
                 parent: sessionList
                 anchors.fill: parent
                 z: 3
@@ -497,14 +545,29 @@ GX.Frame {
                 scrollGestureEnabled: false
                 cursorShape: root.orderDragging ? Qt.ClosedHandCursor
                              : root.orderGripAt(mouseX, mouseY) ? Qt.OpenHandCursor : Qt.ArrowCursor
-                onPressed: mouse => { mouse.accepted = root.beginOrderDrag(mouse.x, mouse.y) }
+                onPressed: mouse => {
+                    const modifiers = mouse.modifiers & (Qt.ControlModifier | Qt.MetaModifier | Qt.ShiftModifier)
+                    const item = modifiers ? root.rowAt(mouse.x, mouse.y) : null
+                    pick = item ? {id: item.sessionId, epoch: root.selectionEpoch, modifiers: modifiers, x: mouse.x, y: mouse.y} : null
+                    mouse.accepted = !!pick || root.beginOrderDrag(mouse.x, mouse.y)
+                }
                 onPositionChanged: mouse => {
+                    if (pick && (Math.abs(mouse.x - pick.x) >= drag.threshold || Math.abs(mouse.y - pick.y) >= drag.threshold))
+                        pick = null
                     if (root.orderDrag && (Math.abs(mouse.x - root.orderDrag.x) >= drag.threshold
                                            || Math.abs(mouse.y - root.orderDrag.y) >= drag.threshold))
                         root.orderDragging = true
                 }
-                onReleased: mouse => root.finishOrderDrag(mouse.x, mouse.y)
-                onCanceled: root.cancelOrderDrag()
+                onReleased: mouse => {
+                    const captured = pick
+                    pick = null
+                    if (captured) {
+                        const item = root.rowAt(mouse.x, mouse.y)
+                        if (item && item.sessionId === captured.id && captured.epoch === root.selectionEpoch)
+                            root.modifiedClick(item.sessionId, captured.modifiers)
+                    } else if (root.orderDrag) root.finishOrderDrag(mouse.x, mouse.y)
+                }
+                onCanceled: { pick = null; root.cancelOrderDrag() }
                 onWheel: wheel => { wheel.accepted = false }
             }
             Rectangle {
@@ -550,7 +613,7 @@ GX.Frame {
                     implicitHeight: Math.max(Metrics.rowHeight, contentItem.implicitHeight + topPadding + bottomPadding)
                     topPadding: Metrics.spaceXS; bottomPadding: Metrics.spaceXS
                     leftPadding: Metrics.spaceL; rightPadding: Metrics.spaceXS
-                    highlighted: root.engine.selectedSessionId === sessionId
+                    highlighted: root.multiSelect ? root.selectedIds.includes(sessionId) : root.engine.selectedSessionId === sessionId
                     background: Rectangle {
                         radius: Metrics.radiusXL
                         color: row.highlighted ? GX.GxdePalette.window
@@ -624,10 +687,12 @@ GX.Frame {
                         color: GX.GxdePalette.highlight
                     }
                     onClicked: {
-                        if (root.multiSelect)
-                            root.toggleSelection(sessionId)
-                        else
+                        if (root.multiSelect && !root.gestureSelection) root.toggleSelection(sessionId)
+                        else {
+                            root.resetSelection()
+                            root.rangeAnchor = sessionId
                             root.engine.selectSession(sessionId)
+                        }
                     }
                     GX.Menu {
                         id: rowMenu
@@ -646,9 +711,16 @@ GX.Frame {
                             onTriggered: root.engine.forkSession(row.sessionId, -1)
                         }
                         GX.MenuItem {
+                            objectName: "deleteSessionAction"
                             text: qsTr("删除…")
-                            enabled: root.engine.connected
-                            onTriggered: root.afterMenu(rowMenu, () => root.deleteRequested([row.sessionId]))
+                            enabled: root.engine.deletionSupported && !root.engine.deletionPending
+                            Accessible.description: root.engine.deletionHint
+                            onTriggered: {
+                                const id = row.sessionId, epoch = root.engine.connectionEpoch
+                                root.afterMenu(rowMenu, () => {
+                                    if (epoch === root.engine.connectionEpoch) root.deleteRequested([id])
+                                })
+                            }
                         }
                     }
                 }

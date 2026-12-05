@@ -110,6 +110,14 @@ TestCase {
             property string selectedSessionId: ""
             property string selectedWorkspaceId: ""
             property bool connected: true
+            property bool deletionSupported: true
+            property bool deletionPending: false
+            property string deletionHint: ""
+            property var deleteBatches: []
+            function deleteSessions(ids, epoch) {
+                deleteBatches = deleteBatches.concat([{ids: Array.from(ids), epoch: epoch}])
+                return true
+            }
             property int connectionEpoch: 1
             property string draftScope: "https://host-a.invalid:443"
             property bool inventoryReady: true
@@ -670,6 +678,31 @@ TestCase {
         compare(session.sent.length, 0)
     }
 
+    function test_deleteConfirmationFreezesIdsAndAuthority() {
+        const engine = createTemporaryObject(engineFactory, testCase)
+        for (const id of ["A", "B", "C"]) addSession(engine, makeSession(id))
+        const view = createView(workspaceFactory, {engine: engine, extensions: noExtensions})
+        const nav = findChild(view, "chatNavigation"), dialog = findChild(view, "chatActionDialog")
+        const confirm = findChild(dialog, "confirmChatAction"), cancel = findChild(dialog, "cancelChatAction")
+        const ids = ["A", "C"]
+        nav.deleteRequested(ids); tryCompare(dialog, "visible", true)
+        tryVerify(() => cancel.activeFocus); keyClick(Qt.Key_Space); tryCompare(dialog, "visible", false)
+        compare(engine.deleteBatches, [])
+        nav.deleteRequested(ids); tryCompare(dialog, "visible", true)
+        engine.connectionEpoch++
+        tryCompare(confirm, "enabled", false); keyClick(Qt.Key_Escape); tryCompare(dialog, "visible", false)
+        compare(engine.deleteBatches, [])
+        nav.deleteRequested(ids); tryCompare(dialog, "visible", true)
+        ids.splice(0, 2, "B")
+        tryVerify(() => cancel.activeFocus); keyClick(Qt.Key_Tab); tryVerify(() => confirm.activeFocus)
+        keyClick(Qt.Key_Space); tryCompare(dialog, "visible", false)
+        compare(engine.deleteBatches, [{ids: ["A", "C"], epoch: engine.connectionEpoch}])
+        engine.deletionSupported = false
+        nav.multiSelect = true; nav.toggleSelection("B")
+        compare(findChild(nav, "deleteSelectedSessions").enabled, false)
+        nav.deleteRequested(["B"]); compare(dialog.visible, false)
+    }
+
     function test_nativeActionEscapeReturnsFocusAndPreservesOriginalDraft() {
         const engine = createTemporaryObject(engineFactory, testCase)
         const workspace = createView(workspaceFactory, {engine: engine, extensions: noExtensions, reduceMotion: true})
@@ -910,6 +943,28 @@ TestCase {
         addSession(fixture.engine, fixture.sessions.X, "z", false, 0)
         tryVerify(() => orderIds(fixture).join(",") === ids.concat(["X"]).join(","))
     }
+    function test_modifierSelectionUsesVisibleOrder_data() {
+        return [{tag: "Ctrl", toggle: Qt.ControlModifier}, {tag: "Meta", toggle: Qt.MetaModifier}]
+    }
+    function test_modifierSelectionUsesVisibleOrder(data) {
+        const f = orderFixture()  // visible: A B C D X; source: D B A C X; active: B
+        function pick(id, modifiers) {
+            const item = orderItem(f, id)
+            mouseClick(item, item.width / 2, item.height / 2, Qt.LeftButton, modifiers)
+        }
+        pick("D", data.toggle); compare(f.nav.selectedIds, ["B", "D"])
+        pick("B", data.toggle); compare(f.nav.selectedIds, ["D"])
+        verify(!orderItem(f, "B").highlighted)
+        pick("D", Qt.ShiftModifier); compare(f.nav.selectedIds, ["B", "C", "D"])
+        pick("A", Qt.ShiftModifier); compare(f.nav.selectedIds, ["A", "B"])
+        compare(f.engine.selectedSessionId, "B"); compare(f.engine.orderMoves, [])
+        pick("C", Qt.NoModifier)
+        compare(f.nav.selectedIds, []); compare(f.engine.selectedSessionId, "C")
+        pick("A", Qt.ShiftModifier); compare(f.nav.selectedIds, ["A", "B", "C"])
+        f.engine.connectionEpoch++
+        compare(f.nav.selectedIds, []); verify(!f.nav.multiSelect)
+    }
+
     function test_navigationGripPreservesClicksAndWaitsForAuthoritativeOrder() {
         const f = orderFixture()
         const a = orderItem(f, "A")
