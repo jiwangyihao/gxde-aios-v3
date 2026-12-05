@@ -1,5 +1,6 @@
 #include "backend_p.h"
 #include "emergency_p.h"
+#include "local_stop_gate.h"
 #include <QGuiApplication>
 #include <QThread>
 #include <xcb/xcb.h>
@@ -11,6 +12,7 @@
 
 #include <cerrno>
 #include <poll.h>
+#include <sys/ioctl.h>
 namespace gxde::platform::detail {
 namespace {
 using Clock = std::chrono::steady_clock;
@@ -41,7 +43,7 @@ public:
     bool sample(QPoint p, Clock::time_point now) { return x.sample(p.x(), now) || y.sample(p.y(), now); }
 };
 
-void watchX11(std::atomic<Latch> &state, const Ready &ready) {
+void watchX11(std::atomic<Latch> &state, const Ready &ready, const OnPhysicalStop &persist) {
     int screen = 0;
     std::unique_ptr<xcb_connection_t, decltype(&xcb_disconnect)> conn(xcb_connect(nullptr, &screen), xcb_disconnect);
     auto *c = conn.get();
@@ -89,16 +91,21 @@ void watchX11(std::atomic<Latch> &state, const Ready &ready) {
         std::this_thread::sleep_for(4ms);
     }
     auto expected = Latch::Armed;
-    state.compare_exchange_strong(expected, Latch::Tripped);
+    if (state.compare_exchange_strong(expected, Latch::Tripped)) persist();
 }
 
 class Stop final : public IEmergencyStop {
     mutable std::atomic<Latch> state{Latch::Cold};
     const int stopFd;
+    std::unique_ptr<LocalStopGate> gate;
+    void persistStop() const noexcept {
+        if (gate && !gate->trip()) qWarning("Cannot persist desktop emergency stop; this session remains blocked");
+    }
     std::unique_ptr<QThread> thread;
 public:
-    explicit Stop(int fd = -1) : stopFd(fd) {}
-    ~Stop() override { trip(); if (thread) thread->wait(); }
+    explicit Stop(int fd = -1, std::unique_ptr<LocalStopGate> local = {}) : stopFd(fd), gate(std::move(local)) {}
+    void retire() noexcept { state.store(Latch::Tripped); }
+    ~Stop() override { retire(); if (thread) thread->wait(); }
     void releaseIdle() {
         auto expected = Latch::Armed;
         if (state.compare_exchange_strong(expected, Latch::Cold) && thread) { thread->wait(); thread.reset(); }
@@ -118,7 +125,8 @@ public:
                     s = {Code::Stopped, QStringLiteral("Stop tripped during setup")};
                 promise.set_value(s);
             };
-            if (wayland) watchShortcuts(state, ready); else watchX11(state, ready);
+            const OnPhysicalStop persist = [this] { persistStop(); };
+            if (wayland) watchShortcuts(state, ready, persist); else watchX11(state, ready, persist);
         }));
         thread->start();
         const auto status = future.get();
@@ -128,20 +136,26 @@ public:
     bool armed() const noexcept override { return state.load() == Latch::Armed; }
     bool tripped() const noexcept override {
         if (state.load() == Latch::Tripped) return true;
+        if (gate && gate->blocked()) { state.store(Latch::Tripped); return true; }
         if (stopFd < 0) return false;
         // Check at each native permit too: queued GUI work may beat the fd notifier.
-        // Never drain the descriptor; a stop byte/EOF cannot be turned into a reset.
+        // Do not drain fd 3: concurrent permit checks must see a terminal stop.
         pollfd fd{stopFd, POLLIN, 0};
         int result;
         do { result = ::poll(&fd, 1, 0); } while (result < 0 && errno == EINTR);
-        if (result != 0) state.store(Latch::Tripped);
+        if (result != 0 && state.exchange(Latch::Tripped) != Latch::Tripped) {
+            int queued = 0;
+            if (result > 0 && (fd.revents & POLLIN) && ::ioctl(stopFd, FIONREAD, &queued) == 0 && queued > 0)
+                persistStop();
+        }
         return state.load() == Latch::Tripped;
     }
-    void trip() noexcept override { state.store(Latch::Tripped); }
+    void trip() noexcept override { if (state.exchange(Latch::Tripped) != Latch::Tripped) persistStop(); }
 };
 } // namespace
 void releaseIdleMonitor(IEmergencyStop &native) { static_cast<Stop &>(native).releaseIdle(); }
-std::shared_ptr<IEmergencyStop> createSupervisedStop(int fd) { return std::make_shared<Stop>(fd); }
+std::shared_ptr<IEmergencyStop> createHelperStop(int fd) { return std::make_shared<Stop>(fd, std::make_unique<LocalStopGate>()); }
+void retireHelperSession(IEmergencyStop &native) { static_cast<Stop &>(native).retire(); }
 } // namespace gxde::platform::detail
 namespace gxde::platform {
 std::shared_ptr<IEmergencyStop> createEmergencyStop() { return std::make_shared<detail::Stop>(); }

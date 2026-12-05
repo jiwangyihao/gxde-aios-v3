@@ -34,6 +34,7 @@ class ShortcutSession final : public QObject {
     QDBusConnection bus;
     QString owner, prefix, session;
     std::atomic<Latch> &state;
+    const OnPhysicalStop &persist;
     QEventLoop loop;
     QTimer tick;
     QVariantMap response;
@@ -74,9 +75,10 @@ private Q_SLOTS:
         const auto args = message.arguments();
         if (args.size() == 2 && args[0].value<QDBusObjectPath>().path() == session && !bound(args[1])) lost();
     }
-    void lost() { state.store(Latch::Tripped); loop.quit(); }
+    void lost() { if (state.exchange(Latch::Tripped) != Latch::Tripped) persist(); loop.quit(); }
 public:
-    ShortcutSession(QDBusConnection c, std::atomic<Latch> &latch) : bus(c), state(latch) {}
+    ShortcutSession(QDBusConnection c, std::atomic<Latch> &latch, const OnPhysicalStop &onStop)
+        : bus(c), state(latch), persist(onStop) {}
     void run(const Ready &ready) {
         qDBusRegisterMetaType<Shortcut>(); qDBusRegisterMetaType<QList<Shortcut>>();
         if (!bus.isConnected()) return ready({Code::Unsupported, QStringLiteral("No session bus for physical stop")});
@@ -110,14 +112,14 @@ public:
         ready({});
         if (state.load() == Latch::Armed) loop.exec();
         auto expected = Latch::Armed;
-        state.compare_exchange_strong(expected, Latch::Tripped);
+        if (state.compare_exchange_strong(expected, Latch::Tripped)) persist();
     }
 };
 } // namespace
-void watchShortcuts(std::atomic<Latch> &state, const Ready &ready) {
+void watchShortcuts(std::atomic<Latch> &state, const Ready &ready, const OnPhysicalStop &persist) {
     const auto connection = nonce();
     {
-        ShortcutSession monitor(QDBusConnection::connectToBus(QDBusConnection::SessionBus, connection), state);
+        ShortcutSession monitor(QDBusConnection::connectToBus(QDBusConnection::SessionBus, connection), state, persist);
         monitor.run(ready);
     }
     QDBusConnection::disconnectFromBus(connection);
