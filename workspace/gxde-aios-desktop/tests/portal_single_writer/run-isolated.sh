@@ -6,7 +6,7 @@ here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 if [[ ${1:-} == --inside ]]; then
     [[ $# == 1 && $HOME == /mnt/profile/home && $DSH_HOME == /mnt/profile/dsh ]]
     for ns in user net mnt pid; do key=W3_OUTER_${ns^^}; [[ $(readlink /proc/self/ns/"$ns") != "${!key}" ]]; done
-    if [[ $W7_PORTAL_SCENE == remove-ack-normal || $W7_PORTAL_SCENE == remove-ack-lost || $W7_PORTAL_SCENE == save-ack-* ]]; then
+    if [[ $W7_PORTAL_SCENE == staging-order || $W7_PORTAL_SCENE == remove-ack-normal || $W7_PORTAL_SCENE == remove-ack-lost || $W7_PORTAL_SCENE == save-ack-* ]]; then
         # The Qt legacy-store check reads data beneath this verified private HOME.
         export XDG_DATA_HOME="$HOME/data"
     fi
@@ -17,6 +17,10 @@ if [[ ${1:-} == --inside ]]; then
     fi
     if [[ $W7_PORTAL_SCENE == draft-consumer ]]; then
         exec dbus-run-session -- timeout --signal=TERM --kill-after=8s 240s /usr/bin/python3 -B "$here/../portal_draft_consumer/receipts.py"
+    elif [[ $W7_PORTAL_SCENE == staging-order ]]; then
+        exec timeout --signal=TERM --kill-after=8s 120s dbus-run-session -- \
+            xvfb-run -a -s '-screen 0 1600x1000x24 -dpi 96 -nolisten tcp -noreset' \
+            /usr/bin/python3 -B "$here/staging_order_x11.py"
     elif [[ $W7_PORTAL_SCENE == remove-ack-normal || $W7_PORTAL_SCENE == remove-ack-lost ]]; then
         exec timeout --signal=TERM --kill-after=8s 150s dbus-run-session -- \
             xvfb-run -a -s '-screen 0 1600x1000x24 -dpi 96 -nolisten tcp -noreset' \
@@ -37,12 +41,14 @@ if [[ ${1:-} == --inside ]]; then
     exec dbus-run-session -- timeout --signal=TERM --kill-after=8s 240s /usr/bin/python3 -B "$here/desktop.py"
 fi
 usage() {
-    printf 'Usage: bash %s --app APP --source HELPER --runtime RUNTIME --artifacts DIR [--save-ack [--scene text|result followed by -normal|-local|-refused|-lost] [--locale zh_CN|en_US|en_GB] | --cancel-download | --remove-ack | --draft-consumer | --fullscreen | --audio-details | --geometry --screen-probe PROBE [--scene edge|roomy|limited|all] [--preview]]\n' "$0" >&2
+    printf 'Usage: bash %s --app APP --source HELPER --runtime RUNTIME --artifacts DIR [--gxtk7-prefix SDK] [--save-ack [--scene text|result followed by -normal|-local|-refused|-lost] [--locale zh_CN|en_US|en_GB] | --cancel-download | --remove-ack | --staging-order | --draft-consumer | --fullscreen | --audio-details | --geometry --screen-probe PROBE [--scene edge|roomy|limited|all] [--preview]]\n' "$0" >&2
     printf 'Geometry requires M9_LANE, M9_TEST_HOME under its profile, and artifacts under its evidence directory. No build or dependency download is performed.\n' >&2
     exit 2
 }
 app= source= runtime= artifacts= probe= scene=all geometry=0 preview=0 draft_consumer=0 fullscreen=0 audio=0 remove_ack=0 cancel_download=0 save_ack=0
+staging_order=0
 locale=zh_CN
+sdk=
 while [[ $# -gt 0 ]]; do
     case $1 in
         --draft-consumer) draft_consumer=1; shift; continue ;;
@@ -50,6 +56,7 @@ while [[ $# -gt 0 ]]; do
         --audio-details) audio=1; shift; continue ;;
         --cancel-download) cancel_download=1; shift; continue ;;
         --remove-ack) remove_ack=1; shift; continue ;;
+        --staging-order) staging_order=1; shift; continue ;;
         --save-ack) save_ack=1; shift; continue ;;
         --geometry) geometry=1; shift; continue ;;
         --preview) preview=1; shift; continue ;;
@@ -59,6 +66,7 @@ while [[ $# -gt 0 ]]; do
         --app) app=$(realpath -e "$2") ;;
         --source) source=$(realpath -e "$2") ;;
         --runtime) runtime=$(realpath -e "$2") ;;
+        --gxtk7-prefix) sdk=$(realpath -e "$2") ;;
         --artifacts) artifacts=$(realpath -e "$2") ;;
         --screen-probe) probe=$(realpath -e "$2") ;;
         --scene) scene=$2 ;;
@@ -67,7 +75,7 @@ while [[ $# -gt 0 ]]; do
     esac
     shift 2
 done
-(( geometry + draft_consumer + fullscreen + audio + remove_ack + cancel_download + save_ack <= 1 )) || usage
+(( geometry + draft_consumer + fullscreen + audio + remove_ack + cancel_download + save_ack + staging_order <= 1 )) || usage
 [[ $locale == zh_CN || ( $save_ack == 1 && ( $locale == en_US || $locale == en_GB ) ) ]] || usage
 [[ -x $app && -x $source && -d $artifacts && -d $runtime/node_modules ]] || usage
 [[ -x $runtime/node_modules/node/bin/node && -f $runtime/node_modules/@deepseek-ai/dsh/lib/bin.js ]] || usage
@@ -117,14 +125,28 @@ else
             scenes=("save-ack-$scene")
         fi
         prefix=portal-save-ack
+    elif [[ $staging_order == 1 ]]; then
+        extra=(--cap-drop ALL)
+        scenes=(staging-order)
+        prefix=portal-staging-order
     elif [[ $remove_ack == 1 ]]; then
         extra=(--cap-drop ALL)
         scenes=(remove-ack-normal remove-ack-lost)
         prefix=portal-remove-ack
     fi
 fi
+if [[ -n $sdk ]]; then
+    # Preserve the sandbox's clean environment. Only the supplied installed SDK is visible.
+    qml_roots=()
+    for path in "$sdk/qml" "$sdk/lib/qt6/qml" "$sdk"/lib/*/qt6/qml; do
+        [[ ! -f $path/QtQuick/Controls/Gxde/qmldir ]] || qml_roots+=("$path")
+    done
+    [[ ${#qml_roots[@]} == 1 && -d $sdk/lib ]] || usage
+    extra+=(--ro-bind "$sdk" /mnt/gxtk7 --setenv LD_LIBRARY_PATH /mnt/gxtk7/lib
+            --setenv QML_IMPORT_PATH "/mnt/gxtk7/${qml_roots[0]#"$sdk"/}")
+fi
 for tool in bwrap dbus-run-session dbus-daemon Xvfb openbox xdotool xdpyinfo xwininfo xprop timeout; do command -v "$tool" >/dev/null; done
-if (( remove_ack || cancel_download || save_ack )); then
+if (( remove_ack || cancel_download || save_ack || staging_order )); then
     for tool in xvfb-run xauth; do command -v "$tool" >/dev/null; done
 fi
 source_root=$(cd "$here/../../.." && pwd -P)

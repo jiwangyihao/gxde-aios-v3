@@ -164,10 +164,10 @@ class Children:
 
 
 class Host:
-    def __init__(self, children, mode, number):
+    def __init__(self, children, mode, number, *, env=None):
         self.children, self.mode, self.number = children, mode, number
         self.sequence = 0
-        self.child = children.start([os.environ["GXDE_DSH_NODE"], HOST, mode], protocol=True)
+        self.child = children.start([os.environ["GXDE_DSH_NODE"], HOST, mode], env=env, protocol=True)
         ready = self.read(40)
         require(ready.get("ready") is True and ready.get("mode") == mode, "Real private DSH did not become ready")
         self.launch_url = ready.pop("launchUrl")
