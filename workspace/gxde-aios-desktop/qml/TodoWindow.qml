@@ -475,13 +475,26 @@ GX.ApplicationWindow {
                         checked: todoRow.modelData.done
                         enabled: todoWindow.writable
                         Accessible.name: (checked ? qsTr("标为未完成：%1") : qsTr("完成：%1")).arg(todoRow.modelData.text)
+                        // A retired delegate must not borrow the next connection's owner.
+                        property string rowOwner
+                        Component.onCompleted: rowOwner = todoList.modelOwner
                         property var pressedRow: null
-                        onPressed: pressedRow = todoWindow.captureRow(todoRow.modelData)
+                        onPressed: pressedRow = todoRow.modelData
+                        onCanceled: pressedRow = null
                         nextCheckState: () => checkState  // Only the returned host snapshot changes the tick.
-                        onClicked: {
-                            if (!todoWindow.canWrite(pressedRow)) return
+                        function requestToggle(row) {
+                            if (!row || !enabled || !visible || !todoWindow.visible || !rowOwner
+                                    || rowOwner !== service.ownerId || row.id !== todoRow.modelData?.id) return
+                            // The row may have disappeared or changed since press. Never retarget or rebase.
+                            if (!todoList.sourceRows.some(item => item.id === row.id && item.revision === row.revision)) return
                             if (activeFocus) todoList.returnTarget = todoList.targetOf(doneCheck)
-                            service.updateTodo(pressedRow.owner, pressedRow.id, pressedRow.revision, {done: !pressedRow.done})
+                            service.updateTodo(rowOwner, row.id, row.revision, {done: !row.done})
+                        }
+                        Accessible.onToggleAction: requestToggle(todoRow.modelData)
+                        onClicked: {
+                            const row = pressedRow
+                            pressedRow = null
+                            requestToggle(row)
                         }
                     }
                     GX.Label {
