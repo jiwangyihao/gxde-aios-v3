@@ -74,6 +74,8 @@ $env:GXDE_BOOT_PROBE_CLEAN_ENV = '1'
 $LASTEXITCODE
 ```
 
+首屏探针也可转交显式资料目录：`& .\boot-probe.exe $exe ("--" + $intent) $out --data-dir $profileRoot`。每次使用新的空证据目录 `$out`；冷开同一资料时，保留原 `$profileRoot`。回执的 `data_dir_argument_supplied` 只表示传了参数。要确认应用采用该目录，须核对同一主进程的 `settings.in-root=1 desk.same-root=1` 与该根的 `desktop.lock` 首行 PID；它们不代表窗口已保存任何业务数据。
+
 `GXDE_BOOT_PROBE_CLEAN_ENV` 只是调用者对隔离环境的声明，不会创建沙箱。探针只关闭自己启动的进程；保留非零退出和诊断，不要将它们替换成另一次成功结果。
 
 拿到截图后，可在装有 Pillow、Tesseract 以及 `eng`、`chi_sim` 语言数据的检查机上运行：
