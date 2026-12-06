@@ -623,6 +623,33 @@ def pcm_sample(path, destination):
             "sample": fingerprint(destination)}
 
 
+def tooltip_journey(ui, host, locale):
+    expected = ({"en_US": ["Read aloud", "Local action", "Click or drag the original content here."],
+                 "zh_CN": ["朗读", "本机操作", "可点击或拖入原始内容"]})[locale]
+    original = "F044-TIP %1 · %2 原文"
+    item = ui.stage(host, original, "tooltip-sample")
+    tile = ui.find("read")
+    require(tile.enabled and tile.name == expected[0], "Wrong localized read-aloud button")
+
+    def hints():
+        return [n for n in ui.nodes() if n.name.splitlines()[:1] == [tile.name] and len(n.name.splitlines()) > 1]
+
+    ui.command("mousemove", 1, 1)
+    until("tooltip hidden before hover", lambda: not hints())
+    x, y, width, height = tile.rect
+    ui.command("mousemove", x + width // 2, y + height // 2)
+    hint, = until("read-aloud tooltip after hover", hints)
+    lines = hint.name.splitlines()
+    ui.capture("read-aloud-tooltip")
+    require(lines == expected, "Unexpected visible tooltip: " + repr(lines))
+    require(not ui.matching("preview") and not ui.app.speech_execs(), "Hover opened the preview or launched speech")
+    saved = host.snapshot("after-tooltip")["items"]
+    require(len(saved) == 1 and saved[0]["id"] == item["id"] and saved[0]["text"] == original,
+            "Hover changed the staged text")
+    return {"locale": locale, "lines": lines, "tooltipRect": hint.rect, "tileRect": tile.rect,
+            "originalTextUnchanged": True, "speechExecutions": 0}
+
+
 def journey(config, recorder, host, seat, report):
     control = None
     with ExitStack() as stack:
@@ -632,6 +659,9 @@ def journey(config, recorder, host, seat, report):
         stack.callback(ui.close)
         stack.push(ui.failure_snapshot)
         report["originalInstalledProcess"] = app.original
+        if config["tooltipLocale"]:
+            report["tooltip"] = tooltip_journey(ui, host, config["tooltipLocale"])
+            return
         english = ui.stage(host, ENGLISH, "english-saved")
         han = ui.stage(host, HAN, "han-saved")
         ui.preview(english, ENGLISH, "01-english-preview")
@@ -754,6 +784,8 @@ def session(config_path):
     report = {"status": "failed", "namespaces": namespaces, "physicalAudioDevices": False,
               "cases": ["installed-preview-start-keyboard-cancel", "Han-Flite-refusal",
                         "missing-after-preview", "missing-at-startup"], "oldEightStopCasesRun": False}
+    if config["tooltipLocale"]:
+        report["cases"] = ["installed-read-aloud-tooltip"]
     host = None
     try:
         recorder.run([config["programs"]["xprop"], "-root", "-f", "AT_SPI_BUS", "8s", "-set",
@@ -811,6 +843,9 @@ def inside(config_path):
         "SDL_DISKAUDIOFILE": str(seat / "unexpected.pcm"),
         "DBUS_SYSTEM_BUS_ADDRESS": "unix:path=/run/no-f044-system-bus",
         "OTEL_SDK_DISABLED": "true", "DSH_TELEMETRY_DISABLED": "1"})
+    if config["tooltipLocale"]:
+        locale = config["tooltipLocale"]
+        env.update(LANG=locale + ".UTF-8", LC_ALL=locale + ".UTF-8", LANGUAGE=locale)
     if config["qml_import"]:
         env["QML_IMPORT_PATH"] = os.pathsep.join(config["qml_import"])
     if config["library_path"]:
@@ -862,6 +897,8 @@ def outer(argv):
     parser.add_argument("--library-path", action="append", default=[], help="Trusted SDK library root; repeatable")
     parser.add_argument("--dependency-root", action="append", default=[], help="Additional explicit read-only dependency tree")
     parser.add_argument("--timeout", type=int, default=180, help="Maximum private-seat lifetime in seconds (default: 180)")
+    parser.add_argument("--tooltip-locale", choices=("en_US", "zh_CN"),
+                        help="Only hover the read-aloud tile and check its three visible lines; do not start speech")
     args = parser.parse_args(argv)
     require(args.timeout > 0, "Timeout must be positive")
     prefix = Path(args.prefix).resolve(strict=True)
@@ -933,6 +970,7 @@ def outer(argv):
               "desktop": str(desktop), "binary": str(binary), "node": str(node), "fixture": str(fixture_target),
               "clipboard": str(clipboard),
               "programs": programs, "script": str(Path(__file__).resolve()), "config": str(config_path),
+              "tooltipLocale": args.tooltip_locale,
               "qml_import": list(map(str, imports)), "library_path": list(map(str, libraries)),
               "outer_namespaces": {name: os.readlink(f"/proc/self/ns/{name}") for name in NAMESPACES}}
     save(config_path, config)

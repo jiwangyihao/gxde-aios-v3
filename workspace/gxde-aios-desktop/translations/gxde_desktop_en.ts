@@ -2365,6 +2365,13 @@ Select the destination conversation before restoring the text and images. You st
         </message>
     </context>
     <context>
+        <name>DeskActionTile</name>
+        <message>
+            <source>可点击或拖入原始内容</source>
+            <translation>Click or drag the original content here.</translation>
+        </message>
+    </context>
+    <context>
         <name>DeskItemTile</name>
         <message>
             <source>%1 · %2</source>

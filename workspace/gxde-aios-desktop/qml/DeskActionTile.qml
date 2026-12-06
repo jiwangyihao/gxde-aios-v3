@@ -98,7 +98,7 @@ GX.Button {
         y: -implicitHeight - Metrics.spaceS
         font.pixelSize: Metrics.smallSize
         visible: actionTile.hovered || actionTile.visualFocus
-        text: actionTile.title + (actionTile.detail ? "\n" + actionTile.detail : "") + "\n可点击或拖入原始内容"
+        text: actionTile.title + (actionTile.detail ? "\n" + actionTile.detail : "") + "\n" + qsTr("可点击或拖入原始内容")
         delay: 500
     }
     AttachmentDrop {
