@@ -19,6 +19,17 @@ cmake -S workspace/mascot-packs -B build/mascot-sparky
 | macOS | 正在装配的 `.app` 本身，不是它的父目录 | `.app/Contents/Resources/gxde-aios/mascots` |
 | Linux | 安装前缀（Debian 为 `/usr`） | `<prefix>/share/gxde-aios/mascots` |
 
+Windows、macOS 可生成独立选装 ZIP，无需编译桌面。比如在仓根运行：
+
+```sh
+cmake -S workspace/mascot-packs -B build/sparky-win -DCMAKE_SYSTEM_NAME=Windows
+cpack --config build/sparky-win/CPackConfig.cmake -B build/sparky-win/out
+cmake -S workspace/mascot-packs -B build/sparky-mac -DCMAKE_SYSTEM_NAME=Darwin
+cpack --config build/sparky-mac/CPackConfig.cmake -B build/sparky-mac/out
+```
+
+将 Windows ZIP 解到正在装配的 EXE 目录，macOS ZIP 解到正在装配的 `.app` 内。归档首层分别是 `share/` 和 `Contents/`，不要剥掉首层，也不用把七个文件逐件搬位。两个 ZIP 的作品和许可字节相同，目录不可互换；它们不含桌面可执行文件，不是默认随桌面发布的整包。
+
 整桌面 CMake 工程中的 `MascotSparky` 组件与 `Desktop` 使用同一个 `--prefix`：Windows 原始安装的 EXE 和它的 `share` 均在 `bin/` 下；macOS 会装到该前缀里的 `gxde-aios-desktop.app`。本地选装可读，不表示发行件已收录该包。若要随 Windows 发行，须由打包方把资源纳入来源清单；macOS 须在签名前装配。不要向已签名 `.app` 或已核定摘要的发行件原地添文件。随发行目录搬移或给 `.app` 改名，不需要改默认设置。
 
 - 发现目录的下一层才是 `spark.sparky/mascot.json`；用户显式选择目录时选 `mascots`，而不是角色目录。
