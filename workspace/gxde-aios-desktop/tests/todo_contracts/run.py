@@ -18,7 +18,7 @@ import traceback
 
 HERE = Path(__file__).resolve().parent
 PROFILE, OUTPUT = Path('/mnt/profile'), Path('/mnt/evidence')
-CASES = {'f050': 2, 'f125': 2, 'f050_done_conflict': 1, 'f136': 1}  # Required Host generations.
+CASES = {'f050': 2, 'f125': 2, 'f050_done_conflict': 1, 'f136': 1, 'edit_frame': 1}  # Required Host generations.
 NODE = '/mnt/runtime/node_modules/node/bin/node'
 APP = Path('/mnt/install/usr/bin/gxde-aios-desktop')
 
