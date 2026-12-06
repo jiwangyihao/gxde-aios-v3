@@ -1,6 +1,7 @@
 // One trace per official discovery call; observe its own Undici request objects, never response content.
 import { channel } from 'node:diagnostics_channel';
 import { check } from './managed-host-lifecycle.mjs';
+import { isReverseOwnerClass } from './local-decoder-owner.mjs';
 
 const discoveryReasons = new Set(['NO_DISCOVERY', 'INVALID_DISCOVERY', 'DISCOVERY_UNSUPPORTED', 'DISCOVERY_FAILED', 'ABORTED', 'INVALID_CREDENTIAL']);
 const refusalReasons = new Set(['decoder-origin-refused', 'decoder-connect-failed', 'decoder-route-refused',
@@ -31,6 +32,7 @@ export class ModelDiscoveryTrace {
   #admissions = 0;
   #refused = 0;
   #reason = null;
+  #reverseOwnerClass;
   #modelCount = null;
   #matched = null;
   #deadline = false;
@@ -42,6 +44,7 @@ export class ModelDiscoveryTrace {
 
   async run(host, origin, expectedModel, counters, apiKey) {
     const signal = AbortSignal.timeout(6000);
+    let peerMismatchFailure = false;
     const handlers = [
       ['undici:request:create', ({request}) => {
         if (!this.#ownsRequestContext() || request.method !== 'GET' || String(request.origin) !== origin || request.path !== '/v1/models') return;
@@ -70,12 +73,15 @@ export class ModelDiscoveryTrace {
       this.#deadline = signal.aborted;
       this.#invalidJson = error?.code === 'DISCOVERY_FAILED' && error.cause instanceof SyntaxError;
       this.#reason = failureReason(error);
+      peerMismatchFailure = this.#reason === 'decoder-peer-not-original';
       throw error;
     } finally {
       this.#admissions = counters.admitted;
       this.#refused = counters.refused;
       // Only this invocation's connector counters can supplement its native failure reason.
       if (this.#refused > 0 && refusalReasons.has(counters.lastRefusal)) this.#reason = counters.lastRefusal;
+      if (peerMismatchFailure && this.#reason === 'decoder-peer-not-original' && this.#refused > 0
+        && isReverseOwnerClass(counters.reverseOwnerClass)) this.#reverseOwnerClass = counters.reverseOwnerClass;
       for (const [name, fn] of handlers) channel(name).unsubscribe(fn);
     }
   }
@@ -93,6 +99,7 @@ export class ModelDiscoveryTrace {
     else stage = 'no-http-response-observed';
     return { stage, admitted: this.#admissions, requests: this.#created, sent: this.#sent,
       refused: this.#refused, reason: this.#reason,
+      ...(this.#reverseOwnerClass === undefined ? undefined : { reverseOwnerClass: this.#reverseOwnerClass }),
       httpStatus: status, responses: this.#responses, completed: this.#completed, transportErrors: this.#transportErrors,
       deadlineReached: this.#deadline, modelCount: this.#modelCount, expectedModelMatched: this.#matched };
   }
