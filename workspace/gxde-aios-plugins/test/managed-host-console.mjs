@@ -11,7 +11,7 @@ import { check, samePath, isWithin, inspectRuntime, assertBundledNode, privateEn
 
 const output = process.stdout.write.bind(process.stdout);
 const [runtimeArg, rootArg, ...extra] = process.argv.slice(2);
-let host, lock, root, decoderGuard, locked = false, muted = false, input;
+let host, lock, root, decoderGuard, discoveryHandle, locked = false, muted = false, input;
 let phase = 'console-arguments', lastCompleted = null, bootstrapOwned = false;
 // Called only after the previous step returned. Skipped optional steps are never reported.
 function begin(step) { lastCompleted = phase; phase = step; }
@@ -102,7 +102,8 @@ try {
   if (decoderGuard) {
     begin('model-discovery');
     if (authenticatedDiscovery) check(discoveryKey?.trim(), 'decoder-discovery-identity-required');
-    await decoderGuard.discover(host, discoveryKey);
+    discoveryHandle = decoderGuard.createDiscovery();
+    await discoveryHandle.run(host, discoveryKey);
     discoveryKey = undefined;
   }
   begin('bootstrap-build');
@@ -119,7 +120,7 @@ try {
   } finally { await handle.close(); }
   begin('ready-publication');
   output(JSON.stringify({ ready: true, phase, lastCompleted, pid: process.pid, origin: origin.origin, bootstrapFile: bootstrap, dataRoot: root,
-    ...(decoderGuard ? { decoderOwnershipChecked: true, discovery: decoderGuard.discovery } : {}),
+    ...(decoderGuard ? { decoderOwnershipChecked: true, discovery: discoveryHandle.snapshot() } : {}),
     node: { version: process.versions.node, abi: process.versions.modules, platform: process.platform, arch: process.arch },
     stop: 'Type stop or close stdin; never taskkill for normal shutdown' }) + '\n');
   begin('owner-wait');
@@ -130,7 +131,7 @@ try {
   output(JSON.stringify({ stopped: true, normalShutdown: true, dataRoot: root }) + '\n');
 } catch (error) {
   process.exitCode = 1;
-  const discovery = decoderGuard?.discovery;
+  const discovery = discoveryHandle?.snapshot();
   const ioCategory = privateRootDiagnostic(undefined, error).errorCategory;
   output(JSON.stringify({ ready: false, error: safeFailure(error), phase, lastCompleted, ...(discovery ? { discovery } : {}),
     ...(ioCategory !== 'unknown' ? { ioCategory } : {}) }) + '\n');

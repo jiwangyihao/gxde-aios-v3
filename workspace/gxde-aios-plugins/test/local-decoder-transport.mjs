@@ -1,4 +1,5 @@
 // Opt-in managed QA process only. Install BEFORE importing the official Host or loading its model adapter.
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createRequire } from 'node:module';
 import { realpath } from 'node:fs/promises';
 import { isAbsolute, join, relative, sep } from 'node:path';
@@ -8,10 +9,11 @@ import { openDecoderOwner, readDecoderDescriptor, socketPorts } from './local-de
 import { ModelDiscoveryTrace } from './local-model-discovery-trace.mjs';
 
 // No preflight socket: the only successful result is delivery of this very socket to Undici.
-function ownerConnector(dial, owner, port, counters, isClosed) {
+function ownerConnector(dial, owner, port, counters, isClosed, scopedCounters) {
   const refuse = code => {
     counters.refused++;
     counters.lastRefusal = code;
+    if (scopedCounters) { scopedCounters.refused++; scopedCounters.lastRefusal = code; }
     return new ProbeFailure(code);
   };
   return (options, deliver) => {
@@ -40,7 +42,11 @@ function ownerConnector(dial, owner, port, counters, isClosed) {
         } while (true);
         throw new ProbeFailure('decoder-peer-unproved');
       };
-      verify().then(() => { counters.admitted++; deliver(null, socket); }, cause => {
+      verify().then(() => {
+        counters.admitted++;
+        if (scopedCounters) scopedCounters.admitted++;
+        deliver(null, socket);
+      }, cause => {
         socket.destroy();
         const code = cause instanceof ProbeFailure ? safeFailure(cause) : 'decoder-owner-check-unavailable';
         deliver(refuse(code), null);
@@ -59,14 +65,15 @@ export async function installDecoderGuard(runtime, descriptorPath, descriptorDig
   const owner = await openDecoderOwner(runtime, expected);
   const stats = { metadata: { admitted: 0, refused: 0 }, chat: { admitted: 0, refused: 0 }, routeRefused: 0 };
   const clients = {};
+  const scopedClients = new Set();
+  const discoveryScope = new AsyncLocalStorage();
   let closed = false;
-  let discovery;
+  let createClient;
   try {
     const dial = buildConnector({ allowH2: false, timeout: 3000 });
-    for (const kind of ['metadata', 'chat']) {
-      clients[kind] = new Client(origin, { allowH2: false, pipelining: 0,
-        connect: ownerConnector(dial, owner, expected.port, stats[kind], () => closed) });
-    }
+    createClient = (kind, scopedCounters) => new Client(origin, { allowH2: false, pipelining: 0,
+      connect: ownerConnector(dial, owner, expected.port, stats[kind], () => closed, scopedCounters) });
+    for (const kind of ['metadata', 'chat']) clients[kind] = createClient(kind);
     // Node fetch (including the OpenAI SDK default fetch) uses this public dispatcher interface.
     // No fallback dispatcher, proxy, CONNECT, redirect target, foreign origin or arbitrary path.
     setGlobalDispatcher({ dispatch(opts, handler) {
@@ -75,20 +82,47 @@ export async function installDecoderGuard(runtime, descriptorPath, descriptorDig
       if (closed || !selected || new URL(opts.origin).href !== origin + '/' || opts.upgrade) {
         stats.routeRefused++; throw new ProbeFailure('decoder-route-refused');
       }
-      return clients[selected].dispatch(opts, handler);
+      // Select before connection/queue work; the connector retains its own counters across async owner checks.
+      const scopedClient = selected === 'metadata' ? discoveryScope.getStore() : undefined;
+      return (scopedClient ?? clients[selected]).dispatch(opts, handler);
     } });
   } catch (error) { await owner.close(); throw error; }
   return { stats,
-    get discovery() { return discovery?.snapshot(); },
-    async discover(host, apiKey) {
-      discovery = new ModelDiscoveryTrace();
-      await discovery.run(host, origin, expected.model, stats.metadata, apiKey);
+    createDiscovery() {
+      let client;
+      const trace = new ModelDiscoveryTrace(() => client !== undefined && discoveryScope.getStore() === client);
+      const counters = { admitted: 0, refused: 0 };
+      let started = false;
+      return {
+        async run(host, apiKey) {
+          check(!started, 'decoder-discovery-already-started');
+          started = true;
+          client = createClient('metadata', counters);
+          scopedClients.add(client);
+          try {
+            await discoveryScope.run(client, () => trace.run(host, origin, expected.model, counters, apiKey));
+          } finally {
+            try { await client.destroy(); }
+            finally {
+              scopedClients.delete(client);
+              if (closed && !scopedClients.size) discoveryScope.disable();
+            }
+          }
+        },
+        snapshot() { return trace.snapshot(); },
+      };
     },
     async close() {
       if (closed) return;
       closed = true; // Leave the dedicated process fail-closed; never restore an unguarded dispatcher.
-      try { await Promise.all(Object.values(clients).map(client => client.destroy())); }
-      finally { await owner.close(); }
+      try {
+        const destroying = Object.values(clients).map(client => client.destroy());
+        for (const client of scopedClients) destroying.push(client.destroy());
+        await Promise.all(destroying);
+      } finally {
+        if (!scopedClients.size) discoveryScope.disable();
+        await owner.close();
+      }
     },
   };
 }

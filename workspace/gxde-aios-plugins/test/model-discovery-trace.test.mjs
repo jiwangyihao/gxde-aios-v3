@@ -12,7 +12,7 @@ const host = discoverModels => ({ ctx: { get: () => ({ discoverModels }) } });
 const nativeError = (code, cause) => Object.assign(new Error(secret, { cause }), { code });
 
 async function rejected(error, metadata = { admitted: 0, refused: 0 }, observe = () => {}) {
-  const trace = new ModelDiscoveryTrace();
+  const trace = new ModelDiscoveryTrace(() => false);
   await assert.rejects(trace.run(host(async () => { observe(); throw error; }), origin, model, metadata),
     caught => caught === error);
   return trace.snapshot();
@@ -43,24 +43,25 @@ test('a guard refusal inside the native fetch wrappers takes precedence without 
 });
 
 test('an unrecognized counter reason cannot escape even when the current call was refused', async () => {
-  const metadata = { admitted: 0, refused: 2, lastRefusal: 'decoder-peer-unproved' };
+  const metadata = { admitted: 0, refused: 0 };
   const snapshot = await rejected(nativeError('DISCOVERY_FAILED', new ProbeFailure(secret)), metadata, () => {
     metadata.refused++; metadata.lastRefusal = secret;
   });
   assert.deepEqual(snapshot, { ...empty, refused: 1, reason: 'DISCOVERY_FAILED' });
 });
 
-test('refused deltas and reasons belong only to their attempt, not earlier failures', async () => {
-  const metadata = { admitted: 0, refused: 0 };
+test('invocation-owned counters retain each failure and a later successful result', async () => {
   for (let attempt = 0; attempt < 2; attempt++) {
+    const metadata = { admitted: 0, refused: 0 };
     const snapshot = await rejected(nativeError('DISCOVERY_FAILED'), metadata, () => {
       metadata.refused++; metadata.lastRefusal = 'decoder-connect-failed';
     });
     assert.deepEqual(snapshot, { ...empty, refused: 1, reason: 'decoder-connect-failed' });
   }
-  assert.deepEqual(await rejected(nativeError('NO_DISCOVERY'), metadata), { ...empty, reason: 'NO_DISCOVERY' });
-  assert.deepEqual(await rejected(new ProbeFailure(secret), metadata), empty);
-  const success = new ModelDiscoveryTrace();
+  assert.deepEqual(await rejected(nativeError('NO_DISCOVERY')), { ...empty, reason: 'NO_DISCOVERY' });
+  assert.deepEqual(await rejected(new ProbeFailure(secret)), empty);
+  const success = new ModelDiscoveryTrace(() => false);
+  const metadata = { admitted: 0, refused: 0 };
   await success.run(host(async () => { metadata.admitted++; return [{ id: model }]; }), origin, model, metadata);
   const snapshot = success.snapshot();
   assert.equal(snapshot.admitted, 1); assert.equal(snapshot.refused, 0); assert.equal(snapshot.reason, null);

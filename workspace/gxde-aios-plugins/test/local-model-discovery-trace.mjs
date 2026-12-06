@@ -1,5 +1,4 @@
 // One trace per official discovery call; observe its own Undici request objects, never response content.
-import { AsyncLocalStorage } from 'node:async_hooks';
 import { channel } from 'node:diagnostics_channel';
 import { check } from './managed-host-lifecycle.mjs';
 
@@ -21,7 +20,7 @@ function failureReason(error) {
 }
 
 export class ModelDiscoveryTrace {
-  #scope = new AsyncLocalStorage();
+  #ownsRequestContext;
   #requests = new WeakSet();
   #status = null;
   #responses = 0;
@@ -37,12 +36,15 @@ export class ModelDiscoveryTrace {
   #deadline = false;
   #invalidJson = false;
 
-  async run(host, origin, expectedModel, metadata, apiKey) {
-    const before = metadata.admitted, refusedBefore = metadata.refused;
+  constructor(ownsRequestContext) {
+    this.#ownsRequestContext = ownsRequestContext;
+  }
+
+  async run(host, origin, expectedModel, counters, apiKey) {
     const signal = AbortSignal.timeout(6000);
     const handlers = [
       ['undici:request:create', ({request}) => {
-        if (this.#scope.getStore() !== this || request.method !== 'GET' || String(request.origin) !== origin || request.path !== '/v1/models') return;
+        if (!this.#ownsRequestContext() || request.method !== 'GET' || String(request.origin) !== origin || request.path !== '/v1/models') return;
         this.#requests.add(request); this.#created++;
       }],
       ['undici:client:sendHeaders', ({request}) => { if (this.#requests.has(request)) this.#sent++; }],
@@ -57,12 +59,12 @@ export class ModelDiscoveryTrace {
     for (const [name, fn] of handlers) channel(name).subscribe(fn);
     try {
       // The adapter owns parsing and normalization. Do not make a second GET or parse its bytes again.
-      const models = await this.#scope.run(this, () => host.ctx.get('llm').discoverModels('llm-pi-ai', {
+      const models = await host.ctx.get('llm').discoverModels('llm-pi-ai', {
         baseURL: origin + '/v1', api: 'openai-completions', apiKey,
-      }, signal));
+      }, signal);
       this.#modelCount = models.length;
       this.#matched = models.some(model => model.id === expectedModel);
-      check(metadata.admitted === before + 1, 'metadata-admission-count-mismatch');
+      check(counters.admitted === 1, 'metadata-admission-count-mismatch');
       check(this.#matched, 'verified-model-not-advertised');
     } catch (error) {
       this.#deadline = signal.aborted;
@@ -70,12 +72,11 @@ export class ModelDiscoveryTrace {
       this.#reason = failureReason(error);
       throw error;
     } finally {
-      this.#admissions = metadata.admitted - before;
-      this.#refused = metadata.refused - refusedBefore;
-      // lastRefusal is cumulative; only a refusal in this call can override the native error.
-      if (this.#refused > 0 && refusalReasons.has(metadata.lastRefusal)) this.#reason = metadata.lastRefusal;
+      this.#admissions = counters.admitted;
+      this.#refused = counters.refused;
+      // Only this invocation's connector counters can supplement its native failure reason.
+      if (this.#refused > 0 && refusalReasons.has(counters.lastRefusal)) this.#reason = counters.lastRefusal;
       for (const [name, fn] of handlers) channel(name).unsubscribe(fn);
-      this.#scope.disable();
     }
   }
 
