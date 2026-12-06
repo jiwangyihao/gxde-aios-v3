@@ -4111,8 +4111,8 @@ Fingerprint: %3</translation>
             <translation>Could not prepare private text for local speech.</translation>
         </message>
         <message>
-            <source>无法启动本地语音引擎。</source>
-            <translation>The local speech engine could not be started.</translation>
+            <source>无法启动所选本地语音引擎。请检查它是否仍已安装且可执行。</source>
+            <translation>Cannot start the selected local speech engine. Check that it is still installed and executable.</translation>
         </message>
         <message>
             <source>朗读失败。请检查本地语音引擎和音频输出。</source>

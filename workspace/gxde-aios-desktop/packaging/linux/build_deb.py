@@ -120,11 +120,13 @@ def write_control(stage, version, maintainer, dependencies):
                if path.is_file() and not path.is_symlink() and not path.is_relative_to(control))
     fields = [('Package', APP), ('Version', version), ('Section', 'utils'), ('Priority', 'optional'),
               ('Architecture', architecture), ('Maintainer', maintainer), ('Depends', depends),
+              ('Recommends', 'espeak-ng'), ('Suggests', 'ffmpeg'),
               ('Installed-Size', str((size + 1023) // 1024)),
               ('Homepage', 'https://github.com/jiwangyihao/gxde-aios-v3'),
               ('X-GXDE-Target-System', target_name), ('X-GXDE-Minimum-Qt', MIN_QT),
               ('Description', 'GXDE AIOS native desktop with Chat, Portal and Todo entries\n'
                ' Local build using system Qt libraries and QML modules.\n'
+               ' Optional local speech uses eSpeak NG, or FFplay with the Flite filter.\n'
                ' Not an official distribution package or a bundled DSH installer.')]
     (control / 'control').write_text(''.join(key + ': ' + value + '\n' for key, value in fields), encoding='utf-8')
     sums = []

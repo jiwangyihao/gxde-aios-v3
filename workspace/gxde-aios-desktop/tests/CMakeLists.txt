@@ -74,6 +74,17 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         --library-path "$<TARGET_FILE_DIR:GxdeBernese::Qt6>")
     set_tests_properties(local_speech PROPERTIES LABELS "integration;private-x11;private-audio"
         SKIP_RETURN_CODE 77 TIMEOUT 150)
+    set(GXDE_SPEECH_INSTALLED_PREFIX "" CACHE PATH "Installed Desktop prefix for the standalone Portal speech check")
+    if(GXDE_SPEECH_INSTALLED_PREFIX)
+        add_test(NAME local_speech_installed_portal COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/local_speech/installed-portal.py"
+            --prefix "${GXDE_SPEECH_INSTALLED_PREFIX}" --runtime "${GXDE_SPEECH_TEST_RUNTIME}"
+            --evidence-dir "${CMAKE_CURRENT_BINARY_DIR}/local-speech-installed-results"
+            --clipboard "$<TARGET_FILE:portal_drag_source>"
+            --qml-import "${GXDE_GXTK7_QML_ROOT}" --library-path "$<TARGET_FILE_DIR:GxdeBernese::Qt6>")
+        set_tests_properties(local_speech_installed_portal PROPERTIES
+            LABELS "integration;private-x11;private-audio;installed" SKIP_RETURN_CODE 77 TIMEOUT 240)
+    endif()
     add_test(NAME balance_observation_safety COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/balance_x11.py" --self-test)
     set_tests_properties(balance_observation_safety PROPERTIES TIMEOUT 20)
