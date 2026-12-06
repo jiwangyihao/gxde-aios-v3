@@ -75,9 +75,9 @@ export async function installDecoderGuard(runtime, descriptorPath, descriptorDig
   } catch (error) { await owner.close(); throw error; }
   return { stats,
     get discovery() { return discovery?.snapshot(); },
-    async discover(host) {
+    async discover(host, apiKey) {
       discovery = new ModelDiscoveryTrace();
-      await discovery.run(host, origin, expected.model, stats.metadata);
+      await discovery.run(host, origin, expected.model, stats.metadata, apiKey);
     },
     async close() {
       if (closed) return;

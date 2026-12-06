@@ -18,7 +18,7 @@ export class ModelDiscoveryTrace {
   #deadline = false;
   #invalidJson = false;
 
-  async run(host, origin, expectedModel, metadata) {
+  async run(host, origin, expectedModel, metadata, apiKey) {
     const before = metadata.admitted;
     const signal = AbortSignal.timeout(6000);
     const handlers = [
@@ -39,7 +39,7 @@ export class ModelDiscoveryTrace {
     try {
       // The adapter owns parsing and normalization. Do not make a second GET or parse its bytes again.
       const models = await this.#scope.run(this, () => host.ctx.get('llm').discoverModels('llm-pi-ai', {
-        baseURL: origin + '/v1', api: 'openai-completions',
+        baseURL: origin + '/v1', api: 'openai-completions', apiKey,
       }, signal));
       this.#modelCount = models.length;
       this.#matched = models.some(model => model.id === expectedModel);
