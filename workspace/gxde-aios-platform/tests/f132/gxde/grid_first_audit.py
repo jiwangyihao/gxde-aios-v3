@@ -141,11 +141,10 @@ def motion_receipt(root, outputs, first, second, files=None):
 class GridTrace(a.WireTrace):
     def __init__(self, *args):
         super().__init__(*args)
-        self.roundtrips = []; self.pending = {}; self.line_ends = {0}
+        self.roundtrips = []; self.pending = {}
 
     def consume(self, line, offset, raw):
         super().consume(line, offset, raw)
-        self.line_ends.add(offset + len(raw))
         if self.role not in ('pointer', 'target'): return
         match = a.WIRE.fullmatch(raw.decode('utf-8').rstrip('\r\n'))
         if not match: return
@@ -163,28 +162,6 @@ class GridTrace(a.WireTrace):
                 self.roundtrips.append({'request': request, 'doneLine': line, 'byteEnd': offset + len(raw), 'raw': raw.decode().strip()})
         except ValueError as error:
             self.error(str(error), {'role': self.role, 'line': line, 'byteOffset': offset, 'raw': raw.decode().strip()})
-
-
-def raw_receipts(files, scenario, report):
-    stages = a.mapping(scenario.get('stages')); participants = a.mapping(scenario.get('participants'))
-    for role in a.ROLES:
-        actual = []
-        try:
-            for _, _, raw in files.lines(role + '.stdout'):
-                row = json.loads(raw, object_pairs_hook=a.json_object, parse_constant=a.bad_constant)
-                insist(isinstance(row, dict), 'non-object client receipt')
-                actual.append(row)
-            report.require(a.mapping(participants.get(role)).get('ready') in actual, role + ': missing original ready stdout')
-            for name, stage in stages.items():
-                report.require(a.mapping(stage).get(role) in actual, name + ': no matching original ' + role + ' stdout receipt')
-            with files.opened(role + '.rc', 32) as (stream, capture):
-                raw = stream.read(33); capture['inspectedBytes'] = len(raw)
-                report.require(raw == b'0\n' and a.mapping(scenario.get('exits')).get(role) == 0, role + ': original nonzero exit')
-        except (OSError, ValueError, UnicodeError) as error:
-            report.require(False, role + ': incomplete raw receipts: ' + str(error))
-    with files.opened('scenario.rc', 32) as (stream, capture):
-        raw = stream.read(33); capture['inspectedBytes'] = len(raw)
-        report.require(raw == b'0\n', 'Original scenario exit was not zero', raw.decode('ascii', 'replace'))
 
 
 def states_and_geometry(scenario, ready, report):
@@ -466,32 +443,6 @@ def capture_checks(files, scenario, report):
     report.result['actualCursorCaptures'] = captures
 
 
-def consumer_wire(files, scenario, report):
-    mark = a.mapping(a.mapping(a.mapping(scenario.get('stages')).get('beforePress')).get('wireMarks')).get('consumer', 0)
-    surfaces = {}; xdg = {}; titles = {}; setup = []; found = False
-    for line, offset, raw in files.lines('consumer.wire'):
-        found |= offset + len(raw) == mark
-        text = raw.decode().rstrip('\r\n'); match = a.WIRE.fullmatch(text)
-        if not match:
-            report.require(not a.WIRE_HINT.search(text), 'Malformed consumer native wire'); continue
-        pair = (match['interface'], match['method'])
-        report.require(pair != ('wl_display', 'error'), 'Consumer native protocol error')
-        if match['arrow'] != '->': continue
-        args = a.arguments(match['args']); ident = int(match['id'])
-        if pair == ('xdg_wm_base', 'get_xdg_surface'): surfaces[a.new_id(args[0], 'xdg_surface')] = a.reference(args[1], 'wl_surface')
-        elif pair == ('xdg_surface', 'get_toplevel'): xdg[a.new_id(args[0], 'xdg_toplevel')] = surfaces.get(ident)
-        elif pair == ('xdg_toplevel', 'set_title'): titles[xdg.get(ident)] = a.wire_string(args[0])
-        if pair == ('xdg_activation_v1', 'activate') and offset + len(raw) <= mark:
-            title = titles.get(a.reference(args[1], 'wl_surface'))
-            report.require(title in CHOICES, 'Setup activation was not for an owned chooser'); setup.append({'line':line,'title':title}); continue
-        if pair == ('xdg_activation_v1', 'get_activation_token'):
-            report.require(offset + len(raw) <= mark, 'Consumer requested activation during the gesture')
-        report.require(pair not in a.FOCUS_REQUESTS and pair not in {('wl_data_offer', 'receive'), ('wl_data_offer', 'finish'),
-                       ('wl_data_device', 'start_drag'), ('wl_data_device', 'set_selection')}, 'Consumer activated a window or accessed/substituted drag data')
-    report.require(found and mark > 0, 'Unknown native consumer pre-press boundary')
-    report.result['preGestureChooserActivation'] = setup
-
-
 def bus_checks(files, scenario, ready, session, report):
     messages = a.bus_messages(files, report); owner = ready.get('owner'); caller = scenario.get('caller'); controller = scenario.get('controllerCaller')
     replies = {}; seen = set()
@@ -643,13 +594,14 @@ def audit(root='/evidence'):
         report.require(policy.get('nativePermissionPolicyModified') is False and policy.get('reloaded') is False and
                        policy.get('activationDirectories') == [] and policy.get('authentication') == ['EXTERNAL'], 'Permission or activation boundary changed')
         states_and_geometry(scenario, ready, report)
-        raw_receipts(files, scenario, report)
+        a.native_grid_observer(scenario, report)
+        a.raw_receipts(files, scenario, report)
         traces = {}
         for role in ('source', 'target', 'pointer'):
             trace = GridTrace(role, a.mapping(scenario.get('releaseMarks')).get(role), a.mapping(scenario.get('pressMarks')).get(role), report)
             trace.read(files); traces[role] = trace
         wire_checks(traces, scenario, report)
-        consumer_wire(files, scenario, report)
+        a.consumer_wire(files, scenario, report)
         capture_checks(files, scenario, report)
         bus_checks(files, scenario, ready, session, report)
     except (OSError, ValueError, TypeError, KeyError, IndexError, UnicodeError) as error:

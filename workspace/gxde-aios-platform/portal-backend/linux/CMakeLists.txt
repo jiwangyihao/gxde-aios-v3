@@ -9,6 +9,7 @@ target_include_directories(gxde_portal PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 # Concrete optional consumers of the frozen v1 interface, not another copy of portal.h.
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../include/gxde_portal/window_grid_session.h"
               "${CMAKE_CURRENT_SOURCE_DIR}/../include/gxde_portal/drag_popup.h"
+              "${CMAKE_CURRENT_SOURCE_DIR}/../include/gxde_portal/native_window_grid.h"
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/gxde_portal")
 
 pkg_check_modules(GXDE_PORTAL_WAYLAND QUIET IMPORTED_TARGET GLOBAL wayland-client)

@@ -18,6 +18,7 @@ from pathlib import Path
 import re
 import stat
 import sys
+import tempfile
 
 
 SERVICE = 'org.gxde.Portal'
@@ -26,7 +27,18 @@ BUS = 'org.freedesktop.DBus'
 BUS_OBJECT = '/org/freedesktop/DBus'
 MIME = 'text/plain'
 ROLES = ('source', 'target', 'pointer', 'consumer')
-STAGES = ('beforePress', 'sourceHeld', 'gridSelected', 'released')
+CROSS_STAGES = ('beforePress', 'sourceHeld', 'atDestination', 'granted', 'gridSelected')
+CROSS_BOUNDARY = 'org.gxde.F132.CrossOutput'
+
+
+def cancellation_case(scenario):
+    return scenario.get('mode') == 'cancel-mixed'
+
+
+def cross_stages(scenario):
+    return CROSS_STAGES + (('beforeCancel', 'cancelled', 'beforeRelease') if cancellation_case(scenario) else ()) + ('released',)
+
+
 PEERS = {'source': ('F132 cross source', 'org.gxde.F132.CrossSource', 'WL-1', 'wayland'),
          'target': ('F132 cross receiver', 'org.gxde.F132.CrossReceiver', 'WL-2', 'libwayland')}
 MAX_JSON = 2 * 1024 * 1024
@@ -306,8 +318,11 @@ def anchor(event):
 
 
 class WireTrace:
-    def __init__(self, role, mark, press_mark, report):
+    def __init__(self, role, mark, press_mark, report, selection_mark=None):
         self.role, self.mark, self.press_mark, self.report = role, mark, press_mark, report
+        self.selection_mark = mark if selection_mark is None else selection_mark
+        self.selection_seen = self.selection_mark == 0
+        self.line_ends = {0}
         self.objects, self.roots, self.active = {}, {}, {}
         self.events, self.forbidden = [], []
         self.held = None
@@ -377,13 +392,16 @@ class WireTrace:
 
     def consume(self, line, offset, raw):
         end = offset + len(raw)
+        self.line_ends.add(end)
+        if offset == self.selection_mark or end == self.selection_mark:
+            self.selection_seen = True
         if offset == self.mark or end == self.mark:
             self.mark_seen = True
         if offset == self.press_mark or end == self.press_mark:
             self.press_seen = True
         if integer(self.press_mark) and offset >= self.press_mark:
             self.snapshot_press()
-        if integer(self.mark) and offset >= self.mark:
+        if integer(self.selection_mark) and offset >= self.selection_mark:
             self.snapshot()
         text = raw.decode('utf-8', 'strict').rstrip('\r\n')
         section = ('setup' if integer(self.press_mark) and end <= self.press_mark else
@@ -621,6 +639,9 @@ class WireTrace:
         self.report.require(integer(self.press_mark, 1) and integer(self.mark, 1) and
                             self.press_mark < self.mark and self.press_seen and self.mark_seen,
                             self.role + ': press/release marks are not ordered complete-line byte boundaries')
+        self.report.require(integer(self.selection_mark, 1) and self.selection_seen and
+                            integer(self.press_mark) and integer(self.mark) and self.press_mark < self.selection_mark <= self.mark,
+                            self.role + ': selection is not an ordered complete-line prefix before release')
         required = (('zwlr_virtual_pointer_manager_v1', 'zwlr_virtual_pointer_v1') if self.role == 'pointer' else
                     ('wl_data_device_manager', 'wl_compositor', 'wl_output', 'xdg_wm_base') +
                     (('wl_pointer',) if self.role == 'source' else ()))
@@ -628,6 +649,7 @@ class WireTrace:
                             self.role + ': missing original protocol constructors; trace may be partial')
         self.report.result[self.role + 'Wire'] = {
             'pressMark': self.press_mark, 'releaseMark': self.mark, 'messages': self.messages, 'roots': self.roots,
+            'selectionMark': self.selection_mark,
             'events': self.events, 'heldOffers': self.held, 'pressSurfaces': self.press_surfaces,
             'explicitWindowRequests': self.forbidden,
             'undispatchedEvents': self.undispatched,
@@ -642,6 +664,7 @@ def only(rows):
 def wire_facts(traces, scenario, report):
     source, target, pointer = (traces[name] for name in ('source', 'target', 'pointer'))
     sq, tq, pq = source.selected, target.selected, pointer.selected
+    cancelling = cancellation_case(scenario)
     starts = sq('wl_data_device', 'start_drag')
     start = only(starts)
     buttons = sq('wl_pointer', 'button')
@@ -670,14 +693,27 @@ def wire_facts(traces, scenario, report):
     report.fact('originalMimeAdvertised', bool(start) and any(row.get('mime') == MIME for row in offers) and
                 all(row['line'] < start['line'] for row in offers),
                 'Original text/plain MIME was absent or advertised/replaced after start_drag')
-    report.fact('originalSourceSend', len(sends) == 1 and sends[0].get('object') == source_id and
-                sends[0].get('mime') == MIME and sends[0].get('section') == 'release',
-                'Original source did not supply exactly one post-barrier text/plain send')
+    if cancelling:
+        report.fact('noOriginalSourceSend', not sends, 'Cancelled original source nevertheless sent payload bytes')
+    else:
+        report.fact('originalSourceSend', len(sends) == 1 and sends[0].get('object') == source_id and
+                    sends[0].get('mime') == MIME and sends[0].get('section') == 'release',
+                    'Original source did not supply exactly one post-barrier text/plain send')
     terminal = {method: sq('wl_data_source', method)
                 for method in ('cancelled', 'dnd_finished', 'dnd_drop_performed', 'action')}
-    report.require(all(row.get('section') == 'release' and row.get('object') == source_id
-                       for method in ('cancelled', 'dnd_finished', 'dnd_drop_performed') for row in terminal[method]),
-                   'Source drag terminated or performed a drop before the original release barrier')
+    if cancelling:
+        earliest = mapping(mapping(mapping(scenario.get('stages')).get('beforeCancel')).get('wireMarks')).get('source', 0)
+        cancelled = only(terminal['cancelled'])
+        report.require(len(terminal['cancelled']) == 1 and cancelled.get('object') == source_id and
+                       cancelled.get('byteOffset', -1) >= earliest and not terminal['dnd_finished'],
+                       'No original source cancellation after the supported candidate was observed')
+        report.require(all(row.get('object') == source_id and row.get('section') == 'release' and
+                           row['line'] < cancelled.get('line', 0) for row in terminal['dnd_drop_performed']),
+                       'Physical release notice is not the subsequently cancelled original drag')
+    else:
+        report.require(all(row.get('section') == 'release' and row.get('object') == source_id
+                           for method in ('cancelled', 'dnd_finished', 'dnd_drop_performed') for row in terminal[method]),
+                       'Source drag terminated or performed a drop before the original release barrier')
     report.require(all(len(terminal[method]) <= 1 for method in ('cancelled', 'dnd_finished', 'dnd_drop_performed')),
                    'Source has repeated terminal protocol events')
     report.require(not any(row['section'] != 'setup' for row in source.forbidden),
@@ -713,19 +749,23 @@ def wire_facts(traces, scenario, report):
                 'No unique live target text/plain offer was entered and accepted before release')
     drops, receives = tq('wl_data_device', 'drop'), tq('wl_data_offer', 'receive')
     drop, receive = only(drops), only(receives)
-    report.fact('oneSameOfferDropAfterRelease', bool(offer_id) and len(drops) == 1 and
-                drop.get('offer') == offer_id and drop.get('enterLine') == enter.get('line') and
-                drop.get('section') == 'release',
-                'Target drop is missing, early, repeated or not the held offer')
-    report.fact('oneSameOfferReceiveAfterRelease', bool(offer_id) and len(receives) == 1 and
-                receive.get('object') == offer_id and receive.get('mime') == MIME and
-                receive.get('section') == 'release' and bool(drop) and drop['line'] < receive['line'],
-                'Target receive is missing, early, repeated or not the actual dropped text/plain offer')
     finishes = tq('wl_data_offer', 'finish')
-    report.fact('targetFinishedSameOffer', len(finishes) == 1 and bool(receive) and
-                finishes[0].get('object') == offer_id and finishes[0].get('section') == 'release' and
-                finishes[0]['line'] > receive['line'],
-                'Target did not finish its one received offer after the receive request')
+    if cancelling:
+        report.fact('noCancelledTargetTransfer', not drops and not receives and not finishes,
+                    'Supported-candidate cancellation produced a receiver drop/receive/finish')
+    else:
+        report.fact('oneSameOfferDropAfterRelease', bool(offer_id) and len(drops) == 1 and
+                    drop.get('offer') == offer_id and drop.get('enterLine') == enter.get('line') and
+                    drop.get('section') == 'release',
+                    'Target drop is missing, early, repeated or not the held offer')
+        report.fact('oneSameOfferReceiveAfterRelease', bool(offer_id) and len(receives) == 1 and
+                    receive.get('object') == offer_id and receive.get('mime') == MIME and
+                    receive.get('section') == 'release' and bool(drop) and drop['line'] < receive['line'],
+                    'Target receive is missing, early, repeated or not the actual dropped text/plain offer')
+        report.fact('targetFinishedSameOffer', len(finishes) == 1 and bool(receive) and
+                    finishes[0].get('object') == offer_id and finishes[0].get('section') == 'release' and
+                    finishes[0]['line'] > receive['line'],
+                    'Target did not finish its one received offer after the receive request')
     report.require(not any(row['section'] != 'setup' for row in target.forbidden),
                    'Target explicitly changed focus/window placement after the pre-press barrier')
     selected_state = mapping(mapping(mapping(scenario.get('stages')).get('gridSelected')).get('target'))
@@ -734,20 +774,22 @@ def wire_facts(traces, scenario, report):
                 selected_state.get('offerId') == offer_id.get('id') and
                 selected_state.get('surfaceId') == enter.get('surface') and
                 selected_state.get('dataDeviceId') == mapping(enter.get('object')).get('id') and
-                released_state.get('receiveOfferId') == offer_id.get('id'),
+                released_state.get('receiveOfferId') == (0 if cancelling else offer_id.get('id')),
                 'Target offer/surface/device state disagrees with its held offer lifetime')
     enters = tq('wl_data_device', 'enter')
-    report.require(selected_state.get('enters') == sum(row['section'] == 'held' for row in enters) and
-                   released_state.get('enters') == len(enters),
+    report.require(selected_state.get('enters') == sum(row['byteEnd'] <= target.selection_mark for row in enters) and
+                   released_state.get('enters') == len(enters) and
+                   (not cancelling or all(row['byteEnd'] <= target.selection_mark for row in enters)),
                    'Target application enter counts disagree with its original wire events')
     negotiated = [row for row in tq('wl_data_offer', 'action') if row.get('object') == offer_id and
-                  row['line'] < drop.get('line', 0)]
+                  (row['byteEnd'] <= target.selection_mark if cancelling else row['line'] < drop.get('line', 0))]
     policies = [row for row in tq('wl_data_offer', 'set_actions') if row.get('object') == offer_id and
-                row['section'] == 'held']
+                row['byteEnd'] <= target.selection_mark and row['section'] == 'held']
     report.fact('actualTargetCopyNegotiation', bool(negotiated and policies) and
                 negotiated[-1].get('actions') == [1] and policies[-1].get('actions') == [1, 1] and
-                released_state.get('negotiatedAction') == 1 and released_state.get('finishSent') is True,
-                'Actual target offer was not negotiated and finished as COPY')
+                (selected_state.get('negotiatedAction') == 1 and released_state.get('finishSent') is False if cancelling else
+                 released_state.get('negotiatedAction') == 1 and released_state.get('finishSent') is True),
+                'Actual target offer was not negotiated as COPY with the expected terminal finish state')
     for role, trace, surface_id in (('source', source, start.get('origin')), ('target', target, enter.get('surface'))):
         surface = only([row for row in trace.press_surfaces if row['surface']['id'] == surface_id])
         output = only(surface.get('outputs', []))
@@ -885,7 +927,7 @@ def provenance(scenario, ready, session, report):
 
 def geometry(scenario, ready, traces, report):
     mode = scenario.get('mode')
-    report.require(mode in ('equal', 'mixed') and ready.get('mode') == mode, 'Invalid or mismatched case mode')
+    report.require(mode in ('equal', 'mixed', 'cancel-mixed') and ready.get('mode') == mode, 'Invalid or mismatched case mode')
     raw = ready.get('outputs')
     outputs = {}
     if report.require(isinstance(raw, list) and len(raw) == 2, 'Readiness did not observe two actual native outputs'):
@@ -905,7 +947,7 @@ def geometry(scenario, ready, traces, report):
     source_output, target_output = mapping(outputs.get('WL-1')), mapping(outputs.get('WL-2'))
     src_rect, dst_rect = rectangle(source_output), rectangle(target_output)
     report.fact('requestedTwoOutputScale', set(outputs) == {'WL-1', 'WL-2'} and
-                source_output.get('scale') == 1 and target_output.get('scale') == (2 if mode == 'mixed' else 1),
+                source_output.get('scale') == 1 and target_output.get('scale') == (2 if mode in ('mixed', 'cancel-mixed') else 1),
                 'Observed native scales do not implement the requested equal/mixed case')
     report.require(bool(src_rect and dst_rect) and (src_rect[0] + src_rect[2] <= dst_rect[0] or
                    dst_rect[0] + dst_rect[2] <= src_rect[0] or src_rect[1] + src_rect[3] <= dst_rect[1] or
@@ -939,9 +981,9 @@ def geometry(scenario, ready, traces, report):
                    tile['title'] == originals[tile['uuid']]['title'] and
                    tile['appId'] in ('', originals[tile['uuid']]['appId']) for tile in layout),
                    'Native overview lost the target or substituted an original UUID/title/appId')
-    for stage in STAGES:
+    for stage in cross_stages(scenario):
         stage_layout = mapping(stages.get(stage)).get('layout')
-        report.require(stage_layout == (scenario.get('layout') if stage == 'gridSelected' else []),
+        report.require(stage_layout == (scenario.get('layout') if stage in ('granted', 'gridSelected', 'beforeCancel') else []),
                        stage + ': native overview was not absent/stable at the recorded gesture boundary')
     positions = mapping(scenario.get('positions'))
     report.fact('nativeSelectionGeometry', contains(rectangle(source_window), positions.get('press')) and
@@ -971,7 +1013,15 @@ def geometry(scenario, ready, traces, report):
         report.require(isinstance(transit,list) and any(row['xExtent']==width and row['yExtent']==height and
                        [left+row['x'],top+row['y']]==transit for row in held_moves[:-1]),
                        'No native neutral transit on WL-2 between the original down and selection motion')
-        for label, button in zip(('press', 'selection'), buttons):
+        labels = ('drag', 'transit', 'selection') + (('neutralRelease',) if cancellation_case(scenario) else ())
+        report.require(len(held_moves) == len(labels) and all(row['xExtent'] == width and row['yExtent'] == height and
+                       [left + row['x'], top + row['y']] == positions.get(label) for row, label in zip(held_moves, labels)),
+                       'Original held pointer path contains an extra or substituted motion')
+        if cancellation_case(scenario):
+            neutral = positions.get('neutralRelease')
+            report.require(contains(dst_rect, neutral) and not any(contains(rectangle(row), neutral) for row in windows),
+                           'Cancelled drag released over an ordinary window instead of neutral desktop')
+        for label, button in zip(('press', 'neutralRelease' if cancellation_case(scenario) else 'selection'), buttons):
             preceding = [row for row in moves if row['line'] < button['line']]
             if preceding:
                 move = preceding[-1]
@@ -1002,6 +1052,10 @@ def decode_bytes(value):
 
 def states(scenario, ready, report):
     stages = mapping(scenario.get('stages'))
+    cancelling = cancellation_case(scenario)
+    report.require(set(stages) == set(cross_stages(scenario)), 'Missing or unexpected cross-first observation stages')
+    report.require(scenario.get('outcome') == ('cancelled-supported-target' if cancelling else 'delivered') and
+                   scenario.get('delivery') is (not cancelling), 'Cancellation and positive delivery regimes were conflated')
     inputs = mapping(scenario.get('inputs'))
     try:
         original = decode_bytes(inputs.get('bytes64'))
@@ -1024,7 +1078,7 @@ def states(scenario, ready, report):
                        initial.get('pid') == pids[role] and initial.get('e') == 'ready',
                        role + ': initial native ready observation is missing or has different process provenance')
     receipts = {}
-    for stage in STAGES:
+    for stage in cross_stages(scenario):
         row = mapping(stages.get(stage))
         for role in ROLES:
             state = mapping(row.get(role))
@@ -1032,11 +1086,13 @@ def states(scenario, ready, report):
             report.require(state.get('op') == 'S' if role == 'pointer' else state.get('e') == 'state',
                            stage + ': ' + role + ' is not a synchronous state reply')
         src, dst, ptr, consumer = (mapping(row.get(role)) for role in ROLES)
-        held = stage in ('sourceHeld', 'gridSelected')
         finished, begun = stage == 'released', stage != 'beforePress'
-        counts = {'presses': int(begun), 'starts': int(begun), 'finishes': int(finished)}
+        held = begun and not finished
+        after_cancel = cancelling and stage in ('cancelled', 'beforeRelease')
+        counts = {'presses': int(begun), 'starts': int(begun)}
         report.require(all(type(src.get(key)) is int and src[key] == value for key, value in counts.items()) and
-                       src.get('dragging') is held,
+                       type(src.get('finishes')) is int and src['finishes'] in ((0, 1) if after_cancel else (int(finished),)) and
+                       src.get('dragging') is (held and not src['finishes']),
                        stage + ': source does not preserve the one original drag through terminal observation')
         report.require(src.get('originalMime') == MIME and src.get('originalBytes64') == inputs.get('bytes64') and
                        src.get('originalSha256') == inputs.get('sha256') and
@@ -1056,7 +1112,7 @@ def states(scenario, ready, report):
         report.require(all(integer(dst.get(key)) for key in ('enters', 'drops', 'reads', 'accepts')),
                        stage + ': target counters are absent or malformed')
         report.require(dst.get('error') is None, stage + ': target reported an actual error', dst.get('error'))
-        if not finished:
+        if not finished or cancelling:
             report.require(all(dst.get(key) == 0 for key in ('drops', 'reads', 'accepts')) and
                            dst.get('receivedMime') is None and dst.get('bytes64') is None and dst.get('eof') is False,
                            stage + ': target consumed/dropped data before the original release')
@@ -1068,13 +1124,21 @@ def states(scenario, ready, report):
                            'Target did not observe and willingly accept text/plain while the original pointer was held')
         report.require(consumer.get('owner') == scenario.get('owner') and consumer.get('caller') == scenario.get('caller'),
                        stage + ': consumer owner/caller identity changed')
+        cancelled = cancelling and stage in ('cancelled', 'beforeRelease', 'released')
         report.require(type(consumer.get('starts')) is int and consumer['starts'] == int(begun) and
-                       type(consumer.get('ends')) is int and consumer['ends'] == int(finished) and
-                       type(consumer.get('drops')) is int and consumer['drops'] == int(finished),
+                       type(consumer.get('ends')) is int and consumer['ends'] in ((0, 1) if after_cancel else (int(finished),)) and
+                       type(consumer.get('drops')) is int and consumer['drops'] == int(finished or cancelled),
                        stage + ': consumer did not observe exactly one original native drag lifetime')
-        admitted = stage in ('gridSelected', 'released')
-        report.require(consumer.get('called') is admitted and consumer.get('granted') is admitted,
-                       stage + ': original platform BeginPortal admission state is inconsistent')
+        admitted = stage not in ('beforePress', 'sourceHeld', 'atDestination')
+        report.require(consumer.get('called') is admitted and consumer.get('granted') is admitted and
+                       consumer.get('beginCount') == int(admitted) and consumer.get('hideCount') == int(cancelled),
+                       stage + ': original platform BeginPortal/hide admission state is inconsistent')
+        if admitted:
+            report.require(consumer.get('beginRect') == scenario.get('beginRect'), stage + ': native show rectangle changed')
+        if cancelled:
+            report.require(consumer.get('mapped') is False and consumer.get('accepted') is False and
+                           consumer.get('droppedUuid') == '' and dst.get('length') == 0 and dst.get('receiveOfferId') == 0 and
+                           dst.get('finishSent') is False, stage + ': cancellation selected a destination or acquired payload')
         if admitted:
             report.require(type(consumer.get('code')) is int and consumer['code'] == 0,
                            stage + ': platform method did not report Status::Ok', consumer.get('reason'))
@@ -1084,7 +1148,13 @@ def states(scenario, ready, report):
         if stage == 'gridSelected':
             report.require(consumer.get('mapped') is True and consumer.get('exposed') is True,
                            'Admitted platform overlay was not actually mapped and exposed while held')
-        if finished:
+        if finished and cancelling:
+            report.fact('cancelledWithoutReceiverEOF', consumer.get('droppedUuid') == '' and consumer.get('accepted') is False and
+                        src.get('action') in ('copy', 'ignore') and mapping(scenario.get('terminal')).get('sourceAction') == src.get('action') and
+                        all(dst.get(k) == 0 for k in ('drops', 'accepts', 'reads')) and dst.get('eof') is False and dst.get('bytes64') is None,
+                        'Supported-candidate cancellation was reported as success or delivery')
+            receipts.update(source=src, target=dst, consumer=consumer, pointer=ptr, actualEOF=False)
+        if finished and not cancelling:
             report.require(consumer.get('droppedUuid') == scenario.get('targetUuid') and consumer.get('accepted') is True,
                            'Consumer terminal signal did not accept the requested native target UUID')
             report.require(src.get('action') in ('copy', 'ignore'), 'Source has no recognized terminal drag result')
@@ -1113,6 +1183,72 @@ def states(scenario, ready, report):
                 'One or more native peers did not terminate normally after the recorded terminal observation', exits)
     report.result['receipt'] = receipts
     report.result['stages'] = stages
+
+
+def native_grid_observer(scenario, report):
+    initial = mapping(mapping(mapping(scenario.get('participants')).get('consumer')).get('ready'))
+    report.fact('nativeGridInitiallyFalse', initial.get('nativeGrid') is False and initial.get('nativeGridTransitions') == [False],
+                'Production overlay observer did not immediately report false before admission')
+    valid = True
+    for name, row in mapping(scenario.get('stages')).items():
+        cons = mapping(row.get('consumer'))
+        live = cons.get('granted') is True and not any(cons.get(k) for k in ('hideCount', 'ends', 'drops', 'closes'))
+        expected = [False, True] if live else [False, True, False] if cons.get('granted') is True else [False]
+        transitions = cons.get('nativeGridTransitions')
+        valid &= report.require(cons.get('nativeGrid') is live and isinstance(transitions, list) and
+                                all(type(value) is bool for value in transitions) and transitions == expected,
+                                name + ': observer is not the initial state plus real native grant transitions')
+    report.fact('nativeGridTracksOwnedGrant', valid, 'Overlay observer diverged from the actual owned admission/cancel/end lifetime')
+
+
+def raw_receipts(files, scenario, report):
+    stages = mapping(scenario.get('stages')); participants = mapping(scenario.get('participants'))
+    for role in ROLES:
+        actual = []
+        try:
+            for _, _, raw in files.lines(role + '.stdout'):
+                row = json.loads(raw, object_pairs_hook=json_object, parse_constant=bad_constant)
+                if not isinstance(row, dict): raise EvidenceError('non-object client receipt')
+                actual.append(row)
+            report.require(mapping(participants.get(role)).get('ready') in actual, role + ': missing original ready stdout')
+            for name, stage in stages.items():
+                report.require(mapping(stage).get(role) in actual, name + ': no matching original ' + role + ' stdout receipt')
+            with files.opened(role + '.rc', 32) as (stream, capture):
+                raw = stream.read(33); capture['inspectedBytes'] = len(raw)
+                report.require(raw == b'0\n' and mapping(scenario.get('exits')).get(role) == 0, role + ': original nonzero exit')
+        except (OSError, ValueError, UnicodeError) as error:
+            report.require(False, role + ': incomplete raw receipts: ' + str(error))
+    with files.opened('scenario.rc', 32) as (stream, capture):
+        raw = stream.read(33); capture['inspectedBytes'] = len(raw)
+        report.require(raw == b'0\n', 'Original scenario exit was not zero', raw.decode('ascii', 'replace'))
+
+
+def consumer_wire(files, scenario, report):
+    mark = mapping(mapping(mapping(scenario.get('stages')).get('beforePress')).get('wireMarks')).get('consumer', 0)
+    surfaces = {}; xdg = {}; titles = {}; setup = []; found = False
+    for line, offset, raw in files.lines('consumer.wire'):
+        found |= offset + len(raw) == mark
+        text = raw.decode().rstrip('\r\n'); match = WIRE.fullmatch(text)
+        if not match:
+            report.require(not WIRE_HINT.search(text), 'Malformed consumer native wire'); continue
+        pair = (match['interface'], match['method'])
+        report.require(pair != ('wl_display', 'error'), 'Consumer native protocol error')
+        if match['arrow'] != '->': continue
+        args = arguments(match['args']); ident = int(match['id'])
+        if pair == ('xdg_wm_base', 'get_xdg_surface'): surfaces[new_id(args[0], 'xdg_surface')] = reference(args[1], 'wl_surface')
+        elif pair == ('xdg_surface', 'get_toplevel'): xdg[new_id(args[0], 'xdg_toplevel')] = surfaces.get(ident)
+        elif pair == ('xdg_toplevel', 'set_title'): titles[xdg.get(ident)] = wire_string(args[0])
+        if pair == ('xdg_activation_v1', 'activate') and offset + len(raw) <= mark:
+            title = titles.get(reference(args[1], 'wl_surface'))
+            report.require(title in ('F132 other choice', 'F132 source choice 2'), 'Setup activation was not for an owned chooser')
+            setup.append({'line': line, 'title': title}); continue
+        if pair == ('xdg_activation_v1', 'get_activation_token'):
+            report.require(offset + len(raw) <= mark, 'Consumer requested activation during the gesture')
+        report.require(pair not in FOCUS_REQUESTS and pair not in {('wl_data_offer', 'receive'), ('wl_data_offer', 'finish'),
+                       ('wl_data_device', 'start_drag'), ('wl_data_device', 'set_selection')},
+                       'Consumer activated a window or accessed/substituted drag data')
+    report.require(found and mark > 0, 'Unknown native consumer pre-press boundary')
+    report.result['preGestureChooserActivation'] = setup
 
 
 def bus_values(raw):
@@ -1216,6 +1352,8 @@ def bus_messages(evidence, report):
 def audit_bus(evidence, scenario, ready, session, windows, layout, report):
     messages = bus_messages(evidence, report)
     owner, caller = ready.get('owner'), scenario.get('caller')
+    cancelling = cancellation_case(scenario)
+    controller = scenario.get('controllerCaller')
     replies, seen = {}, set()
     for row in messages:
         # The daemon's serial counter is connection-local, unlike unique-name senders.
@@ -1229,7 +1367,7 @@ def audit_bus(evidence, scenario, ready, session, windows, layout, report):
     def answer(call, sender, *, required=True):
         responses = replies.get((call['sender'], call.get('serial')), [])
         if not responses and not required:
-            return None  # Baseline hide() sends CancelPortal with QDBus::NoBlock.
+            return None  # Post-terminal positive cleanup is not part of the delivery receipt.
         reply = only(responses)
         report.require(len(responses) == 1 and reply.get('sender') == sender and
                        reply.get('kind') == 'method return' and reply.get('line', 0) > call['line'],
@@ -1249,7 +1387,7 @@ def audit_bus(evidence, scenario, ready, session, windows, layout, report):
                        'Native method used a replacement owner/path/interface', call)
         report.require(member in ('BeginPortal', 'CancelPortal', 'ListWindows', 'GetLayout'),
                        'Unexpected native mutating/fallback method', call)
-        reply = answer(call, owner, required=(member != 'CancelPortal'))
+        reply = answer(call, owner, required=(member != 'CancelPortal' or cancelling))
         methods.setdefault(member, []).append((call, reply))
         reply_rows.append({'call': call, 'reply': reply})
         if member in ('BeginPortal', 'CancelPortal'):
@@ -1259,8 +1397,9 @@ def audit_bus(evidence, scenario, ready, session, windows, layout, report):
                            isinstance(scenario.get('beginRect'), list), 'BeginPortal changed the original native rectangle', call)
             report.require(bus_flat(reply, ['boolean']) == [True], 'Original BeginPortal was not granted', reply)
         elif member == 'CancelPortal':
-            report.require(bus_flat(call, []) == [] and (reply is None or bus_flat(reply, []) == []),
-                           'CancelPortal arguments or observed reply were not empty', call)
+            report.require(bus_flat(call, []) == [] and
+                           ((reply is None and not cancelling) or (bool(reply) and bus_flat(reply, []) == [])),
+                           'CancelPortal arguments or required confirmation were not empty', call)
         elif member in ('ListWindows', 'GetLayout'):
             report.require(bus_flat(call, []) == [] and bus_layout(reply) is not None,
                            'Native read-only geometry request/reply is incomplete', {'call': call, 'reply': reply})
@@ -1278,20 +1417,26 @@ def audit_bus(evidence, scenario, ready, session, windows, layout, report):
     ends = [row for row in signals if row.get('member') == 'DragEnded']
     start, drop, end = only(starts), only(drops), only(ends)
     start_args = bus_flat(start, ['string'])
+    expected_drop = ['', False] if cancelling else [scenario.get('targetUuid'), True]
     report.fact('ownerNativeDragLifetime', len(starts) == len(drops) == len(ends) == 1 and
-                bool(start_args and start_args[0]) and
-                bus_flat(drop, ['string', 'boolean']) == [scenario.get('targetUuid'), True] and
+                bool(start_args and MIME in start_args[0]) and
+                bus_flat(drop, ['string', 'boolean']) == expected_drop and
                 bus_flat(end, []) == [] and start.get('line', 0) < drop.get('line', 0) < end.get('line', 0),
-                'Owner did not emit one DragStarted / PortalDropped(requested UUID,true) / DragEnded lifetime')
+                'Owner did not emit the one original DragStarted / expected PortalDropped / DragEnded lifetime')
     if len(begins) == 1 and start and drop and end:
         call, reply = begins[0]
         report.require(start['line'] < call['line'] < reply.get('line', 0) < drop['line'] < end['line'],
-                       'Original admission, positive drop and terminal signal do not form one native bus lifetime')
+                       'Original admission, expected drop notification and terminal do not form one native bus lifetime')
     cancels = methods.get('CancelPortal', [])
-    report.fact('noCancelBeforeNativeTerminal', bool(end) and len(cancels) <= 1 and all(call['line'] > end['line'] for call, _ in cancels),
-                'CancelPortal was repeated or interrupted the original gesture before native terminal success')
+    if cancelling:
+        report.fact('oneOwnedCancelBeforeTerminal', len(cancels) == 1 and bool(drop and end) and
+                    cancels[0][0]['line'] < drop['line'] < end['line'],
+                    'Supported candidate was not cancelled once by its owned overlay before native termination')
+    else:
+        report.fact('noCancelBeforeNativeTerminal', bool(end) and len(cancels) <= 1 and all(call['line'] > end['line'] for call, _ in cancels),
+                    'CancelPortal was repeated or interrupted the original gesture before native terminal success')
 
-    bindings, pids, caller_pids = [], [], []
+    bindings, pids, caller_pids, controller_pids = [], [], [], []
     owner_changes = []
     for row in messages:
         if (row['kind'] == 'signal' and row['sender'] == BUS and row.get('path') == BUS_OBJECT and
@@ -1315,9 +1460,19 @@ def audit_bus(evidence, scenario, ready, session, windows, layout, report):
             report.require(bus_flat(reply, ['uint32']) == [consumer_pid],
                            'Bus-authenticated caller PID differs from the owned consumer', reply)
             caller_pids.append({'call': row, 'reply': reply})
+        elif member == 'GetConnectionUnixProcessID' and args == [controller]:
+            reply = answer(row, BUS)
+            report.require(bus_flat(reply, ['uint32']) == [scenario.get('controllerPid')], 'Unbound scenario observer PID')
+            controller_pids.append({'call': row, 'reply': reply})
     report.fact('consumerCallerPidBinding', bool(caller_pids) and bool(start) and
                 any(row['reply'].get('line', 0) < start['line'] for row in caller_pids),
                 'No original bus-authenticated caller-to-consumer PID binding before the gesture')
+    report.require(unique(controller) and bool(start) and any(row['reply'].get('line', 0) < start['line'] for row in controller_pids),
+                   'Missing original controller-to-process binding before the source gesture')
+    for call in messages:
+        if call['kind'] == 'method call' and call['sender'] == controller:
+            report.require(call['destination'] in (BUS, owner) and call.get('member') != 'StartServiceByName',
+                           'Scenario controller contacted a fallback or activated a service')
 
     barriers = []
     for value in session.get('barriers', []) if isinstance(session.get('barriers'), list) else []:
@@ -1387,6 +1542,39 @@ def audit_bus(evidence, scenario, ready, session, windows, layout, report):
 
     native_reads = {name: [{'call': call, 'reply': reply, 'rows': bus_layout(reply)}
                            for call, reply in methods.get(name, [])] for name in ('ListWindows', 'GetLayout')}
+    boundaries = {}
+    previous = 0
+    for label in cross_stages(scenario):
+        stage = mapping(mapping(scenario.get('stages')).get(label)); marker = mapping(stage.get('boundary'))
+        rows = [row for row in messages if row['kind'] == 'signal' and row['sender'] == controller and
+                row.get('serial') == marker.get('serial') and row.get('path') == '/org/gxde/F132/CrossOutput' and
+                row.get('interface') == CROSS_BOUNDARY and row.get('member') == 'Observed' and
+                bus_flat(row, ['string', 'string']) == [label, marker.get('token')]]
+        report.require(marker.get('sender') == controller and marker.get('stage') == label and len(rows) == 1,
+                       label + ': missing original scenario observation boundary')
+        boundary = only(rows); line = boundary.get('line', 0)
+        report.require(previous < line, label + ': native observation is out of order')
+        for field, member in (('windows', 'ListWindows'), ('layout', 'GetLayout')):
+            reads = [r for r in native_reads[member] if r['call']['sender'] == controller and r['reply'].get('line', 0) < line]
+            report.require(bool(reads) and reads[-1]['rows'] == stage.get(field) and reads[-1]['call']['line'] > previous,
+                           label + ': no fresh actual owner ' + member + ' reply at the observation')
+        boundaries[label] = boundary; previous = line
+    boundary_line = lambda label: mapping(boundaries.get(label)).get('line', 0)
+    report.require(boundary_line('beforePress') < start.get('line', 0) < boundary_line('sourceHeld') and
+                   len(begins) == 1 and boundary_line('atDestination') < begins[0][0]['line'] <
+                   begins[0][1].get('line', 0) < boundary_line('granted') and end.get('line', 0) < boundary_line('released'),
+                   'Native admission was not inside the original cross-first held gesture')
+    if cancelling:
+        report.require(len(cancels) == 1 and boundary_line('beforeCancel') < cancels[0][0]['line'] <
+                       drop.get('line', 0) < boundary_line('cancelled') < boundary_line('beforeRelease'),
+                       'No ordered owned hide / CancelPortal / empty-false notification before neutral release')
+        report.fact('ownedCancelConfirmedBeforeBoundary', len(cancels) == 1 and
+                    cancels[0][0]['line'] < mapping(cancels[0][1]).get('line', 0) < boundary_line('cancelled'),
+                    'Owned CancelPortal did not return successfully before the cancelled observation')
+    else:
+        report.require(boundary_line('gridSelected') < drop.get('line', 0), 'Positive notification preceded original held selection')
+    report.require(all(row.get('line', 0) > boundary_line('gridSelected') for row in signals if row.get('member') == 'PortalClosed'),
+                   'Native grant closed before the supported target hover')
     report.fact('nativeWindowsAndLayoutReadback', bool(windows and layout) and
                 any(item['rows'] == windows for item in native_reads['ListWindows']) and
                 any(item['rows'] == layout for item in native_reads['GetLayout']),
@@ -1399,17 +1587,63 @@ def audit_bus(evidence, scenario, ready, session, windows, layout, report):
         report.require(any(item['rows'] == layout and begins[0][1].get('line', 0) < item['call']['line'] < end['line']
                            for item in native_reads['GetLayout']),
                        'Native selected layout was not read during the admitted original drag')
-    for stage in STAGES:
+    for stage in cross_stages(scenario):
         observed = mapping(mapping(scenario.get('stages')).get(stage))
         for field, method in (('windows', 'ListWindows'), ('layout', 'GetLayout')):
             rows = layout_rows(observed.get(field), report, stage + '.' + field)
             report.require(any(item['rows'] == rows for item in native_reads[method]),
                            stage + ': state has no matching owner ' + method + ' wire reply')
     report.result['bus'] = {'messageCount': len(messages), 'portalMethods': reply_rows, 'signals': signals,
+                           'boundaries': boundaries, 'controllerPids': controller_pids,
                            'ownerBindings': bindings, 'ownerPids': pids, 'callerPids': caller_pids, 'ownerChanges': owner_changes,
                            'barriers': barriers, 'cleanupCancelCalls': [call for call, _ in cancels],
                            'cleanupRepliesObserved': [reply is not None for _, reply in cancels],
                            'consumerErrors': consumer_errors, 'auxiliaryDiagnostics': diagnostics, 'nativeReads': native_reads}
+
+
+def cross_wire_boundaries(traces, scenario, report):
+    stages = mapping(scenario.get('stages'))
+    def mark(label, role):
+        value = mapping(mapping(stages.get(label)).get('wireMarks')).get(role)
+        return value if integer(value, 1) else -1
+    labels = cross_stages(scenario)
+    for role, trace in traces.items():
+        marks = [mark(label, role) for label in labels]
+        report.require(all(value in trace.line_ends for value in marks) and marks == sorted(marks),
+                       role + ': missing, partial or unordered native observation prefixes')
+        last_held = 'beforeRelease' if cancellation_case(scenario) else 'gridSelected'
+        report.require(integer(trace.press_mark, 1) and integer(trace.mark, 1) and
+                       mark('beforePress', role) <= trace.press_mark <= mark('sourceHeld', role) and
+                       mark(last_held, role) <= trace.mark <= mark('released', role),
+                       role + ': press/release barrier lies outside the observed held gesture')
+    source, target, pointer = (traces[role] for role in ('source', 'target', 'pointer'))
+    start = only(source.selected('wl_data_device', 'start_drag'))
+    report.require(0 < start.get('byteEnd', 0) <= mark('sourceHeld', 'source'),
+                   'Original native start was not observed before the held output crossing')
+    enters = target.selected('wl_data_device', 'enter')
+    report.fact('nativeHoverAfterOwnedGrant', bool(enters) and all(
+                mark('granted', 'target') <= row['byteOffset'] and row['byteEnd'] <= mark('gridSelected', 'target') for row in enters),
+                'Receiver entered outside the original granted thumbnail-selection interval')
+    for label in labels:
+        row = mapping(stages.get(label))
+        report.require(mapping(row.get('target')).get('enters') == sum(event['byteEnd'] <= mark(label, 'target') for event in enters),
+                       label + ': receiver enter count differs from its native prefix')
+        if label != 'beforePress':
+            src = mapping(row.get('source'))
+            report.require(src.get('pressSerial') == src.get('startSerial') == start.get('serial'),
+                           label + ': original source serial changed')
+    buttons = pointer.selected('zwlr_virtual_pointer_v1', 'button')
+    if len(buttons) == 2:
+        moves = [row for row in pointer.selected('zwlr_virtual_pointer_v1', 'motion_absolute')
+                 if buttons[0]['line'] < row['line'] < buttons[1]['line']]
+        bounds = [('beforePress', 'sourceHeld'), ('sourceHeld', 'atDestination'), ('granted', 'gridSelected')]
+        if cancellation_case(scenario): bounds.append(('cancelled', 'beforeRelease'))
+        report.require(len(moves) == len(bounds) and all(mark(before, 'pointer') <= row['byteOffset'] and
+                       row['byteEnd'] <= mark(after, 'pointer') for row, (before, after) in zip(moves, bounds)),
+                       'Native crossing, thumbnail hover or neutral cancellation motion is outside its observed interval')
+    if cancellation_case(scenario):
+        report.require(mapping(mapping(stages.get('beforeRelease')).get('target')).get('willing') is False,
+                       'Receiver retained a willing offer at the neutral release')
 
 
 def audit(evidence='/evidence'):
@@ -1429,9 +1663,15 @@ def audit(evidence='/evidence'):
     traces = {}
     for role in ('source', 'target', 'pointer'):
         trace = WireTrace(role, mapping(scenario.get('releaseMarks')).get(role),
-                          mapping(scenario.get('pressMarks')).get(role), report)
+                          mapping(scenario.get('pressMarks')).get(role), report,
+                          mapping(mapping(mapping(scenario.get('stages')).get('gridSelected')).get('wireMarks')).get(role)
+                          if cancellation_case(scenario) else None)
         trace.read(files)
         traces[role] = trace
+    cross_wire_boundaries(traces, scenario, report)
+    native_grid_observer(scenario, report)
+    raw_receipts(files, scenario, report)
+    consumer_wire(files, scenario, report)
     states(scenario, ready, report)
     windows, layout = geometry(scenario, ready, traces, report)
     wire_facts(traces, scenario, report)
@@ -1440,6 +1680,9 @@ def audit(evidence='/evidence'):
     if report.failures > len(report.result['errors']):
         report.result['omittedErrorCount'] = report.failures - len(report.result['errors'])
     report.result['passed'] = report.failures == 0
+    report.result['delivery'] = report.result['passed'] and not cancellation_case(scenario)
+    report.result['supportedCandidateCancellation'] = report.result['passed'] and cancellation_case(scenario)
+    report.result['outcome'] = scenario.get('outcome')
     return report.result
 
 
@@ -1450,11 +1693,16 @@ def main(argv=None):
         return 64
     root = Path(args[0]) if args else Path('/evidence')
     result = audit(root)
-    fd = os.open(root / 'audit.json', os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
-    with os.fdopen(fd, 'w', encoding='utf-8') as stream:
-        json.dump(result, stream, ensure_ascii=True, indent=2, allow_nan=False)
-        stream.write('\n')
-    print(json.dumps({'passed': result['passed'], 'errorCount': result['errorCount'],
+    fd, temporary = tempfile.mkstemp(prefix='.audit-', suffix='.json', dir=root)
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as stream:
+            json.dump(result, stream, ensure_ascii=True, indent=2, allow_nan=False)
+            stream.write('\n')
+        os.replace(temporary, root / 'audit.json')
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+    print(json.dumps({'passed': result['passed'], 'errorCount': result['errorCount'], 'outcome': result['outcome'],
+                      'delivery': result['delivery'], 'supportedCandidateCancellation': result['supportedCandidateCancellation'],
                       'originalEvidenceError': result['originalEvidenceError'], 'audit': str(root / 'audit.json')}))
     return 0 if result['passed'] else 1
 

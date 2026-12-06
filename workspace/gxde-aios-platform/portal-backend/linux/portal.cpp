@@ -1,5 +1,6 @@
 #include "native.h"
 #include <gxde_portal/drag_popup.h>
+#include <gxde_portal/native_window_grid.h>
 
 #include <QApplicationStatic>
 #include <QDBusConnection>
@@ -10,6 +11,7 @@
 #include <QDBusReply>
 #include <QDBusServiceWatcher>
 #include <QPointer>
+#include <QScopeGuard>
 #include <utility>
 
 namespace gxde::platform::linuxportal {
@@ -46,7 +48,16 @@ public:
           watcher_(QString::fromLatin1(serviceName), bus_,
                    QDBusServiceWatcher::WatchForOwnerChange, this)
     {
-        connect(&watcher_, &QDBusServiceWatcher::serviceOwnerChanged, this, [this] { refresh(); });
+        connect(&watcher_, &QDBusServiceWatcher::serviceOwnerChanged, this,
+                [this](const QString &, const QString &previous, const QString &current) {
+            QPointer<PortalEndpoint> alive(this);
+            // refresh() may already see the same connection reacquiring its
+            // name. That cannot restore any grant from before the actual loss.
+            if (!previous.isEmpty() && previous != current)
+                Q_EMIT ownerDeparted(previous);
+            if (alive)
+                refresh();
+        });
         refresh();
     }
 
@@ -85,8 +96,11 @@ public:
         const auto reply = bus_.call(request, QDBus::Block, 700);
         if (reply.type() == QDBusMessage::ErrorMessage)
             return dbusFailure(QDBusError(reply));
-        if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().size() != 1
-                || reply.arguments().front().metaType().id() != QMetaType::Bool)
+        // Qt can leave service() empty on synchronous replies. The call targets
+        // the unique owner, which show() rechecks before publishing the grant.
+        if (reply.type() != QDBusMessage::ReplyMessage
+                || (!reply.service().isEmpty() && reply.service() != owner_)
+                || reply.arguments().size() != 1 || reply.arguments().front().metaType().id() != QMetaType::Bool)
             return {Code::Failed, QStringLiteral("BeginPortal returned an invalid reply")};
         if (!reply.arguments().front().toBool())
             return {Code::Denied, QStringLiteral("The compositor refused BeginPortal")};
@@ -123,6 +137,7 @@ public:
 
 Q_SIGNALS:
     void ownerChanged();
+    void ownerDeparted(const QString &owner);
     void started(const QStringList &types);
     void ended();
     void dropped(const QString &id, bool accepted);
@@ -326,6 +341,7 @@ private:
 };
 
 class Overlay final : public QObject, public IOverlayWindow {
+    Q_OBJECT
 public:
     explicit Overlay(QWindow &window) : window_(&window), initiallyHidden_(!window.isVisible()), portal_(*overlayPortal())
     {
@@ -342,35 +358,106 @@ public:
                 hide();
             }
         });
-        connect(&portal_, &PortalEndpoint::closed, this, [this] {
-            sessionOwner_.clear();
-            fallback_ = false;
-            if (native_)
-                native_->hide();
+        connect(&portal_, &PortalEndpoint::ownerDeparted, this, [this](const QString &owner) {
+            if (sessionOwner_ == owner) {
+                sessionOwner_.clear();
+                hide();
+            }
         });
+        connect(&portal_, &PortalEndpoint::ended, this, [this] { invalidateNativeGrid(); });
+        connect(&portal_, &PortalEndpoint::dropped, this, [this] { invalidateNativeGrid(); });
+        connect(&portal_, &PortalEndpoint::closed, this, [this] { release(false); });
+        connect(&window, &QWindow::visibleChanged, this, [this](bool visible) {
+            if (!visible && !closing_) {
+                // Preparation may unmap a layer to recreate it on another
+                // output. Only an explicit release interrupts that show.
+                if (preparing_)
+                    setNativeGrid(false);
+                else
+                    invalidateNativeGrid();
+            }
+        });
+        connect(&window, &QObject::destroyed, this, [this] { invalidateNativeGrid(); });
     }
 
-    ~Overlay() override { hide(); }
+    ~Overlay() override
+    {
+        destroying_ = true;
+        hide();
+        // A window callback can destroy us during release's native hide, before
+        // its deferred notification. Observers still receive the final false.
+        Q_EMIT nativeGridChanged();
+    }
+
+    QMetaObject::Connection observe(QObject *context, std::function<void(bool)> changed)
+    {
+        if (!context || !changed)
+            return {};
+        const bool current = nativeGrid_;
+        const auto connection = connect(this, &Overlay::nativeGridChanged, context,
+                [alive = QPointer<Overlay>(this), changed, last = current]() mutable {
+            // An earlier receiver can close/destroy the overlay or reenter this
+            // signal. Read the live state instead of forwarding a stale edge.
+            if (!alive || last == alive->nativeGrid_)
+                return;
+            last = alive->nativeGrid_;
+            changed(last);
+        });
+        changed(current);
+        return connection;
+    }
 
     Status show(const QRect &geometry) override
     {
-        if (!window_ || !initiallyHidden_)
+        if (opening_ || closing_ || destroying_)
+            return {Code::Busy, QStringLiteral("The overlay is already opening or closing")};
+        QPointer<Overlay> alive(this);
+        opening_ = true;
+        const auto finish = qScopeGuard([alive] {
+            if (alive)
+                alive->opening_ = false;
+        });
+        const auto revision = ++revision_;
+        if (!window_ || !initiallyHidden_) {
+            invalidateNativeGrid();
             return {Code::Invalid, QStringLiteral("The overlay requires an initially hidden, live QWindow")};
-        if (!geometry.isValid())
+        }
+        if (!geometry.isValid()) {
+            invalidateNativeGrid();
             return {Code::Invalid, QStringLiteral("The overlay geometry must have a positive size")};
-        if (!native_)
+        }
+        if (!native_) {
+            invalidateNativeGrid();
             return {Code::Unsupported, QStringLiteral("No native no-activate overlay is available")};
-        const Status prepared = native_->prepare(geometry);
-        if (!prepared)
+        }
+        // Observer callbacks may destroy this adapter during a window event.
+        // Keep the native operation alive until its stack has unwound.
+        const auto native = native_;
+        preparing_ = true;
+        const Status prepared = native->prepare(geometry);
+        if (!alive)
+            return interrupted();
+        preparing_ = false;
+        if (!prepared) {
+            invalidateNativeGrid();
             return prepared;
+        }
+        if (revision_ != revision)
+            return interrupted();
         portal_.refresh();
+        if (!alive || revision_ != revision)
+            return interrupted();
+        QString owner;
         if (!portal_.absent()) {
             if (!portal_.available()) {
+                const Status state = portal_.state();
                 hide();
-                return portal_.state();
+                return state;
             }
-            const QString owner = portal_.owner();
+            owner = portal_.owner();
             const Status granted = portal_.begin(geometry);
+            if (!alive)
+                return interrupted();
             if (!granted) {
                 // Failed/ambiguous method completion can leave the remote session active.
                 // A present but incompatible endpoint is never authority to fall back.
@@ -380,27 +467,96 @@ public:
                 return granted;
             }
             sessionOwner_ = owner;
+            // A unique-name reply is not a grant from a replacement owner.
+            portal_.refresh();
+            if (!alive)
+                return interrupted();
+            if (revision_ != revision || !portal_.available() || portal_.owner() != owner) {
+                hide();
+                return interrupted();
+            }
         }
-        fallback_ = portal_.absent();
-        const Status shown = native_->show(geometry);
-        if (!shown)
+        fallback_ = owner.isEmpty();
+        const Status shown = native->show(geometry);
+        if (!alive)
+            return interrupted();
+        if (!shown) {
             hide();
+            return shown;
+        }
+        if (!owner.isEmpty())
+            portal_.refresh();
+        if (!alive)
+            return interrupted();
+        if (revision_ != revision || !window_ || !window_->isVisible()
+                || (!owner.isEmpty() && (!portal_.available() || portal_.owner() != owner
+                                        || sessionOwner_ != owner))) {
+            hide();
+            return interrupted();
+        }
+        setNativeGrid(!owner.isEmpty());
         return shown;
     }
 
-    void hide() override
-    {
-        fallback_ = false;
-        portal_.closeOverlay(std::exchange(sessionOwner_, QString{}), native_.get());
-    }
+    void hide() override { release(true); }
+
+Q_SIGNALS:
+    void nativeGridChanged();
 
 private:
+    static Status interrupted()
+    {
+        return {Code::Failed, QStringLiteral("The overlay session ended while opening")};
+    }
+
+    void setNativeGrid(bool active)
+    {
+        if (nativeGrid_ == active)
+            return;
+        nativeGrid_ = active;
+        Q_EMIT nativeGridChanged();
+    }
+
+    void invalidateNativeGrid()
+    {
+        ++revision_;
+        setNativeGrid(false);
+    }
+
+    void release(bool cancel)
+    {
+        if (closing_)
+            return;
+        ++revision_;
+        closing_ = true;
+        fallback_ = false;
+        const bool changed = std::exchange(nativeGrid_, false);
+        const QString owner = std::exchange(sessionOwner_, QString{});
+        QPointer<Overlay> alive(this);
+        const auto native = native_;
+        if (cancel)
+            portal_.closeOverlay(owner, native.get());
+        else if (native)
+            native->hide();
+        if (!alive)
+            return;
+        closing_ = false;
+        if (changed)
+            Q_EMIT nativeGridChanged();
+    }
+
     QPointer<QWindow> window_;
     bool initiallyHidden_;
     bool fallback_ = false;
+    bool nativeGrid_ = false;
+    bool opening_ = false;
+    bool preparing_ = false;
+    bool closing_ = false;
+    bool destroying_ = false;
+    quint64 revision_ = 0;
     PortalEndpoint &portal_;
     QString sessionOwner_;
-    std::unique_ptr<NativeOverlay> native_;
+    std::shared_ptr<NativeOverlay> native_;
 };
 
 class UnsupportedTasks final : public ITaskWindows {
@@ -434,6 +590,15 @@ bool dragPopupStillActive(const IDragWatcher &watcher)
 std::unique_ptr<IOverlayWindow> createOverlayWindow(QWindow &window)
 {
     return std::make_unique<linuxportal::Overlay>(window);
+}
+QMetaObject::Connection observeNativeWindowGrid(IOverlayWindow &overlay, QObject *context,
+                                               std::function<void(bool)> changed)
+{
+    if (auto *linuxOverlay = dynamic_cast<linuxportal::Overlay *>(&overlay))
+        return linuxOverlay->observe(context, std::move(changed));
+    if (context && changed)
+        changed(false);
+    return {};
 }
 std::unique_ptr<ITaskWindows> createTaskWindows()
 {

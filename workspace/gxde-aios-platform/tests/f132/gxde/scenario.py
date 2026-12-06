@@ -12,6 +12,7 @@ import sys
 import time
 
 import dbus
+import dbus.lowlevel
 
 E = Path('/evidence')
 SERVICE = 'org.gxde.Portal'
@@ -105,6 +106,8 @@ class Peer:
 
 
 class Run:
+    boundary_interface = 'org.gxde.F132.CrossOutput'
+
     def __init__(self, mode):
         self.result = {'mode':mode,'passed':False,'stage':'admission','stages':{},'exits':{},'positions':{},'participants':{}}
         self.clients = {}
@@ -119,7 +122,7 @@ class Run:
         self.log.write(json.dumps({'ns':time.monotonic_ns(),'event':event,**kw}, ensure_ascii=False)+'\n')
 
     def init(self):
-        require(self.result['mode'] in ('equal','mixed') and os.getcwd()=='/tmp' and
+        require(self.result['mode'] in ('equal','mixed','cancel-mixed') and os.getcwd()=='/tmp' and
                 os.environ.get('HOME')=='/tmp/f132-home' and os.environ.get('XDG_RUNTIME_DIR')=='/run/f132' and
                 os.environ.get('WAYLAND_DISPLAY')=='wayland-0' and not os.environ.get('WAYLAND_SOCKET') and
                 not os.environ.get('DISPLAY') and os.environ.get('DBUS_SESSION_BUS_ADDRESS')=='unix:path=/run/f132/bus',
@@ -128,6 +131,8 @@ class Run:
             outer=os.environ.get('F132_OUTER_'+kind.upper());require(outer and outer!=os.readlink('/proc/self/ns/'+kind),'missing namespace isolation: '+kind)
         self.bus=dbus.SessionBus(private=True)
         self.api=dbus.Interface(self.bus.get_object('org.freedesktop.DBus','/org/freedesktop/DBus',introspect=False),'org.freedesktop.DBus')
+        controller = str(self.bus.get_unique_name())
+        require(int(self.api.GetConnectionUnixProcessID(controller,timeout=2))==os.getpid(), 'unbound scenario bus caller')
         self.owner=str(self.api.GetNameOwner(SERVICE,timeout=2)); require(self.owner==self.native['owner'],'compositor owner disagrees with supervisor')
         pid=int(self.api.GetConnectionUnixProcessID(self.owner,timeout=2));require(pid==self.native['compositorPid'] and
               os.path.samefile(f'/proc/{pid}/exe','/gx/usr/bin/gxde-wlcom') and int(self.api.GetConnectionUnixUser(self.owner,timeout=2))==os.getuid(), 'foreign compositor owner')
@@ -136,12 +141,12 @@ class Run:
         require(set(self.screens)=={'WL-1','WL-2'} and len(self.native['outputs'])==2,'two actual GXDE outputs required')
         self.left,self.right=(self.screens[n] for n in ('WL-1','WL-2'))
         require(self.left['x']==self.left['y']==self.right['y']==0 and self.right['x']==self.left['width'] and
-                self.left['scale']==1 and self.right['scale']==(2 if self.result['mode']=='mixed' else 1) and
+                self.left['scale']==1 and self.right['scale']==(2 if self.result['mode'] in ('mixed','cancel-mixed') else 1) and
                 all(s['width']>0 and s['height']>0 and abs(s['width']*s['scale']-s['pixelWidth'])<=1 and
                     abs(s['height']*s['scale']-s['pixelHeight'])<=1 for s in self.screens.values()),'actual output geometry/scale mismatch')
         self.w=self.right['x']+self.right['width'];self.h=max(self.left['height'],self.right['height'])
         self.result.update(owner=self.owner,compositorPid=pid,outputs=self.native['outputs'],controllerPid=os.getpid(),
-                           beginRect=[self.right['x']+8,self.right['y']+8,120,56])
+                           controllerCaller=controller,beginRect=[self.right['x']+8,self.right['y']+8,120,56])
         self.result['initialNative']={'windows':self.rows('ListWindows'),'layout':self.rows('GetLayout')}
         require(not any(self.result['initialNative'].values()),'private compositor not empty before its owned participants')
 
@@ -157,6 +162,8 @@ class Run:
         peer=Peer(name,args,env);self.clients[name]=peer
         row=peer.line(8);require(row['e']=='ready' and row['pid']==peer.p.pid,name+': identity mismatch at launch')
         if name=='pointer':require(not row['held'] and not peer.call('S')['held'],'private pointer not idle')
+        if name=='consumer':require(row.get('nativeGrid') is False and row.get('nativeGridTransitions')==[False],
+                                    'native grid observer did not immediately report false before admission')
         require(os.path.samefile(f'/proc/{peer.p.pid}/exe','/probe/'+name),name+': different binary')
         self.result['participants'][name]={'pid':peer.p.pid,'exe':os.readlink(f'/proc/{peer.p.pid}/exe'),'ready':row}
 
@@ -190,6 +197,21 @@ class Run:
         return st['pointer']['held'] and st['source']['presses']==st['source']['starts']==1 and st['source']['dragging'] and st['source']['finishes']==0
 
     def observe(self,kind,st):
+        # Each observation has its own complete-line wire prefixes and an ordered
+        # bus marker; neither a requested coordinate nor a notification is delivery.
+        st=st.copy();st['wireMarks']=trace_marks()
+        if kind=='beforePress':
+            with (E/'consumer.wire').open('rb') as wire:
+                st['wireMarks']['consumer']=sum(len(line) for line in wire if line.endswith(b'\n'))
+        token=secrets.token_hex(16)
+        marker=dbus.lowlevel.SignalMessage('/'+self.boundary_interface.replace('.','/'),self.boundary_interface,'Observed')
+        marker.append(kind,token,signature='ss')
+        serial=self.bus.send_message(marker);self.bus.flush();self.api.GetId(timeout=2)
+        st['boundary']={'sender':self.result['controllerCaller'],'serial':int(serial),'stage':kind,'token':token}
+        cons=st['consumer'];live=cons['granted'] and not any(cons[k] for k in ('hideCount','ends','drops','closes'))
+        transitions=[False,True] if live else [False,True,False] if cons['granted'] else [False]
+        require(cons.get('nativeGrid') is live and cons.get('nativeGridTransitions')==transitions,
+                kind+': production overlay observer disagrees with its original native grant lifetime')
         self.result['stages'][kind]=st;self.event('stage',stage=kind);save(E/'scenario.json',self.result)
 
     @staticmethod
@@ -257,7 +279,7 @@ class Run:
             signature=sorted((r['uuid'],r['x'],r['y'],r['width'],r['height']) for r in st['layout'])
             if signature!=previous:previous=signature;stable_since=time.monotonic()
             return time.monotonic()-stable_since>=.20 and st['consumer']['granted'] and {self.result['alternateUuid'],target}<={r['uuid'] for r in st['layout']}
-        granted=self.until('native-grid',layout);self.result['layout']=granted['layout'];self.result['stages']['granted']=granted
+        granted=self.until('native-grid',layout);self.result['layout']=granted['layout'];self.observe('granted',granted)
         require(all(r['uuid'] in (target,self.result['alternateUuid'],self.result['sourceUuid']) for r in granted['layout']),'unowned native grid member')
         tiles=[r for r in granted['layout'] if r['uuid']==target];require(len(tiles)==1 and tiles[0]['title']==PEERS['target'][0],'ambiguous target thumbnail')
         tile=tiles[0];reserved=dict(zip(('x','y','width','height'),self.result['beginRect']))
@@ -266,9 +288,13 @@ class Run:
         self.result['selectedOutsideOrdinaryTarget']=True
         self.result['positions']['selection']=point;self.point(point)
         def entered(st):
-            require(self.held(st) and self.unread(st['target']) and st['consumer']['granted'],'original gesture ended before selection')
-            return st['target']['enters']>0 and st['target']['willing'] and 'text/plain' in st['target']['offered']
-        self.until('grid-selection',entered)
+            require(self.held(st) and self.unread(st['target']) and st['consumer']['granted'] and
+                    st['consumer']['ends']==st['consumer']['drops']==st['consumer']['closes']==0 and
+                    st['layout']==granted['layout'],'original gesture or native layout changed before selection')
+            return st['target']['enters']>0 and st['target']['willing'] and 'text/plain' in st['target']['offered'] and st['target']['negotiatedAction']==1
+        selected=self.until('grid-selection',entered)
+        if self.result['mode']=='cancel-mixed':
+            self.observe('gridSelected',selected);self.cancel_selected();return
         # A missing compositor frame must not preempt the original button-up.
         # Capture both outputs during the same held interval; report visual
         # failures separately, after collecting the receiver and source terminals.
@@ -301,8 +327,48 @@ class Run:
         require(recv['drops']==recv['accepts']==recv['reads']==1 and recv['receivedMime']=='text/plain' and base64.b64decode(recv['bytes64'],validate=True)==self.payload,'receiver did not read the original MIME/bytes to EOF')
         require(cons['accepted'] and cons['droppedUuid']==target and cons['starts']==cons['ends']==cons['drops']==1,'terminal Portal target disagrees with receiving client')
         self.result['terminal']={'sourceAction':src['action'],'sourceFinishCount':src['finishes'],'acceptedUuid':cons['droppedUuid'],'enters':recv['enters'],'drops':recv['drops'],'reads':recv['reads'],'mime':recv['receivedMime'],'bytes':len(self.payload),'sha256':sha(base64.b64decode(recv['bytes64'])),'eof':recv['eof']}
+        self.result.update(outcome='delivered',delivery=True)
         self.result['stage']='terminal-visual-evidence'
         require(all(row['png'] for row in captures.values()),'transfer completed, but a held-output screenshot was unavailable')
+
+    def cancel_selected(self):
+        selected=self.result['stages']['gridSelected'];st=self.state()
+        require(self.held(st) and self.unread(st['target']) and st['target']['willing'] and
+                st['target']['enters']==selected['target']['enters'] and st['layout']==self.result['layout'],
+                'supported candidate changed before cancellation')
+        self.observe('beforeCancel',st)
+        reply=self.clients['consumer'].call('h');self.event('consumer-hide',reply=reply)
+        require(reply['hideCount']==1 and not reply['mapped'] and reply.get('nativeGrid') is False,
+                'owned overlay hide did not withdraw native guide state')
+        def cancelled(st):
+            cons=st['consumer']
+            require(self.unread(st['target']) and st['target']['enters']==selected['target']['enters'] and
+                    not st['source']['error'] and not cons['accepted'] and cons['droppedUuid']=='',
+                    'cancellation delivered data or selected another destination')
+            return not st['layout'] and not cons['mapped'] and cons['drops']==1 and cons.get('nativeGrid') is False
+        st=self.until('cancelled-native-grid',cancelled);require(st['pointer']['held'],'released before owned cancellation')
+        self.observe('cancelled',st)
+        neutral=self.clear_point(self.right,st['windows'])
+        require(neutral is not None,'no neutral release outside ordinary windows')
+        self.result['positions']['neutralRelease']=neutral;self.point(neutral)
+        fence=self.clients['target'].call('t')
+        require(fence['e']=='synced' and self.unread(fence) and not fence['willing'],
+                'receiver did not relinquish its unread offer before neutral release')
+        st=self.state();require(st['pointer']['held'] and cancelled(st),'not cancelled before neutral release')
+        self.observe('beforeRelease',st)
+        self.result['releaseMarks']=trace_marks();save(E/'scenario.json',self.result)
+        self.result['releaseCommandNs']=time.monotonic_ns();self.pointer('U')
+        final=self.until('cancelled-terminal',lambda st:not st['pointer']['held'] and st['source']['finishes']==1 and
+                         not st['source']['dragging'] and st['consumer']['ends']==1 and cancelled(st))
+        self.observe('released',final)
+        action=final['source']['action']  # QDrag may return the negotiated Copy even after CancelPortal.
+        require(final['source']['presses']==final['source']['starts']==1 and action in ('copy','ignore'),
+                'original source did not finish its one drag')
+        self.result.update(outcome='cancelled-supported-target',delivery=False)
+        self.result['terminal']={'outcome':'cancelled-supported-target','delivery':False,'sourceAction':action,
+                                 'enters':final['target']['enters'],'drops':final['target']['drops'],
+                                 'reads':final['target']['reads'],'eof':final['target']['eof'],
+                                 'accepted':final['consumer']['accepted'],'destinationUuid':final['consumer']['droppedUuid']}
 
     def run(self):
         clean=False

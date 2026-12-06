@@ -1,4 +1,5 @@
 #include <gxde_platform/portal.h>
+#include <gxde_portal/native_window_grid.h>
 
 #include <QCoreApplication>
 #include <QDBusConnection>
@@ -41,10 +42,25 @@ public Q_SLOTS:
             sendErrorReply(QDBusError::UnknownMethod, QStringLiteral("This test service does not implement BeginPortal"));
             return false;
         }
+        if (decision_ == 5) {
+            setDelayedReply(true);
+            connection().send(message().createReply(QVariantList{QStringLiteral("not-a-grant")}));
+            return false;
+        }
+        if (decision_ == 6) {
+            connection().unregisterService(QStringLiteral("org.gxde.Portal"));
+            return true;
+        }
         return decision_ == 0;
     }
     void CancelPortal() { ++cancels_; }
     void SetDecision(int decision) { decision_ = decision; }
+    bool CycleOwner()
+    {
+        auto bus = connection();
+        return bus.unregisterService(QStringLiteral("org.gxde.Portal"))
+                && bus.registerService(QStringLiteral("org.gxde.Portal"));
+    }
     QVariantMap Snapshot() const
     {
         return {{QStringLiteral("begins"), begins_}, {QStringLiteral("cancels"), cancels_},
@@ -358,8 +374,12 @@ private Q_SLOTS:
         QWindow window;
         const auto originalFlags = window.flags();
         const auto originalGeometry = window.geometry();
+        QList<bool> nativeGrid;
         {
             auto overlay = createOverlayWindow(window);
+            const auto observation = observeNativeWindowGrid(*overlay, this, [&](bool active) { nativeGrid.append(active); });
+            QVERIFY(observation);
+            QCOMPARE(nativeGrid, QList<bool>({false}));
             const QRect requested(100, 80, 220, 120);
             QVERIFY(overlay->show(requested));
             QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
@@ -393,6 +413,7 @@ private Q_SLOTS:
         QVERIFY(!window.isVisible());
         QCOMPARE(window.flags(), originalFlags);
         QCOMPARE(window.geometry(), originalGeometry);
+        QCOMPARE(nativeGrid, QList<bool>({false})); // Mapping a fallback never grants a native grid.
     }
 
     void overlayRejectsVisibleHostAndInvalidGeometry()
@@ -420,7 +441,10 @@ private Q_SLOTS:
         const auto foreground = server.createWindow();
         server.focus(foreground);
         QWindow window;
+        QList<bool> nativeGrid;
         auto overlay = createOverlayWindow(window);
+        observeNativeWindowGrid(*overlay, this, [&](bool active) { nativeGrid.append(active); });
+        QCOMPARE(nativeGrid, QList<bool>({false}));
         const QRect geometry(41, 52, 180, 90);
         QCOMPARE(ServiceProcess::call(QStringLiteral("SetDecision"), {1}).type(), QDBusMessage::ReplyMessage);
         QCOMPARE(overlay->show(geometry).code, Code::Denied);
@@ -434,9 +458,11 @@ private Q_SLOTS:
         QCOMPARE(overlay->show(geometry).code, Code::Unsupported);
         QVERIFY(!window.isVisible());
         QCOMPARE(server.focus(), foreground);
+        QCOMPARE(nativeGrid, QList<bool>({false}));
         QCOMPARE(ServiceProcess::call(QStringLiteral("SetDecision"), {0}).type(), QDBusMessage::ReplyMessage);
         QVERIFY(overlay->show(geometry));
         QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+        QCOMPARE(nativeGrid, QList<bool>({false, true}));
         const auto snapshot = ServiceProcess::snapshot();
         QCOMPARE(snapshot.value(QStringLiteral("x")).toInt(), geometry.x());
         QCOMPARE(snapshot.value(QStringLiteral("y")).toInt(), geometry.y());
@@ -446,14 +472,19 @@ private Q_SLOTS:
         overlay->hide();
         QTRY_COMPARE_WITH_TIMEOUT(ServiceProcess::snapshot().value(QStringLiteral("cancels")).toInt(), 1, 1000);
         QVERIFY(!window.isVisible());
+        overlay->hide();
+        QCOMPARE(nativeGrid, QList<bool>({false, true, false}));
+        QCOMPARE(ServiceProcess::snapshot().value(QStringLiteral("cancels")).toInt(), 1);
         QVERIFY(overlay->show(geometry));
         QCOMPARE(ServiceProcess::call(QStringLiteral("EmitClosed")).type(), QDBusMessage::ReplyMessage);
         QTRY_VERIFY_WITH_TIMEOUT(!window.isVisible(), 1000);
+        QCOMPARE(nativeGrid, QList<bool>({false, true, false, true, false}));
         QVERIFY(overlay->show(geometry));
         service.stop();
         QTRY_VERIFY_WITH_TIMEOUT(!window.isVisible(), 1000);
         QVERIFY(overlay->show(geometry)); // the absent service permits native fallback
         QCOMPARE(server.focus(), foreground);
+        QCOMPARE(nativeGrid, QList<bool>({false, true, false, true, false, true, false}));
     }
 
     void unansweredBeginIsCancelledWithoutNativeFallback()
@@ -462,10 +493,194 @@ private Q_SLOTS:
         QVERIFY(service.start());
         QCOMPARE(ServiceProcess::call(QStringLiteral("SetDecision"), {3}).type(), QDBusMessage::ReplyMessage);
         QWindow window;
+        QList<bool> nativeGrid;
         auto overlay = createOverlayWindow(window);
+        observeNativeWindowGrid(*overlay, this, [&](bool active) { nativeGrid.append(active); });
         QCOMPARE(overlay->show(QRect(30, 40, 150, 100)).code, Code::Failed);
         QVERIFY(!window.isVisible());
         QTRY_COMPARE_WITH_TIMEOUT(ServiceProcess::snapshot().value(QStringLiteral("cancels")).toInt(), 1, 1000);
+        QCOMPARE(nativeGrid, QList<bool>({false}));
+    }
+
+    void nativeGridTerminalEvents_data()
+    {
+        QTest::addColumn<QString>("method");
+        QTest::addColumn<QVariantList>("arguments");
+        QTest::newRow("end") << QStringLiteral("EmitEnd") << QVariantList{};
+        QTest::newRow("cancelled-drop") << QStringLiteral("EmitDrop") << QVariantList{QString{}, false};
+        QTest::newRow("accepted-drop") << QStringLiteral("EmitDrop") << QVariantList{QStringLiteral("target"), true};
+        QTest::newRow("closed") << QStringLiteral("EmitClosed") << QVariantList{};
+    }
+
+    void nativeGridTerminalEvents()
+    {
+        QFETCH(QString, method);
+        QFETCH(QVariantList, arguments);
+        ServiceProcess service;
+        QVERIFY(service.start());
+        QWindow window;
+        QList<bool> nativeGrid;
+        auto overlay = createOverlayWindow(window);
+        observeNativeWindowGrid(*overlay, this, [&](bool active) { nativeGrid.append(active); });
+        QVERIFY(overlay->show(QRect(30, 40, 150, 100)));
+        QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+        QCOMPARE(nativeGrid, QList<bool>({false, true}));
+        QCOMPARE(ServiceProcess::call(method, arguments).type(), QDBusMessage::ReplyMessage);
+        QCOMPARE(ServiceProcess::call(method, arguments).type(), QDBusMessage::ReplyMessage);
+        QTRY_COMPARE_WITH_TIMEOUT(nativeGrid, QList<bool>({false, true, false}), 1000);
+        const bool closed = method == QLatin1String("EmitClosed");
+        QCOMPARE(window.isVisible(), !closed);
+        QCOMPARE(ServiceProcess::snapshot().value(QStringLiteral("cancels")).toInt(), 0);
+        overlay->hide();
+        QCOMPARE(nativeGrid, QList<bool>({false, true, false}));
+        QCOMPARE(ServiceProcess::snapshot().value(QStringLiteral("cancels")).toInt(), closed ? 0 : 1);
+    }
+
+    void nativeGridRejectsMalformedAndStaleGrants_data()
+    {
+        QTest::addColumn<int>("decision");
+        QTest::newRow("malformed-reply") << 5;
+        QTest::newRow("departed-owner") << 6;
+    }
+
+    void nativeGridRejectsMalformedAndStaleGrants()
+    {
+        QFETCH(int, decision);
+        ServiceProcess service;
+        QVERIFY(service.start());
+        QCOMPARE(ServiceProcess::call(QStringLiteral("SetDecision"), {decision}).type(), QDBusMessage::ReplyMessage);
+        QWindow window;
+        QList<bool> nativeGrid;
+        auto overlay = createOverlayWindow(window);
+        observeNativeWindowGrid(*overlay, this, [&](bool active) { nativeGrid.append(active); });
+        QCOMPARE(overlay->show(QRect(30, 40, 150, 100)).code, Code::Failed);
+        QVERIFY(!window.isVisible());
+        QCOMPARE(nativeGrid, QList<bool>({false}));
+        if (decision == 5)
+            QCOMPARE(ServiceProcess::snapshot().value(QStringLiteral("cancels")).toInt(), 1);
+    }
+
+    void nativeGridOwnerReplacementDoesNotInheritGrant_data()
+    {
+        QTest::addColumn<bool>("sameConnection");
+        QTest::newRow("new-owner") << false;
+        QTest::newRow("same-owner-reacquired-name") << true;
+    }
+
+    void nativeGridOwnerReplacementDoesNotInheritGrant()
+    {
+        QFETCH(bool, sameConnection);
+        ServiceProcess service;
+        QVERIFY(service.start());
+        QWindow window;
+        QList<bool> nativeGrid;
+        auto overlay = createOverlayWindow(window);
+        observeNativeWindowGrid(*overlay, this, [&](bool active) { nativeGrid.append(active); });
+        const QRect geometry(30, 40, 150, 100);
+        QVERIFY(overlay->show(geometry));
+        QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+        if (sameConnection) {
+            const QDBusReply<bool> cycled(ServiceProcess::call(QStringLiteral("CycleOwner")));
+            QVERIFY(cycled.isValid() && cycled.value());
+        } else {
+            service.stop();
+            QVERIFY(service.start());
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(!window.isVisible(), 1000);
+        QCOMPARE(nativeGrid, QList<bool>({false, true, false}));
+        QCOMPARE(ServiceProcess::snapshot().value(QStringLiteral("begins")).toInt(), sameConnection ? 1 : 0);
+        QCOMPARE(ServiceProcess::snapshot().value(QStringLiteral("cancels")).toInt(), 0);
+        QVERIFY(overlay->show(geometry));
+        QCOMPARE(nativeGrid, QList<bool>({false, true, false, true}));
+        overlay->hide();
+        QCOMPARE(nativeGrid, QList<bool>({false, true, false, true, false}));
+    }
+
+    void nativeGridObserverConnectionLifetimes()
+    {
+        ServiceProcess service;
+        QVERIFY(service.start());
+        QWindow window;
+        QList<bool> disconnected, destroyed, surviving;
+        auto overlay = createOverlayWindow(window);
+        auto context = std::make_unique<QObject>();
+        const auto connection = observeNativeWindowGrid(*overlay, this, [&](bool active) { disconnected.append(active); });
+        observeNativeWindowGrid(*overlay, context.get(), [&](bool active) { destroyed.append(active); });
+        observeNativeWindowGrid(*overlay, this, [&](bool active) { surviving.append(active); });
+        QObject::disconnect(connection);
+        context.reset();
+        QVERIFY(overlay->show(QRect(30, 40, 150, 100)));
+        QCOMPARE(surviving, QList<bool>({false, true}));
+        overlay.reset();
+        QVERIFY(!window.isVisible());
+        QCOMPARE(surviving, QList<bool>({false, true, false}));
+        QCOMPARE(disconnected, QList<bool>({false}));
+        QCOMPARE(destroyed, QList<bool>({false}));
+    }
+
+    void nativeGridObserverReentrantClose()
+    {
+        ServiceProcess service;
+        QVERIFY(service.start());
+        QWindow window;
+        QList<bool> closingReceiver, laterReceiver;
+        auto overlay = createOverlayWindow(window);
+        observeNativeWindowGrid(*overlay, this, [&](bool active) {
+            closingReceiver.append(active);
+            if (active)
+                overlay->hide();
+        });
+        observeNativeWindowGrid(*overlay, this, [&](bool active) { laterReceiver.append(active); });
+        QVERIFY(overlay->show(QRect(30, 40, 150, 100)));
+        QVERIFY(!window.isVisible());
+        QCOMPARE(closingReceiver, QList<bool>({false, true, false}));
+        QCOMPARE(laterReceiver, QList<bool>({false})); // No stale true after the first receiver closed it.
+        QCOMPARE(ServiceProcess::snapshot().value(QStringLiteral("cancels")).toInt(), 1);
+    }
+
+    void nativeGridClosedWhileMappingNeverPublishesGrant()
+    {
+        ServiceProcess service;
+        QVERIFY(service.start());
+        QWindow window;
+        QList<bool> nativeGrid;
+        auto overlay = createOverlayWindow(window);
+        observeNativeWindowGrid(*overlay, this, [&](bool active) { nativeGrid.append(active); });
+        connect(&window, &QWindow::visibleChanged, this, [&](bool visible) {
+            if (visible)
+                overlay->hide();
+        });
+        QCOMPARE(overlay->show(QRect(30, 40, 150, 100)).code, Code::Failed);
+        QVERIFY(!window.isVisible());
+        QCOMPARE(nativeGrid, QList<bool>({false}));
+        QCOMPARE(ServiceProcess::snapshot().value(QStringLiteral("cancels")).toInt(), 1);
+    }
+
+    void nativeGridObserverCanDestroyOverlay()
+    {
+        ServiceProcess service;
+        QVERIFY(service.start());
+        QWindow window;
+        QList<bool> initial, nativeGrid;
+        auto overlay = createOverlayWindow(window);
+        observeNativeWindowGrid(*overlay, this, [&](bool active) {
+            initial.append(active);
+            overlay.reset();
+        });
+        QVERIFY(!overlay);
+        QCOMPARE(initial, QList<bool>({false}));
+        overlay = createOverlayWindow(window);
+        observeNativeWindowGrid(*overlay, this, [&](bool active) {
+            nativeGrid.append(active);
+            if (active)
+                overlay.reset();
+        });
+        const Status shown = overlay->show(QRect(30, 40, 150, 100));
+        QVERIFY(shown);
+        QVERIFY(!overlay);
+        QVERIFY(!window.isVisible());
+        QCOMPARE(nativeGrid, QList<bool>({false, true, false}));
+        QCOMPARE(ServiceProcess::snapshot().value(QStringLiteral("cancels")).toInt(), 1);
     }
 
     void taskWindowsUseEwmhAndInvalidateClosedIds()

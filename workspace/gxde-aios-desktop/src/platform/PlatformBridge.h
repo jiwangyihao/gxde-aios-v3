@@ -12,6 +12,7 @@ class PlatformBridge final : public QObject {
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(QVariantList windows READ windows NOTIFY windowsChanged)
     Q_PROPERTY(bool gridRequiresDrag READ gridRequiresDrag CONSTANT)
+    Q_PROPERTY(bool nativeGridActive READ nativeGridActive NOTIFY nativeGridActiveChanged)
     Q_PROPERTY(bool gridActive READ gridActive NOTIFY gridChanged)
     Q_PROPERTY(bool gridBusy READ gridBusy NOTIFY gridChanged)
     Q_PROPERTY(QString gridStatus READ gridStatus NOTIFY gridChanged)
@@ -30,6 +31,7 @@ public:
     QVariantList windows() const { return m_windows; }
     bool fullscreen() const { return m_fullscreen; }
     bool gridRequiresDrag() const;
+    bool nativeGridActive() const { return m_nativeGridActive; }
     bool gridActive() const { return m_gridActive; }
     bool gridBusy() const { return m_gridBusy; }
     QString gridStatus() const { return m_gridStatus; }
@@ -58,6 +60,7 @@ signals:
     void changed();
     void windowsChanged();
     void gridChanged();
+    void nativeGridActiveChanged();
     void themeChanged();
     void chatBackdropChanged();
     void chatDecorationStatusChanged();
@@ -75,6 +78,7 @@ private:
     bool transitionGrid(GridOperation operation, QString id = {});
     void detachGridWindow();
     void setGridStatus(const QString &status);
+    void setNativeGridActive(bool active);
     void setWindows(QVariantList rows);
     bool report(const gxde::platform::Status &result);
     std::unique_ptr<gxde::platform::IDragWatcher> m_drag;
@@ -88,6 +92,8 @@ private:
     QString m_decorationStatus;
     bool m_chatSurfaceReady = false;
     std::unique_ptr<gxde::platform::IOverlayWindow> m_overlay;
+    QMetaObject::Connection m_nativeGridObservation;
+    bool m_nativeGridActive = false;
     QPointer<QWindow> m_window;
     QVariantList m_windows;
     QString m_status;

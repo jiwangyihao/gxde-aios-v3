@@ -4,13 +4,11 @@ import base64
 import json
 import os
 from pathlib import Path
-import secrets
 import subprocess
 import sys
 import time
 
 import dbus
-import dbus.lowlevel
 
 from scenario import E, OBJECT, PEERS, SERVICE, Run, center, contains, require, save, sha, trace_marks
 from grid_first_audit import CAPTURE_MODES, MOTION_FRAMES, cursor_receipt, motion_receipt
@@ -21,6 +19,8 @@ BOUNDARY = 'org.gxde.F132.GridFirst'
 
 
 class GridFirst(Run):
+    boundary_interface = BOUNDARY
+
     def init(self):
         require(self.result['mode'] in ('grid-first', 'grid-first-mixed') and os.getcwd() == '/tmp' and
                 os.environ.get('HOME') == '/tmp/f132-home' and os.environ.get('XDG_RUNTIME_DIR') == '/run/f132' and
@@ -53,21 +53,6 @@ class GridFirst(Run):
                            observationSeconds=.4, outcome=None, migration=None, delivery=False, captures={})
         self.result['initialNative'] = {'windows': self.rows('ListWindows'), 'layout': self.rows('GetLayout')}
         require(not any(self.result['initialNative'].values()), 'native session not empty before owned participants')
-
-    def observe(self, kind, st):
-        # Run.observe retains its argument; one native state can label several
-        # stages, each of which must retain its own wire and bus boundaries.
-        st = st.copy()
-        st['wireMarks'] = trace_marks()
-        if kind == 'beforePress':
-            with (E / 'consumer.wire').open('rb') as wire:
-                st['wireMarks']['consumer'] = sum(len(line) for line in wire if line.endswith(b'\n'))
-        token = secrets.token_hex(16)
-        marker = dbus.lowlevel.SignalMessage('/org/gxde/F132/GridFirst', BOUNDARY, 'Observed')
-        marker.append(kind, token, signature='ss')
-        serial = self.bus.send_message(marker); self.bus.flush(); self.api.GetId(timeout=2)
-        st['boundary'] = {'sender': self.result['controllerCaller'], 'serial': int(serial), 'stage': kind, 'token': token}
-        super().observe(kind, st)
 
     def launch_all(self):
         self.launch('consumer'); ready = self.clients['consumer'].last; self.result['caller'] = ready['caller']

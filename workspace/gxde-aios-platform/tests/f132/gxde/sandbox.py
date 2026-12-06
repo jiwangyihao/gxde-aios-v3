@@ -96,7 +96,7 @@ class Sandbox:
     def __init__(self, mode):
         self.mode = mode
         self.grid_first = mode in ('grid-first', 'grid-first-mixed')
-        self.mixed = mode in ('mixed', 'grid-first-mixed')
+        self.mixed = mode in ('mixed', 'cancel-mixed', 'grid-first-mixed')
         self.env = dict(os.environ)
         self.children = {}
         self.streams = []
@@ -250,8 +250,8 @@ class Sandbox:
         interfaces = [line.split(':', 1)[0].strip() for line in Path('/proc/net/dev').read_text().splitlines()[2:]]
         require(set(interfaces) <= {'lo'}, f'non-private network interfaces: {interfaces}')
         verified = {}
-        inputs = INPUTS | ({'/probe/grid_first.py', '/probe/grid_first_audit.py', '/lab/usr/bin/grim'}
-                           if self.grid_first else set())
+        inputs = INPUTS | ({'/probe/grid_first.py', '/probe/grid_first_audit.py'} if self.grid_first else set())
+        if self.mode != 'cancel-mixed': inputs = inputs | {'/lab/usr/bin/grim'}
         for line in Path('/probe/inputs.sha256').read_text(encoding='utf-8').splitlines():
             digest, path = line.split('  ', 1)
             require(path in inputs and path not in verified and re.fullmatch('[0-9a-f]{64}', digest),
@@ -672,8 +672,8 @@ class Sandbox:
 
 
 def main():
-    require(len(sys.argv) == 2 and sys.argv[1] in ('equal', 'mixed', 'grid-first', 'grid-first-mixed'),
-            'usage: sandbox.py equal|mixed|grid-first|grid-first-mixed')
+    require(len(sys.argv) == 2 and sys.argv[1] in ('equal', 'mixed', 'cancel-mixed', 'grid-first', 'grid-first-mixed'),
+            'usage: sandbox.py equal|mixed|cancel-mixed|grid-first|grid-first-mixed')
     os.umask(0o077)
     sandbox = Sandbox(sys.argv[1])
     for number in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):

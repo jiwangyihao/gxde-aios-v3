@@ -144,6 +144,7 @@ class PortalBackendFixture : public QObject
     Q_PROPERTY(QString status READ status CONSTANT)
     Q_PROPERTY(bool fullscreen READ fullscreen CONSTANT)
     Q_PROPERTY(bool gridRequiresDrag READ gridRequiresDrag CONSTANT)
+    Q_PROPERTY(bool nativeGridActive READ nativeGridActive CONSTANT)
     Q_PROPERTY(bool gridActive READ gridActive CONSTANT)
     Q_PROPERTY(bool gridBusy READ gridBusy CONSTANT)
     Q_PROPERTY(QString gridStatus READ gridStatus CONSTANT)
@@ -154,6 +155,7 @@ public:
     bool available() const { return m_supported; }
     bool fullscreen() const { return false; }
     bool gridRequiresDrag() const { return true; }
+    bool nativeGridActive() const { return false; }
     bool gridActive() const { return false; }
     bool gridBusy() const { return false; }
     QString gridStatus() const { return {}; }
