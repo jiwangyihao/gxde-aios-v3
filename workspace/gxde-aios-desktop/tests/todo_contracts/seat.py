@@ -4,6 +4,7 @@ from contextlib import ExitStack
 import hashlib
 import importlib
 import json
+import locale
 import os
 from pathlib import Path
 import re
@@ -72,6 +73,9 @@ def main():
     assert os.environ['M9_TEST_HOME'] == os.environ['HOME'] and os.environ.get('GXDE_DSH_LAUNCH_URL') is None
     setup = json.loads(sys.stdin.readline())
     scene = importlib.import_module(case)
+    active_locale = locale.setlocale(locale.LC_ALL, '')
+    codeset = locale.nl_langinfo(locale.CODESET)
+    assert active_locale == os.environ['LC_ALL'] and codeset == 'UTF-8', 'Private locale did not load'
     # Private bus and X server. Never use an inherited desktop or personal AT-SPI bus.
     assert re.fullmatch(r':\d+(?:\.0)?',os.environ['DISPLAY'])
     diagnostics = deque(maxlen=10)
@@ -106,7 +110,8 @@ def main():
         threading.Thread(target=collect,daemon=True).start()
         ui = UI(app,os.environ['F050_RUN'])
         if mode == '--todo':
-            window = ui.attach(setup['owner'])['window']
+            window = (scene.attach(ui, setup['owner']) if hasattr(scene, 'attach')
+                      else ui.attach(setup['owner']))['window']
         else:
             def portal_id():
                 return next((x for x in ui.windows() if '传送门' in run('xdotool','getwindowname',x)),None)
@@ -114,8 +119,10 @@ def main():
             ui.action('size-portal','windowsize','--sync',xid,1240,870,'windowmove','--sync',xid,16,24,
                       'windowactivate','--sync',xid)
             window = ui.window_info(xid)
+        stack.callback(ui.access.close)
         reply({'ready':True,'qtPid':app.pid,'window':window,'desktopId':name,'argv':[str(APP),mode],
                'display':os.environ['DISPLAY'],'config':os.environ['XDG_CONFIG_HOME'],
+               'locale':active_locale,'codeset':codeset,
                'busHash':hashlib.sha256(os.environ['DBUS_SESSION_BUS_ADDRESS'].encode()).hexdigest()})
         for line in sys.stdin:
             command = json.loads(line); op = command['op']; args = command.get('args',{})

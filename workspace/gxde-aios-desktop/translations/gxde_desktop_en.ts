@@ -3743,10 +3743,6 @@ Fingerprint: %3</translation>
             <translation>ID=%1; revision=%2</translation>
         </message>
         <message>
-            <source>切换完成状态：%1</source>
-            <translation>Toggle completion: %1</translation>
-        </message>
-        <message>
             <source>标为未完成：%1</source>
             <translation>Mark as incomplete: %1</translation>
         </message>

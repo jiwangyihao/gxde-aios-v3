@@ -31,6 +31,14 @@ ROOT = '/org/a11y/atspi/accessible/root'
 CHECKED, ENABLED, FOCUSED, SENSITIVE, SHOWING, VISIBLE = (1 << n for n in (4, 8, 12, 24, 25, 30))
 ROW = re.compile(r'^共享待办：(.*)，(已完成|未完成)$', re.DOTALL)
 IDENTITY = re.compile(r'^ID=(.+); revision=(\d+)$')
+ROW_ACTIONS = {'checkbox': ('完成：', '标为未完成：'), 'menu': ('管理待办：', '管理待办：')}
+
+
+def _contains(outer, inner):
+    x, y, width, height = inner
+    left, top, row_width, row_height = outer
+    return (width > 0 and height > 0 and left <= x and top <= y
+            and x + width <= left + row_width + 1 and y + height <= top + row_height + 1)
 
 
 def send(value):
@@ -141,11 +149,14 @@ class Client:
         entry['finished'] = stamp()
         journal(self.proof / (self.prefix + '-actions.jsonl'), dict(stage='after', **entry))
 
-    def click(self, name, kind='click'):
-        node = self.find(name, enabled=True)
+    def _click_node(self, node, kind, **details):
+        require(node.enabled, 'Physical target is disabled: ' + node.name)
         x, y, width, height = node.rect
         self.action(kind, 'mousemove', x + width // 2, y + height // 2, 'click', 1,
-                    accessibleName=name, rect=list(node.rect), point=[x + width // 2, y + height // 2])
+                    accessibleName=node.name, rect=list(node.rect), point=[x + width // 2, y + height // 2], **details)
+
+    def click(self, name, kind='click'):
+        self._click_node(self.find(name, enabled=True), kind)
 
     def focus(self, name):
         for _ in range(64):
@@ -178,6 +189,41 @@ class Client:
         return dict(id=ident, name=run('xdotool', 'getwindowname', ident), pid=self.proc.pid,
                     geometry={key.lower(): int(geometry[key]) for key in ('X', 'Y', 'WIDTH', 'HEIGHT')})
 
+    def _row_control(self, nodes, row, name):
+        found = [node for node in nodes if node.name == name and _contains(row.rect, node.rect)]
+        require(len(found) == 1, 'Missing unique physical control within ' + row.description + ': ' + name)
+        control = found[0]
+        require(not any(item is not row and ROW.fullmatch(item.name) and _contains(item.rect, control.rect)
+                        for item in nodes), 'Control geometry belongs to more than one Todo row: ' + name)
+        return control
+
+    def row_control(self, ident, kind, nodes=None, enabled=False):
+        def observed(nodes):
+            rows = [node for node in nodes if (identity := IDENTITY.fullmatch(node.description))
+                    and identity[1] == ident]
+            require(len(rows) <= 1, 'Duplicate UI stable ID: ' + ident)
+            if not rows:
+                return None
+            row = rows[0]
+            label = ROW.fullmatch(row.name)
+            require(label is not None, 'ID-bearing control is not a Todo row: ' + ident)
+            name = ROW_ACTIONS[kind][label[2] == '已完成'] + label[1]
+            control = self._row_control(nodes, row, name)
+            return control if not enabled or control.enabled else None
+        if nodes is not None:
+            return observed(nodes)
+        return self.wait(lambda: observed(self.access.nodes()), kind + ' in Todo ID=' + ident)
+
+    def focus_row_control(self, ident, kind):
+        for _ in range(64):
+            node = self.row_control(ident, kind, enabled=True)
+            if node.states & FOCUSED:
+                return node
+            self.action('keyboard-focus', 'key', '--clearmodifiers', 'Tab', requestedId=ident,
+                        requestedName=node.name, requestedControl=kind)
+            time.sleep(.04)
+        raise AssertionError('Row control is not reachable by physical Tab: ' + ident + ' ' + kind)
+
     def rows(self, nodes=None):
         nodes = self.access.nodes() if nodes is None else nodes
         result = []
@@ -188,11 +234,11 @@ class Client:
             identity = IDENTITY.fullmatch(node.description)
             require(identity is not None, 'Shared row must expose actual stable ID and revision')
             ident, revision = identity.groups()
-            checkbox = [n for n in nodes if n.name == '切换完成状态：' + ident]
-            require(len(checkbox) == 1, 'Missing unique physical checkbox: ' + ident)
+            checkbox = self._row_control(nodes, node, ROW_ACTIONS['checkbox'][label[2] == '已完成'] + label[1])
             result.append(dict(id=ident, text=label[1], done=label[2] == '已完成', revision=int(revision),
-                               checked=bool(checkbox[0].states & CHECKED), rect=list(node.rect),
-                               checkboxRect=list(checkbox[0].rect), accessibleName=node.name, accessibleDescription=node.description))
+                               checked=bool(checkbox.states & CHECKED), rect=list(node.rect),
+                               checkboxRect=list(checkbox.rect), checkboxAccessibleName=checkbox.name,
+                               accessibleName=node.name, accessibleDescription=node.description))
         result.sort(key=lambda row: (row['rect'][1], row['rect'][0]))
         require(len({row['id'] for row in result}) == len(result), 'Duplicate UI stable IDs')
         return result
@@ -352,10 +398,11 @@ class Client:
             target = next((row for row in before if row['id'] == command['id']), None)
             require(target is not None, 'Target checkbox is not in the real visible rows')
             if keyboard:
-                self.focus('切换完成状态：' + command['id'])
-                self.action('keyboard-check', 'key', '--clearmodifiers', 'space', accessibleName='切换完成状态：' + command['id'])
+                control = self.focus_row_control(target['id'], 'checkbox')
+                self.action('keyboard-check', 'key', '--clearmodifiers', 'space',
+                            accessibleName=control.name, id=target['id'])
             else:
-                self.click('切换完成状态：' + command['id'])
+                self._click_node(self.row_control(target['id'], 'checkbox', enabled=True), 'click', id=target['id'])
             self.wait(lambda: any(row['id'] == target['id'] and row['revision'] > target['revision'] and
                                   row['done'] is not target['done'] and row['checked'] == row['done'] for row in self.rows()),
                       'host-returned checkbox completion revision')
@@ -366,7 +413,7 @@ class Client:
             owners = [node.name.removeprefix('共享所有者：') for node in self.access.nodes() if node.name.startswith('共享所有者：')]
             require(len(owners) == 1, 'No unambiguous visible owner handle')
             editing = op == 'edit-open'
-            self.click('管理待办：' + source['text'])
+            self._click_node(self.row_control(source['id'], 'menu', enabled=True), 'click', id=source['id'])
             self.click('编辑' if editing else '删除', kind='menu-' + op)
             captured = dict(ownerId=owners[0], **{key: source[key] for key in ('id', 'text', 'done', 'revision')})
             if editing:
@@ -434,7 +481,7 @@ class Client:
         if op == 'refresh':
             require(self.editor() is None, 'Explicitly close the modal editor before reaching Refresh')
             self.click('刷新共享待办', kind='explicit-authority-refresh')
-            control = self.find('切换完成状态：' + command['snapshot']['items'][0]['id'], enabled=True)
+            control = self.row_control(command['snapshot']['items'][0]['id'], 'checkbox', enabled=True)
             return dict(self.view(command['snapshot'], command['artifact']), completionControlEnabled=control.enabled)
         if op == 'quit':
             require(self.editor() is None, 'Do not silently discard a failed proof draft during normal shutdown')

@@ -161,9 +161,7 @@ def _row_command(ui, source, edit):
     nodes = ui.access.nodes()
     desc = f"ID={source['id']}; revision={source['revision']}"
     row, = (n for n in nodes if n.description == desc)
-    rx, ry, rw, rh = row.rect
-    button, = (n for n in nodes if n.name == '管理待办：' + source['text'] and n.enabled
-               and rx <= n.rect[0] < rx + rw and ry <= n.rect[1] < ry + rh)
+    button = ui._row_control(nodes, row, '管理待办：' + source['text'])
     previous = set(ui.windows())
     ui._click_node(button, 'open-original-row-menu', id=source['id'], revision=source['revision'])
     def mapped():
@@ -294,7 +292,8 @@ def act(ui, op, args):
             expected = [dict(row, text=args['text'], revision=row['revision'] + 1)
                         if row['id'] == source['id'] else row for row in expected]
         elif op == 'todo-check':
-            ui.click('切换完成状态：' + source['id'], kind='physical-todo-checkbox')
+            ui._click_node(ui.row_control(source['id'], 'checkbox', enabled=True), 'physical-todo-checkbox',
+                           id=source['id'], revision=source['revision'])
             expected = [dict(row, done=not row['done'], revision=row['revision'] + 1)
                         if row['id'] == source['id'] else row for row in expected]
         else:
