@@ -83,7 +83,9 @@ def bundle_path(value, role):
     path = _relative(value, 'toolkit member')
     if role in ('backing', 'bernese') and path.suffix == '.dylib':
         return Path('Frameworks') / path.name
-    if role in ('plugin', 'qmldir', 'typeinfo') and path.parent == PurePosixPath(MODULE):
+    if role == 'plugin' and path.parent == PurePosixPath(MODULE) and path.suffix == '.dylib':
+        return Path('PlugIns/quick') / path.name
+    if role in ('qmldir', 'typeinfo') and path.parent == PurePosixPath(MODULE):
         return Path('Resources') / path
     if role in NOTICES and path == PurePosixPath('share/doc/gxde-gxtk7-cross') / NOTICES[role]:
         return Path('Resources') / path
@@ -204,6 +206,13 @@ def _descriptor(path, roles, doc):
             raise ValueError('toolkit qmldir refers to an uninventoried RCC resource: ' + row[-1])
 
 
+def _plugin_import_links(roles, links):
+    for item in (roles['plugin'], *links):
+        if item['role'] == 'plugin':
+            entry = Path('Resources') / item['path']
+            yield entry, os.path.relpath(bundle_path(item['path'], 'plugin'), entry.parent)
+
+
 def _members(root, doc, roles, *, deployed, binding=None):
     paths, native = {}, {}
     for role, record in roles.items():
@@ -237,6 +246,11 @@ def _members(root, doc, roles, *, deployed, binding=None):
             raise ValueError(f'toolkit link does not match layout: {relative}')
         if local(root, path) != paths[link['role']]:
             raise ValueError(f'toolkit link leaves its declared image: {relative}')
+    if deployed:
+        for entry, target in _plugin_import_links(roles, doc['links']):
+            link = root / entry
+            if not link.is_symlink() or os.readlink(link) != target or local(root, link) != paths['plugin']:
+                raise ValueError(f'toolkit QML entry does not link to the bound plugin: {entry}')
     module_files = {r['path'] for r in doc['files']} | {r['path'] for r in doc['links']}
     module_root = root / (Path('Resources') / MODULE if deployed else Path(MODULE))
     for path in module_root.rglob('*'):
@@ -278,11 +292,35 @@ def _replace_file(path):
         raise ValueError(f'expected a toolkit file destination: {path}')
 
 
-def stage_toolkit(toolkit, contents):
+def _staging_root(contents):
     contents = Path(contents)
     if contents.is_symlink() or not contents.is_dir():
         raise ValueError('missing or non-local toolkit staging Contents directory')
-    contents = contents.resolve(strict=True)
+    return contents.resolve(strict=True)
+
+
+def _copy_member(toolkit, contents, role):
+    target = _destination(contents, bundle_path(toolkit['roles'][role]['path'], role))
+    _replace_file(target)
+    shutil.copy2(toolkit['paths'][role], target)
+    return target
+
+
+def stage_toolkit_native(toolkit, contents):
+    """Expose the Mach-O images to macdeployqt without creating a QML import directory."""
+    contents = _staging_root(contents)
+    for role in sorted(NATIVE):
+        target = _copy_member(toolkit, contents, role)
+        target.chmod(target.stat().st_mode | 0o200)
+    for link in toolkit['document']['links']:
+        target = _destination(contents, bundle_path(link['path'], link['role']))
+        _replace_file(target)
+        target.symlink_to(link['target'])
+
+
+def stage_toolkit_import(toolkit, contents):
+    """Install the declared Gxde import after Qt has populated its parent modules."""
+    contents = _staging_root(contents)
     # Replace only the declared toolkit module and notices, never the SDK wholesale.
     for folder in (Path('Resources') / MODULE, Path('Resources/share/doc/gxde-gxtk7-cross')):
         path = _destination(contents, folder)
@@ -290,16 +328,11 @@ def stage_toolkit(toolkit, contents):
             path.unlink()
         elif path.exists():
             shutil.rmtree(path)
-    for role, record in toolkit['roles'].items():
-        target = _destination(contents, bundle_path(record['path'], role))
-        _replace_file(target)
-        shutil.copy2(toolkit['paths'][role], target)
-        if role in NATIVE:
-            target.chmod(target.stat().st_mode | 0o200)
-    for link in toolkit['document']['links']:
-        target = _destination(contents, bundle_path(link['path'], link['role']))
-        _replace_file(target)
-        target.symlink_to(link['target'])
+    for role in toolkit['roles']:
+        if role not in NATIVE:
+            _copy_member(toolkit, contents, role)
+    for entry, target in _plugin_import_links(toolkit['roles'], toolkit['document']['links']):
+        _destination(contents, entry).symlink_to(target)
     target = _destination(contents, BUNDLE_LAYOUT)
     _replace_file(target)
     shutil.copy2(toolkit['layout'], target)

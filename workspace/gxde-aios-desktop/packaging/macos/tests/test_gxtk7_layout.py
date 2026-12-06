@@ -12,7 +12,8 @@ import unittest
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from gxtk7_layout import (BINDING, BUNDLE_LAYOUT, LAYOUT, MODULE, NATIVE, NOTICES, RCC, SOURCES,
-                         audit_toolkit, audit_toolkit_links, bundle_path, fingerprint, inspect_install, sha, stage_toolkit)
+                         audit_toolkit, audit_toolkit_links, bundle_path, fingerprint, inspect_install, sha,
+                         stage_toolkit_import, stage_toolkit_native)
 from macho import ARM64, GX7_SECTION, audit_links, inspect
 
 
@@ -102,7 +103,8 @@ class ToolkitAuditEdges(unittest.TestCase):
         toolkit = inspect_install(self.sdk)
         contents = self.root / 'synthetic.app/Contents'
         contents.mkdir(parents=True)
-        stage_toolkit(toolkit, contents)
+        stage_toolkit_native(toolkit, contents)
+        stage_toolkit_import(toolkit, contents)
         main = contents / 'MacOS/main'
         main.parent.mkdir()
         main.write_bytes(synthetic_image(bytes.fromhex(toolkit['fingerprint']), binding=True,
@@ -280,13 +282,51 @@ class ToolkitAuditEdges(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'final regular toolkit member'):
             inspect_install(self.sdk)
 
+    def test_deferred_import_survives_parent_deployment_and_relocation(self):
+        alias = MODULE + '/libgxde_style_alias.dylib'
+        real = Path(self.members['plugin']).name
+        (self.sdk / alias).symlink_to(real)
+        self.document['links'].append({'role': 'plugin', 'path': alias, 'target': real})
+        self.save_layout(self.document)
+        toolkit = inspect_install(self.sdk)
+        app = self.root / 'first.app'
+        contents = app / 'Contents'; contents.mkdir(parents=True)
+        stage_toolkit_native(toolkit, contents)
+        # Qt skips an entire import if the directory already exists, even without a qmldir.
+        parents = {'QtQuick': 'module QtQuick', 'QtQuick/Controls': 'module QtQuick.Controls'}
+        for directory, descriptor in parents.items():
+            module = contents / 'Resources/qml' / directory
+            if not module.is_dir():
+                module.mkdir(parents=True)
+                (module / 'qmldir').write_text(descriptor)
+        stage_toolkit_import(toolkit, contents)
+        self.sdk.rename(self.root / 'SDK moved away')
+        contents = app.rename(self.root / 'moved bundle.app') / 'Contents'
+        for directory, descriptor in parents.items():
+            self.assertEqual((contents / 'Resources/qml' / directory / 'qmldir').read_text(), descriptor)
+        for member in (self.members['plugin'], alias):
+            link = contents / 'Resources' / member
+            self.assertTrue(link.is_symlink())
+            self.assertFalse(link.readlink().is_absolute())
+            self.assertEqual(link.resolve(strict=True), contents / 'PlugIns/quick' / real)
+        self.assertEqual(sha(link), toolkit['roles']['plugin']['sha256'])
+
+    def test_same_bytes_at_an_unbound_plugin_entry_are_not_accepted(self):
+        _, contents, main = self.deploy_specimen()
+        link = contents / 'Resources' / self.members['plugin']
+        data = link.read_bytes()
+        link.unlink()
+        link.write_bytes(data)
+        with self.assertRaisesRegex(ValueError, 'QML entry does not link to the bound plugin'):
+            audit_toolkit(contents, inspect(main))
+
     def test_staging_never_follows_a_parent_directory_symlink(self):
         toolkit = inspect_install(self.sdk)
         contents = self.root / 'Contents'; contents.mkdir()
         outside = self.root / 'outside'; outside.mkdir()
         (contents / 'Resources').symlink_to(outside, target_is_directory=True)
         with self.assertRaisesRegex(ValueError, 'non-local toolkit staging directory'):
-            stage_toolkit(toolkit, contents)
+            stage_toolkit_import(toolkit, contents)
         self.assertEqual(list(outside.iterdir()), [])
 
 
