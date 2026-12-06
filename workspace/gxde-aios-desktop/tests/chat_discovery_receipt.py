@@ -28,4 +28,9 @@ def discovery_receipt(envelope):
     for key, allowed in (('stage', STAGES), ('reason', REASONS)):
         value = trace.get(key)
         out[key] = value if isinstance(value, str) and value in allowed else None
+    # Only this failed discovery can classify its own rejected connection.
+    if envelope.get('ready') is False and out['reason'] == 'decoder-peer-not-original' and out['refused']:
+        owner_class = trace.get('reverseOwnerClass')
+        if owner_class in ('zero', 'current-host', 'other-nonzero'):
+            out['reverseOwnerClass'] = owner_class
     return out
