@@ -1,4 +1,5 @@
 #include "ShellHost.h"
+#include "DesktopDataPaths.h"
 #include <QApplication>
 #include <QCryptographicHash>
 #include <QDir>
@@ -9,7 +10,6 @@
 #include <QLockFile>
 #include <QMenu>
 #include <QProcess>
-#include <QStandardPaths>
 #include <QSystemTrayIcon>
 #include <QThread>
 #include <QTimer>
@@ -33,7 +33,7 @@ namespace {
 class QtShellHost final : public ShellHost {
 public:
     Start start(const QString &intent, QString &error) override {
-        const auto dir = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+        const auto dir = DesktopDataPaths::location(QStandardPaths::AppLocalDataLocation);
         if (!QDir().mkpath(dir)) { error = tr("无法建立应用数据目录"); return Start::Failure; }
         const auto name = QStringLiteral("gxde-aios-") + QString::fromLatin1(QCryptographicHash::hash(dir.toUtf8(), QCryptographicHash::Sha256).toHex().left(24));
         lock = std::make_unique<QLockFile>(dir + QStringLiteral("/desktop.lock"));
@@ -55,7 +55,8 @@ public:
                     QThread::msleep(25);
                 }
             }
-            error = tr("无法唤醒现有实例或锁定应用目录"); return Start::Failure;
+            error = tr("无法唤醒现有实例或锁定应用目录 %1。请确认目录可写，或正常退出该目录的现有实例后重试。").arg(dir);
+            return Start::Failure;
         }
         QLocalServer::removeServer(name); // Only the exclusive lock owner can reclaim a stale endpoint.
         server.setSocketOptions(QLocalServer::UserAccessOption);

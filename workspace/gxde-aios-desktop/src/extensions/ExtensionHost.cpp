@@ -8,7 +8,7 @@
 #include <QDir>
 #include <QJsonDocument>
 #include <QLocale>
-#include <QStandardPaths>
+#include "platform/DesktopDataPaths.h"
 #include <QUrlQuery>
 #include <algorithm>
 
@@ -47,7 +47,7 @@ ExtensionHost::ExtensionHost(DshTransport *transport, QObject *parent, const QSt
     // Before the data component existed, an explicitly selected pack without a saved
     // directory came from the user's app-data directory, not the installation.
     const auto defaultRoot = selected.isValid()
-        ? QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/mascots")
+        ? DesktopDataPaths::location(QStandardPaths::AppDataLocation) + QStringLiteral("/mascots")
         : installedMascotRoot();
     m_packDirectory = m_settings->value("extensions/mascotDirectory", defaultRoot).toString();
     m_selectedPack = selected.toString();

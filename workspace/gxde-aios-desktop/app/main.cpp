@@ -1,11 +1,20 @@
 #include "AppEnvironment.h"
 #include "DesktopTranslations.h"
 #include "UiImports.h"
+#include "platform/DesktopDataPaths.h"
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QDir>
 #include <QIcon>
+#include <QLoggingCategory>
 #include <QQuickStyle>
 #include <QQmlComponent>
+#include <QSettings>
+
+namespace {
+Q_LOGGING_CATEGORY(lcTodoLaunch, "gxde.todo.launch", QtWarningMsg)
+Q_LOGGING_CATEGORY(lcDesktopData, "gxde.desktop.data", QtWarningMsg)
+}
 
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
@@ -25,6 +34,9 @@ int main(int argc, char **argv) {
     parser.addOptions({{"chat", QObject::tr("打开 Chat / Code 工作区（默认）")},
                        {"portal", QObject::tr("打开传送门")}, {"todo", QObject::tr("打开置顶待办窗")},
                        {"daemon", QObject::tr("仅启动桌面集成，等待拖放或唤醒")}});
+    const QCommandLineOption dataDir(QStringLiteral("data-dir"),
+        QObject::tr("使用指定的绝对目录保存桌面数据和设置；同一目录复用一个实例。"), QObject::tr("目录"));
+    parser.addOption(dataDir);
     QCommandLineOption scheduledLaunch(QStringLiteral("k9"));
     scheduledLaunch.setFlags(QCommandLineOption::HiddenFromHelp);
     parser.addOption(scheduledLaunch);
@@ -33,6 +45,14 @@ int main(int argc, char **argv) {
     int count = 0;
     for (const auto &option : {"chat", "portal", "todo", "daemon"}) if (parser.isSet(option)) { intent = option; ++count; }
     if (count > 1) parser.showHelp(2);
+    if (parser.isSet(dataDir)) {
+        const QString reason = DesktopDataPaths::selectRoot(parser.value(dataDir));
+        if (!reason.isEmpty()) {
+            qCInfo(lcTodoLaunch, "role.failure");
+            qCritical().noquote() << reason;
+            return 2;
+        }
+    }
     if (parser.isSet(scheduledLaunch)) {
         if (intent != QStringLiteral("daemon")) parser.showHelp(2);
         if (!KeepalivePreferences().schedulerLaunchAllowed()) return 0;
@@ -40,9 +60,25 @@ int main(int argc, char **argv) {
     auto host = createShellHost();
     QString error;
     const auto start = host->start(intent, error);
-    if (start == ShellHost::Start::Forwarded) return 0;
-    if (start == ShellHost::Start::Failure) { qCritical().noquote() << error; return 1; }
+    if (start == ShellHost::Start::Forwarded) {
+        qCInfo(lcTodoLaunch, "role.forwarded-ack");
+        return 0;
+    }
+    if (start == ShellHost::Start::Failure) {
+        qCInfo(lcTodoLaunch, "role.failure");
+        qCritical().noquote() << error;
+        return 1;
+    }
+    qCInfo(lcTodoLaunch, "role.primary");
     AppEnvironment window(*host);
+    if (lcDesktopData().isInfoEnabled() && parser.isSet(dataDir)) {
+        const auto &root = DesktopDataPaths::explicitRoot();
+        const auto settings = QSettings().fileName();
+        const auto relative = QDir(root).relativeFilePath(settings);
+        const bool settingsInRoot = !relative.isEmpty() && QDir::isRelativePath(relative)
+            && relative != QStringLiteral("..") && !relative.startsWith(QStringLiteral("../"));
+        qCInfo(lcDesktopData, "settings.in-root=%d desk.same-root=%d", int(settingsInRoot), int(window.desk.dataDirectory() == root));
+    }
     // Basic supplies controls not implemented by GXTK7; it must not hide a missing installation.
     if (QQmlComponent module(&window.qml, gxStyle, u"GXMainWindow", QQmlComponent::PreferSynchronous); !module.isReady()) {
         qCritical().noquote() << QObject::tr("无法加载 QtQuick.Controls.Gxde。请安装 qml6-module-qtquick-controls-gxde 和 libgxde-bernese-qt6-0；私有安装请检查 QML_IMPORT_PATH。")

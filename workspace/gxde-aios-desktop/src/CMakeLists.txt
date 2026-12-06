@@ -18,6 +18,7 @@ add_library(gxde_desktop_core STATIC
     input/ChatFilePicker.cpp input/ChatFilePicker.h
     input/SelectedFilePolicy.cpp input/SelectedFilePolicy.h
     input/LocalPreviewImage.cpp input/LocalPreviewImage.h
+    platform/DesktopDataPaths.cpp platform/DesktopDataPaths.h
     platform/DesktopServices.cpp platform/DesktopServices.h
     platform/ShellHost.cpp platform/ShellHost.h
     platform/ApprovalNotices.cpp platform/ApprovalNotices.h

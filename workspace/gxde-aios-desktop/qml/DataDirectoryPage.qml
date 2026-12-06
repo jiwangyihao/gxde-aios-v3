@@ -16,9 +16,12 @@ ColumnLayout {
     }
     GX.Label {
         Layout.fillWidth: true; wrapMode: Text.WordWrap
-        text: qsTr("选择本机目录。窗口设置和已有的旧版备份会复制到其中的 desk 文件夹，原目录保留。暂存记录、原件和待办不移动，DSH 和系统偏好不变。")
+        text: page.store.dataDirectoryFixed
+            ? qsTr("本次由 --data-dir 指定桌面数据和设置目录。如需更换，请用新的绝对目录启动。")
+            : qsTr("选择本机目录。窗口设置和已有的旧版备份会复制到其中的 desk 文件夹，原目录保留。暂存记录、原件和待办不移动，DSH 和系统偏好不变。")
     }
     GridLayout {
+        visible: !page.store.dataDirectoryFixed
         columns: page.width < 440 ? 1 : 2
         Layout.fillWidth: true
         GX.TextField {
@@ -29,6 +32,7 @@ ColumnLayout {
         GX.Button { text: qsTr("浏览目录…"); onClicked: page.store.chooseDataDirectory(page.ownerWindow) }
     }
     GX.Button {
+        visible: !page.store.dataDirectoryFixed
         highlighted: true
         text: qsTr("切换桌面数据目录"); enabled: candidate.text.length > 0
         onClicked: {
