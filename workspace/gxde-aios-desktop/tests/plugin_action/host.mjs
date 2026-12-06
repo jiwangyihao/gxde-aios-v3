@@ -152,6 +152,7 @@ function observeHttp(port, connection, manifest, record) {
   let serial = 0, lastPins = authority();
   const sockets = new Set();
   let disconnected = false, rejectedConnections = 0, loseNextReply = false, heldReply;
+  let catalogGate;
   const accepted = channel('net.server.socket');
   const observeSocket = ({ socket }) => {
     if (socket.localPort !== port) return;
@@ -230,6 +231,21 @@ function observeHttp(port, connection, manifest, record) {
       };
       restoreRequest = () => { if (req.emit === tappedEmit) req.emit = emit; };
       req.emit = tappedEmit;
+    }
+    if (kind === 'contributions' && catalogGate) {
+      // Gzip can write chunks before end(). Hold the entire response at the socket
+      // boundary; release the original operations in order, without synthesizing a reply.
+      const gate = catalogGate.promise;
+      const { flushHeaders, write, end } = res;
+      const defer = (send, args) => gate.then(() => { if (!res.destroyed) send.apply(res, args); });
+      res.flushHeaders = (...args) => { defer(flushHeaders, args); };
+      res.write = (...args) => { defer(write, args); return true; };
+      res.end = (...args) => {
+        assert.equal(req.socket.bytesWritten, writtenBefore);
+        record({ ...entry, phase: 'catalog-held', statusCode: res.statusCode });
+        defer(end, args);
+        return res;
+      };
     }
     if (capture) {
       const write = res.write, end = res.end, flushHeaders = res.flushHeaders;
@@ -331,6 +347,16 @@ function observeHttp(port, connection, manifest, record) {
       incoming.unsubscribe(observe);
       accepted.unsubscribe(observeSocket);
       heldReply?.response.destroy();
+      catalogGate?.resolve();
+    },
+    holdCatalog() {
+      assert.equal(catalogGate, undefined);
+      catalogGate = Promise.withResolvers();
+    },
+    releaseCatalog() {
+      assert.ok(catalogGate);
+      catalogGate.resolve();
+      catalogGate = undefined;
     },
     disconnect() {
       assert.ok(!disconnected && !heldReply, 'No other transport fault may overlap');
@@ -549,7 +575,13 @@ try {
           enabled, before, after } });
         stage = 'supervisor-commands';
       } else if (command === 'disconnect') snapshot(command, { fault: witness.disconnect() });
-      else if (command === 'reconnect') snapshot(command, { fault: witness.reconnect() });
+      else if (command === 'hold-catalog') {
+        witness.holdCatalog();
+        snapshot(command);
+      } else if (command === 'release-catalog') {
+        witness.releaseCatalog();
+        snapshot(command);
+      } else if (command === 'reconnect') snapshot(command, { fault: witness.reconnect() });
       else if (command === 'arm-lost-reply') snapshot(command, { fault: witness.armLostReply() });
       else if (command === 'drop-reply') snapshot(command, { fault: await witness.dropReply() });
       else if (command === 'quit') stop('supervisor-quit');

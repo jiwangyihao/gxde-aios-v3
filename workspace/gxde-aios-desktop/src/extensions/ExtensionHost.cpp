@@ -182,6 +182,22 @@ QVariantList ExtensionHost::plugins() const
     return result;
 }
 bool ExtensionHost::enabled(const QString &package) const { return m_enabled.contains(package); }
+void ExtensionHost::invalidateCatalog(const QString &reason)
+{
+    // A bridge change names no package. Keep local opt-ins, but no old declaration
+    // or earlier catalog GET may authorize another gesture or a late UI effect.
+    ++m_catalogGeneration;
+    m_plugins = {};
+    m_bridgeVersion.clear();
+    if (m_panelVisible) invalidatePanel(reason);
+    for (auto it = m_pending.cbegin(); it != m_pending.cend(); ++it)
+        sendFrame({{"t", "cancel"}, {"pending", it.key()}});
+    m_pending.clear();
+    m_inflight.clear();
+    m_earlyCompletions.clear();
+    reconcileSubscriptions();
+    if (!m_panelVisible) touch();
+}
 bool ExtensionHost::ingestContributions(const QJsonObject &response)
 {
     m_bridgeVersion.clear(); // Invalid, missing or old metadata is not a release report.
@@ -491,7 +507,7 @@ QVariantMap ExtensionHost::panel() const
     // readable, but not actionable, while the new generation is loading.
     if (m_panel.contains("view") && !m_panel.contains("error")) result.insert("rendered", m_rendered.value("root"));
     result.insert("issues", m_rendered.value("issues"));
-    result.insert("canReload", !m_streamInterrupted);
+    result.insert("canReload", canReloadPanel());
     return result;
 }
 void ExtensionHost::openPanel(const QString &package, const QString &id, const QString &sessionId, const QString &messageId)
@@ -552,7 +568,12 @@ void ExtensionHost::closePanel()
     touch();
     if (outstanding) emit noticeRequested(tr("扩展操作结果待确认。请在扩展面板中刷新并核对，再决定是否重试。"));
 }
-void ExtensionHost::refreshPanel() { if (m_panelVisible && !m_streamInterrupted) requestPanel(); }
+bool ExtensionHost::canReloadPanel() const
+{
+    return m_panelVisible && !m_streamInterrupted &&
+        !contribution(m_panel.value("pkg").toString(), "panels", m_panel.value("id").toString()).isEmpty();
+}
+void ExtensionHost::refreshPanel() { if (canReloadPanel()) requestPanel(); }
 void ExtensionHost::requestPanel()
 {
     if (!m_transport || !m_transport->authenticated() || m_streamInterrupted) {
@@ -671,7 +692,7 @@ void ExtensionHost::streamMessage(const QString &text)
         m_heartbeat.start(interval * 1000);
         for (auto it = m_subscriptions.begin(); it != m_subscriptions.end(); ++it) sendSubscription(it.key());
     } else if (type == "changed") {
-        if (m_panelVisible) invalidatePanel(tr("扩展已更改。请刷新面板。"));
+        invalidateCatalog(tr("扩展已更改。请刷新面板。"));
         m_refreshDebounce.start();
     }
     else if (type == "error") fail(tr("Extension stream: %1").arg(frame.value("message").toString(frame.value("code").toString())));
