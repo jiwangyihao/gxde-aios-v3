@@ -53,18 +53,29 @@ Native.GXMainWindow {
     windowColor: Native.GxdePalette.window
     borderColor: Native.GxdePalette.frameBorder
     translucentBackground: appPlatform.chatBackdropActive
+    Binding on windowRadius {
+        // GXMainWindow masks its entire decorated frame with a shader. The raster backend cannot draw it.
+        when: root.contentItem.GraphicsInfo.api === GraphicsInfo.Software
+        value: 0
+    }
     property size manualPortalSize: panelPreferences.value("manualSize", Qt.size(-1, -1))
     Core.Settings {
         id: panelPreferences
         category: "panel"
     }
-    Connections {
-        target: appearance
-        function applyScheme() {
-            if (appearance.scheme === "system") Native.GxdeTheme.followSystem = true
-            else Native.GxdeTheme.isDark = appearance.scheme === "dark"
+    QtObject {
+        // With no portal preference GXDE may announce GtkTheme without changing Qt's style hints.
+        readonly property string toolkitScheme: {
+            if (appearance.scheme !== "system") return appearance.scheme
+            if (Qt.platform.os === "linux" && root.appPlatform.dark !== Native.GxdeTheme.systemDark)
+                return root.appPlatform.dark ? "dark" : "light"
+            return "system"
         }
-        function onSchemeChanged() { applyScheme() }
+        function applyScheme() {
+            if (toolkitScheme === "system") Native.GxdeTheme.followSystem = true
+            else Native.GxdeTheme.isDark = toolkitScheme === "dark"
+        }
+        onToolkitSchemeChanged: applyScheme()
         Component.onCompleted: applyScheme()
     }
     Connections {

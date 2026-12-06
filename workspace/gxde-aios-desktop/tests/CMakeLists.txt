@@ -263,6 +263,13 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         endforeach()
     endforeach()
 
+    add_test(NAME chat_theme_live_x11 COMMAND "${CMAKE_COMMAND}" -E env
+        "QML_IMPORT_PATH=${GXDE_GXTK7_QML_ROOT}"
+        "LD_LIBRARY_PATH=$<TARGET_FILE_DIR:GxdeBernese::Qt6>:$<TARGET_FILE_DIR:Qt6::Core>"
+        "${GXDE_PREFERENCE_PYTHON}" -B "${CMAKE_CURRENT_SOURCE_DIR}/chat_theme_live_x11.py"
+        --app $<TARGET_FILE:gxde-aios-desktop> --artifacts "${CMAKE_BINARY_DIR}/artifacts/chat-theme-live")
+    set_tests_properties(chat_theme_live_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 120)
+
     # Measure the real Main through the existing isolated W5 display and unchanged ROIs.
     set(appearance_fixture_dir "${GXDE_PLATFORM_SOURCE_DIR}/tests/f054")
     if(EXISTS "${appearance_fixture_dir}/surface_evidence.cpp" AND EXISTS "${appearance_fixture_dir}/private-display.sh")
