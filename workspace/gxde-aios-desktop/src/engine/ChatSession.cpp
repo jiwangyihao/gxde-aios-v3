@@ -1025,9 +1025,12 @@ void ChatSession::sendContent(QJsonArray content, const QString &requestId)
     m_sendSubmitted = true;
     auto version = m_engine->m_pendingVersions.find(m_id);
     if (version != m_engine->m_pendingVersions.end() && version->edge.requestId == requestId) version->submitted = true;
-    m_engine->call(QStringLiteral("session/prompt"), request({{"sessionId", m_id}, {"requestId", requestId},
-                   {"mode", m_mode}, {"content", content}, {"clientTimeZone", QString::fromUtf8(QTimeZone::systemTimeZoneId())}}), this,
-                   [this, requestId](QJsonValue value, const QString &error) {
+    QJsonObject prompt{{"sessionId", m_id}, {"requestId", requestId}, {"mode", m_mode}, {"content", content}};
+    // DSH accepts UTC or a named IANA zone, not an empty ID or a local abbreviation.
+    const auto zone = QTimeZone::systemTimeZoneId();
+    if (zone == "UTC" || (zone.contains('/') && !zone.startsWith('/') && QTimeZone::isTimeZoneIdAvailable(zone)))
+        prompt.insert(QStringLiteral("clientTimeZone"), QString::fromUtf8(zone));
+    m_engine->call(QStringLiteral("session/prompt"), request(prompt), this, [this, requestId](QJsonValue value, const QString &error) {
         finishSend(requestId, !error.isEmpty() ? error : value.toObject().value("accepted").toBool()
             ? QString() : tr("未确认入队。原图和文字已保留，请先核对会话记录再决定是否重试。"));
     });
