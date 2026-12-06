@@ -1286,7 +1286,7 @@ bool DeskStore::completeDrag(const QString &token, DragDelivery delivery)
     if (index < 0 || drag.reordered || delivery == DragDelivery::Internal)
         return false;
     if (delivery == DragDelivery::Unconfirmed) {
-        emit notice(tr("接收结果待确认。请先到目标应用查看，再决定是否移除暂存项。"));
+        emit notice(tr("暂存项已保留。请先查看目标窗口，确认内容是否已送达。"));
         return false;
     }
     if (delivery == DragDelivery::NotDelivered) {

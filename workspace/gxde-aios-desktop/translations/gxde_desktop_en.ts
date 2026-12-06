@@ -1679,8 +1679,8 @@ Select the destination conversation before restoring the text and images. You st
             <translation>The staged original failed its integrity check. Check the source file before staging it again.</translation>
         </message>
         <message>
-            <source>接收结果待确认。请先到目标应用查看，再决定是否移除暂存项。</source>
-            <translation>Delivery is unconfirmed. Check the receiving app before deciding whether to remove the staged item.</translation>
+            <source>暂存项已保留。请先查看目标窗口，确认内容是否已送达。</source>
+            <translation>The item is still in staging. Check the destination window to see whether the content arrived.</translation>
         </message>
         <message>
             <source>拖动已取消或目标未接收。可以从暂存区再拖一次。</source>
