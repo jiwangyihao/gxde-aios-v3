@@ -650,6 +650,37 @@ def tooltip_journey(ui, host, locale):
             "originalTextUnchanged": True, "speechExecutions": 0}
 
 
+def extraction_result_journey(ui, host, locale):
+    action, title, field = {
+        "en_US": ("Extract links and email addresses", "Extracted links and email addresses", "Local processing result"),
+        "zh_CN": ("提取链接与邮箱", "提取的链接与邮箱", "本地处理结果"),
+    }[locale]
+    email = "Reader+%1@Example.invalid"
+    url = "https://Example.invalid/A%2Fb?q=%E4%B8%AD&tag=Mixed"
+    original = f"合成原文 %1 · %2\nContact: {email}\n链接：{url}。"
+    item = ui.stage(host, original, "extraction-input")
+    before = host.snapshot("before-extraction")
+    ui.click(action)
+    ui.command("mousemove", 1, 1)
+    output = ui.find(field, action=False)
+    dialogs = [n for n in ui.accessibility.nodes(ui.app.pid, role="dialog") if n.visible]
+    require(len(dialogs) == 1, "Expected one visible extraction result dialog")
+    dialog = dialogs[0]
+    x, y, width, height = dialog.rect
+    ox, oy, ow, oh = output.rect
+    require(x <= ox and y <= oy and ox + ow <= x + width and oy + oh <= y + height,
+            "Result field is outside the observed dialog")
+    value = output.text.replace("\u2029", "\n")
+    ui.capture("extracted-result")
+    require(dialog.name == title, "Unexpected extraction result title: " + repr(dialog.name))
+    require(value == email + "\n" + url, "Extracted email or URL changed")
+    after = host.snapshot("after-extraction")
+    require(before == after and after["items"] == [item] and item["text"] == original,
+            "Extraction changed the staged original")
+    return {"locale": locale, "title": dialog.name, "text": value, "itemId": item["id"],
+            "revision": after["revision"], "dialogRect": dialog.rect, "fieldRect": output.rect}
+
+
 def journey(config, recorder, host, seat, report):
     control = None
     with ExitStack() as stack:
@@ -659,6 +690,9 @@ def journey(config, recorder, host, seat, report):
         stack.callback(ui.close)
         stack.push(ui.failure_snapshot)
         report["originalInstalledProcess"] = app.original
+        if config["resultLocale"]:
+            report["extractedResult"] = extraction_result_journey(ui, host, config["resultLocale"])
+            return
         if config["tooltipLocale"]:
             report["tooltip"] = tooltip_journey(ui, host, config["tooltipLocale"])
             return
@@ -786,6 +820,8 @@ def session(config_path):
                         "missing-after-preview", "missing-at-startup"], "oldEightStopCasesRun": False}
     if config["tooltipLocale"]:
         report["cases"] = ["installed-read-aloud-tooltip"]
+    elif config["resultLocale"]:
+        report["cases"] = ["installed-extraction-result"]
     host = None
     try:
         recorder.run([config["programs"]["xprop"], "-root", "-f", "AT_SPI_BUS", "8s", "-set",
@@ -843,8 +879,8 @@ def inside(config_path):
         "SDL_DISKAUDIOFILE": str(seat / "unexpected.pcm"),
         "DBUS_SYSTEM_BUS_ADDRESS": "unix:path=/run/no-f044-system-bus",
         "OTEL_SDK_DISABLED": "true", "DSH_TELEMETRY_DISABLED": "1"})
-    if config["tooltipLocale"]:
-        locale = config["tooltipLocale"]
+    locale = config["tooltipLocale"] or config["resultLocale"]
+    if locale:
         env.update(LANG=locale + ".UTF-8", LC_ALL=locale + ".UTF-8", LANGUAGE=locale)
     if config["qml_import"]:
         env["QML_IMPORT_PATH"] = os.pathsep.join(config["qml_import"])
@@ -897,8 +933,11 @@ def outer(argv):
     parser.add_argument("--library-path", action="append", default=[], help="Trusted SDK library root; repeatable")
     parser.add_argument("--dependency-root", action="append", default=[], help="Additional explicit read-only dependency tree")
     parser.add_argument("--timeout", type=int, default=180, help="Maximum private-seat lifetime in seconds (default: 180)")
-    parser.add_argument("--tooltip-locale", choices=("en_US", "zh_CN"),
-                        help="Only hover the read-aloud tile and check its three visible lines; do not start speech")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--tooltip-locale", choices=("en_US", "zh_CN"),
+                       help="Only hover the read-aloud tile and check its three visible lines; do not start speech")
+    modes.add_argument("--result-locale", choices=("en_US", "zh_CN"),
+                       help="Only open the extraction result and check its localized title and unchanged text")
     args = parser.parse_args(argv)
     require(args.timeout > 0, "Timeout must be positive")
     prefix = Path(args.prefix).resolve(strict=True)
@@ -971,6 +1010,7 @@ def outer(argv):
               "clipboard": str(clipboard),
               "programs": programs, "script": str(Path(__file__).resolve()), "config": str(config_path),
               "tooltipLocale": args.tooltip_locale,
+              "resultLocale": args.result_locale,
               "qml_import": list(map(str, imports)), "library_path": list(map(str, libraries)),
               "outer_namespaces": {name: os.readlink(f"/proc/self/ns/{name}") for name in NAMESPACES}}
     save(config_path, config)
