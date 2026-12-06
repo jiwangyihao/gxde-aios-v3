@@ -71,6 +71,7 @@ WorkbenchDialog {
                 activeFocusOnTab: true
                 selectByKeyboard: true
                 selectByMouse: true
+                selectedTextColor: GX.GxdePalette.dark ? GX.GxdePalette.window : GX.GxdePalette.text
                 textFormat: TextEdit.PlainText
                 wrapMode: TextEdit.Wrap
                 Accessible.name: dialog.title

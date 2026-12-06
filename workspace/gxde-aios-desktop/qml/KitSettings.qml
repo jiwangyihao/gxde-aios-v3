@@ -182,6 +182,7 @@ Item {
                 wrapMode: TextEdit.Wrap
                 selectByMouse: true
                 selectByKeyboard: true
+                selectedTextColor: GX.GxdePalette.dark ? GX.GxdePalette.window : GX.GxdePalette.text
                 activeFocusOnTab: true
                 Accessible.name: licenseDialog.title
                 Accessible.readOnly: licenseText.readOnly
