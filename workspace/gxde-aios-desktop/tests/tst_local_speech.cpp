@@ -375,6 +375,7 @@ private slots:
         else QTRY_VERIFY(!dialog->property("visible").toBool());
         QTest::qWait(300); // Allow buffered output and process-exit delivery to settle.
         const auto settled = sample(QStringLiteral("settled"), owned, control, clock, cancelled);
+        QVERIFY2(settled.owned >= playing.owned, "The owned audio sink disappeared or was truncated during cancellation");
         QTest::qWait(600);
         const auto after = sample(QStringLiteral("after-stop"), owned, control, clock, settled);
         QTest::qWait(400);
