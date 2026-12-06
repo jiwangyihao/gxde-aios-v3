@@ -15,6 +15,8 @@ GX.Dialog {
     focus: true
     modal: false
     movable: false
+    // The software renderer cannot blur the Portal actions underneath the title.
+    blurBehind: parent !== null && parent.GraphicsInfo.api !== GraphicsInfo.Software
     title: qsTr("本地朗读")
     property string itemId: ""
     property bool truncated: false
