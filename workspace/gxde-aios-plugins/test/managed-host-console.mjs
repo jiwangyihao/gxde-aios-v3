@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Local QA console only: the installed official Host owns all service, data and authentication behavior.
-// <bundled-node> managed-host-console.mjs <runtime> <owned-data-root> [--patch <official-overlay> [--decoder-owner <supervisor-descriptor> <descriptor-sha256>]]
+// <bundled-node> managed-host-console.mjs <runtime> <owned-data-root> [--patch <official-overlay> [--decoder-owner <supervisor-descriptor> <descriptor-sha256> [--discovery-auth]]]
+// --discovery-auth consumes GXDE_QA_DISCOVERY_KEY from the supervisor's private child environment for one model-list request only.
 // Type stop (or close stdin) for native graceful shutdown. Read bootstrap.json privately; never print it.
 import { mkdir, lstat, open, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
@@ -16,8 +17,11 @@ let phase = 'console-arguments', lastCompleted = null, bootstrapOwned = false;
 function begin(step) { lastCompleted = phase; phase = step; }
 const stdout = process.stdout.write, stderr = process.stderr.write;
 try {
-  const guarded = extra.length === 5 && extra[0] === '--patch' && extra[2] === '--decoder-owner';
+  const authenticatedDiscovery = extra.length === 6 && extra[5] === '--discovery-auth';
+  const guarded = (extra.length === 5 || authenticatedDiscovery) && extra[0] === '--patch' && extra[2] === '--decoder-owner';
   check(runtimeArg && rootArg && (extra.length === 0 || extra.length === 2 && extra[0] === '--patch' || guarded), 'usage-runtime-data-root-optional-patch-and-decoder');
+  let discoveryKey = authenticatedDiscovery ? process.env.GXDE_QA_DISCOVERY_KEY : undefined;
+  delete process.env.GXDE_QA_DISCOVERY_KEY; // Never pass this identity to the installed Host environment or its children.
   begin('runtime-identity');
   const runtime = await inspectRuntime(runtimeArg);
   await assertBundledNode(runtime);
@@ -97,7 +101,9 @@ try {
   check(host.ctx.get('gxdeTodo'), 'formal-single-writer-services-required');
   if (decoderGuard) {
     begin('model-discovery');
-    await decoderGuard.discover(host);
+    if (authenticatedDiscovery) check(discoveryKey?.trim(), 'decoder-discovery-identity-required');
+    await decoderGuard.discover(host, discoveryKey);
+    discoveryKey = undefined;
   }
   begin('bootstrap-build');
   const bootstrap = join(root, 'bootstrap.json');
