@@ -84,6 +84,8 @@ async function main() {
     assert.equal(other.events.accepted, 2); assert.equal(other.events.bytes, 0);
     assert.equal(guard.stats.chat.admitted, 0); assert.equal(guard.stats.chat.refused, 1);
     assert.equal(guard.stats.metadata.refused, 1);
+    assert.equal(guard.stats.chat.lastRefusal, 'decoder-peer-unproved');
+    assert.equal(guard.stats.metadata.lastRefusal, 'decoder-peer-unproved');
     for (const target of [origin + '/unexpected', 'http://127.0.0.1:' + (port === 65535 ? port - 1 : port + 1) + '/v1/models']) {
       await assert.rejects(fetch(target, { signal: AbortSignal.timeout(4000) }));
     }
@@ -92,8 +94,14 @@ async function main() {
     const afterExit = once(other.server, 'connection').then(([s]) => once(s, 'close'));
     await assert.rejects(fetch(origin + '/v1/models', { signal: AbortSignal.timeout(4000) })); await afterExit;
     assert.equal(other.events.accepted, 3); assert.equal(other.events.bytes, 0);
+    await close(other.server);
+    await assert.rejects(fetch(origin + '/v1/models', { signal: AbortSignal.timeout(4000) }));
+    assert.equal(guard.stats.metadata.admitted, 1);
+    assert.equal(guard.stats.metadata.refused, 3);
+    assert.equal(guard.stats.metadata.lastRefusal, 'decoder-connect-failed');
     console.log(JSON.stringify({ checks: 'same-socket', positiveReceivedBytes: first.bytes, wrongOwnerBytes: 0,
-      rejectedAfterOwnerExit: true, priorAdmissionNotReused: true, win32TableCases: 4, nativeWindowsExecuted: false, stats: guard.stats }));
+      rejectedAfterOwnerExit: true, priorAdmissionNotReused: true, closedPortRefused: true,
+      win32TableCases: 4, nativeWindowsExecuted: false, stats: guard.stats }));
   } finally {
     await guard?.close(); if (other?.server.listening) await close(other.server);
     if (child.exitCode === null && child.signalCode === null) { child.kill(); await exited; }

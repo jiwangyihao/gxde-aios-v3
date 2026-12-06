@@ -1,10 +1,26 @@
 // One trace per official discovery call; observe its own Undici request objects, never response content.
-import { AsyncLocalStorage } from 'node:async_hooks';
 import { channel } from 'node:diagnostics_channel';
 import { check } from './managed-host-lifecycle.mjs';
 
+const discoveryReasons = new Set(['NO_DISCOVERY', 'INVALID_DISCOVERY', 'DISCOVERY_UNSUPPORTED', 'DISCOVERY_FAILED', 'ABORTED', 'INVALID_CREDENTIAL']);
+const refusalReasons = new Set(['decoder-origin-refused', 'decoder-connect-failed', 'decoder-route-refused',
+  'decoder-guard-closed', 'decoder-socket-changed', 'decoder-peer-unproved', 'decoder-owner-check-unavailable',
+  'decoder-not-original-process', 'decoder-socket-table-unavailable', 'decoder-peer-not-original',
+  'invalid-decoder-socket-table', 'ambiguous-decoder-socket']);
+
+function failureReason(error) {
+  let reason = null;
+  // The pinned adapter wraps fetch's error, which can wrap a guard refusal. Never walk an arbitrary cause graph.
+  for (let depth = 0; error && depth < 3; depth++, error = error.cause) {
+    const code = error.code;
+    if (refusalReasons.has(code)) return code;
+    if (discoveryReasons.has(code)) reason ??= code;
+  }
+  return reason;
+}
+
 export class ModelDiscoveryTrace {
-  #scope = new AsyncLocalStorage();
+  #ownsRequestContext;
   #requests = new WeakSet();
   #status = null;
   #responses = 0;
@@ -13,17 +29,22 @@ export class ModelDiscoveryTrace {
   #completed = 0;
   #transportErrors = 0;
   #admissions = 0;
+  #refused = 0;
+  #reason = null;
   #modelCount = null;
   #matched = null;
   #deadline = false;
   #invalidJson = false;
 
-  async run(host, origin, expectedModel, metadata, apiKey) {
-    const before = metadata.admitted;
+  constructor(ownsRequestContext) {
+    this.#ownsRequestContext = ownsRequestContext;
+  }
+
+  async run(host, origin, expectedModel, counters, apiKey) {
     const signal = AbortSignal.timeout(6000);
     const handlers = [
       ['undici:request:create', ({request}) => {
-        if (this.#scope.getStore() !== this || request.method !== 'GET' || String(request.origin) !== origin || request.path !== '/v1/models') return;
+        if (!this.#ownsRequestContext() || request.method !== 'GET' || String(request.origin) !== origin || request.path !== '/v1/models') return;
         this.#requests.add(request); this.#created++;
       }],
       ['undici:client:sendHeaders', ({request}) => { if (this.#requests.has(request)) this.#sent++; }],
@@ -38,21 +59,24 @@ export class ModelDiscoveryTrace {
     for (const [name, fn] of handlers) channel(name).subscribe(fn);
     try {
       // The adapter owns parsing and normalization. Do not make a second GET or parse its bytes again.
-      const models = await this.#scope.run(this, () => host.ctx.get('llm').discoverModels('llm-pi-ai', {
+      const models = await host.ctx.get('llm').discoverModels('llm-pi-ai', {
         baseURL: origin + '/v1', api: 'openai-completions', apiKey,
-      }, signal));
+      }, signal);
       this.#modelCount = models.length;
       this.#matched = models.some(model => model.id === expectedModel);
-      check(metadata.admitted === before + 1, 'metadata-admission-count-mismatch');
+      check(counters.admitted === 1, 'metadata-admission-count-mismatch');
       check(this.#matched, 'verified-model-not-advertised');
     } catch (error) {
       this.#deadline = signal.aborted;
       this.#invalidJson = error?.code === 'DISCOVERY_FAILED' && error.cause instanceof SyntaxError;
+      this.#reason = failureReason(error);
       throw error;
     } finally {
-      this.#admissions = metadata.admitted - before;
+      this.#admissions = counters.admitted;
+      this.#refused = counters.refused;
+      // Only this invocation's connector counters can supplement its native failure reason.
+      if (this.#refused > 0 && refusalReasons.has(counters.lastRefusal)) this.#reason = counters.lastRefusal;
       for (const [name, fn] of handlers) channel(name).unsubscribe(fn);
-      this.#scope.disable();
     }
   }
 
@@ -68,6 +92,7 @@ export class ModelDiscoveryTrace {
     else if (!this.#sent) stage = 'no-http-send-observed';
     else stage = 'no-http-response-observed';
     return { stage, admitted: this.#admissions, requests: this.#created, sent: this.#sent,
+      refused: this.#refused, reason: this.#reason,
       httpStatus: status, responses: this.#responses, completed: this.#completed, transportErrors: this.#transportErrors,
       deadlineReached: this.#deadline, modelCount: this.#modelCount, expectedModelMatched: this.#matched };
   }
