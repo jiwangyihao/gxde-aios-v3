@@ -3,6 +3,23 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { channel } from 'node:diagnostics_channel';
 import { check } from './managed-host-lifecycle.mjs';
 
+const discoveryReasons = new Set(['NO_DISCOVERY', 'INVALID_DISCOVERY', 'DISCOVERY_UNSUPPORTED', 'DISCOVERY_FAILED', 'ABORTED', 'INVALID_CREDENTIAL']);
+const refusalReasons = new Set(['decoder-origin-refused', 'decoder-connect-failed', 'decoder-route-refused',
+  'decoder-guard-closed', 'decoder-socket-changed', 'decoder-peer-unproved', 'decoder-owner-check-unavailable',
+  'decoder-not-original-process', 'decoder-socket-table-unavailable', 'decoder-peer-not-original',
+  'invalid-decoder-socket-table', 'ambiguous-decoder-socket']);
+
+function failureReason(error) {
+  let reason = null;
+  // The pinned adapter wraps fetch's error, which can wrap a guard refusal. Never walk an arbitrary cause graph.
+  for (let depth = 0; error && depth < 3; depth++, error = error.cause) {
+    const code = error.code;
+    if (refusalReasons.has(code)) return code;
+    if (discoveryReasons.has(code)) reason ??= code;
+  }
+  return reason;
+}
+
 export class ModelDiscoveryTrace {
   #scope = new AsyncLocalStorage();
   #requests = new WeakSet();
@@ -13,13 +30,15 @@ export class ModelDiscoveryTrace {
   #completed = 0;
   #transportErrors = 0;
   #admissions = 0;
+  #refused = 0;
+  #reason = null;
   #modelCount = null;
   #matched = null;
   #deadline = false;
   #invalidJson = false;
 
   async run(host, origin, expectedModel, metadata, apiKey) {
-    const before = metadata.admitted;
+    const before = metadata.admitted, refusedBefore = metadata.refused;
     const signal = AbortSignal.timeout(6000);
     const handlers = [
       ['undici:request:create', ({request}) => {
@@ -48,9 +67,13 @@ export class ModelDiscoveryTrace {
     } catch (error) {
       this.#deadline = signal.aborted;
       this.#invalidJson = error?.code === 'DISCOVERY_FAILED' && error.cause instanceof SyntaxError;
+      this.#reason = failureReason(error);
       throw error;
     } finally {
       this.#admissions = metadata.admitted - before;
+      this.#refused = metadata.refused - refusedBefore;
+      // lastRefusal is cumulative; only a refusal in this call can override the native error.
+      if (this.#refused > 0 && refusalReasons.has(metadata.lastRefusal)) this.#reason = metadata.lastRefusal;
       for (const [name, fn] of handlers) channel(name).unsubscribe(fn);
       this.#scope.disable();
     }
@@ -68,6 +91,7 @@ export class ModelDiscoveryTrace {
     else if (!this.#sent) stage = 'no-http-send-observed';
     else stage = 'no-http-response-observed';
     return { stage, admitted: this.#admissions, requests: this.#created, sent: this.#sent,
+      refused: this.#refused, reason: this.#reason,
       httpStatus: status, responses: this.#responses, completed: this.#completed, transportErrors: this.#transportErrors,
       deadlineReached: this.#deadline, modelCount: this.#modelCount, expectedModelMatched: this.#matched };
   }

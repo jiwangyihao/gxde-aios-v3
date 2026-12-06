@@ -9,13 +9,18 @@ import { ModelDiscoveryTrace } from './local-model-discovery-trace.mjs';
 
 // No preflight socket: the only successful result is delivery of this very socket to Undici.
 function ownerConnector(dial, owner, port, counters, isClosed) {
+  const refuse = code => {
+    counters.refused++;
+    counters.lastRefusal = code;
+    return new ProbeFailure(code);
+  };
   return (options, deliver) => {
     if (isClosed() || options.protocol !== 'http:' || options.hostname !== '127.0.0.1'
       || Number(options.port) !== port || options.httpSocket || options.servername) {
-      counters.refused++; deliver(new ProbeFailure('decoder-origin-refused'), null); return;
+      deliver(refuse('decoder-origin-refused'), null); return;
     }
     dial(options, (error, socket) => {
-      if (error) { counters.refused++; deliver(new ProbeFailure('decoder-connect-failed'), null); return; }
+      if (error) { deliver(refuse('decoder-connect-failed'), null); return; }
       const verify = async () => {
         const [clientPort, serverPort] = socketPorts(socket, port);
         const deadline = performance.now() + 1000;
@@ -36,9 +41,9 @@ function ownerConnector(dial, owner, port, counters, isClosed) {
         throw new ProbeFailure('decoder-peer-unproved');
       };
       verify().then(() => { counters.admitted++; deliver(null, socket); }, cause => {
-        socket.destroy(); counters.refused++;
+        socket.destroy();
         const code = cause instanceof ProbeFailure ? safeFailure(cause) : 'decoder-owner-check-unavailable';
-        counters.lastRefusal = code; deliver(new ProbeFailure(code), null);
+        deliver(refuse(code), null);
       });
     });
   };
