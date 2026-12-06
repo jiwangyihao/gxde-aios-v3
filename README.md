@@ -2,14 +2,14 @@
 
 **状态：桌面产品持续收口，原机整体验收与正式发行未完成；144 个有效条目中，76 项尚待收口。**
 
-统计更新（北京时间）**2026-12-07 03:04:22（UTC+08:00）** · 本页统计的代码 **`e0e1343`** · 实时公开主线 [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
+统计更新（北京时间）**2026-12-07 03:35:50（UTC+08:00）** · 本页统计的代码 **`3727aba`** · 实时公开主线 [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
 
 **桌面做产品，DSH 做内核，不复刻 Gemini CLI。** [运行与安装](#官方-dsh-发行入口) · [源码导航](#文件导航) · [逐项台账](workspace/contracts/COVERAGE_MATRIX.json) · [公开实拍/缺陷](docs/real-device-qa/PROGRESS.md)。静态代码号绑定本页统计，实时徽章跟随公开 `main`（可能缓存一分钟）。
 
 > **新主线｜GXTK7 跨平台完整移植 & UI 人话重构：Linux 正式聊天窗已换用上游 GXMainWindow，私有 X11 已验窗口操作。**
 > 固定上游：[GXTK7 `c69c9a0`](https://github.com/GXDE-OS/GXTK7/tree/c69c9a0e4ac39a3521f990e241ef0cd4adf71623) 和 [Bernese `dd60c11`](https://github.com/GXDE-OS/gxde-bernese/tree/dd60c1188281a88333e26158e75cb26ce12d376a)。聊天内容、设置与对话窗、无框 Portal/Todo 继续迁移。Windows 11 x64 三窗已显示并响应；macOS arm64 已在原机编出 SDK 和桌面开发版，尚未起窗。
 
-**20B 已合入：** [形象包搬移修复](https://github.com/jiwangyihao/gxde-aios-v3/commit/d5bd229c9d0a6aef8541ab7337bd3835027d6cda)通过三种发行目录布局验证；[F034 传送门整理](https://github.com/jiwangyihao/gxde-aios-v3/commit/0917718405cd3e334ac4b64ece8dfec28d505694)已在 Linux/X11 整项通过：拖排和批删后，另一端新增的同名条目在冷重开后仍保留。[F125 待办拖排](https://github.com/jiwangyihao/gxde-aios-v3/commit/c3edc36cc2ec4d0daf3027dd56e28bdaf7e00106)在 Linux/X11 双端通过：先提交者生效，陈旧拖动被拒绝；冷重开顺序不变。[Windows 三窗](docs/real-device-qa/PROGRESS.md#windows-11-x64三个原生窗口)Portal 保存与待办新增均已冷开读回。待办勾选修复在 Linux 通过，Windows 修后待验。
+**20B 已合入：** [形象包搬移修复](https://github.com/jiwangyihao/gxde-aios-v3/commit/d5bd229c9d0a6aef8541ab7337bd3835027d6cda)通过三种发行目录布局验证；[F034 传送门整理](https://github.com/jiwangyihao/gxde-aios-v3/commit/0917718405cd3e334ac4b64ece8dfec28d505694)已在 Linux/X11 整项通过：拖排和批删后，另一端新增的同名条目在冷重开后仍保留。[F125 待办拖排](https://github.com/jiwangyihao/gxde-aios-v3/commit/c3edc36cc2ec4d0daf3027dd56e28bdaf7e00106)在 Linux/X11 双端通过：先提交者生效，陈旧拖动被拒绝；冷重开顺序不变。[Windows 三窗](docs/real-device-qa/PROGRESS.md#windows-11-x64三个原生窗口)已在原机通过 Portal 保存冷读和待办无障碍勾选冷读；主托盘退出与 Chat 收发待验。
 
 ## 总体进度
 | 最终归属 | 条目总数 | 代码已合入 | 隔离整行通过 | 真机整行通过 | 剩余待收口 |
@@ -33,7 +33,7 @@
    - [待办写源回归：只改测试；未提交草稿跨进程恢复未承诺 · `4c59615`](https://github.com/jiwangyihao/gxde-aios-v3/commit/4c596156a03ac4fbf0d1bc96dc4e3db04ce4c885)。
 4. **三端打包：**
    - **Linux：** Linux 打包源码已合入；W5 已独立复核候选；`5c8318b` 合并态源码专测同为 **47/47**。解包后三入口隔离 X11 冷启 **3/3** 的实包仍来自 `9cc6a1b`（Ubuntu 26.04.1 / Qt 6.10.2），不表示当前代码已重建发行包；没有原生安装/升级/卸载结论，二进制不在源码仓、未发布。 同源控件库在私有 Linux SDK 上清点和操作均通过（2/2）。 安装态控件、支撑库和 Bernese 的平台/切片检查已通过（Linux 3/3；Windows 交叉静态 1/1）。 新版打包专测 56/56；本机缺三项正版依赖，打包在 CMake 前停止，未生成新版正式包。
-   - **Windows：** [Windows 11 x64 原机三窗](docs/real-device-qa/PROGRESS.md#windows-11-x64三个原生窗口)已能显示、响应，缩放后可恢复。Portal 单次保存后，新桌面和新 Host 只读冷开，读回相同的条目 ID、正文和修订。待办两项新增均获服务确认；只对 B 做了一次无障碍勾选，冷开两项仍未完成、修订均为 1，无补写。主托盘‘退出 GXDE AIOS’未测。Chat 主窗口已打开，解码器已加载并监听；Host 在模型发现阶段未就绪，本代 HTTP 状态未知，未发题。三窗完整业务验收仍为 0/3。
+   - **Windows：** [Windows 11 x64 原机三窗](docs/real-device-qa/PROGRESS.md#windows-11-x64三个原生窗口)已能显示、响应，缩放后可恢复。Portal 单次保存后，新桌面和新 Host 只读冷开，读回相同的条目 ID、正文和修订。待办修复版新增两个同名事项，只对目标执行一次 UIA 勾选。新 Host 和新窗口均按原 ID 读回：目标已完成（修订 2），对照未完成（修订 1）；冷开无业务写入。主托盘‘退出 GXDE AIOS’未测。Chat 主窗口已打开，解码器已加载并监听；Host 在模型发现阶段未就绪，本代 HTTP 状态未知，未发题。三窗完整业务验收仍为 0/3。
    - **macOS：** [arm64 原机](docs/real-device-qa/PROGRESS.md#三端进度)已编装桌面开发版。两版验收启动器都编译成功，自检均退出 134；中止原因未定，正式桌面首窗和运行时加载待验。
 5. **官方 DSH + 浏览器：** 模型、账号、会话、审批与代理任务交给官方 DSH；个人 Todo 仍由专用插件单写。`dsh-base` 与两个官方浏览器插件均为 **0.2.2-rc.1**，Playwright MCP **0.0.80**；浏览器默认关闭、显式启用隔离无头 Chromium，不接管已有浏览器，导航/快照不逐次弹审批。F111 取消的是独立浏览器子代理，不是官方工具。
 6. **8 项新增能力（N01–N08，不计入上表）：**
@@ -46,19 +46,19 @@
 | N04 · 内置远端配对、会话接续、双端审批 | 部分实现：Remote companion 已接入正式 Host，本地控制已验；电脑输入另需本机许可。 | 双端扫码、关联、撤销及撤销后拒绝未验。暂无可用的官方 deepseek-harness-server 源码或隔离测试服务，单列跟踪，不阻塞 20A 发布。 |
 | N05 · 声明式 UI、六位置和可选隔离扩展 | 部分实现：声明式六位置协议、Qt 渲染器、图表与面板动作。 Linux 用量面板中，复制按钮滚出视口后按回车不会复制；Tab 回到按钮再按回车，只复制一次。 | 全部位置的生产插件交互、社区插件兼容与可选隔离/Web 降级。 |
 | N06 · Computer Use 本地确认、有限租约、撤销和物理急停 | 部分实现：Linux 发行 Host 默认关闭电脑控制。显式启用后，隔离窗口只接受本机确认的输入，急停和冷启都拒绝旧租约。断开 DSH 时，菜单与设置仍可打开本机安全中心；停止后重开保持停止。 | 物理设备急停、原生 Wayland 输入和其他目标平台待验。 |
-| N07 · 独立平台层与三端一致性 | 部分实现：Linux SDK 已实跑；Windows 11 x64 原机的 Chat、Portal、Todo 三窗均可见、可响应、可缩放恢复。 macOS arm64 已在原机编装 GXTK7/Bernese SDK 和新版桌面开发版。 Linux 独立消费者能区分选定 SDK 的 Bernese 库与异路径的相同文件。 Linux/X11 停用虚拟副输出或缩小工作区后，暂存窗仍可操作，选中项和修订不变。 Windows 正式 Host 已通过服务端重启读回。 Windows 正式 Portal 保存的条目和待办新增的两项均已在冷开窗口读回。 Windows 聊天主窗口和解码器监听已就绪，Host 停在模型发现，未发题。 | Windows 待办无障碍勾选持久化、主托盘退出和聊天窗口回复；macOS 原生首窗及三端外观对照。 |
+| N07 · 独立平台层与三端一致性 | 部分实现：Linux SDK 已实跑；Windows 11 x64 原机的 Chat、Portal、Todo 三窗均可见、可响应、可缩放恢复。 macOS arm64 已在原机编装 GXTK7/Bernese SDK 和新版桌面开发版。 Linux 独立消费者能区分选定 SDK 的 Bernese 库与异路径的相同文件。 Linux/X11 停用虚拟副输出或缩小工作区后，暂存窗仍可操作，选中项和修订不变。 Windows 正式 Host 已通过服务端重启读回。 Windows 正式 Portal 保存的条目和待办新增的两项均已在冷开窗口读回。 Windows 聊天主窗口和解码器监听已就绪，Host 停在模型发现，未发题。 Windows 修复版只勾选了目标待办，冷开后同名对照仍未完成。 | Windows 主托盘退出和 Chat 同会话回复；macOS 原生首窗及三端外观对照。 |
 | N08 · 可插拔静态形象、逐作品署名、关闭和缺包 | 部分实现：星小火随独立数据包安装，首次显示带逐图署名，关闭后重启仍隐藏。运行中换色同步切换图片与署名。同版本覆盖恢复缺失署名，卸载保留其他形象包与用户设置。 立绘已放大，主窗只留两行署名，完整出处和许可可在详情中复制。 移动发行目录后，选装包的两张图和许可仍能读到。 Windows 和 macOS 选装 ZIP 已核对目录层级，Linux 测试能读回两张图和许可。 | 在正式系统安装及目标平台复验形象显示和设置。 |
 N03 公开源码核对点：[真实模型接收端的字节/来源断言](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/tests/attachments/verify.py#L78-L113)、[仅本机预览提示](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/AttachmentPreviewDialog.qml#L58-L64)、[明确发送边界](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/ChatComposer.qml#L193-L197)。源码可审计，不公开私有原始收件或截图。
 ## 最近合入（日期为提交的北京时间）
-- **2026-12-07 · 待办无障碍：** [勾选按原事项保存；Linux 冷开读回通过，Windows 修后待验 · `e0e1343`](https://github.com/jiwangyihao/gxde-aios-v3/commit/e0e13439688403e0d7b67095de66cc53f3e0a848)。
-- **2026-12-07 · Windows 实机：** [聊天主窗口已打开，Host 停在模型发现，未发题 · `21ae237`](https://github.com/jiwangyihao/gxde-aios-v3/commit/21ae2374950915a1f515a4bb5084b6f4d1cf50e7)；[待办两项新增可冷开读回，无障碍勾选未持久化 · `b933521`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b933521315663ab9772828f1836d0449f4aac48b)；[Portal 从窗口保存的条目已在冷开后读回 · `27c4937`](https://github.com/jiwangyihao/gxde-aios-v3/commit/27c493722e56c48881f1fd418d6599640959487b)。
-- **2026-12-07 · 其他主线：** [M9 DOCS: 将 Windows 主托盘退出列为未测 · `a74b26a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/a74b26a32485c7f3f6ef7d5699d11a0f2167b9fa)；[M9 DOCS: 区分 Windows 关窗请求与主托盘退出 · `358fb1f`](https://github.com/jiwangyihao/gxde-aios-v3/commit/358fb1f3eca967c62da0b4d0c1258df85ffe711a)；[M9 DOCS: 同步 Windows 窗口保存、冷读和待办勾选结果 · `d690552`](https://github.com/jiwangyihao/gxde-aios-v3/commit/d6905522459d25869f8c445a6c30446423fafca8)；[M9 DOCS: 同步传送门窄屏两项独立复验 · `8d81e09`](https://github.com/jiwangyihao/gxde-aios-v3/commit/8d81e097381d9031c0b4cf918f61df724a5b1d72)。
+- **2026-12-07 · Windows 实机：** [待办无障碍勾选修后通过：冷开仍只勾选原事项 · `3727aba`](https://github.com/jiwangyihao/gxde-aios-v3/commit/3727ababfd181d6508b642355a3148c832156f33)；[聊天主窗口已打开，Host 停在模型发现，未发题 · `21ae237`](https://github.com/jiwangyihao/gxde-aios-v3/commit/21ae2374950915a1f515a4bb5084b6f4d1cf50e7)；[待办两项新增可冷开读回，无障碍勾选未持久化 · `b933521`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b933521315663ab9772828f1836d0449f4aac48b)。
+- **2026-12-07 · 其他主线：** [M9 DOCS: 同步待办勾选修复与 Windows 聊天发现结果 · `30820c6`](https://github.com/jiwangyihao/gxde-aios-v3/commit/30820c635ceed9cf6bfd68a6e9e90ff9ddf5f47a)；[M9 DOCS: 将 Windows 主托盘退出列为未测 · `a74b26a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/a74b26a32485c7f3f6ef7d5699d11a0f2167b9fa)；[M9 DOCS: 区分 Windows 关窗请求与主托盘退出 · `358fb1f`](https://github.com/jiwangyihao/gxde-aios-v3/commit/358fb1f3eca967c62da0b4d0c1258df85ffe711a)；[M9 DOCS: 同步 Windows 窗口保存、冷读和待办勾选结果 · `d690552`](https://github.com/jiwangyihao/gxde-aios-v3/commit/d6905522459d25869f8c445a6c30446423fafca8)。
+- **2026-12-07 · 待办无障碍：** [勾选按原事项保存，Linux 安装件冷开读回通过 · `e0e1343`](https://github.com/jiwangyihao/gxde-aios-v3/commit/e0e13439688403e0d7b67095de66cc53f3e0a848)。
 
 ## 发布前 TODO
 - 继续完成 GXTK7 三端控件、窗体和文案验收。
 - 同一授权设备恢复后转存 005 原图，再补 Portal/Todo 新版同状态图、006、F054 和原生菜单复验。
 - 收口 N02/N04 的断线跨端、N05 生产插件、N06 物理急停/Wayland 及逐作品素材授权，按实际证据更新台账。
-- 完成三端安装、升级和卸载；在 Windows 新构件上复验待办无障碍勾选及冷开读回，验证主托盘退出；待 Host 就绪后验证 Chat 的同会话回复，补 macOS 签名、公证与原生窗口。
+- 完成三端安装、升级和卸载；验证 Windows 主托盘退出；打通 Chat 模型发现，从窗口发题并在同一会话读回回复，补 macOS 签名、公证与原生窗口。
 
 ## 文件导航
 
