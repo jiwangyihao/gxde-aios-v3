@@ -2,7 +2,7 @@
 
 **状态：桌面产品持续收口，原机整体验收与正式发行未完成；144 个有效条目中，76 项尚待收口。**
 
-统计更新（北京时间）**2026-12-07 00:59:07（UTC+08:00）** · 本页统计的代码 **`1adb7c9`** · 实时公开主线 [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
+统计更新（北京时间）**2026-12-07 01:32:26（UTC+08:00）** · 本页统计的代码 **`75b7881`** · 实时公开主线 [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
 
 **桌面做产品，DSH 做内核，不复刻 Gemini CLI。** [运行与安装](#官方-dsh-发行入口) · [源码导航](#文件导航) · [逐项台账](workspace/contracts/COVERAGE_MATRIX.json) · [公开实拍/缺陷](docs/real-device-qa/PROGRESS.md)。静态代码号绑定本页统计，实时徽章跟随公开 `main`（可能缓存一分钟）。
 
@@ -50,11 +50,11 @@
 | N08 · 可插拔静态形象、逐作品署名、关闭和缺包 | 部分实现：星小火随独立数据包安装，首次显示带逐图署名，关闭后重启仍隐藏。运行中换色同步切换图片与署名。同版本覆盖恢复缺失署名，卸载保留其他形象包与用户设置。 立绘已放大，主窗只留两行署名，完整出处和许可可在详情中复制。 移动发行目录后，选装包的两张图和许可仍能读到。 Windows 和 macOS 选装 ZIP 已核对目录层级，Linux 测试能读回两张图和许可。 | 在正式系统安装及目标平台复验形象显示和设置。 |
 N03 公开源码核对点：[真实模型接收端的字节/来源断言](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/tests/attachments/verify.py#L78-L113)、[仅本机预览提示](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/AttachmentPreviewDialog.qml#L58-L64)、[明确发送边界](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/ChatComposer.qml#L193-L197)。源码可审计，不公开私有原始收件或截图。
 ## 最近合入（日期为提交的北京时间）
-- **2026-12-07 · 其他主线：** [M9 DOCS: 更新 Windows 宿主与 Linux 窗口验收 · `1adb7c9`](https://github.com/jiwangyihao/gxde-aios-v3/commit/1adb7c978c34de677c70c575e4202747fa8ce9c7)；[W4 F031: 分开窗口跃迁图标与刷新按钮 · `970042e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/970042e6eca7611a0c2414bf3e7c2aaaf8a5b5a4)；[M9 DOCS: 登记聊天选区与星小火选装包验收 · `517ec5d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/517ec5d0877742a8c0907044f1f7fcda2060f525)；[M9 DOCS: 登记小工作区待办和手动传送门实测 · `e343b14`](https://github.com/jiwangyihao/gxde-aios-v3/commit/e343b1474bf4fc23ee001036ff9037da84b3bf0d)。
+- **2026-12-07 · 其他主线：** [M9 DOCS: 登记传送门文件行与刷新图标独立复验 · `75b7881`](https://github.com/jiwangyihao/gxde-aios-v3/commit/75b7881747e2d6bceabfbcc33462db97575fb6a0)；[M9 DOCS: 同步 Windows 宿主装配与窗口验收进度 · `adc4541`](https://github.com/jiwangyihao/gxde-aios-v3/commit/adc45411fe3c0d95dfc2876dd53d0ee678eadc85)；[M9 DOCS: 更新 Windows 宿主与 Linux 窗口验收 · `1adb7c9`](https://github.com/jiwangyihao/gxde-aios-v3/commit/1adb7c978c34de677c70c575e4202747fa8ce9c7)；[M9 DOCS: 登记聊天选区与星小火选装包验收 · `517ec5d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/517ec5d0877742a8c0907044f1f7fcda2060f525)。
+- **2026-12-07 · 传送门窄屏文件行：** [选中或关闭文件信息后，列表仍显示文件名和类型 · `613a6c3`](https://github.com/jiwangyihao/gxde-aios-v3/commit/613a6c3765aa812890228831550a2e9f90132bfa)。
+- **2026-12-07 · 传送门刷新按钮：** [主图标不再和刷新按钮重叠或误触 · `970042e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/970042e6eca7611a0c2414bf3e7c2aaaf8a5b5a4)。
 - **2026-12-07 · 星小火选装包：** [Windows 与 macOS 的选装 ZIP 可解到程序目录 · `02c016e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/02c016eee1496e877a7f34e2c688d30fbf2f2156)。
 - **2026-12-07 · 聊天键盘操作：** [切换焦点后仍能复制原选区和完整代码 · `3fb855b`](https://github.com/jiwangyihao/gxde-aios-v3/commit/3fb855b5f017677e603744f361252dae5c6634a3)。
-- **2026-12-07 · 桌面待办：** [工作区缩小后仍能编辑长草稿、保存或取消 · `377a6bb`](https://github.com/jiwangyihao/gxde-aios-v3/commit/377a6bb506754f7bda2c80d6460408b82f56b300)。
-- **2026-12-07 · 手动传送门：** [窄屏可隐藏，关闭文件信息后焦点回到原按钮 · `ceded36`](https://github.com/jiwangyihao/gxde-aios-v3/commit/ceded3608fef5c8a703a699060d4a245e40d4b68)。
 
 ## 发布前 TODO
 - 继续完成 GXTK7 三端控件、窗体和文案验收。
