@@ -22,6 +22,13 @@ if [[ ${1:-} == --inside ]]; then
     fi
     if [[ $W7_PORTAL_SCENE == draft-consumer ]]; then
         exec dbus-run-session -- timeout --signal=TERM --kill-after=8s 240s /usr/bin/python3 -B "$here/../portal_draft_consumer/receipts.py"
+    elif [[ $W7_PORTAL_SCENE == wayland-drop ]]; then
+        # F135's standalone v1 receiver insists on these paths; both resolve into the private lane.
+        ln -s "$XDG_RUNTIME_DIR" /run/f135
+        ln -s "$M9_TEST_HOME" /tmp/f135-home
+        exec timeout --signal=TERM --kill-after=8s 125s dbus-run-session -- \
+            xvfb-run -a -s '-screen 0 1600x1000x24 -dpi 96 -nolisten tcp -noreset' \
+            /usr/bin/python3 -B "$here/wayland_drop.py"
     elif [[ $W7_PORTAL_SCENE == drag-consume ]]; then
         exec timeout --signal=TERM --kill-after=8s 130s dbus-run-session -- \
             xvfb-run -a -s '-screen 0 1600x1000x24 -dpi 96 -nolisten tcp -noreset' \
@@ -51,17 +58,23 @@ if [[ ${1:-} == --inside ]]; then
 fi
 usage() {
     printf 'Usage: bash %s --app APP --source HELPER --runtime RUNTIME --artifacts DIR [--gxtk7-prefix SDK] [--save-ack [--scene text|result followed by -normal|-local|-refused|-lost] [--locale zh_CN|en_US|en_GB] | --cancel-download | --remove-ack | --drag-receipt TARGET | --staging-order [--scene order|concurrent|all] | --draft-consumer | --fullscreen | --audio-details | --live-displays X11_PREFIX --screen-probe OBSERVER | --geometry --screen-probe PROBE [--scene edge|roomy|limited|all] [--preview]]\n' "$0" >&2
+    printf 'For a native Wayland v1 delivery, pass --wayland-drop SEAT RECEIVER instead of --drag-receipt.\n' >&2
     printf 'Geometry requires M9_LANE, M9_TEST_HOME under its profile, and artifacts under its evidence directory. No build or dependency download is performed.\n' >&2
     exit 2
 }
 app= source= runtime= artifacts= probe= scene=all geometry=0 preview=0 draft_consumer=0 fullscreen=0 audio=0 remove_ack=0 cancel_download=0 save_ack=0
 staging_order=0
 drag_target=
+wl_seat= wl_receiver=
 display_prefix=
 locale=zh_CN
 sdk=
 while [[ $# -gt 0 ]]; do
     case $1 in
+        --wayland-drop)
+            [[ $# -ge 3 ]] || usage
+            wl_seat=$(realpath -e "$2"); wl_receiver=$(realpath -e "$3")
+            shift 3; continue ;;
         --draft-consumer) draft_consumer=1; shift; continue ;;
         --fullscreen) fullscreen=1; shift; continue ;;
         --audio-details) audio=1; shift; continue ;;
@@ -88,7 +101,7 @@ while [[ $# -gt 0 ]]; do
     esac
     shift 2
 done
-modes=$(( geometry + draft_consumer + fullscreen + audio + remove_ack + cancel_download + save_ack + staging_order + (${#drag_target} != 0) ))
+modes=$(( geometry + draft_consumer + fullscreen + audio + remove_ack + cancel_download + save_ack + staging_order + (${#drag_target} != 0) + (${#wl_seat} != 0) ))
 (( modes <= 1 )) && [[ -z $display_prefix || $modes == 0 ]] || usage
 [[ $locale == zh_CN || ( $save_ack == 1 && ( $locale == en_US || $locale == en_GB ) ) ]] || usage
 [[ -x $app && -x $source && -d $artifacts && -d $runtime/node_modules ]] || usage
@@ -144,6 +157,11 @@ else
             scenes=("save-ack-$scene")
         fi
         prefix=portal-save-ack
+    elif [[ -n $wl_seat ]]; then
+        [[ -f $wl_seat && -x $wl_seat && -f $wl_receiver && -x $wl_receiver ]] || usage
+        extra=(--cap-drop ALL --ro-bind "$wl_seat" /mnt/wl-seat --ro-bind "$wl_receiver" /mnt/wl-receiver)
+        scenes=(wayland-drop)
+        prefix=portal-wayland-drop
     elif [[ -n $drag_target ]]; then
         [[ -f $drag_target && -x $drag_target ]] || usage
         extra=(--cap-drop ALL --ro-bind "$drag_target" /mnt/drag-target)
@@ -175,7 +193,7 @@ if [[ -n $sdk ]]; then
             --setenv QML_IMPORT_PATH "/mnt/gxtk7/${qml_roots[0]#"$sdk"/}")
 fi
 for tool in bwrap dbus-run-session dbus-daemon Xvfb openbox xdotool xdpyinfo xwininfo xprop timeout; do command -v "$tool" >/dev/null; done
-if (( remove_ack || cancel_download || save_ack || staging_order )) || [[ -n $drag_target ]]; then
+if (( remove_ack || cancel_download || save_ack || staging_order )) || [[ -n $drag_target || -n $wl_seat ]]; then
     for tool in xvfb-run xauth; do command -v "$tool" >/dev/null; done
 fi
 source_root=$(cd "$here/../../.." && pwd -P)
