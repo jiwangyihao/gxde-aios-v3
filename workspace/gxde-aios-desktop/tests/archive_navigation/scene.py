@@ -510,6 +510,43 @@ def exercise(pid, archive_id, fixture, artifacts):
             ui.selected(archive_id, target_index, target)
             ui.tab_to(lambda node: node.name == TRANSCRIPT and node.role == "list", TRANSCRIPT)
 
+        with ui.check("paged-details-tab-and-return") as check:
+            ui.focus_list(CONVERSATIONS)
+            check["origin"] = ui.selected(archive_id, target_index, target)
+            ui.tab_to(lambda node: node.name == TRANSCRIPT and node.role == "list", TRANSCRIPT)
+            first_input = len(result["input"])
+            ui.key("Home")
+            ui.key("Next")
+            nodes = ui.tree(ARCHIVE)
+            viewport = ui.panes(nodes)["transcript"]
+            body_name = "历史正文：1：" + messages[0]["role"]
+            text_nodes = [n for n in nodes if n.name.startswith(("历史正文：", "历史详情："))]
+            _require(not any(n.states & FOCUSED for n in text_nodes)
+                     and any(n.name == TRANSCRIPT and n.states & FOCUSED for n in nodes),
+                     "PageDown must leave focus on the transcript, not a text field")
+            _require(not any(n.name == body_name and intersection(n.rect, viewport) for n in text_nodes),
+                     "Fixture did not scroll the first body out of the viewport")
+            detail, = (n for n in text_nodes if n.name == "历史详情：1" and n.enabled
+                       and intersection(n.rect, viewport))
+            check.update(viewport=viewport, visibleDetails=detail.record(),
+                         clippedDetails=intersection(detail.rect, viewport))
+            ui.key("Tab")  # One press on this page: no Home, clicking, or focus recovery.
+            nodes = ui.tree(ARCHIVE)
+            focused = [n for n in nodes if n.states & FOCUSED
+                       and n.name.startswith(("历史正文：", "历史详情："))]
+            check["focusAfterTab"] = [n.record() for n in focused]
+            _require(len(focused) == 1 and (focused[0].bus, focused[0].path) == (detail.bus, detail.path)
+                     and focused[0].enabled and not focused[0].states & EDITABLE
+                     and focused[0].rect == detail.rect and ui.panes(nodes)["transcript"] == viewport,
+                     "Tab did not enter the visible read-only details on the unchanged page")
+            check["focusedReceipt"] = ui.receipt("paged-details-focused")
+            ui.key("shift+Tab")
+            ui.wait("one backtab returns to the conversation list", lambda: any(
+                n.name == CONVERSATIONS and n.states & FOCUSED for n in ui.tree(ARCHIVE)))
+            ui.key("Return")  # A wrong current row would change the conversation and heading.
+            check["returned"] = ui.selected(archive_id, target_index, target)
+            check["physicalKeys"] = result["input"][first_input:]
+
         with ui.check("transcript-pagedown-end-home") as check:
             ui.focus_list(CONVERSATIONS)
             ui.tab_to(lambda node: node.name == TRANSCRIPT and node.role == "list", TRANSCRIPT)

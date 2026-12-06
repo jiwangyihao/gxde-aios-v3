@@ -359,13 +359,40 @@ WorkbenchDialog {
                         keyNavigationEnabled: false
                         onModelChanged: positionViewAtBeginning()
                         Keys.onPressed: event => dialog.scrollMessages(event)
-                        Keys.onTabPressed: event => {
-                            const row = itemAt(1, contentY + 1) || itemAt(1, contentY + spacing + 1)
-                            if (row && !row.body.activeFocus && !row.details.activeFocus)
-                                row.body.forceActiveFocus(Qt.TabFocusReason)
-                            else
-                                event.accepted = false
+                        function textOnPage(field) {
+                            if (!field.visible || !field.enabled || !field.length) return false
+                            const r = field.mapToItem(transcript, 0, 0, field.width, field.height)
+                            return r.width > 0 && r.height > 0 && r.x < width && r.x + r.width > 0
+                                && r.y < height && r.y + r.height > 0
                         }
+                        function leaveReader(target, reason) {
+                            // ListView is a focus scope. Re-enter the list, not its old text field.
+                            const field = dialog.activeFocusItem
+                            if (field instanceof GX.TextArea) field.focus = false
+                            target.forceActiveFocus(reason)
+                        }
+                        function tabOnPage(event, fromRow, includeBody) {
+                            if (event.modifiers !== Qt.NoModifier) { event.accepted = false; return }
+                            const x = contentX + width / 2
+                            let top = indexAt(x, contentY)
+                            if (top < 0) top = indexAt(x, contentY + spacing) // Top edge between rows.
+                            if (top >= 0) {
+                                for (let i = Math.max(top, fromRow); i < count; ++i) {
+                                    const row = itemAtIndex(i)
+                                    if (!row || row.y >= contentY + height) break
+                                    if ((i > fromRow || includeBody) && textOnPage(row.body)) {
+                                        row.body.forceActiveFocus(Qt.TabFocusReason)
+                                        return
+                                    }
+                                    if (textOnPage(row.details)) {
+                                        row.details.forceActiveFocus(Qt.TabFocusReason)
+                                        return
+                                    }
+                                }
+                            }
+                            leaveReader(statusText, Qt.TabFocusReason)
+                        }
+                        Keys.onTabPressed: event => tabOnPage(event, 0, true)
                         ScrollBar.vertical: GX.ScrollBar {
                             objectName: "legacyHistoryTranscriptScrollBar"
                             Accessible.name: qsTr("历史消息滚动条")
@@ -404,7 +431,8 @@ WorkbenchDialog {
                                     selectByMouse: true
                                     persistentSelection: true
                                     activeFocusOnTab: true
-                                    Keys.onBacktabPressed: conversations.forceActiveFocus(Qt.BacktabFocusReason)
+                                    Keys.onTabPressed: event => transcript.tabOnPage(event, messageRow.index, false)
+                                    Keys.onBacktabPressed: transcript.leaveReader(conversations, Qt.BacktabFocusReason)
                                     wrapMode: TextEdit.Wrap
                                     padding: 0
                                     background: null
@@ -432,7 +460,11 @@ WorkbenchDialog {
                                     selectByMouse: true
                                     persistentSelection: true
                                     activeFocusOnTab: true
-                                    Keys.onBacktabPressed: bodyText.forceActiveFocus(Qt.BacktabFocusReason)
+                                    Keys.onTabPressed: event => transcript.tabOnPage(event, messageRow.index + 1, true)
+                                    Keys.onBacktabPressed: {
+                                        if (transcript.textOnPage(bodyText)) bodyText.forceActiveFocus(Qt.BacktabFocusReason)
+                                        else transcript.leaveReader(conversations, Qt.BacktabFocusReason)
+                                    }
                                     wrapMode: TextEdit.Wrap
                                     font.family: "monospace"
                                     padding: 0
