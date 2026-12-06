@@ -84,6 +84,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         add_test(NAME local_speech_installed_portal COMMAND ${speech_installed_command})
         foreach(scheme IN ITEMS light dark)
             add_test(NAME local_speech_title_${scheme} COMMAND ${speech_installed_command} --title-scheme ${scheme})
+            add_test(NAME local_speech_content_${scheme} COMMAND ${speech_installed_command} --content-scheme ${scheme})
+            set_tests_properties(local_speech_content_${scheme} PROPERTIES
+                LABELS "integration;private-x11;private-audio;installed" SKIP_RETURN_CODE 77 TIMEOUT 240)
         endforeach()
         set_tests_properties(local_speech_installed_portal local_speech_title_light local_speech_title_dark PROPERTIES
             LABELS "integration;private-x11;private-audio;installed" SKIP_RETURN_CODE 77 TIMEOUT 240)
