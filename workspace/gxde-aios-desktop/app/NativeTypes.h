@@ -7,6 +7,7 @@
 #include "chatview/ChatMarkdownDocument.h"
 #include "chatview/MarkdownSections.h"
 #include "desk/DeskDragSource.h"
+#include "desk/LocalSpeech.h"
 #include "desk/PortalPopupGate.h"
 #include "desk/PortalPlacement.h"
 #include "desk/TodoWindowPlacement.h"
@@ -50,6 +51,11 @@ struct DragRegistration {
     Q_GADGET
     QML_FOREIGN(DeskDragSource)
     QML_NAMED_ELEMENT(DeskDragSource)
+};
+struct LocalSpeechRegistration {
+    Q_GADGET
+    QML_FOREIGN(LocalSpeech)
+    QML_NAMED_ELEMENT(LocalSpeech)
 };
 struct PortalPopupGateRegistration {
     Q_GADGET
