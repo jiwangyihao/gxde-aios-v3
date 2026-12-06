@@ -37,6 +37,10 @@ public Q_SLOTS:
             setDelayedReply(true);
             return false;
         }
+        if (decision_ == 4) {
+            sendErrorReply(QDBusError::UnknownMethod, QStringLiteral("This test service does not implement BeginPortal"));
+            return false;
+        }
         return decision_ == 0;
     }
     void CancelPortal() { ++cancels_; }
@@ -426,6 +430,10 @@ private Q_SLOTS:
         QCOMPARE(ServiceProcess::call(QStringLiteral("SetDecision"), {2}).type(), QDBusMessage::ReplyMessage);
         QCOMPARE(overlay->show(geometry).code, Code::Denied);
         QVERIFY(!window.isVisible());
+        QCOMPARE(ServiceProcess::call(QStringLiteral("SetDecision"), {4}).type(), QDBusMessage::ReplyMessage);
+        QCOMPARE(overlay->show(geometry).code, Code::Unsupported);
+        QVERIFY(!window.isVisible());
+        QCOMPARE(server.focus(), foreground);
         QCOMPARE(ServiceProcess::call(QStringLiteral("SetDecision"), {0}).type(), QDBusMessage::ReplyMessage);
         QVERIFY(overlay->show(geometry));
         QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
