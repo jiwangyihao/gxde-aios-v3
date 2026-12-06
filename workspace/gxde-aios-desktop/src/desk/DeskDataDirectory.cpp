@@ -1,6 +1,7 @@
 #include "DeskStore.h"
 #include "FactoryFile.h"
 #include "platform/DesktopServices.h"
+#include "platform/DesktopDataPaths.h"
 #include "preferences/PreferenceTargetFile.h"
 
 #include <QCryptographicHash>
@@ -27,6 +28,11 @@ QString manifestIn(const QString &dir) { return QDir(dir).filePath(QStringLitera
 
 DeskStore::DeskStore(QObject *parent) : QObject(parent)
 {
+    if (dataDirectoryFixed()) {
+        m_directory = deskIn(DesktopDataPaths::explicitRoot());
+        load();
+        return;
+    }
     QFile locator(locatorFile());
     const QFileInfo info(locator);
     if (preferenceTargetIsAbsent(info)) {
@@ -53,9 +59,14 @@ QString DeskStore::dataDirectory() const
     return m_directory.isEmpty() ? QString() : QFileInfo(m_directory).absolutePath();
 }
 
+bool DeskStore::dataDirectoryFixed() const
+{
+    return !DesktopDataPaths::explicitRoot().isEmpty();
+}
+
 void DeskStore::chooseDataDirectory(QWindow *window)
 {
-    if (!window) return;
+    if (!window || dataDirectoryFixed()) return;
     desktopServices().chooseFiles(*window, IDesktopServices::FilePurpose::DesktopDataDirectory, dataDirectory(), this,
         [this](const QList<QUrl> &urls) {
             if (urls.size() == 1 && urls.first().isLocalFile()) emit dataDirectoryChosen(urls.first().toLocalFile());
@@ -64,6 +75,7 @@ void DeskStore::chooseDataDirectory(QWindow *window)
 
 bool DeskStore::switchDataDirectory(const QString &path)
 {
+    if (dataDirectoryFixed()) return fail(tr("本次由 --data-dir 指定目录；请用新的绝对目录重新启动。"));
     if (m_unreadableState) return fail(tr("当前桌面数据不可读取，未切换目录。"));
     const QFileInfo root(path);
     if (!QDir::isAbsolutePath(path) || path.contains(QChar::Null) || !root.isNativePath() || !root.isDir() || root.isSymLink())

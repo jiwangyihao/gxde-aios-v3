@@ -29,6 +29,7 @@
 #include <QRandomGenerator>
 #include <QSaveFile>
 #include <QSet>
+#include "platform/DesktopDataPaths.h"
 #include <QStandardPaths>
 #include <QStringDecoder>
 #include <QThreadPool>
@@ -634,7 +635,7 @@ void DeskStore::drainOriginals()
 bool DeskStore::referenceKey(bool create)
 {
     if (!m_referenceKey.isEmpty()) return true;
-    const auto directory = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
+    const auto directory = DesktopDataPaths::location(QStandardPaths::AppConfigLocation);
     const auto path = QDir(directory).filePath(QStringLiteral("portal-local-reference.key"));
     if (create && !QDir().mkpath(directory)) return fail(tr("无法建立本机引用签名目录，未暂存引用。"));
     QLockFile lock(path + QStringLiteral(".lock"));

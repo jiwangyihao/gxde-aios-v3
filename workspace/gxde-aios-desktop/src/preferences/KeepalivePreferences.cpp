@@ -5,7 +5,7 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QSaveFile>
-#include <QStandardPaths>
+#include "platform/DesktopDataPaths.h"
 
 namespace {
 constexpr auto privateDirectory = QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner;
@@ -33,7 +33,7 @@ bool sameOwner(const QFileInfo &entry, const QFileInfo &runtime) {
 }
 
 KeepalivePreferences::KeepalivePreferences(QObject *parent) : QObject(parent),
-    m_directory(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation)
+    m_directory(DesktopDataPaths::location(QStandardPaths::AppConfigLocation)
                 + QStringLiteral("/keepalive")) {
     refresh();
 }
@@ -43,6 +43,7 @@ QString KeepalivePreferences::markerPath() const {
 }
 
 bool KeepalivePreferences::available() const {
+    if (!DesktopDataPaths::explicitRoot().isEmpty()) return false; // The installed k9 hook starts only the default profile.
 #if defined(Q_OS_LINUX) && defined(GXDE_K9_HOOK_PATH)
     const auto runtime = runtimeDirectory();
     return runtime.isDir() && runtime.ownerId() != 0
@@ -125,7 +126,7 @@ bool KeepalivePreferences::setEnabled(bool enabled) {
     QString error;
     const QFileInfo marker(markerPath());
     const bool exists = marker.exists() || marker.isSymLink();
-    if (!validateDirectory(m_directory, QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation),
+    if (!validateDirectory(m_directory, DesktopDataPaths::location(QStandardPaths::GenericConfigLocation),
                            !enabled && !exists, true, error)) return fail(error);
     if (exists && (marker.isSymLink() || !marker.isFile() || !sameOwner(marker, runtimeDirectory())
                    || bool(marker.permissions() & foreignAccess)))
@@ -148,6 +149,7 @@ bool KeepalivePreferences::setEnabled(bool enabled) {
 }
 
 bool KeepalivePreferences::schedulerLaunchAllowed() const {
+    if (!DesktopDataPaths::explicitRoot().isEmpty()) return false;
 #ifdef Q_OS_LINUX
     if (!qobject_cast<QGuiApplication *>(QCoreApplication::instance())) return false;
     const auto platform = QGuiApplication::platformName();

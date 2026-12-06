@@ -77,6 +77,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_executable(tst_data_directory tst_data_directory.cpp)
     target_link_libraries(tst_data_directory PRIVATE gxde_desktop_core Qt6::Test)
     add_test(NAME data_directory_rollback COMMAND tst_data_directory)
+    add_executable(portal_placement_read d1/placement_read.cpp)
+    target_link_libraries(portal_placement_read PRIVATE Qt6::Core)
+    add_test(NAME explicit_data_dir_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/explicit_data_dir_x11.py" --app $<TARGET_FILE:gxde-aios-desktop>
+        --reader $<TARGET_FILE:portal_placement_read>)
+    set_tests_properties(explicit_data_dir_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 120)
     foreach(scenario success readonly)
         add_test(NAME data_directory_switch_${scenario}_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
             "${CMAKE_CURRENT_SOURCE_DIR}/data_directory_switch_x11.py" --case ${scenario}
@@ -131,8 +137,6 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     if(GXDE_GEOMETRY_XORG AND GXDE_GEOMETRY_XRANDR AND GXDE_GEOMETRY_MODULES)
         add_library(portal_placement_observer MODULE d1/placement_observer.cpp)
         target_link_libraries(portal_placement_observer PRIVATE Qt6::Gui)
-        add_executable(portal_placement_read d1/placement_read.cpp)
-        target_link_libraries(portal_placement_read PRIVATE Qt6::Core)
         add_test(NAME portal_geometry_outputs_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
             "${CMAKE_CURRENT_SOURCE_DIR}/d1/geometry_outputs_x11.py" --app $<TARGET_FILE:gxde-aios-desktop>
             --observer $<TARGET_FILE:portal_placement_observer>

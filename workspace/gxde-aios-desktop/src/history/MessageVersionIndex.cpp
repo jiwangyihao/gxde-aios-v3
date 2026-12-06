@@ -9,7 +9,7 @@
 #include <QJsonObject>
 #include <QLockFile>
 #include <QSaveFile>
-#include <QStandardPaths>
+#include "platform/DesktopDataPaths.h"
 #include <algorithm>
 #include <limits>
 #include <utility>
@@ -207,7 +207,7 @@ QJsonObject jsonEdge(const MessageVersionEdge &edge) {
 
 MessageVersionIndex::MessageVersionIndex(QString directory) : m_directory(std::move(directory)) {
     if (m_directory.isEmpty()) {
-        const QString profile = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+        const QString profile = DesktopDataPaths::location(QStandardPaths::AppLocalDataLocation);
         if (!profile.isEmpty()) m_directory = QDir(profile).filePath(QStringLiteral("message-versions"));
     }
 }
