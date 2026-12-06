@@ -82,7 +82,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_test(NAME explicit_data_dir_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/explicit_data_dir_x11.py" --app $<TARGET_FILE:gxde-aios-desktop>
         --reader $<TARGET_FILE:portal_placement_read>)
-    set_tests_properties(explicit_data_dir_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 120)
+    add_test(NAME manual_portal_form_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/explicit_data_dir_x11.py" --portal-form --app $<TARGET_FILE:gxde-aios-desktop>
+        --reader $<TARGET_FILE:portal_placement_read>)
+    set_tests_properties(explicit_data_dir_x11 manual_portal_form_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 120)
     foreach(scenario success readonly)
         add_test(NAME data_directory_switch_${scenario}_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
             "${CMAKE_CURRENT_SOURCE_DIR}/data_directory_switch_x11.py" --case ${scenario}
