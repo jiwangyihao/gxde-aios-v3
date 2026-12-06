@@ -53,6 +53,11 @@ Native.GXMainWindow {
     windowColor: Native.GxdePalette.window
     borderColor: Native.GxdePalette.frameBorder
     translucentBackground: appPlatform.chatBackdropActive
+    Binding on windowRadius {
+        // GXMainWindow masks its entire decorated frame with a shader. The raster backend cannot draw it.
+        when: root.contentItem.GraphicsInfo.api === GraphicsInfo.Software
+        value: 0
+    }
     property size manualPortalSize: panelPreferences.value("manualSize", Qt.size(-1, -1))
     Core.Settings {
         id: panelPreferences
