@@ -199,6 +199,7 @@ private:
         QString token, itemId;
         bool protectedItem = false;
         bool reordered = false;
+        qint64 revision = -1;
     } m_drag;
     QByteArray m_stateDigest; // SHA-256 of the last loaded/committed manifest; absent until first save.
     QList<Entry> m_entries;

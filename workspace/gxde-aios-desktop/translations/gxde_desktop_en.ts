@@ -1656,6 +1656,14 @@ Select the destination conversation before restoring the text and images. You st
             <translation>The drag was cancelled or the destination did not accept it. You can drag the item from staging again.</translation>
         </message>
         <message>
+            <source>目标已确认收件，受固定保护的暂存项已保留。</source>
+            <translation>The destination confirmed delivery. The item was kept because it was pinned.</translation>
+        </message>
+        <message>
+            <source>拖动期间暂存区已更新；已保留该项，请核对后再移除。</source>
+            <translation>Staging changed during the drag. The item was kept; review it before removing it.</translation>
+        </message>
+        <message>
             <source>已收到接收确认，但暂存项未移除：%1</source>
             <translation>Delivery was confirmed, but the staged item was not removed: %1</translation>
         </message>

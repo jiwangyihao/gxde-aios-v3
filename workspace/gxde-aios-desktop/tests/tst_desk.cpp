@@ -1510,6 +1510,12 @@ void DeskTest::renewedItemSurvivesDragCompletion()
     QVERIFY(store.pinAndWait(id, true));
     QVERIFY(store.pinAndWait(id, false));
     QVERIFY(!store.dragAndWait(second.token, Delivery::ConfirmedExternal));
+    auto third = store.beginDrag(id);
+    QVERIFY(third.mime);
+    PortalTestStore peer(dir.path());
+    QCOMPARE(peer.stageAndWait({original}), ids);
+    QVERIFY(store.refreshAndWait());
+    QVERIFY(!store.dragAndWait(third.token, Delivery::ConfirmedExternal));
     PortalTestStore cold(dir.path());
     QCOMPARE(cold.item(id).value("text").toString(), original.value("text").toString());
 }

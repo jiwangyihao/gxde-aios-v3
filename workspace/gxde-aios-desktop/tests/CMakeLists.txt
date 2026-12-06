@@ -100,6 +100,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 
     add_executable(portal_drag_source attachments/drag_source.cpp)
     target_link_libraries(portal_drag_source PRIVATE Qt6::Widgets)
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(GXDE_DRAG_XCB QUIET IMPORTED_TARGET xcb)
+    if(TARGET PkgConfig::GXDE_DRAG_XCB)
+        add_executable(portal_drag_receipt_target drag_receipt/target.cpp)
+        target_link_libraries(portal_drag_receipt_target PRIVATE Qt6::Core PkgConfig::GXDE_DRAG_XCB)
+    endif()
     add_test(NAME portal_factory_files_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/attachments/verify.py" --scenario factory
         --app $<TARGET_FILE:gxde-aios-desktop> --source $<TARGET_FILE:portal_drag_source>
@@ -204,6 +210,15 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     endif()
 
     if(GXDE_DSH_MANAGED_RUNTIME)
+        if(TARGET portal_drag_receipt_target)
+            set(drag_artifacts "${CMAKE_BINARY_DIR}/artifacts/portal-drag-consume")
+            file(MAKE_DIRECTORY "${drag_artifacts}")
+            add_test(NAME portal_drag_consume_x11 COMMAND bash
+                "${CMAKE_CURRENT_SOURCE_DIR}/portal_single_writer/run-isolated.sh" --drag-receipt $<TARGET_FILE:portal_drag_receipt_target>
+                --app $<TARGET_FILE:gxde-aios-desktop> --source $<TARGET_FILE:portal_drag_source>
+                --runtime "${GXDE_DSH_RUNTIME_DIR}" --artifacts "${drag_artifacts}")
+            set_tests_properties(portal_drag_consume_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 145)
+        endif()
         set(fullscreen_artifacts "${CMAKE_BINARY_DIR}/artifacts/portal-fullscreen")
         file(MAKE_DIRECTORY "${fullscreen_artifacts}")
         add_test(NAME portal_fullscreen_foreground_x11 COMMAND bash
