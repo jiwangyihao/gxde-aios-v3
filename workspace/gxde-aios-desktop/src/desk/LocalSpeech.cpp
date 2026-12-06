@@ -204,7 +204,7 @@ void LocalSpeech::launch() {
     m_utterance = utterance;
     connect(utterance, &QProcess::errorOccurred, this, [this, utterance](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart)
-            finish(utterance, tr("无法启动本地语音引擎。"));
+            finish(utterance, tr("无法启动所选本地语音引擎。请检查它是否仍已安装且可执行。"));
     });
     connect(utterance, &QProcess::finished, this, [this, utterance](int code, QProcess::ExitStatus status) {
         const bool failed = utterance->failed || code != 0 || status != QProcess::NormalExit;

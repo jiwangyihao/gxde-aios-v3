@@ -47,6 +47,26 @@ python3 -B packaging/linux/verify.py package.deb --output /path/to/new-extractio
 
 验包检查 control、架构、正式入口／图标、ELF 摘要和归档边界。`/usr/bin/gxde-computer-use` 必须是与应用架构一致、可执行且非符号链接的 ELF；应用菜单必须包含 `gxde-computer-use-safety.desktop`，通过标准安装程序 `gxde-computer-use --safety` 打开本地安全中心，不替换三个主要入口，也不启动控制会话。除 Qt 下限外，必须声明上述两项上游运行包及足够版本，不能用可选替代包绕过。拒绝维护脚本、特殊文件、重复成员及经链接父路径写入的成员。原有目录不会被替换。
 
+## Portal 本地朗读
+
+朗读为可选功能：包通过 `Recommends: espeak-ng` 推荐首选的 eSpeak NG，通过 `Suggests: ffmpeg` 提示 FFplay 回退。安装本地包及首选语音程序后打开 Portal：
+
+```sh
+sudo apt install /path/to/package.deb espeak-ng
+gxde-aios-desktop --portal
+```
+
+如需 FFplay 回退，安装 `ffmpeg` 并确认该构建列出 `flite` 过滤器；并非所有 FFmpeg 构建都支持 Flite：
+
+```sh
+sudo apt install ffmpeg
+ffplay -hide_banner -filters 2>/dev/null | grep -w flite
+```
+
+只有未找到 eSpeak NG 时才会使用 FFplay；Flite 不支持汉字朗读。缺少语音程序或 Flite 支持时，朗读界面会提示不可用或启动错误，Chat、Portal、Todo 仍可使用。
+
+连接已配置的 DSH／Portal 服务后，对文本暂存项执行朗读动作，检查预览并点击「开始朗读」。打开预览不会自动发声；点击「停止朗读」或关闭对话框可停止当前朗读。
+
 ## 定向验证
 
 ```sh

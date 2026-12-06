@@ -113,6 +113,9 @@ class PackageContract(unittest.TestCase):
         self.assertEqual(result['payload']['nativeHelper'], before['nativeHelper'])
         self.assertEqual(result['payload']['safetyEntry'], before['safetyEntry'])
         self.assertEqual(result['package']['control']['Maintainer'], DEFAULT_MAINTAINER)
+        self.assertEqual(result['package']['control']['Depends'], self.dependencies()['depends'])
+        self.assertEqual(result['package']['control']['Recommends'], 'espeak-ng')
+        self.assertEqual(result['package']['control']['Suggests'], 'ffmpeg')
         self.assertFalse(result['installationPerformed'])
         self.assertFalse(result['applicationStarted'])
 
