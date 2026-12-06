@@ -511,7 +511,7 @@ class UI:
         self.recorder.event("physical-key", key=sequence, pid=self.app.pid)
         self.command("key", "--clearmodifiers", sequence)
 
-    def stage(self, host, text, phase):
+    def stage(self, host, text, phase, *, paste_directly=False):
         payload = Path(self.config["seat"]) / ("clipboard-" + phase + ".txt")
         payload.write_text(text, encoding="utf-8")
         clipboard = self.recorder.start([self.config["clipboard"], "--offer-text", payload], protocol=True)
@@ -523,13 +523,20 @@ class UI:
                 return hashlib.sha256(raw).hexdigest() == expected
             until("owned UTF-8 X11 clipboard", offered)
             self.recorder.event("owned-clipboard", bytes=len(text.encode()), sha256=expected)
-            self.click("add")
-            self.click("input", action=False)
-            self.key("ctrl+v")
-            until("public editor contains complete owned text",
-                  lambda: self.find("input", action=False).text.replace("\u2029", "\n") == text)
-            self.click("save")
-            until("native save receipt closes editor", lambda: not self.matching("input"))
+            if paste_directly:
+                self.click_node(until("Portal paste control", lambda: next((node for node in self.nodes()
+                    if node.name in ("粘贴原始图片、文件或文本", "Paste original images, files, or text")
+                    and node.enabled and "Action" in node.interfaces), None)))
+                until("direct paste staged the owned source", lambda: any(row.get("text") == text
+                      for row in host.snapshot(phase + "-paste")["items"]))
+            else:
+                self.click("add")
+                self.click("input", action=False)
+                self.key("ctrl+v")
+                until("public editor contains complete owned text",
+                      lambda: self.find("input", action=False).text.replace("\u2029", "\n") == text)
+                self.click("save")
+                until("native save receipt closes editor", lambda: not self.matching("input"))
             snapshot = host.snapshot(phase)
             matches = [row for row in snapshot["items"] if row.get("text") == text]
             require(len(matches) == 1, "GUI save did not persist exactly one owned text through real Portal")
@@ -650,15 +657,18 @@ def tooltip_journey(ui, host, locale):
             "originalTextUnchanged": True, "speechExecutions": 0}
 
 
-def title_journey(config, recorder, host, report):
-    from title_surface import check_paint
-
-    # This isolated profile uses the same persisted appearance preference as the settings UI.
-    theme = config["title_scheme"]
+def apply_speech_theme(theme):
     settings = Path(os.environ["XDG_CONFIG_HOME"]) / "GXDE"
     settings.mkdir(exist_ok=True)
     with (settings / "gxde-aios-desktop.conf").open("x", encoding="utf-8") as file:
         file.write(f"[ChatAppearance]\nscheme={theme}\n")
+
+
+def title_journey(config, recorder, host, report):
+    from title_surface import check_paint
+
+    theme = config["title_scheme"]
+    apply_speech_theme(theme)
     email = "speech-title@example.invalid"
     text = ENGLISH + "\n" + email
     with ExitStack() as stack:
@@ -871,6 +881,17 @@ def session(config_path):
         if config["title_scheme"]:
             report["cases"] = ["installed-title-" + config["title_scheme"]]
             title_journey(config, recorder, host, report)
+        elif config["content_scheme"]:
+            from preview_content import exercise
+            report["cases"] = ["installed-short-speech-" + config["content_scheme"]]
+            apply_speech_theme(config["content_scheme"])
+            with ExitStack() as stack:
+                app = Application(config, recorder, host, 1)
+                stack.callback(app.close)
+                ui = UI(app, recorder, config)
+                stack.callback(ui.close)
+                stack.push(ui.failure_snapshot)
+                exercise(ui, host, report)
         else:
             journey(config, recorder, host, seat, report)
         host.close()
@@ -972,6 +993,7 @@ def outer(argv):
     parser.add_argument("--evidence-dir", required=True, help="Private evidence parent (0700); creates one new run child")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--title-scheme", choices=("light", "dark"), help="Only verify the installed read-aloud title and focus")
+    mode.add_argument("--content-scheme", choices=("light", "dark"), help="Verify long preview and keyboard actions in a short installed Portal")
     mode.add_argument("--tooltip-locale", choices=("en_US", "zh_CN"),
                       help="Only hover the read-aloud tile and check its three visible lines; do not start speech")
     mode.add_argument("--result-locale", choices=("en_US", "zh_CN"),
@@ -1051,6 +1073,7 @@ def outer(argv):
               "desktop": str(desktop), "binary": str(binary), "node": str(node), "fixture": str(fixture_target),
               "clipboard": str(clipboard),
               "title_scheme": args.title_scheme,
+              "content_scheme": args.content_scheme,
               "programs": programs, "script": str(Path(__file__).resolve()), "config": str(config_path),
               "tooltipLocale": args.tooltip_locale,
               "resultLocale": args.result_locale,

@@ -21,8 +21,11 @@ GX.Dialog {
     property string itemId: ""
     property bool truncated: false
     readonly property LocalSpeech voice: LocalSpeech {}
+    property Item returnFocusItem: null
 
     function openFor(id, text, shortened) {
+        if (!visible && parent && parent.Window.window)
+            returnFocusItem = parent.Window.window.activeFocusItem
         voice.stop()
         itemId = id
         preview.text = text
@@ -30,7 +33,23 @@ GX.Dialog {
         open()
     }
     onAboutToHide: voice.stop()
-    onClosed: { itemId = ""; preview.text = "" }
+    onClosed: {
+        itemId = ""
+        preview.text = ""
+        const target = returnFocusItem
+        returnFocusItem = null
+        if (!target || !target.visible || !target.enabled || !target.Window.window?.active) return
+        target.forceActiveFocus(Qt.PopupFocusReason)
+        // The parent may have been shortened while the modeless dialog was open.
+        for (let view = target.parent; view; view = view.parent) {
+            if (!(view instanceof Flickable)) continue
+            const top = target.mapToItem(view.contentItem, 0, 0).y
+            const bottom = top + Math.min(target.height, view.height)
+            view.contentY = Math.max(view.originY, Math.min(top, Math.max(view.contentY, bottom - view.height),
+                                                          view.originY + view.contentHeight - view.height))
+            break
+        }
+    }
 
     contentItem: ColumnLayout {
         spacing: Metrics.spaceS
@@ -42,20 +61,43 @@ GX.Dialog {
             textFormat: Text.PlainText
         }
         ScrollView {
+            id: previewScroll
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 0
             clip: true
             contentWidth: availableWidth
+            leftPadding: mirrored ? previewBar.implicitWidth : 0
+            rightPadding: mirrored ? 0 : previewBar.implicitWidth
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+            ScrollBar.vertical: GX.ScrollBar {
+                id: previewBar
+                parent: previewScroll
+                x: previewScroll.mirrored ? 0 : previewScroll.width - width
+                y: previewScroll.topPadding
+                height: previewScroll.availableHeight
+                policy: size < 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+            }
             GX.TextArea {
                 id: preview
                 objectName: "portalSpeechPreview"
+                width: previewScroll.availableWidth
+                activeFocusOnTab: true
                 readOnly: true
                 selectByMouse: true
+                selectByKeyboard: true
                 wrapMode: TextEdit.Wrap
                 textFormat: TextEdit.PlainText
                 Accessible.name: qsTr("朗读预览")
+                Accessible.readOnly: true
+                Accessible.editable: false
+                Keys.onPressed: event => {
+                    if (event.modifiers !== Qt.NoModifier || previewBar.size >= 1
+                            || (event.key !== Qt.Key_PageDown && event.key !== Qt.Key_PageUp)) return
+                    const step = event.key === Qt.Key_PageDown ? previewBar.size : -previewBar.size
+                    previewBar.position = Math.max(0, Math.min(1 - previewBar.size, previewBar.position + step))
+                    event.accepted = true
+                }
             }
         }
         GX.Label {
