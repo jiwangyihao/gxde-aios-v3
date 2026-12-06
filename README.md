@@ -2,7 +2,7 @@
 
 **状态：桌面产品持续收口，原机整体验收与正式发行未完成；144 个有效条目中，76 项尚待收口。**
 
-统计更新（北京时间）**2026-12-06 23:45:46（UTC+08:00）** · 本页统计的代码 **`0a6cb26`** · 实时公开主线 [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
+统计更新（北京时间）**2026-12-07 00:07:29（UTC+08:00）** · 本页统计的代码 **`377a6bb`** · 实时公开主线 [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
 
 **桌面做产品，DSH 做内核，不复刻 Gemini CLI。** [运行与安装](#官方-dsh-发行入口) · [源码导航](#文件导航) · [逐项台账](workspace/contracts/COVERAGE_MATRIX.json) · [公开实拍/缺陷](docs/real-device-qa/PROGRESS.md)。静态代码号绑定本页统计，实时徽章跟随公开 `main`（可能缓存一分钟）。
 
@@ -50,12 +50,12 @@
 | N08 · 可插拔静态形象、逐作品署名、关闭和缺包 | 部分实现：星小火随独立数据包安装，首次显示带逐图署名，关闭后重启仍隐藏。运行中换色同步切换图片与署名。同版本覆盖恢复缺失署名，卸载保留其他形象包与用户设置。 立绘已放大，主窗只留两行署名，完整出处和许可可在详情中复制。 移动发行目录后，选装包的两张图和许可仍能读到。 | 在正式系统安装及目标平台复验形象显示和设置。 |
 N03 公开源码核对点：[真实模型接收端的字节/来源断言](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/tests/attachments/verify.py#L78-L113)、[仅本机预览提示](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/AttachmentPreviewDialog.qml#L58-L64)、[明确发送边界](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/ChatComposer.qml#L193-L197)。源码可审计，不公开私有原始收件或截图。
 ## 最近合入（日期为提交的北京时间）
+- **2026-12-07 · 桌面待办：** [工作区缩小后仍能编辑长草稿、保存或取消 · `377a6bb`](https://github.com/jiwangyihao/gxde-aios-v3/commit/377a6bb506754f7bda2c80d6460408b82f56b300)。
+- **2026-12-07 · 手动传送门：** [窄屏可隐藏，关闭文件信息后焦点回到原按钮 · `ceded36`](https://github.com/jiwangyihao/gxde-aios-v3/commit/ceded3608fef5c8a703a699060d4a245e40d4b68)。
+- **2026-12-06 · 其他主线：** [M9 DOCS: 登记原生用量面板的键盘焦点修复 · `d7b8ca2`](https://github.com/jiwangyihao/gxde-aios-v3/commit/d7b8ca206b5d803aee4affbec41c5dd16717cb31)；[M9 DOCS: 分清提取结果窗的关闭回焦与空格重开 · `800ea33`](https://github.com/jiwangyihao/gxde-aios-v3/commit/800ea331fbe8f68c4ac2d3b3ccda0d1861793ddd)；[M9 DOCS: 登记朗读预览标题的浅深色安装版复验 · `2d12863`](https://github.com/jiwangyihao/gxde-aios-v3/commit/2d1286347c224017c63ed2c0b2358a3a60be96db)。
 - **2026-12-06 · 原生插件面板：** [复制按钮滚出视口后，回车不再误触 · `0a6cb26`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0a6cb26f404066e92729173e22b8f3c5a9686760)。
-- **2026-12-06 · 其他主线：** [M9 DOCS: 分清提取结果窗的关闭回焦与空格重开 · `800ea33`](https://github.com/jiwangyihao/gxde-aios-v3/commit/800ea331fbe8f68c4ac2d3b3ccda0d1861793ddd)；[M9 DOCS: 登记朗读预览标题的浅深色安装版复验 · `2d12863`](https://github.com/jiwangyihao/gxde-aios-v3/commit/2d1286347c224017c63ed2c0b2358a3a60be96db)；[M9 DOCS: 登记安装版朗读工具提示的双语复验 · `6931a39`](https://github.com/jiwangyihao/gxde-aios-v3/commit/6931a39bab10a1dea40a55dc3db6eefaf6aa2255)。
 - **2026-12-06 · 提取结果窗口：** [浅深色结果窗不再透出底层文字，关闭后可从原按钮再次打开 · `197d846`](https://github.com/jiwangyihao/gxde-aios-v3/commit/197d8469d14903ed32e010ca7334fa7bd3175de6)。
 - **2026-12-06 · 提取结果标题：** [英文和中文标题分别显示，提取的邮箱及链接保留原文 · `7ec6b5d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7ec6b5d0e62bd1fe37edda3a96590e16d7c763dd)。
-- **2026-12-06 · 暂存区朗读：** [软件渲染下，浅深色朗读标题不再透出底层文字；Esc 后焦点返回朗读按钮 · `94a0088`](https://github.com/jiwangyihao/gxde-aios-v3/commit/94a0088058380e4863d662d8e69f008c0704a1af)。
-- **2026-12-06 · 暂存区提示：** [朗读按钮悬停提示已完整本地化，中英文安装窗复验通过 · `8ec7112`](https://github.com/jiwangyihao/gxde-aios-v3/commit/8ec7112f4b6735afbbf3291a9b65f810d3a3fc28)。
 
 ## 发布前 TODO
 - 继续完成 GXTK7 三端控件、窗体和文案验收。
