@@ -23,16 +23,19 @@ from urllib.parse import urlsplit
 
 sys.dont_write_bytecode = True
 from attachments.desktop import _CHECKED, _Desktop, _run
-from balance_observation import PrivacyGuard, collect_sample, make_decision, validate_decision, write_decision
+from balance_observation import (PrivacyGuard, collect_sample, make_decision, validate_decision, write_decision,
+                                 capture_window_baseline, find_opened_window, _SHOWING, _VISIBLE)
+from balance_refresh import RefreshWitness, RefreshRefused, locate_refresh, activate_refresh
 
 ROOT = Path('/mnt/run/balance')
 NAMESPACES = ('net', 'mnt', 'pid')
-PHASES = ('nonzero', 'zero', 'refused', 'missing')
+PHASES = ('nonzero', 'zero', 'refused', 'unsupported', 'missing')
 TITLE = '账户余额'
 VALUES = {
     'nonzero': {'deepseek': '12.34 CNY', 'gateway': '7.5 USD'},
     'zero': {'deepseek': '0 CNY', 'gateway': '0 USD'},
     'refused': {'deepseek': '查询失败（HTTP 403）', 'gateway': '查询失败（HTTP 403）'},
+    'unsupported': {'deepseek': '不支持此余额接口（HTTP 404）', 'gateway': '不支持此余额接口（HTTP 405）'},
     'missing': {'deepseek': '未配置', 'gateway': '未配置'},
 }
 LABELS = {'deepseek': 'DeepSeek 余额', 'gateway': '中转余额'}
@@ -227,9 +230,30 @@ def enable_balance(ui):
     ui.open_desktop_route('Desktop menu', 'Extensions')
     ui.find('Community extensions')
     def settings():
-        return next((node for node in ui.accessibility.nodes(ui.main.pid, role='dialog')
-                     if node.visible and node.name == 'Workspace settings'), None)
-    x, y, width, height = ui.wait('extension settings', settings).rect
+        access = ui.accessibility
+        owner = access._root(ui.main.pid)
+        if owner is None:
+            return None
+        windows = []
+        # GXSettingsDialog is an owned top-level window, not the old Popup dialog.
+        for child_bus, child_path in access._call(*owner, 'org.a11y.atspi.Accessible', 'GetChildren'):
+            bus, path = str(child_bus) or owner[0], str(child_path)
+            if bus != owner[0]:
+                continue
+            name = access._call(bus, path, 'org.freedesktop.DBus.Properties', 'Get', 'org.a11y.atspi.Accessible', 'Name')
+            if name != 'Workspace settings':
+                continue
+            words = access._call(bus, path, 'org.a11y.atspi.Accessible', 'GetState')
+            states = sum(int(word) << (32 * index) for index, word in enumerate(words))
+            if not states & _SHOWING or not states & _VISIBLE:
+                continue
+            rect = tuple(int(value) for value in access._call(bus, path, 'org.a11y.atspi.Component', 'GetExtents', access.dbus.UInt32(0)))
+            need(len(rect) == 4)
+            if rect[2] > 0 and rect[3] > 0:
+                windows.append(rect)
+        need(len(windows) <= 1)
+        return windows[0] if windows else None
+    x, y, width, height = ui.wait('extension settings', settings)
     viewport = x + 16, y + 72, x + width - 16, y + height - 64
     def switch():
         nodes = [node for node in ui.accessibility.nodes(ui.main.pid, role='check box')
@@ -259,8 +283,71 @@ def click_balance_panel(ui):
         need(len(controls) <= 1)
         return controls[0] if controls else None
     control_node = ui.wait('real balance panel button', button)
+    before = capture_window_baseline(ui.accessibility, ui.main.pid)
+    need(before is not None)
     x, y, width, height = control_node.rect
     _run('xdotool', 'mousemove', x + width // 2, y + height // 2, 'click', 1)
+    return ui.wait('owned balance window', lambda: find_opened_window(ui.accessibility, ui.main.pid, before))
+
+
+def refresh_balance(ui, native_window):
+    # No application-root traversal and no coordinate fallback during refresh.
+    with RefreshWitness(ui.accessibility, ui.main.pid, native_window) as witness:
+        target = ui.wait('bound panel refresh', lambda: locate_refresh(witness))
+        activate_refresh(witness, target)
+        witness.require_clean(1)
+        return witness.outside_text_gets, witness.body_attempts, witness.outside_names, witness.actions
+
+
+def refresh_refusals(ui, fixture, null):
+    # Real Qt windows with synthetic outside text; only fixed pipe acknowledgements leave them.
+    for case in ('hidden', 'ambiguous', 'reparented'):
+        command_read, command_write = os.pipe()
+        reply_read, reply_write = os.pipe()
+        with ExitStack() as stack:
+            stack.callback(os.close, command_write)
+            stack.callback(os.close, reply_read)
+            try:
+                child = sp.Popen([str(fixture), case], cwd=ROOT,
+                                 env=dict(ui.env, GXDE_BALANCE_REFRESH_DECOY=secrets.token_hex(24)),
+                                 stdin=command_read, stdout=reply_write, stderr=null)
+            finally:
+                os.close(command_read)
+                os.close(reply_write)
+            stack.callback(stop, child)
+            def exchange(command):
+                need(child.poll() is None)
+                line = (command + '\n').encode('ascii')
+                need(os.write(command_write, line) == len(line))
+                return bounded_line(reply_read, 5, 32)
+            def baseline():
+                need(child.poll() is None)
+                return capture_window_baseline(ui.accessibility, child.pid)
+            before = ui.wait('synthetic refresh owner', baseline)
+            need((Path('/proc') / str(child.pid) / 'exe').resolve(strict=True) == fixture)
+            need(exchange('open') == b'ok')
+            window = ui.wait('synthetic refresh panel', lambda: find_opened_window(ui.accessibility, child.pid, before))
+            with RefreshWitness(ui.accessibility, child.pid, window) as witness:
+                if case == 'ambiguous':
+                    try:
+                        locate_refresh(witness)
+                    except RefreshRefused as error:
+                        need(error.reason == 'ambiguous')
+                    else:
+                        raise SafeAbort()
+                else:
+                    target = ui.wait('synthetic refresh target', lambda: locate_refresh(witness))
+                    need(exchange('hide' if case == 'hidden' else 'reparent') == b'ok')
+                    try:
+                        activate_refresh(witness, target)
+                    except RefreshRefused as error:
+                        need(error.reason in ('window', 'stale', 'unavailable'))
+                    else:
+                        raise SafeAbort()
+                witness.require_clean(0)
+            need(exchange('count') == b'0')
+            need(exchange('quit') == b'ok')
+            need(child.wait(timeout=5) == 0)
 
 
 def panel_matches(nodes, bounds, phase, sources):
@@ -268,7 +355,7 @@ def panel_matches(nodes, bounds, phase, sources):
         return node.text or node.name or ''
     def exact(value):
         return list({node.rect: node for node in nodes if text(node) == value}.values())
-    if not exact(TITLE) or len(exact('Plugin content · gxde-plugin-balance')) != 1:
+    if not exact(TITLE):
         return False
     labels = {source: exact(label) for source, label in LABELS.items()}
     if any(len(value) != 1 for value in labels.values()):
@@ -290,21 +377,23 @@ def panel_matches(nodes, bounds, phase, sources):
                     if (urls := re.findall(r'''https?://[^\s<>"'（）]+''', text(node)))}
         if len(captions) != 1 or next(iter(captions.values())) != [sources[source]['origin'] + sources[source]['path']]:
             return False
+        if any(' · 查询时间 ' in text(node) for node in block) != (phase in ('nonzero', 'zero')):
+            return False
     if positions[0] == positions[1]:
         return False
     stale = set().union(*(set(VALUES[old].values()) for old in PHASES[:PHASES.index(phase)])) - set(VALUES[phase].values())
     if any(value in text(node) for value in stale for node in nodes):
         return False
-    return phase not in ('refused', 'missing') or not any(
+    return phase not in ('refused', 'unsupported', 'missing') or not any(
         re.search(r'\b[0-9]+(?:\.[0-9]+)?\s+(?:CNY|USD)\b', text(node)) for node in nodes)
 
 
-def observation(ui, area, phase, guard, sources, mode):
+def observation(ui, area, phase, guard, sources, mode, native_window):
     deadline = time.monotonic() + 12
     label = 'diagnose-render-nonzero' if mode == 'legacy' else 'render-' + phase
     while True:
         need(ui.main.poll() is None)
-        sample = collect_sample(ui.accessibility, ui.main.pid, area, mode=mode)
+        sample = collect_sample(ui.accessibility, ui.main.pid, area, mode=mode, native_window=native_window)
         decision = sample.decide(label, guard, panel_check=lambda nodes, bounds: panel_matches(nodes, bounds, phase, sources))
         if decision['value_gate_rejected'] is True or decision['shape_gate_rejected'] is True:
             return sample, decision
@@ -353,22 +442,23 @@ def observe(args):
         ui.find('Current conversation: ' + private['sessionTitle'])
         phase = 'enable-real-balance-extension'
         enable_balance(ui)
-        prior = None
+        prior = native_window = None
+        refresh_proofs = []
         for current in PHASES:
             phase = 'diagnose-render-nonzero' if args.mode == 'legacy' else 'render-' + current
             emitted = False
             if prior is not None:
                 need(control('phase', current) is True)
-                _old_sample, old = observation(ui, area, prior, guard, private['sources'], 'dialog')
+                _old_sample, old = observation(ui, area, prior, guard, private['sources'], 'dialog', native_window)
                 if not old['allowed']:
                     write_decision(sys.stdout, make_decision(phase))
                     emitted = True
                     return 1
-                ui.click('Reload panel')
+                refresh_proofs.append(refresh_balance(ui, native_window))
             else:
-                click_balance_panel(ui)
+                native_window = click_balance_panel(ui)
             host_ready()
-            sample, decision = observation(ui, area, current, guard, private['sources'], args.mode)
+            sample, decision = observation(ui, area, current, guard, private['sources'], args.mode, native_window)
             write_decision(sys.stdout, decision)
             emitted = True
             if args.mode == 'legacy':
@@ -378,6 +468,8 @@ def observe(args):
                 return 1
             prior = current
         phase, emitted = 'cleanup', False
+        need(refresh_proofs == [(0, 0, 0, 1)] * (len(PHASES) - 1))
+        refresh_refusals(ui, args.refresh_fixture, null)
         need(control('done') is True)
         return 0
     except BaseException:
@@ -399,10 +491,12 @@ def observe(args):
 
 def argv_for(args):
     result = [sys.executable, '-B', str(Path(__file__).resolve()), '--mode', args.mode]
-    for name in ('app', 'node', 'host', 'artifacts'):
-        result += ['--' + name, str(getattr(args, name))]
-    if args.qt_prefix:
-        result += ['--qt-prefix', str(args.qt_prefix)]
+    for name in ('app', 'node', 'host', 'artifacts', 'refresh_fixture'):
+        result += ['--' + name.replace('_', '-'), str(getattr(args, name))]
+    for name in ('qt_prefix', 'sdk', 'qml_root'):
+        value = getattr(args, name)
+        if value:
+            result += ['--' + name.replace('_', '-'), str(value)]
     for root in args.runtime:
         result += ['--runtime', str(root)]
     return result
@@ -433,7 +527,7 @@ def worker(args):
             stack.callback(os.close, output)
             env = dict(os.environ, GXDE_BALANCE_SAFE_FD=str(output))
             child = sp.Popen([str(args.node), '--disable-warning=ExperimentalWarning', str(args.host),
-                              str(args.app), str(Path(__file__).resolve()), args.mode],
+                              str(args.app), str(Path(__file__).resolve()), args.mode, str(args.refresh_fixture)],
                              cwd=ROOT, env=env, stdin=sp.DEVNULL, stdout=sp.DEVNULL, stderr=sp.DEVNULL,
                              pass_fds=(output,))
             stack.callback(stop, child)
@@ -488,7 +582,8 @@ def receive_safe(child, timeout=170):
 def self_tests():
     import unittest
     from contextlib import redirect_stdout, redirect_stderr
-    suite = unittest.defaultTestLoader.discover(str(Path(__file__).resolve().parent), pattern='test_balance_observation.py')
+    suite = unittest.TestSuite(unittest.defaultTestLoader.discover(str(Path(__file__).resolve().parent), pattern=pattern)
+                               for pattern in ('test_balance_observation.py', 'test_balance_refresh.py'))
     with open(os.devnull, 'w') as sink, redirect_stdout(sink), redirect_stderr(sink):
         result = unittest.TextTestRunner(stream=sink, verbosity=0).run(suite)
     return 0 if result.wasSuccessful() else 1
@@ -496,11 +591,13 @@ def self_tests():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ('app', 'node', 'host', 'artifacts'):
+    for name in ('app', 'node', 'host', 'artifacts', 'refresh-fixture'):
         parser.add_argument('--' + name, type=Path)
     parser.add_argument('--mode', choices=('legacy', 'dialog'), default='dialog')
     parser.add_argument('--self-test', action='store_true')
     parser.add_argument('--qt-prefix', type=Path)
+    parser.add_argument('--sdk', type=Path)
+    parser.add_argument('--qml-root', type=Path)
     parser.add_argument('--runtime', type=Path, action='append', default=[])
     parser.add_argument('--namespace', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--worker', action='store_true', help=argparse.SUPPRESS)
@@ -511,14 +608,22 @@ def main():
         return self_tests()
     need(args.app is not None)
     args.app = args.app.resolve(strict=True)
+    need(args.refresh_fixture is not None)
+    args.refresh_fixture = args.refresh_fixture.resolve(strict=True)
+    need(args.refresh_fixture.is_file() and os.access(args.refresh_fixture, os.X_OK))
     if args.observe:
         return observe(args)
     for name in ('node', 'host', 'artifacts'):
         need(getattr(args, name) is not None)
     args.node = args.node.resolve(strict=True); args.host = args.host.resolve(strict=True)
     args.artifacts = args.artifacts.resolve()
-    if args.qt_prefix:
-        args.qt_prefix = args.qt_prefix.resolve(strict=True)
+    for name in ('qt_prefix', 'sdk', 'qml_root'):
+        value = getattr(args, name)
+        if value:
+            setattr(args, name, value.resolve(strict=True))
+    need((args.sdk is None) == (args.qml_root is None))
+    if args.sdk:
+        need(contained(args.qml_root, args.sdk) and args.qml_root.is_dir() and (args.sdk / 'lib').is_dir())
     args.runtime = [path.resolve(strict=True) for path in args.runtime]
     if args.namespace:
         prepare(args)
@@ -544,7 +649,7 @@ def main():
            'XDG_CONFIG_HOME': '/mnt/profile/home/config', 'XDG_CACHE_HOME': '/mnt/profile/home/cache',
            'XDG_DATA_HOME': '/mnt/profile/home/data', 'XDG_STATE_HOME': '/mnt/profile/home/state',
            'XDG_RUNTIME_DIR': '/mnt/tmp/t/r', 'TMPDIR': '/mnt/tmp/t', 'PYTHONDONTWRITEBYTECODE': '1', 'CI': 'true',
-           'QT_QPA_PLATFORM': 'xcb', 'QT_QUICK_BACKEND': 'software', 'QT_QUICK_CONTROLS_STYLE': 'Fusion',
+           'QT_QPA_PLATFORM': 'xcb', 'QT_QUICK_BACKEND': 'software',
            'QT_SCALE_FACTOR': '1', 'QT_LINUX_ACCESSIBILITY_ALWAYS_ON': '1', 'QT_ACCESSIBILITY': '1',
            'DSH_TELEMETRY_DISABLED': '1', 'OTEL_SDK_DISABLED': 'true', 'GTK_USE_PORTAL': '0',
            'CHOKIDAR_USEPOLLING': 'true', 'DBUS_SYSTEM_BUS_ADDRESS': 'unix:path=/mnt/no-system-bus'}
@@ -553,9 +658,21 @@ def main():
         for key, leaf in (('LD_LIBRARY_PATH', 'lib'), ('QT_PLUGIN_PATH', 'plugins'), ('QML2_IMPORT_PATH', 'qml')):
             need((args.qt_prefix / leaf).is_dir())
             env[key] = str(args.qt_prefix / leaf)
-    mounts = [source, args.app.parent, args.node.parent, *args.runtime]
+    if args.sdk:
+        # Same explicit SDK layout as genuine_shell_x11; do not replace the product's style choice.
+        libs = [args.sdk / 'lib', args.sdk / 'lib64']
+        libs += sorted(path for path in (args.sdk / 'lib').iterdir() if path.name.endswith('-linux-gnu'))
+        plugins = [args.sdk / 'plugins', *(path / 'qt6/plugins' for path in libs)]
+        qml = [args.qml_root, args.sdk / 'qml', *(path / 'qt6/qml' for path in libs)]
+        for key, paths in (('LD_LIBRARY_PATH', libs), ('QT_PLUGIN_PATH', plugins), ('QML_IMPORT_PATH', qml)):
+            selected = [str(path) for path in paths if path.is_dir()]
+            selected += env.get(key, '').split(os.pathsep) if env.get(key) else []
+            env[key] = os.pathsep.join(dict.fromkeys(selected))
+    mounts = [source, args.app.parent, args.node.parent, args.refresh_fixture.parent, *args.runtime]
     if args.qt_prefix:
         mounts.append(args.qt_prefix)
+    if args.sdk:
+        mounts.append(args.sdk)
     need(all(path not in (Path('/'), Path('/root'), Path('/home'), Path.home().resolve(), home)
              and path.is_dir() and not lane.is_relative_to(path) and not path.is_relative_to(lane / 'profile') for path in mounts))
     (lane / 'run').mkdir(mode=0o700, exist_ok=True)

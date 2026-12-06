@@ -1,6 +1,6 @@
 // Stock DSH/Qt witness; only the owned billing receivers supply synthetic data.
 // Parent first closes output/artifact paths and creates fresh tmpfs/net/mnt/pid/X11.
-// node test/balance-ui-host.mjs <app-executable> <observer-python-script> <legacy|dialog>
+// node test/balance-ui-host.mjs <app-executable> <observer-python-script> <legacy|dialog> <refresh-fixture>
 // GXDE_BALANCE_SAFE_FD is the sole observational output: validated safeDecision lines.
 // Observer stdin/stderr are DEVNULL; fd 3 writes commands, fd 4 reads {ok: bool|null}.
 // Private GXDE_BALANCE_BOOTSTRAP is input only, never a readiness reply or a file.
@@ -24,7 +24,7 @@ const packageName = 'gxde-plugin-balance';
 const panelPath = '/dsh-go/v1/views/' + packageName + '/balance';
 const contributionsPath = '/dsh-go/v1/contributions';
 const sessionTitle = 'Balance witness';
-const phases = ['nonzero', 'zero', 'refused', 'missing'];
+const phases = ['nonzero', 'zero', 'refused', 'unsupported', 'missing'];
 // Public fixture references, not generated account identifiers. Even a native
 // Loader config write-back cannot serialize a generated secret/reference here.
 const refs = { deepseek: 'DEEPSEEK_API_KEY', gateway: 'GXDE_BALANCE_GATEWAY_KEY' };
@@ -124,10 +124,10 @@ function closeBoundary() {
   for (const outputFd of [1, 2]) {
     requireState(fstatSync(outputFd).isCharacterDevice() && realpathSync('/proc/self/fd/' + outputFd) === '/dev/null');
   }
-  requireState(process.argv.length === 5 && process.versions.node.split('.')[0] === '24');
+  requireState(process.argv.length === 6 && process.versions.node.split('.')[0] === '24');
   mode = process.argv[4];
   requireState(mode === 'legacy' || mode === 'dialog');
-  for (const path of process.argv.slice(2, 4)) requireState(isAbsolute(path) && lstatSync(path).isFile());
+  for (const path of [process.argv[2], process.argv[3], process.argv[5]]) requireState(isAbsolute(path) && lstatSync(path).isFile());
   process.umask(0o077);
   for (const key of ['HOME', 'DSH_HOME', 'DSH_AGENTS_HOME', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME',
     'XDG_CACHE_HOME', 'XDG_STATE_HOME', 'XDG_RUNTIME_DIR', 'TMPDIR']) privatePath(process.env[key]);
@@ -287,6 +287,9 @@ function serve(source, values, req, res) {
   let statusCode = 200, body;
   if (!statusRequest && view.phase === 'refused') {
     statusCode = 403; body = { success: false };
+  } else if (!statusRequest && view.phase === 'unsupported') {
+    statusCode = source === 'deepseek' ? 404 : 405;
+    body = { success: false, message: values[source] };
   } else if (statusRequest) {
     body = { success: true, data: { quota_per_unit: 500000, quota_display_type: 'USD' } };
   } else if (source === 'deepseek') {
@@ -311,10 +314,14 @@ function checkDocument(body, phase) {
   const metrics = body.view.children;
   requireState(Array.isArray(metrics) && metrics.length === 4 && metrics.every(node => node.type === 'metric'));
   const expected = phase === 'nonzero' ? ['12.34 CNY', '7.5 USD'] : phase === 'zero' ? ['0 CNY', '0 USD']
-    : phase === 'refused' ? ['查询失败（HTTP 403）', '查询失败（HTTP 403）'] : ['未配置', '未配置'];
+    : phase === 'refused' ? ['查询失败（HTTP 403）', '查询失败（HTTP 403）']
+    : phase === 'unsupported' ? ['不支持此余额接口（HTTP 404）', '不支持此余额接口（HTTP 405）'] : ['未配置', '未配置'];
   requireState(metrics[0].label === 'DeepSeek 余额' && metrics[1].label === '中转余额'
     && metrics[2].label === '会话用量' && metrics[3].label === '会话统计');
-  for (let index = 0; index < 2; index++) requireState(metrics[index].value === expected[index]);
+  for (let index = 0; index < 2; index++) {
+    requireState(metrics[index].value === expected[index]);
+    requireState(metrics[index].caption.includes(' · 查询时间 ') === (phase === 'nonzero' || phase === 'zero'));
+  }
   requireState(typeof metrics[0].caption === 'string' && metrics[0].caption.startsWith('来源：' + sources.deepseek.origin + sources.deepseek.path)
     && typeof metrics[1].caption === 'string' && metrics[1].caption.startsWith('来源：' + sources.gateway.origin + sources.gateway.path));
 }
@@ -534,7 +541,8 @@ function launchObserver(launchUrl) {
   const environment = { ...process.env, GXDE_BALANCE_BOOTSTRAP: JSON.stringify({
     launchUrl, sessionId, sessionTitle, denylist: [...denylist], sources,
   }), GXDE_BALANCE_COMMAND_FD: '3', GXDE_BALANCE_REPLY_FD: '4' };
-  observer = spawn('/usr/bin/python3', ['-B', process.argv[3], '--observe', '--app', process.argv[2], '--mode', mode], {
+  observer = spawn('/usr/bin/python3', ['-B', process.argv[3], '--observe', '--app', process.argv[2], '--mode', mode,
+    '--refresh-fixture', process.argv[5]], {
     env: environment, stdio: ['ignore', 'pipe', 'ignore', 'pipe', 'pipe'], detached: true,
   });
   observerClosed = new Promise(resolve => {
@@ -606,7 +614,7 @@ try {
   const disabled = ['session-title-llm', 'llm-deepseek', 'llm-deepseek-account', 'web-search-deepseek',
     'web-deepseek-api', 'web-fetch-http', 'session-telemetry-otel', 'desktop-product-telemetry', 'product-analytics',
     'directory-picker', 'open-in-app', 'hmr'];
-  profile.patches = [...localProfile({ browserUse: false }), ...disabled.map(id => ({ id, disabled: true })),
+  profile.patches = [...localProfile({ browserUse: false, remoteCompanion: false }), ...disabled.map(id => ({ id, disabled: true })),
     { id: 'web-runtime', config: { openBrowser: false, printUrl: false, surfaceContext: false } },
     { id: 'session-controller', config: { nativeOpen: false } },
     { id: packageName, config: { gateway: { origin: sources.gateway.origin, credentialRef: refs.gateway } } },
@@ -621,6 +629,7 @@ try {
   const nativeProfile = get('profileContext');
   requireState(nativeProfile.name === 'web' && nativeProfile.startedBundles.includes('@deepseek-ai/dsh-base'));
   get('dshGo');
+  requireState(!ctx.get('dshRemote'));
   credentials = get('credentials');
   nativeRefs = Object.values(refs).map(credentialRef);
   await checkCredentials(false, values);

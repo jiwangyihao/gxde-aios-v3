@@ -20,11 +20,11 @@ DECISION_KEYS = (
 SAFE_PHASES = (
     'setup', 'output-boundary', 'diagnose-render-nonzero', 'diagnose-dialog-only',
     'start-stock-host', 'start-shipping-qt', 'enable-real-balance-extension',
-    'render-nonzero', 'render-zero', 'render-refused', 'render-missing',
+    'render-nonzero', 'render-zero', 'render-refused', 'render-unsupported', 'render-missing',
     'negative-value', 'negative-shape', 'negative-unknown', 'cleanup',
 )
 _RENDER_PHASES = frozenset((
-    'render-nonzero', 'render-zero', 'render-refused', 'render-missing',
+    'render-nonzero', 'render-zero', 'render-refused', 'render-unsupported', 'render-missing',
 ))
 _AUTH_KEY = re.compile(r'(?i)"(?:authorization|cookie|credentialRef|apiKey|launchUrl|token)"\s*:')
 _BEARER = re.compile(r'(?i)\bBearer\s+\S+')
@@ -430,9 +430,10 @@ class _Snapshot(_Opaque):
         return False
 
 
-def _scan(accessibility, pid):
+def _scan(accessibility, pid, root=None):
     """Metadata only, including reciprocal parent/child ancestry validation."""
-    root = _reference(accessibility._root(pid), '')
+    if root is None:
+        root = _reference(accessibility._root(pid), '')
     pending, discovered, nodes = [(root, None)], {root}, {}
     call = accessibility._call
     while pending:
@@ -468,6 +469,79 @@ def _scan(accessibility, pid):
         nodes[ref] = _Metadata(parent, children, role, interfaces, states, rect)
         pending.extend((child, ref) for child in reversed(children))
     return _Snapshot(root, nodes)
+
+
+@dataclass(frozen=True, repr=False, slots=True)
+class _WindowBaseline(_Opaque):
+    owner: tuple[str, str]
+    visible: frozenset
+
+
+@dataclass(frozen=True, repr=False, slots=True)
+class _NativeWindow(_Opaque):
+    owner: tuple[str, str]
+    ref: tuple[str, str]
+
+
+def _window_refs(accessibility, pid):
+    """Only top-level metadata; no window names or descendant content."""
+    root = _reference(accessibility._root(pid), '')
+    call = accessibility._call
+    if _string(call(*root, _ACCESSIBLE, 'GetRoleName')) != 'application':
+        raise _Incomplete()
+    children = tuple(_reference(child, root[0]) for child in _sequence(call(*root, _ACCESSIBLE, 'GetChildren')))
+    if len(children) >= _MAX_NODES or len(set(children)) != len(children):
+        raise _Incomplete()
+    visible = set()
+    for ref in children:
+        if ref[0] != root[0] or _reference(call(*ref, _PROPERTIES, 'Get', _ACCESSIBLE, 'Parent'), root[0]) != root:
+            raise _Incomplete()
+        if _string(call(*ref, _ACCESSIBLE, 'GetRoleName')) not in ('frame', 'window', 'dialog'):
+            continue
+        words = _sequence(call(*ref, _ACCESSIBLE, 'GetState'))
+        if not 1 <= len(words) <= 2:
+            raise _Incomplete()
+        states = 0
+        for index, word in enumerate(words):
+            value = _integer(word)
+            if not 0 <= value < 1 << 32:
+                raise _Incomplete()
+            states |= value << (32 * index)
+        rect = tuple(_integer(value) for value in _sequence(call(*ref, _COMPONENT, 'GetExtents', accessibility.dbus.UInt32(0))))
+        if len(rect) != 4:
+            raise _Incomplete()
+        if states & _VISIBLE and states & _SHOWING and rect[0] >= 0 and rect[1] >= 0 and rect[2] > 0 and rect[3] > 0:
+            visible.add(ref)
+    return root, frozenset(visible)
+
+
+def capture_window_baseline(accessibility, pid):
+    """Observe visible owned windows immediately before the real panel click."""
+    if type(pid) is not int or pid <= 0:
+        raise ObservationError('setup') from None
+    try:
+        owner, visible = _window_refs(accessibility, pid)
+        return _WindowBaseline(owner, visible) if visible else None
+    except (accessibility.dbus.DBusException, _Incomplete):
+        return None
+
+
+def find_opened_window(accessibility, pid, before):
+    if type(before) is not _WindowBaseline:
+        raise ObservationError('setup') from None
+    try:
+        owner, visible = _window_refs(accessibility, pid)
+    except (accessibility.dbus.DBusException, _Incomplete):
+        return None
+    added = visible - before.visible
+    if owner != before.owner or len(added) > 1:
+        raise ObservationError('setup') from None
+    return _NativeWindow(owner, next(iter(added))) if added else None
+
+
+def _window_current(accessibility, pid, window):
+    owner, visible = _window_refs(accessibility, pid)
+    return owner == window.owner and window.ref in visible
 
 
 def _ancestry_current(accessibility, snapshot, ref):
@@ -507,14 +581,14 @@ def _read_content(accessibility, ref, metadata, in_dialog):
     return _PanelNode(name, text, metadata.rect, metadata.states, in_dialog), complete
 
 
-def collect_sample(accessibility, pid, area, *, mode='dialog'):
+def collect_sample(accessibility, pid, area, *, mode='dialog', native_window=None):
     """Discover/select before content reads, using _Accessibility._root/_call.
 
-    area is (left, top, right, bottom) in screen coordinates. A unique visible
-    dialog inside area is required. dialog selects its visible subtree, including
-    descendants outside its rectangle; legacy selects every visible process node
-    inside its rectangle, exactly the former geometry-only selection. The latter
-    can only produce a refusing diagnostic, never authorize a render sample.
+    area is (left, top, right, bottom) in screen coordinates. Without an explicit
+    native-window anchor, a unique visible dialog inside area is required.
+    Native anchors come from metadata around the real panel click; their owner
+    is rechecked before every content read. The normal mode scans only that
+    owned subtree. Legacy retains its refusing geometry-only diagnostic.
 
     Missing/ambiguous/incomplete trees, changed ancestry/metadata, or failed reads
     stay unknown. The caller owns private transport setup and all output closure.
@@ -522,16 +596,25 @@ def collect_sample(accessibility, pid, area, *, mode='dialog'):
     if (type(pid) is not int or pid <= 0 or type(mode) is not str
             or mode not in ('dialog', 'legacy') or type(area) is not tuple
             or len(area) != 4 or any(type(value) is not int for value in area)
-            or area[0] >= area[2] or area[1] >= area[3]):
+            or area[0] >= area[2] or area[1] >= area[3]
+            or (native_window is not None and type(native_window) is not _NativeWindow)):
         raise ObservationError('setup') from None
     unknown = Sample((), None, False, False, mode)
     try:
-        snapshot = _scan(accessibility, pid)
-        dialogs = [ref for ref, node in snapshot.nodes.items()
-                   if node.role == 'dialog' and node.visible and _inside(node.rect, area)]
-        if len(dialogs) != 1:
+        if native_window is not None and not _window_current(accessibility, pid, native_window):
             return unknown
-        dialog = dialogs[0]
+        scan_root = native_window.ref if native_window is not None and mode == 'dialog' else None
+        snapshot = _scan(accessibility, pid, scan_root)
+        if native_window is not None:
+            dialog = native_window.ref
+            if dialog not in snapshot.nodes:
+                return unknown
+        else:
+            dialogs = [ref for ref, node in snapshot.nodes.items()
+                       if node.role == 'dialog' and node.visible and _inside(node.rect, area)]
+            if len(dialogs) != 1:
+                return unknown
+            dialog = dialogs[0]
         x, y, width, height = snapshot.nodes[dialog].rect
         bounds = x, y, x + width, y + height
         selected = []
@@ -545,7 +628,8 @@ def collect_sample(accessibility, pid, area, *, mode='dialog'):
         scope_complete = content_complete = True
         for index, (ref, in_dialog) in enumerate(selected):
             try:
-                current = _ancestry_current(accessibility, snapshot, ref)
+                current = ((native_window is None or _window_current(accessibility, pid, native_window))
+                           and _ancestry_current(accessibility, snapshot, ref))
             except (accessibility.dbus.DBusException, _Incomplete):
                 current = False
             if not current:
@@ -555,7 +639,9 @@ def collect_sample(accessibility, pid, area, *, mode='dialog'):
                 accessibility, ref, snapshot.nodes[ref], in_dialog)
             content_complete = content_complete and complete
         try:
-            scope_complete = scope_complete and _scan(accessibility, pid) == snapshot
+            scope_complete = (scope_complete
+                              and (native_window is None or _window_current(accessibility, pid, native_window))
+                              and _scan(accessibility, pid, scan_root) == snapshot)
         except (accessibility.dbus.DBusException, _Incomplete):
             scope_complete = False
         return Sample(tuple(contents), bounds, scope_complete, content_complete, mode)
