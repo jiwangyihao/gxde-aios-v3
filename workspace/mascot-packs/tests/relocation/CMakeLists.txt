@@ -20,6 +20,7 @@ file(READ "${pack}/../contracts/ui/slots.json" GXDE_SLOT_POLICY_JSON)
 configure_file("${src}/extensions/FrozenSlots.h.in" FrozenSlots.h @ONLY)
 add_library(witness_support STATIC
     "${src}/extensions/MascotPacks.cpp" "${src}/extensions/KitDocument.cpp"
+    "${src}/platform/DesktopDataPaths.cpp"
     "${src}/net/DshTransport.cpp" "${src}/input/SelectedFilePolicy.cpp")
 target_include_directories(witness_support PUBLIC "${src}" "${CMAKE_CURRENT_BINARY_DIR}")
 target_link_libraries(witness_support PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::WebSockets)

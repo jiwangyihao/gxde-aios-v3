@@ -29,11 +29,14 @@ int main(int argc, char **argv)
         if (!url.startsWith(prefix)) return 2;
         const auto bytes = QByteArray::fromBase64(QStringView(url).sliced(prefix.size()).toLatin1());
         auto art = QJsonObject::fromVariantMap(host.mascotArtwork());
+        art.insert(QStringLiteral("shortCredit"), host.mascotShortCredit());
+        art.insert(QStringLiteral("licenseText"), host.mascotLicenseText());
         art.insert(QStringLiteral("displaySha256"), QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex()));
         themes.insert(dark ? QStringLiteral("dark") : QStringLiteral("light"), art);
     }
     const QJsonObject state{{"root", host.mascotDirectory()}, {"id", host.selectedMascot()},
-        {"enabled", host.mascotEnabled()}, {"themes", themes}, {"error", host.mascotError()}};
+        {"enabled", host.mascotEnabled()}, {"hasLicenseText", !host.mascotLicenseText().isEmpty()},
+        {"themes", themes}, {"error", host.mascotError()}};
     QFile output;
     if (!output.open(stdout, QIODevice::WriteOnly)) return 3;
     output.write(QJsonDocument(state).toJson(QJsonDocument::Compact));
