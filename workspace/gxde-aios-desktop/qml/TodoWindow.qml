@@ -922,6 +922,23 @@ GX.ApplicationWindow {
             }
             GX.Label { visible: editDialog.reviewing; text: qsTr("本地草稿") }
             ScrollView {
+                id: editViewport
+                contentWidth: availableWidth
+                // A resize doesn't move the caret, so the normal typing-time scroll
+                // may leave it above or below the resized viewport. Scroll only the view.
+                function revealCursor() {
+                    if (!editDialog.opened || !editText.activeFocus) return
+                    const view = contentItem
+                    const caret = editText.cursorRectangle
+                    const y = editText.mapToItem(view.contentItem, 0, caret.y).y
+                    const top = y - editText.topPadding
+                    const bottom = y + caret.height + editText.bottomPadding
+                    const next = Math.min(top, Math.max(view.contentY, bottom - view.height))
+                    view.contentY = Math.max(view.originY, Math.min(next,
+                        view.originY + Math.max(0, view.contentHeight - view.height)))
+                }
+                onAvailableWidthChanged: Qt.callLater(revealCursor)
+                onAvailableHeightChanged: Qt.callLater(revealCursor)
                 ScrollBar.vertical: GX.ScrollBar {}
                 ScrollBar.horizontal: GX.ScrollBar {}
                 Layout.fillWidth: true

@@ -214,8 +214,13 @@ def _editor_usable(ui, value):
     assert not _overlap(controls['save']['rect'], controls['cancel']['rect']), 'Save and Cancel overlap'
     text_rects = [item['rect'] for item in field['selections']] or ([field['tailRect']] if field['tailRect'] else [])
     for rect in text_rects:
+        # This case always selects/replaces the final word, not arbitrary body text.
+        # If the bridge has no glyph geometry the end of the scrolled TextArea must
+        # still be on screen. The previous viewport ended 53 px above it after shrink.
         # Qt may export the selection offsets/text but no character geometry.
         if rect == [0, 0, 0, 0]:
+            assert field['rect'][1] + field['rect'][3] <= viewport[1] + viewport[3] + 1, \
+                'The end of the draft is below the visible editing viewport'
             continue
         assert _contains(viewport, rect), 'The selected/end text is clipped out of its visible viewport'
         assert not any(_overlap(rect, controls[kind]['rect']) for kind in ('save', 'cancel')), \
