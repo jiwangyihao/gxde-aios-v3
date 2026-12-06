@@ -163,6 +163,8 @@ public:
     Q_INVOKABLE bool beginWindowGrid(QWindow *) { return false; }
     Q_INVOKABLE bool selectGridWindow(const QString &, const QString &) { return false; }
     Q_INVOKABLE bool cancelWindowGrid() { return true; }
+    bool dragStillActive = true;
+    Q_INVOKABLE bool dragPopupStillActive() const { return dragStillActive; }
     Q_INVOKABLE bool showPortal(QWindow *window)
     {
         if (!m_supported)
@@ -280,6 +282,7 @@ private slots:
     void portalOpeningPreservesKeyboardFocus();
     void portalHeldDragWaitsForMinimum();
     void portalReleaseBeforeDelayStaysHidden();
+    void portalReleaseBeforeEndSignalStaysHidden();
     void portalCancelledTimerCannotReopenNextDrag();
     void portalNonemptyDragStaysHidden_data();
     void portalNonemptyDragStaysHidden();
@@ -541,6 +544,22 @@ void DeskTest::portalReleaseBeforeDelayStaysHidden()
     QVERIFY(!portal.window->isVisible());
     QVERIFY(portal.shownAt.isEmpty());
     QVERIFY(portal.mappedAt.isEmpty());
+}
+
+void DeskTest::portalReleaseBeforeEndSignalStaysHidden()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    PortalWindowFixture portal(directory.path());
+    QVERIFY2(portal.valid(), qPrintable(portal.error));
+    QSignalSpy due(portal.gate, &PortalPopupGate::popupDue);
+    emit portal.backend.dragEntered();
+    portal.backend.dragStillActive = false; // Physical release precedes delivery of dragEnded.
+    QTRY_COMPARE(due.count(), 1);
+    QVERIFY(!portal.window->isVisible());
+    QVERIFY(portal.shownAt.isEmpty());
+    QVERIFY(portal.mappedAt.isEmpty());
+    emit portal.backend.dragEnded();
 }
 
 void DeskTest::portalCancelledTimerCannotReopenNextDrag()

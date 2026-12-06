@@ -128,7 +128,6 @@ public:
                 event(nullptr);
         }
     }
-private:
     void scheduleDrain()
     {
         // Replies can move events off the fd into XCB's internal queue.
@@ -137,6 +136,7 @@ private:
         drainQueued_ = true;
         QMetaObject::invokeMethod(this, [this] { drain(); }, Qt::QueuedConnection);
     }
+private:
     xcb_connection_t *connection_ = nullptr;
     xcb_window_t root_ = XCB_NONE;
     QHash<QByteArray, xcb_atom_t> atoms_;
@@ -197,8 +197,24 @@ public:
     {
         release_.stop();
         dragging_ = false;
+        dragOwner_ = XCB_NONE;
         activeWindow_ = XCB_NONE;
         connection_.reset();
+    }
+
+    bool popupStillActive() const
+    {
+        if (!connection_ || !dragging_ || !dragOwner_)
+            return false;
+        const auto owner = reply(xcb_get_selection_owner_reply(connection_->get(),
+                xcb_get_selection_owner(connection_->get(), selection_), nullptr));
+        connection_->scheduleDrain();
+        if (!owner || owner->owner != dragOwner_)
+            return false;
+        // Qt may retain the selection after release; a popup needs a live drag button.
+        const auto pointer = reply(xcb_query_pointer_reply(connection_->get(),
+                xcb_query_pointer(connection_->get(), connection_->root()), nullptr));
+        return pointer && (pointer->mask & (XCB_BUTTON_MASK_1 | XCB_BUTTON_MASK_2 | XCB_BUTTON_MASK_3));
     }
 
 private:
@@ -227,16 +243,22 @@ private:
         }
         if (buttonsDown())
             release_.start();
-        QMetaObject::invokeMethod(connection_.get(), [this, mimeTypes] {
+        QMetaObject::invokeMethod(connection_.get(), [this, owner, mimeTypes] {
+            // Admission follows the delivered start, not a replacement still queued behind an end.
+            dragOwner_ = owner;
             Q_EMIT dragStarted(mimeTypes);
         }, Qt::QueuedConnection);
     }
     void finish()
     {
         release_.stop();
+        dragOwner_ = XCB_NONE;
         if (dragging_) {
             dragging_ = false;
-            QMetaObject::invokeMethod(connection_.get(), [this] { Q_EMIT dragEnded(); }, Qt::QueuedConnection);
+            QMetaObject::invokeMethod(connection_.get(), [this] {
+                dragOwner_ = XCB_NONE;
+                Q_EMIT dragEnded();
+            }, Qt::QueuedConnection);
         }
     }
     void updateFullscreen()
@@ -292,6 +314,7 @@ private:
     std::unique_ptr<XConnection> connection_;
     QTimer release_;
     xcb_atom_t selection_ = XCB_NONE;
+    xcb_window_t dragOwner_ = XCB_NONE;
     xcb_window_t activeWindow_ = XCB_NONE;
     uint8_t eventBase_ = 0;
     bool dragging_ = false;
@@ -648,6 +671,11 @@ private:
 } // namespace
 
 std::unique_ptr<IDragWatcher> x11Drag() { return std::make_unique<XDrag>(); }
+bool x11DragPopupStillActive(const IDragWatcher &watcher)
+{
+    const auto *native = dynamic_cast<const XDrag *>(&watcher);
+    return native && native->popupStillActive();
+}
 std::unique_ptr<ITaskWindows> x11Tasks() { return std::make_unique<XTasks>(); }
 std::optional<QString> x11GridHostId(ITaskWindows &tasks, const QWindow &host)
 {

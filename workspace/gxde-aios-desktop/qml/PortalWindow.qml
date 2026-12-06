@@ -36,7 +36,8 @@ GX.ApplicationWindow {
     property bool automaticOpening: false
     readonly property PortalPopupGate autoPopup: PortalPopupGate {
         onPopupDue: {
-            if (!portal.visible && !portal.store.hasStagedItems) portal.present(true)
+            if (!portal.visible && !portal.store.hasStagedItems && portal.platform.dragPopupStillActive())
+                portal.present(true)
         }
     }
     property bool hideOnFullscreen: false
