@@ -2,7 +2,7 @@
 // Build (join this and the next line): x86_64-w64-mingw32-g++ -std=c++17 -O2 -Wall -Wextra -municode
 //          -static -static-libgcc -static-libstdc++ boot_probe.cpp -o boot-probe.exe -lgdi32
 // Usage: boot-probe.exe <absolute gxde-aios-desktop.exe> <--chat|--portal|--todo>
-//                       <absolute existing empty output directory>
+//                       <absolute existing empty output directory> [--data-dir <absolute profile directory>]
 // The caller MUST provide a fresh isolated desktop/profile, no network or host
 // credentials, and GXDE_BOOT_PROBE_CLEAN_ENV=1. This marker is an assertion, not
 // a sandbox: the caller is responsible for enforcing isolation. Only an explicitly
@@ -592,6 +592,7 @@ struct State {
     bool backgroundRecorded = false;
     RECT backgroundRect{};
     std::wstring requested, resolved, processImage, stage, out, intent, flag, desktop;
+    std::wstring dataDir;
     std::wstring windows, system, renderer = L"default";
     std::string status = "initializing", reason;
     int exit = 6;
@@ -783,6 +784,12 @@ void launch(State &s, Process &p) {
     }
     environment.push_back(L'\0');
     std::wstring command = L"\"" + s.resolved + L"\" " + s.flag;
+    if (!s.dataDir.empty()) {
+        // Quotes are invalid in local paths. Double trailing backslashes before the CRT closing quote.
+        command += L" --data-dir \"" + s.dataDir;
+        command.append(s.dataDir.size() - s.dataDir.find_last_not_of(L'\\') - 1, L'\\');
+        command += L'"';
+    }
     PROCESS_INFORMATION child{};
     const BOOL created = CreateProcessW(s.resolved.c_str(), command.data(), nullptr, nullptr, TRUE,
         CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT,
@@ -1062,6 +1069,7 @@ std::string receipt(const State &s) {
     out << "{\n\"schema_version\":1,\"status\":" << json(s.status) << ",\"reason\":" << json(s.reason)
         << ",\"probe_exit_code\":" << s.exit << ",\"intent\":" << json(s.intent)
         << ",\"arguments\":[" << json(s.requested) << ',' << json(s.flag) << ',' << json(s.out) << ']'
+        << ",\"data_dir_argument_supplied\":" << boolean(!s.dataDir.empty())
         << ",\"elapsed_ms\":" << s.elapsed() << ",\"render_timeout_ms\":" << kRenderTimeoutMs
         << ",\n\"executable\":{\"requested_path\":" << json(s.requested) << ",\"resolved_path\":" << json(s.resolved)
         << ",\"stage_root\":" << json(s.stage) << ",\"process_image_path\":" << json(s.processImage)
@@ -1147,8 +1155,8 @@ void stderrUtf8(const std::string &message) {
 } // namespace
 
 int wmain(int argc, wchar_t **argv) {
-    if (argc != 4) {
-        stderrUtf8("Usage: boot-probe.exe <absolute gxde-aios-desktop.exe> <--chat|--portal|--todo> <absolute existing empty output directory>");
+    if (argc != 4 && (argc != 6 || std::wcscmp(argv[4], L"--data-dir") != 0)) {
+        stderrUtf8("Usage: boot-probe.exe <absolute gxde-aios-desktop.exe> <--chat|--portal|--todo> <absolute existing empty output directory> [--data-dir <absolute profile directory>]");
         return 2;
     }
     State state;
@@ -1160,6 +1168,11 @@ int wmain(int argc, wchar_t **argv) {
         if (state.flag != L"--chat" && state.flag != L"--portal" && state.flag != L"--todo")
             throw Failure("invalid_arguments", "Expected exactly --chat, --portal or --todo", 2);
         state.intent = state.flag.substr(2);
+        if (argc == 6) {
+            state.dataDir = argv[5];
+            if (!absoluteLocalPath(state.dataDir))
+                throw Failure("invalid_arguments", "--data-dir needs an absolute local directory", 2);
+        }
         bindExecutable(state, executable);
         prepareEnvironment(state);
         Capture capture;
