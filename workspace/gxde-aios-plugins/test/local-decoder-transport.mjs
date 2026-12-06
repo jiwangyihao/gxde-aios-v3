@@ -10,16 +10,19 @@ import { ModelDiscoveryTrace } from './local-model-discovery-trace.mjs';
 
 // Only the invocation bound to this connector may carry a category; aggregate route stats never do.
 export function recordDecoderRefusal(counters, scopedCounters, code, cause) {
+  const refusal = new ProbeFailure(code);
   counters.refused++;
   counters.lastRefusal = code;
   if (scopedCounters) {
     scopedCounters.refused++;
     scopedCounters.lastRefusal = code;
-    delete scopedCounters.reverseOwnerClass;
     if (code === 'decoder-peer-not-original' && cause instanceof ProbeFailure && cause.code === code
-      && isReverseOwnerClass(cause.reverseOwnerClass)) scopedCounters.reverseOwnerClass = cause.reverseOwnerClass;
+      && isReverseOwnerClass(cause.reverseOwnerClass)) {
+      scopedCounters.peerRefusalClasses ??= new WeakMap();
+      scopedCounters.peerRefusalClasses.set(refusal, cause.reverseOwnerClass);
+    }
   }
-  return new ProbeFailure(code);
+  return refusal;
 }
 
 // No preflight socket: the only successful result is delivery of this very socket to Undici.
