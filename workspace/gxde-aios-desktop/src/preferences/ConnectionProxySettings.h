@@ -21,6 +21,8 @@ public:
                           const QString &username, const QString &password);
 signals:
     void changed();
+    void authorityRejected();
+    void addressRejected();
 private:
     void apply(const QString &username = {}, const QString &password = {});
     bool fail(const QString &message);
