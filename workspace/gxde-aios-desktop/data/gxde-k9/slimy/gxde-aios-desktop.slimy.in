@@ -53,8 +53,9 @@ esac
 
 config="${XDG_CONFIG_HOME:-$HOME/.config}/GXDE/gxde-aios-desktop/keepalive"
 owned_directory_path "$config" || exit 0
-# Any entry, including a broken link, fails closed. Re-read on EVERY invocation.
-[[ ! -e "$config/k9-disabled" && ! -L "$config/k9-disabled" ]] || exit 0
+# Positive opt-in only; installing the task never starts an engine by itself.
+# Qt revalidates private ownership/permissions before admitting --k9.
+[[ -f "$config/k9-enabled" && ! -L "$config/k9-enabled" && -O "$config/k9-enabled" ]] || exit 0
 app='@GXDE_K9_EXECUTABLE@'
 [[ -f "$app" && -x "$app" ]] || exit 0
 
@@ -80,5 +81,5 @@ fi
 
 # k9 captures stdout in command substitution; all three streams MUST be closed
 # over /dev/null so a long-lived desktop does not hold its scheduler's pipe open.
-# --k9 rechecks the opt-out before singleton admission; manual --daemon is intact.
+# --k9 rechecks the opt-in before singleton admission; manual --daemon is intact.
 "$app" --daemon --k9 </dev/null >/dev/null 2>&1 &

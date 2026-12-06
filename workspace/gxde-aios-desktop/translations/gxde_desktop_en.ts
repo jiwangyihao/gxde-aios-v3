@@ -94,14 +94,6 @@
             <translation>Appearance and help</translation>
         </message>
         <message>
-            <source>登录后保持桌面工作台运行</source>
-            <translation>Keep the desktop workspace running after login</translation>
-        </message>
-        <message>
-            <source>仅管理当前用户的桌面工作台，不启动或停止 DSH。</source>
-            <translation>Manages only the current user's desktop workspace; does not start or stop DSH.</translation>
-        </message>
-        <message>
             <source>GXDE AIOS · 桌面工作台</source>
             <translation>GXDE AIOS · Desktop workspace</translation>
         </message>
@@ -1293,8 +1285,12 @@ Select the destination conversation before restoring the text and images. You st
     <context>
         <name>KeepalivePreferences</name>
         <message>
-            <source>当前无法保活。设置会保留，仍可手动启动应用。</source>
-            <translation>Keepalive is unavailable. Your setting is saved, and you can still start the app manually.</translation>
+            <source>保活需要本安装的受管引擎、GXDE K9 普通用户登录入口及其桌面任务。仍可手动启动应用与本机引擎。</source>
+            <translation>Keepalive requires this installation's managed engine, the GXDE K9 user-session login entry, and its desktop task. You can still start the app and local engine manually.</translation>
+        </message>
+        <message>
+            <source>自定义桌面数据目录不使用登录保活。仍可手动启动应用与本机引擎。</source>
+            <translation>Login keepalive does not use custom desktop data directories. You can still start the app and local engine manually.</translation>
         </message>
         <message>
             <source>保活配置目录必须是当前用户的绝对路径。</source>
@@ -1321,16 +1317,16 @@ Select the destination conversation before restoring the text and images. You st
             <translation>Cannot change the keepalive marker: it is not a private regular file belonging to the current user.</translation>
         </message>
         <message>
-            <source>无法移除保活禁用标记；保活仍然关闭。</source>
-            <translation>Cannot remove the keepalive-disable marker; keepalive remains disabled.</translation>
+            <source>无法移除保活启用标记；保活请求仍然保留。</source>
+            <translation>Cannot remove the keepalive opt-in marker; the keepalive request is still saved.</translation>
         </message>
         <message>
-            <source>无法安全写入保活禁用标记。</source>
-            <translation>Cannot safely write the keepalive-disable marker.</translation>
+            <source>无法安全写入保活启用标记。</source>
+            <translation>Cannot safely write the keepalive opt-in marker.</translation>
         </message>
         <message>
-            <source>无法保存保活禁用标记；请重试后再退出。</source>
-            <translation>Cannot save the keepalive-disable marker; please retry before quitting.</translation>
+            <source>无法保存保活启用标记；保活未启用。</source>
+            <translation>Cannot save the keepalive opt-in marker; keepalive was not enabled.</translation>
         </message>
     </context>
     <context>
@@ -3373,12 +3369,20 @@ Fingerprint: %3</translation>
             <translation>Could not save the automatic popup preference.</translation>
         </message>
         <message>
-            <source>登录后保持桌面工作台运行</source>
-            <translation>Keep the desktop workspace running after login</translation>
+            <source>登录后保活桌面与本机引擎</source>
+            <translation>Keep the desktop and local engine running after login</translation>
         </message>
         <message>
-            <source>仅管理当前用户的桌面工作台，不启动或停止 DSH。</source>
-            <translation>Manages only the current user's desktop workspace; does not start or stop DSH.</translation>
+            <source>已请求登录保活。关闭窗口后本机引擎可继续运行；外接引擎不受管理。</source>
+            <translation>Login keepalive has been requested. The local engine can continue after windows close; externally connected engines are not managed.</translation>
+        </message>
+        <message>
+            <source>启用后，普通用户登录时由 GXDE K9 启动桌面与本机引擎。退出应用或停止本机引擎会取消保活。</source>
+            <translation>When enabled, GXDE K9 starts the desktop and local engine at user login. Quitting the app or stopping the local engine cancels keepalive.</translation>
+        </message>
+        <message>
+            <source>请先启动本机引擎，再启用保活。外接引擎不受管理。</source>
+            <translation>Start the local engine before enabling keepalive. Externally connected engines are not managed.</translation>
         </message>
         <message>
             <source>选择旧 config.ini</source>

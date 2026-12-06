@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
-"""F056: shipping hook + shipping desktop, private nonroot UID/profile/X11.
+"""Installed GXDE K9 user entry + installed managed Host, private UID/X11 only.
 
-No install or scheduler is run. The same packaged hook template is configured
-only to the built executable's path. The preference driver calls the real Qt
-service; this is not evidence of the menu UI or of actual k9/login scheduling.
+The real distribution scheduler runs unmodified. No fake service, personal
+session, account, model request, system installation or permission change.
 """
 from __future__ import annotations
-
 import argparse
 from contextlib import ExitStack
 import ctypes
@@ -14,294 +12,544 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
-import socket
 import subprocess as sp
 import sys
 import tempfile
-import time
+from urllib.parse import urlsplit
 
-from attachments.verify import boot_display, require
+sys.dont_write_bytecode = True
+from attachments.desktop import _Accessibility, _CHECKED, _private_environment, _run
+from attachments.verify import boot_display, line, require, stop
+from installed_entrypoints_x11 import gio_modules, wait
+
+MAIN = 'GXDE AIOS · 桌面工作台'
+SETTINGS = '工作台设置'
+START, STOP, RESTART = '启动本机引擎', '停止本机引擎', '重启本机引擎'
+OPTION = '登录后保活桌面与本机引擎'
+MISSING = '保活需要本安装的受管引擎、GXDE K9 普通用户登录入口及其桌面任务。仍可手动启动应用与本机引擎。'
+HOST_ARGS = ['web', '--no-open', '--host', '127.0.0.1', '--port', '0']
 
 
 def save(path, value):
-    path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + '\n')
 
 
-def wait_for(predicate, description, seconds=6):
-    end = time.monotonic() + seconds
-    while True:
-        value = predicate()
-        if value:
-            return value
-        require(time.monotonic() < end, 'Timed out: ' + description)
-        time.sleep(.04)
+def digest(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
-def identities(app):
-    """Only this private PID namespace; never enumerate the host's processes."""
-    found = {}
-    binary = app.stat()
-    for proc in Path('/proc').iterdir():
-        if not proc.name.isdecimal():
-            continue
-        try:
-            if proc.stat().st_uid != os.getuid():
-                continue
-            exe = (proc / 'exe').stat()
-            if (exe.st_dev, exe.st_ino) != (binary.st_dev, binary.st_ino):
-                continue
-            status = (proc / 'status').read_text()
-            uids = next(row.split()[1:] for row in status.splitlines() if row.startswith('Uid:'))
-            require(all(int(uid) == os.getuid() for uid in uids), 'Desktop UID changed')
-            require((proc / 'ns/pid').readlink() == Path('/proc/self/ns/pid').readlink()
-                    and (proc / 'ns/net').readlink() == Path('/proc/self/ns/net').readlink(),
-                    'Desktop escaped private namespaces')
-            ticks = int((proc / 'stat').read_text().rsplit(')', 1)[1].split()[19])
-            found[int(proc.name)] = {'pid': int(proc.name), 'startTicks': ticks,
-                                    'uid': int(uids[0]), 'exeDevice': exe.st_dev, 'exeInode': exe.st_ino,
-                                    'argv': (proc / 'cmdline').read_bytes().decode().split('\0')[:-1]}
-        except (FileNotFoundError, ProcessLookupError):
-            continue
+def identity(pid):
+    proc = Path('/proc') / str(pid)
+    try:
+        fields = (proc / 'stat').read_text().rsplit(')', 1)[1].split()
+        if fields[0] == 'Z':
+            return None
+        require(proc.stat().st_uid == os.getuid(), 'Foreign process owner')
+        for name in ('pid', 'net', 'mnt'):
+            require((proc / 'ns' / name).readlink() == Path('/proc/self/ns', name).readlink(), 'Foreign namespace')
+        executable = (proc / 'exe').stat()
+        return {'pid': pid, 'parentPid': int(fields[1]), 'startTicks': int(fields[19]), 'uid': proc.stat().st_uid,
+                'executable': str((proc / 'exe').resolve()), 'inode': executable.st_ino,
+                'argv': [os.fsdecode(value) for value in (proc / 'cmdline').read_bytes().rstrip(b'\0').split(b'\0')]}
+    except (FileNotFoundError, ProcessLookupError):
+        return None
+
+
+def processes(executable):
+    found = []
+    expected = str(executable.resolve())
+    for path in Path('/proc').iterdir():
+        if path.name.isdecimal():
+            item = identity(int(path.name))
+            if item and item['executable'] == expected:
+                found.append(item)
     return found
 
 
-def worker(args, root, root_gate=False):
-    uid = 0 if root_gate else 1000
-    require(os.getuid() == os.geteuid() == uid, 'Unexpected UID in private worker')
-    for namespace in ('pid', 'net'):
-        require(os.readlink('/proc/self/ns/' + namespace) != os.environ['GXDE_KEEPALIVE_OUTER_' + namespace.upper()],
-                'Refusing host ' + namespace + ' namespace')
-    require(os.readlink('/proc/1/ns/pid') == os.readlink('/proc/self/ns/pid'), 'Expected a private proc mount')
-    require(root.stat().st_uid == os.getuid() and root.stat().st_mode & 0o077 == 0,
-            'Profile is not privately owned')
-    require('DISPLAY' not in os.environ and 'WAYLAND_DISPLAY' not in os.environ
-            and 'GXDE_DSH_LAUNCH_URL' not in os.environ, 'Inherited a desktop or DSH endpoint')
-    # Detached hook children are adopted here, so their real wait statuses survive.
-    require(ctypes.CDLL(None, use_errno=True).prctl(36, 1, 0, 0, 0) == 0, 'Cannot become the private child subreaper')
-    result = {'status': 'failed', 'scenario': 'F056-private-packaged-hook', 'stages': [], 'exits': [],
-              'isolation': f'private UID {uid}, network/PID/mount namespaces, HOME/XDG, Xvfb and D-Bus',
-              'executableSha256': hashlib.sha256(args.app.read_bytes()).hexdigest(),
-              'hookSha256': hashlib.sha256(args.hook.read_bytes()).hexdigest(),
-              'limitations': ['Actual gxde-k9 scheduler and desktop-login integration were not run.',
-                              'Hook is invoked directly; only the configured executable path differs from packaging.',
-                              'Preference writes use the real Qt service via a test driver, not physical menu input.',
-                              'Private Linux/X11 only; no Wayland, macOS, Windows, DSH or LLM supervision claim.']}
-    marker = root / 'config/GXDE/gxde-aios-desktop/keepalive/k9-disabled'
-    poison = root / 'must-not-write-pid-files'
-    poison.write_bytes(b'unrelated fixture\n')
-    os.environ['PID_DIR'] = str(poison)
-    owned = {}
+def same_process(before):
+    now = identity(before['pid'])
+    return now is not None and all(now[key] == before[key] for key in ('startTicks', 'uid', 'executable', 'inode', 'argv'))
 
-    def preference(enabled):
-        child = sp.run([str(args.preferences), 'enable' if enabled else 'disable'],
-                       capture_output=True, text=True, timeout=4)
-        receipt = json.loads(child.stdout)
-        require(child.returncode == 0 and receipt['saved'] and receipt['enabled'] == enabled,
-                'Production preference write failed: ' + child.stdout + child.stderr)
-        require(marker.exists() != enabled, 'Durable marker disagrees with the Qt service')
-        if not enabled:
-            require(marker.stat().st_uid == os.getuid() and marker.stat().st_mode & 0o077 == 0
-                    and marker.parent.stat().st_mode & 0o077 == 0, 'Opt-out is not private')
+
+def send_signal(before, value):
+    require(same_process(before), 'Refusing a replaced process')
+    fd = os.pidfd_open(before['pid'])
+    try:
+        signal.pidfd_send_signal(fd, value)
+    finally:
+        os.close(fd)
+
+
+def original_exit(pid, artifacts, timeout=12):
+    def observed():
+        try:
+            waited, status = os.waitpid(pid, os.WNOHANG)
+            if waited:
+                return {'code': os.waitstatus_to_exitcode(status), 'source': 'waitpid'}
+        except ChildProcessError:
+            for path in artifacts.glob('exec-*.' + str(pid)):
+                text = path.read_text()
+                match = re.search(r'exit_group\((\d+)\)', text)
+                if match:
+                    return {'code': int(match[1]), 'source': path.name}
+        return None
+    return wait('original process exit ' + str(pid), observed, timeout)
+
+
+def common(args):
+    return ['--build', str(args.build), '--k9-root', str(args.k9_root), '--qml-root', str(args.qml_root),
+            '--bernese-dir', str(args.bernese_dir), '--artifacts', str(args.artifacts),
+            '--stage', str(args.stage), '--root', str(args.root), '--case', args.case]
+
+
+def launch_entry(args):
+    _private_environment(args.root)
+    Gio, GLib, desktop_type = gio_modules()
+    if args.entry == 'k9':
+        entry = desktop_type.new_from_filename('/etc/xdg/autostart/gxde-k9.desktop')
+        expected = args.stage / 'etc/xdg/autostart/gxde-k9.desktop'
+    else:
+        entry = desktop_type.new('gxde-aios-desktop.desktop')
+        expected = args.stage / 'usr/share/applications/gxde-aios-desktop.desktop'
+    require(entry is not None and Path(entry.get_filename()).resolve() == expected.resolve(), 'Wrong installed entry')
+    context, received = Gio.AppLaunchContext(), []
+    def launched(_context, _info, data):
+        pid = data.unpack()['pid']
+        received.append(int(pid.unpack() if hasattr(pid, 'unpack') else pid))
+    context.connect('launched', launched)
+    require(entry.launch([], context), 'Installed entry failed to launch')
+    main_context = GLib.MainContext.default()
+    while main_context.pending():
+        main_context.iteration(False)
+    require(len(received) == 1 and received[0] > 1, 'Missing Gio PID receipt')
+    save(args.root / ('launch-' + args.sequence + '.json'),
+         {'pid': received[0], 'entry': args.entry, 'fileSha256': digest(expected), 'exec': entry.get_commandline()})
+
+
+class UI:
+    def __init__(self, args, result):
+        self.args, self.result = args, result
+        self.access = _Accessibility()
+        self.app = args.stage / 'usr/bin/gxde-aios-desktop'
+        self.current = None
+        self.sequence = 0
+
+    def launch(self, entry='app', url=None):
+        self.sequence += 1
+        sequence = str(self.sequence)
+        env = dict(os.environ)
+        if url is not None:
+            env['GXDE_DSH_LAUNCH_URL'] = url
+        command = ['strace', '-D', '-ff', '-qq', '-s', '256', '-e', 'trace=execve,exit_group',
+                   '-o', str(self.args.artifacts / ('exec-' + sequence)), '--', sys.executable, '-B',
+                   str(Path(__file__).resolve()), *common(self.args), '--mode', 'launch',
+                   '--entry', entry, '--sequence', sequence]
+        with (self.args.artifacts / 'desktop.stderr').open('ab') as log:
+            child = sp.run(command, env=env, cwd=self.args.root, stdout=sp.DEVNULL, stderr=log, timeout=8)
+        require(child.returncode == 0, 'Gio launcher failed')
+        receipt = json.loads((self.args.root / ('launch-' + sequence + '.json')).read_bytes())
+        self.result['launches'].append(receipt)
+        if entry == 'app':
+            if self.current is None:
+                def entered():
+                    item = identity(receipt['pid'])
+                    return item if item and item['executable'] == str(self.app.resolve()) else None
+                self.current = wait('installed desktop ELF', entered)
+            else:
+                require(same_process(self.current), 'Warm entry replaced the desktop')
+                receipt['exit'] = original_exit(receipt['pid'], self.args.artifacts)
+                require(receipt['exit']['code'] == 0, 'Warm entry did not exit normally')
+            self.window(MAIN)
         return receipt
 
-    def tick(stage, env=None, trace=False):
-        command = ['bash', str(args.hook)]
-        tracefile = root / ('exec-' + stage + '.log')
-        if trace:
-            command = ['strace', '-f', '-qq', '-e', 'trace=execve', '-o', str(tracefile), *command]
-        child = sp.run(command, env=env, capture_output=True, text=True, timeout=3)
-        require(child.returncode == 0, 'Packaged hook failed: ' + child.stderr)
-        require(not child.stdout and not child.stderr, 'Hook leaked output into the k9 scheduler pipe')
-        observation = {'stage': stage, 'hookExit': child.returncode, 'processes': list(identities(args.app).values())}
-        if trace:
-            executions = [row for row in tracefile.read_text().splitlines() if 'execve(' in row]
-            require(len(executions) == 1 and '/bash"' in executions[0],
-                    'An idle scheduler tick spawned another executable: ' + str(executions))
-            observation['execveCountIncludingHookShell'] = len(executions)
-        result['stages'].append(observation)
-        require(poison.read_bytes() == b'unrelated fixture\n', 'Hook touched k9 PID_DIR')
+    def window(self, title):
+        def found():
+            output = sp.run(['xdotool', 'search', '--all', '--onlyvisible', '--pid', str(self.current['pid']),
+                             '--name', '^' + re.escape(title) + '$'], capture_output=True, text=True, timeout=3)
+            require(output.returncode in (0, 1), 'Window query failed')
+            ids = output.stdout.split()
+            require(len(ids) <= 1, 'Ambiguous owned window')
+            return ids[0] if ids else None
+        return wait(title, found)
 
-    def primary():
-        processes = identities(args.app)
-        require(len(processes) <= 1, 'Duplicate desktop primary')
-        if not processes:
+    def settings(self):
+        xid = self.window(MAIN)
+        _run('xdotool', 'windowactivate', '--sync', xid, 'key', '--clearmodifiers', 'ctrl+comma')
+        self.window(SETTINGS)
+
+    def nodes(self):
+        require(same_process(self.current), 'Desktop identity changed during UI observation')
+        return [node for node in self.access.nodes(self.current['pid']) if node.visible]
+
+    def control(self, name):
+        # Scroll only the owned settings viewport; never activate an off-viewport control.
+        xid = self.window(SETTINGS)
+        geometry = dict(row.split('=', 1) for row in _run('xdotool', 'getwindowgeometry', '--shell', xid).splitlines())
+        x, y, width, height = (int(geometry[key]) for key in ('X', 'Y', 'WIDTH', 'HEIGHT'))
+        for _ in range(24):
+            matches = [node for node in self.nodes() if node.name == name and 'Action' in node.interfaces]
+            require(len(matches) <= 1, 'Ambiguous control ' + name)
+            if matches:
+                node = matches[0]
+                left, top, w, h = node.rect
+                if x <= left and left + w <= x + width and y + 50 <= top and top + h <= y + height - 16:
+                    return node
+                direction = '4' if top < y + 50 else '5'
+            else:
+                direction = '5'
+            _run('xdotool', 'mousemove', x + width - 55, y + height // 2, 'click', '--repeat', '2', '--delay', '30', direction)
+        raise AssertionError('Control not reachable in settings: ' + name)
+
+    def click(self, name, *, enabled=True):
+        node = self.control(name)
+        require(node.enabled == enabled, 'Unexpected control authority: ' + name)
+        x, y, width, height = node.rect
+        _run('xdotool', 'mousemove', x + width // 2, y + height // 2, 'click', '1')
+
+    def state(self, name, enabled, checked=None):
+        node = self.control(name)
+        require(node.enabled == enabled and (checked is None or bool(node.states & _CHECKED) == checked),
+                'Incorrect control state: ' + name)
+        return {'enabled': node.enabled, 'checked': bool(node.states & _CHECKED)}
+
+    def dismiss_settings(self):
+        _run('xdotool', 'windowactivate', '--sync', self.window(SETTINGS), 'key', '--clearmodifiers', 'Escape')
+
+    def close_window(self):
+        _run('xdotool', 'windowactivate', '--sync', self.window(MAIN), 'key', '--clearmodifiers', 'alt+F4')
+        def hidden():
+            value = sp.run(['xdotool', 'search', '--onlyvisible', '--pid', str(self.current['pid']), '--name', '^' + re.escape(MAIN) + '$'],
+                           stdout=sp.DEVNULL, stderr=sp.DEVNULL, timeout=3)
+            require(value.returncode in (0, 1), 'Close observation failed')
+            return value.returncode == 1
+        wait('last window hidden or closed', hidden)
+
+    def screenshot(self, label):
+        from PIL import ImageGrab
+        _private_environment(self.args.root)
+        path = self.args.artifacts / (label + '.png')
+        ImageGrab.grab(xdisplay=os.environ['DISPLAY']).save(path)
+        self.result['screenshots'].append({'file': path.name, 'sha256': digest(path)})
+
+
+def owned_host(ui, node, entry):
+    def found():
+        candidates = [item for item in processes(node) if item['parentPid'] == ui.current['pid']]
+        require(len(candidates) <= 1, 'Multiple owned Hosts')
+        if not candidates:
             return None
-        identity = next(iter(processes.values()))
-        owned.setdefault(identity['pid'], identity)
-        return identity
+        item = candidates[0]
+        require(item['argv'][1:] == [str(entry), *HOST_ARGS], 'Not the production installed Host command')
+        return item
+    return wait('installed owned Host', found, 35)
 
-    def ready_primary():
-        identity = primary()
-        if identity is None:
-            return None
-        data = root / 'data/GXDE/gxde-aios-desktop'
-        endpoint = root / 'tmp' / ('gxde-aios-' + hashlib.sha256(str(data).encode()).hexdigest()[:24])
-        # Readiness is the existing shipping singleton's acknowledgement, not
-        # a sleep or merely the presence of a PID before Qt loads the shell.
-        try:
-            with socket.socket(socket.AF_UNIX) as client:
-                client.settimeout(.2)
-                client.connect(str(endpoint))
-                client.sendall(b'daemon\n')
-                if client.recv(3) != b'ok\n':
-                    return None
-        except (FileNotFoundError, ConnectionRefusedError, TimeoutError):
-            return None
-        return identity
 
-    def stable(expected):
-        require(primary() == expected, 'Primary process identity changed')
-        children = Path('/proc') / str(expected['pid']) / 'task' / str(expected['pid']) / 'children'
-        require(not children.read_text().strip(), 'Desktop unexpectedly started a supervised subprocess')
+def external_host(root, node, entry, stack):
+    directory = root / 'external'
+    directory.mkdir(mode=0o700)
+    env = dict(os.environ, HOME=str(directory), M9_TEST_HOME=str(directory),
+               DSH_HOME=str(directory / 'dsh'), DSH_AGENTS_HOME=str(directory / 'agents'))
+    for key, name in (('XDG_CONFIG_HOME', 'config'), ('XDG_DATA_HOME', 'data'), ('XDG_CACHE_HOME', 'cache'), ('XDG_STATE_HOME', 'state')):
+        path = directory / name
+        path.mkdir(mode=0o700)
+        env[key] = str(path)
+    child = sp.Popen([str(node), str(entry), *HOST_ARGS], env=env, cwd=directory,
+                     stdin=sp.DEVNULL, stdout=sp.PIPE, stderr=sp.DEVNULL)
+    stack.callback(stop, child)
+    total = 0
+    while total < 65536:
+        text = line(child.stdout.fileno(), 30)
+        total += len(text)
+        if text.startswith('dsh web: '):
+            url = text[9:]
+            parsed = urlsplit(url)
+            require(parsed.hostname == '127.0.0.1' and parsed.port and re.fullmatch(r'token=[A-Za-z0-9_-]{43}', parsed.query), 'Invalid private bootstrap')
+            return child, wait('external Host identity', lambda: identity(child.pid)), url
+    raise AssertionError('External Host produced no bounded ready line')
 
-    def forward(intent, expected):
-        child = sp.run([str(args.app), intent], stdout=sp.DEVNULL, stderr=sp.PIPE, timeout=5)
-        require(child.returncode == 0, 'Manual launch did not forward to the existing singleton')
-        stable(expected)
-        result['stages'].append({'stage': 'manual-' + intent, 'exit': child.returncode, 'primary': expected})
 
-    def finish(identity, sig=signal.SIGTERM, process=None):
-        require(identities(args.app).get(identity['pid']) == identity, 'Refusing to signal a replaced PID')
-        fd = os.pidfd_open(identity['pid'])
-        try:
-            signal.pidfd_send_signal(fd, sig)
-        finally:
-            os.close(fd)
-        if process is not None:
-            code = process.wait(timeout=5)
-        else:
-            def exited():
-                waited = os.waitpid(identity['pid'], os.WNOHANG)
-                return waited if waited[0] else None
-            waited = wait_for(exited, 'adopted desktop exit', seconds=5)
-            code = os.waitstatus_to_exitcode(waited[1])
-        require(code == -int(sig), 'Unexpected original desktop exit status')
-        owned.pop(identity['pid'], None)
-        result['exits'].append({'identity': identity, 'signal': int(sig), 'originalExit': code})
-        require(not identities(args.app), 'Desktop survived controlled teardown')
-
+def run_worker(args):
+    root = args.root
+    require(os.getuid() == os.geteuid() == (0 if args.case == 'root' else 1000), 'Unexpected private UID')
+    for name in ('pid', 'net', 'mnt'):
+        outer = os.environ.get('GXDE_KEEPALIVE_OUTER_' + name.upper())
+        require(outer and os.readlink('/proc/self/ns/' + name) != outer, 'Refusing an unattested worker namespace')
+    require(os.readlink('/proc/1/ns/pid') == os.readlink('/proc/self/ns/pid'), 'Missing private worker proc mount')
+    capabilities = next(row.split()[1] for row in Path('/proc/self/status').read_text().splitlines() if row.startswith('CapEff:'))
+    require(args.case == 'root' or int(capabilities, 16) == 0, 'Ordinary session retained setup capabilities')
+    require(ctypes.CDLL(None, use_errno=True).prctl(36, 1, 0, 0, 0) == 0, 'Cannot become private child subreaper')
+    result = {'status': 'failed', 'case': args.case, 'uid': os.getuid(), 'launches': [], 'screenshots': [], 'stages': [],
+              'limits': ['Private Linux/X11; actual installed entries, not a full desktop login.',
+                         'No account, LLM request, host-system service change, or cross-platform claim.']}
+    result['effectiveCapabilities'] = capabilities
+    marker = Path(os.environ['XDG_CONFIG_HOME']) / 'GXDE/gxde-aios-desktop/keepalive/k9-enabled'
+    runtime = args.stage / 'usr/libexec/gxde-aios/host'
+    manifest = json.loads((runtime / 'gxde-host-runtime.json').read_bytes())
+    node, entry = (runtime / manifest['node']).resolve(), (runtime / manifest['entry']).resolve()
+    ui = None
     try:
-        if root_gate:
-            # A sibling user namespace, not a nested uid_map write from a one-ID mapping.
-            with ExitStack() as stack:
-                boot_display(stack, root)
-                require(not marker.exists(), 'Root admission control unexpectedly starts opted out')
-                tick('root-hook-refused', trace=True)
-                require(not primary(), 'A root scheduler started the desktop')
-            result['status'] = 'passed'
-            return
-        offline = dict(os.environ, QT_QPA_PLATFORM='offscreen')
-        tick('no-graphical-session', env=offline)
-        require(not identities(args.app), 'Hook launched without a graphical session')
-        tick('stale-display', env=dict(os.environ, DISPLAY=':2147483647'))
-        require(not identities(args.app), 'A stale DISPLAY launched the desktop')
         with ExitStack() as stack:
             boot_display(stack, root)
-            preference(False)
-            tick('disabled-before-first-launch', trace=True)
-            require(not primary(), 'Disabled hook launched the desktop')
-            admission = sp.run([str(args.app), '--daemon', '--k9'], capture_output=True, timeout=4)
-            require(admission.returncode == 0 and not primary(),
-                    'Shipping --k9 admission ignored durable opt-out')
-            result['stages'].append({'stage': 'direct-disabled-admission', 'originalExit': admission.returncode})
-            preference(True)
-            tick('enabled-cold-launch')
-            first = wait_for(ready_primary, 'shipping daemon admission')
-            require(first['argv'][1:] == ['--daemon', '--k9'], 'Hook did not launch the shipping daemon intent')
-            forward('--daemon', first)
-            for index in range(3):
-                tick('repeated-' + str(index), trace=True)
-                stable(first)
-            forward('--chat', first)
-            preference(False)
-            tick('disabled-while-running', trace=True)
-            stable(first)  # Opt-out does not kill a manually usable desktop.
-            finish(first)
-            tick('disabled-after-exit', trace=True)
-            require(not primary(), 'Opt-out did not survive process exit')
-
-            # Manual launch is independent of k9 opt-out and must not erase it.
-            with (root / 'manual.log').open('wb') as log:
-                manual = sp.Popen([str(args.app), '--daemon'], stdout=log, stderr=log)
-                identity = wait_for(ready_primary, 'manual launch while opted out')
-                require(marker.is_file(), 'Manual launch cleared durable opt-out')
-                forward('--daemon', identity)
-                tick('manual-primary-disabled', trace=True)
-                stable(identity)
-                finish(identity, process=manual)
-            preference(True)
-            tick('reenabled-launch')
-            second = wait_for(ready_primary, 're-enabled desktop')
-            forward('--daemon', second)
-            require(second != first, 'Re-enable reused an exited process identity')
-            finish(second, signal.SIGKILL)
-            tick('relaunch-after-crash')
-            third = wait_for(ready_primary, 'crashed desktop relaunch')
-            forward('--daemon', third)
-            require(third != second, 'Crash did not produce a new desktop process')
-            preference(False)
-            finish(third)
-            tick('final-durable-opt-out', trace=True)
-            require(not primary(), 'Final opt-out relaunched a desktop')
-        result['status'] = 'passed'
+            _private_environment(root)
+            ui = UI(args, result)
+            stack.callback(ui.access.close)
+            if args.case == 'root':
+                marker.parent.mkdir(mode=0o700, parents=True)
+                marker.write_text('private root refusal control\n')
+                marker.chmod(0o600)
+                child = sp.run([str(ui.app), '--daemon', '--k9'], stdout=sp.DEVNULL, stderr=sp.DEVNULL, timeout=5)
+                require(child.returncode == 0 and not processes(ui.app) and not processes(node), 'Root scheduler admission was not refused')
+                result.update(status='passed', rootAdmissionExit=child.returncode)
+                return
+            external, external_identity, url = external_host(root, node, entry, stack)
+            require(external_identity['parentPid'] == os.getpid(), 'External Host is not independently owned')
+            if args.case == 'installed':
+                ui.launch('k9')
+                lock = Path('/tmp/GXDE/gxde-k9/1000/gxde-k9-daemon.lock')
+                wait('real K9 lock', lock.is_file)
+                scheduler = wait('real K9 identity', lambda: identity(int(lock.read_text())))
+                require('/usr/bin/gxde-k9' in scheduler['argv'], 'Lock does not name the real scheduler')
+                result['scheduler'] = scheduler
+                result['schedulerSha256'] = digest(Path('/usr/bin/gxde-k9'))
+                require(not marker.exists() and not processes(ui.app), 'Installation enabled keepalive without user choice')
+            ui.launch()
+            ui.settings()
+            ui.state(OPTION, False, False)
+            if args.case == 'missing':
+                require(not Path('/usr/bin/gxde-k9').exists(), 'Missing-support control still contains K9')
+                wait('visible missing-support explanation', lambda: any(MISSING in (n.name or n.text) for n in ui.nodes()))
+                ui.screenshot('missing-support')
+            ui.click(START)
+            first_host = owned_host(ui, node, entry)
+            wait('authenticated owned Host controls', lambda: ui.control(RESTART).enabled, 35)
+            if args.case == 'installed':
+                ui.state(OPTION, True, False)
+                ui.click(OPTION)
+                wait('GUI opt-in persisted', marker.is_file)
+                ui.state(OPTION, True, True)
+                require(marker.stat().st_uid == 1000 and marker.stat().st_mode & 0o077 == 0, 'Opt-in is not private')
+                ui.screenshot('keepalive-requested')
+            else:
+                ui.state(OPTION, False, False)
+            first_desktop = ui.current
+            ui.dismiss_settings()
+            ui.close_window()
+            require(same_process(first_desktop) and same_process(first_host), 'Closing last window stopped the owned Host')
+            ui.launch()
+            require(same_process(first_desktop) and same_process(first_host), 'Reopen changed owned process identity')
+            ui.settings()
+            ui.state(RESTART, True)
+            result['stages'].append({'case': 'close-and-reopen', 'desktop': first_desktop, 'host': first_host,
+                                     'sameDesktop': True, 'sameOwnedHost': True, 'connectedAfterReopen': True})
+            if args.case == 'installed':
+                send_signal(first_desktop, signal.SIGKILL)
+                result['crashedDesktopExit'] = original_exit(first_desktop['pid'], args.artifacts)
+                require(result['crashedDesktopExit']['code'] == -signal.SIGKILL, 'Wrong controlled crash exit')
+                wait('former owned Host exits on parent death', lambda: not same_process(first_host), 12)
+                result['formerHostExit'] = original_exit(first_host['pid'], args.artifacts)
+                require(result['formerHostExit']['code'] == 0, 'Former Host did not shut down normally')
+                def restarted():
+                    current = processes(ui.app)
+                    require(len(current) <= 1, 'Duplicate scheduled desktops')
+                    return current[0] if current else None
+                ui.current = wait('actual K9 desktop restart', restarted, 15)
+                require(ui.current['argv'][1:] == ['--daemon', '--k9'], 'K9 did not use the installed daemon entry')
+                second_host = owned_host(ui, node, entry)
+                require(second_host['pid'] != first_host['pid'] and same_process(external_identity), 'Restart adopted or stopped an external Host')
+                ui.launch()
+                ui.settings()
+                wait('new owned Host connected', lambda: ui.control(RESTART).enabled, 35)
+                result['stages'].append({'case': 'actual-k9-restart', 'desktop': ui.current, 'host': second_host,
+                                         'externalUnchanged': True})
+            current_host = owned_host(ui, node, entry)
+            ui.click(STOP)
+            wait('explicit stop reaps only owned Host', lambda: not same_process(current_host), 12)
+            require(not marker.exists() and same_process(external_identity), 'Stop did not withdraw keepalive or changed external Host')
+            ui.dismiss_settings()
+            # --daemon deliberately remains resident; use the native tray Quit signal through
+            # the existing GUI menu only when a tray is present. Here hide is expected, so
+            # revoke the opt-in first and terminate only our recorded desktop for cleanup.
+            if args.case == 'installed':
+                send_signal(ui.current, signal.SIGTERM)
+                result['stoppedDaemonExit'] = original_exit(ui.current['pid'], args.artifacts)
+                require(result['stoppedDaemonExit']['code'] == -signal.SIGTERM, 'Unexpected daemon teardown exit')
+            else:
+                ui.close_window()
+                result['manualDesktopExit'] = original_exit(ui.current['pid'], args.artifacts)
+                require(result['manualDesktopExit']['code'] == 0, 'Manual last-window close did not exit normally')
+            ui.current = None
+            # Same real external Host before/after two installed entry launches.
+            for attempt in range(2):
+                ui.launch(url=url)
+                ui.settings()
+                wait('external login', lambda: any('已登录 DSH' in (n.name or n.text) for n in ui.nodes()), 25)
+                for name in (STOP, RESTART, OPTION):
+                    ui.state(name, False, False if name == OPTION else None)
+                    ui.click(name, enabled=False)
+                require(not [item for item in processes(node) if item['parentPid'] == ui.current['pid']], 'External Host was adopted')
+                ui.dismiss_settings()
+                ui.close_window()
+                receipt = original_exit(ui.current['pid'], args.artifacts)
+                require(receipt['code'] == 0 and same_process(external_identity), 'External Host changed after desktop close')
+                result['stages'].append({'case': 'external-' + str(attempt + 1), 'external': external_identity,
+                                         'desktopExit': receipt, 'stopEnabled': False, 'restartEnabled': False,
+                                         'disabledControlAttempts': 3, 'externalUnchanged': True})
+                ui.current = None
+            if args.case == 'installed':
+                # One fresh real scheduler cycle after opt-out, not a simulated hook call.
+                before = sum('gxde-aios-desktop.slimy' in row for path in args.artifacts.glob('exec-*.*') for row in path.read_text().splitlines())
+                wait('real post-opt-out scheduler cycle', lambda: sum('gxde-aios-desktop.slimy' in row for path in args.artifacts.glob('exec-*.*') for row in path.read_text().splitlines()) > before, 7)
+                require(not processes(ui.app), 'K9 ignored explicit opt-out')
+                result['postOptOutDesktopCount'] = 0
+                send_signal(scheduler, signal.SIGTERM)
+                result['schedulerExit'] = original_exit(scheduler['pid'], args.artifacts)
+                require(result['schedulerExit']['code'] == 0, 'K9 did not exit normally')
+            external.terminate()
+            result['externalOwnerCleanupExit'] = external.wait(timeout=10)
+            require(result['externalOwnerCleanupExit'] == 0, 'Independent Host cleanup did not exit normally')
+            result['status'] = 'passed'
     except Exception as error:
-        result['failure'] = str(error).replace(str(root), '<private>')
+        result['failure'] = {'type': type(error).__name__, 'message': str(error)}
         raise
     finally:
-        # Namespace teardown is the final guard; signal only recorded identities.
-        for identity in list(owned.values()):
-            if identities(args.app).get(identity['pid']) == identity:
-                os.kill(identity['pid'], signal.SIGKILL)
-        save(args.artifacts / ('root-admission.json' if root_gate else 'result.json'), result)
+        save(args.artifacts / 'result.json', result)
+
+
+def mount(*arguments):
+    sp.run(['mount', *map(str, arguments)], check=True)
+
+
+def shadow(root, directory, replacements, omitted=()):
+    directory = Path(directory)
+    name = str(directory).replace('/', '-')
+    original, mirror = root / ('original' + name), root / ('mirror' + name)
+    original.mkdir(); mirror.mkdir()
+    mount('--bind', directory, original)
+    mount('-o', 'remount,bind,ro', original)
+    for source in original.iterdir():
+        if source.name not in replacements and source.name not in omitted:
+            target = (directory / source.name).resolve()
+            if target.is_relative_to(directory):
+                target = original / target.relative_to(directory)
+            (mirror / source.name).symlink_to(target)
+    for name, source in replacements.items():
+        (mirror / name).symlink_to(source)
+    mount('--bind', mirror, directory)
+
+
+def namespace(args):
+    for name in ('pid', 'net', 'mnt'):
+        require(os.readlink('/proc/self/ns/' + name) != os.environ['GXDE_KEEPALIVE_OUTER_' + name.upper()], 'Refusing host namespace')
+    require(os.readlink('/proc/1/ns/pid') == os.readlink('/proc/self/ns/pid'), 'Missing private proc mount')
+    mount('--make-rprivate', '/')
+    for path, mode in (('/tmp', '1777'), ('/run', '0755'), ('/mnt', '0755')):
+        mount('-t', 'tmpfs', '-o', 'mode=' + mode, 'tmpfs', path)
+    sockets = Path('/tmp/.X11-unix')
+    sockets.mkdir(mode=0o1777)
+    sockets.chmod(0o1777)
+    guest = Path('/mnt/f056'); guest.mkdir()
+    mount('--bind', args.root, guest)
+    args.root = guest
+    missing = args.case == 'missing'
+    bins = {'gxde-aios-desktop': args.stage / 'usr/bin/gxde-aios-desktop'}
+    if not missing:
+        bins.update({name: args.stage / 'usr/bin' / name for name in ('gxde-k9', 'gxde-k9-chocker')})
+    shadow(guest, '/usr/bin', bins, ('gxde-k9', 'gxde-k9-chocker'))
+    shadow(guest, '/usr/share', {'gxde-k9': args.stage / 'usr/share/gxde-k9',
+                                'applications': args.stage / 'usr/share/applications'})
+    empty = guest / 'no-autostart'; empty.mkdir()
+    shadow(guest, '/etc/xdg', {'autostart': empty if missing else args.stage / 'etc/xdg/autostart'})
+    _run('ip', 'link', 'set', 'lo', 'up')
+    require({item['ifname'] for item in json.loads(_run('ip', '-j', 'link', 'show'))} == {'lo'}, 'Unexpected network interface')
+    env = {'PATH': '/usr/bin:/bin', 'LANG': 'zh_CN.UTF-8', 'LC_ALL': 'zh_CN.UTF-8', 'PYTHONDONTWRITEBYTECODE': '1',
+           'QT_QPA_PLATFORM': 'xcb', 'QT_QUICK_BACKEND': 'software', 'QT_LINUX_ACCESSIBILITY_ALWAYS_ON': '1',
+           'QT_ACCESSIBILITY': '1', 'QML_DISABLE_DISK_CACHE': '1', 'XDG_CURRENT_DESKTOP': 'GXDE',
+           'LD_LIBRARY_PATH': str(args.bernese_dir), 'QML_IMPORT_PATH': str(args.qml_root),
+           'XDG_CONFIG_DIRS': '/etc/xdg', 'XDG_DATA_DIRS': '/usr/share', 'DSH_TELEMETRY_DISABLED': '1',
+           'OTEL_SDK_DISABLED': 'true', 'DBUS_SYSTEM_BUS_ADDRESS': 'unix:path=/mnt/f056/no-system-bus'}
+    for key, name in (('HOME', 'home'), ('XDG_CONFIG_HOME', 'config'), ('XDG_DATA_HOME', 'data'), ('XDG_CACHE_HOME', 'cache'),
+                      ('XDG_STATE_HOME', 'state'), ('XDG_RUNTIME_DIR', 'runtime'), ('TMPDIR', 'tmp'),
+                      ('DSH_HOME', 'dsh'), ('DSH_AGENTS_HOME', 'agents')):
+        path = guest / name; path.mkdir(mode=0o700)
+        env[key] = str(path)
+    env['M9_TEST_HOME'] = env['HOME']
+    locale = guest / 'locale'; locale.mkdir()
+    _run('localedef', '--no-archive', '-i', 'zh_CN', '-f', 'UTF-8', locale / 'zh_CN.UTF-8')
+    env['LOCPATH'] = str(locale)
+    for name in ('PID', 'NET', 'MNT'):
+        env['GXDE_KEEPALIVE_OUTER_' + name] = os.environ['GXDE_KEEPALIVE_OUTER_' + name]
+    # Prepare mounts as namespace-root, then map that sole UID to an ordinary
+    # session UID. No host account or filesystem ownership is changed.
+    command = ['/usr/bin/dbus-run-session', '--', sys.executable, '-B', str(Path(__file__).resolve()),
+               *common(args), '--mode', 'worker']
+    if args.case != 'root':
+        command = ['/usr/bin/unshare', '--user', '--map-user=1000', '--map-group=1000', *command]
+    os.execve(command[0], command, env)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ('app', 'hook', 'preferences', 'artifacts'):
-        parser.add_argument('--' + name, required=True, type=Path)
+    for name in ('build', 'k9-root', 'qml-root', 'bernese-dir', 'artifacts'):
+        parser.add_argument('--' + name, type=Path, required=True)
+    for name in ('stage', 'root'):
+        parser.add_argument('--' + name, type=Path)
+    parser.add_argument('--mode', choices=('outer', 'namespace', 'worker', 'launch'), default='outer')
+    parser.add_argument('--case', choices=('installed', 'missing', 'root'), default='installed')
+    parser.add_argument('--entry', choices=('app', 'k9'), default='app')
+    parser.add_argument('--sequence', default='0')
     args = parser.parse_args()
-    for name in ('app', 'hook', 'preferences'):
-        setattr(args, name, getattr(args, name).resolve(strict=True))
     os.umask(0o077)
-    mode = os.environ.get('GXDE_KEEPALIVE_MODE')
-    if mode:
-        root = Path(os.environ['GXDE_KEEPALIVE_ROOT']).resolve(strict=True)
-        require(mode in ('worker', 'root-check'), 'Unknown isolated keepalive worker mode')
-        worker(args, root, root_gate=mode == 'root-check')
-        return
-    for name in ('unshare', 'dbus-run-session', 'dbus-daemon', 'strace', 'Xvfb', 'openbox', 'xdpyinfo', 'xprop'):
-        require(shutil.which(name, path='/usr/bin:/bin'), 'Missing isolated prerequisite: ' + name)
+    if args.mode == 'launch':
+        launch_entry(args); return
+    if args.mode == 'namespace':
+        namespace(args); return
+    if args.mode == 'worker':
+        run_worker(args); return
+    for name in ('build', 'k9_root', 'qml_root', 'bernese_dir'):
+        setattr(args, name, getattr(args, name).resolve(strict=True))
     args.artifacts.mkdir(parents=True, exist_ok=True)
-    args.artifacts = Path(tempfile.mkdtemp(prefix='run-', dir=args.artifacts.resolve()))
-    with tempfile.TemporaryDirectory(prefix='gxde-keepalive-') as temporary:
-        root = Path(temporary)
-        env = {'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8', 'LC_ALL': 'C.UTF-8',
-               'QT_QPA_PLATFORM': 'xcb', 'QT_QUICK_BACKEND': 'software', 'QT_QUICK_CONTROLS_STYLE': 'Fusion',
-               'DBUS_SYSTEM_BUS_ADDRESS': 'unix:path=' + str(root / 'no-system-bus'),
-               'DSH_TELEMETRY_DISABLED': '1', 'OTEL_SDK_DISABLED': 'true', 'PYTHONDONTWRITEBYTECODE': '1',
-               'GXDE_KEEPALIVE_MODE': 'worker', 'GXDE_KEEPALIVE_ROOT': temporary,
-               'GXDE_KEEPALIVE_OUTER_PID': os.readlink('/proc/self/ns/pid'),
-               'GXDE_KEEPALIVE_OUTER_NET': os.readlink('/proc/self/ns/net')}
-        for key, directory in (('HOME', 'home'), ('XDG_CONFIG_HOME', 'config'), ('XDG_DATA_HOME', 'data'),
-                               ('XDG_CACHE_HOME', 'cache'), ('XDG_STATE_HOME', 'state'), ('XDG_RUNTIME_DIR', 'runtime'),
-                               ('XDG_CONFIG_DIRS', 'config-dirs'), ('XDG_DATA_DIRS', 'data-dirs'), ('TMPDIR', 'tmp'),
-                               ('DSH_HOME', 'dsh'), ('DSH_AGENTS_HOME', 'agents')):
-            (root / directory).mkdir(mode=0o700)
-            env[key] = str(root / directory)
-        codes = {}
-        for label, mapping in [('root-check', ['--map-root-user']), ('worker', ['--map-user=1000', '--map-group=1000'])]:
-            command = ['unshare', '--user', *mapping, '--mount', '--net', '--pid', '--fork', '--mount-proc',
-                       '--kill-child=KILL', 'dbus-run-session', '--', sys.executable, '-B', str(Path(__file__).resolve())]
-            for name in ('app', 'hook', 'preferences', 'artifacts'):
-                command += ['--' + name, str(getattr(args, name))]
-            with (args.artifacts / (label + '.log')).open('wb') as log:
-                child = sp.run(command, env=dict(env, GXDE_KEEPALIVE_MODE=label), cwd=root, stdout=log, stderr=log, timeout=55)
-            codes[label] = child.returncode
-        save(args.artifacts / 'launcher.json', {'originalExits': codes, 'schedulerRun': False, 'installedAnything': False})
-        require(not any(codes.values()), 'Private keepalive witness failed: ' + str(args.artifacts))
-    print('PASS: real packaged hook and shipping desktop; actual k9 scheduler remains unverified:', args.artifacts)
+    output = Path(tempfile.mkdtemp(prefix='run-', dir=args.artifacts.resolve()))
+    if args.stage is None:
+        args.stage = output / 'payload'
+        shutil.copytree(args.k9_root, args.stage, symlinks=True)
+        command = ['cmake', '--install', str(args.build), '--component', 'Desktop', '--prefix', '/usr']
+        with (output / 'install.log').open('wb') as log:
+            installed = sp.run(command, env=dict(os.environ, DESTDIR=str(args.stage)), stdout=log, stderr=log, timeout=60)
+        require(installed.returncode == 0, 'Private Desktop installation failed')
+        installation = {'command': command, 'exit': installed.returncode, 'reused': False}
+    else:
+        args.stage = args.stage.resolve(strict=True)
+        installation = {'reused': True, 'newInstallPerformed': False}
+    app = args.stage / 'usr/bin/gxde-aios-desktop'
+    built = args.build / 'gxde-aios-desktop'
+    # CMake changes RUNPATH on installation; complete ELF bytes need not match.
+    build_ids = [re.findall(r'Build ID: ([0-9a-f]+)', _run('readelf', '-n', path)) for path in (built, app)]
+    require(len(build_ids[0]) == 1 and build_ids[0] == build_ids[1], 'Installed ELF build identity differs')
+    installation.update(destdir=str(args.stage), buildId=build_ids[0][0], buildSha256=digest(built),
+                        appSha256=digest(app), k9Sha256=digest(args.stage / 'usr/bin/gxde-k9'),
+                        hookSha256=digest(args.stage / 'usr/share/gxde-k9/slimy/gxde-aios-desktop.slimy'))
+    result = {'installation': installation, 'cases': {}}
+    for case in ('installed', 'missing', 'root'):
+        args.case = case
+        args.root = output / ('profile-' + case); args.root.mkdir(mode=0o700)
+        args.artifacts = output / case; args.artifacts.mkdir()
+        env = {'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8', 'LC_ALL': 'C.UTF-8', 'PYTHONDONTWRITEBYTECODE': '1'}
+        for name in ('pid', 'net', 'mnt'):
+            env['GXDE_KEEPALIVE_OUTER_' + name.upper()] = os.readlink('/proc/self/ns/' + name)
+        command = ['unshare', '--user', '--map-root-user', '--mount', '--net', '--pid',
+                   '--fork', '--mount-proc', '--kill-child=KILL', sys.executable, '-B', str(Path(__file__).resolve()),
+                   *common(args), '--mode', 'namespace']
+        save(args.artifacts / 'command.json', command)
+        with (args.artifacts / 'driver.log').open('wb') as log:
+            child = sp.run(command, env=env, cwd=args.root, stdout=log, stderr=log, timeout=120)
+        result['cases'][case] = {'exit': child.returncode, 'result': str(args.artifacts / 'result.json')}
+        save(output / 'index.json', result)
+        require(child.returncode == 0, 'Installed keepalive case failed: ' + str(args.artifacts))
+    print('PASS: real installed GXDE K9, managed Host and private nonroot desktop:', output)
 
 
 if __name__ == '__main__':

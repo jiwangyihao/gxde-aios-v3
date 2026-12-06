@@ -19,6 +19,7 @@
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -239,6 +240,43 @@ private slots:
         QCOMPARE(child.exitStatus(), QProcess::NormalExit);
         QVERIFY2(child.exitCode() == 0, diagnostics.constData());
     }
+    void unavailableKeepaliveDoesNotClaimActivation() {
+#ifndef Q_OS_LINUX
+        QSKIP("The keepalive setting is Linux-only.");
+#else
+        const auto path = qgetenv("PATH");
+        const bool hadPath = qEnvironmentVariableIsSet("PATH");
+        const auto restore = qScopeGuard([&] {
+            if (hadPath) qputenv("PATH", path);
+            else qunsetenv("PATH");
+        });
+        qputenv("PATH", data.path().toUtf8()); // No scheduler is installed in this private directory.
+        auto host = createShellHost();
+        AppEnvironment app(*host);
+        QVERIFY(app.keepalive.setEnabled(true));
+        QVERIFY(app.keepalive.enabled()); // A saved request is not an active capability.
+        QVERIFY(!app.keepalive.available());
+        QVERIFY(app.load());
+        auto *main = qobject_cast<QQuickWindow *>(app.qml.rootObjects().first());
+        QVERIFY(main);
+        app.activate("chat");
+        QTRY_VERIFY(main->isExposed());
+        selectDesktopMenuAction(main, "settingsMenuItem");
+        auto *dialog = main->findChild<QQuickWindow *>("settingsDialog");
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->isExposed());
+        auto *option = visibleItem(dialog, "desktopKeepalive");
+        auto *hint = visibleItem(dialog, "desktopKeepaliveHint");
+        auto *start = visibleItem(dialog, "ownedEngineStart");
+        QVERIFY(option && hint && start);
+        QVERIFY(!option->isEnabled());
+        QVERIFY(!option->property("checked").toBool());
+        QVERIFY(!hint->property("text").toString().isEmpty());
+        QCOMPARE(hint->property("text").toString(), app.keepalive.unavailableReason());
+        QVERIFY(start->isEnabled());
+#endif
+    }
+
     void fullscreenPreferencePersistsIndependentlyOfPanelPin() {
         const auto key = QStringLiteral("panel/hideOnFullscreen");
         for (int launch = 0; launch < 2; ++launch) {

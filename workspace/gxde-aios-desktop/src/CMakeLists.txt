@@ -58,5 +58,8 @@ endif()
 # Only the Linux GXDE::Portal target exports this concrete fallback. Other platforms
 # keep ordinary task navigation; none of the native window APIs belong in the shell.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(GXDE_KEEPALIVE_GLIB REQUIRED IMPORTED_TARGET glib-2.0)
+    target_link_libraries(gxde_desktop_core PRIVATE PkgConfig::GXDE_KEEPALIVE_GLIB)
     target_compile_definitions(gxde_desktop_core PRIVATE GXDE_DESKTOP_WINDOW_GRID=1)
 endif()
