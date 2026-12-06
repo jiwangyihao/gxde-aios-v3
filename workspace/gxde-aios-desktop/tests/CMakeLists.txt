@@ -291,6 +291,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GXDE_TEST_PLUGIN_ACTION_RUNTIME)
         "${CMAKE_CURRENT_SOURCE_DIR}/plugin_action/window.py" --stale --app $<TARGET_FILE:gxde-aios-desktop>
         --runtime "${GXDE_TEST_PLUGIN_ACTION_RUNTIME}" --artifacts "${CMAKE_BINARY_DIR}/artifacts/workspace-plugin-action-stale")
     set_tests_properties(workspace_plugin_action_stale_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 220)
+    add_executable(tst_panel_catalog_gap plugin_action/catalog_gap.cpp)
+    target_link_libraries(tst_panel_catalog_gap PRIVATE gxde_app Qt6::Test)
+    add_test(NAME workspace_plugin_catalog_gap_x11 COMMAND bash
+        "${CMAKE_CURRENT_SOURCE_DIR}/plugin_action/catalog-gap.sh" $<TARGET_FILE:tst_panel_catalog_gap>
+        "${GXDE_TEST_PLUGIN_ACTION_RUNTIME}" "${CMAKE_CURRENT_SOURCE_DIR}/plugin_action/host.mjs")
+    set_tests_properties(workspace_plugin_catalog_gap_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 65)
 endif()
 
 # Optional real-host check: explicitly select the installed pinned runtime. The

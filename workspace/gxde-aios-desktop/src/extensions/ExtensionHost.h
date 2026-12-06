@@ -116,10 +116,12 @@ private:
     void touch();
     void fail(const QString &message);
     void resetHost();
+    void invalidateCatalog(const QString &reason);
     const QJsonObject contribution(const QString &package, const QString &surface, const QString &id) const;
     bool enabled(const QString &package) const;
     void openPanel(const QString &package, const QString &id, const QString &sessionId, const QString &messageId);
     void requestPanel();
+    bool canReloadPanel() const;
     bool retirePanelGeneration();
     void invalidatePanel(const QString &reason = {});
     QString panelSubscriptionKey() const;
