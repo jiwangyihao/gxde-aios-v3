@@ -60,8 +60,20 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR CMAKE_SYSTEM_NAME STREQUAL "Darwin")
 endif()
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_executable(tst_local_speech tst_local_speech.cpp)
+    target_link_libraries(tst_local_speech PRIVATE gxde_app Qt6::Test)
+    set(GXDE_SPEECH_TEST_RUNTIME "${CMAKE_CURRENT_SOURCE_DIR}/../../gxde-aios-plugins" CACHE PATH
+        "Installed DSH/Portal runtime for the isolated read-aloud test")
 
     find_program(GXDE_PREFERENCE_PYTHON NAMES python3 HINTS /usr/bin REQUIRED)
+    add_test(NAME local_speech COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/local_speech/run-isolated.py"
+        --binary $<TARGET_FILE:tst_local_speech> --runtime "${GXDE_SPEECH_TEST_RUNTIME}"
+        --evidence-dir "${CMAKE_CURRENT_BINARY_DIR}/local-speech-results"
+        --dependency-root "${CMAKE_BINARY_DIR}" --qml-import "${GXDE_GXTK7_QML_ROOT}"
+        --library-path "$<TARGET_FILE_DIR:GxdeBernese::Qt6>")
+    set_tests_properties(local_speech PROPERTIES LABELS "integration;private-x11;private-audio"
+        SKIP_RETURN_CODE 77 TIMEOUT 150)
     add_test(NAME balance_observation_safety COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/balance_x11.py" --self-test)
     set_tests_properties(balance_observation_safety PROPERTIES TIMEOUT 20)

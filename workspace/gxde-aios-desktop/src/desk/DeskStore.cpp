@@ -1091,6 +1091,10 @@ bool DeskStore::stageAttachments(const QVariantList &attachments, const QString 
         fail(tr("暂存批次必须包含 1 至 %1 项，未发送。 ").arg(maximumItems()));
         return refused();
     }
+    if (requiredAction == QStringLiteral("speak") && attachments.size() != 1) {
+        fail(tr("请一次选择一项朗读。"));
+        return refused();
+    }
     if (singleFileAction(requiredAction) && attachments.size() != 1) {
         fail(tr("请一次选择一个原件查看或另存。"));
         return refused();
@@ -1427,6 +1431,7 @@ QVariantList DeskStore::factoryActions(const Entry &entry, bool exists)
         }
     }
     if (readableText) {
+        add(QStringLiteral("speak"), tr("朗读"), exists);
         add(QStringLiteral("trim"), tr("整理首尾空白"), exists);
         add(QStringLiteral("extract_links"), tr("提取链接与邮箱"), exists);
         add(QStringLiteral("segment"), tr("本地分词"), exists);
@@ -1720,6 +1725,18 @@ bool DeskStore::runAction(const QString &id, const QString &action, QWindow *win
     QString text;
     if (!readText(entry, text, action == QStringLiteral("segment")))
         return false;
+    if (action == QStringLiteral("speak")) {
+        constexpr qsizetype limit = 4000;
+        const bool truncated = text.size() > limit;
+        if (truncated) {
+            const bool splitPair = text.at(limit - 1).isHighSurrogate() && text.at(limit).isLowSurrogate();
+            text.truncate(limit - (splitPair ? 1 : 0));
+        }
+        if (text.simplified().isEmpty()) return fail(tr("所选内容没有可朗读的文字。"));
+        clearError();
+        emit speechRequested(id, text, truncated);
+        return true;
+    }
     if (action == QStringLiteral("trim")) {
         QStringList lines = text.split(u'\n');
         for (QString &line : lines)
@@ -1741,6 +1758,8 @@ bool DeskStore::runActions(const QStringList &ids, const QString &action, QWindo
     if (!portalReady()) return fail(tr("暂存服务未连接，未使用旧快照执行操作。"));
     if (ids.isEmpty())
         return false;
+    if (action == QStringLiteral("speak") && ids.size() != 1)
+        return fail(tr("请一次选择一项朗读。"));
     if (singleFileAction(action) && ids.size() != 1)
         return fail(QStringLiteral("请一次选择一个原件查看或另存。"));
     for (const auto &id : ids) {

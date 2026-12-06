@@ -120,6 +120,7 @@ signals:
     void localOpenRequested(const QString &id, const QString &name, const QString &path);
     // Opens an editable draft only; the formal Todo service owns submission.
     void todoRequested(const QString &text);
+    void speechRequested(const QString &id, const QString &text, bool truncated);
     void textResult(const QString &title, const QString &text);
 
 private:

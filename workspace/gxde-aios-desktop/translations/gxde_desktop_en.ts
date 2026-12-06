@@ -1579,6 +1579,18 @@ Select the destination conversation before restoring the text and images. You st
     <context>
         <name>DeskStore</name>
         <message>
+            <source>朗读</source>
+            <translation>Read aloud</translation>
+        </message>
+        <message>
+            <source>请一次选择一项朗读。</source>
+            <translation>Select one item at a time to read aloud.</translation>
+        </message>
+        <message>
+            <source>所选内容没有可朗读的文字。</source>
+            <translation>The selected item has no text to read aloud.</translation>
+        </message>
+        <message>
             <source>尚不确定是否已保存。内容仍在此处，请刷新暂存区核对。</source>
             <translation>Save not confirmed. Your content is still here. Refresh staging to check.</translation>
         </message>
@@ -4015,6 +4027,88 @@ Fingerprint: %3</translation>
         <message>
             <source>复制完整许可</source>
             <translation>Copy full license text</translation>
+        </message>
+    </context>
+    <context>
+        <name>PortalSpeechDialog</name>
+        <message>
+            <source>本地朗读</source>
+            <translation>Local read-aloud</translation>
+        </message>
+        <message>
+            <source>本机语音：%1</source>
+            <translation>Local voice: %1</translation>
+        </message>
+        <message>
+            <source>没有可用的本地语音。Linux 可使用 eSpeak NG 或带 Flite 的 FFplay。</source>
+            <translation>No local voice is available. On Linux, use eSpeak NG or FFplay with Flite.</translation>
+        </message>
+        <message>
+            <source>朗读预览</source>
+            <translation>Read-aloud preview</translation>
+        </message>
+        <message>
+            <source>仅朗读前 4000 个字符以内的预览。暂存原文未更改。</source>
+            <translation>Only the preview (up to 4,000 characters) will be read aloud. The staged original is unchanged.</translation>
+        </message>
+        <message>
+            <source>语速</source>
+            <translation>Speech rate</translation>
+        </message>
+        <message>
+            <source>%1%</source>
+            <translation>%1%</translation>
+        </message>
+        <message>
+            <source>正在朗读…</source>
+            <translation>Reading aloud…</translation>
+        </message>
+        <message>
+            <source>开始朗读</source>
+            <translation>Start reading</translation>
+        </message>
+        <message>
+            <source>停止朗读</source>
+            <translation>Stop reading</translation>
+        </message>
+        <message>
+            <source>关闭</source>
+            <translation>Close</translation>
+        </message>
+    </context>
+    <context>
+        <name>LocalSpeech</name>
+        <message>
+            <source>Flite（英语）</source>
+            <translation>Flite (English)</translation>
+        </message>
+        <message>
+            <source>未安装可用的本地语音引擎。请安装 eSpeak NG 或带 Flite 的 FFplay。</source>
+            <translation>No supported local speech engine is installed. Install eSpeak NG or FFplay with Flite.</translation>
+        </message>
+        <message>
+            <source>此平台暂不支持本地朗读。</source>
+            <translation>Local read-aloud is unavailable on this platform.</translation>
+        </message>
+        <message>
+            <source>没有可朗读的文字。</source>
+            <translation>There is no text to read aloud.</translation>
+        </message>
+        <message>
+            <source>Flite 仅支持英语。请安装 eSpeak NG 以朗读中文。</source>
+            <translation>Flite supports English only. Install eSpeak NG to read Chinese text.</translation>
+        </message>
+        <message>
+            <source>无法准备本地朗读所需的私有文本。</source>
+            <translation>Could not prepare private text for local speech.</translation>
+        </message>
+        <message>
+            <source>无法启动本地语音引擎。</source>
+            <translation>The local speech engine could not be started.</translation>
+        </message>
+        <message>
+            <source>朗读失败。请检查本地语音引擎和音频输出。</source>
+            <translation>Read-aloud failed. Check the local speech engine and audio output.</translation>
         </message>
     </context>
 </TS>

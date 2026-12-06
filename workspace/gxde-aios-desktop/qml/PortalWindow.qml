@@ -21,7 +21,13 @@ GX.ApplicationWindow {
     property int submissionSerial: 0
     readonly property string requestPrefix: Date.now().toString() + "-" + Math.random().toString(16).slice(2)
     property string previewRequestId: ""
-    onCurrentIdChanged: if (audioDetails.visible) audioDetails.close()
+    function dismissSpeech() {
+        if (speechDialog && speechDialog.visible) speechDialog.close()
+    }
+    onCurrentIdChanged: {
+        dismissSpeech()
+        if (audioDetails.visible) audioDetails.close()
+    }
     readonly property int compactWidth: 480
     readonly property int naturalHeight: Math.max(minimumHeight, Math.ceil(body.implicitHeight
             + header.implicitHeight + footer.implicitHeight + 2 * Metrics.spaceM + 2 * Metrics.spaceS))
@@ -187,6 +193,7 @@ GX.ApplicationWindow {
     onVisibleChanged: {
         if (!visible) {
             previewRequestId = ""
+            dismissSpeech()
             if (audioDetails.visible) audioDetails.close()
             windowGrid.cancelNavigation()
         }
@@ -217,6 +224,7 @@ GX.ApplicationWindow {
     Connections {
         target: portal.store
         function onDataDirectoryChanged() {
+            portal.dismissSpeech()
             if (removeDialog.visible) removeDialog.reject()
             itemMenu.close()
             itemMenu.itemId = ""
@@ -268,6 +276,7 @@ GX.ApplicationWindow {
             previewDialog.openFor(entry)
         }
         function onPortalStateChanged() {
+            if (!portal.store.portalReady) portal.dismissSpeech()
             if (!portal.store.portalBusy) {
                 if (removeDialog.restorePending) Qt.callLater(removeDialog.restoreFocus)
                 if (stagingList.moveFocusId) Qt.callLater(stagingList.finishMove)
@@ -289,6 +298,10 @@ GX.ApplicationWindow {
             localOpenConfirm.open()
         }
         function onTodoRequested() { portal.todoRequested() }
+        function onSpeechRequested(id, text, truncated) {
+            if (portal.visible && portal.store.portalReady && id === portal.currentId)
+                speechDialog.openFor(id, text, truncated)
+        }
         function onTextResult(title, text) {
             portal.detachSave(resultDialog)
             resultDialog.title = title
@@ -887,6 +900,8 @@ GX.ApplicationWindow {
         }
         onRejected: portal.showMessage(qsTr("已取消移除。"))
     }
+
+    PortalSpeechDialog { id: speechDialog }
 
     GX.Dialog {
         id: localOpenConfirm

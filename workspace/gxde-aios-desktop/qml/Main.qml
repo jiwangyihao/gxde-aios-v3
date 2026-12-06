@@ -386,7 +386,14 @@ Native.GXMainWindow {
     }
     Connections {
         target: root.appTransport
-        function onHostReset() { if (destinationChooser.visible) destinationChooser.reject() }
+        function onHostReset() {
+            portal.dismissSpeech()
+            if (destinationChooser.visible) destinationChooser.reject()
+        }
+    }
+    Connections {
+        target: root.appChatHosts
+        function onCurrentChanged() { portal.dismissSpeech() }
     }
     PortalWindow {
         id: portal; objectName: "portalWindow"; store: root.appDesk; platform: root.appPlatform; extensions: root.appExtensions

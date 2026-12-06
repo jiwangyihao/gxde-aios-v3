@@ -35,6 +35,7 @@ add_library(gxde_desktop_core STATIC
     desk/DeskDataDirectory.cpp
     desk/SharedTodoClient.cpp desk/SharedTodoClient.h
     desk/FactoryFile.cpp desk/FactoryFile.h
+    desk/LocalSpeech.cpp desk/LocalSpeech.h
     desk/LinkDownload.cpp desk/LinkDownload.h
     desk/PortalPopupGate.cpp desk/PortalPopupGate.h
     desk/PortalPlacement.cpp desk/PortalPlacement.h
