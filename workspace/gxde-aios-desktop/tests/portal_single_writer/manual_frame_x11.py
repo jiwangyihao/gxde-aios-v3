@@ -226,7 +226,7 @@ class Journey:
                 'Only the private installed application and native clipboard helper may run')
         screen = list(map(int, self.commands.text('xdotool', 'getdisplaygeometry').split()))
         scale = float(os.environ['QT_SCALE_FACTOR'])
-        wanted = ([1520, 1100], 1.5) if os.environ['W7_PORTAL_SCENE'] == SCENES[0] else ([560, 920], 2.0)
+        wanted = ([1520, 1100], 1.5) if os.environ['W7_PORTAL_SCENE'].endswith('-roomy') else ([560, 920], 2.0)
         self.report['display'] = {'nativePixels': screen, 'qtScaleFactor': scale}
         require((screen, scale) == wanted, 'The real private display does not match the requested frame scene')
         self.host = self.proof.start_host('present')

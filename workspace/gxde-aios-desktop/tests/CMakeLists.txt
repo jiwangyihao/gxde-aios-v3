@@ -358,13 +358,20 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GXDE_DSH_RUNTIME_DIR)
     endforeach()
 
     set(frame_artifacts "${CMAKE_BINARY_DIR}/artifacts/portal-manual-frame")
-    file(MAKE_DIRECTORY "${frame_artifacts}")
+    set(row_artifacts "${CMAKE_BINARY_DIR}/artifacts/portal-staging-row")
+    file(MAKE_DIRECTORY "${frame_artifacts}" "${row_artifacts}")
     foreach(scene IN ITEMS roomy narrow)
         add_test(NAME portal_manual_frame_${scene}_x11 COMMAND bash
             "${CMAKE_CURRENT_SOURCE_DIR}/portal_single_writer/run-isolated.sh" --manual-frame "${scene}"
             --app "${CMAKE_INSTALL_FULL_BINDIR}/gxde-aios-desktop" --source $<TARGET_FILE:portal_drag_source>
             --runtime "${GXDE_DSH_RUNTIME_DIR}" --artifacts "${frame_artifacts}" ${installed_portal_sdk_args})
         set_tests_properties(portal_manual_frame_${scene}_x11 PROPERTIES
+            LABELS "integration;private-x11;installation" TIMEOUT 140)
+        add_test(NAME portal_staging_row_${scene}_x11 COMMAND bash
+            "${CMAKE_CURRENT_SOURCE_DIR}/portal_single_writer/run-isolated.sh" --staging-row "${scene}"
+            --app "${CMAKE_INSTALL_FULL_BINDIR}/gxde-aios-desktop" --source $<TARGET_FILE:portal_drag_source>
+            --runtime "${GXDE_DSH_RUNTIME_DIR}" --artifacts "${row_artifacts}" ${installed_portal_sdk_args})
+        set_tests_properties(portal_staging_row_${scene}_x11 PROPERTIES
             LABELS "integration;private-x11;installation" TIMEOUT 140)
     endforeach()
 endif()
