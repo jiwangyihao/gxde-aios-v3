@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AboutInfo.h"
+#include "ChatHosts.h"
 #include "desk/DeskStore.h"
 #include "desk/PortalStagingClient.h"
 #include "desk/SharedTodoClient.h"
@@ -41,6 +42,7 @@ public:
     ApprovalNotices approvalNotices{chat};
     RemoteController remote{&transport};
     ExtensionHost extensions{&transport};
+    ChatHosts chatHosts{transport, chat, extensions, approvalNotices};
     AboutInfo about{&chat, &extensions};
     PortalStagingClient portalStaging{transport};
     DeskStore desk;

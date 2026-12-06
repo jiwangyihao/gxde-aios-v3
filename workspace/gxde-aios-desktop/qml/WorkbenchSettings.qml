@@ -340,6 +340,9 @@ GX.GXSettingsDialog {
         id: engineDelegate
         SettingsSection {
             id: engineSection
+            readonly property var hosts: dialog.shell.appChatHosts
+            readonly property var transport: hosts.currentTransport
+            onTransportChanged: launchUrl.clear()
             onEditingChanged: if (!editing) launchUrl.clear()
             Connections {
                 target: engineSection.dialog
@@ -357,6 +360,14 @@ GX.GXSettingsDialog {
                 text: qsTr("启动 dsh web 后，在这里粘贴它输出的完整启动链接。凭据只保存在内存中。")
                 wrapMode: Text.WordWrap
                 Layout.fillWidth: true
+            }
+            GX.ComboBox {
+                id: settingsHostSelector
+                visible: count > 1
+                model: engineSection.hosts.labels
+                currentIndex: engineSection.hosts.currentIndex
+                Accessible.name: qsTr("聊天宿主")
+                onActivated: index => engineSection.hosts.select(index)
             }
             GX.TextField {
                 id: launchUrl
@@ -379,20 +390,26 @@ GX.GXSettingsDialog {
                     highlighted: true
                     text: qsTr("连接")
                     Accessible.name: text
-                    enabled: engineSection.editing && launchUrl.text.trim().length > 0 && !engineSection.dialog.shell.appTransport.authenticating
+                    enabled: engineSection.editing && launchUrl.text.trim().length > 0 && !engineSection.transport.authenticating
                     onClicked: {
-                        engineSection.dialog.shell.appTransport.login(launchUrl.text.trim())
+                        engineSection.transport.login(launchUrl.text.trim())
                         launchUrl.clear()
                     }
                 }
                 GX.Button {
                     objectName: "disconnectEngine"
                     text: qsTr("断开")
-                    enabled: engineSection.dialog.shell.appTransport.authenticated || engineSection.dialog.shell.appTransport.authenticating
-                    onClicked: engineSection.dialog.shell.appTransport.logout()
+                    enabled: engineSection.transport.authenticated || engineSection.transport.authenticating
+                    onClicked: engineSection.transport.logout()
+                }
+                GX.Button {
+                    objectName: "addChatHost"
+                    text: qsTr("添加聊天宿主")
+                    Accessible.description: qsTr("保留现有聊天连接；传送门和待办仍使用桌面宿主。")
+                    onClicked: { engineSection.hosts.add(); launchUrl.forceActiveFocus(Qt.OtherFocusReason) }
                 }
                 GX.BusyIndicator {
-                    running: engineSection.dialog.shell.appTransport.authenticating
+                    running: engineSection.transport.authenticating
                     visible: running
                     implicitHeight: 24
                     implicitWidth: 24
@@ -400,14 +417,14 @@ GX.GXSettingsDialog {
                 }
             }
             GX.Label {
-                text: engineSection.dialog.shell.appTransport.statusText
+                text: engineSection.transport.statusText
                 wrapMode: Text.WrapAnywhere
                 textFormat: Text.PlainText
                 Layout.fillWidth: true
                 Accessible.role: Accessible.StatusBar
             }
             GX.Label {
-                text: engineSection.dialog.shell.appTransport.origin.toString()
+                text: engineSection.transport.origin.toString()
                 textFormat: Text.PlainText
                 Layout.fillWidth: true
                 wrapMode: Text.WrapAnywhere

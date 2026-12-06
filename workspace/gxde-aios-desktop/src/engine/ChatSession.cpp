@@ -265,7 +265,7 @@ QVariantList ChatSession::pendingRequests() const
 
 quint64 ChatSession::approvalIntent() const
 {
-    return m_ready && m_engine->selectedSession() == this ? m_approvalIntent : 0;
+    return m_ready && m_engine->m_chatViewActive && m_engine->selectedSession() == this ? m_approvalIntent : 0;
 }
 
 bool ChatSession::hasPendingApproval(const QString &eventId, quint64 epoch) const
@@ -1494,6 +1494,7 @@ void ChatSession::reconcileQuestions()
 
 void ChatSession::updateWaitClaims(bool selected)
 {
+    selected = selected && m_engine->m_chatViewActive;
     for (auto it = m_requests.begin(); it != m_requests.end(); ++it) {
         const auto callId = it->card.value(QStringLiteral("callId")).toString();
         const bool claim = selected && m_ready && m_engine->connected() && it->epoch == m_engine->m_epoch
@@ -1514,6 +1515,7 @@ void ChatSession::updateWaitClaims(bool selected)
 
 void ChatSession::waitUpdate(const QString &eventId, const QJsonObject &value)
 {
+    if (!m_engine->m_chatViewActive || m_engine->selectedSession() != this) return;
     auto it = m_requests.find(eventId);
     if (it == m_requests.end() || it->epoch != m_engine->m_epoch || it->card.value(QStringLiteral("state")) != QStringLiteral("pending")) return;
     if (!value.value("remainingMs").isDouble()) return;
@@ -1574,8 +1576,8 @@ bool ChatSession::respondApproval(const QString &eventId, const QString &decisio
                                   const QString &displayedSessionId, quint64 displayedEpoch,
                                   quint64 displayedIntent)
 {
-    if (displayedSessionId != m_id || m_engine->selectedSession() != this
-        || displayedEpoch != m_engine->m_epoch || !displayedIntent || displayedIntent != m_approvalIntent) return false;
+    if (displayedSessionId != m_id || displayedEpoch != m_engine->m_epoch
+        || !displayedIntent || displayedIntent != approvalIntent()) return false;
     const auto it = m_requests.constFind(eventId);
     if (it == m_requests.cend() || it->card.value(QStringLiteral("kind")) != QStringLiteral("approval")) return false;
     if (decision == "pass") return reply(eventId, {{"kind", "next"}});
@@ -1628,6 +1630,7 @@ bool ChatSession::validateAnswers(const QVariantMap &request, const QJsonArray &
 
 bool ChatSession::answerQuestion(const QString &eventId, const QVariantList &answers)
 {
+    if (!m_engine->m_chatViewActive) return false;
     const auto it = m_requests.constFind(eventId);
     if (it == m_requests.cend() || it->card.value(QStringLiteral("kind")) != QStringLiteral("question")
         || it->card.value(QStringLiteral("state")) != QStringLiteral("pending") || it->epoch != m_engine->m_epoch) return false;
@@ -1660,6 +1663,7 @@ bool ChatSession::answerQuestion(const QString &eventId, const QVariantList &ans
 
 bool ChatSession::rejectQuestion(const QString &eventId)
 {
+    if (!m_engine->m_chatViewActive) return false;
     const auto it = m_requests.constFind(eventId);
     if (it == m_requests.cend() || it->card.value(QStringLiteral("kind")) != QStringLiteral("question")) return false;
     if (it->continued) {

@@ -31,7 +31,7 @@ target_include_directories(gxde_native PRIVATE app)
 target_link_libraries(gxde_native PUBLIC gxde_desktop_core Qt6::Qml Qt6::Quick)
 add_subdirectory(qml)
 
-add_library(gxde_app STATIC app/AppEnvironment.cpp app/AppEnvironment.h)
+add_library(gxde_app STATIC app/AppEnvironment.cpp app/AppEnvironment.h app/ChatHosts.cpp app/ChatHosts.h)
 if(WIN32)
     target_sources(gxde_app PRIVATE app/WindowsPortalSurface.cpp)
 endif()

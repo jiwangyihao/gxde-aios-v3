@@ -49,6 +49,7 @@ public:
     bool deletionPending() const { return !m_deleting.isEmpty(); }
     QString deletionHint() const { return m_deletionHint; }
     bool hasActiveTurn() const;
+    void setChatViewActive(bool active);
     quint64 connectionEpoch() const { return m_epoch; }
     QString draftScope() const;
     quint64 versionHistoryRevision() const { return m_versionHistoryRevision; }
@@ -147,6 +148,7 @@ private:
     QString m_eventsId, m_clientId, m_selected, m_selectedWorkspace;
     QString m_state = QStringLiteral("disconnected"), m_error;
     bool m_connected = false, m_resetting = false;
+    bool m_chatViewActive = true;
     bool m_deletionSupported = false;
     quint64 m_deletionProbe = 0;
     QString m_deletionHint;
