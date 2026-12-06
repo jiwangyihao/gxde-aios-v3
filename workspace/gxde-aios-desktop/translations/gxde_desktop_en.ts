@@ -2782,8 +2782,8 @@ You can keep editing your draft.</translation>
             <translation>Desktop data directory</translation>
         </message>
         <message>
-            <source>当前目录：%1</source>
-            <translation>Current directory: %1</translation>
+            <source>当前目录</source>
+            <translation>Current directory</translation>
         </message>
         <message>
             <source>选择本机目录。窗口设置和已有的旧版备份会复制到其中的 desk 文件夹，原目录保留。暂存记录、原件和待办不移动，DSH 和系统偏好不变。</source>
