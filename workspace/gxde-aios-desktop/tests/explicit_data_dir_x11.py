@@ -31,7 +31,7 @@ def cmd(*args):
     return sp.check_output([str(x) for x in args], text=True, timeout=5).strip()
 
 
-def exercise(app, reader, work, readonly):
+def exercise(app, reader, work, readonly, portal_form=False):
     default = Path(os.environ['XDG_DATA_HOME']) / 'GXDE/gxde-aios-desktop'
     default_config = Path(os.environ['XDG_CONFIG_HOME']) / 'GXDE'
     a, b = work/'root A', work/'root B'
@@ -144,6 +144,44 @@ def exercise(app, reader, work, readonly):
             file = root/'desk/desk.json'
             return json.loads(file.read_bytes()).get('todoOnTop') if file.is_file() else None
 
+        if portal_form:
+            editor_names = {'待暂存文本', 'Text to stage'}
+            sample = 'unsaved portal form'
+            size = (691, 467)
+
+            def open_form(proc, xid):
+                require(window_for(proc, 'portal') == xid, 'Original Portal is no longer mapped')
+                require('_NET_WM_WINDOW_TYPE_UTILITY' in cmd('xprop', '-id', xid, '_NET_WM_WINDOW_TYPE'),
+                        'Manual Portal is not a utility window')
+                click(control(proc, {'添加文本', 'Add text'}, role='push button'))
+                return control(proc, editor_names)
+
+            def cancel_form(proc, xid):
+                click(control(proc, {'取消', 'Cancel'}, role='push button'))
+                wait_for(lambda: not any(n.visible and n.name in editor_names for n in access.nodes(proc.pid)),
+                         'Cancel left the editor visible')
+                require(window_for(proc, 'portal') == xid, 'Cancel closed or replaced the parent Portal')
+                rows.append(dict(step='form-cancelled', pid=proc.pid, mappedParent=xid))
+
+            first, xid = primary(a, 'form-first', 'portal')
+            require(open_form(first, xid).text == '', 'Fresh editor is not empty')
+            cmd('xdotool', 'type', '--clearmodifiers', sample)
+            wait_for(lambda: control(first, editor_names).text == sample, 'Keyboard input did not reach the editor')
+            rows.append(dict(step='keyboard-input-read-back', pid=first.pid, xid=xid))
+            cancel_form(first, xid)
+            open_form(first, xid)  # A mapped but unresponsive parent would not reopen the form.
+            cancel_form(first, xid)
+            save_portal(first, xid, a, *size)
+            finish(first, xid, a)
+
+            cold, restored = primary(a, 'form-cold', 'portal')
+            wait_for(lambda: portal_size(restored) == size, 'Cold Portal did not restore its saved size')
+            require(open_form(cold, restored).text == '', 'Cancelled text survived in the cold editor')
+            rows.append(dict(step='cold-form', pid=cold.pid, xid=restored, portalSize=list(size), editorEmpty=True))
+            cancel_form(cold, restored)
+            finish(cold, restored, a)
+            return rows
+
         require(b'--data-dir' in run(['--help']).stdout, 'Public help omits the option')
         occupied = work/'not a directory'
         occupied.write_bytes(b'keep')
@@ -213,6 +251,7 @@ def main():
     parser.add_argument('--app', type=Path, required=True)
     parser.add_argument('--reader', type=Path, required=True)
     parser.add_argument('--read-only-dir', type=Path)
+    parser.add_argument('--portal-form', action='store_true', help='Exercise only the manual Portal form and same-root cold open')
     parser.add_argument('--private-worker', type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
     app = args.app.resolve(strict=True)
@@ -220,7 +259,7 @@ def main():
     if args.private_worker:
         work = args.private_worker
         require(Path(os.environ['HOME']) == work/'profile/home' and os.environ['HOME'] == os.environ['M9_TEST_HOME'], 'Not the test profile')
-        print(json.dumps(exercise(app, reader, work, args.read_only_dir), ensure_ascii=False))
+        print(json.dumps(exercise(app, reader, work, args.read_only_dir, args.portal_form), ensure_ascii=False))
         return
     with tempfile.TemporaryDirectory(prefix='gxde-dir-') as path:
         work = Path(path).resolve()
@@ -233,6 +272,8 @@ def main():
             env[key] = str(item)
         env['M9_TEST_HOME'] = env['HOME']
         extra = ['--read-only-dir', str(args.read_only_dir.resolve(strict=True))] if args.read_only_dir else []
+        if args.portal_form:
+            extra.append('--portal-form')
         sp.run(['xvfb-run', '-a', '-s', '-screen 0 1440x960x24 -nolisten tcp', 'dbus-run-session', '--', sys.executable, '-B', str(Path(__file__).resolve()), '--private-worker', str(work), '--app', str(app), '--reader', str(reader), *extra], env=env, cwd=work, timeout=110, check=True)
 
 
