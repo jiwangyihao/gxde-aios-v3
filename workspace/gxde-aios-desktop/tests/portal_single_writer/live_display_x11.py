@@ -185,11 +185,70 @@ class LiveWindow:
         return stage
 
 
+def cold_output_restore(stack, children, host, initial, report):
+    prefs = Path(os.environ['XDG_CONFIG_HOME']) / 'GXDE/gxde-aios-desktop.conf'
+    def saved():
+        result = sp.run(['/mnt/placement-read', prefs], capture_output=True, timeout=3)
+        return json.loads(result.stdout) if result.returncode == 0 else None
+
+    def close(ui):
+        require(ui.read_native()['active'], 'Refusing to close a window other than this Portal')
+        run('xdotool', 'key', 'alt+F4')
+        code = children.finish(ui.app, 'normal-portal-close')
+        report['closes'].append({'pid': ui.app.pid, 'xid': ui.xid, 'exit': code})
+        require(code == 0, 'Normal Portal close did not exit cleanly')
+
+    # The saved offset is legal on B but would put the frame outside A on both axes.
+    bx, by, _, _ = active_outputs()[B]
+    run('xdotool', 'windowsize', '--sync', initial.xid, 710, 490,
+        'windowmove', '--sync', initial.xid, bx + 1100, by + 730)
+    def chosen():
+        data = saved()
+        frame = initial.read_native()['frame']
+        return (data if data and data['output']['name'] == B and data.get('size') == [710, 490]
+                and data['offset'] == [frame[0]-bx, frame[1]-by] == [1100, 730] else None)
+    wanted = until(chosen, 'Source screen, offset and client size were not persisted')
+    report['savedPlacement'] = wanted
+    report['closes'] = []
+    ui = initial
+    for label, output in [('cold-saved-output-present', B), ('cold-saved-output-absent', A)]:
+        close(ui)
+        require(saved() == wanted, 'Normal close changed the saved placement before the layout transition')
+        if output == A:
+            run(XR, '--output', B, '--off')
+        topology = active_outputs()
+        require(set(topology) == ({A, B} if output == B else {A}), 'Wrong actual RandR topology')
+        run('xdotool', 'mousemove', 90, 100)  # Always on A, never at the saved position.
+        ui = LiveWindow(stack, children, host)
+        require(all(ui.app.pid != r['pid'] for r in report['closes']), 'Restart reused a still-live desktop')
+        # Use actual decorations and the intersection with the current WM work area.
+        def restored():
+            actual = ui.read_native(); win = ui.qt().get('window') or {}
+            if not actual['active'] or win.get('screen') != output or win['dpr'] != 1: return None
+            x, y, w, h = topology[output]; wx, wy, ww, wh = actual['work']
+            left, top, right, bottom = max(x, wx), max(y, wy), min(x+w, wx+ww), min(y+h, wy+wh)
+            fw, fh = actual['frame'][2:]; dx, dy = wanted['offset']
+            expected = [min(left+dx, right-fw), min(top+dy, bottom-fh), fw, fh]
+            if (actual['client'][2:] != wanted['size'] or actual['frame'] != expected or
+                    not inside(expected, topology[output]) or not inside(expected, actual['work'])): return None
+            if output == A: require(expected[0] < left+dx and expected[1] < top+dy, 'Both axes must really clamp')
+            return {'expectedFrame': expected, 'native': actual, 'qtWindow': win, 'outputs': topology}
+        observed = until(restored, 'Wrong cold frame on '+output, 10)
+        ui.labels, ui.text, ui.saved, ui.storage = initial.labels, initial.text, initial.saved, initial.storage
+        row = until(lambda: ui.control(ui.labels['row']), 'Original row missing after cold read')
+        explicitly_selected = not bool(row.states & _CHECKED)
+        if explicitly_selected: ui.click(ui.labels['row'])  # Selection is UI state, not a write.
+        checked = ui.mark(report, label, output, topology)
+        checked.update(observed, pid=ui.app.pid, xid=ui.xid, selectedAfterReopen=explicitly_selected)
+    close(ui)
+
+
 def main():
     os.umask(0o077)
+    scene = os.environ.get('W7_PORTAL_SCENE')
     report={'test':'portal-live-displays','status':'failed','children':[],'stages':[]}
     try:
-        require(os.environ.get('W7_PORTAL_SCENE')=='live-displays' and 'DISPLAY' not in os.environ and
+        require(scene in ('live-displays', 'cold-outputs') and 'DISPLAY' not in os.environ and
                 all(os.readlink('/proc/self/ns/'+n)!=os.environ['W3_OUTER_'+n.upper()] for n in ('user','net','mnt','pid')),
                 'Private launcher and new namespaces required')
         os.environ['GXDE_TEST_XORG_LIBDIR']=str(PREFIX / 'lib' / sysconfig.get_config_var('MULTIARCH'))
@@ -210,21 +269,25 @@ def main():
             loaded = [Path(s.rsplit(None,1)[-1]) for s in Path('/proc',str(ui.app.pid),'maps').read_text().splitlines() if '/' in s]
             report['loadedLibraries']={tag:next(p.name for p in loaded if tag in p.name) for tag in
                                        ('libQt6Quick.so','libgxde_style_pluginplugin.so','libgxde_style_plugin.so','libgxde-bernese-qt6.so')}
-            # Only arrange preconditions. No positioning or activation command repairs a tested transition.
-            run('xdotool','windowmove','--sync',ui.xid,2200,1000)
-            ui.mark(report,'selected-on-secondary',B,(A,B))
-            run(XR,'--output',B,'--off')
-            moved=ui.mark(report,'active-output-removed',A,(A,))
-            ax,ay,aw,ah=moved['outputs'][A];_,_,cw,ch=moved['native']['frame']
-            run('xdotool','windowmove','--sync',ui.xid,ax+40,ay+ah-ch-6)
-            before=ui.mark(report,'before-workarea-change',A,(A,))
-            require(not inside(before['native']['frame'],[ax,ay,aw,ah-128]),'Work area change would not constrain this window')
-            change_margin(128);run('openbox','--reconfigure')
-            ui.mark(report,'workarea-shrunk',A,(A,),bottom=128)
-            ui.click('隐藏传送门')
-            until(lambda:not ui.qt().get('window'),'Hide control did not operate on the surviving window')
-            if ui.app.poll() is None: children.terminate(ui.app,'owned-tray-process-after-hide')
-            else: children.finish(ui.app,'native-exit')
+            if scene == 'cold-outputs':
+                report['test'] = 'portal-cold-outputs'
+                cold_output_restore(stack, children, host, ui, report)
+            else:
+                # Only arrange preconditions. No positioning or activation command repairs a tested transition.
+                run('xdotool','windowmove','--sync',ui.xid,2200,1000)
+                ui.mark(report,'selected-on-secondary',B,(A,B))
+                run(XR,'--output',B,'--off')
+                moved=ui.mark(report,'active-output-removed',A,(A,))
+                ax,ay,aw,ah=moved['outputs'][A];_,_,cw,ch=moved['native']['frame']
+                run('xdotool','windowmove','--sync',ui.xid,ax+40,ay+ah-ch-6)
+                before=ui.mark(report,'before-workarea-change',A,(A,))
+                require(not inside(before['native']['frame'],[ax,ay,aw,ah-128]),'Work area change would not constrain this window')
+                change_margin(128);run('openbox','--reconfigure')
+                ui.mark(report,'workarea-shrunk',A,(A,),bottom=128)
+                ui.click('隐藏传送门')
+                until(lambda:not ui.qt().get('window'),'Hide control did not operate on the surviving window')
+                if ui.app.poll() is None: children.terminate(ui.app,'owned-tray-process-after-hide')
+                else: children.finish(ui.app,'native-exit')
             host.close()
         require(not any(row.get('forcedKill') for row in report['children']),'Forced child termination')
         report['status']='passed'

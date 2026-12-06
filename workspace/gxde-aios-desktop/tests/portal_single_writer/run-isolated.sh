@@ -15,7 +15,7 @@ if [[ ${1:-} == --inside ]]; then
     if [[ $W7_GEOMETRY == 1 ]]; then
         exec /usr/bin/python3 -B "$here/geometry_bootstrap.py"
     fi
-    if [[ $W7_PORTAL_SCENE == live-displays ]]; then
+    if [[ $W7_PORTAL_SCENE == live-displays || $W7_PORTAL_SCENE == cold-outputs ]]; then
         mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix
         exec timeout --signal=TERM --kill-after=5s 100s dbus-run-session -- \
             /usr/bin/python3 -B "$here/live_display_x11.py"
@@ -110,10 +110,17 @@ if [[ $geometry == 1 ]]; then
     if [[ $scene == all ]]; then scenes=(edge roomy limited); fi
     prefix=w7-portal-released
 elif [[ -n $display_prefix ]]; then
-    [[ -f $probe && -x $display_prefix/lib/xorg/Xorg && -x $display_prefix/bin/xrandr && -f $display_prefix/lib/xorg/modules/drivers/dummy_drv.so && $scene == all && $preview == 0 ]] || usage
+    [[ -f $probe && -x $display_prefix/lib/xorg/Xorg && -x $display_prefix/bin/xrandr && -f $display_prefix/lib/xorg/modules/drivers/dummy_drv.so && $preview == 0 ]] || usage
     extra=(--cap-drop ALL --ro-bind "$display_prefix" /mnt/x11 --ro-bind "$probe" /mnt/placement-observer.so)
-    scenes=(live-displays)
-    prefix=portal-live-displays
+    case $scene in
+        all) scenes=(live-displays); prefix=portal-live-displays ;;
+        cold-outputs)
+            reader=$(dirname "$probe")/portal_placement_read
+            [[ -x $reader ]] || usage
+            extra+=(--ro-bind "$reader" /mnt/placement-read)
+            scenes=(cold-outputs); prefix=portal-cold-outputs ;;
+        *) usage ;;
+    esac
 else
     [[ -z $probe && ( $scene == all || $save_ack == 1 || $staging_order == 1 ) && $preview == 0 ]] || usage
     if [[ $draft_consumer == 1 ]]; then
