@@ -5,6 +5,7 @@ import { isAbsolute, join, relative, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { check, ProbeFailure, safeFailure } from './managed-host-lifecycle.mjs';
 import { openDecoderOwner, readDecoderDescriptor, socketPorts } from './local-decoder-owner.mjs';
+import { ModelDiscoveryTrace } from './local-model-discovery-trace.mjs';
 
 // No preflight socket: the only successful result is delivery of this very socket to Undici.
 function ownerConnector(dial, owner, port, counters, isClosed) {
@@ -54,6 +55,7 @@ export async function installDecoderGuard(runtime, descriptorPath, descriptorDig
   const stats = { metadata: { admitted: 0, refused: 0 }, chat: { admitted: 0, refused: 0 }, routeRefused: 0 };
   const clients = {};
   let closed = false;
+  let discovery;
   try {
     const dial = buildConnector({ allowH2: false, timeout: 3000 });
     for (const kind of ['metadata', 'chat']) {
@@ -72,11 +74,10 @@ export async function installDecoderGuard(runtime, descriptorPath, descriptorDig
     } });
   } catch (error) { await owner.close(); throw error; }
   return { stats,
+    get discovery() { return discovery?.snapshot(); },
     async discover(host) {
-      // No stored route/credential supplied: ask the official adapter to list this endpoint, not its catalog.
-      const before = stats.metadata.admitted;
-      const models = await host.ctx.get('llm').discoverModels('llm-pi-ai', { baseURL: origin + '/v1', api: 'openai-completions' }, AbortSignal.timeout(6000));
-      check(stats.metadata.admitted === before + 1 && models.some(m => m.id === expected.model), 'verified-model-not-advertised');
+      discovery = new ModelDiscoveryTrace();
+      await discovery.run(host, origin, expected.model, stats.metadata);
     },
     async close() {
       if (closed) return;
