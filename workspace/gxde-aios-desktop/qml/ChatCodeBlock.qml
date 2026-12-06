@@ -64,7 +64,7 @@ SurfaceCard {
             id: codeViewport
             readonly property bool horizontalOverflow: !wrapToggle.checked && contentWidth > width
             width: parent.width
-            contentWidth: codeText.width
+            contentWidth: wrapToggle.checked ? width : Math.max(width, codeText.implicitWidth + codeText.cursorRectangle.width)
             contentHeight: codeText.height
             implicitHeight: codeText.implicitHeight
                             + (horizontalOverflow ? horizontalBar.implicitHeight : 0)
@@ -74,8 +74,7 @@ SurfaceCard {
             flickableDirection: Flickable.HorizontalFlick
             interactive: horizontalOverflow
 
-            // This is a read-only viewer. TextArea.flickable follows the edit cursor
-            // to the end when unwrapping; only an explicit scroll should pan code.
+            // Only an active reader moves the viewport; reflowing an idle block stays at the origin.
             GX.TextArea {
                 id: codeText
                 width: wrapToggle.checked ? codeViewport.width : Math.max(codeViewport.width, implicitWidth)
@@ -92,6 +91,20 @@ SurfaceCard {
                 background: null
                 Accessible.role: Accessible.StaticText
                 Accessible.name: renderer.plainText
+                function revealCaret() {
+                    if (!activeFocus || !codeViewport.horizontalOverflow) return
+                    const caret = cursorRectangle
+                    const left = codeViewport.contentX
+                    if (caret.x < left)
+                        codeViewport.contentX = Math.max(0, caret.x)
+                    else if (caret.x + caret.width > left + codeViewport.width)
+                        codeViewport.contentX = Math.min(codeViewport.contentWidth - codeViewport.width,
+                                                        caret.x + caret.width - codeViewport.width)
+                }
+                onCursorPositionChanged: revealCaret()
+                onActiveFocusChanged: {
+                    if (focusReason === Qt.TabFocusReason || focusReason === Qt.BacktabFocusReason) revealCaret()
+                }
 
                 ChatMarkdownDocument {
                     id: renderer
