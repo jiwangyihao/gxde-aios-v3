@@ -12,6 +12,8 @@
 #include <QTextLayout>
 #include <QtMath>
 
+#include "DeskDragReceipt_p.h"
+
 namespace {
 QPixmap textDragPixmap(QStringView original, qreal deviceScale)
 {
@@ -172,6 +174,20 @@ void DeskDragSource::executeNativeDrag()
         drag->setPixmap(textDragPixmap(offer.previewText, window()->devicePixelRatio()));
         drag->setHotSpot(QPoint(-8, -8)); // Keep the text beside, not underneath, the pointer.
     }
+    auto formats = drag->mimeData()->formats();
+    formats.removeAll(DeskStore::dragMimeType());
+    formats.removeAll(QStringLiteral("application/x-qt-image"));
+    if (offer.previewText.isEmpty()) {
+        formats.removeAll(QStringLiteral("text/plain")); // Not evidence of file transfer.
+    } else {
+        formats.append(QStringLiteral("UTF8_STRING"));
+        formats.append(QStringLiteral("text/plain;charset=utf-8"));
+    }
+    auto *receipt = DeskDragReceipt::begin(window(), offer.token, formats,
+        [store, alive, token = offer.token](DeskStore::DragDelivery delivery) {
+            if (store) store->completeDrag(token, delivery);
+            if (alive) emit alive->dragFinished(delivery == DeskStore::DragDelivery::ConfirmedExternal);
+        });
     m_dragging = true;
     emit draggingChanged();
     if (alive)
@@ -183,18 +199,11 @@ void DeskDragSource::executeNativeDrag()
         result = drag->exec(Qt::CopyAction | Qt::LinkAction, Qt::CopyAction);
     else if (drag)
         drag->deleteLater();
-    using Delivery = DeskStore::DragDelivery;
-    // In particular Qt/xcb can return Copy even when the target rejects the drop.
-    // Neither this action nor a MIME read is a final receipt for this external drag.
-    const auto delivery = result == Qt::IgnoreAction ? Delivery::NotDelivered
-                        : drag && drag->target() ? Delivery::Internal : Delivery::Unconfirmed;
-    if (store)
-        store->completeDrag(offer.token, delivery);
+    // Ignore and in-process targets veto consumption; a negotiated Copy does not confirm it.
+    receipt->returned(result, drag && drag->target());
     if (!alive)
         return;
     m_dragging = false;
     setKeepMouseGrab(false);
     emit draggingChanged();
-    if (alive)
-        emit dragFinished(delivery == Delivery::ConfirmedExternal);
 }

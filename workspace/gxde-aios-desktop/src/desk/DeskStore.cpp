@@ -1248,7 +1248,7 @@ DeskStore::DragOffer DeskStore::beginDrag(const QString &id)
     std::unique_ptr<QMimeData> mime(makeMimeData(entry));
     if (!mime)
         return {};
-    m_drag = {newId(), id, entry.pinned, false};
+    m_drag = {newId(), id, entry.pinned, false, portalRevision()};
     // Existing internal reorder marker; external applications do not have to return it.
     mime->setData(dragMimeType(), m_drag.token.toUtf8());
     // An implicitly shared snapshot of this entry, never a path from a file's MIME fallback.
@@ -1288,8 +1288,16 @@ bool DeskStore::completeDrag(const QString &token, DragDelivery delivery)
         emit notice(tr("拖动已取消或目标未接收。可以从暂存区再拖一次。"));
         return false;
     }
-    if (delivery != DragDelivery::ConfirmedExternal || drag.protectedItem || m_entries.at(index).pinned)
+    if (delivery != DragDelivery::ConfirmedExternal) return false;
+    if (drag.protectedItem || m_entries.at(index).pinned) {
+        emit notice(tr("目标已确认收件，受固定保护的暂存项已保留。"));
         return false;
+    }
+    // A refreshed projection does not authorize consuming a renewed item at a later revision.
+    if (drag.revision != portalRevision()) {
+        emit notice(tr("拖动期间暂存区已更新；已保留该项，请核对后再移除。"));
+        return false;
+    }
     const QString error = availabilityError(m_entries.at(index), true);
     if (!error.isEmpty()) {
         fail(tr("已收到接收确认，但暂存项未移除：%1").arg(error));
