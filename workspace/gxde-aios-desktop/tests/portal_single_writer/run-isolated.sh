@@ -22,6 +22,12 @@ if [[ ${1:-} == --inside ]]; then
     fi
     if [[ $W7_PORTAL_SCENE == draft-consumer ]]; then
         exec dbus-run-session -- timeout --signal=TERM --kill-after=8s 240s /usr/bin/python3 -B "$here/../portal_draft_consumer/receipts.py"
+    elif [[ $W7_PORTAL_SCENE == manual-frame-* ]]; then
+        screen=1520x1100
+        if [[ $W7_PORTAL_SCENE == manual-frame-narrow ]]; then screen=560x920; fi
+        exec timeout --signal=TERM --kill-after=8s 120s dbus-run-session -- \
+            xvfb-run -a -s "-screen 0 ${screen}x24 -dpi 96 -nolisten tcp -noreset" \
+            /usr/bin/python3 -B "$here/manual_frame_x11.py"
     elif [[ $W7_PORTAL_SCENE == result-surface-* ]]; then
         exec timeout --signal=TERM --kill-after=8s 105s dbus-run-session -- \
             xvfb-run -a -s '-screen 0 1600x1200x24 -dpi 96 -nolisten tcp -noreset' \
@@ -65,13 +71,14 @@ if [[ ${1:-} == --inside ]]; then
     exec dbus-run-session -- timeout --signal=TERM --kill-after=8s 240s /usr/bin/python3 -B "$here/desktop.py"
 fi
 usage() {
-    printf 'Usage: bash %s --app APP --source HELPER --runtime RUNTIME --artifacts DIR [--gxtk7-prefix SDK] [--result-surface light|dark | --global-drag | --save-ack [--scene text|result followed by -normal|-local|-refused|-lost] [--locale zh_CN|en_US|en_GB] | --cancel-download | --remove-ack | --drag-receipt TARGET | --wayland-drop SEAT RECEIVER | --staging-order [--scene order|concurrent|all] | --draft-consumer | --fullscreen | --audio-details | --live-displays X11_PREFIX --screen-probe OBSERVER [--scene all|cold-outputs] | --geometry --screen-probe PROBE [--scene edge|roomy|limited|all] [--preview]]\n' "$0" >&2
+    printf 'Usage: bash %s --app APP --source HELPER --runtime RUNTIME --artifacts DIR [--gxtk7-prefix SDK] [--manual-frame roomy|narrow | --result-surface light|dark | --global-drag | --save-ack [--scene text|result followed by -normal|-local|-refused|-lost] [--locale zh_CN|en_US|en_GB] | --cancel-download | --remove-ack | --drag-receipt TARGET | --wayland-drop SEAT RECEIVER | --staging-order [--scene order|concurrent|all] | --draft-consumer | --fullscreen | --audio-details | --live-displays X11_PREFIX --screen-probe OBSERVER [--scene all|cold-outputs] | --geometry --screen-probe PROBE [--scene edge|roomy|limited|all] [--preview]]\n' "$0" >&2
     printf 'Geometry requires M9_LANE, M9_TEST_HOME under its profile, and artifacts under its evidence directory. No build or dependency download is performed.\n' >&2
     exit 2
 }
 app= source= runtime= artifacts= probe= scene=all geometry=0 preview=0 draft_consumer=0 fullscreen=0 audio=0 remove_ack=0 cancel_download=0 save_ack=0
 staging_order=0 global_drag=0
 result_scheme=
+frame_scene=
 drag_target=
 wl_seat= wl_receiver=
 display_prefix=
@@ -84,6 +91,9 @@ while [[ $# -gt 0 ]]; do
             wl_seat=$(realpath -e "$2"); wl_receiver=$(realpath -e "$3")
             shift 3; continue ;;
         --draft-consumer) draft_consumer=1; shift; continue ;;
+        --manual-frame)
+            [[ ${2:-} == roomy || ${2:-} == narrow ]] || usage
+            frame_scene=$2; shift 2; continue ;;
         --result-surface)
             [[ ${2:-} == light || ${2:-} == dark ]] || usage
             result_scheme=$2; shift 2; continue ;;
@@ -113,7 +123,7 @@ while [[ $# -gt 0 ]]; do
     esac
     shift 2
 done
-modes=$(( geometry + draft_consumer + fullscreen + audio + remove_ack + cancel_download + save_ack + staging_order + global_drag + (${#result_scheme} != 0) + (${#drag_target} != 0) + (${#wl_seat} != 0) ))
+modes=$(( geometry + draft_consumer + fullscreen + audio + remove_ack + cancel_download + save_ack + staging_order + global_drag + (${#frame_scene} != 0) + (${#result_scheme} != 0) + (${#drag_target} != 0) + (${#wl_seat} != 0) ))
 (( modes <= 1 )) && [[ -z $display_prefix || $modes == 0 ]] || usage
 [[ $locale == zh_CN || ( $save_ack == 1 && ( $locale == en_US || $locale == en_GB ) ) ]] || usage
 [[ -x $app && -x $source && -d $artifacts && -d $runtime/node_modules ]] || usage
@@ -156,13 +166,19 @@ else
                --ro-bind "$here/../../../gxde-aios-plugins/test" /mnt/consumer-host/test
                --symlink /mnt/runtime/scripts /mnt/consumer-host/scripts
                --symlink /mnt/runtime/node_modules /mnt/consumer-host/node_modules)
-    elif [[ -n $result_scheme ]]; then
+    elif [[ -n $result_scheme || -n $frame_scene ]]; then
         install_root=$(dirname "$(dirname "$app")")
         [[ -d $install_root/share && $app == "$install_root/bin/"* ]] || usage
         extra=(--cap-drop ALL --ro-bind "$install_root" /mnt/installation
                --setenv W3_APP "/mnt/installation/bin/$(basename "$app")")
-        scenes=("result-surface-$result_scheme")
-        prefix="portal-result-surface-$result_scheme"
+        if [[ -n $frame_scene ]]; then
+            prefix="portal-manual-frame-$frame_scene"
+            scenes=("manual-frame-$frame_scene")
+            if [[ $frame_scene == roomy ]]; then scale=1.5; else scale=2; fi
+        else
+            prefix="portal-result-surface-$result_scheme"
+            scenes=("result-surface-$result_scheme")
+        fi
     elif [[ $global_drag == 1 ]]; then
         extra=(--cap-drop ALL)
         scenes=(global-drag)
@@ -223,7 +239,7 @@ if [[ -n $sdk ]]; then
             --setenv QML_IMPORT_PATH "/mnt/gxtk7/${qml_roots[0]#"$sdk"/}")
 fi
 for tool in bwrap dbus-run-session dbus-daemon Xvfb openbox xdotool xdpyinfo xwininfo xprop timeout; do command -v "$tool" >/dev/null; done
-if (( remove_ack || cancel_download || save_ack || staging_order || global_drag )) || [[ -n $drag_target || -n $wl_seat || -n $result_scheme ]]; then
+if (( remove_ack || cancel_download || save_ack || staging_order || global_drag )) || [[ -n $drag_target || -n $wl_seat || -n $result_scheme || -n $frame_scene ]]; then
     for tool in xvfb-run xauth; do command -v "$tool" >/dev/null; done
 fi
 source_root=$(cd "$here/../../.." && pwd -P)

@@ -356,6 +356,17 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GXDE_DSH_RUNTIME_DIR)
         set_tests_properties(portal_result_surface_${scheme}_x11 PROPERTIES
             LABELS "integration;private-x11;installation" TIMEOUT 120)
     endforeach()
+
+    set(frame_artifacts "${CMAKE_BINARY_DIR}/artifacts/portal-manual-frame")
+    file(MAKE_DIRECTORY "${frame_artifacts}")
+    foreach(scene IN ITEMS roomy narrow)
+        add_test(NAME portal_manual_frame_${scene}_x11 COMMAND bash
+            "${CMAKE_CURRENT_SOURCE_DIR}/portal_single_writer/run-isolated.sh" --manual-frame "${scene}"
+            --app "${CMAKE_INSTALL_FULL_BINDIR}/gxde-aios-desktop" --source $<TARGET_FILE:portal_drag_source>
+            --runtime "${GXDE_DSH_RUNTIME_DIR}" --artifacts "${frame_artifacts}" ${installed_portal_sdk_args})
+        set_tests_properties(portal_manual_frame_${scene}_x11 PROPERTIES
+            LABELS "integration;private-x11;installation" TIMEOUT 140)
+    endforeach()
 endif()
 
 # Opt in with a built stock distribution that provides the Workspace native action.

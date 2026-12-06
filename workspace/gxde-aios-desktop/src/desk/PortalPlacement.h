@@ -38,7 +38,7 @@ private:
     QPointer<QWindow> m_window;
     QPointer<QScreen> m_screen;
     QTimer m_settle;
-    int m_normalMinimumHeight = 0; // Restore the presenter's resize hint when leaving manual mode.
+    QSize m_normalMinimumSize; // Restore the presenter's resize hints when leaving manual mode.
     QSize m_size;
     QSize m_contentFitSize; // Last bounded client size; invalid once the user owns sizing.
     QPoint m_offset;
