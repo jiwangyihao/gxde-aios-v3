@@ -46,10 +46,10 @@ int main(int argc, char **argv) {
     for (const auto &option : {"chat", "portal", "todo", "daemon"}) if (parser.isSet(option)) { intent = option; ++count; }
     if (count > 1) parser.showHelp(2);
     if (parser.isSet(dataDir)) {
-        const QString reason = DesktopDataPaths::selectRoot(parser.value(dataDir));
-        if (!reason.isEmpty()) {
+        if (const char *reason = DesktopDataPaths::selectRoot(parser.value(dataDir))) {
             qCInfo(lcTodoLaunch, "role.failure");
-            qCritical().noquote() << reason;
+            qCWarning(lcDesktopData, "root.reject=%s", reason);
+            qCritical().noquote() << QObject::tr("--data-dir 无法使用。请指定当前用户能访问、创建、写入和清理临时文件的本机绝对目录。");
             return 2;
         }
     }
@@ -66,7 +66,8 @@ int main(int argc, char **argv) {
     }
     if (start == ShellHost::Start::Failure) {
         qCInfo(lcTodoLaunch, "role.failure");
-        qCritical().noquote() << error;
+        qCritical().noquote() << (parser.isSet(dataDir)
+            ? QObject::tr("--data-dir 已选定，但无法启动或唤醒实例。请检查目录是否可写，或正常退出该目录的现有实例后重试。") : error);
         return 1;
     }
     qCInfo(lcTodoLaunch, "role.primary");

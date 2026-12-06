@@ -1,8 +1,11 @@
 #include "desk/DeskStore.h"
+#include "platform/DesktopDataPaths.h"
+#include "platform/DesktopDataPaths_p.h"
 #include <QDir>
 #include <QFile>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QTemporaryFile>
 #include <QtTest>
 
 class DataDirectoryTest : public QObject {
@@ -20,6 +23,43 @@ private slots:
         QCoreApplication::setOrganizationName(QStringLiteral("F143-private"));
     }
     void init() { QCoreApplication::setApplicationName(QString::fromLatin1(QTest::currentTestFunction())); }
+    void rejectsEmbeddedNulBeforeCreatingAnything() {
+        const auto prefix = sandbox.filePath("uncreated-prefix");
+        QCOMPARE(QByteArray(DesktopDataPaths::selectRoot(prefix + QChar::Null + "tail")), QByteArray("path-nul"));
+        QVERIFY(!QFileInfo::exists(prefix));
+        QVERIFY(DesktopDataPaths::explicitRoot().isEmpty());
+    }
+    void canonicalLookupDistinguishesMissingAndNotDirectory() {
+        QString canonical;
+        QCOMPARE(QByteArray(DesktopDataPaths::detail::resolveDirectory(sandbox.filePath("missing"), canonical)),
+                 QByteArray("canonical-empty"));
+        QTemporaryFile file(sandbox.filePath("regular-XXXXXX"));
+        QVERIFY(file.open());
+        QCOMPARE(QByteArray(DesktopDataPaths::detail::resolveDirectory(file.fileName(), canonical)),
+                 QByteArray("canonical-not-dir"));
+    }
+    void temporaryFileStopsAtFirstFailure_data() {
+        QTest::addColumn<int>("stopAt");
+        QTest::addColumn<QByteArray>("code");
+        QTest::newRow("open") << 1 << QByteArray("temp-open");
+        QTest::newRow("short-write") << 2 << QByteArray("temp-write");
+        QTest::newRow("flush") << 3 << QByteArray("temp-flush");
+        QTest::newRow("remove") << 4 << QByteArray("temp-remove");
+    }
+    void temporaryFileStopsAtFirstFailure() {
+        QFETCH(int, stopAt);
+        QFETCH(QByteArray, code);
+        // Exercise the production probe's short-circuit decisions, without changing real permissions.
+        struct Probe {
+            int stopAt, calls = 0;
+            bool open() { return ++calls != stopAt; }
+            qint64 write(const char *, qint64 size) { return ++calls == stopAt ? 0 : size; }
+            bool flush() { return ++calls != stopAt; }
+            bool remove() { return ++calls != stopAt; }
+        } probe{stopAt};
+        QCOMPARE(QByteArray(DesktopDataPaths::detail::checkTemporaryFile(probe)), code);
+        QCOMPARE(probe.calls, stopAt);
+    }
     void switchingDirectoryDoesNotEnableALocalPortalWriter() {
         QTemporaryDir old(sandbox.filePath("old-XXXXXX")), next(sandbox.filePath("new-XXXXXX"));
         QVERIFY(old.isValid() && next.isValid());

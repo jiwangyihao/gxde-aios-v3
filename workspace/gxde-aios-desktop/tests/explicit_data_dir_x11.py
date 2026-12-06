@@ -76,6 +76,7 @@ def exercise(app, reader, work, readonly):
             require(stat.S_ISSOCK(endpoint.stat().st_mode), 'No socket for the selected root')
             lines = trace.read_bytes().splitlines()
             require(b'gxde.todo.launch: role.primary' in lines, 'No Primary marker from own child')
+            require(not any(b'root.reject=' in line for line in lines), 'Primary reported a root refusal')
             if explicit:
                 require(b'gxde.desktop.data: settings.in-root=1 desk.same-root=1' in lines, 'Primary reported a different settings or data root')
             rows.append(dict(step=label, intent=intent, role='Primary', pid=proc.pid, xid=xid, lockOwner=proc.pid, socket=endpoint.name, checkedExplicitRoots=explicit))
@@ -85,6 +86,7 @@ def exercise(app, reader, work, readonly):
             require(not window_for(proc, intent), 'Requested window was already mapped')
             result = run(['--'+intent, '--data-dir', root])
             require(result.returncode == 0 and b'gxde.todo.launch: role.forwarded-ack' in result.stderr.splitlines(), 'No ACK for '+intent)
+            require(b'root.reject=' not in result.stderr, 'Acknowledged forward reported a root refusal')
             xid = wait_for(lambda: window_for(proc, intent), 'Original process did not receive '+intent)
             require(int((root/'desktop.lock').read_bytes().splitlines()[0]) == proc.pid, 'Forward changed owners')
             rows.append(dict(step='same-root-forward', intent=intent, role='Forwarded-with-ACK', exit=result.returncode, receiver=proc.pid, xid=xid))
@@ -145,17 +147,36 @@ def exercise(app, reader, work, readonly):
             return json.loads(file.read_bytes()).get('todoOnTop') if file.is_file() else None
 
         require(b'--data-dir' in run(['--help']).stdout, 'Public help omits the option')
-        occupied = work/'not a directory'
+        occupied = work/'private-root-refusal-canary'
         occupied.write_bytes(b'keep')
-        invalid = [('relative', 'relative-dir'), ('empty', ''), ('regular-file', str(occupied))]
+        invalid = [('relative', 'relative-dir', 'path-relative'), ('empty', '', 'path-empty'),
+                   ('resource', ':/app/icon.svg', 'path-nonnative'), ('regular-file', str(occupied), 'mkpath')]
         if readonly:
             require(os.statvfs(readonly).f_flag & os.ST_RDONLY, 'Read-only case needs a genuinely read-only directory')
-            invalid.append(('read-only', str(readonly)))
-        for label, arg in invalid:
+            invalid.append(('read-only', str(readonly), 'temp-open'))
+        for label, arg, expected in invalid:
             result = run(['--todo', '--data-dir', arg])
-            require(result.returncode != 0 and b'--data-dir' in result.stderr, 'Missing explicit refusal: '+label)
-            rows.append(dict(step=label, exit=result.returncode))
+            lines = result.stderr.splitlines()
+            require(result.returncode == 2 and b'--data-dir' in result.stderr, 'Wrong root refusal: '+label)
+            require([line for line in lines if line.startswith(b'gxde.desktop.data:')] ==
+                    [b'gxde.desktop.data: root.reject='+expected.encode()], 'Wrong root stage: '+label)
+            require([line for line in lines if line.startswith(b'gxde.todo.launch:')] ==
+                    [b'gxde.todo.launch: role.failure'], 'Unexpected role: '+label)
+            output = result.stdout + result.stderr
+            require(not (arg and os.fsencode(arg) in output) and b'.gxde-write-' not in output,
+                    'Refusal disclosed a supplied or temporary path: '+label)
+            rows.append(dict(step=label, reason=expected, exit=result.returncode))
         require(not (work/'relative-dir').exists() and occupied.read_bytes() == b'keep', 'Invalid input changed disk')
+        # A directory at the lock filename blocks only our fresh, otherwise usable root.
+        blocked = work/'private-lock-canary'
+        (blocked/'desktop.lock').mkdir(parents=True)
+        result = run(['--daemon', '--data-dir', blocked])
+        lines = result.stderr.splitlines()
+        require(result.returncode == 1 and [line for line in lines if line.startswith(b'gxde.todo.launch:')] ==
+                [b'gxde.todo.launch: role.failure'], 'Expected a post-selection instance failure')
+        require(not any(line.startswith(b'gxde.desktop.data:') for line in lines) and
+                os.fsencode(blocked) not in result.stderr + result.stdout, 'Lock failure misclassified or disclosed root')
+        rows.append(dict(step='post-selection-lock', exit=result.returncode, rootReject=False))
         require(not default.exists() and not default_config.exists(), 'Failed launch touched the default profile')
 
         first, todo = primary(a, 'A')

@@ -15,6 +15,8 @@ $app = (Resolve-Path '.\GXDE Desktop Release\gxde-aios-desktop.exe').Path
 
 可以给任一入口加 `--data-dir`，例如 `& $app --todo --data-dir 'D:\QA Profiles\A'`。选择当前用户可写的绝对目录；目录不存在时尝试建立。相同目录唤回同一个实例，两个不同目录可各自开窗。重开时传回同一目录即可恢复该实例的桌面偏好。显式目录不可用会报错退出，不使用默认目录。不传该选项时保留原目录和设置页的迁移行为。此选项不迁移待办、会话或认证资料，也不指定 DSH 服务的存储目录。
 
+选根失败时，同一子进程的 `gxde.desktop.data` 警告给出一条 `root.reject=<码>`，仍是 `role.failure`（启用 `gxde.todo.launch.info=true` 时）并退出 `2`，此时尚未取单实例锁。只保留固定码，不保留路径、端点或系统错误串。`path-empty`、`path-nul`、`path-nonnative`、`path-relative` 分别表示空路径、内含空字符、非本机文件路径、非绝对路径；`mkpath` 表示无法建立目录；`canonical-empty`、`canonical-not-dir` 表示规范路径为空、规范路径不是目录；`temp-open`、`temp-write`、`temp-flush`、`temp-remove` 指一次临时文件检查中首个失败的操作。码只定位拒绝步骤，不证明 ACL 或其他系统原因。选根之后的锁或 IPC 失败退出 `1`，不报选根码；旧版本没有该码时，不能反推。
+
 | 入口 | 无 DSH 连接时可检查的客户区内容 |
 |---|---|
 | `--chat` | Chat / Code 工作区以及欢迎或草稿区域 |
