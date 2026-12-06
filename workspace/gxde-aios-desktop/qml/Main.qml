@@ -465,7 +465,7 @@ Native.GXMainWindow {
         function onActivated(intent) { root.activate(intent) }
         function onQuitRequested() {
             const prefs = root.appKeepalivePreferences
-            if (!prefs.available || prefs.setEnabled(false)) root.appWindowLifetime.quit()
+            if (!prefs.enabled || prefs.setEnabled(false)) root.appWindowLifetime.quit()
             else { root.activate("chat"); root.notify(prefs.error) }
         }
     }

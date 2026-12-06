@@ -18,6 +18,11 @@
 #include <QUrl>
 #include <algorithm>
 #include <utility>
+#ifdef Q_OS_LINUX
+#include <signal.h>
+#include <sys/prctl.h>
+#include <unistd.h>
+#endif
 
 namespace {
 constexpr int StartupTimeout = 30000;
@@ -347,6 +352,16 @@ void OwnedEngine::launch()
     clearLine();
     process->setProcessEnvironment(m_environment);
     process->setWorkingDirectory(m_workingDirectory);
+#ifdef Q_OS_LINUX
+    const auto parentPid = ::getpid();
+    process->setChildProcessModifier([process, parentPid] {
+        // K9 may restart a crashed desktop. Its former child must not survive
+        // as an unowned Host; never find or signal processes by a saved PID.
+        if (::prctl(PR_SET_PDEATHSIG, SIGTERM) != 0)
+            process->failChildProcessModifier("PR_SET_PDEATHSIG");
+        if (::getppid() != parentPid) ::_exit(127);
+    });
+#endif
     process->setProgram(m_node);
     QStringList arguments{m_cli, QStringLiteral("web"), QStringLiteral("--no-open"),
                           QStringLiteral("--host"), QStringLiteral("127.0.0.1"),

@@ -97,7 +97,7 @@ def write_documentation(stage, dependencies):
             'No host installer, runtime downloader, autostart action or maintainer script is added.\n'
             'DSH must be connected/configured through its existing supported entry; an explicitly prepared\n'
             'CMake managed payload is reused only if the supplied build already configured one.\n'
-            'DesktopK9 is a separate component and is not included here.\n'
+            'An opt-in ordinary-user GXDE K9 task is included; installation does not enable it or start K9.\n'
             'Extraction and private-window startup are not proof of a clean native package-install transaction.\n')
     (doc / 'README.Debian').write_text(text, encoding='utf-8')
     (doc / 'copyright').write_text(

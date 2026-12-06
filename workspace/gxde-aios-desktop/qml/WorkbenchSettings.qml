@@ -480,7 +480,12 @@ GX.GXSettingsDialog {
                     objectName: "ownedEngineStop"
                     text: qsTr("停止本机引擎")
                     enabled: engineSection.dialog.shell.appOwnedEngine.canStop
-                    onClicked: engineSection.dialog.shell.appOwnedEngine.stop()
+                    onClicked: {
+                        const shell = engineSection.dialog.shell
+                        if (shell.appKeepalivePreferences.enabled && !shell.appKeepalivePreferences.setEnabled(false))
+                            shell.notify(shell.appKeepalivePreferences.error)
+                        else shell.appOwnedEngine.stop()
+                    }
                 }
             }
             GX.Label {
@@ -532,10 +537,12 @@ GX.GXSettingsDialog {
                 objectName: "desktopKeepalive"
                 Layout.fillWidth: true
                 visible: Qt.platform.os === "linux"
-                text: qsTr("登录后保持桌面工作台运行")
+                text: qsTr("登录后保活桌面与本机引擎")
                 Accessible.name: text
-                Accessible.description: keepaliveHint.visible ? keepaliveHint.text : qsTr("仅管理当前用户的桌面工作台，不启动或停止 DSH。")
-                checked: engineSection.dialog.shell.appKeepalivePreferences.enabled
+                Accessible.description: keepaliveHint.text
+                enabled: engineSection.dialog.shell.appKeepalivePreferences.available
+                    && (engineSection.dialog.shell.appKeepalivePreferences.enabled || engineSection.dialog.shell.appOwnedEngine.canRestart)
+                checked: enabled && engineSection.dialog.shell.appKeepalivePreferences.enabled
                 nextCheckState: function() {
                     const prefs = engineSection.dialog.shell.appKeepalivePreferences
                     if (!prefs.setEnabled(!checked)) engineSection.dialog.shell.notify(prefs.error)
@@ -544,11 +551,18 @@ GX.GXSettingsDialog {
             }
             GX.Label {
                 id: keepaliveHint
+                objectName: "desktopKeepaliveHint"
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 textFormat: Text.PlainText
-                visible: Qt.platform.os === "linux" && !engineSection.dialog.shell.appKeepalivePreferences.available
-                text: engineSection.dialog.shell.appKeepalivePreferences.unavailableReason
+                visible: Qt.platform.os === "linux"
+                text: !engineSection.dialog.shell.appKeepalivePreferences.available
+                    ? engineSection.dialog.shell.appKeepalivePreferences.unavailableReason
+                    : engineSection.dialog.shell.appKeepalivePreferences.enabled
+                        ? qsTr("已请求登录保活。关闭窗口后本机引擎可继续运行；外接引擎不受管理。")
+                        : engineSection.dialog.shell.appOwnedEngine.canRestart
+                            ? qsTr("启用后，普通用户登录时由 GXDE K9 启动桌面与本机引擎。退出应用或停止本机引擎会取消保活。")
+                            : qsTr("请先启动本机引擎，再启用保活。外接引擎不受管理。")
             }
             GX.Button {
                 objectName: "chooseLegacyPreferences"

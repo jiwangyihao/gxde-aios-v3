@@ -5,7 +5,12 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QSaveFile>
+#include "ManagedHostRuntime.h"
 #include "platform/DesktopDataPaths.h"
+#ifdef Q_OS_LINUX
+#include <glib.h>
+#include <memory>
+#endif
 
 namespace {
 constexpr auto privateDirectory = QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner;
@@ -30,6 +35,56 @@ bool sameOwner(const QFileInfo &entry, const QFileInfo &runtime) {
     return true; // QFileInfo has no portable numeric owner on these platforms.
 #endif
 }
+
+bool enabledMarker(const QFileInfo &marker) {
+    return marker.isFile() && !marker.isSymLink() && sameOwner(marker, runtimeDirectory())
+        && !(marker.permissions() & foreignAccess);
+}
+
+#ifdef Q_OS_LINUX
+bool userSessionEntry() {
+    // GXDE K9 2.0.0's packaged XDG entry is the user-session interface, not a
+    // systemd unit or an arbitrary executable found through PATH.
+    const QFileInfo scheduler(QStringLiteral("/usr/bin/gxde-k9"));
+    if (!scheduler.isFile() || !scheduler.isReadable() || !scheduler.isExecutable()) return false;
+    const auto path = QStandardPaths::locate(QStandardPaths::GenericConfigLocation,
+                                           QStringLiteral("autostart/gxde-k9.desktop"));
+    if (path.isEmpty()) return false;
+    std::unique_ptr<GKeyFile, decltype(&g_key_file_unref)> entry(g_key_file_new(), g_key_file_unref);
+    if (!g_key_file_load_from_file(entry.get(), QFile::encodeName(path).constData(), G_KEY_FILE_NONE, nullptr)
+        || !g_key_file_has_group(entry.get(), "Desktop Entry")) return false;
+    bool valid = true;
+    const auto value = [&](const char *key) {
+        if (!g_key_file_has_key(entry.get(), "Desktop Entry", key, nullptr)) return QString{};
+        GError *error = nullptr;
+        char *text = g_key_file_get_string(entry.get(), "Desktop Entry", key, &error);
+        if (error) { valid = false; g_error_free(error); }
+        const auto result = QString::fromUtf8(text ? text : "");
+        g_free(text);
+        return result;
+    };
+    const auto flag = [&](const char *key, bool fallback) {
+        if (!g_key_file_has_key(entry.get(), "Desktop Entry", key, nullptr)) return fallback;
+        GError *error = nullptr;
+        const bool result = g_key_file_get_boolean(entry.get(), "Desktop Entry", key, &error);
+        if (error) { valid = false; g_error_free(error); }
+        return result;
+    };
+    if (value("Type") != QStringLiteral("Application")
+        || value("Exec") != QStringLiteral("bash -c '/usr/bin/gxde-k9'")
+        || flag("Hidden", false) || !flag("X-GNOME-Autostart-enabled", true)) return false;
+    const auto desktops = qEnvironmentVariable("XDG_CURRENT_DESKTOP").split(u':', Qt::SkipEmptyParts);
+    const auto only = value("OnlyShowIn").split(u';', Qt::SkipEmptyParts);
+    const auto excluded = value("NotShowIn").split(u';', Qt::SkipEmptyParts);
+    bool selected = only.isEmpty();
+    for (const auto &desktop : desktops) {
+        if (excluded.contains(desktop)) return false;
+        if (only.contains(desktop)) selected = true;
+    }
+    const auto tryExec = value("TryExec");
+    return valid && selected && (tryExec.isEmpty() || !QStandardPaths::findExecutable(tryExec).isEmpty());
+}
+#endif
 }
 
 KeepalivePreferences::KeepalivePreferences(QObject *parent) : QObject(parent),
@@ -39,16 +94,17 @@ KeepalivePreferences::KeepalivePreferences(QObject *parent) : QObject(parent),
 }
 
 QString KeepalivePreferences::markerPath() const {
-    return m_directory + QStringLiteral("/k9-disabled");
+    return m_directory + QStringLiteral("/k9-enabled");
 }
 
 bool KeepalivePreferences::available() const {
-    if (!DesktopDataPaths::explicitRoot().isEmpty()) return false; // The installed k9 hook starts only the default profile.
-#if defined(Q_OS_LINUX) && defined(GXDE_K9_HOOK_PATH)
+    if (!DesktopDataPaths::explicitRoot().isEmpty()) return false;
+#if defined(Q_OS_LINUX) && defined(GXDE_K9_HOOK_PATH) && GXDE_DSH_MANAGED_RUNTIME
     const auto runtime = runtimeDirectory();
+    const QFileInfo hook(QString::fromUtf8(GXDE_K9_HOOK_PATH));
     return runtime.isDir() && runtime.ownerId() != 0
-        && QFileInfo(QString::fromUtf8(GXDE_K9_HOOK_PATH)).isFile()
-        && !QStandardPaths::findExecutable(QStringLiteral("gxde-k9")).isEmpty();
+        && hook.absoluteFilePath() == QStringLiteral("/usr/share/gxde-k9/slimy/gxde-aios-desktop.slimy")
+        && hook.isFile() && hook.isReadable() && userSessionEntry();
 #else
     return false;
 #endif
@@ -56,12 +112,13 @@ bool KeepalivePreferences::available() const {
 
 QString KeepalivePreferences::unavailableReason() const {
     if (available()) return {};
-    return tr("当前无法保活。设置会保留，仍可手动启动应用。");
+    if (!DesktopDataPaths::explicitRoot().isEmpty())
+        return tr("自定义桌面数据目录不使用登录保活。仍可手动启动应用与本机引擎。");
+    return tr("保活需要本安装的受管引擎、GXDE K9 普通用户登录入口及其桌面任务。仍可手动启动应用与本机引擎。");
 }
 
 void KeepalivePreferences::refresh() {
-    const QFileInfo marker(markerPath());
-    m_enabled = !marker.exists() && !marker.isSymLink();
+    m_enabled = enabledMarker(QFileInfo(markerPath()));
     m_error.clear();
     emit changed();
 }
@@ -115,8 +172,7 @@ bool KeepalivePreferences::validateDirectory(const QString &directory, const QSt
 }
 
 bool KeepalivePreferences::fail(const QString &error) {
-    const QFileInfo marker(markerPath());
-    m_enabled = !marker.exists() && !marker.isSymLink();
+    m_enabled = enabledMarker(QFileInfo(markerPath()));
     m_error = error;
     emit changed();
     return false;
@@ -127,29 +183,29 @@ bool KeepalivePreferences::setEnabled(bool enabled) {
     const QFileInfo marker(markerPath());
     const bool exists = marker.exists() || marker.isSymLink();
     if (!validateDirectory(m_directory, DesktopDataPaths::location(QStandardPaths::GenericConfigLocation),
-                           !enabled && !exists, true, error)) return fail(error);
+                           enabled && !exists, true, error)) return fail(error);
     if (exists && (marker.isSymLink() || !marker.isFile() || !sameOwner(marker, runtimeDirectory())
                    || bool(marker.permissions() & foreignAccess)))
         return fail(tr("无法修改保活标记：它不是当前用户的私有普通文件。"));
-    if (enabled && exists) {
+    if (!enabled && exists) {
         const QFileInfo parent(m_directory);
         if (!(parent.permissions() & QFile::WriteOwner) || !parent.isWritable() || !QFile::remove(markerPath()))
-            return fail(tr("无法移除保活禁用标记；保活仍然关闭。"));
-    } else if (!enabled && !exists) {
+            return fail(tr("无法移除保活启用标记；保活请求仍然保留。"));
+    } else if (enabled && !exists) {
         QSaveFile file(markerPath());
         file.setDirectWriteFallback(false);
         if (!file.open(QIODevice::WriteOnly) || !file.setPermissions(privateFile))
-            return fail(tr("无法安全写入保活禁用标记。"));
-        const QByteArray content("# Desktop keepalive disabled by this user.\n");
+            return fail(tr("无法安全写入保活启用标记。"));
+        const QByteArray content("# This user requested desktop and managed Host keepalive.\n");
         if (file.write(content) != content.size() || !file.commit())
-            return fail(tr("无法保存保活禁用标记；请重试后再退出。"));
+            return fail(tr("无法保存保活启用标记；保活未启用。"));
     }
     refresh();
     return true;
 }
 
 bool KeepalivePreferences::schedulerLaunchAllowed() const {
-    if (!DesktopDataPaths::explicitRoot().isEmpty()) return false;
+    if (!available()) return false;
 #ifdef Q_OS_LINUX
     if (!qobject_cast<QGuiApplication *>(QCoreApplication::instance())) return false;
     const auto platform = QGuiApplication::platformName();
@@ -165,8 +221,7 @@ bool KeepalivePreferences::schedulerLaunchAllowed() const {
     const QFileInfo lock(data + QStringLiteral("/desktop.lock"));
     if (lock.isSymLink() || (lock.exists() && (!lock.isFile() || !sameOwner(lock, runtime)
                                               || bool(lock.permissions() & foreignWrite)))) return false;
-    const QFileInfo marker(markerPath());
-    return !marker.exists() && !marker.isSymLink();
+    return enabledMarker(QFileInfo(markerPath()));
 #else
     return false;
 #endif

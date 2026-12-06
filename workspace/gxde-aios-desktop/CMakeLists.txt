@@ -63,12 +63,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     install(FILES cmake/gxtk7/licenses/GPL-3.0.txt cmake/gxtk7/licenses/Apache-2.0.txt
         cmake/gxtk7/licenses/LGPL-2.1.txt cmake/gxtk7/licenses/UPSTREAM-NOTICES.txt
         DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/gxde-aios-desktop/licenses/gxtk7" COMPONENT Desktop)
-    set(GXDE_K9_SLIMY_DIR "/usr/share/gxde-k9/slimy" CACHE PATH "User hook directory scanned by GXDE k9")
     set(desktop_executable "${CMAKE_INSTALL_FULL_BINDIR}/gxde-aios-desktop")
     set(desktop_hook "${CMAKE_CURRENT_BINARY_DIR}/gxde-aios-desktop.slimy")
     include(cmake/ConfigureKeepaliveHook.cmake)
-    target_compile_definitions(gxde_desktop_core PRIVATE GXDE_K9_HOOK_PATH="${GXDE_K9_SLIMY_DIR}/gxde-aios-desktop.slimy")
-    install(PROGRAMS "${desktop_hook}" DESTINATION "${GXDE_K9_SLIMY_DIR}" COMPONENT DesktopK9)
+    target_compile_definitions(gxde_desktop_core PRIVATE GXDE_K9_HOOK_PATH="${CMAKE_INSTALL_FULL_DATADIR}/gxde-k9/slimy/gxde-aios-desktop.slimy")
+    install(PROGRAMS "${desktop_hook}" DESTINATION "${CMAKE_INSTALL_DATADIR}/gxde-k9/slimy" COMPONENT Desktop)
     install(FILES app/gxde-aios-desktop.desktop app/gxde-aios-portal.desktop app/gxde-aios-todo.desktop
         DESTINATION "${CMAKE_INSTALL_DATADIR}/applications" COMPONENT Desktop)
     install(FILES app/gxde-aios-portal.svg app/gxde-aios-todo.svg

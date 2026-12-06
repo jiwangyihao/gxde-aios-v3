@@ -155,20 +155,14 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         set_tests_properties(portal_geometry_outputs_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 115)
     endif()
 
-    add_executable(keepalive_preference_driver keepalive_preference_driver.cpp)
-    target_link_libraries(keepalive_preference_driver PRIVATE gxde_desktop_core)
-    set(keepalive_test_hook "${CMAKE_CURRENT_BINARY_DIR}/keepalive-test-$<CONFIG>.slimy")
-    add_custom_command(OUTPUT "${keepalive_test_hook}"
-        COMMAND "${CMAKE_COMMAND}" "-Ddesktop_executable=$<TARGET_FILE:gxde-aios-desktop>" "-Ddesktop_hook=${keepalive_test_hook}"
-            -P "${CMAKE_SOURCE_DIR}/cmake/ConfigureKeepaliveHook.cmake"
-        DEPENDS gxde-aios-desktop "${CMAKE_SOURCE_DIR}/cmake/ConfigureKeepaliveHook.cmake"
-            "${CMAKE_SOURCE_DIR}/data/gxde-k9/slimy/gxde-aios-desktop.slimy.in" VERBATIM)
-    add_custom_target(keepalive_hook_fixture DEPENDS "${keepalive_test_hook}")
-    add_dependencies(keepalive_preference_driver keepalive_hook_fixture)
-    add_test(NAME keepalive_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B "${CMAKE_CURRENT_SOURCE_DIR}/keepalive_x11.py"
-        --app $<TARGET_FILE:gxde-aios-desktop> --hook "${keepalive_test_hook}" --preferences $<TARGET_FILE:keepalive_preference_driver>
-        --artifacts "${CMAKE_BINARY_DIR}/artifacts/keepalive")
-    set_tests_properties(keepalive_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 65)
+    set(GXDE_TEST_K9_ROOT "" CACHE PATH "Extracted official GXDE K9 package for the isolated installed keepalive check")
+    if(GXDE_TEST_K9_ROOT AND GXDE_DSH_MANAGED_RUNTIME)
+        add_test(NAME keepalive_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B "${CMAKE_CURRENT_SOURCE_DIR}/keepalive_x11.py"
+            --build "${CMAKE_BINARY_DIR}" --k9-root "${GXDE_TEST_K9_ROOT}"
+            --qml-root "${GXDE_GXTK7_QML_ROOT}" --bernese-dir "$<TARGET_FILE_DIR:GxdeBernese::Qt6>"
+            --artifacts "${CMAKE_BINARY_DIR}/artifacts/keepalive")
+        set_tests_properties(keepalive_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 180)
+    endif()
 
     # This opt-in integration uses a real XEmbed frontend, never a simulated tray menu.
     find_program(GXDE_TEST_STALONETRAY NAMES stalonetray DOC "XEmbed frontend for the isolated installed-entrypoint test")

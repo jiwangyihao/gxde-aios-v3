@@ -20,14 +20,15 @@ private slots:
         qputenv("XDG_CONFIG_HOME", profile.filePath("config").toUtf8());
         qputenv("XDG_DATA_HOME", profile.filePath("data").toUtf8());
         qputenv("XDG_RUNTIME_DIR", profile.filePath("runtime").toUtf8());
-        marker = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + "/keepalive/k9-disabled";
+        marker = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + "/keepalive/k9-enabled";
     }
-    void durableOptOutAndReenable() {
+    void durableOptInAndDisable() {
         KeepalivePreferences preference;
-        QVERIFY(preference.setEnabled(false));
         QVERIFY(!preference.enabled());
+        QVERIFY(preference.setEnabled(true));
+        QVERIFY(preference.enabled());
         KeepalivePreferences reopened;
-        QVERIFY(!reopened.enabled());
+        QVERIFY(reopened.enabled());
         QFile file(marker);
         QVERIFY(file.open(QIODevice::ReadOnly));
         const auto content = file.readAll();
@@ -39,15 +40,15 @@ private slots:
         QVERIFY(!(QFileInfo(marker).permissions() & foreign));
         QVERIFY(!(QFileInfo(QFileInfo(marker).absolutePath()).permissions() & foreign));
 #endif
-        QVERIFY(reopened.setEnabled(false));
+        QVERIFY(reopened.setEnabled(true));
         QVERIFY(file.open(QIODevice::ReadOnly));
         QCOMPARE(file.readAll(), content);
         file.close();
-        QVERIFY(reopened.setEnabled(true));
+        QVERIFY(reopened.setEnabled(false));
         QVERIFY(!QFileInfo::exists(marker));
-        KeepalivePreferences enabled;
-        QVERIFY(enabled.enabled());
-        QVERIFY(enabled.setEnabled(true));
+        KeepalivePreferences disabled;
+        QVERIFY(!disabled.enabled());
+        QVERIFY(disabled.setEnabled(false));
     }
     void refusesMarkerLinkWithoutTouchingTarget() {
 #ifdef Q_OS_UNIX
@@ -68,14 +69,14 @@ private slots:
         QVERIFY(QFile::remove(marker));
 #endif
     }
-    void failedOptOutCannotClaimSuccess() {
+    void failedOptInCannotClaimSuccess() {
         const QString directory = QFileInfo(marker).absolutePath();
         QVERIFY(QFile::setPermissions(directory, QFile::ReadOwner | QFile::ExeOwner));
         KeepalivePreferences preference;
-        const bool changed = preference.setEnabled(false);
+        const bool changed = preference.setEnabled(true);
         QVERIFY(QFile::setPermissions(directory, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
         QVERIFY(!changed);
-        QVERIFY(preference.enabled());
+        QVERIFY(!preference.enabled());
         QVERIFY(!preference.error().isEmpty());
         QVERIFY(!QFileInfo::exists(marker));
     }
