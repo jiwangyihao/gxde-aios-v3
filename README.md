@@ -2,7 +2,7 @@
 
 **状态：桌面产品持续收口，原机整体验收与正式发行未完成；144 个有效条目中，76 项尚待收口。**
 
-统计更新（北京时间）**2026-12-06 17:26:52（UTC+08:00）** · 本页统计的代码 **`05012c2`** · 实时公开主线 [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
+统计更新（北京时间）**2026-12-06 18:18:56（UTC+08:00）** · 本页统计的代码 **`472b286`** · 实时公开主线 [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
 
 **桌面做产品，DSH 做内核，不复刻 Gemini CLI。** [运行与安装](#官方-dsh-发行入口) · [源码导航](#文件导航) · [逐项台账](workspace/contracts/COVERAGE_MATRIX.json) · [公开实拍/缺陷](docs/real-device-qa/PROGRESS.md)。静态代码号绑定本页统计，实时徽章跟随公开 `main`（可能缓存一分钟）。
 
@@ -16,7 +16,7 @@
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 官方 DSH 直接承载 | 36 | 18 | 12 | 0 | **24** |
 | DSH + 桌面接入 | 65 | 44 | 27 | 0 | **38** |
-| GXDE 桌面产品 | 43 | 38 | 29 | 0 | **14** |
+| GXDE 桌面产品 | 43 | 39 | 29 | 0 | **14** |
 | 已取消（F111） | 1 | 0 | 0 | 0 | **0** |
 
 “合入”只计有实际实现绑定且进入上述代码祖先链的条目；隔离/真机按各自整行签收，三列可重叠、不可相加。剩余直接取台账的未关闭项，不用历史通过数相减；取消项不算待办。局部截图、编译或一次修复通过不升格为整行完成。
@@ -50,12 +50,13 @@
 | N08 · 可插拔静态形象、逐作品署名、关闭和缺包 | 部分实现：星小火随独立数据包安装，首次显示带逐图署名，关闭后重启仍隐藏。运行中换色同步切换图片与署名。同版本覆盖恢复缺失署名，卸载保留其他形象包与用户设置。 立绘已放大，主窗只留两行署名，完整出处和许可可在详情中复制。 移动发行目录后，选装包的两张图和许可仍能读到。 | 在正式系统安装及目标平台复验形象显示和设置。 |
 N03 公开源码核对点：[真实模型接收端的字节/来源断言](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/tests/attachments/verify.py#L78-L113)、[仅本机预览提示](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/AttachmentPreviewDialog.qml#L58-L64)、[明确发送边界](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/ChatComposer.qml#L193-L197)。源码可审计，不公开私有原始收件或截图。
 ## 最近合入（日期为提交的北京时间）
+- **2026-12-06 · 桌面保活：** [普通用户可用 K9 恢复桌面和自有宿主，不接管外接宿主 · `472b286`](https://github.com/jiwangyihao/gxde-aios-v3/commit/472b286e0b0433c7a7152ae698b4eaa923ba7044)。
+- **2026-12-06 · 全屏切换：** [切换前台不打断后台任务，也不替另一会话回答权限请求 · `089f910`](https://github.com/jiwangyihao/gxde-aios-v3/commit/089f9108007eedec3ec1145bd3ee0c7b3c33b428)。
+- **2026-12-06 · 待办菜单：** [修复无合成器 X11 下菜单黑边遮挡正文的问题 · `004ff27`](https://github.com/jiwangyihao/gxde-aios-v3/commit/004ff272b0f6f8c1afb085dba44bde28f91f38c6)。
+- **2026-12-06 · 其他主线：** [M9 DOCS: 记录先开网格再跨屏时未发生投递 · `88673d6`](https://github.com/jiwangyihao/gxde-aios-v3/commit/88673d6ca8e72f6ecf739fa2c6b580048e318c6a)；[M9 DOCS: 更新传送门拖拽、跨屏冷开与待办焦点验收 · `e1998ec`](https://github.com/jiwangyihao/gxde-aios-v3/commit/e1998ec6837458f3dd390c279e499199064f40b6)。
 - **2026-12-06 · 传送门跨屏：** [已定位未完成场景：在 1× 屏打开网格再拖到 2× 屏，另一屏的目标窗口未入格、未收到投递 · `05012c2`](https://github.com/jiwangyihao/gxde-aios-v3/commit/05012c2cdb880611b0e4a3f532e6571439bceb09)。
-- **2026-12-06 · 其他主线：** [M9 DOCS: 更新传送门拖拽、跨屏冷开与待办焦点验收 · `e1998ec`](https://github.com/jiwangyihao/gxde-aios-v3/commit/e1998ec6837458f3dd390c279e499199064f40b6)；[M9 DOCS: 登记显式数据目录的启动诊断 · `32c1d78`](https://github.com/jiwangyihao/gxde-aios-v3/commit/32c1d786dd596fc161e40fb4026dbf2006b09c80)；[M9 DOCS: 登记余额接口不支持和面板刷新验证 · `51e5b0d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/51e5b0d0a32e8f2adcd1bf9e1d4592639c60d706)。
 - **2026-12-06 · 暂存窗恢复：** [Linux/X11 双屏冷开测试：原屏仍在时回到原位，撤下副屏后窗口完整回到剩余屏 · `d4b9422`](https://github.com/jiwangyihao/gxde-aios-v3/commit/d4b9422d3dd12dea3bc54e931ba6f1e3cca2032b)。
 - **2026-12-06 · 传送门拖拽：** [提前松手不再弹出暂存区；持续拖动时浮层不抢焦点，Esc 可收起 · `340a535`](https://github.com/jiwangyihao/gxde-aios-v3/commit/340a5356f50da0fcf7ad05ba35560911fe6ad619)。
-- **2026-12-06 · 桌面启动：** [指定数据目录失败时报告具体步骤；Linux 安装件已验证，Windows 三窗业务另验 · `be8de01`](https://github.com/jiwangyihao/gxde-aios-v3/commit/be8de017612ffa8a3be63e8d201f8cdc6b79a584)。
-- **2026-12-06 · 余额面板：** [区分不支持查询、查询失败和真实零余额；五种状态已在隔离 Qt 窗口验证 · `7fb91c5`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7fb91c587b14bc8c42f4eb1db85cd13bc6e75617)。
 
 ## 发布前 TODO
 - 继续完成 GXTK7 三端控件、窗体和文案验收。
