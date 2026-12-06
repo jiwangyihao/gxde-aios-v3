@@ -831,12 +831,19 @@ GX.ApplicationWindow {
             && editText.text.trim().length > 0
         // The compact list may be shorter than the review controls. Do not resize the Todo window.
         popupType: Popup.Window
-        anchors.centerIn: parent
-        width: Math.min(440, (Screen.desktopAvailableWidth || 456) - 16)
-        height: Math.min(reviewing ? 420 : 212, (Screen.desktopAvailableHeight || 460) - 16)
+        // Qt initializes a native popup from its implicit size, even when the GX
+        // background prefers 380 pixels. Use this Todo's screen for both sizes.
+        implicitWidth: Math.min(440, (todoWindow.Screen.desktopAvailableWidth || 456) - 16)
+        implicitHeight: Math.min(reviewing ? 420 : 212, (todoWindow.Screen.desktopAvailableHeight || 460) - 16)
+        width: implicitWidth
+        height: implicitHeight
         modal: true
-        onOpened: editText.forceActiveFocus()
+        onOpened: {
+            placement.watchEditor(editText.Window.window)
+            editText.forceActiveFocus()
+        }
         onClosed: {
+            placement.watchEditor(null)
             todoWindow.editRef = null
             refusal = ""
             editText.clear()

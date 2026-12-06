@@ -59,7 +59,7 @@ TodoWindowPlacement::TodoWindowPlacement(QObject *parent)
     m_compositionCheck.setInterval(1500);
     m_compositionCheck.setTimerType(Qt::VeryCoarseTimer);
     connect(&m_compositionCheck, &QTimer::timeout, this, &TodoWindowPlacement::updateBackdrop);
-    connect(&m_fit, &QTimer::timeout, this, [this] { updateBackdrop(); reconcile(false); });
+    connect(&m_fit, &QTimer::timeout, this, [this] { updateBackdrop(); reconcile(false); fitEditor(); });
     connect(&m_save, &QTimer::timeout, this, [this] { reconcile(true); });
 }
 
@@ -153,8 +153,42 @@ void TodoWindowPlacement::layoutChanged()
     m_save.start();
 }
 
-bool TodoWindowPlacement::eventFilter(QObject *, QEvent *event)
+void TodoWindowPlacement::watchEditor(QWindow *window)
 {
+    if (window == m_window) window = nullptr; // An in-window popup has no independent frame.
+    if (m_editor == window) return;
+    if (m_editor) m_editor->removeEventFilter(this);
+    m_editor = window;
+    if (m_editor) {
+        m_editor->installEventFilter(this);
+        m_fit.start();
+    }
+}
+
+void TodoWindowPlacement::fitEditor()
+{
+    if (!m_editor || !m_editor->isExposed() || !m_window || !m_window->screen()) return;
+    const QRect actual = m_editor->geometry();
+    QRect centered = actual;
+    centered.moveCenter(m_window->geometry().center());
+    const auto target = fitClient(*m_editor, centered, *m_window->screen());
+    if (target.isValid() && target != actual) m_editor->setGeometry(target);
+}
+
+bool TodoWindowPlacement::eventFilter(QObject *object, QEvent *event)
+{
+    if (object == m_editor) {
+        switch (event->type()) {
+        case QEvent::Expose:
+        case QEvent::Move:
+        case QEvent::Resize:
+        case QEvent::DevicePixelRatioChange:
+            m_fit.start(); // Run after Qt/WM have applied the transient's native geometry.
+            break;
+        default: break;
+        }
+        return false; // Never persist editor geometry as the Todo window's placement.
+    }
     switch (event->type()) {
     case QEvent::PlatformSurface:
         if (static_cast<QPlatformSurfaceEvent *>(event)->surfaceEventType() == QPlatformSurfaceEvent::SurfaceAboutToBeDestroyed)
@@ -173,6 +207,7 @@ bool TodoWindowPlacement::eventFilter(QObject *, QEvent *event)
         break;
     case QEvent::Move:
     case QEvent::Resize:
+        if (m_editor) m_fit.start();
         if (m_window && m_window->isVisible()) m_save.start();
         break;
     case QEvent::Hide:

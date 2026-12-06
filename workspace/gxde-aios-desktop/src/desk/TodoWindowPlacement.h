@@ -20,6 +20,7 @@ public:
     Q_INVOKABLE bool startMove();
     Q_INVOKABLE void restore(QWindow *window, const QVariantMap &saved);
     Q_INVOKABLE void saveBeforeHide();
+    Q_INVOKABLE void watchEditor(QWindow *window);
 
 signals:
     void geometrySettled(const QRect &client);
@@ -32,11 +33,13 @@ private:
     void watchScreen(QScreen *screen);
     void layoutChanged();
     void reconcile(bool save);
+    void fitEditor();
     void updateBackdrop();
     void clearBackdrop();
     void setBackdropActive(bool active);
 
     QPointer<QWindow> m_window;
+    QPointer<QWindow> m_editor;
     QPointer<QScreen> m_screen;
     QTimer m_fit, m_save;
     QRect m_restore, m_requested;
