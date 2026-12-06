@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Local QA console only: the installed official Host owns all service, data and authentication behavior.
-// <bundled-node> managed-host-console.mjs <runtime> <owned-data-root> [--patch <official-overlay>]
+// <bundled-node> managed-host-console.mjs <runtime> <owned-data-root> [--patch <official-overlay> [--decoder-owner <supervisor-descriptor> <descriptor-sha256>]]
 // Type stop (or close stdin) for native graceful shutdown. Read bootstrap.json privately; never print it.
 import { mkdir, lstat, open, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
@@ -10,10 +10,11 @@ import { check, samePath, isWithin, inspectRuntime, assertBundledNode, privateEn
 
 const output = process.stdout.write.bind(process.stdout);
 const [runtimeArg, rootArg, ...extra] = process.argv.slice(2);
-let host, lock, root, locked = false, muted = false, input;
+let host, lock, root, decoderGuard, locked = false, muted = false, input;
 const stdout = process.stdout.write, stderr = process.stderr.write;
 try {
-  check(runtimeArg && rootArg && (extra.length === 0 || extra.length === 2 && extra[0] === '--patch'), 'usage-runtime-data-root-optional-patch');
+  const guarded = extra.length === 5 && extra[0] === '--patch' && extra[2] === '--decoder-owner';
+  check(runtimeArg && rootArg && (extra.length === 0 || extra.length === 2 && extra[0] === '--patch' || guarded), 'usage-runtime-data-root-optional-patch-and-decoder');
   const runtime = await inspectRuntime(runtimeArg);
   await assertBundledNode(runtime);
   root = resolve(rootArg);
@@ -21,6 +22,7 @@ try {
   check(!isWithin(runtime.root, root) && !isWithin(root, runtime.root), 'separate-data-root-required');
   check(samePath(await realpath(dirname(root)), dirname(root)), 'canonical-root-parent-required');
   const patch = extra.length ? await realpath(resolve(extra[1])) : null;
+  const decoderFile = guarded ? resolve(extra[3]) : null;
   let fresh = false;
   try { await mkdir(root, { mode: 0o700 }); fresh = true; }
   catch (error) { if (error.code !== 'EEXIST') throw error; }
@@ -58,15 +60,21 @@ try {
   // Native logs may contain a bootstrap URL. Keep them off terminal and off disk.
   const discard = (_chunk, encoding, callback) => { const done = typeof encoding === 'function' ? encoding : callback; done?.(); return true; };
   process.stdout.write = discard; process.stderr.write = discard; muted = true;
+  if (decoderFile) {
+    const { installDecoderGuard } = await import('./local-decoder-transport.mjs');
+    decoderGuard = await installDecoderGuard(runtime, decoderFile, extra[4]);
+  }
   const { startHost } = await import(pathToFileURL(runtime.entry).href);
   host = await startHost({ args: ['--port', '0'], patchFiles: [local, ...(patch ? [patch] : [])] });
   const origin = new URL(host.ctx.get('webApp').getAdvertisedUrl());
   check(origin.hostname === '127.0.0.1' && Number(origin.port) > 0, 'private-loopback-required');
   check(host.ctx.get('gxdePortal') && host.ctx.get('gxdeTodo'), 'formal-single-writer-services-required');
+  if (decoderGuard) await decoderGuard.discover(host);
   const bootstrap = join(root, 'bootstrap.json');
   await writeFile(bootstrap, JSON.stringify({ origin: origin.origin,
     authenticatedUrl: host.ctx.get('connection').authenticatedUrl(origin.href), pid: process.pid }) + '\n', { mode: 0o600 });
   output(JSON.stringify({ ready: true, pid: process.pid, origin: origin.origin, bootstrapFile: bootstrap, dataRoot: root,
+    ...(decoderGuard ? { decoderOwnershipChecked: true } : {}),
     node: { version: process.versions.node, abi: process.versions.modules, platform: process.platform, arch: process.arch },
     stop: 'Type stop or close stdin; never taskkill for normal shutdown' }) + '\n');
   await stopped.promise;
@@ -79,6 +87,10 @@ try {
 } finally {
   input?.close();
   if (host) { try { await host.shutdown.shutdown(0); } catch { process.exitCode = 1; } }
+  if (decoderGuard) {
+    try { await decoderGuard.close(); } catch { process.exitCode = 1; }
+    output(JSON.stringify({ decoderConnections: decoderGuard.stats }) + '\n');
+  }
   if (locked) {
     await rm(join(root, 'bootstrap.json'), { force: true });
     await lock.close();
