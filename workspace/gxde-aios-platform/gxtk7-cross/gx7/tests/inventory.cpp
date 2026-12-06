@@ -22,6 +22,11 @@
 #else
 #  include <dlfcn.h>
 #endif
+#if defined(Q_OS_MACOS)
+#  include <mach-o/dyld.h>
+#elif defined(Q_OS_LINUX)
+#  include <link.h>
+#endif
 
 namespace gx7test {
 namespace {
@@ -146,6 +151,45 @@ QString libraryForAddress(const void *address)
 #endif
 }
 
+#if defined(Q_OS_MACOS) || defined(Q_OS_LINUX)
+// Inspect the process after QML import. Loading the expected library here would hide a wrong dependency.
+QStringList mappedBerneseImages(const QString &expected, const QJsonArray &links)
+{
+    struct Query {
+        QSet<QString> names;
+        QStringList paths;
+
+        void observe(const char *name)
+        {
+            if (!name || !*name) return;
+            const QFileInfo image(QFile::decodeName(name));
+            if (names.contains(image.fileName())) {
+                const QString canonical = image.canonicalFilePath();
+                paths.append(canonical.isEmpty() ? image.filePath() : canonical);
+            }
+        }
+    } query{{QFileInfo(expected).fileName()}, {}};
+    for (const auto &value : links) {
+        const auto link = value.toObject();
+        if (link.value("role") == QStringLiteral("bernese"))
+            query.names.insert(QFileInfo(link.value("path").toString()).fileName());
+    }
+#ifdef Q_OS_MACOS
+    const auto count = _dyld_image_count();
+    for (uint32_t i = 0; i < count; ++i)
+        query.observe(_dyld_get_image_name(i));
+#else
+    dl_iterate_phdr([](dl_phdr_info *image, size_t, void *data) {
+        static_cast<Query *>(data)->observe(image->dlpi_name);
+        return 0;
+    }, &query);
+#endif
+    query.paths.removeDuplicates();
+    query.paths.sort();
+    return query.paths;
+}
+#endif
+
 QJsonArray classChain(const QObject *object)
 {
     QJsonArray result;
@@ -236,6 +280,13 @@ void inventory(QQmlEngine &engine, const QString &qmlRoot, Report &report)
 
     auto bootstrap = create(engine, "import QtQml\nimport QtQuick.Controls.Gxde 1.0 as GX\n"
                             "QtObject { property QtObject theme: GX.GxdeTheme }", "Bootstrap", report);
+#if defined(Q_OS_MACOS) || defined(Q_OS_LINUX)
+    const QString expectedBernese = images.value("bernese");
+    const auto mapped = mappedBerneseImages(expectedBernese, layout.value("links").toArray());
+    report.require(mapped == QStringList{expectedBernese}, "runtime-bernese-image",
+                   "Expected only the selected SDK's Bernese image in the process after QML import",
+                   {{"expected", expectedBernese}, {"observed", QJsonArray::fromStringList(mapped)}});
+#endif
     const auto embedded = module(bytes(":" + resourcePrefix + "qmldir", report), report);
     report.require(embedded.name == declared.name && embedded.qml == expectedQml,
                    "embedded-qmldir-contract", "Disk metadata and DSO-embedded module exports must agree");
