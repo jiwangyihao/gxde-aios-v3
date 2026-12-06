@@ -44,6 +44,26 @@ Item {
         target: root.reader
         function onCursorPositionChanged() { root.revealCaret() }
     }
+    function moveFromSelection(forward) {
+        const field = reader
+        const next = field.nextItemInFocusChain(forward)
+        if (!next || next === field) return
+        const caret = field.cursorPosition
+        const anchor = caret === field.selectionStart ? field.selectionEnd : field.selectionStart
+        next.forceActiveFocus(forward ? Qt.TabFocusReason : Qt.BacktabFocusReason)
+        if (!field.activeFocus && field.selectionStart === field.selectionEnd)
+            field.select(anchor, caret)
+    }
+    Shortcut {
+        sequence: "Tab"
+        enabled: !!root.reader && root.reader.selectionStart !== root.reader.selectionEnd
+        onActivated: root.moveFromSelection(true)
+    }
+    Shortcut {
+        sequence: "Shift+Tab"
+        enabled: !!root.reader && root.reader.selectionStart !== root.reader.selectionEnd
+        onActivated: root.moveFromSelection(false)
+    }
     Shortcut {
         sequences: [StandardKey.MoveToPreviousPage]
         enabled: !!root.reader
