@@ -4,11 +4,11 @@ umask 077
 ulimit -c 0
 
 if [ "$#" -ne 5 ]; then
-    echo 'usage: sh private-session.sh CLIENT_DIR GX_ROOT LAB_ROOT EVIDENCE_BASE equal|mixed|grid-first' >&2
+    echo 'usage: sh private-session.sh CLIENT_DIR GX_ROOT LAB_ROOT EVIDENCE_BASE equal|mixed|grid-first|grid-first-mixed' >&2
     exit 64
 fi
 mode=$5
-case "$mode" in equal|mixed|grid-first) ;; *) echo 'MODE must be equal, mixed or grid-first' >&2; exit 64 ;; esac
+case "$mode" in equal|mixed) grid_first=0 ;; grid-first|grid-first-mixed) grid_first=1 ;; *) echo 'invalid F132 case' >&2; exit 64 ;; esac
 mkdir -p -- "$4"
 base=$(realpath -e -- "$4")
 out=$(mktemp -d "$base/F132-gxde-$mode.XXXXXX")
@@ -103,7 +103,7 @@ for executable in "$clients/f132_cross_source" "$clients/f132_cross_target" \
     fi
 done
 scripts='sandbox.py scenario.py audit.py'
-if [ "$mode" = grid-first ]; then
+if [ "$grid_first" = 1 ]; then
     scripts="$scripts grid_first.py grid_first_audit.py"
     if [ ! -f "$lab/usr/bin/grim" ] || [ ! -x "$lab/usr/bin/grim" ]; then
         echo 'missing native screencopy client' >&2
@@ -141,7 +141,7 @@ done
 record_input "$gx/usr/bin/gxde-wlcom" /gx/usr/bin/gxde-wlcom "$gx_sum"
 record_input "$lab/usr/bin/labwc" /lab/usr/bin/labwc "$lab_sum"
 record_input "$lab/usr/bin/wlr-randr" /lab/usr/bin/wlr-randr
-if [ "$mode" = grid-first ]; then record_input "$lab/usr/bin/grim" /lab/usr/bin/grim; fi
+if [ "$grid_first" = 1 ]; then record_input "$lab/usr/bin/grim" /lab/usr/bin/grim; fi
 for script in private-session.sh $scripts; do
     record_input "$here/$script" "/probe/$script"
 done
@@ -165,7 +165,7 @@ for mount in /gx /lab; do
         if [ -d "$root/$dir" ]; then set -- "$@" --tmpfs "$mount/$dir"; fi
     done
 done
-if [ "$mode" = grid-first ]; then
+if [ "$grid_first" = 1 ]; then
     set -- "$@" --ro-bind "$here/grid_first.py" /probe/grid_first.py \
         --ro-bind "$here/grid_first_audit.py" /probe/grid_first_audit.py
 fi

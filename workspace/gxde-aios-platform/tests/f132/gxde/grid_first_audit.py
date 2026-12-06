@@ -57,7 +57,8 @@ def cursor_receipt(root, label, outputs, expected_output, point, files=None):
     result = {}; active = []
     for output in outputs:
         name = output['name']
-        insist(name in ('WL-1', 'WL-2') and name not in result and output['scale'] == 1, 'ambiguous cursor output')
+        scale = int(output['scale'])
+        insist(name in ('WL-1', 'WL-2') and name not in result and output['scale'] == scale and scale in (1, 2), 'ambiguous cursor output')
         images = [ppm(root, f'grid-{label}-{name}-{variant}.ppm', files) for variant in CAPTURE_MODES]
         width, height = images[0][:2]
         insist(all(image[:2] == (output['pixelWidth'], output['pixelHeight']) for image in images), 'capture differs from actual output mode')
@@ -73,17 +74,19 @@ def cursor_receipt(root, label, outputs, expected_output, point, files=None):
                     if plain[i:i + 3] != cursor[i:i + 3]:
                         changed += 1; x1 = min(x1, x); y1 = min(y1, y); x2 = max(x2, x); y2 = max(y2, y)
                         insist(changed <= 16384 and x2 - x1 < 128 and y2 - y1 < 128, 'native cursor delta is not local and bounded')
-        box = [output['x'] + x1, output['y'] + y1, x2 - x1 + 1, y2 - y1 + 1] if changed else None
-        result[name] = {'changedPixels': changed, 'globalPixelBox': box, 'bothPairsEqual': True,
+        box = [x1, y1, x2 - x1 + 1, y2 - y1 + 1] if changed else None
+        # Preserve the historical 1x receipt; mixed-scale rasters have no single global pixel space.
+        result[name] = {'changedPixels': changed, **({'globalPixelBox': [x1 + output['x'], y1 + output['y'], *box[2:]] if box else None}
+                        if scale == 1 else {'outputPixelBox': box}), 'bothPairsEqual': True,
                         'sha256': {variant: image[3] for variant, image in zip(CAPTURE_MODES, images)}}
         if changed:
             active.append(name)
             # The hotspot can border transparent cursor pixels. This is a
             # bounded tolerance around measured changed pixels, not a request
             # being relabelled as an observation.
-            insist(box[0] - 16 <= point[0] <= box[0] + box[2] + 16 and
-                   box[1] - 16 <= point[1] <= box[1] + box[3] + 16 and a.contained(box, a.rectangle(output)),
-                   'actual cursor is not at the synchronized held position')
+            px, py = (scale * (point[i] - output[axis]) for i, axis in enumerate(('x', 'y')))
+            insist(x1 - 16 * scale <= px <= x2 + 1 + 16 * scale and y1 - 16 * scale <= py <= y2 + 1 + 16 * scale
+                   and a.contained(box, [0, 0, width, height]), 'actual cursor is not at the synchronized held position')
     insist(set(result) == {'WL-1', 'WL-2'} and active == [expected_output], 'native cursor did not appear exclusively on the expected output')
     return {'output': active[0], 'outputs': result, 'basis': 'two stable native frames without then with cursor'}
 
@@ -100,33 +103,36 @@ def motion_receipt(root, outputs, first, second, files=None):
         name = out['name']
         frames = [ppm(root, f'grid-after-{name}-{variant}.ppm', files) for variant in MOTION_FRAMES]
         w, h = frames[0][:2]
-        insist(all(f[:2] == (out['pixelWidth'], out['pixelHeight']) for f in frames) and out['scale'] == 1, 'wrong motion capture output')
+        scale = int(out['scale'])
+        insist(scale in (1, 2) and out['scale'] == scale and all(f[:2] == (out['pixelWidth'], out['pixelHeight']) for f in frames), 'wrong motion capture output')
         a0, a1, b0, b1 = (f[2] for f in frames)
         insist(a0 == a1 and b0 == b1, 'native pose was not stationary on ' + name)
         summary[name] = {v: f[3] for v, f in zip(MOTION_FRAMES, frames)}
         if name == 'WL-1':
             insist(a0 == b0, 'source screen changed during neutral destination control'); continue
         insist(name == 'WL-2' and all(a.contains(a.rectangle(out), p) for p in (first, second)), 'neutral control left destination')
+        poses = [(int((px - out['x']) * scale), int((py - out['y']) * scale)) for px, py in (first, second)]
         for y in range(h):
             start = y * w * 3
             if a0[start:start + w * 3] == b0[start:start + w * 3]: continue
             for x in range(w):
                 i = start + x * 3
                 if a0[i:i + 3] == b0[i:i + 3]: continue
-                gx, gy = x + out['x'], y + out['y']
-                for side, (px, py) in enumerate((first, second)):
-                    if max(abs(gx - px), abs(gy - py)) <= 48:
+                for side, (px, py) in enumerate(poses):
+                    if max(abs(x - px), abs(y - py)) <= 48 * scale:
                         # Actual source pixel at the first position, actual
                         # destination pixel at the second, before any release.
-                        marks[side][gx - px, gy - py] = bytes((a0 if side == 0 else b0)[i:i + 3]); break
+                        marks[side][x - px, y - py] = bytes((a0 if side == 0 else b0)[i:i + 3]); break
                 else: raise a.EvidenceError('movement changed pixels outside the two neutral cursor regions')
     common = marks[0].keys() & marks[1].keys()
     matches = sum(marks[0][k] == marks[1][k] for k in common)
     insist(set(summary) == {'WL-1', 'WL-2'} and len(common) >= 12 and 10 * len(common) >= 9 * max(map(len, marks))
            and matches >= max(8, len(common) // 2), 'no matching translated native seat marker')
     boxes = []
+    dst = next(out for out in outputs if out['name'] == 'WL-2'); scale = int(dst['scale'])
     for mask, (px, py) in zip(marks, (first, second)):
-        xs, ys = zip(*mask); boxes.append([px + min(xs), py + min(ys), max(xs) - min(xs) + 1, max(ys) - min(ys) + 1])
+        xs, ys = zip(*mask)
+        boxes.append([px + min(xs)/scale, py + min(ys)/scale, (max(xs)-min(xs)+1)/scale, (max(ys)-min(ys)+1)/scale])
     return {'output': 'WL-2', 'measuredBoxes': boxes, 'commandDisplacement': shift,
             'pixelsPerPose': list(map(len, marks)), 'overlappingOffsets': len(common), 'equalTranslatedColors': matches,
             'stablePairsSha256': summary, 'basis': 'same held seat marker moves between two neutral points; source output unchanged'}
@@ -184,7 +190,8 @@ def raw_receipts(files, scenario, report):
 def states_and_geometry(scenario, ready, report):
     stages = a.mapping(scenario.get('stages')); before = a.mapping(stages.get('beforePress'))
     outcome = scenario.get('outcome'); delivered = outcome == 'delivered'; refused = outcome == 'refused'
-    report.require(scenario.get('mode') == ready.get('mode') == 'grid-first' and outcome in ('delivered', 'not-offered', 'closed', 'refused') and
+    mode = scenario.get('mode')
+    report.require(mode in ('grid-first', 'grid-first-mixed') and ready.get('mode') == mode and outcome in ('delivered', 'not-offered', 'closed', 'refused') and
                    scenario.get('delivery') is delivered, 'Invalid grid-first outcome or mode')
     required = {'beforePress', 'sourceHeld', 'admission', 'released'}
     if not refused:
@@ -196,8 +203,9 @@ def states_and_geometry(scenario, ready, report):
     src_rect, dst_rect = (a.rectangle(outputs.get(name)) for name in ('WL-1', 'WL-2'))
     report.require(len(ready.get('outputs', [])) == 2 and set(outputs) == {'WL-1', 'WL-2'} and src_rect and dst_rect and
                    src_rect[0] == src_rect[1] == dst_rect[1] == 0 and dst_rect[0] == src_rect[2] and
-                   all(r.get('scale') == 1 and r.get('enabled') is True and r.get('transform') == 'normal' and
-                       r.get('width') == r.get('pixelWidth') and r.get('height') == r.get('pixelHeight') for r in outputs.values()), 'Invalid native dual-output equal-DPI geometry')
+                   outputs['WL-1'].get('scale') == 1 and outputs['WL-2'].get('scale') == (2 if mode == 'grid-first-mixed' else 1) and
+                   all(r.get('enabled') is True and r.get('transform') == 'normal' and r['width'] * r['scale'] == r.get('pixelWidth')
+                       and r['height'] * r['scale'] == r.get('pixelHeight') for r in outputs.values()), 'Invalid native dual-output geometry')
     report.require(scenario.get('outputs') == ready.get('outputs') and scenario.get('beginRect') == [8, 8, 120, 56], 'Admission rectangle is not the original WL-1 rectangle')
     report.require(scenario.get('initialNative') == {'windows': [], 'layout': []}, 'Native session did not start empty')
     windows = a.layout_rows(before.get('windows'), report, 'beforePress.windows'); owned = {r['uuid']: r for r in windows}
@@ -435,7 +443,8 @@ def capture_checks(files, scenario, report):
         for name in ('WL-1', 'WL-2'):
             for variant, include_cursor in modes.items():
                 stem = f'grid-{label}-{name}-{variant}'; child = a.mapping(frames.get(stem))
-                argv = ['/lab/usr/bin/grim', '-t', 'ppm', '-o', name] + (['-c'] if include_cursor else []) + ['/evidence/' + stem + '.ppm']
+                scale_args = ['-s', str(int(next(o['scale'] for o in scenario['outputs'] if o['name'] == name)))] if scenario['mode'] == 'grid-first-mixed' else []
+                argv = ['/lab/usr/bin/grim', '-t', 'ppm', '-o', name] + scale_args + (['-c'] if include_cursor else []) + ['/evidence/' + stem + '.ppm']
                 report.require(child.get('argv') == argv and child.get('exe') == '/lab/usr/bin/grim' and a.integer(child.get('pid'), 2) and
                                child.get('exit') == 0 and child.get('timedOut') is False, 'Capture child failed or used different arguments')
                 outputs = {}; xdg = {}; requests = []; ready = 0
@@ -648,7 +657,7 @@ def audit(root='/evidence'):
     report.result['errorCount'] = report.failures
     report.result['passed'] = report.failures == 0
     report.result['boundedVerifiedNegative'] = report.failures == 0 and scenario.get('outcome') in ('not-offered', 'closed', 'refused')
-    report.result['limits'] += ['Synthetic, private nested equal-DPI outputs only; not physical-output or mixed-DPI coverage.',
+    report.result['limits'] += ['Only the two private nested outputs at the measured scales; not a physical display test.', 
                                'A not-offered/closed result covers the recorded stable interval only, not future compositor behavior.',
                                'A refused admission does not exercise grid migration. No failed/partial delivery is accepted as a negative.',
                                'Seat location is derived from native source-side cursor inclusion and a translated destination-side cursor/drag marker, not requested coordinates alone.']

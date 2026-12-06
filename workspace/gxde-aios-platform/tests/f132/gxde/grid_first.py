@@ -22,7 +22,7 @@ BOUNDARY = 'org.gxde.F132.GridFirst'
 
 class GridFirst(Run):
     def init(self):
-        require(self.result['mode'] == 'grid-first' and os.getcwd() == '/tmp' and
+        require(self.result['mode'] in ('grid-first', 'grid-first-mixed') and os.getcwd() == '/tmp' and
                 os.environ.get('HOME') == '/tmp/f132-home' and os.environ.get('XDG_RUNTIME_DIR') == '/run/f132' and
                 os.environ.get('WAYLAND_DISPLAY') == 'wayland-0' and not os.environ.get('WAYLAND_SOCKET') and
                 not os.environ.get('DISPLAY') and os.environ.get('DBUS_SESSION_BUS_ADDRESS') == 'unix:path=/run/f132/bus',
@@ -44,8 +44,9 @@ class GridFirst(Run):
         require(set(self.screens) == {'WL-1', 'WL-2'} and len(self.native['outputs']) == 2, 'two native outputs required')
         self.left, self.right = (self.screens[n] for n in ('WL-1', 'WL-2'))
         require(self.left['x'] == self.left['y'] == self.right['y'] == 0 and self.right['x'] == self.left['width'] and
-                all(s['scale'] == 1 and s['width'] == s['pixelWidth'] and s['height'] == s['pixelHeight'] and
-                    s['width'] >= 320 and s['height'] >= 240 for s in self.screens.values()), 'not the actual equal-DPI geometry')
+                self.left['scale'] == 1 and self.right['scale'] == (2 if self.result['mode'] == 'grid-first-mixed' else 1) and
+                all(s['width'] * s['scale'] == s['pixelWidth'] and s['height'] * s['scale'] == s['pixelHeight'] and
+                    s['width'] >= 320 and s['height'] >= 240 for s in self.screens.values()), 'wrong native output geometry')
         self.w = self.right['x'] + self.right['width']; self.h = max(self.left['height'], self.right['height'])
         self.result.update(owner=self.owner, compositorPid=pid, outputs=self.native['outputs'], controllerPid=os.getpid(),
                            controllerCaller=str(self.bus.get_unique_name()), beginRect=[8, 8, 120, 56],
@@ -137,6 +138,8 @@ class GridFirst(Run):
                     stem = f'grid-{label}-{name}-{variant}'
                     path = E / (stem + '.ppm')
                     argv = ['/lab/usr/bin/grim', '-t', 'ppm', '-o', name]
+                    if self.result['mode'] == 'grid-first-mixed':
+                        argv += ['-s', str(int(self.screens[name]['scale']))]
                     if include_cursor: argv += ['-c']
                     argv += [str(path)]
                     with (E / (stem + '.wire')).open('wb') as wire:
@@ -299,5 +302,5 @@ class GridFirst(Run):
 
 
 if __name__ == '__main__':
-    if sys.argv[1:] != ['grid-first']: raise SystemExit(64)
-    raise SystemExit(GridFirst('grid-first').run())
+    if len(sys.argv) != 2 or sys.argv[1] not in ('grid-first', 'grid-first-mixed'): raise SystemExit(64)
+    raise SystemExit(GridFirst(sys.argv[1]).run())
