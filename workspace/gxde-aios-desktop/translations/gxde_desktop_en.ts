@@ -1234,6 +1234,14 @@ Select the destination conversation before restoring the text and images. You st
     <context>
         <name>QObject</name>
         <message>
+            <source>--data-dir 无法使用。请指定当前用户能访问、创建、写入和清理临时文件的本机绝对目录。</source>
+            <translation>Cannot use --data-dir. Choose an absolute local directory where the current user can create, write and remove temporary files.</translation>
+        </message>
+        <message>
+            <source>--data-dir 已选定，但无法启动或唤醒实例。请检查目录是否可写，或正常退出该目录的现有实例后重试。</source>
+            <translation>--data-dir was selected, but the instance could not start or respond. Check that the directory is writable, or close its existing instance normally and try again.</translation>
+        </message>
+        <message>
             <source>GXDE 原生 AI 工作台。用 dsh web 的启动链接连接；也可设置 GXDE_DSH_LAUNCH_URL。</source>
             <translation>GXDE native AI workspace. Connect with the launch URL from dsh web, or set GXDE_DSH_LAUNCH_URL.</translation>
         </message>
