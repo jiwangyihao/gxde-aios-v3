@@ -15,6 +15,11 @@ if [[ ${1:-} == --inside ]]; then
     if [[ $W7_GEOMETRY == 1 ]]; then
         exec /usr/bin/python3 -B "$here/geometry_bootstrap.py"
     fi
+    if [[ $W7_PORTAL_SCENE == live-displays ]]; then
+        mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix
+        exec timeout --signal=TERM --kill-after=5s 100s dbus-run-session -- \
+            /usr/bin/python3 -B "$here/live_display_x11.py"
+    fi
     if [[ $W7_PORTAL_SCENE == draft-consumer ]]; then
         exec dbus-run-session -- timeout --signal=TERM --kill-after=8s 240s /usr/bin/python3 -B "$here/../portal_draft_consumer/receipts.py"
     elif [[ $W7_PORTAL_SCENE == staging-order* ]]; then
@@ -41,12 +46,13 @@ if [[ ${1:-} == --inside ]]; then
     exec dbus-run-session -- timeout --signal=TERM --kill-after=8s 240s /usr/bin/python3 -B "$here/desktop.py"
 fi
 usage() {
-    printf 'Usage: bash %s --app APP --source HELPER --runtime RUNTIME --artifacts DIR [--gxtk7-prefix SDK] [--save-ack [--scene text|result followed by -normal|-local|-refused|-lost] [--locale zh_CN|en_US|en_GB] | --cancel-download | --remove-ack | --staging-order [--scene order|concurrent|all] | --draft-consumer | --fullscreen | --audio-details | --geometry --screen-probe PROBE [--scene edge|roomy|limited|all] [--preview]]\n' "$0" >&2
+    printf 'Usage: bash %s --app APP --source HELPER --runtime RUNTIME --artifacts DIR [--gxtk7-prefix SDK] [--save-ack [--scene text|result followed by -normal|-local|-refused|-lost] [--locale zh_CN|en_US|en_GB] | --cancel-download | --remove-ack | --staging-order [--scene order|concurrent|all] | --draft-consumer | --fullscreen | --audio-details | --live-displays X11_PREFIX --screen-probe OBSERVER | --geometry --screen-probe PROBE [--scene edge|roomy|limited|all] [--preview]]\n' "$0" >&2
     printf 'Geometry requires M9_LANE, M9_TEST_HOME under its profile, and artifacts under its evidence directory. No build or dependency download is performed.\n' >&2
     exit 2
 }
 app= source= runtime= artifacts= probe= scene=all geometry=0 preview=0 draft_consumer=0 fullscreen=0 audio=0 remove_ack=0 cancel_download=0 save_ack=0
 staging_order=0
+display_prefix=
 locale=zh_CN
 sdk=
 while [[ $# -gt 0 ]]; do
@@ -67,6 +73,7 @@ while [[ $# -gt 0 ]]; do
         --source) source=$(realpath -e "$2") ;;
         --runtime) runtime=$(realpath -e "$2") ;;
         --gxtk7-prefix) sdk=$(realpath -e "$2") ;;
+        --live-displays) display_prefix=$(realpath -e "$2") ;;
         --artifacts) artifacts=$(realpath -e "$2") ;;
         --screen-probe) probe=$(realpath -e "$2") ;;
         --scene) scene=$2 ;;
@@ -75,7 +82,8 @@ while [[ $# -gt 0 ]]; do
     esac
     shift 2
 done
-(( geometry + draft_consumer + fullscreen + audio + remove_ack + cancel_download + save_ack + staging_order <= 1 )) || usage
+modes=$(( geometry + draft_consumer + fullscreen + audio + remove_ack + cancel_download + save_ack + staging_order ))
+(( modes <= 1 )) && [[ -z $display_prefix || $modes == 0 ]] || usage
 [[ $locale == zh_CN || ( $save_ack == 1 && ( $locale == en_US || $locale == en_GB ) ) ]] || usage
 [[ -x $app && -x $source && -d $artifacts && -d $runtime/node_modules ]] || usage
 [[ -x $runtime/node_modules/node/bin/node && -f $runtime/node_modules/@deepseek-ai/dsh/lib/bin.js ]] || usage
@@ -95,6 +103,11 @@ if [[ $geometry == 1 ]]; then
     scenes=("$scene")
     if [[ $scene == all ]]; then scenes=(edge roomy limited); fi
     prefix=w7-portal-released
+elif [[ -n $display_prefix ]]; then
+    [[ -f $probe && -x $display_prefix/lib/xorg/Xorg && -x $display_prefix/bin/xrandr && -f $display_prefix/lib/xorg/modules/drivers/dummy_drv.so && $scene == all && $preview == 0 ]] || usage
+    extra=(--cap-drop ALL --ro-bind "$display_prefix" /mnt/x11 --ro-bind "$probe" /mnt/placement-observer.so)
+    scenes=(live-displays)
+    prefix=portal-live-displays
 else
     [[ -z $probe && ( $scene == all || $save_ack == 1 || $staging_order == 1 ) && $preview == 0 ]] || usage
     if [[ $draft_consumer == 1 ]]; then
