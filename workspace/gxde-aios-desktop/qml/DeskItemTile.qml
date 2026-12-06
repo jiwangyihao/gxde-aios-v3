@@ -86,13 +86,20 @@ DeskItemCard {
             }
         }
 
-        RowLayout {
+        GridLayout {
             id: rowContent
+            // Reserve a legible name before assigning it the space left by the five controls.
+            readonly property bool stacked: width < check.Layout.preferredWidth + preview.implicitWidth
+                + pin.implicitWidth + more.implicitWidth + grip.implicitWidth + 5 * columnSpacing + 8 * Metrics.bodySize
             anchors.fill: parent
-            spacing: Metrics.spaceXS
+            columns: stacked ? 5 : 6
+            columnSpacing: Metrics.spaceXS
+            rowSpacing: Metrics.spaceXS
             GX.CheckBox {
                 id: check
                 objectName: "deskSelection_" + tile.entry.id
+                Layout.row: rowContent.stacked ? 1 : 0
+                Layout.column: 0
                 Layout.preferredWidth: Metrics.compactHeight
                 Layout.preferredHeight: Metrics.compactHeight
                 padding: Metrics.spaceXS
@@ -113,6 +120,8 @@ DeskItemCard {
             GX.ToolButton {
                 id: preview
                 objectName: "deskPreview_" + tile.entry.id
+                Layout.row: rowContent.stacked ? 1 : 0
+                Layout.column: 1
                 implicitWidth: Metrics.controlHeight + Metrics.spaceXS
                 implicitHeight: implicitWidth
                 enabled: tile.canPreview
@@ -166,6 +175,9 @@ DeskItemCard {
                 }
             }
             ColumnLayout {
+                Layout.row: 0
+                Layout.column: rowContent.stacked ? 0 : 2
+                Layout.columnSpan: rowContent.stacked ? 5 : 1
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 spacing: Metrics.spaceXS / 2
@@ -206,6 +218,8 @@ DeskItemCard {
             ActionIconButton {
                 id: pin
                 objectName: "deskPin_" + tile.entry.id
+                Layout.row: rowContent.stacked ? 1 : 0
+                Layout.column: rowContent.stacked ? 2 : 3
                 implicitWidth: Metrics.compactHeight
                 implicitHeight: Metrics.compactHeight
                 glyph: "pin"
@@ -218,6 +232,8 @@ DeskItemCard {
             ActionIconButton {
                 id: more
                 objectName: "deskMore_" + tile.entry.id
+                Layout.row: rowContent.stacked ? 1 : 0
+                Layout.column: rowContent.stacked ? 3 : 4
                 implicitWidth: Metrics.compactHeight
                 implicitHeight: Metrics.compactHeight
                 glyph: "more"
@@ -227,6 +243,9 @@ DeskItemCard {
                 onClicked: tile.contextRequested(more)
             }
             Rectangle {
+                id: grip
+                Layout.row: rowContent.stacked ? 1 : 0
+                Layout.column: rowContent.stacked ? 4 : 5
                 implicitWidth: Metrics.compactHeight
                 implicitHeight: Metrics.controlHeight + Metrics.spaceXS
                 radius: Metrics.radiusM

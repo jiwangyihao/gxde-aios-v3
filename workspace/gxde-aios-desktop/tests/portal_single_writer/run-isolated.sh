@@ -22,12 +22,14 @@ if [[ ${1:-} == --inside ]]; then
     fi
     if [[ $W7_PORTAL_SCENE == draft-consumer ]]; then
         exec dbus-run-session -- timeout --signal=TERM --kill-after=8s 240s /usr/bin/python3 -B "$here/../portal_draft_consumer/receipts.py"
-    elif [[ $W7_PORTAL_SCENE == manual-frame-* ]]; then
+    elif [[ $W7_PORTAL_SCENE == manual-frame-* || $W7_PORTAL_SCENE == staging-row-* ]]; then
         screen=1520x1100
-        if [[ $W7_PORTAL_SCENE == manual-frame-narrow ]]; then screen=560x920; fi
+        driver=manual_frame_x11.py
+        if [[ $W7_PORTAL_SCENE == staging-row-* ]]; then driver=staging_row_x11.py; fi
+        if [[ $W7_PORTAL_SCENE == *-narrow ]]; then screen=560x920; fi
         exec timeout --signal=TERM --kill-after=8s 120s dbus-run-session -- \
             xvfb-run -a -s "-screen 0 ${screen}x24 -dpi 96 -nolisten tcp -noreset" \
-            /usr/bin/python3 -B "$here/manual_frame_x11.py"
+            /usr/bin/python3 -B "$here/$driver"
     elif [[ $W7_PORTAL_SCENE == result-surface-* ]]; then
         exec timeout --signal=TERM --kill-after=8s 105s dbus-run-session -- \
             xvfb-run -a -s '-screen 0 1600x1200x24 -dpi 96 -nolisten tcp -noreset' \
@@ -71,7 +73,7 @@ if [[ ${1:-} == --inside ]]; then
     exec dbus-run-session -- timeout --signal=TERM --kill-after=8s 240s /usr/bin/python3 -B "$here/desktop.py"
 fi
 usage() {
-    printf 'Usage: bash %s --app APP --source HELPER --runtime RUNTIME --artifacts DIR [--gxtk7-prefix SDK] [--manual-frame roomy|narrow | --result-surface light|dark | --global-drag | --save-ack [--scene text|result followed by -normal|-local|-refused|-lost] [--locale zh_CN|en_US|en_GB] | --cancel-download | --remove-ack | --drag-receipt TARGET | --wayland-drop SEAT RECEIVER | --staging-order [--scene order|concurrent|all] | --draft-consumer | --fullscreen | --audio-details | --live-displays X11_PREFIX --screen-probe OBSERVER [--scene all|cold-outputs] | --geometry --screen-probe PROBE [--scene edge|roomy|limited|all] [--preview]]\n' "$0" >&2
+    printf 'Usage: bash %s --app APP --source HELPER --runtime RUNTIME --artifacts DIR [--gxtk7-prefix SDK] [--staging-row roomy|narrow | --manual-frame roomy|narrow | --result-surface light|dark | --global-drag | --save-ack [--scene text|result followed by -normal|-local|-refused|-lost] [--locale zh_CN|en_US|en_GB] | --cancel-download | --remove-ack | --drag-receipt TARGET | --wayland-drop SEAT RECEIVER | --staging-order [--scene order|concurrent|all] | --draft-consumer | --fullscreen | --audio-details | --live-displays X11_PREFIX --screen-probe OBSERVER [--scene all|cold-outputs] | --geometry --screen-probe PROBE [--scene edge|roomy|limited|all] [--preview]]\n' "$0" >&2
     printf 'Geometry requires M9_LANE, M9_TEST_HOME under its profile, and artifacts under its evidence directory. No build or dependency download is performed.\n' >&2
     exit 2
 }
@@ -79,6 +81,7 @@ app= source= runtime= artifacts= probe= scene=all geometry=0 preview=0 draft_con
 staging_order=0 global_drag=0
 result_scheme=
 frame_scene=
+frame_suite=
 drag_target=
 wl_seat= wl_receiver=
 display_prefix=
@@ -91,9 +94,9 @@ while [[ $# -gt 0 ]]; do
             wl_seat=$(realpath -e "$2"); wl_receiver=$(realpath -e "$3")
             shift 3; continue ;;
         --draft-consumer) draft_consumer=1; shift; continue ;;
-        --manual-frame)
-            [[ ${2:-} == roomy || ${2:-} == narrow ]] || usage
-            frame_scene=$2; shift 2; continue ;;
+        --manual-frame|--staging-row)
+            [[ -z $frame_scene && ( ${2:-} == roomy || ${2:-} == narrow ) ]] || usage
+            frame_suite=${1#--}; frame_scene=$2; shift 2; continue ;;
         --result-surface)
             [[ ${2:-} == light || ${2:-} == dark ]] || usage
             result_scheme=$2; shift 2; continue ;;
@@ -172,8 +175,8 @@ else
         extra=(--cap-drop ALL --ro-bind "$install_root" /mnt/installation
                --setenv W3_APP "/mnt/installation/bin/$(basename "$app")")
         if [[ -n $frame_scene ]]; then
-            prefix="portal-manual-frame-$frame_scene"
-            scenes=("manual-frame-$frame_scene")
+            scenes=("$frame_suite-$frame_scene")
+            prefix="portal-${scenes[0]}"
             if [[ $frame_scene == roomy ]]; then scale=1.5; else scale=2; fi
         else
             prefix="portal-result-surface-$result_scheme"
