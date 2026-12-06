@@ -202,14 +202,30 @@ GX.Pane {
             }
             ColumnLayout {
                 anchors.centerIn: parent
-                width: parent.width - 2 * Metrics.spaceL
+                width: parent.width - 2 * Metrics.spaceXS
                 spacing: Metrics.spaceXS
-                AppGlyph {
-                    Layout.alignment: Qt.AlignHCenter
-                    implicitWidth: Metrics.controlHeight
-                    implicitHeight: implicitWidth
-                    glyph: "portal"
-                    color: grid.platform.available ? GX.GxdePalette.highlight : GX.GxdePalette.textDisabled
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Metrics.spaceS
+                    AppGlyph {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        implicitWidth: Metrics.controlHeight
+                        implicitHeight: Metrics.controlHeight
+                        glyph: "portal"
+                        color: grid.platform.available ? GX.GxdePalette.highlight : GX.GxdePalette.textDisabled
+                    }
+                    ActionIconButton {
+                        objectName: "deskGridRefresh"
+                        Layout.minimumWidth: implicitWidth
+                        implicitWidth: Metrics.compactHeight
+                        implicitHeight: Metrics.compactHeight
+                        glyph: "refresh"
+                        text: qsTr("刷新")
+                        enabled: grid.platform.available && !grid.platform.gridBusy
+                        Accessible.description: qsTr("仅刷新窗口信息，不开始窗口选择，也不最小化窗口。")
+                        onClicked: grid.platform.refreshWindows()
+                    }
                 }
                 GX.Label {
                     Layout.fillWidth: true
@@ -232,19 +248,6 @@ GX.Pane {
                     color: grid.platform.available ? GX.GxdePalette.dialogMessage : GX.GxdePalette.textDisabled
                     Accessible.ignored: true
                 }
-            }
-            ActionIconButton {
-                objectName: "deskGridRefresh"
-                anchors.top: parent.top
-                anchors.right: parent.right
-                anchors.margins: Metrics.spaceXS
-                implicitWidth: Metrics.compactHeight
-                implicitHeight: Metrics.compactHeight
-                glyph: "refresh"
-                text: qsTr("刷新")
-                enabled: grid.platform.available && !grid.platform.gridBusy
-                Accessible.description: qsTr("仅刷新窗口信息，不开始窗口选择，也不最小化窗口。")
-                onClicked: grid.platform.refreshWindows()
             }
             GX.ToolTip {
                 padding: Metrics.spaceM
