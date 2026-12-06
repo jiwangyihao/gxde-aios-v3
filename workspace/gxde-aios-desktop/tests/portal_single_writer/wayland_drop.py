@@ -26,10 +26,7 @@ w = ack.w
 APP = Path('/mnt/qt/gxde-aios-desktop')
 SEAT = Path('/mnt/wl-seat')
 RECEIVER = Path('/mnt/wl-receiver')
-NOTICES = {
-    '接收结果待确认。请先到目标应用查看，再决定是否移除暂存项。': 'delivery-unconfirmed',
-    '拖动已取消或目标未接收。可以从暂存区再拖一次。': 'qt-cancelled-or-not-received',
-}
+RETAINED_NOTICE = '暂存项已保留。请先查看目标窗口，确认内容是否已送达。'
 
 
 class Protocol:
@@ -183,7 +180,7 @@ class UI:
                 'coordinateSystem': 'bound wl_surface local logical coordinates'}
 
     def feedback_now(self):
-        prefixes = ('接收结果', '拖动已取消', '目标已确认收件', '已确认移除', '移除成功',
+        prefixes = ('暂存项已保留', '接收结果', '拖动已取消', '目标已确认收件', '已确认移除', '移除成功',
                     '已成功移除', '拖动期间暂存区', '已收到接收确认')
         return sorted({text for node in self.nodes() for text in (node.name, node.text)
                        if text.startswith(prefixes)})
@@ -191,14 +188,14 @@ class UI:
     def feedback(self):
         texts = self.proof.until('Actual source completion feedback was not visible', self.feedback_now, seconds=4)
         observed = {'pid': self.main.pid, 'visibleTexts': texts,
-                    'wording': [NOTICES.get(text, 'other-source-feedback') for text in texts],
+                    'wording': ['delivery-unconfirmed' if text == RETAINED_NOTICE else 'other-source-feedback' for text in texts],
                     'qtReturnValueObserved': False, 'destinationEofIsSourceCompletion': False,
                     'sourceSideV1CompletionReceipt': False}
         self.proof.report['sourceFeedback'] = observed
         w.save(w.OUTPUT / 'source-feedback.json', observed)
         w.event('source-feedback-observed', **observed)
-        require(len(texts) == 1 and texts[0] in NOTICES,
-                'Source did not visibly distinguish unconfirmed delivery from confirmed consumption')
+        require(texts == [RETAINED_NOTICE],
+                'Unconfirmed delivery must advise checking the destination and retaining the item')
 
 
 class Proof(ack.Proof):

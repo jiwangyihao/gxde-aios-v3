@@ -447,9 +447,9 @@ void DeskDragReceipt::returned(Qt::DropAction action, bool internal)
 #endif
     m_returned = true;
     if (action == Qt::IgnoreAction || internal || !m_observer) {
-        // Qt's internal result and cancellation always override an external hint.
+        // With no receipt observer, even Ignore can follow a completed Wayland v1 read.
         m_delivery = internal ? DeskDelivery::Internal
-                   : action == Qt::IgnoreAction ? DeskDelivery::NotDelivered : DeskDelivery::Unconfirmed;
+                   : !m_observer ? DeskDelivery::Unconfirmed : DeskDelivery::NotDelivered;
         m_resolved = true;
     }
     // Only a matching native receipt confirms. The post-exec timeout retains
