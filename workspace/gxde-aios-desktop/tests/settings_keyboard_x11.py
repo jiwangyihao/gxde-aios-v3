@@ -20,7 +20,7 @@ MAIN = 'GXDE AIOS · 桌面工作台'
 SETTINGS = '工作台设置'
 GROUPS = ('引擎连接', '远程设备', '社区扩展', '模型请求', '数据目录', '连接代理')
 HEADINGS = ('连接到 DSH', '远程访问', '扩展', '模型请求参数', '桌面数据目录', '桌面到 DSH 的连接代理')
-CONTROLS = ('DSH 启动链接', '远程设备', '刷新扩展', '输出上限', '新数据目录', '直接连接')
+CONTROLS = ('DSH 启动链接', '远程设备', '刷新扩展', '输出上限', '当前目录', '直接连接')
 SELECTED = 1 << 23
 
 
@@ -250,12 +250,15 @@ class SettingsWindow(Desktop):
                     control = self.page_controls(index, (CONTROLS[index],))
                     if index == 0: require(control.role in ('password text', 'text', 'entry'), 'Engine link is not the actual editor')
                     if index == 4:
-                        require(control.role in ('text', 'entry'), 'Data directory editor has the wrong role')
+                        require(control.role in ('text', 'entry'), 'Current directory is not an accessible text field')
                         self.nav('Tab'); self.nav('Tab')
+                        editor = self.wait('New directory editor', lambda: self.observe_focus(('新数据目录',)), 3)
+                        require(editor.role in ('text', 'entry'), 'New directory is not an editor')
+                        self.nav('Tab')
                         browse = self.wait('Browse control', lambda: self.observe_focus(('浏览目录…',)), 3)
                         require(browse.role == 'push button', 'Tab after the editor must reach Browse without invoking it')
                         self.record['controls'].append(snapshot(browse))
-                        self.nav('shift+Tab'); self.nav('shift+Tab'); self.page(index)
+                        self.nav('shift+Tab'); self.nav('shift+Tab'); self.nav('shift+Tab'); self.page(index)
                 self.nav('Down'); self.page(0); self.nav('Up'); self.page(5)
                 self.nav('ctrl+Tab'); self.page(0); self.nav('ctrl+shift+Tab'); self.page(5)
                 _, radio = self.tab_to(('直接连接',), 1)

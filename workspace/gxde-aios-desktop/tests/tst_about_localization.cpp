@@ -460,7 +460,7 @@ private slots:
         const char *names[] = {"引擎连接", "远程设备", "社区扩展", "模型请求", "数据目录", "连接代理"};
         const char *contexts[] = {"WorkbenchSettings", "RemotePanel", "KitSettings", "ModelRequestSettingsPage", "DataDirectoryPage", "ConnectionProxyPage"};
         const char *titles[] = {"连接到 DSH", "远程访问", "扩展", "模型请求参数", "桌面数据目录", "桌面到 DSH 的连接代理"};
-        const char *controls[] = {"DSH 启动链接", nullptr, "刷新扩展", "输出上限", "新数据目录", "直接连接"};
+        const char *controls[] = {"DSH 启动链接", nullptr, "刷新扩展", "输出上限", "当前目录", "直接连接"};
         const QAccessible::Role roles[] = {QAccessible::EditableText, QAccessible::Grouping, QAccessible::Button,
                                            QAccessible::RadioButton, QAccessible::EditableText, QAccessible::RadioButton};
         for (int index = 0; index < 6; ++index) {
@@ -529,10 +529,17 @@ private slots:
                 QCOMPARE(focus, section);
             }
             if (index == 4) {
+                QVERIFY(a->state().readOnly && !a->state().editable);
+                QTest::keyClick(dialog, Qt::Key_Tab);
+                auto *editor = QAccessible::queryAccessibleInterface(dialog->activeFocusItem());
+                QVERIFY(editor && editor->role() == QAccessible::EditableText && !editor->state().readOnly);
+                QCOMPARE(editor->text(QAccessible::Name), QCoreApplication::translate("DataDirectoryPage", "新数据目录"));
                 QTest::keyClick(dialog, Qt::Key_Tab);
                 auto *browse = QAccessible::queryAccessibleInterface(dialog->activeFocusItem());
                 QVERIFY(browse && browse->role() == QAccessible::Button);
                 QCOMPARE(browse->text(QAccessible::Name), QCoreApplication::translate("DataDirectoryPage", "浏览目录…"));
+                QTest::keyClick(dialog, Qt::Key_Backtab);
+                QCOMPARE(QAccessible::queryAccessibleInterface(dialog->activeFocusItem()), editor);
                 QTest::keyClick(dialog, Qt::Key_Backtab);
                 QTRY_VERIFY(focus->hasActiveFocus());
             }

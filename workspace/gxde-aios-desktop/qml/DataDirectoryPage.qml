@@ -11,8 +11,29 @@ ColumnLayout {
     spacing: Metrics.spaceM
     GX.Label { Layout.fillWidth: true; text: qsTr("桌面数据目录"); font.bold: true; font.pixelSize: Metrics.titleSize; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading }
     GX.Label {
-        Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.WrapAnywhere
-        text: qsTr("当前目录：%1").arg(page.store.dataDirectory)
+        id: currentLabel
+        text: qsTr("当前目录")
+        Accessible.ignored: true
+    }
+    GX.TextArea {
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        implicitHeight: Math.ceil(contentHeight) + topPadding + bottomPadding
+        background.visible: activeFocus
+        text: page.store.dataDirectory
+        textFormat: TextEdit.PlainText
+        wrapMode: TextEdit.WrapAnywhere
+        readOnly: true
+        activeFocusOnTab: true
+        selectByKeyboard: true
+        selectByMouse: true
+        Accessible.name: currentLabel.text
+        Accessible.readOnly: true
+        Accessible.editable: false
+        Keys.onEscapePressed: event => {
+            event.accepted = event.modifiers === Qt.NoModifier && page.ownerWindow.closeOnEscape
+            if (event.accepted) page.ownerWindow.close()
+        }
     }
     GX.Label {
         Layout.fillWidth: true; wrapMode: Text.WordWrap

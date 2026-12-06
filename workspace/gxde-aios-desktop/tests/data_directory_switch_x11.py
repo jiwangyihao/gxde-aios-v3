@@ -95,7 +95,7 @@ class Desktop(_Desktop):
             status = self.wait('visible write rejection', lambda: next((n.name or n.text for n in self.nodes()
                                if '不可写' in n.name or '不可写' in n.text), None))
         else:
-            self.find('当前目录：' + str(root))
+            self.wait('current root', lambda: self.find('当前目录').text == str(root))
             status = self.find('已启用所选目录。原目录保留，暂存内容和待办未移动。').name
         self.key('Escape')
         self.absent('切换桌面数据目录')
@@ -189,7 +189,7 @@ def exercise(args, root, evidence):
         require(runs[0]['pid'] != runs[1]['pid'] and runs[0]['loadedExeSha256'] == runs[1]['loadedExeSha256'],
                 'Not a new process running the same product')
         ui.settings()
-        ui.find('当前目录：' + str(active))
+        require(ui.find('当前目录').text == str(active), 'Current directory does not match the reopened root')
         ui.key('Escape'); ui.absent('切换桌面数据目录')
         ui.toggle_on_top(True)
         on_top(active_db, False)
