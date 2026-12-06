@@ -5,17 +5,29 @@ import { realpath } from 'node:fs/promises';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { check, ProbeFailure, safeFailure } from './managed-host-lifecycle.mjs';
-import { openDecoderOwner, readDecoderDescriptor, socketPorts } from './local-decoder-owner.mjs';
+import { isReverseOwnerClass, openDecoderOwner, readDecoderDescriptor, socketPorts } from './local-decoder-owner.mjs';
 import { ModelDiscoveryTrace } from './local-model-discovery-trace.mjs';
+
+// Only the invocation bound to this connector may carry a category; aggregate route stats never do.
+export function recordDecoderRefusal(counters, scopedCounters, code, cause) {
+  const refusal = new ProbeFailure(code);
+  counters.refused++;
+  counters.lastRefusal = code;
+  if (scopedCounters) {
+    scopedCounters.refused++;
+    scopedCounters.lastRefusal = code;
+    if (code === 'decoder-peer-not-original' && cause instanceof ProbeFailure && cause.code === code
+      && isReverseOwnerClass(cause.reverseOwnerClass)) {
+      scopedCounters.peerRefusalClasses ??= new WeakMap();
+      scopedCounters.peerRefusalClasses.set(refusal, cause.reverseOwnerClass);
+    }
+  }
+  return refusal;
+}
 
 // No preflight socket: the only successful result is delivery of this very socket to Undici.
 function ownerConnector(dial, owner, port, counters, isClosed, scopedCounters) {
-  const refuse = code => {
-    counters.refused++;
-    counters.lastRefusal = code;
-    if (scopedCounters) { scopedCounters.refused++; scopedCounters.lastRefusal = code; }
-    return new ProbeFailure(code);
-  };
+  const refuse = (code, cause) => recordDecoderRefusal(counters, scopedCounters, code, cause);
   return (options, deliver) => {
     if (isClosed() || options.protocol !== 'http:' || options.hostname !== '127.0.0.1'
       || Number(options.port) !== port || options.httpSocket || options.servername) {
@@ -49,7 +61,7 @@ function ownerConnector(dial, owner, port, counters, isClosed, scopedCounters) {
       }, cause => {
         socket.destroy();
         const code = cause instanceof ProbeFailure ? safeFailure(cause) : 'decoder-owner-check-unavailable';
-        deliver(refuse(code), null);
+        deliver(refuse(code, cause), null);
       });
     });
   };

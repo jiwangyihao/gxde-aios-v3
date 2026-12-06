@@ -207,6 +207,7 @@ function checkedTrace(call, kind) {
     : { admitted: 1, refused: 0, reason: kind === 'success' ? null : 'DISCOVERY_FAILED',
       requests: 1, sent: 1, responses: 1, httpStatus: kind === 'success' ? 200 : 401 };
   assert.deepEqual(actual, expected);
+  assert.equal(Object.hasOwn(d, 'reverseOwnerClass'), false);
   assert.equal(d.deadlineReached, false);
   assert.equal(d.stage, kind === 'success' ? 'model-matched' : kind === 'refused' ? 'no-admission-observed' : 'http-refused');
   assert.equal(d.modelCount, kind === 'success' ? 1 : null);

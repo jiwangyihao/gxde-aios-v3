@@ -1,6 +1,7 @@
 // One trace per official discovery call; observe its own Undici request objects, never response content.
 import { channel } from 'node:diagnostics_channel';
 import { check } from './managed-host-lifecycle.mjs';
+import { isReverseOwnerClass } from './local-decoder-owner.mjs';
 
 const discoveryReasons = new Set(['NO_DISCOVERY', 'INVALID_DISCOVERY', 'DISCOVERY_UNSUPPORTED', 'DISCOVERY_FAILED', 'ABORTED', 'INVALID_CREDENTIAL']);
 const refusalReasons = new Set(['decoder-origin-refused', 'decoder-connect-failed', 'decoder-route-refused',
@@ -19,6 +20,20 @@ function failureReason(error) {
   return reason;
 }
 
+function associatedPeerClass(error, observations) {
+  if (!(observations instanceof WeakMap)) return;
+  let category;
+  // Require one exact delivered refusal in the complete, supported native cause chain.
+  for (let depth = 0; error && depth < 3; depth++, error = error.cause) {
+    const observed = observations.get(error);
+    if (error.code === 'decoder-peer-not-original') {
+      if (!isReverseOwnerClass(observed) || category !== undefined) return;
+      category = observed;
+    } else if (observed !== undefined) return;
+  }
+  if (!error) return category;
+}
+
 export class ModelDiscoveryTrace {
   #ownsRequestContext;
   #requests = new WeakSet();
@@ -31,6 +46,7 @@ export class ModelDiscoveryTrace {
   #admissions = 0;
   #refused = 0;
   #reason = null;
+  #reverseOwnerClass;
   #modelCount = null;
   #matched = null;
   #deadline = false;
@@ -42,6 +58,7 @@ export class ModelDiscoveryTrace {
 
   async run(host, origin, expectedModel, counters, apiKey) {
     const signal = AbortSignal.timeout(6000);
+    let peerClass;
     const handlers = [
       ['undici:request:create', ({request}) => {
         if (!this.#ownsRequestContext() || request.method !== 'GET' || String(request.origin) !== origin || request.path !== '/v1/models') return;
@@ -70,12 +87,15 @@ export class ModelDiscoveryTrace {
       this.#deadline = signal.aborted;
       this.#invalidJson = error?.code === 'DISCOVERY_FAILED' && error.cause instanceof SyntaxError;
       this.#reason = failureReason(error);
+      if (this.#reason === 'decoder-peer-not-original') peerClass = associatedPeerClass(error, counters.peerRefusalClasses);
       throw error;
     } finally {
       this.#admissions = counters.admitted;
       this.#refused = counters.refused;
       // Only this invocation's connector counters can supplement its native failure reason.
       if (this.#refused > 0 && refusalReasons.has(counters.lastRefusal)) this.#reason = counters.lastRefusal;
+      if (this.#reason === 'decoder-peer-not-original' && this.#refused > 0
+        && isReverseOwnerClass(peerClass)) this.#reverseOwnerClass = peerClass;
       for (const [name, fn] of handlers) channel(name).unsubscribe(fn);
     }
   }
@@ -93,6 +113,7 @@ export class ModelDiscoveryTrace {
     else stage = 'no-http-response-observed';
     return { stage, admitted: this.#admissions, requests: this.#created, sent: this.#sent,
       refused: this.#refused, reason: this.#reason,
+      ...(this.#reverseOwnerClass === undefined ? undefined : { reverseOwnerClass: this.#reverseOwnerClass }),
       httpStatus: status, responses: this.#responses, completed: this.#completed, transportErrors: this.#transportErrors,
       deadlineReached: this.#deadline, modelCount: this.#modelCount, expectedModelMatched: this.#matched };
   }

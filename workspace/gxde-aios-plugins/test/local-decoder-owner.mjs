@@ -6,7 +6,7 @@ import { lstat, open, readdir, readFile, readlink, realpath } from 'node:fs/prom
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { endianness } from 'node:os';
 import { createRequire } from 'node:module';
-import { check } from './managed-host-lifecycle.mjs';
+import { check, ProbeFailure } from './managed-host-lifecycle.mjs';
 
 const loopback = '127.0.0.1';
 const isLocal = path => typeof path === 'string' && isAbsolute(path) && resolve(path) === path
@@ -54,6 +54,21 @@ export function windowsReverseOwner(table, clientPort, serverPort) {
   return owner;
 }
 
+export function isReverseOwnerClass(value) {
+  return value === 'zero' || value === 'current-host' || value === 'other-nonzero';
+}
+
+// The caller already holds this socket and a bound original process; classification never grants admission.
+export function assertOriginalWindowsPeer(owner, expectedPid, currentHostPid) {
+  if (owner === expectedPid) return;
+  const error = new ProbeFailure('decoder-peer-not-original');
+  if (Number.isInteger(owner) && owner >= 0 && owner <= 0xffffffff
+    && Number.isInteger(currentHostPid) && currentHostPid > 0 && currentHostPid <= 0xffffffff) {
+    error.reverseOwnerClass = owner === 0 ? 'zero' : owner === currentHostPid ? 'current-host' : 'other-nonzero';
+  }
+  throw error;
+}
+
 function win32Owner(koffi, expected) {
   const sysroot = process.env.SystemRoot;
   check(isLocal(sysroot), 'local-windows-system-root-required');
@@ -90,7 +105,7 @@ function win32Owner(koffi, expected) {
       check(status === 0 && size.readUInt32LE() <= n, 'decoder-socket-table-unavailable');
       const owner = windowsReverseOwner(data.subarray(0, size.readUInt32LE()), clientPort, serverPort);
       if (owner === null) return false;
-      check(owner === expected.pid, 'decoder-peer-not-original');
+      assertOriginalWindowsPeer(owner, expected.pid, process.pid);
       return true;
     } };
   } catch (error) { close(handle); throw error; }
