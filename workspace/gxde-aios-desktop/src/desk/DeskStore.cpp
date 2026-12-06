@@ -1745,7 +1745,7 @@ bool DeskStore::runAction(const QString &id, const QString &action, QWindow *win
         return true;
     }
     if (action == QStringLiteral("extract_links")) {
-        emit textResult(QStringLiteral("提取的链接与邮箱"), extractedLinks(text));
+        emit textResult(tr("提取的链接与邮箱"), extractedLinks(text));
         return true;
     }
     if (action == QStringLiteral("segment"))
