@@ -24,6 +24,36 @@ Item {
     property bool pendingApprovalFocus: false
     readonly property bool ownsDraft: !!session && !!draft && draft.replySession === session
     property var notifiedApproval: null
+    // Only message Markdown owns these reading keys, never the composer, plugin UI or an approval form.
+    readonly property var reader: {
+        const window = root.Window.window
+        const field = window ? window.activeFocusItem : null
+        if (!(field instanceof TextEdit) || !field.readOnly) return null
+        let markdown = false
+        for (let item = field.parent; item; item = item.parent) {
+            if (item instanceof ChatMarkdown) markdown = true
+            if (item instanceof ChatMessage) return markdown && item.ListView.view === transcript ? field : null
+        }
+        return null
+    }
+    onReaderChanged: {
+        if (reader && (reader.focusReason === Qt.TabFocusReason || reader.focusReason === Qt.BacktabFocusReason))
+            revealCaret()
+    }
+    Connections {
+        target: root.reader
+        function onCursorPositionChanged() { root.revealCaret() }
+    }
+    Shortcut {
+        sequences: [StandardKey.MoveToPreviousPage]
+        enabled: !!root.reader
+        onActivated: root.readAt(transcript.contentY - transcript.height)
+    }
+    Shortcut {
+        sequences: [StandardKey.MoveToNextPage]
+        enabled: !!root.reader
+        onActivated: root.readAt(transcript.contentY + transcript.height)
+    }
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space)
             event.accepted = true
@@ -102,6 +132,24 @@ Item {
         draft.readingId = item ? item.message.messageId : ""
         draft.readingIndex = item ? item.index : -1
         draft.readingOffset = item ? y - item.y : 0
+    }
+    function readAt(y) {
+        if (!ownsDraft || navigating || positioning || pendingApprovalFocus) return
+        const first = transcript.originY
+        const last = first + Math.max(0, transcript.contentHeight - transcript.height)
+        const target = Math.max(first, Math.min(y, last))
+        if (target === transcript.contentY) return
+        beginGesture()
+        transcript.contentY = target
+        endGesture()
+    }
+    function revealCaret() {
+        if (!reader) return
+        const caret = reader.cursorRectangle
+        const top = reader.mapToItem(transcript.contentItem, caret.x, caret.y).y
+        if (top < transcript.contentY) readAt(top)
+        else if (top + caret.height > transcript.contentY + transcript.height)
+            readAt(top + caret.height - transcript.height)
     }
     function beginGesture() {
         if (navigating || !ownsDraft || !transcript.count || transcript.contentHeight <= transcript.height) return
