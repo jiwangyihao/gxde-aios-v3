@@ -64,7 +64,7 @@ SurfaceCard {
             id: codeViewport
             readonly property bool horizontalOverflow: !wrapToggle.checked && contentWidth > width
             width: parent.width
-            contentWidth: codeText.width
+            contentWidth: wrapToggle.checked ? width : Math.max(width, codeText.implicitWidth + codeText.cursorRectangle.width)
             contentHeight: codeText.height
             implicitHeight: codeText.implicitHeight
                             + (horizontalOverflow ? horizontalBar.implicitHeight : 0)
@@ -77,8 +77,7 @@ SurfaceCard {
             // Only an active reader moves the viewport; reflowing an idle block stays at the origin.
             GX.TextArea {
                 id: codeText
-                width: wrapToggle.checked ? codeViewport.width
-                                          : Math.max(codeViewport.width, implicitWidth + cursorRectangle.width)
+                width: wrapToggle.checked ? codeViewport.width : Math.max(codeViewport.width, implicitWidth)
                 height: implicitHeight
                 padding: 0
                 readOnly: true
