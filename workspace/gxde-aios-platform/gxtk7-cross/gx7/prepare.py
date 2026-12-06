@@ -26,6 +26,8 @@ def main():
         if directory == 'GXTK7':
             patches.append(here / 'patches' / 'GXTK7-empty-footer.patch')
             patches.append(here / 'patches' / 'GXTK7-combobox-accessibility.patch')
+            if args.platform == 'linux':
+                patches.append(here / 'patches' / 'GXTK7-menu-opaque-x11.patch')
         if args.platform != 'linux':
             patches.append(here / 'patches' / (directory + '-desktop.patch'))
         for patch in patches:
