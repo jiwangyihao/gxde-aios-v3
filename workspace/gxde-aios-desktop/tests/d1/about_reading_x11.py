@@ -13,13 +13,33 @@ from about_window_x11 import AboutWindow, digest, home_environment, process_rece
 from attachments.desktop import _private_environment, _run
 from attachments.verify import boot_display, require
 from plugin_action.window import FOCUSED, window_area
+from portal_popup_x11 import Native
 
 TITLE = 'About GXDE AIOS'
 NOTICE = 'This release of GXDE AIOS does not declare an application license.'
 SOURCE = 'Source for this application: https://github.com/jiwangyihao/gxde-aios-v3'
 LEGACY = 'Legacy reference: gxde-ai-see by GXDE OS Team, licensed under GPL-3.0-or-later.'
 LINK = 'Legacy reference source: github.com/GXDE-OS/gxde-ai-see'
+CONFIRM = 'Open in the system browser?'
 SCREENS = {'narrow': (520, 480), 'wide': (1280, 900)}
+
+
+def mapped_clients(native, start):
+    # Openbox may report the map through the WM frame, the client, or both.
+    native.pump()
+    live, opened = set(), []
+    for event in native.events[start:]:
+        if event['kind'] not in ('map', 'unmap', 'destroy'):
+            continue
+        window = event['identity']
+        client = window.get('ownerWindow') or window['xid']
+        if event['kind'] == 'map':
+            if client not in live:
+                opened.append(client)
+                live.add(client)
+        else:
+            live.discard(client)
+    return opened
 
 
 def exercise(args, evidence):
@@ -109,8 +129,68 @@ def exercise(args, evidence):
         evidence['copied'] = copied
         ui.key('Tab'); focused(LINK); visible(LINK)
         ui.screenshot('read-to-link')
-        ui.key('space'); ui.find('Open in the system browser?')
+        native = Native(work)
+        stack.callback(native.close)
+        # Closing and reopening About can replace its native surface.
+        about = native.active()
+        require(native.property(about, '_NET_WM_PID') == [ui.main.pid]
+                and native.property(about, 'WM_TRANSIENT_FOR') == [int(ui.evidence['windows'][0]['xid'])],
+                'Expected the current owned About window')
+        bounds = window_area(about)
+        if args.layout == 'narrow':
+            # Wheel on the gap above the focused link (not on the link or the bar).
+            link_before = at(LINK).rect
+            _, y, _, height = at(LEGACY).rect
+            gap = max(top, y + height), min(bottom, link_before[1])
+            require(gap[1] - gap[0] >= 2, 'No visible blank space above the focused link')
+            frame, = [n for n in ui.accessibility.nodes(ui.main.pid, role='frame') if n.name == TITLE and n.visible]
+            x, y, width, height = frame.rect
+            px = round(bounds[0] + ((left + right) / 2 - x) * (bounds[2] - bounds[0]) / width)
+            py = round(bounds[1] + (sum(gap) / 2 - y) * (bounds[3] - bounds[1]) / height)
+            _run('xdotool', 'mousemove', px, py, 'click', '--repeat', 8, '4')
+
+            def offscreen_link():
+                node = at(LINK)
+                return node if node and node.rect[1] >= bottom else None
+
+            away = ui.wait('wheel moved focused link entirely below viewport', offscreen_link)
+            require(not away.states & FOCUSED, 'Wheel left the offscreen link focused')
+            ui.wait('scrollbar focus after wheel', lambda: any(n.name == TITLE and n.states & FOCUSED
+                    for n in ui.accessibility.nodes(ui.main.pid, role='scroll bar')))
+            native.pump()
+            start = len(native.events)
+            ui.key('space')
+            for tabs in range(1, 13):
+                ui.key('Tab')
+                if at(LINK).states & FOCUSED:
+                    break
+            else:
+                raise AssertionError('Tab did not return to the link after scrolling away')
+            target = visible(LINK)
+            opened = mapped_clients(native, start)
+            require(not opened and native.active() == about, 'Blind Space mapped a window or deactivated About')
+            evidence['wheel'] = {'pointPx': [px, py], 'blankGapLogical': gap, 'before': link_before,
+                                 'offscreen': away.rect, 'returnTabs': tabs, 'returned': target.rect,
+                                 'offscreenFocused': bool(away.states & FOCUSED), 'blindConfirmations': len(opened)}
+
+        native.pump()
+        start = len(native.events)
+        ui.key('space'); ui.find(CONFIRM)
+
+        def owned_confirmation():
+            native.pump()
+            xid = native.active()
+            if (xid and xid != about and native.property(xid, '_NET_WM_PID') == [ui.main.pid]
+                    and native.property(xid, 'WM_TRANSIENT_FOR') == [about] and native.geometry(xid)):
+                return xid
+
+        confirmation = ui.wait('mapped confirmation owned by the current About window', owned_confirmation)
+        opened = mapped_clients(native, start)
+        require(opened == [confirmation], 'Space did not map exactly one owned confirmation')
         ui.key('Escape'); focused(LINK); visible(LINK)
+        native.pump()
+        require(native.active() == about and not native.geometry(confirmation), 'Cancel did not return to About')
+        evidence.update(explicitConfirmations=len(opened), aboutXid=about, confirmationXid=confirmation)
         ui.key('Tab'); focused('Close'); ui.key('Return'); focused('Desktop menu')
         ui.key('alt+F4'); evidence['desktopExit'] = ui.main.wait(timeout=10)
         require(evidence['desktopExit'] == 0, 'Desktop did not exit normally')

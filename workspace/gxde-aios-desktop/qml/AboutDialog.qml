@@ -54,11 +54,16 @@ WorkbenchDialog {
     }
     function pageTo(position) {
         bar.position = Math.max(0, Math.min(1 - bar.size, position))
-        const control = focusedContent
-        if (!control) return
-        const view = scroll.contentItem
-        const top = control.mapToItem(view, 0, 0).y
-        if (top >= view.height || top + control.height <= 0) bar.forceActiveFocus(Qt.TabFocusReason)
+    }
+    Connections {
+        target: scroll.contentItem
+        function onContentYChanged() {
+            if (!dialog.active || !upstreamSource.activeFocus) return
+            const view = scroll.contentItem
+            const top = upstreamSource.mapToItem(view.contentItem, 0, 0).y - view.contentY
+            if (top >= view.height || top + upstreamSource.height <= 0)
+                bar.forceActiveFocus(Qt.TabFocusReason)
+        }
     }
     readonly property bool canPage: active && bar.size < 1
     Shortcut { sequence: "PgUp"; enabled: dialog.canPage; onActivated: dialog.pageTo(bar.position - bar.size) }
