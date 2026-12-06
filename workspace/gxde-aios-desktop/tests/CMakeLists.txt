@@ -332,19 +332,30 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GXDE_DSH_RUNTIME_DIR)
         "Installed desktop executable for the isolated global-drag daemon test")
     set(global_drag_artifacts "${CMAKE_BINARY_DIR}/artifacts/portal-global-drag")
     file(MAKE_DIRECTORY "${global_drag_artifacts}")
-    set(global_drag_sdk_args)
+    set(installed_portal_sdk_args)
     # Match the runner's installed layouts; official multiarch SDKs need not
     # contain the flat cross-SDK inventory manifest.
     if(GXDE_GXTK7_QML_ROOT MATCHES "^(.+)/lib/([^/]+/)?qt6/qml/?$")
-        list(APPEND global_drag_sdk_args --gxtk7-prefix "${CMAKE_MATCH_1}")
+        list(APPEND installed_portal_sdk_args --gxtk7-prefix "${CMAKE_MATCH_1}")
     elseif(GXDE_GXTK7_QML_ROOT MATCHES "^(.+)/qml/?$")
-        list(APPEND global_drag_sdk_args --gxtk7-prefix "${CMAKE_MATCH_1}")
+        list(APPEND installed_portal_sdk_args --gxtk7-prefix "${CMAKE_MATCH_1}")
     endif()
     add_test(NAME portal_global_drag_x11 COMMAND bash
         "${CMAKE_CURRENT_SOURCE_DIR}/portal_single_writer/run-isolated.sh" --global-drag
         --app "${GXDE_TEST_GLOBAL_DRAG_APP}" --source $<TARGET_FILE:portal_drag_source>
-        --runtime "${GXDE_DSH_RUNTIME_DIR}" --artifacts "${global_drag_artifacts}" ${global_drag_sdk_args})
+        --runtime "${GXDE_DSH_RUNTIME_DIR}" --artifacts "${global_drag_artifacts}" ${installed_portal_sdk_args})
     set_tests_properties(portal_global_drag_x11 PROPERTIES LABELS "integration;private-x11;installation" TIMEOUT 145)
+
+    set(surface_artifacts "${CMAKE_BINARY_DIR}/artifacts/portal-result-surface")
+    file(MAKE_DIRECTORY "${surface_artifacts}")
+    foreach(scheme IN ITEMS light dark)
+        add_test(NAME portal_result_surface_${scheme}_x11 COMMAND bash
+            "${CMAKE_CURRENT_SOURCE_DIR}/portal_single_writer/run-isolated.sh" --result-surface "${scheme}"
+            --app "${CMAKE_INSTALL_FULL_BINDIR}/gxde-aios-desktop" --source $<TARGET_FILE:portal_drag_source>
+            --runtime "${GXDE_DSH_RUNTIME_DIR}" --artifacts "${surface_artifacts}" ${installed_portal_sdk_args})
+        set_tests_properties(portal_result_surface_${scheme}_x11 PROPERTIES
+            LABELS "integration;private-x11;installation" TIMEOUT 120)
+    endforeach()
 endif()
 
 # Opt in with a built stock distribution that provides the Workspace native action.

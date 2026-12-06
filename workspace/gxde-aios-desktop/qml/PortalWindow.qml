@@ -303,6 +303,7 @@ GX.ApplicationWindow {
                 speechDialog.openFor(id, text, truncated)
         }
         function onTextResult(title, text) {
+            if (!resultDialog.visible) resultDialog.returnFocusItem = portal.activeFocusItem
             portal.detachSave(resultDialog)
             resultDialog.title = title
             resultText.text = text
@@ -1092,6 +1093,7 @@ GX.ApplicationWindow {
 
     GX.Dialog {
         id: resultDialog
+        property Item returnFocusItem: null
         height: Math.min(380, portal.height - Metrics.spaceXL)
         property string requestToken: ""
         property string submittedText: ""
@@ -1103,6 +1105,7 @@ GX.ApplicationWindow {
         modal: true
         focus: true
         movable: false
+        blurBehind: false
         margins: Metrics.spaceXL
         contentItem: ColumnLayout {
             ScrollView {
@@ -1188,6 +1191,12 @@ GX.ApplicationWindow {
                 onClicked: resultDialog.close()
             }
         }
-        onClosed: portal.detachSave(resultDialog)
+        onClosed: {
+            portal.detachSave(resultDialog)
+            const target = returnFocusItem
+            returnFocusItem = null
+            if (portal.visible && target && target.visible && target.enabled)
+                target.forceActiveFocus(Qt.PopupFocusReason)
+        }
     }
 }
