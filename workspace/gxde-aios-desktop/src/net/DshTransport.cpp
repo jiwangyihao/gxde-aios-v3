@@ -141,6 +141,14 @@ void DshTransport::setProxyPolicy(ProxyPolicy policy, const QUrl &authority, con
     m_boundAuthority = bound;
     m_proxy = next;
     reset(tr("桌面连接代理已更改，请重新登录 DSH。"));
+    emit proxyPolicyChanged();
+}
+
+void DshTransport::followProxyPolicy(const DshTransport &source) {
+    // The desktop proxy is authority-bound; every login, cookie and manager stays local to its transport.
+    const auto sync = [this, &source] { setProxyPolicy(source.m_policy, source.m_boundAuthority, source.m_proxy); };
+    connect(&source, &DshTransport::proxyPolicyChanged, this, sync);
+    sync();
 }
 
 QNetworkProxy DshTransport::proxyFor(const QUrl &url) const {

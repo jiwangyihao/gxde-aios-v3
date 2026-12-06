@@ -9,6 +9,7 @@ Native.GXMainWindow {
     objectName: "workspaceWindow"
     required property var appTransport
     required property var appEngine
+    required property var appChatHosts
     required property var appOwnedEngine
     required property var appModelRequestSettings
     required property var appConnectionProxy
@@ -128,7 +129,7 @@ Native.GXMainWindow {
     }
     function restoreFocus(opener) {
         if (opener && opener.visible && opener.enabled) opener.forceActiveFocus(Qt.BacktabFocusReason)
-        else chat.focusDesktopMenu()
+        else if (hostViews.itemAt(appChatHosts.currentIndex)) hostViews.itemAt(appChatHosts.currentIndex).focusDesktopMenu()
     }
     function openSettings(section, opener) {
         settings.openSection(section, opener || root.activeFocusItem)
@@ -247,18 +248,81 @@ Native.GXMainWindow {
             onTriggered: desktopMenu.activateRoute("about")
         }
     }
+    component HostPage: ChatWorkspace {
+        id: hostPage
+        required property int hostIndex
+        required property var notices
+        objectName: hostIndex === 0 ? "chatWorkspace" : "chatWorkspace-" + hostIndex
+        enabled: hostIndex === root.appChatHosts.currentIndex
+        materialActive: root.appPlatform.chatBackdropActive
+        reduceMotion: appearance.reduceMotion
+        onSettingsRequested: root.openSettings(0)
+        onDesktopMenuRequested: anchor => desktopMenu.openFrom(anchor)
+        onPortalRequested: root.activate("portal")
+        onTodoRequested: root.activate("todo")
+        KitPanel {
+            host: hostPage.extensions; selectedSessionId: hostPage.engine.selectedSessionId
+            transientParent: settings.visible ? settings : root
+        }
+        Connections {
+            target: hostPage.notices
+            function onNavigationRequested(sessionId, eventId, epoch) {
+                if (settings.visible) settings.close()
+                root.appChatHosts.select(hostPage.hostIndex)
+                if (hostPage.openNotifiedApproval(sessionId, eventId, epoch)) root.activate("chat")
+            }
+        }
+        Connections {
+            target: hostPage.extensions
+            function onOpenExternalRequested(url) { root.confirmUrl(url) }
+            function onCopyRequested(text) { root.appPlatform.copyText(text) }
+            function onNoticeRequested(text) { root.notify(text) }
+            function onPageRequested(page) {
+                if (page === "sessions") { settings.close(); root.appChatHosts.select(hostPage.hostIndex); root.activate("chat") }
+                else root.openSettings(page === "plugins" ? 2 : 0)
+            }
+            function onInsertRequested(sessionId, text) {
+                if (!hostPage.enabled || (sessionId && sessionId !== hostPage.engine.selectedSessionId)) {
+                    root.notify(qsTr("会话已切换，未将扩展文本写入其他会话")); return
+                }
+                root.activate("chat"); hostPage.compose(text, [])
+            }
+        }
+    }
     RowLayout {
         anchors.fill: parent; spacing: 0
-        ChatWorkspace {
-            id: chat; objectName: "chatWorkspace"
-            engine: root.appEngine; extensions: root.appExtensions
-            materialActive: root.appPlatform.chatBackdropActive
-            reduceMotion: appearance.reduceMotion
+        ColumnLayout {
+            spacing: 0
             Layout.fillWidth: true; Layout.fillHeight: true
-            onSettingsRequested: root.openSettings(0)
-            onDesktopMenuRequested: anchor => desktopMenu.openFrom(anchor)
-            onPortalRequested: root.activate("portal")
-            onTodoRequested: root.activate("todo")
+            Native.ComboBox {
+                objectName: "chatHostSelector"
+                visible: count > 1
+                model: root.appChatHosts.labels
+                currentIndex: root.appChatHosts.currentIndex
+                Accessible.name: qsTr("聊天宿主")
+                onActivated: index => root.appChatHosts.select(index)
+            }
+            StackLayout {
+                id: hostViews
+                Layout.fillWidth: true; Layout.fillHeight: true
+                currentIndex: root.appChatHosts.currentIndex
+                HostPage {
+                    id: desktopChat
+                    hostIndex: 0; engine: root.appEngine
+                    extensions: root.appExtensions; notices: root.appApprovalNotices
+                }
+                Repeater {
+                    model: root.appChatHosts
+                    delegate: HostPage {
+                        required property int index
+                        required property var chatEngine
+                        required property var hostExtensions
+                        required property var hostNotices
+                        hostIndex: index + 1; engine: chatEngine
+                        extensions: hostExtensions; notices: hostNotices
+                    }
+                }
+            }
         }
         Native.Pane {
             // Reserve space beside the conversation, never over its text or composer.
@@ -310,13 +374,13 @@ Native.GXMainWindow {
         onClosed: { root.restoreFocus(routeOpener); routeOpener = null }
     }
     PreferenceMigrationDialog { migration: root.appPreferenceMigration; transientParent: settings }
-    KitPanel { host: root.appExtensions; selectedSessionId: root.appEngine.selectedSessionId; transientParent: settings.visible ? settings : root }
     DraftDestinationDialog {
         id: destinationChooser; objectName: "draftDestinationDialog"; engine: root.appEngine
         transientParent: root
         availableArea: root.workArea
         onTransferRequested: (session, text, items) => {
-            if (!chat.composeFor(session, text, items))
+            root.appChatHosts.select(0)
+            if (!desktopChat.composeFor(session, text, items))
                 root.notify(qsTr("目标会话已变更，草稿未添加。请从暂存区重新选择会话。"))
         }
     }
@@ -342,9 +406,10 @@ Native.GXMainWindow {
             // Capture the Portal's screen before hiding it. QScreen and Window both use global logical coordinates.
             if (portal.screen && root.screen !== portal.screen) root.screen = portal.screen
             portal.hidePanel()
+            root.appChatHosts.select(0)
             root.activate("chat")
             if (root.appEngine.connected || root.appEngine.selectedSession) destinationChooser.choose(text, attachments)
-            else chat.compose(text, attachments) // No host/session is selected: stays in local scratch.
+            else desktopChat.compose(text, attachments) // Scratch belongs to the desktop host.
         }
         onOpenExternalRequested: url => { root.activate("chat"); root.confirmUrl(url) }
         onTodoRequested: root.activate("todo")
@@ -354,7 +419,7 @@ Native.GXMainWindow {
         TodoWindow {
             palette: root.palette
             store: root.appDesk; service: root.appSharedTodos; transientParent: null
-            onConnectionRequested: { root.activate("chat"); root.openSettings(0) }
+            onConnectionRequested: { root.appChatHosts.select(0); root.activate("chat"); root.openSettings(0) }
             windowLifetime: root.appWindowLifetime
         }
     }
@@ -404,27 +469,5 @@ Native.GXMainWindow {
             else { root.activate("chat"); root.notify(prefs.error) }
         }
     }
-    Connections {
-        target: root.appApprovalNotices
-        function onNavigationRequested(sessionId, eventId, epoch) {
-            if (settings.visible) settings.close()
-            if (chat.openNotifiedApproval(sessionId, eventId, epoch))
-                root.activate("chat")
-        }
-    }
     Connections { target: root.appPlatform; function onPortalDismissed() { portal.hidePanel() } }
-    Connections {
-        target: root.appExtensions
-        function onOpenExternalRequested(url) { root.confirmUrl(url) }
-        function onCopyRequested(text) { root.appPlatform.copyText(text) }
-        function onNoticeRequested(text) { root.notify(text) }
-        function onPageRequested(page) {
-            if (page === "sessions") { settings.close(); root.activate("chat") }
-            else root.openSettings(page === "plugins" ? 2 : 0)
-        }
-        function onInsertRequested(sessionId, text) {
-            if (sessionId && sessionId !== root.appEngine.selectedSessionId) { root.notify(qsTr("会话已切换，未将扩展文本写入其他会话")); return }
-            root.activate("chat"); chat.compose(text, [])
-        }
-    }
 }

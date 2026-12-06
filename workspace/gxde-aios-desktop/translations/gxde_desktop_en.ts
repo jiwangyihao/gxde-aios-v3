@@ -2,6 +2,17 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="en" sourcelanguage="zh_CN">
     <context>
+        <name>ChatHosts</name>
+        <message>
+            <source>桌面宿主</source>
+            <translation>Desktop host</translation>
+        </message>
+        <message>
+            <source>聊天宿主 %1</source>
+            <translation>Chat host %1</translation>
+        </message>
+    </context>
+    <context>
         <name>AboutDialog</name>
         <message>
             <source>关于 GXDE AIOS</source>
@@ -58,6 +69,10 @@
     </context>
     <context>
         <name>Main</name>
+        <message>
+            <source>聊天宿主</source>
+            <translation>Chat host</translation>
+        </message>
         <message>
             <source>本机安全中心</source>
             <translation>Local safety center</translation>
@@ -3225,6 +3240,18 @@ Fingerprint: %3</translation>
     </context>
     <context>
         <name>WorkbenchSettings</name>
+        <message>
+            <source>聊天宿主</source>
+            <translation>Chat host</translation>
+        </message>
+        <message>
+            <source>添加聊天宿主</source>
+            <translation>Add chat host</translation>
+        </message>
+        <message>
+            <source>保留现有聊天连接；传送门和待办仍使用桌面宿主。</source>
+            <translation>Keep existing chat connections. Portal and To-do will still use the desktop host.</translation>
+        </message>
         <message>
             <source>打开本机安全中心</source>
             <translation>Open local safety center</translation>

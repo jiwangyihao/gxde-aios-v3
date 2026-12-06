@@ -47,12 +47,14 @@ public:
     QNetworkRequest socketRequest(const QString &path) const;
     void setProxyPolicy(ProxyPolicy policy, const QUrl &authority = {},
                         const QNetworkProxy &proxy = QNetworkProxy(QNetworkProxy::NoProxy));
+    void followProxyPolicy(const DshTransport &source);
     void openSocket(QWebSocket &socket, const QString &path);
     static bool isLoopback(const QUrl &url);
     static QUrl authorityOf(const QUrl &url);
 signals:
     // Every explicit connection choice revokes process control, even an invalid login attempt.
     void connectionRequested();
+    void proxyPolicyChanged();
     void hostReset();
     void authenticatedChanged();
     void authReady();

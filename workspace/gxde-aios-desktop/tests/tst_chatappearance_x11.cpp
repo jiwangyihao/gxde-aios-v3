@@ -549,6 +549,7 @@ private slots:
         // AppEnvironment::load starts the remote controller; keep that unrelated service
         // stopped, while loading the identical production scene and initial properties.
         env.qml.setInitialProperties({{"appTransport", QVariant::fromValue(&env.transport)},
+            {"appChatHosts", QVariant::fromValue(&env.chatHosts)},
             {"appEngine", QVariant::fromValue(&env.chat)}, {"appRemote", QVariant::fromValue(&env.remote)},
             {"appOwnedEngine", QVariant::fromValue(&env.ownedEngine)}, {"appApprovalNotices", QVariant::fromValue(&env.approvalNotices)},
             {"appModelRequestSettings", QVariant::fromValue(&env.modelRequestSettings)},

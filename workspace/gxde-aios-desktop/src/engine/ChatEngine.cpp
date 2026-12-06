@@ -194,6 +194,20 @@ void ChatEngine::selectSession(const QString &id)
     setSelectedSession(id, true);
 }
 
+void ChatEngine::setChatViewActive(bool active)
+{
+    if (m_chatViewActive == active) return;
+    m_chatViewActive = active;
+    if (auto *session = selectedSession()) {
+        if (!active) {
+            session->abandonPreparation();
+            ++session->m_approvalIntent;
+        }
+        session->updateWaitClaims(active);
+        emit session->changed();
+    }
+}
+
 void ChatEngine::setSelectedSession(const QString &id, bool explicitSelection)
 {
     if (!id.isEmpty() && !m_sessions.contains(id)) {

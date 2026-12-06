@@ -14,6 +14,7 @@ AppEnvironment::AppEnvironment(ShellHost &host) : m_host(host) {
 AppEnvironment::~AppEnvironment() { platform.releasePortal(); }
 bool AppEnvironment::load() {
     qml.setInitialProperties({{"appTransport", QVariant::fromValue(&transport)}, {"appEngine", QVariant::fromValue(&chat)},
+        {"appChatHosts", QVariant::fromValue(&chatHosts)},
         {"appOwnedEngine", QVariant::fromValue(&ownedEngine)},
         {"appModelRequestSettings", QVariant::fromValue(&modelRequestSettings)},
         {"appConnectionProxy", QVariant::fromValue(&connectionProxy)},
@@ -36,12 +37,7 @@ bool AppEnvironment::load() {
         bindWindowsPortalSurface(*portal);
 #endif
     platform.bindChatMainWindow(*window);
-    QObject::connect(&chat, &ChatEngine::approvalPending, window,
-        [this, window](const QString &session, const QString &event, quint64 epoch) {
-            const bool viewingSession = window->isActive() && window->isVisible()
-                && window->visibility() != QWindow::Minimized && chat.selectedSessionId() == session;
-            if (!viewingSession) approvalNotices.publish(session, event, epoch);
-        });
+    chatHosts.bindWindow(*window);
     remote.start();
     return true;
 }
@@ -60,7 +56,7 @@ bool AppEnvironment::hideOnClose() const {
 }
 bool AppEnvironment::keepCompactOnClose() const {
     // A connection alone is not a job or an owned process. Check all sessions at the close edge.
-    return hideOnClose() || (!m_quitting && chat.hasActiveTurn());
+    return hideOnClose() || (!m_quitting && chatHosts.hasActiveTurn());
 }
 void AppEnvironment::updateWindowClosePolicy() {
     // A tray-backed WM close is rejected and hides the surface; it is never a last-window close.
