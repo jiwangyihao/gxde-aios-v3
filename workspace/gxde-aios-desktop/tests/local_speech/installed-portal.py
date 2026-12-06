@@ -623,6 +623,43 @@ def pcm_sample(path, destination):
             "sample": fingerprint(destination)}
 
 
+def title_journey(config, recorder, host, report):
+    from title_surface import check_paint
+
+    # This isolated profile uses the same persisted appearance preference as the settings UI.
+    theme = config["title_scheme"]
+    settings = Path(os.environ["XDG_CONFIG_HOME"]) / "GXDE"
+    settings.mkdir(exist_ok=True)
+    with (settings / "gxde-aios-desktop.conf").open("x", encoding="utf-8") as file:
+        file.write(f"[ChatAppearance]\nscheme={theme}\n")
+    email = "speech-title@example.invalid"
+    text = ENGLISH + "\n" + email
+    with ExitStack() as stack:
+        app = Application(config, recorder, host, 1)
+        stack.callback(app.close)
+        ui = UI(app, recorder, config)
+        stack.callback(ui.close)
+        stack.push(ui.failure_snapshot)
+        english = ui.stage(host, text, "title-english-saved")
+        ui.stage(host, HAN, "title-other-saved")  # Same two-row layout as the installed report.
+        ui.preview(english, text, "title-preview")
+        app.quiet("title-preview-idle", size=0, exec_count=0)
+        ui.click("start")
+        until("real reading state", lambda: ui.find("stop").enabled and app.speech_processes()
+              and app.pcm.is_file() and nonzero_pcm_tail(app.pcm))
+        ui.capture("title-reading")
+        ui.key("Escape")
+        until("Escape restores the read-aloud action", lambda: not ui.matching("preview")
+              and ui.find("read").states & (1 << 12))
+        until("speech stopped with the preview", lambda: not app.speech_processes())
+        ui.capture("title-dismissed")
+        report["titlePixels"] = check_paint(recorder.root, theme)
+        ui.click("Extract links and email addresses")
+        until("underlying extraction action returns the staged email", lambda: any(
+              n.text == email and "Text" in n.interfaces for n in ui.nodes()))
+        report.update(scheme=theme, focusReturned=True, extractedEmail=True, installedPid=app.pid)
+
+
 def journey(config, recorder, host, seat, report):
     control = None
     with ExitStack() as stack:
@@ -763,7 +800,11 @@ def session(config_path):
             [config["programs"]["xprop"], "-root", "_NET_SUPPORTING_WM_CHECK"]))
         host = NativePortal(config, recorder, seat)
         require(host.snapshot("initial")["items"] == [], "Native acceptance store was not fresh")
-        journey(config, recorder, host, seat, report)
+        if config["title_scheme"]:
+            report["cases"] = ["installed-title-" + config["title_scheme"]]
+            title_journey(config, recorder, host, report)
+        else:
+            journey(config, recorder, host, seat, report)
         host.close()
         host = None
         report["status"] = "passed"
@@ -858,6 +899,7 @@ def outer(argv):
     parser.add_argument("--runtime", required=True, help="Real prepared DSH/Portal payload with pinned Node")
     parser.add_argument("--clipboard", required=True, help="Built repository portal_drag_source clipboard carrier")
     parser.add_argument("--evidence-dir", required=True, help="Private evidence parent (0700); creates one new run child")
+    parser.add_argument("--title-scheme", choices=("light", "dark"), help="Only verify the installed read-aloud title and focus")
     parser.add_argument("--qml-import", action="append", default=[], help="Trusted installed QML import root; repeatable")
     parser.add_argument("--library-path", action="append", default=[], help="Trusted SDK library root; repeatable")
     parser.add_argument("--dependency-root", action="append", default=[], help="Additional explicit read-only dependency tree")
@@ -932,6 +974,7 @@ def outer(argv):
     config = {"root": str(root), "seat": "/run/f044-seat", "prefix": str(prefix), "runtime": str(runtime),
               "desktop": str(desktop), "binary": str(binary), "node": str(node), "fixture": str(fixture_target),
               "clipboard": str(clipboard),
+              "title_scheme": args.title_scheme,
               "programs": programs, "script": str(Path(__file__).resolve()), "config": str(config_path),
               "qml_import": list(map(str, imports)), "library_path": list(map(str, libraries)),
               "outer_namespaces": {name: os.readlink(f"/proc/self/ns/{name}") for name in NAMESPACES}}
