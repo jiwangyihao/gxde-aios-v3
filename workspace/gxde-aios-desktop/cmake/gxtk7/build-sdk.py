@@ -251,7 +251,7 @@ def main():
     for name, checkout in checkouts.items():
         manifest["sources"][name] = extract_source(checkout, run / "sources" / name, pins[name])
     patches = Path(__file__).resolve().parents[3] / "gxde-aios-platform" / "gxtk7-cross" / "gx7" / "patches"
-    for filename in ("GXTK7-empty-footer.patch", "GXTK7-combobox-accessibility.patch"):
+    for filename in ("GXTK7-empty-footer.patch", "GXTK7-combobox-accessibility.patch", "GXTK7-menu-opaque-x11.patch"):
         patch = patches / filename
         subprocess.run(["git", "apply", "--no-index", str(patch)], cwd=run / "sources" / "GXTK7", check=True)
         manifest["source_changes"].append({"source": "GXTK7", "patch": filename, "sha256": sha256(patch)})

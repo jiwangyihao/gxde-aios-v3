@@ -1,0 +1,77 @@
+diff --git a/src/style/qml/gxde/Menu.qml b/src/style/qml/gxde/Menu.qml
+--- a/src/style/qml/gxde/Menu.qml
++++ b/src/style/qml/gxde/Menu.qml
+@@ -27,7 +27,13 @@
+   readonly property bool wayland: Qt.platform.pluginName.startsWith("wayland")
+   // The same on X11 as on Wayland.
+   readonly property int radius: 8
+-  readonly property int shadowMargin: 18
++  // A non-composited X11 popup cannot blend its shadow or transparent corners.
++  function needsOpaqueFrame() {
++    return popupType === T.Popup.Window && Qt.platform.pluginName === "xcb"
++           && !WindowEffects.hasCompositing()
++  }
++  property bool opaqueX11Window: needsOpaqueFrame()
++  readonly property int shadowMargin: opaqueX11Window ? 0 : 18
+   // Qt does not grow popup windows by negative insets on Wayland, which
+   // would clip the shadow.  There the shadow room is padding inside the
+   // window instead, and the window moves back by it.
+@@ -60,7 +66,7 @@
+     if (!opened || !window || (parent && window === parent.Window.window))
+       return
+ 
+-    blurBehind = WindowEffects.isBlurSupported()
++    blurBehind = !opaqueX11Window && WindowEffects.isBlurSupported()
+     if (blurBehind)
+       WindowEffects.setBlurBehind(window, panel.mapToItem(null, 0, 0, panel.width, panel.height),
+                                   radius)
+@@ -83,6 +89,7 @@
+       window.width = Math.ceil(implicitWidth + insetsWidth)
+   }
+ 
++  onAboutToShow: opaqueX11Window = needsOpaqueFrame()
+   onOpened: {
+     Qt.callLater(fitWindow)
+     Qt.callLater(updateBlur)
+@@ -136,7 +143,7 @@
+ 
+       anchors.fill: parent
+       visible: false
+-      layer.enabled: true
++      layer.enabled: !control.opaqueX11Window
+ 
+       RectangularShadow {
+         x: panel.x
+@@ -155,7 +162,7 @@
+ 
+       anchors.fill: parent
+       visible: false
+-      layer.enabled: true
++      layer.enabled: !control.opaqueX11Window
+ 
+       Rectangle {
+         x: panel.x
+@@ -168,6 +175,7 @@
+ 
+     // Shadow outside panel
+     MultiEffect {
++      visible: !control.opaqueX11Window
+       anchors.fill: parent
+       source: shadow
+       maskEnabled: true
+@@ -180,11 +188,12 @@
+ 
+       anchors.fill: parent
+       anchors.margins: control.shadowMargin
+-      radius: control.radius
+-      color: control.blurBehind ? Qt.alpha(GxdePalette.menuBackground, 0.45)
++      radius: control.opaqueX11Window ? 0 : control.radius
++      color: !control.opaqueX11Window && control.blurBehind ? Qt.alpha(GxdePalette.menuBackground, 0.45)
+                                 : GxdePalette.menuBackground
+       border.width: 1
+-      border.color: Qt.rgba(0, 0, 0, 20 / 255)
++      readonly property color outlineTint: Qt.rgba(0, 0, 0, 20 / 255)
++      border.color: control.opaqueX11Window ? Qt.tint(panel.color, outlineTint) : outlineTint
+     }
+   }
+ 
