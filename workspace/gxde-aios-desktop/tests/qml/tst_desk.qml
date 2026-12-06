@@ -19,6 +19,7 @@ Item {
         property int activationCount: 0
         property string activeWindow: ""
         property bool gridRequiresDrag: false
+        property bool nativeGridActive: false
         property bool gridActive: false
         property bool gridBusy: false
         property string gridStatus: ""
@@ -123,6 +124,7 @@ Item {
             testPlatform.activationCount = 0
             testPlatform.activeWindow = ""
             testPlatform.gridRequiresDrag = false
+            testPlatform.nativeGridActive = false
             testPlatform.gridActive = false
             testPlatform.gridBusy = false
             testPlatform.gridStatus = ""
@@ -494,6 +496,37 @@ Item {
             compare(testPlatform.beginCount, 1)
             compare(activated.count, 0)
             compare(failed.count, 1)
+        }
+
+        function test_nativeGrantDoesNotOfferLocalTargets() {
+            const grid = makeGrid(50)
+            const list = findChild(grid, "deskWindowList")
+            testPlatform.windows = [{sessionKey: "stale", id: "other-output", title: "Other display"}]
+            testPlatform.nativeGridActive = true
+            const guide = findChild(grid, "deskNativeGridGuide")
+            tryVerify(() => guide.visible && grid.expanded)
+            verify(guide.text.indexOf("缩略图") >= 0)
+            compare(list.count, 0)
+            verify(!findChild(grid, "deskGridEntry").visible)
+            startDragAt(guide)
+            wait(2 * grid.hoverDelay)
+            compare(testPlatform.beginCount, 0)
+            compare(testPlatform.activationCount, 0)
+            compare(failed.count, 0)
+            let cancels = 0
+            grid.nativeCancelRequested.connect(() => { ++cancels })
+            releaseOver(guide)
+            compare(cancels, 0)
+            compare(testPlatform.cancelCount, 0)
+            const cancel = findChild(grid, "deskGridCancel")
+            verify(cancel.visible && cancel.enabled)
+            cancel.forceActiveFocus()
+            keyClick(Qt.Key_Space)
+            compare(cancels, 1)
+            compare(testPlatform.cancelCount, 0)
+            testPlatform.nativeGridActive = false
+            tryVerify(() => !guide.visible && !cancel.visible)
+            verify(findChild(grid, "deskGridEntry").visible)
         }
 
         function test_emptySnapshotStillOffersCancel() {

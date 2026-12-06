@@ -1,5 +1,6 @@
 // Real v1 consumer for the isolated service-present cross-output case.
 #include <gxde_platform/portal.h>
+#include <gxde_portal/native_window_grid.h>
 #include <QBackingStore>
 #include <QDBusConnectionInterface>
 #include <QDBusReply>
@@ -62,7 +63,12 @@ int main(int argc,char **argv) {
     alternate.setFlags(Qt::Window | Qt::FramelessWindowHint);
     Panel companion(QColor(68,104,53)); companion.setTitle(QStringLiteral("F132 source choice 2"));
     companion.setFlags(Qt::Window | Qt::FramelessWindowHint);
+    bool nativeGrid=false;QJsonArray nativeGridTransitions;
     auto watcher=createDragWatcher();auto overlay=createOverlayWindow(panel);
+    const auto nativeGridObserver=observeNativeWindowGrid(*overlay,&app,[&](bool active){
+        nativeGrid=active;nativeGridTransitions.append(active);
+    });
+    if(!nativeGridObserver)return 68;
     int starts=0, ends=0, drops=0, closes=0, beginCount=0, hideCount=0;
     bool called=false, accepted=false, sourceChoices=false;Status last;QString dropped;QStringList types;QRect beginRect;
     QObject::connect(watcher.get(),&IDragWatcher::dragStarted,&app,[&](const QStringList &m){++starts;types=m;});
@@ -78,6 +84,7 @@ int main(int argc,char **argv) {
             {"alternateOutput",alternate.screen() ? alternate.screen()->name() : QString()},
             {"companionOutput",companion.screen() ? companion.screen()->name() : QString()},
             {"closes",closes},{"beginCount",beginCount},{"hideCount",hideCount},
+            {"nativeGrid",nativeGrid},{"nativeGridTransitions",nativeGridTransitions},
             {"beginRect",QJsonArray{beginRect.x(),beginRect.y(),beginRect.width(),beginRect.height()}},
             {"contractVersion",contractVersion},{"qtRuntime",qVersion()},{"qtBuild",QT_VERSION_STR},
             {"types",QJsonArray::fromStringList(types)},{"called",called},{"granted",called && bool(last)},

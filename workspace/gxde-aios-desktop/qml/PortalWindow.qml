@@ -332,7 +332,7 @@ GX.ApplicationWindow {
                 if (node instanceof TextInput || node instanceof TextEdit) return
             }
             if (event.key === Qt.Key_Escape) {
-                if (portal.platform.gridActive) windowGrid.cancelNavigation()
+                if (windowGrid.nativeGuide || portal.platform.gridActive) windowGrid.cancelChoice()
                 else portal.dismissByUser()
             } else if (event.matches(StandardKey.New)) {
                 textDialog.open()
@@ -417,18 +417,19 @@ GX.ApplicationWindow {
                     rowSpacing: Metrics.spaceS
                     WindowJumpGrid {
                         id: windowGrid
-                        Layout.columnSpan: showingTargets ? 2 : 1
-                        Layout.preferredWidth: showingTargets ? body.width : Math.min(132, body.width * 0.27)
-                        Layout.fillWidth: showingTargets
-                        Layout.fillHeight: !showingTargets
+                        Layout.columnSpan: expanded ? 2 : 1
+                        Layout.preferredWidth: expanded ? body.width : Math.min(132, body.width * 0.27)
+                        Layout.fillWidth: expanded
+                        Layout.fillHeight: !expanded
                         platform: portal.platform
                         portalWindow: portal
                         onActivated: portal.hidePanel()
+                        onNativeCancelRequested: portal.hidePanel()
                         onActivationFailed: portal.showMessage(portal.platform.gridStatus || portal.platform.status || qsTr("目标窗口未能激活，请重试或取消窗口选择。"))
                     }
                     GX.Frame {
                         id: stagingFrame
-                        Layout.columnSpan: windowGrid.showingTargets ? 2 : 1
+                        Layout.columnSpan: windowGrid.expanded ? 2 : 1
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         readonly property real rowExtent: (stagingList.currentItem?.implicitHeight ?? (Metrics.rowHeight + 2 * Metrics.spaceM)) + stagingList.spacing

@@ -19,15 +19,19 @@ GX.Pane {
     property real lastDragX: 0
     property real lastDragY: 0
     readonly property var snapshot: platform.windows
-    readonly property bool showingTargets: platform.available
+    readonly property bool nativeGuide: platform.nativeGridActive
+    readonly property bool showingTargets: !nativeGuide && platform.available
         && (platform.gridRequiresDrag ? platform.gridActive : snapshot.length > 0)
+    readonly property bool expanded: nativeGuide || showingTargets
     property real maximumPickerHeight: 180
     onSnapshotChanged: trackHover(null)
+    onNativeGuideChanged: trackHover(null)
+    signal nativeCancelRequested()
     signal activated(string windowId)
     signal activationFailed()
 
     padding: 0
-    implicitWidth: showingTargets ? 360 : 124
+    implicitWidth: expanded ? 360 : 124
     implicitHeight: navigationLayout.implicitHeight
     background: null
 
@@ -57,6 +61,13 @@ GX.Pane {
         if (platform.gridActive || platform.gridBusy)
             return platform.cancelWindowGrid()
         return true
+    }
+
+    // Only an explicit user action closes a native grant. Crossing out of this
+    // panel towards a compositor thumbnail must leave the original drag intact.
+    function cancelChoice() {
+        if (nativeGuide) nativeCancelRequested()
+        else cancelNavigation()
     }
 
     function endDrag() {
@@ -122,8 +133,8 @@ GX.Pane {
             endDrag()
     }
     Keys.onEscapePressed: event => {
-        if (platform.gridActive)
-            cancelNavigation()
+        if (nativeGuide || platform.gridActive)
+            cancelChoice()
         else
             event.accepted = false
     }
@@ -156,6 +167,7 @@ GX.Pane {
         Rectangle {
             id: entry
             objectName: "deskGridEntry"
+            visible: !grid.nativeGuide
             Layout.fillWidth: true
             Layout.preferredHeight: 112
             Layout.minimumHeight: 112
@@ -244,9 +256,18 @@ GX.Pane {
                 delay: 500
             }
         }
+        GX.Label {
+            objectName: "deskNativeGridGuide"
+            visible: grid.nativeGuide
+            Layout.fillWidth: true
+            text: qsTr("系统网格只列出打开时所在屏幕上的窗口。请在目标窗口的缩略图上松手；如果没有目标缩略图，请取消窗口选择。")
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            Accessible.name: text
+        }
         RowLayout {
             Layout.fillWidth: true
-            visible: grid.platform.gridActive
+            visible: grid.nativeGuide || grid.platform.gridActive
             Item { Layout.fillWidth: true }
             GX.Button {
                 objectName: "deskGridCancel"
@@ -261,10 +282,11 @@ GX.Pane {
                 focusPolicy: Qt.StrongFocus
                 hoverEnabled: true
                 text: qsTr("取消窗口选择")
-                enabled: grid.platform.gridActive
+                enabled: grid.nativeGuide || grid.platform.gridActive
                 Accessible.name: text
-                Accessible.description: qsTr("恢复本次选择改变的窗口与焦点；原始拖拽内容不受影响。")
-                onClicked: grid.cancelNavigation()
+                Accessible.description: grid.nativeGuide ? qsTr("关闭本次系统网格，不向目标窗口投递内容。")
+                    : qsTr("恢复本次选择改变的窗口与焦点；原始拖拽内容不受影响。")
+                onClicked: grid.cancelChoice()
             }
         }
         GridView {
@@ -278,8 +300,7 @@ GX.Pane {
             readonly property int columns: Math.max(1, Math.floor(width / 164))
             cellWidth: width / columns
             cellHeight: 90
-            model: grid.platform.available && (!grid.platform.gridRequiresDrag || grid.platform.gridActive)
-                ? grid.platform.windows : []
+            model: grid.showingTargets ? grid.snapshot : []
             ScrollBar.vertical: GX.ScrollBar {}
             delegate: DeskWindowTarget {
                 id: tile
@@ -327,6 +348,7 @@ GX.Pane {
     // DropArea does not intercept ordinary pointer clicks on the controls below it.
     DropArea {
         id: navigationDrag
+        enabled: !grid.nativeGuide
         anchors.fill: parent
         onEntered: drag => grid.routeDrag(drag)
         onPositionChanged: drag => {

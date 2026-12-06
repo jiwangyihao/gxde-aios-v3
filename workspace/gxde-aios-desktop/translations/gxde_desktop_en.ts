@@ -2482,6 +2482,14 @@ Select the destination conversation before restoring the text and images. You st
     <context>
         <name>WindowJumpGrid</name>
         <message>
+            <source>系统网格只列出打开时所在屏幕上的窗口。请在目标窗口的缩略图上松手；如果没有目标缩略图，请取消窗口选择。</source>
+            <translation>The system grid lists windows on the display where it opened. Release over the destination window’s thumbnail. If it isn’t listed, cancel window selection.</translation>
+        </message>
+        <message>
+            <source>关闭本次系统网格，不向目标窗口投递内容。</source>
+            <translation>Close the system grid without dropping anything on a window.</translation>
+        </message>
+        <message>
             <source>传送门</source>
             <translation>Portal</translation>
         </message>

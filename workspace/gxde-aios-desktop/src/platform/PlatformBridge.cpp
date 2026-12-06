@@ -14,6 +14,7 @@
 #endif
 #ifdef Q_OS_LINUX
 #include <gxde_portal/drag_popup.h>
+#include <gxde_portal/native_window_grid.h>
 #endif
 #ifdef GXDE_DESKTOP_WINDOW_GRID
 #include <gxde_portal/window_grid_session.h>
@@ -298,6 +299,7 @@ PlatformBridge::~PlatformBridge() {
 #ifdef GXDE_DESKTOP_WINDOW_GRID
     if (m_navigation->session) m_navigation->session->cancel();
 #endif
+    disconnect(m_nativeGridObservation);
     m_drag->stop();
     m_overlay.reset();
 }
@@ -442,7 +444,8 @@ void PlatformBridge::detachGridWindow() {
 
 bool PlatformBridge::beginWindowGrid(QWindow *portal) {
 #ifdef GXDE_DESKTOP_WINDOW_GRID
-    if (!portal || !portal->isVisible() || portal->visibility() == QWindow::Minimized || m_gridBusy) return false;
+    if (m_nativeGridActive || !portal || !portal->isVisible() || portal->visibility() == QWindow::Minimized || m_gridBusy)
+        return false;
     if (m_gridActive) return m_gridWindow == portal && !m_gridKey.isEmpty();
     m_navigation->session.emplace(*m_navigation->tasks);
     m_gridWindow = portal;
@@ -458,7 +461,7 @@ bool PlatformBridge::beginWindowGrid(QWindow *portal) {
 }
 
 bool PlatformBridge::selectGridWindow(const QString &sessionKey, const QString &id) {
-    if (m_gridBusy) return false;
+    if (m_nativeGridActive || m_gridBusy) return false;
     bool valid = !id.isEmpty();
     if (gridRequiresDrag()) {
         // select() independently checks membership and the native window's lifetime.
@@ -549,12 +552,22 @@ bool PlatformBridge::dragPopupStillActive() const {
     return true;
 #endif
 }
+void PlatformBridge::setNativeGridActive(bool active) {
+    if (m_nativeGridActive == active) return;
+    m_nativeGridActive = active;
+    emit nativeGridActiveChanged();
+}
 bool PlatformBridge::showPortal(QWindow *window) {
     if (!window) return false;
     if (m_window != window) {
         releasePortal();
         m_window = window;
         m_overlay = createOverlayWindow(*window);
+#ifdef Q_OS_LINUX
+        m_nativeGridObservation = observeNativeWindowGrid(*m_overlay, this, [this](bool active) {
+            setNativeGridActive(active);
+        });
+#endif
     }
     const QPoint point = QCursor::pos();
     auto *screen = QGuiApplication::screenAt(point);
@@ -574,7 +587,11 @@ void PlatformBridge::hidePortal() {
 void PlatformBridge::releasePortal() {
     const QPointer<PlatformBridge> alive(this);
     cancelWindowGrid();
-    if (alive) { m_overlay.reset(); m_window = nullptr; }
+    if (!alive) return;
+    disconnect(m_nativeGridObservation);
+    m_window = nullptr;
+    m_overlay.reset();
+    if (alive) setNativeGridActive(false);
 }
 bool PlatformBridge::openExternal(const QUrl &url) { return desktopServices().openExternal(url); }
 void PlatformBridge::copyText(const QString &text) { desktopServices().copyText(text); }
