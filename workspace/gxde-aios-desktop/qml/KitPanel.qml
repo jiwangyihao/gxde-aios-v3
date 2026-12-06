@@ -40,21 +40,34 @@ WorkbenchDialog {
     }
     // Close is outside the viewport. These keys also work when it has focus.
     readonly property bool canPage: active && panelBar.size < 1
-    Shortcut { sequence: "PgDown"; enabled: root.canPage; onActivated: panelBar.position = Math.min(1 - panelBar.size, panelBar.position + panelBar.size) }
-    Shortcut { sequence: "PgUp"; enabled: root.canPage; onActivated: panelBar.position = Math.max(0, panelBar.position - panelBar.size) }
-    Shortcut { sequence: "Home"; enabled: root.canPage; onActivated: panelBar.position = 0 }
-    Shortcut { sequence: "End"; enabled: root.canPage; onActivated: panelBar.position = 1 - panelBar.size }
+    Shortcut { sequence: "PgDown"; enabled: root.canPage; onActivated: root.pageTo(panelBar.position + panelBar.size) }
+    Shortcut { sequence: "PgUp"; enabled: root.canPage; onActivated: root.pageTo(panelBar.position - panelBar.size) }
+    Shortcut { sequence: "Home"; enabled: root.canPage; onActivated: root.pageTo(0) }
+    Shortcut { sequence: "End"; enabled: root.canPage; onActivated: root.pageTo(1 - panelBar.size) }
 
-    function revealFocusedControl() {
+    function focusedContentControl() {
         const control = activeFocusItem
         for (let item = control; item; item = item.parent) {
-            if (item !== panelContent) continue
-            const view = panelScroll.contentItem
-            const y = control.mapToItem(view, 0, 0).y
-            if (y < 0 || control.height > view.height) view.contentY += y
-            else if (y + control.height > view.height) view.contentY += y + control.height - view.height
-            return
+            if (item === panelContent) return control
         }
+        return null
+    }
+    function pageTo(position) {
+        panelBar.position = Math.max(0, Math.min(1 - panelBar.size, position))
+        const control = focusedContentControl()
+        if (!control) return
+        const view = panelScroll.contentItem
+        const y = control.mapToItem(view, 0, 0).y
+        // Reading a different page must not leave Enter or Space armed on a hidden action.
+        if (y >= view.height || y + control.height <= 0) panelBar.forceActiveFocus(Qt.TabFocusReason)
+    }
+    function revealFocusedControl() {
+        const control = focusedContentControl()
+        if (!control) return
+        const view = panelScroll.contentItem
+        const y = control.mapToItem(view, 0, 0).y
+        if (y < 0 || control.height > view.height) view.contentY += y
+        else if (y + control.height > view.height) view.contentY += y + control.height - view.height
     }
     onActiveFocusItemChanged: Qt.callLater(revealFocusedControl)
 
@@ -69,6 +82,7 @@ WorkbenchDialog {
         ScrollBar.vertical: GX.ScrollBar {
             id: panelBar
             parent: panelScroll
+            Accessible.name: panelScroll.Accessible.name
             x: panelScroll.mirrored ? 0 : panelScroll.width - width
             y: panelScroll.topPadding
             height: panelScroll.availableHeight
