@@ -25,6 +25,7 @@ sys.dont_write_bytecode = True
 from attachments.desktop import _CHECKED, _Desktop, _run
 from balance_observation import (PrivacyGuard, collect_sample, make_decision, validate_decision, write_decision,
                                  capture_window_baseline, find_opened_window, _SHOWING, _VISIBLE)
+from balance_refresh import RefreshWitness, RefreshRefused, locate_refresh, activate_refresh
 
 ROOT = Path('/mnt/run/balance')
 NAMESPACES = ('net', 'mnt', 'pid')
@@ -289,6 +290,66 @@ def click_balance_panel(ui):
     return ui.wait('owned balance window', lambda: find_opened_window(ui.accessibility, ui.main.pid, before))
 
 
+def refresh_balance(ui, native_window):
+    # No application-root traversal and no coordinate fallback during refresh.
+    with RefreshWitness(ui.accessibility, ui.main.pid, native_window) as witness:
+        target = ui.wait('bound panel refresh', lambda: locate_refresh(witness))
+        activate_refresh(witness, target)
+        witness.require_clean(1)
+        return witness.outside_text_gets, witness.body_attempts, witness.outside_names, witness.actions
+
+
+def refresh_refusals(ui, fixture, null):
+    # Real Qt windows with synthetic outside text; only fixed pipe acknowledgements leave them.
+    for case in ('hidden', 'ambiguous', 'reparented'):
+        command_read, command_write = os.pipe()
+        reply_read, reply_write = os.pipe()
+        with ExitStack() as stack:
+            stack.callback(os.close, command_write)
+            stack.callback(os.close, reply_read)
+            try:
+                child = sp.Popen([str(fixture), case], cwd=ROOT,
+                                 env=dict(ui.env, GXDE_BALANCE_REFRESH_DECOY=secrets.token_hex(24)),
+                                 stdin=command_read, stdout=reply_write, stderr=null)
+            finally:
+                os.close(command_read)
+                os.close(reply_write)
+            stack.callback(stop, child)
+            def exchange(command):
+                need(child.poll() is None)
+                line = (command + '\n').encode('ascii')
+                need(os.write(command_write, line) == len(line))
+                return bounded_line(reply_read, 5, 32)
+            def baseline():
+                need(child.poll() is None)
+                return capture_window_baseline(ui.accessibility, child.pid)
+            before = ui.wait('synthetic refresh owner', baseline)
+            need((Path('/proc') / str(child.pid) / 'exe').resolve(strict=True) == fixture)
+            need(exchange('open') == b'ok')
+            window = ui.wait('synthetic refresh panel', lambda: find_opened_window(ui.accessibility, child.pid, before))
+            with RefreshWitness(ui.accessibility, child.pid, window) as witness:
+                if case == 'ambiguous':
+                    try:
+                        locate_refresh(witness)
+                    except RefreshRefused as error:
+                        need(error.reason == 'ambiguous')
+                    else:
+                        raise SafeAbort()
+                else:
+                    target = ui.wait('synthetic refresh target', lambda: locate_refresh(witness))
+                    need(exchange('hide' if case == 'hidden' else 'reparent') == b'ok')
+                    try:
+                        activate_refresh(witness, target)
+                    except RefreshRefused as error:
+                        need(error.reason in ('window', 'stale', 'unavailable'))
+                    else:
+                        raise SafeAbort()
+                witness.require_clean(0)
+            need(exchange('count') == b'0')
+            need(exchange('quit') == b'ok')
+            need(child.wait(timeout=5) == 0)
+
+
 def panel_matches(nodes, bounds, phase, sources):
     def text(node):
         return node.text or node.name or ''
@@ -382,6 +443,7 @@ def observe(args):
         phase = 'enable-real-balance-extension'
         enable_balance(ui)
         prior = native_window = None
+        refresh_proofs = []
         for current in PHASES:
             phase = 'diagnose-render-nonzero' if args.mode == 'legacy' else 'render-' + current
             emitted = False
@@ -392,7 +454,7 @@ def observe(args):
                     write_decision(sys.stdout, make_decision(phase))
                     emitted = True
                     return 1
-                ui.click('Refresh extension')
+                refresh_proofs.append(refresh_balance(ui, native_window))
             else:
                 native_window = click_balance_panel(ui)
             host_ready()
@@ -406,6 +468,8 @@ def observe(args):
                 return 1
             prior = current
         phase, emitted = 'cleanup', False
+        need(refresh_proofs == [(0, 0, 0, 1)] * (len(PHASES) - 1))
+        refresh_refusals(ui, args.refresh_fixture, null)
         need(control('done') is True)
         return 0
     except BaseException:
@@ -427,8 +491,8 @@ def observe(args):
 
 def argv_for(args):
     result = [sys.executable, '-B', str(Path(__file__).resolve()), '--mode', args.mode]
-    for name in ('app', 'node', 'host', 'artifacts'):
-        result += ['--' + name, str(getattr(args, name))]
+    for name in ('app', 'node', 'host', 'artifacts', 'refresh_fixture'):
+        result += ['--' + name.replace('_', '-'), str(getattr(args, name))]
     for name in ('qt_prefix', 'sdk', 'qml_root'):
         value = getattr(args, name)
         if value:
@@ -463,7 +527,7 @@ def worker(args):
             stack.callback(os.close, output)
             env = dict(os.environ, GXDE_BALANCE_SAFE_FD=str(output))
             child = sp.Popen([str(args.node), '--disable-warning=ExperimentalWarning', str(args.host),
-                              str(args.app), str(Path(__file__).resolve()), args.mode],
+                              str(args.app), str(Path(__file__).resolve()), args.mode, str(args.refresh_fixture)],
                              cwd=ROOT, env=env, stdin=sp.DEVNULL, stdout=sp.DEVNULL, stderr=sp.DEVNULL,
                              pass_fds=(output,))
             stack.callback(stop, child)
@@ -518,7 +582,8 @@ def receive_safe(child, timeout=170):
 def self_tests():
     import unittest
     from contextlib import redirect_stdout, redirect_stderr
-    suite = unittest.defaultTestLoader.discover(str(Path(__file__).resolve().parent), pattern='test_balance_observation.py')
+    suite = unittest.TestSuite(unittest.defaultTestLoader.discover(str(Path(__file__).resolve().parent), pattern=pattern)
+                               for pattern in ('test_balance_observation.py', 'test_balance_refresh.py'))
     with open(os.devnull, 'w') as sink, redirect_stdout(sink), redirect_stderr(sink):
         result = unittest.TextTestRunner(stream=sink, verbosity=0).run(suite)
     return 0 if result.wasSuccessful() else 1
@@ -526,7 +591,7 @@ def self_tests():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ('app', 'node', 'host', 'artifacts'):
+    for name in ('app', 'node', 'host', 'artifacts', 'refresh-fixture'):
         parser.add_argument('--' + name, type=Path)
     parser.add_argument('--mode', choices=('legacy', 'dialog'), default='dialog')
     parser.add_argument('--self-test', action='store_true')
@@ -543,6 +608,9 @@ def main():
         return self_tests()
     need(args.app is not None)
     args.app = args.app.resolve(strict=True)
+    need(args.refresh_fixture is not None)
+    args.refresh_fixture = args.refresh_fixture.resolve(strict=True)
+    need(args.refresh_fixture.is_file() and os.access(args.refresh_fixture, os.X_OK))
     if args.observe:
         return observe(args)
     for name in ('node', 'host', 'artifacts'):
@@ -600,7 +668,7 @@ def main():
             selected = [str(path) for path in paths if path.is_dir()]
             selected += env.get(key, '').split(os.pathsep) if env.get(key) else []
             env[key] = os.pathsep.join(dict.fromkeys(selected))
-    mounts = [source, args.app.parent, args.node.parent, *args.runtime]
+    mounts = [source, args.app.parent, args.node.parent, args.refresh_fixture.parent, *args.runtime]
     if args.qt_prefix:
         mounts.append(args.qt_prefix)
     if args.sdk:

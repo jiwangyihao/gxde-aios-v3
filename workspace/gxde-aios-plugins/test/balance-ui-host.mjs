@@ -1,6 +1,6 @@
 // Stock DSH/Qt witness; only the owned billing receivers supply synthetic data.
 // Parent first closes output/artifact paths and creates fresh tmpfs/net/mnt/pid/X11.
-// node test/balance-ui-host.mjs <app-executable> <observer-python-script> <legacy|dialog>
+// node test/balance-ui-host.mjs <app-executable> <observer-python-script> <legacy|dialog> <refresh-fixture>
 // GXDE_BALANCE_SAFE_FD is the sole observational output: validated safeDecision lines.
 // Observer stdin/stderr are DEVNULL; fd 3 writes commands, fd 4 reads {ok: bool|null}.
 // Private GXDE_BALANCE_BOOTSTRAP is input only, never a readiness reply or a file.
@@ -124,10 +124,10 @@ function closeBoundary() {
   for (const outputFd of [1, 2]) {
     requireState(fstatSync(outputFd).isCharacterDevice() && realpathSync('/proc/self/fd/' + outputFd) === '/dev/null');
   }
-  requireState(process.argv.length === 5 && process.versions.node.split('.')[0] === '24');
+  requireState(process.argv.length === 6 && process.versions.node.split('.')[0] === '24');
   mode = process.argv[4];
   requireState(mode === 'legacy' || mode === 'dialog');
-  for (const path of process.argv.slice(2, 4)) requireState(isAbsolute(path) && lstatSync(path).isFile());
+  for (const path of [process.argv[2], process.argv[3], process.argv[5]]) requireState(isAbsolute(path) && lstatSync(path).isFile());
   process.umask(0o077);
   for (const key of ['HOME', 'DSH_HOME', 'DSH_AGENTS_HOME', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME',
     'XDG_CACHE_HOME', 'XDG_STATE_HOME', 'XDG_RUNTIME_DIR', 'TMPDIR']) privatePath(process.env[key]);
@@ -541,7 +541,8 @@ function launchObserver(launchUrl) {
   const environment = { ...process.env, GXDE_BALANCE_BOOTSTRAP: JSON.stringify({
     launchUrl, sessionId, sessionTitle, denylist: [...denylist], sources,
   }), GXDE_BALANCE_COMMAND_FD: '3', GXDE_BALANCE_REPLY_FD: '4' };
-  observer = spawn('/usr/bin/python3', ['-B', process.argv[3], '--observe', '--app', process.argv[2], '--mode', mode], {
+  observer = spawn('/usr/bin/python3', ['-B', process.argv[3], '--observe', '--app', process.argv[2], '--mode', mode,
+    '--refresh-fixture', process.argv[5]], {
     env: environment, stdio: ['ignore', 'pipe', 'ignore', 'pipe', 'pipe'], detached: true,
   });
   observerClosed = new Promise(resolve => {
