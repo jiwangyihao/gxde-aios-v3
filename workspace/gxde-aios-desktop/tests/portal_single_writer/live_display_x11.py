@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+"""Exercise a mapped, authenticated manual Portal across real RandR and WM events."""
+from contextlib import ExitStack
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import socket
+import subprocess as sp
+import sys
+import sysconfig
+import time
+from types import SimpleNamespace
+
+TESTS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(TESTS))
+sys.path.insert(0, str(TESTS / 'd1'))
+from portal_single_writer import desktop as host_api
+from attachments.desktop import _Accessibility, _CHECKED
+from attachments.verify import require, line
+from geometry_output_server import Outputs, run, until
+from geometry_outputs_x11 import inside, integers
+
+A, B = 'DUMMY0', 'DUMMY1'
+FOCUSED, FOCUSABLE = 1 << 12, 1 << 11
+PREFIX = Path('/mnt/x11')
+XR = PREFIX / 'bin/xrandr'
+
+
+class Host(host_api.Host):
+    def record(self, phase, value):
+        # Only expose the revision and the action. The reader sees full originals in memory.
+        host_api.event('host-observation', phase=phase, revision=value['snapshot']['revision'])
+
+
+def change_margin(bottom):
+    directory = Path(os.environ['XDG_CONFIG_HOME']) / 'openbox'
+    directory.mkdir(exist_ok=True)
+    (directory / 'rc.xml').write_text('<openbox_config xmlns="http://openbox.org/3.4/rc">'
+        '<margins><left>0</left><right>0</right><top>0</top>'
+        f'<bottom>{bottom}</bottom></margins></openbox_config>')
+
+
+def active_outputs():
+    rows = re.findall(r'^(\S+) connected (?:primary )?(\d+)x(\d+)\+(\d+)\+(\d+)', run(XR, '--query'), re.M)
+    return {name: [int(x), int(y), int(width), int(height)] for name, width, height, x, y in rows}
+
+
+class LiveWindow:
+    def __init__(self, stack, children, host):
+        self.host = host
+        self.at = _Accessibility()
+        stack.callback(self.at.close)
+        self.sock, peer = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+        stack.callback(self.sock.close)
+        self.sock.settimeout(3)
+        with peer:
+            env = dict(os.environ, LANG='zh_CN.UTF-8', LC_ALL='zh_CN.UTF-8', GXDE_DSH_LAUNCH_URL=host.launch_url,
+                       LD_PRELOAD='/mnt/placement-observer.so', GXDE_TEST_PLACEMENT_FD=str(peer.fileno()))
+            self.app = children.start([os.environ['W3_APP'], '--portal'], env=env, pass_fds=(peer.fileno(),))
+        def mapped():
+            require(self.app.poll() is None, 'Installed Portal exited before mapping')
+            ids = sp.run(['xdotool', 'search', '--all', '--onlyvisible', '--pid', str(self.app.pid), '--name', '^传送门'],
+                         capture_output=True, text=True, timeout=3).stdout.split()
+            require(len(ids) <= 1, 'Ambiguous Portal window')
+            return ids[0] if ids else None
+        self.xid = until(mapped, 'No shipping manual Portal', 12)
+        require((Path('/proc') / str(self.app.pid) / 'exe').resolve() == Path(os.environ['W3_APP']).resolve(), 'Wrong ELF')
+
+    def qt(self):
+        self.sock.sendall(b's'); view = json.loads(self.sock.recv(32768))
+        require(view['pid'] == self.app.pid and view['qpa'] == 'xcb', 'Wrong Qt observer')
+        return view
+
+    def read_native(self):
+        text = run('xwininfo', '-id', self.xid)
+        require('Map State: IsViewable' in text and 'Override Redirect State: no' in text, 'Manual window not mapped/managed')
+        require(integers('xprop', '-id', self.xid, '_NET_WM_PID') == [self.app.pid], 'Portal native identity changed')
+        x, y, w, h = [int(re.search(r'^\s*' + key + r':\s*(-?\d+)', text, re.M)[1]) for key in
+                      ('Absolute upper-left X', 'Absolute upper-left Y', 'Width', 'Height')]
+        l, r, t, b = integers('xprop', '-id', self.xid, '_NET_FRAME_EXTENTS')
+        desktop, = integers('xprop', '-root', '_NET_CURRENT_DESKTOP')
+        space = integers('xprop', '-root', '_NET_WORKAREA')[desktop*4:desktop*4+4]
+        return {'client': [x, y, w, h], 'frame': [x-l, y-t, w+l+r, h+t+b], 'work': space,
+                'active': int(run('xdotool', 'getactivewindow')) == int(self.xid)}
+
+    def control(self, name, *, edit=False):
+        matches = [n for n in self.at.nodes(self.app.pid) if n.name == name and n.visible and n.enabled and
+                   ('Text' in n.interfaces if edit else 'Action' in n.interfaces and 'Text' not in n.interfaces
+                    and n.states & FOCUSABLE)]
+        require(len(matches) <= 1, 'Ambiguous enabled control')
+        return matches[0] if matches else None
+
+    def click(self, name, *, edit=False):
+        try:
+            n = until(lambda: self.control(name, edit=edit), 'Missing actionable control: ' + name)
+        except AssertionError:
+            host_api.save(host_api.OUTPUT / 'control-lookup.json', {
+                'expected': name, 'window': self.qt(), 'native': self.read_native(),
+                'candidates': [{'rect': node.rect, 'states': node.states, 'interfaces': sorted(node.interfaces)}
+                               for node in self.at.nodes(self.app.pid) if node.name == name],
+            })
+            raise
+        x,y,w,h = n.rect
+        run('xdotool', 'mousemove', x+w//2, y+h//2, 'click', 1)
+
+    def stage(self):
+        def admitted():
+            view = self.host.observe('initial-qt-read')
+            return any(r['source']=='qt' and r['method']=='GET' and r['path']==host_api.ROUTE and r.get('status')==200
+                       for r in view['requests']) and view['snapshot']['revision']==0 and view['snapshot']['items']==[]
+        until(admitted, 'No admitted Qt read of empty service', 15)
+        self.text = 'display-' + secrets.token_hex(5)
+        self.click('添加文本'); self.click('待暂存文本', edit=True)
+        run('xdotool', 'type', '--clearmodifiers', self.text)
+        until(lambda: (n:=self.control('待暂存文本', edit=True)) and n.text==self.text, 'Private input did not reach draft')
+        self.click('保存')
+        self.saved = until(lambda: (s if (s:=self.host.observe('save-ack')['snapshot'])['revision']==1 else None),
+                           'No confirmed service save')
+        entry, = self.saved['items']; require(entry['kind']=='text' and entry['text']==self.text, 'Wrong saved content')
+        self.labels = {'row':'选择 '+entry['name'], 'preview':'预览 '+entry['name'], 'menu':'内容操作 '+entry['name'],
+                       'add':'添加文本','close':'隐藏传送门','remove':'移除','organize':'暂存区批量操作'}
+        until(lambda: (n:=self.control(self.labels['row'])) and n.states & _CHECKED, 'Saved row not visibly selected')
+        self.storage = host_api.business_storage()
+        require(bool(self.storage), 'No persisted service storage')
+
+    def focus_row(self):
+        for count in range(36):
+            row = self.control(self.labels['row'])
+            if row and row.states & FOCUSED:
+                require(row.states & _CHECKED, 'Keyboard landed on an unselected row')
+                return count
+            require(self.read_native()['active'], 'Will not send keys to a different native window')
+            run('xdotool', 'key', '--clearmodifiers', 'Tab'); time.sleep(.05)
+        raise AssertionError('Could not return to the selected row using Tab')
+
+    def mark(self, report, label, output, outputs, bottom=0):
+        def sample():
+            native, qt, physical = self.read_native(), self.qt(), active_outputs()
+            win = qt.get('window') or {}; screens = {s['name']:s for s in qt['screens']}
+            # Preserve the actual last geometry when diagnosing a failed live transition.
+            report['lastGeometry'] = {'phase':label, 'native':native,'qt':qt,'outputs':physical}
+            if set(physical)!=set(outputs) or set(screens)!=set(outputs) or win.get('screen')!=output: return None
+            if not native['active'] or not inside(native['frame'], physical[output]) or not inside(native['frame'],native['work']): return None
+            if bottom and native['work'] != [0,0,physical[A][2],physical[A][3]-bottom]: return None
+            if win['dpr']!=1 or win['logicalFrame']!=native['frame'] or not inside(win['logicalFrame'],screens[output]['work']): return None
+            if bottom and screens[output]['work']!=native['work']: return None
+            return report['lastGeometry']
+        stage = dict(until(sample, 'Frame, Qt work area or native focus failed at '+label, 8))
+        controls = {}
+        # Refreshing AT-SPI extents may trail a native ConfigureNotify.
+        def visible_controls():
+            nodes = self.at.nodes(self.app.pid)
+            for key,name in self.labels.items():
+                hits=[n for n in nodes if n.name==name and n.visible and n.enabled and n.states & FOCUSABLE
+                      and 'Action' in n.interfaces and 'Text' not in n.interfaces]
+                if len(hits)!=1 or not inside(hits[0].rect,stage['native']['client']) or not inside(hits[0].rect,stage['native']['work']):
+                    report['controlMismatch']={'phase':label,'control':key,'rects':[n.rect for n in hits]};return False
+                controls[key]={'rect':list(hits[0].rect),'focused':bool(hits[0].states & FOCUSED)}
+                if key=='row' and not hits[0].states & _CHECKED:return False
+            return True
+        until(visible_controls,'Control outside the live work area at '+label,4)
+        stage['controls']=controls
+        # Always test a real return, not a focus bit which never changed.
+        self.focus_row(); run('xdotool','key','--clearmodifiers','Tab')
+        until(lambda: not self.control(self.labels['row']).states & FOCUSED,'Tab did not leave row')
+        stage['tabsBackToCheckedRow']=self.focus_row()
+        run('xdotool','key','--clearmodifiers','Delete')
+        until(lambda:self.control('确认移除'),'Selected row did not receive the keyboard action')
+        run('xdotool','key','--clearmodifiers','Escape')
+        until(lambda:(n:=self.control(self.labels['row'])) and n.states & FOCUSED and n.states & _CHECKED,
+              'Cancel did not restore keyboard focus to the selected row')
+        view = self.host.observe(label)
+        require(view['snapshot']==self.saved and view['carrier']['status']==200 and
+                view['carrier']['body']=={'ok':True,'snapshot': self.saved}, 'Service IDs, revision or content changed')
+        posts=[r for r in view['requests'] if r['path']==host_api.ROUTE and r['method']=='POST']
+        require(len(posts)==1 and posts[0]['source']=='qt' and posts[0].get('status')==200
+                and host_api.business_storage()==self.storage, 'Unexpected staging write during display/focus operation')
+        stage.update(itemId=self.saved['items'][0]['id'], revision=self.saved['revision'],
+                     contentSha256=host_api.digest(self.text.encode()), stagingPosts=len(posts),
+                     returnedToCheckedRow=True, storageUnchanged=True)
+        report['stages'].append(stage)
+        return stage
+
+
+def main():
+    os.umask(0o077)
+    report={'test':'portal-live-displays','status':'failed','children':[],'stages':[]}
+    try:
+        require(os.environ.get('W7_PORTAL_SCENE')=='live-displays' and 'DISPLAY' not in os.environ and
+                all(os.readlink('/proc/self/ns/'+n)!=os.environ['W3_OUTER_'+n.upper()] for n in ('user','net','mnt','pid')),
+                'Private launcher and new namespaces required')
+        os.environ['GXDE_TEST_XORG_LIBDIR']=str(PREFIX / 'lib' / sysconfig.get_config_var('MULTIARCH'))
+        change_margin(0)
+        with ExitStack() as stack:
+            args=SimpleNamespace(xrandr=XR,xorg=PREFIX/'lib/xorg/Xorg',modules=PREFIX/'lib/xorg/modules',artifacts=host_api.OUTPUT)
+            Outputs(args,host_api.PROFILE/'x11',stack)
+            children=host_api.Children(report);stack.callback(children.cleanup)
+            address='unix:path='+str(host_api.PROFILE/'x11/access-bus')
+            bus=children.start(['dbus-daemon','--session','--nofork','--nopidfile','--address='+address,'--print-address=1'],protocol=True)
+            observed=line(bus.stdout.fileno(),4);require(observed.startswith(address),'Not the private access bus')
+            os.environ['AT_SPI_BUS_ADDRESS']=observed
+            run('xprop','-root','-f','AT_SPI_BUS','8s','-set','AT_SPI_BUS',observed)
+            host=Host(children,'present',1);stack.callback(host.close)
+            ui=LiveWindow(stack,children,host);report.update(portalPid=ui.app.pid,xid=ui.xid,hostPid=host.child.pid,
+                        runtime=host.initial['runtime'],desktopSha256=host_api.file_record(ui.app.args[0] if isinstance(ui.app.args[0],Path) else Path(ui.app.args[0]),Path('/mnt/qt'))['sha256'])
+            ui.stage()
+            loaded = [Path(s.rsplit(None,1)[-1]) for s in Path('/proc',str(ui.app.pid),'maps').read_text().splitlines() if '/' in s]
+            report['loadedLibraries']={tag:next(p.name for p in loaded if tag in p.name) for tag in
+                                       ('libQt6Quick.so','libgxde_style_pluginplugin.so','libgxde_style_plugin.so','libgxde-bernese-qt6.so')}
+            # Only arrange preconditions. No positioning or activation command repairs a tested transition.
+            run('xdotool','windowmove','--sync',ui.xid,2200,1000)
+            ui.mark(report,'selected-on-secondary',B,(A,B))
+            run(XR,'--output',B,'--off')
+            moved=ui.mark(report,'active-output-removed',A,(A,))
+            ax,ay,aw,ah=moved['outputs'][A];_,_,cw,ch=moved['native']['frame']
+            run('xdotool','windowmove','--sync',ui.xid,ax+40,ay+ah-ch-6)
+            before=ui.mark(report,'before-workarea-change',A,(A,))
+            require(not inside(before['native']['frame'],[ax,ay,aw,ah-128]),'Work area change would not constrain this window')
+            change_margin(128);run('openbox','--reconfigure')
+            ui.mark(report,'workarea-shrunk',A,(A,),bottom=128)
+            ui.click('隐藏传送门')
+            until(lambda:not ui.qt().get('window'),'Hide control did not operate on the surviving window')
+            if ui.app.poll() is None: children.terminate(ui.app,'owned-tray-process-after-hide')
+            else: children.finish(ui.app,'native-exit')
+            host.close()
+        require(not any(row.get('forcedKill') for row in report['children']),'Forced child termination')
+        report['status']='passed'
+    except Exception as error:
+        report['error']={'type':type(error).__name__, 'message':str(error) if isinstance(error,AssertionError) else 'Private display witness failed; see phase/trace',
+                         'line':__import__('traceback').extract_tb(error.__traceback__)[-1].lineno}
+    host_api.save(host_api.OUTPUT/'result.json',report)
+    print(report['status'],report.get('error',{}),flush=True)
+    return int(report['status']!='passed')
+
+
+if __name__=='__main__':
+    sys.exit(main())
