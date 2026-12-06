@@ -32,7 +32,7 @@ sys.dont_write_bytecode = True
 from macho import GX7_SECTION, HOST_MARKER, HOST_SECTION, QML_SECTION, bundle_images, inspect
 from verify import APP, HOST_ROOT, inspect_runtime, verify
 from qt_layout import REQUIRED_MODULES
-from gxtk7_layout import bundle_path, inspect_install, stage_toolkit
+from gxtk7_layout import bundle_path, inspect_install, stage_toolkit_import, stage_toolkit_native
 
 
 SOURCE = Path(__file__).resolve().parents[2]
@@ -412,7 +412,7 @@ def deploy(args):
             qml_inventory = contents / 'Resources/gxde-aios/qml-inputs.json'
             qml_inventory.parent.mkdir(parents=True, exist_ok=True)
             qml_inventory.write_text(json.dumps(result['qmlInputs'], sort_keys=True) + '\n', encoding='utf-8')
-            stage_toolkit(toolkit, contents)
+            stage_toolkit_native(toolkit, contents)
             toolkit_edges(contents, toolkit, run)
             if existing:
                 host = contents / HOST_ROOT
@@ -440,10 +440,12 @@ def deploy(args):
             toolkit_binaries = [contents / bundle_path(toolkit['roles'][role]['path'], role)
                                 for role in ('plugin', 'backing', 'bernese')]
             run([qt_tool, app, '-no-strip', '-verbose=1', '-qmldir=' + str(qml), '-qmldir=' + str(scan),
-                 '-qmlimport=' + str(toolkit['root'] / 'qml'), '-qmlimport=' + str(qt / 'qml'),
+                 # Gxde is installed from its bound SDK below, not as a separately sorted Qt import.
+                 '-qmlimport=' + str(qt / 'qml'),
                  *['-libpath=' + str(path) for path in toolkit['library_dirs']], '-libpath=' + str(qt / 'lib'),
                  '-libpath=' + str(icu / 'lib'), '-libpath=' + str(qr / 'lib'),
                  *['-executable=' + str(path) for path in (svg_out, *toolkit_binaries)]])
+            stage_toolkit_import(toolkit, contents)
             toolkit_edges(contents, toolkit, run)
             result['copiedThirdPartyInputs'].update(stage_libraries(contents, icu, qr, run))
             # W9's Qt SDK is universal but its non-Qt libraries are arm64. Ship only the slice we audit.

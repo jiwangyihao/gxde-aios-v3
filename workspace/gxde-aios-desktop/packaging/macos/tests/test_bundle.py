@@ -24,7 +24,7 @@ from deploy import check_existing_main, prepare_build_source, relative_load, sha
 from macho import GX7_SECTION, HOST_MARKER, HOST_SECTION, LOADS, QML_SECTION, bundle_images, inspect
 from verify import APP, HOST_ROOT, REQUIRED_HOST_PACKAGES, verify
 from gxtk7_layout import (BINDING, BUNDLE_LAYOUT, LAYOUT, MODULE, NATIVE, NOTICES, RCC, SOURCES,
-                         bundle_path, fingerprint, inspect_install, stage_toolkit)
+                         bundle_path, fingerprint, inspect_install, stage_toolkit_import, stage_toolkit_native)
 
 
 MODULES = {'QML': (), 'QtQml': ('QML', 'QtQml.Models'), 'QtQml.Models': ('QML',),
@@ -391,7 +391,7 @@ def main():
     bundle = out/'first prefix'/(APP+'.app'); c = bundle/'Contents'; fw = c/'Frameworks'
     res = c/'Resources'; res.mkdir(parents=True); (c/'Info.plist').write_bytes(plistlib.dumps({'CFBundlePackageType':'APPL', 'CFBundleExecutable':APP}))
     (res/'qt.conf').write_text('[Paths]\nPlugins = PlugIns\nQmlImports = Resources/qml\nImports = Resources/qml\n')
-    stage_toolkit(toolkit, c)
+    stage_toolkit_native(toolkit, c)
     qml_inventory = res / 'gxde-aios/qml-inputs.json'; qml_inventory.parent.mkdir(parents=True)
     qml_inventory.write_text(json.dumps(qml_inputs))
     # Model load-command relocation on real linked bytes, not install_name_tool/codesign execution.
@@ -427,6 +427,7 @@ def main():
             libname = 'lib'+name+'.dylib'; real = c/'PlugIns/quick'/libname
             if not real.exists(): plugin('quick', libname, 'QtQml')
             (md/libname).symlink_to(os.path.relpath(real, md))
+    stage_toolkit_import(toolkit, c)
     runtime = c / HOST_ROOT
     versions = {name: '0.1.0-fixture' for name in REQUIRED_HOST_PACKAGES}
     versions['node'] = '24.12.0'
@@ -485,6 +486,9 @@ def main():
     with absent(c/'Frameworks/libqrencode.4.dylib'): reject('missing QR library','libqrencode.4.dylib')
     with absent(c/'PlugIns/platforms/libqcocoa.dylib'): reject('missing Cocoa','libqcocoa.dylib')
     with absent(c/'PlugIns/imageformats/libqsvg.dylib'): reject('missing SVG','libqsvg.dylib')
+    for parent_uri in ('QtQuick', 'QtQuick/Controls'):
+        with absent(c/'Resources/qml'/parent_uri/'qmldir'):
+            reject('missing parent ' + parent_uri, parent_uri + '/qmldir')
     with absent(c/'Resources/qml/QtQuick/Controls/Basic/qmldir'): reject('missing Basic fallback','QtQuick/Controls/Basic/qmldir')
     with absent(c/'Resources/qml/QtQuick/Shapes/qmldir'): reject('missing Shapes import','QtQuick/Shapes/qmldir')
     basic_link = next((c/'Resources/qml/QtQuick/Controls/Basic').glob('*.dylib'))
