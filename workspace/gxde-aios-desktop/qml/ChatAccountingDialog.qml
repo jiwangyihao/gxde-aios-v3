@@ -29,11 +29,13 @@ WorkbenchDialog {
         const closeButton = standardButton(DialogButtonBox.Close)
         closeButton.text = qsTr("关闭")
         closeButton.Accessible.name = closeButton.text
+        scroll.toTop()
         tabs.currentItem.forceActiveFocus(Qt.PopupFocusReason)
     }
 
     component Line: GX.Label {
         Layout.fillWidth: true
+        Layout.minimumWidth: 0
         textFormat: Text.PlainText
         wrapMode: Text.Wrap
     }
@@ -58,17 +60,74 @@ WorkbenchDialog {
     onClosed: { engine.clearWallet(); tabs.currentIndex = 0 }
     ColumnLayout {
         anchors.fill: parent
+        Keys.onPressed: event => {
+            if (event.modifiers !== Qt.NoModifier) return
+            switch (event.key) {
+            case Qt.Key_PageUp:   scroll.readAt(scroll.contentY - scroll.height); break
+            case Qt.Key_PageDown: scroll.readAt(scroll.contentY + scroll.height); break
+            case Qt.Key_Home:     scroll.toTop(); break
+            case Qt.Key_End:      scroll.readAt(scroll.originY + scroll.contentHeight); break
+            case Qt.Key_Up:       scroll.readAt(scroll.contentY - lineMetrics.height); break
+            case Qt.Key_Down:     scroll.readAt(scroll.contentY + lineMetrics.height); break
+            default: return
+            }
+            event.accepted = true
+        }
+        FontMetrics { id: lineMetrics; font: tabs.font }
         GX.TabBar {
             id: tabs; Layout.fillWidth: true
-            GX.TabButton { text: qsTr("会话费用") }
-            GX.TabButton { text: qsTr("账号余额") }
-            onCurrentIndexChanged: if (root.visible && currentIndex !== 1) root.engine.clearWallet()
+            function moveTab(step) {
+                currentIndex = (currentIndex + count + (mirrored ? -step : step)) % count
+                currentItem.forceActiveFocus(Qt.TabFocusReason)
+            }
+            component AccountingTab: GX.TabButton {
+                focusPolicy: checked ? Qt.StrongFocus : Qt.ClickFocus
+                Keys.onLeftPressed: event => { if (event.modifiers === Qt.NoModifier) tabs.moveTab(-1); else event.accepted = false }
+                Keys.onRightPressed: event => { if (event.modifiers === Qt.NoModifier) tabs.moveTab(1); else event.accepted = false }
+            }
+            AccountingTab { text: qsTr("会话费用") }
+            AccountingTab { text: qsTr("账号余额") }
+            onCurrentIndexChanged: {
+                if (!root.visible) return
+                scroll.toTop()
+                if (currentIndex !== 1) root.engine.clearWallet()
+            }
         }
-        ScrollView {
-            id: scroll; Layout.fillWidth: true; Layout.fillHeight: true
-            clip: true; contentWidth: availableWidth
+        Flickable {
+            id: scroll
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumHeight: 0
+            activeFocusOnTab: true
+            clip: true
+            contentWidth: width
+            contentHeight: pages.implicitHeight
+            flickableDirection: Flickable.VerticalFlick
+            boundsBehavior: Flickable.StopAtBounds
+            Accessible.role: Accessible.Pane
+            Accessible.name: tabs.currentItem ? tabs.currentItem.text : ""
+
+            function readAt(y) {
+                cancelFlick()
+                wheel.scrollTo(y, 0)
+            }
+            function toTop() { readAt(originY) }
+            function revealAction(item) {
+                const top = item.mapToItem(contentItem, 0, 0).y
+                const bottom = top + Math.min(height, item.height)
+                if (top < contentY) readAt(top)
+                else if (bottom > contentY + height) readAt(bottom - height)
+            }
+            GX.WheelScroller { id: wheel; view: scroll }
+            ScrollBar.vertical: GX.ScrollBar {
+                id: bar
+                policy: size < 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+            }
             ColumnLayout {
-                width: scroll.availableWidth; spacing: 10
+                id: pages
+                x: tabs.mirrored ? bar.implicitWidth : 0
+                width: Math.max(0, scroll.width - bar.implicitWidth)
+                spacing: 10
                 ColumnLayout {
                     Layout.fillWidth: true; spacing: 10; visible: tabs.currentIndex === 0
                     Line { font.bold: true; text: qsTr("费用记录") }
@@ -83,6 +142,7 @@ WorkbenchDialog {
                     }
                     GX.Button {
                         enabled: !!root.balancePanel && root.engine.connected && !!root.session
+                        onActiveFocusChanged: if (activeFocus) scroll.revealAction(this)
                         text: qsTr("查看已启用的余额扩展")
                         Accessible.name: text
                         onClicked: root.openBalancePanel()
@@ -95,6 +155,7 @@ WorkbenchDialog {
                     GX.Button {
                         highlighted: true
                         enabled: root.engine.connected && root.wallet.state !== "loading"
+                        onActiveFocusChanged: if (activeFocus) scroll.revealAction(this)
                         text: root.wallet.state === "loading" ? qsTr("正在读取钱包…") : qsTr("查询登录账号余额")
                         Accessible.name: text
                         onClicked: if (root.engine.connected && root.wallet.state !== "loading") root.engine.queryWallet()
