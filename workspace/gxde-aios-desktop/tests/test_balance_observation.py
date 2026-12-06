@@ -6,7 +6,7 @@ import unittest
 
 from balance_observation import (
     DECISION_KEYS, SAFE_PHASES, ObservationError, PrivacyGuard,
-    collect_sample, make_decision, validate_decision, write_decision,
+    collect_sample, make_decision, validate_decision, write_decision, capture_window_baseline, find_opened_window,
 )
 
 
@@ -135,7 +135,7 @@ class DecisionTests(unittest.TestCase):
         self.assertTrue(self.guard.check({'token': _NEEDLES[1]}) == (True, None))
 
     def test_only_strict_panel_success_can_authorize_clean_render(self):
-        for phase in ('render-nonzero', 'render-zero', 'render-refused', 'render-missing'):
+        for phase in ('render-nonzero', 'render-zero', 'render-refused', 'render-unsupported', 'render-missing'):
             record = make_decision(phase, value_gate_rejected=False,
                                    shape_gate_rejected=False, all_nodes_in_dialog=True, panel_ok=True)
             self.assertTrue(record['allowed'] is True)
@@ -262,6 +262,76 @@ class DecisionTests(unittest.TestCase):
             write_decision(BrokenStream(), _clean_record())
         self.assertTrue(str(caught.exception) == 'output-boundary')
         self.assertTrue(caught.exception.__suppress_context__ is True)
+
+
+class NativeWindowTests(unittest.TestCase):
+    def setUp(self):
+        self.transport = _Transport()
+        self.guard = PrivacyGuard(list(_NEEDLES), _LAUNCH)
+        entries = self.transport.entries
+        entries[_FRAME]['children'].remove(_DIALOG)
+        entries[_ROOT]['children'].append(_DIALOG)
+        entries[_DIALOG].update(parent=_ROOT, role='frame', states=0)
+        self.before = capture_window_baseline(self.transport, 17)
+        self.assertIsNotNone(self.before)
+
+    def open(self):
+        self.transport.entries[_DIALOG]['states'] = _VISIBLE
+        return find_opened_window(self.transport, 17, self.before)
+
+    def test_native_window_never_reads_overlapping_main_window_content(self):
+        self.transport.entries[_OUTSIDE]['text'] = _NEEDLES[0]
+        window = self.open()
+        self.assertFalse(self.transport.content_reads)
+        sample = collect_sample(self.transport, 17, _AREA, native_window=window)
+        record = sample.decide('render-unsupported', self.guard,
+                               panel_check=lambda nodes, bounds: any(node.is_text('42.00 CNY') for node in nodes))
+        self.assertTrue(record['allowed'])
+        self.assertEqual(self.transport.content_reads, {_DIALOG, _GROUP, _LEAF, _CAPTION})
+        self.assertEqual(str(window), '<private balance observation>')
+
+    def test_existing_main_window_cannot_become_the_new_panel(self):
+        self.assertIsNone(find_opened_window(self.transport, 17, self.before))
+        self.assertFalse(self.transport.content_reads)
+
+    def test_two_new_windows_refuse_without_reading_content(self):
+        self.transport.entries[_DIALOG]['states'] = _VISIBLE
+        self.transport.entries[_ROOT]['children'].append('/second-window')
+        self.transport.entries['/second-window'] = _entry(_ROOT, role='frame', name=_NEEDLES[0])
+        with self.assertRaises(ObservationError):
+            find_opened_window(self.transport, 17, self.before)
+        self.assertFalse(self.transport.content_reads)
+
+    def test_hidden_or_reparented_native_window_cannot_be_read(self):
+        for change in ('hidden', 'reparented'):
+            self.setUp()
+            window = self.open()
+            if change == 'hidden':
+                self.transport.entries[_DIALOG]['states'] = 0
+            else:
+                self.transport.entries[_ROOT]['children'].remove(_DIALOG)
+                self.transport.entries[_FRAME]['children'].append(_DIALOG)
+                self.transport.entries[_DIALOG]['parent'] = _FRAME
+            sample = collect_sample(self.transport, 17, _AREA, native_window=window)
+            record = sample.decide('render-unsupported', self.guard, panel_ok=True)
+            self.assertFalse(record['allowed'])
+            self.assertIsNone(record['all_nodes_in_dialog'])
+            self.assertFalse(self.transport.content_reads)
+
+    def test_native_reparent_after_a_hit_keeps_the_refusal(self):
+        window = self.open()
+        self.transport.entries[_LEAF]['text'] = _NEEDLES[0]
+        def race(transport, path, method, args):
+            if path == _LEAF and method == 'GetText':
+                transport.entries[_ROOT]['children'].remove(_DIALOG)
+                transport.entries[_FRAME]['children'].append(_DIALOG)
+                transport.entries[_DIALOG]['parent'] = _FRAME
+        self.transport.before_call = race
+        sample = collect_sample(self.transport, 17, _AREA, native_window=window)
+        record = sample.decide('render-unsupported', self.guard, panel_ok=True)
+        self.assertTrue(record['value_gate_rejected'])
+        self.assertIsNone(record['all_nodes_in_dialog'])
+        self.assertFalse(record['allowed'])
 
 
 class CollectionTests(unittest.TestCase):

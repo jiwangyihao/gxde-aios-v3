@@ -3,9 +3,9 @@ export const decisionKeys = Object.freeze(['phase', 'value_gate_rejected', 'shap
   'all_nodes_in_dialog', 'rejecting_nodes_in_dialog', 'allowed']);
 const phases = new Set(['setup', 'output-boundary', 'diagnose-render-nonzero', 'diagnose-dialog-only',
   'start-stock-host', 'start-shipping-qt', 'enable-real-balance-extension',
-  'render-nonzero', 'render-zero', 'render-refused', 'render-missing',
+  'render-nonzero', 'render-zero', 'render-refused', 'render-unsupported', 'render-missing',
   'negative-value', 'negative-shape', 'negative-unknown', 'cleanup']);
-const renders = new Set(['render-nonzero', 'render-zero', 'render-refused', 'render-missing']);
+const renders = new Set(['render-nonzero', 'render-zero', 'render-refused', 'render-unsupported', 'render-missing']);
 
 export function validDecision(record) {
   try {

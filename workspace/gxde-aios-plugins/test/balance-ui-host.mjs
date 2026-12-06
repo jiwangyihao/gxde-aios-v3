@@ -24,7 +24,7 @@ const packageName = 'gxde-plugin-balance';
 const panelPath = '/dsh-go/v1/views/' + packageName + '/balance';
 const contributionsPath = '/dsh-go/v1/contributions';
 const sessionTitle = 'Balance witness';
-const phases = ['nonzero', 'zero', 'refused', 'missing'];
+const phases = ['nonzero', 'zero', 'refused', 'unsupported', 'missing'];
 // Public fixture references, not generated account identifiers. Even a native
 // Loader config write-back cannot serialize a generated secret/reference here.
 const refs = { deepseek: 'DEEPSEEK_API_KEY', gateway: 'GXDE_BALANCE_GATEWAY_KEY' };
@@ -287,6 +287,9 @@ function serve(source, values, req, res) {
   let statusCode = 200, body;
   if (!statusRequest && view.phase === 'refused') {
     statusCode = 403; body = { success: false };
+  } else if (!statusRequest && view.phase === 'unsupported') {
+    statusCode = source === 'deepseek' ? 404 : 405;
+    body = { success: false, message: values[source] };
   } else if (statusRequest) {
     body = { success: true, data: { quota_per_unit: 500000, quota_display_type: 'USD' } };
   } else if (source === 'deepseek') {
@@ -311,10 +314,14 @@ function checkDocument(body, phase) {
   const metrics = body.view.children;
   requireState(Array.isArray(metrics) && metrics.length === 4 && metrics.every(node => node.type === 'metric'));
   const expected = phase === 'nonzero' ? ['12.34 CNY', '7.5 USD'] : phase === 'zero' ? ['0 CNY', '0 USD']
-    : phase === 'refused' ? ['查询失败（HTTP 403）', '查询失败（HTTP 403）'] : ['未配置', '未配置'];
+    : phase === 'refused' ? ['查询失败（HTTP 403）', '查询失败（HTTP 403）']
+    : phase === 'unsupported' ? ['不支持此余额接口（HTTP 404）', '不支持此余额接口（HTTP 405）'] : ['未配置', '未配置'];
   requireState(metrics[0].label === 'DeepSeek 余额' && metrics[1].label === '中转余额'
     && metrics[2].label === '会话用量' && metrics[3].label === '会话统计');
-  for (let index = 0; index < 2; index++) requireState(metrics[index].value === expected[index]);
+  for (let index = 0; index < 2; index++) {
+    requireState(metrics[index].value === expected[index]);
+    requireState(metrics[index].caption.includes(' · 查询时间 ') === (phase === 'nonzero' || phase === 'zero'));
+  }
   requireState(typeof metrics[0].caption === 'string' && metrics[0].caption.startsWith('来源：' + sources.deepseek.origin + sources.deepseek.path)
     && typeof metrics[1].caption === 'string' && metrics[1].caption.startsWith('来源：' + sources.gateway.origin + sources.gateway.path));
 }
@@ -606,7 +613,7 @@ try {
   const disabled = ['session-title-llm', 'llm-deepseek', 'llm-deepseek-account', 'web-search-deepseek',
     'web-deepseek-api', 'web-fetch-http', 'session-telemetry-otel', 'desktop-product-telemetry', 'product-analytics',
     'directory-picker', 'open-in-app', 'hmr'];
-  profile.patches = [...localProfile({ browserUse: false }), ...disabled.map(id => ({ id, disabled: true })),
+  profile.patches = [...localProfile({ browserUse: false, remoteCompanion: false }), ...disabled.map(id => ({ id, disabled: true })),
     { id: 'web-runtime', config: { openBrowser: false, printUrl: false, surfaceContext: false } },
     { id: 'session-controller', config: { nativeOpen: false } },
     { id: packageName, config: { gateway: { origin: sources.gateway.origin, credentialRef: refs.gateway } } },
@@ -621,6 +628,7 @@ try {
   const nativeProfile = get('profileContext');
   requireState(nativeProfile.name === 'web' && nativeProfile.startedBundles.includes('@deepseek-ai/dsh-base'));
   get('dshGo');
+  requireState(!ctx.get('dshRemote'));
   credentials = get('credentials');
   nativeRefs = Object.values(refs).map(credentialRef);
   await checkCredentials(false, values);

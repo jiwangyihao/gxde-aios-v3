@@ -54,8 +54,11 @@ async function balance(ctx: Context, source: Source, signal: AbortSignal): Promi
       String(money.amount) + ' ' + (money.currency ?? '币种未知')).join('；') || '未提供余额';
     return show(value, source.caption + ' · 查询时间 ' + new Date(snapshot.checkedAt).toISOString());
   } catch (err) {
-    // Only public status codes leave the host, never a credential, exception text or upstream body.
-    if (err instanceof BillingError && err.httpStatus !== undefined && err.httpStatus !== 200) return show('查询失败（HTTP ' + err.httpStatus + '）');
+    // Only public failure categories and HTTP codes leave the host, never a credential, exception text or upstream body.
+    if (err instanceof BillingError && err.httpStatus !== undefined && err.httpStatus !== 200) {
+      const label = err.reason === 'unsupported-source' ? '不支持此余额接口' : '查询失败';
+      return show(label + '（HTTP ' + err.httpStatus + '）');
+    }
     return show(signal.aborted ? '查询超时或已取消' : '查询失败');
   }
 }

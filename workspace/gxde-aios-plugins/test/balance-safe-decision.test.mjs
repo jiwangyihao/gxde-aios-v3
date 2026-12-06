@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { encodeDecision, validDecision } from './balance-safe-decision.mjs';
 
-const clean = () => ({phase: 'render-nonzero', value_gate_rejected: false, shape_gate_rejected: false,
+const clean = (phase = 'render-nonzero') => ({phase, value_gate_rejected: false, shape_gate_rejected: false,
   all_nodes_in_dialog: true, rejecting_nodes_in_dialog: null, allowed: true});
 const refuses = record => {
   assert.equal(validDecision(record), false);
@@ -15,10 +15,12 @@ test('only the closed primitive record leaves the encoder', () => {
 });
 
 test('unknown gates or ancestry cannot authorize', () => {
-  refuses({...clean(), value_gate_rejected: null, shape_gate_rejected: null});
-  refuses({...clean(), shape_gate_rejected: null});
-  refuses({...clean(), all_nodes_in_dialog: null});
-  refuses({...clean(), all_nodes_in_dialog: false});
+  for (const phase of ['render-nonzero', 'render-zero', 'render-refused', 'render-unsupported', 'render-missing']) {
+    refuses({...clean(phase), value_gate_rejected: null, shape_gate_rejected: null});
+    refuses({...clean(phase), shape_gate_rejected: null});
+    refuses({...clean(phase), all_nodes_in_dialog: null});
+    refuses({...clean(phase), all_nodes_in_dialog: false});
+  }
 });
 
 test('a true hit stays rejected and the unevaluated second gate stays unknown', () => {
