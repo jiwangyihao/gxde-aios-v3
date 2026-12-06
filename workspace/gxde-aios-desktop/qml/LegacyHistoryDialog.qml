@@ -34,7 +34,12 @@ WorkbenchDialog {
             event.accepted = true
             return
         case Qt.Key_End:
+            // Materialize the last variable-height row before aligning its bottom.
             transcript.cancelFlick()
+            if (transcript.count) {
+                transcript.positionViewAtIndex(transcript.count - 1, ListView.End)
+                transcript.forceLayout()
+            }
             transcript.positionViewAtEnd()
             event.accepted = true
             return
@@ -50,6 +55,16 @@ WorkbenchDialog {
     component ChoiceList: ListView {
         id: choices
         signal activated(int row)
+        required property int selectedRow
+        function keepChoiceVisible() {
+            const row = activeFocus ? currentIndex : selectedRow
+            if (row < 0 || row >= count) return
+            forceLayout()
+            positionViewAtIndex(row, ListView.Contain)
+        }
+        // A divider drag rewraps digest/title delegates without changing the selection.
+        onWidthChanged: Qt.callLater(keepChoiceVisible)
+        onHeightChanged: Qt.callLater(keepChoiceVisible)
         clip: true
         spacing: Metrics.spaceXS
         boundsBehavior: Flickable.StopAtBounds
@@ -180,6 +195,8 @@ WorkbenchDialog {
                             Accessible.description: qsTr("上下键选择；回车或空格打开归档。")
                             enabled: !dialog.archive.busy
                             model: dialog.archive.archives
+                            selectedRow: dialog.archive.archives.indexOf(dialog.archive.archiveId)
+                            KeyNavigation.tab: conversations
                             onActivated: row => dialog.archive.openArchive(dialog.archive.archives[row])
                             delegate: GX.ItemDelegate {
                                 id: archiveRow
@@ -239,6 +256,8 @@ WorkbenchDialog {
                             Accessible.description: qsTr("保留归档中的会话顺序；上下键选择，回车或空格查看。")
                             enabled: !dialog.archive.busy
                             model: dialog.archive.conversations
+                            selectedRow: dialog.archive.currentConversation
+                            KeyNavigation.tab: transcript
                             onActivated: row => dialog.archive.selectConversation(row)
                             delegate: GX.ItemDelegate {
                                 id: conversationRow
@@ -340,6 +359,13 @@ WorkbenchDialog {
                         keyNavigationEnabled: false
                         onModelChanged: positionViewAtBeginning()
                         Keys.onPressed: event => dialog.scrollMessages(event)
+                        Keys.onTabPressed: event => {
+                            const row = itemAt(1, contentY + 1) || itemAt(1, contentY + spacing + 1)
+                            if (row && !row.body.activeFocus && !row.details.activeFocus)
+                                row.body.forceActiveFocus(Qt.TabFocusReason)
+                            else
+                                event.accepted = false
+                        }
                         ScrollBar.vertical: GX.ScrollBar {
                             objectName: "legacyHistoryTranscriptScrollBar"
                             Accessible.name: qsTr("历史消息滚动条")
@@ -348,6 +374,8 @@ WorkbenchDialog {
                             id: messageRow
                             required property int index
                             required property var modelData
+                            readonly property alias body: bodyText
+                            readonly property alias details: detailText
                             readonly property string messageName: qsTr("历史消息：%1：%2").arg(index + 1).arg(modelData.role)
                             objectName: "legacyHistoryMessage" + (index + 1)
                             width: transcript.width - transcript.ScrollBar.vertical.width
@@ -364,15 +392,19 @@ WorkbenchDialog {
                                     font.bold: true
                                 }
                                 GX.TextArea {
+                                    id: bodyText
                                     objectName: "legacyHistoryContent" + (messageRow.index + 1)
                                     Layout.fillWidth: true
                                     Accessible.name: qsTr("历史正文：%1：%2").arg(messageRow.index + 1).arg(messageRow.modelData.role)
                                     text: messageRow.modelData.content
                                     textFormat: TextEdit.PlainText
                                     readOnly: true
+                                    Accessible.readOnly: true
+                                    Accessible.editable: false
                                     selectByMouse: true
                                     persistentSelection: true
-                                    activeFocusOnTab: false
+                                    activeFocusOnTab: true
+                                    Keys.onBacktabPressed: conversations.forceActiveFocus(Qt.BacktabFocusReason)
                                     wrapMode: TextEdit.Wrap
                                     padding: 0
                                     background: null
@@ -386,6 +418,7 @@ WorkbenchDialog {
                                     wrapMode: Text.Wrap
                                 }
                                 GX.TextArea {
+                                    id: detailText
                                     objectName: "legacyHistoryDetails" + (messageRow.index + 1)
                                     Layout.fillWidth: true
                                     visible: messageRow.modelData.details.length > 0
@@ -394,9 +427,12 @@ WorkbenchDialog {
                                     text: messageRow.modelData.details
                                     textFormat: TextEdit.PlainText
                                     readOnly: true
+                                    Accessible.readOnly: true
+                                    Accessible.editable: false
                                     selectByMouse: true
                                     persistentSelection: true
-                                    activeFocusOnTab: false
+                                    activeFocusOnTab: true
+                                    Keys.onBacktabPressed: bodyText.forceActiveFocus(Qt.BacktabFocusReason)
                                     wrapMode: TextEdit.Wrap
                                     font.family: "monospace"
                                     padding: 0
@@ -442,6 +478,8 @@ WorkbenchDialog {
                 Layout.preferredHeight: Math.min(56, Math.max(28, statusText.implicitHeight))
                 contentWidth: availableWidth
                 clip: true
+                ScrollBar.vertical: GX.ScrollBar { }
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
                 GX.TextArea {
                     id: statusText
                     objectName: "legacyHistoryStatus"
