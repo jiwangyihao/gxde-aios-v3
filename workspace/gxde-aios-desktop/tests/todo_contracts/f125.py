@@ -31,8 +31,8 @@ def _view(ui):
     for row in rows:
         description = 'ID={}; revision={}'.format(row['id'], row['revision'])
         item = _unique(nodes, lambda node: node.description == description, description)
-        check = _unique(nodes, lambda node: node.name == '切换完成状态：' + row['id'], row['id'])
-        menu = _unique(nodes, lambda node: node.name == '管理待办：' + row['text'], row['text'])
+        check = ui.row_control(row['id'], 'checkbox', nodes=nodes)
+        menu = ui.row_control(row['id'], 'menu', nodes=nodes)
         x, y, width, height = item.rect
         left, right = check.rect[0] + check.rect[2], menu.rect[0]
         _require(right - left >= 16, 'No visible text lane between the row checkbox and menu')

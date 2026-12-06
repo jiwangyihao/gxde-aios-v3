@@ -101,6 +101,7 @@ GX.ApplicationWindow {
                 canMoveDown: i >= 0 && i+1 < rows.length, afterNext: i+2 < rows.length ? rows[i+2].id : ""}
     }
     function canWrite(ref) { return !!ref && writable && ref.owner === service.ownerId }
+    onWritableChanged: if (writable && todoList && todoList.returnTarget) Qt.callLater(todoList.restoreRowFocus)
     function editItem(ref) {
         if (!ref) return
         editRef = ref
@@ -192,7 +193,7 @@ GX.ApplicationWindow {
             placement.saveBeforeHide()
         }
     }
-    Shortcut { sequence: "Escape"; enabled: todoWindow.visible && !editDialog.opened && !newEntry.opened && !removeDialog.opened; onActivated: todoWindow.hideWindow() }
+    Shortcut { sequence: "Escape"; enabled: todoWindow.visible && !rowMenu.visible && !editDialog.visible && !newEntry.visible && !removeDialog.visible; onActivated: todoWindow.hideWindow() }
     Shortcut { sequences: [StandardKey.New]; enabled: todoWindow.visible && !newEntry.opened && !editDialog.opened && !removeDialog.opened; onActivated: newTodo.forceActiveFocus() }
     Shortcut {
         sequences: [StandardKey.Find]
@@ -390,7 +391,43 @@ GX.ApplicationWindow {
             Layout.minimumHeight: 0
             // Filtering must not resize the window under the pointer.
             Layout.preferredHeight: Math.max(52, Math.min(6, todoWindow.rows.length) * todoWindow.rowHeight)
-            model: todoWindow.visibleTodos
+            // A changed host snapshot replaces the delegates. Capture the actual focused
+            // control before assigning it; a row index or task text is not an identity.
+            property var sourceRows: todoWindow.visibleTodos
+            property string modelOwner: ""
+            property var returnTarget: null
+            function targetOf(control) {
+                const row = control?.focusRow
+                return row ? {owner: modelOwner, id: row.modelData.id, more: control === row.moreControl} : null
+            }
+            function replaceRows() {
+                if (!returnTarget) returnTarget = targetOf(todoWindow.activeFocusItem)
+                modelOwner = todoWindow.service.ownerId
+                model = sourceRows
+                if (returnTarget) Qt.callLater(restoreRowFocus)
+            }
+            onSourceRowsChanged: replaceRows()
+            function restoreRowFocus() {
+                const target = returnTarget
+                if (!target || rowMenu.visible || editDialog.visible || removeDialog.visible || service.busy) return
+                returnTarget = null
+                if (!todoWindow.visible || newEntry.visible) return
+                const i = target.owner === service.ownerId ? sourceRows.findIndex(item => item.id === target.id) : -1
+                if (i >= 0) {
+                    currentIndex = i
+                    positionViewAtIndex(i, ListView.Contain)
+                    forceLayout()
+                    const row = itemAtIndex(i)
+                    if (row && row.modelData.id === target.id) {
+                        const control = target.more ? row.moreControl : row.checkControl
+                        if (control.enabled) {
+                            control.forceActiveFocus(Qt.TabFocusReason)
+                            return
+                        }
+                    }
+                }
+                newTodo.forceActiveFocus(Qt.TabFocusReason)
+            }
             spacing: 0
             clip: true
             ScrollBar.vertical: GX.ScrollBar {}
@@ -398,6 +435,15 @@ GX.ApplicationWindow {
                 id: todoRow
                 required property var modelData
                 readonly property Item dragLabel: todoText
+                readonly property Item checkControl: doneCheck
+                readonly property Item moreControl: moreButton
+                Keys.onPressed: event => {
+                    if ((event.key === Qt.Key_Menu && event.modifiers === Qt.NoModifier)
+                            || (event.key === Qt.Key_F10 && event.modifiers === Qt.ShiftModifier)) {
+                        event.accepted = true
+                        if (!event.isAutoRepeat) rowMenu.openFor(todoRow, moreButton.activeFocus ? moreButton : doneCheck)
+                    }
+                }
                 width: todoList.width - (todoList.ScrollBar.vertical.visible ? todoList.ScrollBar.vertical.width : 0)
                 height: todoWindow.rowHeight
                 font.pixelSize: Metrics.bodySize
@@ -416,6 +462,8 @@ GX.ApplicationWindow {
                 contentItem: RowLayout {
                     spacing: Metrics.spaceS
                     GX.CheckBox {
+                        id: doneCheck
+                        readonly property Item focusRow: todoRow
                         objectName: "todoDone_" + todoRow.modelData.id
                         implicitWidth: Math.max(Metrics.controlHeight, implicitIndicatorWidth + leftPadding + rightPadding)
                         implicitHeight: Math.max(Metrics.controlHeight, implicitIndicatorHeight + topPadding + bottomPadding)
@@ -426,13 +474,15 @@ GX.ApplicationWindow {
                         Layout.minimumWidth: implicitWidth
                         checked: todoRow.modelData.done
                         enabled: todoWindow.writable
-                        Accessible.name: qsTr("切换完成状态：%1").arg(todoRow.modelData.id)
-                        Accessible.description: (todoRow.modelData.done ? qsTr("标为未完成：%1") : qsTr("完成：%1")).arg(todoRow.modelData.text)
+                        Accessible.name: (checked ? qsTr("标为未完成：%1") : qsTr("完成：%1")).arg(todoRow.modelData.text)
                         property var pressedRow: null
                         onPressed: pressedRow = todoWindow.captureRow(todoRow.modelData)
                         nextCheckState: () => checkState  // Only the returned host snapshot changes the tick.
-                        onClicked: if (todoWindow.canWrite(pressedRow))
+                        onClicked: {
+                            if (!todoWindow.canWrite(pressedRow)) return
+                            if (activeFocus) todoList.returnTarget = todoList.targetOf(doneCheck)
                             service.updateTodo(pressedRow.owner, pressedRow.id, pressedRow.revision, {done: !pressedRow.done})
+                        }
                     }
                     GX.Label {
                         id: todoText
@@ -449,15 +499,14 @@ GX.ApplicationWindow {
                         color: todoRow.modelData.done ? GX.GxdePalette.dialogMessage : GX.GxdePalette.text
                     }
                     ActionIconButton {
+                        id: moreButton
+                        readonly property Item focusRow: todoRow
                         Layout.minimumWidth: implicitWidth
                         glyph: "more"
                         text: qsTr("更多")
                         focusPolicy: Qt.StrongFocus
                         Accessible.name: qsTr("管理待办：%1").arg(todoRow.modelData.text)
-                        onClicked: {
-                            rowMenu.captured = todoWindow.captureRow(todoRow.modelData)
-                            rowMenu.popup(this)
-                        }
+                        onClicked: rowMenu.openFor(todoRow, moreButton)
                         Keys.onReturnPressed: event => { if (!event.isAutoRepeat) clicked() }
                         Keys.onEnterPressed: event => { if (!event.isAutoRepeat) clicked() }
                     }
@@ -657,6 +706,13 @@ GX.ApplicationWindow {
         property var captured: null
         font.pixelSize: Metrics.bodySize
         focus: true
+        function openFor(row, control) {
+            captured = todoWindow.captureRow(row.modelData)
+            todoList.returnTarget = todoList.targetOf(control)
+            const pos = control.mapToItem(todoList, 0, control.height)
+            popup(todoList, pos.x, pos.y)
+        }
+        onClosed: Qt.callLater(todoList.restoreRowFocus)
         GX.MenuItem {
             text: qsTr("编辑")
             enabled: !!rowMenu.captured && rowMenu.captured.owner === todoWindow.service.ownerId
@@ -784,6 +840,7 @@ GX.ApplicationWindow {
             todoWindow.editRef = null
             refusal = ""
             editText.clear()
+            Qt.callLater(todoList.restoreRowFocus)
         }
         closePolicy: todoWindow.pending ? Popup.NoAutoClose : Popup.CloseOnEscape
         contentItem: ColumnLayout {
@@ -938,6 +995,7 @@ GX.ApplicationWindow {
         modal: true
         closePolicy: todoWindow.pending ? Popup.NoAutoClose : Popup.CloseOnEscape
         onOpened: removeButton.forceActiveFocus()
+        onClosed: Qt.callLater(todoList.restoreRowFocus)
         contentItem: ScrollView {
             ScrollBar.vertical: GX.ScrollBar {}
             ScrollBar.horizontal: GX.ScrollBar {}

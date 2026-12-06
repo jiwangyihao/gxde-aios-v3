@@ -28,7 +28,8 @@ THIRD, FOURTH, FIFTH, SIXTH = 'Maple completed', 'Birch space', 'Willow return',
 SCALE = 1.75
 TITLE_PATTERN = '^' + re.escape(TITLE) + r'( [—–] GXDE AIOS 桌面工作台)?$'
 ROOT_CONTROLS = (PLUS, HIDE, EXPAND, COLLAPSE, OPERATIONS, QUICK, '添加', SEARCH, FILTER, CLEAR)
-TOGGLE, ENDPOINT = '切换完成状态：', '/api/gxde-todo/v1/users'
+ROW_ACTIONS = {'checkbox': ('完成：', '标为未完成：'), 'menu': (MANAGE, MANAGE)}
+ENDPOINT = '/api/gxde-todo/v1/users'
 ROW = re.compile(r'^共享待办：(.*)，(已完成|未完成)$', re.DOTALL)
 IDENTITY = re.compile(r'^ID=(.+); revision=(\d+)$')
 
@@ -215,13 +216,20 @@ class Todo:
     def click(self, name):
         self.refresh_geometry()
         n = self.find(name, focusable=name in (PLUS, HIDE))
-        _require(n.enabled, 'Disabled action: ' + name)
-        rect = self.box(n)
-        bounds = self.view if name in ROOT_CONTROLS or name.startswith((MANAGE, TOGGLE)) else work_area()
-        _require(contains(bounds, rect), 'Action is clipped or outside the owned surface: ' + name)
+        bounds = self.view if name in ROOT_CONTROLS or name.startswith(MANAGE) else work_area()
+        return self._click_node(n, bounds)
+
+    def _click_node(self, node, bounds):
+        _require(node.enabled, 'Disabled action: ' + node.name)
+        rect = self.box(node)
+        _require(contains(bounds, rect), 'Action is clipped or outside the owned surface: ' + node.name)
         x, y, w, h = rect
         _run('xdotool', 'mousemove', x+w//2, y+h//2, 'click', 1)
         return rect
+
+    def click_row_control(self, ident, kind='checkbox'):
+        self.refresh_geometry()
+        return self._click_node(self.row_control(ident, kind), self.view)
 
     def focus_by_tab(self, name):
         # Reopening under the pointer can show a tooltip with the button's accessible name.
@@ -241,6 +249,32 @@ class Todo:
         return [n.name[len(MANAGE):] for n in sorted(self.nodes(), key=lambda n: n.rect[1])
                 if n.name.startswith(MANAGE) and contains(self.view, self.box(n))]
 
+    def _row_control(self, nodes, row, name):
+        found = [node for node in nodes if node.name == name and contains(row.rect, node.rect)]
+        _require(len(found) == 1, 'Missing unique physical control within Todo row: ' + name)
+        control = found[0]
+        _require(not any(item is not row and ROW.fullmatch(item.name) and contains(item.rect, control.rect)
+                         for item in nodes), 'Control geometry belongs to more than one Todo row: ' + name)
+        return control
+
+    def row_control(self, ident, kind, nodes=None, enabled=False):
+        def observed(nodes):
+            rows = [node for node in nodes
+                    if (identity := IDENTITY.fullmatch(self.access.descriptions.get((node.name, node.rect), '')))
+                    and identity[1] == ident and contains(self.view, self.box(node))]
+            _require(len(rows) <= 1, 'Duplicate visible business ID: ' + ident)
+            if not rows:
+                return None
+            row = rows[0]
+            label = ROW.fullmatch(row.name)
+            _require(label is not None, 'ID-bearing control is not a Todo row: ' + ident)
+            name = ROW_ACTIONS[kind][label[2] == '已完成'] + label[1]
+            control = self._row_control(nodes, row, name)
+            return control if not enabled or control.enabled else None
+        if nodes is not None:
+            return observed(nodes)
+        return until(kind + ' in Todo ID=' + ident, lambda: observed(self.nodes()))
+
     def business_rows(self, nodes):
         rows = []
         for node in sorted(nodes, key=lambda n: (n.rect[1], n.rect[0])):
@@ -251,11 +285,10 @@ class Todo:
             identity = IDENTITY.fullmatch(description)
             _require(identity, 'Visible shared row is missing its actual ID/revision')
             ident, revision = identity.groups()
-            checks = [n for n in nodes if n.name == TOGGLE + ident]
-            _require(len(checks) == 1, 'Shared row has no unique ID-bound checkbox')
+            checkbox = self._row_control(nodes, node, ROW_ACTIONS['checkbox'][label[2] == '已完成'] + label[1])
             rows.append(dict(id=ident, text=label[1], done=label[2] == '已完成', revision=int(revision),
-                checked=bool(checks[0].states & _CHECKED), accessibleName=node.name,
-                accessibleDescription=description, native=self.box(node)))
+                checked=bool(checkbox.states & _CHECKED), checkboxAccessibleName=checkbox.name,
+                accessibleName=node.name, accessibleDescription=description, native=self.box(node)))
         _require(len({row['id'] for row in rows}) == len(rows), 'Duplicate visible business IDs')
         return rows
 
@@ -297,7 +330,7 @@ class Todo:
         nodes = self.nodes()
         controls = []
         for n in nodes:
-            if n.name in ROOT_CONTROLS or n.name in (NEW_EDITOR, NEW_ADD, '取消', '编辑待办内容', CLEAR_DONE, ON_TOP) or n.name.startswith((MANAGE, TOGGLE)):
+            if n.name in ROOT_CONTROLS or n.name in (NEW_EDITOR, NEW_ADD, '取消', '编辑待办内容', CLEAR_DONE, ON_TOP) or n.name.startswith((MANAGE, *ROW_ACTIONS['checkbox'])):
                 rect = self.box(n)
                 controls.append(dict(name=n.name, accessible=n.rect, native=rect,
                     logical=[round((rect[0]-x)/SCALE, 3), round((rect[1]-y)/SCALE, 3),
@@ -405,6 +438,7 @@ class Todo:
         self.report.setdefault('additions', []).extend([
             dict(id=first['id'], text=inline, opener='Ctrl+N', submit='Return'),
             dict(id=second['id'], text=dialog_text, opener='pointer', submit='Return')])
+        return first, second
 
     def add_inline(self, title, *, pointer=False):
         before = self.observation()
@@ -444,6 +478,7 @@ class Todo:
         until('host-confirmed add dialog dismissal', lambda: not any(n.name == NEW_EDITOR for n in self.nodes()))
         row = self.added(title, before)
         self.report.setdefault('additions', []).append(dict(id=row['id'], text=title, opener=opener, submit=submit, button=button))
+        return row
 
     def hide_and_reopen(self, method):
         before = self.observation()
@@ -623,7 +658,7 @@ class Todo:
     def run(self):
         empty = self.ready_empty()
         width, height = empty['logicalSize']
-        self.add_while_opening_dialog(SHORT, LONG)
+        _, long_row = self.add_while_opening_dialog(SHORT, LONG)
         order = [LONG, SHORT]
         self.rows(order); self.find('2 项')
         populated = self.snap('02-populated', surface=True)
@@ -643,14 +678,14 @@ class Todo:
         state = self.observation()
         _require(state['snapshot'] == prior['snapshot'] and state['postCount'] == prior['postCount'],
                  'State-only filtering changed data or submitted a mutation')
-        long_id = next(item['id'] for item in prior['snapshot']['items'] if item['text'] == LONG)
-        checkbox = self.click(TOGGLE + long_id)
-        until('host-confirmed long-row completion', lambda: self.find(TOGGLE + long_id).states & _CHECKED)
+        long_id = long_row['id']
+        checkbox = self.click_row_control(long_id)
+        until('host-confirmed long-row completion', lambda: self.row_control(long_id, 'checkbox').states & _CHECKED)
         baseline = self.observation()
         _require([(i['text'], i['done']) for i in baseline['snapshot']['items']] == [(LONG, True), (SHORT, False)],
                  'Completion changed the wrong row')
         self.snap('completed')
-        more = self.click(MANAGE + LONG)
+        more = self.click_row_control(long_id, 'menu')
         _require(checkbox[0]+checkbox[2] <= more[0], 'Row actions overlap')
         self.find('编辑'); self.snap('more-menu')
         self.click('编辑')
@@ -694,13 +729,13 @@ class Todo:
         self.focus_by_tab(COLLAPSE); self.key('space')
         until('filters collapse', lambda: not any(n.name == SEARCH for n in self.nodes()))
         _require(not self.find(EXPAND).states & _CHECKED, 'Collapsed filter control did not return')
-        self.add_dialog(THIRD, opener='pointer', submit='pointer')
+        third_row = self.add_dialog(THIRD, opener='pointer', submit='pointer')
         self.add_dialog(FOURTH, opener='space', submit='pointer')
         self.add_dialog(FIFTH, opener='Return', submit='Return')
         self.add_inline(SIXTH, pointer=True)
-        third_id = next(row['id'] for row in self.inventory() if row['text'] == THIRD)
-        self.click(TOGGLE + third_id)
-        until('host-confirmed second completed item', lambda: self.find(TOGGLE + third_id).states & _CHECKED)
+        third_id = third_row['id']
+        self.click_row_control(third_id)
+        until('host-confirmed second completed item', lambda: self.row_control(third_id, 'checkbox').states & _CHECKED)
         before_clear = self.inventory()
         _require({row['text'] for row in before_clear if row['done']} == {LONG, THIRD}, 'Wrong completed items')
         before_clear_rect = self.refresh_geometry()
