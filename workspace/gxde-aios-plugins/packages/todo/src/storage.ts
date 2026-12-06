@@ -230,11 +230,15 @@ export class TodoStorage {
       await rename(temporary, join(this.directory, 'state.json'));
       replaced = true;
       this.state = state;
-      const directory = await open(this.directory, 'r');
-      try {
-        await directory.sync();
-      } finally {
-        await directory.close();
+      // Windows cannot FlushFileBuffers on a read-only directory handle.
+      // The writable file is still synced and closed before the atomic rename above.
+      if (process.platform !== 'win32') {
+        const directory = await open(this.directory, 'r');
+        try {
+          await directory.sync();
+        } finally {
+          await directory.close();
+        }
       }
     } catch (error) {
       // A failed directory fsync has an uncertain durability outcome. Never continue
