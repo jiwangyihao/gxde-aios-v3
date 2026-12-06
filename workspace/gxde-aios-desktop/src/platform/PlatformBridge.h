@@ -48,6 +48,7 @@ public:
     Q_INVOKABLE bool beginWindowGrid(QWindow *portal);
     Q_INVOKABLE bool selectGridWindow(const QString &sessionKey, const QString &id);
     Q_INVOKABLE bool cancelWindowGrid();
+    Q_INVOKABLE bool dragPopupStillActive() const;
     Q_INVOKABLE bool showPortal(QWindow *window);
     Q_INVOKABLE void hidePortal();
     Q_INVOKABLE void releasePortal();

@@ -6,8 +6,9 @@ pkg_check_modules(GXDE_PORTAL_XCB REQUIRED IMPORTED_TARGET GLOBAL xcb xcb-xfixes
 target_sources(gxde_portal PRIVATE portal.cpp x11.cpp native.h window_grid_session.cpp)
 target_link_libraries(gxde_portal PRIVATE Qt6::DBus PkgConfig::GXDE_PORTAL_XCB PkgConfig::GXDE_EFFECTS_GIO)
 target_include_directories(gxde_portal PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-# Concrete optional consumer of the frozen v1 interface, not another copy of portal.h.
+# Concrete optional consumers of the frozen v1 interface, not another copy of portal.h.
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../include/gxde_portal/window_grid_session.h"
+              "${CMAKE_CURRENT_SOURCE_DIR}/../include/gxde_portal/drag_popup.h"
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/gxde_portal")
 
 pkg_check_modules(GXDE_PORTAL_WAYLAND QUIET IMPORTED_TARGET GLOBAL wayland-client)

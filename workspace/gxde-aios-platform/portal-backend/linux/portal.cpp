@@ -1,4 +1,5 @@
 #include "native.h"
+#include <gxde_portal/drag_popup.h>
 
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
@@ -234,6 +235,15 @@ public:
             native_->stop();
     }
 
+    bool popupStillActive() const
+    {
+        if (!running_ || !dragging_)
+            return false;
+        if (service_ || !isX11())
+            return true;
+        return native_ && x11DragPopupStillActive(*native_);
+    }
+
 private:
     Status chooseSource()
     {
@@ -369,6 +379,11 @@ namespace gxde::platform {
 std::unique_ptr<IDragWatcher> createDragWatcher()
 {
     return std::make_unique<linuxportal::DragWatcher>();
+}
+bool dragPopupStillActive(const IDragWatcher &watcher)
+{
+    const auto *linuxWatcher = dynamic_cast<const linuxportal::DragWatcher *>(&watcher);
+    return linuxWatcher && linuxWatcher->popupStillActive();
 }
 std::unique_ptr<IOverlayWindow> createOverlayWindow(QWindow &window)
 {

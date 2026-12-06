@@ -35,6 +35,7 @@ public:
 };
 
 std::unique_ptr<IDragWatcher> x11Drag();
+bool x11DragPopupStillActive(const IDragWatcher &watcher);
 std::unique_ptr<ITaskWindows> x11Tasks();
 // After list(): nullopt if the chooser cannot be identified safely; an empty
 // token means its known XID is not among the backend's task windows.

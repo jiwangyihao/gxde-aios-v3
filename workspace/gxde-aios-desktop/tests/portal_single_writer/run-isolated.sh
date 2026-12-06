@@ -6,7 +6,7 @@ here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 if [[ ${1:-} == --inside ]]; then
     [[ $# == 1 && $HOME == /mnt/profile/home && $DSH_HOME == /mnt/profile/dsh ]]
     for ns in user net mnt pid; do key=W3_OUTER_${ns^^}; [[ $(readlink /proc/self/ns/"$ns") != "${!key}" ]]; done
-    if [[ $W7_PORTAL_SCENE == drag-consume || $W7_PORTAL_SCENE == staging-order* || $W7_PORTAL_SCENE == remove-ack-normal || $W7_PORTAL_SCENE == remove-ack-lost || $W7_PORTAL_SCENE == save-ack-* ]]; then
+    if [[ $W7_PORTAL_SCENE == global-drag || $W7_PORTAL_SCENE == drag-consume || $W7_PORTAL_SCENE == staging-order* || $W7_PORTAL_SCENE == remove-ack-normal || $W7_PORTAL_SCENE == remove-ack-lost || $W7_PORTAL_SCENE == save-ack-* ]]; then
         # The Qt legacy-store check reads data beneath this verified private HOME.
         export XDG_DATA_HOME="$HOME/data"
     fi
@@ -22,6 +22,10 @@ if [[ ${1:-} == --inside ]]; then
     fi
     if [[ $W7_PORTAL_SCENE == draft-consumer ]]; then
         exec dbus-run-session -- timeout --signal=TERM --kill-after=8s 240s /usr/bin/python3 -B "$here/../portal_draft_consumer/receipts.py"
+    elif [[ $W7_PORTAL_SCENE == global-drag ]]; then
+        exec timeout --signal=TERM --kill-after=8s 130s dbus-run-session -- \
+            xvfb-run -a -s '-screen 0 1600x1000x24 -dpi 96 -nolisten tcp -noreset' \
+            /usr/bin/python3 -B "$here/global_drag_x11.py"
     elif [[ $W7_PORTAL_SCENE == drag-consume ]]; then
         exec timeout --signal=TERM --kill-after=8s 130s dbus-run-session -- \
             xvfb-run -a -s '-screen 0 1600x1000x24 -dpi 96 -nolisten tcp -noreset' \
@@ -50,12 +54,12 @@ if [[ ${1:-} == --inside ]]; then
     exec dbus-run-session -- timeout --signal=TERM --kill-after=8s 240s /usr/bin/python3 -B "$here/desktop.py"
 fi
 usage() {
-    printf 'Usage: bash %s --app APP --source HELPER --runtime RUNTIME --artifacts DIR [--gxtk7-prefix SDK] [--save-ack [--scene text|result followed by -normal|-local|-refused|-lost] [--locale zh_CN|en_US|en_GB] | --cancel-download | --remove-ack | --drag-receipt TARGET | --staging-order [--scene order|concurrent|all] | --draft-consumer | --fullscreen | --audio-details | --live-displays X11_PREFIX --screen-probe OBSERVER | --geometry --screen-probe PROBE [--scene edge|roomy|limited|all] [--preview]]\n' "$0" >&2
+    printf 'Usage: bash %s --app APP --source HELPER --runtime RUNTIME --artifacts DIR [--gxtk7-prefix SDK] [--global-drag | --save-ack [--scene text|result followed by -normal|-local|-refused|-lost] [--locale zh_CN|en_US|en_GB] | --cancel-download | --remove-ack | --drag-receipt TARGET | --staging-order [--scene order|concurrent|all] | --draft-consumer | --fullscreen | --audio-details | --live-displays X11_PREFIX --screen-probe OBSERVER | --geometry --screen-probe PROBE [--scene edge|roomy|limited|all] [--preview]]\n' "$0" >&2
     printf 'Geometry requires M9_LANE, M9_TEST_HOME under its profile, and artifacts under its evidence directory. No build or dependency download is performed.\n' >&2
     exit 2
 }
 app= source= runtime= artifacts= probe= scene=all geometry=0 preview=0 draft_consumer=0 fullscreen=0 audio=0 remove_ack=0 cancel_download=0 save_ack=0
-staging_order=0
+staging_order=0 global_drag=0
 drag_target=
 display_prefix=
 locale=zh_CN
@@ -63,6 +67,7 @@ sdk=
 while [[ $# -gt 0 ]]; do
     case $1 in
         --draft-consumer) draft_consumer=1; shift; continue ;;
+        --global-drag) global_drag=1; shift; continue ;;
         --fullscreen) fullscreen=1; shift; continue ;;
         --audio-details) audio=1; shift; continue ;;
         --cancel-download) cancel_download=1; shift; continue ;;
@@ -88,7 +93,7 @@ while [[ $# -gt 0 ]]; do
     esac
     shift 2
 done
-modes=$(( geometry + draft_consumer + fullscreen + audio + remove_ack + cancel_download + save_ack + staging_order + (${#drag_target} != 0) ))
+modes=$(( geometry + draft_consumer + fullscreen + audio + remove_ack + cancel_download + save_ack + staging_order + global_drag + (${#drag_target} != 0) ))
 (( modes <= 1 )) && [[ -z $display_prefix || $modes == 0 ]] || usage
 [[ $locale == zh_CN || ( $save_ack == 1 && ( $locale == en_US || $locale == en_GB ) ) ]] || usage
 [[ -x $app && -x $source && -d $artifacts && -d $runtime/node_modules ]] || usage
@@ -124,6 +129,10 @@ else
                --ro-bind "$here/../../../gxde-aios-plugins/test" /mnt/consumer-host/test
                --symlink /mnt/runtime/scripts /mnt/consumer-host/scripts
                --symlink /mnt/runtime/node_modules /mnt/consumer-host/node_modules)
+    elif [[ $global_drag == 1 ]]; then
+        extra=(--cap-drop ALL)
+        scenes=(global-drag)
+        prefix=portal-global-drag
     elif [[ $fullscreen == 1 ]]; then
         extra=(--cap-drop ALL --setenv W5_FULLSCREEN 1)
         prefix=portal-fullscreen
@@ -175,7 +184,7 @@ if [[ -n $sdk ]]; then
             --setenv QML_IMPORT_PATH "/mnt/gxtk7/${qml_roots[0]#"$sdk"/}")
 fi
 for tool in bwrap dbus-run-session dbus-daemon Xvfb openbox xdotool xdpyinfo xwininfo xprop timeout; do command -v "$tool" >/dev/null; done
-if (( remove_ack || cancel_download || save_ack || staging_order )) || [[ -n $drag_target ]]; then
+if (( remove_ack || cancel_download || save_ack || staging_order || global_drag )) || [[ -n $drag_target ]]; then
     for tool in xvfb-run xauth; do command -v "$tool" >/dev/null; done
 fi
 source_root=$(cd "$here/../../.." && pwd -P)

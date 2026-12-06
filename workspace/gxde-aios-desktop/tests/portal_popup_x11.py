@@ -25,6 +25,7 @@ from attachments.verify import boot_display, require, stop
 
 
 MAIN = 'GXDE AIOS · 桌面工作台'
+SETTINGS = '工作台设置'
 PORTAL = '传送门 · GXDE AIOS'
 SOURCE = 'W4 attachment drag source'
 SWITCH = '拖动时自动弹出传送门'
@@ -341,12 +342,12 @@ class WindowAccessibility(_Accessibility):
 
 
 class Proof:
-    def __init__(self, args, root, stack, result):
+    def __init__(self, args, root, stack, result, *, app_env=None):
         self.args, self.root, self.result = args, root, result
         self.native = Native(root); stack.callback(self.native.close)
         self.access = WindowAccessibility(); stack.callback(self.access.close)
         log = stack.enter_context((root / 'qt.log').open('wb'))
-        self.app = sp.Popen([args.app, '--daemon'], stdout=log, stderr=log)
+        self.app = sp.Popen([args.app, '--daemon'], stdout=log, stderr=log, env=app_env)
         stack.callback(stop, self.app)
         self.source = None
         self.log, self.source_rows, self.source_buffer = log, [], b''
@@ -465,22 +466,27 @@ class Proof:
         window = self.until(lambda: self.window(MAIN), 'Shipping workspace did not map')
         _run('xdotool', 'windowsize', '--sync', window['xid'], 800, 900,
              'windowmove', '--sync', window['xid'], 10, 40, 'windowactivate', '--sync', window['xid'])
-        self.click(MAIN, '连接 DSH')
-        tab = self.control(MAIN, '引擎连接')
-        # AT-SPI can expose delegates outside a clipped ScrollView. Put the target
-        # comfortably between the actual tab bar and footer before clicking it.
-        dialog = self.control(MAIN, '工作台设置', action=False, role='dialog')
-        low = tab.rect[1] + tab.rect[3] + 16
-        high = dialog.rect[1] + dialog.rect[3] - 60
-        wheel_x = dialog.rect[0] + dialog.rect[2] // 2
-        wheel_y = (low + high) // 2
+        def connection_header():
+            names = [node.name for node in self.access.in_window(self.app.pid, MAIN)
+                     if node.visible and node.enabled and 'Action' in node.interfaces
+                     and node.name in ('连接 DSH', 'DSH 已连接')]
+            require(len(names) <= 1, 'Ambiguous genuine connection header')
+            return names[0] if names else None
+        header = self.until(connection_header, 'The genuine connection header is missing')
+        self.click(MAIN, header)
+        dialog = self.until(lambda: self.window(SETTINGS), 'The native settings window did not map')
+        require(self.native.property(dialog['xid'], 'WM_TRANSIENT_FOR') == [window['xid']],
+                'Settings does not belong to the genuine workbench')
+        x, y, width, height = dialog['rect']
+        low, high = y + 48, y + height - 28
+        wheel_x, wheel_y = x + 3 * width // 4, (low + high) // 2
         require(low < high, 'No visible settings viewport')
         for _ in range(32):
-            matches = [n for n in self.access.in_window(self.app.pid, MAIN) if n.name == SWITCH and n.enabled]
+            matches = [n for n in self.access.in_window(self.app.pid, SETTINGS) if n.name == SWITCH and n.enabled]
             require(len(matches) == 1, 'Expected exactly one automatic-popup control in settings')
             _, y, _, h = matches[0].rect
             if low <= y and y + h <= high:
-                return
+                return header
             _run('xdotool', 'mousemove', wheel_x, wheel_y, 'click', 5 if y + h > high else 4)
         raise AssertionError('The genuine settings page did not scroll the switch into view')
 
@@ -488,9 +494,7 @@ class Proof:
         _run('xdotool', 'key', 'Escape')
         # Minimizing a workspace can hide its transient tool windows under a WM;
         # that would test a different policy from changing the popup preference.
-        self.until(lambda: not any(node.visible and node.name == '引擎连接'
-                                   for node in self.access.in_window(self.app.pid, MAIN)),
-                   'The genuine settings dialog did not close')
+        self.until(lambda: not self.window(SETTINGS), 'The genuine settings window did not close')
 
     def manual(self):
         self.forward('--portal')
@@ -555,13 +559,25 @@ class Proof:
                 'An unattributed native map prevents a no-transient-map conclusion')
         require(not self.window(PORTAL), 'Portal is mapped in a prohibited interval')
 
-    def gesture(self, name, *, automatic=False, short=False, stage=False, preserved=None):
+    def input(self, *args):
+        record = {'argv': list(map(str, args)), 'beginNs': time.monotonic_ns()}
+        self.result.setdefault('gestureInputs', []).append(record)
+        try:
+            return _run(*args)
+        finally:
+            record['endNs'] = time.monotonic_ns()
+
+    def gesture(self, name, *, automatic=False, short=False, stage=False, preserved=None,
+                escape=False, short_bound_ns=SHORT_BOUND_NS):
         row = {'step': name, 'heldSecondsRequested': None if short else HELD_SECONDS,
                'postReleaseSecondsRequested': AFTER_SECONDS, 'short': short,
+               'shortBoundNs': short_bound_ns if short else None,
+               'endAction': 'Escape-while-button1-held' if escape else 'physical-release',
+               'inputBegin': len(self.result.get('gestureInputs', [])),
                'expected': 'automatic-map' if automatic else 'preserve-visible' if preserved else 'no-map'}
         self.result['steps'].append(row)  # Partial evidence survives every failure.
         node = self.control(SOURCE, '拖入原始文件')
-        _run('xdotool', 'windowactivate', '--sync', self.source_xid)
+        self.input('xdotool', 'windowactivate', '--sync', self.source_xid)
         self.until(lambda: self.native.active() == self.source_xid, 'Source did not regain focus')
         row['baseline'] = self.native.snapshot()
         require(row['baseline']['focusPid'] == self.source.pid and not row['baseline']['button1Down'],
@@ -570,11 +586,11 @@ class Proof:
         mark = self.native.mark(); row['nativeEventBegin'] = mark
         x, y, width, height = node.rect
         x += min(50, width // 3); y += height // 2
-        _run('xdotool', 'mousemove', x, y, 'mousedown', 1)
+        self.input('xdotool', 'mousemove', x, y, 'mousedown', 1)
         self.down = True
         try:
             row['thresholdCommandBeginNs'] = time.monotonic_ns()
-            _run('xdotool', 'mousemove', x + 36, y)
+            self.input('xdotool', 'mousemove', x + 36, y)
             def started():
                 self.read_source()
                 return len(self.source_rows) == offset + 1 and self.native.selection()
@@ -607,16 +623,25 @@ class Proof:
                     row['crop'] = self.capture(PORTAL, SWITCH, name)
                 else:
                     row['crop'] = self.capture(SOURCE, '拖入原始文件', name)
-            if stage:
+            if escape:
+                row['beforeEscape'] = self.native.snapshot()
+                require(row['beforeEscape']['button1Down'] and row['beforeEscape']['focusPid'] == self.source.pid
+                        and row['beforeEscape']['activeWindow'] == self.source_xid,
+                        'Escape must be sent to the independent source while button 1 remains held')
+                row['escapeCommandBeginNs'] = time.monotonic_ns()
+                self.input('xdotool', 'key', 'Escape')
+                row['escapeCommandEndNs'] = time.monotonic_ns()
+            elif stage:
                 target = self.control(PORTAL, '暂存区放置区', action=False)
                 tx, ty, tw, th = target.rect
-                _run('xdotool', 'mousemove', tx + tw // 2, ty + th // 2)
+                self.input('xdotool', 'mousemove', tx + tw // 2, ty + th // 2)
                 time.sleep(.08)  # Let the real Xdnd target accept before physical release.
-                _run('xdotool', 'mouseup', 1)
+                self.input('xdotool', 'mouseup', 1)
             else:
-                _run('xdotool', 'mousemove', 1598, 998, 'mouseup', 1)
-            self.down = False
-            row['releaseCommandEndNs'] = time.monotonic_ns()
+                self.input('xdotool', 'mousemove', 1598, 998, 'mouseup', 1)
+            if not escape:
+                self.down = False
+                row['releaseCommandEndNs'] = time.monotonic_ns()
             def finished():
                 self.read_source()
                 return len(self.source_rows) > offset + 1
@@ -630,8 +655,15 @@ class Proof:
                     'External QDrag returned an unexpected action or transaction count')
             if short:
                 row['dragDurationUpperBoundNs'] = row['returnObservedNs'] - row['thresholdCommandBeginNs']
-                require(row['dragDurationUpperBoundNs'] < SHORT_BOUND_NS,
-                        'Short drag start/return bracket was not below 80 ms; not accepted as a short-gesture proof')
+                require(row['dragDurationUpperBoundNs'] < short_bound_ns,
+                        'Short drag start/return bracket exceeded its requested bound; not accepted as a short-gesture proof')
+            if escape:
+                row['returnedWhileHeld'] = self.native.snapshot()
+                require(row['returnedWhileHeld']['button1Down'],
+                        'Escape cancellation returned only after button 1 was released')
+                self.input('xdotool', 'mouseup', 1)
+                self.down = False
+                row['releaseCommandEndNs'] = time.monotonic_ns()
             # Qt can retain XdndSelection for a late data request after QDrag::exec returned.
             # The source's matching return above and the physical release delimit this gesture.
             row['released'] = self.native.snapshot()
@@ -664,10 +696,12 @@ class Proof:
             self.original_unchanged()
         finally:
             self.release_on_exit()
+            row['inputEnd'] = len(self.result.get('gestureInputs', []))
+        return row
 
     def release_on_exit(self):
         if self.down:
-            _run('xdotool', 'mousemove', 1598, 998, 'mouseup', 1)
+            self.input('xdotool', 'mousemove', 1598, 998, 'mouseup', 1)
             self.down = False
 
     def preserved(self):
@@ -700,8 +734,8 @@ class Proof:
         require(not self.window(PORTAL) and not self.desk() and self.preference() is None,
                 'A fresh daemon must start without a Portal, contents or a stored automatic-popup preference')
         self.settings()
-        require(self.checked(MAIN), 'Fresh genuine main switch did not reflect the enabled default')
-        self.set_switch(MAIN, False); self.leave_settings()
+        require(self.checked(SETTINGS), 'Fresh genuine main switch did not reflect the enabled default')
+        self.set_switch(SETTINGS, False); self.leave_settings()
         self.gesture('disabled-held-empty')
         manual = self.manual()
         require(not self.checked(PORTAL), 'Portal control did not reflect the main-window OFF setting')
@@ -741,10 +775,10 @@ class Proof:
         retained = self.preserved()
         self.gesture('disabled-held-existing-pinned-panel', preserved=retained)
         self.settings()
-        require(not self.checked(MAIN), 'Main switch did not reflect the Portal OFF transition')
+        require(not self.checked(SETTINGS), 'Main switch did not reflect the Portal OFF transition')
         for value in (True, False):
             mark = self.native.mark()
-            self.set_switch(MAIN, value)
+            self.set_switch(SETTINGS, value)
             self.require_preserved(retained)
             require(self.checked(PORTAL) == value, 'The other genuine switch did not synchronize')
             self.native.pump()
@@ -756,10 +790,10 @@ class Proof:
                                      'pinCrop': self.capture(PORTAL, PIN, 'preserved-panel-pin'),
                                      'rowCrop': self.capture(PORTAL, '内容操作 ' + self.file.name, 'preserved-original')})
         self.hide()  # Explicit dismissal intentionally clears the panel pin, not item pins.
-        self.settings(); self.set_switch(MAIN, True); self.leave_settings()
+        self.settings(); self.set_switch(SETTINGS, True); self.leave_settings()
         self.gesture('enabled-held-hidden-nonempty')
         require(self.desk() == retained['items'], 'Hidden nonempty gesture modified staged originals')
-        self.settings(); self.set_switch(MAIN, False); self.leave_settings()
+        self.settings(); self.set_switch(SETTINGS, False); self.leave_settings()
         final = self.manual()
         require(not self.checked(PORTAL) and self.desk() == retained['items'],
                 'Explicit manual OFF opening failed to retain the staged/pinned originals')

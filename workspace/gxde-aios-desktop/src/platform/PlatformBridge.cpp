@@ -12,6 +12,9 @@
 #ifdef GXDE_DESKTOP_NOTIFICATIONS
 #include <gxde_platform/notifications.h>
 #endif
+#ifdef Q_OS_LINUX
+#include <gxde_portal/drag_popup.h>
+#endif
 #ifdef GXDE_DESKTOP_WINDOW_GRID
 #include <gxde_portal/window_grid_session.h>
 #endif
@@ -538,6 +541,14 @@ bool PlatformBridge::transitionGrid(GridOperation op, QString id) {
     return bool(state);
 }
 #endif
+bool PlatformBridge::dragPopupStillActive() const {
+#ifdef Q_OS_LINUX
+    return gxde::platform::dragPopupStillActive(*m_drag);
+#else
+    // These watchers cancel the popup deadline via their drag-ended event.
+    return true;
+#endif
+}
 bool PlatformBridge::showPortal(QWindow *window) {
     if (!window) return false;
     if (m_window != window) {
