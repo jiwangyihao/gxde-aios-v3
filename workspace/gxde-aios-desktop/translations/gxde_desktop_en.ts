@@ -1639,6 +1639,10 @@ Select the destination conversation before restoring the text and images. You st
             <translation>Extract links and email addresses</translation>
         </message>
         <message>
+            <source>提取的链接与邮箱</source>
+            <translation>Extracted links and email addresses</translation>
+        </message>
+        <message>
             <source>本地分词</source>
             <translation>Local word segmentation</translation>
         </message>
