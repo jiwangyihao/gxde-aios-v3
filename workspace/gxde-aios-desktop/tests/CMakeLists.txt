@@ -210,6 +210,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     endif()
 
     if(GXDE_DSH_MANAGED_RUNTIME)
+        add_subdirectory(wayland_drop)
         if(TARGET portal_drag_receipt_target)
             set(drag_artifacts "${CMAKE_BINARY_DIR}/artifacts/portal-drag-consume")
             file(MAKE_DIRECTORY "${drag_artifacts}")

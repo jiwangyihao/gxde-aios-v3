@@ -27,7 +27,9 @@ add_custom_command(OUTPUT "${header}" "${code}"
 add_executable(f135_wayland_receiver receiver.cpp "${header}" "${code}")
 target_include_directories(f135_wayland_receiver PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 target_link_libraries(f135_wayland_receiver PRIVATE Qt6::Core PkgConfig::F135_WL)
-add_dependencies(f135_wayland f135_wayland_receiver)
-add_test(NAME f135_wayland_delivery COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/../private-desktop.sh"
-    "$<TARGET_FILE:f135_source>" "$<TARGET_FILE:f135_wayland_receiver>" "$<TARGET_FILE:f135_wayland>" wayland accept-pinned)
-set_tests_properties(f135_wayland_delivery PROPERTIES TIMEOUT 30)
+if(TARGET f135_wayland)
+    add_dependencies(f135_wayland f135_wayland_receiver)
+    add_test(NAME f135_wayland_delivery COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/../private-desktop.sh"
+        "$<TARGET_FILE:f135_source>" "$<TARGET_FILE:f135_wayland_receiver>" "$<TARGET_FILE:f135_wayland>" wayland accept-pinned)
+    set_tests_properties(f135_wayland_delivery PROPERTIES TIMEOUT 30)
+endif()
