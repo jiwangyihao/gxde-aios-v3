@@ -38,7 +38,14 @@ const usageFixtures = {
   empty: [],
 };
 const source = {kind: 'model', provider: 'deepseek', model: 'deepseek-chat'};
-const walletPayload = {
+const viewport = process.env.GXDE_ACCOUNTING_VIEWPORT === '1';
+// Long decimal strings and many rows exercise scrolling without inventing prices or rounding money.
+const walletPayload = viewport ? {
+  normal_wallets: Array.from({length: 24}, (_, index) => ({currency: index % 2 ? 'CNY' : 'USD',
+    balance: '123456789012345678901234567890.' + '1234567890'.repeat(6) + String(730001 + index)})),
+  bonus_wallets: Array.from({length: 24}, (_, index) => ({currency: index % 2 ? 'CNY' : 'USD',
+    balance: '0.' + '9876543210'.repeat(6) + String(840001 + index)})),
+} : {
   normal_wallets: [{currency: 'USD', balance: '27.375'}, {currency: 'CNY', balance: '0E-16'}],
   bonus_wallets: [{currency: 'USD', balance: '0.000'}, {currency: 'CNY', balance: '4.125'}],
 };
@@ -88,7 +95,8 @@ function tapWalletResponse(response) {
       const safe = value === null ? null : value.status === 'failed' ? {status:'failed'} : {
         status:value.status, value:value.value, bonusWallets:value.bonusWallets};
       wallet.responses.push({httpStatus: response.statusCode, value: safe});
-      if (wallet.responses.length > 16) wallet.responses.shift();
+      // Keep the long viewport snapshots within the same bounded observation protocol.
+      if (wallet.responses.length > (viewport ? 4 : 16)) wallet.responses.shift();
     } catch {
       wallet.responseDecodeFailures++;
     }
