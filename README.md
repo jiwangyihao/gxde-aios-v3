@@ -2,7 +2,7 @@
 
 **状态：桌面产品持续收口，原机整体验收与正式发行未完成；144 个有效条目中，76 项尚待收口。**
 
-统计更新（北京时间）**2026-12-06 14:54:02（UTC+08:00）** · 本页统计的代码 **`6203a90`** · 实时公开主线 [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
+统计更新（北京时间）**2026-12-06 15:31:53（UTC+08:00）** · 本页统计的代码 **`b703462`** · 实时公开主线 [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
 
 **桌面做产品，DSH 做内核，不复刻 Gemini CLI。** [运行与安装](#官方-dsh-发行入口) · [源码导航](#文件导航) · [逐项台账](workspace/contracts/COVERAGE_MATRIX.json) · [公开实拍/缺陷](docs/real-device-qa/PROGRESS.md)。静态代码号绑定本页统计，实时徽章跟随公开 `main`（可能缓存一分钟）。
 
@@ -50,13 +50,13 @@
 | N08 · 可插拔静态形象、逐作品署名、关闭和缺包 | 部分实现：星小火随独立数据包安装，首次显示带逐图署名，关闭后重启仍隐藏。运行中换色同步切换图片与署名。同版本覆盖恢复缺失署名，卸载保留其他形象包与用户设置。 立绘已放大，主窗只留两行署名，完整出处和许可可在详情中复制。 移动发行目录后，选装包的两张图和许可仍能读到。 | 在正式系统安装及目标平台复验形象显示和设置。 |
 N03 公开源码核对点：[真实模型接收端的字节/来源断言](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/tests/attachments/verify.py#L78-L113)、[仅本机预览提示](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/AttachmentPreviewDialog.qml#L58-L64)、[明确发送边界](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/ChatComposer.qml#L193-L197)。源码可审计，不公开私有原始收件或截图。
 ## 最近合入（日期为提交的北京时间）
+- **2026-12-06 · 桌面待办：** [中英待办行读出事项和操作；键盘菜单关闭后按原事项恢复焦点 · `b703462`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b703462f6da84af0d3109b6c5892800f34a54b38)。
+- **2026-12-06 · 聊天窗外观：** [聊天窗随 GXDE 明暗切换；Qt 软件渲染改用方角，避免客户区变透明 · `4afde04`](https://github.com/jiwangyihao/gxde-aios-v3/commit/4afde04686b03d381cc9f7960f29152f53b3d7f3)。
+- **2026-12-06 · 其他主线：** [M9 DOCS: 区分传送门拖出消费的当前与历史行为 · `fcf2a1c`](https://github.com/jiwangyihao/gxde-aios-v3/commit/fcf2a1c43d05fc98c09f39177f8bdbd0646dfc92)；[M9 DOCS: 区分安装包搬移、启动器传参和暂存表单实测 · `37efe88`](https://github.com/jiwangyihao/gxde-aios-v3/commit/37efe889f2970af18bac66ba5a483d6a47820448)。
 - **2026-12-06 · 传送门拖出：** [Linux/X11：协作的 XDND v5 直接目标确认收件后才移除未固定项；取消、拒收和固定项均保留 · `6203a90`](https://github.com/jiwangyihao/gxde-aios-v3/commit/6203a90a577d57a767a7638464032b302dcea985)。
-- **2026-12-06 · 其他主线：** [M9 DOCS: 区分安装包搬移、启动器传参和暂存表单实测 · `37efe88`](https://github.com/jiwangyihao/gxde-aios-v3/commit/37efe889f2970af18bac66ba5a483d6a47820448)；[M9 DOCS: 同步原生面板、数据目录与两端实测进度 · `62b740c`](https://github.com/jiwangyihao/gxde-aios-v3/commit/62b740c8ed7cabc8a9545b9f8005641f5eb5eb4f)。
 - **2026-12-06 · 传送门表单：** [Linux 安装版可取消后重开表单，退出后从同一目录恢复窗口大小 · `e2d01a7`](https://github.com/jiwangyihao/gxde-aios-v3/commit/e2d01a7142da9597dda3ef5bba6c8191788335ca)。
 - **2026-12-06 · macOS 打包：** [修正 QtQuick 父模块部署顺序；Linux 搬移样件保留模块描述和包内插件链接 · `9b08b21`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9b08b214fb79b8761d5fcc77291fab54927d7ec6)。
 - **2026-12-06 · Windows 启动器：** [Wine 下 15 种调用均将原参数传到子进程，含带空格和中文的目录 · `8fdcf00`](https://github.com/jiwangyihao/gxde-aios-v3/commit/8fdcf001e20e3f5e38cf3ea9b092327591a3be16)。
-- **2026-12-06 · 原生面板：** [插件停用后立即撤下旧按钮，即使新清单尚未送达 · `bc0a74f`](https://github.com/jiwangyihao/gxde-aios-v3/commit/bc0a74f2ab94520a6926174dc334def093e63a11)。
-- **2026-12-06 · 桌面启动：** [支持 --data-dir：同目录唤回原窗口，不同目录可独立运行 · `4d9d570`](https://github.com/jiwangyihao/gxde-aios-v3/commit/4d9d5708bd2bbd40dfc5add287985bed97be7918)。
 
 ## 发布前 TODO
 - 继续完成 GXTK7 三端控件、窗体和文案验收。
