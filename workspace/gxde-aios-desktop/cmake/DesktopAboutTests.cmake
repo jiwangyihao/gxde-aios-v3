@@ -25,3 +25,17 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GXDE_TEST_ABOUT_BRIDGE)
         --bridge "${GXDE_TEST_ABOUT_BRIDGE}" --artifacts "${CMAKE_BINARY_DIR}/artifacts/about-window")
     set_tests_properties(about_window_x11 PROPERTIES LABELS "integration;private-x11;localization" TIMEOUT 120)
 endif()
+
+# This checks the installed app, not the QuickTest shell or a build-tree executable.
+set(GXDE_TEST_ABOUT_INSTALL_PREFIX "" CACHE PATH "Desktop installation for About reading checks")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GXDE_TEST_ABOUT_INSTALL_PREFIX)
+    find_program(GXDE_PREFERENCE_PYTHON NAMES python3 HINTS /usr/bin REQUIRED)
+    foreach(layout IN ITEMS narrow wide)
+        add_test(NAME about_reading_${layout}_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/d1/about_reading_x11.py" --layout "${layout}"
+            --prefix "${GXDE_TEST_ABOUT_INSTALL_PREFIX}" --clipboard $<TARGET_FILE:portal_drag_source>
+            --qml-root "${GXDE_GXTK7_QML_ROOT}" --library-root "$<TARGET_FILE_DIR:GxdeBernese::Qt6>"
+            --artifacts "${CMAKE_BINARY_DIR}/artifacts/about-reading")
+        set_tests_properties(about_reading_${layout}_x11 PROPERTIES LABELS "integration;private-x11;installation" TIMEOUT 90)
+    endforeach()
+endif()

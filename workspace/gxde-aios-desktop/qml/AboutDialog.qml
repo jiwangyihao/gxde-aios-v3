@@ -20,8 +20,10 @@ WorkbenchDialog {
         button.objectName = "aboutCloseButton"
         button.text = qsTr("关闭")
         button.Accessible.name = button.text
+        button.KeyNavigation.tab = licenseNotice
         button.KeyNavigation.backtab = upstreamSource
         upstreamSource.KeyNavigation.tab = button
+        bar.position = 0
         button.forceActiveFocus(Qt.PopupFocusReason)
     }
     onClosed: {
@@ -34,23 +36,71 @@ WorkbenchDialog {
         enabled: dialog.visible && dialog.activeFocusItem === dialog.standardButton(DialogButtonBox.Close)
         onActivated: dialog.reject()
     }
-    onActiveFocusItemChanged: Qt.callLater(revealFocusedLink)
+    readonly property Item focusedContent: {
+        const control = activeFocusItem
+        for (let item = control; item; item = item.parent)
+            if (item === sections) return control
+        return null
+    }
+    onActiveFocusItemChanged: Qt.callLater(revealFocus)
 
-    function revealFocusedLink() {
-        if (!visible || activeFocusItem !== upstreamSource) return
-        const viewport = scroll.contentItem
-        const rect = upstreamSource.mapToItem(viewport.contentItem,
-                                              Qt.rect(0, 0, upstreamSource.width, upstreamSource.height))
-        viewport.contentY = Math.max(0, Math.min(rect.y + rect.height - viewport.height,
-                                               viewport.contentHeight - viewport.height))
+    function revealFocus() {
+        const control = focusedContent
+        if (!visible || !control) return
+        const view = scroll.contentItem
+        const top = control.mapToItem(view, 0, 0).y
+        if (top < 0 || control.height > view.height) view.contentY += top
+        else if (top + control.height > view.height) view.contentY += top + control.height - view.height
+    }
+    function pageTo(position) {
+        bar.position = Math.max(0, Math.min(1 - bar.size, position))
+        const control = focusedContent
+        if (!control) return
+        const view = scroll.contentItem
+        const top = control.mapToItem(view, 0, 0).y
+        if (top >= view.height || top + control.height <= 0) bar.forceActiveFocus(Qt.TabFocusReason)
+    }
+    readonly property bool canPage: active && bar.size < 1
+    Shortcut { sequence: "PgUp"; enabled: dialog.canPage; onActivated: dialog.pageTo(bar.position - bar.size) }
+    Shortcut { sequence: "PgDown"; enabled: dialog.canPage; onActivated: dialog.pageTo(bar.position + bar.size) }
+    Shortcut { sequence: "Home"; enabled: dialog.canPage; onActivated: dialog.pageTo(0) }
+    Shortcut { sequence: "End"; enabled: dialog.canPage; onActivated: dialog.pageTo(1 - bar.size) }
+
+    component ReadingText: GX.TextArea {
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        implicitHeight: Math.ceil(contentHeight) + topPadding + bottomPadding
+        background.visible: activeFocus
+        readOnly: true
+        activeFocusOnTab: true
+        selectByKeyboard: true
+        selectByMouse: true
+        textFormat: TextEdit.PlainText
+        wrapMode: TextEdit.Wrap
+        Accessible.name: text
+        Accessible.readOnly: true
     }
 
     ScrollView {
         id: scroll
         anchors.fill: parent
+        Accessible.name: dialog.title
         clip: true
         contentWidth: availableWidth
+        leftPadding: mirrored ? bar.implicitWidth : 0
+        rightPadding: mirrored ? 0 : bar.implicitWidth
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+        ScrollBar.vertical: GX.ScrollBar {
+            id: bar
+            parent: scroll
+            x: scroll.mirrored ? 0 : scroll.width - width
+            y: scroll.topPadding
+            height: scroll.availableHeight
+            policy: size < 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+            Accessible.name: dialog.title
+        }
         ColumnLayout {
+            id: sections
             width: scroll.availableWidth
             spacing: Metrics.spaceL
             GX.Label {
@@ -98,23 +148,18 @@ WorkbenchDialog {
                 font.bold: true
                 Accessible.role: Accessible.Heading
             }
-            GX.Label {
+            ReadingText {
+                id: licenseNotice
                 objectName: "aboutShellLicense"
                 text: qsTr("本版 GXDE AIOS 未声明应用许可证。")
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
             }
-            GX.Label {
+            ReadingText {
                 objectName: "aboutShellSource"
                 text: qsTr("本应用源码：%1").arg("https://github.com/jiwangyihao/gxde-aios-v3")
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
             }
-            GX.Label {
+            ReadingText {
                 objectName: "aboutLegacyReference"
                 text: qsTr("旧版参考项目 gxde-ai-see（GXDE OS Team）的许可是 GPL-3.0-or-later。")
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
             }
             GX.Button {
                 id: upstreamSource
@@ -122,6 +167,7 @@ WorkbenchDialog {
                 text: qsTr("旧版参考源码：github.com/GXDE-OS/gxde-ai-see")
                 Accessible.name: text
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
                 contentItem: GX.Label {
                     text: upstreamSource.text
                     textFormat: Text.PlainText

@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-from attachments.desktop import _Accessibility, _Desktop, _private_environment
+from attachments.desktop import _Accessibility, _Desktop, _private_environment, _run
 from attachments.verify import boot_display, line, require, stop
 
 
@@ -44,16 +44,48 @@ def process_receipt(child, executable):
 
 
 class AboutWindow(_Desktop):
-    def __init__(self, app, launch, env, artifacts, stack):
+    def __init__(self, app, launch, env, artifacts, stack, size=(1500, 938)):
         self.accessibility = _Accessibility()
         stack.callback(self.accessibility.close)
         self.evidence = {'windows': []}
         self.artifacts = artifacts
         self.drag_source = None
-        self.main = sp.Popen([app, '--chat'], cwd=env['HOME'], env=dict(env, GXDE_DSH_LAUNCH_URL=launch),
+        if launch:
+            env = dict(env, GXDE_DSH_LAUNCH_URL=launch)
+        self.main = sp.Popen([app, '--chat'], cwd=env['HOME'], env=env,
                              stdin=sp.DEVNULL, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
         stack.callback(stop, self.main)
-        self.window(self.main.pid, 'GXDE AIOS · Desktop workspace', 12, 18, 1500, 938)
+        if size is None:
+            # Let the work area constrain the shipping window. A synchronous resize to its
+            # current size on a small display need not produce a ConfigureNotify event.
+            def owned_window():
+                found = sp.run(['xdotool', 'search', '--onlyvisible', '--all', '--pid', str(self.main.pid),
+                                '--name', '^GXDE AIOS · Desktop workspace$'], capture_output=True, text=True)
+                ids = found.stdout.split()
+                return ids[0] if len(ids) == 1 else None
+            xid = self.wait('owned Chat window', owned_window)
+            _run('xdotool', 'windowactivate', xid)
+            self.evidence['windows'].append({'pid': self.main.pid, 'xid': xid})
+        else:
+            self.window(self.main.pid, 'GXDE AIOS · Desktop workspace', 12, 18, *size)
+
+    def open_about(self):
+        self.find('Desktop menu', action=True)
+        _run('xdotool', 'mousemove', 1, 1)
+        for _ in range(48):
+            if any(n.name == 'Desktop menu' and n.states & (1 << 12) for n in self.nodes()):
+                break
+            self.key('Tab')
+        else:
+            raise AssertionError('Tab did not reach the desktop menu')
+        self.key('Down')
+        for _ in range(16):
+            items = self.accessibility.nodes(self.main.pid, menu_item='About')
+            if any(n.states & ((1 << 12) | (1 << 23)) for n in items):
+                self.key('Return')
+                return
+            self.key('Down')
+        raise AssertionError('Arrow keys did not select About in the desktop menu')
 
     def labels(self, wanted):
         def visible():
@@ -128,7 +160,8 @@ def exercise(args, root, locale, mode, result):
                         'Desktop did not send the process locale and application release')
         case['finishedReads'] = reads
         case['phase'] = 'about-dialog'
-        case['entryRead'] = ui.click('About').name
+        ui.open_about()
+        case['entryRead'] = 'About'
         wanted = {'title': 'About GXDE AIOS', 'app': 'Application release: '+args.release,
                   'bridge': 'Extension bridge release: '+wire['bridge'] if available else 'Extension bridge release: Unknown (no release received)',
                   'dsh': 'DSH runtime: Unknown (connected; ready metadata does not report a release)',
