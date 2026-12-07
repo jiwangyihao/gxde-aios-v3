@@ -5,7 +5,7 @@ import QtQuick.Controls.Gxde 1.0 as GX
 import "ShellMetrics.js" as Metrics
 import "ChatColors.js" as Colors
 
-Control {
+GX.Page {
     id: root
     required property var engine
     required property var extensions
@@ -310,10 +310,7 @@ Control {
         }
     }
 
-    background: Rectangle {
-        color: GX.GxdePalette.window
-        Rectangle { anchors.fill: parent; color: GX.GxdePalette.settingsNav }
-    }
+    Rectangle { anchors.fill: parent; color: GX.GxdePalette.settingsNav }
     RowLayout {
         anchors.fill: parent
         spacing: 0
@@ -803,17 +800,25 @@ Control {
                 Accessible.name: placeholderText
                 selectByMouse: true
             }
-            ScrollView {
+            Flickable {
+                id: messageViewport
                 Layout.fillWidth: true
                 Layout.preferredHeight: 220
                 visible: actionDialog.editingText
                 clip: true
-                GX.TextArea {
+                boundsBehavior: Flickable.StopAtBounds
+                flickableDirection: Flickable.VerticalFlick
+                TextArea.flickable: GX.TextArea {
                     id: editField; objectName: "chatActionMessage"
                     textFormat: TextEdit.PlainText
                     wrapMode: TextEdit.Wrap
                     selectByMouse: true
+                    rightPadding: leftPadding + (messageScroll.visible ? messageScroll.width : 0)
                     Accessible.name: qsTr("编辑消息内容")
+                }
+                ScrollBar.vertical: GX.ScrollBar {
+                    id: messageScroll
+                    policy: messageViewport.contentHeight > messageViewport.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
                 }
             }
             Item { Layout.fillHeight: true }
