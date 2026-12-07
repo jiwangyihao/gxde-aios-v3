@@ -4,6 +4,7 @@ import argparse
 from contextlib import ExitStack
 import json
 import os
+import socket
 from pathlib import Path
 import subprocess as sp
 import sys
@@ -18,7 +19,7 @@ from portal_popup_x11 import Native
 TITLE = 'About GXDE AIOS'
 NOTICE = 'This release of GXDE AIOS does not declare an application license.'
 SOURCE = 'Source for this application: https://github.com/jiwangyihao/gxde-aios-v3'
-LEGACY = 'Legacy reference: gxde-ai-see by GXDE OS Team, licensed under GPL-3.0-or-later.'
+LEGACY = '© 2026 GXDE OS Team · GPL-3.0-or-later'
 LINK = 'Legacy reference source: github.com/GXDE-OS/gxde-ai-see'
 CONFIRM = 'Open in the system browser?'
 SCREENS = {'narrow': (520, 480), 'wide': (1280, 900)}
@@ -47,7 +48,7 @@ def exercise(args, evidence):
     require(Path.cwd() == work and not any(k in os.environ for k in ('DISPLAY', 'WAYLAND_DISPLAY')),
             'Refusing an inherited display')
     require(os.readlink('/proc/self/ns/net') != os.environ['ABOUT_OUTER_NET']
-            and {r['ifname'] for r in json.loads(_run('ip', '-j', 'link'))} == {'lo'}, 'Expected private network')
+            and {name for _, name in socket.if_nameindex()} == {'lo'}, 'Expected private network')
     env = home_environment(work / 'profile')
     os.environ.update(env)
     app = args.prefix / 'bin/gxde-aios-desktop'

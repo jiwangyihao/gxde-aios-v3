@@ -379,7 +379,8 @@ Item {
             }
             Repeater {
                 id: requestCards
-                model: root.session.pendingRequests
+                // Questions are presented once by ChatQuestionDock; approvals stay addressable here.
+                model: root.session.pendingRequests.filter(request => request.kind !== "question")
                 delegate: ChatRequestCard {
                     required property var modelData
                     Layout.fillWidth: true
@@ -406,12 +407,19 @@ Item {
             opacity: 0.65
         }
     }
-    GX.Button {
+    ActionIconButton {
         objectName: "jumpToLatest"
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.margins: Metrics.spaceL
         visible: root.ownsDraft && !root.draft.followTail && !transcript.atYEnd
+        glyph: "chevronDown"
+        padding: Metrics.spaceM
+        background: Rectangle {
+            radius: width / 2
+            color: GX.GxdePalette.window
+            border.color: GX.GxdePalette.frameBorder
+        }
         text: qsTr("回到最新消息 ↓")
         onClicked: root.jumpToLatest()
     }

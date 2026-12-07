@@ -1795,6 +1795,118 @@ TestCase {
         }
     }
 
+    Component { id: pasteProbe; TextEdit { visible: false; textFormat: TextEdit.PlainText } }
+
+    function test_copyShareAndBranchAreSeparateActions() {
+        const raw = "原样  保留空格\n第二行 Ω"
+        const message = Object.assign(row("owned-share", raw), {kind: "user", seq: 47})
+        const card = createView(messageFactory, {message: message, sessionId: "share-session",
+                                actionsEnabled: true, extensions: noExtensions})
+        const share = findChild(card, "shareMessage"), probe = createTemporaryObject(pasteProbe, testCase)
+        const forks = []
+        card.forkRequested.connect(seq => forks.push(seq))
+        const menu = Array.from(share.data).find(item => item instanceof GX.Menu)
+        verify(menu)
+        mouseClick(share)
+        tryCompare(menu, "opened", true)
+        const copy = menu.itemAt(0), branch = menu.itemAt(1)
+        compare(copy.text, qsTranslate("ChatMessage", "复制分享文本"))
+        compare(branch.text, qsTranslate("ChatMessage", "从此处分支"))
+        mouseClick(copy)
+        tryCompare(menu, "visible", false)
+        probe.paste()
+        compare(probe.text, qsTranslate("ChatMessage", "你") + "\n" + raw)
+        compare(forks, [])
+        mouseClick(share)
+        tryCompare(menu, "opened", true)
+        mouseClick(branch)
+        tryCompare(menu, "visible", false)
+        compare(forks, [47])
+        probe.clear()
+        probe.paste()
+        compare(probe.text, qsTranslate("ChatMessage", "你") + "\n" + raw)
+    }
+
+    function test_publicMessageActionsAndReasoningKeepComposerInPlace() {
+        const f = dockFixture(1120, 820, false)
+        const workspace = f.workspace, session = f.b
+        const text = "  原样复制 <文字>\n第二行  Ω"
+        const user = Object.assign(row("user-owned", text), {kind: "user", canEdit: true, canRetry: true,
+                                                            timestampMs: 1715438580000})
+        const assistant = Object.assign(row("reply-owned", "可公开的回答"), {thinking: "可公开的思考摘要"})
+        session.messages.append(user)
+        session.messages.append(assistant)
+        workspace.currentDraft.text = "这里是尚未发送的草稿"
+        const list = findChild(workspace, "chatTranscript"), editor = workspace.composer.editor
+        tryVerify(() => !!list.itemAtIndex(0) && !!list.itemAtIndex(1))
+        const u = list.itemAtIndex(0), reply = list.itemAtIndex(1)
+        const bubble = findChild(u, "userBubble"), copy = findChild(u, "copyMessage")
+        const versions = findChild(u, "messageVersions"), reasoning = findChild(reply, "toggleReasoning")
+        const dock = sceneRect(workspace.composer)
+        verify(bubble && copy && versions && reasoning)
+        const bubbleBox = sceneRect(bubble), rowBox = sceneRect(u)
+        verify(bubbleBox.x - rowBox.x > rowBox.x + rowBox.width - bubbleBox.x - bubbleBox.width)
+        compare(bubble.background.radius, 16)
+        compare(bubble.leftPadding, 12)
+        compare(bubble.rightPadding, 12)
+        compare(bubble.topPadding, 10)
+        compare(bubble.bottomPadding, 10)
+        GX.GxdeTheme.followSystem = false
+        for (const dark of [false, true]) {
+            GX.GxdeTheme.isDark = dark
+            const expected = dark ? "#2c2c2c" : "#ebebeb"
+            const windowItem = f.window.contentItem
+            const p = bubble.mapToItem(windowItem, 30, 6)
+            tryVerify(() => {
+                const frame = grabImage(windowItem)
+                return Qt.colorEqual(frame.pixel(Math.floor(p.x * frame.width / windowItem.width),
+                                                 Math.floor(p.y * frame.height / windowItem.height)), expected)
+            })
+        }
+        compare(u.clock, Qt.formatTime(new Date(user.timestampMs), "hh:mm"))
+        compare(reply.clock, "")
+        verify(versions.Accessible.description.includes(session.sessionId) && versions.Accessible.description.includes(user.messageId))
+        const probe = createTemporaryObject(pasteProbe, testCase)
+        mouseClick(copy)
+        probe.paste()
+        compare(probe.text, text)
+        verify(!findChild(reply, "thinkingBody"))
+        mouseClick(reasoning)
+        tryVerify(() => !!findChild(reply, "thinkingBody") && findChild(reply, "thinkingBody").plainText === assistant.thinking)
+        compare(sceneRect(workspace.composer), dock)
+        mouseClick(reasoning)
+        tryVerify(() => !findChild(reply, "thinkingBody"))
+        compare(sceneRect(workspace.composer), dock)
+        compare(editor.text, "这里是尚未发送的草稿")
+        compare(session.sent.length, 0)
+    }
+
+    function test_transcriptMovesOnlyQuestionsOutOfTheFooter() {
+        const session = makeSession("mixed-pending")
+        const draft = createTemporaryObject(draftFactory, testCase, {session: session})
+        session.pendingRequests = [
+            {eventId: "q", sessionId: session.sessionId, epoch: 1, kind: "question", state: "pending", questions: []},
+            {eventId: "a", sessionId: session.sessionId, epoch: 1, kind: "approval", state: "pending",
+             timed: false, toolName: "read", reason: "读取合成样本", questions: []}]
+        session.messages.append(Object.assign(row("tool-entry", ""), {kind: "tool", toolName: "read", status: "complete",
+            toolArguments: '{"path":"owned.txt"}', toolResult: "来自本次读取"}))
+        const display = createView(transcriptFactory, {session: session, draft: draft, extensions: noExtensions})
+        tryVerify(() => !!display.view.footerItem && !!display.view.itemAtIndex(0))
+        const cards = display.view.footerItem.children.filter(item => item.request !== undefined)
+        compare(cards.map(card => card.request.eventId), ["a"])
+        const tool = display.view.itemAtIndex(0), toggle = findChild(tool, "toolDetailsToggle")
+        compare(toggle.height, 24)
+        compare(findChild(tool, "toolSummary").font.pixelSize, 13)
+        const disclosure = toggle.contentItem.children.find(item => item.glyph !== undefined)
+        verify(disclosure)
+        compare(disclosure.width, 16)
+        compare(disclosure.height, 16)
+        mouseClick(toggle)
+        tryVerify(() => tool.toolExpanded && findChild(tool, "toolDetailResult").text === "来自本次读取")
+        compare(session.replies, [])
+        compare(session.pendingRequests.map(request => request.eventId), ["q", "a"])
+    }
+
     function test_streamingMarkdownKeepsCodeAndRawMarkupLiteral() {
         const markdown = createView(markdownFactory, {streaming: true, markdown: "```html\n<b>文字 & 数据</b>"})
         verify(markdown)
