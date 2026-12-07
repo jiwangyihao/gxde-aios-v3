@@ -19,7 +19,7 @@ PENDING = '正在等待保存确认…'
 LOCAL = '未提交。'
 REFUSED = '保存被拒绝。'
 CONFLICT = '暂存区已更新。请刷新后再保存。'
-UNKNOWN = '尚不确定是否已保存。内容仍在此处，请刷新暂存区核对。'
+UNKNOWN = '保存结果未确认，请刷新暂存区核对。'
 REFRESH = '刷新暂存区'
 LOCALE = os.environ.get('W7_SAVE_LOCALE', 'zh_CN')
 if LOCALE in ('en_US', 'en_GB'):
@@ -27,7 +27,7 @@ if LOCALE in ('en_US', 'en_GB'):
     LOCAL = 'Not submitted. '
     REFUSED = 'Save refused. '
     CONFLICT = 'Staging has changed. Refresh it, then save again.'
-    UNKNOWN = 'Save not confirmed. Your content is still here. Refresh staging to check.'
+    UNKNOWN = 'Save not confirmed. Refresh the staging area to check.'
     REFRESH = 'Refresh staging'
 
 

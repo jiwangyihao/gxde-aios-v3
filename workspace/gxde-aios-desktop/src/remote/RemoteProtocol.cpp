@@ -5,6 +5,7 @@
 #include <QHostAddress>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QObject>
 #include <QRegularExpression>
 #include <QUuid>
 #include <qrencode.h>
@@ -318,7 +319,7 @@ QString RemoteProtocol::errorText(const QString &code)
         || code == QStringLiteral("PAIRING_NOT_CLAIMED"))
         return QStringLiteral("This pairing is not ready or is no longer available. Refresh its status before starting a new pairing.");
     if (code == QStringLiteral("RATE_LIMITED") || code == QStringLiteral("PAIRING_BUSY"))
-        return QStringLiteral("The service is rate-limiting requests. Status polling will back off; no action will be repeated automatically.");
+        return QObject::tr("The service is rate-limiting requests. Wait, then refresh status before retrying.");
     if (code == QStringLiteral("PAIRING_ACCOUNT_CONFLICT") || code == QStringLiteral("PAIRING_DEVICE_CONFLICT")
         || code == QStringLiteral("PAIRING_IDENTITY_INVALID"))
         return QStringLiteral("The device/account identity conflicts with this pairing. No identities were merged or transferred.");
@@ -329,7 +330,7 @@ QString RemoteProtocol::errorText(const QString &code)
     if (code == QStringLiteral("DEVICE_SCOPE_REQUIRED") || code == QStringLiteral("PAIRING_REQUIRED"))
         return QStringLiteral("This device identity is not authorized for that operation. Device pairing does not grant account-wide permissions.");
     if (code == QStringLiteral("CONTROL_INVALID"))
-        return QStringLiteral("The Remote plugin returned an invalid or mismatched response. No success was assumed.");
+        return QObject::tr("The Remote plugin returned an invalid or mismatched response. The result is unconfirmed; refresh status before retrying.");
     if (code == QStringLiteral("CONTROL_UNAVAILABLE"))
         return QStringLiteral("The authenticated local Remote control service is unavailable. Ensure ds-harness-remote is enabled in this DSH instance.");
     if (code == QStringLiteral("PAIRING_CONNECTION_FAILED") || code == QStringLiteral("AUTHORIZATION_SYNC_PENDING"))

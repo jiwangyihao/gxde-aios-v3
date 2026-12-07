@@ -359,7 +359,7 @@ void ModelRequestSettings::save(const QString &limit) {
             if (!error.isEmpty()) {
                 m_status = error.startsWith(QStringLiteral("settings/conflict"))
                     ? tr("宿主配置版本已改变，未保存；请重新读取模型设置后明确重试")
-                    : tr("宿主未确认保存输出上限；请重新读取模型设置检查结果，未自动重试");
+                    : tr("宿主未确认保存输出上限；请重新读取模型设置检查结果");
             } else if (!confirm(target, value.toObject(), requested, revision)) {
                 m_status = tr("宿主返回的命名空间、模型、版本或输出上限不匹配；未确认保存，请重新读取模型设置");
             } else {

@@ -1,6 +1,8 @@
 #include "desk/DeskStore.h"
 #include "platform/DesktopDataPaths.h"
 #include "platform/DesktopDataPaths_p.h"
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QDir>
 #include <QFile>
 #include <QStandardPaths>
@@ -60,6 +62,27 @@ private slots:
         QCOMPARE(QByteArray(DesktopDataPaths::detail::checkTemporaryFile(probe)), code);
         QCOMPARE(probe.calls, stopAt);
     }
+    void missingSelectedDirectoryStaysWriteStopped() {
+        QTemporaryDir selected(sandbox.filePath("selected-XXXXXX"));
+        QVERIFY(selected.isValid());
+        const auto config = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
+        QVERIFY(QDir().mkpath(config));
+        QFile locator(config + "/desktop-data-root.json");
+        QVERIFY(locator.open(QIODevice::WriteOnly | QIODevice::NewOnly));
+        const auto document = QJsonDocument(QJsonObject{{"version", 1}, {"root", selected.path()}}).toJson();
+        QCOMPARE(locator.write(document), document.size());
+        locator.close();
+        const auto defaultDesk = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/desk";
+        QVERIFY(!QFileInfo::exists(defaultDesk));
+        DeskStore store;
+        QVERIFY(store.error().contains(QStringLiteral("已停止写入")));
+        QVERIFY(store.error().contains(QStringLiteral("重新启动")));
+        QVERIFY(!store.saveTodoGeometry({{"width", 420}, {"height", 540}}));
+        QVERIFY(!QFileInfo::exists(defaultDesk));
+        QVERIFY(QDir(selected.path()).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot).isEmpty());
+        QCOMPARE(bytes(locator.fileName()), document);
+    }
+
     void switchingDirectoryDoesNotEnableALocalPortalWriter() {
         QTemporaryDir old(sandbox.filePath("old-XXXXXX")), next(sandbox.filePath("new-XXXXXX"));
         QVERIFY(old.isValid() && next.isValid());

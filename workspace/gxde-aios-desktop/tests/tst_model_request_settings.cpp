@@ -27,7 +27,7 @@ struct SettingsPeer : HttpPeer {
         {"declared",true},{"settingsPath",QJsonArray{"providers",provider}}}};
     QJsonObject lastMutation;
     int revision = 3, writes = 0;
-    bool raceOnWrite = false, writable = true;
+    bool raceOnWrite = false, writable = true, failAfterCommit = false;
     std::function<void(QJsonObject &)> alterReceipt;
 
     QJsonObject section() const {
@@ -79,6 +79,7 @@ struct SettingsPeer : HttpPeer {
                     auto receipt = section();
                     if (alterReceipt) alterReceipt(receipt);
                     value = receipt;
+                    if (failAfterCommit) return {503, "unavailable", {}};
                 }
             } else refusal = "unknown-method";
             const QJsonObject result = refusal.isEmpty() ? QJsonObject{{"ok",true},{"value",value}}
@@ -128,6 +129,24 @@ private slots:
         QCOMPARE(host.models.at(0).toObject().value("maxTokens").toInt(),29);
         QCOMPARE(host.models.at(1).toObject().value("maxTokens").toInt(),73);
     }
+    void unconfirmedSaveRequiresReread() {
+        SettingsPeer host; QVERIFY(host.listen(QHostAddress::LocalHost));
+        DshTransport transport; ModelRequestSettings page(&transport);
+        transport.login(host.launch()); QTRY_VERIFY(transport.authenticated());
+        page.open(); QTRY_VERIFY(page.writable() && page.cap() == "41");
+        host.failAfterCommit = true;
+        page.save("73"); QTRY_VERIFY(!page.busy());
+        QCOMPARE(host.writes, 1);
+        QCOMPARE(host.models.first().toObject().value("maxTokens").toInt(), 73);
+        QCOMPARE(host.models.last().toObject().value("maxTokens").toInt(), 29);
+        QCOMPARE(page.cap(), QStringLiteral("41"));
+        QVERIFY(!page.writable());
+        QVERIFY(page.statusText().contains(QStringLiteral("未确认")));
+        QVERIFY(page.statusText().contains(QStringLiteral("重新读取")));
+        page.open(); QTRY_VERIFY(page.writable() && page.cap() == "73");
+        QCOMPARE(host.writes, 1);
+    }
+
     void mismatchedReceipt_data() {
         QTest::addColumn<QString>("part");
         for (const auto field : {"namespace", "revision", "model", "cap"})
