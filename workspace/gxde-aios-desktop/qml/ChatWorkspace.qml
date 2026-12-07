@@ -355,6 +355,7 @@ GX.Page {
             Layout.margins: root.width < 600 ? Metrics.spaceM : Metrics.spaceXL
             ColumnLayout {
                 id: workspaceHeader
+                parent: bodyViewport.conversation ? bodyViewport.contentItem : pageArea.contentItem
                 anchors { left: parent.left; right: parent.right; top: parent.top }
                 spacing: Metrics.spaceL
                 RowLayout {
@@ -536,14 +537,16 @@ GX.Page {
                 objectName: "chatBodyViewport"
                 anchors {
                     left: parent.left; right: parent.right
-                    top: workspaceHeader.bottom; topMargin: Metrics.spaceL
+                    top: parent.top
+                    topMargin: conversation ? 0 : workspaceHeader.height + Metrics.spaceL
                     bottom: parent.bottom
+                    bottomMargin: conversation ? composerSeat.height + Metrics.spaceL : 0
                 }
                 readonly property bool conversation: !!root.session
                 contentWidth: width - (bodyScroll.visible ? bodyScroll.width + Metrics.spaceXS : 0)
-                contentHeight: Math.max(height, composerSeat.height
-                                        + (conversation ? conversationContent.implicitHeight + Metrics.spaceL
-                                                        : welcomeStack.height + Metrics.spaceXL))
+                contentHeight: Math.max(height, conversation
+                    ? workspaceHeader.height + Metrics.spaceL + conversationContent.implicitHeight
+                    : welcomeStack.height + Metrics.spaceXL + composerSeat.height)
                 flickableDirection: Flickable.VerticalFlick
                 interactive: contentHeight > height
                 boundsBehavior: Flickable.StopAtBounds
@@ -581,17 +584,15 @@ GX.Page {
                 }
                 ColumnLayout {
                     id: conversationContent
-                    anchors {
-                        left: parent.left; right: parent.right; top: parent.top
-                        bottom: composerSeat.top; bottomMargin: Metrics.spaceL
-                    }
+                    anchors.fill: parent
+                    anchors.topMargin: bodyViewport.conversation ? workspaceHeader.height + Metrics.spaceL : 0
                     visible: bodyViewport.conversation
                     spacing: Metrics.spaceL
                     Loader {
                         id: transcriptLoader
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        Layout.minimumHeight: 120
+                        Layout.minimumHeight: Metrics.rowHeight
                         active: !!root.session
                         visible: active
                         opacity: root.pageProgress
@@ -681,20 +682,20 @@ GX.Page {
                 }
                 Item {
                     id: composerSeat
-                    // Keep one editor and its selection while changing the surrounding layout.
+                    // Keep the same editor: scroll it with the welcome hero, but dock it
+                    // to the visible work surface when a conversation owns the draft.
+                    parent: bodyViewport.conversation ? pageArea.contentItem : bodyViewport.contentItem
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: Math.min(bodyViewport.contentWidth, root.session ? 960 : 640)
-                    height: composer.implicitHeight
-                    property real dockProgress: bodyViewport.conversation ? 1 : 0
-                    Behavior on dockProgress {
-                        enabled: root.initialized && !root.reduceMotion
-                        NumberAnimation { duration: 280; easing.type: Easing.OutCubic }
-                    }
-                    readonly property real welcomeY: welcomeStack.y + welcomeStack.height + Metrics.spaceXL
-                    y: welcomeY + (bodyViewport.contentHeight - height - welcomeY) * dockProgress
+                    width: Math.min(parent.width, bodyViewport.conversation ? 960 : 640)
+                    height: bodyViewport.conversation
+                        ? Math.min(composer.implicitHeight, Math.max(composer.minimumDockHeight,
+                            pageArea.availableHeight - workspaceHeader.height - 2 * Metrics.spaceL - Metrics.rowHeight))
+                        : composer.implicitHeight
+                    y: bodyViewport.conversation ? parent.height - height
+                                                : welcomeStack.y + welcomeStack.height + Metrics.spaceXL
                     ChatComposer {
                         id: composer
-                        width: parent.width; height: implicitHeight
+                        anchors.fill: parent
                         workspacePath: root.pickerWorkspacePath
                         session: root.session
                         draft: root.currentDraft
