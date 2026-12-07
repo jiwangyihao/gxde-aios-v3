@@ -22,11 +22,11 @@ FocusScope {
     readonly property bool catalogReady: visible && !memoryPage && online && sessionReady
         && skillsState === "ready"
     readonly property string stateText: {
-        if (!controller) return qsTr("当前宿主尚未接入管理接口。")
+        if (!controller) return qsTr("管理功能暂不可用。")
         if (!online) return qsTr("当前宿主已离线，无法读取管理数据。")
         if (!selectedSession) return qsTr("请先选择一个会话，以确定当前宿主的管理范围。")
         if (!sessionReady) return qsTr("正在等待当前会话准备就绪。")
-        if (memoryPage) return qsTr("记忆管理不可用")
+        if (memoryPage) return ""
         if (skillsState === "loading") return qsTr("正在从当前宿主读取技能目录…")
         if (skillsState === "unsupported") return qsTr("当前宿主不支持读取技能目录。")
         if (skillsState === "error") return readError
@@ -201,12 +201,13 @@ FocusScope {
                     spacing: Metrics.spaceL
 
                     GX.Label {
+                        objectName: "managementDescription"
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         wrapMode: Text.Wrap
                         text: root.memoryPage
-                            ? qsTr("此宿主未提供记忆读取、添加或删除接口。")
-                            : qsTr("当前会话可用的技能。此宿主不支持单个技能的启用或停用。")
+                            ? qsTr("当前主机不支持记忆管理。")
+                            : qsTr("可以查看当前会话的技能，但不能在这里启用或停用。")
                         textFormat: Text.PlainText
                     }
 
@@ -273,7 +274,7 @@ FocusScope {
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         visible: root.catalogReady
-                        text: qsTr("只读 · 本次返回 %1 项技能。调用策略不表示启用状态。").arg(catalogue.count)
+                        text: qsTr("可用技能：%1 项").arg(catalogue.count)
                         textFormat: Text.PlainText
                         wrapMode: Text.Wrap
                     }
