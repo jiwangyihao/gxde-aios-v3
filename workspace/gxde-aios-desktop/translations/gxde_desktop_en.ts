@@ -2,6 +2,20 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="en" sourcelanguage="zh_CN">
     <context>
+        <name>DshTransport</name>
+        <message>
+            <source>尚未连接 DSH</source>
+            <translation>Not connected to DSH</translation>
+        </message>
+    </context>
+    <context>
+        <name>ApprovalNotices</name>
+        <message>
+            <source>后台收到审批时发送系统通知；点击只定位原请求。</source>
+            <translation>When the app is in the background, new approval requests trigger a system notification. Clicking it takes you to the original request without approving or rejecting it.</translation>
+        </message>
+    </context>
+    <context>
         <name>ChatHosts</name>
         <message>
             <source>桌面宿主</source>
