@@ -195,7 +195,7 @@ READY = {"ready", "launchUrl", "sessionId", "title", "prompt"}
 
 
 class Controller:
-    def __init__(self, home, lane):
+    def __init__(self, home, *args, script="host.mjs"):
         require(home.is_dir() and not any(home.iterdir()), "controller-home-not-fresh")
         env = dict(os.environ, HOME=str(home), USERPROFILE=str(home), M9_TEST_HOME=str(home),
                    DSH_HOME=str(home / "dsh"), DSH_AGENTS_HOME=str(home / "agents"),
@@ -205,8 +205,8 @@ class Controller:
                             ("XDG_RUNTIME_DIR", "run")):
             env[key] = str(home / suffix)
         self.process = sp.Popen([os.environ["CHAT_HOST_NODE"],
-                                 "/tmp/product/gxde-aios-desktop/tests/chat_hosts/host.mjs",
-                                 str(home), lane], cwd=home, env=env, stdin=sp.PIPE,
+                                 Path(__file__).with_name(script), str(home), *args],
+                                cwd=home, env=env, stdin=sp.PIPE,
                                 stdout=sp.PIPE, stderr=sp.DEVNULL)
         self.buffer = bytearray()
         self.ready = None
@@ -782,6 +782,8 @@ def isolated_case():
 
 def launch(argv):
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cold-reconnect", action="store_true",
+                        help="Run three installed clients against two sessions on one retained DSH Host")
     for field in ("app", "runtime", "sdk", "sysroot", "artifacts"):
         parser.add_argument("--" + field, required=True, type=Path)
     parser.add_argument("--node", default="/tmp/host/node_modules/node/bin/node", type=Path,
@@ -790,7 +792,8 @@ def launch(argv):
     output = args.artifacts.resolve()
     require(output.is_dir() and not any(output.iterdir()), "artifacts-must-be-an-empty-existing-directory")
     require(output.stat().st_uid == os.getuid(), "artifacts-not-owned")
-    report = {"case": "chat-host-session-scope", "status": "failed", "stage": "launcher-preflight"}
+    scenario = "cold-session-reconnect" if args.cold_reconnect else "chat-host-session-scope"
+    report = {"case": scenario, "status": "failed", "stage": "launcher-preflight"}
     raw_exit, exit_code, child = None, 1, None
     try:
         app, runtime, sdk, root = [path.resolve(strict=True) for path in
@@ -839,7 +842,8 @@ def launch(argv):
         for key, value in env.items():
             args_list += ["--setenv", key, value]
         args_list += ["--chdir", "/tmp/work", "--", "/usr/bin/dbus-run-session", "--", "/usr/bin/python3", "-B",
-                      "/tmp/product/gxde-aios-desktop/tests/chat_hosts/desktop.py", "--inside"]
+                      "/tmp/product/gxde-aios-desktop/tests/chat_hosts/" +
+                      ("cold_reconnect.py" if args.cold_reconnect else "desktop.py"), "--inside"]
         report["stage"] = "isolated-run"
         child = sp.Popen(args_list, stdout=sp.DEVNULL, stderr=sp.DEVNULL, start_new_session=True)
         try:
@@ -861,9 +865,11 @@ def launch(argv):
             report.setdefault("error", {"code": "isolated-case-no-receipt"})
         if exit_code == 124:
             report.update(status="failed", error={"code": "isolated-case-deadline"})
-        require(exit_code != 0 or (report.get("status") == "passed"
-                and report.get("cleanup", {}).get("desktopExit") == 0
-                and report.get("cleanup", {}).get("controllerExits") == [0, 0]), "incomplete-success-receipt")
+        cleanup = report.get("cleanup", {})
+        require(exit_code != 0 or (report.get("status") == "passed" and cleanup.get("desktopExit") == 0
+                and cleanup.get("controllerExits") == ([0] if args.cold_reconnect else [0, 0])
+                and (not args.cold_reconnect or cleanup.get("desktopExits") == [0, 0, 0])),
+                "incomplete-success-receipt")
     except (Exception, KeyboardInterrupt) as error:
         if child is not None and child.poll() is None:
             try:
@@ -884,7 +890,7 @@ def launch(argv):
     write_result(output, report)
     (output / "actual.exit").write_text((str(raw_exit) if raw_exit is not None else "not-started") + "\n")
     (output / "launcher.exit").write_text(str(exit_code) + "\n")
-    print("chat-host-session-scope: " + report["status"] + "; exit=" + str(exit_code))
+    print(scenario + ": " + report["status"] + "; exit=" + str(exit_code))
     return exit_code
 
 
