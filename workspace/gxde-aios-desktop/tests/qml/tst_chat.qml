@@ -80,18 +80,28 @@ TestCase {
             property int approvalIntent: 1
             property var queuedMessages: []
             property var sent: []
+            property string errorRequestId: ""
             property var replies: []
             property ListModel messages: ListModel { dynamicRoles: true }
             signal changed()
+            signal sendStarted(string requestId)
             signal sendAccepted(string requestId)
-            signal sendFailed(string requestId, string reason)
+            signal sendFailed(string requestId, string error, var details)
             signal imagePromptFailed(string requestId, string reason, string originalText, var originalItems)
             function send(text, attachments) {
                 if (!ready || sending)
                     return false
                 sending = true
-                sent = sent.concat([{ text: text, attachments: attachments }])
+                const requestId = sessionId + "-prompt-" + (sent.length + 1)
+                sendStarted(requestId)
+                sent = sent.concat([{ requestId: requestId, text: text, attachments: attachments }])
                 return true
+            }
+            function rejectPrompt(requestId, diagnostic, details) {
+                sending = false
+                error = diagnostic
+                errorRequestId = requestId
+                sendFailed(requestId, diagnostic, details)
             }
             function respondApproval(eventId, decision, displayedSessionId, displayedEpoch, displayedIntent) {
                 replies = replies.concat([{eventId: eventId, decision: decision, sessionId: displayedSessionId,
@@ -422,13 +432,13 @@ TestCase {
         verify(!draft.submit())
         compare(session.sent.length, 1)
         session.sending = false
-        session.sendFailed("request-1", "上传失败")
+        session.rejectPrompt(session.sent[0].requestId, "上传失败", {})
         compare(draft.text, "你好")
         verify(draft.attachments[0].data === bytes)
         verify(!draft.submitting)
         verify(draft.submit())
         session.sending = false
-        session.sendAccepted("request-2")
+        session.sendAccepted(session.sent[1].requestId)
         compare(draft.text, "")
         compare(draft.attachments.length, 0)
     }
@@ -450,17 +460,92 @@ TestCase {
         if (data.tag === "other-session") { view.draft = other; view.session = b }
         if (data.tag === "changed-mode") { a.mode = "steer"; a.mode = "queue" }
         a.sending = false
-        if (data.tag === "rejected") a.sendFailed("req", "附件被拒绝")
-        else a.sendAccepted("req")
+        const id = a.sent[0].requestId
+        if (data.tag === "rejected") a.rejectPrompt(id, "附件被拒绝", {})
+        else a.sendAccepted(id)
         if (data.tag === "accepted") {
             compare(status.text, qsTranslate("ChatComposer", "已加入队列"))
             verify(status.visible)
             view.draft = other; view.session = b
         }
         verify(!status.visible)
-        if (data.tag === "rejected") { compare(draft.error, "附件被拒绝"); compare(draft.text, "first") }
+        if (data.tag === "rejected") { compare(a.error, "附件被拒绝"); compare(draft.error, ""); compare(draft.text, "first") }
         if (data.tag === "edited") compare(draft.text, "kept edit")
         compare(other.text, "second")
+    }
+
+    function test_draftImageRejectionUsesOriginalRequest() {
+        const a = makeSession("same-id"), other = makeSession("same-id")
+        const draft = createTemporaryObject(draftFactory, testCase, {session: a})
+        const guard = createTemporaryObject(draftFactory, testCase, {session: other, text: "guard"})
+        const composer = createView(composerFactory, {width: 640, draft: draft, session: a,
+                                                      connected: true, extensions: noExtensions})
+        const diagnostic = "session/attachment-invalid / MODEL_DOES_NOT_SUPPORT_IMAGES: native diagnostic"
+        const details = {code: "session/attachment-invalid", reason: "MODEL_DOES_NOT_SUPPORT_IMAGES"}
+        const expected = qsTranslate("ChatDraft", "当前模型不支持图片。图片和文字已保留，请换用支持图片的模型后重试。")
+        const bytes = new Uint8Array([137,80,78,71]).buffer
+        draft.append("keep A", [{name: "keep.png", mime: "image/png", data: bytes}])
+        verify(draft.submit())
+        const id = a.sent[0].requestId
+        const notice = findChild(composer, "chatDraftFailure")
+        const toggle = findChild(composer, "chatDraftDiagnostics")
+        a.sendFailed("outer-rpc-id", diagnostic, details)
+        a.sendAccepted("previous-prompt-id")
+        other.sendFailed(id, diagnostic, details)
+        verify(draft.submitting)
+        verify(!notice.visible && !toggle.visible)
+        compare(draft.text, "keep A")
+        a.rejectPrompt(id, diagnostic, details)
+        verify(!draft.submitting)
+        verify(draft.ownsAdmissionFailure(a, a.errorRequestId))
+        verify(!draft.ownsAdmissionFailure(other, id))
+        verify(!draft.ownsAdmissionFailure(a, "outer-rpc-id"))
+        verify(!draft.ownsAdmissionFailure(a, ""))
+        verify(!guard.ownsAdmissionFailure(a, id))
+        compare(draft.text, "keep A")
+        verify(draft.attachments[0].data === bytes)
+        verify(notice.visible && toggle.visible && !toggle.checked)
+        compare(notice.text, expected)
+        compare(notice.Accessible.name, expected)
+        verify(!findChild(composer, "chatDraftLocalError").visible)
+        verify(!findChild(composer, "chatDraftDiagnosticText"))
+        mouseClick(toggle)
+        tryVerify(() => !!findChild(composer, "chatDraftDiagnosticText"))
+        compare(findChild(composer, "chatDraftDiagnosticText").text, diagnostic)
+        composer.session = other; composer.draft = guard
+        tryVerify(() => !findChild(composer, "chatDraftDiagnosticText"))
+        verify(!notice.visible && !toggle.visible)
+        composer.session = a; composer.draft = draft
+        verify(notice.visible && !toggle.checked)
+        // Same raw string, distinct provenance: never hide the subsequent error.
+        a.errorRequestId = "different-prompt"
+        compare(a.error, diagnostic)
+        verify(!draft.ownsAdmissionFailure(a, a.errorRequestId))
+        a.errorRequestId = ""
+        verify(!draft.ownsAdmissionFailure(a, a.errorRequestId))
+        compare(a.sent.length, 1); compare(other.sent.length, 0)
+        compare(guard.text, "guard")
+        draft.session = other
+        verify(!draft.ownsAdmissionFailure(a, id))
+        verify(!draft.ownsAdmissionFailure(other, id))
+    }
+
+    function test_nonImageOrUnstructuredFailureIsNotOwned_data() {
+        return [{tag: "transport", detail: {}},
+                {tag: "different-code", detail: {code: "session/not-found", reason: "MODEL_DOES_NOT_SUPPORT_IMAGES"}},
+                {tag: "different-reason", detail: {code: "session/attachment-invalid", reason: "OTHER_REASON"}}]
+    }
+    function test_nonImageOrUnstructuredFailureIsNotOwned(data) {
+        const a = makeSession("origin")
+        const draft = createTemporaryObject(draftFactory, testCase, {session: a, text: "keep me"})
+        verify(draft.submit())
+        const diagnostic = "session/attachment-invalid / MODEL_DOES_NOT_SUPPORT_IMAGES: identical string"
+        const id = a.sent[0].requestId
+        a.rejectPrompt(id, diagnostic, data.detail)
+        verify(!draft.submitting && !draft.ownsAdmissionFailure(a, a.errorRequestId))
+        compare(draft.error, "")
+        compare(a.error, diagnostic)
+        compare(draft.text, "keep me"); compare(a.sent.length, 1)
     }
 
     function test_acknowledgementCannotEraseNewEditsOrAnotherSession() {
@@ -471,11 +556,11 @@ TestCase {
         verify(draftA.submit())
         verify(draftB.submit())
         draftA.text = "A 发送过程中继续写下的新草稿"
-        a.sendAccepted("a-1")
+        a.sendAccepted(a.sent[0].requestId)
         compare(draftA.text, "A 发送过程中继续写下的新草稿")
         compare(draftB.text, "B 的消息")
         verify(draftB.submitting)
-        b.sendFailed("b-1", "连接中断")
+        b.rejectPrompt(b.sent[0].requestId, "连接中断", {})
         compare(draftB.text, "B 的消息")
         a.ready = false
         a.sending = false
@@ -529,13 +614,15 @@ TestCase {
         const other = createTemporaryObject(draftFactory, testCase, {session: b, text: "other session"})
         const bytes = new Uint8Array([0,31,255]).buffer
         const image = {name: "image.png", mime: "image/png", data: bytes}
-        draft.append("original", [image]); verify(draft.submit()); a.sendAccepted("image-request")
+        draft.append("original", [image]); verify(draft.submit())
+        const requestId = a.sent[0].requestId
+        a.sendAccepted(requestId)
         draft.text = "newer draft"
         draft.session = null
-        a.imagePromptFailed("image-request", "原模型拒绝图像", "original", [image])
+        a.imagePromptFailed(requestId, "原模型拒绝图像", "original", [image])
         compare(draft.text, "newer draft"); compare(other.text, "other session")
-        compare(draft.recoverable[0].id, "image-request"); compare(draft.error, "原模型拒绝图像")
-        draft.restoreSubmission("image-request"); compare(draft.text, "newer draft\noriginal")
+        compare(draft.recoverable[0].id, requestId); compare(draft.error, "原模型拒绝图像")
+        draft.restoreSubmission(requestId); compare(draft.text, "newer draft\noriginal")
         verify(draft.attachments[0].data === bytes); compare(a.sent.length, 1); compare(b.sent.length, 0)
     }
 
