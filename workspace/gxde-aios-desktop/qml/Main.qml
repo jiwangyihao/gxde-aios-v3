@@ -86,7 +86,7 @@ Native.GXMainWindow {
             panelPreferences.setValue("hideOnFullscreen", enabled)
             panelPreferences.sync()
         }
-        function onManualSaveFailed() { root.notify(qsTr("全屏隐藏偏好未能保存。")) }
+        function onManualSaveFailed() { settings.notify(qsTr("全屏隐藏偏好未能保存。")) }
     }
 
     Connections {
@@ -156,7 +156,7 @@ Native.GXMainWindow {
         linkConfirm.targetUrl = String(url)
         linkConfirm.open()
     }
-    function notify(text) { toast.message = text; toast.open(); toastExpiry.restart() }
+    function notify(text) { toast.showMessage(text) }
     function openDesktopRoute(route, opener) {
         root.restoreFocus(opener)
         switch (route) {
@@ -178,9 +178,23 @@ Native.GXMainWindow {
         // Keep the native controls in the owning window's accessibility tree.
         popupType: Popup.Item
         focus: true
-        width: 248
+        // An item popup is constrained to its window, even when part of that window is offscreen.
+        readonly property rect area: root.workArea.width > 0 && root.workArea.height > 0
+                                     ? root.workArea : Qt.rect(root.x, root.y, root.width, root.height)
+        leftMargin: Math.max(0, area.x - root.x)
+        rightMargin: Math.max(0, root.x + root.width - area.x - area.width)
+        topMargin: Math.max(0, area.y - root.y)
+        bottomMargin: Math.max(0, root.y + root.height - area.y - area.height)
+        width: Math.max(1, Math.min(248, root.width - leftMargin - rightMargin))
+        height: Math.max(1, Math.min(implicitHeight, root.height - topMargin - bottomMargin))
         property Item opener: null
         property string pendingRoute: ""
+        // The GX list remains flickable, but only Menu may choose the next action.
+        Binding { target: desktopMenu.contentItem; property: "keyNavigationEnabled"; value: false }
+        onCurrentIndexChanged: {
+            if (opened && currentIndex >= 0 && contentItem.contentHeight > contentItem.height)
+                contentItem.positionViewAtIndex(currentIndex, ListView.Contain)
+        }
         function openFrom(anchor) {
             opener = anchor
             pendingRoute = ""
@@ -197,8 +211,12 @@ Native.GXMainWindow {
             pendingRoute = ""
             Qt.callLater(() => root.openDesktopRoute(route, anchor))
         }
+        // Let Quick see outside presses on the CSD while the menu is open. Otherwise
+        // QWindowKit handles a titlebar press as a potential move before the overlay sees it.
+        onAboutToShow: root.windowAgent.setHitTestVisible(root.titlebar, true)
         onOpened: currentIndex = 1
         onClosed: {
+            root.windowAgent.setHitTestVisible(root.titlebar, false)
             if (pendingRoute) finishRoute()
             else root.restoreFocus(opener)
         }
@@ -456,11 +474,7 @@ Native.GXMainWindow {
             })
         }
     }
-    Native.Popup {
-        id: toast; property string message; parent: Overlay.overlay; x: (parent.width - width) / 2; y: parent.height - height - 22
-        width: Math.min(560, root.width - 24); contentItem: Native.Label { text: toast.message; textFormat: Text.PlainText; wrapMode: Text.WordWrap }
-        Timer { id: toastExpiry; interval: 4500; onTriggered: toast.close() }
-    }
+    WorkbenchNotice { id: toast }
     Binding {
         target: root.appExtensions
         property: "darkTheme"
