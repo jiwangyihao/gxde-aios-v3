@@ -5,14 +5,32 @@
 #include "FrozenSlots.h"
 
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDir>
+#include <QFile>
 #include <QJsonDocument>
 #include <QLocale>
+#include <QStandardPaths>
 #include "platform/DesktopDataPaths.h"
 #include <QUrlQuery>
 #include <algorithm>
 
 namespace {
+// gxde-ai-see f7f8afda installs these hicolor files. Only verified local bytes
+// may identify the original assistant; an unrelated theme alias is not proof.
+QUrl installedXiaoaiIcon(const QString &relative, qint64 size, const char *sha256)
+{
+    const QStringList files = QStandardPaths::locateAll(QStandardPaths::GenericDataLocation, relative);
+    for (const QString &path : files) {
+        QFile file(path);
+        if (file.size() != size || !file.open(QIODevice::ReadOnly)) continue;
+        const QByteArray bytes = file.read(size + 1);
+        if (bytes.size() == size && QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex() == sha256)
+            return QUrl::fromEncoded("data:image/png;base64," + bytes.toBase64());
+    }
+    return {};
+}
+
 const QString sparkyId = QStringLiteral("spark.sparky");
 QString installedMascotRoot()
 {
@@ -36,6 +54,22 @@ QString subIdentity(const QString &pkg, const QString &id, const QString &sessio
 {
     return pkg + QChar(0x1f) + id + QChar(0x1f) + session + QChar(0x1f) + message;
 }
+}
+
+QUrl ExtensionHost::xiaoaiTitleAvatar() const
+{
+    static const QUrl source = installedXiaoaiIcon(
+        QStringLiteral("icons/hicolor/24x24/apps/gxde-ai-see.png"), 1556,
+        "8fb6b4c973c3f7859b5c937cdadfa291476e800fe97e050cd6c6620e73bd5c95");
+    return source;
+}
+
+QUrl ExtensionHost::xiaoaiHeroAvatar() const
+{
+    static const QUrl source = installedXiaoaiIcon(
+        QStringLiteral("icons/hicolor/128x128/apps/gxde-ai-see.png"), 23334,
+        "7aa42d26ce5b02f2ec20c01a580add2b2b0d4ae6b106bd887ffaef6b6e063d13");
+    return source;
 }
 
 ExtensionHost::ExtensionHost(DshTransport *transport, QObject *parent, const QString &settingsFile)
