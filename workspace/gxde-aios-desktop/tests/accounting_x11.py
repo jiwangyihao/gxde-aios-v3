@@ -136,7 +136,7 @@ def exercise(args, root):
             result['provenance']=before['provenance']
             stage='start-chat'; boot_display(stack,root); work=root/'ui';work.mkdir(mode=0o700);_private_environment(work)
             ui=_Desktop(args.app,args.app,work,{},ready,args.artifacts);stack.callback(ui.close);ui.start()
-            xid=ui.window(ui.main.pid,'GXDE AIOS · 桌面工作台',12,25,1450,920); geometry=_run('xwininfo','-id',xid)
+            xid=ui.window(ui.main.pid,'小埃同学',12,25,1450,920); geometry=_run('xwininfo','-id',xid)
             x,y,w,h=[int(re.search(r'^\s*'+re.escape(k)+r':\s*(-?\d+)',geometry,re.M)[1]) for k in
                      ('Absolute upper-left X','Absolute upper-left Y','Width','Height')]; area=(x,y,x+w,y+h)
             result.update(pid=ui.main.pid,chatXid=xid,desktopSha256=hashlib.sha256(args.app.read_bytes()).hexdigest())

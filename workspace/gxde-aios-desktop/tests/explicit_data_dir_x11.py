@@ -51,7 +51,7 @@ def exercise(app, reader, work, readonly, portal_form=False):
         def run(args):
             return sp.run([app, *args], cwd=work, stdin=sp.DEVNULL, capture_output=True, timeout=8)
 
-        titles = {'todo': ('待办 · GXDE AIOS', 'To-do · GXDE AIOS'), 'chat': ('GXDE AIOS · 桌面工作台', 'GXDE AIOS · Desktop workspace'),
+        titles = {'todo': ('待办 · GXDE AIOS', 'To-do · GXDE AIOS'), 'chat': ('小埃同学', 'Xiao Ai'),
                   'portal': ('传送门 · GXDE AIOS', 'Portal · GXDE AIOS')}
 
         def window_for(proc, intent):

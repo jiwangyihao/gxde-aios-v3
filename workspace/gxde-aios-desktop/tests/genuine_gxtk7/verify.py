@@ -110,7 +110,7 @@ def arguments():
     target.add_argument("--app", type=Path, help="Installed shipping ELF; launched with exactly --chat")
     target.add_argument("--probe", type=Path, help="Standalone genuine-gxtk7-probe ELF")
     parser.add_argument("--app-root", type=Path, help="Read-only install root; defaults to parent of bin/")
-    parser.add_argument("--chat-title", default="GXDE AIOS · Desktop workspace",
+    parser.add_argument("--chat-title", default="Xiao Ai",
                         help="Exact native Chat title in the fixture's C.UTF-8 profile; override for another build")
     parser.add_argument("--reference", type=Path, help="Successful probe result; compare all library/resource provenance")
     parser.add_argument("--case", choices=("main", "settings", "dialog"), default="main")

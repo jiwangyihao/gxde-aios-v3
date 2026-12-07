@@ -33,7 +33,7 @@ from attachments.desktop import _Node, _ACCESSIBLE, _CHECKED
 QuestionWindow = importlib.import_module('request-cards').QuestionWindow
 
 CODE_SHA = 'ec221174f4ebbaec16ab81f456774293b8b94fbdadd5689cf01f38085477dfb5'
-TITLE = 'GXDE AIOS · 桌面工作台'
+TITLE = '小埃同学'
 
 
 def sha(data):

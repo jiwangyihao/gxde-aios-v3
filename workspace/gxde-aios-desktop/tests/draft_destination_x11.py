@@ -23,7 +23,7 @@ from attachments.verify import line, require, stop
 SCALE = 1.75
 SCENES = {'short': (71, 575, 2470, 375), 'regular': (37, 24, 2504, 1526)}
 FOCUSED = 1 << 12
-MAIN = 'GXDE AIOS · 桌面工作台'
+MAIN = '小埃同学'
 CHOOSER = '选择草稿会话'
 EXPLANATION = '选择会话，将图文放入本机草稿，检查后再发送。'
 JOIN = '加入此会话草稿'

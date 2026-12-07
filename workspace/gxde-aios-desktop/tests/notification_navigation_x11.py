@@ -382,7 +382,7 @@ def worker(args, result):
         ui.env.update(LOCPATH=str(locale_dir), LANG=locale, LC_ALL=locale)
         result['desktopLocale'] = locale
         ui.start()
-        xid = ui.window(ui.main.pid, 'GXDE AIOS · 桌面工作台', 8, 25, 1500, 932)
+        xid = ui.window(ui.main.pid, '小埃同学', 8, 25, 1500, 932)
         result.update(hostPid=host.pid, chatPid=ui.main.pid, sessionIds=ids, nativeRequests={},
                       publications={}, clicks=[], negativeChecks=[], images={})
         peer, requests, identities = None, {}, {}

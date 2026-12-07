@@ -104,7 +104,7 @@ def journey(args, out, ui, host, m, result):
     spec=host.ready['examples']; folder=host.ready['folder']; code='代码 · '+Path(folder).name
     result.update(stages={},motion={},ids={},beforeClient=m.disk(host),specimens=spec)
     stages=result['stages']; motion=result['motion']; ids=result['ids']; need(not result['beforeClient']['sessions'],'Host must start empty')
-    ui.start(); xid=ui.window(ui.main.pid,'GXDE AIOS · 桌面工作台',8,25,1380,910); result['window']={'pid':ui.main.pid,'xid':xid}
+    ui.start(); xid=ui.window(ui.main.pid,'小埃同学',8,25,1380,910); result['window']={'pid':ui.main.pid,'xid':xid}
     def surface():
         view=m.surface(ui,spec)
         nodes=ui.nodes(); pane=next((n for n in nodes if n.name=='收起会话' and 'Action' in n.interfaces),None)

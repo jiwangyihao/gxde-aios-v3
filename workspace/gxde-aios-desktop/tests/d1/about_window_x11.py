@@ -60,14 +60,14 @@ class AboutWindow(_Desktop):
             # current size on a small display need not produce a ConfigureNotify event.
             def owned_window():
                 found = sp.run(['xdotool', 'search', '--onlyvisible', '--all', '--pid', str(self.main.pid),
-                                '--name', '^GXDE AIOS · Desktop workspace$'], capture_output=True, text=True)
+                                '--name', '^Xiao Ai$'], capture_output=True, text=True)
                 ids = found.stdout.split()
                 return ids[0] if len(ids) == 1 else None
             xid = self.wait('owned Chat window', owned_window)
             _run('xdotool', 'windowactivate', xid)
             self.evidence['windows'].append({'pid': self.main.pid, 'xid': xid})
         else:
-            self.window(self.main.pid, 'GXDE AIOS · Desktop workspace', 12, 18, *size)
+            self.window(self.main.pid, 'Xiao Ai', 12, 18, *size)
 
     def open_about(self):
         self.find('Desktop menu', action=True)

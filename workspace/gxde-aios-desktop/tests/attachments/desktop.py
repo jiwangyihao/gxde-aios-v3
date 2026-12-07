@@ -306,7 +306,7 @@ class _Desktop:
         return self.main.pid
 
     def main_window(self):
-        return self.window(self.main.pid, "GXDE AIOS · 桌面工作台", 8, 35, 1180, 780)
+        return self.window(self.main.pid, "小埃同学", 8, 35, 1180, 780)
 
     @staticmethod
     def stop(child):

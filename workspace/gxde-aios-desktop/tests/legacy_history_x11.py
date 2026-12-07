@@ -194,7 +194,7 @@ class ArchiveDesktop(_Desktop):
         def mapped():
             windows = sp.run(["xdotool", "search", "--all", "--onlyvisible", "--pid", str(self.main.pid),
                               "--name", "^" + re.escape(title)], capture_output=True, text=True, timeout=3)
-            return any(_run("xdotool", "getwindowname", xid) in (title, title + " — GXDE AIOS · 桌面工作台")
+            return any(_run("xdotool", "getwindowname", xid) in (title, title + " — 小埃同学")
                        and int(_run("xdotool", "getwindowpid", xid)) == self.main.pid for xid in windows.stdout.split())
         self.wait("native file dialog mapped: " + title, mapped)
         if destination.exists():

@@ -23,7 +23,7 @@ def digest(path):
 
 class ApprovalWindow(_Desktop):
     def main_window(self):
-        self.xid = self.window(self.main.pid, 'GXDE AIOS · 桌面工作台', 12, 24, 1536, 940)
+        self.xid = self.window(self.main.pid, '小埃同学', 12, 24, 1536, 940)
         return self.xid
 
     def crop(self, name, nodes):
