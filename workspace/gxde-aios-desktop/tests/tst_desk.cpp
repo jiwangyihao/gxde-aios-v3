@@ -372,7 +372,7 @@ void DeskTest::narrowAskButtonReadsAndActivates()
     QVERIFY(accessible);
     QCOMPARE(accessible->role(), QAccessible::Button);
     QCOMPARE(accessible->text(QAccessible::Name), title);
-    QCOMPARE(accessible->text(QAccessible::Description), QStringLiteral("打开聊天草稿"));
+    QCOMPARE(accessible->text(QAccessible::Description), QStringLiteral("选中暂存内容后点击，或将文件、图片或文本拖到此处，准备聊天草稿。"));
     for (auto *child : button->findChildren<QQuickItem *>()) {
         if (child != label && child->isVisible() && child->property("contentWidth").isValid())
             QVERIFY(child->property("text").toString().isEmpty());

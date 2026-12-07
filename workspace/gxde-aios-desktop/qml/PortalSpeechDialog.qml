@@ -27,6 +27,7 @@ GX.Dialog {
         if (!visible && parent && parent.Window.window)
             returnFocusItem = parent.Window.window.activeFocusItem
         voice.stop()
+        voice.refreshBackend()
         itemId = id
         preview.text = text
         truncated = shortened
@@ -121,7 +122,7 @@ GX.Dialog {
         }
         GX.Label {
             Layout.fillWidth: true
-            text: dialog.voice.error || (dialog.voice.active ? qsTr("正在朗读…") : "")
+            text: dialog.voice.error || (dialog.voice.running ? qsTr("正在朗读…") : "")
             visible: text.length > 0
             wrapMode: Text.Wrap
             textFormat: Text.PlainText

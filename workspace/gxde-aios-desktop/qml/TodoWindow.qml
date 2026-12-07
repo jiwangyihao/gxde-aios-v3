@@ -28,7 +28,7 @@ GX.ApplicationWindow {
             if (!service.authenticated) return qsTr("新增结果待确认。重新连接原主机，再刷新列表。")
             if (!service.ready) return qsTr("新增结果待确认。请刷新列表，看看这条待办是否已添加。")
             if (!service.canReeditAdd) return qsTr("待办发往了另一台主机。请回到原主机核对。")
-            return qsTr("列表已重新读取。若找到了这条待办，结束核对；若仍需添加，重新编辑后再提交。")
+            return qsTr("已刷新列表。如果事项已添加，请点“结束核对”；如需重新提交，请点“重新编辑上次新增”。")
         }
         if (service.error) return service.error
         if (!service.authenticated) return qsTr("未连接待办主机。可以先写草稿，连接后再保存。")
@@ -61,12 +61,21 @@ GX.ApplicationWindow {
         radius: placement.backdropActive ? Metrics.radiusXL : 0
     }
 
-    function openWindow() {
+    function openWindow(addEntry) {
         if (visibility === Window.Minimized) showNormal()
-        else show()
+        else if (!visible) show()
+        // The row editor is a separate native window; activating its parent steals focus.
+        if (editDialog.visible) {
+            const editor = editText.Window.window
+            editor.raise()
+            editor.requestActivate()
+            return
+        }
         raise()
         requestActivate()
-        if (!newEntry.opened && !editDialog.opened) newTodo.forceActiveFocus()
+        if (newEntry.visible || removeDialog.visible) return
+        newTodo.forceActiveFocus()
+        if (addEntry && !newTodo.text.length) openNewEntry()
     }
     function openNewEntry() {
         newEntry.opener = activeFocusItem
@@ -453,13 +462,24 @@ GX.ApplicationWindow {
                 if (!target || rowMenu.visible || editDialog.visible || removeDialog.visible || service.busy) return
                 returnTarget = null
                 if (!todoWindow.visible || newEntry.visible) return
-                const i = target.owner === service.ownerId ? sourceRows.findIndex(item => item.id === target.id) : -1
+                const sameOwner = target.owner === service.ownerId
+                let i = sameOwner ? sourceRows.findIndex(item => item.id === target.id) : -1
+                if (i < 0 && sameOwner && todoWindow.filtersOpen && target.filter === filter.currentIndex
+                        && target.query === search.text) {
+                    if (!sourceRows.length) {
+                        search.forceActiveFocus(Qt.TabFocusReason)
+                        return
+                    }
+                    // Only navigate by slot: next remaining row, or previous if the last row left.
+                    i = Math.min(target.slot, sourceRows.length - 1)
+                }
                 if (i >= 0) {
+                    const focusId = sourceRows[i].id
                     currentIndex = i
                     positionViewAtIndex(i, ListView.Contain)
                     forceLayout()
                     const row = itemAtIndex(i)
-                    if (row && row.modelData.id === target.id) {
+                    if (row && row.modelData.id === focusId) {
                         const control = target.more ? row.moreControl : row.checkControl
                         if (control.enabled) {
                             control.forceActiveFocus(Qt.TabFocusReason)
@@ -522,13 +542,25 @@ GX.ApplicationWindow {
                         property var pressedRow: null
                         onPressed: pressedRow = todoRow.modelData
                         onCanceled: pressedRow = null
+                        // Native Space clicks on release. Ignore repeat pairs, including on a new delegate.
+                        Keys.onPressed: event => { if (event.key === Qt.Key_Space && event.isAutoRepeat) event.accepted = true }
+                        Keys.onReleased: event => { if (event.key === Qt.Key_Space && event.isAutoRepeat) event.accepted = true }
                         nextCheckState: () => checkState  // Only the returned host snapshot changes the tick.
                         function requestToggle(row) {
                             if (!row || !enabled || !visible || !todoWindow.visible || !rowOwner
                                     || rowOwner !== service.ownerId || row.id !== todoRow.modelData?.id) return
                             // The row may have disappeared or changed since press. Never retarget or rebase.
-                            if (!todoList.sourceRows.some(item => item.id === row.id && item.revision === row.revision)) return
-                            if (activeFocus) todoList.returnTarget = todoList.targetOf(doneCheck)
+                            const slot = todoList.sourceRows.findIndex(item => item.id === row.id && item.revision === row.revision)
+                            if (slot < 0) return
+                            if (activeFocus) {
+                                const target = todoList.targetOf(doneCheck)
+                                if (filter.currentIndex !== 0) {
+                                    target.filter = filter.currentIndex
+                                    target.query = search.text
+                                    target.slot = slot
+                                }
+                                todoList.returnTarget = target
+                            }
                             service.updateTodo(rowOwner, row.id, row.revision, {done: !row.done})
                         }
                         Accessible.onToggleAction: requestToggle(todoRow.modelData)

@@ -31,7 +31,7 @@ APP = Path("/tmp/install/usr/bin/gxde-aios-desktop")
 CLI = WORK / "bin/gxde-chat-history"
 CASES = {"narrow": {"screen": (980, 760), "window": (740, 640), "dpi": 96},
          "large": {"screen": (1280, 960), "window": (1080, 820), "dpi": 192}}
-FONT_LABEL = "只读本机历史：工具、系统记录、待审批与差异仅显示文本，不执行、不授权、不重发。"
+FONT_LABEL = "选择本机归档查看历史内容。工具和审批等记录仅供阅读，不会执行、授权或重发。"
 
 
 def require(condition, reason):

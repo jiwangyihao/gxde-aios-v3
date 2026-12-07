@@ -339,10 +339,14 @@ GX.Page {
             onPortalRequested: root.portalRequested()
             onTodoRequested: root.todoRequested()
         }
-        SurfaceCard {
+        GX.Pane {
             id: pageArea
             objectName: "chatWorkSurface"
-            cornerRadius: 28
+            background: Rectangle {
+                radius: 28
+                color: GX.GxdePalette.window
+                border.color: GX.GxdePalette.frameBorder
+            }
             padding: root.width < 600 ? Metrics.spaceXL : 24
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -659,7 +663,7 @@ GX.Page {
                         text: root.welcomeDirectory ? qsTr("在此目录创建会话，或先写草稿。") : qsTr("先写草稿，或选择已有会话继续。")
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.Wrap
-                        color: GX.GxdePalette.textDisabled
+                        color: GX.GxdePalette.dialogMessage
                     }
                     GX.Button {
                         objectName: "welcomeChatAction"

@@ -126,7 +126,7 @@ WorkbenchDialog {
 
         GX.Label {
             Layout.fillWidth: true
-            text: qsTr("只读本机历史：工具、系统记录、待审批与差异仅显示文本，不执行、不授权、不重发。")
+            text: qsTr("选择本机归档查看历史内容。工具和审批等记录仅供阅读，不会执行、授权或重发。")
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
         }
@@ -144,7 +144,7 @@ WorkbenchDialog {
                 objectName: "restoreLegacyHistory"
                 text: qsTr("恢复到新文件")
                 Accessible.name: text
-                Accessible.description: qsTr("恢复所选归档的原始字节；只能保存到新文件，不覆盖已有文件。")
+                Accessible.description: qsTr("将所选归档原样保存到新文件，不覆盖已有文件。")
                 enabled: !dialog.archive.busy && dialog.archive.archiveId.length > 0
                 onClicked: if (!dialog.archive.busy && dialog.archive.archiveId.length > 0) dialog.archive.chooseRestore(dialog)
             }
@@ -337,7 +337,7 @@ WorkbenchDialog {
                 }
                 GX.Label {
                     Layout.fillWidth: true
-                    text: qsTr("共 %1 条 · 按原始顺序 · 历史详情仅为文本").arg(transcript.count)
+                    text: qsTr("共 %1 条消息 · 按原始顺序显示").arg(transcript.count)
                     textFormat: Text.PlainText
                     wrapMode: Text.Wrap
                 }
@@ -441,7 +441,7 @@ WorkbenchDialog {
                                 GX.Label {
                                     Layout.fillWidth: true
                                     visible: messageRow.modelData.details.length > 0
-                                    text: qsTr("历史详情（仅文本，不执行）")
+                                    text: qsTr("历史详情（只读）")
                                     textFormat: Text.PlainText
                                     wrapMode: Text.Wrap
                                 }
@@ -451,7 +451,7 @@ WorkbenchDialog {
                                     Layout.fillWidth: true
                                     visible: messageRow.modelData.details.length > 0
                                     Accessible.name: qsTr("历史详情：%1").arg(messageRow.index + 1)
-                                    Accessible.description: qsTr("原始附加字段；工具、审批、差异和未知字段不会激活任何操作。")
+                                    Accessible.description: qsTr("归档中的附加信息，可选择并复制；工具和审批等记录不会触发操作。")
                                     text: messageRow.modelData.details
                                     textFormat: TextEdit.PlainText
                                     readOnly: true

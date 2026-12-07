@@ -15,9 +15,11 @@
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QRegularExpression>
 #include <QSignalSpy>
 #include <QStandardPaths>
+#include <QTemporaryDir>
 #include <QTest>
 #include <array>
 #include <cstdio>
@@ -228,6 +230,29 @@ private slots:
         if (!listing.contains(QRegularExpression(QStringLiteral("^\\s*\\S+\\s+flite\\s"),
                                                   QRegularExpression::MultilineOption)))
             QSKIP("The installed FFplay genuinely lacks the Flite source filter");
+    }
+
+    void missingEngineNeverReportsRunning()
+    {
+        QTemporaryDir bin(testRoot() + QStringLiteral("/discovery-XXXXXX"));
+        QVERIFY(bin.isValid());
+        const auto executable = bin.filePath(QStringLiteral("ffplay"));
+        QVERIFY(QFile::link(qEnvironmentVariable("GXDE_SPEECH_TEST_FFPLAY"), executable));
+        const auto oldPath = qgetenv("PATH");
+        const auto restorePath = qScopeGuard([oldPath] { qputenv("PATH", oldPath); });
+        QVERIFY(qputenv("PATH", QFile::encodeName(bin.path())));
+
+        LocalSpeech voice;
+        QVERIFY(!voice.backend().isEmpty());
+        QSignalSpy running(&voice, &LocalSpeech::runningChanged);
+        QVERIFY(QFile::remove(executable)); // Only the test-owned discovery link.
+        voice.start(QStringLiteral("Short local note."), 100);
+        QVERIFY(voice.active()); // Can still be cancelled before the queued launch.
+        QVERIFY(!voice.running());
+        QTRY_VERIFY(!voice.active());
+        QCOMPARE(running.count(), 0);
+        QVERIFY(voice.backend().isEmpty());
+        QVERIFY(!voice.error().isEmpty());
     }
 
     void portalStopsOnlyOwnedOutput_data()

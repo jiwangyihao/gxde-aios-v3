@@ -6,7 +6,7 @@ here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 if [[ ${1:-} == --inside ]]; then
     [[ $# == 1 && $HOME == /mnt/profile/home && $DSH_HOME == /mnt/profile/dsh ]]
     for ns in user net mnt pid; do key=W3_OUTER_${ns^^}; [[ $(readlink /proc/self/ns/"$ns") != "${!key}" ]]; done
-    if [[ $W7_PORTAL_SCENE == global-drag || $W7_PORTAL_SCENE == drag-consume || $W7_PORTAL_SCENE == staging-order* || $W7_PORTAL_SCENE == remove-ack-normal || $W7_PORTAL_SCENE == remove-ack-lost || $W7_PORTAL_SCENE == save-ack-* || $W7_PORTAL_SCENE == copy-feedback-* ]]; then
+    if [[ $W7_PORTAL_SCENE == row-menu-* || $W7_PORTAL_SCENE == global-drag || $W7_PORTAL_SCENE == drag-consume || $W7_PORTAL_SCENE == staging-order* || $W7_PORTAL_SCENE == remove-ack-normal || $W7_PORTAL_SCENE == remove-ack-lost || $W7_PORTAL_SCENE == save-ack-* || $W7_PORTAL_SCENE == copy-feedback-* ]]; then
         # The Qt legacy-store check reads data beneath this verified private HOME.
         export XDG_DATA_HOME="$HOME/data"
     fi
@@ -15,13 +15,25 @@ if [[ ${1:-} == --inside ]]; then
     if [[ $W7_GEOMETRY == 1 ]]; then
         exec /usr/bin/python3 -B "$here/geometry_bootstrap.py"
     fi
-    if [[ $W7_PORTAL_SCENE == live-displays || $W7_PORTAL_SCENE == cold-outputs ]]; then
+    if [[ $W7_PORTAL_SCENE == live-displays || $W7_PORTAL_SCENE == cold-outputs || $W7_PORTAL_SCENE == fullscreen-* ]]; then
         mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix
+        driver=live_display_x11.py
+        if [[ $W7_PORTAL_SCENE == fullscreen-* ]]; then driver=fullscreen_dual_x11.py; fi
         exec timeout --signal=TERM --kill-after=5s 100s dbus-run-session -- \
-            /usr/bin/python3 -B "$here/live_display_x11.py"
+            /usr/bin/python3 -B "$here/$driver"
     fi
     if [[ $W7_PORTAL_SCENE == draft-consumer ]]; then
         exec dbus-run-session -- timeout --signal=TERM --kill-after=8s 240s /usr/bin/python3 -B "$here/../portal_draft_consumer/receipts.py"
+    elif [[ $W7_PORTAL_SCENE == dialog-focus-close || $W7_PORTAL_SCENE == dialog-focus-wm-close ]]; then
+        screen=800x600
+        if [[ $W7_PORTAL_SCENE == dialog-focus-wm-close ]]; then screen=760x620; fi
+        exec timeout --signal=TERM --kill-after=8s 150s dbus-run-session -- \
+            xvfb-run -a -s "-screen 0 ${screen}x24 -dpi 96 -nolisten tcp -noreset" \
+            /usr/bin/python3 -B "$here/dialog_focus_x11.py"
+    elif [[ $W7_PORTAL_SCENE == row-menu-* ]]; then
+        exec timeout --signal=TERM --kill-after=8s 120s dbus-run-session -- \
+            xvfb-run -a -s '-screen 0 1600x1000x24 -dpi 96 -nolisten tcp -noreset -r' \
+            /usr/bin/python3 -B "$here/row_menu_identity_x11.py"
     elif [[ $W7_PORTAL_SCENE == manual-frame-* || $W7_PORTAL_SCENE == manual-edge-* || $W7_PORTAL_SCENE == staging-row-* ]]; then
         screen=1520x1100
         driver=manual_frame_x11.py
@@ -81,12 +93,12 @@ if [[ ${1:-} == --inside ]]; then
     exec dbus-run-session -- timeout --signal=TERM --kill-after=8s 240s /usr/bin/python3 -B "$here/desktop.py"
 fi
 usage() {
-    printf 'Usage: bash %s --app APP --source HELPER --runtime RUNTIME --artifacts DIR [--plugins-source ROOT] [--gxtk7-prefix SDK] [--copy-feedback [--scene reset|reconcile|all] [--locale zh_CN|en_US|en_GB] | --staging-row roomy|narrow | --manual-frame roomy|narrow | --manual-edge roomy|narrow | --result-surface light|dark | --global-drag | --save-ack [--scene text|result followed by -normal|-local|-refused|-lost] [--locale zh_CN|en_US|en_GB] | --cancel-download | --confirm-keys | --remove-ack | --drag-receipt TARGET | --wayland-drop SEAT RECEIVER | --staging-order [--scene order|concurrent|all] | --draft-consumer | --fullscreen | --audio-details | --live-displays X11_PREFIX --screen-probe OBSERVER [--scene all|cold-outputs] | --geometry --screen-probe PROBE [--scene edge|roomy|limited|all] [--preview]]\n' "$0" >&2
+    printf 'Usage: bash %s --app APP --source HELPER --runtime RUNTIME --artifacts DIR [--plugins-source ROOT] [--gxtk7-prefix SDK] [--copy-feedback [--scene reset|reconcile|all] [--locale zh_CN|en_US|en_GB] | --dialog-focus [--scene close|wm-close|all] | --staging-row roomy|narrow | --manual-frame roomy|narrow | --manual-edge roomy|narrow | --row-menu keyboard|pointer | --result-surface light|dark | --global-drag | --save-ack [--scene text|result followed by -normal|-local|-refused|-lost] [--locale zh_CN|en_US|en_GB] | --cancel-download | --confirm-keys | --remove-ack | --drag-receipt TARGET | --wayland-drop SEAT RECEIVER | --staging-order [--scene order|concurrent|all] | --draft-consumer | --fullscreen | --audio-details | --live-displays X11_PREFIX --screen-probe OBSERVER [--scene all|cold-outputs] | --geometry --screen-probe PROBE [--scene edge|roomy|limited|all] [--preview]]\n' "$0" >&2
     printf 'Geometry requires M9_LANE, M9_TEST_HOME under its profile, and artifacts under its evidence directory. No build or dependency download is performed.\n' >&2
     exit 2
 }
 app= source= runtime= artifacts= probe= scene=all geometry=0 preview=0 draft_consumer=0 fullscreen=0 audio=0 remove_ack=0 cancel_download=0 confirm_keys=0 save_ack=0
-staging_order=0 global_drag=0 copy_feedback=0
+staging_order=0 global_drag=0 copy_feedback=0 dialog_focus=0
 result_scheme=
 frame_scene=
 frame_suite=
@@ -103,6 +115,10 @@ while [[ $# -gt 0 ]]; do
             wl_seat=$(realpath -e "$2"); wl_receiver=$(realpath -e "$3")
             shift 3; continue ;;
         --draft-consumer) draft_consumer=1; shift; continue ;;
+        --dialog-focus) dialog_focus=1; shift; continue ;;
+        --row-menu)
+            [[ -z $frame_scene && ( ${2:-} == keyboard || ${2:-} == pointer ) ]] || usage
+            frame_suite=row-menu; frame_scene=$2; shift 2; continue ;;
         --manual-frame|--manual-edge|--staging-row)
             [[ -z $frame_scene && ( ${2:-} == roomy || ${2:-} == narrow ) ]] || usage
             frame_suite=${1#--}; frame_scene=$2; shift 2; continue ;;
@@ -138,7 +154,7 @@ while [[ $# -gt 0 ]]; do
     esac
     shift 2
 done
-modes=$(( geometry + draft_consumer + fullscreen + audio + remove_ack + cancel_download + confirm_keys + save_ack + copy_feedback + staging_order + global_drag + (${#frame_scene} != 0) + (${#result_scheme} != 0) + (${#drag_target} != 0) + (${#wl_seat} != 0) ))
+modes=$(( geometry + draft_consumer + fullscreen + audio + remove_ack + cancel_download + confirm_keys + save_ack + copy_feedback + staging_order + global_drag + dialog_focus + (${#frame_scene} != 0) + (${#result_scheme} != 0) + (${#drag_target} != 0) + (${#wl_seat} != 0) ))
 (( modes <= 1 )) && [[ -z $display_prefix || $modes == 0 ]] || usage
 [[ $locale == zh_CN || ( ( $save_ack == 1 || $copy_feedback == 1 ) && ( $locale == en_US || $locale == en_GB ) ) ]] || usage
 [[ -x $app && -x $source && -d $artifacts && -d $runtime/node_modules ]] || usage
@@ -164,6 +180,11 @@ elif [[ -n $display_prefix ]]; then
     extra=(--cap-drop ALL --ro-bind "$display_prefix" /mnt/x11 --ro-bind "$probe" /mnt/placement-observer.so)
     case $scene in
         all) scenes=(live-displays); prefix=portal-live-displays ;;
+        fullscreen-pinned|fullscreen-staged)
+            install_root=$(dirname "$(dirname "$app")")
+            [[ -d $install_root/share && $app == "$install_root/bin/"* ]] || usage
+            extra+=(--ro-bind "$install_root" /mnt/installation --setenv W3_APP "/mnt/installation/bin/$(basename "$app")")
+            scenes=("$scene"); prefix="portal-$scene" ;;
         cold-outputs)
             reader=$(dirname "$probe")/portal_placement_read
             [[ -x $reader ]] || usage
@@ -172,7 +193,7 @@ elif [[ -n $display_prefix ]]; then
         *) usage ;;
     esac
 else
-    [[ -z $probe && ( $scene == all || $save_ack == 1 || $copy_feedback == 1 || $staging_order == 1 ) && $preview == 0 ]] || usage
+    [[ -z $probe && ( $scene == all || $save_ack == 1 || $copy_feedback == 1 || $staging_order == 1 || $dialog_focus == 1 ) && $preview == 0 ]] || usage
     if [[ $draft_consumer == 1 ]]; then
         scenes=(draft-consumer)
         prefix=portal-draft-consumer
@@ -181,6 +202,18 @@ else
                --ro-bind "$here/../../../gxde-aios-plugins/test" /mnt/consumer-host/test
                --symlink /mnt/runtime/scripts /mnt/consumer-host/scripts
                --symlink /mnt/runtime/node_modules /mnt/consumer-host/node_modules)
+    elif [[ $dialog_focus == 1 ]]; then
+        install_root=$(dirname "$(dirname "$app")")
+        [[ -d $install_root/share && $app == "$install_root/bin/"* ]] || usage
+        extra=(--cap-drop ALL --ro-bind "$install_root" /mnt/installation
+               --setenv W3_APP "/mnt/installation/bin/$(basename "$app")")
+        case $scene in
+            close) scenes=(dialog-focus-close) ;;
+            wm-close) scenes=(dialog-focus-wm-close) ;;
+            all) scenes=(dialog-focus-close dialog-focus-wm-close) ;;
+            *) usage ;;
+        esac
+        prefix=portal-dialog-focus
     elif [[ -n $result_scheme || -n $frame_scene ]]; then
         install_root=$(dirname "$(dirname "$app")")
         [[ -d $install_root/share && $app == "$install_root/bin/"* ]] || usage
@@ -189,7 +222,7 @@ else
         if [[ -n $frame_scene ]]; then
             scenes=("$frame_suite-$frame_scene")
             prefix="portal-${scenes[0]}"
-            if [[ $frame_scene == roomy ]]; then scale=1.5; else scale=2; fi
+            if [[ $frame_scene == roomy ]]; then scale=1.5; elif [[ $frame_scene == narrow ]]; then scale=2; fi
         else
             prefix="portal-result-surface-$result_scheme"
             scenes=("result-surface-$result_scheme")
@@ -273,7 +306,7 @@ if [[ -n $plugins_source ]]; then
     extra+=(--ro-bind "$plugins_source" /mnt/source/gxde-aios-plugins)
 fi
 for tool in bwrap dbus-run-session dbus-daemon Xvfb openbox xdotool xdpyinfo xwininfo xprop timeout; do command -v "$tool" >/dev/null; done
-if (( remove_ack || cancel_download || confirm_keys || save_ack || copy_feedback || staging_order || global_drag )) || [[ -n $drag_target || -n $wl_seat || -n $result_scheme || -n $frame_scene ]]; then
+if (( remove_ack || cancel_download || confirm_keys || save_ack || copy_feedback || staging_order || global_drag || dialog_focus )) || [[ -n $drag_target || -n $wl_seat || -n $result_scheme || -n $frame_scene ]]; then
     for tool in xvfb-run xauth; do command -v "$tool" >/dev/null; done
 fi
 source_root=$(cd "$here/../../.." && pwd -P)
@@ -284,7 +317,7 @@ report_test=portal_save_ack_x11
 if [[ $copy_feedback == 1 ]]; then report_test=portal_copy_feedback_x11; fi
 for current in "${scenes[@]}"; do
     destination=$output
-    if [[ $geometry == 1 || $remove_ack == 1 || $save_ack == 1 || $copy_feedback == 1 || $staging_order == 1 ]]; then destination=$output/$current; mkdir -m 700 "$destination"; fi
+    if [[ $geometry == 1 || $remove_ack == 1 || $save_ack == 1 || $copy_feedback == 1 || $staging_order == 1 || $dialog_focus == 1 ]]; then destination=$output/$current; mkdir -m 700 "$destination"; fi
     set +e
     bwrap --die-with-parent --new-session --unshare-all --unshare-user --clearenv \
         --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/sbin /sbin --symlink usr/lib /lib --symlink usr/lib64 /lib64 \

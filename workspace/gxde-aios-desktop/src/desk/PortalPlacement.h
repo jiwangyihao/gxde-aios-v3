@@ -18,6 +18,9 @@ public:
     // After manual flags/size have been restored, before show().
     Q_INVOKABLE void beginManual(QWindow *window, bool fitToContent);
     Q_INVOKABLE void fitManualContent(int height);
+    // Keep the managed X11 window bound during a fullscreen hide, not a drag presentation.
+    Q_INVOKABLE bool suspendManualForFullscreen();
+    Q_INVOKABLE bool resumeManualAfterFullscreen();
     // Before hide() or reconfiguring the window as an automatic overlay.
     Q_INVOKABLE void endManual();
 
@@ -48,4 +51,5 @@ private:
     bool m_requestedPosition = false;
     bool m_postExpose = false;
     bool m_fitPending = false;
+    bool m_fullscreenSuspended = false;
 };

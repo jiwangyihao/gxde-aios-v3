@@ -67,7 +67,7 @@ public:
                 auto readIntent = [this, socket] {
                     if (!socket->canReadLine()) { if (socket->bytesAvailable() >= 32) socket->abort(); return; }
                     const QByteArray verb = socket->readLine().trimmed();
-                    if (verb == "chat" || verb == "portal" || verb == "todo" || verb == "daemon") {
+                    if (verb == "chat" || verb == "portal" || verb == "todo" || verb == "todo-add" || verb == "daemon") {
                         emit activated(QString::fromLatin1(verb));
                         socket->write("ok\n");
                     }

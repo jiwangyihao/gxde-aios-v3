@@ -10,7 +10,32 @@ Item {
     required property var host
     implicitWidth: 560
     implicitHeight: contents.implicitHeight
-    readonly property var packs: [{id: "", name: qsTr("不使用形象包")}].concat(host.mascotPacks)
+    readonly property var packs: {
+        const off = qsTr("不使用形象包")
+        const catalog = host.mascotPacks
+        const counts = new Map([[off, 1]])
+        for (const pack of catalog) counts.set(pack.name, (counts.get(pack.name) || 0) + 1)
+        const rows = [{id: "", label: off, qualified: false}]
+        for (const pack of catalog) {
+            const qualified = counts.get(pack.name) > 1
+            rows.push({id: pack.id, label: qualified ? pack.name + " · " + pack.id : pack.name, qualified})
+        }
+        return rows
+    }
+
+    component SettingsSwitch: GX.Switch {
+        id: control
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        contentItem: GX.Label {
+            text: control.text
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            verticalAlignment: Text.AlignVCenter
+            leftPadding: control.mirrored ? 0 : control.indicator.width + control.spacing
+            rightPadding: control.mirrored ? control.indicator.width + control.spacing : 0
+        }
+    }
 
     ColumnLayout {
         id: contents
@@ -33,20 +58,11 @@ Item {
                 Layout.fillWidth: true
                 ColumnLayout {
                     width: parent.width
-                    GX.Switch {
+                    SettingsSwitch {
                         id: activation
-                        Layout.fillWidth: true
                         text: pluginRow.modelData.title || pluginRow.modelData.pkg
                         checked: pluginRow.modelData.enabled
                         enabled: pluginRow.modelData.native && pluginRow.modelData.state === "ok"
-                        contentItem: GX.Label {
-                            text: activation.text
-                            textFormat: Text.PlainText
-                            wrapMode: Text.Wrap
-                            verticalAlignment: Text.AlignVCenter
-                            leftPadding: activation.mirrored ? 0 : activation.indicator.width + activation.spacing
-                            rightPadding: activation.mirrored ? activation.indicator.width + activation.spacing : 0
-                        }
                         onToggled: root.host.setPluginEnabled(pluginRow.modelData.pkg, checked)
                     }
                     GX.Label { Layout.fillWidth: true; text: pluginRow.modelData.pkg + " · " + (pluginRow.modelData.state === "ok" ? qsTr("可用") : pluginRow.modelData.state); textFormat: Text.PlainText; wrapMode: Text.Wrap }
@@ -71,7 +87,7 @@ Item {
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
         }
-        GX.Switch { text: qsTr("允许在浏览器中打开网页扩展"); checked: root.host.webExtensionsEnabled; onToggled: root.host.webExtensionsEnabled = checked }
+        SettingsSwitch { text: qsTr("允许在浏览器中打开网页扩展"); checked: root.host.webExtensionsEnabled; onToggled: root.host.webExtensionsEnabled = checked }
         GX.TextField {
             id: webAddress
             Layout.fillWidth: true
@@ -89,7 +105,9 @@ Item {
         GX.Label { Layout.topMargin: Metrics.spaceM; Layout.fillWidth: true; text: qsTr("形象包"); font.pixelSize: Metrics.titleSize; font.bold: true; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading }
         GX.Label {
             Layout.fillWidth: true
-            text: qsTr("选择有权使用的本地形象包，选中后可查看作者和许可。")
+            text: root.host.mascotPacks.length === 0
+                  ? qsTr("当前目录没有可用的形象包。请输入存放形象包的目录，再点“刷新形象包”。")
+                  : qsTr("选择有权使用的本地形象包，选中后可查看作者和许可。")
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
         }
@@ -103,24 +121,34 @@ Item {
             onEditingFinished: root.host.mascotDirectory = text
         }
         GX.Button { text: qsTr("刷新形象包"); onClicked: { root.host.mascotDirectory = packDirectory.text; root.host.reloadMascots() } }
-        GX.Switch { text: qsTr("显示所选形象"); checked: root.host.mascotEnabled; onToggled: root.host.mascotEnabled = checked }
+        SettingsSwitch { text: qsTr("显示所选形象"); checked: root.host.mascotEnabled; onToggled: root.host.mascotEnabled = checked }
         LiveComboBox {
             id: packChoice
             Layout.fillWidth: true
+            Layout.minimumWidth: 0
             sourceModel: root.packs
             owner: root.host
             identityRoles: ["id"]
+            displayRoles: ["label", "qualified"]
             selection: ({id: root.host.selectedMascot})
-            displayText: currentIndex >= 0 ? model[currentIndex].name : root.host.selectedMascot
-            textRole: "name"
+            readonly property bool qualified: currentIndex >= 0 && model[currentIndex]?.qualified === true
+            displayText: currentIndex >= 0 ? currentText : root.host.selectedMascot
+            textRole: "label"
             valueRole: "id"
-            contentItem: GX.Label { text: packChoice.displayText; color: packChoice.labelColor; textFormat: Text.PlainText; elide: Text.ElideRight; verticalAlignment: Text.AlignVCenter }
+            contentItem: GX.Label {
+                text: packChoice.displayText
+                color: packChoice.labelColor
+                textFormat: Text.PlainText
+                wrapMode: packChoice.qualified ? Text.Wrap : Text.NoWrap
+                elide: packChoice.qualified ? Text.ElideNone : Text.ElideRight
+                verticalAlignment: Text.AlignVCenter
+            }
             delegate: GX.ItemDelegate {
                 id: packOption
                 required property var modelData
                 required property int index
                 width: packChoice.width
-                text: modelData.name
+                text: modelData.label
                 enabled: packChoice.enabled
                 onPressed: packChoice.beginChoice(index)
                 Accessible.name: packOption.text
@@ -131,7 +159,7 @@ Item {
                 contentItem: GX.Label { text: packOption.text; color: packOption.selected ? GX.GxdePalette.highlightedText : GX.GxdePalette.text; textFormat: Text.PlainText; wrapMode: Text.Wrap }
             }
             onChosen: row => { root.host.selectMascot(row.id); if (row.id === "") root.host.mascotEnabled = false }
-            Accessible.name: qsTr("当前形象包")
+            Accessible.name: qsTr("当前形象包") + (qualified ? " · " + displayText : "")
         }
         GX.Label { Layout.fillWidth: true; text: root.host.mascotCredit; textFormat: Text.PlainText; wrapMode: Text.Wrap; visible: text.length > 0 }
         GX.Button {

@@ -20,7 +20,8 @@ HERE = Path(__file__).resolve().parent
 PROFILE, OUTPUT = Path('/mnt/profile'), Path('/mnt/evidence')
 CASES = {'f050': 2, 'f125': 2, 'f050_done_conflict': 1, 'f136': 1,
          'edit_frame': 1, 'f050_accessible_toggle': 2,
-         'todo_viewport_forms': 1, 'todo_viewport_edit': 1, 'todo_entry_tail': 1}  # Required Host generations.
+         'todo_viewport_forms': 1, 'todo_viewport_edit': 1, 'todo_entry_tail': 1,
+         'todo_tray_draft': 1, 'todo_filter_focus': 1}  # Required Host generations.
 NODE = '/mnt/runtime/node_modules/node/bin/node'
 APP = Path('/mnt/install/usr/bin/gxde-aios-desktop')
 
@@ -235,6 +236,7 @@ def main():
     parser.add_argument('case',choices=CASES)
     for k in ('rootfs','sdk','runtime','install','work','artifacts'):
         parser.add_argument('--'+k,required=True,type=Path)
+    parser.add_argument('--tray-tools', type=Path, help='Private prefix containing bin/stalonetray and bin/tesseract')
     args = parser.parse_args()
     out=args.artifacts.resolve(); out.mkdir(parents=True,exist_ok=False)
     work=args.work.resolve(); work.mkdir(parents=True,exist_ok=True)
@@ -251,6 +253,9 @@ def main():
          'QML_IMPORT_PATH':'/mnt/sdk/lib/qt6/qml','LD_LIBRARY_PATH':'/mnt/sdk/lib','QT_ACCESSIBILITY':'1',
          'QT_LINUX_ACCESSIBILITY_ALWAYS_ON':'1','PYTHONDONTWRITEBYTECODE':'1','DSH_TELEMETRY_DISABLED':'1',
          'OTEL_SDK_DISABLED':'true','NO_PROXY':'127.0.0.1,localhost','TMPDIR':'/tmp'}
+    if args.tray_tools:
+        cmd += ['--ro-bind', str(args.tray_tools.resolve(strict=True)), '/mnt/tray-tools']
+        env['PATH'] = '/mnt/tray-tools/bin:' + env['PATH']
     for ns in ('mnt','pid','net','ipc','uts','user'): env['TODO_OUTER_'+ns]=os.readlink('/proc/self/ns/'+ns)
     for key,value in env.items(): cmd+=['--setenv',key,value]
     cmd+=['--','/usr/bin/python3','-B','/mnt/source/gxde-aios-desktop/tests/todo_contracts/run.py','--inside',args.case]

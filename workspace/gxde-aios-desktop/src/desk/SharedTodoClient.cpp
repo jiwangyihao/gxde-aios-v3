@@ -272,10 +272,11 @@ bool SharedTodoClient::dispatch(QJsonObject body, bool mutation, bool explicitRe
     static const QUrl path(QStringLiteral("/api/gxde-todo/v1/users"));
     if (mutation && body.value("op") == QStringLiteral("add")) m_sentAdd = body.value("text").toString();
     m_requestSent = true;
-    m_transport->json(mutation ? QByteArrayLiteral("POST") : QByteArrayLiteral("GET"), path, body, m_request.get(),
-        [guard, request, epoch, authority, mutation, explicitRefresh](QJsonValue value, QString failure) {
-            if (guard) guard->complete(request, epoch, authority, mutation, explicitRefresh, std::move(value), std::move(failure));
-        });
+    auto completed = [guard, request, epoch, authority, mutation, explicitRefresh](QJsonValue value, QString failure) {
+        if (guard) guard->complete(request, epoch, authority, mutation, explicitRefresh, std::move(value), std::move(failure));
+    };
+    if (mutation) m_transport->postJsonOnce(path, body, m_request.get(), std::move(completed));
+    else m_transport->json(QByteArrayLiteral("GET"), path, {}, m_request.get(), std::move(completed));
     return true;
 }
 

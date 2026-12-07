@@ -22,7 +22,7 @@ sys.path.insert(0, str(HERE.parent))
 from attachments.desktop import _Accessibility, _Desktop, _Node, _private_environment, _run
 
 ACCESSIBLE = 'org.a11y.atspi.Accessible'
-POLICY = '不支持单独删除消息版本；不会删除会话或级联删除其他版本。'
+POLICY = '此处可查看和复制版本正文，不提供删除操作。'
 BODY_LABEL = '版本正文：'
 ARTIFACTS = Path(os.environ['F123_RUN'])
 STATE = Path(os.environ['F123_STATE'])

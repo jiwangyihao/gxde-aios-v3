@@ -87,6 +87,7 @@ void PortalPlacement::fitAutomatic(QWindow *window, const QRect &opening, int co
 
 void PortalPlacement::beginManual(QWindow *window, bool fitToContent)
 {
+    m_fullscreenSuspended = false;
     if (m_window == window) return; // Raising an already-manual window is not a restore.
     endManual();
     if (!window) return;
@@ -142,8 +143,33 @@ void PortalPlacement::fitManualContent(int height)
     fit(true);
 }
 
+bool PortalPlacement::suspendManualForFullscreen()
+{
+    if (!isX11() || !m_window || !m_window->isVisible()) return false;
+    remember(true);
+    m_fullscreenSuspended = true;
+    return true;
+}
+
+bool PortalPlacement::resumeManualAfterFullscreen()
+{
+    if (!m_fullscreenSuspended) return false;
+    m_fullscreenSuspended = false;
+    const QPointer<QWindow> window = m_window;
+    if (!window || window->isVisible()) return false;
+    // Qt's xcb backend uses this hint to map with _NET_WM_USER_TIME=0.
+    // Unlike WindowDoesNotAcceptFocus it does not disable a later user click.
+    constexpr auto hint = "_q_showWithoutActivating";
+    const QVariant previous = window->property(hint);
+    window->setProperty(hint, true);
+    window->show();
+    if (window) window->setProperty(hint, previous);
+    return true;
+}
+
 void PortalPlacement::endManual()
 {
+    m_fullscreenSuspended = false;
     remember(true);
     m_settle.stop();
     if (m_window) {

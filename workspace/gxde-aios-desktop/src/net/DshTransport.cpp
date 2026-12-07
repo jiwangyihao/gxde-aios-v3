@@ -1,6 +1,7 @@
 #include "DshTransport.h"
 #include <QAuthenticator>
 #include <QWebSocket>
+#include <cstring>
 #include <utility>
 
 #include <QByteArrayView>
@@ -17,6 +18,30 @@
 
 namespace {
 constexpr qint64 MiB = 1024 * 1024;
+
+// A lost response does not mean the server failed to commit. Unlike the QByteArray
+// POST overload, this device cannot rewind its payload when Qt retries a connection.
+class SinglePassBody final : public QIODevice {
+public:
+    explicit SinglePassBody(QByteArray bytes) : m_bytes(std::move(bytes)) { open(ReadOnly | Unbuffered); }
+    bool isSequential() const override { return true; }
+    bool reset() override { return false; }
+    qint64 bytesAvailable() const override { return m_bytes.size() - m_offset + QIODevice::bytesAvailable(); }
+
+private:
+    qint64 readData(char *out, qint64 maxSize) override {
+        if (m_offset == m_bytes.size()) return -1;
+        const auto count = qMin<qint64>(maxSize, m_bytes.size() - m_offset);
+        std::memcpy(out, m_bytes.constData() + m_offset, size_t(count));
+        m_offset += count;
+        return count;
+    }
+    qint64 writeData(const char *, qint64) override { return -1; }
+
+    QByteArray m_bytes;
+    qint64 m_offset = 0;
+};
+
 QString httpError(QNetworkReply &reply, int status) {
     if (reply.property("overLimit").toBool()) return QObject::tr("DSH 响应超过大小限制");
     if (status < 200 || status >= 300)
@@ -278,6 +303,13 @@ QNetworkRequest DshTransport::socketRequest(const QString &path) const {
     return request(url);
 }
 void DshTransport::json(const QByteArray &method, const QUrl &relative, const QJsonObject &body, QObject *owner, Callback done, JsonReply policy) {
+    sendJson(method, relative, body, owner, std::move(done), policy, false);
+}
+void DshTransport::postJsonOnce(const QUrl &relative, const QJsonObject &body, QObject *owner, Callback done) {
+    sendJson(QByteArrayLiteral("POST"), relative, body, owner, std::move(done), JsonReply::Standard, true);
+}
+void DshTransport::sendJson(const QByteArray &method, const QUrl &relative, const QJsonObject &body, QObject *owner,
+                            Callback done, JsonReply policy, bool singlePass) {
     const auto url = resolve(relative);
     if (url.isEmpty()) { done({}, tr("未登录或请求路径无效")); return; }
     auto req = request(url);
@@ -286,7 +318,16 @@ void DshTransport::json(const QByteArray &method, const QUrl &relative, const QJ
     if (method == "GET") reply = m_network->get(req);
     else if (method == "POST") {
         req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-        reply = m_network->post(req, QJsonDocument(body).toJson(QJsonDocument::Compact));
+        auto bytes = QJsonDocument(body).toJson(QJsonDocument::Compact);
+        if (singlePass) {
+            req.setHeader(QNetworkRequest::ContentLengthHeader, bytes.size());
+            req.setAttribute(QNetworkRequest::DoNotBufferUploadDataAttribute, true);
+            auto *upload = new SinglePassBody(std::move(bytes));
+            reply = m_network->post(req, upload);
+            upload->setParent(reply);
+        } else {
+            reply = m_network->post(req, bytes);
+        }
     } else { done({}, tr("不支持的请求方法")); return; }
     observe(reply, owner, policy == JsonReply::Receipt ? 8192 : 64 * MiB, [policy, done = std::move(done)](QNetworkReply &r, int code) {
         QString error = httpError(r, code);

@@ -88,13 +88,21 @@ GX.ApplicationWindow {
     onDesktopFullscreenChanged: {
         if (!hideOnFullscreen) return
         if (desktopFullscreen) {
-            if (visible) hidePanel()
+            if (visible) hidePanel(true)
         } else if (!visible && (panelPinned || store.hasStagedItems)) {
-            present(true) // Restore without activating the panel or the workspace.
+            if (placement.resumeManualAfterFullscreen()) {
+                store.refreshAvailability()
+                platform.refreshWindows()
+            } else {
+                present(true)
+            }
+        } else if (!visible) {
+            placement.endManual()
         }
     }
     onHideOnFullscreenChanged: {
-        if (hideOnFullscreen && desktopFullscreen && visible) hidePanel()
+        if (hideOnFullscreen && desktopFullscreen && visible) hidePanel(true)
+        else if (!hideOnFullscreen && !visible) placement.endManual()
     }
     function present(automatic) {
         if (hideOnFullscreen && desktopFullscreen) return false
@@ -138,13 +146,13 @@ GX.ApplicationWindow {
         autoPopup.cancelPending()
         return present(false)
     }
-    function endPresentation() {
+    function endPresentation(forFullscreen = false) {
         autoPopup.cancelPending()
-        placement.endManual()
+        if (!forFullscreen || !placement.suspendManualForFullscreen()) placement.endManual()
         windowGrid.cancelNavigation()
     }
-    function hidePanel() {
-        endPresentation()
+    function hidePanel(forFullscreen = false) {
+        endPresentation(forFullscreen)
         platform.hidePortal()
         hide()
     }
@@ -226,15 +234,15 @@ GX.ApplicationWindow {
         function onDataDirectoryChanged() {
             portal.dismissSpeech()
             if (removeDialog.visible) removeDialog.reject()
-            itemMenu.close()
-            itemMenu.itemId = ""
+            itemMenu.invalidateTarget()
             stagingList.moveFocusId = ""
         }
         function onItemsChanged() {
             const ids = portal.store.items.map(item => item.id)
             portal.selectedIds = portal.selectedIds.filter(id => ids.indexOf(id) >= 0)
             if (audioDetails.visible && audioDetails.report !== null) audioDetails.close()
-            if (itemMenu.visible && (!portal.store.portalReady || !ids.includes(itemMenu.itemId))) itemMenu.close()
+            if (itemMenu.visible && (!portal.store.portalReady || !ids.includes(itemMenu.itemId)))
+                itemMenu.invalidateTarget()
             if (!portal.store.portalReady || ids.indexOf(localOpenConfirm.itemId) < 0)
                 localOpenConfirm.reject()
         }
@@ -628,7 +636,7 @@ GX.ApplicationWindow {
                                 Layout.preferredWidth: Math.max(148, implicitWidth)
                                 store: portal.store; actionId: "ask"; highlighted: true
                                 title: qsTr("问问小埃同学")
-                                Accessible.description: qsTr("打开聊天草稿")
+                                Accessible.description: qsTr("选中暂存内容后点击，或将文件、图片或文本拖到此处，准备聊天草稿。")
                                 enabled: portal.selectionAllowsModel; selectedIds: portal.selectedIds
                                 onRejected: reason => portal.showMessage(reason)
                             }
@@ -771,6 +779,14 @@ GX.ApplicationWindow {
         readonly property var actions: {
             const revision = portal.store.items
             return portal.store.actionsFor(itemId)
+        }
+        function invalidateTarget() {
+            itemId = ""
+            close()
+        }
+        onClosed: {
+            if (!itemId && portal.visible && portal.active)
+                addTextButton.forceActiveFocus(Qt.OtherFocusReason)
         }
         function moveBy(delta, reason) {
             const id = itemId

@@ -311,7 +311,7 @@ def snapshot(ui, w1, host, ids, xid, peer, trace, destination):
     return dict(currentTitle=current[0], activeWindow=w1.active_xid(), xFocus=focus,
                 focusedWindow=sp.check_output(['xdotool', 'getwindowname', str(focus)], text=True, timeout=3).strip(),
                 qtFocusedControls=[node.name for node in nodes if node.states & (1 << 12)], relativeStack=relative,
-                noticeHeadings=[node.name for node in nodes if node.name.startswith(('这条通知已过期。', '通知中的原审批：'))],
+                noticeHeadings=[node.name for node in nodes if node.name.startswith(('这条通知已过期。', '通知对应的审批：'))],
                 counts=decision_counts(w1, host, ids),
                 boundary=dict(sessionBus=boundary, atSpiRoot=list(ui.accessibility._root(ui.main.pid)),
                               visibleQtNodes=len(nodes), hostHistoryRead=True))
@@ -460,7 +460,7 @@ def worker(args, result):
             result['clicks'].append(click)
             ui.active(ids[key], titles[key])
             ui.wait('chat raised by the visible notification', lambda: w1.active_xid() == int(xid))
-            expected = '通知中的原审批：' + identities[key]['eventId'] + '\n仅定位，尚未提交任何决定。'
+            expected = '通知对应的审批：' + identities[key]['eventId'] + '\n请查看下方请求和状态。打开通知不会提交审批决定。'
             heading = ui.find(expected)
             ui.wait('the original heading owns keyboard focus', lambda: any(
                 node.name == expected and node.states & (1 << 12) for node in ui.nodes()))

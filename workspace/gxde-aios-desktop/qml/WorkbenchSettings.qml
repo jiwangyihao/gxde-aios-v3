@@ -206,8 +206,8 @@ GX.GXSettingsDialog {
                 button.objectName = "settingsResetUnavailable"
                 button.enabled = false
                 button.highlighted = false
-                button.text = qsTr("不提供统一重置")
-                button.Accessible.description = qsTr("连接、授权、模型和数据设置分别保存，不会在这里统一重置。")
+                button.text = qsTr("请在各分区修改设置")
+                button.Accessible.description = qsTr("连接与登录请选“引擎连接”，手机配对请选“远程设备”，代理请选“连接代理”；模型和数据请分别选“模型请求”和“数据目录”。")
                 button.width = Qt.binding(() => Math.min(310, column.width))
             }
         }

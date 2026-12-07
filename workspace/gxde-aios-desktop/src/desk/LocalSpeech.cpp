@@ -124,19 +124,25 @@ LocalSpeech::LocalSpeech(QObject *parent) : QObject(parent) {
     m_launch.setSingleShot(true);
     m_launch.setInterval(0);
     connect(&m_launch, &QTimer::timeout, this, &LocalSpeech::launch);
-#ifdef Q_OS_LINUX
-    m_program = QStandardPaths::findExecutable(QStringLiteral("espeak-ng"));
-    if (!m_program.isEmpty()) {
-        m_backend = QStringLiteral("eSpeak NG");
-    } else {
-        m_program = QStandardPaths::findExecutable(QStringLiteral("ffplay"));
-        if (!m_program.isEmpty()) {
-            m_flite = true;
-            m_backend = tr("Flite（英语）");
-        }
-    }
-#endif
+    refreshBackend();
     if (m_program.isEmpty()) m_error = unavailableError();
+}
+
+QString LocalSpeech::backend() const {
+    if (m_program.isEmpty()) return {};
+    return m_flite ? tr("Flite（英语）") : QStringLiteral("eSpeak NG");
+}
+
+void LocalSpeech::refreshBackend() {
+#ifdef Q_OS_LINUX
+    QString program = QStandardPaths::findExecutable(QStringLiteral("espeak-ng"));
+    const bool flite = program.isEmpty();
+    if (flite) program = QStandardPaths::findExecutable(QStringLiteral("ffplay"));
+    if (program == m_program) return;
+    m_program = std::move(program);
+    m_flite = flite && !m_program.isEmpty();
+    emit backendChanged();
+#endif
 }
 
 LocalSpeech::~LocalSpeech() {
@@ -154,14 +160,16 @@ QString LocalSpeech::unavailableError() {
 #endif
 }
 
-void LocalSpeech::publish(bool active, const QString &error) {
-    const bool activeChangedValue = m_active != active;
+void LocalSpeech::publish(State state, const QString &error) {
+    const bool activeChangedValue = active() != (state != State::Idle);
+    const bool runningChangedValue = running() != (state == State::Running);
     const bool errorChangedValue = m_error != error;
-    m_active = active;
+    m_state = state;
     m_error = error;
     // Set all state before notifying: a consumer may synchronously start or stop again.
     if (errorChangedValue) emit errorChanged();
     if (activeChangedValue) emit activeChanged();
+    if (runningChangedValue) emit runningChanged();
 }
 
 void LocalSpeech::start(const QString &text, int ratePercent) {
@@ -182,14 +190,14 @@ void LocalSpeech::start(const QString &text, int ratePercent) {
         m_pendingRate = qBound(50, ratePercent, 200);
         if (!m_utterance) m_launch.start();
     }
-    publish(!m_pendingText.isEmpty(), error);
+    publish(m_pendingText.isEmpty() ? State::Idle : State::Starting, error);
 }
 
 void LocalSpeech::stop() {
     m_launch.stop();
     m_pendingText.clear();
     if (m_utterance) m_utterance->cancel();
-    publish(false, {});
+    publish(State::Idle, {});
 }
 
 void LocalSpeech::launch() {
@@ -198,13 +206,18 @@ void LocalSpeech::launch() {
     auto *utterance = new Utterance(m_flite);
     if (!utterance->prepare(text)) {
         delete utterance;
-        publish(false, tr("无法准备本地朗读所需的私有文本。"));
+        publish(State::Idle, tr("无法准备本地朗读所需的私有文本。"));
         return;
     }
     m_utterance = utterance;
+    connect(utterance, &QProcess::started, this, [this, utterance] {
+        if (m_utterance == utterance && !utterance->cancelled) publish(State::Running, {});
+    });
     connect(utterance, &QProcess::errorOccurred, this, [this, utterance](QProcess::ProcessError error) {
-        if (error == QProcess::FailedToStart)
+        if (error == QProcess::FailedToStart) {
+            if (!utterance->cancelled) refreshBackend();
             finish(utterance, tr("无法启动所选本地语音引擎。请检查它是否仍已安装且可执行。"));
+        }
     });
     connect(utterance, &QProcess::finished, this, [this, utterance](int code, QProcess::ExitStatus status) {
         const bool failed = utterance->failed || code != 0 || status != QProcess::NormalExit;
@@ -235,6 +248,6 @@ void LocalSpeech::finish(Utterance *utterance, const QString &error) {
     if (!m_pendingText.isEmpty()) {
         m_launch.start();
     } else if (!utterance->cancelled) {
-        publish(false, error);
+        publish(State::Idle, error);
     }
 }

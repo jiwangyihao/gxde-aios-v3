@@ -83,6 +83,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             --clipboard "$<TARGET_FILE:portal_drag_source>"
             --qml-import "${GXDE_GXTK7_QML_ROOT}" --library-path "$<TARGET_FILE_DIR:GxdeBernese::Qt6>")
         add_test(NAME local_speech_installed_portal COMMAND ${speech_installed_command})
+        foreach(scene IN ITEMS playback availability output-failure)
+            add_test(NAME portal_speech_session_${scene} COMMAND ${speech_installed_command} --speech-session ${scene})
+            set_tests_properties(portal_speech_session_${scene} PROPERTIES
+                LABELS "integration;private-x11;private-audio;installed" SKIP_RETURN_CODE 77 TIMEOUT 180)
+        endforeach()
         add_test(NAME portal_reference_file_info COMMAND ${speech_installed_command} --reference-info)
         set_tests_properties(portal_reference_file_info PROPERTIES
             LABELS "integration;private-x11;installed" SKIP_RETURN_CODE 77 TIMEOUT 180)
@@ -395,6 +400,14 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GXDE_DSH_RUNTIME_DIR)
         set_tests_properties(portal_staging_row_${scene}_x11 PROPERTIES
             LABELS "integration;private-x11;installation" TIMEOUT 140)
     endforeach()
+    foreach(input IN ITEMS keyboard pointer)
+        add_test(NAME portal_row_menu_${input}_x11 COMMAND bash
+            "${CMAKE_CURRENT_SOURCE_DIR}/portal_single_writer/run-isolated.sh" --row-menu "${input}"
+            --app "${CMAKE_INSTALL_FULL_BINDIR}/gxde-aios-desktop" --source $<TARGET_FILE:portal_drag_source>
+            --runtime "${GXDE_DSH_RUNTIME_DIR}" --artifacts "${row_artifacts}" ${installed_portal_sdk_args})
+        set_tests_properties(portal_row_menu_${input}_x11 PROPERTIES
+            LABELS "integration;private-x11;installation" TIMEOUT 140)
+    endforeach()
     add_test(NAME workspace_plugin_session_switch_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/plugin_action/window.py" --session-switch
         --app "${CMAKE_INSTALL_FULL_BINDIR}/gxde-aios-desktop"
@@ -408,6 +421,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GXDE_DSH_RUNTIME_DIR)
         $<TARGET_FILE:portal_drag_source> "${GXDE_GXTK7_QML_ROOT}" "$<TARGET_SONAME_FILE:GxdeBernese::Qt6>"
         "${CMAKE_BINARY_DIR}/artifacts/chat-queue-keyboard")
     set_tests_properties(chat_queue_keyboard_x11 PROPERTIES LABELS "integration;private-x11;installation" TIMEOUT 120)
+    add_test(NAME native_balance_panel_focus_x11 COMMAND bash
+        "${CMAKE_CURRENT_SOURCE_DIR}/kit_focus/run-isolated.sh"
+        "${CMAKE_INSTALL_FULL_BINDIR}/gxde-aios-desktop" "${CMAKE_INSTALL_FULL_LIBEXECDIR}/gxde-aios/host"
+        "${GXDE_GXTK7_QML_ROOT}" "$<TARGET_SONAME_FILE:GxdeBernese::Qt6>"
+        "${CMAKE_BINARY_DIR}/artifacts/native-panel-focus")
+    set_tests_properties(native_balance_panel_focus_x11 PROPERTIES LABELS "integration;private-x11;installation" TIMEOUT 110)
 endif()
 
 # Opt in with a built stock distribution that provides the Workspace native action.

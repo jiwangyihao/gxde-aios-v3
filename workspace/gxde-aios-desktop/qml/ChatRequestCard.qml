@@ -51,7 +51,7 @@ SurfaceCard {
             return false
         const accepted = captured.session.respondApproval(captured.eventId, decision,
                                                            captured.sessionId, captured.epoch, captured.intent)
-        error = accepted ? "" : qsTr("无法回复：请求可能已过期或连接已中断。")
+        error = accepted ? "" : qsTr("审批决定未提交。请检查连接和请求状态。")
         return accepted
     }
 
@@ -95,7 +95,7 @@ SurfaceCard {
             objectName: "notifiedApprovalHeading"
             Layout.fillWidth: true
             visible: root.notificationTarget
-            text: qsTr("通知中的原审批：%1\n仅定位，尚未提交任何决定。").arg(root.request.eventId)
+            text: qsTr("通知对应的审批：%1\n请查看下方请求和状态。打开通知不会提交审批决定。").arg(root.request.eventId)
             textFormat: Text.PlainText
             wrapMode: Text.WrapAnywhere
             font.bold: true
