@@ -8,7 +8,7 @@
 
 // In-process peer for testing HTTP transport boundaries, not a product backend.
 struct HttpMessage { QByteArray method, target, body; QHash<QByteArray, QByteArray> headers; };
-struct HttpAnswer { int status = 200; QByteArray body; QByteArray headers; };
+struct HttpAnswer { int status = 200; QByteArray body; QByteArray headers; bool closeWithoutResponse = false; };
 class HttpPeer : public QTcpServer {
 public:
     std::function<HttpAnswer(const HttpMessage &)> handler;
@@ -32,8 +32,10 @@ public:
                     if (req.body.size() < req.headers.value("content-length").toLongLong()) return;
                     requests << req;
                     const auto ans = handler(req);
-                    socket->write("HTTP/1.1 " + QByteArray::number(ans.status) + " Reply\r\nConnection: close\r\nContent-Type: application/json\r\n" + ans.headers +
-                                  "Content-Length: " + QByteArray::number(ans.body.size()) + "\r\n\r\n" + ans.body);
+                    if (!ans.closeWithoutResponse) {
+                        socket->write("HTTP/1.1 " + QByteArray::number(ans.status) + " Reply\r\nConnection: close\r\nContent-Type: application/json\r\n" + ans.headers +
+                                      "Content-Length: " + QByteArray::number(ans.body.size()) + "\r\n\r\n" + ans.body);
+                    }
                     socket->disconnectFromHost();
                 });
             }

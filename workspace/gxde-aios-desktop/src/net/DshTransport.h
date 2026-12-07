@@ -37,6 +37,7 @@ public:
     void rpc(const QString &endpoint, const QJsonObject &args, QObject *owner, Callback done);
     void json(const QByteArray &method, const QUrl &relative, const QJsonObject &body, QObject *owner, Callback done,
               JsonReply policy = JsonReply::Standard);
+    void postJsonOnce(const QUrl &relative, const QJsonObject &body, QObject *owner, Callback done);
     void asset(const QUrl &relative, QObject *owner, std::function<void(QByteArray, QString)> done);
     void upload(const QString &sessionId, const QVariantMap &attachment, QObject *owner, Callback done);
     QString fileGrantScope(const QString &sessionId, const QString &workspaceId = {}, quint64 lifetime = 0) const;
@@ -64,6 +65,8 @@ private:
     using ReplyFn = std::function<void(QNetworkReply &, int)>;
     void reset(QString status);
     void observe(QNetworkReply *reply, QObject *owner, qint64 limit, ReplyFn done);
+    void sendJson(const QByteArray &method, const QUrl &relative, const QJsonObject &body, QObject *owner,
+                  Callback done, JsonReply policy, bool singlePass);
     QUrl resolve(const QUrl &relative) const;
     QNetworkRequest request(const QUrl &url) const;
     QNetworkProxy proxyFor(const QUrl &url) const;

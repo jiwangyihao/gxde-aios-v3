@@ -105,6 +105,47 @@ private slots:
             QCOMPARE(result, expected);
         }
     }
+    void postJsonOnceDoesNotReplayAfterLostAcknowledgement() {
+        const QUrl relative("/json-post-once");
+        const QJsonObject body{{"content", QStringLiteral("新增待办：中文 e\u0301 \U0001f642\r\n").repeated(8192)}};
+        const auto expectedBody = QJsonDocument(body).toJson(QJsonDocument::Compact);
+        HttpPeer peer; QVERIFY(peer.listen(QHostAddress::LocalHost));
+        int posts = 0;
+        peer.handler = [&](const HttpMessage &request) -> HttpAnswer {
+            if (request.target.startsWith("/?")) return HttpPeer::login();
+            // HttpPeer calls the handler only after the complete body has arrived.
+            // The first POST receives FIN without even an HTTP status line.
+            if (++posts == 1) return {200, {}, {}, true};
+            return {200, "{\"accepted\":true}", {}};
+        };
+        DshTransport client;
+        client.login(peer.launch()); QTRY_VERIFY(client.authenticated());
+        QCOMPARE(peer.requests.size(), 1);
+        int settled = 0;
+        QJsonValue result;
+        QString error;
+        const auto done = [&](QJsonValue value, QString failure) {
+            result = value; error = failure; ++settled;
+        };
+        for (int submission = 1; submission <= 3; ++submission) {
+            client.postJsonOnce(relative, body, this, done);
+            QTRY_COMPARE(settled, submission);
+            QCOMPARE(posts, submission);
+            QCOMPARE(peer.requests.size(), submission + 1);
+            const auto &request = peer.requests.constLast();
+            QCOMPARE(request.method, "POST");
+            QCOMPARE(request.target, relative.toEncoded());
+            QCOMPARE(request.headers.value("cookie"), "dsh-auth-unit=v1.test");
+            QCOMPARE(request.body, expectedBody);
+            if (submission == 1) {
+                QVERIFY(!error.isEmpty());
+            } else {
+                // Equal text in later explicit submissions must not be deduplicated.
+                QVERIFY2(error.isEmpty(), qPrintable(error));
+                QCOMPARE(result.toObject(), QJsonObject({{"accepted", true}}));
+            }
+        }
+    }
     void proxyMountSurvivesHttpAndWebSocketResolution() {
         HttpPeer peer; QVERIFY(peer.listen(QHostAddress::LocalHost));
         peer.handler=[](const HttpMessage &r) -> HttpAnswer {
