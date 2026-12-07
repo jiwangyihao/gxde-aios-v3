@@ -17,6 +17,10 @@ SurfaceCard {
     objectName: "chatComposerCard"
     padding: Metrics.spaceXL
     implicitHeight: composerContent.implicitHeight + topPadding + bottomPadding
+    // Only the two scrolling fields can give up height; keep actions and feedback whole.
+    readonly property real minimumDockHeight: implicitHeight
+        - (inputScroll.Layout.preferredHeight - inputScroll.Layout.minimumHeight)
+        - (chips.visible ? chips.Layout.preferredHeight - chips.Layout.minimumHeight : 0)
     property alias editor: input
 
     function insertText(value) {
@@ -55,7 +59,11 @@ SurfaceCard {
         anchors.fill: parent
         spacing: Metrics.spaceM
         Flickable {
-            Layout.fillWidth: true; Layout.preferredHeight: Math.min(158, chipFlow.implicitHeight)
+            id: chips
+            Layout.fillWidth: true; Layout.fillHeight: true
+            Layout.minimumHeight: Math.min(Metrics.rowHeight, chipFlow.implicitHeight)
+            Layout.preferredHeight: Math.min(158, chipFlow.implicitHeight)
+            Layout.maximumHeight: Layout.preferredHeight
             visible: root.draft.attachments.length > 0; clip: true
             contentWidth: width; contentHeight: chipFlow.implicitHeight
             boundsBehavior: Flickable.StopAtBounds
@@ -81,7 +89,10 @@ SurfaceCard {
         ScrollView {
             id: inputScroll
             Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumHeight: Math.ceil(input.cursorRectangle.height + input.topPadding + input.bottomPadding)
             Layout.preferredHeight: Math.min(180, Math.max(76, input.implicitHeight))
+            Layout.maximumHeight: Layout.preferredHeight
             clip: true
             contentWidth: availableWidth
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
