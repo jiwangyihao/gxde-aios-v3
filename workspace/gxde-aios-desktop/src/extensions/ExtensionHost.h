@@ -26,6 +26,8 @@ class ExtensionHost : public QObject {
     Q_PROPERTY(QVariantMap panel READ panel NOTIFY changed)
     Q_PROPERTY(bool panelVisible READ panelVisible NOTIFY changed)
     Q_PROPERTY(bool panelBusy READ panelBusy NOTIFY changed)
+    Q_PROPERTY(QUrl xiaoaiTitleAvatar READ xiaoaiTitleAvatar CONSTANT)
+    Q_PROPERTY(QUrl xiaoaiHeroAvatar READ xiaoaiHeroAvatar CONSTANT)
     Q_PROPERTY(QVariantList mascotPacks READ mascotPacks NOTIFY mascotChanged)
     Q_PROPERTY(QString mascotDirectory READ mascotDirectory WRITE setMascotDirectory NOTIFY mascotChanged)
     Q_PROPERTY(QString selectedMascot READ selectedMascot WRITE selectMascot NOTIFY mascotChanged)
@@ -51,6 +53,8 @@ public:
     QVariantMap panel() const;
     bool panelVisible() const { return m_panelVisible; }
     bool panelBusy() const { return m_panelLoading; }
+    QUrl xiaoaiTitleAvatar() const;
+    QUrl xiaoaiHeroAvatar() const;
     QVariantList mascotPacks() const { return m_packs; }
     QString mascotDirectory() const { return m_packDirectory; }
     QString selectedMascot() const { return m_selectedPack; }
