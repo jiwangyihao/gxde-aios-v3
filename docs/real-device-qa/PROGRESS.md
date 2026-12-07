@@ -16,13 +16,13 @@
 | --- | --- |
 | [![离线首页只在连接区显示一次提示，输入框仍可写草稿](images/xiaoai-home.png)](images/xiaoai-home.png) | [![中文菜单中的“设置窗口背景”已勾选](images/xiaoai-background-menu.png)](images/xiaoai-background-menu.png) |
 
-这两张拍自 [`0c2081a7`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0c2081a7d3a74b620e6f547ddb12293b710a1d7f)。900×620 首页断线时仍可编辑，重连后原草稿保留，未自动发送。背景项在中文显示“设置窗口背景”，在英文显示“Set Window Background”；取消选图不改变勾选，关闭后再开启会恢复所选图片。图中的粉色是测试者选用的纯色图片。
+这两张拍自 `0c2081a7d3a74b620e6f547ddb12293b710a1d7f`。900×620 首页断线时仍可编辑，重连后原草稿保留，未自动发送。背景项在中文显示“设置窗口背景”，在英文显示“Set Window Background”；取消选图不改变勾选，关闭后再开启会恢复所选图片。图中的粉色是测试者选用的纯色图片。
 
 | 02 · Code 子任务 | 03 · 会话与工具结果 | 04 · ACP 提问表单 |
 | --- | --- | --- |
 | [![Code 工作区内两个正在读取本地样本的子任务](images/xiaoai-code-subtasks.png)](images/xiaoai-code-subtasks.png) | [![会话中右对齐的用户消息和子任务读取结果](images/xiaoai-chat-tools.png)](images/xiaoai-chat-tools.png) | [![可选择答案的提问表单，下方保留取消和提交操作](images/xiaoai-acp-question.png)](images/xiaoai-acp-question.png) |
 
-这三张拍自 [`c1df3b65`](https://github.com/jiwangyihao/gxde-aios-v3/commit/c1df3b654f65309f0af2801897e0738d06dc861c)。02、03 使用两个真实子任务读取自制样本；父回合停止后，子任务在测试放行读取后自然结束。03 展示的是读取结果，本次没有产生思考块或记忆工具记录。04 在正式提问流程中拍摄，选择答案和提交是两个独立操作。
+这三张拍自 `c1df3b654f65309f0af2801897e0738d06dc861c`。02、03 使用两个真实子任务读取自制样本；父回合停止后，子任务在测试放行读取后自然结束。03 展示的是读取结果，本次没有产生思考块或记忆工具记录。04 在正式提问流程中拍摄，选择答案和提交是两个独立操作。
 
 ## F136 · 聊天输入栏（隔离 Linux/X11）
 
