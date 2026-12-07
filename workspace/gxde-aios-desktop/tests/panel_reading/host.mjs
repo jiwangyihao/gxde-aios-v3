@@ -1,6 +1,7 @@
 // Stock installed Host + unchanged ecosystem Usage + an explicitly selected test-only catalog.
 // No HTTP client, callback invocation, model call, or fabricated native wire frame.
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { mkdir, readFile, readdir, realpath, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -18,6 +19,7 @@ const quiet = (_chunk, encoding, callback) => {
 };
 process.stdout.write = process.stderr.write = quiet;
 const reply = value => output(JSON.stringify(value) + '\n'); // unnamed private pipe only
+const runId = randomBytes(16).toString('hex');
 const HOME = '/work/host', READING = 'gxde-test-panel-reading', USAGE = 'dsh-go-example-usage';
 const SESSION_TITLE = 'Panel reading';
 const labels = Array.from({ length: 8 }, (_, i) => 'reading-usage-' + String(i + 1).padStart(2, '0'));
@@ -335,7 +337,7 @@ try {
   assert.equal(new URL(launchUrl).hostname, '127.0.0.1');
   healthy();
   input = createInterface({ input: process.stdin, terminal: false });
-  reply({ ready: true, launchUrl, sessionTitle: SESSION_TITLE });
+  reply({ ready: true, runId, launchUrl, sessionTitle: SESSION_TITLE });
   for await (const command of input) {
     stage = 'command';
     await until(() => pending === 0, 'invoke-completion');
@@ -388,6 +390,11 @@ try {
   if (requestObserver) host.ctx.webServer.server.removeListener('request', requestObserver);
   restoreSend?.();
   for (const [ws, connection] of connections) ws.removeListener('message', connection.onMessage);
-  try { await host?.shutdown.shutdown(process.exitCode || 0); }
-  catch { if (!process.exitCode) reply({ failed: 'shutdown' }); process.exitCode = 1; }
+  try {
+    if (host) {
+      await host.shutdown.shutdown(process.exitCode || 0);
+      healthy();
+      if (!process.exitCode) reply({ shutdownComplete: runId });
+    }
+  } catch { if (!process.exitCode) reply({ failed: 'shutdown' }); process.exitCode = 1; }
 }

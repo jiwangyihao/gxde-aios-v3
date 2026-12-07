@@ -2,8 +2,10 @@
 # One installed actor, stock Host, original Usage source, and a private test panel.
 set -euo pipefail
 umask 077
+witness=window.py
+if [[ ${1:-} == --shutdown-only ]]; then witness=shutdown_check.py; shift; fi
 if [[ $# != 6 ]]; then
-    printf 'Usage: %s INSTALLED_APP HOST_RUNTIME USAGE_PLUGIN GX_QML_ROOT BERNESE_SONAME ARTIFACT_ROOT\n' "$0" >&2
+    printf 'Usage: %s [--shutdown-only] INSTALLED_APP HOST_RUNTIME USAGE_PLUGIN GX_QML_ROOT BERNESE_SONAME ARTIFACT_ROOT\n' "$0" >&2
     exit 2
 fi
 app=$(realpath -e -- "$1")
@@ -63,8 +65,8 @@ timeout --signal=TERM --kill-after=8s 250s "${seat[@]}" -- /bin/sh -ec '
     umask 077
     mkdir -m700 /work/home /work/run /work/data /work/config /work/state /work/cache /work/host
     mkdir -m1777 /tmp/.X11-unix
-    exec dbus-run-session -- /usr/bin/python3 -B /tests/panel_reading/window.py
-' >"$receipt/result.json" 2>/dev/null || rc=$?
+    exec dbus-run-session -- /usr/bin/python3 -B "/tests/panel_reading/$1"
+' panel-reading "$witness" >"$receipt/result.json" 2>/dev/null || rc=$?
 if [[ ! -s $receipt/result.json ]]; then
     printf '{"schemaVersion":1,"passed":false,"stage":"isolated-launch-or-deadline","launcherExit":%s}\n' "$rc" >"$receipt/result.json"
 fi

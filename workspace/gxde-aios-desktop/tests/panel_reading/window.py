@@ -168,8 +168,32 @@ def physical_click(ui, node, xid):
     _run('xdotool', 'mousemove', x + width // 2, y + height // 2, 'click', 1)
 
 
+def finish_host(child, run_id, timeout=12):
+    # Closing the command pipe requests shutdown. A stock forceExit(0) skips
+    # the child's post-await receipt; SIGTERM during timeout cleanup can also exit 0.
+    timed_out = termination_requested = False
+    try:
+        tail, _ = child.communicate(timeout=timeout)
+    except sp.TimeoutExpired as exc:
+        timed_out = True
+        tail = exc.output or b''
+        if child.poll() is None:
+            termination_requested = True
+            seat.stop(child)
+    finally:
+        child.stdin.close()
+        child.stdout.close()
+    expected = json.dumps({'shutdownComplete': run_id}, separators=(',', ':')).encode('ascii') + b'\n'
+    matched = run_id is not None and tail == expected
+    return {'runId': run_id, 'completionMatched': matched, 'timedOut': timed_out,
+            'terminationRequested': termination_requested, 'exitCode': child.returncode,
+            'orderly': matched and not timed_out and not termination_requested and child.returncode == 0}
+
+
 class Host:
-    def __init__(self, stack):
+    def __init__(self, stack, record):
+        self.record = record
+        self.run_id = None
         home = Path('/work/host')
         env = dict(os.environ, HOME=str(home), USERPROFILE=str(home),
                    DSH_HOME=str(home / 'dsh'), DSH_AGENTS_HOME=str(home / 'agents'))
@@ -180,8 +204,11 @@ class Host:
                               stderr=sp.DEVNULL, bufsize=0)
         stack.callback(self.close)
         ready = json.loads(seat.bounded_line(self.child.stdout.fileno(), 40))
-        require(set(ready) == {'ready', 'launchUrl', 'sessionTitle'}
-                and ready['ready'] is True and ready['sessionTitle'] == 'Panel reading', 'host-ready-contract')
+        require(set(ready) == {'ready', 'runId', 'launchUrl', 'sessionTitle'}
+                and ready['ready'] is True and ready['sessionTitle'] == 'Panel reading'
+                and isinstance(ready['runId'], str) and re.fullmatch(r'[0-9a-f]{32}', ready['runId']),
+                'host-ready-contract')
+        self.run_id = ready['runId']
         require(type(ready['launchUrl']) is str, 'launch-capability-type')
         url = urlsplit(ready['launchUrl'])
         require(url.scheme == 'http' and url.hostname == '127.0.0.1' and url.port
@@ -203,13 +230,10 @@ class Host:
         return value
 
     def close(self):
-        if self.child.stdin and not self.child.stdin.closed:
-            self.child.stdin.close()
-        if self.child.poll() is None:
-            try:
-                self.child.wait(timeout=12)
-            except sp.TimeoutExpired:
-                seat.stop(self.child)
+        if 'hostShutdown' not in self.record:
+            result = finish_host(self.child, self.run_id)
+            self.record.update(hostShutdown=result, hostExit=result['exitCode'])
+        return self.record['hostShutdown']['orderly']
 
 
 @dataclass
@@ -635,7 +659,7 @@ def exercise(record, stack):
     seat.attest_display()
     record['isolatedPrivateSeat'] = True
     record['stage'] = 'stock-host-ready'
-    host = Host(stack)
+    host = Host(stack, record)
     work = Path('/work/ui')
     work.mkdir(mode=0o700)
     ui = _Desktop(APP, APP, work, {}, {}, RECEIPTS)
@@ -663,9 +687,8 @@ def exercise(record, stack):
     ui.key('alt+F4')
     record['qtExit'] = ui.main.wait(timeout=8)
     record['final'] = host.command()
-    host.close()
-    record['hostExit'] = host.child.returncode
-    require(record['qtExit'] == record['hostExit'] == 0, 'orderly-exit')
+    orderly = host.close()
+    require(record['qtExit'] == 0 and orderly, 'orderly-exit')
     record['finalExpectedCounters'] = record['final'] == {
         'revision': 3, 'readingPosts': 2, 'usagePosts': 1,
         'actions': ['row-16', 'row-17'], 'usageUpdates': 1,
