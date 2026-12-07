@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Gxde.Native 1.0
 import QtQuick.Controls.Gxde 1.0 as GX
+import "Glyphs.js" as Glyphs
 import "ShellMetrics.js" as Metrics
 
 GX.Button {
@@ -59,9 +60,28 @@ GX.Button {
     contentItem: RowLayout {
         id: actionContent
         spacing: Metrics.spaceS
-        AppGlyph {
-            glyph: actionTile.dragHovered ? "down" : actionTile.glyph
-            color: GX.GxdePalette.buttonTextColor(actionTile, actionTile.highlighted)
+        Canvas {
+            implicitWidth: 18; implicitHeight: 18
+            Accessible.ignored: true
+            antialiasing: true
+            readonly property string outline: Glyphs.paths[actionTile.dragHovered ? "down" : actionTile.glyph] || ""
+            readonly property color ink: GX.GxdePalette.buttonTextColor(actionTile, actionTile.highlighted)
+            onOutlineChanged: requestPaint()
+            onInkChanged: requestPaint()
+            // A bounded image node respects the viewport clip on the software backend.
+            onPaint: {
+                const ctx = getContext("2d")
+                ctx.clearRect(0, 0, width, height)
+                ctx.save()
+                ctx.scale(width / 24, height / 24)
+                ctx.strokeStyle = ink
+                ctx.lineWidth = 1.8
+                ctx.lineCap = "round"
+                ctx.lineJoin = "round"
+                ctx.path = outline
+                ctx.stroke()
+                ctx.restore()
+            }
         }
         ColumnLayout {
             Layout.fillWidth: true
