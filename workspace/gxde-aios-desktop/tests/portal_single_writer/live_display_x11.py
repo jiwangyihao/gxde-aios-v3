@@ -35,11 +35,11 @@ class Host(host_api.Host):
         host_api.event('host-observation', phase=phase, revision=value['snapshot']['revision'])
 
 
-def change_margin(bottom):
+def change_margin(bottom, left=0, top=0):
     directory = Path(os.environ['XDG_CONFIG_HOME']) / 'openbox'
     directory.mkdir(exist_ok=True)
     (directory / 'rc.xml').write_text('<openbox_config xmlns="http://openbox.org/3.4/rc">'
-        '<margins><left>0</left><right>0</right><top>0</top>'
+        f'<margins><left>{left}</left><right>0</right><top>{top}</top>'
         f'<bottom>{bottom}</bottom></margins></openbox_config>')
 
 
@@ -74,17 +74,18 @@ class LiveWindow:
         require(view['pid'] == self.app.pid and view['qpa'] == 'xcb', 'Wrong Qt observer')
         return view
 
-    def read_native(self):
-        text = run('xwininfo', '-id', self.xid)
+    def read_native(self, xid=None):
+        xid = self.xid if xid is None else xid
+        text = run('xwininfo', '-id', xid)
         require('Map State: IsViewable' in text and 'Override Redirect State: no' in text, 'Manual window not mapped/managed')
-        require(integers('xprop', '-id', self.xid, '_NET_WM_PID') == [self.app.pid], 'Portal native identity changed')
+        require(integers('xprop', '-id', xid, '_NET_WM_PID') == [self.app.pid], 'Portal native identity changed')
         x, y, w, h = [int(re.search(r'^\s*' + key + r':\s*(-?\d+)', text, re.M)[1]) for key in
                       ('Absolute upper-left X', 'Absolute upper-left Y', 'Width', 'Height')]
-        l, r, t, b = integers('xprop', '-id', self.xid, '_NET_FRAME_EXTENTS')
+        l, r, t, b = integers('xprop', '-id', xid, '_NET_FRAME_EXTENTS')
         desktop, = integers('xprop', '-root', '_NET_CURRENT_DESKTOP')
         space = integers('xprop', '-root', '_NET_WORKAREA')[desktop*4:desktop*4+4]
         return {'client': [x, y, w, h], 'frame': [x-l, y-t, w+l+r, h+t+b], 'work': space,
-                'active': int(run('xdotool', 'getactivewindow')) == int(self.xid)}
+                'active': int(run('xdotool', 'getactivewindow')) == int(xid)}
 
     def control(self, name, *, edit=False):
         matches = [n for n in self.at.nodes(self.app.pid) if n.name == name and n.visible and n.enabled and
@@ -243,12 +244,145 @@ def cold_output_restore(stack, children, host, initial, report):
     close(ui)
 
 
+def open_item_outputs(stack, children, ui, report):
+    def checkpoint(phase, window=ui):
+        observed = window.host.observe(phase)
+        writes = [r for r in observed['requests'] if r['path'] == host_api.ROUTE and r['method'] != 'GET']
+        require(observed['carrier']['status'] == 200 and observed['carrier']['body'] == {'ok': True, 'snapshot': ui.saved}
+                and observed['snapshot'] == ui.saved, 'Original staging snapshot changed at ' + phase)
+        require(len(writes) == 1 and writes[0]['method'] == 'POST' and writes[0]['source'] == 'qt'
+                and writes[0]['status'] == 200 and host_api.business_storage() == ui.storage,
+                'Unexpected business write at ' + phase)
+        report['checkpoints'].append({'phase': phase, 'pid': window.app.pid, 'xid': window.xid,
+                                      'id': ui.saved['items'][0]['id'], 'revision': ui.saved['revision'],
+                                      'stagingWrites': len(writes), 'storageUnchanged': True})
+        return observed
+
+    def key(window, stroke):
+        require(run('xdotool', 'getactivewindow') == str(int(window)), 'Refusing input to a different window')
+        run('xdotool', 'key', '--clearmodifiers', stroke)
+
+    def tab_to(window, name):
+        for count in range(48):
+            node = window.control(name)
+            if node and node.states & FOCUSED:
+                return node
+            key(window.xid, 'Tab')
+            time.sleep(.04)
+        raise AssertionError('Tab did not reach ' + name)
+
+    def sample(phase, screen, names, work=None, modal=None):
+        def measured():
+            native = ui.read_native()
+            qt = ui.qt(); win = qt.get('window') or {}; outputs = active_outputs()
+            screens = {s['name']: s for s in qt['screens']}
+            report['lastSample'] = {'phase': phase, 'native': native, 'qt': qt,
+                                    'outputs': outputs, 'active': run('xdotool', 'getactivewindow'),
+                                    'modal': ui.read_native(modal) if modal else None}
+            if (screen not in screens or set(screens) != set(outputs) or win.get('screen') != screen
+                    or win['logicalFrame'] != native['frame'] or win['dpr'] != 1): return None
+            if work and (screens[screen]['work'] != work or native['work'] != work): return None
+            active = str(int(run('xdotool', 'getactivewindow')))
+            if active != str(int(modal or ui.xid)): return None
+            frames = [native['frame']]
+            if modal: frames.append(ui.read_native(modal)['frame'])
+            areas = [outputs[screen], native['work'], screens[screen]['work']]
+            if not all(inside(frame, area) for frame in frames for area in areas): return None
+            controls = {}
+            for name in names:
+                node = ui.control(name, edit=name == '原始文本')
+                if not node or not inside(node.rect, frames[-1]) or not all(inside(node.rect, a) for a in areas): return None
+                controls[name] = list(node.rect)
+                if name == '原始文本' and node.text != ui.text: return None
+            return {'phase': phase, 'outputs': outputs, 'work': native['work'], 'screen': screen,
+                    'portalFrame': frames[0], 'modalFrame': frames[-1] if modal else None,
+                    'activeXid': active, 'controls': controls}
+        result = until(measured, 'Open dialog or its controls not usable at ' + phase, 8)
+        report['geometry'].append(result)
+        checkpoint(phase)
+        return result
+
+    def check_footer(window, phase):
+        pin = '固定传送门面板'; node = tab_to(window, pin); checked = bool(node.states & _CHECKED)
+        frame = window.read_native(); require(all(inside(node.rect, r) for r in (frame['client'], frame['work'])),
+                                               'Focused bottom action is out of reach')
+        for expected in (not checked, checked):
+            key(window.xid, 'space')
+            until(lambda: (p := window.control(pin)) and p.states & FOCUSED and bool(p.states & _CHECKED) == expected,
+                  'Keyboard did not toggle the actual panel pin')
+        report['footer'].append({'phase': phase, 'pinRect': list(node.rect), 'initialChecked': checked,
+                                 'toggledAndRestored': True})
+        checkpoint(phase, window)
+
+    def close(window):
+        key(window.xid, 'alt+F4')
+        code = children.finish(window.app, 'normal-manual-close')
+        report['closes'].append({'pid': window.app.pid, 'xid': window.xid, 'exit': code})
+        require(code == 0, 'Closing manual Portal did not exit normally')
+
+    report.update(checkpoints=[], geometry=[], footer=[], closes=[])
+    report['original'] = {'id': ui.saved['items'][0]['id'], 'sha256': host_api.digest(ui.text.encode())}
+    checkpoint('staged')
+    bx, by, _, _ = active_outputs()[B]
+    require(bx > 0, 'The selected output must have a nonzero origin')
+    run('xdotool', 'windowsize', '--sync', ui.xid, 688, 576, 'windowmove', '--sync', ui.xid, bx + 180, by + 130)
+    ui.focus_row(); key(ui.xid, 'Delete')
+    buttons = ('取消', '确认移除')
+    first = sample('confirmation-on-secondary', B, buttons)
+    require(set(first['outputs']) == {A, B} and ui.control('取消').states & FOCUSED, 'Missing original focused confirmation')
+    run(XR, '--output', B, '--off')
+    after = sample('same-confirmation-after-output-removal', A, buttons)
+    require(set(after['outputs']) == {A} and ui.control('取消').states & FOCUSED, 'Live output removal lost the cancel action')
+    key(ui.xid, 'space')  # Use the existing focus, never click or activate the owner to repair it.
+    until(lambda: not ui.control('确认移除') and (r := ui.control(ui.labels['row'])) and r.states & FOCUSED and r.states & _CHECKED,
+          'Cancelling after output loss did not restore the checked row')
+    check_footer(ui, 'footer-after-removal')
+
+    ax, ay, aw, ah = after['outputs'][A]; height = ui.read_native()['frame'][3]
+    run('xdotool', 'windowmove', '--sync', ui.xid, ax + 12, ay + ah - height - 6)
+    opener = ui.labels['preview']; tab_to(ui, opener); key(ui.xid, 'space')
+    def preview():
+        active = run('xdotool', 'getactivewindow')
+        if int(active) == int(ui.xid) or run('xdotool', 'getwindowpid', active) != str(ui.app.pid): return None
+        parent = re.search(r'0x[0-9a-fA-F]+', run('xprop', '-id', active, 'WM_TRANSIENT_FOR'))
+        return active if parent and int(parent[0], 16) == int(ui.xid) and ui.control('原始文本', edit=True) else None
+    child = until(preview, 'No active item preview transient for this Portal')
+    preview_controls = ('原始文本', '关闭预览')
+    before = sample('preview-before-inset', A, preview_controls, modal=child)
+    left, top, bottom = 64, 32, 256
+    inset = [ax+left, ay+top, aw-left, ah-top-bottom]
+    require(not inside(before['portalFrame'], inset) and not inside(before['modalFrame'], inset),
+            'Inset did not constrain both of the original windows')
+    change_margin(bottom, left, top); run('openbox', '--reconfigure')
+    sample('same-preview-after-inset', A, preview_controls, work=inset, modal=child)
+    key(child, 'Escape')
+    until(lambda: ui.read_native()['active'] and (p := ui.control(opener)) and p.states & FOCUSED
+          and (r := ui.control(ui.labels['row'])) and r.states & _CHECKED, 'Preview close lost its opener or selection')
+    check_footer(ui, 'footer-after-inset')
+    close(ui)
+    before_open = checkpoint('manual-closed')
+    order = max(r['order'] for r in before_open['requests'])
+    cold = LiveWindow(stack, children, ui.host)
+    require(cold.app.pid != ui.app.pid, 'The cold entry reused the previous process')
+    until(lambda: any(r['order'] > order and r['source'] == 'qt' and r['path'] == host_api.ROUTE and
+                      r['method'] == 'GET' and r.get('status') == 200 for r in cold.host.observe('cold-read')['requests']),
+          'The new installed process did not read the service')
+    cold.labels, cold.text, cold.saved, cold.storage = ui.labels, ui.text, ui.saved, ui.storage
+    row = until(lambda: cold.control(cold.labels['row']), 'Cold Portal is missing its original item')
+    selected = bool(row.states & _CHECKED)
+    if not selected: cold.click(cold.labels['row'])
+    restored = cold.mark(report, 'cold-surviving-output', A, (A,))
+    require(restored['native']['work'] == inset and inside(restored['native']['frame'], inset), 'Cold frame outside work area')
+    restored.update(pid=cold.app.pid, selectedAtLaunch=selected)
+    check_footer(cold, 'cold-footer'); close(cold); checkpoint('final', cold)
+
+
 def main():
     os.umask(0o077)
     scene = os.environ.get('W7_PORTAL_SCENE')
     report={'test':'portal-live-displays','status':'failed','children':[],'stages':[]}
     try:
-        require(scene in ('live-displays', 'cold-outputs') and 'DISPLAY' not in os.environ and
+        require(scene in ('live-displays', 'cold-outputs', 'open-item-output') and 'DISPLAY' not in os.environ and
                 all(os.readlink('/proc/self/ns/'+n)!=os.environ['W3_OUTER_'+n.upper()] for n in ('user','net','mnt','pid')),
                 'Private launcher and new namespaces required')
         os.environ['GXDE_TEST_XORG_LIBDIR']=str(PREFIX / 'lib' / sysconfig.get_config_var('MULTIARCH'))
@@ -264,7 +398,7 @@ def main():
             run('xprop','-root','-f','AT_SPI_BUS','8s','-set','AT_SPI_BUS',observed)
             host=Host(children,'present',1);stack.callback(host.close)
             ui=LiveWindow(stack,children,host);report.update(portalPid=ui.app.pid,xid=ui.xid,hostPid=host.child.pid,
-                        runtime=host.initial['runtime'],desktopSha256=host_api.file_record(ui.app.args[0] if isinstance(ui.app.args[0],Path) else Path(ui.app.args[0]),Path('/mnt/qt'))['sha256'])
+                        runtime=host.initial['runtime'], desktopSha256=host_api.file_record(Path(os.environ['W3_APP']), Path(os.environ['W3_APP']).parent)['sha256'])
             ui.stage()
             loaded = [Path(s.rsplit(None,1)[-1]) for s in Path('/proc',str(ui.app.pid),'maps').read_text().splitlines() if '/' in s]
             report['loadedLibraries']={tag:next(p.name for p in loaded if tag in p.name) for tag in
@@ -272,6 +406,9 @@ def main():
             if scene == 'cold-outputs':
                 report['test'] = 'portal-cold-outputs'
                 cold_output_restore(stack, children, host, ui, report)
+            elif scene == 'open-item-output':
+                report['test'] = 'portal-open-item-output'
+                open_item_outputs(stack, children, ui, report)
             else:
                 # Only arrange preconditions. No positioning or activation command repairs a tested transition.
                 run('xdotool','windowmove','--sync',ui.xid,2200,1000)

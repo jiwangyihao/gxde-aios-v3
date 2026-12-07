@@ -24,6 +24,12 @@ struct ManualArea {
     QPoint offsetOrigin; // Reference used by existing panel/manualPlacement preferences.
 };
 
+QPoint boundedOrigin(QPoint origin, QSize size, const QRect &bounds)
+{
+    return {std::clamp(origin.x(), bounds.x(), bounds.x() + std::max(0, bounds.width() - size.width())),
+            std::clamp(origin.y(), bounds.y(), bounds.y() + std::max(0, bounds.height() - size.height()))};
+}
+
 ManualArea manualWorkArea(const QScreen &screen)
 {
     const QRect work = screen.availableGeometry();
@@ -248,11 +254,21 @@ void PortalPlacement::fit(bool fromCurrentOrigin)
         const auto here = m_window->position();
         const auto origin = (fromCurrentOrigin || !m_hasOffset) && m_window->isExposed()
             ? here : area.offsetOrigin + QPoint(margins.left(), margins.top()) + m_offset;
-        position = QPoint(std::clamp(origin.x(), space.x(), space.x() + std::max(0, space.width() - size.width())),
-                          std::clamp(origin.y(), space.y(), space.y() + std::max(0, space.height() - size.height())));
+        position = boundedOrigin(origin, size, space);
         move = position != here;
     }
     requestGeometry(position, size, move);
+
+    // A mapped transient is a separate native window: refitting its owner does not move it.
+    if (positionSupported()) {
+        auto *dialog = QGuiApplication::modalWindow();
+        if (dialog && dialog->transientParent() == m_window && dialog->screen() && dialog->isVisible()) {
+            const auto bounds = dialog->screen() == m_screen ? area.bounds : manualWorkArea(*dialog->screen()).bounds;
+            const auto frame = dialog->frameGeometry();
+            if (!bounds.isEmpty() && !bounds.contains(frame))
+                dialog->setFramePosition(boundedOrigin(frame.topLeft(), frame.size(), bounds));
+        }
+    }
 }
 
 void PortalPlacement::requestGeometry(const QPoint &position, const QSize &size, bool move)
