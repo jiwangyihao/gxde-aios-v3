@@ -20,6 +20,9 @@ GX.GXSettingsDialog {
     frameWidth: Math.max(480, Math.min(940, shell.width - 48))
     frameHeight: Math.max(320, Math.min(700, shell.height - 64))
 
+    WorkbenchNotice { id: notice }
+    function notify(text) { notice.showMessage(text) }
+
     property int selectedSection: 0
     property Item opener: null
     readonly property var sectionKeys: ["engine", "remote", "extensions", "model", "data", "proxy"]
@@ -269,6 +272,7 @@ GX.GXSettingsDialog {
         Qt.callLater(restoreSection)
     }
     onClosed: {
+        notice.close()
         if (shell.visible) shell.requestActivate()
         shell.restoreFocus(opener)
         opener = null
@@ -495,7 +499,7 @@ GX.GXSettingsDialog {
                     onClicked: {
                         const shell = engineSection.dialog.shell
                         if (shell.appKeepalivePreferences.enabled && !shell.appKeepalivePreferences.setEnabled(false))
-                            shell.notify(shell.appKeepalivePreferences.error)
+                            engineSection.dialog.notify(shell.appKeepalivePreferences.error)
                         else shell.appOwnedEngine.stop()
                     }
                 }
@@ -543,7 +547,7 @@ GX.GXSettingsDialog {
                 objectName: "chatPortalAutoPopup"
                 Layout.fillWidth: true
                 gate: engineSection.dialog.portalGate
-                onSaveFailed: engineSection.dialog.shell.notify(qsTr("自动弹出偏好未能保存。"))
+                onSaveFailed: engineSection.dialog.notify(qsTr("自动弹出偏好未能保存。"))
             }
             GX.CheckBox {
                 objectName: "desktopKeepalive"
@@ -557,7 +561,7 @@ GX.GXSettingsDialog {
                 checked: enabled && engineSection.dialog.shell.appKeepalivePreferences.enabled
                 nextCheckState: function() {
                     const prefs = engineSection.dialog.shell.appKeepalivePreferences
-                    if (!prefs.setEnabled(!checked)) engineSection.dialog.shell.notify(prefs.error)
+                    if (!prefs.setEnabled(!checked)) engineSection.dialog.notify(prefs.error)
                     return prefs.enabled ? Qt.Checked : Qt.Unchecked
                 }
             }
