@@ -612,7 +612,8 @@ GX.Page {
                         Layout.fillWidth: true
                         visible: !!root.session && root.session.queuedMessages.length > 0
                         session: root.session
-                        onEditRequested: (itemId, text) => root.openAction("editQueued", {session: root.session, itemId: itemId, text: text})
+                        onEditRequested: (itemId, text) => root.openAction("editQueued", {session: root.session,
+                            epoch: root.engine.connectionEpoch, itemId: itemId, text: text})
                     }
                     GX.Label {
                         Layout.fillWidth: true
@@ -736,7 +737,8 @@ GX.Page {
         readonly property bool canConfirm: root.engine.connected
                                           && (action !== "deleteSessions" || (root.engine.deletionSupported && !root.engine.deletionPending
                                               && values.epoch === root.engine.connectionEpoch))
-                                          && (action !== "editMessage" || (values.session === root.session && values.epoch === root.engine.connectionEpoch))
+                                          && (!editingText || (values.session === root.session && values.epoch === root.engine.connectionEpoch))
+                                          && (action !== "editQueued" || (values.session && values.session.queuedMessages.some(item => item.itemId === values.itemId)))
                                           && (!needsName || action === "newWorkspace" || primaryField.text.trim().length > 0)
                                           && (action !== "newWorkspace" || pathField.text.trim().length > 0)
                                           && (!editingText || (values.session && values.session.ready && editField.text.trim().length > 0))
@@ -745,7 +747,19 @@ GX.Page {
         frameWidth: Math.min(580, root.width - 24)
         frameHeight: Math.min(root.height - 32, actionContent.implicitHeight + 96)
         standardButtons: DialogButtonBox.NoButton
+        // The editor's layout can grow after GXAbstractDialog.open() has centered the window.
+        function fitPosition() {
+            if (!visible || !transientParent) return
+            const area = transientParent.workArea || Qt.rect(transientParent.x, transientParent.y,
+                                                            transientParent.width, transientParent.height)
+            if (area.width <= 0 || area.height <= 0) return
+            x = Math.max(area.x, Math.min(x, area.x + area.width - width))
+            y = Math.max(area.y, Math.min(y, area.y + area.height - height))
+        }
+        onWidthChanged: if (visible) Qt.callLater(fitPosition)
+        onHeightChanged: if (visible) Qt.callLater(fitPosition)
         onOpened: {
+            Qt.callLater(fitPosition)
             if (needsName) primaryField.forceActiveFocus(Qt.PopupFocusReason)
             else if (needsPath) pathField.forceActiveFocus(Qt.PopupFocusReason)
             else if (editingText) editField.forceActiveFocus(Qt.PopupFocusReason)
@@ -815,6 +829,8 @@ GX.Page {
                     selectByMouse: true
                     rightPadding: leftPadding + (messageScroll.visible ? messageScroll.width : 0)
                     Accessible.name: qsTr("编辑消息内容")
+                    KeyNavigation.priority: actionDialog.action === "editQueued" ? KeyNavigation.BeforeItem : KeyNavigation.AfterItem
+                    KeyNavigation.tab: actionDialog.action === "editQueued" ? actionCancel : null
                 }
                 ScrollBar.vertical: GX.ScrollBar {
                     id: messageScroll
