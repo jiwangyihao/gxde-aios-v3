@@ -46,6 +46,32 @@ def runs(values):
     return spans
 
 
+def editor_underlay(ui, covered, bare, editor_rect, origin):
+    # The one-line draft leaves these two Portal captions' positions empty. Use
+    # the actual exposed letters as a mask, not a count of all pixels in a box.
+    ex, ey, ew, eh = editor_rect
+    ox, oy = origin
+    nodes = ui.nodes()
+    counts = {}
+    for names in (('把内容放在这里', 'Drop items here'), ('内容工厂', 'Content tools')):
+        label, = (node for node in nodes if node.name in names)
+        x, y, w, h = label.rect
+        box = (max(x, ex + 3) - ox, max(y, ey + 3) - oy,
+               min(x + w, ex + ew - 3) - ox, min(y + h, ey + eh - 3) - oy)
+        need(box[0] < box[2] and box[1] < box[3], 'No editor overlap with ' + label.name)
+        under, over = (im.crop(box).convert('L') for im in (bare, covered))
+        paper, surface = (max(range(256), key=im.histogram().__getitem__) for im in (under, over))
+        ink = leaked = 0
+        for a, b in zip(under.getdata(), over.getdata()):
+            if abs(a - paper) >= 48:
+                ink += 1
+                leaked += abs(b - surface) > 3
+        need(ink >= 24, 'No measurable exposed lettering for ' + label.name)
+        need(leaked == 0, f'{label.name}: {leaked}/{ink} underlying glyph pixels visible in the editor')
+        counts[label.name] = {'box': box, 'underlyingInk': ink, 'residualInk': leaked}
+    return counts
+
+
 def handle_positions(short, head, tail, bounds):
     # Require the same vertical column to gain ink at opposite ends. Neither the
     # editor frame nor a rail painted for fitting text qualifies as a scroll thumb.
@@ -113,6 +139,8 @@ def exercise(ui, host, report):
         return not any(n.visible and n.name == dialog.name for n in ui.accessibility.nodes(ui.app.pid, role='dialog'))
     ui.key('Escape'); wait_for(dismissed, 'Escape did not close the editor')
     need(before==host.snapshot('after-cancel'),'Draft input, scrolling or cancellation wrote to staging')
+    bare = frame(ui, 'dismissed-draft')
+    obs['coveredLabels'] = editor_underlay(ui, short, bare, field.rect, (ox, oy))
     ui.click('add'); ui.key('ctrl+Home')
     need(ui.find('input', action=False).text.replace('\u2029', '\n') == DRAFT, 'Reopening lost the cancelled draft')
     ui.click('save'); wait_for(dismissed, 'Explicit Save did not close after acknowledgment')
