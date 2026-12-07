@@ -2,6 +2,13 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="en" sourcelanguage="zh_CN">
     <context>
+        <name>TitleBarMenu</name>
+        <message>
+            <source>设置窗口背景</source>
+            <translation>Set Window Background</translation>
+        </message>
+    </context>
+    <context>
         <name>DshTransport</name>
         <message>
             <source>尚未连接 DSH</source>
@@ -28,6 +35,10 @@
     </context>
     <context>
         <name>AboutDialog</name>
+        <message>
+            <source>旧版参考：%1</source>
+            <translation>Legacy reference: %1</translation>
+        </message>
         <message>
             <source>关于 GXDE AIOS</source>
             <translation>About GXDE AIOS</translation>
@@ -1470,6 +1481,10 @@ Text and images remain local. Check the conversation list, then explicitly resto
     <context>
         <name>ChatComposer</name>
         <message>
+            <source>诊断详情</source>
+            <translation>Diagnostic details</translation>
+        </message>
+        <message>
             <source>发送时会将原图附到当前会话。原图可能含元数据。</source>
             <translation>Sending attaches the original image to this conversation. It may contain metadata.</translation>
         </message>
@@ -1490,8 +1505,8 @@ Text and images remain local. Check the conversation list, then explicitly resto
             <translation>Submitting…</translation>
         </message>
         <message>
-            <source>连接主机后发送。</source>
-            <translation>Connect to the host to send.</translation>
+            <source>输入消息，或拖入文件</source>
+            <translation>Type a message or drag in a file</translation>
         </message>
         <message>
             <source>Enter 发送，Shift+Enter 换行</source>
@@ -2959,6 +2974,66 @@ to open window selection</translation>
     <context>
         <name>ChatMessage</name>
         <message>
+            <source>工具</source>
+            <translation>Tool</translation>
+        </message>
+        <message>
+            <source>等待中</source>
+            <translation>Waiting</translation>
+        </message>
+        <message>
+            <source>已中断</source>
+            <translation>Interrupted</translation>
+        </message>
+        <message>
+            <source>失败</source>
+            <translation>Failed</translation>
+        </message>
+        <message>
+            <source>状态未知</source>
+            <translation>Status unknown</translation>
+        </message>
+        <message>
+            <source>思考内容</source>
+            <translation>Reasoning</translation>
+        </message>
+        <message>
+            <source>展开思考内容</source>
+            <translation>Expand reasoning</translation>
+        </message>
+        <message>
+            <source>收起思考内容</source>
+            <translation>Collapse reasoning</translation>
+        </message>
+        <message>
+            <source>进行中</source>
+            <translation>In progress</translation>
+        </message>
+        <message>
+            <source>分享消息</source>
+            <translation>Share message</translation>
+        </message>
+        <message>
+            <source>复制分享文本</source>
+            <translation>Copy text to share</translation>
+        </message>
+        <message>
+            <source>子 Agent</source>
+            <translation>Subagent</translation>
+        </message>
+        <message>
+            <source>子 Agent · %1</source>
+            <translation>Subagent · %1</translation>
+        </message>
+        <message>
+            <source>运行：%1</source>
+            <translation>Run: %1</translation>
+        </message>
+        <message>
+            <source>消息正文</source>
+            <translation>Message text</translation>
+        </message>
+        <message>
             <source>你</source>
             <translation>You</translation>
         </message>
@@ -3876,6 +3951,18 @@ Fingerprint: %3</translation>
     <context>
         <name>ChatSession</name>
         <message>
+            <source>会话或目标模型已改变，请重新打开推理强度选项。</source>
+            <translation>The conversation or model changed. Reopen the reasoning effort menu.</translation>
+        </message>
+        <message>
+            <source>会话或目标模型已改变，请重新选择。</source>
+            <translation>The conversation or model changed. Choose again.</translation>
+        </message>
+        <message>
+            <source>当前模型未提供该推理强度。</source>
+            <translation>This model does not offer that reasoning effort.</translation>
+        </message>
+        <message>
             <source>模型切换结果尚未确认，正在重新同步会话。草稿已保留，请在同步后核对模型，再手动发送。%1</source>
             <translation>The model change is unconfirmed. The conversation is syncing again. Your draft has been kept. Check the model after sync, then select Send when ready.%1</translation>
         </message>
@@ -4771,6 +4858,10 @@ Fingerprint: %3</translation>
     <context>
         <name>ChatDraft</name>
         <message>
+            <source>当前模型不支持图片。图片和文字已保留，请换用支持图片的模型后重试。</source>
+            <translation>This model doesn’t support images. Your image and text have been kept. Choose a model that supports images and try again.</translation>
+        </message>
+        <message>
             <source>连接或工作区已改变；原件上传授权已撤销，附件仍在草稿中。</source>
             <translation>The connection or workspace changed. Permission to upload originals was cleared; the attachments are still in your draft.</translation>
         </message>
@@ -4886,8 +4977,20 @@ Fingerprint: %3</translation>
     <context>
         <name>ChatManagementView</name>
         <message>
-            <source>当前宿主尚未接入管理接口。</source>
-            <translation>This host does not provide a management interface.</translation>
+            <source>管理功能暂不可用。</source>
+            <translation>Management is currently unavailable.</translation>
+        </message>
+        <message>
+            <source>当前主机不支持记忆管理。</source>
+            <translation>This host does not support memory management.</translation>
+        </message>
+        <message>
+            <source>可以查看当前会话的技能，但不能在这里启用或停用。</source>
+            <translation>You can view the skills available in this conversation, but you cannot turn them on or off here.</translation>
+        </message>
+        <message>
+            <source>可用技能：%1 项</source>
+            <translation>Available skills: %1</translation>
         </message>
         <message>
             <source>当前宿主已离线，无法读取管理数据。</source>
@@ -4900,10 +5003,6 @@ Fingerprint: %3</translation>
         <message>
             <source>正在等待当前会话准备就绪。</source>
             <translation>Waiting for this conversation to be ready.</translation>
-        </message>
-        <message>
-            <source>记忆管理不可用</source>
-            <translation>Memory management is unavailable</translation>
         </message>
         <message>
             <source>正在从当前宿主读取技能目录…</source>
@@ -4954,14 +5053,6 @@ Fingerprint: %3</translation>
             <translation>Skills available in this conversation (read-only)</translation>
         </message>
         <message>
-            <source>此宿主未提供记忆读取、添加或删除接口。</source>
-            <translation>This host does not support viewing, adding or deleting memory entries.</translation>
-        </message>
-        <message>
-            <source>当前会话可用的技能。此宿主不支持单个技能的启用或停用。</source>
-            <translation>These skills are available in this conversation. This host does not support turning individual skills on or off.</translation>
-        </message>
-        <message>
             <source>宿主：%1</source>
             <translation>Host: %1</translation>
         </message>
@@ -4992,10 +5083,6 @@ Conversation ID: %2</translation>
             <translation>Preset: %1</translation>
         </message>
         <message>
-            <source>只读 · 本次返回 %1 项技能。调用策略不表示启用状态。</source>
-            <translation>Read-only · %1 skills returned. Who can invoke a skill is not an on/off setting.</translation>
-        </message>
-        <message>
             <source>模型可调用</source>
             <translation>Available to the model</translation>
         </message>
@@ -5006,6 +5093,32 @@ Conversation ID: %2</translation>
         <message>
             <source>来源：%1</source>
             <translation>Source: %1</translation>
+        </message>
+    </context>
+    <context>
+        <name>DshManagement</name>
+        <message>
+            <source>宿主返回的技能目录格式无效。</source>
+            <translation>Could not read the skill list from the host.</translation>
+        </message>
+        <message>
+            <source>请连接宿主并等待所选会话同步。</source>
+            <translation>Connect to the host and wait for this conversation to sync.</translation>
+        </message>
+    </context>
+    <context>
+        <name>ChatHeaderData</name>
+        <message>
+            <source>不限额</source>
+            <translation>Unlimited</translation>
+        </message>
+        <message>
+            <source>中转令牌</source>
+            <translation>Relay token</translation>
+        </message>
+        <message>
+            <source>低于 0.01%</source>
+            <translation>Less than 0.01%</translation>
         </message>
     </context>
 </TS>

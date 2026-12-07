@@ -277,7 +277,9 @@ Native.GXMainWindow {
             onTriggered: { if (root.canRestartSelectedCore) root.appOwnedEngine.restart() }
         }
         Native.MenuItem {
-            objectName: "windowBackgroundMenuItem"; text: qsTranslate("TitleBarMenu", "Set Window Background")
+            objectName: "windowBackgroundMenuItem"
+            text: qsTranslate("TitleBarMenu", "设置窗口背景")
+            Accessible.name: text
             checkable: true
             readonly property bool applied: backdrop.enabled
             checked: applied
