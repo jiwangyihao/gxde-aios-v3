@@ -255,7 +255,7 @@ class Journey:
         self.xid = self.ui.mapped()
         self.commands.run('xdotool', 'windowmove', self.xid, 30, 35, 'windowsize', self.xid, 1380, 900,
                           'windowactivate', '--sync', self.xid)
-        self.ui.find('DSH 已连接')
+        self.ui.find('新会话', action=True)  # This sidebar action is enabled only after the host connects.
         self.ui.find('消息草稿')
         self.primary_identity = identity
         self.report.setdefault('desktopIdentities', []).append({'identity': identity, 'xid': self.xid})
@@ -272,11 +272,19 @@ class Journey:
         return value
 
     def session(self, value):
-        return next(session for session in value['sessions'] if session['sessionId'] == self.session_id)
+        session_id = self.session_id
+        if session_id is None:
+            creates = [r for r in value['receipts'] if r['method'] == 'session/create']
+            require(len(creates) == 1 and creates[0]['ok'] and creates[0]['status'] == 200,
+                    'First send did not receive one successful native session creation')
+            session_id = creates[0]['createdSessionId']
+            require(session_id and any(row['method'] == 'session/create' and row['rpcId'] == creates[0]['rpcId']
+                                       for row in value['wire']), 'Creation receipt came from a different request')
+        return next(session for session in value['sessions'] if session['sessionId'] == session_id)
 
     def displayed_session(self, surface, session):
         rows = [row for row in surface['sessionBindings']
-                if row['description'].endswith(' · ' + session['sessionId'])]
+                if session['sessionId'] in row['description'].split(' · ')]
         require(len(rows) == 1, 'Displayed session title is not bound to the native session identity')
         title = rows[0]['name'][len('打开会话：'):]
         require(surface['headings'] == ['当前会话：' + title] and not surface['homeVisible'],
@@ -572,27 +580,12 @@ class Journey:
         multiline = 'Composer first line.\nComposer second line.'
         self.ui.exact(multiline)
         self.unchanged('shift-newline-no-send')
-        # This seat owns the composer, not W4's home auto-submit integration.
-        # The standalone shell opens its genuine creation dialog on home Enter.
-        self.ui.put(self.host.ready['spec']['prompt']); self.ui.key('Return')
-        self.ui.find('主机工作目录（可留空）')
-        self.unchanged('home-enter-opens-create-dialog')
-        self.ui.click('主机工作目录（可留空）', action=False)
-        self.ui.type_more(str(STATE / 'work'))
-        self.expected['creates'] += 1
-        self.phase = 'physical-session-creation'
-        self.ui.click('确认')
-        created = self.settled(lambda value: len(value['sessions']) == 1 and not value['sessions'][0]['running'])
-        self.session_id = created['sessions'][0]['sessionId']
-        self.ui.absence('主机工作目录（可留空）')
-        self.ui.find('发送', action=True)
-        self.unchanged('created-session-no-automatic-send')
         self.send(self.host.ready['spec']['prompt'], receipt='accepted')
         session_surface, _ = self.stage('default-enter-running')
         require(not session_surface['homeVisible'] and session_surface['headings'], 'Home did not become a displayed session')
         self.report['checks']['sameInstanceHomeToSession'] = {'pid': self.primary.pid, 'xid': self.xid,
             'sessionId': self.session_id, 'hostIdentity': self.host.ready['identity'],
-            'path': 'standalone creation dialog then explicit Enter; W4 auto-submit is outside this seat'}
+            'path': 'one home Enter; original create receipt, prompt, native user record and provider agree'}
         self.stop(self.host.ready['spec']['draft'])
         self.send('Composer held Enter.', held=True)
         self.unchanged('held-enter-exactly-once')

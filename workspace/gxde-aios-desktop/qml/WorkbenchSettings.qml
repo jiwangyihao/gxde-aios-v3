@@ -12,6 +12,8 @@ GX.GXSettingsDialog {
     objectName: "settingsDialog"
     required property var shell
     required property var portalGate
+    property Component composerSettings: null
+    property Item selectedPage: null
 
     transientParent: shell
     closeOnEscape: activeFocusItem !== null
@@ -522,6 +524,11 @@ GX.GXSettingsDialog {
                 Accessible.role: Accessible.Heading
             }
             GX.Button {
+                objectName: "legacyHistoryButton"
+                text: qsTranslate("LegacyHistoryDialog", "旧版聊天归档")
+                onClicked: engineSection.dialog.shell.openDesktopRoute("history", this)
+            }
+            GX.Button {
                 id: localSafetyButton
                 objectName: "localSafetySettingsButton"
                 visible: Qt.platform.os === "linux"
@@ -631,6 +638,16 @@ GX.GXSettingsDialog {
         id: extensionsDelegate
         SettingsSection {
             id: extensionsSection
+            Loader {
+                id: selectedTopbar
+                Layout.fillWidth: true
+                active: extensionsSection.editing && extensionsSection.dialog.visible && !!extensionsSection.dialog.selectedPage
+                sourceComponent: ExtensionSlot {
+                    host: extensionsSection.dialog.selectedPage.extensions
+                    slotName: "topbar"
+                    sessionId: extensionsSection.dialog.selectedPage.engine.selectedSessionId
+                }
+            }
             KitSettings {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
@@ -649,6 +666,10 @@ GX.GXSettingsDialog {
         id: modelDelegate
         SettingsSection {
             id: modelSection
+            Loader {
+                Layout.fillWidth: true
+                sourceComponent: modelSection.dialog.composerSettings
+            }
             ModelRequestSettingsPage {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0

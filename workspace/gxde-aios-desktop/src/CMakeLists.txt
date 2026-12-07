@@ -25,6 +25,7 @@ add_library(gxde_desktop_core STATIC
     platform/ApprovalNotices.cpp platform/ApprovalNotices.h
     platform/PlatformBridge.cpp platform/PlatformBridge.h
     engine/ChatEngine.cpp engine/ChatEngine.h
+    engine/DshManagement.cpp engine/DshManagement.h
     engine/OwnedEngine.cpp engine/OwnedEngine.h
     engine/ChatSession.cpp engine/ChatSession.h
     engine/ChatMessageModel.cpp engine/ChatMessageModel.h

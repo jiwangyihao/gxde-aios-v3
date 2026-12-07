@@ -304,7 +304,7 @@ class UI:
                 translation = message.find("translation")
                 if translation is not None and translation.get("type") != "unfinished" and translation.text:
                     self.labels[(context.findtext("name"), message.findtext("source"))] = translation.text
-        self.title = self.label("Main", "GXDE AIOS · 桌面工作台")
+        self.title = self.label("Main", "小埃同学")
         self.draft_name = self.label("ChatComposer", "消息草稿")
         self.jump_name = self.label("ChatTranscript", "回到最新消息 ↓")
         self.stop_name = self.label("ChatComposer", "停止")

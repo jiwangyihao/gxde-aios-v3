@@ -45,6 +45,7 @@ WorkbenchDialog {
         return value.currency ? String(value.amount) + " " + value.currency
                               : qsTr("%1（币种未知，不计入合计）").arg(String(value.amount))
     }
+    function openContext() { tabs.currentIndex = 2; open() }
     function openBalancePanel() {
         if (!balancePanel || !engine.connected || !session) return
         const id = session.sessionId
@@ -87,6 +88,7 @@ WorkbenchDialog {
             }
             AccountingTab { text: qsTr("会话费用") }
             AccountingTab { text: qsTr("账号余额") }
+            AccountingTab { text: qsTr("上下文") }
             onCurrentIndexChanged: {
                 if (!root.visible) return
                 scroll.toTop()
@@ -183,6 +185,11 @@ WorkbenchDialog {
                         text: qsTr("未收到余额数据。")
                     }
                     Line { text: qsTr("当前模型账号的余额或 API Key 额度不在此处显示，请向相应服务商查询。") }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true; visible: tabs.currentIndex === 2
+                    Line { visible: text.length > 0; text: root.session?.cwd || ""; Accessible.name: qsTr("主机工作目录：%1").arg(text) }
+                    ChatSessionInfo { Layout.fillWidth: true; session: root.session; account: root.engine.account || ({}) }
                 }
             }
         }

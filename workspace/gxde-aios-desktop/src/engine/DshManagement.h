@@ -6,7 +6,7 @@
 #include <QTimer>
 
 // The pinned native API exposes a user-invocable catalog, not memory CRUD or an enabled flag.
-class DshManagement final : public QObject {
+class DshManagement : public QObject {
     Q_OBJECT
     Q_PROPERTY(DshTransport *transport READ transport WRITE setTransport NOTIFY changed)
     Q_PROPERTY(ChatSession *session READ session WRITE setSession NOTIFY changed)

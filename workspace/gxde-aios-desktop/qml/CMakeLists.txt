@@ -22,8 +22,11 @@ qt_add_qml_module(gxde_ui STATIC URI Gxde.Desktop VERSION 1.0 CLASS_NAME GxdeDes
         WorkbenchSettings.qml SurfaceCard.qml ActionIconButton.qml AppGlyph.qml
         Glyphs.js
         Main.qml ChatWorkspace.qml ChatNavigation.qml ChatTranscript.qml ChatMessage.qml
+        ChatWorkspaceTree.qml ChatManagementView.qml SidebarSelection.qml
         ChatAppearanceDialog.qml ChatColors.js
         ChatComposer.qml ChatMarkdown.qml ChatDraft.qml ChatRequestCard.qml ChatQuestion.qml
+        ChatQuestionDock.qml
+        ChatHeaderData.qml
         ChatMarkdownBody.qml ChatCodeBlock.qml
         ChatAttachmentChip.qml
         ChatQueue.qml ChatSessionInfo.qml ChatAccountingDialog.qml

@@ -109,7 +109,7 @@ async function configure() {
 // hold buffers only the next prompt's HTTP bytes; dispatch, policy, and result stay native.
 function observeReplies(request, response) {
   const method = new URL(request.url, origin).pathname.slice('/api/'.length);
-  if (request.method !== 'POST' || !['session/prompt', 'session/cancel'].includes(method)) return;
+  if (request.method !== 'POST' || !['session/create', 'session/prompt', 'session/cancel'].includes(method)) return;
   const hold = method === 'session/prompt' && promptHold && !promptHold.response ? promptHold : null;
   const requestChunks = [], chunks = [], delivered = [];
   let requestBytes = 0, bytes = 0, requestInfo;
@@ -145,6 +145,7 @@ function observeReplies(request, response) {
     return {source: replySource, method, ...requestInfo, status: response.statusCode,
       encoding, wireBytes: wire.length, wireSha256: sha256(wire),
       ok: body.result?.ok, accepted: body.result?.value?.accepted ?? null,
+      ...(method === 'session/create' ? {createdSessionId: safeTag(body.result?.value?.sessionId)} : {}),
       errorCode: safeTag(body.result?.error?.code), reason: safeTag(body.result?.error?.details?.reason)};
   };
   const originals = {write: response.write, end: response.end};

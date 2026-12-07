@@ -43,6 +43,9 @@ TestCase {
     QtObject {
         id: noExtensions
         property int revision: 0
+        property var plugins: []
+        readonly property url xiaoaiHeroAvatar: ""
+        function watchPanelData(pkg, panel, sessionId, messageId) { return "" }
         function entriesForSlot(slot, sessionId, messageId) { return [] }
         function watchSlot(slot, sessionId, messageId) { return "test-watch" }
         function unwatchSlot(token) {}
@@ -143,6 +146,8 @@ TestCase {
             property string error: ""
             property var account: ({})
             property var orderMoves: []
+            property int createRequests: 0
+            function createSession(workspace, cwd, selectCreated) { return "create-" + (++createRequests) }
             signal operationFailed(string sessionId, string message)
             signal sessionCreated(string requestId, var session)
             signal sessionCreateFailed(string requestId, string reason)
@@ -969,6 +974,58 @@ TestCase {
         verifyDockControls(workspace)
         verify(send.enabled)
         compare(f.a.sent.length + f.b.sent.length, 0)
+    }
+
+    function test_homeCreationOwnsOnlyItsOriginalDraft_data() {
+        return ["ready", "delayed-ready", "edited-before-create", "edited-before-ready", "other-session",
+                "other-host-and-back", "new-epoch", "failed", "other-workspace"].map(tag => ({tag: tag}))
+    }
+    function test_homeCreationOwnsOnlyItsOriginalDraft(data) {
+        const engine = createTemporaryObject(engineFactory, testCase)
+        const created = makeSession("new"), other = makeSession("other")
+        addSession(engine, other)
+        const view = createView(workspaceFactory, {engine: engine, extensions: noExtensions, reduceMotion: true})
+        const editor = view.composer.editor, original = view.currentDraft
+        view.compose("only for the created session", [])
+        view.composer.createRequested()
+        view.composer.createRequested()
+        compare(engine.createRequests, 1)
+        engine.sessionCreated("foreign-receipt", other)
+        compare(engine.selectedSession, null)
+        switch (data.tag) {
+        case "edited-before-create": original.text += " edited"; break
+        case "edited-before-ready": case "delayed-ready": created.ready = false; break
+        case "other-session": engine.selectSession(other.sessionId); break
+        case "other-host-and-back": view.enabled = false; view.enabled = true; break
+        case "new-epoch": ++engine.connectionEpoch; break
+        case "failed": engine.sessionCreateFailed("create-1", "declined"); break
+        case "other-workspace": engine.selectedWorkspaceId = "elsewhere"; break
+        }
+        addSession(engine, created)
+        engine.sessionCreated("create-1", created)
+        engine.sessionCreated("create-1", created)
+        if (!created.ready) {
+            compare(created.sent.length, 0)
+            if (data.tag === "edited-before-ready") view.currentDraft.text += " edited"
+            created.ready = true
+        }
+        const success = data.tag === "ready" || data.tag === "delayed-ready"
+        if (success) tryCompare(created, "sending", true)
+        wait(0)
+        compare(created.sent.length, success ? 1 : 0)
+        compare(other.sent.length, 0)
+        compare(view.composer.editor, editor)
+        if (success) {
+            compare(created.sent[0].text, "only for the created session")
+            compare(view.currentDraft.text, created.sent[0].text)
+            created.sendAccepted("admitted")
+            compare(view.currentDraft.text, "")
+        } else if (data.tag === "edited-before-ready") {
+            compare(view.currentDraft.text, "only for the created session edited")
+        } else {
+            compare(original.text, "only for the created session" + (data.tag === "edited-before-create" ? " edited" : ""))
+            if (data.tag === "other-session") compare(view.currentDraft.text, "")
+        }
     }
 
     function test_emptyWorkspaceCentersDraftWithoutReplacingItsEditor() {
