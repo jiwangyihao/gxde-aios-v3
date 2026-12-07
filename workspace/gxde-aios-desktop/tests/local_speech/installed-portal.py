@@ -737,6 +737,10 @@ def journey(config, recorder, host, seat, report):
         stack.callback(ui.close)
         stack.push(ui.failure_snapshot)
         report["originalInstalledProcess"] = app.original
+        if config["referenceInfo"]:
+            from file_info import exercise
+            exercise(ui, host, report)
+            return
         if config["resultContent"]:
             from result_content import exercise
             exercise(ui, host, report, config["resultContent"])
@@ -875,6 +879,8 @@ def session(config_path):
         report["cases"] = ["installed-extraction-result"]
     elif config["resultContent"]:
         report["cases"] = ["installed-extraction-content-" + config["resultContent"]]
+    elif config["referenceInfo"]:
+        report["cases"] = ["installed-file-info-missing-reference"]
     host = None
     try:
         recorder.run([config["programs"]["xprop"], "-root", "-f", "AT_SPI_BUS", "8s", "-set",
@@ -940,6 +946,9 @@ def inside(config_path):
         "XDG_RUNTIME_DIR": "run", "TMPDIR": "tmp", "DSH_HOME": "dsh", "DSH_AGENTS_HOME": "agents"}
     for name in set(directories.values()) | {"bin", "empty-config"}:
         (seat / name).mkdir(mode=0o700)
+    if config["referenceInfo"]:
+        # Only the system type database, not desktop associations or personal data.
+        (seat / "data/mime").symlink_to("/usr/share/mime", target_is_directory=True)
     (seat / "bin" / "ffplay").symlink_to(config["programs"]["ffplay"])
     env = {key: str(seat / name) for key, name in directories.items()}
     env["M9_TEST_HOME"] = env["HOME"]
@@ -953,7 +962,7 @@ def inside(config_path):
         "SDL_DISKAUDIOFILE": str(seat / "unexpected.pcm"),
         "DBUS_SYSTEM_BUS_ADDRESS": "unix:path=/run/no-f044-system-bus",
         "OTEL_SDK_DISABLED": "true", "DSH_TELEMETRY_DISABLED": "1"})
-    locale = config["tooltipLocale"] or config["resultLocale"] or ("zh_CN" if config["resultContent"] else None)
+    locale = config["tooltipLocale"] or config["resultLocale"] or ("zh_CN" if config["resultContent"] or config["referenceInfo"] else None)
     if config["resultContent"] == "short":
         env["QT_FONT_DPI"] = "144"
         env["QT_ENABLE_HIGHDPI_SCALING"] = "0"
@@ -1017,6 +1026,8 @@ def outer(argv):
                       help="Only open the extraction result and check its localized title and unchanged text")
     mode.add_argument("--result-content", choices=("normal", "short"),
                       help="Verify paging, selection, footer actions and focus in the installed extraction result")
+    mode.add_argument("--reference-info", action="store_true",
+                      help="Inspect a staged file reference before and after its original path disappears")
     parser.add_argument("--qml-import", action="append", default=[], help="Trusted installed QML import root; repeatable")
     parser.add_argument("--library-path", action="append", default=[], help="Trusted SDK library root; repeatable")
     parser.add_argument("--dependency-root", action="append", default=[], help="Additional explicit read-only dependency tree")
@@ -1098,6 +1109,7 @@ def outer(argv):
               "tooltipLocale": args.tooltip_locale,
               "resultLocale": args.result_locale,
               "resultContent": args.result_content,
+              "referenceInfo": args.reference_info,
               "qml_import": list(map(str, imports)), "library_path": list(map(str, libraries)),
               "outer_namespaces": {name: os.readlink(f"/proc/self/ns/{name}") for name in NAMESPACES}}
     save(config_path, config)

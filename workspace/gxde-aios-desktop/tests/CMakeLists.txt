@@ -83,6 +83,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             --clipboard "$<TARGET_FILE:portal_drag_source>"
             --qml-import "${GXDE_GXTK7_QML_ROOT}" --library-path "$<TARGET_FILE_DIR:GxdeBernese::Qt6>")
         add_test(NAME local_speech_installed_portal COMMAND ${speech_installed_command})
+        add_test(NAME portal_reference_file_info COMMAND ${speech_installed_command} --reference-info)
+        set_tests_properties(portal_reference_file_info PROPERTIES
+            LABELS "integration;private-x11;installed" SKIP_RETURN_CODE 77 TIMEOUT 180)
         foreach(scheme IN ITEMS light dark)
             add_test(NAME local_speech_title_${scheme} COMMAND ${speech_installed_command} --title-scheme ${scheme})
             add_test(NAME local_speech_content_${scheme} COMMAND ${speech_installed_command} --content-scheme ${scheme})
