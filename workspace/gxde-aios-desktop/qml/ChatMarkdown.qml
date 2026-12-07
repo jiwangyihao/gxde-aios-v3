@@ -1,8 +1,8 @@
 import QtQuick
-import QtQuick.Controls
+import QtQuick.Controls.Gxde 1.0 as GX
 import Gxde.Native 1.0
 
-Control {
+GX.Pane {
     id: root
     property string markdown: ""
     property bool streaming: false
