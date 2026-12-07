@@ -41,6 +41,47 @@ QString textOf(const QJsonArray &content)
     }
     return text;
 }
+QVariant eventTimestamp(const QJsonValue &value)
+{
+    if (!value.isDouble()) return {};
+    const double time = value.toDouble();
+    if (!std::isfinite(time) || time < 0 || time > 9007199254740991.0 || std::floor(time) != time) return {};
+    return QVariant::fromValue(qint64(time));
+}
+QVariantMap displayAttachment(const QJsonObject &reference, bool image)
+{
+    QVariantMap result;
+    for (const auto &key : {QStringLiteral("attachmentId"), QStringLiteral("name")})
+        if (reference.value(key).isString()) result.insert(key, reference.value(key).toString());
+    if (reference.value("bytes").isDouble()) result.insert(QStringLiteral("bytes"), reference.value("bytes").toVariant());
+    if (!image) return result;
+    if (reference.value("mediaType").isString()) result.insert(QStringLiteral("mediaType"), reference.value("mediaType").toString());
+    for (const auto &key : {QStringLiteral("width"), QStringLiteral("height")})
+        if (reference.value(key).isDouble()) result.insert(key, reference.value(key).toVariant());
+    const auto dimensions = reference.value("originalDimensions").toObject();
+    if (dimensions.value("width").isDouble() && dimensions.value("height").isDouble())
+        result.insert(QStringLiteral("originalDimensions"), QVariantMap{{"width", dimensions.value("width").toVariant()},
+                                                                      {"height", dimensions.value("height").toVariant()}});
+    return result;
+}
+QVariantList displayToolResult(const QJsonArray &content)
+{
+    QVariantList result;
+    for (const auto &part : content) {
+        const auto block = part.toObject();
+        // A result's rendered text is public. Provider metadata, reasoning and
+        // arbitrary structured tool values are not presentation summaries.
+        const auto type = block.value("type").toString();
+        if (type == "text")
+            result.append(QVariantMap{{"type", "text"}, {"text", block.value("text").toString()}});
+        else if (type == "image" || type == "file") {
+            QVariantMap item{{"type", type}, {"attachment", displayAttachment(block.value("attachment").toObject(), type == "image")}};
+            if (type == "image" && block.value("offloaded").toBool()) item.insert(QStringLiteral("offloaded"), true);
+            result.append(item);
+        }
+    }
+    return result;
+}
 template<class F> void visitCompactChunks(const QJsonArray &records, F visit)
 {
     for (const auto &value : records) {
@@ -63,12 +104,13 @@ template<class F> void visitCompactChunks(const QJsonArray &records, F visit)
         visit(chunk);
     }
 }
-ChatMessageModel::Message messageRow(const QJsonObject &message, int seq, int turn)
+ChatMessageModel::Message messageRow(const QJsonObject &message, int seq, int turn, const QJsonValue &time)
 {
     ChatMessageModel::Message row;
     row.id = message.value("id").toString();
     if (row.id.isEmpty()) row.id = QStringLiteral("event:%1").arg(seq);
     row.seq = seq;
+    row.timestampMs = eventTimestamp(time);
     row.turnId = QString::number(turn);
     row.kind = message.value("role").toString();
     row.status = QStringLiteral("complete");
@@ -78,7 +120,7 @@ ChatMessageModel::Message messageRow(const QJsonObject &message, int seq, int tu
         if (type == "text") row.text += block.value("text").toString();
         else if (type == "reasoning") row.thinking += block.value("text").toString();
         else if (type == "image" || type == "file") {
-            auto attachment = block.value("attachment").toObject().toVariantMap();
+            auto attachment = displayAttachment(block.value("attachment").toObject(), type == "image");
             attachment.insert(QStringLiteral("type"), type);
             attachment.insert(QStringLiteral("offloaded"), block.value("offloaded").toBool());
             row.attachments.append(attachment);
@@ -122,6 +164,7 @@ ChatSession::ChatSession(QString id, ChatEngine *engine)
     m_waitClock.start();
     m_waitTimer.setInterval(250);
     connect(&m_waitTimer, &QTimer::timeout, this, &ChatSession::tickWaits);
+    connect(this, &ChatSession::changed, this, &ChatSession::publishChildTurns);
 }
 
 QString ChatSession::title() const
@@ -288,6 +331,8 @@ void ChatSession::setMode(const QString &mode)
 void ChatSession::updateSummary(const QJsonObject &summary)
 {
     if (summary.contains("cwd")) m_cwd = summary.value("cwd").toString();
+    // An inventory reply can arrive after a newer session/activity notification.
+    m_updatedAtMs = qMax(m_updatedAtMs, summary.value("updatedAt").toInteger(-1));
     if (!m_ready) m_running = summary.value("running").toBool();
     applyProjections(summary.value("projections").toObject());
     emit changed();
@@ -312,7 +357,8 @@ void ChatSession::applyProjections(const QJsonObject &projections, bool force)
             m_projectionSeq.insert(it.key(), seq);
         }
     }
-    reconcileQuestions();
+    if (!m_observedParent) reconcileQuestions();
+    reconcileChildren();
     if (!m_sendId.isEmpty() && !m_sendSubmitted) checkSendTarget(m_sendId);
     emit changed();
 }
@@ -322,7 +368,8 @@ void ChatSession::applyProjection(const QString &key, const QJsonValue &value, i
     if (key.isEmpty() || seq < m_projectionSeq.value(key, -1)) return;
     m_projections.insert(key, value);
     m_projectionSeq.insert(key, seq);
-    if (key == "userQuestions") reconcileQuestions();
+    if (!m_observedParent && key == "userQuestions") reconcileQuestions();
+    if (key == "subagentCatalog") reconcileChildren();
     if (key == "modelSelection" && !m_sendId.isEmpty() && !m_sendSubmitted) checkSendTarget(m_sendId);
     emit changed();
 }
@@ -333,6 +380,7 @@ void ChatSession::beginFollow()
     ++m_followEpoch;
     m_followId.clear();
     m_ready = false;
+    stopChildren();
     m_snapshotLoading = false;
     m_loadingHistory = false;
     m_buffered.clear();
@@ -364,7 +412,13 @@ void ChatSession::lost(const QString &reason)
     emit changed();
 }
 
-void ChatSession::fail(const QString &reason) { m_engine->fail(m_id, reason); }
+void ChatSession::fail(const QString &reason)
+{
+    if (!m_observedParent) { m_engine->fail(m_id, reason); return; }
+    m_error = reason;
+    m_ready = false;
+    emit changed();
+}
 
 void ChatSession::resync(const QString &reason)
 {
@@ -422,6 +476,25 @@ void ChatSession::acceptSnapshot(const QJsonObject &snapshot)
         resync(tr("Host returned a snapshot for an invalid session."));
         return;
     }
+    if (m_observedParent) {
+        const auto identity = snapshot.value("projections").toObject().value("values").toObject().value("subagent").toObject();
+        const auto mode = identity.value("mode").toString();
+        const int descriptor = identity.value("seq").toInt(-1);
+        if (header.value("origin") != QStringLiteral("subagent")
+            || header.value("parentSession").toString() != m_observedParent->m_id
+            || descriptor < 0 || descriptor > snapshot.value("cursor").toInt(-1)
+            || (mode != "one-shot" && mode != "continuable")
+            || (m_childMode != "unknown" && mode != m_childMode)) {
+            m_engine->cancelStream(m_followId);
+            beginFollow();
+            fail(tr("The child snapshot does not prove the requested parent and identity."));
+            return;
+        }
+        // The public subagent address is also checked by the Host against its
+        // own descriptor suffix. Never render a fork's inherited parent prefix.
+        m_childDescriptorSeq = descriptor;
+        m_childPreset = header.value("agentPreset").toString();
+    }
     QMap<int, QJsonObject> records;
     const int cursor = snapshot.value("cursor").toInt(-1);
     if (!readRecords(snapshot.value("records").toArray(), records)
@@ -443,7 +516,7 @@ void ChatSession::acceptSnapshot(const QJsonObject &snapshot)
 void ChatSession::repairSnapshot(QJsonObject snapshot, QMap<int, QJsonObject> records, int before, quint64 epoch)
 {
     const int through = snapshot.value("cursor").toInt();
-    m_engine->call(QStringLiteral("session/page"), request({{"address", address(m_id)}, {"throughSeq", through},
+    m_engine->call(QStringLiteral("session/page"), request({{"address", followAddress()}, {"throughSeq", through},
                    {"beforeSeq", before}, {"maxMessages", 500}}), this,
                    [this, snapshot, records = std::move(records), before, epoch](QJsonValue value, const QString &error) mutable {
         if (epoch != m_followEpoch) return;
@@ -498,8 +571,9 @@ void ChatSession::finishSnapshot(const QJsonObject &snapshot, const QMap<int, QJ
     }
     m_snapshotLoading = false;
     m_ready = true;
-    m_messages.setActions(true);
-    reconcileQuestions();
+    m_messages.setActions(!m_observedParent);
+    reconcileChildren();
+    if (!m_observedParent) reconcileQuestions();
     updateWaitClaims(m_engine->selectedSessionId() == m_id);
     emit changed();
     const auto buffered = std::exchange(m_buffered, {});
@@ -515,12 +589,111 @@ void ChatSession::finishSnapshot(const QJsonObject &snapshot, const QMap<int, QJ
 void ChatSession::rebuildMessages()
 {
     m_messages.clear();
+    if (m_observedParent) {
+        m_running = false;
+        for (auto &run : m_childTurns) {
+            run.messages->clear();
+            run.status = QStringLiteral("unknown");
+            run.seq = -1;
+            run.timestampMs = {};
+        }
+    }
     m_currentTurn = 0;
     m_contextSample = {};
     m_requestAccounting.clear();
     m_explicitZeroCounters.clear();
     for (const auto &event : std::as_const(m_events)) applyEvent(event, true);
     reconcileApprovals();
+    for (auto *child : std::as_const(m_children)) child->publishChildTurns();
+}
+
+QJsonObject ChatSession::followAddress() const
+{
+    return m_observedParent
+        ? QJsonObject{{"kind", "subagent"}, {"parentSessionId", m_observedParent->m_id},
+                      {"childSessionId", m_id}, {"mode", m_childMode}}
+        : address(m_id);
+}
+
+void ChatSession::stopChildren()
+{
+    for (auto *child : std::as_const(m_children)) {
+        m_engine->cancelStream(child->m_followId);
+        child->beginFollow();
+    }
+}
+
+void ChatSession::reconcileChildren()
+{
+    if (m_observedParent || !m_ready || !m_engine->connected()
+        || !m_engine->m_chatViewActive || m_engine->selectedSession() != this) return;
+    QSet<QString> present;
+    for (const auto &value : m_projections.value("subagentCatalog").toArray()) {
+        const auto entry = value.toObject();
+        const auto id = entry.value("id").toString(), mode = entry.value("mode").toString();
+        if (id.isEmpty() || id == m_id || present.contains(id)
+            || (mode != "continuable" && mode != "one-shot" && mode != "unknown")) continue;
+        present.insert(id);
+        auto *child = m_children.value(id);
+        if (!child) {
+            child = new ChatSession(id, m_engine);
+            child->setParent(this);
+            child->m_observedParent = this;
+            m_children.insert(id, child);
+        }
+        const bool modeChanged = child->m_childMode != mode;
+        child->m_childMode = mode;
+        child->m_childLabel = entry.value("label").toString();
+        child->publishChildTurns();
+        if (modeChanged || child->m_followId.isEmpty()) m_engine->reopen(child);
+    }
+    for (auto it = m_children.begin(); it != m_children.end();) {
+        if (present.contains(it.key())) { ++it; continue; }
+        auto *child = it.value();
+        m_engine->cancelStream(child->m_followId);
+        child->beginFollow();
+        for (const auto &turn : std::as_const(child->m_childTurns)) m_messages.remove(turn.messageId);
+        it = m_children.erase(it);
+        child->deleteLater();
+    }
+}
+
+ChatMessageModel &ChatSession::turnMessages(int turn)
+{
+    if (!m_observedParent || turn <= 0) return m_messages;
+    auto &run = m_childTurns[turn];
+    if (!run.messages) {
+        run.messages = new ChatMessageModel(this);
+        const auto key = QString::fromUtf8(QJsonDocument(QJsonArray{m_observedParent->m_id, m_id, turn}).toJson(QJsonDocument::Compact));
+        run.messageId = QStringLiteral("child-turn:") + key;
+    }
+    return *run.messages;
+}
+
+void ChatSession::publishChildTurns()
+{
+    if (!m_observedParent) return;
+    for (auto it = m_childTurns.cbegin(); it != m_childTurns.cend(); ++it) {
+        const auto status = !m_ready && it->status == "running" ? QStringLiteral("unknown") : it->status;
+        const auto name = m_childLabel.isEmpty() ? m_childPreset : m_childLabel;
+        const auto *existing = m_observedParent->m_messages.find(it->messageId);
+        if (existing && existing->status == status && existing->agentName == name
+            && existing->seq == it->seq && existing->timestampMs == it->timestampMs) continue;
+        ChatMessageModel::Message row;
+        // A child turn is not an activation. The native lifecycle runId has no
+        // public journal mapping, so leave runId empty and expose a separate kind.
+        row.id = it->messageId;
+        row.kind = QStringLiteral("subagent-turn");
+        row.parentSessionId = m_observedParent->m_id;
+        row.childSessionId = m_id;
+        row.agentName = name;
+        row.turnId = QString::number(it.key());
+        row.seq = it->seq;
+        row.timestampMs = it->timestampMs;
+        row.status = status;
+        row.childMessages = it->messages;
+        m_observedParent->m_messages.upsert(std::move(row));
+    }
 }
 
 int ChatSession::forkPoint(int promptSeq) const
@@ -544,6 +717,16 @@ void ChatSession::applyEvent(const QJsonObject &event, bool replay)
     const auto type = event.value("type").toString();
     const auto data = event.value("data").toObject();
     const int turn = data.value("turn").toInt(m_currentTurn);
+    if (m_observedParent) {
+        if (seq <= m_childDescriptorSeq || turn <= 0) return;
+        if (type != "turn/start" && type != "turn/end" && type != "assistant/message"
+            && type != "assistant/attempt" && type != "tool/call" && type != "tool/result") return;
+    }
+    auto &messages = turnMessages(turn);
+    if (m_observedParent && m_childTurns[turn].seq < 0) {
+        m_childTurns[turn].seq = seq;
+        m_childTurns[turn].timestampMs = eventTimestamp(event.value("time"));
+    }
     if (type == "request/header") {
         m_contextSample.setRoute(data.value("header").toObject().value("config").toObject());
     } else if (type == "request/context") {
@@ -589,47 +772,59 @@ void ChatSession::applyEvent(const QJsonObject &event, bool replay)
     if (type == "turn/start") {
         m_currentTurn = turn;
         m_running = true;
+        if (m_observedParent && turn > 0) {
+            auto &run = m_childTurns[turn];
+            run.status = QStringLiteral("running");
+            run.seq = seq;
+            run.timestampMs = eventTimestamp(event.value("time"));
+        }
     } else if (type == "turn/end") {
         m_running = false;
         const auto reason = data.value("reason").toObject();
+        if (m_observedParent && turn > 0) {
+            m_childTurns[turn].status = reason.value("kind") == QStringLiteral("completed") ? QStringLiteral("complete")
+                : reason.value("kind") == QStringLiteral("error") ? QStringLiteral("error")
+                : reason.value("kind").toString().isEmpty() ? QStringLiteral("unknown") : QStringLiteral("interrupted");
+        }
         if (reason.value("kind") == QStringLiteral("error")) {
             ChatMessageModel::Message row;
             row.id = QStringLiteral("error:%1").arg(seq);
             row.kind = QStringLiteral("error");
             row.seq = seq;
+            row.timestampMs = eventTimestamp(event.value("time"));
             row.turnId = QString::number(turn);
             row.status = QStringLiteral("error");
             const auto failure = reason.value("error").toObject();
             row.text = tr("模型处理失败（%1）：%2").arg(failure.value("code").toString(), failure.value("message").toString());
-            m_messages.upsert(std::move(row));
+            messages.upsert(std::move(row));
         }
         settleImageTurn(turn, reason);
     } else if (type == "user/message") {
         const auto source = data.value("source").toObject().value("kind").toString();
         const auto requestId = data.value("source").toObject().value("rpcId").toString();
-        m_engine->observeVersionMessage(this, event);
+        if (!m_observedParent) m_engine->observeVersionMessage(this, event);
         if (source == "user" && m_currentTurn > 0) {
             auto pending = m_imagePrompts.find(requestId);
             if (pending != m_imagePrompts.end()) pending->turn = m_currentTurn;
         }
-        if (source == "user" || source == "user-question-reply") {
-            auto row = messageRow(data, seq, m_currentTurn);
+        if (!m_observedParent && (source == "user" || source == "user-question-reply")) {
+            auto row = messageRow(data, seq, m_currentTurn, event.value("time"));
             row.kind = QStringLiteral("user");
             row.canEdit = source == "user" && forkPoint(seq) >= 0 && replayablePrompt(event);
             row.canRetry = row.canEdit;
-            m_messages.upsert(std::move(row));
+            messages.upsert(std::move(row));
         }
     } else if (type == "assistant/message") {
         const auto message = data.value("message").toObject();
-        auto row = messageRow(message, seq, turn);
+        auto row = messageRow(message, seq, turn, event.value("time"));
         row.kind = QStringLiteral("assistant");
         if (data.value("interrupted").toBool()) row.status = QStringLiteral("interrupted");
         const auto prompt = promptBefore(seq);
         row.canRetry = replayablePrompt(prompt) && forkPoint(prompt.value("seq").toInt(-1)) >= 0;
         const bool active = !m_attemptId.isEmpty() && turn == m_attemptTurn && data.value("step").toInt() == m_attemptStep;
         if (!row.text.isEmpty() || !row.thinking.isEmpty() || !row.attachments.isEmpty())
-            m_messages.upsert(std::move(row), active ? QStringLiteral("stream:") + m_attemptId : QString());
-        else if (active) m_messages.remove(QStringLiteral("stream:") + m_attemptId);
+            messages.upsert(std::move(row), active ? QStringLiteral("stream:") + m_attemptId : QString());
+        else if (active) messages.remove(QStringLiteral("stream:") + m_attemptId);
         if (active) m_attemptCommit = seq;
         for (const auto &value : message.value("content").toArray()) {
             const auto block = value.toObject();
@@ -638,11 +833,12 @@ void ChatSession::applyEvent(const QJsonObject &event, bool replay)
             tool.id = QStringLiteral("tool:") + block.value("id").toString();
             tool.kind = QStringLiteral("tool");
             tool.seq = seq;
+            tool.timestampMs = eventTimestamp(event.value("time"));
             tool.turnId = QString::number(turn);
             tool.toolName = block.value("name").toString();
             tool.toolArguments = block.value("arguments").toString();
             tool.status = QStringLiteral("pending");
-            m_messages.upsert(std::move(tool));
+            messages.upsert(std::move(tool));
         }
         if (!replay && data.value("usage").isObject() && m_projectionSeq.value(QStringLiteral("tokenUsage"), -1) < seq) {
             auto total = m_projections.value("tokenUsage").toObject();
@@ -658,7 +854,7 @@ void ChatSession::applyEvent(const QJsonObject &event, bool replay)
         ChatMessageModel::Message row;
         if (active) {
             m_attemptCommit = seq;
-            if (const auto *live = m_messages.find(streamId)) row = *live;
+            if (const auto *live = messages.find(streamId)) row = *live;
         }
         if (row.text.isEmpty() && row.thinking.isEmpty()) {
             // A failed attempt has no assistant/message. Decode the retained prefix
@@ -688,38 +884,44 @@ void ChatSession::applyEvent(const QJsonObject &event, bool replay)
             row.kind = QStringLiteral("assistant");
             row.turnId = QString::number(turn);
             row.seq = seq;
+            row.timestampMs = eventTimestamp(event.value("time"));
             row.streaming = false;
             row.status = QStringLiteral("interrupted");
-            m_messages.upsert(std::move(row), streamId);
-        } else if (active) m_messages.remove(streamId);
+            messages.upsert(std::move(row), streamId);
+        } else if (active) messages.remove(streamId);
     } else if (type == "tool/call") {
-        const QString id = QStringLiteral("tool:") + data.value("callId").toString();
+        const auto callId = data.value("callId").toString();
+        if (callId.isEmpty()) return;
+        const QString id = QStringLiteral("tool:") + callId;
         ChatMessageModel::Message row;
-        if (const auto *existing = m_messages.find(id)) row = *existing;
+        if (const auto *existing = messages.find(id)) row = *existing;
         row.id = id;
         row.kind = QStringLiteral("tool");
         row.seq = seq;
+        row.timestampMs = eventTimestamp(event.value("time"));
         row.turnId = QString::number(turn);
         row.toolName = data.value("name").toString();
         row.toolArguments = data.value("arguments").toString();
         row.streaming = false;
         row.status = QStringLiteral("running");
-        m_messages.upsert(std::move(row));
+        messages.upsert(std::move(row));
     } else if (type == "tool/result") {
         const auto message = data.value("message").toObject();
         const auto callId = message.value("toolCallId").toString();
+        if (callId.isEmpty()) return;
         const QString id = QStringLiteral("tool:") + callId;
         ChatMessageModel::Message row;
-        if (const auto *existing = m_messages.find(id)) row = *existing;
+        if (const auto *existing = messages.find(id)) row = *existing;
         row.id = id;
         row.kind = QStringLiteral("tool");
         row.seq = seq; // A fork from this card includes the result it displays.
+        row.timestampMs = eventTimestamp(event.value("time"));
         row.turnId = QString::number(turn);
         row.text = textOf(message.value("content").toArray());
-        row.toolResult = message.value("content").toVariant();
+        row.toolResult = displayToolResult(message.value("content").toArray());
         row.streaming = false;
         row.status = message.value("isError").toBool() || data.value("error").isObject() ? QStringLiteral("error") : QStringLiteral("complete");
-        m_messages.upsert(std::move(row));
+        messages.upsert(std::move(row));
         if (!replay) {
             QStringList resolved;
             for (auto it = m_requests.cbegin(); it != m_requests.cend(); ++it)
@@ -764,19 +966,25 @@ void ChatSession::applyEvent(const QJsonObject &event, bool replay)
 
 void ChatSession::startAttempt(const QJsonObject &attempt)
 {
-    if (!m_attemptId.isEmpty() && m_attemptCommit < 0) m_messages.remove(QStringLiteral("stream:") + m_attemptId);
+    if (!m_attemptId.isEmpty() && m_attemptCommit < 0) turnMessages(m_attemptTurn).remove(QStringLiteral("stream:") + m_attemptId);
     m_attemptId = attempt.value("attemptId").toString();
     m_attemptTurn = attempt.value("turn").toInt();
     m_attemptStep = attempt.value("step").toInt();
     m_attemptCommit = -1;
     m_nextIndex = 0;
     m_blocks.clear();
+    if (m_observedParent && m_attemptTurn > 0) {
+        turnMessages(m_attemptTurn);
+        m_childTurns[m_attemptTurn].status = QStringLiteral("running");
+    }
     renderAttempt();
+    publishChildTurns();
 }
 
 void ChatSession::renderAttempt()
 {
     if (m_attemptId.isEmpty() || m_attemptCommit >= 0) return;
+    auto &messages = turnMessages(m_attemptTurn);
     ChatMessageModel::Message row;
     row.id = QStringLiteral("stream:") + m_attemptId;
     row.kind = QStringLiteral("assistant");
@@ -795,16 +1003,17 @@ void ChatSession::renderAttempt()
             tool.toolArguments = block.arguments;
             tool.streaming = true;
             tool.status = QStringLiteral("streaming");
-            m_messages.upsert(std::move(tool));
+            messages.upsert(std::move(tool));
         }
     }
-    m_messages.upsert(std::move(row));
+    messages.upsert(std::move(row));
 }
 
 void ChatSession::applyChunk(const QJsonObject &chunk)
 {
     const auto type = chunk.value("type").toString();
     const int index = chunk.value("index").toInt();
+    auto &messages = turnMessages(m_attemptTurn);
     if (type == "block-start") {
         m_blocks[index].type = chunk.value("blockType").toString();
     } else if (type == "text-delta" || type == "reasoning-delta") {
@@ -812,7 +1021,7 @@ void ChatSession::applyChunk(const QJsonObject &chunk)
         block.type = type == "text-delta" ? QStringLiteral("text") : QStringLiteral("reasoning");
         const auto text = chunk.value("text").toString();
         block.text += text;
-        m_messages.appendDelta(QStringLiteral("stream:") + m_attemptId, text, type == "reasoning-delta");
+        messages.appendDelta(QStringLiteral("stream:") + m_attemptId, text, type == "reasoning-delta");
     } else if (type == "tool-call-delta") {
         auto &block = m_blocks[index];
         block.type = QStringLiteral("tool-call");
@@ -828,7 +1037,7 @@ void ChatSession::applyChunk(const QJsonObject &chunk)
             row.turnId = QString::number(m_attemptTurn);
             row.streaming = true;
             row.status = QStringLiteral("streaming");
-            m_messages.upsert(std::move(row));
+            messages.upsert(std::move(row));
         }
     } else if (type == "block-end") {
         const auto value = chunk.value("block").toObject();
@@ -874,11 +1083,12 @@ bool ChatSession::applyAssistant(const QJsonObject &frame)
             if (outcome.value("kind") == QStringLiteral("committed")) {
                 if (m_attemptCommit != outcome.value("seq").toInt(-1)) return false;
             } else {
-                m_messages.remove(QStringLiteral("stream:") + m_attemptId);
+                auto &messages = turnMessages(m_attemptTurn);
+                messages.remove(QStringLiteral("stream:") + m_attemptId);
                 for (const auto &block : m_blocks) {
                     if (!block.id.isEmpty()) {
-                        const auto *row = m_messages.find(QStringLiteral("tool:") + block.id);
-                        if (row && row->streaming) m_messages.remove(row->id);
+                        const auto *row = messages.find(QStringLiteral("tool:") + block.id);
+                        if (row && row->streaming) messages.remove(row->id);
                     }
                 }
             }
@@ -893,6 +1103,7 @@ bool ChatSession::applyAssistant(const QJsonObject &frame)
 
 bool ChatSession::canAct()
 {
+    if (m_observedParent) return false; // Child observation never admits execution or control.
     if (!m_engine->requireConnection(m_id)) return false;
     if (!m_ready) { fail(tr("Wait for this session's fresh snapshot before changing it.")); return false; }
     return true;
@@ -1119,7 +1330,7 @@ void ChatSession::loadOlder()
     const auto epoch = m_followEpoch;
     const int before = m_events.isEmpty() ? m_cursor + 1 : m_events.firstKey();
     emit changed();
-    m_engine->call(QStringLiteral("session/page"), request({{"address", address(m_id)}, {"throughSeq", m_cursor},
+    m_engine->call(QStringLiteral("session/page"), request({{"address", followAddress()}, {"throughSeq", m_cursor},
                    {"beforeSeq", before}, {"maxMessages", 500},
                    {"turnWindow", QJsonObject{{"minMessages", 50}, {"minTurns", 2}}}}), this,
                    [this, epoch, before](QJsonValue value, const QString &error) {

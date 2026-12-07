@@ -100,7 +100,7 @@ QHash<int, QByteArray> ChatEngine::roleNames() const
     return {{SessionIdRole, "sessionId"}, {TitleRole, "title"}, {WorkspaceIdRole, "workspaceId"},
             {CwdRole, "cwd"}, {RunningRole, "running"}, {UnreadRole, "unread"},
             {StatusRole, "status"}, {SessionRole, "session"}, {ArchivedRole, "archived"},
-            {ManualRankRole, "manualRank"}, {OrderMovableRole, "orderMovable"}};
+            {ManualRankRole, "manualRank"}, {OrderMovableRole, "orderMovable"}, {UpdatedAtMsRole, "updatedAtMs"}};
 }
 
 QVariant ChatEngine::data(const QModelIndex &index, int role) const
@@ -119,6 +119,7 @@ QVariant ChatEngine::data(const QModelIndex &index, int role) const
     case ArchivedRole: return session->m_archived;
     case ManualRankRole: return session->m_manualRank;
     case OrderMovableRole: return session->m_orderMovable;
+    case UpdatedAtMsRole: return session->updatedAtMs();
     default: return {};
     }
 }
@@ -203,6 +204,8 @@ void ChatEngine::setChatViewActive(bool active)
             session->abandonPreparation();
             ++session->m_approvalIntent;
         }
+        if (active) session->reconcileChildren();
+        else session->stopChildren();
         session->updateWaitClaims(active);
         emit session->changed();
     }
@@ -236,6 +239,7 @@ void ChatEngine::setSelectedSession(const QString &id, bool explicitSelection)
     if (different && previous) {
         previous->abandonPreparation();
         previous->updateWaitClaims(false);
+        previous->stopChildren();
         ++previous->m_approvalIntent;
     }
     m_selected = id;
@@ -244,6 +248,7 @@ void ChatEngine::setSelectedSession(const QString &id, bool explicitSelection)
         session->m_unread = false;
         emit session->changed();
         watch(session);
+        session->reconcileChildren();
         session->updateWaitClaims(true);
     }
     if (different) emit selectedSessionChanged();
@@ -749,6 +754,7 @@ void ChatEngine::receiveHostEvent(const QJsonObject &event)
         } else if (name == "api-session/activity") {
             if (auto *session = m_sessions.value(args.at(0).toString())) {
                 session->m_unread = session->sessionId() != m_selected;
+                session->m_updatedAtMs = qMax(session->m_updatedAtMs, args.at(1).toInteger(-1));
                 emit session->changed();
             }
         } else if (name == "api-session/error") {
@@ -771,7 +777,7 @@ void ChatEngine::reopen(ChatSession *session)
     cancelStream(session->m_followId);
     session->beginFollow();
     if (!m_connected) return;
-    const QJsonObject address{{"kind", "session"}, {"sessionId", session->sessionId()}};
+    const auto address = session->followAddress();
     session->m_followId = openStream(QStringLiteral("session/follow"), request({
         {"address", address}, {"assistantStream", true}, {"maxMessages", 500},
         {"turnWindow", QJsonObject{{"minMessages", 50}, {"minTurns", 2}}}}), session);

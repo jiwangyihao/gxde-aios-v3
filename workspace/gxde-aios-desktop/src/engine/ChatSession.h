@@ -18,6 +18,7 @@ class ChatSession final : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QString sessionId READ sessionId CONSTANT)
+    Q_PROPERTY(QVariant updatedAtMs READ updatedAtMs NOTIFY changed)
     Q_PROPERTY(QString title READ title NOTIFY changed)
     Q_PROPERTY(QString workspaceId READ workspaceId NOTIFY changed)
     Q_PROPERTY(QString cwd READ cwd NOTIFY changed)
@@ -47,6 +48,7 @@ class ChatSession final : public QObject
     Q_PROPERTY(QVariantMap permissions READ permissions NOTIFY changed)
 public:
     QString sessionId() const { return m_id; }
+    QVariant updatedAtMs() const { return m_updatedAtMs < 0 ? QVariant{} : QVariant(m_updatedAtMs); }
     QString title() const;
     QString workspaceId() const { return m_workspace; }
     QString cwd() const { return m_cwd; }
@@ -121,6 +123,11 @@ private:
     void applyCompactStream(const QJsonArray &records);
     void renderAttempt();
     void rebuildMessages();
+    QJsonObject followAddress() const;
+    void reconcileChildren();
+    void stopChildren();
+    void publishChildTurns();
+    ChatMessageModel &turnMessages(int turn);
     void resync(const QString &reason);
     void fail(const QString &reason);
     int forkPoint(int promptSeq) const;
@@ -155,6 +162,7 @@ private:
     ChatEngine *m_engine;
     const QString m_id;
     QString m_workspace, m_cwd, m_error, m_mode = QStringLiteral("queue");
+    qint64 m_updatedAtMs = -1;
     int m_manualRank = -1;
     bool m_orderMovable = false;
     ChatMessageModel m_messages;
@@ -163,6 +171,19 @@ private:
     QVariantMap m_requestAccounting;
     QSet<QString> m_explicitZeroCounters;
     QMap<int, QJsonObject> m_events;
+    // Passive direct-child observers never join the selectable session inventory.
+    ChatSession *m_observedParent = nullptr;
+    QMap<QString, ChatSession *> m_children;
+    QString m_childMode, m_childLabel, m_childPreset;
+    int m_childDescriptorSeq = -1;
+    struct ChildTurn {
+        ChatMessageModel *messages = nullptr;
+        QString messageId;
+        QVariant timestampMs;
+        QString status = QStringLiteral("unknown");
+        int seq = -1;
+    };
+    QMap<int, ChildTurn> m_childTurns;
     struct ContextSample {
         QString provider, model;
         qint64 budget = -1, reported = -1;

@@ -14,7 +14,10 @@ QHash<int, QByteArray> ChatMessageModel::roleNames() const
             {ToolArgumentsRole, "toolArguments"}, {ToolResultRole, "toolResult"},
             {AttachmentsRole, "attachments"}, {StreamingRole, "streaming"},
             {StatusRole, "status"}, {SeqRole, "seq"}, {TurnIdRole, "turnId"},
-            {CanEditRole, "canEdit"}, {CanRetryRole, "canRetry"}};
+            {CanEditRole, "canEdit"}, {CanRetryRole, "canRetry"},
+            {ParentSessionIdRole, "parentSessionId"}, {ChildSessionIdRole, "childSessionId"},
+            {RunIdRole, "runId"}, {AgentNameRole, "agentName"}, {ChildMessagesRole, "childMessages"},
+            {TimestampMsRole, "timestampMs"}};
 }
 
 QVariant ChatMessageModel::data(const QModelIndex &index, int role) const
@@ -36,6 +39,12 @@ QVariant ChatMessageModel::data(const QModelIndex &index, int role) const
     case TurnIdRole: return row.turnId;
     case CanEditRole: return m_actions && row.canEdit;
     case CanRetryRole: return m_actions && row.canRetry;
+    case ParentSessionIdRole: return row.parentSessionId;
+    case ChildSessionIdRole: return row.childSessionId;
+    case RunIdRole: return row.runId;
+    case AgentNameRole: return row.agentName;
+    case ChildMessagesRole: return QVariant::fromValue(row.childMessages);
+    case TimestampMsRole: return row.timestampMs;
     default: return {};
     }
 }

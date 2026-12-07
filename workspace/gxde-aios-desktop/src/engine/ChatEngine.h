@@ -32,7 +32,7 @@ class ChatEngine final : public QAbstractListModel
 public:
     enum Role { SessionIdRole = Qt::UserRole + 1, TitleRole, WorkspaceIdRole, CwdRole,
                 RunningRole, UnreadRole, StatusRole, SessionRole, ArchivedRole,
-                ManualRankRole, OrderMovableRole };
+                ManualRankRole, OrderMovableRole, UpdatedAtMsRole };
     explicit ChatEngine(DshTransport *transport, QObject *parent = nullptr);
     ~ChatEngine() override;
     QAbstractItemModel *sessions() { return this; }

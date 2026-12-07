@@ -140,6 +140,7 @@ public:
     QWebSocketServer websocket{QStringLiteral("engine-peer"), QWebSocketServer::NonSecureMode};
     QList<Open> opens;
     QList<QJsonObject> calls;
+    QStringList cancelledStreams;
     QList<QByteArray> uploads;
     QStringList uploadSessions;
     struct Upload { QPointer<QTcpSocket> socket; QJsonObject receipt; };
@@ -183,6 +184,10 @@ public:
             connect(socket, &QWebSocket::disconnected, socket, &QObject::deleteLater);
             connect(socket, &QWebSocket::textMessageReceived, this, [this, socket](const QString &text) {
                 const auto frame = QJsonDocument::fromJson(text.toUtf8()).object();
+                if (frame.value("type") == QStringLiteral("cancel")) {
+                    cancelledStreams.append(frame.value("streamId").toString());
+                    return;
+                }
                 if (frame.value("type") != QStringLiteral("open")) return;
                 const auto endpoint = frame.value("endpoint").toString();
                 const auto id = frame.value("streamId").toString();
@@ -195,8 +200,9 @@ public:
                 } else if (endpoint == "session/follow" && autoSnapshot) {
                     const auto request = args.value("request").toObject();
                     const auto address = request.value("address").toObject();
-                    if (address.value("kind") != QStringLiteral("session") || !request.value("assistantStream").toBool()) protocolFailure = QStringLiteral("bad follow address");
-                    item(id, snapshots.value(address.value("sessionId").toString()), socket);
+                    const bool child = address.value("kind") == QStringLiteral("subagent");
+                    if ((!child && address.value("kind") != QStringLiteral("session")) || !request.value("assistantStream").toBool()) protocolFailure = QStringLiteral("bad follow address");
+                    item(id, snapshots.value(address.value(child ? "childSessionId" : "sessionId").toString()), socket);
                 } else if (endpoint == "workspace/follow" && autoWorkspace) {
                     item(id, {{"type", "baseline"}, {"value", workspaceState}}, socket);
                 } else if (endpoint == "session/control") {
@@ -216,7 +222,8 @@ public:
     {
         for (auto it = opens.crbegin(); it != opens.crend(); ++it) {
             if (it->socket && it->socket->state() == QAbstractSocket::ConnectedState && it->endpoint == endpoint
-                && (session.isEmpty() || it->args.value("request").toObject().value("address").toObject().value("sessionId").toString() == session)) return it->id;
+                && (session.isEmpty() || it->args.value("request").toObject().value("address").toObject().value("sessionId").toString() == session
+                    || it->args.value("request").toObject().value("address").toObject().value("childSessionId").toString() == session)) return it->id;
         }
         return {};
     }
@@ -407,6 +414,7 @@ class EngineTest final : public QObject
     Q_OBJECT
 private slots:
     void interleavedSessionsAndDurableReplacement();
+    void publicSubagentTurnsStayParentScoped();
     void handshakeAndStreamErrors();
     void reconnectDoesNotReplayAndRetiresReplies();
     void approvalReplaySettlesFromAudit_data();
@@ -482,6 +490,157 @@ private slots:
     void selectedFileGrantExpiresOnReconnect();
     void selectedFileLegacyStopsOnModelSwitch();
 };
+
+void EngineTest::publicSubagentTurnsStayParentScoped()
+{
+    HostPeer host;
+    const auto withCatalog = [](QJsonObject snap, const QJsonArray &catalog) {
+        auto projections = snap.value("projections").toObject();
+        auto values = projections.value("values").toObject();
+        values.insert("subagentCatalog", catalog);
+        projections.insert("values", values);
+        snap.insert("projections", projections);
+        return snap;
+    };
+    const auto entry = [](const QString &id, const QString &mode = QStringLiteral("continuable")) {
+        return QJsonObject{{"id", id}, {"mode", mode}, {"label", "Same public label"}, {"createdAt", 1}};
+    };
+    const auto childSnapshot = [](const QString &id, const QString &parent, bool seeded = false) {
+        QJsonArray records;
+        if (seeded) {
+            records.append(logEvent(0, "turn/start", {{"turn", 99}}));
+            const QJsonArray inheritedContent{QJsonObject{{"type", "text"}, {"text", "PRIVATE_ANCESTOR"}}};
+            const QJsonObject inheritedMessage{{"id", "ancestor"}, {"role", "assistant"}, {"content", inheritedContent}};
+            records.append(logEvent(1, "assistant/message", {{"turn", 99}, {"message", inheritedMessage}}));
+        }
+        const int descriptor = records.size();
+        records.append(logEvent(descriptor, "subagent/descriptor", {{"version", 0}, {"mode", "continuable"},
+            {"label", "Same public label"}, {"provider", "spawn"}}));
+        records.append(logEvent(descriptor + 1, "turn/start", {{"turn", 1}}));
+        records.append(logEvent(descriptor + 2, "tool/call", {{"turn", 1}, {"callId", "shared-call"},
+            {"name", "read_owned_sample"}, {"arguments", "{}"}}));
+        auto snap = snapshot(id, records);
+        auto header = snap.value("header").toObject();
+        header.insert("origin", "subagent");
+        header.insert("parentSession", parent);
+        header.insert("isSeeded", seeded);
+        snap.insert("header", header);
+        auto projections = snap.value("projections").toObject();
+        auto values = projections.value("values").toObject();
+        values.insert("subagent", QJsonObject{{"mode", "continuable"}, {"label", "Same public label"}, {"seq", descriptor}});
+        projections.insert("values", values);
+        snap.insert("projections", projections);
+        return snap;
+    };
+    host.snapshots["a"] = withCatalog(snapshot("a"), {entry("child-a1"), entry("child-a2"), entry("external", "external")});
+    host.snapshots["b"] = withCatalog(snapshot("b"), {entry("child-b"), entry("wrong-parent")});
+    host.snapshots["child-a1"] = childSnapshot("child-a1", "a");
+    host.snapshots["child-a2"] = childSnapshot("child-a2", "a", true);
+    host.snapshots["child-b"] = childSnapshot("child-b", "b");
+    host.snapshots["wrong-parent"] = childSnapshot("wrong-parent", "a");
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1500);
+    auto *a = engine.selectedSession();
+    const auto run = [](ChatSession *parent, const QString &child, const QString &turn) {
+        for (int i = 0; i < parent->messages()->count(); ++i) {
+            const auto row = parent->messages()->get(i);
+            if (row.value("kind") == "subagent-turn" && row.value("childSessionId") == child && row.value("turnId") == turn) return row;
+        }
+        return QVariantMap{};
+    };
+    const auto nested = [&](ChatSession *parent, const QString &child, const QString &turn) {
+        return run(parent, child, turn).value("childMessages").value<ChatMessageModel *>();
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(nested(a, "child-a1", "1") && nested(a, "child-a2", "1"), 1000);
+    auto *a1 = nested(a, "child-a1", "1");
+    auto *a2 = nested(a, "child-a2", "1");
+    QVERIFY(a1 != a2);
+    QCOMPARE(a1->get(0).value("toolName").toString(), QStringLiteral("read_owned_sample"));
+    QCOMPARE(run(a, "child-a1", "1").value("parentSessionId").toString(), QStringLiteral("a"));
+    QCOMPARE(run(a, "child-a1", "1").value("agentName").toString(), QStringLiteral("Same public label"));
+    QCOMPARE(run(a, "child-a1", "1").value("status").toString(), QStringLiteral("running"));
+    QVERIFY(run(a, "child-a1", "1").value("messageId") != run(a, "child-a2", "1").value("messageId"));
+    QVERIFY(run(a, "child-a1", "1").value("runId").toString().isEmpty());
+    QVERIFY(run(a, "child-a2", "1").value("runId").toString().isEmpty());
+    QCOMPARE(run(a, "child-a1", "1").value("timestampMs").toLongLong(), 1792696279889LL);
+    QVERIFY(host.stream("session/follow", "external").isEmpty());
+    for (const auto &open : std::as_const(host.opens)) {
+        if (open.endpoint != "session/follow") continue;
+        const auto request = open.args.value("request").toObject();
+        QVERIFY(!request.contains("activate"));
+        const auto address = request.value("address").toObject();
+        if (address.value("kind") == "subagent") QCOMPARE(address.value("parentSessionId").toString(), QStringLiteral("a"));
+    }
+    const auto result = [](const QString &text, int turn = 1, bool error = false) {
+        return QJsonObject{{"turn", turn}, {"metadata", QJsonObject{{"private", "PRIVATE_RESULT"}}}, {"message", QJsonObject{
+            {"id", "result"}, {"role", "tool"}, {"toolCallId", "shared-call"}, {"isError", error}, {"content", QJsonArray{
+                QJsonObject{{"type", "text"}, {"text", text}, {"private", "PRIVATE_BLOCK"}},
+                QJsonObject{{"type", "reasoning"}, {"text", "PRIVATE_RESULT_REASONING"}}}}}}};
+    };
+    // Interleaved children deliberately reuse a call ID; results remain independent.
+    host.durable("child-a2", logEvent(5, "tool/result", result("result a2", 1, true)));
+    host.durable("child-a1", logEvent(3, "tool/result", result("result a1")));
+    QTRY_COMPARE_WITH_TIMEOUT(a1->get(0).value("text").toString(), QStringLiteral("result a1"), 1000);
+    QTRY_COMPARE_WITH_TIMEOUT(a2->get(0).value("text").toString(), QStringLiteral("result a2"), 1000);
+    QCOMPARE(a1->get(0).value("status").toString(), QStringLiteral("complete"));
+    QCOMPARE(a2->get(0).value("status").toString(), QStringLiteral("error"));
+    QVERIFY(run(a, "child-a2", "99").isEmpty());
+    QCOMPARE(a1->get(0).value("timestampMs").toLongLong(), 1792696279889LL);
+    QVERIFY(!QJsonDocument::fromVariant(a1->get(0)).toJson().contains("PRIVATE"));
+    host.durable("child-a1", logEvent(4, "assistant/message", {{"turn", 1}, {"step", 1}, {"message", QJsonObject{
+        {"id", "reply"}, {"role", "assistant"}, {"metadata", QJsonObject{{"reasoning", "PRIVATE_METADATA"}}},
+        {"content", QJsonArray{QJsonObject{{"type", "text"}, {"text", "Public reply"}},
+            QJsonObject{{"type", "reasoning"}, {"text", "Public presentation reasoning"}, {"metadata", "PRIVATE_METADATA"}},
+            QJsonObject{{"type", "private"}, {"text", "PRIVATE_CONTENT"}}}}}}}));
+    host.durable("child-a1", logEvent(5, "turn/end", {{"turn", 1}, {"reason", QJsonObject{{"kind", "completed"}}}}));
+    host.durable("child-a2", logEvent(6, "turn/end", {{"turn", 1}, {"reason", QJsonObject{{"kind", "aborted"}, {"reason", QJsonObject{{"kind", "parent"}}}}}}));
+    QTRY_COMPARE_WITH_TIMEOUT(run(a, "child-a1", "1").value("status").toString(), QStringLiteral("complete"), 1000);
+    QTRY_COMPARE_WITH_TIMEOUT(run(a, "child-a2", "1").value("status").toString(), QStringLiteral("interrupted"), 1000);
+    QCOMPARE(a1->get(1).value("thinking").toString(), QStringLiteral("Public presentation reasoning"));
+    QVERIFY(!QJsonDocument::fromVariant(a1->get(1)).toJson().contains("PRIVATE"));
+    QVERIFY(!a1->get(1).value("canRetry").toBool());
+    host.durable("child-a1", logEvent(6, "turn/start", {{"turn", 2}}));
+    host.durable("child-a1", logEvent(7, "tool/call", {{"turn", 2}, {"callId", "shared-call"}, {"name", "read_second"}, {"arguments", "{}"}}));
+    QTRY_VERIFY_WITH_TIMEOUT(nested(a, "child-a1", "2"), 1000);
+    auto *second = nested(a, "child-a1", "2");
+    QVERIFY(second != a1);
+    // A late result names the old turn, not whichever turn is currently active.
+    host.durable("child-a1", logEvent(8, "tool/result", result("late first result", 1)));
+    QTRY_COMPARE_WITH_TIMEOUT(a1->get(0).value("text").toString(), QStringLiteral("late first result"), 1000);
+    QCOMPARE(second->get(0).value("status").toString(), QStringLiteral("running"));
+    QCOMPARE(second->get(0).value("toolName").toString(), QStringLiteral("read_second"));
+    host.durable("child-a1", logEvent(9, "private/summary", {{"turn", 999}, {"runId", "untrusted-run"}, {"summary", "PRIVATE"}}));
+    auto untimed = logEvent(0, "tool/call", {{"turn", 1}, {"callId", "fake-spawn"}, {"name", "spawn"}, {"arguments", "{}"}});
+    untimed.insert("time", -1);
+    host.durable("a", untimed);
+    QTRY_VERIFY_WITH_TIMEOUT(a->messages()->find("tool:fake-spawn"), 1000);
+    QVERIFY(!a->messages()->find("tool:fake-spawn")->timestampMs.isValid());
+    QCOMPARE(a->messages()->count(), 4); // Three verified child turns plus the real parent tool row.
+    const auto oldA = host.stream("session/follow", "child-a1");
+    engine.selectSession("b");
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession()->ready(), 1000);
+    auto *b = engine.selectedSession();
+    QTRY_VERIFY_WITH_TIMEOUT(nested(b, "child-b", "1"), 1000);
+    QTRY_VERIFY_WITH_TIMEOUT(host.cancelledStreams.contains(oldA), 1000);
+    QVERIFY(run(b, "wrong-parent", "1").isEmpty());
+    host.item(oldA, {{"type", "event"}, {"event", logEvent(10, "tool/result", result("retired stream", 2))}});
+    host.durable("child-b", logEvent(3, "tool/result", result("result b")));
+    QTRY_COMPARE_WITH_TIMEOUT(nested(b, "child-b", "1")->get(0).value("text").toString(), QStringLiteral("result b"), 1000);
+    QCOMPARE(second->get(0).value("text").toString(), QString());
+    QCOMPARE(run(a, "child-a1", "2").value("status").toString(), QStringLiteral("unknown"));
+    engine.selectSession("a");
+    QTRY_VERIFY_WITH_TIMEOUT(host.stream("session/follow", "child-a1") != oldA, 1000);
+    QTRY_COMPARE_WITH_TIMEOUT(run(a, "child-a1", "2").value("status").toString(), QStringLiteral("running"), 1000);
+    const auto gapStream = host.stream("session/follow", "child-a1");
+    host.item(gapStream, {{"type", "event"}, {"event", logEvent(11, "tool/result", result("out of order", 2))}});
+    QTRY_VERIFY_WITH_TIMEOUT(host.stream("session/follow", "child-a1") != gapStream, 1000);
+    QTRY_COMPARE_WITH_TIMEOUT(run(a, "child-a1", "2").value("status").toString(), QStringLiteral("running"), 1000);
+    QCOMPARE(nested(a, "child-a1", "2")->get(0).value("text").toString(), QString());
+    QVERIFY(host.protocolFailure.isEmpty());
+}
 
 void EngineTest::interleavedSessionsAndDurableReplacement()
 {
