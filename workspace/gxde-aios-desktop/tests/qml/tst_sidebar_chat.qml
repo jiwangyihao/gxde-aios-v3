@@ -107,6 +107,56 @@ TestCase {
         verify(b.highlighted && !a.highlighted)
         compare(host.creates.length, 0)
     }
+    function test_keyboardReachesOffscreenNamesakeWithoutOpeningUntilActivated() {
+        const host = createTemporaryObject(fixture, suite)
+        verify(host)
+        host.add("one", "同名会话")
+        for (let i = 0; i < 32; ++i) host.add("middle-" + i, "会话 " + i)
+        host.add("last", "同名会话")
+        const nav = host.view, list = findChild(nav, "sessionList")
+        tryCompare(list, "count", 34)
+        list.forceLayout()
+        const first = list.itemAtIndex(0)
+        verify(first && list.contentHeight > list.height)
+        const skills = findChild(nav, "sidebarSkills")
+        skills.forceActiveFocus(Qt.TabFocusReason)
+        keyClick(Qt.Key_Tab)
+        tryCompare(first, "activeFocus", true)
+        keyClick(Qt.Key_End)
+        tryVerify(() => list.currentItem && list.currentItem.sessionId === "last" && list.currentItem.activeFocus)
+        const last = list.currentItem, top = last.mapToItem(list, 0, 0).y
+        verify(top >= 0 && top + last.height <= list.height + 1)
+        compare(last.Accessible.name, "打开会话：同名会话")
+        compare(last.Accessible.selected, false)
+        keyClick(Qt.Key_Up)
+        compare(list.currentItem.sessionId, "middle-31")
+        keyClick(Qt.Key_Down)
+        compare(list.currentItem.sessionId, "last")
+        keyClick(Qt.Key_Home)
+        compare(list.currentItem.sessionId, "one")
+        keyClick(Qt.Key_End)
+        compare(host.selectedSessionId, "one")
+        compare(host.selections, 0)
+        keyClick(Qt.Key_Space)
+        compare(host.selectedSessionId, "last")
+        compare(host.selections, 1)
+        verify(list.currentItem.Accessible.selected)
+        const mode = findChild(nav, "sidebarModeSwitch")
+        mode.forceActiveFocus(Qt.TabFocusReason)
+        keyClick(Qt.Key_Space); compare(nav.codeMode, true)
+        keyClick(Qt.Key_Space); compare(nav.codeMode, false)
+        tryVerify(() => {
+            const item = list.currentItem
+            if (!item || item.sessionId !== "last") return false
+            const y = item.mapToItem(list, 0, 0).y
+            return y >= 0 && y + item.height <= list.height + 1
+        })
+        verify(mode.activeFocus)
+        compare(host.selections, 1)
+        compare(list.currentItem.sessionId, "last")
+        verify(list.currentItem.Accessible.selected)
+        compare(host.creates.length, 0)
+    }
     function test_settingsStayAtBottomWhileSessionListScrolls() {
         const host = createTemporaryObject(fixture, suite)
         verify(host)
