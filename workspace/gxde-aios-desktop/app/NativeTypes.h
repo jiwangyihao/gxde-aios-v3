@@ -12,10 +12,16 @@
 #include "desk/PortalPlacement.h"
 #include "desk/TodoWindowPlacement.h"
 #include "remote/RemoteQrCode.h"
+#include "preferences/ChatWindowBackground.h"
 #if QT_VERSION < QT_VERSION_CHECK(6, 10, 0)
 #include "engine/SessionFilterModel.h"
 #endif
 
+struct WindowBackgroundRegistration {
+    Q_GADGET
+    QML_FOREIGN(ChatWindowBackground)
+    QML_NAMED_ELEMENT(ChatWindowBackground)
+};
 struct MimeDropRegistration {
     Q_GADGET
     QML_FOREIGN(AttachmentDrop)
