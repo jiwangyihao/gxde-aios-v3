@@ -13,6 +13,9 @@ QtObject {
     property var recoverable: []
     property string error: ""
     readonly property bool submitting: pending !== null
+    signal queued()
+    readonly property bool queueMode: !!session && session.mode === "queue"
+    onQueueModeChanged: if (pending) pending.reportQueue = false
     readonly property string currentGrantScope: session ? session.fileGrantScope : ""
     onCurrentGrantScopeChanged: revokeStaleGrants()
     property var requestAnswers: Object.create(null)
@@ -122,7 +125,7 @@ QtObject {
         if (!session || !session.ready || submitting || !hasContent)
             return false
         error = ""
-        pending = { text: text, attachments: attachments, revision: revision }
+        pending = { text: text, attachments: attachments, revision: revision, reportQueue: queueMode }
         if (!session.send(pending.text, pending.attachments)) {
             pending = null
             error = session.error || qsTr("消息未发送，草稿已保留。")
@@ -136,12 +139,14 @@ QtObject {
         function onSendAccepted(requestId) {
             if (!root.pending || root.session !== root.replySession)
                 return
+            const reportQueue = root.pending.reportQueue && root.revision === root.pending.revision
             if (root.revision === root.pending.revision) {
                 root.text = ""
                 root.attachments = []
             }
             root.pending = null
             root.error = ""
+            if (reportQueue) root.queued()
         }
         function onSendFailed(requestId, reason) {
             if (root.session !== root.replySession) return

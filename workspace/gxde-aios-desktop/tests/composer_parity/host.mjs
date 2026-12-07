@@ -23,6 +23,8 @@ const credential = 'COMPOSER_PRIVATE_MODEL', secret = randomUUID();
 const spec = {prompt: 'Composer default Enter.', draft: 'Composer newer unsent draft.',
   prefix: 'Composer local reply ', middle: '', suffix: ''};
 const modelCalls = [], pending = new Map(), receipts = [], problems = [];
+const replyHolds = [], replySource = 'installed-startHost-native-http-dispatch-reply';
+let promptHold = null;
 let host, server, origin, cookie, identity, manifest, phase = 'isolation';
 
 function chunk(response, call, delta, finish_reason = null) {
@@ -103,34 +105,101 @@ async function configure() {
   return file;
 }
 
-// Passive, bounded readback of the genuine dispatch reply, including native denials.
-// Bytes go unchanged to Qt; no handler/result/policy is replaced.
+// Observe genuine dispatch replies, including native denials. An explicitly armed
+// hold buffers only the next prompt's HTTP bytes; dispatch, policy, and result stay native.
 function observeReplies(request, response) {
   const method = new URL(request.url, origin).pathname.slice('/api/'.length);
   if (request.method !== 'POST' || !['session/prompt', 'session/cancel'].includes(method)) return;
-  const chunks = []; let bytes = 0;
+  const hold = method === 'session/prompt' && promptHold && !promptHold.response ? promptHold : null;
+  const requestChunks = [], chunks = [], delivered = [];
+  let requestBytes = 0, bytes = 0, requestInfo;
+  // The native bridge remains the sole body reader, as in the passive observer.
+  const nativeRead = request.read;
+  request.read = function(length) {
+    const value = Reflect.apply(nativeRead, this, [length]);
+    if (value !== null) {
+      requestBytes += value.length;
+      if (requestBytes <= 262144) requestChunks.push(value);
+    }
+    return value;
+  };
+  request.once('end', () => {
+    request.read = nativeRead;
+    try {
+      assert.ok(requestBytes <= 262144);
+      const wire = Buffer.concat(requestChunks), body = JSON.parse(wire);
+      const args = body.payload?.args, input = args?.request ?? args?._request;
+      assert.equal(body.method, method);
+      requestInfo = {rpcId: safeTag(body.rpcId), requestId: safeTag(input?.requestId),
+        sessionId: safeTag(input?.sessionId ?? input?.address?.sessionId), requestMode: safeTag(input?.mode),
+        requestBytes, requestSha256: sha256(wire)};
+    } catch { problems.push('NATIVE_REQUEST_NOT_JSON'); }
+  });
+  const decodeReply = wire => {
+    assert.ok(requestInfo && bytes <= 262144);
+    const encoding = response.getHeader('content-encoding') ?? 'identity';
+    const decode = {identity: value => value, gzip: gunzipSync, br: brotliDecompressSync, deflate: inflateSync}[encoding];
+    assert.ok(decode, 'Unsupported native reply encoding');
+    const body = JSON.parse(decode(wire, {maxOutputLength: 262144}));
+    assert.equal(body.rpcId, requestInfo.rpcId);
+    return {source: replySource, method, ...requestInfo, status: response.statusCode,
+      encoding, wireBytes: wire.length, wireSha256: sha256(wire),
+      ok: body.result?.ok, accepted: body.result?.value?.accepted ?? null,
+      errorCode: safeTag(body.result?.error?.code), reason: safeTag(body.result?.error?.details?.reason)};
+  };
+  const originals = {write: response.write, end: response.end};
+  if (hold) {
+    hold.response = response;
+    hold.record.capturedAt = Date.now();
+    hold.timer = setTimeout(() => { problems.push('NATIVE_REPLY_HOLD_DEADLINE'); response.destroy(); }, 20000);
+    hold.release = () => {
+      assert.ok(hold.record.native && hold.record.releasedAt === null);
+      clearTimeout(hold.timer); hold.record.releasedAt = Date.now();
+      for (const operation of hold.operations) {
+        if (operation.value) delivered.push(operation.value);
+        Reflect.apply(originals[operation.name], response, operation.args);
+      }
+      hold.operations.length = 0;
+    };
+  }
   for (const name of ['write', 'end']) {
-    const original = response[name];
     response[name] = function(...args) {
       const [data, encoding] = args;
+      let value;
       if (typeof data === 'string' || Buffer.isBuffer(data) || data instanceof Uint8Array) {
-        const value = typeof data === 'string' ? Buffer.from(data, typeof encoding === 'string' ? encoding : undefined) : Buffer.from(data);
-        bytes += value.length; if (bytes <= 262144) chunks.push(value);
+        value = typeof data === 'string' ? Buffer.from(data, typeof encoding === 'string' ? encoding : undefined) : Buffer.from(data);
+        bytes += value.length;
+        if (bytes <= 262144) chunks.push(value);
       }
-      return Reflect.apply(original, this, args);
+      if (hold && hold.record.releasedAt === null) {
+        assert.ok(bytes <= 262144);
+        if (value) args[0] = value; // Own the original bytes until physical-seat release.
+        if (name === 'write' && typeof args.at(-1) === 'function') {
+          // Acknowledge bounded buffering, so native compression can finish producing its reply.
+          const callback = args.pop(); queueMicrotask(callback);
+        }
+        hold.operations.push({name, args, value});
+        if (name === 'end') {
+          try {
+            hold.record.native = decodeReply(Buffer.concat(chunks));
+            hold.record.nativeReadyAt = Date.now();
+          } catch { problems.push('NATIVE_REPLY_NOT_JSON'); }
+        }
+        return name === 'write' ? true : this;
+      }
+      if (value && bytes <= 262144) delivered.push(value);
+      return Reflect.apply(originals[name], this, args);
     };
   }
   response.once('finish', () => {
     try {
-      assert.ok(bytes <= 262144);
-      const wire = Buffer.concat(chunks), encoding = response.getHeader('content-encoding') ?? 'identity';
-      const decode = {identity: value => value, gzip: gunzipSync, br: brotliDecompressSync, deflate: inflateSync}[encoding];
-      assert.ok(decode, 'Unsupported native reply encoding');
-      const body = JSON.parse(decode(wire, {maxOutputLength: 262144}));
-      receipts.push({method, status: response.statusCode, rpcId: safeTag(body.rpcId),
-        encoding, wireBytes: wire.length, wireSha256: sha256(wire),
-        ok: body.result?.ok, errorCode: safeTag(body.result?.error?.code),
-        reason: safeTag(body.result?.error?.details?.reason), at: Date.now()});
+      const receipt = {...decodeReply(Buffer.concat(delivered)), at: Date.now(), holdId: hold?.record.id ?? null};
+      if (hold) {
+        assert.equal(receipt.wireSha256, hold.record.native.wireSha256);
+        assert.equal(receipt.wireBytes, hold.record.native.wireBytes);
+        hold.record.finishedAt = receipt.at;
+      }
+      receipts.push(receipt);
     } catch { problems.push('NATIVE_REPLY_NOT_JSON'); }
   });
 }
@@ -173,7 +242,7 @@ async function snapshot() {
   const methodCount = method => calls.filter(row => row.method === method).length;
   const events = sessions.flatMap(session => session.events);
   return {snapshotSource: 'signed-native-session-list-and-events', at: Date.now(), identity,
-    sessions, wire: calls, receipts: [...receipts], modelCalls, pending: [...pending.keys()],
+    sessions, wire: calls, receipts: [...receipts], replyHolds, modelCalls, pending: [...pending.keys()],
     prepared: rows.filter(row => row.kind === 'prepared'), frames: rows.filter(row => row.kind === 'frame'),
     counts: {prompts: methodCount('session/prompt'), cancels: methodCount('session/cancel'),
       creates: methodCount('session/create'), model: modelCalls.length,
@@ -212,6 +281,14 @@ try {
   for await (const line of input) {
     assert.ok(line.length <= 128);
     if (line === 'observe') emit(await snapshot());
+    else if (line === 'hold-prompt') {
+      assert.equal(promptHold, null);
+      const record = {id: randomUUID(), armedAt: Date.now(), releasedAt: null, finishedAt: null};
+      replyHolds.push(record); promptHold = {record, operations: []}; emit({armed: record.id});
+    } else if (line.startsWith('release-prompt ')) {
+      assert.equal(line.slice('release-prompt '.length), promptHold?.record.id);
+      const held = promptHold; held.release(); promptHold = null; emit({released: held.record.id});
+    }
     else if (line === 'release') {
       assert.equal(pending.size, 1);
       const {response, call, timer} = pending.values().next().value;
@@ -226,6 +303,7 @@ try {
 } catch (error) {
   emit({failed: phase, kind: error.name, code: safeTag(error.code)}); process.exitCode = 1;
 } finally {
+  if (promptHold) { clearTimeout(promptHold.timer); promptHold.response?.destroy(); }
   if (host) await host.shutdown.shutdown(1);
   for (const {response, timer} of pending.values()) { clearTimeout(timer); response.destroy(); }
   if (server?.listening) { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
