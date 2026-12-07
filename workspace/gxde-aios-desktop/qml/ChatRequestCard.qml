@@ -11,6 +11,10 @@ SurfaceCard {
     required property var session
     required property var draft
     property bool notificationTarget: false
+    readonly property bool isQuestion: request.kind === "question"
+    Accessible.role: Accessible.Grouping
+    Accessible.name: isQuestion ? qsTr("问题回答卡片") : qsTr("审批请求")
+    property real heightLimit: 540
     readonly property var questions: request.questions || []
     readonly property var answers: draft.requestAnswers[request.eventId] || ({})
     property double clock: Date.now()
@@ -30,7 +34,9 @@ SurfaceCard {
         }
         return true
     }
-    padding: 14
+    padding: isQuestion ? 0 : 14
+    implicitHeight: isQuestion ? Math.min(heightLimit, scroller.contentHeight + Metrics.rowHeight + 1)
+                               : approvalContent.implicitHeight + topPadding + bottomPadding
     onRequestChanged: clock = Date.now()
 
     function focusNotifiedApproval() {
@@ -59,27 +65,51 @@ SurfaceCard {
         if (event.isAutoRepeat && (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter))
             event.accepted = true
     }
-    function submitAnswers() {
-        if (!replyEnabled || !allAnswered)
+    function questionOwner() {
+        return replyEnabled && isQuestion && draft.session === session
+            ? {session: session, draft: draft, event: request.eventId, epoch: request.epoch} : null
+    }
+    function matchesQuestion(owner) {
+        return !!owner && replyEnabled && isQuestion && owner.session === session && draft.session === session
+            && owner.draft === draft && owner.event === request.eventId && owner.epoch === request.epoch
+    }
+    function submitAnswers(owner = questionOwner()) {
+        if (!allAnswered || !matchesQuestion(owner))
             return false
-        let response = []
-        for (const question of questions) {
+        const response = questions.map(question => {
             const value = answers[question.id]
-            let answer = { id: question.id, selected: value.selected || [] }
-            if ((value.custom || "").length)
-                answer.custom = value.custom
-            response.push(answer)
-        }
-        const accepted = session.answerQuestion(request.eventId, response)
+            const answer = {id: question.id, selected: value.selected || []}
+            if ((value.custom || "").trim()) answer.custom = value.custom
+            return answer
+        })
+        const accepted = owner.session.answerQuestion(owner.event, response)
         error = accepted ? "" : qsTr("回答没有提交。请检查连接，再回到这张卡片。")
+        return accepted
+    }
+    function cancelAnswers(owner) {
+        if (!matchesQuestion(owner)) return false
+        const accepted = owner.session.rejectQuestion(owner.event)
+        error = accepted ? "" : qsTr("无法取消：请求可能已失效。")
         return accepted
     }
 
     background: Rectangle {
         radius: Metrics.radiusL
-        color: GX.GxdePalette.window
-        border.color: root.replyEnabled ? GX.GxdePalette.highlight : GX.GxdePalette.frameBorder
+        color: root.isQuestion ? root.palette.base : GX.GxdePalette.window
+        border.color: !root.isQuestion && root.replyEnabled ? GX.GxdePalette.highlight : GX.GxdePalette.frameBorder
         border.width: root.notificationTarget ? 3 : 1
+        // Software rendering also needs a shadow; paint only inexpensive rounded bands.
+        Repeater {
+            model: root.isQuestion ? 5 : 0
+            Rectangle {
+                required property int index
+                z: -1
+                x: -1 - index; y: 2 - index
+                width: parent.width + 2 * (index + 1); height: parent.height + 2 * (index + 1)
+                radius: Metrics.radiusL + index
+                color: Qt.rgba(0, 0, 0, 0.024)
+            }
+        }
     }
     Timer {
         interval: 250
@@ -88,6 +118,8 @@ SurfaceCard {
         onTriggered: root.clock = Date.now()
     }
     ColumnLayout {
+        id: approvalContent
+        visible: !root.isQuestion
         anchors.fill: parent
         spacing: Metrics.spaceL
         GX.Label {
@@ -141,30 +173,6 @@ SurfaceCard {
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
         }
-        GX.Label {
-            Layout.fillWidth: true
-            objectName: "answerHint"
-            visible: root.request.kind === "question" && root.request.state === "pending"
-            text: root.request.sessionId !== root.session.sessionId ? qsTr("请回到这个问题所在的会话回答。")
-                : !root.session.ready ? qsTr("会话尚未就绪。请在同步完成后提交回答。")
-                : !root.replyEnabled ? qsTr("答题时间已到，不能再提交这次回答。")
-                : !root.allAnswered ? qsTr("还有问题未回答。请为每个问题选择选项或填写回答。")
-                : root.request.continued ? qsTr("回答尚未发送。提交后会开始新回合。")
-                : qsTr("回答已填好。点“提交回答”发送。")
-            wrapMode: Text.Wrap
-            opacity: 0.75
-        }
-        Repeater {
-            model: root.request.kind === "question" ? root.questions : []
-            delegate: ChatQuestion {
-                required property var modelData
-                Layout.fillWidth: true
-                question: modelData
-                value: root.answers[question.id] || ({ selected: [], custom: "" })
-                replyEnabled: root.replyEnabled
-                onChanged: answer => root.draft.setAnswer(root.request.eventId, question.id, answer)
-            }
-        }
         Flow {
             Layout.fillWidth: true
             spacing: Metrics.spaceM
@@ -217,24 +225,6 @@ SurfaceCard {
                 }
             }
         }
-        RowLayout {
-            visible: root.request.kind === "question"
-            GX.Button {
-                highlighted: true
-                objectName: "submitAnswers"
-                text: root.request.continued ? qsTr("作为新回合发送回答") : qsTr("提交回答")
-                enabled: root.replyEnabled && root.allAnswered
-                onClicked: root.submitAnswers()
-            }
-            GX.Button {
-                text: root.request.continued ? qsTr("忽略此问题") : qsTr("不回答")
-                enabled: root.replyEnabled
-                onClicked: {
-                    if (!root.session.rejectQuestion(root.request.eventId))
-                        root.error = qsTr("无法取消：请求可能已失效。")
-                }
-            }
-        }
         GX.Label {
             Layout.fillWidth: true
             visible: root.request.kind === "approval" && !root.session.ready && root.request.state === "pending"
@@ -248,6 +238,136 @@ SurfaceCard {
             textFormat: Text.PlainText
             color: Colors.errorInk(GX.GxdePalette)
             wrapMode: Text.Wrap
+        }
+    }
+    component AnswerButton: GX.Button {
+        required property bool submit
+        property var pressedOwner: null
+        Layout.fillWidth: true
+        Layout.preferredWidth: 1
+        Layout.fillHeight: true
+        flat: true
+        focusPolicy: Qt.StrongFocus
+        enabled: root.replyEnabled && (!submit || root.allAnswered)
+        Accessible.description: answerHint.text
+        onPressed: pressedOwner = root.questionOwner()
+        onCanceled: pressedOwner = null
+        Keys.onPressed: event => root.ignoreRepeatedApprovalKey(event)
+        Keys.onReleased: event => root.ignoreRepeatedApprovalKey(event)
+        onClicked: {
+            const owner = pressedOwner || root.questionOwner()
+            pressedOwner = null
+            if (submit) root.submitAnswers(owner)
+            else root.cancelAnswers(owner)
+        }
+        contentItem: GX.Label {
+            text: parent.text
+            textFormat: Text.PlainText
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            color: parent.submit ? GX.GxdePalette.highlight : Colors.errorInk(GX.GxdePalette)
+            opacity: parent.enabled ? 1 : 0.58
+        }
+    }
+    ColumnLayout {
+        id: questionForm
+        anchors.fill: parent
+        visible: root.isQuestion
+        spacing: 0
+        Flickable {
+            id: scroller
+            objectName: "questionViewport"
+            Accessible.role: Accessible.Pane
+            Accessible.name: qsTr("问题选项内容")
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumHeight: 0
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            flickableDirection: Flickable.VerticalFlick
+            contentWidth: width
+            contentHeight: body.implicitHeight + 2 * Metrics.spaceXL
+            ScrollBar.vertical: GX.ScrollBar { policy: ScrollBar.AsNeeded }
+            function reveal(item) {
+                if (!visible || !item || !body.containsItem(item) || item.height <= 0) return
+                const y = item.mapToItem(contentItem, 0, 0).y
+                if (y < contentY) contentY = Math.max(0, y)
+                else if (y + item.height > contentY + height)
+                    contentY = Math.max(0, Math.min(contentHeight - height, y + Math.min(item.height, height) - height))
+            }
+            Connections {
+                target: root.Window.window
+                function onActiveFocusItemChanged() { scroller.reveal(root.Window.window.activeFocusItem) }
+            }
+            ColumnLayout {
+                id: body
+                x: Metrics.spaceXL; y: Metrics.spaceXL
+                width: Math.max(0, scroller.width - 2 * Metrics.spaceXL)
+                spacing: Metrics.spaceXL
+                function containsItem(item) {
+                    for (let p = item; p; p = p.parent) if (p === body) return true
+                    return false
+                }
+                Repeater {
+                    model: root.isQuestion ? root.questions : []
+                    delegate: ChatQuestion {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        question: modelData
+                        value: root.answers[question.id] || ({selected: [], custom: ""})
+                        replyEnabled: root.replyEnabled
+                        onChanged: answer => {
+                            if (root.replyEnabled && root.draft.session === root.session)
+                                root.draft.setAnswer(root.request.eventId, question.id, answer)
+                        }
+                    }
+                }
+                GX.Label {
+                    id: answerHint
+                    objectName: "answerHint"
+                    Layout.fillWidth: true
+                    visible: root.isQuestion && root.request.state === "pending"
+                    text: root.request.sessionId !== root.session.sessionId ? qsTr("请回到这个问题所在的会话回答。")
+                        : !root.session.ready ? qsTr("会话尚未就绪。请在同步完成后提交回答。")
+                        : !root.replyEnabled ? qsTr("答题时间已到，不能再提交这次回答。")
+                        : !root.allAnswered ? qsTr("还有问题未回答。请为每个问题选择选项或填写回答。")
+                        : root.request.continued ? qsTr("回答尚未发送。提交后会开始新回合。")
+                        : qsTr("回答已填好。点“提交回答”发送。")
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    font.pixelSize: Metrics.smallSize
+                    opacity: 0.72
+                }
+                GX.Label {
+                    Layout.fillWidth: true
+                    visible: text.length > 0
+                    text: root.error
+                    textFormat: Text.PlainText
+                    color: Colors.errorInk(GX.GxdePalette)
+                    wrapMode: Text.Wrap
+                }
+            }
+        }
+        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: GX.GxdePalette.frameBorder }
+        RowLayout {
+            id: footer
+            objectName: "questionFooter"
+            Layout.fillWidth: true
+            Layout.preferredHeight: Metrics.rowHeight
+            Layout.minimumHeight: Metrics.rowHeight
+            Layout.maximumHeight: Metrics.rowHeight
+            spacing: 0
+            AnswerButton {
+                objectName: "cancelAnswers"
+                submit: false
+                text: root.request.continued ? qsTr("忽略此问题") : qsTr("取消")
+            }
+            Rectangle { implicitWidth: 1; Layout.fillHeight: true; color: GX.GxdePalette.frameBorder }
+            AnswerButton {
+                objectName: "submitAnswers"
+                submit: true
+                text: root.request.continued ? qsTr("作为新回合发送回答") : qsTr("提交回答")
+            }
         }
     }
 }
