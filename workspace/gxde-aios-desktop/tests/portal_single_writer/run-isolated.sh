@@ -15,10 +15,12 @@ if [[ ${1:-} == --inside ]]; then
     if [[ $W7_GEOMETRY == 1 ]]; then
         exec /usr/bin/python3 -B "$here/geometry_bootstrap.py"
     fi
-    if [[ $W7_PORTAL_SCENE == live-displays || $W7_PORTAL_SCENE == cold-outputs ]]; then
+    if [[ $W7_PORTAL_SCENE == live-displays || $W7_PORTAL_SCENE == cold-outputs || $W7_PORTAL_SCENE == fullscreen-* ]]; then
         mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix
+        driver=live_display_x11.py
+        if [[ $W7_PORTAL_SCENE == fullscreen-* ]]; then driver=fullscreen_dual_x11.py; fi
         exec timeout --signal=TERM --kill-after=5s 100s dbus-run-session -- \
-            /usr/bin/python3 -B "$here/live_display_x11.py"
+            /usr/bin/python3 -B "$here/$driver"
     fi
     if [[ $W7_PORTAL_SCENE == draft-consumer ]]; then
         exec dbus-run-session -- timeout --signal=TERM --kill-after=8s 240s /usr/bin/python3 -B "$here/../portal_draft_consumer/receipts.py"
@@ -157,6 +159,11 @@ elif [[ -n $display_prefix ]]; then
     extra=(--cap-drop ALL --ro-bind "$display_prefix" /mnt/x11 --ro-bind "$probe" /mnt/placement-observer.so)
     case $scene in
         all) scenes=(live-displays); prefix=portal-live-displays ;;
+        fullscreen-pinned|fullscreen-staged)
+            install_root=$(dirname "$(dirname "$app")")
+            [[ -d $install_root/share && $app == "$install_root/bin/"* ]] || usage
+            extra+=(--ro-bind "$install_root" /mnt/installation --setenv W3_APP "/mnt/installation/bin/$(basename "$app")")
+            scenes=("$scene"); prefix="portal-$scene" ;;
         cold-outputs)
             reader=$(dirname "$probe")/portal_placement_read
             [[ -x $reader ]] || usage
