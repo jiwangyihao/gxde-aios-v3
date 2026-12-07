@@ -10,6 +10,15 @@
 
 ## 隔离 Linux/X11：待办编辑与手动传送门
 
+**F136 · 矮窗中的内容工厂图标。** 2026-12-07，[修复版 `9048533e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9048533ea597d95d04477f0e4243c6feef865856) 在隔离 Linux/X11 的 Qt 6.8.2 软件绘制环境中独立复验。窗口为 840 × 624 像素，缩放 1.75 倍。初始位置的图标不再盖住反馈文字或底栏；向下滚动后，五个操作图标仍然完整。
+
+| 主题 | 初始位置（修后） | 向下滚动（修后） |
+| --- | --- | --- |
+| 浅色 | [![浅色传送门：反馈行和底栏没有多余图标笔画](images/server-f136-factory-light-initial.png)](images/server-f136-factory-light-initial.png) | [![浅色传送门：滚动后五个操作图标完整](images/server-f136-factory-light-scrolled.png)](images/server-f136-factory-light-scrolled.png) |
+| 深色 | [![深色传送门：反馈行和底栏没有多余图标笔画](images/server-f136-factory-dark-initial.png)](images/server-f136-factory-dark-initial.png) | [![深色传送门：滚动后五个操作图标完整](images/server-f136-factory-dark-scrolled.png)](images/server-f136-factory-dark-scrolled.png) |
+
+两种主题都能复制名称、开关底栏固定，并从剪贴板读回与输入逐字节相同的 590 字节 PNG。“复制文件路径”读回了与原件 URI 对应的路径文字，但观察器提前停止，没有核对该路径指向的文件。默认打开和另存均未执行。三轮共六场操作驱动均退出 1；此次仅关闭图标越界，原机 006 仍开放。
+
 **F050 · 待办编辑通过。** 使用[已发布的待办修复](https://github.com/jiwangyihao/gxde-aios-v3/commit/f1600720eb63e70c0b06d2aa1d221c9aa71c868b)，将工作区从 1600×1000 缩到 360×188 后，同一编辑窗仍显示草稿末尾的选区，保存和取消按钮均可操作。取消没有写入；明确保存只更新原事项一次，修订从 1 到 2，另一个事项不变。
 
 **F053 · 手动传送门窗口操作通过。** 在[手动传送门修复版](https://github.com/jiwangyihao/gxde-aios-v3/commit/7421ad43f571126ee02211bc88416f2315ae092e)中，1520×1100（1.5×）下拖标题只移动、拖角只缩放；560×920（2×）下，拖动底边后，窗口高度减少 48 像素，宽度不变。点击隐藏或用键盘隐藏都能撤下窗口，再次打开仍是原窗口。两种布局都可打开文件信息、复制全文，关闭后从原按钮按空格再次打开。
