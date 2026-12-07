@@ -112,7 +112,7 @@ TestCase {
             name = "请求设置模型"
         } else if (kind === "mascot") {
             view = createTemporaryObject(mascotView, testCase, {host: owner})
-            name = "当前形象包"
+            name = "当前形象包 · Same · a"
         } else {
             view = createTemporaryObject(sessionView, testCase, {session: owner})
             name = kind === "model" ? "会话模型" : "会话权限策略"
@@ -507,6 +507,39 @@ TestCase {
             checkSelectedAccessibility(f)
         }
     }
+    function test_mascotDuplicateLabelsFollowIdentity() {
+        const f = make("mascot")
+        const first = "example." + "a".repeat(44) + ".first"
+        const second = "example." + "a".repeat(44) + ".second"
+        const name = "Same %1 <name>"
+        const a = {id: first, name}, b = {id: second, name}
+        f.view.width = 216
+        f.owner.mascotPacks = [a, b]
+        f.owner.selectedMascot = first
+        tryCompare(f.box, "displayText", name + " · " + first)
+        compare(f.box.Accessible.name, "当前形象包 · " + f.box.displayText)
+        tryVerify(() => f.box.contentItem.lineCount > 1 && !f.box.contentItem.truncated)
+        open(f)
+        for (const [i, row] of [a, b].entries()) {
+            const option = delegateAt(f, i + 1)
+            compare(option.text, name + " · " + row.id)
+            compare(option.Accessible.name, option.text)
+            compare(option.Accessible.selected, row.id === first)
+        }
+        replaceRows(f, [b, a])
+        tryCompare(f.box, "currentIndex", 2)
+        compare(f.box.displayText, name + " · " + first)
+        passive(f)
+        freshChoice(f, [second])
+        compare(f.box.displayText, name + " · " + second)
+        compare(f.box.Accessible.name, "当前形象包 · " + f.box.displayText)
+        replaceRows(f, [b])
+        tryCompare(f.box, "displayText", name)
+        compare(f.box.Accessible.name, "当前形象包")
+        compare(f.owner.selectedMascot, second)
+        compare(f.owner.calls.length, 1)
+    }
+
     function test_mascotOffIsARealIdentity() {
         const f = make("mascot")
         candidate(f)
