@@ -82,6 +82,7 @@ GX.Frame {
         listToolsOpen = false
         extensionsOpen = false
         search.clear()
+        if (!codeMode) Qt.callLater(sessionList.revealSelectedSession)
     }
 
     function focusSearch() {
@@ -362,6 +363,7 @@ GX.Frame {
     onShowArchivedChanged: { invalidateDrop(); invalidateOrderDrag() }
 
     ColumnLayout {
+        id: navigationColumn
         anchors.fill: parent
         spacing: Metrics.spaceXS
         SidebarAction {
@@ -568,6 +570,7 @@ GX.Frame {
             Accessible.name: text
         }
         StackLayout {
+            id: navigationPages
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumWidth: 0
@@ -586,6 +589,26 @@ GX.Frame {
                     delegate: sessionRow
                 }
                 spacing: 2
+                keyNavigationEnabled: false
+                function focusRow(index) {
+                    if (index < 0 || index >= count) return
+                    currentIndex = index
+                    positionViewAtIndex(index, ListView.Contain)
+                    if (currentItem) currentItem.forceActiveFocus(Qt.TabFocusReason)
+                }
+                function revealSelectedSession() {
+                    if (root.codeMode || !visible) return
+                    const id = root.engine.selectedSessionId
+                    const index = currentItem && currentItem.sessionId === id
+                        ? currentIndex : root.visibleIndex(id)
+                    if (index < 0) return
+                    // Chat has more header rows than Code. Position in the resized viewport.
+                    navigationColumn.ensurePolished()
+                    navigationPages.ensurePolished()
+                    forceLayout()
+                    currentIndex = index
+                    positionViewAtIndex(index, ListView.Contain)
+                }
                 ScrollBar.vertical: GX.ScrollBar {}
                 onCountChanged: root.invalidateDrop()
                 onContentYChanged: root.invalidateDrop()
@@ -684,6 +707,22 @@ GX.Frame {
                         implicitHeight: Math.max(32, contentItem.implicitHeight + topPadding + bottomPadding)
                         topPadding: Metrics.spaceXS; bottomPadding: Metrics.spaceXS
                         leftPadding: 10; rightPadding: 10
+                        focusPolicy: Qt.StrongFocus
+                        onActiveFocusChanged: if (activeFocus) {
+                            sessionList.currentIndex = index
+                            sessionList.positionViewAtIndex(index, ListView.Contain)
+                        }
+                        Keys.onPressed: event => {
+                            if (event.modifiers !== Qt.NoModifier) return
+                            switch (event.key) {
+                            case Qt.Key_Home: sessionList.focusRow(0); break
+                            case Qt.Key_End: sessionList.focusRow(sessionList.count - 1); break
+                            case Qt.Key_Up: sessionList.focusRow(index - 1); break
+                            case Qt.Key_Down: sessionList.focusRow(index + 1); break
+                            default: return
+                            }
+                            event.accepted = true
+                        }
                         highlighted: root.multiSelect ? root.selectedIds.includes(sessionId) : root.engine.selectedSessionId === sessionId
                         background: SidebarSelection {
                             id: selection
@@ -691,6 +730,7 @@ GX.Frame {
                             pointed: row.down || row.hovered
                             keyboardFocus: row.visualFocus
                         }
+                        Accessible.selectable: true
                         Accessible.selected: highlighted
                         Accessible.name: qsTr("打开会话：%1").arg(title || sessionId)
                         Accessible.description: [cwd, sessionId, root.timeLabel(session)].filter(Boolean).join(" · ")
