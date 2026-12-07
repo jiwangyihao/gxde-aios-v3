@@ -737,6 +737,10 @@ def journey(config, recorder, host, seat, report):
         stack.callback(ui.close)
         stack.push(ui.failure_snapshot)
         report["originalInstalledProcess"] = app.original
+        if config["resultContent"]:
+            from result_content import exercise
+            exercise(ui, host, report, config["resultContent"])
+            return
         if config["resultLocale"]:
             report["extractedResult"] = extraction_result_journey(ui, host, config["resultLocale"])
             return
@@ -869,6 +873,8 @@ def session(config_path):
         report["cases"] = ["installed-read-aloud-tooltip"]
     elif config["resultLocale"]:
         report["cases"] = ["installed-extraction-result"]
+    elif config["resultContent"]:
+        report["cases"] = ["installed-extraction-content-" + config["resultContent"]]
     host = None
     try:
         recorder.run([config["programs"]["xprop"], "-root", "-f", "AT_SPI_BUS", "8s", "-set",
@@ -941,7 +947,10 @@ def inside(config_path):
         "SDL_DISKAUDIOFILE": str(seat / "unexpected.pcm"),
         "DBUS_SYSTEM_BUS_ADDRESS": "unix:path=/run/no-f044-system-bus",
         "OTEL_SDK_DISABLED": "true", "DSH_TELEMETRY_DISABLED": "1"})
-    locale = config["tooltipLocale"] or config["resultLocale"]
+    locale = config["tooltipLocale"] or config["resultLocale"] or ("zh_CN" if config["resultContent"] else None)
+    if config["resultContent"] == "short":
+        env["QT_FONT_DPI"] = "144"
+        env["QT_ENABLE_HIGHDPI_SCALING"] = "0"
     if locale:
         env.update(LANG=locale + ".UTF-8", LC_ALL=locale + ".UTF-8", LANGUAGE=locale)
     if config["qml_import"]:
@@ -998,6 +1007,8 @@ def outer(argv):
                       help="Only hover the read-aloud tile and check its three visible lines; do not start speech")
     mode.add_argument("--result-locale", choices=("en_US", "zh_CN"),
                       help="Only open the extraction result and check its localized title and unchanged text")
+    mode.add_argument("--result-content", choices=("normal", "short"),
+                      help="Verify paging, selection, footer actions and focus in the installed extraction result")
     parser.add_argument("--qml-import", action="append", default=[], help="Trusted installed QML import root; repeatable")
     parser.add_argument("--library-path", action="append", default=[], help="Trusted SDK library root; repeatable")
     parser.add_argument("--dependency-root", action="append", default=[], help="Additional explicit read-only dependency tree")
@@ -1077,6 +1088,7 @@ def outer(argv):
               "programs": programs, "script": str(Path(__file__).resolve()), "config": str(config_path),
               "tooltipLocale": args.tooltip_locale,
               "resultLocale": args.result_locale,
+              "resultContent": args.result_content,
               "qml_import": list(map(str, imports)), "library_path": list(map(str, libraries)),
               "outer_namespaces": {name: os.readlink(f"/proc/self/ns/{name}") for name in NAMESPACES}}
     save(config_path, config)

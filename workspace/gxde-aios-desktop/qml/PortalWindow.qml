@@ -1107,11 +1107,28 @@ GX.ApplicationWindow {
         movable: false
         blurBehind: false
         margins: Metrics.spaceXL
+        onOpened: {
+            resultText.cursorPosition = 0
+            resultText.deselect()
+            resultBar.position = 0
+            resultText.forceActiveFocus(Qt.PopupFocusReason)
+        }
         contentItem: ColumnLayout {
             ScrollView {
+                id: resultScroll
                 clip: true
                 contentWidth: availableWidth
+                leftPadding: mirrored ? resultBar.implicitWidth : 0
+                rightPadding: mirrored ? 0 : resultBar.implicitWidth
                 ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                ScrollBar.vertical: GX.ScrollBar {
+                    id: resultBar
+                    parent: resultScroll
+                    x: resultScroll.mirrored ? 0 : resultScroll.width - width
+                    y: resultScroll.topPadding
+                    height: resultScroll.availableHeight
+                    policy: size < 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+                }
                 Layout.minimumHeight: 0
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -1119,6 +1136,8 @@ GX.ApplicationWindow {
                 GX.TextArea {
                     id: resultText
                     objectName: "deskResultText"
+                    width: resultScroll.availableWidth
+                    activeFocusOnTab: true
                     leftPadding: Metrics.spaceL
                     rightPadding: Metrics.spaceL
                     readOnly: true
@@ -1128,7 +1147,16 @@ GX.ApplicationWindow {
                     wrapMode: TextEdit.Wrap
                     textFormat: TextEdit.PlainText
                     Accessible.name: qsTr("本地处理结果")
+                    Accessible.readOnly: true
+                    Accessible.editable: false
                     placeholderText: qsTr("没有匹配的内容；原文已保留。")
+                    Keys.onPressed: event => {
+                        if (event.modifiers !== Qt.NoModifier || resultBar.size >= 1
+                                || (event.key !== Qt.Key_PageDown && event.key !== Qt.Key_PageUp)) return
+                        const step = event.key === Qt.Key_PageDown ? resultBar.size : -resultBar.size
+                        resultBar.position = Math.max(0, Math.min(1 - resultBar.size, resultBar.position + step))
+                        event.accepted = true
+                    }
                 }
             }
             GX.Label {
@@ -1195,8 +1223,17 @@ GX.ApplicationWindow {
             portal.detachSave(resultDialog)
             const target = returnFocusItem
             returnFocusItem = null
-            if (portal.visible && target && target.visible && target.enabled)
-                target.forceActiveFocus(Qt.PopupFocusReason)
+            if (!portal.visible || !portal.active || !target || !target.visible || !target.enabled) return
+            target.forceActiveFocus(Qt.PopupFocusReason)
+            // Resizing the Portal while reading can scroll the original action out of view.
+            for (let view = target.parent; view; view = view.parent) {
+                if (!(view instanceof Flickable)) continue
+                const top = target.mapToItem(view.contentItem, 0, 0).y
+                const bottom = top + Math.min(target.height, view.height)
+                view.contentY = Math.max(view.originY, Math.min(top, Math.max(view.contentY, bottom - view.height),
+                                                              view.originY + view.contentHeight - view.height))
+                break
+            }
         }
     }
 }

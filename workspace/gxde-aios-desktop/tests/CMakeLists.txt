@@ -88,6 +88,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             set_tests_properties(local_speech_content_${scheme} PROPERTIES
                 LABELS "integration;private-x11;private-audio;installed" SKIP_RETURN_CODE 77 TIMEOUT 240)
         endforeach()
+        foreach(scene IN ITEMS normal short)
+            add_test(NAME portal_extraction_content_${scene} COMMAND ${speech_installed_command} --result-content ${scene})
+            set_tests_properties(portal_extraction_content_${scene} PROPERTIES
+                LABELS "integration;private-x11;installed" SKIP_RETURN_CODE 77 TIMEOUT 180)
+        endforeach()
         set_tests_properties(local_speech_installed_portal local_speech_title_light local_speech_title_dark PROPERTIES
             LABELS "integration;private-x11;private-audio;installed" SKIP_RETURN_CODE 77 TIMEOUT 240)
     endif()
