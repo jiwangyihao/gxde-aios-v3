@@ -317,8 +317,9 @@ class Client:
             owner = named('共享所有者：' + command['snapshot']['owner']['hostId'])
             sent, finish, reedit = (named(name) for name in (sent_name, '结束核对', '重新编辑上次新增'))
             rows = self.rows(nodes)
+            reviewed_status = '已刷新列表。如果事项已添加，请点“结束核对”；如需重新提交，请点“重新编辑上次新增”。'
             statuses = [value for node in nodes for value in (node.name, node.text)
-                        if value and ('结果待确认' in value or '已重新读取' in value)]
+                        if value and ('结果待确认' in value or value == reviewed_status)]
             if not field or not add or not owner or field.text != command['text'] or projection(dict(items=rows)) != expected:
                 return None
             if not all(row['done'] == row['checked'] for row in rows):
@@ -327,7 +328,7 @@ class Client:
                 if sent or finish or reedit or statuses or add.enabled != bool(field.text):
                     return None
             else:
-                marker = '结果待确认' if stage == 'pending' else '已重新读取'
+                marker = '结果待确认' if stage == 'pending' else reviewed_status
                 if not sent or add.enabled or not any(marker in value for value in statuses):
                     return None
                 if stage == 'reviewed':
@@ -502,7 +503,7 @@ def main():
     app = Path(os.environ['F050_DESKTOP'])
     require(len(sys.argv) == 2 and Path(sys.argv[1]) == app and app.resolve(strict=True) == app, 'Use the designated actual Qt ELF')
     require(Path(os.environ['XDG_CONFIG_HOME']) == Path(os.environ['F050_STATE']) / 'clients' / who / 'config', 'Incorrect isolated client profile')
-    require(os.environ['LANG'] == os.environ['LC_ALL'] == 'C.UTF-8', 'Known translated Qt locale required')
+    require(os.environ['LANG'] == os.environ['LC_ALL'] == 'C.UTF-8', 'Known driver locale required')
     xpid, address = private_display()
     config = json.loads(sys.stdin.readline())
     prefix = who + '-g' + str(generation)
@@ -520,7 +521,9 @@ def main():
         while not re.search(r'window id # 0x[1-9a-fA-F][0-9a-fA-F]*', run('xprop', '-root', '_NET_SUPPORTING_WM_CHECK')):
             require(wm.poll() is None and time.monotonic() < deadline, 'Private Openbox did not acquire the display')
             time.sleep(.05)
-        proc = sp.Popen([str(app), '--todo'], env=dict(os.environ, GXDE_DSH_LAUNCH_URL=config['url']),
+        qt_env = dict(os.environ, LANG='zh_CN.UTF-8', LC_ALL='zh_CN.UTF-8',
+                      LOCPATH=str(Path(os.environ['F050_STATE']) / 'locale'), GXDE_DSH_LAUNCH_URL=config['url'])
+        proc = sp.Popen([str(app), '--todo'], env=qt_env,
                         stdout=sp.DEVNULL, stderr=sp.PIPE)
         status['qtPid'] = proc.pid
         diagnostics = deque(maxlen=8)
@@ -539,7 +542,7 @@ def main():
         send(dict(ready=True, pid=proc.pid, actorPid=os.getpid(), argv=argv, display=os.environ['DISPLAY'],
                   xvfbPid=xpid, home=os.environ['HOME'], xdg=os.environ['XDG_CONFIG_HOME'],
                   dbusSha256=hashlib.sha256(address.encode()).hexdigest(),
-                  locale=os.environ['LC_ALL'], actions=list(ui.actions), **initial))
+                  locale=qt_env['LC_ALL'], actions=list(ui.actions), **initial))
         for line in sys.stdin:
             command, start = json.loads(line), len(ui.actions)
             try:

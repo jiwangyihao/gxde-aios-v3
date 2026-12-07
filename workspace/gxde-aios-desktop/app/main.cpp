@@ -33,6 +33,7 @@ int main(int argc, char **argv) {
     parser.addHelpOption(); parser.addVersionOption();
     parser.addOptions({{"chat", QObject::tr("打开 Chat / Code 工作区（默认）")},
                        {"portal", QObject::tr("打开传送门")}, {"todo", QObject::tr("打开置顶待办窗")},
+                       {"todo-add", QCoreApplication::translate("TodoWindow", "新建待办")},
                        {"daemon", QObject::tr("仅启动桌面集成，等待拖放或唤醒")}});
     const QCommandLineOption dataDir(QStringLiteral("data-dir"),
         QObject::tr("使用指定的绝对目录保存桌面数据和设置；同一目录复用一个实例。"), QObject::tr("目录"));
@@ -43,7 +44,7 @@ int main(int argc, char **argv) {
     parser.process(app);
     QString intent("chat");
     int count = 0;
-    for (const auto &option : {"chat", "portal", "todo", "daemon"}) if (parser.isSet(option)) { intent = option; ++count; }
+    for (const auto &option : {"chat", "portal", "todo", "todo-add", "daemon"}) if (parser.isSet(option)) { intent = option; ++count; }
     if (count > 1) parser.showHelp(2);
     if (parser.isSet(dataDir)) {
         if (const char *reason = DesktopDataPaths::selectRoot(parser.value(dataDir))) {

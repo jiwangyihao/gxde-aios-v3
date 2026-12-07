@@ -14,6 +14,8 @@ if $inside; then
     done
     mkdir -m 700 -p "$HOME" "$DSH_HOME" "$DSH_AGENTS_HOME" "$F050_STATE" "$XDG_CONFIG_HOME" \
         "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME" "$XDG_RUNTIME_DIR"
+    mkdir -m 700 -p "$F050_STATE/locale"
+    localedef --no-archive -i zh_CN -f UTF-8 "$F050_STATE/locale/zh_CN.UTF-8"
     if [[ ${1:-} == --ack-loss ]]; then exec /usr/bin/python3 -B "$here/ack_loss.py"; fi
     exec /usr/bin/python3 -B "$here/desktop.py"
 fi
