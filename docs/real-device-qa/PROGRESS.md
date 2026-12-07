@@ -197,10 +197,20 @@
 | 真实测试平台 | 构建 | 运行与视觉 |
 | --- | --- | --- |
 | GXDE OS 25.5 · x86_64 · Deepin/KWin X11 | 桌面主程序和插件已构建 | 旧版中文标题、扩展开关间距、两页文案和材质各按限定范围通过。`8b66f4c130a5` 的材质与深色窗框失败；005 页签截断待复验。`f0a3e3392f03` 的传送门成功接收 PNG，增高后底部出屏（006）。 |
-| Windows 11 · x64 · build 26340 | Qt 6.10.2 x64 Release；[`49aed6c3`](https://github.com/jiwangyihao/gxde-aios-v3/commit/49aed6c31e8d54c8b2311ba2d783a75b1dd188e1) 的正式 Host 已在原机装配。 | Portal 保存冷读通过。待办在修复版上新增两个同名事项，只勾一项，冷开后两项状态均正确。主托盘退出未测；Chat 窗口收发待验。[逐窗结果](#windows-11-x64三个原生窗口) |
+| Windows 11 · x64 · build 26340 | Qt 6.10.2 x64 Release；[`49aed6c3`](https://github.com/jiwangyihao/gxde-aios-v3/commit/49aed6c31e8d54c8b2311ba2d783a75b1dd188e1) 的正式 Host 已在原机装配。 | Portal 保存冷读通过。待办在修复版上新增两个同名事项，只勾一项，冷开后两项状态均正确。[聊天窗铺满、还原及搜索框键盘可达已验](#windows-sh-02)；主托盘退出未验；Chat 窗口收发待验。[逐窗结果](#windows-11-x64三个原生窗口) |
 | macOS 27.2.1 · arm64 · Qt 6.10.3 | [SDK 与桌面开发版](https://github.com/jiwangyihao/gxde-aios-v3/commit/5285cd33a3d3fd8d527f82219773cc03fffc5073)此前已在原机编装，r2 已补齐 CMake 布局。 | 此前两版验收启动器在自检时退出 134（SIGABRT），正式桌面尚未启动，原因未定。本轮测试机离线，未执行构建、自检或首窗。 |
 
 ## 按功能点逐项实机验收展示
+
+### Windows SH-02
+
+**聊天窗铺满工作区，再还原到原尺寸。** 2026-12-07，在 Windows 11 x64 build 26340、Qt 6.10.2、175% 缩放（168 DPI）下，实际运行[安装版 `65247cf2`](https://github.com/jiwangyihao/gxde-aios-v3/commit/65247cf2060a656110916878e36116abe160f853)。两次点击标题栏的尺寸按钮，同一窗口从 2065 × 1365 铺满 2560 × 1516 的工作区，再精确还原到 2065 × 1365。两次操作之间未调系统缩放。Win32 三次都报告普通窗口状态（`IsZoomed=false`、`showCmd=1`）。
+
+| 铺满工作区，2560 × 1516 | 还原后按一次 Tab，2065 × 1365 |
+| --- | --- |
+| [![同一聊天窗口铺满可用工作区](images/windows-sh02-workarea-fill.png)](images/windows-sh02-workarea-fill.png) | [![尺寸还原后，左侧搜索框通过一次 Tab 获焦](images/windows-sh02-restored-search.png)](images/windows-sh02-restored-search.png) |
+
+还原时焦点还不在搜索框；按一次 Tab 后，UI Automation 确认获焦。搜索框的 448 × 42 像素全部位于客户区，中心及四角内侧均命中同一控件。两图为 Windows `PrintWindow` 对应用自身客户区的原始采集；保留原图外缘和标题痕迹，不据此判断整桌面合成效果。本项未操作托盘。
 
 ### Windows 11 x64：三个原生窗口
 
