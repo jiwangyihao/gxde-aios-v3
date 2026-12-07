@@ -184,6 +184,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         "${CMAKE_CURRENT_SOURCE_DIR}/d1/portal_geometry_x11.py" --app $<TARGET_FILE:gxde-aios-desktop>
         --artifacts "${CMAKE_BINARY_DIR}/artifacts/portal-geometry")
     set_tests_properties(portal_geometry_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 65)
+    foreach(scene IN ITEMS normal inset)
+        add_test(NAME portal_first_open_${scene}_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/d1/portal_geometry_x11.py" --first-open ${scene}
+            --app $<TARGET_FILE:gxde-aios-desktop> --artifacts "${CMAKE_BINARY_DIR}/artifacts/portal-first-open-${scene}")
+        set_tests_properties(portal_first_open_${scene}_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 65)
+    endforeach()
 
     # Multiple real RandR outputs require Xorg's dummy driver, not Xvfb screens.
     find_program(GXDE_GEOMETRY_XORG Xorg HINTS /usr/lib/xorg)
