@@ -90,14 +90,15 @@ class FrameInput:
         w.require(row["nativePid"] == [self.pid] and same_caption(row["title"], PORTAL),
                   "Frame input does not own the native Portal client: " + repr(row))
 
-    def _check(self, row):
+    def _check(self, row, *, require_fit=True):
         self._check_identity(row)
         w.require(row["mapped"] and row["overrideRedirect"] is False,
                   "Manual Portal is not a mapped managed client: " + repr(row))
         w.require(row["marginsPx"] == [0, 0, 0, 0],
                   "Manual Portal has nonzero or missing native frame extents: " + repr(row))
         self._check_work(row)
-        w.require(row["withinWorkArea"], "Manual Portal overflows the native work area: " + repr(row))
+        if require_fit:
+            w.require(row["withinWorkArea"], "Manual Portal overflows the native work area: " + repr(row))
 
     @staticmethod
     def _idle(row):
@@ -186,7 +187,7 @@ class FrameInput:
         self._record("snapshot", **row)
         return row
 
-    def _gesture(self, tag, before, start, delta, expected, *, title_move=False):
+    def _gesture(self, tag, before, start, delta, expected, *, title_move=False, settle_at_edge=False):
         self._check(before)
         self._idle(before)
         end = [start[axis] + delta[axis] for axis in (0, 1)]
@@ -195,7 +196,7 @@ class FrameInput:
         w.require(self._inside([*start, 1, 1], before["clientPx"])
                   and self._inside([*start, 1, 1], before["workPx"])
                   and self._inside([*end, 1, 1], before["workPx"])
-                  and self._inside(expected, before["workPx"]),
+                  and (settle_at_edge or self._inside(expected, before["workPx"])),
                   "The planned physical gesture would leave the native usable area")
         mark = self.native.mark()
         tracking = None
@@ -208,7 +209,7 @@ class FrameInput:
                 time.sleep(.035)
                 sample = self._observe()
                 self._record("gesture-held", tag=tag, step=step, pointPx=point, native=sample)
-                self._check(sample)
+                self._check(sample, require_fit=not settle_at_edge)
                 if title_move:
                     frame = sample["framePx"]
                     w.require(frame[2:] == before["framePx"][2:], "The held title gesture resized the frame")
@@ -219,7 +220,7 @@ class FrameInput:
             self.snapshot(tag + "-held")
         finally:
             self.commands.run("xdotool", "mouseup", 1)
-            time.sleep(.35)
+            time.sleep(.65 if settle_at_edge else .35)
             after = self.snapshot(tag + "-released")
             events = self.native.events[mark:]
             self._record("gesture-events", tag=tag, nativeEvents=events)
@@ -236,6 +237,9 @@ class FrameInput:
             remaining = [end[i] - first_point[i] for i in (0, 1)]
             w.require(max(map(abs, remaining)) >= 9, "Insufficient pointer travel after native move began")
             expected = [first_position[i] + remaining[i] for i in (0, 1)] + expected[2:]
+            if settle_at_edge:
+                wx, _, ww, _ = before["workPx"]
+                expected[0] = max(wx, min(expected[0], wx + ww - expected[2]))
             self._record("title-tracking", firstPointPx=first_point, firstPositionPx=first_position,
                          remainingPx=remaining, expectedFramePx=expected)
         self._record("gesture-effect", tag=tag, expectedFramePx=expected, actualFramePx=actual,
@@ -265,7 +269,9 @@ class FrameInput:
         raise AssertionError("No measurable on-screen resize is available on axis " + str(axis) + ": " + repr(row))
 
     def exercise_edges(self, scene):
-        w.require(scene in ("manual-frame-roomy", "manual-frame-narrow"), "Unknown private manual-frame scene")
+        w.require(scene in ("manual-frame-roomy", "manual-frame-narrow", "manual-edge-roomy", "manual-edge-narrow"),
+                  "Unknown private manual-frame scene")
+        narrow = scene.endswith("-narrow")
         before = self.snapshot(scene + "-opening")
         self._check(before)
         scale = float(os.environ["QT_SCALE_FACTOR"])
@@ -273,9 +279,8 @@ class FrameInput:
         rect = before["framePx"]
         start = [rect[0] + rect[2] // 2, rect[1] + rect[3] // 2]
         delta, expected, edges = [0, 0], list(rect), {}
-        # The narrow native minimum consumes the work width. Never pull it
-        # horizontally or title-drag this sole frame out of its usable area.
-        for axis in ((0, 1) if scene == "manual-frame-roomy" else (1,)):
+        # When the native minimum consumes the available width, resize vertically.
+        for axis in ((1,) if narrow else (0, 1)):
             edge, amount = self._resize_axis(before, axis)
             edges[str(axis)] = edge
             start[axis] = rect[axis] + (inset if edge == "near" else rect[axis + 2] - inset)
@@ -289,9 +294,17 @@ class FrameInput:
         resized = self._gesture(scene + "-resize", before, start, delta, expected)
         w.require(abs(resized["framePx"][3] - rect[3]) >= 9,
                   "The vertical grip did not produce an independent native size change")
-        if scene == "manual-frame-narrow":
+        if narrow:
             w.require(resized["framePx"][0] == rect[0] and resized["framePx"][2] == rect[2],
                       "The narrow vertical-edge gesture changed horizontal geometry")
+            if scene == "manual-edge-narrow":
+                rect = resized["framePx"]
+                work = resized["workPx"]
+                w.require(rect[2] == work[2] and work[:2] == [24, 24], "Expected a work-limited native width")
+                start = [rect[0] + round(30 * scale), rect[1] + round(22 * scale)]
+                expected = [rect[0] + 72, rect[1], *rect[2:]]
+                return self._gesture(scene + "-title", resized, start, [72, 0], expected,
+                                     title_move=True, settle_at_edge=True)
             return resized
         w.require(abs(resized["framePx"][2] - rect[2]) >= 9,
                   "The corner grip did not produce an independent native width change")

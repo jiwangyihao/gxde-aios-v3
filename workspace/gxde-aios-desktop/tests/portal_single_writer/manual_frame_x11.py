@@ -18,7 +18,8 @@ from portal_popup_x11 import PORTAL, WindowAccessibility, same_caption
 from portal_single_writer import desktop as w, remove_ack_x11 as ack
 from portal_single_writer.manual_frame_input import FrameInput
 
-SCENES = ('manual-frame-roomy', 'manual-frame-narrow')
+EDGE_SCENES = ('manual-edge-roomy', 'manual-edge-narrow')
+SCENES = ('manual-frame-roomy', 'manual-frame-narrow', *EDGE_SCENES)
 INFO, EDITOR, HIDE = '查看文件信息', '本地处理结果', '隐藏传送门'
 PASTE, CLOSE = '粘贴原始图片、文件或文本', '关闭'
 FOCUSED = 1 << 12
@@ -256,6 +257,9 @@ class Journey:
         require(initial['snapshot']['revision'] == 0 and initial['snapshot']['items'] == [],
                 'The manual-frame scene did not start with a private empty service')
         self.report['nativeHints'] = self.commands.text('xprop', '-id', self.xid, 'WM_NORMAL_HINTS', '_NET_FRAME_EXTENTS')
+        if os.environ['W7_PORTAL_SCENE'] in EDGE_SCENES:
+            expected = [24, 24, screen[0] - 36, screen[1] - 36]
+            require(self.input.work_area() == expected, 'The WM did not apply the private reserved margins')
         self.capture('opening', target=self.find(HIDE))
 
     def stage(self):
@@ -415,9 +419,25 @@ class Journey:
             self.result(route + '-keyboard-reopen')
             self.dismiss(second, route + '-dismiss-' + second.lower())
 
+    def edge_controls(self, tag):
+        row = '选择 ' + self.original.name
+        for name in (row, '固定传送门面板'):
+            node = self.reveal(name) if name == row else self.find(name)
+            initial = bool(node.states & _CHECKED)
+            for expected in (not initial, initial):
+                target = self.find(name)
+                self.visible(target, body=name == row)
+                self.input.click(target, self.window())
+                self.wait('physical toggle ' + name, lambda: bool(self.find(name).states & _CHECKED) == expected)
+        self.capture(tag, target=self.find(HIDE))
+        self.audit(tag)
+
     def hide(self):
         self.phase('physical-frame-edges')
-        self.input.exercise_edges(os.environ['W7_PORTAL_SCENE'])
+        scene = os.environ['W7_PORTAL_SCENE']
+        settled = self.input.exercise_edges(scene)['framePx']
+        if scene in EDGE_SCENES:
+            self.edge_controls('settled-controls')
         self.capture('after-frame-edges', target=self.find(HIDE))
         self.audit('after-frame-edges')
         for gesture in ('pointer', 'keyboard'):
@@ -444,6 +464,10 @@ class Journey:
                 self.find(HIDE)
                 self.capture('reactivated', target=self.find(HIDE))
                 self.audit('reactivated')
+                if scene in EDGE_SCENES:
+                    self.wait('restored settled frame', lambda: self.input.frame() == settled, 5)
+                    self.edge_controls('reopened-controls')
+                    return
 
     def failure_evidence(self):
         captures = []
@@ -483,7 +507,8 @@ def main():
         (w.OUTPUT / 'snapshots').mkdir(mode=0o700)
         journey.launch()
         journey.stage()
-        journey.actions()
+        if report['scene'] not in EDGE_SCENES:
+            journey.actions()
         journey.hide()
         report.update(status='passed', phase='complete')
     except Exception as error:

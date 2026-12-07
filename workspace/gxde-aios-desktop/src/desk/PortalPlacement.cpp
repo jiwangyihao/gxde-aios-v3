@@ -209,6 +209,11 @@ void PortalPlacement::fit(bool fromCurrentOrigin)
                           std::clamp(origin.y(), space.y(), space.y() + std::max(0, space.height() - size.height())));
         move = position != here;
     }
+    requestGeometry(position, size, move);
+}
+
+void PortalPlacement::requestGeometry(const QPoint &position, const QSize &size, bool move)
+{
     if (!move && size == m_window->size()) return;
     m_requestedPosition = move;
     m_requested = QRect(position, size);
@@ -241,10 +246,31 @@ void PortalPlacement::remember(bool closing)
     const auto work = manualWorkArea(*m_screen);
     const auto space = work.marginsRemoved(m_window->frameMargins());
     const auto size = m_window->size();
-    if (space.isEmpty() || size.isEmpty() || size.width() > space.width() || size.height() > space.height()) return;
+    if (space.isEmpty() || size.isEmpty()) return;
     if (positionSupported()) {
-        if (!work.contains(m_window->frameGeometry())) return;
-        m_offset = m_window->frameGeometry().topLeft() - work.topLeft();
+        const auto frame = m_window->frameGeometry();
+        if (!work.contains(frame)) {
+            if (closing) return;
+            // Only an axis limited by the work area has no room for a deliberate offset.
+            // Native title moves may put even that axis outside the WM's usable rectangle.
+            const auto here = m_window->geometry();
+            auto target = here;
+            if (m_normalMinimumSize.width() >= space.width()) {
+                target.moveLeft(space.left());
+                target.setWidth(space.width());
+            }
+            if (m_normalMinimumSize.height() >= space.height()) {
+                target.moveTop(space.top());
+                target.setHeight(space.height());
+            }
+            if (target == here) return;
+            if (QGuiApplication::mouseButtons() != Qt::NoButton)
+                m_settle.start(250); // Do not fight an active native move or resize.
+            else
+                requestGeometry(target.topLeft(), target.size(), target.topLeft() != here.topLeft());
+            return;
+        }
+        m_offset = frame.topLeft() - work.topLeft();
         m_hasOffset = true;
         const QVariantMap saved{{"screen", screenIdentity(*m_screen)}, {"offset", m_offset}};
         QSettings settings;
@@ -257,6 +283,7 @@ void PortalPlacement::remember(bool closing)
             settings.sync();
         }
     }
+    if (size.width() > space.width() || size.height() > space.height()) return;
     // Remember the frame offset above, but do not save content growth (including a
     // work-area-limited viewport) as an explicit manual size or freeze later reflow.
     if (m_contentFitSize == size) return;
