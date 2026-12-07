@@ -10,7 +10,18 @@ Item {
     required property var host
     implicitWidth: 560
     implicitHeight: contents.implicitHeight
-    readonly property var packs: [{id: "", name: qsTr("不使用形象包")}].concat(host.mascotPacks)
+    readonly property var packs: {
+        const off = qsTr("不使用形象包")
+        const catalog = host.mascotPacks
+        const counts = new Map([[off, 1]])
+        for (const pack of catalog) counts.set(pack.name, (counts.get(pack.name) || 0) + 1)
+        const rows = [{id: "", label: off, qualified: false}]
+        for (const pack of catalog) {
+            const qualified = counts.get(pack.name) > 1
+            rows.push({id: pack.id, label: qualified ? pack.name + " · " + pack.id : pack.name, qualified})
+        }
+        return rows
+    }
 
     component SettingsSwitch: GX.Switch {
         id: control
@@ -114,20 +125,30 @@ Item {
         LiveComboBox {
             id: packChoice
             Layout.fillWidth: true
+            Layout.minimumWidth: 0
             sourceModel: root.packs
             owner: root.host
             identityRoles: ["id"]
+            displayRoles: ["label", "qualified"]
             selection: ({id: root.host.selectedMascot})
-            displayText: currentIndex >= 0 ? model[currentIndex].name : root.host.selectedMascot
-            textRole: "name"
+            readonly property bool qualified: currentIndex >= 0 && model[currentIndex]?.qualified === true
+            displayText: currentIndex >= 0 ? currentText : root.host.selectedMascot
+            textRole: "label"
             valueRole: "id"
-            contentItem: GX.Label { text: packChoice.displayText; color: packChoice.labelColor; textFormat: Text.PlainText; elide: Text.ElideRight; verticalAlignment: Text.AlignVCenter }
+            contentItem: GX.Label {
+                text: packChoice.displayText
+                color: packChoice.labelColor
+                textFormat: Text.PlainText
+                wrapMode: packChoice.qualified ? Text.Wrap : Text.NoWrap
+                elide: packChoice.qualified ? Text.ElideNone : Text.ElideRight
+                verticalAlignment: Text.AlignVCenter
+            }
             delegate: GX.ItemDelegate {
                 id: packOption
                 required property var modelData
                 required property int index
                 width: packChoice.width
-                text: modelData.name
+                text: modelData.label
                 enabled: packChoice.enabled
                 onPressed: packChoice.beginChoice(index)
                 Accessible.name: packOption.text
@@ -138,7 +159,7 @@ Item {
                 contentItem: GX.Label { text: packOption.text; color: packOption.selected ? GX.GxdePalette.highlightedText : GX.GxdePalette.text; textFormat: Text.PlainText; wrapMode: Text.Wrap }
             }
             onChosen: row => { root.host.selectMascot(row.id); if (row.id === "") root.host.mascotEnabled = false }
-            Accessible.name: qsTr("当前形象包")
+            Accessible.name: qsTr("当前形象包") + (qualified ? " · " + displayText : "")
         }
         GX.Label { Layout.fillWidth: true; text: root.host.mascotCredit; textFormat: Text.PlainText; wrapMode: Text.Wrap; visible: text.length > 0 }
         GX.Button {
