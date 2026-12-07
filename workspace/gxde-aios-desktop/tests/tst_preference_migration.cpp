@@ -124,6 +124,20 @@ private slots:
         QTRY_VERIFY(apply->isEnabled());
         QTest::keyClick(dialog, Qt::Key_Tab);
         QTRY_VERIFY(todo->hasActiveFocus() && fullyVisible(todo));
+
+        // A workarea change reflows the preview without another focus event.
+        const QRect area(30, 40, 360, 460);
+        QVERIFY(dialog->setProperty("availableArea", area));
+        QTRY_VERIFY(area.contains(dialog->geometry()));
+        QTRY_VERIFY(todo->hasActiveFocus() && fullyVisible(todo));
+        const auto footerFits = [&] {
+            const QRectF client(QPointF(), dialog->size());
+            const auto cancelBounds = close->mapRectToScene(close->boundingRect());
+            const auto applyBounds = apply->mapRectToScene(apply->boundingRect());
+            return client.contains(cancelBounds) && client.contains(applyBounds)
+                   && !cancelBounds.intersects(applyBounds);
+        };
+        QTRY_VERIFY(footerFits());
         QTest::keyClick(dialog, Qt::Key_Tab);
         QTRY_VERIFY(close->hasActiveFocus());
         QTest::keyClick(dialog, Qt::Key_Tab);
