@@ -19,7 +19,7 @@ MAXIMIZED = ('_NET_WM_STATE_MAXIMIZED_HORZ', '_NET_WM_STATE_MAXIMIZED_VERT')
 
 
 class Foreground:
-    def __init__(self, host, children, stack, report):
+    def __init__(self, host, children, stack, report, *, entry='--chat'):
         self.host, self.report = host, report
         self.x = Native(w.PROFILE)
         stack.callback(self.x.close)
@@ -27,7 +27,7 @@ class Foreground:
         stack.callback(self.access.close)
         self.app = Path(os.environ['W3_APP'])
         self.env = dict(os.environ, LANG='zh_CN.UTF-8', LC_ALL='zh_CN.UTF-8', LANGUAGE='zh_CN')
-        self.qt = children.start([self.app, '--chat'], env=dict(self.env, GXDE_DSH_LAUNCH_URL=host.launch_url))
+        self.qt = children.start([self.app, entry], env=dict(self.env, GXDE_DSH_LAUNCH_URL=host.launch_url))
         peer = Path(os.environ['W3_CLIPBOARD'])
         self.actors = {}
         for name in ('A', 'B'):
@@ -108,12 +108,15 @@ class Foreground:
             self.click(PORTAL, PIN)
         self.wait('panel pin state', lambda: bool(self.control(PORTAL, PIN).states & _CHECKED) == pinned)
         if add:
-            self.click(PORTAL, '添加文本')
-            self.control(PORTAL, '待暂存文本')
-            _run('xdotool', 'type', '--clearmodifiers', NOTE)
-            self.wait('typed into genuine Portal editor', lambda: self.control(PORTAL, '待暂存文本').text == NOTE)
-            self.click(PORTAL, '保存')
-            self.control(PORTAL, '选择 ' + NOTE)
+            self.stage_note()
+
+    def stage_note(self):
+        self.click(PORTAL, '添加文本')
+        self.control(PORTAL, '待暂存文本')
+        _run('xdotool', 'type', '--clearmodifiers', NOTE)
+        self.wait('typed into genuine Portal editor', lambda: self.control(PORTAL, '待暂存文本').text == NOTE)
+        self.click(PORTAL, '保存')
+        self.control(PORTAL, '选择 ' + NOTE)
 
     def view(self, full, maximized, who, visible):
         active = self.x.active()
@@ -212,6 +215,11 @@ def main():
         (cfg / 'rc.xml').write_text('<openbox_config xmlns="http://openbox.org/3.4/rc"><keyboard>'
             '<keybind key="A-F10"><action name="ToggleMaximize"/></keybind>'
             '<keybind key="A-F11"><action name="ToggleFullscreen"/></keybind></keyboard></openbox_config>')
+        manual_intent = os.environ.get('W7_PORTAL_SCENE') == 'manual-intent'
+        if manual_intent:
+            prefs = cfg.parent / 'GXDE'
+            prefs.mkdir(mode=0o700, exist_ok=True)
+            (prefs / 'gxde-aios-desktop.conf').write_text('[panel]\nhideOnFullscreen=true\n')
         (w.OUTPUT / 'snapshots').mkdir(mode=0o700)
         with ExitStack() as stack:
             boot_display(stack, w.PROFILE / 'x11', isolated_socket_dir=True)
@@ -221,16 +229,21 @@ def main():
             stack.callback(children.cleanup)
             host = w.Host(children, 'present', 1)
             stack.callback(host.close)
-            ui = Foreground(host, children, stack, report)
-            ui.policy(False)
-            ui.scenario('disabled', False, False, False)
-            ui.forward('--portal', PORTAL)
-            ui.click(PORTAL, '隐藏传送门')
-            ui.wait('panel dismissed before opening settings', lambda: not ui.window(PORTAL))
-            ui.policy(True)
-            ui.scenario('empty', True, False, False)
-            ui.scenario('pinned', True, True, False)
-            ui.scenario('staged', True, False, True)
+            if manual_intent:
+                from fullscreen_manual_intent import exercise
+                ui = Foreground(host, children, stack, report, entry='--daemon')
+                exercise(ui, children)
+            else:
+                ui = Foreground(host, children, stack, report)
+                ui.policy(False)
+                ui.scenario('disabled', False, False, False)
+                ui.forward('--portal', PORTAL)
+                ui.click(PORTAL, '隐藏传送门')
+                ui.wait('panel dismissed before opening settings', lambda: not ui.window(PORTAL))
+                ui.policy(True)
+                ui.scenario('empty', True, False, False)
+                ui.scenario('pinned', True, True, False)
+                ui.scenario('staged', True, False, True)
         require(not any(c['forcedKill'] for c in report['children']), 'Fixture cleanup required a forced kill')
         report['status'] = 'passed'
     except Exception as error:

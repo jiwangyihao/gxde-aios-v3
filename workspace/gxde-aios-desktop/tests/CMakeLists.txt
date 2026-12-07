@@ -279,6 +279,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             --app $<TARGET_FILE:gxde-aios-desktop> --source $<TARGET_FILE:portal_drag_source>
             --runtime "${GXDE_DSH_RUNTIME_DIR}" --artifacts "${fullscreen_artifacts}")
         set_tests_properties(portal_fullscreen_foreground_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 105)
+        add_test(NAME portal_fullscreen_manual_intent_x11 COMMAND bash
+            "${CMAKE_CURRENT_SOURCE_DIR}/portal_single_writer/run-isolated.sh" --fullscreen --scene manual-intent
+            --app "${CMAKE_INSTALL_FULL_BINDIR}/gxde-aios-desktop" --source $<TARGET_FILE:portal_drag_source>
+            --runtime "${GXDE_DSH_RUNTIME_DIR}" --artifacts "${fullscreen_artifacts}")
+        set_tests_properties(portal_fullscreen_manual_intent_x11 PROPERTIES LABELS "integration;private-x11;installation" TIMEOUT 110)
         set(audio_artifacts "${CMAKE_BINARY_DIR}/artifacts/portal-audio-details")
         file(MAKE_DIRECTORY "${audio_artifacts}")
         add_test(NAME portal_audio_details_x11 COMMAND bash

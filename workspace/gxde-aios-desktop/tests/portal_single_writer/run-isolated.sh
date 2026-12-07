@@ -93,7 +93,7 @@ if [[ ${1:-} == --inside ]]; then
     exec dbus-run-session -- timeout --signal=TERM --kill-after=8s 240s /usr/bin/python3 -B "$here/desktop.py"
 fi
 usage() {
-    printf 'Usage: bash %s --app APP --source HELPER --runtime RUNTIME --artifacts DIR [--plugins-source ROOT] [--gxtk7-prefix SDK] [--copy-feedback [--scene reset|reconcile|all] [--locale zh_CN|en_US|en_GB] | --dialog-focus [--scene close|wm-close|all] | --staging-row roomy|narrow | --manual-frame roomy|narrow | --manual-edge roomy|narrow | --row-menu keyboard|pointer | --result-surface light|dark | --global-drag | --save-ack [--scene text|result followed by -normal|-local|-refused|-lost] [--locale zh_CN|en_US|en_GB] | --cancel-download | --confirm-keys | --remove-ack | --drag-receipt TARGET | --wayland-drop SEAT RECEIVER | --staging-order [--scene order|concurrent|all] | --draft-consumer | --fullscreen | --audio-details | --live-displays X11_PREFIX --screen-probe OBSERVER [--scene all|cold-outputs|open-item-output] | --geometry --screen-probe PROBE [--scene edge|roomy|limited|all] [--preview]]\n' "$0" >&2
+    printf 'Usage: bash %s --app APP --source HELPER --runtime RUNTIME --artifacts DIR [--plugins-source ROOT] [--gxtk7-prefix SDK] [--copy-feedback [--scene reset|reconcile|all] [--locale zh_CN|en_US|en_GB] | --dialog-focus [--scene close|wm-close|all] | --staging-row roomy|narrow | --manual-frame roomy|narrow | --manual-edge roomy|narrow | --row-menu keyboard|pointer | --result-surface light|dark | --global-drag | --save-ack [--scene text|result followed by -normal|-local|-refused|-lost] [--locale zh_CN|en_US|en_GB] | --cancel-download | --confirm-keys | --remove-ack | --drag-receipt TARGET | --wayland-drop SEAT RECEIVER | --staging-order [--scene order|concurrent|all] | --draft-consumer | --fullscreen [--scene manual-intent] | --audio-details | --live-displays X11_PREFIX --screen-probe OBSERVER [--scene all|cold-outputs|open-item-output] | --geometry --screen-probe PROBE [--scene edge|roomy|limited|all] [--preview]]\n' "$0" >&2
     printf 'Geometry requires M9_LANE, M9_TEST_HOME under its profile, and artifacts under its evidence directory. No build or dependency download is performed.\n' >&2
     exit 2
 }
@@ -193,7 +193,7 @@ elif [[ -n $display_prefix ]]; then
         *) usage ;;
     esac
 else
-    [[ -z $probe && ( $scene == all || $save_ack == 1 || $copy_feedback == 1 || $staging_order == 1 || $dialog_focus == 1 ) && $preview == 0 ]] || usage
+    [[ -z $probe && ( $scene == all || ( $fullscreen == 1 && $scene == manual-intent ) || $save_ack == 1 || $copy_feedback == 1 || $staging_order == 1 || $dialog_focus == 1 ) && $preview == 0 ]] || usage
     if [[ $draft_consumer == 1 ]]; then
         scenes=(draft-consumer)
         prefix=portal-draft-consumer
@@ -234,6 +234,12 @@ else
     elif [[ $fullscreen == 1 ]]; then
         extra=(--cap-drop ALL --setenv W5_FULLSCREEN 1)
         prefix=portal-fullscreen
+        if [[ $scene == manual-intent ]]; then
+            install_root=$(dirname "$(dirname "$app")")
+            [[ -d $install_root/share && $app == "$install_root/bin/"* ]] || usage
+            extra+=(--ro-bind "$install_root" /mnt/installation --setenv W3_APP "/mnt/installation/bin/$(basename "$app")")
+            scenes=(manual-intent); prefix=portal-fullscreen-manual-intent
+        fi
     elif [[ $audio == 1 ]]; then
         extra=(--cap-drop ALL)
         scenes=(audio-details)
