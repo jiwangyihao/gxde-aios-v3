@@ -126,6 +126,9 @@ private:
     QJsonObject followAddress() const;
     void reconcileChildren();
     void stopChildren();
+    void queueChildFollow(ChatSession *child, bool priority = false);
+    void scheduleChildFollows();
+    void pumpChildFollows(bool rotate = false);
     void publishChildTurns();
     ChatMessageModel &turnMessages(int turn);
     void resync(const QString &reason);
@@ -174,6 +177,10 @@ private:
     // Passive direct-child observers never join the selectable session inventory.
     ChatSession *m_observedParent = nullptr;
     QMap<QString, ChatSession *> m_children;
+    static constexpr int MaxChildFollows = 4;
+    QList<ChatSession *> m_childFollowing, m_childFollowQueue;
+    QTimer m_childFollowTimer;
+    bool m_childPumpPending = false, m_childQueued = false, m_childNeedsRefresh = true;
     QString m_childMode, m_childLabel, m_childPreset;
     int m_childDescriptorSeq = -1;
     struct ChildTurn {

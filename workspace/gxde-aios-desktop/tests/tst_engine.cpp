@@ -141,6 +141,8 @@ public:
     QList<Open> opens;
     QList<QJsonObject> calls;
     QStringList cancelledStreams;
+    QSet<QString> activeChildStreams;
+    int peakChildStreams = 0;
     QList<QByteArray> uploads;
     QStringList uploadSessions;
     struct Upload { QPointer<QTcpSocket> socket; QJsonObject receipt; };
@@ -186,6 +188,7 @@ public:
                 const auto frame = QJsonDocument::fromJson(text.toUtf8()).object();
                 if (frame.value("type") == QStringLiteral("cancel")) {
                     cancelledStreams.append(frame.value("streamId").toString());
+                    activeChildStreams.remove(frame.value("streamId").toString());
                     return;
                 }
                 if (frame.value("type") != QStringLiteral("open")) return;
@@ -201,6 +204,10 @@ public:
                     const auto request = args.value("request").toObject();
                     const auto address = request.value("address").toObject();
                     const bool child = address.value("kind") == QStringLiteral("subagent");
+                    if (child) {
+                        activeChildStreams.insert(id);
+                        peakChildStreams = qMax(peakChildStreams, int(activeChildStreams.size()));
+                    }
                     if ((!child && address.value("kind") != QStringLiteral("session")) || !request.value("assistantStream").toBool()) protocolFailure = QStringLiteral("bad follow address");
                     item(id, snapshots.value(address.value(child ? "childSessionId" : "sessionId").toString()), socket);
                 } else if (endpoint == "workspace/follow" && autoWorkspace) {
@@ -234,7 +241,11 @@ public:
             {"type", "item"}, {"streamId", id}, {"value", value}}).toJson(QJsonDocument::Compact)));
     }
     void event(const QJsonObject &value) { item(stream(QStringLiteral("$events")), value); }
-    void follow(const QString &id, const QJsonObject &value) { item(stream(QStringLiteral("session/follow"), id), value); }
+    void follow(const QString &id, const QJsonObject &value)
+    {
+        const auto target = stream(QStringLiteral("session/follow"), id);
+        if (!target.isEmpty() && !cancelledStreams.contains(target)) item(target, value);
+    }
     void durable(const QString &id, const QJsonObject &event)
     {
         auto current = snapshots.value(id);
@@ -384,9 +395,13 @@ private:
     {
         if (endpoint == "session/list") {
             QJsonArray items;
-            for (auto it = snapshots.cbegin(); it != snapshots.cend(); ++it)
-                items.append(QJsonObject{{"sessionId", it.key()}, {"agentAvailable", true}, {"running", false},
-                                        {"cwd", "/host/work"}, {"projections", it.value().value("projections")}});
+            for (auto it = snapshots.cbegin(); it != snapshots.cend(); ++it) {
+                QJsonObject summary{{"sessionId", it.key()}, {"agentAvailable", true}, {"running", false},
+                                    {"cwd", "/host/work"}, {"projections", it.value().value("projections")}};
+                const auto origin = it.value().value("header").toObject().value("origin");
+                if (!origin.isUndefined()) summary.insert("origin", origin);
+                items.append(summary);
+            }
             return QJsonObject{{"items", items}};
         }
         if (endpoint == "session/modelCatalog") return QJsonObject{{"groups", QJsonArray{QJsonObject{
@@ -415,6 +430,7 @@ class EngineTest final : public QObject
 private slots:
     void interleavedSessionsAndDurableReplacement();
     void publicSubagentTurnsStayParentScoped();
+    void childFollowAdmissionStaysBounded();
     void handshakeAndStreamErrors();
     void reconnectDoesNotReplayAndRetiresReplies();
     void approvalReplaySettlesFromAudit_data();
@@ -604,6 +620,9 @@ void EngineTest::publicSubagentTurnsStayParentScoped()
     QVERIFY(!a1->get(1).value("canRetry").toBool());
     host.durable("child-a1", logEvent(6, "turn/start", {{"turn", 2}}));
     host.durable("child-a1", logEvent(7, "tool/call", {{"turn", 2}, {"callId", "shared-call"}, {"name", "read_second"}, {"arguments", "{}"}}));
+    const QJsonObject resumedTiming{{"settledMs", 1}, {"active", QJsonObject{{"since", 1792696279889.0}, {"through", 1792696279889.0}}}};
+    host.item(host.stream("session/control"), {{"type", "projection"}, {"sessionId", "child-a1"}, {"seq", 6},
+        {"changes", QJsonArray{QJsonObject{{"key", "subagentTiming"}, {"val", resumedTiming}}}}});
     QTRY_VERIFY_WITH_TIMEOUT(nested(a, "child-a1", "2"), 1000);
     auto *second = nested(a, "child-a1", "2");
     QVERIFY(second != a1);
@@ -639,6 +658,95 @@ void EngineTest::publicSubagentTurnsStayParentScoped()
     QTRY_VERIFY_WITH_TIMEOUT(host.stream("session/follow", "child-a1") != gapStream, 1000);
     QTRY_COMPARE_WITH_TIMEOUT(run(a, "child-a1", "2").value("status").toString(), QStringLiteral("running"), 1000);
     QCOMPARE(nested(a, "child-a1", "2")->get(0).value("text").toString(), QString());
+    QVERIFY(host.protocolFailure.isEmpty());
+}
+
+void EngineTest::childFollowAdmissionStaysBounded()
+{
+    HostPeer host;
+    QJsonArray catalog;
+    const auto addChild = [&](const QString &id) {
+        catalog.append(QJsonObject{{"id", id}, {"mode", "continuable"}, {"label", "Owned child"}, {"createdAt", 1}});
+        auto child = snapshot(id, {logEvent(0, "subagent/descriptor", {{"version", 0}, {"mode", "continuable"},
+            {"provider", "spawn"}, {"label", "Owned child"}}), logEvent(1, "turn/start", {{"turn", 1}})});
+        auto header = child.value("header").toObject();
+        header.insert("origin", "subagent");
+        header.insert("parentSession", "a");
+        child.insert("header", header);
+        auto projections = child.value("projections").toObject();
+        auto values = projections.value("values").toObject();
+        values.insert("subagent", QJsonObject{{"mode", "continuable"}, {"label", "Owned child"}, {"seq", 0}});
+        projections.insert("values", values);
+        child.insert("projections", projections);
+        host.snapshots[id] = child;
+    };
+    for (int i = 0; i < ChatSession::MaxChildFollows * 2 + 1; ++i) addChild(QStringLiteral("child-%1").arg(i));
+    auto opening = host.snapshots.value("a");
+    auto projections = opening.value("projections").toObject();
+    auto values = projections.value("values").toObject();
+    values.insert("subagentCatalog", catalog);
+    projections.insert("values", values);
+    opening.insert("projections", projections);
+    host.snapshots["a"] = opening;
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_COMPARE_WITH_TIMEOUT(host.activeChildStreams.size(), ChatSession::MaxChildFollows, 1500);
+    QCOMPARE(host.peakChildStreams, ChatSession::MaxChildFollows);
+    auto *parent = engine.selectedSession();
+    const auto rowFor = [parent](const QString &child, const QString &turn) {
+        for (int i = 0; i < parent->messages()->count(); ++i) {
+            const auto row = parent->messages()->get(i);
+            if (row.value("childSessionId") == child && row.value("turnId") == turn) return row;
+        }
+        return QVariantMap{};
+    };
+    QString slowChild, slowStream;
+    for (const auto &open : std::as_const(host.opens)) {
+        const auto address = open.args.value("request").toObject().value("address").toObject();
+        if (address.value("kind") != "subagent" || !host.activeChildStreams.contains(open.id)) continue;
+        slowChild = address.value("childSessionId").toString();
+        slowStream = open.id;
+        break;
+    }
+    QVERIFY(!slowChild.isEmpty());
+    QTRY_COMPARE_WITH_TIMEOUT(rowFor(slowChild, "1").value("status").toString(), QStringLiteral("running"), 1000);
+    addChild(QStringLiteral("new-child"));
+    host.item(host.stream("session/control"), {{"type", "projection"}, {"sessionId", "a"}, {"seq", 0},
+        {"changes", QJsonArray{QJsonObject{{"key", "subagentCatalog"}, {"val", catalog}}}}});
+    QTRY_COMPARE_WITH_TIMEOUT(rowFor("new-child", "1").value("status").toString(), QStringLiteral("running"), 1800);
+    QVERIFY(host.peakChildStreams <= ChatSession::MaxChildFollows);
+    QTRY_VERIFY_WITH_TIMEOUT(host.cancelledStreams.contains(slowStream), 1000);
+    // No terminal event was delivered for this slow child. Expiring its follow
+    // time slice means unknown, never successful completion or cancellation.
+    QCOMPARE(rowFor(slowChild, "1").value("status").toString(), QStringLiteral("unknown"));
+    // Complete every catalog child, including paused and not-yet-observed ones.
+    // The queue must drain their truthful terminal snapshots without retaining watches.
+    for (const auto &value : catalog) {
+        const auto id = value.toObject().value("id").toString();
+        host.durable(id, logEvent(2, "turn/end", {{"turn", 1}, {"reason", QJsonObject{{"kind", "completed"}}}}));
+    }
+    const auto allComplete = [&] {
+        for (const auto &value : catalog)
+            if (rowFor(value.toObject().value("id").toString(), "1").value("status") != "complete") return false;
+        return true;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(allComplete(), 1800);
+    QTRY_VERIFY_WITH_TIMEOUT(host.activeChildStreams.isEmpty(), 1000);
+    QVERIFY(host.peakChildStreams <= ChatSession::MaxChildFollows);
+    // A real timing projection wakes a settled child on its next turn. No catalog
+    // growth, broad observation, model request or permanent idle follow is needed.
+    const auto retired = host.stream("session/follow", "new-child");
+    host.durable("new-child", logEvent(3, "turn/start", {{"turn", 2}}));
+    const QJsonObject timing{{"settledMs", 1}, {"active", QJsonObject{{"since", 1792696279889.0}, {"through", 1792696279889.0}}}};
+    host.item(host.stream("session/control"), {{"type", "projection"}, {"sessionId", "new-child"}, {"seq", 3},
+        {"changes", QJsonArray{QJsonObject{{"key", "subagentTiming"}, {"val", timing}}}}});
+    QTRY_COMPARE_WITH_TIMEOUT(rowFor("new-child", "2").value("status").toString(), QStringLiteral("running"), 1000);
+    QVERIFY(host.stream("session/follow", "new-child") != retired);
+    QVERIFY(host.peakChildStreams <= ChatSession::MaxChildFollows);
+    engine.selectSession("b");
+    QTRY_VERIFY_WITH_TIMEOUT(host.activeChildStreams.isEmpty(), 1000);
     QVERIFY(host.protocolFailure.isEmpty());
 }
 

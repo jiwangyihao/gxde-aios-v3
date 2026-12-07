@@ -1151,13 +1151,18 @@ void ChatEngine::reconcileWorkspaces()
 
 void ChatEngine::controlFrame(const QJsonObject &frame)
 {
+    const auto observer = [this](const QString &id) {
+        if (auto *parent = selectedSession())
+            if (auto *child = parent->m_children.value(id)) return child;
+        return m_sessions.value(id);
+    };
     if (frame.value("type") == QStringLiteral("baseline")) {
         const auto projections = frame.value("value").toObject().value("projections").toObject();
         for (auto it = projections.constBegin(); it != projections.constEnd(); ++it)
-            if (auto *session = m_sessions.value(it.key())) session->applyProjections(it.value().toObject(), true);
+            if (auto *session = observer(it.key())) session->applyProjections(it.value().toObject(), true);
         return;
     }
-    auto *session = m_sessions.value(frame.value("sessionId").toString());
+    auto *session = observer(frame.value("sessionId").toString());
     if (!session) return;
     const int seq = frame.value("seq").toInt(-1);
     if (frame.value("changes").isArray()) {

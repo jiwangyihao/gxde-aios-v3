@@ -165,6 +165,9 @@ ChatSession::ChatSession(QString id, ChatEngine *engine)
     m_waitTimer.setInterval(250);
     connect(&m_waitTimer, &QTimer::timeout, this, &ChatSession::tickWaits);
     connect(this, &ChatSession::changed, this, &ChatSession::publishChildTurns);
+    m_childFollowTimer.setSingleShot(true);
+    m_childFollowTimer.setInterval(1000);
+    connect(&m_childFollowTimer, &QTimer::timeout, this, [this] { pumpChildFollows(true); });
 }
 
 QString ChatSession::title() const
@@ -359,6 +362,8 @@ void ChatSession::applyProjections(const QJsonObject &projections, bool force)
     }
     if (!m_observedParent) reconcileQuestions();
     reconcileChildren();
+    if (m_observedParent && seq > m_cursor && values.contains("subagentTiming"))
+        m_observedParent->queueChildFollow(this, true);
     if (!m_sendId.isEmpty() && !m_sendSubmitted) checkSendTarget(m_sendId);
     emit changed();
 }
@@ -370,6 +375,8 @@ void ChatSession::applyProjection(const QString &key, const QJsonValue &value, i
     m_projectionSeq.insert(key, seq);
     if (!m_observedParent && key == "userQuestions") reconcileQuestions();
     if (key == "subagentCatalog") reconcileChildren();
+    if (m_observedParent && key == "subagentTiming" && seq > m_cursor)
+        m_observedParent->queueChildFollow(this, true);
     if (key == "modelSelection" && !m_sendId.isEmpty() && !m_sendSubmitted) checkSendTarget(m_sendId);
     emit changed();
 }
@@ -380,6 +387,7 @@ void ChatSession::beginFollow()
     ++m_followEpoch;
     m_followId.clear();
     m_ready = false;
+    if (m_observedParent) m_childNeedsRefresh = true;
     stopChildren();
     m_snapshotLoading = false;
     m_loadingHistory = false;
@@ -417,6 +425,7 @@ void ChatSession::fail(const QString &reason)
     if (!m_observedParent) { m_engine->fail(m_id, reason); return; }
     m_error = reason;
     m_ready = false;
+    m_childNeedsRefresh = false;
     emit changed();
 }
 
@@ -424,6 +433,7 @@ void ChatSession::resync(const QString &reason)
 {
     m_engine->cancelStream(m_followId);
     beginFollow();
+    if (m_observedParent) m_childNeedsRefresh = false; // Admission waits for the scoped retry below.
     m_error = reason;
     emit changed();
     if (++m_followFailures >= 6) {
@@ -432,7 +442,9 @@ void ChatSession::resync(const QString &reason)
     }
     const auto epoch = m_followEpoch;
     QTimer::singleShot(m_followFailures == 1 ? 0 : std::min(4000, 200 * (1 << m_followFailures)), this, [this, epoch] {
-        if (epoch == m_followEpoch && m_engine->connected()) m_engine->reopen(this);
+        if (epoch != m_followEpoch || !m_engine->connected()) return;
+        if (m_observedParent) m_observedParent->queueChildFollow(this);
+        else m_engine->reopen(this);
     });
 }
 
@@ -571,6 +583,7 @@ void ChatSession::finishSnapshot(const QJsonObject &snapshot, const QMap<int, QJ
     }
     m_snapshotLoading = false;
     m_ready = true;
+    m_childNeedsRefresh = false;
     m_messages.setActions(!m_observedParent);
     reconcileChildren();
     if (!m_observedParent) reconcileQuestions();
@@ -617,10 +630,73 @@ QJsonObject ChatSession::followAddress() const
 
 void ChatSession::stopChildren()
 {
+    m_childFollowTimer.stop();
+    m_childFollowQueue.clear();
+    m_childFollowing.clear();
     for (auto *child : std::as_const(m_children)) {
+        child->m_childQueued = false;
         m_engine->cancelStream(child->m_followId);
         child->beginFollow();
     }
+}
+
+void ChatSession::queueChildFollow(ChatSession *child, bool priority)
+{
+    if (!child->m_followId.isEmpty()) return;
+    child->m_childNeedsRefresh = true;
+    if (child->m_childQueued || !m_ready || !m_engine->connected()
+        || !m_engine->m_chatViewActive || m_engine->selectedSession() != this) return;
+    child->m_childQueued = true;
+    if (priority) m_childFollowQueue.prepend(child);
+    else m_childFollowQueue.append(child);
+    scheduleChildFollows();
+}
+
+void ChatSession::scheduleChildFollows()
+{
+    if (m_childPumpPending) return;
+    m_childPumpPending = true;
+    QTimer::singleShot(0, this, [this] {
+        m_childPumpPending = false;
+        pumpChildFollows();
+    });
+}
+
+void ChatSession::pumpChildFollows(bool rotate)
+{
+    if (m_observedParent || !m_ready || !m_engine->connected()
+        || !m_engine->m_chatViewActive || m_engine->selectedSession() != this) return;
+    for (auto it = m_childFollowing.begin(); it != m_childFollowing.end();) {
+        auto *child = *it;
+        if (!child->m_followId.isEmpty() && child->m_ready && !child->m_running && child->m_attemptId.isEmpty()
+            && child->m_projectionSeq.value(QStringLiteral("subagentTiming"), -1) <= child->m_cursor
+            && !child->m_projections.value("subagentTiming").toObject().value("active").isObject()) {
+            // Catalog entries are durable; a closed child must not retain a
+            // permanent follow. Existing control projections wake it on new work.
+            m_engine->cancelStream(child->m_followId);
+            child->m_followId.clear();
+            ++child->m_followEpoch;
+        }
+        if (child->m_followId.isEmpty()) it = m_childFollowing.erase(it);
+        else ++it;
+    }
+    if (rotate && !m_childFollowQueue.isEmpty() && m_childFollowing.size() >= MaxChildFollows) {
+        auto *child = m_childFollowing.takeFirst();
+        m_engine->cancelStream(child->m_followId);
+        child->beginFollow();
+        queueChildFollow(child);
+    }
+    while (m_childFollowing.size() < MaxChildFollows && !m_childFollowQueue.isEmpty()) {
+        auto *child = m_childFollowQueue.takeFirst();
+        child->m_childQueued = false;
+        m_engine->reopen(child);
+        m_childFollowing.append(child);
+    }
+    // Time-slice only when the selected parent's demand exceeds the bound;
+    // paused children remain unknown until a fresh, verified snapshot arrives.
+    if (!m_childFollowQueue.isEmpty() && m_childFollowing.size() >= MaxChildFollows) {
+        if (!m_childFollowTimer.isActive()) m_childFollowTimer.start();
+    } else m_childFollowTimer.stop();
 }
 
 void ChatSession::reconcileChildren()
@@ -639,23 +715,31 @@ void ChatSession::reconcileChildren()
             child = new ChatSession(id, m_engine);
             child->setParent(this);
             child->m_observedParent = this;
+            connect(child, &ChatSession::changed, this, &ChatSession::scheduleChildFollows);
             m_children.insert(id, child);
         }
         const bool modeChanged = child->m_childMode != mode;
         child->m_childMode = mode;
         child->m_childLabel = entry.value("label").toString();
         child->publishChildTurns();
-        if (modeChanged || child->m_followId.isEmpty()) m_engine->reopen(child);
+        if (modeChanged && !child->m_followId.isEmpty()) {
+            m_engine->cancelStream(child->m_followId);
+            child->beginFollow();
+        }
+        if (modeChanged || child->m_childNeedsRefresh) queueChildFollow(child, modeChanged);
     }
     for (auto it = m_children.begin(); it != m_children.end();) {
         if (present.contains(it.key())) { ++it; continue; }
         auto *child = it.value();
         m_engine->cancelStream(child->m_followId);
         child->beginFollow();
+        m_childFollowing.removeAll(child);
+        m_childFollowQueue.removeAll(child);
         for (const auto &turn : std::as_const(child->m_childTurns)) m_messages.remove(turn.messageId);
         it = m_children.erase(it);
         child->deleteLater();
     }
+    scheduleChildFollows();
 }
 
 ChatMessageModel &ChatSession::turnMessages(int turn)
