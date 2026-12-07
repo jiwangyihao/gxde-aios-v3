@@ -1,5 +1,6 @@
 // Private installed-Host witness for keyboard editing in the shipping --chat window.
-// Only setup appends messages. The driver's observation pipe cannot edit the queue.
+// Every mode accepts observe only. --dialog-focus adds passive creation/event
+// counts and one final readback at EOF, immediately before stock Host shutdown.
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -18,6 +19,7 @@ const digest = text => createHash('sha256').update(text).digest('hex');
 let host, stage = 'private-home';
 try {
   const runtime = resolve(process.argv[2]);
+  const dialogFocus = process.argv[3] === '--dialog-focus';
   const home = process.env.HOME;
   assert.equal(home, '/work/host');
   assert.deepEqual(Object.keys(networkInterfaces()), ['lo']);
@@ -46,6 +48,16 @@ try {
   const { server } = ctx.webServer;
   const writes = [];
   let prompts = 0, inference = 0, tools = 0, observing = false;
+  const native = { createdSessions: 0, inboxSplices: 0, userMessages: 0, turnStarts: 0 };
+  if (dialogFocus) {
+    ctx.on('session/created', () => { if (observing) native.createdSessions++; }, { global: true });
+    ctx.on('session/event', (_session, event) => {
+      if (!observing) return;
+      if (event.type === 'user/message') native.userMessages++;
+      if (event.type === 'turn/start') native.turnStarts++;
+      if (event.type === 'agent/inbox/spliced') native.inboxSplices++;
+    }, { global: true });
+  }
   ctx.on('llm/stream', (_request, next) => { inference++; return next(); }, { global: true });
   ctx.on('tools/execute', (_request, next) => { tools++; return next(); }, { global: true });
   // Count HTTP arrivals without consuming bodies; the native inbox event supplies
@@ -92,7 +104,8 @@ try {
     assert.deepEqual(pending['next-step'], []);
     assert.deepEqual(pending['next-turn'], agent.inbox.nextTurn);
     return { items: pending['next-turn'].map(m => ({ id: m.id, text: m.content[0].text, messageSha256: digest(JSON.stringify(m)) })),
-      writes, prompts, inference, tools };
+      writes, prompts, inference, tools,
+      ...(dialogFocus ? { native, listenerOpen: server.listening } : {}) };
   }
   const initial = await readback();
   assert.equal(initial.items.length, 2);
@@ -106,6 +119,7 @@ try {
     assert.equal(op, 'observe');
     reply(await readback());
   }
+  if (dialogFocus) reply({ finalBeforeShutdown: true, ...await readback() });
 } catch {
   reply({ ok: false, stage });
   process.exitCode = 1;
