@@ -240,7 +240,7 @@ TestCase {
                 compare(label.textFormat, Text.PlainText)
             }
         }
-        readable(text(panel, tr("断开连接不会撤销授权。要管理单个设备或撤销授权，请打开远程服务的设备管理。")))
+        readable(text(panel, tr("断开连接不会撤销设备授权。若要撤销某个设备的授权，请打开远程服务的设备管理。")))
         if (!data.snapshot.available)
             readable(text(panel, tr("上次状态：%1（已不是当前状态）").arg(data.snapshot.updatedAt)))
     }
@@ -262,7 +262,7 @@ TestCase {
     function test_pairingRequiresEightLocalDigits() {
         install(claimedProjection())
         readable(text(panel, tr("请在这台电脑上核对手机验证码，再确认配对。")))
-        readable(text(panel, tr("配对仅授权一部手机与此电脑建立连接，不是 DSH 工具操作的批准。请在手机上使用 DSH Go；切勿将二维码或八位验证码发送到聊天、日志或模型。")))
+        readable(text(panel, tr("配对仅授权一部手机连接此电脑，不会批准 DSH 工具操作。请在手机上使用 DSH Go；切勿将二维码或八位验证码发到聊天、日志或模型。")))
         const field = codeField()
         const confirm = button(panel, "确认绑定设备…")
         verify(field.enabled)
@@ -319,7 +319,7 @@ TestCase {
             mobileFingerprint: data.claimed ? "d".repeat(64) : ""
         })))
         tryCompare(confirm, "enabled", false)
-        const warning = text(dialog.contentItem, tr("远程连接或配对状态已变化，请取消后重新打开确认。"))
+        const warning = text(dialog.contentItem, tr("远程连接或配对状态已变化。请点“取消”，核对当前设备后重新发起操作。"))
         verify(warning.width > 0 && warning.height > 0)
         mouseClick(confirm)
         compare(dialog.visible, true)
@@ -390,13 +390,20 @@ TestCase {
 
     function test_pairingUnavailableWithoutLocalCapability_data() {
         return [
-            {tag: "unsupported", snapshot: projection({pairingSupported: false, canStartPairing: false})},
+            {tag: "unsupported", snapshot: projection({pairingSupported: false, canStartPairing: false}),
+             message: "手机配对暂不可用。请刷新远程状态；若仍不可用，请检查 DSH 远程插件是否支持配对。"},
             {tag: "non-local", snapshot: projection({
                 localManagement: false, available: false, hostConfigured: false,
                 devicesReported: false, hostName: "", hostDeviceId: "", serverOrigin: "", updatedAt: "",
                 pairingSupported: false, canStartPairing: false, canReconnectHost: false, canSignOut: false,
                 statusText: "Host management is restricted to the authenticated DSH instance on this computer (loopback). A remote DSH connection cannot confirm a Host pairing here."
-            })}
+            }), message: "当前连接不是本机 DSH，无法在这里管理远程设备。请打开“引擎连接”，改用本机 DSH 的启动链接登录。"},
+            {tag: "signed-out", snapshot: projection({
+                authenticated: false, localManagement: false, available: false, hostConfigured: false,
+                devicesReported: false, hostName: "", hostDeviceId: "", serverOrigin: "", updatedAt: "",
+                pairingSupported: false, canStartPairing: false, canReconnectHost: false, canSignOut: false,
+                statusText: "Sign in to the local DSH instance to manage Remote."
+            }), message: "尚未登录本机 DSH。请打开“引擎连接”，使用本机 DSH 的启动链接登录。"}
         ]
     }
     function test_pairingUnavailableWithoutLocalCapability(data) {
@@ -406,7 +413,6 @@ TestCase {
         compare(start.enabled, false)
         compare(items(panel, item => item.objectName === "remoteVerificationCode").length, 0)
         compare(items(panel, item => item.text === tr("确认绑定设备…") && item.clicked !== undefined).length, 0)
-        if (data.tag === "unsupported")
-            readable(text(panel, tr("此插件不支持配对，或尚未确认是否支持。请刷新以检查；不会改用安全性更低的登录方式。")))
+        readable(text(panel, tr(data.message)))
     }
 }

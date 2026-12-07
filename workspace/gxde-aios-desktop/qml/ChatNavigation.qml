@@ -295,7 +295,7 @@ GX.Frame {
             if (!root.orderScopeValid(submitted)) return
             root.orderError = reason.indexOf("workspace/order-conflict") >= 0
                 ? qsTr("会话 %1 的顺序已更新，请按新顺序重新拖动。").arg(sessionId)
-                : qsTr("会话 %1 未能排序，请重试。\n%2").arg(sessionId).arg(reason)
+                : reason
         }
     }
 

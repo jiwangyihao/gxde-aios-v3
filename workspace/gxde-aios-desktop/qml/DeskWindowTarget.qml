@@ -28,7 +28,7 @@ GX.Button {
     focusPolicy: Qt.StrongFocus
     text: windowInfo.title || qsTr("未命名窗口")
     Accessible.name: qsTr("切换到窗口：%1").arg(text)
-    Accessible.description: qsTr("%1。拖拽时悬停切换窗口，继续拖入目标应用后再松手；此按钮不会代替目标应用接收内容。").arg(windowDetails)
+    Accessible.description: qsTr("%1。点击或按 Enter 切换到此窗口。拖拽时停留片刻即可切换；继续拖到目标应用的接收区域，再松手投递。此处只切换窗口，不接收内容。").arg(windowDetails)
     highlighted: dragHovered
     checked: windowInfo.active === true
     onClicked: requestSelection()

@@ -137,8 +137,8 @@ Item {
             visible: !outputOption.checked
             wrapMode: Text.Wrap
             text: temperatureOption.checked
-                ? qsTr("当前适配器不支持保存模型默认温度。单次请求可指定温度，但不会成为这个模型的默认值。")
-                : qsTr("当前适配器不支持保存模型默认 Top-p；不会将该值写入宿主。")
+                ? qsTr("此处不支持保存模型默认温度。单次请求可指定温度，但不会更改模型默认值。")
+                : qsTr("此处不支持保存模型默认 Top-p。")
         }
         Flow {
             Layout.fillWidth: true
