@@ -88,13 +88,21 @@ GX.ApplicationWindow {
     onDesktopFullscreenChanged: {
         if (!hideOnFullscreen) return
         if (desktopFullscreen) {
-            if (visible) hidePanel()
+            if (visible) hidePanel(true)
         } else if (!visible && (panelPinned || store.hasStagedItems)) {
-            present(true) // Restore without activating the panel or the workspace.
+            if (placement.resumeManualAfterFullscreen()) {
+                store.refreshAvailability()
+                platform.refreshWindows()
+            } else {
+                present(true)
+            }
+        } else if (!visible) {
+            placement.endManual()
         }
     }
     onHideOnFullscreenChanged: {
-        if (hideOnFullscreen && desktopFullscreen && visible) hidePanel()
+        if (hideOnFullscreen && desktopFullscreen && visible) hidePanel(true)
+        else if (!hideOnFullscreen && !visible) placement.endManual()
     }
     function present(automatic) {
         if (hideOnFullscreen && desktopFullscreen) return false
@@ -138,13 +146,13 @@ GX.ApplicationWindow {
         autoPopup.cancelPending()
         return present(false)
     }
-    function endPresentation() {
+    function endPresentation(forFullscreen = false) {
         autoPopup.cancelPending()
-        placement.endManual()
+        if (!forFullscreen || !placement.suspendManualForFullscreen()) placement.endManual()
         windowGrid.cancelNavigation()
     }
-    function hidePanel() {
-        endPresentation()
+    function hidePanel(forFullscreen = false) {
+        endPresentation(forFullscreen)
         platform.hidePortal()
         hide()
     }
