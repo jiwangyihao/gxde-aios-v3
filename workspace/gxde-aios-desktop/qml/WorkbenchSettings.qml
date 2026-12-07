@@ -216,7 +216,7 @@ GX.GXSettingsDialog {
         return section
     }
 
-    function revealFocusedItem() {
+    function revealFocusedItem(feedback) {
         if (!visible || !settingsViewport || !activeFocusItem) return
         const section = focusedSection()
         if (!section || activeFocusItem === section || !activeFocusItem.enabled) return
@@ -229,11 +229,23 @@ GX.GXSettingsDialog {
         }
         const rect = activeFocusItem.mapToItem(settingsViewport.contentItem,
                                                Qt.rect(0, 0, activeFocusItem.width, activeFocusItem.height))
+        let top = rect.y
+        let bottom = rect.y + rect.height
+        if (feedback) {
+            const message = feedback.mapToItem(settingsViewport.contentItem, Qt.rect(0, 0, feedback.width, feedback.height))
+            const first = Math.min(top, message.y)
+            const last = Math.max(bottom, message.y + message.height)
+            // Keep the keyboard target visible if a very short viewport cannot fit both.
+            if (last - first <= settingsViewport.height - 2 * Metrics.spaceM) {
+                top = first
+                bottom = last
+            }
+        }
         let position = settingsViewport.contentY
-        if (rect.y < position + Metrics.spaceM)
-            position = rect.y - Metrics.spaceM
-        else if (rect.y + rect.height > position + settingsViewport.height - Metrics.spaceM)
-            position = rect.y + rect.height - settingsViewport.height + Metrics.spaceM
+        if (top < position + Metrics.spaceM)
+            position = top - Metrics.spaceM
+        else if (bottom > position + settingsViewport.height - Metrics.spaceM)
+            position = bottom - settingsViewport.height + Metrics.spaceM
         settingsViewport.contentY = Math.max(0, Math.min(position,
                                             settingsViewport.contentHeight - settingsViewport.height))
         restoringSection = false
@@ -658,6 +670,7 @@ GX.GXSettingsDialog {
                 Layout.minimumWidth: 0
                 controller: proxySection.dialog.shell.appConnectionProxy
                 editing: proxySection.editing
+                onFeedbackReady: message => Qt.callLater(proxySection.dialog.revealFocusedItem, message)
             }
         }
     }

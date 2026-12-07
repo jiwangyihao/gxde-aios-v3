@@ -22,10 +22,13 @@ bool endpoint(const QString &text, const QString &scheme, int defaultPort, QUrl 
     result.setPort(url.port(defaultPort));
     return true;
 }
-bool route(const QString &mode, const QString &authority, const QString &proxy, QUrl &target, QUrl &via) {
-    if (mode == u"direct") return true;
-    return mode == u"http" && endpoint(authority, QStringLiteral("https"), 443, target)
-        && !DshTransport::isLoopback(target) && endpoint(proxy, QStringLiteral("http"), 80, via);
+enum class RouteIssue { None, Mode, Authority, Address };
+RouteIssue parseRoute(const QString &mode, const QString &authority, const QString &proxy, QUrl &target, QUrl &via) {
+    if (mode == u"direct") return RouteIssue::None;
+    if (mode != u"http") return RouteIssue::Mode;
+    if (!endpoint(authority, QStringLiteral("https"), 443, target) || DshTransport::isLoopback(target))
+        return RouteIssue::Authority;
+    return endpoint(proxy, QStringLiteral("http"), 80, via) ? RouteIssue::None : RouteIssue::Address;
 }
 }
 
@@ -35,7 +38,8 @@ ConnectionProxySettings::ConnectionProxySettings(DshTransport &transport, QObjec
     settings.setFallbacksEnabled(false);
     settings.beginGroup(group);
     const auto mode = settings.value(QStringLiteral("mode"), m_mode).toString();
-    if (route(mode, settings.value(QStringLiteral("authority")).toString(), settings.value(QStringLiteral("proxy")).toString(), m_authority, m_endpoint)
+    if (parseRoute(mode, settings.value(QStringLiteral("authority")).toString(), settings.value(QStringLiteral("proxy")).toString(),
+                   m_authority, m_endpoint) == RouteIssue::None
         && settings.status() == QSettings::NoError) {
         m_mode = mode;
     } else {
@@ -55,8 +59,11 @@ bool ConnectionProxySettings::fail(const QString &message) { m_status = message;
 bool ConnectionProxySettings::save(const QString &mode, const QString &authority, const QString &address,
                                    const QString &username, const QString &password) {
     QUrl target, proxy;
-    if (!route(mode, authority, address, target, proxy))
+    if (const auto issue = parseRoute(mode, authority, address, target, proxy); issue != RouteIssue::None) {
+        if (issue == RouteIssue::Authority) emit authorityRejected();
+        if (issue == RouteIssue::Address) emit addressRejected();
         return fail(tr("请输入准确的非回环 DSH HTTPS 地址和 HTTP 代理地址，仅可包含协议、主机和端口。"));
+    }
     if (mode == u"http" && (username.size() > 1024 || password.size() > 4096 || username.contains(u':')
         || !clean(username) || !clean(password) || (username.isEmpty() && !password.isEmpty())))
         return fail(tr("代理认证字段无效，原路由未修改。"));

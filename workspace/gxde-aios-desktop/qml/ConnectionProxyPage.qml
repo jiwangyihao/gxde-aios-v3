@@ -8,12 +8,13 @@ Item {
     id: page
     required property var controller
     required property bool editing
+    signal feedbackReady(Item message)
     implicitHeight: contents.implicitHeight
     function clearAuth() { user.clear(); password.clear() }
     function load() {
         direct.checked = controller.mode === "direct"
         http.checked = !direct.checked
-        target.text = controller.authority
+        targetField.text = controller.authority
         via.text = controller.address
     }
     onEditingChanged: { clearAuth(); if (editing) load() }
@@ -22,6 +23,23 @@ Item {
         target: page.Window.window
         function onVisibleChanged() {
             if (!page.Window.window.visible) page.clearAuth()
+        }
+    }
+    Connections {
+        target: page.controller
+        enabled: page.editing
+        function onAuthorityRejected() { targetField.forceActiveFocus(Qt.TabFocusReason) }
+        function onAddressRejected() { via.forceActiveFocus(Qt.TabFocusReason) }
+    }
+    component ModeChoice: GX.RadioButton {
+        required property GX.RadioButton alternate
+        activeFocusOnTab: checked
+        Keys.onPressed: event => {
+            if (event.modifiers !== Qt.NoModifier || (event.key !== Qt.Key_Left && event.key !== Qt.Key_Right
+                    && event.key !== Qt.Key_Up && event.key !== Qt.Key_Down)) return
+            event.accepted = true
+            alternate.click()
+            alternate.forceActiveFocus(Qt.TabFocusReason)
         }
     }
     ColumnLayout {
@@ -35,14 +53,14 @@ Item {
         Flow {
             Layout.fillWidth: true
             spacing: Metrics.spaceM
-            GX.RadioButton { id: direct; text: qsTr("直接连接"); checked: true; onClicked: page.clearAuth() }
-            GX.RadioButton { id: http; text: qsTr("HTTP 代理") }
+            ModeChoice { id: direct; alternate: http; text: qsTr("直接连接"); checked: true; onClicked: page.clearAuth() }
+            ModeChoice { id: http; alternate: direct; text: qsTr("HTTP 代理") }
         }
         ColumnLayout {
             visible: http.checked; Layout.fillWidth: true; spacing: Metrics.spaceS
             GX.Label { text: qsTr("代理绑定的 DSH 地址") }
             GX.TextField {
-                id: target; Accessible.name: qsTr("代理绑定的 DSH 地址"); Layout.fillWidth: true; selectByMouse: true
+                id: targetField; Accessible.name: qsTr("代理绑定的 DSH 地址"); Layout.fillWidth: true; selectByMouse: true
                 onTextEdited: page.clearAuth()
             }
             GX.Label { text: qsTr("HTTP 代理地址") }
@@ -70,12 +88,21 @@ Item {
             highlighted: true
             enabled: page.editing
             text: qsTr("保存桌面连接代理")
+            KeyNavigation.backtab: http.checked ? password : direct
             onClicked: {
-                const saved = page.controller.save(http.checked ? "http" : "direct", target.text, via.text, user.text, password.text)
+                const saved = page.controller.save(http.checked ? "http" : "direct", targetField.text, via.text, user.text, password.text)
                 page.clearAuth()
                 if (saved) page.load()
+                page.feedbackReady(feedback)
             }
         }
-        GX.Label { Layout.fillWidth: true; text: page.controller.status; textFormat: Text.PlainText; wrapMode: Text.WordWrap; Accessible.role: Accessible.AlertMessage }
+        GX.Label {
+            id: feedback
+            Layout.fillWidth: true
+            text: page.controller.status
+            textFormat: Text.PlainText
+            wrapMode: Text.WordWrap
+            Accessible.role: Accessible.AlertMessage
+        }
     }
 }
