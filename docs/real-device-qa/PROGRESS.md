@@ -12,6 +12,12 @@
 
 2026-12-08，Qt 6.10.2，xcb 软件渲染，1 倍缩放。点击图片可看完整客户区。
 
+| 01 · 离线首页 | 05 · 设置窗口背景 |
+| --- | --- |
+| [![离线首页只在连接区显示一次提示，输入框仍可写草稿](images/xiaoai-home.png)](images/xiaoai-home.png) | [![中文菜单中的“设置窗口背景”已勾选](images/xiaoai-background-menu.png)](images/xiaoai-background-menu.png) |
+
+这两张拍自 [`0c2081a7`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0c2081a7d3a74b620e6f547ddb12293b710a1d7f)。900×620 首页断线时仍可编辑，重连后原草稿保留，未自动发送。背景项在中文显示“设置窗口背景”，在英文显示“Set Window Background”；取消选图不改变勾选，关闭后再开启会恢复所选图片。图中的粉色是测试者选用的纯色图片。
+
 | 02 · Code 子任务 | 03 · 会话与工具结果 | 04 · ACP 提问表单 |
 | --- | --- | --- |
 | [![Code 工作区内两个正在读取本地样本的子任务](images/xiaoai-code-subtasks.png)](images/xiaoai-code-subtasks.png) | [![会话中右对齐的用户消息和子任务读取结果](images/xiaoai-chat-tools.png)](images/xiaoai-chat-tools.png) | [![可选择答案的提问表单，下方保留取消和提交操作](images/xiaoai-acp-question.png)](images/xiaoai-acp-question.png) |
