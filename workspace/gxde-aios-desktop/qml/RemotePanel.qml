@@ -192,13 +192,13 @@ Item {
                 spacing: Metrics.spaceL
                 GX.Label {
                     Layout.fillWidth: true
-                    text: qsTr("配对仅授权一部手机与此电脑建立连接，不是 DSH 工具操作的批准。请在手机上使用 DSH Go；切勿将二维码或八位验证码发送到聊天、日志或模型。")
+                    text: qsTr("配对仅授权一部手机连接此电脑，不会批准 DSH 工具操作。请在手机上使用 DSH Go；切勿将二维码或八位验证码发到聊天、日志或模型。")
                     wrapMode: Text.WordWrap
                 }
                 GX.Label {
                     Layout.fillWidth: true
                     visible: root.remote.available && root.remote.hostConfigured && !root.remote.pairingSupported
-                    text: qsTr("此插件不支持配对，或尚未确认是否支持。请刷新以检查；不会改用安全性更低的登录方式。")
+                    text: qsTr("手机配对暂不可用。请刷新远程状态；若仍不可用，请检查 DSH 远程插件是否支持配对。")
                     wrapMode: Text.WordWrap
                 }
                 GX.Label {
@@ -305,13 +305,17 @@ Item {
                 spacing: Metrics.spaceL
                 GX.Label {
                     Layout.fillWidth: true
-                    text: !root.remote.available
-                          ? qsTr("暂时无法读取设备状态。请稍后刷新。")
-                          : !root.remote.devicesReported
-                            ? qsTr("该连接未提供设备列表。")
-                            : root.remote.devices.length === 0
-                              ? qsTr("当前无在线设备。")
-                              : qsTr("当前在线设备：")
+                    text: !root.remote.authenticated
+                          ? qsTr("尚未登录本机 DSH。请打开“引擎连接”，使用本机 DSH 的启动链接登录。")
+                          : !root.remote.localManagement
+                            ? qsTr("当前连接不是本机 DSH，无法在这里管理远程设备。请打开“引擎连接”，改用本机 DSH 的启动链接登录。")
+                            : !root.remote.available
+                              ? qsTr("暂时无法读取设备状态。请稍后刷新。")
+                              : !root.remote.devicesReported
+                                ? qsTr("该连接未提供设备列表。")
+                                : root.remote.devices.length === 0
+                                  ? qsTr("当前无在线设备。")
+                                  : qsTr("当前在线设备：")
                     wrapMode: Text.WordWrap
                 }
                 Repeater {
@@ -342,20 +346,20 @@ Item {
                 }
                 GX.Label {
                     Layout.fillWidth: true
-                    text: qsTr("断开连接不会撤销授权。要管理单个设备或撤销授权，请打开远程服务的设备管理。")
+                    text: qsTr("断开连接不会撤销设备授权。若要撤销某个设备的授权，请打开远程服务的设备管理。")
                     wrapMode: Text.WordWrap
                 }
             }
         }
 
         GX.GroupBox {
-            title: qsTr("DSH 会话授权仍在聊天中处理")
+            title: qsTr("DSH 工具操作审批")
             Layout.fillWidth: true
             ColumnLayout {
                 anchors.fill: parent
                 GX.Label {
                     Layout.fillWidth: true
-                    text: qsTr("请在选中的 DSH 会话中查看并处理待批准的工具操作。设备配对不会批准工具、授予永久工具权限、回答问题或接管桌面会话。远程管理变更后会刷新共享的会话状态。")
+                    text: qsTr("请回到聊天，在对应的 DSH 会话中查看并批准或拒绝工具操作。手机配对不会批准工具、授予永久工具权限、回答问题或接管桌面会话。")
                     wrapMode: Text.WordWrap
                 }
                 GX.Button {
@@ -415,7 +419,7 @@ Item {
         GX.Label {
             width: parent.width
             visible: consent.consentScope !== "" && consent.consentScope !== root.remote.actionScope
-            text: qsTr("远程连接或配对状态已变化，请取消后重新打开确认。")
+            text: qsTr("远程连接或配对状态已变化。请点“取消”，核对当前设备后重新发起操作。")
             wrapMode: Text.Wrap
             Accessible.role: Accessible.AlertMessage
         }
@@ -424,12 +428,12 @@ Item {
     ConsentDialog {
         id: startConfirmation
         objectName: "remoteStartConfirmation"
-        title: qsTr("生成私密配对码？")
+        title: qsTr("生成私密配对二维码？")
         actionReady: root.remote.canStartPairing
         submitAction: () => root.remote.startPairing(consentScope)
         GX.Label {
             width: parent.width
-            text: qsTr("这会将远程插件切回本地模式，并在此电脑生成限时二维码。仅使用您要授权的手机扫描，核对显示的服务地址和宿主指纹，然后在这里输入手机上的验证码。仅展示二维码不会授权任何设备。")
+            text: qsTr("将切回远程插件的本地模式，并在此电脑生成限时二维码。只用您要授权的手机扫描，核对服务地址和此电脑的指纹，再在这里输入手机上的验证码。显示二维码不会授权设备。")
             wrapMode: Text.WordWrap
         }
     }
@@ -437,7 +441,7 @@ Item {
     ConsentDialog {
         id: codeConfirmation
         objectName: "remoteCodeConfirmation"
-        title: qsTr("使用唯一一次验证码校验机会？")
+        title: qsTr("提交验证码并配对？")
         actionReady: root.remote.canConfirmPairing && verificationCode.acceptableInput
         submitAction: () => root.remote.confirmPairing(consentScope, verificationCode.text)
         GX.Label {
@@ -456,7 +460,7 @@ Item {
         submitAction: () => root.remote.cancelPairing(consentScope)
         GX.Label {
             width: parent.width
-            text: qsTr("请求取消此次配对。已完成的设备授权关系无法通过取消配对撤销；请以服务返回的状态为准。")
+            text: qsTr("将请求取消本次配对，请查看服务返回的结果。取消配对不会撤销已完成的设备授权；如需撤销，请打开远程服务的设备管理。")
             wrapMode: Text.WordWrap
         }
         onAccepted: verificationCode.clear()
@@ -465,7 +469,7 @@ Item {
     ConsentDialog {
         id: reconnectConfirmation
         objectName: "remoteReconnectConfirmation"
-        title: qsTr("重新连接此远程宿主？")
+        title: qsTr("重新连接此电脑？")
         actionReady: root.remote.canReconnectHost
         submitAction: () => root.remote.reconnectHost(consentScope)
         GX.Label {
@@ -478,7 +482,7 @@ Item {
     ConsentDialog {
         id: signOutConfirmation
         objectName: "remoteSignOutConfirmation"
-        title: qsTr("退出两种远程身份？")
+        title: qsTr("退出此安装的远程登录？")
         actionReady: root.remote.canSignOut
         submitAction: () => root.remote.signOutRemote(consentScope)
         GX.Label {

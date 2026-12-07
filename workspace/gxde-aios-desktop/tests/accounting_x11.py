@@ -183,7 +183,7 @@ def exercise(args, root):
                 ui.click('打开会话：'+session['title']); ui.find('当前会话：'+session['title']); ui.click('费用与余额')
                 require(observe()['wire']['bridgeViews']==index,'Opening fees automatically queried the enabled balance plugin')
                 result['sessions'][key]['balancePanel']=measure_balance(ui,session,key,area)
-            stage='explicit-wallet'; ui.click('费用与余额');ui.click('账号余额');ui.find('未查询；打开展示面板不会查询余额。')
+            stage='explicit-wallet'; ui.click('费用与余额');ui.click('账号余额');ui.find('尚未查询余额。点击“查询登录账号余额”后才会查询。')
             not_requested=observe(); require(not_requested['walletQueries']==0 and not_requested['wire']['accountGetBalance']==0,
                                              'Opening fees, a balance panel or the wallet tab queried the login wallet')
             require(not_requested['wire']['balanceSessions']==[before['sessions'][k]['id'] for k in ('b','a')],
@@ -192,7 +192,7 @@ def exercise(args, root):
             try:
                 def completed_wallet():
                     return next(((n.text or n.name) for n in ui.nodes() if
-                                 (n.text or n.name).startswith(('钱包快照 · 查询时间：','宿主未能提供余额','宿主未登录'))), None)
+                                 (n.text or n.name).startswith(('钱包快照 · 查询时间：','未能获取余额','主机未登录'))), None)
                 state=ui.wait('wallet response through actual Qt controls', completed_wallet, timeout=8)
                 require(state.startswith('钱包快照'), 'Explicit wallet query: '+state)
                 for label,items in [('充值钱包：',wallets['value']),('奖励钱包：',wallets['bonusWallets'])]:
@@ -207,7 +207,7 @@ def exercise(args, root):
             got=observe(); require(got['walletQueries']==got['wallet']['authenticatedQueries']==1 and
                                    got['wallet']['responses'][-1]['value']==wallets, 'Visible wallet does not have a real authenticated source')
             stage='refused-refresh';host.stdin.write(b'deny-wallet\n');require(read_line(host.stdout)=='OK','Could not schedule local provider refusal')
-            ui.click('查询登录账号余额'); unknown=ui.find('宿主未能提供余额；金额未知，未沿用旧快照。')
+            ui.click('查询登录账号余额'); unknown=ui.find('未能获取余额，金额未知，不代表为零。当前不显示旧余额，请稍后重新查询。')
             require(not any((n.text or n.name).startswith(('充值钱包：','奖励钱包：')) for n in ui.nodes()),'A failed query retained old monetary values')
             result['wallet']['refusal']=capture(ui,[unknown],'wallet-refused',area);ui.key('Escape')
             unchanged=observe()
@@ -221,7 +221,7 @@ def exercise(args, root):
             stage='closed-fees'; ui.click('打开会话：'+before['sessions']['b']['title']); ui.click('费用与余额')
             ui.find('最近一次请求费用：未报告'); ui.key('Escape'); ui.absent('最近一次请求费用：未报告')
             stage='empty-wallet-after-close'; ui.click('打开会话：'+before['sessions']['empty']['title']); ui.click('费用与余额'); ui.click('账号余额')
-            ui.find('未查询；打开展示面板不会查询余额。')
+            ui.find('尚未查询余额。点击“查询登录账号余额”后才会查询。')
             require(not any((n.text or n.name).startswith(('充值钱包：','奖励钱包：')) for n in ui.nodes()),'Closed dialog leaked an earlier wallet snapshot')
             ui.key('Escape'); ui.absent('查询登录账号余额')
             final=observe();write_json(args.artifacts/'host-after.json',final)

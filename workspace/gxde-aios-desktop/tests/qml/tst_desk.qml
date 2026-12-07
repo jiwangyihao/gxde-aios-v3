@@ -505,7 +505,7 @@ Item {
             testPlatform.nativeGridActive = true
             const guide = findChild(grid, "deskNativeGridGuide")
             tryVerify(() => guide.visible && grid.expanded)
-            verify(guide.text.indexOf("缩略图") >= 0)
+            compare(guide.text, qsTranslate("WindowJumpGrid", "系统窗口网格只显示打开时所在屏幕的窗口。保持拖拽，移到目标窗口的缩略图上再松手；是否接收内容由目标应用决定。找不到目标时，按 Esc 或选择“取消窗口选择”。"))
             compare(list.count, 0)
             verify(!findChild(grid, "deskGridEntry").visible)
             startDragAt(guide)

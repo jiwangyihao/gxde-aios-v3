@@ -631,8 +631,8 @@ def pcm_sample(path, destination):
 
 
 def tooltip_journey(ui, host, locale):
-    expected = ({"en_US": ["Read aloud", "Local action", "Click or drag the original content here."],
-                 "zh_CN": ["朗读", "本机操作", "可点击或拖入原始内容"]})[locale]
+    expected = ({"en_US": ["Read aloud", "Local action", "Click to process selected staged items, or drag original files, images, or text here"],
+                 "zh_CN": ["朗读", "本机操作", "点击处理选中的暂存内容，或拖入原始文件、图片或文本"]})[locale]
     original = "F044-TIP %1 · %2 原文"
     item = ui.stage(host, original, "tooltip-sample")
     tile = ui.find("read")

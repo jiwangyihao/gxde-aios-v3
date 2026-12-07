@@ -16,7 +16,7 @@ target_sources(gxde_app PRIVATE
     "${desktop_about_root}/app/DesktopTranslations.cpp" "${desktop_about_root}/app/DesktopTranslations.h")
 target_compile_definitions(gxde_app PRIVATE GXDE_DESKTOP_RELEASE="${PROJECT_VERSION}")
 set(desktop_about_catalogs)
-foreach(locale en en_GB)
+foreach(locale en en_GB zh)
     set(catalog "${CMAKE_CURRENT_BINARY_DIR}/translations/gxde_desktop_${locale}.qm")
     add_custom_command(OUTPUT "${catalog}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/translations"

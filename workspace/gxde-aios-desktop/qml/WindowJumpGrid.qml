@@ -177,7 +177,7 @@ GX.Pane {
                 : gateHover.hovered ? GX.GxdePalette.settingsTileHover : GX.GxdePalette.settingsTile
             Accessible.role: Accessible.Pane
             Accessible.name: qsTr("窗口跃迁区")
-            Accessible.description: qsTr("保持拖拽进入此区域以选择窗口；普通悬停、点击和刷新不会开始窗口选择。这里只导航，不接收内容。")
+            Accessible.description: qsTr("拖拽内容进入此区域，再移到窗口卡片上停留片刻以切换窗口。请继续拖到目标应用的接收区域再松手；此处不接收内容。按 Esc 可取消窗口选择。")
             HoverHandler { id: gateHover }
             Shape {
                 anchors.fill: parent
@@ -239,8 +239,8 @@ GX.Pane {
                 GX.Label {
                     Layout.fillWidth: true
                     text: !grid.platform.available ? qsTr("暂时无法切换窗口")
-                        : grid.platform.gridActive ? qsTr("保持拖拽\n移到目标窗口")
-                        : grid.platform.gridRequiresDrag ? qsTr("拖到这里\n选择窗口跃迁") : qsTr("拖拽悬停或点击窗口")
+                        : grid.platform.gridActive ? qsTr("保持拖拽\n在目标窗口上停留")
+                        : grid.platform.gridRequiresDrag ? qsTr("拖到这里\n打开窗口选择") : qsTr("拖拽悬停或点击窗口")
                     textFormat: Text.PlainText
                     font.pixelSize: Metrics.captionSize
                     horizontalAlignment: Text.AlignHCenter
@@ -263,7 +263,7 @@ GX.Pane {
             objectName: "deskNativeGridGuide"
             visible: grid.nativeGuide
             Layout.fillWidth: true
-            text: qsTr("系统网格只列出打开时所在屏幕上的窗口。请在目标窗口的缩略图上松手；如果没有目标缩略图，请取消窗口选择。")
+            text: qsTr("系统窗口网格只显示打开时所在屏幕的窗口。保持拖拽，移到目标窗口的缩略图上再松手；是否接收内容由目标应用决定。找不到目标时，按 Esc 或选择“取消窗口选择”。")
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
             Accessible.name: text
@@ -287,8 +287,8 @@ GX.Pane {
                 text: qsTr("取消窗口选择")
                 enabled: grid.nativeGuide || grid.platform.gridActive
                 Accessible.name: text
-                Accessible.description: grid.nativeGuide ? qsTr("关闭本次系统网格，不向目标窗口投递内容。")
-                    : qsTr("恢复本次选择改变的窗口与焦点；原始拖拽内容不受影响。")
+                Accessible.description: grid.nativeGuide ? qsTr("关闭系统窗口网格，不向目标窗口投递内容。也可按 Esc 取消。")
+                    : qsTr("取消本次窗口选择，恢复被改变的窗口状态与焦点；不会投递或修改拖拽内容。也可按 Esc 取消。")
                 onClicked: grid.cancelChoice()
             }
         }
@@ -323,7 +323,7 @@ GX.Pane {
                 anchors.centerIn: parent
                 width: parent.width - 2 * Metrics.spaceL
                 visible: windowList.count === 0
-                text: qsTr("没有可跃迁的窗口")
+                text: qsTr("没有可选择的窗口")
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
                 horizontalAlignment: Text.AlignHCenter

@@ -33,13 +33,14 @@ GX.Button {
     hoverEnabled: true
     checked: dragHovered
     Accessible.name: title
-    Accessible.description: detail + "。可点击处理选中内容，也可直接拖入原始文件、图片或文本。"
+    Accessible.description: detail ? qsTr("%1\n点击可处理选中的暂存内容，也可将原始文件、图片或文本拖到此处。").arg(detail)
+                                   : qsTr("点击可处理选中的暂存内容，也可将原始文件、图片或文本拖到此处。")
     text: title
     onEnabledChanged: if (!enabled) dragHovered = false
     onVisibleChanged: if (!visible) dragHovered = false
     onClicked: {
         if (selectedIds.length === 0) {
-            rejected("请先选择暂存内容，或将原始内容拖到此处。")
+            rejected(qsTr("未执行操作。请先选择暂存内容，或将原始文件、图片或文本拖到此处。"))
         } else {
             store.runActions(selectedIds, actionId, actionTile.Window.window)
         }
@@ -98,7 +99,7 @@ GX.Button {
         y: -implicitHeight - Metrics.spaceS
         font.pixelSize: Metrics.smallSize
         visible: actionTile.hovered || actionTile.visualFocus
-        text: actionTile.title + (actionTile.detail ? "\n" + actionTile.detail : "") + "\n" + qsTr("可点击或拖入原始内容")
+        text: actionTile.title + (actionTile.detail ? "\n" + actionTile.detail : "") + "\n" + qsTr("点击处理选中的暂存内容，或拖入原始文件、图片或文本")
         delay: 500
     }
     AttachmentDrop {

@@ -96,7 +96,7 @@ Item {
                 tryVerify(() => viewport.atYBeginning)
                 keyClick(Qt.Key_Space)
                 tryCompare(fixture, "queries", 2)
-                tryVerify(() => label(qsTr("宿主未能提供余额；金额未知，未沿用旧快照。")) !== null)
+                tryVerify(() => label(qsTr("未能获取余额，金额未知，不代表为零。当前不显示旧余额，请稍后重新查询。")) !== null)
                 verify(!label(qsTr("充值钱包：%1 %2").arg(fixture.longAmount).arg("USD")))
                 balance.forceActiveFocus(Qt.BacktabFocusReason)
                 keyClick(Qt.Key_Left)

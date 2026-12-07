@@ -48,7 +48,7 @@ Item {
         GX.Label { Layout.fillWidth: true; text: qsTr("桌面到 DSH 的连接代理"); font.bold: true; font.pixelSize: Metrics.titleSize; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading }
         GX.Label {
             Layout.fillWidth: true; wrapMode: Text.WordWrap
-            text: qsTr("代理仅用于绑定的 DSH HTTPS 目标及其实时连接。回环地址始终直连；不会修改系统代理或引擎的对外请求。更换路由后须重新登录。")
+            text: qsTr("此代理只用于桌面连接指定的 DSH HTTPS 地址及其实时连接，本机回环地址始终直连。系统代理和引擎的对外请求不受影响。更换路由后，请打开“引擎连接”重新登录。")
         }
         Flow {
             Layout.fillWidth: true
@@ -70,8 +70,8 @@ Item {
             }
             GX.Label {
                 Layout.fillWidth: true; wrapMode: Text.WordWrap
-                text: user.length || password.length ? qsTr("已输入代理认证，仅本次运行有效。")
-                                                      : qsTr("本次未填写代理认证；留空保存不使用认证。")
+                text: user.length || password.length ? qsTr("代理凭据已填写，尚未保存。保存后仅本次运行有效，不会写入磁盘。")
+                                                      : qsTr("用户名和密码为空。若此时保存，将不使用代理认证。")
             }
             GX.TextField {
                 id: user; Accessible.name: qsTr("代理用户名"); placeholderText: qsTr("代理用户名"); Layout.fillWidth: true

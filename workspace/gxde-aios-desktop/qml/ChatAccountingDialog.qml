@@ -133,9 +133,9 @@ WorkbenchDialog {
                     Line { font.bold: true; text: qsTr("费用记录") }
                     Line { text: qsTr("最近一次请求费用：%1").arg(root.amount(root.request.cost)) }
                     Line { text: qsTr("会话费用：%1").arg(root.amount(root.session ? root.session.cost : null)) }
-                    Line { text: qsTr("未报告不是免费。Token 数量和上下文窗口都不是金额。") }
+                    Line { text: qsTr("费用未报告时，金额未知，不代表免费。Token 用量和上下文窗口大小不是费用。") }
                     GX.MenuSeparator { Layout.fillWidth: true }
-                    Line { text: qsTr("余额扩展只显示独立余额和官方会话用量；打开后才查询已配置的余额来源，不推算费用。") }
+                    Line { text: qsTr("余额扩展显示账户余额和会话用量，不估算费用。打开后，点击“查询余额”才会向已配置的余额来源发起查询。") }
                     Line {
                         visible: !root.balancePanel
                         text: qsTr("余额面板暂不可用。请到“社区扩展”查看余额扩展的状态，按需手动启用。")
@@ -150,8 +150,8 @@ WorkbenchDialog {
                 }
                 ColumnLayout {
                     Layout.fillWidth: true; spacing: 10; visible: tabs.currentIndex === 1
-                    Line { font.bold: true; text: qsTr("DSH 登录的 DeepSeek 账号 · 钱包余额") }
-                    Line { text: qsTr("由宿主使用已有登录授权查询。此钱包不一定属于当前模型路由；余额不是本次请求或整个会话的费用。") }
+                    Line { font.bold: true; text: qsTr("主机上登录的 DeepSeek 账号 · 钱包余额") }
+                    Line { text: qsTr("点击“查询登录账号余额”后，将使用主机上已有的 DeepSeek 登录授权查询。该账号可能与当前模型使用的账号不同；钱包余额不是请求或会话费用。") }
                     GX.Button {
                         highlighted: true
                         enabled: root.engine.connected && root.wallet.state !== "loading"
@@ -163,11 +163,11 @@ WorkbenchDialog {
                     Line {
                         text: {
                             switch (root.wallet.state) {
-                            case "loading": return qsTr("等待宿主钱包回执。")
-                            case "signed-out": return qsTr("宿主未登录 DeepSeek 账号，余额未知。")
-                            case "unavailable": return qsTr("宿主未能提供余额；金额未知，未沿用旧快照。")
+                            case "loading": return qsTr("正在等待余额查询结果…")
+                            case "signed-out": return qsTr("主机未登录 DeepSeek 账号，余额未知，不代表为零。请在主机登录后重新查询。")
+                            case "unavailable": return qsTr("未能获取余额，金额未知，不代表为零。当前不显示旧余额，请稍后重新查询。")
                             case "ready": return qsTr("钱包快照 · 查询时间：%1").arg(Qt.formatDateTime(new Date(root.wallet.checkedAt), "yyyy-MM-dd HH:mm:ss t"))
-                            default: return qsTr("未查询；打开展示面板不会查询余额。")
+                            default: return qsTr("尚未查询余额。点击“查询登录账号余额”后才会查询。")
                             }
                         }
                     }
@@ -181,9 +181,9 @@ WorkbenchDialog {
                     }
                     Line {
                         visible: root.wallet.state === "ready" && !(root.wallet.normal || []).length && !(root.wallet.bonus || []).length
-                        text: qsTr("来源未返回任何币种的钱包余额；不能视为零。")
+                        text: qsTr("未返回任何币种的余额，金额未知，不代表为零。可重新查询。")
                     }
-                    Line { text: qsTr("当前模型路由账号的余额 / API Key 额度：DSH 会话费用不提供；不能用登录钱包或费用小计替代。") }
+                    Line { text: qsTr("当前模型账号的余额或 API Key 额度不在此处显示，请向相应服务商查询。") }
                 }
             }
         }

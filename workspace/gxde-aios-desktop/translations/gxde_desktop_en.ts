@@ -518,8 +518,8 @@
             <translation>Selected content</translation>
         </message>
         <message>
-            <source>打开聊天草稿</source>
-            <translation>Open a chat draft</translation>
+            <source>选中暂存内容后点击，或将文件、图片或文本拖到此处，准备聊天草稿。</source>
+            <translation>Select staged content and activate this button, or drop a file, image, or text here to prepare a chat draft.</translation>
         </message>
         <message>
             <source>时长：%1</source>
@@ -821,12 +821,6 @@ Click + to start</translation>
         <message>
             <source>会话 %1 的顺序已更新，请按新顺序重新拖动。</source>
             <translation>The order of conversation %1 changed. Drag it again using the new order.</translation>
-        </message>
-        <message>
-            <source>会话 %1 未能排序，请重试。
-%2</source>
-            <translation>Could not reorder conversation %1. Try again.
-%2</translation>
         </message>
         <message>
             <source>筛选工作区：%1</source>
@@ -1462,6 +1456,34 @@ Select the destination conversation before restoring the text and images. You st
             <source>扩展已更改。请刷新面板。</source>
             <translation>Extensions have changed. Reload the panel.</translation>
         </message>
+        <message>
+            <source>The extension connection closed; outstanding results are unknown. Reconnect and check the affected conversation or extension before retrying.</source>
+            <translation>The extension connection closed; outstanding results are unknown. Reconnect and check the affected conversation or extension before retrying.</translation>
+        </message>
+        <message>
+            <source>An extension action timed out. Its result is unknown; check the affected conversation or extension before retrying.</source>
+            <translation>An extension action timed out. Its result is unknown; check the affected conversation or extension before retrying.</translation>
+        </message>
+        <message>
+            <source>Extension action was not confirmed: %1. Check the affected conversation or extension before retrying.</source>
+            <translation>Extension action was not confirmed: %1. Check the affected conversation or extension before retrying.</translation>
+        </message>
+        <message>
+            <source>Extension response arrived too late; its result is unconfirmed. Check the affected conversation or extension before retrying.</source>
+            <translation>Extension response arrived too late; its result is unconfirmed. Check the affected conversation or extension before retrying.</translation>
+        </message>
+        <message>
+            <source>The extension returned an invalid action response; its result is unconfirmed. Check the affected conversation or extension before retrying.</source>
+            <translation>The extension returned an invalid action response; its result is unconfirmed. Check the affected conversation or extension before retrying.</translation>
+        </message>
+        <message>
+            <source>The extension returned invalid deferred-action details; its result is unconfirmed. Check the affected conversation or extension before retrying.</source>
+            <translation>The extension returned invalid deferred-action details; its result is unconfirmed. Check the affected conversation or extension before retrying.</translation>
+        </message>
+        <message>
+            <source>Extension action completion is unconfirmed: %1. Check the affected conversation or extension before retrying.</source>
+            <translation>Extension action completion is unconfirmed: %1. Check the affected conversation or extension before retrying.</translation>
+        </message>
     </context>
     <context>
         <name>KitChart</name>
@@ -1568,12 +1590,88 @@ Select the destination conversation before restoring the text and images. You st
             <translation>The current connection is managed separately from the local engine started by this workspace. Selecting “Stop local engine” stops only that process. It does not switch the current connection.</translation>
         </message>
         <message>
-            <source>本机引擎意外退出（代码 %1），请求未重发。如需继续，请手动启动引擎，核对会话记录后再重试。</source>
-            <translation>The local engine exited unexpectedly (code %1). No requests were resent. To continue, start the engine manually and check the conversation history before retrying.</translation>
+            <source>本机引擎意外退出（代码 %1）。如需继续，请手动启动引擎，核对会话记录后再重试。</source>
+            <translation>The local engine exited unexpectedly (code %1). To continue, start the engine manually and check the session history before retrying.</translation>
         </message>
         <message>
             <source>正在启动本机引擎…</source>
             <translation>Starting the local engine…</translation>
+        </message>
+        <message>
+            <source>未能确认自有进程已退出；自动重启已取消。请检查进程或再次停止；已完成的工具操作不会回滚。</source>
+            <translation>Could not confirm that the engine process exited. Automatic restart was canceled. Check the process or stop it again. Completed tool actions cannot be undone.</translation>
+        </message>
+        <message>
+            <source>本机引擎已连接；此平台不支持自动重启，停止可能强制结束并丢失未完成操作。</source>
+            <translation>The local engine is connected. This platform does not support automatic restart. Stopping the engine may force it to quit and discard unfinished work.</translation>
+        </message>
+        <message>
+            <source>本安装的受管运行时缺失；请修复桌面安装。</source>
+            <translation>The bundled runtime is missing. Repair the desktop installation.</translation>
+        </message>
+        <message>
+            <source>本安装的受管运行时路径越出应用包；请修复桌面安装。</source>
+            <translation>The bundled runtime path points outside the application package. Repair the desktop installation.</translation>
+        </message>
+        <message>
+            <source>本安装的受管运行时清单缺失或路径越界；请修复桌面安装。</source>
+            <translation>The bundled runtime manifest is missing or its path points outside the application package. Repair the desktop installation.</translation>
+        </message>
+        <message>
+            <source>本安装的受管运行时清单无效或不适用于此桌面；请修复桌面安装。</source>
+            <translation>The bundled runtime manifest is invalid or incompatible with this desktop. Repair the desktop installation.</translation>
+        </message>
+        <message>
+            <source>本安装的受管运行时缺少可执行 Node 或 JavaScript 入口，或其路径越界；请修复桌面安装。</source>
+            <translation>The bundled runtime is missing the Node executable or JavaScript entry point, or one of their paths points outside the application package. Repair the desktop installation.</translation>
+        </message>
+        <message>
+            <source>本安装的受管运行时浏览器文件缺失、不可执行或路径越界；请修复桌面安装。</source>
+            <translation>The bundled browser is missing, cannot be run, or has a path outside the application package. Repair the desktop installation.</translation>
+        </message>
+        <message>
+            <source>无法启动本机引擎；请检查受信任的 Node/CLI 安装。</source>
+            <translation>Could not start the local engine. Check the trusted Node and CLI installation.</translation>
+        </message>
+        <message>
+            <source>本机引擎的私有进程通道失败，已取消连接。</source>
+            <translation>Could not communicate with the local engine process. The connection was canceled.</translation>
+        </message>
+        <message>
+            <source>本机引擎在就绪前输出过多，已取消连接。</source>
+            <translation>The local engine produced too much output before it was ready. The connection was canceled.</translation>
+        </message>
+        <message>
+            <source>本机引擎已启动，但连接目标已由其他操作接管。停止仅作用于本桌面启动的进程。</source>
+            <translation>The local engine started, but another operation took over the connection. Stop affects only the process started by this desktop app.</translation>
+        </message>
+        <message>
+            <source>本机引擎已重启并恢复原会话。停止不会回滚已完成的工具操作。</source>
+            <translation>The local engine restarted and restored the previous session. Stopping the engine will not undo completed tool actions.</translation>
+        </message>
+        <message>
+            <source>本机引擎已重启，但原会话不在新的会话列表中。请选择会话后继续。</source>
+            <translation>The local engine restarted, but the previous session is not in the new list. Select a session to continue.</translation>
+        </message>
+        <message>
+            <source>本机引擎已停止；自动重启已取消。</source>
+            <translation>The local engine stopped. Automatic restart was canceled.</translation>
+        </message>
+        <message>
+            <source>本机引擎已停止。</source>
+            <translation>The local engine stopped.</translation>
+        </message>
+        <message>
+            <source>正在停止自有引擎；确认正常退出后将重新启动…</source>
+            <translation>Stopping the engine started by this app. It will restart after a clean exit is confirmed…</translation>
+        </message>
+        <message>
+            <source>正在停止本桌面启动的引擎；超时将强制结束，未完成操作可能丢失…</source>
+            <translation>Stopping the engine started by this app. If it times out, it will be forced to quit and unfinished work may be lost…</translation>
+        </message>
+        <message>
+            <source>自有进程已强制结束，未自动重启。请重新启动并核对未确认的操作结果；已完成的工具操作不会回滚。</source>
+            <translation>The engine process was forced to quit and did not restart automatically. Restart it and check any unconfirmed results. Completed tool actions cannot be undone.</translation>
         </message>
     </context>
     <context>
@@ -1591,8 +1689,8 @@ Select the destination conversation before restoring the text and images. You st
             <translation>The selected item has no text to read aloud.</translation>
         </message>
         <message>
-            <source>尚不确定是否已保存。内容仍在此处，请刷新暂存区核对。</source>
-            <translation>Save not confirmed. Your content is still here. Refresh staging to check.</translation>
+            <source>保存结果未确认，请刷新暂存区核对。</source>
+            <translation>Save not confirmed. Refresh the staging area to check.</translation>
         </message>
         <message>
             <source>暂存区正忙。请等当前操作结束。</source>
@@ -1726,12 +1824,28 @@ Bytes: %3
 SHA-256: %4
 First 32 bytes (hex): %5</translation>
         </message>
+        <message>
+            <source>所选桌面数据目录不可用，已停止写入。请检查目录后重新启动桌面工作台。</source>
+            <translation>The selected desktop data folder is unavailable. Writing has stopped. Check the folder, then restart the desktop app.</translation>
+        </message>
+        <message>
+            <source>暂存原件读取未提交，请刷新暂存区后重试。</source>
+            <translation>The request to read the staged original was not submitted. Refresh the staging area and try again.</translation>
+        </message>
+        <message>
+            <source>暂存服务未连接。请连接后刷新暂存区。</source>
+            <translation>Not connected to the staging service. Connect, then refresh the staging area.</translation>
+        </message>
+        <message>
+            <source>暂存服务未连接，本次操作未提交。请连接后刷新暂存区。</source>
+            <translation>Not connected to the staging service. The action was not submitted. Connect, then refresh the staging area.</translation>
+        </message>
     </context>
     <context>
         <name>PortalStagingClient</name>
         <message>
-            <source>尚不确定是否已保存。内容仍在此处，请刷新暂存区核对。</source>
-            <translation>Save not confirmed. Your content is still here. Refresh staging to check.</translation>
+            <source>保存结果未确认，请刷新暂存区核对。</source>
+            <translation>Save not confirmed. Refresh the staging area to check.</translation>
         </message>
         <message>
             <source>保存目标不符。请重连本机服务，再刷新暂存区。</source>
@@ -1782,12 +1896,28 @@ First 32 bytes (hex): %5</translation>
             <translation>Removal not confirmed (selected: %1). Refresh the original staging area and check before retrying.</translation>
         </message>
         <message>
-            <source>暂存区的修改结果尚未确认。请刷新列表，核对后再决定是否重试。%1</source>
-            <translation>The change to staging is unconfirmed. Refresh the list and check it before deciding whether to retry.%1</translation>
+            <source>修改结果未确认，请刷新暂存区核对。%1</source>
+            <translation>Change not confirmed. Refresh the staging area to check.%1</translation>
         </message>
         <message>
             <source>暂存列表未能载入，当前只读。请检查本机暂存服务后刷新。%1</source>
             <translation>Could not load the staging list. It is read-only. Check the local staging service, then refresh.%1</translation>
+        </message>
+        <message>
+            <source>暂存连接已改变，修改结果未确认。请重连后刷新暂存区核对。</source>
+            <translation>The staging connection changed before the change was confirmed. Reconnect, then refresh the staging area to check.</translation>
+        </message>
+        <message>
+            <source>已核对当前列表：原选 %1 项中仍有 %2 项。</source>
+            <translation>List checked. Originally selected: %1. Still listed: %2.</translation>
+        </message>
+        <message>
+            <source>当前列表来自其他暂存服务，不能核对上次移除。请连接原服务后刷新暂存区。</source>
+            <translation>This list is from a different staging service. Reconnect to the original service and refresh to check the removal.</translation>
+        </message>
+        <message>
+            <source>暂存原件读取失败或摘要不符。请刷新暂存区后重试。%1</source>
+            <translation>Could not read the staged original or verify its checksum. Refresh the staging area and try again.%1</translation>
         </message>
     </context>
     <context>
@@ -1825,12 +1955,12 @@ First 32 bytes (hex): %5</translation>
             <translation>Account balance</translation>
         </message>
         <message>
-            <source>未报告不是免费。Token 数量和上下文窗口都不是金额。</source>
-            <translation>Not reported does not mean free. Token counts and context windows are not monetary amounts.</translation>
+            <source>费用未报告时，金额未知，不代表免费。Token 用量和上下文窗口大小不是费用。</source>
+            <translation>Unreported fees mean the amount is unknown, not that usage is free. Token usage and context window size are not costs.</translation>
         </message>
         <message>
-            <source>余额扩展只显示独立余额和官方会话用量；打开后才查询已配置的余额来源，不推算费用。</source>
-            <translation>The balance extension shows a separate balance and official conversation usage. It queries configured balance sources only when opened and does not estimate costs.</translation>
+            <source>余额扩展显示账户余额和会话用量，不估算费用。打开后，点击“查询余额”才会向已配置的余额来源发起查询。</source>
+            <translation>The balance extension shows account balances and session usage, without estimating costs. Opening it does not query the configured balance sources. Use its query button to do that.</translation>
         </message>
         <message>
             <source>余额面板暂不可用。请到“社区扩展”查看余额扩展的状态，按需手动启用。</source>
@@ -1841,12 +1971,12 @@ First 32 bytes (hex): %5</translation>
             <translation>View enabled balance extension</translation>
         </message>
         <message>
-            <source>DSH 登录的 DeepSeek 账号 · 钱包余额</source>
-            <translation>DeepSeek account signed in on DSH · Wallet balance</translation>
+            <source>主机上登录的 DeepSeek 账号 · 钱包余额</source>
+            <translation>DeepSeek account signed in on the host · Wallet balance</translation>
         </message>
         <message>
-            <source>由宿主使用已有登录授权查询。此钱包不一定属于当前模型路由；余额不是本次请求或整个会话的费用。</source>
-            <translation>The host uses its existing sign-in authorization to query this wallet. It may not belong to the account used by the current model route. Its balance is not the cost of this request or conversation.</translation>
+            <source>点击“查询登录账号余额”后，将使用主机上已有的 DeepSeek 登录授权查询。该账号可能与当前模型使用的账号不同；钱包余额不是请求或会话费用。</source>
+            <translation>Click “Query signed-in account balance” to query using the existing DeepSeek sign-in on the host. This may be a different account from the one used by the current model. Its wallet balance is not the cost of a request or session.</translation>
         </message>
         <message>
             <source>正在读取钱包…</source>
@@ -1857,24 +1987,24 @@ First 32 bytes (hex): %5</translation>
             <translation>Query signed-in account balance</translation>
         </message>
         <message>
-            <source>等待宿主钱包回执。</source>
-            <translation>Waiting for the host to return wallet details.</translation>
+            <source>正在等待余额查询结果…</source>
+            <translation>Waiting for the balance query result…</translation>
         </message>
         <message>
-            <source>宿主未登录 DeepSeek 账号，余额未知。</source>
-            <translation>The host is not signed in to a DeepSeek account. The balance is unknown.</translation>
+            <source>主机未登录 DeepSeek 账号，余额未知，不代表为零。请在主机登录后重新查询。</source>
+            <translation>The host is not signed in to DeepSeek. The balance is unknown; this does not mean zero. Sign in on the host, then query again.</translation>
         </message>
         <message>
-            <source>宿主未能提供余额；金额未知，未沿用旧快照。</source>
-            <translation>The host could not provide a balance. The amount is unknown; an older snapshot has not been reused.</translation>
+            <source>未能获取余额，金额未知，不代表为零。当前不显示旧余额，请稍后重新查询。</source>
+            <translation>Could not retrieve the balance. The amount is unknown; this does not mean zero. Previous balances are not shown. Try querying again later.</translation>
         </message>
         <message>
             <source>钱包快照 · 查询时间：%1</source>
             <translation>Wallet snapshot · Queried at: %1</translation>
         </message>
         <message>
-            <source>未查询；打开展示面板不会查询余额。</source>
-            <translation>Not queried. Opening this panel does not query the balance.</translation>
+            <source>尚未查询余额。点击“查询登录账号余额”后才会查询。</source>
+            <translation>The balance has not been queried. Click “Query signed-in account balance” to query it.</translation>
         </message>
         <message>
             <source>充值钱包：%1 %2</source>
@@ -1885,12 +2015,12 @@ First 32 bytes (hex): %5</translation>
             <translation>Reward wallet: %1 %2</translation>
         </message>
         <message>
-            <source>来源未返回任何币种的钱包余额；不能视为零。</source>
-            <translation>The source returned no wallet balance in any currency. This does not mean zero.</translation>
+            <source>未返回任何币种的余额，金额未知，不代表为零。可重新查询。</source>
+            <translation>No balance was returned for any currency. The amount is unknown; this does not mean zero. You can query again.</translation>
         </message>
         <message>
-            <source>当前模型路由账号的余额 / API Key 额度：DSH 会话费用不提供；不能用登录钱包或费用小计替代。</source>
-            <translation>Balance / API key quota for the current model-route account: not provided by DSH conversation costs. The signed-in wallet and cost subtotals cannot be used instead.</translation>
+            <source>当前模型账号的余额或 API Key 额度不在此处显示，请向相应服务商查询。</source>
+            <translation>The balance or API key allowance for the current model’s account is not shown here. Check with the relevant provider.</translation>
         </message>
         <message>
             <source>关闭</source>
@@ -2122,8 +2252,8 @@ First 32 bytes (hex): %5</translation>
             <translation>Close archive</translation>
         </message>
         <message>
-            <source>只读本机历史：工具、系统记录、待审批与差异仅显示文本，不执行、不授权、不重发。</source>
-            <translation>Read-only local history. Tools, system records, pending approvals, and diffs are shown as text only. Nothing is executed, authorized, or sent again.</translation>
+            <source>选择本机归档查看历史内容。工具和审批等记录仅供阅读，不会执行、授权或重发。</source>
+            <translation>Select a local archive to read its history. Tool and approval records are read-only: they do not run actions, grant permission, or resend messages.</translation>
         </message>
         <message>
             <source>导入旧 chat.json</source>
@@ -2134,8 +2264,8 @@ First 32 bytes (hex): %5</translation>
             <translation>Restore to a new file</translation>
         </message>
         <message>
-            <source>恢复所选归档的原始字节；只能保存到新文件，不覆盖已有文件。</source>
-            <translation>Restore the selected archive’s original bytes to a new file only. Existing files will not be overwritten.</translation>
+            <source>将所选归档原样保存到新文件，不覆盖已有文件。</source>
+            <translation>Save the selected archive unchanged to a new file. Existing files will not be overwritten.</translation>
         </message>
         <message>
             <source>刷新归档</source>
@@ -2214,8 +2344,8 @@ First 32 bytes (hex): %5</translation>
             <translation>Archived messages</translation>
         </message>
         <message>
-            <source>共 %1 条 · 按原始顺序 · 历史详情仅为文本</source>
-            <translation>Messages: %1 · Original order · Historical details are text only</translation>
+            <source>共 %1 条消息 · 按原始顺序显示</source>
+            <translation>%1 messages · Shown in their original order</translation>
         </message>
         <message>
             <source>历史消息列表（按原始顺序）</source>
@@ -2242,16 +2372,16 @@ First 32 bytes (hex): %5</translation>
             <translation>Archived message body: %1: %2</translation>
         </message>
         <message>
-            <source>历史详情（仅文本，不执行）</source>
-            <translation>Historical details (text only; not executed)</translation>
+            <source>历史详情（只读）</source>
+            <translation>History details (read-only)</translation>
         </message>
         <message>
             <source>历史详情：%1</source>
             <translation>Historical details: %1</translation>
         </message>
         <message>
-            <source>原始附加字段；工具、审批、差异和未知字段不会激活任何操作。</source>
-            <translation>Original additional fields. Tools, approvals, diffs, and unknown fields do not activate any action.</translation>
+            <source>归档中的附加信息，可选择并复制；工具和审批等记录不会触发操作。</source>
+            <translation>Additional information from the archive. You can select and copy it; tool and approval records do not trigger actions.</translation>
         </message>
         <message>
             <source>打开归档后，在左侧选择 Chat 或 Code 工作区会话。</source>
@@ -2309,8 +2439,8 @@ First 32 bytes (hex): %5</translation>
             <translation>Return to conversation</translation>
         </message>
         <message>
-            <source>查看版本：</source>
-            <translation>View version: </translation>
+            <source>查看版本：%1</source>
+            <translation>View version: %1</translation>
         </message>
         <message>
             <source>父消息：%1 · 分叉截点 #%2</source>
@@ -2337,16 +2467,16 @@ First 32 bytes (hex): %5</translation>
             <translation>Checking the message on the host…</translation>
         </message>
         <message>
-            <source>当前版本：</source>
-            <translation>Current version: </translation>
+            <source>当前版本：%1</source>
+            <translation>Current version: %1</translation>
         </message>
         <message>
             <source>版本正文：</source>
             <translation>Version text: </translation>
         </message>
         <message>
-            <source>不支持单独删除消息版本；不会删除会话或级联删除其他版本。</source>
-            <translation>Individual message versions cannot be deleted. No conversation or related version will be deleted.</translation>
+            <source>此处可查看和复制版本正文，不提供删除操作。</source>
+            <translation>You can view and copy version text here. Deletion is not available on this screen.</translation>
         </message>
     </context>
     <context>
@@ -2391,8 +2521,22 @@ First 32 bytes (hex): %5</translation>
     <context>
         <name>DeskActionTile</name>
         <message>
-            <source>可点击或拖入原始内容</source>
-            <translation>Click or drag the original content here.</translation>
+            <source>点击处理选中的暂存内容，或拖入原始文件、图片或文本</source>
+            <translation>Click to process selected staged items, or drag original files, images, or text here</translation>
+        </message>
+        <message>
+            <source>%1
+点击可处理选中的暂存内容，也可将原始文件、图片或文本拖到此处。</source>
+            <translation>%1
+Click to process the selected staged items, or drag original files, images, or text here.</translation>
+        </message>
+        <message>
+            <source>点击可处理选中的暂存内容，也可将原始文件、图片或文本拖到此处。</source>
+            <translation>Click to process the selected staged items, or drag original files, images, or text here.</translation>
+        </message>
+        <message>
+            <source>未执行操作。请先选择暂存内容，或将原始文件、图片或文本拖到此处。</source>
+            <translation>No action was taken. Select staged items first, or drag original files, images, or text here.</translation>
         </message>
     </context>
     <context>
@@ -2513,12 +2657,12 @@ First 32 bytes (hex): %5</translation>
     <context>
         <name>WindowJumpGrid</name>
         <message>
-            <source>系统网格只列出打开时所在屏幕上的窗口。请在目标窗口的缩略图上松手；如果没有目标缩略图，请取消窗口选择。</source>
-            <translation>The system grid lists windows on the display where it opened. Release over the destination window’s thumbnail. If it isn’t listed, cancel window selection.</translation>
+            <source>系统窗口网格只显示打开时所在屏幕的窗口。保持拖拽，移到目标窗口的缩略图上再松手；是否接收内容由目标应用决定。找不到目标时，按 Esc 或选择“取消窗口选择”。</source>
+            <translation>The system window grid shows windows on the display where it opened. Keep dragging and release over the destination window’s thumbnail. The destination app decides whether to accept the content. If the window is missing, press Esc or choose Cancel window selection.</translation>
         </message>
         <message>
-            <source>关闭本次系统网格，不向目标窗口投递内容。</source>
-            <translation>Close the system grid without dropping anything on a window.</translation>
+            <source>关闭系统窗口网格，不向目标窗口投递内容。也可按 Esc 取消。</source>
+            <translation>Close the system window grid without dropping content on a window. You can also press Esc to cancel.</translation>
         </message>
         <message>
             <source>传送门</source>
@@ -2533,20 +2677,20 @@ First 32 bytes (hex): %5</translation>
             <translation>Window switcher</translation>
         </message>
         <message>
-            <source>保持拖拽进入此区域以选择窗口；普通悬停、点击和刷新不会开始窗口选择。这里只导航，不接收内容。</source>
-            <translation>Drag an item into this area to choose a window. Hovering without dragging, clicking, or refreshing does not start window selection. This area switches windows; it does not accept drops.</translation>
+            <source>拖拽内容进入此区域，再移到窗口卡片上停留片刻以切换窗口。请继续拖到目标应用的接收区域再松手；此处不接收内容。按 Esc 可取消窗口选择。</source>
+            <translation>Drag an item into this area, then pause over a window card to switch windows. Keep dragging to a drop area in the destination app before releasing; this area does not accept drops. Press Esc to cancel window selection.</translation>
         </message>
         <message>
             <source>保持拖拽
-移到目标窗口</source>
+在目标窗口上停留</source>
             <translation>Keep dragging
-to a window</translation>
+and pause over a window</translation>
         </message>
         <message>
             <source>拖到这里
-选择窗口跃迁</source>
+打开窗口选择</source>
             <translation>Drag here
-to pick a window</translation>
+to open window selection</translation>
         </message>
         <message>
             <source>拖拽悬停或点击窗口</source>
@@ -2565,12 +2709,12 @@ to pick a window</translation>
             <translation>Cancel window selection</translation>
         </message>
         <message>
-            <source>恢复本次选择改变的窗口与焦点；原始拖拽内容不受影响。</source>
-            <translation>Restore the windows and focus changed during selection. The item being dragged is unchanged.</translation>
+            <source>取消本次窗口选择，恢复被改变的窗口状态与焦点；不会投递或修改拖拽内容。也可按 Esc 取消。</source>
+            <translation>Cancel window selection and restore the window states and focus changed during selection. This does not deliver or modify the dragged content. You can also press Esc to cancel.</translation>
         </message>
         <message>
-            <source>没有可跃迁的窗口</source>
-            <translation>No windows to switch to</translation>
+            <source>没有可选择的窗口</source>
+            <translation>No windows available to select</translation>
         </message>
     </context>
     <context>
@@ -2755,8 +2899,8 @@ You can keep editing your draft.</translation>
             <translation>Desktop connection proxy for DSH</translation>
         </message>
         <message>
-            <source>代理仅用于绑定的 DSH HTTPS 目标及其实时连接。回环地址始终直连；不会修改系统代理或引擎的对外请求。更换路由后须重新登录。</source>
-            <translation>This proxy is used only for its bound DSH HTTPS address and real-time connection. Loopback addresses always connect directly. It does not change the system proxy or the engine’s outgoing requests. Sign in again after changing the route.</translation>
+            <source>此代理只用于桌面连接指定的 DSH HTTPS 地址及其实时连接，本机回环地址始终直连。系统代理和引擎的对外请求不受影响。更换路由后，请打开“引擎连接”重新登录。</source>
+            <translation>This proxy is only for the desktop connection to the specified DSH HTTPS address and its real-time connection. Loopback addresses always connect directly. It does not change the system proxy or the engine’s outgoing requests. After changing the route, open Engine connection and sign in again.</translation>
         </message>
         <message>
             <source>直接连接</source>
@@ -2775,12 +2919,12 @@ You can keep editing your draft.</translation>
             <translation>HTTP proxy address</translation>
         </message>
         <message>
-            <source>已输入代理认证，仅本次运行有效。</source>
-            <translation>Proxy credentials entered. They apply only to this run.</translation>
+            <source>代理凭据已填写，尚未保存。保存后仅本次运行有效，不会写入磁盘。</source>
+            <translation>Proxy credentials entered but not saved. Saving uses them only for this run; they are not written to disk.</translation>
         </message>
         <message>
-            <source>本次未填写代理认证；留空保存不使用认证。</source>
-            <translation>No proxy credentials entered for this run. Saving with these fields blank uses no authentication.</translation>
+            <source>用户名和密码为空。若此时保存，将不使用代理认证。</source>
+            <translation>The username and password fields are empty. Saving now will use no proxy authentication.</translation>
         </message>
         <message>
             <source>代理用户名</source>
@@ -2828,6 +2972,10 @@ You can keep editing your draft.</translation>
         <message>
             <source>已启用所选目录。原目录保留，暂存内容和待办未移动。</source>
             <translation>The selected folder is now in use. The old folder was kept. Staged content and to-dos have not moved.</translation>
+        </message>
+        <message>
+            <source>本次由 --data-dir 指定桌面数据和设置目录。如需更换，请用新的绝对目录启动。</source>
+            <translation>The --data-dir option sets the folder for desktop data and settings. To use a different folder, restart with its absolute path.</translation>
         </message>
     </context>
     <context>
@@ -2960,6 +3108,10 @@ You can keep editing your draft.</translation>
             <source>作品许可</source>
             <translation>Artwork licenses</translation>
         </message>
+        <message>
+            <source>当前目录没有可用的形象包。请输入存放形象包的目录，再点“刷新形象包”。</source>
+            <translation>No usable mascot packs were found in this folder. Enter the folder containing your packs, then choose “Refresh mascot packs”.</translation>
+        </message>
     </context>
     <context>
         <name>KitView</name>
@@ -3046,12 +3198,12 @@ You can keep editing your draft.</translation>
             <translation>Enter a positive integer in tokens</translation>
         </message>
         <message>
-            <source>当前适配器不支持保存模型默认温度。单次请求可指定温度，但不会成为这个模型的默认值。</source>
-            <translation>The current adapter cannot save a model’s default temperature. A temperature can be set for an individual request, but it will not become this model’s default.</translation>
+            <source>此处不支持保存模型默认温度。单次请求可指定温度，但不会更改模型默认值。</source>
+            <translation>Saving a model’s default temperature is not supported here. You can set a temperature for an individual request, but it will not change the model’s default.</translation>
         </message>
         <message>
-            <source>当前适配器不支持保存模型默认 Top-p；不会将该值写入宿主。</source>
-            <translation>The current adapter cannot save a model’s default Top-p. The value will not be written to the host.</translation>
+            <source>此处不支持保存模型默认 Top-p。</source>
+            <translation>You can’t save a default Top-p value for this model here.</translation>
         </message>
         <message>
             <source>保存输出上限</source>
@@ -3125,12 +3277,12 @@ You can keep editing your draft.</translation>
             <translation>Pair a phone</translation>
         </message>
         <message>
-            <source>配对仅授权一部手机与此电脑建立连接，不是 DSH 工具操作的批准。请在手机上使用 DSH Go；切勿将二维码或八位验证码发送到聊天、日志或模型。</source>
+            <source>配对仅授权一部手机连接此电脑，不会批准 DSH 工具操作。请在手机上使用 DSH Go；切勿将二维码或八位验证码发到聊天、日志或模型。</source>
             <translation>Pairing lets one phone connect to this computer. It does not approve DSH tool actions. Use DSH Go on your phone. Never send the QR code or eight-digit verification code to a chat, a log, or a model.</translation>
         </message>
         <message>
-            <source>此插件不支持配对，或尚未确认是否支持。请刷新以检查；不会改用安全性更低的登录方式。</source>
-            <translation>Pairing is not supported by this plugin, or support has not been confirmed. Refresh to check. A less secure sign-in method will not be used.</translation>
+            <source>手机配对暂不可用。请刷新远程状态；若仍不可用，请检查 DSH 远程插件是否支持配对。</source>
+            <translation>Phone pairing is currently unavailable. Refresh the remote status. If pairing is still unavailable, check whether the DSH remote plugin supports it.</translation>
         </message>
         <message>
             <source>生成配对二维码…</source>
@@ -3221,16 +3373,16 @@ Fingerprint: %3</translation>
             <translation>Unknown platform</translation>
         </message>
         <message>
-            <source>断开连接不会撤销授权。要管理单个设备或撤销授权，请打开远程服务的设备管理。</source>
-            <translation>Disconnecting does not revoke authorization. To manage or revoke access for an individual device, open device management in the remote service.</translation>
+            <source>断开连接不会撤销设备授权。若要撤销某个设备的授权，请打开远程服务的设备管理。</source>
+            <translation>Disconnecting does not revoke device access. To revoke access for a device, open device management in the remote service.</translation>
         </message>
         <message>
-            <source>DSH 会话授权仍在聊天中处理</source>
-            <translation>DSH session approvals stay in chat</translation>
+            <source>DSH 工具操作审批</source>
+            <translation>DSH tool approvals</translation>
         </message>
         <message>
-            <source>请在选中的 DSH 会话中查看并处理待批准的工具操作。设备配对不会批准工具、授予永久工具权限、回答问题或接管桌面会话。远程管理变更后会刷新共享的会话状态。</source>
-            <translation>Review pending tool requests in the selected DSH conversation. Pairing a device does not approve tools, grant permanent tool permissions, answer questions, or give control of a desktop session. Changes to remote management refresh shared session status.</translation>
+            <source>请回到聊天，在对应的 DSH 会话中查看并批准或拒绝工具操作。手机配对不会批准工具、授予永久工具权限、回答问题或接管桌面会话。</source>
+            <translation>Return to chat and open the relevant DSH conversation to review and approve or deny tool actions. Pairing a phone does not approve tools, grant permanent tool permissions, answer questions, or give control of a desktop session.</translation>
         </message>
         <message>
             <source>刷新 DSH 会话状态</source>
@@ -3249,20 +3401,20 @@ Fingerprint: %3</translation>
             <translation>Confirm</translation>
         </message>
         <message>
-            <source>远程连接或配对状态已变化，请取消后重新打开确认。</source>
-            <translation>The connection or pairing status changed. Cancel and reopen this confirmation.</translation>
+            <source>远程连接或配对状态已变化。请点“取消”，核对当前设备后重新发起操作。</source>
+            <translation>The connection or pairing status changed. Select Cancel, check the current device, then start the action again.</translation>
         </message>
         <message>
-            <source>生成私密配对码？</source>
-            <translation>Generate a private pairing code?</translation>
+            <source>生成私密配对二维码？</source>
+            <translation>Generate a private pairing QR code?</translation>
         </message>
         <message>
-            <source>这会将远程插件切回本地模式，并在此电脑生成限时二维码。仅使用您要授权的手机扫描，核对显示的服务地址和宿主指纹，然后在这里输入手机上的验证码。仅展示二维码不会授权任何设备。</source>
-            <translation>This will switch the remote plugin back to local mode and generate a time-limited QR code on this computer. Scan it only with the phone you want to authorize. Check the service address and host fingerprint, then enter the code from your phone here. Showing the QR code alone does not authorize a device.</translation>
+            <source>将切回远程插件的本地模式，并在此电脑生成限时二维码。只用您要授权的手机扫描，核对服务地址和此电脑的指纹，再在这里输入手机上的验证码。显示二维码不会授权设备。</source>
+            <translation>This switches the remote plugin back to local mode and generates a time-limited QR code on this computer. Scan it only with the phone you want to authorize. Check the service address and this computer’s fingerprint, then enter the code from your phone here. Showing the QR code does not authorize a device.</translation>
         </message>
         <message>
-            <source>使用唯一一次验证码校验机会？</source>
-            <translation>Use the one verification attempt?</translation>
+            <source>提交验证码并配对？</source>
+            <translation>Submit the verification code to pair?</translation>
         </message>
         <message>
             <source>请确认上方显示的手机身份和指纹与您的手机一致。服务只接受一次验证码提交，验证码错误会终止本次配对。若结果不明确，只能查询原提交的结果，不能重新尝试验证码。</source>
@@ -3273,24 +3425,32 @@ Fingerprint: %3</translation>
             <translation>Cancel this device pairing?</translation>
         </message>
         <message>
-            <source>请求取消此次配对。已完成的设备授权关系无法通过取消配对撤销；请以服务返回的状态为准。</source>
-            <translation>Ask the service to cancel this pairing. Canceling cannot revoke access already granted to a device. Check the status returned by the service.</translation>
+            <source>将请求取消本次配对，请查看服务返回的结果。取消配对不会撤销已完成的设备授权；如需撤销，请打开远程服务的设备管理。</source>
+            <translation>This asks the service to cancel this pairing. Check the result returned by the service. Canceling pairing does not revoke access already granted to a device. To revoke it, open device management in the remote service.</translation>
         </message>
         <message>
-            <source>重新连接此远程宿主？</source>
-            <translation>Reconnect this remote host?</translation>
+            <source>重新连接此电脑？</source>
+            <translation>Reconnect this computer?</translation>
         </message>
         <message>
             <source>这会明确启用插件的宿主控制，并使用已有授权请求重新连接。不会批准任何待处理的 DSH 工具操作。</source>
             <translation>This enables host control in the plugin and requests reconnection using the existing authorization. It does not approve pending DSH tool actions.</translation>
         </message>
         <message>
-            <source>退出两种远程身份？</source>
-            <translation>Sign out of both remote identities?</translation>
+            <source>退出此安装的远程登录？</source>
+            <translation>Sign out of remote access for this installation?</translation>
         </message>
         <message>
             <source>这会退出此安装中的远程宿主和远程客户端两种身份，请求服务端撤销其授权，清除插件保存的授权并停止连接；不限于某一部手机。若请求失败，本地退出仍可能已完成，必须核实服务端是否已撤权。DSH 登录不受影响。</source>
             <translation>This signs out both the remote host and remote client for this installation, asks the service to revoke their authorizations, clears the plugin’s saved authorizations, and stops the connection. It is not limited to one phone. Local sign-out may complete even if the request fails. Check whether the service revoked access. Your DSH sign-in does not change.</translation>
+        </message>
+        <message>
+            <source>尚未登录本机 DSH。请打开“引擎连接”，使用本机 DSH 的启动链接登录。</source>
+            <translation>You are not signed in to the local DSH instance. Open Engine connection and sign in with its launch URL.</translation>
+        </message>
+        <message>
+            <source>当前连接不是本机 DSH，无法在这里管理远程设备。请打开“引擎连接”，改用本机 DSH 的启动链接登录。</source>
+            <translation>The current DSH connection is not local, so you cannot manage remote devices here. Open Engine connection and sign in with the local DSH launch URL.</translation>
         </message>
     </context>
     <context>
@@ -3348,12 +3508,12 @@ Fingerprint: %3</translation>
             <translation>Settings sections</translation>
         </message>
         <message>
-            <source>不提供统一重置</source>
-            <translation>No single reset option</translation>
+            <source>请在各分区修改设置</source>
+            <translation>Change settings in each section</translation>
         </message>
         <message>
-            <source>连接、授权、模型和数据设置分别保存，不会在这里统一重置。</source>
-            <translation>Connection, authorization, model, and data settings are saved separately. They cannot be reset together here.</translation>
+            <source>连接与登录请选“引擎连接”，手机配对请选“远程设备”，代理请选“连接代理”；模型和数据请分别选“模型请求”和“数据目录”。</source>
+            <translation>For connections and sign-in, select Engine connection; for phone pairing, Remote devices; for the proxy, Connection proxy. Model and data settings are under Model requests and Data directory.</translation>
         </message>
         <message>
             <source>连接到 DSH</source>
@@ -3480,6 +3640,10 @@ Fingerprint: %3</translation>
             <source>主机连接已重置，图文处理结果未知。请回到原主机核对会话记录，再决定是否手动重发。</source>
             <translation>The host connection was reset. The result of the image request is unknown. Check the conversation history on the original host before deciding whether to resend.</translation>
         </message>
+        <message>
+            <source>会话 %1 排序：%2</source>
+            <translation>Reordering session %1: %2</translation>
+        </message>
     </context>
     <context>
         <name>ChatSession</name>
@@ -3516,6 +3680,22 @@ Fingerprint: %3</translation>
             <source>在本机查看原始内容。</source>
             <translation>Preview the original content on this device.</translation>
         </message>
+        <message>
+            <source>关闭预览</source>
+            <translation>Close preview</translation>
+        </message>
+        <message>
+            <source>原始内容</source>
+            <translation>Original content</translation>
+        </message>
+        <message>
+            <source>原图预览：%1</source>
+            <translation>Original image preview: %1</translation>
+        </message>
+        <message>
+            <source>原始文本</source>
+            <translation>Original text</translation>
+        </message>
     </context>
     <context>
         <name>DraftDestinationDialog</name>
@@ -3531,12 +3711,32 @@ Fingerprint: %3</translation>
             <source>还没有会话。请先新建会话，再回来添加图文。</source>
             <translation>No conversations yet. Create one, then return here to add your text and images.</translation>
         </message>
+        <message>
+            <source>选择草稿会话</source>
+            <translation>Choose a conversation for the draft</translation>
+        </message>
+        <message>
+            <source>选择草稿目标：%1</source>
+            <translation>Choose draft destination: %1</translation>
+        </message>
+        <message>
+            <source>未命名会话</source>
+            <translation>Untitled conversation</translation>
+        </message>
+        <message>
+            <source>取消</source>
+            <translation>Cancel</translation>
+        </message>
+        <message>
+            <source>加入此会话草稿</source>
+            <translation>Add to this conversation’s draft</translation>
+        </message>
     </context>
     <context>
         <name>DeskWindowTarget</name>
         <message>
-            <source>%1。拖拽时悬停切换窗口，继续拖入目标应用后再松手；此按钮不会代替目标应用接收内容。</source>
-            <translation>%1. While dragging, hover here to switch windows, then continue into the destination app before releasing. This button does not accept the drop for the app.</translation>
+            <source>%1。点击或按 Enter 切换到此窗口。拖拽时停留片刻即可切换；继续拖到目标应用的接收区域，再松手投递。此处只切换窗口，不接收内容。</source>
+            <translation>%1. Click or press Enter to switch to this window. While dragging, pause here to switch, then continue to a drop area in the destination app before releasing. This control only switches windows; it does not accept drops.</translation>
         </message>
         <message>
             <source>切换到窗口：%1</source>
@@ -3705,8 +3905,8 @@ Fingerprint: %3</translation>
             <translation>The to-do item was sent to another host. Return to the original host to check.</translation>
         </message>
         <message>
-            <source>列表已重新读取。若找到了这条待办，结束核对；若仍需添加，重新编辑后再提交。</source>
-            <translation>The list has been reloaded. If you found the item, finish checking. If it still needs to be added, edit it again before submitting.</translation>
+            <source>已刷新列表。如果事项已添加，请点“结束核对”；如需重新提交，请点“重新编辑上次新增”。</source>
+            <translation>List refreshed. If the to-do is listed, choose “Finish checking”. To submit it again, choose “Edit previous addition again”.</translation>
         </message>
         <message>
             <source>未连接待办主机。可以先写草稿，连接后再保存。</source>
@@ -4156,6 +4356,191 @@ Fingerprint: %3</translation>
         <message>
             <source>朗读失败。请检查本地语音引擎和音频输出。</source>
             <translation>Read-aloud failed. Check the local speech engine and audio output.</translation>
+        </message>
+    </context>
+    <context>
+        <name>ChatRequestCard</name>
+        <message>
+            <source>回答没有提交。请检查连接，再回到这张卡片。</source>
+            <translation>Your answer was not submitted. Check the connection, then return to this card.</translation>
+        </message>
+        <message>
+            <source>会话 %1；审批事件 %2</source>
+            <translation>Session %1; approval event %2</translation>
+        </message>
+        <message>
+            <source>需要你的许可</source>
+            <translation>Permission needed</translation>
+        </message>
+        <message>
+            <source>需要你的回答</source>
+            <translation>Your answer is needed</translation>
+        </message>
+        <message>
+            <source>正在提交…</source>
+            <translation>Submitting…</translation>
+        </message>
+        <message>
+            <source>已拒绝，未执行此操作</source>
+            <translation>Denied. The action did not run.</translation>
+        </message>
+        <message>
+            <source>已允许这一次</source>
+            <translation>Allowed this time</translation>
+        </message>
+        <message>
+            <source>审批已取消，未获许可</source>
+            <translation>Approval canceled. Permission was not granted.</translation>
+        </message>
+        <message>
+            <source>没有可用审批通道，未获许可</source>
+            <translation>No approval channel is available. Permission was not granted.</translation>
+        </message>
+        <message>
+            <source>已处理</source>
+            <translation>Handled</translation>
+        </message>
+        <message>
+            <source>已失效</source>
+            <translation>No longer active</translation>
+        </message>
+        <message>
+            <source>可在新回合回答</source>
+            <translation>You can answer in a new turn</translation>
+        </message>
+        <message>
+            <source>剩余 %1 秒</source>
+            <translation>%1 s remaining</translation>
+        </message>
+        <message>
+            <source>等待处理</source>
+            <translation>Pending</translation>
+        </message>
+        <message>
+            <source>工具：%1</source>
+            <translation>Tool: %1</translation>
+        </message>
+        <message>
+            <source>请回到这个问题所在的会话回答。</source>
+            <translation>Return to the conversation where this question was asked to answer it.</translation>
+        </message>
+        <message>
+            <source>会话尚未就绪。请在同步完成后提交回答。</source>
+            <translation>This conversation is still syncing. Submit your answer once it is ready.</translation>
+        </message>
+        <message>
+            <source>答题时间已到，不能再提交这次回答。</source>
+            <translation>This question has timed out and no longer accepts answers.</translation>
+        </message>
+        <message>
+            <source>还有问题未回答。请为每个问题选择选项或填写回答。</source>
+            <translation>Some questions are unanswered. Choose an option or enter an answer for each one.</translation>
+        </message>
+        <message>
+            <source>回答尚未发送。提交后会开始新回合。</source>
+            <translation>Your answer has not been sent. Submitting it will start a new turn.</translation>
+        </message>
+        <message>
+            <source>回答已填好。点“提交回答”发送。</source>
+            <translation>Your answer is ready. Choose “Submit answer” to send it.</translation>
+        </message>
+        <message>
+            <source>允许这一次</source>
+            <translation>Allow this time</translation>
+        </message>
+        <message>
+            <source>拒绝</source>
+            <translation>Deny</translation>
+        </message>
+        <message>
+            <source>转交审批</source>
+            <translation>Pass to another approver</translation>
+        </message>
+        <message>
+            <source>作为新回合发送回答</source>
+            <translation>Send answer as a new turn</translation>
+        </message>
+        <message>
+            <source>提交回答</source>
+            <translation>Submit answer</translation>
+        </message>
+        <message>
+            <source>忽略此问题</source>
+            <translation>Ignore this question</translation>
+        </message>
+        <message>
+            <source>不回答</source>
+            <translation>Skip answer</translation>
+        </message>
+        <message>
+            <source>无法取消：请求可能已失效。</source>
+            <translation>Could not cancel. The request may no longer be active.</translation>
+        </message>
+        <message>
+            <source>会话尚未就绪。请在同步完成后决定是否允许。</source>
+            <translation>This conversation is still syncing. Wait for it to finish before deciding whether to allow the action.</translation>
+        </message>
+        <message>
+            <source>审批决定未提交。请检查连接和请求状态。</source>
+            <translation>The approval decision was not submitted. Check the connection and request status.</translation>
+        </message>
+        <message>
+            <source>通知对应的审批：%1
+请查看下方请求和状态。打开通知不会提交审批决定。</source>
+            <translation>Approval from the notification: %1
+Review the request and its status below. Opening a notification does not submit a decision.</translation>
+        </message>
+    </context>
+    <context>
+        <name>DownloadReplaceDialog</name>
+        <message>
+            <source>确认替换下载文件</source>
+            <translation>Replace the existing file?</translation>
+        </message>
+        <message>
+            <source>取消</source>
+            <translation>Cancel</translation>
+        </message>
+        <message>
+            <source>替换</source>
+            <translation>Replace</translation>
+        </message>
+        <message>
+            <source>替换以下已有文件？</source>
+            <translation>Replace this file?</translation>
+        </message>
+        <message>
+            <source>已有下载文件</source>
+            <translation>Existing file</translation>
+        </message>
+        <message>
+            <source>完整下载成功后才替换，取消不修改原文件。</source>
+            <translation>The existing file will be replaced only after the download finishes successfully. Cancel to leave it unchanged.</translation>
+        </message>
+    </context>
+    <context>
+        <name>ChatDraft</name>
+        <message>
+            <source>连接或工作区已改变；原件上传授权已撤销，附件仍在草稿中。</source>
+            <translation>The connection or workspace changed. Permission to upload originals was cleared; the attachments are still in your draft.</translation>
+        </message>
+        <message>
+            <source>消息未发送，草稿已保留。</source>
+            <translation>Message not sent. Your draft is still here.</translation>
+        </message>
+    </context>
+    <context>
+        <name>ChatMarkdown</name>
+        <message>
+            <source>消息正文</source>
+            <translation>Message text</translation>
+        </message>
+    </context>
+    <context>
+        <name>ModelRequestSettings</name>
+        <message>
+            <source>宿主未确认保存输出上限；请重新读取模型设置检查结果</source>
+            <translation>The host has not confirmed the output limit was saved. Reload the model settings to check.</translation>
         </message>
     </context>
 </TS>

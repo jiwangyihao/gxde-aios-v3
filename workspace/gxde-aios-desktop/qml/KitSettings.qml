@@ -12,6 +12,20 @@ Item {
     implicitHeight: contents.implicitHeight
     readonly property var packs: [{id: "", name: qsTr("不使用形象包")}].concat(host.mascotPacks)
 
+    component SettingsSwitch: GX.Switch {
+        id: control
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        contentItem: GX.Label {
+            text: control.text
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            verticalAlignment: Text.AlignVCenter
+            leftPadding: control.mirrored ? 0 : control.indicator.width + control.spacing
+            rightPadding: control.mirrored ? control.indicator.width + control.spacing : 0
+        }
+    }
+
     ColumnLayout {
         id: contents
         width: root.width
@@ -33,20 +47,11 @@ Item {
                 Layout.fillWidth: true
                 ColumnLayout {
                     width: parent.width
-                    GX.Switch {
+                    SettingsSwitch {
                         id: activation
-                        Layout.fillWidth: true
                         text: pluginRow.modelData.title || pluginRow.modelData.pkg
                         checked: pluginRow.modelData.enabled
                         enabled: pluginRow.modelData.native && pluginRow.modelData.state === "ok"
-                        contentItem: GX.Label {
-                            text: activation.text
-                            textFormat: Text.PlainText
-                            wrapMode: Text.Wrap
-                            verticalAlignment: Text.AlignVCenter
-                            leftPadding: activation.mirrored ? 0 : activation.indicator.width + activation.spacing
-                            rightPadding: activation.mirrored ? activation.indicator.width + activation.spacing : 0
-                        }
                         onToggled: root.host.setPluginEnabled(pluginRow.modelData.pkg, checked)
                     }
                     GX.Label { Layout.fillWidth: true; text: pluginRow.modelData.pkg + " · " + (pluginRow.modelData.state === "ok" ? qsTr("可用") : pluginRow.modelData.state); textFormat: Text.PlainText; wrapMode: Text.Wrap }
@@ -71,7 +76,7 @@ Item {
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
         }
-        GX.Switch { text: qsTr("允许在浏览器中打开网页扩展"); checked: root.host.webExtensionsEnabled; onToggled: root.host.webExtensionsEnabled = checked }
+        SettingsSwitch { text: qsTr("允许在浏览器中打开网页扩展"); checked: root.host.webExtensionsEnabled; onToggled: root.host.webExtensionsEnabled = checked }
         GX.TextField {
             id: webAddress
             Layout.fillWidth: true
@@ -89,7 +94,9 @@ Item {
         GX.Label { Layout.topMargin: Metrics.spaceM; Layout.fillWidth: true; text: qsTr("形象包"); font.pixelSize: Metrics.titleSize; font.bold: true; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading }
         GX.Label {
             Layout.fillWidth: true
-            text: qsTr("选择有权使用的本地形象包，选中后可查看作者和许可。")
+            text: root.host.mascotPacks.length === 0
+                  ? qsTr("当前目录没有可用的形象包。请输入存放形象包的目录，再点“刷新形象包”。")
+                  : qsTr("选择有权使用的本地形象包，选中后可查看作者和许可。")
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
         }
@@ -103,7 +110,7 @@ Item {
             onEditingFinished: root.host.mascotDirectory = text
         }
         GX.Button { text: qsTr("刷新形象包"); onClicked: { root.host.mascotDirectory = packDirectory.text; root.host.reloadMascots() } }
-        GX.Switch { text: qsTr("显示所选形象"); checked: root.host.mascotEnabled; onToggled: root.host.mascotEnabled = checked }
+        SettingsSwitch { text: qsTr("显示所选形象"); checked: root.host.mascotEnabled; onToggled: root.host.mascotEnabled = checked }
         LiveComboBox {
             id: packChoice
             Layout.fillWidth: true
