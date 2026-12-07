@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Templates as T
 import QtQuick.Layouts
 import QtQuick.Controls.Gxde 1.0 as GX
 import "ShellMetrics.js" as Metrics
@@ -167,34 +168,78 @@ Item {
         id: options
         ColumnLayout {
             id: optionsGroup
-            property var selection: Array.isArray(root.node.selected) ? root.node.selected.slice() : root.node.selected === undefined || root.node.selected === null ? [] : [root.node.selected]
+            readonly property var selection: typeof root.node.selected === "string"
+                ? [root.node.selected] : root.node.selected || []
+            readonly property int selectedIndex: selection.length === 1
+                ? (root.node.options || []).findIndex(option => option.value === selection[0]) : -1
+            enabled: !!root.node.id && !root.waiting(root.node.id)
+
+            function moveFocus(index, step) {
+                const target = choices.itemAt((index + step + choices.count) % choices.count)
+                if (target) target.forceActiveFocus(step > 0 ? Qt.TabFocusReason : Qt.BacktabFocusReason)
+            }
+
+            component ChoiceLabel: GX.Label {
+                required property T.AbstractButton control
+                text: control.text
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                leftPadding: control.mirrored ? 0 : control.indicator.width + control.spacing
+                rightPadding: control.mirrored ? control.indicator.width + control.spacing : 0
+                verticalAlignment: Text.AlignVCenter
+                color: control.enabled ? GX.GxdePalette.text : GX.GxdePalette.textDisabled
+                background: Rectangle {
+                    color: "transparent"
+                    border.width: control.visualFocus ? Metrics.focusWidth : 0
+                    border.color: GX.GxdePalette.highlight
+                }
+            }
             Repeater {
+                id: choices
                 model: root.node.options || []
-                delegate: GX.CheckBox {
-                    id: choice
+                delegate: root.node.multi ? many : one
+            }
+            Component {
+                id: one
+                GX.RadioButton {
+                    id: radio
+                    required property var modelData
+                    required property int index
+                    Layout.fillWidth: true
+                    focusPolicy: Qt.StrongFocus
+                    text: root.label(modelData.label) + (modelData.description ? " — " + modelData.description : "")
+                    // The Host commits selection; the native button must not change it on release.
+                    checkable: false
+                    autoExclusive: false
+                    checked: index === optionsGroup.selectedIndex
+                    Accessible.checkable: true
+                    Accessible.checked: checked
+                    contentItem: ChoiceLabel { control: radio }
+                    Keys.onDownPressed: optionsGroup.moveFocus(index, 1)
+                    Keys.onUpPressed: optionsGroup.moveFocus(index, -1)
+                    Keys.onRightPressed: optionsGroup.moveFocus(index, mirrored ? -1 : 1)
+                    Keys.onLeftPressed: optionsGroup.moveFocus(index, mirrored ? 1 : -1)
+                    Keys.onReturnPressed: event => { if (!event.isAutoRepeat) clicked() }
+                    Keys.onEnterPressed: event => { if (!event.isAutoRepeat) clicked() }
+                    onClicked: if (!checked) root.trigger(root.node.id, {value: modelData.value})
+                }
+            }
+            Component {
+                id: many
+                GX.CheckBox {
+                    id: box
                     required property var modelData
                     Layout.fillWidth: true
+                    focusPolicy: Qt.StrongFocus
                     text: root.label(modelData.label) + (modelData.description ? " — " + modelData.description : "")
-                    enabled: !!root.node.id && !root.waiting(root.node.id)
-                    checked: optionsGroup.selection.indexOf(modelData.value) !== -1
-                    contentItem: GX.Label {
-                        text: choice.text
-                        textFormat: Text.PlainText
-                        wrapMode: Text.Wrap
-                        leftPadding: choice.mirrored ? 0 : choice.indicator.width + choice.spacing
-                        rightPadding: choice.mirrored ? choice.indicator.width + choice.spacing : 0
-                        verticalAlignment: Text.AlignVCenter
-                    }
+                    checkState: optionsGroup.selection.indexOf(modelData.value) >= 0 ? Qt.Checked : Qt.Unchecked
+                    nextCheckState: () => checkState
+                    contentItem: ChoiceLabel { control: box }
+                    Keys.onReturnPressed: event => { if (!event.isAutoRepeat) clicked() }
+                    Keys.onEnterPressed: event => { if (!event.isAutoRepeat) clicked() }
                     onClicked: {
-                        if (root.node.multi) {
-                            let values = optionsGroup.selection.slice()
-                            let at = values.indexOf(modelData.value)
-                            if (at >= 0) values.splice(at, 1)
-                            else values.push(modelData.value)
-                            root.trigger(root.node.id, {values: values})
-                        } else root.trigger(root.node.id, {value: modelData.value})
-                        // Server data owns selection. A failed invoke never leaves a false selection.
-                        checked = Qt.binding(function() { return optionsGroup.selection.indexOf(modelData.value) !== -1 })
+                        const value = modelData.value, selected = optionsGroup.selection
+                        root.trigger(root.node.id, {values: checked ? selected.filter(v => v !== value) : [...selected, value]})
                     }
                 }
             }
