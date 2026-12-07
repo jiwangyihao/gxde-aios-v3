@@ -462,6 +462,7 @@ SurfaceCard {
             text: qsTr("发送时会将原图附到当前会话。原图可能含元数据。")
         }
         GX.Label {
+            objectName: "chatDraftLocalError"
             Layout.fillWidth: true
             visible: root.draft.error.length > 0
             text: root.draft.error
@@ -470,6 +471,43 @@ SurfaceCard {
             Accessible.role: Accessible.AlertMessage
             Accessible.name: text
             color: Colors.errorInk(GX.GxdePalette)
+        }
+        ColumnLayout {
+            id: rejectionNotice
+            readonly property var failure: root.draft.admissionFailure
+            visible: !!failure
+            Layout.fillWidth: true
+            spacing: Metrics.spaceXS
+            onFailureChanged: if (diagnosticToggle) diagnosticToggle.checked = false
+            GX.Label {
+                objectName: "chatDraftFailure"
+                text: rejectionNotice.failure ? rejectionNotice.failure.message : ""
+                Layout.fillWidth: true
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                color: Colors.errorInk(GX.GxdePalette)
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
+            }
+            GX.ToolButton {
+                id: diagnosticToggle
+                objectName: "chatDraftDiagnostics"
+                text: qsTr("诊断详情")
+                checkable: true
+                focusPolicy: Qt.StrongFocus
+                Accessible.name: text
+            }
+            Loader {
+                Layout.fillWidth: true
+                active: rejectionNotice.visible && diagnosticToggle.checked
+                visible: active
+                sourceComponent: GX.Label {
+                    objectName: "chatDraftDiagnosticText"
+                    text: rejectionNotice.failure ? rejectionNotice.failure.diagnostic : ""
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                }
+            }
         }
         Repeater {
             model: root.draft.recoverable

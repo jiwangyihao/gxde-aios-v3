@@ -35,8 +35,9 @@ Window {
         property var sent: []
         property int cancelCount: 0
         signal changed()
+        signal sendStarted(string requestId)
         signal sendAccepted(string requestId)
-        signal sendFailed(string requestId, string reason)
+        signal sendFailed(string requestId, string error, var details)
         signal imagePromptFailed(string requestId, string reason, string originalText, var originalItems)
         // ChatSession.h uses one changed signal for these public properties.
         onReadyChanged: changed()
@@ -48,6 +49,7 @@ Window {
             if (!ready || sending)
                 return false
             sending = true
+            sendStarted("fixture-accepted-" + (sent.length + 1))
             sent = sent.concat([{text: text, attachments: attachments}])
             return true
         }
