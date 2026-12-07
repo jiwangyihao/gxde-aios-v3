@@ -15,7 +15,7 @@ if [[ ${1:-} == --inside ]]; then
     if [[ $W7_GEOMETRY == 1 ]]; then
         exec /usr/bin/python3 -B "$here/geometry_bootstrap.py"
     fi
-    if [[ $W7_PORTAL_SCENE == live-displays || $W7_PORTAL_SCENE == cold-outputs || $W7_PORTAL_SCENE == fullscreen-* ]]; then
+    if [[ $W7_PORTAL_SCENE == live-displays || $W7_PORTAL_SCENE == cold-outputs || $W7_PORTAL_SCENE == open-item-output || $W7_PORTAL_SCENE == fullscreen-* ]]; then
         mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix
         driver=live_display_x11.py
         if [[ $W7_PORTAL_SCENE == fullscreen-* ]]; then driver=fullscreen_dual_x11.py; fi
@@ -93,7 +93,7 @@ if [[ ${1:-} == --inside ]]; then
     exec dbus-run-session -- timeout --signal=TERM --kill-after=8s 240s /usr/bin/python3 -B "$here/desktop.py"
 fi
 usage() {
-    printf 'Usage: bash %s --app APP --source HELPER --runtime RUNTIME --artifacts DIR [--plugins-source ROOT] [--gxtk7-prefix SDK] [--copy-feedback [--scene reset|reconcile|all] [--locale zh_CN|en_US|en_GB] | --dialog-focus [--scene close|wm-close|all] | --staging-row roomy|narrow | --manual-frame roomy|narrow | --manual-edge roomy|narrow | --row-menu keyboard|pointer | --result-surface light|dark | --global-drag | --save-ack [--scene text|result followed by -normal|-local|-refused|-lost] [--locale zh_CN|en_US|en_GB] | --cancel-download | --confirm-keys | --remove-ack | --drag-receipt TARGET | --wayland-drop SEAT RECEIVER | --staging-order [--scene order|concurrent|all] | --draft-consumer | --fullscreen | --audio-details | --live-displays X11_PREFIX --screen-probe OBSERVER [--scene all|cold-outputs] | --geometry --screen-probe PROBE [--scene edge|roomy|limited|all] [--preview]]\n' "$0" >&2
+    printf 'Usage: bash %s --app APP --source HELPER --runtime RUNTIME --artifacts DIR [--plugins-source ROOT] [--gxtk7-prefix SDK] [--copy-feedback [--scene reset|reconcile|all] [--locale zh_CN|en_US|en_GB] | --dialog-focus [--scene close|wm-close|all] | --staging-row roomy|narrow | --manual-frame roomy|narrow | --manual-edge roomy|narrow | --row-menu keyboard|pointer | --result-surface light|dark | --global-drag | --save-ack [--scene text|result followed by -normal|-local|-refused|-lost] [--locale zh_CN|en_US|en_GB] | --cancel-download | --confirm-keys | --remove-ack | --drag-receipt TARGET | --wayland-drop SEAT RECEIVER | --staging-order [--scene order|concurrent|all] | --draft-consumer | --fullscreen | --audio-details | --live-displays X11_PREFIX --screen-probe OBSERVER [--scene all|cold-outputs|open-item-output] | --geometry --screen-probe PROBE [--scene edge|roomy|limited|all] [--preview]]\n' "$0" >&2
     printf 'Geometry requires M9_LANE, M9_TEST_HOME under its profile, and artifacts under its evidence directory. No build or dependency download is performed.\n' >&2
     exit 2
 }
@@ -180,7 +180,7 @@ elif [[ -n $display_prefix ]]; then
     extra=(--cap-drop ALL --ro-bind "$display_prefix" /mnt/x11 --ro-bind "$probe" /mnt/placement-observer.so)
     case $scene in
         all) scenes=(live-displays); prefix=portal-live-displays ;;
-        fullscreen-pinned|fullscreen-staged)
+        open-item-output|fullscreen-pinned|fullscreen-staged)
             install_root=$(dirname "$(dirname "$app")")
             [[ -d $install_root/share && $app == "$install_root/bin/"* ]] || usage
             extra+=(--ro-bind "$install_root" /mnt/installation --setenv W3_APP "/mnt/installation/bin/$(basename "$app")")
