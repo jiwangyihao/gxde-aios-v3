@@ -232,7 +232,8 @@ GX.ApplicationWindow {
         required property string paneName
         property string barName: paneName
         readonly property bool overflows: height > 0 && contentHeight > height
-        readonly property real gutter: overflows ? rail.implicitWidth : 0
+        // Wrapped content determines the dialog height. Keep its line width independent of overflow.
+        readonly property real gutter: rail.implicitWidth
         readonly property real leadingGutter: rail.mirrored ? gutter : 0
         readonly property real availableWidth: Math.max(0, width - gutter)
         contentWidth: width
@@ -846,10 +847,19 @@ GX.ApplicationWindow {
     GX.Menu {
         id: rowMenu
         property var captured: null
+        readonly property bool currentRow: !!captured && captured.owner === service.ownerId
+            && todoWindow.visibleTodos.some(row => row.id === captured.id && row.revision === captured.revision)
+        onCurrentRowChanged: {
+            if (!currentRow && visible) {
+                captured = null
+                close()
+            }
+        }
         font.pixelSize: Metrics.bodySize
         focus: true
         function openFor(row, control) {
             captured = todoWindow.captureRow(row.modelData)
+            if (!currentRow) return
             todoList.returnTarget = todoList.targetOf(control)
             const pos = control.mapToItem(todoList, 0, control.height)
             popup(todoList, pos.x, pos.y)
@@ -857,21 +867,21 @@ GX.ApplicationWindow {
         onClosed: Qt.callLater(todoList.restoreRowFocus)
         GX.MenuItem {
             text: qsTr("编辑")
-            enabled: !!rowMenu.captured && rowMenu.captured.owner === todoWindow.service.ownerId
-            onTriggered: todoWindow.editItem(rowMenu.captured)
+            enabled: rowMenu.currentRow
+            onTriggered: if (rowMenu.currentRow) todoWindow.editItem(rowMenu.captured)
         }
         GX.MenuItem {
-            text: qsTr("上移"); enabled: todoWindow.canWrite(rowMenu.captured) && rowMenu.captured.previous !== null
-            onTriggered: service.moveTodo(rowMenu.captured.owner, rowMenu.captured.id, rowMenu.captured.previous, rowMenu.captured.order)
+            text: qsTr("上移"); enabled: rowMenu.currentRow && todoWindow.writable && rowMenu.captured.previous !== null
+            onTriggered: if (rowMenu.currentRow) service.moveTodo(rowMenu.captured.owner, rowMenu.captured.id, rowMenu.captured.previous, rowMenu.captured.order)
         }
         GX.MenuItem {
-            text: qsTr("下移"); enabled: todoWindow.canWrite(rowMenu.captured) && rowMenu.captured.canMoveDown
-            onTriggered: service.moveTodo(rowMenu.captured.owner, rowMenu.captured.id, rowMenu.captured.afterNext, rowMenu.captured.order)
+            text: qsTr("下移"); enabled: rowMenu.currentRow && todoWindow.writable && rowMenu.captured.canMoveDown
+            onTriggered: if (rowMenu.currentRow) service.moveTodo(rowMenu.captured.owner, rowMenu.captured.id, rowMenu.captured.afterNext, rowMenu.captured.order)
         }
         GX.MenuSeparator {}
         GX.MenuItem {
-            text: qsTr("删除"); enabled: todoWindow.canWrite(rowMenu.captured)
-            onTriggered: { todoWindow.removeRef = rowMenu.captured; removeDialog.open() }
+            text: qsTr("删除"); enabled: rowMenu.currentRow && todoWindow.writable
+            onTriggered: if (rowMenu.currentRow) { todoWindow.removeRef = rowMenu.captured; removeDialog.open() }
         }
     }
 
