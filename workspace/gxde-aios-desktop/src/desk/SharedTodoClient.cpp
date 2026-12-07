@@ -80,6 +80,7 @@ void SharedTodoClient::resetConnection(bool authenticated) {
     unsigned changes = Epoch | retireAdd(pendingWrite);
     if (m_authenticated != nextAuthenticated) changes |= Authenticated;
     if (m_ready) changes |= Ready;
+    if (awaitingSnapshot()) changes |= AwaitingSnapshot;
     if (busy()) changes |= Busy;
     if (!m_ownerId.isEmpty()) changes |= Owner;
     if (!m_orderRevision.isEmpty()) changes |= Order;
@@ -130,11 +131,13 @@ void SharedTodoClient::setActive(bool active) {
 
     // Also handle deactivation from busyChanged before a POST was sent.
     const bool unsentWrite = m_mutating;
+    const bool wasAwaiting = awaitingSnapshot();
     ++m_requestId;
     m_request.reset();
     m_requestSent = false;
     m_mutating = false;
     unsigned changes = unsentWrite ? Busy : 0u;
+    if (wasAwaiting) changes |= AwaitingSnapshot;
     if (unsentWrite)
         changes |= setError(coded(tr("共享待办当前不可见，本次操作未发送。"), QStringLiteral("todo/inactive")));
     const auto epoch = m_epoch;
@@ -248,6 +251,7 @@ bool SharedTodoClient::submit(const QString &ownerId, QJsonObject body) {
 
 bool SharedTodoClient::dispatch(QJsonObject body, bool mutation, bool explicitRefresh) {
     const bool wasBusy = busy();
+    const bool wasAwaiting = awaitingSnapshot();
     m_poll.stop();
     const auto request = ++m_requestId;
     // A mutation retires an earlier GET before POST, so that old read cannot
@@ -257,6 +261,7 @@ bool SharedTodoClient::dispatch(QJsonObject body, bool mutation, bool explicitRe
     m_mutating = mutation;
     m_requestSent = false;
     unsigned changes = wasBusy != mutation ? Busy : 0u;
+    if (wasAwaiting != awaitingSnapshot()) changes |= AwaitingSnapshot;
     if (mutation) changes |= setError({});
     const auto epoch = m_epoch;
     const auto authority = m_authority;
@@ -378,10 +383,12 @@ unsigned SharedTodoClient::install(Snapshot snapshot) {
 void SharedTodoClient::complete(quint64 request, quint64 epoch, const QUrl &authority, bool mutation,
                                 bool explicitRefresh, QJsonValue value, QString failure) {
     if (!current(epoch, authority) || request != m_requestId || !m_request) return;
+    const bool wasAwaiting = awaitingSnapshot();
     m_request.reset();
     m_requestSent = false;
     m_mutating = false;
     unsigned changes = mutation ? Busy : 0u;
+    if (wasAwaiting) changes |= AwaitingSnapshot;
     Envelope envelope;
     const bool transportFailed = !failure.isEmpty();
     bool ok = false;
@@ -452,6 +459,8 @@ void SharedTodoClient::publish(unsigned changes) {
     if (changes & Todos) emit todosChanged();
     if (!guard || epoch != m_epoch) return;
     if (changes & Ready) emit readyChanged();
+    if (!guard || epoch != m_epoch) return;
+    if (changes & AwaitingSnapshot) emit awaitingSnapshotChanged();
     if (!guard || epoch != m_epoch) return;
     if (changes & Busy) emit busyChanged();
     if (!guard || epoch != m_epoch) return;

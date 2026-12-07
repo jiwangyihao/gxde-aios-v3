@@ -19,6 +19,7 @@ class SharedTodoClient final : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool authenticated READ authenticated NOTIFY authenticatedChanged)
     Q_PROPERTY(bool ready READ ready NOTIFY readyChanged)
+    Q_PROPERTY(bool awaitingSnapshot READ awaitingSnapshot NOTIFY awaitingSnapshotChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(QString ownerId READ ownerId NOTIFY ownerIdChanged)
     Q_PROPERTY(QString hostId READ hostId NOTIFY hostIdChanged)
@@ -34,6 +35,7 @@ public:
 
     bool authenticated() const { return m_authenticated; }
     bool ready() const { return m_ready; }
+    bool awaitingSnapshot() const { return !m_ready && m_request && !m_mutating; }
     bool busy() const { return m_mutating; } // Polls must not disable a held gesture.
     QString ownerId() const { return m_ownerId; }
     QString hostId() const { return m_owner.value("hostId").toString(); }
@@ -71,6 +73,7 @@ signals:
     void orderRevisionChanged();
     void todosChanged();
     void readyChanged();
+    void awaitingSnapshotChanged();
     void busyChanged();
     void errorChanged();
     void addReviewChanged();
@@ -82,7 +85,8 @@ signals:
 private:
     enum Change : unsigned {
         Authenticated = 1 << 0, Ready = 1 << 1, Busy = 1 << 2, Owner = 1 << 3,
-        Todos = 1 << 4, Error = 1 << 5, Epoch = 1 << 6, Order = 1 << 7, AddReview = 1 << 8
+        Todos = 1 << 4, Error = 1 << 5, Epoch = 1 << 6, Order = 1 << 7, AddReview = 1 << 8,
+        AwaitingSnapshot = 1 << 9
     };
     struct Snapshot {
         QJsonObject owner;
