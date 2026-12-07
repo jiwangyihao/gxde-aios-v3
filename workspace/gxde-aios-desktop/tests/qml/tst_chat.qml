@@ -1381,6 +1381,58 @@ TestCase {
         compare(a.sent.length + b.sent.length + empty.sent.length, 0)
     }
 
+    function test_completedToolDetailsKeepDisclosureAndCaretInView() {
+        const session = makeSession("tools")
+        const draft = createTemporaryObject(draftFactory, testCase, {session: session})
+        for (const name of ["guard", "target"]) {
+            const msg = row(name, "")
+            Object.assign(msg, {kind: "tool", toolName: name, status: "complete",
+                                toolArguments: (name + " input\n").repeat(24) + "input end",
+                                toolResult: (name + " output\n").repeat(22) + "result end"})
+            session.messages.append(msg)
+        }
+        const display = createView(transcriptFactory, {session: session, draft: draft, extensions: noExtensions})
+        const list = display.view
+        tryVerify(() => list.itemAtIndex(1) !== null)
+        const card = list.itemAtIndex(1), toggle = findChild(card, "toolDetailsToggle")
+        function inView(item, rect) {
+            const p = item.mapToItem(list, rect.x, rect.y)
+            return p.y >= -1 && p.y + rect.height <= list.height + 1
+        }
+        const buttonRect = Qt.rect(0, 0, toggle.width, toggle.height)
+        toggle.forceActiveFocus(Qt.TabFocusReason)
+        keyClick(Qt.Key_Space)
+        tryVerify(() => card.toolExpanded && card.height > list.height * 2)
+        tryVerify(() => toggle.activeFocus && inView(toggle, buttonRect))
+        const input = findChild(card, "toolDetailInput"), result = findChild(card, "toolDetailResult")
+        verify(input.readOnly && result.readOnly)
+        compare(input.Accessible.name, qsTranslate("ChatMessage", "输入"))
+        compare(result.Accessible.name, qsTranslate("ChatMessage", "结果"))
+        for (const field of [input, result]) {
+            keyClick(Qt.Key_Tab)
+            tryVerify(() => field.activeFocus)
+            for (const key of [Qt.Key_Home, Qt.Key_End]) {
+                keyClick(key, Qt.ControlModifier)
+                tryCompare(field, "cursorPosition", key === Qt.Key_Home ? 0 : field.length)
+                tryVerify(() => inView(field, field.cursorRectangle))
+            }
+        }
+        keyClick(Qt.Key_Backtab)
+        keyClick(Qt.Key_Backtab)
+        tryVerify(() => toggle.activeFocus && inView(toggle, buttonRect))
+        keyClick(Qt.Key_Space)
+        tryVerify(() => !card.toolExpanded && toggle.activeFocus && inView(toggle, buttonRect))
+        tryVerify(() => list.contentHeight <= list.height && Math.abs(list.contentY - list.originY) <= 1)
+        tryVerify(() => list.itemAtIndex(0) !== null)
+        const previous = list.itemAtIndex(0), previousToggle = findChild(previous, "toolDetailsToggle")
+        verify(!previous.toolExpanded && inView(previousToggle, buttonRect))
+        previousToggle.forceActiveFocus(Qt.BacktabFocusReason)
+        keyClick(Qt.Key_Space)
+        tryVerify(() => previous.toolExpanded && inView(previousToggle, buttonRect))
+        compare(findChild(previous, "toolDetailInput").text, session.messages.get(0).toolArguments)
+        verify(!card.toolExpanded)
+    }
+
     function test_multilineMessageReservesItsGrowingRowHeight() {
         const message = createView(messageFactory, {message: row("sizing", "短消息"), sessionId: "A", extensions: noExtensions})
         verify(message)

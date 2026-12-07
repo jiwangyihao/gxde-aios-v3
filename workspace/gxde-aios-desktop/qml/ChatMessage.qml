@@ -12,6 +12,7 @@ SurfaceCard {
     property bool actionsEnabled: false
     property bool reasoningExpanded: false
     property bool toolExpanded: false
+    signal toolToggleRevealRequested(Item button, bool layoutWillChange)
     signal editRequested(string messageId, string text)
     signal versionsRequested(string messageId)
     signal retryRequested(string messageId)
@@ -19,6 +20,22 @@ SurfaceCard {
     signal linkRequested(string url)
     padding: 14
     implicitHeight: messageContent.implicitHeight + topPadding + bottomPadding
+
+    function ownsToolReader(field) {
+        return toolDetails.item !== null && field.parent === toolDetails.item
+    }
+
+    component ToolDetailField: GX.TextArea {
+        Layout.fillWidth: true
+        textFormat: TextEdit.PlainText
+        readOnly: true
+        selectByMouse: true
+        selectByKeyboard: true
+        wrapMode: TextEdit.Wrap
+        font.family: "monospace"
+        background: null
+        padding: 0
+    }
 
     function display(value) {
         if (value === undefined || value === null)
@@ -104,37 +121,33 @@ SurfaceCard {
             Layout.fillWidth: true
             visible: root.message.kind === "tool"
             GX.ToolButton {
+                id: toolToggle
+                objectName: "toolDetailsToggle"
                 text: root.toolExpanded ? qsTr("收起工具输入与结果") : qsTr("查看工具输入与结果")
-                onClicked: root.toolExpanded = !root.toolExpanded
+                Accessible.description: root.message.toolName || ""
+                onActiveFocusChanged: if (activeFocus) root.toolToggleRevealRequested(toolToggle, false)
+                onClicked: {
+                    root.toolToggleRevealRequested(toolToggle, true)
+                    root.toolExpanded = !root.toolExpanded
+                }
             }
             Loader {
+                id: toolDetails
                 Layout.fillWidth: true
                 active: root.toolExpanded && root.message.kind === "tool"
                 visible: active
                 sourceComponent: ColumnLayout {
-                    GX.Label { text: qsTr("输入"); font.bold: true }
-                    GX.TextArea {
-                        Layout.fillWidth: true
+                    GX.Label { id: inputLabel; text: qsTr("输入"); font.bold: true }
+                    ToolDetailField {
+                        objectName: "toolDetailInput"
+                        Accessible.name: inputLabel.text
                         text: root.display(root.message.toolArguments)
-                        textFormat: TextEdit.PlainText
-                        readOnly: true
-                        selectByMouse: true
-                        wrapMode: TextEdit.Wrap
-                        font.family: "monospace"
-                        background: null
-                        padding: 0
                     }
-                    GX.Label { text: qsTr("结果"); font.bold: true }
-                    GX.TextArea {
-                        Layout.fillWidth: true
+                    GX.Label { id: resultLabel; text: qsTr("结果"); font.bold: true }
+                    ToolDetailField {
+                        objectName: "toolDetailResult"
+                        Accessible.name: resultLabel.text
                         text: root.display(root.message.toolResult) || root.message.text || ""
-                        textFormat: TextEdit.PlainText
-                        readOnly: true
-                        selectByMouse: true
-                        wrapMode: TextEdit.Wrap
-                        font.family: "monospace"
-                        background: null
-                        padding: 0
                     }
                 }
             }
