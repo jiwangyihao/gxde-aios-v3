@@ -19,7 +19,7 @@ for (const stream of [process.stdout, process.stderr]) stream.write = (_chunk, e
   return true;
 };
 const routes = {todo:'/api/gxde-todo/v1/users', portal:'/api/gxde-portal/v1/staging'};
-const root = '/mnt/runtime', profile = '/mnt/profile/owner';
+const root = '/mnt/runtime', profile = process.argv[2] === '--second-owner' ? '/mnt/profile/owner-b' : '/mnt/profile/owner';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const completed = [], bytesOf = (chunk, encoding) => typeof chunk === 'string'
   ? Buffer.from(chunk, typeof encoding === 'string' ? encoding : undefined) : Buffer.from(chunk);
