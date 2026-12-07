@@ -38,6 +38,7 @@ class DeskStore : public QObject
     Q_PROPERTY(int maximumItems READ maximumItems CONSTANT)
     Q_PROPERTY(QString dataDirectory READ dataDirectory NOTIFY dataDirectoryChanged)
     Q_PROPERTY(bool dataDirectoryFixed READ dataDirectoryFixed CONSTANT)
+    Q_PROPERTY(QString dataDirectoryRecoveryHint READ dataDirectoryRecoveryHint CONSTANT)
     Q_PROPERTY(bool readingAudioProperties READ readingAudioProperties NOTIFY readingAudioPropertiesChanged)
     Q_PROPERTY(QVariantList activeDownloads READ activeDownloads NOTIFY activeDownloadsChanged)
 
@@ -63,6 +64,7 @@ public:
     int maximumItems() const { return 200; }
     QString dataDirectory() const;
     bool dataDirectoryFixed() const;
+    QString dataDirectoryRecoveryHint() const;
     Q_INVOKABLE void chooseDataDirectory(QWindow *window);
     Q_INVOKABLE bool switchDataDirectory(const QString &path);
     void setTodoOnTop(bool enabled);

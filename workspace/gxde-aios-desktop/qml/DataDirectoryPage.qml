@@ -37,9 +37,12 @@ ColumnLayout {
     }
     GX.Label {
         Layout.fillWidth: true; wrapMode: Text.WordWrap
-        text: page.store.dataDirectoryFixed
+        textFormat: Text.PlainText
+        Accessible.role: page.store.dataDirectoryRecoveryHint ? Accessible.AlertMessage : Accessible.StaticText
+        Accessible.name: text
+        text: page.store.dataDirectoryRecoveryHint || (page.store.dataDirectoryFixed
             ? qsTr("本次由 --data-dir 指定桌面数据和设置目录。如需更换，请用新的绝对目录启动。")
-            : qsTr("选择本机目录。窗口设置和已有的旧版备份会复制到其中的 desk 文件夹，原目录保留。暂存记录、原件和待办不移动，DSH 和系统偏好不变。")
+            : qsTr("选择本机目录。窗口设置和已有的旧版备份会复制到其中的 desk 文件夹，原目录保留。暂存记录、原件和待办不移动，DSH 和系统偏好不变。"))
     }
     GridLayout {
         visible: !page.store.dataDirectoryFixed
