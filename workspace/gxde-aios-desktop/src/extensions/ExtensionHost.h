@@ -81,6 +81,10 @@ public:
     Q_INVOKABLE void refreshPanel();
     Q_INVOKABLE QString watchSlot(const QString &slot, const QString &sessionId, const QString &messageId);
     Q_INVOKABLE void unwatchSlot(const QString &token);
+    Q_INVOKABLE QString watchPanelData(const QString &package, const QString &id,
+                                      const QString &sessionId = {}, const QString &messageId = {});
+    Q_INVOKABLE QVariantMap panelData(const QString &token) const;
+    Q_INVOKABLE void unwatchPanelData(const QString &token);
     Q_INVOKABLE QString imageSource(const QString &package, const QString &source);
     Q_INVOKABLE void dismissError();
     Q_INVOKABLE void reloadMascots();
@@ -116,6 +120,13 @@ private:
         QString package, id, sessionId, messageId, revision;
         QJsonValue data;
         bool panel = false;
+        QString observerToken;
+    };
+    struct PanelDataWatch {
+        Subscription target;
+        QString key;
+        quint64 catalogGeneration = 0, request = 0;
+        bool attempted = false, live = false;
     };
     void touch();
     void fail(const QString &message);
@@ -135,6 +146,7 @@ private:
     QUrl endpoint(const QString &path, const QString &sessionId = {}, const QString &messageId = {}) const;
     void connectStream();
     void reconcileSubscriptions();
+    void requestPanelData(const QString &token);
     void sendSubscription(const QString &key);
     void streamMessage(const QString &message);
     void sendFrame(const QJsonObject &message);
@@ -152,6 +164,7 @@ private:
     QHash<QString, QPair<qint64, QJsonObject>> m_earlyCompletions;
     QHash<QString, QVariantMap> m_watches;
     QHash<QString, Subscription> m_subscriptions;
+    QHash<QString, PanelDataWatch> m_panelDataWatches;
     QHash<QString, QString> m_images;
     QWebSocket m_socket;
     QTimer m_reconnect, m_heartbeat, m_expiry, m_refreshDebounce;

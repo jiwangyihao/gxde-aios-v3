@@ -109,6 +109,7 @@ ExtensionHost::ExtensionHost(DshTransport *transport, QObject *parent, const QSt
             if (m_panelVisible) invalidatePanel(tr("扩展连接已中断。重新连接后请刷新面板。"));
         }
         m_streamReady = false;
+        for (auto &watch : m_panelDataWatches) watch.live = false;
         m_heartbeat.stop();
         if (!m_pending.isEmpty()) fail(tr("The extension connection closed; outstanding results are unknown. Reconnect and check the affected conversation or extension before retrying."));
         m_pending.clear();
@@ -362,7 +363,7 @@ QVariantList ExtensionHost::entriesForSlot(const QString &slot, const QString &s
                 QString label = item.value("label").toString(item.value("title").toString(item.value("text").toString()));
                 if (surface == "composer.strip") {
                     for (const auto &sub : m_subscriptions) {
-                        if (!sub.panel && sub.package == package && sub.id == item.value("id").toString() && sub.sessionId == sessionId && sub.messageId == messageId && sub.data.isObject())
+                        if (!sub.panel && sub.observerToken.isEmpty() && sub.package == package && sub.id == item.value("id").toString() && sub.sessionId == sessionId && sub.messageId == messageId && sub.data.isObject())
                             label = sub.data.toObject().value("text").toString();
                     }
                     if (label.isEmpty()) continue;
@@ -653,6 +654,65 @@ void ExtensionHost::updatePanelRendering()
     m_rendered = KitDocument::render(m_panel.value("view").toObject(), m_panel.value("data"));
     m_panel.insert("viewToken", QString::number(++m_serial)); // Local UI identity, not part of the bridge protocol.
 }
+QString ExtensionHost::watchPanelData(const QString &package, const QString &id,
+                                     const QString &sessionId, const QString &messageId)
+{
+    if (!KitDocument::validPackage(package) || !KitDocument::validId(id) || m_panelDataWatches.size() >= 64) return {};
+    const auto token = QStringLiteral("observer") + QString::number(++m_serial);
+    PanelDataWatch watch;
+    watch.target = {package, id, sessionId, messageId, {}, {}, false, token};
+    m_panelDataWatches.insert(token, std::move(watch));
+    reconcileSubscriptions();
+    return token;
+}
+QVariantMap ExtensionHost::panelData(const QString &token) const
+{
+    const auto watch = m_panelDataWatches.constFind(token);
+    if (watch == m_panelDataWatches.cend() || !watch->live || !m_streamReady || m_streamInterrupted
+        || watch->catalogGeneration != m_catalogGeneration || !m_transport || !m_transport->authenticated()
+        || contribution(watch->target.package, "panels", watch->target.id).isEmpty()) return {};
+    const auto sub = m_subscriptions.constFind(watch->key);
+    return sub != m_subscriptions.cend() ? sub->data.toObject().toVariantMap() : QVariantMap{};
+}
+void ExtensionHost::unwatchPanelData(const QString &token)
+{
+    m_panelDataWatches.remove(token);
+    reconcileSubscriptions();
+}
+void ExtensionHost::requestPanelData(const QString &token)
+{
+    auto &watch = m_panelDataWatches[token];
+    watch.attempted = true;
+    watch.live = false;
+    const auto request = watch.request = ++m_serial;
+    // Fresh wire identity also rejects late frames from an earlier catalog/read.
+    const auto key = watch.key = QStringLiteral("data") + QString::number(request);
+    const auto target = watch.target;
+    const auto generation = watch.catalogGeneration;
+    const auto epoch = m_epoch;
+    m_transport->json("GET", endpoint("/dsh-go/v1/views/" + target.package + '/' + target.id,
+                                     target.sessionId, target.messageId), {}, this,
+        [this, token, key, target, generation, epoch, request](QJsonValue value, QString error) {
+        auto found = m_panelDataWatches.find(token);
+        if (found == m_panelDataWatches.end() || found->request != request || epoch != m_epoch
+            || generation != m_catalogGeneration || found->catalogGeneration != generation
+            || contribution(target.package, "panels", target.id).isEmpty()) return;
+        const auto response = value.toObject();
+        if (!error.isEmpty() || response.value("v").toInt() != 1 || response.value("pkg").toString() != target.package
+            || response.value("id").toString() != target.id || !response.value("view").isObject()
+            || !response.value("live").toBool() || !response.value("data").isObject()
+            || QJsonDocument(QJsonObject{{"data", response.value("data")}}).toJson(QJsonDocument::Compact).size() > 32780) {
+            touch();
+            return;
+        }
+        // A view read is passive and refreshes the provider's credential identity.
+        // Require a subsequent full live baseline; the view cannot execute actions.
+        m_subscriptions.insert(key, target);
+        sendSubscription(key);
+        touch();
+    });
+}
+
 QString ExtensionHost::watchSlot(const QString &slot, const QString &sessionId, const QString &messageId)
 {
     const auto token = QString::number(++m_serial);
@@ -666,6 +726,27 @@ void ExtensionHost::reconcileSubscriptions()
     QHash<QString, Subscription> wanted;
     if (m_panelVisible && !m_panelLoading && !m_panel.contains("error") && m_panel.value("live").toBool() && enabled(m_panel.value("pkg").toString()))
         wanted.insert(panelSubscriptionKey(), {m_panel.value("pkg").toString(), m_panel.value("id").toString(), m_panel.value("sessionId").toString(), m_panel.value("messageId").toString(), m_panel.value("rev").toString(), m_panel.value("data"), true});
+    for (auto it = m_panelDataWatches.begin(); it != m_panelDataWatches.end(); ++it) {
+        auto &watch = it.value();
+        if (watch.catalogGeneration != m_catalogGeneration) {
+            watch.catalogGeneration = m_catalogGeneration;
+            watch.attempted = watch.live = false;
+            watch.request = 0;
+            watch.key.clear();
+        }
+        const auto item = contribution(watch.target.package, "panels", watch.target.id);
+        if (!m_transport || !m_transport->authenticated() || m_streamInterrupted
+            || item.isEmpty() || !item.value("live").toBool()) {
+            watch.attempted = watch.live = false;
+            watch.request = 0;
+            watch.key.clear();
+            continue;
+        }
+        if (wanted.size() >= 64) continue;
+        const auto sub = m_subscriptions.constFind(watch.key);
+        if (sub != m_subscriptions.cend()) wanted.insert(watch.key, sub.value());
+        else if (!watch.attempted) requestPanelData(it.key());
+    }
     QSet<QString> identities;
     for (const auto &watch : m_watches) {
         if (watch.value("slot").toString() != frozenSlotPolicy().value("ordinary").toObject().value("composer.strip").toString()) continue;
@@ -682,7 +763,7 @@ void ExtensionHost::reconcileSubscriptions()
                 identities.insert(identity);
                 QString key;
                 for (auto it = m_subscriptions.begin(); it != m_subscriptions.end(); ++it)
-                    if (!it->panel && subIdentity(it->package, it->id, it->sessionId, it->messageId) == identity) { key = it.key(); sub = it.value(); break; }
+                    if (!it->panel && it->observerToken.isEmpty() && subIdentity(it->package, it->id, it->sessionId, it->messageId) == identity) { key = it.key(); sub = it.value(); break; }
                 if (key.isEmpty()) key = "strip" + QString::number(++m_serial);
                 wanted.insert(key, sub);
             }
@@ -743,22 +824,45 @@ void ExtensionHost::streamMessage(const QString &text)
         if (!m_subscriptions.contains(key)) return;
         auto &sub = m_subscriptions[key];
         if (!enabled(sub.package)) return;
+        auto observer = m_panelDataWatches.find(sub.observerToken);
+        if (!sub.observerToken.isEmpty() && (observer == m_panelDataWatches.end()
+            || observer->key != key || observer->catalogGeneration != m_catalogGeneration)) return;
         QJsonValue next;
         if (type == "data") next = frame.value("data");
         else if (type == "patch") {
-            if (sub.revision != frame.value("base").toString()) { sendSubscription(key); return; }
+            if (sub.revision != frame.value("base").toString()
+                || (!sub.observerToken.isEmpty() && !observer->live)) {
+                if (!sub.observerToken.isEmpty()) { observer->live = false; sub.revision.clear(); touch(); }
+                sendSubscription(key);
+                return;
+            }
             next = KitDocument::mergePatch(sub.data, frame.value("merge"));
-        } else if (type == "stale") { if (sub.panel) refreshPanel(); return; }
+        } else if (type == "stale") {
+            if (!sub.observerToken.isEmpty()) {
+                observer->attempted = observer->live = false;
+                observer->request = 0;
+                observer->key.clear();
+                reconcileSubscriptions();
+                touch();
+            } else if (sub.panel) refreshPanel();
+            return;
+        }
         else if (type == "end") {
             const QString reason = tr("Extension data stopped: %1").arg(frame.value("reason").toString());
+            if (!sub.observerToken.isEmpty()) observer->live = false;
             if (sub.panel) invalidatePanel(reason);
             else { m_subscriptions.remove(key); fail(reason); }
             return;
         }
         else return;
-        if (QJsonDocument(QJsonObject{{"data", next}}).toJson(QJsonDocument::Compact).size() > 32780) { fail(tr("Extension live data exceeds 32 KiB.")); return; }
+        if (QJsonDocument(QJsonObject{{"data", next}}).toJson(QJsonDocument::Compact).size() > 32780) {
+            if (!sub.observerToken.isEmpty()) observer->live = false;
+            fail(tr("Extension live data exceeds 32 KiB."));
+            return;
+        }
         sub.data = next;
         sub.revision = frame.value("rev").toString();
+        if (!sub.observerToken.isEmpty()) observer->live = true;
         if (sub.panel) { m_panel.insert("data", sub.data); m_panel.insert("rev", sub.revision); updatePanelRendering(); }
         touch();
     }

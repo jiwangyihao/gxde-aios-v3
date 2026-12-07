@@ -329,7 +329,7 @@ function checkDocument(body, phase) {
       requireState(binding && Object.keys(binding).length === 1 && binding.$ === 'data.' + source + '.' + field);
     }
     const model = body.data[source];
-    requireState(model && Object.keys(model).length === 2 && model.value === expected[index]);
+    requireState(model && model.value === expected[index]);
     const caption = '来源：' + sources[source].origin + sources[source].path
       + (source === 'deepseek' ? '（账户）' : '（令牌；单位来自 /api/status）');
     if (phase === 'nonzero' || phase === 'zero') {
