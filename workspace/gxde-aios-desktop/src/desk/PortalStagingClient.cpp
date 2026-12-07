@@ -49,11 +49,11 @@ void PortalStagingClient::reset() {
     m_blobs.clear();
     if (staged) staged(preparing ? StageOutcome::NotSubmitted : StageOutcome::Unconfirmed, {},
         preparing ? tr("未提交。%1").arg(tr("暂存连接已更改。请重连本机服务，再刷新暂存区。"))
-                  : tr("尚不确定是否已保存。内容仍在此处，请刷新暂存区核对。"));
+                  : tr("保存结果未确认，请刷新暂存区核对。"));
     emit snapshotChanged({});
     emit stateChanged();
     if (m_removal) emit operationFailed(pendingRemovalMessage());
-    else if (unknown && !staged) emit operationFailed(tr("暂存服务连接已改变，上一次修改结果未确认。重连后请核对列表；不会重发或写入本地。"));
+    else if (unknown && !staged) emit operationFailed(tr("暂存连接已改变，修改结果未确认。请重连后刷新暂存区核对。"));
 }
 
 void PortalStagingClient::failRequest(const QString &message, StageOutcome outcome, bool keepReady) {
@@ -159,10 +159,10 @@ bool PortalStagingClient::mutate(QJsonObject body, Done done, const QStringList 
         QStringList added;
         if (!error.isEmpty() || !adopt(value.toObject(), body, added)) {
             if (staging) {
-                failRequest(tr("尚不确定是否已保存。内容仍在此处，请刷新暂存区核对。"));
+                failRequest(tr("保存结果未确认，请刷新暂存区核对。"));
             } else {
                 failRequest(m_removal ? pendingRemovalMessage()
-                                     : tr("暂存区的修改结果尚未确认。请刷新列表，核对后再决定是否重试。%1")
+                                     : tr("修改结果未确认，请刷新暂存区核对。%1")
                                            .arg(error.isEmpty() ? error : u'\n' + error));
             }
             return;
@@ -234,10 +234,10 @@ bool PortalStagingClient::adopt(const QJsonObject &reply, const QJsonObject &req
             reviewedIds = std::move(m_removal->ids);
             qsizetype remaining = 0;
             for (const auto &id : reviewedIds) remaining += seen.contains(id);
-            reviewMessage = tr("已核对当前列表（修订 %1）：原选 %2 项中仍有 %3 项在列表内。未重发移除请求。")
-                .arg(revision).arg(reviewedIds.size()).arg(remaining);
+            reviewMessage = tr("已核对当前列表：原选 %1 项中仍有 %2 项。")
+                .arg(reviewedIds.size()).arg(remaining);
         } else {
-            reviewMessage = tr("当前列表来自其他暂存服务，不能核对上次移除；未重发请求。");
+            reviewMessage = tr("当前列表来自其他暂存服务，不能核对上次移除。请连接原服务后刷新暂存区。");
         }
     }
     m_removal.reset(); // A valid removal receipt or a readback; neither schedules another write.
@@ -273,7 +273,7 @@ bool PortalStagingClient::bytes(const QString &id, BytesDone done) {
                     }
                 }
             }
-            emit operationFailed(tr("暂存原件读取失败或摘要不符；没有改用旧文件。%1").arg(error));
+            emit operationFailed(tr("暂存原件读取失败或摘要不符。请刷新暂存区后重试。%1").arg(error));
         });
     return true;
 }

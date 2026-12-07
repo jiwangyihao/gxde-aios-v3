@@ -47,7 +47,7 @@ DeskStore::DeskStore(QObject *parent) : QObject(parent)
         const QFileInfo manifest(manifestIn(m_directory));
         if (m_directory.isEmpty() || !manifest.isFile() || manifest.isSymLink() || QFileInfo(m_directory).isSymLink()) {
             m_unreadableState = true;
-            fail(tr("已选择的桌面数据目录不可用；已停止写入，不会回退到默认目录。"));
+            fail(tr("所选桌面数据目录不可用，已停止写入。请检查目录后重新启动桌面工作台。"));
             return;
         }
     }

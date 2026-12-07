@@ -52,7 +52,7 @@ ChatEngine::ChatEngine(DshTransport *transport, QObject *parent)
         }
     });
     connect(&m_pongTimeout, &QTimer::timeout, this, [this] {
-        loseSocket(tr("Host heartbeat timed out; reconnecting without replaying requests."));
+        loseSocket(tr("Host heartbeat timed out; reconnecting."));
     });
     connect(&m_reconnect, &QTimer::timeout, this, &ChatEngine::connectHost);
     connect(&m_handshake, &QTimer::timeout, this, [this] {
@@ -267,7 +267,7 @@ void ChatEngine::notifyVersionHistory()
 
 void ChatEngine::versionIndexFailed(const QString &error)
 {
-    emit versionNavigationFailed(tr("Message version receipts could not be accessed: %1. The native operation was not replayed.").arg(error));
+    emit versionNavigationFailed(tr("Message version receipts could not be accessed: %1.").arg(error));
 }
 
 void ChatEngine::cancelMessageVersionOpen()
@@ -395,7 +395,7 @@ void ChatEngine::readMessageVersion(const MessageVersionRef &node, bool restorin
                     duplicate = true;
         }
         if (matches != 1 || duplicate || node.messageId.isEmpty()) {
-            reject(tr("The host did not return the exact committed user message; no replacement was guessed."));
+            reject(tr("The host did not return the exact committed user message."));
             return;
         }
         QString failure;
@@ -530,7 +530,7 @@ void ChatEngine::loseSocket(const QString &reason, bool retry)
     const auto orders = std::exchange(m_sessionOrderRequests, {});
     for (const auto &order : orders)
         failSessionOrder(order.sessionId, QStringLiteral("workspace/order-retired: ")
-                         + tr("The connection changed or ended; the ordering request was not replayed."));
+                         + tr("The connection changed or ended; the ordering result is unconfirmed. Refresh the session list to check."));
 }
 
 void ChatEngine::resetHost()
@@ -1212,7 +1212,7 @@ void ChatEngine::renameSession(const QString &id, const QString &title)
 
 void ChatEngine::failSessionOrder(const QString &sessionId, const QString &reason)
 {
-    const auto message = tr("会话 %1 排序失败：%2").arg(sessionId, reason);
+    const auto message = tr("会话 %1 排序：%2").arg(sessionId, reason);
     fail(sessionId, message);
     emit sessionOrderFailed(sessionId, message);
 }

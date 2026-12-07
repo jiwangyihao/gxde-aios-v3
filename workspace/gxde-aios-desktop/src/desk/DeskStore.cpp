@@ -452,7 +452,7 @@ void DeskStore::clearProjection()
         const auto token = std::exchange(m_stagingToken, {});
         const bool unconfirmed = std::exchange(m_stagingSubmitted, false);
         emit attachmentsStageFailed(token, unconfirmed
-            ? tr("尚不确定是否已保存。内容仍在此处，请刷新暂存区核对。")
+            ? tr("保存结果未确认，请刷新暂存区核对。")
             : tr("未提交。%1").arg(tr("暂存连接已更改。请重连本机服务，再刷新暂存区。")), unconfirmed);
     }
     emit itemsChanged();
@@ -624,7 +624,7 @@ void DeskStore::drainOriginals()
         });
         if (!queued && m_loadingOriginal == id) {
             m_loadingOriginal.clear();
-            fail(tr("暂存原件读取未发送；未使用旧文件或源路径。"));
+            fail(tr("暂存原件读取未提交，请刷新暂存区后重试。"));
             finishOriginal(id, false);
             emit portalStateChanged();
         }
@@ -864,7 +864,7 @@ QUrl DeskStore::entryUrl(const Entry &entry) const
 
 QString DeskStore::availabilityError(const Entry &entry, bool verify) const
 {
-    if (!portalReady()) return tr("暂存服务未连接，未使用旧快照或本地文件。");
+    if (!portalReady()) return tr("暂存服务未连接。请连接后刷新暂存区。");
     if (!entry.payloadError.isEmpty()) return entry.payloadError;
     if (entry.kind == QStringLiteral("text") || entry.kind == QStringLiteral("link"))
         return {};
@@ -1338,7 +1338,7 @@ bool DeskStore::originalAttachment(const Entry &entry, QVariantMap &attachment)
 
 bool DeskStore::askItems(const QStringList &ids, const QString &prompt)
 {
-    if (!portalReady()) return fail(tr("暂存服务未连接，未使用旧快照发送内容。"));
+    if (!portalReady()) return fail(tr("暂存服务未连接，本次操作未提交。请连接后刷新暂存区。"));
     QVariantList attachments;
     QStringList texts;
     for (const auto &id : ids) {
@@ -1664,7 +1664,7 @@ bool DeskStore::openConfirmedLocalItem(const QString &id)
 
 bool DeskStore::runAction(const QString &id, const QString &action, QWindow *window)
 {
-    if (!portalReady()) return fail(tr("暂存服务未连接，未使用旧快照执行操作。"));
+    if (!portalReady()) return fail(tr("暂存服务未连接，本次操作未提交。请连接后刷新暂存区。"));
     if (action == QStringLiteral("todo"))
         return runActions({id}, action, window);
     const int index = itemIndex(id);
@@ -1761,7 +1761,7 @@ bool DeskStore::runAction(const QString &id, const QString &action, QWindow *win
 
 bool DeskStore::runActions(const QStringList &ids, const QString &action, QWindow *window)
 {
-    if (!portalReady()) return fail(tr("暂存服务未连接，未使用旧快照执行操作。"));
+    if (!portalReady()) return fail(tr("暂存服务未连接，本次操作未提交。请连接后刷新暂存区。"));
     if (ids.isEmpty())
         return false;
     if (action == QStringLiteral("speak") && ids.size() != 1)

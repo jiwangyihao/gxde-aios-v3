@@ -147,7 +147,7 @@ OwnedEngine::OwnedEngine(DshTransport *transport, ChatEngine *engine, QObject *p
             setStatus(tr("本机引擎未及时退出，正在强制结束自有进程；自动重启已取消，未完成操作的结果可能无法确认。"));
         } else {
             m_phase = Phase::StopFailed;
-            setStatus(tr("未能在时限内确认自有进程已退出；不会启动第二个进程或自动重启。可再次停止；已完成的工具操作不会回滚。"));
+            setStatus(tr("未能确认自有进程已退出；自动重启已取消。请检查进程或再次停止；已完成的工具操作不会回滚。"));
         }
     });
 }
@@ -224,7 +224,7 @@ QString OwnedEngine::runningStatus() const
 #ifdef Q_OS_UNIX
     return tr("本机引擎已连接；仅管理本桌面直接启动的进程。停止不会回滚已完成的工具操作。");
 #else
-    return tr("本机引擎已连接；此平台无法通过 Qt 发送 SIGTERM，自动重启不可用，停止可能强制结束并丢失未完成操作。");
+    return tr("本机引擎已连接；此平台不支持自动重启，停止可能强制结束并丢失未完成操作。");
 #endif
 }
 
@@ -242,13 +242,13 @@ bool OwnedEngine::prepareLaunch(bool restarting)
         QStringLiteral(GXDE_DSH_RUNTIME_RELATIVE_DIR)));
     const auto rootPath = runtime.canonicalFilePath();
     if (!runtime.isDir() || rootPath.isEmpty()) {
-        setStatus(tr("本安装的受管运行时缺失；请修复桌面安装。不会使用 PATH 或 GXDE_DSH_NODE/CLI 中的其他引擎。"));
+        setStatus(tr("本安装的受管运行时缺失；请修复桌面安装。"));
         return false;
     }
 #ifdef Q_OS_MACOS
     const auto contentsPath = QFileInfo(QCoreApplication::applicationDirPath()).dir().canonicalPath();
     if (contentsPath.isEmpty() || !rootPath.startsWith(contentsPath + u'/')) {
-        setStatus(tr("本安装的受管运行时路径越出应用包；请修复桌面安装，不会改用其他引擎。"));
+        setStatus(tr("本安装的受管运行时路径越出应用包；请修复桌面安装。"));
         return false;
     }
 #endif
@@ -256,7 +256,7 @@ bool OwnedEngine::prepareLaunch(bool restarting)
     const auto manifestPath = managedFile(root, QStringLiteral("gxde-host-runtime.json"));
     QFile manifest(manifestPath);
     if (manifestPath.isEmpty() || !manifest.open(QIODevice::ReadOnly)) {
-        setStatus(tr("本安装的受管运行时清单缺失或路径越界；请修复桌面安装，不会改用其他引擎。"));
+        setStatus(tr("本安装的受管运行时清单缺失或路径越界；请修复桌面安装。"));
         return false;
     }
     const auto document = QJsonDocument::fromJson(manifest.readAll());
@@ -264,20 +264,20 @@ bool OwnedEngine::prepareLaunch(bool restarting)
     if (!document.isObject() || metadata.value("schemaVersion").toDouble(-1) != 1
         || metadata.value("platform") != QStringLiteral(GXDE_DSH_RUNTIME_PLATFORM)
         || metadata.value("arch") != nodeArchitecture()) {
-        setStatus(tr("本安装的受管运行时清单无效或不适用于此桌面；不会改用其他引擎。"));
+        setStatus(tr("本安装的受管运行时清单无效或不适用于此桌面；请修复桌面安装。"));
         return false;
     }
     const auto node = managedFile(root, metadata.value("node"));
     const auto cli = managedFile(root, metadata.value("entry"));
     if (node.isEmpty() || !QFileInfo(node).isExecutable() || !scriptFile(QFileInfo(cli))) {
-        setStatus(tr("本安装的受管运行时缺少可执行 Node 或 JavaScript 入口，或其路径越界；不会改用其他引擎。"));
+        setStatus(tr("本安装的受管运行时缺少可执行 Node 或 JavaScript 入口，或其路径越界；请修复桌面安装。"));
         return false;
     }
     const auto browserValue = metadata.value("browserExecutable");
     if (!browserValue.isNull()) {
         const auto browser = managedFile(root, browserValue);
         if (browser.isEmpty() || !QFileInfo(browser).isExecutable()) {
-            setStatus(tr("本安装的受管运行时浏览器文件缺失、不可执行或路径越界；不会改用个人浏览器。"));
+            setStatus(tr("本安装的受管运行时浏览器文件缺失、不可执行或路径越界；请修复桌面安装。"));
             return false;
         }
     } else if (m_launchBrowserUse) {
@@ -386,10 +386,10 @@ void OwnedEngine::launch()
         if (error == QProcess::FailedToStart) {
             m_restartPending = false;
             m_phase = Phase::Stopping;
-            m_stopResult = tr("无法启动本机引擎；请检查受信任的 Node/CLI 安装。子进程诊断未转发或保存。");
+            m_stopResult = tr("无法启动本机引擎；请检查受信任的 Node/CLI 安装。");
             finish(process, generation, -1, QProcess::CrashExit);
         } else if (error == QProcess::ReadError || error == QProcess::WriteError) {
-            fail(tr("本机引擎的私有进程通道失败，已取消连接；未转发子进程输出。"));
+            fail(tr("本机引擎的私有进程通道失败，已取消连接。"));
         }
     });
     m_status = tr("正在启动本机引擎…");
@@ -421,7 +421,7 @@ void OwnedEngine::readOutput(QProcess *process, quint64 generation)
         if (m_phase == Phase::Starting) {
             m_startupBytes += size;
             if (m_startupBytes > StartupOutputLimit) {
-                fail(tr("本机引擎在就绪前输出过多，已取消连接；输出未保存。"));
+                fail(tr("本机引擎在就绪前输出过多，已取消连接。"));
             } else for (qint64 i = 0; i < size && m_phase == Phase::Starting; ++i) {
                 if (buffer[i] == '\n') {
                     if (m_line.endsWith('\r')) m_line.chop(1);
@@ -462,7 +462,7 @@ void OwnedEngine::readyLine()
     if (!m_allowConnect || !m_transport || !m_engine) {
         m_startup.stop();
         m_phase = Phase::Running;
-        setStatus(tr("本机引擎已启动，但连接目标已由其他操作接管；不会切换连接或恢复会话。停止仅作用于本桌面启动的进程。"));
+        setStatus(tr("本机引擎已启动，但连接目标已由其他操作接管。停止仅作用于本桌面启动的进程。"));
         return;
     }
     m_phase = Phase::Connecting;
@@ -492,9 +492,9 @@ void OwnedEngine::inventoryReady(quint64 connectionEpoch)
     if (!restore.isEmpty() && m_engine->selectedSessionId().isEmpty()) {
         if (m_engine->sessionForId(restore)) {
             m_engine->selectSession(restore);
-            status = tr("本机引擎已重启并恢复原会话；桌面未重发提示或工具请求。停止不会回滚已完成的工具操作。");
+            status = tr("本机引擎已重启并恢复原会话。停止不会回滚已完成的工具操作。");
         } else {
-            status = tr("本机引擎已重启，但原会话不在新的权威清单中；未创建会话或重发请求。");
+            status = tr("本机引擎已重启，但原会话不在新的会话列表中。请选择会话后继续。");
         }
     }
     if (m_connectionOwned && m_allowConnect) setStatus(std::move(status));
@@ -514,7 +514,7 @@ void OwnedEngine::revokeConnection()
     if (!m_process) {
         setStatus(tr("工作台未启动此引擎。要停止或重启外部引擎，请回到启动它的终端或应用。"));
     } else if (m_phase == Phase::Stopping || m_phase == Phase::StopFailed) {
-        if (restarting) m_stopResult = tr("本机引擎已停止；自动重启已取消，连接目标不会被替换。");
+        if (restarting) m_stopResult = tr("本机引擎已停止；自动重启已取消。");
         emit changed();
     } else {
         setStatus(tr("当前连接与工作台启动的本机引擎分开管理。点“停止本机引擎”只会停止该进程，不会切换当前连接。"));
@@ -547,7 +547,7 @@ void OwnedEngine::restart()
     if (!canRestart()) return;
     m_restoreSession = m_engine->selectedSessionId();
     m_restartPending = true;
-    requestStop(tr("本机引擎已停止；没有重发提示或工具请求。"));
+    requestStop(tr("本机引擎已停止。"));
 }
 
 void OwnedEngine::fail(QString message)
@@ -570,10 +570,10 @@ void OwnedEngine::requestStop(QString result)
     if (m_forcedStop) m_process->kill();
     else terminateChild();
 #ifdef Q_OS_UNIX
-    setStatus(m_restartPending ? tr("正在停止自有引擎；确认正常退出后将沿用相同 HOME/profile 冷启动，不重发请求…")
+    setStatus(m_restartPending ? tr("正在停止自有引擎；确认正常退出后将重新启动…")
                               : tr("正在停止本桌面启动的引擎；已完成的工具操作不会回滚…"));
 #else
-    setStatus(tr("正在停止本桌面启动的引擎；此平台没有控制台 SIGTERM 路径，超时将强制结束，未完成操作可能丢失…"));
+    setStatus(tr("正在停止本桌面启动的引擎；超时将强制结束，未完成操作可能丢失…"));
 #endif
 }
 
@@ -615,12 +615,12 @@ void OwnedEngine::finish(QProcess *process, quint64 generation, int code, QProce
     m_allowConnect = false;
     m_restoreSession.clear();
     if (m_forcedStop) {
-        setStatus(tr("自有本机进程已强制结束；未自动重启，未完成操作的结果无法保证，已完成的工具操作不会回滚。"));
+        setStatus(tr("自有进程已强制结束，未自动重启。请重新启动并核对未确认的操作结果；已完成的工具操作不会回滚。"));
     } else if (wantedRestart && !clean) {
         setStatus(tr("自有本机进程未正常退出（代码 %1），已取消自动重启；可明确重新启动。").arg(code));
     } else if (stopping) {
         setStatus(m_stopResult);
     } else {
-        setStatus(tr("本机引擎意外退出（代码 %1），请求未重发。如需继续，请手动启动引擎，核对会话记录后再重试。").arg(code));
+        setStatus(tr("本机引擎意外退出（代码 %1）。如需继续，请手动启动引擎，核对会话记录后再重试。").arg(code));
     }
 }

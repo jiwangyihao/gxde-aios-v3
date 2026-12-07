@@ -162,7 +162,7 @@ QString RemoteController::pairingStatus() const
     if (m_pairing.state == QStringLiteral("completed"))
         return m_pairing.localSaved
             ? tr("Device binding completed and the plugin saved the Host authorization. Tool approvals remain separate.")
-            : tr("The service completed binding, but the plugin has not confirmed saving the Host authorization.");
+            : tr("The service completed binding, but the plugin has not confirmed saving the Host authorization. Refresh status to check it.");
     if (m_pairing.state == QStringLiteral("failed"))
         return m_pairing.failureReason.isEmpty()
             ? tr("Pairing failed. A new pairing requires a new scan and confirmation.") : m_pairing.failureReason;
@@ -357,7 +357,7 @@ bool RemoteController::acceptPairing(const QJsonValue &value, bool allowReplacem
 {
     if (value.isNull() || value.isUndefined()) {
         if (!m_pairing.sessionId.isEmpty() && RemoteProtocol::activePairing(m_pairing.state))
-            m_notice = tr("The plugin no longer exposes that pairing session. No completion or revocation is being assumed.");
+            m_notice = tr("The plugin no longer reports this pairing session. Completion or revocation is unconfirmed. Check this device's authorization in the Remote service's device management.");
         if (m_pairing.state != QStringLiteral("completed") || !m_pairing.localSaved)
             clearPairing();
         m_startUnknown = false;
@@ -455,7 +455,7 @@ void RemoteController::mutation(const QString &method, const QJsonObject &payloa
                 pairingFailure(code);
             else
                 m_error = RemoteProtocol::errorText(code);
-            m_notice = tr("The action was not confirmed. Status will be checked; the action will not be repeated automatically.");
+            m_notice = tr("The action was not confirmed. Refresh status to check the result before retrying.");
         } else if (method == QStringLiteral("settings.logout")) {
             clearPairing();
             m_available = false;

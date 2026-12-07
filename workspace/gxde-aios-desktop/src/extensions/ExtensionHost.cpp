@@ -76,7 +76,7 @@ ExtensionHost::ExtensionHost(DshTransport *transport, QObject *parent, const QSt
         }
         m_streamReady = false;
         m_heartbeat.stop();
-        if (!m_pending.isEmpty()) fail(tr("The extension connection closed; outstanding results are unknown. Actions will not be replayed."));
+        if (!m_pending.isEmpty()) fail(tr("The extension connection closed; outstanding results are unknown. Reconnect and check the affected conversation or extension before retrying."));
         m_pending.clear();
         m_earlyCompletions.clear();
         touch();
@@ -116,7 +116,7 @@ ExtensionHost::ExtensionHost(DshTransport *transport, QObject *parent, const QSt
             } else ++it;
         }
         if (panelExpired) invalidatePanel();
-        else if (expired) fail(tr("An extension action timed out. Its result is unknown and it will not be replayed."));
+        else if (expired) fail(tr("An extension action timed out. Its result is unknown; check the affected conversation or extension before retrying."));
         if (m_pending.isEmpty() && m_earlyCompletions.isEmpty() && m_inflight.isEmpty()) m_expiry.stop();
     });
     if (m_transport) {
@@ -440,18 +440,20 @@ void ExtensionHost::invoke(const Invocation &i, const QJsonObject &args)
         if (!error.isEmpty()) {
             // These bridge rejections precede dispatch. A lost reply or a handler timeout does not prove rollback.
             const auto code = value.toObject().value("error").toObject().value("code").toString();
-            if (i.surface == "panel" && (code == "not-found" || code == "not-native" || code == "rate-limited" || code == "unsupported"))
+            const bool refused = code == "not-found" || code == "not-native" || code == "rate-limited" || code == "unsupported";
+            if (i.surface == "panel" && refused)
                 invalidatePanel(tr("Extension action refused: %1").arg(error));
-            else unconfirmed(tr("Extension action failed: %1").arg(error));
+            else unconfirmed(refused ? tr("Extension action refused: %1").arg(error)
+                                     : tr("Extension action was not confirmed: %1. Check the affected conversation or extension before retrying.").arg(error));
             return;
         }
-        if (m_clock.elapsed() > i.deadline) { unconfirmed(tr("Extension response arrived too late; effects were discarded.")); return; }
+        if (m_clock.elapsed() > i.deadline) { unconfirmed(tr("Extension response arrived too late; its result is unconfirmed. Check the affected conversation or extension before retrying.")); return; }
         const auto response = value.toObject();
-        if (response.value("v").toInt() != 1 || !response.value("effects").isArray()) { unconfirmed(tr("Invalid extension invoke response.")); return; }
+        if (response.value("v").toInt() != 1 || !response.value("effects").isArray()) { unconfirmed(tr("The extension returned an invalid action response; its result is unconfirmed. Check the affected conversation or extension before retrying.")); return; }
         if (response.contains("pending")) {
             const auto pending = response.value("pending").toObject();
             const auto id = pending.value("id").toString();
-            if (id.isEmpty() || id.size() > 64 || m_connection.isEmpty() || m_pending.size() >= 256) { unconfirmed(tr("Invalid deferred extension action.")); return; }
+            if (id.isEmpty() || id.size() > 64 || m_connection.isEmpty() || m_pending.size() >= 256) { unconfirmed(tr("The extension returned invalid deferred-action details; its result is unconfirmed. Check the affected conversation or extension before retrying.")); return; }
             auto waiting = i;
             waiting.deadline = m_clock.elapsed() + qBound(1000, pending.value("timeoutMs").toInt(30000), 60000);
             m_pending.insert(id, waiting);
@@ -732,7 +734,7 @@ void ExtensionHost::finishPending(const QString &id, const QJsonObject &message)
     if (i.epoch != m_epoch || !enabled(i.package) || (i.surface == "panel" && i.panelGeneration != m_panelGeneration)) { touch(); return; }
     if (message.value("t") == "done" && m_clock.elapsed() <= i.deadline) applyEffects(i, message.value("effects").toArray(), true);
     else if (i.surface == "panel") invalidatePanel();
-    else fail(tr("Extension action did not complete: %1").arg(message.value("reason").toString()));
+    else fail(tr("Extension action completion is unconfirmed: %1. Check the affected conversation or extension before retrying.").arg(message.value("reason").toString()));
     touch();
 }
 QString ExtensionHost::imageSource(const QString &package, const QString &source)

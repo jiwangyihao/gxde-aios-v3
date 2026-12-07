@@ -1,5 +1,5 @@
 // Private acceptance host: stock DSH boot, real Portal, observation only by default.
-// Opt-in W7 remove/save scenes witness native receipts; only the armed lost response is withheld.
+// Opt-in receipt scenes withhold only the armed native response, never the service operation.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile, readlink, realpath, stat, writeFile } from 'node:fs/promises';
@@ -10,9 +10,10 @@ import { pathToFileURL } from 'node:url';
 
 const mode = process.argv[2];
 const removeAckScene = ['remove-ack-normal', 'remove-ack-lost'].includes(process.env.W7_PORTAL_SCENE)
-  ? process.env.W7_PORTAL_SCENE : null;
+  ? process.env.W7_PORTAL_SCENE : process.env.W7_PORTAL_SCENE === 'copy-feedback-reconcile' ? 'remove-ack-lost' : null;
 const saveAckScene = /^save-ack-(text|result)-(normal|local|refused|lost)$/.test(process.env.W7_PORTAL_SCENE ?? '')
   ? process.env.W7_PORTAL_SCENE : null;
+const copyResetScene = process.env.W7_PORTAL_SCENE === 'copy-feedback-reset';
 const state = '/mnt/profile/host';
 const route = '/api/gxde-portal/v1/staging';
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -29,7 +30,7 @@ const suppress = (chunk, encoding, callback) => {
 };
 process.stdout.write = suppress;
 process.stderr.write = suppress;
-let host, input, readerCookie, origin, removeAck, saveAck;
+let host, input, readerCookie, origin, removeAck, saveAck, pinReset;
 const requests = [];
 let modelRequests = 0;
 let promptRequests = 0;
@@ -39,6 +40,7 @@ let closed = false;
 async function attest() {
   assert.ok(mode === 'present' || mode === 'absent', 'unsupported private host mode');
   if (removeAckScene) assert.equal(mode, 'present', 'remove acknowledgment requires the real Portal');
+  if (copyResetScene) assert.equal(mode, 'present', 'pin reset requires the real Portal');
   assert.equal(process.env.HOME, '/mnt/profile/home');
   assert.equal(process.env.DSH_HOME, '/mnt/profile/dsh');
   assert.equal(process.env.DSH_AGENTS_HOME, '/mnt/profile/agents');
@@ -100,7 +102,8 @@ async function observe(phase) {
   }
   return { ok: true, phase, mode, pid: process.pid, ...service, carrier,
     modelRequests, requests: requests.map(row => ({ ...row })), diagnostics: { ...diagnostics },
-    ...(removeAck && { removeAck: removeAck.evidence() }), ...(saveAck && { saveAck: saveAck.evidence() }) };
+    ...(removeAck && { removeAck: removeAck.evidence() }), ...(saveAck && { saveAck: saveAck.evidence() }),
+    ...(pinReset && { pinReset: pinReset.evidence() }) };
 }
 
 async function boot() {
@@ -142,6 +145,11 @@ async function boot() {
     saveAck = new SaveAckWitness({ scene: saveAckScene,
       portal: ctx.get('gxdePortal'), requests, onFailure: () => { process.exitCode = 1; } });
   }
+  if (copyResetScene) {
+    const { PinResetWitness } = await import('./portal-copy-feedback-witness.mjs');
+    pinReset = new PinResetWitness({ portal: ctx.get('gxdePortal'), requests,
+      onFailure: () => { process.exitCode = 1; } });
+  }
   disposers.push(ctx.on('llm-pi-ai/request-headers', (_request, _headers, next) => {
     modelRequests++;
     return next();
@@ -154,6 +162,7 @@ async function boot() {
     if (pathname === '/api/session/prompt') promptRequests++;
     if (removeAck) return removeAck.request(req, res, next);
     if (saveAck) return saveAck.request(req, res, next);
+    if (pinReset) return pinReset.request(req, res, next);
     assert.ok(requests.length < 2000, 'unexpectedly many private API requests');
     const row = { order: requests.length + 1, at: Date.now(), method: req.method, path: pathname,
       source: req.headers['x-gxde-w3-observer'] === 'read-only' ? 'observer' : 'qt' };
@@ -189,6 +198,7 @@ async function close() {
   for (const dispose of disposers.splice(0)) dispose();
   removeAck?.dispose();
   saveAck?.dispose();
+  pinReset?.dispose();
   if (host) await host.shutdown.shutdown(Number(process.exitCode ?? 0));
 }
 
@@ -208,6 +218,10 @@ try {
       else if (saveAck && command.op === 'arm-save') emit(saveAck.arm(command));
       else if (saveAck && command.op === 'held-save') emit(await saveAck.held());
       else if (saveAck && command.op === 'drop-save') emit(await saveAck.drop());
+      else if (pinReset && command.op === 'arm-pin') emit(pinReset.arm(command));
+      else if (pinReset && command.op === 'held-pin') emit(await pinReset.held());
+      else if (pinReset && command.op === 'expect-pin-reset') emit(await pinReset.expectReset());
+      else if (pinReset && command.op === 'pin-reset') emit(await pinReset.reset());
       else if (command.op === 'quit') {
         const final = await observe('host-stop');
         await close();
@@ -216,12 +230,14 @@ try {
         break;
       } else assert.fail('unsupported read-only controller operation');
     } catch (error) {
-      if ((!removeAck && !saveAck) || command?.op === 'quit') throw error;
+      if ((!removeAck && !saveAck && !pinReset) || command?.op === 'quit') throw error;
       // Failed or timed-out gates must still permit observation and orderly quit.
       // Never echo input, native errors, capabilities, or filesystem paths.
       process.exitCode = 1;
-      emit({ ok: false, error: saveAck ? 'PRIVATE_SAVE_CONTROL_FAILURE' : 'PRIVATE_REMOVE_CONTROL_FAILURE',
+      emit({ ok: false, error: pinReset ? 'PRIVATE_PIN_CONTROL_FAILURE'
+        : saveAck ? 'PRIVATE_SAVE_CONTROL_FAILURE' : 'PRIVATE_REMOVE_CONTROL_FAILURE',
         ...(removeAck && { removeAck: removeAck.evidence() }), ...(saveAck && { saveAck: saveAck.evidence() }),
+        ...(pinReset && { pinReset: pinReset.evidence() }),
         requests: requests.map(row => ({ ...row })) });
     }
   }

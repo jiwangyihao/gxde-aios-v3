@@ -630,7 +630,7 @@ class Proof:
         host.close()
         # Closing the host does not revoke Qt's cached cookie/ready snapshot. Its
         # subsequent dispatch has no native receipt: do not claim definite no-save.
-        ui.refuse_add("W3 offline draft must survive", "offline", "尚不确定是否已保存。内容仍在此处，请刷新暂存区核对。")
+        ui.refuse_add("W3 offline draft must survive", "offline", "保存结果未确认，请刷新暂存区核对。")
         require(business_storage() == before, "Offline add changed service business storage")
         save(OUTPUT / "offline-service-storage.json", business_storage())
         ui.close_qt()

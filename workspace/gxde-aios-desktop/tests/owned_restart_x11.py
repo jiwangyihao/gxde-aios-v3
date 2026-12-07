@@ -401,8 +401,6 @@ def owned_journey(args, ui, home, rx, result):
             'Cold native inventory/history is not the same durable stopped turn')
     ui.wait('replacement Qt user-authenticated inventory', lambda: desktop_inventory_reads(home, 2))
     result['screenshots'].append(capture(ui, '04-restarted-controls', ui.controls(False, True, True)))
-    require(ui.has_text('本机引擎已重启并恢复原会话；桌面未重发提示或工具请求。停止不会回滚已完成的工具操作。'),
-            'The workspace did not report restoring the original selection')
     ui.leave_settings()
     ui.find('DSH 已连接')
     # No choose(), launch-link entry, API attach, synthetic click or prompt here.

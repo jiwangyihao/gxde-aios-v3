@@ -724,6 +724,47 @@ private slots:
         QCOMPARE(peer.invocations.size(), 1);
         QCOMPARE(peer.invocations.first().value("scope").toObject(), (QJsonObject{{"sessionId", "session-new"}, {"messageId", "message-new"}}));
     }
+    void actionFailureCopyKeepsRefusalDistinct_data()
+    {
+        QTest::addColumn<QString>("code");
+        for (const auto *code : {"not-found", "not-native", "rate-limited", "unsupported"})
+            QTest::newRow(code) << QString::fromLatin1(code);
+        QTest::newRow("lost-acknowledgement") << QString();
+    }
+    void actionFailureCopyKeepsRefusalDistinct()
+    {
+        QFETCH(QString, code);
+        BridgePeer peer;
+        QVERIFY(peer.listen(QHostAddress::LocalHost, 0));
+        peer.holdInvocations = !code.isEmpty();
+        peer.loseNextInvocationAck = code.isEmpty();
+        QTemporaryDir directory;
+        DshTransport transport;
+        ExtensionHost host(&transport, nullptr, directory.filePath("prefs.ini"));
+        transport.login(QUrl(QString("http://127.0.0.1:%1/?token=offline").arg(peer.serverPort())));
+        QTRY_COMPARE_WITH_TIMEOUT(host.plugins().size(), 1, 1000);
+        host.setPluginEnabled("@owned/test", true);
+        QSignalSpy inserts(&host, &ExtensionHost::insertRequested);
+        host.activateContribution("@owned/test", "session.actions", "session", "copy-session");
+        if (!code.isEmpty()) {
+            QTRY_COMPARE_WITH_TIMEOUT(peer.pendingInvocations.size(), 1, 1000);
+            const auto socket = peer.pendingInvocations.takeFirst();
+            QVERIFY(socket);
+            const QJsonObject failure{{"error", QJsonObject{{"code", code}, {"message", "Action rejected before dispatch"}}}};
+            BridgePeer::reply(socket, QJsonDocument(failure).toJson(QJsonDocument::Compact), "409 Conflict");
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(!host.actionBusy("@owned/test", "session"), 1000);
+        if (code.isEmpty()) {
+            QVERIFY(host.lastError().contains("not confirmed"));
+            QVERIFY(host.lastError().contains("Check"));
+        } else {
+            QVERIFY(host.lastError().contains("refused"));
+            QVERIFY(!host.lastError().contains("not confirmed"));
+        }
+        QCOMPARE(peer.requestCount("POST", "/dsh-go/v1/invoke"), 1);
+        QCOMPARE(inserts.count(), 0);
+    }
+
     void panelLostAcknowledgementRequiresExplicitReload()
     {
         BridgePeer peer;

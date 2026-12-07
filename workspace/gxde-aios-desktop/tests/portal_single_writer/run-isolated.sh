@@ -6,7 +6,7 @@ here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 if [[ ${1:-} == --inside ]]; then
     [[ $# == 1 && $HOME == /mnt/profile/home && $DSH_HOME == /mnt/profile/dsh ]]
     for ns in user net mnt pid; do key=W3_OUTER_${ns^^}; [[ $(readlink /proc/self/ns/"$ns") != "${!key}" ]]; done
-    if [[ $W7_PORTAL_SCENE == row-menu-* || $W7_PORTAL_SCENE == global-drag || $W7_PORTAL_SCENE == drag-consume || $W7_PORTAL_SCENE == staging-order* || $W7_PORTAL_SCENE == remove-ack-normal || $W7_PORTAL_SCENE == remove-ack-lost || $W7_PORTAL_SCENE == save-ack-* ]]; then
+    if [[ $W7_PORTAL_SCENE == row-menu-* || $W7_PORTAL_SCENE == global-drag || $W7_PORTAL_SCENE == drag-consume || $W7_PORTAL_SCENE == staging-order* || $W7_PORTAL_SCENE == remove-ack-normal || $W7_PORTAL_SCENE == remove-ack-lost || $W7_PORTAL_SCENE == save-ack-* || $W7_PORTAL_SCENE == copy-feedback-* ]]; then
         # The Qt legacy-store check reads data beneath this verified private HOME.
         export XDG_DATA_HOME="$HOME/data"
     fi
@@ -73,6 +73,10 @@ if [[ ${1:-} == --inside ]]; then
         exec timeout --signal=TERM --kill-after=8s 150s dbus-run-session -- \
             xvfb-run -a -s '-screen 0 1600x1000x24 -dpi 96 -nolisten tcp -noreset' \
             /usr/bin/python3 -B "$here/remove_ack_x11.py"
+    elif [[ $W7_PORTAL_SCENE == copy-feedback-* ]]; then
+        exec timeout --signal=TERM --kill-after=8s 120s dbus-run-session -- \
+            xvfb-run -a -s '-screen 0 1600x1000x24 -dpi 96 -nolisten tcp -noreset' \
+            /usr/bin/python3 -B "$here/copy_feedback_x11.py"
     elif [[ $W7_PORTAL_SCENE == save-ack-* ]]; then
         exec timeout --signal=TERM --kill-after=8s 150s dbus-run-session -- \
             xvfb-run -a -s '-screen 0 1600x1000x24 -dpi 96 -nolisten tcp -noreset' \
@@ -89,12 +93,12 @@ if [[ ${1:-} == --inside ]]; then
     exec dbus-run-session -- timeout --signal=TERM --kill-after=8s 240s /usr/bin/python3 -B "$here/desktop.py"
 fi
 usage() {
-    printf 'Usage: bash %s --app APP --source HELPER --runtime RUNTIME --artifacts DIR [--gxtk7-prefix SDK] [--dialog-focus [--scene close|wm-close|all] | --staging-row roomy|narrow | --manual-frame roomy|narrow | --manual-edge roomy|narrow | --row-menu keyboard|pointer | --result-surface light|dark | --global-drag | --save-ack [--scene text|result followed by -normal|-local|-refused|-lost] [--locale zh_CN|en_US|en_GB] | --cancel-download | --confirm-keys | --remove-ack | --drag-receipt TARGET | --wayland-drop SEAT RECEIVER | --staging-order [--scene order|concurrent|all] | --draft-consumer | --fullscreen | --audio-details | --live-displays X11_PREFIX --screen-probe OBSERVER [--scene all|cold-outputs] | --geometry --screen-probe PROBE [--scene edge|roomy|limited|all] [--preview]]\n' "$0" >&2
+    printf 'Usage: bash %s --app APP --source HELPER --runtime RUNTIME --artifacts DIR [--plugins-source ROOT] [--gxtk7-prefix SDK] [--copy-feedback [--scene reset|reconcile|all] [--locale zh_CN|en_US|en_GB] | --dialog-focus [--scene close|wm-close|all] | --staging-row roomy|narrow | --manual-frame roomy|narrow | --manual-edge roomy|narrow | --row-menu keyboard|pointer | --result-surface light|dark | --global-drag | --save-ack [--scene text|result followed by -normal|-local|-refused|-lost] [--locale zh_CN|en_US|en_GB] | --cancel-download | --confirm-keys | --remove-ack | --drag-receipt TARGET | --wayland-drop SEAT RECEIVER | --staging-order [--scene order|concurrent|all] | --draft-consumer | --fullscreen | --audio-details | --live-displays X11_PREFIX --screen-probe OBSERVER [--scene all|cold-outputs] | --geometry --screen-probe PROBE [--scene edge|roomy|limited|all] [--preview]]\n' "$0" >&2
     printf 'Geometry requires M9_LANE, M9_TEST_HOME under its profile, and artifacts under its evidence directory. No build or dependency download is performed.\n' >&2
     exit 2
 }
 app= source= runtime= artifacts= probe= scene=all geometry=0 preview=0 draft_consumer=0 fullscreen=0 audio=0 remove_ack=0 cancel_download=0 confirm_keys=0 save_ack=0
-staging_order=0 global_drag=0 dialog_focus=0
+staging_order=0 global_drag=0 copy_feedback=0 dialog_focus=0
 result_scheme=
 frame_scene=
 frame_suite=
@@ -103,6 +107,7 @@ wl_seat= wl_receiver=
 display_prefix=
 locale=zh_CN
 sdk=
+plugins_source=
 while [[ $# -gt 0 ]]; do
     case $1 in
         --wayland-drop)
@@ -128,6 +133,7 @@ while [[ $# -gt 0 ]]; do
         --remove-ack) remove_ack=1; shift; continue ;;
         --staging-order) staging_order=1; shift; continue ;;
         --save-ack) save_ack=1; shift; continue ;;
+        --copy-feedback) copy_feedback=1; shift; continue ;;
         --geometry) geometry=1; shift; continue ;;
         --preview) preview=1; shift; continue ;;
     esac
@@ -136,6 +142,7 @@ while [[ $# -gt 0 ]]; do
         --app) app=$(realpath -e "$2") ;;
         --source) source=$(realpath -e "$2") ;;
         --runtime) runtime=$(realpath -e "$2") ;;
+        --plugins-source) plugins_source=$(realpath -e "$2") ;;
         --gxtk7-prefix) sdk=$(realpath -e "$2") ;;
         --drag-receipt) drag_target=$(realpath -e "$2") ;;
         --live-displays) display_prefix=$(realpath -e "$2") ;;
@@ -147,9 +154,9 @@ while [[ $# -gt 0 ]]; do
     esac
     shift 2
 done
-modes=$(( geometry + draft_consumer + fullscreen + audio + remove_ack + cancel_download + confirm_keys + save_ack + staging_order + global_drag + dialog_focus + (${#frame_scene} != 0) + (${#result_scheme} != 0) + (${#drag_target} != 0) + (${#wl_seat} != 0) ))
+modes=$(( geometry + draft_consumer + fullscreen + audio + remove_ack + cancel_download + confirm_keys + save_ack + copy_feedback + staging_order + global_drag + dialog_focus + (${#frame_scene} != 0) + (${#result_scheme} != 0) + (${#drag_target} != 0) + (${#wl_seat} != 0) ))
 (( modes <= 1 )) && [[ -z $display_prefix || $modes == 0 ]] || usage
-[[ $locale == zh_CN || ( $save_ack == 1 && ( $locale == en_US || $locale == en_GB ) ) ]] || usage
+[[ $locale == zh_CN || ( ( $save_ack == 1 || $copy_feedback == 1 ) && ( $locale == en_US || $locale == en_GB ) ) ]] || usage
 [[ -x $app && -x $source && -d $artifacts && -d $runtime/node_modules ]] || usage
 [[ -x $runtime/node_modules/node/bin/node && -f $runtime/node_modules/@deepseek-ai/dsh/lib/bin.js ]] || usage
 extra=()
@@ -186,7 +193,7 @@ elif [[ -n $display_prefix ]]; then
         *) usage ;;
     esac
 else
-    [[ -z $probe && ( $scene == all || $save_ack == 1 || $staging_order == 1 || $dialog_focus == 1 ) && $preview == 0 ]] || usage
+    [[ -z $probe && ( $scene == all || $save_ack == 1 || $copy_feedback == 1 || $staging_order == 1 || $dialog_focus == 1 ) && $preview == 0 ]] || usage
     if [[ $draft_consumer == 1 ]]; then
         scenes=(draft-consumer)
         prefix=portal-draft-consumer
@@ -239,6 +246,17 @@ else
         extra=(--cap-drop ALL)
         scenes=(cancel-download)
         prefix=portal-cancel-download
+    elif [[ $copy_feedback == 1 ]]; then
+        install_root=$(dirname "$(dirname "$app")")
+        [[ -d $install_root/share && $app == "$install_root/bin/"* ]] || usage
+        extra=(--cap-drop ALL --ro-bind "$install_root" /mnt/installation
+               --setenv W3_APP "/mnt/installation/bin/$(basename "$app")" --setenv W7_SAVE_LOCALE "$locale")
+        case $scene in
+            reset|reconcile) scenes=("copy-feedback-$scene") ;;
+            all) scenes=(copy-feedback-reset copy-feedback-reconcile) ;;
+            *) usage ;;
+        esac
+        prefix=portal-copy-feedback
     elif [[ $save_ack == 1 ]]; then
         extra=(--cap-drop ALL --setenv W7_SAVE_LOCALE "$locale")
         scenes=(save-ack-text-normal save-ack-text-local save-ack-text-refused save-ack-text-lost
@@ -283,17 +301,23 @@ if [[ -n $sdk ]]; then
     extra+=(--ro-bind "$sdk" /mnt/gxtk7 --setenv LD_LIBRARY_PATH /mnt/gxtk7/lib
             --setenv QML_IMPORT_PATH "/mnt/gxtk7/${qml_roots[0]#"$sdk"/}")
 fi
+if [[ -n $plugins_source ]]; then
+    [[ -f $plugins_source/packages/portal/test/portal-window-single-writer-host.mjs ]] || usage
+    extra+=(--ro-bind "$plugins_source" /mnt/source/gxde-aios-plugins)
+fi
 for tool in bwrap dbus-run-session dbus-daemon Xvfb openbox xdotool xdpyinfo xwininfo xprop timeout; do command -v "$tool" >/dev/null; done
-if (( remove_ack || cancel_download || confirm_keys || save_ack || staging_order || global_drag || dialog_focus )) || [[ -n $drag_target || -n $wl_seat || -n $result_scheme || -n $frame_scene ]]; then
+if (( remove_ack || cancel_download || confirm_keys || save_ack || copy_feedback || staging_order || global_drag || dialog_focus )) || [[ -n $drag_target || -n $wl_seat || -n $result_scheme || -n $frame_scene ]]; then
     for tool in xvfb-run xauth; do command -v "$tool" >/dev/null; done
 fi
 source_root=$(cd "$here/../../.." && pwd -P)
 output=$(mktemp -d "$artifacts/$prefix-XXXXXXXX")
 printf '%s\n' "$output"
 overall=0
+report_test=portal_save_ack_x11
+if [[ $copy_feedback == 1 ]]; then report_test=portal_copy_feedback_x11; fi
 for current in "${scenes[@]}"; do
     destination=$output
-    if [[ $geometry == 1 || $remove_ack == 1 || $save_ack == 1 || $staging_order == 1 || $dialog_focus == 1 ]]; then destination=$output/$current; mkdir -m 700 "$destination"; fi
+    if [[ $geometry == 1 || $remove_ack == 1 || $save_ack == 1 || $copy_feedback == 1 || $staging_order == 1 || $dialog_focus == 1 ]]; then destination=$output/$current; mkdir -m 700 "$destination"; fi
     set +e
     bwrap --die-with-parent --new-session --unshare-all --unshare-user --clearenv \
         --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/sbin /sbin --symlink usr/lib /lib --symlink usr/lib64 /lib64 \
@@ -325,12 +349,12 @@ for current in "${scenes[@]}"; do
     set -e
     printf '%d\n' "$code" >"$destination/launcher.exit"
     printf 'Portal %s: exit=%d evidence=%s\n' "$current" "$code" "$destination"
-    if [[ $save_ack == 1 && ! -f $destination/result.json ]]; then
-        /usr/bin/python3 -B - "$destination" "$current" "$code" <<'PY'
+    if [[ ( $save_ack == 1 || $copy_feedback == 1 ) && ! -f $destination/result.json ]]; then
+        /usr/bin/python3 -B - "$destination" "$current" "$code" "$report_test" <<'PY'
 import json, pathlib, sys
 directory, scene, code = pathlib.Path(sys.argv[1]), sys.argv[2], int(sys.argv[3])
 (directory / 'result.json').write_text(json.dumps({
-    'test': 'portal_save_ack_x11', 'scene': scene, 'status': 'failed', 'launcherExitCode': code,
+    'test': sys.argv[4], 'scene': scene, 'status': 'failed', 'launcherExitCode': code,
     'error': {'type': 'LauncherFailure', 'message': 'Launcher exited before the witness wrote result.json'},
 }, indent=2) + '\n')
 PY
@@ -338,18 +362,18 @@ PY
     fi
     if (( code > overall )); then overall=$code; fi
 done
-if [[ $save_ack == 1 ]]; then
-    /usr/bin/python3 -B - "$output" "$overall" "${scenes[@]}" <<'PY'
+if [[ $save_ack == 1 || $copy_feedback == 1 ]]; then
+    /usr/bin/python3 -B - "$output" "$overall" "$report_test" "${scenes[@]}" <<'PY'
 import json, pathlib, sys
 root, code = pathlib.Path(sys.argv[1]), int(sys.argv[2])
 rows = []
-for scene in sys.argv[3:]:
+for scene in sys.argv[4:]:
     report = json.loads((root / scene / 'result.json').read_text())
     rows.append({'scene': scene, 'status': report['status'],
                  'launcherExitCode': int((root / scene / 'launcher.exit').read_text()),
                  'result': scene + '/result.json'})
 (root / 'result.json').write_text(json.dumps({
-    'test': 'portal_save_ack_x11', 'status': 'passed' if code == 0 and all(row['status'] == 'passed' for row in rows) else 'failed',
+    'test': sys.argv[3], 'status': 'passed' if code == 0 and all(row['status'] == 'passed' for row in rows) else 'failed',
     'launcherExitCode': code, 'scenes': rows,
 }, indent=2) + '\n')
 PY
