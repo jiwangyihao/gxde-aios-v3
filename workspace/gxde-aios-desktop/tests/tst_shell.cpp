@@ -468,6 +468,13 @@ private slots:
         auto *accessible = QAccessible::queryAccessibleInterface(text);
         QVERIFY(accessible && accessible->state().readOnly && !accessible->state().editable);
         QCOMPARE(accessible->text(QAccessible::Value), original);
+        auto *identity = visibleItem(license, QStringLiteral("artworkLicenseIdentity"));
+        QVERIFY(identity);
+        const auto art = pack.manifest.value("assets").toObject().value("light").toObject();
+        const auto caption = identity->property("text").toString();
+        QVERIFY(caption.contains(pack.manifest.value("name").toString()));
+        for (const auto *field : {"author", "license"})
+            QVERIFY2(caption.contains(art.value(field).toString()), field);
         auto *viewport = text->parentItem();
         while (viewport && !viewport->property("contentY").isValid()) viewport = viewport->parentItem();
         QVERIFY(viewport && viewport->property("contentHeight").toReal() > viewport->height());
@@ -483,6 +490,15 @@ private slots:
         QCOMPARE(QGuiApplication::clipboard()->text(), original);
         QTest::keyClick(license, Qt::Key_X);
         QCOMPARE(text->property("text").toString(), original);
+        auto *copy = visibleItem(license, QStringLiteral("artworkLicenseCopy"));
+        QVERIFY(copy);
+        QTest::keyClick(license, Qt::Key_Tab);
+        QTRY_VERIFY(copy->hasActiveFocus());
+        QGuiApplication::clipboard()->setText(QStringLiteral("before copying the license"));
+        QTest::keyClick(license, Qt::Key_Space);
+        QTRY_COMPARE(QGuiApplication::clipboard()->text().toUtf8(), original.toUtf8());
+        QTest::keyClick(license, Qt::Key_Backtab);
+        QTRY_VERIFY(text->hasActiveFocus());
 
         QTest::keyClick(license, Qt::Key_Home, Qt::ControlModifier);
         QTRY_VERIFY(qAbs(scrollY() - top) < 1);

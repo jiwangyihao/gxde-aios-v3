@@ -180,48 +180,87 @@ Item {
         frameWidth: Math.min(560, transientParent ? transientParent.width - 48 : 560)
         frameHeight: Math.min(480, transientParent ? transientParent.height - 48 : 480)
         standardButtons: DialogButtonBox.Close
-        onOpened: licenseText.forceActiveFocus(Qt.OtherFocusReason)
+        onOpened: {
+            licenseText.deselect()
+            licenseText.cursorPosition = 0
+            licenseText.forceActiveFocus(Qt.OtherFocusReason)
+            licenseScroll.contentItem.contentY = licenseScroll.contentItem.originY
+        }
         onClosed: {
             if (transientParent) transientParent.requestActivate()
             artworkLicenseButton.forceActiveFocus(Qt.OtherFocusReason)
         }
-        ScrollView {
-            id: licenseScroll
+        ColumnLayout {
             anchors.fill: parent
-            clip: true
-            contentWidth: availableWidth
-            leftPadding: mirrored ? licenseBar.implicitWidth : 0
-            rightPadding: mirrored ? 0 : licenseBar.implicitWidth
-            ScrollBar.vertical: GX.ScrollBar {
-                id: licenseBar
-                objectName: "artworkLicenseScrollBar"
-                parent: licenseScroll
-                x: licenseScroll.mirrored ? 0 : licenseScroll.width - width
-                y: licenseScroll.topPadding
-                height: licenseScroll.availableHeight
-                visible: size < 1
-            }
-            GX.TextArea {
-                id: licenseText
-                width: licenseScroll.availableWidth
-                text: root.host.mascotLicenseText
-                textFormat: TextEdit.PlainText
-                readOnly: true
-                wrapMode: TextEdit.Wrap
-                selectByMouse: true
-                selectByKeyboard: true
-                selectedTextColor: GX.GxdePalette.dark ? GX.GxdePalette.window : GX.GxdePalette.text
-                activeFocusOnTab: true
-                Accessible.name: licenseDialog.title
-                Accessible.readOnly: licenseText.readOnly
-                Accessible.editable: !licenseText.readOnly
-                Keys.onPressed: event => {
-                    if (event.modifiers !== Qt.NoModifier || (event.key !== Qt.Key_PageUp && event.key !== Qt.Key_PageDown))
-                        return
-                    const page = event.key === Qt.Key_PageDown ? licenseBar.size : -licenseBar.size
-                    licenseBar.position = Math.max(0, Math.min(1 - licenseBar.size, licenseBar.position + page))
-                    event.accepted = true
+            spacing: Metrics.spaceM
+            ScrollView {
+                id: licenseScroll
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                contentWidth: availableWidth
+                leftPadding: mirrored ? licenseBar.implicitWidth : 0
+                rightPadding: mirrored ? 0 : licenseBar.implicitWidth
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                ScrollBar.vertical: GX.ScrollBar {
+                    id: licenseBar
+                    objectName: "artworkLicenseScrollBar"
+                    parent: licenseScroll
+                    x: licenseScroll.mirrored ? 0 : licenseScroll.width - width
+                    y: licenseScroll.topPadding
+                    height: licenseScroll.availableHeight
+                    visible: size < 1
                 }
+                Column {
+                    width: licenseScroll.availableWidth
+                    spacing: Metrics.spaceS
+                    GX.Label {
+                        objectName: "artworkLicenseIdentity"
+                        width: parent.width
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                        Accessible.role: Accessible.Heading
+                        Accessible.name: text
+                        text: {
+                            const a = root.host.mascotArtwork
+                            if (!a || !a.name) return ""
+                            const name = root.host.darkTheme
+                                ? qsTranslate("MascotLicenseDialog", "深色形象：%1").arg(a.name)
+                                : qsTranslate("MascotLicenseDialog", "浅色形象：%1").arg(a.name)
+                            return [name, qsTranslate("MascotLicenseDialog", "作者：%1").arg(a.author),
+                                    qsTranslate("MascotLicenseDialog", "许可：%1").arg(a.license)].join("\n")
+                        }
+                    }
+                    GX.TextArea {
+                        id: licenseText
+                        width: parent.width
+                        text: root.host.mascotLicenseText
+                        textFormat: TextEdit.PlainText
+                        readOnly: true
+                        wrapMode: TextEdit.Wrap
+                        selectByMouse: true
+                        selectByKeyboard: true
+                        selectedTextColor: GX.GxdePalette.dark ? GX.GxdePalette.window : GX.GxdePalette.text
+                        activeFocusOnTab: true
+                        Accessible.name: licenseDialog.title
+                        Accessible.readOnly: licenseText.readOnly
+                        Accessible.editable: !licenseText.readOnly
+                        Keys.onPressed: event => {
+                            if (event.modifiers !== Qt.NoModifier || (event.key !== Qt.Key_PageUp && event.key !== Qt.Key_PageDown))
+                                return
+                            const page = event.key === Qt.Key_PageDown ? licenseBar.size : -licenseBar.size
+                            licenseBar.position = Math.max(0, Math.min(1 - licenseBar.size, licenseBar.position + page))
+                            event.accepted = true
+                        }
+                    }
+                }
+            }
+            GX.Button {
+                objectName: "artworkLicenseCopy"
+                text: qsTranslate("MascotLicenseDialog", "复制完整许可")
+                Accessible.name: text
+                visible: root.host.mascotLicenseText.length > 0
+                onClicked: root.host.copyRequested(root.host.mascotLicenseText)
             }
         }
     }
