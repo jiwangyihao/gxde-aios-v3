@@ -20,6 +20,7 @@ GX.ApplicationWindow {
     readonly property int rowHeight: Math.max(Metrics.rowHeight, Math.ceil(font.pixelSize * 1.8))
     readonly property bool writable: service.ready && !service.busy && !pending
     readonly property bool reviewingAdd: !!service.unconfirmedAdd
+    readonly property bool loadingList: service.awaitingSnapshot && !reviewingAdd
     readonly property bool needsServiceAttention: !service.ready || !!service.error || reviewingAdd
     readonly property var rows: service.todos
     readonly property int pendingCount: rows.filter(item => !item.done).length
@@ -30,6 +31,7 @@ GX.ApplicationWindow {
             if (!service.canReeditAdd) return qsTr("待办发往了另一台主机。请回到原主机核对。")
             return qsTr("已刷新列表。如果事项已添加，请点“结束核对”；如需重新提交，请点“重新编辑上次新增”。")
         }
+        if (loadingList) return qsTr("正在读取共享待办…")
         if (service.error) return service.error
         if (!service.authenticated) return qsTr("未连接待办主机。可以先写草稿，连接后再保存。")
         if (!service.ready) return qsTr("尚未读到待办。请刷新列表。")
@@ -316,7 +318,13 @@ GX.ApplicationWindow {
             spacing: Metrics.spaceXS
             AppGlyph { glyph: "todo"; color: GX.GxdePalette.accent }
             GX.Label { text: qsTr("待办"); font.pixelSize: Metrics.bodySize; font.weight: Font.DemiBold; Accessible.role: Accessible.Heading }
-            GX.Label { text: qsTr("%1 项").arg(todoWindow.rows.length); font.pixelSize: Metrics.bodySize; color: GX.GxdePalette.dialogMessage }
+            GX.Label {
+                visible: !!service.hostId
+                text: service.ready ? qsTr("%1 项").arg(todoWindow.rows.length)
+                                    : qsTr("上次读取：%1 项").arg(todoWindow.rows.length)
+                font.pixelSize: Metrics.bodySize
+                color: GX.GxdePalette.dialogMessage
+            }
             MouseArea {
                 objectName: "todoTitleDrag"
                 Layout.fillWidth: true
@@ -711,20 +719,18 @@ GX.ApplicationWindow {
             ColumnLayout {
                 anchors.centerIn: parent
                 width: Math.max(0, parent.width - 12)
-                visible: todoList.count === 0
+                visible: service.ready && todoList.count === 0
                 spacing: Metrics.spaceXS
                 GX.Label {
                     Layout.alignment: Qt.AlignHCenter
                     font.pixelSize: Metrics.bodySize
-                    text: !service.ready ? qsTr("共享待办未就绪")
-                          : !todoWindow.rows.length ? qsTr("没有待办")
+                    text: !todoWindow.rows.length ? qsTr("没有待办")
                           : search.text.length ? qsTr("本次搜索无结果") : qsTr("没有符合条件的待办")
                     font.bold: true
                 }
                 GX.Label {
                     Layout.fillWidth: true
-                    text: !service.ready ? qsTr("连接待办主机后才能读取和保存。")
-                          : !todoWindow.rows.length ? qsTr("输入后按回车，或用 + 新建。")
+                    text: !todoWindow.rows.length ? qsTr("输入后按回车，或用 + 新建。")
                           : qsTr("清除筛选可查看全部待办。")
                     visible: todoList.height >= 42
                     horizontalAlignment: Text.AlignHCenter
@@ -736,13 +742,22 @@ GX.ApplicationWindow {
         }
         RowLayout {
             Layout.fillWidth: true
+            GX.BusyIndicator {
+                visible: todoWindow.loadingList
+                running: visible
+                implicitWidth: Metrics.bodySize
+                implicitHeight: Metrics.bodySize
+                Accessible.ignored: true
+            }
             GX.Label {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                text: service.busy ? qsTr("正在保存…") : !service.ready || service.error ? qsTr("待办需要核对")
+                text: todoWindow.loadingList ? todoWindow.serviceStatus
+                    : service.busy ? qsTr("正在保存…") : !service.ready || service.error ? qsTr("待办需要核对")
                     : todoWindow.confirmedNotice || qsTr("待办已同步。")
                 elide: Text.ElideRight
-                Accessible.name: service.hostId ? qsTr("共享所有者：%1").arg(service.hostId) : qsTr("等待待办主机")
+                Accessible.name: service.hostId ? qsTr("共享所有者：%1").arg(service.hostId)
+                                : todoWindow.loadingList ? text : qsTr("等待待办主机")
                 Accessible.description: text
                 color: GX.GxdePalette.dialogMessage
                 font.pixelSize: Metrics.captionSize
@@ -769,7 +784,7 @@ GX.ApplicationWindow {
                 leftPadding: Metrics.spaceM
                 rightPadding: Metrics.spaceM
                 text: qsTr("刷新"); Accessible.name: qsTr("刷新共享待办")
-                enabled: service.authenticated && !service.busy
+                enabled: service.authenticated && !service.busy && !service.awaitingSnapshot
                 onClicked: service.refresh()
             }
         }
@@ -818,7 +833,7 @@ GX.ApplicationWindow {
             }
         }
         GX.Label {
-            visible: todoWindow.needsServiceAttention
+            visible: todoWindow.needsServiceAttention && !todoWindow.loadingList
             Layout.fillWidth: true
             text: todoWindow.serviceStatus
             textFormat: Text.PlainText

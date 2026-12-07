@@ -24,8 +24,15 @@ const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const completed = [], bytesOf = (chunk, encoding) => typeof chunk === 'string'
   ? Buffer.from(chunk, typeof encoding === 'string' ? encoding : undefined) : Buffer.from(chunk);
 const channelStart = channel('http.server.request.start');
+// Only the read-state fixture marks its forwarded desktop GETs; exclude observer snapshots.
+const desktopReads = [];
 let host, cookie, origin, invalid = false, seq = 0, phase = 'isolation';
 function onRequest({request, response}) {
+  if (request.method === 'GET' && request.url === routes.todo && request.headers['x-gxde-readstate'] === 'desktop') {
+    const read = {sequence:desktopReads.length + 1, status:null};
+    desktopReads.push(read);
+    response.once('finish', () => { read.status = response.statusCode; });
+  }
   if (request.method !== 'POST') return;
   const service = Object.keys(routes).find(key => routes[key] === request.url);
   if (!service) return;
@@ -63,7 +70,8 @@ async function snapshot(service) {
 async function observe() {
   const [todo, portal] = await Promise.all([snapshot('todo'),snapshot('portal')]);
   assert.equal(invalid, false, 'An observed business request did not yield a complete JSON receipt');
-  return {todo, portal, posts:completed.slice().sort((a,b) => a.sequence-b.sequence), pid:process.pid};
+  return {todo, portal, posts:completed.slice().sort((a,b) => a.sequence-b.sequence), pid:process.pid,
+    ...(desktopReads.length ? {desktopReads} : {})};
 }
 async function proveIdle(snapshot) {
   const todo = host.ctx.get('gxdeTodo'), portal = host.ctx.get('gxdePortal');
