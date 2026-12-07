@@ -152,18 +152,33 @@ def stop_host(host, result):
     result.setdefault('cleanup', {})['host'] = cleanup
 
 
+def visible_window(ui, title):
+    result = sp.run(['xdotool', 'search', '--all', '--onlyvisible', '--pid', str(ui.main.pid),
+                     '--name', '^' + re.escape(title) + '$'], text=True, stdout=sp.PIPE,
+                    stderr=sp.DEVNULL, timeout=3)
+    require(result.returncode in (0, 1), 'Cannot inspect the owned native windows')
+    windows = result.stdout.split()
+    require(len(windows) <= 1, 'Duplicate visible window: ' + title)
+    return windows[0] if windows else None
+
+
+def window_area(xid):
+    geometry = _run('xwininfo', '-id', xid)
+    x, y, width, height = [int(re.search(r'^\s*' + re.escape(key) + r':\s*(-?\d+)', geometry, re.M)[1])
+                           for key in ('Absolute upper-left X', 'Absolute upper-left Y', 'Width', 'Height')]
+    require(x >= 0 and y >= 0 and width > 0 and height > 0, 'Native window is not on the owned screen')
+    return (x, y, x + width, y + height)
+
+
 def enable_workspace(ui, result):
     ui.open_desktop_route('桌面菜单', '扩展')
     ui.find('社区扩展')
 
-    def dialog():
-        return next((node for node in ui.accessibility.nodes(ui.main.pid, role='dialog')
-                     if node.visible and node.name == '工作台设置'), None)
-
-    bounds = ui.wait('real settings dialog', dialog).rect
-    x, y, width, height = bounds
+    xid = ui.wait('real settings window', lambda: visible_window(ui, '工作台设置'))
+    x, y, right, bottom = window_area(xid)
+    width, height = right - x, bottom - y
     # Stay inside the real scroll body, above the standard dialog footer.
-    viewport = (x + 16, y + 72, x + width - 16, y + height - 64)
+    viewport = (x + 16, y + 72, right - 16, bottom - 64)
 
     def workspace_switch():
         candidates = [node for node in ui.accessibility.nodes(ui.main.pid, role='check box')

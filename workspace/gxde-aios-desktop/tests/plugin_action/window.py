@@ -4,6 +4,7 @@
 Usage: /usr/bin/python3 -B tests/plugin_action/window.py --app ELF --runtime RUNTIME --artifacts DIRECTORY
 Optional --qt-prefix PREFIX supplies an installed Qt's lib/, plugins/ and qml/.
 --stale exercises real disable/drop/recovery and committed pin with lost acknowledgement.
+--session-switch exercises two real session panels; only the current native button may change the registry.
 No builds, replacement services, HTTP clients, direct panel calls or inherited desktop are used.
 """
 from contextlib import ExitStack
@@ -30,7 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from attachments.desktop import _Desktop, _private_environment, _run
 from attachments.verify import boot_display, line, require
 from distribution_x11 import (digest, enable_workspace, inside, private_directory,
-                              records, scrub, stop_desktop, stop_host, write_json)
+                              records, scrub, stop_desktop, stop_host, visible_window, window_area, write_json)
 
 PACKAGE = 'gxde-plugin-workspace'
 PANEL = 'session-pin'
@@ -205,13 +206,6 @@ def owned_window(ui):
          'windowmove', '--sync', xid, 12, 25, 'windowraise', xid, 'windowfocus', '--sync', xid)
     return xid
 
-
-def window_area(xid):
-    geometry = _run('xwininfo', '-id', xid)
-    x, y, width, height = [int(re.search(r'^\s*' + re.escape(key) + r':\s*(-?\d+)', geometry, re.M)[1])
-                           for key in ('Absolute upper-left X', 'Absolute upper-left Y', 'Width', 'Height')]
-    require(x >= 0 and y >= 0 and width > 0 and height > 0, 'Native window is not on the owned screen')
-    return (x, y, x + width, y + height)
 
 
 def button(ui, name, area):
@@ -445,11 +439,11 @@ def exercise_stale(ui, xid, host, receipts, result):
     snapshot('readback-closed', True)
 
 
-def document_state(row, pinned):
+def document_state(row, pinned, session_role='selected'):
     require(row['phase'] == 'response' and row['method'] == 'GET' and row['path'] == VIEW_PATH
             and row['statusCode'] == 200 and row['authentication'] == 'authenticated'
-            and row['kind'] == 'panel-view' and row['sessionId'] == 'selected',
-            'Missing successful authenticated selected-session view')
+            and row['kind'] == 'panel-view' and row['sessionId'] == session_role,
+            'Missing successful authenticated view for ' + session_role)
     document = row['document']
     label, action_label, action = (('当前会话已置顶', '取消置顶', 'unpin-session') if pinned
                                    else ('当前会话未置顶', '置顶此会话', 'pin-session'))
@@ -464,20 +458,14 @@ def document_state(row, pinned):
     return label, action_label
 
 
-def capture(ui, xid, response, phase, pinned):
+def capture(ui, xid, response, phase, pinned, session_role='selected'):
     from PIL import ImageGrab
-    label, action_label = document_state(response, pinned)
+    label, action_label = document_state(response, pinned, session_role)
     area = window_area(xid)
-    def panel_bounds():
-        dialogs = [node for node in ui.accessibility.nodes(ui.main.pid, role='dialog')
-                   if node.visible and inside(node.rect, area)]
-        require(len(dialogs) <= 1, 'Ambiguous native extension dialog')
-        if dialogs:
-            x, y, width, height = dialogs[0].rect
-            return (x, y, x + width, y + height)
-        return None
-
-    panel = ui.wait('actual native extension dialog', panel_bounds)
+    panel_xid = ui.wait('actual native extension window', lambda: visible_window(ui, '扩展'))
+    panel = window_area(panel_xid)
+    owner = re.search(r'0x[0-9a-fA-F]+', _run('xprop', '-id', panel_xid, 'WM_TRANSIENT_FOR'))
+    require(owner and int(owner[0], 16) == int(xid), 'Extension window does not belong to the selected workbench')
 
     def label_in_panel(name):
         def lookup():
@@ -487,7 +475,7 @@ def capture(ui, xid, response, phase, pinned):
         return ui.wait('visible native panel label: ' + name, lookup)
 
     text = label_in_panel(label)
-    attribution = label_in_panel('Plugin content · ' + PACKAGE)
+    attribution = label_in_panel('扩展 · ' + PACKAGE)
     action = button(ui, action_label, panel)
     title = label_in_panel(TITLE)
     opposite = '当前会话未置顶' if pinned else '当前会话已置顶'
@@ -532,6 +520,79 @@ def pin_state(snapshot, wanted):
             and snapshot['pinnedSessionIds'] == (['selected'] if wanted else [])
             and snapshot['selectedArchived'] is False and snapshot['controlArchived'] is False,
             'Authority pin/archive state is not isolated to the selected session')
+
+
+def exercise_session_switch(ui, xid, ready, host, receipts, result):
+    from native_button import ButtonPress
+
+    wire = receipts / 'events.jsonl'
+    area = window_area(xid)
+    seen = result['visible']
+    before = checkpoint(host, receipts, 'before')
+    pin_state(before, False)
+    require(before['counters']['originalActionCount'] == 0, 'Unexpected initial panel action')
+
+    def read_view(after, role, pinned, name):
+        response = ui.wait('new ' + role + ' view', lambda: next((row for row in records(wire)
+            if row['sequence'] > after and row['phase'] == 'response' and row['path'] == VIEW_PATH), None))
+        seen[name] = capture(ui, xid, response, name, pinned, role)
+        return seen[name]
+
+    def switch_to(title, role, pinned, name):
+        # KitPanel is window-modal. Dismiss normally before selecting the other session.
+        physical_key(ui, xid, 'Escape', 'dismiss current session panel')
+        ui.wait('panel withdrawn', lambda: visible_window(ui, '扩展') is None)
+        ui.click('打开会话：' + title)
+        ui.find('当前会话：' + title)
+        sequence = records(wire)[-1]['sequence']
+        physical_click(ui, button(ui, TITLE, area), area, xid)
+        return read_view(sequence, role, pinned, name)
+
+    result['stage'] = 'retired-action-in-second-session'
+    first = ButtonPress.capture(ui, button(ui, '置顶此会话', seen['before']['panelBounds']))
+    second_view = switch_to(ready['controlTitle'], 'control', False, 'second-before')
+    second = ButtonPress.capture(ui, button(ui, '置顶此会话', second_view['panelBounds']))
+    require(first.bus == second.bus and first.path != second.path, 'Qt reused the old accessible pin button')
+    result['retiredPress'] = first.invoke(ui.accessibility, retired=True)
+    rejected = checkpoint(host, receipts, 'cancelled')
+    pin_state(rejected, False)
+    require(rejected['counters']['originalActionCount'] == 0, 'Retired button dispatched a panel action')
+
+    result['stage'] = 'live-action-in-second-session'
+    result['currentPress'] = second.invoke(ui.accessibility)
+    read_view(rejected['sequence'], 'control', True, 'second-after')
+    switch_to(ready['sessionTitle'], 'selected', False, 'first-reopened')
+    switch_to(ready['controlTitle'], 'control', True, 'second-reopened')
+    after = checkpoint(host, receipts, 'after')
+    require(after['pinnedSessionIds'] == ['control'] and not after['selectedPinned'] and after['controlPinned'],
+            'Reopened panel states do not match the Workspace registry')
+    counts = after['counters']
+    require(counts['originalActionCount'] == counts['successfulActionResponses'] == counts['controlPinTransitions'] == 1
+            and counts['pinTransitions'] == counts['userMessages'] == counts['modelRequests'] == 0,
+            'Expected one B pin transition and no A write or inference')
+    result['authority'] = {'before': before, 'afterRetiredPress': rejected, 'after': after}
+
+
+def verify_session_switch(artifacts, result):
+    rows = [r for r in records(artifacts / 'host' / 'events.jsonl') if r['path'] in (VIEW_PATH, INVOKE_PATH)]
+    requests = [r for r in rows if r['phase'] == 'request']
+    responses = {r['requestId']: r for r in rows if r['phase'] == 'response'}
+    require(len(requests) == len(responses) and all(r['requestId'] in responses for r in requests),
+            'Unpaired session panel request')
+    views = [r['sessionId'] for r in requests if r['path'] == VIEW_PATH]
+    require(views == ['selected', 'control', 'control', 'selected', 'control'],
+            'Expected A open, B open, B refresh, A reopen, B reopen without extra reads')
+    writes = [r for r in requests if r['path'] == INVOKE_PATH]
+    require(len(writes) == 1, 'Unexpected invoke at or after scope change')
+    response = responses[writes[0]['requestId']]
+    require(result['authority']['afterRetiredPress']['sequence'] < writes[0]['sequence']
+            and response['statusCode'] == 200 and response['invokeScopeFieldCount'] == 1
+            and response['invoke'] == {'v': 1, 'pkg': PACKAGE, 'surface': 'panel', 'id': PANEL, 'action': 'pin-session',
+                                       'value': {}, 'scope': {'sessionId': 'control'}}
+            and response['authorityBefore']['pinnedSessionIds'] == [] and response['authorityAfter']['pinnedSessionIds'] == ['control'],
+            'Pin was not committed by the sole current-session invoke')
+    return {'actor': native_actor(artifacts, result, requests, responses), 'invoke': response,
+            'views': views}
 
 
 def verify_journal(artifacts, result):
@@ -738,7 +799,7 @@ def verify_stale_journal(artifacts, result):
 def exercise(args):
     result = {'schemaVersion': 1, 'status': 'failed', 'stage': 'isolation',
               'scope': 'Real installed Workspace session-pin through the native desktop renderer',
-              'scenario': 'stale' if args.stale else 'acknowledged',
+              'scenario': 'session-switch' if args.session_switch else 'stale' if args.stale else 'acknowledged',
               'claims': {'balanceDependency': False, 'manualReload': args.stale, 'directPanelInvocation': False,
                          'officialOwnerLifecycleOperations': args.stale, 'privateTransportFaults': args.stale,
                          'naturalProductExit': False, 'personalDisplayAccess': False}}
@@ -836,7 +897,9 @@ def exercise(args):
 
             before_view = ui.wait('actual unpinned host document', lambda: response_after(0))
             result['visible'] = {'before': capture(ui, xid, before_view, 'opened' if args.stale else 'before', False)}
-            if args.stale:
+            if args.session_switch:
+                exercise_session_switch(ui, xid, ready, host, receipts, result)
+            elif args.stale:
                 exercise_stale(ui, xid, host, receipts, result)
             else:
                 before = checkpoint(host, receipts, 'before')
@@ -867,7 +930,8 @@ def exercise(args):
         require(result['cleanup']['desktop']['logReaderFinished'] and not result['cleanup']['desktop']['logCaptureErrors'],
                 'Native diagnostic capture failed')
         result['stage'] = 'passive-cross-process-proof'
-        result['proof'] = verify_stale_journal(args.artifacts, result) if args.stale else verify_journal(args.artifacts, result)
+        verify = verify_session_switch if args.session_switch else verify_stale_journal if args.stale else verify_journal
+        result['proof'] = verify(args.artifacts, result)
         result.update(status='passed', stage='complete')
     except Exception as error:
         result['failure'] = {'stage': result['stage'], 'type': type(error).__name__,
@@ -876,6 +940,10 @@ def exercise(args):
     finally:
         write_json(args.artifacts / 'result.json', result)
     return 0 if result['status'] == 'passed' else 1
+
+
+def scenario_flags(args):
+    return ['--session-switch'] if args.session_switch else ['--stale'] if args.stale else []
 
 
 def prepare(args):
@@ -892,7 +960,7 @@ def prepare(args):
     Path('/tmp/.X11-unix').chmod(0o1777)
     os.execv('/usr/bin/dbus-run-session', ['dbus-run-session', '--', '/usr/bin/python3', '-B', __file__,
              '--app', str(args.app), '--runtime', str(args.runtime), '--artifacts', str(args.artifacts), '--worker',
-             *(['--stale'] if args.stale else [])])
+             *scenario_flags(args)])
 
 
 def launch(args):
@@ -934,8 +1002,13 @@ def launch(args):
         manifest = args.runtime / 'gxde-host-runtime.json'
         if manifest.exists():
             command += ['--ro-bind', str(manifest), '/runtime/' + manifest.name]
+            if "computerUse" in load(manifest):
+                # The Host validates this packaged file even when the feature is off.
+                helper = args.runtime / "bin/gxde-computer-use"
+                require(helper.is_file() and helper.resolve() == helper, "Expected a payload-local computer-use helper")
+                command += ["--ro-bind", str(helper), "/runtime/bin/gxde-computer-use"]
         for name in ('plugin_action/window.py', 'plugin_action/host.mjs', 'distribution_x11.py',
-                     'attachments/desktop.py', 'attachments/verify.py'):
+                     'plugin_action/native_button.py', 'attachments/desktop.py', 'attachments/verify.py'):
             path = tests / name
             require(path.is_file(), 'Missing real witness helper: ' + name)
             command += ['--ro-bind', str(path), '/tests/' + name]
@@ -957,11 +1030,18 @@ def launch(args):
                 require(path.is_dir(), 'Qt prefix is missing ' + name)
                 command += ['--ro-bind', str(path), '/qt/' + name]
                 env[key] = '/qt/' + name
+        elif args.gxtk7_import:
+            imports, bernese = args.gxtk7_import
+            module = (imports / 'QtQuick/Controls/Gxde').resolve(strict=True)
+            require((module / 'qmldir').is_file() and bernese.is_file(), 'Installed GXTK7/Bernese inputs required')
+            command += ['--ro-bind', str(module), '/gx/qml/QtQuick/Controls/Gxde',
+                        '--ro-bind', str(bernese.resolve(strict=True)), '/gx/lib/' + bernese.name]
+            env.update(QML_IMPORT_PATH='/gx/qml', LD_LIBRARY_PATH='/gx/lib:/gx/qml/QtQuick/Controls/Gxde')
         for key, value in env.items():
             command += ['--setenv', key, value]
         command += ['--', '/usr/bin/python3', '-B', '/tests/plugin_action/window.py',
                     '--app', '/app/gxde-aios-desktop', '--runtime', '/runtime', '--artifacts', '/artifacts', '--prepare',
-                    *(['--stale'] if args.stale else [])]
+                    *scenario_flags(args)]
         timed_out = False
         print('Plugin action evidence:', args.artifacts, flush=True)
         with (args.artifacts / 'launcher.log').open('wb') as log:
@@ -994,8 +1074,9 @@ def launch(args):
         write_json(result_file, result)
         print(json.dumps(result['launcherFailure']), file=sys.stderr)
         return 1
-    print('PASS: stale native actions inert; one committed pin, lost reply, explicit readback without replay'
-          if args.stale else 'PASS: one physical native pin click, real authority transition, automatic refreshed document, clean host shutdown')
+    print('PASS: retired A action refused; only B pinned, both sessions read back' if args.session_switch
+          else 'PASS: stale native actions inert; one committed pin, lost reply, explicit readback without replay' if args.stale
+          else 'PASS: one physical native pin click, real authority transition, automatic refreshed document, clean host shutdown')
     return 0
 
 
@@ -1003,8 +1084,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ('app', 'runtime', 'artifacts'):
         parser.add_argument('--' + key, type=Path, required=True)
-    parser.add_argument('--qt-prefix', type=Path, help='Installed Qt prefix, if the ELF needs a non-system Qt')
-    parser.add_argument('--stale', action='store_true', help='Real disable/drop/recovery and committed action with lost acknowledgement')
+    sdk = parser.add_mutually_exclusive_group()
+    sdk.add_argument('--qt-prefix', type=Path, help='Installed Qt prefix, if the ELF needs a non-system Qt')
+    sdk.add_argument('--gxtk7-import', type=Path, nargs=2, metavar=('QML_ROOT', 'BERNESE_SONAME'),
+                     help='Installed GXTK7 import root and matching Bernese SONAME file for system Qt')
+    scenario = parser.add_mutually_exclusive_group()
+    scenario.add_argument('--stale', action='store_true', help='Real disable/drop/recovery and committed pin with lost acknowledgement')
+    scenario.add_argument('--session-switch', action='store_true', help='Reject a retired native press in another session and compare both reopened panels')
     parser.add_argument('--prepare', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--worker', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()

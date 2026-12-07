@@ -392,6 +392,13 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GXDE_DSH_RUNTIME_DIR)
         set_tests_properties(portal_staging_row_${scene}_x11 PROPERTIES
             LABELS "integration;private-x11;installation" TIMEOUT 140)
     endforeach()
+    add_test(NAME workspace_plugin_session_switch_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/plugin_action/window.py" --session-switch
+        --app "${CMAKE_INSTALL_FULL_BINDIR}/gxde-aios-desktop"
+        --runtime "${CMAKE_INSTALL_FULL_LIBEXECDIR}/gxde-aios/host"
+        --gxtk7-import "${GXDE_GXTK7_QML_ROOT}" "$<TARGET_SONAME_FILE:GxdeBernese::Qt6>"
+        --artifacts "${CMAKE_BINARY_DIR}/artifacts/workspace-session-switch")
+    set_tests_properties(workspace_plugin_session_switch_x11 PROPERTIES LABELS "integration;private-x11;installation" TIMEOUT 220)
 endif()
 
 # Opt in with a built stock distribution that provides the Workspace native action.
