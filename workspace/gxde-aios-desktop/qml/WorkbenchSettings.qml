@@ -25,6 +25,7 @@ GX.GXSettingsDialog {
 
     property int selectedSection: 0
     property Item opener: null
+    property bool fromChatConnection: false
     readonly property var sectionKeys: ["engine", "remote", "extensions", "model", "data", "proxy"]
     readonly property var sectionNames: [qsTr("引擎连接"), qsTr("远程设备"), qsTr("社区扩展"),
                                         qsTr("模型请求"), qsTr("数据目录"), qsTr("连接代理")]
@@ -47,8 +48,11 @@ GX.GXSettingsDialog {
     delegates: ({ engine: engineDelegate, remote: remoteDelegate, extensions: extensionsDelegate,
                   model: modelDelegate, data: dataDelegate, proxy: proxyDelegate })
 
-    function openSection(index, opener) {
-        if (!visible) settingsDialog.opener = opener || shell.activeFocusItem
+    function openSection(index, opener, chatConnection = false) {
+        if (!visible) {
+            settingsDialog.opener = opener || shell.activeFocusItem
+            fromChatConnection = chatConnection
+        }
         if (Number.isInteger(index) && index >= 0 && index < sectionKeys.length)
             selectedSection = index
         if (visible) {
@@ -274,7 +278,7 @@ GX.GXSettingsDialog {
     onClosed: {
         notice.close()
         if (shell.visible) shell.requestActivate()
-        shell.restoreFocus(opener)
+        shell.restoreFocus(opener, fromChatConnection)
         opener = null
     }
 

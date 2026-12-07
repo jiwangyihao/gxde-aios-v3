@@ -9,7 +9,7 @@ GX.Page {
     id: root
     required property var engine
     required property var extensions
-    signal settingsRequested()
+    signal settingsRequested(Item opener)
     signal externalLinkRequested(string address)
     signal desktopMenuRequested(var anchor)
     signal portalRequested()
@@ -234,6 +234,7 @@ GX.Page {
         dropMessage = ""
         return true
     }
+    function focusConnectionButton() { connectionButton.forceActiveFocus(Qt.BacktabFocusReason) }
     function focusDesktopMenu() { desktopMenuButton.forceActiveFocus(Qt.BacktabFocusReason) }
     function restoreActionFocus(opener) {
         const owner = root.Window.window
@@ -391,12 +392,13 @@ GX.Page {
                         }
                     }
                     GX.Button {
+                        id: connectionButton
                         objectName: "connectionButton"
                         text: root.engine.connected ? qsTranslate("Main", "DSH 已连接") : qsTranslate("Main", "连接 DSH")
                         Accessible.name: text
                         Accessible.description: qsTr("打开引擎连接设置；可连接启动链接或管理桌面启动的本机引擎。")
                         highlighted: !root.engine.connected
-                        onClicked: root.settingsRequested()
+                        onClicked: root.settingsRequested(connectionButton)
                     }
                     GX.Button {
                         objectName: "newSessionWorkspaceButton"
@@ -664,6 +666,7 @@ GX.Page {
                         color: GX.GxdePalette.dialogMessage
                     }
                     GX.Button {
+                        id: welcomeAction
                         objectName: "welcomeChatAction"
                         Layout.alignment: Qt.AlignHCenter
                         highlighted: true
@@ -672,7 +675,7 @@ GX.Page {
                             if (root.engine.connected)
                                 root.openAction("newSession", {workspaceId: root.engine.selectedWorkspaceId})
                             else
-                                root.settingsRequested()
+                                root.settingsRequested(welcomeAction)
                         }
                     }
                 }
