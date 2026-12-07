@@ -126,9 +126,15 @@ Native.GXMainWindow {
         Qt.callLater(fitWorkbench)
         raise(); requestActivate()
     }
-    function restoreFocus(opener) {
-        if (opener && opener.visible && opener.enabled) opener.forceActiveFocus(Qt.BacktabFocusReason)
-        else if (hostViews.itemAt(appChatHosts.currentIndex)) hostViews.itemAt(appChatHosts.currentIndex).focusDesktopMenu()
+    function restoreFocus(opener, fromChatConnection = false) {
+        if (opener && opener.visible && opener.enabled) {
+            opener.forceActiveFocus(Qt.BacktabFocusReason)
+            return
+        }
+        const page = hostViews.itemAt(hostViews.currentIndex)
+        if (!page) return
+        if (fromChatConnection) page.focusConnectionButton()
+        else page.focusDesktopMenu()
     }
     function openSettings(section, opener) {
         settings.openSection(section, opener || root.activeFocusItem)
@@ -269,7 +275,7 @@ Native.GXMainWindow {
         enabled: hostIndex === root.appChatHosts.currentIndex
         materialActive: root.appPlatform.chatBackdropActive
         reduceMotion: appearance.reduceMotion
-        onSettingsRequested: root.openSettings(0)
+        onSettingsRequested: opener => settings.openSection(0, opener, true)
         onExternalLinkRequested: address => root.confirmUrl(address)
         onDesktopMenuRequested: anchor => desktopMenu.openFrom(anchor)
         onPortalRequested: root.activate("portal")

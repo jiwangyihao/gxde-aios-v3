@@ -640,6 +640,31 @@ private slots:
         QCOMPARE(chips(),initial);
     }
 
+    void connectionSettingsReturnToActiveHost() {
+        auto host = createShellHost();
+        AppEnvironment app(*host);
+        QVERIFY(app.load());
+        app.activate("chat");
+        auto *main = qobject_cast<QQuickWindow *>(app.qml.rootObjects().constFirst());
+        QVERIFY(main);
+        QTRY_VERIFY(main->isExposed());
+        auto *original = visibleItem(main, "connectionButton");
+        QVERIFY(original);
+        click(main, "connectionButton");
+        auto *dialog = main->findChild<QQuickWindow *>("settingsDialog");
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->isActive() && dialog->isExposed());
+        click(dialog, "addChatHost");
+        QQuickItem *current = nullptr;
+        QTRY_VERIFY((current = visibleItem(main, "connectionButton")) && current != original);
+        QTest::keyClick(dialog, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog->isVisible() && main->isActive());
+        QTRY_COMPARE(main->activeFocusItem(), current);
+        QTest::keyClick(main, Qt::Key_Space);
+        QTRY_VERIFY(dialog->isActive() && dialog->isExposed());
+        dialog->close();
+    }
+
     void todoRowDescriptionPreservesLiteralId() {
         auto host = createShellHost();
         AppEnvironment app(*host);
