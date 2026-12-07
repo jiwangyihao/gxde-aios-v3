@@ -1477,19 +1477,23 @@ TestCase {
         verify(!card.submitAnswers())
         const hint = findChild(card, "answerHint")
         verify(hint.visible)
-        verify(hint.text.includes("未回答"))
+        compare(hint.text, "待回答")
         draft.setAnswer("questions-1", "single", {selected: ["完整"], custom: ""})
         draft.setAnswer("questions-1", "multi", {selected: ["备份", "通知"], custom: "包含历史记录"})
         verify(!card.allAnswered)
         draft.setAnswer("questions-1", "text", {selected: [], custom: "<script>这只是文字</script>"})
         verify(card.allAnswered)
-        verify(hint.text.includes("点“提交回答”"))
+        compare(hint.text, "待提交")
         compare(session.replies.length, 0)
         verify(card.submitAnswers())
         compare(session.replies[0].eventId, "questions-1")
         compare(session.replies[0].answers, [{id: "single", selected: ["完整"]},
                                            {id: "multi", selected: ["备份", "通知"], custom: "包含历史记录"},
                                            {id: "text", selected: [], custom: "<script>这只是文字</script>"}])
+        card.request = Object.assign({}, request, {state: "sending"})
+        compare(hint.text, "正在提交…")
+        verify(!card.submitAnswers())
+        compare(session.replies.length, 1)
         card.request = Object.assign({}, request, {state: "resolved"})
         verify(!card.submitAnswers())
         verify(!hint.visible)
@@ -1497,7 +1501,7 @@ TestCase {
         card.request = Object.assign({}, request, {state: "pending"})
         session.ready = false
         verify(!card.submitAnswers())
-        compare(hint.text, "会话尚未就绪。请在同步完成后提交回答。")
+        compare(hint.text, "连接恢复后可提交")
         compare(session.replies.length, 1)
     }
 
