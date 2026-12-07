@@ -189,6 +189,40 @@ GX.ApplicationWindow {
         }
     }
 
+    component DraftTransfer: ColumnLayout {
+        id: transfer
+        required property AddField field
+        signal buttonFocused()
+        visible: !!field.draftOwner && service.ready && field.draftOwner !== service.ownerId
+        Layout.fillWidth: true
+        spacing: Metrics.spaceXS
+
+        GX.Label {
+            id: destination
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            text: qsTr("草稿迁移到主机 %1 后，按 Enter 添加。").arg(service.hostId)
+            textFormat: Text.PlainText
+            wrapMode: Text.WrapAnywhere
+        }
+        GX.Button {
+            font.pixelSize: Metrics.bodySize
+            implicitWidth: Math.max(Metrics.controlHeight, implicitContentWidth + leftPadding + rightPadding)
+            implicitHeight: Math.max(Metrics.controlHeight, implicitContentHeight + topPadding + bottomPadding)
+            leftPadding: Metrics.spaceL
+            rightPadding: Metrics.spaceL
+            hoverEnabled: true
+            focusPolicy: Qt.StrongFocus
+            text: qsTr("将现有草稿用于当前主机")
+            Accessible.description: destination.text
+            onActiveFocusChanged: if (activeFocus) transfer.buttonFocused()
+            onClicked: {
+                transfer.field.draftOwner = service.ownerId
+                transfer.field.forceActiveFocus(Qt.OtherFocusReason)
+            }
+        }
+    }
+
     // The fixed GXTK7 kit provides ScrollBar, not ScrollView. Contents wrap to
     // the viewport; only an overflowing vertical axis needs a rail or a tab stop.
     component TodoViewport: Flickable {
@@ -395,18 +429,7 @@ GX.ApplicationWindow {
                 Keys.onEnterPressed: event => { if (!event.isAutoRepeat) clicked() }
             }
         }
-        GX.Button {
-            font.pixelSize: Metrics.bodySize
-            implicitWidth: Math.max(Metrics.controlHeight, implicitContentWidth + leftPadding + rightPadding)
-            implicitHeight: Math.max(Metrics.controlHeight, implicitContentHeight + topPadding + bottomPadding)
-            leftPadding: Metrics.spaceL
-            rightPadding: Metrics.spaceL
-            hoverEnabled: true
-            focusPolicy: Qt.StrongFocus
-            visible: !!newTodo.draftOwner && service.ready && newTodo.draftOwner !== service.ownerId
-            text: qsTr("将现有草稿用于当前主机")
-            onClicked: newTodo.draftOwner = service.ownerId
-        }
+        DraftTransfer { field: newTodo }
         RowLayout {
             visible: todoWindow.filtersOpen
             spacing: Metrics.spaceXS
@@ -885,17 +908,20 @@ GX.ApplicationWindow {
                         ensureVisible(cursorPosition)
                     }
                     onAccepted: todoWindow.submitText(entryText, newEntry, null)
+                    onActiveFocusChanged: if (activeFocus && entryTransfer.visible)
+                        entryContent.scrollTo(entryContent.originY)
                 }
-                GX.Label { text: todoWindow.serviceStatus; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText }
-                GX.Button {
-                    visible: !!entryText.draftOwner && service.ready && entryText.draftOwner !== service.ownerId
-                    implicitWidth: Math.max(Metrics.controlHeight, implicitContentWidth + leftPadding + rightPadding)
-                    implicitHeight: Math.max(Metrics.controlHeight, implicitContentHeight + topPadding + bottomPadding)
-                    leftPadding: Metrics.spaceL
-                    rightPadding: Metrics.spaceL
-                    hoverEnabled: true
-                    focusPolicy: Qt.StrongFocus
-                    text: qsTr("将现有草稿用于当前主机"); onClicked: entryText.draftOwner = service.ownerId
+                GX.Label {
+                    visible: !entryTransfer.visible || todoWindow.needsServiceAttention
+                    text: todoWindow.serviceStatus
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    textFormat: Text.PlainText
+                }
+                DraftTransfer {
+                    id: entryTransfer
+                    field: entryText
+                    onButtonFocused: entryContent.scrollTo(entryContent.originY + entryContent.contentHeight - entryContent.height)
                 }
             }
         }
