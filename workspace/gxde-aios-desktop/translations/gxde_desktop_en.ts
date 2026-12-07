@@ -1974,7 +1974,7 @@ First 32 bytes (hex): %5</translation>
         </message>
         <message>
             <source>未报告</source>
-            <translation>Not reported</translation>
+            <translation>Cost not reported</translation>
         </message>
         <message>
             <source>%1（币种未知，不计入合计）</source>
@@ -1987,10 +1987,6 @@ First 32 bytes (hex): %5</translation>
         <message>
             <source>账号余额</source>
             <translation>Account balance</translation>
-        </message>
-        <message>
-            <source>费用未报告时，金额未知，不代表免费。Token 用量和上下文窗口大小不是费用。</source>
-            <translation>Unreported fees mean the amount is unknown, not that usage is free. Token usage and context window size are not costs.</translation>
         </message>
         <message>
             <source>余额扩展显示账户余额和会话用量，不估算费用。打开后，点击“查询余额”才会向已配置的余额来源发起查询。</source>
@@ -2025,12 +2021,12 @@ First 32 bytes (hex): %5</translation>
             <translation>Waiting for the balance query result…</translation>
         </message>
         <message>
-            <source>主机未登录 DeepSeek 账号，余额未知，不代表为零。请在主机登录后重新查询。</source>
-            <translation>The host is not signed in to DeepSeek. The balance is unknown; this does not mean zero. Sign in on the host, then query again.</translation>
+            <source>请先在主机登录 DeepSeek，再查询余额。</source>
+            <translation>Sign in to DeepSeek on the host to check the balance.</translation>
         </message>
         <message>
-            <source>未能获取余额，金额未知，不代表为零。当前不显示旧余额，请稍后重新查询。</source>
-            <translation>Could not retrieve the balance. The amount is unknown; this does not mean zero. Previous balances are not shown. Try querying again later.</translation>
+            <source>余额查询失败，请重试。</source>
+            <translation>Could not retrieve the balance. Try again.</translation>
         </message>
         <message>
             <source>钱包快照 · 查询时间：%1</source>
@@ -2049,8 +2045,8 @@ First 32 bytes (hex): %5</translation>
             <translation>Reward wallet: %1 %2</translation>
         </message>
         <message>
-            <source>未返回任何币种的余额，金额未知，不代表为零。可重新查询。</source>
-            <translation>No balance was returned for any currency. The amount is unknown; this does not mean zero. You can query again.</translation>
+            <source>未收到余额数据。</source>
+            <translation>No balance data returned.</translation>
         </message>
         <message>
             <source>当前模型账号的余额或 API Key 额度不在此处显示，请向相应服务商查询。</source>

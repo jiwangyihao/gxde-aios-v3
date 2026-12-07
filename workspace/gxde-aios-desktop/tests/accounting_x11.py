@@ -192,7 +192,7 @@ def exercise(args, root):
             try:
                 def completed_wallet():
                     return next(((n.text or n.name) for n in ui.nodes() if
-                                 (n.text or n.name).startswith(('钱包快照 · 查询时间：','未能获取余额','主机未登录'))), None)
+                                 (n.text or n.name).startswith(('钱包快照 · 查询时间：','余额查询失败，请重试。','请先在主机登录 DeepSeek，再查询余额。'))), None)
                 state=ui.wait('wallet response through actual Qt controls', completed_wallet, timeout=8)
                 require(state.startswith('钱包快照'), 'Explicit wallet query: '+state)
                 for label,items in [('充值钱包：',wallets['value']),('奖励钱包：',wallets['bonusWallets'])]:
@@ -207,7 +207,7 @@ def exercise(args, root):
             got=observe(); require(got['walletQueries']==got['wallet']['authenticatedQueries']==1 and
                                    got['wallet']['responses'][-1]['value']==wallets, 'Visible wallet does not have a real authenticated source')
             stage='refused-refresh';host.stdin.write(b'deny-wallet\n');require(read_line(host.stdout)=='OK','Could not schedule local provider refusal')
-            ui.click('查询登录账号余额'); unknown=ui.find('未能获取余额，金额未知，不代表为零。当前不显示旧余额，请稍后重新查询。')
+            ui.click('查询登录账号余额'); unknown=ui.find('余额查询失败，请重试。')
             require(not any((n.text or n.name).startswith(('充值钱包：','奖励钱包：')) for n in ui.nodes()),'A failed query retained old monetary values')
             result['wallet']['refusal']=capture(ui,[unknown],'wallet-refused',area);ui.key('Escape')
             unchanged=observe()
