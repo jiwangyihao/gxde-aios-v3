@@ -737,6 +737,10 @@ def journey(config, recorder, host, seat, report):
         stack.callback(ui.close)
         stack.push(ui.failure_snapshot)
         report["originalInstalledProcess"] = app.original
+        if config["speechSession"]:
+            from speech_session import exercise
+            exercise(ui, host, seat, report, config["speechSession"])
+            return
         if config["referenceInfo"]:
             from file_info import exercise
             exercise(ui, host, report)
@@ -881,6 +885,8 @@ def session(config_path):
         report["cases"] = ["installed-extraction-content-" + config["resultContent"]]
     elif config["referenceInfo"]:
         report["cases"] = ["installed-file-info-missing-reference"]
+    elif config["speechSession"]:
+        report["cases"] = ["installed-speech-" + config["speechSession"]]
     host = None
     try:
         recorder.run([config["programs"]["xprop"], "-root", "-f", "AT_SPI_BUS", "8s", "-set",
@@ -962,7 +968,11 @@ def inside(config_path):
         "SDL_DISKAUDIOFILE": str(seat / "unexpected.pcm"),
         "DBUS_SYSTEM_BUS_ADDRESS": "unix:path=/run/no-f044-system-bus",
         "OTEL_SDK_DISABLED": "true", "DSH_TELEMETRY_DISABLED": "1"})
-    locale = config["tooltipLocale"] or config["resultLocale"] or ("zh_CN" if config["resultContent"] or config["referenceInfo"] else None)
+    if config["speechSession"] == "output-failure":
+        # Real ALSA output in a namespace without any sound devices.
+        env["SDL_AUDIODRIVER"] = "alsa"
+    locale = config["tooltipLocale"] or config["resultLocale"] or (
+        "zh_CN" if config["resultContent"] or config["referenceInfo"] or config["speechSession"] else None)
     if config["resultContent"] == "short":
         env["QT_FONT_DPI"] = "144"
         env["QT_ENABLE_HIGHDPI_SCALING"] = "0"
@@ -1028,6 +1038,8 @@ def outer(argv):
                       help="Verify paging, selection, footer actions and focus in the installed extraction result")
     mode.add_argument("--reference-info", action="store_true",
                       help="Inspect a staged file reference before and after its original path disappears")
+    mode.add_argument("--speech-session", choices=("playback", "availability", "output-failure"),
+                      help="Check short installed read-aloud sessions and real backend availability")
     parser.add_argument("--qml-import", action="append", default=[], help="Trusted installed QML import root; repeatable")
     parser.add_argument("--library-path", action="append", default=[], help="Trusted SDK library root; repeatable")
     parser.add_argument("--dependency-root", action="append", default=[], help="Additional explicit read-only dependency tree")
@@ -1110,6 +1122,7 @@ def outer(argv):
               "resultLocale": args.result_locale,
               "resultContent": args.result_content,
               "referenceInfo": args.reference_info,
+              "speechSession": args.speech_session,
               "qml_import": list(map(str, imports)), "library_path": list(map(str, libraries)),
               "outer_namespaces": {name: os.readlink(f"/proc/self/ns/{name}") for name in NAMESPACES}}
     save(config_path, config)
