@@ -118,10 +118,24 @@ GX.ApplicationWindow {
         editText.text = ref.text
         editDialog.open()
     }
+    function openCompletedCleanup(owner) {
+        if (!writable || owner !== service.ownerId) return
+        const targets = []
+        for (const row of rows) {
+            if (row.done) targets.push({id: row.id, revision: row.revision, text: row.text})
+        }
+        if (!targets.length) return
+        removeRef = {owner, completedRows: targets}
+        removeDialog.open()
+    }
     function confirmRemove() {
-        if (!canWrite(removeRef)) return
-        pending = {owner: removeRef.owner, dialog: removeDialog}
-        if (!service.removeTodo(removeRef.owner, removeRef.id, removeRef.revision)) pending = null
+        const ref = removeRef
+        if (!removeDialog.canConfirm) return
+        pending = {owner: ref.owner, dialog: removeDialog}
+        const sent = removeDialog.bulk
+            ? service.clearCompleted(ref.owner, ref.completedRows.map(row => ({id: row.id, expectedRevision: row.revision})))
+            : service.removeTodo(ref.owner, ref.id, ref.revision)
+        if (!sent) pending = null
     }
     Connections {
         target: todoWindow.service
@@ -131,6 +145,10 @@ GX.ApplicationWindow {
             const submission = todoWindow.pending
             todoWindow.pending = null
             if (!submission) return
+            if (!ok && submission.dialog === removeDialog && removeDialog.bulk) {
+                removeDialog.needsReview = true
+                return
+            }
             if (!ok && submission.dialog === editDialog
                     && ["todo/stale-row", "todo/not-found", "todo/wrong-owner", "todo/outcome-unknown"].includes(code)) {
                 editDialog.refusal = code
@@ -299,7 +317,7 @@ GX.ApplicationWindow {
                         text: qsTr("清理已完成")
                         enabled: todoWindow.writable && actionsMenu.owner === todoWindow.service.ownerId
                                  && todoWindow.rows.length > todoWindow.pendingCount
-                        onTriggered: todoWindow.service.clearCompleted(actionsMenu.owner)
+                        onTriggered: todoWindow.openCompletedCleanup(actionsMenu.owner)
                     }
                     GX.MenuItem {
                         visible: !todoWindow.needsServiceAttention
@@ -1114,6 +1132,9 @@ GX.ApplicationWindow {
     }
     GX.Dialog {
         id: removeDialog
+        readonly property bool bulk: !!todoWindow.removeRef?.completedRows
+        property bool needsReview: false
+        readonly property bool canConfirm: !needsReview && todoWindow.canWrite(todoWindow.removeRef)
         font.pixelSize: Metrics.bodySize
         focus: true
         movable: false
@@ -1121,14 +1142,24 @@ GX.ApplicationWindow {
         margins: Metrics.spaceXL
         topMargin: Math.min(margins, (todoWindow.height - height) / 2)
         bottomMargin: topMargin
-        title: qsTr("删除待办")
+        title: bulk ? qsTr("清理 %1 项已完成待办？").arg(todoWindow.removeRef.completedRows.length) : qsTr("删除待办")
         anchors.centerIn: parent
         width: Math.min(360, todoWindow.width - 32)
         height: Math.min(implicitHeight, todoWindow.height - 4)
         modal: true
         closePolicy: todoWindow.pending ? Popup.NoAutoClose : Popup.CloseOnEscape
-        onOpened: removeButton.forceActiveFocus()
-        onClosed: Qt.callLater(todoList.restoreRowFocus)
+        onOpened: {
+            removeContent.scrollTo(removeContent.originY)
+            if (bulk) removeCancelButton.forceActiveFocus()
+            else removeButton.forceActiveFocus()
+        }
+        onClosed: {
+            if (bulk) {
+                if (todoWindow.visible) actionsButton.forceActiveFocus(Qt.BacktabFocusReason)
+            } else Qt.callLater(todoList.restoreRowFocus)
+            todoWindow.removeRef = null
+            needsReview = false
+        }
         contentItem: TodoViewport {
             paneName: removeDialog.title
             id: removeContent
@@ -1138,7 +1169,29 @@ GX.ApplicationWindow {
                 id: removeDetails
                 x: removeContent.leadingGutter
                 width: removeContent.availableWidth
-                GX.Label { text: todoWindow.removeRef?.text || ""; Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap }
+                GX.Label {
+                    text: removeDialog.bulk ? qsTr("将从共享列表删除以下事项，不受当前筛选限制。") : (todoWindow.removeRef?.text || "")
+                    Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap
+                }
+                Repeater {
+                    model: todoWindow.removeRef?.completedRows || []
+                    delegate: ColumnLayout {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        spacing: 0
+                        GX.Label { text: modelData.text; Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap }
+                        GX.Label {
+                            text: qsTr("ID：%1").arg(modelData.id)
+                            Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.WrapAnywhere
+                            font.pixelSize: Metrics.captionSize
+                        }
+                    }
+                }
+                GX.Label {
+                    visible: removeDialog.bulk && (removeDialog.needsReview || todoWindow.removeRef.owner !== service.ownerId)
+                    text: qsTr("请取消并重新核对要清理的事项。")
+                    Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap
+                }
                 GX.Label { text: todoWindow.serviceStatus; Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap }
             }
         }
@@ -1152,7 +1205,9 @@ GX.ApplicationWindow {
                 rightPadding: Metrics.spaceL
                 hoverEnabled: true
                 focusPolicy: Qt.StrongFocus
-                id: removeButton; text: qsTr("删除"); enabled: todoWindow.canWrite(todoWindow.removeRef)
+                id: removeButton
+                text: removeDialog.bulk ? qsTr("确认清理") : qsTr("删除")
+                enabled: removeDialog.canConfirm
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
                 onClicked: todoWindow.confirmRemove()
                 Keys.onReturnPressed: event => { if (!event.isAutoRepeat) todoWindow.confirmRemove() }

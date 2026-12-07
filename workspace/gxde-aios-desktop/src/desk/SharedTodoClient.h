@@ -58,7 +58,7 @@ public:
     Q_INVOKABLE bool updateTodo(const QString &ownerId, const QString &id, double expectedRevision,
                                 const QVariantMap &patch);
     Q_INVOKABLE bool removeTodo(const QString &ownerId, const QString &id, double expectedRevision);
-    Q_INVOKABLE bool clearCompleted(const QString &ownerId);
+    Q_INVOKABLE bool clearCompleted(const QString &ownerId, const QJsonArray &rows);
     Q_INVOKABLE bool moveTodo(const QString &ownerId, const QString &id, const QString &beforeId,
                               const QString &expectedOrderRevision);
 

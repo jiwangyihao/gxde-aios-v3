@@ -3995,6 +3995,26 @@ Fingerprint: %3</translation>
             <translation>Clear completed items</translation>
         </message>
         <message>
+            <source>清理 %1 项已完成待办？</source>
+            <translation>Clear completed items (%1)?</translation>
+        </message>
+        <message>
+            <source>将从共享列表删除以下事项，不受当前筛选限制。</source>
+            <translation>The following items will be deleted from the shared list, regardless of the current filter.</translation>
+        </message>
+        <message>
+            <source>ID：%1</source>
+            <translation>ID: %1</translation>
+        </message>
+        <message>
+            <source>请取消并重新核对要清理的事项。</source>
+            <translation>Cancel and review the items to clear again.</translation>
+        </message>
+        <message>
+            <source>确认清理</source>
+            <translation>Confirm cleanup</translation>
+        </message>
+        <message>
             <source>连接待办主机</source>
             <translation>Connect to the to-do host</translation>
         </message>
