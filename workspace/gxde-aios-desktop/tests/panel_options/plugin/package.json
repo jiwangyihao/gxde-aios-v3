@@ -1,0 +1,30 @@
+{
+  "name": "gxde-test-panel-options",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "index.mjs",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "dshGo": {
+    "v": 1,
+    "title": "Option witness",
+    "icon": "list",
+    "contributes": {
+      "panels": [
+        {
+          "id": "choose",
+          "title": "Option witness",
+          "icon": "list",
+          "placement": [
+            "session.tab",
+            "features"
+          ]
+        }
+      ]
+    }
+  }
+}

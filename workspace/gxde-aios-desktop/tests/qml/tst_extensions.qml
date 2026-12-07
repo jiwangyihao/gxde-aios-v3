@@ -208,6 +208,41 @@ TestCase {
         compare(invoked.count, 1)
     }
 
+    function test_optionActivationWaitsForHost_data() {
+        return [{tag: "single", multi: false}, {tag: "multiple", multi: true}]
+    }
+
+    function test_optionActivationWaitsForHost(data) {
+        const view = createTemporaryObject(viewComponent, testCase, {
+            document: {type: "options", id: "pick", multi: data.multi,
+                options: [{label: "First choice", value: "a"}, {label: "Second choice", value: "b"}],
+                selected: data.multi ? ["a"] : "a"}
+        })
+        const first = findText(view, "First choice"), second = findText(view, "Second choice")
+        verify(first && second)
+        compare(first.checked, true)
+        compare(second.checked, false)
+        let changes = 0
+        first.checkedChanged.connect(() => ++changes)
+        second.checkedChanged.connect(() => ++changes)
+        first.forceActiveFocus(Qt.TabFocusReason)
+        keyClick(data.multi ? Qt.Key_Tab : Qt.Key_Down)
+        tryVerify(() => second.activeFocus)
+        compare(invoked.count, 0)
+        keyClick(Qt.Key_Space)
+        compare(invoked.count, 1)
+        compare(Array.from(invoked.signalArguments[0]), ["pick", data.multi ? {values: ["a", "b"]} : {value: "b"}])
+        compare(changes, 0)
+        compare(first.checked, true)
+        compare(second.checked, false)
+        if (data.multi) {
+            mouseClick(first)
+            compare(invoked.count, 2)
+            compare(Array.from(invoked.signalArguments[1]), ["pick", {values: []}])
+            compare(changes, 0)
+        }
+    }
+
     function test_nestedPanelLoadsControlsAndComparisonRows() {
         const view = createTemporaryObject(viewComponent, testCase, {
             document: {type: "stack", children: [{type: "row", children: [
