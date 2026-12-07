@@ -3133,6 +3133,10 @@ to open window selection</translation>
             <translation>Add details or write your own answer…</translation>
         </message>
         <message>
+            <source>Tab 插入制表符；Ctrl+Tab 移到下一项，Ctrl+Shift+Tab 返回上一项。</source>
+            <translation>Tab inserts a tab. Press Ctrl+Tab for the next control or Ctrl+Shift+Tab for the previous one.</translation>
+        </message>
+        <message>
             <source>请输入回答…</source>
             <translation>Enter your answer…</translation>
         </message>
