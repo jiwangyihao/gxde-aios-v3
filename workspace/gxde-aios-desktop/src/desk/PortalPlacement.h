@@ -31,6 +31,7 @@ private:
     void watchScreen(QScreen *screen);
     void scheduleFit();
     void fit(bool fromCurrentOrigin = false);
+    void requestGeometry(const QPoint &position, const QSize &size, bool move);
     void settle();
     void remember(bool closing = false);
     bool normal() const;
