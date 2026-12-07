@@ -962,9 +962,20 @@ GX.ApplicationWindow {
         onOpened: inputText.forceActiveFocus()
         contentItem: ColumnLayout {
             ScrollView {
+                id: draftScroll
                 clip: true
                 contentWidth: availableWidth
+                leftPadding: mirrored ? draftBar.implicitWidth : 0
+                rightPadding: mirrored ? 0 : draftBar.implicitWidth
                 ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                ScrollBar.vertical: GX.ScrollBar {
+                    id: draftBar
+                    parent: draftScroll
+                    x: draftScroll.mirrored ? 0 : draftScroll.width - width
+                    y: draftScroll.topPadding
+                    height: draftScroll.availableHeight
+                    policy: size < 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+                }
                 Layout.minimumHeight: 0
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -972,6 +983,7 @@ GX.ApplicationWindow {
                 GX.TextArea {
                     id: inputText
                     objectName: "deskNewText"
+                    width: draftScroll.availableWidth
                     leftPadding: Metrics.spaceL
                     rightPadding: Metrics.spaceL
                     placeholderText: qsTr("输入要暂存的文本或链接。")
