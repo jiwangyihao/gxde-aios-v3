@@ -2,7 +2,7 @@
 
 **状态：桌面产品持续收口，原机整体验收与正式发行未完成；144 个有效条目中，76 项尚待收口。**
 
-统计更新（北京时间）**2026-12-08 05:41:56（UTC+08:00）** · 本页统计的代码 **`0d085ca`** · 实时公开主线 [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
+统计更新（北京时间）**2026-12-08 06:34:55（UTC+08:00）** · 本页统计的代码 **`0d085ca`** · 实时公开主线 [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
 
 **桌面做产品，DSH 做内核，不复刻 Gemini CLI。** [运行与安装](#官方-dsh-发行入口) · [源码导航](#文件导航) · [逐项台账](workspace/contracts/COVERAGE_MATRIX.json) · [公开实拍/缺陷](docs/real-device-qa/PROGRESS.md)。静态代码号绑定本页统计，实时徽章跟随公开 `main`（可能缓存一分钟）。
 
@@ -19,6 +19,8 @@
 | Code 子任务 | 会话与工具结果 | ACP 提问表单 |
 | --- | --- | --- |
 | ![Code 工作区的两个子任务](docs/real-device-qa/images/xiaoai-code-subtasks.png) | ![用户消息和子任务结果](docs/real-device-qa/images/xiaoai-chat-tools.png) | ![带有底部提交按钮的提问表单](docs/real-device-qa/images/xiaoai-acp-question.png) |
+
+**同版复验 · [`3182b2d5`](https://github.com/jiwangyihao/gxde-aios-v3/commit/3182b2d5bbc4d8239d9fddae51ba943574afab37):** 04 按住提交时撤回提问，卡片在松手前消失，没有迟发答复；05 关闭背景会回到实色，再启用可恢复同一张图。这是 Linux/X11 安装窗实测。03 尚无记忆调用或公开思考摘要，05 的深色和冷开另验。
 
 > **第一优先：让 GXDE OS 上的整套界面统一使用正版 GXTK7。** Linux 正式聊天窗已换用上游 GXMainWindow，私有 X11 已验窗口操作。
 > 固定上游：[GXTK7 `c69c9a0`](https://github.com/GXDE-OS/GXTK7/tree/c69c9a0e4ac39a3521f990e241ef0cd4adf71623) 和 [Bernese `dd60c11`](https://github.com/GXDE-OS/gxde-bernese/tree/dd60c1188281a88333e26158e75cb26ce12d376a)。聊天、传送门、待办、设置和弹窗逐页对照原版与系统风格；源码接入、隔离实测和真机目视分列。跨平台移植排在本土之后。Windows 11 x64 三窗已显示并响应；macOS arm64 已在原机编出 SDK 和桌面开发版，尚未起窗。
