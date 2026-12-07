@@ -1715,6 +1715,40 @@ TestCase {
         compare(f.engine.selectedSessionId, "B")
     }
 
+    function test_customAnswerTraversalPreservesIndentedSelectionAndSubmission() {
+        const session = makeSession("A")
+        const draft = createTemporaryObject(draftFactory, testCase, {session: session})
+        const request = {eventId: "traverse", kind: "question", state: "pending", sessionId: "A",
+                         questions: [{id: "materials", question: "材料", multiSelect: true, options: [{label: "纸"}]},
+                                     {id: "note", question: "备注", options: []}]}
+        draft.setAnswer(request.eventId, "materials", {selected: ["纸"], custom: ""})
+        const card = createView(requestFactory, {request: request, session: session, draft: draft})
+        const editor = findChild(card, "questionCustomAnswer")
+        compare(editor.Accessible.name, "其他回答：材料")
+        editor.forceActiveFocus(Qt.TabFocusReason)
+        keyClick(Qt.Key_A); keyClick(Qt.Key_Return); keyClick(Qt.Key_Tab); keyClick(Qt.Key_B)
+        compare(editor.text, "a\n\tb")
+        keyClick(Qt.Key_Left, Qt.ShiftModifier)
+        compare(editor.selectedText, "b")
+        keyClick(Qt.Key_Tab, Qt.ControlModifier)
+        const note = card.Window.window.activeFocusItem
+        verify(note !== editor)
+        compare(note.Accessible.name, "其他回答：备注")
+        keyClick(Qt.Key_C)
+        keyClick(Qt.Key_Backtab, Qt.ControlModifier | Qt.ShiftModifier)
+        verify(editor.activeFocus)
+        compare(editor.text, "a\n\tb")
+        compare(editor.selectedText, "b")
+        compare(editor.cursorPosition, editor.selectionStart)
+        compare(session.replies.length, 0)
+        const submit = findChild(card, "submitAnswers")
+        verify(submit.enabled)
+        submit.forceActiveFocus(Qt.TabFocusReason); keyClick(Qt.Key_Space)
+        compare(session.replies, [{eventId: request.eventId, answers: [
+            {id: "materials", selected: ["纸"], custom: "a\n\tb"}, {id: "note", selected: [], custom: "c"}
+        ]}])
+    }
+
     function test_questionTypesRequireAnswersAndNeverSubmitStaleCards() {
         const session = makeSession("A")
         const draft = createTemporaryObject(draftFactory, testCase, {session: session})
