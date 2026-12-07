@@ -12,11 +12,13 @@
 
 2026-12-08，Qt 6.10.2，xcb 软件渲染，1 倍缩放。点击图片可看完整客户区。
 
-| 01 · 离线首页 | 05 · 设置窗口背景 |
+| 01 · 普通安装的离线首页 | 05 · 深色背景冷开后的菜单 |
 | --- | --- |
-| [![离线首页只在连接区显示一次提示，输入框仍可写草稿](images/xiaoai-home.png)](images/xiaoai-home.png) | [![中文菜单中的“设置窗口背景”已勾选](images/xiaoai-background-menu.png)](images/xiaoai-background-menu.png) |
+| [![900×620 离线首页，未安装头像时问候文字居中](images/server-am1208-home-ordinary.png)](images/server-am1208-home-ordinary.png) | [![1180×780 冷开后，深色和设置窗口背景均已勾选](images/server-am1208-dark-cold-menu.png)](images/server-am1208-dark-cold-menu.png) |
 
-这两张拍自 `0c2081a7d3a74b620e6f547ddb12293b710a1d7f`。900×620 首页断线时仍可编辑，重连后原草稿保留，未自动发送。背景项在中文显示“设置窗口背景”，在英文显示“Set Window Background”；取消选图不改变勾选，关闭后再开启会恢复所选图片。图中的粉色是测试者选用的纯色图片。
+这两张摄于 [`7ad5303a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7ad5303a7834cffbb6667cd1fa2e8bf6cb1233c2) 的普通安装窗。首页在未安装小埃头像时保留文字；右图使用 CC0 几何背景。冷开后首次输入前已恢复深色和原图，图中是随后打开的菜单：“深色”和“设置窗口背景”有勾选，“跟随系统”的蓝条只是高亮。两次正常退出均为 0。
+
+此前 `0c2081a7` 的[离线首页](images/xiaoai-home.png)和[中文背景菜单](images/xiaoai-background-menu.png)保留原图：重连后草稿仍在，取消选图不改勾选。
 
 | 02 · Code 子任务 | 03 · 会话与工具结果 | 04 · ACP 提问表单 |
 | --- | --- | --- |
