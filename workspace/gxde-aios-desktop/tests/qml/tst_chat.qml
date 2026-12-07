@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtTest
 import Gxde.Desktop 1.0 as Chat
+import QtQuick.Controls.Gxde 1.0 as GX
 
 TestCase {
     id: testCase
@@ -12,6 +13,7 @@ TestCase {
     width: 1120
     height: 820
     property var visualFixtures: []
+    property var dockThemeBefore: null
 
     function init() {
         failOnWarning(/TypeError: Cannot read property '[^']+' of null/)
@@ -31,6 +33,11 @@ TestCase {
             visualFixtures[i].destroy()
         visualFixtures = []
         wait(0)
+        if (dockThemeBefore) {
+            GX.GxdeTheme.isDark = dockThemeBefore.dark
+            GX.GxdeTheme.followSystem = dockThemeBefore.system
+            dockThemeBefore = null
+        }
     }
 
     QtObject {
@@ -163,6 +170,52 @@ TestCase {
     }
     Component { id: draftFactory; Chat.ChatDraft {} }
     Component { id: workspaceFactory; Chat.ChatWorkspace { width: 1080; height: 780 } }
+    Component {
+        id: dockHostFactory
+        GX.GXMainWindow {
+            id: hostWindow
+            required property var desktopEngine
+            required property var selectedEngine
+            property alias workspace: selectedPage
+            property alias selector: hostSelector
+            visible: true
+            title: "GXDE AIOS · 桌面工作台"
+            titlebar.menuVisible: false
+            windowColor: GX.GxdePalette.window
+            // Match Main's raster-backend handling, without changing its CSD allocation.
+            Binding on windowRadius {
+                when: hostWindow.contentItem.GraphicsInfo.api === GraphicsInfo.Software
+                value: 0
+            }
+            ColumnLayout {
+                anchors.fill: parent
+                spacing: 0
+                GX.ComboBox {
+                    id: hostSelector
+                    model: ["桌面宿主", "聊天宿主 2"]
+                    currentIndex: 1
+                }
+                StackLayout {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    currentIndex: hostSelector.currentIndex
+                    Chat.ChatWorkspace {
+                        engine: hostWindow.desktopEngine
+                        extensions: noExtensions
+                        enabled: hostSelector.currentIndex === 0
+                        reduceMotion: true
+                    }
+                    Chat.ChatWorkspace {
+                        id: selectedPage
+                        engine: hostWindow.selectedEngine
+                        extensions: noExtensions
+                        enabled: hostSelector.currentIndex === 1
+                        reduceMotion: true
+                    }
+                }
+            }
+        }
+    }
     Component { id: navigationFactory; Chat.ChatNavigation { width: 280; height: 600 } }
     Component { id: requestFactory; Chat.ChatRequestCard { width: 560 } }
     Component { id: transcriptFactory; Chat.ChatTranscript { width: 680; height: 320 } }
@@ -184,6 +237,155 @@ TestCase {
         return {messageId: id, kind: "assistant", text: text, thinking: "", toolName: "",
                 toolArguments: "", toolResult: "", attachments: [], streaming: false,
                 status: "", seq: 1, turnId: "turn", canEdit: false, canRetry: false}
+    }
+    function dockFixture(width, height, history) {
+        dockThemeBefore = {dark: GX.GxdeTheme.isDark, system: GX.GxdeTheme.followSystem}
+        GX.GxdeTheme.isDark = false
+        const desktop = createTemporaryObject(engineFactory, testCase)
+        const desktopSession = makeSession("desktop-A")
+        const engine = createTemporaryObject(engineFactory, testCase, {
+            draftScope: "https://host-b.invalid:443", account: {DEEPSEEK_API_KEY: {configured: false}}
+        })
+        const a = makeSession("dock-A"), b = makeSession("dock-B")
+        for (const session of [desktopSession, a, b]) {
+            session.title = session === b ? "N02 B" : "N02 A"
+            session.cwd = "/tmp/chat-dock/" + (session === desktopSession ? "host-A" : "host-B") + "/workspace"
+            session.model = {provider: "gxde-chat-host-local-read", model: "local-read"}
+            session.availableModels = [{provider: "gxde-chat-host-local-read", id: "local-read", name: "N02 local read intent"}]
+            session.permissions = {currentValue: "workspace-write", options: [{value: "workspace-write"}]}
+            addSession(session === desktopSession ? desktop : engine, session)
+        }
+        if (history) {
+            b.running = true
+            b.queuedMessages = [{itemId: "queued", text: "合成的待发送消息"}]
+            for (let i = 0; i < 24; ++i)
+                b.messages.append(row("dock-history-" + i, "历史消息 " + i + "\n\n足够长的正文必须可以独立滚动，不能推走输入工具栏。"))
+        }
+        desktop.selectSession(desktopSession.sessionId)
+        engine.selectSession(b.sessionId)
+        const window = createView(dockHostFactory, {width: width, height: height,
+                                                   desktopEngine: desktop, selectedEngine: engine})
+        verify(window)
+        const workspace = window.workspace
+        tryVerify(() => workspace.width > 0 && workspace.height > 0 && window.selector.height > 0)
+        // server-se04-a-to-b-chat.png: 520 - 40 CSD - 22 host selector = 458.
+        // Let the real shell allocate that page; 740x520 is NOT the workspace size.
+        compare(window.selector.currentText, "聊天宿主 2")
+        compare(workspace.width, width)
+        compare(workspace.height, height - window.titlebar.height - window.selector.height)
+        if (width === 740) {
+            verify(workspace.height <= height - 62)
+            verify(!findChild(workspace, "chatNavigation").visible)
+        }
+        compare(workspace.session, b)
+        return {window: window, workspace: workspace, engine: engine, a: a, b: b}
+    }
+
+    function sceneRect(item, rect) {
+        return item.mapToItem(null, rect || Qt.rect(0, 0, item.width, item.height))
+    }
+    function intersection(a, b) {
+        const x = Math.max(a.x, b.x), y = Math.max(a.y, b.y)
+        return Qt.rect(x, y, Math.max(0, Math.min(a.x + a.width, b.x + b.width) - x),
+                       Math.max(0, Math.min(a.y + a.height, b.y + b.height) - y))
+    }
+    function clippedSceneRect(item, rect) {
+        let result = sceneRect(item, rect)
+        for (let ancestor = item; ancestor; ancestor = ancestor.parent) {
+            if (!ancestor.visible || ancestor.opacity <= 0) return Qt.rect(0, 0, 0, 0)
+            if (ancestor.clip) result = intersection(result, sceneRect(ancestor))
+        }
+        const window = item.Window.window
+        return intersection(result, Qt.rect(0, 0, window.width, window.height))
+    }
+    function whollyVisible(workspace, item, rect) {
+        const full = sceneRect(item, rect)
+        let shown = clippedSceneRect(item, rect)
+        shown = intersection(shown, sceneRect(workspace))
+        shown = intersection(shown, sceneRect(findChild(workspace, "chatWorkSurface")))
+        return full.width > 0 && full.height > 0 && shown.width > 0 && shown.height > 0
+                && shown.x <= full.x + 0.01 && shown.y <= full.y + 0.01
+                && shown.x + shown.width >= full.x + full.width - 0.01
+                && shown.y + shown.height >= full.y + full.height - 0.01
+    }
+    function paintsOrTakesPointer(item) {
+        // Disabled controls still paint. Bare Items/layouts and drag-only receivers do not.
+        if (item instanceof Control || item instanceof Text || item instanceof TextEdit
+                || item instanceof Image || item instanceof Canvas || item instanceof ShaderEffect
+                || item instanceof ShaderEffectSource)
+            return true
+        if (item instanceof Rectangle)
+            return item.color.a > 0 || (item.border.width > 0 && item.border.color.a > 0)
+        if (item instanceof MouseArea)
+            return item.enabled && item.acceptedButtons !== Qt.NoButton
+        if (item instanceof Flickable && item.enabled && item.interactive) return true
+        for (const child of item.data || []) {
+            if ((child instanceof TapHandler || child instanceof DragHandler) && child.enabled)
+                return true
+        }
+        return false
+    }
+    function coveringInBranch(item, bounds) {
+        if (!item.visible || item.opacity <= 0) return null
+        const overlap = intersection(clippedSceneRect(item), bounds)
+        if (overlap.width > 0.01 && overlap.height > 0.01 && paintsOrTakesPointer(item)) return item
+        if (item.clip && (!overlap.width || !overlap.height)) return null
+        for (const child of item.children) {
+            const cover = coveringInBranch(child, bounds)
+            if (cover) return cover
+        }
+        return null
+    }
+    function coveringItem(item) {
+        const bounds = sceneRect(item)
+        // Follow actual paint order through every ancestor, not just a local childAt().
+        for (let branch = item; branch.parent; branch = branch.parent) {
+            const siblings = branch.parent.children
+            let later = false
+            for (const sibling of siblings) {
+                if (sibling === branch) { later = true; continue }
+                if (sibling.z > branch.z || (sibling.z === branch.z && later)) {
+                    const cover = coveringInBranch(sibling, bounds)
+                    if (cover) return cover
+                }
+            }
+            if (branch.z < 0 && paintsOrTakesPointer(branch.parent)) return branch.parent
+        }
+        return null
+    }
+    function verifyDockControls(workspace) {
+        const names = ["addChatAttachment", "pasteChatAttachment", "chatSendMode", "sendMessage"]
+        const window = workspace.Window.window
+        if (isPolishScheduled(window)) verify(waitForPolish(window, 2000))
+        let scene = workspace
+        while (scene.parent) scene = scene.parent
+        const shot = grabImage(scene)
+        const sx = shot.width / scene.width, sy = shot.height / scene.height
+        for (const name of names) {
+            const control = findChild(workspace, name)
+            verify(control, name)
+            verify(whollyVisible(workspace, control), name + " must include its entire top/bottom and left/right edges: "
+                   + JSON.stringify(sceneRect(control)) + " clipped to " + JSON.stringify(clippedSceneRect(control)))
+            const cover = coveringItem(control)
+            verify(!cover, name + " is covered by another painter or hit target: " + cover)
+            // Check the rendered scene too: a disabled Send must not merely retain geometry.
+            const content = control.contentItem
+            verify(content && content.visible, name + " has visible content")
+            const p = content.mapToItem(scene, 0, 0)
+            const left = Math.ceil(p.x * sx), top = Math.ceil(p.y * sy)
+            const right = Math.floor((p.x + content.width) * sx)
+            const bottom = Math.floor((p.y + content.height) * sy)
+            const background = shot.pixel(left, top)
+            let ink = 0
+            for (let y = top; y < bottom && ink < 4; ++y) {
+                for (let x = left; x < right && ink < 4; ++x) {
+                    const pixel = shot.pixel(x, y)
+                    if (Math.max(Math.abs(pixel.r - background.r), Math.abs(pixel.g - background.g),
+                                 Math.abs(pixel.b - background.b)) > 0.04) ++ink
+                }
+            }
+            verify(ink >= 4, name + " must be painted in the actual window, including when disabled")
+        }
     }
 
     function test_draftsWaitForAcknowledgementAndKeepOriginalAttachments() {
@@ -614,6 +816,119 @@ TestCase {
         compare(workspace.currentDraft.text, "前缀<img src='https://example.invalid/tracker'>后缀")
     }
 
+    function test_selectedHostToolbarVisibleWithoutScrolling_data() {
+        return [{tag: "740x520-csd-two-hosts", width: 740, height: 520},
+                {tag: "default-client", width: 1180, height: 780},
+                {tag: "larger-client", width: 1440, height: 900}]
+    }
+    function test_selectedHostToolbarVisibleWithoutScrolling(data) {
+        const f = dockFixture(data.width, data.height, false)
+        const workspace = f.workspace
+        verifyDockControls(workspace) // Before any focus, keyboard, mouse or scroll action.
+        const editor = workspace.composer.editor
+        const send = findChild(workspace, "sendMessage"), mode = findChild(workspace, "chatSendMode")
+        verify(!send.enabled)
+        mouseClick(send)
+        compare(f.b.sent.length, 0)
+        f.window.requestActivate()
+        tryCompare(f.window, "active", true)
+        editor.forceActiveFocus(Qt.OtherFocusReason)
+        tryVerify(() => editor.activeFocus)
+        keyClick(Qt.Key_Return, Qt.ControlModifier)
+        compare(f.b.sent.length, 0)
+        compare(editor.text, "")
+        keyClick(Qt.Key_A)
+        tryCompare(send, "enabled", true)
+        keyClick(Qt.Key_Return)
+        keyClick(Qt.Key_B)
+        compare(editor.text, "a\nb")
+        compare(f.b.sent.length, 0)
+        verifyDockControls(workspace)
+        mouseClick(mode)
+        tryCompare(mode.popup, "visible", true)
+        keyClick(Qt.Key_End)
+        keyClick(Qt.Key_Return)
+        tryCompare(f.b, "mode", "steer")
+        tryCompare(mode.popup, "visible", false)
+        mouseClick(mode)
+        keyClick(Qt.Key_Home)
+        keyClick(Qt.Key_Return)
+        tryCompare(f.b, "mode", "queue")
+        tryCompare(mode.popup, "visible", false)
+        verifyDockControls(workspace)
+        mouseClick(send)
+        compare(f.b.sent.length, 1)
+        compare(f.b.sent[0].text, "a\nb")
+        verify(!send.enabled)
+        verifyDockControls(workspace)
+        mouseClick(send)
+        compare(f.b.sent.length, 1)
+        compare(f.a.sent.length, 0)
+    }
+
+    function test_shortHostKeepsToolbarWhileReadingAndEditing() {
+        const f = dockFixture(740, 520, true)
+        const workspace = f.workspace
+        verifyDockControls(workspace)
+        const editor = workspace.composer.editor, retained = workspace.currentDraft
+        const send = findChild(workspace, "sendMessage")
+        verify(!send.enabled)
+        const original = "第一行保留光标\n" + Array(24).fill("长草稿仍可编辑，工具栏不能随着正文滚出窗口。").join("\n")
+        f.window.requestActivate()
+        workspace.compose(original, [])
+        tryCompare(editor, "text", original)
+        tryCompare(send, "enabled", true)
+        compare(send.text, qsTranslate("ChatComposer", "加入队列"))
+        verifyDockControls(workspace)
+        keyClick(Qt.Key_Home, Qt.ControlModifier)
+        keyClick(Qt.Key_Right)
+        keyClick(Qt.Key_Right)
+        keyClick(Qt.Key_Right, Qt.ShiftModifier)
+        keyClick(Qt.Key_Right, Qt.ShiftModifier)
+        compare(editor.selectedText, original.slice(2, 4))
+        for (const size of [{width: 1180, height: 780}, {width: 1440, height: 900}, {width: 740, height: 520}]) {
+            f.window.width = size.width
+            f.window.height = size.height
+            tryCompare(workspace, "width", size.width)
+            verifyDockControls(workspace)
+            compare(workspace.composer.editor, editor)
+            compare(editor.selectedText, original.slice(2, 4))
+            compare(workspace.currentDraft, retained)
+        }
+        const list = findChild(workspace, "chatTranscript")
+        verify(list && list.height > 0)
+        const toolbarBefore = sceneRect(send)
+        const spot = browseBack(list) // A real wheel gesture over the transcript, not contentY assignment.
+        verifyDockControls(workspace)
+        compare(sceneRect(send), toolbarBefore)
+        compare(editor.selectedText, original.slice(2, 4))
+        for (const key of [Qt.Key_End, Qt.Key_Home, Qt.Key_End]) {
+            keyClick(key, Qt.ControlModifier)
+            tryCompare(editor, "cursorPosition", key === Qt.Key_Home ? 0 : editor.length)
+            tryVerify(() => whollyVisible(workspace, editor, editor.cursorRectangle))
+            verifyDockControls(workspace)
+        }
+        keyClick(Qt.Key_Return)
+        keyClick(Qt.Key_X)
+        const edited = original + "\nx"
+        compare(retained.text, edited)
+        compare(f.b.sent.length, 0)
+        f.engine.selectSession(f.a.sessionId)
+        tryCompare(editor, "text", "")
+        verifyDockControls(workspace)
+        verify(!send.enabled)
+        keyClick(Qt.Key_A)
+        compare(workspace.currentDraft.text, "a")
+        f.engine.selectSession(f.b.sessionId)
+        tryCompare(editor, "text", edited)
+        compare(workspace.composer.editor, editor)
+        compare(workspace.currentDraft, retained)
+        tryVerify(() => sameReadingSpot(findChild(workspace, "chatTranscript"), spot))
+        verifyDockControls(workspace)
+        verify(send.enabled)
+        compare(f.a.sent.length + f.b.sent.length, 0)
+    }
+
     function test_emptyWorkspaceCentersDraftWithoutReplacingItsEditor() {
         const engine = createTemporaryObject(engineFactory, testCase)
         const session = makeSession("centered")
@@ -666,10 +981,7 @@ TestCase {
             verify(workspace.currentDraft.attachments[i].data === originals[i].data)
         engine.selectSession(session.sessionId)
         tryVerify(() => !hero.visible && findChild(workspace, "chatTranscript") !== null)
-        mouseWheel(area, 1, area.height / 2, 0, -1920)
-        const surface = findChild(workspace, "chatWorkSurface")
-        tryVerify(() => Math.abs(workspace.composer.mapToItem(surface.contentItem, 0, workspace.composer.height).y
-                                - surface.contentItem.height) <= 1)
+        verifyDockControls(workspace)
         compare(workspace.composer.editor, editor)
         compare(workspace.currentDraft.text, longDraft)
         compare(workspace.currentDraft.attachments.length, originals.length)
