@@ -964,6 +964,8 @@ GX.ApplicationWindow {
             ScrollView {
                 id: draftScroll
                 clip: true
+                // Back only the editor: its native dark focus fill is translucent.
+                background: Rectangle { color: GX.GxdePalette.dialogBackground }
                 contentWidth: availableWidth
                 leftPadding: mirrored ? draftBar.implicitWidth : 0
                 rightPadding: mirrored ? 0 : draftBar.implicitWidth
