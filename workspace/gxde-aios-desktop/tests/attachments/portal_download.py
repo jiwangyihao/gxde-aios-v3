@@ -28,7 +28,7 @@ import tempfile
 import threading
 import time
 
-from desktop import _run
+from desktop import _ACCESSIBLE, _run
 from native_portal import Portal, digest
 from verify import boot_display, require, stop
 
@@ -36,6 +36,7 @@ from verify import boot_display, require, stop
 _SAVE = '下载另存为'
 _REPLACE = '确认替换下载文件'
 _CANCELLED = '已取消下载，未写入文件。'
+_FOCUSED = 1 << 12  # AT-SPI STATE_FOCUSED; observations only, never focus mutation.
 _CAP = 1024 * 1024
 _PORT = 43841
 _BLOCK = b'F040 fixed binary\x00\xff\r\n' + '下载原始字节\n'.encode('utf-8') + bytes(range(256))
@@ -113,6 +114,41 @@ class DestinationWatch:
 
     def close(self):
         os.close(self.fd)
+
+
+class _ClientMessage(ctypes.Structure):
+    _fields_ = [('type', ctypes.c_int), ('serial', ctypes.c_ulong), ('send_event', ctypes.c_int),
+                ('display', ctypes.c_void_p), ('window', ctypes.c_ulong),
+                ('message_type', ctypes.c_ulong), ('format', ctypes.c_int), ('data', ctypes.c_long * 5)]
+
+
+class _XEvent(ctypes.Union):
+    _fields_ = [('message', _ClientMessage), ('pad', ctypes.c_long * 24)]
+
+
+def request_window_close(ui, xid):
+    """Send the owner's advertised ICCCM close request, not XDestroyWindow or process termination."""
+    require(int(_run('xdotool', 'getwindowpid', xid)) == ui.main.pid
+            and 'WM_DELETE_WINDOW' in _run('xprop', '-id', xid, 'WM_PROTOCOLS'),
+            'Refusing a close request on an unrelated window or one without WM_DELETE_WINDOW')
+    x = ctypes.CDLL('libX11.so.6')
+    x.XOpenDisplay.argtypes, x.XOpenDisplay.restype = [ctypes.c_char_p], ctypes.c_void_p
+    x.XInternAtom.argtypes, x.XInternAtom.restype = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int], ctypes.c_ulong
+    x.XSendEvent.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_long, ctypes.POINTER(_XEvent)]
+    x.XSync.argtypes, x.XCloseDisplay.argtypes = [ctypes.c_void_p, ctypes.c_int], [ctypes.c_void_p]
+    display = x.XOpenDisplay(None)
+    require(display, 'Cannot open the attested private X11 display for a close request')
+    try:
+        event = _XEvent()
+        event.message.type, event.message.window, event.message.format = 33, int(xid), 32
+        event.message.display = display
+        event.message.message_type = x.XInternAtom(display, b'WM_PROTOCOLS', False)
+        event.message.data[0] = x.XInternAtom(display, b'WM_DELETE_WINDOW', False)
+        require(x.XSendEvent(display, int(xid), False, 0, ctypes.byref(event)), 'Owner close request was not sent')
+        x.XSync(display, False)
+    finally:
+        x.XCloseDisplay(display)
+    return {'xid': xid, 'protocol': 'WM_DELETE_WINDOW', 'destroyWindowOrKillUsed': False}
 
 
 class Source(ThreadingHTTPServer):
@@ -364,11 +400,12 @@ class DownloadCases:
         evidence = self.result['cases'][key] = {'status': 'running', 'original': original}
         return state, evidence
 
-    def quiet(self, state, *, duration=.45):
+    def quiet(self, state, *, duration=.45, observe_notices=True):
         deadline, samples = time.monotonic() + duration, 0
         while True:
-            require(not any(value.startswith('下载完成：') for value in self.observed_notices()),
-                    'Unaccepted/cancelled download displayed success')
+            if observe_notices:
+                require(not any(value.startswith('下载完成：') for value in self.observed_notices()),
+                        'Unaccepted/cancelled download displayed success')
             require(self.source.mark() == state['network'], 'HTTP activity occurred before destination acceptance or after cancellation')
             require(not self.watch.drain(), 'A destination was touched before acceptance or after cancellation')
             samples += 1
@@ -378,10 +415,53 @@ class DownloadCases:
         require({key: snapshot(path) for key, path in self.directories.items()} == state['files'],
                 'An unaccepted download changed a destination or left a temporary file')
         return {'sourceCountsUnchanged': True, 'destinationEvents': [], 'destinationSnapshotUnchanged': True,
-                'successNoticeObserved': False, 'uiSamples': samples}
+                'successNoticeObserved': False if observe_notices else None,
+                'observationSamples': samples}
+
+    def focused(self, name):
+        return next((node for node in self.ui.nodes() if node.name == name and node.enabled
+                     and 'Action' in node.interfaces and node.states & _FOCUSED), None)
+
+    def control_ref(self, name):
+        # Preserve the exported object identity, not merely a label a recreated control could reuse.
+        access = self.ui.accessibility
+        pending, seen, matches = [access._root(self.ui.main.pid)], set(), []
+        while pending:
+            bus, path = pending.pop()
+            if (bus, path) in seen or path.endswith('/null'):
+                continue
+            seen.add((bus, path))
+            require(len(seen) < 2500, 'Unexpectedly large private accessibility tree')
+            label = access._call(bus, path, 'org.freedesktop.DBus.Properties', 'Get', _ACCESSIBLE, 'Name')
+            if str(label) == name and 'org.a11y.atspi.Action' in access._call(bus, path, _ACCESSIBLE, 'GetInterfaces'):
+                matches.append([bus, path])
+            pending.extend((str(child[0]) or bus, str(child[1]))
+                           for child in access._call(bus, path, _ACCESSIBLE, 'GetChildren'))
+        require(len(matches) == 1, 'Missing or ambiguous originating control: ' + name)
+        return matches[0]
+
+    def focus_returned(self, evidence):
+        origin = evidence['origin']
+        node = self.ui.wait('focus returned to the still-live originating control', lambda:
+            self.focused(origin['name']) if _run('xdotool', 'getwindowfocus') == self.ui.xid else None, 5)
+        current = self.control_ref(origin['name'])
+        require(current == origin['object'], 'Confirmation restored a recreated or different control')
+        return {'name': node.name, 'object': current, 'focused': True, 'sameLiveControl': True,
+                'nativeFocusXid': self.ui.xid}
 
     def menu(self, name, label, evidence):
-        self.ui.click('内容操作 ' + name)
+        if label == '另存为':
+            opener = '内容操作 ' + name
+            for count in range(49):
+                if self.focused(opener):
+                    break
+                require(count < 48, 'Keyboard focus never reached the originating row menu')
+                self.ui.key('Tab')
+            evidence['origin'] = {'name': opener, 'object': self.control_ref(opener),
+                                  'focused': True, 'tabsToOpener': count}
+            self.ui.key('space')
+        else:
+            self.ui.click('内容操作 ' + name)
         nodes = {action: self.ui.wait('real link row menu ' + action,
                                      lambda action=action: self.ui.menu_item(action), 5)
                  for action in ('下载', '另存为')}
@@ -391,24 +471,35 @@ class DownloadCases:
         _run('xdotool', 'mousemove', x + width // 2, y + height // 2, 'click', 1)
 
     def button(self, label):
+        if label in ('替换', '取消'):
+            node = self.ui.find(label, action=True)
+            x, y, width, height = node.rect
+            _run('xdotool', 'mousemove', x + width // 2, y + height // 2, 'click', 1)
+            return node.name
         return self.ui.click_dialog_button(label)
 
     def dialog_windows(self, title):
-        # QMessageBox exposes the window-manager suffix in its accessible name; QFileDialog may not.
+        # Qt can append its display name to a native window title.
         query = sp.run(['xdotool', 'search', '--all', '--onlyvisible', '--pid', str(self.ui.main.pid),
                         '--name', '^' + re.escape(title) + '($| — )'], capture_output=True, text=True, timeout=3)
         require(query.returncode in (0, 1), 'Cannot query the private X11 window tree')
         windows = query.stdout.splitlines()
-        require(len(windows) <= 1, 'Ambiguous native dialog: ' + title)
+        require(len(windows) <= 1, 'Ambiguous download dialog: ' + title)
         return windows
 
     def dialog(self, title):
         def focused():
             windows = self.dialog_windows(title)
             return windows[0] if windows and _run('xdotool', 'getwindowfocus') == windows[0] else None
-        xid = self.ui.wait('native dialog ' + title, focused, 6)
+        xid = self.ui.wait('download dialog ' + title, focused, 6)
         require(xid != self.ui.xid, 'Expected a transient dialog, not the Portal window')
-        return {'pid': self.ui.main.pid, 'xid': xid, 'title': _run('xdotool', 'getwindowname', xid)}
+        window = {'pid': self.ui.main.pid, 'xid': xid, 'title': _run('xdotool', 'getwindowname', xid)}
+        if title == _REPLACE:
+            parent = re.search(r'0x[0-9a-fA-F]+', _run('xprop', '-id', xid, 'WM_TRANSIENT_FOR'))
+            require(parent is not None and int(parent[0], 16) == int(self.ui.xid),
+                    'Replacement confirmation is not transient for the originating Portal QWindow')
+            window['transientFor'] = self.ui.xid
+        return window
 
     def dialog_closed(self, title):
         self.ui.wait('native dialog closed: ' + title, lambda: not self.dialog_windows(title), 6)
@@ -432,9 +523,14 @@ class DownloadCases:
         self.button('Save')
         self.dialog_closed(_SAVE)
         if replace:
-            evidence['overwrite'] = {'window': self.dialog(_REPLACE),
-                                     'beforeConfirmation': self.quiet(state),
-                                     'buttons': [self.ui.dialog_button(choice).name for choice in ('Yes', 'No')],
+            window = self.dialog(_REPLACE)
+            cancel = self.ui.wait('cancellation has default keyboard focus', lambda: self.focused('取消'), 5)
+            confirm = self.ui.find('替换', action=True)
+            require(not confirm.states & _FOCUSED, 'Replacement is the default keyboard action')
+            evidence['overwrite'] = {'window': window, 'beforeConfirmation': self.quiet(state),
+                                     'buttons': [{'label': node.name, 'rect': list(node.rect),
+                                                  'focused': bool(node.states & _FOCUSED)}
+                                                 for node in (confirm, cancel)],
                                      'screen': self.ui.capture(self.source.stage + '-overwrite')}
 
     def receipt(self, state, name, *, completed):
@@ -452,6 +548,7 @@ class DownloadCases:
             require(row['outcome'] == 'complete' and row['sentBytes'] == row['body']['byteLength'],
                     'Source did not send the full original body')
         return row
+
 
     def success(self, state, evidence, name, destination):
         evidence['notice'] = self.notice('下载完成：' + str(destination))
@@ -472,8 +569,24 @@ class DownloadCases:
     def cancelled(self, state, evidence):
         evidence['notice'] = self.notice(_CANCELLED)
         evidence['noEffects'] = self.quiet(state)
+        if 'overwrite' in evidence:
+            evidence['focusReturned'] = self.focus_returned(evidence)
         evidence['screen'] = self.ui.capture(self.source.stage + '-cancelled')
         evidence['status'] = 'passed'
+
+    def modal_owner_close(self, state, evidence):
+        # Qt blocks an external Close on a WindowModal parent; actual hide/destruction is covered by the C++ lifecycle test.
+        evidence['ownerClose'] = request_window_close(self.ui, self.ui.xid)
+        evidence['whileModal'] = self.quiet(state)
+        require(self.ui.main.poll() is None and self.dialog_windows('传送门 · GXDE AIOS') == [self.ui.xid],
+                'The modal owner did not retain its live window after the blocked external close')
+        dialog = self.dialog(_REPLACE)
+        require(dialog['xid'] == evidence['overwrite']['window']['xid'], 'The active confirmation was replaced')
+        evidence['ownerClose'].update(ownerVisible=True, confirmationVisible=True, externalCloseApplied=False)
+        evidence['modalScreen'] = self.ui.capture(self.source.stage + '-modal-retained')
+        self.button('取消')
+        self.dialog_closed(_REPLACE)
+        self.cancelled(state, evidence)
 
 
 def process_identity(ui, args):
@@ -569,7 +682,7 @@ def exercise(args, root, isolation):
 
         existing = ample / 'existing.bin'
         existing.write_bytes(_OLD)
-        for key, choice in (('replace-no', 'No'), ('existing-picker-cancel-after-no', 'Cancel'), ('replace-yes', 'Yes')):
+        for key, choice in (('replace-no', '取消'), ('existing-picker-cancel-after-no', 'Cancel'), ('replace-yes', '替换')):
             state, evidence = cases.begin(key, 'sample.bin')
             evidence['oldCompletedFile'] = facts(existing.read_bytes())
             cases.picker('sample.bin', existing, state, evidence)
@@ -582,12 +695,12 @@ def exercise(args, root, isolation):
                 evidence['overwrite']['choice'] = choice
                 cases.button(choice)
                 cases.dialog_closed(_REPLACE)
-                if choice == 'No':
-                    # No ends this action. The next case independently opens and cancels a new picker.
+                if choice == '取消':
+                    # Cancellation ends this action. The next case independently opens and cancels a new picker.
                     cases.cancelled(state, evidence)
                 else:
                     cases.success(state, evidence, 'sample.bin', existing)
-            if choice != 'Yes':
+            if choice != '替换':
                 unchanged = existing.read_bytes()
                 require(unchanged == _OLD, 'Refusing replacement changed the previously completed bytes')
                 evidence['targetReadback'] = {'absolutePath': str(existing), 'oldBytesUnchanged': True,
@@ -619,8 +732,8 @@ def exercise(args, root, isolation):
             tracing_gap = trace.start()
             if tracing_gap:
                 result['gaps'].append(tracing_gap)
-            evidence['overwrite']['choice'] = 'Yes'
-            cases.button('Yes')
+            evidence['overwrite']['choice'] = '替换'
+            cases.button('替换')
             cases.dialog_closed(_REPLACE)
             evidence['notice'] = cases.notice('下载失败：', failure=True)
             evidence['sourceReceipt'] = cases.receipt(state, 'large.bin', completed=False)

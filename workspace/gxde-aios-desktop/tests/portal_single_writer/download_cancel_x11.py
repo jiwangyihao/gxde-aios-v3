@@ -21,6 +21,8 @@ from attachments.portal_download import DownloadCases, DestinationWatch, facts, 
 from attachments.verify import line, require
 
 SCENE = 'cancel-download'
+KEYBOARD_SCENE = 'confirm-keys'
+KEYBOARD_ONLY = os.environ.get('W7_PORTAL_SCENE') == KEYBOARD_SCENE
 TERMINALS = ('已取消下载：', '下载完成：', '下载失败：')
 PREFIX = 96 * 1024 + 17
 
@@ -43,9 +45,11 @@ class Source(ThreadingHTTPServer):
         self.stage = 'staging'
         self.stopping = threading.Event()
         self.plans = {}
-        for index, (key, name) in enumerate((
-                ('fresh-cancel', 'sample.bin'), ('replace-cancel', 'replacement.bin'),
-                ('after-cancel', 'sample.bin'), ('truncated', 'truncated.bin'), ('normal', 'normal.bin'))):
+        plans = ([('replace-complete', 'replacement.bin')] if KEYBOARD_ONLY else [
+            ('fresh-cancel', 'sample.bin'), ('replace-cancel', 'replacement.bin'),
+            ('after-cancel', 'sample.bin'), ('truncated', 'truncated.bin'), ('normal', 'normal.bin'),
+            ('replace-complete', 'replacement.bin')])
+        for index, (key, name) in enumerate(plans):
             self.plans[key] = {'name': name, 'body': fixture(key, 320 * 1024 + index * 257),
                                'prefix': threading.Event(), 'tail': threading.Event()}
         super().__init__(('127.0.0.1', 0), Request)
@@ -211,7 +215,7 @@ class UI(w.UI):
                 if node.visible and node.enabled and node.states & (1 << 11) and 'Action' in node.interfaces]
 
     def dialog_button(self, label):
-        names = {'Save': '保存', 'Cancel': '取消', 'Yes': '是', 'No': '否'}
+        names = {'Save': '保存', 'Cancel': '取消'}
 
         def control():
             nodes = [node for node in self.buttons() if self.dialog_label(node) in (label, names[label])]
@@ -295,13 +299,15 @@ class Cases(DownloadCases):
         return self.verified_files
 
     def observed_notices(self):
-        return self.ui.terminal_values()
+        return sorted(set(self.ui.terminal_values()) | set(super().observed_notices()))
 
-    def events(self, evidence, phase):
+    def events(self, evidence, phase, published=None):
         events = self.watch.drain()
         evidence.setdefault('destinationEvents', []).extend(dict(event, phase=phase) for event in events)
-        require(not any(event['name'] in self.verified_files[event['directory']] for event in events),
-                'A later action touched a previously verified published file')
+        for event in events:
+            if event['name'] in self.verified_files[event['directory']]:
+                require(published == (event['directory'], event['name']) and event['events'] == ['moved-to'],
+                        'A later action touched a previously verified file without completed replacement')
         return events
 
     def files(self, evidence, phase):
@@ -426,13 +432,19 @@ class Cases(DownloadCases):
         expected[directory][destination.name] = actual[directory][destination.name]
         require(actual == expected, 'Completion changed another file or left a temporary/suffix output')
         evidence['stableSamples'] = self.hold_notice(evidence['notice'], [], actual, .4)
-        self.events(evidence, 'complete')
+        previous = state['files'][directory].get(destination.name)
+        self.events(evidence, 'complete', (directory, destination.name) if previous is not None else None)
         published = [event for event in evidence['destinationEvents']
                      if event['directory'] == directory and event['name'] == destination.name]
         require(sum(label in ('create', 'moved-to') for event in published for label in event['events']) == 1,
                 'Expected exactly one atomic publication of the accepted final path')
         require(not any(set(event['events']) & {'modify', 'delete', 'moved-from'} for event in published),
                 'Published final file was modified, removed, or republished')
+        if previous is not None:
+            require(len(published) == 1 and published[0]['events'] == ['moved-to']
+                    and actual[directory][destination.name]['inode'] != previous['inode'],
+                    'Replacement did not commit with one final atomic rename after the complete response')
+            evidence['atomicReplacement'] = {'targetEvents': published, 'newInode': True, 'completeResponseVerified': True}
         evidence['publicationCount'] = 1
         self.verified_files = expected
         evidence['sourceReceipt'] = row
@@ -447,8 +459,8 @@ class Proof(w.Proof):
         self.directories = {}
 
     def prepare_display(self):
-        require(os.environ.get('W7_PORTAL_SCENE') == SCENE and os.environ.get('W7_GEOMETRY') == '0',
-                'Only the dedicated isolated cancel-download scene may run')
+        require(os.environ.get('W7_PORTAL_SCENE') in (SCENE, KEYBOARD_SCENE) and os.environ.get('W7_GEOMETRY') == '0',
+                'Only a dedicated isolated download confirmation scene may run')
         require(os.environ.get('M9_LANE') == '/mnt' and os.environ.get('HOME') == os.environ.get('M9_TEST_HOME') == '/mnt/profile/home'
                 and os.environ.get('DSH_HOME') == '/mnt/profile/dsh', 'Private HOME/DSH_HOME contract differs')
         require('WAYLAND_DISPLAY' not in os.environ and 'GXDE_DSH_LAUNCH_URL' not in os.environ,
@@ -501,16 +513,44 @@ class Proof(w.Proof):
                 'Download actions issued a staging business mutation')
         self.ui.legacy_unchanged(phase)
 
+    def key_receipts(self, cases, state, evidence, target):
+        observation = {'atNs': time.monotonic_ns(), 'sourceCounts': self.source.mark(),
+                       'files': {label: snapshot(path) for label, path in self.directories.items()},
+                       'writeEvents': self.watch.drain()}
+        evidence['postKey'] = observation
+        require(observation['sourceCounts'] == state['network'] and observation['files'] == state['files']
+                and not observation['writeEvents'], 'The key changed a destination or started HTTP')
+        observation['targetReadback'] = retain(w.OUTPUT, 'readback/' + self.source.stage + '-post-key.bin', target.read_bytes())
+        observation['stableNoEffects'] = cases.quiet(state)
+        observation['screen'] = self.ui.capture(self.source.stage + '-after-key')
+
+    def complete_replacement(self, cases, host, replacement, old):
+        ui = self.ui
+        key = 'replace-complete'
+        state, evidence = cases.begin(key, 'replacement.bin')
+        evidence['before'] = state
+        cases.picker('replacement.bin', str(replacement), state, evidence)
+        cases.accept_picker(state, evidence, replace=True)
+        evidence['overwrite']['acceptedButton'] = cases.button('替换')
+        cases.dialog_closed('确认替换下载文件')
+        evidence['focusReturned'] = cases.focus_returned(evidence)
+        cases.partial(state, evidence, key, replacement)
+        require(replacement.read_bytes() == old, 'Partial replacement modified the completed original')
+        cases.complete(state, evidence, key, replacement)
+        self.unchanged(host, 'replacement-completed')
+
     def run(self):
         host = self.start_host('present')
         ui = self.ui = UI(self.children, self.report)
         ui.launch(host)
-        downloads, targets = ui.home / 'Downloads', ui.work / 'targets'
+        downloads = ui.home / 'Downloads'
+        targets = (ui.work / ('long-target-' + 'folder-' * 25) / ('nested-' + 'folder-' * 25)
+                   / ('final-' + 'folder-' * 25)) if KEYBOARD_ONLY else ui.work / 'targets'
         downloads.mkdir(mode=0o700)
-        targets.mkdir(mode=0o700)
+        targets.mkdir(mode=0o700, parents=True)
         self.directories = {'downloads': downloads, 'targets': targets}
         old = fixture('original-completed-file', 8193)
-        replacement = targets / 'existing.bin'
+        replacement = targets / ('existing-' + 'name-' * 30 + '.bin' if KEYBOARD_ONLY else 'existing.bin')
         replacement.write_bytes(old)
         self.report['originalFile'] = retain(w.OUTPUT, 'inputs/original-completed.bin', old)
         initial_files = {label: snapshot(path) for label, path in self.directories.items()}
@@ -521,7 +561,7 @@ class Proof(w.Proof):
         self.report['source'] = {'address': '127.0.0.1', 'port': source.server_port,
                                  'fixtures': {key: retain(w.OUTPUT, 'inputs/' + key + '.bin', plan['body'])
                                               for key, plan in source.plans.items()}}
-        for name in ('sample.bin', 'replacement.bin', 'truncated.bin', 'normal.bin'):
+        for name in dict.fromkeys(plan['name'] for plan in source.plans.values()):
             url = source.url(name)
             ui.stage_text(url, url)
         require(source.mark() == {'connections': 0, 'requests': 0}, 'Staging synthetic links fetched a download source')
@@ -530,6 +570,73 @@ class Proof(w.Proof):
         self.request_order = before['requests'][-1]['order']
         self.report['businessBefore'] = {'snapshot': self.baseline, 'storage': self.storage}
         cases = Cases(ui, source, self.watch, self.directories, self.report, initial_files)
+        for key, choice in (('confirm-default-enter', 'Return'), ('confirm-keypad-enter', 'KP_Enter'),
+                            ('confirm-cancel', '取消'), ('confirm-escape', 'Escape'), ('confirm-window-close', 'alt+F4')):
+            state, evidence = cases.begin(key, 'replacement.bin')
+            evidence['before'] = state
+            cases.picker('replacement.bin', str(replacement), state, evidence)
+            cases.accept_picker(state, evidence, replace=True)
+            evidence['overwrite']['choice'] = choice
+            require(ui.find('已有下载文件').text == str(replacement), 'The complete target path is not exposed as plain text')
+            if choice in ('Return', 'KP_Enter'):
+                window = cases.dialog('确认替换下载文件')
+                cancel = cases.focused('取消')
+                require(cancel is not None and cancel.visible and cancel.states & (1 << 11),
+                        'The single keyboard action must begin on visible cancellation')
+                evidence['keyTarget'] = {'sequence': choice, 'pid': ui.main.pid, 'window': window,
+                                         'cancelControl': {'name': cancel.name, 'rect': list(cancel.rect), 'focused': True}}
+            if choice == '取消':
+                cases.button(choice)
+            else:
+                if choice == 'alt+F4':
+                    xid = evidence['overwrite']['window']['xid']
+                    require(ui.commands.text('xdotool', 'getactivewindow').strip() == xid
+                            and 'WM_DELETE_WINDOW' in ui.commands.text('xprop', '-id', xid, 'WM_PROTOCOLS'),
+                            'Close gesture must reach this active managed confirmation')
+                    evidence['overwrite']['closeProtocol'] = 'WM_DELETE_WINDOW via Openbox Alt+F4'
+                ui.key(choice)
+            if choice in ('Return', 'KP_Enter'):
+                self.key_receipts(cases, state, evidence, replacement)
+            cases.dialog_closed('确认替换下载文件')
+            if choice in ('Return', 'KP_Enter'):
+                evidence['overwrite']['enterDisposition'] = 'cancelled'
+            cases.cancelled(state, evidence)
+            require(replacement.read_bytes() == old, 'Declining confirmation changed the completed target')
+            evidence['readback'] = retain(w.OUTPUT, 'readback/' + key + '-old.bin', replacement.read_bytes())
+            self.unchanged(host, key)
+
+        if KEYBOARD_ONLY:
+            state, evidence = cases.begin('path-return-inert', 'replacement.bin')
+            evidence['before'] = state
+            cases.picker('replacement.bin', str(replacement), state, evidence)
+            cases.accept_picker(state, evidence, replace=True)
+            field = ui.find('已有下载文件')
+            require(field.text == str(replacement) and len(field.text) > 500, 'Long path was shortened or changed')
+            ui.click_node(field)
+            ui.wait('long path text has focus', lambda: cases.focused('已有下载文件'), 5)
+            evidence['pathFocused'] = {'name': field.name, 'completeTextEqual': True, 'characters': len(field.text)}
+            ui.key('Return')
+            self.key_receipts(cases, state, evidence, replacement)
+            require(cases.dialog('确认替换下载文件')['xid'] == evidence['overwrite']['window']['xid'],
+                    'Return outside cancellation dismissed or replaced the prompt')
+            require(ui.find('已有下载文件').text == str(replacement), 'Return modified the read-only long target')
+            evidence['cleanupChoice'] = cases.button('取消')
+            cases.dialog_closed('确认替换下载文件')
+            cases.cancelled(state, evidence)
+            self.unchanged(host, 'path-return-inert')
+            self.complete_replacement(cases, host, replacement, old)
+            require([row['case'] for row in source.rows()] == ['replace-complete']
+                    and source.mark() == {'connections': 1, 'requests': 1}, 'Keyboard scene made an unconfirmed or repeated GET')
+            expected_files = {'downloads': {}, 'targets': {replacement.name: source.plans['replace-complete']['body']}}
+            self.report['finalFiles'] = cases.exact_files(expected_files, 'keyboard-before-shutdown')
+            self.report['sourceReceipts'] = source.rows()
+            w.save(w.OUTPUT / 'source-receipts.json', source.rows())
+            ui.close_qt()
+            host.close()
+            cases.exact_files(expected_files, 'keyboard-after-shutdown')
+            require(source.mark() == {'connections': 1, 'requests': 1}, 'Keyboard-scene shutdown replayed a request')
+            return
+
         cancelled = []
         for key, name, destination in (('fresh-cancel', 'sample.bin', downloads / 'sample.bin'),
                                        ('replace-cancel', 'replacement.bin', replacement)):
@@ -538,7 +645,7 @@ class Proof(w.Proof):
             if key == 'replace-cancel':
                 cases.picker(name, str(destination), state, evidence)
                 cases.accept_picker(state, evidence, replace=True)
-                evidence['overwrite']['acceptedButton'] = cases.button('Yes')
+                evidence['overwrite']['acceptedButton'] = cases.button('替换')
                 cases.dialog_closed('确认替换下载文件')
             else:
                 cases.menu(name, '下载', evidence)
@@ -606,14 +713,17 @@ class Proof(w.Proof):
         cases.partial(state, evidence, key, destination)
         cases.complete(state, evidence, key, destination)
         self.unchanged(host, 'normal-completion')
+
+        self.complete_replacement(cases, host, replacement, old)
+
         require([row['case'] for row in source.rows()] == list(source.plans) and all(row['accepted'] for row in source.rows()),
-                'Observed requests differ from the five intentional accepted actions')
+                'Observed requests differ from the intentional accepted actions')
         expected_files = {'downloads': {'sample.bin': source.plans['after-cancel']['body'],
                                         'normal.bin': source.plans['normal']['body']},
-                          'targets': {replacement.name: old}}
+                          'targets': {replacement.name: source.plans['replace-complete']['body']}}
         stable = cases.exact_files(expected_files, 'before-cold-shutdown')
         network = {'connections': len(source.plans), 'requests': len(source.plans)}
-        require(source.mark() == network, 'Final source activity differs from the five intentional downloads')
+        require(source.mark() == network, 'Final source activity differs from the intentional downloads')
         self.report['finalFiles'] = stable
         self.report['sourceReceipts'] = source.rows()
         w.save(w.OUTPUT / 'source-receipts.json', source.rows())
@@ -625,6 +735,13 @@ class Proof(w.Proof):
         require(source.mark() == network, 'Cold reopen replayed a download')
         self.unchanged(host, 'cold-reopen-no-replay')
         self.report['coldReopenScreen'] = ui.capture('cold-reopen-no-active-or-terminal-download')
+        state, evidence = cases.begin('confirm-owner-modal', 'replacement.bin')
+        evidence['before'] = state
+        cases.picker('replacement.bin', str(replacement), state, evidence)
+        cases.accept_picker(state, evidence, replace=True)
+        cases.modal_owner_close(state, evidence)
+        self.unchanged(host, 'confirmation-owner-modal')
+        cases.exact_files(expected_files, 'after-blocked-owner-close')
         ui.close_qt()
         host.close()
         cases.exact_files(expected_files, 'after-final-shutdown')
