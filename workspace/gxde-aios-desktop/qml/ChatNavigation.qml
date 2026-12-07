@@ -151,10 +151,15 @@ GX.Frame {
     }
     function sessionActionForId(id) {
         const index = visibleIndex(id)
-        if (index < 0) return null
+        if (index < 0 || !sessionList.visible || multiSelect) return null
         sessionList.positionViewAtIndex(index, ListView.Contain)
+        sessionList.forceLayout()
         const row = sessionList.itemAtIndex(index)
-        return row && row.sessionId === id ? row.actionButton : null
+        if (!row || row.sessionId !== id) return null
+        // The menu may have moved away from the pointer while its dialog was open.
+        const button = row.actionButton
+        if (!button.visible) button.focusReturnId = id
+        return button
     }
     function modifiedClick(id, modifiers) {
         const current = engine.selectedSessionId
@@ -782,7 +787,10 @@ GX.Frame {
                                 objectName: "sessionActions_" + row.sessionId
                                 Layout.preferredWidth: 24
                                 Layout.preferredHeight: 24
-                                visible: !root.multiSelect && (row.hovered || row.activeFocus || activeFocus || rowMenu.visible)
+                                property string focusReturnId: ""
+                                visible: !root.multiSelect && (row.hovered || row.activeFocus || activeFocus
+                                         || rowMenu.visible || focusReturnId === row.sessionId)
+                                onActiveFocusChanged: if (activeFocus) focusReturnId = ""
                                 glyph: "more"
                                 text: qsTr("会话操作")
                                 Accessible.description: row.title || row.sessionId
@@ -807,7 +815,10 @@ GX.Frame {
                             GX.MenuItem {
                                 text: qsTr("重命名…")
                                 enabled: root.engine.connected
-                                onTriggered: root.afterMenu(rowMenu, () => root.renameRequested(row.sessionId, row.title))
+                                onTriggered: {
+                                    const id = row.sessionId, title = row.title
+                                    root.afterMenu(rowMenu, () => root.renameRequested(id, title))
+                                }
                             }
                             GX.MenuItem {
                                 text: qsTr("创建分支")
