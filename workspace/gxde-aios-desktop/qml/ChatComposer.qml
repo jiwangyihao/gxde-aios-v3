@@ -75,7 +75,7 @@ SurfaceCard {
         - (inputScroll.Layout.preferredHeight - inputScroll.Layout.minimumHeight)
         - (chips.visible ? chips.Layout.preferredHeight - chips.Layout.minimumHeight : 0)
     property alias editor: input
-    property bool enterToSend: true
+    property alias enterToSend: keySettings.enterToSend
     readonly property bool running: !!session && !!session.running
     readonly property bool stopping: !!session && !!session.cancellationPending
     readonly property bool showStop: running || stopping
@@ -89,11 +89,10 @@ SurfaceCard {
     onConnectedChanged: ++actionGeneration
     readonly property string shortcutHint: enterToSend ? qsTr("Enter 发送，Shift+Enter 换行")
                                                         : qsTr("Ctrl+Enter 发送，Enter 换行")
-    Core.Settings { id: keySettings; category: "ChatInput" }
-    Component.onCompleted: enterToSend = keySettings.value("enterToSend", true)
-    onEnterToSendChanged: {
-        keySettings.setValue("enterToSend", enterToSend)
-        keySettings.sync()
+    Core.Settings {
+        id: keySettings
+        category: "ChatInput"
+        property bool enterToSend: true
     }
     readonly property Component settingsControl: Component {
         GX.Switch {

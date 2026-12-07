@@ -70,7 +70,7 @@ def exercise_image_paste(args, work, fixture, host, counts, receiver):
                     require(readback==sample.read_bytes(),'Encoded PNG changed before pasting')
                     ui.click('消息草稿', action=False); ui.key('ctrl+v')
                 else:
-                    ui.open_desktop_route('添加', '粘贴')
+                    ui.open_composer_menu('粘贴')
                 names = ui.wait('one pasted image chip', chip_names, 6)
                 require(len(names)==1, 'Image alternatives became duplicate draft attachments')
                 name, = names

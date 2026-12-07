@@ -170,6 +170,38 @@ class _Accessibility:
         self.bus.close()
 
 
+def choose_composer_menu(pid, name, click, key, wait, observe=None):
+    """Activate a row on the private X11 seat. Qt 6.8's Popup.Window is not in the main AT-SPI tree."""
+    entries = ("添加文件", "粘贴", "Enter 发送")
+    keys = ["Down"] * (entries.index(name) + 1) + ["Return"]
+
+    def windows():
+        result = subprocess.run(["xdotool", "search", "--onlyvisible", "--pid", str(pid)],
+                                capture_output=True, timeout=6)
+        _require(result.returncode in (0, 1), "Cannot enumerate the composer's own windows")
+        return {int(x) for x in result.stdout.split()}
+
+    before = windows()
+    click("添加")
+    def opened():
+        added = windows() - before
+        _require(len(added) <= 1, "Ambiguous native composer popup")
+        return next(iter(added), None)
+    popup = wait("owned native composer popup", opened)
+    info = _run("xwininfo", "-id", popup)
+    _require(int(_run("xdotool", "getwindowpid", popup)) == pid and
+             re.search(r"Override Redirect State:\s*yes", info), "Wrong composer popup owner or type")
+    if observe:
+        observe("opened", popup, keys, info)
+    # A pointer-opened QQuickMenu starts without a selected item; Down selects its first row.
+    for stroke in keys[:-1]:
+        key(stroke)
+    if observe:
+        observe("highlighted", popup, keys, info)
+    key(keys[-1])
+    wait("native composer popup closed", lambda: popup not in windows())
+
+
 class _Desktop:
     def __init__(self, app, source, work, fixture, host, artifacts):
         self.app, self.source = app.resolve(strict=True), source.resolve(strict=True)
@@ -225,6 +257,9 @@ class _Desktop:
         x, y, width, height = node.rect
         _run("xdotool", "mousemove", x + width // 2, y + height // 2, "click", 1)
         return node
+
+    def open_composer_menu(self, name):
+        choose_composer_menu(self.main.pid, name, self.click, self.key, self.wait)
 
     def open_desktop_route(self, menu, item):
         self.click(menu)
@@ -336,7 +371,7 @@ class _Desktop:
             _run("xdotool", "mouseup", 1)
 
     def add_file(self, path):
-        self.open_desktop_route("添加", "添加文件")
+        self.open_composer_menu("添加文件")
         self.find("添加文件（保留原始内容）")
 
         # The dialog starts in the current workspace (or HOME), not the harness CWD.
@@ -696,7 +731,7 @@ def exercise(app, source, work, fixture, host, checkpoint, artifacts):
         desktop.draft(fixture["text"], image["name"])
         desktop.empty_transcript()
         checked("draft")
-        desktop.open_desktop_route("添加", "添加文件")
+        desktop.open_composer_menu("添加文件")
         desktop.find("添加文件（保留原始内容）")
         desktop.key("Escape")
         desktop.absent("添加文件（保留原始内容）")

@@ -101,8 +101,8 @@ def attest_environment(commands, state, output):
         outer = os.environ.get("F014_OUTER_" + name.upper())
         require(outer and current["namespaces"][name] != outer,
                 "F014 requires fresh network, mount and PID namespaces")
-    links = json.loads(commands.text("ip", "-j", "link", "show"))
-    require({link["ifname"] for link in links} == {"lo"}, "Private network must be loopback-only")
+    require({name for _, name in socket.if_nameindex()} == {"lo"},
+            "Private network must be loopback-only")
     require(os.environ.get("M9_LANE") == "/mnt", "Unexpected private lane root")
     for key in ("HOME", "M9_TEST_HOME", "DSH_HOME", "DSH_AGENTS_HOME", "XDG_CONFIG_HOME",
                 "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR"):
