@@ -61,7 +61,7 @@ if [[ ${1:-} == --inside ]]; then
         exec timeout --signal=TERM --kill-after=8s 150s dbus-run-session -- \
             xvfb-run -a -s '-screen 0 1600x1000x24 -dpi 96 -nolisten tcp -noreset' \
             /usr/bin/python3 -B "$here/save_ack_x11.py"
-    elif [[ $W7_PORTAL_SCENE == cancel-download ]]; then
+    elif [[ $W7_PORTAL_SCENE == cancel-download || $W7_PORTAL_SCENE == confirm-keys ]]; then
         exec timeout --signal=TERM --kill-after=8s 150s dbus-run-session -- \
             xvfb-run -a -s '-screen 0 1600x1000x24 -dpi 96 -nolisten tcp -noreset' \
             /usr/bin/python3 -B "$here/download_cancel_x11.py"
@@ -73,11 +73,11 @@ if [[ ${1:-} == --inside ]]; then
     exec dbus-run-session -- timeout --signal=TERM --kill-after=8s 240s /usr/bin/python3 -B "$here/desktop.py"
 fi
 usage() {
-    printf 'Usage: bash %s --app APP --source HELPER --runtime RUNTIME --artifacts DIR [--gxtk7-prefix SDK] [--staging-row roomy|narrow | --manual-frame roomy|narrow | --result-surface light|dark | --global-drag | --save-ack [--scene text|result followed by -normal|-local|-refused|-lost] [--locale zh_CN|en_US|en_GB] | --cancel-download | --remove-ack | --drag-receipt TARGET | --wayland-drop SEAT RECEIVER | --staging-order [--scene order|concurrent|all] | --draft-consumer | --fullscreen | --audio-details | --live-displays X11_PREFIX --screen-probe OBSERVER [--scene all|cold-outputs] | --geometry --screen-probe PROBE [--scene edge|roomy|limited|all] [--preview]]\n' "$0" >&2
+    printf 'Usage: bash %s --app APP --source HELPER --runtime RUNTIME --artifacts DIR [--gxtk7-prefix SDK] [--staging-row roomy|narrow | --manual-frame roomy|narrow | --result-surface light|dark | --global-drag | --save-ack [--scene text|result followed by -normal|-local|-refused|-lost] [--locale zh_CN|en_US|en_GB] | --cancel-download | --confirm-keys | --remove-ack | --drag-receipt TARGET | --wayland-drop SEAT RECEIVER | --staging-order [--scene order|concurrent|all] | --draft-consumer | --fullscreen | --audio-details | --live-displays X11_PREFIX --screen-probe OBSERVER [--scene all|cold-outputs] | --geometry --screen-probe PROBE [--scene edge|roomy|limited|all] [--preview]]\n' "$0" >&2
     printf 'Geometry requires M9_LANE, M9_TEST_HOME under its profile, and artifacts under its evidence directory. No build or dependency download is performed.\n' >&2
     exit 2
 }
-app= source= runtime= artifacts= probe= scene=all geometry=0 preview=0 draft_consumer=0 fullscreen=0 audio=0 remove_ack=0 cancel_download=0 save_ack=0
+app= source= runtime= artifacts= probe= scene=all geometry=0 preview=0 draft_consumer=0 fullscreen=0 audio=0 remove_ack=0 cancel_download=0 confirm_keys=0 save_ack=0
 staging_order=0 global_drag=0
 result_scheme=
 frame_scene=
@@ -104,6 +104,7 @@ while [[ $# -gt 0 ]]; do
         --fullscreen) fullscreen=1; shift; continue ;;
         --audio-details) audio=1; shift; continue ;;
         --cancel-download) cancel_download=1; shift; continue ;;
+        --confirm-keys) confirm_keys=1; shift; continue ;;
         --remove-ack) remove_ack=1; shift; continue ;;
         --staging-order) staging_order=1; shift; continue ;;
         --save-ack) save_ack=1; shift; continue ;;
@@ -126,7 +127,7 @@ while [[ $# -gt 0 ]]; do
     esac
     shift 2
 done
-modes=$(( geometry + draft_consumer + fullscreen + audio + remove_ack + cancel_download + save_ack + staging_order + global_drag + (${#frame_scene} != 0) + (${#result_scheme} != 0) + (${#drag_target} != 0) + (${#wl_seat} != 0) ))
+modes=$(( geometry + draft_consumer + fullscreen + audio + remove_ack + cancel_download + confirm_keys + save_ack + staging_order + global_drag + (${#frame_scene} != 0) + (${#result_scheme} != 0) + (${#drag_target} != 0) + (${#wl_seat} != 0) ))
 (( modes <= 1 )) && [[ -z $display_prefix || $modes == 0 ]] || usage
 [[ $locale == zh_CN || ( $save_ack == 1 && ( $locale == en_US || $locale == en_GB ) ) ]] || usage
 [[ -x $app && -x $source && -d $artifacts && -d $runtime/node_modules ]] || usage
@@ -193,6 +194,10 @@ else
         extra=(--cap-drop ALL)
         scenes=(audio-details)
         prefix=portal-audio-details
+    elif [[ $confirm_keys == 1 ]]; then
+        extra=(--cap-drop ALL)
+        scenes=(confirm-keys)
+        prefix=portal-confirm-keys
     elif [[ $cancel_download == 1 ]]; then
         extra=(--cap-drop ALL)
         scenes=(cancel-download)
@@ -242,7 +247,7 @@ if [[ -n $sdk ]]; then
             --setenv QML_IMPORT_PATH "/mnt/gxtk7/${qml_roots[0]#"$sdk"/}")
 fi
 for tool in bwrap dbus-run-session dbus-daemon Xvfb openbox xdotool xdpyinfo xwininfo xprop timeout; do command -v "$tool" >/dev/null; done
-if (( remove_ack || cancel_download || save_ack || staging_order || global_drag )) || [[ -n $drag_target || -n $wl_seat || -n $result_scheme || -n $frame_scene ]]; then
+if (( remove_ack || cancel_download || confirm_keys || save_ack || staging_order || global_drag )) || [[ -n $drag_target || -n $wl_seat || -n $result_scheme || -n $frame_scene ]]; then
     for tool in xvfb-run xauth; do command -v "$tool" >/dev/null; done
 fi
 source_root=$(cd "$here/../../.." && pwd -P)

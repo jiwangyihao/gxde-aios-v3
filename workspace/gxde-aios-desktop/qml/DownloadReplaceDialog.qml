@@ -14,6 +14,16 @@ WorkbenchDialog {
     onAccepted: if (request) request.accept()
     onRejected: if (request) request.reject()
 
+    // Native button activation keys are platform-dependent; default Return must explicitly reject.
+    Shortcut {
+        sequences: ["Return", "Enter"]
+        context: Qt.WindowShortcut
+        autoRepeat: false
+        enabled: dialog.visible && dialog.active
+            && dialog.standardButton(GX.DialogButtonBox.No)?.activeFocus === true
+        onActivated: dialog.reject()
+    }
+
     Connections {
         target: dialog
         function onOpened() {

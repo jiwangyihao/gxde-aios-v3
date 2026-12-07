@@ -6,6 +6,7 @@
 #include <QPointer>
 #include <QQmlComponent>
 #include <QQmlEngine>
+#include <QQuickItem>
 #include <QQuickWindow>
 #include <QRegularExpression>
 #include <QTemporaryDir>
@@ -71,6 +72,48 @@ private slots:
     void init()
     {
         QTest::failOnWarning(QRegularExpression(QStringLiteral(".*(TypeError|Cannot access|Cannot read).*")));
+    }
+
+    void defaultReturnCancels_data()
+    {
+        QTest::addColumn<int>("key");
+        QTest::addColumn<int>("modifiers");
+        QTest::newRow("Return") << int(Qt::Key_Return) << int(Qt::NoModifier);
+        QTest::newRow("KeypadEnter") << int(Qt::Key_Enter) << int(Qt::KeypadModifier);
+    }
+
+    void defaultReturnCancels()
+    {
+        QFETCH(int, key);
+        QFETCH(int, modifiers);
+        QTemporaryDir directory;
+        const auto path = existingFile(directory);
+        QVERIFY(!path.isEmpty());
+        QQmlEngine engine;
+        auto windowObject = ownerWindow(engine);
+        auto *window = qobject_cast<QWindow *>(windowObject.get());
+        QVERIFY(window);
+        QObject owner;
+        int calls = 0; QString selected; bool replace = true;
+        desktopServices().chooseDownloadTarget(*window, path, &owner, [&](const QString &value, bool allowed) {
+            ++calls; selected = value; replace = allowed;
+        });
+        selectTarget(path);
+        QPointer<QWindow> dialog = confirmation();
+        QVERIFY(dialog);
+        auto *cancel = dialog->findChild<QQuickItem *>(QStringLiteral("download-replace-cancel"));
+        QVERIFY(cancel);
+        dialog->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(dialog, 1000));
+        QTRY_VERIFY_WITH_TIMEOUT(cancel->hasActiveFocus(), 1000);
+        QTest::keyClick(dialog, static_cast<Qt::Key>(key), Qt::KeyboardModifiers::fromInt(modifiers));
+        QTRY_COMPARE_WITH_TIMEOUT(calls, 1, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(dialog.isNull(), 1500);
+        QCoreApplication::processEvents();
+        QCOMPARE(calls, 1);
+        QVERIFY(selected.isEmpty());
+        QVERIFY(!replace);
+        QCOMPARE(contents(path), QByteArray("original target\n"));
     }
 
     void ownerDestructionDoesNotInvokeItsCallback()
