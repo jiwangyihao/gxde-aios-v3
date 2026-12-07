@@ -650,6 +650,7 @@ GX.GXSettingsDialog {
                 Layout.minimumWidth: 0
                 controller: modelSection.dialog.shell.appModelRequestSettings
                 editing: modelSection.editing
+                onFeedbackReady: message => Qt.callLater(modelSection.dialog.revealFocusedItem, message)
             }
         }
     }

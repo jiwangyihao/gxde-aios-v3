@@ -46,6 +46,7 @@ TestCase {
             property int saves: 0
             property var calls: []
             signal loaded()
+            signal saveFinished()
             function open() { ++reads; loaded() }
             function close() {}
             function save(value) { ++saves }

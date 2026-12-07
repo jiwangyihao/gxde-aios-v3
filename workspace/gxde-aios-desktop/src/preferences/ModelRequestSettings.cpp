@@ -314,12 +314,14 @@ void ModelRequestSettings::save(const QString &limit) {
     if (!m_writable || m_selected < 0 || !m_transport || !m_transport->authenticated()) {
         m_status = tr("当前模型设置不可写，请重新读取模型设置");
         emit changed();
+        emit saveFinished();
         return;
     }
     qint64 requested;
     if (!decimal(limit, requested)) {
         m_status = tr("最大输出 token 数必须是 1 至 9007199254740991 的完整十进制整数");
         emit changed();
+        emit saveFinished();
         return;
     }
     const auto target = m_rows.at(m_selected);
@@ -329,11 +331,12 @@ void ModelRequestSettings::save(const QString &limit) {
     m_status = tr("正在核对模型与配置版本…");
     emit changed();
     readSnapshot(generation, [this, generation, target, requested](Snapshot snapshot, QString error) {
-        const auto fail = [this](QString message) {
+        const auto fail = [this, generation](QString message) {
             m_busy = false;
             m_writable = false;
             m_status = std::move(message);
             emit changed(); // Preserve the unsaved input; only an explicit reload refreshes it.
+            if (current(generation)) emit saveFinished();
         };
         if (!error.isEmpty()) { fail(std::move(error)); return; }
         if (!snapshot.writable) { fail(tr("宿主设置为只读，未保存输出上限")); return; }
@@ -366,11 +369,10 @@ void ModelRequestSettings::save(const QString &limit) {
                 m_cap = row.cap;
                 m_writable = true;
                 m_status = tr("已保存并确认所选模型的输出上限：%1 token").arg(m_cap);
-                emit changed();
-                if (current(generation)) emit loaded();
-                return;
             }
             emit changed();
+            if (m_writable && current(generation)) emit loaded(); // Only a confirmed receipt replaces the draft.
+            if (current(generation)) emit saveFinished();
         });
     });
 }

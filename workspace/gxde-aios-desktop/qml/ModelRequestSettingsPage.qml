@@ -8,8 +8,25 @@ Item {
     id: page
     required property var controller
     required property bool editing
+    signal feedbackReady(Item message)
     implicitHeight: contents.implicitHeight
     property bool initialized: false
+    property var rereadTarget: null
+
+    function focusFeedback(control) {
+        if (!editing || !outputOption.checked) return
+        control.forceActiveFocus(Qt.TabFocusReason)
+        feedbackReady(feedback)
+    }
+
+    function reread() {
+        const target = controller.targets[controller.selectedIndex]
+        // Reconcile a refused edit, not an ordinary refresh or a different model.
+        rereadTarget = target && !controller.writable && limitField.text !== controller.cap
+                     ? { provider: target.provider, model: target.model } : null
+        controller.open()
+    }
+    onControllerChanged: rereadTarget = null
 
     function updateEditing() {
         if (!initialized) return
@@ -17,6 +34,7 @@ Item {
             outputOption.checked = true
             controller.open()
         } else {
+            rereadTarget = null
             controller.close()
         }
     }
@@ -25,7 +43,18 @@ Item {
     Component.onDestruction: if (editing) controller.close()
     Connections {
         target: page.controller
-        function onLoaded() { limitField.text = page.controller.cap }
+        function onLoaded() {
+            const pending = page.rereadTarget
+            page.rereadTarget = null
+            const target = page.controller.targets[page.controller.selectedIndex]
+            if (pending && page.editing && page.controller.writable && targetBox.sameIdentity(pending, target))
+                page.focusFeedback(limitField)
+            else
+                limitField.text = page.controller.cap
+        }
+        function onSaveFinished() {
+            page.focusFeedback(page.controller.writable ? limitField : reloadButton)
+        }
     }
 
     ColumnLayout {
@@ -98,6 +127,7 @@ Item {
             visible: outputOption.checked
             enabled: page.editing && page.controller.writable && !page.controller.busy
             Accessible.name: qsTr("最大输出 token 数")
+            Accessible.description: feedback.text
             placeholderText: qsTr("输入正整数，单位：token")
             selectByMouse: true
             inputMethodHints: Qt.ImhDigitsOnly
@@ -121,12 +151,21 @@ Item {
                 onClicked: page.controller.save(limitField.text)
             }
             GX.Button {
+                id: reloadButton
                 text: qsTr("重新读取模型设置"); enabled: page.editing && !page.controller.busy
-                onClicked: page.controller.open()
+                onClicked: page.reread()
             }
             GX.BusyIndicator { running: page.controller.busy; visible: running; implicitHeight: 24; implicitWidth: 24 }
         }
         GX.Label {
+            id: feedback
+            // Wrapped feedback can grow after the save notification has moved focus.
+            function revealAfterLayout() {
+                if (page.editing && visible && (limitField.activeFocus || reloadButton.activeFocus))
+                    page.feedbackReady(feedback)
+            }
+            onHeightChanged: revealAfterLayout()
+            onYChanged: revealAfterLayout()
             visible: outputOption.checked
             Layout.fillWidth: true; text: page.controller.statusText
             wrapMode: Text.Wrap; textFormat: Text.PlainText; Accessible.role: Accessible.StatusBar
