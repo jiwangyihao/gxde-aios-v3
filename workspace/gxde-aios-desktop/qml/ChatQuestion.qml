@@ -127,7 +127,18 @@ ColumnLayout {
             onClicked: root.choose(text)
         }
     }
+    GX.Label {
+        id: navigationHint
+        Layout.fillWidth: true
+        visible: customAnswer.visible && customAnswer.enabled
+        text: qsTr("Tab 插入制表符；Ctrl+Tab 移到下一项，Ctrl+Shift+Tab 返回上一项。")
+        textFormat: Text.PlainText
+        wrapMode: Text.Wrap
+        font.pixelSize: Metrics.smallSize
+        Accessible.ignored: true // The editor exposes the same hint as its description.
+    }
     GX.TextArea {
+        id: customAnswer
         objectName: "questionCustomAnswer"
         Layout.fillWidth: true
         Layout.minimumHeight: Metrics.rowHeight * 2
@@ -137,11 +148,31 @@ ColumnLayout {
         textFormat: TextEdit.PlainText
         wrapMode: TextEdit.Wrap
         selectByMouse: true
+        Keys.priority: Keys.BeforeItem
+        Keys.onPressed: event => {
+            event.accepted = false
+            if (customAnswer.inputMethodComposing || (event.key !== Qt.Key_Tab && event.key !== Qt.Key_Backtab))
+                return
+            if (event.modifiers !== Qt.ControlModifier && event.modifiers !== (Qt.ControlModifier | Qt.ShiftModifier))
+                return
+            const back = event.key === Qt.Key_Backtab || !!(event.modifiers & Qt.ShiftModifier)
+            const target = customAnswer.nextItemInFocusChain(!back)
+            if (target && target !== customAnswer) {
+                // A focus transfer can collapse the source selection. Keep its active end as well as its range.
+                const cursor = customAnswer.cursorPosition
+                const anchor = cursor === customAnswer.selectionStart ? customAnswer.selectionEnd : customAnswer.selectionStart
+                target.forceActiveFocus(back ? Qt.BacktabFocusReason : Qt.TabFocusReason)
+                if (anchor !== cursor)
+                    customAnswer.select(anchor, cursor)
+                event.accepted = true
+            }
+        }
         text: root.value.custom || ""
         onTextChanged: {
             if (activeFocus && enabled && text !== (root.value.custom || ""))
                 root.changed({selected: root.multi || !text.trim() ? root.selected : [], custom: text})
         }
         Accessible.name: qsTr("其他回答：%1").arg(root.question.question || "")
+        Accessible.description: navigationHint.text
     }
 }
