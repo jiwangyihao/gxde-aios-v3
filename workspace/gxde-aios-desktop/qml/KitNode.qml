@@ -308,18 +308,43 @@ Item {
         ColumnLayout {
             Repeater {
                 model: root.node.items || []
-                delegate: GX.ItemDelegate {
-                    id: row
+                delegate: Loader {
+                    id: entry
                     required property var modelData
                     Layout.fillWidth: true
-                    enabled: !modelData.action || !root.waiting(modelData.action.id)
-                    text: root.label(modelData.title, root.label(modelData.label))
-                    contentItem: ColumnLayout {
-                        GX.Label { color: row.selected ? GX.GxdePalette.highlightedText : row.enabled ? GX.GxdePalette.text : GX.GxdePalette.textDisabled; Layout.fillWidth: true; text: row.text + (row.modelData.trailing ? "  ·  " + row.modelData.trailing : ""); textFormat: Text.PlainText; wrapMode: Text.Wrap; font.bold: !!row.modelData.action }
-                        GX.Label { color: row.selected ? GX.GxdePalette.highlightedText : row.enabled ? GX.GxdePalette.text : GX.GxdePalette.textDisabled; Layout.fillWidth: true; text: root.label(row.modelData.subtitle, root.label(row.modelData.detail, "")); textFormat: Text.PlainText; wrapMode: Text.Wrap; visible: text.length > 0 }
-                        GX.Label { color: row.selected ? GX.GxdePalette.highlightedText : row.enabled ? GX.GxdePalette.text : GX.GxdePalette.textDisabled; Layout.fillWidth: true; text: root.label(row.modelData.status, ""); textFormat: Text.PlainText; visible: text.length > 0 }
+                    Layout.minimumWidth: 0
+                    readonly property string heading: root.label(modelData.title, root.label(modelData.label))
+                        + (modelData.trailing ? "  ·  " + modelData.trailing : "")
+                    readonly property string detail: root.label(modelData.subtitle, root.label(modelData.detail, ""))
+                    readonly property string status: root.label(modelData.status, "")
+                    sourceComponent: modelData.action && modelData.action.id ? actionRow : readOnlyRow
+
+                    component RowText: ColumnLayout {
+                        property color ink: GX.GxdePalette.text
+                        property bool boldTitle: false
+                        GX.Label { Layout.fillWidth: true; text: entry.heading; color: parent.ink; font.bold: parent.boldTitle; textFormat: Text.PlainText; wrapMode: Text.Wrap }
+                        GX.Label { Layout.fillWidth: true; text: entry.detail; color: parent.ink; visible: text.length > 0; textFormat: Text.PlainText; wrapMode: Text.Wrap }
+                        GX.Label { Layout.fillWidth: true; text: entry.status; color: parent.ink; visible: text.length > 0; textFormat: Text.PlainText; wrapMode: Text.Wrap }
                     }
-                    onClicked: root.invoke(modelData.action)
+                    Component { id: readOnlyRow; RowText {} }
+                    Component {
+                        id: actionRow
+                        GX.ItemDelegate {
+                            id: row
+                            enabled: !!entry.modelData.action && !root.waiting(entry.modelData.action.id)
+                            text: entry.heading
+                            focusPolicy: Qt.StrongFocus
+                            Accessible.name: text
+                            Accessible.description: [entry.detail, entry.status].filter(Boolean).join("\n")
+                            Keys.onReturnPressed: event => { if (enabled && !event.isAutoRepeat) clicked() }
+                            Keys.onEnterPressed: event => { if (enabled && !event.isAutoRepeat) clicked() }
+                            contentItem: RowText {
+                                ink: row.selected ? GX.GxdePalette.highlightedText : row.enabled ? GX.GxdePalette.text : GX.GxdePalette.textDisabled
+                                boldTitle: true
+                            }
+                            onClicked: root.invoke(entry.modelData.action)
+                        }
+                    }
                 }
             }
             GX.Label { visible: (root.node.items || []).length === 0; text: qsTr("暂无数据") }
