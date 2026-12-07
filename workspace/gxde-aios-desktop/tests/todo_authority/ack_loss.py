@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One real --todo add committed by the native owner before its reply is lost."""
+"""Real native commit/reply loss, same-Qt relogin, independent adds and cold readback."""
 import hashlib
 import os
 from pathlib import Path
@@ -11,9 +11,9 @@ sys.dont_write_bytecode = True
 from desktop import (HERE, Process, Proof, by_id, client_storage, environment,
                      ids, private_env, projection, record, require, safe_error, stamp)
 
-CONTROL = 'W8 ack-loss unchanged control'
-TARGET = 'W8 ack-loss sent exactly once'
-UNSENT = 'W8 ack-loss unrelated unsent draft'
+CONTROL = 'W1 F050 unchanged control'
+TARGET = 'W1 F050 same text explicit add'
+UNSENT = 'W1 F050 separate unsent draft'
 TEXTS = (CONTROL, TARGET, UNSENT)
 
 
@@ -22,8 +22,9 @@ class AckLossProof(Proof):
         super().__init__(directory)
         self.report.update(feature='Todo-add-ack-loss', mode='--ack-loss',
                            launch='run-isolated.sh --ack-loss; untouched formal --todo in each Qt generation',
-                           scope='One normally committed control, one held-and-dropped add, same-process explicit GET, cold reopen')
+                           scope='Normal add, zero-byte lost receipt, same-Qt logout/login, explicit GET, two independent same-text adds, explicit draft save, cold reopen')
         self.report['todoIds'] = []
+        self.report['inputs'] = dict(control=CONTROL, originalAndIndependentAdds=TARGET, unrelatedDraft=UNSENT)
 
     def observe(self, phase):
         state = super().observe(phase)
@@ -73,7 +74,7 @@ def run():
     proof, owned = AckLossProof(directory), []
     node = Path(os.environ['F050_MODULES']) / 'node/bin/node'
     require(node.is_file(), 'Missing supplied Node runtime')
-    proof.report['environment'] = dict(locale='C.UTF-8', source=os.environ['F050_SOURCE_ROOT'],
+    proof.report['environment'] = dict(driverLocale='C.UTF-8', qtLocale='zh_CN.UTF-8', source=os.environ['F050_SOURCE_ROOT'],
         build=os.environ['F050_BUILD_ROOT'],
         namespaces={kind: os.readlink('/proc/self/ns/' + kind) for kind in ('net', 'mnt', 'pid')})
     proof.report['binaries'] = {}
@@ -144,9 +145,11 @@ def run():
         owner, original_qt_pid = initial['snapshot']['owner'], actor.info['client']['pid']
         proof.check(not initial['snapshot']['items'] and not initial['writes'], 'Virgin native owner has no seeded Todo rows')
 
-        proof.ui(actor, 'add', text=CONTROL, keyboard=True)
+        normal = proof.ui(actor, 'add', text=CONTROL, keyboard=True, artifact='normal-control-saved')
         control = proof.mutation(initial, dict(op='add', owner=owner, text=CONTROL), 'control-added-normally')
         proof.check(len(control['snapshot']['items']) == 1, 'Exactly one control row commits before the target add')
+        proof.check(normal['saveStatus'] == '待办已添加。' and normal['draftText'] == '',
+                    'Normal acknowledgement visibly confirms saving and clears only its submitted draft')
         control_row = control['snapshot']['items'][0]
         control_id = control_row['id']
         proof.report['todoIds'] = [control_id]
@@ -221,6 +224,8 @@ def run():
         pending = proof.ack_ui(actor, 'ack-state', 'pending', control['snapshot'], '', 'result-pending-verification')
         proof.check(pending['sentText'] == TARGET and pending['draftText'] == '' and pending['qtPid'] == original_qt_pid,
                     'Same Qt process displays 结果待确认 and separates sent text from its genuinely empty unsent draft')
+        proof.check(not pending['confirmedSuccess'] and pending['reviewStatus'] != [normal['saveStatus']],
+                    'Lost receipt shows an unconfirmed result, never the normal saved confirmation')
         proof.ack_ui(actor, 'ack-return', 'pending', control['snapshot'], '', 'blind-return-after-loss')
         no_replay = proof.quiet(lost, 'lost-target-blind-return-no-replay', seconds=2.2)
         proof.no_client_read(committed, no_replay, 'pending-before-deliberate-refresh')
@@ -228,11 +233,37 @@ def run():
         # The outstanding field is read-only until the loss is known. Only now type an unrelated draft.
         proof.ui(actor, 'draft-add', text=UNSENT, keyboard=True, artifact='unrelated-unsent-draft-after-loss')
         proof.ack_ui(actor, 'ack-return', 'pending', control['snapshot'], UNSENT, 'pending-return-preserves-new-draft')
-        before_refresh = proof.quiet(no_replay, 'pending-unrelated-draft-zero-post', seconds=.4)
-        proof.no_client_read(no_replay, before_refresh, 'unrelated-input-does-not-recover-authority')
+        before_disconnect = proof.quiet(no_replay, 'pending-unrelated-draft-zero-post', seconds=.4)
+        proof.no_client_read(no_replay, before_disconnect, 'unrelated-input-does-not-recover-authority')
 
-        reviewed = proof.ack_ui(actor, 'ack-refresh', 'reviewed', committed['snapshot'], UNSENT,
-                                'explicit-get-restores-original-id')
+        # This is a real logout/login through the product's settings, not a poll or a new Qt process.
+        unknown_snapshot = dict(owner=owner, items=[])
+        disconnected = proof.ack_ui(actor, 'ack-disconnect', 'disconnected', unknown_snapshot, UNSENT,
+                                    'same-qt-physically-disconnected')
+        offline = proof.quiet(before_disconnect, 'logout-with-pending-add-zero-post', seconds=.4)
+        proof.no_client_read(before_disconnect, offline, 'logout-does-not-recover-authority')
+        proof.check(disconnected['qtPid'] == original_qt_pid and disconnected['ownerId'] is None and
+                    disconnected['draftText'] == UNSENT and disconnected['sentText'] == TARGET and
+                    disconnected['connection']['status'] == '尚未连接 DSH',
+                    'Actual product logout keeps the original Qt and separate draft/review, without claiming a live owner')
+        reconnected = proof.ack_ui(actor, 'ack-relogin', 'reconnected', unknown_snapshot, UNSENT,
+                                   'same-qt-relogged-in-awaiting-explicit-read')
+        before_refresh = proof.quiet(offline, 'hot-relogin-zero-post-or-replay', seconds=2.2)
+        proof.no_client_read(offline, before_refresh, 'hot-relogin-does-not-silently-reconcile-the-add')
+        proof.check(reconnected['qtPid'] == original_qt_pid and before_refresh['pid'] == committed['pid'] and
+                    reconnected['connection']['status'] == '已登录 DSH' and reconnected['draftText'] == UNSENT and
+                    reconnected['sentText'] == TARGET and before_refresh['snapshot']['owner'] == owner and
+                    before_refresh['sessions'] == proof.report['nativeSessions'],
+                    'Physical relogin reaches the same live native authority and leaves its original chat identities/history unchanged')
+        proof.report['hotReconnect'] = dict(qtPid=original_qt_pid, hostPid=committed['pid'], origin=ready['origin'],
+            mechanism='Todo connection button → settings Disconnect → same launch capability via private stdin → Connect',
+            disconnected=disconnected['connection'], reconnected=reconnected['connection'],
+            draft=UNSENT, sentText=TARGET, additionalPosts=before_refresh['postCount'] - before_disconnect['postCount'],
+            nativeSessionsUnchanged=True, coldRestart=False)
+
+        # Sample the native GET before taking the accessibility snapshot and screenshot:
+        # normal polling resumes as soon as the explicit refresh succeeds.
+        proof.ui(actor, 'ack-refresh')
         refreshed = proof.observe('after-explicit-ui-refresh')
         proof.unchanged(before_refresh, refreshed, 'explicit-refresh-is-get-not-post')
         proof.check(refreshed['clientGetCount'] == before_refresh['clientGetCount'] + 1,
@@ -241,6 +272,8 @@ def run():
         refresh_reads = [row for row in refreshed['gets'] if row['source'] == 'client'][old_reads:]
         proof.check(len(refresh_reads) == 1 and refresh_reads[0]['http'] == 200 and not refresh_reads[0]['aborted'],
                     'Explicit recovery GET completes successfully on the real native route')
+        reviewed = proof.ack_ui(actor, 'ack-state', 'reviewed', committed['snapshot'], UNSENT,
+                                'explicit-get-restores-original-id')
         proof.check(reviewed['qtPid'] == original_qt_pid and refreshed['pid'] == committed['pid'] and
                     refreshed['snapshot']['owner'] == owner and reviewed['draftText'] == UNSENT,
                     'The same Qt and host recover one authority without losing unrelated unsent input')
@@ -263,21 +296,71 @@ def run():
                     'Only the normal control and original target were ever posted; no retry, duplicate, task mirror or replay')
         proof.report['reviewDecision'] = dict(control='结束核对', unrelatedDraft=UNSENT,
             reeditControl='重新编辑上次新增', reeditActivated=False,
-            reason='Separate unsent input is retained, so copying the previous add is disabled and unnecessary')
+            reason='The separate unsent quick draft stays untouched; two new explicit adds use the product new-entry dialog')
+
+        independent_ids = []
+        for ordinal in (1, 2):
+            explicit = proof.ui(actor, 'add-dialog', text=TARGET, preserveDraft=UNSENT, keyboard=True,
+                                artifact='independent-same-text-' + str(ordinal))
+            previous = settled
+            settled = proof.mutation(previous, request, 'independent-same-text-' + str(ordinal) + '-one-post')
+            added_ids = set(ids(settled['snapshot'])) - set(ids(previous['snapshot']))
+            proof.check(len(added_ids) == 1 and explicit['draftText'] == UNSENT and explicit['saveStatus'] == normal['saveStatus'],
+                        'Independent same-text add ' + str(ordinal) + ' saves once while retaining the unrelated quick draft')
+            ident = added_ids.pop()
+            proof.check(ident == explicit['addedRow']['id'] and ident != target_id and ident not in independent_ids and
+                        all(by_id(settled['snapshot'])[key] == row for key, row in by_id(previous['snapshot']).items()),
+                        'Independent add receives a distinct native ID without modifying any existing item')
+            independent_ids.append(ident)
+            proof.report['todoIds'].append(ident)
+            proof.ack_ui(actor, 'ack-state', 'finished', settled['snapshot'], UNSENT,
+                         'independent-same-text-' + str(ordinal) + '-draft-still-retained')
+            settled = proof.quiet(settled, 'independent-same-text-' + str(ordinal) + '-no-replay', seconds=.4)
+
+        proof.check(settled['postCount'] == 4 and
+                    sum(row['request'] == request for row in settled['writes']) == 3,
+                    'The uncertain original add plus two later explicit same-text confirmations are three distinct writes, not title deduplication')
+        proof.report['identities']['independentSameText'] = independent_ids
+        proof.report['draftLifetime'] = dict(text=UNSENT, retainedInSameQtThrough=[
+            'unconfirmed-result', 'disconnect', 'relogin', 'explicit-refresh', 'end-review', 'independent-add-1', 'independent-add-2'],
+            coldDraftPersistenceClaimed=False, closePolicy='Explicitly save the retained draft before cold shutdown')
+        saved_draft = proof.ui(actor, 'submit-draft', text=UNSENT, keyboard=True, artifact='unrelated-draft-explicitly-saved')
+        previous = settled
+        settled = proof.mutation(previous, dict(op='add', owner=owner, text=UNSENT), 'unrelated-draft-explicit-save-one-post')
+        draft_ids = set(ids(settled['snapshot'])) - set(ids(previous['snapshot']))
+        proof.check(len(draft_ids) == 1 and saved_draft['draftText'] == '' and saved_draft['saveStatus'] == normal['saveStatus'] and
+                    all(by_id(settled['snapshot'])[key] == row for key, row in by_id(previous['snapshot']).items()),
+                    'Only a final deliberate Return saves the preserved draft; nothing is silently discarded for the cold test')
+        draft_id = draft_ids.pop()
+        proof.check(draft_id == saved_draft['addedRow']['id'] and settled['postCount'] == 5,
+                    'The explicitly saved independent draft has its own fifth POST and durable ID')
+        proof.report['todoIds'].append(draft_id)
+        proof.report['identities']['explicitlySavedDraft'] = draft_id
+        proof.ack_ui(actor, 'ack-state', 'finished', settled['snapshot'], '', 'all-five-explicit-items-before-cold-close')
         proof.stop_client(actor)
         settled = proof.quiet(settled, 'normal-qt-close-without-post', seconds=.4)
         proof.stop_host(settled)
 
         ready, cold = start_host(2, settled)
         cold_actor, cold_opened = start_client(3, ready, cold)
-        proof.ack_ui(cold_actor, 'ack-state', 'finished', cold['snapshot'], '', 'cold-no-input-exact-native-rows')
+        cold_ui = proof.ack_ui(cold_actor, 'ack-state', 'finished', cold['snapshot'], '', 'cold-no-input-exact-native-rows')
         proof.check(cold_opened['snapshot'] == settled['snapshot'] and cold_opened['disk'] == settled['disk'] and
                     not cold_opened['writes'], 'Cold Qt and cold host expose identical durable state without an extra POST')
+        cold_rows = by_id(dict(items=cold_ui['rows']))
+        proof.check(set(cold_rows) == set(proof.report['todoIds']) and len(cold_rows) == 5 and
+                    all(all(cold_rows[ident][key] == row[key] for key in ('id', 'text', 'done', 'revision'))
+                        for ident, row in by_id(settled['snapshot']).items()),
+                    'Cold UI reads the original, both independent same-text IDs, control and explicitly saved draft without extra items')
+        proof.report['coldRead'] = dict(control=cold_rows[control_id], originalTarget=cold_rows[target_id],
+            independentSameText=[cold_rows[ident] for ident in independent_ids], explicitlySavedDraft=cold_rows[draft_id],
+            quickField=cold_ui['draftText'], draftPersistenceClaimed=False, additionalPosts=cold_opened['postCount'])
         cold_settled = proof.quiet(cold_opened, 'cold-first-read-no-input-no-duplicate', seconds=2.2)
         proof.stop_client(cold_actor)
         cold_settled = proof.quiet(cold_settled, 'cold-normal-close-no-post', seconds=.4)
         proof.stop_host(cold_settled)
-        proof.report['nativeWriteCounts'] = dict(normalControl=1, targetBeforeDrop=1, afterDrop=0, coldRelaunch=0)
+        proof.report['nativeWriteCounts'] = dict(normalControl=1, originalTargetBeforeDrop=1,
+            pendingThroughHotReconnectAndReview=0, independentSameText=[1, 1], explicitUnrelatedDraftSave=1,
+            generation1=settled['postCount'], coldRelaunch=cold_settled['postCount'])
         proof.report['clientGetCounts'] = dict(beforeExplicitRefresh=before_refresh['clientGetCount'],
             afterExplicitRefresh=refreshed['clientGetCount'], generation1=settled['clientGetCount'],
             coldRelaunch=cold_settled['clientGetCount'])
