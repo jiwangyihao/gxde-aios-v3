@@ -363,6 +363,16 @@
 
 这是失败版原图的 1260 × 120 局部，无缩放、重绘或拼接。研发机 Qt 6.10.2 的修正候选 `49afe8173bac` 已交 W9 独立排队；须在原 GXDE/KWin、Qt 6.10.1 及相同语言、DPI、客户区下看全标题并验证能切页，才可关单。整体风格仍按 W9-ORIGINAL-COMPARE-001 单独验收。
 
+**F136 · 2026-12-07，独立 Linux 窗口复验通过；GXDE 原机 005 仍开放。** [桌面 `297dea97`](https://github.com/jiwangyihao/gxde-aios-v3/commit/297dea975d65c2ae29f11ed5dd4b3c63ddbea083) 在 `fr_CA.UTF-8` 下回退到英文。新版把设置导航放在左侧，`Community extensions` 完整显示为两行。实际进入扩展页后，Tab 将焦点移到刷新按钮，未执行刷新；Shift+Tab 返回导航，Esc 回到桌面菜单。
+
+| 选中社区扩展，标题完整 | Tab 进入页面，刷新按钮获得焦点 |
+| --- | --- |
+| [![隔离 Linux 设置窗，左侧完整显示两行 Community extensions](images/server-f136-settings-fr-ca-selected.png)](images/server-f136-settings-fr-ca-selected.png) | [![同一设置窗，Refresh extensions 按钮带键盘焦点](images/server-f136-settings-fr-ca-focus.png)](images/server-f136-settings-fr-ca-focus.png) |
+
+两图均为原始应用窗，1645 × 1225。环境为 Xvfb/Openbox、Qt 6.8.2、缩放 1.75；虚拟显示报告 96 DPI。窗口驱动和桌面均退出 0。这不是旧缺陷所在的 GXDE/KWin 168 DPI 实机，也没有同状态的原版 f7 设置窗图。
+
+这次检查还发现引擎连接页有两句中文没有随界面回退到英文。[后继修复 `d7ea3cb8`](https://github.com/jiwangyihao/gxde-aios-v3/commit/d7ea3cb8974a649821f78202bf0b961ffa189d37) 在新的 `fr_CA.UTF-8` 隔离资料中验证：连接状态与后台审批通知说明在同一窗口完整显示英文。未触发通知或审批；这是独立的文案修复，不改变 005 原机状态。
+
 ## W9-LNX-006：传送门首图入栈后出屏
 
 **P1 / OPEN，尚无原机修复结论。** GXDE OS 25.5、KWin X11、Qt 6.10.1、中文、显式浅色、168 DPI，物理屏幕 2560 × 1600。换装候选 `f0a3e3392f03` 的正式 `--portal` 在自然空态打开，未手动移动或缩放。接收首张 PNG 后，客户区从 840 × 480 增至 840 × 728；窗口框底从 y=1524 变为 y=1773。内容工厂下部和底栏无法完整看见，框底超出物理屏幕 173 像素。
