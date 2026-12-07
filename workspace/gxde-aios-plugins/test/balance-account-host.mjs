@@ -133,9 +133,10 @@ function privateData(data) {
   need(data && typeof data === 'object' && !Array.isArray(data));
   for (const [source, value] of Object.entries(data)) {
     need(providers.includes(source) && value && typeof value === 'object' && !Array.isArray(value));
-    for (const [key, text] of Object.entries(value)) {
-      need(['value', 'caption'].includes(key) && typeof text === 'string'
-        && ![...denylist].some(secret => text.includes(secret)) && !/\bBearer\s+/i.test(text));
+    for (const [key, field] of Object.entries(value)) {
+      need(['value', 'caption', 'summary'].includes(key));
+      const text = key === 'summary' ? JSON.stringify(field) : field;
+      need(typeof text === 'string' && ![...denylist].some(secret => text.includes(secret)) && !/\bBearer\s+/i.test(text));
     }
   }
 }

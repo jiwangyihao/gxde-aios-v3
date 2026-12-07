@@ -7,7 +7,7 @@ import type {} from '@deepseek-ai/dsh-token-meter/client';
 import type {} from '@deepseek-ai/dsh-session-stats/types';
 import type { DshGoService, ViewMetricComponent } from '@dsh-go/plugin-kit';
 import z from '@deepseek-ai/schemastery';
-import { BillingError, checkSignal, fetchBalance, untilAbort, type SelectedBilling } from './reader.js';
+import { BillingError, checkSignal, fetchBalance, untilAbort, type SelectedBilling, type Money } from './reader.js';
 
 export const name = 'gxde-plugin-balance';
 export const inject = ['credentials', 'sessionController'];
@@ -43,15 +43,17 @@ function gatewaySource(cfg: Config['gateway']): Source {
 }
 const metric = (label: string, value: string, caption: string): ViewMetricComponent => ({ type: 'metric', label, value, caption });
 
-type BalanceValue = { value: string; caption: string };
+type BalanceValue = { value: string; caption: string; summary?: {
+  remaining?: Money[]; unlimited?: boolean; checkedAt: number;
+} };
 
 function balanceState(ctx: Context, source: Source, salt: Uint8Array, life: AbortSignal, changed: () => void) {
   let current: BalanceValue = { value: 'status' in source ? source.status : '未查询，请显式查询', caption: source.caption };
   let identity: string | undefined;
   let inspected = false, revision = 0;
-  const show = (value: string, caption = source.caption) => {
+  const show = (value: string, caption = source.caption, summary?: BalanceValue['summary']) => {
     if (life.aborted) return;
-    current = { value, caption };
+    current = { value, caption, ...(summary ? { summary } : {}) };
     changed();
   };
   const localSignal = () => AbortSignal.any([life, AbortSignal.timeout(2400)]);
@@ -104,7 +106,10 @@ function balanceState(ctx: Context, source: Source, salt: Uint8Array, life: Abor
       const { snapshot } = await fetchBalance(source.target, selected.value, fetch, signal);
       const value = snapshot.unlimited ? '不限额' : snapshot.remaining?.map(money =>
         String(money.amount) + ' ' + (money.currency ?? '币种未知')).join('；') || '未提供余额';
-      result = { value, caption: source.caption + ' · 查询时间 ' + new Date(snapshot.checkedAt).toISOString() };
+      result = { value, caption: source.caption + ' · 查询时间 ' + new Date(snapshot.checkedAt).toISOString(),
+        summary: { checkedAt: snapshot.checkedAt,
+          ...(snapshot.remaining ? { remaining: snapshot.remaining.map(({ amount, currency }) => ({ amount, currency })) } : {}),
+          ...(snapshot.unlimited !== undefined ? { unlimited: snapshot.unlimited } : {}) } };
     } catch (err) {
       // Do not forward exception text, credentials or upstream bodies, even on a failed query.
       const label = err instanceof BillingError && err.reason === 'unsupported-source' ? '不支持此余额接口' : '查询失败';
@@ -118,7 +123,7 @@ function balanceState(ctx: Context, source: Source, salt: Uint8Array, life: Abor
     await read();
     if (pending !== revision) return;
     if (signal.aborted) show('查询超时或已取消');
-    else show(result.value, result.caption);
+    else show(result.value, result.caption, result.summary);
   }
   return {
     get value() { return current; }, read, query,

@@ -146,6 +146,50 @@ QVariantMap ChatSession::model() const
     return (selection.value("next").isObject() ? selection.value("next") : selection.value("lastUsed")).toObject().toVariantMap();
 }
 QVariantList ChatSession::availableModels() const { return m_engine->m_models; }
+QVariantMap ChatSession::modelReasoning(const QVariantMap &selection) const
+{
+    const auto provider = selection.value(QStringLiteral("provider")).toString();
+    const auto modelId = selection.value(QStringLiteral("model")).toString();
+    if (provider.isEmpty() || modelId.isEmpty()) return {};
+    for (const auto &entry : m_engine->m_models) {
+        const auto candidate = entry.toMap();
+        if (candidate.value(QStringLiteral("provider")).toString() == provider
+            && candidate.value(QStringLiteral("id")).toString() == modelId)
+            return candidate.value(QStringLiteral("reasoning")).toMap();
+    }
+    return {};
+}
+QString ChatSession::reasoningEffort() const
+{
+    if (!m_ready || !m_engine->connected()) return {};
+    const auto selection = model();
+    const auto reasoning = modelReasoning(selection);
+    // Only a declared native default is knowable. Never substitute a UI default
+    // for a missing/unsupported effort, or for an unavailable model catalog.
+    const auto effort = selection.value(QStringLiteral("reasoningEffort"),
+                                       reasoning.value(QStringLiteral("defaultEffort"))).toString();
+    if (effort.isEmpty()) return {};
+    for (const auto &option : reasoning.value(QStringLiteral("efforts")).toList())
+        if (option.toMap().value(QStringLiteral("id")).toString() == effort) return effort;
+    return {};
+}
+QVariantList ChatSession::reasoningEffortOptions() const
+{
+    if (!m_ready || !m_engine->connected()) return {};
+    return modelReasoning(promptModel()).value(QStringLiteral("efforts")).toList();
+}
+QVariantMap ChatSession::reasoningEffortTarget() const
+{
+    if (!m_ready || !m_engine->connected() || m_engine->selectedSession() != this
+        || sending() || !m_modelChangeId.isEmpty()) return {};
+    const auto selection = promptModel();
+    if (modelReasoning(selection).value(QStringLiteral("efforts")).toList().isEmpty()) return {};
+    return {{QStringLiteral("sessionId"), m_id}, {QStringLiteral("connectionEpoch"), m_engine->m_epoch},
+            {QStringLiteral("selectionGeneration"), m_engine->m_selectionGeneration},
+            {QStringLiteral("followEpoch"), m_followEpoch},
+            {QStringLiteral("projectionSeq"), m_projectionSeq.value(QStringLiteral("modelSelection"), -1)},
+            {QStringLiteral("selection"), selection}};
+}
 QVariantMap ChatSession::promptModel() const
 {
     // lastUsed is display/history information, not a substitute for an absent next route.
@@ -1269,34 +1313,92 @@ void ChatSession::steerQueued(const QString &itemId) { queueAction(itemId, {{"ki
 
 void ChatSession::setModel(const QString &provider, const QString &modelId)
 {
-    if (!canAct()) return;
-    if (!m_modelChangeId.isEmpty()) { fail(tr("目标模型正在切换，请等待本次选择确认后再切换")); return; }
-    if (sending()) { fail(tr("请等待当前提交结束后再切换模型；草稿目标未改变")); return; }
+    changeModelSelection({{"provider", provider}, {"model", modelId}});
+}
+
+bool ChatSession::setReasoningEffort(const QString &effort, const QVariantMap &displayedTarget)
+{
+    if (displayedTarget.isEmpty() || displayedTarget != reasoningEffortTarget()) {
+        fail(tr("会话或目标模型已改变，请重新打开推理强度选项。"));
+        return false;
+    }
+    const auto options = reasoningEffortOptions();
+    const auto found = std::find_if(options.cbegin(), options.cend(), [&effort](const QVariant &value) {
+        return value.toMap().value(QStringLiteral("id")).toString() == effort;
+    });
+    if (effort.isEmpty() || found == options.cend()) {
+        fail(tr("当前模型未提供该推理强度。"));
+        return false;
+    }
+    const auto selection = promptModel();
+    return changeModelSelection({{"provider", selection.value(QStringLiteral("provider")).toString()},
+                                 {"model", selection.value(QStringLiteral("model")).toString()},
+                                 {"reasoningEffort", effort}});
+}
+
+bool ChatSession::changeModelSelection(const QJsonObject &selection)
+{
+    if (!canAct()) return false;
+    if (!m_modelChangeId.isEmpty()) { fail(tr("目标模型正在切换，请等待本次选择确认后再切换")); return false; }
+    if (sending()) { fail(tr("请等待当前提交结束后再切换模型；草稿目标未改变")); return false; }
     const QString operation = uuid();
+    const auto epoch = m_engine->m_epoch;
+    const auto generation = m_engine->m_selectionGeneration;
+    const auto previous = promptModel();
+    const int previousSeq = m_projectionSeq.value(QStringLiteral("modelSelection"), -1);
     m_modelChangeId = operation;
     m_error.clear();
     emit changed();
-    m_engine->call(QStringLiteral("session/selectModel"), request({{"sessionId", m_id}, {"provider", provider}, {"model", modelId}}), this,
-                   [this, operation, provider, modelId](QJsonValue value, const QString &error) {
+    if (m_modelChangeId != operation) return false;
+    if (epoch != m_engine->m_epoch || generation != m_engine->m_selectionGeneration
+        || !m_ready || !m_engine->connected() || promptModel() != previous) {
+        m_modelChangeId.clear();
+        fail(tr("会话或目标模型已改变，请重新选择。"));
+        return false;
+    }
+    auto target = selection;
+    target.insert("sessionId", m_id);
+    if (selection.contains("reasoningEffort")) {
+        // changed() can synchronously replace the catalog without changing the route.
+        const auto effort = selection.value("reasoningEffort").toString();
+        const auto options = reasoningEffortOptions();
+        if (effort.isEmpty() || std::none_of(options.cbegin(), options.cend(), [&effort](const QVariant &value) {
+                return value.toMap().value(QStringLiteral("id")).toString() == effort;
+            })) {
+            m_modelChangeId.clear();
+            fail(tr("当前模型未提供该推理强度。"));
+            return false;
+        }
+    }
+    m_engine->call(QStringLiteral("session/selectModel"), request(target), this,
+                   [this, operation, selection, previous, previousSeq](QJsonValue value, const QString &error) {
         if (m_modelChangeId != operation) return;
         const auto result = value.toObject();
         const auto selected = result.value("selected").toObject();
-        if (!error.isEmpty() || selected.value("provider").toString() != provider
-            || selected.value("model").toString() != modelId || provider.isEmpty() || modelId.isEmpty()) {
+        if (!error.isEmpty() || selected.value("provider") != selection.value("provider")
+            || selected.value("model") != selection.value("model")
+            || selected.value("reasoningEffort") != selection.value("reasoningEffort")
+            || selected.value("provider").toString().isEmpty() || selected.value("model").toString().isEmpty()) {
             m_modelChangeId.clear();
             resync(tr("模型切换结果尚未确认，正在重新同步会话。草稿已保留，请在同步后核对模型，再手动发送。%1")
                        .arg(error.isEmpty() ? error : u'\n' + error));
             return;
         }
+        const auto current = promptModel();
+        const auto confirmed = selected.toVariantMap();
+        if (current != confirmed && (current != previous
+            || m_projectionSeq.value(QStringLiteral("modelSelection"), -1) > previousSeq)) {
+            m_modelChangeId.clear();
+            resync(tr("目标模型在切换期间再次改变，正在重新同步；草稿已保留，请确认目标后明确重试"));
+            return;
+        }
         m_error.clear();
-        auto selection = m_projections.value("modelSelection").toObject();
-        selection.insert("next", selected);
-        applyProjection(QStringLiteral("modelSelection"), selection, m_cursor);
+        auto projection = m_projections.value("modelSelection").toObject();
+        projection.insert("next", selected);
+        applyProjection(QStringLiteral("modelSelection"), projection, m_cursor);
         if (m_modelChangeId != operation) return;
         m_modelChangeId.clear();
-        const auto current = promptModel();
-        if (current.value(QStringLiteral("provider")).toString() != provider
-            || current.value(QStringLiteral("model")).toString() != modelId) {
+        if (promptModel() != confirmed) {
             resync(tr("目标模型在切换期间再次改变，正在重新同步；草稿已保留，请确认目标后明确重试"));
             return;
         }
@@ -1304,6 +1406,7 @@ void ChatSession::setModel(const QString &provider, const QString &modelId)
         if (saved.value("kind") == QStringLiteral("failed")) fail(saved.value("message").toString(tr("Model selected, but the host could not save it as the next-session default.")));
         emit changed();
     });
+    return true;
 }
 
 void ChatSession::setPermissionPreset(const QString &preset)

@@ -37,6 +37,9 @@ class ChatSession final : public QObject
     Q_PROPERTY(QString agentPreset READ agentPreset NOTIFY changed)
     Q_PROPERTY(QVariantMap model READ model NOTIFY changed)
     Q_PROPERTY(QVariantList availableModels READ availableModels NOTIFY changed)
+    Q_PROPERTY(QString reasoningEffort READ reasoningEffort NOTIFY changed)
+    Q_PROPERTY(QVariantList reasoningEffortOptions READ reasoningEffortOptions NOTIFY changed)
+    Q_PROPERTY(QVariantMap reasoningEffortTarget READ reasoningEffortTarget NOTIFY changed)
     Q_PROPERTY(QString imageInputCapability READ imageInputCapability NOTIFY changed)
     Q_PROPERTY(QString fileGrantScope READ fileGrantScope NOTIFY changed)
     Q_PROPERTY(QVariantMap context READ context NOTIFY changed)
@@ -67,6 +70,9 @@ public:
     QString agentPreset() const;
     QVariantMap model() const;
     QVariantList availableModels() const;
+    QString reasoningEffort() const;
+    QVariantList reasoningEffortOptions() const;
+    QVariantMap reasoningEffortTarget() const;
     QString imageInputCapability() const;
     QString fileGrantScope() const;
     QVariantMap context() const;
@@ -85,6 +91,8 @@ public:
     Q_INVOKABLE void removeQueued(const QString &itemId);
     Q_INVOKABLE void steerQueued(const QString &itemId);
     Q_INVOKABLE void setModel(const QString &provider, const QString &modelId);
+    // Capture reasoningEffortTarget when opening the picker, not when accepting it.
+    Q_INVOKABLE bool setReasoningEffort(const QString &effort, const QVariantMap &displayedTarget);
     Q_INVOKABLE void setPermissionPreset(const QString &preset);
     Q_INVOKABLE bool hasPendingApproval(const QString &eventId, quint64 epoch) const;
     Q_INVOKABLE bool respondApproval(const QString &eventId, const QString &decision,
@@ -139,6 +147,8 @@ private:
     void settleImageTurn(int turn, const QJsonObject &reason);
     void recoverImagePrompts(const QString &reason);
     QVariantMap promptModel() const;
+    QVariantMap modelReasoning(const QVariantMap &selection) const;
+    bool changeModelSelection(const QJsonObject &selection);
     void queueAction(const QString &itemId, const QJsonObject &action);
     bool canAct();
     bool addRequest(const QJsonObject &event, quint64 epoch);

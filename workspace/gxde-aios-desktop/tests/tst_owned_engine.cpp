@@ -20,6 +20,7 @@
 #include <QtTest>
 #include <csignal>
 #include <cstdio>
+#include <memory>
 #include <unistd.h>
 
 namespace {
@@ -296,6 +297,88 @@ private slots:
         owned.stop();
         owned.restart();
         QVERIFY(transport.authenticated() && chat.connected() && owned.canStart());
+    }
+
+    void explicitConnectionChoiceRevokesOwnedRestart_data()
+    {
+        QTest::addColumn<QString>("choice");
+        QTest::newRow("same-address-login") << QStringLiteral("login");
+        QTest::newRow("invalid-login-keeps-current-connection") << QStringLiteral("invalid");
+        QTest::newRow("explicit-logout") << QStringLiteral("logout");
+    }
+    void explicitConnectionChoiceRevokesOwnedRestart()
+    {
+        QFETCH(QString, choice);
+        LifecyclePeer peer;
+        QVERIFY(peer.start());
+        selectPeer(peer, false);
+        DshTransport transport;
+        ChatEngine chat(&transport);
+        OwnedEngine owned(&transport, &chat);
+        owned.start();
+        QTRY_VERIFY_WITH_TIMEOUT(owned.canRestart(), 3000);
+        auto *process = owned.findChild<QProcess *>();
+        QSignalSpy exited(process, &QProcess::finished);
+        if (choice == QStringLiteral("login")) transport.login(peer.launchUrl());
+        else if (choice == QStringLiteral("invalid")) transport.login(QUrl(QStringLiteral("not-a-launch-link")));
+        else transport.logout();
+        QVERIFY(owned.hasProcess() && owned.canStop() && !owned.canRestart());
+        if (choice != QStringLiteral("logout"))
+            QTRY_VERIFY_WITH_TIMEOUT(transport.authenticated() && chat.connected(), 3000);
+        QSignalSpy requests(&transport, &DshTransport::connectionRequested);
+        owned.restart();
+        QCOMPARE(owned.findChild<QProcess *>(), process);
+        QCOMPARE(process->state(), QProcess::Running);
+        QVERIFY(exited.isEmpty() && requests.isEmpty());
+        owned.stop();
+        QTRY_VERIFY_WITH_TIMEOUT(!owned.hasProcess(), 3000);
+        QCOMPARE(exited.size(), 1);
+        QVERIFY(requests.isEmpty()); // Stopping the detached child must not log out the chosen connection.
+        QCOMPARE(transport.authenticated(), choice != QStringLiteral("logout"));
+    }
+
+    void externalConnectionDuringRestartCancelsReplacement()
+    {
+        LifecyclePeer managed, external;
+        QVERIFY(managed.start() && external.start());
+        selectPeer(managed, false);
+        DshTransport transport;
+        ChatEngine chat(&transport);
+        OwnedEngine owned(&transport, &chat);
+        owned.start();
+        QTRY_VERIFY_WITH_TIMEOUT(owned.canRestart(), 3000);
+        QSignalSpy exited(owned.findChild<QProcess *>(), &QProcess::finished);
+        owned.restart();
+        QVERIFY(!owned.canStart() && !owned.canRestart() && !owned.canStop());
+        // The explicit choice arrives while the original QProcess is stopping.
+        transport.login(external.launchUrl());
+        QTRY_VERIFY_WITH_TIMEOUT(!owned.hasProcess() && transport.authenticated() && chat.connected(), 3000);
+        QCOMPARE(exited.size(), 1);
+        QCOMPARE(exited.front().front().toInt(), 0);
+        QCOMPARE(transport.origin().port(), external.listener.serverPort());
+        QVERIFY(owned.canStart() && !owned.canRestart() && !owned.canStop());
+    }
+
+    void parentShutdownStopsOnlyDetachedOwnedChild()
+    {
+        LifecyclePeer managed, external;
+        QVERIFY(managed.start() && external.start());
+        selectPeer(managed, false);
+        DshTransport transport;
+        ChatEngine chat(&transport);
+        auto owned = std::make_unique<OwnedEngine>(&transport, &chat);
+        owned->start();
+        QTRY_VERIFY_WITH_TIMEOUT(owned->canRestart(), 3000);
+        QSignalSpy exited(owned->findChild<QProcess *>(), &QProcess::finished);
+        transport.login(external.launchUrl());
+        QTRY_VERIFY_WITH_TIMEOUT(transport.authenticated() && chat.connected(), 3000);
+        QVERIFY(owned->canStop() && !owned->canRestart());
+        QSignalSpy requests(&transport, &DshTransport::connectionRequested);
+        owned.reset();
+        QCOMPARE(exited.size(), 1);
+        QCOMPARE(exited.front().front().toInt(), 0);
+        QVERIFY(transport.authenticated() && chat.connected() && requests.isEmpty());
+        QCOMPARE(transport.origin().port(), external.listener.serverPort());
     }
 
 #if GXDE_DSH_MANAGED_RUNTIME
