@@ -169,6 +169,45 @@ TestCase {
         keyClick(Qt.Key_Space)
         compare(invoked.count, 2)
     }
+    function test_readOnlyRowsAndCurrentAction_data() {
+        return [{tag: "list", kind: "list"}, {tag: "steps", kind: "steps"}]
+    }
+    function test_readOnlyRowsAndCurrentAction(data) {
+        const title = "Read only: " + "long label with spaces ".repeat(4)
+        const detail = "Keep <literal> & %1"
+        const status = "Waiting for another item to finish before proceeding"
+        const active = "Continue this item"
+        const view = createTemporaryObject(viewComponent, testCase, {width: 174, document: {
+            type: data.kind, items: [
+                {title: "Previous", action: {id: "previous"}},
+                {title, subtitle: detail, status},
+                {title: active, subtitle: "Only this item", status: "Ready", action: {id: "next", args: {item: "second"}}}
+            ]}})
+        verify(view)
+        tryVerify(() => findText(view, active) !== null)
+        const previous = findText(view, "Previous"), next = findText(view, active)
+        const text = findText(view, title), caption = findText(view, detail), state = findText(view, status)
+        verify(text && caption && state)
+        tryVerify(() => text.lineCount > 1 && state.lineCount > 1)
+        compare(caption.textFormat, Text.PlainText)
+        for (let parent = text; parent && parent !== view; parent = parent.parent)
+            verify(!(parent instanceof AbstractButton), "A read-only item is text, not a disabled or empty button")
+        compare(next.Accessible.name, active)
+        compare(next.Accessible.description, "Only this item\nReady")
+        previous.forceActiveFocus(Qt.TabFocusReason)
+        keyClick(Qt.Key_Tab)
+        tryVerify(() => next.activeFocus)
+        compare(invoked.count, 0)
+        keyClick(Qt.Key_Space)
+        compare(invoked.count, 1)
+        compare(Array.from(invoked.signalArguments[0]), ["next", {item: "second"}])
+        host.working = true
+        ++host.revision
+        tryVerify(() => !next.enabled)
+        keyClick(Qt.Key_Return)
+        compare(invoked.count, 1)
+    }
+
     function test_nestedPanelLoadsControlsAndComparisonRows() {
         const view = createTemporaryObject(viewComponent, testCase, {
             document: {type: "stack", children: [{type: "row", children: [
@@ -289,9 +328,12 @@ TestCase {
         // a key release from the old control borrow the replacement's token.
         panelHost.panel = Object.assign({}, panelHost.panel, {viewToken: "document-b", sessionId: "session-b"})
         ++panelHost.revision
+        tryCompare(dialog, "activeFocusItem", dialog.standardButton(DialogButtonBox.Close))
         keyRelease(Qt.Key_Space)
         tryVerify(function() { return findChild(dialog.contentItem, "kit-action-pick") !== null })
         compare(panelInvoked.count, 1)
+        compare(dialog.activeFocusItem, dialog.standardButton(DialogButtonBox.Close))
+        compare(panelHost.closeRequests, 0)
         for (let i = attemptsBeforeReplacement; i < panelAttempts.count; ++i)
             compare(panelAttempts.signalArguments[i][0], "document-a")
         const currentButton = findChild(dialog.contentItem, "kit-action-pick")
