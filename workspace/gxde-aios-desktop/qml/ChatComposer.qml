@@ -16,7 +16,6 @@ SurfaceCard {
     signal createRequested()
     objectName: "chatComposerCard"
     padding: Metrics.spaceXL
-    cornerRadius: 20
     implicitHeight: composerContent.implicitHeight + topPadding + bottomPadding
     property alias editor: input
 
@@ -45,11 +44,11 @@ SurfaceCard {
         draft.appendAttachments(files)
     }
 
-    background: Rectangle {
-        color: GX.GxdePalette.window
-        border.color: input.activeFocus ? GX.GxdePalette.highlight : GX.GxdePalette.frameBorder
-        border.width: input.activeFocus ? Metrics.focusWidth : 1
-        radius: root.cornerRadius
+    component Guidance: GX.Label {
+        Layout.fillWidth: true
+        color: GX.GxdePalette.dialogMessage
+        textFormat: Text.PlainText
+        wrapMode: Text.Wrap
     }
     ColumnLayout {
         id: composerContent
@@ -97,11 +96,7 @@ SurfaceCard {
                 selectByMouse: true
                 selectByKeyboard: true
                 persistentSelection: true
-                background: null
-                padding: Metrics.spaceXS
-                color: GX.GxdePalette.text
-                placeholderTextColor: GX.GxdePalette.textDisabled
-                font.pixelSize: Metrics.bodySize
+                placeholderTextColor: GX.GxdePalette.dialogMessage
                 Accessible.name: qsTr("消息草稿")
                 onTextChanged: {
                     if (root.draft.text !== text)
@@ -200,32 +195,22 @@ SurfaceCard {
                 }
             }
         }
-        GX.Label {
-            Layout.fillWidth: true
+        Guidance {
             text: qsTr("Ctrl+Enter 发送 · Enter 换行")
-            color: GX.GxdePalette.textDisabled
-            font.pixelSize: Metrics.captionSize
-            wrapMode: Text.Wrap
         }
-        GX.Label {
-            Layout.fillWidth: true; visible: root.draft.attachments.length > 0
+        Guidance {
+            visible: root.draft.attachments.length > 0
             text: root.draft.attachments.every(item => item.deliveryMode === "image")
                   ? qsTr("图文暂留本机。发送时，文字和原图会提交到当前会话供模型使用。原图可能含元数据。")
                   : qsTr("附件暂留本机。发送时使用原图（可能含元数据）；其他文件按各项说明发送正文或摘要。要上传其他文件的原件，请逐项勾选。")
-            textFormat: Text.PlainText; wrapMode: Text.Wrap; font.pixelSize: Metrics.smallSize
-            color: GX.GxdePalette.textDisabled
         }
-        GX.Label {
-            Layout.fillWidth: true
+        Guidance {
             visible: root.draft.submitting || !root.connected
                      || (root.session && (!root.session.ready || root.session.cancellationPending))
             text: root.draft.submitting ? qsTr("正在提交。主机确认入队前保留草稿。")
                   : !root.connected ? qsTr("尚未连接。你可以继续编辑草稿，连接后再发送。")
                   : root.session && root.session.cancellationPending ? qsTr("正在等待主机确认停止。草稿已保留，停止后可发送下一条消息。")
                   : qsTr("正在同步会话，请稍候再发送。")
-            wrapMode: Text.Wrap
-            color: GX.GxdePalette.textDisabled
-            font.pixelSize: Metrics.smallSize
         }
         GX.Label {
             Layout.fillWidth: true
