@@ -336,7 +336,7 @@ class _Desktop:
             _run("xdotool", "mouseup", 1)
 
     def add_file(self, path):
-        self.click("添加文件")
+        self.open_desktop_route("添加", "添加文件")
         self.find("添加文件（保留原始内容）")
 
         # The dialog starts in the current workspace (or HOME), not the harness CWD.
@@ -696,7 +696,7 @@ def exercise(app, source, work, fixture, host, checkpoint, artifacts):
         desktop.draft(fixture["text"], image["name"])
         desktop.empty_transcript()
         checked("draft")
-        desktop.click("添加文件")
+        desktop.open_desktop_route("添加", "添加文件")
         desktop.find("添加文件（保留原始内容）")
         desktop.key("Escape")
         desktop.absent("添加文件（保留原始内容）")
