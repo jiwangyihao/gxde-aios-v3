@@ -148,6 +148,10 @@ TestCase {
                 deleteBatches = deleteBatches.concat([{ids: Array.from(ids), epoch: epoch}])
                 return true
             }
+            property var renames: []
+            function renameSession(id, title) {
+                renames = renames.concat([{id: id, title: title}])
+            }
             property int connectionEpoch: 1
             property string draftScope: "https://host-a.invalid:443"
             property bool inventoryReady: true
@@ -1260,7 +1264,7 @@ TestCase {
     }
 
     function test_renameReturnsToCurrentSessionControl_data() {
-        return [{tag: "reordered"}, {tag: "removed"}, {tag: "collapsed"}]
+        return [{tag: "reordered"}, {tag: "reordered-confirm"}, {tag: "removed"}, {tag: "collapsed"}]
     }
 
     function test_renameReturnsToCurrentSessionControl(data) {
@@ -1292,11 +1296,25 @@ TestCase {
             tryVerify(() => nav.visibleIndex("B") === 0)
         }
         compare(field.text, "只属于 B 的草稿")
-        keyClick(Qt.Key_Escape)
+        const confirm = data.tag === "reordered-confirm"
+        if (confirm) mouseClick(findChild(dialog, "confirmChatAction"))
+        else keyClick(Qt.Key_Escape)
         tryCompare(dialog, "visible", false)
         const destination = data.tag === "removed" ? "sessionSearch"
                             : data.tag === "collapsed" ? "toggleChatNavigation" : "sessionActions_B"
         tryVerify(() => findChild(view, destination).activeFocus)
+        compare(engine.renames, confirm ? [{id: "B", title: "只属于 B 的草稿"}] : [])
+        if (data.tag.startsWith("reordered")) {
+            verify(findChild(view, destination).visible)
+            keyClick(Qt.Key_Space)
+            keyClick(Qt.Key_Down)
+            keyClick(Qt.Key_Return)
+            tryVerify(() => dialog.visible && field.activeFocus)
+            compare(dialog.values.sessionId, "B")
+            keyClick(Qt.Key_Escape)
+            tryCompare(dialog, "visible", false)
+            compare(engine.renames.length, confirm ? 1 : 0)
+        }
     }
 
     function test_nativeActionEscapeReturnsFocusAndPreservesOriginalDraft() {
