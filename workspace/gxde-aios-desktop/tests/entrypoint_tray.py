@@ -18,7 +18,7 @@ import time
 from attachments.desktop import _Accessibility, _CHECKED, _private_environment, _require, _run
 
 
-_TITLES = {"chat": "GXDE AIOS · 桌面工作台", "portal": "传送门 · GXDE AIOS",
+_TITLES = {"chat": "小埃同学", "portal": "传送门 · GXDE AIOS",
            "todo": "待办 · GXDE AIOS"}
 _MENUS = {"global": ("打开工作区", "传送门", "待办", "退出 GXDE AIOS"),
           "todo": ("显示待办", "新建待办…", "隐藏待办", "退出待办")}

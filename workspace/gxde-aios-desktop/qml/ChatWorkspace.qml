@@ -9,9 +9,11 @@ GX.Page {
     id: root
     required property var engine
     required property var extensions
+    property var managementController: null
+    property string managementPage: ""
+    property Item managementOpener: null
     signal settingsRequested(Item opener)
     signal externalLinkRequested(string address)
-    signal desktopMenuRequested(var anchor)
     signal portalRequested()
     signal todoRequested()
     readonly property var session: engine.selectedSession
@@ -22,9 +24,19 @@ GX.Page {
     property bool initialized: false
     property bool navigationVisible: width >= 820
     property bool materialActive: false
+    property bool pictureActive: false
     property string dismissedConnectionError: ""
     readonly property string connectionError: engine.error !== dismissedConnectionError ? engine.error : ""
     property alias composer: composer
+    readonly property bool balancePanelAvailable: (extensions.plugins || []).some(plugin =>
+        plugin.pkg === "gxde-plugin-balance" && plugin.enabled && plugin.native && plugin.state === "ok" &&
+        (plugin.contributes?.panels || []).some(panel => panel.id === "balance" && panel.ready && !(panel.requires || []).length))
+    ChatHeaderData {
+        id: headerData
+        engine: root.enabled ? root.engine : null
+        session: root.session
+        extensions: root.extensions
+    }
     readonly property string pickerWorkspacePath: {
         const id = session && session.workspaceId ? session.workspaceId : engine.selectedWorkspaceId
         if (id) {
@@ -49,6 +61,8 @@ GX.Page {
         if (initialized && reduceMotion) { pageEnter.stop(); pageProgress = 1 }
     }
     property bool preserveScratch: false
+    property var homeSend: null
+    property bool reserveHomeDraft: false
     property int selectionRevision: 0
     property var pendingDrops: []
     property string dropMessage: ""
@@ -59,7 +73,7 @@ GX.Page {
     function expireNotifiedApproval(focusNotice) {
         if (transcriptLoader.item)
             transcriptLoader.item.clearNotifiedApproval()
-        notificationMessage = qsTr("这条通知已过期。审批可能已处理，或连接已更新；请在会话中查看当前待确认事项。")
+        notificationMessage = qsTr("这条通知已过期。请在会话中查看待审批的请求。")
         if (focusNotice)
             notificationNotice.forceActiveFocus(Qt.OtherFocusReason)
         return false
@@ -142,7 +156,7 @@ GX.Page {
             return
         }
         const draft = draftFor(session)
-        if (draft.session === session && !preserveScratch
+        if (draft.session === session && !preserveScratch && !reserveHomeDraft
             && (scratchDraft.text.length > 0 || scratchDraft.attachments.length > 0)) {
             draft.append(scratchDraft.text, scratchDraft.attachments)
             scratchDraft.text = ""
@@ -150,6 +164,48 @@ GX.Page {
         }
         currentDraft = draft
     }
+    function requestHomeSend() {
+        if (homeSend || session || !enabled || !connected || !draftScope || !scratchDraft.hasContent) return
+        const workspace = engine.selectedWorkspaceId
+        const id = engine.createSession(workspace, "", false)
+        if (!id) return
+        // Until this exact creation succeeds, an unrelated selection must not inherit the draft.
+        reserveHomeDraft = true
+        homeSend = {id: id, scope: draftScope, epoch: engine.connectionEpoch, workspace: workspace,
+                    selection: selectionRevision, revision: scratchDraft.revision, target: null}
+    }
+    function acceptHomeSession(id, target) {
+        const job = homeSend
+        if (!job || job.id !== id || job.target) return
+        if (!target || session || !enabled || !connected || job.scope !== draftScope
+            || job.epoch !== engine.connectionEpoch || job.workspace !== engine.selectedWorkspaceId
+            || job.selection !== selectionRevision || job.revision !== scratchDraft.revision
+            || engine.sessionForId(target.sessionId) !== target) { homeSend = null; return }
+        const dest = draftFor(target)
+        if (dest.session !== target || dest.hasContent || dest.submitting) { homeSend = null; return }
+        // Install the destination guard before selecting: selectSession emits synchronously.
+        homeSend = Object.assign({}, job, {target: target})
+        engine.selectSession(target.sessionId)
+        if (!homeSend || session !== target || currentDraft !== dest) { homeSend = null; return }
+        dest.append(scratchDraft.text, scratchDraft.attachments)
+        scratchDraft.text = ""
+        scratchDraft.attachments = []
+        reserveHomeDraft = false
+        homeSend = Object.assign({}, job, {target: target, dest: dest, revision: dest.revision})
+        finishHomeSend()
+    }
+    function finishHomeSend() {
+        const job = homeSend
+        if (!job || !job.dest || !job.target.ready) return
+        homeSend = null
+        if (enabled && connected && job.epoch === engine.connectionEpoch && job.scope === draftScope
+            && session === job.target && engine.sessionForId(session.sessionId) === session
+            && currentDraft === job.dest && job.dest.session === session && job.revision === job.dest.revision
+            && !session.sending && !session.running) job.dest.submit()
+    }
+    onEnabledChanged: if (!enabled) { homeSend = null; managementPage = ""; managementOpener = null }
+    readonly property bool homeTargetReady: !!(homeSend && homeSend.target && homeSend.target.ready)
+    onHomeTargetReadyChanged: if (homeTargetReady) Qt.callLater(finishHomeSend)
     function compose(text, attachments) {
         composer.insert(text || "", attachments || [])
     }
@@ -181,6 +237,7 @@ GX.Page {
             else
                 attachments.push(item)
         }
+        if (!text.length && !attachments.length) return false
         if (target) {
             const accepted = composeFor(target, text, attachments)
             if (accepted) dropMessage = ""
@@ -205,23 +262,23 @@ GX.Page {
         if (!entry || entry.error) return
         if (!engine.connected || entry.epoch !== engine.connectionEpoch || !target
             || engine.sessionForId(target.sessionId) !== target) {
-            failDrop(requestId, qsTr("连接或目标会话已变化，图文已保留。请选择会话后恢复草稿。"))
+            failDrop(requestId, qsTr("连接或目标会话已变化。"))
             return
         }
         const selectTarget = entry.selectionRevision === selectionRevision && navigation.blankDropAllowed
         if (selectTarget) {
             if (!composeFor(target, entry.text, entry.attachments)) {
-                failDrop(requestId, qsTr("新会话已不可用，图文已保留。请选择其他会话后恢复草稿。"))
+                failDrop(requestId, qsTr("新会话已不可用。"))
                 return
             }
         } else {
             const draft = draftFor(target)
             if (draft.session !== target) {
-                failDrop(requestId, qsTr("新会话已不可用，图文已保留。请选择其他会话后恢复草稿。"))
+                failDrop(requestId, qsTr("新会话已不可用。"))
                 return
             }
             draft.append(entry.text, entry.attachments)
-            dropMessage = qsTr("图文已存入“%1”的草稿。当前会话未改变，请打开新会话检查后发送。").arg(target.title || target.sessionId)
+            dropMessage = qsTr("草稿已存入“%1”。").arg(target.title || target.sessionId)
         }
         pendingDrops = pendingDrops.filter(value => value.requestId !== requestId)
     }
@@ -235,7 +292,7 @@ GX.Page {
         return true
     }
     function focusConnectionButton() { connectionButton.forceActiveFocus(Qt.BacktabFocusReason) }
-    function focusDesktopMenu() { desktopMenuButton.forceActiveFocus(Qt.BacktabFocusReason) }
+    function focusDesktopMenu() { navigationToggle.forceActiveFocus(Qt.BacktabFocusReason) }
     function restoreActionFocus(opener) {
         const owner = root.Window.window
         if (!owner || !owner.visible) return
@@ -277,14 +334,17 @@ GX.Page {
     }
 
     onConnectedChanged: {
+        if (!connected) homeSend = null
         if (initialized && !connected) detachDrafts()
     }
     onDraftScopeChanged: {
+        homeSend = null
         if (initialized && draftScope && !session)
             currentDraft = scratchDraft
     }
     onSessionChanged: {
         ++selectionRevision
+        if (homeSend && homeSend.target !== session) homeSend = null
         activateSession()
         if (!initialized) return
         if (session && visible && !reduceMotion) pageEnter.restart()
@@ -301,9 +361,21 @@ GX.Page {
         function onOperationFailed(sessionId, message) {
             if (!sessionId) root.dismissedConnectionError = ""
         }
-        function onSessionCreated(requestId, session) { root.completeDrop(requestId, session) }
-        function onSessionCreateFailed(requestId, message) { root.failDrop(requestId, message) }
-        function onModelAboutToBeReset() { root.detachDrafts() }
+        function onSessionCreated(requestId, session) {
+            root.acceptHomeSession(requestId, session)
+            root.completeDrop(requestId, session)
+        }
+        function onSessionCreateFailed(requestId, message) {
+            if (root.homeSend && root.homeSend.id === requestId) {
+                root.homeSend = null
+                scratchDraft.error = message
+            }
+            root.failDrop(requestId, message)
+        }
+        function onSelectedWorkspaceIdChanged() {
+            if (root.homeSend && root.homeSend.workspace !== root.engine.selectedWorkspaceId) root.homeSend = null
+        }
+        function onModelAboutToBeReset() { root.homeSend = null; root.detachDrafts() }
         function onSessionInventoryReady(epoch) { root.reconcileDrafts(epoch) }
         function onSessionRemoved(sessionId) {
             if (actionDialog.visible && actionDialog.action === "deleteSessions" && actionDialog.values.sessionIds.includes(sessionId))
@@ -312,23 +384,36 @@ GX.Page {
         }
     }
 
-    Rectangle { anchors.fill: parent; color: GX.GxdePalette.settingsNav }
+    background: null
     RowLayout {
         anchors.fill: parent
         spacing: 0
         ChatNavigation {
             id: navigation
             objectName: "chatNavigation"
-            Layout.preferredWidth: Math.min(280, root.width * 0.4)
-            Layout.minimumWidth: 230
+            background: Rectangle {
+                color: root.pictureActive ? (GX.GxdeTheme.isDark ? "#59202022" : "#61f7f7f8")
+                       : root.materialActive ? Qt.alpha(GX.GxdePalette.settingsNav, 0.84)
+                       : GX.GxdeTheme.isDark ? "#171717" : "#f7f7f8"
+            }
+            Layout.preferredWidth: Math.min(280, Math.max(200, root.width * 0.267))
+            Layout.minimumWidth: 180
             Layout.fillHeight: true
             visible: root.navigationVisible
             engine: root.engine
             extensions: root.extensions
+            managementPage: root.managementPage
+            onSettingsRequested: opener => root.settingsRequested(opener)
+            onManagementRequested: (page, opener) => {
+                root.homeSend = null
+                root.managementOpener = opener
+                root.managementPage = page
+            }
+            onConversationRequested: root.managementPage = ""
             materialActive: root.materialActive
             dropReceiver: (target, items) => root.receiveDrop(target, items)
             onDropRejected: reason => root.dropMessage = reason
-            onNewSessionRequested: root.openAction("newSession", {workspaceId: root.engine.selectedWorkspaceId}, navigation.actionOpener)
+            onNewSessionRequested: workspaceId => root.openAction("newSession", {workspaceId: workspaceId}, navigation.actionOpener)
             onRenameRequested: (sessionId, title) => root.openAction("renameSession", {sessionId: sessionId, title: title}, navigation.actionOpener)
             onDeleteRequested: sessionIds => {
                 if (root.engine.deletionSupported && !root.engine.deletionPending && sessionIds.length)
@@ -341,21 +426,37 @@ GX.Page {
             onPortalRequested: root.portalRequested()
             onTodoRequested: root.todoRequested()
         }
+        Loader {
+            active: root.enabled && root.managementPage !== ""
+            visible: active
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            sourceComponent: ChatManagementView {
+                controller: root.managementController
+                page: root.managementPage
+                onCloseRequested: {
+                    root.managementPage = ""
+                    root.restoreActionFocus(root.managementOpener)
+                    root.managementOpener = null
+                }
+            }
+        }
         GX.Pane {
             id: pageArea
+            visible: root.managementPage === ""
             objectName: "chatWorkSurface"
             background: Rectangle {
-                radius: 28
-                color: GX.GxdePalette.window
-                border.color: GX.GxdePalette.frameBorder
+                topLeftRadius: 12
+                color: root.pictureActive ? (GX.GxdeTheme.isDark ? "#c71c1c1e" : "#d1ffffff")
+                       : root.materialActive ? Qt.alpha(GX.GxdePalette.window, 0.91)
+                       : GX.GxdeTheme.isDark ? "#151515" : "#ffffff"
             }
             padding: root.width < 600 ? Metrics.spaceXL : 24
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.margins: root.width < 600 ? Metrics.spaceM : Metrics.spaceXL
             ColumnLayout {
                 id: workspaceHeader
-                parent: bodyViewport.conversation ? bodyViewport.contentItem : pageArea.contentItem
+                parent: pageArea.contentItem
                 anchors { left: parent.left; right: parent.right; top: parent.top }
                 spacing: Metrics.spaceL
                 RowLayout {
@@ -365,73 +466,63 @@ GX.Page {
                         objectName: "toggleChatNavigation"
                         glyph: "sidebar"
                         text: root.navigationVisible ? qsTr("收起会话") : qsTr("会话列表")
-                        Accessible.description: qsTr("展开或收起会话侧栏；传送门和待办也可从桌面菜单打开。")
+                        Accessible.description: qsTr("展开或收起会话侧栏。")
                         onClicked: root.navigationVisible = !root.navigationVisible
                     }
-                    ColumnLayout {
+                    GX.Label {
                         Layout.fillWidth: true
-                        spacing: 2
-                        opacity: root.pageProgress
-                        transform: Translate { y: 8 * (1 - root.pageProgress) }
-                        GX.Label {
-                            Layout.fillWidth: true
-                            text: root.session ? root.session.title || qsTr("未命名会话") : root.welcomeDirectory ? qsTr("代码工作区") : qsTr("聊天")
-                            Accessible.name: root.session ? qsTr("当前会话：%1").arg(root.session.title || root.session.sessionId) : text
-                            textFormat: Text.PlainText
-                            elide: Text.ElideRight
-                            font.pixelSize: Metrics.titleSize
-                            font.bold: true
-                        }
-                        GX.Label {
-                            Layout.fillWidth: true
-                            visible: !!root.session && root.session.cwd.length > 0
-                            text: root.session ? root.session.cwd : ""
-                            textFormat: Text.PlainText
-                            elide: Text.ElideMiddle
-                            color: GX.GxdePalette.textDisabled
-                            Accessible.name: qsTr("主机工作目录")
-                        }
-                    }
-                    GX.Button {
-                        id: connectionButton
-                        objectName: "connectionButton"
-                        text: root.engine.connected ? qsTranslate("Main", "DSH 已连接") : qsTranslate("Main", "连接 DSH")
-                        Accessible.name: text
-                        Accessible.description: qsTr("打开引擎连接设置；可连接启动链接或管理桌面启动的本机引擎。")
-                        highlighted: !root.engine.connected
-                        onClicked: root.settingsRequested(connectionButton)
-                    }
-                    GX.Button {
-                        objectName: "newSessionWorkspaceButton"
-                        visible: !root.navigationVisible
-                        text: qsTr("新建会话")
-                        enabled: root.engine.connected
-                        onClicked: root.openAction("newSession", {workspaceId: root.engine.selectedWorkspaceId})
+                        Layout.minimumWidth: 0
+                        text: root.session ? root.session.title || qsTr("未命名会话") : qsTr("新会话")
+                        Accessible.name: root.session ? qsTr("当前会话：%1").arg(text) : text
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                        font.pixelSize: Metrics.bodySize
+                        font.weight: Font.Medium
                     }
                     GX.ToolButton {
-                        id: desktopMenuButton
-                        objectName: "desktopMenuButton"
-                        text: qsTr("桌面菜单")
-                        Accessible.name: text
-                        Accessible.description: qsTr("设置、远控、扩展、旧版聊天归档、传送门、待办、外观和关于。按空格或向下键打开。")
-                        onClicked: root.desktopMenuRequested(desktopMenuButton)
-                        Keys.onDownPressed: root.desktopMenuRequested(desktopMenuButton)
+                        id: contextButton
+                        objectName: "contextUsageButton"
+                        text: headerData.contextText
+                        Accessible.name: qsTr("上下文用量：%1").arg(text)
+                        Accessible.description: headerData.contextSource || qsTr("暂无可核对的上下文用量。")
+                        contentItem: RowLayout {
+                            spacing: Metrics.spaceXS
+                            Canvas {
+                                id: contextRing
+                                Layout.preferredWidth: 16; Layout.preferredHeight: 16
+                                readonly property real fillRatio: headerData.contextRatio
+                                readonly property color track: GX.GxdePalette.frameBorder
+                                readonly property color ink: GX.GxdePalette.highlight
+                                onFillRatioChanged: requestPaint()
+                                onInkChanged: requestPaint()
+                                onTrackChanged: requestPaint()
+                                onPaint: {
+                                    const c = getContext("2d")
+                                    c.clearRect(0, 0, width, height)
+                                    const radius = Math.min(width, height) / 2 - 2
+                                    c.lineWidth = 2; c.strokeStyle = track
+                                    c.beginPath(); c.arc(width/2, height/2, radius, 0, 2*Math.PI); c.stroke()
+                                    if (fillRatio > 0) {
+                                        c.strokeStyle = ink; c.beginPath()
+                                        c.arc(width/2, height/2, radius, -Math.PI/2, (2*fillRatio-0.5)*Math.PI); c.stroke()
+                                    }
+                                }
+                                Accessible.ignored: true
+                            }
+                            GX.Label { text: contextButton.text; Accessible.ignored: true }
+                        }
+                        onClicked: { root.accountingOpener = this; accounting.openContext() }
                     }
-                }
-                ExtensionSlot {
-                    Layout.fillWidth: true
-                    host: root.extensions
-                    slotName: "topbar"
-                    sessionId: root.engine.selectedSessionId
-                }
-                ChatSessionInfo {
-                    Layout.fillWidth: true
-                    visible: !!root.session
-                    session: root.session
-                    account: root.engine.account
-                    onAccountingRequested: {
-                        root.accountingOpener = root.Window.window.activeFocusItem
-                        accounting.open()
+                    GX.ToolButton {
+                        objectName: "balanceDetailsButton"
+                        text: qsTr("余额 %1").arg(headerData.balanceText)
+                        Layout.maximumWidth: Math.max(90, pageArea.availableWidth / 3)
+                        Accessible.name: text
+                        Accessible.description: headerData.balanceSource || qsTr("尚无可用的余额快照。")
+                        onClicked: {
+                            if (root.session?.ready && root.balancePanelAvailable) headerData.openBalanceDetails()
+                            else { root.accountingOpener = this; accounting.open() }
+                        }
                     }
                 }
                 SurfaceCard {
@@ -442,9 +533,15 @@ GX.Page {
                         anchors.fill: parent
                         GX.Label {
                             Layout.fillWidth: true
-                            text: root.connectionError || qsTr("尚未连接主机。草稿和附件已保留，连接后请手动发送。")
+                            text: root.connectionError || qsTr("连接主机后发送。")
                             textFormat: Text.PlainText
                             wrapMode: Text.Wrap
+                        }
+                        GX.Button {
+                            id: connectionButton
+                            objectName: "connectionButton"
+                            text: qsTranslate("Main", "连接 DSH")
+                            onClicked: root.settingsRequested(connectionButton)
                         }
                         ActionIconButton {
                             objectName: "refreshChatConnection"
@@ -514,8 +611,8 @@ GX.Page {
                                 GX.Label {
                                     Layout.fillWidth: true
                                     text: modelData.error
-                                          ? modelData.error + qsTr("\n请先选择目标会话，再恢复图文。恢复后仍需手动发送。")
-                                          : qsTr("正在创建会话，图文暂存在本机。创建完成后请检查草稿并发送。")
+                                          ? modelData.error + (root.session ? "" : "\n" + qsTr("草稿已保留。请选择会话恢复。"))
+                                          : qsTr("正在创建会话…")
                                     textFormat: Text.PlainText
                                     wrapMode: Text.Wrap
                                     Accessible.name: text
@@ -538,14 +635,14 @@ GX.Page {
                 anchors {
                     left: parent.left; right: parent.right
                     top: parent.top
-                    topMargin: conversation ? 0 : workspaceHeader.height + Metrics.spaceL
+                    topMargin: workspaceHeader.height + Metrics.spaceL
                     bottom: parent.bottom
                     bottomMargin: conversation ? composerSeat.height + Metrics.spaceL : 0
                 }
                 readonly property bool conversation: !!root.session
                 contentWidth: width - (bodyScroll.visible ? bodyScroll.width + Metrics.spaceXS : 0)
                 contentHeight: Math.max(height, conversation
-                    ? workspaceHeader.height + Metrics.spaceL + conversationContent.implicitHeight
+                    ? conversationContent.implicitHeight
                     : welcomeStack.height + Metrics.spaceXL + composerSeat.height)
                 flickableDirection: Flickable.VerticalFlick
                 interactive: contentHeight > height
@@ -585,7 +682,6 @@ GX.Page {
                 ColumnLayout {
                     id: conversationContent
                     anchors.fill: parent
-                    anchors.topMargin: bodyViewport.conversation ? workspaceHeader.height + Metrics.spaceL : 0
                     visible: bodyViewport.conversation
                     spacing: Metrics.spaceL
                     Loader {
@@ -622,8 +718,9 @@ GX.Page {
                     }
                     GX.Label {
                         Layout.fillWidth: true
-                        visible: !!root.session && root.session.error.length > 0
-                        text: root.session ? root.session.error : ""
+                        visible: text.length > 0
+                        text: root.session && !root.currentDraft.ownsAdmissionFailure(root.session, root.session.errorRequestId)
+                              ? root.session.error : ""
                         textFormat: Text.PlainText
                         wrapMode: Text.Wrap
                         color: Colors.errorInk(GX.GxdePalette)
@@ -637,46 +734,28 @@ GX.Page {
                     y: (bodyViewport.contentHeight - height - Metrics.spaceXL - composerSeat.height) / 2
                     width: Math.min(bodyViewport.contentWidth, 640)
                     height: implicitHeight
-                    spacing: root.height < 600 ? Metrics.spaceS : Metrics.spaceL
-                    Image {
-                        visible: !root.welcomeDirectory
+                    RowLayout {
                         Layout.alignment: Qt.AlignHCenter
-                        Layout.preferredWidth: root.height < 600 ? 36 : 56
-                        Layout.preferredHeight: Layout.preferredWidth
-                        sourceSize.width: 64; sourceSize.height: 64
-                        fillMode: Image.PreserveAspectFit
-                        source: "qrc:/app/icon.svg"
-                        Accessible.role: Accessible.Graphic
-                        Accessible.name: qsTr("GXDE AIOS 标识")
-                    }
-                    GX.Label {
-                        Layout.fillWidth: true
-                        text: root.welcomeDirectory ? qsTr("代码 · %1").arg(root.welcomeDirectory) : qsTr("有什么可以帮你？")
-                        textFormat: Text.PlainText
-                        Accessible.role: Accessible.Heading
-                        font.pixelSize: root.height < 600 ? 24 : 30
-                        font.bold: true
-                        horizontalAlignment: Text.AlignHCenter
-                        wrapMode: Text.Wrap
-                    }
-                    GX.Label {
-                        Layout.fillWidth: true
-                        text: root.welcomeDirectory ? qsTr("在此目录创建会话，或先写草稿。") : qsTr("先写草稿，或选择已有会话继续。")
-                        horizontalAlignment: Text.AlignHCenter
-                        wrapMode: Text.Wrap
-                        color: GX.GxdePalette.dialogMessage
-                    }
-                    GX.Button {
-                        id: welcomeAction
-                        objectName: "welcomeChatAction"
-                        Layout.alignment: Qt.AlignHCenter
-                        highlighted: true
-                        text: root.engine.connected ? qsTr("新建会话") : qsTr("连接主机")
-                        onClicked: {
-                            if (root.engine.connected)
-                                root.openAction("newSession", {workspaceId: root.engine.selectedWorkspaceId})
-                            else
-                                root.settingsRequested(welcomeAction)
+                        Layout.maximumWidth: welcomeStack.width
+                        spacing: 10
+                        Image {
+                            objectName: "welcomeAvatar"
+                            Layout.preferredWidth: 34
+                            Layout.preferredHeight: 34
+                            sourceSize: Qt.size(34, 34)
+                            source: root.extensions.xiaoaiHeroAvatar
+                            fillMode: Image.PreserveAspectFit
+                            Accessible.ignored: true
+                        }
+                        GX.Label {
+                            text: qsTr("有什么可以帮你？")
+                            textFormat: Text.PlainText
+                            Accessible.role: Accessible.Heading
+                            font.pixelSize: 26
+                            font.weight: Font.Medium
+                            lineHeightMode: Text.FixedHeight
+                            lineHeight: 32
+                            wrapMode: Text.Wrap
                         }
                     }
                 }
@@ -687,22 +766,31 @@ GX.Page {
                     parent: bodyViewport.conversation ? pageArea.contentItem : bodyViewport.contentItem
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: Math.min(parent.width, bodyViewport.conversation ? 960 : 640)
-                    height: bodyViewport.conversation
-                        ? Math.min(composer.implicitHeight, Math.max(composer.minimumDockHeight,
-                            pageArea.availableHeight - workspaceHeader.height - 2 * Metrics.spaceL - Metrics.rowHeight))
-                        : composer.implicitHeight
+                    height: questionDock.active ? Math.min(questionDock.implicitHeight, questionDock.heightLimit)
+                        : bodyViewport.conversation
+                            ? Math.min(composer.implicitHeight, Math.max(composer.minimumDockHeight,
+                                pageArea.availableHeight - workspaceHeader.height - 2 * Metrics.spaceL - Metrics.rowHeight))
+                            : composer.implicitHeight
                     y: bodyViewport.conversation ? parent.height - height
                                                 : welcomeStack.y + welcomeStack.height + Metrics.spaceXL
+                    ChatQuestionDock {
+                        id: questionDock
+                        anchors.fill: parent
+                        session: root.session
+                        draft: root.currentDraft
+                        heightLimit: Math.max(1, pageArea.availableHeight - Metrics.rowHeight - Metrics.spaceL)
+                    }
                     ChatComposer {
                         id: composer
                         anchors.fill: parent
+                        visible: !questionDock.active
                         workspacePath: root.pickerWorkspacePath
                         session: root.session
                         draft: root.currentDraft
                         connected: root.engine.connected
                                    && (root.currentDraft === scratchDraft || root.currentDraft.session === root.session)
                         extensions: root.extensions
-                        onCreateRequested: root.openAction("newSession", {workspaceId: root.engine.selectedWorkspaceId})
+                        onCreateRequested: root.requestHomeSend()
                     }
                 }
             }

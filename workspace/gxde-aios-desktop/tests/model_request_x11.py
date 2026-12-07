@@ -185,7 +185,7 @@ def observe(args, root):
         result['desktopSha256'] = hashlib.sha256(args.app.read_bytes()).hexdigest()
 
         def window_area():
-            xid = ui.window(ui.main.pid, 'GXDE AIOS · 桌面工作台', 12, 28, 1450, 915)
+            xid = ui.window(ui.main.pid, '小埃同学', 12, 28, 1450, 915)
             geometry = _run('xwininfo', '-id', xid)
             x, y, w, h = [int(re.search(r'^\s*' + re.escape(key) + r':\s*(-?\d+)', geometry, re.MULTILINE)[1])
                           for key in ('Absolute upper-left X', 'Absolute upper-left Y', 'Width', 'Height')]

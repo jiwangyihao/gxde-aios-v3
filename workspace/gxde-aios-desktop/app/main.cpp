@@ -22,7 +22,7 @@ int main(int argc, char **argv) {
     app.setApplicationName("gxde-aios-desktop");
     DesktopTranslations translations;
     translations.install(QLocale::system());
-    app.setApplicationDisplayName(QCoreApplication::translate("Main", "GXDE AIOS · 桌面工作台"));
+    app.setApplicationDisplayName(QCoreApplication::translate("Main", "小埃同学"));
     app.setApplicationVersion(AboutInfo::applicationRelease());
     app.setWindowIcon(QIcon(":/app/icon.svg"));
     const auto gxStyle = QStringLiteral("QtQuick.Controls.Gxde");

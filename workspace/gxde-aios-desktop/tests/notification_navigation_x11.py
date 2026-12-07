@@ -19,6 +19,8 @@ import sys
 import tempfile
 import time
 
+from balance_observation import _ACCESSIBLE, _PROPERTIES, _scan
+
 
 def digest(path):
     return sha256(path.read_bytes()).hexdigest()
@@ -311,7 +313,7 @@ def snapshot(ui, w1, host, ids, xid, peer, trace, destination):
     return dict(currentTitle=current[0], activeWindow=w1.active_xid(), xFocus=focus,
                 focusedWindow=sp.check_output(['xdotool', 'getwindowname', str(focus)], text=True, timeout=3).strip(),
                 qtFocusedControls=[node.name for node in nodes if node.states & (1 << 12)], relativeStack=relative,
-                noticeHeadings=[node.name for node in nodes if node.name.startswith(('这条通知已过期。', '通知对应的审批：'))],
+                noticeHeadings=[node.name for node in nodes if node.name == '查看审批请求' or node.name.startswith('这条通知已过期。')],
                 counts=decision_counts(w1, host, ids),
                 boundary=dict(sessionBus=boundary, atSpiRoot=list(ui.accessibility._root(ui.main.pid)),
                               visibleQtNodes=len(nodes), hostHistoryRead=True))
@@ -380,7 +382,7 @@ def worker(args, result):
         ui.env.update(LOCPATH=str(locale_dir), LANG=locale, LC_ALL=locale)
         result['desktopLocale'] = locale
         ui.start()
-        xid = ui.window(ui.main.pid, 'GXDE AIOS · 桌面工作台', 8, 25, 1500, 932)
+        xid = ui.window(ui.main.pid, '小埃同学', 8, 25, 1500, 932)
         result.update(hostPid=host.pid, chatPid=ui.main.pid, sessionIds=ids, nativeRequests={},
                       publications={}, clicks=[], negativeChecks=[], images={})
         peer, requests, identities = None, {}, {}
@@ -460,10 +462,19 @@ def worker(args, result):
             result['clicks'].append(click)
             ui.active(ids[key], titles[key])
             ui.wait('chat raised by the visible notification', lambda: w1.active_xid() == int(xid))
-            expected = '通知对应的审批：' + identities[key]['eventId'] + '\n请查看下方请求和状态。打开通知不会提交审批决定。'
+            expected = '查看审批请求'
             heading = ui.find(expected)
-            ui.wait('the original heading owns keyboard focus', lambda: any(
-                node.name == expected and node.states & (1 << 12) for node in ui.nodes()))
+            def focused_original_request():
+                access = ui.accessibility
+                for ref, node in _scan(access, ui.main.pid).nodes.items():
+                    if not node.states & (1 << 12):
+                        continue
+                    name = access._call(*ref, _PROPERTIES, 'Get', _ACCESSIBLE, 'Name')
+                    description = access._call(*ref, _PROPERTIES, 'Get', _ACCESSIBLE, 'Description')
+                    if name == expected and description == f"会话：{ids[key]}；请求：{identities[key]['eventId']}":
+                        return True
+                return False
+            ui.wait('the original approval request owns keyboard focus', focused_original_request)
             after = observe()
             click.update(sessionId=ids[key], originalTitle=titles[key], waterfallEventId=identities[key]['eventId'],
                          heading=heading.name, after=after)

@@ -1,0 +1,42 @@
+--- a/libs/qwindowkit/src/core/shared/qwkwindowsextra_p.h
++++ b/libs/qwindowkit/src/core/shared/qwkwindowsextra_p.h
+@@ -25,14 +25,8 @@
+ #include <QtCore/private/qsystemlibrary_p.h>
+ 
+ // Don't include this header in any header files.
+ 
+-typedef struct _MARGINS
+-{
+-    int cxLeftWidth;
+-    int cxRightWidth;
+-    int cyTopHeight;
+-    int cyBottomHeight;
+-} MARGINS, *PMARGINS;
++#include <uxtheme.h>
+ 
+ typedef enum MONITOR_DPI_TYPE {
+     MDT_EFFECTIVE_DPI = 0,
+--- a/libs/qwindowkit/src/core/contexts/win32windowcontext.cpp
++++ b/libs/qwindowkit/src/core/contexts/win32windowcontext.cpp
+@@ -714,6 +714,11 @@
+         // Save window handle mapping
+         g_wndProcHash->insert(hWnd, ctx);
+ 
++        // The client draws the title. Keep the actual window name and caption style
++        // for accessibility and native window management, but do not paint it twice.
++        if (!isSystemBorderEnabled())
++            ::SetWindowThemeNonClientAttributes(hWnd, WTNCA_NODRAWCAPTION, WTNCA_NODRAWCAPTION);
++
+         // Force a WM_NCCALCSIZE message manually to avoid the title bar become visible
+         // while Qt is re-creating the window (such as setWindowFlag(s) calls). It has
+         // been observed by our users.
+@@ -733,6 +738,9 @@
+         if (!g_wndProcHash->remove(hWnd))
+             return;
+ 
++        if (!isSystemBorderEnabled() && ::IsWindow(hWnd))
++            ::SetWindowThemeNonClientAttributes(hWnd, WTNCA_NODRAWCAPTION, 0);
++
+         // Unhook the window procedure, but only when ours is still the one installed. Anybody
+         // is free to subclass the window after we did, and writing g_qtWindowProc back
+         // unconditionally would silently drop them out of the chain. When that happens we

@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Templates as T
 import QtQuick.Layouts
 import QtQuick.Controls.Gxde 1.0 as GX
 import "ShellMetrics.js" as Metrics
@@ -11,120 +12,136 @@ ColumnLayout {
     property bool replyEnabled: true
     readonly property var options: question.options || []
     readonly property var selected: value.selected || []
-    readonly property bool answered: selected.length > 0 || (value.custom || "").trim().length > 0
+    readonly property bool multi: !!question.multiSelect
+    readonly property bool requiresOption: question.intent?.kind === "approval"
     signal changed(var answer)
-    spacing: Metrics.spaceM
+    spacing: Metrics.spaceS
 
     function choose(label) {
-        let choices = []
-        if (question.multiSelect) {
-            choices = selected.slice()
-            const at = choices.indexOf(label)
-            if (at >= 0)
-                choices.splice(at, 1)
-            else
-                choices.push(label)
-        } else {
-            choices = [label]
-        }
-        changed({ selected: choices, custom: value.custom || "" })
+        const choices = multi ? (selected.includes(label) ? selected.filter(s => s !== label) : selected.concat(label)) : [label]
+        changed({selected: choices, custom: multi ? value.custom || "" : ""})
     }
 
     GX.Label {
         Layout.fillWidth: true
-        visible: (root.question.header || "").length > 0
+        visible: text.length > 0
         text: root.question.header || ""
         textFormat: Text.PlainText
         font.bold: true
         wrapMode: Text.Wrap
+        Accessible.role: Accessible.Heading
     }
     GX.Label {
         Layout.fillWidth: true
         text: root.question.question || ""
         textFormat: Text.PlainText
+        font.bold: !root.question.header
         wrapMode: Text.Wrap
-        font.bold: true
     }
     GX.Label {
         Layout.fillWidth: true
-        visible: (root.question.detail || "").length > 0
+        visible: text.length > 0
         text: root.question.detail || ""
         textFormat: Text.PlainText
         wrapMode: Text.Wrap
         opacity: 0.75
     }
-    GX.Label {
-        visible: root.options.length > 0
-        text: root.question.multiSelect ? qsTr("可多选，也可补充文字") : qsTr("请选择一项，也可补充文字")
-        font.pixelSize: Metrics.smallSize
-        opacity: 0.7
+
+    component OptionText: Column {
+        required property T.AbstractButton control
+        required property var option
+        leftPadding: control.mirrored ? 0 : control.indicator.width + control.spacing
+        rightPadding: control.mirrored ? control.indicator.width + control.spacing : 0
+        spacing: 2
+        GX.Label {
+            width: parent.width - parent.leftPadding - parent.rightPadding
+            text: parent.control.text
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            Accessible.ignored: true
+        }
+        GX.Label {
+            width: parent.width - parent.leftPadding - parent.rightPadding
+            text: parent.option.description || ""
+            visible: text.length > 0
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            font.pixelSize: Metrics.smallSize
+            opacity: 0.72
+            Accessible.ignored: true
+        }
+    }
+    component OptionBackground: Rectangle {
+        required property T.AbstractButton control
+        radius: Metrics.radiusS
+        color: control.hovered || control.down ? GX.GxdePalette.itemHover : "transparent"
+        border.color: GX.GxdePalette.highlight
+        border.width: control.visualFocus ? Metrics.focusWidth : 0
     }
     Repeater {
         model: root.options
-        delegate: ColumnLayout {
-            id: option
+        delegate: root.multi ? multipleChoice : singleChoice
+    }
+    Component {
+        id: singleChoice
+        GX.RadioButton {
+            id: radio
             required property var modelData
             Layout.fillWidth: true
-            spacing: 2
-            GX.CheckBox {
-                id: multiChoice
-                contentItem: GX.Label {
-                    text: option.modelData.label || ""
-                    textFormat: Text.PlainText
-                    wrapMode: Text.Wrap
-                    leftPadding: multiChoice.mirrored ? 0 : multiChoice.indicator.width + multiChoice.spacing
-                    rightPadding: multiChoice.mirrored ? multiChoice.indicator.width + multiChoice.spacing : 0
-                    verticalAlignment: Text.AlignVCenter
-                }
-                Layout.fillWidth: true
-                visible: !!root.question.multiSelect
-                enabled: root.replyEnabled
-                text: option.modelData.label || ""
-                checked: root.selected.indexOf(text) >= 0
-                onClicked: root.choose(text)
-            }
-            GX.RadioButton {
-                id: singleChoice
-                contentItem: GX.Label {
-                    text: option.modelData.label || ""
-                    textFormat: Text.PlainText
-                    wrapMode: Text.Wrap
-                    leftPadding: singleChoice.mirrored ? 0 : singleChoice.indicator.width + singleChoice.spacing
-                    rightPadding: singleChoice.mirrored ? singleChoice.indicator.width + singleChoice.spacing : 0
-                    verticalAlignment: Text.AlignVCenter
-                }
-                Layout.fillWidth: true
-                visible: !root.question.multiSelect
-                enabled: root.replyEnabled
-                autoExclusive: false
-                text: option.modelData.label || ""
-                checked: root.selected.indexOf(text) >= 0
-                onClicked: root.choose(text)
-            }
-            GX.Label {
-                Layout.fillWidth: true
-                Layout.leftMargin: 30
-                visible: (option.modelData.description || "").length > 0
-                text: option.modelData.description || ""
-                textFormat: Text.PlainText
-                wrapMode: Text.Wrap
-                opacity: 0.7
-            }
+            padding: Metrics.spaceM
+            spacing: Metrics.spaceM
+            focusPolicy: Qt.StrongFocus
+            hoverEnabled: true
+            enabled: root.replyEnabled
+            autoExclusive: false
+            checkable: false
+            text: modelData.label
+            checked: root.selected.includes(text)
+            Accessible.name: text
+            Accessible.description: modelData.description || ""
+            Accessible.checkable: true
+            Accessible.checked: checked
+            background: OptionBackground { control: radio }
+            contentItem: OptionText { control: radio; option: radio.modelData }
+            onClicked: root.choose(text)
+        }
+    }
+    Component {
+        id: multipleChoice
+        GX.CheckBox {
+            id: box
+            required property var modelData
+            Layout.fillWidth: true
+            padding: Metrics.spaceM
+            spacing: Metrics.spaceM
+            focusPolicy: Qt.StrongFocus
+            hoverEnabled: true
+            enabled: root.replyEnabled
+            text: modelData.label
+            checkState: root.selected.includes(text) ? Qt.Checked : Qt.Unchecked
+            nextCheckState: () => checkState
+            Accessible.name: text
+            Accessible.description: modelData.description || ""
+            background: OptionBackground { control: box }
+            contentItem: OptionText { control: box; option: box.modelData }
+            onClicked: root.choose(text)
         }
     }
     GX.TextArea {
         objectName: "questionCustomAnswer"
         Layout.fillWidth: true
+        Layout.minimumHeight: Metrics.rowHeight * 2
+        visible: !root.requiresOption
         enabled: root.replyEnabled
-        placeholderText: root.options.length ? qsTr("补充或自定义回答…") : qsTr("请输入回答…")
+        placeholderText: qsTr("其他回答")
         textFormat: TextEdit.PlainText
         wrapMode: TextEdit.Wrap
         selectByMouse: true
         text: root.value.custom || ""
         onTextChanged: {
-            if (text !== (root.value.custom || ""))
-                root.changed({ selected: root.selected, custom: text })
+            if (activeFocus && enabled && text !== (root.value.custom || ""))
+                root.changed({selected: root.multi || !text.trim() ? root.selected : [], custom: text})
         }
-        Accessible.name: root.question.question || qsTr("回答")
+        Accessible.name: qsTr("其他回答：%1").arg(root.question.question || "")
     }
 }

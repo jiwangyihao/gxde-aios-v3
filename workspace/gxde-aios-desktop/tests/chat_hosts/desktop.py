@@ -311,7 +311,7 @@ class Window:
         def mapped():
             self.alive()
             result = command("xdotool", "search", "--all", "--onlyvisible", "--pid", self.process.pid,
-                             "--name", "^GXDE AIOS · 桌面工作台$", allowed=(0, 1))
+                             "--name", "^小埃同学$", allowed=(0, 1))
             windows = result.stdout.split()
             require(len(windows) <= 1, "duplicate-workbench-window")
             return int(windows[0]) if windows else None
@@ -340,7 +340,7 @@ class Window:
                 int(command("xdotool", "getwindowpid", self.xid).stdout) == self.process.pid,
                 "desktop-owner-changed")
         windows = command("xdotool", "search", "--all", "--onlyvisible", "--pid", self.process.pid,
-                          "--name", "^GXDE AIOS · 桌面工作台$", allowed=(0, 1)).stdout.split()
+                          "--name", "^小埃同学$", allowed=(0, 1)).stdout.split()
         require({int(value) for value in windows} == {self.xid}, "workbench-window-replaced")
         active = int(command("xdotool", "getactivewindow").stdout)
         require(int(command("xdotool", "getwindowpid", active).stdout) == self.process.pid,

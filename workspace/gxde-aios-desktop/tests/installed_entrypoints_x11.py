@@ -31,7 +31,7 @@ from attachments.verify import boot_display, line, records, require, stop
 
 IDS = {"chat": "gxde-aios-desktop.desktop", "portal": "gxde-aios-portal.desktop", "todo": "gxde-aios-todo.desktop"}
 TITLES = {"portal": "传送门 · GXDE AIOS", "todo": "待办 · GXDE AIOS",
-          "chat": "GXDE AIOS · 桌面工作台"}
+          "chat": "小埃同学"}
 NAMES = {"chat": ("GXDE AIOS Chat", "GXDE AIOS 聊天"),
          "portal": ("GXDE AIOS Portal", "GXDE AIOS 传送门"),
          "todo": ("GXDE AIOS Todo", "GXDE AIOS 待办")}

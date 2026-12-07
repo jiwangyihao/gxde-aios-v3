@@ -25,7 +25,7 @@ from attachments.desktop import _Accessibility, _CHECKED, _private_environment, 
 from attachments.verify import boot_display, line, require, stop
 from installed_entrypoints_x11 import gio_modules, wait
 
-MAIN = 'GXDE AIOS · 桌面工作台'
+MAIN = '小埃同学'
 SETTINGS = '工作台设置'
 START, STOP, RESTART = '启动本机引擎', '停止本机引擎', '重启本机引擎'
 OPTION = '登录后保活桌面与本机引擎'

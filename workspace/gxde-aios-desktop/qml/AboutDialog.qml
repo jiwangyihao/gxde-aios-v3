@@ -162,9 +162,16 @@ WorkbenchDialog {
                 objectName: "aboutShellSource"
                 text: qsTr("本应用源码：%1").arg("https://github.com/jiwangyihao/gxde-aios-v3")
             }
+            GX.MenuSeparator { Layout.fillWidth: true }
+            GX.Label {
+                objectName: "aboutLegacyHeading"
+                text: qsTr("旧版参考：%1").arg("gxde-ai-see")
+                font.bold: true
+                Accessible.role: Accessible.Heading
+            }
             ReadingText {
                 objectName: "aboutLegacyReference"
-                text: qsTr("旧版参考项目 gxde-ai-see（GXDE OS Team）的许可是 GPL-3.0-or-later。")
+                text: "© 2026 GXDE OS Team · GPL-3.0-or-later"
             }
             GX.Button {
                 id: upstreamSource

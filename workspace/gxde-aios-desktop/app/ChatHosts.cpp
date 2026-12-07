@@ -2,8 +2,8 @@
 #include <algorithm>
 
 ChatHosts::ChatHosts(DshTransport &transport, ChatEngine &engine, ExtensionHost &extensions, ApprovalNotices &notices)
-    : m_desktop{&transport, &engine, &extensions, &notices} {
-    watchApprovals(0);
+    : m_desktop{&transport, &engine, &extensions, &notices, &m_desktopManagement} {
+    observeHost(0);
 }
 
 int ChatHosts::rowCount(const QModelIndex &parent) const {
@@ -20,13 +20,13 @@ QStringList ChatHosts::labels() const {
 
 QHash<int, QByteArray> ChatHosts::roleNames() const {
     return {{EngineRole, "chatEngine"}, {ExtensionsRole, "hostExtensions"},
-            {NoticesRole, "hostNotices"}};
+            {NoticesRole, "hostNotices"}, {ManagementRole, "hostManagement"}};
 }
 
 ChatHosts::Row ChatHosts::row(int index) const {
     if (!index) return m_desktop;
     auto &peer = *m_peers[index - 1];
-    return {&peer.transport, &peer.engine, &peer.extensions, &peer.notices};
+    return {&peer.transport, &peer.engine, &peer.extensions, &peer.notices, &peer.management};
 }
 
 QVariant ChatHosts::data(const QModelIndex &index, int role) const {
@@ -36,6 +36,7 @@ QVariant ChatHosts::data(const QModelIndex &index, int role) const {
     case EngineRole: return QVariant::fromValue(host.engine);
     case ExtensionsRole: return QVariant::fromValue(host.extensions);
     case NoticesRole: return QVariant::fromValue(host.notices);
+    case ManagementRole: return QVariant::fromValue(host.management);
     default: return {};
     }
 }
@@ -49,7 +50,7 @@ void ChatHosts::add() {
     m_peers.push_back(std::move(peer));
     endInsertRows();
     emit hostsChanged();
-    watchApprovals(index);
+    observeHost(index);
     select(index);
 }
 
@@ -61,8 +62,12 @@ void ChatHosts::select(int index) {
     emit currentChanged();
 }
 
-void ChatHosts::watchApprovals(int index) {
+void ChatHosts::observeHost(int index) {
     const auto host = row(index);
+    host.management->setTransport(host.transport);
+    host.management->setSession(host.engine->selectedSession());
+    connect(host.engine, &ChatEngine::selectedSessionChanged, host.management,
+            [engine = host.engine, management = host.management] { management->setSession(engine->selectedSession()); });
     connect(host.engine, &ChatEngine::approvalPending, this,
             [this, index, host](const QString &session, const QString &event, quint64 epoch) {
         if (!m_window) return;

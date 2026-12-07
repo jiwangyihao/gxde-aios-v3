@@ -274,7 +274,7 @@ class NativeReader:
 class Desktop:
     def __init__(self, args, app, env, native, access, text, result, label):
         self.args, self.app, self.n, self.access, self.tr = args, app, native, access, text
-        self.main_title = text('Main', 'GXDE AIOS · 桌面工作台')
+        self.main_title = text('Main', '小埃同学')
         self.settings_title = text('WorkbenchSettings', '工作台设置')
         self.title = self.main_title
         self.row = {'case': label, 'argv': [str(app), '--chat'], 'inputs': [], 'scenes': []}

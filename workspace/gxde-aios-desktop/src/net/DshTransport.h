@@ -23,6 +23,7 @@ class DshTransport : public QObject {
     Q_PROPERTY(QUrl origin READ origin NOTIFY statusChanged)
 public:
     using Callback = std::function<void(QJsonValue, QString)>;
+    using RpcCallback = std::function<void(QJsonValue, QString, QVariantMap)>;
     using Attachment = SelectedFilePolicy::Attachment;
     enum class ProxyPolicy { Direct, Explicit };
     enum class JsonReply { Standard, Receipt }; // A guarded receipt requires a bounded HTTP 200 JSON response.
@@ -35,6 +36,7 @@ public:
     Q_INVOKABLE void login(const QUrl &launchUrl);
     Q_INVOKABLE void logout();
     void rpc(const QString &endpoint, const QJsonObject &args, QObject *owner, Callback done);
+    void rpcWithDetails(const QString &endpoint, const QJsonObject &args, QObject *owner, RpcCallback done);
     void json(const QByteArray &method, const QUrl &relative, const QJsonObject &body, QObject *owner, Callback done,
               JsonReply policy = JsonReply::Standard);
     void postJsonOnce(const QUrl &relative, const QJsonObject &body, QObject *owner, Callback done);

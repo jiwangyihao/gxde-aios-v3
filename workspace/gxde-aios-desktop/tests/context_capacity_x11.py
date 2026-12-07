@@ -127,7 +127,7 @@ def observe(args, root):
             work = root / 'ui'; work.mkdir(mode=0o700); _private_environment(work)
             ui = _Desktop(args.app, args.app, work, {}, ready, args.artifacts); stack.callback(ui.close)
             ui.start(); result['pid'] = ui.main.pid
-            xid = ui.window(ui.main.pid, 'GXDE AIOS · 桌面工作台', 12, 28, 1450, 915)
+            xid = ui.window(ui.main.pid, '小埃同学', 12, 28, 1450, 915)
             result['chatXid'] = xid; result['desktopSha256'] = hashlib.sha256(args.app.read_bytes()).hexdigest()
             geometry = _run('xwininfo','-id',xid)
             nums = [int(re.search(r'^\s*'+re.escape(k)+r':\s*(-?\d+)', geometry, re.MULTILINE)[1])

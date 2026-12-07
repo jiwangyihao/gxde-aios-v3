@@ -218,7 +218,7 @@ class Qt(_Desktop):
         self.find('DSH 已连接'); self.find('消息草稿')
 
     def main_window(self):
-        title = 'GXDE AIOS · 桌面工作台'
+        title = '小埃同学'
         pid = self.main.pid
         def lookup():
             search = sp.run(['xdotool', 'search', '--onlyvisible', '--pid', str(pid)],

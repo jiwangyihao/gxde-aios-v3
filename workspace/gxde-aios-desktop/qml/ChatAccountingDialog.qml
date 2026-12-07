@@ -45,6 +45,7 @@ WorkbenchDialog {
         return value.currency ? String(value.amount) + " " + value.currency
                               : qsTr("%1（币种未知，不计入合计）").arg(String(value.amount))
     }
+    function openContext() { tabs.currentIndex = 2; open() }
     function openBalancePanel() {
         if (!balancePanel || !engine.connected || !session) return
         const id = session.sessionId
@@ -87,6 +88,7 @@ WorkbenchDialog {
             }
             AccountingTab { text: qsTr("会话费用") }
             AccountingTab { text: qsTr("账号余额") }
+            AccountingTab { text: qsTr("上下文") }
             onCurrentIndexChanged: {
                 if (!root.visible) return
                 scroll.toTop()
@@ -133,7 +135,6 @@ WorkbenchDialog {
                     Line { font.bold: true; text: qsTr("费用记录") }
                     Line { text: qsTr("最近一次请求费用：%1").arg(root.amount(root.request.cost)) }
                     Line { text: qsTr("会话费用：%1").arg(root.amount(root.session ? root.session.cost : null)) }
-                    Line { text: qsTr("费用未报告时，金额未知，不代表免费。Token 用量和上下文窗口大小不是费用。") }
                     GX.MenuSeparator { Layout.fillWidth: true }
                     Line { text: qsTr("余额扩展显示账户余额和会话用量，不估算费用。打开后，点击“查询余额”才会向已配置的余额来源发起查询。") }
                     Line {
@@ -164,8 +165,8 @@ WorkbenchDialog {
                         text: {
                             switch (root.wallet.state) {
                             case "loading": return qsTr("正在等待余额查询结果…")
-                            case "signed-out": return qsTr("主机未登录 DeepSeek 账号，余额未知，不代表为零。请在主机登录后重新查询。")
-                            case "unavailable": return qsTr("未能获取余额，金额未知，不代表为零。当前不显示旧余额，请稍后重新查询。")
+                            case "signed-out": return qsTr("请先在主机登录 DeepSeek，再查询余额。")
+                            case "unavailable": return qsTr("余额查询失败，请重试。")
                             case "ready": return qsTr("钱包快照 · 查询时间：%1").arg(Qt.formatDateTime(new Date(root.wallet.checkedAt), "yyyy-MM-dd HH:mm:ss t"))
                             default: return qsTr("尚未查询余额。点击“查询登录账号余额”后才会查询。")
                             }
@@ -181,9 +182,14 @@ WorkbenchDialog {
                     }
                     Line {
                         visible: root.wallet.state === "ready" && !(root.wallet.normal || []).length && !(root.wallet.bonus || []).length
-                        text: qsTr("未返回任何币种的余额，金额未知，不代表为零。可重新查询。")
+                        text: qsTr("未收到余额数据。")
                     }
                     Line { text: qsTr("当前模型账号的余额或 API Key 额度不在此处显示，请向相应服务商查询。") }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true; visible: tabs.currentIndex === 2
+                    Line { visible: text.length > 0; text: root.session?.cwd || ""; Accessible.name: qsTr("主机工作目录：%1").arg(text) }
+                    ChatSessionInfo { Layout.fillWidth: true; session: root.session; account: root.engine.account || ({}) }
                 }
             }
         }

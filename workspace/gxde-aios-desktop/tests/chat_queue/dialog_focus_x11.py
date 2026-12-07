@@ -28,7 +28,7 @@ from window import APP, OUT, ROOT, bounds, contained, owned_window, until
 SCREEN = (800, 600)
 FOCUSABLE, FOCUSED = 1 << 11, 1 << 12
 TEXT = 'org.a11y.atspi.Text'
-MAIN = ('GXDE AIOS · Desktop workspace', 'GXDE AIOS · 桌面工作台')
+MAIN = ('Xiao Ai', '小埃同学')
 DIALOG = ('New Chat conversation', 'New Code conversation', '新建 Chat 会话', '新建 Code 会话')
 NEW = ('New conversation', '新建会话')
 SEARCH = ('Search conversations or working directories', '搜索会话或工作目录')

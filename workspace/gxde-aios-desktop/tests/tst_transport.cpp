@@ -594,20 +594,25 @@ private slots:
                     {"details", QJsonObject{{"reason", "MODEL_DOES_NOT_SUPPORT_IMAGES"}}}}}}}}).toJson(), {}};
         };
         DshTransport client; client.login(peer.launch()); QTRY_VERIFY(client.authenticated());
-        QString error; QJsonValue result; int settled = 0;
-        const auto done = [&](QJsonValue value, QString failure) { result = value; error = failure; ++settled; };
-        client.rpc(QStringLiteral("session/prompt"), {}, this, done);
+        QString error; QJsonValue result; QVariantMap details; int settled = 0;
+        const auto done = [&](QJsonValue value, QString failure, QVariantMap native) {
+            result = value; error = failure; details = native; ++settled;
+        };
+        client.rpcWithDetails(QStringLiteral("session/prompt"), {}, this, done);
         QTRY_COMPARE(settled, 1);
         QVERIFY(result.isNull());
         QVERIFY(error.contains(QStringLiteral("session/attachment-invalid")));
         QVERIFY(error.contains(QStringLiteral("MODEL_DOES_NOT_SUPPORT_IMAGES")));
         QVERIFY(error.contains(QStringLiteral("不支持图像")));
+        QCOMPARE(details.value("code").toString(), QStringLiteral("session/attachment-invalid"));
+        QCOMPARE(details.value("reason").toString(), QStringLiteral("MODEL_DOES_NOT_SUPPORT_IMAGES"));
         mismatch = true;
-        client.rpc(QStringLiteral("session/prompt"), {}, this, done);
+        client.rpcWithDetails(QStringLiteral("session/prompt"), {}, this, done);
         QTRY_COMPARE(settled, 2);
         QVERIFY(result.isNull());
         QVERIFY(error.contains(QStringLiteral("ID 不匹配")));
         QVERIFY(!error.contains(QStringLiteral("MODEL_DOES_NOT_SUPPORT_IMAGES")));
+        QVERIFY(details.isEmpty());
     }
 };
 QTEST_MAIN(TransportTest)

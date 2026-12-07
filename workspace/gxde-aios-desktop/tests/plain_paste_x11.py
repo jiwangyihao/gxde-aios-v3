@@ -80,7 +80,7 @@ def worker(args, out):
                     if replace: require(initial['selection']==[[at,at+replace]],'Physical selection setup failed')
                     else: require(not initial['selection'],'Unexpected selection before insert')
                     if key=='shortcut': ui.key('ctrl+v')
-                    else: ui.click('粘贴')
+                    else: ui.open_composer_menu('粘贴')
                     expected=base[:at]+text+base[at+replace:]; expected_caret=at+len(text)
                     def matches():
                         v=read_editor(); return v if v['text']==expected and v['caret']==expected_caret and not v['selection'] else None

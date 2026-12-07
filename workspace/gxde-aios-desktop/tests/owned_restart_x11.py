@@ -248,7 +248,7 @@ class RestartDesktop(Chat):
                              stdin=sp.DEVNULL, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
         self.wait('shipping desktop executable', lambda: Path(f'/proc/{self.main.pid}/exe').exists())
         require(Path(f'/proc/{self.main.pid}/exe').resolve() == self.app, 'Not the supplied shipping Qt executable')
-        self.window(self.main.pid, 'GXDE AIOS · 桌面工作台', 8, 25, 1500, 950)
+        self.window(self.main.pid, '小埃同学', 8, 25, 1500, 950)
         self.find('连接 DSH', action=True)
 
     def choose(self, ident, title):

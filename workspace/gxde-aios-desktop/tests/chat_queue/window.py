@@ -113,7 +113,7 @@ def exercise(report, stack):
     stack.callback(stop, app)
     access = _Accessibility(); stack.callback(access.close)
     main = until('native-chat-main', lambda: next(
-        (x for title in ('GXDE AIOS · Desktop workspace', 'GXDE AIOS · 桌面工作台')
+        (x for title in ('Xiao Ai', '小埃同学')
          if (x := owned_window(app.pid, title))), None), 15)
     require(os.path.samefile(Path('/proc')/str(app.pid)/'exe', APP), 'wrong-desktop-binary')
     _run('xdotool','windowactivate','--sync',main)

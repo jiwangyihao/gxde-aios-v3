@@ -98,7 +98,7 @@ def exercise(app, root, output):
             proc = Path('/proc') / str(ui.main.pid)
             require((proc/'exe').samefile(app) and all(os.readlink(proc/'ns'/n) == v for n,v in ns.items()), 'Wrong desktop process')
             main = ui.wait('active native workbench', lambda: active_client(ui.main.pid))
-            require(_run('xdotool', 'getwindowname', main).startswith('GXDE AIOS · Desktop workspace'), 'Wrong active workbench')
+            require(_run('xdotool', 'getwindowname', main).startswith('Xiao Ai'), 'Wrong active workbench')
             report.update(desktopPid=ui.main.pid, mainXid=main, desktopSha256=hashlib.file_digest((proc/'exe').open('rb'), 'sha256').hexdigest())
             report['phase'] = 'keyboard opener'
             total, _ = tab_to(ui, OPENER, backwards=True)

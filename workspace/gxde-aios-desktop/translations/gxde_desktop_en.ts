@@ -2,6 +2,13 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="en" sourcelanguage="zh_CN">
     <context>
+        <name>TitleBarMenu</name>
+        <message>
+            <source>设置窗口背景</source>
+            <translation>Set Window Background</translation>
+        </message>
+    </context>
+    <context>
         <name>DshTransport</name>
         <message>
             <source>尚未连接 DSH</source>
@@ -28,6 +35,10 @@
     </context>
     <context>
         <name>AboutDialog</name>
+        <message>
+            <source>旧版参考：%1</source>
+            <translation>Legacy reference: %1</translation>
+        </message>
         <message>
             <source>关于 GXDE AIOS</source>
             <translation>About GXDE AIOS</translation>
@@ -83,6 +94,50 @@
     </context>
     <context>
         <name>Main</name>
+        <message>
+            <source>小埃同学</source>
+            <translation>Xiao Ai</translation>
+        </message>
+        <message>
+            <source>选择窗口背景图片</source>
+            <translation>Choose a window background image</translation>
+        </message>
+        <message>
+            <source>图片 (*.png *.jpg *.jpeg *.bmp *.webp)</source>
+            <translation>Images (*.png *.jpg *.jpeg *.bmp *.webp)</translation>
+        </message>
+        <message>
+            <source>跟随系统</source>
+            <translation>Follow system</translation>
+        </message>
+        <message>
+            <source>浅色</source>
+            <translation>Light</translation>
+        </message>
+        <message>
+            <source>深色</source>
+            <translation>Dark</translation>
+        </message>
+        <message>
+            <source>更换窗口背景…</source>
+            <translation>Change window background…</translation>
+        </message>
+        <message>
+            <source>更多外观设置…</source>
+            <translation>More appearance settings…</translation>
+        </message>
+        <message>
+            <source>重启 DSH Core</source>
+            <translation>Restart DSH Core</translation>
+        </message>
+        <message>
+            <source>外接宿主，不由桌面管理。</source>
+            <translation>This external host is not managed by the desktop app.</translation>
+        </message>
+        <message>
+            <source>退出</source>
+            <translation>Quit</translation>
+        </message>
         <message>
             <source>聊天宿主</source>
             <translation>Chat host</translation>
@@ -697,6 +752,58 @@
     <context>
         <name>ChatNavigation</name>
         <message>
+            <source>刚刚</source>
+            <translation>Just now</translation>
+        </message>
+        <message>
+            <source>%1 分钟</source>
+            <translation>%1 min</translation>
+        </message>
+        <message>
+            <source>%1 小时</source>
+            <translation>%1 h</translation>
+        </message>
+        <message>
+            <source>%1 天</source>
+            <translation>%1 d</translation>
+        </message>
+        <message>
+            <source>新会话</source>
+            <translation>New conversation</translation>
+        </message>
+        <message>
+            <source>聊天</source>
+            <translation>Chat</translation>
+        </message>
+        <message>
+            <source>记忆</source>
+            <translation>Memory</translation>
+        </message>
+        <message>
+            <source>技能管理</source>
+            <translation>Manage skills</translation>
+        </message>
+        <message>
+            <source>设置</source>
+            <translation>Settings</translation>
+        </message>
+        <message>
+            <source>更多操作</source>
+            <translation>More actions</translation>
+        </message>
+        <message>
+            <source>搜索与筛选</source>
+            <translation>Search and filter</translation>
+        </message>
+        <message>
+            <source>多选会话</source>
+            <translation>Select conversations</translation>
+        </message>
+        <message>
+            <source>桌面扩展</source>
+            <translation>Desktop extensions</translation>
+        </message>
+        <message>
             <source>传送门</source>
             <translation>Portal</translation>
         </message>
@@ -867,6 +974,30 @@ Click + to start</translation>
     </context>
     <context>
         <name>ChatWorkspace</name>
+        <message>
+            <source>展开或收起会话侧栏。</source>
+            <translation>Show or hide the conversation sidebar.</translation>
+        </message>
+        <message>
+            <source>新会话</source>
+            <translation>New conversation</translation>
+        </message>
+        <message>
+            <source>上下文用量：%1</source>
+            <translation>Context usage: %1</translation>
+        </message>
+        <message>
+            <source>暂无可核对的上下文用量。</source>
+            <translation>No context usage has been reported.</translation>
+        </message>
+        <message>
+            <source>余额 %1</source>
+            <translation>Balance %1</translation>
+        </message>
+        <message>
+            <source>尚无可用的余额快照。</source>
+            <translation>No balance snapshot is available.</translation>
+        </message>
         <message>
             <source>桌面菜单</source>
             <translation>Desktop menu</translation>
@@ -1098,34 +1229,32 @@ Text and images remain local. Check the conversation list, then explicitly resto
             <translation>Copy link</translation>
         </message>
         <message>
-            <source>这条通知已过期。审批可能已处理，或连接已更新；请在会话中查看当前待确认事项。</source>
-            <translation>This notification has expired. The approval may have been handled or the connection may have changed. Open the conversation to see what still needs approval.</translation>
+            <source>这条通知已过期。请在会话中查看待审批的请求。</source>
+            <translation>This notification has expired. Open the conversation to review pending requests.</translation>
         </message>
         <message>
-            <source>连接或目标会话已变化，图文已保留。请选择会话后恢复草稿。</source>
-            <translation>The connection or destination conversation changed. Your text and images have been kept. Select a conversation to restore the draft.</translation>
+            <source>连接或目标会话已变化。</source>
+            <translation>The connection or destination conversation has changed.</translation>
         </message>
         <message>
-            <source>新会话已不可用，图文已保留。请选择其他会话后恢复草稿。</source>
-            <translation>The new conversation is no longer available. Your text and images have been kept. Choose another conversation to restore the draft.</translation>
+            <source>新会话已不可用。</source>
+            <translation>The new conversation is no longer available.</translation>
         </message>
         <message>
-            <source>图文已存入“%1”的草稿。当前会话未改变，请打开新会话检查后发送。</source>
-            <translation>Your text and images are in the draft for “%1”. Your current conversation has not changed. Open the new conversation to review and send the draft.</translation>
+            <source>草稿已存入“%1”。</source>
+            <translation>Your draft is in “%1”.</translation>
         </message>
         <message>
-            <source>尚未连接主机。草稿和附件已保留，连接后请手动发送。</source>
-            <translation>Not connected to the host. Your draft and attachments have been kept. Connect, then select Send.</translation>
+            <source>连接主机后发送。</source>
+            <translation>Connect to the host to send.</translation>
         </message>
         <message>
-            <source>
-请先选择目标会话，再恢复图文。恢复后仍需手动发送。</source>
-            <translation>
-Select the destination conversation before restoring the text and images. You still need to send the draft yourself.</translation>
+            <source>草稿已保留。请选择会话恢复。</source>
+            <translation>Your draft was kept. Select a conversation to restore it.</translation>
         </message>
         <message>
-            <source>正在创建会话，图文暂存在本机。创建完成后请检查草稿并发送。</source>
-            <translation>Creating a conversation. Your text and images are on this computer. Once the conversation is ready, review the draft and send it.</translation>
+            <source>正在创建会话…</source>
+            <translation>Creating a conversation…</translation>
         </message>
         <message>
             <source>代码 · %1</source>
@@ -1352,6 +1481,94 @@ Select the destination conversation before restoring the text and images. You st
     <context>
         <name>ChatComposer</name>
         <message>
+            <source>诊断详情</source>
+            <translation>Diagnostic details</translation>
+        </message>
+        <message>
+            <source>发送时会将原图附到当前会话。原图可能含元数据。</source>
+            <translation>Sending attaches the original image to this conversation. It may contain metadata.</translation>
+        </message>
+        <message>
+            <source>可以先写草稿，等本次回复结束后再发送。</source>
+            <translation>You can write a draft now and send it when this reply finishes.</translation>
+        </message>
+        <message>
+            <source>已加入队列</source>
+            <translation>Added to the queue</translation>
+        </message>
+        <message>
+            <source>按 Enter 确认输入，不会发送。</source>
+            <translation>Press Enter to confirm the composition without sending.</translation>
+        </message>
+        <message>
+            <source>正在提交…</source>
+            <translation>Submitting…</translation>
+        </message>
+        <message>
+            <source>输入消息，或拖入文件</source>
+            <translation>Type a message or drag in a file</translation>
+        </message>
+        <message>
+            <source>Enter 发送，Shift+Enter 换行</source>
+            <translation>Enter to send, Shift+Enter for a new line</translation>
+        </message>
+        <message>
+            <source>Ctrl+Enter 发送，Enter 换行</source>
+            <translation>Ctrl+Enter to send, Enter for a new line</translation>
+        </message>
+        <message>
+            <source>Enter 发送</source>
+            <translation>Send with Enter</translation>
+        </message>
+        <message>
+            <source>输入消息，%1，可拖入文件</source>
+            <translation>Type a message. %1. You can also drop files here.</translation>
+        </message>
+        <message>
+            <source>描述你想做的事，%1，可拖入文件</source>
+            <translation>Describe what you want to do. %1. You can also drop files here.</translation>
+        </message>
+        <message>
+            <source>添加</source>
+            <translation>Add</translation>
+        </message>
+        <message>
+            <source>权限策略</source>
+            <translation>Permissions</translation>
+        </message>
+        <message>
+            <source>只读</source>
+            <translation>Read-only</translation>
+        </message>
+        <message>
+            <source>会话权限策略</source>
+            <translation>Conversation permissions</translation>
+        </message>
+        <message>
+            <source>选择模型</source>
+            <translation>Choose a model</translation>
+        </message>
+        <message>
+            <source>会话模型</source>
+            <translation>Conversation model</translation>
+        </message>
+        <message>
+            <source>推理强度 · </source>
+            <translation>Reasoning effort · </translation>
+        </message>
+        <message>
+            <source>未报告</source>
+            <translation>Not reported</translation>
+        </message>
+        <message>
+            <source>推理强度</source>
+            <translation>Reasoning effort</translation>
+        </message>
+        <message>
+            <source>停止当前会话的这次运行，不提交草稿。</source>
+            <translation>Stop this turn and keep your draft.</translation>
+        </message>
+        <message>
             <source>Ctrl+Enter 发送；Enter 换行。输入法组字时不会发送。</source>
             <translation>Ctrl+Enter sends; Enter starts a new line. Composing text with an input method does not send it.</translation>
         </message>
@@ -1420,10 +1637,6 @@ Select the destination conversation before restoring the text and images. You st
             <translation>Draft attachment preview</translation>
         </message>
         <message>
-            <source>正在提交。主机确认入队前保留草稿。</source>
-            <translation>Submitting. Your draft stays here until the host confirms it is queued.</translation>
-        </message>
-        <message>
             <source>将图文恢复到此草稿</source>
             <translation>Restore text and images to this draft</translation>
         </message>
@@ -1434,22 +1647,6 @@ Select the destination conversation before restoring the text and images. You st
         <message>
             <source>正在停止…</source>
             <translation>Stopping…</translation>
-        </message>
-        <message>
-            <source>图文暂留本机。发送时，文字和原图会提交到当前会话供模型使用。原图可能含元数据。</source>
-            <translation>Images and text stay on this device until you send. Send submits the text and original images to this conversation. Original images may contain metadata.</translation>
-        </message>
-        <message>
-            <source>附件暂留本机。发送时使用原图（可能含元数据）；其他文件按各项说明发送正文或摘要。要上传其他文件的原件，请逐项勾选。</source>
-            <translation>Attachments stay on this device until you send. Images are sent as originals and may contain metadata. Other files send text or file details as shown. Select each file separately to upload its original.</translation>
-        </message>
-        <message>
-            <source>尚未连接。你可以继续编辑草稿，连接后再发送。</source>
-            <translation>Not connected. You can still edit your draft and send it after connecting.</translation>
-        </message>
-        <message>
-            <source>正在等待主机确认停止。草稿已保留，停止后可发送下一条消息。</source>
-            <translation>Waiting for the host to confirm the stop. Your draft is kept; you can send your next message once it stops.</translation>
         </message>
         <message>
             <source>正在同步会话，请稍候再发送。</source>
@@ -1957,6 +2154,14 @@ First 32 bytes (hex): %5</translation>
     <context>
         <name>ChatAccountingDialog</name>
         <message>
+            <source>上下文</source>
+            <translation>Context</translation>
+        </message>
+        <message>
+            <source>主机工作目录：%1</source>
+            <translation>Host working directory: %1</translation>
+        </message>
+        <message>
             <source>费用记录</source>
             <translation>Cost history</translation>
         </message>
@@ -1974,7 +2179,7 @@ First 32 bytes (hex): %5</translation>
         </message>
         <message>
             <source>未报告</source>
-            <translation>Not reported</translation>
+            <translation>Cost not reported</translation>
         </message>
         <message>
             <source>%1（币种未知，不计入合计）</source>
@@ -1987,10 +2192,6 @@ First 32 bytes (hex): %5</translation>
         <message>
             <source>账号余额</source>
             <translation>Account balance</translation>
-        </message>
-        <message>
-            <source>费用未报告时，金额未知，不代表免费。Token 用量和上下文窗口大小不是费用。</source>
-            <translation>Unreported fees mean the amount is unknown, not that usage is free. Token usage and context window size are not costs.</translation>
         </message>
         <message>
             <source>余额扩展显示账户余额和会话用量，不估算费用。打开后，点击“查询余额”才会向已配置的余额来源发起查询。</source>
@@ -2025,12 +2226,12 @@ First 32 bytes (hex): %5</translation>
             <translation>Waiting for the balance query result…</translation>
         </message>
         <message>
-            <source>主机未登录 DeepSeek 账号，余额未知，不代表为零。请在主机登录后重新查询。</source>
-            <translation>The host is not signed in to DeepSeek. The balance is unknown; this does not mean zero. Sign in on the host, then query again.</translation>
+            <source>请先在主机登录 DeepSeek，再查询余额。</source>
+            <translation>Sign in to DeepSeek on the host to check the balance.</translation>
         </message>
         <message>
-            <source>未能获取余额，金额未知，不代表为零。当前不显示旧余额，请稍后重新查询。</source>
-            <translation>Could not retrieve the balance. The amount is unknown; this does not mean zero. Previous balances are not shown. Try querying again later.</translation>
+            <source>余额查询失败，请重试。</source>
+            <translation>Could not retrieve the balance. Try again.</translation>
         </message>
         <message>
             <source>钱包快照 · 查询时间：%1</source>
@@ -2049,8 +2250,8 @@ First 32 bytes (hex): %5</translation>
             <translation>Reward wallet: %1 %2</translation>
         </message>
         <message>
-            <source>未返回任何币种的余额，金额未知，不代表为零。可重新查询。</source>
-            <translation>No balance was returned for any currency. The amount is unknown; this does not mean zero. You can query again.</translation>
+            <source>未收到余额数据。</source>
+            <translation>No balance data returned.</translation>
         </message>
         <message>
             <source>当前模型账号的余额或 API Key 额度不在此处显示，请向相应服务商查询。</source>
@@ -2064,8 +2265,8 @@ First 32 bytes (hex): %5</translation>
     <context>
         <name>ChatAttachmentChip</name>
         <message>
-            <source>发送时上传原件（可能含元数据），并把文件引用交给模型。</source>
-            <translation>Sending uploads the original file, which may include metadata, and gives the model a reference to it.</translation>
+            <source>发送时上传原件，并在消息中附上文件引用。原件可能含元数据。</source>
+            <translation>Sending uploads the original file and includes a reference to it in the message. The file may contain metadata.</translation>
         </message>
         <message>
             <source>发送文件名与 UTF-8 正文，不上传原件。</source>
@@ -2773,6 +2974,66 @@ to open window selection</translation>
     <context>
         <name>ChatMessage</name>
         <message>
+            <source>工具</source>
+            <translation>Tool</translation>
+        </message>
+        <message>
+            <source>等待中</source>
+            <translation>Waiting</translation>
+        </message>
+        <message>
+            <source>已中断</source>
+            <translation>Interrupted</translation>
+        </message>
+        <message>
+            <source>失败</source>
+            <translation>Failed</translation>
+        </message>
+        <message>
+            <source>状态未知</source>
+            <translation>Status unknown</translation>
+        </message>
+        <message>
+            <source>思考内容</source>
+            <translation>Reasoning</translation>
+        </message>
+        <message>
+            <source>展开思考内容</source>
+            <translation>Expand reasoning</translation>
+        </message>
+        <message>
+            <source>收起思考内容</source>
+            <translation>Collapse reasoning</translation>
+        </message>
+        <message>
+            <source>进行中</source>
+            <translation>In progress</translation>
+        </message>
+        <message>
+            <source>分享消息</source>
+            <translation>Share message</translation>
+        </message>
+        <message>
+            <source>复制分享文本</source>
+            <translation>Copy text to share</translation>
+        </message>
+        <message>
+            <source>子 Agent</source>
+            <translation>Subagent</translation>
+        </message>
+        <message>
+            <source>子 Agent · %1</source>
+            <translation>Subagent · %1</translation>
+        </message>
+        <message>
+            <source>运行：%1</source>
+            <translation>Run: %1</translation>
+        </message>
+        <message>
+            <source>消息正文</source>
+            <translation>Message text</translation>
+        </message>
+        <message>
             <source>你</source>
             <translation>You</translation>
         </message>
@@ -2851,6 +3112,14 @@ to open window selection</translation>
     </context>
     <context>
         <name>ChatQuestion</name>
+        <message>
+            <source>其他回答</source>
+            <translation>Other answer</translation>
+        </message>
+        <message>
+            <source>其他回答：%1</source>
+            <translation>Other answer: %1</translation>
+        </message>
         <message>
             <source>可多选，也可补充文字</source>
             <translation>Choose multiple options and add text if needed</translation>
@@ -3682,6 +3951,18 @@ Fingerprint: %3</translation>
     <context>
         <name>ChatSession</name>
         <message>
+            <source>会话或目标模型已改变，请重新打开推理强度选项。</source>
+            <translation>The conversation or model changed. Reopen the reasoning effort menu.</translation>
+        </message>
+        <message>
+            <source>会话或目标模型已改变，请重新选择。</source>
+            <translation>The conversation or model changed. Choose again.</translation>
+        </message>
+        <message>
+            <source>当前模型未提供该推理强度。</source>
+            <translation>This model does not offer that reasoning effort.</translation>
+        </message>
+        <message>
             <source>模型切换结果尚未确认，正在重新同步会话。草稿已保留，请在同步后核对模型，再手动发送。%1</source>
             <translation>The model change is unconfirmed. The conversation is syncing again. Your draft has been kept. Check the model after sync, then select Send when ready.%1</translation>
         </message>
@@ -4419,20 +4700,36 @@ Fingerprint: %3</translation>
     <context>
         <name>ChatRequestCard</name>
         <message>
-            <source>回答没有提交。请检查连接，再回到这张卡片。</source>
-            <translation>Your answer was not submitted. Check the connection, then return to this card.</translation>
+            <source>问题回答卡片</source>
+            <translation>Question form</translation>
         </message>
         <message>
-            <source>会话 %1；审批事件 %2</source>
-            <translation>Session %1; approval event %2</translation>
+            <source>审批请求</source>
+            <translation>Approval request</translation>
+        </message>
+        <message>
+            <source>问题选项内容</source>
+            <translation>Answer options</translation>
+        </message>
+        <message>
+            <source>取消</source>
+            <translation>Cancel</translation>
+        </message>
+        <message>
+            <source>回答未提交，请检查连接和问题状态。</source>
+            <translation>Your answer was not submitted. Check the connection and the question’s status.</translation>
+        </message>
+        <message>
+            <source>会话：%1；请求：%2</source>
+            <translation>Conversation: %1; request: %2</translation>
         </message>
         <message>
             <source>需要你的许可</source>
             <translation>Permission needed</translation>
         </message>
         <message>
-            <source>需要你的回答</source>
-            <translation>Your answer is needed</translation>
+            <source>待回答</source>
+            <translation>Awaiting an answer</translation>
         </message>
         <message>
             <source>正在提交…</source>
@@ -4463,14 +4760,6 @@ Fingerprint: %3</translation>
             <translation>No longer active</translation>
         </message>
         <message>
-            <source>可在新回合回答</source>
-            <translation>You can answer in a new turn</translation>
-        </message>
-        <message>
-            <source>剩余 %1 秒</source>
-            <translation>%1 s remaining</translation>
-        </message>
-        <message>
             <source>等待处理</source>
             <translation>Pending</translation>
         </message>
@@ -4479,28 +4768,20 @@ Fingerprint: %3</translation>
             <translation>Tool: %1</translation>
         </message>
         <message>
-            <source>请回到这个问题所在的会话回答。</source>
-            <translation>Return to the conversation where this question was asked to answer it.</translation>
+            <source>请回到原会话回答</source>
+            <translation>Return to the original conversation to answer</translation>
         </message>
         <message>
-            <source>会话尚未就绪。请在同步完成后提交回答。</source>
-            <translation>This conversation is still syncing. Submit your answer once it is ready.</translation>
+            <source>连接恢复后可提交</source>
+            <translation>Reconnect to submit your answer</translation>
         </message>
         <message>
-            <source>答题时间已到，不能再提交这次回答。</source>
-            <translation>This question has timed out and no longer accepts answers.</translation>
+            <source>回答已超时</source>
+            <translation>The question has timed out</translation>
         </message>
         <message>
-            <source>还有问题未回答。请为每个问题选择选项或填写回答。</source>
-            <translation>Some questions are unanswered. Choose an option or enter an answer for each one.</translation>
-        </message>
-        <message>
-            <source>回答尚未发送。提交后会开始新回合。</source>
-            <translation>Your answer has not been sent. Submitting it will start a new turn.</translation>
-        </message>
-        <message>
-            <source>回答已填好。点“提交回答”发送。</source>
-            <translation>Your answer is ready. Choose “Submit answer” to send it.</translation>
+            <source>待提交</source>
+            <translation>Ready to submit</translation>
         </message>
         <message>
             <source>允许这一次</source>
@@ -4535,18 +4816,16 @@ Fingerprint: %3</translation>
             <translation>Could not cancel. The request may no longer be active.</translation>
         </message>
         <message>
-            <source>会话尚未就绪。请在同步完成后决定是否允许。</source>
-            <translation>This conversation is still syncing. Wait for it to finish before deciding whether to allow the action.</translation>
+            <source>连接恢复后可审批</source>
+            <translation>Reconnect to review this request</translation>
         </message>
         <message>
             <source>审批决定未提交。请检查连接和请求状态。</source>
             <translation>The approval decision was not submitted. Check the connection and request status.</translation>
         </message>
         <message>
-            <source>通知对应的审批：%1
-请查看下方请求和状态。打开通知不会提交审批决定。</source>
-            <translation>Approval from the notification: %1
-Review the request and its status below. Opening a notification does not submit a decision.</translation>
+            <source>查看审批请求</source>
+            <translation>Review approval request</translation>
         </message>
     </context>
     <context>
@@ -4579,6 +4858,10 @@ Review the request and its status below. Opening a notification does not submit 
     <context>
         <name>ChatDraft</name>
         <message>
+            <source>当前模型不支持图片。图片和文字已保留，请换用支持图片的模型后重试。</source>
+            <translation>This model doesn’t support images. Your image and text have been kept. Choose a model that supports images and try again.</translation>
+        </message>
+        <message>
             <source>连接或工作区已改变；原件上传授权已撤销，附件仍在草稿中。</source>
             <translation>The connection or workspace changed. Permission to upload originals was cleared; the attachments are still in your draft.</translation>
         </message>
@@ -4599,6 +4882,243 @@ Review the request and its status below. Opening a notification does not submit 
         <message>
             <source>宿主未确认保存输出上限；请重新读取模型设置检查结果</source>
             <translation>The host has not confirmed the output limit was saved. Reload the model settings to check.</translation>
+        </message>
+    </context>
+    <context>
+        <name>ChatWindowBackground</name>
+        <message>
+            <source>请选择本机上的图片。</source>
+            <translation>Choose an image on this computer.</translation>
+        </message>
+        <message>
+            <source>无法读取这张图片。请使用 PNG、JPEG、BMP 或 WebP。</source>
+            <translation>Cannot read this image. Choose a PNG, JPEG, BMP or WebP file.</translation>
+        </message>
+        <message>
+            <source>图片未能读取，原背景未更改。</source>
+            <translation>Could not read the image. The previous background is unchanged.</translation>
+        </message>
+        <message>
+            <source>无法创建窗口背景目录。</source>
+            <translation>Could not create the window background folder.</translation>
+        </message>
+        <message>
+            <source>窗口背景未能保存，原背景未更改。</source>
+            <translation>Could not save the image. The previous background is unchanged.</translation>
+        </message>
+        <message>
+            <source>请先选择一张窗口背景图片。</source>
+            <translation>Choose a window background image first.</translation>
+        </message>
+        <message>
+            <source>无法关闭当前窗口背景。</source>
+            <translation>Could not turn off the window background.</translation>
+        </message>
+        <message>
+            <source>无法更改窗口背景，当前设置已保留。</source>
+            <translation>Could not change the window background. Your setting is unchanged.</translation>
+        </message>
+    </context>
+    <context>
+        <name>ChatWorkspaceTree</name>
+        <message>
+            <source>工作区归属待确认</source>
+            <translation>Workspace not yet confirmed</translation>
+        </message>
+        <message>
+            <source>会话信息尚未到达</source>
+            <translation>Conversation details have not arrived yet</translation>
+        </message>
+        <message>
+            <source>无工作区</source>
+            <translation>No workspace</translation>
+        </message>
+        <message>
+            <source>未关联工作区</source>
+            <translation>Not linked to a workspace</translation>
+        </message>
+        <message>
+            <source>会话列表尚未到达</source>
+            <translation>The conversation list has not arrived yet</translation>
+        </message>
+        <message>
+            <source>工作区待确认</source>
+            <translation>Workspace unconfirmed</translation>
+        </message>
+        <message>
+            <source>尚无可靠的工作区归属，不属于无工作区</source>
+            <translation>The workspace is unknown. This is not an ungrouped conversation.</translation>
+        </message>
+        <message>
+            <source>工作区</source>
+            <translation>Workspaces</translation>
+        </message>
+        <message>
+            <source>新建工作区</source>
+            <translation>New workspace</translation>
+        </message>
+        <message>
+            <source>工作区与会话</source>
+            <translation>Workspaces and conversations</translation>
+        </message>
+        <message>
+            <source>已展开</source>
+            <translation>Expanded</translation>
+        </message>
+        <message>
+            <source>已折叠</source>
+            <translation>Collapsed</translation>
+        </message>
+        <message>
+            <source>在%1中新建会话</source>
+            <translation>New conversation in %1</translation>
+        </message>
+    </context>
+    <context>
+        <name>ChatManagementView</name>
+        <message>
+            <source>管理功能暂不可用。</source>
+            <translation>Management is currently unavailable.</translation>
+        </message>
+        <message>
+            <source>当前主机不支持记忆管理。</source>
+            <translation>This host does not support memory management.</translation>
+        </message>
+        <message>
+            <source>可以查看当前会话的技能，但不能在这里启用或停用。</source>
+            <translation>You can view the skills available in this conversation, but you cannot turn them on or off here.</translation>
+        </message>
+        <message>
+            <source>可用技能：%1 项</source>
+            <translation>Available skills: %1</translation>
+        </message>
+        <message>
+            <source>当前宿主已离线，无法读取管理数据。</source>
+            <translation>This host is offline. Reconnect to view its data.</translation>
+        </message>
+        <message>
+            <source>请先选择一个会话，以确定当前宿主的管理范围。</source>
+            <translation>Choose a conversation on this host first.</translation>
+        </message>
+        <message>
+            <source>正在等待当前会话准备就绪。</source>
+            <translation>Waiting for this conversation to be ready.</translation>
+        </message>
+        <message>
+            <source>正在从当前宿主读取技能目录…</source>
+            <translation>Reading the skill catalog from this host…</translation>
+        </message>
+        <message>
+            <source>当前宿主不支持读取技能目录。</source>
+            <translation>This host does not provide a skill catalog.</translation>
+        </message>
+        <message>
+            <source>此次查询未返回可用技能。</source>
+            <translation>This query returned no available skills.</translation>
+        </message>
+        <message>
+            <source>尚未读取当前会话的技能目录。</source>
+            <translation>The skill catalog for this conversation has not been read yet.</translation>
+        </message>
+        <message>
+            <source>返回聊天</source>
+            <translation>Back to chat</translation>
+        </message>
+        <message>
+            <source>记忆</source>
+            <translation>Memory</translation>
+        </message>
+        <message>
+            <source>技能</source>
+            <translation>Skills</translation>
+        </message>
+        <message>
+            <source>正在读取技能目录</source>
+            <translation>Reading the skill catalog</translation>
+        </message>
+        <message>
+            <source>重新读取</source>
+            <translation>Refresh</translation>
+        </message>
+        <message>
+            <source>重新读取当前会话的技能目录</source>
+            <translation>Refresh the skill catalog for this conversation</translation>
+        </message>
+        <message>
+            <source>记忆管理面板</source>
+            <translation>Memory management</translation>
+        </message>
+        <message>
+            <source>当前会话可用的技能（只读）</source>
+            <translation>Skills available in this conversation (read-only)</translation>
+        </message>
+        <message>
+            <source>宿主：%1</source>
+            <translation>Host: %1</translation>
+        </message>
+        <message>
+            <source>未选择宿主</source>
+            <translation>No host selected</translation>
+        </message>
+        <message>
+            <source>会话：%1
+会话标识：%2</source>
+            <translation>Conversation: %1
+Conversation ID: %2</translation>
+        </message>
+        <message>
+            <source>未选择会话</source>
+            <translation>No conversation selected</translation>
+        </message>
+        <message>
+            <source>工作目录：%1</source>
+            <translation>Working directory: %1</translation>
+        </message>
+        <message>
+            <source>宿主尚未返回工作目录</source>
+            <translation>The host has not reported a working directory</translation>
+        </message>
+        <message>
+            <source>预设：%1</source>
+            <translation>Preset: %1</translation>
+        </message>
+        <message>
+            <source>模型可调用</source>
+            <translation>Available to the model</translation>
+        </message>
+        <message>
+            <source>仅用户可调用</source>
+            <translation>User-invoked only</translation>
+        </message>
+        <message>
+            <source>来源：%1</source>
+            <translation>Source: %1</translation>
+        </message>
+    </context>
+    <context>
+        <name>DshManagement</name>
+        <message>
+            <source>宿主返回的技能目录格式无效。</source>
+            <translation>Could not read the skill list from the host.</translation>
+        </message>
+        <message>
+            <source>请连接宿主并等待所选会话同步。</source>
+            <translation>Connect to the host and wait for this conversation to sync.</translation>
+        </message>
+    </context>
+    <context>
+        <name>ChatHeaderData</name>
+        <message>
+            <source>不限额</source>
+            <translation>Unlimited</translation>
+        </message>
+        <message>
+            <source>中转令牌</source>
+            <translation>Relay token</translation>
+        </message>
+        <message>
+            <source>低于 0.01%</source>
+            <translation>Less than 0.01%</translation>
         </message>
     </context>
 </TS>

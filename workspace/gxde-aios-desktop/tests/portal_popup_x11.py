@@ -24,7 +24,7 @@ from attachments.desktop import _Accessibility, _CHECKED, _private_environment, 
 from attachments.verify import boot_display, require, stop
 
 
-MAIN = 'GXDE AIOS · 桌面工作台'
+MAIN = '小埃同学'
 SETTINGS = '工作台设置'
 PORTAL = '传送门 · GXDE AIOS'
 SOURCE = 'W4 attachment drag source'

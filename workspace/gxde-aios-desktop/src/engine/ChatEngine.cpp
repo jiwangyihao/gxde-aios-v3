@@ -100,7 +100,7 @@ QHash<int, QByteArray> ChatEngine::roleNames() const
     return {{SessionIdRole, "sessionId"}, {TitleRole, "title"}, {WorkspaceIdRole, "workspaceId"},
             {CwdRole, "cwd"}, {RunningRole, "running"}, {UnreadRole, "unread"},
             {StatusRole, "status"}, {SessionRole, "session"}, {ArchivedRole, "archived"},
-            {ManualRankRole, "manualRank"}, {OrderMovableRole, "orderMovable"}};
+            {ManualRankRole, "manualRank"}, {OrderMovableRole, "orderMovable"}, {UpdatedAtMsRole, "updatedAtMs"}};
 }
 
 QVariant ChatEngine::data(const QModelIndex &index, int role) const
@@ -119,6 +119,7 @@ QVariant ChatEngine::data(const QModelIndex &index, int role) const
     case ArchivedRole: return session->m_archived;
     case ManualRankRole: return session->m_manualRank;
     case OrderMovableRole: return session->m_orderMovable;
+    case UpdatedAtMsRole: return session->updatedAtMs();
     default: return {};
     }
 }
@@ -203,6 +204,8 @@ void ChatEngine::setChatViewActive(bool active)
             session->abandonPreparation();
             ++session->m_approvalIntent;
         }
+        if (active) session->reconcileChildren();
+        else session->stopChildren();
         session->updateWaitClaims(active);
         emit session->changed();
     }
@@ -236,6 +239,7 @@ void ChatEngine::setSelectedSession(const QString &id, bool explicitSelection)
     if (different && previous) {
         previous->abandonPreparation();
         previous->updateWaitClaims(false);
+        previous->stopChildren();
         ++previous->m_approvalIntent;
     }
     m_selected = id;
@@ -244,6 +248,7 @@ void ChatEngine::setSelectedSession(const QString &id, bool explicitSelection)
         session->m_unread = false;
         emit session->changed();
         watch(session);
+        session->reconcileChildren();
         session->updateWaitClaims(true);
     }
     if (different) emit selectedSessionChanged();
@@ -749,6 +754,7 @@ void ChatEngine::receiveHostEvent(const QJsonObject &event)
         } else if (name == "api-session/activity") {
             if (auto *session = m_sessions.value(args.at(0).toString())) {
                 session->m_unread = session->sessionId() != m_selected;
+                session->m_updatedAtMs = qMax(session->m_updatedAtMs, args.at(1).toInteger(-1));
                 emit session->changed();
             }
         } else if (name == "api-session/error") {
@@ -771,7 +777,7 @@ void ChatEngine::reopen(ChatSession *session)
     cancelStream(session->m_followId);
     session->beginFollow();
     if (!m_connected) return;
-    const QJsonObject address{{"kind", "session"}, {"sessionId", session->sessionId()}};
+    const auto address = session->followAddress();
     session->m_followId = openStream(QStringLiteral("session/follow"), request({
         {"address", address}, {"assistantStream", true}, {"maxMessages", 500},
         {"turnWindow", QJsonObject{{"minMessages", 50}, {"minTurns", 2}}}}), session);
@@ -780,9 +786,17 @@ void ChatEngine::reopen(ChatSession *session)
 void ChatEngine::call(const QString &endpoint, const QJsonObject &args, QObject *owner,
                       DshTransport::Callback callback)
 {
+    callWithDetails(endpoint, args, owner, [callback = std::move(callback)](QJsonValue value, QString error, const QVariantMap &) {
+        callback(std::move(value), std::move(error));
+    });
+}
+
+void ChatEngine::callWithDetails(const QString &endpoint, const QJsonObject &args, QObject *owner,
+                                 DshTransport::RpcCallback callback)
+{
     const quint64 epoch = m_epoch;
-    m_transport->rpc(endpoint, args, owner, [this, epoch, callback = std::move(callback)](QJsonValue value, QString error) {
-        if (epoch == m_epoch && m_connected) callback(std::move(value), std::move(error));
+    m_transport->rpcWithDetails(endpoint, args, owner, [this, epoch, callback = std::move(callback)](QJsonValue value, QString error, QVariantMap details) {
+        if (epoch == m_epoch && m_connected) callback(std::move(value), std::move(error), std::move(details));
     });
 }
 
@@ -854,7 +868,7 @@ bool ChatEngine::requireConnection(const QString &sessionId)
 void ChatEngine::fail(const QString &sessionId, const QString &message)
 {
     if (auto *session = m_sessions.value(sessionId)) {
-        session->m_error = message;
+        session->setError(message);
         emit session->changed();
     } else {
         m_error = message;
@@ -1145,13 +1159,18 @@ void ChatEngine::reconcileWorkspaces()
 
 void ChatEngine::controlFrame(const QJsonObject &frame)
 {
+    const auto observer = [this](const QString &id) {
+        if (auto *parent = selectedSession())
+            if (auto *child = parent->m_children.value(id)) return child;
+        return m_sessions.value(id);
+    };
     if (frame.value("type") == QStringLiteral("baseline")) {
         const auto projections = frame.value("value").toObject().value("projections").toObject();
         for (auto it = projections.constBegin(); it != projections.constEnd(); ++it)
-            if (auto *session = m_sessions.value(it.key())) session->applyProjections(it.value().toObject(), true);
+            if (auto *session = observer(it.key())) session->applyProjections(it.value().toObject(), true);
         return;
     }
-    auto *session = m_sessions.value(frame.value("sessionId").toString());
+    auto *session = observer(frame.value("sessionId").toString());
     if (!session) return;
     const int seq = frame.value("seq").toInt(-1);
     if (frame.value("changes").isArray()) {

@@ -136,7 +136,7 @@ def exercise(args, root):
             result['provenance']=before['provenance']
             stage='start-chat'; boot_display(stack,root); work=root/'ui';work.mkdir(mode=0o700);_private_environment(work)
             ui=_Desktop(args.app,args.app,work,{},ready,args.artifacts);stack.callback(ui.close);ui.start()
-            xid=ui.window(ui.main.pid,'GXDE AIOS · 桌面工作台',12,25,1450,920); geometry=_run('xwininfo','-id',xid)
+            xid=ui.window(ui.main.pid,'小埃同学',12,25,1450,920); geometry=_run('xwininfo','-id',xid)
             x,y,w,h=[int(re.search(r'^\s*'+re.escape(k)+r':\s*(-?\d+)',geometry,re.M)[1]) for k in
                      ('Absolute upper-left X','Absolute upper-left Y','Width','Height')]; area=(x,y,x+w,y+h)
             result.update(pid=ui.main.pid,chatXid=xid,desktopSha256=hashlib.sha256(args.app.read_bytes()).hexdigest())
@@ -192,7 +192,7 @@ def exercise(args, root):
             try:
                 def completed_wallet():
                     return next(((n.text or n.name) for n in ui.nodes() if
-                                 (n.text or n.name).startswith(('钱包快照 · 查询时间：','未能获取余额','主机未登录'))), None)
+                                 (n.text or n.name).startswith(('钱包快照 · 查询时间：','余额查询失败，请重试。','请先在主机登录 DeepSeek，再查询余额。'))), None)
                 state=ui.wait('wallet response through actual Qt controls', completed_wallet, timeout=8)
                 require(state.startswith('钱包快照'), 'Explicit wallet query: '+state)
                 for label,items in [('充值钱包：',wallets['value']),('奖励钱包：',wallets['bonusWallets'])]:
@@ -207,7 +207,7 @@ def exercise(args, root):
             got=observe(); require(got['walletQueries']==got['wallet']['authenticatedQueries']==1 and
                                    got['wallet']['responses'][-1]['value']==wallets, 'Visible wallet does not have a real authenticated source')
             stage='refused-refresh';host.stdin.write(b'deny-wallet\n');require(read_line(host.stdout)=='OK','Could not schedule local provider refusal')
-            ui.click('查询登录账号余额'); unknown=ui.find('未能获取余额，金额未知，不代表为零。当前不显示旧余额，请稍后重新查询。')
+            ui.click('查询登录账号余额'); unknown=ui.find('余额查询失败，请重试。')
             require(not any((n.text or n.name).startswith(('充值钱包：','奖励钱包：')) for n in ui.nodes()),'A failed query retained old monetary values')
             result['wallet']['refusal']=capture(ui,[unknown],'wallet-refused',area);ui.key('Escape')
             unchanged=observe()

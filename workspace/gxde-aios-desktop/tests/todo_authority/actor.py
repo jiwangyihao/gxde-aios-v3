@@ -423,7 +423,7 @@ class Client:
         workbench = [window for window in self.windows() if window != self.todo_window]
         require(len(workbench) == 1, 'Connection settings must open exactly one actual product workbench')
         window = self.window_info(workbench[0])
-        require(window['name'] == 'GXDE AIOS · 桌面工作台', 'Do not close an unrelated Qt window')
+        require(window['name'] == '小埃同学', 'Do not close an unrelated Qt window')
         self.action('close-connection-workbench', 'windowactivate', '--sync', workbench[0],
                     'key', '--clearmodifiers', 'alt+F4')
         self.wait(lambda: self.windows() == [self.todo_window], 'original Todo remains after closing connection workbench')

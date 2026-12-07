@@ -3,6 +3,8 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Controls.Gxde 1.0 as Native
+import QtQuick.Dialogs as Dialogs
+import Gxde.Native 1.0 as App
 
 Native.GXMainWindow {
     id: root
@@ -27,6 +29,7 @@ Native.GXMainWindow {
     required property var appHost
     required property var appWindowLifetime
     property TodoWindow todo: null
+    readonly property bool canRestartSelectedCore: appChatHosts.currentTransport === appTransport && appOwnedEngine.canRestart
     readonly property rect workArea: appPlatform.chatWorkArea
     width: 1180; height: 780
     minimumWidth: workArea.width > 0 ? Math.min(740, workArea.width) : 740
@@ -40,7 +43,7 @@ Native.GXMainWindow {
         y = Math.max(area.y, Math.min(y, area.y + area.height - height))
     }
     onWorkAreaChanged: if (visible && visibility === Window.Windowed) Qt.callLater(fitWorkbench)
-    title: qsTr("GXDE AIOS · 桌面工作台")
+    title: qsTr("小埃同学")
     visible: false
     onClosing: close => {
         if (root.appWindowLifetime.hideOnClose()) {
@@ -49,8 +52,33 @@ Native.GXMainWindow {
             root.hide()
         }
     }
-    titlebar.iconSource: "qrc:/app/icon.svg"
-    titlebar.menuVisible: false // The workbench menu also restores focus to its opener.
+    titlebar.title: root.title
+    titlebar.iconName: ""
+    titlebar.iconSource: appExtensions.xiaoaiTitleAvatar
+    titlebar.backgroundTransparent: true
+    titlebar.menuVisible: true
+    titlebar.menu: desktopMenu
+    titlebar.optionButton.objectName: "desktopMenuButton"
+    aboutActionVisible: false
+    quitActionVisible: false
+    backgroundActionVisible: false
+    windowBackground.appName: ""
+    windowBackground.useGlobalBackground: false
+    windowBackground.customBackgroundPaths: backdrop.paths
+    App.ChatWindowBackground { id: backdrop; onImageReplaced: root.refreshBackground() }
+    Dialogs.FileDialog {
+        id: backgroundPicker
+        title: qsTr("选择窗口背景图片")
+        parentWindow: root
+        fileMode: Dialogs.FileDialog.OpenFile
+        nameFilters: [qsTr("图片 (*.png *.jpg *.jpeg *.bmp *.webp)")]
+        onAccepted: {
+            const reason = backdrop.selectImage(selectedFile)
+            if (reason) root.notify(reason)
+            root.restoreFocus(root.titlebar.optionButton)
+        }
+        onRejected: root.restoreFocus(root.titlebar.optionButton)
+    }
     windowColor: Native.GxdePalette.window
     borderColor: Native.GxdePalette.frameBorder
     translucentBackground: appPlatform.chatBackdropActive
@@ -131,10 +159,8 @@ Native.GXMainWindow {
             opener.forceActiveFocus(Qt.BacktabFocusReason)
             return
         }
-        const page = hostViews.itemAt(hostViews.currentIndex)
-        if (!page) return
-        if (fromChatConnection) page.focusConnectionButton()
-        else page.focusDesktopMenu()
+        if (fromChatConnection && hostViews.selectedPage && !hostViews.selectedPage.connected) hostViews.selectedPage.focusConnectionButton()
+        else root.titlebar.optionButton.forceActiveFocus(Qt.BacktabFocusReason)
     }
     function openSettings(section, opener) {
         settings.openSection(section, opener || root.activeFocusItem)
@@ -166,6 +192,12 @@ Native.GXMainWindow {
         case "extensions": root.openSettings(2, opener); break
         case "localSafety": root.openLocalSafetyCenter(root); break
         case "appearance": appearance.routeOpener = opener; appearance.open(); break
+        case "chooseBackground": backgroundPicker.open(); break
+        case "toggleBackground":
+            if (!backdrop.configured) backgroundPicker.open()
+            else { const reason = backdrop.setEnabled(!backdrop.enabled); if (reason) root.notify(reason) }
+            break
+        case "quit": root.quitDesktop(); break
         case "history": legacyHistory.routeOpener = opener; legacyHistory.open(); break
         case "about": aboutDialog.routeOpener = opener; aboutDialog.open(); break
         case "portal": root.activate("portal"); break
@@ -214,58 +246,51 @@ Native.GXMainWindow {
         }
         // Let Quick see outside presses on the CSD while the menu is open. Otherwise
         // QWindowKit handles a titlebar press as a potential move before the overlay sees it.
-        onAboutToShow: root.windowAgent.setHitTestVisible(root.titlebar, true)
-        onOpened: currentIndex = 1
+        onAboutToShow: {
+            opener = root.titlebar.optionButton
+            root.windowAgent.setHitTestVisible(root.titlebar, true)
+        }
+        onOpened: currentIndex = 0
         onClosed: {
             root.windowAgent.setHitTestVisible(root.titlebar, false)
             if (pendingRoute) finishRoute()
             else root.restoreFocus(opener)
         }
-        Native.MenuItem { text: qsTr("工作台"); enabled: false; font.bold: true }
         Native.MenuItem {
             objectName: "settingsMenuItem"; text: qsTranslate("ChatWorkspace", "设置"); Accessible.name: text
             onTriggered: desktopMenu.activateRoute("settings")
         }
+        Native.Menu {
+            objectName: "appearanceMenu"; title: qsTr("外观")
+            Native.MenuItem { text: qsTr("跟随系统"); checkable: true; checked: appearance.scheme === "system"; onTriggered: appearance.choose("system") }
+            Native.MenuItem { text: qsTr("浅色"); checkable: true; checked: appearance.scheme === "light"; onTriggered: appearance.choose("light") }
+            Native.MenuItem { text: qsTr("深色"); checkable: true; checked: appearance.scheme === "dark"; onTriggered: appearance.choose("dark") }
+            Native.MenuSeparator {}
+            Native.MenuItem { text: qsTr("更换窗口背景…"); onTriggered: desktopMenu.activateRoute("chooseBackground") }
+            Native.MenuItem { objectName: "chatAppearanceButton"; text: qsTr("更多外观设置…"); onTriggered: desktopMenu.activateRoute("appearance") }
+        }
         Native.MenuItem {
-            objectName: "remoteButton"
-            text: root.appRemote.online ? qsTr("远控在线") : (root.appRemote.available ? qsTr("远控离线") : qsTr("远控"))
+            objectName: "restartCoreMenuItem"; text: qsTr("重启 DSH Core")
+            enabled: root.canRestartSelectedCore
+            Accessible.description: root.appChatHosts.currentTransport === root.appTransport
+                                    ? root.appOwnedEngine.statusText : qsTr("外接宿主，不由桌面管理。")
+            onTriggered: { if (root.canRestartSelectedCore) root.appOwnedEngine.restart() }
+        }
+        Native.MenuItem {
+            objectName: "windowBackgroundMenuItem"
+            text: qsTranslate("TitleBarMenu", "设置窗口背景")
             Accessible.name: text
-            onTriggered: desktopMenu.activateRoute("remote")
-        }
-        Native.MenuItem {
-            objectName: "extensionsButton"; text: qsTr("扩展"); Accessible.name: text
-            onTriggered: desktopMenu.activateRoute("extensions")
-        }
-        Native.MenuItem {
-            objectName: "legacyHistoryButton"; text: qsTr("旧版聊天归档"); Accessible.name: text
-            onTriggered: desktopMenu.activateRoute("history")
-        }
-        Native.MenuSeparator {}
-        Native.MenuItem { text: qsTr("桌面工具"); enabled: false; font.bold: true }
-        Native.MenuItem {
-            objectName: "portalButton"; text: qsTr("传送门"); Accessible.name: text
-            onTriggered: desktopMenu.activateRoute("portal")
-        }
-        Native.MenuItem {
-            objectName: "todoButton"; text: qsTr("待办"); Accessible.name: text
-            onTriggered: desktopMenu.activateRoute("todo")
-        }
-        Native.MenuItem {
-            objectName: "localSafetyMenuItem"
-            visible: Qt.platform.os === "linux"
-            text: qsTr("本机安全中心"); Accessible.name: text
-            onTriggered: desktopMenu.activateRoute("localSafety")
-        }
-        Native.MenuSeparator {}
-        Native.MenuItem { text: qsTr("外观与帮助"); enabled: false; font.bold: true }
-        Native.MenuItem {
-            objectName: "chatAppearanceButton"; text: qsTr("外观"); Accessible.name: text
-            onTriggered: desktopMenu.activateRoute("appearance")
+            checkable: true
+            readonly property bool applied: backdrop.enabled
+            checked: applied
+            onAppliedChanged: checked = applied
+            onTriggered: { checked = applied; desktopMenu.activateRoute("toggleBackground") }
         }
         Native.MenuItem {
             objectName: "aboutButton"; text: qsTr("关于"); Accessible.name: text
             onTriggered: desktopMenu.activateRoute("about")
         }
+        Native.MenuItem { objectName: "quitMenuItem"; text: qsTr("退出"); onTriggered: desktopMenu.activateRoute("quit") }
     }
     component HostPage: ChatWorkspace {
         id: hostPage
@@ -274,10 +299,10 @@ Native.GXMainWindow {
         objectName: hostIndex === 0 ? "chatWorkspace" : "chatWorkspace-" + hostIndex
         enabled: hostIndex === root.appChatHosts.currentIndex
         materialActive: root.appPlatform.chatBackdropActive
+        pictureActive: root.windowBackground.isSet
         reduceMotion: appearance.reduceMotion
         onSettingsRequested: opener => settings.openSection(0, opener, true)
         onExternalLinkRequested: address => root.confirmUrl(address)
-        onDesktopMenuRequested: anchor => desktopMenu.openFrom(anchor)
         onPortalRequested: root.activate("portal")
         onTodoRequested: root.activate("todo")
         KitPanel {
@@ -314,21 +339,15 @@ Native.GXMainWindow {
         ColumnLayout {
             spacing: 0
             Layout.fillWidth: true; Layout.fillHeight: true
-            Native.ComboBox {
-                objectName: "chatHostSelector"
-                visible: count > 1
-                model: root.appChatHosts.labels
-                currentIndex: root.appChatHosts.currentIndex
-                Accessible.name: qsTr("聊天宿主")
-                onActivated: index => root.appChatHosts.select(index)
-            }
             StackLayout {
                 id: hostViews
+                readonly property var selectedPage: count > 0 ? itemAt(currentIndex) : null
                 Layout.fillWidth: true; Layout.fillHeight: true
                 currentIndex: root.appChatHosts.currentIndex
                 HostPage {
                     id: desktopChat
                     hostIndex: 0; engine: root.appEngine
+                    managementController: root.appChatHosts.desktopManagement
                     extensions: root.appExtensions; notices: root.appApprovalNotices
                 }
                 Repeater {
@@ -338,6 +357,8 @@ Native.GXMainWindow {
                         required property var chatEngine
                         required property var hostExtensions
                         required property var hostNotices
+                        required property var hostManagement
+                        managementController: hostManagement
                         hostIndex: index + 1; engine: chatEngine
                         extensions: hostExtensions; notices: hostNotices
                     }
@@ -368,6 +389,8 @@ Native.GXMainWindow {
     WorkbenchSettings {
         id: settings
         shell: root
+        selectedPage: hostViews.selectedPage
+        composerSettings: hostViews.selectedPage?.composer.settingsControl ?? null
         portalGate: portal.autoPopup
     }
     WorkbenchDialog {
@@ -389,7 +412,7 @@ Native.GXMainWindow {
         }
     }
     LegacyHistoryDialog {
-        id: legacyHistory; objectName: "legacyHistoryDialog"; archive: root.appHistory; ownerWindow: root
+        id: legacyHistory; objectName: "legacyHistoryDialog"; archive: root.appHistory; ownerWindow: settings.visible ? settings : root
         property Item routeOpener: null
         onClosed: { root.restoreFocus(routeOpener); routeOpener = null }
     }
@@ -469,14 +492,15 @@ Native.GXMainWindow {
         // Follow the native desktop, including GXDE GtkTheme when the portal has no preference.
         value: appearance.scheme === "system" ? root.appPlatform.dark : appearance.effectiveDark
     }
+    function quitDesktop() {
+        const prefs = root.appKeepalivePreferences
+        if (!prefs.enabled || prefs.setEnabled(false)) root.appWindowLifetime.quit()
+        else { root.activate("chat"); root.notify(prefs.error) }
+    }
     Connections {
         target: root.appHost
         function onActivated(intent) { root.activate(intent) }
-        function onQuitRequested() {
-            const prefs = root.appKeepalivePreferences
-            if (!prefs.enabled || prefs.setEnabled(false)) root.appWindowLifetime.quit()
-            else { root.activate("chat"); root.notify(prefs.error) }
-        }
+        function onQuitRequested() { root.quitDesktop() }
     }
     Connections { target: root.appPlatform; function onPortalDismissed() { portal.hidePanel() } }
 }

@@ -43,6 +43,9 @@ TestCase {
     QtObject {
         id: noExtensions
         property int revision: 0
+        property var plugins: []
+        readonly property url xiaoaiHeroAvatar: ""
+        function watchPanelData(pkg, panel, sessionId, messageId) { return "" }
         function entriesForSlot(slot, sessionId, messageId) { return [] }
         function watchSlot(slot, sessionId, messageId) { return "test-watch" }
         function unwatchSlot(token) {}
@@ -72,22 +75,36 @@ TestCase {
             property var usage: ({})
             property var cost: ({})
             property var permissions: ({})
+            property string reasoningEffort: ""
+            property var reasoningEffortOptions: []
+            property var reasoningEffortTarget: ({})
+            property var effortRequests: []
             property var pendingRequests: []
             property int approvalIntent: 1
             property var queuedMessages: []
             property var sent: []
+            property string errorRequestId: ""
             property var replies: []
             property ListModel messages: ListModel { dynamicRoles: true }
             signal changed()
+            signal sendStarted(string requestId)
             signal sendAccepted(string requestId)
-            signal sendFailed(string requestId, string reason)
+            signal sendFailed(string requestId, string error, var details)
             signal imagePromptFailed(string requestId, string reason, string originalText, var originalItems)
             function send(text, attachments) {
                 if (!ready || sending)
                     return false
                 sending = true
-                sent = sent.concat([{ text: text, attachments: attachments }])
+                const requestId = sessionId + "-prompt-" + (sent.length + 1)
+                sendStarted(requestId)
+                sent = sent.concat([{ requestId: requestId, text: text, attachments: attachments }])
                 return true
+            }
+            function rejectPrompt(requestId, diagnostic, details) {
+                sending = false
+                error = diagnostic
+                errorRequestId = requestId
+                sendFailed(requestId, diagnostic, details)
             }
             function respondApproval(eventId, decision, displayedSessionId, displayedEpoch, displayedIntent) {
                 replies = replies.concat([{eventId: eventId, decision: decision, sessionId: displayedSessionId,
@@ -106,6 +123,12 @@ TestCase {
             function loadOlder() {}
             function setModel(provider, id) { model = {provider: provider, model: id} }
             function setPermissionPreset(value) { permissions = {currentValue: value, options: permissions.options} }
+            function setReasoningEffort(id, target) {
+                const accepted = target.route === reasoningEffortTarget.route
+                              && target.generation === reasoningEffortTarget.generation
+                effortRequests = effortRequests.concat([{id: id, target: target, accepted: accepted}])
+                return accepted
+            }
         }
     }
     Component {
@@ -133,6 +156,8 @@ TestCase {
             property string error: ""
             property var account: ({})
             property var orderMoves: []
+            property int createRequests: 0
+            function createSession(workspace, cwd, selectCreated) { return "create-" + (++createRequests) }
             signal operationFailed(string sessionId, string message)
             signal sessionCreated(string requestId, var session)
             signal sessionCreateFailed(string requestId, string reason)
@@ -179,7 +204,7 @@ TestCase {
             property alias workspace: selectedPage
             property alias selector: hostSelector
             visible: true
-            title: "GXDE AIOS · 桌面工作台"
+            title: "小埃同学"
             titlebar.menuVisible: false
             windowColor: GX.GxdePalette.window
             // Match Main's raster-backend handling, without changing its CSD allocation.
@@ -354,7 +379,16 @@ TestCase {
         return null
     }
     function verifyDockControls(workspace) {
-        const names = ["addChatAttachment", "pasteChatAttachment", "chatSendMode", "sendMessage"]
+        const names = ["addChatAttachment", workspace.composer.showStop ? "stopGeneration" : "sendMessage"]
+        const session = workspace.session
+        for (const [name, expected] of [
+            ["composerPermission", !!(session?.permissions?.currentValue || session?.permissions?.options?.length)],
+            ["composerModel", !!(session?.model?.model || session?.availableModels?.length)],
+            ["composerReasoning", !!(session?.reasoningEffort || session?.reasoningEffortOptions?.length)]
+        ]) {
+            compare(findChild(workspace, name).visible, expected, name)
+            if (expected) names.push(name)
+        }
         const window = workspace.Window.window
         if (isPolishScheduled(window)) verify(waitForPolish(window, 2000))
         let scene = workspace
@@ -403,15 +437,120 @@ TestCase {
         verify(!draft.submit())
         compare(session.sent.length, 1)
         session.sending = false
-        session.sendFailed("request-1", "上传失败")
+        session.rejectPrompt(session.sent[0].requestId, "上传失败", {})
         compare(draft.text, "你好")
         verify(draft.attachments[0].data === bytes)
         verify(!draft.submitting)
         verify(draft.submit())
         session.sending = false
-        session.sendAccepted("request-2")
+        session.sendAccepted(session.sent[1].requestId)
         compare(draft.text, "")
         compare(draft.attachments.length, 0)
+    }
+
+    function test_queueNoticeRequiresThisDraftReceipt_data() {
+        return ["accepted", "rejected", "edited", "other-session", "steer", "changed-mode"].map(tag => ({tag: tag}))
+    }
+    function test_queueNoticeRequiresThisDraftReceipt(data) {
+        const a = makeSession("sending"), b = makeSession("other")
+        if (data.tag === "steer") a.mode = "steer"
+        const draft = createTemporaryObject(draftFactory, testCase, {session: a, text: "first"})
+        const other = createTemporaryObject(draftFactory, testCase, {session: b, text: "second"})
+        const view = createView(composerFactory, {draft: draft, session: a, connected: true, extensions: noExtensions})
+        const status = findChild(view, "chatAdmissionStatus")
+        verify(draft.submit())
+        verify(status.visible)
+        compare(status.text, qsTranslate("ChatComposer", "正在提交…"))
+        if (data.tag === "edited") draft.text = "kept edit"
+        if (data.tag === "other-session") { view.draft = other; view.session = b }
+        if (data.tag === "changed-mode") { a.mode = "steer"; a.mode = "queue" }
+        a.sending = false
+        const id = a.sent[0].requestId
+        if (data.tag === "rejected") a.rejectPrompt(id, "附件被拒绝", {})
+        else a.sendAccepted(id)
+        if (data.tag === "accepted") {
+            compare(status.text, qsTranslate("ChatComposer", "已加入队列"))
+            verify(status.visible)
+            view.draft = other; view.session = b
+        }
+        verify(!status.visible)
+        if (data.tag === "rejected") { compare(a.error, "附件被拒绝"); compare(draft.error, ""); compare(draft.text, "first") }
+        if (data.tag === "edited") compare(draft.text, "kept edit")
+        compare(other.text, "second")
+    }
+
+    function test_draftImageRejectionUsesOriginalRequest() {
+        const a = makeSession("same-id"), other = makeSession("same-id")
+        const draft = createTemporaryObject(draftFactory, testCase, {session: a})
+        const guard = createTemporaryObject(draftFactory, testCase, {session: other, text: "guard"})
+        const composer = createView(composerFactory, {width: 640, draft: draft, session: a,
+                                                      connected: true, extensions: noExtensions})
+        const diagnostic = "session/attachment-invalid / MODEL_DOES_NOT_SUPPORT_IMAGES: native diagnostic"
+        const details = {code: "session/attachment-invalid", reason: "MODEL_DOES_NOT_SUPPORT_IMAGES"}
+        const expected = qsTranslate("ChatDraft", "当前模型不支持图片。图片和文字已保留，请换用支持图片的模型后重试。")
+        const bytes = new Uint8Array([137,80,78,71]).buffer
+        draft.append("keep A", [{name: "keep.png", mime: "image/png", data: bytes}])
+        verify(draft.submit())
+        const id = a.sent[0].requestId
+        const notice = findChild(composer, "chatDraftFailure")
+        const toggle = findChild(composer, "chatDraftDiagnostics")
+        a.sendFailed("outer-rpc-id", diagnostic, details)
+        a.sendAccepted("previous-prompt-id")
+        other.sendFailed(id, diagnostic, details)
+        verify(draft.submitting)
+        verify(!notice.visible && !toggle.visible)
+        compare(draft.text, "keep A")
+        a.rejectPrompt(id, diagnostic, details)
+        verify(!draft.submitting)
+        verify(draft.ownsAdmissionFailure(a, a.errorRequestId))
+        verify(!draft.ownsAdmissionFailure(other, id))
+        verify(!draft.ownsAdmissionFailure(a, "outer-rpc-id"))
+        verify(!draft.ownsAdmissionFailure(a, ""))
+        verify(!guard.ownsAdmissionFailure(a, id))
+        compare(draft.text, "keep A")
+        verify(draft.attachments[0].data === bytes)
+        verify(notice.visible && toggle.visible && !toggle.checked)
+        compare(notice.text, expected)
+        compare(notice.Accessible.name, expected)
+        verify(!findChild(composer, "chatDraftLocalError").visible)
+        verify(!findChild(composer, "chatDraftDiagnosticText"))
+        mouseClick(toggle)
+        tryVerify(() => !!findChild(composer, "chatDraftDiagnosticText"))
+        compare(findChild(composer, "chatDraftDiagnosticText").text, diagnostic)
+        composer.session = other; composer.draft = guard
+        tryVerify(() => !findChild(composer, "chatDraftDiagnosticText"))
+        verify(!notice.visible && !toggle.visible)
+        composer.session = a; composer.draft = draft
+        verify(notice.visible && !toggle.checked)
+        // Same raw string, distinct provenance: never hide the subsequent error.
+        a.errorRequestId = "different-prompt"
+        compare(a.error, diagnostic)
+        verify(!draft.ownsAdmissionFailure(a, a.errorRequestId))
+        a.errorRequestId = ""
+        verify(!draft.ownsAdmissionFailure(a, a.errorRequestId))
+        compare(a.sent.length, 1); compare(other.sent.length, 0)
+        compare(guard.text, "guard")
+        draft.session = other
+        verify(!draft.ownsAdmissionFailure(a, id))
+        verify(!draft.ownsAdmissionFailure(other, id))
+    }
+
+    function test_nonImageOrUnstructuredFailureIsNotOwned_data() {
+        return [{tag: "transport", detail: {}},
+                {tag: "different-code", detail: {code: "session/not-found", reason: "MODEL_DOES_NOT_SUPPORT_IMAGES"}},
+                {tag: "different-reason", detail: {code: "session/attachment-invalid", reason: "OTHER_REASON"}}]
+    }
+    function test_nonImageOrUnstructuredFailureIsNotOwned(data) {
+        const a = makeSession("origin")
+        const draft = createTemporaryObject(draftFactory, testCase, {session: a, text: "keep me"})
+        verify(draft.submit())
+        const diagnostic = "session/attachment-invalid / MODEL_DOES_NOT_SUPPORT_IMAGES: identical string"
+        const id = a.sent[0].requestId
+        a.rejectPrompt(id, diagnostic, data.detail)
+        verify(!draft.submitting && !draft.ownsAdmissionFailure(a, a.errorRequestId))
+        compare(draft.error, "")
+        compare(a.error, diagnostic)
+        compare(draft.text, "keep me"); compare(a.sent.length, 1)
     }
 
     function test_acknowledgementCannotEraseNewEditsOrAnotherSession() {
@@ -422,11 +561,11 @@ TestCase {
         verify(draftA.submit())
         verify(draftB.submit())
         draftA.text = "A 发送过程中继续写下的新草稿"
-        a.sendAccepted("a-1")
+        a.sendAccepted(a.sent[0].requestId)
         compare(draftA.text, "A 发送过程中继续写下的新草稿")
         compare(draftB.text, "B 的消息")
         verify(draftB.submitting)
-        b.sendFailed("b-1", "连接中断")
+        b.rejectPrompt(b.sent[0].requestId, "连接中断", {})
         compare(draftB.text, "B 的消息")
         a.ready = false
         a.sending = false
@@ -480,13 +619,15 @@ TestCase {
         const other = createTemporaryObject(draftFactory, testCase, {session: b, text: "other session"})
         const bytes = new Uint8Array([0,31,255]).buffer
         const image = {name: "image.png", mime: "image/png", data: bytes}
-        draft.append("original", [image]); verify(draft.submit()); a.sendAccepted("image-request")
+        draft.append("original", [image]); verify(draft.submit())
+        const requestId = a.sent[0].requestId
+        a.sendAccepted(requestId)
         draft.text = "newer draft"
         draft.session = null
-        a.imagePromptFailed("image-request", "原模型拒绝图像", "original", [image])
+        a.imagePromptFailed(requestId, "原模型拒绝图像", "original", [image])
         compare(draft.text, "newer draft"); compare(other.text, "other session")
-        compare(draft.recoverable[0].id, "image-request"); compare(draft.error, "原模型拒绝图像")
-        draft.restoreSubmission("image-request"); compare(draft.text, "newer draft\noriginal")
+        compare(draft.recoverable[0].id, requestId); compare(draft.error, "原模型拒绝图像")
+        draft.restoreSubmission(requestId); compare(draft.text, "newer draft\noriginal")
         verify(draft.attachments[0].data === bytes); compare(a.sent.length, 1); compare(b.sent.length, 0)
     }
 
@@ -516,6 +657,25 @@ TestCase {
         compare(workspace.currentDraft.attachments.length, 1)
         compare(a.sent.length, 0)
         compare(b.sent.length, 0)
+    }
+
+    function test_offlineHomeDraftRemainsWritableWithoutRepeatingConnectionNotice() {
+        const engine = createTemporaryObject(engineFactory, testCase, {connected: false})
+        const view = createView(workspaceFactory, {engine: engine, extensions: noExtensions})
+        const editor = view.composer.editor
+        const status = findChild(view.composer, "chatAdmissionStatus")
+        const send = findChild(view.composer, "sendMessage")
+        const hint = qsTranslate("ChatComposer", "输入消息，或拖入文件")
+        compare(editor.text, "")
+        compare(editor.placeholderText, hint)
+        compare(editor.Accessible.description, hint)
+        verify(editor.enabled && !editor.readOnly && !send.enabled && !status.visible)
+        editor.forceActiveFocus()
+        keyClick(Qt.Key_A)
+        keyClick(Qt.Key_Return)
+        compare(view.currentDraft.text, "a")
+        verify(!send.enabled && !status.visible)
+        compare(editor.Accessible.description, hint)
     }
 
     function test_logoutKeepsEditorAndReattachesOnlyItsSession() {
@@ -551,6 +711,9 @@ TestCase {
         compare(retained.session, null)
         compare(view.composer.editor.text, original)
         verify(!view.composer.editor.readOnly)
+        const status = findChild(view.composer, "chatAdmissionStatus")
+        verify(!status.visible)
+        compare(view.composer.editor.Accessible.description, qsTranslate("ChatComposer", "输入消息，或拖入文件"))
         view.composer.editor.forceActiveFocus()
         view.composer.editor.cursorPosition = original.length
         keyClick(Qt.Key_Backspace)
@@ -575,6 +738,9 @@ TestCase {
         engine.sessionInventoryReady(engine.connectionEpoch)
         compare(retained.session, nextA)
         compare(view.composer.editor.text, edited)
+        compare(view.composer.editor.Accessible.description, view.composer.shortcutHint)
+        verify(!status.visible)
+        compare(nextA.sent.length, 0)
         compare(scratch.text, "scratch stays local")
         scratch.text = ""
         engine.selectSession("B")
@@ -826,7 +992,7 @@ TestCase {
         const workspace = f.workspace
         verifyDockControls(workspace) // Before any focus, keyboard, mouse or scroll action.
         const editor = workspace.composer.editor
-        const send = findChild(workspace, "sendMessage"), mode = findChild(workspace, "chatSendMode")
+        const send = findChild(workspace, "sendMessage"), plus = findChild(workspace, "addChatAttachment")
         verify(!send.enabled)
         mouseClick(send)
         compare(f.b.sent.length, 0)
@@ -839,22 +1005,15 @@ TestCase {
         compare(editor.text, "")
         keyClick(Qt.Key_A)
         tryCompare(send, "enabled", true)
-        keyClick(Qt.Key_Return)
+        keyClick(Qt.Key_Return, Qt.ShiftModifier)
         keyClick(Qt.Key_B)
         compare(editor.text, "a\nb")
         compare(f.b.sent.length, 0)
         verifyDockControls(workspace)
-        mouseClick(mode)
-        tryCompare(mode.popup, "visible", true)
-        keyClick(Qt.Key_End)
-        keyClick(Qt.Key_Return)
-        tryCompare(f.b, "mode", "steer")
-        tryCompare(mode.popup, "visible", false)
-        mouseClick(mode)
-        keyClick(Qt.Key_Home)
-        keyClick(Qt.Key_Return)
-        tryCompare(f.b, "mode", "queue")
-        tryCompare(mode.popup, "visible", false)
+        mouseClick(plus)
+        const paste = findChild(workspace, "pasteChatAttachment")
+        tryVerify(() => paste.visible && paste.enabled)
+        keyClick(Qt.Key_Escape)
         verifyDockControls(workspace)
         mouseClick(send)
         compare(f.b.sent.length, 1)
@@ -871,14 +1030,14 @@ TestCase {
         const workspace = f.workspace
         verifyDockControls(workspace)
         const editor = workspace.composer.editor, retained = workspace.currentDraft
-        const send = findChild(workspace, "sendMessage")
-        verify(!send.enabled)
+        const send = findChild(workspace, "stopGeneration")
+        verify(send.enabled)
         const original = "第一行保留光标\n" + Array(24).fill("长草稿仍可编辑，工具栏不能随着正文滚出窗口。").join("\n")
         f.window.requestActivate()
         workspace.compose(original, [])
         tryCompare(editor, "text", original)
         tryCompare(send, "enabled", true)
-        compare(send.text, qsTranslate("ChatComposer", "加入队列"))
+        compare(send.text, qsTranslate("ChatComposer", "停止"))
         verifyDockControls(workspace)
         keyClick(Qt.Key_Home, Qt.ControlModifier)
         keyClick(Qt.Key_Right)
@@ -908,7 +1067,7 @@ TestCase {
             tryVerify(() => whollyVisible(workspace, editor, editor.cursorRectangle))
             verifyDockControls(workspace)
         }
-        keyClick(Qt.Key_Return)
+        keyClick(Qt.Key_Return, Qt.ShiftModifier)
         keyClick(Qt.Key_X)
         const edited = original + "\nx"
         compare(retained.text, edited)
@@ -927,6 +1086,58 @@ TestCase {
         verifyDockControls(workspace)
         verify(send.enabled)
         compare(f.a.sent.length + f.b.sent.length, 0)
+    }
+
+    function test_homeCreationOwnsOnlyItsOriginalDraft_data() {
+        return ["ready", "delayed-ready", "edited-before-create", "edited-before-ready", "other-session",
+                "other-host-and-back", "new-epoch", "failed", "other-workspace"].map(tag => ({tag: tag}))
+    }
+    function test_homeCreationOwnsOnlyItsOriginalDraft(data) {
+        const engine = createTemporaryObject(engineFactory, testCase)
+        const created = makeSession("new"), other = makeSession("other")
+        addSession(engine, other)
+        const view = createView(workspaceFactory, {engine: engine, extensions: noExtensions, reduceMotion: true})
+        const editor = view.composer.editor, original = view.currentDraft
+        view.compose("only for the created session", [])
+        view.composer.createRequested()
+        view.composer.createRequested()
+        compare(engine.createRequests, 1)
+        engine.sessionCreated("foreign-receipt", other)
+        compare(engine.selectedSession, null)
+        switch (data.tag) {
+        case "edited-before-create": original.text += " edited"; break
+        case "edited-before-ready": case "delayed-ready": created.ready = false; break
+        case "other-session": engine.selectSession(other.sessionId); break
+        case "other-host-and-back": view.enabled = false; view.enabled = true; break
+        case "new-epoch": ++engine.connectionEpoch; break
+        case "failed": engine.sessionCreateFailed("create-1", "declined"); break
+        case "other-workspace": engine.selectedWorkspaceId = "elsewhere"; break
+        }
+        addSession(engine, created)
+        engine.sessionCreated("create-1", created)
+        engine.sessionCreated("create-1", created)
+        if (!created.ready) {
+            compare(created.sent.length, 0)
+            if (data.tag === "edited-before-ready") view.currentDraft.text += " edited"
+            created.ready = true
+        }
+        const success = data.tag === "ready" || data.tag === "delayed-ready"
+        if (success) tryCompare(created, "sending", true)
+        wait(0)
+        compare(created.sent.length, success ? 1 : 0)
+        compare(other.sent.length, 0)
+        compare(view.composer.editor, editor)
+        if (success) {
+            compare(created.sent[0].text, "only for the created session")
+            compare(view.currentDraft.text, created.sent[0].text)
+            created.sendAccepted(created.sent[0].requestId)
+            compare(view.currentDraft.text, "")
+        } else if (data.tag === "edited-before-ready") {
+            compare(view.currentDraft.text, "only for the created session edited")
+        } else {
+            compare(original.text, "only for the created session" + (data.tag === "edited-before-create" ? " edited" : ""))
+            if (data.tag === "other-session") compare(view.currentDraft.text, "")
+        }
     }
 
     function test_emptyWorkspaceCentersDraftWithoutReplacingItsEditor() {
@@ -961,9 +1172,8 @@ TestCase {
         }))
         workspace.currentDraft.text = longDraft
         workspace.currentDraft.appendAttachments(originals)
-        tryVerify(() => area.contentHeight > area.height)
         const send = findChild(workspace, "sendMessage")
-        mouseWheel(area, 1, area.height / 2, 0, -1920)
+        if (area.contentHeight > area.height) mouseWheel(area, 1, area.height / 2, 0, -1920)
         tryVerify(() => {
             const top = send.mapToItem(area, 0, 0)
             const bottom = send.mapToItem(area, send.width, send.height)
@@ -971,15 +1181,14 @@ TestCase {
                    && bottom.x <= area.width && bottom.y <= area.height
         })
         mouseClick(send)
-        const dialog = findChild(workspace, "chatActionDialog")
-        tryCompare(dialog, "visible", true)
-        dialog.reject()
-        tryCompare(dialog, "visible", false)
+        compare(engine.createRequests, 1)
+        compare(engine.selectedSession, null)
+        compare(session.sent.length, 0)
         compare(workspace.currentDraft.text, longDraft)
         compare(workspace.currentDraft.attachments.length, originals.length)
         for (let i = 0; i < originals.length; ++i)
             verify(workspace.currentDraft.attachments[i].data === originals[i].data)
-        engine.selectSession(session.sessionId)
+        engine.sessionCreated("create-1", session)
         tryVerify(() => !hero.visible && findChild(workspace, "chatTranscript") !== null)
         verifyDockControls(workspace)
         compare(workspace.composer.editor, editor)
@@ -987,7 +1196,11 @@ TestCase {
         compare(workspace.currentDraft.attachments.length, originals.length)
         for (let i = 0; i < originals.length; ++i)
             verify(workspace.currentDraft.attachments[i].data === originals[i].data)
-        compare(session.sent.length, 0)
+        compare(session.sent.length, 1)
+        compare(session.sent[0].text, longDraft)
+        compare(session.sent[0].attachments.length, originals.length)
+        for (let i = 0; i < originals.length; ++i)
+            verify(session.sent[0].attachments[i].data === originals[i].data)
     }
 
     function test_deleteConfirmationFreezesIdsAndAuthority() {
@@ -1465,19 +1678,23 @@ TestCase {
         verify(!card.submitAnswers())
         const hint = findChild(card, "answerHint")
         verify(hint.visible)
-        verify(hint.text.includes("未回答"))
+        compare(hint.text, "待回答")
         draft.setAnswer("questions-1", "single", {selected: ["完整"], custom: ""})
         draft.setAnswer("questions-1", "multi", {selected: ["备份", "通知"], custom: "包含历史记录"})
         verify(!card.allAnswered)
         draft.setAnswer("questions-1", "text", {selected: [], custom: "<script>这只是文字</script>"})
         verify(card.allAnswered)
-        verify(hint.text.includes("点“提交回答”"))
+        compare(hint.text, "待提交")
         compare(session.replies.length, 0)
         verify(card.submitAnswers())
         compare(session.replies[0].eventId, "questions-1")
         compare(session.replies[0].answers, [{id: "single", selected: ["完整"]},
                                            {id: "multi", selected: ["备份", "通知"], custom: "包含历史记录"},
                                            {id: "text", selected: [], custom: "<script>这只是文字</script>"}])
+        card.request = Object.assign({}, request, {state: "sending"})
+        compare(hint.text, "正在提交…")
+        verify(!card.submitAnswers())
+        compare(session.replies.length, 1)
         card.request = Object.assign({}, request, {state: "resolved"})
         verify(!card.submitAnswers())
         verify(!hint.visible)
@@ -1485,7 +1702,7 @@ TestCase {
         card.request = Object.assign({}, request, {state: "pending"})
         session.ready = false
         verify(!card.submitAnswers())
-        compare(hint.text, "会话尚未就绪。请在同步完成后提交回答。")
+        compare(hint.text, "连接恢复后可提交")
         compare(session.replies.length, 1)
     }
 
@@ -1761,6 +1978,41 @@ TestCase {
         verify(bottom.y <= message.height - message.bottomPadding + 1)
     }
 
+    function test_composerEffortUsesOpenedTargetAndReportedValue() {
+        const session = makeSession("effort-target")
+        const draft = createTemporaryObject(draftFactory, testCase, {session: session})
+        const composer = createView(composerFactory, {width: 620, session: session, draft: draft,
+                                                      connected: true, extensions: noExtensions})
+        const effort = findChild(composer, "composerReasoning")
+        verify(effort && !effort.visible)
+        session.reasoningEffortOptions = [{id: "low", name: "低"}, {id: "high", name: "高"}]
+        session.reasoningEffort = "low"
+        session.reasoningEffortTarget = {route: "A", generation: 3}
+        tryCompare(effort, "currentIndex", 0)
+        mouseClick(effort)
+        tryCompare(effort.popup, "visible", true)
+        // The available rows and displayed value stay the same; only the opaque target moves.
+        session.reasoningEffortTarget = {route: "B", generation: 4}
+        keyClick(Qt.Key_End)
+        keyClick(Qt.Key_Return)
+        tryCompare(effort.popup, "visible", false)
+        compare(session.effortRequests.length, 1)
+        compare(session.effortRequests[0], {id: "high", target: {route: "A", generation: 3}, accepted: false})
+        compare(effort.currentIndex, 0)
+        verify(effort.displayText.endsWith("低"))
+        mouseClick(effort)
+        tryCompare(effort.popup, "visible", true)
+        keyClick(Qt.Key_End)
+        keyClick(Qt.Key_Return)
+        tryCompare(effort.popup, "visible", false)
+        compare(session.effortRequests.length, 2)
+        compare(session.effortRequests[1], {id: "high", target: {route: "B", generation: 4}, accepted: true})
+        compare(effort.currentIndex, 0) // Dispatch acceptance is not a projection.
+        session.reasoningEffort = "high"
+        tryCompare(effort, "currentIndex", 1)
+        verify(effort.displayText.endsWith("高"))
+    }
+
     function test_composerReservesSpaceAroundItsMultilineEditor() {
         const session = makeSession("composer-sizing")
         session.running = true
@@ -1768,8 +2020,6 @@ TestCase {
         const composer = createView(composerFactory, {session: session, draft: draft, connected: true, extensions: noExtensions})
         verify(composer)
         draft.text = "第一行\n第二行\n第三行\n第四行\n第五行\n第六行"
-        const send = findChild(composer, "sendMessage")
-        verify(send)
         const stop = findChild(composer, "stopGeneration")
         verify(stop)
         for (const width of [560, 330]) {
@@ -1778,21 +2028,130 @@ TestCase {
                 const editor = composer.editor
                 const top = editor.mapToItem(composer, 0, 0)
                 const bottom = editor.mapToItem(composer, editor.width, editor.height)
-                const sendBottom = send.mapToItem(composer, send.width, send.height)
                 const stopTop = stop.mapToItem(composer, 0, 0)
                 const stopBottom = stop.mapToItem(composer, stop.width, stop.height)
                 return editor.height > 0 && top.y >= composer.topPadding - 1
                         && bottom.y <= composer.height - composer.bottomPadding + 1
                         && top.x >= composer.leftPadding - 1
                         && bottom.x <= composer.width - composer.rightPadding + 1
-                        && sendBottom.y <= composer.height - composer.bottomPadding + 1
-                        && sendBottom.x <= composer.width - composer.rightPadding + 1
                         && stop.visible && stop.enabled
                         && stopTop.x >= composer.leftPadding - 1 && stopTop.y >= bottom.y
                         && stopBottom.x <= composer.width - composer.rightPadding + 1
                         && stopBottom.y <= composer.height - composer.bottomPadding + 1
             })
         }
+    }
+
+    Component { id: pasteProbe; TextEdit { visible: false; textFormat: TextEdit.PlainText } }
+
+    function test_copyShareAndBranchAreSeparateActions() {
+        const raw = "原样  保留空格\n第二行 Ω"
+        const message = Object.assign(row("owned-share", raw), {kind: "user", seq: 47})
+        const card = createView(messageFactory, {message: message, sessionId: "share-session",
+                                actionsEnabled: true, extensions: noExtensions})
+        const share = findChild(card, "shareMessage"), probe = createTemporaryObject(pasteProbe, testCase)
+        const forks = []
+        card.forkRequested.connect(seq => forks.push(seq))
+        const menu = Array.from(share.data).find(item => item instanceof GX.Menu)
+        verify(menu)
+        mouseClick(share)
+        tryCompare(menu, "opened", true)
+        const copy = menu.itemAt(0), branch = menu.itemAt(1)
+        compare(copy.text, qsTranslate("ChatMessage", "复制分享文本"))
+        compare(branch.text, qsTranslate("ChatMessage", "从此处分支"))
+        mouseClick(copy)
+        tryCompare(menu, "visible", false)
+        probe.paste()
+        compare(probe.text, qsTranslate("ChatMessage", "你") + "\n" + raw)
+        compare(forks, [])
+        mouseClick(share)
+        tryCompare(menu, "opened", true)
+        mouseClick(branch)
+        tryCompare(menu, "visible", false)
+        compare(forks, [47])
+        probe.clear()
+        probe.paste()
+        compare(probe.text, qsTranslate("ChatMessage", "你") + "\n" + raw)
+    }
+
+    function test_publicMessageActionsAndReasoningKeepComposerInPlace() {
+        const f = dockFixture(1120, 820, false)
+        const workspace = f.workspace, session = f.b
+        const text = "  原样复制 <文字>\n第二行  Ω"
+        const user = Object.assign(row("user-owned", text), {kind: "user", canEdit: true, canRetry: true,
+                                                            timestampMs: 1715438580000})
+        const assistant = Object.assign(row("reply-owned", "可公开的回答"), {thinking: "可公开的思考摘要"})
+        session.messages.append(user)
+        session.messages.append(assistant)
+        workspace.currentDraft.text = "这里是尚未发送的草稿"
+        const list = findChild(workspace, "chatTranscript"), editor = workspace.composer.editor
+        tryVerify(() => !!list.itemAtIndex(0) && !!list.itemAtIndex(1))
+        const u = list.itemAtIndex(0), reply = list.itemAtIndex(1)
+        const bubble = findChild(u, "userBubble"), copy = findChild(u, "copyMessage")
+        const versions = findChild(u, "messageVersions"), reasoning = findChild(reply, "toggleReasoning")
+        const dock = sceneRect(workspace.composer)
+        verify(bubble && copy && versions && reasoning)
+        const bubbleBox = sceneRect(bubble), rowBox = sceneRect(u)
+        verify(bubbleBox.x - rowBox.x > rowBox.x + rowBox.width - bubbleBox.x - bubbleBox.width)
+        compare(bubble.background.radius, 16)
+        compare(bubble.leftPadding, 12)
+        compare(bubble.rightPadding, 12)
+        compare(bubble.topPadding, 10)
+        compare(bubble.bottomPadding, 10)
+        GX.GxdeTheme.followSystem = false
+        for (const dark of [false, true]) {
+            GX.GxdeTheme.isDark = dark
+            const expected = dark ? "#2c2c2c" : "#ebebeb"
+            const windowItem = f.window.contentItem
+            const p = bubble.mapToItem(windowItem, 30, 6)
+            tryVerify(() => {
+                const frame = grabImage(windowItem)
+                return Qt.colorEqual(frame.pixel(Math.floor(p.x * frame.width / windowItem.width),
+                                                 Math.floor(p.y * frame.height / windowItem.height)), expected)
+            })
+        }
+        compare(u.clock, Qt.formatTime(new Date(user.timestampMs), "hh:mm"))
+        compare(reply.clock, "")
+        verify(versions.Accessible.description.includes(session.sessionId) && versions.Accessible.description.includes(user.messageId))
+        const probe = createTemporaryObject(pasteProbe, testCase)
+        mouseClick(copy)
+        probe.paste()
+        compare(probe.text, text)
+        verify(!findChild(reply, "thinkingBody"))
+        mouseClick(reasoning)
+        tryVerify(() => !!findChild(reply, "thinkingBody") && findChild(reply, "thinkingBody").plainText === assistant.thinking)
+        compare(sceneRect(workspace.composer), dock)
+        mouseClick(reasoning)
+        tryVerify(() => !findChild(reply, "thinkingBody"))
+        compare(sceneRect(workspace.composer), dock)
+        compare(editor.text, "这里是尚未发送的草稿")
+        compare(session.sent.length, 0)
+    }
+
+    function test_transcriptMovesOnlyQuestionsOutOfTheFooter() {
+        const session = makeSession("mixed-pending")
+        const draft = createTemporaryObject(draftFactory, testCase, {session: session})
+        session.pendingRequests = [
+            {eventId: "q", sessionId: session.sessionId, epoch: 1, kind: "question", state: "pending", questions: []},
+            {eventId: "a", sessionId: session.sessionId, epoch: 1, kind: "approval", state: "pending",
+             timed: false, toolName: "read", reason: "读取合成样本", questions: []}]
+        session.messages.append(Object.assign(row("tool-entry", ""), {kind: "tool", toolName: "read", status: "complete",
+            toolArguments: '{"path":"owned.txt"}', toolResult: "来自本次读取"}))
+        const display = createView(transcriptFactory, {session: session, draft: draft, extensions: noExtensions})
+        tryVerify(() => !!display.view.footerItem && !!display.view.itemAtIndex(0))
+        const cards = display.view.footerItem.children.filter(item => item.request !== undefined)
+        compare(cards.map(card => card.request.eventId), ["a"])
+        const tool = display.view.itemAtIndex(0), toggle = findChild(tool, "toolDetailsToggle")
+        compare(toggle.height, 24)
+        compare(findChild(tool, "toolSummary").font.pixelSize, 13)
+        const disclosure = toggle.contentItem.children.find(item => item.glyph !== undefined)
+        verify(disclosure)
+        compare(disclosure.width, 16)
+        compare(disclosure.height, 16)
+        mouseClick(toggle)
+        tryVerify(() => tool.toolExpanded && findChild(tool, "toolDetailResult").text === "来自本次读取")
+        compare(session.replies, [])
+        compare(session.pendingRequests.map(request => request.eventId), ["q", "a"])
     }
 
     function test_streamingMarkdownKeepsCodeAndRawMarkupLiteral() {

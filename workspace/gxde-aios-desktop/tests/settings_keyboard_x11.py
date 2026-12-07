@@ -16,7 +16,7 @@ from attachments.verify import boot_display, require
 from f142.settings_x11 import Desktop, digest, _FOCUSED
 from genuine_shell_x11 import environment, module_files
 
-MAIN = 'GXDE AIOS · 桌面工作台'
+MAIN = '小埃同学'
 SETTINGS = '工作台设置'
 GROUPS = ('引擎连接', '远程设备', '社区扩展', '模型请求', '数据目录', '连接代理')
 HEADINGS = ('连接到 DSH', '远程访问', '扩展', '模型请求参数', '桌面数据目录', '桌面到 DSH 的连接代理')

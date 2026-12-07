@@ -12,10 +12,23 @@
 #include "desk/PortalPlacement.h"
 #include "desk/TodoWindowPlacement.h"
 #include "remote/RemoteQrCode.h"
+#include "preferences/ChatWindowBackground.h"
+#include "engine/DshManagement.h"
 #if QT_VERSION < QT_VERSION_CHECK(6, 10, 0)
 #include "engine/SessionFilterModel.h"
 #endif
 
+struct ManagementRegistration {
+    Q_GADGET
+    QML_FOREIGN(DshManagement)
+    QML_NAMED_ELEMENT(DshManagement)
+    QML_UNCREATABLE("Use the management controller for the active host")
+};
+struct WindowBackgroundRegistration {
+    Q_GADGET
+    QML_FOREIGN(ChatWindowBackground)
+    QML_NAMED_ELEMENT(ChatWindowBackground)
+};
 struct MimeDropRegistration {
     Q_GADGET
     QML_FOREIGN(AttachmentDrop)

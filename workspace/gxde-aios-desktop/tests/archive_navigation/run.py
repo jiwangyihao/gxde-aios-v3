@@ -216,7 +216,7 @@ def start_desktop(name, dpi, size, report):
 
         def lookup():
             found = sp.run(["xdotool", "search", "--all", "--onlyvisible", "--pid", str(process.pid),
-                            "--name", "^GXDE AIOS · 桌面工作台$"], capture_output=True, text=True, timeout=3)
+                            "--name", "^小埃同学$"], capture_output=True, text=True, timeout=3)
             ids = found.stdout.split()
             require(len(ids) <= 1, "duplicate-owner-windows")
             return ids[0] if ids else None

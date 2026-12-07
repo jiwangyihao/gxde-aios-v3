@@ -12,7 +12,21 @@ QtObject {
     property var pending: null
     property var recoverable: []
     property string error: ""
+    // Set only for a structured admission refusal bound to this draft's original prompt.
+    property var admissionFailure: null
+    function ownsAdmissionFailure(owner, requestId) {
+        const failure = admissionFailure
+        return !!failure && !!owner && owner === session && owner === failure.owner
+                && !!requestId && requestId === failure.requestId
+    }
+    function awaitsReceipt(requestId) {
+        return !!pending && !!requestId && pending.requestId === requestId
+                && session === pending.owner && session === replySession
+    }
     readonly property bool submitting: pending !== null
+    signal queued()
+    readonly property bool queueMode: !!session && session.mode === "queue"
+    onQueueModeChanged: if (pending) pending.reportQueue = false
     readonly property string currentGrantScope: session ? session.fileGrantScope : ""
     onCurrentGrantScopeChanged: revokeStaleGrants()
     property var requestAnswers: Object.create(null)
@@ -24,6 +38,7 @@ QtObject {
 
     onSessionChanged: {
         pending = null
+        admissionFailure = null
         requestAnswers = Object.create(null)
         if (session) replySession = session
     }
@@ -122,10 +137,11 @@ QtObject {
         if (!session || !session.ready || submitting || !hasContent)
             return false
         error = ""
-        pending = { text: text, attachments: attachments, revision: revision }
+        admissionFailure = null
+        pending = { owner: session, requestId: "", text: text, attachments: attachments,
+                    revision: revision, reportQueue: queueMode }
         if (!session.send(pending.text, pending.attachments)) {
             pending = null
-            error = session.error || qsTr("消息未发送，草稿已保留。")
             return false
         }
         return true
@@ -133,20 +149,33 @@ QtObject {
 
     property Connections replies: Connections {
         target: root.replySession
+        function onSendStarted(requestId) {
+            const p = root.pending
+            if (p && requestId && !p.requestId && p.owner === root.session && p.owner === root.replySession)
+                p.requestId = requestId
+        }
         function onSendAccepted(requestId) {
-            if (!root.pending || root.session !== root.replySession)
+            if (!root.awaitsReceipt(requestId))
                 return
+            const reportQueue = root.pending.reportQueue && root.revision === root.pending.revision
             if (root.revision === root.pending.revision) {
                 root.text = ""
                 root.attachments = []
             }
             root.pending = null
             root.error = ""
+            if (reportQueue) root.queued()
         }
-        function onSendFailed(requestId, reason) {
-            if (root.session !== root.replySession) return
+        function onSendFailed(requestId, error, details) {
+            if (!root.awaitsReceipt(requestId)) return
+            const owner = root.session
+            if (details.code === "session/attachment-invalid" && details.reason === "MODEL_DOES_NOT_SUPPORT_IMAGES") {
+                root.admissionFailure = { owner: owner, sessionId: owner.sessionId, requestId: requestId,
+                    code: details.code, reason: details.reason, diagnostic: error,
+                    message: qsTr("当前模型不支持图片。图片和文字已保留，请换用支持图片的模型后重试。") }
+            }
+            // All other failures keep their native session/connection presentation.
             root.pending = null
-            root.error = reason
         }
         function onImagePromptFailed(requestId, reason, originalText, originalItems) {
             root.recoverImagePrompt(requestId, reason, originalText, originalItems)

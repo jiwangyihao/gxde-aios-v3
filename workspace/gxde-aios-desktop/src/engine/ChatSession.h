@@ -18,6 +18,7 @@ class ChatSession final : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QString sessionId READ sessionId CONSTANT)
+    Q_PROPERTY(QVariant updatedAtMs READ updatedAtMs NOTIFY changed)
     Q_PROPERTY(QString title READ title NOTIFY changed)
     Q_PROPERTY(QString workspaceId READ workspaceId NOTIFY changed)
     Q_PROPERTY(QString cwd READ cwd NOTIFY changed)
@@ -26,6 +27,7 @@ class ChatSession final : public QObject
     Q_PROPERTY(bool ready READ ready NOTIFY changed)
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
+    Q_PROPERTY(QString errorRequestId READ errorRequestId NOTIFY changed)
     Q_PROPERTY(bool sending READ sending NOTIFY changed)
     Q_PROPERTY(ChatMessageModel *messages READ messages CONSTANT)
     Q_PROPERTY(QVariantList pendingRequests READ pendingRequests NOTIFY changed)
@@ -37,6 +39,9 @@ class ChatSession final : public QObject
     Q_PROPERTY(QString agentPreset READ agentPreset NOTIFY changed)
     Q_PROPERTY(QVariantMap model READ model NOTIFY changed)
     Q_PROPERTY(QVariantList availableModels READ availableModels NOTIFY changed)
+    Q_PROPERTY(QString reasoningEffort READ reasoningEffort NOTIFY changed)
+    Q_PROPERTY(QVariantList reasoningEffortOptions READ reasoningEffortOptions NOTIFY changed)
+    Q_PROPERTY(QVariantMap reasoningEffortTarget READ reasoningEffortTarget NOTIFY changed)
     Q_PROPERTY(QString imageInputCapability READ imageInputCapability NOTIFY changed)
     Q_PROPERTY(QString fileGrantScope READ fileGrantScope NOTIFY changed)
     Q_PROPERTY(QVariantMap context READ context NOTIFY changed)
@@ -47,6 +52,7 @@ class ChatSession final : public QObject
     Q_PROPERTY(QVariantMap permissions READ permissions NOTIFY changed)
 public:
     QString sessionId() const { return m_id; }
+    QVariant updatedAtMs() const { return m_updatedAtMs < 0 ? QVariant{} : QVariant(m_updatedAtMs); }
     QString title() const;
     QString workspaceId() const { return m_workspace; }
     QString cwd() const { return m_cwd; }
@@ -55,6 +61,7 @@ public:
     bool ready() const { return m_ready; }
     QString status() const;
     QString error() const { return m_error; }
+    QString errorRequestId() const { return m_errorRequestId; }
     bool sending() const { return !m_sendId.isEmpty() || !m_branchId.isEmpty(); }
     ChatMessageModel *messages() { return &m_messages; }
     QVariantList pendingRequests() const;
@@ -67,6 +74,9 @@ public:
     QString agentPreset() const;
     QVariantMap model() const;
     QVariantList availableModels() const;
+    QString reasoningEffort() const;
+    QVariantList reasoningEffortOptions() const;
+    QVariantMap reasoningEffortTarget() const;
     QString imageInputCapability() const;
     QString fileGrantScope() const;
     QVariantMap context() const;
@@ -85,6 +95,8 @@ public:
     Q_INVOKABLE void removeQueued(const QString &itemId);
     Q_INVOKABLE void steerQueued(const QString &itemId);
     Q_INVOKABLE void setModel(const QString &provider, const QString &modelId);
+    // Capture reasoningEffortTarget when opening the picker, not when accepting it.
+    Q_INVOKABLE bool setReasoningEffort(const QString &effort, const QVariantMap &displayedTarget);
     Q_INVOKABLE void setPermissionPreset(const QString &preset);
     Q_INVOKABLE bool hasPendingApproval(const QString &eventId, quint64 epoch) const;
     Q_INVOKABLE bool respondApproval(const QString &eventId, const QString &decision,
@@ -95,8 +107,9 @@ public:
 
 signals:
     void changed();
+    void sendStarted(const QString &requestId);
     void sendAccepted(const QString &requestId);
-    void sendFailed(const QString &requestId, const QString &error);
+    void sendFailed(const QString &requestId, const QString &error, const QVariantMap &details);
     // Admission is not model delivery. Recovery belongs to this exact request/session.
     void imagePromptFailed(const QString &requestId, const QString &error, const QString &text,
                            const QVariantList &attachments);
@@ -121,8 +134,17 @@ private:
     void applyCompactStream(const QJsonArray &records);
     void renderAttempt();
     void rebuildMessages();
+    QJsonObject followAddress() const;
+    void reconcileChildren();
+    void stopChildren();
+    void queueChildFollow(ChatSession *child, bool priority = false);
+    void scheduleChildFollows();
+    void pumpChildFollows(bool rotate = false);
+    void publishChildTurns();
+    ChatMessageModel &turnMessages(int turn);
     void resync(const QString &reason);
     void fail(const QString &reason);
+    void setError(const QString &message = {}, const QString &requestId = {});
     int forkPoint(int promptSeq) const;
     QJsonObject promptFor(const QString &messageId) const;
     QJsonObject promptBefore(int seq) const;
@@ -132,13 +154,15 @@ private:
     void sendContent(QJsonArray content, const QString &requestId);
     void uploadNext(QList<DshTransport::Attachment> attachments, int index, QJsonArray content,
                     const QString &requestId, quint64 epoch);
-    void finishSend(const QString &requestId, const QString &error);
+    void finishSend(const QString &requestId, const QString &error, const QVariantMap &details = {});
     bool checkSendTarget(const QString &requestId);
     void abandonPreparation();
     void rememberImagePrompt(const QString &requestId, const QJsonArray &content);
     void settleImageTurn(int turn, const QJsonObject &reason);
     void recoverImagePrompts(const QString &reason);
     QVariantMap promptModel() const;
+    QVariantMap modelReasoning(const QVariantMap &selection) const;
+    bool changeModelSelection(const QJsonObject &selection);
     void queueAction(const QString &itemId, const QJsonObject &action);
     bool canAct();
     bool addRequest(const QJsonObject &event, quint64 epoch);
@@ -155,6 +179,8 @@ private:
     ChatEngine *m_engine;
     const QString m_id;
     QString m_workspace, m_cwd, m_error, m_mode = QStringLiteral("queue");
+    QString m_errorRequestId;
+    qint64 m_updatedAtMs = -1;
     int m_manualRank = -1;
     bool m_orderMovable = false;
     ChatMessageModel m_messages;
@@ -163,6 +189,23 @@ private:
     QVariantMap m_requestAccounting;
     QSet<QString> m_explicitZeroCounters;
     QMap<int, QJsonObject> m_events;
+    // Passive direct-child observers never join the selectable session inventory.
+    ChatSession *m_observedParent = nullptr;
+    QMap<QString, ChatSession *> m_children;
+    static constexpr int MaxChildFollows = 4;
+    QList<ChatSession *> m_childFollowing, m_childFollowQueue;
+    QTimer m_childFollowTimer;
+    bool m_childPumpPending = false, m_childQueued = false, m_childNeedsRefresh = true;
+    QString m_childMode, m_childLabel, m_childPreset;
+    int m_childDescriptorSeq = -1;
+    struct ChildTurn {
+        ChatMessageModel *messages = nullptr;
+        QString messageId;
+        QVariant timestampMs;
+        QString status = QStringLiteral("unknown");
+        int seq = -1;
+    };
+    QMap<int, ChildTurn> m_childTurns;
     struct ContextSample {
         QString provider, model;
         qint64 budget = -1, reported = -1;

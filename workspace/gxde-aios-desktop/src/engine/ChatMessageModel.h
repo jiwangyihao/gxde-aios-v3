@@ -13,11 +13,14 @@ public:
     enum Role {
         MessageIdRole = Qt::UserRole + 1, KindRole, TextRole, ThinkingRole,
         ToolNameRole, ToolArgumentsRole, ToolResultRole, AttachmentsRole,
-        StreamingRole, StatusRole, SeqRole, TurnIdRole, CanEditRole, CanRetryRole
+        StreamingRole, StatusRole, SeqRole, TurnIdRole, CanEditRole, CanRetryRole,
+        ParentSessionIdRole, ChildSessionIdRole, RunIdRole, AgentNameRole, ChildMessagesRole, TimestampMsRole
     };
     struct Message {
         QString id, kind, text, thinking, toolName, toolArguments, status, turnId;
-        QVariant toolResult;
+        QString parentSessionId, childSessionId, runId, agentName;
+        ChatMessageModel *childMessages = nullptr;
+        QVariant toolResult, timestampMs;
         QVariantList attachments;
         int seq = -1;
         bool streaming = false, canEdit = false, canRetry = false;

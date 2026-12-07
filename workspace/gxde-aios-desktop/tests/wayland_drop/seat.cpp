@@ -348,8 +348,8 @@ private:
                 const auto title = entry.top->title();
                 // Qt may decorate the native xdg title with the application display name.
                 if (eligible && (title == QStringLiteral("传送门 · GXDE AIOS")
-                    || title == QStringLiteral("传送门 · GXDE AIOS — GXDE AIOS · 桌面工作台")
-                    || title == QStringLiteral("传送门 · GXDE AIOS – GXDE AIOS · 桌面工作台"))) {
+                    || title == QStringLiteral("传送门 · GXDE AIOS — 小埃同学")
+                    || title == QStringLiteral("传送门 · GXDE AIOS – 小埃同学"))) {
                     source = entry.top;
                     ++sources;
                 }

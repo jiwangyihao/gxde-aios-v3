@@ -612,9 +612,9 @@ private slots:
                  : QStringLiteral("This release of GXDE AIOS does not declare an application license."));
         QCOMPARE(label(dialog, "aboutShellSource"), chinese ? QStringLiteral("本应用源码：https://github.com/jiwangyihao/gxde-aios-v3")
                  : QStringLiteral("Source for this application: https://github.com/jiwangyihao/gxde-aios-v3"));
-        QCOMPARE(label(dialog, "aboutLegacyReference"), chinese
-                 ? QStringLiteral("旧版参考项目 gxde-ai-see（GXDE OS Team）的许可是 GPL-3.0-or-later。")
-                 : QStringLiteral("Legacy reference: gxde-ai-see by GXDE OS Team, licensed under GPL-3.0-or-later."));
+        QCOMPARE(label(dialog, "aboutLegacyHeading"), chinese ? QStringLiteral("旧版参考：gxde-ai-see")
+                 : QStringLiteral("Legacy reference: gxde-ai-see"));
+        QCOMPARE(label(dialog, "aboutLegacyReference"), QStringLiteral("© 2026 GXDE OS Team · GPL-3.0-or-later"));
         capture(dialog, localeName);
         auto *close = windowItem(dialog, QStringLiteral("aboutCloseButton"));
         QVERIFY(close && close->isVisible() && close->window() == dialog);
@@ -707,7 +707,7 @@ private slots:
         auto *hint = item->findChild<QQuickItem *>("answerHint");
         auto *send = item->findChild<QQuickItem *>("submitAnswers");
         QVERIFY(hint && send && hint->isVisible() && hint->width() > 0 && hint->height() > 0);
-        QCOMPARE(hint->property("text").toString(), QStringLiteral("会话尚未就绪。请在同步完成后提交回答。"));
+        QCOMPARE(hint->property("text").toString(), QStringLiteral("连接恢复后可提交"));
         QVERIFY(item->property("allAnswered").toBool() && !send->isEnabled());
         QCOMPARE(peer.sockets.size(), 1);
         QCOMPARE(peer.sockets.first()->state(), QAbstractSocket::ConnectedState);
@@ -715,14 +715,16 @@ private slots:
         const auto center = send->mapToScene(send->boundingRect().center()).toPoint();
         QVERIFY(QRect(QPoint(), window.size()).contains(center));
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, center);
-        QVariant accepted;
-        QVERIFY(QMetaObject::invokeMethod(item, "submitAnswers", Q_RETURN_ARG(QVariant, accepted)));
+        QVariant owner, accepted;
+        QVERIFY(QMetaObject::invokeMethod(item, "questionOwner", Q_RETURN_ARG(QVariant, owner)));
+        QVERIFY(QMetaObject::invokeMethod(item, "submitAnswers", Q_RETURN_ARG(QVariant, accepted), Q_ARG(QVariant, owner)));
         QVERIFY(!accepted.toBool());
         QCOMPARE(peer.answers.size(), 0);
 
         peer.sendItem(peer.followStream, {{"type", "snapshot"}, {"header", QJsonObject{{"id", "s"}}},
                                          {"cursor", -1}, {"records", QJsonArray{}}});
         QTRY_VERIFY(session->ready() && send->isEnabled());
+        QCOMPARE(hint->property("text").toString(), QStringLiteral("待提交"));
         QCOMPARE(chat.connectionEpoch(), epoch);
         QCOMPARE(peer.sockets.size(), 1);
         QCOMPARE(peer.answers.size(), 0); // Synchronization alone does not submit the retained answer.
@@ -765,6 +767,7 @@ private slots:
                 required property var liveSession
                 width: 500
                 session: liveSession
+                notificationTarget: true
                 request: session.pendingRequests[0] || ({})
                 draft: ChatDraft { session: liveSession }
             })", QUrl());
@@ -778,6 +781,23 @@ private slots:
         window.show();
         window.requestActivate();
         QTRY_VERIFY(window.isExposed());
+        auto *heading = item->findChild<QQuickItem *>("notifiedApprovalHeading");
+        QVERIFY(heading && heading->isVisible());
+        QCOMPARE(heading->property("text").toString(), QStringLiteral("查看审批请求"));
+        QVERIFY(QMetaObject::invokeMethod(item, "focusNotifiedApproval"));
+        QTRY_VERIFY(heading->hasActiveFocus());
+        {
+            const bool wasActive = QAccessible::isActive();
+            const auto restore = qScopeGuard([wasActive] { QAccessible::setActive(wasActive); });
+            QAccessible::setActive(true);
+            auto *accessibleHeading = QAccessible::queryAccessibleInterface(heading);
+            QVERIFY(accessibleHeading);
+            QCOMPARE(accessibleHeading->text(QAccessible::Name), QStringLiteral("查看审批请求"));
+            QCOMPARE(accessibleHeading->text(QAccessible::Description), QStringLiteral("会话：s；请求：approval-1"));
+        }
+        QTest::keyClick(&window, Qt::Key_Return);
+        QTest::keyClick(&window, Qt::Key_Space);
+        QCOMPARE(peer.answers.size(), 0);
         auto *allow = item->findChild<QQuickItem *>("approvalAllow");
         QVERIFY(allow && allow->isEnabled());
         allow->forceActiveFocus(Qt::TabFocusReason);

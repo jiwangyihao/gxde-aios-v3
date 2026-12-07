@@ -26,6 +26,8 @@ class ExtensionHost : public QObject {
     Q_PROPERTY(QVariantMap panel READ panel NOTIFY changed)
     Q_PROPERTY(bool panelVisible READ panelVisible NOTIFY changed)
     Q_PROPERTY(bool panelBusy READ panelBusy NOTIFY changed)
+    Q_PROPERTY(QUrl xiaoaiTitleAvatar READ xiaoaiTitleAvatar CONSTANT)
+    Q_PROPERTY(QUrl xiaoaiHeroAvatar READ xiaoaiHeroAvatar CONSTANT)
     Q_PROPERTY(QVariantList mascotPacks READ mascotPacks NOTIFY mascotChanged)
     Q_PROPERTY(QString mascotDirectory READ mascotDirectory WRITE setMascotDirectory NOTIFY mascotChanged)
     Q_PROPERTY(QString selectedMascot READ selectedMascot WRITE selectMascot NOTIFY mascotChanged)
@@ -51,6 +53,8 @@ public:
     QVariantMap panel() const;
     bool panelVisible() const { return m_panelVisible; }
     bool panelBusy() const { return m_panelLoading; }
+    QUrl xiaoaiTitleAvatar() const;
+    QUrl xiaoaiHeroAvatar() const;
     QVariantList mascotPacks() const { return m_packs; }
     QString mascotDirectory() const { return m_packDirectory; }
     QString selectedMascot() const { return m_selectedPack; }
@@ -77,6 +81,10 @@ public:
     Q_INVOKABLE void refreshPanel();
     Q_INVOKABLE QString watchSlot(const QString &slot, const QString &sessionId, const QString &messageId);
     Q_INVOKABLE void unwatchSlot(const QString &token);
+    Q_INVOKABLE QString watchPanelData(const QString &package, const QString &id,
+                                      const QString &sessionId = {}, const QString &messageId = {});
+    Q_INVOKABLE QVariantMap panelData(const QString &token) const;
+    Q_INVOKABLE void unwatchPanelData(const QString &token);
     Q_INVOKABLE QString imageSource(const QString &package, const QString &source);
     Q_INVOKABLE void dismissError();
     Q_INVOKABLE void reloadMascots();
@@ -112,6 +120,13 @@ private:
         QString package, id, sessionId, messageId, revision;
         QJsonValue data;
         bool panel = false;
+        QString observerToken;
+    };
+    struct PanelDataWatch {
+        Subscription target;
+        QString key;
+        quint64 catalogGeneration = 0, request = 0;
+        bool attempted = false, live = false;
     };
     void touch();
     void fail(const QString &message);
@@ -131,6 +146,7 @@ private:
     QUrl endpoint(const QString &path, const QString &sessionId = {}, const QString &messageId = {}) const;
     void connectStream();
     void reconcileSubscriptions();
+    void requestPanelData(const QString &token);
     void sendSubscription(const QString &key);
     void streamMessage(const QString &message);
     void sendFrame(const QJsonObject &message);
@@ -148,6 +164,7 @@ private:
     QHash<QString, QPair<qint64, QJsonObject>> m_earlyCompletions;
     QHash<QString, QVariantMap> m_watches;
     QHash<QString, Subscription> m_subscriptions;
+    QHash<QString, PanelDataWatch> m_panelDataWatches;
     QHash<QString, QString> m_images;
     QWebSocket m_socket;
     QTimer m_reconnect, m_heartbeat, m_expiry, m_refreshDebounce;
