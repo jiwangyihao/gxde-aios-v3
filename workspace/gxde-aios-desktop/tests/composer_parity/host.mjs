@@ -282,6 +282,14 @@ try {
   for await (const line of input) {
     assert.ok(line.length <= 128);
     if (line === 'observe') emit(await snapshot());
+    else if (line === 'prepare-offline-session') {
+      assert.equal((await snapshot()).sessions.length, 0);
+      const {ref} = await host.ctx.gxdeWorkspace.openDirectory(join(state, 'work'));
+      const {sessionId} = await host.ctx.gxdeWorkspace.createSession(ref);
+      const title = 'Original offline session';
+      await host.ctx.sessionController.rename({sessionId, title});
+      emit({sessionId, title});
+    }
     else if (line === 'hold-prompt') {
       assert.equal(promptHold, null);
       const record = {id: randomUUID(), armedAt: Date.now(), releasedAt: null, finishedAt: null};

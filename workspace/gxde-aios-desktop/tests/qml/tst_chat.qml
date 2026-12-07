@@ -659,6 +659,25 @@ TestCase {
         compare(b.sent.length, 0)
     }
 
+    function test_offlineHomeDraftRemainsWritableWithoutRepeatingConnectionNotice() {
+        const engine = createTemporaryObject(engineFactory, testCase, {connected: false})
+        const view = createView(workspaceFactory, {engine: engine, extensions: noExtensions})
+        const editor = view.composer.editor
+        const status = findChild(view.composer, "chatAdmissionStatus")
+        const send = findChild(view.composer, "sendMessage")
+        const hint = qsTranslate("ChatComposer", "输入消息，或拖入文件")
+        compare(editor.text, "")
+        compare(editor.placeholderText, hint)
+        compare(editor.Accessible.description, hint)
+        verify(editor.enabled && !editor.readOnly && !send.enabled && !status.visible)
+        editor.forceActiveFocus()
+        keyClick(Qt.Key_A)
+        keyClick(Qt.Key_Return)
+        compare(view.currentDraft.text, "a")
+        verify(!send.enabled && !status.visible)
+        compare(editor.Accessible.description, hint)
+    }
+
     function test_logoutKeepsEditorAndReattachesOnlyItsSession() {
         const engine = createTemporaryObject(engineFactory, testCase)
         const scope = engine.draftScope
@@ -692,6 +711,9 @@ TestCase {
         compare(retained.session, null)
         compare(view.composer.editor.text, original)
         verify(!view.composer.editor.readOnly)
+        const status = findChild(view.composer, "chatAdmissionStatus")
+        verify(!status.visible)
+        compare(view.composer.editor.Accessible.description, qsTranslate("ChatComposer", "输入消息，或拖入文件"))
         view.composer.editor.forceActiveFocus()
         view.composer.editor.cursorPosition = original.length
         keyClick(Qt.Key_Backspace)
@@ -716,6 +738,9 @@ TestCase {
         engine.sessionInventoryReady(engine.connectionEpoch)
         compare(retained.session, nextA)
         compare(view.composer.editor.text, edited)
+        compare(view.composer.editor.Accessible.description, view.composer.shortcutHint)
+        verify(!status.visible)
+        compare(nextA.sent.length, 0)
         compare(scratch.text, "scratch stays local")
         scratch.text = ""
         engine.selectSession("B")

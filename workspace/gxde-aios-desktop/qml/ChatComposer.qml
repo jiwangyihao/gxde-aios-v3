@@ -90,9 +90,10 @@ SurfaceCard {
     readonly property string shortcutHint: enterToSend ? qsTr("Enter 发送，Shift+Enter 换行")
                                                         : qsTr("Ctrl+Enter 发送，Enter 换行")
     readonly property string availabilityHint: draft.submitting ? qsTr("正在提交…")
-            : !connected ? qsTr("连接主机后发送。") : stopping ? qsTr("正在停止…")
+            : !connected ? "" : stopping ? qsTr("正在停止…")
             : session && !session.ready ? qsTr("正在同步会话，请稍候再发送。") : ""
-    readonly property string editHint: availabilityHint || (running ? qsTr("可以先写草稿，等本次回复结束后再发送。") : "")
+    readonly property string editHint: availabilityHint || (!connected ? qsTr("输入消息，或拖入文件")
+            : running ? qsTr("可以先写草稿，等本次回复结束后再发送。") : "")
     readonly property string editorDescription: input.inputMethodComposing || input.preeditText.length
             ? qsTr("按 Enter 确认输入，不会发送。") : editHint || shortcutHint
     Timer { id: queueNotice; interval: 3000 }
@@ -416,7 +417,7 @@ SurfaceCard {
                 text: root.showStop ? qsTr("停止") : qsTr("发送")
                 Accessible.name: text
                 Accessible.description: root.showStop ? (root.stopping ? root.availabilityHint : qsTr("停止当前会话的这次运行，不提交草稿。"))
-                                                    : root.editorDescription
+                                                    : root.connected ? root.editorDescription : root.availabilityHint
                 enabled: root.showStop ? root.connected && !!root.session?.ready && !root.stopping : root.canSubmit
                 property int pressedGeneration: -1
                 onPressed: pressedGeneration = root.actionGeneration

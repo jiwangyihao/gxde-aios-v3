@@ -16,7 +16,7 @@ def save(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + '\n', encoding='utf8')
 
 
-def inside():
+def inside(offline_home):
     profile = Path('/mnt/profile')
     assert not list(profile.iterdir()), 'A virgin profile is required'
     for name in ('home', 'dsh', 'agents', 'config', 'data', 'cache', 'state', 'run', 'f014', 'locale'):
@@ -28,15 +28,16 @@ def inside():
                LOCPATH='/mnt/profile/locale')
     command = ['xvfb-run', '-a', '-e', '/mnt/evidence/xvfb.stderr', '-s',
                '-screen 0 1600x1000x24 -dpi 96 -nolisten tcp -noreset', 'dbus-run-session', '--',
-               '/usr/bin/python3', '-B', str(HERE / 'seat.py')]
+               '/usr/bin/python3', '-B', str(HERE / ('offline_home.py' if offline_home else 'seat.py'))]
     return sp.call(command, env=env)
 
 
 def main():
     os.umask(0o077)
-    if sys.argv[1:] == ['--inside']:
-        return inside()
+    if sys.argv[1:] in (['--inside'], ['--inside', '--offline-home']):
+        return inside('--offline-home' in sys.argv[1:])
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--offline-home', action='store_true', help='Offline empty/filled drafts and same-session reconnect')
     for name in ('rootfs', 'sdk', 'runtime', 'install', 'work', 'artifacts'):
         parser.add_argument('--' + name, required=True, type=Path)
     args = parser.parse_args()
@@ -45,9 +46,22 @@ def main():
     out = args.artifacts.resolve(); out.mkdir(parents=True, exist_ok=False)
     work = args.work.resolve(); work.mkdir(parents=True, exist_ok=True)
     profile = Path(tempfile.mkdtemp(prefix='composer-', dir=work))
-    command = ['bwrap', '--unshare-all', '--new-session', '--die-with-parent', '--cap-drop', 'ALL', '--clearenv',
-               '--ro-bind', str(args.rootfs.resolve(strict=True)), '/', '--dev', '/dev', '--proc', '/proc',
-               '--tmpfs', '/dev/shm', '--tmpfs', '/tmp', '--tmpfs', '/run', '--tmpfs', '/mnt']
+    command = ['bwrap', '--unshare-all', '--new-session', '--die-with-parent', '--cap-drop', 'ALL', '--clearenv']
+    rootfs = args.rootfs.resolve(strict=True)
+    if rootfs == Path('/'):
+        for folder in ('/usr', '/bin', '/sbin', '/lib', '/lib64'):
+            path = Path(folder)
+            if path.is_symlink(): command += ['--symlink', os.readlink(path), folder]
+            elif path.is_dir(): command += ['--ro-bind', folder, folder]
+        command += ['--dir', '/etc']
+        for path in ('/etc/ld.so.cache','/etc/fonts','/etc/X11','/etc/dbus-1','/etc/passwd','/etc/group','/etc/localtime'):
+            if Path(path).exists(): command += ['--ro-bind', str(Path(path).resolve()), path]
+        # xvfb-run uses awk for terminal width. Keep the private /etc otherwise minimal.
+        if Path('/etc/alternatives/awk').is_symlink():
+            command += ['--dir', '/etc/alternatives', '--symlink', os.readlink('/etc/alternatives/awk'), '/etc/alternatives/awk']
+    else:
+        command += ['--ro-bind', str(rootfs), '/']
+    command += ['--dev', '/dev', '--proc', '/proc', '--tmpfs', '/dev/shm', '--tmpfs', '/tmp', '--tmpfs', '/run', '--tmpfs', '/mnt']
     for source, name in ((HERE.parents[2], 'source'), (args.install, 'install'),
                          (args.runtime, 'runtime'), (args.sdk, 'sdk')):
         command += ['--ro-bind', str(source.resolve(strict=True)), '/mnt/' + name]
@@ -73,6 +87,7 @@ def main():
     for key, value in env.items():
         command += ['--setenv', key, value]
     command += ['--', '/usr/bin/python3', '-B', '/mnt/source/gxde-aios-desktop/tests/composer_parity/run.py', '--inside']
+    if args.offline_home: command.append('--offline-home')
     with app.open('rb') as stream:
         binary_hash = hashlib.file_digest(stream, 'sha256').hexdigest()
     provenance = {'installed': str(app.resolve()), 'installedSha256': binary_hash,
