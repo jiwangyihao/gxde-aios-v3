@@ -102,8 +102,7 @@ Native.GXMainWindow {
         if (!todo) todo = todoComponent.createObject(todoComponent)
         if (!todo) return
         appHost.setTodoTrayEnabled(true)
-        todo.openWindow()
-        if (addEntry) todo.openNewEntry()
+        todo.openWindow(addEntry)
     }
     function activate(intent) {
         if (intent === "portal") { portal.openManual(); return }

@@ -19,11 +19,10 @@ SurfaceCard {
     readonly property string label: item.name || qsTr("附件")
     width: Math.min(maximumWidth, file || item.deliveryMode === "unavailable" ? 300 : 230)
     padding: Metrics.spaceS
-    cornerRadius: Metrics.radiusXL
     background: Rectangle {
         color: GX.GxdePalette.itemHover
         border.color: GX.GxdePalette.frameBorder
-        radius: chip.cornerRadius
+        radius: Metrics.radiusXL
     }
     contentItem: ColumnLayout {
         spacing: Metrics.spaceXS

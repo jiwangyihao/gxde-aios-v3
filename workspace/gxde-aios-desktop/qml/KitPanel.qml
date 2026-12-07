@@ -109,6 +109,15 @@ WorkbenchDialog {
             }
             Repeater {
                 model: root.documentToken ? [root.documentToken] : []
+                onItemRemoved: (index, retired) => {
+                    if (!root.active || !root.host.panelVisible) return
+                    for (let item = root.activeFocusItem; item; item = item.parent) {
+                        if (item !== retired) continue
+                        // Disarm the retired gesture without focusing a replacement action.
+                        root.standardButton(DialogButtonBox.Close).forceActiveFocus(Qt.TabFocusReason)
+                        break
+                    }
+                }
                 delegate: KitView {
                     required property string modelData
                     Layout.fillWidth: true

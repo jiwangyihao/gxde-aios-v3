@@ -117,9 +117,8 @@ class Accessibility(_screen._Accessibility):
 
 
 class Client:
-    def __init__(self, proc, access, diagnostics, prefix, launch_url):
+    def __init__(self, proc, access, diagnostics, prefix):
         self.proc, self.access, self.diagnostics, self.prefix = proc, access, diagnostics, prefix
-        self.launch_url = launch_url  # Anonymous-pipe capability: never record or pass it in argv.
         self.original_session = None
         self.proof, self.actions = Path(os.environ['F050_RUN']), []
         self.todo_window = None
@@ -161,8 +160,8 @@ class Client:
         self.action(kind, 'mousemove', x + width // 2, y + height // 2, 'click', 1,
                     accessibleName=node.name, rect=list(node.rect), point=[x + width // 2, y + height // 2], **details)
 
-    def click(self, name, kind='click', role=None):
-        self._click_node(self.find(name, enabled=True, role=role), kind)
+    def click(self, name, kind='click'):
+        self._click_node(self.find(name, enabled=True), kind)
 
     def focus(self, name):
         for _ in range(64):
@@ -315,6 +314,15 @@ class Client:
         require(stage in ('pending', 'disconnected', 'reconnected', 'reviewed', 'finished'), 'Unknown acknowledgement review stage')
         unknown_owner = stage in ('disconnected', 'reconnected')
         sent_name = '上次新增内容：' + command['sentText']
+        pending_status = '新增结果待确认。请刷新列表，看看这条待办是否已添加。'
+        reviewed_status = '已刷新列表。如果事项已添加，请点“结束核对”；如需重新提交，请点“重新编辑上次新增”。'
+        status_by_stage = {
+            'pending': pending_status,
+            'disconnected': '新增结果待确认。重新连接原主机，再刷新列表。',
+            'reconnected': pending_status,
+            'reviewed': reviewed_status,
+        }
+        review_messages = set(status_by_stage.values())
         def matches():
             nodes = self.access.nodes()
             def named(name):
@@ -327,8 +335,7 @@ class Client:
             sent, finish, reedit = (named(name) for name in (sent_name, '结束核对', '重新编辑上次新增'))
             refresh = named('刷新共享待办')
             rows = self.rows(nodes)
-            statuses = [value for node in nodes for value in (node.name, node.text)
-                        if value and ('结果待确认' in value or '已重新读取' in value)]
+            statuses = [value for node in nodes for value in (node.name, node.text) if value in review_messages]
             confirmed = any(value == '待办已添加。' for node in nodes for value in (node.name, node.text, node.description))
             if (not field or not add or not footer or (unknown_owner and owner) or
                     field.text != command['text'] or projection(dict(items=rows)) != expected):
@@ -339,8 +346,7 @@ class Client:
                 if sent or finish or reedit or statuses or add.enabled != bool(field.text):
                     return None
             else:
-                marker = '已重新读取' if stage == 'reviewed' else '结果待确认'
-                if not sent or add.enabled or confirmed or not any(marker in value for value in statuses):
+                if not sent or add.enabled or confirmed or set(statuses) != {status_by_stage[stage]}:
                     return None
                 if stage == 'reviewed':
                     if not finish or not finish.enabled or not reedit or reedit.enabled != (not field.text):
@@ -359,10 +365,16 @@ class Client:
         value = self.wait(matches, stage + ' acknowledgement review with separate unsent draft', seconds=25)
         return self.capture(command['artifact'], value)
 
-    def ack_connection(self, command):
+    def activate_todo_input(self):
+        # AT-SPI item focus and the native recipient of XTEST keys must agree.
+        run('xdotool', 'windowactivate', '--sync', self.todo_window)
+        require(run('xdotool', 'getactivewindow') == self.todo_window, 'Private seat has the wrong active window')
+
+    def ack_connection(self, command, launch_url):
         reconnecting = command['op'] == 'ack-relogin'
         require(command['stage'] == ('reconnected' if reconnecting else 'disconnected'), 'Wrong connection checkpoint')
         require(self.windows() == [self.todo_window], 'Start the connection action from the original sole Todo window')
+        self.activate_todo_input()
         self.click('连接待办主机', kind='open-product-connection-settings')
         settings = self.find('工作台设置')
         settings_windows = [self.window_info(window) for window in self.windows()
@@ -389,7 +401,7 @@ class Client:
                         target='native masked launch editor between the observed instruction and login button')
             self.action('clear-private-launch-field', 'key', '--clearmodifiers', 'ctrl+a')
             self.action('type-private-launch-capability', 'type', '--clearmodifiers', '--delay', 2, '--file', '-',
-                        input_text=self.launch_url, input='anonymous stdin; capability omitted')
+                        input_text=launch_url, input='anonymous stdin; capability omitted')
             self.find('连接', enabled=True)
             self.click('连接', kind='explicit-product-login')
             status = self.find('已登录 DSH').name
@@ -428,15 +440,13 @@ class Client:
         if op == 'view':
             return self.view(command['snapshot'], command['artifact'])
         if op not in ('view', 'draft-state', 'ack-state') and self.todo_window:
-            # AT-SPI focus is a Qt item property; XTEST delivers to the actual X input focus.
-            run('xdotool', 'windowactivate', '--sync', self.todo_window)
-            require(run('xdotool', 'getactivewindow') == self.todo_window, 'Private seat has the wrong active window')
+            self.activate_todo_input()
         if op in ('add', 'add-dialog', 'submit-draft'):
             before_ids = {row['id'] for row in self.rows()}
             field, button = '新的待办内容', '添加'
             if op == 'add-dialog':
                 require(self.find(field).text == command['preserveDraft'], 'Independent add must not replace the quick draft')
-                self.click('新建待办', kind='explicit-independent-new-entry', role='push button')
+                self._click_node(self.find('新建待办', enabled=True, role='push button'), 'explicit-independent-new-entry')
                 field, button = '新待办内容', '添加待办'
                 require(self.find(field).text == '', 'Each independent new-entry dialog starts empty')
                 self.fill(field, command['text'], keyboard)
@@ -486,18 +496,15 @@ class Client:
                     'An outstanding reply must not display the normal saved confirmation')
             return self.capture(command['artifact'], dict(submittedText=field.text, beforeRows=before, rows=self.rows(),
                                 qtPid=self.proc.pid, submitEnabled=False, keyboard=keyboard))
-        if op in ('ack-disconnect', 'ack-relogin'):
-            return self.ack_connection(command)
-        if op in ('ack-state', 'ack-return', 'ack-refresh', 'ack-finish'):
+        if op == 'ack-refresh':
+            return self.click('刷新共享待办', kind='explicit-ack-authority-refresh')
+        if op in ('ack-state', 'ack-return', 'ack-finish'):
             if op == 'ack-return':
                 require(command['stage'] in ('pending', 'reviewed'), 'Blind Return is only tested while review gates submission')
                 require(self.find('新的待办内容').text == command['text'] and not self.find('添加').enabled,
                         'Do not submit an unrelated draft after review has ended')
                 self.focus('新的待办内容')
                 self.action('ack-review-blind-return', 'key', '--clearmodifiers', 'Return', accessibleName='新的待办内容')
-            elif op == 'ack-refresh':
-                require(command['stage'] == 'reviewed', 'Refresh must read the authority before ending review')
-                self.click('刷新共享待办', kind='explicit-ack-authority-refresh')
             elif op == 'ack-finish':
                 require(command['stage'] == 'finished', 'End review must not resubmit or copy the old add')
                 self.click('结束核对', kind='explicit-end-ack-review')
@@ -631,7 +638,8 @@ def main():
             time.sleep(.05)
         qt_env = dict(os.environ, LANG='zh_CN.UTF-8', LC_ALL='zh_CN.UTF-8',
                       LOCPATH=str(Path(os.environ['F050_STATE']) / 'locale'), GXDE_DSH_LAUNCH_URL=config['url'])
-        proc = sp.Popen([str(app), '--todo'], env=qt_env, stdout=sp.DEVNULL, stderr=sp.PIPE)
+        proc = sp.Popen([str(app), '--todo'], env=qt_env,
+                        stdout=sp.DEVNULL, stderr=sp.PIPE)
         status['qtPid'] = proc.pid
         diagnostics = deque(maxlen=8)
         def collect_qml():
@@ -641,7 +649,7 @@ def main():
                     diagnostics.append(line[:320])
         Thread(target=collect_qml, daemon=True).start()
         access = Accessibility(proc.pid)
-        ui = Client(proc, access, diagnostics, prefix, config['url'])
+        ui = Client(proc, access, diagnostics, prefix)
         initial = ui.open_todo(config['snapshot'], generation)
         require(Path('/proc/' + str(proc.pid) + '/exe').resolve() == app, 'Not the original shipping Qt ELF process')
         argv = [os.fsdecode(arg) for arg in Path('/proc/' + str(proc.pid) + '/cmdline').read_bytes().split(b'\0') if arg]
@@ -653,7 +661,10 @@ def main():
         for line in sys.stdin:
             command, start = json.loads(line), len(ui.actions)
             try:
-                value = ui.command(command)
+                if command['op'] in ('ack-disconnect', 'ack-relogin'):
+                    value = ui.ack_connection(command, config['url'])
+                else:
+                    value = ui.command(command)
                 send(dict(value=value, actions=ui.actions[start:]))
                 if command['op'] == 'quit':
                     status['shutdown'] = value

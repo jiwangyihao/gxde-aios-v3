@@ -112,7 +112,7 @@ WorkbenchDialog {
                 leftPadding: 8 + 12 * Math.min(modelData.depth, 8)
                 enabled: root.sameAuthority && modelData.available
                 highlighted: root.current && root.shownSession === modelData.sessionId && root.shownMessage === modelData.messageId
-                Accessible.name: qsTr("查看版本：") + modelData.messageId
+                Accessible.name: qsTr("查看版本：%1").arg(modelData.messageId)
                 Accessible.description: modelData.depth
                     ? qsTr("父消息：%1 · 分叉截点 #%2").arg(modelData.parentMessageId).arg(modelData.cutSeq)
                     : qsTr("会话：%1 · 消息 #%2").arg(modelData.sessionId).arg(modelData.seq)
@@ -147,7 +147,7 @@ WorkbenchDialog {
         GX.Label {
             Layout.fillWidth: true
             visible: root.current
-            text: qsTr("当前版本：") + root.shownMessage
+            text: qsTr("当前版本：%1").arg(root.shownMessage)
             textFormat: Text.PlainText
             elide: Text.ElideMiddle
         }
@@ -198,7 +198,7 @@ WorkbenchDialog {
         }
         GX.Label {
             Layout.fillWidth: true
-            text: qsTr("不支持单独删除消息版本；不会删除会话或级联删除其他版本。")
+            text: qsTr("此处可查看和复制版本正文，不提供删除操作。")
             wrapMode: Text.Wrap
         }
     }

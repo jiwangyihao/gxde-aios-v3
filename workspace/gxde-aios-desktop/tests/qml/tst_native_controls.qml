@@ -9,7 +9,7 @@ import "../../qml/ShellMetrics.js" as Metrics
 GX.Pane {
     id: page
     width: 540; height: 460
-    background: Rectangle { color: GX.GxdePalette.window }
+    background: Rectangle { color: Qt.tint(GX.GxdePalette.window, GX.GxdePalette.settingsTile) }
     App.SurfaceCard {
         id: card
         anchors.fill: parent; anchors.margins: Metrics.spaceXL
@@ -53,18 +53,26 @@ GX.Pane {
             entry.clear(); receipt.text = ""; mouseMove(page, 1, 1)
             entry.forceActiveFocus(Qt.TabFocusReason)
         }
+        function paintedCardFill() {
+            const image = grabImage(page)
+            const point = card.mapToItem(page, 4, card.height / 2)
+            const y = Math.floor(point.y)
+            const fill = image.pixel(Math.floor(point.x), y)
+            compare(fill, image.pixel(2, y), "An ordinary frame must show its containing surface")
+            return fill
+        }
         function test_controlsFollowWindowAndKeepNativeKeys() {
-            const day = card.background.color.toString()
+            const day = paintedCardFill()
             keyClick(Qt.Key_X); keyClick(Qt.Key_2); compare(entry.text, "x2")
             accept.forceActiveFocus(Qt.TabFocusReason); keyClick(Qt.Key_Space); compare(receipt.text, "x2")
             option.forceActiveFocus(Qt.TabFocusReason); keyClick(Qt.Key_Space); compare(option.checked, true)
             choice.forceActiveFocus(Qt.TabFocusReason); keyClick(Qt.Key_Down); compare(choice.currentText, "Two")
             toggle.forceActiveFocus(Qt.TabFocusReason); keyClick(Qt.Key_Space); tryCompare(GX.GxdeTheme, "isDark", true)
-            tryVerify(() => card.background.color.toString() !== day)
-            verify(Colors.luminance(entry.color) > Colors.luminance(Qt.tint(card.background.color, entry.background.color)))
+            tryVerify(() => !Qt.colorEqual(paintedCardFill(), day))
+            verify(Colors.luminance(entry.color) > Colors.luminance(Qt.tint(paintedCardFill(), entry.background.color)))
             keyClick(Qt.Key_Space); tryCompare(GX.GxdeTheme, "isDark", false)
-            tryVerify(() => card.background.color.toString() === day)
-            verify(Colors.luminance(entry.color) < Colors.luminance(Qt.tint(card.background.color, entry.background.color)))
+            tryVerify(() => Qt.colorEqual(paintedCardFill(), day))
+            verify(Colors.luminance(entry.color) < Colors.luminance(Qt.tint(paintedCardFill(), entry.background.color)))
             reset.forceActiveFocus(Qt.TabFocusReason); keyClick(Qt.Key_Space); compare(entry.text, "")
             keyClick(Qt.Key_Backtab)
         }

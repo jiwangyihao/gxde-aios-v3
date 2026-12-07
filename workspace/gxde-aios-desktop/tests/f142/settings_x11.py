@@ -191,7 +191,11 @@ class Desktop(_Desktop):
                         return found[0]
                 return None
             self.click_node(self.wait("settings opener", opener))
-        self.click(name)
+        def navigation_item():
+            entries = [node for node in self.nodes() if node.role == "list item" and node.name == name]
+            require(len(entries) <= 1, "Ambiguous settings navigation item")
+            return entries[0] if entries else None
+        self.click_node(self.wait("settings navigation item: " + name, navigation_item))
         self.find("直接连接" if name == "连接代理" else "连接")
 
     def close_settings(self):
@@ -210,7 +214,7 @@ class Desktop(_Desktop):
         require(self.field("代理绑定的 DSH 地址").text == authority
                 and self.field("HTTP 代理地址").text == endpoint, "Visible routing fields differ")
         if empty_credentials:
-            self.find("本次未填写代理认证；留空保存不使用认证。")
+            self.find("用户名和密码为空。若此时保存，将不使用代理认证。")
 
     def save_proxy(self, peers, side):
         self.tab("连接代理")
@@ -225,8 +229,11 @@ class Desktop(_Desktop):
         self.type_private(peers.username(side))
         self.key("Tab")
         self.type_private(peers.password(side))
-        self.find("已输入代理认证，仅本次运行有效。")
-        self.click("保存桌面连接代理")
+        self.find("代理凭据已填写，尚未保存。保存后仅本次运行有效，不会写入磁盘。")
+        self.key("Tab")
+        self.wait("focus on Save connection proxy",
+                  lambda: bool(self.find("保存桌面连接代理", action=True).states & _FOCUSED))
+        self.key("space")
         self.find(_SAVED)
         self.route_ui(canonical(peers.authority(side), "https"), canonical(peers.endpoint(side), "http"),
                       empty_credentials=False)

@@ -24,27 +24,41 @@ GX.GXAbstractDialog {
     }
     onOpened: {
         life.decided = false
-        life.opener = transientParent ? transientParent.activeFocusItem : null
+        life.owner = transientParent
+        life.opener = life.owner ? life.owner.activeFocusItem : null
     }
     onClosed: {
-        const target = life.opener
+        const owner = life.owner
+        let target = life.opener
+        life.owner = null
         life.opener = null
         if (!life.decided) {
             life.decided = true
             rejected()
         }
-        // Restore keyboard input only to the live, visible owner of this modal.
-        if (target && target.visible && target.enabled && transientParent && transientParent.visible
-                && target.Window.window === transientParent) {
-            transientParent.requestActivate()
+        if (visible || !owner || owner !== transientParent || !owner.visible) return
+        if (!life.available(target, owner)) {
+            // A delegate may disappear while the modal is open. Keep a live tab stop
+            // chosen by the owner, otherwise use the owner's current Qt tab order.
+            target = owner.activeFocusItem
+            if (!life.available(target, owner) || !target.activeFocusOnTab)
+                target = owner.contentItem.nextItemInFocusChain(true)
+        }
+        if (life.available(target, owner)) {
+            owner.requestActivate()
             target.forceActiveFocus(Qt.BacktabFocusReason)
         }
     }
     frameData: [
         QtObject {
             id: life
+            property QtObject owner: null
             property Item opener: null
             property bool decided: true
+            function available(item, window) {
+                return item && item !== window.contentItem && item.Window.window === window
+                        && item.visible && item.enabled
+            }
         },
         ColumnLayout {
             anchors.fill: parent

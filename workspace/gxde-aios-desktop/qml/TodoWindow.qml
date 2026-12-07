@@ -28,7 +28,7 @@ GX.ApplicationWindow {
             if (!service.authenticated) return qsTr("新增结果待确认。重新连接原主机，再刷新列表。")
             if (!service.ready) return qsTr("新增结果待确认。请刷新列表，看看这条待办是否已添加。")
             if (!service.canReeditAdd) return qsTr("待办发往了另一台主机。请回到原主机核对。")
-            return qsTr("列表已重新读取。若找到了这条待办，结束核对；若仍需添加，重新编辑后再提交。")
+            return qsTr("已刷新列表。如果事项已添加，请点“结束核对”；如需重新提交，请点“重新编辑上次新增”。")
         }
         if (service.error) return service.error
         if (!service.authenticated) return qsTr("未连接待办主机。可以先写草稿，连接后再保存。")
@@ -61,12 +61,21 @@ GX.ApplicationWindow {
         radius: placement.backdropActive ? Metrics.radiusXL : 0
     }
 
-    function openWindow() {
+    function openWindow(addEntry) {
         if (visibility === Window.Minimized) showNormal()
-        else show()
+        else if (!visible) show()
+        // The row editor is a separate native window; activating its parent steals focus.
+        if (editDialog.visible) {
+            const editor = editText.Window.window
+            editor.raise()
+            editor.requestActivate()
+            return
+        }
         raise()
         requestActivate()
-        if (!newEntry.opened && !editDialog.opened) newTodo.forceActiveFocus()
+        if (newEntry.visible || removeDialog.visible) return
+        newTodo.forceActiveFocus()
+        if (addEntry && !newTodo.text.length) openNewEntry()
     }
     function openNewEntry() {
         newEntry.opener = activeFocusItem

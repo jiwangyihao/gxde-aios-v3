@@ -261,8 +261,9 @@ def run():
             draft=UNSENT, sentText=TARGET, additionalPosts=before_refresh['postCount'] - before_disconnect['postCount'],
             nativeSessionsUnchanged=True, coldRestart=False)
 
-        reviewed = proof.ack_ui(actor, 'ack-refresh', 'reviewed', committed['snapshot'], UNSENT,
-                                'explicit-get-restores-original-id')
+        # Sample the native GET before taking the accessibility snapshot and screenshot:
+        # normal polling resumes as soon as the explicit refresh succeeds.
+        proof.ui(actor, 'ack-refresh')
         refreshed = proof.observe('after-explicit-ui-refresh')
         proof.unchanged(before_refresh, refreshed, 'explicit-refresh-is-get-not-post')
         proof.check(refreshed['clientGetCount'] == before_refresh['clientGetCount'] + 1,
@@ -271,6 +272,8 @@ def run():
         refresh_reads = [row for row in refreshed['gets'] if row['source'] == 'client'][old_reads:]
         proof.check(len(refresh_reads) == 1 and refresh_reads[0]['http'] == 200 and not refresh_reads[0]['aborted'],
                     'Explicit recovery GET completes successfully on the real native route')
+        reviewed = proof.ack_ui(actor, 'ack-state', 'reviewed', committed['snapshot'], UNSENT,
+                                'explicit-get-restores-original-id')
         proof.check(reviewed['qtPid'] == original_qt_pid and refreshed['pid'] == committed['pid'] and
                     refreshed['snapshot']['owner'] == owner and reviewed['draftText'] == UNSENT,
                     'The same Qt and host recover one authority without losing unrelated unsent input')

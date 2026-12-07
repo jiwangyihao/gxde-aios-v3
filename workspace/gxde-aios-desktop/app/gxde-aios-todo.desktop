@@ -10,3 +10,9 @@ Icon=gxde-aios-todo
 Terminal=false
 Categories=Utility;
 StartupNotify=false
+Actions=NewTodo;
+
+[Desktop Action NewTodo]
+Name=New To-do
+Name[zh_CN]=新建待办
+Exec=gxde-aios-desktop --todo-add

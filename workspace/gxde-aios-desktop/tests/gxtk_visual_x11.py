@@ -296,7 +296,7 @@ class VisualDesktop(Desktop):
         values = {name: self.field(name).text for name in ('代理绑定的 DSH 地址', 'HTTP 代理地址')}
         require(values == {'代理绑定的 DSH 地址': PROXY_TARGET, 'HTTP 代理地址': PROXY_ADDRESS},
                 'Committed proxy input did not survive reopening')
-        self.find('本次未填写代理认证；留空保存不使用认证。')
+        self.find('用户名和密码为空。若此时保存，将不使用代理认证。')
         return values
 
     def auxiliary_actions(self, scheme):
