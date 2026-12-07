@@ -612,9 +612,9 @@ private slots:
                  : QStringLiteral("This release of GXDE AIOS does not declare an application license."));
         QCOMPARE(label(dialog, "aboutShellSource"), chinese ? QStringLiteral("本应用源码：https://github.com/jiwangyihao/gxde-aios-v3")
                  : QStringLiteral("Source for this application: https://github.com/jiwangyihao/gxde-aios-v3"));
-        QCOMPARE(label(dialog, "aboutLegacyReference"), chinese
-                 ? QStringLiteral("旧版参考项目 gxde-ai-see（GXDE OS Team）的许可是 GPL-3.0-or-later。")
-                 : QStringLiteral("Legacy reference: gxde-ai-see by GXDE OS Team, licensed under GPL-3.0-or-later."));
+        QCOMPARE(label(dialog, "aboutLegacyHeading"), chinese ? QStringLiteral("旧版参考：gxde-ai-see")
+                 : QStringLiteral("Legacy reference: gxde-ai-see"));
+        QCOMPARE(label(dialog, "aboutLegacyReference"), QStringLiteral("© 2026 GXDE OS Team · GPL-3.0-or-later"));
         capture(dialog, localeName);
         auto *close = windowItem(dialog, QStringLiteral("aboutCloseButton"));
         QVERIFY(close && close->isVisible() && close->window() == dialog);
