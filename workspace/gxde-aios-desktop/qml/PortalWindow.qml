@@ -47,6 +47,8 @@ GX.ApplicationWindow {
         }
     }
     property bool hideOnFullscreen: false
+    // A retained item or panel pin is not, by itself, a request to show a hidden window.
+    property bool hiddenForFullscreen: false
     readonly property bool desktopFullscreen: platform.fullscreen
     readonly property bool panelPinned: pinPanel.checked
     readonly property var currentItem: {
@@ -89,20 +91,25 @@ GX.ApplicationWindow {
         if (!hideOnFullscreen) return
         if (desktopFullscreen) {
             if (visible) hidePanel(true)
-        } else if (!visible && (panelPinned || store.hasStagedItems)) {
-            if (placement.resumeManualAfterFullscreen()) {
+        } else if (hiddenForFullscreen) {
+            hiddenForFullscreen = false
+            if (visible) return
+            if (!panelPinned && !store.hasStagedItems) {
+                placement.endManual()
+            } else if (placement.resumeManualAfterFullscreen()) {
                 store.refreshAvailability()
                 platform.refreshWindows()
             } else {
                 present(true)
             }
-        } else if (!visible) {
-            placement.endManual()
         }
     }
     onHideOnFullscreenChanged: {
         if (hideOnFullscreen && desktopFullscreen && visible) hidePanel(true)
-        else if (!hideOnFullscreen && !visible) placement.endManual()
+        else if (!hideOnFullscreen && !visible) {
+            hiddenForFullscreen = false
+            placement.endManual()
+        }
     }
     function present(automatic) {
         if (hideOnFullscreen && desktopFullscreen) return false
@@ -147,6 +154,7 @@ GX.ApplicationWindow {
         return present(false)
     }
     function endPresentation(forFullscreen = false) {
+        hiddenForFullscreen = forFullscreen
         autoPopup.cancelPending()
         if (!forFullscreen || !placement.suspendManualForFullscreen()) placement.endManual()
         windowGrid.cancelNavigation()
