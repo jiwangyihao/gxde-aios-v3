@@ -307,6 +307,42 @@ TestCase {
         compare(Array.from(panelInvoked.signalArguments[0]), ["long-view", "pick", {value: tail}])
     }
 
+    function test_readingFocusRequiresUniqueLiveAction_data() {
+        return [{tag: "unique", oldCopies: 1, newCopies: 1, scope: "live", restore: true},
+                {tag: "old-ambiguous", oldCopies: 2, newCopies: 1, scope: "live", restore: false},
+                {tag: "new-ambiguous", oldCopies: 1, newCopies: 2, scope: "live", restore: false},
+                {tag: "new-subscription", oldCopies: 1, newCopies: 1, scope: "reopened", restore: false}]
+    }
+    function test_readingFocusRequiresUniqueLiveAction(d) {
+        function document(token, scope, copies) {
+            const rows = Array.from({length: copies}, () => ({label: "Same", action: {id: "inspect", args: {item: "A"}}}))
+            return {pkg: "owned", id: "panel", sessionId: "s", readingScope: scope, viewToken: token,
+                    rendered: {type: "actions", items: rows}}
+        }
+        panelHost.panel = document("before", "live", d.oldCopies)
+        panelHost.panelVisible = true
+        const dialog = createTemporaryObject(panelComponent, testCase)
+        tryVerify(() => dialog.active && findChild(dialog.contentItem, "kit-action-inspect") !== null)
+        const original = findChild(dialog.contentItem, "kit-action-inspect")
+        original.forceActiveFocus(Qt.TabFocusReason)
+        tryCompare(dialog, "activeFocusItem", original)
+        panelHost.panel = document("after", d.scope, d.newCopies)
+        const close = dialog.standardButton(DialogButtonBox.Close)
+        tryVerify(() => {
+            const current = findChild(dialog.contentItem, "kit-action-inspect")
+            return current && current !== original && (d.restore ? current.activeFocus : close.activeFocus)
+        })
+        waitForRendering(dialog.contentItem)
+        compare(panelAttempts.count, 0)
+        if (d.restore) {
+            keyClick(Qt.Key_Return)
+            compare(panelInvoked.count, 1)
+            compare(Array.from(panelInvoked.signalArguments[0]), ["after", "inspect", {item: "A"}])
+        } else {
+            compare(dialog.activeFocusItem, close)
+        }
+    }
+
     function test_panelReplacementDoesNotRetargetHeldKey() {
         panelHost.panel = panelDocument("document-a")
         panelHost.panelVisible = true

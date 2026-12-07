@@ -12,6 +12,7 @@ Item {
     required property var node
     required property var trigger
     property int depth: 0
+    property bool deferChildren: true
     implicitHeight: loader.item ? loader.item.implicitHeight : 0
 
     function label(value, fallback) {
@@ -85,7 +86,7 @@ Item {
                     Layout.fillWidth: true
                     Layout.alignment: Qt.AlignTop
                     Layout.preferredHeight: item ? item.implicitHeight : 0
-                    asynchronous: true
+                    asynchronous: root.deferChildren
                     active: root.depth < 8
                     Component.onCompleted: setSource(Qt.resolvedUrl("KitNode.qml"), {
                         host: Qt.binding(function() { return root.host }),
@@ -93,6 +94,7 @@ Item {
                         panelId: Qt.binding(function() { return root.panelId }),
                         node: Qt.binding(function() { return branch.modelData }),
                         trigger: Qt.binding(function() { return root.trigger }),
+                        deferChildren: root.deferChildren,
                         depth: Qt.binding(function() { return root.depth + 1 })
                     })
                 }
@@ -124,6 +126,7 @@ Item {
                 delegate: GX.Button {
                     id: actionButton
                     required property var modelData
+                    readonly property var readingAction: modelData.action
                     Layout.fillWidth: true
                     Layout.minimumHeight: 48
                     enabled: !!modelData.action && !!modelData.action.id && !root.waiting(modelData.action.id)
@@ -331,6 +334,7 @@ Item {
                         id: actionRow
                         GX.ItemDelegate {
                             id: row
+                            readonly property var readingAction: entry.modelData.action
                             enabled: !!entry.modelData.action && !root.waiting(entry.modelData.action.id)
                             text: entry.heading
                             focusPolicy: Qt.StrongFocus
@@ -366,7 +370,7 @@ Item {
                             Layout.fillWidth: true
                             Layout.preferredHeight: item ? item.implicitHeight : 0
                             property var rows: modelData.rows || []
-                            asynchronous: true
+                            asynchronous: root.deferChildren
                             active: root.depth < 8
                             // These rows are data within this compare node, not a new author node.
                             Component.onCompleted: setSource(Qt.resolvedUrl("KitNode.qml"), {
@@ -375,6 +379,7 @@ Item {
                                 panelId: Qt.binding(function() { return root.panelId }),
                                 node: Qt.binding(function() { return {type: "keyValue", items: comparisonRows.rows} }),
                                 trigger: Qt.binding(function() { return root.trigger }),
+                                deferChildren: root.deferChildren,
                                 depth: Qt.binding(function() { return root.depth })
                             })
                         }

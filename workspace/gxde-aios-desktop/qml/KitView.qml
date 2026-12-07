@@ -10,9 +10,14 @@ SurfaceCard {
     required property string panelId
     required property var document
     property string attribution: packageName
+    property bool deferChildren: true
     signal actionTriggered(string id, var args)
     implicitHeight: content.implicitHeight + topPadding + bottomPadding
     clip: true
+    function containsFocus(item) {
+        for (; item; item = item.parent) if (item === root) return true
+        return false
+    }
     ColumnLayout {
         id: content
         width: parent.width
@@ -31,6 +36,7 @@ SurfaceCard {
             packageName: root.packageName
             panelId: root.panelId
             node: root.document || ({type: "unsupported", text: qsTr("暂无内容")})
+            deferChildren: root.deferChildren
             trigger: function(id, args) { root.actionTriggered(id, args) }
         }
     }

@@ -1,0 +1,19 @@
+{
+  "name": "gxde-test-panel-reading",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Test-only private reading catalog; not a stock Host extension.",
+  "type": "module",
+  "main": "index.mjs",
+  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } },
+  "dshGo": {
+    "v": 1,
+    "title": "Reading list",
+    "icon": "list",
+    "contributes": {
+      "panels": [
+        { "id": "reading", "title": "Reading list", "icon": "list", "placement": ["session.tab", "features"] }
+      ]
+    }
+  }
+}

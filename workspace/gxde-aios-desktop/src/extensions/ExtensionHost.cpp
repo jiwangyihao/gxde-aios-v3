@@ -602,6 +602,8 @@ void ExtensionHost::requestPanel()
         }
         m_panel.remove("error");
         m_panel.remove("outcomeUnknown");
+        // Local presentation identity: shared by data patches, never by a new view request.
+        m_panel.insert("readingScope", QString::number(generation));
         m_panel.insert("view", response.value("view"));
         m_panel.insert("data", response.value("data"));
         m_panel.insert("rev", response.value("rev"));
