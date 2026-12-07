@@ -214,6 +214,55 @@ private slots:
         QCOMPARE(prefs.contains(key), saved.isValid());
         if (saved.isValid()) QCOMPARE(prefs.value(key).toSize(), saved);
     }
+    void appearanceMenuKeepsExactlyOneSchemeChecked() {
+        auto host = createShellHost();
+        AppEnvironment app(*host);
+        QVERIFY(app.load());
+        app.activate("chat");
+        auto *main = qobject_cast<QQuickWindow *>(app.qml.rootObjects().constFirst());
+        QVERIFY(main);
+        QTRY_VERIFY(main->isExposed());
+        auto *desktopMenu = main->findChild<QObject *>("desktopMenu");
+        auto *menu = main->findChild<QObject *>("appearanceMenu");
+        auto *dialog = main->findChild<QQuickWindow *>("chatAppearanceDialog");
+        QVERIFY(desktopMenu && menu && dialog);
+        const QStringList modes{"system", "light", "dark"};
+        const QStringList labels{tr("跟随系统"), tr("浅色"), tr("深色")};
+        QList<QQuickItem *> choices;
+        for (const auto &label : labels) {
+            QQuickItem *choice = nullptr;
+            for (auto *item : menu->findChildren<QQuickItem *>()) {
+                if (item->property("checkable").toBool() && item->property("text").toString() == label) {
+                    QVERIFY(!choice);
+                    choice = item;
+                }
+            }
+            QVERIFY2(choice, qPrintable(label));
+            choices.append(choice);
+        }
+        const auto openChoices = [&] {
+            click(main, "desktopMenuButton");
+            QTRY_VERIFY(desktopMenu->property("opened").toBool());
+            QTest::keyClick(main, Qt::Key_Down);
+            QTest::keyClick(main, Qt::Key_Right);
+            QTRY_VERIFY(menu->property("opened").toBool());
+        };
+        int selected = 0;
+        for (const int next : {0, 1, 1, 2, 2, 0, 0}) {
+            openChoices();
+            for (int i = 0; i < choices.size(); ++i)
+                QCOMPARE(choices[i]->property("checked").toBool(), i == selected);
+            auto *item = choices[next];
+            QVERIFY(item->isVisible() && item->isEnabled() && item->window());
+            QTest::mouseClick(item->window(), Qt::LeftButton, {}, item->mapToScene(item->boundingRect().center()).toPoint());
+            QTRY_VERIFY(!desktopMenu->property("visible").toBool());
+            QCOMPARE(dialog->property("scheme").toString(), modes[next]);
+            selected = next;
+        }
+        openChoices();
+        for (int i = 0; i < choices.size(); ++i)
+            QCOMPARE(choices[i]->property("checked").toBool(), i == selected);
+    }
     void singleInstanceForwardsIntent() {
         auto primary = createShellHost(); QString error;
         QCOMPARE(primary->start("chat",error),ShellHost::Start::Primary);

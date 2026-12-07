@@ -262,9 +262,22 @@ Native.GXMainWindow {
         }
         Native.Menu {
             objectName: "appearanceMenu"; title: qsTr("外观")
-            Native.MenuItem { text: qsTr("跟随系统"); checkable: true; checked: appearance.scheme === "system"; onTriggered: appearance.choose("system") }
-            Native.MenuItem { text: qsTr("浅色"); checkable: true; checked: appearance.scheme === "light"; onTriggered: appearance.choose("light") }
-            Native.MenuItem { text: qsTr("深色"); checkable: true; checked: appearance.scheme === "dark"; onTriggered: appearance.choose("dark") }
+            ButtonGroup { id: schemeChoices }
+            Native.MenuItem {
+                text: qsTr("跟随系统"); checkable: true; ButtonGroup.group: schemeChoices
+                checked: appearance.scheme === "system"
+                onTriggered: appearance.choose("system")
+            }
+            Native.MenuItem {
+                text: qsTr("浅色"); checkable: true; ButtonGroup.group: schemeChoices
+                checked: appearance.scheme === "light"
+                onTriggered: appearance.choose("light")
+            }
+            Native.MenuItem {
+                text: qsTr("深色"); checkable: true; ButtonGroup.group: schemeChoices
+                checked: appearance.scheme === "dark"
+                onTriggered: appearance.choose("dark")
+            }
             Native.MenuSeparator {}
             Native.MenuItem { text: qsTr("更换窗口背景…"); onTriggered: desktopMenu.activateRoute("chooseBackground") }
             Native.MenuItem { objectName: "chatAppearanceButton"; text: qsTr("更多外观设置…"); onTriggered: desktopMenu.activateRoute("appearance") }

@@ -44,7 +44,7 @@ TestCase {
         id: noExtensions
         property int revision: 0
         property var plugins: []
-        readonly property url xiaoaiHeroAvatar: ""
+        property url xiaoaiHeroAvatar: ""
         function watchPanelData(pkg, panel, sessionId, messageId) { return "" }
         function entriesForSlot(slot, sessionId, messageId) { return [] }
         function watchSlot(slot, sessionId, messageId) { return "test-watch" }
@@ -1137,6 +1137,37 @@ TestCase {
         } else {
             compare(original.text, "only for the created session" + (data.tag === "edited-before-create" ? " edited" : ""))
             if (data.tag === "other-session") compare(view.currentDraft.text, "")
+        }
+    }
+
+    function test_welcomeGroupsOnlyTheAvailablePortrait() {
+        const engine = createTemporaryObject(engineFactory, testCase)
+        const view = createView(workspaceFactory, {engine, extensions: noExtensions})
+        const area = findChild(view, "chatBodyViewport")
+        const portrait = findChild(view, "welcomeAvatar")
+        const heading = findChild(view, "welcomeHeading")
+        verify(area && portrait && heading)
+        // Generated square test image, not a bundled or substitute mascot.
+        const image = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGOQSNiCFTEMLQkAJ3tLAe0VGooAAAAASUVORK5CYII="
+        try {
+            for (const available of [false, true, false]) {
+                noExtensions.xiaoaiHeroAvatar = available ? image : ""
+                tryCompare(portrait, "status", available ? Image.Ready : Image.Null)
+                tryCompare(portrait, "visible", available)
+                for (const width of [900, 1180]) {
+                    view.width = width
+                    tryVerify(() => {
+                        const textLeft = heading.mapToItem(area, 0, 0).x
+                        const left = available ? portrait.mapToItem(area, 0, 0).x : textLeft
+                        const right = textLeft + heading.contentWidth
+                        return Math.abs((left + right) / 2 - area.contentWidth / 2) <= 1
+                            && (!available || (portrait.width === 34 && portrait.height === 34
+                                && Math.abs(textLeft - left - portrait.width - 10) <= 1))
+                    })
+                }
+            }
+        } finally {
+            noExtensions.xiaoaiHeroAvatar = ""
         }
     }
 

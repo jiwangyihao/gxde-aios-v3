@@ -726,37 +726,39 @@ GX.Page {
                         color: Colors.errorInk(GX.GxdePalette)
                     }
                 }
-                ColumnLayout {
+                RowLayout {
                     id: welcomeStack
                     objectName: "chatWelcomeHero"
                     visible: !bodyViewport.conversation
                     anchors.horizontalCenter: parent.horizontalCenter
                     y: (bodyViewport.contentHeight - height - Metrics.spaceXL - composerSeat.height) / 2
-                    width: Math.min(bodyViewport.contentWidth, 640)
+                    width: Math.min(implicitWidth, bodyViewport.contentWidth, 640)
                     height: implicitHeight
-                    RowLayout {
-                        Layout.alignment: Qt.AlignHCenter
-                        Layout.maximumWidth: welcomeStack.width
-                        spacing: 10
-                        Image {
-                            objectName: "welcomeAvatar"
-                            Layout.preferredWidth: 34
-                            Layout.preferredHeight: 34
-                            sourceSize: Qt.size(34, 34)
-                            source: root.extensions.xiaoaiHeroAvatar
-                            fillMode: Image.PreserveAspectFit
-                            Accessible.ignored: true
-                        }
-                        GX.Label {
-                            text: qsTr("有什么可以帮你？")
-                            textFormat: Text.PlainText
-                            Accessible.role: Accessible.Heading
-                            font.pixelSize: 26
-                            font.weight: Font.Medium
-                            lineHeightMode: Text.FixedHeight
-                            lineHeight: 32
-                            wrapMode: Text.Wrap
-                        }
+                    spacing: 10
+                    Image {
+                        objectName: "welcomeAvatar"
+                        sourceSize: Qt.size(34, 34)
+                        source: root.extensions.xiaoaiHeroAvatar
+                        visible: status === Image.Ready
+                        Layout.minimumWidth: sourceSize.width
+                        Layout.maximumWidth: sourceSize.width
+                        Layout.preferredHeight: sourceSize.height
+                        Layout.fillHeight: false
+                        fillMode: Image.PreserveAspectFit
+                        Accessible.ignored: true
+                    }
+                    GX.Label {
+                        objectName: "welcomeHeading"
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        text: qsTr("有什么可以帮你？")
+                        textFormat: Text.PlainText
+                        Accessible.role: Accessible.Heading
+                        font.pixelSize: 26
+                        font.weight: Font.Medium
+                        lineHeightMode: Text.FixedHeight
+                        lineHeight: 32
+                        wrapMode: Text.Wrap
                     }
                 }
                 Item {
