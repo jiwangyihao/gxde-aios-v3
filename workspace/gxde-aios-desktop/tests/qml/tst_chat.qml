@@ -72,6 +72,10 @@ TestCase {
             property var usage: ({})
             property var cost: ({})
             property var permissions: ({})
+            property string reasoningEffort: ""
+            property var reasoningEffortOptions: []
+            property var reasoningEffortTarget: ({})
+            property var effortRequests: []
             property var pendingRequests: []
             property int approvalIntent: 1
             property var queuedMessages: []
@@ -106,6 +110,12 @@ TestCase {
             function loadOlder() {}
             function setModel(provider, id) { model = {provider: provider, model: id} }
             function setPermissionPreset(value) { permissions = {currentValue: value, options: permissions.options} }
+            function setReasoningEffort(id, target) {
+                const accepted = target.route === reasoningEffortTarget.route
+                              && target.generation === reasoningEffortTarget.generation
+                effortRequests = effortRequests.concat([{id: id, target: target, accepted: accepted}])
+                return accepted
+            }
         }
     }
     Component {
@@ -354,7 +364,16 @@ TestCase {
         return null
     }
     function verifyDockControls(workspace) {
-        const names = ["addChatAttachment", "pasteChatAttachment", "chatSendMode", "sendMessage"]
+        const names = ["addChatAttachment", workspace.composer.showStop ? "stopGeneration" : "sendMessage"]
+        const session = workspace.session
+        for (const [name, expected] of [
+            ["composerPermission", !!(session?.permissions?.currentValue || session?.permissions?.options?.length)],
+            ["composerModel", !!(session?.model?.model || session?.availableModels?.length)],
+            ["composerReasoning", !!(session?.reasoningEffort || session?.reasoningEffortOptions?.length)]
+        ]) {
+            compare(findChild(workspace, name).visible, expected, name)
+            if (expected) names.push(name)
+        }
         const window = workspace.Window.window
         if (isPolishScheduled(window)) verify(waitForPolish(window, 2000))
         let scene = workspace
@@ -826,7 +845,7 @@ TestCase {
         const workspace = f.workspace
         verifyDockControls(workspace) // Before any focus, keyboard, mouse or scroll action.
         const editor = workspace.composer.editor
-        const send = findChild(workspace, "sendMessage"), mode = findChild(workspace, "chatSendMode")
+        const send = findChild(workspace, "sendMessage"), plus = findChild(workspace, "addChatAttachment")
         verify(!send.enabled)
         mouseClick(send)
         compare(f.b.sent.length, 0)
@@ -839,22 +858,15 @@ TestCase {
         compare(editor.text, "")
         keyClick(Qt.Key_A)
         tryCompare(send, "enabled", true)
-        keyClick(Qt.Key_Return)
+        keyClick(Qt.Key_Return, Qt.ShiftModifier)
         keyClick(Qt.Key_B)
         compare(editor.text, "a\nb")
         compare(f.b.sent.length, 0)
         verifyDockControls(workspace)
-        mouseClick(mode)
-        tryCompare(mode.popup, "visible", true)
-        keyClick(Qt.Key_End)
-        keyClick(Qt.Key_Return)
-        tryCompare(f.b, "mode", "steer")
-        tryCompare(mode.popup, "visible", false)
-        mouseClick(mode)
-        keyClick(Qt.Key_Home)
-        keyClick(Qt.Key_Return)
-        tryCompare(f.b, "mode", "queue")
-        tryCompare(mode.popup, "visible", false)
+        mouseClick(plus)
+        const paste = findChild(workspace, "pasteChatAttachment")
+        tryVerify(() => paste.visible && paste.enabled)
+        keyClick(Qt.Key_Escape)
         verifyDockControls(workspace)
         mouseClick(send)
         compare(f.b.sent.length, 1)
@@ -871,14 +883,14 @@ TestCase {
         const workspace = f.workspace
         verifyDockControls(workspace)
         const editor = workspace.composer.editor, retained = workspace.currentDraft
-        const send = findChild(workspace, "sendMessage")
-        verify(!send.enabled)
+        const send = findChild(workspace, "stopGeneration")
+        verify(send.enabled)
         const original = "第一行保留光标\n" + Array(24).fill("长草稿仍可编辑，工具栏不能随着正文滚出窗口。").join("\n")
         f.window.requestActivate()
         workspace.compose(original, [])
         tryCompare(editor, "text", original)
         tryCompare(send, "enabled", true)
-        compare(send.text, qsTranslate("ChatComposer", "加入队列"))
+        compare(send.text, qsTranslate("ChatComposer", "停止"))
         verifyDockControls(workspace)
         keyClick(Qt.Key_Home, Qt.ControlModifier)
         keyClick(Qt.Key_Right)
@@ -908,7 +920,7 @@ TestCase {
             tryVerify(() => whollyVisible(workspace, editor, editor.cursorRectangle))
             verifyDockControls(workspace)
         }
-        keyClick(Qt.Key_Return)
+        keyClick(Qt.Key_Return, Qt.ShiftModifier)
         keyClick(Qt.Key_X)
         const edited = original + "\nx"
         compare(retained.text, edited)
@@ -1761,6 +1773,41 @@ TestCase {
         verify(bottom.y <= message.height - message.bottomPadding + 1)
     }
 
+    function test_composerEffortUsesOpenedTargetAndReportedValue() {
+        const session = makeSession("effort-target")
+        const draft = createTemporaryObject(draftFactory, testCase, {session: session})
+        const composer = createView(composerFactory, {width: 620, session: session, draft: draft,
+                                                      connected: true, extensions: noExtensions})
+        const effort = findChild(composer, "composerReasoning")
+        verify(effort && !effort.visible)
+        session.reasoningEffortOptions = [{id: "low", name: "低"}, {id: "high", name: "高"}]
+        session.reasoningEffort = "low"
+        session.reasoningEffortTarget = {route: "A", generation: 3}
+        tryCompare(effort, "currentIndex", 0)
+        mouseClick(effort)
+        tryCompare(effort.popup, "visible", true)
+        // The available rows and displayed value stay the same; only the opaque target moves.
+        session.reasoningEffortTarget = {route: "B", generation: 4}
+        keyClick(Qt.Key_End)
+        keyClick(Qt.Key_Return)
+        tryCompare(effort.popup, "visible", false)
+        compare(session.effortRequests.length, 1)
+        compare(session.effortRequests[0], {id: "high", target: {route: "A", generation: 3}, accepted: false})
+        compare(effort.currentIndex, 0)
+        verify(effort.displayText.endsWith("低"))
+        mouseClick(effort)
+        tryCompare(effort.popup, "visible", true)
+        keyClick(Qt.Key_End)
+        keyClick(Qt.Key_Return)
+        tryCompare(effort.popup, "visible", false)
+        compare(session.effortRequests.length, 2)
+        compare(session.effortRequests[1], {id: "high", target: {route: "B", generation: 4}, accepted: true})
+        compare(effort.currentIndex, 0) // Dispatch acceptance is not a projection.
+        session.reasoningEffort = "high"
+        tryCompare(effort, "currentIndex", 1)
+        verify(effort.displayText.endsWith("高"))
+    }
+
     function test_composerReservesSpaceAroundItsMultilineEditor() {
         const session = makeSession("composer-sizing")
         session.running = true
@@ -1768,8 +1815,6 @@ TestCase {
         const composer = createView(composerFactory, {session: session, draft: draft, connected: true, extensions: noExtensions})
         verify(composer)
         draft.text = "第一行\n第二行\n第三行\n第四行\n第五行\n第六行"
-        const send = findChild(composer, "sendMessage")
-        verify(send)
         const stop = findChild(composer, "stopGeneration")
         verify(stop)
         for (const width of [560, 330]) {
@@ -1778,15 +1823,12 @@ TestCase {
                 const editor = composer.editor
                 const top = editor.mapToItem(composer, 0, 0)
                 const bottom = editor.mapToItem(composer, editor.width, editor.height)
-                const sendBottom = send.mapToItem(composer, send.width, send.height)
                 const stopTop = stop.mapToItem(composer, 0, 0)
                 const stopBottom = stop.mapToItem(composer, stop.width, stop.height)
                 return editor.height > 0 && top.y >= composer.topPadding - 1
                         && bottom.y <= composer.height - composer.bottomPadding + 1
                         && top.x >= composer.leftPadding - 1
                         && bottom.x <= composer.width - composer.rightPadding + 1
-                        && sendBottom.y <= composer.height - composer.bottomPadding + 1
-                        && sendBottom.x <= composer.width - composer.rightPadding + 1
                         && stop.visible && stop.enabled
                         && stopTop.x >= composer.leftPadding - 1 && stopTop.y >= bottom.y
                         && stopBottom.x <= composer.width - composer.rightPadding + 1

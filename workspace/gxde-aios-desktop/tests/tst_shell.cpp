@@ -647,6 +647,11 @@ private slots:
         const auto initial = chips(); QCOMPARE(initial.size(),1);
         QCOMPARE(initial.first().toMap().value("deliveryMode").toString(),QStringLiteral("inline-text"));
         click(main,"addChatAttachment");
+        auto *pick = main->findChild<QQuickItem *>("pickChatAttachment");
+        QVERIFY(pick);
+        QTRY_VERIFY(pick->isVisible() && pick->window());
+        QTest::mouseClick(pick->window(), Qt::LeftButton, {},
+                          pick->mapToScene(pick->boundingRect().center()).toPoint());
         QFileDialog *dialog=nullptr;
         QTRY_VERIFY((dialog=qobject_cast<QFileDialog *>(QApplication::activeModalWidget())) && dialog->isVisible());
         QCOMPARE(dialog->fileMode(),QFileDialog::ExistingFiles);

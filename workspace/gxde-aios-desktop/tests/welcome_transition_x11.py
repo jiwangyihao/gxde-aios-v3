@@ -136,7 +136,7 @@ def journey(args, out, ui, host, m, result):
         px=m.Pixels(first['screen']['rootRect']); frames.callback(px.close)
         for i,k in enumerate(('a','b')):
             if not i:
-                add=ui.find('添加文件',action=True); x,y,w,h=add.rect; stripe=[wx,y-4,x+w-wx+4,wy+wh-y+3]; base_y=home['surface']['draftRect'][1]
+                add=ui.find('添加',action=True); x,y,w,h=add.rect; stripe=[wx,y-4,x+w-wx+4,wy+wh-y+3]; base_y=home['surface']['draftRect'][1]
                 matches=[n for n in ui.nodes() if n.name=='新建会话' and n.enabled and 'Action' in n.interfaces and list(n.rect) in home['surface']['centerNew']]; need(len(matches)==1,'No unique central new-session action'); ui.click_point(matches[0])
             else: ui.click('新建会话')
             confirm=ui.find('确认',action=True); counters(stage('confirm-'+k,False),i,i)
@@ -144,7 +144,7 @@ def journey(args, out, ui, host, m, result):
             else: ui.click_point(confirm)
             native=host.until('exactly one newly created session',lambda s:len(s['sessions'])==i+1 and all(v['status']==200 for v in s['wire'])); ident,=set(r['id'] for r in native['sessions'])-set(ids.values()); ids[k]=ident; ui.active(ident); new=stage('new-'+k); counters(new,i+1,i)
             if not i:
-                series=motion['welcome-to-session']; finish=ui.find('添加文件',action=True).rect; ys=track_button(out,series,add.rect,finish); finish_y=ys[-1]['glyphY']; delta=new['surface']['draftRect'][1]-base_y; start_y=finish_y-(finish[1]-y)
+                series=motion['welcome-to-session']; finish=ui.find('添加',action=True).rect; ys=track_button(out,series,add.rect,finish); finish_y=ys[-1]['glyphY']; delta=new['surface']['draftRect'][1]-base_y; start_y=finish_y-(finish[1]-y)
                 mid=[r for r in ys if r['ms']>=series['injectionCommandStartMs'] and r['glyphY'] is not None and start_y+2<r['glyphY']<finish_y-2]; result['composer']={'welcomeDraftY':base_y,'activeDraftY':new['surface']['draftRect'][1],'delta':delta,'initialButtonRect':list(add.rect),'finalButtonRect':list(finish),'samples':ys,'intermediateYs':sorted({r['glyphY'] for r in mid})}
                 need(delta>70 and abs(delta-(finish[1]-y))<5 and len(result['composer']['intermediateYs'])>=4 and mid[-1]['ms']-mid[0]['ms']>45,'No progressive docking of the actual composer')
             title=ui.active(ident); row=ui.find('打开会话：'+title,action=True)
