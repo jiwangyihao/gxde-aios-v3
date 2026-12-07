@@ -786,9 +786,17 @@ void ChatEngine::reopen(ChatSession *session)
 void ChatEngine::call(const QString &endpoint, const QJsonObject &args, QObject *owner,
                       DshTransport::Callback callback)
 {
+    callWithDetails(endpoint, args, owner, [callback = std::move(callback)](QJsonValue value, QString error, const QVariantMap &) {
+        callback(std::move(value), std::move(error));
+    });
+}
+
+void ChatEngine::callWithDetails(const QString &endpoint, const QJsonObject &args, QObject *owner,
+                                 DshTransport::RpcCallback callback)
+{
     const quint64 epoch = m_epoch;
-    m_transport->rpc(endpoint, args, owner, [this, epoch, callback = std::move(callback)](QJsonValue value, QString error) {
-        if (epoch == m_epoch && m_connected) callback(std::move(value), std::move(error));
+    m_transport->rpcWithDetails(endpoint, args, owner, [this, epoch, callback = std::move(callback)](QJsonValue value, QString error, QVariantMap details) {
+        if (epoch == m_epoch && m_connected) callback(std::move(value), std::move(error), std::move(details));
     });
 }
 
@@ -860,7 +868,7 @@ bool ChatEngine::requireConnection(const QString &sessionId)
 void ChatEngine::fail(const QString &sessionId, const QString &message)
 {
     if (auto *session = m_sessions.value(sessionId)) {
-        session->m_error = message;
+        session->setError(message);
         emit session->changed();
     } else {
         m_error = message;

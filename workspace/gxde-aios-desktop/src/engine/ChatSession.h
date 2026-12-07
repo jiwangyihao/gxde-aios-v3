@@ -27,6 +27,7 @@ class ChatSession final : public QObject
     Q_PROPERTY(bool ready READ ready NOTIFY changed)
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
+    Q_PROPERTY(QString errorRequestId READ errorRequestId NOTIFY changed)
     Q_PROPERTY(bool sending READ sending NOTIFY changed)
     Q_PROPERTY(ChatMessageModel *messages READ messages CONSTANT)
     Q_PROPERTY(QVariantList pendingRequests READ pendingRequests NOTIFY changed)
@@ -60,6 +61,7 @@ public:
     bool ready() const { return m_ready; }
     QString status() const;
     QString error() const { return m_error; }
+    QString errorRequestId() const { return m_errorRequestId; }
     bool sending() const { return !m_sendId.isEmpty() || !m_branchId.isEmpty(); }
     ChatMessageModel *messages() { return &m_messages; }
     QVariantList pendingRequests() const;
@@ -105,8 +107,9 @@ public:
 
 signals:
     void changed();
+    void sendStarted(const QString &requestId);
     void sendAccepted(const QString &requestId);
-    void sendFailed(const QString &requestId, const QString &error);
+    void sendFailed(const QString &requestId, const QString &error, const QVariantMap &details);
     // Admission is not model delivery. Recovery belongs to this exact request/session.
     void imagePromptFailed(const QString &requestId, const QString &error, const QString &text,
                            const QVariantList &attachments);
@@ -141,6 +144,7 @@ private:
     ChatMessageModel &turnMessages(int turn);
     void resync(const QString &reason);
     void fail(const QString &reason);
+    void setError(const QString &message = {}, const QString &requestId = {});
     int forkPoint(int promptSeq) const;
     QJsonObject promptFor(const QString &messageId) const;
     QJsonObject promptBefore(int seq) const;
@@ -150,7 +154,7 @@ private:
     void sendContent(QJsonArray content, const QString &requestId);
     void uploadNext(QList<DshTransport::Attachment> attachments, int index, QJsonArray content,
                     const QString &requestId, quint64 epoch);
-    void finishSend(const QString &requestId, const QString &error);
+    void finishSend(const QString &requestId, const QString &error, const QVariantMap &details = {});
     bool checkSendTarget(const QString &requestId);
     void abandonPreparation();
     void rememberImagePrompt(const QString &requestId, const QJsonArray &content);
@@ -175,6 +179,7 @@ private:
     ChatEngine *m_engine;
     const QString m_id;
     QString m_workspace, m_cwd, m_error, m_mode = QStringLiteral("queue");
+    QString m_errorRequestId;
     qint64 m_updatedAtMs = -1;
     int m_manualRank = -1;
     bool m_orderMovable = false;

@@ -348,20 +348,35 @@ void DshTransport::sendJson(const QByteArray &method, const QUrl &relative, cons
     });
 }
 void DshTransport::rpc(const QString &endpoint, const QJsonObject &args, QObject *owner, Callback done) {
+    rpcWithDetails(endpoint, args, owner, [done = std::move(done)](QJsonValue value, QString error, const QVariantMap &) {
+        done(std::move(value), std::move(error));
+    });
+}
+
+void DshTransport::rpcWithDetails(const QString &endpoint, const QJsonObject &args, QObject *owner, RpcCallback done) {
     static const QRegularExpression valid(QStringLiteral(R"(^[A-Za-z0-9_$.-]+(?:/[A-Za-z0-9_$.-]+)*$)"));
     if (!valid.match(endpoint).hasMatch() || endpoint.split('/').contains(".") || endpoint.split('/').contains("..")) {
-        done({}, tr("DSH RPC 名称无效")); return;
+        done({}, tr("DSH RPC 名称无效"), {}); return;
     }
     const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     json("POST", QUrl("/api/" + endpoint), {{"type","client-request"},{"rpcId",id},{"method",endpoint},{"payload",QJsonObject{{"args",args}}}}, owner,
         [id, done = std::move(done)](QJsonValue value, QString error) {
             const auto envelope = value.toObject(), result = envelope.value("result").toObject();
+            QVariantMap details;
             if (error.isEmpty()) {
                 if (envelope.value("type") != "server-response" || !result.value("ok").isBool()) error = tr("DSH RPC 响应格式无效");
                 else if (envelope.value("rpcId") != id) error = tr("DSH RPC 响应 ID 不匹配");
-                else if (!result.value("ok").toBool()) error = rejection(result.value("error").toObject());
+                else if (!result.value("ok").toBool()) {
+                    const auto refusal = result.value("error").toObject();
+                    error = rejection(refusal);
+                    const auto code = refusal.value("code").toString();
+                    const auto reason = refusal.value("details").toObject().value("reason").toString();
+                    if (!code.isEmpty()) details.insert(QStringLiteral("code"), code);
+                    if (!reason.isEmpty()) details.insert(QStringLiteral("reason"), reason);
+                }
             }
-            done(error.isEmpty() ? result.value("value") : QJsonValue(), error);
+            const auto payload = error.isEmpty() ? result.value("value") : QJsonValue();
+            done(payload, std::move(error), std::move(details));
         });
 }
 

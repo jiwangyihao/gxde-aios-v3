@@ -460,14 +460,20 @@ void ChatSession::lost(const QString &reason)
         fail(tr("Connection changed while branching; inspect host sessions before retrying."));
     }
     if (!m_sendId.isEmpty()) finishSend(m_sendId, tr("Connection changed; delivery is unknown. Check host history before resending."));
-    if (!reason.isEmpty() && m_watched) m_error = reason;
+    if (!reason.isEmpty() && m_watched) setError(reason);
     emit changed();
+}
+
+void ChatSession::setError(const QString &message, const QString &requestId)
+{
+    m_error = message;
+    m_errorRequestId = requestId;
 }
 
 void ChatSession::fail(const QString &reason)
 {
     if (!m_observedParent) { m_engine->fail(m_id, reason); return; }
-    m_error = reason;
+    setError(reason);
     m_ready = false;
     m_childNeedsRefresh = false;
     emit changed();
@@ -478,7 +484,7 @@ void ChatSession::resync(const QString &reason)
     m_engine->cancelStream(m_followId);
     beginFollow();
     if (m_observedParent) m_childNeedsRefresh = false; // Admission waits for the scoped retry below.
-    m_error = reason;
+    setError(reason);
     emit changed();
     if (++m_followFailures >= 6) {
         fail(tr("Session synchronization failed repeatedly: %1").arg(reason));
@@ -611,7 +617,7 @@ void ChatSession::finishSnapshot(const QJsonObject &snapshot, const QMap<int, QJ
     m_hasMore = hadHistory && !records.isEmpty() && oldFirst < records.firstKey()
         ? m_hasMore : snapshot.value("hasMore").toBool();
     m_attemptId.clear();
-    m_error.clear();
+    setError();
     m_blocks.clear();
     m_attemptCommit = -1;
     rebuildMessages();
@@ -1272,18 +1278,19 @@ bool ChatSession::send(const QString &text, const QVariantList &attachments)
         fail(tr("目标会话的模型不支持图像；未上传或发送，原图和文字已保留"));
         return false;
     }
-    m_sendId = uuid();
+    const QString requestId = m_sendId = uuid();
     m_sendModel = promptModel();
     m_sendGrantScope = fileGrantScope();
     m_sendTargetBound = true;
     m_sendSubmitted = false;
     m_sendHasImages = hasImages;
     if (hasImages) m_imagePrompts.insert(m_sendId, {text, originals});
-    m_error.clear();
+    setError();
     QJsonArray content;
     if (!text.isEmpty()) content.append(QJsonObject{{"type", "text"}, {"text", text}});
+    emit sendStarted(requestId);
     emit changed();
-    uploadNext(std::move(prepared), 0, std::move(content), m_sendId, m_engine->m_epoch);
+    uploadNext(std::move(prepared), 0, std::move(content), requestId, m_engine->m_epoch);
     return true;
 }
 
@@ -1369,13 +1376,14 @@ void ChatSession::sendContent(QJsonArray content, const QString &requestId)
     const auto zone = QTimeZone::systemTimeZoneId();
     if (zone == "UTC" || (zone.contains('/') && !zone.startsWith('/') && QTimeZone::isTimeZoneIdAvailable(zone)))
         prompt.insert(QStringLiteral("clientTimeZone"), QString::fromUtf8(zone));
-    m_engine->call(QStringLiteral("session/prompt"), request(prompt), this, [this, requestId](QJsonValue value, const QString &error) {
-        finishSend(requestId, !error.isEmpty() ? error : value.toObject().value("accepted").toBool()
-            ? QString() : tr("未确认入队。原图和文字已保留，请先核对会话记录再决定是否重试。"));
-    });
+    m_engine->callWithDetails(QStringLiteral("session/prompt"), request(prompt), this,
+        [this, requestId](QJsonValue value, const QString &error, const QVariantMap &details) {
+            finishSend(requestId, !error.isEmpty() ? error : value.toObject().value("accepted").toBool()
+                ? QString() : tr("未确认入队。原图和文字已保留，请先核对会话记录再决定是否重试。"), details);
+        });
 }
 
-void ChatSession::finishSend(const QString &requestId, const QString &error)
+void ChatSession::finishSend(const QString &requestId, const QString &error, const QVariantMap &details)
 {
     if (requestId != m_sendId) return;
     const QString id = m_sendId;
@@ -1397,8 +1405,14 @@ void ChatSession::finishSend(const QString &requestId, const QString &error)
     m_sendTargetBound = false;
     m_sendModel.clear();
     m_sendGrantScope.clear();
-    if (failure.isEmpty()) emit sendAccepted(id);
-    else { fail(failure); emit sendFailed(id, failure); }
+    if (failure.isEmpty()) {
+        emit sendAccepted(id);
+    } else {
+        // Publish the identity and let the matching draft consume the receipt before rendering the session error.
+        setError(failure, id);
+        emit sendFailed(id, failure, details);
+        emit m_engine->operationFailed(m_id, failure);
+    }
     emit changed();
 }
 
@@ -1437,7 +1451,7 @@ void ChatSession::cancel()
     // Block new/reentrant submissions before retiring the local send. Native state
     // alone ends running; an accepted cancel may still be draining started tools.
     m_cancellationPending = true;
-    m_error.clear();
+    setError();
     m_branchId.clear();
     if (!m_sendId.isEmpty()) finishSend(m_sendId, tr("Local submission stopped. Any already-submitted prompt may still be present in host history."));
     emit changed();
@@ -1642,7 +1656,7 @@ bool ChatSession::changeModelSelection(const QJsonObject &selection)
     const auto previous = promptModel();
     const int previousSeq = m_projectionSeq.value(QStringLiteral("modelSelection"), -1);
     m_modelChangeId = operation;
-    m_error.clear();
+    setError();
     emit changed();
     if (m_modelChangeId != operation) return false;
     if (epoch != m_engine->m_epoch || generation != m_engine->m_selectionGeneration
@@ -1687,7 +1701,7 @@ bool ChatSession::changeModelSelection(const QJsonObject &selection)
             resync(tr("目标模型在切换期间再次改变，正在重新同步；草稿已保留，请确认目标后明确重试"));
             return;
         }
-        m_error.clear();
+        setError();
         auto projection = m_projections.value("modelSelection").toObject();
         projection.insert("next", selected);
         applyProjection(QStringLiteral("modelSelection"), projection, m_cursor);

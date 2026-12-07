@@ -718,8 +718,9 @@ GX.Page {
                     }
                     GX.Label {
                         Layout.fillWidth: true
-                        visible: !!root.session && root.session.error.length > 0
-                        text: root.session ? root.session.error : ""
+                        visible: text.length > 0
+                        text: root.session && !root.currentDraft.ownsAdmissionFailure(root.session, root.session.errorRequestId)
+                              ? root.session.error : ""
                         textFormat: Text.PlainText
                         wrapMode: Text.Wrap
                         color: Colors.errorInk(GX.GxdePalette)
