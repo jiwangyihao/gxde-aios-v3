@@ -83,7 +83,7 @@ SurfaceCard {
             return answer
         })
         const accepted = owner.session.answerQuestion(owner.event, response)
-        error = accepted ? "" : qsTr("回答没有提交。请检查连接，再回到这张卡片。")
+        error = accepted ? "" : qsTr("回答未提交，请检查连接和问题状态。")
         return accepted
     }
     function cancelAnswers(owner) {
@@ -114,7 +114,7 @@ SurfaceCard {
     Timer {
         interval: 250
         repeat: true
-        running: root.request.timed && !root.request.continued && root.replyEnabled
+        running: !!root.request.timed && !root.request.continued && root.replyEnabled
         onTriggered: root.clock = Date.now()
     }
     ColumnLayout {
@@ -127,12 +127,12 @@ SurfaceCard {
             objectName: "notifiedApprovalHeading"
             Layout.fillWidth: true
             visible: root.notificationTarget
-            text: qsTr("通知对应的审批：%1\n请查看下方请求和状态。打开通知不会提交审批决定。").arg(root.request.eventId)
+            text: qsTr("查看审批请求")
             textFormat: Text.PlainText
             wrapMode: Text.WrapAnywhere
             font.bold: true
             Accessible.name: text
-            Accessible.description: qsTr("会话 %1；审批事件 %2").arg(root.request.sessionId).arg(root.request.eventId)
+            Accessible.description: qsTr("会话：%1；请求：%2").arg(root.request.sessionId).arg(root.request.eventId)
             Keys.onPressed: event => {
                 if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space)
                     event.accepted = true
@@ -142,7 +142,7 @@ SurfaceCard {
             Layout.fillWidth: true
             GX.Label {
                 Layout.fillWidth: true
-                text: root.request.kind === "approval" ? qsTr("需要你的许可") : qsTr("需要你的回答")
+                text: qsTr("需要你的许可")
                 font.bold: true
             }
             GX.Label {
@@ -153,8 +153,6 @@ SurfaceCard {
                       : root.request.approvalOutcome === "unavailable" ? qsTr("没有可用审批通道，未获许可")
                       : root.request.state === "resolved" ? qsTr("已处理")
                       : root.request.state === "stale" ? qsTr("已失效")
-                      : root.request.continued ? qsTr("可在新回合回答")
-                      : root.request.timed ? qsTr("剩余 %1 秒").arg(root.remainingSeconds)
                       : qsTr("等待处理")
                 opacity: 0.7
             }
@@ -228,7 +226,7 @@ SurfaceCard {
         GX.Label {
             Layout.fillWidth: true
             visible: root.request.kind === "approval" && !root.session.ready && root.request.state === "pending"
-            text: qsTr("会话尚未就绪。请在同步完成后决定是否允许。")
+            text: qsTr("连接恢复后可审批")
             wrapMode: Text.Wrap
         }
         GX.Label {
@@ -249,7 +247,7 @@ SurfaceCard {
         flat: true
         focusPolicy: Qt.StrongFocus
         enabled: root.replyEnabled && (!submit || root.allAnswered)
-        Accessible.description: answerHint.text
+        Accessible.description: submit && answerHint.visible ? answerHint.text : ""
         onPressed: pressedOwner = root.questionOwner()
         onCanceled: pressedOwner = null
         Keys.onPressed: event => root.ignoreRepeatedApprovalKey(event)
@@ -326,13 +324,12 @@ SurfaceCard {
                     id: answerHint
                     objectName: "answerHint"
                     Layout.fillWidth: true
-                    visible: root.isQuestion && root.request.state === "pending"
-                    text: root.request.sessionId !== root.session.sessionId ? qsTr("请回到这个问题所在的会话回答。")
-                        : !root.session.ready ? qsTr("会话尚未就绪。请在同步完成后提交回答。")
-                        : !root.replyEnabled ? qsTr("答题时间已到，不能再提交这次回答。")
-                        : !root.allAnswered ? qsTr("还有问题未回答。请为每个问题选择选项或填写回答。")
-                        : root.request.continued ? qsTr("回答尚未发送。提交后会开始新回合。")
-                        : qsTr("回答已填好。点“提交回答”发送。")
+                    visible: root.isQuestion && (root.request.state === "pending" || root.request.state === "sending")
+                    text: root.request.state === "sending" ? qsTr("正在提交…")
+                        : root.request.sessionId !== root.session.sessionId ? qsTr("请回到原会话回答")
+                        : !root.session.ready ? qsTr("连接恢复后可提交")
+                        : !root.replyEnabled ? qsTr("回答已超时")
+                        : root.allAnswered ? qsTr("待提交") : qsTr("待回答")
                     textFormat: Text.PlainText
                     wrapMode: Text.Wrap
                     font.pixelSize: Metrics.smallSize
