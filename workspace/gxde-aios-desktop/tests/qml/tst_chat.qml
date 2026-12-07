@@ -703,6 +703,46 @@ TestCase {
         nav.deleteRequested(["B"]); compare(dialog.visible, false)
     }
 
+    function test_renameReturnsToCurrentSessionControl_data() {
+        return [{tag: "reordered"}, {tag: "removed"}, {tag: "collapsed"}]
+    }
+
+    function test_renameReturnsToCurrentSessionControl(data) {
+        const engine = createTemporaryObject(engineFactory, testCase)
+        for (const id of ["A", "B"]) {
+            const session = makeSession(id)
+            session.title = "同名会话"
+            addSession(engine, session, "group")
+        }
+        const view = createView(workspaceFactory, {engine: engine, extensions: noExtensions})
+        const nav = findChild(view, "chatNavigation"), dialog = findChild(view, "chatActionDialog")
+        tryVerify(() => findChild(nav, "sessionActions_B") !== null)
+        const opener = findChild(nav, "sessionActions_B")
+        opener.forceActiveFocus(Qt.TabFocusReason)
+        nav.actionOpener = opener
+        nav.renameRequested("B", "同名会话")
+        const field = findChild(dialog, "chatActionName")
+        tryVerify(() => field.activeFocus)
+        field.text = "只属于 B 的草稿"
+        if (data.tag === "removed") {
+            engine.sessions.remove(1)
+            tryCompare(nav, "visible", true)
+            tryVerify(() => nav.visibleIndex("B") === -1)
+        } else if (data.tag === "collapsed") {
+            view.width = 550
+            tryCompare(nav, "visible", false)
+        } else {
+            engine.sessions.setProperty(1, "manualRank", -1)
+            tryVerify(() => nav.visibleIndex("B") === 0)
+        }
+        compare(field.text, "只属于 B 的草稿")
+        keyClick(Qt.Key_Escape)
+        tryCompare(dialog, "visible", false)
+        const destination = data.tag === "removed" ? "sessionSearch"
+                            : data.tag === "collapsed" ? "toggleChatNavigation" : "sessionActions_B"
+        tryVerify(() => findChild(view, destination).activeFocus)
+    }
+
     function test_nativeActionEscapeReturnsFocusAndPreservesOriginalDraft() {
         const engine = createTemporaryObject(engineFactory, testCase)
         const workspace = createView(workspaceFactory, {engine: engine, extensions: noExtensions, reduceMotion: true})

@@ -359,6 +359,7 @@ GX.Page {
                 RowLayout {
                     Layout.fillWidth: true
                     ActionIconButton {
+                        id: navigationToggle
                         objectName: "toggleChatNavigation"
                         glyph: "sidebar"
                         text: root.navigationVisible ? qsTr("收起会话") : qsTr("会话列表")
@@ -767,7 +768,11 @@ GX.Page {
             else actionCancel.forceActiveFocus(Qt.PopupFocusReason)
         }
         onClosed: {
-            root.restoreActionFocus(completedDestructive ? null : opener)
+            // An open dialog outlives the delegate's binding to a particular session.
+            if (action === "renameSession")
+                root.restoreActionFocus(navigation.visible ? navigation.sessionActionForId(values.sessionId) : navigationToggle)
+            else
+                root.restoreActionFocus(completedDestructive ? null : opener)
             opener = null
         }
         title: action === "newSession" ? (values.workspaceId ? qsTr("新建 Code 会话") : qsTr("新建 Chat 会话"))
