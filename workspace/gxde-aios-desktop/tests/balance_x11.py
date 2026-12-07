@@ -24,14 +24,15 @@ from urllib.parse import urlsplit
 sys.dont_write_bytecode = True
 from attachments.desktop import _CHECKED, _Desktop, _run
 from balance_observation import (PrivacyGuard, collect_sample, make_decision, validate_decision, write_decision,
-                                 capture_window_baseline, find_opened_window, _SHOWING, _VISIBLE)
-from balance_refresh import RefreshWitness, RefreshRefused, locate_refresh, activate_refresh
+                                 capture_window_baseline, find_opened_window, _SHOWING, _VISIBLE, _ACCESSIBLE, _PROPERTIES)
+from balance_refresh import RefreshWitness, RefreshRefused, locate_refresh, activate_refresh, _operable
 
 ROOT = Path('/mnt/run/balance')
 NAMESPACES = ('net', 'mnt', 'pid')
 PHASES = ('nonzero', 'zero', 'refused', 'unsupported', 'missing')
 TITLE = '账户余额'
 VALUES = {
+    'unqueried': {'deepseek': '未查询，请显式查询', 'gateway': '未查询，请显式查询'},
     'nonzero': {'deepseek': '12.34 CNY', 'gateway': '7.5 USD'},
     'zero': {'deepseek': '0 CNY', 'gateway': '0 USD'},
     'refused': {'deepseek': '查询失败（HTTP 403）', 'gateway': '查询失败（HTTP 403）'},
@@ -163,14 +164,19 @@ def attest_display():
 
 
 def unauthenticated_control(url):
-    connection = HTTPConnection(url.hostname, url.port, timeout=5)
-    try:
-        connection.request('GET', '/dsh-go/v1/views/gxde-plugin-balance/balance')
-        response = connection.getresponse()
-        need(response.status == 401)
-        response.read(4096)
-    finally:
-        connection.close()
+    for method, path, body in (
+        ('GET', '/dsh-go/v1/views/gxde-plugin-balance/balance', None),
+        ('POST', '/dsh-go/v1/invoke', json.dumps({'v': 1, 'pkg': 'gxde-plugin-balance', 'id': 'balance',
+                                               'surface': 'panel', 'action': 'query', 'scope': {}, 'value': {}})),
+    ):
+        connection = HTTPConnection(url.hostname, url.port, timeout=5)
+        try:
+            connection.request(method, path, body, {'Content-Type': 'application/json'} if body else {})
+            response = connection.getresponse()
+            need(response.status == 401)
+            response.read(4096)
+        finally:
+            connection.close()
 
 
 def seal_observer_files():
@@ -198,10 +204,10 @@ def control(op, phase=None):
     return result['ok']
 
 
-def host_ready():
+def host_ready(op='check'):
     deadline = time.monotonic() + 12
     while True:
-        ready = control('check')
+        ready = control(op)
         if ready is True:
             return
         need(ready is None and time.monotonic() < deadline)
@@ -299,6 +305,26 @@ def refresh_balance(ui, native_window):
         return witness.outside_text_gets, witness.body_attempts, witness.outside_names, witness.actions
 
 
+def query_balance(ui, native_window):
+    # Query discovery uses the same bound-window, button-name-only privacy guard.
+    # Activation is a physical click on that visible native control, never an API call.
+    with RefreshWitness(ui.accessibility, ui.main.pid, native_window) as witness:
+        def locate():
+            snapshot = witness.scan()
+            matches = []
+            for ref, node in snapshot.nodes.items():
+                if _operable(node) and witness.access._call(*ref, _PROPERTIES, 'Get', _ACCESSIBLE, 'Name') == '查询余额':
+                    matches.append((ref, node.rect))
+            need(len(matches) <= 1)
+            return (snapshot, *matches[0]) if matches else None
+        snapshot, ref, rect = ui.wait('bound native balance query', locate)
+        need(witness.scan() == snapshot and witness._inside(ref)
+             and witness.access._call(*ref, _PROPERTIES, 'Get', _ACCESSIBLE, 'Name') == '查询余额')
+        x, y, width, height = rect
+        _run('xdotool', 'mousemove', x + width // 2, y + height // 2, 'click', 1)
+        witness.require_clean(0)
+
+
 def refresh_refusals(ui, fixture, null):
     # Real Qt windows with synthetic outside text; only fixed pipe acknowledgements leave them.
     for case in ('hidden', 'ambiguous', 'reparented'):
@@ -355,7 +381,7 @@ def panel_matches(nodes, bounds, phase, sources):
         return node.text or node.name or ''
     def exact(value):
         return list({node.rect: node for node in nodes if text(node) == value}.values())
-    if not exact(TITLE):
+    if not exact(TITLE) or not exact('查询余额') or any(len(exact(label)) != 1 for label in ('会话用量', '会话统计')):
         return False
     labels = {source: exact(label) for source, label in LABELS.items()}
     if any(len(value) != 1 for value in labels.values()):
@@ -377,24 +403,27 @@ def panel_matches(nodes, bounds, phase, sources):
                     if (urls := re.findall(r'''https?://[^\s<>"'（）]+''', text(node)))}
         if len(captions) != 1 or next(iter(captions.values())) != [sources[source]['origin'] + sources[source]['path']]:
             return False
+        category = '（账户）' if source == 'deepseek' else '（令牌；单位来自 /api/status）'
+        if not any(category in text(node) for node in block):
+            return False
         if any(' · 查询时间 ' in text(node) for node in block) != (phase in ('nonzero', 'zero')):
             return False
     if positions[0] == positions[1]:
         return False
-    stale = set().union(*(set(VALUES[old].values()) for old in PHASES[:PHASES.index(phase)])) - set(VALUES[phase].values())
+    stale = set().union(*(set(value.values()) for value in VALUES.values())) - set(VALUES[phase].values())
     if any(value in text(node) for value in stale for node in nodes):
         return False
-    return phase not in ('refused', 'unsupported', 'missing') or not any(
+    return phase in ('nonzero', 'zero') or not any(
         re.search(r'\b[0-9]+(?:\.[0-9]+)?\s+(?:CNY|USD)\b', text(node)) for node in nodes)
 
 
-def observation(ui, area, phase, guard, sources, mode, native_window):
+def observation(ui, area, phase, guard, sources, mode, native_window, expected=None):
     deadline = time.monotonic() + 12
     label = 'diagnose-render-nonzero' if mode == 'legacy' else 'render-' + phase
     while True:
         need(ui.main.poll() is None)
         sample = collect_sample(ui.accessibility, ui.main.pid, area, mode=mode, native_window=native_window)
-        decision = sample.decide(label, guard, panel_check=lambda nodes, bounds: panel_matches(nodes, bounds, phase, sources))
+        decision = sample.decide(label, guard, panel_check=lambda nodes, bounds: panel_matches(nodes, bounds, expected or phase, sources))
         if decision['value_gate_rejected'] is True or decision['shape_gate_rejected'] is True:
             return sample, decision
         if mode == 'legacy' and decision['all_nodes_in_dialog'] is not None:
@@ -449,14 +478,23 @@ def observe(args):
             emitted = False
             if prior is not None:
                 need(control('phase', current) is True)
-                _old_sample, old = observation(ui, area, prior, guard, private['sources'], 'dialog', native_window)
-                if not old['allowed']:
-                    write_decision(sys.stdout, make_decision(phase))
-                    emitted = True
-                    return 1
-                refresh_proofs.append(refresh_balance(ui, native_window))
             else:
                 native_window = click_balance_panel(ui)
+                host_ready('passive')
+            expected = 'missing' if current == 'missing' else prior or 'unqueried'
+            _passive_sample, passive = observation(ui, area, current, guard, private['sources'], 'dialog', native_window, expected)
+            need(passive['allowed'])
+            refresh_proofs.append(refresh_balance(ui, native_window))
+            host_ready('passive')
+            _refreshed_sample, refreshed = observation(ui, area, current, guard, private['sources'], 'dialog', native_window, expected)
+            need(refreshed['allowed'])
+            host_ready('query')
+            query_balance(ui, native_window)
+            host_ready('queried')
+            _live_sample, live = observation(ui, area, current, guard, private['sources'], 'dialog', native_window)
+            need(live['allowed'])
+            need(control('result') is True)
+            refresh_proofs.append(refresh_balance(ui, native_window))
             host_ready()
             sample, decision = observation(ui, area, current, guard, private['sources'], args.mode, native_window)
             write_decision(sys.stdout, decision)
@@ -468,7 +506,7 @@ def observe(args):
                 return 1
             prior = current
         phase, emitted = 'cleanup', False
-        need(refresh_proofs == [(0, 0, 0, 1)] * (len(PHASES) - 1))
+        need(refresh_proofs == [(0, 0, 0, 1)] * (len(PHASES) * 2))
         refresh_refusals(ui, args.refresh_fixture, null)
         need(control('done') is True)
         return 0
