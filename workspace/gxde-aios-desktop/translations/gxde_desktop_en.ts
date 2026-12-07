@@ -1706,6 +1706,26 @@ Select the destination conversation before restoring the text and images. You st
             <source>无法打开「%1」：%2</source>
             <translation>Could not open “%1”: %2</translation>
         </message>
+        <message>
+            <source>查看文件信息</source>
+            <translation>View file information</translation>
+        </message>
+        <message>
+            <source>无法查看「%1」的文件信息：%2</source>
+            <translation>Could not inspect “%1”: %2</translation>
+        </message>
+        <message>
+            <source>文件名：%1
+MIME：%2
+字节数：%3
+SHA-256：%4
+前 32 字节（十六进制）：%5</source>
+            <translation>File name: %1
+MIME: %2
+Bytes: %3
+SHA-256: %4
+First 32 bytes (hex): %5</translation>
+        </message>
     </context>
     <context>
         <name>PortalStagingClient</name>

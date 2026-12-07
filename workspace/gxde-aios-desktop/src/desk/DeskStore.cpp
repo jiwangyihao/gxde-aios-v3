@@ -1406,8 +1406,11 @@ QVariantList DeskStore::factoryActions(const Entry &entry, bool exists)
         actions.append(QVariantMap{{QStringLiteral("id"), key}, {QStringLiteral("label"), label},
                                    {QStringLiteral("enabled"), enabled}, {QStringLiteral("model"), model}});
     };
+    const bool inspectReference = entry.localReference && !entry.url.isEmpty()
+        && entry.kind == QStringLiteral("file") && !readableText;
+    if (entry.inspectOnly || inspectReference)
+        add(QStringLiteral("inspect_file"), tr("查看文件信息"), exists || inspectReference);
     if (entry.inspectOnly) {
-        add(QStringLiteral("inspect_file"), QStringLiteral("查看文件信息"), exists);
         add(QStringLiteral("save_as"), QStringLiteral("另存为"), exists);
         return actions;
     }
@@ -1680,10 +1683,13 @@ bool DeskStore::runAction(const QString &id, const QString &action, QWindow *win
     if (action == QStringLiteral("inspect_file")) {
         FactoryFile::Info info;
         QString error;
-        if (!FactoryFile::inspect(entryUrl(entry).toLocalFile(), entry.blob.left(64), info, error)) return fail(error);
+        // A signed reference names a live file, not a verified copy of its bytes.
+        if (entry.localReference) error = availabilityError(entry);
+        if (!error.isEmpty() || !FactoryFile::inspect(entryUrl(entry).toLocalFile(), entry.blob.left(64), info, error))
+            return fail(tr("无法查看「%1」的文件信息：%2").arg(entry.name, error));
         clearError();
-        emit textResult(QStringLiteral("查看文件信息"),
-            QStringLiteral("文件名：%1\nMIME：%2\n字节数：%3\nSHA-256：%4\n前 32 字节（十六进制）：%5")
+        emit textResult(tr("查看文件信息"),
+            tr("文件名：%1\nMIME：%2\n字节数：%3\nSHA-256：%4\n前 32 字节（十六进制）：%5")
                 .arg(entry.name, entry.mime, QString::number(info.size), info.sha256, QString::fromLatin1(info.head.toHex())));
         return true;
     }
