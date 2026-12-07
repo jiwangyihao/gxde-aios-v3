@@ -69,6 +69,7 @@ GX.ApplicationWindow {
         if (!newEntry.opened && !editDialog.opened) newTodo.forceActiveFocus()
     }
     function openNewEntry() {
+        newEntry.opener = activeFocusItem
         newEntry.open()
         entryText.forceActiveFocus()
     }
@@ -158,6 +159,46 @@ GX.ApplicationWindow {
         onTextChanged: {
             if (!text.length) draftOwner = ""
             else if (!draftOwner && todoWindow.service.ready) draftOwner = todoWindow.service.ownerId
+        }
+    }
+
+    // The fixed GXTK7 kit provides ScrollBar, not ScrollView. Contents wrap to
+    // the viewport; only an overflowing vertical axis needs a rail or a tab stop.
+    component TodoViewport: Flickable {
+        id: pane
+        required property string paneName
+        property string barName: paneName
+        readonly property bool overflows: height > 0 && contentHeight > height
+        readonly property real gutter: overflows ? rail.implicitWidth : 0
+        readonly property real leadingGutter: rail.mirrored ? gutter : 0
+        readonly property real availableWidth: Math.max(0, width - gutter)
+        contentWidth: width
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        flickableDirection: Flickable.VerticalFlick
+        activeFocusOnTab: overflows
+        Accessible.role: Accessible.Pane
+        Accessible.name: paneName
+        ScrollBar.vertical: GX.ScrollBar {
+            id: rail
+            policy: pane.overflows ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+            interactive: true
+            Accessible.name: pane.barName
+        }
+        function scrollTo(y) {
+            contentY = Math.max(originY, Math.min(y, originY + contentHeight - height))
+        }
+        Keys.priority: Keys.AfterItem
+        Keys.onPressed: event => {
+            if (!overflows || event.modifiers !== Qt.NoModifier) return
+            switch (event.key) {
+            case Qt.Key_PageDown: scrollTo(contentY + height); break
+            case Qt.Key_PageUp: scrollTo(contentY - height); break
+            case Qt.Key_Home: scrollTo(originY); break
+            case Qt.Key_End: scrollTo(originY + contentHeight); break
+            default: return
+            }
+            event.accepted = true
         }
     }
     function showFilters() {
@@ -748,27 +789,35 @@ GX.ApplicationWindow {
 
     GX.Dialog {
         id: newEntry
+        property Item opener: null
         font.pixelSize: Metrics.bodySize
         focus: true
         movable: false
         blurBehind: false
         margins: Metrics.spaceXL
+        topMargin: Math.min(margins, (todoWindow.height - height) / 2)
+        bottomMargin: topMargin
         title: qsTr("新建待办")
         anchors.centerIn: parent
         width: Math.min(360, todoWindow.width - 32)
         height: Math.min(implicitHeight, todoWindow.height - 4)
         modal: true
         onOpened: entryText.forceActiveFocus()
+        onClosed: {
+            const target = opener
+            opener = null
+            if (todoWindow.visible && target && target.visible && target.enabled)
+                target.forceActiveFocus(Qt.BacktabFocusReason)
+        }
         closePolicy: todoWindow.pending ? Popup.NoAutoClose : Popup.CloseOnEscape
-        contentItem: ScrollView {
-            ScrollBar.vertical: GX.ScrollBar {}
-            ScrollBar.horizontal: GX.ScrollBar {}
+        contentItem: TodoViewport {
+            paneName: newEntry.title
             id: entryContent
             implicitHeight: entryFields.implicitHeight
-            contentWidth: availableWidth
-            clip: true
+            contentHeight: entryFields.implicitHeight
             ColumnLayout {
                 id: entryFields
+                x: entryContent.leadingGutter
                 width: entryContent.availableWidth
                 AddField {
                     id: entryText
@@ -864,17 +913,17 @@ GX.ApplicationWindow {
         }
         closePolicy: todoWindow.pending ? Popup.NoAutoClose : Popup.CloseOnEscape
         contentItem: ColumnLayout {
-            ScrollView {
-                ScrollBar.vertical: GX.ScrollBar {}
-                ScrollBar.horizontal: GX.ScrollBar {}
+            TodoViewport {
+                paneName: editDialog.title
+                barName: qsTr("冲突对照滚动条")
                 id: reviewScroll
                 visible: editDialog.reviewing
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.min(120, comparison.implicitHeight)
-                contentWidth: availableWidth
-                clip: true
+                contentHeight: comparison.implicitHeight
                 ColumnLayout {
                     id: comparison
+                    x: reviewScroll.leadingGutter
                     width: reviewScroll.availableWidth
                     GX.Label {
                         Layout.fillWidth: true
@@ -934,40 +983,44 @@ GX.ApplicationWindow {
                 }
             }
             GX.Label { visible: editDialog.reviewing; text: qsTr("本地草稿") }
-            ScrollView {
+            TodoViewport {
                 id: editViewport
-                contentWidth: availableWidth
+                paneName: qsTr("本地草稿")
+                barName: qsTr("编辑草稿滚动条")
                 // A resize doesn't move the caret, so the normal typing-time scroll
                 // may leave it above or below the resized viewport. Scroll only the view.
                 function revealCursor() {
                     if (!editDialog.opened || !editText.activeFocus) return
-                    const view = contentItem
                     const caret = editText.cursorRectangle
-                    const y = editText.mapToItem(view.contentItem, 0, caret.y).y
+                    const y = editText.mapToItem(contentItem, 0, caret.y).y
                     const top = y - editText.topPadding
                     const bottom = y + caret.height + editText.bottomPadding
-                    const next = Math.min(top, Math.max(view.contentY, bottom - view.height))
-                    view.contentY = Math.max(view.originY, Math.min(next,
-                        view.originY + Math.max(0, view.contentHeight - view.height)))
+                    scrollTo(Math.min(top, Math.max(contentY, bottom - height)))
                 }
                 onAvailableWidthChanged: Qt.callLater(revealCursor)
-                onAvailableHeightChanged: Qt.callLater(revealCursor)
-                ScrollBar.vertical: GX.ScrollBar {}
-                ScrollBar.horizontal: GX.ScrollBar {}
+                onHeightChanged: Qt.callLater(revealCursor)
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.minimumHeight: 0
                 Layout.preferredHeight: 150
-                clip: true
-                GX.TextArea {
+                TextArea.flickable: GX.TextArea {
                     id: editText
                     objectName: "todoEditText"
                     wrapMode: TextEdit.Wrap
                     selectByMouse: true
-                    leftPadding: Metrics.spaceL
-                    rightPadding: Metrics.spaceL
+                    leftPadding: Metrics.spaceL + editViewport.leadingGutter
+                    rightPadding: Metrics.spaceL + editViewport.gutter - editViewport.leadingGutter
                     hoverEnabled: true
-                    readOnly: todoWindow.pending?.field === this
+                    persistentSelection: true
+                    readonly property bool submitting: todoWindow.pending?.field === this
+                    onSubmittingChanged: {
+                        // Changing editability can reset the native cursor. Keep its anchor
+                        // and direction on both edges, including a rejected write.
+                        const caret = cursorPosition
+                        const anchor = caret === selectionStart ? selectionEnd : selectionStart
+                        readOnly = submitting
+                        select(anchor, caret)
+                    }
                     Accessible.name: qsTr("编辑待办内容")
                     Shortcut { sequence: "Ctrl+Return"; enabled: editDialog.opened; onActivated: todoWindow.submitText(editText, editDialog, todoWindow.editRef) }
                 }
@@ -1025,6 +1078,8 @@ GX.ApplicationWindow {
         movable: false
         blurBehind: false
         margins: Metrics.spaceXL
+        topMargin: Math.min(margins, (todoWindow.height - height) / 2)
+        bottomMargin: topMargin
         title: qsTr("删除待办")
         anchors.centerIn: parent
         width: Math.min(360, todoWindow.width - 32)
@@ -1033,15 +1088,14 @@ GX.ApplicationWindow {
         closePolicy: todoWindow.pending ? Popup.NoAutoClose : Popup.CloseOnEscape
         onOpened: removeButton.forceActiveFocus()
         onClosed: Qt.callLater(todoList.restoreRowFocus)
-        contentItem: ScrollView {
-            ScrollBar.vertical: GX.ScrollBar {}
-            ScrollBar.horizontal: GX.ScrollBar {}
+        contentItem: TodoViewport {
+            paneName: removeDialog.title
             id: removeContent
             implicitHeight: removeDetails.implicitHeight
-            contentWidth: availableWidth
-            clip: true
+            contentHeight: removeDetails.implicitHeight
             ColumnLayout {
                 id: removeDetails
+                x: removeContent.leadingGutter
                 width: removeContent.availableWidth
                 GX.Label { text: todoWindow.removeRef?.text || ""; Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap }
                 GX.Label { text: todoWindow.serviceStatus; Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap }

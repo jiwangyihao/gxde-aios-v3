@@ -3665,6 +3665,14 @@ Fingerprint: %3</translation>
     <context>
         <name>TodoWindow</name>
         <message>
+            <source>冲突对照滚动条</source>
+            <translation>Conflict comparison scrollbar</translation>
+        </message>
+        <message>
+            <source>编辑草稿滚动条</source>
+            <translation>Draft editor scrollbar</translation>
+        </message>
+        <message>
             <source>新增结果待确认。重新连接原主机，再刷新列表。</source>
             <translation>The addition is unconfirmed. Reconnect to the original host, then refresh the list.</translation>
         </message>

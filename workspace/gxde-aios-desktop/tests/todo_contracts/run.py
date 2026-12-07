@@ -19,7 +19,8 @@ import traceback
 HERE = Path(__file__).resolve().parent
 PROFILE, OUTPUT = Path('/mnt/profile'), Path('/mnt/evidence')
 CASES = {'f050': 2, 'f125': 2, 'f050_done_conflict': 1, 'f136': 1,
-         'edit_frame': 1, 'f050_accessible_toggle': 2}  # Required Host generations.
+         'edit_frame': 1, 'f050_accessible_toggle': 2,
+         'todo_viewport_forms': 1, 'todo_viewport_edit': 1}  # Required Host generations.
 NODE = '/mnt/runtime/node_modules/node/bin/node'
 APP = Path('/mnt/install/usr/bin/gxde-aios-desktop')
 
@@ -143,7 +144,7 @@ class Lab:
         self.processes.append(rec); self.children.remove(self.host); self.host = self.url = None
         return final
 
-    def open(self, name, mode, *, locale=None):
+    def open(self, name, mode, *, locale=None, scheme=None):
         assert re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]{0,30}',name) and name not in self.actors
         assert self.host is not None and mode in ('--portal','--todo')
         tag = f'{name}-g{self.generation}'
@@ -153,6 +154,12 @@ class Lab:
             tag += f'-open{previous + 1}'  # Reuse the profile, never overwrite the earlier launch receipt.
         artifacts = OUTPUT/tag; artifacts.mkdir(mode=0o700,exist_ok=True)
         env = dict(os.environ,**profile_env(PROFILE/'clients'/name),F050_RUN=str(artifacts))
+        if scheme is not None:
+            assert scheme in ('light', 'dark')
+            prefs = Path(env['XDG_CONFIG_HOME']) / 'GXDE/gxde-aios-desktop.conf'
+            prefs.parent.mkdir(parents=True, exist_ok=True)
+            with prefs.open('x', encoding='utf-8') as settings:
+                settings.write('[ChatAppearance]\nscheme=' + scheme + '\n')
         if locale is not None:
             env.update(LANG=locale, LC_ALL=locale)
         argv = ['xvfb-run','-a','-s','-screen 0 1600x1000x24 -nolisten tcp -noreset','dbus-run-session','--',
