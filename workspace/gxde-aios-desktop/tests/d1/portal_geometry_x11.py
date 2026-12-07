@@ -140,6 +140,48 @@ class Geometry:
         finally:
             _run('xdotool', 'mouseup', 1)
 
+    def first_open(self, top):
+        # Native pixels; Smart placement is left alone (no forced window position).
+        expected = [37, top, 2504, 1600 - top - 674]
+        def work_area():
+            desktop = self.native.property(self.native.root, '_NET_CURRENT_DESKTOP')
+            areas = self.native.property(self.native.root, '_NET_WORKAREA') or []
+            return areas[4 * desktop[0]:4 * desktop[0] + 4] if desktop else []
+        self.until(lambda: work_area() == expected, 'Openbox did not reserve the requested edges')
+        require(not self.preferences(), 'First-open test inherited a manual placement')
+        self.launch(1.75)
+        self.until(lambda: any(n.visible and n.name == '添加文本' for n in self.access.in_window(self.app.pid, PORTAL)),
+                   'Empty manual Portal never displayed its Add text control')
+        first = self.snapshot('empty-first-open')
+        require(first['workPx'] == expected, 'The native work area changed during first open')
+        # A natural first open need not write a preference. Check the native
+        # frame first; only the following deliberate header drag must persist.
+        settled_since = time.monotonic()
+        def stationary():
+            nonlocal settled_since
+            row = self.geometry()
+            if not row or row['framePx'] != first['framePx']:
+                settled_since = time.monotonic()
+                return False
+            return time.monotonic() - settled_since >= .6
+        self.until(stationary, 'First-open frame did not remain in its initial fitted position')
+        self.snapshot('empty-settled', first['clientPx'])
+        x, y, width, _ = first['clientPx']
+        before_move = self.preferences().get('manualPlacement')
+        self.drag((x + width // 3, y + round(22 * self.scale)), (150, 0))
+        self.until(lambda: (row := self.geometry()) and abs(row['clientPx'][0] - x) > 50,
+                   'The user could not move the empty Portal by its header')
+        chosen = self.snapshot('user-position')
+        self.until(lambda: (p := self.preferences().get('manualPlacement')) and p != before_move,
+                   'The confirmed user move was not saved')
+        first_pid = self.app.pid
+        stop(self.app)  # Private cold restart. No hide-control or natural-exit claim here.
+        self.launch(1.75)
+        require(self.app.pid != first_pid, 'First-open position check requires a new process')
+        self.until(lambda: (row := self.geometry()) and near(row['framePx'][:2], chosen['framePx'][:2]),
+                   'A cold manual open did not restore the user-selected position')
+        self.snapshot('user-position-reopened')
+
     def run(self):
         self.launch(1.0)
         # Let the initial native configure settle before the user's first gesture.
@@ -221,9 +263,23 @@ def observe(args, root):
         require({row['ifname'] for row in json.loads(sp.check_output(['ip', '-j', 'link', 'show']))} == {'lo'},
                 'Unexpected non-loopback interface in the private namespace')
         with ExitStack() as stack:
-            boot_display(stack, root); _private_environment(root)
+            if args.first_open:
+                top = 300 if args.first_open == 'inset' else 24
+                cfg = Path(os.environ['XDG_CONFIG_HOME']) / 'openbox' / 'rc.xml'
+                cfg.parent.mkdir(mode=0o700)
+                cfg.write_text('<openbox_config xmlns="http://openbox.org/3.4/rc"><margins>'
+                               f'<left>37</left><right>19</right><top>{top}</top><bottom>674</bottom>'
+                               '</margins><placement><policy>Smart</policy></placement></openbox_config>')
+                boot_display(stack, root, screen_size=(2560, 1600))
+                result.update(scope='Natural first open on a fresh private X11 work area', scaleStimulus='QT_SCALE_FACTOR=1.75')
+            else:
+                boot_display(stack, root)
+            _private_environment(root)
             proof = Geometry(args, root, stack, result)
-            proof.run()
+            if args.first_open:
+                proof.first_open(top)
+            else:
+                proof.run()
             result['status'] = 'passed'
     except Exception as error:
         result['failure'] = {'type': type(error).__name__, 'message': str(error)[:1200]}
@@ -236,6 +292,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--app', type=Path, required=True)
     parser.add_argument('--artifacts', type=Path, required=True)
+    parser.add_argument('--first-open', choices=('normal', 'inset'))
     parser.add_argument('--worker', type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args(); os.umask(0o077)
     args.app = args.app.resolve(strict=True); args.artifacts = args.artifacts.resolve()
@@ -262,7 +319,8 @@ def main():
             sp.run(['unshare', '--user', '--map-root-user', '--mount', '--net', '--pid', '--fork', '--mount-proc',
                     '--kill-child=KILL', 'sh', '-ec', 'ip link set lo up; exec dbus-run-session -- "$@"',
                     'private-portal-geometry', sys.executable, '-B', str(Path(__file__).resolve()),
-                    '--worker', temporary, '--app', str(args.app), '--artifacts', str(run)],
+                   '--worker', temporary, '--app', str(args.app), '--artifacts', str(run),
+                   *(['--first-open', args.first_open] if args.first_open else [])],
                    cwd=root, env=env, check=True, timeout=55)
     except (sp.SubprocessError, OSError) as error:
         path = run / 'result.json'
@@ -270,7 +328,8 @@ def main():
         result.update(status='failed', launcherFailure={'type': type(error).__name__, 'code': getattr(error, 'returncode', None)})
         save(path, result)
         raise
-    print('PASS: observed manual geometry survived reopen and changed-scale restart', flush=True)
+    print('PASS: natural empty Portal stayed inside the native work area' if args.first_open else
+          'PASS: observed manual geometry survived reopen and changed-scale restart', flush=True)
 
 
 if __name__ == '__main__':

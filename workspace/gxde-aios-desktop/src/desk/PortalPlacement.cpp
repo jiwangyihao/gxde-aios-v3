@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QEvent>
 #include <QGuiApplication>
+#include <QLibraryInfo>
 #include <QResizeEvent>
 #include <QScreen>
 #include <QVariantMap>
@@ -18,20 +19,34 @@ bool isX11()
     return platform == QStringLiteral("xcb") || platform == QStringLiteral("dxcb");
 }
 
-QRect manualWorkArea(const QScreen &screen)
+struct ManualArea {
+    QRect bounds;
+    QPoint offsetOrigin; // Reference used by existing panel/manualPlacement preferences.
+};
+
+ManualArea manualWorkArea(const QScreen &screen)
 {
     const QRect work = screen.availableGeometry();
     const qreal scale = screen.devicePixelRatio();
-    if (!isX11() || scale == 1 || work.isEmpty()) return work;
-    // On X11 QScreen scales the work-area size, but retains its native top-left.
-    // Convert the reserved inset, not the output's global origin. Round the
-    // resulting interval inwards so the decorated window can fit at either edge.
-    const QPoint origin = screen.geometry().topLeft();
+    if (!isX11() || scale == 1 || work.isEmpty()) return {work, work.topLeft()};
+    const QRect full = screen.geometry();
+    const QPoint origin = full.topLeft();
     const QPointF inset = QPointF(work.topLeft() - origin) / scale;
     const QPoint first(qCeil(inset.x()), qCeil(inset.y()));
+    const QPoint offsetOrigin = origin + first;
+    // QScreenPrivate::updateGeometry in Qt 6.8 scales both the inset and size.
+    // Do not scale the inset a second time. Both were rounded to logical pixels,
+    // so keep one logical pixel inside each reserved edge at non-unit DPR.
+    static const bool logicalInset = QLibraryInfo::version() < QVersionNumber(6, 9);
+    if (logicalInset) {
+        const QMargins rounding(work.left() > full.left(), work.top() > full.top(),
+                                work.right() < full.right(), work.bottom() < full.bottom());
+        return {work.marginsRemoved(rounding), offsetOrigin};
+    }
+    // Qt 6.9+ keeps the native work-area origin but scales its size.
     const int width = qFloor(inset.x() + work.width()) - first.x();
     const int height = qFloor(inset.y() + work.height()) - first.y();
-    return QRect(origin + first, QSize(width, height));
+    return {QRect(offsetOrigin, QSize(width, height)), offsetOrigin};
 }
 
 QVariantMap screenIdentity(const QScreen &screen)
@@ -124,7 +139,7 @@ void PortalPlacement::beginManual(QWindow *window, bool fitToContent)
         // position. A removed screen instead retains the last relative offset.
         if (positionSupported() && screen && m_screen
             && QGuiApplication::screens().contains(m_screen)) {
-            m_offset = m_window->frameGeometry().topLeft() - manualWorkArea(*screen).topLeft();
+            m_offset = m_window->frameGeometry().topLeft() - manualWorkArea(*screen).offsetOrigin;
             m_hasOffset = true;
         }
         watchScreen(screen);
@@ -213,7 +228,9 @@ void PortalPlacement::scheduleFit()
 void PortalPlacement::fit(bool fromCurrentOrigin)
 {
     if (!m_window || !m_screen || m_window->windowStates() != Qt::WindowNoState) return;
-    const auto space = manualWorkArea(*m_screen).marginsRemoved(m_window->frameMargins());
+    const auto area = manualWorkArea(*m_screen);
+    const auto margins = m_window->frameMargins();
+    const auto space = area.bounds.marginsRemoved(margins);
     if (space.isEmpty()) return;
     // A native minimum-size hint also constrains the WM. A bounded client rectangle
     // alone cannot fit a decorated frame if that hint exceeds the remaining work area.
@@ -230,7 +247,7 @@ void PortalPlacement::fit(bool fromCurrentOrigin)
         // origin (not a saved offset) inside the space left by the current decorations.
         const auto here = m_window->position();
         const auto origin = (fromCurrentOrigin || !m_hasOffset) && m_window->isExposed()
-            ? here : space.topLeft() + m_offset;
+            ? here : area.offsetOrigin + QPoint(margins.left(), margins.top()) + m_offset;
         position = QPoint(std::clamp(origin.x(), space.x(), space.x() + std::max(0, space.width() - size.width())),
                           std::clamp(origin.y(), space.y(), space.y() + std::max(0, space.height() - size.height())));
         move = position != here;
@@ -269,7 +286,8 @@ void PortalPlacement::remember(bool closing)
     // In particular do not save a request from optimistic QWindow properties
     // while its native configure is pending, or a refused/clipped placement.
     if (!normal() || m_requested.isValid() || (!closing && (m_postExpose || m_fitPending))) return;
-    const auto work = manualWorkArea(*m_screen);
+    const auto area = manualWorkArea(*m_screen);
+    const auto &work = area.bounds;
     const auto space = work.marginsRemoved(m_window->frameMargins());
     const auto size = m_window->size();
     if (space.isEmpty() || size.isEmpty()) return;
@@ -296,7 +314,7 @@ void PortalPlacement::remember(bool closing)
                 requestGeometry(target.topLeft(), target.size(), target.topLeft() != here.topLeft());
             return;
         }
-        m_offset = frame.topLeft() - work.topLeft();
+        m_offset = frame.topLeft() - area.offsetOrigin;
         m_hasOffset = true;
         const QVariantMap saved{{"screen", screenIdentity(*m_screen)}, {"offset", m_offset}};
         QSettings settings;
@@ -340,9 +358,19 @@ bool PortalPlacement::eventFilter(QObject *, QEvent *event)
             }
         }
         if (event->spontaneous() && m_requested.isValid() && m_window
-            && m_requested.size() == m_window->size()
-            && (!m_requestedPosition || m_requested == m_window->geometry()))
-            m_requested = {}; // A real native geometry notification, not setGeometry's optimistic value.
+            && (!m_requestedPosition || m_requested.topLeft() == m_window->position())) {
+            const auto actual = m_window->size();
+            const auto requested = m_requested.size();
+            const qreal scale = m_window->devicePixelRatio();
+            // A fractional-DPR native configure can round the fitted content size
+            // by one logical unit. Do not leave later user moves waiting for it.
+            const bool roundedContent = isX11() && scale != qRound(scale) && requested == m_contentFitSize
+                && qAbs(actual.width() - requested.width()) <= 1 && qAbs(actual.height() - requested.height()) <= 1;
+            if (actual == requested || roundedContent) {
+                if (roundedContent) m_contentFitSize = actual;
+                m_requested = {};
+            }
+        }
         if (!m_fitPending) m_settle.start(250);
         break;
     case QEvent::Hide:
