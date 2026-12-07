@@ -103,6 +103,13 @@ GX.Frame {
             if (sessionRows.items.get(i).model.sessionId === id) return i
         return -1
     }
+    function sessionActionForId(id) {
+        const index = visibleIndex(id)
+        if (index < 0) return null
+        sessionList.positionViewAtIndex(index, ListView.Contain)
+        const row = sessionList.itemAtIndex(index)
+        return row && row.sessionId === id ? row.actionButton : null
+    }
     function modifiedClick(id, modifiers) {
         const current = engine.selectedSessionId
         if (!multiSelect) {
@@ -609,6 +616,7 @@ GX.Frame {
                     required property string status
                     required property var session
                     readonly property Item orderGrip: grip
+                    readonly property Item actionButton: rowActions
                     width: sessionList.width
                     implicitHeight: Math.max(Metrics.rowHeight, contentItem.implicitHeight + topPadding + bottomPadding)
                     topPadding: Metrics.spaceXS; bottomPadding: Metrics.spaceXS
