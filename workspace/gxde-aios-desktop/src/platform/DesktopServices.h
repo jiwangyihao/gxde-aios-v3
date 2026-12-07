@@ -20,6 +20,8 @@ public:
     virtual void chooseFiles(QWindow &parent, FilePurpose purpose, const QString &startDirectory,
                              QObject *owner, FileSelection done) = 0;
     // An empty path means cancel; replace is true only after explicit confirmation for this path.
+    // Existing targets use the parent's QML engine. Completion runs at most once while owner is alive.
+    // Hiding/destroying the parent cancels; destroying owner abandons the request without a callback.
     void chooseDownloadTarget(QWindow &parent, const QString &suggestedPath, QObject *owner,
                               std::function<void(const QString &path, bool replace)> done);
     virtual bool openExternal(const QUrl &url) = 0;

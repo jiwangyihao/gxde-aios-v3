@@ -5,12 +5,97 @@
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QMessageBox>
+#include <QQmlComponent>
+#include <QQmlEngine>
 #include <QPointer>
 #include <QWindow>
 #include <utility>
 
 namespace {
+class DownloadReplaceRequest final : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QString targetPath READ targetPath CONSTANT)
+public:
+    DownloadReplaceRequest(QWindow &window, QString path, QObject *owner,
+                           std::function<void(const QString &, bool)> done)
+        : QObject(owner), m_window(&window), m_owner(owner), m_targetPath(std::move(path)), m_done(std::move(done))
+    {
+        connect(&window, &QObject::destroyed, this, &DownloadReplaceRequest::reject);
+        connect(&window, &QWindow::visibleChanged, this, [this](bool visible) {
+            if (!visible) reject();
+        });
+        connect(owner, &QObject::destroyed, this, &DownloadReplaceRequest::reject);
+    }
+
+    const QString &targetPath() const { return m_targetPath; }
+
+    void open()
+    {
+        auto *engine = qmlEngine(m_window);
+        if (!engine || !m_owner || !m_window || !m_window->isVisible()) { reject(); return; }
+        connect(engine, &QObject::destroyed, this, &DownloadReplaceRequest::reject);
+        const QPointer<DownloadReplaceRequest> guard(this);
+        QQmlComponent component(engine, u"Gxde.Desktop", u"DownloadReplaceDialog", QQmlComponent::PreferSynchronous);
+        if (!guard || m_finished) return;
+        if (!component.isReady()) { reject(); return; }
+        auto *object = component.createWithInitialProperties({
+            {QStringLiteral("request"), QVariant::fromValue(static_cast<QObject *>(this))},
+            {QStringLiteral("transientParent"), QVariant::fromValue(m_window.data())}
+        }, qmlContext(m_window));
+        if (!guard || m_finished) {
+            if (object) object->deleteLater();
+            return;
+        }
+        m_dialog = qobject_cast<QWindow *>(object);
+        if (!m_dialog) {
+            if (object) object->deleteLater();
+            reject();
+            return;
+        }
+        object->setParent(this);
+        connect(m_dialog, &QObject::destroyed, this, &DownloadReplaceRequest::reject);
+        connect(m_dialog, &QWindow::visibleChanged, this, [this](bool visible) {
+            if (!visible) reject();
+        });
+        const bool opened = QMetaObject::invokeMethod(m_dialog, "open", Qt::DirectConnection);
+        if (guard && !m_finished && (!opened || !m_dialog || !m_dialog->isVisible())) reject();
+    }
+
+    Q_INVOKABLE void accept() { finish(m_dialog && m_dialog->isVisible()); }
+    Q_INVOKABLE void reject() { finish(false); }
+
+signals:
+    void settled();
+
+private:
+    void finish(bool replace)
+    {
+        if (m_finished) return;
+        m_finished = true;
+        const auto owner = m_owner;
+        const auto window = m_window;
+        const QString path = m_targetPath;
+        auto done = std::move(m_done);
+        deleteLater();
+        // Leave the QML signal stack before a consumer can destroy its owner and this dialog.
+        // The owner context drops delivery if it dies; a hidden/destroyed window cannot authorize replacement.
+        if (owner) {
+            QMetaObject::invokeMethod(owner.data(), [window, path, replace, done = std::move(done)] {
+                const bool confirmed = replace && window && window->isVisible();
+                done(confirmed ? path : QString{}, confirmed);
+            }, Qt::QueuedConnection);
+        }
+        emit settled();
+    }
+
+    QPointer<QWindow> m_window;
+    QPointer<QObject> m_owner;
+    QPointer<QWindow> m_dialog;
+    const QString m_targetPath;
+    std::function<void(const QString &, bool)> m_done;
+    bool m_finished = false;
+};
+
 class QtDesktopServices final : public IDesktopServices {
 public:
     const QMimeData *clipboard() const override { return QGuiApplication::clipboard()->mimeData(); }
@@ -58,6 +143,11 @@ public:
         dialog->winId(); // A transient child of the Quick window, not an unrelated QWidget.
         dialog->windowHandle()->setTransientParent(&parent);
         QObject::connect(&parent, &QObject::destroyed, dialog, &QDialog::reject);
+        if (download) {
+            QObject::connect(&parent, &QWindow::visibleChanged, dialog, [dialog](bool visible) {
+                if (!visible) dialog->reject();
+            });
+        }
         QObject::connect(owner, &QObject::destroyed, dialog, &QDialog::reject);
         QObject::connect(dialog, &QDialog::finished, owner, [dialog, done=std::move(done)](int result) {
             done(result == QDialog::Accepted ? dialog->selectedUrls() : QList<QUrl>{});
@@ -77,25 +167,16 @@ void IDesktopServices::chooseDownloadTarget(QWindow &parent, const QString &sugg
                                            std::function<void(const QString &, bool)> done)
 {
     chooseFiles(parent, FilePurpose::SaveDownload, suggestedPath, owner,
-        [window = QPointer<QWindow>(&parent), owner, done = std::move(done)](const QList<QUrl> &urls) {
-            if (!window || urls.size() != 1 || !urls.first().isLocalFile()) { done({}, false); return; }
+        [window = QPointer<QWindow>(&parent), owner = QPointer<QObject>(owner), done = std::move(done)](const QList<QUrl> &urls) mutable {
+            auto complete = std::exchange(done, {});
+            if (!owner || !complete) return;
+            if (!window || !window->isVisible() || urls.size() != 1 || !urls.first().isLocalFile()) { complete({}, false); return; }
             const QString path = urls.first().toLocalFile();
             const QFileInfo target(path);
-            if (!target.exists() && !target.isSymLink()) { done(path, false); return; }
-            auto *box = new QMessageBox(QMessageBox::Question, QObject::tr("确认替换下载文件"),
-                QObject::tr("替换已有文件 %1？").arg(path), QMessageBox::Yes | QMessageBox::No);
-            box->setTextFormat(Qt::PlainText);
-            box->setDefaultButton(QMessageBox::No);
-            box->setAttribute(Qt::WA_DeleteOnClose);
-            box->setWindowModality(Qt::WindowModal);
-            box->winId();
-            box->windowHandle()->setTransientParent(window);
-            QObject::connect(window, &QObject::destroyed, box, &QDialog::reject);
-            QObject::connect(owner, &QObject::destroyed, box, &QDialog::reject);
-            QObject::connect(box, &QDialog::finished, owner, [path, done](int choice) {
-                if (choice == QMessageBox::Yes) done(path, true);
-                else done({}, false);
-            });
-            box->open();
+            if (!target.exists() && !target.isSymLink()) { complete(path, false); return; }
+            auto *request = new DownloadReplaceRequest(*window, path, owner, std::move(complete));
+            request->open();
         });
 }
+
+#include "DesktopServices.moc"
