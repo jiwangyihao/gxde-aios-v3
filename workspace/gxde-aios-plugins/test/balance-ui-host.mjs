@@ -22,6 +22,7 @@ import { validDecision, encodeDecision } from './balance-safe-decision.mjs';
 
 const packageName = 'gxde-plugin-balance';
 const panelPath = '/dsh-go/v1/views/' + packageName + '/balance';
+const invokePath = '/dsh-go/v1/invoke';
 const contributionsPath = '/dsh-go/v1/contributions';
 const sessionTitle = 'Balance witness';
 const phases = ['nonzero', 'zero', 'refused', 'unsupported', 'missing'];
@@ -33,15 +34,16 @@ const sources = {
   gateway: { origin: '', path: '/api/usage/token/', statusPath: '/api/status' },
 };
 const state = Object.fromEntries(phases.map(phase => [phase, {
-  views: 0, checked: false, checks: 0, decisions: 0, decisionReady: Promise.withResolvers(),
+  views: 0, models: 0, queries: 0, queried: false, checked: false, checks: 0, decisions: 0,
+  decisionReady: Promise.withResolvers(),
 }]));
 const stopped = Promise.withResolvers();
 const releases = [], receivers = [], sockets = new Set(), denylist = new Set();
 let safeFd, host, observer, observerClosed, observerResult, credentials, nativeRefs;
-let sessionId, serverPort, tunnelOrigin, activeView, cleanEnvironment, replaceEnvironment;
-let balancePhase = 'nonzero', stage = 'setup', mode, changingPhase = false;
+let sessionId, serverPort, tunnelOrigin, activeView, activeOperation;
+let balancePhase = 'nonzero', dataPhase = 'unqueried', stage = 'setup', mode, changingPhase = false, queryArmed = false;
 let poisoned = false, completed = false, done = false, discovered = false, nativeOutputRejected = false;
-let unauthorized = 0, commandCount = 0, decisionCount = 0, commands = Promise.resolve();
+let unauthorizedViews = 0, unauthorizedInvokes = 0, commandCount = 0, decisionCount = 0, commands = Promise.resolve();
 let legacyRows = 0, legacyDraining = false, legacyDeadline;
 function refusalExit() {
   return nativeOutputRejected ? 74 : 1;
@@ -220,7 +222,7 @@ async function startBillingTunnel(tlsPort) {
   const server = createServer((_req, res) => { res.writeHead(403).end(); fail(); });
   server.on('connect', (req, client, head) => {
     if (req.method !== 'CONNECT' || req.url !== 'api.deepseek.com:443' || client.remoteAddress !== '127.0.0.1'
-      || !activeView?.authorized || changingPhase || balancePhase === 'missing' || poisoned) {
+      || !activeOperation?.authorized || changingPhase || balancePhase === 'missing' || poisoned) {
       client.end('HTTP/1.1 403 Forbidden\r\n\r\n'); fail(); return;
     }
     const target = trackSocket(connectTcp(tlsPort, '127.0.0.1', () => {
@@ -252,7 +254,7 @@ function observeOutbound() {
       try {
         const origin = kind === 'undici' ? String(request.origin) : request.protocol + '//' + request.getHeader('host');
         if (request.method === 'CONNECT' && origin === tunnelOrigin && request.path === 'api.deepseek.com:443') {
-          requireState(activeView?.authorized && balancePhase !== 'missing' && !changingPhase && !poisoned);
+          requireState(activeOperation?.authorized && balancePhase !== 'missing' && !changingPhase && !poisoned);
           return;
         }
         const url = new URL(request.path, origin);
@@ -261,8 +263,8 @@ function observeOutbound() {
         requireState(request.method === 'GET' && !url.search && !url.hash && !url.username && !url.password);
         if (guard) return;
         const index = route(url.origin, url.pathname);
-        requireState(index >= 0 && activeView?.authorized && balancePhase !== 'missing' && !changingPhase && !poisoned);
-        requireState(++activeView.outgoing[index] === 1);
+        requireState(index >= 0 && activeOperation?.authorized && balancePhase !== 'missing' && !changingPhase && !poisoned);
+        requireState(++activeOperation.outgoing[index] === 1);
       } catch { fail(); }
     };
     events.subscribe(observe);
@@ -276,58 +278,77 @@ function serve(source, values, req, res) {
   const statusRequest = index === 2;
   const ownerMatch = statusRequest ? req.headers.authorization === undefined
     : req.headers.authorization === 'Bearer ' + values[source];
-  const view = activeView;
+  const query = activeOperation;
   const planned = index >= 0 && req.method === 'GET' && req.headers.host === new URL(origin).host
     && req.socket.remoteAddress === '127.0.0.1' && !req.headers.cookie
     && (!req.headers['content-length'] || req.headers['content-length'] === '0') && !req.headers['transfer-encoding']
     && (source !== 'deepseek' || req.socket.servername === 'api.deepseek.com')
-    && ownerMatch && view?.authorized && balancePhase !== 'missing' && !changingPhase && !poisoned;
+    && ownerMatch && query?.authorized && balancePhase !== 'missing' && !changingPhase && !poisoned;
   if (!planned) { res.writeHead(400).end(); req.resume(); fail(); return; }
-  if (++view.received[index] !== 1) { res.writeHead(400).end(); req.resume(); fail(); return; }
+  if (++query.received[index] !== 1) { res.writeHead(400).end(); req.resume(); fail(); return; }
   let statusCode = 200, body;
-  if (!statusRequest && view.phase === 'refused') {
+  if (!statusRequest && query.phase === 'refused') {
     statusCode = 403; body = { success: false };
-  } else if (!statusRequest && view.phase === 'unsupported') {
+  } else if (!statusRequest && query.phase === 'unsupported') {
     statusCode = source === 'deepseek' ? 404 : 405;
     body = { success: false, message: values[source] };
   } else if (statusRequest) {
     body = { success: true, data: { quota_per_unit: 500000, quota_display_type: 'USD' } };
   } else if (source === 'deepseek') {
-    const amount = view.phase === 'zero' ? 0 : 12.34;
+    const amount = query.phase === 'zero' ? 0 : 12.34;
     body = { is_available: amount !== 0, balance_infos: [{ currency: 'CNY', total_balance: String(amount),
       granted_balance: '0', topped_up_balance: String(amount) }] };
   } else {
-    const amount = view.phase === 'zero' ? 0 : 7.5;
+    const amount = query.phase === 'zero' ? 0 : 7.5;
     body = { success: true, data: { total_available: amount * 500000, total_used: 0, unlimited_quota: false } };
   }
   req.on('data', chunk => { if (chunk.length) fail(); });
   req.resume();
   res.once('finish', () => {
-    if (res.statusCode !== statusCode || ++view.finished[index] !== 1 || activeView !== view) fail();
+    if (res.statusCode !== statusCode || ++query.finished[index] !== 1 || activeOperation !== query) fail();
   });
   res.once('close', () => { if (!res.writableFinished) fail(); });
   res.writeHead(statusCode, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(body));
 }
 
 function checkDocument(body, phase) {
-  requireState(body.pkg === packageName && body.id === 'balance' && body.view?.type === 'stack');
-  const metrics = body.view.children;
-  requireState(Array.isArray(metrics) && metrics.length === 4 && metrics.every(node => node.type === 'metric'));
+  requireState(body.v === 1 && body.pkg === packageName && body.id === 'balance' && body.view?.type === 'stack'
+    && body.live === true && typeof body.rev === 'string' && body.rev.length > 0);
+  const children = body.view.children;
+  requireState(Array.isArray(children) && children.length === 5 && children.slice(0, 4).every(node => node.type === 'metric'));
   const expected = phase === 'nonzero' ? ['12.34 CNY', '7.5 USD'] : phase === 'zero' ? ['0 CNY', '0 USD']
     : phase === 'refused' ? ['查询失败（HTTP 403）', '查询失败（HTTP 403）']
-    : phase === 'unsupported' ? ['不支持此余额接口（HTTP 404）', '不支持此余额接口（HTTP 405）'] : ['未配置', '未配置'];
-  requireState(metrics[0].label === 'DeepSeek 余额' && metrics[1].label === '中转余额'
-    && metrics[2].label === '会话用量' && metrics[3].label === '会话统计');
-  for (let index = 0; index < 2; index++) {
-    requireState(metrics[index].value === expected[index]);
-    requireState(metrics[index].caption.includes(' · 查询时间 ') === (phase === 'nonzero' || phase === 'zero'));
+    : phase === 'unsupported' ? ['不支持此余额接口（HTTP 404）', '不支持此余额接口（HTTP 405）']
+    : phase === 'unqueried' ? ['未查询，请显式查询', '未查询，请显式查询'] : ['未配置', '未配置'];
+  requireState(children[0].label === 'DeepSeek 余额' && children[1].label === '中转余额'
+    && children[2].label === '会话用量' && children[3].label === '会话统计');
+  requireState(body.data && Object.keys(body.data).length === 2);
+  for (const [index, source] of ['deepseek', 'gateway'].entries()) {
+    for (const field of ['value', 'caption']) {
+      const binding = children[index][field];
+      requireState(binding && Object.keys(binding).length === 1 && binding.$ === 'data.' + source + '.' + field);
+    }
+    const model = body.data[source];
+    requireState(model && Object.keys(model).length === 2 && model.value === expected[index]);
+    const caption = '来源：' + sources[source].origin + sources[source].path
+      + (source === 'deepseek' ? '（账户）' : '（令牌；单位来自 /api/status）');
+    if (phase === 'nonzero' || phase === 'zero') {
+      requireState(typeof model.caption === 'string' && model.caption.startsWith(caption + ' · 查询时间 '));
+      const timestamp = model.caption.slice((caption + ' · 查询时间 ').length);
+      requireState(new Date(timestamp).toISOString() === timestamp);
+    } else requireState(model.caption === caption);
   }
-  requireState(typeof metrics[0].caption === 'string' && metrics[0].caption.startsWith('来源：' + sources.deepseek.origin + sources.deepseek.path)
-    && typeof metrics[1].caption === 'string' && metrics[1].caption.startsWith('来源：' + sources.gateway.origin + sources.gateway.path));
+  requireState(typeof children[2].value === 'string' && typeof children[3].value === 'string'
+    && children[2].caption === '来源：DSH token-meter · 已记录的输入、输出、缓存读写，不是余额或费用'
+    && children[3].caption === '来源：DSH session-stats · 已记录的会话');
+  const actions = children[4];
+  requireState(actions.type === 'actions' && Array.isArray(actions.items) && actions.items.length === 1
+    && actions.items[0].label === '查询余额' && actions.items[0].action?.id === 'query'
+    && Object.keys(actions.items[0].action).length === 1);
 }
 
-function completeRequests(view, expected) {
-  return [view.outgoing, view.received, view.finished].every(counts => counts.every(count => count === expected));
+function completeRequests(operation, expected) {
+  return [operation.outgoing, operation.received, operation.finished].every(counts => counts.every(count => count === expected));
 }
 
 function observeHttp() {
@@ -337,18 +358,62 @@ function observeHttp() {
     try {
       const url = new URL(req.url, 'http://127.0.0.1:' + serverPort);
       if (url.pathname === '/api/session/prompt') { fail(); return; }
-      const balance = url.pathname === panelPath;
+      const balance = url.pathname === panelPath, invoking = url.pathname === invokePath;
       const discovery = url.pathname === contributionsPath && req.method === 'GET';
-      if (!balance && !discovery) return;
-      let view;
+      if (!balance && !invoking && !discovery) return;
+      let view, operation;
+      const negative = !url.search && !req.headers.cookie && !req.headers.authorization;
+      if (balance || invoking) {
+        requireState(!activeView && !activeOperation && !changingPhase && !done && !poisoned
+          && req.method === (balance ? 'GET' : 'POST') && req.socket.remoteAddress === '127.0.0.1'
+          && url.origin === 'http://127.0.0.1:' + serverPort);
+      }
       if (balance) {
-        requireState(!activeView && !changingPhase && !done && !poisoned && req.method === 'GET'
-          && req.socket.remoteAddress === '127.0.0.1' && url.origin === 'http://127.0.0.1:' + serverPort);
-        const negative = !url.search && !req.headers.cookie && !req.headers.authorization;
         requireState(negative || (url.searchParams.get('sessionId') === sessionId
           && (req.headers.cookie || req.headers.authorization)));
-        view = { phase: balancePhase, authorized: !negative, outgoing: [0, 0, 0], received: [0, 0, 0], finished: [0, 0, 0] };
+        view = { phase: balancePhase, dataPhase };
         activeView = view;
+      } else if (invoking) {
+        requireState(!url.search && (negative || (queryArmed && state[balancePhase].queries === 0)));
+        operation = { phase: balancePhase, authorized: false, responded: false,
+          outgoing: [0, 0, 0], received: [0, 0, 0], finished: [0, 0, 0] };
+        activeOperation = operation;
+        if (!negative) {
+          requireState(req.headers['content-type']?.split(';', 1)[0].trim() === 'application/json');
+          const input = [];
+          let inputSize = 0;
+          const emit = req.emit;
+          // Observe only bytes the stock bridge consumes; never start flowing
+          // before its asynchronous route checks attach the real JSON reader.
+          const tappedEmit = function (event, ...args) {
+            if (event === 'data') {
+              inputSize += args[0].length;
+              if (inputSize > 8192) { input.length = 0; fail(); }
+              else if (!poisoned) input.push(args[0]);
+            }
+            if (event === 'end') {
+              try {
+                requireState(!poisoned && activeOperation === operation);
+                const body = JSON.parse(Buffer.concat(input, inputSize).toString('utf8'));
+                requireState(body && Object.keys(body).length === 10 && body.v === 1 && body.pkg === packageName
+                  && body.id === 'balance' && body.surface === 'panel' && body.action === 'query' && body.userGesture === true
+                  && body.scope?.sessionId === sessionId && Object.keys(body.scope).length === 1
+                  && body.value && typeof body.value === 'object' && !Array.isArray(body.value) && Object.keys(body.value).length === 0
+                  && typeof body.locale === 'string' && body.locale.length <= 35
+                  && typeof body.stream === 'string' && body.stream.length > 0 && body.stream.length <= 64);
+                queryArmed = false;
+                state[operation.phase].queries++;
+                operation.authorized = true;
+              } catch { fail(); }
+            }
+            if (event === 'end' || event === 'close' || event === 'aborted' || event === 'error') {
+              input.length = 0;
+              if (req.emit === tappedEmit) req.emit = emit;
+            }
+            return emit.call(this, event, ...args);
+          };
+          req.emit = tappedEmit;
+        }
       }
       const chunks = [];
       let size = 0, overflow = false;
@@ -365,9 +430,10 @@ function observeHttp() {
       res.once('finish', () => {
         try {
           requireState(!overflow && !poisoned);
-          if (balance && !view.authorized) {
-            requireState(res.statusCode === 401 && completeRequests(view, 0));
-            unauthorized++;
+          if ((balance || invoking) && negative) {
+            requireState(res.statusCode === 401 && (!operation || completeRequests(operation, 0)));
+            if (balance) unauthorizedViews++;
+            else { unauthorizedInvokes++; activeOperation = undefined; }
           } else if (res.statusCode === 200) {
             const encoding = res.getHeader('content-encoding');
             requireState(encoding === undefined || encoding === 'identity' || encoding === 'gzip');
@@ -375,9 +441,15 @@ function observeHttp() {
             const bytes = encoding === 'gzip' ? gunzipSync(encoded, { maxOutputLength: 256 * 1024 }) : encoded;
             const body = JSON.parse(bytes.toString('utf8'));
             if (balance) {
-              checkDocument(body, view.phase);
-              requireState(completeRequests(view, view.phase === 'missing' ? 0 : 1));
-              state[view.phase].views++;
+              checkDocument(body, view.dataPhase);
+              if (state[view.phase].queried) state[view.phase].models++;
+              else state[view.phase].views++;
+            } else if (invoking) {
+              requireState(operation.authorized && body.v === 1 && Array.isArray(body.effects) && body.effects.length === 0
+                && Array.isArray(body.issues) && body.issues.length === 0 && typeof body.pending?.id === 'string'
+                && body.pending.id.length > 0 && body.pending.id.length <= 64
+                && body.pending.label === '查询余额' && body.pending.timeoutMs === 5000);
+              operation.responded = true;
             } else {
               requireState(Array.isArray(body.plugins) && body.plugins.some(plugin => plugin.pkg === packageName));
               discovered = true;
@@ -398,8 +470,14 @@ function observeHttp() {
 
 function phaseReady() {
   if (poisoned) return false;
-  if (activeView || changingPhase || !discovered || state[balancePhase].views === 0) return null;
+  if (activeView || activeOperation || queryArmed || changingPhase || !discovered
+    || !state[balancePhase].queried || state[balancePhase].models === 0) return null;
   return true;
+}
+
+function queryReady() {
+  return activeOperation?.authorized && activeOperation.phase === balancePhase && activeOperation.responded
+    && completeRequests(activeOperation, balancePhase === 'missing' ? 0 : 1);
 }
 
 async function checkCredentials(missing, values) {
@@ -407,7 +485,7 @@ async function checkCredentials(missing, values) {
     const ref = nativeRefs[index];
     const info = await credentials.describe(ref), resolved = await credentials.resolve(ref);
     requireState(missing ? !info.configured && resolved === undefined
-      : info.configured && info.source === 'env' && resolved?.source === 'env'
+      : info.configured && info.source === 'file' && resolved?.source === 'file'
         && resolved.value === values[Object.keys(refs)[index]]);
   }
 }
@@ -501,12 +579,29 @@ async function command(record) {
   requireState(record && typeof record === 'object' && !Array.isArray(record));
   const keys = Object.keys(record);
   requireState((record.op === 'phase' && keys.length === 2 && keys.includes('phase') && keys.includes('op'))
-    || (['check', 'done'].includes(record.op) && keys.length === 1 && keys[0] === 'op'));
+    || (['passive', 'query', 'queried', 'result', 'check', 'done'].includes(record.op) && keys.length === 1 && keys[0] === 'op'));
   if (poisoned || done) { reply(false); return; }
-  if (record.op === 'check') {
-    requireState(++state[balancePhase].checks <= 256);
-    const ok = phaseReady();
-    if (ok === true) state[balancePhase].checked = true;
+  if (['passive', 'query', 'queried', 'result', 'check'].includes(record.op)) {
+    const phase = state[balancePhase];
+    requireState(++phase.checks <= 256);
+    let ok;
+    if (record.op === 'passive' || record.op === 'query') {
+      requireState(!activeOperation && !queryArmed && phase.queries === 0 && !phase.queried);
+      ok = !activeView && !changingPhase && discovered
+        && phase.views >= (record.op === 'query' && balancePhase === 'nonzero' ? 2 : 1) ? true : null;
+      if (record.op === 'query' && ok === true) queryArmed = true;
+    } else if (record.op === 'queried' || record.op === 'result') {
+      ok = queryReady() ? true : null;
+      if (record.op === 'result') {
+        requireState(ok === true && phase.queries === 1);
+        phase.queried = true;
+        dataPhase = balancePhase;
+        activeOperation = undefined;
+      }
+    } else {
+      ok = phaseReady();
+      if (ok === true) phase.checked = true;
+    }
     reply(ok);
     return;
   }
@@ -518,11 +613,9 @@ async function command(record) {
     changingPhase = true;
     stage = 'render-' + record.phase;
     if (record.phase === 'missing') {
-      // Public owner-only Context.set replaces the whole native snapshot; the
-      // stock provider consults launchEnvironmentOf(ctx) on each resolve/describe.
-      // No managed-store write, private-map mutation, or fake provider is involved.
-      replaceEnvironment(cleanEnvironment);
+      for (const ref of nativeRefs) await credentials.unset(ref);
       await checkCredentials(true);
+      dataPhase = 'missing';
     }
     balancePhase = record.phase;
     changingPhase = false;
@@ -530,7 +623,7 @@ async function command(record) {
     return;
   }
   requireState(mode === 'dialog' && balancePhase === 'missing' && phaseReady() === true
-    && unauthorized > 0 && phases.every(phase => state[phase].checked));
+    && unauthorizedViews > 0 && unauthorizedInvokes > 0 && phases.every(phase => state[phase].checked));
   await awaitCurrentDecision();
   requireState(phases.every(phase => state[phase].decisions === 1));
   done = true;
@@ -601,14 +694,13 @@ try {
   observeOutbound();
   const sample = mkdtempSync(join(process.env.TMPDIR, 'balance-workspace-'));
   process.chdir(sample);
-  const [{ runProfile, prepareProfile, INSTALL_ANCHOR }, { createLaunchEnvironmentSnapshot, DSH_LAUNCH_ENVIRONMENT_KEY },
+  const [{ runProfile, prepareProfile, INSTALL_ANCHOR }, { createLaunchEnvironmentSnapshot },
     { credentialRef }, { localProfile }] = await Promise.all([
     import('@deepseek-ai/dsh/profile-boot'), import('@deepseek-ai/dsh-launch-environment'),
     import('@deepseek-ai/dsh-credentials'), import('../scripts/local-profile.mjs'),
   ]);
-  cleanEnvironment = { ...process.env, HTTPS_PROXY: tunnelOrigin, NO_PROXY: '127.0.0.1,localhost,::1' };
   const environment = createLaunchEnvironmentSnapshot([{ source: 'process', values: {
-    ...cleanEnvironment, [refs.deepseek]: values.deepseek, [refs.gateway]: values.gateway,
+    ...process.env, HTTPS_PROXY: tunnelOrigin, NO_PROXY: '127.0.0.1,localhost,::1',
   } }]);
   const profile = prepareProfile('web', false);
   const disabled = ['session-title-llm', 'llm-deepseek', 'llm-deepseek-account', 'web-search-deepseek',
@@ -632,9 +724,8 @@ try {
   requireState(!ctx.get('dshRemote'));
   credentials = get('credentials');
   nativeRefs = Object.values(refs).map(credentialRef);
+  for (const [index, source] of Object.keys(refs).entries()) await credentials.set(nativeRefs[index], values[source]);
   await checkCredentials(false, values);
-  replaceEnvironment = environmentValues => ctx.set(DSH_LAUNCH_ENVIRONMENT_KEY,
-    createLaunchEnvironmentSnapshot([{ source: 'process', values: environmentValues }]));
   releases.push(ctx.on('llm/stream', () => { fail(); throw new Error('Balance witness forbids inference'); },
     { global: true, prepend: true }));
   releases.push(ctx.on('session/event', (_session, event) => { if (event.type === 'user/message') fail(); }, { global: true }));
@@ -657,7 +748,8 @@ try {
   await stopped.promise;
   await commands;
   requireState(!poisoned && done && observerResult?.code === 0 && observerResult.signal === null
-    && !activeView && unauthorized > 0 && phases.every(phase => state[phase].checked && state[phase].decisions === 1));
+    && !activeView && !activeOperation && !queryArmed && unauthorizedViews > 0 && unauthorizedInvokes > 0
+    && phases.every(phase => state[phase].checked && state[phase].decisions === 1));
 } catch { fail(); }
 finally {
   stage = 'cleanup';
