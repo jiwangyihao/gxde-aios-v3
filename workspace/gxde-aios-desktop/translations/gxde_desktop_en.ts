@@ -605,6 +605,10 @@
             <source>暂存列表已改变，本次未移除。请核对选择后重新确认。</source>
             <translation>The staging list changed. No items were removed by this action. Review your selection and confirm again.</translation>
         </message>
+        <message>
+            <source>打开聊天草稿</source>
+            <translation>Open a chat draft</translation>
+        </message>
     </context>
     <context>
         <name>PlatformBridge</name>
@@ -1673,6 +1677,10 @@ Select the destination conversation before restoring the text and images. You st
             <source>自有进程已强制结束，未自动重启。请重新启动并核对未确认的操作结果；已完成的工具操作不会回滚。</source>
             <translation>The engine process was forced to quit and did not restart automatically. Restart it and check any unconfirmed results. Completed tool actions cannot be undone.</translation>
         </message>
+        <message>
+            <source>本机引擎意外退出（代码 %1），请求未重发。如需继续，请手动启动引擎，核对会话记录后再重试。</source>
+            <translation>The local engine exited unexpectedly (code %1). No requests were resent. To continue, start the engine manually and check the conversation history before retrying.</translation>
+        </message>
     </context>
     <context>
         <name>DeskStore</name>
@@ -1840,6 +1848,10 @@ First 32 bytes (hex): %5</translation>
             <source>暂存服务未连接，本次操作未提交。请连接后刷新暂存区。</source>
             <translation>Not connected to the staging service. The action was not submitted. Connect, then refresh the staging area.</translation>
         </message>
+        <message>
+            <source>尚不确定是否已保存。内容仍在此处，请刷新暂存区核对。</source>
+            <translation>Save not confirmed. Your content is still here. Refresh staging to check.</translation>
+        </message>
     </context>
     <context>
         <name>PortalStagingClient</name>
@@ -1918,6 +1930,14 @@ First 32 bytes (hex): %5</translation>
         <message>
             <source>暂存原件读取失败或摘要不符。请刷新暂存区后重试。%1</source>
             <translation>Could not read the staged original or verify its checksum. Refresh the staging area and try again.%1</translation>
+        </message>
+        <message>
+            <source>尚不确定是否已保存。内容仍在此处，请刷新暂存区核对。</source>
+            <translation>Save not confirmed. Your content is still here. Refresh staging to check.</translation>
+        </message>
+        <message>
+            <source>暂存区的修改结果尚未确认。请刷新列表，核对后再决定是否重试。%1</source>
+            <translation>The change to staging is unconfirmed. Refresh the list and check it before deciding whether to retry.%1</translation>
         </message>
     </context>
     <context>
@@ -4223,6 +4243,10 @@ Fingerprint: %3</translation>
         <message>
             <source>删除待办</source>
             <translation>Delete to-do item</translation>
+        </message>
+        <message>
+            <source>列表已重新读取。若找到了这条待办，结束核对；若仍需添加，重新编辑后再提交。</source>
+            <translation>The list has been reloaded. If you found the item, finish checking. If it still needs to be added, edit it again before submitting.</translation>
         </message>
     </context>
     <context>
