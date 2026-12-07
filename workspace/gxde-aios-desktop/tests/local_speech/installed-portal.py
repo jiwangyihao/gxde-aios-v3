@@ -881,10 +881,16 @@ def session(config_path):
         if config["title_scheme"]:
             report["cases"] = ["installed-title-" + config["title_scheme"]]
             title_journey(config, recorder, host, report)
-        elif config["content_scheme"]:
-            from preview_content import exercise
-            report["cases"] = ["installed-short-speech-" + config["content_scheme"]]
-            apply_speech_theme(config["content_scheme"])
+        elif config["content_scheme"] or config["draft_scroll_scheme"]:
+            if config["draft_scroll_scheme"]:
+                from staging_draft_scroll import exercise
+                theme = config["draft_scroll_scheme"]
+                report["cases"] = ["installed-staging-draft-scroll-" + theme]
+            else:
+                from preview_content import exercise
+                theme = config["content_scheme"]
+                report["cases"] = ["installed-short-speech-" + theme]
+            apply_speech_theme(theme)
             with ExitStack() as stack:
                 app = Application(config, recorder, host, 1)
                 stack.callback(app.close)
@@ -994,6 +1000,8 @@ def outer(argv):
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--title-scheme", choices=("light", "dark"), help="Only verify the installed read-aloud title and focus")
     mode.add_argument("--content-scheme", choices=("light", "dark"), help="Verify long preview and keyboard actions in a short installed Portal")
+    mode.add_argument("--draft-scroll-scheme", choices=("light", "dark"),
+                      help="Operate the idle overflow handle in the installed Portal staging editor")
     mode.add_argument("--tooltip-locale", choices=("en_US", "zh_CN"),
                       help="Only hover the read-aloud tile and check its three visible lines; do not start speech")
     mode.add_argument("--result-locale", choices=("en_US", "zh_CN"),
@@ -1074,6 +1082,7 @@ def outer(argv):
               "clipboard": str(clipboard),
               "title_scheme": args.title_scheme,
               "content_scheme": args.content_scheme,
+              "draft_scroll_scheme": args.draft_scroll_scheme,
               "programs": programs, "script": str(Path(__file__).resolve()), "config": str(config_path),
               "tooltipLocale": args.tooltip_locale,
               "resultLocale": args.result_locale,
