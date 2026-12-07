@@ -8,6 +8,7 @@ Item {
     id: page
     required property var controller
     required property bool editing
+    signal feedbackReady(Item message)
     implicitHeight: contents.implicitHeight
     function clearAuth() { user.clear(); password.clear() }
     function load() {
@@ -92,8 +93,16 @@ Item {
                 const saved = page.controller.save(http.checked ? "http" : "direct", targetField.text, via.text, user.text, password.text)
                 page.clearAuth()
                 if (saved) page.load()
+                page.feedbackReady(feedback)
             }
         }
-        GX.Label { Layout.fillWidth: true; text: page.controller.status; textFormat: Text.PlainText; wrapMode: Text.WordWrap; Accessible.role: Accessible.AlertMessage }
+        GX.Label {
+            id: feedback
+            Layout.fillWidth: true
+            text: page.controller.status
+            textFormat: Text.PlainText
+            wrapMode: Text.WordWrap
+            Accessible.role: Accessible.AlertMessage
+        }
     }
 }

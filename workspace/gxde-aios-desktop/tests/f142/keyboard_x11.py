@@ -20,6 +20,7 @@ DIRECT, HTTP = '直接连接', 'HTTP 代理'
 TARGET, VIA = '代理绑定的 DSH 地址', 'HTTP 代理地址'
 SAVE, MENU, NAV = '保存桌面连接代理', '桌面菜单', '设置分区'
 SUCCESS = '桌面连接代理已保存。'
+REJECTION = '请输入准确的非回环 DSH HTTPS 地址和 HTTP 代理地址，仅可包含协议、主机和端口。'
 SAVED = dict(mode='http', authority='https://saved.invalid:443', proxy='http://127.0.0.1:18082')
 NEW = dict(mode='http', authority='https://edited.invalid:4443', proxy='http://127.0.0.1:18083')
 STRAIGHT = dict(mode='direct', authority='', proxy='')
@@ -113,6 +114,33 @@ def exercise(args, proof):
             require((ui.field(TARGET).text, ui.field(VIA).text) == (expected['authority'], expected['proxy']), 'Visible route is not the saved route')
         def fill(name, value):
             at(name); ui.type_focused(name, value)
+        def feedback_frame(stage, message, focus_name, expected):
+            # First observation of the completed action, before another key, scroll or reopen.
+            nodes = ui.nodes()
+            labels = [n for n in nodes if n.name == message]
+            require(len(labels) == 1, 'Expected one native feedback label')
+            label = labels[0]
+            target = next((n for n in nodes if n.name == focus_name and n.states & _FOCUSED), None)
+            require(target and ui.contained(target), 'Result lost its visible keyboard focus')
+            x, y, width, height = label.rect
+            left, top, right, bottom = ui.bounds
+            require(left <= x and top <= y and x + width <= right and y + height <= bottom,
+                    'Feedback label is clipped by the settings window')
+            image_name = stage + '-frame.png'
+            with ui.screenshot(image_name) as frame:
+                if args.feedback_only:
+                    require(frame.size == (940, 700), 'Not the reported 940x700 settings client')
+                # Check the observed label itself, not the extent of the containing proxy panel.
+                crop = frame.crop((x-left, y-top, x-left+width, y-top+height)).convert('L')
+                histogram = crop.histogram()
+                background = max(range(len(histogram)), key=histogram.__getitem__)
+                ink = crop.point(lambda v: 255 if abs(v-background) >= 48 else 0).getbbox()
+                require(ink is not None, 'Feedback has an accessible name but no painted text')
+            got = route(cfg)
+            require(got == expected, 'Stored route at the feedback frame differs')
+            proof.setdefault('feedbackFrames', {})[stage] = dict(message=message, labelRect=label.rect,
+                    inkBoundsInLabel=ink, focus=focus_name, focusRect=target.rect, windowLTRB=ui.bounds,
+                    route=got, lastKey=proof['keys'][-1], keyCount=len(proof['keys']), image=image_name)
         tab_to(MENU, 64); opened(); checked(HTTP if start == SAVED else DIRECT)
         disk(start, 'open')
         if args.case == 'mode':
@@ -133,16 +161,18 @@ def exercise(args, proof):
             tab_to(TARGET); fill(TARGET, 'http://bad.invalid' if bad_target else NEW['authority'])
             key('Tab'); fill(VIA, NEW['proxy'] if bad_target else 'https://wrong.invalid')
             tab_to(SAVE); key('space'); disk(SAVED, 'rejected'); at(bad_field)
-            ui.find('请输入准确的非回环 DSH HTTPS 地址和 HTTP 代理地址，仅可包含协议、主机和端口。')
+            feedback_frame('rejected', REJECTION, bad_field, SAVED)
             fill(bad_field, NEW['authority' if bad_target else 'proxy']); disk(SAVED, 'corrected-draft')
             tab_to(SAVE); key('space'); ui.wait('accepted local save', lambda: route(cfg) == NEW)
-            at(SAVE); ui.find(SUCCESS); disk(NEW, 'explicit-save'); fields(NEW)
-            cancel(); opened(); checked(HTTP); fields(NEW)
-            disk(NEW, 'reopened'); key('Tab'); at(HTTP); key('Left'); at(DIRECT); checked(DIRECT)
-            disk(NEW, 'before-explicit-direct'); key('Tab'); at(SAVE); key('space')
-            ui.wait('explicit direct save', lambda: route(cfg) == STRAIGHT); at(SAVE); disk(STRAIGHT, 'explicit-direct')
-            ui.screenshot('saved-direct.png').close()
-            cancel(); opened(); checked(DIRECT); cancel()
+            at(SAVE); disk(NEW, 'explicit-save'); feedback_frame('explicit-save', SUCCESS, SAVE, NEW)
+            if not args.feedback_only:
+                fields(NEW); cancel(); opened(); checked(HTTP); fields(NEW)
+                disk(NEW, 'reopened'); key('Tab'); at(HTTP); key('Left'); at(DIRECT); checked(DIRECT)
+                disk(NEW, 'before-explicit-direct'); key('Tab'); at(SAVE); key('space')
+                ui.wait('explicit direct save', lambda: route(cfg) == STRAIGHT); at(SAVE); disk(STRAIGHT, 'explicit-direct')
+                ui.screenshot('saved-direct.png').close()
+                cancel(); opened(); checked(DIRECT)
+            cancel()
         key('alt+F4'); proof['desktopExit'] = ui.main.wait(timeout=8)
         require(proof['desktopExit'] == 0, 'Workbench did not exit normally')
 
@@ -150,8 +180,11 @@ def exercise(args, proof):
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--case', choices=('mode', 'cancel', 'invalid-target', 'invalid-proxy'), required=True)
+    p.add_argument('--feedback-only', action='store_true', help='Capture rejection and explicit HTTP save without reopening')
     p.add_argument('--app', type=Path, required=True); p.add_argument('--artifacts', type=Path, required=True)
     args = p.parse_args(); proof = dict(case=args.case, status='failed', keys=[], focus=[], modes=[], disk=[])
+    if args.feedback_only and args.case not in ('invalid-target', 'invalid-proxy'):
+        p.error('--feedback-only requires an invalid-address case')
     try:
         exercise(args, proof); proof['status'] = 'passed'
     except Exception as exc:
