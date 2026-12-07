@@ -210,12 +210,7 @@ bool SharedTodoClient::removeTodo(const QString &ownerId, const QString &id, dou
     return submit(ownerId, {{"op", "remove"}, {"id", id}, {"expectedRevision", expectedRevision}});
 }
 
-bool SharedTodoClient::clearCompleted(const QString &ownerId) {
-    QJsonArray rows;
-    for (const auto &item : std::as_const(m_items)) {
-        const auto row = item.toObject();
-        if (row.value("done").toBool()) rows.append(QJsonObject{{"id", row.value("id")}, {"expectedRevision", row.value("revision")}});
-    }
+bool SharedTodoClient::clearCompleted(const QString &ownerId, const QJsonArray &rows) {
     if (rows.isEmpty()) return reject(QStringLiteral("todo/invalid-request"), tr("没有可清理的已完成待办。"));
     return submit(ownerId, {{"op", "clearCompleted"}, {"rows", rows}});
 }

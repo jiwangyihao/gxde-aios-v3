@@ -737,7 +737,7 @@ class Todo:
         self.click_row_control(third_id)
         until('host-confirmed second completed item', lambda: self.row_control(third_id, 'checkbox').states & _CHECKED)
         before_clear = self.inventory()
-        _require({row['text'] for row in before_clear if row['done']} == {LONG, THIRD}, 'Wrong completed items')
+        _require({row['id'] for row in before_clear if row['done']} == {long_id, third_id}, 'Wrong completed IDs')
         before_clear_rect = self.refresh_geometry()
         self.click(OPERATIONS)
         self.find(CLEAR_DONE)
@@ -745,6 +745,14 @@ class Todo:
                  'Always-on-top menu state differs from the existing preference')
         self.snap('window-operations')
         self.click(CLEAR_DONE)
+        self.confirm_completed(before_clear, before_clear_rect)
+        for method in ('pointer', 'space', 'Return', 'Escape'):
+            self.hide_and_reopen(method)
+        self.height_cap()
+
+    def confirm_completed(self, before_clear, before_clear_rect):
+        self.find('取消', focused=True)
+        self.click('确认清理')
         remaining = [row for row in before_clear if not row['done']]
         self.rows([row['text'] for row in remaining])
         _require(self.inventory() == remaining, 'Clearing completed rows removed or changed other IDs')
@@ -753,9 +761,6 @@ class Todo:
         self.report['clearCompleted'] = dict(before=before_clear, after=remaining,
             removedIds=[row['id'] for row in before_clear if row['done']], beforeNative=before_clear_rect,
             afterNative=cleared['native'])
-        for method in ('pointer', 'space', 'Return', 'Escape'):
-            self.hide_and_reopen(method)
-        self.height_cap()
 
     def close_standard(self):
         # The observation host is external; no tray, owned Host or active turn is staged here.
