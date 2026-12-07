@@ -24,7 +24,7 @@ Item {
     property bool pendingApprovalFocus: false
     readonly property bool ownsDraft: !!session && !!draft && draft.replySession === session
     property var notifiedApproval: null
-    // Only message Markdown owns these reading keys, never the composer, plugin UI or an approval form.
+    // Reading keys belong to message Markdown and tool details, not plugin UI or approvals.
     readonly property var reader: {
         const window = root.Window.window
         const field = window ? window.activeFocusItem : null
@@ -32,7 +32,8 @@ Item {
         let markdown = false
         for (let item = field.parent; item; item = item.parent) {
             if (item instanceof ChatMarkdown) markdown = true
-            if (item instanceof ChatMessage) return markdown && item.ListView.view === transcript ? field : null
+            if (item instanceof ChatMessage)
+                return item.ListView.view === transcript && (markdown || item.ownsToolReader(field)) ? field : null
         }
         return null
     }
@@ -82,8 +83,11 @@ Item {
     // A model reset/host switch can destroy this entire view before the next frame.
     Timer {
         id: layoutPass
+        property Item toolToggle: null
         interval: 0
         onTriggered: {
+            const toggle = toolToggle
+            toolToggle = null
             if (!root.ownsDraft) return
             if (root.navigating) {
                 root.endGesture()
@@ -92,6 +96,9 @@ Item {
                 root.finishNotifiedApproval(root.notifiedApproval)
             } else {
                 root.alignPosition()
+                // Expanding a long history row may move its still-focused button above the viewport.
+                if (toggle && toggle.activeFocus)
+                    root.revealRange(toggle, Qt.rect(0, 0, toggle.width, toggle.height))
             }
         }
     }
@@ -164,12 +171,13 @@ Item {
         endGesture()
     }
     function revealCaret() {
-        if (!reader) return
-        const caret = reader.cursorRectangle
-        const top = reader.mapToItem(transcript.contentItem, caret.x, caret.y).y
+        if (reader) revealRange(reader, reader.cursorRectangle)
+    }
+    function revealRange(item, area) {
+        const top = item.mapToItem(transcript.contentItem, area.x, area.y).y
         if (top < transcript.contentY) readAt(top)
-        else if (top + caret.height > transcript.contentY + transcript.height)
-            readAt(top + caret.height - transcript.height)
+        else if (top + area.height > transcript.contentY + transcript.height)
+            readAt(top + area.height - transcript.height)
     }
     function beginGesture() {
         if (navigating || !ownsDraft || !transcript.count || transcript.contentHeight <= transcript.height) return
@@ -210,6 +218,11 @@ Item {
         positioning = true
         try {
             transcript.forceLayout()
+            if (transcript.contentHeight <= transcript.height) {
+                // A collapsed row can leave a reading anchor beyond the now unscrollable content.
+                transcript.contentY = transcript.originY
+                return
+            }
             if (draft.followTail) {
                 if (!transcript.atYEnd) transcript.positionViewAtEnd()
                 return
@@ -338,6 +351,15 @@ Item {
             sessionId: root.session.sessionId
             extensions: root.extensions
             actionsEnabled: root.session.ready && !root.session.sending
+            onToolToggleRevealRequested: (button, layoutWillChange) => {
+                if (layoutWillChange && root.ownsDraft) {
+                    // A user opening history wants to read here, not follow the new bottom of this row.
+                    root.draft.followTail = false
+                    root.rememberPosition()
+                }
+                layoutPass.toolToggle = button
+                root.schedulePosition()
+            }
             onEditRequested: (messageId, text) => root.editRequested(messageId, text)
             onVersionsRequested: messageId => root.versionsRequested(messageId)
             onRetryRequested: messageId => root.retryRequested(messageId)
