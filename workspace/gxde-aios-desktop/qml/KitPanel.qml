@@ -9,6 +9,12 @@ WorkbenchDialog {
     required property var host
     property string selectedSessionId: ""
     readonly property string documentToken: host.panel.rendered ? host.panel.viewToken || "" : ""
+    onDocumentTokenChanged: if (windowState.ready) replaceDocument()
+    onHostChanged: if (windowState.ready) replaceDocument()
+    Component.onCompleted: {
+        windowState.ready = true
+        replaceDocument()
+    }
     onSelectedSessionIdChanged: {
         if (host && host.panelVisible && host.panel.sessionId && host.panel.sessionId !== selectedSessionId) host.closePanel()
     }
@@ -29,6 +35,7 @@ WorkbenchDialog {
         if (closeButton) closeButton.forceActiveFocus(Qt.OtherFocusReason)
     }
     onClosed: {
+        windowState.bookmark = null
         if (host.panelVisible) host.closePanel()
         if (transientParent) transientParent.requestActivate()
         if (windowState.returnFocusItem) windowState.returnFocusItem.forceActiveFocus(Qt.OtherFocusReason)
@@ -37,6 +44,8 @@ WorkbenchDialog {
     QtObject {
         id: windowState
         property Item returnFocusItem: null
+        property bool ready: false
+        property var bookmark: null
     }
     // Close is outside the viewport. These keys also work when it has focus.
     readonly property bool canPage: active && panelBar.size < 1
@@ -45,6 +54,78 @@ WorkbenchDialog {
     Shortcut { sequence: "Home"; enabled: root.canPage; onActivated: root.pageTo(0) }
     Shortcut { sequence: "End"; enabled: root.canPage; onActivated: root.pageTo(1 - panelBar.size) }
 
+    // JSON arguments come from KitDocument's normalized QVariantMaps. A title or
+    // list index is not an action identity. Reject duplicates in either document.
+    function uniqueAction(view, id, argsJson) {
+        let found = null
+        function visit(item) {
+            const action = item.readingAction
+            if (action && action.id === id && JSON.stringify(action.args || {}) === argsJson) {
+                if (found) return false
+                found = item
+            }
+            for (const child of item.children) if (!visit(child)) return false
+            return true
+        }
+        return visit(view) ? found : null
+    }
+    function replaceDocument() {
+        const panel = host.panel, token = documentToken, old = panelBody.item
+        const viewport = panelScroll.contentItem
+        const same = old && token && panel.readingScope && panel.readingScope === panelBody.scope
+                     && old.host === host
+        let mark = same ? windowState.bookmark : null
+        const focused = activeFocusItem
+        const close = standardButton(DialogButtonBox.Close)
+        if (old && !mark) {
+            if (same && viewport.contentHeight > viewport.height) {
+                mark = {offset: viewport.contentY - viewport.originY, end: viewport.atYEnd}
+            }
+            if (active && host.panelVisible && old.containsFocus(focused)) {
+                const action = focused.readingAction
+                if (same && action && !focused.down && focused.enabled) {
+                    const args = JSON.stringify(action.args || {})
+                    const y = focused.mapToItem(viewport, 0, 0).y
+                    if (y < viewport.height && y + focused.height > 0
+                            && uniqueAction(old, action.id, args) === focused) {
+                        mark = mark || {offset: 0, end: false}
+                        mark.action = action.id
+                        mark.args = args
+                        mark.y = y
+                    }
+                }
+                // Never transfer a pending press. Close is outside the replaced body.
+                close.forceActiveFocus(Qt.TabFocusReason)
+            }
+            if (mark) mark.focusAfterRetirement = activeFocusItem
+        }
+        windowState.bookmark = mark
+        panelBody.active = false
+        panelBody.scope = token ? panel.readingScope || "" : ""
+        if (!token) return
+        panelBody.setSource(Qt.resolvedUrl("KitView.qml"), {
+            host: host, packageName: panel.pkg || "", panelId: panel.id || "",
+            document: panel.rendered, deferChildren: !mark
+        })
+        panelBody.active = true
+        panelBody.item.actionTriggered.connect((id, args) => host.invokePanel(token, id, args))
+        if (mark) Qt.callLater(restoreReading)
+    }
+    function restoreReading() {
+        const mark = windowState.bookmark, body = panelBody.item
+        windowState.bookmark = null
+        if (!mark || !body || !visible || activeFocusItem !== mark.focusAfterRetirement) return
+        panelContent.ensurePolished()
+        const view = panelScroll.contentItem
+        const bottom = view.originY + Math.max(0, view.contentHeight - view.height)
+        let position = mark.end ? bottom : view.originY + mark.offset
+        const target = mark.action ? uniqueAction(body, mark.action, mark.args) : null
+        if (target && target.enabled && target.visible && active) {
+            target.forceActiveFocus(Qt.TabFocusReason)
+            position = view.contentY + target.mapToItem(view, 0, 0).y - mark.y
+        }
+        view.contentY = Math.max(view.originY, Math.min(bottom, position))
+    }
     function focusedContentControl() {
         const control = activeFocusItem
         for (let item = control; item; item = item.parent) {
@@ -53,6 +134,7 @@ WorkbenchDialog {
         return null
     }
     function pageTo(position) {
+        windowState.bookmark = null
         panelBar.position = Math.max(0, Math.min(1 - panelBar.size, position))
         const control = focusedContentControl()
         if (!control) return
@@ -107,31 +189,12 @@ WorkbenchDialog {
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
             }
-            Repeater {
-                model: root.documentToken ? [root.documentToken] : []
-                onItemRemoved: (index, retired) => {
-                    if (!root.active || !root.host.panelVisible) return
-                    for (let item = root.activeFocusItem; item; item = item.parent) {
-                        if (item !== retired) continue
-                        // Disarm the retired gesture without focusing a replacement action.
-                        root.standardButton(DialogButtonBox.Close).forceActiveFocus(Qt.TabFocusReason)
-                        break
-                    }
-                }
-                delegate: KitView {
-                    required property string modelData
-                    Layout.fillWidth: true
-                    enabled: !root.host.panelBusy
-                    host: root.host
-                    packageName: root.host.panel.pkg || ""
-                    panelId: root.host.panel.id || ""
-                    document: root.host.panel.rendered || ({})
-                    // A key/mouse release on this instance never borrows a replacement view's token.
-                    Component.onCompleted: {
-                        const token = modelData
-                        actionTriggered.connect((id, args) => root.host.invokePanel(token, id, args))
-                    }
-                }
+            Loader {
+                id: panelBody
+                property string scope: ""
+                Layout.fillWidth: true
+                active: false
+                enabled: !root.host.panelBusy
             }
             GX.Label {
                 Layout.fillWidth: true

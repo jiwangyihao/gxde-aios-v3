@@ -427,6 +427,15 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GXDE_DSH_RUNTIME_DIR)
         "${GXDE_GXTK7_QML_ROOT}" "$<TARGET_SONAME_FILE:GxdeBernese::Qt6>"
         "${CMAKE_BINARY_DIR}/artifacts/native-panel-focus")
     set_tests_properties(native_balance_panel_focus_x11 PROPERTIES LABELS "integration;private-x11;installation" TIMEOUT 110)
+    set(GXDE_TEST_READING_USAGE_PLUGIN "" CACHE PATH "Local dsh-go-example-usage package for the installed panel reading test")
+    if(GXDE_TEST_READING_USAGE_PLUGIN)
+        add_test(NAME native_panel_reading_x11 COMMAND bash
+            "${CMAKE_CURRENT_SOURCE_DIR}/panel_reading/run-isolated.sh"
+            "${CMAKE_INSTALL_FULL_BINDIR}/gxde-aios-desktop" "${CMAKE_INSTALL_FULL_LIBEXECDIR}/gxde-aios/host"
+            "${GXDE_TEST_READING_USAGE_PLUGIN}" "${GXDE_GXTK7_QML_ROOT}" "$<TARGET_SONAME_FILE:GxdeBernese::Qt6>"
+            "${CMAKE_BINARY_DIR}/artifacts/native-panel-reading")
+        set_tests_properties(native_panel_reading_x11 PROPERTIES LABELS "integration;private-x11;installation" TIMEOUT 270)
+    endif()
 endif()
 
 # Opt in with a built stock distribution that provides the Workspace native action.
