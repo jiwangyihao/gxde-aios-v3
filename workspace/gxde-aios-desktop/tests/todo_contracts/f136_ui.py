@@ -243,8 +243,11 @@ def act(ui, op, args):
                    and any(row['id'] == captured['id'] for row in snapshot['items']))
         expected = dict(kind=origin['control'], id=captured['id']) if present else dict(kind='new-task')
         before = _view(ui, snapshot, forbidden_id=args.get('forbiddenId'))
-        _key(ui, 'f136-escape-originating-menu', 'Escape', captured=captured, control=origin['control'])
-        ui.wait(lambda: origin['window']['id'] not in ui.windows(), 'original native row menu closed by Escape')
+        if present:
+            assert origin['window']['id'] in ui.windows(), 'Menu closed while its origin remained current'
+            _key(ui, 'f136-escape-originating-menu', 'Escape', captured=captured, control=origin['control'])
+        ui.wait(lambda: origin['window']['id'] not in ui.windows(),
+                'original native row menu closed by Escape' if present else 'obsolete native row menu retired without input')
         ui.f136_menu = None
         after = _view(ui, snapshot, focus=expected, forbidden_id=args.get('forbiddenId'))
         return dict(origin=origin, before=before, expectedFocus=expected, after=after)
