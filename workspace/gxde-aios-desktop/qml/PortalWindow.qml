@@ -636,7 +636,7 @@ GX.ApplicationWindow {
                                 Layout.preferredWidth: Math.max(148, implicitWidth)
                                 store: portal.store; actionId: "ask"; highlighted: true
                                 title: qsTr("问问小埃同学")
-                                Accessible.description: qsTr("打开聊天草稿")
+                                Accessible.description: qsTr("选中暂存内容后点击，或将文件、图片或文本拖到此处，准备聊天草稿。")
                                 enabled: portal.selectionAllowsModel; selectedIds: portal.selectedIds
                                 onRejected: reason => portal.showMessage(reason)
                             }
