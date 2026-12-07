@@ -391,7 +391,11 @@ Native.GXMainWindow {
         property Item routeOpener: null
         onClosed: { root.restoreFocus(routeOpener); routeOpener = null }
     }
-    PreferenceMigrationDialog { migration: root.appPreferenceMigration; transientParent: settings }
+    PreferenceMigrationDialog {
+        migration: root.appPreferenceMigration
+        transientParent: settings
+        availableArea: root.workArea
+    }
     DraftDestinationDialog {
         id: destinationChooser; objectName: "draftDestinationDialog"; engine: root.appEngine
         transientParent: root
