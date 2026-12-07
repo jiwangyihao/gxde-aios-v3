@@ -33,6 +33,7 @@ public:
 signals:
     void changed();
     void loaded();
+    void saveFinished();
 private:
     struct Target {
         QString provider, model, ns, cap;
