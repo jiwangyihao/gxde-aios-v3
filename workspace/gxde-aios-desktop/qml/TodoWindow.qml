@@ -825,6 +825,15 @@ GX.ApplicationWindow {
                     Layout.minimumWidth: 0
                     placeholderText: qsTr("要做的事…")
                     Accessible.name: qsTr("新待办内容")
+                    readonly property real textViewportWidth: width - leftPadding - rightPadding
+                    onTextViewportWidthChanged: Qt.callLater(revealSelectedRange)
+                    function revealSelectedRange() {
+                        if (!activeFocus || selectionStart === selectionEnd) return
+                        // Qt follows the caret, not the far edge of a backward selection.
+                        // Reveal both ends if they fit; keep the caret visible if they do not.
+                        ensureVisible(cursorPosition === selectionStart ? selectionEnd : selectionStart)
+                        ensureVisible(cursorPosition)
+                    }
                     onAccepted: todoWindow.submitText(entryText, newEntry, null)
                 }
                 GX.Label { text: todoWindow.serviceStatus; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText }
