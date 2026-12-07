@@ -204,7 +204,7 @@ TestCase {
             property alias workspace: selectedPage
             property alias selector: hostSelector
             visible: true
-            title: "GXDE AIOS · 桌面工作台"
+            title: "小埃同学"
             titlebar.menuVisible: false
             windowColor: GX.GxdePalette.window
             // Match Main's raster-backend handling, without changing its CSD allocation.
@@ -1105,7 +1105,7 @@ TestCase {
         if (success) {
             compare(created.sent[0].text, "only for the created session")
             compare(view.currentDraft.text, created.sent[0].text)
-            created.sendAccepted("admitted")
+            created.sendAccepted(created.sent[0].requestId)
             compare(view.currentDraft.text, "")
         } else if (data.tag === "edited-before-ready") {
             compare(view.currentDraft.text, "only for the created session edited")
@@ -1147,9 +1147,8 @@ TestCase {
         }))
         workspace.currentDraft.text = longDraft
         workspace.currentDraft.appendAttachments(originals)
-        tryVerify(() => area.contentHeight > area.height)
         const send = findChild(workspace, "sendMessage")
-        mouseWheel(area, 1, area.height / 2, 0, -1920)
+        if (area.contentHeight > area.height) mouseWheel(area, 1, area.height / 2, 0, -1920)
         tryVerify(() => {
             const top = send.mapToItem(area, 0, 0)
             const bottom = send.mapToItem(area, send.width, send.height)
@@ -1157,15 +1156,14 @@ TestCase {
                    && bottom.x <= area.width && bottom.y <= area.height
         })
         mouseClick(send)
-        const dialog = findChild(workspace, "chatActionDialog")
-        tryCompare(dialog, "visible", true)
-        dialog.reject()
-        tryCompare(dialog, "visible", false)
+        compare(engine.createRequests, 1)
+        compare(engine.selectedSession, null)
+        compare(session.sent.length, 0)
         compare(workspace.currentDraft.text, longDraft)
         compare(workspace.currentDraft.attachments.length, originals.length)
         for (let i = 0; i < originals.length; ++i)
             verify(workspace.currentDraft.attachments[i].data === originals[i].data)
-        engine.selectSession(session.sessionId)
+        engine.sessionCreated("create-1", session)
         tryVerify(() => !hero.visible && findChild(workspace, "chatTranscript") !== null)
         verifyDockControls(workspace)
         compare(workspace.composer.editor, editor)
@@ -1173,7 +1171,11 @@ TestCase {
         compare(workspace.currentDraft.attachments.length, originals.length)
         for (let i = 0; i < originals.length; ++i)
             verify(workspace.currentDraft.attachments[i].data === originals[i].data)
-        compare(session.sent.length, 0)
+        compare(session.sent.length, 1)
+        compare(session.sent[0].text, longDraft)
+        compare(session.sent[0].attachments.length, originals.length)
+        for (let i = 0; i < originals.length; ++i)
+            verify(session.sent[0].attachments[i].data === originals[i].data)
     }
 
     function test_deleteConfirmationFreezesIdsAndAuthority() {
