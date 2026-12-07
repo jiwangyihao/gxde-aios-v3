@@ -234,15 +234,15 @@ GX.ApplicationWindow {
         function onDataDirectoryChanged() {
             portal.dismissSpeech()
             if (removeDialog.visible) removeDialog.reject()
-            itemMenu.close()
-            itemMenu.itemId = ""
+            itemMenu.invalidateTarget()
             stagingList.moveFocusId = ""
         }
         function onItemsChanged() {
             const ids = portal.store.items.map(item => item.id)
             portal.selectedIds = portal.selectedIds.filter(id => ids.indexOf(id) >= 0)
             if (audioDetails.visible && audioDetails.report !== null) audioDetails.close()
-            if (itemMenu.visible && (!portal.store.portalReady || !ids.includes(itemMenu.itemId))) itemMenu.close()
+            if (itemMenu.visible && (!portal.store.portalReady || !ids.includes(itemMenu.itemId)))
+                itemMenu.invalidateTarget()
             if (!portal.store.portalReady || ids.indexOf(localOpenConfirm.itemId) < 0)
                 localOpenConfirm.reject()
         }
@@ -779,6 +779,14 @@ GX.ApplicationWindow {
         readonly property var actions: {
             const revision = portal.store.items
             return portal.store.actionsFor(itemId)
+        }
+        function invalidateTarget() {
+            itemId = ""
+            close()
+        }
+        onClosed: {
+            if (!itemId && portal.visible && portal.active)
+                addTextButton.forceActiveFocus(Qt.OtherFocusReason)
         }
         function moveBy(delta, reason) {
             const id = itemId

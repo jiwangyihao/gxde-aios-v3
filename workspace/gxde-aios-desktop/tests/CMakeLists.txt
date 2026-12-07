@@ -400,6 +400,14 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GXDE_DSH_RUNTIME_DIR)
         set_tests_properties(portal_staging_row_${scene}_x11 PROPERTIES
             LABELS "integration;private-x11;installation" TIMEOUT 140)
     endforeach()
+    foreach(input IN ITEMS keyboard pointer)
+        add_test(NAME portal_row_menu_${input}_x11 COMMAND bash
+            "${CMAKE_CURRENT_SOURCE_DIR}/portal_single_writer/run-isolated.sh" --row-menu "${input}"
+            --app "${CMAKE_INSTALL_FULL_BINDIR}/gxde-aios-desktop" --source $<TARGET_FILE:portal_drag_source>
+            --runtime "${GXDE_DSH_RUNTIME_DIR}" --artifacts "${row_artifacts}" ${installed_portal_sdk_args})
+        set_tests_properties(portal_row_menu_${input}_x11 PROPERTIES
+            LABELS "integration;private-x11;installation" TIMEOUT 140)
+    endforeach()
     add_test(NAME workspace_plugin_session_switch_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/plugin_action/window.py" --session-switch
         --app "${CMAKE_INSTALL_FULL_BINDIR}/gxde-aios-desktop"

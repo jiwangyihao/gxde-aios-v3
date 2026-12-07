@@ -6,7 +6,7 @@ here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 if [[ ${1:-} == --inside ]]; then
     [[ $# == 1 && $HOME == /mnt/profile/home && $DSH_HOME == /mnt/profile/dsh ]]
     for ns in user net mnt pid; do key=W3_OUTER_${ns^^}; [[ $(readlink /proc/self/ns/"$ns") != "${!key}" ]]; done
-    if [[ $W7_PORTAL_SCENE == global-drag || $W7_PORTAL_SCENE == drag-consume || $W7_PORTAL_SCENE == staging-order* || $W7_PORTAL_SCENE == remove-ack-normal || $W7_PORTAL_SCENE == remove-ack-lost || $W7_PORTAL_SCENE == save-ack-* ]]; then
+    if [[ $W7_PORTAL_SCENE == row-menu-* || $W7_PORTAL_SCENE == global-drag || $W7_PORTAL_SCENE == drag-consume || $W7_PORTAL_SCENE == staging-order* || $W7_PORTAL_SCENE == remove-ack-normal || $W7_PORTAL_SCENE == remove-ack-lost || $W7_PORTAL_SCENE == save-ack-* ]]; then
         # The Qt legacy-store check reads data beneath this verified private HOME.
         export XDG_DATA_HOME="$HOME/data"
     fi
@@ -30,6 +30,10 @@ if [[ ${1:-} == --inside ]]; then
         exec timeout --signal=TERM --kill-after=8s 150s dbus-run-session -- \
             xvfb-run -a -s "-screen 0 ${screen}x24 -dpi 96 -nolisten tcp -noreset" \
             /usr/bin/python3 -B "$here/dialog_focus_x11.py"
+    elif [[ $W7_PORTAL_SCENE == row-menu-* ]]; then
+        exec timeout --signal=TERM --kill-after=8s 120s dbus-run-session -- \
+            xvfb-run -a -s '-screen 0 1600x1000x24 -dpi 96 -nolisten tcp -noreset -r' \
+            /usr/bin/python3 -B "$here/row_menu_identity_x11.py"
     elif [[ $W7_PORTAL_SCENE == manual-frame-* || $W7_PORTAL_SCENE == manual-edge-* || $W7_PORTAL_SCENE == staging-row-* ]]; then
         screen=1520x1100
         driver=manual_frame_x11.py
@@ -85,7 +89,7 @@ if [[ ${1:-} == --inside ]]; then
     exec dbus-run-session -- timeout --signal=TERM --kill-after=8s 240s /usr/bin/python3 -B "$here/desktop.py"
 fi
 usage() {
-    printf 'Usage: bash %s --app APP --source HELPER --runtime RUNTIME --artifacts DIR [--gxtk7-prefix SDK] [--dialog-focus [--scene close|wm-close|all] | --staging-row roomy|narrow | --manual-frame roomy|narrow | --manual-edge roomy|narrow | --result-surface light|dark | --global-drag | --save-ack [--scene text|result followed by -normal|-local|-refused|-lost] [--locale zh_CN|en_US|en_GB] | --cancel-download | --confirm-keys | --remove-ack | --drag-receipt TARGET | --wayland-drop SEAT RECEIVER | --staging-order [--scene order|concurrent|all] | --draft-consumer | --fullscreen | --audio-details | --live-displays X11_PREFIX --screen-probe OBSERVER [--scene all|cold-outputs] | --geometry --screen-probe PROBE [--scene edge|roomy|limited|all] [--preview]]\n' "$0" >&2
+    printf 'Usage: bash %s --app APP --source HELPER --runtime RUNTIME --artifacts DIR [--gxtk7-prefix SDK] [--dialog-focus [--scene close|wm-close|all] | --staging-row roomy|narrow | --manual-frame roomy|narrow | --manual-edge roomy|narrow | --row-menu keyboard|pointer | --result-surface light|dark | --global-drag | --save-ack [--scene text|result followed by -normal|-local|-refused|-lost] [--locale zh_CN|en_US|en_GB] | --cancel-download | --confirm-keys | --remove-ack | --drag-receipt TARGET | --wayland-drop SEAT RECEIVER | --staging-order [--scene order|concurrent|all] | --draft-consumer | --fullscreen | --audio-details | --live-displays X11_PREFIX --screen-probe OBSERVER [--scene all|cold-outputs] | --geometry --screen-probe PROBE [--scene edge|roomy|limited|all] [--preview]]\n' "$0" >&2
     printf 'Geometry requires M9_LANE, M9_TEST_HOME under its profile, and artifacts under its evidence directory. No build or dependency download is performed.\n' >&2
     exit 2
 }
@@ -107,6 +111,9 @@ while [[ $# -gt 0 ]]; do
             shift 3; continue ;;
         --draft-consumer) draft_consumer=1; shift; continue ;;
         --dialog-focus) dialog_focus=1; shift; continue ;;
+        --row-menu)
+            [[ -z $frame_scene && ( ${2:-} == keyboard || ${2:-} == pointer ) ]] || usage
+            frame_suite=row-menu; frame_scene=$2; shift 2; continue ;;
         --manual-frame|--manual-edge|--staging-row)
             [[ -z $frame_scene && ( ${2:-} == roomy || ${2:-} == narrow ) ]] || usage
             frame_suite=${1#--}; frame_scene=$2; shift 2; continue ;;
@@ -208,7 +215,7 @@ else
         if [[ -n $frame_scene ]]; then
             scenes=("$frame_suite-$frame_scene")
             prefix="portal-${scenes[0]}"
-            if [[ $frame_scene == roomy ]]; then scale=1.5; else scale=2; fi
+            if [[ $frame_scene == roomy ]]; then scale=1.5; elif [[ $frame_scene == narrow ]]; then scale=2; fi
         else
             prefix="portal-result-surface-$result_scheme"
             scenes=("result-surface-$result_scheme")
