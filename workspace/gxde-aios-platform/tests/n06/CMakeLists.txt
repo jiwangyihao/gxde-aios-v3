@@ -29,3 +29,11 @@ enable_testing()
 add_test(NAME n06_local_status_stop COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/private-host.sh"
     "${GXDE_ATSPI_RUNTIME_ROOT}" "${GXDE_W3_DIR}" "$<TARGET_FILE:n06_guarded_helper>" "$<TARGET_FILE:n06_owned_window>")
 set_tests_properties(n06_local_status_stop PROPERTIES TIMEOUT 45)
+
+set(GXDE_N06_INSTALLED_HOST "" CACHE PATH "Relocated Linux Host with the packaged computer-use provider and helper")
+set(GXDE_N06_LABWC_RUNTIME "" CACHE PATH "Unpacked labwc runtime for the private headless Wayland session")
+if(GXDE_N06_INSTALLED_HOST AND GXDE_N06_LABWC_RUNTIME)
+    add_test(NAME n06_installed_safety_center COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/installed-safety.sh"
+        "${GXDE_N06_INSTALLED_HOST}" "$<TARGET_FILE:n06_owned_window>" "${GXDE_ATSPI_RUNTIME_ROOT}" "${GXDE_N06_LABWC_RUNTIME}")
+    set_tests_properties(n06_installed_safety_center PROPERTIES TIMEOUT 90)
+endif()

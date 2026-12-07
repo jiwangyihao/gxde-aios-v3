@@ -169,6 +169,20 @@ private Q_SLOTS:
     }
 };
 int main(int argc,char **argv) {
+    if (argc == 2 && QByteArray(argv[1]) == "--wayland-fixture") {
+        const auto display = qgetenv("WAYLAND_DISPLAY");
+        if (!privateNamespace("N06_OUTER_NET", "/proc/self/ns/net") ||
+            !privateNamespace("N06_OUTER_PID", "/proc/self/ns/pid") ||
+            qgetenv("HOME") != "/tmp/home" || qgetenv("XDG_RUNTIME_DIR") != "/run/n06" ||
+            qgetenv("QT_QPA_PLATFORM") != "wayland" || !qEnvironmentVariableIsEmpty("DISPLAY") ||
+            !qEnvironmentVariableIsEmpty("WAYLAND_SOCKET") || !display.startsWith("wayland-") ||
+            display.contains('/') || !qgetenv("DBUS_SESSION_BUS_ADDRESS").startsWith("unix:")) {
+            std::fputs("Run through the private Wayland safety-center launcher only.\n", stderr);
+            return 2;
+        }
+        QApplication app(argc, argv);
+        return runFixture(app);
+    }
     if (!privateNamespace("W5_PARENT_NET","/proc/self/ns/net") || !privateNamespace("W5_PARENT_PIDNS","/proc/self/ns/pid") ||
         qgetenv("HOME")!="/tmp/home" || qgetenv("DISPLAY")!=":93" || qgetenv("DBUS_SESSION_BUS_ADDRESS").isEmpty()) {
         std::fputs("Run through the isolated CTest session only.\n",stderr); return 2;
