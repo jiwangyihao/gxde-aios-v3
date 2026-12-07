@@ -10,6 +10,7 @@ GX.Page {
     required property var engine
     required property var extensions
     signal settingsRequested()
+    signal externalLinkRequested(string address)
     signal desktopMenuRequested(var anchor)
     signal portalRequested()
     signal todoRequested()
@@ -605,11 +606,7 @@ GX.Page {
                             }
                             onRetryRequested: messageId => root.openAction("retryMessage", {session: root.session, messageId: messageId})
                             onForkRequested: seq => root.engine.forkSession(root.session.sessionId, seq)
-                            onLinkRequested: url => {
-                                linkField.text = url
-                                linkDialog.opener = root.Window.window.activeFocusItem
-                                linkDialog.open()
-                            }
+                            onLinkRequested: address => root.externalLinkRequested(address)
                         }
                     }
                     ChatQueue {
@@ -858,42 +855,6 @@ GX.Page {
                     highlighted: !actionDialog.destructive
                     onClicked: root.performAction()
                 }
-            }
-        }
-    }
-    WorkbenchDialog {
-        id: linkDialog
-        objectName: "chatLinkDialog"
-        property Item opener: null
-        transientParent: root.Window.window
-        frameWidth: Math.min(580, root.width - 24)
-        frameHeight: linkContent.implicitHeight + 120
-        title: qsTr("外部链接")
-        standardButtons: DialogButtonBox.Close
-        onOpened: linkField.forceActiveFocus(Qt.PopupFocusReason)
-        onClosed: {
-            root.restoreActionFocus(opener)
-            opener = null
-        }
-        ColumnLayout {
-            id: linkContent
-            anchors.fill: parent
-            spacing: Metrics.spaceL
-            GX.Label {
-                Layout.fillWidth: true
-                text: qsTr("此链接来自模型，尚未打开。请核对地址后，再复制到浏览器访问。")
-                wrapMode: Text.Wrap
-            }
-            GX.TextField {
-                id: linkField; objectName: "chatExternalLink"
-                Accessible.name: qsTr("外部链接地址")
-                Layout.fillWidth: true
-                readOnly: true
-                selectByMouse: true
-            }
-            GX.Button {
-                text: qsTr("复制链接")
-                onClicked: { linkField.selectAll(); linkField.copy() }
             }
         }
     }

@@ -149,11 +149,7 @@ Native.GXMainWindow {
         safetyUnavailable.open()
     }
     function confirmUrl(url, owner = root) {
-        if (linkConfirm.visible) return
-        linkConfirm.returnFocusItem = owner.activeFocusItem
-        linkConfirm.transientParent = owner
-        linkConfirm.targetUrl = String(url)
-        linkConfirm.open()
+        linkConfirm.review(String(url), owner)
     }
     function notify(text) { toast.showMessage(text) }
     function openDesktopRoute(route, opener) {
@@ -274,6 +270,7 @@ Native.GXMainWindow {
         materialActive: root.appPlatform.chatBackdropActive
         reduceMotion: appearance.reduceMotion
         onSettingsRequested: root.openSettings(0)
+        onExternalLinkRequested: address => root.confirmUrl(address)
         onDesktopMenuRequested: anchor => desktopMenu.openFrom(anchor)
         onPortalRequested: root.activate("portal")
         onTodoRequested: root.activate("todo")
@@ -451,30 +448,12 @@ Native.GXMainWindow {
             windowLifetime: root.appWindowLifetime
         }
     }
-    Native.GXDialog {
+    ExternalLinkDialog {
         id: linkConfirm
         transientParent: root
-        property string targetUrl
-        property Item returnFocusItem: null
-        title: qsTr("在系统浏览器中打开？")
-        standardButtons: DialogButtonBox.Open | DialogButtonBox.Cancel
-        frameWidth: Math.max(280, Math.min(520, transientParent.width - 48))
-        Native.Label { width: parent.width; text: linkConfirm.targetUrl; textFormat: Text.PlainText; wrapMode: Text.WrapAnywhere }
-        onAccepted: {
-            returnFocusItem = null // Do not reclaim focus from a browser opened by the user.
-            if (!root.appPlatform.openExternal(targetUrl)) root.notify(qsTr("无法打开此地址；只允许 HTTP 或 HTTPS"))
-        }
-        onClosed: {
-            const opener = returnFocusItem
-            const owner = transientParent
-            returnFocusItem = null
-            targetUrl = ""
-            Qt.callLater(() => {
-                if (linkConfirm.visible || !owner || !owner.visible || !opener || !opener.visible
-                        || !opener.enabled || opener.Window.window !== owner) return
-                owner.requestActivate()
-                opener.forceActiveFocus(Qt.BacktabFocusReason)
-            })
+        availableArea: root.workArea
+        onOpenRequested: address => {
+            if (!root.appPlatform.openExternal(address)) root.notify(qsTr("无法打开此地址；只允许 HTTP 或 HTTPS"))
         }
     }
     WorkbenchNotice { id: toast }

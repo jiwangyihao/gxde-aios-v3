@@ -30,6 +30,7 @@ qt_add_qml_module(gxde_ui STATIC URI Gxde.Desktop VERSION 1.0 CLASS_NAME GxdeDes
         MessageVersionsDialog.qml
         AttachmentPreviewDialog.qml DraftDestinationDialog.qml
         DownloadReplaceDialog.qml
+        ExternalLinkDialog.qml
         ShellMetrics.js
         LegacyHistoryDialog.qml PreferenceMigrationDialog.qml
         ModelRequestSettingsPage.qml
