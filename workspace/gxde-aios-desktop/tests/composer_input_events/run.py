@@ -85,7 +85,8 @@ def inside(tests):
         'boundary': 'Actual candidate-compiled ChatComposer/ChatDraft and native types; fixture session only, no Host/model.',
         'fixture_origin': 'tests/qml/tst_chat.qml:43-109 sessionFactory/noExtensions; original production ChatDraft retains/accepts the draft.',
         'input_delivery': 'QtTest QWindow key events; QKeyEvent auto-repeat pairs; QInputMethodEvent delivered to shipping chatInput.',
-        'not_proven': ['Physical keyboard scan codes', 'IBus/Fcitx or OS IME candidate window', 'On-device Chinese IME behavior', 'Host admission/model response'],
+        'frame_capture': 'QScreen.grabWindow of the exposed private X11 window at DPR 1; actual candidate renderer pixels, plain fixture background.',
+        'not_proven': ['Physical keyboard scan codes', 'IBus/Fcitx or OS IME candidate window', 'On-device Chinese IME behavior', 'Host admission/model response', 'OS desktop compositing', 'Reference absolute geometry', 'W9 signoff'],
         'candidate_inputs_read_only': True,
         'sha256': {str(path): digest(path) for path in inputs},
     })
@@ -99,7 +100,8 @@ def inside(tests):
             display = x11.stdout.readline().decode().strip()
             if not display.isdecimal():
                 raise RuntimeError('Private Xvfb did not return a display number; see xvfb.log')
-            env = dict(os.environ, DISPLAY=':' + display, GXDE_COMPOSER_FIXTURE=str(source / 'ComposerFixture.qml'))
+            env = dict(os.environ, DISPLAY=':' + display, GXDE_COMPOSER_FIXTURE=str(source / 'ComposerFixture.qml'),
+                       GXDE_COMPOSER_EVIDENCE=str(output))
             result = stage('qt-test', [str(binary), '-o', str(output / 'qt-results.xml') + ',xml', '-o', '-,txt']
                            + tests, output, cwd=work, env=env, timeout=30)
             return result.returncode
@@ -145,6 +147,7 @@ def main():
            'XDG_CACHE_HOME': '/tmp/check/cache', 'XDG_DATA_HOME': '/tmp/check/data', 'XDG_RUNTIME_DIR': '/tmp/check/run',
            'DBUS_SYSTEM_BUS_ADDRESS': 'unix:path=/run/no-system-bus', 'QT_QPA_PLATFORM': 'xcb', 'QT_IM_MODULE': 'compose',
            'QT_QUICK_BACKEND': 'software', 'QML_IMPORT_PATH': '/tmp/sdk/lib/qt6/qml', 'LD_LIBRARY_PATH': '/tmp/sdk/lib',
+           'QT_SCALE_FACTOR': '1', 'QT_FONT_DPI': '96',
            'QT_ACCESSIBILITY': '1', 'QT_LINUX_ACCESSIBILITY_ALWAYS_ON': '1', 'PYTHONDONTWRITEBYTECODE': '1'}
     for key, value in env.items(): command += ['--setenv', key, value]
     command += ['--', 'dbus-run-session', '--', '/usr/bin/python3', '-B',

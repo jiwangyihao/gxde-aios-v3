@@ -1,5 +1,6 @@
 import QtQuick
 import Gxde.Desktop 1.0 as Chat
+import QtQuick.Controls.Gxde 1.0 as GX
 
 // Component fixture, NOT a Host. The session boundary follows sessionFactory and
 // noExtensions in tests/qml/tst_chat.qml. ChatComposer and ChatDraft below are the
@@ -11,6 +12,11 @@ Window {
     visible: true
     title: "Composer input-event component test"
     property var activeSession: sessionA
+    property bool darkTheme: false
+    readonly property bool actualDarkTheme: GX.GxdeTheme.isDark
+    color: darkTheme ? "#181818" : "#d8d8d8"
+    onDarkThemeChanged: GX.GxdeTheme.isDark = darkTheme
+    Component.onCompleted: GX.GxdeTheme.isDark = darkTheme
 
     component SessionFixture: QtObject {
         required property string sessionId
@@ -20,6 +26,10 @@ Window {
         property bool sending: false
         property bool cancellationPending: false
         property string mode: "queue"
+        // Reported controls expose the real toolbar spacing without any Host.
+        property var permissions: ({currentValue: "read-only", options: []})
+        property var model: ({provider: "fixture", model: "local"})
+        property string reasoningEffort: "medium"
         property string error: ""
         property string status: running ? "running" : "idle"
         property var sent: []

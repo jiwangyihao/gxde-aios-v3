@@ -1,5 +1,6 @@
 import QtCore as Core
 import QtQuick
+import QtQuick.Shapes
 import QtQuick.Controls
 import QtQuick.Layouts
 import Gxde.Native 1.0
@@ -16,7 +17,7 @@ SurfaceCard {
         property string fallback: ""
         property int widthLimit: 150
         Layout.minimumWidth: 30
-        Layout.preferredWidth: Math.min(widthLimit, Math.max(36, caption.implicitWidth + leftPadding + rightPadding))
+        Layout.preferredWidth: Math.min(widthLimit, Math.max(36, Math.ceil(caption.implicitWidth + leftPadding + rightPadding)))
         Layout.maximumWidth: Layout.preferredWidth
         implicitHeight: Metrics.compactHeight
         leftPadding: 6; rightPadding: 17
@@ -66,9 +67,8 @@ SurfaceCard {
     property string workspacePath: ""
     signal createRequested()
     objectName: "chatComposerCard"
-    padding: Metrics.spaceL
-    bottomPadding: Metrics.spaceM
-    rightPadding: Metrics.spaceM
+    padding: Metrics.spaceM
+    bottomPadding: Metrics.spaceS
     implicitHeight: composerContent.implicitHeight + topPadding + bottomPadding
     // Only the two scrolling fields can give up height; keep actions and feedback whole.
     readonly property real minimumDockHeight: implicitHeight
@@ -83,12 +83,25 @@ SurfaceCard {
             && (!session || (session.ready && draft.session === session))
     // Renew action identity on transitions, even if a later run uses the same session object.
     property int actionGeneration: 0
-    onSessionChanged: ++actionGeneration
-    onDraftChanged: ++actionGeneration
+    onSessionChanged: { ++actionGeneration; queueNotice.stop() }
+    onDraftChanged: { ++actionGeneration; queueNotice.stop() }
     onRunningChanged: ++actionGeneration
-    onConnectedChanged: ++actionGeneration
+    onConnectedChanged: { ++actionGeneration; queueNotice.stop() }
     readonly property string shortcutHint: enterToSend ? qsTr("Enter 发送，Shift+Enter 换行")
                                                         : qsTr("Ctrl+Enter 发送，Enter 换行")
+    readonly property string availabilityHint: draft.submitting ? qsTr("正在提交…")
+            : !connected ? qsTr("连接主机后发送。") : stopping ? qsTr("正在停止…")
+            : session && !session.ready ? qsTr("正在同步会话，请稍候再发送。") : ""
+    readonly property string editHint: availabilityHint || (running ? qsTr("可以先写草稿，等本次回复结束后再发送。") : "")
+    readonly property string editorDescription: input.inputMethodComposing || input.preeditText.length
+            ? qsTr("按 Enter 确认输入，不会发送。") : editHint || shortcutHint
+    Timer { id: queueNotice; interval: 3000 }
+    Connections {
+        target: root.draft
+        function onQueued() { queueNotice.restart() }
+        function onRevisionChanged() { queueNotice.stop() }
+        function onSubmittingChanged() { if (root.draft.submitting) queueNotice.stop() }
+    }
     Core.Settings {
         id: keySettings
         category: "ChatInput"
@@ -110,26 +123,36 @@ SurfaceCard {
         else createRequested()
     }
     background: Item {
-        // Soft contour on both the software and accelerated Qt Quick renderers.
-        Repeater {
-            model: 3
-            Rectangle {
-                required property int index
-                anchors.centerIn: parent
-                anchors.verticalCenterOffset: 2
-                width: parent.width + (index + 1) * 3
-                height: parent.height + (index + 1) * 3
-                radius: surface.radius + (index + 1) * 1.5
-                color: Qt.rgba(0, 0, 0, GX.GxdeTheme.isDark ? 0.045 : 0.018)
+        Canvas {
+            id: shadow
+            anchors.fill: parent
+            anchors.margins: -28
+            property color face: surface.color
+            onFaceChanged: requestPaint()
+            onCanvasSizeChanged: requestPaint()
+            onPaint: {
+                const ctx = getContext("2d")
+                ctx.reset()
+                ctx.beginPath()
+                ctx.roundedRect(28, 28, surface.width, surface.height, surface.radius, surface.radius)
+                ctx.fillStyle = face
+                ctx.shadowColor = Qt.rgba(0, 0, 0, 0.03)
+                ctx.shadowBlur = 24
+                ctx.fill()
+                ctx.shadowOffsetY = 4
+                ctx.shadowBlur = 16
+                ctx.fill()
             }
         }
         Rectangle {
             id: surface
+            objectName: "chatComposerSurface"
             anchors.fill: parent
-            radius: Metrics.radiusXL
-            color: GX.GxdeTheme.isDark ? Qt.rgba(0.15, 0.16, 0.17, 0.98) : Qt.rgba(1, 1, 1, 0.98)
-            border.width: 1
-            border.color: Qt.rgba(0.5, 0.5, 0.5, 0.14)
+            radius: Metrics.radiusL
+            color: GX.GxdeTheme.isDark ? "#2c2c2c" : "white"
+            border.pixelAligned: false
+            border.width: 0.5
+            border.color: GX.GxdeTheme.isDark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.10)
         }
     }
 
@@ -167,7 +190,7 @@ SurfaceCard {
     ColumnLayout {
         id: composerContent
         anchors.fill: parent
-        spacing: Metrics.spaceM
+        spacing: Metrics.spaceL
         Flickable {
             id: chips
             Layout.fillWidth: true; Layout.fillHeight: true
@@ -201,7 +224,7 @@ SurfaceCard {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: Math.ceil(input.cursorRectangle.height + input.topPadding + input.bottomPadding)
-            Layout.preferredHeight: Math.min(180, Math.max(48, input.implicitHeight))
+            Layout.preferredHeight: Math.min(180, Math.max(52, input.implicitHeight))
             Layout.maximumHeight: Layout.preferredHeight
             clip: true
             contentWidth: availableWidth
@@ -212,9 +235,11 @@ SurfaceCard {
                 objectName: "chatInput"
                 text: root.draft.text
                 background: null
-                padding: 2
-                placeholderText: (root.session ? qsTr("输入消息，%1，可拖入文件")
-                                               : qsTr("描述你想做的事，%1，可拖入文件")).arg(root.shortcutHint)
+                padding: 4
+                leftPadding: Metrics.spaceS
+                rightPadding: Metrics.spaceS
+                placeholderText: root.editHint || (root.session ? qsTr("输入消息，%1，可拖入文件")
+                                                      : qsTr("描述你想做的事，%1，可拖入文件")).arg(root.shortcutHint)
                 textFormat: TextEdit.PlainText
                 wrapMode: TextEdit.Wrap
                 selectByMouse: true
@@ -222,6 +247,7 @@ SurfaceCard {
                 persistentSelection: true
                 placeholderTextColor: GX.GxdePalette.dialogMessage
                 Accessible.name: qsTr("消息草稿")
+                Accessible.description: root.editorDescription
                 onTextChanged: {
                     if (root.draft.text !== text)
                         root.draft.text = text
@@ -267,9 +293,17 @@ SurfaceCard {
             slotName: "composer"
             sessionId: root.session ? root.session.sessionId : ""
         }
+        Guidance {
+            objectName: "chatAdmissionStatus"
+            text: root.availabilityHint || (queueNotice.running && !root.draft.error ? qsTr("已加入队列") : "")
+            visible: text.length > 0
+            Accessible.role: Accessible.StaticText
+            Accessible.name: text
+        }
         RowLayout {
             Layout.fillWidth: true
-            spacing: Metrics.spaceXS
+            Layout.topMargin: 2
+            spacing: Metrics.spaceL
             GX.ToolButton {
                 id: plus
                 objectName: "addChatAttachment"
@@ -378,9 +412,11 @@ SurfaceCard {
                 padding: 0
                 focusPolicy: Qt.StrongFocus
                 hoverEnabled: true
+                opacity: enabled ? 1 : 0.4
                 text: root.showStop ? qsTr("停止") : qsTr("发送")
                 Accessible.name: text
-                Accessible.description: root.showStop ? qsTr("停止当前会话的这次运行，不提交草稿。") : root.shortcutHint
+                Accessible.description: root.showStop ? (root.stopping ? root.availabilityHint : qsTr("停止当前会话的这次运行，不提交草稿。"))
+                                                    : root.editorDescription
                 enabled: root.showStop ? root.connected && !!root.session?.ready && !root.stopping : root.canSubmit
                 property int pressedGeneration: -1
                 onPressed: pressedGeneration = root.actionGeneration
@@ -395,15 +431,24 @@ SurfaceCard {
                 }
                 background: Rectangle {
                     radius: Metrics.radiusL
-                    color: !action.enabled ? (GX.GxdeTheme.isDark ? "#416677" : "#9bc6d6")
-                         : action.down ? "#075b80" : action.hovered ? "#138bbe" : "#087aaa"
+                    color: action.enabled && (action.hovered || action.down)
+                           ? (GX.GxdeTheme.isDark ? "#0e6baa" : "#096697")
+                           : (GX.GxdeTheme.isDark ? "#0c5c94" : "#0b79b3")
                     border.width: action.visualFocus ? Metrics.focusWidth : 0
                     border.color: GX.GxdePalette.text
                 }
                 contentItem: Item {
-                    GX.Label {
-                        anchors.centerIn: parent; visible: !root.showStop
-                        text: "↑"; font.pixelSize: 21; color: "white"; Accessible.ignored: true
+                    Shape {
+                        objectName: "composerSendArrow"
+                        anchors.centerIn: parent
+                        width: 18; height: 18
+                        visible: !root.showStop
+                        Accessible.ignored: true
+                        ShapePath {
+                            strokeWidth: 1.75; strokeColor: "white"; fillColor: "transparent"
+                            capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin
+                            PathSvg { path: "M9 15.5V3M3.5 8.5L9 3l5.5 5.5" }
+                        }
                     }
                     Rectangle {
                         anchors.centerIn: parent; visible: root.showStop
@@ -413,18 +458,8 @@ SurfaceCard {
             }
         }
         Guidance {
-            visible: root.draft.attachments.length > 0
-            text: root.draft.attachments.every(item => item.deliveryMode === "image")
-                  ? qsTr("图文暂留本机。发送时，文字和原图会提交到当前会话供模型使用。原图可能含元数据。")
-                  : qsTr("附件暂留本机。发送时使用原图（可能含元数据）；其他文件按各项说明发送正文或摘要。要上传其他文件的原件，请逐项勾选。")
-        }
-        Guidance {
-            visible: root.draft.submitting || !root.connected
-                     || (root.session && (!root.session.ready || root.session.cancellationPending))
-            text: root.draft.submitting ? qsTr("正在提交。主机确认入队前保留草稿。")
-                  : !root.connected ? qsTr("尚未连接。你可以继续编辑草稿，连接后再发送。")
-                  : root.session && root.session.cancellationPending ? qsTr("正在等待主机确认停止。草稿已保留，停止后可发送下一条消息。")
-                  : qsTr("正在同步会话，请稍候再发送。")
+            visible: root.draft.attachments.some(item => item.deliveryMode === "image")
+            text: qsTr("发送时会将原图附到当前会话。原图可能含元数据。")
         }
         GX.Label {
             Layout.fillWidth: true
@@ -432,6 +467,8 @@ SurfaceCard {
             text: root.draft.error
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
             color: Colors.errorInk(GX.GxdePalette)
         }
         Repeater {

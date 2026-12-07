@@ -433,6 +433,36 @@ TestCase {
         compare(draft.attachments.length, 0)
     }
 
+    function test_queueNoticeRequiresThisDraftReceipt_data() {
+        return ["accepted", "rejected", "edited", "other-session", "steer", "changed-mode"].map(tag => ({tag: tag}))
+    }
+    function test_queueNoticeRequiresThisDraftReceipt(data) {
+        const a = makeSession("sending"), b = makeSession("other")
+        if (data.tag === "steer") a.mode = "steer"
+        const draft = createTemporaryObject(draftFactory, testCase, {session: a, text: "first"})
+        const other = createTemporaryObject(draftFactory, testCase, {session: b, text: "second"})
+        const view = createView(composerFactory, {draft: draft, session: a, connected: true, extensions: noExtensions})
+        const status = findChild(view, "chatAdmissionStatus")
+        verify(draft.submit())
+        verify(status.visible)
+        compare(status.text, qsTranslate("ChatComposer", "正在提交…"))
+        if (data.tag === "edited") draft.text = "kept edit"
+        if (data.tag === "other-session") { view.draft = other; view.session = b }
+        if (data.tag === "changed-mode") { a.mode = "steer"; a.mode = "queue" }
+        a.sending = false
+        if (data.tag === "rejected") a.sendFailed("req", "附件被拒绝")
+        else a.sendAccepted("req")
+        if (data.tag === "accepted") {
+            compare(status.text, qsTranslate("ChatComposer", "已加入队列"))
+            verify(status.visible)
+            view.draft = other; view.session = b
+        }
+        verify(!status.visible)
+        if (data.tag === "rejected") { compare(draft.error, "附件被拒绝"); compare(draft.text, "first") }
+        if (data.tag === "edited") compare(draft.text, "kept edit")
+        compare(other.text, "second")
+    }
+
     function test_acknowledgementCannotEraseNewEditsOrAnotherSession() {
         const a = makeSession("A")
         const b = makeSession("B")
