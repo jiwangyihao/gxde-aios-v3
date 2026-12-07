@@ -28,6 +28,8 @@ def main():
             patches.append(here / 'patches' / 'GXTK7-combobox-accessibility.patch')
             if args.platform == 'linux':
                 patches.append(here / 'patches' / 'GXTK7-menu-opaque-x11.patch')
+            elif args.platform == 'windows':
+                patches.append(here / 'patches' / 'GXTK7-win32-client-caption.patch')
         if args.platform != 'linux':
             patches.append(here / 'patches' / (directory + '-desktop.patch'))
         for patch in patches:
