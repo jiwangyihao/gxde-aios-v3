@@ -47,7 +47,7 @@ DeskStore::DeskStore(QObject *parent) : QObject(parent)
         const QFileInfo manifest(manifestIn(m_directory));
         if (m_directory.isEmpty() || !manifest.isFile() || manifest.isSymLink() || QFileInfo(m_directory).isSymLink()) {
             m_unreadableState = true;
-            fail(tr("所选桌面数据目录不可用，已停止写入。请检查目录后重新启动桌面工作台。"));
+            fail(dataDirectoryRecoveryHint());
             return;
         }
     }
@@ -62,6 +62,12 @@ QString DeskStore::dataDirectory() const
 bool DeskStore::dataDirectoryFixed() const
 {
     return !DesktopDataPaths::explicitRoot().isEmpty();
+}
+
+QString DeskStore::dataDirectoryRecoveryHint() const
+{
+    // Load failures last for this instance. Other operations can replace error().
+    return m_unreadableState ? tr("所选桌面数据目录不可用，已停止写入。请检查目录后重新启动桌面工作台。") : QString{};
 }
 
 void DeskStore::chooseDataDirectory(QWindow *window)

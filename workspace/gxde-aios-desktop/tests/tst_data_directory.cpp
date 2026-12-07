@@ -77,10 +77,28 @@ private slots:
         DeskStore store;
         QVERIFY(store.error().contains(QStringLiteral("已停止写入")));
         QVERIFY(store.error().contains(QStringLiteral("重新启动")));
+        const auto hint = store.dataDirectoryRecoveryHint();
+        QCOMPARE(hint, store.error());
+        QCOMPARE(store.dataDirectory(), selected.path());
         QVERIFY(!store.saveTodoGeometry({{"width", 420}, {"height", 540}}));
         QVERIFY(!QFileInfo::exists(defaultDesk));
         QVERIFY(QDir(selected.path()).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot).isEmpty());
         QCOMPARE(bytes(locator.fileName()), document);
+        QCOMPARE(store.dataDirectoryRecoveryHint(), hint);
+
+        QVERIFY(QDir().mkpath(selected.filePath("desk")));
+        QFile manifest(selected.filePath("desk/desk.json"));
+        const QByteArray original = R"({"version":1,"items":[],"todoOnTop":false})";
+        QVERIFY(manifest.open(QIODevice::WriteOnly | QIODevice::NewOnly));
+        QCOMPARE(manifest.write(original), original.size());
+        manifest.close();
+        QCOMPARE(store.dataDirectoryRecoveryHint(), hint);
+        DeskStore reopened;
+        QVERIFY(reopened.dataDirectoryRecoveryHint().isEmpty());
+        QCOMPARE(reopened.dataDirectory(), selected.path());
+        QVERIFY(!reopened.todoOnTop());
+        QCOMPARE(bytes(manifest.fileName()), original);
+        QVERIFY(!QFileInfo::exists(defaultDesk));
     }
 
     void switchingDirectoryDoesNotEnableALocalPortalWriter() {
