@@ -11,6 +11,7 @@ class HistoryTest : public QObject {
     Q_OBJECT
     QTemporaryDir root;
     QString source;
+    QByteArray originalBytes;
 
     static void selectFile(const QString &path, QDialogButtonBox::StandardButton action) {
         QFileDialog *dialog = nullptr;
@@ -22,6 +23,10 @@ class HistoryTest : public QObject {
         QTest::mouseClick(button, Qt::LeftButton);
         QTRY_VERIFY(!QApplication::activeModalWidget());
     }
+    static QByteArray fileBytes(const QString &path) {
+        QFile file(path);
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
+    }
 private slots:
     void initTestCase() {
         QVERIFY(root.isValid());
@@ -32,6 +37,8 @@ private slots:
         qputenv("XDG_CONFIG_HOME", QFile::encodeName(root.filePath("config")));
         source = root.filePath("original.json");
         QVERIFY(QFile::copy(qEnvironmentVariable("GXDE_TEST_HISTORY_FIXTURE"), source));
+        originalBytes = fileBytes(source);
+        QVERIFY(!originalBytes.isEmpty());
     }
     void init() {
         qputenv("DSH_HOME", QFile::encodeName(root.filePath(QString::fromLatin1(QTest::currentTestFunction()))));
@@ -64,6 +71,56 @@ private slots:
         QVERIFY(!QFileInfo::exists(target));
         archive.openArchive(id); QTRY_VERIFY(!archive.busy()); QVERIFY(archive.failed());
         QVERIFY(archive.archiveId().isEmpty()); QVERIFY(archive.conversations().isEmpty()); QVERIFY(archive.messages().isEmpty());
+    }
+    void restoreNewFileKeepsSelection_data() {
+        QTest::addColumn<QString>("outcome");
+        QTest::newRow("cancel") << QStringLiteral("cancel");
+        QTest::newRow("existing") << QStringLiteral("existing");
+        QTest::newRow("new") << QStringLiteral("new");
+    }
+    void restoreNewFileKeepsSelection() {
+        QFETCH(QString, outcome);
+        QWindow window; window.show(); LegacyHistory archive;
+        archive.chooseImport(&window); selectFile(source, QDialogButtonBox::Open);
+        QTRY_VERIFY(!archive.busy()); QVERIFY2(!archive.failed(), qPrintable(archive.status()));
+        QVERIFY(archive.conversations().size() > 1);
+        archive.selectConversation(archive.conversations().size() - 1);
+        const auto selected = archive.currentConversation();
+        QVERIFY(selected > 0);
+        const auto id = archive.archiveId();
+        const auto conversations = archive.conversations(), messages = archive.messages();
+        const auto archives = archive.archives();
+        QDirIterator snapshots(qEnvironmentVariable("DSH_HOME"), {id + ".json"}, QDir::Files, QDirIterator::Subdirectories);
+        QVERIFY(snapshots.hasNext()); const auto snapshot = snapshots.next(); QVERIFY(!snapshots.hasNext());
+        QCOMPARE(fileBytes(snapshot), originalBytes);
+
+        const auto target = root.filePath(QStringLiteral("restore-%1.json").arg(outcome));
+        const QByteArray guard("SE-34 existing target must survive\n");
+        if (outcome != "new") {
+            QFile existing(target); QVERIFY(existing.open(QIODevice::WriteOnly | QIODevice::NewOnly));
+            QCOMPARE(existing.write(guard), guard.size());
+        } else {
+            QVERIFY(!QFileInfo::exists(target));
+        }
+        archive.chooseRestore(&window);
+        selectFile(target, outcome == "cancel" ? QDialogButtonBox::Cancel : QDialogButtonBox::Save);
+        QTRY_VERIFY(!archive.busy());
+        QCOMPARE(archive.archiveId(), id);
+        QCOMPARE(archive.archives(), archives);
+        QCOMPARE(archive.currentConversation(), selected);
+        QCOMPARE(archive.conversations(), conversations);
+        QCOMPARE(archive.messages(), messages);
+        QCOMPARE(fileBytes(source), originalBytes);
+        QCOMPARE(fileBytes(snapshot), originalBytes);
+        if (outcome == "existing") {
+            QVERIFY(archive.failed());
+            QVERIFY(archive.status().contains(QStringLiteral("未覆盖")));
+            QCOMPARE(fileBytes(target), guard);
+        } else {
+            QVERIFY2(!archive.failed(), qPrintable(archive.status()));
+            QCOMPARE(fileBytes(target), outcome == "new" ? originalBytes : guard);
+            QVERIFY(archive.status().contains(outcome == "new" ? QStringLiteral("恢复完成") : QStringLiteral("已取消恢复")));
+        }
     }
 };
 QTEST_MAIN(HistoryTest)
