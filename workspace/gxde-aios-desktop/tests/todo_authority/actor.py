@@ -45,8 +45,9 @@ def send(value):
     print(json.dumps(value, ensure_ascii=False), flush=True)
 
 
-def run(*args):
-    result = sp.run([str(arg) for arg in args], text=True, stdout=sp.PIPE, stderr=sp.PIPE, timeout=8)
+def run(*args, input_text=None):
+    result = sp.run([str(arg) for arg in args], input=input_text, text=True,
+                    stdout=sp.PIPE, stderr=sp.PIPE, timeout=8)
     require(result.returncode == 0, 'Physical desktop command failed: ' + str(args[0]) + ' (' + str(result.returncode) + ')')
     return result.stdout.strip()
 
@@ -87,7 +88,7 @@ class Node:
 
 
 class Accessibility(_screen._Accessibility):
-    """Production read-only traversal plus the Todo row's real Description."""
+    """Production read-only traversal plus real Todo row/footer Descriptions."""
     def __init__(self, pid):
         super().__init__()
         self.pid = pid
@@ -97,24 +98,29 @@ class Accessibility(_screen._Accessibility):
         value = super()._call(bus, path, interface, method, *args)
         if interface == 'org.freedesktop.DBus.Properties' and method == 'Get' and args == (ACCESSIBLE, 'Name'):
             self.names[bus, path] = str(value)
+        elif interface == ACCESSIBLE and method == 'GetInterfaces' and self.names.get((bus, path)) == 'DSH 启动链接':
+            # A protected launch field, if exported, is metadata-only to this reader.
+            return [item for item in value if str(item) != 'org.a11y.atspi.Text']
         elif interface == 'org.a11y.atspi.Component' and method == 'GetExtents':
             name = self.names.get((bus, path), '')
-            if ROW.fullmatch(name):
+            if ROW.fullmatch(name) or name.startswith('共享所有者：') or name == '等待待办主机':
                 self.descriptions[name, tuple(map(int, value))] = str(super()._call(
                     bus, path, 'org.freedesktop.DBus.Properties', 'Get', ACCESSIBLE, 'Description'))
         return value
 
-    def nodes(self):
+    def nodes(self, *, role=None):
         self.names.clear()
         self.descriptions.clear()
-        nodes = super().nodes(self.pid)
+        nodes = super().nodes(self.pid, role=role)
         return [Node(node.name, node.text, node.rect, node.states,
                      self.descriptions.get((node.name, node.rect), '')) for node in nodes if node.visible]
 
 
 class Client:
-    def __init__(self, proc, access, diagnostics, prefix):
+    def __init__(self, proc, access, diagnostics, prefix, launch_url):
         self.proc, self.access, self.diagnostics, self.prefix = proc, access, diagnostics, prefix
+        self.launch_url = launch_url  # Anonymous-pipe capability: never record or pass it in argv.
+        self.original_session = None
         self.proof, self.actions = Path(os.environ['F050_RUN']), []
         self.todo_window = None
 
@@ -128,9 +134,9 @@ class Client:
             require(time.monotonic() < deadline, 'UI did not reach ' + message)
             time.sleep(.08)
 
-    def find(self, name, enabled=False):
+    def find(self, name, enabled=False, role=None):
         def match():
-            found = [node for node in self.access.nodes() if node.name == name and (not enabled or node.enabled)]
+            found = [node for node in self.access.nodes(role=role) if node.name == name and (not enabled or node.enabled)]
             require(len(found) <= 1, 'Ambiguous visible control: ' + name)
             return found[0] if found else None
         try:
@@ -140,12 +146,12 @@ class Client:
             raise AssertionError(safe_error(error) + '; controls=' + json.dumps(visible, ensure_ascii=False) +
                                  '; Qt=' + json.dumps(list(self.diagnostics), ensure_ascii=False)) from None
 
-    def action(self, kind, *args, **details):
+    def action(self, kind, *args, input_text=None, **details):
         entry = dict(sequence=len(self.actions) + 1, kind=kind, qtPid=self.proc.pid, argv=['xdotool', *map(str, args)],
                      started=stamp(), **details)
         self.actions.append(entry)
         journal(self.proof / (self.prefix + '-actions.jsonl'), dict(stage='before', **entry))
-        run('xdotool', *args)
+        run('xdotool', *args, input_text=input_text)
         entry['finished'] = stamp()
         journal(self.proof / (self.prefix + '-actions.jsonl'), dict(stage='after', **entry))
 
@@ -155,8 +161,8 @@ class Client:
         self.action(kind, 'mousemove', x + width // 2, y + height // 2, 'click', 1,
                     accessibleName=node.name, rect=list(node.rect), point=[x + width // 2, y + height // 2], **details)
 
-    def click(self, name, kind='click'):
-        self._click_node(self.find(name, enabled=True), kind)
+    def click(self, name, kind='click', role=None):
+        self._click_node(self.find(name, enabled=True, role=role), kind)
 
     def focus(self, name):
         for _ in range(64):
@@ -270,7 +276,8 @@ class Client:
         value = dict(value, observed=stamp(), screenshot=base + '.png', todoScreenshot=base + '-todo.png',
                      readback=base + '.json', todoWindow=window)
         nodes = self.access.nodes()
-        record(self.proof / (base + '.json'), dict(value, visibleControls=[dict(name=n.name, text=n.text,
+        record(self.proof / (base + '.json'), dict(value, visibleControls=[dict(name=n.name,
+            text='[launch capability omitted]' if n.name == 'DSH 启动链接' else n.text,
             rect=list(n.rect), enabled=n.enabled, focused=bool(n.states & FOCUSED), description=n.description)
             for n in nodes if n.name or n.text]))
         return value
@@ -305,7 +312,8 @@ class Client:
 
     def ack_state(self, command):
         stage, expected = command['stage'], projection(command['snapshot'])
-        require(stage in ('pending', 'reviewed', 'finished'), 'Unknown acknowledgement review stage')
+        require(stage in ('pending', 'disconnected', 'reconnected', 'reviewed', 'finished'), 'Unknown acknowledgement review stage')
+        unknown_owner = stage in ('disconnected', 'reconnected')
         sent_name = '上次新增内容：' + command['sentText']
         def matches():
             nodes = self.access.nodes()
@@ -315,11 +323,15 @@ class Client:
                 return found[0] if found else None
             field, add = named('新的待办内容'), named('添加')
             owner = named('共享所有者：' + command['snapshot']['owner']['hostId'])
+            footer = named('等待待办主机') if unknown_owner else owner
             sent, finish, reedit = (named(name) for name in (sent_name, '结束核对', '重新编辑上次新增'))
+            refresh = named('刷新共享待办')
             rows = self.rows(nodes)
             statuses = [value for node in nodes for value in (node.name, node.text)
                         if value and ('结果待确认' in value or '已重新读取' in value)]
-            if not field or not add or not owner or field.text != command['text'] or projection(dict(items=rows)) != expected:
+            confirmed = any(value == '待办已添加。' for node in nodes for value in (node.name, node.text, node.description))
+            if (not field or not add or not footer or (unknown_owner and owner) or
+                    field.text != command['text'] or projection(dict(items=rows)) != expected):
                 return None
             if not all(row['done'] == row['checked'] for row in rows):
                 return None
@@ -327,21 +339,89 @@ class Client:
                 if sent or finish or reedit or statuses or add.enabled != bool(field.text):
                     return None
             else:
-                marker = '结果待确认' if stage == 'pending' else '已重新读取'
-                if not sent or add.enabled or not any(marker in value for value in statuses):
+                marker = '已重新读取' if stage == 'reviewed' else '结果待确认'
+                if not sent or add.enabled or confirmed or not any(marker in value for value in statuses):
                     return None
                 if stage == 'reviewed':
                     if not finish or not finish.enabled or not reedit or reedit.enabled != (not field.text):
                         return None
                 elif any(control and control.enabled for control in (finish, reedit)):
                     return None
+                if unknown_owner and (not refresh or refresh.enabled != (stage == 'reconnected')):
+                    return None
             return dict(stage=stage, draftText=field.text, sentText=sent.name[len('上次新增内容：'):] if sent else None,
                         submitEnabled=add.enabled, reviewStatus=list(dict.fromkeys(statuses)),
+                        confirmedSuccess=confirmed, footerStatus=footer.description,
                         finishEnabled=finish.enabled if finish else False, reeditEnabled=reedit.enabled if reedit else False,
-                        rows=rows, ownerId=command['snapshot']['owner']['hostId'], qtPid=self.proc.pid,
+                        refreshEnabled=refresh.enabled if refresh else False, rows=rows,
+                        ownerId=command['snapshot']['owner']['hostId'] if owner else None, qtPid=self.proc.pid,
                         observation='read-only AT-SPI names/text/states and stable ID/revision descriptions')
         value = self.wait(matches, stage + ' acknowledgement review with separate unsent draft', seconds=25)
         return self.capture(command['artifact'], value)
+
+    def ack_connection(self, command):
+        reconnecting = command['op'] == 'ack-relogin'
+        require(command['stage'] == ('reconnected' if reconnecting else 'disconnected'), 'Wrong connection checkpoint')
+        require(self.windows() == [self.todo_window], 'Start the connection action from the original sole Todo window')
+        self.click('连接待办主机', kind='open-product-connection-settings')
+        settings = self.find('工作台设置')
+        settings_windows = [self.window_info(window) for window in self.windows()
+                            if '工作台设置' in run('xdotool', 'getwindowname', window)]
+        require(len(settings_windows) == 1, 'Bind the physical login to the sole original-Qt settings window')
+        settings_window = settings_windows[0]
+        self.action('activate-product-connection-settings', 'windowactivate', '--sync', settings_window['id'])
+        require(run('xdotool', 'getactivewindow') == settings_window['id'], 'Login settings must be the actual active X window')
+        require(any(node.name == '引擎连接' and node.states & FOCUSED for node in self.access.nodes()),
+                'The real engine-connection section must be selected before login/logout')
+        current_session = None
+        if reconnecting:
+            require(not self.find('断开').enabled, 'Relogin must follow an observed real product logout')
+            require(not self.find('连接').enabled, 'An empty disconnected login form must not submit yet')
+            # Reuse f142/settings_x11.py Desktop.login: never read the masked field.
+            hint = self.find('启动 dsh web 后，在这里粘贴它输出的完整启动链接。凭据只保存在内存中。')
+            button = self.find('连接')
+            left, top, width, height = hint.rect
+            require(button.rect[1] > top + height and _contains(settings.rect, hint.rect) and
+                    _contains(settings.rect, button.rect), 'Launch editor must lie between its controls in this settings window')
+            point = [left + width // 2, (top + height + button.rect[1]) // 2]
+            self.action('focus-private-launch-field', 'mousemove', *point, 'click', 1,
+                        settingsWindow=settings_window, point=point, hintRect=list(hint.rect), buttonRect=list(button.rect),
+                        target='native masked launch editor between the observed instruction and login button')
+            self.action('clear-private-launch-field', 'key', '--clearmodifiers', 'ctrl+a')
+            self.action('type-private-launch-capability', 'type', '--clearmodifiers', '--delay', 2, '--file', '-',
+                        input_text=self.launch_url, input='anonymous stdin; capability omitted')
+            self.find('连接', enabled=True)
+            self.click('连接', kind='explicit-product-login')
+            status = self.find('已登录 DSH').name
+            self.find('断开', enabled=True)
+            self.wait(lambda: not self.find('连接').enabled, 'authenticated login form returns to its idle state')
+            current_session = self.find(self.original_session).name
+        else:
+            def selected_session():
+                names = [node.name for node in self.access.nodes() if node.name.startswith('当前会话：')]
+                require(len(names) <= 1, 'A single desktop host must have one current native chat')
+                return names[0] if names else None
+            self.original_session = self.wait(selected_session, 'original current native chat before logout')
+            self.click('断开', kind='explicit-product-logout')
+            status = self.find('尚未连接 DSH').name
+            self.wait(lambda: not self.find('断开').enabled, 'product logout disables Disconnect')
+        self.focus('添加聊天宿主')
+        self.action('close-product-connection-settings', 'key', '--clearmodifiers', 'Escape')
+        self.wait(lambda: not any(n.name == '工作台设置' for n in self.access.nodes()), 'connection settings closed')
+        workbench = [window for window in self.windows() if window != self.todo_window]
+        require(len(workbench) == 1, 'Connection settings must open exactly one actual product workbench')
+        window = self.window_info(workbench[0])
+        require(window['name'] == 'GXDE AIOS · 桌面工作台', 'Do not close an unrelated Qt window')
+        self.action('close-connection-workbench', 'windowactivate', '--sync', workbench[0],
+                    'key', '--clearmodifiers', 'alt+F4')
+        self.wait(lambda: self.windows() == [self.todo_window], 'original Todo remains after closing connection workbench')
+        run('xdotool', 'windowactivate', '--sync', self.todo_window)
+        value = self.ack_state(command)
+        return dict(value, connection=dict(status=status, qtPid=self.proc.pid, todoWindow=self.todo_window,
+                    currentSessionBeforeLogout=self.original_session,
+                    currentSessionAfterLogin=current_session,
+                    workbench=window, mechanism='physical product logout/login; no process restart or state injection'))
+
 
     def command(self, command):
         op, keyboard = command['op'], command.get('keyboard', False)
@@ -351,20 +431,45 @@ class Client:
             # AT-SPI focus is a Qt item property; XTEST delivers to the actual X input focus.
             run('xdotool', 'windowactivate', '--sync', self.todo_window)
             require(run('xdotool', 'getactivewindow') == self.todo_window, 'Private seat has the wrong active window')
-        if op == 'add':
+        if op in ('add', 'add-dialog', 'submit-draft'):
             before_ids = {row['id'] for row in self.rows()}
-            if keyboard:
-                self.action('keyboard-new', 'key', '--clearmodifiers', 'ctrl+n')
-                self.wait(lambda: self.find('新的待办内容').states & FOCUSED, 'Ctrl+N focuses the compact new field')
-            self.fill('新的待办内容', command['text'], keyboard)
-            if keyboard:
-                self.action('keyboard-add', 'key', '--clearmodifiers', 'Return', accessibleName='新的待办内容')
+            field, button = '新的待办内容', '添加'
+            if op == 'add-dialog':
+                require(self.find(field).text == command['preserveDraft'], 'Independent add must not replace the quick draft')
+                self.click('新建待办', kind='explicit-independent-new-entry', role='push button')
+                field, button = '新待办内容', '添加待办'
+                require(self.find(field).text == '', 'Each independent new-entry dialog starts empty')
+                self.fill(field, command['text'], keyboard)
+                self.capture(command['artifact'] + '-typed', dict(typedText=self.find(field).text,
+                             quickDraft=self.find('新的待办内容').text, submitted=False, qtPid=self.proc.pid))
+            elif op == 'submit-draft':
+                require(self.find(field).text == command['text'], 'Save the original retained draft without replacing or retyping it')
+                self.focus(field)
             else:
-                self.click('添加')
+                if keyboard:
+                    self.action('keyboard-new', 'key', '--clearmodifiers', 'ctrl+n')
+                    self.wait(lambda: self.find(field).states & FOCUSED, 'Ctrl+N focuses the compact new field')
+                self.fill(field, command['text'], keyboard)
+            require(self.find(button).enabled, 'Only an explicitly enabled add may be submitted')
+            if keyboard:
+                self.action('keyboard-add', 'key', '--clearmodifiers', 'Return', accessibleName=field)
+            else:
+                self.click(button)
+            if op == 'add-dialog':
+                self.wait(lambda: not any(n.name == field for n in self.access.nodes()), 'confirmed independent add closes its dialog')
             added = self.wait(lambda: [row for row in self.rows() if row['id'] not in before_ids], 'host-returned added row')
             require(len(added) == 1 and added[0]['text'] == command['text'] and added[0]['done'] is False,
                     'Unexpected visible row after physical add')
-            return dict(typedText=command['text'], addedRow=added[0], keyboard=keyboard)
+            def saved_status():
+                return next((n.description for n in self.access.nodes() if n.name.startswith('共享所有者：')
+                             and n.description == '待办已添加。'), None)
+            status = self.wait(saved_status, 'normal saved acknowledgement visible in the actual Todo footer')
+            draft = self.find('新的待办内容').text
+            require(draft == (command['preserveDraft'] if op == 'add-dialog' else ''),
+                    'Only the submitted field may clear after confirmed saving')
+            value = dict(submittedText=command['text'], addedRow=added[0], keyboard=keyboard,
+                         draftText=draft, saveStatus=status, qtPid=self.proc.pid)
+            return self.capture(command['artifact'], value) if command.get('artifact') else value
         if op == 'submit-add':
             field = self.find('新的待办内容', enabled=True)
             require(field.text == command['text'] and self.find('添加').enabled,
@@ -377,8 +482,12 @@ class Client:
                 self.click('添加', kind='submit-held-add')
             self.wait(lambda: not self.find('添加').enabled, 'outstanding native add disables submission')
             require(self.find('新的待办内容').text == command['text'], 'Outstanding add retains its locked submitted field')
+            require(not any(n.description == '待办已添加。' for n in self.access.nodes()),
+                    'An outstanding reply must not display the normal saved confirmation')
             return self.capture(command['artifact'], dict(submittedText=field.text, beforeRows=before, rows=self.rows(),
                                 qtPid=self.proc.pid, submitEnabled=False, keyboard=keyboard))
+        if op in ('ack-disconnect', 'ack-relogin'):
+            return self.ack_connection(command)
         if op in ('ack-state', 'ack-return', 'ack-refresh', 'ack-finish'):
             if op == 'ack-return':
                 require(command['stage'] in ('pending', 'reviewed'), 'Blind Return is only tested while review gates submission')
@@ -502,7 +611,7 @@ def main():
     app = Path(os.environ['F050_DESKTOP'])
     require(len(sys.argv) == 2 and Path(sys.argv[1]) == app and app.resolve(strict=True) == app, 'Use the designated actual Qt ELF')
     require(Path(os.environ['XDG_CONFIG_HOME']) == Path(os.environ['F050_STATE']) / 'clients' / who / 'config', 'Incorrect isolated client profile')
-    require(os.environ['LANG'] == os.environ['LC_ALL'] == 'C.UTF-8', 'Known translated Qt locale required')
+    require(os.environ['LANG'] == os.environ['LC_ALL'] == 'C.UTF-8', 'Known driver locale required')
     xpid, address = private_display()
     config = json.loads(sys.stdin.readline())
     prefix = who + '-g' + str(generation)
@@ -520,8 +629,9 @@ def main():
         while not re.search(r'window id # 0x[1-9a-fA-F][0-9a-fA-F]*', run('xprop', '-root', '_NET_SUPPORTING_WM_CHECK')):
             require(wm.poll() is None and time.monotonic() < deadline, 'Private Openbox did not acquire the display')
             time.sleep(.05)
-        proc = sp.Popen([str(app), '--todo'], env=dict(os.environ, GXDE_DSH_LAUNCH_URL=config['url']),
-                        stdout=sp.DEVNULL, stderr=sp.PIPE)
+        qt_env = dict(os.environ, LANG='zh_CN.UTF-8', LC_ALL='zh_CN.UTF-8',
+                      LOCPATH=str(Path(os.environ['F050_STATE']) / 'locale'), GXDE_DSH_LAUNCH_URL=config['url'])
+        proc = sp.Popen([str(app), '--todo'], env=qt_env, stdout=sp.DEVNULL, stderr=sp.PIPE)
         status['qtPid'] = proc.pid
         diagnostics = deque(maxlen=8)
         def collect_qml():
@@ -531,7 +641,7 @@ def main():
                     diagnostics.append(line[:320])
         Thread(target=collect_qml, daemon=True).start()
         access = Accessibility(proc.pid)
-        ui = Client(proc, access, diagnostics, prefix)
+        ui = Client(proc, access, diagnostics, prefix, config['url'])
         initial = ui.open_todo(config['snapshot'], generation)
         require(Path('/proc/' + str(proc.pid) + '/exe').resolve() == app, 'Not the original shipping Qt ELF process')
         argv = [os.fsdecode(arg) for arg in Path('/proc/' + str(proc.pid) + '/cmdline').read_bytes().split(b'\0') if arg]
@@ -539,7 +649,7 @@ def main():
         send(dict(ready=True, pid=proc.pid, actorPid=os.getpid(), argv=argv, display=os.environ['DISPLAY'],
                   xvfbPid=xpid, home=os.environ['HOME'], xdg=os.environ['XDG_CONFIG_HOME'],
                   dbusSha256=hashlib.sha256(address.encode()).hexdigest(),
-                  locale=os.environ['LC_ALL'], actions=list(ui.actions), **initial))
+                  locale=qt_env['LC_ALL'], actions=list(ui.actions), **initial))
         for line in sys.stdin:
             command, start = json.loads(line), len(ui.actions)
             try:
