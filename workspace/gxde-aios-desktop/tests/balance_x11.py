@@ -232,40 +232,28 @@ def main_window(ui, null):
     return x, y, x + width, y + height
 
 
-def enable_balance(ui):
-    ui.open_desktop_route('Desktop menu', 'Extensions')
+def enable_balance(ui, progress=None):
+    mark = progress or (lambda _step: None)
+    mark('enable-settings')
+    before = capture_window_baseline(ui.accessibility, ui.main.pid)
+    need(before is not None)
+    ui.click('Settings')
+    mark('enable-section')
+    ui.click('Community extensions')
+    mark('enable-page')
     ui.find('Community extensions')
-    def settings():
-        access = ui.accessibility
-        owner = access._root(ui.main.pid)
-        if owner is None:
-            return None
-        windows = []
-        # GXSettingsDialog is an owned top-level window, not the old Popup dialog.
-        for child_bus, child_path in access._call(*owner, 'org.a11y.atspi.Accessible', 'GetChildren'):
-            bus, path = str(child_bus) or owner[0], str(child_path)
-            if bus != owner[0]:
-                continue
-            name = access._call(bus, path, 'org.freedesktop.DBus.Properties', 'Get', 'org.a11y.atspi.Accessible', 'Name')
-            if name != 'Workspace settings':
-                continue
-            words = access._call(bus, path, 'org.a11y.atspi.Accessible', 'GetState')
-            states = sum(int(word) << (32 * index) for index, word in enumerate(words))
-            if not states & _SHOWING or not states & _VISIBLE:
-                continue
-            rect = tuple(int(value) for value in access._call(bus, path, 'org.a11y.atspi.Component', 'GetExtents', access.dbus.UInt32(0)))
-            need(len(rect) == 4)
-            if rect[2] > 0 and rect[3] > 0:
-                windows.append(rect)
-        need(len(windows) <= 1)
-        return windows[0] if windows else None
-    x, y, width, height = ui.wait('extension settings', settings)
+    mark('enable-window')
+    window = ui.wait('owned extension settings', lambda: find_opened_window(ui.accessibility, ui.main.pid, before))
+    x, y, width, height = tuple(int(value) for value in ui.accessibility._call(
+        *window.ref, 'org.a11y.atspi.Component', 'GetExtents', ui.accessibility.dbus.UInt32(0)))
+    need(width > 0 and height > 0)
     viewport = x + 16, y + 72, x + width - 16, y + height - 64
     def switch():
         nodes = [node for node in ui.accessibility.nodes(ui.main.pid, role='check box')
                  if node.name == TITLE and node.visible and node.enabled and inside(node.rect, viewport)]
         need(len(nodes) <= 1)
         return nodes[0] if nodes else None
+    mark('enable-switch')
     button = None
     for _ in range(20):
         button = switch()
@@ -274,10 +262,12 @@ def enable_balance(ui):
         _run('xdotool', 'mousemove', x + width // 2, y + height // 2, 'click', '--repeat', 3, '--delay', 60, 5)
         time.sleep(.1)
     need(button is not None)
+    mark('enable-check')
     if not button.states & _CHECKED:
         sx, sy, sw, sh = button.rect
         _run('xdotool', 'mousemove', sx + sw // 2, sy + sh // 2, 'click', 1)
     ui.wait('enabled balance extension', lambda: (value := switch()) and value.states & _CHECKED)
+    mark('enable-close')
     ui.key('Escape')
     ui.absent('Community extensions')
 

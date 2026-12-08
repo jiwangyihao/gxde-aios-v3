@@ -19,19 +19,27 @@ sys.dont_write_bytecode = True
 import balance_x11 as base
 from attachments.desktop import _Desktop
 from balance_observation import (PrivacyGuard, collect_sample, validate_decision, _scan,
-                                 _window_current, _ancestry_current, _ACCESSIBLE, _PROPERTIES)
+                                 _window_current, _ancestry_current, _ACCESSIBLE, _PROPERTIES,
+                                 capture_window_baseline, find_opened_window)
 from balance_refresh import _operable, _press_action
 
 PROVIDERS = ('deepseek', 'gateway')
 SCENARIOS = ('passive-open', 'passive-reload', 'late-a-success', 'b-forbidden', 'unset',
              'return-a-unqueried', 'return-a-query', 'completed-a-to-b', 'return-a-after-completed',
              'late-a-failure', 'b-to-a-unqueried', 'a-fresh-query', 'cancel-held', 'final-unset')
+WHOLE_ROW = False
+TEST_PROVIDERS = PROVIDERS
+WHOLE_QUERIES = {'nonzero-multi': '12.34 CNY；4.56 USD', 'true-zero': '0 CNY',
+                 'unauthorized': '查询失败（HTTP 401）', 'unsupported': '不支持此余额接口（HTTP 404）',
+                 'unavailable': '查询失败（HTTP 503）', 'empty-data': '查询失败',
+                 'bad-amount': '查询失败', 'expired-zero': '查询失败'}
 COUNTERS = ('deepseek', 'gateway_status', 'gateway_token', 'actions', 'deferred', 'views',
             'subscriptions', 'cancels', 'sets', 'unsets', 'releases', 'aborted', 'finished',
             'receivedResponses', 'liveData', 'syncs', 'unexpected', 'inference')
 LABELS = {'deepseek': 'DeepSeek 余额', 'gateway': '中转余额', 'usage': '会话用量', 'stats': '会话统计'}
 IDLE, MISSING, REFUSED = '未查询，请显式查询', '未配置', '查询失败（HTTP 403）'
-AMOUNTS = {'deepseek': ('12.34 CNY', '23.45 CNY'), 'gateway': ('7.5 USD', '11.25 USD')}
+AMOUNTS = {'deepseek': ('12.34 CNY', '23.45 CNY', '12.34 CNY；4.56 USD', '0 CNY', '34.56 CNY'),
+           'gateway': ('7.5 USD', '11.25 USD')}
 STAGES = ('setup', 'start-stock-host', 'start-shipping-qt', 'cleanup')
 FAILURE_REASONS = ('assertion', 'output-boundary', 'panel-control', 'credential-selection', 'panel-open',
                    'panel-observation', 'panel-receipt', 'panel-membership', 'panel-title', 'metric-labels',
@@ -39,6 +47,12 @@ FAILURE_REASONS = ('assertion', 'output-boundary', 'panel-control', 'credential-
                    'http-observer', 'stream-observer', 'provider-observer',
                    *(provider + '-' + state for provider in PROVIDERS
                      for state in ('missing', 'idle', 'loading', 'forbidden', 'unrecognized')))
+FAILURE_REASONS += ('header-balance', 'fees-route', 'session-selection')
+FAILURE_REASONS += ('ui-private-input', 'ui-display', 'ui-start', 'ui-main-window', 'ui-connect',
+                    'ui-select-session', 'ui-current-session', 'ui-enable-balance')
+FAILURE_REASONS += ('enable-settings', 'enable-section', 'enable-page', 'enable-window', 'enable-switch', 'enable-check', 'enable-close')
+EXCEPTION_KINDS = ('assertion', 'guard', 'dbus', 'os', 'key', 'type', 'attribute', 'timeout', 'other')
+DATA_KINDS = ('missing', 'unqueried', 'loading', 'failed', 'unsupported', 'unavailable', 'available', 'unrecognized')
 
 
 class ObservationFailure(base.SafeAbort):
@@ -51,13 +65,33 @@ need = base.need
 def validate_row(row):
     need(type(row) is dict)
     if row.get('kind') == 'failure':
-        need(set(row) == {'kind', 'source', 'scenario', 'reason'}
-             and row['source'] in (*PROVIDERS, 'none') and row['scenario'] in (*SCENARIOS, *STAGES)
-             and row['reason'] in FAILURE_REASONS)
+        fields = {'kind', 'source', 'scenario', 'reason'}
+        if 'counts' in row:
+            fields |= {'counts', 'lastData'}
+            need(type(row['counts']) is dict and set(row['counts']) == set(COUNTERS)
+                 and all(type(value) is int and 0 <= value <= 10000 for value in row['counts'].values()))
+            need(type(row['lastData']) is dict and set(row['lastData']) <= set(PROVIDERS))
+            for value in row['lastData'].values():
+                need(type(value) is dict and set(value) == {'kind', 'summaryPresent'}
+                     and value['kind'] in DATA_KINDS and type(value['summaryPresent']) is bool)
+        if 'exceptionKind' in row:
+            fields |= {'exceptionKind', 'observerLine'}
+            need(row['exceptionKind'] in EXCEPTION_KINDS and type(row['observerLine']) is int
+                 and 0 <= row['observerLine'] < 10000)
+        need(set(row) == fields and row['source'] in (*PROVIDERS, 'none')
+             and row['scenario'] in (*SCENARIOS, *STAGES) and row['reason'] in FAILURE_REASONS)
         return row
-    need(set(row) == {'kind', 'source', 'scenario', 'observations', 'counts', 'delta', 'managedStore',
-                     'noHiddenRequests', 'heldReleased', 'heldAborted', 'heldDeliveredBeforeDeadline', 'cancelObserved'}
-         and row['kind'] == 'scenario' and row['source'] in PROVIDERS and row['scenario'] in SCENARIOS)
+    expected_fields = {'kind', 'source', 'scenario', 'observations', 'counts', 'delta', 'managedStore',
+                       'noHiddenRequests', 'heldReleased', 'heldAborted', 'heldDeliveredBeforeDeadline', 'cancelObserved'}
+    if WHOLE_ROW:
+        expected_fields |= {'headerMatched', 'producer'}
+        need(row.get('headerMatched') is True)
+        producer = row.get('producer')
+        need(type(producer) is dict and set(producer) == {'kind', 'summaryPresent', 'summaryMatched'}
+             and producer['kind'] in DATA_KINDS and type(producer['summaryPresent']) is bool
+             and producer['summaryMatched'] is True)
+    need(set(row) == expected_fields
+         and row['kind'] == 'scenario' and row['source'] in TEST_PROVIDERS and row['scenario'] in SCENARIOS)
     validate_decision(row['observations'])
     for field in ('counts', 'delta'):
         need(type(row[field]) is dict and set(row[field]) == set(COUNTERS)
@@ -157,12 +191,12 @@ def panel_matches(nodes, bounds, source, expected, sources, diagnostic):
         if any(' · 查询时间 ' in text(node) for node in block) != success:
             return reject('metric-caption')
         money = {match for node in block for match in re.findall(r'\b[0-9]+(?:\.[0-9]+)?\s+(?:CNY|USD)\b', text(node))}
-        if money != ({value} if success else set()):
+        if money != (set(re.findall(r'\b[0-9]+(?:\.[0-9]+)?\s+(?:CNY|USD)\b', value)) if success else set()):
             return reject('metric-money')
     if positions[0] == positions[1]:
         return reject('metric-value')
     # Session metrics are not balances; exact fixtures never become a combined total.
-    allowed = {expected} if expected in AMOUNTS[source] else set()
+    allowed = set(re.findall(r'\b[0-9]+(?:\.[0-9]+)?\s+(?:CNY|USD)\b', expected)) if expected in AMOUNTS[source] else set()
     amounts = {match for node in nodes for match in re.findall(r'\b[0-9]+(?:\.[0-9]+)?\s+(?:CNY|USD)\b', text(node))}
     return (amounts == allowed and not any(text(node) == '查询中…' for node in nodes)) or reject('pending-query')
 
@@ -190,19 +224,54 @@ def observe_panel(ui, area, window, guard, sources, source, expected):
         time.sleep(.04)
 
 
+def open_from_accounting(ui):
+    before = capture_window_baseline(ui.accessibility, ui.main.pid)
+    need(before is not None)
+    ui.click('Context usage: —')
+    dialog = ui.wait('owned fees and balance window', lambda: find_opened_window(ui.accessibility, ui.main.pid, before))
+    ui.click('Conversation costs')
+    ui.find('Session cost: Cost not reported')
+    before = capture_window_baseline(ui.accessibility, ui.main.pid)
+    press_panel(ui, dialog, ('View enabled balance extension', '查看已启用的余额扩展'))
+    return ui.wait('owned balance extension window', lambda: find_opened_window(ui.accessibility, ui.main.pid, before))
+
+
+def observe_header(ui, area, source, expected):
+    amount = expected.replace('；', ' · ') if expected in AMOUNTS[source] else '—'
+    names = {'Balance ' + amount, '余额 ' + amount}
+    deadline, stable = time.monotonic() + 6, None
+    while True:
+        nodes = [node for node in ui.accessibility.nodes(ui.main.pid, role='push button')
+                 if node.visible and area[1] <= node.rect[1] < area[1] + 130
+                 and node.name.startswith(('Balance ', '余额 '))]
+        matched = len(nodes) == 1 and nodes[0].name in names
+        if matched:
+            if stable is None:
+                stable = time.monotonic()
+            elif time.monotonic() - stable >= .15:
+                return True
+        elif stable is not None or time.monotonic() >= deadline:
+            raise ObservationFailure('header-balance')
+        time.sleep(.04)
+
+
 def observe(args):
     ui, null = None, None
-    step = 'panel-control'
+    step = 'ui-private-input'
     try:
         base.isolated()
         private = json.loads(os.environ.pop('GXDE_BALANCE_BOOTSTRAP'))
-        need(type(private) is dict and set(private) == {'launchUrl', 'sessionId', 'sessionTitle', 'sources', 'denylist'})
+        fields = {'launchUrl', 'sessionId', 'sessionTitle', 'sources', 'denylist'}
+        if WHOLE_ROW:
+            fields |= {'peerSessionId', 'peerSessionTitle'}
+        need(type(private) is dict and set(private) == fields)
         url = urlsplit(private['launchUrl'])
         need(url.scheme == 'http' and url.hostname == '127.0.0.1' and url.port and not url.username and not url.password
              and private['sessionTitle'] == 'Balance witness')
         guard = PrivacyGuard(private['denylist'], private['launchUrl'])
         for name in private['denylist']:
             os.environ.pop(name, None)
+        step = 'ui-display'
         base.attest_display()
         work = base.ROOT / 'account-ui'
         work.mkdir(mode=0o700)
@@ -213,18 +282,27 @@ def observe(args):
         for key in ('GXDE_BALANCE_BOOTSTRAP', 'GXDE_BALANCE_COMMAND_FD', 'GXDE_BALANCE_REPLY_FD'):
             ui.env.pop(key, None)
         base.seal_observer_files()
+        step = 'ui-start'
         ui.main = sp.Popen([str(args.app), '--chat'], cwd=work,
                            env=dict(ui.env, GXDE_DSH_LAUNCH_URL=private['launchUrl']),
                            stdin=null, stdout=null, stderr=null)
         ui.wait('shipping process', lambda: (Path('/proc') / str(ui.main.pid) / 'exe').exists())
         need((Path('/proc') / str(ui.main.pid) / 'exe').resolve(strict=True) == args.app)
+        step = 'ui-main-window'
         area = base.main_window(ui, null)
-        ui.find('DSH connected')
+        step = 'ui-connect'
+        ui.find('Open conversation: ' + private['sessionTitle'])
+        step = 'ui-select-session'
         ui.click('Open conversation: ' + private['sessionTitle'])
+        step = 'ui-current-session'
         ui.find('Current conversation: ' + private['sessionTitle'])
-        base.enable_balance(ui)
+        step = 'ui-enable-balance'
+        def enable_progress(value):
+            nonlocal step
+            step = value
+        base.enable_balance(ui, progress=enable_progress)
         window = None
-        for source in PROVIDERS:
+        for source in TEST_PROVIDERS:
             for scenario in SCENARIOS:
                 step = 'credential-selection'
                 control('begin', source=source, scenario=scenario)
@@ -235,7 +313,7 @@ def observe(args):
                         press_panel(ui, window, ('Close', '关闭'))
                         ui.wait('closed owned balance panel', lambda: not _window_current(ui.accessibility, ui.main.pid, window))
                     step = 'panel-open'
-                    window = base.click_balance_panel(ui)
+                    window = open_from_accounting(ui) if WHOLE_ROW else base.click_balance_panel(ui)
                 elif scenario == 'passive-reload':
                     press_panel(ui, window, ('Refresh extension', '刷新扩展'))
                 elif scenario in ('late-a-success', 'late-a-failure'):
@@ -243,11 +321,22 @@ def observe(args):
                     control('held')
                     # No UI traversal while held: commit B, then deliver A's success/failure inside 2400 ms.
                     control('switch-release')
-                elif scenario in ('b-forbidden', 'return-a-query', 'a-fresh-query'):
+                elif scenario in ('b-forbidden', 'return-a-query', 'a-fresh-query', 'peer-b-query') or scenario in WHOLE_QUERIES:
                     press_panel(ui, window, ('查询余额',))
-                    expected = REFUSED if scenario == 'b-forbidden' else AMOUNTS[source][scenario == 'a-fresh-query']
+                    expected = WHOLE_QUERIES.get(scenario, REFUSED if scenario == 'b-forbidden'
+                                                else '34.56 CNY' if scenario == 'peer-b-query'
+                                                else AMOUNTS[source][scenario == 'a-fresh-query'])
                 elif scenario in ('unset', 'final-unset'):
                     expected = MISSING
+                elif scenario in ('session-peer', 'session-return'):
+                    step = 'session-selection'
+                    press_panel(ui, window, ('Close', '关闭'))
+                    ui.wait('closed owned balance panel', lambda: not _window_current(ui.accessibility, ui.main.pid, window))
+                    title = private['peerSessionTitle'] if scenario == 'session-peer' else private['sessionTitle']
+                    ui.click('Open conversation: ' + title)
+                    ui.find('Current conversation: ' + title)
+                    window = open_from_accounting(ui)
+                    expected = '23.45 CNY' if scenario == 'session-peer' else '34.56 CNY'
                 elif scenario == 'cancel-held':
                     press_panel(ui, window, ('查询余额',))
                     control('held')
@@ -255,19 +344,31 @@ def observe(args):
                     press_panel(ui, window, ('Close', '关闭'), timeout=1.2)
                     control('cancel-switch')
                     ui.wait('closed owned balance panel', lambda: not _window_current(ui.accessibility, ui.main.pid, window))
-                    window = base.click_balance_panel(ui)
+                    window = open_from_accounting(ui) if WHOLE_ROW else base.click_balance_panel(ui)
                 step = 'panel-observation'
                 decision = observe_panel(ui, area, window, guard, private['sources'], source, expected)
                 step = 'panel-receipt'
-                control('record', decision=decision)
+                if WHOLE_ROW:
+                    control('record', decision=decision, headerMatched=observe_header(ui, area, source, expected))
+                else:
+                    control('record', decision=decision)
         control('done')
         return 0
     except BaseException as error:
-        # Fixed control refusal only; no UI, exception, input, subprocess output or secret can leave.
+        # Only fixed categories and a line in this frozen witness may leave; never exception text or a traceback.
         try:
             reason = error.reason if isinstance(error, ObservationFailure) else step
             need(reason in FAILURE_REASONS)
-            os.write(int(os.environ['GXDE_BALANCE_COMMAND_FD']), (json.dumps({'op': 'failed', 'reason': reason}) + '\n').encode('ascii'))
+            kind = {'AssertionError': 'assertion', 'ObservationFailure': 'assertion', 'SafeAbort': 'guard',
+                    'DBusException': 'dbus', 'OSError': 'os', 'BrokenPipeError': 'os', 'KeyError': 'key',
+                    'TypeError': 'type', 'AttributeError': 'attribute', 'TimeoutExpired': 'timeout'}.get(type(error).__name__, 'other')
+            frame, line = error.__traceback__, 0
+            while frame:
+                if frame.tb_frame.f_code.co_filename == __file__:
+                    line = frame.tb_lineno
+                frame = frame.tb_next
+            os.write(int(os.environ['GXDE_BALANCE_COMMAND_FD']), (json.dumps({'op': 'failed', 'reason': reason,
+                     'exceptionKind': kind, 'observerLine': line}) + '\n').encode('ascii'))
         except BaseException:
             pass
         return 1
@@ -283,6 +384,10 @@ def observe(args):
 
 def argv_for(args):
     result = [sys.executable, '-B', str(Path(__file__).resolve())]
+    if args.whole_row:
+        result.append('--whole-row')
+    if args.case:
+        result += ['--case', args.case]
     for name in ('app', 'runtime', 'source_tree', 'host', 'node', 'evidence'):
         result += ['--' + name.replace('_', '-'), str(getattr(args, name))]
     for name in ('qt_prefix', 'sdk', 'qml_root'):
@@ -317,7 +422,9 @@ def worker(args):
             stack.callback(os.close, output)
             child = sp.Popen([str(args.node), '--disable-warning=ExperimentalWarning', str(args.host),
                               str(args.runtime), str(args.app), str(Path(__file__).resolve())],
-                             cwd=base.ROOT, env=dict(os.environ, GXDE_BALANCE_SAFE_FD=str(output)),
+                             cwd=base.ROOT, env=dict(os.environ, GXDE_BALANCE_SAFE_FD=str(output),
+                                                    GXDE_BALANCE_WHOLE_ROW='1' if args.whole_row else '0',
+                                                    GXDE_BALANCE_CASE=args.case or ''),
                              stdin=sp.DEVNULL, stdout=sp.DEVNULL, stderr=sp.DEVNULL, pass_fds=(output,))
             stack.callback(base.stop, child)
             code = child.wait(timeout=195)
@@ -345,7 +452,7 @@ def receive_safe(child):
         pending.extend(chunk)
         while b'\n' in pending:
             end = pending.index(10)
-            if end > 8192 or len(rows) >= len(PROVIDERS) * len(SCENARIOS) + 4:
+            if end > 8192 or len(rows) >= len(TEST_PROVIDERS) * len(SCENARIOS) + 4:
                 rejected = True
                 break
             line = bytes(pending[:end])
@@ -369,10 +476,13 @@ def receive_safe(child):
 
 
 def accepted(rows):
-    expected = [(source, scenario) for source in PROVIDERS for scenario in SCENARIOS]
+    expected = [(source, scenario) for source in TEST_PROVIDERS for scenario in SCENARIOS]
     if [(row.get('source'), row.get('scenario')) for row in rows] != expected:
         return False
-    previous = dict.fromkeys(COUNTERS, 0)
+    previous = {key: rows[0]['counts'][key] - rows[0]['delta'][key] for key in COUNTERS}
+    if any(value < 0 or (key not in ('views', 'subscriptions', 'liveData', 'syncs') and value != 0)
+           for key, value in previous.items()):
+        return False
     for row in rows:
         if row['kind'] != 'scenario' or not row['observations']['allowed'] or not row['managedStore'] or not row['noHiddenRequests']:
             return False
@@ -380,7 +490,7 @@ def accepted(rows):
             return False
         previous = row['counts']
         scenario, source, delta = row['scenario'], row['source'], row['delta']
-        queried = scenario in ('late-a-success', 'b-forbidden', 'return-a-query', 'late-a-failure', 'a-fresh-query', 'cancel-held')
+        queried = scenario in ('late-a-success', 'b-forbidden', 'return-a-query', 'late-a-failure', 'a-fresh-query', 'cancel-held', 'peer-b-query') or scenario in WHOLE_QUERIES
         for key in ('deepseek', 'gateway_status', 'gateway_token'):
             wanted = int(queried and (key == 'deepseek' if source == 'deepseek' else key.startswith('gateway_')))
             if delta[key] != wanted:
@@ -483,7 +593,8 @@ def run(args, original):
         rows, code, rejected, timed_out = receive_safe(child)
     passed = code == 0 and not rejected and not timed_out and accepted(rows)
     summary = {'originalCommand': original, 'exitCode': 0 if passed else 1, 'childExitCode': code,
-               'outputSchemaRejected': rejected, 'timedOut': timed_out, 'records': rows}
+               'outputSchemaRejected': rejected, 'timedOut': timed_out, 'records': rows,
+               'scope': 'diagnostic-' + args.case if args.case else 'F086-whole-row' if WHOLE_ROW else 'account-boundary'}
     with (output / 'result.json').open('x', encoding='utf-8') as stream:
         json.dump(summary, stream, ensure_ascii=True, separators=(',', ':'))
         stream.write('\n')
@@ -499,11 +610,23 @@ def main():
     parser.add_argument('--host', type=Path, help='Source test/balance-account-host.mjs')
     parser.add_argument('--node', type=Path, help='Defaults to the copied runtime manifest Node executable')
     parser.add_argument('--evidence', type=Path, help='New evidence directory below the owned M9_LANE')
+    parser.add_argument('--whole-row', action='store_true', help='F086 only: errors, currencies, header and session boundaries')
+    parser.add_argument('--case', choices=('b-forbidden', 'completed-a-to-b'), help='Diagnostic-only minimal sequence, not whole-row acceptance')
     for name in ('qt-prefix', 'sdk', 'qml-root'):
         parser.add_argument('--' + name, type=Path)
     for name in ('namespace', 'worker', 'observe'):
         parser.add_argument('--' + name, action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
+    global WHOLE_ROW, SCENARIOS, TEST_PROVIDERS
+    WHOLE_ROW = args.whole_row
+    if WHOLE_ROW:
+        TEST_PROVIDERS = ('deepseek',)
+        SCENARIOS = (*SCENARIOS[:2], *WHOLE_QUERIES, *SCENARIOS[2:-2], 'session-peer',
+                     'peer-b-select', 'peer-b-query', 'session-return', 'return-a-from-peer', *SCENARIOS[-2:])
+    if args.case:
+        need(WHOLE_ROW)
+        SCENARIOS = {'b-forbidden': ('passive-open', 'late-a-success', 'b-forbidden'),
+                     'completed-a-to-b': ('passive-open', 'return-a-query', 'completed-a-to-b', 'return-a-after-completed')}[args.case]
     original = list(sys.orig_argv)
     os.umask(0o077)
     args.app = args.app.resolve(strict=True)
