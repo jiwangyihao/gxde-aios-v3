@@ -561,6 +561,19 @@ bool PlatformBridge::dragPopupStillActive() const {
 void PlatformBridge::setNativeGridActive(bool active) {
     if (m_nativeGridActive == active) return;
     m_nativeGridActive = active;
+    m_nativeGridFeedback.clear();
+    if (!active) {
+#ifdef Q_OS_LINUX
+        const auto result = m_overlay ? nativeGridOutcome(*m_overlay) : NativeGridOutcome::Unconfirmed;
+        if (result == NativeGridOutcome::TargetRejected)
+            m_nativeGridFeedback = tr("目标应用未接收本次拖拽内容。");
+        else if (result == NativeGridOutcome::CloseAcknowledged && m_userCancelledGrid)
+            m_nativeGridFeedback = tr("已取消本次窗口选择。");
+        else if (result != NativeGridOutcome::TargetAccepted)
+            m_nativeGridFeedback = tr("未确认投递结果，请到目标应用查看。");
+#endif
+    }
+    m_userCancelledGrid = false;
     emit nativeGridActiveChanged();
 }
 bool PlatformBridge::showPortal(QWindow *window) {
@@ -585,7 +598,9 @@ bool PlatformBridge::showPortal(QWindow *window) {
     const auto y = qBound(bounds.top(), point.y()+16, bounds.bottom()-size.height()+1);
     return report(m_overlay->show(QRect(QPoint(x,y), size)));
 }
-void PlatformBridge::hidePortal() {
+void PlatformBridge::hidePortal(bool userCancelledGrid) {
+    if (userCancelledGrid && m_nativeGridActive)
+        m_userCancelledGrid = true;
     const QPointer<PlatformBridge> alive(this);
     cancelWindowGrid();
     if (alive && m_overlay) m_overlay->hide();

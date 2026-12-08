@@ -148,6 +148,7 @@ class PortalBackendFixture : public QObject
     Q_PROPERTY(bool gridActive READ gridActive CONSTANT)
     Q_PROPERTY(bool gridBusy READ gridBusy CONSTANT)
     Q_PROPERTY(QString gridStatus READ gridStatus CONSTANT)
+    Q_PROPERTY(QString nativeGridFeedback MEMBER nativeGridFeedback NOTIFY nativeGridActiveChanged)
 
 public:
     explicit PortalBackendFixture(bool supported) : m_supported(supported) {}
@@ -166,6 +167,8 @@ public:
     Q_INVOKABLE bool selectGridWindow(const QString &, const QString &) { return false; }
     Q_INVOKABLE bool cancelWindowGrid() { return true; }
     bool dragStillActive = true;
+    QString nativeGridFeedback;
+    Q_INVOKABLE void activateManual(QWindow *window) { window->requestActivate(); }
     Q_INVOKABLE bool dragPopupStillActive() const { return dragStillActive; }
     Q_INVOKABLE bool showPortal(QWindow *window)
     {
@@ -181,7 +184,7 @@ public:
         window->show();
         return true;
     }
-    Q_INVOKABLE void hidePortal()
+    Q_INVOKABLE void hidePortal(bool = false)
     {
         if (m_window)
             m_window->hide();
@@ -198,6 +201,7 @@ public:
 signals:
     void dragEntered();
     void dragEnded();
+    void nativeGridActiveChanged();
 
 private:
     bool m_supported;
@@ -302,6 +306,7 @@ private slots:
     void unavailableOriginalKeepsRecord();
     void invalidAndOversizedImagesKeepState();
     void portalPreviewPreservesSelection();
+    void nativeGridOutcomeInQuietPanel();
     void portalRemovalFeedback_data();
     void portalRemovalFeedback();
     void nativeDropsOverExistingList_data();
@@ -1234,6 +1239,44 @@ void DeskTest::portalPreviewPreservesSelection()
     QCOMPARE(localOpen.size(), 0);
     QCOMPARE(store.items().size(), 2);
     QVERIFY(QMetaObject::invokeMethod(portal, "hidePanel"));
+}
+
+void DeskTest::nativeGridOutcomeInQuietPanel()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    PortalWindowFixture panel(directory.path());
+    QVERIFY2(panel.valid(), qPrintable(panel.error));
+    QVERIFY(panel.window->setProperty("engineConnected", true));
+    QVERIFY(QMetaObject::invokeMethod(panel.window, "openManual"));
+    QVERIFY(QTest::qWaitForWindowExposed(panel.window));
+    QTRY_VERIFY(panel.store.portalReady() && !panel.store.portalBusy());
+    QVERIFY(panel.store.error().isEmpty());
+    QVERIFY(panel.window->property("noticeText").toString().isEmpty());
+
+    auto *label = findVisualItem(panel.window->contentItem(), QStringLiteral("deskNativeGridOutcome"));
+    QVERIFY(label && label->parentItem());
+    QTRY_VERIFY(!label->parentItem()->isVisible()); // No service/footer text is keeping the layout open.
+    const QString refusal = QStringLiteral("目标应用未接收本次拖拽内容。");
+    auto outcomeOnScreen = [&] {
+        const QRectF box = label->mapRectToScene(label->boundingRect());
+        return panel.window->isExposed() && label->isVisible() && !box.isEmpty()
+            && panel.window->contentItem()->boundingRect().contains(box)
+            && label->property("text").toString() == refusal;
+    };
+    // Drive only the platform's published outcome. The real Portal owns the label and layout.
+    QVERIFY(panel.backend.setProperty("nativeGridFeedback", refusal));
+    QTRY_VERIFY(outcomeOnScreen());
+    QVERIFY(QMetaObject::invokeMethod(panel.window, "dismissByUser"));
+    QTRY_VERIFY(!panel.window->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(panel.window, "openManual"));
+    QVERIFY(QTest::qWaitForWindowExposed(panel.window));
+    QTRY_VERIFY(panel.store.portalReady() && !panel.store.portalBusy());
+    QVERIFY(panel.store.error().isEmpty());
+    QVERIFY(panel.window->property("noticeText").toString().isEmpty());
+    QTRY_VERIFY(outcomeOnScreen());
+    QVERIFY(panel.backend.setProperty("nativeGridFeedback", QString{}));
+    QTRY_VERIFY(!label->parentItem()->isVisible());
 }
 
 void DeskTest::portalRemovalFeedback_data()

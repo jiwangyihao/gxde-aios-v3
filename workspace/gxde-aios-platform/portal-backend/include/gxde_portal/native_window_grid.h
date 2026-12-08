@@ -14,4 +14,9 @@ namespace gxde::platform {
 // report false and return an empty connection. No grant is requested by observing.
 QMetaObject::Connection observeNativeWindowGrid(IOverlayWindow &overlay, QObject *context,
                                                std::function<void(bool)> changed);
+
+// Read on the active-to-inactive edge. A named positive compositor reply is not
+// independent proof that the destination read the bytes. No receipt is the default.
+enum class NativeGridOutcome { Unconfirmed, TargetRejected, TargetAccepted, CloseAcknowledged };
+NativeGridOutcome nativeGridOutcome(const IOverlayWindow &overlay);
 } // namespace gxde::platform
