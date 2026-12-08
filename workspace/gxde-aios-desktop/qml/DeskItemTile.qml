@@ -11,6 +11,9 @@ DeskItemCard {
     required property var entry
     required property int itemIndex
     property bool selected: false
+    property bool listOnly: false
+    property bool compactRow: false
+    signal nativeDragStarted(Item source)
     readonly property bool canPreview: !entry.inspectOnly && (entry.kind === "image" || entry.kind === "text"
         || entry.kind === "link" || entry.mime.indexOf("text/") === 0 || entry.mime === "application/json")
     readonly property string typeName: {
@@ -89,10 +92,10 @@ DeskItemCard {
         GridLayout {
             id: rowContent
             // Reserve a legible name before assigning it the space left by the five controls.
-            readonly property bool stacked: width < check.Layout.preferredWidth + preview.implicitWidth
+            readonly property bool stacked: !tile.compactRow && width < check.Layout.preferredWidth + preview.implicitWidth
                 + pin.implicitWidth + more.implicitWidth + grip.implicitWidth + 5 * columnSpacing + 8 * Metrics.bodySize
             anchors.fill: parent
-            columns: stacked ? 5 : 6
+            columns: tile.listOnly ? 3 : stacked ? 5 : 6
             columnSpacing: Metrics.spaceXS
             rowSpacing: Metrics.spaceXS
             GX.CheckBox {
@@ -196,7 +199,7 @@ DeskItemCard {
                     id: detailsLabel
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
-                    text: tile.subtitle
+                    text: tile.compactRow && tile.entry.available ? tile.typeName : tile.subtitle
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     font.pixelSize: Metrics.captionSize
@@ -217,6 +220,7 @@ DeskItemCard {
             }
             ActionIconButton {
                 id: pin
+                visible: !tile.listOnly
                 objectName: "deskPin_" + tile.entry.id
                 Layout.row: rowContent.stacked ? 1 : 0
                 Layout.column: rowContent.stacked ? 2 : 3
@@ -231,6 +235,7 @@ DeskItemCard {
             }
             ActionIconButton {
                 id: more
+                visible: !tile.listOnly
                 objectName: "deskMore_" + tile.entry.id
                 Layout.row: rowContent.stacked ? 1 : 0
                 Layout.column: rowContent.stacked ? 3 : 4
@@ -244,6 +249,7 @@ DeskItemCard {
             }
             Rectangle {
                 id: grip
+                visible: !tile.listOnly
                 Layout.row: rowContent.stacked ? 1 : 0
                 Layout.column: rowContent.stacked ? 4 : 5
                 implicitWidth: Metrics.compactHeight
@@ -271,6 +277,7 @@ DeskItemCard {
                     Accessible.name: qsTr("拖出原始内容 %1").arg(tile.entry.name)
                     Accessible.description: qsTr("拖动可排序或送往应用；也可在内容操作菜单中上移或下移。")
                     onClicked: tile.activated()
+                    onDragStarted: tile.nativeDragStarted(dragSource)
                 }
                 GX.ToolTip {
                     padding: Metrics.spaceM
