@@ -316,11 +316,53 @@ describe('native draft and content factory boundaries', () => {
     if (translated.kind !== 'composer' || translated.draft.status !== 'ready') throw new Error('Expected a prepared draft');
     expect(translated.draft.content.at(-1)).toEqual({ type: 'text', text });
     expect(await service.prepareAction(scope, staged.item.id, 'todo', 1)).toEqual({ kind: 'todo-draft', scope, itemId: staged.item.id, text });
-    expect(await service.prepareAction(scope, staged.item.id, 'speak', 1)).toMatchObject({ kind: 'host-action', action: 'speak', requiresUserConfirmation: true, text });
+    expect(await service.prepareAction(scope, staged.item.id, 'speak', 1)).toEqual({
+      kind: 'host-action', action: 'speak', requiresUserConfirmation: true, scope, item: staged.item,
+      revision: 1, source: 'text', text,
+    });
     await expect(service.prepareAction(scope, staged.item.id, 'exec' as portal.FactoryActionId, 1)).rejects.toThrow('unavailable');
     expect(service.snapshot(scope).items[0].text).toBe(text);
     const link = await service.stage(scope, { kind: 'text', text: 'https://example.org/file.bin' }, 1);
     expect(await service.prepareAction(scope, link.item.id, 'download', 2)).toMatchObject({ kind: 'host-action', action: 'download', requiresUserConfirmation: true, url: 'https://example.org/file.bin' });
+  });
+
+  test('orders speech selection with mutations and captures its scope and confirmation snapshot', async () => {
+    const { service } = await boot();
+    const staged = await service.stage(scope, { kind: 'text', text: 'Only this selected text' }, 0);
+    const boundScope = { ...scope };
+    const changed = service.update(scope, staged.item.id, { pinned: true }, 1);
+    const stale = service.prepareAction(scope, staged.item.id, 'speak', 1);
+    const pending = service.prepareAction(boundScope, staged.item.id, 'speak', 2);
+    boundScope.sessionId = 'not-the-selected-session';
+    expect((await Promise.allSettled([changed, stale, pending])).map(result => result.status))
+      .toEqual(['fulfilled', 'rejected', 'fulfilled']);
+    await expect(stale).rejects.toMatchObject({ code: 'revision' });
+    const snapshot = await changed, prepared = await pending;
+    expect(prepared).toEqual({
+      kind: 'host-action', action: 'speak', requiresUserConfirmation: true, scope,
+      item: snapshot.items[0], revision: 2, source: 'text', text: staged.item.text,
+    });
+    prepared.scope.sessionId = 'caller-owned-result';
+    prepared.item.name = 'caller-owned-item';
+    expect(service.snapshot(scope)).toEqual(snapshot);
+    const removed = service.remove(scope, [staged.item.id], 2);
+    const missing = service.prepareAction(scope, staged.item.id, 'speak', 3);
+    expect((await Promise.allSettled([removed, missing])).map(result => result.status)).toEqual(['fulfilled', 'rejected']);
+    await expect(missing).rejects.toMatchObject({ code: 'missing' });
+    expect(service.snapshot(scope)).toEqual(await removed);
+  });
+
+  test('prepares selected-file speech beyond the inline-chat byte limit without decoding or truncating it', async () => {
+    const { service } = await boot();
+    const bytes = Buffer.alloc(512 * 1024 + 1, 0x61);
+    const staged = await service.stage(scope, { kind: 'file', name: 'chosen.txt', mediaType: 'text/plain', bytes }, 0);
+    expect(service.actions(scope, staged.item.id).map(action => action.id)).toContain('speak');
+    expect(await service.prepareAction(scope, staged.item.id, 'speak', 1)).toEqual({
+      kind: 'host-action', action: 'speak', requiresUserConfirmation: true, scope, item: staged.item,
+      revision: 1, source: 'selected-file', sha256: staged.item.blob!.sha256,
+    });
+    expect(service.snapshot(scope)).toEqual(staged.snapshot);
+    expect(service.readBytes(scope, staged.item.id)).toEqual(bytes);
   });
 });
 

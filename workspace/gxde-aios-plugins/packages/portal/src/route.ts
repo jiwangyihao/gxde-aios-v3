@@ -113,6 +113,15 @@ export function stagingRoute(service: PortalService): ConnectionFetchRoute {
             const snapshot = await service.update(scope, identifier(input.itemId), { pinned: input.patch.pinned }, revision);
             return Response.json({ ok: true, snapshot }, { headers });
           }
+          case 'prepareAction': {
+            if (!only(input, ['op', 'action', 'itemId', 'expectedRevision']) || input.action !== 'speak') throw invalid();
+            const prepared = await service.prepareAction(scope, identifier(input.itemId), 'speak', revision);
+            return Response.json({
+              ok: true, action: prepared.action, requiresUserConfirmation: prepared.requiresUserConfirmation,
+              itemId: prepared.item.id, revision: prepared.revision, source: prepared.source,
+              ...(prepared.source === 'text' ? { text: prepared.text } : { sha256: prepared.sha256 }),
+            }, { headers });
+          }
           case 'bytes': {
             if (!only(input, ['op', 'expectedRevision', 'itemId'])) throw invalid();
             const result = await service.readStagedBytes(scope, identifier(input.itemId), revision);

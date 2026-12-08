@@ -17,6 +17,7 @@ class PortalStagingClient final : public QObject {
 public:
     using Done = std::function<void(const QStringList &itemIds)>;
     using BytesDone = std::function<void(const QByteArray &bytes)>;
+    using SpeechDone = std::function<void(std::optional<QString> text, const QString &error)>;
     enum class StageOutcome { Saved, NotSubmitted, Rejected, Unconfirmed };
     using StageDone = std::function<void(StageOutcome, const QStringList &itemIds, const QString &message)>;
     explicit PortalStagingClient(DshTransport &transport, QObject *parent = nullptr);
@@ -29,6 +30,7 @@ public:
     bool remove(const QStringList &ids, Done done = {});
     bool pin(const QString &id, bool pinned);
     bool bytes(const QString &id, BytesDone done);
+    bool prepareSpeech(const QString &id, SpeechDone done);
 
 signals:
     void snapshotChanged(const QJsonArray &items);

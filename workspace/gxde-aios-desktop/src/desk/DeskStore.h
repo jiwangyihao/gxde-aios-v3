@@ -83,6 +83,7 @@ public:
     Q_INVOKABLE QVariantList actionsFor(const QString &id) const;
     Q_INVOKABLE bool segmentText(const QString &text);
     Q_INVOKABLE bool runAction(const QString &id, const QString &action, QWindow *window = nullptr);
+    Q_INVOKABLE void cancelSpeechPreparation() { ++m_speechSerial; }
     Q_INVOKABLE bool openConfirmedLocalItem(const QString &id);
     Q_INVOKABLE bool runActions(const QStringList &ids, const QString &action, QWindow *window = nullptr);
     Q_INVOKABLE bool applyToAttachments(const QString &action, const QVariantList &attachments, QWindow *window = nullptr);
@@ -181,6 +182,8 @@ private:
     int itemIndex(const QString &id) const;
     bool originalAttachment(const Entry &entry, QVariantMap &attachment);
     bool readText(const Entry &entry, QString &text, bool preserveBom = false);
+    bool prepareSpeech(const QString &id);
+    void openSpeechPreview(const QString &id, QString text);
     QString modelPrompt(const QString &action) const;
 
     QString m_directory;
@@ -191,6 +194,7 @@ private:
     QHash<QString, QList<std::function<void(bool)>>> m_originalWaiters;
     QString m_loadingOriginal;
     quint64 m_projectionEpoch = 0;
+    quint64 m_speechSerial = 0;
     bool m_readingAudio = false;
     bool m_staging = false;
     bool m_stagingSubmitted = false;

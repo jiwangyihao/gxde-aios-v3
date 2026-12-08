@@ -16,7 +16,7 @@ import { LegacyResourceError, legacyPathReason, legacyResourceDirs, readLegacyRe
 import { stagingRoute } from './route.js';
 import { stageBatchLimits, validateStageInput } from './staging-input.js';
 import { PortalError } from './types.js';
-import type { ComposerDraft, DeliveryOutcome, DeliveryTicket, DraftRequest, DshPromptContent, FactoryAction, FactoryActionId, FactoryResult, FileReceiptBinding, MigrationOptions, MigrationReport, PendingFile, PortalConfig, PortalScope, PortalSnapshot, StageFileInput, StageInput, StagedItem, StageResult } from './types.js';
+import type { ComposerDraft, DeliveryOutcome, DeliveryTicket, DraftRequest, DshPromptContent, FactoryAction, FactoryActionId, FactoryResult, FileReceiptBinding, MigrationOptions, MigrationReport, PendingFile, PortalConfig, PortalScope, PortalSnapshot, SpeechPreparation, StageFileInput, StageInput, StagedItem, StageResult } from './types.js';
 
 const validLegacyId = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 1024 && !value.includes('\0');
 
@@ -379,7 +379,24 @@ export class PortalService {
     return actionsFor(this.select(this.bucket(scope), [itemId])[0]);
   }
 
+  prepareAction(scope: PortalScope, itemId: string, action: 'speak', expectedRevision: number, receipts?: readonly FileReceiptBinding[]): Promise<SpeechPreparation>;
+  prepareAction(scope: PortalScope, itemId: string, action: FactoryActionId, expectedRevision: number, receipts?: readonly FileReceiptBinding[]): Promise<FactoryResult>;
   async prepareAction(scope: PortalScope, itemId: string, action: FactoryActionId, expectedRevision: number, receipts: readonly FileReceiptBinding[] = []): Promise<FactoryResult> {
+    if (action === 'speak') {
+      const boundScope = { ...scope };
+      return this.enqueue<SpeechPreparation>(() => {
+        const bucket = this.bucket(boundScope, expectedRevision), item = this.select(bucket, [itemId])[0];
+        if (!actionsFor(item).some(entry => entry.id === 'speak')) throw new PortalError('invalid', 'Unknown or unavailable content-factory action.');
+        // Check the saved CAS object without decoding its body or following an original path/reference.
+        if (item.kind !== 'text') this.#storage.verifyBlob(item);
+        return {
+          kind: 'host-action', action: 'speak', requiresUserConfirmation: true,
+          scope: boundScope, item: structuredClone(item), revision: bucket.revision,
+          ...(item.kind === 'text' ? { source: 'text' as const, text: item.text! }
+            : { source: 'selected-file' as const, sha256: item.blob!.sha256 }),
+        };
+      });
+    }
     const item = this.select(this.bucket(scope, expectedRevision), [itemId])[0];
     const link = item.kind === 'text' ? inspectLink(item.text!) : null;
     if (!actionsFor(item, link).some((entry) => entry.id === action)) throw new PortalError('invalid', 'Unknown or unavailable content-factory action.');
@@ -409,7 +426,6 @@ export class PortalService {
       default: return {
         kind: 'host-action', action, requiresUserConfirmation: true, scope: { ...scope }, item: structuredClone(item),
         ...(link?.webUrl ? { url: link.webUrl } : {}),
-        ...(action === 'speak' ? { text: item.text! } : {}),
       };
     }
   }

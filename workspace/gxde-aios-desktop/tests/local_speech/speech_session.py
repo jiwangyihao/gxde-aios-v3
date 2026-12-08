@@ -16,17 +16,24 @@ B = ('Blue garden\nThe blue birds visit the garden just after sunrise. '
 HAN = '短句乙\n这是只在本机预览的第二条中文短句。'
 
 
-def preview(ui, item, rows):
-    # Select by the unique labelled checkbox, not by duplicate text in the factory header.
+def preview(ui, item, rows, *, expected_text=None):
+    # Directly pasted items may share a label. Within that label, resolve the visible
+    # row in the supplied staging order; the prepare receipt proves the actual ID.
+    def checkbox(row):
+        ids = [r['id'] for r in rows if r['name'] == row['name']]
+        matches = sorted(ui.matching('选择 ' + row['name'], action=True), key=lambda n: n.rect[1])
+        need(len(matches) == len(ids), 'Staging rows do not match the visible selection controls')
+        return matches[ids.index(row['id'])]
     for row in sorted(rows, key=lambda r: r['id'] == item['id']):
-        name = '选择 ' + row['name']
         want = row['id'] == item['id']
-        if bool(ui.find(name).states & (1 << 4)) != want:
-            ui.click(name)
-            wait_for(lambda: bool(ui.find(name).states & (1 << 4)) == want, 'Wrong staged selection')
+        node = checkbox(row)
+        if bool(node.states & (1 << 4)) != want:
+            ui.click_node(node)
+            wait_for(lambda: bool(checkbox(row).states & (1 << 4)) == want, 'Wrong staged selection')
     ui.click('read')
     field = ui.find('preview', action=False)
-    need(field.text.replace('\u2029', '\n') == item['text'], 'Preview belongs to a different staged item')
+    need(field.text.replace('\u2029', '\n') == (item['text'] if expected_text is None else expected_text),
+         'Preview belongs to a different staged item or has the wrong bounded text')
 
 
 def closed(ui):

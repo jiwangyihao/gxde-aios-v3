@@ -268,6 +268,102 @@ describe('native authenticated Portal staging route', () => {
     expect(await post(owner, { op: 'bytes', itemId: fileId, expectedRevision: 2 }, 404)).toEqual({ ok: false, code: 'portal/missing' });
   });
 
+  test('projects real speech preparation for exact selected text and links without mutating staging', async () => {
+    const owner = await client();
+    const added = await post(owner, { op: 'stage', expectedRevision: 0, items: [
+      { kind: 'text', text: '原文\r\nSpeech 🌱 $(not-a-command)', name: 'Selected text' },
+      { kind: 'text', text: 'https://example.invalid/read?x=1#fragment', name: 'Selected link' },
+    ] });
+    const before = await saved();
+    for (const item of added.snapshot!.items) {
+      const prepared = await service.prepareAction(scope, item.id, 'speak', 1);
+      expect(prepared).toEqual({
+        kind: 'host-action', action: 'speak', requiresUserConfirmation: true, scope, item,
+        revision: 1, source: 'text', text: item.text,
+      });
+      if (prepared.source !== 'text') throw new Error('Expected selected speech text');
+      expect(await post(owner, { op: 'prepareAction', action: 'speak', itemId: item.id, expectedRevision: 1 })).toEqual({
+        ok: true, action: prepared.action, requiresUserConfirmation: prepared.requiresUserConfirmation,
+        itemId: prepared.item.id, revision: prepared.revision, source: prepared.source, text: prepared.text,
+      });
+    }
+    expect(await snapshot(owner)).toEqual(added.snapshot!);
+    expect(await saved()).toEqual(before);
+  });
+
+  test('rejects arbitrary speech-route actions, bad selections and scope or payload overrides without mutations', async () => {
+    const owner = await client();
+    const added = await post(owner, { op: 'stage', expectedRevision: 0, items: [
+      { kind: 'text', text: 'Selected speech' }, fileInput('looks-readable.txt', Buffer.from('Opaque printable bytes')),
+      { kind: 'image', name: 'image.png', mediaType: 'image/png', data: 'AQID' },
+      { kind: 'file', name: 'note.xml', mediaType: 'application/xml', data: Buffer.from('<note>Not desktop speech</note>').toString('base64') },
+      { kind: 'file', name: 'audio.wav', mediaType: 'audio/wav', data: 'AQID' },
+    ] });
+    const privateScope = { ...scope, workspaceId: 'private-workspace', sessionId: 'private-session' };
+    const hidden = await service.stage(privateScope, { kind: 'text', text: 'Never disclose this text' }, 0);
+    const before = await saved();
+    const request = { op: 'prepareAction', action: 'speak', itemId: added.itemIds![0], expectedRevision: 1 };
+    for (const action of ['ask', 'copy', 'segment', 'inspect_file', 'open', 'download', 'play', 'exec', null, undefined]) {
+      expect(await post(owner, { ...request, action }, 400)).toEqual({ ok: false, code: 'portal/invalid-request' });
+    }
+    for (const itemId of ['', 'x'.repeat(1025), 'bad\0id', 1, null, [], {}, undefined]) {
+      expect(await post(owner, { ...request, itemId }, 400)).toEqual({ ok: false, code: 'portal/invalid-request' });
+    }
+    for (const fields of [
+      { scope: privateScope }, { path: join(directory, 'not-selected.txt') }, { sourcePath: '/not-a-selection' },
+      { text: 'Caller supplied speech' }, { source: 'text' }, { sha256: '0'.repeat(64) },
+      { itemIds: added.itemIds }, { receipts: [] }, { uploadFileIds: added.itemIds },
+      { expectedRevision: -1 }, { expectedRevision: 1.5 }, { expectedRevision: '1' },
+    ]) expect(await post(owner, { ...request, ...fields }, 400)).toEqual({ ok: false, code: 'portal/invalid-request' });
+    expect(await post(owner, { ...request, expectedRevision: 0 }, 409)).toEqual({ ok: false, code: 'portal/revision' });
+    for (const itemId of ['not-a-staged-item', hidden.item.id]) {
+      expect(await post(owner, { ...request, itemId }, 404)).toEqual({ ok: false, code: 'portal/missing' });
+    }
+    for (const itemId of added.itemIds!.slice(1)) {
+      expect(service.actions(scope, itemId).map(action => action.id)).not.toContain('speak');
+      await expect(service.prepareAction(scope, itemId, 'speak', 1)).rejects.toMatchObject({ code: 'invalid' });
+      expect(await post(owner, { ...request, itemId }, 400)).toEqual({ ok: false, code: 'portal/invalid-request' });
+    }
+    expect(await snapshot(owner)).toEqual(added.snapshot!);
+    expect(service.snapshot(privateScope)).toEqual(hidden.snapshot);
+    expect(await saved()).toEqual(before);
+  });
+
+  test('prepares selected-file speech from verified CAS metadata without returning bytes or reopening source paths', async () => {
+    const owner = await client();
+    const source = join(directory, 'chosen.txt'), original = Buffer.from('Chosen text\r\n原文');
+    await writeFile(source, original);
+    const chosen = await service.stageFile(scope, { path: source }, 0);
+    await rm(source);
+    const added = await post(owner, { op: 'stage', expectedRevision: 1, items: [
+      { kind: 'file', name: 'chosen.json', mediaType: 'application/json', data: Buffer.from('{"text":"朗读"}').toString('base64') },
+      { kind: 'file', name: 'chosen.note', mediaType: 'text/x-gxde-note', data: Buffer.from('Unregistered ordinary text MIME').toString('base64') },
+    ] });
+    const before = await saved();
+    for (const item of added.snapshot!.items) {
+      expect(service.actions(scope, item.id).map(action => action.id)).toContain('speak');
+      const prepared = await service.prepareAction(scope, item.id, 'speak', 2);
+      expect(prepared).toEqual({
+        kind: 'host-action', action: 'speak', requiresUserConfirmation: true, scope, item,
+        revision: 2, source: 'selected-file', sha256: item.blob!.sha256,
+      });
+      if (prepared.source !== 'selected-file') throw new Error('Expected desktop-selected file preparation');
+      expect(await post(owner, { op: 'prepareAction', action: 'speak', itemId: item.id, expectedRevision: 2 })).toEqual({
+        ok: true, action: prepared.action, requiresUserConfirmation: prepared.requiresUserConfirmation,
+        itemId: prepared.item.id, revision: prepared.revision, source: prepared.source, sha256: prepared.sha256,
+      });
+    }
+    const blobPath = join(storeRoot(), 'blobs', chosen.item.blob!.sha256);
+    const damaged = Buffer.from(original); damaged[0] ^= 1;
+    await writeFile(blobPath, damaged);
+    const request = { op: 'prepareAction', action: 'speak', itemId: chosen.item.id, expectedRevision: 2 };
+    expect(await post(owner, request, 500)).toEqual({ ok: false, code: 'portal/corrupt' });
+    await rm(blobPath);
+    expect(await post(owner, request, 404)).toEqual({ ok: false, code: 'portal/missing' });
+    expect(await snapshot(owner)).toEqual(added.snapshot!);
+    expect(await saved()).toEqual(before);
+  });
+
   test('stores local-reference descriptors as opaque submitted bytes, never as host read authority', async () => {
     const owner = await client();
     const descriptor = Buffer.from(JSON.stringify({ path: join(directory, 'does-not-exist'), signature: 'not-a-local-authorization' }));
@@ -278,6 +374,19 @@ describe('native authenticated Portal staging route', () => {
     expect(await post(owner, { op: 'bytes', itemId: added.itemIds![0], expectedRevision: 1 })).toEqual({
       ok: true, data: descriptor.toString('base64'), sha256: hash(descriptor), byteLength: descriptor.byteLength,
     });
+    const before = await saved();
+    expect(await service.prepareAction(scope, added.itemIds![0], 'speak', 1)).toEqual({
+      kind: 'host-action', action: 'speak', requiresUserConfirmation: true, scope, item: added.snapshot!.items[0],
+      revision: 1, source: 'selected-file', sha256: hash(descriptor),
+    });
+    // This is not signature authorization: only the desktop may decode and accept the signed local reference.
+    expect(await post(owner, { op: 'prepareAction', action: 'speak', itemId: added.itemIds![0], expectedRevision: 1 })).toEqual({
+      ok: true, action: 'speak', requiresUserConfirmation: true, itemId: added.itemIds![0],
+      revision: 1, source: 'selected-file', sha256: hash(descriptor),
+    });
+    await expect(service.prepareAction(scope, added.itemIds![0], 'ask', 1)).rejects.toMatchObject({ code: 'invalid' });
+    expect(await snapshot(owner)).toEqual(added.snapshot!);
+    expect(await saved()).toEqual(before);
   });
 
   test('admits one competing batch and refuses every stale operation without losing the winner', async () => {
@@ -299,6 +408,7 @@ describe('native authenticated Portal staging route', () => {
       { op: 'remove', itemIds: [winner.itemIds![0]] },
       { op: 'reorder', itemIds: [...winner.itemIds!].reverse() },
       { op: 'bytes', itemId: winner.itemIds![0] },
+      { op: 'prepareAction', action: 'speak', itemId: winner.itemIds![0] },
     ]) expect(await post(second, { ...mutation, expectedRevision: 0 }, 409)).toEqual({ ok: false, code: 'portal/revision' });
     expect(await snapshot(first)).toEqual(winner.snapshot!);
     expect(await saved()).toEqual(before);

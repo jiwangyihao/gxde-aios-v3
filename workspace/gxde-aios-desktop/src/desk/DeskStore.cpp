@@ -437,6 +437,7 @@ bool DeskStore::requirePortal()
 void DeskStore::clearProjection()
 {
     ++m_projectionEpoch;
+    cancelSpeechPreparation();
     m_entries.clear();
     m_drag = {};
     m_originalQueue.clear();
@@ -1662,6 +1663,43 @@ bool DeskStore::openConfirmedLocalItem(const QString &id)
     return true;
 }
 
+bool DeskStore::prepareSpeech(const QString &id)
+{
+    const auto current = [self = QPointer<DeskStore>(this), serial = ++m_speechSerial, revision = portalRevision()] {
+        return self && self->m_speechSerial == serial && self->portalRevision() == revision;
+    };
+    const bool queued = m_portal->prepareSpeech(id, [this, id, current](std::optional<QString> text, const QString &error) {
+        if (!current()) return;
+        if (!error.isEmpty()) { fail(error); return; }
+        if (text) { openSpeechPreview(id, std::move(*text)); return; }
+        // The receipt identifies a blob, never a pathname. Resolve it through the usual local checks.
+        prepareItem(id, [this, id, current](bool ok) {
+            if (!ok || !current()) return;
+            const auto index = itemIndex(id);
+            if (index < 0 || !offers(actionsFor(id), QStringLiteral("speak"))) {
+                fail(tr("所选原件不支持朗读。"));
+                return;
+            }
+            QString body;
+            if (readText(m_entries.at(index), body)) openSpeechPreview(id, std::move(body));
+        });
+    });
+    return queued || fail(tr("朗读准备未提交，请在暂存服务就绪后重试。"));
+}
+
+void DeskStore::openSpeechPreview(const QString &id, QString text)
+{
+    constexpr qsizetype limit = 4000;
+    const bool truncated = text.size() > limit;
+    if (truncated) {
+        const bool splitPair = text.at(limit - 1).isHighSurrogate() && text.at(limit).isLowSurrogate();
+        text.truncate(limit - (splitPair ? 1 : 0));
+    }
+    if (text.trimmed().isEmpty()) { fail(tr("所选内容没有可朗读的文字。")); return; }
+    clearError();
+    emit speechRequested(id, text, truncated);
+}
+
 bool DeskStore::runAction(const QString &id, const QString &action, QWindow *window)
 {
     if (!portalReady()) return fail(tr("暂存服务未连接，本次操作未提交。请连接后刷新暂存区。"));
@@ -1670,6 +1708,7 @@ bool DeskStore::runAction(const QString &id, const QString &action, QWindow *win
     const int index = itemIndex(id);
     if (index < 0)
         return false;
+    if (action == QStringLiteral("speak")) return prepareSpeech(id);
     if (m_entries.at(index).url.isEmpty() && !m_entries.at(index).blob.isEmpty()) {
         QPointer<QWindow> owner(window);
         return prepareItem(id, [this, id, action, owner](bool ok) { if (ok) runAction(id, action, owner); });
@@ -1731,18 +1770,6 @@ bool DeskStore::runAction(const QString &id, const QString &action, QWindow *win
     QString text;
     if (!readText(entry, text, action == QStringLiteral("segment")))
         return false;
-    if (action == QStringLiteral("speak")) {
-        constexpr qsizetype limit = 4000;
-        const bool truncated = text.size() > limit;
-        if (truncated) {
-            const bool splitPair = text.at(limit - 1).isHighSurrogate() && text.at(limit).isLowSurrogate();
-            text.truncate(limit - (splitPair ? 1 : 0));
-        }
-        if (text.simplified().isEmpty()) return fail(tr("所选内容没有可朗读的文字。"));
-        clearError();
-        emit speechRequested(id, text, truncated);
-        return true;
-    }
     if (action == QStringLiteral("trim")) {
         QStringList lines = text.split(u'\n');
         for (QString &line : lines)
@@ -1764,8 +1791,8 @@ bool DeskStore::runActions(const QStringList &ids, const QString &action, QWindo
     if (!portalReady()) return fail(tr("暂存服务未连接，本次操作未提交。请连接后刷新暂存区。"));
     if (ids.isEmpty())
         return false;
-    if (action == QStringLiteral("speak") && ids.size() != 1)
-        return fail(tr("请一次选择一项朗读。"));
+    if (action == QStringLiteral("speak"))
+        return ids.size() == 1 ? runAction(ids.first(), action, window) : fail(tr("请一次选择一项朗读。"));
     if (singleFileAction(action) && ids.size() != 1)
         return fail(QStringLiteral("请一次选择一个原件查看或另存。"));
     for (const auto &id : ids) {
