@@ -6,7 +6,7 @@ import { lookup } from 'node:dns/promises';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { fstatSync, lstatSync, mkdtempSync, readFileSync, readdirSync, readlinkSync,
-  realpathSync, statfsSync, statSync, writeSync } from 'node:fs';
+  realpathSync, statfsSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createServer as createSecureServer } from 'node:https';
 import { createRequire } from 'node:module';
@@ -16,13 +16,29 @@ import { isAbsolute, join, sep } from 'node:path';
 import { setDefaultCACertificates } from 'node:tls';
 import { pathToFileURL } from 'node:url';
 import { gunzipSync } from 'node:zlib';
+import { isDeepStrictEqual } from 'node:util';
 import { validDecision } from './balance-safe-decision.mjs';
 
-const scenarios = ['passive-open', 'passive-reload', 'late-a-success', 'b-forbidden', 'unset',
+const wholeRow = process.env.GXDE_BALANCE_WHOLE_ROW === '1';
+const diagnosticCase = process.env.GXDE_BALANCE_CASE || '';
+const diagnosticScenarios = {
+  'b-forbidden': ['passive-open', 'late-a-success', 'b-forbidden'],
+  'completed-a-to-b': ['passive-open', 'return-a-query', 'completed-a-to-b', 'return-a-after-completed'],
+};
+const baseScenarios = ['passive-open', 'passive-reload', 'late-a-success', 'b-forbidden', 'unset',
   'return-a-unqueried', 'return-a-query', 'completed-a-to-b', 'return-a-after-completed',
   'late-a-failure', 'b-to-a-unqueried', 'a-fresh-query', 'cancel-held', 'final-unset'];
+const wholeQueries = {
+  'nonzero-multi': { fixture: 'multi' }, 'true-zero': { fixture: 'zero' },
+  unauthorized: { status: 401 }, unsupported: { status: 404 }, unavailable: { status: 503 },
+  'empty-data': { fixture: 'empty' }, 'bad-amount': { fixture: 'invalid' }, 'expired-zero': { fixture: 'expired-zero' },
+};
+const scenarios = diagnosticCase ? diagnosticScenarios[diagnosticCase] : wholeRow ? [...baseScenarios.slice(0, 2), ...Object.keys(wholeQueries),
+  ...baseScenarios.slice(2, -2), 'session-peer', 'peer-b-select', 'peer-b-query', 'session-return',
+  'return-a-from-peer', ...baseScenarios.slice(-2)] : baseScenarios;
 const providers = ['deepseek', 'gateway'];
-const schedule = providers.flatMap(source => scenarios.map(scenario => ({ source, scenario })));
+const testedProviders = wholeRow ? ['deepseek'] : providers;
+const schedule = testedProviders.flatMap(source => scenarios.map(scenario => ({ source, scenario })));
 const pkg = 'gxde-plugin-balance';
 const viewPath = '/dsh-go/v1/views/' + pkg + '/balance';
 const refs = { deepseek: 'DEEPSEEK_API_KEY', gateway: 'GXDE_BALANCE_GATEWAY_KEY' };
@@ -38,12 +54,23 @@ const failureReasons = new Set(['assertion', 'output-boundary', 'panel-control',
   'metric-money', 'pending-query', 'metric-value',
   ...providers.flatMap(provider => ['missing', 'idle', 'loading', 'forbidden', 'unrecognized'].map(state => provider + '-' + state))]);
 for (const reason of ['http-observer', 'stream-observer', 'provider-observer']) failureReasons.add(reason);
+for (const reason of ['header-balance', 'fees-route', 'session-selection']) failureReasons.add(reason);
+for (const reason of ['ui-private-input', 'ui-display', 'ui-start', 'ui-main-window', 'ui-connect',
+  'ui-select-session', 'ui-current-session', 'ui-enable-balance']) failureReasons.add(reason);
+for (const reason of ['enable-settings', 'enable-section', 'enable-page', 'enable-window', 'enable-switch', 'enable-check', 'enable-close']) failureReasons.add(reason);
 const counts = Object.fromEntries(counterKeys.map(key => [key, 0]));
+const lastData = {};
+const lastSummaries = {};
+const subscriptionScopes = new Map();
+let mergeData, decodedData = {};
+const exceptionKinds = new Set(['assertion', 'guard', 'dbus', 'os', 'key', 'type', 'attribute', 'timeout', 'other']);
 const receivers = [], sockets = new Set(), disposers = [], denylist = new Set(), subscriptions = new Set();
 const pending = new Map(), requests = new WeakMap(), wakeups = new Set();
 const stopped = Promise.withResolvers();
 let safeFd, runtime, app, observerPath, host, observer, observerClosed, observerResult;
-let credentials, nativeRefs, values, sessionId, serverPort, tunnelOrigin, current, plan;
+let credentials, nativeRefs, values, sessionId, peerSessionId, activeSessionId, lastViewScope, lastSubscribedScope;
+let serverPort, tunnelOrigin, current, plan;
+let credentialOrigin, credentialCookie, credentialRequest;
 let position = 0, poisoned = false, done = false, completed = false, shuttingDown = false;
 let discovered = false, managedStore = false, stage = 'setup', commands = Promise.resolve();
 
@@ -59,10 +86,12 @@ function emit(row) {
   let offset = 0;
   while (offset < bytes.length) offset += writeSync(safeFd, bytes, offset, bytes.length - offset);
 }
-function fail(reason = 'assertion') {
+function fail(reason = 'assertion', diagnostic) {
   if (!poisoned) {
     poisoned = true;
-    try { emit({ kind: 'failure', source: current?.source ?? 'none', scenario: current?.scenario ?? stage, reason }); }
+    try { emit({ kind: 'failure', source: current?.source ?? 'none', scenario: current?.scenario ?? stage, reason,
+      counts: { ...counts }, lastData: { ...lastData },
+      ...(diagnostic ? { exceptionKind: diagnostic.exceptionKind, observerLine: diagnostic.observerLine } : {}) }); }
     catch { /* Never fall back to native output. */ }
   }
   process.exitCode = 1;
@@ -129,7 +158,7 @@ function boundary() {
   need(rows.length && rows.every(fields => fields[0] === '127.0.0.1'));
 }
 function addPrivate(value) { if (value) { denylist.add(value); denylist.add(encodeURIComponent(value)); } }
-function privateData(data) {
+function privateData(data, patch = false, selected = true) {
   need(data && typeof data === 'object' && !Array.isArray(data));
   for (const [source, value] of Object.entries(data)) {
     need(providers.includes(source) && value && typeof value === 'object' && !Array.isArray(value));
@@ -139,6 +168,40 @@ function privateData(data) {
       need(typeof text === 'string' && ![...denylist].some(secret => text.includes(secret)) && !/\bBearer\s+/i.test(text));
     }
   }
+  if (!selected) return;
+  decodedData = patch ? mergeData(decodedData, data) : data;
+  for (const [source, value] of Object.entries(decodedData)) {
+    // Classify the decoded public snapshot, not RFC 7386 deletion markers in a wire patch.
+    if (typeof value.value === 'string') {
+      lastData[source] = {
+        kind: value.value === '未配置' ? 'missing'
+          : ['未查询，请显式查询', '账户已变化，请显式查询'].includes(value.value) ? 'unqueried'
+          : value.value === '查询中…' ? 'loading'
+          : value.value.startsWith('查询失败') ? 'failed'
+          : value.value.startsWith('不支持此余额接口') ? 'unsupported'
+          : ['凭据不可用', '查询超时或已取消'].includes(value.value) ? 'unavailable'
+          : value.summary ? 'available' : 'unrecognized',
+        summaryPresent: Object.hasOwn(value, 'summary'),
+      };
+      lastSummaries[source] = value.summary;
+    }
+  }
+}
+function producerProof() {
+  let expected;
+  switch (current.scenario) {
+    case 'nonzero-multi': expected = [{ amount: 12.34, currency: 'CNY' }, { amount: 4.56, currency: 'USD' }]; break;
+    case 'true-zero': expected = [{ amount: 0, currency: 'CNY' }]; break;
+    case 'return-a-query': expected = [{ amount: 12.34, currency: 'CNY' }]; break;
+    case 'a-fresh-query': case 'session-peer': expected = [{ amount: 23.45, currency: 'CNY' }]; break;
+    case 'peer-b-query': case 'session-return': expected = [{ amount: 34.56, currency: 'CNY' }]; break;
+  }
+  const summary = lastSummaries[current.source];
+  need(lastData[current.source]);
+  if (expected) need(summary && Number.isSafeInteger(summary.checkedAt) && summary.checkedAt > 0
+    && isDeepStrictEqual(summary.remaining, expected));
+  else need(summary === undefined);
+  return { ...lastData[current.source], summaryMatched: true };
 }
 function makeTLS() {
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -215,6 +278,11 @@ function observeOutbound() {
           need(plan?.invoked && plan.source === 'deepseek'); return;
         }
         const url = new URL(request.path, origin);
+        if (credentialRequest && url.href === credentialRequest.url) {
+          need(request.method === credentialRequest.method && !credentialRequest.seen);
+          credentialRequest.seen = true;
+          return;
+        }
         const canary = kind === 'http' && url.origin === 'http://127.0.0.1:' + serverPort
           && url.pathname === '/dsh-go-guard-canary' && !request.getHeader('authorization') && !request.getHeader('cookie');
         need(request.method === 'GET' && !url.search && !url.hash && !url.username && !url.password);
@@ -245,12 +313,18 @@ function serve(source, req, res) {
   counts[key]++; record.received[key]++;
   if (record.received[key] !== 1) { res.writeHead(400).end(); fail(); return; }
   const statusCode = status ? 200 : record.status;
-  const amount = source === 'deepseek' ? (record.fresh ? 23.45 : 12.34) : (record.fresh ? 11.25 : 7.5);
+  const amount = ['zero', 'expired-zero'].includes(record.fixture) ? 0
+    : source === 'deepseek' ? (wholeRow && record.account === 'B' ? 34.56 : record.fresh ? 23.45 : 12.34)
+      : (record.fresh ? 11.25 : 7.5);
   const body = status ? { success: true, data: { quota_per_unit: 500000, quota_display_type: 'USD' } }
-    : statusCode !== 200 ? { success: false }
-      : source === 'deepseek' ? { is_available: true, balance_infos: [{ currency: 'CNY',
+    : statusCode !== 200 ? { success: false, message: values[source][record.account] }
+      : source === 'deepseek' ? { is_available: amount !== 0, balance_infos: [{ currency: 'CNY',
         total_balance: String(amount), granted_balance: '0', topped_up_balance: String(amount) }] }
         : { success: true, data: { total_available: amount * 500000, total_used: 0, unlimited_quota: false } };
+  if (record.fixture === 'multi') body.balance_infos.push({ currency: 'USD', total_balance: '4.56',
+    granted_balance: '1.23', topped_up_balance: '3.33' });
+  if (record.fixture === 'empty') body.balance_infos = [];
+  if (record.fixture === 'invalid') body.balance_infos[0].total_balance = 'not-a-decimal';
   req.on('data', bytes => { if (bytes.length) fail(); }); req.resume();
   res.once('finish', () => { counts.finished++; record.finished[key]++; wake(); });
   res.once('close', () => {
@@ -259,13 +333,16 @@ function serve(source, req, res) {
   });
   const respond = () => {
     // Releasing a response after the consumer aborted is recorded, not represented as delivered.
-    if (!res.destroyed) res.writeHead(statusCode, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(body));
+    const headers = record.fixture === 'expired-zero'
+      ? { 'content-type': 'application/json', 'cache-control': 'max-age=60', date: new Date(Date.now() - 40000).toUTCString() }
+      : { 'content-type': 'application/json', 'cache-control': 'no-store' };
+    if (!res.destroyed) res.writeHead(statusCode, headers).end(JSON.stringify(body));
   };
   if (record.hold && !status) { record.respond = respond; record.heldAt = performance.now(); }
   else respond();
   wake();
 }
-function document(body) {
+function document(body, scope) {
   need(body.pkg === pkg && body.id === 'balance' && body.view?.type === 'stack');
   const nodes = body.view.children;
   need(Array.isArray(nodes) && nodes.length === 5);
@@ -278,7 +355,7 @@ function document(body) {
     && nodes[3].type === 'metric' && nodes[3].label === '会话统计'
     && nodes[4].type === 'actions' && nodes[4].items?.length === 1
     && nodes[4].items[0].label === '查询余额' && nodes[4].items[0].action?.id === 'query');
-  if (body.data !== undefined) privateData(body.data);
+  if (body.data !== undefined) privateData(body.data, false, scope === activeSessionId);
 }
 function observeHttp() {
   const events = channel('http.server.request.start');
@@ -293,7 +370,11 @@ function observeHttp() {
       let record;
       if (view || invoke) {
         need(req.socket.remoteAddress === '127.0.0.1' && (req.headers.cookie || req.headers.authorization));
-        if (view) need(req.method === 'GET' && url.searchParams.get('sessionId') === sessionId);
+        if (view) {
+          const scope = url.searchParams.get('sessionId');
+          need(req.method === 'GET' && (scope === sessionId || (wholeRow && scope === peerSessionId)));
+          lastViewScope = scope;
+        }
         else {
           need(req.method === 'POST' && plan && !plan.invoked);
           record = plan;
@@ -309,7 +390,7 @@ function observeHttp() {
               try {
                 const body = JSON.parse(request);
                 need(body.v === 1 && body.pkg === pkg && body.id === 'balance' && body.surface === 'panel'
-                  && body.action === 'query' && body.scope?.sessionId === sessionId && body.userGesture === true
+                  && body.action === 'query' && body.scope?.sessionId === activeSessionId && body.userGesture === true
                   && (body.value === undefined || keys(body.value, [])) && typeof body.stream === 'string');
                 record.invoked = true; record.invokedAt = performance.now(); counts.actions++; wake();
               } catch { fail(); }
@@ -336,7 +417,7 @@ function observeHttp() {
           need(encoding === undefined || encoding === 'identity' || encoding === 'gzip');
           const encoded = Buffer.concat(chunks, size);
           const body = JSON.parse((encoding === 'gzip' ? gunzipSync(encoded, { maxOutputLength: 262144 }) : encoded).toString('utf8'));
-          if (view) { document(body); counts.views++; }
+          if (view) { document(body, url.searchParams.get('sessionId')); counts.views++; }
           else if (invoke) {
             need(record.invoked && body.v === 1 && Array.isArray(body.effects) && body.pending?.label === '查询余额'
               && body.pending.timeoutMs === 5000 && typeof body.pending.id === 'string' && !pending.has(body.pending.id));
@@ -389,7 +470,10 @@ function observeStream(server) {
     if (new URL(req.url, 'http://127.0.0.1').pathname !== '/dsh-go/v1/stream') return;
     const incoming = websocketParser(true, message => {
       if (message.t === 'sub' && message.pkg === pkg && message.id === 'balance') {
-        need(message.scope?.sessionId === sessionId && typeof message.sub === 'string');
+        const scope = message.scope?.sessionId;
+        need((scope === sessionId || (wholeRow && scope === peerSessionId)) && typeof message.sub === 'string');
+        lastSubscribedScope = scope;
+        subscriptionScopes.set(message.sub, scope);
         subscriptions.add(message.sub); counts.subscriptions++; wake();
       } else if (message.t === 'cancel') {
         const record = pending.get(message.pending);
@@ -401,7 +485,9 @@ function observeStream(server) {
     });
     const outgoing = websocketParser(false, message => {
       if (subscriptions.has(message.sub) && (message.t === 'data' || message.t === 'patch')) {
-        privateData(message.t === 'data' ? message.data : message.merge); counts.liveData++; wake();
+        privateData(message.t === 'data' ? message.data : message.merge,
+          message.t === 'patch', subscriptionScopes.get(message.sub) === activeSessionId);
+        counts.liveData++; wake();
       }
       if (subscriptions.has(message.sub) && message.t === 'sync') {
         need(typeof message.rev === 'string' && message.rev.length > 0);
@@ -435,9 +521,37 @@ async function until(predicate, milliseconds = 6000) {
   }
   need(!poisoned);
 }
+async function credentialLogin(launchUrl) {
+  credentialOrigin = new URL(launchUrl).origin;
+  credentialRequest = { method: 'GET', url: launchUrl, seen: false };
+  try {
+    const response = await fetch(launchUrl, { redirect: 'manual', signal: AbortSignal.timeout(5000) });
+    need(credentialRequest.seen && [302, 303].includes(response.status));
+    credentialCookie = response.headers.getSetCookie().map(value => value.split(';')[0]).find(value => value.startsWith('dsh-auth-'));
+    need(credentialCookie);
+    addPrivate(credentialCookie);
+    addPrivate(credentialCookie.slice(credentialCookie.indexOf('=') + 1));
+    await response.body?.cancel();
+  } finally { credentialRequest = undefined; }
+}
+async function credentialWrite(method, args) {
+  need(['credentials/set', 'credentials/unset'].includes(method) && credentialCookie && !credentialRequest);
+  const rpcId = randomUUID();
+  addPrivate(rpcId);
+  credentialRequest = { method: 'POST', url: credentialOrigin + '/api/' + method, seen: false };
+  try {
+    const response = await fetch(credentialRequest.url, { method: 'POST', redirect: 'error',
+      headers: { cookie: credentialCookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ type: 'client-request', method, rpcId, payload: { args } }),
+      signal: AbortSignal.timeout(5000) });
+    need(credentialRequest.seen && response.status === 200);
+    const frame = await response.json();
+    need(frame.type === 'server-response' && frame.rpcId === rpcId && frame.result?.ok === true);
+  } finally { credentialRequest = undefined; }
+}
 async function select(source, account) {
-  if (account === null) { await credentials.unset(nativeRefs[source]); counts.unsets++; }
-  else { await credentials.set(nativeRefs[source], values[source][account]); counts.sets++; }
+  if (account === null) { await credentialWrite('credentials/unset', { ref: nativeRefs[source] }); counts.unsets++; }
+  else { await credentialWrite('credentials/set', { ref: nativeRefs[source], value: values[source][account] }); counts.sets++; }
   for (const candidate of providers) {
     const info = await credentials.describe(nativeRefs[candidate]);
     const resolved = await credentials.resolve(nativeRefs[candidate]);
@@ -450,8 +564,8 @@ async function select(source, account) {
   need(info.isFile() && info.uid === process.getuid() && !(info.mode & 0o077) && statfsSync(path).type === 0x01021994);
   managedStore = true;
 }
-function arm(account, { hold = false, status = 200, fresh = false } = {}) {
-  plan = { source: current.source, account, hold, status, fresh, invoked: false, released: false,
+function arm(account, { hold = false, status = 200, fresh = false, fixture } = {}) {
+  plan = { source: current.source, account, hold, status, fresh, fixture, invoked: false, released: false,
     aborted: false, cancelled: false, deliveredBeforeDeadline: false, cancelExpected: current.scenario === 'cancel-held',
     outgoing: { deepseek: 0, gateway_status: 0, gateway_token: 0 },
     received: { deepseek: 0, gateway_status: 0, gateway_token: 0 },
@@ -486,6 +600,12 @@ async function command(record) {
     else if (name === 'late-a-failure') arm('A', { hold: true, status: 403 });
     else if (name === 'a-fresh-query') arm('A', { fresh: true });
     else if (name === 'cancel-held') arm('A', { hold: true, fresh: true });
+    else if (wholeRow && Object.hasOwn(wholeQueries, name)) arm('A', wholeQueries[name]);
+    else if (name === 'session-peer') activeSessionId = peerSessionId;
+    else if (name === 'session-return') activeSessionId = sessionId;
+    else if (name === 'peer-b-select') await select(source, 'B');
+    else if (name === 'peer-b-query') arm('B');
+    else if (name === 'return-a-from-peer') await select(source, 'A');
   } else if (record.op === 'held') {
     need(keys(record, ['op']) && plan?.hold);
     await until(() => plan.respond && plan.pending, 1800);
@@ -498,7 +618,9 @@ async function command(record) {
     await until(() => plan.cancelled && plan.aborted, 1600);
     await select(current.source, 'B'); await release();
   } else if (record.op === 'record') {
-    need(keys(record, ['op', 'decision']) && current && validDecision(record.decision) && record.decision.allowed);
+    need(keys(record, wholeRow ? ['op', 'decision', 'headerMatched'] : ['op', 'decision']) && current
+      && validDecision(record.decision) && record.decision.allowed);
+    if (wholeRow) need(record.headerMatched === true && lastViewScope === activeSessionId && lastSubscribedScope === activeSessionId);
     await until(() => discovered && counts.views > 0 && counts.subscriptions > 0 && counts.liveData + counts.syncs > 0
       && (!plan || (plan.invoked && plan.pending && plan.settled
         && expectedRequests(plan.source).every(key => plan.received[key] === 1 && plan.outgoing[key] === 1)
@@ -517,13 +639,16 @@ async function command(record) {
     emit({ kind: 'scenario', source: current.source, scenario: current.scenario, observations: record.decision,
       counts: { ...counts }, delta, managedStore, noHiddenRequests: true,
       heldReleased: plan?.released ?? false, heldAborted: plan?.aborted ?? false,
-      heldDeliveredBeforeDeadline: plan?.deliveredBeforeDeadline ?? false, cancelObserved: plan?.cancelled ?? false });
+      heldDeliveredBeforeDeadline: plan?.deliveredBeforeDeadline ?? false, cancelObserved: plan?.cancelled ?? false,
+      ...(wholeRow ? { headerMatched: record.headerMatched, producer: producerProof() } : {}) });
     position++; current = undefined; plan = undefined;
   } else if (record.op === 'done') {
     need(keys(record, ['op']) && !current && position === schedule.length); done = true;
   } else if (record.op === 'failed') {
-    need(keys(record, ['op', 'reason']) && failureReasons.has(record.reason));
-    fail(record.reason); return;
+    need(keys(record, ['op', 'reason', 'exceptionKind', 'observerLine']) && failureReasons.has(record.reason)
+      && exceptionKinds.has(record.exceptionKind) && Number.isSafeInteger(record.observerLine)
+      && record.observerLine >= 0 && record.observerLine < 10000);
+    fail(record.reason, record); return;
   } else need(false);
   observer.stdio[4].write('{"ok":true}\n');
 }
@@ -547,9 +672,11 @@ function readCommands(stream) {
   stream.on('error', () => fail());
 }
 function launch(launchUrl) {
-  observer = spawn('/usr/bin/python3', ['-B', observerPath, '--observe', '--app', app], {
+  observer = spawn('/usr/bin/python3', ['-B', observerPath, '--observe', '--app', app,
+    ...(wholeRow ? ['--whole-row'] : []), ...(diagnosticCase ? ['--case', diagnosticCase] : [])], {
     env: { ...process.env, GXDE_BALANCE_COMMAND_FD: '3', GXDE_BALANCE_REPLY_FD: '4',
-      GXDE_BALANCE_BOOTSTRAP: JSON.stringify({ launchUrl, sessionId, sessionTitle: 'Balance witness', sources, denylist: [...denylist] }) },
+      GXDE_BALANCE_BOOTSTRAP: JSON.stringify({ launchUrl, sessionId, sessionTitle: 'Balance witness', sources, denylist: [...denylist],
+        ...(wholeRow ? { peerSessionId, peerSessionTitle: 'Balance witness peer' } : {}) }) },
     stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'], detached: true,
   });
   observerClosed = new Promise(resolve => observer.once('close', (code, signal) => {
@@ -589,23 +716,25 @@ try {
     return import(pathToFileURL(path).href);
   };
   const sample = mkdtempSync(join(process.env.TMPDIR, 'balance-account-workspace-')); process.chdir(sample);
-  const [{ runProfile, prepareProfile, INSTALL_ANCHOR }, { createLaunchEnvironmentSnapshot }, { credentialRef }, { localProfile }] = await Promise.all([
-    load('@deepseek-ai/dsh/profile-boot'), load('@deepseek-ai/dsh-launch-environment'), load('@deepseek-ai/dsh-credentials'),
-    import(pathToFileURL(join(runtime, 'scripts/local-profile.mjs')).href),
+  const protocolPath = realpathSync(join(runtime, 'node_modules/dsh-go-bridge/lib/native/util.js'));
+  need(protocolPath.startsWith(runtime + sep));
+  const [{ credentialRef }, { startHost }, protocol] = await Promise.all([
+    load('@deepseek-ai/dsh-credentials'), import(pathToFileURL(join(runtime, 'scripts/start-host.mjs')).href),
+    import(pathToFileURL(protocolPath).href),
   ]);
-  const environment = createLaunchEnvironmentSnapshot([{ source: 'process', values: {
-    ...process.env, HTTPS_PROXY: tunnelOrigin, NO_PROXY: '127.0.0.1,localhost,::1',
-  } }]);
-  const profile = prepareProfile('web', false);
+  mergeData = protocol.mergeApply;
   const disabled = ['session-title-llm', 'llm-deepseek', 'llm-deepseek-account', 'web-search-deepseek',
     'web-deepseek-api', 'web-fetch-http', 'session-telemetry-otel', 'desktop-product-telemetry', 'product-analytics',
-    'directory-picker', 'open-in-app', 'hmr'];
-  profile.patches = [...localProfile({ browserUse: false, remoteCompanion: false }), ...disabled.map(id => ({ id, disabled: true })),
+    'directory-picker', 'open-in-app', 'hmr', 'ds-harness-remote', 'gxde-plugin-remote-companion'];
+  const overlay = join(process.env.TMPDIR, 'balance-witness.patch.json');
+  writeFileSync(overlay, JSON.stringify([...disabled.map(id => ({ id, disabled: true })),
     { id: 'web-runtime', config: { openBrowser: false, printUrl: false, surfaceContext: false } },
     { id: 'session-controller', config: { nativeOpen: false } },
-    { id: pkg, config: { gateway: { origin: sources.gateway.origin, credentialRef: refs.gateway } } }];
-  host = await runProfile({ profile: 'web', environment, resolvedProfile: { profile, installAnchor: INSTALL_ANCHOR },
-    patchFiles: [], args: ['--no-open', '--host', '127.0.0.1', '--port', '0'] });
+    { id: pkg, config: { gateway: { origin: sources.gateway.origin, credentialRef: refs.gateway } } }]),
+    { mode: 0o600, flag: 'wx' });
+  process.env.HTTPS_PROXY = tunnelOrigin;
+  process.env.NO_PROXY = '127.0.0.1,localhost,::1';
+  host = await startHost({ browserUse: false, computerUse: false, patchFiles: [overlay], args: ['--port', '0'] });
   const get = name => { const service = host.ctx.get(name); need(service); return service; };
   need(get('profileContext').name === 'web' && get('profileContext').startedBundles.includes('@deepseek-ai/dsh-base'));
   get('dshGo'); need(!host.ctx.get('dshRemote')); credentials = get('credentials');
@@ -619,11 +748,18 @@ try {
   const { workspace } = await get('workspaceController').create({ path: sample });
   ({ sessionId } = await get('sessionController').create({ workspaceId: workspace.workspaceId }));
   await get('sessionController').rename({ sessionId, title: 'Balance witness' });
+  activeSessionId = sessionId;
+  if (wholeRow) {
+    ({ sessionId: peerSessionId } = await get('sessionController').create({ workspaceId: workspace.workspaceId }));
+    await get('sessionController').rename({ sessionId: peerSessionId, title: 'Balance witness peer' });
+    addPrivate(peerSessionId);
+  }
   const launchUrl = get('connection').authenticatedUrl(origin.href), url = new URL(launchUrl);
   need(url.origin === origin.origin && !url.username && !url.password);
   addPrivate(launchUrl); addPrivate(sessionId);
   for (const value of url.searchParams.values()) addPrivate(value);
   if (url.hash) addPrivate(url.hash.slice(1));
+  await credentialLogin(launchUrl);
   stage = 'start-shipping-qt'; launch(launchUrl);
   await stopped.promise; await commands;
   need(!poisoned && done && position === schedule.length && observerResult?.code === 0 && observerResult.signal === null);
