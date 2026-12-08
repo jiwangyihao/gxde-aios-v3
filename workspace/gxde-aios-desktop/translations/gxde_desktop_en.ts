@@ -3501,6 +3501,34 @@ You can keep editing your draft.</translation>
             <translation>Output limit</translation>
         </message>
         <message>
+            <source>上下文窗口</source>
+            <translation>Context window</translation>
+        </message>
+        <message>
+            <source>上下文窗口覆盖：%1 token</source>
+            <translation>Context window override: %1 tokens</translation>
+        </message>
+        <message>
+            <source>继承的上下文窗口：%1 token</source>
+            <translation>Inherited context window: %1 tokens</translation>
+        </message>
+        <message>
+            <source>上下文窗口：未配置覆盖</source>
+            <translation>Context window: no override configured</translation>
+        </message>
+        <message>
+            <source>上下文窗口 token 数</source>
+            <translation>Context window size in tokens</translation>
+        </message>
+        <message>
+            <source>保存上下文窗口</source>
+            <translation>Save context window</translation>
+        </message>
+        <message>
+            <source>清除上下文覆盖</source>
+            <translation>Clear context window override</translation>
+        </message>
+        <message>
             <source>默认温度</source>
             <translation>Default temperature</translation>
         </message>
@@ -4906,6 +4934,70 @@ Fingerprint: %3</translation>
         <message>
             <source>宿主未确认保存输出上限；请重新读取模型设置检查结果</source>
             <translation>The host has not confirmed the output limit was saved. Reload the model settings to check.</translation>
+        </message>
+        <message>
+            <source>宿主未配置可编辑的模型请求设置；目前仅支持 pi-ai 的每模型输出上限和上下文窗口</source>
+            <translation>The host has no editable model request settings. Only per-model output limits and context windows for pi-ai are supported here.</translation>
+        </message>
+        <message>
+            <source>宿主设置为只读，无法保存模型请求设置</source>
+            <translation>Model request settings cannot be saved because the host is read-only.</translation>
+        </message>
+        <message>
+            <source>宿主的上下文窗口来源或数值无法确认，无法编辑；请重新读取模型设置</source>
+            <translation>The host did not confirm the context window or its source. Reload the model settings before editing it.</translation>
+        </message>
+        <message>
+            <source>已读取宿主模型请求设置；仅修改所选模型的输出上限或上下文窗口</source>
+            <translation>Host settings loaded. Changes apply only to the selected model’s output limit or context window.</translation>
+        </message>
+        <message>
+            <source>上下文窗口 token 数必须是 1 至 9007199254740991 的完整十进制整数</source>
+            <translation>Enter a whole number of tokens from 1 to 9007199254740991 using decimal digits only.</translation>
+        </message>
+        <message>
+            <source>当前模型的上下文窗口不可写，请重新读取模型设置</source>
+            <translation>The context window cannot be changed for this model. Reload the model settings.</translation>
+        </message>
+        <message>
+            <source>当前模型没有可清除的上下文窗口覆盖</source>
+            <translation>This model has no context window override to clear.</translation>
+        </message>
+        <message>
+            <source>上下文窗口未改变，未提交修改</source>
+            <translation>The context window is unchanged. No change was submitted.</translation>
+        </message>
+        <message>
+            <source>宿主设置为只读，未修改上下文窗口</source>
+            <translation>The host is read-only. The context window was not changed.</translation>
+        </message>
+        <message>
+            <source>模型目标或宿主配置版本已改变，未修改上下文窗口；请重新读取模型设置后明确重试</source>
+            <translation>The model or host configuration revision changed. The context window was not changed. Reload the settings before trying again.</translation>
+        </message>
+        <message>
+            <source>宿主配置版本已改变，未修改上下文窗口；请重新读取模型设置后明确重试</source>
+            <translation>The host configuration revision changed. The context window was not changed. Reload the settings before trying again.</translation>
+        </message>
+        <message>
+            <source>宿主未确认上下文窗口修改；请重新读取模型设置检查结果</source>
+            <translation>The host did not confirm the context window change. Reload the model settings to check the result.</translation>
+        </message>
+        <message>
+            <source>宿主返回的命名空间、模型、版本或上下文窗口不匹配；未确认修改，请重新读取模型设置</source>
+            <translation>The host returned a different settings namespace, model, revision, or context window. The change is unconfirmed. Reload the model settings.</translation>
+        </message>
+        <message>
+            <source>已保存并确认所选模型的上下文窗口：%1 token</source>
+            <translation>Context window saved and confirmed for the selected model: %1 tokens</translation>
+        </message>
+        <message>
+            <source>已清除所选模型的上下文窗口覆盖；上下文窗口未配置</source>
+            <translation>Context window override cleared for the selected model. No context window is configured.</translation>
+        </message>
+        <message>
+            <source>已清除所选模型的上下文窗口覆盖；继承的上下文窗口：%1 token</source>
+            <translation>Context window override cleared for the selected model. Inherited context window: %1 tokens.</translation>
         </message>
     </context>
     <context>
