@@ -1,8 +1,8 @@
 # GXDE AIOS
 
-**状态：桌面产品持续收口，原机整体验收与正式发行未完成；144 个有效条目中，68 项尚待收口。**
+**状态：桌面产品持续收口，原机整体验收与正式发行未完成；144 个有效条目中，67 项尚待收口。**
 
-统计更新（北京时间）**2026-12-08 16:42:22（UTC+08:00）** · 本页统计的代码 **`dd837a3`** · 实时公开主线 [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
+统计更新（北京时间）**2026-12-08 16:58:27（UTC+08:00）** · 本页统计的代码 **`a6d86fd`** · 实时公开主线 [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
 
 **桌面做产品，DSH 做内核，不复刻 Gemini CLI。** [运行与安装](#官方-dsh-发行入口) · [源码导航](#文件导航) · [逐项台账](workspace/contracts/COVERAGE_MATRIX.json) · [公开实拍/缺陷](docs/real-device-qa/PROGRESS.md)。静态代码号绑定本页统计，实时徽章跟随公开 `main`（可能缓存一分钟）。
 
@@ -32,6 +32,7 @@
 > [传送门本地朗读](https://github.com/jiwangyihao/gxde-aios-v3/commit/00f2b6492ea36b37e1b0f073e9653f13c31c9b71)会先显示预览，点开始才朗读。在隔离 Linux 验收中，按 Esc 或切换聊天宿主仅停止当前朗读，其他播放不受影响。
 > [推理强度](https://github.com/jiwangyihao/gxde-aios-v3/commit/8eed20f5b81bd3d9af998545ee36b44b09074c4a)可以恢复为模型默认值。隔离测试中，恢复默认后下一笔请求不再附带强度字段，另一会话的设置保持不变。
 > [中转站额度与账期用量](https://github.com/jiwangyihao/gxde-aios-v3/commit/71ebd7e18360640314c02149bffa5cac0a0b07ba)已通过隔离 Linux 整行验收。令牌额度与账号已用金额分开显示；同一账号同时查询只发一次请求，一端取消不影响另一端。
+> [桌面上下文与费用明细](https://github.com/jiwangyihao/gxde-aios-v3/commit/2987d40dae938463b0a5d33fc8f56ed468c8e798)已通过隔离 Linux 分栏验收。切换会话后，容量、用量、费用估价和钱包各自显示；宿主未报告的金额不当作零，不同币种不混加。
 > [DeepSeek 余额查询](https://github.com/jiwangyihao/gxde-aios-v3/commit/6cbfa3f76a24997afae9692e62df3d7e443bc2a5)已通过 Linux 隔离整行验收。有余额、余额为零和查询失败在面板与聊天头部显示一致；换账号后，旧查询的迟到结果不会覆盖新余额。
 > [会话置顶](https://github.com/jiwangyihao/gxde-aios-v3/commit/f8c47c3b044abbf50eb148d410fb30219d04ed89)和普通拖排分别保存。在隔离 Linux 双窗验证中，重开宿主和两个窗口后，两边首次显示的顺序一致，不需要手动刷新。
 > [聊天主题与材质](https://github.com/jiwangyihao/gxde-aios-v3/commit/24789c1a760f109efff9d9381a88da360c1b10d3)已通过 Linux 隔离整行验收。有合成器时标题和侧栏保持可读；没有合成器时改用不透明底色。重开聊天窗会恢复配色和背景图。
@@ -50,7 +51,7 @@
 | 最终归属 | 条目总数 | 代码已合入 | 隔离整行通过 | 真机整行通过 | 剩余待收口 |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 官方 DSH 直接承载 | 36 | 18 | 12 | 0 | **24** |
-| DSH + 桌面接入 | 65 | 44 | 29 | 0 | **36** |
+| DSH + 桌面接入 | 65 | 44 | 30 | 0 | **35** |
 | GXDE 桌面产品 | 43 | 41 | 35 | 0 | **8** |
 | 已取消（F111） | 1 | 0 | 0 | 0 | **0** |
 
@@ -85,7 +86,7 @@
 | N08 · 可插拔静态形象、逐作品署名、关闭和缺包 | 部分实现：星小火随独立数据包安装，首次显示带逐图署名，关闭后重启仍隐藏。运行中换色同步切换图片与署名。同版本覆盖恢复缺失署名，卸载保留其他形象包与用户设置。 立绘已放大，主窗只留两行署名，完整出处和许可可在详情中复制。 侧栏和设置页许可窗的选中文字对比度实测为浅色 6.69:1、深色 7.35:1。 移动发行目录后，选装包的两张图和许可仍能读到。 Windows 和 macOS 选装 ZIP 已核对目录层级，Linux 测试能读回两张图和许可。 | 在正式系统安装及目标平台复验形象显示和设置。 |
 N03 公开源码核对点：[真实模型接收端的字节/来源断言](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/tests/attachments/verify.py#L78-L113)、[仅本机预览提示](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/AttachmentPreviewDialog.qml#L58-L64)、[明确发送边界](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/ChatComposer.qml#L193-L197)。源码可审计，不公开私有原始收件或截图。
 ## 最近合入（日期为提交的北京时间）
-- **2026-12-08 · 其他主线：** [W5 N07: Use per-axis DPI metrics for Win32 resize edges · `dd837a3`](https://github.com/jiwangyihao/gxde-aios-v3/commit/dd837a3ab425a385f6da6476a850e1a9cbddcd96)；[M9 DOCS: 更新传送门全屏恢复与混合倍率跨屏进度 · `8a1d7a1`](https://github.com/jiwangyihao/gxde-aios-v3/commit/8a1d7a1507b9897d315b3432db48b028b7697b9e)；[W7 F052: 合入全屏恢复激活策略并保留手动窗口布局 · `24c287b`](https://github.com/jiwangyihao/gxde-aios-v3/commit/24c287b6aecb9b19b96528e78be8ba4917f6fdfe)；[W4 F053: 保留手动传送门跨倍率屏的逻辑尺寸 · `24259d8`](https://github.com/jiwangyihao/gxde-aios-v3/commit/24259d8cb69e2152a4963cd6a3d1c9c233149d4d)；[M9 DOCS: 更新传送门图片入窗和闲置收窄的对照进度 · `c6935c8`](https://github.com/jiwangyihao/gxde-aios-v3/commit/c6935c823b9448de67c3a2e35993c4a57fb70f2d)；[W7 F033: 对齐传送门图片入窗与指针移出后的紧凑布局 · `8d9f92e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/8d9f92eafeef44da83593cf9e81fe6de76eaf476)；[M9 DOCS: 更新待办新增窗口和两项列表的四态对照 · `93d25f6`](https://github.com/jiwangyihao/gxde-aios-v3/commit/93d25f619d01db6bed7f8c3c6b1cad41ab64350b)；[W8 F050: 使用独立新增窗并对齐待办列表行布局 · `62554f2`](https://github.com/jiwangyihao/gxde-aios-v3/commit/62554f2249819f2ed5f1513a479bbddf93b305c0)。
+- **2026-12-08 · 其他主线：** [W1 F088: 逐页核验同窗会话用量和费用归属 · `a6d86fd`](https://github.com/jiwangyihao/gxde-aios-v3/commit/a6d86fd20436e56b20f6905e7935bcc2b9d0d3f8)；[M9 DOCS: 更新传送门拒绝与缺席、Win64 窗口缩放边界进度 · `e53d45d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/e53d45d5c0d55506627d543e7fc2441f258f9446)；[W5 N07: Use per-axis DPI metrics for Win32 resize edges · `dd837a3`](https://github.com/jiwangyihao/gxde-aios-v3/commit/dd837a3ab425a385f6da6476a850e1a9cbddcd96)；[M9 DOCS: 更新传送门全屏恢复与混合倍率跨屏进度 · `8a1d7a1`](https://github.com/jiwangyihao/gxde-aios-v3/commit/8a1d7a1507b9897d315b3432db48b028b7697b9e)；[W7 F052: 合入全屏恢复激活策略并保留手动窗口布局 · `24c287b`](https://github.com/jiwangyihao/gxde-aios-v3/commit/24c287b6aecb9b19b96528e78be8ba4917f6fdfe)；[W4 F053: 保留手动传送门跨倍率屏的逻辑尺寸 · `24259d8`](https://github.com/jiwangyihao/gxde-aios-v3/commit/24259d8cb69e2152a4963cd6a3d1c9c233149d4d)；[M9 DOCS: 更新传送门图片入窗和闲置收窄的对照进度 · `c6935c8`](https://github.com/jiwangyihao/gxde-aios-v3/commit/c6935c823b9448de67c3a2e35993c4a57fb70f2d)；[W7 F033: 对齐传送门图片入窗与指针移出后的紧凑布局 · `8d9f92e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/8d9f92eafeef44da83593cf9e81fe6de76eaf476)。
 
 ## 发布前 TODO
 - 优先完成 GXDE OS 本土控件清单，逐页核对菜单、长文、反馈、文件确认和焦点；用同版真机实拍验收。
