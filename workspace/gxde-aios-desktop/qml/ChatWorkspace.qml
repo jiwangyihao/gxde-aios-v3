@@ -23,7 +23,20 @@ GX.Page {
     property var draftStates: Object.create(null)
     property var currentDraft: scratchDraft
     property bool initialized: false
-    property bool navigationVisible: width >= 820
+    // At the original 760-DIP window both the 240-DIP sidebar and the conversation fit.
+    readonly property bool compactNavigation: width < 760
+    property bool wideNavigationOpen: true
+    property bool compactNavigationOpen: false
+    readonly property bool navigationVisible: compactNavigation ? compactNavigationOpen : wideNavigationOpen
+    onCompactNavigationChanged: if (!compactNavigation) compactNavigationOpen = false
+    onNavigationVisibleChanged: {
+        if (navigationVisible) return
+        let item = root.Window.window?.activeFocusItem
+        while (item && item !== navigation) item = item.parent
+        if (!item) return
+        if (navigationToggle.visible) navigationToggle.forceActiveFocus(Qt.TabFocusReason)
+        else if (managementView.item) managementView.item.focusEntry()
+    }
     property bool materialActive: false
     property bool pictureActive: false
     property string dismissedConnectionError: ""
@@ -399,7 +412,8 @@ GX.Page {
                        : root.materialActive ? Qt.alpha(Qt.tint(GX.GxdePalette.window, GX.GxdePalette.settingsNav), 0.84)
                        : GX.GxdeTheme.isDark ? "#171717" : "#f7f7f8"
             }
-            Layout.preferredWidth: Math.min(280, Math.max(200, root.width * 0.267))
+            Layout.preferredWidth: root.compactNavigation ? Math.min(240, root.width / 2)
+                                                          : Math.max(240, Math.min(280, root.width * 0.267))
             Layout.minimumWidth: 180
             Layout.fillHeight: true
             visible: root.navigationVisible
@@ -432,6 +446,7 @@ GX.Page {
             onTodoRequested: root.todoRequested()
         }
         Loader {
+            id: managementView
             active: root.enabled && root.managementPage !== ""
             visible: active
             Layout.fillWidth: true
@@ -472,7 +487,10 @@ GX.Page {
                         glyph: "sidebar"
                         text: root.navigationVisible ? qsTr("收起会话") : qsTr("会话列表")
                         Accessible.description: qsTr("展开或收起会话侧栏。")
-                        onClicked: root.navigationVisible = !root.navigationVisible
+                        onClicked: {
+                            if (root.compactNavigation) root.compactNavigationOpen = !root.compactNavigationOpen
+                            else root.wideNavigationOpen = !root.wideNavigationOpen
+                        }
                     }
                     GX.Label {
                         Layout.fillWidth: true

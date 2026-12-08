@@ -364,7 +364,7 @@ FocusScope {
                 objectName: rowKind === "group" ? "workspaceGroupToggle:" + workspaceId
                           : rowKind === "session" ? "workspaceSession:" + sessionId : "workspaceNotice:" + rowKey
                 width: list.width
-                implicitHeight: Metrics.controlHeight
+                implicitHeight: Math.max(Metrics.controlHeight, contentItem.implicitHeight + topPadding + bottomPadding)
                 leftPadding: rowKind === "group" ? 10 : 42
                 rightPadding: 10
                 topPadding: 2
@@ -401,6 +401,7 @@ FocusScope {
                     }
                     GX.Label {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         text: row.text
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
@@ -426,6 +427,7 @@ FocusScope {
                         objectName: "workspaceGroupAdd:" + row.workspaceId
                         visible: row.rowKind === "group"
                         enabled: root.engine.connected
+                        Layout.minimumWidth: implicitWidth
                         implicitWidth: Metrics.compactHeight
                         implicitHeight: Metrics.compactHeight
                         glyph: "add"

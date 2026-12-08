@@ -211,6 +211,10 @@ TestCase {
             required property var selectedEngine
             property alias workspace: selectedPage
             property alias selector: hostSelector
+            required property int clientTestWidth
+            required property int clientTestHeight
+            width: clientTestWidth + frameMarginLeft + frameMarginRight
+            height: clientTestHeight + frameMarginTop + frameMarginBottom
             visible: true
             title: "小埃同学"
             titlebar.menuVisible: false
@@ -297,7 +301,7 @@ TestCase {
         }
         desktop.selectSession(desktopSession.sessionId)
         engine.selectSession(b.sessionId)
-        const window = createView(dockHostFactory, {width: width, height: height,
+        const window = createView(dockHostFactory, {clientTestWidth: width, clientTestHeight: height,
                                                    desktopEngine: desktop, selectedEngine: engine})
         verify(window)
         const workspace = window.workspace
@@ -313,6 +317,60 @@ TestCase {
         }
         compare(workspace.session, b)
         return {window: window, workspace: workspace, engine: engine, a: a, b: b}
+    }
+
+    function test_openSidebarReservesSendTargetWithLongLabels() {
+        const f = dockFixture(760, 620, false)
+        const label = "这是用于窄窗检查的长标签，末尾也有内容"
+        f.b.permissions = {currentValue: "workspace-write", options: [{value: "workspace-write", name: label}]}
+        f.b.model = {provider: "local", model: "sample", reasoningEffort: "high"}
+        f.b.availableModels = [{provider: "local", providerName: label, id: "sample", name: label}]
+        f.b.reasoningEffort = "high"
+        f.b.reasoningEffortOptions = [{id: "high", name: label}]
+        f.workspace.currentDraft.text = "窄窗内只发送一次"
+        verify(findChild(f.workspace, "chatNavigation").visible)
+        verifyDockControls(f.workspace)
+        const send = findChild(f.workspace, "sendMessage")
+        verify(send.enabled)
+        mouseClick(send, send.width / 2, send.height / 2)
+        compare(f.b.sent.length, 1)
+        compare(f.b.sent[0].text, "窄窗内只发送一次")
+    }
+
+    function test_sidebarResizeKeepsTheReaderAndTransfersOnlySidebarFocus() {
+        const f = dockFixture(1000, 620, true)
+        const nav = findChild(f.workspace, "chatNavigation")
+        const mode = findChild(nav, "sidebarModeSwitch")
+        const toggle = findChild(f.workspace, "toggleChatNavigation")
+        const editor = f.workspace.composer.editor
+        const draft = f.workspace.currentDraft
+        draft.text = "未发送的第一行\n第二行"
+        mode.forceActiveFocus(Qt.TabFocusReason)
+        f.window.clientTestWidth = 760
+        tryVerify(() => f.workspace.width === 760 && nav.visible && mode.activeFocus)
+        f.window.clientTestWidth = 740
+        tryVerify(() => !nav.visible && toggle.activeFocus)
+        keyClick(Qt.Key_Space)
+        tryCompare(nav, "visible", true)
+        f.window.clientTestWidth = 1000
+        tryCompare(f.workspace, "width", 1000)
+        editor.forceActiveFocus(Qt.TabFocusReason)
+        f.window.clientTestWidth = 740
+        tryVerify(() => !nav.visible && editor.activeFocus)
+        f.window.clientTestWidth = 1000
+        tryVerify(() => nav.visible && editor.activeFocus)
+        toggle.forceActiveFocus(Qt.TabFocusReason)
+        keyClick(Qt.Key_Space)
+        tryCompare(nav, "visible", false)
+        f.window.clientTestWidth = 740
+        tryCompare(f.workspace, "width", 740)
+        f.window.clientTestWidth = 1000
+        tryCompare(f.workspace, "width", 1000)
+        verify(!nav.visible)
+        compare(f.workspace.session, f.b)
+        compare(f.workspace.currentDraft, draft)
+        compare(editor.text, "未发送的第一行\n第二行")
+        compare(f.b.sent.length, 0)
     }
 
     function sceneRect(item, rect) {
@@ -342,16 +400,29 @@ TestCase {
                 && shown.x + shown.width >= full.x + full.width - 0.01
                 && shown.y + shown.height >= full.y + full.height - 0.01
     }
-    function paintsOrTakesPointer(item) {
+    function paintsOrTakesPointer(item, overlap) {
         // Disabled controls still paint. Bare Items/layouts and drag-only receivers do not.
         if (item instanceof Control || item instanceof Text || item instanceof TextEdit
                 || item instanceof Image || item instanceof Canvas || item instanceof ShaderEffect
                 || item instanceof ShaderEffectSource)
             return true
-        if (item instanceof Rectangle)
-            return item.color.a > 0 || (item.border.width > 0 && item.border.color.a > 0)
-        if (item instanceof MouseArea)
-            return item.enabled && item.acceptedButtons !== Qt.NoButton
+        const local = item.mapFromItem(null, overlap)
+        if (item instanceof Rectangle) {
+            if (item.color.a > 0 || item.gradient) return true
+            if (item.border.width > 0 && item.border.color.a > 0) {
+                // A transparent CSD outline does not paint the middle of the client.
+                const inset = Math.max(item.border.width, item.radius)
+                if (local.x < inset || local.y < inset || local.x + local.width > item.width - inset
+                        || local.y + local.height > item.height - inset) return true
+            }
+        }
+        if (item instanceof MouseArea && item.enabled && item.acceptedButtons !== Qt.NoButton) {
+            if (!item.containmentMask) return true
+            // The native resize band occupies the outer edges, not its bounding rectangle.
+            for (let y = local.y + 0.5; y < local.y + local.height; ++y)
+                for (let x = local.x + 0.5; x < local.x + local.width; ++x)
+                    if (item.contains(Qt.point(x, y))) return true
+        }
         if (item instanceof Flickable && item.enabled && item.interactive) return true
         for (const child of item.data || []) {
             if ((child instanceof TapHandler || child instanceof DragHandler) && child.enabled)
@@ -362,7 +433,7 @@ TestCase {
     function coveringInBranch(item, bounds) {
         if (!item.visible || item.opacity <= 0) return null
         const overlap = intersection(clippedSceneRect(item), bounds)
-        if (overlap.width > 0.01 && overlap.height > 0.01 && paintsOrTakesPointer(item)) return item
+        if (overlap.width > 0.01 && overlap.height > 0.01 && paintsOrTakesPointer(item, overlap)) return item
         if (item.clip && (!overlap.width || !overlap.height)) return null
         for (const child of item.children) {
             const cover = coveringInBranch(child, bounds)
@@ -383,7 +454,7 @@ TestCase {
                     if (cover) return cover
                 }
             }
-            if (branch.z < 0 && paintsOrTakesPointer(branch.parent)) return branch.parent
+            if (branch.z < 0 && paintsOrTakesPointer(branch.parent, bounds)) return branch.parent
         }
         return null
     }
@@ -1055,8 +1126,8 @@ TestCase {
         keyClick(Qt.Key_Right, Qt.ShiftModifier)
         compare(editor.selectedText, original.slice(2, 4))
         for (const size of [{width: 1180, height: 780}, {width: 1440, height: 900}, {width: 740, height: 520}]) {
-            f.window.width = size.width
-            f.window.height = size.height
+            f.window.clientTestWidth = size.width
+            f.window.clientTestHeight = size.height
             tryCompare(workspace, "width", size.width)
             verifyDockControls(workspace)
             compare(workspace.composer.editor, editor)
@@ -1303,7 +1374,11 @@ TestCase {
         compare(field.text, "只属于 B 的草稿")
         const confirm = data.tag === "reordered-confirm"
         if (confirm) mouseClick(findChild(dialog, "confirmChatAction"))
-        else keyClick(Qt.Key_Escape)
+        else {
+            // Quick Test sends keys to the active native window, not just its focused item.
+            tryVerify(() => dialog.active && field.activeFocus)
+            keyClick(Qt.Key_Escape)
+        }
         tryCompare(dialog, "visible", false)
         const destination = data.tag === "removed" ? "sessionSearch"
                             : data.tag === "collapsed" ? "toggleChatNavigation" : "sessionActions_B"
@@ -1314,7 +1389,7 @@ TestCase {
             keyClick(Qt.Key_Space)
             keyClick(Qt.Key_Down)
             keyClick(Qt.Key_Return)
-            tryVerify(() => dialog.visible && field.activeFocus)
+            tryVerify(() => dialog.visible && dialog.active && field.activeFocus)
             compare(dialog.values.sessionId, "B")
             keyClick(Qt.Key_Escape)
             tryCompare(dialog, "visible", false)
