@@ -1,0 +1,126 @@
+--- a/libs/qwindowkit/src/core/CMakeLists.txt
++++ b/libs/qwindowkit/src/core/CMakeLists.txt
+@@ -96,7 +96,7 @@
+     LINKS_PRIVATE ${_links_private}
+     QT_LINKS Core Gui
+     QT_INCLUDE_PRIVATE Core Gui
+-    INCLUDE_PRIVATE . contexts kernel shared style
++    INCLUDE_PRIVATE . contexts kernel shared style "${GX7_PORT_DIR}/win32"
+     MACRO_PREFIX QWK_CORE
+ )
+ 
+--- a/libs/qwindowkit/src/core/shared/qwkwindowsextra_p.h
++++ b/libs/qwindowkit/src/core/shared/qwkwindowsextra_p.h
+@@ -487,14 +487,12 @@
+         return 0;
+     }
+ 
+-    inline int getResizeBorderThickness(HWND hwnd) {
++    inline SIZE getResizeBorderThickness(HWND hwnd) {
+         Q_ASSERT(hwnd);
+         const quint32 dpi = getDpiForWindow(hwnd);
+-        // When DPI is 96, SM_CXSIZEFRAME is 4px, SM_CXPADDEDBORDER is also 4px,
+-        // so the result should be 8px. This result won't be affected by OS version,
+-        // it's 8px in Win7, and so in Win11.
+-        return getSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) +
+-               getSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
++        const int padding = getSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
++        return {getSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) + padding,
++                getSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) + padding};
+     }
+ 
+     inline int getTitleBarHeight(HWND hwnd) {
+--- a/libs/qwindowkit/src/core/contexts/win32windowcontext.cpp
++++ b/libs/qwindowkit/src/core/contexts/win32windowcontext.cpp
+@@ -33,6 +33,7 @@
+ 
+ #include "qwkglobal_p.h"
+ #include "qwkwindowsextra_p.h"
++#include "gx7_frame_edges.h"
+ 
+ #include <shellapi.h>
+ 
+@@ -1821,15 +1822,14 @@
+                 QPoint qtScenePos = QHighDpi::fromNativeLocalPosition(point2qpoint(nativeLocalPos),
+                                                                       m_windowHandle.data());
+ 
+-                int frameSize = getResizeBorderThickness(hWnd);
++                const SIZE frameSize = getResizeBorderThickness(hWnd);
+ 
+                 bool isFixedWidth = isHostWidthFixed();
+                 bool isFixedHeight = isHostHeightFixed();
+                 bool isFixedSize = isHostSizeFixed();
+-                bool isInLeftBorder = nativeLocalPos.x <= frameSize;
+-                bool isInTopBorder = nativeLocalPos.y <= frameSize;
+-                bool isInRightBorder = nativeLocalPos.x > clientWidth - frameSize;
+-                bool isInBottomBorder = nativeLocalPos.y > clientHeight - frameSize;
++                const auto [isInLeftBorder, isInTopBorder, isInRightBorder, isInBottomBorder] =
++                    gx7::win32::clientEdges(nativeLocalPos.x, nativeLocalPos.y, clientWidth,
++                                            clientHeight, frameSize.cx, frameSize.cy);
+                 bool isInTitleBar = isInTitleBarDraggableArea(qtScenePos);
+                 WindowAgentBase::SystemButton sysButtonType = WindowAgentBase::Unknown;
+                 bool isInCaptionButtons = isInSystemButtons(qtScenePos, &sysButtonType);
+@@ -1844,10 +1844,12 @@
+                     // this is also the normal behavior of a native Win32 window (but only when the
+                     // window is not maximized/fullscreen/minimized, of course).
+                     if (isWindowNoState(hWnd)) {
+-                        static constexpr const quint8 kBorderSize = 2;
+-                        bool isTop = nativeLocalPos.y <= kBorderSize;
+-                        bool isLeft = nativeLocalPos.x <= kBorderSize;
+-                        bool isRight = nativeLocalPos.x > clientWidth - kBorderSize;
++                        // Keep QWK's narrow two-physical-pixel strip over caption buttons.
++                        const auto buttonEdges = gx7::win32::clientEdges(
++                            nativeLocalPos.x, nativeLocalPos.y, clientWidth, clientHeight, 2, 2);
++                        const bool isTop = buttonEdges.top;
++                        const bool isLeft = buttonEdges.left;
++                        const bool isRight = buttonEdges.right;
+                         if (isTop || isLeft || isRight) {
+                             if (isFixedSize || dontOverrideCursor) {
+                                 // The user doesn't want the window to be resized, so we tell
+@@ -2396,12 +2398,12 @@
+             // then the window is clipped to the monitor so that the resize handle
+             // do not appear because you don't need them (because you can't resize
+             // a window when it's maximized unless you restore it).
+-            const LONG frameSize = getResizeBorderThickness(hWnd);
+-            clientRect->top += frameSize;
++            const SIZE frameSize = getResizeBorderThickness(hWnd);
++            clientRect->top += frameSize.cy;
+             if (!isSystemBorderEnabled()) {
+-                clientRect->bottom -= frameSize;
+-                clientRect->left += frameSize;
+-                clientRect->right -= frameSize;
++                clientRect->bottom -= frameSize.cy;
++                clientRect->left += frameSize.cx;
++                clientRect->right -= frameSize.cx;
+             }
+         }
+         // Attempt to detect if there's an autohide taskbar, and if
+@@ -2503,9 +2505,9 @@
+         };
+         const auto getNativeGlobalPosFromKeyboard = [hWnd]() -> POINT {
+             const bool maxOrFull = isMaximized(hWnd) || isFullScreen(hWnd);
+-            const int frameSize = getResizeBorderThickness(hWnd);
++            const SIZE frameSize = getResizeBorderThickness(hWnd);
+             const int horizontalOffset =
+-                ((maxOrFull || !isSystemBorderEnabled()) ? 0 : frameSize);
++                ((maxOrFull || !isSystemBorderEnabled()) ? 0 : frameSize.cx);
+             const auto verticalOffset = [hWnd, maxOrFull, frameSize]() -> int {
+                 const int titleBarHeight = getTitleBarHeight(hWnd);
+                 if (!isSystemBorderEnabled()) {
+@@ -2513,14 +2515,14 @@
+                 }
+                 if (isWin11OrGreater()) {
+                     if (maxOrFull) {
+-                        return (titleBarHeight + frameSize);
++                        return (titleBarHeight + frameSize.cy);
+                     }
+                     return titleBarHeight;
+                 }
+                 if (maxOrFull) {
+                     return titleBarHeight;
+                 }
+-                return titleBarHeight - frameSize;
++                return titleBarHeight - frameSize.cy;
+             }();
+             RECT windowPos{};
+             ::GetWindowRect(hWnd, &windowPos);
