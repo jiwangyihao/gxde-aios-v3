@@ -54,7 +54,9 @@ GX.ApplicationWindow {
     maximumWidth: minimumWidth
     width: minimumWidth
     minimumHeight: Math.min(100, Screen.desktopAvailableHeight || 100)
-    height: Math.max(minimumHeight, Math.min(Math.max(136, panel.implicitHeight + 12), Screen.desktopAvailableHeight || 480))
+    // The compact list reserves an 80px viewport; populated rows add 8px of breathing room.
+    height: Math.max(minimumHeight, Math.min(Screen.desktopAvailableHeight || 480,
+        Math.max(Math.max(80, Math.min(6, rows.length) * rowHeight + Metrics.spaceM) + 56, panel.implicitHeight + 12)))
     visible: false
     flags: Qt.Window | Qt.FramelessWindowHint | (store.todoOnTop ? Qt.WindowStaysOnTopHint : 0)
     color: "transparent"
@@ -67,6 +69,11 @@ GX.ApplicationWindow {
     function openWindow(addEntry) {
         if (visibility === Window.Minimized) showNormal()
         else if (!visible) show()
+        if (newEntry.visible) {
+            newEntry.raise()
+            newEntry.requestActivate()
+            return
+        }
         // The row editor is a separate native window; activating its parent steals focus.
         if (editDialog.visible) {
             const editor = editText.Window.window
@@ -76,7 +83,7 @@ GX.ApplicationWindow {
         }
         raise()
         requestActivate()
-        if (newEntry.visible || removeDialog.visible) return
+        if (removeDialog.visible) return
         if (newTodo.text.length) showQuickEntry()
         else if (addEntry) openNewEntry()
         else focusDefault(Qt.OtherFocusReason)
@@ -95,9 +102,11 @@ GX.ApplicationWindow {
         if (restore) newButton.forceActiveFocus(Qt.BacktabFocusReason)
     }
     function openNewEntry() {
-        newEntry.opener = activeFocusItem || newButton
-        newEntry.open()
-        entryText.forceActiveFocus()
+        if (!newEntry.visible) newEntry.opener = activeFocusItem || newButton
+        newEntry.show()
+        newEntry.raise()
+        newEntry.requestActivate()
+        entryText.forceActiveFocus(Qt.PopupFocusReason)
     }
     function appendDraft(text) {
         if (!text) return
@@ -327,10 +336,10 @@ GX.ApplicationWindow {
             else todoWindow.hideWindow()
         }
     }
-    Shortcut { sequences: [StandardKey.New]; enabled: todoWindow.visible && !newEntry.opened && !editDialog.opened && !removeDialog.opened; onActivated: todoWindow.showQuickEntry() }
+    Shortcut { sequences: [StandardKey.New]; enabled: todoWindow.visible && !newEntry.visible && !editDialog.opened && !removeDialog.opened; onActivated: todoWindow.showQuickEntry() }
     Shortcut {
         sequences: [StandardKey.Find]
-        enabled: todoWindow.active && !newEntry.opened && !editDialog.opened && !removeDialog.opened
+        enabled: todoWindow.active && !newEntry.visible && !editDialog.opened && !removeDialog.opened
         onActivated: todoWindow.showFilters()
     }
 
@@ -344,6 +353,8 @@ GX.ApplicationWindow {
         spacing: Metrics.spaceXS
         RowLayout {
             Layout.fillWidth: true
+            // With rows present, spare height belongs to the list, not to the title's drag area.
+            Layout.maximumHeight: todoWindow.rows.length ? implicitHeight : Number.POSITIVE_INFINITY
             spacing: Metrics.spaceXS
             GX.Label { text: qsTr("待办"); font.pixelSize: Metrics.bodySize; font.weight: Font.DemiBold; Accessible.role: Accessible.Heading }
             GX.Label {
@@ -517,6 +528,7 @@ GX.ApplicationWindow {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 0
+            Layout.topMargin: Metrics.spaceS - panel.spacing
             // Filtering must not resize the window under the pointer.
             Layout.preferredHeight: Math.max(52, Math.min(6, todoWindow.rows.length) * todoWindow.rowHeight)
             // A changed host snapshot replaces the delegates. Capture the actual focused
@@ -526,7 +538,7 @@ GX.ApplicationWindow {
             property var returnTarget: null
             function targetOf(control) {
                 const row = control?.focusRow
-                return row ? {owner: modelOwner, id: row.modelData.id, more: control === row.moreControl} : null
+                return row ? {owner: modelOwner, id: row.modelData.id, remove: control === row.removeControl} : null
             }
             function replaceRows() {
                 if (!returnTarget) returnTarget = targetOf(todoWindow.activeFocusItem)
@@ -558,7 +570,9 @@ GX.ApplicationWindow {
                     forceLayout()
                     const row = itemAtIndex(i)
                     if (row && row.modelData.id === focusId) {
-                        const control = target.more ? row.moreControl : row.checkControl
+                        if (target.remove && !row.removeControl.visible && row.checkControl.enabled)
+                            row.checkControl.forceActiveFocus(Qt.TabFocusReason)
+                        const control = target.remove ? row.removeControl : row.checkControl
                         if (control.enabled) {
                             control.forceActiveFocus(Qt.TabFocusReason)
                             return
@@ -569,37 +583,48 @@ GX.ApplicationWindow {
             }
             spacing: 0
             clip: true
+            readonly property real railWidth: contentHeight > height ? ScrollBar.vertical.width : 0
             ScrollBar.vertical: GX.ScrollBar {}
             delegate: GX.Frame {
                 id: todoRow
                 required property var modelData
-                readonly property Item dragLabel: todoText
                 readonly property Item checkControl: doneCheck
-                readonly property Item moreControl: moreButton
+                readonly property Item removeControl: removeRowButton
                 Keys.onPressed: event => {
                     if ((event.key === Qt.Key_Menu && event.modifiers === Qt.NoModifier)
                             || (event.key === Qt.Key_F10 && event.modifiers === Qt.ShiftModifier)) {
                         event.accepted = true
-                        if (!event.isAutoRepeat) rowMenu.openFor(todoRow, moreButton.activeFocus ? moreButton : doneCheck)
+                        if (!event.isAutoRepeat) rowMenu.openFor(todoRow, removeRowButton.activeFocus ? removeRowButton : doneCheck)
                     }
                 }
-                width: todoList.width - (todoList.ScrollBar.vertical.visible ? todoList.ScrollBar.vertical.width : 0)
+                width: todoList.width - todoList.railWidth
                 height: todoWindow.rowHeight
                 font.pixelSize: Metrics.bodySize
                 padding: 0
-                leftPadding: Metrics.spaceM
-                rightPadding: Metrics.spaceXS
+                leftPadding: Metrics.spaceXS
+                rightPadding: Metrics.spaceM
                 background: Rectangle {
+                    anchors.fill: parent
+                    anchors.leftMargin: Metrics.spaceXS
+                    anchors.rightMargin: Metrics.spaceXS
+                    anchors.topMargin: 2
+                    anchors.bottomMargin: 2
                     radius: Metrics.radiusL
                     color: rowHover.hovered ? GX.GxdePalette.itemHover : "transparent"
                 }
                 HoverHandler { id: rowHover; blocking: false }
+                TapHandler {
+                    acceptedButtons: Qt.RightButton
+                    onTapped: rowMenu.openFor(todoRow, doneCheck)
+                }
+                Accessible.onPressAction: rowMenu.openFor(todoRow, doneCheck)
+                Accessible.onToggleAction: doneCheck.requestToggle(todoRow.modelData)
                 Accessible.role: Accessible.ListItem
                 Accessible.name: (modelData.done ? qsTr("共享待办：%1，已完成") : qsTr("共享待办：%1，未完成")).arg(modelData.text)
                 Accessible.description: qsTr("ID=%1; revision=%2").replace(
                     /%[12](?!\d)/g, token => token === "%1" ? modelData.id : String(modelData.revision))
                 contentItem: RowLayout {
-                    spacing: Metrics.spaceS
+                    spacing: 5
                     GX.CheckBox {
                         id: doneCheck
                         readonly property Item focusRow: todoRow
@@ -607,6 +632,10 @@ GX.ApplicationWindow {
                         implicitWidth: Math.max(Metrics.controlHeight, implicitIndicatorWidth + leftPadding + rightPadding)
                         implicitHeight: Math.max(Metrics.controlHeight, implicitIndicatorHeight + topPadding + bottomPadding)
                         padding: Metrics.spaceXS
+                        indicator.width: 18
+                        indicator.height: 18
+                        indicator.x: Math.round((doneCheck.width - doneCheck.indicator.width) / 2)
+                        indicator.y: Math.round((doneCheck.height - doneCheck.indicator.height) / 2)
                         topPadding: padding
                         hoverEnabled: true
                         focusPolicy: Qt.StrongFocus
@@ -659,20 +688,36 @@ GX.ApplicationWindow {
                         maximumLineCount: 1
                         elide: Text.ElideRight
                         clip: true
+                        font.pixelSize: Metrics.bodySize - 1
                         font.strikeout: todoRow.modelData.done
-                        color: todoRow.modelData.done ? GX.GxdePalette.dialogMessage : GX.GxdePalette.text
+                        color: todoRow.modelData.done ? GX.GxdePalette.textDisabled : GX.GxdePalette.text
                     }
-                    ActionIconButton {
-                        id: moreButton
-                        readonly property Item focusRow: todoRow
-                        Layout.minimumWidth: implicitWidth
-                        glyph: "more"
-                        text: qsTr("更多")
-                        focusPolicy: Qt.StrongFocus
-                        Accessible.name: qsTr("管理待办：%1").arg(todoRow.modelData.text)
-                        onClicked: rowMenu.openFor(todoRow, moreButton)
-                        Keys.onReturnPressed: event => { if (!event.isAutoRepeat) clicked() }
-                        Keys.onEnterPressed: event => { if (!event.isAutoRepeat) clicked() }
+                    Item {
+                        Layout.preferredWidth: 26
+                        Layout.preferredHeight: 26
+                        ActionIconButton {
+                            id: removeRowButton
+                            readonly property Item focusRow: todoRow
+                            property var pressedRef: null
+                            anchors.fill: parent
+                            visible: rowHover.hovered || doneCheck.activeFocus || activeFocus
+                            enabled: todoWindow.writable
+                            glyph: "close"
+                            text: qsTr("删除待办：%1").arg(todoRow.modelData.text)
+                            function askRemove(ref) {
+                                if (!ref || !todoWindow.canWrite(ref) || ref.owner !== doneCheck.rowOwner
+                                        || ref.id !== todoRow.modelData.id || ref.revision !== todoRow.modelData.revision) return
+                                todoList.returnTarget = todoList.targetOf(removeRowButton)
+                                todoWindow.removeRef = ref
+                                removeDialog.open()
+                            }
+                            onPressed: pressedRef = todoWindow.captureRow(todoRow.modelData)
+                            onCanceled: pressedRef = null
+                            onClicked: { const ref = pressedRef; pressedRef = null; askRemove(ref) }
+                            Accessible.onPressAction: askRemove(todoWindow.captureRow(todoRow.modelData))
+                            Keys.onReturnPressed: event => { if (!event.isAutoRepeat) askRemove(todoWindow.captureRow(todoRow.modelData)) }
+                            Keys.onEnterPressed: event => { if (!event.isAutoRepeat) askRemove(todoWindow.captureRow(todoRow.modelData)) }
+                        }
                     }
                 }
             }
@@ -681,9 +726,9 @@ GX.ApplicationWindow {
                 id: rowDrag
                 parent: todoList
                 anchors.fill: parent
-                anchors.rightMargin: todoList.ScrollBar.vertical.visible ? todoList.ScrollBar.vertical.width : 0
+                anchors.rightMargin: todoList.railWidth
                 z: 1
-                enabled: todoWindow.writable && !todoWindow.filtering && todoList.count > 1 && !!service.orderRevision
+                enabled: todoWindow.writable
                 acceptedButtons: Qt.LeftButton
                 preventStealing: true
                 containmentMask: QtObject {
@@ -692,38 +737,51 @@ GX.ApplicationWindow {
                         if (rowDrag.gesture) return true
                         const row = todoList.itemAt(p.x + todoList.contentX, p.y + todoList.contentY)
                         if (!row) return false
-                        const label = row.dragLabel
-                        const x = label.mapFromItem(rowDrag, p.x, p.y).x
-                        return x >= 0 && x < label.width
+                        for (const control of [row.checkControl, row.removeControl]) {
+                            const local = control.mapFromItem(rowDrag, p.x, p.y)
+                            if (control.visible && local.x >= 0 && local.x < control.width
+                                    && local.y >= 0 && local.y < control.height) return false
+                        }
+                        return true
                     }
                 }
                 property var gesture: null
                 property bool moving: false
+                property real startX: 0
                 property real startY: 0
-                readonly property int slot: !moving || !containsMouse ? -1 : Math.max(0, Math.min(todoList.count,
+                readonly property int slot: !moving || !gesture?.order || !containsMouse ? -1 : Math.max(0, Math.min(todoList.count,
                     Math.floor((mouseY + todoList.contentY - todoList.originY) / todoWindow.rowHeight + 0.5)))
-                cursorShape: moving ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                cursorShape: moving && gesture?.order ? Qt.ClosedHandCursor : Qt.PointingHandCursor
                 onPressed: mouse => {
                     const row = todoList.itemAt(mouse.x + todoList.contentX, mouse.y + todoList.contentY)
-                    if (!row || mouse.source !== Qt.MouseEventNotSynthesized) {
-                        mouse.accepted = false
-                        return
-                    }
-                    gesture = {owner: service.ownerId, id: row.modelData.id, order: service.orderRevision}
+                    if (!row || !row.checkControl.enabled) { mouse.accepted = false; return }
+                    const canDrag = !todoWindow.filtering && todoList.count > 1 && mouse.source === Qt.MouseEventNotSynthesized
+                    gesture = {owner: row.checkControl.rowOwner, item: row.modelData, order: canDrag ? service.orderRevision : ""}
+                    startX = mouse.x
                     startY = mouse.y
                 }
                 onPositionChanged: mouse => {
-                    if (gesture && Math.abs(mouse.y - startY) >= Qt.styleHints.startDragDistance) moving = true
+                    if (gesture && Math.abs(mouse.x - startX) + Math.abs(mouse.y - startY) >= Qt.styleHints.startDragDistance)
+                        moving = true
                 }
                 onCanceled: { gesture = null; moving = false }
                 onReleased: mouse => {
                     const ref = gesture
+                    const dragged = moving
                     const pos = slot
                     gesture = null
                     moving = false
-                    if (!ref || ref.owner !== service.ownerId || pos < 0 || mouse.x < 0 || mouse.x >= width
+                    if (!ref || ref.owner !== service.ownerId || mouse.x < 0 || mouse.x >= width
                             || mouse.y < 0 || mouse.y >= height) return
-                    service.moveTodo(ref.owner, ref.id, pos < todoList.count ? todoWindow.rows[pos].id : "", ref.order)
+                    if (dragged) {
+                        if (pos >= 0) service.moveTodo(ref.owner, ref.item.id, pos < todoList.count ? todoWindow.rows[pos].id : "", ref.order)
+                        return
+                    }
+                    const row = todoList.itemAt(mouse.x + todoList.contentX, mouse.y + todoList.contentY)
+                    if (row && row.checkControl.enabled && row.modelData.id === ref.item.id) {
+                        row.checkControl.forceActiveFocus(Qt.MouseFocusReason)
+                        row.checkControl.requestToggle(ref.item)
+                    }
                 }
                 Rectangle {
                     visible: rowDrag.slot >= 0
@@ -736,7 +794,7 @@ GX.ApplicationWindow {
                 Timer {
                     interval: 75
                     repeat: true
-                    running: rowDrag.moving && rowDrag.containsMouse && todoList.contentHeight > todoList.height
+                    running: rowDrag.moving && !!rowDrag.gesture?.order && rowDrag.containsMouse && todoList.contentHeight > todoList.height
                         && (rowDrag.mouseY < todoWindow.rowHeight / 2 || rowDrag.mouseY > rowDrag.height - todoWindow.rowHeight / 2)
                     onTriggered: {
                         const step = rowDrag.mouseY < rowDrag.height / 2 ? -1 : 1
@@ -910,102 +968,116 @@ GX.ApplicationWindow {
         }
     }
 
-    GX.Dialog {
+    GX.ApplicationWindow {
         id: newEntry
+        objectName: "todoNewEntryWindow"
         property Item opener: null
-        font.pixelSize: Metrics.bodySize
-        focus: true
-        movable: false
-        blurBehind: false
-        margins: Metrics.spaceXL
-        topMargin: Math.min(margins, (todoWindow.height - height) / 2)
-        bottomMargin: topMargin
+        readonly property int inset: 11
         title: qsTr("新建待办")
-        anchors.centerIn: parent
-        width: Math.min(360, todoWindow.width - 32)
-        height: Math.min(implicitHeight, todoWindow.height - 4)
-        modal: true
-        onOpened: entryText.forceActiveFocus()
-        onClosed: {
+        transientParent: todoWindow
+        modality: Qt.WindowModal
+        flags: Qt.Dialog | Qt.WindowTitleHint | Qt.WindowCloseButtonHint
+        visible: false
+        minimumWidth: Math.min(320, todoWindow.Screen.desktopAvailableWidth || 320)
+        maximumWidth: minimumWidth
+        width: minimumWidth
+        height: Math.min(entryFields.implicitHeight + entryButtons.implicitHeight + Metrics.spaceS + 2 * inset,
+                         todoWindow.Screen.desktopAvailableHeight || 480)
+        onClosing: event => { if (todoWindow.pending?.dialog === newEntry) event.accepted = false }
+        onVisibleChanged: {
+            if (visible) { placement.watchEditor(newEntry); return }
+            if (!opener) return
+            placement.watchEditor(null)
             const target = opener
             opener = null
-            if (todoWindow.visible && target && target.visible && target.enabled)
-                target.forceActiveFocus(Qt.BacktabFocusReason)
+            Qt.callLater(() => {
+                if (!newEntry.visible && todoWindow.visible && target && target.visible && target.enabled)
+                    target.forceActiveFocus(Qt.BacktabFocusReason)
+            })
         }
-        closePolicy: todoWindow.pending ? Popup.NoAutoClose : Popup.CloseOnEscape
-        contentItem: TodoViewport {
-            paneName: newEntry.title
-            id: entryContent
-            implicitHeight: entryFields.implicitHeight
-            contentHeight: entryFields.implicitHeight
-            ColumnLayout {
-                id: entryFields
-                x: entryContent.leadingGutter
-                width: entryContent.availableWidth
-                AddField {
-                    id: entryText
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    placeholderText: qsTr("要做的事…")
-                    Accessible.name: qsTr("新待办内容")
-                    readonly property real textViewportWidth: width - leftPadding - rightPadding
-                    onTextViewportWidthChanged: Qt.callLater(revealSelectedRange)
-                    function revealSelectedRange() {
-                        if (!activeFocus || selectionStart === selectionEnd) return
-                        // Qt follows the caret, not the far edge of a backward selection.
-                        // Reveal both ends if they fit; keep the caret visible if they do not.
-                        ensureVisible(cursorPosition === selectionStart ? selectionEnd : selectionStart)
-                        ensureVisible(cursorPosition)
+        Shortcut { sequence: "Escape"; enabled: newEntry.active && !todoWindow.pending; onActivated: newEntry.close() }
+        component EntryButton: GX.Button {
+            font.pixelSize: Metrics.bodySize - 1
+            topPadding: 3
+            bottomPadding: 3
+            implicitHeight: Math.max(27, implicitContentHeight + topPadding + bottomPadding)
+            Layout.preferredWidth: Math.max(80, implicitWidth)
+            focusPolicy: Qt.StrongFocus
+            hoverEnabled: true
+            Keys.onReturnPressed: event => { if (!event.isAutoRepeat) clicked() }
+            Keys.onEnterPressed: event => { if (!event.isAutoRepeat) clicked() }
+        }
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: newEntry.inset
+            spacing: Metrics.spaceS
+            TodoViewport {
+                id: entryContent
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.minimumHeight: 0
+                paneName: newEntry.title
+                contentHeight: entryFields.implicitHeight
+                function revealFocusedLine() {
+                    if (entryText.activeFocus)
+                        scrollTo(originY + Math.round((entryText.height - height) / 2))
+                }
+                onHeightChanged: Qt.callLater(revealFocusedLine)
+                ColumnLayout {
+                    id: entryFields
+                    x: entryContent.overflows ? entryContent.leadingGutter : 0
+                    width: entryContent.overflows ? entryContent.availableWidth : entryContent.width
+                    spacing: Metrics.spaceXS
+                    AddField {
+                        id: entryText
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        font.pixelSize: Metrics.bodySize - 1
+                        leftPadding: Metrics.spaceS
+                        rightPadding: Metrics.spaceS
+                        topPadding: 3
+                        bottomPadding: 3
+                        implicitHeight: Math.max(27, contentHeight + topPadding + bottomPadding)
+                        placeholderText: qsTr("要做的事…")
+                        Accessible.name: qsTr("新待办内容")
+                        readonly property real textViewportWidth: width - leftPadding - rightPadding
+                        onTextViewportWidthChanged: Qt.callLater(revealSelectedRange)
+                        function revealSelectedRange() {
+                            if (!activeFocus || selectionStart === selectionEnd) return
+                            ensureVisible(cursorPosition === selectionStart ? selectionEnd : selectionStart)
+                            ensureVisible(cursorPosition)
+                        }
+                        onAccepted: todoWindow.submitText(entryText, newEntry, null)
+                        onActiveFocusChanged: if (activeFocus) Qt.callLater(entryContent.revealFocusedLine)
                     }
-                    onAccepted: todoWindow.submitText(entryText, newEntry, null)
-                    onActiveFocusChanged: if (activeFocus && entryTransfer.visible)
-                        entryContent.scrollTo(entryContent.originY)
-                }
-                GX.Label {
-                    visible: todoWindow.needsServiceAttention || service.busy
-                    text: todoWindow.serviceStatus
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                    textFormat: Text.PlainText
-                }
-                DraftTransfer {
-                    id: entryTransfer
-                    field: entryText
-                    onButtonFocused: entryContent.scrollTo(entryContent.originY + entryContent.contentHeight - entryContent.height)
+                    GX.Label {
+                        visible: todoWindow.needsServiceAttention || service.busy
+                        text: todoWindow.serviceStatus
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        textFormat: Text.PlainText
+                    }
+                    DraftTransfer {
+                        id: entryTransfer
+                        field: entryText
+                        onButtonFocused: entryContent.scrollTo(entryContent.originY + entryContent.contentHeight - entryContent.height)
+                    }
                 }
             }
-        }
-        footer: GX.DialogButtonBox {
-            id: entryButtons
-            // Size the row for the supplied buttons rather than the native box's standard delegates.
-            contentItem.implicitHeight: Math.max(entrySubmitButton.implicitHeight, entryCancelButton.implicitHeight)
-            GX.Button {
-                id: entrySubmitButton
-                highlighted: true
-                font.weight: Font.DemiBold
-                width: entryButtons.availableWidth / entryButtons.count
-                implicitHeight: Math.max(Metrics.controlHeight, implicitContentHeight + topPadding + bottomPadding)
-                leftPadding: Metrics.spaceL
-                rightPadding: Metrics.spaceL
-                hoverEnabled: true
-                focusPolicy: Qt.StrongFocus
-                text: qsTr("添加待办")
-                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
-                enabled: todoWindow.canAdd(entryText)
-                onClicked: todoWindow.submitText(entryText, newEntry, null)
-            }
-            GX.Button {
-                id: entryCancelButton
-                width: entryButtons.availableWidth / entryButtons.count
-                implicitHeight: Math.max(Metrics.controlHeight, implicitContentHeight + topPadding + bottomPadding)
-                leftPadding: Metrics.spaceL
-                rightPadding: Metrics.spaceL
-                hoverEnabled: true
-                focusPolicy: Qt.StrongFocus
-                text: qsTr("取消")
-                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
-                enabled: !todoWindow.pending
-                onClicked: newEntry.reject()
+            RowLayout {
+                id: entryButtons
+                Layout.alignment: Qt.AlignRight
+                spacing: Metrics.spaceS
+                EntryButton {
+                    text: qsTr("确定")
+                    enabled: todoWindow.canAdd(entryText)
+                    onClicked: todoWindow.submitText(entryText, newEntry, null)
+                }
+                EntryButton {
+                    text: qsTr("取消")
+                    enabled: !todoWindow.pending
+                    onClicked: newEntry.close()
+                }
             }
         }
     }

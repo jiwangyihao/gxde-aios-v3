@@ -23,7 +23,9 @@ CASES = {'f050': 2, 'f125': 2, 'f050_done_conflict': 1, 'f136': 1,
          'todo_viewport_forms': 1, 'todo_viewport_edit': 1, 'todo_entry_tail': 1,
          'todo_tray_draft': 1, 'todo_filter_focus': 1, 'todo_bulk_scope': 2,
          'todo_draft_owner': 1, 'todo_readstate': 1, 'todo_menu_replaced': 1,
-         'todo_list_presentation': 1}  # Required Host generations.
+         'todo_list_presentation': 1, 'todo_add_rows': 1,
+         'todo_add_rows_duplicates': 1}  # Required Host generations.
+CASE_MODULES = {'todo_add_rows_duplicates': 'todo_add_rows'}
 NODE = '/mnt/runtime/node_modules/node/bin/node'
 APP = Path('/mnt/install/usr/bin/gxde-aios-desktop')
 
@@ -166,7 +168,8 @@ class Lab:
         if locale is not None:
             env.update(LANG=locale, LC_ALL=locale)
         display = '-screen 0 1600x1000x24 -nolisten tcp -noreset'
-        if self.case == 'todo_list_presentation': display += ' -dpi 96'
+        if self.case in ('todo_list_presentation', 'todo_add_rows', 'todo_add_rows_duplicates'):
+            display += ' -dpi 96'
         argv = ['xvfb-run','-a','-s',display,'dbus-run-session','--',
                 '/usr/bin/python3','-B',str(HERE/'seat.py'),name,mode,self.case]
         pipe = self.pipe(argv,env,tag)
@@ -222,7 +225,7 @@ def inside(case):
         app[mode+'Entry'] = {'path':str(entry),'sha256':digest(entry)}
     lab = Lab(case); lab.save('installed',app)
     try:
-        result = importlib.import_module(case).run(lab)
+        result = importlib.import_module(CASE_MODULES.get(case, case)).run(lab)
         assert lab.generation == CASES[case] and lab.host is None and not lab.actors, 'Incomplete scenario lifecycle'
         lab.save('result',{'case':case,'passed':True,'business':result,'processes':lab.processes,'installed':app})
         return 0

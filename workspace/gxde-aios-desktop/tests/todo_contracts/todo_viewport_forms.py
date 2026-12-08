@@ -116,7 +116,7 @@ def _exercise(lab, actor, state, label, protected, sibling, *, kind, action,
     elif action == 'confirm' or external is not None:
         focus = dict(kind='new-entry')
     else:
-        focus = dict(kind='more', id=expected_capture['id'], revision=expected_capture['revision'])
+        focus = dict(kind='delete', id=expected_capture['id'], revision=expected_capture['revision'])
     restored = step('restored-original-focus', 'restored', snapshot=state['todo'], focus=focus,
                     forbiddenId=sibling['id'])
     assert restored['focused']['ownerId'] == state['todo']['owner']['hostId']

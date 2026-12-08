@@ -21,14 +21,14 @@ from todo_compact_surface import measure_surface, start_compositor
 TITLE, QUICK, SEARCH = '待办 · GXDE AIOS', '新的待办内容', '筛选待办文本'
 FILTER, CLEAR, EMPTY, MISS, NO_STATE = '按完成状态筛选', '清除筛选', '没有待办', '本次搜索无结果', '没有符合条件的待办'
 SHORT, LONG = 'Cedar meeting', 'Ledger-' + 'LongUnbrokenSegment' * 12 + '-NeedleTail'
-MANAGE, FOCUSABLE, FOCUSED = '管理待办：', 1 << 11, 1 << 12
+DELETE, FOCUSABLE, FOCUSED = '删除待办：', 1 << 11, 1 << 12
 PLUS, HIDE, EXPAND, COLLAPSE, OPERATIONS = '新建待办', '隐藏待办窗口', '展开待办筛选', '收起待办筛选', '待办窗口操作'
-NEW_EDITOR, NEW_ADD, ON_TOP, CLEAR_DONE = '新待办内容', '添加待办', '待办窗口始终置顶', '清理已完成'
+NEW_EDITOR, NEW_ADD, ON_TOP, CLEAR_DONE = '新待办内容', '确定', '待办窗口始终置顶', '清理已完成'
 THIRD, FOURTH, FIFTH, SIXTH = 'Maple completed', 'Birch space', 'Willow return', 'Pine pointer'
 SCALE = 1.75
 TITLE_PATTERN = '^' + re.escape(TITLE) + r'( [—–] GXDE AIOS 桌面工作台)?$'
 ROOT_CONTROLS = (PLUS, HIDE, COLLAPSE, OPERATIONS, QUICK, '添加', SEARCH, FILTER, CLEAR)
-ROW_ACTIONS = {'checkbox': ('完成：', '标为未完成：'), 'menu': (MANAGE, MANAGE)}
+ROW_ACTIONS = {'checkbox': ('完成：', '标为未完成：')}
 ENDPOINT = '/api/gxde-todo/v1/users'
 ROW = re.compile(r'^共享待办：(.*)，(已完成|未完成)$', re.DOTALL)
 IDENTITY = re.compile(r'^ID=(.+); revision=(\d+)$')
@@ -154,6 +154,7 @@ class Todo:
         self.process, self.access, self.out, self.report = process, access, directory, report
         self.scheme, self.composited, self.limited = scheme, composited, limited
         self.app = Path(process.args[0])
+        self.entry = None
         self.xid = until('native --todo window', lambda: window(process.pid))
         _require(int(_run('xdotool', 'getwindowpid', self.xid)) == process.pid, 'Wrong native window PID')
         _run('xdotool', 'windowactivate', '--sync', self.xid)
@@ -165,7 +166,7 @@ class Todo:
         return [n for n in self.access.nodes(self.process.pid, role=role) if n.visible]
 
     def find(self, name, *, focused=False, focusable=False):
-        role = 'push button' if name in (PLUS, HIDE) else None
+        role = 'push button' if name in (PLUS, HIDE, NEW_ADD) else None
         def match():
             matches = [n for n in self.nodes(role=role) if n.name == name and (not focused or n.states & FOCUSED)
                        and (not focusable or n.states & FOCUSABLE)]
@@ -215,28 +216,68 @@ class Todo:
         self.input_owned()
         _run('xdotool', 'type', '--clearmodifiers', '--delay', 1, '--', text)
 
+    def new_entry_ids(self):
+        result = sp.run(['xdotool', 'search', '--all', '--onlyvisible', '--pid', str(self.process.pid),
+                         '--name', '^新建待办$'], capture_output=True, text=True, timeout=3)
+        ids = result.stdout.split()
+        _require(result.returncode in (0, 1) and len(ids) <= 1, 'Ambiguous native new-entry window')
+        return ids
+
+    def bind_new_entry(self):
+        field = self.find(NEW_EDITOR, focused=True)
+        ident, = until('independent native new-entry XID', self.new_entry_ids)
+        parent = re.search(r'window id # (0x[0-9a-fA-F]+)', _run('xprop', '-id', ident, 'WM_TRANSIENT_FOR'))
+        _require(ident != self.xid and int(_run('xdotool', 'getwindowpid', ident)) == self.process.pid
+                 and parent and int(parent[1], 16) == int(self.xid),
+                 'New entry must be an independent transient of this original Todo window')
+        roots = [node for role in ('frame', 'dialog') for node in self.nodes(role=role)
+                 if node.name == PLUS and contains(node.rect, field.rect)]
+        _require(len(roots) == 1, 'The real new-entry text field has no unique native accessibility window')
+        native, accessible = native_rect(ident), roots[0].rect
+        sx, sy = native[2] / accessible[2], native[3] / accessible[3]
+        _require(abs(sx - sy) < .04 and abs(sx - self.sx) < .04, 'New-entry native/accessibility scales differ')
+        _require(contains(work_area(), native), 'The independent new-entry window escapes the native work area')
+        until('native input focus on the new-entry transient', lambda:
+              _run('xdotool', 'getactivewindow') == _run('xdotool', 'getwindowfocus') == ident)
+        self.entry = dict(xid=ident, pid=self.process.pid, transientFor=self.xid, native=native, accessible=accessible)
+        return self.entry
+
+    def closed_new_entry(self):
+        _require(self.entry is not None, 'No captured independent new-entry window to close')
+        until('host-confirmed native new-entry closure', lambda:
+              not self.new_entry_ids() and not any(node.name == NEW_EDITOR for node in self.nodes()))
+        until('original opener and native Todo focus restored', lambda:
+              _run('xdotool', 'getactivewindow') == _run('xdotool', 'getwindowfocus') == self.xid
+              and self.find(PLUS, focused=True))
+        self.entry = None
+
     def box(self, n):
         x, y, w, h = n.rect
-        return (self.view[0] + round((x - self.ui_window[0]) * self.sx),
-                self.view[1] + round((y - self.ui_window[1]) * self.sy), round(w*self.sx), round(h*self.sy))
+        native, accessible, sx, sy = self.view, self.ui_window, self.sx, self.sy
+        if n.name in (NEW_EDITOR, NEW_ADD, '取消') and self.entry is not None:
+            native, accessible = self.entry['native'], self.entry['accessible']
+            sx, sy = native[2] / accessible[2], native[3] / accessible[3]
+        return (native[0] + round((x - accessible[0]) * sx),
+                native[1] + round((y - accessible[1]) * sy), round(w * sx), round(h * sy))
 
     def click(self, name):
         self.refresh_geometry()
         n = self.find(name, focusable=name in (PLUS, HIDE))
-        bounds = self.view if name in ROOT_CONTROLS or name.startswith(MANAGE) else work_area()
+        bounds = (self.view if name in ROOT_CONTROLS or name.startswith(DELETE) else
+                  self.entry['native'] if self.entry and name in (NEW_EDITOR, NEW_ADD, '取消') else work_area())
         return self._click_node(n, bounds)
 
-    def _click_node(self, node, bounds):
+    def _click_node(self, node, bounds, button=1):
         _require(node.enabled, 'Disabled action: ' + node.name)
         rect = self.box(node)
         _require(contains(bounds, rect), 'Action is clipped or outside the owned surface: ' + node.name)
         x, y, w, h = rect
-        _run('xdotool', 'mousemove', x+w//2, y+h//2, 'click', 1)
+        _run('xdotool', 'mousemove', x+w//2, y+h//2, 'click', button)
         return rect
 
-    def click_row_control(self, ident, kind='checkbox'):
+    def click_row_control(self, ident, kind='checkbox', button=1):
         self.refresh_geometry()
-        return self._click_node(self.row_control(ident, kind), self.view)
+        return self._click_node(self.row_control(ident, kind), self.view, button)
 
     def focus_by_tab(self, name):
         # Reopening under the pointer can show a tooltip with the button's accessible name.
@@ -252,9 +293,7 @@ class Todo:
         raise AssertionError('Tab could not reach ' + name)
 
     def visible_rows(self):
-        # The management action exposes the full title even when the painted label is elided.
-        return [n.name[len(MANAGE):] for n in sorted(self.nodes(), key=lambda n: n.rect[1])
-                if n.name.startswith(MANAGE) and contains(self.view, self.box(n))]
+        return [row['text'] for row in self.business_rows(self.nodes())]
 
     def _row_control(self, nodes, row, name):
         found = [node for node in nodes if node.name == name and contains(row.rect, node.rect)]
@@ -275,7 +314,7 @@ class Todo:
             row = rows[0]
             label = ROW.fullmatch(row.name)
             _require(label is not None, 'ID-bearing control is not a Todo row: ' + ident)
-            name = ROW_ACTIONS[kind][label[2] == '已完成'] + label[1]
+            name = label[1] if kind == 'label' else ROW_ACTIONS[kind][label[2] == '已完成'] + label[1]
             control = self._row_control(nodes, row, name)
             return control if not enabled or control.enabled else None
         if nodes is not None:
@@ -337,7 +376,7 @@ class Todo:
         nodes = self.nodes()
         controls = []
         for n in nodes:
-            if n.name in ROOT_CONTROLS or n.name in (NEW_EDITOR, NEW_ADD, '取消', '编辑待办内容', CLEAR_DONE, ON_TOP) or n.name.startswith((MANAGE, *ROW_ACTIONS['checkbox'])):
+            if n.name in ROOT_CONTROLS or n.name in (NEW_EDITOR, NEW_ADD, '取消', '编辑待办内容', CLEAR_DONE, ON_TOP) or n.name.startswith((DELETE, *ROW_ACTIONS['checkbox'])):
                 rect = self.box(n)
                 controls.append(dict(name=n.name, accessible=n.rect, native=rect,
                     logical=[round((rect[0]-x)/SCALE, 3), round((rect[1]-y)/SCALE, 3),
@@ -420,7 +459,8 @@ class Todo:
         _require(held['held']['http'] == 200 and held['held']['bytes'] > 0
                  and [r['text'] for r in held['disk']['items']] == [inline],
                  'Real plugin must persist the item before its native reply is released')
-        self.click(PLUS); self.find(NEW_EDITOR, focused=True)
+        self.click(PLUS)
+        new_window = self.bind_new_entry()
         prefix, suffix = dialog_text[:-5], dialog_text[-5:]
         self.type(prefix)
         _require(self.find(NEW_EDITOR, focused=True).text == prefix and not self.find(NEW_ADD).enabled,
@@ -428,7 +468,9 @@ class Todo:
         _require(self.host.ask(dict(op='release-held-reply', sequence=seq), 8) == {'released': held['held']},
                  'Did not release the same native response')
         until('inline acknowledgement processed with dialog open', lambda: self.find(NEW_ADD).enabled)
-        _require(self.find(NEW_EDITOR, focused=True).text == prefix, 'Late reply moved focus or discarded modal input')
+        _require(self.find(NEW_EDITOR, focused=True).text == prefix
+                 and _run('xdotool', 'getactivewindow') == _run('xdotool', 'getwindowfocus') == new_window['xid'],
+                 'Late reply moved native focus or discarded independent input')
         # No click, tab or focus call: the suffix must reach the already-focused editor.
         self.type(suffix)
         _require(self.find(NEW_EDITOR, focused=True).text == dialog_text, 'Typing after the late reply reached the wrong field')
@@ -437,10 +479,10 @@ class Todo:
         _require(state['postCount'] == seq and state['disk'] == held['disk'], 'Late reply replayed or changed the write')
         self.snap('late-inline-ack-with-modal-input')
         self.report['lateInlineAcknowledgement'] = dict(sequence=seq, receipt=held['held'], itemId=first['id'],
-            focusedEditor=NEW_EDITOR, beforeRelease=prefix, afterTyping=dialog_text,
+            focusedEditor=NEW_EDITOR, newEntryWindow=new_window, beforeRelease=prefix, afterTyping=dialog_text,
             postCountBefore=before['postCount'], postCountAfter=state['postCount'], diskSha256=held['disk']['sha256'])
         self.key('Return')
-        until('second explicit submission closes its own dialog', lambda: not any(n.name == NEW_EDITOR for n in self.nodes()))
+        self.closed_new_entry()
         second = self.added(dialog_text, state)
         self.report.setdefault('additions', []).extend([
             dict(id=first['id'], text=inline, opener='Ctrl+N', submit='Return'),
@@ -473,7 +515,7 @@ class Todo:
             self.focus_by_tab(PLUS)
             button = self.box(self.find(PLUS, focused=True))
             self.key(opener)
-        self.find(NEW_EDITOR, focused=True)
+        new_window = self.bind_new_entry()
         self.find(NEW_ADD); self.find('取消')
         self.type(title)
         _require(self.find(NEW_EDITOR).text == title, 'New-item dialog lost exact text')
@@ -482,9 +524,10 @@ class Todo:
             self.click(NEW_ADD)
         else:
             self.key(submit)
-        until('host-confirmed add dialog dismissal', lambda: not any(n.name == NEW_EDITOR for n in self.nodes()))
+        self.closed_new_entry()
         row = self.added(title, before)
-        self.report.setdefault('additions', []).append(dict(id=row['id'], text=title, opener=opener, submit=submit, button=button))
+        self.report.setdefault('additions', []).append(dict(id=row['id'], text=title, opener=opener, submit=submit,
+                                                          button=button, newEntryWindow=new_window))
         return row
 
     def hide_and_reopen(self, method):
@@ -676,8 +719,8 @@ class Todo:
         populated = self.snap('02-populated', surface=True)
         _require(abs(populated['logicalSize'][0]-width) <= 1 and height < populated['logicalSize'][1] < 185,
                  f'Two-item natural size is not compact/growing: {populated["logicalSize"]}')
-        actions = sorted((c for c in populated['controls'] if c['name'].startswith(MANAGE)), key=lambda c: c['native'][1])
-        _require(len(actions) == 2 and all(c['insideClient'] for c in actions), 'Two row actions are not fully visible')
+        actions = sorted((c for c in populated['controls'] if c['name'].startswith(ROW_ACTIONS['checkbox'])), key=lambda c: c['native'][1])
+        _require(len(actions) == 2 and all(c['insideClient'] for c in actions), 'Two row checkboxes are not fully visible')
         pitch = (actions[1]['native'][1]-actions[0]['native'][1])/SCALE
         _require(35.5 <= pitch <= 40.5, f'Rows are not 36–40 logical pixels apart: {pitch}')
         self.report['compactDimensions'] = dict(empty=empty['logicalSize'], two=populated['logicalSize'], rowPitchLogical=pitch)
@@ -699,8 +742,8 @@ class Todo:
         _require([(i['text'], i['done']) for i in baseline['snapshot']['items']] == [(LONG, True), (SHORT, False)],
                  'Completion changed the wrong row')
         self.snap('completed')
-        more = self.click_row_control(long_id, 'menu')
-        _require(checkbox[0]+checkbox[2] <= more[0], 'Row actions overlap')
+        context_target = self.click_row_control(long_id, 'label', button=3)
+        _require(checkbox[0]+checkbox[2] <= context_target[0], 'Checkbox overlaps the ID-bound context-menu label')
         self.find('编辑'); self.snap('more-menu')
         self.click('编辑')
         editor = self.find('编辑待办内容', focused=True)
@@ -719,7 +762,7 @@ class Todo:
         state = self.observation()
         _require(state['snapshot'] == baseline['snapshot'] and state['postCount'] == baseline['postCount'],
                  'Cancelling edit changed text, IDs or completion state')
-        self.report['longRowActions'] = dict(checkbox=checkbox, more=more, editorText=LONG, cancelledDraft=draft,
+        self.report['longRowActions'] = dict(checkbox=checkbox, contextTarget=context_target, editorText=LONG, cancelledDraft=draft,
                                             unchangedAfterCancel=baseline['snapshot']['items'])
         self.key('ctrl+f'); self.find(SEARCH, focused=True)
         _require(self.find(COLLAPSE).states & _CHECKED, 'Ctrl+F did not expand filters')

@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from PIL import Image
 
 from f050 import _projection, _row
+from edit_frame_ui import _rect, _window
 from f136 import ROUTE, _Peer, _boundary
 from f136_ui import FOCUSED, RowReader, _control
 from readstate_gate import ReadGate
@@ -63,6 +64,7 @@ def _sample(ui):
     rect = [window['geometry'][key] for key in ('x', 'y', 'width', 'height')]
     nodes = ui.access.nodes()
     controls = [dict(_control(ui, node), inside=_inside(rect, node.rect)) for node in nodes]
+    form_window = _window(ui, ui.new_entry_window()['id']) if any(node.name == FORM for node in nodes) else None
 
     def find(name, role=None):
         return _one([c for c in controls if c['name'] == name and (role is None or c['role'] == role)], name)
@@ -82,7 +84,7 @@ def _sample(ui):
     return dict(window=window, rect=rect, dpi=ui.presentation_dpi, rows=rows,
                 controls=controls, count=_one([c for c in controls if c['name'].startswith(OWNER)], 'owner/count'),
                 title=find('待办', 'heading'), new=find(NEW, 'push button'),
-                quick=find(QUICK), form=find(FORM), search=find(SEARCH), filter=find(FILTER),
+                quick=find(QUICK), form=find(FORM), formWindow=form_window, search=find(SEARCH), filter=find(FILTER),
                 collapse=find(COLLAPSE), focused=[c for c in controls if c['focused']])
 
 
@@ -107,15 +109,22 @@ def _view(ui, args):
             field = view[key]
             if (field is not None) != (text is not None):
                 return None
-            if field and (field['text'] != text or not field['enabled'] or not field['inside']):
-                return None
+            if field:
+                bounds = _rect(view['formWindow']['geometry']) if key == 'form' else view['rect']
+                if field['text'] != text or not field['enabled'] or not _inside(bounds, field['rect']):
+                    return None
+                if key == 'form':
+                    xid = view['formWindow']['id']
+                    assert xid != ui.todo_window and view['formWindow']['transientFor'] == ui.todo_window
+                    assert native('xdotool', 'getactivewindow') == native('xdotool', 'getwindowfocus') == xid
         if bool(view['search']) != filters or bool(view['filter']) != filters or bool(view['collapse']) != filters:
             return None
         if filters and (view['search']['text'] != query or not all(view[key]['inside'] for key in ('search', 'filter', 'collapse'))):
             return None
         focus = args.get('focus')
         focused = [c for c in view['focused'] if c['role'] in ('push button', 'text', 'entry', 'check box', 'combo box')]
-        if focus and not any(c['inside'] and c['enabled'] and c['name'] == focus for c in focused):
+        focus_bounds = _rect(view['formWindow']['geometry']) if form is not None else view['rect']
+        if focus and not any(_inside(focus_bounds, c['rect']) and c['enabled'] and c['name'] == focus for c in focused):
             return None
         if not any(status in count['description'] for status in READY_STATUS):
             return None
@@ -204,7 +213,7 @@ def act(ui, op, args):
     if op == 'submit':
         node = _field(ui, args['field'])
         assert node.text == args['text'] and node.states & FOCUSED
-        button = ui.find('添加' if args['field'] == QUICK else '添加待办', enabled=True)
+        button = ui.find('添加' if args['field'] == QUICK else '确定', enabled=True)
         intent = dict(ownerId=ui.owner(), field=args['field'], text=node.text, addButton=button.name)
         ui.action('explicit-enter-to-add', 'key', '--clearmodifiers', 'Return', captured=intent)
         return intent
@@ -224,6 +233,8 @@ def _capture(lab, actor, peer, state, label, reference, view):
     assert getter['method'] == 'GET' and getter['path'] == ROUTE and getter['http'] == 200
     assert getter['response'] == dict(ok=True, snapshot=state['todo'])
     photo = lab.photo(actor, label)
+    if reference == '005':
+        assert view['formWindow'] and photo['window']['id'] == view['formWindow']['id'] != view['window']['id']
     if reference != '005':
         assert photo['width'] == 320
         with Image.open(OUTPUT / photo['file']) as image:

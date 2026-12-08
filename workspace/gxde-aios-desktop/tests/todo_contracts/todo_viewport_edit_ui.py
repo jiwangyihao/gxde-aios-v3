@@ -342,7 +342,7 @@ def _finish(ui, button):
 def _restored(ui, args):
     state = ui.edit_frame
     assert state['phase'] == 'finished' and state['captured']['id'] == args['id']
-    view = rows._view(ui, args['snapshot'], focus=dict(kind='more', id=args['id']), forbidden_id=args['sibling'])
+    view = rows._view(ui, args['snapshot'], focus=dict(kind='checkbox', id=args['id']), forbidden_id=args['sibling'])
     after = _snapshot(ui)
     assert after['native']['primary']['id'] == state['primaryXid'] and after['native']['primary']['mapped']
     assert after['native']['activeXid'] == state['primaryXid'] and not after['native']['edit']['mapped']

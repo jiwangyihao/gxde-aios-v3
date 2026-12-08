@@ -134,14 +134,7 @@ class UI(Client):
                 'Requested ID and original text are not the same visible row')
         source = source[0]
         captured = dict(ownerId=self.owner(nodes), **{key: source[key] for key in ('id', 'revision', 'text', 'done')})
-        rx, ry, rw, rh = source['rect']
-        candidates = [node for node in nodes if node.name == '管理待办：' + original_text
-                      and self.access.roles.get((node.name, node.rect)) == 'push button'
-                      and rx <= node.rect[0] and ry <= node.rect[1]
-                      and node.rect[0] + node.rect[2] <= rx + rw
-                      and node.rect[1] + node.rect[3] <= ry + rh]
-        require(len(candidates) == 1, 'Missing unique manage button within the captured ID row')
-        self._click_node(candidates[0], 'open-captured-row-menu', captured=captured)
+        self.open_row_menu(captured)
         self.click('编辑', kind='menu-edit')
         def opened():
             value = self.editor()

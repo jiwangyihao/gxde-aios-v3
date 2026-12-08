@@ -13,10 +13,10 @@ FIELDS = ('id', 'revision', 'text', 'done')
 LABELS = {
     'zh_CN.UTF-8': dict(title='待办 · GXDE AIOS', owner='共享所有者：', entry='新的待办内容', new='新建待办',
                        row=re.compile(r'^共享待办：(.*)，(已完成|未完成)$', re.DOTALL), done='已完成',
-                       complete='完成：', incomplete='标为未完成：', more='管理待办：'),
+                       complete='完成：', incomplete='标为未完成：', delete='删除待办：'),
     'en_US.UTF-8': dict(title='To-do · GXDE AIOS', owner='Shared list owner: ', entry='New to-do text', new='New to-do item',
                        row=re.compile(r'^Shared to-do: (.*), (completed|incomplete)$', re.DOTALL), done='completed',
-                       complete='Mark as complete: ', incomplete='Mark as incomplete: ', more='Manage to-do item: '),
+                       complete='Mark as complete: ', incomplete='Mark as incomplete: ', delete='Delete to-do item: '),
 }
 
 
@@ -102,22 +102,26 @@ def _read(ui):
         children = [child for child in nodes if parent_row(child) == ref]
         checkbox = _unique(children, lambda n: ui.access.roles[n.name, n.rect] == 'check box',
                            'checkbox under ID ' + ident)
-        more = _unique(children, lambda n: ui.access.roles[n.name, n.rect] == 'push button'
-                       and n.name == labels['more'] + text, 'More under ID ' + ident)
-        if checkbox is None or more is None:
+        delete = _unique(children, lambda n: ui.access.roles[n.name, n.rect] == 'push button'
+                         and n.name == labels['delete'] + text, 'Delete under ID ' + ident)
+        if checkbox is None:
             return None  # A polled model can replace its delegates during traversal.
         expected_name = labels['incomplete' if done else 'complete'] + text
         assert checkbox.name == expected_name and ident not in checkbox.name, \
             'Checkbox Name must be the localized action and actual task text, never its ID'
         assert any(child.name == text or child.text == text for child in children), \
             'The parent row does not expose the task text actually displayed beside the checkbox'
-        if bool(checkbox.states & CHECKED) != done or not checkbox.enabled or not more.enabled:
+        if bool(checkbox.states & CHECKED) != done or not checkbox.enabled or (delete and not delete.enabled):
             return None
-        assert checkbox.states & FOCUSABLE and more.states & FOCUSABLE, 'Row control is not natively focusable'
+        assert checkbox.states & FOCUSABLE, 'Checkbox is not natively focusable'
+        if delete:
+            assert delete.states & FOCUSABLE, 'Visible row delete control is not natively focusable'
         row = dict(id=ident, revision=int(revision), text=text, done=done,
                    role='list item', name=node.name, description=node.description,
-                   rect=list(node.rect), accessible=list(ref))
-        for kind, child in (('checkbox', checkbox), ('more', more)):
+                   rect=list(node.rect), accessible=list(ref), delete=None)
+        for kind, child in (('checkbox', checkbox), ('delete', delete)):
+            if child is None:
+                continue  # The real trailing delete button is exposed on hover or keyboard focus only.
             row[kind] = dict(_control(ui, child), parentRow=dict(id=ident, revision=int(revision),
                             description=node.description, accessible=list(ref)))
             if child.states & FOCUSED:
@@ -177,14 +181,14 @@ def _key(ui, label, key, **details):
 
 
 def _focus(ui, snapshot, ident, kind):
-    assert kind in ('checkbox', 'more') and ui.f136_menu is None
+    assert kind in ('checkbox', 'delete') and ui.f136_menu is None
     _view(ui, snapshot)
     ui.action('f136-activate-todo', 'windowactivate', '--sync', ui.todo_window)
     for _ in range(64):
         value = _read(ui)
         if value is not None:
             row, = (row for row in value['rows'] if row['id'] == ident)
-            if row[kind]['focused']:
+            if row[kind] and row[kind]['focused']:
                 return _view(ui, snapshot, focus=dict(kind=kind, id=ident))
         _key(ui, 'f136-tab-to-original-id', 'Tab', id=ident, control=kind)
         time.sleep(.04)

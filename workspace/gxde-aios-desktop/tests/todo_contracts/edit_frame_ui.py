@@ -390,7 +390,7 @@ def _restored(ui, args):
     assert state['phase'] == 'finished' and args['id'] == state['captured']['id'], 'Restore must refer to the captured original row ID'
     snapshot = args['snapshot']
     assert snapshot['owner']['hostId'] == state['captured']['ownerId'], 'The originating owner changed'
-    view = _view(ui, snapshot, focus=dict(kind='more', id=args['id']))
+    view = _view(ui, snapshot, focus=dict(kind='checkbox', id=args['id']))
     after = _snapshot(ui)
     assert ui.todo_window == state['primaryXid'] and after['native']['primary']['mapped'], 'The original primary XID was replaced or hidden'
     assert not after['native']['edit']['mapped'] and after['controls']['field'] is None, 'The original editor reopened'

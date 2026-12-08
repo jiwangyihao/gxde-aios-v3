@@ -31,7 +31,7 @@ ROOT = '/org/a11y/atspi/accessible/root'
 CHECKED, ENABLED, FOCUSED, SENSITIVE, SHOWING, VISIBLE = (1 << n for n in (4, 8, 12, 24, 25, 30))
 ROW = re.compile(r'^共享待办：(.*)，(已完成|未完成)$', re.DOTALL)
 IDENTITY = re.compile(r'^ID=(.+); revision=(\d+)$')
-ROW_ACTIONS = {'checkbox': ('完成：', '标为未完成：'), 'menu': ('管理待办：', '管理待办：')}
+ROW_ACTIONS = {'checkbox': ('完成：', '标为未完成：')}
 
 
 def _contains(outer, inner):
@@ -193,9 +193,28 @@ class Client:
 
     def window_info(self, ident):
         require(int(run('xdotool', 'getwindowpid', ident)) == self.proc.pid, 'Window belongs to another Qt process')
-        geometry = dict(line.split('=', 1) for line in run('xdotool', 'getwindowgeometry', '--shell', ident).splitlines())
-        return dict(id=ident, name=run('xdotool', 'getwindowname', ident), pid=self.proc.pid,
-                    geometry={key.lower(): int(geometry[key]) for key in ('X', 'Y', 'WIDTH', 'HEIGHT')})
+        # XTEST and AT-SPI use root-space client coordinates. Decorations must not offset hit tests.
+        info = run('xwininfo', '-id', ident)
+        geometry = {key: int(re.search(r'^\s*' + label + r':\s*(-?\d+)', info, re.M)[1])
+                    for key, label in [('x', 'Absolute upper-left X'), ('y', 'Absolute upper-left Y'),
+                                       ('width', 'Width'), ('height', 'Height')]}
+        return dict(id=ident, name=run('xdotool', 'getwindowname', ident), pid=self.proc.pid, geometry=geometry)
+
+    def new_entry_window(self):
+        def mapped():
+            found = [self.window_info(ident) for ident in self.windows()
+                     if re.fullmatch(r'新建待办(?: [—–-] .+)?', run('xdotool', 'getwindowname', ident))]
+            require(len(found) <= 1, 'More than one native new-entry window belongs to the original Qt process')
+            if not found:
+                return None
+            window = found[0]
+            parent = re.search(r'window id # (0x[0-9a-fA-F]+)',
+                               run('xprop', '-id', window['id'], 'WM_TRANSIENT_FOR'))
+            require(window['id'] != self.todo_window and parent
+                    and int(parent[1], 16) == int(self.todo_window),
+                    'New entry must be an independent native transient of the original Todo window')
+            return dict(window, transientFor=str(int(parent[1], 16)))
+        return self.wait(mapped, 'original-process native new-entry transient')
 
     def _row_control(self, nodes, row, name):
         found = [node for node in nodes if node.name == name and _contains(row.rect, node.rect)]
@@ -215,7 +234,7 @@ class Client:
             row = rows[0]
             label = ROW.fullmatch(row.name)
             require(label is not None, 'ID-bearing control is not a Todo row: ' + ident)
-            name = ROW_ACTIONS[kind][label[2] == '已完成'] + label[1]
+            name = label[1] if kind == 'label' else ROW_ACTIONS[kind][label[2] == '已完成'] + label[1]
             control = self._row_control(nodes, row, name)
             return control if not enabled or control.enabled else None
         if nodes is not None:
@@ -231,6 +250,32 @@ class Client:
                         requestedName=node.name, requestedControl=kind)
             time.sleep(.04)
         raise AssertionError('Row control is not reachable by physical Tab: ' + ident + ' ' + kind)
+
+    def open_row_menu(self, source, keyboard=False):
+        if keyboard:
+            self.focus_row_control(source['id'], 'checkbox')
+        nodes = self.access.nodes()
+        description = f"ID={source['id']}; revision={source['revision']}"
+        rows = [node for node in nodes if node.description == description]
+        require(len(rows) == 1, 'Context-menu origin lost its captured stable ID/revision')
+        label = ROW.fullmatch(rows[0].name)
+        require(label and label[1] == source['text'] and (label[2] == '已完成') == source['done'],
+                'Context-menu origin changed before the physical gesture')
+        control = self.row_control(source['id'], 'checkbox' if keyboard else 'label', nodes=nodes)
+        require(control is not None and control.enabled, 'The ID-bound context-menu target is unavailable')
+        previous = set(self.windows())
+        if keyboard:
+            require(control.states & FOCUSED, 'Keyboard context menu lost its original checkbox focus')
+            self.action('keyboard-original-row-menu', 'key', '--clearmodifiers', 'shift+F10', captured=source)
+        else:
+            x, y, width, height = control.rect
+            self.action('right-click-original-row-label', 'mousemove', x + width // 2, y + height // 2, 'click', 3,
+                        accessibleName=control.name, rect=list(control.rect), captured=source)
+        def mapped():
+            windows = set(self.windows()) - previous
+            require(len(windows) <= 1, 'More than one native popup opened for the captured Todo row')
+            return self.window_info(windows.pop()) if windows else None
+        return self.wait(mapped, 'native context menu belonging to the original Qt process')
 
     def rows(self, nodes=None):
         nodes = self.access.nodes() if nodes is None else nodes
@@ -452,14 +497,20 @@ class Client:
         if op in ('add', 'add-dialog', 'submit-draft'):
             before_ids = {row['id'] for row in self.rows()}
             field, button = '新的待办内容', '添加'
+            new_window = None
             if op == 'add-dialog':
                 require(self.find(field).text == command['preserveDraft'], 'Independent add must not replace the quick draft')
                 self._click_node(self.find('新建待办', enabled=True, role='push button'), 'explicit-independent-new-entry')
-                field, button = '新待办内容', '添加待办'
+                field, button = '新待办内容', '确定'
+                new_window = self.new_entry_window()
+                self.wait(lambda: self.find(field).states & FOCUSED
+                          and run('xdotool', 'getactivewindow') == run('xdotool', 'getwindowfocus') == new_window['id'],
+                          'independent new-entry field and XID receive native keyboard input')
                 require(self.find(field).text == '', 'Each independent new-entry dialog starts empty')
                 self.fill(field, command['text'], keyboard)
                 self.capture(command['artifact'] + '-typed', dict(typedText=self.find(field).text,
-                             quickDraft=self.find('新的待办内容').text, submitted=False, qtPid=self.proc.pid))
+                             quickDraft=self.find('新的待办内容').text, submitted=False, qtPid=self.proc.pid,
+                             newEntryWindow=new_window))
             elif op == 'submit-draft':
                 require(self.find(field).text == command['text'], 'Save the original retained draft without replacing or retyping it')
                 self.focus(field)
@@ -474,7 +525,11 @@ class Client:
             else:
                 self.click(button)
             if op == 'add-dialog':
-                self.wait(lambda: not any(n.name == field for n in self.access.nodes()), 'confirmed independent add closes its dialog')
+                self.wait(lambda: not any(n.name == field for n in self.access.nodes())
+                          and new_window['id'] not in self.windows(), 'confirmed independent add closes its native window')
+                self.wait(lambda: self.find('新建待办', role='push button').states & FOCUSED
+                          and run('xdotool', 'getactivewindow') == run('xdotool', 'getwindowfocus') == self.todo_window,
+                          'confirmed independent add restores its original opener and native focus')
             added = self.wait(lambda: [row for row in self.rows() if row['id'] not in before_ids], 'host-returned added row')
             require(len(added) == 1 and added[0]['text'] == command['text'] and added[0]['done'] is False,
                     'Unexpected visible row after physical add')
@@ -489,7 +544,7 @@ class Client:
             require(draft == (command['preserveDraft'] if op == 'add-dialog' else ''),
                     'Only the submitted field may clear after confirmed saving')
             value = dict(submittedText=command['text'], addedRow=added[0], keyboard=keyboard,
-                         draftText=draft, saveStatus=status, qtPid=self.proc.pid)
+                         draftText=draft, saveStatus=status, qtPid=self.proc.pid, newEntryWindow=new_window)
             return self.capture(command['artifact'], value) if command.get('artifact') else value
         if op == 'submit-add':
             field = self.find('新的待办内容', enabled=True)
@@ -541,7 +596,7 @@ class Client:
             owners = [node.name.removeprefix('共享所有者：') for node in self.access.nodes() if node.name.startswith('共享所有者：')]
             require(len(owners) == 1, 'No unambiguous visible owner handle')
             editing = op == 'edit-open'
-            self._click_node(self.row_control(source['id'], 'menu', enabled=True), 'click', id=source['id'])
+            self.open_row_menu(source, keyboard=keyboard)
             self.click('编辑' if editing else '删除', kind='menu-' + op)
             captured = dict(ownerId=owners[0], **{key: source[key] for key in ('id', 'text', 'done', 'revision')})
             if editing:

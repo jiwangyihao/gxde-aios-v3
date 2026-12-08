@@ -159,16 +159,7 @@ def _row_command(ui, source, edit):
     # GX renders this menu as its own Qt popup window on X11. Its menu items
     # are not exported under the Todo window's accessibility root.
     nodes = ui.access.nodes()
-    desc = f"ID={source['id']}; revision={source['revision']}"
-    row, = (n for n in nodes if n.description == desc)
-    button = ui._row_control(nodes, row, '管理待办：' + source['text'])
-    previous = set(ui.windows())
-    ui._click_node(button, 'open-original-row-menu', id=source['id'], revision=source['revision'])
-    def mapped():
-        windows = set(ui.windows()) - previous
-        _require(len(windows) <= 1, 'More than one window opened for the captured Todo row')
-        return ui.window_info(windows.pop()) if windows else None
-    menu = ui.wait(mapped, 'mapped row menu belonging to the installed Qt PID')
+    menu = ui.open_row_menu(source)
     # On X11 focus stays on the Todo window; Qt dispatches keys to its open menu.
     # Navigate forward: Up from no selection does not wrap to Delete. Qt skips
     # disabled moves and the separator. The first enabled action is always Edit.
