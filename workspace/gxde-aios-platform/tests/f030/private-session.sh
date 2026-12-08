@@ -3,13 +3,14 @@ set -eu
 umask 077
 ulimit -c 0
 
-if [ "$#" -ne 7 ]; then
-    echo 'usage: sh private-session.sh CONSUMER GX_ROOT PARENT_ROOT PEER POINTER EVIDENCE_BASE MODE' >&2
+if [ "$#" -ne 7 ] && [ "$#" -ne 9 ]; then
+    echo 'usage: private-session.sh CONSUMER_OR_APP GX_ROOT PARENT_ROOT PEER POINTER EVIDENCE_BASE MODE [GXTK7_SDK REJECTOR]' >&2
     exit 64
 fi
 mode=$7
 case "$mode" in
-    idle-refused|begin-denied|cancel-denied|cancel-ok|deliver) ;;
+    desktop-accept|desktop-reject) [ "$#" -eq 9 ] || exit 64 ;;
+    idle-refused|begin-denied|cancel-denied|cancel-ok|deliver) [ "$#" -eq 7 ] || exit 64 ;;
     *) echo "unsupported F030 mode: $mode" >&2; exit 64 ;;
 esac
 mkdir -p -- "$6"
@@ -89,6 +90,18 @@ peer=$(realpath -e -- "$4")
 pointer=$(realpath -e -- "$5")
 here=$(dirname "$(realpath -e -- "$0")")
 arch=$(dpkg-architecture -qDEB_HOST_MULTIARCH)
+entry=/probe/sandbox.py
+guest=/probe/consumer
+case "$mode" in desktop-*)
+    entry=/probe/desktop.py
+    guest=/install/bin/gxde-aios-desktop
+    install=$(dirname "$(dirname "$consumer")")
+    sdk=$(realpath -e -- "$8")
+    rejector=$(realpath -e -- "$9")
+    [ "$consumer" = "$install/bin/gxde-aios-desktop" ] && [ -d "$install/share" ] &&
+        [ -f "$sdk/lib/qt6/qml/QtQuick/Controls/Gxde/qmldir" ] && [ -x "$rejector" ] || exit 66
+    ;;
+esac
 for executable in "$consumer" "$gx/usr/bin/gxde-wlcom" "$parent/usr/bin/labwc" "$peer" "$pointer" \
                   /usr/bin/bwrap /usr/bin/python3 /usr/bin/dbus-daemon /usr/bin/dbus-monitor; do
     if [ ! -f "$executable" ] || [ ! -x "$executable" ]; then
@@ -121,7 +134,12 @@ record_input() {
     fi
     printf '%s  %s\n' "$sum" "$2" >> "$out/sandbox-inputs.sha256"
 }
-record_input "$consumer" /probe/consumer
+record_input "$consumer" "$guest"
+if [ "$entry" = /probe/desktop.py ]; then
+    record_input "$here/desktop.py" "$entry"
+    record_input "$rejector" /probe/rejector
+    record_input "$parent/usr/bin/grim" /lab/usr/bin/grim
+fi
 record_input "$gx/usr/bin/gxde-wlcom" /gx/usr/bin/gxde-wlcom "$gx_sum"
 record_input "$parent/usr/bin/labwc" /lab/usr/bin/labwc "$parent_sum"
 record_input "$peer" /probe/peer "$peer_sum"
@@ -137,6 +155,12 @@ sha256sum -- /usr/bin/bwrap >> "$out/inputs.sha256"
 
 # Keep only runtime assets; no host D-Bus configuration or activation directory is exposed.
 set --
+if [ "$entry" = /probe/desktop.py ]; then
+    set -- --ro-bind "$install" /install --ro-bind "$sdk" /sdk --ro-bind "$rejector" /probe/rejector \
+        --ro-bind "$here/desktop.py" "$entry"
+else
+    set -- --ro-bind "$consumer" "$guest"
+fi
 for dir in X11 xkeyboard-config-2 fonts fontconfig icons locale glib-2.0 mime glvnd vulkan drirc.d wayland qt6; do
     path=/usr/share/$dir
     if [ -d "$path" ]; then set -- "$@" --ro-bind "$path" "$path"; fi
@@ -156,7 +180,7 @@ done
     --ro-bind /etc/fonts /etc/fonts --ro-bind /etc/alternatives /etc/alternatives \
     --ro-bind "$gx/etc/gxde-wlcom" /etc/gxde-wlcom \
     --ro-bind "$gx/usr/share/gxde-wlcom" /usr/share/gxde-wlcom \
-    --ro-bind "$consumer" /probe/consumer --ro-bind "$peer" /probe/peer --ro-bind "$pointer" /probe/pointer \
+    --ro-bind "$peer" /probe/peer --ro-bind "$pointer" /probe/pointer \
     --ro-bind "$here/private-session.sh" /probe/private-session.sh --ro-bind "$here/sandbox.py" /probe/sandbox.py \
     --ro-bind "$here/scenarios.py" /probe/scenarios.py --ro-bind "$here/audit.py" /probe/audit.py \
     --ro-bind "$out/sandbox-inputs.sha256" /probe/inputs.sha256 --bind "$out" /evidence \
@@ -174,7 +198,7 @@ done
     --setenv F030_OUTER_PID "$(readlink /proc/self/ns/pid)" --setenv F030_OUTER_NET "$(readlink /proc/self/ns/net)" \
     --setenv F030_OUTER_MNT "$(readlink /proc/self/ns/mnt)" --setenv F030_OUTER_IPC "$(readlink /proc/self/ns/ipc)" \
     --setenv F030_OUTER_UTS "$(readlink /proc/self/ns/uts)" --setenv F030_CASE batch \
-    /usr/bin/python3 -B /probe/sandbox.py "$mode" < /dev/null > "$out/sandbox.stdout" 2> "$out/sandbox.stderr" 4>&- &
+    /usr/bin/python3 -B "$entry" "$mode" < /dev/null > "$out/sandbox.stdout" 2> "$out/sandbox.stderr" 4>&- &
 child=$!
 set +e
 wait "$child"

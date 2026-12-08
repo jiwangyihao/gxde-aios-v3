@@ -85,6 +85,9 @@ def socket_identity(address, process, executable):
 
 
 class Sandbox:
+    binaries = BINARIES
+    inputs = INPUTS
+
     def __init__(self, mode):
         self.mode = mode
         self.env = dict(os.environ)
@@ -191,16 +194,16 @@ class Sandbox:
         verified = {}
         for line in Path('/probe/inputs.sha256').read_text(encoding='utf-8').splitlines():
             digest, path = line.split('  ', 1)
-            require(path in INPUTS and path not in verified and re.fullmatch('[0-9a-f]{64}', digest),
+            require(path in self.inputs and path not in verified and re.fullmatch('[0-9a-f]{64}', digest),
                     f'invalid input manifest entry: {line}')
             with Path(path).open('rb') as stream:
                 actual_digest = hashlib.file_digest(stream, 'sha256').hexdigest()
             require(actual_digest == digest, f'input changed across sandbox binding: {path}')
             verified[path] = digest
-        require(set(verified) == INPUTS, 'input hash manifest is incomplete')
+        require(set(verified) == self.inputs, 'input hash manifest is incomplete')
         self.identity['inputs'] = verified
         self.identity['binaries'] = {name: {'path': path, 'sha256': verified[path]}
-                                     for name, path in BINARIES.items()}
+                                     for name, path in self.binaries.items()}
         self.identity['isolation'] = {'environment': actual, 'namespaces': namespaces,
                                       'capabilities': capabilities, 'noNewPrivileges': True}
         self.stage('isolation-and-inputs-attested')
