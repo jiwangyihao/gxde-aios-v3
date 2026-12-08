@@ -33,7 +33,7 @@
 namespace {
 
 constexpr qint64 MaxFileBytes = 16 * 1024 * 1024;
-constexpr uint32_t MaxUriBytes = 64 * 1024;
+constexpr uint32_t MaxPropertyBytes = 64 * 1024;
 constexpr int SelectionTimeoutMs = 3000;
 
 void publish(const QJsonObject &record)
@@ -158,7 +158,7 @@ struct Atoms
     xcb_atom_t drop = XCB_ATOM_NONE;
     xcb_atom_t finished = XCB_ATOM_NONE;
     xcb_atom_t selection = XCB_ATOM_NONE;
-    xcb_atom_t uriList = XCB_ATOM_NONE;
+    xcb_atom_t payload = XCB_ATOM_NONE;
     xcb_atom_t typeList = XCB_ATOM_NONE;
     xcb_atom_t copy = XCB_ATOM_NONE;
     xcb_atom_t incr = XCB_ATOM_NONE;
@@ -171,9 +171,9 @@ struct Atoms
 class Target final : public QObject
 {
 public:
-    Target(QCoreApplication &application, Mode mode, QString modeName, QString casePath)
+    Target(QCoreApplication &application, Mode mode, QString modeName, QString casePath, QByteArray mime)
         : application_(application), mode_(mode), modeName_(std::move(modeName)),
-          casePath_(QDir::cleanPath(casePath))
+          casePath_(QDir::cleanPath(casePath)), mime_(std::move(mime))
     {
         selectionTimer_.setSingleShot(true);
         QObject::connect(&selectionTimer_, &QTimer::timeout, this, [this] {
@@ -290,9 +290,9 @@ private:
             {"XdndPosition", &atoms_.position}, {"XdndStatus", &atoms_.status},
             {"XdndLeave", &atoms_.leave}, {"XdndDrop", &atoms_.drop},
             {"XdndFinished", &atoms_.finished}, {"XdndSelection", &atoms_.selection},
-            {"text/uri-list", &atoms_.uriList}, {"XdndTypeList", &atoms_.typeList},
+            {mime_.constData(), &atoms_.payload}, {"XdndTypeList", &atoms_.typeList},
             {"XdndActionCopy", &atoms_.copy}, {"INCR", &atoms_.incr},
-            {"_F035_URI_TRANSFER", &atoms_.transfer}, {"_NET_WM_NAME", &atoms_.netName},
+            {"_F035_TRANSFER", &atoms_.transfer}, {"_NET_WM_NAME", &atoms_.netName},
             {"UTF8_STRING", &atoms_.utf8}, {"_NET_WM_PID", &atoms_.netPid}
         };
         for (Request &request : requests) {
@@ -355,12 +355,12 @@ private:
         return true;
     }
 
-    bool offersUriList(const xcb_client_message_event_t &event)
+    bool offersPayload(const xcb_client_message_event_t &event)
     {
         if (!(event.data.data32[1] & 1)) {
-            return event.data.data32[2] == atoms_.uriList
-                || event.data.data32[3] == atoms_.uriList
-                || event.data.data32[4] == atoms_.uriList;
+            return event.data.data32[2] == atoms_.payload
+                || event.data.data32[3] == atoms_.payload
+                || event.data.data32[4] == atoms_.payload;
         }
         const XcbPtr<xcb_get_property_reply_t> reply(xcb_get_property_reply(connection_,
             xcb_get_property(connection_, false, source_, atoms_.typeList,
@@ -370,7 +370,7 @@ private:
             return false;
         const auto *types = static_cast<const xcb_atom_t *>(xcb_get_property_value(reply.get()));
         for (uint32_t i = 0; i < reply->value_len; ++i) {
-            if (types[i] == atoms_.uriList)
+            if (types[i] == atoms_.payload)
                 return true;
         }
         return false;
@@ -401,15 +401,15 @@ private:
                 return;
             source_ = event.data.data32[0];
             sourceVersion_ = event.data.data32[1] >> 24;
-            uriOffered_ = offersUriList(event);
-            if (uriOffered_)
-                format_ = QStringLiteral("text/uri-list");
+            payloadOffered_ = offersPayload(event);
+            if (payloadOffered_)
+                format_ = QString::fromLatin1(mime_);
             return;
         }
         if (source_ == XCB_WINDOW_NONE || event.data.data32[0] != source_)
             return;
         if (event.type == atoms_.position) {
-            willing_ = !terminal_ && !dropped_ && sourceVersion_ >= 5 && uriOffered_
+            willing_ = !terminal_ && !dropped_ && sourceVersion_ >= 5 && payloadOffered_
                 && event.data.data32[4] == atoms_.copy;
             // Request every Position, rather than claiming a cached acceptance rectangle.
             if (!sendMessage(atoms_.status, willing_ ? 3 : 2,
@@ -447,7 +447,7 @@ private:
                 selectionPending_ = true;
                 xcb_delete_property(connection_, window_, atoms_.transfer);
                 if (!checked(xcb_convert_selection_checked(connection_, window_, atoms_.selection,
-                                                           atoms_.uriList, atoms_.transfer, dropTime_))) {
+                                                           atoms_.payload, atoms_.transfer, dropTime_))) {
                     finish(false, "selection-request-failed");
                     return;
                 }
@@ -567,7 +567,7 @@ private:
     void selectionNotify(const xcb_selection_notify_event_t &event)
     {
         if (!selectionPending_ || terminal_ || event.requestor != window_
-            || event.selection != atoms_.selection || event.target != atoms_.uriList
+            || event.selection != atoms_.selection || event.target != atoms_.payload
             || event.time != dropTime_)
             return;
         if (event.property == XCB_ATOM_NONE) {
@@ -580,7 +580,7 @@ private:
         selectionTimer_.stop();
         const XcbPtr<xcb_get_property_reply_t> reply(xcb_get_property_reply(connection_,
             xcb_get_property(connection_, false, window_, atoms_.transfer,
-                             XCB_GET_PROPERTY_TYPE_ANY, 0, MaxUriBytes / 4), nullptr));
+                             XCB_GET_PROPERTY_TYPE_ANY, 0, MaxPropertyBytes / 4), nullptr));
         if (!reply) {
             finish(false, "selection-property-unavailable");
             return;
@@ -590,23 +590,35 @@ private:
             finish(false, "incr-refused");
             return;
         }
-        if (reply->type != atoms_.uriList || reply->format != 8 || reply->bytes_after != 0
-            || reply->value_len > MaxUriBytes) {
-            finish(false, "invalid-or-incomplete-uri-property");
+        if (reply->type != atoms_.payload || reply->format != 8 || reply->bytes_after != 0
+            || reply->value_len > MaxPropertyBytes) {
+            finish(false, "invalid-or-incomplete-selection-property");
             return;
         }
         selectionReceived_ = true;
         const QByteArray data = QByteArray::fromRawData(
             static_cast<const char *>(xcb_get_property_value(reply.get())),
             static_cast<qsizetype>(reply->value_len));
-        const std::optional<QByteArray> name = localFileName(data);
-        if (!name) {
-            finish(false, "single-owned-local-uri-required");
-            return;
+        if (mime_ == "text/uri-list") {
+            const auto name = localFileName(data);
+            if (!name) {
+                finish(false, "single-owned-local-uri-required");
+                return;
+            }
+            if (const char *failure = consumeFile(*name)) {
+                finish(false, failure);
+                return;
+            }
+        } else {
+            // Inline MIME data is the selection itself, not a path or a file read.
+            if (!saveReceived(data)) {
+                finish(false, "received-selection-save-failed");
+                return;
+            }
+            byteLength_ = data.size();
+            sha256_ = QString::fromLatin1(QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex());
         }
-        if (const char *failure = consumeFile(*name)) {
-            finish(false, failure);
-        } else if (mode_ == Mode::ReadReject) {
+        if (mode_ == Mode::ReadReject) {
             finish(false, "read-reject");
         } else if (mode_ == Mode::NoFinish) {
             finish(false, "no-finish-probe", false);
@@ -737,6 +749,7 @@ private:
     Mode mode_;
     QString modeName_;
     QString casePath_;
+    const QByteArray mime_;
     QString originalsPath_;
     QString canonicalOriginalsPath_;
     Fd caseFd_;
@@ -754,7 +767,7 @@ private:
     QSocketNotifier *stdinNotifier_ = nullptr;
     QTimer selectionTimer_;
     bool windowAlive_ = false;
-    bool uriOffered_ = false;
+    bool payloadOffered_ = false;
     bool willing_ = false;
     bool hovered_ = false;
     bool dropped_ = false;
@@ -780,8 +793,8 @@ int main(int argc, char **argv)
 {
     QCoreApplication application(argc, argv);
     const QStringList arguments = application.arguments();
-    if (arguments.size() != 3) {
-        startupError("usage: f035_target {accept|cancel|reject|read-reject|no-finish|no-read} /absolute/CASEDIR");
+    if (arguments.size() != 3 && arguments.size() != 4) {
+        startupError("usage: f035_target MODE /absolute/CASEDIR [text/uri-list|text/plain|image/png]");
         return 2;
     }
     const std::optional<Mode> mode = parseMode(arguments[1]);
@@ -789,7 +802,12 @@ int main(int argc, char **argv)
         startupError("unsupported-mode");
         return 2;
     }
-    Target target(application, *mode, arguments[1], arguments[2]);
+    const QByteArray mime = arguments.value(3, QStringLiteral("text/uri-list")).toLatin1();
+    if (mime != "text/uri-list" && mime != "text/plain" && mime != "image/png") {
+        startupError("unsupported-payload-format");
+        return 2;
+    }
+    Target target(application, *mode, arguments[1], arguments[2], mime);
     if (!target.start())
         return 2;
     return application.exec();

@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import secrets
 import select
+import shutil
 import sys
 import time
 
@@ -17,9 +18,9 @@ w = ack.w
 
 
 class Target:
-    def __init__(self, proof, case, mode):
+    def __init__(self, proof, case, mode, mime):
         self.proof = proof
-        self.child = proof.children.start(['/mnt/drag-target', mode, case], protocol=True,
+        self.child = proof.children.start(['/mnt/drag-target', mode, case, mime], protocol=True,
             env=dict(proof.ui.env, F035_PRIVATE_DISPLAY=os.environ['DISPLAY'], F035_CASE_ROOT=str(case.parent)))
         self.events = []
         self.buffer = b''
@@ -91,12 +92,12 @@ class Proof(ack.Proof):
         self.operations.append(('update',self.revision,200));self.revision+=1
         self.snapshot(phase,[self.item,self.guard])
 
-    def gesture(self, phase, mode, *, consume=False):
+    def gesture(self, phase, mode, *, consume=False, mime='text/uri-list'):
         ui=self.ui
         before_storage=w.business_storage()
         if consume:
             self.service.control('arm-remove',itemIds=[self.item['id']],expectedRevision=self.revision)
-        target=Target(self,self.case,mode)
+        target=Target(self,self.case,mode,mime)
         target_x,target_y=target.ready['x'],target.ready['y']
         name='拖出原始内容 '+self.item['name']
         nodes=[n for n in ui.nodes() if n.name==name and n.enabled]
@@ -133,17 +134,19 @@ class Proof(ack.Proof):
                 'Receiver summary belongs to a different offer')
         require(summary['terminal'] == (mode != 'cancel'), 'Unexpected terminal delivery after cancellation')
         want_read=mode in ('accept','read-reject')
+        file_read = want_read and mime == 'text/uri-list'
         require((summary['drops'],summary['fileReads'],summary['eofReads'],summary['accepts']) ==
-                (int(mode!='cancel'),int(want_read),int(want_read),int(mode=='accept')), 'Receiver action differs: '+phase)
-        require(summary['selectionRequests']==int(want_read) and summary['finishedSent']==(mode!='cancel'),
-                'Missing or unexpected native completion: '+phase)
+                (int(mode!='cancel'),int(file_read),int(file_read),int(mode=='accept')), 'Receiver action differs: '+phase)
+        require(summary['selectionRequests']==int(want_read) and summary['selectionReceived']==want_read
+                and summary['finishedSent']==(mode!='cancel'), 'Missing or unexpected native completion: '+phase)
         received=self.case/'received.bin'
         if want_read:
             expected=self.before[self.files['selected'].name]
-            require(summary['format']=='text/uri-list' and summary['sha256']==expected['sha256'] and
-                    summary['byteLength']==expected['byteLength'] and w.digest(received.read_bytes())==expected['sha256'],
+            require(summary['format']==mime and summary['sha256']==expected['sha256'] and
+                    summary['byteLength']==expected['byteLength'] and received.read_bytes()==self.files['selected'].read_bytes(),
                     'Native receiver bytes do not match the offered original')
-            received.unlink()  # This test's own received copy; never unlink the offered original.
+            if file_read:
+                received.unlink()  # The file-URI scene reuses this receiver path for separate gestures.
         else:require(not received.exists(), 'A cancelled target read or saved the original')
         view=self.snapshot(phase,items)
         if consume:
@@ -156,6 +159,55 @@ class Proof(ack.Proof):
         self.report['gestures'].append({'phase':phase, 'target':summary,'sourceId':self.item['id'],
                                        'sourcePinned':self.item['pinned'],'remainingIds':[i['id'] for i in items]})
 
+    def raw_mime(self, kind):
+        ui = self.ui
+        guard = 'F035 guard ' + secrets.token_hex(6)
+        ui.add_text(guard, [guard])
+        self.guard, = self.service.observe('stage-guard')['snapshot']['items']
+        self.operations.append(('stage', self.revision, 200)); self.revision += 1
+        self.files, self.before = {}, {}
+        self.snapshot('saved-guard', [self.guard])
+        # No expected bytes, digest, or source filename goes to the receiver.
+        self.original_dir = ui.work / 'raw-mime-inputs'
+        self.original_dir.mkdir(mode=0o700)
+        if kind == 'text':
+            mime, filename = 'text/plain', 'source.txt'
+            path = self.original_dir / filename
+            text = 'F035 暂存 é ' + secrets.token_hex(8)
+            path.write_text(text, encoding='utf-8')
+            ui.add_text(text, [text, guard])
+        else:
+            from PIL import Image, PngImagePlugin
+            mime, filename = 'image/png', 'source.png'
+            path = self.original_dir / filename
+            metadata = PngImagePlugin.PngInfo()
+            metadata.add_text('F035', secrets.token_hex(8))
+            with Image.new('RGB', (7, 5)) as image:
+                image.putdata([(i * 7 % 256, i * 13 % 256, i * 31 % 256) for i in range(35)])
+                image.save(path, pnginfo=metadata)
+            with ui.offer('--offer-png', path):
+                ui.click('粘贴原始图片、文件或文本')
+                ui.wait('image acknowledged in the actual Portal', lambda: len(ui.rows()) == 2)
+        self.files['selected'] = path
+        original = self.before[filename] = w.file_record(path, self.original_dir)
+        self.item, retained = self.service.observe('stage-'+kind)['snapshot']['items']
+        require(retained == self.guard and self.item['id'] != retained['id'] and
+                self.item['kind'] == kind and not self.item['pinned'], 'Wrong new item or guard')
+        if kind == 'text':
+            require(self.item['text'] == text, 'Saved text differs from source')
+        else:
+            require(self.item['mediaType'] == mime and self.item['blob'] ==
+                    {k: original[k] for k in ('sha256', 'byteLength')}, 'Stored PNG differs from source')
+        self.operations.append(('stage', self.revision, 200)); self.revision += 1
+        self.snapshot('saved-'+kind, [self.item, self.guard])
+        self.gesture('accept-'+kind, 'accept', consume=True, mime=mime)
+        # Publish the source sample for comparison only after the receiver has exited.
+        shutil.copyfile(path, w.OUTPUT / filename)
+        self.report['rawPayloads'] = {mime: {'id': self.item['id'], 'guard': self.guard['id'],
+            'sha256': original['sha256'], 'bytes': original['byteLength'], 'sourceSample': filename,
+            'receivedSample': str((self.case/'received.bin').relative_to(w.OUTPUT)),
+            'removeReceipt': self.report['removeReceipt']}}
+
     def run(self):
         self.service=self.host()
         self.ui=ui=ack.UI(self.children,self.report)
@@ -164,6 +216,11 @@ class Proof(ack.Proof):
         require(initial['revision']==0 and not initial['items'] and not w.business_storage(),'Not a fresh service bucket')
         self.case=w.OUTPUT/'F035'/'owned-cases'/'one';self.original_dir=self.case/'desk/originals'
         self.original_dir.mkdir(mode=0o700,parents=True)
+        scene = os.environ['W7_PORTAL_SCENE']
+        if scene != 'drag-consume':
+            self.raw_mime(scene.removeprefix('drag-consume-'))
+            ui.close_qt(); self.service.close()
+            return
         self.files={key:self.original_dir/(key+'.txt') for key in ('guard','selected')}
         self.before={};entries=[]
         for key,path in self.files.items():
@@ -200,7 +257,7 @@ def main():
     try:
         (w.OUTPUT/'snapshots').mkdir(mode=0o700)
         try:
-            proof.prepare_display(scenes=('drag-consume',));proof.run()
+            proof.prepare_display(scenes=('drag-consume','drag-consume-text','drag-consume-image'));proof.run()
         except Exception:
             proof.failure_evidence();raise
         finally:proof.cleanup()
