@@ -98,8 +98,9 @@ def same_session(left, right):
 
 
 def same_state(left, right):
+    # Socket/follow observations are transport telemetry, not accounting mutations.
     return (left.keys() == right.keys()
-            and all(left[key] == right[key] for key in left if key not in ('sessions', 'readPosition'))
+            and all(left[key] == right[key] for key in left if key not in ('sessions', 'readPosition', 'connections'))
             and left['sessions'].keys() == right['sessions'].keys()
             and all(same_session(left['sessions'][key], right['sessions'][key]) for key in left['sessions']))
 
@@ -159,6 +160,8 @@ class Controller:
         result = {key: value[key] for key in ('sessions', 'receipts', 'prompts', 'walletQueries',
                                               'balancePanelQueries', 'loginWalletQueries', 'failure',
                                               'readPosition', 'provenance')}
+        if 'connections' in value:
+            result['connections'] = value['connections']
         require(safe_value(result, self.secrets), 'unsafe-host-observation')
         record['lastNative'] = result
         require(type(result['readPosition']) is int and result['readPosition'] > self.read_position
@@ -544,7 +547,7 @@ class Accounting:
             down = not target or target['node'].rect[1] + target['node'].rect[3] > area[1] + area[3]
             if area == sample['viewport']['rect']:
                 self.focus_viewport()
-                self.key('PageDown' if down else 'PageUp')
+                self.key('Page_Down' if down else 'Page_Up')
             else:
                 require(self.owned(), 'accounting-wheel-owner')
                 x, y, width, height = area
@@ -679,7 +682,7 @@ def native_turn(ctl, state, key, tag, total_input, total_output):
     return session
 
 
-def send(win, ctl, key, tag, total_input, total_output):
+def send(win, ctl, key, tag, total_input, total_output, *, validate=native_turn, case=None):
     stage('send-' + tag.replace(' ', '-'))
     before = ctl.ask()
     selection = win.selection(key)
@@ -701,7 +704,7 @@ def send(win, ctl, key, tag, total_input, total_output):
         return state if (session['lastUser'] and session['lastUser']['tag'] == tag and session['end'] == 'completed'
                          and session['turns'] == before['sessions'][key]['turns'] + 1) else None
     state = win.ui.wait('completed native turn ' + tag, complete, timeout=26)
-    session = native_turn(ctl, state, key, tag, total_input, total_output)
+    session = validate(ctl, state, key, tag, total_input, total_output)
     require(before['sessions'][key]['seq'] is None or session['seq'] > before['sessions'][key]['seq'],
             'assistant-event-not-from-new-turn')
     receipts, prompts = state['receipts'][len(before['receipts']):], state['prompts'][len(before['prompts']):]
@@ -722,17 +725,20 @@ def send(win, ctl, key, tag, total_input, total_output):
                 for name in ('requestSha256', 'responseSha256'))
             and all(type(receipt[name]) is int and 0 < receipt[name] <= 1024 * 1024
                     for name in ('requestBytes', 'responseBytes')), 'missing-bounded-actual-wire-receipt')
-    pair = TAGS[tag]
-    expected_wire = None if pair is None else {
-        'prompt_tokens': pair[0], 'completion_tokens': pair[1], 'total_tokens': sum(pair),
-        'prompt_tokens_details': {'cached_tokens': 0, 'cache_write_tokens': 0}}
-    if key == 'A':
-        cost, currency = (0.12, 'USD') if tag == 'F088 A one' else (0.34, 'EUR')
-        expected_wire.update({'cost': cost, 'currency': currency})
-    require(receipt['usage'] == expected_wire and receipt['usageFieldPresent'] is (pair is not None),
+    if case is None:
+        pair = TAGS[tag]
+        expected_wire = None if pair is None else {
+            'prompt_tokens': pair[0], 'completion_tokens': pair[1], 'total_tokens': sum(pair),
+            'prompt_tokens_details': {'cached_tokens': 0, 'cache_write_tokens': 0}}
+        if key == 'A':
+            cost, currency = (0.12, 'USD') if tag == 'F088 A one' else (0.34, 'EUR')
+            expected_wire.update({'cost': cost, 'currency': currency})
+        money_scope = 'synthetic-endpoint-only' if key == 'A' else None
+    else:
+        expected_wire, money_scope = case['usage'], case['moneyScope']
+    require(receipt['usage'] == expected_wire and receipt['usageFieldPresent'] is (expected_wire is not None),
             'wrong-explicit-endpoint-usage-object')
-    require(receipt['endpointMoneyScope'] == ('synthetic-endpoint-only' if key == 'A' else None),
-            'wrong-endpoint-money-authority')
+    require(receipt['endpointMoneyScope'] == money_scope, 'wrong-endpoint-money-authority')
     peer = 'B' if key == 'A' else 'A'
     require(same_session(state['sessions'][peer], before['sessions'][peer]), 'prompt-mutated-other-session')
     record['turns'].append({'key': key, 'tag': tag, 'selection': selection, 'binding': native_binding(state, key),
@@ -874,6 +880,11 @@ def exercise(stack):
     require(not initial['prompts'] and not initial['receipts'] and all(
         session['turns'] == 0 for session in initial['sessions'].values()), 'fixture-not-fresh')
     record['initial'] = initial
+    if os.environ.get('GXDE_ACCOUNTING_SCENARIO') == 'reconnect':
+        from reconnect import exercise as reconnect
+        reconnect(win, ctl, initial, sys.modules[__name__])
+        finish(win, ctl)
+        return
     win.sidebar('A')
     send(win, ctl, 'A', 'F088 A one', 120, 16)
     read_accounting(win, ctl, 'A', 'A-one', wallet=False, usage=False)
@@ -921,6 +932,11 @@ def exercise(stack):
                        'missingZero': 'different endpoint usage presence/objects normalize to identical native token/cost maps; both visibly unknown',
                        'success': 'requires field evidence and five distinct sends; neither cleanup nor absent usage records count'}
     record['accountingVerified'] = True
+    finish(win, ctl)
+
+
+def finish(win, ctl):
+    ui = win.ui
     win.key('alt+F4')
     record['qtExit'] = ui.main.wait(timeout=8)
     ctl.ask('quit')

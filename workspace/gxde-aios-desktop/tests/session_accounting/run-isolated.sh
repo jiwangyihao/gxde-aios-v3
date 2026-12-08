@@ -2,8 +2,8 @@
 # Private-seat witness: installed --chat and the explicitly selected packaged host/Qt SDK.
 set -euo pipefail
 umask 077
-if [[ $# != 4 ]]; then
-    printf 'Usage: bash %s INSTALLED_ELF PACKAGED_HOST QT_SDK ARTIFACT_ROOT\n' "${0##*/}" >&2
+if [[ $# != 4 && ( $# != 5 || ${5-} != --reconnect ) ]]; then
+    printf 'Usage: bash %s INSTALLED_ELF PACKAGED_HOST QT_SDK ARTIFACT_ROOT [--reconnect]\n' "${0##*/}" >&2
     printf 'Optional: F088_WIDTH=900..1450 (default 1450); this does not replace an independent review run.\n' >&2
     exit 2
 fi
@@ -11,6 +11,8 @@ app=$(realpath -e -- "$1" 2>/dev/null) || { printf 'Invalid INSTALLED_ELF.\n' >&
 runtime=$(realpath -e -- "$2" 2>/dev/null) || { printf 'Invalid PACKAGED_HOST.\n' >&2; exit 2; }
 sdk=$(realpath -e -- "$3" 2>/dev/null) || { printf 'Invalid QT_SDK.\n' >&2; exit 2; }
 tests=$(realpath -e -- "$(dirname -- "$0")/..")
+scenario=accounting
+if [[ ${5-} == --reconnect ]]; then scenario=reconnect; fi
 width=${F088_WIDTH:-1450}
 [[ $width =~ ^[0-9]{3,4}$ ]] && (( 10#$width >= 900 && 10#$width <= 1450 )) || {
     printf 'F088_WIDTH must be an integer from 900 through 1450.\n' >&2
@@ -24,17 +26,23 @@ width=${F088_WIDTH:-1450}
     exit 2
 }
 mkdir -p -- "$4"
-output=$(mktemp -d -- "$(realpath -e -- "$4")/accounting-XXXXXXXX")
+output=$(mktemp -d -- "$(realpath -e -- "$4")/$scenario-XXXXXXXX")
 printf 'Private accounting receipt: %s\n' "$output"
 # Public role names, never machine-local input paths, accompany the source hashes.
-inputs=("$app" "$sdk/share/gxtk7/sdk-manifest.json" "$tests/session_accounting/host.mjs"
-        "$tests/session_accounting/window.py" "$tests/session_accounting/run-isolated.sh"
-        "$tests/balance_x11.py" "$tests/balance_observation.py" "$tests/balance_refresh.py"
-        "$tests/panel_reading/window.py" "$tests/attachments/desktop.py")
-names=(desktop.elf sdk-manifest.json session_accounting/host.mjs session_accounting/window.py
-       session_accounting/run-isolated.sh balance_x11.py balance_observation.py balance_refresh.py
-       panel_reading/window.py attachments/desktop.py)
-for module in gxde-host-runtime.json scripts/start-host.mjs node_modules/node/bin/node \
+helpers=(session_accounting/host.mjs session_accounting/window.py session_accounting/run-isolated.sh
+         balance_x11.py balance_observation.py balance_refresh.py panel_reading/window.py attachments/desktop.py)
+extra_modules=()
+if [[ $scenario == reconnect ]]; then
+    helpers+=(session_accounting/reconnect.py session_accounting/reconnect-host.mjs)
+    extra_modules+=(node_modules/@deepseek-ai/dsh-session-stats/{package.json,lib/index.js}
+                    node_modules/@deepseek-ai/dsh-api-gateway/lib/{index.js,types/stream-protocol.js}
+                    node_modules/@deepseek-ai/dsh-api-session-controller/lib/index.js
+                    node_modules/@deepseek-ai/dsh-host-webserver/lib/index.js
+                    node_modules/ws/{package.json,lib/constants.js,lib/websocket.js,lib/websocket-server.js})
+fi
+inputs=("$app" "$sdk/share/gxtk7/sdk-manifest.json" "${helpers[@]/#/$tests/}")
+names=(desktop.elf sdk-manifest.json "${helpers[@]}")
+for module in "${extra_modules[@]}" gxde-host-runtime.json scripts/start-host.mjs node_modules/node/bin/node \
     node_modules/@deepseek-ai/dsh-llm-pi-ai/package.json node_modules/@deepseek-ai/dsh-llm-pi-ai/lib/index.js \
     node_modules/@deepseek-ai/dsh-token-meter/package.json node_modules/@deepseek-ai/dsh-token-meter/lib/index.js \
     node_modules/@deepseek-ai/dsh-agent-loop/lib/index.js \
@@ -51,7 +59,7 @@ for i in "${!inputs[@]}"; do
     digest=$(sha256sum <"${inputs[$i]}")
     printf '%s  %s\n' "${digest%% *}" "${names[$i]}"
 done >"$output/inputs.sha256"
-printf '{\n  "schema": 2,\n  "width": %d,\n' "$((10#$width))" >"$output/input-scope.json"
+printf '{\n  "schema": 2,\n  "scenario": "%s",\n  "width": %d,\n' "$scenario" "$((10#$width))" >"$output/input-scope.json"
 cat >>"$output/input-scope.json" <<'JSON'
   "argumentRoles": ["INSTALLED_ELF", "PACKAGED_HOST", "QT_SDK", "ARTIFACT_ROOT"],
   "selection": "The supplied installation and packaged runtime are bound read-only; no fixed build digest selects them.",
@@ -83,9 +91,7 @@ seat+=(--proc /proc --dev /dev --tmpfs /dev/shm --tmpfs /tmp --tmpfs /mnt --tmpf
     --tmpfs /work --chmod 0700 /work
     --ro-bind "$app" /app/desktop --ro-bind "$runtime" /runtime --ro-bind "$sdk" /kit --bind "$output" /receipts)
 # Import helpers, but never execute any old witness or frozen scenario.
-for path in session_accounting/host.mjs session_accounting/window.py session_accounting/run-isolated.sh \
-            balance_x11.py balance_observation.py \
-            balance_refresh.py panel_reading/window.py attachments/desktop.py; do
+for path in "${helpers[@]}"; do
     seat+=(--ro-bind "$tests/$path" "/tests/$path")
 done
 for namespace in net mnt pid; do
@@ -97,6 +103,7 @@ seat+=(--chdir /work --setenv PATH /runtime/node_modules/node/bin:/usr/bin:/bin:
     --setenv XDG_RUNTIME_DIR /work/run --setenv XDG_CONFIG_HOME /work/config --setenv XDG_DATA_HOME /work/data
     --setenv XDG_STATE_HOME /work/state --setenv XDG_CACHE_HOME /work/cache
     --setenv LANG zh_CN.UTF-8 --setenv LC_ALL zh_CN.UTF-8 --setenv F088_WIDTH "$((10#$width))"
+    --setenv GXDE_ACCOUNTING_SCENARIO "$scenario"
     --setenv QT_QPA_PLATFORM xcb --setenv QT_QUICK_BACKEND software --setenv QT_SCALE_FACTOR 1
     --setenv QML_IMPORT_PATH /kit/lib/qt6/qml --setenv LD_LIBRARY_PATH /kit/lib
     --setenv QT_LINUX_ACCESSIBILITY_ALWAYS_ON 1 --setenv QT_ACCESSIBILITY 1 --setenv GTK_USE_PORTAL 0

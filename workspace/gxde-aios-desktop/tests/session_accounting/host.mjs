@@ -29,13 +29,20 @@ async function fingerprint(module, path) {
   return { module, bytes, sha256: digest.digest('hex') };
 }
 
+const reconnect = process.env.GXDE_ACCOUNTING_SCENARIO === 'reconnect';
 const provider = 'f088-accounting-local', model = 'accounting-explicit', capacity = 262144;
 const titles = { A: 'Accounting A', B: 'Accounting B' }, ids = {};
 const secret = randomUUID(), credential = 'GXDE_ACCEPTANCE_ACCOUNTING';
 const overlay = '/work/host/accounting.patch.json';
 // These prices are deliberately synthetic HTTP metadata, NOT configured model rates,
 // a native Session cost, a provider bill, or evidence of native multicurrency support.
-const cases = new Map([
+const cases = new Map(reconnect ? [
+  ['F081 A measured', { session: 'A', usage: { prompt_tokens: 160, completion_tokens: 12,
+    total_tokens: 172, prompt_tokens_details: { cached_tokens: 24, cache_write_tokens: 8 }, cost: 0.31, currency: 'USD' } }],
+  ['F081 B missing', { session: 'B', usage: null }],
+  ['F081 B measured', { session: 'B', usage: { prompt_tokens: 77, completion_tokens: 7,
+    total_tokens: 84, prompt_tokens_details: { cached_tokens: 9, cache_write_tokens: 5 }, cost: 0.47, currency: 'EUR' } }],
+] : [
   ['F088 A one', { session: 'A', usage: { prompt_tokens: 120, completion_tokens: 16,
     total_tokens: 136, prompt_tokens_details: { cached_tokens: 0, cache_write_tokens: 0 }, cost: 0.12, currency: 'USD' } }],
   ['F088 A two', { session: 'A', usage: { prompt_tokens: 240, completion_tokens: 24,
@@ -48,7 +55,7 @@ const cases = new Map([
 ]);
 const receipts = [], prompts = [];
 let balancePanelQueries = 0, loginWalletQueries = 0, failure = null, phase = 'isolation';
-let server, host, rpc, input, provenance;
+let server, host, rpc, input, provenance, reconnectObserver;
 let overlayCreated = false, readPosition = 0;
 
 function observedError(error) {
@@ -164,6 +171,19 @@ function observedUser(event, sessionId) {
   return { id, tag };
 }
 
+function cutEvents(cut, page) {
+  assert.equal(page.cursor, cut.asOfSeq);
+  assert.equal(page.hasMore, false);
+  const events = page.records.filter(record => record.type === 'event').map(record => record.event);
+  assert.ok(events.every((event, index) => Number.isSafeInteger(event.seq) && event.seq <= cut.asOfSeq
+    && (index === 0 || event.seq > events[index - 1].seq)));
+  if (reconnect) {
+    assert.ok(has(cut.values, 'tokenUsage'), 'native tokenUsage projection missing');
+    assert.ok(has(cut.values, 'sessionStats'), 'native sessionStats projection missing');
+  }
+  return events;
+}
+
 async function nativeCut(sessionId) {
   for (let attempt = 0; attempt < 4; attempt++) {
     const cut = await rpc('session/projections', { request: { sessionId } });
@@ -175,77 +195,119 @@ async function nativeCut(sessionId) {
     assert.equal(after?.kind, 'sequenced');
     // Retry only a moving native cut; exhaustion is a failure, never a synthetic snapshot.
     if (cut.asOfSeq !== after.asOfSeq || page.cursor !== cut.asOfSeq) continue;
-    assert.equal(page.hasMore, false);
-    const events = page.records.filter(record => record.type === 'event').map(record => record.event);
-    assert.ok(events.every((event, index) => Number.isSafeInteger(event.seq) && event.seq <= cut.asOfSeq
-      && (index === 0 || event.seq > events[index - 1].seq)));
-    return { cut, page, events, afterSeq: after.asOfSeq };
+    return { cut, page, events: cutEvents(cut, page), afterSeq: after.asOfSeq };
   }
   assert.fail('native projection/event cut did not stabilize');
+}
+
+function sessionSnapshot(sessionId, { cut, page, events, afterSeq, maxMessages = 128 }, position) {
+  const last = type => events.findLast(event => event.type === type);
+  const assistant = last('assistant/message'), context = last('request/context');
+  const users = events.filter(event => event.type === 'user/message' && event.data.source?.kind === 'user');
+  const lastUser = observedUser(users.at(-1), sessionId);
+  const assistantUser = observedUser(users.findLast(event => assistant && event.seq < assistant.seq), sessionId);
+  const usage = assistant?.data.usage ?? null, values = cut.values;
+  const answer = assistant ? text(assistant.data.message.content) : null;
+  // Read only the persisted response identifier, never publish the replay envelope.
+  const nativeResponseId = assistant?.data.message.source?.replayState?.response?.responseId ?? null;
+  if (assistant) assert.equal(answer, 'Ack ' + assistantUser?.tag);
+  const receipt = assistantUser && receipts.find(row => row.tag === assistantUser.tag);
+  if (assistant) {
+    assert.ok(receipt, 'native assistant has no owned endpoint receipt');
+    assert.equal(receipt.sessionId, sessionId);
+    assert.equal(receipt.requestId, assistantUser.id);
+    assert.equal(nativeResponseId, receipt.sourceId, 'HTTP/native response ID mismatch');
+  }
+  let countsMatch = null, countComparisons = null, records;
+  if (receipt?.finished && receipt.usage !== null && assistant) {
+    if (reconnect) {
+      const wire = receipt.usage, details = wire.prompt_tokens_details;
+      countComparisons = {
+        uncachedInputTokens: usage?.inputTokens === wire.prompt_tokens - details.cached_tokens - details.cache_write_tokens,
+        cacheReadTokens: usage?.cacheReadTokens === details.cached_tokens,
+        cacheWriteTokens: usage?.cacheWriteTokens === details.cache_write_tokens,
+        outputTokens: usage?.outputTokens === wire.completion_tokens,
+        totalTokens: usage?.totalTokens === wire.total_tokens,
+      };
+      countsMatch = Object.values(countComparisons).every(Boolean);
+    } else {
+      countsMatch = usage !== null && usage.inputTokens === receipt.usage.prompt_tokens
+        && usage.outputTokens === receipt.usage.completion_tokens && usage.totalTokens === receipt.usage.total_tokens;
+    }
+    assert.equal(countsMatch, true, 'HTTP/native token mismatch');
+  }
+  if (reconnect) {
+    records = [];
+    let user, steps = 0, turns = 0, previousTurn;
+    for (const event of events) {
+      if (event.type === 'user/message' && event.data.source?.kind === 'user') {
+        user = observedUser(event, sessionId);
+        records.push({ type: event.type, seq: event.seq, tag: user.tag, requestId: user.id });
+      } else if (event.type === 'assistant/message') {
+        assert.ok(user);
+        const responseId = event.data.message.source?.replayState?.response?.responseId ?? null;
+        assert.equal(text(event.data.message.content), 'Ack ' + user.tag);
+        assert.equal(responseId, receipts.find(row => row.requestId === user.id)?.sourceId);
+        records.push({ type: event.type, seq: event.seq, tag: user.tag, requestId: user.id,
+          responseId, usage: event.data.usage ?? null });
+      } else if (event.type === 'step/end') {
+        steps++;
+        if (previousTurn !== event.data.turn) turns++;
+        previousTurn = event.data.turn;
+      }
+    }
+    assert.ok(records.length <= cases.size * 2);
+    assert.equal(values.sessionStats.steps, steps);
+    assert.equal(values.sessionStats.turns, turns);
+    if (last('turn/end')) assert.ok(steps > 0 && turns > 0);
+  }
+  // These are original native projections, not a fold or estimate rebuilt by this observer.
+  // Stock mapUsage may normalize missing and explicit all-zero usage identically.
+  return {
+    sessionId, usage, seq: assistant?.seq ?? null, tokenUsage: values.tokenUsage ?? null,
+    sessionStats: values.sessionStats ?? null,
+    ...(reconnect ? { requestId: assistantUser?.id ?? null, responseId: nativeResponseId, records } : {}),
+    cost: values.cost ?? null, contextWindow: context?.data.contextWindow ?? null,
+    contextPressure: values.contextPressure ?? null, contextBreakdown: values.contextBreakdown ?? null,
+    moneyScopes: {
+      upstreamReported: receipt ? { sourceId: receipt.sourceId, scope: receipt.endpointMoneyScope,
+        amountFieldPresent: receipt.costFieldPresent, amount: receipt.reportedAmount,
+        currencyFieldPresent: receipt.currencyFieldPresent, currency: receipt.reportedCurrency } : null,
+      forwardedNative: { costFieldPresent: has(usage, 'cost'), cost: usage?.cost ?? null,
+        currencyFieldPresent: has(usage, 'currency'), currency: usage?.currency ?? null },
+      localEstimate: { computedByObserver: false, sdkValueObserved: false, amount: null, currency: null },
+    },
+    end: last('turn/end')?.data.reason.kind ?? null, answer, lastUser,
+    turns: events.filter(event => event.type === 'turn/end').length,
+    provenance: {
+      readPosition: position, asOfSeq: cut.asOfSeq, eventCursor: page.cursor,
+      ...(reconnect ? { source: position === null ? 'session/follow.snapshot' : 'session/projections+session/events' } : {}),
+      projectionBeforeSeq: cut.asOfSeq, projectionAfterSeq: afterSeq,
+      eventFirstSeq: events[0]?.seq ?? null, eventLastSeq: events.at(-1)?.seq ?? null,
+      eventRecordCount: page.records.length, eventHasMore: page.hasMore,
+      eventThroughSeq: cut.asOfSeq, eventMaxMessages: maxMessages,
+      assistantUsagePresent: has(assistant?.data, 'usage'), assistantUsageKeys: keys(usage),
+      tokenUsagePresent: has(values, 'tokenUsage'), costPresent: has(values, 'cost'),
+      sessionStatsPresent: has(values, 'sessionStats'),
+      contextPressurePresent: has(values, 'contextPressure'), contextBreakdownPresent: has(values, 'contextBreakdown'),
+      requestContextSeq: context?.seq ?? null, contextWindowPresent: has(context?.data, 'contextWindow'),
+      nativeUsageHasCost: has(usage, 'cost'), nativeUsageHasCurrency: has(usage, 'currency'),
+      comparison: assistantUser ? { tag: assistantUser.tag, requestId: assistantUser.id,
+        sessionId, sourceId: nativeResponseId, endpointSourceId: receipt?.sourceId ?? null, assistantSeq: assistant.seq,
+        endpointUsagePresent: receipt?.usageFieldPresent ?? null,
+        endpointMoneyScope: receipt?.endpointMoneyScope ?? null, countsMatch,
+        ...(reconnect ? { countComparisons } : {}) } : null,
+    },
+  };
 }
 
 async function snapshot() {
   const sessions = {}, position = ++readPosition;
   for (const [key, sessionId] of Object.entries(ids)) {
-    const { cut, page, events, afterSeq } = await nativeCut(sessionId);
-    const last = type => events.findLast(event => event.type === type);
-    const assistant = last('assistant/message'), context = last('request/context');
-    const users = events.filter(event => event.type === 'user/message' && event.data.source?.kind === 'user');
-    const lastUser = observedUser(users.at(-1), sessionId);
-    const assistantUser = observedUser(users.findLast(event => assistant && event.seq < assistant.seq), sessionId);
-    const usage = assistant?.data.usage ?? null, values = cut.values;
-    const answer = assistant ? text(assistant.data.message.content) : null;
-    // Read only the persisted response identifier, never publish the replay envelope.
-    const nativeResponseId = assistant?.data.message.source?.replayState?.response?.responseId ?? null;
-    if (assistant) assert.equal(answer, 'Ack ' + assistantUser?.tag);
-    const receipt = assistantUser && receipts.find(row => row.tag === assistantUser.tag);
-    if (assistant) {
-      assert.ok(receipt, 'native assistant has no owned endpoint receipt');
-      assert.equal(receipt.sessionId, sessionId);
-      assert.equal(receipt.requestId, assistantUser.id);
-      assert.equal(nativeResponseId, receipt.sourceId, 'HTTP/native response ID mismatch');
-    }
-    let countsMatch = null;
-    if (receipt?.finished && receipt.usage !== null && assistant) {
-      countsMatch = usage !== null && usage.inputTokens === receipt.usage.prompt_tokens
-        && usage.outputTokens === receipt.usage.completion_tokens && usage.totalTokens === receipt.usage.total_tokens;
-      assert.equal(countsMatch, true, 'HTTP/native token mismatch');
-    }
-    // These are original native projections, not a fold or estimate rebuilt by this observer.
-    // Stock mapUsage may normalize missing and explicit all-zero usage identically.
-    sessions[key] = {
-      sessionId, usage, seq: assistant?.seq ?? null, tokenUsage: values.tokenUsage ?? null,
-      cost: values.cost ?? null, contextWindow: context?.data.contextWindow ?? null,
-      contextPressure: values.contextPressure ?? null, contextBreakdown: values.contextBreakdown ?? null,
-      moneyScopes: {
-        upstreamReported: receipt ? { sourceId: receipt.sourceId, scope: receipt.endpointMoneyScope,
-          amountFieldPresent: receipt.costFieldPresent, amount: receipt.reportedAmount,
-          currencyFieldPresent: receipt.currencyFieldPresent, currency: receipt.reportedCurrency } : null,
-        forwardedNative: { costFieldPresent: has(usage, 'cost'), cost: usage?.cost ?? null,
-          currencyFieldPresent: has(usage, 'currency'), currency: usage?.currency ?? null },
-        localEstimate: { computedByObserver: false, sdkValueObserved: false, amount: null, currency: null },
-      },
-      end: last('turn/end')?.data.reason.kind ?? null, answer, lastUser,
-      turns: events.filter(event => event.type === 'turn/end').length,
-      provenance: {
-        readPosition: position, asOfSeq: cut.asOfSeq, eventCursor: page.cursor,
-        projectionBeforeSeq: cut.asOfSeq, projectionAfterSeq: afterSeq,
-        eventFirstSeq: events[0]?.seq ?? null, eventLastSeq: events.at(-1)?.seq ?? null,
-        eventRecordCount: page.records.length, eventHasMore: page.hasMore,
-        eventThroughSeq: cut.asOfSeq, eventMaxMessages: 128,
-        assistantUsagePresent: has(assistant?.data, 'usage'), assistantUsageKeys: keys(usage),
-        tokenUsagePresent: has(values, 'tokenUsage'), costPresent: has(values, 'cost'),
-        contextPressurePresent: has(values, 'contextPressure'), contextBreakdownPresent: has(values, 'contextBreakdown'),
-        requestContextSeq: context?.seq ?? null, contextWindowPresent: has(context?.data, 'contextWindow'),
-        nativeUsageHasCost: has(usage, 'cost'), nativeUsageHasCurrency: has(usage, 'currency'),
-        comparison: assistantUser ? { tag: assistantUser.tag, requestId: assistantUser.id,
-          sessionId, sourceId: nativeResponseId, endpointSourceId: receipt?.sourceId ?? null, assistantSeq: assistant.seq,
-          endpointUsagePresent: receipt?.usageFieldPresent ?? null,
-          endpointMoneyScope: receipt?.endpointMoneyScope ?? null, countsMatch } : null,
-      },
-    };
+    sessions[key] = sessionSnapshot(sessionId, await nativeCut(sessionId), position);
   }
   return { readPosition: position, sessions, receipts, prompts,
+    ...(reconnect ? { connections: reconnectObserver.connections } : {}),
     walletQueries: balancePanelQueries + loginWalletQueries,
     balancePanelQueries, loginWalletQueries, failure, provenance };
 }
@@ -300,13 +362,27 @@ async function main() {
     assert.equal(source.sha256, expected, 'selected input changed before native startup');
     sources.push(source);
   }
+  if (reconnect) {
+    const required = [
+      'session_accounting/reconnect-host.mjs',
+      ...['dsh-api-gateway', 'dsh-api-session-controller', 'dsh-host-webserver', 'dsh-session-stats']
+        .map(name => 'runtime/node_modules/@deepseek-ai/' + name + '/lib/index.js'),
+      'runtime/node_modules/@deepseek-ai/dsh-api-gateway/lib/types/stream-protocol.js',
+      'runtime/node_modules/@deepseek-ai/dsh-session-stats/package.json',
+      'runtime/node_modules/ws/package.json',
+      ...['constants', 'websocket', 'websocket-server'].map(name => 'runtime/node_modules/ws/lib/' + name + '.js'),
+    ];
+    assert.ok(required.every(module => sources.some(source => source.module === module)), 'reconnect source fingerprint missing');
+  }
   const manifest = JSON.parse(await readFile('/runtime/gxde-host-runtime.json'));
   assert.equal(manifest.entry, 'scripts/start-host.mjs');
   assert.equal(manifest.node, 'node_modules/node/bin/node');
   assert.equal(await realpath(process.execPath), await realpath('/runtime/' + manifest.node));
   assert.equal(process.versions.node, manifest.versions.node);
+  if (reconnect) assert.equal(manifest.versions['@deepseek-ai/dsh'], '0.2.2-rc.1');
   const packageVersions = {};
-  for (const name of ['@deepseek-ai/dsh-llm-pi-ai', '@deepseek-ai/dsh-token-meter', '@earendil-works/pi-ai']) {
+  for (const name of ['@deepseek-ai/dsh-llm-pi-ai', '@deepseek-ai/dsh-token-meter', '@earendil-works/pi-ai',
+    ...(reconnect ? ['@deepseek-ai/dsh-session-stats', 'ws'] : [])]) {
     const pkg = JSON.parse(await readFile('/runtime/node_modules/' + name + '/package.json'));
     assert.equal(pkg.name, name);
     packageVersions[name] = pkg.version;
@@ -325,11 +401,21 @@ async function main() {
       sdkEstimate: { module: 'runtime/node_modules/@earendil-works/pi-ai/dist/models.js', symbol: 'calculateCost' },
       nativeProjections: { module: 'runtime/node_modules/@deepseek-ai/dsh-token-meter/lib/index.js',
         keys: ['tokenUsage', 'contextPressure', 'contextBreakdown'] },
+      ...(reconnect ? {
+        nativeSessionStats: { module: 'runtime/node_modules/@deepseek-ai/dsh-session-stats/lib/index.js', key: 'sessionStats' },
+        nativeFollow: { module: 'runtime/node_modules/@deepseek-ai/dsh-api-session-controller/lib/index.js', symbol: 'WebController.follow' },
+        connectionObserver: { module: 'session_accounting/reconnect-host.mjs',
+          parser: 'runtime/node_modules/@deepseek-ai/dsh-api-gateway/lib/types/stream-protocol.js',
+          authority: 'stock upgrade/socket close and ws message/successful send callback; no observer-owned follow' },
+      } : {}),
     },
     nativeUsage: 'session/events.records[*].event(type=assistant/message).data.usage',
     nativeSequence: 'session/events.records[*].event(type=assistant/message).seq',
     nativeResponseId: 'session/events.records[*].event(type=assistant/message).data.message.source.replayState.response.responseId; scalar only',
     nativeTokenUsage: 'session/projections.values.tokenUsage', nativeCost: 'session/projections.values.cost',
+    ...(reconnect ? { nativeSessionStats: 'session/projections.values.sessionStats; unchanged official whole-log projection',
+      followSnapshotBoundary: 'original delivered session/follow snapshot only; cursor equals projections.asOfSeq; no second projection read',
+      connectionBoundary: 'at most 8 real sockets and 32 follow opens; one sanitized opening snapshot per follow; cancel is a client request, closedOrder is socket close or delivered stream end/error' } : {}),
     nativeCapacity: 'session/events.records[*].event(type=request/context).data.contextWindow',
     nativeContextPressure: 'session/projections.values.contextPressure; unchanged official pressure/prediction projection',
     nativeContextBreakdown: 'session/projections.values.contextBreakdown; unchanged official heuristic token composition, not spend',
@@ -384,6 +470,17 @@ async function main() {
     await rpc('session/selectModel', { request: { sessionId, provider, model } });
   }
   ctx.webServer.server.prependListener('request', observeDesktop);
+  if (reconnect) {
+    const { observeReconnect } = await import('./reconnect-host.mjs');
+    reconnectObserver = observeReconnect(ctx.webServer.server, {
+      ids,
+      snapshot: (sessionId, opening, maxMessages) => sessionSnapshot(sessionId, {
+        cut: opening.projections, page: opening, events: cutEvents(opening.projections, opening),
+        afterSeq: null, maxMessages,
+      }, null),
+      failed: error => { failure ??= observedError(error); },
+    });
+  }
   phase = 'operator';
   await line({ ready: true, launchUrl, ids, titles, provider, model, capacity });
   input = createInterface({ input: process.stdin, terminal: false });
@@ -405,6 +502,7 @@ try {
   input?.close();
   if (failure) process.exitCode = 1;
   if (host) host.ctx.webServer.server.removeListener('request', observeDesktop);
+  reconnectObserver?.dispose();
   try {
     if (server?.listening) {
       const closed = once(server, 'close');
