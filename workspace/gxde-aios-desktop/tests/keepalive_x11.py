@@ -100,10 +100,51 @@ def original_exit(pid, artifacts, timeout=12):
     return wait('original process exit ' + str(pid), observed, timeout)
 
 
+def completed_hooks(artifacts, trace_prefix):
+    completed = set()
+    for path in artifacts.glob(trace_prefix + '.*'):
+        text = path.read_text()
+        if (re.search(r'execve\("[^"]+", \["bash", "/usr/share/gxde-k9/slimy/+gxde-aios-desktop\.slimy"\].* = 0', text)
+                and 'exit_group(0)' in text and identity(int(path.suffix[1:])) is None):
+            completed.add(path.name)
+    return completed
+
+
+def scheduled_attempts(artifacts):
+    return [{'trace': path.name, 'call': row} for path in sorted(artifacts.glob('exec-*.*'))
+            for row in path.read_text().splitlines()
+            if row.startswith('execve(') and '"--daemon", "--k9"' in row]
+
+
+def quiet_cycles(ui, scheduler, external, result, label, trace_prefix, desktop=None):
+    origin = ui.args.artifacts / (trace_prefix + '.' + str(scheduler['pid']))
+    require('"/usr/bin/gxde-k9"' in origin.read_text(), 'Trace does not belong to this scheduler')
+    before = completed_hooks(ui.args.artifacts, trace_prefix)
+    attempts = scheduled_attempts(ui.args.artifacts)
+
+    def observed():
+        require(same_process(scheduler) and same_process(external), 'Scheduler or independent control changed')
+        current = processes(ui.app)
+        require((len(current) == 1 and same_process(desktop)) if desktop else not current,
+                'Unexpected desktop during ' + label)
+        require(scheduled_attempts(ui.args.artifacts) == attempts, 'Unexpected K9 application attempt during ' + label)
+        finished = completed_hooks(ui.args.artifacts, trace_prefix) - before
+        return sorted(finished) if len(finished) >= 2 else None
+
+    ticks = wait('two completed scheduler cycles: ' + label, observed, 13)
+    result['stages'].append({'case': label, 'tracePrefix': trace_prefix, 'completedHookTraces': ticks,
+                             'scheduler': identity(scheduler['pid']),
+                             'scheduledAttemptsBefore': attempts,
+                             'scheduledAttemptsAfter': scheduled_attempts(ui.args.artifacts),
+                             'desktop': identity(desktop['pid']) if desktop else None,
+                             'external': identity(external['pid'])})
+
+
 def common(args):
     return ['--build', str(args.build), '--k9-root', str(args.k9_root), '--qml-root', str(args.qml_root),
             '--bernese-dir', str(args.bernese_dir), '--artifacts', str(args.artifacts),
-            '--stage', str(args.stage), '--root', str(args.root), '--case', args.case]
+            '--stage', str(args.stage), '--root', str(args.root), '--case', args.case,
+            '--main-title', args.main_title]
 
 
 def launch_entry(args):
@@ -127,7 +168,9 @@ def launch_entry(args):
         main_context.iteration(False)
     require(len(received) == 1 and received[0] > 1, 'Missing Gio PID receipt')
     save(args.root / ('launch-' + args.sequence + '.json'),
-         {'pid': received[0], 'entry': args.entry, 'fileSha256': digest(expected), 'exec': entry.get_commandline()})
+         {'pid': received[0], 'entry': args.entry, 'fileSha256': digest(expected), 'exec': entry.get_commandline(),
+          'sessionBusSha256': hashlib.sha256(os.environ['DBUS_SESSION_BUS_ADDRESS'].encode()).hexdigest(),
+          'runtimeDirectory': os.environ['XDG_RUNTIME_DIR']})
 
 
 class UI:
@@ -152,6 +195,7 @@ class UI:
             child = sp.run(command, env=env, cwd=self.args.root, stdout=sp.DEVNULL, stderr=log, timeout=8)
         require(child.returncode == 0, 'Gio launcher failed')
         receipt = json.loads((self.args.root / ('launch-' + sequence + '.json')).read_bytes())
+        receipt['tracePrefix'] = 'exec-' + sequence
         self.result['launches'].append(receipt)
         if entry == 'app':
             if self.current is None:
@@ -166,7 +210,29 @@ class UI:
             self.window(MAIN)
         return receipt
 
+    def launch_session_entry(self, stack):
+        self.sequence += 1
+        sequence = str(self.sequence)
+        runtime = self.args.root / ('entry-runtime-' + sequence)
+        runtime.mkdir(mode=0o700)
+        command = ['dbus-run-session', '--', 'strace', '-D', '-ff', '-qq', '-s', '256',
+                   '-e', 'trace=execve,exit_group', '-o', str(self.args.artifacts / ('exec-' + sequence)),
+                   '--', sys.executable, '-B', str(Path(__file__).resolve()), *common(self.args),
+                   '--mode', 'session-launch', '--entry', 'k9', '--sequence', sequence]
+        with (self.args.artifacts / 'session-entry.stderr').open('wb') as log:
+            child = sp.Popen(command, env=dict(os.environ, XDG_RUNTIME_DIR=str(runtime)),
+                             cwd=self.args.root, stdin=sp.PIPE, stdout=sp.DEVNULL, stderr=log)
+        stack.callback(stop, child)
+        receipt_path = self.args.root / ('launch-' + sequence + '.json')
+        wait('new private session entry delivery', receipt_path.is_file)
+        receipt = json.loads(receipt_path.read_bytes())
+        receipt['tracePrefix'] = 'exec-' + sequence
+        self.result['launches'].append(receipt)
+        return child, receipt
+
     def window(self, title):
+        if title == MAIN:
+            title = self.args.main_title
         def found():
             output = sp.run(['xdotool', 'search', '--all', '--onlyvisible', '--pid', str(self.current['pid']),
                              '--name', '^' + re.escape(title) + '$'], capture_output=True, text=True, timeout=3)
@@ -222,7 +288,7 @@ class UI:
     def close_window(self):
         _run('xdotool', 'windowactivate', '--sync', self.window(MAIN), 'key', '--clearmodifiers', 'alt+F4')
         def hidden():
-            value = sp.run(['xdotool', 'search', '--onlyvisible', '--pid', str(self.current['pid']), '--name', '^' + re.escape(MAIN) + '$'],
+            value = sp.run(['xdotool', 'search', '--onlyvisible', '--pid', str(self.current['pid']), '--name', '^' + re.escape(self.args.main_title) + '$'],
                            stdout=sp.DEVNULL, stderr=sp.DEVNULL, timeout=3)
             require(value.returncode in (0, 1), 'Close observation failed')
             return value.returncode == 1
@@ -274,6 +340,8 @@ def external_host(root, node, entry, stack):
 
 def run_worker(args):
     root = args.root
+    installed = args.case in ('installed', 'entry-reentry')
+    reentry = args.case == 'entry-reentry'
     require(os.getuid() == os.geteuid() == (0 if args.case == 'root' else 1000), 'Unexpected private UID')
     for name in ('pid', 'net', 'mnt'):
         outer = os.environ.get('GXDE_KEEPALIVE_OUTER_' + name.upper())
@@ -307,8 +375,8 @@ def run_worker(args):
                 return
             external, external_identity, url = external_host(root, node, entry, stack)
             require(external_identity['parentPid'] == os.getpid(), 'External Host is not independently owned')
-            if args.case == 'installed':
-                ui.launch('k9')
+            if installed:
+                first_launch = ui.launch('k9')
                 lock = Path('/tmp/GXDE/gxde-k9/1000/gxde-k9-daemon.lock')
                 wait('real K9 lock', lock.is_file)
                 scheduler = wait('real K9 identity', lambda: identity(int(lock.read_text())))
@@ -326,13 +394,15 @@ def run_worker(args):
             ui.click(START)
             first_host = owned_host(ui, node, entry)
             wait('authenticated owned Host controls', lambda: ui.control(RESTART).enabled, 35)
-            if args.case == 'installed':
+            if installed:
                 ui.state(OPTION, True, False)
                 ui.click(OPTION)
                 wait('GUI opt-in persisted', marker.is_file)
                 ui.state(OPTION, True, True)
                 require(marker.stat().st_uid == 1000 and marker.stat().st_mode & 0o077 == 0, 'Opt-in is not private')
                 ui.screenshot('keepalive-requested')
+                if reentry:
+                    quiet_cycles(ui, scheduler, external_identity, result, 'already-running', first_launch['tracePrefix'], ui.current)
             else:
                 ui.state(OPTION, False, False)
             first_desktop = ui.current
@@ -345,7 +415,8 @@ def run_worker(args):
             ui.state(RESTART, True)
             result['stages'].append({'case': 'close-and-reopen', 'desktop': first_desktop, 'host': first_host,
                                      'sameDesktop': True, 'sameOwnedHost': True, 'connectedAfterReopen': True})
-            if args.case == 'installed':
+            if installed:
+                before_restart = scheduled_attempts(args.artifacts)
                 send_signal(first_desktop, signal.SIGKILL)
                 result['crashedDesktopExit'] = original_exit(first_desktop['pid'], args.artifacts)
                 require(result['crashedDesktopExit']['code'] == -signal.SIGKILL, 'Wrong controlled crash exit')
@@ -360,6 +431,10 @@ def run_worker(args):
                 require(ui.current['argv'][1:] == ['--daemon', '--k9'], 'K9 did not use the installed daemon entry')
                 second_host = owned_host(ui, node, entry)
                 require(second_host['pid'] != first_host['pid'] and same_process(external_identity), 'Restart adopted or stopped an external Host')
+                if reentry:
+                    require(len(scheduled_attempts(args.artifacts)) == len(before_restart) + 1,
+                            'Missing or duplicate K9 recovery attempt')
+                    quiet_cycles(ui, scheduler, external_identity, result, 'recovered-daemon-stable', first_launch['tracePrefix'], ui.current)
                 ui.launch()
                 ui.settings()
                 wait('new owned Host connected', lambda: ui.control(RESTART).enabled, 35)
@@ -373,7 +448,7 @@ def run_worker(args):
             # --daemon deliberately remains resident; use the native tray Quit signal through
             # the existing GUI menu only when a tray is present. Here hide is expected, so
             # revoke the opt-in first and terminate only our recorded desktop for cleanup.
-            if args.case == 'installed':
+            if installed:
                 send_signal(ui.current, signal.SIGTERM)
                 result['stoppedDaemonExit'] = original_exit(ui.current['pid'], args.artifacts)
                 require(result['stoppedDaemonExit']['code'] == -signal.SIGTERM, 'Unexpected daemon teardown exit')
@@ -383,7 +458,7 @@ def run_worker(args):
                 require(result['manualDesktopExit']['code'] == 0, 'Manual last-window close did not exit normally')
             ui.current = None
             # Same real external Host before/after two installed entry launches.
-            for attempt in range(2):
+            for attempt in range(0 if reentry else 2):
                 ui.launch(url=url)
                 ui.settings()
                 wait('external login', lambda: any('已登录 DSH' in (n.name or n.text) for n in ui.nodes()), 25)
@@ -399,15 +474,47 @@ def run_worker(args):
                                          'desktopExit': receipt, 'stopEnabled': False, 'restartEnabled': False,
                                          'disabledControlAttempts': 3, 'externalUnchanged': True})
                 ui.current = None
-            if args.case == 'installed':
-                # One fresh real scheduler cycle after opt-out, not a simulated hook call.
-                before = sum('gxde-aios-desktop.slimy' in row for path in args.artifacts.glob('exec-*.*') for row in path.read_text().splitlines())
-                wait('real post-opt-out scheduler cycle', lambda: sum('gxde-aios-desktop.slimy' in row for path in args.artifacts.glob('exec-*.*') for row in path.read_text().splitlines()) > before, 7)
+            if installed:
+                if reentry:
+                    quiet_cycles(ui, scheduler, external_identity, result, 'explicit-opt-out', first_launch['tracePrefix'])
+                else:
+                    # One fresh real scheduler cycle after opt-out, not a simulated hook call.
+                    before = sum('gxde-aios-desktop.slimy' in row for path in args.artifacts.glob('exec-*.*') for row in path.read_text().splitlines())
+                    wait('real post-opt-out scheduler cycle', lambda: sum('gxde-aios-desktop.slimy' in row for path in args.artifacts.glob('exec-*.*') for row in path.read_text().splitlines()) > before, 7)
                 require(not processes(ui.app), 'K9 ignored explicit opt-out')
                 result['postOptOutDesktopCount'] = 0
                 send_signal(scheduler, signal.SIGTERM)
                 result['schedulerExit'] = original_exit(scheduler['pid'], args.artifacts)
-                require(result['schedulerExit']['code'] == 0, 'K9 did not exit normally')
+                require(result['schedulerExit']['code'] == 0, 'K9 cleanup did not complete its exit trap')
+                if reentry:
+                    require(not lock.exists() and not marker.exists(), 'Old scheduler or opt-in persisted')
+                    # This is a real installed session-autostart prerequisite check, not a login claim.
+                    dispatcher = Path('/usr/lib/x86_64-linux-gnu/openbox-xdg-autostart')
+                    if dispatcher.is_file():
+                        probe = sp.run([str(dispatcher), '--list', 'GXDE'], capture_output=True, timeout=5)
+                        (args.artifacts / 'session-autostart.stdout').write_bytes(probe.stdout)
+                        (args.artifacts / 'session-autostart.stderr').write_bytes(probe.stderr)
+                        result['sessionAutostartProbe'] = {'entry': str(dispatcher), 'exit': probe.returncode,
+                                                          'mode': 'list-only; no desktop-manager login executed'}
+                    else:
+                        result['sessionAutostartProbe'] = {'entry': str(dispatcher), 'status': 'not-installed'}
+                    capsule, delivered = ui.launch_session_entry(stack)
+                    wait('new session K9 lock', lock.is_file)
+                    successor = wait('new session K9 identity', lambda: identity(int(lock.read_text())))
+                    require(successor['pid'] != scheduler['pid'] and '/usr/bin/gxde-k9' in successor['argv'],
+                            'The second entry did not start a fresh genuine scheduler')
+                    first = result['launches'][0]
+                    require(delivered['sessionBusSha256'] != first['sessionBusSha256']
+                            and delivered['runtimeDirectory'] != first['runtimeDirectory'], 'Session boundary was not renewed')
+                    require(delivered['fileSha256'] == first['fileSha256'], 'The packaged entry changed')
+                    result['secondSessionScheduler'] = successor
+                    quiet_cycles(ui, successor, external_identity, result, 'new-session-entry-after-opt-out', delivered['tracePrefix'])
+                    require(capsule.poll() is None and not marker.exists(), 'Second session ended early or opt-in reappeared')
+                    send_signal(successor, signal.SIGTERM)
+                    result['secondSchedulerExit'] = original_exit(successor['pid'], args.artifacts)
+                    require(result['secondSchedulerExit']['code'] == 0, 'Second scheduler cleanup failed')
+                    capsule.stdin.write(b'close\n'); capsule.stdin.close()
+                    require(capsule.wait(timeout=5) == 0, 'Private session capsule did not close')
             external.terminate()
             result['externalOwnerCleanupExit'] = external.wait(timeout=10)
             require(result['externalOwnerCleanupExit'] == 0, 'Independent Host cleanup did not exit normally')
@@ -497,14 +604,18 @@ def main():
         parser.add_argument('--' + name, type=Path, required=True)
     for name in ('stage', 'root'):
         parser.add_argument('--' + name, type=Path)
-    parser.add_argument('--mode', choices=('outer', 'namespace', 'worker', 'launch'), default='outer')
-    parser.add_argument('--case', choices=('installed', 'missing', 'root'), default='installed')
+    parser.add_argument('--mode', choices=('outer', 'namespace', 'worker', 'launch', 'session-launch'), default='outer')
+    parser.add_argument('--case', choices=('all', 'installed', 'missing', 'root', 'entry-reentry'), default='all')
     parser.add_argument('--entry', choices=('app', 'k9'), default='app')
     parser.add_argument('--sequence', default='0')
+    parser.add_argument('--main-title', default=MAIN, help='Expected native title of the explicitly selected installed build')
     args = parser.parse_args()
     os.umask(0o077)
-    if args.mode == 'launch':
-        launch_entry(args); return
+    if args.mode in ('launch', 'session-launch'):
+        launch_entry(args)
+        if args.mode == 'session-launch':
+            require(sys.stdin.buffer.readline() == b'close\n', 'Private session capsule lost its supervisor')
+        return
     if args.mode == 'namespace':
         namespace(args); return
     if args.mode == 'worker':
@@ -533,7 +644,8 @@ def main():
                         appSha256=digest(app), k9Sha256=digest(args.stage / 'usr/bin/gxde-k9'),
                         hookSha256=digest(args.stage / 'usr/share/gxde-k9/slimy/gxde-aios-desktop.slimy'))
     result = {'installation': installation, 'cases': {}}
-    for case in ('installed', 'missing', 'root'):
+    cases = ('installed', 'missing', 'root') if args.case == 'all' else (args.case,)
+    for case in cases:
         args.case = case
         args.root = output / ('profile-' + case); args.root.mkdir(mode=0o700)
         args.artifacts = output / case; args.artifacts.mkdir()
