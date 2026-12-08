@@ -15,10 +15,11 @@ if [[ ${1:-} == --inside ]]; then
     if [[ $W7_GEOMETRY == 1 ]]; then
         exec /usr/bin/python3 -B "$here/geometry_bootstrap.py"
     fi
-    if [[ $W7_PORTAL_SCENE == live-displays || $W7_PORTAL_SCENE == cold-outputs || $W7_PORTAL_SCENE == open-item-output || $W7_PORTAL_SCENE == fullscreen-* ]]; then
+    if [[ $W7_PORTAL_SCENE == live-displays || $W7_PORTAL_SCENE == cold-outputs || $W7_PORTAL_SCENE == mixed-dpi || $W7_PORTAL_SCENE == open-item-output || $W7_PORTAL_SCENE == fullscreen-* ]]; then
         mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix
         driver=live_display_x11.py
         if [[ $W7_PORTAL_SCENE == fullscreen-* ]]; then driver=fullscreen_dual_x11.py; fi
+        if [[ $W7_PORTAL_SCENE == mixed-dpi ]]; then driver=mixed_dpi_x11.py; fi
         exec timeout --signal=TERM --kill-after=5s 100s dbus-run-session -- \
             /usr/bin/python3 -B "$here/$driver"
     fi
@@ -192,6 +193,18 @@ elif [[ -n $display_prefix ]]; then
             [[ -d $install_root/share && $app == "$install_root/bin/"* ]] || usage
             extra+=(--ro-bind "$install_root" /mnt/installation --setenv W3_APP "/mnt/installation/bin/$(basename "$app")")
             scenes=("$scene"); prefix="portal-$scene" ;;
+        mixed-dpi)
+            reader=$(dirname "$probe")/portal_placement_read
+            install_root=$(dirname "$(dirname "$app")")
+            [[ -x $reader && -d $install_root/share && $app == "$install_root/bin/"* ]] || usage
+            extra+=(--ro-bind "$reader" /mnt/placement-read --ro-bind "$install_root" /mnt/installation
+                    --setenv W3_APP "/mnt/installation/bin/$(basename "$app")")
+            if [[ -L $runtime/node_modules/node ]]; then
+                deps=$(dirname "$(realpath -e "$runtime/node_modules/node")")
+                [[ ${deps##*/} == node_modules && -f $deps/@deepseek-ai/dsh/lib/bin.js ]] || usage
+                extra+=(--ro-bind "$deps" "$deps")
+            fi
+            scenes=(mixed-dpi); prefix=portal-mixed-dpi ;;
         cold-outputs)
             reader=$(dirname "$probe")/portal_placement_read
             [[ -x $reader ]] || usage

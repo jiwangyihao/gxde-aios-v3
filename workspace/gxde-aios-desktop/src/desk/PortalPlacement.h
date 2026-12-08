@@ -45,6 +45,7 @@ private:
     QTimer m_settle;
     QSize m_normalMinimumSize; // Restore the presenter's resize hints when leaving manual mode.
     QSize m_size;
+    qreal m_sizeDpr = 1; // Density at which native resizes can update the logical size.
     QSize m_contentFitSize; // Last bounded client size; invalid once the user owns sizing.
     QSize m_listOnlySize; // Temporary; never a saved user size.
     QPoint m_offset;
