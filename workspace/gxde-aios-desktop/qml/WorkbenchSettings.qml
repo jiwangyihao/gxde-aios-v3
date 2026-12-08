@@ -5,6 +5,7 @@ import QtQuick.Controls
 import QtQuick.Templates as T
 import QtQuick.Layouts
 import QtQuick.Controls.Gxde 1.0 as GX
+import Gxde.Native 1.0 as Native
 import "ShellMetrics.js" as Metrics
 
 GX.GXSettingsDialog {
@@ -16,6 +17,7 @@ GX.GXSettingsDialog {
     property Item selectedPage: null
 
     transientParent: shell
+    font: Native.SettingsFont.value
     closeOnEscape: activeFocusItem !== null
     title: qsTr("工作台设置")
     translationContext: "WorkbenchSettings"
@@ -159,6 +161,11 @@ GX.GXSettingsDialog {
     Connections {
         target: settingsDialog.settingsViewport
         function onMovementStarted() { settingsDialog.scrollSelectsSection = true }
+        function onContentHeightChanged() {
+            // A font change can finish laying out rows after keyboard navigation has scrolled.
+            if (settingsDialog.navigationItem && settingsDialog.navigationItem.activeFocus)
+                Qt.callLater(settingsDialog.alignSelectedHeading)
+        }
     }
     Connections {
         target: settingsDialog.settingsViewport ? settingsDialog.settingsViewport.ScrollBar.vertical : null
@@ -285,7 +292,10 @@ GX.GXSettingsDialog {
         }
     }
     onSelectedGroupChanged: Qt.callLater(updateNavigationTarget)
-    onActiveFocusItemChanged: Qt.callLater(revealFocusedItem)
+    onActiveFocusItemChanged: {
+        if (navigationItem && navigationItem.activeFocus) Qt.callLater(alignSelectedHeading)
+        else Qt.callLater(revealFocusedItem)
+    }
     Component.onCompleted: Qt.callLater(adaptNativeLayout)
     onOpened: {
         shell.appKeepalivePreferences.refresh()
@@ -312,13 +322,13 @@ GX.GXSettingsDialog {
     }
 
     Shortcut {
-        sequences: ["Ctrl+Tab", "Ctrl+PageDown"]
+        sequences: ["Ctrl+Tab", "Ctrl+PgDown"]
         context: Qt.WindowShortcut
         enabled: settingsDialog.activeFocusItem !== null
         onActivated: settingsDialog.moveSection(1)
     }
     Shortcut {
-        sequences: ["Ctrl+Shift+Tab", "Ctrl+PageUp"]
+        sequences: ["Ctrl+Shift+Tab", "Ctrl+PgUp"]
         context: Qt.WindowShortcut
         enabled: settingsDialog.activeFocusItem !== null
         onActivated: settingsDialog.moveSection(-1)
@@ -365,11 +375,16 @@ GX.GXSettingsDialog {
             }
             return section
         }
-        ColumnLayout {
-            id: body
-            enabled: section.editing
-            width: section.width
-            spacing: Metrics.spaceL
+        // The SDK creates each delegate under a plain Item, not a font-bearing control.
+        T.Control {
+            anchors.fill: parent
+            font: section.dialog.font
+            focusPolicy: Qt.NoFocus
+            contentItem: ColumnLayout {
+                id: body
+                enabled: section.editing
+                spacing: Metrics.spaceL
+            }
         }
     }
 
@@ -705,6 +720,7 @@ GX.GXSettingsDialog {
                 Layout.minimumWidth: 0
                 store: dataSection.dialog.shell.appDesk
                 ownerWindow: dataSection.dialog
+                onFeedbackReady: message => Qt.callLater(dataSection.dialog.revealFocusedItem, message)
             }
         }
     }
