@@ -395,7 +395,6 @@ GX.Frame {
             id: memoryButton
             objectName: "sidebarMemory"
             Layout.fillWidth: true
-            visible: !root.codeMode
             glyph: "history"; text: qsTr("记忆")
             highlighted: root.managementPage === "memory"
             onClicked: root.managementRequested("memory", memoryButton)
@@ -404,7 +403,6 @@ GX.Frame {
             id: skillsButton
             objectName: "sidebarSkills"
             Layout.fillWidth: true
-            visible: !root.codeMode
             glyph: "extensions"; text: qsTr("技能管理")
             highlighted: root.managementPage === "skills"
             onClicked: root.managementRequested("skills", skillsButton)
