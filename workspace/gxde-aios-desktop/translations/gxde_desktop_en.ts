@@ -4960,6 +4960,10 @@ Fingerprint: %3</translation>
     <context>
         <name>ModelRequestSettings</name>
         <message>
+            <source>模型请求设置已关闭</source>
+            <translation>Model request settings are closed.</translation>
+        </message>
+        <message>
             <source>宿主未确认保存输出上限；请重新读取模型设置检查结果</source>
             <translation>The host has not confirmed the output limit was saved. Reload the model settings to check.</translation>
         </message>
