@@ -15,6 +15,40 @@ GX.ApplicationWindow {
     property QtObject windowLifetime
     property bool engineConnected: false
     property var selectedIds: []
+    // A native drop supplies factory context, not a checkbox selection.
+    property string dropRequest: ""
+    property string droppedId: ""
+    readonly property var factoryIds: selectedIds.length ? selectedIds : (droppedId ? [droppedId] : [])
+    readonly property string factoryId: factoryIds.length ? factoryIds[factoryIds.length - 1] : ""
+    readonly property bool dropContext: droppedId !== "" && !selectedIds.length
+    property bool stagingOnly: false
+    property bool nativeDrag: false
+    property Item rowDragSource: null
+    readonly property bool interactionHeld: nativeDrag || stagingDrop.over || (rowDragSource && rowDragSource.dragging)
+            || windowGrid.nativeGuide || platform.gridActive || platform.gridBusy || store.stagingPending
+            || previewRequestId !== "" || previewDialog.visible || itemMenu.visible || selectionMenu.visible
+            || textDialog.visible || resultDialog.visible || removeDialog.visible || localOpenConfirm.visible
+            || audioDetails.visible || speechDialog.visible
+    readonly property bool idleEligible: visible && !automaticOpening && visibility === Window.Windowed
+            && store.portalReady && store.hasStagedItems
+    function pointerInside() {
+        // A native drag grab need not deliver the final hover leave to Qt Quick.
+        return placement.positionSupported ? placement.pointerInsideManualWindow() : panelHover.hovered
+    }
+    function updatePresentation() {
+        if (!idleEligible) { idleDelay.stop(); stagingOnly = false; return }
+        if (interactionHeld) { idleDelay.stop(); return }
+        if (pointerInside()) { idleDelay.stop(); stagingOnly = false }
+        else if (!stagingOnly) idleDelay.restart()
+        Qt.callLater(fitPresentation)
+    }
+    function fitPresentation() {
+        if (visible && !automaticOpening && !interactionHeld)
+            placement.fitManualContent(naturalHeight, stagingOnly)
+    }
+    onIdleEligibleChanged: Qt.callLater(updatePresentation)
+    onInteractionHeldChanged: Qt.callLater(updatePresentation)
+    onStagingOnlyChanged: Qt.callLater(fitPresentation)
     readonly property string currentId: selectedIds.length ? selectedIds[selectedIds.length - 1] : ""
     property string noticeText: ""
     readonly property bool stagingWritable: store.portalReady && !store.portalBusy
@@ -30,12 +64,10 @@ GX.ApplicationWindow {
         if (audioDetails.visible) audioDetails.close()
     }
     readonly property int compactWidth: 420
-    readonly property int naturalHeight: Math.max(minimumHeight, Math.ceil(body.implicitHeight
-            + 2 * Metrics.spaceM + (feedback.visible ? feedback.implicitHeight + Metrics.spaceS : 0)))
+    readonly property int naturalHeight: Math.max(stagingOnly ? 116 : dropContext ? 260 : 184,
+            Math.ceil(body.implicitHeight + 2 * Metrics.spaceM + (feedback.visible ? feedback.implicitHeight + Metrics.spaceS : 0)))
     readonly property int compactHeight: Math.min(naturalHeight, Math.max(minimumHeight, Screen.desktopAvailableHeight - 64))
-    onNaturalHeightChanged: {
-        if (visible && !automaticOpening) placement.fitManualContent(naturalHeight)
-    }
+    onNaturalHeightChanged: Qt.callLater(fitPresentation)
     property rect automaticOpeningRect
     onCompactHeightChanged: {
         if (visible && automaticOpening) placement.fitAutomatic(portal, automaticOpeningRect, compactHeight)
@@ -54,13 +86,13 @@ GX.ApplicationWindow {
     readonly property bool panelPinned: pinPanel.checked
     readonly property var currentItem: {
         const revision = store.items
-        return store.item(currentId)
+        return store.item(factoryId)
     }
     readonly property var currentActions: {
         const revision = store.items
-        return store.actionsFor(currentId)
+        return store.actionsFor(factoryId)
     }
-    readonly property bool selectionAllowsModel: store.portalReady && store.items.every(item => selectedIds.indexOf(item.id) < 0
+    readonly property bool selectionAllowsModel: store.portalReady && store.items.every(item => factoryIds.indexOf(item.id) < 0
             || ((item.available || item.fetchable) && !item.inspectOnly && item.kind !== "folder"))
     signal askRequested(string text, var attachments)
     signal openExternalRequested(url url)
@@ -174,9 +206,11 @@ GX.ApplicationWindow {
         noticeTimer.restart()
     }
     function selectOnly(id) {
+        droppedId = ""
         selectedIds = [id]
     }
     function toggleSelection(id) {
+        droppedId = ""
         const next = selectedIds.slice()
         const index = next.indexOf(id)
         if (index < 0)
@@ -186,7 +220,11 @@ GX.ApplicationWindow {
         selectedIds = next
     }
     function stage(items) {
-        return store.addAttachments(items)
+        if (automaticOpening || !stagingDrop.fromDrop) return store.addAttachments(items)
+        dropRequest = requestPrefix + ":drop:" + (++submissionSerial)
+        const submitted = store.addAttachments(items, dropRequest)
+        if (!submitted) dropRequest = ""
+        return submitted
     }
     function detachSave(dialog) {
         // Receipt state belongs to this dialog generation, not to retained content.
@@ -228,8 +266,12 @@ GX.ApplicationWindow {
 
     Connections {
         target: portal.platform
-        function onDragEntered() { portal.autoPopup.beginDrag(!portal.visible && !portal.store.hasStagedItems) }
+        function onDragEntered() {
+            portal.nativeDrag = true
+            portal.autoPopup.beginDrag(!portal.visible && !portal.store.hasStagedItems)
+        }
         function onDragEnded() {
+            portal.nativeDrag = false
             if (!portal.autoPopup.endDrag()) return
             // A transient drag overlay must not cover the source or the next chat drop.
             // Refreshing the list does not retain the overlay; submitting an original does.
@@ -241,6 +283,8 @@ GX.ApplicationWindow {
     Connections {
         target: portal.store
         function onDataDirectoryChanged() {
+            portal.droppedId = ""
+            portal.dropRequest = ""
             portal.dismissSpeech()
             if (removeDialog.visible) removeDialog.reject()
             itemMenu.invalidateTarget()
@@ -249,6 +293,7 @@ GX.ApplicationWindow {
         function onItemsChanged() {
             const ids = portal.store.items.map(item => item.id)
             portal.selectedIds = portal.selectedIds.filter(id => ids.indexOf(id) >= 0)
+            if (portal.droppedId && !ids.includes(portal.droppedId)) portal.droppedId = ""
             if (audioDetails.visible && audioDetails.report !== null) audioDetails.close()
             if (itemMenu.visible && (!portal.store.portalReady || !ids.includes(itemMenu.itemId)))
                 itemMenu.invalidateTarget()
@@ -271,11 +316,15 @@ GX.ApplicationWindow {
                 resultDialog.saveUnconfirmed = false
                 portal.selectedIds = Array.from(ids)
                 if (resultText.text === resultDialog.submittedText) resultDialog.close()
+            } else if (portal.dropRequest && requestToken === portal.dropRequest) {
+                portal.dropRequest = ""
+                portal.droppedId = ids.length === 1 ? ids[0] : ""
             } else if (requestToken === "" && portal.selectedIds.length <= 1) {
                 portal.selectedIds = Array.from(ids)
             }
         }
         function onAttachmentsStageFailed(requestToken, message, unconfirmed) {
+            if (portal.dropRequest === requestToken) portal.dropRequest = ""
             if (requestToken !== "" && requestToken === textDialog.requestToken) {
                 textDialog.requestToken = ""
                 textDialog.saveUnconfirmed = unconfirmed
@@ -316,7 +365,7 @@ GX.ApplicationWindow {
         }
         function onTodoRequested() { portal.todoRequested() }
         function onSpeechRequested(id, text, truncated) {
-            if (portal.visible && portal.store.portalReady && id === portal.currentId)
+            if (portal.visible && portal.store.portalReady && id === portal.factoryId)
                 speechDialog.openFor(id, text, truncated)
         }
         function onTextResult(title, text) {
@@ -328,6 +377,18 @@ GX.ApplicationWindow {
         }
     }
     Timer { id: noticeTimer; interval: 7000; onTriggered: portal.noticeText = "" }
+    HoverHandler {
+        id: panelHover
+        parent: portal.contentItem
+        blocking: false
+        onHoveredChanged: portal.updatePresentation()
+    }
+    Timer {
+        id: idleDelay
+        interval: 220
+        onTriggered: if (portal.idleEligible && !portal.pointerInside() && !portal.interactionHeld)
+                         portal.stagingOnly = true
+    }
 
     background: Rectangle {
         color: GX.GxdePalette.window
@@ -380,11 +441,12 @@ GX.ApplicationWindow {
                 GridLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    columns: 2
+                    columns: portal.stagingOnly ? 1 : 2
                     columnSpacing: Metrics.spaceM
                     rowSpacing: Metrics.spaceS
                     WindowJumpGrid {
                         id: windowGrid
+                        visible: !portal.stagingOnly
                         Layout.columnSpan: expanded ? 2 : 1
                         Layout.preferredWidth: expanded ? body.width : Math.min(132, body.width / 3)
                         Layout.fillWidth: expanded
@@ -397,7 +459,7 @@ GX.ApplicationWindow {
                     }
                     GX.Frame {
                         id: stagingFrame
-                        Layout.columnSpan: windowGrid.expanded ? 2 : 1
+                        Layout.columnSpan: !portal.stagingOnly && windowGrid.expanded ? 2 : 1
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         Layout.fillHeight: true
@@ -443,6 +505,7 @@ GX.ApplicationWindow {
                                 ActionIconButton {
                                     id: organizeButton
                                     objectName: "deskRetentionOrganize"
+                                    visible: !portal.stagingOnly
                                     glyph: "menu"; text: qsTr("暂存区批量操作")
                                     Accessible.description: qsTr("全选、反选、取消选择或清理失效引用。")
                                     onClicked: selectionMenu.popup(organizeButton, 0, organizeButton.height)
@@ -461,20 +524,23 @@ GX.ApplicationWindow {
                                 }
                                 ActionIconButton {
                                     id: addTextButton; objectName: "deskAddText"
+                                    visible: !portal.stagingOnly
                                     glyph: "add"; text: qsTr("添加文本")
                                     Accessible.description: qsTr("打开输入框，填写要暂存的文本或链接。")
                                     onClicked: textDialog.open()
                                 }
                                 ActionIconButton {
                                     id: pinPanel; objectName: "portalPanelPinned"; glyph: "pin"; checkable: true
+                                    visible: !portal.stagingOnly
                                     text: qsTr("固定传送门面板")
                                     Accessible.description: qsTr("退出全屏时恢复面板；不固定暂存项。")
                                 }
-                                ActionIconButton { glyph: "close"; text: qsTr("隐藏传送门"); onClicked: portal.dismissByUser() }
+                                ActionIconButton { visible: !portal.stagingOnly; glyph: "close"; text: qsTr("隐藏传送门"); onClicked: portal.dismissByUser() }
                             }
                             AttachmentDrop {
                                 id: stagingDrop
                                 property bool over: false
+                                property bool fromDrop: false
                                 objectName: "deskStagingDrop"
                                 anchors.left: parent.left
                                 anchors.right: parent.right
@@ -487,8 +553,8 @@ GX.ApplicationWindow {
                                 Accessible.role: Accessible.Pane
                                 Accessible.name: qsTr("暂存区放置区")
                                 Accessible.description: qsTr("内容只交给已认证的本机暂存服务，不发给模型。收到确认才显示为已保存。")
-                                dragFilter: (x, y, phase) => { over = phase !== "drop"; return true }
-                                onDragExited: over = false
+                                dragFilter: (x, y, phase) => { fromDrop = phase === "drop"; over = !fromDrop; return true }
+                                onDragExited: { over = false; fromDrop = false }
                                 dropHandler: items => portal.stage(items) || portal.store.error || false
                                 onRejected: reason => portal.showMessage(reason)
                             }
@@ -575,6 +641,9 @@ GX.ApplicationWindow {
                                     width: stagingList.width - (bar.size < 1 ? bar.width : 0)
                                     store: portal.store; entry: modelData; itemIndex: index
                                     selected: portal.selectedIds.indexOf(modelData.id) >= 0
+                                    listOnly: portal.stagingOnly
+                                    compactRow: listOnly || (!selected && portal.droppedId === entry.id)
+                                    onNativeDragStarted: source => portal.rowDragSource = source
                                     onActivated: portal.selectOnly(modelData.id)
                                     onSelectionToggled: portal.toggleSelection(modelData.id)
                                     onRowStep: (delta, moving) => stagingList.step(modelData.id, delta, moving)
@@ -612,6 +681,7 @@ GX.ApplicationWindow {
                     }
                 }
                 GX.Frame {
+                    visible: !portal.stagingOnly
                     Layout.fillWidth: true
                     padding: Metrics.spaceS
                     background: Rectangle {
@@ -628,7 +698,8 @@ GX.ApplicationWindow {
                             GX.Label {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
-                                text: portal.currentId ? (portal.currentItem.inspectOnly ? qsTr("仅查看信息或另存为 · ") : "") + (portal.currentItem.name || qsTr("已选内容")) : qsTr("拖到动作上松手")
+                                text: portal.dropContext && portal.noticeText ? portal.noticeText
+                                    : portal.factoryId ? (portal.currentItem.inspectOnly ? qsTr("仅查看信息或另存为 · ") : "") + (portal.currentItem.name || qsTr("已选内容")) : qsTr("拖到动作上松手")
                                 textFormat: Text.PlainText; elide: Text.ElideMiddle
                                 font.pixelSize: Metrics.captionSize; color: GX.GxdePalette.dialogMessage
                             }
@@ -644,7 +715,7 @@ GX.ApplicationWindow {
                                 store: portal.store; actionId: "ask"; highlighted: true
                                 title: qsTr("问问小埃同学")
                                 Accessible.description: qsTr("选中暂存内容后点击，或将文件、图片或文本拖到此处，准备聊天草稿。")
-                                enabled: portal.selectionAllowsModel; selectedIds: portal.selectedIds
+                                enabled: portal.selectionAllowsModel; selectedIds: portal.factoryIds
                                 onRejected: reason => portal.showMessage(reason)
                             }
                         }
@@ -693,19 +764,22 @@ GX.ApplicationWindow {
                                     Layout.fillWidth: true
                                     store: portal.store; actionId: modelData.id; title: modelData.title
                                     detail: qsTr("需要模型 · 放入聊天草稿")
-                                    enabled: portal.selectionAllowsModel; selectedIds: portal.selectedIds
+                                    enabled: portal.selectionAllowsModel; selectedIds: portal.factoryIds
                                     onRejected: reason => portal.showMessage(reason)
                                 }
                             }
                             Repeater {
                                 id: itemActions
-                                model: portal.currentActions.filter(action => !["ask", "summarize", "translate"].includes(action.id) && (!action.model || moreFactoryActions.checked))
+                                model: portal.currentActions.filter(action => portal.dropContext && !moreFactoryActions.checked
+                                    ? ["copy", "save_as", "ocr", "describe"].includes(action.id)
+                                    : !["ask", "summarize", "translate"].includes(action.id) && (!action.model || moreFactoryActions.checked))
                                 delegate: DeskActionTile {
                                     required property var modelData
                                     Layout.fillWidth: true
                                     store: portal.store; actionId: modelData.id; title: modelData.label
                                     detail: modelData.model ? qsTr("需要模型 · 放入聊天草稿") : qsTr("本机操作")
-                                    enabled: modelData.enabled; selectedIds: portal.currentId ? [portal.currentId] : []
+                                    enabled: modelData.enabled && (!modelData.model || portal.selectionAllowsModel)
+                                    selectedIds: portal.factoryId ? [portal.factoryId] : []
                                     onRejected: reason => portal.showMessage(reason)
                                 }
                             }
@@ -726,7 +800,7 @@ GX.ApplicationWindow {
                 objectName: "deskRetentionStatus"
                 Layout.fillWidth: true
                 visible: text.length > 0
-                text: portal.noticeText || portal.store.error
+                text: portal.store.error || (portal.stagingOnly || portal.dropContext ? "" : portal.noticeText)
                 wrapMode: Text.Wrap; textFormat: Text.PlainText
                 color: GX.GxdePalette.text; font.pixelSize: Metrics.smallSize
                 Accessible.role: Accessible.AlertMessage

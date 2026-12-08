@@ -1,6 +1,7 @@
 #include "PortalPlacement.h"
 #include "preferences/PreferenceTargetFile.h"
 
+#include <QCursor>
 #include <QDir>
 #include <QEvent>
 #include <QGuiApplication>
@@ -91,6 +92,11 @@ bool PortalPlacement::positionSupported() const
     return platform == QStringLiteral("windows") || platform == QStringLiteral("cocoa") || isX11();
 }
 
+bool PortalPlacement::pointerInsideManualWindow() const
+{
+    return m_window && QRect(QPoint(), m_window->size()).contains(m_window->mapFromGlobal(QCursor::pos()));
+}
+
 void PortalPlacement::fitAutomatic(QWindow *window, const QRect &opening, int contentHeight) const
 {
     if (!window || !window->screen() || !opening.isValid()) return;
@@ -155,13 +161,19 @@ void PortalPlacement::beginManual(QWindow *window, bool fitToContent)
     if (window->isExposed()) scheduleFit();
 }
 
-void PortalPlacement::fitManualContent(int height)
+void PortalPlacement::fitManualContent(int height, bool stagingOnly)
 {
-    if (!m_window || !m_contentFitSize.isValid() || height == m_size.height()) return;
-    // A native resize the user just made may not have reached the preference timer yet.
-    if (normal() && !m_requested.isValid() && m_window->size() != m_contentFitSize) return;
-    m_size.setHeight(height);
-    fit(true);
+    if (!m_window) return;
+    const QSize summary = stagingOnly ? QSize(320, height) : QSize{};
+    const bool modeChanged = m_listOnlySize.isValid() != summary.isValid();
+    if (!modeChanged) {
+        if (stagingOnly && m_listOnlySize == summary) return;
+        if (!stagingOnly && (!m_contentFitSize.isValid() || height == m_size.height())) return;
+        if (!stagingOnly && normal() && !m_requested.isValid() && m_window->size() != m_contentFitSize) return;
+    }
+    m_listOnlySize = summary;
+    if (!stagingOnly && m_contentFitSize.isValid()) m_size.setHeight(height);
+    fit(true, modeChanged);
 }
 
 bool PortalPlacement::suspendManualForFullscreen()
@@ -203,6 +215,7 @@ void PortalPlacement::endManual()
     m_window = nullptr;
     m_screen = nullptr;
     m_fitPending = false;
+    m_listOnlySize = {};
     m_postExpose = false;
     m_requested = {};
 }
@@ -231,7 +244,7 @@ void PortalPlacement::scheduleFit()
     m_settle.start(0); // Coalesce screen/DPR notifications outside their handler.
 }
 
-void PortalPlacement::fit(bool fromCurrentOrigin)
+void PortalPlacement::fit(bool fromCurrentOrigin, bool keepBottomRight)
 {
     if (!m_window || !m_screen || m_window->windowStates() != Qt::WindowNoState) return;
     const auto area = manualWorkArea(*m_screen);
@@ -240,20 +253,22 @@ void PortalPlacement::fit(bool fromCurrentOrigin)
     if (space.isEmpty()) return;
     // A native minimum-size hint also constrains the WM. A bounded client rectangle
     // alone cannot fit a decorated frame if that hint exceeds the remaining work area.
-    const QSize minimum = m_normalMinimumSize.boundedTo(space.size());
+    const QSize lower = m_listOnlySize.isValid() ? m_normalMinimumSize.boundedTo(m_listOnlySize) : m_normalMinimumSize;
+    const QSize minimum = lower.boundedTo(space.size());
     if (m_window->minimumSize() != minimum)
         m_window->setMinimumSize(minimum);
-    const auto size = m_size.boundedTo(space.size()).boundedTo(m_window->maximumSize())
-        .expandedTo(m_window->minimumSize());
-    if (m_contentFitSize.isValid()) m_contentFitSize = size;
+    const QSize desired = m_listOnlySize.isValid() ? m_listOnlySize : m_size;
+    const auto size = desired.boundedTo(space.size()).boundedTo(m_window->maximumSize()).expandedTo(minimum);
+    if (!m_listOnlySize.isValid() && m_contentFitSize.isValid()) m_contentFitSize = size;
     QPoint position;
     bool move = false;
     if (positionSupported() && (m_hasOffset || m_window->isExposed())) {
         // Leave first placement to the WM. When content grows, clamp the actual native
         // origin (not a saved offset) inside the space left by the current decorations.
         const auto here = m_window->position();
-        const auto origin = (fromCurrentOrigin || !m_hasOffset) && m_window->isExposed()
+        auto origin = (fromCurrentOrigin || !m_hasOffset) && m_window->isExposed()
             ? here : area.offsetOrigin + QPoint(margins.left(), margins.top()) + m_offset;
+        if (keepBottomRight) origin += QPoint(m_window->width() - size.width(), m_window->height() - size.height());
         position = boundedOrigin(origin, size, space);
         move = position != here;
     }
@@ -301,7 +316,7 @@ void PortalPlacement::remember(bool closing)
 {
     // In particular do not save a request from optimistic QWindow properties
     // while its native configure is pending, or a refused/clipped placement.
-    if (!normal() || m_requested.isValid() || (!closing && (m_postExpose || m_fitPending))) return;
+    if (m_listOnlySize.isValid() || !normal() || m_requested.isValid() || (!closing && (m_postExpose || m_fitPending))) return;
     const auto area = manualWorkArea(*m_screen);
     const auto &work = area.bounds;
     const auto space = work.marginsRemoved(m_window->frameMargins());
@@ -364,7 +379,7 @@ bool PortalPlacement::eventFilter(QObject *, QEvent *event)
         break;
     case QEvent::Move:
     case QEvent::Resize:
-        if (event->type() == QEvent::Resize && event->spontaneous() && !m_requested.isValid() && normal()) {
+        if (!m_listOnlySize.isValid() && event->type() == QEvent::Resize && event->spontaneous() && !m_requested.isValid() && normal()) {
             const auto *resize = static_cast<QResizeEvent *>(event);
             if (resize->oldSize().isValid() && resize->size() != m_contentFitSize) {
                 // A queued fit must honor a newer native resize, even before

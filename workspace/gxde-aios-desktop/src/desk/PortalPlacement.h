@@ -14,10 +14,11 @@ class PortalPlacement : public QObject {
 public:
     explicit PortalPlacement(QObject *parent = nullptr);
     bool positionSupported() const;
+    Q_INVOKABLE bool pointerInsideManualWindow() const;
     Q_INVOKABLE void fitAutomatic(QWindow *window, const QRect &opening, int contentHeight) const;
     // After manual flags/size have been restored, before show().
     Q_INVOKABLE void beginManual(QWindow *window, bool fitToContent);
-    Q_INVOKABLE void fitManualContent(int height);
+    Q_INVOKABLE void fitManualContent(int height, bool stagingOnly = false);
     // Keep the managed X11 window bound during a fullscreen hide, not a drag presentation.
     Q_INVOKABLE bool suspendManualForFullscreen();
     Q_INVOKABLE bool resumeManualAfterFullscreen();
@@ -33,7 +34,7 @@ protected:
 private:
     void watchScreen(QScreen *screen);
     void scheduleFit();
-    void fit(bool fromCurrentOrigin = false);
+    void fit(bool fromCurrentOrigin = false, bool keepBottomRight = false);
     void requestGeometry(const QPoint &position, const QSize &size, bool move);
     void settle();
     void remember(bool closing = false);
@@ -45,6 +46,7 @@ private:
     QSize m_normalMinimumSize; // Restore the presenter's resize hints when leaving manual mode.
     QSize m_size;
     QSize m_contentFitSize; // Last bounded client size; invalid once the user owns sizing.
+    QSize m_listOnlySize; // Temporary; never a saved user size.
     QPoint m_offset;
     QRect m_requested;
     bool m_hasOffset = false;
