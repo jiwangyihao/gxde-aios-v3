@@ -34,7 +34,7 @@ if(F030_INSTALLED_DESKTOP OR F030_GXTK7_SDK)
     find_package(Qt6 REQUIRED COMPONENTS Widgets)
     add_executable(f030_rejector rejector.cpp)
     target_link_libraries(f030_rejector PRIVATE Qt6::Widgets)
-    foreach(mode desktop-accept desktop-reject)
+    foreach(mode desktop-accept desktop-reject desktop-feedback-reject desktop-feedback-cancel desktop-feedback-unconfirmed)
         add_test(NAME f030_${mode} COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/private-session.sh"
             "${F030_INSTALLED_DESKTOP}" "${F030_GXDE_ROOT}" "${F030_PARENT_ROOT}" "${F030_PEER}" "${F030_POINTER}"
             "${CMAKE_CURRENT_BINARY_DIR}/evidence" "${mode}" "${F030_GXTK7_SDK}" "$<TARGET_FILE:f030_rejector>")

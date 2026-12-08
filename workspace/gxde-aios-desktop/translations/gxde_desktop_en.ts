@@ -705,6 +705,18 @@
             <source>全局拖拽已启用</source>
             <translation>Global drag is enabled.</translation>
         </message>
+        <message>
+            <source>目标应用未接收本次拖拽内容。</source>
+            <translation>The target app did not accept this drop.</translation>
+        </message>
+        <message>
+            <source>未确认投递结果，请到目标应用查看。</source>
+            <translation>Delivery was not confirmed. Check the target app.</translation>
+        </message>
+        <message>
+            <source>已取消本次窗口选择。</source>
+            <translation>Window selection was cancelled.</translation>
+        </message>
     </context>
     <context>
         <name>ChatAppearanceDialog</name>

@@ -175,11 +175,28 @@ def thumbnail_frame(tile, other, point, color, source_color):
                                 and 20*other_count < other['width']*other['height'])}
 
 
-def live(sb, scene, report, accept):
+def reopen_manual(scene, report, env, desktop):
+    report['phase']='manual-forward'; proc=subprocess.run([APP,'--portal'],env=env,stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=8)
+    report['manualEntry']={'argv':['--portal'],'exit':proc.returncode}
+    require(proc.returncode==0,'manual --portal did not forward')
+    def manual_window():
+        windows=scene.native('ListWindows')
+        return next((r for r in windows if 'GXDE AIOS' in r['title'] and ('传送门' in r['title'] or 'Portal' in r['title'])),None)
+    report['manualEntry']['mapped']=until(manual_window,'no actual manual Portal after forwarding')
+    report['manualEntry']['primary']=process_identity(desktop.pid,APP)
+    require(report['manualEntry']['primary']['startTimeTicks']==report['desktop']['startTimeTicks'],'manual entry replaced the original desktop')
+
+def live(sb, scene, report, accept, feedback=None):
     env = dict(sb.env, LD_LIBRARY_PATH='/sdk/lib:'+sb.env['LD_LIBRARY_PATH'],
                QML_IMPORT_PATH='/sdk/lib/qt6/qml', QT_QUICK_CONTROLS_STYLE='Gxde', WAYLAND_DEBUG='client')
+    if feedback:
+        from feedback_ui import access_bus, Panel
+        env.update(access_bus(sb))
     desktop = sb.spawn('desktop', [APP, '--daemon'], env)
     report['desktop'] = process_identity(desktop.pid, APP)
+    if feedback:
+        panel = Panel(desktop)
     def subscribed():
         names = desktop_names(sb.api, desktop.pid)
         return names if any(m.get('member') == 'AddMatch' and m['sender'] in names and
@@ -250,14 +267,37 @@ def live(sb, scene, report, accept):
     report['heldFrame'] = thumbnail_frame(tile, source_tile, pt, target_color, source_color)
     require(report['heldFrame']['visuallyLocated'], 'selected point is not on the displayed target thumbnail')
     before=target.state();require(before['enters']==0,'target entered before explicit thumbnail choice');unread(before);check_held()
-    scene.pointer('M',*pt)
-    def entered():
-        t=target.state();unread(t)
-        if not t['enters']:return None
-        require('text/plain' in t['offeredFormats'],'owned target was not offered the source format')
-        return t if not accept or t['willing'] else None
-    report['heldTarget']=until(entered,'target not entered at selected native thumbnail');check_held()
-    require(scene.layout_signature(scene.native('GetLayout'))==scene.layout_signature(rows),'layout changed before original release')
+    moved_to_target = feedback not in ('cancel', 'unconfirmed')
+    if moved_to_target:
+        scene.pointer('M',*pt)
+        def entered():
+            t=target.state();unread(t)
+            if not t['enters']:return None
+            require('text/plain' in t['offeredFormats'],'owned target was not offered the source format')
+            return t if not accept or t['willing'] else None
+        report['heldTarget']=until(entered,'target not entered at selected native thumbnail');check_held()
+        require(scene.layout_signature(scene.native('GetLayout'))==scene.layout_signature(rows),'layout changed before original release')
+    else:
+        if feedback == 'cancel':
+            report['cancelControl'] = panel.cancel()
+            until(lambda: not scene.native('GetLayout'), 'user cancel left the native grid open')
+            sb.barrier('PanelCancel')
+            messages = wire()
+            cancels = [m for m in messages if m.get('member') == 'CancelPortal' and m['kind'] == 'method call'
+                       and m['sender'] == grant['sender'] and m['destination'] == scene.owner]
+            require(len(cancels) == 1, 'no single desktop CancelPortal for the user action')
+            call, = cancels
+            replies = [m for m in messages if m['kind'] == 'method return' and m['sender'] == scene.owner and
+                       m['destination'] == call['sender'] and m.get('reply_serial') == call['serial'] and not m['arguments']]
+            require(len(replies) == 1, 'missing native cancellation acknowledgment before release')
+            report['acknowledgedCancel'] = {'serial':call['serial'], 'callLine':call['line'], 'replyLine':replies[0]['line']}
+        # Release outside every real peer, grid tile and panel; never send a second gesture.
+        output = dict(x=0, y=0, width=1280, height=720)
+        neutral = clear_point(output, [reserved, *rows, *scene.frozen.values()])
+        scene.pointer('M', *neutral)
+        report['neutralRelease'] = neutral
+        report['heldTarget'] = target.state()
+        require(report['heldTarget']['enters'] == 0, 'neutral path unexpectedly entered the receiver')
     check_held();unread(target.state());report['preReleaseOffsets']={k:c.stderr_path.stat().st_size for k,c in scene.clients.items()}
     report['phase']='original-release';scene.pointer('U'); until(lambda:source.state()['finishes']==1,'source did not finish original gesture')
     if accept:
@@ -269,7 +309,7 @@ def live(sb, scene, report, accept):
                 'receiver did not read exactly one complete original text/plain payload')
         (EVIDENCE/'receiver.bin').write_bytes(actual)
     else:
-        final=target.state();require(final['enters']>=1 and final['dropNotifications']==0,'declining window got a Qt drop')
+        final=target.state();require(final['enters'] == int(moved_to_target) and final['dropNotifications']==0, 'unexpected receiver entry or Qt drop')
     report['afterRelease']={'source':source.state(),'target':final,'pointer':scene.pointer('S')}
     until(lambda:not scene.native('GetLayout'),'native layout did not close after the original release')
     sb.barrier('GestureEnded')
@@ -278,13 +318,29 @@ def live(sb, scene, report, accept):
     start,=[m for m in signals if m.get('member')=='DragStarted'];end,=[m for m in signals if m.get('member')=='DragEnded']
     require(start['line']<grant['callLine']<grant['replyLine']<end['line'],'native gesture/admission order mismatch')
     dropped=[{'line':m['line'],'args':m['arguments']} for m in signals if m.get('member')=='PortalDropped'];report['ownerDropSignals']=dropped
-    require(len(dropped)==1 and dropped[0]['args']==[wanted,accept],
+    expected_id = wanted if moved_to_target else ''
+    require(len(dropped)==1 and dropped[0]['args']==[expected_id,accept],
             'compositor selection/outcome disagrees with the independent target')
     require(report['afterRelease']['source']['presses']==report['afterRelease']['source']['starts']==1 and
             not report['afterRelease']['pointer']['held'] and scene.result['input']['gestureCount']==1,'gesture count/release not attributable')
     # No activation, paste or second Begin is used to select the native target.
     require(not any(m.get('member') in ('ActivateWindow','SelectWindow','StartServiceByName') and m['sender'] in callers and
                     (m['destination']==scene.owner or SERVICE in m['arguments']) for m in rows),'alternate routing by desktop')
+    if feedback:
+        reopen_manual(scene, report, env, desktop)
+        report['visibleOutcome'] = panel.read_and_operate(feedback, report['manualEntry']['mapped'])
+        with compositor_frame('manual-outcome.png'):
+            pass
+        original = source.state()
+        require(original['presses'] == original['starts'] == original['finishes'] == 1 and
+                original['originalBytes64'] == initial_source['originalBytes64'] and
+                original['originalSha256'] == initial_source['originalSha256'] and
+                base64.b64decode(original['originalBytes64'], validate=True) == scene.payload,
+                'source original changed or a second drag began while the reopened panel was used')
+        sb.barrier('AfterManualUse')
+        require(not scene.native('GetLayout') and len(portal_calls(wire())) == 1,
+                'grid reopened or gesture was resubmitted after manual use')
+        report['sourceAfterManual'] = {k:original[k] for k in ('originalSha256','originalLength','starts','finishes','presses')}
     for peer in (target,source,scene.clients['pointer']): peer.stop()
     traces={name:wayland_trace(c.stderr_path) for name,c in scene.clients.items() if name in ('target','source')}
     require(all(v['complete'] for v in traces.values()),'missing native client traces')
@@ -300,25 +356,23 @@ def live(sb, scene, report, accept):
                 dr['id']==receipt['deviceId'] and rd['strings']==se['strings']==[receipt['mime']], 'unbound native transfer')
     else: require(not tar['receives'] and not send and not tar['drops'],'negative target received/sent data despite decline')
     report['delivery']=accept
-    # Exercise the manual entry only after this gesture, so a visible manual panel cannot suppress automatic presentation.
-    report['phase']='manual-forward'; proc=subprocess.run([APP,'--portal'],env=env,stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=8)
-    report['manualEntry']={'argv':['--portal'],'exit':proc.returncode}
-    require(proc.returncode==0,'manual --portal did not forward')
-    def manual_window():
-        windows=scene.native('ListWindows')
-        return next((r for r in windows if 'GXDE AIOS' in r['title'] and ('传送门' in r['title'] or 'Portal' in r['title'])),None)
-    report['manualEntry']['mapped']=until(manual_window,'no actual manual Portal after forwarding')
-    report['manualEntry']['primary']=process_identity(desktop.pid,APP)
-    require(report['manualEntry']['primary']['startTimeTicks']==report['desktop']['startTimeTicks'],'manual entry replaced the original desktop')
+    if not feedback:
+        reopen_manual(scene, report, env, desktop)
+    else:
+        panel.close()
     report['phase']='complete'
 
 
 def main():
-    if len(sys.argv)!=2 or sys.argv[1] not in ('desktop-accept','desktop-reject'):return 64
+    cases = ('desktop-accept', 'desktop-reject', 'desktop-feedback-reject', 'desktop-feedback-cancel', 'desktop-feedback-unconfirmed')
+    if len(sys.argv) != 2 or sys.argv[1] not in cases: return 64
+    feedback = sys.argv[1].removeprefix('desktop-feedback-') if sys.argv[1].startswith('desktop-feedback-') else None
     os.umask(0o077)
     # This is the existing success session in both cases, not a reconfigured denied session.
     sb=DesktopSandbox('deliver');scene=None
+    if feedback:
+        sb.inputs = sb.inputs | {'/probe/feedback_ui.py', '/probe/scene.py', '/probe/contrast_scene.py',
+                                 '/lab/usr/bin/wayland-info', '/lab/usr/bin/wlrctl', '/lab/usr/bin/wtype'}
     report={'case':sys.argv[1],'passed':False,'phase':'admission','desktopElfSha256':None}
     try:
         sb.attest();sb.start_bus();sb.start_monitor();sb.start_compositors()
@@ -326,14 +380,18 @@ def main():
         os.environ['DBUS_SESSION_BUS_ADDRESS']=sb.env['DBUS_SESSION_BUS_ADDRESS']
         scene=Scenario({'mode':'deliver','participants':{},'exits':{},'commands':[],'steps':[],'lastNative':{},'cleanupErrors':[]})
         scene.attest();report['portalOwner']=scene.owner;report['compositorPid']=sb.identity['portal']['pid']
-        live(sb,scene,report,sys.argv[1]=='desktop-accept');report['passed']=True
+        live(sb,scene,report,sys.argv[1]=='desktop-accept',feedback);report['passed']=True
     except Exception:
         report['error']=traceback.format_exc();print(report['error'],file=sys.stderr)
     finally:
         if scene:
             scene.cleanup();report['gesture']=scene.result['input'];report['peerExits']=scene.result['exits']
             report['sceneCleanupErrors']=scene.result['cleanupErrors']
-        sb.stop('desktop');sb.cleanup();report['sessionCleanupErrors']=sb.run['errors']
+        sb.stop('desktop')
+        if feedback:
+            sb.stop('idle-keyboard')
+            sb.stop('access')
+        sb.cleanup();report['sessionCleanupErrors']=sb.run['errors']
         report['passed']=report['passed'] and not report.get('sceneCleanupErrors') and not sb.run['errors']
         write_json('desktop-result.json',report)
         sb.run.update(caseResult='desktop-result.json',passed=report['passed'],exitCode=int(not report['passed']),

@@ -9,7 +9,7 @@ if [ "$#" -ne 7 ] && [ "$#" -ne 9 ]; then
 fi
 mode=$7
 case "$mode" in
-    desktop-accept|desktop-reject) [ "$#" -eq 9 ] || exit 64 ;;
+    desktop-accept|desktop-reject|desktop-feedback-reject|desktop-feedback-cancel|desktop-feedback-unconfirmed) [ "$#" -eq 9 ] || exit 64 ;;
     idle-refused|begin-denied|cancel-denied|cancel-ok|deliver) [ "$#" -eq 7 ] || exit 64 ;;
     *) echo "unsupported F030 mode: $mode" >&2; exit 64 ;;
 esac
@@ -140,6 +140,13 @@ if [ "$entry" = /probe/desktop.py ]; then
     record_input "$rejector" /probe/rejector
     record_input "$parent/usr/bin/grim" /lab/usr/bin/grim
 fi
+case "$mode" in desktop-feedback-*)
+    observers="$here/../../../gxde-aios-desktop/tests/fullscreen_authority"
+    record_input "$here/feedback_ui.py" /probe/feedback_ui.py
+    for script in scene.py contrast_scene.py; do record_input "$observers/$script" "/probe/$script"; done
+    for binary in wayland-info wlrctl wtype; do record_input "$parent/usr/bin/$binary" "/lab/usr/bin/$binary"; done
+    ;;
+esac
 record_input "$gx/usr/bin/gxde-wlcom" /gx/usr/bin/gxde-wlcom "$gx_sum"
 record_input "$parent/usr/bin/labwc" /lab/usr/bin/labwc "$parent_sum"
 record_input "$peer" /probe/peer "$peer_sum"
@@ -161,6 +168,11 @@ if [ "$entry" = /probe/desktop.py ]; then
 else
     set -- --ro-bind "$consumer" "$guest"
 fi
+case "$mode" in desktop-feedback-*)
+    set -- "$@" --ro-bind "$here/feedback_ui.py" /probe/feedback_ui.py
+    for script in scene.py contrast_scene.py; do set -- "$@" --ro-bind "$observers/$script" "/probe/$script"; done
+    ;;
+esac
 for dir in X11 xkeyboard-config-2 fonts fontconfig icons locale glib-2.0 mime glvnd vulkan drirc.d wayland qt6; do
     path=/usr/share/$dir
     if [ -d "$path" ]; then set -- "$@" --ro-bind "$path" "$path"; fi

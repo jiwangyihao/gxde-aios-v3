@@ -13,6 +13,7 @@ class PlatformBridge final : public QObject {
     Q_PROPERTY(QVariantList windows READ windows NOTIFY windowsChanged)
     Q_PROPERTY(bool gridRequiresDrag READ gridRequiresDrag CONSTANT)
     Q_PROPERTY(bool nativeGridActive READ nativeGridActive NOTIFY nativeGridActiveChanged)
+    Q_PROPERTY(QString nativeGridFeedback READ nativeGridFeedback NOTIFY nativeGridActiveChanged)
     Q_PROPERTY(bool gridActive READ gridActive NOTIFY gridChanged)
     Q_PROPERTY(bool gridBusy READ gridBusy NOTIFY gridChanged)
     Q_PROPERTY(QString gridStatus READ gridStatus NOTIFY gridChanged)
@@ -32,6 +33,7 @@ public:
     bool fullscreen() const { return m_fullscreen; }
     bool gridRequiresDrag() const;
     bool nativeGridActive() const { return m_nativeGridActive; }
+    QString nativeGridFeedback() const { return m_nativeGridFeedback; }
     bool gridActive() const { return m_gridActive; }
     bool gridBusy() const { return m_gridBusy; }
     QString gridStatus() const { return m_gridStatus; }
@@ -52,7 +54,7 @@ public:
     Q_INVOKABLE bool cancelWindowGrid();
     Q_INVOKABLE bool dragPopupStillActive() const;
     Q_INVOKABLE bool showPortal(QWindow *window);
-    Q_INVOKABLE void hidePortal();
+    Q_INVOKABLE void hidePortal(bool userCancelledGrid = false);
     Q_INVOKABLE void releasePortal();
     Q_INVOKABLE bool openExternal(const QUrl &url);
     Q_INVOKABLE void copyText(const QString &text);
@@ -94,6 +96,8 @@ private:
     std::unique_ptr<gxde::platform::IOverlayWindow> m_overlay;
     QMetaObject::Connection m_nativeGridObservation;
     bool m_nativeGridActive = false;
+    bool m_userCancelledGrid = false;
+    QString m_nativeGridFeedback;
     QPointer<QWindow> m_window;
     QVariantList m_windows;
     QString m_status;

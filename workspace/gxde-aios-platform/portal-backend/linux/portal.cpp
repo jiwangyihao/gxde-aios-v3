@@ -108,7 +108,7 @@ public:
         return {};
     }
 
-    void closeOverlay(const QString &owner, NativeOverlay *native)
+    bool closeOverlay(const QString &owner, NativeOverlay *native)
     {
         // hide() is void. Keep the remote uncertainty beyond this adapter's lifetime;
         // hiding locally is neither a CancelPortal acknowledgement nor a new grant.
@@ -121,19 +121,22 @@ public:
         if (native)
             native->hide();
         if (!closing || unconfirmedOwner_ != owner || !available() || owner_ != owner)
-            return;
+            return false;
         auto request = QDBusMessage::createMethodCall(owner, QString::fromLatin1(objectPath),
                 QString::fromLatin1(interfaceName), QStringLiteral("CancelPortal"));
         request.setAutoStartService(false);
         const auto reply = bus_.call(request, QDBus::Block, 700);
-        if (reply.type() == QDBusMessage::ReplyMessage && reply.signature().isEmpty()) {
+        if (reply.type() == QDBusMessage::ReplyMessage && reply.signature().isEmpty()
+                && (reply.service().isEmpty() || reply.service() == owner)) {
             clearUnconfirmed();
+            return true;
         } else {
             cancelDiagnostic_ = QStringLiteral("CancelPortal was not confirmed: %1").arg(
                     reply.type() == QDBusMessage::ErrorMessage ? reply.errorName() + ": " + reply.errorMessage()
                                                                 : QStringLiteral("invalid reply"));
             qWarning().noquote() << cancelDiagnostic_;
         }
+        return false;
     }
 
 Q_SIGNALS:
@@ -366,7 +369,11 @@ public:
             }
         });
         connect(&portal_, &PortalEndpoint::ended, this, [this] { invalidateNativeGrid(); });
-        connect(&portal_, &PortalEndpoint::dropped, this, [this] { invalidateNativeGrid(); });
+        connect(&portal_, &PortalEndpoint::dropped, this, [this](const QString &target, bool accepted) {
+            if (nativeGrid_ && !target.isEmpty())
+                outcome_ = accepted ? NativeGridOutcome::TargetAccepted : NativeGridOutcome::TargetRejected;
+            invalidateNativeGrid();
+        });
         connect(&portal_, &PortalEndpoint::closed, this, [this] { release(false); });
         connect(&window, &QWindow::visibleChanged, this, [this](bool visible) {
             if (!visible && !closing_) {
@@ -500,6 +507,7 @@ public:
     }
 
     void hide() override { release(true); }
+    NativeGridOutcome outcome() const { return outcome_; }
 
 Q_SIGNALS:
     void nativeGridChanged();
@@ -514,6 +522,7 @@ private:
     {
         if (nativeGrid_ == active)
             return;
+        if (active) outcome_ = NativeGridOutcome::Unconfirmed;
         nativeGrid_ = active;
         Q_EMIT nativeGridChanged();
     }
@@ -535,12 +544,15 @@ private:
         const QString owner = std::exchange(sessionOwner_, QString{});
         QPointer<Overlay> alive(this);
         const auto native = native_;
+        bool acknowledged = false;
         if (cancel)
-            portal_.closeOverlay(owner, native.get());
+            acknowledged = portal_.closeOverlay(owner, native.get());
         else if (native)
             native->hide();
         if (!alive)
             return;
+        if (changed && acknowledged)
+            outcome_ = NativeGridOutcome::CloseAcknowledged;
         closing_ = false;
         if (changed)
             Q_EMIT nativeGridChanged();
@@ -550,6 +562,7 @@ private:
     bool initiallyHidden_;
     bool fallback_ = false;
     bool nativeGrid_ = false;
+    NativeGridOutcome outcome_ = NativeGridOutcome::Unconfirmed;
     bool opening_ = false;
     bool preparing_ = false;
     bool closing_ = false;
@@ -600,6 +613,11 @@ QMetaObject::Connection observeNativeWindowGrid(IOverlayWindow &overlay, QObject
     if (context && changed)
         changed(false);
     return {};
+}
+NativeGridOutcome nativeGridOutcome(const IOverlayWindow &overlay)
+{
+    const auto *native = dynamic_cast<const linuxportal::Overlay *>(&overlay);
+    return native ? native->outcome() : NativeGridOutcome::Unconfirmed;
 }
 #ifndef GXDE_PORTAL_WAYLAND
 QMetaObject::Connection observeForegroundFullscreen(ITaskWindows &, QObject &, std::function<void(bool)>)

@@ -193,9 +193,9 @@ GX.ApplicationWindow {
         if (!forFullscreen || !placement.suspendManualForFullscreen()) placement.endManual()
         windowGrid.cancelNavigation()
     }
-    function hidePanel(forFullscreen = false) {
+    function hidePanel(forFullscreen = false, userCancelledGrid = false) {
         endPresentation(forFullscreen)
-        platform.hidePortal()
+        platform.hidePortal(userCancelledGrid)
         hide()
     }
     function dismissByUser() {
@@ -455,7 +455,7 @@ GX.ApplicationWindow {
                         platform: portal.platform
                         portalWindow: portal
                         onActivated: portal.hidePanel()
-                        onNativeCancelRequested: portal.hidePanel()
+                        onNativeCancelRequested: portal.hidePanel(false, true)
                         onActivationFailed: portal.showMessage(portal.platform.gridStatus || portal.platform.status || qsTr("目标窗口未能激活，请重试或取消窗口选择。"))
                     }
                     GX.Frame {
@@ -792,10 +792,23 @@ GX.ApplicationWindow {
         }
         ColumnLayout {
             id: feedback
-            visible: noticeLabel.text.length > 0 || serviceState.message.length > 0
+            visible: gridOutcome.visible || noticeLabel.text.length > 0 || serviceState.message.length > 0
             Layout.fillWidth: true
             Layout.minimumHeight: implicitHeight
             spacing: Metrics.spaceXS
+            GX.Label {
+                id: gridOutcome
+                objectName: "deskNativeGridOutcome"
+                Layout.fillWidth: true
+                text: portal.platform.nativeGridFeedback || ""
+                visible: text.length > 0
+                color: GX.GxdePalette.text
+                font.pixelSize: Metrics.smallSize
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
+            }
             GX.Label {
                 id: noticeLabel
                 objectName: "deskRetentionStatus"
