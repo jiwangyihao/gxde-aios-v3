@@ -6,7 +6,7 @@ here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 if [[ ${1:-} == --inside ]]; then
     [[ $# == 1 && $HOME == /mnt/profile/home && $DSH_HOME == /mnt/profile/dsh ]]
     for ns in user net mnt pid; do key=W3_OUTER_${ns^^}; [[ $(readlink /proc/self/ns/"$ns") != "${!key}" ]]; done
-    if [[ $W7_PORTAL_SCENE == row-menu-* || $W7_PORTAL_SCENE == global-drag* || $W7_PORTAL_SCENE == drag-consume || $W7_PORTAL_SCENE == staging-order* || $W7_PORTAL_SCENE == remove-ack-normal || $W7_PORTAL_SCENE == remove-ack-lost || $W7_PORTAL_SCENE == save-ack-* || $W7_PORTAL_SCENE == copy-feedback-* ]]; then
+    if [[ $W7_PORTAL_SCENE == row-menu-* || $W7_PORTAL_SCENE == global-drag* || $W7_PORTAL_SCENE == drag-consume* || $W7_PORTAL_SCENE == staging-order* || $W7_PORTAL_SCENE == remove-ack-normal || $W7_PORTAL_SCENE == remove-ack-lost || $W7_PORTAL_SCENE == save-ack-* || $W7_PORTAL_SCENE == copy-feedback-* ]]; then
         # The Qt legacy-store check reads data beneath this verified private HOME.
         export XDG_DATA_HOME="$HOME/data"
     fi
@@ -68,7 +68,7 @@ if [[ ${1:-} == --inside ]]; then
         exec timeout --signal=TERM --kill-after=8s 125s dbus-run-session -- \
             xvfb-run -a -s '-screen 0 1600x1000x24 -dpi 96 -nolisten tcp -noreset' \
             /usr/bin/python3 -B "$here/wayland_drop.py"
-    elif [[ $W7_PORTAL_SCENE == drag-consume ]]; then
+    elif [[ $W7_PORTAL_SCENE == drag-consume* ]]; then
         exec timeout --signal=TERM --kill-after=8s 130s dbus-run-session -- \
             xvfb-run -a -s '-screen 0 1600x1000x24 -dpi 96 -nolisten tcp -noreset' \
             /usr/bin/python3 -B "$here/drag_consume_x11.py"
@@ -100,7 +100,7 @@ if [[ ${1:-} == --inside ]]; then
     exec dbus-run-session -- timeout --signal=TERM --kill-after=8s 240s /usr/bin/python3 -B "$here/desktop.py"
 fi
 usage() {
-    printf 'Usage: bash %s --app APP --source HELPER --runtime RUNTIME --artifacts DIR [--plugins-source ROOT] [--gxtk7-prefix SDK] [--copy-feedback [--scene reset|reconcile|all] [--locale zh_CN|en_US|en_GB] | --dialog-focus [--scene close|wm-close|all] | --staging-row roomy|narrow | --manual-frame roomy|narrow | --manual-edge roomy|narrow | --row-menu keyboard|pointer | --result-surface light|dark | --global-drag [--scene nonempty|connected] | --save-ack [--scene text|result followed by -normal|-local|-refused|-lost] [--locale zh_CN|en_US|en_GB] | --cancel-download | --confirm-keys | --remove-ack | --drag-receipt TARGET | --wayland-drop SEAT RECEIVER | --staging-order [--scene order|concurrent|all] | --draft-consumer | --fullscreen [--scene manual-intent] | --audio-details | --live-displays X11_PREFIX --screen-probe OBSERVER [--scene all|cold-outputs|open-item-output] | --geometry --screen-probe PROBE [--scene edge|roomy|limited|all] [--preview]]\n' "$0" >&2
+    printf 'Usage: bash %s --app APP --source HELPER --runtime RUNTIME --artifacts DIR [--plugins-source ROOT] [--gxtk7-prefix SDK] [--copy-feedback [--scene reset|reconcile|all] [--locale zh_CN|en_US|en_GB] | --dialog-focus [--scene close|wm-close|all] | --staging-row roomy|narrow | --manual-frame roomy|narrow | --manual-edge roomy|narrow | --row-menu keyboard|pointer | --result-surface light|dark | --global-drag [--scene nonempty|connected] | --save-ack [--scene text|result followed by -normal|-local|-refused|-lost] [--locale zh_CN|en_US|en_GB] | --cancel-download | --confirm-keys | --remove-ack | --drag-receipt TARGET [--scene text|image] | --wayland-drop SEAT RECEIVER | --staging-order [--scene order|concurrent|all] | --draft-consumer | --fullscreen [--scene manual-intent] | --audio-details | --live-displays X11_PREFIX --screen-probe OBSERVER [--scene all|cold-outputs|open-item-output] | --geometry --screen-probe PROBE [--scene edge|roomy|limited|all] [--preview]]\n' "$0" >&2
     printf 'Geometry requires M9_LANE, M9_TEST_HOME under its profile, and artifacts under its evidence directory. No build or dependency download is performed.\n' >&2
     exit 2
 }
@@ -200,7 +200,7 @@ elif [[ -n $display_prefix ]]; then
         *) usage ;;
     esac
 else
-    [[ -z $probe && ( $scene == all || ( $global_drag == 1 && ( $scene == nonempty || $scene == connected ) ) || ( $fullscreen == 1 && $scene == manual-intent ) || $save_ack == 1 || $copy_feedback == 1 || $staging_order == 1 || $dialog_focus == 1 ) && $preview == 0 ]] || usage
+    [[ -z $probe && ( $scene == all || -n $drag_target || ( $global_drag == 1 && ( $scene == nonempty || $scene == connected ) ) || ( $fullscreen == 1 && $scene == manual-intent ) || $save_ack == 1 || $copy_feedback == 1 || $staging_order == 1 || $dialog_focus == 1 ) && $preview == 0 ]] || usage
     if [[ $draft_consumer == 1 ]]; then
         scenes=(draft-consumer)
         prefix=portal-draft-consumer
@@ -294,7 +294,11 @@ else
     elif [[ -n $drag_target ]]; then
         [[ -f $drag_target && -x $drag_target ]] || usage
         extra=(--cap-drop ALL --ro-bind "$drag_target" /mnt/drag-target)
-        scenes=(drag-consume)
+        case $scene in
+            all) scenes=(drag-consume) ;;
+            text|image) scenes=("drag-consume-$scene") ;;
+            *) usage ;;
+        esac
         prefix=portal-drag-consume
     elif [[ $staging_order == 1 ]]; then
         extra=(--cap-drop ALL)
