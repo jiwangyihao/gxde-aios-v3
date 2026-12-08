@@ -126,6 +126,7 @@ void PortalPlacement::beginManual(QWindow *window, bool fitToContent)
     m_window = window;
     m_normalMinimumSize = window->minimumSize();
     m_size = window->size();
+    m_sizeDpr = window->devicePixelRatio();
     m_contentFitSize = fitToContent ? m_size : QSize{};
     m_hasOffset = false;
     m_postExpose = true;
@@ -257,6 +258,7 @@ void PortalPlacement::fit(bool fromCurrentOrigin, bool keepBottomRight)
     const QSize minimum = lower.boundedTo(space.size());
     if (m_window->minimumSize() != minimum)
         m_window->setMinimumSize(minimum);
+    m_sizeDpr = m_window->devicePixelRatio();
     const QSize desired = m_listOnlySize.isValid() ? m_listOnlySize : m_size;
     const auto size = desired.boundedTo(space.size()).boundedTo(m_window->maximumSize()).expandedTo(minimum);
     if (!m_listOnlySize.isValid() && m_contentFitSize.isValid()) m_contentFitSize = size;
@@ -379,7 +381,11 @@ bool PortalPlacement::eventFilter(QObject *, QEvent *event)
         break;
     case QEvent::Move:
     case QEvent::Resize:
-        if (!m_listOnlySize.isValid() && event->type() == QEvent::Resize && event->spontaneous() && !m_requested.isValid() && normal()) {
+        // A native configure can still describe the old pixel size as Qt changes outputs.
+        // Refit in logical units before accepting user resizes at the new density.
+        if (!m_listOnlySize.isValid() && event->type() == QEvent::Resize && event->spontaneous()
+            && !m_requested.isValid() && normal() && m_window->screen() == m_screen
+            && qFuzzyCompare(m_sizeDpr, m_window->devicePixelRatio())) {
             const auto *resize = static_cast<QResizeEvent *>(event);
             if (resize->oldSize().isValid() && resize->size() != m_contentFitSize) {
                 // A queued fit must honor a newer native resize, even before
