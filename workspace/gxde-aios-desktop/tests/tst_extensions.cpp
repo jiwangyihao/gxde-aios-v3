@@ -296,7 +296,7 @@ private slots:
         QCOMPARE(KitDocument::desktopSlots("panels", {{"placement", QJsonArray{"features", "plugin"}}}), QStringList{"settings"});
         QCOMPARE(KitDocument::desktopSlots("panels", {{"placement", QJsonArray{"chat.panel"}}}), QStringList{"floating-panel"});
         QVERIFY(KitDocument::desktopSlots("topbar", {}).isEmpty());
-        QVERIFY(KitDocument::desktopSlots("turn.note", {}).isEmpty());
+        QCOMPARE(KitDocument::desktopSlots("turn.note", {}), QStringList{"message-footer"});
         QVERIFY(KitDocument::desktopSlots("panels", {{"placement", QJsonArray{"unknown"}}}).isEmpty());
     }
     void frozenUiProjection_data()
@@ -322,7 +322,7 @@ private slots:
             QStringList expected;
             for (const auto &entry : test.value("expected").toArray()) {
                 const auto e = entry.toObject();
-                // turn.note is explicitly not negotiated or rendered; never invent an action for it.
+                // A note's text comes from a scoped live feed, never an actionable catalog entry.
                 if (e.value("surface").toString() == "turn.note") continue;
                 expected.append(QStringList{e.value("slot").toString(), e.value("surface").toString(), e.value("pkg").toString(), e.value("id").toString()}.join(QChar(0x1f)));
             }
@@ -358,7 +358,7 @@ private slots:
             const auto plugin = value.toObject();
             for (const auto &note : plugin.value("contributes").toObject().value("turn.note").toArray()) {
                 host.activateContribution(plugin.value("pkg").toString(), "turn.note", note.toObject().value("id").toString(), "fixture-session", "fixture-message");
-                QVERIFY(host.lastError().contains("not supported"));
+                QVERIFY(host.lastError().contains("read-only"));
                 QVERIFY(!host.panelVisible());
             }
         }
@@ -486,7 +486,7 @@ private slots:
                 QVERIFY(capabilities.contains("plugin"));
                 QVERIFY(capabilities.contains("panels"));
                 QVERIFY(!capabilities.contains("settings"));
-                QVERIFY(!capabilities.contains("turn.note"));
+                QVERIFY(capabilities.contains("turn.note"));
                 if (url.path() == "/dsh-go/v1/contributions") sawContributions = true;
             }
             if (url.path() == "/dsh-go/v1/views/@owned/test/detail") {

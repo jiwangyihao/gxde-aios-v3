@@ -283,9 +283,7 @@ QStringList desktopSlots(const QString &surface, const QJsonObject &item)
             if (!slot.isEmpty() && destinations.contains(slot) && !out.contains(slot)) out.append(slot);
         }
     } else {
-        // The frozen policy can know more surfaces than this renderer advertises.
-        // In particular, turn.note is an annotation, never a substitute action.
-        static const QSet<QString> supported{"session.actions", "message.actions", "composer.actions", "composer.tools", "composer.strip"};
+        static const QSet<QString> supported{"session.actions", "message.actions", "composer.actions", "composer.tools", "composer.strip", "turn.note"};
         if (!supported.contains(surface)) return {};
         const auto slot = policy.value("ordinary").toObject().value(surface).toString();
         if (!slot.isEmpty() && destinations.contains(slot)) out.append(slot);

@@ -300,6 +300,25 @@ GX.Pane {
                 color: GX.GxdePalette.dialogMessage; font.pixelSize: Metrics.captionSize
             }
         }
+        Repeater {
+            model: {
+                root.extensions.revision
+                return root.message.footerTurn ? root.extensions.turnNotes(root.sessionId, root.message.footerTurn) : []
+            }
+            delegate: GX.Label {
+                required property var modelData
+                objectName: "extensionTurnNote"
+                Layout.fillWidth: true
+                text: modelData.text
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                font.pixelSize: Metrics.captionSize
+                color: GX.GxdePalette.dialogMessage
+                Accessible.role: Accessible.StaticText
+                Accessible.name: text
+                Accessible.description: modelData.pluginTitle
+            }
+        }
         ExtensionSlot {
             Layout.fillWidth: true
             host: root.extensions; slotName: "message-footer"; sessionId: root.sessionId; messageId: root.message.messageId

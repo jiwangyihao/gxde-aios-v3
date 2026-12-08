@@ -73,6 +73,7 @@ public:
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void setPluginEnabled(const QString &package, bool enabled);
     Q_INVOKABLE QVariantList entriesForSlot(const QString &slot, const QString &sessionId = {}, const QString &messageId = {}) const;
+    Q_INVOKABLE QVariantList turnNotes(const QString &sessionId, const QString &turn) const;
     Q_INVOKABLE void activateContribution(const QString &package, const QString &surface, const QString &id,
                                          const QString &sessionId = {}, const QString &messageId = {});
     Q_INVOKABLE void invokePanel(const QString &viewToken, const QString &action, const QVariantMap &args);
@@ -119,7 +120,7 @@ private:
     struct Subscription {
         QString package, id, sessionId, messageId, revision;
         QJsonValue data;
-        bool panel = false;
+        enum Kind { Strip, Panel, PanelObserver, TurnNote } kind = Strip;
         QString observerToken;
     };
     struct PanelDataWatch {

@@ -37,9 +37,9 @@ QString installedMascotRoot()
     return QDir::cleanPath(QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral(GXDE_INSTALLED_MASCOT_ROOT)));
 }
 const QStringList surfaces{"composer.actions", "message.actions", "composer.strip", "panels", "composer.tools", "session.actions"};
-// Upstream negotiates the plugin placement through surfaces, but it is not an
-// invokable contribution surface and must not enter the dispatch allowlist.
-const QString negotiatedSurfaces = surfaces.join(',') + QStringLiteral(",plugin");
+// Placement negotiation and passive turn notes never enter the action dispatch allowlist.
+const QString turnNoteSurface = QStringLiteral("turn.note");
+const QString negotiatedSurfaces = surfaces.join(',') + QStringLiteral(",plugin,") + turnNoteSurface;
 QString issueText(const QJsonArray &issues)
 {
     QStringList result;
@@ -109,6 +109,8 @@ ExtensionHost::ExtensionHost(DshTransport *transport, QObject *parent, const QSt
             if (m_panelVisible) invalidatePanel(tr("扩展连接已中断。重新连接后请刷新面板。"));
         }
         m_streamReady = false;
+        // A new socket must obtain its own note baseline; an old subscription ID cannot authorize it.
+        m_subscriptions.removeIf([](const auto &it) { return it.value().kind == Subscription::TurnNote; });
         for (auto &watch : m_panelDataWatches) watch.live = false;
         m_heartbeat.stop();
         if (!m_pending.isEmpty()) fail(tr("The extension connection closed; outstanding results are unknown. Reconnect and check the affected conversation or extension before retrying."));
@@ -207,7 +209,7 @@ QVariantList ExtensionHost::plugins() const
         QStringList unsupported;
         const auto contributions = value.toObject().value("contributes").toObject();
         for (auto it = contributions.begin(); it != contributions.end(); ++it) {
-            if (!surfaces.contains(it.key()) && !it.value().toArray().isEmpty())
+            if (!surfaces.contains(it.key()) && it.key() != turnNoteSurface && !it.value().toArray().isEmpty())
                 unsupported.append(it.key().left(80));
         }
         if (!unsupported.isEmpty())
@@ -363,7 +365,7 @@ QVariantList ExtensionHost::entriesForSlot(const QString &slot, const QString &s
                 QString label = item.value("label").toString(item.value("title").toString(item.value("text").toString()));
                 if (surface == "composer.strip") {
                     for (const auto &sub : m_subscriptions) {
-                        if (!sub.panel && sub.observerToken.isEmpty() && sub.package == package && sub.id == item.value("id").toString() && sub.sessionId == sessionId && sub.messageId == messageId && sub.data.isObject())
+                        if (sub.kind == Subscription::Strip && sub.package == package && sub.id == item.value("id").toString() && sub.sessionId == sessionId && sub.messageId == messageId && sub.data.isObject())
                             label = sub.data.toObject().value("text").toString();
                     }
                     if (label.isEmpty()) continue;
@@ -380,6 +382,27 @@ QVariantList ExtensionHost::entriesForSlot(const QString &slot, const QString &s
         }
     }
     return entries;
+}
+QVariantList ExtensionHost::turnNotes(const QString &sessionId, const QString &turn) const
+{
+    QVariantList notes;
+    if (sessionId.isEmpty() || turn.isEmpty() || !m_streamReady || m_streamInterrupted) return notes;
+    // Use catalog order, not QHash iteration order, when multiple plugins annotate a turn.
+    for (const auto &value : m_plugins) {
+        const auto plugin = value.toObject();
+        const auto package = plugin.value("pkg").toString();
+        if (!enabled(package)) continue;
+        for (const auto &sub : m_subscriptions) {
+            if (sub.kind != Subscription::TurnNote || sub.sessionId != sessionId || sub.package != package || sub.revision.isEmpty()) continue;
+            const auto note = sub.data.toObject().value(turn).toObject();
+            const auto text = note.value("text").toString();
+            if (text.isEmpty()) continue;
+            notes.append(QVariantMap{{"text", text}, {"tone", note.value("tone").toString()},
+                                     {"pluginTitle", plugin.value("title").toString(package)}});
+            if (notes.size() == 2) return notes;
+        }
+    }
+    return notes;
 }
 QJsonObject ExtensionHost::scope(const QString &sessionId, const QString &messageId)
 {
@@ -400,7 +423,7 @@ bool ExtensionHost::actionBusy(const QString &package, const QString &id, const 
 }
 void ExtensionHost::activateContribution(const QString &package, const QString &surface, const QString &id, const QString &sessionId, const QString &messageId)
 {
-    if (surface == "turn.note") { fail(tr("Turn-note annotations are not supported by this host and cannot be invoked.")); return; }
+    if (surface == turnNoteSurface) { fail(tr("Turn notes are read-only and cannot be invoked.")); return; }
     const auto item = contribution(package, surface, id);
     if (item.isEmpty()) { fail(tr("Enable a compatible, ready extension before using its contributions.")); return; }
     if ((surface == "message.actions" && (sessionId.isEmpty() || messageId.isEmpty())) || (surface == "session.actions" && sessionId.isEmpty())) {
@@ -660,7 +683,7 @@ QString ExtensionHost::watchPanelData(const QString &package, const QString &id,
     if (!KitDocument::validPackage(package) || !KitDocument::validId(id) || m_panelDataWatches.size() >= 64) return {};
     const auto token = QStringLiteral("observer") + QString::number(++m_serial);
     PanelDataWatch watch;
-    watch.target = {package, id, sessionId, messageId, {}, {}, false, token};
+    watch.target = {package, id, sessionId, messageId, {}, {}, Subscription::PanelObserver, token};
     m_panelDataWatches.insert(token, std::move(watch));
     reconcileSubscriptions();
     return token;
@@ -725,7 +748,7 @@ void ExtensionHost::reconcileSubscriptions()
 {
     QHash<QString, Subscription> wanted;
     if (m_panelVisible && !m_panelLoading && !m_panel.contains("error") && m_panel.value("live").toBool() && enabled(m_panel.value("pkg").toString()))
-        wanted.insert(panelSubscriptionKey(), {m_panel.value("pkg").toString(), m_panel.value("id").toString(), m_panel.value("sessionId").toString(), m_panel.value("messageId").toString(), m_panel.value("rev").toString(), m_panel.value("data"), true});
+        wanted.insert(panelSubscriptionKey(), {m_panel.value("pkg").toString(), m_panel.value("id").toString(), m_panel.value("sessionId").toString(), m_panel.value("messageId").toString(), m_panel.value("rev").toString(), m_panel.value("data"), Subscription::Panel});
     for (auto it = m_panelDataWatches.begin(); it != m_panelDataWatches.end(); ++it) {
         auto &watch = it.value();
         if (watch.catalogGeneration != m_catalogGeneration) {
@@ -748,23 +771,35 @@ void ExtensionHost::reconcileSubscriptions()
         else if (!watch.attempted) requestPanelData(it.key());
     }
     QSet<QString> identities;
+    QSet<QString> noteSessions;
+    const auto ordinary = frozenSlotPolicy().value("ordinary").toObject();
     for (const auto &watch : m_watches) {
-        if (watch.value("slot").toString() != frozenSlotPolicy().value("ordinary").toObject().value("composer.strip").toString()) continue;
+        const auto slot = watch.value("slot").toString(), session = watch.value("sessionId").toString();
+        const bool note = slot == ordinary.value(turnNoteSurface).toString();
+        if (note) {
+            if (session.isEmpty() || noteSessions.contains(session)) continue;
+            noteSessions.insert(session);
+        } else if (slot != ordinary.value("composer.strip").toString()) continue;
+        const auto surface = note ? turnNoteSurface : QStringLiteral("composer.strip");
+        int noteFeeds = 0;
         for (const auto &p : m_plugins) {
             const auto plugin = p.toObject();
             const auto package = plugin.value("pkg").toString();
             if (!enabled(package)) continue;
-            for (const auto &value : plugin.value("contributes").toObject().value("composer.strip").toArray()) {
+            for (const auto &value : plugin.value("contributes").toObject().value(surface).toArray()) {
                 const auto c = value.toObject();
-                if (!c.value("ready").toBool() || !c.value("live").toBool() || !KitDocument::validId(c.value("id").toString())) continue;
-                Subscription sub{package, c.value("id").toString(), watch.value("sessionId").toString(), watch.value("messageId").toString(), {}, {}, false};
+                if (!c.value("ready").toBool() || (!note && !c.value("live").toBool()) ||
+                    !c.value("requires").toArray().isEmpty() || !KitDocument::validId(c.value("id").toString())) continue;
+                Subscription sub{package, c.value("id").toString(), session, note ? QString{} : watch.value("messageId").toString(),
+                                 {}, {}, note ? Subscription::TurnNote : Subscription::Strip};
                 const auto identity = subIdentity(sub.package, sub.id, sub.sessionId, sub.messageId);
-                if (identities.contains(identity) || wanted.size() >= 64) continue;
+                if (identities.contains(identity) || wanted.size() >= 32 || (note && noteFeeds >= 8)) continue;
+                if (note) ++noteFeeds;
                 identities.insert(identity);
                 QString key;
                 for (auto it = m_subscriptions.begin(); it != m_subscriptions.end(); ++it)
-                    if (!it->panel && it->observerToken.isEmpty() && subIdentity(it->package, it->id, it->sessionId, it->messageId) == identity) { key = it.key(); sub = it.value(); break; }
-                if (key.isEmpty()) key = "strip" + QString::number(++m_serial);
+                    if (it->kind == sub.kind && subIdentity(it->package, it->id, it->sessionId, it->messageId) == identity) { key = it.key(); sub = it.value(); break; }
+                if (key.isEmpty()) key = (note ? QStringLiteral("note") : QStringLiteral("strip")) + QString::number(++m_serial);
                 wanted.insert(key, sub);
             }
         }
@@ -833,6 +868,7 @@ void ExtensionHost::streamMessage(const QString &text)
             if (sub.revision != frame.value("base").toString()
                 || (!sub.observerToken.isEmpty() && !observer->live)) {
                 if (!sub.observerToken.isEmpty()) { observer->live = false; sub.revision.clear(); touch(); }
+                if (sub.kind == Subscription::TurnNote) { sub.data = {}; sub.revision.clear(); touch(); }
                 sendSubscription(key);
                 return;
             }
@@ -844,26 +880,28 @@ void ExtensionHost::streamMessage(const QString &text)
                 observer->key.clear();
                 reconcileSubscriptions();
                 touch();
-            } else if (sub.panel) refreshPanel();
+            } else if (sub.kind == Subscription::Panel) refreshPanel();
+            else if (sub.kind == Subscription::TurnNote) { sub.data = {}; sub.revision.clear(); sendSubscription(key); touch(); }
             return;
         }
         else if (type == "end") {
             const QString reason = tr("Extension data stopped: %1").arg(frame.value("reason").toString());
             if (!sub.observerToken.isEmpty()) observer->live = false;
-            if (sub.panel) invalidatePanel(reason);
+            if (sub.kind == Subscription::Panel) invalidatePanel(reason);
             else { m_subscriptions.remove(key); fail(reason); }
             return;
         }
         else return;
         if (QJsonDocument(QJsonObject{{"data", next}}).toJson(QJsonDocument::Compact).size() > 32780) {
             if (!sub.observerToken.isEmpty()) observer->live = false;
+            if (sub.kind == Subscription::TurnNote) { sub.data = {}; sub.revision.clear(); }
             fail(tr("Extension live data exceeds 32 KiB."));
             return;
         }
         sub.data = next;
         sub.revision = frame.value("rev").toString();
         if (!sub.observerToken.isEmpty()) observer->live = true;
-        if (sub.panel) { m_panel.insert("data", sub.data); m_panel.insert("rev", sub.revision); updatePanelRendering(); }
+        if (sub.kind == Subscription::Panel) { m_panel.insert("data", sub.data); m_panel.insert("rev", sub.revision); updatePanelRendering(); }
         touch();
     }
 }
