@@ -161,10 +161,13 @@ void PortalPlacement::beginManual(QWindow *window, bool fitToContent)
     watchScreen(window->screen());
     window->installEventFilter(this);
     connect(window, &QWindow::screenChanged, this, [this](QScreen *screen) {
-        // A user crossing to another extant screen has already chosen a new
-        // position. A removed screen instead retains the last relative offset.
-        if (positionSupported() && screen && m_screen
-            && QGuiApplication::screens().contains(m_screen)) {
+        // A native move to another live screen needs accepting even if the subsequent
+        // DPI refit puts the client at exactly the same position. Removing an output
+        // or confirming one of our own layout requests is not a new selection.
+        m_nativeScreenMove = positionSupported() && screen && m_screen && normal()
+            && !m_postExpose && !m_requested.isValid() && m_presented.isValid()
+            && m_window->position() != m_presented.topLeft() && QGuiApplication::screens().contains(m_screen);
+        if (m_nativeScreenMove) {
             m_offset = m_window->frameGeometry().topLeft() - manualWorkArea(*screen).offsetOrigin;
             m_hasOffset = true;
         }
@@ -185,9 +188,14 @@ void PortalPlacement::fitManualContent(int height, bool stagingOnly)
         if (!stagingOnly && (!m_contentFitSize.isValid() || height == m_size.height())) return;
         if (!stagingOnly && normal() && !m_requested.isValid() && m_window->size() != m_contentFitSize) return;
     }
+    // A real move/resize may still be waiting for its debounce when the pointer leaves.
+    if (modeChanged && !m_listOnlySize.isValid()) remember();
     m_listOnlySize = summary;
     if (!stagingOnly && m_contentFitSize.isValid()) m_size.setHeight(height);
-    fit(true, modeChanged);
+    // The compact viewport may have been clamped or raised to its minimum size.
+    // Its bottom-right corner cannot reconstruct an explicitly chosen full frame.
+    const bool restoreOffset = modeChanged && !stagingOnly && m_hasOffset;
+    fit(!restoreOffset, modeChanged && !restoreOffset);
 }
 
 bool PortalPlacement::suspendManualForFullscreen()
@@ -240,6 +248,8 @@ void PortalPlacement::endManual()
     m_window = nullptr;
     m_screen = nullptr;
     m_fitPending = false;
+    m_presented = {};
+    m_nativeScreenMove = false;
     m_listOnlySize = {};
     m_postExpose = false;
     m_requested = {};
@@ -314,6 +324,9 @@ void PortalPlacement::fit(bool fromCurrentOrigin, bool keepBottomRight)
 
 void PortalPlacement::requestGeometry(const QPoint &position, const QSize &size, bool move)
 {
+    // Keep this baseline after native acknowledgement: acknowledging a projected
+    // viewport does not make its clamped position or transient size a user choice.
+    m_presented = QRect(positionSupported() && !move ? m_window->position() : position, size);
     if (!move && size == m_window->size()) return;
     m_requestedPosition = move;
     m_requested = QRect(position, size);
@@ -340,13 +353,13 @@ void PortalPlacement::settle()
 
 void PortalPlacement::remember(bool closing)
 {
-    // In particular do not save a request from optimistic QWindow properties
-    // while its native configure is pending, or a refused/clipped placement.
-    if (m_listOnlySize.isValid() || !normal() || m_requested.isValid() || (!closing && (m_postExpose || m_fitPending))) return;
+    if (!m_presented.isValid() || m_listOnlySize.isValid() || !normal() || m_requested.isValid()
+        || m_postExpose || m_fitPending) return;
     const auto area = manualWorkArea(*m_screen);
     const auto &work = area.bounds;
     const auto space = work.marginsRemoved(m_window->frameMargins());
     const auto size = m_window->size();
+    const bool resized = size != m_presented.size();
     if (space.isEmpty() || size.isEmpty()) return;
     if (positionSupported()) {
         const auto frame = m_window->frameGeometry();
@@ -371,20 +384,25 @@ void PortalPlacement::remember(bool closing)
                 requestGeometry(target.topLeft(), target.size(), target.topLeft() != here.topLeft());
             return;
         }
-        m_offset = frame.topLeft() - area.offsetOrigin;
-        m_hasOffset = true;
-        const QVariantMap saved{{"screen", screenIdentity(*m_screen)}, {"offset", m_offset}};
-        QSettings settings;
-        settings.sync();
-        if (settings.status() == QSettings::NoError && settings.isWritable()
-            && (!QDir::isAbsolutePath(settings.fileName())
-                || preferenceTargetAllowsWrite(QFileInfo(settings.fileName())))
-            && settings.value(placementKey).toMap() != saved) {
-            settings.setValue(placementKey, saved);
+        if (m_nativeScreenMove || m_window->position() != m_presented.topLeft() || (!m_hasOffset && resized)) {
+            m_offset = frame.topLeft() - area.offsetOrigin;
+            m_hasOffset = true;
+            const QVariantMap saved{{"screen", screenIdentity(*m_screen)}, {"offset", m_offset}};
+            QSettings settings;
             settings.sync();
+            if (settings.status() == QSettings::NoError && settings.isWritable()
+                && (!QDir::isAbsolutePath(settings.fileName())
+                    || preferenceTargetAllowsWrite(QFileInfo(settings.fileName())))
+                && settings.value(placementKey).toMap() != saved) {
+                settings.setValue(placementKey, saved);
+                settings.sync();
+            }
         }
+        m_nativeScreenMove = false;
+        m_presented.moveTopLeft(m_window->position());
     }
-    if (size.width() > space.width() || size.height() > space.height()) return;
+    if (!resized || size.width() > space.width() || size.height() > space.height()) return;
+    m_presented.setSize(size);
     // Remember the frame offset above, but do not save content growth (including a
     // work-area-limited viewport) as an explicit manual size or freeze later reflow.
     if (m_contentFitSize == size) return;
@@ -408,10 +426,10 @@ bool PortalPlacement::eventFilter(QObject *, QEvent *event)
         // A native configure can still describe the old pixel size as Qt changes outputs.
         // Refit in logical units before accepting user resizes at the new density.
         if (!m_listOnlySize.isValid() && event->type() == QEvent::Resize && event->spontaneous()
-            && !m_requested.isValid() && normal() && m_window->screen() == m_screen
+            && !m_postExpose && !m_fitPending && !m_requested.isValid() && normal() && m_window->screen() == m_screen
             && qFuzzyCompare(m_sizeDpr, m_window->devicePixelRatio())) {
             const auto *resize = static_cast<QResizeEvent *>(event);
-            if (resize->oldSize().isValid() && resize->size() != m_contentFitSize) {
+            if (resize->oldSize().isValid() && resize->size() != m_presented.size() && resize->size() != m_contentFitSize) {
                 // A queued fit must honor a newer native resize, even before
                 // the preference debounce runs. Our own fits are acknowledged below.
                 m_size = resize->size();
@@ -429,6 +447,7 @@ bool PortalPlacement::eventFilter(QObject *, QEvent *event)
                 && qAbs(actual.width() - requested.width()) <= 1 && qAbs(actual.height() - requested.height()) <= 1;
             if (actual == requested || roundedContent) {
                 if (roundedContent) m_contentFitSize = actual;
+                m_presented.setSize(actual);
                 m_requested = {};
             }
         }
