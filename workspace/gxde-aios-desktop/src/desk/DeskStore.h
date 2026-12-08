@@ -28,6 +28,7 @@ class DeskStore : public QObject
     Q_OBJECT
     Q_PROPERTY(QVariantList items READ items NOTIFY itemsChanged)
     Q_PROPERTY(bool hasStagedItems READ hasStagedItems NOTIFY itemsChanged)
+    Q_PROPERTY(bool hasPortalSnapshot READ hasPortalSnapshot NOTIFY portalStateChanged)
     Q_PROPERTY(bool portalReady READ portalReady NOTIFY portalStateChanged)
     Q_PROPERTY(bool portalBusy READ portalBusy NOTIFY portalStateChanged)
     Q_PROPERTY(qint64 portalRevision READ portalRevision NOTIFY portalStateChanged)
@@ -46,6 +47,7 @@ public:
     explicit DeskStore(QObject *parent = nullptr);
     explicit DeskStore(const QString &storageDirectory, QObject *parent = nullptr);
     void bindPortal(PortalStagingClient *client);
+    bool hasPortalSnapshot() const;
     bool portalReady() const;
     bool portalBusy() const;
     qint64 portalRevision() const;

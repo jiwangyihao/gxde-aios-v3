@@ -9,6 +9,9 @@
 #endif
 
 AppEnvironment::AppEnvironment(ShellHost &host) : m_host(host) {
+    const auto updateStagingConnection = [this] { portalStaging.setStreamOffline(!chat.connected()); };
+    QObject::connect(&chat, &ChatEngine::changed, &portalStaging, updateStagingConnection);
+    updateStagingConnection();
     desk.bindPortal(&portalStaging);
     QObject::connect(&remote, &RemoteController::sessionStateRefreshRequested, &chat, &ChatEngine::refresh);
 }

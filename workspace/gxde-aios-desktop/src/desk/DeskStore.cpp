@@ -412,6 +412,11 @@ DeskStore::DeskStore(const QString &storageDirectory, QObject *parent)
     load();
 }
 
+bool DeskStore::hasPortalSnapshot() const
+{
+    return m_portal && m_portal->revision() >= 0;
+}
+
 bool DeskStore::portalReady() const
 {
     return m_portal && m_portal->ready();
@@ -481,9 +486,11 @@ void DeskStore::bindPortal(PortalStagingClient *client)
         emit portalStateChanged();
         QTimer::singleShot(0, this, &DeskStore::drainOriginals);
     });
-    connect(client, &PortalStagingClient::stateChanged, this, [this] {
+    connect(client, &PortalStagingClient::stateChanged, this, [this, lastReady = portalReady()]() mutable {
+        const bool ready = portalReady();
+        const bool changed = std::exchange(lastReady, ready) != ready;
         emit portalStateChanged();
-        if (!portalReady() && !m_entries.isEmpty()) emit itemsChanged();
+        if (changed && !m_entries.isEmpty()) emit itemsChanged();
         QTimer::singleShot(0, this, &DeskStore::drainOriginals);
     });
     connect(client, &QObject::destroyed, this, [this] { m_portal = nullptr; clearProjection(); });
@@ -492,7 +499,7 @@ void DeskStore::bindPortal(PortalStagingClient *client)
 
 void DeskStore::projectSnapshot(const QJsonArray &items)
 {
-    if (!portalReady()) { clearProjection(); return; }
+    if (!hasPortalSnapshot()) { clearProjection(); return; }
     QList<Entry> entries;
     entries.reserve(items.size());
     for (const auto &value : items) {

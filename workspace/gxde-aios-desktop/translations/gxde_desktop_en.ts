@@ -433,6 +433,26 @@
             <translation>Enter text or a link to stage.</translation>
         </message>
         <message>
+            <source>未读取</source>
+            <translation>Not read yet</translation>
+        </message>
+        <message>
+            <source>正在读取暂存列表…</source>
+            <translation>Reading the staging list…</translation>
+        </message>
+        <message>
+            <source>尚未取得暂存列表</source>
+            <translation>No staging list received yet</translation>
+        </message>
+        <message>
+            <source>上次确认的暂存区为空</source>
+            <translation>The last confirmed staging list was empty</translation>
+        </message>
+        <message>
+            <source>显示上次确认的列表（只读）</source>
+            <translation>Showing the last confirmed list (read-only)</translation>
+        </message>
+        <message>
             <source>暂存区只读</source>
             <translation>Staging is read-only</translation>
         </message>
