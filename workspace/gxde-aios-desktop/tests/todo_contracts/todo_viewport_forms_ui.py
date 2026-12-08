@@ -141,10 +141,11 @@ def _controls(ui):
         return dict(dialog=dialog, pane=None, field=None, body=None, status=None,
                     confirm=confirm, cancel=cancel, rails=[])
     field = _one(find('新待办内容', parent=pane, visible=False), 'single-line new field') if form['kind'] == 'new' else None
-    body = None
+    body = identity = None
     if form['kind'] == 'remove':
         labels = find(None, ('label', 'static', 'text'), parent=pane, visible=False)
-        body = _one([label for label in labels if label['name'] and label['name'] != STATUS], 'deletion body')
+        body = _one([label for label in labels if label['name'] == form['captured']['text']], 'deletion body')
+        identity = _one([label for label in labels if label['name'] == 'ID：' + form['captured']['id']], 'deletion ID')
     status = _one(find(STATUS, parent=pane, visible=False), 'synchronized status')
     # Count every native scrollbar under this pane, including unnamed/wrong-name
     # rails; visibility and the expected inherited title are separate assertions.
@@ -153,7 +154,7 @@ def _controls(ui):
         field = _text(ui, field, selection=True)
     if body:
         body = _text(ui, body, tail_length=len(form['captured']['text'].rsplit('\n', 1)[-1]))
-    return dict(dialog=dialog, pane=pane, field=field, body=body, status=status,
+    return dict(dialog=dialog, pane=pane, field=field, body=body, identity=identity, status=status,
                 confirm=confirm, cancel=cancel, rails=rails)
 
 
@@ -179,13 +180,14 @@ def _snapshot(ui):
     value = dict(native=native, controls=controls)
     if controls and controls['pane'] and (first := controls['field'] or controls['body']):
         pane = controls['pane']['rect']
+        content_top = (controls['identity'] or first)['rect'][1]
         content_bottom = first['rect'][1] + first['rect'][3]
         status = controls['status']
         if status and status['visible']:
             content_bottom = max(content_bottom, status['rect'][1] + status['rect'][3])
-        content_height = content_bottom - first['rect'][1]
+        content_height = content_bottom - content_top
         value['scroll'] = dict(viewportRect=pane, contentHeight=content_height,
-                               overflow=content_height > pane[3], offset=pane[1] - first['rect'][1],
+                               overflow=content_height > pane[3], offset=pane[1] - content_top,
                                bottomGap=content_bottom - pane[1] - pane[3],
                                visibleRails=[rail for rail in controls['rails'] if rail['visible']])
     state['last'] = value
@@ -394,8 +396,9 @@ def _open(ui, args):
         assert body['name'] == body['text'] == captured['text'], (
             'Deletion label differs from the captured row', captured['id'], captured['revision'],
             body['name'], body['text'], body['textSource'], body['characterCount'])
+        assert after['controls']['identity'], 'Deletion did not identify the captured row'
         _usable(after)
-        assert after['controls']['confirm']['focused'], 'Delete was not the initially focused action'
+        assert after['controls']['cancel']['focused'], 'A deletion confirmation must start on Cancel'
     else:
         field = after['controls']['field']
         assert field and field['focused'], ('New form did not focus its input', field)
@@ -505,13 +508,15 @@ def _closed(value):
 def _finish(ui, action):
     assert action in ('cancel', 'confirm', 'escape')
     form = dict(ui.viewport_forms['form'])
-    # Escape is safe from the initial Delete focus; never navigate to Delete as a cancellation probe.
     before = _snapshot(ui) if action == 'escape' else _tab(ui, 'cancel' if action == 'cancel' else 'confirm')
     _usable(before)
     if form['kind'] == 'new':
         assert before['controls']['field']['text'] == form['expectedDraft']
     key = 'Escape' if action == 'escape' else 'Return' if form['kind'] == 'remove' and action == 'confirm' else 'space'
     _key(ui, 'explicit-' + action, key)
+    if form['presentation'] == 'transient':
+        # A mapped-XID list is not an atomic snapshot of the disappearing window's geometry.
+        ui.wait(lambda: form['hostXid'] not in ui.windows(), 'original transient withdrawn after the finish key')
     after = _settled(ui, 'original accessible dialog closed by the explicit key', _closed)
     return dict(action=action, key=key,
                 form=form, identity=_identity(form), before=before, after=after)
@@ -521,19 +526,20 @@ def _restored(ui, args):
     expected, forbidden, samples = args['focus'], args['forbiddenId'], []
 
     def observed():
-        if expected['kind'] == 'new-entry':
-            # The window may be too short to expose whole virtualized rows. The
-            # original toolbar button and signed-in owner are independent of them.
+        if expected['kind'] in ('new-entry', 'new-task'):
+            # The header and quick input remain identifiable outside the virtualized list.
             find = _records(ui)
             host = args['snapshot']['owner']['hostId']
             owner = _one(find('共享所有者：' + host), 'visible signed-in Todo owner')
-            header = _one(find(TITLES['new'], ('push button',),
-                               reference=tuple(expected['accessible']) if 'accessible' in expected else None),
-                          'original new-entry control')
-            if not owner or not header:
+            is_header = expected['kind'] == 'new-entry'
+            control = _one(find(TITLES['new'] if is_header else '新的待办内容',
+                                ('push button',) if is_header else None,
+                                reference=tuple(expected['accessible']) if 'accessible' in expected else None),
+                           'original header or quick entry')
+            if not owner or not control:
                 return None
-            active = [dict(header, kind='new-entry', ownerId=host)] if header['focused'] else []
-            value = dict(ownerId=host, focused=active, newEntry=header)
+            active = [dict(control, kind=expected['kind'], ownerId=host)] if control['focused'] else []
+            value = dict(ownerId=host, focused=active)
         else:
             value = _origin(ui)
         if value is None:

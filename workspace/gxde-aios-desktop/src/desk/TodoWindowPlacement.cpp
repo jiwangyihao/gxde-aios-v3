@@ -4,6 +4,7 @@
 
 #include <QEvent>
 #include <QGuiApplication>
+#include <QKeyEvent>
 #include <QPlatformSurfaceEvent>
 #include <QScreen>
 #include <QSurfaceFormat>
@@ -175,6 +176,12 @@ void TodoWindowPlacement::fitEditor()
     if (target.isValid() && target != actual) m_editor->setGeometry(target);
 }
 
+void TodoWindowPlacement::guardOpeningKey(int key)
+{
+    m_openingKey = key;
+    m_openingRelease.reset();
+}
+
 bool TodoWindowPlacement::eventFilter(QObject *object, QEvent *event)
 {
     if (object == m_editor) {
@@ -188,6 +195,24 @@ bool TodoWindowPlacement::eventFilter(QObject *object, QEvent *event)
         default: break;
         }
         return false; // Never persist editor geometry as the Todo window's placement.
+    }
+    if (m_openingKey && (event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease)) {
+        const auto *key = static_cast<QKeyEvent *>(event);
+        if (key->key() == m_openingKey) {
+            // X11 can split an autorepeat release/press pair across event-loop turns.
+            // Both halves have the same server time even when Qt reports a normal press.
+            if (event->type() == QEvent::KeyRelease) {
+                if (!key->isAutoRepeat()) m_openingRelease = key->timestamp();
+            } else if (key->isAutoRepeat() || !m_openingRelease
+                       || (key->timestamp() && key->timestamp() == *m_openingRelease)) {
+                m_openingRelease.reset();
+            } else {
+                guardOpeningKey(0);
+                return false; // A distinct press after release belongs to the focused control.
+            }
+            event->accept();
+            return true;
+        }
     }
     switch (event->type()) {
     case QEvent::PlatformSurface:

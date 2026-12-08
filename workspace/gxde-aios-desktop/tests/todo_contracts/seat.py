@@ -98,7 +98,10 @@ def main():
                 break
             assert wm.poll() is None and time.monotonic() < until, f'Private WM: exit={wm.poll()}, check={check}'
             time.sleep(.05)
-        app = sp.Popen([str(APP),mode],env=dict(os.environ,GXDE_DSH_LAUNCH_URL=setup.pop('url')),
+        app_env = dict(os.environ, GXDE_DSH_LAUNCH_URL=setup.pop('url'))
+        if case in ('todo_confirm_bulk', 'todo_confirm_bulk_before'):
+            app_env.update(QT_QPA_PLATFORMTHEME='kde', XDG_CURRENT_DESKTOP='KDE', KDE_SESSION_VERSION='6')
+        app = sp.Popen([str(APP),mode], env=app_env,
                        stdin=sp.DEVNULL,stdout=sp.DEVNULL,stderr=sp.PIPE)
         stack.callback(stop,app)
         assert os.path.samefile('/proc/%d/exe'%app.pid,APP)

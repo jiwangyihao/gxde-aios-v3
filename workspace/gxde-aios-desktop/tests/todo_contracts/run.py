@@ -24,8 +24,10 @@ CASES = {'f050': 2, 'f125': 2, 'f050_done_conflict': 1, 'f136': 1,
          'todo_tray_draft': 1, 'todo_filter_focus': 1, 'todo_bulk_scope': 2,
          'todo_draft_owner': 1, 'todo_readstate': 1, 'todo_menu_replaced': 1,
          'todo_list_presentation': 1, 'todo_add_rows': 1,
-         'todo_add_rows_duplicates': 1}  # Required Host generations.
-CASE_MODULES = {'todo_add_rows_duplicates': 'todo_add_rows'}
+         'todo_add_rows_duplicates': 1, 'todo_confirm_single': 1, 'todo_confirm_single_before': 1,
+         'todo_confirm_bulk': 1, 'todo_confirm_bulk_before': 1}  # Required Host generations.
+CASE_MODULES = {'todo_add_rows_duplicates': 'todo_add_rows', 'todo_confirm_single_before': 'todo_confirm_single',
+                'todo_confirm_bulk_before': 'todo_confirm_bulk'}
 NODE = '/mnt/runtime/node_modules/node/bin/node'
 APP = Path('/mnt/install/usr/bin/gxde-aios-desktop')
 

@@ -101,6 +101,10 @@ GX.ApplicationWindow {
         quickEntryOpen = false
         if (restore) newButton.forceActiveFocus(Qt.BacktabFocusReason)
     }
+    function focusTodoInput() {
+        if (filtersOpen) search.forceActiveFocus(Qt.BacktabFocusReason)
+        else showQuickEntry()
+    }
     function openNewEntry() {
         if (!newEntry.visible) newEntry.opener = activeFocusItem || newButton
         newEntry.show()
@@ -144,15 +148,24 @@ GX.ApplicationWindow {
         editText.text = ref.text
         editDialog.open()
     }
-    function openCompletedCleanup(owner) {
+    component RemovalMenuItem: GX.MenuItem {
+        signal reviewRequested(int openingKey)
+        Keys.onPressed: event => {
+            if (removeDialog.acceptOpeningPress(event)) {
+                menu.close()
+                reviewRequested(event.key)
+            }
+        }
+        onTriggered: reviewRequested(0)
+    }
+    function openCompletedCleanup(owner, openingKey) {
         if (!writable || owner !== service.ownerId) return
         const targets = []
         for (const row of rows) {
             if (row.done) targets.push({id: row.id, revision: row.revision, text: row.text})
         }
         if (!targets.length) return
-        removeRef = {owner, completedRows: targets}
-        removeDialog.open()
+        removeDialog.openFor({owner, completedRows: targets}, openingKey)
     }
     function confirmRemove() {
         const ref = removeRef
@@ -399,12 +412,12 @@ GX.ApplicationWindow {
                         checkable: true; checked: todoWindow.store.todoOnTop
                         onTriggered: todoWindow.store.todoOnTop = !todoWindow.store.todoOnTop
                     }
-                    GX.MenuItem {
+                    RemovalMenuItem {
                         objectName: "todoClearCompleted"
                         text: qsTr("清理已完成")
                         enabled: todoWindow.writable && actionsMenu.owner === todoWindow.service.ownerId
                                  && todoWindow.rows.length > todoWindow.pendingCount
-                        onTriggered: todoWindow.openCompletedCleanup(actionsMenu.owner)
+                        onReviewRequested: key => todoWindow.openCompletedCleanup(actionsMenu.owner, key)
                     }
                     GX.MenuItem {
                         visible: !todoWindow.needsServiceAttention
@@ -579,7 +592,8 @@ GX.ApplicationWindow {
                         }
                     }
                 }
-                todoWindow.focusDefault(Qt.TabFocusReason)
+                if (target.fromRemoval) todoWindow.focusTodoInput()
+                else todoWindow.focusDefault(Qt.TabFocusReason)
             }
             spacing: 0
             clip: true
@@ -704,19 +718,20 @@ GX.ApplicationWindow {
                             enabled: todoWindow.writable
                             glyph: "close"
                             text: qsTr("删除待办：%1").arg(todoRow.modelData.text)
-                            function askRemove(ref) {
+                            function askRemove(ref, openingKey = 0) {
                                 if (!ref || !todoWindow.canWrite(ref) || ref.owner !== doneCheck.rowOwner
                                         || ref.id !== todoRow.modelData.id || ref.revision !== todoRow.modelData.revision) return
                                 todoList.returnTarget = todoList.targetOf(removeRowButton)
-                                todoWindow.removeRef = ref
-                                removeDialog.open()
+                                removeDialog.openFor(ref, openingKey)
                             }
                             onPressed: pressedRef = todoWindow.captureRow(todoRow.modelData)
                             onCanceled: pressedRef = null
                             onClicked: { const ref = pressedRef; pressedRef = null; askRemove(ref) }
                             Accessible.onPressAction: askRemove(todoWindow.captureRow(todoRow.modelData))
-                            Keys.onReturnPressed: event => { if (!event.isAutoRepeat) askRemove(todoWindow.captureRow(todoRow.modelData)) }
-                            Keys.onEnterPressed: event => { if (!event.isAutoRepeat) askRemove(todoWindow.captureRow(todoRow.modelData)) }
+                            Keys.onPressed: event => {
+                                if (removeDialog.acceptOpeningPress(event))
+                                    askRemove(todoWindow.captureRow(todoRow.modelData), event.key)
+                            }
                         }
                     }
                 }
@@ -962,9 +977,9 @@ GX.ApplicationWindow {
             onTriggered: if (rowMenu.currentRow) service.moveTodo(rowMenu.captured.owner, rowMenu.captured.id, rowMenu.captured.afterNext, rowMenu.captured.order)
         }
         GX.MenuSeparator {}
-        GX.MenuItem {
+        RemovalMenuItem {
             text: qsTr("删除"); enabled: rowMenu.currentRow && todoWindow.writable
-            onTriggered: if (rowMenu.currentRow) { todoWindow.removeRef = rowMenu.captured; removeDialog.open() }
+            onReviewRequested: key => { if (rowMenu.currentRow) removeDialog.openFor(rowMenu.captured, key) }
         }
     }
 
@@ -1283,7 +1298,20 @@ GX.ApplicationWindow {
         readonly property bool bulk: !!todoWindow.removeRef?.completedRows
         property bool needsReview: false
         readonly property bool canConfirm: !needsReview && todoWindow.canWrite(todoWindow.removeRef)
-        font.pixelSize: Metrics.bodySize
+        function isActivationKey(key) {
+            return key === Qt.Key_Space || key === Qt.Key_Return || key === Qt.Key_Enter
+        }
+        function acceptOpeningPress(event) {
+            if (!isActivationKey(event.key) || (event.modifiers & ~Qt.KeypadModifier)) return false
+            event.accepted = true
+            return !event.isAutoRepeat
+        }
+        function openFor(ref, key) {
+            todoWindow.removeRef = ref
+            placement.guardOpeningKey(key)
+            open()
+        }
+        font: Qt.application.font
         focus: true
         movable: false
         blurBehind: false
@@ -1292,18 +1320,19 @@ GX.ApplicationWindow {
         bottomMargin: topMargin
         title: bulk ? qsTr("清理 %1 项已完成待办？").arg(todoWindow.removeRef.completedRows.length) : qsTr("删除待办")
         anchors.centerIn: parent
-        width: Math.min(360, todoWindow.width - 32)
+        width: Math.min(360, todoWindow.width - leftMargin - rightMargin)
         height: Math.min(implicitHeight, todoWindow.height - 4)
         modal: true
         closePolicy: todoWindow.pending ? Popup.NoAutoClose : Popup.CloseOnEscape
         onOpened: {
+            if (!bulk && todoList.returnTarget) todoList.returnTarget.fromRemoval = true
             removeContent.scrollTo(removeContent.originY)
-            if (bulk) removeCancelButton.forceActiveFocus()
-            else removeButton.forceActiveFocus()
+            removeCancelButton.forceActiveFocus(Qt.PopupFocusReason)
         }
         onClosed: {
+            placement.guardOpeningKey(0)
             if (bulk) {
-                if (todoWindow.visible) actionsButton.forceActiveFocus(Qt.BacktabFocusReason)
+                if (todoWindow.visible) todoWindow.focusTodoInput()
             } else Qt.callLater(todoList.restoreRowFocus)
             todoWindow.removeRef = null
             needsReview = false
@@ -1318,6 +1347,11 @@ GX.ApplicationWindow {
                 x: removeContent.leadingGutter
                 width: removeContent.availableWidth
                 GX.Label {
+                    visible: !removeDialog.bulk
+                    text: todoWindow.removeRef?.id ? qsTr("ID：%1").arg(todoWindow.removeRef.id) : ""
+                    Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.WrapAnywhere
+                }
+                GX.Label {
                     text: removeDialog.bulk ? qsTr("将从共享列表删除以下事项，不受当前筛选限制。") : (todoWindow.removeRef?.text || "")
                     Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap
                 }
@@ -1331,7 +1365,6 @@ GX.ApplicationWindow {
                         GX.Label {
                             text: qsTr("ID：%1").arg(modelData.id)
                             Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.WrapAnywhere
-                            font.pixelSize: Metrics.captionSize
                         }
                     }
                 }
@@ -1343,33 +1376,45 @@ GX.ApplicationWindow {
                 GX.Label { text: todoWindow.serviceStatus; Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap }
             }
         }
+        component DecisionButton: GX.Button {
+            width: removeButtons.availableWidth / removeButtons.count
+            implicitHeight: Math.max(Metrics.controlHeight, implicitContentHeight + topPadding + bottomPadding)
+            leftPadding: Metrics.spaceL
+            rightPadding: Metrics.spaceL
+            hoverEnabled: true
+            focusPolicy: Qt.StrongFocus
+            DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+
+            // A release or repeat from the opener is not a fresh choice on this button.
+            property int activationKey: 0
+            down: pressed || activationKey !== 0
+            onActiveFocusChanged: if (!activeFocus) activationKey = 0
+            Keys.onPressed: event => {
+                if (!removeDialog.isActivationKey(event.key)) return
+                event.accepted = true
+                if (!event.isAutoRepeat && activeFocus && !(event.modifiers & ~Qt.KeypadModifier))
+                    activationKey = event.key
+            }
+            Keys.onReleased: event => {
+                if (!removeDialog.isActivationKey(event.key)) return
+                event.accepted = true
+                if (event.isAutoRepeat || activationKey !== event.key) return
+                activationKey = 0
+                if (activeFocus && !(event.modifiers & ~Qt.KeypadModifier)) clicked()
+            }
+        }
         footer: GX.DialogButtonBox {
             id: removeButtons
             contentItem.implicitHeight: Math.max(removeButton.implicitHeight, removeCancelButton.implicitHeight)
-            GX.Button {
-                width: removeButtons.availableWidth / removeButtons.count
-                implicitHeight: Math.max(Metrics.controlHeight, implicitContentHeight + topPadding + bottomPadding)
-                leftPadding: Metrics.spaceL
-                rightPadding: Metrics.spaceL
-                hoverEnabled: true
-                focusPolicy: Qt.StrongFocus
+            DecisionButton {
                 id: removeButton
                 text: removeDialog.bulk ? qsTr("确认清理") : qsTr("删除")
                 enabled: removeDialog.canConfirm
-                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
                 onClicked: todoWindow.confirmRemove()
-                Keys.onReturnPressed: event => { if (!event.isAutoRepeat) todoWindow.confirmRemove() }
             }
-            GX.Button {
+            DecisionButton {
                 id: removeCancelButton
-                width: removeButtons.availableWidth / removeButtons.count
-                implicitHeight: Math.max(Metrics.controlHeight, implicitContentHeight + topPadding + bottomPadding)
-                leftPadding: Metrics.spaceL
-                rightPadding: Metrics.spaceL
-                hoverEnabled: true
-                focusPolicy: Qt.StrongFocus
                 text: qsTr("取消")
-                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
                 enabled: !todoWindow.pending
                 onClicked: removeDialog.close()
             }
