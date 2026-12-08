@@ -2182,8 +2182,8 @@ First 32 bytes (hex): %5</translation>
             <translation>Host working directory: %1</translation>
         </message>
         <message>
-            <source>费用记录</source>
-            <translation>Cost history</translation>
+            <source>宿主记录的费用（未核验供应商账单）</source>
+            <translation>Costs recorded by the host (not verified against a provider bill)</translation>
         </message>
         <message>
             <source>最近一次请求费用：%1</source>
@@ -2192,6 +2192,10 @@ First 32 bytes (hex): %5</translation>
         <message>
             <source>会话费用：%1</source>
             <translation>Session cost: %1</translation>
+        </message>
+        <message>
+            <source>费用估价：不可用（没有可核验的费率）</source>
+            <translation>Cost estimate: unavailable (no verified rates)</translation>
         </message>
         <message>
             <source>费用与余额</source>
