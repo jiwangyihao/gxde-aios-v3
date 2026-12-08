@@ -22,6 +22,7 @@ GX.ApplicationWindow {
     readonly property string requestPrefix: Date.now().toString() + "-" + Math.random().toString(16).slice(2)
     property string previewRequestId: ""
     function dismissSpeech() {
+        store.cancelSpeechPreparation()
         if (speechDialog && speechDialog.visible) speechDialog.close()
     }
     onCurrentIdChanged: {

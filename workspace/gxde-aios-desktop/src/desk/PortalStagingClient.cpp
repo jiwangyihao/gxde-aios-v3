@@ -253,6 +253,34 @@ bool PortalStagingClient::adopt(const QJsonObject &reply, const QJsonObject &req
     return true;
 }
 
+bool PortalStagingClient::prepareSpeech(const QString &id, SpeechDone done) {
+    if (!localHost() || !ready() || busy()) return false;
+    const auto revision = m_revision;
+    m_transport.json("POST", route, {{"op", "prepareAction"}, {"action", "speak"}, {"itemId", id},
+                                    {"expectedRevision", revision}}, this,
+        [this, id, epoch = m_epoch, revision, done = std::move(done)](QJsonValue value, QString error) {
+            if (epoch != m_epoch || !ready() || revision != m_revision) return;
+            const auto reply = value.toObject();
+            if (error.isEmpty() && reply.value("ok").toBool() && reply.value("requiresUserConfirmation").toBool()
+                && reply.value("action").toString() == "speak" && reply.value("itemId").toString() == id
+                && integer(reply.value("revision")) == revision) {
+                const auto blob = m_blobs.constFind(id);
+                const auto source = reply.value("source").toString();
+                if (blob == m_blobs.cend() && source == "text" && reply.value("text").isString()) {
+                    done(reply.value("text").toString(), {});
+                    return;
+                }
+                if (blob != m_blobs.cend() && source == "selected-file" && reply.value("sha256").toString() == blob->hash) {
+                    done(std::nullopt, {});
+                    return;
+                }
+            }
+            done(std::nullopt, error.isEmpty() ? tr("朗读准备回执与所选内容不符，请刷新暂存区。")
+                                              : tr("未能准备朗读：%1").arg(error));
+        });
+    return true;
+}
+
 bool PortalStagingClient::bytes(const QString &id, BytesDone done) {
     if (!localHost() || !ready() || busy() || !done || !m_blobs.contains(id)) return false;
     const auto blob = m_blobs.value(id);

@@ -119,10 +119,18 @@ export function promptFor(action: ComposerAction): string {
 
 export function actionsFor(item: StagedItem, link = item.kind === 'text' ? inspectLink(item.text!) : null): FactoryAction[] {
   // Structured, non-executing counterparts of See src/factory/factoryactions.cpp:69-154.
-  if (item.kind !== 'text' && !hasFactoryType(item.mediaType)) return [
-    { id: 'inspect_file', label: '查看文件信息', kind: 'local' },
-    { id: 'save_as', label: '另存为', kind: 'host' },
-  ];
+  // Match the desktop's readable-file policy, not the narrower inline-chat byte limit.
+  // A local reference remains opaque here; only the current desktop can validate its signature and target.
+  const speechFile = item.kind === 'file' && (item.mediaType.startsWith('text/') || item.mediaType === 'application/json'
+    || item.mediaType === 'application/vnd.gxde.portal-local-reference+json');
+  if (item.kind !== 'text' && !hasFactoryType(item.mediaType)) {
+    const actions: FactoryAction[] = [
+      { id: 'inspect_file', label: '查看文件信息', kind: 'local' },
+      { id: 'save_as', label: '另存为', kind: 'host' },
+    ];
+    if (speechFile) actions.push({ id: 'speak', label: '朗读', kind: 'host' });
+    return actions;
+  }
   const actions: FactoryAction[] = [{ id: 'ask', label: '问小埃', kind: 'composer' }];
   if (item.kind === 'text') {
     actions.push({ id: 'translate', label: '翻译', kind: 'composer' }, { id: 'copy', label: '复制', kind: 'host' }, { id: 'speak', label: '朗读', kind: 'host' });
@@ -138,6 +146,7 @@ export function actionsFor(item: StagedItem, link = item.kind === 'text' ? inspe
     );
   } else {
     actions.push({ id: 'open', label: '打开', kind: 'host' }, { id: 'save_as', label: '另存为', kind: 'host' });
+    if (speechFile) actions.push({ id: 'speak', label: '朗读', kind: 'host' });
     if (item.sourcePath) actions.push({ id: 'copy_path', label: '复制原始路径', kind: 'host' });
     if (item.kind === 'image') actions.push(
       { id: 'ocr', label: '提取文字', kind: 'composer' },

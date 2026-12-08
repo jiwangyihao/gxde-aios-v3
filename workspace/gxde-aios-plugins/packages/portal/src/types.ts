@@ -128,7 +128,17 @@ export type PortalLinkInfo = {
   webUrl: string | null;
 } & ({ decodeStatus: 'decoded'; decodedUrl: string } | { decodeStatus: 'invalid' | 'not-applicable'; decodedUrl: null });
 
-/** In-process preparation results only; these are not new bridge effects or routes. */
+/** Confirmation only: the desktop validates and materializes selected files before local playback. */
+export type SpeechPreparation = {
+  kind: 'host-action';
+  action: 'speak';
+  requiresUserConfirmation: true;
+  scope: PortalScope;
+  item: StagedItem;
+  revision: number;
+} & ({ source: 'text'; text: string } | { source: 'selected-file'; sha256: string });
+
+/** In-process preparations; the staging route projects only the speech confirmation fields. */
 export type FactoryResult =
   | { kind: 'composer'; draft: ComposerDraft }
   | { kind: 'clipboard'; text: string }
@@ -137,14 +147,14 @@ export type FactoryResult =
   | { kind: 'file-info'; name: string; mediaType: string; byteLength: number; sha256: string; headHex: string }
   | { kind: 'link-info'; link: PortalLinkInfo }
   | { kind: 'todo-draft'; scope: PortalScope; itemId: string; text: string }
+  | SpeechPreparation
   | {
     kind: 'host-action';
-    action: 'open' | 'open_browser' | 'preview' | 'play' | 'download' | 'save_as' | 'save_image' | 'speak';
+    action: 'open' | 'open_browser' | 'preview' | 'play' | 'download' | 'save_as' | 'save_image';
     requiresUserConfirmation: true;
     scope: PortalScope;
     item: StagedItem;
     url?: string;
-    text?: string;
   };
 
 export interface MigrationOptions {

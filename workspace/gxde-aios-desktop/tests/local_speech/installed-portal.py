@@ -11,8 +11,8 @@ Requires system bwrap, Xvfb, Openbox, D-Bus, xdotool, xprop, strace,
 the repository Qt clipboard carrier, FFplay with Flite/SDL disk, and Python gi,
 dbus and PIL. Missing infrastructure returns 77. A product/acceptance failure
 returns 1; invalid inputs return 2.
-Only the English Start/Escape journey and the Han/missing-backend boundaries
-run here. This does not invoke the original eight QtTest stop permutations.
+The ownership mode observes official preparation, two real speech waves, and
+native cancellation/host switching alongside unrelated audio; no old suite runs.
 """
 from __future__ import annotations
 
@@ -244,7 +244,11 @@ class NativePortal:
         env = dict(os.environ, HOME=str(home), USERPROFILE=str(home), M9_TEST_HOME=str(home),
                    DSH_HOME=str(home / "dsh"), DSH_AGENTS_HOME=str(home / "agents"))
         self.recorder = recorder
-        self.child = recorder.start([config["node"], config["fixture"]], env=env, cwd=home, protocol=True)
+        self.observation_path = home / "speech-observations.jsonl"
+        command = [config["node"], config["fixture"]]
+        if config["speechSession"] == "ownership":
+            command.append("--observe-speech")
+        self.child = recorder.start(command, env=env, cwd=home, protocol=True)
         ready = line(self.child.stdout)
         require(ready.startswith("PORTAL_TEST_READY "), "Native Portal did not announce readiness")
         self.launch_url = json.loads(ready[len("PORTAL_TEST_READY "):])["url"]
@@ -291,7 +295,17 @@ class NativePortal:
                             revision=body["snapshot"]["revision"], sha256=hashlib.sha256(raw).hexdigest())
         return body["snapshot"]
 
+    def speech_observations(self):
+        rows = ([json.loads(row) for row in self.observation_path.read_text().splitlines()]
+                if self.observation_path.exists() else [])
+        if len(rows) != getattr(self, "observation_count", -1):
+            save(self.recorder.root / "speech-preparation-observations.json", rows)
+            self.observation_count = len(rows)
+        return rows
+
     def close(self):
+        if self.observation_path.exists():
+            self.speech_observations()
         require(self.recorder.stop(self.child, orderly=True) == 0, "Native Portal shutdown failed")
 
 
@@ -379,7 +393,7 @@ class Application:
         self.pcm = Path(config["seat"]) / f"application-{number}.pcm"
         self.trace = recorder.root / f"application-{number}.trace"
         env = dict(os.environ, SDL_DISKAUDIOFILE=str(self.pcm))
-        command = [config["programs"]["strace"], "-ff", "-qq", "-ttt", "-s", "256",
+        command = [config["programs"]["strace"], "-ff", "-q" if config["speechSession"] == "ownership" else "-qq", "-ttt", "-s", "256",
                    "-e", "trace=process", "-o", self.trace, "--", "/usr/bin/python3", "-B",
                    config["script"], "--launch", config["config"]]
         self.launcher = recorder.start(command, env=env, protocol=True)
@@ -455,6 +469,7 @@ class Application:
         require(exit_receipt.get("event") == "application-exit" and exit_receipt["pid"] == self.pid,
                 "Missing original installed-process exit receipt")
         self.recorder.event("installed-application-exit", **exit_receipt)
+        self.exit_code = exit_receipt["exitCode"]
         require(self.recorder.stop(self.launcher, orderly=True) == 0, "Gio/strace supervisor failed")
         self.closed = True
 
@@ -738,8 +753,12 @@ def journey(config, recorder, host, seat, report):
         stack.push(ui.failure_snapshot)
         report["originalInstalledProcess"] = app.original
         if config["speechSession"]:
-            from speech_session import exercise
-            exercise(ui, host, seat, report, config["speechSession"])
+            if config["speechSession"] == "ownership":
+                from ownership import exercise
+                exercise(ui, host, seat, report)
+            else:
+                from speech_session import exercise
+                exercise(ui, host, seat, report, config["speechSession"])
             return
         if config["referenceInfo"]:
             from file_info import exercise
@@ -985,8 +1004,10 @@ def inside(config_path):
     recorder = Recorder(config["root"])
     reader, writer = os.pipe()
     try:
+        # Both shipping windows stay mapped during the ownership check. Give each a separate input area.
+        screen = "2320x1100x24" if config["speechSession"] == "ownership" else "1600x1100x24"
         xvfb = recorder.start([config["programs"]["Xvfb"], "-displayfd", writer, "-screen", "0",
-                              "1600x1100x24", "-dpi", "96", "-nolisten", "tcp", "-noreset", "-ac"],
+                              screen, "-dpi", "96", "-nolisten", "tcp", "-noreset", "-ac"],
                              env=env, cwd=seat, pass_fds=(writer,))
         os.close(writer)
         writer = None
@@ -1038,8 +1059,8 @@ def outer(argv):
                       help="Verify paging, selection, footer actions and focus in the installed extraction result")
     mode.add_argument("--reference-info", action="store_true",
                       help="Inspect a staged file reference before and after its original path disappears")
-    mode.add_argument("--speech-session", choices=("playback", "availability", "output-failure"),
-                      help="Check short installed read-aloud sessions and real backend availability")
+    mode.add_argument("--speech-session", choices=("playback", "availability", "output-failure", "ownership"),
+                      help="Check installed speech; ownership observes official preparation and real host-switch cancellation")
     parser.add_argument("--qml-import", action="append", default=[], help="Trusted installed QML import root; repeatable")
     parser.add_argument("--library-path", action="append", default=[], help="Trusted SDK library root; repeatable")
     parser.add_argument("--dependency-root", action="append", default=[], help="Additional explicit read-only dependency tree")
@@ -1133,7 +1154,8 @@ def outer(argv):
             installed.append({**fingerprint(path), "relativePath": str(path.relative_to(prefix))})
     save(root / "inputs.json", {"installedPrefix": str(prefix), "installedFiles": installed,
         "witnessAndDependencies": [fingerprint(path) for path in
-            (Path(__file__).resolve(), accessibility, fixture, node, clipboard, Path(programs["ffplay"]))],
+            (Path(__file__).resolve(), HERE / "ownership.py", HERE / "speech_session.py", HERE / "preview_content.py",
+             accessibility, fixture, node, clipboard, Path(programs["ffplay"]))],
         "qmlImports": list(map(str, imports)), "libraryPaths": list(map(str, libraries))})
     command = [programs["bwrap"], "--die-with-parent", "--new-session", "--unshare-all", "--clearenv",
         "--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin", "--symlink", "usr/sbin", "/sbin",
