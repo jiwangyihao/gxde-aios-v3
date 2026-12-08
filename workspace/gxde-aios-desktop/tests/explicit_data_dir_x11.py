@@ -104,8 +104,9 @@ def exercise(app, reader, work, readonly, portal_form=False):
                     return {}
                 result = sp.run([reader, ini], capture_output=True, timeout=3)
                 return json.loads(result.stdout) if result.returncode == 0 else {}
-            # Wait for the initial native fit before asking the WM to resize.
-            wait_for(read_placement, 'Portal did not persist its initial placement in the explicit root')
+            # A native mapped frame is the precondition, not an unsolicited preference write.
+            wait_for(lambda: re.search(r'= [0-9]+, [0-9]+, [0-9]+, [0-9]+$', cmd('xprop', '-id', xid, '_NET_FRAME_EXTENTS')),
+                     'Portal frame was not managed before the explicit native move')
             cmd('xdotool', 'windowactivate', '--sync', xid, 'windowmove', '--sync', xid, 40, 55,
                 'windowsize', '--sync', xid, width, height)
             try:

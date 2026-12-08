@@ -184,8 +184,6 @@ class Geometry:
 
     def run(self):
         self.launch(1.0)
-        # Let the initial native configure settle before the user's first gesture.
-        self.until(lambda: 'manualPlacement' in self.preferences(), 'Initial accepted local placement was not stored')
         initial = self.snapshot('initial')
         x, y, width, _ = initial['clientPx']
         fx, fy, _, _ = initial['framePx']; wx, wy, _, _ = initial['workPx']

@@ -170,21 +170,73 @@ class GeometryRun:
         change_margin(40,left=12,top=16);run('openbox','--reconfigure');run('xdotool','mousemove',61,72)
         self.launch()
         untouched=self.observe('cold-remaining-before-pointer',A,1)
-        require(untouched['stored']['size']==remembered['size'],'Cold open overwrote the user size')
+        require(untouched['stored']==remembered,'Cold open overwrote the user geometry')
         x,y,w,h=untouched['native']['frame']
         # Enter the mapped client without buttons. The staging list may have folded while
         # the pointer stayed outside; never move the window to satisfy the restore check.
         run('xdotool','mousemove',x+w//2,y+h//2)
-        absent=self.observe('cold-original-absent',A,1,cold=remembered,persist=True)
+        absent=self.observe('cold-original-absent',A,1,cold=remembered)
         require(set(absent['outputs'])=={A} and absent['native']['work']==[12,16,788,544], 'Expected remaining output and its WM reservations')
         require(all(absent['native']['frame'][i]<absent['availablePx'][i]+remembered['offset'][i] for i in (0,1)), 'The removed output did not force a real clamp on both axes')
         self.buttons(absent); self.no_business_write('cold-original-absent'); self.close()
+        require(saved()==remembered,'Fallback projection replaced the original output preference')
+
+    def explicit_placement(self):
+        output(A, 'A1600', '0x0', (423, 265), True)
+        output(B, '2048x1536', '1600x0', (271, 203))
+        run('xdotool', 'mousemove', 90, 100)
+        self.launch()
+        self.ui.stage()
+        self.saved_item, self.store = self.ui.saved, self.ui.storage
+        self.size(520, 368)
+        self.observe('user-resize', A, 1, size=[520, 368], persist=True)
+        self.move((900, 500))
+        chosen = self.observe('user-move', A, 1, size=[520, 368], offset=[900, 500], persist=True)
+        wanted = chosen['stored']
+        self.report['lastUserChoice'] = wanted
+        self.close()
+        require(saved() == wanted, 'Normal close lost the explicit choice')
+
+        preferences = Path(os.environ['XDG_CONFIG_HOME']) / 'GXDE/gxde-aios-desktop.conf'
+        def settings_signature():
+            stat = preferences.stat()
+            return stat.st_ino, stat.st_mtime_ns, preferences.read_bytes()
+
+        def reopen_and_hover(label, screen, dpr):
+            self.launch()
+            compact = self.observe(label + '-idle', screen, dpr, size=[320, 116])
+            require(compact['stored'] == wanted, 'Cold fallback replaced user geometry before input')
+            before = settings_signature()
+            x, y, width, height = compact['native']['client']
+            run('xdotool', 'mousemove', x + width - 40, y + height - 40)
+            expanded = self.observe(label + '-expanded', screen, dpr, cold=wanted)
+            # Check after both the presentation timer and the geometry debounce, not just on expose.
+            time.sleep(.65)
+            require(saved() == wanted and settings_signature() == before, 'Hover rewrote the saved preferences')
+            self.no_business_write(label + '-expanded')
+            self.close()
+            require(saved() == wanted, 'Closing the temporary viewport replaced user geometry')
+            return expanded
+
+        run(XR, '--output', A, '--off', '--output', B, '--primary', '--mode', '2048x1536', '--pos', '0x0', '--fb', '2048x1536')
+        run('xdotool', 'mousemove', 90, 100)
+        fallback = reopen_and_hover('fallback', B, 2)
+        require(set(fallback['outputs']) == {B} and fallback['native']['frame'][:2] != [1800, 1000],
+                'The remaining output did not exercise bounded fallback')
+        run(XR, '--fb', '3648x1536', '--output', A, '--primary', '--mode', 'A1600', '--pos', '0x0',
+            '--output', B, '--mode', '2048x1536', '--pos', '1600x0')
+        run('xdotool', 'mousemove', 1700, 100)
+        restored = reopen_and_hover('original-returned', A, 1)
+        require(restored['native']['frame'] == chosen['native']['frame'], 'Original screen did not restore the chosen frame')
+        require(len({entry['pid'] for entry in self.report['launches']}) == 3, 'Cold launches must be distinct processes')
+        self.no_business_write('after-final-close')
 
 
 def main():
     report={'test':'installed-manual-portal-mixed-dpi','status':'failed','children':[],'stages':[],'launches':[],'hostChecks':[]}
     try:
-        require(os.environ['W7_PORTAL_SCENE']=='mixed-dpi' and not os.environ.get('DISPLAY') and
+        scene = os.environ['W7_PORTAL_SCENE']
+        require(scene in ('mixed-dpi', 'explicit-placement') and not os.environ.get('DISPLAY') and
                 all(os.readlink('/proc/self/ns/'+n)!=os.environ['W3_OUTER_'+n.upper()] for n in ('user','net','mnt','pid')), 'Private geometry namespace required')
         for name in ('QT_SCALE_FACTOR','QT_FONT_DPI','QT_QUICK_CONTROLS_STYLE'):os.environ.pop(name,None)
         require('QT_SCREEN_SCALE_FACTORS' not in os.environ,'Refusing forced per-screen scale')
@@ -198,7 +250,13 @@ def main():
             require(line(bus.stdout.fileno(),4).startswith(address),'Wrong private accessibility bus');os.environ['AT_SPI_BUS_ADDRESS']=address
             run('xprop','-root','-f','AT_SPI_BUS','8s','-set','AT_SPI_BUS',address)
             h=Host(children,'present',1);stack.callback(h.close);report['hostRuntime']=h.initial['runtime']
-            GeometryRun(stack,children,h,report).exercise();h.close()
+            journey = GeometryRun(stack,children,h,report)
+            if scene == 'explicit-placement':
+                report['test'] = 'installed-manual-portal-explicit-placement'
+                journey.explicit_placement()
+            else:
+                journey.exercise()
+            h.close()
         require(not any(r.get('forcedKill') for r in report['children']),'Forced child cleanup')
         report['status']='passed'
     except Exception as e:
