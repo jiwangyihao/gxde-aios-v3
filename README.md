@@ -1,8 +1,8 @@
 # GXDE AIOS
 
-**状态：桌面产品持续收口，原机整体验收与正式发行未完成；144 个有效条目中，69 项尚待收口。**
+**状态：桌面产品持续收口，原机整体验收与正式发行未完成；144 个有效条目中，68 项尚待收口。**
 
-统计更新（北京时间）**2026-12-08 13:32:41（UTC+08:00）** · 本页统计的代码 **`b654eef`** · 实时公开主线 [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
+统计更新（北京时间）**2026-12-08 13:41:51（UTC+08:00）** · 本页统计的代码 **`5838743`** · 实时公开主线 [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
 
 **桌面做产品，DSH 做内核，不复刻 Gemini CLI。** [运行与安装](#官方-dsh-发行入口) · [源码导航](#文件导航) · [逐项台账](workspace/contracts/COVERAGE_MATRIX.json) · [公开实拍/缺陷](docs/real-device-qa/PROGRESS.md)。静态代码号绑定本页统计，实时徽章跟随公开 `main`（可能缓存一分钟）。
 
@@ -28,6 +28,7 @@
 > [聊天侧栏键盘导航](https://github.com/jiwangyihao/gxde-aios-v3/commit/5b31c8c4d156f50db6a51e5b96ffee8df49f8f08)：在 Linux 安装窗的 34 个会话中，按 End 可聚焦屏外末项，按空格才打开；切到 Code 再返回，仍显示原来选中的会话。[重命名会话](https://github.com/jiwangyihao/gxde-aios-v3/commit/2ce1f8cb96ab2752ed6c065a86c9e106060bcbe6)时，即使两个同名会话交换了位置，确认或取消后，焦点都回到原会话；再按空格只打开它的菜单。
 > [传送门本地朗读](https://github.com/jiwangyihao/gxde-aios-v3/commit/00f2b6492ea36b37e1b0f073e9653f13c31c9b71)会先显示预览，点开始才朗读。在隔离 Linux 验收中，按 Esc 或切换聊天宿主仅停止当前朗读，其他播放不受影响。
 > [推理强度](https://github.com/jiwangyihao/gxde-aios-v3/commit/8eed20f5b81bd3d9af998545ee36b44b09074c4a)可以恢复为模型默认值。隔离测试中，恢复默认后下一笔请求不再附带强度字段，另一会话的设置保持不变。
+> [中转站额度与账期用量](https://github.com/jiwangyihao/gxde-aios-v3/commit/71ebd7e18360640314c02149bffa5cac0a0b07ba)已通过隔离 Linux 整行验收。令牌额度与账号已用金额分开显示；同一账号同时查询只发一次请求，一端取消不影响另一端。
 > [DeepSeek 余额查询](https://github.com/jiwangyihao/gxde-aios-v3/commit/6cbfa3f76a24997afae9692e62df3d7e443bc2a5)已通过 Linux 隔离整行验收。有余额、余额为零和查询失败在面板与聊天头部显示一致；换账号后，旧查询的迟到结果不会覆盖新余额。
 > [会话置顶](https://github.com/jiwangyihao/gxde-aios-v3/commit/f8c47c3b044abbf50eb148d410fb30219d04ed89)和普通拖排分别保存。在隔离 Linux 双窗验证中，重开宿主和两个窗口后，两边首次显示的顺序一致，不需要手动刷新。
 > [聊天主题与材质](https://github.com/jiwangyihao/gxde-aios-v3/commit/24789c1a760f109efff9d9381a88da360c1b10d3)已通过 Linux 隔离整行验收。有合成器时标题和侧栏保持可读；没有合成器时改用不透明底色。重开聊天窗会恢复配色和背景图。
@@ -47,7 +48,7 @@
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 官方 DSH 直接承载 | 36 | 18 | 12 | 0 | **24** |
 | DSH + 桌面接入 | 65 | 44 | 29 | 0 | **36** |
-| GXDE 桌面产品 | 43 | 41 | 34 | 0 | **9** |
+| GXDE 桌面产品 | 43 | 41 | 35 | 0 | **8** |
 | 已取消（F111） | 1 | 0 | 0 | 0 | **0** |
 
 “合入”只计有实际实现绑定且进入上述代码祖先链的条目；隔离/真机按各自整行签收，三列可重叠、不可相加。剩余直接取台账的未关闭项，不用历史通过数相减；取消项不算待办。局部截图、编译或一次修复通过不升格为整行完成。
@@ -81,7 +82,7 @@
 | N08 · 可插拔静态形象、逐作品署名、关闭和缺包 | 部分实现：星小火随独立数据包安装，首次显示带逐图署名，关闭后重启仍隐藏。运行中换色同步切换图片与署名。同版本覆盖恢复缺失署名，卸载保留其他形象包与用户设置。 立绘已放大，主窗只留两行署名，完整出处和许可可在详情中复制。 侧栏和设置页许可窗的选中文字对比度实测为浅色 6.69:1、深色 7.35:1。 移动发行目录后，选装包的两张图和许可仍能读到。 Windows 和 macOS 选装 ZIP 已核对目录层级，Linux 测试能读回两张图和许可。 | 在正式系统安装及目标平台复验形象显示和设置。 |
 N03 公开源码核对点：[真实模型接收端的字节/来源断言](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/tests/attachments/verify.py#L78-L113)、[仅本机预览提示](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/AttachmentPreviewDialog.qml#L58-L64)、[明确发送边界](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/ChatComposer.qml#L193-L197)。源码可审计，不公开私有原始收件或截图。
 ## 最近合入（日期为提交的北京时间）
-- **2026-12-08 · 其他主线：** [W8 F050: 待办默认显示列表，按需打开新增和筛选 · `b654eef`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b654eef304c642e842d3b6657c15b6c79f3dd240)；[W7 F033: Match the original compact empty Portal layout · `1ae391b`](https://github.com/jiwangyihao/gxde-aios-v3/commit/1ae391bd710c5ac05373227c5e8fd967bee9ea65)；[M9 F035: 更新暂存项拖出消费的隔离验收进度 · `60954e5`](https://github.com/jiwangyihao/gxde-aios-v3/commit/60954e56616359e3c0dfbcd1798cb355cb8538f3)；[W5 F032 F035: Merge the independent Portal drag test routes · `0be4e21`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0be4e216ec69fdd8af3122d2522d11a02e1c8db9)；[M9 F032: 更新隔离验收与桌面拖入进度 · `c168d02`](https://github.com/jiwangyihao/gxde-aios-v3/commit/c168d028653991f5818519a3dc15d472981c0993)；[W8 F032: 验证非空暂存与已连接宿主的原件传输边界 · `6a73c93`](https://github.com/jiwangyihao/gxde-aios-v3/commit/6a73c9333b5e713df142a29885878b34ec3921ef)；[M9 DOCS: 记录传送门朗读与停止播放的整行验收 · `4d9c92e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/4d9c92e33a965b25cf7d849ec3880a568b427175)；[W8 F044: 由宿主准备选中暂存项的本地朗读预览 · `f43a489`](https://github.com/jiwangyihao/gxde-aios-v3/commit/f43a489e4257159c4efd5990e15876ab94afe4f3)。
+- **2026-12-08 · 其他主线：** [W3 F087: 区分中转额度与账期用量并隔离测试凭据 · `5838743`](https://github.com/jiwangyihao/gxde-aios-v3/commit/583874359864c8bc8f27e3c8322d2ba2679593c1)；[M9 DOCS: 更新传送门和待办空窗的原版对照进度 · `b6bbdaf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b6bbdaf198e4d69d76a01e18aa473537f88b37d8)；[W8 F050: 待办默认显示列表，按需打开新增和筛选 · `b654eef`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b654eef304c642e842d3b6657c15b6c79f3dd240)；[W7 F033: Match the original compact empty Portal layout · `1ae391b`](https://github.com/jiwangyihao/gxde-aios-v3/commit/1ae391bd710c5ac05373227c5e8fd967bee9ea65)；[M9 F035: 更新暂存项拖出消费的隔离验收进度 · `60954e5`](https://github.com/jiwangyihao/gxde-aios-v3/commit/60954e56616359e3c0dfbcd1798cb355cb8538f3)；[W5 F032 F035: Merge the independent Portal drag test routes · `0be4e21`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0be4e216ec69fdd8af3122d2522d11a02e1c8db9)；[M9 F032: 更新隔离验收与桌面拖入进度 · `c168d02`](https://github.com/jiwangyihao/gxde-aios-v3/commit/c168d028653991f5818519a3dc15d472981c0993)；[W8 F032: 验证非空暂存与已连接宿主的原件传输边界 · `6a73c93`](https://github.com/jiwangyihao/gxde-aios-v3/commit/6a73c9333b5e713df142a29885878b34ec3921ef)。
 
 ## 发布前 TODO
 - 优先完成 GXDE OS 本土控件清单，逐页核对菜单、长文、反馈、文件确认和焦点；用同版真机实拍验收。
