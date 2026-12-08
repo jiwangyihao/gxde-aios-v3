@@ -37,6 +37,17 @@ set(GX7_QML_ROOT "$ENV{GX7_QML_ROOT}" CACHE PATH
     "Installed import root containing QtQuick/Controls/Gxde/qmldir")
 set(GX7_EVIDENCE_DIR "" CACHE PATH "Optional directory for JSON and PNG evidence")
 include(CTest)
+if(BUILD_TESTING AND WIN32)
+    add_executable(gx7-win32-frame-edges ../win32/tests/frame_edges.cpp)
+    add_executable(gx7-win32-frame-probe ../win32/tests/native_frame_probe.cpp)
+    target_compile_definitions(gx7-win32-frame-probe PRIVATE NOMINMAX WINVER=0x0A00 _WIN32_WINNT=0x0A00)
+    target_link_libraries(gx7-win32-frame-probe PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Test user32)
+    qt_add_resources(gx7-win32-frame-probe frame-fixture PREFIX /gx7/tests FILES Consumer.qml)
+    if(NOT CMAKE_CROSSCOMPILING)
+        add_test(NAME gx7-win32-frame-edges COMMAND gx7-win32-frame-edges)
+    endif()
+    # The native HWND probe is opt-in: it shows and maximizes only its own window.
+endif()
 if(BUILD_TESTING AND GX7_QML_ROOT)
     # Inspect the installed artifact even for a foreign target; never execute
     # target code to decide its platform or CPU.
