@@ -393,7 +393,7 @@ GX.Page {
             objectName: "chatNavigation"
             background: Rectangle {
                 color: root.pictureActive ? (GX.GxdeTheme.isDark ? "#59202022" : "#61f7f7f8")
-                       : root.materialActive ? Qt.alpha(GX.GxdePalette.settingsNav, 0.84)
+                       : root.materialActive ? Qt.alpha(Qt.tint(GX.GxdePalette.window, GX.GxdePalette.settingsNav), 0.84)
                        : GX.GxdeTheme.isDark ? "#171717" : "#f7f7f8"
             }
             Layout.preferredWidth: Math.min(280, Math.max(200, root.width * 0.267))
