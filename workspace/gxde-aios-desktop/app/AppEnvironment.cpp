@@ -1,4 +1,5 @@
 #include "AppEnvironment.h"
+#include "LaunchLinkAccessibility.h"
 #include <QGuiApplication>
 #include <QQmlEngine>
 #include <QWindow>
@@ -13,6 +14,7 @@ AppEnvironment::AppEnvironment(ShellHost &host) : m_host(host) {
 }
 AppEnvironment::~AppEnvironment() { platform.releasePortal(); }
 bool AppEnvironment::load() {
+    installLaunchLinkAccessibility();
     qml.setInitialProperties({{"appTransport", QVariant::fromValue(&transport)}, {"appEngine", QVariant::fromValue(&chat)},
         {"appChatHosts", QVariant::fromValue(&chatHosts)},
         {"appOwnedEngine", QVariant::fromValue(&ownedEngine)},

@@ -399,7 +399,8 @@ GX.GXSettingsDialog {
                 placeholderText: "http://127.0.0.1:3080/?token=…"
                 echoMode: TextInput.Password
                 inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
-                Accessible.name: qsTr("DSH 启动链接")
+                readonly property string launchLinkPurpose: qsTr("DSH 启动链接")
+                Accessible.name: launchLinkPurpose
                 selectByMouse: true
                 onAccepted: if (loginButton.enabled) loginButton.clicked()
             }

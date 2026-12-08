@@ -159,11 +159,8 @@ class SettingsWindow(Desktop):
     def page_controls(self, index, names):
         self.nav('Tab')
         def active_control():
-            # Qt redacts the protected launch-link editor's AT-SPI name. Its
-            # exact Accessible name is still asserted on the real item in C++.
             return next((n for n in self.nodes() if n.states & _FOCUSED
-                         and (n.role in ('password text', 'text', 'entry') if index == 0
-                              else n.name in names and n.role not in ('list', 'list item'))), None)
+                         and n.name in names and n.role not in ('list', 'list item')), None)
         control = self.wait('first control of ' + GROUPS[index], active_control, 3)
         require(control.enabled, 'Tab did not enter an enabled control on the active group')
         if index != 1:
@@ -341,9 +338,9 @@ def window_actions(ui, sdk_files):
             require_focus('设置分区')
             ui.key('ctrl+comma')
             ui.nav('Tab')
-            field = ui.wait('Tab enters a visible settings editor', lambda: next((n for n in ui.nodes()
+            field = ui.wait('Tab enters the named startup-link editor', lambda: next((n for n in ui.nodes()
                             if n.states & _FOCUSED and n.enabled and n.role in ('text', 'entry', 'password text')
-                            and ui.contained(n)), None), 4)
+                            and n.name == CONTROLS[0] and ui.contained(n)), None), 4)
             require(ui.visible_window(SETTINGS) == ui.xid and owner_active(ui.xid),
                     'Repeated Preferences did not keep the single original settings window')
             ui.nav('shift+Tab')
