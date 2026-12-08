@@ -639,7 +639,7 @@ public:
         if (!layerName_)
             return {Code::Unsupported, QStringLiteral("Qt's Wayland connection is not granted wlr-layer-shell")};
         if (layerVersion_ < minimumVersion)
-            return {Code::Unsupported, QStringLiteral("On-demand panel input requires wlr-layer-shell v4")};
+            return {Code::Unsupported, QStringLiteral("The compositor must grant wlr-layer-shell v%1 or newer").arg(minimumVersion)};
         return {};
     }
 private:
@@ -814,7 +814,8 @@ Status restoreWaylandPanel(QWindow &panel)
         layer->setAnchors(Layer::AnchorNone);
         layer->setExclusiveZone(0);
         layer->setActivateOnShow(false);
-        layer->setKeyboardInteractivity(Layer::KeyboardInteractivityOnDemand);
+        // A restored layer must not take the seat. Explicit open recreates a focusable toplevel.
+        layer->setKeyboardInteractivity(Layer::KeyboardInteractivityNone);
     }
     layer->setDesiredSize(panel.size());
     panel.show();

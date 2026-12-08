@@ -197,11 +197,11 @@ class PrivateSession:
 
 
 class Child:
-    def __init__(self, argv, env, home, space, pipe=False):
+    def __init__(self, argv, env, home, space, pipe=False, *, stderr=sp.DEVNULL):
         self.executable = argv[0]
         self.space = space
         self.process = sp.Popen(argv, cwd=home, env=env, stdin=sp.PIPE if pipe else sp.DEVNULL,
-                                stdout=sp.PIPE if pipe else sp.DEVNULL, stderr=sp.DEVNULL,
+                                stdout=sp.PIPE if pipe else sp.DEVNULL, stderr=stderr,
                                 close_fds=True, start_new_session=True, bufsize=0)
         self.identity = process_identity(self.process, self.executable, self.space)
         self.buffer = bytearray()
