@@ -474,6 +474,10 @@ class Proof:
             return names[0] if names else None
         header = self.until(connection_header, 'The genuine connection header is missing')
         self.click(MAIN, header)
+        self.scroll_to_popup_switch(window)
+        return header
+
+    def scroll_to_popup_switch(self, window):
         dialog = self.until(lambda: self.window(SETTINGS), 'The native settings window did not map')
         require(self.native.property(dialog['xid'], 'WM_TRANSIENT_FOR') == [window['xid']],
                 'Settings does not belong to the genuine workbench')
@@ -486,7 +490,7 @@ class Proof:
             require(len(matches) == 1, 'Expected exactly one automatic-popup control in settings')
             _, y, _, h = matches[0].rect
             if low <= y and y + h <= high:
-                return header
+                return
             _run('xdotool', 'mousemove', wheel_x, wheel_y, 'click', 5 if y + h > high else 4)
         raise AssertionError('The genuine settings page did not scroll the switch into view')
 
