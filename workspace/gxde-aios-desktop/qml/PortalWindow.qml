@@ -29,9 +29,9 @@ GX.ApplicationWindow {
         dismissSpeech()
         if (audioDetails.visible) audioDetails.close()
     }
-    readonly property int compactWidth: 480
+    readonly property int compactWidth: 420
     readonly property int naturalHeight: Math.max(minimumHeight, Math.ceil(body.implicitHeight
-            + header.implicitHeight + footer.implicitHeight + 2 * Metrics.spaceM + 2 * Metrics.spaceS))
+            + 2 * Metrics.spaceM + (feedback.visible ? feedback.implicitHeight + Metrics.spaceS : 0)))
     readonly property int compactHeight: Math.min(naturalHeight, Math.max(minimumHeight, Screen.desktopAvailableHeight - 64))
     onNaturalHeightChanged: {
         if (visible && !automaticOpening) placement.fitManualContent(naturalHeight)
@@ -73,7 +73,7 @@ GX.ApplicationWindow {
     width: Math.max(minimumWidth, preferredManualSize.width > 0 ? preferredManualSize.width : compactWidth)
     height: Math.max(minimumHeight, preferredManualSize.height > 0 ? preferredManualSize.height : naturalHeight)
     minimumWidth: 368
-    minimumHeight: 216
+    minimumHeight: 184
     visible: false
     // The manual Windows panel is rectangular; it does not need a transparent DirectComposition swapchain.
     color: Qt.platform.os === "windows" && !automaticOpening ? Qt.alpha(GX.GxdePalette.window, 1) : "transparent"
@@ -363,58 +363,6 @@ GX.ApplicationWindow {
             } else return
             event.accepted = true
         }
-        RowLayout {
-            id: header
-            Layout.minimumHeight: implicitHeight
-            Layout.fillWidth: true
-            spacing: Metrics.spaceXS
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                spacing: header.spacing
-                GX.Label { text: qsTr("暂存区"); font.weight: Font.DemiBold; font.pixelSize: Metrics.titleSize }
-                GX.Label {
-                    objectName: "deskRetentionCount"
-                    text: qsTr("%1 / %2").arg(portal.store.items.length).arg(portal.store.maximumItems)
-                    color: GX.GxdePalette.dialogMessage; font.pixelSize: Metrics.smallSize
-                }
-                Item { Layout.fillWidth: true }
-                DragHandler {
-                    enabled: !portal.automaticOpening
-                    target: null
-                    onActiveChanged: if (active) portal.startSystemMove()
-                }
-                TapHandler {
-                    enabled: !portal.automaticOpening
-                    onDoubleTapped: portal.visibility === Window.Maximized ? portal.showNormal() : portal.showMaximized()
-                }
-            }
-            ActionIconButton {
-                id: organizeButton
-                objectName: "deskRetentionOrganize"
-                glyph: "menu"; text: qsTr("暂存区批量操作")
-                Accessible.description: qsTr("全选、反选、取消选择或清理失效引用。")
-                onClicked: selectionMenu.popup(organizeButton, 0, organizeButton.height)
-                GX.Menu {
-                    id: selectionMenu
-                    popupType: Popup.Item
-                    GX.MenuItem { text: qsTr("全选"); onTriggered: portal.selectedIds = portal.store.items.map(item => item.id) }
-                    GX.MenuItem { text: qsTr("反选"); onTriggered: portal.selectedIds = portal.store.items.filter(item => !portal.selectedIds.includes(item.id)).map(item => item.id) }
-                    GX.MenuItem { text: qsTr("取消选择"); onTriggered: portal.selectedIds = [] }
-                    GX.MenuSeparator {}
-                    GX.MenuItem { objectName: "deskCleanMissing"; text: qsTr("清理未固定的失效引用"); enabled: portal.stagingWritable; onTriggered: portal.store.removeMissing() }
-                }
-            }
-            ActionIconButton { glyph: "paste"; text: qsTr("粘贴原始图片、文件或文本"); onClicked: stagingDrop.paste() }
-            ActionIconButton {
-                id: addTextButton; objectName: "deskAddText"
-                glyph: "add"; text: qsTr("添加文本")
-                Accessible.description: qsTr("打开输入框，填写要暂存的文本或链接。")
-                onClicked: textDialog.open()
-            }
-            ActionIconButton { glyph: "close"; text: qsTr("隐藏传送门"); onClicked: portal.dismissByUser() }
-        }
-
         ScrollView {
             id: scroll
             clip: true
@@ -427,16 +375,18 @@ GX.ApplicationWindow {
             ColumnLayout {
                 id: body
                 width: scroll.availableWidth
+                height: Math.max(implicitHeight, scroll.availableHeight)
                 spacing: Metrics.spaceS
                 GridLayout {
                     Layout.fillWidth: true
+                    Layout.fillHeight: true
                     columns: 2
                     columnSpacing: Metrics.spaceM
                     rowSpacing: Metrics.spaceS
                     WindowJumpGrid {
                         id: windowGrid
                         Layout.columnSpan: expanded ? 2 : 1
-                        Layout.preferredWidth: expanded ? body.width : Math.min(132, body.width * 0.27)
+                        Layout.preferredWidth: expanded ? body.width : Math.min(132, body.width / 3)
                         Layout.fillWidth: expanded
                         Layout.fillHeight: !expanded
                         platform: portal.platform
@@ -450,20 +400,87 @@ GX.ApplicationWindow {
                         Layout.columnSpan: windowGrid.expanded ? 2 : 1
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
+                        Layout.fillHeight: true
                         readonly property real rowExtent: (stagingList.currentItem?.implicitHeight ?? (Metrics.rowHeight + 2 * Metrics.spaceM)) + stagingList.spacing
-                        Layout.preferredHeight: Math.max(104, Math.min(stagingList.contentHeight, 6 * rowExtent) + 2 * padding)
+                        Layout.preferredHeight: stagingHeader.implicitHeight + Metrics.spaceXS + 2 * padding
+                                + (stagingList.count ? Math.min(stagingList.contentHeight, 6 * rowExtent) : emptyHint.implicitHeight)
                         padding: Metrics.spaceXS
                         background: Rectangle {
                             radius: Metrics.radiusL
                             color: stagingDrop.over ? Qt.alpha(GX.GxdePalette.highlight, GX.GxdePalette.dark ? 0.28 : 0.22) : GX.GxdePalette.window
-                            border.color: stagingDrop.over ? GX.GxdePalette.highlight : GX.GxdePalette.frameBorder
+                            border.width: stagingDrop.over ? 1 : 0
+                            border.color: GX.GxdePalette.highlight
                         }
                         contentItem: Item {
+                            RowLayout {
+                                id: stagingHeader
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                spacing: Metrics.spaceXS / 2
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    Layout.fillHeight: true
+                                    spacing: Metrics.spaceXS
+                                    GX.Label { text: qsTr("暂存区"); font.weight: Font.DemiBold }
+                                    Item { Layout.fillWidth: true }
+                                    GX.Label {
+                                        objectName: "deskRetentionCount"
+                                        text: qsTr("%1 / %2").arg(portal.store.items.length).arg(portal.store.maximumItems)
+                                        color: GX.GxdePalette.dialogMessage; font.pixelSize: Metrics.smallSize
+                                    }
+                                    DragHandler {
+                                        enabled: !portal.automaticOpening
+                                        target: null
+                                        onActiveChanged: if (active) portal.startSystemMove()
+                                    }
+                                    TapHandler {
+                                        enabled: !portal.automaticOpening
+                                        onDoubleTapped: portal.visibility === Window.Maximized ? portal.showNormal() : portal.showMaximized()
+                                    }
+                                }
+                                ActionIconButton {
+                                    id: organizeButton
+                                    objectName: "deskRetentionOrganize"
+                                    glyph: "menu"; text: qsTr("暂存区批量操作")
+                                    Accessible.description: qsTr("全选、反选、取消选择或清理失效引用。")
+                                    onClicked: selectionMenu.popup(organizeButton, 0, organizeButton.height)
+                                    GX.Menu {
+                                        id: selectionMenu
+                                        popupType: Popup.Item
+                                        GX.MenuItem { text: qsTr("粘贴原始图片、文件或文本"); onTriggered: stagingDrop.paste() }
+                                        GX.MenuItem { text: qsTr("打开独立待办窗口"); onTriggered: portal.todoRequested() }
+                                        GX.MenuSeparator {}
+                                        GX.MenuItem { text: qsTr("全选"); onTriggered: portal.selectedIds = portal.store.items.map(item => item.id) }
+                                        GX.MenuItem { text: qsTr("反选"); onTriggered: portal.selectedIds = portal.store.items.filter(item => !portal.selectedIds.includes(item.id)).map(item => item.id) }
+                                        GX.MenuItem { text: qsTr("取消选择"); onTriggered: portal.selectedIds = [] }
+                                        GX.MenuSeparator {}
+                                        GX.MenuItem { objectName: "deskCleanMissing"; text: qsTr("清理未固定的失效引用"); enabled: portal.stagingWritable; onTriggered: portal.store.removeMissing() }
+                                    }
+                                }
+                                ActionIconButton {
+                                    id: addTextButton; objectName: "deskAddText"
+                                    glyph: "add"; text: qsTr("添加文本")
+                                    Accessible.description: qsTr("打开输入框，填写要暂存的文本或链接。")
+                                    onClicked: textDialog.open()
+                                }
+                                ActionIconButton {
+                                    id: pinPanel; objectName: "portalPanelPinned"; glyph: "pin"; checkable: true
+                                    text: qsTr("固定传送门面板")
+                                    Accessible.description: qsTr("退出全屏时恢复面板；不固定暂存项。")
+                                }
+                                ActionIconButton { glyph: "close"; text: qsTr("隐藏传送门"); onClicked: portal.dismissByUser() }
+                            }
                             AttachmentDrop {
                                 id: stagingDrop
                                 property bool over: false
                                 objectName: "deskStagingDrop"
-                                anchors.fill: parent
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: stagingHeader.bottom
+                                anchors.topMargin: Metrics.spaceXS
+                                anchors.bottom: parent.bottom
                                 z: 1
                                 inferMimeFromName: false
                                 ignoredFormat: "application/x-gxde-desk-item"
@@ -478,7 +495,7 @@ GX.ApplicationWindow {
                             ListView {
                                 id: stagingList
                                 objectName: "deskStagingList"
-                                anchors.fill: parent
+                                anchors.fill: stagingDrop
                                 clip: true
                                 spacing: Metrics.spaceXS / 2
                                 model: portal.store.items
@@ -565,23 +582,14 @@ GX.ApplicationWindow {
                                     onPreviewRequested: portal.preview(modelData.id)
                                 }
                             }
-                            ColumnLayout {
-                                anchors.centerIn: parent
-                                width: parent.width - Metrics.spaceXL
+                            GX.Label {
+                                id: emptyHint
+                                anchors.centerIn: stagingDrop
+                                width: stagingDrop.width - 2 * Metrics.spaceXS
                                 visible: !stagingList.count
-                                spacing: Metrics.spaceXS
-                                AppGlyph { glyph: "attach"; color: GX.GxdePalette.highlight; Layout.alignment: Qt.AlignHCenter }
-                                GX.Label {
-                                    Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter
-                                    text: stagingDrop.over ? qsTr("松开以暂存") : qsTr("把内容放在这里")
-                                    font.weight: Font.DemiBold
-                                }
-                                GX.Label {
-                                    Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter
-                                    text: qsTr("拖入或粘贴文件、图片、文本")
-                                    font.pixelSize: Metrics.smallSize; color: GX.GxdePalette.dialogMessage
-                                    wrapMode: Text.Wrap
-                                }
+                                text: stagingDrop.over ? qsTr("松开以暂存") : qsTr("拖入或粘贴文件、图片、文本")
+                                color: GX.GxdePalette.dialogMessage; font.pixelSize: Metrics.smallSize
+                                horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
                             }
                         }
                     }
@@ -613,23 +621,16 @@ GX.ApplicationWindow {
                     }
                     contentItem: ColumnLayout {
                         spacing: Metrics.spaceXS
-                        GridLayout {
-                            id: factoryHeader
-                            columns: width < 420 ? 2 : 3
+                        RowLayout {
                             Layout.fillWidth: true
-                            columnSpacing: Metrics.spaceS
-                            rowSpacing: Metrics.spaceXS
-                            ColumnLayout {
+                            spacing: Metrics.spaceS
+                            GX.Label { text: qsTr("内容工厂"); font.weight: Font.DemiBold }
+                            GX.Label {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
-                                spacing: 0
-                                GX.Label { text: qsTr("内容工厂"); font.weight: Font.DemiBold }
-                                GX.Label {
-                                    Layout.fillWidth: true
-                                    text: portal.currentId ? (portal.currentItem.inspectOnly ? qsTr("仅查看信息或另存为 · ") : "") + (portal.currentItem.name || qsTr("已选内容")) : qsTr("拖到动作上松手")
-                                    textFormat: Text.PlainText; elide: Text.ElideMiddle
-                                    font.pixelSize: Metrics.captionSize; color: GX.GxdePalette.dialogMessage
-                                }
+                                text: portal.currentId ? (portal.currentItem.inspectOnly ? qsTr("仅查看信息或另存为 · ") : "") + (portal.currentItem.name || qsTr("已选内容")) : qsTr("拖到动作上松手")
+                                textFormat: Text.PlainText; elide: Text.ElideMiddle
+                                font.pixelSize: Metrics.captionSize; color: GX.GxdePalette.dialogMessage
                             }
                             ActionIconButton {
                                 id: moreFactoryActions
@@ -640,15 +641,17 @@ GX.ApplicationWindow {
                             }
                             DeskActionTile {
                                 objectName: "deskAskTile"
-                                Layout.columnSpan: factoryHeader.columns === 2 ? 2 : 1
-                                Layout.fillWidth: factoryHeader.columns === 2
-                                Layout.preferredWidth: Math.max(148, implicitWidth)
                                 store: portal.store; actionId: "ask"; highlighted: true
                                 title: qsTr("问问小埃同学")
                                 Accessible.description: qsTr("选中暂存内容后点击，或将文件、图片或文本拖到此处，准备聊天草稿。")
                                 enabled: portal.selectionAllowsModel; selectedIds: portal.selectedIds
                                 onRejected: reason => portal.showMessage(reason)
                             }
+                        }
+                        PortalAutoPopupSwitch {
+                            visible: moreFactoryActions.checked
+                            objectName: "portalAutoPopupSwitch"; gate: portal.autoPopup; text: qsTr("拖动时弹出")
+                            onSaveFailed: portal.showMessage(qsTr("自动弹出偏好未能保存。"))
                         }
                         Repeater {
                             model: portal.store.activeDownloads
@@ -679,9 +682,11 @@ GX.ApplicationWindow {
                         }
                         GridLayout {
                             Layout.fillWidth: true
+                            visible: suggestedActions.count > 0 || itemActions.count > 0
                             columns: width >= 600 ? 3 : 2
                             columnSpacing: Metrics.spaceS; rowSpacing: Metrics.spaceXS
                             Repeater {
+                                id: suggestedActions
                                 model: moreFactoryActions.checked ? [ { id: "summarize", title: qsTr("请模型总结") }, { id: "translate", title: qsTr("请模型翻译") } ] : []
                                 delegate: DeskActionTile {
                                     required property var modelData
@@ -693,6 +698,7 @@ GX.ApplicationWindow {
                                 }
                             }
                             Repeater {
+                                id: itemActions
                                 model: portal.currentActions.filter(action => !["ask", "summarize", "translate"].includes(action.id) && (!action.model || moreFactoryActions.checked))
                                 delegate: DeskActionTile {
                                     required property var modelData
@@ -710,11 +716,13 @@ GX.ApplicationWindow {
             }
         }
         ColumnLayout {
-            id: footer
+            id: feedback
+            visible: noticeLabel.text.length > 0 || serviceState.message.length > 0
             Layout.fillWidth: true
             Layout.minimumHeight: implicitHeight
             spacing: Metrics.spaceXS
             GX.Label {
+                id: noticeLabel
                 objectName: "deskRetentionStatus"
                 Layout.fillWidth: true
                 visible: text.length > 0
@@ -724,26 +732,21 @@ GX.ApplicationWindow {
                 Accessible.role: Accessible.AlertMessage
             }
             RowLayout {
+                id: serviceState
+                readonly property string message: portal.store.portalBusy ? qsTr("暂存服务处理中")
+                        : !portal.store.portalReady ? qsTr("暂存区只读")
+                        : !portal.engineConnected ? qsTr("主机事件流未连接") : ""
+                visible: message.length > 0
                 Layout.fillWidth: true
                 spacing: Metrics.spaceXS
-                PortalAutoPopupSwitch {
-                    objectName: "portalAutoPopupSwitch"; gate: portal.autoPopup; text: qsTr("拖动时弹出")
-                    onSaveFailed: portal.showMessage(qsTr("自动弹出偏好未能保存。"))
-                }
-                ActionIconButton {
-                    id: pinPanel; objectName: "portalPanelPinned"; glyph: "pin"; checkable: true
-                    text: qsTr("固定传送门面板")
-                    Accessible.description: qsTr("退出全屏时恢复面板；不固定暂存项。")
-                }
                 ActionIconButton {
                     objectName: "deskReloadStaging"; glyph: "refresh"; text: qsTr("重新读取暂存区")
                     visible: !portal.store.portalReady; enabled: !portal.store.portalBusy
                     onClicked: { noticeTimer.stop(); portal.noticeText = ""; portal.store.refreshAvailability() }
                 }
-                ActionIconButton { glyph: "todo"; text: qsTr("打开独立待办窗口"); onClicked: portal.todoRequested() }
-                Item { Layout.fillWidth: true }
                 GX.Label {
-                    text: portal.store.portalBusy ? qsTr("暂存服务处理中") : portal.store.portalReady ? qsTr("本机暂存服务") : qsTr("暂存区只读")
+                    Layout.fillWidth: true
+                    text: serviceState.message
                     font.pixelSize: Metrics.captionSize; color: GX.GxdePalette.dialogMessage
                     Accessible.description: (portal.platform.status ? portal.platform.status + " " : "") + qsTr("拖出后请到接收应用查看；未确认接收的内容仍在暂存区。")
                 }
