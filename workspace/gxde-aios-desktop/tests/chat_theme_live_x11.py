@@ -18,6 +18,7 @@ from attachments.desktop import _Accessibility, _CHECKED, _private_environment, 
 from attachments.verify import boot_display, line, require, stop
 from mascot_theme.verify_x11 import active_window, client_box, digest
 from genuine_shell_x11 import BAR_HEIGHT, BUTTON_WIDTH, MARGINS
+from chat_appearance_layers import assert_material, outside_pair, picture_mix, window_fields
 from todo_compact_surface import _X11, _format_info
 
 
@@ -73,6 +74,9 @@ def exercise(args, profile, stack, report):
     if args.software_scenegraph:
         os.environ['QT_QUICK_BACKEND'] = 'software'
     report['quickBackend'] = os.environ.get('QT_QUICK_BACKEND','default')
+    locale = profile/'locale'; locale.mkdir()
+    sp.run(['localedef','--no-archive','-i','zh_CN','-f','UTF-8',str(locale/'zh_CN.UTF-8')],check=True)
+    os.environ.update(LOCPATH=str(locale), LANG='zh_CN.UTF-8', LC_ALL='zh_CN.UTF-8')
     bus = sp.Popen(['dbus-daemon','--session','--nofork','--nopidfile','--address='+os.environ['MASCOT_PRIVATE_BUS'],'--print-address=1'],stdout=sp.PIPE)
     stack.callback(stop,bus); os.environ['DBUS_SESSION_BUS_ADDRESS'] = line(bus.stdout.fileno(),5)
     require(os.environ['DBUS_SESSION_BUS_ADDRESS'].split(',')[0] == os.environ['MASCOT_PRIVATE_BUS'], 'Wrong session bus')
@@ -107,13 +111,30 @@ def exercise(args, profile, stack, report):
     a11y = _Accessibility(); stack.callback(a11y.close)
     log = stack.enter_context((args.artifacts/'desktop.log').open('xb'))
     app = args.app.resolve(strict=True)
-    proc = sp.Popen([app,'--chat'],stdin=sp.DEVNULL,stdout=log,stderr=sp.STDOUT); stack.callback(stop,proc)
-    xid = until(lambda: active_window(proc.pid), 'No mapped chat owned by the installed process')
-    require(Path(f'/proc/{proc.pid}/exe').samefile(app), 'Wrong executable')
+    margins = MARGINS if args.kwin else (0,0,0,0)
+    left, top, right, bottom = margins
+    report['generations'] = []
+    def start_chat():
+        p = sp.Popen([app,'--chat'],stdin=sp.DEVNULL,stdout=log,stderr=sp.STDOUT); stack.callback(stop,p)
+        win = until(lambda: active_window(p.pid), 'No mapped chat owned by the installed process')
+        require(Path(f'/proc/{p.pid}/exe').samefile(app), 'Wrong executable')
+        mapped = {Path(line.split(maxsplit=5)[5]) for line in Path(f'/proc/{p.pid}/maps').read_text().splitlines()
+                  if len(line.split(maxsplit=5)) == 6 and line.split(maxsplit=5)[5].startswith('/')}
+        qml_root = Path(os.environ['QML_IMPORT_PATH'].split(os.pathsep)[0])
+        module = qml_root/'QtQuick/Controls/Gxde'
+        required = [(module/name).resolve(strict=True) for name in ('libgxde_style_plugin.so','libgxde_style_pluginplugin.so')]
+        bernese = next((Path(folder)/'libgxde-bernese-qt6.so.0' for folder in os.environ['LD_LIBRARY_PATH'].split(os.pathsep)
+                        if (Path(folder)/'libgxde-bernese-qt6.so.0').is_file()), None)
+        require(bernese is not None, 'Pinned Bernese library not present in the test runtime')
+        required.append(bernese.resolve(strict=True))
+        qt = [lib for lib in mapped if lib.name.startswith('libQt6Core.so.')]
+        require(set(required) <= mapped and len(qt)==1, 'Pinned GXTK7/Bernese/Qt not mapped: '+str(set(required)-mapped))
+        report['generations'].append({'pid':p.pid, 'xid':win, 'libraries':{str(lib):digest(lib) for lib in required+qt}})
+        number = int(win,16)
+        fmt = _format_info(native.render.XRenderFindVisualFormat(native.display,native.attributes(number).visual))
+        return p,win,number,fmt
+    proc,xid,window_id,visual = start_chat()
     report.update(pid=proc.pid, xid=xid, appSha256=digest(app))
-    window_id = int(xid,16)
-    visual = _format_info(native.render.XRenderFindVisualFormat(native.display,native.attributes(window_id).visual))
-    left, top, right, bottom = MARGINS if args.kwin else (0, 0, 0, 0)
     sample = 'Native theme sample HHH 888'
     def control(names, role=None):
         def find():
@@ -123,46 +144,62 @@ def exercise(args, profile, stack, report):
     def click(n):
         require(n.enabled and active_window(proc.pid), 'Control not active')
         x,y,w,h = n.rect; _run('xdotool','mousemove',x+w//2,y+h//2,'click','1')
-    def choose(mode):
-        report['phase']='choose-'+mode
-        click(control({'桌面菜单','Desktop menu'},'push button'))
-        click(control({'外观','Appearance'},'menu item'))
-        names = {'system':{'跟随系统','Follow system','Follow System'}, 'light':{'浅色','Light'}, 'dark':{'深色','Dark'}}[mode]
-        click(control(names,'radio button'))
-        until(lambda: control(names,'radio button').states & _CHECKED, 'Mode not checked: '+mode)
-        nodes = [n for n in a11y.nodes(proc.pid) if n.visible]
-        material = next(n for n in nodes if n.name in {'使用系统背景材质','Use system background material','Use system backdrop'})
-        statuses = {n.text or n.name for n in nodes if any(s in (n.text or n.name).lower() for s in ('不透明回退', '系统已接受背景材质请求', 'opaque fallback', 'accepted the background', 'accepted the backdrop'))}
-        require(material.states & _CHECKED and len(statuses) == 1, 'Material preference or visible result missing')
-        status = statuses.pop()
-        report['choices'].append({'scheme':mode, 'materialWanted':True, 'materialStatus':status})
-        is_fallback = '回退' in status or 'fallback' in status.lower()
-        require(is_fallback != bool(args.kwin), 'Unexpected material status: '+status)
-        if is_fallback:
-            require('Unsupported' in status, 'Fallback did not reach the window effects backend: '+status)
-        click(control({'完成','Done'},'push button'))
-        until(lambda: active_window(proc.pid)==xid, 'Appearance did not return to the chat')
+    def key(*keys): _run('xdotool','key','--clearmodifiers',*keys)
+    def main_menu():
+        require(active_window(proc.pid)==xid,'Not the active main chat window')
+        x0,y0,x1,_=client_box(xid)
+        _run('xdotool','mousemove',x1-right-BUTTON_WIDTH*7//2,y0+top+BAR_HEIGHT//2,'click','1')
+        return control({'设置窗口背景'})
+    def appearance_menu():
+        main_menu(); key('Down','Right'); control({'更多外观设置…'})
+    schemes={'system':'跟随系统','light':'浅色','dark':'深色'}
+    def appearance(mode, material=True, *, select=False, switch_material=False):
+        report['phase']='appearance-'+mode
+        appearance_menu()
+        if select:
+            click(control({schemes[mode]})); until(lambda:active_window(proc.pid)==xid,'Scheme menu stayed open')
+            appearance_menu()
+        choices = {name:bool(control({label}).states & _CHECKED) for name,label in schemes.items()}
+        require([name for name,checked in choices.items() if checked]==[mode], 'Menu selection differs from '+mode)
+        click(control({'更多外观设置…'}))
+        require(control({schemes[mode]},'radio button').states & _CHECKED,'Appearance dialog and menu disagree')
+        material_names={'使用系统背景材质'}
+        if switch_material: click(control(material_names))
+        require(bool(control(material_names).states & _CHECKED)==material,'Unexpected backdrop preference')
+        def material_status():
+            texts={n.text or n.name for n in a11y.nodes(proc.pid) if n.visible}
+            matches=[t for t in texts if t.startswith(('不透明回退','系统已接受背景材质请求'))]
+            return matches[0] if len(matches)==1 else None
+        status=until(material_status,'No unique material result in the dialog')
+        report['choices'].append({'scheme':mode,'checked':choices,'materialWanted':material,'materialStatus':status})
+        require(('回退' not in status)==bool(material and args.kwin),'Unexpected material status: '+status)
+        if not material: require('已关闭' in status,'Manual material toggle was not applied')
+        elif not args.kwin: require('Unsupported' in status,'Expected the actual backend to refuse blur: '+status)
+        click(control({'完成'},'push button')); until(lambda:active_window(proc.pid)==xid,'Appearance did not return to chat')
+    def choose(mode): appearance(mode,select=True)
     def announce(command):
         provider.stdin.write((command+'\n').encode()); provider.stdin.flush()
         require(line(provider.stdout.fileno(),3)==command,'System theme source did not dispatch '+command)
         report['notifications'].append(command)
     draft_names={'消息草稿','Message draft'}
-    draft = control(draft_names); click(draft); _run('xdotool','type','--clearmodifiers', sample)
-    until(lambda: control(draft_names).text == sample,'Draft was not entered')
+    def enter_draft():
+        draft=control(draft_names); click(draft); key('ctrl+a'); _run('xdotool','type','--clearmodifiers',sample)
+        until(lambda: control(draft_names).text==sample,'Draft was not entered')
+    enter_draft()
     def observe(stage, expected):
         report['phase']=stage
         require(active_window(proc.pid)==xid and proc.poll() is None, 'Chat process or active window changed')
         nodes=[n for n in a11y.nodes(proc.pid) if n.visible]
-        side=next(n for n in nodes if n.name=='Chat / Code' or n.text=='Chat / Code')
+        side=next(n for n in nodes if n.name=='Code' and 'Action' in n.interfaces)
         draft=next(n for n in nodes if n.name in draft_names and n.text==sample)
         x0,y0,x1,y1=client_box(xid); width=x1-x0
         title=_run('xdotool','getwindowname',str(int(xid,16)))
-        require('GXDE AIOS' in title, 'Not the chat window')
+        require(title=='小埃同学','Wrong installed main window: '+title)
         # Some GXTK7 Text items are not AT-SPI objects; use the central caption strip, never WM controls or the icon.
         tx=next((n.rect for n in nodes if n.name==title and 8<=n.rect[3]<=34 and y0<=n.rect[1]<y0+55),None)
         if tx: x,y,w,h=tx; csd=(x,y,x+w,y+h)
         else: csd=(x0+width//3,y0+top+6,x0+width*2//3,y0+top+BAR_HEIGHT-5)
-        x,y,w,h=side.rect; sidebar=(x,y,x+min(w,190),y+h)
+        x,y,w,h=side.rect; sidebar=(x+32,y+2,x+min(w-3,144),y+h-2)
         x,y,w,h=draft.rect; composer=(x+2,y+2,x+min(w-2,245),y+min(h-2,32))
         rois={'csd':csd,'sidebar':sidebar,'composer':composer}
         require(all(x0<=a<c<=x1 and y0<=b<d<=y1 for a,b,c,d in rois.values()),'Sample is outside chat client')
@@ -196,15 +233,63 @@ def exercise(args, profile, stack, report):
     choose('light'); announce('portal dark'); observe('manual-light-over-dark','light')
     choose('dark'); announce('portal light'); observe('manual-dark-over-light','dark')
     choose('system'); observe('follow-again','light')
-    require(active_window(proc.pid)==xid and native.property(window_id,'_NET_WM_PID') == [proc.pid], 'Window changed before close')
-    if args.kwin:
-        # No global shortcut daemon on this isolated KWin; click the upstream CSD close button.
-        _,y0,x1,_=client_box(xid)
-        _run('xdotool','mousemove',x1-right-BUTTON_WIDTH//2,y0+top+BAR_HEIGHT//2,'click','1')
-    else:
-        _run('xdotool','key','--clearmodifiers','alt+F4')
-    report['exit']=proc.wait(timeout=8)
-    require(report['exit']==0,'Abnormal window close')
+    def close_chat():
+        require(active_window(proc.pid)==xid and native.property(window_id,'_NET_WM_PID')==[proc.pid],'Wrong chat at close')
+        if args.kwin:
+            _,y0,x1,_=client_box(xid)
+            _run('xdotool','mousemove',x1-right-BUTTON_WIDTH//2,y0+top+BAR_HEIGHT//2,'click','1')
+        else: key('alt+F4')
+        rc=proc.wait(timeout=8); report['generations'][-1]['exit']=rc
+        require(rc==0,'Abnormal window close')
+    def fields(): return window_fields(native,window_id,client_box(xid),margins,visual)
+    def checked_background():
+        wanted=bool(main_menu().states & _CHECKED); key('Escape'); return wanted
+    def set_picture(path, first=False):
+        if first: click(main_menu())
+        else:
+            appearance_menu(); click(control({'更换窗口背景…'}))
+        def owned_picker():
+            win=active_window(proc.pid)
+            return win if win and win!=xid and '选择窗口背景图片' in _run('xdotool','getwindowname',str(int(win,16))) else None
+        until(owned_picker,'The real background file picker did not open')
+        key('ctrl+l','ctrl+a'); _run('xdotool','type','--clearmodifiers',str(path)); key('Return')
+        until(lambda:active_window(proc.pid)==xid,'Image picker did not return to chat')
+        require(checked_background(),'Selected background not enabled')
+        time.sleep(.25)
+    def toggle_picture(wanted):
+        item=main_menu(); require(bool(item.states & _CHECKED)!=wanted,'Not a background transition')
+        click(item); require(checked_background()==wanted,'Background switch not reflected'); time.sleep(.25)
+    def same_fields(got,wanted):
+        return all(max(abs(a-b) for a,b in zip(got[n]['rgb'],wanted[n]['rgb']))<=2 for n in ('sidebar','content'))
+    report['layers']={}; report['outsidePairs']={}
+    pictures=((230,120,45),(65,145,225)); images=[profile/'owned-a.png',profile/'owned-b.png']
+    for name,rgb in zip(images,pictures): Image.new('RGB',(96,72),rgb).save(name)
+    require(not checked_background(),'Fresh profile already has a window background')
+    for mode in ('light','dark'):
+        choose(mode)
+        if mode=='dark': toggle_picture(False)
+        clear=fields(); assert_material(clear,bool(args.kwin))
+        if not args.kwin: report['outsidePairs'][mode]=outside_pair(profile,client_box(xid),fields,until)
+        set_picture(images[0],first=mode=='light'); first=fields(); observe('picture-a-'+mode,mode)
+        set_picture(images[1]); second=fields(); observe('picture-b-'+mode,mode)
+        report['layers'][mode]={'clear':clear,'a':first,'b':second,'visiblePictureFraction':picture_mix(first,second,pictures)}
+    for path in images: path.unlink()  # Restore must use the stored copy, not the original input path.
+    toggle_picture(False); appearance('dark',False,switch_material=True)
+    clear_dark=fields(); assert_material(clear_dark,False)
+    close_chat(); proc,xid,window_id,visual=start_chat()
+    require(not checked_background(),'Hidden picture re-enabled on cold start')
+    appearance('dark',False); require(same_fields(fields(),clear_dark),'Cold dark fallback changed')
+    enter_draft(); observe('cold-manual-dark','dark')
+    toggle_picture(True); restored=fields(); require(same_fields(restored,second),'Wrong picture restored after cold start')
+    if not args.kwin: report['outsidePairs']['picture-restored']=outside_pair(profile,client_box(xid),fields,until)
+    appearance('dark',True,switch_material=True); choose('system'); close_chat(); proc,xid,window_id,visual=start_chat()
+    require(checked_background(),'Enabled picture missing after cold start'); appearance('system')
+    cold=fields(); require(same_fields(cold,report['layers']['light']['b']),'Cold followed scheme or picture differed')
+    enter_draft(); observe('cold-follow-light','light'); announce('portal dark'); observe('cold-follow-dark','dark')
+    report['cold']={'hiddenDark':clear_dark,'restoredDark':restored,'enabledFollowLight':cold}
+    click(control({'Code'})); click(control({'聊天'})); control({'Code'})
+    require(control(draft_names).text==sample,'Changing the sidebar mode lost the draft')
+    close_chat(); report['exit']=proc.returncode
     misses=[k for k,v in report['stages'].items() if not v['match']]
     require(not misses,'Unexpected rendered colors: '+', '.join(misses))
     # Polarity alone could pass if only the ink changed on a middle-grey field.

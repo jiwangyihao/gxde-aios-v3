@@ -55,7 +55,12 @@ Native.GXMainWindow {
     titlebar.title: root.title
     titlebar.iconName: ""
     titlebar.iconSource: appExtensions.xiaoaiTitleAvatar
-    titlebar.backgroundTransparent: true
+    titlebar.backgroundTransparent: !root.appPlatform.chatBackdropActive || root.windowBackground.isSet
+    titlebar.background: Rectangle {
+        // The native gradient alone loses light-theme caption contrast over a dark desktop.
+        visible: !root.titlebar.backgroundTransparent
+        color: Qt.alpha(Native.GxdePalette.window, 0.6)
+    }
     titlebar.menuVisible: true
     titlebar.menu: desktopMenu
     titlebar.optionButton.objectName: "desktopMenuButton"
