@@ -16,6 +16,8 @@ SurfaceCard {
         property string prefix: ""
         property string fallback: ""
         property int widthLimit: 150
+        // Share a narrow row below the labels' preferred widths; keep wide pills at their natural size.
+        Layout.fillWidth: true
         Layout.minimumWidth: 30
         Layout.preferredWidth: Math.min(widthLimit, Math.max(36, Math.ceil(caption.implicitWidth + leftPadding + rightPadding)))
         Layout.maximumWidth: Layout.preferredWidth
