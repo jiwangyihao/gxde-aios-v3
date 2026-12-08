@@ -63,7 +63,7 @@ def _hold(ui):
 def act(ui, op, args):
     if op == 'select':
         if not any(n.name == SEARCH for n in ui.access.nodes()):
-            ui.click('展开待办筛选')
+            ui.action('open-todo-search', 'key', '--clearmodifiers', 'ctrl+f')
         if args['query']:
             ui.fill(SEARCH,args['query'])
         ui.click(COMBO)

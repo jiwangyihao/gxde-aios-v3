@@ -18,7 +18,7 @@ def attach(ui, _owner):
     ui.todo_window = ui.wait(lambda: next((x for x in ui.windows() if
         run('xdotool','getwindowname',x).startswith('待办 · GXDE AIOS')), None), 'installed Todo window')
     ui.action('activate-read-window','windowactivate','--sync',ui.todo_window)
-    ui.find(FIELD, enabled=True)
+    ui.find('新建待办', enabled=True)
     return {'window':ui.window_info(ui.todo_window)}
 
 
@@ -35,14 +35,17 @@ def _view(ui):
                     focused=bool(n.states & FOCUSED),enabled=n.enabled)
     controls = [control(n) for n in nodes]
     labels = set(v for n in nodes for v in (n.name,n.text,n.description) if v)
+    owner_node = next((n for n in nodes if n.name.startswith('共享所有者：')), None)
+    header = re.match(r'^(?:上次读取：)?\d+ 项(?=\s|$)', owner_node.description) if owner_node else None
     field = next((c for c in controls if c['name']==FIELD),None)
     retry = next((c for c in controls if c['name']==RETRY and c['role']=='push button'),None)
     return dict(window=[x,y,w,h],pid=ui.proc.pid,labels=sorted(labels),field=field,retry=retry,
+                count=header[0] if header else None,
                 addEnabled=any(c['enabled'] for c in controls if c['name']=='添加'),rows=ui.rows(nodes),
                 empty=any(c['name']==EMPTY and c['inside'] for c in controls),
                 waiting=any(c['name']==WAIT and c['inside'] for c in controls),
                 error=any('todo/read-failed' in s for s in labels),
-                owner=next((s.split('：',1)[1] for s in labels if s.startswith('共享所有者：')),None))
+                owner=owner_node.name.split('：', 1)[1] if owner_node else None)
 
 
 def act(ui, op, args):
@@ -50,18 +53,20 @@ def act(ui, op, args):
         state=args['state']
         def sample():
             v=_view(ui)
-            if not v['field'] or not v['field']['inside'] or v['window'][2]>320: return None
-            if state=='pending' and not v['waiting']: return None
-            if state=='empty' and not v['empty']: return None
+            if v['window'][2]>320: return None
+            if state=='pending' and (not v['waiting'] or v['field']): return None
+            if state=='empty' and (v['empty'] or v['field'] or v['rows'] or v['count'] != '0 项'
+                                   or v['waiting'] or v['error']): return None
             if state in ('ready','failed'):
-                if v['field']['text']!=DRAFT or v['rows']!=args['rows'] or v['owner']!=args['owner']:return None
+                if (not v['field'] or not v['field']['inside'] or v['field']['text']!=DRAFT
+                        or v['rows']!=args['rows'] or v['owner']!=args['owner']):return None
                 if state=='failed' and not (v['error'] and v['retry'] and v['retry']['enabled']):return None
                 if state=='ready' and (v['error'] or not v['addEnabled']):return None
             return v
         return ui.wait(sample,state+' read surface')
     if op=='seed':
         ui.fill(FIELD,ROW);ui.action('explicit-add','key','--clearmodifiers','Return')
-        ui.wait(lambda:ui.find(FIELD).text=='','explicitly added item after Host receipt')
+        ui.wait(lambda:not any(n.name in (FIELD,'添加') for n in ui.access.nodes()),'confirmed add closes the quick editor')
         ui.fill(FIELD,DRAFT);return ui.find(FIELD).text
     if op=='focus-retry':
         ui.focus(RETRY); v=_view(ui);btn=v['retry'];assert btn and btn['focused'] and btn['inside'] and btn['enabled'];return btn
@@ -113,15 +118,15 @@ def run(lab):
         recovered=view('recovered','ready',**expect);last=record('recovered')
         assert last['posts']==seeded['posts'] and last['todo']==seeded['todo'] and len(gate.ledger())==n+1
         assert all(not v['empty'] and not v['addEnabled'] and v['field']['text']==DRAFT
-                   and '上次读取：1 项' in v['labels'] for v in (failed,again))
+                   and v['count']=='上次读取：1 项' for v in (failed,again))
         assert recovered['field']['text']==DRAFT and not recovered['empty'];lab.close(client);final=lab.stop_host()
         assert final['posts']==seeded['posts'] and final['todo']==seeded['todo']
     lab.save('readstate-evidence',dict(checkpoints=list(snapshots),photos=pictures,confirmedRows=rows,postCount=len(final['posts'])))
-    assert pending['waiting'] and not pending['empty'] and '0 项' not in pending['labels'] and not pending['addEnabled'], \
+    assert pending['waiting'] and not pending['empty'] and pending['count'] is None and not pending['addEnabled'], \
         'Before the authenticated first GET returns, show loading, not a zero count, offline/refresh instruction, or an empty result'
     assert pending['retry'] and not pending['retry']['enabled'] and not pending['owner']
     assert '尚未读到待办。请刷新列表。' not in pending['labels']
-    assert '1 项' in recovered['labels'] and '上次读取：1 项' not in recovered['labels']
-    assert empty['empty'] and '0 项' in empty['labels'] and not empty['waiting']
+    assert recovered['count']=='1 项'
+    assert not empty['empty'] and not empty['field'] and empty['count']=='0 项' and not empty['waiting']
     return dict(owner=owner,rows=rows,uiPid=pending['pid'],checkpoints=list(checkpoints),photos=pictures,
                 postCount=len(final['posts']),lastNativeGetCount=len(final['desktopReads']))

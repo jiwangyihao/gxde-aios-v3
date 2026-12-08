@@ -88,7 +88,7 @@ class Node:
 
 
 class Accessibility(_screen._Accessibility):
-    """Production read-only traversal plus real Todo row/footer Descriptions."""
+    """Production read-only traversal plus real Todo row/status Descriptions."""
     def __init__(self, pid):
         super().__init__()
         self.pid = pid
@@ -173,6 +173,9 @@ class Client:
         raise AssertionError('Named control is not reachable by physical Tab: ' + name)
 
     def fill(self, name, text, keyboard=False):
+        if name == '新的待办内容' and not any(node.name == name for node in self.access.nodes()):
+            self.action('open-quick-entry', 'key', '--clearmodifiers', 'ctrl+n')
+            self.wait(lambda: self.find(name).states & FOCUSED, 'Ctrl+N exposes and focuses the quick draft')
         if keyboard:
             self.focus(name)
         else:
@@ -330,23 +333,28 @@ class Client:
                 require(len(found) <= 1, 'Ambiguous acknowledgement control: ' + name)
                 return found[0] if found else None
             field, add = named('新的待办内容'), named('添加')
+            draft_text = field.text if field else ''
+            submit_enabled = bool(add and add.enabled)
             owner = named('共享所有者：' + command['snapshot']['owner']['hostId'])
             footer = named('等待待办主机') if unknown_owner else owner
             sent, finish, reedit = (named(name) for name in (sent_name, '结束核对', '重新编辑上次新增'))
             refresh = named('刷新共享待办')
             rows = self.rows(nodes)
             statuses = [value for node in nodes for value in (node.name, node.text) if value in review_messages]
-            confirmed = any(value == '待办已添加。' for node in nodes for value in (node.name, node.text, node.description))
-            if (not field or not add or not footer or (unknown_owner and owner) or
-                    field.text != command['text'] or projection(dict(items=rows)) != expected):
+            confirmed = any(node.name == '待办已添加。' or node.text == '待办已添加。'
+                            or (node.name.startswith('共享所有者：') and '待办已添加。' in node.description)
+                            for node in nodes)
+            if (not footer or (unknown_owner and owner) or draft_text != command['text']
+                    or projection(dict(items=rows)) != expected):
                 return None
             if not all(row['done'] == row['checked'] for row in rows):
                 return None
             if stage == 'finished':
-                if sent or finish or reedit or statuses or add.enabled != bool(field.text):
+                if (sent or finish or reedit or statuses or submit_enabled != bool(draft_text)
+                        or bool(field) != bool(add) or (not draft_text and field)):
                     return None
             else:
-                if not sent or add.enabled or confirmed or set(statuses) != {status_by_stage[stage]}:
+                if not field or not add or not sent or add.enabled or confirmed or set(statuses) != {status_by_stage[stage]}:
                     return None
                 if stage == 'reviewed':
                     if not finish or not finish.enabled or not reedit or reedit.enabled != (not field.text):
@@ -355,8 +363,8 @@ class Client:
                     return None
                 if unknown_owner and (not refresh or refresh.enabled != (stage == 'reconnected')):
                     return None
-            return dict(stage=stage, draftText=field.text, sentText=sent.name[len('上次新增内容：'):] if sent else None,
-                        submitEnabled=add.enabled, reviewStatus=list(dict.fromkeys(statuses)),
+            return dict(stage=stage, draftText=draft_text, sentText=sent.name[len('上次新增内容：'):] if sent else None,
+                        submitEnabled=submit_enabled, reviewStatus=list(dict.fromkeys(statuses)),
                         confirmedSuccess=confirmed, footerStatus=footer.description,
                         finishEnabled=finish.enabled if finish else False, reeditEnabled=reedit.enabled if reedit else False,
                         refreshEnabled=refresh.enabled if refresh else False, rows=rows,
@@ -471,10 +479,13 @@ class Client:
             require(len(added) == 1 and added[0]['text'] == command['text'] and added[0]['done'] is False,
                     'Unexpected visible row after physical add')
             def saved_status():
-                return next((n.description for n in self.access.nodes() if n.name.startswith('共享所有者：')
-                             and n.description == '待办已添加。'), None)
-            status = self.wait(saved_status, 'normal saved acknowledgement visible in the actual Todo footer')
-            draft = self.find('新的待办内容').text
+                return next(('待办已添加。' for n in self.access.nodes() if n.name.startswith('共享所有者：')
+                             and '待办已添加。' in n.description), None)
+            status = self.wait(saved_status, 'normal saved acknowledgement on the actual Todo header count')
+            if op != 'add-dialog':
+                self.wait(lambda: not any(n.name in ('新的待办内容', '添加') for n in self.access.nodes()),
+                          'confirmed inline add closes the quick editor')
+            draft = next((n.text for n in self.access.nodes() if n.name == '新的待办内容'), '')
             require(draft == (command['preserveDraft'] if op == 'add-dialog' else ''),
                     'Only the submitted field may clear after confirmed saving')
             value = dict(submittedText=command['text'], addedRow=added[0], keyboard=keyboard,
@@ -492,7 +503,8 @@ class Client:
                 self.click('添加', kind='submit-held-add')
             self.wait(lambda: not self.find('添加').enabled, 'outstanding native add disables submission')
             require(self.find('新的待办内容').text == command['text'], 'Outstanding add retains its locked submitted field')
-            require(not any(n.description == '待办已添加。' for n in self.access.nodes()),
+            require(not any(n.name.startswith('共享所有者：') and '待办已添加。' in n.description
+                            for n in self.access.nodes()),
                     'An outstanding reply must not display the normal saved confirmation')
             return self.capture(command['artifact'], dict(submittedText=field.text, beforeRows=before, rows=self.rows(),
                                 qtPid=self.proc.pid, submitEnabled=False, keyboard=keyboard))

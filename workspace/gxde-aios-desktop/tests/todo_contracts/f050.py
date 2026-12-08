@@ -194,15 +194,17 @@ def _todo_view(ui, snapshot, draft=''):
         _no_chat(nodes)
         field = _node(ui, nodes, '新的待办内容')
         add = _node(ui, nodes, '添加')
-        if field is None or add is None:
+        if bool(field) != bool(add):
             return None
+        draft_text = field.text if field else ''
+        add_enabled = bool(add and add.enabled)
         owners = [node.name.removeprefix('共享所有者：') for node in nodes
                   if node.name.startswith('共享所有者：')]
         rows = ui.rows(nodes)
-        if (owners != [owner] or rows != expected or field.text != draft
-                or not field.enabled or add.enabled != bool(draft) or ui.editor(nodes)['open']):
+        if (owners != [owner] or rows != expected or draft_text != draft
+                or (field is not None and not field.enabled) or add_enabled != bool(draft) or ui.editor(nodes)['open']):
             return None
-        return dict(ownerId=owner, rows=rows, draft=field.text, addEnabled=add.enabled,
+        return dict(ownerId=owner, rows=rows, draft=draft_text, addEnabled=add_enabled,
                     editorOpen=False)
 
     value = ui.wait(observed, 'exact Todo owner, IDs, revisions, completion, order and draft')
@@ -271,14 +273,14 @@ def act(ui, op, args):
             def added():
                 rows = ui.rows()
                 fresh = [row for row in rows if row['id'] not in old_ids]
-                if len(fresh) != 1 or ui.find('新的待办内容').text:
+                if len(fresh) != 1 or any(n.name in ('新的待办内容', '添加') for n in ui.access.nodes()):
                     return None
                 _require(fresh[0]['text'] == args['text'] and fresh[0]['revision'] == 1
                          and fresh[0]['done'] is False and rows == [fresh[0], *before['rows']],
                          'Confirmed UI add changed another original ID or row')
                 return fresh[0]
 
-            target = ui.wait(added, 'native-confirmed new Todo and cleared submitted draft')
+            target = ui.wait(added, 'native-confirmed new Todo and closed submitted quick editor')
             return dict(before=before, submittedText=args['text'], addedRow=target,
                         retyped=op == 'todo-add')
         source = _row(snapshot, args['id'])

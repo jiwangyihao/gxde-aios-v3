@@ -1,5 +1,6 @@
 """PT-65: exercise two draft fields across a real desktop login, not a chat-host selection."""
 import os
+import re
 import time
 from types import SimpleNamespace
 from urllib.parse import urlsplit
@@ -46,7 +47,7 @@ def _draft_view(ui,kind,host_id):
     if field is None or add is None:return None
     field = _text(ui,field,selection=True)
     move = field_control(TRANSFER,('push button',))
-    # The footer accessible name identifies the live owner, not a painted explanation of draft migration.
+    # The header count's accessible name identifies the live owner, not a painted draft-migration explanation.
     notice = _one([n for n in find(None,('label','static','text')) if in_form(n)==(kind=='form')
                    and host_id in n['name'] and '草稿' in n['name']], 'draft destination label')
     cancel = field_control('取消',('push button',)) if kind=='form' else None
@@ -72,9 +73,13 @@ def _key(ui,label,key):ui.action(label,'key','--clearmodifiers',key)
 def _switch_desktop(ui, args):
     assert ui.owner()==args['oldOwner'] and ui.windows()==[ui.todo_window]
     ui.click('待办窗口操作');popup=ui.wait(lambda:next((x for x in ui.windows() if x!=ui.todo_window),None),'mapped window operations')
-    # No completed rows: the intervening Clear completed menu item is disabled.
-    ui.action('choose-connect-todo-host','key','--clearmodifiers','--delay',100,'Down','Down','Return')
+    # Filter, pin, connect. With no completed rows the cleanup action is disabled.
+    ui.action('choose-connect-todo-host','key','--clearmodifiers','--delay',100,'Down','Down','Down','Return')
     xid=ui.wait(lambda:next((x for x in ui.windows() if '工作台设置' in xrun('xdotool','getwindowname',x)),None),'desktop connection settings')
+    parent = re.search(r'window id # (0x[0-9a-fA-F]+)', xrun('xprop', '-id', xid, 'WM_TRANSIENT_FOR'))
+    assert parent, 'Connection settings must have a Workbench owner'
+    main = str(int(parent[1], 16))
+    ui.window_info(main)  # Verify the transient parent belongs to the installed desktop PID.
     ui.action('activate-desktop-settings','windowactivate','--sync',xid)
     rect=_window(ui,xid)
     def settings(name,role=None):
@@ -93,7 +98,7 @@ def _switch_desktop(ui, args):
     settings(args['newOrigin'] + '/');settings('已登录 DSH');assert settings('断开','push button')['enabled']
     ui.action('click-neutral-heading','mousemove',x+w//2,y+h//2,'click',1)
     _key(ui,'close-settings','Escape');ui.wait(lambda:xid not in ui.windows(),'settings closed')
-    main=ui.wait(lambda:next((x for x in ui.windows() if x!=ui.todo_window and '桌面工作台' in xrun('xdotool','getwindowname',x)),None),'connection workbench')
+    assert main in ui.windows() and main != ui.todo_window, 'Closing settings must return to its own Workbench'
     ui.action('close-only-connection-workbench','windowactivate','--sync',main,'key','--clearmodifiers','alt+F4')
     ui.wait(lambda:ui.windows()==[ui.todo_window],'original Todo remains');ui.action('activate-original-todo','windowactivate','--sync',ui.todo_window)
     ui.find('共享所有者：'+args['newOwner']);assert ui.owner()==args['newOwner']
@@ -116,6 +121,8 @@ def act(ui,op,args):
         _key(ui,'cancel-new-entry','Escape');return ui.wait(lambda:not _records(ui)(FIELDS['form']), 'new-entry form closed')
     kind,owner=args['kind'],args['owner']
     if op=='fill':
+        if kind == 'inline':
+            _key(ui,'open-inline-draft','ctrl+n')
         ui.click(FIELDS[kind]);assert _stable(ui,kind,owner,'')['field']['focused']
         with clipboard(DRAFT[kind]) as clip:
             _key(ui,'paste-private-draft','ctrl+v');v=_stable(ui,kind,owner,DRAFT[kind])

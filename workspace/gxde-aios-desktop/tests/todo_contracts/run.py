@@ -22,7 +22,8 @@ CASES = {'f050': 2, 'f125': 2, 'f050_done_conflict': 1, 'f136': 1,
          'edit_frame': 1, 'f050_accessible_toggle': 2,
          'todo_viewport_forms': 1, 'todo_viewport_edit': 1, 'todo_entry_tail': 1,
          'todo_tray_draft': 1, 'todo_filter_focus': 1, 'todo_bulk_scope': 2,
-         'todo_draft_owner': 1, 'todo_readstate': 1, 'todo_menu_replaced': 1}  # Required Host generations.
+         'todo_draft_owner': 1, 'todo_readstate': 1, 'todo_menu_replaced': 1,
+         'todo_list_presentation': 1}  # Required Host generations.
 NODE = '/mnt/runtime/node_modules/node/bin/node'
 APP = Path('/mnt/install/usr/bin/gxde-aios-desktop')
 
@@ -164,7 +165,9 @@ class Lab:
                 settings.write('[ChatAppearance]\nscheme=' + scheme + '\n')
         if locale is not None:
             env.update(LANG=locale, LC_ALL=locale)
-        argv = ['xvfb-run','-a','-s','-screen 0 1600x1000x24 -nolisten tcp -noreset','dbus-run-session','--',
+        display = '-screen 0 1600x1000x24 -nolisten tcp -noreset'
+        if self.case == 'todo_list_presentation': display += ' -dpi 96'
+        argv = ['xvfb-run','-a','-s',display,'dbus-run-session','--',
                 '/usr/bin/python3','-B',str(HERE/'seat.py'),name,mode,self.case]
         pipe = self.pipe(argv,env,tag)
         pipe.send({'url':self.url,'owner':self.owner['hostId']})

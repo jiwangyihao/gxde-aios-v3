@@ -296,6 +296,8 @@ class Journey:
             else:
                 matches = [node for node in nodes if node.name == name]
             require(len(matches) <= 1, 'Ambiguous accessible Todo control: ' + name)
+            if not matches and key in ('input', 'add'):
+                continue
             if not matches:
                 return None
             node = matches[0]
@@ -305,6 +307,8 @@ class Journey:
                 return None
             fields[key] = {'name': node.name, 'text': node.text, 'rectPx': list(node.rect), 'states': node.states,
                            'enabled': node.enabled, 'focused': bool(node.states & FOCUSED), 'interfaces': sorted(node.interfaces)}
+        if ('input' in fields) != ('add' in fields):
+            return None
         return fields
 
     def preferences(self):
@@ -507,17 +511,20 @@ class Journey:
                 'Expected a new on-disk geometry record after recovery')
         self.record_phase('recovered-installed-ID', sample=recovered, fresh_client=True,
                           extra={'samePrimaryPid': self.pid, 'sameXid': self.xid, 'fullFrameAndControlsContained': True})
-        field = recovered['controls']['input']['rectPx']
-        run('xdotool', 'mousemove', field[0] + field[2] // 2, field[1] + field[3] // 2, 'click', 1)
+        run('xdotool', 'key', '--clearmodifiers', 'ctrl+n')
+        opened = self.settled('Explicit quick entry did not fit the recovered output', output='DUMMY0')
+        require('input' in opened['controls'] and opened['controls']['input']['focused'],
+                'Ctrl+N did not expose and focus the recovered quick entry')
         run('xdotool', 'type', '--clearmodifiers', '--delay', 1, '--', UNSENT)
 
         def typed():
             fields = self.controls()
-            return fields if fields and fields['input']['text'] == UNSENT and fields['input']['focused'] and fields['add']['enabled'] else None
+            return fields if (fields and 'input' in fields and fields['input']['text'] == UNSENT
+                              and fields['input']['focused'] and fields['add']['enabled']) else None
 
         actual = until(typed, 'Actual recovered input did not receive the unsent physical keystrokes')
         typed_sample = self.settled('Typing displaced the recovered frame or its accessible controls', output='DUMMY0')
-        require(typed_sample['native']['framePx'] == recovered['native']['framePx'], 'Input focus unexpectedly moved the recovered frame')
+        require(typed_sample['native']['framePx'] == opened['native']['framePx'], 'Typing unexpectedly moved the explicit quick-entry frame')
         self.record_phase('typed-not-submitted', sample=typed_sample,
                           extra={'inputRead': actual['input'], 'syntheticUnsentText': UNSENT, 'submitGestureSent': False})
         self.hide('control')

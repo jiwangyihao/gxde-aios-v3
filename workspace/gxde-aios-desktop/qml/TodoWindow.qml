@@ -17,6 +17,7 @@ GX.ApplicationWindow {
     property var editRef: null
     property var removeRef: null
     property bool filtersOpen: false
+    property bool quickEntryOpen: false
     readonly property int rowHeight: Math.max(Metrics.rowHeight, Math.ceil(font.pixelSize * 1.8))
     readonly property bool writable: service.ready && !service.busy && !pending
     readonly property bool reviewingAdd: !!service.unconfirmedAdd
@@ -53,7 +54,7 @@ GX.ApplicationWindow {
     maximumWidth: minimumWidth
     width: minimumWidth
     minimumHeight: Math.min(100, Screen.desktopAvailableHeight || 100)
-    height: Math.max(minimumHeight, Math.min(panel.implicitHeight + 12, Screen.desktopAvailableHeight || 480))
+    height: Math.max(minimumHeight, Math.min(Math.max(136, panel.implicitHeight + 12), Screen.desktopAvailableHeight || 480))
     visible: false
     flags: Qt.Window | Qt.FramelessWindowHint | (store.todoOnTop ? Qt.WindowStaysOnTopHint : 0)
     color: "transparent"
@@ -76,11 +77,25 @@ GX.ApplicationWindow {
         raise()
         requestActivate()
         if (newEntry.visible || removeDialog.visible) return
-        newTodo.forceActiveFocus()
-        if (addEntry && !newTodo.text.length) openNewEntry()
+        if (newTodo.text.length) showQuickEntry()
+        else if (addEntry) openNewEntry()
+        else focusDefault(Qt.OtherFocusReason)
+    }
+    function focusDefault(reason) {
+        const target = quickEntryOpen ? newTodo : newButton
+        target.forceActiveFocus(reason)
+    }
+    function showQuickEntry() {
+        quickEntryOpen = true
+        newTodo.forceActiveFocus(Qt.ShortcutFocusReason)
+    }
+    function closeQuickEntry() {
+        const restore = newTodo.activeFocus || quickAdd.activeFocus
+        quickEntryOpen = false
+        if (restore) newButton.forceActiveFocus(Qt.BacktabFocusReason)
     }
     function openNewEntry() {
-        newEntry.opener = activeFocusItem
+        newEntry.opener = activeFocusItem || newButton
         newEntry.open()
         entryText.forceActiveFocus()
     }
@@ -91,7 +106,7 @@ GX.ApplicationWindow {
             pending.appendedText = pending.appendedText ? pending.appendedText + "\n" + text : text
             pending.expectedText = newTodo.text
         }
-        newTodo.forceActiveFocus()
+        showQuickEntry()
     }
     function canAdd(field) {
         return !reviewingAdd && writable && field.text.trim().length > 0 && (!field.draftOwner || field.draftOwner === service.ownerId)
@@ -170,6 +185,7 @@ GX.ApplicationWindow {
                 if (submission.field.text !== submission.expectedText) return
                 if (submission.appendedText) submission.field.text = submission.appendedText
                 else submission.field.clear()
+                if (submission.field === newTodo && !newTodo.text.length) todoWindow.closeQuickEntry()
             }
             if (submission.dialog) submission.dialog.close()
         }
@@ -195,7 +211,7 @@ GX.ApplicationWindow {
         id: transfer
         required property AddField field
         signal buttonFocused()
-        visible: !!field.draftOwner && service.ready && field.draftOwner !== service.ownerId
+        visible: field.visible && !!field.draftOwner && service.ready && field.draftOwner !== service.ownerId
         Layout.fillWidth: true
         spacing: Metrics.spaceXS
 
@@ -273,8 +289,12 @@ GX.ApplicationWindow {
     function clearFilters() {
         search.clear()
         filter.currentIndex = 0
-        const next = filtersOpen && rows.length ? search : newTodo
-        next.forceActiveFocus(Qt.TabFocusReason)
+        if (filtersOpen) search.forceActiveFocus(Qt.TabFocusReason)
+        else focusDefault(Qt.BacktabFocusReason)
+    }
+    function closeFilters() {
+        filtersOpen = false
+        clearFilters()
     }
 
     TodoWindowPlacement {
@@ -298,8 +318,16 @@ GX.ApplicationWindow {
             placement.saveBeforeHide()
         }
     }
-    Shortcut { sequence: "Escape"; enabled: todoWindow.visible && !rowMenu.visible && !editDialog.visible && !newEntry.visible && !removeDialog.visible; onActivated: todoWindow.hideWindow() }
-    Shortcut { sequences: [StandardKey.New]; enabled: todoWindow.visible && !newEntry.opened && !editDialog.opened && !removeDialog.opened; onActivated: newTodo.forceActiveFocus() }
+    Shortcut {
+        sequence: "Escape"
+        enabled: todoWindow.visible && !actionsMenu.visible && !rowMenu.visible && !editDialog.visible && !newEntry.visible && !removeDialog.visible
+        onActivated: {
+            if (todoWindow.filtersOpen) todoWindow.closeFilters()
+            else if (todoWindow.quickEntryOpen) todoWindow.closeQuickEntry()
+            else todoWindow.hideWindow()
+        }
+    }
+    Shortcut { sequences: [StandardKey.New]; enabled: todoWindow.visible && !newEntry.opened && !editDialog.opened && !removeDialog.opened; onActivated: todoWindow.showQuickEntry() }
     Shortcut {
         sequences: [StandardKey.Find]
         enabled: todoWindow.active && !newEntry.opened && !editDialog.opened && !removeDialog.opened
@@ -317,12 +345,13 @@ GX.ApplicationWindow {
         RowLayout {
             Layout.fillWidth: true
             spacing: Metrics.spaceXS
-            AppGlyph { glyph: "todo"; color: GX.GxdePalette.accent }
             GX.Label { text: qsTr("待办"); font.pixelSize: Metrics.bodySize; font.weight: Font.DemiBold; Accessible.role: Accessible.Heading }
             GX.Label {
                 visible: !!service.hostId
                 text: service.ready ? qsTr("%1 项").arg(todoWindow.rows.length)
                                     : qsTr("上次读取：%1 项").arg(todoWindow.rows.length)
+                Accessible.name: qsTr("共享所有者：%1").arg(service.hostId)
+                Accessible.description: [text, todoWindow.serviceStatus, todoWindow.confirmedNotice].filter(Boolean).join(" ")
                 font.pixelSize: Metrics.bodySize
                 color: GX.GxdePalette.dialogMessage
             }
@@ -350,6 +379,10 @@ GX.ApplicationWindow {
                     font.pixelSize: Metrics.bodySize
                     focus: true
                     GX.MenuItem {
+                        text: todoWindow.filtersOpen ? qsTr("收起待办筛选") : qsTr("展开待办筛选")
+                        onTriggered: Qt.callLater(todoWindow.filtersOpen ? todoWindow.closeFilters : todoWindow.showFilters)
+                    }
+                    GX.MenuItem {
                         objectName: "todoOnTop"
                         text: qsTr("待办窗口始终置顶")
                         checkable: true; checked: todoWindow.store.todoOnTop
@@ -376,6 +409,7 @@ GX.ApplicationWindow {
                 }
             }
             ActionIconButton {
+                id: newButton
                 objectName: "todoWindowNew"
                 glyph: "add"
                 text: qsTr("新建待办")
@@ -395,6 +429,7 @@ GX.ApplicationWindow {
             }
         }
         RowLayout {
+            visible: todoWindow.quickEntryOpen
             Layout.fillWidth: true
             AddField {
                 id: newTodo
@@ -407,6 +442,7 @@ GX.ApplicationWindow {
                 onAccepted: todoWindow.submitText(newTodo, null, null)
             }
             GX.Button {
+                id: quickAdd
                 highlighted: true
                 font.weight: Font.DemiBold
                 font.pixelSize: Metrics.bodySize
@@ -420,22 +456,6 @@ GX.ApplicationWindow {
                 rightPadding: Metrics.spaceM
                 enabled: todoWindow.canAdd(newTodo)
                 onClicked: todoWindow.submitText(newTodo, null, null)
-            }
-            ActionIconButton {
-                glyph: "filter"
-                text: todoWindow.filtersOpen ? qsTr("收起待办筛选") : qsTr("展开待办筛选")
-                checkable: true; checked: todoWindow.filtersOpen
-                focusPolicy: Qt.StrongFocus
-                onClicked: {
-                    if (!todoWindow.filtersOpen) todoWindow.showFilters()
-                    else {
-                        todoWindow.clearFilters()
-                        todoWindow.filtersOpen = false
-                        newTodo.forceActiveFocus(Qt.TabFocusReason)
-                    }
-                }
-                Keys.onReturnPressed: event => { if (!event.isAutoRepeat) clicked() }
-                Keys.onEnterPressed: event => { if (!event.isAutoRepeat) clicked() }
             }
         }
         DraftTransfer { field: newTodo }
@@ -474,13 +494,21 @@ GX.ApplicationWindow {
             ActionIconButton {
                 objectName: "todoClearFilters"
                 glyph: "close"
-                text: qsTr("清除筛选")
-                Accessible.name: qsTr("清除筛选")
                 visible: todoWindow.filtering
+                text: qsTr("清除筛选")
                 focusPolicy: Qt.StrongFocus
                 onClicked: todoWindow.clearFilters()
-                Keys.onReturnPressed: event => { if (!event.isAutoRepeat) todoWindow.clearFilters() }
-                Keys.onEnterPressed: event => { if (!event.isAutoRepeat) todoWindow.clearFilters() }
+                Keys.onReturnPressed: event => { if (!event.isAutoRepeat) clicked() }
+                Keys.onEnterPressed: event => { if (!event.isAutoRepeat) clicked() }
+            }
+            ActionIconButton {
+                glyph: "filter"
+                text: qsTr("收起待办筛选")
+                checkable: true; checked: todoWindow.filtersOpen
+                focusPolicy: Qt.StrongFocus
+                onClicked: todoWindow.closeFilters()
+                Keys.onReturnPressed: event => { if (!event.isAutoRepeat) clicked() }
+                Keys.onEnterPressed: event => { if (!event.isAutoRepeat) clicked() }
             }
         }
         ListView {
@@ -537,7 +565,7 @@ GX.ApplicationWindow {
                         }
                     }
                 }
-                newTodo.forceActiveFocus(Qt.TabFocusReason)
+                todoWindow.focusDefault(Qt.TabFocusReason)
             }
             spacing: 0
             clip: true
@@ -720,19 +748,17 @@ GX.ApplicationWindow {
             ColumnLayout {
                 anchors.centerIn: parent
                 width: Math.max(0, parent.width - 12)
-                visible: service.ready && todoList.count === 0
+                visible: service.ready && todoWindow.filtering && todoList.count === 0
                 spacing: Metrics.spaceXS
                 GX.Label {
                     Layout.alignment: Qt.AlignHCenter
                     font.pixelSize: Metrics.bodySize
-                    text: !todoWindow.rows.length ? qsTr("没有待办")
-                          : search.text.length ? qsTr("本次搜索无结果") : qsTr("没有符合条件的待办")
+                    text: search.text.length ? qsTr("本次搜索无结果") : qsTr("没有符合条件的待办")
                     font.bold: true
                 }
                 GX.Label {
                     Layout.fillWidth: true
-                    text: !todoWindow.rows.length ? qsTr("输入后按回车，或用 + 新建。")
-                          : qsTr("清除筛选可查看全部待办。")
+                    text: qsTr("清除筛选可查看全部待办。")
                     visible: todoList.height >= 42
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
@@ -742,6 +768,7 @@ GX.ApplicationWindow {
             }
         }
         RowLayout {
+            visible: todoWindow.needsServiceAttention || service.busy
             Layout.fillWidth: true
             GX.BusyIndicator {
                 visible: todoWindow.loadingList
@@ -754,11 +781,9 @@ GX.ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 text: todoWindow.loadingList ? todoWindow.serviceStatus
-                    : service.busy ? qsTr("正在保存…") : !service.ready || service.error ? qsTr("待办需要核对")
-                    : todoWindow.confirmedNotice || qsTr("待办已同步。")
+                    : service.busy ? qsTr("正在保存…") : qsTr("待办需要核对")
                 elide: Text.ElideRight
-                Accessible.name: service.hostId ? qsTr("共享所有者：%1").arg(service.hostId)
-                                : todoWindow.loadingList ? text : qsTr("等待待办主机")
+                Accessible.name: service.hostId || todoWindow.loadingList ? text : qsTr("等待待办主机")
                 Accessible.description: text
                 color: GX.GxdePalette.dialogMessage
                 font.pixelSize: Metrics.captionSize
@@ -829,7 +854,7 @@ GX.ApplicationWindow {
                     const previous = service.unconfirmedAdd
                     service.finishAddReview()
                     newTodo.text = previous
-                    newTodo.forceActiveFocus()
+                    todoWindow.showQuickEntry()
                 }
             }
         }
@@ -937,7 +962,7 @@ GX.ApplicationWindow {
                         entryContent.scrollTo(entryContent.originY)
                 }
                 GX.Label {
-                    visible: !entryTransfer.visible || todoWindow.needsServiceAttention
+                    visible: todoWindow.needsServiceAttention || service.busy
                     text: todoWindow.serviceStatus
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap

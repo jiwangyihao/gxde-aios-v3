@@ -104,11 +104,11 @@ class Desktop(_Desktop):
     def open_todo(self):
         self.main_window()
         self.click('待办')
-        self.find('新的待办内容')
+        self.find('待办窗口操作')
 
     def close_todo(self):
         self.key('Escape')
-        self.absent('新的待办内容')
+        self.absent('待办窗口操作')
 
     def toggle_on_top(self, was_on):
         self.open_todo()
