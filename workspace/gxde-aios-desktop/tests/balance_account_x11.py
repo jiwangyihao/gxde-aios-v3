@@ -191,12 +191,19 @@ def panel_matches(nodes, bounds, source, expected, sources, diagnostic):
         if any(' · 查询时间 ' in text(node) for node in block) != success:
             return reject('metric-caption')
         money = {match for node in block for match in re.findall(r'\b[0-9]+(?:\.[0-9]+)?\s+(?:CNY|USD)\b', text(node))}
-        if money != (set(re.findall(r'\b[0-9]+(?:\.[0-9]+)?\s+(?:CNY|USD)\b', value)) if success else set()):
+        expected_money = set(re.findall(r'\b[0-9]+(?:\.[0-9]+)?\s+(?:CNY|USD)\b', value)) if success else set()
+        if provider == 'gateway' and success:
+            if not any(' · 令牌已用：0 USD · 查询时间 ' in text(node) for node in block):
+                return reject('metric-caption')
+            expected_money.add('0 USD')
+        if money != expected_money:
             return reject('metric-money')
     if positions[0] == positions[1]:
         return reject('metric-value')
     # Session metrics are not balances; exact fixtures never become a combined total.
     allowed = set(re.findall(r'\b[0-9]+(?:\.[0-9]+)?\s+(?:CNY|USD)\b', expected)) if expected in AMOUNTS[source] else set()
+    if source == 'gateway' and expected in AMOUNTS[source]:
+        allowed.add('0 USD')
     amounts = {match for node in nodes for match in re.findall(r'\b[0-9]+(?:\.[0-9]+)?\s+(?:CNY|USD)\b', text(node))}
     return (amounts == allowed and not any(text(node) == '查询中…' for node in nodes)) or reject('pending-query')
 

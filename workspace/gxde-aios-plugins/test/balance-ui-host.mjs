@@ -333,8 +333,9 @@ function checkDocument(body, phase) {
     const caption = '来源：' + sources[source].origin + sources[source].path
       + (source === 'deepseek' ? '（账户）' : '（令牌；单位来自 /api/status）');
     if (phase === 'nonzero' || phase === 'zero') {
-      requireState(typeof model.caption === 'string' && model.caption.startsWith(caption + ' · 查询时间 '));
-      const timestamp = model.caption.slice((caption + ' · 查询时间 ').length);
+      const prefix = caption + (source === 'gateway' ? ' · 令牌已用：0 USD' : '') + ' · 查询时间 ';
+      requireState(typeof model.caption === 'string' && model.caption.startsWith(prefix));
+      const timestamp = model.caption.slice(prefix.length);
       requireState(new Date(timestamp).toISOString() === timestamp);
     } else requireState(model.caption === caption);
   }

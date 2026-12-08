@@ -83,6 +83,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
       + 'Starts official dsh-base/web with Portal, Todo and the native account balance panel.\n'
       + 'Balance uses DSH credentials. To add a New API balance, supply --patch FILE with an overlay row\n'
       + '  {"id":"gxde-plugin-balance","config":{"gateway":{"origin":"https://gateway.example","credentialRef":"RELAY_API_KEY"}}}.\n'
+      + 'Leave gateway.source as "token" (default) for key quota, or set it to "dashboard" for account usage, not remaining balance.\n'
       + 'Use a dedicated credential reference, never a key value. Open 账户余额 in the desktop extensions.\n'
       + 'Remote companion uses native local pairing/settings; configure its Server URL there to opt in.\n'
       + 'Remote terminals, model tools, host control and Codex/ACP backends are disabled by default.\n'

@@ -398,10 +398,14 @@ def panel_matches(nodes, bounds, phase, sources):
             return False
         if any(' · 查询时间 ' in text(node) for node in block) != (phase in ('nonzero', 'zero')):
             return False
+        if source == 'gateway' and phase in ('nonzero', 'zero') and not any(
+                ' · 令牌已用：0 USD · 查询时间 ' in text(node) for node in block):
+            return False
     if positions[0] == positions[1]:
         return False
     stale = set().union(*(set(value.values()) for value in VALUES.values())) - set(VALUES[phase].values())
-    if any(value in text(node) for value in stale for node in nodes):
+    if any(value in text(node).replace(' · 令牌已用：0 USD · 查询时间 ', ' · 查询时间 ')
+           for value in stale for node in nodes):
         return False
     return phase in ('nonzero', 'zero') or not any(
         re.search(r'\b[0-9]+(?:\.[0-9]+)?\s+(?:CNY|USD)\b', text(node)) for node in nodes)
