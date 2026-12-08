@@ -549,10 +549,43 @@ private slots:
                 auto *editor = QAccessible::queryAccessibleInterface(dialog->activeFocusItem());
                 QVERIFY(editor && editor->role() == QAccessible::EditableText && !editor->state().readOnly);
                 QCOMPARE(editor->text(QAccessible::Name), QCoreApplication::translate("DataDirectoryPage", "新数据目录"));
+                const bool exerciseFeedback = narrow && !longCaption;
+                if (exerciseFeedback) QTest::keyClick(dialog, Qt::Key_X);
                 QTest::keyClick(dialog, Qt::Key_Tab);
                 auto *browse = QAccessible::queryAccessibleInterface(dialog->activeFocusItem());
                 QVERIFY(browse && browse->role() == QAccessible::Button);
                 QCOMPARE(browse->text(QAccessible::Name), QCoreApplication::translate("DataDirectoryPage", "浏览目录…"));
+                if (exerciseFeedback) {
+                    QTest::keyClick(dialog, Qt::Key_Tab);
+                    auto *submit = dialog->activeFocusItem();
+                    auto *submitRole = QAccessible::queryAccessibleInterface(submit);
+                    QVERIFY(submitRole && submitRole->role() == QAccessible::Button);
+                    QCOMPARE(submitRole->text(QAccessible::Name), QCoreApplication::translate("DataDirectoryPage", "切换桌面数据目录"));
+                    QTest::keyClick(dialog, Qt::Key_Space);
+                    const QString rejection = localeName == QStringLiteral("zh_CN")
+                        ? QStringLiteral("请选择已存在的本地目录，不能使用相对路径或符号链接。")
+                        : QStringLiteral("Choose an existing local folder using its absolute path. Symbolic links are not supported.");
+                    QQuickItem *alert = nullptr;
+                    QTRY_VERIFY((alert = findVisualItem(section, [&](QQuickItem *item) {
+                        return item->property("text").toString() == rejection;
+                    })) != nullptr);
+                    auto *alertRole = QAccessible::queryAccessibleInterface(alert);
+                    QVERIFY(alertRole && alertRole->role() == QAccessible::AlertMessage);
+                    QCOMPARE(alertRole->text(QAccessible::Name), rejection);
+                    const QFont originalFont = QApplication::font();
+                    const auto restoreFont = qScopeGuard([&] { QApplication::setFont(originalFont); });
+                    const auto initialWidth = submit->implicitWidth();
+                    QFont large = originalFont;
+                    large.setPointSizeF(qMax<qreal>(18.0, originalFont.pointSizeF() * 1.6));
+                    QApplication::setFont(large);
+                    QTRY_VERIFY(submit->implicitWidth() > initialWidth);
+                    QString problem;
+                    QTRY_VERIFY2((problem = itemBoundsProblem(alert, dialog)).isEmpty(), qPrintable(problem));
+                    QTRY_VERIFY2((problem = itemBoundsProblem(submit, dialog)).isEmpty(), qPrintable(problem));
+                    QCOMPARE(dialog->activeFocusItem(), submit);
+                    QTest::keyClick(dialog, Qt::Key_Backtab);
+                    QTRY_COMPARE(QAccessible::queryAccessibleInterface(dialog->activeFocusItem()), browse);
+                }
                 QTest::keyClick(dialog, Qt::Key_Backtab);
                 QCOMPARE(QAccessible::queryAccessibleInterface(dialog->activeFocusItem()), editor);
                 QTest::keyClick(dialog, Qt::Key_Backtab);
@@ -574,6 +607,10 @@ private slots:
             QTest::keyClick(dialog, Qt::Key_Tab, Qt::ControlModifier | Qt::ShiftModifier);
             checkPage(index);
         }
+        QTest::keyClick(dialog, Qt::Key_PageDown, Qt::ControlModifier);
+        checkPage(Engine);
+        QTest::keyClick(dialog, Qt::Key_PageUp, Qt::ControlModifier);
+        checkPage(Proxy);
         QTest::keyClick(dialog, Qt::Key_Down); checkPage(Engine);
         QTest::keyClick(dialog, Qt::Key_Up); checkPage(Proxy);
         QTest::keyClick(dialog, Qt::Key_Tab);

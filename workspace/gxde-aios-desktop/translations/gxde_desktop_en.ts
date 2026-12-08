@@ -1916,6 +1916,10 @@ Text and images remain local. Check the conversation list, then explicitly resto
     <context>
         <name>DeskStore</name>
         <message>
+            <source>请选择已存在的本地目录，不能使用相对路径或符号链接。</source>
+            <translation>Choose an existing local folder using its absolute path. Symbolic links are not supported.</translation>
+        </message>
+        <message>
             <source>朗读</source>
             <translation>Read aloud</translation>
         </message>

@@ -8,6 +8,7 @@ ColumnLayout {
     id: page
     required property var store
     required property var ownerWindow
+    signal feedbackReady(Item message)
     spacing: Metrics.spaceM
     GX.Label { Layout.fillWidth: true; text: qsTr("桌面数据目录"); font.bold: true; font.pixelSize: Metrics.titleSize; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading }
     GX.Label {
@@ -56,6 +57,7 @@ ColumnLayout {
         GX.Button { text: qsTr("浏览目录…"); onClicked: page.store.chooseDataDirectory(page.ownerWindow) }
     }
     GX.Button {
+        id: applyDirectory
         visible: !page.store.dataDirectoryFixed
         highlighted: true
         text: qsTr("切换桌面数据目录"); enabled: candidate.text.length > 0
@@ -64,11 +66,17 @@ ColumnLayout {
                 result.text = qsTr("已启用所选目录。原目录保留，暂存内容和待办未移动。")
                 candidate.clear()
             } else result.text = page.store.error
+            result.revealWhenFocused()
         }
     }
     GX.Label {
         id: result; Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.WrapAnywhere
         Accessible.role: Accessible.AlertMessage
+        function revealWhenFocused() {
+            if (text.length && applyDirectory.activeFocus) page.feedbackReady(result)
+        }
+        onHeightChanged: revealWhenFocused()
+        onYChanged: revealWhenFocused()
     }
     Connections {
         target: page.store
