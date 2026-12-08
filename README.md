@@ -1,8 +1,8 @@
 # GXDE AIOS
 
-**状态：桌面产品持续收口，原机整体验收与正式发行未完成；144 个有效条目中，71 项尚待收口。**
+**状态：桌面产品持续收口，原机整体验收与正式发行未完成；144 个有效条目中，70 项尚待收口。**
 
-统计更新（北京时间）**2026-12-08 10:09:18（UTC+08:00）** · 本页统计的代码 **`f43a489`** · 实时公开主线 [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
+统计更新（北京时间）**2026-12-08 11:32:19（UTC+08:00）** · 本页统计的代码 **`6a73c93`** · 实时公开主线 [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
 
 **桌面做产品，DSH 做内核，不复刻 Gemini CLI。** [运行与安装](#官方-dsh-发行入口) · [源码导航](#文件导航) · [逐项台账](workspace/contracts/COVERAGE_MATRIX.json) · [公开实拍/缺陷](docs/real-device-qa/PROGRESS.md)。静态代码号绑定本页统计，实时徽章跟随公开 `main`（可能缓存一分钟）。
 
@@ -47,7 +47,7 @@
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 官方 DSH 直接承载 | 36 | 18 | 12 | 0 | **24** |
 | DSH + 桌面接入 | 65 | 44 | 29 | 0 | **36** |
-| GXDE 桌面产品 | 43 | 41 | 32 | 0 | **11** |
+| GXDE 桌面产品 | 43 | 41 | 33 | 0 | **10** |
 | 已取消（F111） | 1 | 0 | 0 | 0 | **0** |
 
 “合入”只计有实际实现绑定且进入上述代码祖先链的条目；隔离/真机按各自整行签收，三列可重叠、不可相加。剩余直接取台账的未关闭项，不用历史通过数相减；取消项不算待办。局部截图、编译或一次修复通过不升格为整行完成。
@@ -81,7 +81,7 @@
 | N08 · 可插拔静态形象、逐作品署名、关闭和缺包 | 部分实现：星小火随独立数据包安装，首次显示带逐图署名，关闭后重启仍隐藏。运行中换色同步切换图片与署名。同版本覆盖恢复缺失署名，卸载保留其他形象包与用户设置。 立绘已放大，主窗只留两行署名，完整出处和许可可在详情中复制。 侧栏和设置页许可窗的选中文字对比度实测为浅色 6.69:1、深色 7.35:1。 移动发行目录后，选装包的两张图和许可仍能读到。 Windows 和 macOS 选装 ZIP 已核对目录层级，Linux 测试能读回两张图和许可。 | 在正式系统安装及目标平台复验形象显示和设置。 |
 N03 公开源码核对点：[真实模型接收端的字节/来源断言](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/tests/attachments/verify.py#L78-L113)、[仅本机预览提示](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/AttachmentPreviewDialog.qml#L58-L64)、[明确发送边界](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/ChatComposer.qml#L193-L197)。源码可审计，不公开私有原始收件或截图。
 ## 最近合入（日期为提交的北京时间）
-- **2026-12-08 · 其他主线：** [W8 F044: 由宿主准备选中暂存项的本地朗读预览 · `f43a489`](https://github.com/jiwangyihao/gxde-aios-v3/commit/f43a489e4257159c4efd5990e15876ab94afe4f3)；[M9 DOCS: 记录推理强度恢复模型默认值的整行验收 · `548b682`](https://github.com/jiwangyihao/gxde-aios-v3/commit/548b6821268e2c6b1b70b98097dbdbade378e91e)；[W3 F076: 支持从会话强度菜单恢复模型默认值 · `69c9899`](https://github.com/jiwangyihao/gxde-aios-v3/commit/69c9899ac8517669d002dfcb186f9c576ec581c0)；[M9 DOCS: 记录 DeepSeek 余额查询与失败未知态整行通过 · `8b6b176`](https://github.com/jiwangyihao/gxde-aios-v3/commit/8b6b176f72a943b39adb61b35282e079a46787aa)；[W6 F086: 覆盖正式余额查询与未知态整行验证 · `bc0be86`](https://github.com/jiwangyihao/gxde-aios-v3/commit/bc0be86f25d81bfe26de49f60d203bf26e1b33e2)；[M9 DOCS: 记录会话置顶与普通排序分别持久化 · `13ff327`](https://github.com/jiwangyihao/gxde-aios-v3/commit/13ff3276e59c1d33f56b28909911d163e36421f2)；[W1 F141: 分开保存会话置顶顺序与工作区排序 · `4ea10f6`](https://github.com/jiwangyihao/gxde-aios-v3/commit/4ea10f6848649e74e68552400911d6e6a4faf2ee)；[M9 DOCS: 记录聊天主题和不透明回退整行通过 · `b7a7767`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b7a7767d944df6c0bff827928f850f3b137b0e06)。
+- **2026-12-08 · 其他主线：** [W8 F032: 验证非空暂存与已连接宿主的原件传输边界 · `6a73c93`](https://github.com/jiwangyihao/gxde-aios-v3/commit/6a73c9333b5e713df142a29885878b34ec3921ef)；[M9 DOCS: 记录传送门朗读与停止播放的整行验收 · `4d9c92e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/4d9c92e33a965b25cf7d849ec3880a568b427175)；[W8 F044: 由宿主准备选中暂存项的本地朗读预览 · `f43a489`](https://github.com/jiwangyihao/gxde-aios-v3/commit/f43a489e4257159c4efd5990e15876ab94afe4f3)；[M9 DOCS: 记录推理强度恢复模型默认值的整行验收 · `548b682`](https://github.com/jiwangyihao/gxde-aios-v3/commit/548b6821268e2c6b1b70b98097dbdbade378e91e)；[W3 F076: 支持从会话强度菜单恢复模型默认值 · `69c9899`](https://github.com/jiwangyihao/gxde-aios-v3/commit/69c9899ac8517669d002dfcb186f9c576ec581c0)；[M9 DOCS: 记录 DeepSeek 余额查询与失败未知态整行通过 · `8b6b176`](https://github.com/jiwangyihao/gxde-aios-v3/commit/8b6b176f72a943b39adb61b35282e079a46787aa)；[W6 F086: 覆盖正式余额查询与未知态整行验证 · `bc0be86`](https://github.com/jiwangyihao/gxde-aios-v3/commit/bc0be86f25d81bfe26de49f60d203bf26e1b33e2)；[M9 DOCS: 记录会话置顶与普通排序分别持久化 · `13ff327`](https://github.com/jiwangyihao/gxde-aios-v3/commit/13ff3276e59c1d33f56b28909911d163e36421f2)。
 
 ## 发布前 TODO
 - 优先完成 GXDE OS 本土控件清单，逐页核对菜单、长文、反馈、文件确认和焦点；用同版真机实拍验收。
