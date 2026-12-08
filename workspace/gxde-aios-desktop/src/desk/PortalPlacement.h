@@ -17,9 +17,11 @@ public:
     Q_INVOKABLE void fitAutomatic(QWindow *window, const QRect &opening, int contentHeight) const;
     // After manual flags/size have been restored, before show().
     Q_INVOKABLE void beginManual(QWindow *window, bool fitToContent);
+    Q_INVOKABLE void activateManual(QWindow *window);
     Q_INVOKABLE void fitManualContent(int height);
-    // Keep the managed X11 window bound during a fullscreen hide, not a drag presentation.
+    // Keep the manual window binding during a policy hide, not a drag presentation.
     Q_INVOKABLE bool suspendManualForFullscreen();
+    Q_INVOKABLE bool manualSuspendedForFullscreen() const { return m_fullscreenSuspended; }
     Q_INVOKABLE bool resumeManualAfterFullscreen();
     // Before hide() or reconfiguring the window as an automatic overlay.
     Q_INVOKABLE void endManual();

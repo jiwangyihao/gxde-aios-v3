@@ -1,5 +1,6 @@
 #include "native.h"
 #include <gxde_portal/drag_popup.h>
+#include <gxde_portal/foreground_fullscreen.h>
 #include <gxde_portal/native_window_grid.h>
 
 #include <QApplicationStatic>
@@ -599,6 +600,24 @@ QMetaObject::Connection observeNativeWindowGrid(IOverlayWindow &overlay, QObject
     if (context && changed)
         changed(false);
     return {};
+}
+#ifndef GXDE_PORTAL_WAYLAND
+QMetaObject::Connection observeForegroundFullscreen(ITaskWindows &, QObject &, std::function<void(bool)>)
+{
+    return {};
+}
+#endif
+#ifndef GXDE_PORTAL_PASSIVE_MAP
+Status restoreWaylandPanel(QWindow &)
+{
+    return {Code::Unsupported, QStringLiteral("Passive Wayland panel remapping is unavailable")};
+}
+bool releasePassiveWaylandPanel(QWindow &) { return false; }
+#endif
+void activateManualPortal(QWindow &panel)
+{
+    if (releasePassiveWaylandPanel(panel)) panel.show(); // This explicit open uses the normal toplevel.
+    panel.requestActivate();
 }
 std::unique_ptr<ITaskWindows> createTaskWindows()
 {

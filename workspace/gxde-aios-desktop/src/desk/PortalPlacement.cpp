@@ -1,5 +1,8 @@
 #include "PortalPlacement.h"
 #include "preferences/PreferenceTargetFile.h"
+#ifdef Q_OS_LINUX
+#include <gxde_portal/foreground_fullscreen.h>
+#endif
 
 #include <QDir>
 #include <QEvent>
@@ -106,6 +109,16 @@ void PortalPlacement::fitAutomatic(QWindow *window, const QRect &opening, int co
     if (target != window->geometry()) window->setGeometry(target);
 }
 
+void PortalPlacement::activateManual(QWindow *window)
+{
+    if (!window) return;
+#ifdef Q_OS_LINUX
+    gxde::platform::activateManualPortal(*window);
+#else
+    window->requestActivate();
+#endif
+}
+
 void PortalPlacement::beginManual(QWindow *window, bool fitToContent)
 {
     m_fullscreenSuspended = false;
@@ -166,7 +179,8 @@ void PortalPlacement::fitManualContent(int height)
 
 bool PortalPlacement::suspendManualForFullscreen()
 {
-    if (!isX11() || !m_window || !m_window->isVisible()) return false;
+    if (!m_window || !m_window->isVisible()) return false;
+    if (!isX11() && !QGuiApplication::platformName().startsWith(QLatin1String("wayland"))) return false;
     remember(true);
     m_fullscreenSuspended = true;
     return true;
@@ -178,6 +192,13 @@ bool PortalPlacement::resumeManualAfterFullscreen()
     m_fullscreenSuspended = false;
     const QPointer<QWindow> window = m_window;
     if (!window || window->isVisible()) return false;
+#ifdef Q_OS_LINUX
+    if (!isX11()) {
+        const auto result = gxde::platform::restoreWaylandPanel(*window);
+        if (!result) qWarning().noquote() << result.message;
+        return bool(result);
+    }
+#endif
     // Qt's xcb backend uses this hint to map with _NET_WM_USER_TIME=0.
     // Unlike WindowDoesNotAcceptFocus it does not disable a later user click.
     constexpr auto hint = "_q_showWithoutActivating";
@@ -195,6 +216,9 @@ void PortalPlacement::endManual()
     m_settle.stop();
     if (m_window) {
         m_window->removeEventFilter(this);
+#ifdef Q_OS_LINUX
+        gxde::platform::releasePassiveWaylandPanel(*m_window);
+#endif
         disconnect(m_window, nullptr, this, nullptr);
         if (m_window->minimumSize() != m_normalMinimumSize)
             m_window->setMinimumSize(m_normalMinimumSize);

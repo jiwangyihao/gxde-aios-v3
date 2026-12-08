@@ -1,4 +1,5 @@
 #include "native.h"
+#include <gxde_portal/foreground_fullscreen.h>
 
 #include "treeland-dde-shell-v1-client-protocol.h"
 #include "wlr-foreign-toplevel-management-unstable-v1-client-protocol.h"
@@ -193,11 +194,11 @@ wl_seat *bindSeat(WaylandConnection &connection, uint32_t name, uint32_t version
 }
 
 class WaylandTasks final : public ITaskWindows {
+    struct Snapshot : TaskWindow { bool fullscreen = false; };
     struct Toplevel {
         WaylandTasks *owner;
         zwlr_foreign_toplevel_handle_v1 *handle;
-        TaskWindow pending;
-        TaskWindow published;
+        Snapshot pending, published;
         bool complete = false;
     };
 public:
@@ -236,6 +237,22 @@ public:
             zwlr_foreign_toplevel_manager_v1_stop(manager_);
             zwlr_foreign_toplevel_manager_v1_destroy(manager_);
         }
+    }
+
+    std::optional<bool> foregroundFullscreen() const
+    {
+        if (!manager_ || !connection_.status() || zwlr_foreign_toplevel_manager_v1_get_version(manager_) < 2)
+            return std::nullopt; // v1 reports activation but cannot report fullscreen.
+        std::optional<bool> result;
+        for (const auto &entry : toplevels_) {
+            const auto &top = *entry.second;
+            if (!top.complete || !top.published.active)
+                continue;
+            if (result.has_value())
+                return std::nullopt; // No unique foreground handle.
+            result = top.published.fullscreen;
+        }
+        return result;
     }
 
     Status list(QList<TaskWindow> &windows) override
@@ -335,12 +352,14 @@ private:
                 auto &window = static_cast<Toplevel *>(data)->pending;
                 window.active = false;
                 window.minimized = false;
+                window.fullscreen = false;
                 const auto *bytes = static_cast<const unsigned char *>(states->data);
                 for (size_t i = 0; i + sizeof(uint32_t) <= states->size; i += sizeof(uint32_t)) {
                     uint32_t state;
                     std::memcpy(&state, bytes + i, sizeof(state));
                     window.active |= state == ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_ACTIVATED;
                     window.minimized |= state == ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_MINIMIZED;
+                    window.fullscreen |= state == ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_FULLSCREEN;
                 }
             },
             [](void *data, zwlr_foreign_toplevel_handle_v1 *) {
@@ -549,9 +568,12 @@ public:
         if (!registry_)
             return;
         static const wl_registry_listener listener = {
-            [](void *data, wl_registry *, uint32_t name, const char *interface, uint32_t) {
-                if (std::strcmp(interface, "zwlr_layer_shell_v1") == 0)
-                    static_cast<QtLayerGrant *>(data)->layerName_ = name;
+            [](void *data, wl_registry *, uint32_t name, const char *interface, uint32_t version) {
+                if (std::strcmp(interface, "zwlr_layer_shell_v1") == 0) {
+                    auto *grant = static_cast<QtLayerGrant *>(data);
+                    grant->layerName_ = name;
+                    grant->layerVersion_ = version;
+                }
             },
             [](void *data, wl_registry *, uint32_t name) {
                 auto *self = static_cast<QtLayerGrant *>(data);
@@ -572,7 +594,7 @@ public:
         // display_ is borrowed from Qt, never disconnected here.
     }
 
-    Status check()
+    Status check(uint32_t minimumVersion = 1)
     {
         if (!display_)
             return {Code::Unsupported, QStringLiteral("Qt does not expose the host's Wayland display")};
@@ -616,6 +638,8 @@ public:
             return {Code::Failed, QStringLiteral("Qt's compositor did not answer within 500 ms")};
         if (!layerName_)
             return {Code::Unsupported, QStringLiteral("Qt's Wayland connection is not granted wlr-layer-shell")};
+        if (layerVersion_ < minimumVersion)
+            return {Code::Unsupported, QStringLiteral("On-demand panel input requires wlr-layer-shell v4")};
         return {};
     }
 private:
@@ -628,6 +652,7 @@ private:
     wl_event_queue *queue_ = nullptr;
     wl_registry *registry_ = nullptr;
     uint32_t layerName_ = 0;
+    uint32_t layerVersion_ = 0;
 };
 #endif
 
@@ -741,3 +766,70 @@ std::unique_ptr<IDragWatcher> waylandDrag() { return std::make_unique<WaylandDra
 std::unique_ptr<ITaskWindows> waylandTasks() { return std::make_unique<WaylandTasks>(); }
 std::unique_ptr<NativeOverlay> waylandOverlay(QWindow &window) { return std::make_unique<WaylandOverlay>(window); }
 } // namespace gxde::platform::linuxportal
+
+namespace gxde::platform {
+QMetaObject::Connection observeForegroundFullscreen(ITaskWindows &tasks, QObject &context,
+                                                   std::function<void(bool)> changed)
+{
+    const auto *source = dynamic_cast<const linuxportal::WaylandTasks *>(&tasks);
+    if (!source)
+        return {};
+    const auto initial = source->foregroundFullscreen();
+    const auto subscription = QObject::connect(&tasks, &ITaskWindows::windowsChanged, &context,
+            [source, changed, last = initial]() mutable {
+        const auto next = source->foregroundFullscreen();
+        if (next && next != last) {
+            last = next;
+            changed(*next);
+        }
+    });
+    if (initial)
+        changed(*initial);
+    return subscription;
+}
+
+#ifdef GXDE_PORTAL_PASSIVE_MAP
+namespace {
+const QString passiveController = QStringLiteral("gxdePassivePortalController");
+}
+
+Status restoreWaylandPanel(QWindow &panel)
+{
+    using Layer = LayerShellQt::Window;
+    if (panel.isVisible())
+        return {Code::Invalid, QStringLiteral("A passive restore requires a hidden panel")};
+    linuxportal::QtLayerGrant grant;
+    if (const auto status = grant.check(4); !status) return status;
+    auto *layer = panel.findChild<Layer *>(Qt::FindDirectChildrenOnly);
+    if (layer && layer->objectName() != passiveController)
+        return {Code::Busy, QStringLiteral("The panel already has another native role")};
+    if (!layer) {
+        // An xdg_toplevel is eligible for focus on map, even without an activation token.
+        // Assign the passive role before mapping this window; no drag grant or focus request.
+        if (panel.handle()) panel.destroy();
+        layer = Layer::get(&panel);
+        layer->setObjectName(passiveController);
+        layer->setScope(QStringLiteral("gxde-portal-passive-restore"));
+        layer->setLayer(Layer::LayerTop);
+        layer->setAnchors(Layer::AnchorNone);
+        layer->setExclusiveZone(0);
+        layer->setActivateOnShow(false);
+        layer->setKeyboardInteractivity(Layer::KeyboardInteractivityOnDemand);
+    }
+    layer->setDesiredSize(panel.size());
+    panel.show();
+    return {};
+}
+
+bool releasePassiveWaylandPanel(QWindow &panel)
+{
+    QPointer<LayerShellQt::Window> layer = panel.findChild<LayerShellQt::Window *>(
+            passiveController, Qt::FindDirectChildrenOnly);
+    if (!layer) return false;
+    layer->setObjectName({}); // Native surface teardown can reenter presentation cleanup.
+    panel.destroy();
+    delete layer.data();
+    return true;
+}
+#endif
+} // namespace gxde::platform

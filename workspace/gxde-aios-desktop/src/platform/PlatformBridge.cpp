@@ -14,6 +14,7 @@
 #endif
 #ifdef Q_OS_LINUX
 #include <gxde_portal/drag_popup.h>
+#include <gxde_portal/foreground_fullscreen.h>
 #include <gxde_portal/native_window_grid.h>
 #endif
 #ifdef GXDE_DESKTOP_WINDOW_GRID
@@ -277,10 +278,15 @@ PlatformBridge::PlatformBridge(QObject *parent) : QObject(parent), m_drag(create
         cancelWindowGrid();
         if (alive) emit portalDismissed();
     });
-    connect(m_drag.get(), &IDragWatcher::fullscreenChanged, this, [this](bool fullscreen) {
+    const auto updateFullscreen = [this](bool fullscreen) {
+        if (m_fullscreen == fullscreen) return;
         m_fullscreen = fullscreen;
         emit fullscreenChanged(fullscreen);
-    });
+    };
+#ifdef Q_OS_LINUX
+    if (!observeForegroundFullscreen(*m_navigation->tasks, *this, updateFullscreen))
+#endif
+        connect(m_drag.get(), &IDragWatcher::fullscreenChanged, this, updateFullscreen);
     connect(m_navigation->tasks.get(), &ITaskWindows::windowsChanged, this, &PlatformBridge::refreshWindows);
     connect(m_theme.get(), &PlatformTheme::changed, this, &PlatformBridge::themeChanged);
     const auto state = m_drag->start();

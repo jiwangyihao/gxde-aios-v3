@@ -97,7 +97,8 @@ GX.ApplicationWindow {
             if (visible) return
             if (!panelPinned && !store.hasStagedItems) {
                 placement.endManual()
-            } else if (placement.resumeManualAfterFullscreen()) {
+            } else if (placement.manualSuspendedForFullscreen()) {
+                if (!placement.resumeManualAfterFullscreen()) return
                 store.refreshAvailability()
                 platform.refreshWindows()
             } else {
@@ -129,7 +130,7 @@ GX.ApplicationWindow {
             automaticOpening = false
             show()
             raise()
-            requestActivate()
+            placement.activateManual(portal)
             return true
         }
         // A global drag must not reconfigure or refocus an already-open manual window.
