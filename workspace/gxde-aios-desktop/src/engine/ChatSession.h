@@ -162,7 +162,7 @@ private:
     void recoverImagePrompts(const QString &reason);
     QVariantMap promptModel() const;
     QVariantMap modelReasoning(const QVariantMap &selection) const;
-    bool changeModelSelection(const QJsonObject &selection);
+    bool changeModelSelection(const QJsonObject &selection, bool fromEffortMenu = false);
     void queueAction(const QString &itemId, const QJsonObject &action);
     bool canAct();
     bool addRequest(const QJsonObject &event, quint64 epoch);

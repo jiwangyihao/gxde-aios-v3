@@ -149,7 +149,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(transport.authenticated(), 1000);
         auto *session = attach(engine, "a", route("alpha"));
         const auto displayed = session->reasoningEffortTarget();
-        QVERIFY(!session->setReasoningEffort("", displayed));
+        QVERIFY(session->setReasoningEffort("", displayed)); // Already on the provider default: no write.
         QVERIFY(!session->setReasoningEffort("steady", displayed));
         QVERIFY(host.writes.isEmpty());
         QVERIFY(session->setReasoningEffort("deep", displayed));
@@ -165,6 +165,14 @@ private slots:
         QCOMPARE(session->model(), host.selections.value("a").toVariantMap());
         QCOMPARE(session->reasoningEffort(), QStringLiteral("deep"));
         QVERIFY(!session->setReasoningEffort("brief", displayed));
+        QVERIFY(!session->setReasoningEffort("", displayed)); // Stale clear must not erase the new override.
+        QVERIFY(session->setReasoningEffort("", session->reasoningEffortTarget()));
+        QTRY_VERIFY_WITH_TIMEOUT(session->m_modelChangeId.isEmpty(), 1000);
+        QCOMPARE(host.writes.size(), 2);
+        QCOMPARE(host.selections.value("a"), route("alpha")); // No empty string, null, or invented level on the wire.
+        QCOMPARE(session->model(), host.selections.value("a").toVariantMap());
+        QCOMPARE(session->reasoningEffort(), QStringLiteral("brief"));
+        QCOMPARE(host.selections.value("b"), route("beta"));
         session->setModel("beta", "shared");
         QTRY_VERIFY_WITH_TIMEOUT(session->m_modelChangeId.isEmpty(), 1000);
         QCOMPARE(host.selections.value("a"), route("beta"));
@@ -318,6 +326,26 @@ private slots:
         QVERIFY(second.writes.isEmpty());
         QCOMPARE(replacement->reasoningEffort(), QStringLiteral("brief"));
         QCOMPARE(second.selections.value("a"), route("alpha"));
+    }
+
+    void capabilityRemovedWhileClearingCannotWrite()
+    {
+        ControlsPeer host;
+        QVERIFY(host.listen(QHostAddress::LocalHost));
+        DshTransport transport;
+        ChatEngine engine(&transport);
+        useHttpControls(engine, transport);
+        transport.login(host.launch());
+        QTRY_VERIFY_WITH_TIMEOUT(transport.authenticated(), 1000);
+        auto *session = attach(engine, "a", route("alpha", "shared", "deep"));
+        const auto target = session->reasoningEffortTarget();
+        const auto connection = connect(session, &ChatSession::changed, &engine, [&] {
+            if (!session->m_modelChangeId.isEmpty()) engine.m_models.clear();
+        });
+        QVERIFY(!session->setReasoningEffort("", target));
+        disconnect(connection);
+        QVERIFY(host.writes.isEmpty());
+        QCOMPARE(session->model(), route("alpha", "shared", "deep").toVariantMap());
     }
 
     void catalogChangeDuringSubmissionCannotSendRemovedEffort()

@@ -1631,21 +1631,15 @@ bool ChatSession::setReasoningEffort(const QString &effort, const QVariantMap &d
         fail(tr("会话或目标模型已改变，请重新打开推理强度选项。"));
         return false;
     }
-    const auto options = reasoningEffortOptions();
-    const auto found = std::find_if(options.cbegin(), options.cend(), [&effort](const QVariant &value) {
-        return value.toMap().value(QStringLiteral("id")).toString() == effort;
-    });
-    if (effort.isEmpty() || found == options.cend()) {
-        fail(tr("当前模型未提供该推理强度。"));
-        return false;
-    }
-    const auto selection = promptModel();
-    return changeModelSelection({{"provider", selection.value(QStringLiteral("provider")).toString()},
-                                 {"model", selection.value(QStringLiteral("model")).toString()},
-                                 {"reasoningEffort", effort}});
+    const auto route = promptModel();
+    if (effort.isEmpty() && !route.contains(QStringLiteral("reasoningEffort"))) return true;
+    QJsonObject selection{{"provider", route.value(QStringLiteral("provider")).toString()},
+                          {"model", route.value(QStringLiteral("model")).toString()}};
+    if (!effort.isEmpty()) selection.insert(QStringLiteral("reasoningEffort"), effort);
+    return changeModelSelection(selection, true);
 }
 
-bool ChatSession::changeModelSelection(const QJsonObject &selection)
+bool ChatSession::changeModelSelection(const QJsonObject &selection, bool fromEffortMenu)
 {
     if (!canAct()) return false;
     if (!m_modelChangeId.isEmpty()) { fail(tr("目标模型正在切换，请等待本次选择确认后再切换")); return false; }
@@ -1667,13 +1661,13 @@ bool ChatSession::changeModelSelection(const QJsonObject &selection)
     }
     auto target = selection;
     target.insert("sessionId", m_id);
-    if (selection.contains("reasoningEffort")) {
+    if (fromEffortMenu) {
         // changed() can synchronously replace the catalog without changing the route.
         const auto effort = selection.value("reasoningEffort").toString();
         const auto options = reasoningEffortOptions();
-        if (effort.isEmpty() || std::none_of(options.cbegin(), options.cend(), [&effort](const QVariant &value) {
+        if (options.isEmpty() || (!effort.isEmpty() && std::none_of(options.cbegin(), options.cend(), [&effort](const QVariant &value) {
                 return value.toMap().value(QStringLiteral("id")).toString() == effort;
-            })) {
+            }))) {
             m_modelChangeId.clear();
             fail(tr("当前模型未提供该推理强度。"));
             return false;

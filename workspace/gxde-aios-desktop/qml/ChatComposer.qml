@@ -374,12 +374,13 @@ SurfaceCard {
                 objectName: "composerReasoning"
                 owner: root.session
                 readonly property string reported: owner?.reasoningEffort || ""
+                readonly property var offered: owner?.reasoningEffortOptions || []
                 property var menuIntent: null
-                sourceModel: owner?.reasoningEffortOptions || []
+                sourceModel: offered.length ? [{id: "", name: qsTr("模型默认")}, ...offered] : []
                 visible: sourceModel.length > 0 || reported.length > 0
                 enabled: !!owner?.ready && sourceModel.length > 0 && typeof owner.setReasoningEffort === "function"
                 identityRoles: ["id"]; displayRoles: ["name", "description"]; textRole: "name"
-                selection: ({id: reported})
+                selection: ({id: owner?.model?.reasoningEffort || ""})
                 prefix: qsTr("推理强度 · ")
                 fallback: reported || qsTr("未报告")
                 formatRow: item => item.name || item.id
