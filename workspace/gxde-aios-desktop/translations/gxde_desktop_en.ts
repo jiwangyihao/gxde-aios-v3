@@ -2372,8 +2372,8 @@ First 32 bytes (hex): %5</translation>
             <translation>Session total (reported by the server): %1</translation>
         </message>
         <message>
-            <source>部分请求可能未返回用量；缺失的用量显示为“未报告”，不计为零。</source>
-            <translation>Some requests may not report usage. Missing values appear as “Not reported”, not zero.</translation>
+            <source>用量缺失，或主机无法区分缺报和零时，显示“未报告”，不按零计算。</source>
+            <translation>Usage is shown as “Not reported” when it is missing or the host cannot distinguish missing usage from zero. It is not counted as zero.</translation>
         </message>
         <message>
             <source>非缓存输入 %1 · 缓存读 %2 · 缓存写 %3 · 输出 %4</source>

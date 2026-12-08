@@ -243,7 +243,7 @@ ColumnLayout {
                 }
                 GX.Label {
                     Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap
-                    text: qsTr("部分请求可能未返回用量；缺失的用量显示为“未报告”，不计为零。")
+                    text: qsTr("用量缺失，或主机无法区分缺报和零时，显示“未报告”，不按零计算。")
                 }
                 GX.Label {
                     visible: Object.keys(root.breakdown).length > 0; Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap
