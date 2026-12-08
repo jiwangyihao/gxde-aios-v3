@@ -17,7 +17,7 @@ QHash<int, QByteArray> ChatMessageModel::roleNames() const
             {CanEditRole, "canEdit"}, {CanRetryRole, "canRetry"},
             {ParentSessionIdRole, "parentSessionId"}, {ChildSessionIdRole, "childSessionId"},
             {RunIdRole, "runId"}, {AgentNameRole, "agentName"}, {ChildMessagesRole, "childMessages"},
-            {TimestampMsRole, "timestampMs"}};
+            {TimestampMsRole, "timestampMs"}, {FooterTurnRole, "footerTurn"}};
 }
 
 QVariant ChatMessageModel::data(const QModelIndex &index, int role) const
@@ -45,6 +45,7 @@ QVariant ChatMessageModel::data(const QModelIndex &index, int role) const
     case AgentNameRole: return row.agentName;
     case ChildMessagesRole: return QVariant::fromValue(row.childMessages);
     case TimestampMsRole: return row.timestampMs;
+    case FooterTurnRole: return row.endsTurn ? row.turnId : QString{};
     default: return {};
     }
 }
@@ -73,6 +74,7 @@ void ChatMessageModel::upsert(Message message, const QString &replaceId)
         const int row = it.value();
         m_index.remove(m_rows.at(row).id);
         m_index.insert(message.id, row);
+        message.endsTurn = m_rows.at(row).endsTurn && m_rows.at(row).turnId == message.turnId;
         m_rows[row] = std::move(message);
         emit dataChanged(index(row), index(row));
         return;
@@ -83,6 +85,22 @@ void ChatMessageModel::upsert(Message message, const QString &replaceId)
     m_rows.append(std::move(message));
     endInsertRows();
     emit countChanged();
+}
+
+void ChatMessageModel::markTurnEnd(int turn)
+{
+    if (turn <= 0) return;
+    const QString id = QString::number(turn);
+    for (int i = count() - 1; i >= 0; --i) {
+        auto &row = m_rows[i];
+        // A child summary carries a turn number from a different session.
+        if (row.turnId != id || row.kind == QStringLiteral("subagent-turn")) continue;
+        if (!row.endsTurn) {
+            row.endsTurn = true;
+            emit dataChanged(index(i), index(i), {FooterTurnRole});
+        }
+        return;
+    }
 }
 
 void ChatMessageModel::appendDelta(const QString &id, const QString &text, bool thinking)

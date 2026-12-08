@@ -14,7 +14,7 @@ public:
         MessageIdRole = Qt::UserRole + 1, KindRole, TextRole, ThinkingRole,
         ToolNameRole, ToolArgumentsRole, ToolResultRole, AttachmentsRole,
         StreamingRole, StatusRole, SeqRole, TurnIdRole, CanEditRole, CanRetryRole,
-        ParentSessionIdRole, ChildSessionIdRole, RunIdRole, AgentNameRole, ChildMessagesRole, TimestampMsRole
+        ParentSessionIdRole, ChildSessionIdRole, RunIdRole, AgentNameRole, ChildMessagesRole, TimestampMsRole, FooterTurnRole
     };
     struct Message {
         QString id, kind, text, thinking, toolName, toolArguments, status, turnId;
@@ -23,7 +23,7 @@ public:
         QVariant toolResult, timestampMs;
         QVariantList attachments;
         int seq = -1;
-        bool streaming = false, canEdit = false, canRetry = false;
+        bool streaming = false, canEdit = false, canRetry = false, endsTurn = false;
     };
 
     explicit ChatMessageModel(QObject *parent = nullptr);
@@ -34,6 +34,7 @@ public:
     Q_INVOKABLE QVariantMap get(int row) const;
     const Message *find(const QString &id) const;
     void upsert(Message message, const QString &replaceId = {});
+    void markTurnEnd(int turn);
     void appendDelta(const QString &id, const QString &text, bool thinking);
     void remove(const QString &id);
     void clear();

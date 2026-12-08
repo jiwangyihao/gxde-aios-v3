@@ -932,6 +932,7 @@ void ChatSession::applyEvent(const QJsonObject &event, bool replay)
             row.text = tr("模型处理失败（%1）：%2").arg(failure.value("code").toString(), failure.value("message").toString());
             messages.upsert(std::move(row));
         }
+        if (!m_observedParent) messages.markTurnEnd(turn);
         settleImageTurn(turn, reason);
     } else if (type == "user/message") {
         const auto source = data.value("source").toObject().value("kind").toString();

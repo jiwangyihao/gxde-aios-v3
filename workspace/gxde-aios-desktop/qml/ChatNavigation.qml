@@ -903,7 +903,7 @@ GX.Frame {
             Accessible.name: text
         }
         ExtensionSlot {
-            visible: root.extensionsOpen && implicitHeight > 0
+            visible: root.extensionsOpen && entries.length > 0
             Layout.fillWidth: true
             host: root.extensions
             slotName: "sidebar"
