@@ -9,6 +9,7 @@ target_include_directories(gxde_portal PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 # Concrete optional consumers of the frozen v1 interface, not another copy of portal.h.
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../include/gxde_portal/window_grid_session.h"
               "${CMAKE_CURRENT_SOURCE_DIR}/../include/gxde_portal/drag_popup.h"
+              "${CMAKE_CURRENT_SOURCE_DIR}/../include/gxde_portal/foreground_fullscreen.h"
               "${CMAKE_CURRENT_SOURCE_DIR}/../include/gxde_portal/native_window_grid.h"
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/gxde_portal")
 
@@ -43,6 +44,10 @@ if(GXDE_PORTAL_WAYLAND_FOUND AND GXDE_PORTAL_WAYLAND_SCANNER)
         set_property(TARGET LayerShellQt::Interface PROPERTY IMPORTED_GLOBAL TRUE)
         target_link_libraries(gxde_portal PRIVATE LayerShellQt::Interface)
         target_compile_definitions(gxde_portal PRIVATE GXDE_PORTAL_LAYERSHELL=1)
+        if(LayerShellQt_VERSION VERSION_GREATER_EQUAL 6.6)
+            # Window::setActivateOnShow(false) is needed even for on-demand keyboard input.
+            target_compile_definitions(gxde_portal PRIVATE GXDE_PORTAL_PASSIVE_MAP=1)
+        endif()
     else()
         message(STATUS "GXDE portal: Wayland overlays unavailable (LayerShellQt >= 6.3 not found)")
     endif()

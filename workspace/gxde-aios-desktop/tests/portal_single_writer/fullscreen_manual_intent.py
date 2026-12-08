@@ -1,6 +1,8 @@
 """Installed daemon: explicit dismissal vs. a window hidden by the fullscreen policy."""
 from pathlib import Path
 
+from PIL import ImageGrab
+
 from attachments.desktop import _CHECKED, _run
 from attachments.verify import require
 from portal_popup_x11 import PIN, PORTAL, same_caption
@@ -108,6 +110,38 @@ def exercise(ui, children):
     peer_step('user-hidden-exit-full', 'alt+F11', 'A', visible=False)
     explicit('explicit-after-full', True, False); selected()
     peer_step('reopened-normal', 'activate', 'A', visible=True, pinned=False)
+    # Look at the displayed row on the private X11 root, not its backing pixmap.
+    # The hidden fullscreen peer is the negative control for these same pixels.
+    def checkbox_box():
+        x, y, width, height = ui.control(PORTAL, '选择 ' + item['name']).rect
+        return (x, y, x + width, y + height)
+
+    def screen_patch(box):
+        with ImageGrab.grab(bbox=box) as frame:
+            return frame.convert('L')
+
+    box = checkbox_box()
+    reference = screen_patch(box)
     peer_step('policy-hides-reopened', 'alt+F11', 'A', visible=False, full=True, edge='unmap')
+    hidden = screen_patch(box)
+    ref = reference.tobytes()
+    background = hidden.tobytes()
+    # Sample contrasting detail (including the checkmark), not a flat background.
+    width, height = reference.size
+    detail = [i for i in range(1, len(ref)) if i % width and abs(ref[i] - ref[i-1]) >= 32
+              and abs(ref[i] - background[i]) >= 32]
+    require(len(detail) >= 8, 'The staged checkbox is not distinguishable from the fullscreen peer')
     peer_step('policy-restores-staged', 'alt+F11', 'A', visible=True, edge='map', pinned=False)
+    def drawn():
+        frame = screen_patch(checkbox_box())
+        if frame.size != reference.size:
+            return False
+        pixels = frame.tobytes()
+        matches = sum(abs(ref[i] - pixels[i]) <= 16 for i in detail)
+        report['restoredRaster'] = {'numberOfDetailPixels': len(detail), 'matched': matches,
+                                    'negativeMatches': sum(abs(ref[i] - background[i]) <= 16 for i in detail)}
+        return matches >= 0.80 * len(detail)
+
+    ui.wait('staged checkbox actually painted on the restored X11 panel', drawn)
+    require(ui.view(False, False, 'A', True), 'Reading the restored frame must not activate Portal')
     selected()
