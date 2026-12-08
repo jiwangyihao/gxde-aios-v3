@@ -792,7 +792,7 @@ GX.ApplicationWindow {
         }
         ColumnLayout {
             id: feedback
-            visible: gridOutcome.visible || noticeLabel.text.length > 0 || serviceState.message.length > 0
+            visible: gridOutcome.text.length > 0 || noticeLabel.text.length > 0 || serviceState.message.length > 0
             Layout.fillWidth: true
             Layout.minimumHeight: implicitHeight
             spacing: Metrics.spaceXS
