@@ -459,6 +459,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GXDE_DSH_RUNTIME_DIR)
         $<TARGET_FILE:portal_drag_source> "${GXDE_GXTK7_QML_ROOT}" "$<TARGET_SONAME_FILE:GxdeBernese::Qt6>"
         "${CMAKE_BINARY_DIR}/artifacts/chat-queue-keyboard")
     set_tests_properties(chat_queue_keyboard_x11 PROPERTIES LABELS "integration;private-x11;installation" TIMEOUT 120)
+    add_test(NAME model_context_window_installed_x11 COMMAND bash
+        "${CMAKE_CURRENT_SOURCE_DIR}/context_window/run-isolated.sh"
+        "${CMAKE_INSTALL_FULL_BINDIR}/gxde-aios-desktop" "${CMAKE_INSTALL_FULL_LIBEXECDIR}/gxde-aios/host"
+        "${GXDE_GXTK7_QML_ROOT}" "$<TARGET_SONAME_FILE:GxdeBernese::Qt6>"
+        "${CMAKE_BINARY_DIR}/artifacts/model-context-window")
+    set_tests_properties(model_context_window_installed_x11 PROPERTIES LABELS "integration;private-x11;installation" TIMEOUT 260)
     add_test(NAME native_balance_panel_focus_x11 COMMAND bash
         "${CMAKE_CURRENT_SOURCE_DIR}/kit_focus/run-isolated.sh"
         "${CMAKE_INSTALL_FULL_BINDIR}/gxde-aios-desktop" "${CMAKE_INSTALL_FULL_LIBEXECDIR}/gxde-aios/host"

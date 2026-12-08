@@ -41,6 +41,9 @@ TestCase {
             property bool busy: false
             property bool writable: true
             property string cap: "1024"
+            property string contextWindow: ""
+            property bool contextWritable: true
+            property bool hasContextOverride: false
             property string statusText: ""
             property int reads: 0
             property int saves: 0

@@ -12,9 +12,11 @@ Item {
     implicitHeight: contents.implicitHeight
     property bool initialized: false
     property var rereadTarget: null
+    readonly property Item activeField: contextOption.checked ? contextField : limitField
+    readonly property bool canWriteField: contextOption.checked ? controller.contextWritable : controller.writable
 
     function focusFeedback(control) {
-        if (!editing || !outputOption.checked) return
+        if (!editing || !(outputOption.checked || contextOption.checked)) return
         control.forceActiveFocus(Qt.TabFocusReason)
         feedbackReady(feedback)
     }
@@ -22,8 +24,9 @@ Item {
     function reread() {
         const target = controller.targets[controller.selectedIndex]
         // Reconcile a refused edit, not an ordinary refresh or a different model.
-        rereadTarget = target && !controller.writable && limitField.text !== controller.cap
-                     ? { provider: target.provider, model: target.model } : null
+        const saved = contextOption.checked ? controller.contextWindow : controller.cap
+        rereadTarget = target && !canWriteField && activeField.text !== saved
+                     ? { provider: target.provider, model: target.model, context: contextOption.checked } : null
         controller.open()
     }
     onControllerChanged: rereadTarget = null
@@ -47,13 +50,14 @@ Item {
             const pending = page.rereadTarget
             page.rereadTarget = null
             const target = page.controller.targets[page.controller.selectedIndex]
-            if (pending && page.editing && page.controller.writable && targetBox.sameIdentity(pending, target))
-                page.focusFeedback(limitField)
-            else
-                limitField.text = page.controller.cap
+            const keepDraft = pending && page.editing && page.canWriteField
+                    && pending.context === contextOption.checked && targetBox.sameIdentity(pending, target)
+            if (!keepDraft || contextOption.checked) limitField.text = page.controller.cap
+            if (!keepDraft || !contextOption.checked) contextField.text = page.controller.contextWindow
+            if (keepDraft) page.focusFeedback(page.activeField)
         }
         function onSaveFinished() {
-            page.focusFeedback(page.controller.writable ? limitField : reloadButton)
+            page.focusFeedback(page.canWriteField ? page.activeField : reloadButton)
         }
     }
 
@@ -111,13 +115,14 @@ Item {
             Layout.fillWidth: true
             spacing: Metrics.spaceM
             GX.RadioButton { id: outputOption; text: qsTr("输出上限"); checked: true }
+            GX.RadioButton { id: contextOption; text: qsTr("上下文窗口") }
             GX.RadioButton { id: temperatureOption; text: qsTr("默认温度") }
             GX.RadioButton { id: topPOption; text: qsTr("默认 Top-p") }
         }
         GX.Label {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            visible: page.controller.selectedIndex >= 0
+            visible: !contextOption.checked && page.controller.selectedIndex >= 0
             text: page.controller.cap ? qsTr("宿主输出上限：%1 token").arg(page.controller.cap) : qsTr("宿主输出上限：未配置")
             textFormat: Text.PlainText
         }
@@ -134,7 +139,27 @@ Item {
         }
         GX.Label {
             Layout.fillWidth: true
-            visible: !outputOption.checked
+            visible: contextOption.checked && page.controller.selectedIndex >= 0
+            text: page.controller.hasContextOverride ? qsTr("上下文窗口覆盖：%1 token").arg(page.controller.contextWindow)
+                  : page.controller.contextWindow ? qsTr("继承的上下文窗口：%1 token").arg(page.controller.contextWindow)
+                  : qsTr("上下文窗口：未配置覆盖")
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+        }
+        GX.TextField {
+            id: contextField
+            Layout.fillWidth: true
+            visible: contextOption.checked
+            enabled: page.editing && page.controller.contextWritable && !page.controller.busy
+            Accessible.name: qsTr("上下文窗口 token 数")
+            Accessible.description: feedback.text
+            placeholderText: qsTr("输入正整数，单位：token")
+            selectByMouse: true
+            inputMethodHints: Qt.ImhDigitsOnly
+        }
+        GX.Label {
+            Layout.fillWidth: true
+            visible: temperatureOption.checked || topPOption.checked
             wrapMode: Text.Wrap
             text: temperatureOption.checked
                 ? qsTr("此处不支持保存模型默认温度。单次请求可指定温度，但不会更改模型默认值。")
@@ -146,9 +171,24 @@ Item {
             GX.Button {
                 highlighted: true
                 text: qsTr("保存输出上限")
+                visible: !contextOption.checked
                 enabled: page.editing && outputOption.checked && page.controller.writable && !page.controller.busy
                     && limitField.text.length > 0 && limitField.text !== page.controller.cap
                 onClicked: page.controller.save(limitField.text)
+            }
+            GX.Button {
+                highlighted: true
+                text: qsTr("保存上下文窗口")
+                visible: contextOption.checked
+                enabled: page.editing && page.controller.contextWritable && !page.controller.busy
+                    && contextField.text.length > 0 && contextField.text !== page.controller.contextWindow
+                onClicked: page.controller.saveContextWindow(contextField.text)
+            }
+            GX.Button {
+                text: qsTr("清除上下文覆盖")
+                visible: contextOption.checked
+                enabled: page.editing && page.controller.contextWritable && !page.controller.busy && page.controller.hasContextOverride
+                onClicked: page.controller.clearContextWindow()
             }
             GX.Button {
                 id: reloadButton
@@ -161,12 +201,12 @@ Item {
             id: feedback
             // Wrapped feedback can grow after the save notification has moved focus.
             function revealAfterLayout() {
-                if (page.editing && visible && (limitField.activeFocus || reloadButton.activeFocus))
+                if (page.editing && visible && (page.activeField.activeFocus || reloadButton.activeFocus))
                     page.feedbackReady(feedback)
             }
             onHeightChanged: revealAfterLayout()
             onYChanged: revealAfterLayout()
-            visible: outputOption.checked
+            visible: outputOption.checked || contextOption.checked
             Layout.fillWidth: true; text: page.controller.statusText
             wrapMode: Text.Wrap; textFormat: Text.PlainText; Accessible.role: Accessible.StatusBar
         }

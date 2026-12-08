@@ -44,10 +44,10 @@ QJsonValue at(QJsonValue value, const QStringList &path) {
     return value;
 }
 
-QString storedCap(const QJsonObject &row, bool &valid) {
-    if (!row.contains("maxTokens")) return {};
+QString storedLimit(const QJsonObject &row, const char *field, bool &valid) {
+    if (!row.contains(QLatin1String(field))) return {};
     qint64 value;
-    if (!integer(row.value("maxTokens"), 1, value)) { valid = false; return {}; }
+    if (!integer(row.value(QLatin1String(field)), 1, value)) { valid = false; return {}; }
     return QString::number(value);
 }
 
@@ -105,6 +105,9 @@ void ModelRequestSettings::clear() {
     m_targets.clear();
     m_selected = -1;
     m_cap.clear();
+    m_contextWindow.clear();
+    m_hasContextOverride = false;
+    m_contextWritable = false;
     m_writable = false;
     m_busy = false;
 }
@@ -132,6 +135,7 @@ void ModelRequestSettings::open() {
     m_open = true;
     const auto generation = ++m_generation;
     m_writable = false;
+    m_contextWritable = false;
     if (!m_transport || !m_transport->authenticated()) {
         clear();
         m_status = tr("尚未连接 DSH，无法读取模型请求设置");
@@ -158,7 +162,44 @@ void ModelRequestSettings::select(int index) {
     m_model = target.model;
     m_selected = index;
     m_cap.clear();
+    m_contextWindow.clear();
+    m_hasContextOverride = false;
     open(); // A different target always gets its own fresh namespace revision.
+}
+
+QJsonValue ModelRequestSettings::modelRow(const Target &target, const QJsonValue &layer, bool &valid) {
+    const auto profileValue = at(layer, target.profilePath);
+    if (profileValue.isUndefined()) return QJsonValue::Undefined;
+    const auto profile = profileValue.toObject();
+    const auto models = profile.value("models"), overrides = profile.value("modelOverrides");
+    if (!profileValue.isObject() || (!models.isUndefined() && !models.isArray())
+        || (!overrides.isUndefined() && !overrides.isObject())
+        || (target.keyed ? !models.toArray().isEmpty() : !overrides.toObject().isEmpty())) valid = false;
+    const auto row = at(layer, target.rowPath);
+    if (!row.isUndefined() && (!row.isObject()
+        || (target.keyed ? row.toObject().contains("id") : row.toObject().value("id") != target.model))) valid = false;
+    return row;
+}
+
+bool ModelRequestSettings::sameContextSiblings(const QJsonObject &before, const QJsonObject &after) {
+    const auto field = QLatin1String("contextWindow");
+    if (before.size() - before.contains(field) != after.size() - after.contains(field)) return false;
+    for (auto it = before.constBegin(); it != before.constEnd(); ++it)
+        if (it.key() != field && it.value() != after.value(it.key())) return false;
+    return true;
+}
+
+void ModelRequestSettings::readContext(Target &target, const QJsonObject &section) {
+    bool valid = section.value("base").isObject() && section.value("user").isObject();
+    target.contextRow = modelRow(target, section.value("value"), valid).toObject();
+    target.contextWindow = storedLimit(target.contextRow, "contextWindow", valid);
+    target.userWindow = storedLimit(modelRow(target, section.value("user"), valid).toObject(), "contextWindow", valid);
+    target.baseWindow = storedLimit(modelRow(target, section.value("base"), valid).toObject(), "contextWindow", valid);
+    // A canonical full-profile patch can retain a restored base field. It is
+    // not a distinct override, and unsetting it again would be a no-op.
+    if (target.contextWindow != (target.userWindow.isEmpty() ? target.baseWindow : target.userWindow)) valid = false;
+    target.contextValid = valid;
+    target.hasContextOverride = valid && !target.userWindow.isEmpty() && target.userWindow != target.baseWindow;
 }
 
 void ModelRequestSettings::readSnapshot(quint64 generation, std::function<void(Snapshot, QString)> done) {
@@ -209,13 +250,14 @@ void ModelRequestSettings::readSnapshot(quint64 generation, std::function<void(S
                         target.model = row.value("id").toString();
                         if (target.model.isEmpty() || counts.value(target.model) != 1) continue;
                         target.valid = true;
-                        target.cap = storedCap(row, target.valid);
+                        target.cap = storedLimit(row, "maxTokens", target.valid);
                         target.rowPath = target.profilePath + QStringList{QStringLiteral("models"), QString::number(index)};
+                        readContext(target, section);
                         snapshot.rows.append(target);
                     }
                 } else if (!owner.value("declared").toBool()) {
                     target.keyed = true;
-                    shipped.append({target, overrides});
+                    shipped.append({target, section});
                 }
             }
             if (shipped.isEmpty()) { done(std::move(snapshot), {}); return; }
@@ -234,14 +276,17 @@ void ModelRequestSettings::readSnapshot(quint64 generation, std::function<void(S
                     for (const auto &candidate : shipped) {
                         const auto models = groups.value(candidate.first.provider);
                         if (models.isEmpty()) snapshot.catalogUnavailable = true;
+                        QHash<QString, int> counts;
+                        for (const auto &model : models) ++counts[model.toObject().value("id").toString()];
                         for (const auto &model : models) {
                             auto target = candidate.first;
                             target.model = model.toObject().value("id").toString();
-                            if (target.model.isEmpty()) continue;
-                            const auto override = candidate.second.value(target.model);
-                            target.valid = override.isUndefined() || (override.isObject() && !override.toObject().contains("id"));
-                            target.cap = storedCap(override.toObject(), target.valid);
+                            if (target.model.isEmpty() || counts.value(target.model) != 1) continue;
                             target.rowPath = target.profilePath + QStringList{QStringLiteral("modelOverrides"), target.model};
+                            const auto override = at(candidate.second.value("value"), target.rowPath);
+                            target.valid = override.isUndefined() || (override.isObject() && !override.toObject().contains("id"));
+                            target.cap = storedLimit(override.toObject(), "maxTokens", target.valid);
+                            readContext(target, candidate.second);
                             snapshot.rows.append(std::move(target));
                         }
                     }
@@ -270,21 +315,28 @@ void ModelRequestSettings::adopt(Snapshot snapshot) {
     m_busy = false;
     m_writable = false;
     m_cap.clear();
+    m_contextWindow.clear();
+    m_hasContextOverride = false;
+    m_contextWritable = false;
     if (m_selected < 0) {
         m_status = !m_provider.isEmpty() ? tr("当前模型设置不可写，请重新读取模型设置")
             : snapshot.catalogUnavailable ? tr("宿主的内置模型目录暂不可用，请重新读取模型设置")
-            : tr("宿主未配置可编辑的模型请求设置；目前仅支持 pi-ai 的每模型输出上限");
+            : tr("宿主未配置可编辑的模型请求设置；目前仅支持 pi-ai 的每模型输出上限和上下文窗口");
         return;
     }
     const auto &target = m_rows.at(m_selected);
     m_provider = target.provider;
     m_model = target.model;
     m_cap = target.cap;
+    m_contextWindow = target.contextWindow;
+    m_hasContextOverride = target.hasContextOverride;
+    m_contextWritable = snapshot.writable && target.valid && target.contextValid;
     m_writable = snapshot.writable && target.valid;
-    if (!snapshot.writable) m_status = tr("宿主设置为只读，无法保存输出上限");
+    if (!snapshot.writable) m_status = tr("宿主设置为只读，无法保存模型请求设置");
     else if (!target.valid) m_status = tr("宿主保存的模型输出上限无效，无法编辑；请修复宿主配置后重新读取");
+    else if (!target.contextValid) m_status = tr("宿主的上下文窗口来源或数值无法确认，无法编辑；请重新读取模型设置");
     else if (snapshot.catalogUnavailable) m_status = tr("已读取可用模型；部分内置模型目录暂不可用");
-    else m_status = tr("已读取宿主模型请求设置；仅修改所选模型的输出上限");
+    else m_status = tr("已读取宿主模型请求设置；仅修改所选模型的输出上限或上下文窗口");
 }
 
 bool ModelRequestSettings::confirm(const Target &target, const QJsonObject &receipt, qint64 cap, qint64 &revision) {
@@ -328,12 +380,14 @@ void ModelRequestSettings::save(const QString &limit) {
     const auto generation = ++m_generation;
     m_busy = true;
     m_writable = false;
+    m_contextWritable = false;
     m_status = tr("正在核对模型与配置版本…");
     emit changed();
     readSnapshot(generation, [this, generation, target, requested](Snapshot snapshot, QString error) {
         const auto fail = [this, generation](QString message) {
             m_busy = false;
             m_writable = false;
+            m_contextWritable = false;
             m_status = std::move(message);
             emit changed(); // Preserve the unsaved input; only an explicit reload refreshes it.
             if (current(generation)) emit saveFinished();
@@ -366,12 +420,139 @@ void ModelRequestSettings::save(const QString &limit) {
                 auto &row = m_rows[m_selected];
                 row.revision = revision;
                 row.cap = QString::number(requested);
+                readContext(row, value.toObject());
+                m_contextWindow = row.contextWindow;
+                m_hasContextOverride = row.hasContextOverride;
+                m_contextWritable = row.contextValid;
                 m_cap = row.cap;
                 m_writable = true;
                 m_status = tr("已保存并确认所选模型的输出上限：%1 token").arg(m_cap);
             }
             emit changed();
             if (m_writable && current(generation)) emit loaded(); // Only a confirmed receipt replaces the draft.
+            if (current(generation)) emit saveFinished();
+        });
+    });
+}
+
+bool ModelRequestSettings::confirmContext(const Target &target, const QJsonObject &receipt,
+                                         const QString &requested, bool unset, Target &confirmed) {
+    qint64 revision;
+    if (receipt.value("ns") != target.ns || receipt.value("applies") != "live"
+        || !integer(receipt.value("revision"), 0, revision) || revision <= target.revision
+        || !piAiForm(receipt.value("schema"), target.profilePath, target.provider)) return false;
+    const auto profile = at(receipt.value("value"), target.profilePath);
+    if (!profile.isObject()) return false;
+    bool valid = true;
+    const auto row = modelRow(target, receipt.value("value"), valid);
+    if (!target.keyed) {
+        if (!row.isObject()) return false;
+        int matches = 0;
+        for (const auto &item : profile.toObject().value("models").toArray())
+            if (item.toObject().value("id") == target.model) ++matches;
+        if (matches != 1) return false;
+    }
+    if (!valid) return false;
+    confirmed = target;
+    confirmed.revision = revision;
+    readContext(confirmed, receipt);
+    return confirmed.contextValid && confirmed.baseWindow == target.baseWindow
+        && sameContextSiblings(target.contextRow, confirmed.contextRow)
+        && confirmed.contextWindow == (unset ? target.baseWindow : requested)
+        && (!unset || !confirmed.hasContextOverride);
+}
+
+void ModelRequestSettings::saveContextWindow(const QString &limit) {
+    if (!m_open || m_busy) return;
+    qint64 requested;
+    if (!decimal(limit, requested)) {
+        const auto generation = m_generation;
+        m_status = tr("上下文窗口 token 数必须是 1 至 9007199254740991 的完整十进制整数");
+        emit changed();
+        if (current(generation)) emit saveFinished();
+        return;
+    }
+    changeContextWindow(QString::number(requested), false);
+}
+
+void ModelRequestSettings::clearContextWindow() {
+    changeContextWindow({}, true);
+}
+
+void ModelRequestSettings::changeContextWindow(const QString &requested, bool unset) {
+    if (!m_open || m_busy) return;
+    const auto finishWithoutWrite = [this](QString message) {
+        const auto generation = m_generation;
+        m_status = std::move(message);
+        emit changed();
+        if (current(generation)) emit saveFinished();
+    };
+    if (!m_contextWritable || m_selected < 0 || !m_transport || !m_transport->authenticated()) {
+        finishWithoutWrite(tr("当前模型的上下文窗口不可写，请重新读取模型设置"));
+        return;
+    }
+    const auto target = m_rows.at(m_selected);
+    if (unset ? !target.hasContextOverride : requested == target.contextWindow) {
+        finishWithoutWrite(unset ? tr("当前模型没有可清除的上下文窗口覆盖") : tr("上下文窗口未改变，未提交修改"));
+        return;
+    }
+    const auto generation = ++m_generation;
+    m_busy = true;
+    m_writable = false;
+    m_contextWritable = false;
+    m_status = tr("正在核对模型与配置版本…");
+    emit changed();
+    readSnapshot(generation, [this, generation, target, requested, unset](Snapshot snapshot, QString error) {
+        const auto fail = [this, generation](QString message) {
+            m_busy = false;
+            m_writable = false;
+            m_contextWritable = false;
+            m_status = std::move(message);
+            emit changed();
+            if (current(generation)) emit saveFinished();
+        };
+        if (!error.isEmpty()) { fail(std::move(error)); return; }
+        if (!snapshot.writable) { fail(tr("宿主设置为只读，未修改上下文窗口")); return; }
+        const auto found = std::find_if(snapshot.rows.cbegin(), snapshot.rows.cend(), [&target](const Target &row) {
+            return row.provider == target.provider && row.model == target.model;
+        });
+        if (found == snapshot.rows.cend() || !found->valid || !found->contextValid || found->ns != target.ns
+            || found->profilePath != target.profilePath || found->rowPath != target.rowPath || found->keyed != target.keyed
+            || found->contextRow != target.contextRow
+            || found->revision != target.revision || found->cap != target.cap || found->contextWindow != target.contextWindow
+            || found->userWindow != target.userWindow || found->baseWindow != target.baseWindow
+            || found->hasContextOverride != target.hasContextOverride) {
+            fail(tr("模型目标或宿主配置版本已改变，未修改上下文窗口；请重新读取模型设置后明确重试")); return;
+        }
+        QJsonArray path;
+        for (const auto &part : target.rowPath) path.append(part);
+        path.append(QStringLiteral("contextWindow"));
+        QJsonObject op{{"op", unset ? "unset" : "set"}, {"path", path}};
+        if (!unset) op.insert("value", requested.toLongLong());
+        m_transport->rpc("settings/mutate", {{"ns", target.ns}, {"expectedRevision", target.revision}, {"ops", QJsonArray{op}}}, this,
+            [this, generation, target, requested, unset](QJsonValue value, QString error) {
+            if (!current(generation)) return;
+            m_busy = false;
+            Target confirmed;
+            if (!error.isEmpty()) {
+                m_status = error.startsWith(QStringLiteral("settings/conflict"))
+                    ? tr("宿主配置版本已改变，未修改上下文窗口；请重新读取模型设置后明确重试")
+                    : tr("宿主未确认上下文窗口修改；请重新读取模型设置检查结果");
+            } else if (!confirmContext(target, value.toObject(), requested, unset, confirmed)) {
+                m_status = tr("宿主返回的命名空间、模型、版本或上下文窗口不匹配；未确认修改，请重新读取模型设置");
+            } else {
+                m_rows[m_selected] = std::move(confirmed);
+                const auto &row = m_rows.at(m_selected);
+                m_contextWindow = row.contextWindow;
+                m_hasContextOverride = row.hasContextOverride;
+                m_contextWritable = true;
+                m_writable = true;
+                m_status = !unset ? tr("已保存并确认所选模型的上下文窗口：%1 token").arg(m_contextWindow)
+                    : m_contextWindow.isEmpty() ? tr("已清除所选模型的上下文窗口覆盖；上下文窗口未配置")
+                    : tr("已清除所选模型的上下文窗口覆盖；继承的上下文窗口：%1 token").arg(m_contextWindow);
+            }
+            emit changed();
+            if (m_contextWritable && current(generation)) emit loaded();
             if (current(generation)) emit saveFinished();
         });
     });
