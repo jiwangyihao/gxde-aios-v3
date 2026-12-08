@@ -18,9 +18,9 @@ from genuine_shell_x11 import environment, module_files
 
 MAIN = '小埃同学'
 SETTINGS = '工作台设置'
-GROUPS = ('引擎连接', '远程设备', '社区扩展', '模型请求', '数据目录', '连接代理')
-HEADINGS = ('连接到 DSH', '远程访问', '扩展', '模型请求参数', '桌面数据目录', '桌面到 DSH 的连接代理')
-CONTROLS = ('DSH 启动链接', '远程设备', '刷新扩展', '输出上限', '当前目录', '直接连接')
+GROUPS = ('引擎连接', '桌面集成', '远程设备', '社区扩展', '模型请求', '数据目录', '连接代理')
+HEADINGS = ('连接到 DSH', '桌面集成', '远程访问', '扩展', '模型请求参数', '桌面数据目录', '桌面到 DSH 的连接代理')
+CONTROLS = ('DSH 启动链接', '旧版聊天归档', '远程设备', '刷新扩展', '输出上限', '当前目录', '直接连接')
 SELECTED = 1 << 23
 
 
@@ -158,6 +158,11 @@ class SettingsWindow(Desktop):
 
     def page_controls(self, index, names):
         self.nav('Tab')
+        if GROUPS[index] == '模型请求':
+            toggle = self.wait('composer send preference', lambda: self.observe_focus(('Enter 发送',)), 3)
+            require(toggle.enabled and self.contained(toggle), 'The composer preference is not reachable')
+            self.record['controls'].append(snapshot(toggle))
+            self.nav('Tab')
         def active_control():
             # Qt redacts the protected launch-link editor's AT-SPI name. Its
             # exact Accessible name is still asserted on the real item in C++.
@@ -166,11 +171,14 @@ class SettingsWindow(Desktop):
                               else n.name in names and n.role not in ('list', 'list item'))), None)
         control = self.wait('first control of ' + GROUPS[index], active_control, 3)
         require(control.enabled, 'Tab did not enter an enabled control on the active group')
-        if index != 1:
+        if GROUPS[index] != '远程设备':
             require(self.contained(control), 'The active group control is outside the settings window')
         else:
             require(control.role != 'list item', 'Offline remote focus escaped its actual content group')
         self.record['controls'].append(snapshot(control))
+        if GROUPS[index] == '模型请求':
+            self.nav('shift+Tab')
+            self.wait('return to composer preference', lambda: self.observe_focus(('Enter 发送',)), 3)
         self.nav('shift+Tab')
         self.page(index)
         return control
@@ -186,7 +194,7 @@ class SettingsWindow(Desktop):
 
     def extension_geometry(self):
         nodes = self.nodes()
-        title = one([n for n in nodes if n.role == 'heading' and n.name == HEADINGS[2] and self.contained(n)], 'visible extensions heading')
+        title = one([n for n in nodes if n.role == 'heading' and n.name == '扩展' and self.contained(n)], 'visible extensions heading')
         button = one([n for n in nodes if n.role == 'push button' and n.name == '刷新扩展' and self.contained(n)], 'visible refresh button')
         tx, ty, _, th = title.rect; bx, by, _, _ = button.rect
         description = '扩展默认关闭，可为当前连接逐个开启。是否分享草稿、剪贴板内容或消息正文，由你决定。'
@@ -245,11 +253,11 @@ class SettingsWindow(Desktop):
                 for index in range(len(GROUPS)):
                     if index: self.nav('Down')
                     self.page(index)
-                    if index == 2: self.extension_geometry()
-                    if index == 4: self.screenshot('data.png').close()
+                    if GROUPS[index] == '社区扩展': self.extension_geometry()
+                    if GROUPS[index] == '数据目录': self.screenshot('data.png').close()
                     control = self.page_controls(index, (CONTROLS[index],))
                     if index == 0: require(control.role in ('password text', 'text', 'entry'), 'Engine link is not the actual editor')
-                    if index == 4:
+                    if GROUPS[index] == '数据目录':
                         require(control.role in ('text', 'entry'), 'Current directory is not an accessible text field')
                         self.nav('Tab'); self.nav('Tab')
                         editor = self.wait('New directory editor', lambda: self.observe_focus(('新数据目录',)), 3)
@@ -259,8 +267,8 @@ class SettingsWindow(Desktop):
                         require(browse.role == 'push button', 'Tab after the editor must reach Browse without invoking it')
                         self.record['controls'].append(snapshot(browse))
                         self.nav('shift+Tab'); self.nav('shift+Tab'); self.nav('shift+Tab'); self.page(index)
-                self.nav('Down'); self.page(0); self.nav('Up'); self.page(5)
-                self.nav('ctrl+Tab'); self.page(0); self.nav('ctrl+shift+Tab'); self.page(5)
+                self.nav('Down'); self.page(0); self.nav('Up'); self.page(len(GROUPS) - 1)
+                self.nav('ctrl+Tab'); self.page(0); self.nav('ctrl+shift+Tab'); self.page(len(GROUPS) - 1)
                 _, radio = self.tab_to(('直接连接',), 1)
                 require(radio.role == 'radio button' and radio.states & _CHECKED, 'Direct route is not the checked, focused radio')
                 self.record['controls'].append(snapshot(radio))
@@ -268,7 +276,7 @@ class SettingsWindow(Desktop):
                 self.wait('settings window closed', lambda: self.visible_window(SETTINGS) is None, 4)
                 self.accessibility.title = None
                 self.xid = self.main_xid
-                self.absent(GROUPS[5]); self.absent('直接连接')
+                self.absent(GROUPS[-1]); self.absent('直接连接')
                 back = self.wait('focus returned to Desktop menu', lambda: self.observe_focus(('桌面菜单',)), 4)
                 require(back.role == self.record['opener']['role'], 'Escape did not restore the opener')
                 require(int(_run('xdotool', 'getactivewindow')) == int(self.main_xid), 'Escape did not reactivate the workbench')

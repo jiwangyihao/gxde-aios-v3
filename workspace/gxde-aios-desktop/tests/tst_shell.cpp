@@ -416,6 +416,8 @@ private slots:
                 verifyDesktopMenuFocus(main);
                 QVERIFY(panel->isVisible() && panel->property("panelPinned").toBool());
                 app.activate("portal");
+                click(panel, "deskMoreFactoryActions");
+                QTRY_VERIFY(panelSwitch->isVisible());
             }
             auto *control = fromPortal ? panelSwitch : workspaceSwitch;
             auto *owner = fromPortal ? panel : dialog;
