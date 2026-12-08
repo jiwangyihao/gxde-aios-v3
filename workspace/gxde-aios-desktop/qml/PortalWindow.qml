@@ -414,9 +414,9 @@ GX.ApplicationWindow {
             if (event.key === Qt.Key_Escape) {
                 if (windowGrid.nativeGuide || portal.platform.gridActive) windowGrid.cancelChoice()
                 else portal.dismissByUser()
-            } else if (event.matches(StandardKey.New)) {
+            } else if (event.matches(StandardKey.New) && portal.stagingWritable) {
                 textDialog.open()
-            } else if (event.matches(StandardKey.Paste)) {
+            } else if (event.matches(StandardKey.Paste) && portal.stagingWritable) {
                 stagingDrop.paste()
             } else if (event.matches(StandardKey.SelectAll)) {
                 portal.selectedIds = portal.store.items.map(item => item.id)
@@ -490,7 +490,9 @@ GX.ApplicationWindow {
                                     Item { Layout.fillWidth: true }
                                     GX.Label {
                                         objectName: "deskRetentionCount"
-                                        text: qsTr("%1 / %2").arg(portal.store.items.length).arg(portal.store.maximumItems)
+                                        text: portal.store.hasPortalSnapshot
+                                            ? qsTr("%1 / %2").arg(portal.store.items.length).arg(portal.store.maximumItems)
+                                            : qsTr("未读取")
                                         color: GX.GxdePalette.dialogMessage; font.pixelSize: Metrics.smallSize
                                     }
                                     DragHandler {
@@ -513,7 +515,7 @@ GX.ApplicationWindow {
                                     GX.Menu {
                                         id: selectionMenu
                                         popupType: Popup.Item
-                                        GX.MenuItem { text: qsTr("粘贴原始图片、文件或文本"); onTriggered: stagingDrop.paste() }
+                                        GX.MenuItem { text: qsTr("粘贴原始图片、文件或文本"); enabled: portal.stagingWritable; onTriggered: stagingDrop.paste() }
                                         GX.MenuItem { text: qsTr("打开独立待办窗口"); onTriggered: portal.todoRequested() }
                                         GX.MenuSeparator {}
                                         GX.MenuItem { text: qsTr("全选"); onTriggered: portal.selectedIds = portal.store.items.map(item => item.id) }
@@ -526,6 +528,7 @@ GX.ApplicationWindow {
                                 ActionIconButton {
                                     id: addTextButton; objectName: "deskAddText"
                                     visible: !portal.stagingOnly
+                                    enabled: portal.stagingWritable
                                     glyph: "add"; text: qsTr("添加文本")
                                     Accessible.description: qsTr("打开输入框，填写要暂存的文本或链接。")
                                     onClicked: textDialog.open()
@@ -554,7 +557,11 @@ GX.ApplicationWindow {
                                 Accessible.role: Accessible.Pane
                                 Accessible.name: qsTr("暂存区放置区")
                                 Accessible.description: qsTr("内容只交给已认证的本机暂存服务，不发给模型。收到确认才显示为已保存。")
-                                dragFilter: (x, y, phase) => { fromDrop = phase === "drop"; over = !fromDrop; return true }
+                                dragFilter: (x, y, phase) => {
+                                    fromDrop = portal.stagingWritable && phase === "drop"
+                                    over = portal.stagingWritable && !fromDrop
+                                    return portal.stagingWritable
+                                }
                                 onDragExited: { over = false; fromDrop = false }
                                 dropHandler: items => portal.stage(items) || portal.store.error || false
                                 onRejected: reason => portal.showMessage(reason)
@@ -657,7 +664,10 @@ GX.ApplicationWindow {
                                 anchors.centerIn: stagingDrop
                                 width: stagingDrop.width - 2 * Metrics.spaceXS
                                 visible: !stagingList.count
-                                text: stagingDrop.over ? qsTr("松开以暂存") : qsTr("拖入或粘贴文件、图片、文本")
+                                text: !portal.store.hasPortalSnapshot
+                                    ? (portal.store.portalBusy ? qsTr("正在读取暂存列表…") : qsTr("尚未取得暂存列表"))
+                                    : !portal.store.portalReady ? qsTr("上次确认的暂存区为空")
+                                    : stagingDrop.over ? qsTr("松开以暂存") : qsTr("拖入或粘贴文件、图片、文本")
                                 color: GX.GxdePalette.dialogMessage; font.pixelSize: Metrics.smallSize
                                 horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
                             }
@@ -808,9 +818,10 @@ GX.ApplicationWindow {
             }
             RowLayout {
                 id: serviceState
-                readonly property string message: portal.store.portalBusy ? qsTr("暂存服务处理中")
-                        : !portal.store.portalReady ? qsTr("暂存区只读")
-                        : !portal.engineConnected ? qsTr("主机事件流未连接") : ""
+                readonly property string message: !portal.store.portalReady
+                        ? (portal.engineConnected ? "" : qsTr("主机事件流未连接") + " · ")
+                          + (portal.store.hasPortalSnapshot ? qsTr("显示上次确认的列表（只读）") : qsTr("暂存区只读"))
+                        : portal.store.portalBusy ? qsTr("暂存服务处理中") : ""
                 visible: message.length > 0
                 Layout.fillWidth: true
                 spacing: Metrics.spaceXS
@@ -1129,7 +1140,7 @@ GX.ApplicationWindow {
                 implicitHeight: Metrics.controlHeight
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
                 text: qsTr("保存")
-                enabled: inputText.text.length > 0 && textDialog.requestToken === "" && !portal.store.portalBusy
+                enabled: inputText.text.length > 0 && textDialog.requestToken === "" && portal.stagingWritable
                     && !(textDialog.saveUnconfirmed && inputText.text === textDialog.submittedText)
                 onClicked: {
                     textDialog.saveError = ""
@@ -1318,7 +1329,7 @@ GX.ApplicationWindow {
                 implicitHeight: Metrics.controlHeight
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
                 text: qsTr("保存到暂存区")
-                enabled: resultText.text.length > 0 && resultDialog.requestToken === "" && !portal.store.portalBusy
+                enabled: resultText.text.length > 0 && resultDialog.requestToken === "" && portal.stagingWritable
                     && !(resultDialog.saveUnconfirmed && resultText.text === resultDialog.submittedText)
                 onClicked: {
                     resultDialog.saveError = ""

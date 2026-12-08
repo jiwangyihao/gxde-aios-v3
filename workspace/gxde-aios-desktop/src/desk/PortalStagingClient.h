@@ -21,7 +21,8 @@ public:
     enum class StageOutcome { Saved, NotSubmitted, Rejected, Unconfirmed };
     using StageDone = std::function<void(StageOutcome, const QStringList &itemIds, const QString &message)>;
     explicit PortalStagingClient(DshTransport &transport, QObject *parent = nullptr);
-    bool ready() const { return m_ready; }
+    bool ready() const { return m_ready && !m_streamOffline; }
+    void setStreamOffline(bool offline);
     bool busy() const { return m_request != Idle; }
     qint64 revision() const { return m_revision; }
     void refresh();
@@ -58,4 +59,5 @@ private:
     quint64 m_epoch = 0;
     Request m_request = Idle;
     bool m_ready = false;
+    bool m_streamOffline = false;
 };

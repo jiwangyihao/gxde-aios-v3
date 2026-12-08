@@ -27,6 +27,14 @@ PortalStagingClient::PortalStagingClient(DshTransport &transport, QObject *paren
     connect(&transport, &DshTransport::authReady, this, &PortalStagingClient::refresh);
 }
 
+void PortalStagingClient::setStreamOffline(bool offline) {
+    if (m_streamOffline == offline) return;
+    m_streamOffline = offline;
+    // Keep the projection and its revision, but reconnecting alone is not a fresh read.
+    if (offline) m_ready = false;
+    emit stateChanged();
+}
+
 bool PortalStagingClient::localHost() const {
     // The desktop promises local staging, not an upload to a connected remote host.
     return m_transport.authenticated() && DshTransport::isLoopback(m_transport.origin());
