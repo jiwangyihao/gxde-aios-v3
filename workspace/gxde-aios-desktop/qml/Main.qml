@@ -366,6 +366,7 @@ Native.GXMainWindow {
                     id: desktopChat
                     hostIndex: 0; engine: root.appEngine
                     managementController: root.appChatHosts.desktopManagement
+                    workspaceDirectoryOwner: root.appOwnedEngine
                     extensions: root.appExtensions; notices: root.appApprovalNotices
                 }
                 Repeater {

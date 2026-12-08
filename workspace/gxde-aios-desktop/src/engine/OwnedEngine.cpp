@@ -3,6 +3,8 @@
 #include "ChatEngine.h"
 #include "net/DshTransport.h"
 #include "ManagedHostRuntime.h"
+#include "platform/DesktopServices.h"
+#include <gxde_portal/shared_directory_namespace.h>
 
 #include <QByteArrayView>
 #include <QCoreApplication>
@@ -12,6 +14,8 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QQuickItem>
+#include <QQuickWindow>
 #include <QScopedValueRollback>
 #include <QStandardPaths>
 #include <QSysInfo>
@@ -34,6 +38,13 @@ constexpr qint64 StartupOutputLimit = 1024 * 1024;
 constexpr qint64 PendingOutputLimit = 256 * 1024;
 constexpr qint64 DrainPerTurn = 64 * 1024;
 constexpr qsizetype LineLimit = 8192;
+
+class DirectoryChoice final : public QObject {
+public:
+    using QObject::QObject;
+    bool pending = true;
+    void retire() { if (std::exchange(pending, false)) deleteLater(); }
+};
 
 bool scriptFile(const QFileInfo &file)
 {
@@ -199,6 +210,48 @@ bool OwnedEngine::canRestart() const
 bool OwnedEngine::canStop() const
 {
     return m_process && m_phase != Phase::Stopping && m_phase != Phase::Idle;
+}
+
+bool OwnedEngine::sharesWorkspaceDirectories() const
+{
+    // Only the installed in-process web profile binds the launch credential to this
+    // child. A user-supplied Node/CLI can also launch a tunnel or a different host.
+    return GXDE_DSH_MANAGED_RUNTIME && m_connectionOwned && m_allowConnect && m_phase == Phase::Running
+        && m_process && m_process->state() == QProcess::Running && m_transport && m_transport->authenticated()
+        && m_engine && m_engine->connected() && m_inventoryFloor == m_engine->connectionEpoch()
+        && gxde::platform::sharesDirectoryNamespace(m_process->processId());
+}
+
+bool OwnedEngine::chooseWorkspaceDirectory(QQuickItem *opener, const QString &startDirectory)
+{
+    if (!sharesWorkspaceDirectories()) return false;
+    if (!opener || !opener->isVisible() || !opener->isEnabled() || !opener->window()
+        || !opener->window()->isVisible()) return true;
+
+    auto *choice = new DirectoryChoice(opener);
+    const auto epoch = m_engine->connectionEpoch();
+    const auto workspace = m_engine->selectedWorkspaceId();
+    connect(this, &QObject::destroyed, choice, &DirectoryChoice::retire);
+    connect(opener, &QQuickItem::visibleChanged, choice, &DirectoryChoice::retire);
+    connect(opener, &QQuickItem::enabledChanged, choice, &DirectoryChoice::retire);
+    connect(m_transport, &DshTransport::connectionRequested, choice, &DirectoryChoice::retire);
+    connect(m_engine, &ChatEngine::selectedSessionChanged, choice, &DirectoryChoice::retire);
+    connect(m_engine, &ChatEngine::changed, choice, [this, choice, epoch, workspace] {
+        if (!m_engine->connected() || m_engine->connectionEpoch() != epoch || m_engine->selectedWorkspaceId() != workspace)
+            choice->retire();
+    });
+    desktopServices().chooseFiles(*opener->window(), IDesktopServices::FilePurpose::WorkspaceDirectory, startDirectory,
+        choice, [owner = QPointer<OwnedEngine>(this), choice = QPointer<DirectoryChoice>(choice), epoch](const QList<QUrl> &files) {
+            if (!choice || !choice->pending) return;
+            choice->retire();
+            if (files.size() != 1 || !owner || !owner->sharesWorkspaceDirectories()
+                || owner->m_engine->connectionEpoch() != epoch) return;
+            const auto &url = files.constFirst();
+            if (!url.isLocalFile() || !url.authority().isEmpty() || url.hasQuery() || url.hasFragment()) return;
+            const QFileInfo directory(url.toLocalFile());
+            if (directory.isAbsolute() && directory.isDir()) owner->m_engine->createWorkspace(directory.filePath());
+        });
+    return true;
 }
 
 bool OwnedEngine::browserUseSupported() const
