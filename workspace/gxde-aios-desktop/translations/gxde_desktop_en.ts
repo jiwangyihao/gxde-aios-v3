@@ -437,6 +437,10 @@
             <translation>Staging is read-only</translation>
         </message>
         <message>
+            <source>主机事件流未连接</source>
+            <translation>Host event stream disconnected</translation>
+        </message>
+        <message>
             <source>暂存服务处理中</source>
             <translation>The staging service is busy</translation>
         </message>
