@@ -24,7 +24,7 @@ void SessionFilterModel::setSourceModel(QAbstractItemModel *model)
                 if (roles.isEmpty())
                     return; // The base proxy already handles all-role changes.
                 resolveRoles();
-                if (roles.contains(m_roles.workspaceId) || roles.contains(m_roles.manualRank)
+                if (roles.contains(m_roles.pinRank) || roles.contains(m_roles.workspaceId) || roles.contains(m_roles.manualRank)
                         || (!m_showArchived && roles.contains(m_roles.archived))
                         || (!m_search.isEmpty() && (roles.contains(m_roles.title) || roles.contains(m_roles.cwd))))
                     invalidate();
@@ -36,7 +36,7 @@ void SessionFilterModel::setSourceModel(QAbstractItemModel *model)
 void SessionFilterModel::resolveRoles() const
 {
     if (m_roles.title >= 0 && m_roles.cwd >= 0 && m_roles.workspaceId >= 0
-            && m_roles.archived >= 0 && m_roles.manualRank >= 0)
+            && m_roles.archived >= 0 && m_roles.pinRank >= 0 && m_roles.manualRank >= 0)
         return;
     // An initially empty QML ListModel publishes its roles on first insertion.
     const auto names = sourceModel()->roleNames();
@@ -44,6 +44,7 @@ void SessionFilterModel::resolveRoles() const
     m_roles.cwd = names.key(QByteArrayLiteral("cwd"), -1);
     m_roles.workspaceId = names.key(QByteArrayLiteral("workspaceId"), -1);
     m_roles.archived = names.key(QByteArrayLiteral("archived"), -1);
+    m_roles.pinRank = names.key(QByteArrayLiteral("pinRank"), -1);
     m_roles.manualRank = names.key(QByteArrayLiteral("manualRank"), -1);
 }
 
@@ -96,6 +97,9 @@ bool SessionFilterModel::filterAcceptsRow(int row, const QModelIndex &parent) co
 bool SessionFilterModel::lessThan(const QModelIndex &left, const QModelIndex &right) const
 {
     resolveRoles();
+    const int leftPin = left.data(m_roles.pinRank).toInt(), rightPin = right.data(m_roles.pinRank).toInt();
+    if (leftPin != rightPin)
+        return leftPin < rightPin;
     const int workspace = left.data(m_roles.workspaceId).toString().compare(right.data(m_roles.workspaceId).toString());
     if (workspace != 0)
         return workspace < 0;

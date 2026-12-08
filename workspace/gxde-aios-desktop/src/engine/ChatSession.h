@@ -183,6 +183,8 @@ private:
     qint64 m_updatedAtMs = -1;
     int m_manualRank = -1;
     bool m_orderMovable = false;
+    int m_pinRank = -1;
+    bool m_pinnable = false;
     ChatMessageModel m_messages;
     QJsonObject m_projections;
     QHash<QString, int> m_projectionSeq;

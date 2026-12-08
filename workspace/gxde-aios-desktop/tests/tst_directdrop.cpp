@@ -216,6 +216,7 @@ private slots:
                 required property string rowCwd
                 model: ListModel { id: sessions }
                 Component.onCompleted: sessions.append({sessionId: "one", title: root.rowTitle,
+                    pinRank: 2147483647,
                     cwd: root.rowCwd, workspaceId: "work", archived: false, manualRank: 0})
             }
         )", {});

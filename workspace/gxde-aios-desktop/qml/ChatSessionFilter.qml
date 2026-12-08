@@ -6,7 +6,8 @@ SortFilterProxyModel {
     property string query: ""
     property string workspaceId: ""
     property bool showArchived: false
-    sorters: [RoleSorter { roleName: "workspaceId" }, RoleSorter { roleName: "manualRank" }]
+    sorters: [RoleSorter { roleName: "pinRank" }, RoleSorter { roleName: "workspaceId" },
+              RoleSorter { roleName: "manualRank" }]
     filters: [FunctionFilter {
         component RoleData: QtObject {
             property string title

@@ -32,7 +32,7 @@ class ChatEngine final : public QAbstractListModel
 public:
     enum Role { SessionIdRole = Qt::UserRole + 1, TitleRole, WorkspaceIdRole, CwdRole,
                 RunningRole, UnreadRole, StatusRole, SessionRole, ArchivedRole,
-                ManualRankRole, OrderMovableRole, UpdatedAtMsRole };
+                ManualRankRole, OrderMovableRole, UpdatedAtMsRole, PinnedRole, PinRankRole, PinnableRole };
     explicit ChatEngine(DshTransport *transport, QObject *parent = nullptr);
     ~ChatEngine() override;
     QAbstractItemModel *sessions() { return this; }
@@ -70,6 +70,7 @@ public:
     Q_INVOKABLE ChatSession *sessionForId(const QString &id) const { return m_sessions.value(id); }
     Q_INVOKABLE bool hasVerifiedSession(const QString &id) const;
     Q_INVOKABLE void renameSession(const QString &id, const QString &title);
+    Q_INVOKABLE void setSessionPinned(const QString &sessionId, bool pinned);
     Q_INVOKABLE void moveSessionBefore(const QString &workspaceId, const QString &sessionId,
                                       const QString &beforeSessionId, const QStringList &observedOrder,
                                       quint64 observedEpoch, const QString &observedRevision);
@@ -124,6 +125,7 @@ private:
     void controlFrame(const QJsonObject &frame);
     void reconcileWorkspaces();
     void invalidateWorkspaceOrder();
+    void installSessionPins(const QJsonValue &value);
     void failSessionOrder(const QString &sessionId, const QString &reason);
     ChatSession *ensureSession(const QString &id);
     void removeSession(const QString &id);
@@ -147,6 +149,7 @@ private:
     QPointer<QWebSocket> m_socket;
     QTimer m_reconnect, m_handshake, m_reconcile, m_heartbeat, m_pongTimeout;
     QString m_eventsId, m_clientId, m_selected, m_selectedWorkspace;
+    QString m_workspaceStream;
     QString m_state = QStringLiteral("disconnected"), m_error;
     bool m_connected = false, m_resetting = false;
     bool m_chatViewActive = true;
@@ -178,6 +181,14 @@ private:
     QHash<QString, Stream> m_streams;
     QVariantList m_workspaces, m_models;
     bool m_workspaceHasBaseline = false;
+    bool m_pinsKnown = false;
+    quint64 m_workspaceGeneration = 0;
+    QHash<QString, int> m_pinnedRanks;
+    struct SessionPinRequest {
+        QString operation;
+        bool pinned, acknowledged = false, observed = false;
+    };
+    QHash<QString, SessionPinRequest> m_sessionPinRequests;
     struct SessionOrderRequest { QString operation, sessionId; };
     QHash<QString, SessionOrderRequest> m_sessionOrderRequests;
     QVariantMap m_account, m_permissionCatalog;
