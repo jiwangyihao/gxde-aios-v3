@@ -2134,8 +2134,9 @@ TestCase {
         verify(effort && !effort.visible)
         session.reasoningEffortOptions = [{id: "low", name: "低"}, {id: "high", name: "高"}]
         session.reasoningEffort = "low"
+        session.model = {provider: "alpha", model: "shared", reasoningEffort: "low"}
         session.reasoningEffortTarget = {route: "A", generation: 3}
-        tryCompare(effort, "currentIndex", 0)
+        tryCompare(effort, "currentIndex", 1)
         mouseClick(effort)
         tryCompare(effort.popup, "visible", true)
         // The available rows and displayed value stay the same; only the opaque target moves.
@@ -2145,7 +2146,7 @@ TestCase {
         tryCompare(effort.popup, "visible", false)
         compare(session.effortRequests.length, 1)
         compare(session.effortRequests[0], {id: "high", target: {route: "A", generation: 3}, accepted: false})
-        compare(effort.currentIndex, 0)
+        compare(effort.currentIndex, 1)
         verify(effort.displayText.endsWith("低"))
         mouseClick(effort)
         tryCompare(effort.popup, "visible", true)
@@ -2154,10 +2155,22 @@ TestCase {
         tryCompare(effort.popup, "visible", false)
         compare(session.effortRequests.length, 2)
         compare(session.effortRequests[1], {id: "high", target: {route: "B", generation: 4}, accepted: true})
-        compare(effort.currentIndex, 0) // Dispatch acceptance is not a projection.
+        compare(effort.currentIndex, 1) // Dispatch acceptance is not a projection.
         session.reasoningEffort = "high"
-        tryCompare(effort, "currentIndex", 1)
+        session.model = {provider: "alpha", model: "shared", reasoningEffort: "high"}
+        tryCompare(effort, "currentIndex", 2)
         verify(effort.displayText.endsWith("高"))
+        mouseClick(effort)
+        tryCompare(effort.popup, "visible", true)
+        keyClick(Qt.Key_Home)
+        keyClick(Qt.Key_Return)
+        tryCompare(effort.popup, "visible", false)
+        compare(session.effortRequests[2], {id: "", target: {route: "B", generation: 4}, accepted: true})
+        compare(effort.currentIndex, 2)
+        session.model = {provider: "alpha", model: "shared"}
+        session.reasoningEffort = "low" // Effective native default, not an explicit override.
+        tryCompare(effort, "currentIndex", 0)
+        verify(effort.displayText.endsWith("模型默认"))
     }
 
     function test_composerReservesSpaceAroundItsMultilineEditor() {

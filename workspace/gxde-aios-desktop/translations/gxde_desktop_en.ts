@@ -1569,6 +1569,10 @@ Text and images remain local. Check the conversation list, then explicitly resto
             <translation>Reasoning effort · </translation>
         </message>
         <message>
+            <source>模型默认</source>
+            <translation>Model default</translation>
+        </message>
+        <message>
             <source>未报告</source>
             <translation>Not reported</translation>
         </message>
