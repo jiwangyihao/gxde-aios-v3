@@ -130,6 +130,7 @@ TestCase {
         engine.sessions.append({sessionId: id, title: session.title, session: session,
                                 workspaceId: session.workspaceId, cwd: session.cwd,
                                 running: false, unread: false, status: "idle", archived: false,
+                                pinRank: 2147483647, pinned: false, pinnable: true,
                                 manualRank: engine.sessions.count, orderMovable: !!session.workspaceId})
         return session
     }

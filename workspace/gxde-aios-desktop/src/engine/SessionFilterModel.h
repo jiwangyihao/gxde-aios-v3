@@ -37,6 +37,7 @@ private:
         int cwd = -1;
         int workspaceId = -1;
         int archived = -1;
+        int pinRank = -1;
         int manualRank = -1;
     };
     mutable Roles m_roles;

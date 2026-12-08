@@ -918,6 +918,18 @@ Choose “New conversation” to begin.</translation>
             <translation>Rename…</translation>
         </message>
         <message>
+            <source>置顶会话</source>
+            <translation>Pin conversation</translation>
+        </message>
+        <message>
+            <source>取消置顶</source>
+            <translation>Unpin conversation</translation>
+        </message>
+        <message>
+            <source>已置顶</source>
+            <translation>Pinned</translation>
+        </message>
+        <message>
             <source>创建分支</source>
             <translation>Create branch</translation>
         </message>

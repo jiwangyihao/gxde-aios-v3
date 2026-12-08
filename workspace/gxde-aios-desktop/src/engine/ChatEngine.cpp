@@ -3,12 +3,14 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QLocale>
+#include <QPersistentModelIndex>
 #include <QRegularExpression>
 #include <QJsonDocument>
 #include <QJsonParseError>
 #include <QRandomGenerator>
 #include <QUuid>
 #include <algorithm>
+#include <limits>
 #include <utility>
 
 namespace {
@@ -100,7 +102,8 @@ QHash<int, QByteArray> ChatEngine::roleNames() const
     return {{SessionIdRole, "sessionId"}, {TitleRole, "title"}, {WorkspaceIdRole, "workspaceId"},
             {CwdRole, "cwd"}, {RunningRole, "running"}, {UnreadRole, "unread"},
             {StatusRole, "status"}, {SessionRole, "session"}, {ArchivedRole, "archived"},
-            {ManualRankRole, "manualRank"}, {OrderMovableRole, "orderMovable"}, {UpdatedAtMsRole, "updatedAtMs"}};
+            {ManualRankRole, "manualRank"}, {OrderMovableRole, "orderMovable"}, {UpdatedAtMsRole, "updatedAtMs"},
+            {PinnedRole, "pinned"}, {PinRankRole, "pinRank"}, {PinnableRole, "pinnable"}};
 }
 
 QVariant ChatEngine::data(const QModelIndex &index, int role) const
@@ -120,6 +123,9 @@ QVariant ChatEngine::data(const QModelIndex &index, int role) const
     case ManualRankRole: return session->m_manualRank;
     case OrderMovableRole: return session->m_orderMovable;
     case UpdatedAtMsRole: return session->updatedAtMs();
+    case PinnedRole: return session->m_pinRank >= 0;
+    case PinRankRole: return session->m_pinRank < 0 ? std::numeric_limits<int>::max() : session->m_pinRank;
+    case PinnableRole: return session->m_pinnable;
     default: return {};
     }
 }
@@ -165,6 +171,7 @@ void ChatEngine::removeSession(const QString &id)
 {
     auto *session = m_sessions.value(id);
     m_pendingVersions.remove(id);
+    m_sessionPinRequests.remove(id);
     if (m_versionInventory.remove(id)) notifyVersionHistory();
     if (!session) {
         emit sessionRemoved(id);
@@ -500,6 +507,7 @@ void ChatEngine::loseSocket(const QString &reason, bool retry)
     m_deletionSupported = false;
     m_deleting.clear();
     m_deletionHint.clear();
+    m_workspaceStream.clear();
     invalidateWorkspaceOrder();
     resetVersionHistory();
     m_declaredWindows.clear();
@@ -576,8 +584,17 @@ QString ChatEngine::openStream(const QString &endpoint, const QJsonObject &args,
                                ChatSession *session, const QString &eventId)
 {
     if (!m_connected) return {};
-    if (endpoint == "workspace/follow") invalidateWorkspaceOrder();
+    const bool workspace = endpoint == QStringLiteral("workspace/follow");
+    if (workspace) {
+        if (!m_workspaceStream.isEmpty()) return m_workspaceStream;
+        const auto epoch = m_epoch;
+        invalidateWorkspaceOrder();
+        if (!m_connected || epoch != m_epoch) return {};
+        // A direct notification handler may already have opened the replacement.
+        if (!m_workspaceStream.isEmpty()) return m_workspaceStream;
+    }
     const QString id = uuid();
+    if (workspace) m_workspaceStream = id;
     m_streams.insert(id, {endpoint, session, eventId});
     sendFrame({{"type", "open"}, {"streamId", id}, {"endpoint", endpoint},
                {"payload", QJsonObject{{"args", args}}}});
@@ -588,10 +605,13 @@ void ChatEngine::cancelStream(const QString &id)
 {
     const auto stream = m_streams.find(id);
     if (id.isEmpty() || stream == m_streams.end()) return;
-    const bool workspace = stream->endpoint == QStringLiteral("workspace/follow");
+    const bool workspace = stream->endpoint == QStringLiteral("workspace/follow") && id == m_workspaceStream;
     m_streams.erase(stream);
-    if (workspace) invalidateWorkspaceOrder();
     sendFrame({{"type", "cancel"}, {"streamId", id}});
+    if (workspace) {
+        m_workspaceStream.clear();
+        invalidateWorkspaceOrder();
+    }
 }
 
 void ChatEngine::receiveFrame(const QString &text)
@@ -621,6 +641,7 @@ void ChatEngine::receiveFrame(const QString &text)
     const auto it = m_streams.constFind(id);
     if (it == m_streams.cend()) return; // Late frames of an explicitly retired stream.
     const Stream stream = it.value();
+    if (stream.endpoint == QStringLiteral("workspace/follow") && id != m_workspaceStream) return;
     if (id == m_walletWatch) {
         if (type == "item" && frame.value("value").isObject()) walletAccountFrame(id, frame.value("value").toObject());
         else { clearWallet(); setWallet({{"state", "unavailable"}}); }
@@ -643,7 +664,10 @@ void ChatEngine::receiveFrame(const QString &text)
         return;
     }
     m_streams.remove(id);
-    if (stream.endpoint == "workspace/follow") invalidateWorkspaceOrder();
+    if (stream.endpoint == "workspace/follow") {
+        m_workspaceStream.clear();
+        invalidateWorkspaceOrder();
+    }
     const auto error = frame.value("error").toObject();
     if (stream.endpoint == "session/follow" && stream.session) {
         auto *session = stream.session.data();
@@ -734,11 +758,11 @@ void ChatEngine::receiveHostEvent(const QJsonObject &event)
             if (summary.value("origin") != QStringLiteral("subagent")) {
                 if (auto *session = ensureSession(summary.value("sessionId").toString())) {
                     session->updateSummary(summary);
-                    reconcileWorkspaces();
                     if (m_versionInventoryReady && !m_versionInventory.contains(session->sessionId())) {
                         m_versionInventory.insert(session->sessionId());
                         notifyVersionHistory();
                     }
+                    reconcileWorkspaces();
                     if (session->running()) watch(session);
                 }
             }
@@ -897,9 +921,14 @@ void ChatEngine::refresh()
     readSessions();
     readCatalogs();
     if (!deletionPending()) readDeletionCapability();
+    const auto epoch = m_epoch;
     const auto streams = m_streams;
     for (auto it = streams.cbegin(); it != streams.cend(); ++it) {
-        if (it->endpoint == "workspace/follow" || it->endpoint == "session/control") cancelStream(it.key());
+        if (it->endpoint == "workspace/follow") {
+            cancelStream(it.key());
+            // A nested refresh owns its replacement; the outer refresh is retired.
+            if (!m_connected || epoch != m_epoch || !m_workspaceStream.isEmpty()) return;
+        } else if (it->endpoint == "session/control") cancelStream(it.key());
     }
     openStream(QStringLiteral("workspace/follow"), {});
     openStream(QStringLiteral("session/control"), {});
@@ -935,10 +964,10 @@ void ChatEngine::readSessions()
         }
         const auto ids = m_sessions.keys();
         for (const auto &id : ids) if (!seen.contains(id)) removeSession(id);
-        reconcileWorkspaces();
-        if (!m_connected || epoch != m_epoch || requestId != m_listRevision || membership != m_membershipRevision) return;
         m_versionInventory = seen - ambiguous;
         m_versionInventoryReady = true;
+        reconcileWorkspaces();
+        if (!m_connected || epoch != m_epoch || requestId != m_listRevision || membership != m_membershipRevision) return;
         notifyVersionHistory();
         emit sessionInventoryReady(epoch);
         if (!m_connected || epoch != m_epoch || requestId != m_listRevision || membership != m_membershipRevision) return;
@@ -1041,6 +1070,7 @@ void ChatEngine::readCatalogs()
 
 void ChatEngine::workspaceFrame(const QJsonObject &frame)
 {
+    if (!m_connected || !m_transport->authenticated()) return;
     const QString type = frame.value("type").toString();
     if (type == "baseline" || type == "replace") {
         const auto value = frame.value("value").toObject();
@@ -1051,6 +1081,8 @@ void ChatEngine::workspaceFrame(const QJsonObject &frame)
             if (!id.isString() || id.toString().isEmpty()) m_workspaceHasBaseline = false;
             else m_archived.insert(id.toString());
         }
+        if (!m_workspaceHasBaseline) { invalidateWorkspaceOrder(); emit changed(); return; }
+        installSessionPins(value.value("pinnedSessionIds"));
     } else if (!m_workspaceHasBaseline) {
         return;
     } else if (type == "upsert") {
@@ -1087,6 +1119,8 @@ void ChatEngine::workspaceFrame(const QJsonObject &frame)
             if (!id.isString() || id.toString().isEmpty()) { invalidateWorkspaceOrder(); return; }
             m_archived.insert(id.toString());
         }
+    } else if (type == "pinned") {
+        installSessionPins(frame.value("pinnedSessionIds"));
     } else return;
     reconcileWorkspaces();
     emit changed();
@@ -1094,12 +1128,36 @@ void ChatEngine::workspaceFrame(const QJsonObject &frame)
 
 void ChatEngine::invalidateWorkspaceOrder()
 {
+    ++m_workspaceGeneration;
     m_workspaceHasBaseline = false;
-    for (auto *session : std::as_const(m_order)) {
-        if (session->m_manualRank < 0 && !session->m_orderMovable) continue;
-        session->m_manualRank = -1;
-        session->m_orderMovable = false;
-        emit session->changed();
+    m_pinsKnown = false;
+    m_pinnedRanks.clear();
+    m_sessionPinRequests.clear();
+    reconcileWorkspaces();
+}
+
+void ChatEngine::installSessionPins(const QJsonValue &value)
+{
+    m_pinnedRanks.clear();
+    m_pinsKnown = value.isArray();
+    for (const auto &entry : value.toArray()) {
+        if (!entry.isString() || entry.toString().isEmpty()) {
+            m_pinsKnown = false;
+            break;
+        }
+        const auto id = entry.toString();
+        if (!m_pinnedRanks.contains(id)) m_pinnedRanks.insert(id, int(m_pinnedRanks.size()));
+    }
+    if (!m_pinsKnown) {
+        // Legacy feeds can still authorize normal ordering, but never pin writes.
+        m_pinnedRanks.clear();
+        m_sessionPinRequests.clear();
+        return;
+    }
+    for (auto it = m_sessionPinRequests.begin(); it != m_sessionPinRequests.end();) {
+        it->observed |= m_pinnedRanks.contains(it.key()) == it->pinned;
+        if (it->acknowledged && it->observed) it = m_sessionPinRequests.erase(it);
+        else ++it;
     }
 }
 
@@ -1120,7 +1178,8 @@ void ChatEngine::reconcileWorkspaces()
         seenWorkspaces.insert(id);
         // Stock DSH has no CAS revision. An advertised revision must be an
         // opaque, nonempty string; updatedAt is never an ordering token.
-        const bool movable = m_connected && m_workspaceHasBaseline && !m_sessionOrderRequests.contains(id)
+        const bool movable = m_connected && m_transport->authenticated() && m_workspaceHasBaseline
+            && !m_sessionOrderRequests.contains(id)
             && (!revision.isValid() || (revision.metaType().id() == QMetaType::QString && !revision.toString().isEmpty()));
         int rank = 0;
         for (const auto &value : sessionIds.toList()) {
@@ -1138,22 +1197,45 @@ void ChatEngine::reconcileWorkspaces()
             memberships.insert(sessionId, {id, rank++, movable});
         }
     }
+    struct RowChange { QPersistentModelIndex index; QList<int> roles; bool summaryChanged; };
+    QList<RowChange> changes;
+    int row = 0;
     for (auto *session : std::as_const(m_order)) {
-        const auto placement = memberships.constFind(session->sessionId());
+        const auto &id = session->sessionId();
+        const auto placement = memberships.constFind(id);
         const auto workspace = placement == memberships.cend() ? QString() : placement->workspace;
-        const bool archived = m_archived.contains(session->sessionId());
+        const bool archived = m_archived.contains(id);
+        if (archived) m_sessionPinRequests.remove(id);
         const bool validOrder = m_workspaceHasBaseline && placement != memberships.cend()
             && !invalidWorkspaces.contains(workspace);
         const int rank = validOrder ? placement->rank : -1;
-        const bool movable = validOrder && placement->movable && !archived;
-        if (session->m_workspace != workspace || session->m_archived != archived
-            || session->m_manualRank != rank || session->m_orderMovable != movable) {
-            session->m_workspace = workspace;
-            session->m_archived = archived;
-            session->m_manualRank = rank;
-            session->m_orderMovable = movable;
-            emit session->changed();
-        }
+        const int pinRank = m_workspaceHasBaseline && m_pinsKnown ? m_pinnedRanks.value(id, -1) : -1;
+        const bool pendingPin = m_sessionPinRequests.contains(id);
+        const bool movable = validOrder && placement->movable && !archived && pinRank < 0 && !pendingPin;
+        const bool pinnable = m_workspaceHasBaseline && m_pinsKnown && hasVerifiedSession(id) && !archived && !pendingPin;
+        const bool summaryChanged = session->m_workspace != workspace || session->m_archived != archived;
+        QList<int> roles;
+        const auto assign = [&roles](auto &current, const auto &next, Role role) {
+            if (current == next) return;
+            current = next;
+            roles.append(role);
+        };
+        assign(session->m_workspace, workspace, WorkspaceIdRole);
+        assign(session->m_archived, archived, ArchivedRole);
+        assign(session->m_manualRank, rank, ManualRankRole);
+        assign(session->m_orderMovable, movable, OrderMovableRole);
+        if ((session->m_pinRank >= 0) != (pinRank >= 0)) roles.append(PinnedRole);
+        assign(session->m_pinRank, pinRank, PinRankRole);
+        assign(session->m_pinnable, pinnable, PinnableRole);
+        if (!roles.isEmpty()) changes.append({QPersistentModelIndex(index(row)), std::move(roles), summaryChanged});
+        ++row;
+    }
+    // Publish after every row is current: direct consumers can dispatch a drag
+    // or refresh from a notification. Persistent indices survive row removals.
+    for (const auto &change : changes) {
+        if (!change.index.isValid()) continue;
+        if (change.summaryChanged) emit m_order.at(change.index.row())->changed();
+        else emit dataChanged(change.index, change.index, change.roles);
     }
 }
 
@@ -1227,6 +1309,40 @@ void ChatEngine::renameSession(const QString &id, const QString &title)
             session->applyProjection(QStringLiteral("title"), result.value("title"), result.value("seq").toInt(session->m_cursor));
         }
     });
+}
+
+void ChatEngine::setSessionPinned(const QString &sessionId, bool pinned)
+{
+    const auto *session = m_sessions.value(sessionId);
+    if (!m_workspaceHasBaseline || !m_pinsKnown || !hasVerifiedSession(sessionId)
+        || !session || session->m_archived) {
+        fail(sessionId, tr("Wait for the current host workspace and session snapshots; only active sessions can be pinned."));
+        return;
+    }
+    if (m_sessionPinRequests.contains(sessionId) || (session->m_pinRank >= 0) == pinned) return;
+    const auto operation = uuid();
+    const auto generation = m_workspaceGeneration;
+    const auto epoch = m_epoch;
+    m_sessionPinRequests.insert(sessionId, {operation, pinned});
+    call(pinned ? QStringLiteral("workspace/pinSession") : QStringLiteral("workspace/unpinSession"),
+         request({{"sessionId", sessionId}}), this,
+         [this, sessionId, operation, generation, epoch](QJsonValue, const QString &error) {
+        auto pending = m_sessionPinRequests.find(sessionId);
+        if (pending == m_sessionPinRequests.end() || pending->operation != operation) return;
+        if (!error.isEmpty()) m_sessionPinRequests.erase(pending);
+        else {
+            pending->acknowledged = true;
+            if (pending->observed) m_sessionPinRequests.erase(pending);
+        }
+        // The receipt never changes pins. Keep duplicates blocked until both
+        // the request and its authoritative feed observation have completed.
+        reconcileWorkspaces();
+        if (!error.isEmpty() && epoch == m_epoch && generation == m_workspaceGeneration
+            && m_workspaceHasBaseline && m_pinsKnown && hasVerifiedSession(sessionId)
+            && !m_archived.contains(sessionId)) fail(sessionId, error);
+    });
+    // Dispatch before notifying direct model consumers, which may retire the feed.
+    reconcileWorkspaces();
 }
 
 void ChatEngine::failSessionOrder(const QString &sessionId, const QString &reason)

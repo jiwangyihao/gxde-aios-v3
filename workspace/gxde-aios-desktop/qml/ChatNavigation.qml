@@ -209,6 +209,7 @@ GX.Frame {
         const item = rowAt(x, y)
         if (!item || !item.orderMovable || item.archived) return null
         const grip = item.orderGrip
+        if (!grip.visible) return null
         const point = grip.mapFromItem(sessionList, x, y)
         return point.x >= 0 && point.y >= 0 && point.x < grip.width && point.y < grip.height ? item : null
     }
@@ -338,6 +339,7 @@ GX.Frame {
         target: groupedSessions
         function onModelReset() { root.invalidateDrop() }
         function onRowsRemoved() { root.invalidateDrop() }
+        function onRowsMoved() { root.invalidateDrop() }
         function onLayoutChanged() { root.invalidateDrop() }
     }
     Connections {
@@ -701,6 +703,8 @@ GX.Frame {
                         required property string cwd
                         required property string workspaceId
                         required property bool archived
+                        required property bool pinned
+                        required property bool pinnable
                         required property bool orderMovable
                         required property bool running
                         required property bool unread
@@ -738,12 +742,13 @@ GX.Frame {
                         Accessible.selectable: true
                         Accessible.selected: highlighted
                         Accessible.name: qsTr("打开会话：%1").arg(title || sessionId)
-                        Accessible.description: [cwd, sessionId, root.timeLabel(session)].filter(Boolean).join(" · ")
+                        Accessible.description: [pinned ? qsTr("已置顶") : "", cwd, sessionId, root.timeLabel(session)].filter(Boolean).join(" · ")
                         contentItem: RowLayout {
                             spacing: 6
                             GX.Label {
                                 id: grip
                                 objectName: "sessionOrderGrip-" + row.sessionId
+                                visible: !row.pinned
                                 Layout.preferredWidth: 12
                                 Layout.preferredHeight: 22
                                 Layout.alignment: Qt.AlignVCenter
@@ -756,6 +761,13 @@ GX.Frame {
                                 Accessible.role: Accessible.Button
                                 Accessible.name: qsTr("拖动排序：%1").arg(row.sessionId)
                                 Accessible.description: qsTr("按住并拖动，在同一工作区内排序") + " · " + row.sessionId
+                            }
+                            AppGlyph {
+                                visible: row.pinned
+                                glyph: "pin"
+                                Layout.preferredWidth: 12
+                                Layout.preferredHeight: 16
+                                Accessible.ignored: true
                             }
                             GX.CheckBox {
                                 visible: root.multiSelect
@@ -810,7 +822,15 @@ GX.Frame {
                             id: rowMenu
                             popupType: Popup.Item
                             property bool launchingAction: false
-                            onAboutToShow: launchingAction = false
+                            property string pinTargetId: ""
+                            property var pinEpoch: null
+                            property bool wasPinned: false
+                            onAboutToShow: {
+                                launchingAction = false
+                                pinTargetId = row.sessionId
+                                pinEpoch = root.engine.connectionEpoch
+                                wasPinned = row.pinned
+                            }
                             onClosed: if (!launchingAction) root.restoreMenuFocus(rowActions)
                             GX.MenuItem {
                                 text: qsTr("重命名…")
@@ -819,6 +839,13 @@ GX.Frame {
                                     const id = row.sessionId, title = row.title
                                     root.afterMenu(rowMenu, () => root.renameRequested(id, title))
                                 }
+                            }
+                            GX.MenuItem {
+                                objectName: "sessionPinAction"
+                                text: rowMenu.wasPinned ? qsTr("取消置顶") : qsTr("置顶会话")
+                                enabled: row.pinnable && row.sessionId === rowMenu.pinTargetId
+                                         && root.engine.connectionEpoch === rowMenu.pinEpoch && row.pinned === rowMenu.wasPinned
+                                onTriggered: root.engine.setSessionPinned(rowMenu.pinTargetId, !rowMenu.wasPinned)
                             }
                             GX.MenuItem {
                                 text: qsTr("创建分支")

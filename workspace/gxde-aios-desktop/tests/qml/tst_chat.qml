@@ -160,6 +160,10 @@ TestCase {
             property string error: ""
             property var account: ({})
             property var orderMoves: []
+            property var pinRequests: []
+            function setSessionPinned(id, wanted) {
+                pinRequests = pinRequests.concat([{id: id, pinned: wanted}])
+            }
             property int createRequests: 0
             function createSession(workspace, cwd, selectCreated) { return "create-" + (++createRequests) }
             signal operationFailed(string sessionId, string message)
@@ -259,6 +263,7 @@ TestCase {
         engine.sessions.append({sessionId: session.sessionId, title: session.title,
                                 workspaceId: group || "", cwd: session.cwd, running: false,
                                 unread: false, status: "idle", session: session, archived: !!archived,
+                                pinRank: 2147483647, pinned: false, pinnable: !archived,
                                 manualRank: manualRank === undefined ? engine.sessions.count : manualRank,
                                 orderMovable: !!group && !archived})
     }
@@ -1460,6 +1465,7 @@ TestCase {
         const replacement = createTemporaryObject(engineFactory, testCase)
         // Introduce the roles in a different order in the new ListModel.
         replacement.sessions.append({cwd: "/work/BETA", manualRank: 4, archived: false,
+            pinRank: 2147483647, pinned: false, pinnable: true,
             workspaceId: "w", title: "Replacement", sessionId: "B", session: b,
             running: false, unread: true, status: "idle", orderMovable: true})
         addSession(replacement, a, "z", false, 0)
@@ -1485,6 +1491,64 @@ TestCase {
         compare(engine.selectedSessionId, "B")
         verify(orderItem(f, "B").highlighted)
         compare(nav.selectedIds, ["B"])
+    }
+
+    function test_navigationPinsStaySeparateFromWorkspaceOrder() {
+        const f = orderFixture(), model = f.engine.sessions
+        function applyPin(id, rank) {
+            const row = orderModelIndex(f, id)
+            model.setProperty(row, "pinRank", rank)
+            model.setProperty(row, "pinned", rank !== 2147483647)
+        }
+        model.setProperty(orderModelIndex(f, "C"), "title", "同名会话")
+        model.setProperty(orderModelIndex(f, "X"), "title", "同名会话")
+        applyPin("X", 0)
+        applyPin("C", 1)
+        tryVerify(() => orderIds(f).join(",") === "X,C,A,B,D")
+        verify(orderItem(f, "C").Accessible.description.includes("已置顶"))
+        verify(!orderItem(f, "C").orderGrip.visible)
+        const manual = ["D", "A", "C", "B"]
+        manual.forEach((id, rank) => model.setProperty(orderModelIndex(f, id), "manualRank", rank))
+        tryVerify(() => orderIds(f).join(",") === "X,C,D,A,B")
+        applyPin("C", 2147483647)
+        tryVerify(() => orderIds(f).join(",") === "X,D,A,C,B")
+        verify(!orderItem(f, "C").Accessible.description.includes("已置顶"))
+        f.engine.selectedWorkspaceId = "w"
+        tryVerify(() => orderIds(f).join(",") === manual.join(","))
+        compare(f.engine.selectedSessionId, "B")
+        compare(f.engine.pinRequests, [])
+        compare(f.engine.orderMoves, [])
+    }
+
+    function test_openPinMenuCannotInvertNewHostState() {
+        const f = orderFixture(), row = orderItem(f, "A")
+        function openActions() {
+            row.forceActiveFocus(Qt.TabFocusReason)
+            row.actionButton.forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Space)
+            const item = findChild(row, "sessionPinAction")
+            verify(item)
+            tryVerify(() => item.menu.opened)
+            return item
+        }
+        const pin = openActions()
+        compare(pin.text, "置顶会话")
+        verify(pin.enabled)
+        const sourceRow = orderModelIndex(f, "A")
+        f.engine.sessions.setProperty(sourceRow, "pinRank", 0)
+        f.engine.sessions.setProperty(sourceRow, "pinned", true)
+        tryCompare(pin, "enabled", false)
+        compare(pin.text, "置顶会话")
+        mouseClick(pin)
+        compare(f.engine.pinRequests, [])
+        keyClick(Qt.Key_Escape)
+        tryVerify(() => !pin.menu.opened)
+        const unpin = openActions()
+        compare(unpin.text, "取消置顶")
+        verify(unpin.enabled)
+        mouseClick(unpin)
+        compare(f.engine.pinRequests, [{id: "A", pinned: false}])
+        compare(f.engine.selectedSessionId, "B")
     }
 
     function orderFixture() {

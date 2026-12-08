@@ -17,6 +17,7 @@
 #include <QUrlQuery>
 #include <QWebSocketServer>
 #include <functional>
+#include <limits>
 
 namespace {
 QJsonObject logEvent(int seq, const QString &type, const QJsonObject &data)
@@ -452,6 +453,20 @@ private slots:
     void workspaceOrderScopeChangeRetiresPending_data();
     void workspaceOrderScopeChangeRetiresPending();
     void workspaceOrderIgnoresWorkspaceRpcReceipts();
+    void sessionPinsColdBaselineIsPassive_data();
+    void sessionPinsColdBaselineIsPassive();
+    void sessionPinsDeduplicateUntilFeedConfirmation();
+    void sessionPinsLiveDeltaPublishesGranularRoles();
+    void sessionPinsRejectUnavailable_data();
+    void sessionPinsRejectUnavailable();
+    void sessionPinsRefreshRetiresPendingAndLateFrames();
+    void sessionPinsNestedRefreshKeepsOneAuthoritativeFeed();
+    void sessionPinsEpochChangeRetiresPending_data();
+    void sessionPinsEpochChangeRetiresPending();
+    void sessionPinsFailureDoesNotRetry();
+    void sessionPinsSessionInventoryDeltas();
+    void workspaceOrderRejectsPinnedSourceAndDestination_data();
+    void workspaceOrderRejectsPinnedSourceAndDestination();
     void cancelAcknowledgementSerializesSubmissions_data();
     void cancelAcknowledgementSerializesSubmissions();
     void cancelFailureAllowsRetry_data();
@@ -1475,6 +1490,461 @@ void EngineTest::workspaceOrderIgnoresWorkspaceRpcReceipts()
     QTest::qWait(20);
     QCOMPARE(engine.workspaces(), QVariantList{latest.toVariantMap()});
     QCOMPARE(sessionRole(engine, "c", ChatEngine::ManualRankRole).toInt(), 0);
+}
+
+void EngineTest::sessionPinsColdBaselineIsPassive_data()
+{
+    QTest::addColumn<bool>("workspaceFirst");
+    QTest::newRow("workspace-first") << true;
+    QTest::newRow("inventory-first") << false;
+}
+
+void EngineTest::sessionPinsColdBaselineIsPassive()
+{
+    QFETCH(bool, workspaceFirst);
+    HostPeer host;
+    QVERIFY(host.start());
+    host.snapshots.insert("c", snapshot("c"));
+    host.snapshots.insert("outside", snapshot("outside"));
+    host.workspaceState = {{"items", QJsonArray{orderedWorkspace("wa", {"a", "c"}), orderedWorkspace("wb", {"b"})}},
+        {"archivedSessionIds", QJsonArray{}}, {"pinnedSessionIds", QJsonArray{"b", "c", "b", "absent"}}};
+    if (workspaceFirst) host.hold.insert("session/list");
+    else host.autoWorkspace = false;
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    if (workspaceFirst) {
+        QTRY_COMPARE_WITH_TIMEOUT(engine.workspaces().size(), 2, 1000);
+        QCOMPARE(engine.rowCount(), 0);
+        QTRY_COMPARE_WITH_TIMEOUT(host.count("session/list"), 1, 1000);
+        host.release("session/list", QJsonObject{{"items", QJsonArray{
+            QJsonObject{{"sessionId", "a"}}, QJsonObject{{"sessionId", "b"}}, QJsonObject{{"sessionId", "c"}},
+            QJsonObject{{"sessionId", "outside"}}, QJsonObject{{"sessionId", "child"}, {"origin", "subagent"}}}}});
+        host.hold.remove("session/list");
+    } else {
+        QTRY_COMPARE_WITH_TIMEOUT(engine.rowCount(), 4, 1000);
+        QVERIFY(!sessionRole(engine, "a", ChatEngine::PinnableRole).toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(!host.stream("workspace/follow").isEmpty(), 1000);
+        host.item(host.stream("workspace/follow"), {{"type", "baseline"}, {"value", host.workspaceState}});
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(sessionRole(engine, "a", ChatEngine::PinnableRole).toBool(), 1000);
+    QCOMPARE(engine.rowCount(), 4);
+    QVERIFY(!engine.sessionForId("absent"));
+    QVERIFY(!engine.sessionForId("child"));
+    QCOMPARE(engine.roleNames().value(ChatEngine::PinnedRole), QByteArray("pinned"));
+    QCOMPARE(engine.roleNames().value(ChatEngine::PinRankRole), QByteArray("pinRank"));
+    QCOMPARE(engine.roleNames().value(ChatEngine::PinnableRole), QByteArray("pinnable"));
+    QCOMPARE(sessionRole(engine, "b", ChatEngine::PinnedRole).metaType().id(), int(QMetaType::Bool));
+    QCOMPARE(sessionRole(engine, "b", ChatEngine::PinRankRole).metaType().id(), int(QMetaType::Int));
+    QCOMPARE(sessionRole(engine, "b", ChatEngine::PinnableRole).metaType().id(), int(QMetaType::Bool));
+    QCOMPARE(sessionRole(engine, "b", ChatEngine::PinRankRole).toInt(), 0);
+    QCOMPARE(sessionRole(engine, "c", ChatEngine::PinRankRole).toInt(), 1);
+    QCOMPARE(sessionRole(engine, "a", ChatEngine::PinRankRole).toInt(), std::numeric_limits<int>::max());
+    QCOMPARE(sessionRole(engine, "a", ChatEngine::ManualRankRole).toInt(), 0);
+    QCOMPARE(sessionRole(engine, "c", ChatEngine::ManualRankRole).toInt(), 1);
+    QCOMPARE(sessionRole(engine, "b", ChatEngine::ManualRankRole).toInt(), 0);
+    QVERIFY(!sessionRole(engine, "b", ChatEngine::OrderMovableRole).toBool());
+    QVERIFY(!sessionRole(engine, "c", ChatEngine::OrderMovableRole).toBool());
+    QVERIFY(sessionRole(engine, "a", ChatEngine::OrderMovableRole).toBool());
+    QVERIFY(sessionRole(engine, "outside", ChatEngine::PinnableRole).toBool());
+    engine.selectSession("c");
+    host.autoWorkspace = true;
+    engine.refresh();
+    QTRY_VERIFY_WITH_TIMEOUT(sessionRole(engine, "a", ChatEngine::PinnableRole).toBool(), 1000);
+    QCOMPARE(engine.selectedSessionId(), QStringLiteral("c"));
+    QCOMPARE(sessionRole(engine, "c", ChatEngine::PinRankRole).toInt(), 1);
+    QCOMPARE(QJsonArray::fromVariantList(engine.workspaces().first().toMap().value("sessionIds").toList()), (QJsonArray{"a", "c"}));
+    for (const auto &call : host.calls) QVERIFY(!call.value("method").toString().startsWith("workspace/"));
+}
+
+void EngineTest::sessionPinsDeduplicateUntilFeedConfirmation()
+{
+    HostPeer host;
+    QVERIFY(host.start());
+    host.workspaceState = {{"items", QJsonArray{orderedWorkspace("wa", {"a", "b"})}},
+        {"archivedSessionIds", QJsonArray{}}, {"pinnedSessionIds", QJsonArray{}}};
+    host.hold.insert("workspace/pinSession");
+    host.hold.insert("workspace/unpinSession");
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    QSignalSpy failed(&engine, &ChatEngine::operationFailed);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(sessionRole(engine, "a", ChatEngine::PinnableRole).toBool(), 1000);
+    engine.selectSession("b");
+    engine.setSessionPinned("a", false);
+    engine.setSessionPinned("a", true);
+    engine.setSessionPinned("a", true);
+    engine.setSessionPinned("a", false);
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("workspace/pinSession"), 1, 1000);
+    QCOMPARE(host.lastArgs("workspace/pinSession"), (QJsonObject{{"request", QJsonObject{{"sessionId", "a"}}}}));
+    QVERIFY(!sessionRole(engine, "a", ChatEngine::PinnedRole).toBool());
+    QVERIFY(!sessionRole(engine, "a", ChatEngine::PinnableRole).toBool());
+    QVERIFY(!sessionRole(engine, "a", ChatEngine::OrderMovableRole).toBool());
+    QVERIFY(sessionRole(engine, "b", ChatEngine::PinnableRole).toBool());
+    host.release("workspace/pinSession", QJsonObject{{"pinnedSessionIds", QJsonArray{"a"}}});
+    QTRY_VERIFY_WITH_TIMEOUT(transport.m_replies.isEmpty(), 1000);
+    QVERIFY(!sessionRole(engine, "a", ChatEngine::PinnedRole).toBool());
+    QVERIFY(!sessionRole(engine, "a", ChatEngine::PinnableRole).toBool());
+    engine.setSessionPinned("a", true);
+    host.item(host.stream("workspace/follow"), {{"type", "pinned"}, {"pinnedSessionIds", QJsonArray{"a"}}});
+    QTRY_VERIFY_WITH_TIMEOUT(sessionRole(engine, "a", ChatEngine::PinnedRole).toBool(), 1000);
+    QVERIFY(sessionRole(engine, "a", ChatEngine::PinnableRole).toBool());
+    engine.setSessionPinned("a", true);
+    engine.setSessionPinned("a", false);
+    engine.setSessionPinned("a", false);
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("workspace/unpinSession"), 1, 1000);
+    QCOMPARE(host.lastArgs("workspace/unpinSession"), (QJsonObject{{"request", QJsonObject{{"sessionId", "a"}}}}));
+    host.item(host.stream("workspace/follow"), {{"type", "pinned"}, {"pinnedSessionIds", QJsonArray{}}});
+    QTRY_VERIFY_WITH_TIMEOUT(!sessionRole(engine, "a", ChatEngine::PinnedRole).toBool(), 1000);
+    QVERIFY(!sessionRole(engine, "a", ChatEngine::PinnableRole).toBool());
+    engine.setSessionPinned("a", false);
+    engine.setSessionPinned("a", true);
+    host.release("workspace/unpinSession", QJsonObject{{"pinnedSessionIds", QJsonArray{"a"}}});
+    QTRY_VERIFY_WITH_TIMEOUT(sessionRole(engine, "a", ChatEngine::PinnableRole).toBool(), 1000);
+    engine.setSessionPinned("a", false);
+    QCOMPARE(host.count("workspace/pinSession"), 1);
+    QCOMPARE(host.count("workspace/unpinSession"), 1);
+    QCOMPARE(host.count("workspace/insertSessionBefore"), 0);
+    QCOMPARE(sessionRole(engine, "a", ChatEngine::ManualRankRole).toInt(), 0);
+    QCOMPARE(sessionRole(engine, "b", ChatEngine::ManualRankRole).toInt(), 1);
+    QVERIFY(sessionRole(engine, "a", ChatEngine::OrderMovableRole).toBool());
+    QCOMPARE(engine.selectedSessionId(), QStringLiteral("b"));
+    QCOMPARE(failed.count(), 0);
+}
+
+void EngineTest::sessionPinsLiveDeltaPublishesGranularRoles()
+{
+    HostPeer host;
+    QVERIFY(host.start());
+    host.snapshots.insert("c", snapshot("c"));
+    host.workspaceState = {{"items", QJsonArray{orderedWorkspace("wa", {"a", "b", "c"})}},
+        {"archivedSessionIds", QJsonArray{}}, {"pinnedSessionIds", QJsonArray{"b"}}};
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(sessionRole(engine, "c", ChatEngine::PinnableRole).toBool(), 1000);
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    QTRY_VERIFY_WITH_TIMEOUT(transport.m_replies.isEmpty(), 1000);
+    QSignalSpy changed(&engine, &QAbstractItemModel::dataChanged);
+    QSignalSpy reset(&engine, &QAbstractItemModel::modelReset);
+    bool completeAtFirstNotification = false;
+    connect(&engine, &QAbstractItemModel::dataChanged, &engine, [&] {
+        if (!sessionRole(engine, "c", ChatEngine::PinnedRole).toBool()) return;
+        completeAtFirstNotification = sessionRole(engine, "b", ChatEngine::PinRankRole).toInt() == 1
+            && !sessionRole(engine, "c", ChatEngine::OrderMovableRole).toBool();
+    }, Qt::DirectConnection);
+    host.item(host.stream("workspace/follow"), {{"type", "pinned"}, {"pinnedSessionIds", QJsonArray{"c", "b"}}});
+    QTRY_COMPARE_WITH_TIMEOUT(sessionRole(engine, "c", ChatEngine::PinRankRole).toInt(), 0, 1000);
+    QVERIFY(completeAtFirstNotification);
+    QCOMPARE(changed.count(), 2);
+    for (const auto &notification : changed) {
+        const auto first = notification.at(0).value<QModelIndex>();
+        QCOMPARE(first, notification.at(1).value<QModelIndex>());
+        const auto roles = notification.at(2).value<QList<int>>();
+        const auto id = engine.data(first, ChatEngine::SessionIdRole).toString();
+        QVERIFY(id == "b" || id == "c");
+        QVERIFY(roles.contains(ChatEngine::PinRankRole));
+        QVERIFY(!roles.contains(ChatEngine::ManualRankRole));
+        QVERIFY(!roles.contains(ChatEngine::WorkspaceIdRole));
+        QVERIFY(!roles.contains(ChatEngine::PinnableRole));
+        QCOMPARE(roles.contains(ChatEngine::PinnedRole), id == "c");
+        QCOMPARE(roles.contains(ChatEngine::OrderMovableRole), id == "c");
+    }
+    QCOMPARE(reset.count(), 0);
+    QCOMPARE(sessionRole(engine, "c", ChatEngine::ManualRankRole).toInt(), 2);
+    QCOMPARE(host.count("workspace/pinSession"), 0);
+    QCOMPARE(host.count("workspace/insertSessionBefore"), 0);
+    host.item(host.stream("workspace/follow"), {{"type", "replace"}, {"value", host.workspaceState}});
+    QTRY_VERIFY_WITH_TIMEOUT(!sessionRole(engine, "c", ChatEngine::PinnedRole).toBool(), 1000);
+    QCOMPARE(sessionRole(engine, "b", ChatEngine::PinRankRole).toInt(), 0);
+    QVERIFY(sessionRole(engine, "c", ChatEngine::OrderMovableRole).toBool());
+}
+
+void EngineTest::sessionPinsRejectUnavailable_data()
+{
+    QTest::addColumn<QString>("fault");
+    for (const auto *fault : {"no-baseline", "missing-pins", "malformed-pins", "invalid-pin-id", "archived", "unknown",
+                             "ambiguous-inventory", "inventory-pending", "offline"})
+        QTest::newRow(fault) << QString::fromLatin1(fault);
+}
+
+void EngineTest::sessionPinsRejectUnavailable()
+{
+    QFETCH(QString, fault);
+    HostPeer host;
+    QVERIFY(host.start());
+    host.workspaceState = {{"items", QJsonArray{orderedWorkspace("wa", {"a", "b"})}},
+        {"archivedSessionIds", fault == "archived" ? QJsonArray{"a"} : QJsonArray{}}, {"pinnedSessionIds", QJsonArray{}}};
+    if (fault == "missing-pins") host.workspaceState.remove("pinnedSessionIds");
+    if (fault == "malformed-pins") host.workspaceState.insert("pinnedSessionIds", QJsonObject{});
+    if (fault == "invalid-pin-id") host.workspaceState.insert("pinnedSessionIds", QJsonArray{"b", 7});
+    if (fault == "no-baseline") host.autoWorkspace = false;
+    if (fault == "inventory-pending") host.hold.insert("session/list");
+    if (fault == "ambiguous-inventory") host.handler = [](const QString &endpoint, const QJsonObject &) -> QJsonValue {
+        if (endpoint == "session/list") return QJsonObject{{"items", QJsonArray{
+            QJsonObject{{"sessionId", "a"}}, QJsonObject{{"sessionId", "a"}}, QJsonObject{{"sessionId", "b"}}}}};
+        return {};
+    };
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    if (fault == "inventory-pending") {
+        QTRY_COMPARE_WITH_TIMEOUT(host.count("session/list"), 1, 1000);
+        host.event({{"type", "emit"}, {"event", "api-session/added"}, {"args", QJsonArray{QJsonObject{{"sessionId", "a"}}}}});
+        QTRY_VERIFY_WITH_TIMEOUT(engine.sessionForId("a"), 1000);
+    } else QTRY_COMPARE_WITH_TIMEOUT(engine.rowCount(), 2, 1000);
+    if (host.autoWorkspace) QTRY_COMPARE_WITH_TIMEOUT(engine.workspaces().size(), 1, 1000);
+    if (fault == "offline") engine.loseSocket({}, false);
+    const QString id = fault == "unknown" ? QStringLiteral("absent") : QStringLiteral("a");
+    if (fault != "unknown") QVERIFY(!sessionRole(engine, id, ChatEngine::PinnableRole).toBool());
+    QSignalSpy failed(&engine, &ChatEngine::operationFailed);
+    engine.setSessionPinned(id, true);
+    QCOMPARE(failed.count(), 1);
+    QCOMPARE(failed.first().at(0).toString(), id);
+    if (fault == "missing-pins") {
+        QVERIFY(sessionRole(engine, "a", ChatEngine::OrderMovableRole).toBool());
+        engine.moveSessionBefore("wa", "b", "a", {"a", "b"}, engine.connectionEpoch(), {});
+        QTRY_COMPARE_WITH_TIMEOUT(host.count("workspace/insertSessionBefore"), 1, 1000);
+    }
+    QTest::qWait(20);
+    QCOMPARE(host.count("workspace/pinSession"), 0);
+    QCOMPARE(host.count("workspace/unpinSession"), 0);
+}
+
+void EngineTest::sessionPinsRefreshRetiresPendingAndLateFrames()
+{
+    HostPeer host;
+    QVERIFY(host.start());
+    host.workspaceState.insert("pinnedSessionIds", QJsonArray{"b"});
+    host.hold.insert("workspace/pinSession");
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(sessionRole(engine, "a", ChatEngine::PinnableRole).toBool(), 1000);
+    engine.setSessionPinned("a", true);
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("workspace/pinSession"), 1, 1000);
+    const auto oldStream = host.stream("workspace/follow");
+    const auto epoch = engine.connectionEpoch();
+    host.autoWorkspace = false;
+    engine.refresh();
+    QVERIFY(!sessionRole(engine, "b", ChatEngine::PinnedRole).toBool());
+    QCOMPARE(sessionRole(engine, "b", ChatEngine::PinRankRole).toInt(), std::numeric_limits<int>::max());
+    QVERIFY(!sessionRole(engine, "a", ChatEngine::PinnableRole).toBool());
+    QVERIFY(!sessionRole(engine, "a", ChatEngine::OrderMovableRole).toBool());
+    QTRY_VERIFY_WITH_TIMEOUT(host.stream("workspace/follow") != oldStream, 1000);
+    host.item(oldStream, {{"type", "pinned"}, {"pinnedSessionIds", QJsonArray{"a"}}});
+    host.item(host.stream("workspace/follow"), {{"type", "pinned"}, {"pinnedSessionIds", QJsonArray{"a"}}});
+    host.releaseError("workspace/pinSession", {{"code", "gateway/internal"}, {"message", "retired pin receipt"}});
+    QTRY_VERIFY_WITH_TIMEOUT(transport.m_replies.isEmpty(), 1000);
+    QSignalSpy failed(&engine, &ChatEngine::operationFailed);
+    engine.setSessionPinned("a", true);
+    QCOMPARE(failed.count(), 1);
+    QVERIFY(!sessionRole(engine, "a", ChatEngine::PinnedRole).toBool());
+    QVERIFY(!sessionRole(engine, "a", ChatEngine::PinnableRole).toBool());
+    host.item(host.stream("workspace/follow"), {{"type", "baseline"}, {"value", host.workspaceState}});
+    QTRY_VERIFY_WITH_TIMEOUT(sessionRole(engine, "a", ChatEngine::PinnableRole).toBool(), 1000);
+    QCOMPARE(engine.connectionEpoch(), epoch);
+    QVERIFY(sessionRole(engine, "b", ChatEngine::PinnedRole).toBool());
+    QVERIFY(!engine.sessionForId("a")->error().contains("retired pin receipt"));
+    host.item(oldStream, {{"type", "replace"}, {"value", QJsonObject{{"items", QJsonArray{}},
+        {"archivedSessionIds", QJsonArray{}}, {"pinnedSessionIds", QJsonArray{"a"}}}}});
+    host.item(host.stream("workspace/follow"), {{"type", "pinned"}, {"pinnedSessionIds", QJsonArray{"a", "b"}}});
+    QTRY_VERIFY_WITH_TIMEOUT(sessionRole(engine, "a", ChatEngine::PinnedRole).toBool(), 1000);
+    QCOMPARE(engine.workspaces().size(), 2);
+    QCOMPARE(host.count("workspace/pinSession"), 1);
+    QCOMPARE(host.count("workspace/unpinSession"), 0);
+    QCOMPARE(failed.count(), 1);
+}
+
+void EngineTest::sessionPinsNestedRefreshKeepsOneAuthoritativeFeed()
+{
+    HostPeer host;
+    QVERIFY(host.start());
+    host.workspaceState.insert("pinnedSessionIds", QJsonArray{"b"});
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(sessionRole(engine, "a", ChatEngine::PinnableRole).toBool(), 1000);
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    QTRY_VERIFY_WITH_TIMEOUT(transport.m_replies.isEmpty(), 1000);
+    const auto oldStream = host.stream("workspace/follow");
+    const auto firstNewOpen = host.opens.size();
+    bool nested = false;
+    connect(&engine, &QAbstractItemModel::dataChanged, &engine, [&] {
+        if (nested || sessionRole(engine, "a", ChatEngine::PinnableRole).toBool()) return;
+        nested = true;
+        engine.refresh();
+    }, Qt::DirectConnection);
+    host.autoWorkspace = false;
+    engine.refresh();
+    QVERIFY(nested);
+    QTRY_VERIFY_WITH_TIMEOUT(host.stream("workspace/follow") != oldStream, 1000);
+    QTRY_VERIFY_WITH_TIMEOUT(transport.m_replies.isEmpty(), 1000);
+    const auto currentStream = host.stream("workspace/follow");
+    host.item(currentStream, {{"type", "baseline"}, {"value", host.workspaceState}});
+    QTRY_VERIFY_WITH_TIMEOUT(sessionRole(engine, "a", ChatEngine::PinnableRole).toBool(), 1000);
+    QStringList retiredStreams{oldStream};
+    int newWorkspaceStreams = 0;
+    for (qsizetype i = firstNewOpen; i < host.opens.size(); ++i) {
+        const auto &stream = host.opens.at(i);
+        if (stream.endpoint != "workspace/follow") continue;
+        ++newWorkspaceStreams;
+        if (stream.id != currentStream) retiredStreams.append(stream.id);
+    }
+    QSignalSpy failed(&engine, &ChatEngine::operationFailed);
+    host.item(currentStream, {{"type", "pinned"}, {"pinnedSessionIds", QJsonArray{"a", "b"}}});
+    for (const auto &id : retiredStreams) {
+        host.item(id, {{"type", "pinned"}, {"pinnedSessionIds", QJsonArray{"b"}}});
+        for (const auto *type : {"end", "error"}) {
+            const QJsonObject frame{{"type", type}, {"streamId", id},
+                {"error", QJsonObject{{"code", "gateway/internal"}, {"message", "retired workspace feed"}}}};
+            host.sockets.last()->sendTextMessage(QString::fromUtf8(QJsonDocument(frame).toJson(QJsonDocument::Compact)));
+        }
+    }
+    auto workspace = host.workspaceState.value("items").toArray().first().toObject();
+    workspace.insert("title", "current feed barrier");
+    host.item(currentStream, {{"type", "upsert"}, {"workspace", workspace}});
+    QTRY_COMPARE_WITH_TIMEOUT(engine.workspaces().first().toMap().value("title").toString(),
+                             QStringLiteral("current feed barrier"), 1000);
+    QVERIFY(sessionRole(engine, "a", ChatEngine::PinnedRole).toBool());
+    QCOMPARE(sessionRole(engine, "a", ChatEngine::PinRankRole).toInt(), 0);
+    QCOMPARE(sessionRole(engine, "b", ChatEngine::PinRankRole).toInt(), 1);
+    QVERIFY(sessionRole(engine, "a", ChatEngine::PinnableRole).toBool());
+    QCOMPARE(newWorkspaceStreams, 1);
+    QCOMPARE(failed.count(), 0);
+    QCOMPARE(host.count("workspace/pinSession"), 0);
+    QCOMPARE(host.count("workspace/insertSessionBefore"), 0);
+}
+
+void EngineTest::sessionPinsEpochChangeRetiresPending_data()
+{
+    QTest::addColumn<bool>("switchHost");
+    QTest::newRow("reconnect") << false;
+    QTest::newRow("new-authority") << true;
+}
+
+void EngineTest::sessionPinsEpochChangeRetiresPending()
+{
+    QFETCH(bool, switchHost);
+    HostPeer host, replacement;
+    QVERIFY(host.start());
+    QVERIFY(replacement.start());
+    host.workspaceState.insert("pinnedSessionIds", QJsonArray{});
+    replacement.workspaceState.insert("pinnedSessionIds", QJsonArray{"b"});
+    host.hold.insert("workspace/pinSession");
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    QSignalSpy failed(&engine, &ChatEngine::operationFailed);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(sessionRole(engine, "a", ChatEngine::PinnableRole).toBool(), 1000);
+    engine.setSessionPinned("a", true);
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("workspace/pinSession"), 1, 1000);
+    const auto epoch = engine.connectionEpoch();
+    if (switchHost) transport.login(replacement.url());
+    else { host.workspaceState = replacement.workspaceState; host.drop(); }
+    QTRY_VERIFY_WITH_TIMEOUT(engine.connected() && engine.connectionEpoch() != epoch, 1500);
+    QTRY_VERIFY_WITH_TIMEOUT(sessionRole(engine, "a", ChatEngine::PinnableRole).toBool(), 1000);
+    QVERIFY(sessionRole(engine, "b", ChatEngine::PinnedRole).toBool());
+    QVERIFY(!sessionRole(engine, "a", ChatEngine::PinnedRole).toBool());
+    host.releaseError("workspace/pinSession", {{"code", "gateway/internal"}, {"message", "old authority receipt"}});
+    QTRY_VERIFY_WITH_TIMEOUT(transport.m_replies.isEmpty(), 1000);
+    QCOMPARE(host.count("workspace/pinSession"), 1);
+    QCOMPARE(replacement.count("workspace/pinSession"), 0);
+    QCOMPARE(failed.count(), 0);
+    QVERIFY(!engine.sessionForId("a")->error().contains("old authority receipt"));
+}
+
+void EngineTest::sessionPinsFailureDoesNotRetry()
+{
+    HostPeer host;
+    QVERIFY(host.start());
+    host.workspaceState.insert("pinnedSessionIds", QJsonArray{});
+    host.hold.insert("workspace/pinSession");
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    QSignalSpy failed(&engine, &ChatEngine::operationFailed);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(sessionRole(engine, "a", ChatEngine::PinnableRole).toBool(), 1000);
+    engine.setSessionPinned("a", true);
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("workspace/pinSession"), 1, 1000);
+    engine.selectSession("b");
+    host.releaseError("workspace/pinSession", {{"code", "gateway/internal"}, {"message", "pin refused"},
+        {"details", QJsonObject{{"retryable", true}}}});
+    QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 1000);
+    QCOMPARE(failed.first().at(0).toString(), QStringLiteral("a"));
+    QVERIFY(sessionRole(engine, "a", ChatEngine::PinnableRole).toBool());
+    QVERIFY(!sessionRole(engine, "a", ChatEngine::PinnedRole).toBool());
+    QVERIFY(engine.sessionForId("b")->error().isEmpty());
+    engine.refresh();
+    QTRY_VERIFY_WITH_TIMEOUT(sessionRole(engine, "a", ChatEngine::PinnableRole).toBool(), 1000);
+    QTRY_VERIFY_WITH_TIMEOUT(transport.m_replies.isEmpty(), 1000);
+    QCOMPARE(host.count("workspace/pinSession"), 1);
+    QCOMPARE(host.count("workspace/insertSessionBefore"), 0);
+    QCOMPARE(failed.count(), 1);
+    QCOMPARE(engine.selectedSessionId(), QStringLiteral("b"));
+}
+
+void EngineTest::sessionPinsSessionInventoryDeltas()
+{
+    HostPeer host;
+    QVERIFY(host.start());
+    host.workspaceState.insert("pinnedSessionIds", QJsonArray{"c"});
+    host.hold.insert("workspace/unpinSession");
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    QSignalSpy failed(&engine, &ChatEngine::operationFailed);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(sessionRole(engine, "a", ChatEngine::PinnableRole).toBool(), 1000);
+    QVERIFY(!engine.sessionForId("c"));
+    host.snapshots.insert("c", snapshot("c"));
+    host.event({{"type", "emit"}, {"event", "api-session/added"}, {"args", QJsonArray{QJsonObject{{"sessionId", "c"}}}}});
+    QTRY_VERIFY_WITH_TIMEOUT(sessionRole(engine, "c", ChatEngine::PinnableRole).toBool(), 1000);
+    QVERIFY(sessionRole(engine, "c", ChatEngine::PinnedRole).toBool());
+    QCOMPARE(sessionRole(engine, "c", ChatEngine::PinRankRole).toInt(), 0);
+    engine.setSessionPinned("c", false);
+    QTRY_COMPARE_WITH_TIMEOUT(host.count("workspace/unpinSession"), 1, 1000);
+    host.event({{"type", "emit"}, {"event", "api-session/removed"}, {"args", QJsonArray{"c"}}});
+    QTRY_VERIFY_WITH_TIMEOUT(!engine.sessionForId("c"), 1000);
+    host.releaseError("workspace/unpinSession", {{"code", "gateway/internal"}, {"message", "removed session receipt"}});
+    QTRY_VERIFY_WITH_TIMEOUT(transport.m_replies.isEmpty(), 1000);
+    QCOMPARE(failed.count(), 0);
+    QCOMPARE(host.count("workspace/unpinSession"), 1);
+    QCOMPARE(host.count("workspace/pinSession"), 0);
+}
+
+void EngineTest::workspaceOrderRejectsPinnedSourceAndDestination_data()
+{
+    QTest::addColumn<QString>("pinned");
+    QTest::newRow("source-pinned-during-drag") << QStringLiteral("c");
+    QTest::newRow("destination-pinned-during-drag") << QStringLiteral("a");
+}
+
+void EngineTest::workspaceOrderRejectsPinnedSourceAndDestination()
+{
+    QFETCH(QString, pinned);
+    HostPeer host;
+    QVERIFY(host.start());
+    host.snapshots.insert("c", snapshot("c"));
+    const QJsonArray order{"a", "b", "c"};
+    host.workspaceState = {{"items", QJsonArray{orderedWorkspace("wa", order)}},
+        {"archivedSessionIds", QJsonArray{}}, {"pinnedSessionIds", QJsonArray{"b"}}};
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    QSignalSpy failed(&engine, &ChatEngine::sessionOrderFailed);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(sessionRole(engine, "c", ChatEngine::OrderMovableRole).toBool(), 1000);
+    QVERIFY(!sessionRole(engine, "b", ChatEngine::OrderMovableRole).toBool());
+    const QStringList captured{"a", "b", "c"};
+    const auto epoch = engine.connectionEpoch();
+    host.item(host.stream("workspace/follow"), {{"type", "pinned"}, {"pinnedSessionIds", QJsonArray{pinned, "b"}}});
+    QTRY_VERIFY_WITH_TIMEOUT(sessionRole(engine, pinned, ChatEngine::PinnedRole).toBool(), 1000);
+    engine.moveSessionBefore("wa", "c", "a", captured, epoch, {});
+    QCOMPARE(failed.count(), 1);
+    QVERIFY(failed.first().at(1).toString().contains("workspace/order-unavailable"));
+    QCOMPARE(sessionRole(engine, "c", ChatEngine::ManualRankRole).toInt(), 2);
+    QCOMPARE(QJsonArray::fromVariantList(engine.workspaces().first().toMap().value("sessionIds").toList()), order);
+    QTest::qWait(20);
+    QCOMPARE(host.count("workspace/insertSessionBefore"), 0);
 }
 
 void EngineTest::cancelAcknowledgementSerializesSubmissions_data()

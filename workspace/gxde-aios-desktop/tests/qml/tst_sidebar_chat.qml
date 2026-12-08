@@ -52,6 +52,7 @@ TestCase {
                 if (stamp !== undefined) session.updatedAtMs = stamp
                 rows.append({sessionId:id, workspaceId:"", title:title, cwd:"", archived:false,
                              running:false, unread:false, status:"idle", orderMovable:false,
+                             pinRank:2147483647, pinned:false, pinnable:true,
                              manualRank:rows.count, session:session})
             }
             App.ChatNavigation {
