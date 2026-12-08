@@ -352,13 +352,40 @@ def test(report, children, observers):
     # One OFF interval is the negative policy control, not a second passive restore test.
     setting(False);require(host.ask('observe')==base,'settings-decided-approval');focus(peerwl)
     pre=observe('off-maximized',True,False,False);request('F');off=observe('off-fullscreen',None,True,False,pre)
-    request('X');observe('off-return-to-maximized',True,False,False,off)
+    request('X');off_back=observe('off-return-to-maximized',True,False,False,off)
+    # The foreground must keep its keyboard through OFF too; counters catch a leave followed by a compensating enter.
+    off_kept = (pre['keyboardFocused'] and off_back['keyboardFocused']
+                and (pre['enters'], pre['leaves']) == (off_back['enters'], off_back['leaves'])
+                and all(row['focus']['keyboardFocused'] and row['focus']['activeRoles'] == ['foreground']
+                        for row in report['stages'] if not row['policy']))
     stage={r['state']:r for r in report['stages']};on=stage['fullscreen-from-maximized']['portal'];off=stage['off-fullscreen']['portal']
     report['policyResult']={'onHidden':not on['accessibleShowing'] and not on['nativeRegistered'] and on['pixels']['distinctlyAbsent'],
                             'foregroundKeptKeyboardThroughFourStates':focus_kept,
+                            'foregroundKeptKeyboardWithPolicyOff':off_kept,
                             'maximizedNotPolicyHidden':stage['maximized']['portal']['accessibleShowing'],
                             'drawnOnReturningToMaximized':stage['return-to-maximized']['portal']['pixels']['match'],
                             'offRetained':off['accessibleShowing']}
+    # Only a genuine forwarded --portal may replace the passive layer with a focusable toplevel.
+    before_open = peer.command('S')
+    require(before_open['keyboardFocused'] and active_roles() == ['foreground'], 'no-owned-focus-before-explicit-open')
+    intent_at = time.monotonic_ns()
+    desk.forward('--portal')
+    def explicit_focus():
+        state = peer.command('S')
+        frame = qt.locate('传送门')
+        if (frame and frame.states & ACTIVE and active_roles() == ['portal'] and native_panel()
+                and not state['keyboardFocused'] and state['leaves'] == before_open['leaves'] + 1):
+            return frame
+        return None
+    reopened = wait_for('explicit-portal-did-not-gain-focus', explicit_focus)
+    pin = check_node(reopened, PIN)
+    require(pin.states & CHECKED and qt.call(pin.bus, pin.path, COMPONENT, 'GrabFocus'), 'cannot-focus-explicit-panel-control')
+    wait_for('explicit-panel-control-not-focused', lambda: qt.node(pin.bus, pin.path).states & FOCUSED)
+    private.command(WLRCTL, 'keyboard', 'type', ' ')
+    wait_for('explicit-panel-keyboard-input-not-applied', lambda: not (check_node(reopened, PIN).states & CHECKED))
+    report['explicitPortal'] = {'requestedNs': intent_at, 'foregroundBefore': before_open, 'foregroundAfter': peer.command('S'),
+                                'activeRoles': active_roles(), 'panelControlChanged': True}
+    require(host.ask('observe') == base, 'explicit-open-changed-job-or-approval')
     finished=host.ask('finish');require(finished['A']==dict(base['A'],status='completed',finishes=1,resultMatches=True) and finished['B']==base['B'],'settlement-changed-authority')
     report['afterNaturalCompletion']=finished
     # The observation is over; do not click either decision on the pending real approval.
