@@ -84,7 +84,7 @@ SurfaceCard {
     // Renew action identity on transitions, even if a later run uses the same session object.
     property int actionGeneration: 0
     onSessionChanged: { ++actionGeneration; queueNotice.stop() }
-    onDraftChanged: { ++actionGeneration; queueNotice.stop() }
+    onDraftChanged: { ++actionGeneration; queueNotice.stop(); refusalNotice.stop() }
     onRunningChanged: ++actionGeneration
     onConnectedChanged: { ++actionGeneration; queueNotice.stop() }
     readonly property string shortcutHint: enterToSend ? qsTr("Enter 发送，Shift+Enter 换行")
@@ -97,11 +97,32 @@ SurfaceCard {
     readonly property string editorDescription: input.inputMethodComposing || input.preeditText.length
             ? qsTr("按 Enter 确认输入，不会发送。") : editHint || shortcutHint
     Timer { id: queueNotice; interval: 3000 }
+    // Let focus and availability changes from Send settle before presenting the refusal.
+    Timer {
+        id: refusalNotice
+        interval: 250
+        property string requestId: ""
+        onTriggered: {
+            if (root.visible && root.connected && root.draft.ownsAdmissionFailure(root.session, requestId))
+                input.Accessible.announce(root.draft.admissionFailure.message)
+        }
+    }
     Connections {
         target: root.draft
         function onQueued() { queueNotice.restart() }
         function onRevisionChanged() { queueNotice.stop() }
-        function onSubmittingChanged() { if (root.draft.submitting) queueNotice.stop() }
+        function onSubmittingChanged() {
+            if (root.draft.submitting) {
+                queueNotice.stop()
+                refusalNotice.stop()
+                return
+            }
+            const failure = root.draft.admissionFailure
+            if (root.visible && failure && failure.owner === root.session) {
+                refusalNotice.requestId = failure.requestId
+                refusalNotice.restart()
+            }
+        }
     }
     Core.Settings {
         id: keySettings
@@ -487,7 +508,7 @@ SurfaceCard {
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
                 color: Colors.errorInk(GX.GxdePalette)
-                Accessible.role: Accessible.AlertMessage
+                Accessible.role: Accessible.StaticText
                 Accessible.name: text
             }
             GX.ToolButton {
