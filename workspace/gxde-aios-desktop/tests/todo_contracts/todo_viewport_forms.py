@@ -58,7 +58,7 @@ def _exercise(lab, actor, state, label, protected, sibling, *, kind, action,
         # A long GX.TextField is still one line: length alone must not demand a vertical rail.
         step('unconstrained-no-overflow', 'scroll', where='none')
     elif initial_remove:
-        assert opened['after']['controls']['confirm']['focused'] and not opened['after']['scroll']['overflow']
+        assert opened['after']['controls']['cancel']['focused'] and not opened['after']['scroll']['overflow']
     elif not long:
         step('short-body-no-overflow', 'scroll', where='none')
     if long:
@@ -114,7 +114,7 @@ def _exercise(lab, actor, state, label, protected, sibling, *, kind, action,
     if kind == 'new':
         focus = dict(kind='new-entry', accessible=opened['origin']['newEntry']['accessible'])
     elif action == 'confirm' or external is not None:
-        focus = dict(kind='new-entry')
+        focus = dict(kind='new-task')
     else:
         focus = dict(kind='delete', id=expected_capture['id'], revision=expected_capture['revision'])
     restored = step('restored-original-focus', 'restored', snapshot=state['todo'], focus=focus,
@@ -124,8 +124,9 @@ def _exercise(lab, actor, state, label, protected, sibling, *, kind, action,
         step('restored-tall-narrow-layout', 'layout', height=520, photo=False)
     step('confirmed-installed-rows', 'view', snapshot=state['todo'],
          focus=focus if focus['kind'] != 'new-entry' else None, forbiddenId=sibling['id'])
-    if kind == 'remove' and focus['kind'] == 'new-entry':
-        step('fallback-explicitly-editable', 'fallback-probe', snapshot=state['todo'], sibling=sibling['id'])
+    if kind == 'remove' and focus['kind'] == 'new-task':
+        step('fallback-explicitly-editable', 'fallback-probe', snapshot=state['todo'], sibling=sibling['id'],
+             initialFocus='new-task')
     state = _boundary(lab, label + '-restored-zero-duplicate-posts', state, protected)
     expected_posts = int(action == 'confirm') + int(external is not None)
     delta = state['posts'][len(baseline['posts']):]

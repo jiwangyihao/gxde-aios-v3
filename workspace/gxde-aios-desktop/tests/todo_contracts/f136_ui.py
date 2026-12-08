@@ -272,9 +272,11 @@ def act(ui, op, args):
         after = _view(ui, expected, focus=dict(kind='checkbox', id=ident), forbidden_id=args['sibling'])
         return dict(before=before, captured=captured, key='space', after=after)
     if op == 'fallback-probe':
-        before = _view(ui, snapshot, focus=dict(kind='new-entry'), forbidden_id=args['sibling'])
-        _key(ui, 'f136-open-explicit-quick-draft', 'ctrl+n')
-        _view(ui, snapshot, focus=dict(kind='new-task'), forbidden_id=args['sibling'])
+        initial = args.get('initialFocus', 'new-entry')
+        before = _view(ui, snapshot, focus=dict(kind=initial), forbidden_id=args['sibling'])
+        if initial == 'new-entry':
+            _key(ui, 'f136-open-explicit-quick-draft', 'ctrl+n')
+            _view(ui, snapshot, focus=dict(kind='new-task'), forbidden_id=args['sibling'])
         ui.action('f136-type-unsubmitted-fallback-draft', 'type', '--clearmodifiers', '--delay', 2,
                   '--', 'F136 keyboard fallback')
         typed = _view(ui, snapshot, focus=dict(kind='new-task'), forbidden_id=args['sibling'],

@@ -6,6 +6,7 @@
 #include <QVariantMap>
 #include <QWindow>
 #include <memory>
+#include <optional>
 
 class QScreen;
 namespace gxde::platform { class WindowEffects; }
@@ -21,6 +22,7 @@ public:
     Q_INVOKABLE void restore(QWindow *window, const QVariantMap &saved);
     Q_INVOKABLE void saveBeforeHide();
     Q_INVOKABLE void watchEditor(QWindow *window);
+    Q_INVOKABLE void guardOpeningKey(int key);
 
 signals:
     void geometrySettled(const QRect &client);
@@ -42,6 +44,8 @@ private:
     QPointer<QWindow> m_editor;
     QPointer<QScreen> m_screen;
     QTimer m_fit, m_save;
+    int m_openingKey = 0;
+    std::optional<quint64> m_openingRelease;
     QRect m_restore, m_requested;
     std::unique_ptr<gxde::platform::WindowEffects> m_effects;
     QTimer m_compositionCheck;
