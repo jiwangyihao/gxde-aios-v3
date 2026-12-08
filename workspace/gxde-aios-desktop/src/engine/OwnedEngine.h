@@ -8,6 +8,7 @@
 
 class ChatEngine;
 class DshTransport;
+class QQuickItem;
 
 // Lifecycle authority is the QProcess created here, never a transport URL or PID.
 // The transport and chat engine must use connectionRequested/sessionInventoryReady
@@ -38,6 +39,8 @@ public:
     Q_INVOKABLE void start();
     Q_INVOKABLE void stop();
     Q_INVOKABLE void restart();
+    // False means there is no proven shared filesystem; use the host-path form instead.
+    Q_INVOKABLE bool chooseWorkspaceDirectory(QQuickItem *opener, const QString &startDirectory);
 
 signals:
     void changed();
@@ -57,6 +60,7 @@ private:
     void finish(QProcess *process, quint64 generation, int code, QProcess::ExitStatus status);
     void clearLine();
     void setStatus(QString status);
+    bool sharesWorkspaceDirectories() const;
     QString runningStatus() const;
 
     QPointer<DshTransport> m_transport;

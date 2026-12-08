@@ -115,15 +115,17 @@ public:
             : purpose == FilePurpose::ImportLegacyChat ? QObject::tr("导入旧版聊天文件")
             : purpose == FilePurpose::ImportPreferences ? QObject::tr("选择旧版偏好文件")
             : purpose == FilePurpose::DesktopDataDirectory ? QObject::tr("选择桌面数据目录")
+            : purpose == FilePurpose::WorkspaceDirectory ? QObject::tr("打开工作区文件夹")
             : QObject::tr("添加文件（保留原始内容）");
         auto *dialog = new QFileDialog(nullptr, title, start);
         dialog->setAccessibleName(title); // Stable dialog label, independent of the window manager's caption suffix.
         dialog->setAttribute(Qt::WA_DeleteOnClose);
         dialog->setSupportedSchemes({QStringLiteral("file")});
         dialog->setAcceptMode(saving ? QFileDialog::AcceptSave : QFileDialog::AcceptOpen);
-        if (purpose == FilePurpose::DesktopDataDirectory) {
+        if (purpose == FilePurpose::DesktopDataDirectory || purpose == FilePurpose::WorkspaceDirectory) {
             dialog->setFileMode(QFileDialog::Directory);
             dialog->setOption(QFileDialog::ShowDirsOnly);
+            if (purpose == FilePurpose::WorkspaceDirectory) dialog->setOption(QFileDialog::ReadOnly);
         } else {
             dialog->setFileMode(saving ? QFileDialog::AnyFile : purpose == FilePurpose::ChatAttachments
                 ? QFileDialog::ExistingFiles : QFileDialog::ExistingFile);
@@ -143,7 +145,7 @@ public:
         dialog->winId(); // A transient child of the Quick window, not an unrelated QWidget.
         dialog->windowHandle()->setTransientParent(&parent);
         QObject::connect(&parent, &QObject::destroyed, dialog, &QDialog::reject);
-        if (download) {
+        if (download || purpose == FilePurpose::WorkspaceDirectory) {
             QObject::connect(&parent, &QWindow::visibleChanged, dialog, [dialog](bool visible) {
                 if (!visible) dialog->reject();
             });

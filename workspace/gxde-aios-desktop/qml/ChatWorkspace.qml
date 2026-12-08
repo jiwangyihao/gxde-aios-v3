@@ -10,6 +10,7 @@ GX.Page {
     required property var engine
     required property var extensions
     property var managementController: null
+    property var workspaceDirectoryOwner: null
     property string managementPage: ""
     property Item managementOpener: null
     signal settingsRequested(Item opener)
@@ -306,7 +307,9 @@ GX.Page {
         actionDialog.opener = opener || root.Window.window.activeFocusItem
         actionDialog.completedDestructive = false
         actionDialog.action = action
-        actionDialog.values = values || ({})
+        actionDialog.values = action === "newWorkspace"
+            ? Object.assign({}, values, {epoch: engine.connectionEpoch, session: root.session, workspace: engine.selectedWorkspaceId})
+            : values || ({})
         primaryField.text = actionDialog.values.title || ""
         pathField.text = actionDialog.values.cwd || ""
         editField.text = actionDialog.values.text || ""
@@ -420,6 +423,8 @@ GX.Page {
                     root.openAction("deleteSessions", {sessionIds: Array.from(sessionIds), epoch: root.engine.connectionEpoch}, navigation.actionOpener)
             }
             onWorkspaceRequested: (action, workspaceId, title) => {
+                if (action === "create" && navigation.codeMode && root.enabled && root.workspaceDirectoryOwner
+                    && root.workspaceDirectoryOwner.chooseWorkspaceDirectory(navigation.actionOpener, root.pickerWorkspacePath)) return
                 root.openAction(action === "create" ? "newWorkspace" : action === "rename" ? "renameWorkspace" : "deleteWorkspace",
                                 {workspaceId: workspaceId, title: title}, navigation.actionOpener)
             }
@@ -830,13 +835,16 @@ GX.Page {
         readonly property bool needsName: action === "renameSession" || action === "renameWorkspace" || action === "newWorkspace"
         readonly property bool needsPath: action === "newSession" || action === "newWorkspace"
         readonly property bool destructive: action === "deleteSessions" || action === "deleteWorkspace"
+        readonly property bool workspaceTargetCurrent: root.enabled && root.connected && values.epoch === root.engine.connectionEpoch
+                                                      && values.session === root.session && values.workspace === root.engine.selectedWorkspaceId
+        onWorkspaceTargetCurrentChanged: if (visible && action === "newWorkspace" && !workspaceTargetCurrent) reject()
         readonly property bool canConfirm: root.engine.connected
                                           && (action !== "deleteSessions" || (root.engine.deletionSupported && !root.engine.deletionPending
                                               && values.epoch === root.engine.connectionEpoch))
                                           && (!editingText || (values.session === root.session && values.epoch === root.engine.connectionEpoch))
                                           && (action !== "editQueued" || (values.session && values.session.queuedMessages.some(item => item.itemId === values.itemId)))
                                           && (!needsName || action === "newWorkspace" || primaryField.text.trim().length > 0)
-                                          && (action !== "newWorkspace" || pathField.text.trim().length > 0)
+                                          && (action !== "newWorkspace" || (workspaceTargetCurrent && pathField.text.trim().length > 0))
                                           && (!editingText || (values.session && values.session.ready && editField.text.trim().length > 0))
                                           && (action !== "retryMessage" || (values.session && values.session.ready))
         transientParent: root.Window.window
