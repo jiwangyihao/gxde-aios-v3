@@ -11,12 +11,13 @@ import { BillingError, checkSignal, fetchBalance, untilAbort, type SelectedBilli
 
 export const name = 'gxde-plugin-balance';
 export const inject = ['credentials', 'sessionController'];
-export interface Config { gateway?: { origin?: string; credentialRef?: string } }
+export interface Config { gateway?: { origin?: string; credentialRef?: string; source?: 'token' | 'dashboard' } }
 export const Config = z.object({
   gateway: z.object({
-    origin: z.string().description('Approved New API origin (HTTPS, or HTTP on numeric loopback).'),
+    origin: z.string().description('Approved relay origin (HTTPS, or HTTP on numeric loopback).'),
     credentialRef: z.string().description('Dedicated reference in DSH credentials, never a key value.'),
-  }).description('Optional token balance. Only GET /api/status and /api/usage/token/ are used.'),
+    source: z.union(['token', 'dashboard']).description('Token quota (default) or account dashboard usage; only the selected contract is queried.'),
+  }).description('Read-only relay billing, independent of the selected model.'),
 });
 
 type Source = { label: string; caption: string } & (
@@ -28,15 +29,20 @@ const official = {
   ref: credentialRef('DEEPSEEK_API_KEY'),
 } satisfies Source;
 function gatewaySource(cfg: Config['gateway']): Source {
-  const label = '中转余额';
+  const dashboard = cfg?.source === 'dashboard';
+  const label = dashboard ? '中转账期已用' : '中转余额';
   if (!cfg?.origin && !cfg?.credentialRef) return { label, caption: '来源：未配置中转站', status: '未配置' };
   const url = cfg.origin && URL.parse(cfg.origin);
   // Approval is host configuration, never a URL or credential from the panel request.
   if (!url || (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['127.0.0.1', '[::1]'].includes(url.hostname)))
       || url.username || url.password || url.href !== url.origin + '/' || url.origin === official.target.origin
+      || (cfg.source !== undefined && cfg.source !== 'token' && !dashboard)
       || !cfg.credentialRef || !isCredentialRefName(cfg.credentialRef) || cfg.credentialRef === official.ref) {
     return { label, caption: '来源：中转站配置未获准', status: '配置无效' };
   }
+  if (dashboard) return { label, caption: '来源：' + url.origin + '/v1/dashboard/billing/usage（账号账期用量，不是剩余额度）',
+    target: { accountId: 'gateway', scope: 'account', origin: url.origin, source: '/v1/dashboard/billing/usage' },
+    ref: credentialRef(cfg.credentialRef) };
   return { label, caption: '来源：' + url.origin + '/api/usage/token/（令牌；单位来自 /api/status）',
     target: { accountId: 'gateway', scope: 'apiKey', origin: url.origin, source: '/api/usage/token/' },
     ref: credentialRef(cfg.credentialRef) };
@@ -44,13 +50,23 @@ function gatewaySource(cfg: Config['gateway']): Source {
 const metric = (label: string, value: string, caption: string): ViewMetricComponent => ({ type: 'metric', label, value, caption });
 
 type BalanceValue = { value: string; caption: string; summary?: {
-  remaining?: Money[]; unlimited?: boolean; checkedAt: number;
+  remaining?: Money[]; used?: Money[]; unlimited?: boolean; checkedAt: number;
 } };
+
+const displayMoney = (rows: Money[]) => rows.map(({ amount, currency }) => `${amount} ${currency ?? '币种未知'}`).join('；');
 
 function balanceState(ctx: Context, source: Source, salt: Uint8Array, life: AbortSignal, changed: () => void) {
   let current: BalanceValue = { value: 'status' in source ? source.status : '未查询，请显式查询', caption: source.caption };
   let identity: string | undefined;
-  let inspected = false, revision = 0;
+  let inspected = false, generation = 0;
+  let reusableUntil = 0;
+  let flight: { done: Promise<void>; controller: AbortController; waiters: number } | undefined;
+  // Credential checks use the generation; only the current flight's controller may publish its result.
+  function retireCredential() {
+    ++generation;
+    reusableUntil = 0;
+    flight = undefined;
+  }
   const show = (value: string, caption = source.caption, summary?: BalanceValue['summary']) => {
     if (life.aborted) return;
     current = { value, caption, ...(summary ? { summary } : {}) };
@@ -59,76 +75,104 @@ function balanceState(ctx: Context, source: Source, salt: Uint8Array, life: Abor
   const localSignal = () => AbortSignal.any([life, AbortSignal.timeout(2400)]);
   async function inspect(signal: AbortSignal) {
     if ('status' in source) return;
-    const before = revision;
+    const before = generation;
     const key = await untilAbort(ctx.credentials.resolve(source.ref), signal);
     checkSignal(signal);
     // Only an instance-salted comparison token survives the operation. No key or account identifier leaves the host.
     const next = key ? createHmac('sha256', salt).update(key.value).digest('hex') : undefined;
-    if (before !== revision) return key && inspected && identity === next ? { value: key.value, revision } : undefined;
+    if (before !== generation) return key && inspected && identity === next ? { value: key.value, generation } : undefined;
     if (!inspected || identity !== next) {
-      ++revision;
+      retireCredential();
       inspected = true;
       identity = next;
       show(key ? '未查询，请显式查询' : '未配置');
     }
-    return key ? { value: key.value, revision } : undefined;
+    return key ? { value: key.value, generation } : undefined;
   }
   async function read() {
-    const before = revision;
+    const before = generation;
     try { await inspect(localSignal()); }
     catch {
-      if (before !== revision) return;
-      ++revision;
+      if (before !== generation) return;
+      retireCredential();
       inspected = false;
       identity = undefined;
       show('凭据不可用');
     }
   }
-  async function query(signal: AbortSignal) {
-    if ('status' in source) return;
-    const before = revision;
-    let selected;
-    try { selected = await inspect(signal); }
-    catch {
-      if (before === revision) {
-        ++revision;
-        inspected = false;
-        identity = undefined;
-        show(signal.aborted ? '查询超时或已取消' : '凭据不可用');
-      }
-      return;
-    }
-    if (!selected || selected.revision !== revision) return;
-    const pending = ++revision;
-    show('查询中…');
-    let result: BalanceValue;
+  async function refresh(target: SelectedBilling, key: string, owner: AbortController) {
+    const signal = AbortSignal.any([localSignal(), owner.signal]);
+    let result: BalanceValue, validUntil = 0;
     try {
-      const { snapshot } = await fetchBalance(source.target, selected.value, fetch, signal);
-      const value = snapshot.unlimited ? '不限额' : snapshot.remaining?.map(money =>
-        String(money.amount) + ' ' + (money.currency ?? '币种未知')).join('；') || '未提供余额';
-      result = { value, caption: source.caption + ' · 查询时间 ' + new Date(snapshot.checkedAt).toISOString(),
-        summary: { checkedAt: snapshot.checkedAt,
+      const { snapshot, reusable } = await fetchBalance(target, key, fetch, signal);
+      if (reusable && target.source !== '/user/balance') validUntil = snapshot.expiresAt;
+      const used = snapshot.used;
+      const value = target.source === '/v1/dashboard/billing/usage' && used ? displayMoney(used)
+        : snapshot.unlimited ? '不限额' : snapshot.remaining ? displayMoney(snapshot.remaining) : '未提供余额';
+      const usageCaption = target.scope === 'apiKey' && used ? ' · 令牌已用：' + displayMoney(used) : '';
+      result = { value, caption: source.caption + usageCaption + ' · 查询时间 ' + new Date(snapshot.checkedAt).toISOString(),
+        summary: { checkedAt: snapshot.checkedAt, ...(used ? { used } : {}),
           ...(snapshot.remaining ? { remaining: snapshot.remaining.map(({ amount, currency }) => ({ amount, currency })) } : {}),
           ...(snapshot.unlimited !== undefined ? { unlimited: snapshot.unlimited } : {}) } };
     } catch (err) {
       // Do not forward exception text, credentials or upstream bodies, even on a failed query.
-      const label = err instanceof BillingError && err.reason === 'unsupported-source' ? '不支持此余额接口' : '查询失败';
+      const label = err instanceof BillingError && err.reason === 'unsupported-source' ? '不支持此余额接口'
+        : target.source !== '/user/balance' && err instanceof BillingError && (err.reason === 'unreachable' || (err.httpStatus ?? 0) >= 500) ? '服务暂不可用' : '查询失败';
       const value = signal.aborted ? '查询超时或已取消'
         : err instanceof BillingError && err.httpStatus !== undefined && err.httpStatus !== 200
-          ? label + '（HTTP ' + err.httpStatus + '）' : '查询失败';
+          ? label + '（HTTP ' + err.httpStatus + '）' : label;
       result = { value, caption: source.caption };
     }
-    if (pending !== revision) return;
+    if (flight?.controller !== owner) return;
     // Also covers ambient credential changes, which do not emit reference-updated. Never issue another balance request here.
     await read();
-    if (pending !== revision) return;
+    if (flight?.controller !== owner) return;
     if (signal.aborted) show('查询超时或已取消');
-    else show(result.value, result.caption, result.summary);
+    else {
+      reusableUntil = validUntil;
+      show(result.value, result.caption, result.summary);
+    }
+  }
+  async function query(signal: AbortSignal) {
+    if ('status' in source) return;
+    const before = generation;
+    let selected;
+    try { selected = await inspect(signal); }
+    catch {
+      if (!signal.aborted && before === generation) {
+        retireCredential();
+        inspected = false;
+        identity = undefined;
+        show('凭据不可用');
+      }
+      return;
+    }
+    if (!selected || selected.generation !== generation || signal.aborted) return;
+    const relay = source.target.source !== '/user/balance';
+    if (relay && Date.now() < reusableUntil) return;
+    if (!relay || !flight) {
+      reusableUntil = 0;
+      const controller = new AbortController();
+      show('查询中…');
+      const done = refresh(source.target, selected.value, controller)
+        .finally(() => { if (flight?.controller === controller) flight = undefined; });
+      flight = { controller, done, waiters: 0 };
+    }
+    const joined = flight;
+    ++joined.waiters;
+    try { await untilAbort(joined.done, signal); }
+    catch (error) { if (!signal.aborted) throw error; }
+    finally {
+      if (--joined.waiters === 0 && signal.aborted) {
+        joined.controller.abort();
+        if (joined === flight) { flight = undefined; show('查询超时或已取消'); }
+      }
+    }
   }
   return {
     get value() { return current; }, read, query,
     invalidate() {
-      ++revision;
+      retireCredential();
       identity = undefined;
       inspected = false;
       show('账户已变化，请显式查询');
