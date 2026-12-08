@@ -132,9 +132,10 @@ WorkbenchDialog {
                 spacing: 10
                 ColumnLayout {
                     Layout.fillWidth: true; spacing: 10; visible: tabs.currentIndex === 0
-                    Line { font.bold: true; text: qsTr("费用记录") }
+                    Line { font.bold: true; text: qsTr("宿主记录的费用（未核验供应商账单）") }
                     Line { text: qsTr("最近一次请求费用：%1").arg(root.amount(root.request.cost)) }
                     Line { text: qsTr("会话费用：%1").arg(root.amount(root.session ? root.session.cost : null)) }
+                    Line { text: qsTr("费用估价：不可用（没有可核验的费率）") }
                     GX.MenuSeparator { Layout.fillWidth: true }
                     Line { text: qsTr("余额扩展显示账户余额和会话用量，不估算费用。打开后，点击“查询余额”才会向已配置的余额来源发起查询。") }
                     Line {
