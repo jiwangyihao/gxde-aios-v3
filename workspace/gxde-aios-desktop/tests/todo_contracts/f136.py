@@ -201,7 +201,7 @@ def run(lab):
             state, removed_view = _live_view(lab, actor, state, label + '-removed', sibling=sibling)
             state, fallback = _menu_escape(lab, actor, state, label + '-held-remove', sibling)
             assert fallback['origin']['captured'] == opened['captured']
-            assert fallback['expectedFocus'] == dict(kind='new-task')
+            assert fallback['expectedFocus'] == dict(kind='new-entry')
             assert state['todo']['items'] == [unchanged_sibling]
             reachable = actor.call('fallback-probe', snapshot=state['todo'], sibling=sibling)
             lab.save(label + '-reachable-new-task-input', reachable)
@@ -224,7 +224,7 @@ def run(lab):
                 state = _post(lab, peer, state, label + '-new-distinct-origin', request)
                 target = f050._todo_effect(before, state, request)['id']
                 assert target not in {*removed, sibling}, 'A fresh same-text task reused a removed identity'
-                actor.call('view', snapshot=state['todo'], focus=dict(kind='new-task'), forbiddenId=sibling)
+                actor.call('view', snapshot=state['todo'], focus=dict(kind='new-entry'), forbiddenId=sibling)
                 state = _boundary(lab, label + '-replacement-display-read-only', state)
 
         audit = actor.call('input-audit')

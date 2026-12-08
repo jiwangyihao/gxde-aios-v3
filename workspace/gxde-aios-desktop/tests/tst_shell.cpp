@@ -770,7 +770,9 @@ private slots:
         verifyDesktopMenuFocus(main);
         selectDesktopMenuAction(main, "todoButton");
         auto *todo=main->findChild<QQuickWindow *>("todoWindow"); QVERIFY(todo); QTRY_VERIFY(todo->isExposed());
-        auto *input=todo->findChild<QQuickItem *>("todoNewText"); QVERIFY(input); input->forceActiveFocus();
+        QTest::keyClick(todo, Qt::Key_N, Qt::ControlModifier);
+        auto *input=todo->findChild<QQuickItem *>("todoNewText"); QVERIFY(input);
+        QTRY_VERIFY(input->isVisible() && input->hasActiveFocus());
         QTest::keyClick(todo,Qt::Key_A); QTest::keyClick(todo,Qt::Key_B); QTest::keyClick(todo,Qt::Key_Return);
         QVERIFY(!app.sharedTodos.ready());
         QCOMPARE(input->property("text").toString(),QStringLiteral("ab"));

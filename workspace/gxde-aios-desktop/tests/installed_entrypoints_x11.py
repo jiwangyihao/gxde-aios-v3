@@ -505,6 +505,7 @@ class Desktop:
         self.focus("todo")
         self.find("连接待办主机", action=True)
         if type_draft:
+            _run('xdotool', 'key', '--clearmodifiers', 'ctrl+n')
             self.click("新的待办内容", action=False)
             _run("xdotool", "type", "--clearmodifiers", "--delay", 1, "--", OFFLINE_DRAFT)
             _run("xdotool", "key", "--clearmodifiers", "Return")

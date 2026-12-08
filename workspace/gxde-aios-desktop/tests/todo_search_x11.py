@@ -27,7 +27,7 @@ NEW_EDITOR, NEW_ADD, ON_TOP, CLEAR_DONE = '新待办内容', '添加待办', '�
 THIRD, FOURTH, FIFTH, SIXTH = 'Maple completed', 'Birch space', 'Willow return', 'Pine pointer'
 SCALE = 1.75
 TITLE_PATTERN = '^' + re.escape(TITLE) + r'( [—–] GXDE AIOS 桌面工作台)?$'
-ROOT_CONTROLS = (PLUS, HIDE, EXPAND, COLLAPSE, OPERATIONS, QUICK, '添加', SEARCH, FILTER, CLEAR)
+ROOT_CONTROLS = (PLUS, HIDE, COLLAPSE, OPERATIONS, QUICK, '添加', SEARCH, FILTER, CLEAR)
 ROW_ACTIONS = {'checkbox': ('完成：', '标为未完成：'), 'menu': (MANAGE, MANAGE)}
 ENDPOINT = '/api/gxde-todo/v1/users'
 ROW = re.compile(r'^共享待办：(.*)，(已完成|未完成)$', re.DOTALL)
@@ -107,7 +107,7 @@ class _TodoAccessibility(_Accessibility):
             self.names[bus, path] = str(value)
         elif interface == 'org.a11y.atspi.Component' and method == 'GetExtents':
             name = self.names.get((bus, path), '')
-            if ROW.fullmatch(name):
+            if ROW.fullmatch(name) or name.startswith('共享所有者：'):
                 self.descriptions[name, tuple(map(int, value))] = str(super()._call(
                     bus, path, 'org.freedesktop.DBus.Properties', 'Get', accessible, 'Description'))
         return value
@@ -172,6 +172,13 @@ class Todo:
             _require(len(matches) <= 1, 'Ambiguous control: ' + name)
             return matches[0] if matches else None
         return until(('focused ' if focused else 'visible ') + name, match)
+
+    def find_count(self, text):
+        def match():
+            matches = [n for n in self.nodes() if n.name.startswith('共享所有者：') and n.text == text]
+            _require(len(matches) <= 1, 'Ambiguous header count: ' + text)
+            return matches[0] if matches else None
+        return until('visual Todo header count ' + text, match)
 
     def refresh_geometry(self):
         # Content, filter expansion and work-area constraints legitimately resize this window.
@@ -442,10 +449,9 @@ class Todo:
 
     def add_inline(self, title, *, pointer=False):
         before = self.observation()
+        self.key('ctrl+n')
         if pointer:
             self.click(QUICK)
-        else:
-            self.key('ctrl+n')
         self.find(QUICK, focused=True)
         self.type(title)
         _require(self.find(QUICK).text == title, 'Inline editor lost exact text')
@@ -453,10 +459,11 @@ class Todo:
             self.click('添加')
         else:
             self.key('Return')
-        until('host-confirmed inline input clear', lambda: self.find(QUICK).text == '')
+        until('host-confirmed quick editor closure', lambda: not any(n.name in (QUICK, '添加') for n in self.nodes()))
+        self.find(PLUS, focused=True)
         row = self.added(title, before)
         self.report.setdefault('additions', []).append(dict(id=row['id'], text=title,
-            opener='pointer inline' if pointer else 'Ctrl+N', submit='pointer 添加' if pointer else 'Return'))
+            opener='Ctrl+N', submit='pointer 添加' if pointer else 'Return'))
 
     def add_dialog(self, title, *, opener, submit):
         before = self.observation()
@@ -558,12 +565,16 @@ class Todo:
         self.focus_by_tab(PLUS); self.focus_by_tab(HIDE)
 
     def ready_empty(self):
-        self.find(EMPTY); self.rows([])
-        for name in (PLUS, HIDE, EXPAND, OPERATIONS, QUICK, '添加', '待办'):
+        count = self.find_count('0 项')
+        _require('待办已同步。' in self.access.descriptions.get((count.name, count.rect), ''),
+                 'Ready status is not available on the header count')
+        self.rows([])
+        for name in (PLUS, HIDE, OPERATIONS, '待办'):
             self.find(name)
-        _require(not self.find(EXPAND).states & _CHECKED, 'Filters are expanded by default')
-        _require(not self.inventory() and not any(n.name in (SEARCH, FILTER, MISS, NO_STATE, CLEAR)
-                 or '所有待办已完成' in n.name for n in self.nodes()), 'Fresh inventory was reported as filtered or completed')
+        self.find(PLUS, focused=True)
+        _require(not self.inventory() and not any(n.name in (QUICK, '添加', EXPAND, COLLAPSE, SEARCH, FILTER,
+                 EMPTY, MISS, NO_STATE, CLEAR, '待办已同步。', '输入后按回车，或用 + 新建。')
+                 or '所有待办已完成' in n.name for n in self.nodes()), 'Idle Todo exposed editing, filters or an empty/sync footer')
         empty = self.snap('01-empty', surface=True)
         width, height = empty['logicalSize']
         _require(304 <= width <= 336 and height < 160, f'Empty Todo is not compact: {empty["logicalSize"]}')
@@ -587,9 +598,10 @@ class Todo:
                  'Typing a draft wrote a Todo or displayed an optimistic row')
         self.report['inputOnly'] = dict(text=SHORT, nativePostCount=0, screenshot=draft['screenshot'])
         self.key('Return')
-        until('single host-confirmed inline input clear', lambda: self.find(QUICK).text == '')
+        until('single host-confirmed quick editor closure', lambda: not any(n.name in (QUICK, '添加') for n in self.nodes()))
+        self.find(PLUS, focused=True)
         row = self.added(SHORT, before)
-        self.rows([SHORT]); self.find('1 项')
+        self.rows([SHORT]); self.find_count('1 项')
         accepted = self.snap('03-confirmed')
         fields = ('id', 'text', 'done', 'revision')
         expected = [{key: row[key] for key in fields}]
@@ -660,7 +672,7 @@ class Todo:
         width, height = empty['logicalSize']
         _, long_row = self.add_while_opening_dialog(SHORT, LONG)
         order = [LONG, SHORT]
-        self.rows(order); self.find('2 项')
+        self.rows(order); self.find_count('2 项')
         populated = self.snap('02-populated', surface=True)
         _require(abs(populated['logicalSize'][0]-width) <= 1 and height < populated['logicalSize'][1] < 185,
                  f'Two-item natural size is not compact/growing: {populated["logicalSize"]}')
@@ -670,6 +682,8 @@ class Todo:
         _require(35.5 <= pitch <= 40.5, f'Rows are not 36–40 logical pixels apart: {pitch}')
         self.report['compactDimensions'] = dict(empty=empty['logicalSize'], two=populated['logicalSize'], rowPitchLogical=pitch)
         prior = self.observation()
+        self.click(OPERATIONS)
+        _require(not self.find(EXPAND).states & _CHECKED, 'Window menu reported filters expanded while hidden')
         self.click(EXPAND); self.find(SEARCH, focused=True)
         _require(self.find(COLLAPSE).states & _CHECKED, 'Filter toggle is not checkable/expanded')
         self.select_completed(capture=True); self.find(NO_STATE); self.rows([])
@@ -728,7 +742,8 @@ class Todo:
         self.clear_by_keyboard(); self.rows(order)
         self.focus_by_tab(COLLAPSE); self.key('space')
         until('filters collapse', lambda: not any(n.name == SEARCH for n in self.nodes()))
-        _require(not self.find(EXPAND).states & _CHECKED, 'Collapsed filter control did not return')
+        _require(not any(n.name in (EXPAND, COLLAPSE, SEARCH, FILTER, CLEAR) for n in self.nodes()),
+                 'Collapsed filters left a permanent filter row or toggle')
         third_row = self.add_dialog(THIRD, opener='pointer', submit='pointer')
         self.add_dialog(FOURTH, opener='space', submit='pointer')
         self.add_dialog(FIFTH, opener='Return', submit='Return')

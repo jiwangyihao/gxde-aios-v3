@@ -194,7 +194,7 @@ def act(ui, op, args):
         return dict(captured=held['captured'], before=modal, confirmed=confirmed, submitted=_stamp())
     if op == 'filter':
         if not any(node.name == SEARCH for node in ui.access.nodes()):
-            ui.click('展开待办筛选')
+            ui.action('open-todo-search', 'key', '--clearmodifiers', 'ctrl+f')
         ui.fill(SEARCH, QUERY)
         return dict(view=_view(ui, _filtered(args['snapshot'])), native=_sample(ui))
     if op == 'observe':

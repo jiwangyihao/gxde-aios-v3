@@ -15,7 +15,7 @@ sys.path.pop(0)
 from attachments.verify import line, stop
 
 EDITOR = '编辑待办内容'
-BUTTONS = {'保存', '取消', '按此版本编辑', '刷新编辑状态', '待办窗口操作'}
+BUTTONS = {'保存', '取消', '按此版本编辑', '刷新编辑状态', '待办窗口操作', '新建待办'}
 
 
 class Reader(Accessibility):
@@ -80,10 +80,10 @@ class UI(Client):
         self.todo_window = self.wait(window, 'installed Todo window')
         native = self.window_info(self.todo_window)
         self.find('共享所有者：' + owner_id)
-        self.find('新的待办内容', enabled=True)
+        self.find('新建待办', enabled=True)
         require(self.owner() == owner_id, 'Qt is not displaying the native signed-in owner')
         return dict(actor='primary-qt', ownerId=owner_id, window=native,
-                    identitySource='visible owner label and installed-process XID')
+                    identitySource='header count owner accessibility and installed-process XID')
 
     def owner(self, nodes=None):
         nodes = self.access.nodes() if nodes is None else nodes
@@ -201,7 +201,7 @@ class UI(Client):
         self.click(name, kind='read-only-refresh')
         def finished():
             nodes = self.access.nodes()
-            ready = self._node(nodes, name if before['open'] else '新的待办内容', enabled=True)
+            ready = self._node(nodes, name if before['open'] else '新建待办', enabled=True)
             value = self.editor(nodes)
             if not ready or value['open'] != before['open']:
                 return None

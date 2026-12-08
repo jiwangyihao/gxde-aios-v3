@@ -11,10 +11,10 @@ ACCESSIBLE = 'org.a11y.atspi.Accessible'
 IDENTITY = re.compile(r'^ID=(.+); revision=(\d+)$')
 FIELDS = ('id', 'revision', 'text', 'done')
 LABELS = {
-    'zh_CN.UTF-8': dict(title='待办 · GXDE AIOS', owner='共享所有者：', entry='新的待办内容',
+    'zh_CN.UTF-8': dict(title='待办 · GXDE AIOS', owner='共享所有者：', entry='新的待办内容', new='新建待办',
                        row=re.compile(r'^共享待办：(.*)，(已完成|未完成)$', re.DOTALL), done='已完成',
                        complete='完成：', incomplete='标为未完成：', more='管理待办：'),
-    'en_US.UTF-8': dict(title='To-do · GXDE AIOS', owner='Shared list owner: ', entry='New to-do text',
+    'en_US.UTF-8': dict(title='To-do · GXDE AIOS', owner='Shared list owner: ', entry='New to-do text', new='New to-do item',
                        row=re.compile(r'^Shared to-do: (.*), (completed|incomplete)$', re.DOTALL), done='completed',
                        complete='Mark as complete: ', incomplete='Mark as incomplete: ', more='Manage to-do item: '),
 }
@@ -78,7 +78,9 @@ def _read(ui):
     nodes = ui.access.nodes()
     owner_node = _unique(nodes, lambda n: n.name.startswith(labels['owner']), 'visible owner')
     entry = _unique(nodes, lambda n: n.name == labels['entry'], 'new task input')
-    if not owner_node or not entry or not entry.enabled:
+    header = _unique(nodes, lambda n: n.name == labels['new']
+                     and ui.access.roles[n.name, n.rect] == 'push button', 'new-entry header button')
+    if not owner_node or not header or not header.enabled or (entry is not None and not entry.enabled):
         return None
     owner = owner_node.name.removeprefix(labels['owner'])
     assert owner, 'The installed view omitted its signed-in owner'
@@ -124,13 +126,17 @@ def _read(ui):
         rows.append(row)
     rows.sort(key=lambda row: (row['rect'][1], row['rect'][0]))
     assert len({row['id'] for row in rows}) == len(rows), 'Native ListItems duplicated a stable ID'
-    new_task = _control(ui, entry)
-    if entry.states & FOCUSED:
+    new_task = _control(ui, entry) if entry else None
+    if entry and entry.states & FOCUSED:
         focused.append(dict(kind='new-task', ownerId=owner, name=entry.name,
                             role=new_task['role'], states=entry.states))
-    assert len(focused) <= 1, 'More than one row control/new-task input claims native focus'
+    new_entry = _control(ui, header)
+    if header.states & FOCUSED:
+        focused.append(dict(kind='new-entry', ownerId=owner, name=header.name,
+                            role=new_entry['role'], states=header.states, accessible=new_entry['accessible']))
+    assert len(focused) <= 1, 'More than one row control or entry control claims native focus'
     return dict(locale=ui.f136_locale, qtPid=ui.proc.pid, ownerId=owner,
-                rows=rows, newTask=new_task, focused=focused)
+                rows=rows, newTask=new_task, newEntry=new_entry, focused=focused)
 
 
 def _projection(rows):
@@ -150,9 +156,10 @@ def _view(ui, snapshot, *, focus=None, forbidden_id=None, draft=''):
         if not samples or samples[-1] != signature:
             samples.append(signature)
         assert not forbidden_id or all(item.get('id') != forbidden_id for item in value['focused']), \
-            'Focus jumped to the same-text sibling instead of the captured ID or new-task input'
+            'Focus jumped to the same-text sibling instead of the captured ID or entry control'
         matches = (value['ownerId'] == snapshot['owner']['hostId']
-                   and _projection(value['rows']) == expected and value['newTask']['text'] == draft)
+                   and _projection(value['rows']) == expected
+                   and (value['newTask']['text'] if value['newTask'] else '') == draft)
         if focus is not None:
             matches = matches and len(value['focused']) == 1 and all(
                 value['focused'][0].get(key) == wanted for key, wanted in focus.items())
@@ -206,7 +213,7 @@ def attach(ui, owner_id):
     ui.todo_window = ui.wait(window, 'installed localized --todo window')
     ui.action('f136-activate-installed-window', 'windowactivate', '--sync', ui.todo_window)
     value = ui.wait(lambda: (value := _read(ui)) and value['ownerId'] == owner_id and value,
-                    'localized signed-in owner and enabled new-task input')
+                    'localized signed-in owner and enabled new-entry header button')
     return dict(value, window=ui.window_info(ui.todo_window))
 
 
@@ -241,7 +248,7 @@ def act(ui, op, args):
         captured = origin['captured']
         present = (snapshot['owner']['hostId'] == captured['ownerId']
                    and any(row['id'] == captured['id'] for row in snapshot['items']))
-        expected = dict(kind=origin['control'], id=captured['id']) if present else dict(kind='new-task')
+        expected = dict(kind=origin['control'], id=captured['id']) if present else dict(kind='new-entry')
         before = _view(ui, snapshot, forbidden_id=args.get('forbiddenId'))
         if present:
             assert origin['window']['id'] in ui.windows(), 'Menu closed while its origin remained current'
@@ -261,14 +268,18 @@ def act(ui, op, args):
         after = _view(ui, expected, focus=dict(kind='checkbox', id=ident), forbidden_id=args['sibling'])
         return dict(before=before, captured=captured, key='space', after=after)
     if op == 'fallback-probe':
-        before = _view(ui, snapshot, focus=dict(kind='new-task'), forbidden_id=args['sibling'])
+        before = _view(ui, snapshot, focus=dict(kind='new-entry'), forbidden_id=args['sibling'])
+        _key(ui, 'f136-open-explicit-quick-draft', 'ctrl+n')
+        _view(ui, snapshot, focus=dict(kind='new-task'), forbidden_id=args['sibling'])
         ui.action('f136-type-unsubmitted-fallback-draft', 'type', '--clearmodifiers', '--delay', 2,
                   '--', 'F136 keyboard fallback')
         typed = _view(ui, snapshot, focus=dict(kind='new-task'), forbidden_id=args['sibling'],
                       draft='F136 keyboard fallback')
         _key(ui, 'f136-select-fallback-draft', 'ctrl+a')
         _key(ui, 'f136-clear-unsubmitted-fallback-draft', 'BackSpace')
-        after = _view(ui, snapshot, focus=dict(kind='new-task'), forbidden_id=args['sibling'])
+        _key(ui, 'f136-collapse-quick-entry', 'Escape')
+        after = _view(ui, snapshot, focus=dict(kind='new-entry'), forbidden_id=args['sibling'])
+        assert after['newTask'] is None, 'Escape left the cleared quick editor visible'
         return dict(before=before, typed=typed, after=after, submitted=False)
     if op == 'input-audit':
         commands = [action['argv'] for action in ui.actions]

@@ -133,6 +133,15 @@ def act(ui, op, args):
         raise AssertionError('No docked icon exposed the Todo menu')
     if op == 'focused':
         return _focused(ui, kind, text)
+    if op == 'idle':
+        view = _view(ui, args['snapshot'], focus=dict(kind='new-entry'))
+        native = _state(ui)
+        assert view['newTask'] is None and not native['fields']
+        assert native['inputFocusXid'] == native['primary'] and native['primary'] in native['mapped']
+        return dict(view=view, native=native)
+    if op == 'open-inline':
+        ui.action('explicit-quick-entry', 'key', '--clearmodifiers', 'ctrl+n')
+        return _focused(ui, 'inline', '')
     if op == 'paste':
         _focused(ui, kind, args['before'])
         with clipboard(text) as owner:
@@ -155,7 +164,11 @@ def act(ui, op, args):
     if op == 'clear-inline':
         _focused(ui, 'inline', text)
         ui.action('discard-unsubmitted-inline-text', 'key', '--clearmodifiers', 'ctrl+a', 'BackSpace')
-        return _focused(ui, 'inline', '')
+        _focused(ui, 'inline', '')
+        ui.action('collapse-cleared-quick-entry', 'key', '--clearmodifiers', 'Escape')
+        return ui._settled(lambda: view if (not (view := _state(ui))['fields']
+                           and view['primary'] in view['mapped'] and view['inputFocusXid'] == view['primary']) else None,
+                           'cleared quick editor collapsed without hiding Todo')
     if op == 'stop-tray':
         ui.tray_stack.close()  # Restore the normal no-tray WM shutdown used by Lab.close.
         return dict(manager=ui.tray_manager, menus=ui.tray.evidence, actions=ui.actions)
@@ -207,12 +220,13 @@ def run(lab):
         before = actor.call('paste',kind='new',before='',text=draft)
         activate('repeat-new','new',draft,before)
         actor.call('key',kind='new',text=draft,key='Escape')
-        actor.call('focused',kind='inline',text=''); observe('cancel-new')
+        actor.call('idle',snapshot=state['todo']); observe('cancel-new')
         activate('reopen-draft','new',draft)
         actor.call('key',kind='new',text=draft,key='Return')
         observe('explicit-single-add',dict(op='add',owner=owner,text=draft))
         added = state['todo']['items'][0]
-        actor.call('focused',kind='inline',text='')
+        actor.call('idle',snapshot=state['todo'])
+        actor.call('open-inline')
         before = actor.call('paste',kind='inline',before='',text=inline)
         activate('resume-inline','inline',inline,before)
         actor.call('clear-inline',text=inline); observe('clear-inline')

@@ -249,7 +249,8 @@ def _origin(ui):
     header = _one(find(TITLES['new'], ('push button',)), 'original new-entry button')
     focused = view['focused']
     if header and header['focused']:
-        assert not focused, 'Two originating controls claim focus'
+        assert (len(focused) == 1 and focused[0]['kind'] == 'new-entry'
+                and focused[0]['accessible'] == header['accessible']), 'Header focus disagrees with the row reader'
         focused = [dict(kind='new-entry', ownerId=view['ownerId'], **header)]
     return dict(ownerId=view['ownerId'], rows=view['rows'], focused=focused, newEntry=header)
 
@@ -514,7 +515,8 @@ def _restored(ui, args):
             find = _records(ui)
             host = args['snapshot']['owner']['hostId']
             owner = _one(find('共享所有者：' + host), 'visible signed-in Todo owner')
-            header = _one(find(TITLES['new'], ('push button',), reference=tuple(expected['accessible'])),
+            header = _one(find(TITLES['new'], ('push button',),
+                               reference=tuple(expected['accessible']) if 'accessible' in expected else None),
                           'original new-entry control')
             if not owner or not header:
                 return None
