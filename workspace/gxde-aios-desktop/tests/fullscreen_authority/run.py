@@ -74,7 +74,8 @@ def inside():
             while not daemon.NameHasOwner('org.gxde.Portal',timeout=1):
                 need(gx.poll() is None and time.monotonic()<deadline,'gxde-portal-owner-not-ready');time.sleep(.04)
             owner=str(daemon.GetNameOwner('org.gxde.Portal',timeout=1));need(int(daemon.GetConnectionUnixProcessID(owner,timeout=1))==gx.pid,'portal-owner-is-not-compositor');report['compositorOwnsSocketAndDBus']=True
-            report['stage']='scene';scene=start('scene',['/usr/bin/python3','-I','-B','/probe/scene.py'],dict(env,WAYLAND_DISPLAY='wayland-0',QT_QPA_PLATFORM='wayland'));rc=scene.wait(timeout=192);report['sceneExit']=rc
+            scene_path = '/probe/contrast_scene.py' if env.get('F052_CONTRAST') == '1' else '/probe/scene.py'
+            report['stage']='scene';scene=start('scene',['/usr/bin/python3','-I','-B',scene_path],dict(env,WAYLAND_DISPLAY='wayland-0',QT_QPA_PLATFORM='wayland'));rc=scene.wait(timeout=192);report['sceneExit']=rc
             need(gx.poll() is None and lab.poll() is None and str(daemon.GetNameOwner('org.gxde.Portal',timeout=1))==owner,'compositor-lifetime-changed');report['sameCompositorAfterScene']=True
             need(rc==0,'consumer-scene-failed');report['ok']=True;report['stage']='complete'
     except (RuntimeError,sp.TimeoutExpired,OSError) as error:
@@ -86,6 +87,7 @@ def inside():
 def outer():
     parser=argparse.ArgumentParser(description=__doc__)
     for name in ('app','runtime','sdk','gx','lab','foreground','artifacts'): parser.add_argument('--'+name,type=Path,required=True)
+    parser.add_argument('--contrast', action='store_true', help='Run only the owned maximized/fullscreen contrast with contrast_peer as --foreground')
     a=parser.parse_args(); app,runtime,sdk,gx,lab,peer=(getattr(a,k).resolve(strict=True) for k in ('app','runtime','sdk','gx','lab','foreground'))
     need(digest(gx/'usr/bin/gxde-wlcom')==GX and digest(lab/'usr/bin/labwc')==LAB,'wrong-compositor-distribution');need(app.is_file() and peer.is_file() and (runtime/'gxde-host-runtime.json').is_file(),'incomplete-runtime')
     qml=next((r for r in (Path('lib')/ARCH/'qt6/qml',Path('lib/qt6/qml'),Path('qml')) if (sdk/r/'QtQuick/Controls/Gxde/qmldir').is_file()),None);need(qml is not None,'genuine-qt-controls-required');sdk_lib=f'/sdk/lib:/sdk/lib/{ARCH}'
@@ -106,6 +108,9 @@ def outer():
         for n in ('passwd','group','machine-id','hosts','nsswitch.conf'):ro(temp/n,'/etc/'+n)
         ro(sample,'/input');ro(sdk,'/sdk');ro(gx,'/gx');ro(lab,'/lab');ro(gx/'etc/gxde-wlcom','/etc/gxde-wlcom');ro(gx/'usr/share/gxde-wlcom','/usr/share/gxde-wlcom');ro(app,'/app/gxde-aios-desktop');ro(peer,'/probe/foreground')
         for n in ('run.py','scene.py','host.mjs','reader.py'):ro(HERE/n,'/probe/'+n)
+        if a.contrast:
+            ro(HERE/'contrast_scene.py', '/probe/contrast_scene.py')
+            receipt(out/'contrast-inputs.json', {'scene':digest(HERE/'contrast_scene.py'), 'peerSource':digest(HERE/'contrast_peer.c')})
         for n in ('node_modules','packages','package.json','gxde-host-runtime.json'):ro(runtime/n,'/runtime/'+n)
         plugins=HERE.parents[2]/'gxde-aios-plugins';ro(plugins/'scripts','/runtime/scripts');ro(plugins/'test/context-host.mjs','/runtime/test/context-host.mjs')
         if Path('/usr/local').is_dir(): argv += ['--tmpfs', '/usr/local']
@@ -114,6 +119,7 @@ def outer():
                 if (root / directory).is_dir(): argv += ['--tmpfs', f'{mount}/{directory}']
         argv+=['--bind',str(out),'/evidence','--chdir','/tmp','--remount-ro','/']
         env={'PATH':'/usr/bin:/bin:/lab/usr/bin','LANG':'C.UTF-8','LC_ALL':'C.UTF-8','XDG_CONFIG_DIRS':'/etc/xdg','XDG_DATA_DIRS':'/usr/share','XDG_CURRENT_DESKTOP':'GXDE','XDG_SESSION_TYPE':'wayland','LD_LIBRARY_PATH':f'/gx/usr/lib/{ARCH}:/lab/usr/lib/{ARCH}','F052_INFLIGHT_PRIVATE':'1','QT_QUICK_BACKEND':'software','LIBGL_ALWAYS_SOFTWARE':'1','PYTHONDONTWRITEBYTECODE':'1','F052_DESKTOP_ENV':json.dumps({'LD_LIBRARY_PATH':sdk_lib,'QML_IMPORT_PATH':str(Path('/sdk')/qml),'QT_QUICK_BACKEND':'software'})}
+        if a.contrast: env['F052_CONTRAST']='1'
         for n in ('pid','mnt','net','ipc'):env['F052_OUTER_'+n.upper()]=os.readlink('/proc/self/ns/'+n)
         for k,v in env.items():argv+=['--setenv',k,v]
         argv+=['--','/usr/bin/python3','-I','-B','/probe/run.py','--inside']
