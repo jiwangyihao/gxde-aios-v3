@@ -25,7 +25,8 @@ GX.GXSettingsDialog {
     WorkbenchNotice { id: notice }
     function notify(text) { notice.showMessage(text) }
 
-    property int selectedSection: 0
+    property string selectedGroup: "engine"
+    readonly property int selectedSection: sectionKeys.indexOf(selectedGroup.split(".")[0])
     property Item opener: null
     property bool fromChatConnection: false
     readonly property var sectionKeys: ["engine", "remote", "extensions", "model", "data", "proxy"]
@@ -40,14 +41,17 @@ GX.GXSettingsDialog {
 
     // Custom options invoke the existing controllers; no second preference backend.
     settings: ({ groups: [
-        { key: "engine", name: sectionNames[0], groups: [{ key: "page", options: [{ key: "content", type: "engine", sectionIndex: 0 }] }] },
+        { key: "engine", name: sectionNames[0], groups: [
+            { key: "page", options: [{ key: "content", type: "engine", sectionIndex: 0 }] },
+            { key: "desktop", name: qsTr("桌面集成"), options: [{ key: "content", type: "desktop", sectionIndex: 0 }] }
+        ] },
         { key: "remote", name: sectionNames[1], groups: [{ key: "page", options: [{ key: "content", type: "remote", sectionIndex: 1 }] }] },
         { key: "extensions", name: sectionNames[2], groups: [{ key: "page", options: [{ key: "content", type: "extensions", sectionIndex: 2 }] }] },
         { key: "model", name: sectionNames[3], groups: [{ key: "page", options: [{ key: "content", type: "model", sectionIndex: 3 }] }] },
         { key: "data", name: sectionNames[4], groups: [{ key: "page", options: [{ key: "content", type: "data", sectionIndex: 4 }] }] },
         { key: "proxy", name: sectionNames[5], groups: [{ key: "page", options: [{ key: "content", type: "proxy", sectionIndex: 5 }] }] }
     ] })
-    delegates: ({ engine: engineDelegate, remote: remoteDelegate, extensions: extensionsDelegate,
+    delegates: ({ engine: engineDelegate, desktop: desktopDelegate, remote: remoteDelegate, extensions: extensionsDelegate,
                   model: modelDelegate, data: dataDelegate, proxy: proxyDelegate })
 
     function openSection(index, opener, chatConnection = false) {
@@ -56,7 +60,7 @@ GX.GXSettingsDialog {
             fromChatConnection = chatConnection
         }
         if (Number.isInteger(index) && index >= 0 && index < sectionKeys.length)
-            selectedSection = index
+            selectedGroup = sectionKeys[index]
         if (visible) {
             raise()
             requestActivate()
@@ -66,25 +70,26 @@ GX.GXSettingsDialog {
         }
     }
 
-    function registerSection(index, item) {
-        sectionItems[index] = item
+    function registerSection(key, item) {
+        sectionItems[key] = item
         Qt.callLater(updateNavigationTarget)
     }
 
     function updateNavigationTarget() {
         if (!navigationItem) return
         navigationItem.KeyNavigation.tab = Qt.binding(() => {
-            const section = sectionItems[selectedSection]
+            const section = sectionItems[selectedGroup]
             return section ? section.firstFocusable() : null
         })
-        navigationItem.Accessible.description = sectionNames[selectedSection]
+        const section = sectionItems[selectedGroup]
+        navigationItem.Accessible.description = section ? section.Accessible.name : ""
     }
 
     function restoreSection() {
         if (!visible) return
         scrollSelectsSection = false
         restoringSection = true
-        scrollToGroup(sectionKeys[selectedSection], false)
+        scrollToGroup(selectedGroup, false)
         alignSelectedHeading()
         Qt.callLater(alignSelectedHeading)
         restoringSection = false
@@ -94,15 +99,18 @@ GX.GXSettingsDialog {
 
     function alignSelectedHeading() {
         if (!visible || scrollSelectsSection || !settingsViewport || focusedSection()) return
-        const heading = sectionHeadings[sectionKeys[selectedSection]]
+        const heading = sectionHeadings[selectedGroup]
         if (!heading) return
         const top = heading.mapToItem(settingsViewport.contentItem, 0, 0).y - Metrics.spaceS
         settingsViewport.contentY = Math.max(0, Math.min(top, settingsViewport.contentHeight - settingsViewport.height))
     }
 
     function moveSection(delta) {
+        if (!navigationItem) return
+        const keys = navigationItem.model.filter(entry => entry.level > 0).map(entry => entry.key)
+        if (!keys.length) return
         scrollSelectsSection = false
-        selectedSection = (selectedSection + delta + sectionKeys.length) % sectionKeys.length
+        selectedGroup = keys[(keys.indexOf(selectedGroup) + delta + keys.length) % keys.length]
         restoreSection()
     }
 
@@ -143,10 +151,9 @@ GX.GXSettingsDialog {
     Connections {
         target: settingsDialog.navigationItem
         function onGroupClicked(key) {
-            const index = settingsDialog.sectionKeys.indexOf(key)
-            if (index < 0) return
+            if (!settingsDialog.sectionItems[key]) return
             settingsDialog.scrollSelectsSection = false
-            settingsDialog.selectedSection = index
+            settingsDialog.selectedGroup = key
         }
     }
     Connections {
@@ -178,7 +185,7 @@ GX.GXSettingsDialog {
         }
         if (navigationItem) {
             navigationItem.objectName = "settingsNavigation"
-            navigationItem["currentKey"] = Qt.binding(() => sectionKeys[selectedSection])
+            navigationItem["currentKey"] = Qt.binding(() => selectedGroup)
             navigationItem.Accessible.role = Accessible.List
             navigationItem.Accessible.name = qsTr("设置分区")
             updateNavigationTarget()
@@ -189,19 +196,14 @@ GX.GXSettingsDialog {
         for (const column of settingsViewport.contentItem.children) {
             if (!(column instanceof Column)) continue
             for (const row of column.children) {
-                if (row["isTitle"] && row["entry"].kind === "title") {
-                    for (const titleRow of row.children) {
-                        if (!(titleRow instanceof Row)) continue
-                        for (const caption of titleRow.children) {
-                            if (!(caption instanceof Text)) continue
-                            caption.objectName = "settingsHeading_" + row["entry"].key
-                            sectionHeadings[row["entry"].key] = caption
-                            caption.width = Qt.binding(() => Math.max(0, titleRow.width - 16))
-                            caption.wrapMode = Text.Wrap
-                            caption.textFormat = Text.PlainText
-                            caption.Accessible.role = Accessible.Heading
-                            titleRow.height = Qt.binding(() => Math.max(20, caption.implicitHeight))
-                            row.height = Qt.binding(() => titleRow.height + 8)
+                if (row["isTitle"]) {
+                    const entry = row["entry"]
+                    for (const child of row.children) {
+                        if (entry.kind === "subtitle" && child instanceof Text && child.text === entry.text)
+                            adaptHeading(row, child, child, 10)
+                        else if (entry.kind === "title" && child instanceof Row) {
+                            for (const caption of child.children)
+                                if (caption instanceof Text) adaptHeading(row, caption, child, 8)
                         }
                     }
                 }
@@ -219,6 +221,19 @@ GX.GXSettingsDialog {
         }
     }
 
+    function adaptHeading(row, caption, line, gap) {
+        const key = row["entry"].key
+        caption.objectName = "settingsHeading_" + key
+        sectionHeadings[key] = caption
+        caption.width = Qt.binding(() => Math.max(0, row.width - 16))
+        caption.wrapMode = Text.Wrap
+        caption.textFormat = Text.PlainText
+        caption.Accessible.role = Accessible.Heading
+        caption.Accessible.name = Qt.binding(() => caption.text)
+        line.height = Qt.binding(() => Math.max(20, caption.implicitHeight))
+        row.height = Qt.binding(() => line.height + gap)
+    }
+
     function focusedSection() {
         let section = activeFocusItem
         while (section && !(section instanceof SettingsSection)) section = section.parent
@@ -229,12 +244,12 @@ GX.GXSettingsDialog {
         if (!visible || !settingsViewport || !activeFocusItem) return
         const section = focusedSection()
         if (!section || activeFocusItem === section || !activeFocusItem.enabled) return
-        const index = section.option.sectionIndex
+        const key = section.groupKey
         scrollSelectsSection = false
         restoringSection = true
-        if (selectedSection !== index) {
-            selectedSection = index
-            scrollToGroup(sectionKeys[index], false)
+        if (selectedGroup !== key) {
+            selectedGroup = key
+            scrollToGroup(key, false)
         }
         const rect = activeFocusItem.mapToItem(settingsViewport.contentItem,
                                                Qt.rect(0, 0, activeFocusItem.width, activeFocusItem.height))
@@ -262,15 +277,14 @@ GX.GXSettingsDialog {
 
     onCurrentGroupChanged: {
         if (!visible || restoringSection || !scrollSelectsSection) return
-        const index = sectionKeys.indexOf(currentGroup)
-        if (index >= 0) {
+        if (sectionItems[currentGroup]) {
             const section = focusedSection()
-            if (section && section.option.sectionIndex !== index && navigationItem)
+            if (section && section.groupKey !== currentGroup && navigationItem)
                 navigationItem.forceActiveFocus(Qt.OtherFocusReason)
-            selectedSection = index
+            selectedGroup = currentGroup
         }
     }
-    onSelectedSectionChanged: Qt.callLater(updateNavigationTarget)
+    onSelectedGroupChanged: Qt.callLater(updateNavigationTarget)
     onActiveFocusItemChanged: Qt.callLater(revealFocusedItem)
     Component.onCompleted: Qt.callLater(adaptNativeLayout)
     onOpened: {
@@ -312,7 +326,8 @@ GX.GXSettingsDialog {
 
     component SettingsSection: FocusScope {
         id: section
-        objectName: "settingsSection_" + dialog.sectionKeys[option.sectionIndex]
+        property string groupKey: dialog.sectionKeys[option.sectionIndex]
+        objectName: "settingsSection_" + groupKey
         required property var option
         required property var dialog
         default property alias sectionContent: body.data
@@ -326,7 +341,7 @@ GX.GXSettingsDialog {
         Accessible.name: dialog.sectionNames[option.sectionIndex]
         KeyNavigation.backtab: dialog.navigationItem
         Component.onCompleted: {
-            dialog.registerSection(option.sectionIndex, section)
+            dialog.registerSection(groupKey, section)
             Qt.callLater(dialog.adaptNativeLayout)
             Qt.callLater(labelControls, body)
         }
@@ -515,18 +530,19 @@ GX.GXSettingsDialog {
                 wrapMode: Text.WordWrap
                 text: qsTr("粘贴链接即可连接。重启本机引擎会中断当前任务。")
             }
-            GX.MenuSeparator { Layout.fillWidth: true }
-            GX.Label {
-                Layout.fillWidth: true
-                text: qsTr("桌面集成")
-                font.bold: true
-                wrapMode: Text.Wrap
-                Accessible.role: Accessible.Heading
-            }
+        }
+    }
+
+    Component {
+        id: desktopDelegate
+        SettingsSection {
+            id: desktopSection
+            groupKey: "engine.desktop"
+            Accessible.name: qsTr("桌面集成")
             GX.Button {
                 objectName: "legacyHistoryButton"
                 text: qsTranslate("LegacyHistoryDialog", "旧版聊天归档")
-                onClicked: engineSection.dialog.shell.openDesktopRoute("history", this)
+                onClicked: desktopSection.dialog.shell.openDesktopRoute("history", this)
             }
             GX.Button {
                 id: localSafetyButton
@@ -536,14 +552,14 @@ GX.GXSettingsDialog {
                 Accessible.description: qsTr("查看或停止本机电脑控制，无需连接 DSH。")
                 onClicked: {
                     forceActiveFocus(Qt.OtherFocusReason)
-                    engineSection.dialog.shell.openLocalSafetyCenter(engineSection.dialog)
+                    desktopSection.dialog.shell.openLocalSafetyCenter(desktopSection.dialog)
                 }
             }
             GX.Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 textFormat: Text.PlainText
-                text: engineSection.dialog.shell.appApprovalNotices.statusText
+                text: desktopSection.dialog.shell.appApprovalNotices.statusText
             }
             GX.CheckBox {
                 objectName: "portalHideOnFullscreen"
@@ -551,14 +567,14 @@ GX.GXSettingsDialog {
                 text: qsTr("全屏时隐藏传送门")
                 Accessible.name: text
                 Accessible.description: qsTr("退出全屏后，仅在面板已固定或暂存区有内容时恢复。")
-                checked: engineSection.dialog.shell.appPanelPreferences.hideOnFullscreen
-                onToggled: engineSection.dialog.shell.appPanelPreferences.hideOnFullscreen = checked
+                checked: desktopSection.dialog.shell.appPanelPreferences.hideOnFullscreen
+                onToggled: desktopSection.dialog.shell.appPanelPreferences.hideOnFullscreen = checked
             }
             PortalAutoPopupSwitch {
                 objectName: "chatPortalAutoPopup"
                 Layout.fillWidth: true
-                gate: engineSection.dialog.portalGate
-                onSaveFailed: engineSection.dialog.notify(qsTr("自动弹出偏好未能保存。"))
+                gate: desktopSection.dialog.portalGate
+                onSaveFailed: desktopSection.dialog.notify(qsTr("自动弹出偏好未能保存。"))
             }
             GX.CheckBox {
                 objectName: "desktopKeepalive"
@@ -567,12 +583,12 @@ GX.GXSettingsDialog {
                 text: qsTr("登录后保活桌面与本机引擎")
                 Accessible.name: text
                 Accessible.description: keepaliveHint.text
-                enabled: engineSection.dialog.shell.appKeepalivePreferences.available
-                    && (engineSection.dialog.shell.appKeepalivePreferences.enabled || engineSection.dialog.shell.appOwnedEngine.canRestart)
-                checked: enabled && engineSection.dialog.shell.appKeepalivePreferences.enabled
+                enabled: desktopSection.dialog.shell.appKeepalivePreferences.available
+                    && (desktopSection.dialog.shell.appKeepalivePreferences.enabled || desktopSection.dialog.shell.appOwnedEngine.canRestart)
+                checked: enabled && desktopSection.dialog.shell.appKeepalivePreferences.enabled
                 nextCheckState: function() {
-                    const prefs = engineSection.dialog.shell.appKeepalivePreferences
-                    if (!prefs.setEnabled(!checked)) engineSection.dialog.notify(prefs.error)
+                    const prefs = desktopSection.dialog.shell.appKeepalivePreferences
+                    if (!prefs.setEnabled(!checked)) desktopSection.dialog.notify(prefs.error)
                     return prefs.enabled ? Qt.Checked : Qt.Unchecked
                 }
             }
@@ -583,11 +599,11 @@ GX.GXSettingsDialog {
                 wrapMode: Text.WordWrap
                 textFormat: Text.PlainText
                 visible: Qt.platform.os === "linux"
-                text: !engineSection.dialog.shell.appKeepalivePreferences.available
-                    ? engineSection.dialog.shell.appKeepalivePreferences.unavailableReason
-                    : engineSection.dialog.shell.appKeepalivePreferences.enabled
+                text: !desktopSection.dialog.shell.appKeepalivePreferences.available
+                    ? desktopSection.dialog.shell.appKeepalivePreferences.unavailableReason
+                    : desktopSection.dialog.shell.appKeepalivePreferences.enabled
                         ? qsTr("已请求登录保活。关闭窗口后本机引擎可继续运行；外接引擎不受管理。")
-                        : engineSection.dialog.shell.appOwnedEngine.canRestart
+                        : desktopSection.dialog.shell.appOwnedEngine.canRestart
                             ? qsTr("启用后，普通用户登录时由 GXDE K9 启动桌面与本机引擎。退出应用或停止本机引擎会取消保活。")
                             : qsTr("请先启动本机引擎，再启用保活。外接引擎不受管理。")
             }
@@ -596,11 +612,11 @@ GX.GXSettingsDialog {
                 text: qsTr("选择旧 config.ini")
                 Accessible.name: text
                 Accessible.description: qsTr("预览旧版桌面偏好；仅在逐项选择并确认后写入。")
-                enabled: !engineSection.dialog.shell.appPreferenceMigration.choosing
-                onClicked: engineSection.dialog.shell.appPreferenceMigration.choose(engineSection.dialog)
+                enabled: !desktopSection.dialog.shell.appPreferenceMigration.choosing
+                onClicked: desktopSection.dialog.shell.appPreferenceMigration.choose(desktopSection.dialog)
             }
             GX.Label {
-                text: engineSection.dialog.shell.appPlatform.status
+                text: desktopSection.dialog.shell.appPlatform.status
                 textFormat: Text.PlainText
                 wrapMode: Text.WordWrap
                 Layout.fillWidth: true
@@ -612,11 +628,11 @@ GX.GXSettingsDialog {
                 property bool available: false
                 text: available ? qsTr("系统托盘可用") : qsTr("无系统托盘，可用命令行唤醒工作台、传送门和待办窗")
                 Timer {
-                    running: engineSection.editing && engineSection.dialog.shell.visible
+                    running: desktopSection.editing && desktopSection.dialog.shell.visible
                     interval: 1000
                     repeat: true
                     triggeredOnStart: true
-                    onTriggered: trayStatus.available = engineSection.dialog.shell.appHost.trayAvailable()
+                    onTriggered: trayStatus.available = desktopSection.dialog.shell.appHost.trayAvailable()
                 }
             }
         }

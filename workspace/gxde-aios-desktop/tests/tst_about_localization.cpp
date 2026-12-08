@@ -456,14 +456,15 @@ private slots:
         auto *list = QAccessible::queryAccessibleInterface(navigation);
         QVERIFY(list && list->role() == QAccessible::List);
         QCOMPARE(list->text(QAccessible::Name), QCoreApplication::translate("WorkbenchSettings", "设置分区"));
-        const char *keys[] = {"engine", "remote", "extensions", "model", "data", "proxy"};
-        const char *names[] = {"引擎连接", "远程设备", "社区扩展", "模型请求", "数据目录", "连接代理"};
-        const char *contexts[] = {"WorkbenchSettings", "RemotePanel", "KitSettings", "ModelRequestSettingsPage", "DataDirectoryPage", "ConnectionProxyPage"};
-        const char *titles[] = {"连接到 DSH", "远程访问", "扩展", "模型请求参数", "桌面数据目录", "桌面到 DSH 的连接代理"};
-        const char *controls[] = {"DSH 启动链接", nullptr, "刷新扩展", "输出上限", "当前目录", "直接连接"};
-        const QAccessible::Role roles[] = {QAccessible::EditableText, QAccessible::Grouping, QAccessible::Button,
+        enum { Engine, Desktop, Remote, Extensions, Model, Data, Proxy, GroupCount };
+        const char *keys[] = {"engine", "engine.desktop", "remote", "extensions", "model", "data", "proxy"};
+        const char *names[] = {"引擎连接", "桌面集成", "远程设备", "社区扩展", "模型请求", "数据目录", "连接代理"};
+        const char *contexts[] = {"WorkbenchSettings", "WorkbenchSettings", "RemotePanel", "KitSettings", "ModelRequestSettingsPage", "DataDirectoryPage", "ConnectionProxyPage"};
+        const char *titles[] = {"连接到 DSH", "桌面集成", "远程访问", "扩展", "模型请求参数", "桌面数据目录", "桌面到 DSH 的连接代理"};
+        const char *controls[] = {"DSH 启动链接", "旧版聊天归档", nullptr, "刷新扩展", "输出上限", "当前目录", "直接连接"};
+        const QAccessible::Role roles[] = {QAccessible::EditableText, QAccessible::Button, QAccessible::Grouping, QAccessible::Button,
                                            QAccessible::RadioButton, QAccessible::EditableText, QAccessible::RadioButton};
-        for (int index = 0; index < 6; ++index) {
+        for (int index = 0; index < GroupCount; ++index) {
             auto *section = windowItem(dialog, QStringLiteral("settingsSection_") + QLatin1String(keys[index]));
             QVERIFY2(section && section->window() == dialog, keys[index]);
             auto *group = QAccessible::queryAccessibleInterface(section);
@@ -472,7 +473,7 @@ private slots:
         }
         const auto checkPage = [&](int index) {
             QTRY_VERIFY(navigation->hasActiveFocus());
-            QCOMPARE(dialog->property("selectedSection").toInt(), index);
+            QCOMPARE(dialog->property("selectedGroup").toString(), QLatin1String(keys[index]));
             auto *entry = windowItem(dialog, QStringLiteral("settingsNavigation_") + QLatin1String(keys[index]));
             QVERIFY(entry);
             auto *accessible = QAccessible::queryAccessibleInterface(entry);
@@ -485,6 +486,10 @@ private slots:
             QTRY_VERIFY2((problem = captionProblem(caption, dialog)).isEmpty(), qPrintable(problem));
             auto *groupHeading = windowItem(dialog, QStringLiteral("settingsHeading_") + QLatin1String(keys[index]));
             QTRY_VERIFY2((problem = captionProblem(groupHeading, dialog)).isEmpty(), qPrintable(problem));
+            auto *headingInterface = QAccessible::queryAccessibleInterface(groupHeading);
+            QVERIFY(headingInterface);
+            QCOMPARE(headingInterface->role(), QAccessible::Heading);
+            QCOMPARE(headingInterface->text(QAccessible::Name), caption->property("text").toString());
             const auto heading = QCoreApplication::translate(contexts[index], titles[index]);
             const auto headingVisible = [&] {
                 QList<QQuickItem *> pending{dialog->contentItem()};
@@ -498,7 +503,7 @@ private slots:
                 return false;
             };
             QTRY_VERIFY2(headingVisible(), qPrintable(heading));
-            if (index == 2) {
+            if (index == Extensions) {
                 if (longCaption) {
                     QCOMPARE(caption->property("text").toString(), extra.translate("WorkbenchSettings", "社区扩展", nullptr, -1));
                     QVERIFY(caption->implicitWidth() > caption->width());
@@ -511,6 +516,16 @@ private slots:
         const auto enterPage = [&](int index) {
             QTest::keyClick(dialog, Qt::Key_Tab);
             QTRY_VERIFY(dialog->activeFocusItem() && dialog->activeFocusItem() != navigation);
+            auto *composerSwitch = dialog->activeFocusItem();
+            if (index == Model) {
+                auto *toggle = QAccessible::queryAccessibleInterface(composerSwitch);
+                QVERIFY(toggle);
+                QCOMPARE(toggle->role(), QAccessible::CheckBox);
+                QCOMPARE(toggle->text(QAccessible::Name), QCoreApplication::translate("ChatComposer", "Enter 发送"));
+                QString problem;
+                QTRY_VERIFY2((problem = itemBoundsProblem(composerSwitch, dialog)).isEmpty(), qPrintable(problem));
+                QTest::keyClick(dialog, Qt::Key_Tab);
+            }
             auto *focus = dialog->activeFocusItem();
             auto *section = windowItem(dialog, QStringLiteral("settingsSection_") + QLatin1String(keys[index]));
             QVERIFY(section && (focus == section || section->isAncestorOf(focus)));
@@ -518,7 +533,7 @@ private slots:
             auto *a = QAccessible::queryAccessibleInterface(focus);
             QVERIFY(a && a->role() == roles[index]);
             QCOMPARE(a->text(QAccessible::Name), controls[index]
-                     ? QCoreApplication::translate(contexts[index], controls[index])
+                     ? QCoreApplication::translate(index == Desktop ? "LegacyHistoryDialog" : contexts[index], controls[index])
                      : QCoreApplication::translate("WorkbenchSettings", names[index]));
             // Offline remote management has no enabled action. It must retain
             // focus in its real group, not jump into another group's editor.
@@ -528,7 +543,7 @@ private slots:
             } else {
                 QCOMPARE(focus, section);
             }
-            if (index == 4) {
+            if (index == Data) {
                 QVERIFY(a->state().readOnly && !a->state().editable);
                 QTest::keyClick(dialog, Qt::Key_Tab);
                 auto *editor = QAccessible::queryAccessibleInterface(dialog->activeFocusItem());
@@ -543,10 +558,14 @@ private slots:
                 QTest::keyClick(dialog, Qt::Key_Backtab);
                 QTRY_VERIFY(focus->hasActiveFocus());
             }
+            if (index == Model) {
+                QTest::keyClick(dialog, Qt::Key_Backtab);
+                QTRY_VERIFY(composerSwitch->hasActiveFocus());
+            }
             QTest::keyClick(dialog, Qt::Key_Backtab);
             QTRY_VERIFY(navigation->hasActiveFocus());
         };
-        for (int index = 0; index < 6; ++index) {
+        for (int index = 0; index < GroupCount; ++index) {
             if (index) QTest::keyClick(dialog, Qt::Key_Down);
             checkPage(index);
             enterPage(index);
@@ -555,8 +574,8 @@ private slots:
             QTest::keyClick(dialog, Qt::Key_Tab, Qt::ControlModifier | Qt::ShiftModifier);
             checkPage(index);
         }
-        QTest::keyClick(dialog, Qt::Key_Down); checkPage(0);
-        QTest::keyClick(dialog, Qt::Key_Up); checkPage(5);
+        QTest::keyClick(dialog, Qt::Key_Down); checkPage(Engine);
+        QTest::keyClick(dialog, Qt::Key_Up); checkPage(Proxy);
         QTest::keyClick(dialog, Qt::Key_Tab);
         QTest::keyClick(dialog, Qt::Key_Escape);
         QTRY_VERIFY(!dialog->isVisible());
