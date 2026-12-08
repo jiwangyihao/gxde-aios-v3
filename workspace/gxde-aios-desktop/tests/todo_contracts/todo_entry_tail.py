@@ -10,14 +10,21 @@ from f050 import _row
 from f125 import _quiet
 from run import OUTPUT
 from todo_viewport_forms import ROUTE, _Peer, _boundary, _peer_post
-from todo_viewport_forms_ui import (_closed, _controls, _end_selected, _key, _one,
-                                    _records, _settled, _snapshot, _text, act as form_act, attach)
+from todo_viewport_forms_ui import (_closed, _contains, _controls, _end_selected, _identity, _key, _one,
+                                    _records, _rect, _settled, _snapshot, _window, act as form_act, attach)
 
 
 def _focused_field(ui):
-    found = _one(_records(ui)('新待办内容', ('text', 'entry')), 'reopened single-line field')
-    if found and found['focused'] and any(a['name'] == '新建待办' for a in found['ancestorDetails']):
-        return _text(ui, found, selection=True)
+    value = _snapshot(ui)
+    controls, native = value['controls'], value['native']
+    found = controls['field'] if controls else None
+    if found and found['focused']:
+        window, identity = native['form']['window'], native['form']['identity']
+        assert identity['presentation'] == 'transient' and identity['accessible'] in found['ancestors']
+        assert window['id'] == ui.new_entry_window()['id'] != ui.todo_window
+        assert native['activeXid'] == native['inputFocusXid'] == window['id']
+        assert _contains(_rect(window['geometry']), found['rect'])
+        return found
     return None
 
 
@@ -39,16 +46,41 @@ def act(ui, op, args):
         assert _closed(_snapshot(ui))
         button = _one(_records(ui)('新建待办', ('push button',), reference=tuple(args['opener'])), 'original opener')
         assert button and button['focused']
+        form = ui.viewport_forms['form']
+        assert form['kind'] == 'new'
+        form.update(hostXid=None, presentation=None, accessible=None, primaryAccessible=None)
         _key(ui, 'reopen-from-original-button', 'Return')
-        return ui.wait(lambda: _focused_field(ui), 'actual focused reopened draft')
+
+        def binding():
+            controls = _controls(ui)
+            if not controls or not controls['field'] or not controls['field']['focused']:
+                return None
+            window = _window(ui, ui.new_entry_window()['id'])
+            assert window['id'] != ui.todo_window and window['transientFor'] == ui.todo_window
+            if not window['mapped'] or not _contains(_rect(window['geometry']), controls['dialog']['rect']):
+                return None
+            return dict(hostXid=window['id'], presentation='transient',
+                        accessible=controls['dialog']['accessible'], primaryAccessible=None)
+
+        form.update(ui.wait(binding, 'reopened form accessibility identity and its actual native transient'))
+        ui.viewport_forms['fixture'].watch(form['hostXid'])
+        field = ui.wait(lambda: _focused_field(ui), 'actual focused reopened draft')
+        return dict(field, formIdentity=_identity(form))
     if op == 'submit-draft':
+        assert _identity(ui.viewport_forms['form']) == args['formIdentity']
         field = _focused_field(ui)
         assert field and field['accessible'] == args['field'] and field['text'] == args['text']
         _key(ui, 'explicitly-submit-reopened-draft', 'Return')
         def returned():
             find = _records(ui)
             button = _one(find('新建待办', ('push button',), reference=tuple(args['opener'])), 'original opener')
-            return button if button and button['focused'] and not find('新待办内容') else None
+            after = _snapshot(ui)
+            native = after['native']
+            if (button and button['focused'] and not find('新待办内容') and _closed(after)
+                    and native['activeXid'] == native['inputFocusXid'] == ui.todo_window):
+                assert native['form']['identity'] == args['formIdentity']
+                return dict(button, closedFormWindow=native['form']['window'])
+            return None
         return ui.wait(returned, 'entry closed and original opener focused')
     return form_act(ui, op, args)
 
@@ -58,7 +90,7 @@ def _glyphs(png, state):
     # clipped to *both* the field and the viewport in the captured native client.
     x, y, w, h = state['controls']['field']['rect']
     px, py, pw, ph = state['controls']['pane']['rect']
-    geo = state['native']['primary']['geometry']
+    geo = state['native']['form']['window']['geometry']
     box = (max(x+2, px)-geo['x'], max(y+2, py)-geo['y'],
            min(x+w-2, px+pw)-geo['x'], min(y+h-2, py+ph)-geo['y'])
     with Image.open(png) as image:
@@ -118,9 +150,11 @@ def _journey(lab, actor, state, scheme, protected):
     assert first['caretOffset'] == last['caretOffset'] == len(text)-3
     assert before['native']['form']['identity'] == after['native']['form']['identity']
     assert before['native']['inputFocusXid'] == after['native']['inputFocusXid']
-    assert first['rect'][2:] == [248,33] and last['rect'][2:] == [236,33]
+    assert first['rect'][3] == last['rect'][3] and 0 < last['rect'][2] < first['rect'][2]
     assert not before['scroll']['visibleRails'] and len(after['scroll']['visibleRails']) == 1
-    assert (after['native']['workarea']['width'],after['native']['workarea']['height']) == (360,120)
+    sizing = changed['sizingBasis']
+    assert (after['native']['workarea']['width'], after['native']['workarea']['height']) == (
+        360, sizing['decorationHeight'] + sizing['dialogChrome'] + sizing['desiredPaneHeight'])
     normal = _glyphs(OUTPUT / normal_photo['file'], before)
     narrow = _glyphs(OUTPUT / narrow_photo['file'], after)
     _compare(normal,narrow)
@@ -132,7 +166,8 @@ def _journey(lab, actor, state, scheme, protected):
     field = actor.call('reopen-draft', opener=opener)
     assert field['focused'] and field['text'] == text, 'Escape lost the original draft'
     reopened = _boundary(lab,tag+'-reopen-zero',cancelled,protected)
-    returned = actor.call('submit-draft', field=field['accessible'], text=text, opener=opener)
+    returned = actor.call('submit-draft', field=field['accessible'], text=text, opener=opener,
+                          formIdentity=field['formIdentity'])
     request = dict(op='add',owner=state['todo']['owner'],text=text)
     saved = _boundary(lab,tag+'-one-add',reopened,protected,request)
     quiet = _quiet(lab,saved,tag+'-no-repeated-add')
@@ -144,7 +179,8 @@ def _journey(lab, actor, state, scheme, protected):
                visibleFieldHeights=[normal['visibleFieldHeight'],narrow['visibleFieldHeight']],
                normalGlyphs=normal,narrowGlyphs=narrow, originalField=first['rect'],narrowField=last['rect'],
                workarea=after['native']['workarea'], returnedTo=returned['name'], guard=protected[0],
-               reopenedText=field['text'],added=added, noInputBetweenFrames=True, cancelWrites=0, addWrites=1,
+               reopenedText=field['text'], reopenedForm=field['formIdentity'], closedFormWindow=returned['closedFormWindow'],
+               added=added, noInputBetweenFrames=True, cancelWrites=0, addWrites=1,
                requestReceipt=quiet['posts'][-1])
     return quiet,lab.save(tag+'-result',row)
 

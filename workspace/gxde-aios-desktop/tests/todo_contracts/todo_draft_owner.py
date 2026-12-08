@@ -12,9 +12,10 @@ from f050 import _todo_effect, _validate
 from todo_edit_conflict.ui import run as xrun
 from todo_viewport_forms_ui import _one, _records, _text
 from edit_frame_native import clipboard
+from edit_frame_ui import _window as _native_window
 
 FIELDS = {'inline': '新的待办内容', 'form': '新待办内容'}
-ADD = {'inline': '添加', 'form': '添加待办'}
+ADD = {'inline': '添加', 'form': '确定'}
 DRAFT = {'inline': 'PT65 主输入 · 保留这份草稿 MAIN', 'form': 'PT65 新建窗口 · 另一份草稿 FORM'}
 TRANSFER = '将现有草稿用于当前主机'
 NEW = '新建待办'
@@ -33,7 +34,7 @@ def _click(ui, node, label):
 
 
 def _window(ui, xid):
-    geo = ui.window_info(xid)['geometry']
+    geo = _native_window(ui, xid)['geometry']
     return [geo[k] for k in ('x','y','width','height')]
 
 
@@ -51,20 +52,22 @@ def _draft_view(ui,kind,host_id):
     notice = _one([n for n in find(None,('label','static','text')) if in_form(n)==(kind=='form')
                    and host_id in n['name'] and '草稿' in n['name']], 'draft destination label')
     cancel = field_control('取消',('push button',)) if kind=='form' else None
-    frame = _window(ui,ui.todo_window)
+    window = _native_window(ui, ui.new_entry_window()['id'] if kind == 'form' else ui.todo_window)
+    frame = [window['geometry'][key] for key in ('x', 'y', 'width', 'height')]
     def control(n):
         if n is None:return None
         clipping = [frame] + [a['rect'] for a in n['ancestorDetails'] if a['role'] in ('pane','panel','scroll pane','dialog')]
         return dict(name=n['name'],enabled=n['enabled'],focused=n['focused'],rect=n['rect'],ref=n['accessible'],
                     inside=all(_inside(rect,n['rect']) for rect in clipping))
-    return dict(kind=kind,qtPid=ui.proc.pid,xid=ui.todo_window,windowRect=frame,
-                inputFocus=xrun('xdotool','getwindowfocus'),field=control(field),draft=field['text'],
+    return dict(kind=kind,qtPid=ui.proc.pid,xid=window['id'],windowRect=frame,nativeWindow=window,
+                inputFocus=xrun('xdotool','getwindowfocus'),activeWindow=xrun('xdotool','getactivewindow'),
+                field=control(field),draft=field['text'],
                 add=control(add),transfer=control(move),explanation=control(notice),cancel=control(cancel))
 
 
 def _stable(ui,kind,owner,text):
     return ui._settled(lambda: v if (v:=_draft_view(ui,kind,owner)) and v['draft']==text
-                       and v['inputFocus']==ui.todo_window else None,'original '+kind+' draft on active Todo window')
+                       and v['inputFocus']==v['activeWindow']==v['xid'] else None,'original '+kind+' draft on its native window')
 
 
 def _key(ui,label,key):ui.action(label,'key','--clearmodifiers',key)
@@ -115,10 +118,23 @@ def act(ui,op,args):
             if find(FIELDS['form']):
                 return None
             return _one(find(NEW, ('push button',)), 'Todo window New button')
-        _click(ui, ui.wait(closed_with_opener, 'closed form and original New button'), 'open-new-from-title-button')
-        return ui.wait(lambda: ui.find(FIELDS['form']).states & (1 << 12), 'real new-entry field focus')
+        opener = ui.wait(closed_with_opener, 'closed form and original New button')
+        ui.owner_draft_opener = opener['accessible']
+        _click(ui, opener, 'open-new-from-title-button')
+        ui.wait(lambda: ui.find(FIELDS['form']).states & (1 << 12), 'real new-entry field focus')
+        window = ui.new_entry_window()
+        ui.wait(lambda: xrun('xdotool','getwindowfocus') == xrun('xdotool','getactivewindow') == window['id'],
+                'new-entry transient owns native keyboard input')
+        return window
     if op=='cancel-form':
-        _key(ui,'cancel-new-entry','Escape');return ui.wait(lambda:not _records(ui)(FIELDS['form']), 'new-entry form closed')
+        window = ui.new_entry_window()
+        _key(ui,'cancel-new-entry','Escape')
+        def restored():
+            find = _records(ui)
+            opener = _one(find(NEW, ('push button',), reference=tuple(ui.owner_draft_opener)), 'original New button')
+            return (opener and opener['focused'] and not find(FIELDS['form']) and window['id'] not in ui.windows()
+                    and xrun('xdotool','getwindowfocus') == xrun('xdotool','getactivewindow') == ui.todo_window)
+        return ui.wait(restored, 'new-entry transient closed and its original opener restored')
     kind,owner=args['kind'],args['owner']
     if op=='fill':
         if kind == 'inline':
@@ -145,6 +161,12 @@ def act(ui,op,args):
         assert v['field']['focused'] and v['add']['enabled'] and not v['transfer'] and v['add']['inside']
         if kind == 'form':
             _key(ui,'fresh-enter-to-add-transferred-draft','Return')
+            ui.wait(lambda: v['xid'] not in ui.windows() and not _records(ui)(FIELDS['form']),
+                    'host-confirmed form add closes its own native window')
+            ui.wait(lambda: (opener := _one(_records(ui)(NEW, ('push button',),
+                            reference=tuple(ui.owner_draft_opener)), 'original New button')) and opener['focused']
+                    and xrun('xdotool','getwindowfocus') == xrun('xdotool','getactivewindow') == ui.todo_window,
+                    'host-confirmed form add restores its original opener')
         else:
             _click(ui,dict(v['add'],visible=True),'explicit-add-after-transfer')
         return True

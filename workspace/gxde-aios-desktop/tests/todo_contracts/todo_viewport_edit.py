@@ -167,7 +167,7 @@ def _journey(lab, actor, scheme, state, peer, original_id, sibling, name):
     assert restored['editXid'] == opened['editXid'] and restored['primaryXid'] == opened['primaryXid']
     focused = restored['focused']
     assert (focused['id'] == original_id and focused['id'] != sibling['id']
-            and focused['revision'] == confirmed['revision'] and focused['kind'] == 'more'
+            and focused['revision'] == confirmed['revision'] and focused['kind'] == 'checkbox'
             and focused['ownerId'] == captured['ownerId'])
     photo('restored-original-row-control')
     state = f136._boundary(lab, label + '-focus-restored-zero-posts', state)

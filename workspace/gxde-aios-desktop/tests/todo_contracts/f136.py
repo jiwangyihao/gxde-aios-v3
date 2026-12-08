@@ -126,7 +126,7 @@ def run(lab):
         menu_deltas, toggles, live_cases = [], [], []
 
         # Both keys on both controls, with the checked and unchecked localized Names.
-        for control in ('checkbox', 'more'):
+        for control in ('checkbox', 'delete'):
             for key, key_label in (('Menu', 'menu'), ('shift+F10', 'shift-f10')):
                 label = prefix + '-' + control + '-' + key_label
                 state, opened = _menu_open(lab, actor, state, label, target, control, key)
@@ -156,7 +156,7 @@ def run(lab):
 
         removed = []
         for control, key, other_key in (('checkbox', 'Menu', 'shift+F10'),
-                                        ('more', 'shift+F10', 'Menu')):
+                                        ('delete', 'shift+F10', 'Menu')):
             label = prefix + '-live-' + control
             focused = actor.call('focus', snapshot=state['todo'], id=target, control=control)
             assert focused['captured'] == _capture(state, target)

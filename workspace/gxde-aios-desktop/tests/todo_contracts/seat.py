@@ -19,7 +19,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 from todo_edit_conflict.ui import UI, run
 from attachments.verify import stop
-from run import CASES
+from run import CASES, CASE_MODULES
 
 APP = Path('/mnt/install/usr/bin/gxde-aios-desktop')
 
@@ -72,7 +72,7 @@ def main():
     assert Path(os.environ['HOME']).parent == Path('/mnt/profile/clients') / name
     assert os.environ['M9_TEST_HOME'] == os.environ['HOME'] and os.environ.get('GXDE_DSH_LAUNCH_URL') is None
     setup = json.loads(sys.stdin.readline())
-    scene = importlib.import_module(case)
+    scene = importlib.import_module(CASE_MODULES.get(case, case))
     active_locale = locale.setlocale(locale.LC_ALL, '')
     codeset = locale.nl_langinfo(locale.CODESET)
     assert active_locale == os.environ['LC_ALL'] and codeset == 'UTF-8', 'Private locale did not load'

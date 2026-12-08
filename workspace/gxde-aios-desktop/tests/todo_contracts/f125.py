@@ -2,6 +2,8 @@
 import os
 import time
 
+from f050 import _todo_effect
+
 
 _FIELDS = ('id', 'revision', 'text', 'done')
 _PROFILE_KEYS = ('XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME')
@@ -32,14 +34,15 @@ def _view(ui):
         description = 'ID={}; revision={}'.format(row['id'], row['revision'])
         item = _unique(nodes, lambda node: node.description == description, description)
         check = ui.row_control(row['id'], 'checkbox', nodes=nodes)
-        menu = ui.row_control(row['id'], 'menu', nodes=nodes)
+        label = ui.row_control(row['id'], 'label', nodes=nodes)
         x, y, width, height = item.rect
-        left, right = check.rect[0] + check.rect[2], menu.rect[0]
-        _require(right - left >= 16, 'No visible text lane between the row checkbox and menu')
-        point = [(left + right) // 2, y + height // 2]
+        left, top, label_width, label_height = label.rect
+        _require(left >= check.rect[0] + check.rect[2] and label_width >= 16,
+                 'No visible ID-bound text lane after the row checkbox')
+        point = [left + label_width // 2, top + label_height // 2]
         _require(x < point[0] < x + width, 'Drag point is outside its ID-bearing row')
         targets.append(dict(id=row['id'], revision=row['revision'], rect=list(item.rect),
-                            checkboxRect=list(check.rect), menuRect=list(menu.rect),
+                            checkboxRect=list(check.rect), labelRect=list(label.rect),
                             point=point, enabled=check.enabled))
     return dict(ownerId=owner.name.removeprefix('共享所有者：'), rows=rows, rowTargets=targets,
                 window=ui.window_info(ui.todo_window), qtPid=ui.proc.pid,
@@ -117,7 +120,8 @@ def act(ui, op, args):
         if op == 'click':
             ui.action('f125-row-click-without-drag', 'mousemove', '--sync', *start, 'click', 1,
                       id=args['id'], revision=source['revision'], point=start, rowRect=source['rect'])
-            return dict(before=before, after=_matching_view(ui, snapshot, geometry))
+            row, = (row for row in before['rows'] if row['id'] == args['id'])
+            return dict(before=before, captured=dict(ownerId=before['ownerId'], **row))
         before_id = args['beforeId']
         target = targets[before_id] if before_id is not None else before['rowTargets'][-1]
         tx, ty, tw, th = target['rect']
@@ -268,8 +272,16 @@ def run(lab):
         lab.photo(actor, 'f125-' + name.lower() + '-seeded')
 
     click = a.call('click', snapshot=seeded['todo'], geometry=geometry['A'], id=middle)
-    lab.save('f125-click-input', click)
-    _quiet(lab, seeded, 'f125-click-no-write')
+    clicked = next(row for row in seeded['todo']['items'] if row['id'] == middle)
+    request = dict(op='update', owner=owner, id=middle, expectedRevision=clicked['revision'],
+                   patch={'done': not clicked['done']})
+    _require(click['captured'] == dict(ownerId=owner['hostId'], **{key: clicked[key] for key in _FIELDS}),
+             'Label click did not capture the original row ID and revision')
+    toggled = _one_post(lab, seeded, request, 'f125-label-click-receipt')
+    _todo_effect(seeded, toggled, request)
+    lab.save('f125-click-input', dict(click, after=a.call('view', snapshot=toggled['todo'],
+             geometry=geometry['A'], held=False), receipt=toggled['posts'][-1]))
+    seeded = _quiet(lab, toggled, 'f125-label-click-no-duplicate')
     a.call('press', snapshot=seeded['todo'], geometry=geometry['A'], id=first, beforeId=None)
     outside = a.call('outside', snapshot=seeded['todo'], geometry=geometry['A'])
     lab.photo(a, 'f125-a-held-outside-list')
@@ -331,7 +343,7 @@ def run(lab):
     for name, actor in actors.items():
         lab.photo(actor, 'f125-' + name.lower() + '-recovered')
     final = _quiet(lab, recovered, 'f125-recovered-no-extra-post')
-    _require(len(final['posts']) == 6, 'Only three adds, winning move, stale move and explicit recovery are allowed')
+    _require(len(final['posts']) == 7, 'Only three adds, one label toggle, winning move, stale move and explicit recovery are allowed')
     for actor in actors.values():
         lab.close(actor)
     closed = lab.observe()
@@ -375,13 +387,13 @@ def run(lab):
              + ', '.join(phase for phase, passed in geometry_checks.items() if not passed))
 
     return dict(case='F125', owner=owner, ids={row['text']: row['id'] for row in added},
-                rowVersions={row['id']: row['revision'] for row in added}, initialOrder=order,
+                rowVersions={row['id']: row['revision'] for row in seeded['todo']['items']}, initialOrder=order,
                 winningOrder=winning_order, finalOrder=final_order,
                 orderRevisions=dict(pressed=revision, winner=winner['todo']['orderRevision'],
                                     recovered=final['todo']['orderRevision']),
-                boundaries=dict(click=[3, 3], outsideRelease=[3, 3], race=[3, 5], recovery=[5, 6], cold=[0, 0]),
+                boundaries=dict(click=[3, 4], outsideRelease=[4, 4], race=[4, 6], recovery=[6, 7], cold=[0, 0]),
                 raceReplies=[post['sequence'] for post in race], staleCode='todo/stale-order',
-                noRetry=True, unchangedRowFields=True, windowMoved=False, refusalGeometry=refusal_geometry,
+                noRetry=True, unchangedRowFieldsDuringDrag=True, windowMoved=False, refusalGeometry=refusal_geometry,
                 coldWindows=2, coldRepairPosts=0,
                 input='physical X11 mouse row drag; ASCII keyboard entry only',
                 notClaimed=['keyboard drag', 'touch', 'Windows'])

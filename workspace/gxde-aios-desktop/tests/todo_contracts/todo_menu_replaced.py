@@ -164,7 +164,7 @@ def act(ui, op, args):
         ui.wait(lambda: ui.window_info(ui.todo_window)['geometry']['height'] == 520,
                 'native B viewport sized for its confirmation')
         opened = keyboard(ui, 'menu-open', dict(snapshot=snapshot, id=source['id'],
-                                               control='more', key='Menu'))
+                                               control='checkbox', key='Menu'))
         rendered = ui.wait(lambda: _delete_point(ui, opened), 'rendered original B Delete menu item')
         assert native('xdotool', 'getwindowfocus') in (ui.todo_window, opened['menu']['id'])
         ui.action('press-rendered-original-delete', 'mousemove', *rendered['point'], 'mousedown', 1,
@@ -205,7 +205,7 @@ def act(ui, op, args):
     if op == 'arm-menu':
         assert not ui.menu_held and ui.f136_menu is None
         opened = keyboard(ui, 'menu-open', dict(snapshot=_filtered(args['snapshot']),
-                         id=args['id'], control='more', key='Menu'))
+                         id=args['id'], control='checkbox', key='Menu'))
         # Existing F050 keyboard order: first Down highlights Edit. No estimated
         # popup coordinates, accessibility action, title lookup, or QML invocation.
         ui.action('highlight-original-menu-edit', 'key', '--clearmodifiers', 'Down',

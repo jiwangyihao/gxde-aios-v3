@@ -51,15 +51,17 @@ def _tree(xid=None):
 
 
 def _properties(xid):
-    text = _run("xprop", "-id", xid, "_NET_WM_PID", "_NET_WM_WINDOW_TYPE", "_XEMBED_INFO", "WM_CLASS")
+    text = _run("xprop", "-id", xid, "_NET_WM_PID", "_NET_WM_WINDOW_TYPE", "_XEMBED_INFO", "WM_CLASS", "WM_TRANSIENT_FOR")
     pid = re.search(r"^_NET_WM_PID\([^\n]*\) = (\d+)$", text, re.M)
     types = re.search(r"^_NET_WM_WINDOW_TYPE\([^\n]*\) = (.+)$", text, re.M)
     embed = re.search(r"^_XEMBED_INFO\([^\n]*\) = (.+)$", text, re.M)
     wm_class = re.search(r"^WM_CLASS\([^\n]*\) = (.+)$", text, re.M)
+    parent = re.search(r"WM_TRANSIENT_FOR\(WINDOW\): window id # (0x[0-9a-fA-F]+)", text)
     return {"pid": int(pid[1]) if pid else None,
             "types": types[1].split(", ") if types else [],
             "xembed_info": [int(part.strip(), 0) for part in embed[1].split(",")] if embed else None,
-            "wm_class": wm_class[1] if wm_class else ""}
+            "wm_class": wm_class[1] if wm_class else "",
+            "transient_for": hex(int(parent[1], 16)) if parent else None}
 
 
 def _window(xid, properties=None):
@@ -277,8 +279,8 @@ class _TrayExercise:
         return {"draft": drafts[0].text,
                 "attachments": sorted(node.name for node in nodes if node.name.startswith("预览草稿附件：")),
                 "portal": sorted(node.name for node in nodes if node.name.startswith("内容操作 ")),
-                "todos": sorted(node.name.removeprefix("管理待办：") for node in nodes
-                                if node.name.startswith("管理待办："))}
+                "todos": sorted(match[1] for node in nodes
+                                if (match := re.fullmatch(r"共享待办：(.*)，(?:已完成|未完成)", node.name, re.DOTALL)))}
 
     def portal_contents(self):
         _run("xdotool", "windowraise", self.windows["portal"], "windowfocus", "--sync", self.windows["portal"])
@@ -342,14 +344,20 @@ class _TrayExercise:
         nodes = self.nodes()
         dialog_windows = [_window(xid) for xid in self.named_windows("新建待办")]
         title_visible = any(node.name == "新建待办" for node in nodes)
-        _require(title_visible or any(window["map_state"] == "IsViewable" for window in dialog_windows),
-                 "Tray New merely focused inline input instead of opening the add dialog")
+        _require(len(dialog_windows) == 1, "Tray New must create one independent native add window")
+        dialog = dialog_windows[0]
+        _require(dialog["xid"] not in self.windows.values() and dialog["pid"] == self.pid
+                 and dialog["map_state"] == "IsViewable" and dialog["transient_for"] == self.windows["todo"]
+                 and _inside(editor.rect, dialog["rect"]),
+                 "Tray New did not bind its real editor to an independent Todo transient")
+        _require(hex(int(_run("xdotool", "getactivewindow"))) == hex(int(_run("xdotool", "getwindowfocus"))) == dialog["xid"],
+                 "The native new-entry XID does not own keyboard input")
         self.click_node(editor)
         _run("xdotool", "key", "--clearmodifiers", "ctrl+a")
         _run("xdotool", "type", "--clearmodifiers", "--delay", 8, "--", text)
         self.wait("exact dialog text after X keyboard input", lambda: self.find("新待办内容").text == text)
         _run("xdotool", "key", "--clearmodifiers", "Return")
-        _require(self.find("新待办内容").text == text and not self.find("添加待办").enabled,
+        _require(self.find("新待办内容").text == text and not self.find("确定").enabled,
                  "Offline form discarded its draft or allowed a local save")
         record = {"started_with_todo_hidden": True, "title": "新建待办", "title_accessible": title_visible,
                   "native_windows": dialog_windows, "field": "新待办内容", "field_rect": list(editor.rect),
@@ -360,20 +368,24 @@ class _TrayExercise:
     def finish_dialog(self, record, button):
         from PIL import ImageGrab
         node = self.find(button, action=True)
-        window = _window(self.windows["todo"])
+        window = _window(record["native_windows"][0]["xid"])
         x, y, width, height = window["rect"]
-        _require(window["pid"] == self.pid and window["map_state"] == "IsViewable" and
-                 _inside(window["rect"], [0, 0, *map(int, _run("xdotool", "getdisplaygeometry").split())]),
-                 "Refusing to capture a window outside the private Todo client")
+        _require(window["pid"] == self.pid and window["map_state"] == "IsViewable"
+                 and window["transient_for"] == self.windows["todo"] and _inside(node.rect, window["rect"])
+                 and _inside(window["rect"], [0, 0, *map(int, _run("xdotool", "getdisplaygeometry").split())]),
+                 "Refusing to capture controls outside the actual new-entry transient")
         def capture(name):
             ImageGrab.grab(bbox=(x, y, x + width, y + height), xdisplay=os.environ["DISPLAY"]).save(self.directory / name)
-        record["button"] = {"name": button, "rect": node.rect, "todo": window["rect"]}
+        record["button"] = {"name": button, "rect": node.rect, "new_entry": window["rect"], "xid": window["xid"]}
         capture("dialog-" + button + ".png")
         self.click_node(node)
         record["button"]["pointer"] = _run("xdotool", "getmouselocation", "--shell")
         record["button"]["focus"] = _run("xdotool", "getwindowfocus", "getwindowname")
         try:
-            self.wait("dismiss via " + button, lambda: not any(n.name == "新待办内容" for n in self.nodes()), timeout=3)
+            self.wait("dismiss via " + button, lambda: not any(n.name == "新待办内容" for n in self.nodes())
+                      and not self.mapped(window["xid"]), timeout=3)
+            _require(hex(int(_run("xdotool", "getactivewindow"))) == hex(int(_run("xdotool", "getwindowfocus"))) == self.windows["todo"],
+                     "Closing the new-entry transient did not restore native Todo focus")
         except AssertionError:
             capture("dialog-after-input.png")
             raise

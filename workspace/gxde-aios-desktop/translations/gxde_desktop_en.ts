@@ -4412,8 +4412,8 @@ Fingerprint: %3</translation>
             <translation>More</translation>
         </message>
         <message>
-            <source>管理待办：%1</source>
-            <translation>Manage to-do item: %1</translation>
+            <source>删除待办：%1</source>
+            <translation>Delete to-do item: %1</translation>
         </message>
         <message>
             <source>共享待办未就绪</source>
@@ -4508,8 +4508,8 @@ Fingerprint: %3</translation>
             <translation>New to-do content</translation>
         </message>
         <message>
-            <source>添加待办</source>
-            <translation>Add to-do item</translation>
+            <source>确定</source>
+            <translation>OK</translation>
         </message>
         <message>
             <source>取消</source>

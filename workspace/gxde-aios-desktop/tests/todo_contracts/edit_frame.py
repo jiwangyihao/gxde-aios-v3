@@ -127,7 +127,7 @@ def run(lab):
                 assert restored['primaryXid'] == primary_xid and restored['editXid'] == prepared['editXid']
                 focused = restored['focused']
                 assert (focused['id'] == ident and focused['id'] != sibling['id']
-                        and focused['kind'] == 'more' and focused['ownerId'] == owner['hostId']
+                        and focused['kind'] == 'checkbox' and focused['ownerId'] == owner['hostId']
                         and focused['revision'] == confirmed['revision']), 'Focus did not return to the original row ID'
                 restored_photo = lab.photo(actor, label + '-restored-origin')
                 state = _boundary(lab, label + '-restored-zero-posts', state, seed_count=seed_count)

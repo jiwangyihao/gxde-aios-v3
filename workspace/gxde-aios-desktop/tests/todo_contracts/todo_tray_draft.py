@@ -13,6 +13,7 @@ from types import SimpleNamespace
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from edit_frame_native import NativeFixture, clipboard
+from edit_frame_ui import _contains, _rect, _window
 from entrypoint_tray import _TrayExercise
 from f050 import _row, _row_command
 from f125 import _quiet
@@ -100,10 +101,14 @@ def _focused(ui, kind, text):
         primary, focus = view['primary'], view['inputFocusXid']
         if primary not in view['mapped'] or focus not in view['mapped']:
             return None
-        if kind == 'edit':
-            parent = xrun('xprop', '-id', focus, 'WM_TRANSIENT_FOR')
-            if focus == primary or not parent.strip().endswith(hex(int(primary))):
+        if kind in ('edit', 'new'):
+            window = _window(ui, focus)
+            if (focus == primary or window['transientFor'] != primary
+                    or view['activeXid'] != focus or not _contains(_rect(window['geometry']), field['rect'])):
                 return None
+            if kind == 'new' and ui.new_entry_window()['id'] != focus:
+                return None
+            view['formWindow'] = window
         elif focus != primary:
             return None
         return view

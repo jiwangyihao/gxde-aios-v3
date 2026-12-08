@@ -10,7 +10,6 @@ import time
 from edit_frame_native import NativeFixture, clipboard
 from edit_frame_ui import (_contains, _end_selected, _intersection, _overlap, _rect,
                            _window)
-from f050 import _row_command
 from f136_ui import (FOCUSED, _focus, _read, _view, attach as attach_rows)
 
 
@@ -109,7 +108,7 @@ def _controls(ui):
         return None
     find = _records(ui)
     title = TITLES[form['kind']]
-    confirm_name = '添加待办' if form['kind'] == 'new' else '删除'
+    confirm_name = '确定' if form['kind'] == 'new' else '删除'
     pane_roles = ('panel', 'pane', 'scroll pane')
     if form['accessible'] is not None:
         # Closure follows this original object even if its accessible title changes.
@@ -178,12 +177,16 @@ def _snapshot(ui):
                   workarea=state['fixture'].workarea(), screen=state['fixture'].screen,
                   mappedXids=mapped, events=list(state['events']), **state['fixture'].focus())
     value = dict(native=native, controls=controls)
-    if controls and controls['pane'] and controls['status'] and (first := controls['field'] or controls['body']):
-        pane, status = controls['pane']['rect'], controls['status']['rect']
-        content_height = status[1] + status[3] - first['rect'][1]
+    if controls and controls['pane'] and (first := controls['field'] or controls['body']):
+        pane = controls['pane']['rect']
+        content_bottom = first['rect'][1] + first['rect'][3]
+        status = controls['status']
+        if status and status['visible']:
+            content_bottom = max(content_bottom, status['rect'][1] + status['rect'][3])
+        content_height = content_bottom - first['rect'][1]
         value['scroll'] = dict(viewportRect=pane, contentHeight=content_height,
                                overflow=content_height > pane[3], offset=pane[1] - first['rect'][1],
-                               bottomGap=status[1] + status[3] - pane[1] - pane[3],
+                               bottomGap=content_bottom - pane[1] - pane[3],
                                visibleRails=[rail for rail in controls['rails'] if rail['visible']])
     state['last'] = value
     return value
@@ -211,6 +214,9 @@ def _usable(value):
         assert host['transientFor'] == primary['id'], 'The actual transient lost its originating native parent'
     assert native['activeXid'] in (primary['id'], host['id']), 'Another window took form activation'
     assert native['inputFocusXid'] in (primary['id'], host['id']), 'Native input focus left the form/primary'
+    if controls['field']:
+        assert identity['presentation'] == 'transient', 'New entry must not be embedded in the primary Todo XID'
+        assert native['activeXid'] == native['inputFocusXid'] == host['id'], 'New-entry input left its own native window'
     area, client = _rect(native['workarea']), controls['dialog']['rect']
     assert _contains(_rect(host['geometry']), client), 'The accessible dialog lies outside its actual native window'
     assert _contains(area, client), 'The real dialog extends outside the narrow available work area'
@@ -304,19 +310,24 @@ def _constrain_entry(ui):
     _usable(before)
     controls = before['controls']
     assert controls['field'] and not before['scroll']['overflow']
-    # Long TextField text does not grow vertically. Remove actual spare height
-    # using observed dialog chrome, field and status heights, not text length.
-    desired_pane = max(controls['status']['rect'][3], controls['field']['rect'][3])
-    assert 18 <= desired_pane < before['scroll']['contentHeight']
+    # Only painted content determines overflow; routine synchronization is now
+    # metadata on the primary header, not a spare visible line in this form.
+    desired_pane = max(18, controls['field']['rect'][3] // 2)
+    assert desired_pane < before['scroll']['contentHeight']
     chrome = controls['dialog']['rect'][3] - controls['pane']['rect'][3]
-    requested_height = chrome + desired_pane
-    assert requested_height < before['native']['primary']['geometry']['height']
+    # The dock constrains the decorated window; the pane lives in its client area.
+    host = before['native']['form']['window']
+    frame = host['frameExtents']
+    assert len(frame) == 4 or host['frameless'], 'Cannot measure the native form decorations'
+    decorations = sum(frame[2:])
+    requested_height = decorations + chrome + desired_pane
+    assert requested_height < decorations + host['geometry']['height']
     changed = _layout(ui, requested_height)
     after = changed['after']
     _usable(after)
     assert after['scroll']['overflow'], 'Measured height constraint did not produce real content overflow'
     assert after['controls']['field']['text'] == controls['field']['text']
-    return dict(changed, sizingBasis=dict(dialogChrome=chrome, desiredPaneHeight=desired_pane,
+    return dict(changed, sizingBasis=dict(dialogChrome=chrome, decorationHeight=decorations, desiredPaneHeight=desired_pane,
                                          originalContentHeight=before['scroll']['contentHeight'],
                                          originalViewport=controls['pane']['rect']))
 
@@ -342,13 +353,13 @@ def _open(ui, args):
         _key(ui, 'open-new-entry-from-original-button', 'Return')
     else:
         ident = args['id']
-        focused = _focus(ui, snapshot, ident, 'more')
+        focused = _focus(ui, snapshot, ident, 'delete')
         row, = (row for row in focused['rows'] if row['id'] == ident)
         captured = dict(ownerId=focused['ownerId'], **{key: row[key] for key in ('id', 'revision', 'text', 'done')})
         origin = _origin(ui)
         ui.viewport_forms['form'] = dict(kind=kind, hostXid=None, presentation=None, accessible=None,
                                          primaryAccessible=None, captured=captured, expectedDraft=None)
-        _row_command(ui, captured, edit=False)
+        _key(ui, 'open-captured-row-delete-confirmation', 'space')
 
     def binding():
         controls = _controls(ui)
@@ -363,7 +374,7 @@ def _open(ui, args):
         if transients:
             return dict(hostXid=transients[0]['id'], presentation='transient',
                         accessible=dialog['accessible'], primaryAccessible=None)
-        if added or not _contains(_rect(primary['geometry']), dialog['rect']):
+        if kind == 'new' or added or not _contains(_rect(primary['geometry']), dialog['rect']):
             return None
         parent = _one([ancestor for ancestor in dialog['ancestorDetails']
                        if ancestor['name'] == '待办 · GXDE AIOS'
@@ -377,7 +388,7 @@ def _open(ui, args):
     form.update(ui.wait(binding, 'actual GX dialog accessible object and its native hosting window'))
     if form['presentation'] == 'transient':
         ui.viewport_forms['fixture'].watch(form['hostXid'])
-    after = _settled(ui, 'native form controls and synchronized content', lambda value: 'scroll' in value)
+    after = _settled(ui, 'native form controls and measured content', lambda value: 'scroll' in value)
     if kind == 'remove':
         body = after['controls']['body']
         assert body['name'] == body['text'] == captured['text'], (
@@ -455,7 +466,8 @@ def _scroll(ui, where):
         if where == 'bottom':
             assert after['scroll']['offset'] > 0, 'The real overflowing body never moved'
             controls = after['controls']
-            assert _contains(controls['pane']['rect'], controls['status']['rect']), 'Final status remains clipped'
+            if controls['status'] and controls['status']['visible']:
+                assert _contains(controls['pane']['rect'], controls['status']['rect']), 'Final status remains clipped'
             if controls['body']:
                 body, pane = controls['body'], controls['pane']['rect']
                 assert body['text'] == ui.viewport_forms['form']['captured']['text']
