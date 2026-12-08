@@ -15,6 +15,16 @@
 - **005 · 设置。** 中文和 `fr_CA` 英文回退，各验宽、窄两档。七个分区名称均完整，28 次选中都显示对应正文；4 次 Esc 都回到原未发送草稿。每种语言 33/37 项通过：另有 4 条 Ctrl+PageDown/PageUp 没有按预期翻页，两组共 8 条，原因未定。该基线的英文回退窗还留有一条中文模型状态。
 - **006 · 手动传送门。** 在 1.75 倍受限工作区投递首张 PNG 后，窗口仍在工作区内，底栏可以展开、收起；功能检查 48/48。窗口右边和下边的少量痕迹原因未定，96 DPI 没有取得同状态首图，尚不能判断视觉是否通过。
 
+**本次隔离安装窗原图（修前 `700d2c2d`）：**
+
+| 中文窄设置窗 · 1× | 英文回退窄设置窗 · 1.75× |
+| --- | --- |
+| [![选中社区扩展后，右侧显示该页设置](images/server-2038-settings-zh-narrow.png)](images/server-2038-settings-zh-narrow.png) | [![fr_CA 英文回退下，Community extensions 在两行内完整显示](images/server-2038-settings-en-narrow.png)](images/server-2038-settings-en-narrow.png) |
+
+[![1.75 倍受限工作区：首张 PNG 已入暂存区，计数 1/200，缩略图及图片操作可见](images/server-2038-portal-first-png.png)](images/server-2038-portal-first-png.png)
+
+三张均为完整应用窗口，保留采集尺寸和右、下边缘原像素。设置窗显示的是当前视口，不是整页滚动截图。
+
 ## 小埃同学主窗对标（隔离 Linux/X11）
 
 2026-12-08，Qt 6.10.2，xcb 软件渲染，1 倍缩放。点击图片可看完整客户区。
