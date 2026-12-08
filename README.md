@@ -2,7 +2,7 @@
 
 **状态：桌面产品持续收口，原机整体验收与正式发行未完成；144 个有效条目中，66 项尚待收口。**
 
-统计更新（北京时间）**2026-12-08 21:36:58（UTC+08:00）** · 本页统计的代码 **`c19faeb`** · 实时公开主线 [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
+统计更新（北京时间）**2026-12-08 22:40:35（UTC+08:00）** · 本页统计的代码 **`2bab86a`** · 实时公开主线 [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
 
 **桌面做产品，DSH 做内核，不复刻 Gemini CLI。** [运行与安装](#官方-dsh-发行入口) · [源码导航](#文件导航) · [逐项台账](workspace/contracts/COVERAGE_MATRIX.json) · [公开实拍/缺陷](docs/real-device-qa/PROGRESS.md)。静态代码号绑定本页统计，实时徽章跟随公开 `main`（可能缓存一分钟）。
 
@@ -90,11 +90,13 @@
 | N08 · 可插拔静态形象、逐作品署名、关闭和缺包 | 部分实现：星小火随独立数据包安装，首次显示带逐图署名，关闭后重启仍隐藏。运行中换色同步切换图片与署名。同版本覆盖恢复缺失署名，卸载保留其他形象包与用户设置。 立绘已放大，主窗只留两行署名，完整出处和许可可在详情中复制。 侧栏和设置页许可窗的选中文字对比度实测为浅色 6.69:1、深色 7.35:1。 移动发行目录后，选装包的两张图和许可仍能读到。 Windows 和 macOS 选装 ZIP 已核对目录层级，Linux 测试能读回两张图和许可。 | 在正式系统安装及目标平台复验形象显示和设置。 |
 N03 公开源码核对点：[真实模型接收端的字节/来源断言](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/tests/attachments/verify.py#L78-L113)、[仅本机预览提示](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/AttachmentPreviewDialog.qml#L58-L64)、[明确发送边界](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/ChatComposer.qml#L193-L197)。源码可审计，不公开私有原始收件或截图。
 ## 最近合入（日期为提交的北京时间）
+- **2026-12-08 · 隔离安装窗验收：** [设置两种语言环境、两档窗宽的选页和返回结果；传送门首图的功能与边缘观察分别记录 · `2bab86a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/2bab86ae1e16ffa4a9e76209583b66e2b869db02)。
+- **2026-12-08 · 设置翻译：** [英文回退界面切到数据目录后，模型设置的关闭提示也显示英文 · `65e279f`](https://github.com/jiwangyihao/gxde-aios-v3/commit/65e279fe1dd0d16d97e8359c1d896705edaad1a6)。
+- **2026-12-08 · 设置字号与键盘：** [设置窗放大字号后仍可读到拒绝提示和提交按钮，键盘退出回到原草稿 · `12402e0`](https://github.com/jiwangyihao/gxde-aios-v3/commit/12402e04114db5c06f747f23197b5d97bbf8411c)。
+- **2026-12-08 · 其他主线：** [M9 DOCS: 更新窄窗、暂存、断线续读与保活开关实测进度 · `2a4bfb4`](https://github.com/jiwangyihao/gxde-aios-v3/commit/2a4bfb4072e802174c6616a988e1ccec9ad9b275)；[M9 DOCS: 登记启动链接密码框中文实播与返回草稿 · `700d2c2`](https://github.com/jiwangyihao/gxde-aios-v3/commit/700d2c2d335c89df65d598a62dd9761b4cb757e2)。
 - **2026-12-08 · 传送门暂存列表：** [首次读取、确认空列表与失联分别显示；失败后保留所选内容，键盘重试成功才可写 · `c19faeb`](https://github.com/jiwangyihao/gxde-aios-v3/commit/c19faebd7dbf4b357258e581547f7885c3f319ee)。
 - **2026-12-08 · 窄窗会话侧栏：** [760 像素宽下当前会话与发送按钮同时可见，更窄时收栏后仍可用键盘返回 · `d9d3664`](https://github.com/jiwangyihao/gxde-aios-v3/commit/d9d3664c5da12fcda3f3231b8e9be0c5a853a360)。
-- **2026-12-08 · 其他主线：** [M9 DOCS: 登记启动链接密码框中文实播与返回草稿 · `700d2c2`](https://github.com/jiwangyihao/gxde-aios-v3/commit/700d2c2d335c89df65d598a62dd9761b4cb757e2)；[M9 DOCS: 更新设置侧栏直达桌面集成的进度 · `3938032`](https://github.com/jiwangyihao/gxde-aios-v3/commit/393803219ee57737a42bbd8746c8dd2f98bc29a2)；[M9 DOCS: 登记传送门退回最大化时的键盘焦点修复 · `02e8e17`](https://github.com/jiwangyihao/gxde-aios-v3/commit/02e8e17bd16bef5cb7d1f496445b002aac016c8d)；[W7 F052: 禁止全屏退出时被动恢复层取得键盘焦点 · `9fe9b9f`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9fe9b9ffb8a9263e80c5e886155af5324923769b)。
 - **2026-12-08 · 设置读屏：** [中文读屏聚焦空的启动链接密码框时，完整读出一次用途名；Esc 返回后仍可编辑原草稿 · `d2f1310`](https://github.com/jiwangyihao/gxde-aios-v3/commit/d2f13104ba5d80d052a41cda87f7cd5df3d24517)。
-- **2026-12-08 · 设置导航：** [从侧栏直接打开桌面集成，无需滚动即可找到拖动唤起开关；Esc 回到原设置按钮 · `c0e7a39`](https://github.com/jiwangyihao/gxde-aios-v3/commit/c0e7a39101af82d0ec6b6707bf12a3a854689bc4)。
 
 ## 发布前 TODO
 - 优先完成 GXDE OS 本土控件清单，逐页核对菜单、长文、反馈、文件确认和焦点；用同版真机实拍验收。
