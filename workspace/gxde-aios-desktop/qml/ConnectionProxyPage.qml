@@ -88,7 +88,7 @@ Item {
                 echoMode: TextInput.Password; inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
             }
         }
-        GX.Button {
+        SettingsActionButton {
             highlighted: true
             enabled: page.editing
             text: qsTr("保存桌面连接代理")

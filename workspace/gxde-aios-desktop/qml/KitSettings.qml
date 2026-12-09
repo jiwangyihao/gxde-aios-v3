@@ -48,7 +48,7 @@ Item {
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
         }
-        GX.Button { text: root.host.busy ? qsTr("正在刷新…") : qsTr("刷新扩展"); enabled: !root.host.busy; onClicked: root.host.refresh() }
+        SettingsActionButton { text: root.host.busy ? qsTr("正在刷新…") : qsTr("刷新扩展"); enabled: !root.host.busy; onClicked: root.host.refresh() }
         GX.Label { Layout.fillWidth: true; text: qsTr("未找到扩展。连接服务器后再刷新。"); wrapMode: Text.Wrap; visible: root.host.plugins.length === 0 }
         Repeater {
             model: root.host.plugins
@@ -98,7 +98,7 @@ Item {
             Accessible.name: qsTr("网页扩展地址")
             onEditingFinished: root.host.webExtensionUrl = text
         }
-        GX.Button {
+        SettingsActionButton {
             text: qsTr("在浏览器中打开")
             enabled: root.host.webExtensionsEnabled
             onClicked: root.host.openWebExtensionAddress(webAddress.text)
@@ -122,7 +122,7 @@ Item {
             Accessible.name: qsTr("形象包目录")
             onEditingFinished: root.host.mascotDirectory = text
         }
-        GX.Button { text: qsTr("刷新形象包"); onClicked: { root.host.mascotDirectory = packDirectory.text; root.host.reloadMascots() } }
+        SettingsActionButton { text: qsTr("刷新形象包"); onClicked: { root.host.mascotDirectory = packDirectory.text; root.host.reloadMascots() } }
         SettingsSwitch { text: qsTr("显示所选形象"); checked: root.host.mascotEnabled; onToggled: root.host.mascotEnabled = checked }
         LiveComboBox {
             id: packChoice

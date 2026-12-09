@@ -18,6 +18,7 @@ qt_add_qml_module(gxde_ui STATIC URI Gxde.Desktop VERSION 1.0 CLASS_NAME GxdeDes
         WorkbenchDialog.qml
         WorkbenchNotice.qml
         SettingsFieldBackground.qml
+        SettingsActionButton.qml
         MascotLicenseDialog.qml
         LiveComboBox.qml
         WorkbenchSettings.qml SurfaceCard.qml ActionIconButton.qml AppGlyph.qml

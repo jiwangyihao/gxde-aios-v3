@@ -454,7 +454,7 @@ GX.GXSettingsDialog {
             Flow {
                 Layout.fillWidth: true
                 spacing: Metrics.spaceM
-                GX.Button {
+                SettingsActionButton {
                     id: loginButton
                     objectName: "loginButton"
                     highlighted: true
@@ -466,13 +466,13 @@ GX.GXSettingsDialog {
                         launchUrl.clear()
                     }
                 }
-                GX.Button {
+                SettingsActionButton {
                     objectName: "disconnectEngine"
                     text: qsTr("断开")
                     enabled: engineSection.transport.authenticated || engineSection.transport.authenticating
                     onClicked: engineSection.transport.logout()
                 }
-                GX.Button {
+                SettingsActionButton {
                     objectName: "addChatHost"
                     text: qsTr("添加聊天宿主")
                     Accessible.description: qsTr("保留现有聊天连接；传送门和待办仍使用桌面宿主。")
@@ -534,19 +534,19 @@ GX.GXSettingsDialog {
             Flow {
                 Layout.fillWidth: true
                 spacing: Metrics.spaceM
-                GX.Button {
+                SettingsActionButton {
                     objectName: "ownedEngineStart"
                     text: qsTr("启动本机引擎")
                     enabled: engineSection.dialog.shell.appOwnedEngine.canStart
                     onClicked: engineSection.dialog.shell.appOwnedEngine.start()
                 }
-                GX.Button {
+                SettingsActionButton {
                     objectName: "ownedEngineRestart"
                     text: qsTr("重启本机引擎")
                     enabled: engineSection.dialog.shell.appOwnedEngine.canRestart
                     onClicked: engineSection.dialog.shell.appOwnedEngine.restart()
                 }
-                GX.Button {
+                SettingsActionButton {
                     objectName: "ownedEngineStop"
                     text: qsTr("停止本机引擎")
                     enabled: engineSection.dialog.shell.appOwnedEngine.canStop
@@ -572,12 +572,12 @@ GX.GXSettingsDialog {
             id: desktopSection
             groupKey: "engine.desktop"
             Accessible.name: qsTr("桌面集成")
-            GX.Button {
+            SettingsActionButton {
                 objectName: "legacyHistoryButton"
                 text: qsTranslate("LegacyHistoryDialog", "旧版聊天归档")
                 onClicked: desktopSection.dialog.shell.openDesktopRoute("history", this)
             }
-            GX.Button {
+            SettingsActionButton {
                 id: localSafetyButton
                 objectName: "localSafetySettingsButton"
                 visible: Qt.platform.os === "linux"
@@ -640,7 +640,7 @@ GX.GXSettingsDialog {
                             ? qsTr("启用后，普通用户登录时由 GXDE K9 启动桌面与本机引擎。退出应用或停止本机引擎会取消保活。")
                             : qsTr("请先启动本机引擎，再启用保活。外接引擎不受管理。")
             }
-            GX.Button {
+            SettingsActionButton {
                 objectName: "chooseLegacyPreferences"
                 text: qsTr("选择旧 config.ini")
                 Accessible.name: text

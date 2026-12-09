@@ -170,7 +170,7 @@ Item {
         Flow {
             Layout.fillWidth: true
             spacing: Metrics.spaceM
-            GX.Button {
+            SettingsActionButton {
                 highlighted: true
                 text: qsTr("保存输出上限")
                 visible: !contextOption.checked
@@ -178,7 +178,7 @@ Item {
                     && limitField.text.length > 0 && limitField.text !== page.controller.cap
                 onClicked: page.controller.save(limitField.text)
             }
-            GX.Button {
+            SettingsActionButton {
                 highlighted: true
                 text: qsTr("保存上下文窗口")
                 visible: contextOption.checked
@@ -186,13 +186,13 @@ Item {
                     && contextField.text.length > 0 && contextField.text !== page.controller.contextWindow
                 onClicked: page.controller.saveContextWindow(contextField.text)
             }
-            GX.Button {
+            SettingsActionButton {
                 text: qsTr("清除上下文覆盖")
                 visible: contextOption.checked
                 enabled: page.editing && page.controller.contextWritable && !page.controller.busy && page.controller.hasContextOverride
                 onClicked: page.controller.clearContextWindow()
             }
-            GX.Button {
+            SettingsActionButton {
                 id: reloadButton
                 text: qsTr("重新读取模型设置"); enabled: page.editing && !page.controller.busy
                 onClicked: page.reread()

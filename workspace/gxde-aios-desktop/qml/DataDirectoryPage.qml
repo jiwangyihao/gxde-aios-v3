@@ -11,35 +11,6 @@ ColumnLayout {
     signal feedbackReady(Item message)
     spacing: Metrics.spaceM
 
-    component DirectoryButton: GX.Button {
-        id: action
-        focusPolicy: Qt.StrongFocus
-        hoverEnabled: true
-        leftPadding: Metrics.spaceL
-        rightPadding: Metrics.spaceL
-        Layout.minimumHeight: Metrics.controlHeight
-        Accessible.name: text
-        contentItem: GX.Label {
-            text: action.text
-            font: action.font
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            Accessible.ignored: true
-            color: !action.enabled ? (GX.GxdePalette.dark ? "#a3a6ac" : "#62666c")
-                 : !action.highlighted ? GX.GxdePalette.text
-                 : GX.GxdePalette.dark ? "#b5dfff" : "#104d79"
-        }
-        background: Rectangle {
-            implicitWidth: 80
-            implicitHeight: Metrics.controlHeight
-            radius: Metrics.radiusM
-            color: !action.enabled ? GX.GxdePalette.settingsTile
-                 : action.highlighted ? Qt.alpha(GX.GxdePalette.accent, action.down ? 0.40 : action.hovered ? 0.30 : 0.20)
-                 : Qt.alpha(GX.GxdePalette.text, action.down ? 0.19 : action.hovered ? 0.14 : 0.09)
-            border.width: action.visualFocus ? Metrics.focusWidth : 0
-            border.color: GX.GxdePalette.dark ? GX.GxdePalette.highlight : Qt.darker(GX.GxdePalette.accent, 1.5)
-        }
-    }
     GX.Label {
         id: currentLabel
         color: GX.GxdePalette.text
@@ -91,13 +62,13 @@ ColumnLayout {
             Accessible.name: qsTr("新数据目录"); selectByMouse: true
             onTextEdited: result.text = ""
         }
-        DirectoryButton {
+        SettingsActionButton {
             id: browse
             text: qsTr("浏览目录…")
             onClicked: page.store.chooseDataDirectory(page.ownerWindow)
         }
     }
-    DirectoryButton {
+    SettingsActionButton {
         id: applyDirectory
         visible: !page.store.dataDirectoryFixed
         highlighted: true
