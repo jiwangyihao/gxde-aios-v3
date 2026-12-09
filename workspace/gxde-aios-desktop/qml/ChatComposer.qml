@@ -335,6 +335,13 @@ SurfaceCard {
                 implicitWidth: 28; implicitHeight: 28
                 padding: 0
                 focusPolicy: Qt.StrongFocus
+                background: Rectangle {
+                    radius: height / 2
+                    color: plus.hovered || plus.down ? GX.GxdePalette.itemHover
+                          : GX.GxdeTheme.isDark ? "#393939" : "#f5f5f5"
+                    border.width: plus.visualFocus ? Metrics.focusWidth : 0
+                    border.color: GX.GxdePalette.highlight
+                }
                 Accessible.name: text
                 contentItem: GX.Label {
                     text: "+"; font.pixelSize: 20; color: GX.GxdePalette.text

@@ -10,7 +10,6 @@ GX.Frame {
     id: root
     required property var engine
     required property var extensions
-    property bool materialActive: false
     property bool codeMode: false
     property string managementPage: ""
     property bool listToolsOpen: false
@@ -47,6 +46,7 @@ GX.Frame {
     signal portalRequested()
     signal todoRequested()
     padding: 10
+    topPadding: 0
     // The shell supplies the shared backdrop, including its opaque fallback.
     background: null
 
@@ -377,7 +377,7 @@ GX.Frame {
             id: newSessionButton
             objectName: "newSessionSidebarButton"
             Layout.fillWidth: true
-            glyph: "add"
+            glyph: "newChat"
             text: qsTr("新会话")
             enabled: root.engine.connected
             onClicked: root.requestNew(root.codeMode && root.engine.selectedSession
@@ -395,7 +395,7 @@ GX.Frame {
             id: memoryButton
             objectName: "sidebarMemory"
             Layout.fillWidth: true
-            glyph: "history"; text: qsTr("记忆")
+            glyph: "memory"; text: qsTr("记忆")
             highlighted: root.managementPage === "memory"
             onClicked: root.managementRequested("memory", memoryButton)
         }
@@ -403,7 +403,7 @@ GX.Frame {
             id: skillsButton
             objectName: "sidebarSkills"
             Layout.fillWidth: true
-            glyph: "extensions"; text: qsTr("技能管理")
+            glyph: "skill"; text: qsTr("技能管理")
             highlighted: root.managementPage === "skills"
             onClicked: root.managementRequested("skills", skillsButton)
         }
@@ -533,7 +533,7 @@ GX.Frame {
         }
         RowLayout {
             visible: !root.codeMode
-            Layout.topMargin: Metrics.spaceL
+            Layout.topMargin: Metrics.spaceXL
             Layout.fillWidth: true
             GX.Label { Layout.fillWidth: true; leftPadding: Metrics.spaceS; text: qsTr("会话"); color: GX.GxdePalette.textDisabled; Accessible.role: Accessible.Heading }
             GX.ToolButton {
@@ -865,15 +865,23 @@ GX.Frame {
                         }
                     }
                 }
-                GX.Label {
-                    anchors.centerIn: parent
+                Column {
+                    anchors { top: parent.top; topMargin: Math.max(Metrics.spaceL, (parent.height - implicitHeight) / 4); horizontalCenter: parent.horizontalCenter }
                     width: parent.width - 16
                     visible: sessionList.count === 0
-                    text: search.text.length ? qsTr("没有匹配的会话")
-                          : root.engine.connected ? qsTr("还没有会话\n选择“新建会话”开始") : qsTr("连接主机后查看会话")
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.Wrap
-                    color: GX.GxdePalette.textDisabled
+                    spacing: Metrics.spaceM
+                    AppGlyph {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        glyph: "conversation"; width: 22; height: 22
+                        color: GX.GxdePalette.dialogMessage
+                    }
+                    GX.Label {
+                        width: parent.width
+                        text: search.text.length ? qsTr("没有匹配的会话")
+                              : root.engine.connected ? qsTr("暂无会话") : qsTr("连接主机后查看会话")
+                        horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
+                        color: GX.GxdePalette.dialogMessage
+                    }
                 }
             }
             ChatWorkspaceTree {

@@ -852,10 +852,8 @@
             <translation>Desktop tools</translation>
         </message>
         <message>
-            <source>还没有会话
-选择“新建会话”开始</source>
-            <translation>No conversations yet
-Choose “New conversation” to begin.</translation>
+            <source>暂无会话</source>
+            <translation>No conversations yet</translation>
         </message>
         <message>
             <source>未分组</source>

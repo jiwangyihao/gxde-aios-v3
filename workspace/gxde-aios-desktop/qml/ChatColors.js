@@ -8,3 +8,15 @@ function luminance(c) {
 function errorInk(palette) {
     return luminance(palette.text) > luminance(palette.window) ? "#ffabb3" : "#992b39"
 }
+
+// The reading surface is opaque even when the compositor supplies window material.
+// Only an explicitly selected picture shines through the canvas.
+function canvas(dark, picture) {
+    return dark ? (picture ? "#c71c1c1e" : "#151515") : (picture ? "#d1ffffff" : "#ffffff")
+}
+
+function sidebar(dark, picture, material) {
+    if (picture) return dark ? "#59202022" : "#61f7f7f8"
+    if (material) return dark ? "#f5171717" : "#f5f7f7f8"
+    return dark ? "#171717" : "#f7f7f8"
+}

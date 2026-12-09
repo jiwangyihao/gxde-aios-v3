@@ -54,7 +54,7 @@ Native.GXMainWindow {
     }
     titlebar.title: root.title
     titlebar.iconName: ""
-    titlebar.iconSource: appExtensions.xiaoaiTitleAvatar
+    titlebar.iconSource: appExtensions.xiaoaiTitleAvatar.toString() || "qrc:/app/icon.svg"
     titlebar.backgroundTransparent: !root.appPlatform.chatBackdropActive || root.windowBackground.isSet
     titlebar.background: Rectangle {
         // The native gradient alone loses light-theme caption contrast over a dark desktop.

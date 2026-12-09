@@ -34,8 +34,8 @@ def window_fields(native, xid, box, margins, visual):
 def assert_material(fields, active):
     side, card = (fields[n]['alpha'] for n in ('sidebar', 'content'))
     if active:
-        require(0 < side[0] <= side[1] < card[0] <= card[1] < 255,
-                'Accepted backdrop lacks distinct translucent sidebar/content fields: '+str(fields))
+        require(0 < side[0] <= side[1] < 255 and card == [255, 255],
+                'Expected a translucent sidebar and an opaque reading surface: '+str(fields))
     else:
         require(side == card == [255,255], 'Fallback is not fully opaque: '+str(fields))
 
