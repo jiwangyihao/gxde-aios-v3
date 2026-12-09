@@ -151,7 +151,7 @@ def exercise(args, profile, stack, report):
         _run('xdotool','mousemove',x1-right-BUTTON_WIDTH*7//2,y0+top+BAR_HEIGHT//2,'click','1')
         return control({'设置窗口背景'})
     def appearance_menu():
-        main_menu(); key('Down','Right'); control({'更多外观设置…'})
+        main_menu(); key('Down','Down','Right'); control({'更多外观设置…'})
     schemes={'system':'跟随系统','light':'浅色','dark':'深色'}
     def appearance(mode, material=True, *, select=False, switch_material=False):
         report['phase']='appearance-'+mode

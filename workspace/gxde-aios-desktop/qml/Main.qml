@@ -66,6 +66,24 @@ Native.GXMainWindow {
     titlebar.menuVisible: true
     titlebar.menu: desktopMenu
     titlebar.optionButton.objectName: "desktopMenuButton"
+    titlebar.optionButton.focusPolicy: Qt.StrongFocus
+    Rectangle {
+        parent: root.titlebar.optionButton
+        anchors.fill: parent; anchors.margins: 2
+        visible: root.titlebar.optionButton.visualFocus && !desktopMenu.visible
+        color: "transparent"; radius: 4
+        border.width: 2; border.color: Native.GxdePalette.highlight
+        Accessible.ignored: true
+    }
+    Shortcut {
+        enabled: root.titlebar.optionButton.activeFocus && !desktopMenu.visible
+        sequences: ["Space", "Return", "Enter", "Down"]
+        autoRepeat: false
+        onActivated: {
+            desktopMenu.keyboardOpen = true
+            root.titlebar.showMenu()
+        }
+    }
     aboutActionVisible: false
     quitActionVisible: false
     backgroundActionVisible: false
@@ -239,11 +257,7 @@ Native.GXMainWindow {
         title: qsTr("桌面菜单")
         property Item opener: null
         property string pendingRoute: ""
-        function openFrom(anchor) {
-            opener = anchor
-            pendingRoute = ""
-            popup(anchor, 0, anchor.height)
-        }
+        property bool keyboardOpen: false
         function activateRoute(route) {
             pendingRoute = route
             if (visible) close()
@@ -261,8 +275,12 @@ Native.GXMainWindow {
             opener = root.titlebar.optionButton
             root.windowAgent.setHitTestVisible(root.titlebar, true)
         }
-        onOpened: currentIndex = 0
+        onOpened: {
+            currentIndex = keyboardOpen ? 0 : -1
+            if (keyboardOpen) itemAt(0).forceActiveFocus(Qt.TabFocusReason)
+        }
         onClosed: {
+            keyboardOpen = false
             root.windowAgent.setHitTestVisible(root.titlebar, false)
             if (pendingRoute) finishRoute()
             else root.restoreFocus(opener)
