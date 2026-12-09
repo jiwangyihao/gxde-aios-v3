@@ -596,6 +596,12 @@ inline std::string policy(const Config &c, const std::string &self)
              " (global-name \"com.apple.CARenderServer\"))\n";
         // Qt's Cocoa software backing store still needs an IOSurface to present a frame.
         p += "(allow iokit-open (iokit-user-client-class \"IOSurfaceRootUserClient\"))\n";
+        // AppKit creates this system text-completion view even for a new empty editor.
+        p += "(allow mach-lookup (xpc-service-name \"com.apple.SafariPlatformSupport.Helper\""
+             " \"com.apple.ViewBridgeAuxiliary\"))\n";
+        // LaunchServices needs a read-only reference to this exact bundle for app registration.
+        p += "(allow file-issue-extension (require-all (extension-class \"com.apple.app-sandbox.read\")"
+             " (literal " + quote(c.app) + ")))\n";
     }
     p += "(allow file-read-metadata";
     for (const auto &path : metadata) p += " (literal " + quote(path) + ')';

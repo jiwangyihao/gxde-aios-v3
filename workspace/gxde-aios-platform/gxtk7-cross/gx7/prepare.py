@@ -33,6 +33,8 @@ def main():
                 patches.append(here / 'patches' / 'GXTK7-win32-frame-edges.patch')
         if args.platform != 'linux':
             patches.append(here / 'patches' / (directory + '-desktop.patch'))
+        if directory == 'GXTK7' and args.platform == 'macos':
+            patches.append(here / 'patches' / 'GXTK7-macos-software-frame.patch')
         for patch in patches:
             subprocess.run(['git', 'apply', '--no-index', '--whitespace=nowarn', str(patch)], cwd=out, check=True)
 
