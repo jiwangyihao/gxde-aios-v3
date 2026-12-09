@@ -365,7 +365,7 @@ void DeskTest::narrowAskButtonReadsAndActivates()
     auto *label = button->findChild<QQuickItem *>(QStringLiteral("deskActionTitle"));
     QVERIFY(label);
     QTRY_VERIFY(label->isVisible() && label->property("contentWidth").toReal() > 0);
-    QCOMPARE(label->property("text").toString(), title);
+    QCOMPARE(label->property("text").toString().remove(u'\n'), title);
     QVERIFY(!label->property("truncated").toBool());
     QVERIFY(label->property("contentWidth").toReal() <= label->width() + 1);
     QVERIFY(label->property("contentHeight").toReal() <= label->height() + 1);

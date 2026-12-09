@@ -11,6 +11,9 @@ GX.Button {
     required property var store
     required property string actionId
     required property string title
+    property string displayTitle: title
+    property bool acceptsDrop: true
+    property var activate: () => store.runActions(selectedIds, actionId, actionTile.Window.window)
     property string detail: ""
     property var selectedIds: []
     property bool showDetail: highlighted
@@ -20,11 +23,13 @@ GX.Button {
              download: "down", trim: "edit", extract_links: "attach", segment: "code", todo: "todo",
              ocr: "image", describe: "image", inspect_file: "about" })[actionId] || "extensions"
     signal rejected(string reason)
+    readonly property color ink: !enabled ? GX.GxdePalette.textDisabled
+        : highlighted ? (GX.GxdePalette.dark ? "#d9e8ff" : "#214577") : GX.GxdePalette.text
 
     implicitWidth: Math.max(Metrics.controlHeight, implicitContentWidth + leftPadding + rightPadding)
     implicitHeight: Math.max(Metrics.controlHeight, actionContent.implicitHeight + topPadding + bottomPadding)
-    horizontalPadding: Metrics.spaceM
-    padding: Metrics.spaceS
+    horizontalPadding: Metrics.spaceS
+    padding: highlighted ? 0 : Metrics.spaceXS
     leftPadding: horizontalPadding
     rightPadding: horizontalPadding
     topPadding: padding
@@ -34,8 +39,9 @@ GX.Button {
     hoverEnabled: true
     checked: dragHovered
     Accessible.name: title
-    Accessible.description: detail ? qsTr("%1\n点击可处理选中的暂存内容，也可将原始文件、图片或文本拖到此处。").arg(detail)
-                                   : qsTr("点击可处理选中的暂存内容，也可将原始文件、图片或文本拖到此处。")
+    Accessible.description: !acceptsDrop ? title
+        : detail ? qsTr("%1\n点击可处理选中的暂存内容，也可将原始文件、图片或文本拖到此处。").arg(detail)
+                 : qsTr("点击可处理选中的暂存内容，也可将原始文件、图片或文本拖到此处。")
     text: title
     onEnabledChanged: if (!enabled) dragHovered = false
     onVisibleChanged: if (!visible) dragHovered = false
@@ -43,29 +49,33 @@ GX.Button {
         if (selectedIds.length === 0) {
             rejected(qsTr("未执行操作。请先选择暂存内容，或将原始文件、图片或文本拖到此处。"))
         } else {
-            store.runActions(selectedIds, actionId, actionTile.Window.window)
+            activate()
         }
     }
-    // The native button panel does not paint the checked state.
-    Rectangle {
-        parent: actionTile.background
-        anchors.fill: parent
-        radius: Metrics.radiusS
-        visible: actionTile.enabled && (actionTile.checked || actionTile.visualFocus)
-        color: actionTile.checked ? GX.GxdePalette.settingsNavSelected : "transparent"
-        border.width: actionTile.visualFocus ? Metrics.focusWidth : 1
-        border.color: GX.GxdePalette.highlight
-        Accessible.ignored: true
+    background: Rectangle {
+        radius: actionTile.highlighted ? 10 : Math.min(height / 2, 14)
+        color: actionTile.highlighted
+            ? (GX.GxdePalette.dark ? "#263146" : "#e2edfc")
+            : (GX.GxdePalette.dark ? "#2f2f32" : Qt.alpha(GX.GxdePalette.text, 0.07))
+        border.width: actionTile.visualFocus || actionTile.dragHovered ? Metrics.focusWidth : actionTile.highlighted ? 1 : 0
+        border.color: actionTile.visualFocus || actionTile.dragHovered ? GX.GxdePalette.highlight : Qt.alpha(actionTile.ink, 0.2)
+        Rectangle {
+            anchors.fill: parent
+            radius: parent.radius
+            color: GX.GxdePalette.highlight
+            opacity: !actionTile.enabled ? 0 : actionTile.down || actionTile.dragHovered ? 0.22 : actionTile.hovered ? 0.12 : 0
+        }
     }
     contentItem: RowLayout {
         id: actionContent
-        spacing: Metrics.spaceS
+        spacing: Metrics.spaceXS
         Canvas {
-            implicitWidth: 18; implicitHeight: 18
+            visible: !actionTile.highlighted
+            implicitWidth: 14; implicitHeight: 14
             Accessible.ignored: true
             antialiasing: true
             readonly property string outline: Glyphs.paths[actionTile.dragHovered ? "down" : actionTile.glyph] || ""
-            readonly property color ink: GX.GxdePalette.buttonTextColor(actionTile, actionTile.highlighted)
+            readonly property color ink: actionTile.ink
             onOutlineChanged: requestPaint()
             onInkChanged: requestPaint()
             // A bounded image node respects the viewport clip on the software backend.
@@ -91,12 +101,13 @@ GX.Button {
                 objectName: "deskActionTitle"
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                text: actionTile.title
+                text: actionTile.displayTitle
+                horizontalAlignment: actionTile.highlighted ? Text.AlignHCenter : Text.AlignLeft
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
                 font.pixelSize: Metrics.smallSize
                 font.weight: Font.Medium
-                color: GX.GxdePalette.buttonTextColor(actionTile, actionTile.highlighted)
+                color: actionTile.ink
                 Accessible.ignored: true
             }
             GX.Label {
@@ -107,8 +118,7 @@ GX.Button {
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 font.pixelSize: Metrics.captionSize
-                color: !actionTile.enabled || actionTile.down || actionTile.hovered || actionTile.highlighted
-                    ? GX.GxdePalette.buttonTextColor(actionTile, actionTile.highlighted) : GX.GxdePalette.dialogMessage
+                color: actionTile.ink
                 Accessible.ignored: true
             }
         }
@@ -119,12 +129,13 @@ GX.Button {
         y: -implicitHeight - Metrics.spaceS
         font.pixelSize: Metrics.smallSize
         visible: actionTile.hovered || actionTile.visualFocus
-        text: actionTile.title + (actionTile.detail ? "\n" + actionTile.detail : "") + "\n" + qsTr("点击处理选中的暂存内容，或拖入原始文件、图片或文本")
+        text: actionTile.title + (actionTile.detail ? "\n" + actionTile.detail : "")
+            + (actionTile.acceptsDrop ? "\n" + qsTr("点击处理选中的暂存内容，或拖入原始文件、图片或文本") : "")
         delay: 500
     }
     AttachmentDrop {
         anchors.fill: parent
-        enabled: actionTile.enabled
+        enabled: actionTile.enabled && actionTile.acceptsDrop
         inferMimeFromName: false
         dragFilter: (x, y, phase) => {
             actionTile.dragHovered = phase !== "drop"

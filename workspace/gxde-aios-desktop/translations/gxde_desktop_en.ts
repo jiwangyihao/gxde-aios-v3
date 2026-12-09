@@ -417,6 +417,28 @@
             <translation>Ask Xiao Ai</translation>
         </message>
         <message>
+            <source>问问
+小埃同学</source>
+            <translation>Ask
+Xiao Ai</translation>
+        </message>
+        <message>
+            <source>拖到这里，按类型处理</source>
+            <translation>Drop here for content tools</translation>
+        </message>
+        <message>
+            <source>预览图片</source>
+            <translation>Preview image</translation>
+        </message>
+        <message>
+            <source>提取文字</source>
+            <translation>Extract text</translation>
+        </message>
+        <message>
+            <source>生成描述</source>
+            <translation>Describe image</translation>
+        </message>
+        <message>
             <source>本机暂存服务</source>
             <translation>Local staging service</translation>
         </message>
@@ -539,6 +561,10 @@
         <message>
             <source>%1 / %2</source>
             <translation>%1 / %2</translation>
+        </message>
+        <message>
+            <source>%1 项</source>
+            <translation>Items: %1</translation>
         </message>
         <message>
             <source>上移</source>
