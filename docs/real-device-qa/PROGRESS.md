@@ -6,7 +6,7 @@
 
 ### 聊天核心功能
 
-聊天批次 16 项全部实机通过。受测版本 `bf97cb9a`，GXDE OS 25.5 上的正式 Qt 6.8.2 聊天窗、DSH 宿主和受控本机模型。每项有独立运行记录。
+聊天批次 16 项全部实机通过。受测版本 `bf97cb9a`，GXDE OS 25.5 上的正式 Qt 6.8.2 聊天窗、DSH 宿主和受控本机模型。每项有独立运行记录。 本批公开 26 张实拍，其中 5 张只遮住测试路径，其余像素保留。
 
 - **F001 新建、发送和取消。** 在窗口里只新建一个会话。第一笔回复完成，第二笔按停止后，原会话的结束原因记录为用户取消。两次发送对应两次模型调用。[同一会话的取消状态](images/f001-user-stopped-turn.png)
 - **F003 两个会话并发切换。** A、B 各发送一次，同时保有两条回复流。B 在前台时，A 的增量只进入 A。切回 A 可见续写，最终两份正文各归原会话。[切回 A 后的实际正文](images/f003-return-to-stream-a.png)
@@ -24,6 +24,17 @@
 - **F020 拒绝后切换权限模式。** 先在窗口拒绝文件读取，再从同一窗口切到只读模式。模式切换成功，原审批依然为拒绝，实际文件读取为零。[模式切换后仍为拒绝，仅遮测试路径](images/f020-refused-after-mode-paths-redacted.png)
 - **F022 中止后重启宿主。** 实际读取成功后在原窗口停止回合。从设置重启 Qt 直接管理的 DSH，旧子进程退出，新进程归同一 Qt。原会话和已提交工具结果自动恢复，重启前后均只有两次模型请求。[重开后的中止状态，仅遮文件路径](images/f022-restarted-path-redacted.png)
 - **F024 容量未知的处理。** 同名模型的已知路由显示上限 1,000,000、上次输入 12,500 和 1.25%；未知路由显示已用 83、上限未知，没有百分比。选择未知路由后，保护性失败在实际派发前发生，原路由用量不变。[已知容量](images/f024-known-path-redacted.png) · [未知容量](images/f024-unknown-path-redacted.png)
+
+<details>
+<summary>同批的另外五张对照原图</summary>
+
+- F002 · [切换前的宿主 A](images/f002-host-a-before.png)
+- F003 · [前台 B 的流式回复](images/f003-selected-only-b.png)
+- F014 · [关窗前仍在生成的原回合](images/f014-running-before-close.png)
+- F016 · [窗口 A 只含自己的附件](images/f016-target-only-a.png)
+- F049 · [明确发送前的目标草稿](images/f049-target-after-image.png)
+
+</details>
 
 ### 单实例与待办
 
@@ -65,7 +76,7 @@
 
 **F035 修前反例。** 在 `bf97cb9a` 上，固定项拖出后保留，按 Esc 取消时目标未收件。未固定项送给 XDND v5 目标时，目标实际收到 19 字节并发送肯定 Finished，源窗口仍提示保留，宿主未收到移除请求。当时据此重新打开该行。[拖出后仍显示保留的原窗](images/f035-retained-after-finished.png)
 
-**F035 修后通过。** Linux xcb 发行构建现在要求编入 XRecord 源端拖放回执观察器。在原设备、原 SDK 和同一 XDND v5 目标下，固定项交付后保留，取消时目标零收件。未固定项被确收后，宿主只移除原 ID 一次（修订 4→5），对照项保留。受测 ELF `8b591021`。[修复提交](https://github.com/jiwangyihao/gxde-aios-v3/commit/a9c5cbd6de85d7257aa83a1f3490406d6b2cb6ff) · [原窗只剩对照项](images/f035-receipt-confirmed-source.png)
+**F035 修后通过。** Linux xcb 发行构建现在要求编入 XRecord 源端拖放回执观察器。在原设备、原 SDK 和同一 XDND v5 目标下，固定项交付后保留，取消时目标零收件。未固定项被确收后，宿主只移除原 ID 一次（修订 4→5），对照项保留。受测 ELF `8b591021`。[修复提交](https://github.com/jiwangyihao/gxde-aios-v3/commit/a9c5cbd6de85d7257aa83a1f3490406d6b2cb6ff) · [原窗只剩对照项](images/f035-receipt-confirmed-source.png) · [固定状态的原始对照图](images/f035-pinned-before-drop.png)
 
 **F013 首屏和会话切换。** `bf97cb9a` 在空首屏显示问候语。A→B→A 的普通动画双向各采到 16 级，减少动画时为一级。正式宿主仍只有原两个会话，切换没有新建、发送、上传或模型调用。[减少动画的实际工作区](images/f013-reduced-motion-workspace.png)
 
