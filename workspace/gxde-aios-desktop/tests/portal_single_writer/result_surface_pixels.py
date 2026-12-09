@@ -276,6 +276,13 @@ def _corner_checks(frame, index, failures):
         corner_to_fill = _delta(colors["corner"], colors["flat"])
         inside_to_fill = _delta(colors["inside"], colors["flat"])
         tolerance = max(3, separation * 0.20)
+        if frame["nativeSoftwareFrame"]:
+            # The genuine GXTK7 top-level deliberately draws square corners without a compositor.
+            solid = corner_to_fill <= tolerance and inside_to_fill <= tolerance
+            row.update(status="passed" if solid else "failed", expected="opaque square native frame")
+            if not solid:
+                failures.append(f"sample {index} {side}: uncomposited result corner leaked the backdrop")
+            continue
         rounded = (corner_to_outside <= tolerance and corner_to_fill >= separation * 0.65
                    and inside_to_fill <= tolerance)
         row.update(status="passed" if rounded else "failed", corner_to_outside=corner_to_outside,
@@ -315,7 +322,7 @@ def verify_surface(scheme, samples):
     with ExitStack() as stack:
         frames = []
         for index, sample in enumerate(samples):
-            frame = {}
+            frame = {"nativeSoftwareFrame": sample.get("nativeSoftwareFrame", False)}
             for phase in ("before", "open"):
                 image = stack.enter_context(Image.open(sample[phase]))
                 _require(image.format == "PNG" and image.mode == "RGB",

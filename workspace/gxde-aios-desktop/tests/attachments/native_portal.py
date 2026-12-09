@@ -103,8 +103,12 @@ class Portal(_Desktop):
             self.click('保存'); self.find('内容操作 '+name,action=True)
 
     def stage_file(self, path):
-        with self.offer('--offer-file',path):
-            self.click('粘贴原始图片、文件或文本'); self.find('内容操作 '+path.name,action=True)
+        with self.offer('--offer-file', path):
+            self.click('暂存区批量操作')
+            item = self.wait('paste in staging actions', lambda: self.menu_item('粘贴原始图片、文件或文本'))
+            x, y, width, height = item.rect
+            _run('xdotool', 'mousemove', x + width // 2, y + height // 2, 'click', 1)
+            self.find('内容操作 '+path.name, action=True)
 
     def clipboard(self):
         return json.loads(sp.check_output([self.source,'--read-copy'],env=self.env,timeout=4))

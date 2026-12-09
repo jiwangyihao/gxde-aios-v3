@@ -49,6 +49,7 @@ GX.Button {
         if (selectedIds.length === 0) {
             rejected(qsTr("未执行操作。请先选择暂存内容，或将原始文件、图片或文本拖到此处。"))
         } else {
+            if (!activeFocus) forceActiveFocus(Qt.MouseFocusReason)
             activate()
         }
     }

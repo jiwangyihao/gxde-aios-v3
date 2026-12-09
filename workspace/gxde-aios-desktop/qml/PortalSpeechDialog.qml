@@ -5,54 +5,37 @@ import QtQuick.Controls.Gxde 1.0 as GX
 import Gxde.Native 1.0
 import "ShellMetrics.js" as Metrics
 
-GX.Dialog {
+PortalDialog {
     id: dialog
     objectName: "portalSpeechDialog"
-    parent: Overlay.overlay
-    anchors.centerIn: parent
-    width: Math.min(480, parent.width - 2 * Metrics.spaceM)
-    height: Math.min(320, parent.height - 2 * Metrics.spaceS)
-    focus: true
-    modal: false
-    movable: false
-    // The software renderer cannot blur the Portal actions underneath the title.
-    blurBehind: parent !== null && parent.GraphicsInfo.api !== GraphicsInfo.Software
+    preferredWidth: 520
+    preferredHeight: 380
+    minReadingHeight: 252
+    modality: Qt.NonModal
     title: qsTr("本地朗读")
     property string itemId: ""
     property bool truncated: false
     readonly property LocalSpeech voice: LocalSpeech {}
-    property Item returnFocusItem: null
 
     function openFor(id, text, shortened) {
-        if (!visible && parent && parent.Window.window)
-            returnFocusItem = parent.Window.window.activeFocusItem
         voice.stop()
         voice.refreshBackend()
         itemId = id
         preview.text = text
         truncated = shortened
-        open()
+        openReader()
     }
-    onAboutToHide: voice.stop()
+    onOpened: preview.forceActiveFocus(Qt.PopupFocusReason)
+    onVisibleChanged: if (!visible) voice.stop()
     onClosed: {
         itemId = ""
         preview.text = ""
-        const target = returnFocusItem
-        returnFocusItem = null
-        if (!target || !target.visible || !target.enabled || !target.Window.window?.active) return
-        target.forceActiveFocus(Qt.PopupFocusReason)
-        // The parent may have been shortened while the modeless dialog was open.
-        for (let view = target.parent; view; view = view.parent) {
-            if (!(view instanceof Flickable)) continue
-            const top = target.mapToItem(view.contentItem, 0, 0).y
-            const bottom = top + Math.min(target.height, view.height)
-            view.contentY = Math.max(view.originY, Math.min(top, Math.max(view.contentY, bottom - view.height),
-                                                          view.originY + view.contentHeight - view.height))
-            break
-        }
     }
 
-    contentItem: ColumnLayout {
+    ColumnLayout {
+        anchors.fill: parent
+        Accessible.role: Accessible.Dialog
+        Accessible.name: dialog.title
         spacing: Metrics.spaceS
         GX.Label {
             Layout.fillWidth: true
@@ -89,6 +72,8 @@ GX.Dialog {
                 selectByKeyboard: true
                 wrapMode: TextEdit.Wrap
                 textFormat: TextEdit.PlainText
+                background: null
+                color: GX.GxdePalette.text
                 Accessible.name: qsTr("朗读预览")
                 Accessible.readOnly: true
                 Accessible.editable: false
@@ -129,11 +114,12 @@ GX.Dialog {
             Accessible.role: Accessible.AlertMessage
         }
         RowLayout {
-            Layout.alignment: Qt.AlignRight
+            Layout.fillWidth: true
             GX.Button {
                 id: start
                 objectName: "portalSpeechStart"
                 text: qsTr("开始朗读")
+                highlighted: true
                 enabled: !!dialog.voice.backend && !dialog.voice.active && preview.text.length > 0
                 onClicked: dialog.voice.start(preview.text, Math.round(rate.value))
             }
@@ -143,6 +129,7 @@ GX.Dialog {
                 enabled: dialog.voice.active
                 onClicked: dialog.voice.stop()
             }
+            Item { Layout.fillWidth: true }
             GX.Button {
                 objectName: "portalSpeechClose"
                 text: qsTr("关闭")

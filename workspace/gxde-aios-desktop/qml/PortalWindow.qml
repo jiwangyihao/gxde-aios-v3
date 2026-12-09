@@ -24,6 +24,20 @@ GX.ApplicationWindow {
     property bool stagingOnly: false
     property bool nativeDrag: false
     property Item rowDragSource: null
+    property Item returnedFactoryAction: null
+    readonly property bool readerFocusHeld: returnedFactoryAction !== null && active && returnedFactoryAction.activeFocus
+    onReaderFocusHeldChanged: Qt.callLater(updatePresentation)
+    onActiveChanged: if (active && returnedFactoryAction) Qt.callLater(restoreReaderFocus)
+    function restoreReaderFocus() {
+        const target = returnedFactoryAction
+        if (!active || !target || !target.visible || !target.enabled) return
+        const view = scroll.contentItem
+        const top = target.mapToItem(view.contentItem, 0, 0).y
+        const bottom = top + Math.min(target.height, view.height)
+        view.contentY = Math.max(view.originY, Math.min(top, Math.max(view.contentY, bottom - view.height),
+                                                      view.originY + view.contentHeight - view.height))
+        target.forceActiveFocus(Qt.BacktabFocusReason)
+    }
     readonly property bool interactionHeld: nativeDrag || stagingDrop.over || (rowDragSource && rowDragSource.dragging)
             || windowGrid.nativeGuide || platform.gridActive || platform.gridBusy || store.stagingPending
             || previewRequestId !== "" || previewDialog.visible || itemMenu.visible || selectionMenu.visible
@@ -37,7 +51,7 @@ GX.ApplicationWindow {
     }
     function updatePresentation() {
         if (!idleEligible) { idleDelay.stop(); stagingOnly = false; return }
-        if (interactionHeld) { idleDelay.stop(); return }
+        if (interactionHeld || readerFocusHeld) { idleDelay.stop(); return }
         if (pointerInside()) { idleDelay.stop(); stagingOnly = false }
         else if (!stagingOnly) idleDelay.restart()
         Qt.callLater(fitPresentation)
@@ -375,11 +389,10 @@ GX.ApplicationWindow {
                 speechDialog.openFor(id, text, truncated)
         }
         function onTextResult(title, text) {
-            if (!resultDialog.visible) resultDialog.returnFocusItem = portal.activeFocusItem
             portal.detachSave(resultDialog)
             resultDialog.title = title
             resultText.text = text
-            resultDialog.open()
+            resultDialog.openReader()
         }
     }
     Timer { id: noticeTimer; interval: 7000; onTriggered: portal.noticeText = "" }
@@ -387,12 +400,15 @@ GX.ApplicationWindow {
         id: panelHover
         parent: portal.contentItem
         blocking: false
-        onHoveredChanged: portal.updatePresentation()
+        onHoveredChanged: {
+            if (hovered) portal.returnedFactoryAction = null
+            portal.updatePresentation()
+        }
     }
     Timer {
         id: idleDelay
         interval: 220
-        onTriggered: if (portal.idleEligible && !portal.pointerInside() && !portal.interactionHeld)
+        onTriggered: if (portal.idleEligible && !portal.pointerInside() && !portal.interactionHeld && !portal.readerFocusHeld)
                          portal.stagingOnly = true
     }
 
@@ -871,7 +887,7 @@ GX.ApplicationWindow {
         }
     }
 
-    GX.Dialog {
+    PortalDialog {
         id: removeDialog
         objectName: "deskRemoveDialog"
         property var itemIds: []
@@ -897,21 +913,21 @@ GX.ApplicationWindow {
             sourceDirectory = portal.store.dataDirectory
             open()
         }
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: Math.min(400, portal.width - 48)
-        modal: true
-        focus: true
-        movable: false
-        margins: Metrics.spaceXL
-        closePolicy: Popup.CloseOnEscape
+        transientParent: portal
+        preferredWidth: 368
+        preferredHeight: removeBody.implicitHeight + 76
         title: qsTr("移除 %1 项暂存记录？").arg(itemIds.length)
-        contentItem: ColumnLayout {
+        ColumnLayout {
+            id: removeBody
+            anchors.fill: parent
+            Accessible.role: Accessible.Dialog
+            Accessible.name: removeDialog.title
             GX.Label {
                 Layout.fillWidth: true
                 text: qsTr("只移除暂存记录，不删除磁盘文件。")
                 wrapMode: Text.Wrap
             }
+            Item { Layout.fillHeight: true }
             RowLayout {
                 Layout.alignment: Qt.AlignRight
                 GX.Button {
@@ -949,31 +965,39 @@ GX.ApplicationWindow {
         onRejected: portal.showMessage(qsTr("已取消移除。"))
     }
 
-    PortalSpeechDialog { id: speechDialog }
+    PortalSpeechDialog { id: speechDialog; transientParent: portal }
 
-    GX.Dialog {
+    PortalDialog {
         id: localOpenConfirm
         property string itemId
         property string fileName
         property string targetPath
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: Math.min(520, portal.width - 48)
-        modal: true
-        focus: true
-        movable: false
-        margins: Metrics.spaceXL
+        transientParent: portal
+        preferredWidth: 440
+        preferredHeight: confirmText.implicitHeight + 120
+        onOpened: cancelOpen.forceActiveFocus(Qt.PopupFocusReason)
         title: qsTr("交给关联应用？")
-        contentItem: ColumnLayout {
-            GX.Label {
-                Layout.fillWidth: true
-                text: qsTr("将由系统的默认应用接收「%1」：\n%2").arg(localOpenConfirm.fileName).arg(localOpenConfirm.targetPath)
-                textFormat: Text.PlainText
-                wrapMode: Text.WrapAnywhere
+        ColumnLayout {
+            anchors.fill: parent
+            Accessible.role: Accessible.Dialog
+            Accessible.name: localOpenConfirm.title
+            ScrollView {
+                Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 0
+                contentWidth: availableWidth
+                clip: true
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                ScrollBar.vertical: GX.ScrollBar {}
+                GX.Label {
+                    id: confirmText
+                    width: parent.width
+                    text: qsTr("将由系统的默认应用接收「%1」：\n%2").arg(localOpenConfirm.fileName).arg(localOpenConfirm.targetPath)
+                    textFormat: Text.PlainText
+                    wrapMode: Text.WrapAnywhere
+                }
             }
             RowLayout {
                 Layout.alignment: Qt.AlignRight
-                GX.Button { text: qsTr("取消"); implicitHeight: Metrics.controlHeight; onClicked: localOpenConfirm.reject() }
+                GX.Button { id: cancelOpen; text: qsTr("取消"); implicitHeight: Metrics.controlHeight; onClicked: localOpenConfirm.reject() }
                 GX.Button { text: qsTr("继续打开"); implicitHeight: Metrics.controlHeight; onClicked: localOpenConfirm.accept() }
             }
         }
@@ -986,27 +1010,26 @@ GX.ApplicationWindow {
         objectName: "deskPreviewDialog"
         title: qsTr("暂存内容预览")
         transientParent: portal
-        frameWidth: Math.min(620, portal.width - 16)
-        frameHeight: Math.min(480, portal.height - 16)
+        enableBlurWindow: false
+        frameWidth: Math.min(620, Math.max(1, Screen.desktopAvailableWidth - 2 * shadowRadius))
+        frameHeight: Math.min(420, Math.max(1, Screen.desktopAvailableHeight - 2 * shadowRadius))
     }
 
-    GX.Dialog {
+    PortalDialog {
         id: textDialog
-        height: Math.min(320, portal.height - Metrics.spaceXL)
+        preferredWidth: 460
+        preferredHeight: 300
         property string requestToken: ""
         property string submittedText: ""
         property string saveError: ""
         property bool saveUnconfirmed: false
         title: qsTr("添加文本或链接")
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: Math.min(520, portal.width - 48)
-        modal: true
-        focus: true
-        movable: false
-        margins: Metrics.spaceXL
+        transientParent: portal
         onOpened: inputText.forceActiveFocus()
-        contentItem: ColumnLayout {
+        ColumnLayout {
+            anchors.fill: parent
+            Accessible.role: Accessible.Dialog
+            Accessible.name: textDialog.title
             ScrollView {
                 id: draftScroll
                 clip: true
@@ -1061,55 +1084,40 @@ GX.ApplicationWindow {
                 enabled: textDialog.requestToken === "" && !portal.store.portalBusy
                 onClicked: portal.store.refreshAvailability()
             }
-        }
-        footer: GX.DialogButtonBox {
-            id: textActions
-            implicitHeight: Metrics.controlHeight
-            // Custom actions must not accept the dialog before the staging receipt arrives.
-            GX.Button {
-                objectName: "deskSaveText"
-                width: textActions.availableWidth / textActions.count
-                implicitHeight: Metrics.controlHeight
-                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
-                text: qsTr("保存")
-                enabled: inputText.text.length > 0 && textDialog.requestToken === "" && portal.stagingWritable
-                    && !(textDialog.saveUnconfirmed && inputText.text === textDialog.submittedText)
-                onClicked: {
-                    textDialog.saveError = ""
-                    textDialog.saveUnconfirmed = false
-                    textDialog.submittedText = inputText.text
-                    textDialog.requestToken = portal.requestPrefix + ":text:" + (++portal.submissionSerial)
-                    portal.store.addAttachments([{ name: "", mime: "text/plain", text: inputText.text }], textDialog.requestToken)
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                spacing: Metrics.spaceS
+                GX.Button {
+                    objectName: "deskSaveText"
+                    highlighted: true
+                    text: qsTr("保存")
+                    enabled: inputText.text.length > 0 && textDialog.requestToken === "" && portal.stagingWritable
+                        && !(textDialog.saveUnconfirmed && inputText.text === textDialog.submittedText)
+                    onClicked: {
+                        textDialog.saveError = ""
+                        textDialog.saveUnconfirmed = false
+                        textDialog.submittedText = inputText.text
+                        textDialog.requestToken = portal.requestPrefix + ":text:" + (++portal.submissionSerial)
+                        portal.store.addAttachments([{ name: "", mime: "text/plain", text: inputText.text }], textDialog.requestToken)
+                    }
                 }
-            }
-            GX.Button {
-                width: textActions.availableWidth / textActions.count
-                implicitHeight: Metrics.controlHeight
-                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
-                text: qsTr("分词预览")
-                onClicked: { if (portal.store.segmentText(inputText.text)) textDialog.close() }
-            }
-            GX.Button {
-                text: qsTr("取消")
-                width: textActions.availableWidth / textActions.count
-                implicitHeight: Metrics.controlHeight
-                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
-                onClicked: textDialog.close()
+                GX.Button {
+                    text: qsTr("分词预览")
+                    onClicked: { if (portal.store.segmentText(inputText.text)) textDialog.close() }
+                }
+                GX.Button { text: qsTr("取消"); onClicked: textDialog.close() }
             }
         }
         onClosed: portal.detachSave(textDialog) // A late receipt cannot consume or unlock a reopened draft.
     }
 
-    GX.Dialog {
+    PortalDialog {
         id: audioDetails
         objectName: "deskAudioDetails"
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: Math.min(460, portal.width - Metrics.spaceXL)
-        modal: true
-        focus: true
-        movable: false
-        margins: Metrics.spaceXL
+        transientParent: portal
+        preferredWidth: 396
+        preferredHeight: audioBody.implicitHeight + 114
+        onOpened: closeAudio.forceActiveFocus(Qt.PopupFocusReason)
         title: qsTr("音频详情")
         property string requestToken: ""
         property string fileName: ""
@@ -1119,7 +1127,7 @@ GX.ApplicationWindow {
             report = null
             fileName = item.name
             requestToken = portal.requestPrefix + ":audio:" + (++portal.submissionSerial)
-            open()
+            openReader()
             portal.store.readAudioProperties(item.id, requestToken)
         }
         Connections {
@@ -1128,52 +1136,77 @@ GX.ApplicationWindow {
                 if (token === audioDetails.requestToken) audioDetails.report = report
             }
         }
-        contentItem: ColumnLayout {
-            GX.Label { Layout.fillWidth: true; text: audioDetails.fileName; textFormat: Text.PlainText; wrapMode: Text.WrapAnywhere }
-            GX.Label { objectName: "deskAudioDuration"; text: qsTr("时长：%1").arg(audioDetails.report?.duration || audioDetails.placeholder) }
-            GX.Label { objectName: "deskAudioBitRate"; text: qsTr("音频码率：%1").arg(audioDetails.report?.bitRate || audioDetails.placeholder) }
-            GX.Label {
-                Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap
-                text: audioDetails.report?.reason || qsTr("仅报告核实的整数 PCM 音频流读数；不将容器或可变码率的平均值当作固定码率。1 kbit/s = 1000 bit/s。")
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: Metrics.spaceL
+            Accessible.role: Accessible.Dialog
+            Accessible.name: audioDetails.title
+            ScrollView {
+                id: audioScroll
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.minimumHeight: 0
+                clip: true
+                contentWidth: availableWidth
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                ScrollBar.vertical: GX.ScrollBar {}
+                RowLayout {
+                    id: audioBody
+                    width: audioScroll.availableWidth
+                    spacing: Metrics.spaceL
+                    AppGlyph {
+                        glyph: "about"
+                        color: GX.GxdePalette.highlight
+                        implicitWidth: 26; implicitHeight: 26
+                        Layout.alignment: Qt.AlignTop
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        spacing: Metrics.spaceS
+                        GX.Label { Layout.fillWidth: true; text: audioDetails.fileName; font.weight: Font.DemiBold; textFormat: Text.PlainText; wrapMode: Text.WrapAnywhere }
+                        GX.Label { objectName: "deskAudioDuration"; Layout.fillWidth: true; wrapMode: Text.Wrap; text: qsTr("时长：%1").arg(audioDetails.report?.duration || audioDetails.placeholder) }
+                        GX.Label { objectName: "deskAudioBitRate"; Layout.fillWidth: true; wrapMode: Text.Wrap; text: qsTr("音频码率：%1").arg(audioDetails.report?.bitRate || audioDetails.placeholder) }
+                        GX.Label {
+                            Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap
+                            color: GX.GxdePalette.dialogMessage
+                            font.pixelSize: Metrics.smallSize
+                            text: audioDetails.report?.reason || qsTr("仅报告核实的整数 PCM 音频流读数；不将容器或可变码率的平均值当作固定码率。1 kbit/s = 1000 bit/s。")
+                        }
+                    }
+                }
             }
-        }
-        footer: GX.DialogButtonBox {
-            id: audioActions
-            implicitHeight: Metrics.controlHeight
             GX.Button {
+                id: closeAudio
+                Layout.alignment: Qt.AlignRight
+                Layout.minimumWidth: 76
                 text: qsTr("关闭")
-                width: audioActions.availableWidth
-                implicitHeight: Metrics.controlHeight
-                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
                 onClicked: audioDetails.close()
             }
         }
         onClosed: { requestToken = ""; report = null; fileName = "" }
     }
 
-    GX.Dialog {
+    PortalDialog {
         id: resultDialog
-        property Item returnFocusItem: null
-        height: Math.min(380, portal.height - Metrics.spaceXL)
+        preferredWidth: 520
+        preferredHeight: Math.min(380, Math.max(162, resultText.contentHeight + 134))
         property string requestToken: ""
         property string submittedText: ""
         property string saveError: ""
         property bool saveUnconfirmed: false
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: Math.min(580, portal.width - 48)
-        modal: true
-        focus: true
-        movable: false
-        blurBehind: false
-        margins: Metrics.spaceXL
+        transientParent: portal
         onOpened: {
             resultText.cursorPosition = 0
             resultText.deselect()
             resultBar.position = 0
             resultText.forceActiveFocus(Qt.PopupFocusReason)
         }
-        contentItem: ColumnLayout {
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: Metrics.spaceM
+            Accessible.role: Accessible.Dialog
+            Accessible.name: resultDialog.title
             ScrollView {
                 id: resultScroll
                 clip: true
@@ -1198,6 +1231,8 @@ GX.ApplicationWindow {
                     objectName: "deskResultText"
                     width: resultScroll.availableWidth
                     activeFocusOnTab: true
+                    background: null
+                    color: GX.GxdePalette.text
                     leftPadding: Metrics.spaceL
                     rightPadding: Metrics.spaceL
                     readOnly: true
@@ -1238,62 +1273,35 @@ GX.ApplicationWindow {
                 enabled: resultDialog.requestToken === "" && !portal.store.portalBusy
                 onClicked: portal.store.refreshAvailability()
             }
-        }
-        footer: GX.DialogButtonBox {
-            id: resultActions
-            implicitHeight: Metrics.controlHeight
-            GX.Button {
-                width: resultActions.availableWidth / resultActions.count
-                implicitHeight: Metrics.controlHeight
-                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
-                text: resultText.selectionStart !== resultText.selectionEnd ? qsTr("复制选文") : qsTr("复制结果")
-                enabled: resultText.text.length > 0
-                onClicked: {
-                    if (resultText.selectionStart !== resultText.selectionEnd)
-                        resultText.copy()
-                    else
-                        portal.platform.copyText(resultText.text)
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                spacing: Metrics.spaceS
+                GX.Button {
+                    text: resultText.selectionStart !== resultText.selectionEnd ? qsTr("复制选文") : qsTr("复制结果")
+                    enabled: resultText.text.length > 0
+                    onClicked: {
+                        if (resultText.selectionStart !== resultText.selectionEnd)
+                            resultText.copy()
+                        else
+                            portal.platform.copyText(resultText.text)
+                    }
                 }
-            }
-            GX.Button {
-                objectName: "deskSaveResult"
-                width: resultActions.availableWidth / resultActions.count
-                implicitHeight: Metrics.controlHeight
-                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
-                text: qsTr("保存到暂存区")
-                enabled: resultText.text.length > 0 && resultDialog.requestToken === "" && portal.stagingWritable
-                    && !(resultDialog.saveUnconfirmed && resultText.text === resultDialog.submittedText)
-                onClicked: {
-                    resultDialog.saveError = ""
-                    resultDialog.saveUnconfirmed = false
-                    resultDialog.submittedText = resultText.text
-                    resultDialog.requestToken = portal.requestPrefix + ":result:" + (++portal.submissionSerial)
-                    portal.store.addAttachments([{ text: resultText.text }], resultDialog.requestToken)
+                GX.Button {
+                    objectName: "deskSaveResult"
+                    text: qsTr("保存到暂存区")
+                    enabled: resultText.text.length > 0 && resultDialog.requestToken === "" && portal.stagingWritable
+                        && !(resultDialog.saveUnconfirmed && resultText.text === resultDialog.submittedText)
+                    onClicked: {
+                        resultDialog.saveError = ""
+                        resultDialog.saveUnconfirmed = false
+                        resultDialog.submittedText = resultText.text
+                        resultDialog.requestToken = portal.requestPrefix + ":result:" + (++portal.submissionSerial)
+                        portal.store.addAttachments([{ text: resultText.text }], resultDialog.requestToken)
+                    }
                 }
-            }
-            GX.Button {
-                text: qsTr("关闭")
-                width: resultActions.availableWidth / resultActions.count
-                implicitHeight: Metrics.controlHeight
-                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
-                onClicked: resultDialog.close()
+                GX.Button { text: qsTr("关闭"); onClicked: resultDialog.close() }
             }
         }
-        onClosed: {
-            portal.detachSave(resultDialog)
-            const target = returnFocusItem
-            returnFocusItem = null
-            if (!portal.visible || !portal.active || !target || !target.visible || !target.enabled) return
-            target.forceActiveFocus(Qt.PopupFocusReason)
-            // Resizing the Portal while reading can scroll the original action out of view.
-            for (let view = target.parent; view; view = view.parent) {
-                if (!(view instanceof Flickable)) continue
-                const top = target.mapToItem(view.contentItem, 0, 0).y
-                const bottom = top + Math.min(target.height, view.height)
-                view.contentY = Math.max(view.originY, Math.min(top, Math.max(view.contentY, bottom - view.height),
-                                                              view.originY + view.contentHeight - view.height))
-                break
-            }
-        }
+        onClosed: portal.detachSave(resultDialog)
     }
 }

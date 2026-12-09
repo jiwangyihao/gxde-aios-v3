@@ -458,16 +458,17 @@ void DeskTest::portalOpeningPreservesKeyboardFocus()
     QTRY_COMPARE(QGuiApplication::focusWindow(), static_cast<QWindow *>(portal));
     QVERIFY(!portal->flags().testFlag(Qt::WindowDoesNotAcceptFocus));
     auto *addText = portal->findChild<QQuickItem *>(QStringLiteral("deskAddText"));
-    QVERIFY(addText && addText->isVisible() && addText->isEnabled());
+    QTRY_VERIFY(addText && addText->isVisible() && addText->isEnabled());
     QTest::mouseClick(portal, Qt::LeftButton, {}, addText->mapToScene(addText->boundingRect().center()).toPoint());
     auto *draftInput = portal->findChild<QQuickItem *>(QStringLiteral("deskNewText"));
     QVERIFY(draftInput);
+    QVERIFY(draftInput->window() && draftInput->window()->transientParent() == portal);
     QTRY_VERIFY(draftInput->isVisible() && draftInput->hasActiveFocus());
     QTest::keyClick(QGuiApplication::focusWindow(), Qt::Key_K);
     QTest::keyClick(QGuiApplication::focusWindow(), Qt::Key_B);
     QCOMPARE(draftInput->property("text").toString(), QStringLiteral("kb"));
-    QTest::keyClick(portal, Qt::Key_Escape);
-    QTRY_VERIFY(!draftInput->isVisible());
+    QTest::keyClick(draftInput->window(), Qt::Key_Escape);
+    QTRY_VERIFY(!draftInput->window()->isVisible());
     QVERIFY(portal->isVisible());
 
     // Subsequent global drags cannot steal focus or downgrade the open manual window.
@@ -486,7 +487,7 @@ void DeskTest::portalOpeningPreservesKeyboardFocus()
     QCOMPARE(foregroundInput->property("text").toString(), QStringLiteral("abc"));
 
     // Closing the manual window and starting another drag reinstates the no-focus role.
-    QVERIFY(QMetaObject::invokeMethod(portal, "hidePanel"));
+    QVERIFY(QMetaObject::invokeMethod(portal, "dismissByUser"));
     QVERIFY(!portal->isVisible());
     emit backend.dragEntered();
     QTRY_COMPARE(portal->isVisible(), supported);
@@ -507,7 +508,7 @@ void DeskTest::portalOpeningPreservesKeyboardFocus()
     QCOMPARE(QGuiApplication::focusWindow(), static_cast<QWindow *>(&foreground));
     QTest::keyClick(QGuiApplication::focusWindow(), Qt::Key_D);
     QCOMPARE(foregroundInput->property("text").toString(), QStringLiteral("abcd"));
-    QVERIFY(QMetaObject::invokeMethod(portal, "hidePanel"));
+    QVERIFY(QMetaObject::invokeMethod(portal, "dismissByUser"));
 }
 
 void DeskTest::portalHeldDragWaitsForMinimum()

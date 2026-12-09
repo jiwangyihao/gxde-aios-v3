@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from portal_single_writer import desktop as w
 from portal_single_writer.remove_ack_x11 import mutations
 from attachments.verify import boot_display, require
+from portal_popup_x11 import same_caption
 
 
 def chunk(tag, body):
@@ -94,18 +95,25 @@ def inspect(ui, host, path, duration, bitrate, reason, selected, phase):
         return None
     try:
         fields = ui.wait('visible values for ' + path.name, read_dialog)
+        xid = ui.commands.text('xdotool', 'getactivewindow')
+        require(xid != ui.xid and ui.commands.text('xdotool', 'getwindowpid', xid) == str(ui.main.pid)
+                and same_caption(ui.commands.text('xdotool', 'getwindowname', xid), '音频详情')
+                and hex(int(ui.xid)) in ui.commands.text('xprop', '-id', xid, 'WM_TRANSIENT_FOR'),
+                'The audio readout is not a native dialog owned by this Portal')
     except AssertionError:
         ui.capture(phase + '-failure')
         raise
     ui.capture(phase)
     ui.key('Escape')
     ui.absent('音频详情')
+    ui.wait('native focus restored to Portal', lambda: ui.commands.text('xdotool', 'getactivewindow') == ui.xid)
     after = host.observe('after-' + phase)
     require(after['snapshot'] == before['snapshot'] and mutations(after, None) == mutations(before, None)
             and w.business_storage() == storage, 'Audio detail action wrote staging data: ' + phase)
     require(ui.checked() == selected, 'Reading audio changed the selection: ' + phase)
     return {'phase': phase, 'file': path.name, 'itemId': item_id, 'checked': sorted(selected),
-            'displayed': fields, 'requiredExplanation': reason, 'revision': after['snapshot']['revision']}
+            'displayed': fields, 'requiredExplanation': reason, 'revision': after['snapshot']['revision'],
+            'dialogXid': xid, 'portalXid': ui.xid}
 
 
 def main():
