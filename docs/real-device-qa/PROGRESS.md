@@ -2,9 +2,15 @@
 
 **GXDE OS 优先验收正版 GXTK7 的聊天、传送门、待办和设置界面。** [34 个取景场景](GXDE-VISUAL-BASELINE.md) · [历次图片及受测版本](GXDE-VISUAL-IMAGES.md)
 
-## 12 月 9 日 · GXDE OS 真机整行通过 38/144
+## 12 月 9 日 · GXDE OS 真机整行通过 41/144
 
 ### 历史、媒体草稿与桌面服务
+
+**F076 推理强度。** 支持的测试模型选高强度后收到 reasoning_effort=high；在同一模型恢复默认后，下一次请求完全省略强度字段。不支持强度的文本模型没有该控件，也没有收到强度字段。三次接收记录均与宿主相符。[高强度窗口](images/f076-supported-high-effort.png) · [不支持强度的窗口](images/f076-unsupported-model.png)
+
+**F045 模型翻译草稿。** 同一正式 Chat 先显示原文、提示和中英翻译方向，加入目标草稿时上传、模型和发送计数均为零。明确点击发送后回环模型仅收到一次，文本与草稿一致。[含目标语言的待发草稿](images/f045-draft-original-language.png)
+
+**F046 图像文字提取草稿。** 原 PNG 加入指定会话后可在本机预览、关闭预览，期间无上传或模型调用。明确发送一次后，本机接收端才收到相同 MIME、长度和 SHA-256 的图片。[明确发送前的本机图片预览](images/f046-local-before-send.png)
 
 **F023 附加说明与消息来源。** 在 `bf97cb9a` 的正式聊天窗发问时，DSH 分别记录了直接输入、来自用户配置的附加说明和系统规则。受控模型以 `user` 角色收到前两者，以 `system` 角色收到系统规则。清除配置并冷启后，同一会话的下一条上下文快照不再包含旧说明，权限保持原值。两次宿主各有一次发送和一次模型调用。配置通过正式 DSH 用户资料加载。[清除附加说明后的同一会话](images/f023-cleared-user-instructions.png) · [配置生效时的第一回合](images/f023-active-user-instructions.png)
 
