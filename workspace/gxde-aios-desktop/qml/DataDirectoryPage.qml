@@ -10,17 +10,19 @@ ColumnLayout {
     required property var ownerWindow
     signal feedbackReady(Item message)
     spacing: Metrics.spaceM
-    GX.Label { Layout.fillWidth: true; text: qsTr("桌面数据目录"); font.bold: true; font.pixelSize: Metrics.titleSize; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading }
     GX.Label {
         id: currentLabel
+        color: GX.GxdePalette.text
         text: qsTr("当前目录")
         Accessible.ignored: true
     }
     GX.TextArea {
+        id: currentDirectory
         Layout.fillWidth: true
         Layout.minimumWidth: 0
-        implicitHeight: Math.ceil(contentHeight) + topPadding + bottomPadding
-        background.visible: activeFocus
+        padding: Metrics.spaceM
+        implicitHeight: Math.max(Metrics.controlHeight, Math.ceil(contentHeight) + topPadding + bottomPadding)
+        background: SettingsFieldBackground { editor: currentDirectory }
         text: page.store.dataDirectory
         textFormat: TextEdit.PlainText
         wrapMode: TextEdit.WrapAnywhere
@@ -39,6 +41,7 @@ ColumnLayout {
     GX.Label {
         Layout.fillWidth: true; wrapMode: Text.WordWrap
         textFormat: Text.PlainText
+        color: GX.GxdePalette.dialogMessage
         Accessible.role: page.store.dataDirectoryRecoveryHint ? Accessible.AlertMessage : Accessible.StaticText
         Accessible.name: text
         text: page.store.dataDirectoryRecoveryHint || (page.store.dataDirectoryFixed
@@ -47,17 +50,27 @@ ColumnLayout {
     }
     GridLayout {
         visible: !page.store.dataDirectoryFixed
-        columns: page.width < 440 ? 1 : 2
+        columns: page.width >= 240 + browse.implicitWidth + columnSpacing ? 2 : 1
+        columnSpacing: Metrics.spaceM
+        rowSpacing: Metrics.spaceM
         Layout.fillWidth: true
         GX.TextField {
             id: candidate; Layout.fillWidth: true; placeholderText: qsTr("新目录的绝对路径")
+            Layout.minimumWidth: 0
+            background: SettingsFieldBackground { editor: candidate }
             Accessible.name: qsTr("新数据目录"); selectByMouse: true
             onTextEdited: result.text = ""
         }
-        GX.Button { text: qsTr("浏览目录…"); onClicked: page.store.chooseDataDirectory(page.ownerWindow) }
+        GX.Button {
+            id: browse
+            Layout.minimumHeight: Metrics.controlHeight
+            text: qsTr("浏览目录…")
+            onClicked: page.store.chooseDataDirectory(page.ownerWindow)
+        }
     }
     GX.Button {
         id: applyDirectory
+        Layout.minimumHeight: Metrics.controlHeight
         visible: !page.store.dataDirectoryFixed
         highlighted: true
         text: qsTr("切换桌面数据目录"); enabled: candidate.text.length > 0
@@ -71,6 +84,10 @@ ColumnLayout {
     }
     GX.Label {
         id: result; Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.WrapAnywhere
+        visible: text.length > 0
+        padding: Metrics.spaceM
+        color: GX.GxdePalette.text
+        background: Rectangle { radius: Metrics.radiusS; color: GX.GxdePalette.settingsTile }
         Accessible.role: Accessible.AlertMessage
         function revealWhenFocused() {
             if (text.length && applyDirectory.activeFocus) page.feedbackReady(result)

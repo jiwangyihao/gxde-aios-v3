@@ -128,6 +128,7 @@ Item {
         }
         GX.TextField {
             id: limitField
+            background: SettingsFieldBackground { editor: limitField }
             Layout.fillWidth: true
             visible: outputOption.checked
             enabled: page.editing && page.controller.writable && !page.controller.busy
@@ -148,6 +149,7 @@ Item {
         }
         GX.TextField {
             id: contextField
+            background: SettingsFieldBackground { editor: contextField }
             Layout.fillWidth: true
             visible: contextOption.checked
             enabled: page.editing && page.controller.contextWritable && !page.controller.busy

@@ -21,8 +21,9 @@ GX.GXSettingsDialog {
     closeOnEscape: activeFocusItem !== null
     title: qsTr("工作台设置")
     translationContext: "WorkbenchSettings"
-    frameWidth: Math.max(480, Math.min(940, shell.width - 48))
-    frameHeight: Math.max(320, Math.min(700, shell.height - 64))
+    enableBlurWindow: false
+    frameWidth: Math.max(1, Math.min(840, shell.width - 2 * shadowRadius))
+    frameHeight: Math.max(1, Math.min(640, shell.height - 2 * shadowRadius))
 
     WorkbenchNotice { id: notice }
     function notify(text) { notice.showMessage(text) }
@@ -130,7 +131,10 @@ GX.GXSettingsDialog {
                 caption.elide = Text.ElideNone
                 caption.textFormat = Text.PlainText
                 caption.Accessible.ignored = true
-                entry.height = Qt.binding(() => Math.max(30, caption.implicitHeight + 2 * Metrics.spaceS))
+                caption.color = Qt.binding(() => entry["selected"]
+                    ? (settingsDialog.dark ? GX.GxdePalette.highlight : Qt.darker(GX.GxdePalette.accent, 1.8))
+                    : (data.level === 1 ? GX.GxdePalette.text : GX.GxdePalette.dialogMessage))
+                entry.height = Qt.binding(() => Math.max(30, caption.implicitHeight + Metrics.spaceXS))
             }
             if (entry.Accessible.role !== Accessible.ListItem) {
                 entry.Accessible.role = Accessible.ListItem
@@ -232,7 +236,8 @@ GX.GXSettingsDialog {
         const key = row["entry"].key
         caption.objectName = "settingsHeading_" + key
         sectionHeadings[key] = caption
-        caption.width = Qt.binding(() => Math.max(0, row.width - 16))
+        // Let the native rule start after the actual caption, including when it wraps.
+        caption.width = Qt.binding(() => Math.min(caption.implicitWidth, Math.max(0, row.width - 16)))
         caption.wrapMode = Text.Wrap
         caption.textFormat = Text.PlainText
         caption.Accessible.role = Accessible.Heading
@@ -344,7 +349,7 @@ GX.GXSettingsDialog {
         readonly property bool editing: dialog.visible && dialog.selectedSection === option.sectionIndex
         // Upstream's option holder sizes itself from childrenRect: using its
         // width here would form a binding loop. Its parent is the full-width row.
-        width: Math.max(0, parent.parent.width - parent.x)
+        width: Math.max(0, parent.parent.width - parent.x - (dialog.frameWidth >= 720 ? 30 : Metrics.spaceM))
         implicitHeight: body.implicitHeight
         height: implicitHeight
         Accessible.role: Accessible.Grouping
@@ -432,6 +437,7 @@ GX.GXSettingsDialog {
                 readonly property string launchLinkPurpose: qsTr("DSH 启动链接")
                 Accessible.name: launchLinkPurpose
                 selectByMouse: true
+                background: SettingsFieldBackground { editor: launchUrl }
                 onAccepted: if (loginButton.enabled) loginButton.clicked()
             }
             Flow {

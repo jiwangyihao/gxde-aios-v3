@@ -249,6 +249,7 @@ Item {
                 }
                 GX.TextField {
                     id: verificationCode
+                    background: SettingsFieldBackground { editor: verificationCode }
                     objectName: "remoteVerificationCode"
                     property string consentScope: ""
                     Layout.fillWidth: true

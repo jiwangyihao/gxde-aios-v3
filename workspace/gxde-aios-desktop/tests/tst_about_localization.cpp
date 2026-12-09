@@ -460,7 +460,7 @@ private slots:
         const char *keys[] = {"engine", "engine.desktop", "remote", "extensions", "model", "data", "proxy"};
         const char *names[] = {"引擎连接", "桌面集成", "远程设备", "社区扩展", "模型请求", "数据目录", "连接代理"};
         const char *contexts[] = {"WorkbenchSettings", "WorkbenchSettings", "RemotePanel", "KitSettings", "ModelRequestSettingsPage", "DataDirectoryPage", "ConnectionProxyPage"};
-        const char *titles[] = {"连接到 DSH", "桌面集成", "远程访问", "扩展", "模型请求参数", "桌面数据目录", "桌面到 DSH 的连接代理"};
+        const char *titles[] = {"连接到 DSH", "桌面集成", "远程访问", "扩展", "模型请求参数", nullptr, nullptr};
         const char *controls[] = {"DSH 启动链接", "旧版聊天归档", nullptr, "刷新扩展", "输出上限", "当前目录", "直接连接"};
         const QAccessible::Role roles[] = {QAccessible::EditableText, QAccessible::Button, QAccessible::Grouping, QAccessible::Button,
                                            QAccessible::RadioButton, QAccessible::EditableText, QAccessible::RadioButton};
@@ -490,7 +490,10 @@ private slots:
             QVERIFY(headingInterface);
             QCOMPARE(headingInterface->role(), QAccessible::Heading);
             QCOMPARE(headingInterface->text(QAccessible::Name), caption->property("text").toString());
-            const auto heading = QCoreApplication::translate(contexts[index], titles[index]);
+            // A short group title leaves room for the native horizontal rule.
+            QVERIFY(groupHeading->width() <= groupHeading->implicitWidth() + 1);
+            const auto heading = titles[index] ? QCoreApplication::translate(contexts[index], titles[index])
+                                               : accessible->text(QAccessible::Name);
             const auto headingVisible = [&] {
                 QList<QQuickItem *> pending{dialog->contentItem()};
                 while (!pending.isEmpty()) {

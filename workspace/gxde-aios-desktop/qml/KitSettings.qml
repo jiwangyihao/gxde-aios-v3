@@ -90,6 +90,7 @@ Item {
         SettingsSwitch { text: qsTr("允许在浏览器中打开网页扩展"); checked: root.host.webExtensionsEnabled; onToggled: root.host.webExtensionsEnabled = checked }
         GX.TextField {
             id: webAddress
+            background: SettingsFieldBackground { editor: webAddress }
             Layout.fillWidth: true
             placeholderText: qsTr("https://…")
             text: root.host.webExtensionUrl.toString()
@@ -113,6 +114,7 @@ Item {
         }
         GX.TextField {
             id: packDirectory
+            background: SettingsFieldBackground { editor: packDirectory }
             Layout.fillWidth: true
             text: root.host.mascotDirectory
             selectByMouse: true
