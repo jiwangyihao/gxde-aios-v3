@@ -2,7 +2,7 @@
 
 **GXDE OS 优先验收正版 GXTK7 的聊天、传送门、待办和设置界面。** [34 个取景场景](GXDE-VISUAL-BASELINE.md) · [历次图片及受测版本](GXDE-VISUAL-IMAGES.md)
 
-## 12 月 9 日 · GXDE OS 真机整行通过 3/144
+## 12 月 9 日 · GXDE OS 真机整行通过 4/144
 
 在 GXDE OS 25.5 的 2560×1600 内屏上，从正式桌面项启动待办。以下三项使用同一安装件，进程实际加载了 Qt 6.8.2、GXTK7 `c69c9a0e` 和 Bernese `dd60c118`。
 
@@ -21,6 +21,12 @@
 | F050 · 勾选其中一个同名事项 | F050 · 重启后保留已勾选的事项 |
 | --- | --- |
 | [![同名两项里只有目标已勾选](images/f050-same-name-checked.png)](images/f050-same-name-checked.png) | [![冷开后只剩同一个已完成事项](images/f050-cold-survivor.png)](images/f050-cold-survivor.png) |
+
+### 传送门批量实测
+
+**F048 图片另存。** 在桌面 `700d2c2d` 的正式传送门拖入 259,790 字节的 PNG，确认暂存后移除拖源文件。另存到 64 KiB 私有临时盘，窗口提示空间不足，目标目录未留下残片。同一项换路径重试，保存文件与原 PNG 逐字节相同。
+
+[![图片另存提示空间不足，原暂存图片仍可换路径重试](images/f048-save-no-space.png)](images/f048-save-no-space.png)
 
 ## 既有实拍与缺陷记录
 
@@ -264,8 +270,8 @@
 | 真实测试平台 | 构建 | 运行与视觉 |
 | --- | --- | --- |
 | GXDE OS 25.5 · x86_64 · Deepin/KWin X11 | 桌面主程序和插件已构建 | 旧版中文标题、扩展开关间距、两页文案和材质各按限定范围通过。`8b66f4c130a5` 的材质与深色窗框失败；005 页签截断待复验。`f0a3e3392f03` 的传送门成功接收 PNG，增高后底部出屏（006）。 |
-| Windows 11 · x64 · build 26340 | Qt 6.10.2 x64 Release；[`49aed6c3`](https://github.com/jiwangyihao/gxde-aios-v3/commit/49aed6c31e8d54c8b2311ba2d783a75b1dd188e1) 的正式 Host 已在原机装配。 | Portal 保存冷读通过。待办在修复版上新增两个同名事项，只勾一项，冷开后两项状态均正确。[聊天窗铺满、还原及搜索框键盘可达已验](#windows-sh-02)；主托盘退出未验；Chat 窗口收发待验。[逐窗结果](#windows-11-x64三个原生窗口) |
-| macOS 27.2.1 · arm64 · Qt 6.10.3 | SDK 与桌面开发版已在原机编装，r2 补齐了 CMake 布局。[受测版本](https://github.com/jiwangyihao/gxde-aios-v3/commit/5285cd33a3d3fd8d527f82219773cc03fffc5073) | 12 月 9 日定位到验收启动器在 dyld/ignition 预加载时退出 134。修订后在原机编译，同包自检退出 0，访问拒绝和合法 IPC 两个对照均通过。正式应用 `36d38115` 的首窗另验。 |
+| Windows 11 · x64 · build 26340 | 正式桌面 `65247cf2`，Qt 6.10.2 x64。 | 普通用户下正式模型发现返回 200，取得 1 个模型。Chat 界面提交一次，原会话显示完整的 47 字节回复，并与 Host 两次读回一致。Chat、Portal、Todo 三窗可见。历次冷开与退出按实际运行记录。[逐窗结果](#windows-11-x64三个原生窗口) |
+| macOS 27.2.1 · arm64 · Qt 6.10.3 | SDK 与桌面开发版已在原机编装。[SDK 构建](https://github.com/jiwangyihao/gxde-aios-v3/commit/5285cd33a3d3fd8d527f82219773cc03fffc5073) | 验收启动器修复 dyld/ignition 中止后，同包自检退出 0。正式 `36d38115` 已进入 AppKit 事件循环，由 WindowServer 创建 1180×780 聊天窗口，实际加载 GXTK7、支撑库和 Bernese。会话锁屏，窗口标记为 `onScreen=false`，可见首帧待验。 |
 
 ## 按功能点逐项实机验收展示
 
@@ -313,11 +319,11 @@
 
 | 正式桌面入口 | Windows 原机已观察到的结果 | 还缺什么 |
 | --- | --- | --- |
-| Chat | 使用[桌面 `65247cf2`](https://github.com/jiwangyihao/gxde-aios-v3/commit/65247cf2060a656110916878e36116abe160f853)和[发现诊断 `5fec4f15`](https://github.com/jiwangyihao/gxde-aios-v3/commit/5fec4f158a5a2eb8ab304ec1c79076f950f24788)。模型已加载。一次模型发现请求在校验连接对端时被拒，记录到 `other-nonzero`；HTTP 发送 0、响应 0，未超时。Host 未就绪，Qt 未启动。 | 本轮没有 HTTP 状态，也不知道模型列表是否包含目标模型。该类别不能识别对端进程或确定根因。仍需从正式窗口发题并在同一会话读回完整回复。 |
+| Chat | 12 月 9 日在[正式桌面 `65247cf2`](https://github.com/jiwangyihao/gxde-aios-v3/commit/65247cf2060a656110916878e36116abe160f853)以普通用户运行。无授权对照 HTTP 401，有授权的模型发现发送一次、返回 200 和 1 个模型。界面一发一回，原会话记录 1 条用户消息、1 条助手消息、1 个完成回合。 | 已核对屏上的回复与同一会话两次 Host 读回，均为 47 字节。窗口退出另验。 |
 | Portal | 首代正式窗口保存一次，服务中的条目数从 0 变为 1，修订从 0 变为 1。第二代窗口未输入、未补写就显示了原文；开窗前后的服务快照与首代保存后相同，包括条目 ID、正文和修订。 | 保存和冷读通过。两代 Host 均正常退出；桌面的全局退出未测。 |
 | 待办 | [修复版 `24afd3f6`](https://github.com/jiwangyihao/gxde-aios-v3/commit/24afd3f65c5fb1658fa5cb06a17b2669b7bc63bc)从空表新增两个同名事项，按原 ID 区分。只对先创建的一项执行一次 Windows UIA Toggle：该项从未完成（修订 1）变为已完成（修订 2），对照仍未完成（修订 1）。重新启动 Host 和桌面后，两边的首次读数一致，顺序仍为对照在前、目标在后。 | **勾选持久化通过。** 冷开时未执行新增或勾选，未产生业务写入；没有统计网络 POST 数。两代外置 Host 均正常退出。未能唯一确认自有主托盘图标，没有执行全局退出；两代桌面由测试程序收尾。 |
 
-此前的 Chat 结果分别保留：最早一次模型列表请求实际收到 HTTP 401；另一次打开了聊天窗口，但发现阶段未记录到获准连接；再一次证实请求在发送前被拒，当时没有采集对端类别。`other-nonzero` 只属于最新作业的这一次拒绝，不能用来解释前三次。
+早期另有模型发现返回 401、请求未实际送出等记录。`other-nonzero` 来自一次在发送前核查连接对端的失败，当时没有 HTTP 响应。
 
 旧版待办的两项新增能够冷读，但对 B 的一次 UIA Toggle 未持久化，两项冷开后都未完成、修订均为 1。上述修复版使用全新资料，未改写[旧版原机记录](https://github.com/jiwangyihao/gxde-aios-v3/blob/0fe1b1f3a027e4924f54ed897e725d4bca977237/docs/real-device-qa/PROGRESS.md#windows-11-x64三个原生窗口)。
 
