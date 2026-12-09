@@ -13,6 +13,7 @@ import wave
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from portal_single_writer import desktop as w
+from portal_single_writer.remove_ack_x11 import mutations
 from attachments.verify import boot_display, require
 
 
@@ -29,7 +30,7 @@ def sources(directory):
     rate, frames, align = 24000, 9000, 3
     fmt = struct.pack('<HHIIHH', 1, 1, rate, rate * align, align, 24)
     data = chunk(b'data', b'\x01\x02\x03' * frames)
-    raw = wav(chunk(b'JUNK', bytes(8193)), chunk(b'fmt ', fmt), data)
+    raw = wav(chunk(b'JUNK', b'x' * 8193), chunk(b'fmt ', fmt), data)
     pcm, broken, missing, vbr = [directory / n for n in ('frame-clock.wav', 'cut-frame.wav', 'no-bit-depth.wav', 'changing-rate.mp3')]
     pcm.write_bytes(raw)
     broken.write_bytes(raw[:-7])  # The RIFF extent now exceeds the actual length.
@@ -61,8 +62,23 @@ def sources(directory):
     return pcm, broken, missing, vbr, sorted(rates)
 
 
-def inspect(ui, path, duration, bitrate, reason):
-    require(ui.checked() == {path.name}, 'Expected a single selected service item')
+def drop_file(ui, path):
+    source = ui.children.start([ui.source, '--drag-file', path], env=ui.env)
+    ui.drag_source = source
+    try:
+        ui.drag('拖入原始文件', '暂存区放置区')
+        ui.find('已复制：1', pid=source.pid)
+    finally:
+        ui.drag_source = None
+        ui.children.terminate(source, 'finished-file-drop')
+    ui.wait('acknowledged dropped row', lambda: path.name in ui.rows())
+
+
+def inspect(ui, host, path, duration, bitrate, reason, selected, phase):
+    ui.wait('checkboxes before ' + phase, lambda: ui.checked() == selected)
+    before = host.observe('before-' + phase)
+    item_id, = [item['id'] for item in before['snapshot']['items'] if item['name'] == path.name]
+    storage = w.business_storage()
     ui.click('读取音频属性')
     def read_dialog():
         dialogs = [d for d in ui.accessibility.nodes(ui.main.pid, role='dialog') if d.visible and d.name == '音频详情']
@@ -76,10 +92,20 @@ def inspect(ui, path, duration, bitrate, reason):
                 and any(reason in name for name in names)):
             return sorted(fields)
         return None
-    fields = ui.wait('visible values for ' + path.name, read_dialog)
+    try:
+        fields = ui.wait('visible values for ' + path.name, read_dialog)
+    except AssertionError:
+        ui.capture(phase + '-failure')
+        raise
+    ui.capture(phase)
     ui.key('Escape')
     ui.absent('音频详情')
-    return {'file': path.name, 'displayed': fields, 'requiredExplanation': reason}
+    after = host.observe('after-' + phase)
+    require(after['snapshot'] == before['snapshot'] and mutations(after, None) == mutations(before, None)
+            and w.business_storage() == storage, 'Audio detail action wrote staging data: ' + phase)
+    require(ui.checked() == selected, 'Reading audio changed the selection: ' + phase)
+    return {'phase': phase, 'file': path.name, 'itemId': item_id, 'checked': sorted(selected),
+            'displayed': fields, 'requiredExplanation': reason, 'revision': after['snapshot']['revision']}
 
 
 def main():
@@ -93,11 +119,12 @@ def main():
             boot_display(stack, w.PROFILE / 'x11', isolated_socket_dir=True)
             children = w.Children(report)
             stack.callback(children.cleanup)
-            host = w.Host(children, 'present', 1)
+            host = w.Host(children, 'present', 1, env=dict(os.environ, W7_PORTAL_SCENE='remove-ack-normal'))
             stack.callback(host.close)
             ui = w.UI(children, report)
             stack.callback(ui.accessibility.close)
             ui.launch(host)
+            ui.commands.run('xdotool', 'windowsize', '--sync', ui.xid, 1120, 840)
             pcm, broken, missing, vbr, rates = sources(ui.work)
             report['fixture'] = {'frames': 9000, 'sampleRateHz': 24000, 'bitsPerSample': 24, 'channels': 1,
                                  'mpegFrameBitratesKbitPerSecond': rates}
@@ -106,15 +133,21 @@ def main():
                                         (vbr, '未知', '未知', '不支持'),
                                         (missing, '未知', '未知', '格式块'),
                                         (broken, '未知', '未知', '截断')):
-                ui.stage_file(path)
-                ui.wait('sole selected audio', lambda: ui.checked() == {path.name})
-                before = host.observe('before-' + path.stem)['snapshot']
-                report['reads'].append(inspect(ui, path, dur, rate, why))
-                after = host.observe('after-' + path.stem)['snapshot']
-                require(before == after, 'Reading metadata changed authoritative staging')
+                for name in ui.checked():
+                    ui.click('选择 ' + name)
+                drop_file(ui, path)
+                if path == pcm:
+                    report['reads'].append(inspect(ui, host, pcm, dur, rate, why, set(), 'unchecked-drop'))
+                ui.click('选择 ' + path.name)
+                report['reads'].append(inspect(ui, host, path, dur, rate, why, {path.name}, 'selected-' + path.stem))
+                if path == vbr:
+                    ui.click('选择 ' + pcm.name)
+                    report['reads'].append(inspect(ui, host, pcm, '0.375 s', '576.0 kbit/s', '1000 bit/s',
+                                                   {vbr.name, pcm.name}, 'multiple-last-pcm'))
             ui.click('内容操作 ' + pcm.name)
             ui.key('Escape')
-            report['reads'].append(inspect(ui, pcm, '0.375 s', '576.0 kbit/s', '1000 bit/s'))
+            report['reads'].append(inspect(ui, host, pcm, '0.375 s', '576.0 kbit/s', '1000 bit/s',
+                                           {pcm.name}, 'row-menu-pcm'))
             require(all(w.digest((ui.work / n).read_bytes()) == v for n, v in report['inputs'].items()), 'Source changed')
             report['desktopPid'] = ui.main.pid
         report['status'] = 'passed'

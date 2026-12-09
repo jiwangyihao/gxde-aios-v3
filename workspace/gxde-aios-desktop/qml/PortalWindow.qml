@@ -59,8 +59,8 @@ GX.ApplicationWindow {
         store.cancelSpeechPreparation()
         if (speechDialog && speechDialog.visible) speechDialog.close()
     }
-    onCurrentIdChanged: {
-        dismissSpeech()
+    onCurrentIdChanged: dismissSpeech()
+    onFactoryIdChanged: {
         if (audioDetails.visible) audioDetails.close()
     }
     readonly property int compactWidth: 420
@@ -761,8 +761,8 @@ GX.ApplicationWindow {
                             implicitHeight: Metrics.controlHeight
                             text: qsTr("读取音频属性")
                             visible: portal.currentItem.audioPropertiesCandidate === true
-                            enabled: !portal.store.readingAudioProperties
-                            onClicked: audioDetails.inspect()
+                            enabled: portal.store.portalReady && !portal.store.readingAudioProperties
+                            onClicked: audioDetails.inspect(portal.currentItem)
                         }
                         GridLayout {
                             Layout.fillWidth: true
@@ -1198,12 +1198,12 @@ GX.ApplicationWindow {
         property string fileName: ""
         property var report: null
         readonly property string placeholder: report === null ? qsTr("读取中…") : qsTr("未知")
-        function inspect() {
+        function inspect(item) {
             report = null
-            fileName = portal.currentItem.name
+            fileName = item.name
             requestToken = portal.requestPrefix + ":audio:" + (++portal.submissionSerial)
             open()
-            portal.store.readAudioProperties(portal.currentId, requestToken)
+            portal.store.readAudioProperties(item.id, requestToken)
         }
         Connections {
             target: audioDetails.visible ? portal.store : null
