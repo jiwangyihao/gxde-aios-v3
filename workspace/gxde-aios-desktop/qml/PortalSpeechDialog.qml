@@ -113,28 +113,26 @@ PortalDialog {
             textFormat: Text.PlainText
             Accessible.role: Accessible.AlertMessage
         }
-        RowLayout {
-            Layout.fillWidth: true
-            GX.Button {
-                id: start
-                objectName: "portalSpeechStart"
-                text: qsTr("开始朗读")
-                highlighted: true
-                enabled: !!dialog.voice.backend && !dialog.voice.active && preview.text.length > 0
-                onClicked: dialog.voice.start(preview.text, Math.round(rate.value))
-            }
-            GX.Button {
-                objectName: "portalSpeechStop"
-                text: qsTr("停止朗读")
-                enabled: dialog.voice.active
-                onClicked: dialog.voice.stop()
-            }
-            Item { Layout.fillWidth: true }
-            GX.Button {
-                objectName: "portalSpeechClose"
-                text: qsTr("关闭")
-                onClicked: dialog.close()
-            }
-        }
     }
+    footerData: [
+        PortalDialogButton {
+            id: start
+            objectName: "portalSpeechStart"
+            text: qsTr("开始朗读")
+            highlighted: true
+            enabled: !!dialog.voice.backend && !dialog.voice.active && preview.text.length > 0
+            onClicked: dialog.voice.start(preview.text, Math.round(rate.value))
+        },
+        PortalDialogButton {
+            objectName: "portalSpeechStop"
+            text: qsTr("停止朗读")
+            enabled: dialog.voice.active
+            onClicked: dialog.voice.stop()
+        },
+        PortalDialogButton {
+            objectName: "portalSpeechClose"
+            text: qsTr("关闭")
+            onClicked: dialog.close()
+        }
+    ]
 }

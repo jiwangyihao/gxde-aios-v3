@@ -915,7 +915,7 @@ GX.ApplicationWindow {
         }
         transientParent: portal
         preferredWidth: 368
-        preferredHeight: removeBody.implicitHeight + 76
+        preferredHeight: removeBody.implicitHeight + 112
         title: qsTr("移除 %1 项暂存记录？").arg(itemIds.length)
         ColumnLayout {
             id: removeBody
@@ -927,24 +927,20 @@ GX.ApplicationWindow {
                 text: qsTr("只移除暂存记录，不删除磁盘文件。")
                 wrapMode: Text.Wrap
             }
-            Item { Layout.fillHeight: true }
-            RowLayout {
-                Layout.alignment: Qt.AlignRight
-                GX.Button {
-                    id: cancelRemove
-                    implicitHeight: Metrics.controlHeight
-                    text: qsTr("取消")
-                    focus: true
-                    onClicked: removeDialog.reject()
-                }
-                GX.Button {
-                    objectName: "deskConfirmRemove"
-                    implicitHeight: Metrics.controlHeight
-                    text: qsTr("确认移除")
-                    onClicked: removeDialog.accept()
-                }
-            }
         }
+        footerData: [
+            PortalDialogButton {
+                id: cancelRemove
+                text: qsTr("取消")
+                focus: true
+                onClicked: removeDialog.reject()
+            },
+            PortalDialogButton {
+                objectName: "deskConfirmRemove"
+                text: qsTr("确认移除")
+                onClicked: removeDialog.accept()
+            }
+        ]
         onOpened: cancelRemove.forceActiveFocus(returnReason)
         // After dismissal Qt first restores the opener, which may no longer exist.
         onClosed: { restorePending = true; Qt.callLater(restoreFocus) }
@@ -995,12 +991,11 @@ GX.ApplicationWindow {
                     wrapMode: Text.WrapAnywhere
                 }
             }
-            RowLayout {
-                Layout.alignment: Qt.AlignRight
-                GX.Button { id: cancelOpen; text: qsTr("取消"); implicitHeight: Metrics.controlHeight; onClicked: localOpenConfirm.reject() }
-                GX.Button { text: qsTr("继续打开"); implicitHeight: Metrics.controlHeight; onClicked: localOpenConfirm.accept() }
-            }
         }
+        footerData: [
+            PortalDialogButton { id: cancelOpen; text: qsTr("取消"); onClicked: localOpenConfirm.reject() },
+            PortalDialogButton { text: qsTr("继续打开"); onClicked: localOpenConfirm.accept() }
+        ]
         onAccepted: portal.store.openConfirmedLocalItem(itemId)
         onClosed: { itemId = ""; fileName = ""; targetPath = "" }
     }
@@ -1084,30 +1079,28 @@ GX.ApplicationWindow {
                 enabled: textDialog.requestToken === "" && !portal.store.portalBusy
                 onClicked: portal.store.refreshAvailability()
             }
-            RowLayout {
-                Layout.alignment: Qt.AlignRight
-                spacing: Metrics.spaceS
-                GX.Button {
-                    objectName: "deskSaveText"
-                    highlighted: true
-                    text: qsTr("保存")
-                    enabled: inputText.text.length > 0 && textDialog.requestToken === "" && portal.stagingWritable
-                        && !(textDialog.saveUnconfirmed && inputText.text === textDialog.submittedText)
-                    onClicked: {
-                        textDialog.saveError = ""
-                        textDialog.saveUnconfirmed = false
-                        textDialog.submittedText = inputText.text
-                        textDialog.requestToken = portal.requestPrefix + ":text:" + (++portal.submissionSerial)
-                        portal.store.addAttachments([{ name: "", mime: "text/plain", text: inputText.text }], textDialog.requestToken)
-                    }
-                }
-                GX.Button {
-                    text: qsTr("分词预览")
-                    onClicked: { if (portal.store.segmentText(inputText.text)) textDialog.close() }
-                }
-                GX.Button { text: qsTr("取消"); onClicked: textDialog.close() }
-            }
         }
+        footerData: [
+            PortalDialogButton {
+                objectName: "deskSaveText"
+                highlighted: true
+                text: qsTr("保存")
+                enabled: inputText.text.length > 0 && textDialog.requestToken === "" && portal.stagingWritable
+                    && !(textDialog.saveUnconfirmed && inputText.text === textDialog.submittedText)
+                onClicked: {
+                    textDialog.saveError = ""
+                    textDialog.saveUnconfirmed = false
+                    textDialog.submittedText = inputText.text
+                    textDialog.requestToken = portal.requestPrefix + ":text:" + (++portal.submissionSerial)
+                    portal.store.addAttachments([{ name: "", mime: "text/plain", text: inputText.text }], textDialog.requestToken)
+                }
+            },
+            PortalDialogButton {
+                text: qsTr("分词预览")
+                onClicked: { if (portal.store.segmentText(inputText.text)) textDialog.close() }
+            },
+            PortalDialogButton { text: qsTr("取消"); onClicked: textDialog.close() }
+        ]
         onClosed: portal.detachSave(textDialog) // A late receipt cannot consume or unlock a reopened draft.
     }
 
@@ -1150,39 +1143,28 @@ GX.ApplicationWindow {
                 contentWidth: availableWidth
                 ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
                 ScrollBar.vertical: GX.ScrollBar {}
-                RowLayout {
+                ColumnLayout {
                     id: audioBody
                     width: audioScroll.availableWidth
-                    spacing: Metrics.spaceL
-                    AppGlyph {
-                        glyph: "about"
-                        color: GX.GxdePalette.highlight
-                        implicitWidth: 26; implicitHeight: 26
-                        Layout.alignment: Qt.AlignTop
-                    }
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        spacing: Metrics.spaceS
-                        GX.Label { Layout.fillWidth: true; text: audioDetails.fileName; font.weight: Font.DemiBold; textFormat: Text.PlainText; wrapMode: Text.WrapAnywhere }
-                        GX.Label { objectName: "deskAudioDuration"; Layout.fillWidth: true; wrapMode: Text.Wrap; text: qsTr("时长：%1").arg(audioDetails.report?.duration || audioDetails.placeholder) }
-                        GX.Label { objectName: "deskAudioBitRate"; Layout.fillWidth: true; wrapMode: Text.Wrap; text: qsTr("音频码率：%1").arg(audioDetails.report?.bitRate || audioDetails.placeholder) }
-                        GX.Label {
-                            Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap
-                            color: GX.GxdePalette.dialogMessage
-                            font.pixelSize: Metrics.smallSize
-                            text: audioDetails.report?.reason || qsTr("仅报告核实的整数 PCM 音频流读数；不将容器或可变码率的平均值当作固定码率。1 kbit/s = 1000 bit/s。")
-                        }
+                    spacing: Metrics.spaceS
+                    GX.Label { Layout.fillWidth: true; text: audioDetails.fileName; font.weight: Font.DemiBold; textFormat: Text.PlainText; wrapMode: Text.WrapAnywhere }
+                    GX.Label { objectName: "deskAudioDuration"; Layout.fillWidth: true; wrapMode: Text.Wrap; text: qsTr("时长：%1").arg(audioDetails.report?.duration || audioDetails.placeholder) }
+                    GX.Label { objectName: "deskAudioBitRate"; Layout.fillWidth: true; wrapMode: Text.Wrap; text: qsTr("音频码率：%1").arg(audioDetails.report?.bitRate || audioDetails.placeholder) }
+                    GX.Label {
+                        Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap
+                        color: GX.GxdePalette.dialogMessage
+                        font.pixelSize: Metrics.smallSize
+                        text: audioDetails.report?.reason || qsTr("仅报告核实的整数 PCM 音频流读数；不将容器或可变码率的平均值当作固定码率。1 kbit/s = 1000 bit/s。")
                     }
                 }
             }
-            GX.Button {
-                id: closeAudio
-                Layout.alignment: Qt.AlignRight
-                Layout.minimumWidth: 76
-                text: qsTr("关闭")
-                onClicked: audioDetails.close()
-            }
+        }
+        information: true
+        footerData: PortalDialogButton {
+            id: closeAudio
+            highlighted: true
+            text: qsTr("关闭")
+            onClicked: audioDetails.close()
         }
         onClosed: { requestToken = ""; report = null; fileName = "" }
     }
@@ -1190,6 +1172,7 @@ GX.ApplicationWindow {
     PortalDialog {
         id: resultDialog
         preferredWidth: 520
+        information: true
         preferredHeight: Math.min(380, Math.max(162, resultText.contentHeight + 134))
         property string requestToken: ""
         property string submittedText: ""
@@ -1273,35 +1256,33 @@ GX.ApplicationWindow {
                 enabled: resultDialog.requestToken === "" && !portal.store.portalBusy
                 onClicked: portal.store.refreshAvailability()
             }
-            RowLayout {
-                Layout.alignment: Qt.AlignRight
-                spacing: Metrics.spaceS
-                GX.Button {
-                    text: resultText.selectionStart !== resultText.selectionEnd ? qsTr("复制选文") : qsTr("复制结果")
-                    enabled: resultText.text.length > 0
-                    onClicked: {
-                        if (resultText.selectionStart !== resultText.selectionEnd)
-                            resultText.copy()
-                        else
-                            portal.platform.copyText(resultText.text)
-                    }
-                }
-                GX.Button {
-                    objectName: "deskSaveResult"
-                    text: qsTr("保存到暂存区")
-                    enabled: resultText.text.length > 0 && resultDialog.requestToken === "" && portal.stagingWritable
-                        && !(resultDialog.saveUnconfirmed && resultText.text === resultDialog.submittedText)
-                    onClicked: {
-                        resultDialog.saveError = ""
-                        resultDialog.saveUnconfirmed = false
-                        resultDialog.submittedText = resultText.text
-                        resultDialog.requestToken = portal.requestPrefix + ":result:" + (++portal.submissionSerial)
-                        portal.store.addAttachments([{ text: resultText.text }], resultDialog.requestToken)
-                    }
-                }
-                GX.Button { text: qsTr("关闭"); onClicked: resultDialog.close() }
-            }
         }
+        footerData: [
+            PortalDialogButton {
+                text: resultText.selectionStart !== resultText.selectionEnd ? qsTr("复制选文") : qsTr("复制结果")
+                enabled: resultText.text.length > 0
+                onClicked: {
+                    if (resultText.selectionStart !== resultText.selectionEnd)
+                        resultText.copy()
+                    else
+                        portal.platform.copyText(resultText.text)
+                }
+            },
+            PortalDialogButton {
+                objectName: "deskSaveResult"
+                text: qsTr("保存到暂存区")
+                enabled: resultText.text.length > 0 && resultDialog.requestToken === "" && portal.stagingWritable
+                    && !(resultDialog.saveUnconfirmed && resultText.text === resultDialog.submittedText)
+                onClicked: {
+                    resultDialog.saveError = ""
+                    resultDialog.saveUnconfirmed = false
+                    resultDialog.submittedText = resultText.text
+                    resultDialog.requestToken = portal.requestPrefix + ":result:" + (++portal.submissionSerial)
+                    portal.store.addAttachments([{ text: resultText.text }], resultDialog.requestToken)
+                }
+            },
+            PortalDialogButton { text: qsTr("关闭"); onClicked: resultDialog.close() }
+        ]
         onClosed: portal.detachSave(resultDialog)
     }
 }
