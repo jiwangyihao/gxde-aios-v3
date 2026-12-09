@@ -10,15 +10,17 @@ from portal_popup_x11 import Native
 
 
 def window_fields(native, xid, box, margins, visual):
-    # Narrow interior strips in the two painted panes, outside controls, rounded corners and CSD.
+    # This witness uses solid pictures; sample both ends of the titlebar fill away from controls.
     x, y, right, bottom = box
     left_pad, top_pad, right_pad, bottom_pad = margins
     cy = (y + top_pad + bottom - bottom_pad) // 2
     screen = ImageGrab.grab(xdisplay=os.environ['DISPLAY']).convert('RGB')
     result = {}
-    for name, sx in [('sidebar', x + left_pad + 3), ('content', right - right_pad - 11)]:
-        patch = (sx, cy, sx + 6, cy + 12)
-        raw = native.image(xid, (sx-x, cy-y, 6, 12), visual)
+    for name, sx, sy in [('captionTop', x + left_pad + 70, y + top_pad + 3),
+                         ('captionBottom', x + left_pad + 70, y + top_pad + 25),
+                         ('sidebar', x + left_pad + 3, cy), ('content', right - right_pad - 11, y + top_pad + 102)]:
+        patch = (sx, sy, sx + 6, sy + 12)
+        raw = native.image(xid, (sx-x, sy-y, 6, 12), visual)
         painted = [raw.rgba(u, v) for v in range(12) for u in range(6)]
         flat, count = Counter(painted).most_common(1)[0]
         require(count >= 60, f'Sampling rectangle {patch} is not on a flat {name} client field: {Counter(painted).most_common(4)}')
@@ -28,6 +30,9 @@ def window_fields(native, xid, box, margins, visual):
         result[name] = {'rect': patch, 'rgb': tuple(round(median(ch)) for ch in channels),
                         'screenRange': [(min(ch), max(ch)) for ch in channels], 'clientPixel': flat,
                         'alpha': [min(alpha), max(alpha)]}
+    for band in ('captionTop', 'captionBottom'):
+        require(result[band]['clientPixel'] == result['sidebar']['clientPixel'],
+                'Titlebar paint differs from the sidebar: '+str(result))
     return result
 
 

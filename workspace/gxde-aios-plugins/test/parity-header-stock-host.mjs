@@ -256,7 +256,7 @@ try {
   const observations = {};
   observations.passive = await qt.next('passive');
   receiver.check(0, 0);
-  assert.equal(observations.passive.context.contextText, '—');
+  assert.equal(observations.passive.context.contextText, '—%');
   assert.equal(observations.passive.balance.balanceText, '—');
   assert.equal(observations.passive.pluginData.deepseek.value, '未配置');
   assert.equal(observations.passive.pluginData.gateway.value, '未查询，请显式查询');
@@ -313,7 +313,7 @@ try {
   observations.undeclared = await qt.next('undeclared'); receiver.check(2, 4);
   assert.equal(observations.undeclared.capacity.reportedTokens, 83);
   assert.equal(observations.undeclared.capacity.window, undefined);
-  assert.equal(observations.undeclared.context.contextText, '—');
+  assert.equal(observations.undeclared.context.contextText, '—%');
   assert.equal(observations.undeclared.route.provider, unknown);
   assert.equal(observations.undeclared.route.model, model);
   const nativeUndeclared = await nativeProjection();

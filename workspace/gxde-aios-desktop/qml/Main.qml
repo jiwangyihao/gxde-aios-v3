@@ -55,13 +55,10 @@ Native.GXMainWindow {
     }
     titlebar.title: root.title
     titlebar.iconName: ""
-    titlebar.iconSource: appExtensions.xiaoaiTitleAvatar.toString() || "qrc:/app/icon.svg"
-    titlebar.backgroundTransparent: root.windowBackground.isSet
+    titlebar.iconSource: appExtensions.mascotSource || appExtensions.xiaoaiTitleAvatar.toString() || "qrc:/app/chat-mark.svg"
+    titlebar.backgroundTransparent: true
     titlebar.background: Rectangle {
-        // GXTK7 paints its title gradient in the content item, above this contrast layer.
-        visible: root.windowBackground.isSet || root.appPlatform.chatBackdropActive
-        color: root.windowBackground.isSet ? Qt.alpha(Colors.canvas(Native.GxdeTheme.isDark, false), 0.12)
-                                           : Qt.alpha(Native.GxdePalette.window, 0.6)
+        color: Colors.sidebar(Native.GxdeTheme.isDark, root.windowBackground.isSet, root.appPlatform.chatBackdropActive)
     }
     titlebar.menuVisible: true
     titlebar.menu: desktopMenu

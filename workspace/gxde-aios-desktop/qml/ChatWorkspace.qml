@@ -179,7 +179,7 @@ GX.Page {
         currentDraft = draft
     }
     function requestHomeSend() {
-        if (homeSend || session || !enabled || !connected || !draftScope || !scratchDraft.hasContent) return
+        if (homeSend || session || !enabled || !connected || engine.savingHomePermission || !draftScope || !scratchDraft.hasContent) return
         const workspace = engine.selectedWorkspaceId
         const id = engine.createSession(workspace, "", false)
         if (!id) return
@@ -817,6 +817,7 @@ GX.Page {
                         visible: !questionDock.active
                         workspacePath: root.pickerWorkspacePath
                         session: root.session
+                        homeEngine: root.engine
                         draft: root.currentDraft
                         connected: root.engine.connected
                                    && (root.currentDraft === scratchDraft || root.currentDraft.session === root.session)
