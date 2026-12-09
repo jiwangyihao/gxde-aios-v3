@@ -12,6 +12,7 @@
 #include <QTextDocumentFragment>
 #include <QTextFragment>
 #include <QTextImageFormat>
+#include <QTextTable>
 #include <QUrl>
 #include <QUuid>
 
@@ -33,6 +34,74 @@ protected:
         return placeholder;
     }
 };
+
+void formatMarkdownTables(QTextFrame *parent)
+{
+    for (auto *frame : parent->childFrames()) {
+        formatMarkdownTables(frame);
+        auto *table = qobject_cast<QTextTable *>(frame);
+        if (!table) continue;
+
+        // Translucent neutrals follow the canvas without rewriting the document on a theme switch.
+        // Qt's scene graph paints shared edges twice; keep a single, lighter rule there.
+        const QColor rule(119, 119, 119, 94);
+        const QColor innerRule(119, 119, 119, 52);
+        const QColor headerFill(160, 160, 170, 22);
+        auto format = table->format();
+        format.setWidth(QTextLength(QTextLength::PercentageLength, 100));
+        format.setTopMargin(8);
+        format.setBottomMargin(16);
+        format.setCellSpacing(0);
+        format.setCellPadding(0);
+        format.setBorderCollapse(true);
+        format.setBorder(1);
+        format.setBorderStyle(QTextFrameFormat::BorderStyle_Solid);
+        format.setBorderBrush(rule);
+        // Pipe tables always start with a heading row. Qt 6.8 does not mark it as repeating.
+        format.setHeaderRowCount(1);
+        table->setFormat(format);
+
+        const auto font = table->document()->defaultFont();
+        QTextCharFormat bodyText;
+        if (font.pixelSize() > 0)
+            bodyText.setProperty(QTextFormat::FontPixelSize, qMax(1, qRound(font.pixelSize() * 0.875)));
+        else if (font.pointSizeF() > 0)
+            bodyText.setFontPointSize(font.pointSizeF() * 0.875);
+        auto headerText = bodyText;
+        headerText.setFontWeight(QFont::DemiBold);
+        for (int row = 0; row < table->rows(); ++row) {
+            const bool header = row < format.headerRowCount();
+            for (int column = 0; column < table->columns(); ++column) {
+                auto cell = table->cellAt(row, column);
+                auto style = cell.format().toTableCellFormat();
+                if (header) {
+                    // Qt Quick fills the cell's content box. Use paragraph insets so the
+                    // heading wash reaches the dividing lines instead of surrounding only the text.
+                    style.setPadding(0);
+                    style.setBackground(headerFill);
+                } else {
+                    style.setLeftPadding(12);
+                    style.setRightPadding(12);
+                    style.setTopPadding(4);
+                    style.setBottomPadding(4);
+                }
+                style.setBorderBrush(innerRule);
+                cell.setFormat(style);
+                auto contents = cell.firstCursorPosition();
+                if (header) {
+                    auto paragraph = contents.blockFormat();
+                    paragraph.setLeftMargin(12);
+                    paragraph.setRightMargin(12);
+                    paragraph.setTopMargin(4);
+                    paragraph.setBottomMargin(4);
+                    contents.setBlockFormat(paragraph);
+                }
+                contents.setPosition(cell.lastPosition(), QTextCursor::KeepAnchor);
+                contents.mergeCharFormat(header ? headerText : bodyText);
+            }
+        }
+    }
+}
 
 class CodeHighlighter final : public QSyntaxHighlighter
 {
@@ -653,6 +722,7 @@ void ChatMarkdownDocument::render()
             insertMath(cursor, imageFormat, span.display);
         }
     }
+    formatMarkdownTables(m_parser->rootFrame());
     // Qt Quick reads ordinary pre-registered QImages. A QTextObjectInterface's
     // drawObject() would only work in QTextDocument's QPainter layout, not here.
     // Copy native rich text, never HTML, after sanitization and math replacement.
