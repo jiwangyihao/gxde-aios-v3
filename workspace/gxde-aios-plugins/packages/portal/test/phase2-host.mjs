@@ -22,6 +22,7 @@ const {ctx,ready,close}=await startPortalHost(root,{beforeBoot:async(dshHome)=>{
 }});
 const lines=async name=>(await readFile(join(root,name),'utf8')).split('\n').filter(Boolean).map(s=>JSON.parse(s));
 const counts=async()=>({wire:(await lines('wire.jsonl')).filter(r=>r.phase==='request').length,model:(await lines('receive.jsonl')).length});
+let report;
 try {
   const portal=ctx.get('gxdePortal'), sender=ctx.get('gxdePortalSend'), sessions=ctx.get('sessionController');
   const attachments=ctx.get('attachments');assert.equal(attachments.imageLimits.maxImagesPerMessage,2);assert.equal(attachments.imageLimits.maxImageBytes,8192);
@@ -93,10 +94,11 @@ try {
   const missing=sender.prepare(seed.scope,target,pick);
   await unlink(join(process.env.DSH_HOME,'gxde','portal','hosts',hash(seed.scope.hostId),'blobs',spec.image.sha256));
   await assert.rejects(missing.send(signal()),{code:'missing'});assert.deepEqual(await counts(),successCounts);assert.deepEqual(portal.snapshot(seed.scope),originalIndex);
-  console.log(JSON.stringify({mode,admission:'accepted',provider:row.status,turnEnd:end.data.reason.kind,requestId:draft.requestId,
+  report = {mode,admission:'accepted',provider:row.status,turnEnd:end.data.reason.kind,requestId:draft.requestId,
     targetSessionId:target.sessionId,observedSessionId:row.sessionId,otherSessionId:other.sessionId,observedModel:row.model,
     modelRequests:rows.length,otherSessionRequests:rows.filter(r=>r.sessionId===other.sessionId).length,textOnlyRejection:'MODEL_DOES_NOT_SUPPORT_IMAGES',
     beforeSend,beforeTargetSend,afterTargetSend:successCounts,afterMissing:await counts(),sameUserMessage:t.messageIndex===i.messageIndex,
     order:[t.type,i.type],textBytes:Buffer.byteLength(row.texts[textIndex]),textSha256:hash(row.texts[textIndex]),imageBytes:image.byteLength,imageSha256:image.sha256,
-    mediaType:image.mediaType,missingOriginal:'retained',uploads:wireRows.filter(r=>r.path!=='/api/session/prompt').length}));
+    mediaType:image.mediaType,missingOriginal:'retained',uploads:wireRows.filter(r=>r.path!=='/api/session/prompt').length};
 }finally{await close();}
+console.log(JSON.stringify(report));

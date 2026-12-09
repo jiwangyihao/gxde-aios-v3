@@ -1,5 +1,6 @@
 #pragma once
 
+#include "LocalStagingPipe.h"
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -21,9 +22,10 @@ public:
     enum class StageOutcome { Saved, NotSubmitted, Rejected, Unconfirmed };
     using StageDone = std::function<void(StageOutcome, const QStringList &itemIds, const QString &message)>;
     explicit PortalStagingClient(DshTransport &transport, QObject *parent = nullptr);
-    bool ready() const { return m_ready && !m_streamOffline; }
+    bool ready() const { return m_ready && (m_localMode ? !m_pipe.hostId().isEmpty() : !m_streamOffline); }
+    void openManual();
     void setStreamOffline(bool offline);
-    bool busy() const { return m_request != Idle; }
+    bool busy() const { return m_request != Idle || m_pipe.starting(); }
     qint64 revision() const { return m_revision; }
     void refresh();
     bool stage(const QJsonArray &items, StageDone done = {});
@@ -45,12 +47,16 @@ private:
     struct RemovalReview { QUrl origin; QString host; qint64 revision; QStringList ids; };
     QString pendingRemovalMessage() const;
     bool localHost() const;
+    QUrl origin() const;
+    void request(const QByteArray &method, const QJsonObject &body, LocalStagingPipe::Reply done);
     bool writable(QString &message) const;
     void reset();
     void failRequest(const QString &message, StageOutcome outcome = StageOutcome::Unconfirmed, bool keepReady = false);
     bool mutate(QJsonObject body, Done done = {}, const QStringList &removing = {}, StageDone staged = {});
     bool adopt(const QJsonObject &reply, const QJsonObject &request, QStringList &added);
     DshTransport &m_transport;
+    LocalStagingPipe m_pipe;
+    bool m_localMode = false;
     QString m_host;
     qint64 m_revision = -1;
     QHash<QString, Blob> m_blobs;

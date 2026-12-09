@@ -2,7 +2,7 @@
 
 #include "ChatEngine.h"
 #include "net/DshTransport.h"
-#include "ManagedHostRuntime.h"
+#include "ManagedHostFiles.h"
 #include "platform/DesktopServices.h"
 #include <gxde_portal/shared_directory_namespace.h>
 
@@ -53,31 +53,6 @@ bool scriptFile(const QFileInfo &file)
         && (suffix == "js" || suffix == "mjs" || suffix == "cjs");
 }
 
-#if GXDE_DSH_MANAGED_RUNTIME
-// Both lexical traversal and symlink escapes are rejected. Only existing files
-// within this installation's runtime may be selected by its manifest.
-QString managedFile(const QDir &root, const QJsonValue &value)
-{
-    if (!value.isString()) return {};
-    const auto relative = value.toString();
-    if (relative.isEmpty() || QDir::isAbsolutePath(relative) || relative.contains(u'\\')
-        || relative.contains(QChar::Null) || relative.split(u'/').contains(QStringLiteral(".."))) return {};
-    const QFileInfo file(root.filePath(relative));
-    const auto canonical = file.canonicalFilePath();
-    if (!file.isFile() || !file.isReadable()
-        || !canonical.startsWith(root.path() + u'/')) return {};
-    return canonical;
-}
-
-QString nodeArchitecture()
-{
-    const auto architecture = QSysInfo::buildCpuArchitecture();
-    if (architecture == QStringLiteral("x86_64")) return QStringLiteral("x64");
-    if (architecture == QStringLiteral("aarch64")) return QStringLiteral("arm64");
-    if (architecture == QStringLiteral("i386")) return QStringLiteral("ia32");
-    return architecture;
-}
-#endif
 
 // The shipped web profile prints exactly this root URL. Requiring the explicit
 // numeric bind address avoids DNS, proxy roots, URL normalization and ambiguity.
@@ -291,22 +266,19 @@ bool OwnedEngine::prepareLaunch(bool restarting)
         m_launchBrowserUse = browserUseSupported() && m_browserUseEnabled;
     }
 #if GXDE_DSH_MANAGED_RUNTIME
-    const QFileInfo runtime(QDir(QCoreApplication::applicationDirPath()).filePath(
-        QStringLiteral(GXDE_DSH_RUNTIME_RELATIVE_DIR)));
-    const auto rootPath = runtime.canonicalFilePath();
-    if (!runtime.isDir() || rootPath.isEmpty()) {
+    const auto rootPath = ManagedHostFiles::root();
+    if (rootPath.isEmpty()) {
         setStatus(tr("本安装的受管运行时缺失；请修复桌面安装。"));
         return false;
     }
 #ifdef Q_OS_MACOS
-    const auto contentsPath = QFileInfo(QCoreApplication::applicationDirPath()).dir().canonicalPath();
-    if (contentsPath.isEmpty() || !rootPath.startsWith(contentsPath + u'/')) {
+    if (!ManagedHostFiles::insideBundle(rootPath)) {
         setStatus(tr("本安装的受管运行时路径越出应用包；请修复桌面安装。"));
         return false;
     }
 #endif
     const QDir root(rootPath);
-    const auto manifestPath = managedFile(root, QStringLiteral("gxde-host-runtime.json"));
+    const auto manifestPath = ManagedHostFiles::file(root, QStringLiteral("gxde-host-runtime.json"));
     QFile manifest(manifestPath);
     if (manifestPath.isEmpty() || !manifest.open(QIODevice::ReadOnly)) {
         setStatus(tr("本安装的受管运行时清单缺失或路径越界；请修复桌面安装。"));
@@ -314,21 +286,19 @@ bool OwnedEngine::prepareLaunch(bool restarting)
     }
     const auto document = QJsonDocument::fromJson(manifest.readAll());
     const auto metadata = document.object();
-    if (!document.isObject() || metadata.value("schemaVersion").toDouble(-1) != 1
-        || metadata.value("platform") != QStringLiteral(GXDE_DSH_RUNTIME_PLATFORM)
-        || metadata.value("arch") != nodeArchitecture()) {
+    if (!ManagedHostFiles::matches(metadata)) {
         setStatus(tr("本安装的受管运行时清单无效或不适用于此桌面；请修复桌面安装。"));
         return false;
     }
-    const auto node = managedFile(root, metadata.value("node"));
-    const auto cli = managedFile(root, metadata.value("entry"));
+    const auto node = ManagedHostFiles::file(root, metadata.value("node"));
+    const auto cli = ManagedHostFiles::file(root, metadata.value("entry"));
     if (node.isEmpty() || !QFileInfo(node).isExecutable() || !scriptFile(QFileInfo(cli))) {
         setStatus(tr("本安装的受管运行时缺少可执行 Node 或 JavaScript 入口，或其路径越界；请修复桌面安装。"));
         return false;
     }
     const auto browserValue = metadata.value("browserExecutable");
     if (!browserValue.isNull()) {
-        const auto browser = managedFile(root, browserValue);
+        const auto browser = ManagedHostFiles::file(root, browserValue);
         if (browser.isEmpty() || !QFileInfo(browser).isExecutable()) {
             setStatus(tr("本安装的受管运行时浏览器文件缺失、不可执行或路径越界；请修复桌面安装。"));
             return false;

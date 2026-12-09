@@ -185,7 +185,9 @@ GX.ApplicationWindow {
 
     function openManual() {
         autoPopup.cancelPending()
-        return present(false)
+        const opened = present(false)
+        if (opened) store.openManualStaging()
+        return opened
     }
     function endPresentation(forFullscreen = false) {
         hiddenForFullscreen = forFullscreen
@@ -841,7 +843,7 @@ GX.ApplicationWindow {
                 ActionIconButton {
                     objectName: "deskReloadStaging"; glyph: "refresh"; text: qsTr("重新读取暂存区")
                     visible: !portal.store.portalReady; enabled: !portal.store.portalBusy
-                    onClicked: { noticeTimer.stop(); portal.noticeText = ""; portal.store.refreshAvailability() }
+                    onClicked: { noticeTimer.stop(); portal.noticeText = ""; portal.store.openManualStaging() }
                 }
                 GX.Label {
                     Layout.fillWidth: true

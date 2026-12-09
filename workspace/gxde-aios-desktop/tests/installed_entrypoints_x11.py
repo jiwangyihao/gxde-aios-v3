@@ -305,6 +305,18 @@ class Desktop:
         self.launches = result["launches"]
         self.source = root / "owned-portal-text.txt"
         self.source.write_bytes(OWNED_TEXT.encode("utf-8"))
+        cache = (args.build / "CMakeCache.txt").read_text()
+        libexec = re.search(r"^CMAKE_INSTALL_LIBEXECDIR:[^=]+=(.+)$", cache, re.M)
+        runtime = installed_prefix(root) / relative_directory(libexec[1] if libexec else "libexec") / "gxde-aios/host"
+        self.portal_helper = runtime / "scripts/start-portal.mjs"
+        self.local_staging = self.portal_helper.is_file()
+        self.writer_ports = set()
+        if self.local_staging:
+            manifest = json.loads((runtime / "gxde-host-runtime.json").read_bytes())
+            self.node = (runtime / manifest["node"]).resolve(strict=True)
+            self.writer = (runtime / "node_modules/gxde-plugin-portal/dist/standalone.js").resolve(strict=True)
+            require(all(p.resolve().is_relative_to(runtime) for p in (self.node, self.writer, self.portal_helper)),
+                    "Staging client, writer and Node must belong to the installation")
 
     @property
     def pid(self):
@@ -419,7 +431,18 @@ class Desktop:
 
     def staged(self):
         require(not self.desk().get("items"), "Qt wrote a second Portal business list")
-        index = self.root / "portal-service" / "store" / "hosts" / digest(b"qt-portal-regression") / "index.json"
+        if self.local_staging:
+            home = Path(os.environ["DSH_HOME"]) / "gxde"
+            identity = home / "host-id"
+            if not identity.is_file():
+                return None
+            owner = home / "portal/hosts" / digest(identity.read_text().strip().encode())
+            index = owner / "index.json"
+            rendezvous = owner / "local-writer.json"
+            if rendezvous.exists():
+                self.writer_ports.add(json.loads(rendezvous.read_bytes())["port"])
+        else:
+            index = self.root / "portal-service" / "store" / "hosts" / digest(b"qt-portal-regression") / "index.json"
         if not index.exists():
             return None
         buckets = json.loads(index.read_bytes())["buckets"]
@@ -449,7 +472,10 @@ class Desktop:
     def stage_text(self, *, offline=False):
         self.focus("portal")
         if offline:
-            self.labels(PORTAL_OFFLINE)
+            wait("visible service refusal", lambda: any(PORTAL_OFFLINE in (n.name or n.text) for n in self.nodes()))
+            add = self.find("添加文本")
+            require(not add.enabled and self.staged() is None, "Unavailable Portal offered a write")
+            return {"readOnly": True, "noLocalItem": True}
         self.click("添加文本")
         self.click("待暂存文本", action=False)
         # The US XKB map cannot type arbitrary Unicode. Serve the fixture from
@@ -463,12 +489,6 @@ class Desktop:
                 stop(owner)
         self.copy_editor("待暂存文本")
         self.click("保存")
-        if offline:
-            wait("visible service refusal", lambda: any("本次未保存" in (n.name or n.text) for n in self.nodes()))
-            self.copy_editor("待暂存文本")
-            require(self.staged() is None, "Offline Portal published an item")
-            self.click("取消")
-            return {"draftRetained": True, "noLocalItem": True}
         wait("Portal text dialog closed", lambda: not any(node.name == "待暂存文本" for node in self.nodes()))
         entry = wait("persisted exact Portal text", self.staged)
         self.find("选择 " + entry["name"], action=True)
@@ -526,7 +546,7 @@ class Desktop:
         return value
 
     def audit(self):
-        shipping, unix, ip = 0, 0, 0
+        shipping, unix, ip, portal_helpers = 0, 0, 0, 0
         other = {}
         allowed_helpers = {str(Path(sys.executable).resolve())}
         launched = {row["pid"] for row in self.launches}
@@ -539,10 +559,10 @@ class Desktop:
                         # AF_INET inside an RTM_GETADDR netlink payload isn't an IP destination.
                         if re.search(r"sa_family=AF_INET6?\b", line):
                             ip += 1
-                            if self.portal_port is not None:
-                                decoded = re.sub(r"(?:\\x[0-9a-f]{2})+", lambda m: bytes.fromhex(m[0].replace("\\x", "")).decode("latin1"), line)
-                                require(f"htons({self.portal_port})" in decoded and any(address in decoded for address in
-                                        ('"127.0.0.1"', '"::ffff:127.0.0.1"')), "Non-fixture IP destination")
+                            decoded = re.sub(r"(?:\\x[0-9a-f]{2})+", lambda m: bytes.fromhex(m[0].replace("\\x", "")).decode("latin1"), line)
+                            ports = self.writer_ports | ({self.portal_port} if self.portal_port else set())
+                            require(any(f"htons({port})" in decoded for port in ports) and any(address in decoded for address in
+                                    ('"127.0.0.1"', '"::ffff:127.0.0.1"')), "Non-staging IP destination")
                         unix += "connect(" in line and "AF_UNIX" in line
                     if line.startswith(("execve(", "execveat(")):
                         match = re.search(r'"((?:\\x[0-9a-f]{2})+)"', line)
@@ -556,16 +576,23 @@ class Desktop:
                               and pid in launched and not entered_app and pid not in gio_trampolines and line.endswith("= 0")):
                             # GLib execs this trampoline in the PID it hands to AppLaunchContext.
                             gio_trampolines.add(pid)
+                        elif self.local_staging and executable == str(self.node) and line.endswith("= 0"):
+                            arguments = [bytes.fromhex(s.replace("\\x", "")).decode("utf-8") for s in
+                                         re.findall(r'"((?:\\x[0-9a-f]{2})+)"', line)]
+                            require(arguments[1:] in ([str(self.node), str(self.portal_helper)], [str(self.node), str(self.writer)]),
+                                    "Bundled Node executed a non-staging entry or received extra arguments")
+                            portal_helpers += 1
                         elif str(Path(executable).resolve()) not in allowed_helpers:
                             key = str(Path(executable).resolve())
                             other[key] = other.get(key, 0) + 1
         require(shipping == len(self.launches) and unix > 0,
                 "Missing successful installed executable or Unix IPC syscall evidence")
-        if self.portal_port is None:
+        if self.portal_port is None and not self.writer_ports:
             require(ip == 0, f"Offline installed entry attempted {ip} IP connects/datagrams")
         require(not other, f"Additional exec attempts on the installed launch path: {other}")
         return {"successfulInstalledExecs": shipping, "unixConnects": unix,
-                "gioLauncherPids": sorted(gio_trampolines),
+                "gioLauncherPids": sorted(gio_trampolines), "portalHelperExecs": portal_helpers,
+                "installedPortalHelper": self.local_staging,
                 "ipConnectOrDatagramAttempts": ip, "unexpectedExecAttempts": sum(other.values()),
                 "scope": "Gio launcher and descendants; raw traces remain disposable",
                 "testOwnedPortalService": self.portal_port is not None}
@@ -759,12 +786,18 @@ def worker(args, root):
             require(not profile_files(root), "Cold Portal profile is not fresh")
             ui.launch("portal")
             require(not ui.windows("chat") and not ui.windows("todo"), "Cold Portal opened another surface")
-            result["offlinePortal"] = ui.stage_text(offline=True)
+            result["offlinePortal"] = ui.stage_text(offline=not ui.local_staging)
             result["offlinePortal"]["audit"] = ui.audit()
             ui.shutdown()
-            start_portal(args, root, ui, stack)
+            if not ui.local_staging:
+                start_portal(args, root, ui, stack)
             ui.launch("portal")
-            staged = ui.stage_text()
+            if ui.local_staging:
+                staged = result["offlinePortal"]
+                ui.find("选择 " + ui.staged()["name"], action=True)
+                require(ui.staged()["id"] == staged["itemId"], "Cold reopen lost the offline entry")
+            else:
+                staged = ui.stage_text()
             scratch = ui.transfer()
             ui.launch("portal")
             ui.scratch()

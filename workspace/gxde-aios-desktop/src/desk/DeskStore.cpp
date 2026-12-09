@@ -1210,6 +1210,11 @@ bool DeskStore::removeMissing()
     });
 }
 
+void DeskStore::openManualStaging()
+{
+    if (m_portal) m_portal->openManual();
+}
+
 void DeskStore::refreshAvailability()
 {
     if (!m_portal) { fail(tr("本机暂存服务未绑定，未载入本地旧记录。")); return; }

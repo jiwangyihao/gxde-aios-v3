@@ -20,7 +20,7 @@ const nativeChildEnv = () => process.platform === 'win32'
   ? Object.fromEntries(['SystemRoot', 'WINDIR', 'TEMP', 'TMP', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA']
     .filter(key => process.env[key] !== undefined).map(key => [key, process.env[key]])) : {};
 const selectedWorkspaces = new Set(['@gxde-aios/plugin-kit', 'gxde-plugin-workspace', 'gxde-plugin-portal', 'gxde-plugin-todo', 'gxde-plugin-balance', 'gxde-plugin-remote-companion']);
-const hostScripts = ['start-host.mjs', 'local-profile.mjs', 'runtime-manifest.mjs', 'native-runtime.mjs', 'windows-runtime.mjs', 'computer-use-runtime.mjs'];
+const hostScripts = ['start-host.mjs', 'start-portal.mjs', 'local-profile.mjs', 'runtime-manifest.mjs', 'native-runtime.mjs', 'windows-runtime.mjs', 'computer-use-runtime.mjs'];
 const json = async path => JSON.parse(await readFile(path, 'utf8'));
 const inside = (root, path) => {
   const value = relative(root, path);

@@ -82,8 +82,7 @@ function validItem(value: unknown): value is StagedItem {
     && hashPattern.test(value.blob.sha256) && Number.isSafeInteger(value.blob.byteLength) && Number(value.blob.byteLength) >= 0;
 }
 
-function parseState(raw: string, hostId: string): State {
-  const state: unknown = JSON.parse(raw);
+export function validateState(state: unknown, hostId: string): State {
   if (!isRecord(state) || state.version !== 1 || state.hostId !== hostId || !Array.isArray(state.buckets) || !Array.isArray(state.imports)) {
     throw new PortalError('corrupt', 'Unrecognized portal index; refusing to overwrite it.');
   }
@@ -142,20 +141,20 @@ export class PortalStorage {
   readonly root: string;
   readonly blobDir: string;
   readonly limits: Limits;
-  state: State;
-  #releaseLock: () => void;
+  #state?: State;
+  #releaseLock?: () => void;
   #closed = false;
 
-  constructor(dataDir: string, readonly hostId: string, config: PortalConfig) {
+  constructor(dataDir: string, readonly hostId: string, config: PortalConfig, readonly follower = false) {
     validateScope({ hostId, workspaceId: null, sessionId: null }, hostId);
     this.limits = resolveLimits(config);
     this.root = join(resolve(dataDir), 'hosts', digest(hostId));
     this.blobDir = join(this.root, 'blobs');
+    if (follower) return; // Only the authenticated writer creates, collects or commits files.
     mkdirSync(this.blobDir, { recursive: true, mode: 0o700 });
     this.#releaseLock = acquireWriterLock(join(this.root,'writer.sqlite'), () => new PortalError('busy','This host portal store already has a live writer.'));
     try {
-      const index = join(this.root, 'index.json');
-      this.state = existsSync(index) ? parseState(readFileSync(index, 'utf8'), hostId) : { version: 1, hostId, buckets: [], imports: [] };
+      this.#state = this.readIndex();
       // Keep unreadable originals in the index; validate their CAS bytes only when
       // requested so one damaged attachment cannot hide or block unrelated items.
       this.collectGarbage();
@@ -168,6 +167,17 @@ export class PortalStorage {
     }
   }
 
+
+  private readIndex(): State {
+    const index = join(this.root, 'index.json');
+    try { return validateState(JSON.parse(readFileSync(index, 'utf8')), this.hostId); }
+    catch (error) {
+      if (errorCode(error) !== 'ENOENT') throw error;
+      return { version: 1, hostId: this.hostId, buckets: [], imports: [] };
+    }
+  }
+
+  get state(): State { return this.#state ?? this.readIndex(); }
 
   blobPath(hash: string): string {
     if (!hashPattern.test(hash)) throw new PortalError('invalid', 'Invalid content hash.');
@@ -211,7 +221,7 @@ export class PortalStorage {
   }
 
   commit(next: State, blobs: ReadonlyMap<string, Uint8Array> = new Map()): void {
-    if (this.#closed) throw new PortalError('closed', 'Portal store is closed.');
+    if (this.#closed || this.follower) throw new PortalError('closed', 'This process cannot write the portal store.');
     if (next.buckets.length > this.limits.maxScopes) throw new PortalError('limit', 'Scope limit reached.');
     let total = 0;
     const unique = new Map<string, number>();
@@ -233,7 +243,7 @@ export class PortalStorage {
       }
       syncDirectory(this.blobDir);
       atomicWrite(join(this.root, 'index.json'), JSON.stringify(next));
-      this.state = next;
+      this.#state = next;
       syncDirectory(this.root);
     } finally {
       this.collectGarbage();
@@ -250,6 +260,6 @@ export class PortalStorage {
   close(): void {
     if (this.#closed) return;
     this.#closed = true;
-    this.#releaseLock();
+    this.#releaseLock?.();
   }
 }
