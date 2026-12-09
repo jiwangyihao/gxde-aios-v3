@@ -232,12 +232,23 @@ GX.GXSettingsDialog {
         }
     }
 
+    Component {
+        id: headingMeasure
+        TextMetrics {
+            required property Text caption
+            font: caption.font
+            text: caption.text
+        }
+    }
+
     function adaptHeading(row, caption, line, gap) {
         const key = row["entry"].key
+        if (sectionHeadings[key] === caption) return
+        const measure = headingMeasure.createObject(caption, {caption: caption})
         caption.objectName = "settingsHeading_" + key
         sectionHeadings[key] = caption
         // Let the native rule start after the actual caption, including when it wraps.
-        caption.width = Qt.binding(() => Math.min(caption.implicitWidth, Math.max(0, row.width - 16)))
+        caption.width = Qt.binding(() => Math.min(Math.ceil(measure.advanceWidth), Math.max(0, row.width - 16)))
         caption.wrapMode = Text.Wrap
         caption.textFormat = Text.PlainText
         caption.Accessible.role = Accessible.Heading
