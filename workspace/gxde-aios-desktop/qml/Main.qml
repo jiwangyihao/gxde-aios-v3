@@ -209,10 +209,8 @@ Native.GXMainWindow {
         case "todo": root.activate("todo"); break
         }
     }
-    Native.Menu {
-        id: desktopMenu
-        objectName: "desktopMenu"
-        title: qsTr("桌面菜单")
+    component TitleMenu: Native.Menu {
+        id: popupMenu
         // Keep the native controls in the owning window's accessibility tree.
         popupType: Popup.Item
         focus: true
@@ -223,16 +221,21 @@ Native.GXMainWindow {
         rightMargin: Math.max(0, root.x + root.width - area.x - area.width)
         topMargin: Math.max(0, area.y - root.y)
         bottomMargin: Math.max(0, root.y + root.height - area.y - area.height)
-        width: Math.max(1, Math.min(248, root.width - leftMargin - rightMargin))
+        width: Math.max(1, Math.min(implicitWidth, root.width - leftMargin - rightMargin))
         height: Math.max(1, Math.min(implicitHeight, root.height - topMargin - bottomMargin))
-        property Item opener: null
-        property string pendingRoute: ""
         // The GX list remains flickable, but only Menu may choose the next action.
-        Binding { target: desktopMenu.contentItem; property: "keyNavigationEnabled"; value: false }
+        Binding { target: popupMenu.contentItem; property: "keyNavigationEnabled"; value: false }
         onCurrentIndexChanged: {
             if (opened && currentIndex >= 0 && contentItem.contentHeight > contentItem.height)
                 contentItem.positionViewAtIndex(currentIndex, ListView.Contain)
         }
+    }
+    TitleMenu {
+        id: desktopMenu
+        objectName: "desktopMenu"
+        title: qsTr("桌面菜单")
+        property Item opener: null
+        property string pendingRoute: ""
         function openFrom(anchor) {
             opener = anchor
             pendingRoute = ""
@@ -265,7 +268,7 @@ Native.GXMainWindow {
             objectName: "settingsMenuItem"; text: qsTranslate("ChatWorkspace", "设置"); Accessible.name: text
             onTriggered: desktopMenu.activateRoute("settings")
         }
-        Native.Menu {
+        TitleMenu {
             objectName: "appearanceMenu"; title: qsTr("外观")
             ButtonGroup { id: schemeChoices }
             Native.MenuItem {
@@ -294,6 +297,7 @@ Native.GXMainWindow {
                                     ? root.appOwnedEngine.statusText : qsTr("外接宿主，不由桌面管理。")
             onTriggered: { if (root.canRestartSelectedCore) root.appOwnedEngine.restart() }
         }
+        Native.MenuSeparator {}
         Native.MenuItem {
             objectName: "windowBackgroundMenuItem"
             text: qsTranslate("TitleBarMenu", "设置窗口背景")
