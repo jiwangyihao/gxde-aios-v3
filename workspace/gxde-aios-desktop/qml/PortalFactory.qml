@@ -137,7 +137,10 @@ GX.Frame {
                             title: modelData.label
                             displayTitle: actionId === "ocr" ? qsTr("提取文字") : actionId === "describe" ? qsTr("生成描述")
                                 : factory.compactImageActions && actionId === "save_as" ? qsTr("保存图片…")
-                                : factory.compactImageActions && actionId === "todo" ? qsTr("添加到待办") : title
+                                : factory.compactImageActions && actionId === "todo" ? qsTr("添加到待办")
+                                // Keep 路径 / 空白 / 草稿 together without forcing a break on wider tiles.
+                                : actionId === "copy_path" || actionId === "trim" || actionId === "todo"
+                                    ? title.replace(/([\u4e00-\u9fff])([\u4e00-\u9fff])$/, "$1\u2060$2") : title
                             Accessible.name: factory.compactImageActions ? displayTitle : title
                             showGlyph: !factory.compactImageActions || actionId === "describe"
                             detail: modelData.model ? qsTr("需要模型 · 放入聊天草稿")
