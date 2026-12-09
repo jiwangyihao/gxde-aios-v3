@@ -15,11 +15,7 @@ function canvas(dark, picture) {
     return dark ? (picture ? "#c71c1c1e" : "#151515") : (picture ? "#d1ffffff" : "#ffffff")
 }
 
-function sidebar(dark, picture, material) {
-    if (picture) return dark ? "#73202022" : "#73f7f7f8"
-    if (material) return dark ? "#f5171717" : "#f5f7f7f8"
-    return dark ? "#171717" : "#f7f7f8"
-}
+function frame(dark) { return dark ? "#171717" : "#f7f7f8" }
 
 function detailFill(dark) { return dark ? "#212121" : "#f7f7f8" }
 function detailEdge(dark) { return dark ? "#393939" : "#e3e3e3" }

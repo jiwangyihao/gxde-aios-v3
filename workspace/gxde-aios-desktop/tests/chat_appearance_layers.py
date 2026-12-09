@@ -1,13 +1,39 @@
 """Measure application artwork separately from the desktop underneath the chat window."""
 from collections import Counter
 import os
+from math import ceil, sqrt
 from statistics import median
 
-from PIL import ImageGrab
+from PIL import Image, ImageDraw, ImageGrab
 from attachments.verify import require
 from genuine_shell_x11 import Background
 from portal_popup_x11 import Native
 
+
+def frame_alpha(alpha, frame, radius, scale):
+    """Mask pixel centers using the native frame geometry, never the image's painted footprint."""
+    def histogram(inset):
+        x, y, w, h = (v * scale for v in frame)
+        lo, hi = x + inset, x + w - inset
+        top, bottom = y + inset, y + h - inset
+        r = max(0, radius * scale - inset)
+        mask = Image.new('1', alpha.size)
+        pen = ImageDraw.Draw(mask)
+        for row in range(ceil(top - .5), ceil(bottom - .5)):
+            dy = max(0, top + r - (row + .5), (row + .5) - (bottom - r))
+            cut = r - sqrt(max(0, r*r - dy*dy))
+            pen.line((ceil(lo + cut - .5), row, ceil(hi - cut - .5) - 1, row), fill=1)
+        return alpha.histogram(mask=mask)
+
+    full = histogram(0)
+    # The first mask includes the complete rounded client, including the T junction.
+    # Additionally disallow even partial transparency away from the antialiased outermost edge.
+    core = histogram(1)
+    result = {'logicalFrame': list(frame), 'outerRadiusDIP': radius, 'scale': scale,
+              'insidePixels': sum(full), 'alphaZeroInside': full[0], 'nonOpaqueCore': sum(core[:255])}
+    require(result['insidePixels'] > 0 and not full[0] and not result['nonOpaqueCore'],
+            'Transparent pixels inside the independently defined native frame: '+str(result))
+    return result
 
 def window_fields(native, xid, box, margins, visual):
     # This witness uses solid pictures; sample both ends of the titlebar fill away from controls.
@@ -36,13 +62,9 @@ def window_fields(native, xid, box, margins, visual):
     return result
 
 
-def assert_material(fields, active):
-    side, card = (fields[n]['alpha'] for n in ('sidebar', 'content'))
-    if active:
-        require(0 < side[0] <= side[1] < 255 and card == [255, 255],
-                'Expected a translucent sidebar and an opaque reading surface: '+str(fields))
-    else:
-        require(side == card == [255,255], 'Fallback is not fully opaque: '+str(fields))
+def assert_opaque_fields(fields):
+    require(all(field['alpha'] == [255, 255] for field in fields.values()),
+            'The app frame must back every interior field, independent of compositor support: '+str(fields))
 
 
 def outside_pair(profile, box, fields, until):
@@ -65,7 +87,7 @@ def outside_pair(profile, box, fields, until):
             bg.close()
     finally:
         n.close()
-    for item in pair: assert_material(item['fields'], False)
+    for item in pair: assert_opaque_fields(item['fields'])
     for name in ('sidebar','content'):
         require(pair[0]['fields'][name]['rgb']==pair[1]['fields'][name]['rgb'],
                 'External desktop color leaked through the '+name)

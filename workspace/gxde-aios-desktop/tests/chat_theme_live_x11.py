@@ -18,7 +18,7 @@ from attachments.desktop import _Accessibility, _CHECKED, _private_environment, 
 from attachments.verify import boot_display, line, require, stop
 from mascot_theme.verify_x11 import active_window, client_box, digest
 from genuine_shell_x11 import BAR_HEIGHT, BUTTON_WIDTH, MARGINS
-from chat_appearance_layers import assert_material, outside_pair, picture_mix, window_fields
+from chat_appearance_layers import assert_opaque_fields, frame_alpha, outside_pair, picture_mix, window_fields
 from todo_compact_surface import _X11, _format_info
 
 
@@ -223,6 +223,12 @@ def exercise(args, profile, stack, report):
                 image = Image.frombytes('RGBA', (c-a,d-b), raw.data, 'raw', 'BGRA', raw.stride*4, 1)
                 raw_paint[name] = dict(premultiplied=colors(image.convert('RGB')), alpha=image.getchannel('A').getextrema())
         report['stages'][stage]={'expected':expected,'match':good>=2,'regions':rois,'paint':data,'client':raw_paint}
+        raw = native.image(window_id, (0, 0, width, y1-y0), visual)
+        require(visual['depth'] == 32 and visual['channels']['alpha'] == [24, 255],
+                'The full-frame alpha gate requires the original ARGB32 client; RGB is not alpha evidence')
+        alpha = Image.frombytes('RGBA', (raw.width, raw.height), raw.data, 'raw', 'BGRA', raw.stride*4, 1).getchannel('A')
+        report['stages'][stage]['frameAlpha'] = frame_alpha(alpha, (left, top, width-left-right, y1-y0-top-bottom),
+                                                            12 if args.kwin and not args.software_scenegraph else 0, 1)
     choose('system'); observe('selected-system','light')
     announce('portal dark'); observe('portal-dark','dark')
     announce('portal light'); observe('portal-light','light')
@@ -268,14 +274,14 @@ def exercise(args, profile, stack, report):
     for mode in ('light','dark'):
         choose(mode)
         if mode=='dark': toggle_picture(False)
-        clear=fields(); assert_material(clear,bool(args.kwin))
+        clear=fields(); assert_opaque_fields(clear)
         if not args.kwin: report['outsidePairs'][mode]=outside_pair(profile,client_box(xid),fields,until)
         set_picture(images[0],first=mode=='light'); first=fields(); observe('picture-a-'+mode,mode)
         set_picture(images[1]); second=fields(); observe('picture-b-'+mode,mode)
         report['layers'][mode]={'clear':clear,'a':first,'b':second,'visiblePictureFraction':picture_mix(first,second,pictures)}
     for path in images: path.unlink()  # Restore must use the stored copy, not the original input path.
     toggle_picture(False); appearance('dark',False,switch_material=True)
-    clear_dark=fields(); assert_material(clear_dark,False)
+    clear_dark=fields(); assert_opaque_fields(clear_dark)
     close_chat(); proc,xid,window_id,visual=start_chat()
     require(not checked_background(),'Hidden picture re-enabled on cold start')
     appearance('dark',False); require(same_fields(fields(),clear_dark),'Cold dark fallback changed')
