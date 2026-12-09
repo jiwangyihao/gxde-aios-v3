@@ -6,7 +6,6 @@
 // recorded. The observer lives with this application's X connection so that a
 // missing/late receipt cannot be mistaken for a subsequent gesture.
 #include <QHash>
-#include <QLibrary>
 #include <QLoggingCategory>
 #include <QSet>
 #include <QSocketNotifier>
@@ -16,7 +15,7 @@
 #include <functional>
 #include <utility>
 
-#if defined(Q_OS_LINUX) && QT_CONFIG(xcb) && __has_include(<X11/extensions/record.h>)
+#if defined(Q_OS_LINUX) && QT_CONFIG(xcb)
 #define GXDE_DESK_XDND_RECEIPTS 1
 #include <X11/Xlib.h>
 #include <X11/extensions/record.h>
@@ -81,49 +80,6 @@ private:
 #ifdef GXDE_DESK_XDND_RECEIPTS
 class DeskReceiptObserver final : public QObject
 {
-    // Optional runtime dependencies: do not make non-X11 production builds link
-    // X11/Xtst, or depend on Qt's private QXcbDrag ABI.
-    struct Api {
-        QLibrary x11{QStringLiteral("X11"), 6}, xtst{QStringLiteral("Xtst"), 6};
-#define DESK_X_FUNCTION(name) decltype(&name) name##Fn = nullptr
-        DESK_X_FUNCTION(XOpenDisplay);
-        DESK_X_FUNCTION(XCloseDisplay);
-        DESK_X_FUNCTION(XSync);
-        DESK_X_FUNCTION(XLastKnownRequestProcessed);
-        DESK_X_FUNCTION(XConnectionNumber);
-        DESK_X_FUNCTION(XInternAtom);
-        DESK_X_FUNCTION(XGetSelectionOwner);
-        DESK_X_FUNCTION(XRecordQueryVersion);
-        DESK_X_FUNCTION(XRecordIdBaseMask);
-        DESK_X_FUNCTION(XRecordCreateContext);
-        DESK_X_FUNCTION(XRecordEnableContextAsync);
-        DESK_X_FUNCTION(XRecordProcessReplies);
-        DESK_X_FUNCTION(XRecordDisableContext);
-        DESK_X_FUNCTION(XRecordFreeContext);
-        DESK_X_FUNCTION(XRecordFreeData);
-#undef DESK_X_FUNCTION
-        bool load()
-        {
-#define DESK_LOAD(lib, name) name##Fn = reinterpret_cast<decltype(name##Fn)>(lib.resolve(#name)); if (!name##Fn) return false
-            DESK_LOAD(x11, XOpenDisplay);
-            DESK_LOAD(x11, XCloseDisplay);
-            DESK_LOAD(x11, XSync);
-            DESK_LOAD(x11, XLastKnownRequestProcessed);
-            DESK_LOAD(x11, XConnectionNumber);
-            DESK_LOAD(x11, XInternAtom);
-            DESK_LOAD(x11, XGetSelectionOwner);
-            DESK_LOAD(xtst, XRecordQueryVersion);
-            DESK_LOAD(xtst, XRecordIdBaseMask);
-            DESK_LOAD(xtst, XRecordCreateContext);
-            DESK_LOAD(xtst, XRecordEnableContextAsync);
-            DESK_LOAD(xtst, XRecordProcessReplies);
-            DESK_LOAD(xtst, XRecordDisableContext);
-            DESK_LOAD(xtst, XRecordFreeContext);
-            DESK_LOAD(xtst, XRecordFreeData);
-#undef DESK_LOAD
-            return true;
-        }
-    } m_api;
 
     struct Enter {
         quint32 source = 0, target = 0, destination = 0, version = 0, action = 0;
@@ -159,14 +115,14 @@ class DeskReceiptObserver final : public QObject
     bool ours(quint32 window) const { return window && (window & m_clientMask) == m_client; }
     unsigned long fence()
     {
-        m_api.XSyncFn(m_qt, false);
-        return m_api.XLastKnownRequestProcessedFn(m_qt);
+        XSync(m_qt, false);
+        return XLastKnownRequestProcessed(m_qt);
     }
     static void record(XPointer closure, XRecordInterceptData *data)
     {
         auto *self = reinterpret_cast<DeskReceiptObserver *>(closure);
         self->observe(*data);
-        self->m_api.XRecordFreeDataFn(data);
+        XRecordFreeData(data);
     }
     void observe(const XRecordInterceptData &data)
     {
@@ -348,22 +304,22 @@ public:
     explicit DeskReceiptObserver(QWindow *window) : QObject(qGuiApp)
     {
         auto *native = qGuiApp->nativeInterface<QNativeInterface::QX11Application>();
-        if (!native || !m_api.load()) return;
+        if (!native) return;
         m_qt = native->display();
         if (!m_qt) return;
         // Qt may have selected a different server via -display. A resource ID
         // only identifies our client on that same server, not on $DISPLAY.
         const char *server = DisplayString(m_qt);
-        m_control = m_api.XOpenDisplayFn(server);
-        m_data = m_api.XOpenDisplayFn(server);
+        m_control = XOpenDisplay(server);
+        m_data = XOpenDisplay(server);
         if (!m_control || !m_data) return;
         int major = 0, minor = 0;
-        if (!m_api.XRecordQueryVersionFn(m_control, &major, &minor) || major != 1 || minor < 13) return;
-        m_clientMask = m_api.XRecordIdBaseMaskFn(m_control);
+        if (!XRecordQueryVersion(m_control, &major, &minor) || major != 1 || minor < 13) return;
+        m_clientMask = XRecordIdBaseMask(m_control);
         XRecordClientSpec client = window->winId();
         m_client = client & m_clientMask;
         if (!m_client) return;
-        const auto atom = [this](const char *name) { return quint32(m_api.XInternAtomFn(m_control, name, false)); };
+        const auto atom = [this](const char *name) { return quint32(XInternAtom(m_control, name, false)); };
         m_selection = atom("XdndSelection");
         m_enterAtom = atom("XdndEnter");
         m_leaveAtom = atom("XdndLeave");
@@ -373,7 +329,7 @@ public:
         m_copyAtom = atom("XdndActionCopy");
         m_linkAtom = atom("XdndActionLink");
         // We cannot reconstruct drops from before observation began.
-        const auto owner = quint32(m_api.XGetSelectionOwnerFn(m_control, m_selection));
+        const auto owner = quint32(XGetSelectionOwner(m_control, m_selection));
         if (ours(owner)) m_unknownSources.insert(owner);
         XRecordRange ownership{}, messages{};
         ownership.core_requests = {22, 22}; // SetSelectionOwner envelope only.
@@ -382,36 +338,36 @@ public:
         // Ignore the intervening notification types; these contain no device or property data.
         messages.delivered_events = {SelectionRequest, ClientMessage};
         XRecordRange *ranges[] = {&ownership, &messages};
-        m_context = m_api.XRecordCreateContextFn(m_control, XRecordFromClientSequence,
+        m_context = XRecordCreateContext(m_control, XRecordFromClientSequence,
                                                &client, 1, ranges, 2);
         if (!m_context) return;
-        m_api.XSyncFn(m_control, false);
-        if (!m_api.XRecordEnableContextAsyncFn(m_data, m_context, record, reinterpret_cast<XPointer>(this)))
+        XSync(m_control, false);
+        if (!XRecordEnableContextAsync(m_data, m_context, record, reinterpret_cast<XPointer>(this)))
             return;
         m_ready = m_started;
-        auto *notifier = new QSocketNotifier(m_api.XConnectionNumberFn(m_data), QSocketNotifier::Read, this);
-        connect(notifier, &QSocketNotifier::activated, this, [this] { m_api.XRecordProcessRepliesFn(m_data); });
+        auto *notifier = new QSocketNotifier(XConnectionNumber(m_data), QSocketNotifier::Read, this);
+        connect(notifier, &QSocketNotifier::activated, this, [this] { XRecordProcessReplies(m_data); });
     }
     ~DeskReceiptObserver() override
     {
         if (m_context) {
-            m_api.XRecordDisableContextFn(m_control, m_context);
-            m_api.XRecordFreeContextFn(m_control, m_context);
-            m_api.XSyncFn(m_control, false);
+            XRecordDisableContext(m_control, m_context);
+            XRecordFreeContext(m_control, m_context);
+            XSync(m_control, false);
         }
-        if (m_data) m_api.XCloseDisplayFn(m_data);
-        if (m_control) m_api.XCloseDisplayFn(m_control);
+        if (m_data) XCloseDisplay(m_data);
+        if (m_control) XCloseDisplay(m_control);
     }
     void attach(DeskDragReceipt *receipt, const QStringList &formats)
     {
         if (!m_ready) return;
         for (const auto &format : formats) {
             const auto name = format.toLatin1();
-            const auto atom = quint32(m_api.XInternAtomFn(m_control, name.constData(), false));
+            const auto atom = quint32(XInternAtom(m_control, name.constData(), false));
             if (atom) receipt->m_formats.insert(atom);
         }
         receipt->m_firstSequence = fence();
-        m_api.XRecordProcessRepliesFn(m_data);
+        XRecordProcessReplies(m_data);
         m_receipts.removeIf([](const auto &entry) { return entry.isNull(); });
         m_receipts.append(receipt);
         receipt->m_observer = this;
@@ -419,7 +375,7 @@ public:
     void returned(DeskDragReceipt *receipt)
     {
         receipt->m_lastSequence = fence();
-        m_api.XRecordProcessRepliesFn(m_data);
+        XRecordProcessReplies(m_data);
     }
 };
 #endif

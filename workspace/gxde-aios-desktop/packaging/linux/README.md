@@ -10,6 +10,8 @@
 
 在目标 Debian 系发行版的原生构建环境中，准备已有 Desktop 构建依赖、CMake、Ninja、`dpkg-dev`、`binutils`，以及该系统 Qt 的 `qtpaths6`、`qmlimportscanner`。Qt 必须为 6.10.0 或更新的 Qt 6；较旧的 stock Qt 不能满足要求。
 
+使用 xcb 的 Linux 桌面构建需要 `libx11-dev` 和 `libxtst-dev`，以编译源端 XRecord 拖出回执观察器。原生运行依赖由 `dpkg-shlibdeps` 从实际 ELF 推导。
+
 构建前还必须有同一原生架构的真实上游包：
 
 | 用途 | 实际 Debian 二进制包名 | 固定源码所需版本 |
