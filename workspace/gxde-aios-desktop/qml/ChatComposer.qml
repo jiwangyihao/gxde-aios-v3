@@ -270,7 +270,7 @@ SurfaceCard {
                 selectByMouse: true
                 selectByKeyboard: true
                 persistentSelection: true
-                placeholderTextColor: GX.GxdePalette.dialogMessage
+                placeholderTextColor: Colors.secondaryInk(GX.GxdeTheme.isDark)
                 Accessible.name: qsTr("消息草稿")
                 Accessible.description: root.editorDescription
                 onTextChanged: {

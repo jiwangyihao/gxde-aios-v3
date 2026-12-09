@@ -5,6 +5,7 @@ import QtQml.Models
 import Gxde.Native 1.0
 import QtQuick.Controls.Gxde 1.0 as GX
 import "ShellMetrics.js" as Metrics
+import "ChatColors.js" as Colors
 
 GX.Frame {
     id: root
@@ -535,7 +536,7 @@ GX.Frame {
             visible: !root.codeMode
             Layout.topMargin: Metrics.spaceXL
             Layout.fillWidth: true
-            GX.Label { Layout.fillWidth: true; leftPadding: Metrics.spaceS; text: qsTr("会话"); color: GX.GxdePalette.textDisabled; Accessible.role: Accessible.Heading }
+            GX.Label { Layout.fillWidth: true; leftPadding: Metrics.spaceS; text: qsTr("会话"); color: Colors.secondaryInk(GX.GxdeTheme.isDark); Accessible.role: Accessible.Heading }
             GX.ToolButton {
                 objectName: "selectChatSessions"
                 visible: root.listToolsOpen || root.multiSelect
@@ -789,7 +790,7 @@ GX.Frame {
                                 text: root.timeLabel(row.session)
                                 textFormat: Text.PlainText
                                 font.pixelSize: Metrics.captionSize
-                                color: row.highlighted ? selection.accent : GX.GxdePalette.textDisabled
+                                color: row.highlighted ? selection.accent : Colors.secondaryInk(GX.GxdeTheme.isDark)
                                 Accessible.ignored: true
                             }
                             ActionIconButton {
@@ -873,14 +874,14 @@ GX.Frame {
                     AppGlyph {
                         anchors.horizontalCenter: parent.horizontalCenter
                         glyph: "conversation"; width: 22; height: 22
-                        color: GX.GxdePalette.dialogMessage
+                        color: Colors.secondaryInk(GX.GxdeTheme.isDark)
                     }
                     GX.Label {
                         width: parent.width
                         text: search.text.length ? qsTr("没有匹配的会话")
                               : root.engine.connected ? qsTr("暂无会话") : qsTr("连接主机后查看会话")
                         horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
-                        color: GX.GxdePalette.dialogMessage
+                        color: Colors.secondaryInk(GX.GxdeTheme.isDark)
                     }
                 }
             }

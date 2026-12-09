@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import QtQuick.Controls.Gxde 1.0 as Native
 import QtQuick.Dialogs as Dialogs
 import Gxde.Native 1.0 as App
+import "ChatColors.js" as Colors
 
 Native.GXMainWindow {
     id: root
@@ -55,11 +56,12 @@ Native.GXMainWindow {
     titlebar.title: root.title
     titlebar.iconName: ""
     titlebar.iconSource: appExtensions.xiaoaiTitleAvatar.toString() || "qrc:/app/icon.svg"
-    titlebar.backgroundTransparent: !root.appPlatform.chatBackdropActive || root.windowBackground.isSet
+    titlebar.backgroundTransparent: root.windowBackground.isSet
     titlebar.background: Rectangle {
-        // The native gradient alone loses light-theme caption contrast over a dark desktop.
-        visible: !root.titlebar.backgroundTransparent
-        color: Qt.alpha(Native.GxdePalette.window, 0.6)
+        // GXTK7 paints its title gradient in the content item, above this contrast layer.
+        visible: root.windowBackground.isSet || root.appPlatform.chatBackdropActive
+        color: root.windowBackground.isSet ? Qt.alpha(Colors.canvas(Native.GxdeTheme.isDark, false), 0.12)
+                                           : Qt.alpha(Native.GxdePalette.window, 0.6)
     }
     titlebar.menuVisible: true
     titlebar.menu: desktopMenu
@@ -84,9 +86,10 @@ Native.GXMainWindow {
         }
         onRejected: root.restoreFocus(root.titlebar.optionButton)
     }
-    windowColor: Native.GxdePalette.window
+    windowColor: Colors.sidebar(Native.GxdeTheme.isDark, false, false)
     borderColor: Native.GxdePalette.frameBorder
-    translucentBackground: appPlatform.chatBackdropActive
+    // Transparent pixels in a user picture belong to the app, not the desktop behind it.
+    translucentBackground: appPlatform.chatBackdropActive && !windowBackground.isSet
     Binding on windowRadius {
         // GXMainWindow masks its entire decorated frame with a shader. The raster backend cannot draw it.
         when: root.contentItem.GraphicsInfo.api === GraphicsInfo.Software

@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import QtQml.Models
 import QtQuick.Controls.Gxde 1.0 as GX
 import "ShellMetrics.js" as Metrics
+import "ChatColors.js" as Colors
 
 FocusScope {
     id: root
@@ -302,7 +303,7 @@ FocusScope {
             GX.Label {
                 Layout.fillWidth: true
                 text: qsTr("工作区")
-                color: GX.GxdePalette.textDisabled
+                color: Colors.secondaryInk(GX.GxdeTheme.isDark)
                 font.pixelSize: Metrics.bodySize
                 Accessible.role: Accessible.Heading
             }
@@ -419,7 +420,7 @@ FocusScope {
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
                         font.pixelSize: Metrics.captionSize
-                        color: row.highlighted ? selection.accent : GX.GxdePalette.textDisabled
+                        color: row.highlighted ? selection.accent : Colors.secondaryInk(GX.GxdeTheme.isDark)
                         Accessible.ignored: true
                     }
                     ActionIconButton {
