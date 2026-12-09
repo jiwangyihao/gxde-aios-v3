@@ -234,8 +234,12 @@ GX.GXSettingsDialog {
 
     Component {
         id: headingMeasure
-        TextMetrics {
+        Text {
             required property Text caption
+            visible: false
+            Accessible.ignored: true
+            textFormat: Text.PlainText
+            renderType: caption.renderType
             font: caption.font
             text: caption.text
         }
@@ -247,14 +251,17 @@ GX.GXSettingsDialog {
         const measure = headingMeasure.createObject(caption, {caption: caption})
         caption.objectName = "settingsHeading_" + key
         sectionHeadings[key] = caption
-        // Let the native rule start after the actual caption, including when it wraps.
-        caption.width = Qt.binding(() => Math.min(Math.ceil(measure.advanceWidth), Math.max(0, row.width - 16)))
+        // The shaped unwrapped Text includes glyph overhang; font advances alone can wrap the last glyph.
+        caption.width = Qt.binding(() => Math.min(Math.ceil(measure.implicitWidth), Math.max(0, row.width - 16)))
         caption.wrapMode = Text.Wrap
         caption.textFormat = Text.PlainText
         caption.Accessible.role = Accessible.Heading
         caption.Accessible.name = Qt.binding(() => caption.text)
-        line.height = Qt.binding(() => Math.max(20, caption.implicitHeight))
-        row.height = Qt.binding(() => line.height + gap)
+        if (line === caption)
+            caption.height = undefined   // Reset the SDK's fixed subtitle height to the natural wrapped height.
+        else
+            line.height = Qt.binding(() => Math.max(20, caption.implicitHeight))
+        row.height = Qt.binding(() => Math.max(20, line.height) + gap)
     }
 
     function focusedSection() {

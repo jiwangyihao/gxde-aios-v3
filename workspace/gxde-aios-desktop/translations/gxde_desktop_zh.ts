@@ -4,6 +4,10 @@
     <context>
         <name>RemoteController</name>
         <message>
+            <source>Host is not configured. Set the Remote service URL in the DSH plugin settings.</source>
+            <translation>主机尚未配置。请在 DSH 插件设置中填写远程服务地址。</translation>
+        </message>
+        <message>
             <source>The service completed binding, but the plugin has not confirmed saving the Host authorization. Refresh status to check it.</source>
             <translation>服务已完成配对，但插件尚未确认已保存主机授权。请刷新状态核对。</translation>
         </message>

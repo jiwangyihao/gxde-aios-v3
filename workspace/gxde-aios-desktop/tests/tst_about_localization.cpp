@@ -412,17 +412,28 @@ private slots:
         QTest::addColumn<QString>("localeName");
         QTest::addColumn<bool>("narrow");
         QTest::addColumn<bool>("longCaption");
-        QTest::newRow("fr_CA-wide") << QStringLiteral("fr_CA") << false << false;
-        QTest::newRow("fr_CA-narrow") << QStringLiteral("fr_CA") << true << false;
-        QTest::newRow("zh_CN-wide") << QStringLiteral("zh_CN") << false << false;
-        QTest::newRow("zh_CN-narrow") << QStringLiteral("zh_CN") << true << false;
-        QTest::newRow("long-translation-wide") << QStringLiteral("fr_CA") << false << true;
-        QTest::newRow("long-translation-narrow") << QStringLiteral("fr_CA") << true << true;
+        QTest::addColumn<bool>("largeFont");
+        QTest::newRow("fr_CA-wide") << QStringLiteral("fr_CA") << false << false << false;
+        QTest::newRow("fr_CA-narrow") << QStringLiteral("fr_CA") << true << false << false;
+        QTest::newRow("zh_CN-wide") << QStringLiteral("zh_CN") << false << false << false;
+        QTest::newRow("zh_CN-narrow") << QStringLiteral("zh_CN") << true << false << false;
+        QTest::newRow("long-translation-wide") << QStringLiteral("fr_CA") << false << true << false;
+        QTest::newRow("long-translation-narrow") << QStringLiteral("fr_CA") << true << true << false;
+        QTest::newRow("zh_CN-large-font") << QStringLiteral("zh_CN") << true << false << true;
+        QTest::newRow("long-translation-large-font") << QStringLiteral("fr_CA") << true << true << true;
     }
 
     void settingsGroupNavigation()
     {
         QFETCH(QString, localeName); QFETCH(bool, narrow); QFETCH(bool, longCaption);
+        QFETCH(bool, largeFont);
+        const QFont systemFont = QApplication::font();
+        const auto restoreSystemFont = qScopeGuard([&] { if (largeFont) QApplication::setFont(systemFont); });
+        if (largeFont) {
+            QFont enlarged = systemFont;
+            enlarged.setPixelSize(24);
+            QApplication::setFont(enlarged);
+        }
         DesktopTranslations translations;
         QVERIFY(translations.install(QLocale(localeName)));
         LongGroupTranslation extra;
@@ -490,7 +501,12 @@ private slots:
             QVERIFY(headingInterface);
             QCOMPARE(headingInterface->role(), QAccessible::Heading);
             QCOMPARE(headingInterface->text(QAccessible::Name), caption->property("text").toString());
-            // A short group title leaves room for the native horizontal rule.
+            // A caption that fits stays on one line without taking space from the rule.
+            const bool fits = groupHeading->implicitWidth() <= groupHeading->parentItem()->width() - 16;
+            QVERIFY2(fits ? groupHeading->property("lineCount").toInt() == 1
+                          : groupHeading->property("lineCount").toInt() > 1, keys[index]);
+            if (longCaption && index == Extensions) QVERIFY(!fits);
+            if (largeFont && index == Desktop) QCOMPARE(groupHeading->property("font").value<QFont>().pixelSize(), 24);
             QVERIFY(groupHeading->width() <= groupHeading->implicitWidth() + 1);
             const auto heading = titles[index] ? QCoreApplication::translate(contexts[index], titles[index])
                                                : accessible->text(QAccessible::Name);
@@ -579,7 +595,10 @@ private slots:
                     const auto restoreFont = qScopeGuard([&] { QApplication::setFont(originalFont); });
                     const auto initialWidth = submit->implicitWidth();
                     QFont large = originalFont;
-                    large.setPointSizeF(qMax<qreal>(18.0, originalFont.pointSizeF() * 1.6));
+                    if (originalFont.pixelSize() > 0)
+                        large.setPixelSize(qRound(originalFont.pixelSize() * 1.6));
+                    else
+                        large.setPointSizeF(qMax<qreal>(18.0, originalFont.pointSizeF() * 1.6));
                     QApplication::setFont(large);
                     QTRY_VERIFY(submit->implicitWidth() > initialWidth);
                     QString problem;
