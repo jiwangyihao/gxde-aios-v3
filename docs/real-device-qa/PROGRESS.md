@@ -26,6 +26,18 @@
 
 本批在同一台 GXDE OS 原机跑完 18 项，16 项通过，F026、F035 两项失败。加上前批三项，累计 19/144。通过项分别对应 `700d2c2d` 或 `bf97cb9a` 的真实安装窗和随包入口。
 
+<details>
+<summary>其余六张原机对照图</summary>
+
+- F034 · [批量删除确认窗口](images/f034-bulk-confirm-before-concurrent-add.png)
+- F038 · [缺少 PDF 关联时的提示](images/f038-pdf-none.png)
+- F039 · [有效链接的真实地址菜单](images/f039-link-decoded.png)
+- F013 · [未选择会话的欢迎页](images/f013-welcome-unselected.png)
+- F026 · [同版本连接宿主后可以暂存](images/f026-connected-control.png)
+- F125 · [并发拖排的旧修订提示](images/f125-same-owner-stale-order.png)
+
+</details>
+
 **F032 全局拖入与自动面板。** `bf97cb9a` 在关闭自动弹出时保持 Portal 隐藏；开启后持有真实拖拽，原本隐藏的面板在放下前映射，源窗保有焦点。取消零写入；明确投递仅新增一次暂存，无模型调用、上传或消息发送。[物理拖动时出现的正式面板](images/f032-global-drag-overlay.png)
 
 **F035 原机未通过。** 在 `bf97cb9a` 上，固定项拖出后保留，按 Esc 取消时目标未收件。未固定项送给 XDND v5 目标时，目标实际收到 19 字节并发送肯定 Finished，源窗口仍提示保留，宿主未收到移除请求。已重新打开该行。[拖出后仍显示保留的原窗](images/f035-retained-after-finished.png)
