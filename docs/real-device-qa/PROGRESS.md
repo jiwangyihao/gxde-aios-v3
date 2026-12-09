@@ -2,7 +2,7 @@
 
 **GXDE OS 优先验收正版 GXTK7 的聊天、传送门、待办和设置界面。** [34 个取景场景](GXDE-VISUAL-BASELINE.md) · [历次图片及受测版本](GXDE-VISUAL-IMAGES.md)
 
-## 12 月 9 日 · GXDE OS 真机整行通过 11/144
+## 12 月 9 日 · GXDE OS 真机整行通过 12/144
 
 在 GXDE OS 25.5 的 2560×1600 内屏上，从正式桌面项启动待办。以下三项使用同一安装件，进程实际加载了 Qt 6.8.2、GXTK7 `c69c9a0e` 和 Bernese `dd60c118`。
 
@@ -23,6 +23,8 @@
 | [![同名两项里只有目标已勾选](images/f050-same-name-checked.png)](images/f050-same-name-checked.png) | [![冷开后只剩同一个已完成事项](images/f050-cold-survivor.png)](images/f050-cold-survivor.png) |
 
 ### 传送门批量实测
+
+**F036 暂存区去重与清理。** `bf97cb9a` 对同一文件重复拖入复用原 ID，同名不同内容分别保留。三项限额下第四项收到 413，原列表保持。已固定的失效引用不被清理，取消固定后只清除该 ID。[清理后保留同名两项](images/f036-clean-missing-only.png)
 
 **F057 关于窗口显示独立版本。** 对已安装的 `bf97cb9a`，中文已连接窗口分别显示应用 0.1.0 和扩展桥 0.4.0；英文离线窗口仍显示应用 0.1.0，扩展桥显示 Unknown。两种语言均从正式标题栏菜单进入。[英文离线关于窗](images/f057-about-english-offline.png) · [中文已连接关于窗](images/f057-about-chinese-online.png)
 
