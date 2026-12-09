@@ -2,7 +2,7 @@
 
 **GXDE OS 优先验收正版 GXTK7 的聊天、传送门、待办和设置界面。** [34 个取景场景](GXDE-VISUAL-BASELINE.md) · [历次图片及受测版本](GXDE-VISUAL-IMAGES.md)
 
-## 12 月 9 日 · GXDE OS 真机整行通过 12/144
+## 12 月 9 日 · GXDE OS 真机整行通过 14/144
 
 在 GXDE OS 25.5 的 2560×1600 内屏上，从正式桌面项启动待办。以下三项使用同一安装件，进程实际加载了 Qt 6.8.2、GXTK7 `c69c9a0e` 和 Bernese `dd60c118`。
 
@@ -23,6 +23,12 @@
 | [![同名两项里只有目标已勾选](images/f050-same-name-checked.png)](images/f050-same-name-checked.png) | [![冷开后只剩同一个已完成事项](images/f050-cold-survivor.png)](images/f050-cold-survivor.png) |
 
 ### 传送门批量实测
+
+**F026 原机未通过。** `bf97cb9a` 的独立桌面项能打开传送门。新资料不配置 DSH 时，窗口显示暂存区只读，添加操作未保存条目。连接测试 Host 后，同一入口的一次添加成功。「无 DSH 仍能本地暂存」重新列为未收口；原有隔离通过保留在历史记录中。[离线只读原图](images/f026-offline-entry-readonly.png)
+
+**F038 打开、预览与播放。** `bf97cb9a` 对 TXT、PDF、WAV 的三种动作均向独立默认程序交接原件字节。无关联时分别提示相应 MIME，取消没有启动接收端。[正式窗口提交预览请求](images/f038-owned-pdf-handler.png)
+
+**F040 下载取消及失败保留。** 在自有回环服务取消下载时无请求、无文件。64 KiB 私有目标写满时旧文件和暂存项均保留，换路径重试与原始字节相同。[窗口提示临时文件写入不完整](images/f040-preserve-download-target.png)
 
 **F036 暂存区去重与清理。** `bf97cb9a` 对同一文件重复拖入复用原 ID，同名不同内容分别保留。三项限额下第四项收到 413，原列表保持。已固定的失效引用不被清理，取消固定后只清除该 ID。[清理后保留同名两项](images/f036-clean-missing-only.png)
 
