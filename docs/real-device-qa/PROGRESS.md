@@ -2,7 +2,7 @@
 
 **GXDE OS 优先验收正版 GXTK7 的聊天、传送门、待办和设置界面。** [34 个取景场景](GXDE-VISUAL-BASELINE.md) · [历次图片及受测版本](GXDE-VISUAL-IMAGES.md)
 
-## 12 月 9 日 · GXDE OS 真机整行通过 14/144
+## 12 月 9 日 · GXDE OS 真机整行通过 17/144
 
 在 GXDE OS 25.5 的 2560×1600 内屏上，从正式桌面项启动待办。以下三项使用同一安装件，进程实际加载了 Qt 6.8.2、GXTK7 `c69c9a0e` 和 Bernese `dd60c118`。
 
@@ -23,6 +23,12 @@
 | [![同名两项里只有目标已勾选](images/f050-same-name-checked.png)](images/f050-same-name-checked.png) | [![冷开后只剩同一个已完成事项](images/f050-cold-survivor.png)](images/f050-cold-survivor.png) |
 
 ### 传送门批量实测
+
+**F034 暂存排序与批删。** `bf97cb9a` 已按原 ID 排序。一个窗口开批删确认，另一窗新增后，旧确认保住全部四项；按新修订只删除两个原选项。[保留原未选项与并发新增项](images/f034-concurrent-retained.png)
+
+**F125 待办拖排冲突。** 同一原机两窗提交原始拖排请求，先到者生效，旧顺序修订收到 todo/stale-order。两窗及 Host 冷开后均显示胜方顺序，无自动重试或冷开写入。[冷开的真实待办顺序](images/f125-cold-winning-order.png)
+
+**F141 会话置顶与普通排序。** 四次置顶与取消置顶有实际状态读回。在未置顶行拖动只改变普通顺序。Host 和两个独立用户资料冷开后都显示原置顶序与普通序。[冷开后置顶与普通会话](images/f141-pinned-and-regular.png)
 
 **F026 原机未通过。** `bf97cb9a` 的独立桌面项能打开传送门。新资料不配置 DSH 时，窗口显示暂存区只读，添加操作未保存条目。连接测试 Host 后，同一入口的一次添加成功。「无 DSH 仍能本地暂存」重新列为未收口；原有隔离通过保留在历史记录中。[离线只读原图](images/f026-offline-entry-readonly.png)
 
