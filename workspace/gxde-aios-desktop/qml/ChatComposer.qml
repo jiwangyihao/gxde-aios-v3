@@ -273,6 +273,10 @@ SurfaceCard {
                 selectByMouse: true
                 selectByKeyboard: true
                 persistentSelection: true
+                // Qt draws its native blinking caret in the text colour. Let the raster
+                // backend keep the underpaint at its fractional edge instead of culling it.
+                color: !enabled ? GX.GxdePalette.textDisabled : GraphicsInfo.api === GraphicsInfo.Software
+                       ? Qt.alpha(GX.GxdePalette.text, 254 / 255) : GX.GxdePalette.text
                 placeholderTextColor: GX.GxdeTheme.isDark ? "#a2a3a5" : "#707070"
                 Accessible.name: qsTr("消息草稿")
                 Accessible.description: root.editorDescription
