@@ -234,7 +234,7 @@ def observe_panel(ui, area, window, guard, sources, source, expected):
 def open_from_accounting(ui):
     before = capture_window_baseline(ui.accessibility, ui.main.pid)
     need(before is not None)
-    ui.click('Context usage: —')
+    ui.click('Context usage: —%')
     dialog = ui.wait('owned fees and balance window', lambda: find_opened_window(ui.accessibility, ui.main.pid, before))
     ui.click('Conversation costs')
     ui.find('Session cost: Cost not reported')

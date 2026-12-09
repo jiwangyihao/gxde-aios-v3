@@ -37,7 +37,6 @@ GX.Page {
         if (navigationToggle.visible) navigationToggle.forceActiveFocus(Qt.TabFocusReason)
         else if (managementView.item) managementView.item.focusEntry()
     }
-    property bool materialActive: false
     property bool pictureActive: false
     property string dismissedConnectionError: ""
     readonly property string connectionError: engine.error !== dismissedConnectionError ? engine.error : ""
@@ -179,7 +178,7 @@ GX.Page {
         currentDraft = draft
     }
     function requestHomeSend() {
-        if (homeSend || session || !enabled || !connected || !draftScope || !scratchDraft.hasContent) return
+        if (homeSend || session || !enabled || !connected || engine.savingHomePermission || !draftScope || !scratchDraft.hasContent) return
         const workspace = engine.selectedWorkspaceId
         const id = engine.createSession(workspace, "", false)
         if (!id) return
@@ -407,9 +406,6 @@ GX.Page {
         ChatNavigation {
             id: navigation
             objectName: "chatNavigation"
-            background: Rectangle {
-                color: Colors.sidebar(GX.GxdeTheme.isDark, root.pictureActive, root.materialActive)
-            }
             Layout.preferredWidth: root.compactNavigation ? Math.min(240, root.width / 2) : 240
             Layout.minimumWidth: 180
             Layout.fillHeight: true
@@ -461,15 +457,35 @@ GX.Page {
             id: pageArea
             visible: root.managementPage === ""
             objectName: "chatWorkSurface"
-            background: Rectangle {
-                topLeftRadius: 12
-                color: Colors.canvas(GX.GxdeTheme.isDark, root.pictureActive)
-                border.pixelAligned: false
-                border.width: 0.5
-                border.color: GX.GxdeTheme.isDark ? "#28ffffff" : "#23000000"
+            readonly property real corner: 16
+            // The inscribed rectangular viewport cannot paint into any of the four arcs,
+            // including on Qt's software renderer where shader-only masks are unavailable.
+            readonly property real safeInset: Math.ceil(corner * (1 - Math.SQRT1_2))
+            contentItem: Item { clip: true }
+            background: Item {
+                Repeater {
+                    model: 3
+                    Rectangle {
+                        required property int index
+                        readonly property int spread: index + 1
+                        anchors.fill: parent; anchors.margins: -spread
+                        radius: pageArea.corner + spread
+                        color: "transparent"
+                        border.color: Qt.rgba(0, 0, 0, (4 - spread) * 0.025)
+                        Accessible.ignored: true
+                    }
+                }
+                Rectangle {
+                    anchors.fill: parent
+                    radius: pageArea.corner
+                    color: Colors.canvas(GX.GxdeTheme.isDark, root.pictureActive)
+                    border.pixelAligned: false
+                    border.width: 0.5
+                    border.color: GX.GxdeTheme.isDark ? "#20ffffff" : "#19000000"
+                }
             }
-            padding: 0
-            topPadding: Metrics.spaceS
+            padding: safeInset
+            topPadding: Math.max(safeInset, Metrics.spaceS)
             bottomPadding: root.session ? Metrics.spaceM : 28
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -817,6 +833,7 @@ GX.Page {
                         visible: !questionDock.active
                         workspacePath: root.pickerWorkspacePath
                         session: root.session
+                        homeEngine: root.engine
                         draft: root.currentDraft
                         connected: root.engine.connected
                                    && (root.currentDraft === scratchDraft || root.currentDraft.session === root.session)

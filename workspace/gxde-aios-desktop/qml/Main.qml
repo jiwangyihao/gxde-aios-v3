@@ -55,18 +55,25 @@ Native.GXMainWindow {
     }
     titlebar.title: root.title
     titlebar.iconName: ""
-    titlebar.iconSource: appExtensions.xiaoaiTitleAvatar.toString() || "qrc:/app/icon.svg"
-    titlebar.backgroundTransparent: root.windowBackground.isSet
-    titlebar.background: Rectangle {
-        // GXTK7 paints its title gradient in the content item, above this contrast layer.
-        visible: root.windowBackground.isSet || root.appPlatform.chatBackdropActive
-        color: root.windowBackground.isSet ? Qt.alpha(Colors.canvas(Native.GxdeTheme.isDark, false), 0.12)
-                                           : Qt.alpha(Native.GxdePalette.window, 0.6)
-    }
+    titlebar.iconSource: appExtensions.mascotSource || appExtensions.xiaoaiTitleAvatar.toString() || "qrc:/app/chat-mark.svg"
+    titlebar.backgroundTransparent: true
+    titlebar.background: null
     titlebar.menuVisible: true
     titlebar.menu: desktopMenu
     titlebar.optionButton.objectName: "desktopMenuButton"
     titlebar.optionButton.focusPolicy: Qt.StrongFocus
+    // Keep the native hit target and glyph; only its pointer feedback gets a small inset fill.
+    titlebar.optionButton.hoverSource: root.titlebar.optionButton.normalSource
+    titlebar.optionButton.pressSource: root.titlebar.optionButton.normalSource
+    titlebar.optionButton.background: Item {
+        Rectangle {
+            anchors.centerIn: parent
+            width: parent.width - 12; height: parent.height - 12
+            radius: 7
+            visible: root.titlebar.optionButton.hovered || root.titlebar.optionButton.down
+            color: Native.GxdePalette.itemHover
+        }
+    }
     Rectangle {
         parent: root.titlebar.optionButton
         anchors.fill: parent; anchors.margins: 2
@@ -104,10 +111,13 @@ Native.GXMainWindow {
         }
         onRejected: root.restoreFocus(root.titlebar.optionButton)
     }
-    windowColor: Colors.sidebar(Native.GxdeTheme.isDark, false, false)
+    // GXMainWindow paints this base, then its full-frame picture, inside the native outer mask.
+    windowColor: Colors.frame(Native.GxdeTheme.isDark)
+    // Qt negotiates the alpha visual before the native surface exists. Once created,
+    // clear an undecorated client's complete pixel extent, including fractional-DPR edges.
+    color: !appPlatform.chatSurfaceReady || decorated ? "transparent" : windowColor
     borderColor: Native.GxdePalette.frameBorder
-    // Transparent pixels in a user picture belong to the app, not the desktop behind it.
-    translucentBackground: appPlatform.chatBackdropActive && !windowBackground.isSet
+    translucentBackground: false
     Binding on windowRadius {
         // GXMainWindow masks its entire decorated frame with a shader. The raster backend cannot draw it.
         when: root.contentItem.GraphicsInfo.api === GraphicsInfo.Software
@@ -341,7 +351,6 @@ Native.GXMainWindow {
         required property var notices
         objectName: hostIndex === 0 ? "chatWorkspace" : "chatWorkspace-" + hostIndex
         enabled: hostIndex === root.appChatHosts.currentIndex
-        materialActive: root.appPlatform.chatBackdropActive
         pictureActive: root.windowBackground.isSet
         reduceMotion: appearance.reduceMotion
         onSettingsRequested: opener => settings.openSection(0, opener, true)
@@ -410,6 +419,7 @@ Native.GXMainWindow {
             }
         }
         Native.Pane {
+            background: null
             // Reserve space beside the conversation, never over its text or composer.
             visible: !!root.appExtensions.mascotSource && root.width >= 740 && root.height >= 400
             Layout.fillHeight: true

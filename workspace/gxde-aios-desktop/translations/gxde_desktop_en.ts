@@ -1526,6 +1526,17 @@ Text and images remain local. Check the conversation list, then explicitly resto
     </context>
     <context>
         <name>ChatComposer</name>
+        <message><source>工作区内修改</source><translation>Workspace write</translation></message>
+        <message><source>完全权限</source><translation>Full access</translation></message>
+        <message><source>新会话默认权限</source><translation>Default permissions for new conversations</translation></message>
+        <message><source>新会话默认权限：%1</source><translation>Default permissions for new conversations: %1</translation></message>
+        <message><source>默认权限不可用</source><translation>Default unavailable</translation></message>
+        <message><source>默认权限未连接</source><translation>Default offline</translation></message>
+        <message><source>更改新会话默认权限</source><translation>Change default permissions for new conversations</translation></message>
+        <message><source>将当前主机后续新会话的默认权限设为“%1”？已有会话不变。</source><translation>Set the default for future conversations on this host to “%1”? Existing conversations will not change.</translation></message>
+        <message><source>完全权限允许修改工作区以外的文件，并可能不再请求操作确认。</source><translation>Full access allows changes outside the workspace and may run operations without confirmation.</translation></message>
+        <message><source>我已了解风险，并愿意继续</source><translation>I understand the risks and want to continue</translation></message>
+        <message><source>应用</source><translation>Apply</translation></message>
         <message>
             <source>诊断详情</source>
             <translation>Diagnostic details</translation>
@@ -4019,6 +4030,7 @@ Fingerprint: %3</translation>
     </context>
     <context>
         <name>ChatEngine</name>
+        <message><source>宿主未确认新会话的默认权限。</source><translation>The host did not confirm the default permissions for new conversations.</translation></message>
         <message><source>正在检查主机的删除能力…</source><translation>Checking whether the host can delete conversations…</translation></message>
         <message><source>无法确认主机的删除能力，暂不能删除会话。</source><translation>Could not verify deletion support. Conversations cannot be deleted right now.</translation></message>
         <message><source>当前主机不支持永久删除会话。</source><translation>This host does not support permanent conversation deletion.</translation></message>

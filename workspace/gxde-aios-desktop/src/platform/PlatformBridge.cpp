@@ -338,6 +338,7 @@ void PlatformBridge::bindChatMainWindow(QWindow &window) {
     watchScreen(window.screen());
     window.installEventFilter(this);
     m_chatSurfaceReady = window.handle() != nullptr;
+    if (m_chatSurfaceReady) emit chatSurfaceReadyChanged();
     applyChatDecoration();
 }
 
@@ -358,6 +359,7 @@ bool PlatformBridge::eventFilter(QObject *object, QEvent *event) {
     if (object == m_chatWindow && event->type() == QEvent::PlatformSurface) {
         const auto kind = static_cast<QPlatformSurfaceEvent *>(event)->surfaceEventType();
         m_chatSurfaceReady = kind == QPlatformSurfaceEvent::SurfaceCreated;
+        emit chatSurfaceReadyChanged();
         applyChatDecoration();
     }
     return false;

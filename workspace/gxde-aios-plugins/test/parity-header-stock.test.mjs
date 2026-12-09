@@ -33,7 +33,7 @@ nativeTest('actual ChatHeaderData follows native usage and explicitly queried ba
     expect(report.modelCalls).toBe(2);
     expect(report.blockedNetwork).toBe(0);
     expect(report.observations.context.context.contextText).toBe('12.5%');
-    expect(report.observations.undeclared.context.contextText).toBe('—');
+    expect(report.observations.undeclared.context.contextText).toBe('—%');
     expect(report.observations.positive.balance.balanceText).toBe('12.5 USD');
     expect(report.observations.zero.balance.balanceText).toBe('0 CNY');
     expect(report.observations.changed.balance.balanceText).toBe('—');
