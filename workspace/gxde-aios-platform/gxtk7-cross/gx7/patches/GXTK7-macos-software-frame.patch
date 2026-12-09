@@ -1,0 +1,15 @@
+--- a/src/style/qml/gxde/GXMainWindow.qml
++++ b/src/style/qml/gxde/GXMainWindow.qml
+@@ -267,8 +267,10 @@
+       height: Math.max(0, window.height - priv.marginTop - priv.marginBottom)
+ 
+-      // Clip the content to the rounded corners.
+-      layer.enabled: priv.radius > 0
++      // The software scene graph cannot draw a MultiEffect mask. Keep its
++      // child content within the frame using the software renderer's clip.
++      clip: priv.radius > 0 && GraphicsInfo.api === GraphicsInfo.Software
++      layer.enabled: priv.radius > 0 && GraphicsInfo.api !== GraphicsInfo.Software
+       layer.effect: MultiEffect {
+         maskEnabled: true
+         maskSource: frameMask
+         maskThresholdMin: 0.5
