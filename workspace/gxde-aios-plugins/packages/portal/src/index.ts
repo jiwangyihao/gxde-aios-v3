@@ -7,13 +7,17 @@ import { basename, isAbsolute } from 'node:path';
 import { actionsFor, extractLinks, imageByteLimit, inlineImageTypes, mediaTypeFor, promptFor, segmentWords } from './factory.js';
 import { inspectLink } from './link-info.js';
 import { dominantColor } from './image-color.js';
-import { defaultDataDir, digest, errorCode, PortalStorage, sameScope, scopeKey, validateScope } from './storage.js';
+import { defaultDataDir, digest, errorCode, PortalStorage, sameScope, scopeKey, validateScope, validateState } from './storage.js';
 import type { ImportStamp } from './storage.js';
 import { mountSender } from './delivery.js';
 import { isRecord } from './type-guard.js';
 import { fileLabel, fileReferenceText, inlineTextByteLimit, isInlineTextMime, selectedFileBody, selectedFileText } from './selected-file.js';
 import { LegacyResourceError, legacyPathReason, legacyResourceDirs, readLegacyResource } from './legacy-resource.js';
 import { stagingRoute } from './route.js';
+import { commitFromHost } from './writer-transport.js';
+import type { PreparedCommit, WriterPeer } from './writer-transport.js';
+import { mountLocalWriter } from './local-writer.js';
+export { openLocalStaging } from './local-writer.js';
 import { stageBatchLimits, validateStageInput } from './staging-input.js';
 import { PortalError } from './types.js';
 import type { ComposerDraft, DeliveryOutcome, DeliveryTicket, DraftRequest, DshPromptContent, FactoryAction, FactoryActionId, FactoryResult, FileReceiptBinding, MigrationOptions, MigrationReport, PendingFile, PortalConfig, PortalScope, PortalSnapshot, SpeechPreparation, StageFileInput, StageInput, StagedItem, StageResult } from './types.js';
@@ -47,13 +51,14 @@ export class PortalService {
   #closing?: Promise<void>;
   #deliveries = new Map<string, DeliveryTicket>();
 
-  constructor(config: PortalConfig = {}) {
+  constructor(config: PortalConfig = {}, private readonly peer?: WriterPeer) {
     this.hostId = resolveHostId(config.hostId, config.dataDir);
-    this.#storage = new PortalStorage(config.dataDir ?? defaultDataDir(), this.hostId, config);
+    this.#storage = new PortalStorage(config.dataDir ?? defaultDataDir(), this.hostId, config, !!peer);
   }
 
   private check(signal?: AbortSignal): void {
     if (this.#closed) throw new PortalError('closed', 'Portal service is disposed.');
+    if (this.peer && !this.peer.alive) throw new PortalError('unavailable', 'Local staging writer disconnected.');
     signal?.throwIfAborted();
   }
 
@@ -78,10 +83,11 @@ export class PortalService {
     return structuredClone(this.bucket(scope));
   }
 
-  /** Ordered with writes, so route reads never overtake an already admitted mutation. */
-  readSnapshot(scope: PortalScope): Promise<PortalSnapshot> {
+  /** An explicit read may reconnect. An unacknowledged mutation is never replayed. */
+  async readSnapshot(scope: PortalScope): Promise<PortalSnapshot> {
+    if (this.peer && !this.peer.alive) await this.peer.refresh();
     const boundScope = { ...scope };
-    return this.enqueue(() => this.snapshot(boundScope));
+    return this.enqueue(() => this.peer ? this.peer.read(boundScope) : this.snapshot(boundScope));
   }
 
   /** Validate local picker references without loading a single binary or creating a delivery ticket. */
@@ -107,8 +113,9 @@ export class PortalService {
     });
   }
 
-  private commit(bucket: PortalSnapshot, items: StagedItem[], blobs?: ReadonlyMap<string, Uint8Array>, stamp?: ImportStamp): PortalSnapshot {
+  private async commit(bucket: PortalSnapshot, items: StagedItem[], blobs?: ReadonlyMap<string, Uint8Array>, stamp?: ImportStamp): Promise<PortalSnapshot> {
     this.check();
+    if (this.peer) return this.peer.commit({ scope: bucket.scope, revision: bucket.revision, items, blobs, stamp });
     if (bucket.revision === Number.MAX_SAFE_INTEGER) throw new PortalError('limit', 'Revision limit reached.');
     const next = { scope: bucket.scope, revision: bucket.revision + 1, items };
     const state = this.#storage.state;
@@ -117,6 +124,22 @@ export class PortalService {
     if (index < 0) buckets.push(next); else buckets[index] = next;
     this.#storage.commit({ ...state, buckets, imports: stamp ? [...state.imports.filter(entry => entry.key !== stamp.key), stamp] : state.imports }, blobs);
     return structuredClone(next);
+  }
+
+  [commitFromHost](change: PreparedCommit): Promise<PortalSnapshot> {
+    return this.enqueue(() => {
+      const { scope, revision, items, blobs, stamp } = change;
+      const bucket = this.bucket(scope, revision);
+      validateState({ version: 1, hostId: this.hostId, buckets: [{ scope, revision, items }], imports: stamp ? [stamp] : [] }, this.hostId);
+      if (blobs?.size) {
+        const referenced = new Map(items.flatMap(item => item.blob ? [[item.blob.sha256, item.blob.byteLength] as const] : []));
+        for (const [hash, bytes] of blobs) {
+          if (!(bytes instanceof Uint8Array) || referenced.get(hash) !== bytes.byteLength || digest(bytes) !== hash)
+            throw new PortalError('invalid', 'Staged bytes do not match the selected item.');
+        }
+      }
+      return this.commit(bucket, items, blobs, stamp);
+    });
   }
 
   private prepare(input: StageInput, sourcePath?: string): Prepared {
@@ -161,7 +184,7 @@ export class PortalService {
     return inputs.map(input => this.prepareValidated(input.kind === 'text' ? input : { ...input, bytes: Buffer.from(input.bytes) }));
   }
 
-  private insertBatch(bucket: PortalSnapshot, prepared: readonly Prepared[], keyFor: typeof itemKey, signal?: AbortSignal): { snapshot: PortalSnapshot; itemIds: string[] } {
+  private async insertBatch(bucket: PortalSnapshot, prepared: readonly Prepared[], keyFor: typeof itemKey, signal?: AbortSignal): Promise<{ snapshot: PortalSnapshot; itemIds: string[] }> {
     const existing = new Map<string, StagedItem>();
     for (const item of bucket.items) {
       const key = keyFor(item);
@@ -179,12 +202,12 @@ export class PortalService {
     const selected = new Set(Array.from(front.values(), item => item.id));
     const items = [...front.values(), ...bucket.items.filter(item => !selected.has(item.id))];
     this.check(signal);
-    const snapshot = this.commit(bucket, items, blobs);
+    const snapshot = await this.commit(bucket, items, blobs);
     return { snapshot, itemIds: [...selected] };
   }
 
-  private insert(bucket: PortalSnapshot, prepared: Prepared, signal?: AbortSignal): StageResult {
-    const { snapshot } = this.insertBatch(bucket, [prepared], itemKey, signal);
+  private async insert(bucket: PortalSnapshot, prepared: Prepared, signal?: AbortSignal): Promise<StageResult> {
+    const { snapshot } = await this.insertBatch(bucket, [prepared], itemKey, signal);
     const item = snapshot.items[0];
     return { item: structuredClone(item), snapshot, deduplicated: bucket.items.some(entry => entry.id === item.id) };
   }
@@ -545,7 +568,7 @@ export class PortalService {
         && previous.skipped.every((row, index) => row.index === skipped[index].index && row.id === skipped[index].id
           && row.reason === skipped[index].reason && row.uri === skipped[index].uri && row.name === skipped[index].name);
       const stamp: ImportStamp = { key, imported: (previous?.imported ?? 0) + imported, deduplicated: (previous?.deduplicated ?? 0) + deduplicated, skipped, completed: [...completed] };
-      const snapshot = unchanged ? structuredClone(bucket) : this.commit(bucket, items, blobs, stamp);
+      const snapshot = unchanged ? structuredClone(bucket) : await this.commit(bucket, items, blobs, stamp);
       return { stagingPath: path, sourceSha256, alreadyImported, imported, deduplicated, skipped: structuredClone(skipped), snapshot };
     }, signal);
   }
@@ -559,10 +582,14 @@ export class PortalService {
   }
 }
 
-export function apply(ctx: Context, config: PortalConfig = {}): void {
-  const service = new PortalService(config);
+export function apply(ctx: Context, config: PortalConfig = {}): void | Promise<void> {
+  if (config.sharedLocalWriter) return mountLocalWriter(ctx, config, mount);
+  mount(ctx, new PortalService(config));
+}
+
+function mount(ctx: Context, service: PortalService, close = () => service.close()): void {
   // Cordis 4.1 owns and withdraws the provision on plugin unload; effect drains local IO.
-  ctx.effect(() => () => service.close());
+  ctx.effect(() => close);
   ctx.provide('gxdePortal', service);
   mountSender(ctx, service);
   // Stock Connection authenticates the carrier and admits only owner Peers to exact routes.

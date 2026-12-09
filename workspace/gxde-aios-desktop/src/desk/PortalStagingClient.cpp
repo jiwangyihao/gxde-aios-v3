@@ -22,20 +22,45 @@ bool isDigest(const QString &s) {
 
 PortalStagingClient::PortalStagingClient(DshTransport &transport, QObject *parent)
     : QObject(parent), m_transport(transport) {
-    connect(&transport, &DshTransport::connectionRequested, this, &PortalStagingClient::reset);
-    connect(&transport, &DshTransport::hostReset, this, &PortalStagingClient::reset);
-    connect(&transport, &DshTransport::authReady, this, &PortalStagingClient::refresh);
+    const auto hostChanged = [this] { if (!m_localMode) reset(); };
+    connect(&transport, &DshTransport::connectionRequested, this, hostChanged);
+    connect(&transport, &DshTransport::hostReset, this, hostChanged);
+    connect(&transport, &DshTransport::authReady, this, [this] { if (!m_localMode) refresh(); });
+    connect(&m_pipe, &LocalStagingPipe::available, this, &PortalStagingClient::refresh);
+    connect(&m_pipe, &LocalStagingPipe::lost, this, [this] { reset(); });
+}
+
+void PortalStagingClient::openManual() {
+    // A supplied login keeps its original authority, including refusal for a remote origin.
+    // Neither automatic overlays nor background refreshes are allowed to start a writer.
+    if (!m_localMode && (m_transport.authenticated() || m_transport.authenticating())) { refresh(); return; }
+    if (!m_pipe.hostId().isEmpty()) { refresh(); return; }
+    if (m_pipe.starting()) return;
+    if (m_pipe.start()) {
+        m_localMode = true;
+        emit stateChanged();
+    }
+}
+
+QUrl PortalStagingClient::origin() const {
+    return m_localMode ? QUrl(QStringLiteral("gxde-local:staging")) : m_transport.origin();
+}
+
+void PortalStagingClient::request(const QByteArray &method, const QJsonObject &body, LocalStagingPipe::Reply done) {
+    if (m_localMode) m_pipe.request(method, body, std::move(done));
+    else m_transport.json(method, route, body, this, std::move(done));
 }
 
 void PortalStagingClient::setStreamOffline(bool offline) {
     if (m_streamOffline == offline) return;
     m_streamOffline = offline;
     // Keep the projection and its revision, but reconnecting alone is not a fresh read.
-    if (offline) m_ready = false;
+    if (offline && !m_localMode) m_ready = false;
     emit stateChanged();
 }
 
 bool PortalStagingClient::localHost() const {
+    if (m_localMode) return !m_pipe.hostId().isEmpty();
     // The desktop promises local staging, not an upload to a connected remote host.
     return m_transport.authenticated() && DshTransport::isLoopback(m_transport.origin());
 }
@@ -79,7 +104,7 @@ void PortalStagingClient::refresh() {
     m_request = Reading;
     emit stateChanged();
     if (epoch != m_epoch) return;
-    m_transport.json("GET", route, {}, this, [this, epoch](QJsonValue value, QString error) {
+    request("GET", {}, [this, epoch](QJsonValue value, QString error) {
         if (epoch != m_epoch) return;
         QStringList ignored;
         if (!error.isEmpty() || !adopt(value.toObject(), {}, ignored))
@@ -123,8 +148,8 @@ bool PortalStagingClient::mutate(QJsonObject body, Done done, const QStringList 
     emit stateChanged();
     if (epoch != m_epoch) return false;
     m_request = Writing; // No signals between this boundary and the transport submission.
-    if (!removing.isEmpty()) m_removal = RemovalReview{m_transport.origin(), m_host, m_revision, removing};
-    m_transport.json("POST", route, body, this, [this, epoch, body, done=std::move(done)](QJsonValue value, QString error) {
+    if (!removing.isEmpty()) m_removal = RemovalReview{origin(), m_host, m_revision, removing};
+    request("POST", body, [this, epoch, body, done=std::move(done)](QJsonValue value, QString error) {
         if (epoch != m_epoch) return;
         const auto refusal = value.toObject();
         const bool staging = body.value("op") == QStringLiteral("stage");
@@ -188,6 +213,7 @@ bool PortalStagingClient::adopt(const QJsonObject &reply, const QJsonObject &req
     const auto snapshot = reply.value("snapshot").toObject(), scope = snapshot.value("scope").toObject();
     const auto host = scope.value("hostId").toString();
     const auto revision = integer(snapshot.value("revision"));
+    if (m_localMode && host != m_pipe.hostId()) return false;
     if (host.isEmpty() || (!m_host.isEmpty() && host != m_host) || !scope.value("workspaceId").isNull()
         || !scope.value("sessionId").isNull() || revision < 0 || revision < m_revision || !snapshot.value("items").isArray()) return false;
     const auto rows = snapshot.value("items").toArray();
@@ -237,7 +263,7 @@ bool PortalStagingClient::adopt(const QJsonObject &reply, const QJsonObject &req
     QStringList reviewedIds;
     QString reviewMessage;
     if (request.isEmpty() && m_removal) {
-        if (m_removal->host == host && m_removal->origin == m_transport.origin()) {
+        if (m_removal->host == host && m_removal->origin == origin()) {
             if (revision < m_removal->revision) return false;
             reviewedIds = std::move(m_removal->ids);
             qsizetype remaining = 0;
@@ -264,8 +290,8 @@ bool PortalStagingClient::adopt(const QJsonObject &reply, const QJsonObject &req
 bool PortalStagingClient::prepareSpeech(const QString &id, SpeechDone done) {
     if (!localHost() || !ready() || busy()) return false;
     const auto revision = m_revision;
-    m_transport.json("POST", route, {{"op", "prepareAction"}, {"action", "speak"}, {"itemId", id},
-                                    {"expectedRevision", revision}}, this,
+    request("POST", {{"op", "prepareAction"}, {"action", "speak"}, {"itemId", id},
+                     {"expectedRevision", revision}},
         [this, id, epoch = m_epoch, revision, done = std::move(done)](QJsonValue value, QString error) {
             if (epoch != m_epoch || !ready() || revision != m_revision) return;
             const auto reply = value.toObject();
@@ -294,7 +320,7 @@ bool PortalStagingClient::bytes(const QString &id, BytesDone done) {
     const auto blob = m_blobs.value(id);
     const auto epoch = m_epoch;
     const auto revision = m_revision;
-    m_transport.json("POST", route, {{"op", "bytes"}, {"itemId", id}, {"expectedRevision", revision}}, this,
+    request("POST", {{"op", "bytes"}, {"itemId", id}, {"expectedRevision", revision}},
         [this, epoch, revision, blob, done=std::move(done)](QJsonValue v, QString error) {
             if (epoch != m_epoch || !ready() || revision != m_revision) return;
             const auto reply = v.toObject();

@@ -9,6 +9,8 @@ export interface PortalConfig {
   dataDir?: string;
   /** Defaults to the stable shared GXDE host identity; dataDir isolates it when supplied. */
   hostId?: string;
+  /** Co-operate with the installed per-user staging writer when mounted by the desktop distribution. */
+  sharedLocalWriter?: boolean;
   maxItems?: number;
   maxScopes?: number;
   maxBlobBytes?: number;

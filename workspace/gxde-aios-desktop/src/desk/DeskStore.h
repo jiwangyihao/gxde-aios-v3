@@ -80,6 +80,7 @@ public:
     Q_INVOKABLE bool removeItems(const QStringList &ids);
     Q_INVOKABLE bool removeMissing();
     Q_INVOKABLE void refreshAvailability();
+    Q_INVOKABLE void openManualStaging();
     Q_INVOKABLE QVariantMap item(const QString &id) const;
     Q_INVOKABLE QVariantMap previewItem(const QString &id);
     Q_INVOKABLE QVariantList actionsFor(const QString &id) const;

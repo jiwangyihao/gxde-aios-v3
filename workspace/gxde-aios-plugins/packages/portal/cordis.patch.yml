@@ -7,3 +7,5 @@
       name: gxde-plugin-portal/original-attachments
     - id: gxde-plugin-portal
       name: gxde-plugin-portal
+      config:
+        sharedLocalWriter: true
