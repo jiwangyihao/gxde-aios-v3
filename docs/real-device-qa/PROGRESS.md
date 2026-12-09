@@ -2,6 +2,17 @@
 
 **功能实测与外观分开验。** 聊天、传送门、设置及待办正在按原版小埃返工。下面的功能截图不是原版风格签收；视觉结论只看[逐页同状态对照](GXDE-VISUAL-BASELINE.md)。[历次图片与受测版本](GXDE-VISUAL-IMAGES.md)
 
+## GXDE OS 首页与标题菜单：实景壁纸下复拍
+
+`93e0e3a5`，900×620、1×，浅色和深色各取八帧。使用同一张应用内壁纸，分别打开、关闭背景并核对菜单勾选。每帧按窗口几何扫描 475,888 个内部像素，全透明像素均为 0；每帧另留原始 RGBA、品红衬底和 T 型接缝 4× 裁片。这是该版本在 KWin 下的结果，不是整组外观签收。
+
+| 主题 | 首页，壁纸已启用 | 同一窗口，菜单显示勾选 |
+| --- | --- | --- |
+| 浅色 | ![浅色首页与连续的圆角接缝](images/root-home-light-photo.png) | ![浅色标题菜单已勾选背景](images/root-menu-light-checked.png) |
+| 深色 | ![同一照片下的深色首页](images/root-home-dark-photo.png) | ![深色标题菜单已勾选背景](images/root-menu-dark-checked.png) |
+
+应用内摄影：[黄石国家公园大棱镜泉](https://commons.wikimedia.org/wiki/File:Grand_prismatic_spring.jpg)，Jim Peaco／美国国家公园管理局，公有领域（PD-USGov-NPS）。四张图都是应用原窗；不含桌面或用户提供的参考图。
+
 ## 12 月 9 日 · GXDE OS 功能实机通过 57/144
 
 ### 桌面原生能力与会话验证
