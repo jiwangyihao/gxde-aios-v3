@@ -2,11 +2,11 @@
 
 **GXDE OS 优先验收正版 GXTK7 的聊天、传送门、待办和设置界面。** [34 个取景场景](GXDE-VISUAL-BASELINE.md) · [历次图片及受测版本](GXDE-VISUAL-IMAGES.md)
 
-## 12 月 9 日 · GXDE OS 真机整行通过 31/144
+## 12 月 9 日 · GXDE OS 真机整行通过 36/144
 
 ### 聊天核心功能
 
-受测版本 `bf97cb9a`，GXDE OS 25.5 原机上的正式聊天窗、DSH 宿主和受控本机流式模型。每项有独立运行记录。
+聊天批次 16 项全部实机通过。受测版本 `bf97cb9a`，GXDE OS 25.5 上的正式 Qt 6.8.2 聊天窗、DSH 宿主和受控本机模型。每项有独立运行记录。
 
 - **F001 新建、发送和取消。** 在窗口里只新建一个会话。第一笔回复完成，第二笔按停止后，原会话的结束原因记录为用户取消。两次发送对应两次模型调用。[同一会话的取消状态](images/f001-user-stopped-turn.png)
 - **F003 两个会话并发切换。** A、B 各发送一次，同时保有两条回复流。B 在前台时，A 的增量只进入 A。切回 A 可见续写，最终两份正文各归原会话。[切回 A 后的实际正文](images/f003-return-to-stream-a.png)
@@ -20,6 +20,10 @@
 - **F012 工具卡与思考显示。** 正式 `read` 成功、文件缺失和用户中止时，原窗的工具卡与宿主记录按调用 ID 对齐，切换会话仍各归其主。展开后能读到受控模型生成的测试文本。[读取进行中的窗口，已遮去测试文件路径](images/f012-running-path-redacted.png)
 - **F019 提问答复。** 前台提交沿原回合继续。超时后须明确选择「作为新回合发送回答」才产生第二回合，使用同一个调用 ID。前台取消与超时后本地忽略也各有独立回执。[前台提问](images/f019-answer-current-turn.png) · [超时后的入口](images/f019-answer-new-turn.png)
 - **F049 暂存区加入目标草稿。** 分两次加入文本和 PNG 时没有上传、发送或调用模型。另一会话没有这份草稿。目标会话明确发送后，模型只收到一次，文本和图片摘要与暂存原件一致。[提交中的目标窗口](images/f049-submitting-selected-draft.png)
+- **F002 同名工作区按宿主归属。** 两个 DSH 宿主各有一个 `same-project`。从宿主选择器往返，只有所选宿主的会话出现在原窗，两个工作区和会话身份都不同。[切至第二个宿主](images/f002-second-host-only.png)
+- **F020 拒绝后切换权限模式。** 先在窗口拒绝文件读取，再从同一窗口切到只读模式。模式切换成功，原审批依然为拒绝，实际文件读取为零。[模式切换后仍为拒绝，仅遮测试路径](images/f020-refused-after-mode-paths-redacted.png)
+- **F022 中止后重启宿主。** 实际读取成功后在原窗口停止回合。从设置重启 Qt 直接管理的 DSH，旧子进程退出，新进程归同一 Qt。原会话和已提交工具结果自动恢复，重启前后均只有两次模型请求。[重开后的中止状态，仅遮文件路径](images/f022-restarted-path-redacted.png)
+- **F024 容量未知的处理。** 同名模型的已知路由显示上限 1,000,000、上次输入 12,500 和 1.25%；未知路由显示已用 83、上限未知，没有百分比。选择未知路由后，保护性失败在实际派发前发生，原路由用量不变。[已知容量](images/f024-known-path-redacted.png) · [未知容量](images/f024-unknown-path-redacted.png)
 
 ### 单实例与待办
 
@@ -59,7 +63,9 @@
 
 **F032 全局拖入与自动面板。** `bf97cb9a` 在关闭自动弹出时保持 Portal 隐藏；开启后持有真实拖拽，原本隐藏的面板在放下前映射，源窗保有焦点。取消零写入；明确投递仅新增一次暂存，无模型调用、上传或消息发送。[物理拖动时出现的正式面板](images/f032-global-drag-overlay.png)
 
-**F035 原机未通过。** 在 `bf97cb9a` 上，固定项拖出后保留，按 Esc 取消时目标未收件。未固定项送给 XDND v5 目标时，目标实际收到 19 字节并发送肯定 Finished，源窗口仍提示保留，宿主未收到移除请求。已重新打开该行。[拖出后仍显示保留的原窗](images/f035-retained-after-finished.png)
+**F035 修前反例。** 在 `bf97cb9a` 上，固定项拖出后保留，按 Esc 取消时目标未收件。未固定项送给 XDND v5 目标时，目标实际收到 19 字节并发送肯定 Finished，源窗口仍提示保留，宿主未收到移除请求。当时据此重新打开该行。[拖出后仍显示保留的原窗](images/f035-retained-after-finished.png)
+
+**F035 修后通过。** Linux xcb 发行构建现在要求编入 XRecord 源端拖放回执观察器。在原设备、原 SDK 和同一 XDND v5 目标下，固定项交付后保留，取消时目标零收件。未固定项被确收后，宿主只移除原 ID 一次（修订 4→5），对照项保留。受测 ELF `8b591021`。[修复提交](https://github.com/jiwangyihao/gxde-aios-v3/commit/a9c5cbd6de85d7257aa83a1f3490406d6b2cb6ff) · [原窗只剩对照项](images/f035-receipt-confirmed-source.png)
 
 **F013 首屏和会话切换。** `bf97cb9a` 在空首屏显示问候语。A→B→A 的普通动画双向各采到 16 级，减少动画时为一级。正式宿主仍只有原两个会话，切换没有新建、发送、上传或模型调用。[减少动画的实际工作区](images/f013-reduced-motion-workspace.png)
 
@@ -338,7 +344,15 @@
 | --- | --- | --- |
 | GXDE OS 25.5 · x86_64 · Deepin/KWin X11 | 桌面主程序和插件已构建 | 旧版中文标题、扩展开关间距、两页文案和材质各按限定范围通过。`8b66f4c130a5` 的材质与深色窗框失败；005 页签截断待复验。`f0a3e3392f03` 的传送门成功接收 PNG，增高后底部出屏（006）。 |
 | Windows 11 · x64 · build 26340 | 正式桌面 `65247cf2`，Qt 6.10.2 x64。 | 普通用户下正式模型发现返回 200，取得 1 个模型。Chat 界面提交一次，原会话显示完整的 47 字节回复，并与 Host 两次读回一致。同一安装件的三入口均映射到原主进程，转发进程各退出 0。选择自有主托盘的 Quit GXDE AIOS 后，原进程也自然退出 0。[逐窗结果](#windows-11-x64三个原生窗口) |
-| macOS 27.2.1 · arm64 · Qt 6.10.3 | SDK 与桌面开发版已在原机编装。[SDK 构建](https://github.com/jiwangyihao/gxde-aios-v3/commit/5285cd33a3d3fd8d527f82219773cc03fffc5073) | 验收启动器修复 dyld/ignition 中止后，同包自检退出 0。正式 `36d38115` 已进入 AppKit 事件循环，由 WindowServer 创建 1180×780 聊天窗口，实际加载 GXTK7、支撑库和 Bernese。该次观测锁屏且 `onScreen=false`，可见内容另验。[同机测试过的启动器修订](https://github.com/jiwangyihao/gxde-aios-v3/commit/fbdf7e61b1743c01c71a52907b74fd48fb07a33c)。 |
+| macOS 27.2.1 · arm64 · Qt 6.10.3 | 受管启动器修复原来的退出 134。正式应用 `36d38115` 配合 SDK 修订 `05763088` 在原机运行。 | Chat 的窗口内容可读，两次标准 Cmd-Q 均自然退出 0。前台点按待验证。[Mac 首窗与观测范围](#macos-原生首窗) |
+
+### macOS 原生首窗
+
+在 MacBook Air 上重新编译并实际加载 GXTK7/Bernese。软件渲染的圆角遮罩原来使 9,216 个测试色块像素全部不可见；修复后半径 12 和半径 0 的对照都能读出全部像素。正式 Chat 的独窗口截图和仅取目标窗口的显示器截图均可读，两次针对该应用按标准 Cmd-Q 都退出 0。WindowServer 的仅上屏列表没有该窗，三个屏幕点都未命中应用，前台交互仍待验证。[受测修订](https://github.com/jiwangyihao/gxde-aios-v3/commit/05763088bc6be782cf68b087b8e5757422109bd1)
+
+[![MacBook Air 的正式 Chat 窗口，侧栏、输入区和连接按钮可读](images/macos-arm64-chat-first-content.png)](images/macos-arm64-chat-first-content.png)
+
+实拍保留原有 2360×1560 尺寸和全部 RGBA 像素。公开 PNG 已去除设备元数据。
 
 ## 按功能点逐项实机验收展示
 
