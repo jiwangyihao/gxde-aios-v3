@@ -62,6 +62,13 @@ endif()
 # keep ordinary task navigation; none of the native window APIs belong in the shell.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(PkgConfig REQUIRED)
+    get_target_property(qt_gui_features Qt6::Gui QT_ENABLED_PUBLIC_FEATURES)
+    if("xcb" IN_LIST qt_gui_features)
+        # X11 builds require the source-side receipt observer. A successful
+        # XdndFinished alone does not prove delivery to the final receiver.
+        pkg_check_modules(GXDE_XRECORD REQUIRED IMPORTED_TARGET x11 xtst)
+        target_link_libraries(gxde_desktop_core PRIVATE PkgConfig::GXDE_XRECORD)
+    endif()
     pkg_check_modules(GXDE_KEEPALIVE_GLIB REQUIRED IMPORTED_TARGET glib-2.0)
     target_link_libraries(gxde_desktop_core PRIVATE PkgConfig::GXDE_KEEPALIVE_GLIB)
     target_compile_definitions(gxde_desktop_core PRIVATE GXDE_DESKTOP_WINDOW_GRID=1)
