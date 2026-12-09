@@ -42,10 +42,9 @@ void formatMarkdownTables(QTextFrame *parent)
         auto *table = qobject_cast<QTextTable *>(frame);
         if (!table) continue;
 
-        // Translucent neutrals follow the canvas without rewriting the document on a theme switch.
-        // Qt's scene graph paints shared edges twice; keep a single, lighter rule there.
-        const QColor rule(119, 119, 119, 94);
-        const QColor innerRule(119, 119, 119, 52);
+        // Qt Quick draws both sides of each shared edge using the table's brush.
+        // Low-opacity ink keeps single and double strokes quiet in both schemes.
+        const QColor rule(119, 119, 119, 50);
         const QColor headerFill(160, 160, 170, 22);
         auto format = table->format();
         format.setWidth(QTextLength(QTextLength::PercentageLength, 100));
@@ -85,15 +84,13 @@ void formatMarkdownTables(QTextFrame *parent)
                     style.setTopPadding(4);
                     style.setBottomPadding(4);
                 }
-                style.setBorderBrush(innerRule);
                 cell.setFormat(style);
                 auto contents = cell.firstCursorPosition();
                 if (header) {
                     auto paragraph = contents.blockFormat();
-                    paragraph.setLeftMargin(12);
-                    paragraph.setRightMargin(12);
-                    paragraph.setTopMargin(4);
-                    paragraph.setBottomMargin(4);
+                    // A first-line indent leaves the native block's background full width.
+                    paragraph.setTextIndent(12);
+                    paragraph.setLineHeight(140, QTextBlockFormat::ProportionalHeight);
                     contents.setBlockFormat(paragraph);
                 }
                 contents.setPosition(cell.lastPosition(), QTextCursor::KeepAnchor);

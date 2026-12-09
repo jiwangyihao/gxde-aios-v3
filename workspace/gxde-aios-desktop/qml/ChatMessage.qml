@@ -192,6 +192,8 @@ GX.Pane {
                     background: Rectangle {
                         radius: Metrics.radiusL
                         color: Colors.detailFill(GX.GxdeTheme.isDark)
+                        border.pixelAligned: false
+                        border.width: 0.5
                         border.color: Colors.detailEdge(GX.GxdeTheme.isDark)
                     }
                     contentItem: ChatMarkdown {

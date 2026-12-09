@@ -18,6 +18,9 @@ GX.TextArea {
     wrapMode: TextEdit.Wrap
     textFormat: TextEdit.RichText
     persistentSelection: true
+    // Keep the raster scene graph from discarding the underpaint at fractional glyph edges.
+    selectionColor: GraphicsInfo.api === GraphicsInfo.Software
+                    ? Qt.alpha(GX.GxdePalette.highlight, 0.92) : GX.GxdePalette.highlight
     background: null
     Accessible.role: Accessible.StaticText
     Accessible.name: plainText

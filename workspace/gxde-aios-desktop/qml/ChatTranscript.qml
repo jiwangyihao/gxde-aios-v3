@@ -65,15 +65,16 @@ Item {
         enabled: !!root.reader && root.reader.selectionStart !== root.reader.selectionEnd
         onActivated: root.moveFromSelection(false)
     }
-    Shortcut {
-        sequences: [StandardKey.MoveToPreviousPage]
-        enabled: !!root.reader
-        onActivated: root.readAt(transcript.contentY - transcript.height)
-    }
-    Shortcut {
-        sequences: [StandardKey.MoveToNextPage]
-        enabled: !!root.reader
-        onActivated: root.readAt(transcript.contentY + transcript.height)
+    // Page the transcript before a focused rich-text field handles this key itself.
+    // Other keys (including selection extensions) stay with the actual text editor.
+    Connections {
+        target: root.reader ? root.reader.Keys : null
+        function onPressed(event) {
+            const forward = event.matches(StandardKey.MoveToNextPage)
+            if (!forward && !event.matches(StandardKey.MoveToPreviousPage)) return
+            root.readAt(transcript.contentY + (forward ? transcript.height : -transcript.height))
+            event.accepted = true
+        }
     }
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space)

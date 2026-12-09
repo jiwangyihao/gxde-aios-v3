@@ -18,6 +18,6 @@ function canvas(dark, picture) {
 function frame(dark) { return dark ? "#171717" : "#f7f7f8" }
 
 function detailFill(dark) { return dark ? "#212121" : "#f7f7f8" }
-function detailEdge(dark) { return dark ? "#393939" : "#e3e3e3" }
+function detailEdge(dark) { return dark ? "#20ffffff" : "#18000000" }
 
 function secondaryInk(dark) { return dark ? "#d1d4d8" : "#4b5158" }
