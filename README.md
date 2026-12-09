@@ -2,7 +2,7 @@
 
 **隔离验收已通过 78/144 项，剩 66 项；实机整行通过 3 项。当前尚未正式发版。**
 
-统计更新（北京时间）**2026-12-09 16:15:25（UTC+08:00）** · 本页统计的代码 **`a7b7a61`** · 实时公开主线 [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
+统计更新（北京时间）**2026-12-09 16:27:45（UTC+08:00）** · 本页统计的代码 **`7bf05d0`** · 实时公开主线 [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
 
 **桌面做产品，DSH 做内核，不复刻 Gemini CLI。** [运行与安装](#官方-dsh-发行入口) · [源码导航](#文件导航) · [逐项台账](workspace/contracts/COVERAGE_MATRIX.json) · [公开实拍/缺陷](docs/real-device-qa/PROGRESS.md)。静态代码号绑定本页统计，实时徽章跟随公开 `main`（可能缓存一分钟）。
 
@@ -18,6 +18,18 @@
 | 已取消（F111） | 1 | 0 | 0 | 0 | **0** |
 
 “合入”只计有实际实现绑定且进入上述代码祖先链的条目；隔离/真机按各自整行签收，三列可重叠、不可相加。剩余直接取台账的未关闭项，不用历史通过数相减；取消项不算待办。局部截图、编译或一次修复通过不升格为整行完成。
+
+## GXDE OS 真机实拍
+
+本次在 GXDE OS 25.5 上验证了 F029 单实例唤回、F027 离线待办和 F050 同名事项冲突。[受测版本和完整结果](docs/real-device-qa/PROGRESS.md)
+
+| 再次启动后保留草稿 | Host 断开时保留事项并提示刷新 |
+| --- | --- |
+| ![唤回同一待办窗](docs/real-device-qa/images/f029-todo.png) | ![离线待办和禁用的添加按钮](docs/real-device-qa/images/f027-todo.png) |
+
+| 两个同名事项中只勾选目标 | 冷开后只剩原已完成事项 |
+| --- | --- |
+| ![只勾选目标事项](docs/real-device-qa/images/f050-same-name-checked.png) | ![冷开后保留已勾选事项](docs/real-device-qa/images/f050-cold-survivor.png) |
 
 ## 小埃同学主窗实拍
 
@@ -97,10 +109,13 @@
 | N08 · 可插拔静态形象、逐作品署名、关闭和缺包 | 部分实现：星小火随独立数据包安装，首次显示带逐图署名，关闭后重启仍隐藏。运行中换色同步切换图片与署名。同版本覆盖恢复缺失署名，卸载保留其他形象包与用户设置。 立绘已放大，主窗只留两行署名，完整出处和许可可在详情中复制。 侧栏和设置页许可窗的选中文字对比度实测为浅色 6.69:1、深色 7.35:1。 移动发行目录后，选装包的两张图和许可仍能读到。 Windows 和 macOS 选装 ZIP 已核对目录层级，Linux 测试能读回两张图和许可。 | 在正式系统安装及目标平台复验形象显示和设置。 |
 N03 公开源码核对点：[真实模型接收端的字节/来源断言](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/tests/attachments/verify.py#L78-L113)、[仅本机预览提示](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/AttachmentPreviewDialog.qml#L58-L64)、[明确发送边界](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/ChatComposer.qml#L193-L197)。源码可审计，不公开私有原始收件或截图。
 ## 最近合入（日期为提交的北京时间）
-- **2026-12-09 · 其他主线：** [记录 GXDE 真机双窗待办冲突与冷开结果 · `a7b7a61`](https://github.com/jiwangyihao/gxde-aios-v3/commit/a7b7a6141a3ef0b927b9bcc24ab69665188518cf)；[将 F029 和 F027 的真机结果计入 144 项台账 · `8aa7fe5`](https://github.com/jiwangyihao/gxde-aios-v3/commit/8aa7fe5334d0b9852ab2f047a20a419b0697db12)；[记录 GXDE 真机待办离线和单实例唤回验收 · `b17c1b3`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b17c1b366f0a2ba1a610924bce443d6dbd9187e7)；[M9 DOCS: compact README progress and refresh evidence timestamp · `084327f`](https://github.com/jiwangyihao/gxde-aios-v3/commit/084327ff0a222673314bd5ac60808760138b1e96)。
+- **2026-12-09 · 其他主线：** [M9 INFRA: Integrate worker/M9/audit37-compact-progress · `7bf05d0`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7bf05d052a4ac3ed9f5a3ebc88fc48557a97ad09)。
 - **2026-12-08 · 其他主线：** [M9 DOCS: 展示设置导航和传送门首图的隔离验收原图 · `2440f0c`](https://github.com/jiwangyihao/gxde-aios-v3/commit/2440f0c128c48dfc778a61d31f3e9ab14d3ead08)；[M9 DOCS: 更新设置字号与隔离窗口验收进度 · `b4a06c2`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b4a06c26f839ba1feca952d07f50f7c03da9a946)。
 - **2026-12-08 · 待办删除：** [单删和批量清理默认取消，须重新明确确认才会写入 · `deefb08`](https://github.com/jiwangyihao/gxde-aios-v3/commit/deefb0812e67c1e9a9305eeb341c009df4fc766b)。
 - **2026-12-08 · 传送门拖放：** [目标拒收后即使没有其他消息，窗口也能显示原因 · `ff9c328`](https://github.com/jiwangyihao/gxde-aios-v3/commit/ff9c328cbcb2657432f7751bae2657586edf6222)。
+- **2026-12-08 · 隔离安装窗验收：** [设置两种语言环境、两档窗宽的选页和返回结果；传送门首图的功能与边缘观察分别记录 · `2bab86a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/2bab86ae1e16ffa4a9e76209583b66e2b869db02)。
+- **2026-12-08 · 设置翻译：** [英文回退界面切到数据目录后，模型设置的关闭提示也显示英文 · `65e279f`](https://github.com/jiwangyihao/gxde-aios-v3/commit/65e279fe1dd0d16d97e8359c1d896705edaad1a6)。
+- **2026-12-08 · 设置字号与键盘：** [设置窗放大字号后仍可读到拒绝提示和提交按钮，键盘退出回到原草稿 · `12402e0`](https://github.com/jiwangyihao/gxde-aios-v3/commit/12402e04114db5c06f747f23197b5d97bbf8411c)。
 
 ## 发布前 TODO
 - 优先完成 GXDE OS 本土控件清单，逐页核对菜单、长文、反馈、文件确认和焦点；用同版真机实拍验收。
