@@ -1462,6 +1462,7 @@ QVariantList DeskStore::factoryActions(const Entry &entry, bool exists)
         add(QStringLiteral("save_as"), tr("图片另存为"), exists);
         add(QStringLiteral("ocr"), QStringLiteral("请模型提取文字"), exists, true);
         add(QStringLiteral("describe"), QStringLiteral("请模型描述图片"), exists, true);
+        add(QStringLiteral("todo"), tr("送入待办草稿"), exists);
     }
     return actions;
 }
@@ -1809,7 +1810,10 @@ bool DeskStore::runActions(const QStringList &ids, const QString &action, QWindo
         return fail(QStringLiteral("请一次选择一个原件查看或另存。"));
     for (const auto &id : ids) {
         const auto index = itemIndex(id);
-        if (index >= 0 && m_entries.at(index).url.isEmpty() && !m_entries.at(index).blob.isEmpty()) {
+        if (index < 0) continue; // The action eligibility check below rejects a removed item.
+        const Entry &entry = m_entries.at(index);
+        if (action == QStringLiteral("todo") && entry.kind == QStringLiteral("image")) continue;
+        if (entry.url.isEmpty() && !entry.blob.isEmpty()) {
             QPointer<QWindow> owner(window);
             return prepareItem(id, [this, ids, action, owner](bool ok) { if (ok) runActions(ids, action, owner); });
         }
@@ -1823,9 +1827,10 @@ bool DeskStore::runActions(const QStringList &ids, const QString &action, QWindo
     if (action == QStringLiteral("todo")) {
         QString draft;
         for (qsizetype i = 0; i < ids.size(); ++i) {
+            const Entry &entry = m_entries.at(itemIndex(ids.at(i)));
             QString text;
-            if (!readText(m_entries.at(itemIndex(ids.at(i))), text, true))
-                return false;
+            if (entry.kind == QStringLiteral("image")) text = entry.name;
+            else if (!readText(entry, text, true)) return false;
             if (i > 0) draft += QStringLiteral("\n\n");
             draft += text;
         }

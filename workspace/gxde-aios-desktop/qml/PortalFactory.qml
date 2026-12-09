@@ -11,9 +11,10 @@ GX.Frame {
     signal audioRequested(var item)
     readonly property var entry: portalWindow.currentItem
     readonly property bool imageEntry: entry.kind === "image" && !entry.inspectOnly
+    readonly property bool compactImageActions: imageEntry && portalWindow.dropContext && !moreActions.checked
     readonly property var itemActions: portalWindow.currentActions.filter(action => {
-        if (portalWindow.dropContext && !moreActions.checked)
-            return ["copy", "save_as", "ocr", "describe"].includes(action.id)
+        if (compactImageActions) return ["save_as", "ocr", "describe", "todo"].includes(action.id)
+        if (portalWindow.dropContext && !moreActions.checked) return action.id === "copy" || action.id === "save_as"
         return !["ask", "summarize", "translate"].includes(action.id) && (!action.model || moreActions.checked)
     })
 
@@ -62,7 +63,9 @@ GX.Frame {
                         id: moreActions
                         objectName: "deskMoreFactoryActions"
                         implicitWidth: Metrics.compactHeight
-                        implicitHeight: Metrics.compactHeight
+                        implicitHeight: factory.compactImageActions ? 20 : Metrics.compactHeight
+                        topPadding: factory.compactImageActions ? Metrics.spaceXS : leftPadding
+                        bottomPadding: topPadding
                         text: checked ? qsTr("收起操作") : qsTr("更多操作")
                         glyph: checked ? "up" : "chevronDown"
                         checkable: true
@@ -132,8 +135,13 @@ GX.Frame {
                             store: factory.portalWindow.store
                             actionId: modelData.id
                             title: modelData.label
-                            displayTitle: actionId === "ocr" ? qsTr("提取文字") : actionId === "describe" ? qsTr("生成描述") : title
-                            detail: modelData.model ? qsTr("需要模型 · 放入聊天草稿") : qsTr("本机操作")
+                            displayTitle: actionId === "ocr" ? qsTr("提取文字") : actionId === "describe" ? qsTr("生成描述")
+                                : factory.compactImageActions && actionId === "save_as" ? qsTr("保存图片…")
+                                : factory.compactImageActions && actionId === "todo" ? qsTr("添加到待办") : title
+                            Accessible.name: factory.compactImageActions ? displayTitle : title
+                            showGlyph: !factory.compactImageActions || actionId === "describe"
+                            detail: modelData.model ? qsTr("需要模型 · 放入聊天草稿")
+                                : actionId === "todo" && factory.imageEntry ? qsTr("以图片名称创建待办草稿，确认后添加") : qsTr("本机操作")
                             enabled: modelData.enabled && (!modelData.model || factory.portalWindow.selectionAllowsModel)
                             selectedIds: [factory.portalWindow.factoryId]
                             onRejected: reason => factory.portalWindow.showMessage(reason)

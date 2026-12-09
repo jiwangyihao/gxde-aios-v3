@@ -12,6 +12,7 @@ GX.Button {
     required property string actionId
     required property string title
     property string displayTitle: title
+    property bool showGlyph: !highlighted
     property bool acceptsDrop: true
     property var activate: () => store.runActions(selectedIds, actionId, actionTile.Window.window)
     property string detail: ""
@@ -71,7 +72,7 @@ GX.Button {
         id: actionContent
         spacing: Metrics.spaceXS
         Canvas {
-            visible: !actionTile.highlighted
+            visible: actionTile.showGlyph
             implicitWidth: 14; implicitHeight: 14
             Accessible.ignored: true
             antialiasing: true
@@ -103,7 +104,7 @@ GX.Button {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 text: actionTile.displayTitle
-                horizontalAlignment: actionTile.highlighted ? Text.AlignHCenter : Text.AlignLeft
+                horizontalAlignment: actionTile.showGlyph ? Text.AlignLeft : Text.AlignHCenter
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
                 font.pixelSize: Metrics.smallSize

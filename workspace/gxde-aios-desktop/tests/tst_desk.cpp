@@ -1730,6 +1730,16 @@ void DeskTest::todoDraftsAreLosslessAndAtomic()
     QVERIFY(!store.runActions({firstId, QStringLiteral("removed-id")}, QStringLiteral("todo")));
     QVERIFY(drafts.isEmpty());
 
+    const auto image = imageAttachment(originalImage());
+    const auto imageIds = store.stageAndWait({image});
+    QCOMPARE(imageIds.size(), 1);
+    const auto revision = store.portalRevision();
+    QVERIFY(store.runActions({imageIds.first(), firstId}, QStringLiteral("todo")));
+    QCOMPARE(drafts.size(), 1);
+    QCOMPARE(drafts.takeFirst().first().toString(), image.value(QStringLiteral("name")).toString() + QStringLiteral("\n\n") + first);
+    QCOMPARE(store.portalRevision(), revision);
+    QVERIFY(store.item(imageIds.first()).value(QStringLiteral("available")).toBool());
+
     const QByteArray invalidUtf8 = QByteArray::fromHex("fffe");
     QFile source(directory.filePath(QStringLiteral("invalid.txt")));
     QVERIFY(source.open(QIODevice::WriteOnly));

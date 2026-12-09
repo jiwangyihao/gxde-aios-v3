@@ -383,7 +383,6 @@ GX.ApplicationWindow {
             localOpenConfirm.targetPath = path
             localOpenConfirm.open()
         }
-        function onTodoRequested() { portal.todoRequested() }
         function onSpeechRequested(id, text, truncated) {
             if (portal.visible && portal.store.portalReady && id === portal.factoryId)
                 speechDialog.openFor(id, text, truncated)

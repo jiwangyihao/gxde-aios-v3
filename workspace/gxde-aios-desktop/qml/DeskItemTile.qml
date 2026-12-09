@@ -36,6 +36,7 @@ DeskItemCard {
         ? entry.text.slice(0, 120).replace(/\s+/g, " ") : storageDescription)
     readonly property bool keyboardFocus: check.visualFocus || preview.visualFocus || pin.visualFocus || more.visualFocus
     readonly property bool revealTools: !compactRow || rowHover.hovered || keyboardFocus || entry.pinned || dragSource.dragging
+    readonly property bool compactImage: compactRow && !listOnly && entry.kind === "image"
     signal activated()
     signal selectionToggled()
     signal rowStep(int delta, bool moving)
@@ -186,6 +187,9 @@ DeskItemCard {
                 Layout.columnSpan: rowContent.stacked ? 5 : 1
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
+                Layout.leftMargin: tile.compactImage ? Metrics.spaceXS : 0
+                // Ink can extend into the unpainted pin gutter until the row tools are revealed.
+                Layout.rightMargin: tile.compactImage && !tile.revealTools ? -pin.implicitWidth / 2 : 0
                 spacing: Metrics.spaceXS / 2
                 GX.Label {
                     Layout.fillWidth: true

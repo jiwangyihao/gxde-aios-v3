@@ -431,6 +431,18 @@ Xiao Ai</translation>
             <translation>Preview image</translation>
         </message>
         <message>
+            <source>保存图片…</source>
+            <translation>Save image…</translation>
+        </message>
+        <message>
+            <source>添加到待办</source>
+            <translation>Add to to-do</translation>
+        </message>
+        <message>
+            <source>以图片名称创建待办草稿，确认后添加</source>
+            <translation>Review a to-do draft with the image name before adding it</translation>
+        </message>
+        <message>
             <source>提取文字</source>
             <translation>Extract text</translation>
         </message>
