@@ -19,7 +19,6 @@ from genuine_shell_x11 import environment, module_files
 MAIN = '小埃同学'
 SETTINGS = '工作台设置'
 GROUPS = ('引擎连接', '桌面集成', '远程设备', '社区扩展', '模型请求', '数据目录', '连接代理')
-HEADINGS = ('连接到 DSH', '桌面集成', '远程访问', '扩展', '模型请求参数', '数据目录', '连接代理')
 CONTROLS = ('DSH 启动链接', '旧版聊天归档', '远程设备', '刷新扩展', '输出上限', '当前目录', '直接连接')
 SELECTED = 1 << 23
 
@@ -148,9 +147,10 @@ class SettingsWindow(Desktop):
             active = [n for n in entries if n.states & SELECTED]
             navigation = [n for n in nodes if n.role == 'list' and n.name == '设置分区' and n.states & _FOCUSED]
             if len(active) != 1 or active[0].name != GROUPS[index] or len(navigation) != 1: return None
-            headings = [n for n in nodes if n.role == 'heading' and n.name == HEADINGS[index] and self.contained(n)]
+            headings = [n for n in nodes if n.role == 'heading' and n.name == GROUPS[index] and self.contained(n)]
             if len(headings) != 1: return None
             require(sorted(n.name for n in entries) == sorted(GROUPS), 'Duplicate or missing accessible settings group')
+            require(len({n.rect[0] for n in entries}) == 1, 'Settings navigation rows are not aligned')
             require(self.contained(active[0]), 'Selected group caption is outside the settings window')
             return {'group': snapshot(active[0]), 'navigation': snapshot(navigation[0]), 'heading': snapshot(headings[0])}
         result = self.wait('selected group and keyboard-focused navigation: ' + GROUPS[index], selected, 5)
@@ -191,7 +191,7 @@ class SettingsWindow(Desktop):
 
     def extension_geometry(self):
         nodes = self.nodes()
-        title = one([n for n in nodes if n.role == 'heading' and n.name == '扩展' and self.contained(n)], 'visible extensions heading')
+        title = one([n for n in nodes if n.role == 'heading' and n.name == '社区扩展' and self.contained(n)], 'visible extensions heading')
         button = one([n for n in nodes if n.role == 'push button' and n.name == '刷新扩展' and self.contained(n)], 'visible refresh button')
         tx, ty, _, th = title.rect; bx, by, _, _ = button.rect
         description = '扩展默认关闭，可为当前连接逐个开启。是否分享草稿、剪贴板内容或消息正文，由你决定。'

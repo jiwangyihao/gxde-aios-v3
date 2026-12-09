@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from portal_single_writer import desktop as w
 from attachments.desktop import _CHECKED, _run
 from attachments.verify import boot_display, require
-from portal_popup_x11 import MAIN, PIN, PORTAL, SOURCE, Native, WindowAccessibility, same_caption
+from portal_popup_x11 import MAIN, PIN, PORTAL, SETTINGS, SOURCE, Native, WindowAccessibility, same_caption
 
 POLICY = '全屏时隐藏传送门'
 NOTE = 'F052 private foreground note'
@@ -83,12 +83,14 @@ class Foreground:
     def policy(self, enabled):
         self.forward('--chat', MAIN)
         self.click(MAIN, 'DSH 已连接')
-        tab = self.control(MAIN, '引擎连接')
-        dialog = self.control(MAIN, '工作台设置', 'dialog')
-        x, y, width, height = dialog.rect
-        top, bottom = tab.rect[1] + tab.rect[3] + 8, y + height - 60
+        tab = self.control(SETTINGS, '桌面集成', 'list item')
+        tx, ty, tw, th = tab.rect
+        _run('xdotool', 'mousemove', tx+tw//2, ty+th//2, 'click', 1)
+        dialog = self.wait('mapped native settings', lambda: self.window(SETTINGS))
+        x, y, width, height = dialog['rect']
+        top, bottom = y + 40, y + height - 16
         for _ in range(30):
-            node = self.node(MAIN, POLICY)
+            node = self.node(SETTINGS, POLICY)
             if node and node.visible and top <= node.rect[1] and node.rect[1] + node.rect[3] <= bottom:
                 break
             button = 4 if node and node.rect[1] < top and node.rect[3] > 0 else 5
@@ -97,10 +99,10 @@ class Foreground:
             raise AssertionError('Fullscreen preference not in the actual settings viewport')
         require(not node.states & _CHECKED, 'A clean profile must start with fullscreen hiding off')
         if enabled:
-            self.click(MAIN, POLICY)
-            self.wait('enabled physical preference', lambda: self.control(MAIN, POLICY).states & _CHECKED)
+            self.click(SETTINGS, POLICY)
+            self.wait('enabled physical preference', lambda: self.control(SETTINGS, POLICY).states & _CHECKED)
         _run('xdotool', 'key', 'Escape')
-        self.wait('settings closed', lambda: not (n := self.node(MAIN, '引擎连接')) or not n.visible)
+        self.wait('settings closed', lambda: not self.window(SETTINGS))
 
     def prepare_panel(self, pinned, add):
         self.forward('--portal', PORTAL)

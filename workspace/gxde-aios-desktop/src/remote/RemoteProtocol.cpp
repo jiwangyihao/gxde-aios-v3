@@ -310,30 +310,30 @@ QString RemoteProtocol::errorText(const QString &code)
 {
     if (code == QStringLiteral("PAIRING_UNSUPPORTED") || code == QStringLiteral("METHOD_NOT_ALLOWED")
         || code == QStringLiteral("METHOD_NOT_FOUND"))
-        return QStringLiteral("This Host or Remote service does not expose this operation. Update/configure the Remote plugin; no alternative authorization was attempted.");
+        return QObject::tr("This Host or Remote service does not expose this operation. Update/configure the Remote plugin; no alternative authorization was attempted.");
     if (code == QStringLiteral("SERVER_NOT_CONFIGURED"))
-        return QStringLiteral("Configure the Remote service URL in the DSH Remote plugin before pairing.");
+        return QObject::tr("Configure the Remote service URL in the DSH Remote plugin before pairing.");
     if (code == QStringLiteral("PAIRING_ATTEMPT_USED"))
-        return QStringLiteral("The single verification attempt is already used. Refresh status and recover the original submission; do not enter another code.");
+        return QObject::tr("The single verification attempt is already used. Refresh status and recover the original submission; do not enter another code.");
     if (code == QStringLiteral("PAIRING_NOT_FOUND") || code == QStringLiteral("PAIRING_CLOSED")
         || code == QStringLiteral("PAIRING_NOT_CLAIMED"))
-        return QStringLiteral("This pairing is not ready or is no longer available. Refresh its status before starting a new pairing.");
+        return QObject::tr("This pairing is not ready or is no longer available. Refresh its status before starting a new pairing.");
     if (code == QStringLiteral("RATE_LIMITED") || code == QStringLiteral("PAIRING_BUSY"))
         return QObject::tr("The service is rate-limiting requests. Wait, then refresh status before retrying.");
     if (code == QStringLiteral("PAIRING_ACCOUNT_CONFLICT") || code == QStringLiteral("PAIRING_DEVICE_CONFLICT")
         || code == QStringLiteral("PAIRING_IDENTITY_INVALID"))
-        return QStringLiteral("The device/account identity conflicts with this pairing. No identities were merged or transferred.");
+        return QObject::tr("The device/account identity conflicts with this pairing. No identities were merged or transferred.");
     if (code == QStringLiteral("DEVICE_REVOKED") || code == QStringLiteral("AUTH_INVALID")
         || code == QStringLiteral("ACCOUNT_AUTH_REQUIRED") || code == QStringLiteral("AUTH_REQUIRED")
         || code == QStringLiteral("TOKEN_EXPIRED") || code == QStringLiteral("DEVICE_OWNERSHIP_REQUIRED"))
-        return QStringLiteral("Remote device authorization is missing, expired, or revoked. Authorize this Host again explicitly.");
+        return QObject::tr("Remote device authorization is missing, expired, or revoked. Authorize this Host again explicitly.");
     if (code == QStringLiteral("DEVICE_SCOPE_REQUIRED") || code == QStringLiteral("PAIRING_REQUIRED"))
-        return QStringLiteral("This device identity is not authorized for that operation. Device pairing does not grant account-wide permissions.");
+        return QObject::tr("This device identity is not authorized for that operation. Device pairing does not grant account-wide permissions.");
     if (code == QStringLiteral("CONTROL_INVALID"))
         return QObject::tr("The Remote plugin returned an invalid or mismatched response. The result is unconfirmed; refresh status before retrying.");
     if (code == QStringLiteral("CONTROL_UNAVAILABLE"))
-        return QStringLiteral("The authenticated local Remote control service is unavailable. Ensure ds-harness-remote is enabled in this DSH instance.");
+        return QObject::tr("The authenticated local Remote control service is unavailable. Ensure ds-harness-remote is enabled in this DSH instance.");
     if (code == QStringLiteral("PAIRING_CONNECTION_FAILED") || code == QStringLiteral("AUTHORIZATION_SYNC_PENDING"))
-        return QStringLiteral("The pairing result is not yet known. Refresh status or recover the original submission; never guess another code.");
-    return QStringLiteral("The Remote operation failed. Refresh status before retrying; a submitted change may already have taken effect.");
+        return QObject::tr("The pairing result is not yet known. Refresh status or recover the original submission; never guess another code.");
+    return QObject::tr("The Remote operation failed. Refresh status before retrying; a submitted change may already have taken effect.");
 }

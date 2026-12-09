@@ -65,7 +65,6 @@ Item {
         id: contents
         width: page.width
         spacing: Metrics.spaceM
-        GX.Label { Layout.fillWidth: true; text: qsTr("模型请求参数"); font.pixelSize: Metrics.titleSize; font.bold: true; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading }
         GX.Label {
             Layout.fillWidth: true
             text: qsTr("此处修改宿主中指定提供者和模型的请求配置，不切换会话模型。输出上限不是上下文窗口，也不是实际用量。")

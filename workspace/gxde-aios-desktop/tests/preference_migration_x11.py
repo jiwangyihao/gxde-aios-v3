@@ -187,6 +187,11 @@ class PreferenceDesktop(_Desktop):
         self.main_window()
         if not any(node.name == PANEL for node in self.nodes()):
             self.click("连接 DSH")
+        tab = self.wait("desktop integration entry", lambda: next((n for n in self.accessibility.nodes(self.main.pid, role="list item")
+                        if n.name == "桌面集成" and n.visible), None))
+        if not tab.states & (1 << 23):
+            x, y, w, h = tab.rect
+            _run("xdotool", "mousemove", x+w//2, y+h//2, "click", 1)
         self.find(PANEL, action=True)
 
     def close_settings(self):

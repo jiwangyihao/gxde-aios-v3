@@ -176,7 +176,7 @@ Native.GXMainWindow {
         context: Qt.WindowShortcut
         enabled: !settings.visible && !desktopMenu.visible
         autoRepeat: false
-        onActivated: root.openSettings(0)
+        onActivated: root.openSettings("engine")
     }
     function openLocalSafetyCenter(owner) {
         const reason = appHost.openLocalSafetyCenter()
@@ -192,9 +192,8 @@ Native.GXMainWindow {
     function openDesktopRoute(route, opener) {
         root.restoreFocus(opener)
         switch (route) {
-        case "settings": root.openSettings(0, opener); break
-        case "remote": root.openSettings(1, opener); break
-        case "extensions": root.openSettings(2, opener); break
+        case "settings": root.openSettings("engine", opener); break
+        case "remote": case "extensions": root.openSettings(route, opener); break
         case "localSafety": root.openLocalSafetyCenter(root); break
         case "appearance": appearance.routeOpener = opener; appearance.open(); break
         case "chooseBackground": backgroundPicker.open(); break
@@ -319,7 +318,7 @@ Native.GXMainWindow {
         materialActive: root.appPlatform.chatBackdropActive
         pictureActive: root.windowBackground.isSet
         reduceMotion: appearance.reduceMotion
-        onSettingsRequested: opener => settings.openSection(0, opener, true)
+        onSettingsRequested: opener => settings.openSection("engine", opener, true)
         onExternalLinkRequested: address => root.confirmUrl(address)
         onPortalRequested: root.activate("portal")
         onTodoRequested: root.activate("todo")
@@ -342,7 +341,7 @@ Native.GXMainWindow {
             function onNoticeRequested(text) { root.notify(text) }
             function onPageRequested(page) {
                 if (page === "sessions") { settings.close(); root.appChatHosts.select(hostPage.hostIndex); root.activate("chat") }
-                else root.openSettings(page === "plugins" ? 2 : 0)
+                else root.openSettings(page === "plugins" ? "extensions" : "engine")
             }
             function onInsertRequested(sessionId, text) {
                 if (!hostPage.enabled || (sessionId && sessionId !== hostPage.engine.selectedSessionId)) {
@@ -492,7 +491,7 @@ Native.GXMainWindow {
         TodoWindow {
             palette: root.palette
             store: root.appDesk; service: root.appSharedTodos; transientParent: null
-            onConnectionRequested: { root.appChatHosts.select(0); root.activate("chat"); root.openSettings(0) }
+            onConnectionRequested: { root.appChatHosts.select(0); root.activate("chat"); root.openSettings("engine") }
             windowLifetime: root.appWindowLifetime
         }
     }
