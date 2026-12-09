@@ -1,10 +1,23 @@
 # GXDE AIOS
 
-**状态：桌面产品持续收口，原机整体验收与正式发行未完成；144 个有效条目中，66 项尚待收口。**
+**隔离验收已通过 78/144 项，剩 66 项；实机整行通过 3 项。当前尚未正式发版。**
 
-统计更新（北京时间）**2026-12-08 22:40:35（UTC+08:00）** · 本页统计的代码 **`2bab86a`** · 实时公开主线 [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
+统计更新（北京时间）**2026-12-09 16:15:25（UTC+08:00）** · 本页统计的代码 **`a7b7a61`** · 实时公开主线 [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
 
 **桌面做产品，DSH 做内核，不复刻 Gemini CLI。** [运行与安装](#官方-dsh-发行入口) · [源码导航](#文件导航) · [逐项台账](workspace/contracts/COVERAGE_MATRIX.json) · [公开实拍/缺陷](docs/real-device-qa/PROGRESS.md)。静态代码号绑定本页统计，实时徽章跟随公开 `main`（可能缓存一分钟）。
+
+> **第一优先：让 GXDE OS 上的整套界面统一使用正版 GXTK7。** Linux 正式聊天窗已换用上游 GXMainWindow，私有 X11 已验窗口操作。
+> 固定上游：[GXTK7 `c69c9a0`](https://github.com/GXDE-OS/GXTK7/tree/c69c9a0e4ac39a3521f990e241ef0cd4adf71623) 和 [Bernese `dd60c11`](https://github.com/GXDE-OS/gxde-bernese/tree/dd60c1188281a88333e26158e75cb26ce12d376a)。聊天、传送门、待办、设置和弹窗逐页对照原版与系统风格；源码接入、隔离实测和真机目视分列。跨平台移植排在本土之后。Windows 11 x64 三窗已显示并响应；macOS arm64 已在原机编出 SDK 和桌面开发版，尚未起窗。
+
+## 总体进度
+| 最终归属 | 条目总数 | 代码已合入 | 隔离整行通过 | 真机整行通过 | 剩余待收口 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 官方 DSH 直接承载 | 36 | 18 | 12 | 0 | **24** |
+| DSH + 桌面接入 | 65 | 44 | 31 | 0 | **34** |
+| GXDE 桌面产品 | 43 | 41 | 35 | 3 | **8** |
+| 已取消（F111） | 1 | 0 | 0 | 0 | **0** |
+
+“合入”只计有实际实现绑定且进入上述代码祖先链的条目；隔离/真机按各自整行签收，三列可重叠、不可相加。剩余直接取台账的未关闭项，不用历史通过数相减；取消项不算待办。局部截图、编译或一次修复通过不升格为整行完成。
 
 ## 小埃同学主窗实拍
 
@@ -22,8 +35,9 @@
 
 **同版复验 · [`3182b2d5`](https://github.com/jiwangyihao/gxde-aios-v3/commit/3182b2d5bbc4d8239d9fddae51ba943574afab37):** 04 按住提交时撤回提问，卡片在松手前消失，没有迟发答复；05 关闭背景会回到实色，再启用可恢复同一张图。这是 Linux/X11 安装窗实测。03 尚缺同版、保持正式路由的可复现思考与工具回合。 `7ad5303a` 另验深色冷开：首次输入前已恢复同一张背景图；上面的 05 是随后打开菜单核对勾选时的画面。
 
-> **第一优先：让 GXDE OS 上的整套界面统一使用正版 GXTK7。** Linux 正式聊天窗已换用上游 GXMainWindow，私有 X11 已验窗口操作。
-> 固定上游：[GXTK7 `c69c9a0`](https://github.com/GXDE-OS/GXTK7/tree/c69c9a0e4ac39a3521f990e241ef0cd4adf71623) 和 [Bernese `dd60c11`](https://github.com/GXDE-OS/gxde-bernese/tree/dd60c1188281a88333e26158e75cb26ce12d376a)。聊天、传送门、待办、设置和弹窗逐页对照原版与系统风格；源码接入、隔离实测和真机目视分列。跨平台移植排在本土之后。Windows 11 x64 三窗已显示并响应；macOS arm64 已在原机编出 SDK 和桌面开发版，尚未起窗。
+<details>
+<summary>展开已合入的桌面与跨平台改动</summary>
+
 > [Windows 窗口缩放边缘](https://github.com/jiwangyihao/gxde-aios-v3/commit/cda4a05bcabe8ea437f2b1f173dba7bcb9deafb8)已修正左右、上下宽度不对称；服务器 66 项边界检查和 Win64 交叉构建通过，真实窗口命中待验。
 > [传送门全屏恢复](https://github.com/jiwangyihao/gxde-aios-v3/commit/91ae134631fff365340bdf92da518960031b9199)：此前在隔离 X11 和嵌套 GXDE Wayland 测到面板恢复可见，原前台保持焦点。手动隐藏的面板只在明确打开时取焦。[全屏退回最大化时](https://github.com/jiwangyihao/gxde-aios-v3/commit/36ffa6f30fdfbab9f302cff2a1705d6ef1d8288f)，传送门被动显示时保留原前台的键盘焦点；显式打开才接收键盘输入。已在隔离 GXDE Wayland 窗口验证。
 > [传送门跨屏](https://github.com/jiwangyihao/gxde-aios-v3/commit/f722a650433af23f3dc629e3602662baf41a077e)：在隔离 X11 上，窗口移过 1×、2× 输出再移回，仍为 520×368 逻辑像素。在 2× 屏保存后，原屏仍在就恢复选位；撤下原屏则在剩余 1× 屏内重开。另在同一 Wayland 输出原地切换 1×/2×，窗口保持 520×268 逻辑像素，两次换倍率后均有新的帧回调。物理显示另验。
@@ -51,15 +65,8 @@
 
 **20B 已合入：** [形象包搬移修复](https://github.com/jiwangyihao/gxde-aios-v3/commit/d5bd229c9d0a6aef8541ab7337bd3835027d6cda)通过三种发行目录布局验证；[F034 传送门整理](https://github.com/jiwangyihao/gxde-aios-v3/commit/0917718405cd3e334ac4b64ece8dfec28d505694)已在 Linux/X11 整项通过：拖排和批删后，另一端新增的同名条目在冷重开后仍保留。[F125 待办拖排](https://github.com/jiwangyihao/gxde-aios-v3/commit/c3edc36cc2ec4d0daf3027dd56e28bdaf7e00106)在 Linux/X11 双端通过：先提交者生效，陈旧拖动被拒绝；冷重开顺序不变。[Windows 三窗](docs/real-device-qa/PROGRESS.md#windows-11-x64三个原生窗口)Portal 保存和待办勾选均通过冷读。Windows 查找模型时，连接在发送 HTTP 请求前被拒，记为 `other-nonzero`；聊天窗口未启动。托盘复验未能确认指针起点，停在悬停前；未打开菜单或执行退出。
 
-## 总体进度
-| 最终归属 | 条目总数 | 代码已合入 | 隔离整行通过 | 真机整行通过 | 剩余待收口 |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| 官方 DSH 直接承载 | 36 | 18 | 12 | 0 | **24** |
-| DSH + 桌面接入 | 65 | 44 | 31 | 0 | **34** |
-| GXDE 桌面产品 | 43 | 41 | 35 | 0 | **8** |
-| 已取消（F111） | 1 | 0 | 0 | 0 | **0** |
+</details>
 
-“合入”只计有实际实现绑定且进入上述代码祖先链的条目；隔离/真机按各自整行签收，三列可重叠、不可相加。剩余直接取台账的未关闭项，不用历史通过数相减；取消项不算待办。局部截图、编译或一次修复通过不升格为整行完成。
 
 ## 六个工作面
 
@@ -90,13 +97,10 @@
 | N08 · 可插拔静态形象、逐作品署名、关闭和缺包 | 部分实现：星小火随独立数据包安装，首次显示带逐图署名，关闭后重启仍隐藏。运行中换色同步切换图片与署名。同版本覆盖恢复缺失署名，卸载保留其他形象包与用户设置。 立绘已放大，主窗只留两行署名，完整出处和许可可在详情中复制。 侧栏和设置页许可窗的选中文字对比度实测为浅色 6.69:1、深色 7.35:1。 移动发行目录后，选装包的两张图和许可仍能读到。 Windows 和 macOS 选装 ZIP 已核对目录层级，Linux 测试能读回两张图和许可。 | 在正式系统安装及目标平台复验形象显示和设置。 |
 N03 公开源码核对点：[真实模型接收端的字节/来源断言](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/tests/attachments/verify.py#L78-L113)、[仅本机预览提示](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/AttachmentPreviewDialog.qml#L58-L64)、[明确发送边界](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/ChatComposer.qml#L193-L197)。源码可审计，不公开私有原始收件或截图。
 ## 最近合入（日期为提交的北京时间）
-- **2026-12-08 · 隔离安装窗验收：** [设置两种语言环境、两档窗宽的选页和返回结果；传送门首图的功能与边缘观察分别记录 · `2bab86a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/2bab86ae1e16ffa4a9e76209583b66e2b869db02)。
-- **2026-12-08 · 设置翻译：** [英文回退界面切到数据目录后，模型设置的关闭提示也显示英文 · `65e279f`](https://github.com/jiwangyihao/gxde-aios-v3/commit/65e279fe1dd0d16d97e8359c1d896705edaad1a6)。
-- **2026-12-08 · 设置字号与键盘：** [设置窗放大字号后仍可读到拒绝提示和提交按钮，键盘退出回到原草稿 · `12402e0`](https://github.com/jiwangyihao/gxde-aios-v3/commit/12402e04114db5c06f747f23197b5d97bbf8411c)。
-- **2026-12-08 · 其他主线：** [M9 DOCS: 更新窄窗、暂存、断线续读与保活开关实测进度 · `2a4bfb4`](https://github.com/jiwangyihao/gxde-aios-v3/commit/2a4bfb4072e802174c6616a988e1ccec9ad9b275)；[M9 DOCS: 登记启动链接密码框中文实播与返回草稿 · `700d2c2`](https://github.com/jiwangyihao/gxde-aios-v3/commit/700d2c2d335c89df65d598a62dd9761b4cb757e2)。
-- **2026-12-08 · 传送门暂存列表：** [首次读取、确认空列表与失联分别显示；失败后保留所选内容，键盘重试成功才可写 · `c19faeb`](https://github.com/jiwangyihao/gxde-aios-v3/commit/c19faebd7dbf4b357258e581547f7885c3f319ee)。
-- **2026-12-08 · 窄窗会话侧栏：** [760 像素宽下当前会话与发送按钮同时可见，更窄时收栏后仍可用键盘返回 · `d9d3664`](https://github.com/jiwangyihao/gxde-aios-v3/commit/d9d3664c5da12fcda3f3231b8e9be0c5a853a360)。
-- **2026-12-08 · 设置读屏：** [中文读屏聚焦空的启动链接密码框时，完整读出一次用途名；Esc 返回后仍可编辑原草稿 · `d2f1310`](https://github.com/jiwangyihao/gxde-aios-v3/commit/d2f13104ba5d80d052a41cda87f7cd5df3d24517)。
+- **2026-12-09 · 其他主线：** [记录 GXDE 真机双窗待办冲突与冷开结果 · `a7b7a61`](https://github.com/jiwangyihao/gxde-aios-v3/commit/a7b7a6141a3ef0b927b9bcc24ab69665188518cf)；[将 F029 和 F027 的真机结果计入 144 项台账 · `8aa7fe5`](https://github.com/jiwangyihao/gxde-aios-v3/commit/8aa7fe5334d0b9852ab2f047a20a419b0697db12)；[记录 GXDE 真机待办离线和单实例唤回验收 · `b17c1b3`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b17c1b366f0a2ba1a610924bce443d6dbd9187e7)；[M9 DOCS: compact README progress and refresh evidence timestamp · `084327f`](https://github.com/jiwangyihao/gxde-aios-v3/commit/084327ff0a222673314bd5ac60808760138b1e96)。
+- **2026-12-08 · 其他主线：** [M9 DOCS: 展示设置导航和传送门首图的隔离验收原图 · `2440f0c`](https://github.com/jiwangyihao/gxde-aios-v3/commit/2440f0c128c48dfc778a61d31f3e9ab14d3ead08)；[M9 DOCS: 更新设置字号与隔离窗口验收进度 · `b4a06c2`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b4a06c26f839ba1feca952d07f50f7c03da9a946)。
+- **2026-12-08 · 待办删除：** [单删和批量清理默认取消，须重新明确确认才会写入 · `deefb08`](https://github.com/jiwangyihao/gxde-aios-v3/commit/deefb0812e67c1e9a9305eeb341c009df4fc766b)。
+- **2026-12-08 · 传送门拖放：** [目标拒收后即使没有其他消息，窗口也能显示原因 · `ff9c328`](https://github.com/jiwangyihao/gxde-aios-v3/commit/ff9c328cbcb2657432f7751bae2657586edf6222)。
 
 ## 发布前 TODO
 - 优先完成 GXDE OS 本土控件清单，逐页核对菜单、长文、反馈、文件确认和焦点；用同版真机实拍验收。
