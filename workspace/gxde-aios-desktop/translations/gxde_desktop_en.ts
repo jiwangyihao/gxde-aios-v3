@@ -3032,6 +3032,10 @@ to open window selection</translation>
     <context>
         <name>ChatMessage</name>
         <message>
+            <source>复制思考内容</source>
+            <translation>Copy progress summary</translation>
+        </message>
+        <message>
             <source>工具</source>
             <translation>Tool</translation>
         </message>

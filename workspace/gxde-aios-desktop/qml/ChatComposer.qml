@@ -248,7 +248,7 @@ SurfaceCard {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: Math.ceil(input.cursorRectangle.height + input.topPadding + input.bottomPadding)
-            Layout.preferredHeight: Math.min(180, Math.max(52, input.implicitHeight))
+            Layout.preferredHeight: Math.min(180, Math.max(root.session ? 36 : 52, input.implicitHeight))
             Layout.maximumHeight: Layout.preferredHeight
             clip: true
             contentWidth: availableWidth
@@ -265,6 +265,7 @@ SurfaceCard {
                 placeholderText: root.editHint || (root.session ? qsTr("输入消息，%1，可拖入文件")
                                                       : qsTr("描述你想做的事，%1，可拖入文件")).arg(root.shortcutHint)
                 textFormat: TextEdit.PlainText
+                font.pixelSize: Math.max(Metrics.bodySize, root.font.pixelSize)
                 wrapMode: TextEdit.Wrap
                 selectByMouse: true
                 selectByKeyboard: true
@@ -384,6 +385,7 @@ SurfaceCard {
                 Accessible.name: qsTr("会话权限策略")
                 onChosen: row => owner.setPermissionPreset(row.value)
             }
+            Item { Layout.fillWidth: true; Layout.minimumWidth: 0 }
             ChoicePill {
                 objectName: "composerModel"
                 owner: root.session
@@ -435,7 +437,6 @@ SurfaceCard {
                     // LiveComboBox restores selection from reported state, also on rejection.
                 }
             }
-            Item { Layout.fillWidth: true; Layout.minimumWidth: 0 }
             GX.Button {
                 id: action
                 objectName: root.showStop ? "stopGeneration" : "sendMessage"

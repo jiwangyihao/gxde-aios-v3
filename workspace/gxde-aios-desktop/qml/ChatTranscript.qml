@@ -346,7 +346,7 @@ Item {
                 if (root.ownsDraft && !root.draft.followTail && index === root.draft.readingIndex)
                     root.schedulePosition()
             }
-            width: transcript.width - 18
+            width: transcript.width
             message: model
             sessionId: root.session.sessionId
             extensions: root.extensions

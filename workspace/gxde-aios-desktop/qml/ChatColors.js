@@ -20,3 +20,6 @@ function sidebar(dark, picture, material) {
     if (material) return dark ? "#f5171717" : "#f5f7f7f8"
     return dark ? "#171717" : "#f7f7f8"
 }
+
+function detailFill(dark) { return dark ? "#212121" : "#f7f7f8" }
+function detailEdge(dark) { return dark ? "#393939" : "#e3e3e3" }
