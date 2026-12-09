@@ -2,7 +2,7 @@
 
 **GXDE OS 优先验收正版 GXTK7 的聊天、传送门、待办和设置界面。** [34 个取景场景](GXDE-VISUAL-BASELINE.md) · [历次图片及受测版本](GXDE-VISUAL-IMAGES.md)
 
-## 12 月 9 日 · GXDE OS 真机整行通过 6/144
+## 12 月 9 日 · GXDE OS 真机整行通过 10/144
 
 在 GXDE OS 25.5 的 2560×1600 内屏上，从正式桌面项启动待办。以下三项使用同一安装件，进程实际加载了 Qt 6.8.2、GXTK7 `c69c9a0e` 和 Bernese `dd60c118`。
 
@@ -23,6 +23,14 @@
 | [![同名两项里只有目标已勾选](images/f050-same-name-checked.png)](images/f050-same-name-checked.png) | [![冷开后只剩同一个已完成事项](images/f050-cold-survivor.png)](images/f050-cold-survivor.png) |
 
 ### 传送门批量实测
+
+**F033 多类型暂存。** 桌面与 Host 都重新启动后，文本、链接、文件引用和 PNG 四个原 ID、顺序、类型、正文及文件摘要保持一致。[冷开后的四项](images/f033-cold-staging.png)
+
+**F042 中文分词。** 输入文本和 UTF-8 文件的七组分词与 UTF-16 边界符合固定 ICU 参照。原窗拒绝非法及截断的 UTF-8。[原机分词与 UTF-16 区间](images/f042-segment-offsets.png)
+
+**F043 提取链接和邮箱。** 原窗将相同链接和邮箱去重，自有监听端收到的 GET/HEAD 请求为零，暂存修订保持不变。[原机提取结果](images/f043-extracted-links.png)
+
+**F130 本地主色提取。** 正式 gxde-image-color 入口在原机对 PNG、JPEG、WebP、GIF 首帧各运行两次，颜色一致，透明图被拒，零上传。图中是图片工厂的原界面，取色结果由随包命令测得。[原机图片工厂入口](images/f130-image-factory.png)
 
 **F048 图片另存。** 在桌面 `700d2c2d` 的正式传送门拖入 259,790 字节的 PNG，确认暂存后移除拖源文件。另存到 64 KiB 私有临时盘，窗口提示空间不足，目标目录未留下残片。同一项换路径重试，保存文件与原 PNG 逐字节相同。
 
