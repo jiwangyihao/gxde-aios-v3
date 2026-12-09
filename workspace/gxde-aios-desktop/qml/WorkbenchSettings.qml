@@ -601,6 +601,7 @@ GX.GXSettingsDialog {
                 text: desktopSection.dialog.shell.appApprovalNotices.statusText
             }
             GX.CheckBox {
+                id: hideFullscreen
                 objectName: "portalHideOnFullscreen"
                 Layout.fillWidth: true
                 text: qsTr("全屏时隐藏传送门")
@@ -612,6 +613,8 @@ GX.GXSettingsDialog {
             PortalAutoPopupSwitch {
                 objectName: "chatPortalAutoPopup"
                 Layout.fillWidth: true
+                horizontalPadding: hideFullscreen.horizontalPadding
+                spacing: hideFullscreen.spacing
                 gate: desktopSection.dialog.portalGate
                 onSaveFailed: desktopSection.dialog.notify(qsTr("自动弹出偏好未能保存。"))
             }

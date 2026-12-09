@@ -326,6 +326,16 @@ private slots:
         QVERIFY(option && hint && start);
         QVERIFY(start->isEnabled());
         selectDesktopIntegration(dialog);
+        auto *fullscreen = visibleItem(dialog, QStringLiteral("portalHideOnFullscreen"));
+        auto *popup = visibleItem(dialog, QStringLiteral("chatPortalAutoPopup"));
+        QVERIFY(fullscreen && popup);
+        const auto rowLeft = fullscreen->mapToScene(QPointF()).x();
+        for (auto *box : {fullscreen, popup, option}) {
+            auto *indicator = box->property("indicator").value<QQuickItem *>();
+            QVERIFY(indicator && indicator->isVisible() && indicator->width() > 0);
+            QCOMPARE(box->mapToScene(QPointF()).x(), rowLeft);
+            QCOMPARE(indicator->mapToScene(QPointF()).x(), rowLeft);
+        }
         QVERIFY(!option->isEnabled());
         QVERIFY(!option->property("checked").toBool());
         QVERIFY(!hint->property("text").toString().isEmpty());
