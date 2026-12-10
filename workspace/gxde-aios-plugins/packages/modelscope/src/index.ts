@@ -115,9 +115,10 @@ function resolvedProfile(providers: Profiles): ResolvedPiAiProviderProfile {
     provider: providerId, displayName, api, baseURL, piProvider,
     apiKeyEnv: credentialRef(profile.apiKeyEnv),
     configuredMaxTokens: new Map(profile.models.map(model => [model.id, model.maxTokens])),
-    routeMetadata: new Map(profile.models.map(model => [model.id, Object.freeze({
-      origin, contextWindow: model.contextWindow,
-      ...(model.input === undefined ? {} : { inputModalities: Object.freeze([...model.input]) }),
+    routeMetadata: new Map(models.map(model => [model.id, Object.freeze({
+      // Admission and history projection must see what the transport accepts.
+      // No declaration means no image support for calls, not catalog evidence.
+      origin, contextWindow: model.contextWindow, inputModalities: Object.freeze(model.input),
     })])),
     modelErrors: new Map(), retryPolicy: resolveRetryPolicy(undefined, name),
     streamIdleTimeoutMs: 300_000, maxRequestImageBytes: 20 * 1024 * 1024,
