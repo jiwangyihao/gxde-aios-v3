@@ -1,6 +1,6 @@
 # GXDE OS 实机图库
 
-本页收录 **41 张**改版后的 GXDE OS 25.5 应用窗口截图。每张都列出实际受测提交、原生尺寸和公开文件的 SHA-256。点击图或图名可看原尺寸。功能验收与截图分开记：[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [本次逐图替换清单](#逐图替换清单)。
+本页展示 **38 张** GXDE OS 25.5 应用窗口截图。每张列出实际受测提交、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
 
 图片仅含自有应用窗口和合成资料。六张设置页用可见的「已遮盖」遮住环境值；遮盖区外像素与原窗一致，没有改写界面文字或状态。其余均为原 PNG。所有发布帧按独立窗口几何复扫，内框中完全透明的像素数均为 0。
 
@@ -18,9 +18,6 @@
 | [深色摄影首页](images/current-home-dark-photo.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `e1b4d87adbc3c3d9b9f74b2e3cf579ec7cf2e0d97c1c64325d0bd235b4c6179c` |
 | [浅色首页，未启用背景](images/current-home-light-plain.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `fb3571462c989e2caa3156c64d0cf92b3a3e1a8afcb16e0f71db9d18f71ff6a5` |
 | [深色首页，未启用背景](images/current-home-dark-plain.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `12c474a9082ff358996f4610efd0516d22578dd9e04b011493e55bfb16a78023` |
-| [浅色聊天：思考已展开、工具结果及宽表格](images/current-chat-expanded.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `76748f8233392ae7db472cc90c05d7e09a5209467902876d829cc26c1805bf3a` |
-| [同一聊天：思考收起](images/current-chat-collapsed.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `3341d46aafa0857a5176ae83a480f27155d8df9c03bec2e92e6ff7e1cccf9ac7` |
-| [摄影背景下的展开聊天](images/current-chat-expanded-photo.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `da6b147f8e015219faff1d105b2401e38db354ba7ad5c8ffeb38bd25c6fd68cf` |
 | [Code：两个进行中的子任务均展开](images/current-chat-code-two-live-children.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `904f8ba8dddde77d1dc6777e952031ca88a458afe56422380d5f27940fdfad2d` |
 | [ACP 提问：两项未选、提交禁用](images/current-chat-question-unselected.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `f6ef116624ac37e34ae938feed037d5e2d95a00de23e33898db725cdd85666ab` |
 | [浅色标题菜单：外观子菜单](images/current-menu-light-appearance.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `9e6312cbd0dbb3bf83820dca2aac1da3eb7a2c5bb0cf4c9068b6897740e025cf` |
@@ -30,6 +27,8 @@
 | [浅色标题菜单：背景未勾选](images/current-menu-light-background-off.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `a172b5b5b578ff520174b7cb3b63a6c7aa28ebc568884d9c568e3f421c17b14c` |
 | [深色标题菜单：背景未勾选](images/current-menu-dark-background-off.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `a4e35c227fb614f77fe5ece69506b8d30f3c85e1375e8e18f75d34498dd1d1aa` |
 | [侧栏「更多」：五项动作实际位于主窗右下](images/current-menu-sidebar-more-right-81409.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `3082e931c66518ea95d1842b6f17f866d63db74d5d4d0d0e76b53e17bfa6011a` |
+
+**普通聊天有三态待补。** 成功工具卡改为本行可分支后，已撤下无壁纸思考展开、无壁纸思考收起、摄影壁纸思考展开三张 `81409ecf` 原图。新菜单与宽表格不是同一状态；未取得同版、同态且经目检的原窗前，这里不配图。
 
 Code 只展示两个子任务均展开；提问卡只展示两项未选、提交禁用，操作栏上方状态字仍有局部裁切。双收、仅开一项、已选待提交只有 `ee6aa931` 旧图。侧栏「更多」图是 `81409ecf` 主窗右下实际位置，不是 `54534a36` 的贴开关位置；后者没有该帧独立的接缝几何，不借用音频帧的准入结论。
 
@@ -91,7 +90,7 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 
 ## 逐图替换清单
 
-刷新前以 [`2b62644f`](https://github.com/jiwangyihao/gxde-aios-v3/commit/2b62644f8fdb0c01876257847fca706c5d8bb0ed) 的 190 个文件为准。现有 41 个路径：原名保留 5 个、新路径 36 个；原有 185 个路径从当前目录撤下。旧文件名只作对照，不挂旧图。
+首次刷新以 [`2b62644f`](https://github.com/jiwangyihao/gxde-aios-v3/commit/2b62644f8fdb0c01876257847fca706c5d8bb0ed) 的 190 个文件为准：原名保留 5 个、另用新路径 36 个。成功工具卡改版后，又撤下其中 3 个新路径：`current-chat-expanded.png`、`current-chat-collapsed.png`、`current-chat-expanded-photo.png`。当前图目录有 38 个文件，旧名只作对照。
 
 “同态换图”表示同一可见状态；“同页面新版展示”只说明该页面改版后的样子，不把新图当作旧功能操作的证据。没有新版同态图的历史操作或缺陷沿用当时的文字、版本和结论。Windows、macOS 的旧图不以 Linux 图替代。
 
@@ -195,7 +194,7 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 | `f140-disabled-default-temperature.png` | 同页面新版展示 | [模型请求（部分值已遮盖）](images/current-settings-model-redacted.png) |
 | `f141-pinned-and-regular.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
 | `f143-readonly-rollback.png` | 同页面新版展示 | [数据目录：选中本节，使用合成目录](images/current-settings-data.png) |
-| `integrated-chat-table.png` | 原图移名 | [同一聊天：思考收起](images/current-chat-collapsed.png) |
+| `integrated-chat-table.png` | 思考收起态的旧图已撤 | 等待改版后的同态图 |
 | `integrated-home-dark.png` | 原图移名 | [深色摄影首页](images/current-home-dark-photo.png) |
 | `integrated-menu-dark.png` | 原图移名 | [深色标题菜单：背景已勾选](images/current-menu-dark-background-on.png) |
 | `lnx-001-after.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
@@ -287,7 +286,7 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 | `windows-x64-todo.png` | 跨平台历史，无本轮同平台图 | 不在当前图库展示 |
 | `xiaoai-acp-question.png` | 同页面新版展示 | [ACP 提问：两项未选、提交禁用](images/current-chat-question-unselected.png) |
 | `xiaoai-background-menu.png` | 同页面新版展示 | [浅色标题菜单：背景已勾选](images/current-menu-light-background-on.png) |
-| `xiaoai-chat-tools.png` | 同页面新版展示 | [浅色聊天：思考已展开、工具结果及宽表格](images/current-chat-expanded.png) |
+| `xiaoai-chat-tools.png` | 思考展开态的旧图已撤 | 等待改版后的同态图 |
 | `xiaoai-code-subtasks.png` | 同态换图 | [Code：两个进行中的子任务均展开](images/current-chat-code-two-live-children.png) |
 | `xiaoai-home.png` | 同页面新版展示 | [浅色首页，未启用背景](images/current-home-light-plain.png) |
 
