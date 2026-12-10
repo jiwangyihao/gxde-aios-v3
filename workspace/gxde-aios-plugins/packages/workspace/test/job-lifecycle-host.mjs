@@ -4,13 +4,21 @@ import assert from 'node:assert/strict';
 import { randomUUID, createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { networkInterfaces } from 'node:os';
-import { readFile, readlink, stat, writeFile } from 'node:fs/promises';
+import { readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { loadLayeredEnv } from '@deepseek-ai/dsh-app-boot';
-import { runProfile } from '@deepseek-ai/dsh/profile-boot';
-import { LlmAdapter } from '@deepseek-ai/dsh-llm';
 import { contextHome } from '../../../test/context-host.mjs';
+import { requireJobSlot } from './job-lifecycle-slot.mjs';
+
+const slot = await requireJobSlot().catch(error => {
+  process.stderr.write('GXDE_JOB_REFUSED ' + error.message + '\n');
+  process.exit(2);
+});
+// A refused slot must not even import a Host plugin. The executor owns PID 1.
+const [{loadLayeredEnv}, {runProfile}, {LlmAdapter}] = await Promise.all([
+  import('@deepseek-ai/dsh-app-boot'),
+  import('@deepseek-ai/dsh/profile-boot'),
+  import('@deepseek-ai/dsh-llm'),
+]);
 
 const provider='f099-owned',model='job-observer';
 const run=promisify(execFile), bounded=ms=>AbortSignal.timeout(ms);
@@ -38,8 +46,6 @@ class JobRequests extends LlmAdapter {
 }
 
 async function verify(){
-  const namespaces={};for(const ns of ['pid','net']){namespaces[ns]=await readlink('/proc/self/ns/'+ns);assert.notEqual(namespaces[ns],process.env['GXDE_OUTER_'+ns.toUpperCase()]);}
-  assert.equal(process.pid,1);assert.deepEqual(Object.keys(networkInterfaces()),['lo']);
   const {home,workspace}=await contextHome();const nonce=randomUUID();
   const foregroundText='foreground '+nonce+'\n',note='already committed: '+nonce+'\n',ready='marker durable: '+nonce+'\n';
   const marker=join(workspace,'marker.bin');
@@ -91,6 +97,8 @@ async function verify(){
     const fg=await turn('foreground','bash',{description:'Read back our foreground fixture line',command:"printf 'foreground %s\\n' "+nonce});
     const v=fg.canonical.value;assert.equal(v.kind,'foreground');assert.equal(v.exitCode,0);assert.equal(v.timedOut,false);assert.equal(v.aborted,false);
     assert.equal(v.cwd,workspace);assert.equal(v.stdout.text,foregroundText);assert.equal(v.stderr.text,'');assert.ok(fg.modelMessage.content[0].text.includes(foregroundText.trim()));
+    assert.equal(v.sandbox?.mode,initialPermission);assert.equal(v.sandbox.denied,false);
+    assert.ok(['full','partial'].includes(v.sandbox.enforcement),'No native shell confinement reported');
     const launch=await turn('background','bash',{description:'Hold a lock on our fixture marker',command:'exec /usr/bin/python3 -I -S -B ./worker.py',run_in_background:true});
     assert.equal(launch.canonical.value.kind,'background');assert.equal(launch.canonical.value.cwd,workspace);const jobId=launch.canonical.value.jobId;
     assert.match(jobId,/^bash-[\w-]+$/);assert.ok(launch.modelMessage.content[0].text.includes(jobId));const ref={sessionId,jobId};
@@ -111,7 +119,7 @@ async function verify(){
       assert.ok(finalRoster.jobs.some(j=>j.id===jobId && j.status==='killed'));const repeat=await control('job/kill',{request:ref});assert.equal(repeat.result.value.outcome,'already-finished');
       stage='after-kill';const after=await markerObservation();assert.equal(after.lock,'released');assert.deepEqual(after,{...before,lock:'released'});
       const finalPermission=await permission();assert.equal(finalPermission,initialPermission);
-      return {dsh:'0.2.2-rc.1',node:process.version,preset:'standard',namespaces,interfaces:Object.keys(networkInterfaces()),sessionId,jobId,
+      return {dsh:'0.2.2-rc.1',node:process.version,preset:'standard',...slot,sessionId,jobId,
         workspace,permission:{before:initialPermission,after:finalPermission},foreground:fg,launch,listed,output,frames,kill,finalRoster,repeat,marker:{before,after},
         limits:'Linux private Host; job/list and job/follow are the controller streams; job/kill is authenticated loopback HTTP. No GUI, automatic timeout promotion, other sessions, or restart claim.'};
     }finally{await follow.return();}
