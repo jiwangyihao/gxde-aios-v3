@@ -161,11 +161,37 @@ index f0836c2..e15649f 100644
 @@ -1458,6 +1529,7 @@ function mapUsage(usage) {
  		inputTokens: usage.input,
  		outputTokens: usage.output,
- 		totalTokens: usage.totalTokens,
+-		totalTokens: usage.totalTokens,
++		...usage.totalTokens === void 0 ? {} : { totalTokens: usage.totalTokens },
 +		...usage.reportedCost === void 0 ? {} : { reportedCost: usage.reportedCost },
  		...usage.cacheRead > 0 ? { cacheReadTokens: usage.cacheRead } : {},
  		...usage.cacheWrite > 0 ? { cacheWriteTokens: usage.cacheWrite } : {}
  	};
+@@ -1649,22 +1721,22 @@ async function* toStreamChunks(events, contextWindow, callerSignal, requestedModel) {
+ 			};
+ 			break;
+ 		case "done":
+-			yield {
++			if (!event.message.usage.unreported) yield {
+ 				type: "usage",
+ 				usage: mapUsage(event.message.usage)
+ 			};
+ 			if (argumentsError !== void 0 && event.message.stopReason !== "length") throw new LlmError(argumentsError, "MALFORMED_RESPONSE");
+ 			yield {
+ 				type: "finish",
+ 				reason: mapStopReason(event.message, contextWindow),
+ 				replayState: toPiReplayState(event.message, requestedModel)
+ 			};
+ 			return;
+ 		case "error":
+-			yield {
++			if (!event.error.usage.unreported) yield {
+ 				type: "usage",
+ 				usage: mapUsage(event.error.usage)
+ 			};
+ 			yield {
+ 				type: "finish",
+ 				reason: mapStopReason(callerSignal?.aborted ? {
 @@ -1843,6 +1915,14 @@ function requestHeaderDiagnostic(error) {
  	if (error instanceof TypeError) return "TypeError during header preparation; check the contributing plugin's header names, values, and configuration";
  	return error instanceof Error ? error.message : "the contributing plugin threw a non-Error value; throw an Error with a safe diagnostic";

@@ -1,3 +1,46 @@
+diff --git a/dist/api/google-generative-ai.js b/dist/api/google-generative-ai.js
+--- a/dist/api/google-generative-ai.js
++++ b/dist/api/google-generative-ai.js
+@@ -22,12 +22,12 @@ export const streamGoogle = (model, context, options) => {
+             provider: model.provider,
+             model: model.id,
+             usage: {
++                unreported: true,
+                 input: 0,
+                 output: 0,
+                 cacheRead: 0,
+                 cacheWrite: 0,
+-                totalTokens: 0,
+                 cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+             },
+             stopReason: "pending",
+             timestamp: Date.now(),
+@@ -169,15 +169,19 @@ export const streamGoogle = (model, context, options) => {
+                         output.stopReason = "toolUse";
+                     }
+                 }
+-                if (chunk.usageMetadata) {
++                // Google sends cumulative snapshots. An empty or incomplete frame
++                // cannot replace the prompt/output pair required for a usage sample.
++                const usage = chunk.usageMetadata;
++                if (typeof usage?.promptTokenCount === "number" && typeof usage.candidatesTokenCount === "number") {
++                    const { promptTokenCount, candidatesTokenCount, cachedContentTokenCount, thoughtsTokenCount, totalTokenCount } = usage;
+                     output.usage = {
+-                        input: (chunk.usageMetadata.promptTokenCount || 0) - (chunk.usageMetadata.cachedContentTokenCount || 0),
+-                        output: (chunk.usageMetadata.candidatesTokenCount || 0) + (chunk.usageMetadata.thoughtsTokenCount || 0),
+-                        cacheRead: chunk.usageMetadata.cachedContentTokenCount || 0,
++                        input: promptTokenCount - (cachedContentTokenCount ?? 0),
++                        output: candidatesTokenCount + (thoughtsTokenCount ?? 0),
++                        cacheRead: cachedContentTokenCount ?? 0,
+                         cacheWrite: 0,
+-                        reasoning: chunk.usageMetadata.thoughtsTokenCount || 0,
+-                        totalTokens: chunk.usageMetadata.totalTokenCount || 0,
++                        reasoning: thoughtsTokenCount ?? undefined,
++                        ...(typeof totalTokenCount === "number" ? { totalTokens: totalTokenCount } : {}),
+                         cost: {
+                             input: 0,
+                             output: 0,
+                             cacheRead: 0,
 diff --git a/dist/api/openai-completions.js b/dist/api/openai-completions.js
 --- a/dist/api/openai-completions.js
 +++ b/dist/api/openai-completions.js
@@ -35,10 +78,14 @@ diff --git a/dist/api/openai-completions.js b/dist/api/openai-completions.js
 diff --git a/dist/types.d.ts b/dist/types.d.ts
 --- a/dist/types.d.ts
 +++ b/dist/types.d.ts
-@@ -316,6 +316,14 @@
+@@ -316,6 +316,17 @@
       */
      imageOutput?: number;
-     totalTokens: number;
+-    totalTokens: number;
++    /** Full-call total, absent when Google only reports prompt and output counts. */
++    totalTokens?: number;
++    /** The adapter has not seen provider prompt and output counts; numeric fields are placeholders. */
++    unreported?: true;
 +    /** Explicit upstream billing, independent of catalog-derived cost estimates. */
 +    reportedCost?: {
 +        /** Finite nonnegative amount, including an explicitly reported zero. */
