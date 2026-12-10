@@ -1,0 +1,501 @@
+diff --git a/lib/client.js b/lib/client.js
+--- a/lib/client.js
++++ b/lib/client.js
+@@ -110,12 +110,14 @@
+ 			* @param workspaceId - owning Workspace.
+ 			* @param sessionId - accounted Session to move.
+ 			* @param beforeSessionId - accounted anchor; omitted appends.
++			* @param expectedOrderRevision - Revision captured with the order being edited.
+ 			* @returns generated Remote result.
+ 			*/
+-			async insertSessionBefore(workspaceId, sessionId, beforeSessionId) {
++			async insertSessionBefore(workspaceId, sessionId, beforeSessionId, expectedOrderRevision) {
+ 				const result = await this.remote.insertSessionBefore({
+ 					workspaceId,
+ 					sessionId,
++					expectedOrderRevision,
+ 					...beforeSessionId === void 0 ? {} : { beforeSessionId }
+ 				});
+ 				if (result.ok) this.upsert(result.value.workspace);
+@@ -429,8 +431,8 @@
+ 				const result = await this.model.unpinSession(sessionId);
+ 				if (!result.ok) throw commandError("session unpin", result.error);
+ 			}
+-			async insertSessionBefore(workspaceId, sessionId, beforeSessionId) {
+-				const result = await this.model.insertSessionBefore(workspaceId, sessionId, beforeSessionId);
++			async insertSessionBefore(workspaceId, sessionId, beforeSessionId, expectedOrderRevision) {
++				const result = await this.model.insertSessionBefore(workspaceId, sessionId, beforeSessionId, expectedOrderRevision);
+ 				if (!result.ok) throw commandError("move", result.error);
+ 				return result.value.workspace;
+ 			}
+diff --git a/lib/types/feed.js b/lib/types/feed.js
+--- a/lib/types/feed.js
++++ b/lib/types/feed.js
+@@ -12,6 +12,7 @@
+         path: workspace.path,
+         title: workspace.title,
+         sessionIds: [...workspace.sessionIds],
++        orderRevision: workspace.orderRevision,
+         createdAt: workspace.createdAt,
+         updatedAt: workspace.updatedAt,
+     };
+@@ -23,6 +24,7 @@
+         path: record.path,
+         title: record.title,
+         sessionIds: [...record.sessionIds],
++        orderRevision: record.orderRevision,
+         createdAt: record.createdAt,
+         updatedAt: record.updatedAt,
+     };
+diff --git a/lib/types/commands.js b/lib/types/commands.js
+--- a/lib/types/commands.js
++++ b/lib/types/commands.js
+@@ -1,5 +1,5 @@
+ /** Workspace command implementation and stable Remote failure mapping. */
+-import { WorkspaceActiveSessionError, WorkspaceArchivedSessionPinError, WorkspaceId, WorkspaceMoveInvalidError, WorkspaceOrderInvalidError, WorkspaceUnknownSessionError, } from '@deepseek-ai/dsh-workspace';
++import { WorkspaceActiveSessionError, WorkspaceArchivedSessionPinError, WorkspaceId, WorkspaceMoveInvalidError, WorkspaceOrderConflictError, WorkspaceOrderInvalidError, WorkspaceUnknownSessionError, } from '@deepseek-ai/dsh-workspace';
+ import { RemoteError, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol';
+ import { workspaceView } from "./feed.js";
+ /** Implements Workspace mutations against the authoritative registry. */
+@@ -92,9 +92,16 @@
+     async insertSessionBefore(request) {
+         const workspace = this.requireWorkspace(request.workspaceId);
+         try {
+-            await workspace.insertSessionBefore(request.sessionId, request.beforeSessionId);
++            await workspace.insertSessionBefore(request.sessionId, request.beforeSessionId, request.expectedOrderRevision);
+         }
+         catch (error) {
++            if (error instanceof WorkspaceOrderConflictError) throw new RemoteError("workspace/order-conflict", error.message, {
++                workspaceId: request.workspaceId,
++                sessionId: request.sessionId,
++                ...request.beforeSessionId === undefined ? {} : { beforeSessionId: request.beforeSessionId },
++                ...error.expectedOrderRevision === undefined ? {} : { expectedOrderRevision: error.expectedOrderRevision },
++                actualOrderRevision: error.actualOrderRevision
++            }, { cause: error });
+             if (!(error instanceof WorkspaceMoveInvalidError))
+                 throw error;
+             throw new RemoteError('workspace/move-invalid', error.message, {
+diff --git a/lib/types/types.d.ts b/lib/types/types.d.ts
+--- a/lib/types/types.d.ts
++++ b/lib/types/types.d.ts
+@@ -18,6 +18,8 @@
+     readonly title: string;
+     /** Sessions accounted to this Workspace in manual order. */
+     readonly sessionIds: readonly SessionId[];
++    /** Opaque durable token of this exact ordered membership. */
++    readonly orderRevision: string;
+     /** ISO-8601 creation instant. */
+     readonly createdAt: string;
+     /** ISO-8601 last-mutation instant. */
+@@ -48,6 +50,14 @@
+             readonly sessionId: SessionId;
+             readonly beforeSessionId?: SessionId;
+         };
++        /** Ordered membership changed since the caller observed it; never replay automatically. */
++        'workspace/order-conflict': {
++            readonly workspaceId: WorkspaceId;
++            readonly sessionId: SessionId;
++            readonly beforeSessionId?: SessionId;
++            readonly expectedOrderRevision?: string;
++            readonly actualOrderRevision: string;
++        };
+         /** The verb needs an interaction the composed backend does not serve. */
+         'directory-picker/unavailable': {
+             readonly capability: string;
+@@ -106,6 +116,8 @@
+     readonly workspaceId: WorkspaceId;
+     readonly sessionId: SessionId;
+     readonly beforeSessionId?: SessionId;
++    /** Revision captured with the order being edited; required, never refreshed on retry. */
++    readonly expectedOrderRevision: string;
+ }
+ /** Session requested for archival from Workspace grouping surfaces. */
+ export interface WorkspaceArchiveSessionRequest {
+diff --git a/lib/types/client/service.js b/lib/types/client/service.js
+--- a/lib/types/client/service.js
++++ b/lib/types/client/service.js
+@@ -85,8 +85,8 @@
+         if (!result.ok)
+             throw commandError('session unpin', result.error);
+     }
+-    async insertSessionBefore(workspaceId, sessionId, beforeSessionId) {
+-        const result = await this.model.insertSessionBefore(workspaceId, sessionId, beforeSessionId);
++    async insertSessionBefore(workspaceId, sessionId, beforeSessionId, expectedOrderRevision) {
++        const result = await this.model.insertSessionBefore(workspaceId, sessionId, beforeSessionId, expectedOrderRevision);
+         if (!result.ok)
+             throw commandError('move', result.error);
+         return result.value.workspace;
+diff --git a/lib/types/client/model.d.ts b/lib/types/client/model.d.ts
+--- a/lib/types/client/model.d.ts
++++ b/lib/types/client/model.d.ts
+@@ -99,9 +99,10 @@
+      * @param workspaceId - owning Workspace.
+      * @param sessionId - accounted Session to move.
+      * @param beforeSessionId - accounted anchor; omitted appends.
++     * @param expectedOrderRevision - Revision captured with the order being edited.
+      * @returns generated Remote result.
+      */
+-    insertSessionBefore(workspaceId: WorkspaceInsertSessionBeforeRequest['workspaceId'], sessionId: WorkspaceInsertSessionBeforeRequest['sessionId'], beforeSessionId?: WorkspaceInsertSessionBeforeRequest['beforeSessionId']): Promise<RemoteResult<WorkspaceValue>>;
++    insertSessionBefore(workspaceId: WorkspaceInsertSessionBeforeRequest['workspaceId'], sessionId: WorkspaceInsertSessionBeforeRequest['sessionId'], beforeSessionId: WorkspaceInsertSessionBeforeRequest['beforeSessionId'], expectedOrderRevision: string): Promise<RemoteResult<WorkspaceValue>>;
+     /**
+      * Archive one Session and install the returned complete archive set.
+      * A reply superseded by a later archive request or a pushed set installs nothing.
+diff --git a/lib/types/client/service.d.ts b/lib/types/client/service.d.ts
+--- a/lib/types/client/service.d.ts
++++ b/lib/types/client/service.d.ts
+@@ -100,9 +100,10 @@
+      * @param workspaceId - owning Workspace.
+      * @param sessionId - Session to move.
+      * @param beforeSessionId - anchor Session; omitted appends.
++     * @param expectedOrderRevision - Revision captured with the order being edited.
+      * @returns the changed Workspace.
+      */
+-    insertSessionBefore(workspaceId: WorkspaceId, sessionId: SessionId, beforeSessionId?: SessionId): Promise<WorkspaceView>;
++    insertSessionBefore(workspaceId: WorkspaceId, sessionId: SessionId, beforeSessionId: SessionId | undefined, expectedOrderRevision: string): Promise<WorkspaceView>;
+ }
+ /** Owns the bare Workspace snapshot and Workspace-only commands. */
+ export declare class WorkspaceController extends Service implements IWorkspaces {
+@@ -126,6 +127,6 @@
+     unarchiveSession(sessionId: SessionId): Promise<void>;
+     pinSession(sessionId: SessionId): Promise<void>;
+     unpinSession(sessionId: SessionId): Promise<void>;
+-    insertSessionBefore(workspaceId: WorkspaceId, sessionId: SessionId, beforeSessionId?: SessionId): Promise<WorkspaceView>;
++    insertSessionBefore(workspaceId: WorkspaceId, sessionId: SessionId, beforeSessionId: SessionId | undefined, expectedOrderRevision: string): Promise<WorkspaceView>;
+ }
+ //# sourceMappingURL=service.d.ts.map
+\ No newline at end of file
+diff --git a/lib/types/client/model.js b/lib/types/client/model.js
+--- a/lib/types/client/model.js
++++ b/lib/types/client/model.js
+@@ -106,12 +106,14 @@
+      * @param workspaceId - owning Workspace.
+      * @param sessionId - accounted Session to move.
+      * @param beforeSessionId - accounted anchor; omitted appends.
++     * @param expectedOrderRevision - Revision captured with the order being edited.
+      * @returns generated Remote result.
+      */
+-    async insertSessionBefore(workspaceId, sessionId, beforeSessionId) {
++    async insertSessionBefore(workspaceId, sessionId, beforeSessionId, expectedOrderRevision) {
+         const result = await this.remote.insertSessionBefore({
+             workspaceId,
+             sessionId,
++            expectedOrderRevision,
+             ...beforeSessionId === undefined ? {} : { beforeSessionId },
+         });
+         if (result.ok)
+diff --git a/lib/typert.host.js b/lib/typert.host.js
+--- a/lib/typert.host.js
++++ b/lib/typert.host.js
+@@ -49,6 +49,7 @@
+   'path': z.string().readonly().describe('Canonical host directory path.'),
+   'title': z.string().readonly().describe('User-visible title.'),
+   'sessionIds': z.array(z.string()).readonly().describe('Sessions accounted to this Workspace in manual order.'),
++  'orderRevision': z.string().min(1).readonly().describe('Opaque durable token of this exact ordered membership.'),
+   'createdAt': z.string().readonly().describe('ISO-8601 creation instant.'),
+   'updatedAt': z.string().readonly().describe('ISO-8601 last-mutation instant.'),
+ }).readonly(),
+@@ -71,6 +72,7 @@
+   'path': z.string().readonly().describe('Canonical host directory path.'),
+   'title': z.string().readonly().describe('User-visible title.'),
+   'sessionIds': z.array(z.string()).readonly().describe('Sessions accounted to this Workspace in manual order.'),
++  'orderRevision': z.string().min(1).readonly().describe('Opaque durable token of this exact ordered membership.'),
+   'createdAt': z.string().readonly().describe('ISO-8601 creation instant.'),
+   'updatedAt': z.string().readonly().describe('ISO-8601 last-mutation instant.'),
+ })).readonly(),
+@@ -85,6 +87,7 @@
+   'path': z.string().readonly().describe('Canonical host directory path.'),
+   'title': z.string().readonly().describe('User-visible title.'),
+   'sessionIds': z.array(z.string()).readonly().describe('Sessions accounted to this Workspace in manual order.'),
++  'orderRevision': z.string().min(1).readonly().describe('Opaque durable token of this exact ordered membership.'),
+   'createdAt': z.string().readonly().describe('ISO-8601 creation instant.'),
+   'updatedAt': z.string().readonly().describe('ISO-8601 last-mutation instant.'),
+ })).readonly(),
+@@ -98,6 +101,7 @@
+   'path': z.string().readonly().describe('Canonical host directory path.'),
+   'title': z.string().readonly().describe('User-visible title.'),
+   'sessionIds': z.array(z.string()).readonly().describe('Sessions accounted to this Workspace in manual order.'),
++  'orderRevision': z.string().min(1).readonly().describe('Opaque durable token of this exact ordered membership.'),
+   'createdAt': z.string().readonly().describe('ISO-8601 creation instant.'),
+   'updatedAt': z.string().readonly().describe('ISO-8601 last-mutation instant.'),
+ }).readonly(),
+@@ -121,6 +125,7 @@
+   'path': z.string().readonly().describe('Canonical host directory path.'),
+   'title': z.string().readonly().describe('User-visible title.'),
+   'sessionIds': z.array(z.string()).readonly().describe('Sessions accounted to this Workspace in manual order.'),
++  'orderRevision': z.string().min(1).readonly().describe('Opaque durable token of this exact ordered membership.'),
+   'createdAt': z.string().readonly().describe('ISO-8601 creation instant.'),
+   'updatedAt': z.string().readonly().describe('ISO-8601 last-mutation instant.'),
+ }).readonly(),
+@@ -139,6 +144,7 @@
+   'workspaceId': z.string().readonly(),
+   'sessionId': z.string().readonly(),
+   'beforeSessionId': z.string().readonly().optional(),
++  'expectedOrderRevision': z.string().min(1).readonly().describe('Revision captured with the order being edited.'),
+ }))
+ let _deepseek_ai_dsh_api_workspace_controller_workspace_insertSessionBefore_result$schema$value
+ const _deepseek_ai_dsh_api_workspace_controller_workspace_insertSessionBefore_result$schema = () => (_deepseek_ai_dsh_api_workspace_controller_workspace_insertSessionBefore_result$schema$value ??= z.object({
+@@ -147,6 +153,7 @@
+   'path': z.string().readonly().describe('Canonical host directory path.'),
+   'title': z.string().readonly().describe('User-visible title.'),
+   'sessionIds': z.array(z.string()).readonly().describe('Sessions accounted to this Workspace in manual order.'),
++  'orderRevision': z.string().min(1).readonly().describe('Opaque durable token of this exact ordered membership.'),
+   'createdAt': z.string().readonly().describe('ISO-8601 creation instant.'),
+   'updatedAt': z.string().readonly().describe('ISO-8601 last-mutation instant.'),
+ }).readonly(),
+@@ -171,6 +178,7 @@
+   'path': z.string().readonly().describe('Canonical host directory path.'),
+   'title': z.string().readonly().describe('User-visible title.'),
+   'sessionIds': z.array(z.string()).readonly().describe('Sessions accounted to this Workspace in manual order.'),
++  'orderRevision': z.string().min(1).readonly().describe('Opaque durable token of this exact ordered membership.'),
+   'createdAt': z.string().readonly().describe('ISO-8601 creation instant.'),
+   'updatedAt': z.string().readonly().describe('ISO-8601 last-mutation instant.'),
+ }).readonly(),
+@@ -220,6 +228,7 @@
+   'workspaceId': z.string().readonly(),
+   'sessionId': z.string().readonly(),
+   'beforeSessionId': z.string().readonly().optional(),
++  'expectedOrderRevision': z.string().min(1).readonly().describe('Revision captured with the order being edited.'),
+ }))
+ let _deepseek_ai_dsh_api_workspace_controller_workspace_pinSession_parameter_0_strict$schema$value
+ const _deepseek_ai_dsh_api_workspace_controller_workspace_pinSession_parameter_0_strict$schema = () => (_deepseek_ai_dsh_api_workspace_controller_workspace_pinSession_parameter_0_strict$schema$value ??= z.strictObject({
+@@ -401,7 +410,7 @@
+         typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceCreateValue',
+         create: _deepseek_ai_dsh_api_workspace_controller_workspace_create_result$schema,
+         description: 'the Workspace and whether this call created it.',
+-        jsonSchema: {"type":"object","properties":{"workspace":{"type":"object","properties":{"workspaceId":{"type":"string"},"path":{"type":"string","description":"Canonical host directory path."},"title":{"type":"string","description":"User-visible title."},"sessionIds":{"type":"array","items":{"type":"string"},"description":"Sessions accounted to this Workspace in manual order."},"createdAt":{"type":"string","description":"ISO-8601 creation instant."},"updatedAt":{"type":"string","description":"ISO-8601 last-mutation instant."}},"required":["workspaceId","path","title","sessionIds","createdAt","updatedAt"],"additionalProperties":true},"created":{"type":"boolean"}},"required":["workspace","created"],"additionalProperties":true},
++        jsonSchema: {"type":"object","properties":{"workspace":{"type":"object","properties":{"workspaceId":{"type":"string"},"path":{"type":"string","description":"Canonical host directory path."},"title":{"type":"string","description":"User-visible title."},"sessionIds":{"type":"array","items":{"type":"string"},"description":"Sessions accounted to this Workspace in manual order."},"createdAt":{"type":"string","description":"ISO-8601 creation instant."},"updatedAt":{"type":"string","description":"ISO-8601 last-mutation instant."},"orderRevision":{"type":"string","minLength":1,"description":"Opaque durable token of this exact ordered membership."}},"required":["workspaceId","path","title","sessionIds","createdAt","updatedAt","orderRevision"],"additionalProperties":true},"created":{"type":"boolean"}},"required":["workspace","created"],"additionalProperties":true},
+       },
+       sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":91,"column":3},
+     },
+@@ -450,7 +459,7 @@
+         typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceFollowFrame',
+         create: _deepseek_ai_dsh_api_workspace_controller_workspace_follow_result$schema,
+         description: 'baseline followed by ordered Workspace increments.',
+-        jsonSchema: {"oneOf":[{"type":"object","properties":{"type":{"type":"string","const":"baseline"},"value":{"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"workspaceId":{"type":"string"},"path":{"type":"string","description":"Canonical host directory path."},"title":{"type":"string","description":"User-visible title."},"sessionIds":{"type":"array","items":{"type":"string"},"description":"Sessions accounted to this Workspace in manual order."},"createdAt":{"type":"string","description":"ISO-8601 creation instant."},"updatedAt":{"type":"string","description":"ISO-8601 last-mutation instant."}},"required":["workspaceId","path","title","sessionIds","createdAt","updatedAt"],"additionalProperties":true}},"archivedSessionIds":{"type":"array","items":{"type":"string"}},"pinnedSessionIds":{"type":"array","items":{"type":"string"},"description":"Registry-global pin set, most recently pinned first."}},"required":["items","archivedSessionIds","pinnedSessionIds"],"additionalProperties":true}},"required":["type","value"],"additionalProperties":true},{"type":"object","properties":{"type":{"type":"string","const":"replace"},"value":{"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"workspaceId":{"type":"string"},"path":{"type":"string","description":"Canonical host directory path."},"title":{"type":"string","description":"User-visible title."},"sessionIds":{"type":"array","items":{"type":"string"},"description":"Sessions accounted to this Workspace in manual order."},"createdAt":{"type":"string","description":"ISO-8601 creation instant."},"updatedAt":{"type":"string","description":"ISO-8601 last-mutation instant."}},"required":["workspaceId","path","title","sessionIds","createdAt","updatedAt"],"additionalProperties":true}},"archivedSessionIds":{"type":"array","items":{"type":"string"}},"pinnedSessionIds":{"type":"array","items":{"type":"string"},"description":"Registry-global pin set, most recently pinned first."}},"required":["items","archivedSessionIds","pinnedSessionIds"],"additionalProperties":true}},"required":["type","value"],"additionalProperties":true},{"type":"object","properties":{"type":{"type":"string","const":"upsert"},"workspace":{"type":"object","properties":{"workspaceId":{"type":"string"},"path":{"type":"string","description":"Canonical host directory path."},"title":{"type":"string","description":"User-visible title."},"sessionIds":{"type":"array","items":{"type":"string"},"description":"Sessions accounted to this Workspace in manual order."},"createdAt":{"type":"string","description":"ISO-8601 creation instant."},"updatedAt":{"type":"string","description":"ISO-8601 last-mutation instant."}},"required":["workspaceId","path","title","sessionIds","createdAt","updatedAt"],"additionalProperties":true}},"required":["type","workspace"],"additionalProperties":true},{"type":"object","properties":{"type":{"type":"string","const":"remove"},"workspaceId":{"type":"string"}},"required":["type","workspaceId"],"additionalProperties":true},{"type":"object","properties":{"type":{"type":"string","const":"order"},"workspaceIds":{"type":"array","items":{"type":"string"}}},"required":["type","workspaceIds"],"additionalProperties":true},{"type":"object","properties":{"type":{"type":"string","const":"archived"},"archivedSessionIds":{"type":"array","items":{"type":"string"}}},"required":["type","archivedSessionIds"],"additionalProperties":true},{"type":"object","properties":{"type":{"type":"string","const":"pinned"},"pinnedSessionIds":{"type":"array","items":{"type":"string"}}},"required":["type","pinnedSessionIds"],"additionalProperties":true}]},
++        jsonSchema: {"oneOf":[{"type":"object","properties":{"type":{"type":"string","const":"baseline"},"value":{"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"workspaceId":{"type":"string"},"path":{"type":"string","description":"Canonical host directory path."},"title":{"type":"string","description":"User-visible title."},"sessionIds":{"type":"array","items":{"type":"string"},"description":"Sessions accounted to this Workspace in manual order."},"createdAt":{"type":"string","description":"ISO-8601 creation instant."},"updatedAt":{"type":"string","description":"ISO-8601 last-mutation instant."},"orderRevision":{"type":"string","minLength":1,"description":"Opaque durable token of this exact ordered membership."}},"required":["workspaceId","path","title","sessionIds","createdAt","updatedAt","orderRevision"],"additionalProperties":true}},"archivedSessionIds":{"type":"array","items":{"type":"string"}},"pinnedSessionIds":{"type":"array","items":{"type":"string"},"description":"Registry-global pin set, most recently pinned first."}},"required":["items","archivedSessionIds","pinnedSessionIds"],"additionalProperties":true}},"required":["type","value"],"additionalProperties":true},{"type":"object","properties":{"type":{"type":"string","const":"replace"},"value":{"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"workspaceId":{"type":"string"},"path":{"type":"string","description":"Canonical host directory path."},"title":{"type":"string","description":"User-visible title."},"sessionIds":{"type":"array","items":{"type":"string"},"description":"Sessions accounted to this Workspace in manual order."},"createdAt":{"type":"string","description":"ISO-8601 creation instant."},"updatedAt":{"type":"string","description":"ISO-8601 last-mutation instant."},"orderRevision":{"type":"string","minLength":1,"description":"Opaque durable token of this exact ordered membership."}},"required":["workspaceId","path","title","sessionIds","createdAt","updatedAt","orderRevision"],"additionalProperties":true}},"archivedSessionIds":{"type":"array","items":{"type":"string"}},"pinnedSessionIds":{"type":"array","items":{"type":"string"},"description":"Registry-global pin set, most recently pinned first."}},"required":["items","archivedSessionIds","pinnedSessionIds"],"additionalProperties":true}},"required":["type","value"],"additionalProperties":true},{"type":"object","properties":{"type":{"type":"string","const":"upsert"},"workspace":{"type":"object","properties":{"workspaceId":{"type":"string"},"path":{"type":"string","description":"Canonical host directory path."},"title":{"type":"string","description":"User-visible title."},"sessionIds":{"type":"array","items":{"type":"string"},"description":"Sessions accounted to this Workspace in manual order."},"createdAt":{"type":"string","description":"ISO-8601 creation instant."},"updatedAt":{"type":"string","description":"ISO-8601 last-mutation instant."},"orderRevision":{"type":"string","minLength":1,"description":"Opaque durable token of this exact ordered membership."}},"required":["workspaceId","path","title","sessionIds","createdAt","updatedAt","orderRevision"],"additionalProperties":true}},"required":["type","workspace"],"additionalProperties":true},{"type":"object","properties":{"type":{"type":"string","const":"remove"},"workspaceId":{"type":"string"}},"required":["type","workspaceId"],"additionalProperties":true},{"type":"object","properties":{"type":{"type":"string","const":"order"},"workspaceIds":{"type":"array","items":{"type":"string"}}},"required":["type","workspaceIds"],"additionalProperties":true},{"type":"object","properties":{"type":{"type":"string","const":"archived"},"archivedSessionIds":{"type":"array","items":{"type":"string"}}},"required":["type","archivedSessionIds"],"additionalProperties":true},{"type":"object","properties":{"type":{"type":"string","const":"pinned"},"pinnedSessionIds":{"type":"array","items":{"type":"string"}}},"required":["type","pinnedSessionIds"],"additionalProperties":true}]},
+       },
+       sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":206,"column":10},
+     },
+@@ -515,13 +524,13 @@
+             mode: 'strict',
+             typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceInsertSessionBeforeRequest',
+             create: _deepseek_ai_dsh_api_workspace_controller_workspace_insertSessionBefore_parameter_0$schema,
+-            jsonSchema: {"type":"object","properties":{"workspaceId":{"type":"string"},"sessionId":{"type":"string"},"beforeSessionId":{"type":"string"}},"required":["workspaceId","sessionId"],"additionalProperties":true},
++            jsonSchema: {"type":"object","properties":{"workspaceId":{"type":"string"},"sessionId":{"type":"string"},"beforeSessionId":{"type":"string"},"expectedOrderRevision":{"type":"string","minLength":1,"description":"Revision captured with the order being edited."}},"required":["workspaceId","sessionId","expectedOrderRevision"],"additionalProperties":true},
+           },
+           strictCodec: {
+             mode: 'strict',
+             typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceInsertSessionBeforeRequest',
+             create: _deepseek_ai_dsh_api_workspace_controller_workspace_insertSessionBefore_parameter_0_strict$schema,
+-            jsonSchema: {"type":"object","properties":{"workspaceId":{"type":"string"},"sessionId":{"type":"string"},"beforeSessionId":{"type":"string"}},"required":["workspaceId","sessionId"],"additionalProperties":false},
++            jsonSchema: {"type":"object","properties":{"workspaceId":{"type":"string"},"sessionId":{"type":"string"},"beforeSessionId":{"type":"string"},"expectedOrderRevision":{"type":"string","minLength":1,"description":"Revision captured with the order being edited."}},"required":["workspaceId","sessionId","expectedOrderRevision"],"additionalProperties":false},
+           },
+         },
+       ],
+@@ -530,7 +539,7 @@
+         typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceValue',
+         create: _deepseek_ai_dsh_api_workspace_controller_workspace_insertSessionBefore_result$schema,
+         description: 'the updated Workspace projection.',
+-        jsonSchema: {"type":"object","properties":{"workspace":{"type":"object","properties":{"workspaceId":{"type":"string"},"path":{"type":"string","description":"Canonical host directory path."},"title":{"type":"string","description":"User-visible title."},"sessionIds":{"type":"array","items":{"type":"string"},"description":"Sessions accounted to this Workspace in manual order."},"createdAt":{"type":"string","description":"ISO-8601 creation instant."},"updatedAt":{"type":"string","description":"ISO-8601 last-mutation instant."}},"required":["workspaceId","path","title","sessionIds","createdAt","updatedAt"],"additionalProperties":true}},"required":["workspace"],"additionalProperties":true},
++        jsonSchema: {"type":"object","properties":{"workspace":{"type":"object","properties":{"workspaceId":{"type":"string"},"path":{"type":"string","description":"Canonical host directory path."},"title":{"type":"string","description":"User-visible title."},"sessionIds":{"type":"array","items":{"type":"string"},"description":"Sessions accounted to this Workspace in manual order."},"createdAt":{"type":"string","description":"ISO-8601 creation instant."},"updatedAt":{"type":"string","description":"ISO-8601 last-mutation instant."},"orderRevision":{"type":"string","minLength":1,"description":"Opaque durable token of this exact ordered membership."}},"required":["workspaceId","path","title","sessionIds","createdAt","updatedAt","orderRevision"],"additionalProperties":true}},"required":["workspace"],"additionalProperties":true},
+       },
+       sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":150,"column":3},
+     },
+@@ -594,7 +603,7 @@
+         typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceValue',
+         create: _deepseek_ai_dsh_api_workspace_controller_workspace_rename_result$schema,
+         description: 'the updated Workspace projection.',
+-        jsonSchema: {"type":"object","properties":{"workspace":{"type":"object","properties":{"workspaceId":{"type":"string"},"path":{"type":"string","description":"Canonical host directory path."},"title":{"type":"string","description":"User-visible title."},"sessionIds":{"type":"array","items":{"type":"string"},"description":"Sessions accounted to this Workspace in manual order."},"createdAt":{"type":"string","description":"ISO-8601 creation instant."},"updatedAt":{"type":"string","description":"ISO-8601 last-mutation instant."}},"required":["workspaceId","path","title","sessionIds","createdAt","updatedAt"],"additionalProperties":true}},"required":["workspace"],"additionalProperties":true},
++        jsonSchema: {"type":"object","properties":{"workspace":{"type":"object","properties":{"workspaceId":{"type":"string"},"path":{"type":"string","description":"Canonical host directory path."},"title":{"type":"string","description":"User-visible title."},"sessionIds":{"type":"array","items":{"type":"string"},"description":"Sessions accounted to this Workspace in manual order."},"createdAt":{"type":"string","description":"ISO-8601 creation instant."},"updatedAt":{"type":"string","description":"ISO-8601 last-mutation instant."},"orderRevision":{"type":"string","minLength":1,"description":"Opaque durable token of this exact ordered membership."}},"required":["workspaceId","path","title","sessionIds","createdAt","updatedAt","orderRevision"],"additionalProperties":true}},"required":["workspace"],"additionalProperties":true},
+       },
+       sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":120,"column":3},
+     },
+@@ -855,7 +864,7 @@
+           },
+           {
+             "name": "WorkspaceInsertSessionBeforeRequest",
+-            "declaration": "export interface WorkspaceInsertSessionBeforeRequest {\n    readonly workspaceId: WorkspaceId;\n    readonly sessionId: SessionId;\n    readonly beforeSessionId?: SessionId;\n}"
++            "declaration": "export interface WorkspaceInsertSessionBeforeRequest {\n    readonly workspaceId: WorkspaceId;\n    readonly sessionId: SessionId;\n    readonly beforeSessionId?: SessionId;\n    readonly expectedOrderRevision: string;\n}"
+           },
+           {
+             "name": "WorkspaceOrderValue",
+@@ -887,7 +896,7 @@
+           },
+           {
+             "name": "WorkspaceView",
+-            "declaration": "export interface WorkspaceView {\n    readonly workspaceId: WorkspaceId;\n    readonly path: string;\n    readonly title: string;\n    readonly sessionIds: readonly SessionId[];\n    readonly createdAt: string;\n    readonly updatedAt: string;\n}"
++            "declaration": "export interface WorkspaceView {\n    readonly workspaceId: WorkspaceId;\n    readonly path: string;\n    readonly title: string;\n    readonly sessionIds: readonly SessionId[];\n    readonly orderRevision: string;\n    readonly createdAt: string;\n    readonly updatedAt: string;\n}"
+           }
+         ]
+       }
+diff --git a/lib/typert.remote-client.js b/lib/typert.remote-client.js
+--- a/lib/typert.remote-client.js
++++ b/lib/typert.remote-client.js
+@@ -49,6 +49,7 @@
+   'path': z.string().readonly().describe('Canonical host directory path.'),
+   'title': z.string().readonly().describe('User-visible title.'),
+   'sessionIds': z.array(z.string()).readonly().describe('Sessions accounted to this Workspace in manual order.'),
++  'orderRevision': z.string().min(1).readonly().describe('Opaque durable token of this exact ordered membership.'),
+   'createdAt': z.string().readonly().describe('ISO-8601 creation instant.'),
+   'updatedAt': z.string().readonly().describe('ISO-8601 last-mutation instant.'),
+ }).readonly(),
+@@ -71,6 +72,7 @@
+   'path': z.string().readonly().describe('Canonical host directory path.'),
+   'title': z.string().readonly().describe('User-visible title.'),
+   'sessionIds': z.array(z.string()).readonly().describe('Sessions accounted to this Workspace in manual order.'),
++  'orderRevision': z.string().min(1).readonly().describe('Opaque durable token of this exact ordered membership.'),
+   'createdAt': z.string().readonly().describe('ISO-8601 creation instant.'),
+   'updatedAt': z.string().readonly().describe('ISO-8601 last-mutation instant.'),
+ })).readonly(),
+@@ -85,6 +87,7 @@
+   'path': z.string().readonly().describe('Canonical host directory path.'),
+   'title': z.string().readonly().describe('User-visible title.'),
+   'sessionIds': z.array(z.string()).readonly().describe('Sessions accounted to this Workspace in manual order.'),
++  'orderRevision': z.string().min(1).readonly().describe('Opaque durable token of this exact ordered membership.'),
+   'createdAt': z.string().readonly().describe('ISO-8601 creation instant.'),
+   'updatedAt': z.string().readonly().describe('ISO-8601 last-mutation instant.'),
+ })).readonly(),
+@@ -98,6 +101,7 @@
+   'path': z.string().readonly().describe('Canonical host directory path.'),
+   'title': z.string().readonly().describe('User-visible title.'),
+   'sessionIds': z.array(z.string()).readonly().describe('Sessions accounted to this Workspace in manual order.'),
++  'orderRevision': z.string().min(1).readonly().describe('Opaque durable token of this exact ordered membership.'),
+   'createdAt': z.string().readonly().describe('ISO-8601 creation instant.'),
+   'updatedAt': z.string().readonly().describe('ISO-8601 last-mutation instant.'),
+ }).readonly(),
+@@ -121,6 +125,7 @@
+   'path': z.string().readonly().describe('Canonical host directory path.'),
+   'title': z.string().readonly().describe('User-visible title.'),
+   'sessionIds': z.array(z.string()).readonly().describe('Sessions accounted to this Workspace in manual order.'),
++  'orderRevision': z.string().min(1).readonly().describe('Opaque durable token of this exact ordered membership.'),
+   'createdAt': z.string().readonly().describe('ISO-8601 creation instant.'),
+   'updatedAt': z.string().readonly().describe('ISO-8601 last-mutation instant.'),
+ }).readonly(),
+@@ -139,6 +144,7 @@
+   'workspaceId': z.string().readonly(),
+   'sessionId': z.string().readonly(),
+   'beforeSessionId': z.string().readonly().optional(),
++  'expectedOrderRevision': z.string().min(1).readonly().describe('Revision captured with the order being edited.'),
+ }))
+ let _deepseek_ai_dsh_api_workspace_controller_workspace_insertSessionBefore_result$schema$value
+ const _deepseek_ai_dsh_api_workspace_controller_workspace_insertSessionBefore_result$schema = () => (_deepseek_ai_dsh_api_workspace_controller_workspace_insertSessionBefore_result$schema$value ??= z.object({
+@@ -147,6 +153,7 @@
+   'path': z.string().readonly().describe('Canonical host directory path.'),
+   'title': z.string().readonly().describe('User-visible title.'),
+   'sessionIds': z.array(z.string()).readonly().describe('Sessions accounted to this Workspace in manual order.'),
++  'orderRevision': z.string().min(1).readonly().describe('Opaque durable token of this exact ordered membership.'),
+   'createdAt': z.string().readonly().describe('ISO-8601 creation instant.'),
+   'updatedAt': z.string().readonly().describe('ISO-8601 last-mutation instant.'),
+ }).readonly(),
+@@ -171,6 +178,7 @@
+   'path': z.string().readonly().describe('Canonical host directory path.'),
+   'title': z.string().readonly().describe('User-visible title.'),
+   'sessionIds': z.array(z.string()).readonly().describe('Sessions accounted to this Workspace in manual order.'),
++  'orderRevision': z.string().min(1).readonly().describe('Opaque durable token of this exact ordered membership.'),
+   'createdAt': z.string().readonly().describe('ISO-8601 creation instant.'),
+   'updatedAt': z.string().readonly().describe('ISO-8601 last-mutation instant.'),
+ }).readonly(),
+@@ -220,6 +228,7 @@
+   'workspaceId': z.string().readonly(),
+   'sessionId': z.string().readonly(),
+   'beforeSessionId': z.string().readonly().optional(),
++  'expectedOrderRevision': z.string().min(1).readonly().describe('Revision captured with the order being edited.'),
+ }))
+ let _deepseek_ai_dsh_api_workspace_controller_workspace_pinSession_parameter_0_strict$schema$value
+ const _deepseek_ai_dsh_api_workspace_controller_workspace_pinSession_parameter_0_strict$schema = () => (_deepseek_ai_dsh_api_workspace_controller_workspace_pinSession_parameter_0_strict$schema$value ??= z.strictObject({
+@@ -401,7 +410,7 @@
+         typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceCreateValue',
+         create: _deepseek_ai_dsh_api_workspace_controller_workspace_create_result$schema,
+         description: 'the Workspace and whether this call created it.',
+-        jsonSchema: {"type":"object","properties":{"workspace":{"type":"object","properties":{"workspaceId":{"type":"string"},"path":{"type":"string","description":"Canonical host directory path."},"title":{"type":"string","description":"User-visible title."},"sessionIds":{"type":"array","items":{"type":"string"},"description":"Sessions accounted to this Workspace in manual order."},"createdAt":{"type":"string","description":"ISO-8601 creation instant."},"updatedAt":{"type":"string","description":"ISO-8601 last-mutation instant."}},"required":["workspaceId","path","title","sessionIds","createdAt","updatedAt"],"additionalProperties":true},"created":{"type":"boolean"}},"required":["workspace","created"],"additionalProperties":true},
++        jsonSchema: {"type":"object","properties":{"workspace":{"type":"object","properties":{"workspaceId":{"type":"string"},"path":{"type":"string","description":"Canonical host directory path."},"title":{"type":"string","description":"User-visible title."},"sessionIds":{"type":"array","items":{"type":"string"},"description":"Sessions accounted to this Workspace in manual order."},"createdAt":{"type":"string","description":"ISO-8601 creation instant."},"updatedAt":{"type":"string","description":"ISO-8601 last-mutation instant."},"orderRevision":{"type":"string","minLength":1,"description":"Opaque durable token of this exact ordered membership."}},"required":["workspaceId","path","title","sessionIds","createdAt","updatedAt","orderRevision"],"additionalProperties":true},"created":{"type":"boolean"}},"required":["workspace","created"],"additionalProperties":true},
+       },
+       sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":91,"column":3},
+     },
+@@ -450,7 +459,7 @@
+         typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceFollowFrame',
+         create: _deepseek_ai_dsh_api_workspace_controller_workspace_follow_result$schema,
+         description: 'baseline followed by ordered Workspace increments.',
+-        jsonSchema: {"oneOf":[{"type":"object","properties":{"type":{"type":"string","const":"baseline"},"value":{"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"workspaceId":{"type":"string"},"path":{"type":"string","description":"Canonical host directory path."},"title":{"type":"string","description":"User-visible title."},"sessionIds":{"type":"array","items":{"type":"string"},"description":"Sessions accounted to this Workspace in manual order."},"createdAt":{"type":"string","description":"ISO-8601 creation instant."},"updatedAt":{"type":"string","description":"ISO-8601 last-mutation instant."}},"required":["workspaceId","path","title","sessionIds","createdAt","updatedAt"],"additionalProperties":true}},"archivedSessionIds":{"type":"array","items":{"type":"string"}},"pinnedSessionIds":{"type":"array","items":{"type":"string"},"description":"Registry-global pin set, most recently pinned first."}},"required":["items","archivedSessionIds","pinnedSessionIds"],"additionalProperties":true}},"required":["type","value"],"additionalProperties":true},{"type":"object","properties":{"type":{"type":"string","const":"replace"},"value":{"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"workspaceId":{"type":"string"},"path":{"type":"string","description":"Canonical host directory path."},"title":{"type":"string","description":"User-visible title."},"sessionIds":{"type":"array","items":{"type":"string"},"description":"Sessions accounted to this Workspace in manual order."},"createdAt":{"type":"string","description":"ISO-8601 creation instant."},"updatedAt":{"type":"string","description":"ISO-8601 last-mutation instant."}},"required":["workspaceId","path","title","sessionIds","createdAt","updatedAt"],"additionalProperties":true}},"archivedSessionIds":{"type":"array","items":{"type":"string"}},"pinnedSessionIds":{"type":"array","items":{"type":"string"},"description":"Registry-global pin set, most recently pinned first."}},"required":["items","archivedSessionIds","pinnedSessionIds"],"additionalProperties":true}},"required":["type","value"],"additionalProperties":true},{"type":"object","properties":{"type":{"type":"string","const":"upsert"},"workspace":{"type":"object","properties":{"workspaceId":{"type":"string"},"path":{"type":"string","description":"Canonical host directory path."},"title":{"type":"string","description":"User-visible title."},"sessionIds":{"type":"array","items":{"type":"string"},"description":"Sessions accounted to this Workspace in manual order."},"createdAt":{"type":"string","description":"ISO-8601 creation instant."},"updatedAt":{"type":"string","description":"ISO-8601 last-mutation instant."}},"required":["workspaceId","path","title","sessionIds","createdAt","updatedAt"],"additionalProperties":true}},"required":["type","workspace"],"additionalProperties":true},{"type":"object","properties":{"type":{"type":"string","const":"remove"},"workspaceId":{"type":"string"}},"required":["type","workspaceId"],"additionalProperties":true},{"type":"object","properties":{"type":{"type":"string","const":"order"},"workspaceIds":{"type":"array","items":{"type":"string"}}},"required":["type","workspaceIds"],"additionalProperties":true},{"type":"object","properties":{"type":{"type":"string","const":"archived"},"archivedSessionIds":{"type":"array","items":{"type":"string"}}},"required":["type","archivedSessionIds"],"additionalProperties":true},{"type":"object","properties":{"type":{"type":"string","const":"pinned"},"pinnedSessionIds":{"type":"array","items":{"type":"string"}}},"required":["type","pinnedSessionIds"],"additionalProperties":true}]},
++        jsonSchema: {"oneOf":[{"type":"object","properties":{"type":{"type":"string","const":"baseline"},"value":{"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"workspaceId":{"type":"string"},"path":{"type":"string","description":"Canonical host directory path."},"title":{"type":"string","description":"User-visible title."},"sessionIds":{"type":"array","items":{"type":"string"},"description":"Sessions accounted to this Workspace in manual order."},"createdAt":{"type":"string","description":"ISO-8601 creation instant."},"updatedAt":{"type":"string","description":"ISO-8601 last-mutation instant."},"orderRevision":{"type":"string","minLength":1,"description":"Opaque durable token of this exact ordered membership."}},"required":["workspaceId","path","title","sessionIds","createdAt","updatedAt","orderRevision"],"additionalProperties":true}},"archivedSessionIds":{"type":"array","items":{"type":"string"}},"pinnedSessionIds":{"type":"array","items":{"type":"string"},"description":"Registry-global pin set, most recently pinned first."}},"required":["items","archivedSessionIds","pinnedSessionIds"],"additionalProperties":true}},"required":["type","value"],"additionalProperties":true},{"type":"object","properties":{"type":{"type":"string","const":"replace"},"value":{"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"workspaceId":{"type":"string"},"path":{"type":"string","description":"Canonical host directory path."},"title":{"type":"string","description":"User-visible title."},"sessionIds":{"type":"array","items":{"type":"string"},"description":"Sessions accounted to this Workspace in manual order."},"createdAt":{"type":"string","description":"ISO-8601 creation instant."},"updatedAt":{"type":"string","description":"ISO-8601 last-mutation instant."},"orderRevision":{"type":"string","minLength":1,"description":"Opaque durable token of this exact ordered membership."}},"required":["workspaceId","path","title","sessionIds","createdAt","updatedAt","orderRevision"],"additionalProperties":true}},"archivedSessionIds":{"type":"array","items":{"type":"string"}},"pinnedSessionIds":{"type":"array","items":{"type":"string"},"description":"Registry-global pin set, most recently pinned first."}},"required":["items","archivedSessionIds","pinnedSessionIds"],"additionalProperties":true}},"required":["type","value"],"additionalProperties":true},{"type":"object","properties":{"type":{"type":"string","const":"upsert"},"workspace":{"type":"object","properties":{"workspaceId":{"type":"string"},"path":{"type":"string","description":"Canonical host directory path."},"title":{"type":"string","description":"User-visible title."},"sessionIds":{"type":"array","items":{"type":"string"},"description":"Sessions accounted to this Workspace in manual order."},"createdAt":{"type":"string","description":"ISO-8601 creation instant."},"updatedAt":{"type":"string","description":"ISO-8601 last-mutation instant."},"orderRevision":{"type":"string","minLength":1,"description":"Opaque durable token of this exact ordered membership."}},"required":["workspaceId","path","title","sessionIds","createdAt","updatedAt","orderRevision"],"additionalProperties":true}},"required":["type","workspace"],"additionalProperties":true},{"type":"object","properties":{"type":{"type":"string","const":"remove"},"workspaceId":{"type":"string"}},"required":["type","workspaceId"],"additionalProperties":true},{"type":"object","properties":{"type":{"type":"string","const":"order"},"workspaceIds":{"type":"array","items":{"type":"string"}}},"required":["type","workspaceIds"],"additionalProperties":true},{"type":"object","properties":{"type":{"type":"string","const":"archived"},"archivedSessionIds":{"type":"array","items":{"type":"string"}}},"required":["type","archivedSessionIds"],"additionalProperties":true},{"type":"object","properties":{"type":{"type":"string","const":"pinned"},"pinnedSessionIds":{"type":"array","items":{"type":"string"}}},"required":["type","pinnedSessionIds"],"additionalProperties":true}]},
+       },
+       sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":206,"column":10},
+     },
+@@ -515,13 +524,13 @@
+             mode: 'strict',
+             typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceInsertSessionBeforeRequest',
+             create: _deepseek_ai_dsh_api_workspace_controller_workspace_insertSessionBefore_parameter_0$schema,
+-            jsonSchema: {"type":"object","properties":{"workspaceId":{"type":"string"},"sessionId":{"type":"string"},"beforeSessionId":{"type":"string"}},"required":["workspaceId","sessionId"],"additionalProperties":true},
++            jsonSchema: {"type":"object","properties":{"workspaceId":{"type":"string"},"sessionId":{"type":"string"},"beforeSessionId":{"type":"string"},"expectedOrderRevision":{"type":"string","minLength":1,"description":"Revision captured with the order being edited."}},"required":["workspaceId","sessionId","expectedOrderRevision"],"additionalProperties":true},
+           },
+           strictCodec: {
+             mode: 'strict',
+             typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceInsertSessionBeforeRequest',
+             create: _deepseek_ai_dsh_api_workspace_controller_workspace_insertSessionBefore_parameter_0_strict$schema,
+-            jsonSchema: {"type":"object","properties":{"workspaceId":{"type":"string"},"sessionId":{"type":"string"},"beforeSessionId":{"type":"string"}},"required":["workspaceId","sessionId"],"additionalProperties":false},
++            jsonSchema: {"type":"object","properties":{"workspaceId":{"type":"string"},"sessionId":{"type":"string"},"beforeSessionId":{"type":"string"},"expectedOrderRevision":{"type":"string","minLength":1,"description":"Revision captured with the order being edited."}},"required":["workspaceId","sessionId","expectedOrderRevision"],"additionalProperties":false},
+           },
+         },
+       ],
+@@ -530,7 +539,7 @@
+         typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceValue',
+         create: _deepseek_ai_dsh_api_workspace_controller_workspace_insertSessionBefore_result$schema,
+         description: 'the updated Workspace projection.',
+-        jsonSchema: {"type":"object","properties":{"workspace":{"type":"object","properties":{"workspaceId":{"type":"string"},"path":{"type":"string","description":"Canonical host directory path."},"title":{"type":"string","description":"User-visible title."},"sessionIds":{"type":"array","items":{"type":"string"},"description":"Sessions accounted to this Workspace in manual order."},"createdAt":{"type":"string","description":"ISO-8601 creation instant."},"updatedAt":{"type":"string","description":"ISO-8601 last-mutation instant."}},"required":["workspaceId","path","title","sessionIds","createdAt","updatedAt"],"additionalProperties":true}},"required":["workspace"],"additionalProperties":true},
++        jsonSchema: {"type":"object","properties":{"workspace":{"type":"object","properties":{"workspaceId":{"type":"string"},"path":{"type":"string","description":"Canonical host directory path."},"title":{"type":"string","description":"User-visible title."},"sessionIds":{"type":"array","items":{"type":"string"},"description":"Sessions accounted to this Workspace in manual order."},"createdAt":{"type":"string","description":"ISO-8601 creation instant."},"updatedAt":{"type":"string","description":"ISO-8601 last-mutation instant."},"orderRevision":{"type":"string","minLength":1,"description":"Opaque durable token of this exact ordered membership."}},"required":["workspaceId","path","title","sessionIds","createdAt","updatedAt","orderRevision"],"additionalProperties":true}},"required":["workspace"],"additionalProperties":true},
+       },
+       sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":150,"column":3},
+     },
+@@ -594,7 +603,7 @@
+         typeSymbol: '@deepseek-ai/dsh-api-workspace-controller/types#WorkspaceValue',
+         create: _deepseek_ai_dsh_api_workspace_controller_workspace_rename_result$schema,
+         description: 'the updated Workspace projection.',
+-        jsonSchema: {"type":"object","properties":{"workspace":{"type":"object","properties":{"workspaceId":{"type":"string"},"path":{"type":"string","description":"Canonical host directory path."},"title":{"type":"string","description":"User-visible title."},"sessionIds":{"type":"array","items":{"type":"string"},"description":"Sessions accounted to this Workspace in manual order."},"createdAt":{"type":"string","description":"ISO-8601 creation instant."},"updatedAt":{"type":"string","description":"ISO-8601 last-mutation instant."}},"required":["workspaceId","path","title","sessionIds","createdAt","updatedAt"],"additionalProperties":true}},"required":["workspace"],"additionalProperties":true},
++        jsonSchema: {"type":"object","properties":{"workspace":{"type":"object","properties":{"workspaceId":{"type":"string"},"path":{"type":"string","description":"Canonical host directory path."},"title":{"type":"string","description":"User-visible title."},"sessionIds":{"type":"array","items":{"type":"string"},"description":"Sessions accounted to this Workspace in manual order."},"createdAt":{"type":"string","description":"ISO-8601 creation instant."},"updatedAt":{"type":"string","description":"ISO-8601 last-mutation instant."},"orderRevision":{"type":"string","minLength":1,"description":"Opaque durable token of this exact ordered membership."}},"required":["workspaceId","path","title","sessionIds","createdAt","updatedAt","orderRevision"],"additionalProperties":true}},"required":["workspace"],"additionalProperties":true},
+       },
+       sourceLocation: {"file":"packages/api/workspace-controller/src/index.ts","line":120,"column":3},
+     },
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -1,6 +1,6 @@
+ import z from "@deepseek-ai/schemastery";
+ import { Remote, RemoteError, TypertRemoteService, remoteErrorOf } from "@deepseek-ai/dsh-typert-protocol";
+-import { WorkspaceActiveSessionError, WorkspaceArchivedSessionPinError, WorkspaceId, WorkspaceMoveInvalidError, WorkspaceOrderInvalidError, WorkspaceUnknownSessionError, workspaceDomainState, workspaceRecord } from "@deepseek-ai/dsh-workspace";
++import { WorkspaceActiveSessionError, WorkspaceArchivedSessionPinError, WorkspaceId, WorkspaceMoveInvalidError, WorkspaceOrderConflictError, WorkspaceOrderInvalidError, WorkspaceUnknownSessionError, workspaceDomainState, workspaceRecord } from "@deepseek-ai/dsh-workspace";
+ import { Deque } from "@deepseek-ai/dsh-deque";
+ import { z as z$1 } from "zod";
+ import { DirectoryPickerError } from "@deepseek-ai/dsh-host-directory-picker";
+@@ -20,6 +20,7 @@
+ 		path: workspace.path,
+ 		title: workspace.title,
+ 		sessionIds: [...workspace.sessionIds],
++		orderRevision: workspace.orderRevision,
+ 		createdAt: workspace.createdAt,
+ 		updatedAt: workspace.updatedAt
+ 	};
+@@ -31,6 +32,7 @@
+ 		path: record.path,
+ 		title: record.title,
+ 		sessionIds: [...record.sessionIds],
++		orderRevision: record.orderRevision,
+ 		createdAt: record.createdAt,
+ 		updatedAt: record.updatedAt
+ 	};
+@@ -275,8 +277,15 @@
+ 	async insertSessionBefore(request) {
+ 		const workspace = this.requireWorkspace(request.workspaceId);
+ 		try {
+-			await workspace.insertSessionBefore(request.sessionId, request.beforeSessionId);
++			await workspace.insertSessionBefore(request.sessionId, request.beforeSessionId, request.expectedOrderRevision);
+ 		} catch (error) {
++			if (error instanceof WorkspaceOrderConflictError) throw new RemoteError("workspace/order-conflict", error.message, {
++				workspaceId: request.workspaceId,
++				sessionId: request.sessionId,
++				...request.beforeSessionId === void 0 ? {} : { beforeSessionId: request.beforeSessionId },
++				...error.expectedOrderRevision === void 0 ? {} : { expectedOrderRevision: error.expectedOrderRevision },
++				actualOrderRevision: error.actualOrderRevision
++			}, { cause: error });
+ 			if (!(error instanceof WorkspaceMoveInvalidError)) throw error;
+ 			throw new RemoteError("workspace/move-invalid", error.message, {
+ 				workspaceId: request.workspaceId,

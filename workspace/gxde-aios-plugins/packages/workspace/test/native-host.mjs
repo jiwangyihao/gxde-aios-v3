@@ -1,6 +1,6 @@
 // Runs in a throwaway DSH_HOME using the installation pinned in bun.lock, under Node 24.
 import assert from 'node:assert/strict';
-import { readFile, mkdir, symlink, writeFile } from 'node:fs/promises';
+import { readFile, mkdir, realpath, symlink, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadLayeredEnv } from '@deepseek-ai/dsh-app-boot';
@@ -36,7 +36,17 @@ try {
   const ws=sample('workspace-create').request; ws.payload.args.request.path=dir;
   const same=await rpc(ws,'workspace-create'); assert.equal(same.ok,true);
   assert.equal(same.value.created,shared['workspace-create'].response.result.value.created); assert.deepEqual(same.value.workspace,first.workspace);
-  assert.deepEqual(Object.keys(same.value.workspace).sort(),Object.keys(shared['workspace-create'].response.result.value.workspace).sort());
+  const initialWorkspace=same.value.workspace;
+  assert.equal(typeof initialWorkspace.workspaceId,'string'); assert.ok(initialWorkspace.workspaceId.length>0);
+  assert.equal(initialWorkspace.workspaceId,first.ref.workspaceId);
+  assert.equal(initialWorkspace.path,await realpath(dir)); assert.equal(initialWorkspace.title,'project');
+  assert.deepEqual(initialWorkspace.sessionIds,[]);
+  for (const instant of [initialWorkspace.createdAt,initialWorkspace.updatedAt]) {
+    assert.equal(typeof instant,'string'); assert.ok(Number.isFinite(Date.parse(instant)));
+    assert.equal(new Date(instant).toISOString(),instant);
+  }
+  assert.ok(Date.parse(initialWorkspace.createdAt)<=Date.parse(initialWorkspace.updatedAt));
+  assert.equal(typeof initialWorkspace.orderRevision,'string'); assert.ok(initialWorkspace.orderRevision.length>0);
   const invalid=sample('unary-error').request; invalid.payload.args.request.path=join(dir,'missing');
   const failure=await rpc(invalid,'workspace-invalid-path'); assert.equal(failure.error.code,shared['unary-error'].response.result.error.code);
   await assert.rejects(service.openDirectory(join(dir,'missing')));

@@ -1,0 +1,647 @@
+diff --git a/lib/types/index.d.ts b/lib/types/index.d.ts
+--- a/lib/types/index.d.ts
++++ b/lib/types/index.d.ts
+@@ -6,7 +6,7 @@
+  */
+ import { Context, Service } from '@deepseek-ai/cordis';
+ import type { SessionId } from '@deepseek-ai/dsh-session';
+-export { WorkspaceMoveInvalidError } from './entity.ts';
++export { WorkspaceMoveInvalidError, WorkspaceOrderConflictError } from './entity.ts';
+ import type { SessionActivity, Workspace, WorkspaceId as WorkspaceIdBrand } from './types.ts';
+ export type { SessionActivity, SessionActivityItem, SessionActivityKind, SessionActivityKindMap, Workspace, } from './types.ts';
+ export { workspaceDomainState, workspaceRecord, workspaceDomainSpec } from './spec.ts';
+@@ -127,6 +127,7 @@
+     private readonly sessionPaths;
+     private readonly missingSessionPaths;
+     private readonly invalidSessionPaths;
++    private readonly headerScans;
+     private operationTail;
+     private readonly host;
+     constructor(ctx: Context);
+@@ -273,6 +274,8 @@
+     private recoverPendingMutation;
+     private bootstrap;
+     private validateStoredState;
++    /** Migrate legacy rows and commit filtered membership before publication. */
++    private reconcileOrderRevisions;
+     private rebuildEntities;
+     private replaceHeaderIndex;
+     private indexHeaders;
+diff --git a/lib/types/entity.d.ts b/lib/types/entity.d.ts
+--- a/lib/types/entity.d.ts
++++ b/lib/types/entity.d.ts
+@@ -18,6 +18,12 @@
+      */
+     constructor(message: string);
+ }
++/** An order mutation expected a different committed ordered membership. */
++export declare class WorkspaceOrderConflictError extends Error {
++    readonly expectedOrderRevision: string | undefined;
++    readonly actualOrderRevision: string;
++    constructor(expectedOrderRevision: unknown, actualOrderRevision: string);
++}
+ /**
+  * The registry-owned machinery an entity mutates through. Entities never see
+  * the registry itself — only the open table, the canonical session-path
+@@ -67,9 +73,10 @@
+     get createdAt(): string;
+     get updatedAt(): string;
+     get sessionIds(): readonly SessionId[];
++    get orderRevision(): string;
+     setTitle(title: string): Promise<void>;
+     attachSession(sessionId: SessionId): Promise<void>;
+-    insertSessionBefore(sessionId: SessionId, beforeSessionId?: SessionId): Promise<void>;
++    insertSessionBefore(sessionId: SessionId, beforeSessionId: SessionId | undefined, expectedOrderRevision: string): Promise<void>;
+     detachSession(sessionId: SessionId): Promise<void>;
+     status(): Promise<'ok' | 'missing-dir'>;
+     /**
+diff --git a/lib/types/spec.js b/lib/types/spec.js
+--- a/lib/types/spec.js
++++ b/lib/types/spec.js
+@@ -19,6 +19,7 @@
+     path: z.string(),
+     title: z.string(),
+     sessionIds: z.array(sessionId),
++    orderRevision: z.string().min(1).optional(),
+     createdAt: z.string(),
+     updatedAt: z.string(),
+ });
+diff --git a/lib/types/spec.d.ts b/lib/types/spec.d.ts
+--- a/lib/types/spec.d.ts
++++ b/lib/types/spec.d.ts
+@@ -16,6 +16,7 @@
+     path: z.ZodString;
+     title: z.ZodString;
+     sessionIds: z.ZodArray<z.ZodPipe<z.ZodString, z.ZodTransform<SessionId, string>>>;
++    orderRevision: z.ZodOptional<z.ZodString>;
+     createdAt: z.ZodString;
+     updatedAt: z.ZodString;
+ }, z.core.$strip>;
+@@ -85,6 +86,7 @@
+             path: string;
+             title: string;
+             sessionIds: SessionId[];
++            orderRevision?: string;
+             createdAt: string;
+             updatedAt: string;
+         }>;
+diff --git a/lib/types/entity.js b/lib/types/entity.js
+--- a/lib/types/entity.js
++++ b/lib/types/entity.js
+@@ -8,6 +8,7 @@
+  * @module @deepseek-ai/dsh-workspace/src/entity
+  */
+ import { stat } from 'node:fs/promises';
++import { randomUUID } from 'node:crypto';
+ import { realpathNormalize } from "./paths.js";
+ /** An insertSessionBefore request named a session or anchor not on the account (storage failures stay plain errors). */
+ export class WorkspaceMoveInvalidError extends Error {
+@@ -19,6 +20,15 @@
+         this.name = 'WorkspaceMoveInvalidError';
+     }
+ }
++/** An order mutation expected a different committed ordered membership. */
++export class WorkspaceOrderConflictError extends Error {
++    constructor(expectedOrderRevision, actualOrderRevision) {
++        super("Workspace session order changed; refresh before moving a session");
++        this.name = "WorkspaceOrderConflictError";
++        this.expectedOrderRevision = typeof expectedOrderRevision === "string" ? expectedOrderRevision : void 0;
++        this.actualOrderRevision = actualOrderRevision;
++    }
++}
+ /** Chain-slot abort sentinel thrown by the update fn when the record needs no change; only `mutate` observes it. */
+ const unchangedSentinel = new Error('workspace record unchanged (internal sentinel)');
+ /** The single {@link Workspace} implementation; constructed only by the registry. */
+@@ -49,10 +59,13 @@
+         return this.record.updatedAt;
+     }
+     get sessionIds() {
+-        return this.record.sessionIds.filter(id => this.host.candidateMatches(id, this.record.path));
++        return Object.freeze(this.record.sessionIds);
+     }
++    get orderRevision() {
++        return this.record.orderRevision;
++    }
+     async setTitle(title) {
+-        await this.mutate(record => ({ ...record, title }));
++        await this.mutate(record => record.title === title ? record : { ...record, title });
+     }
+     async attachSession(sessionId) {
+         // Validation is skipped when the settled snapshot already accounts the
+@@ -87,8 +100,11 @@
+             ? record
+             : { ...record, sessionIds: [sessionId, ...record.sessionIds] });
+     }
+-    async insertSessionBefore(sessionId, beforeSessionId) {
++    async insertSessionBefore(sessionId, beforeSessionId, expectedOrderRevision) {
+         await this.mutate((record) => {
++            if (typeof expectedOrderRevision !== 'string' || expectedOrderRevision.length === 0 || expectedOrderRevision !== record.orderRevision) {
++                throw new WorkspaceOrderConflictError(expectedOrderRevision, record.orderRevision);
++            }
+             if (!record.sessionIds.includes(sessionId)) {
+                 throw new WorkspaceMoveInvalidError(`cannot move session '${sessionId}' in workspace '${record.path}': the session is not accounted`);
+             }
+@@ -138,11 +154,17 @@
+         try {
+             next = await this.host.table().update(this.id, (current) => {
+                 const changed = fn(current);
+-                const sessionIds = changed.sessionIds.filter(id => this.host.candidateMatches(id, changed.path));
+-                if (changed === current && sessionIds.length === current.sessionIds.length) {
++                const sessionIds = changed.sessionIds.every(id => this.host.candidateMatches(id, changed.path))
++                    ? changed.sessionIds
++                    : changed.sessionIds.filter(id => this.host.candidateMatches(id, changed.path));
++                const orderChanged = current.sessionIds.length !== sessionIds.length
++                    || current.sessionIds.some((id, index) => id !== sessionIds[index]);
++                if (changed === current && !orderChanged) {
+                     throw unchangedSentinel;
+                 }
+-                return { ...changed, sessionIds, updatedAt: new Date().toISOString() };
++                return { ...changed, sessionIds,
++                    orderRevision: orderChanged ? randomUUID() : current.orderRevision,
++                    updatedAt: new Date().toISOString() };
+             });
+         }
+         catch (error) {
+diff --git a/lib/types/types.d.ts b/lib/types/types.d.ts
+--- a/lib/types/types.d.ts
++++ b/lib/types/types.d.ts
+@@ -78,15 +78,16 @@
+     /**
+      * Header-validated sessions in manually owned order: a new session is
+      * prepended at attach, explicit reordering goes through
+-     * `insertSessionBefore`, and activity never reorders. The durable candidate
+-     * account is filtered synchronously: missing headers, invalid cwd values,
+-     * and canonical cwd mismatches are never returned. A fully qualified cwd
+-     * whose realpath or directory stat fails with ENOENT preserves an existing
+-     * candidate, including a dangling symlink; other filesystem failures do not.
+-     * A subsequent mutation prunes filtered candidates, not missing-directory
+-     * candidates. This does not admit new sessions or recreate directories.
++     * `insertSessionBefore`, and activity never reorders. Startup durably
++     * removes missing headers, invalid cwd values, and canonical cwd mismatches
++     * before publishing the account. A fully qualified cwd whose realpath or
++     * directory stat fails with ENOENT preserves an existing member. Accepted
++     * mutations also prune invalid members in the same revisioned write;
++     * synchronous reads never alter membership or its revision.
+      */
+     readonly sessionIds: readonly SessionId[];
++    /** Opaque durable token of this exact ordered membership, not a timestamp. */
++    readonly orderRevision: string;
+     /**
+      * Replace the display title durably.
+      * @param title - New title; any string, duplicates across workspaces allowed.
+@@ -115,9 +116,10 @@
+      * chain.
+      * @param sessionId - The accounted session to move.
+      * @param beforeSessionId - Accounted anchor to insert before; omitted appends.
++     * @param expectedOrderRevision - Revision captured with the order being edited; stale or invalid expectations reject without writing.
+      * @returns resolution after durability.
+      */
+-    insertSessionBefore(sessionId: SessionId, beforeSessionId?: SessionId): Promise<void>;
++    insertSessionBefore(sessionId: SessionId, beforeSessionId: SessionId | undefined, expectedOrderRevision: string): Promise<void>;
+     /**
+      * Remove a session from this workspace's account. Idempotent: an id not on
+      * the account resolves without writing, aside from the durable
+diff --git a/lib/types/index.js b/lib/types/index.js
+--- a/lib/types/index.js
++++ b/lib/types/index.js
+@@ -8,7 +8,7 @@
+ import { mkdir, stat } from 'node:fs/promises';
+ import { Service } from '@deepseek-ai/cordis';
+ import { WorkspaceEntity } from "./entity.js";
+-export { WorkspaceMoveInvalidError } from "./entity.js";
++export { WorkspaceMoveInvalidError, WorkspaceOrderConflictError } from "./entity.js";
+ import { defaultWorkspaceTitle, fullyQualifiedWorkspacePath, realpathNormalize } from "./paths.js";
+ import { workspaceDomainSpec } from "./spec.js";
+ export { workspaceDomainState, workspaceRecord, workspaceDomainSpec } from "./spec.js";
+@@ -100,12 +100,15 @@
+     sessionPaths = new Map();
+     missingSessionPaths = new Set();
+     invalidSessionPaths = new Map();
++    /** Only in-flight scan identities; resolved observations leave no generation state. */
++    headerScans = new Map();
+     operationTail = Promise.resolve();
+     host = {
+         table: () => this.requireTable(),
+         candidateMatches: (id, path) => this.sessionPaths.get(id) === path || this.missingSessionPaths.has(id),
+         readSessionHeader: id => this.readSessionHeader(id),
+         rememberSessionPath: (id, path) => {
++            this.headerScans.delete(id);
+             this.sessionPaths.set(id, path);
+             this.missingSessionPaths.delete(id);
+             this.invalidSessionPaths.delete(id);
+@@ -133,8 +136,9 @@
+         }
+         await this.indexLiveSessions();
+         this.validateStoredState(this.requireState());
+-        this.rebuildEntities();
+         this.reportFilteredCandidates();
++        await this.reconcileOrderRevisions();
++        this.rebuildEntities();
+     }
+     /**
+      * Create or reuse a workspace for an existing directory. The fully qualified
+@@ -392,8 +396,9 @@
+             return true;
+         if (this.headers.has(id))
+             return true;
+-        await this.indexHeaders(await this.listStoredHeaders());
+-        return this.headers.has(id);
++        const headers = await this.listStoredHeaders();
++        await this.indexHeaders(headers);
++        return this.headers.has(id) || headers.some(header => header.id === id);
+     }
+     /** Request every provider's stop; a failing provider is logged, never a reason to keep the session visible. */
+     async stopSessionActivity(sessionId) {
+@@ -438,6 +443,7 @@
+             path: canonical,
+             title: workspaceName,
+             sessionIds: [],
++            orderRevision: randomUUID(),
+             createdAt: now,
+             updatedAt: now,
+         };
+@@ -595,6 +601,7 @@
+                     path: group.path,
+                     title: defaultWorkspaceTitle(group.path),
+                     sessionIds,
++                    orderRevision: randomUUID(),
+                     createdAt,
+                     updatedAt: createdAt,
+                 };
+@@ -618,6 +625,7 @@
+             await table.update(id, record => ({
+                 ...record,
+                 sessionIds,
++                orderRevision: randomUUID(),
+                 updatedAt: new Date().toISOString(),
+             }));
+             for (const sessionId of historical)
+@@ -685,6 +693,21 @@
+             }
+         }
+     }
++    /** Migrate legacy rows and commit filtered membership before any entity is published. */
++    async reconcileOrderRevisions() {
++        for (const [id, record] of this.requireTable().entries()) {
++            if (record.orderRevision !== undefined && record.sessionIds.every((sessionId) => this.host.candidateMatches(sessionId, record.path))) continue;
++            await this.requireTable().update(id, (current) => {
++                const sessionIds = current.sessionIds.filter((sessionId) => this.host.candidateMatches(sessionId, current.path));
++                return {
++                    ...current,
++                    sessionIds,
++                    orderRevision: randomUUID(),
++                    updatedAt: sessionIds.length === current.sessionIds.length ? current.updatedAt : (new Date()).toISOString()
++                };
++            });
++        }
++    }
+     rebuildEntities() {
+         this.entities.clear();
+         for (const id of this.requireState().workspaceIds) {
+@@ -697,36 +720,43 @@
+         this.sessionPaths.clear();
+         this.missingSessionPaths.clear();
+         this.invalidSessionPaths.clear();
++        this.headerScans.clear();
+         await this.indexHeaders(headers);
+     }
+     async indexHeaders(headers) {
++        const scan = Symbol();
+         for (const header of headers)
+-            await this.indexHeader(header);
++            this.headerScans.set(header.id, scan);
++        for (const header of headers)
++            await this.indexHeader(header, scan);
+     }
+-    async indexHeader(header) {
+-        this.headers.set(header.id, header);
+-        this.sessionPaths.delete(header.id);
+-        this.missingSessionPaths.delete(header.id);
+-        if (header.cwd === undefined) {
+-            this.invalidSessionPaths.set(header.id, 'header has no cwd');
+-            return;
+-        }
+-        try {
+-            const path = await realpathNormalize(header.cwd);
+-            if (!(await stat(path)).isDirectory()) {
+-                this.invalidSessionPaths.set(header.id, `cwd '${header.cwd}' is not a directory`);
+-                return;
++    async indexHeader(header, scan) {
++        if (this.headerScans.get(header.id) !== scan) return;
++        let path;
++        let reason;
++        let missing = false;
++        if (header.cwd === undefined) reason = "header has no cwd";
++        else {
++            try {
++                const canonical = await realpathNormalize(header.cwd);
++                if ((await stat(canonical)).isDirectory()) path = canonical;
++                else reason = `cwd '${header.cwd}' is not a directory`;
++            } catch (error) {
++                missing = fullyQualifiedWorkspacePath(header.cwd) && error instanceof Error && "code" in error && error.code === "ENOENT";
++                reason = `cwd '${header.cwd}' does not resolve`;
+             }
+-            this.sessionPaths.set(header.id, path);
+-            this.invalidSessionPaths.delete(header.id);
+         }
+-        catch (error) {
+-            if (fullyQualifiedWorkspacePath(header.cwd)
+-                && error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+-                this.missingSessionPaths.add(header.id);
+-            }
+-            this.invalidSessionPaths.set(header.id, `cwd '${header.cwd}' does not resolve`);
+-        }
++        if (this.headerScans.get(header.id) !== scan) return;
++        this.headerScans.delete(header.id);
++        // Publish one resolved observation without yielding: a queued workspace
++        // mutation must never interpret an in-flight filesystem read as absence.
++        this.headers.set(header.id, header);
++        if (path === undefined) this.sessionPaths.delete(header.id);
++        else this.sessionPaths.set(header.id, path);
++        if (missing) this.missingSessionPaths.add(header.id);
++        else this.missingSessionPaths.delete(header.id);
++        if (reason === undefined) this.invalidSessionPaths.delete(header.id);
++        else this.invalidSessionPaths.set(header.id, reason);
+     }
+     /** Every stored session's header, projected from the persistence snapshot listing. */
+     async listStoredHeaders() {
+@@ -740,8 +770,7 @@
+         await this.indexHeaders(sessions.list().map(session => session.header));
+     }
+     reportFilteredCandidates() {
+-        for (const entity of this.entities.values()) {
+-            const record = this.requireTable().get(entity.id);
++        for (const [id, record] of this.requireTable().entries()) {
+             for (const sessionId of record.sessionIds) {
+                 if (this.host.candidateMatches(sessionId, record.path))
+                     continue;
+@@ -750,7 +779,7 @@
+                     ?? (this.headers.has(sessionId)
+                         ? `canonical cwd '${path}' differs from workspace path '${record.path}'`
+                         : 'session header is missing');
+-                this.ctx.logger.warn(`workspace '${entity.id}' filtered session '${sessionId}' from membership: ${reason}`);
++                this.ctx.logger.warn(`workspace '${id}' filtered session '${sessionId}' from membership: ${reason}`);
+             }
+         }
+     }
+@@ -765,7 +794,8 @@
+             return cached;
+         const headers = await this.listStoredHeaders();
+         await this.indexHeaders(headers);
+-        const header = this.headers.get(id);
++        // Superseding a path scan does not invalidate its immutable header listing.
++        const header = this.headers.get(id) ?? headers.find(header => header.id === id);
+         if (header === undefined) {
+             throw new Error(`cannot validate session '${id}': session persistence holds no such session`);
+         }
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -70,6 +70,15 @@
+ 		this.name = "WorkspaceMoveInvalidError";
+ 	}
+ };
++/** An order mutation expected a different committed ordered membership. */
++var WorkspaceOrderConflictError = class extends Error {
++	constructor(expectedOrderRevision, actualOrderRevision) {
++		super("Workspace session order changed; refresh before moving a session");
++		this.name = "WorkspaceOrderConflictError";
++		this.expectedOrderRevision = typeof expectedOrderRevision === "string" ? expectedOrderRevision : void 0;
++		this.actualOrderRevision = actualOrderRevision;
++	}
++};
+ /** Chain-slot abort sentinel thrown by the update fn when the record needs no change; only `mutate` observes it. */
+ const unchangedSentinel = /* @__PURE__ */ new Error("workspace record unchanged (internal sentinel)");
+ /** The single {@link Workspace} implementation; constructed only by the registry. */
+@@ -100,13 +109,13 @@
+ 		return this.record.updatedAt;
+ 	}
+ 	get sessionIds() {
+-		return this.record.sessionIds.filter((id) => this.host.candidateMatches(id, this.record.path));
++		return Object.freeze(this.record.sessionIds);
+ 	}
++	get orderRevision() {
++		return this.record.orderRevision;
++	}
+ 	async setTitle(title) {
+-		await this.mutate((record) => ({
+-			...record,
+-			title
+-		}));
++		await this.mutate((record) => record.title === title ? record : { ...record, title });
+ 	}
+ 	async attachSession(sessionId) {
+ 		if (!this.record.sessionIds.includes(sessionId)) {
+@@ -127,8 +136,9 @@
+ 			sessionIds: [sessionId, ...record.sessionIds]
+ 		});
+ 	}
+-	async insertSessionBefore(sessionId, beforeSessionId) {
++	async insertSessionBefore(sessionId, beforeSessionId, expectedOrderRevision) {
+ 		await this.mutate((record) => {
++			if (typeof expectedOrderRevision !== "string" || expectedOrderRevision.length === 0 || expectedOrderRevision !== record.orderRevision) throw new WorkspaceOrderConflictError(expectedOrderRevision, record.orderRevision);
+ 			if (!record.sessionIds.includes(sessionId)) throw new WorkspaceMoveInvalidError(`cannot move session '${sessionId}' in workspace '${record.path}': the session is not accounted`);
+ 			if (beforeSessionId !== void 0 && !record.sessionIds.includes(beforeSessionId)) throw new WorkspaceMoveInvalidError(`cannot move session '${sessionId}' before '${beforeSessionId}' in workspace '${record.path}': the anchor session is not accounted`);
+ 			if (beforeSessionId === sessionId) return record;
+@@ -175,11 +185,13 @@
+ 		try {
+ 			next = await this.host.table().update(this.id, (current) => {
+ 				const changed = fn(current);
+-				const sessionIds = changed.sessionIds.filter((id) => this.host.candidateMatches(id, changed.path));
+-				if (changed === current && sessionIds.length === current.sessionIds.length) throw unchangedSentinel;
++				const sessionIds = changed.sessionIds.every((id) => this.host.candidateMatches(id, changed.path)) ? changed.sessionIds : changed.sessionIds.filter((id) => this.host.candidateMatches(id, changed.path));
++				const orderChanged = current.sessionIds.length !== sessionIds.length || current.sessionIds.some((id, index) => id !== sessionIds[index]);
++				if (changed === current && !orderChanged) throw unchangedSentinel;
+ 				return {
+ 					...changed,
+ 					sessionIds,
++					orderRevision: orderChanged ? randomUUID() : current.orderRevision,
+ 					updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+ 				};
+ 			});
+@@ -210,6 +222,7 @@
+ 	path: z.string(),
+ 	title: z.string(),
+ 	sessionIds: z.array(sessionId),
++	orderRevision: z.string().min(1).optional(),
+ 	createdAt: z.string(),
+ 	updatedAt: z.string()
+ });
+@@ -361,12 +374,15 @@
+ 	sessionPaths = /* @__PURE__ */ new Map();
+ 	missingSessionPaths = /* @__PURE__ */ new Set();
+ 	invalidSessionPaths = /* @__PURE__ */ new Map();
++	/** Only in-flight scan identities; resolved observations leave no generation state. */
++	headerScans = /* @__PURE__ */ new Map();
+ 	operationTail = Promise.resolve();
+ 	host = {
+ 		table: () => this.requireTable(),
+ 		candidateMatches: (id, path) => this.sessionPaths.get(id) === path || this.missingSessionPaths.has(id),
+ 		readSessionHeader: (id) => this.readSessionHeader(id),
+ 		rememberSessionPath: (id, path) => {
++			this.headerScans.delete(id);
+ 			this.sessionPaths.set(id, path);
+ 			this.missingSessionPaths.delete(id);
+ 			this.invalidSessionPaths.delete(id);
+@@ -391,8 +407,9 @@
+ 		} else if (this.table.size > 0) await this.replaceHeaderIndex(await this.listStoredHeaders());
+ 		await this.indexLiveSessions();
+ 		this.validateStoredState(this.requireState());
+-		this.rebuildEntities();
+ 		this.reportFilteredCandidates();
++		await this.reconcileOrderRevisions();
++		this.rebuildEntities();
+ 	}
+ 	/**
+ 	* Create or reuse a workspace for an existing directory. The fully qualified
+@@ -614,8 +631,9 @@
+ 	async sessionKnown(id) {
+ 		if (this.ctx.get("sessions")?.get(id) !== void 0) return true;
+ 		if (this.headers.has(id)) return true;
+-		await this.indexHeaders(await this.listStoredHeaders());
+-		return this.headers.has(id);
++		const headers = await this.listStoredHeaders();
++		await this.indexHeaders(headers);
++		return this.headers.has(id) || headers.some((header) => header.id === id);
+ 	}
+ 	/** Request every provider's stop; a failing provider is logged, never a reason to keep the session visible. */
+ 	async stopSessionActivity(sessionId) {
+@@ -649,6 +667,7 @@
+ 			path: canonical,
+ 			title: workspaceName,
+ 			sessionIds: [],
++			orderRevision: randomUUID(),
+ 			createdAt: now,
+ 			updatedAt: now
+ 		};
+@@ -791,6 +810,7 @@
+ 					path: group.path,
+ 					title: defaultWorkspaceTitle(group.path),
+ 					sessionIds,
++					orderRevision: randomUUID(),
+ 					createdAt,
+ 					updatedAt: createdAt
+ 				};
+@@ -807,6 +827,7 @@
+ 			await table.update(id, (record) => ({
+ 				...record,
+ 				sessionIds,
++				orderRevision: randomUUID(),
+ 				updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+ 			}));
+ 			for (const sessionId of historical) accounted.set(sessionId, id);
+@@ -855,6 +876,21 @@
+ 			}
+ 		}
+ 	}
++	/** Migrate legacy rows and commit filtered membership before any entity is published. */
++	async reconcileOrderRevisions() {
++		for (const [id, record] of this.requireTable().entries()) {
++			if (record.orderRevision !== void 0 && record.sessionIds.every((sessionId) => this.host.candidateMatches(sessionId, record.path))) continue;
++			await this.requireTable().update(id, (current) => {
++				const sessionIds = current.sessionIds.filter((sessionId) => this.host.candidateMatches(sessionId, current.path));
++				return {
++					...current,
++					sessionIds,
++					orderRevision: randomUUID(),
++					updatedAt: sessionIds.length === current.sessionIds.length ? current.updatedAt : (new Date()).toISOString()
++				};
++			});
++		}
++	}
+ 	rebuildEntities() {
+ 		this.entities.clear();
+ 		for (const id of this.requireState().workspaceIds) {
+@@ -867,31 +903,41 @@
+ 		this.sessionPaths.clear();
+ 		this.missingSessionPaths.clear();
+ 		this.invalidSessionPaths.clear();
++		this.headerScans.clear();
+ 		await this.indexHeaders(headers);
+ 	}
+ 	async indexHeaders(headers) {
+-		for (const header of headers) await this.indexHeader(header);
++		const scan = Symbol();
++		for (const header of headers) this.headerScans.set(header.id, scan);
++		for (const header of headers) await this.indexHeader(header, scan);
+ 	}
+-	async indexHeader(header) {
+-		this.headers.set(header.id, header);
+-		this.sessionPaths.delete(header.id);
+-		this.missingSessionPaths.delete(header.id);
+-		if (header.cwd === void 0) {
+-			this.invalidSessionPaths.set(header.id, "header has no cwd");
+-			return;
+-		}
+-		try {
+-			const path = await realpathNormalize(header.cwd);
+-			if (!(await stat(path)).isDirectory()) {
+-				this.invalidSessionPaths.set(header.id, `cwd '${header.cwd}' is not a directory`);
+-				return;
++	async indexHeader(header, scan) {
++		if (this.headerScans.get(header.id) !== scan) return;
++		let path;
++		let reason;
++		let missing = false;
++		if (header.cwd === void 0) reason = "header has no cwd";
++		else {
++			try {
++				const canonical = await realpathNormalize(header.cwd);
++				if ((await stat(canonical)).isDirectory()) path = canonical;
++				else reason = `cwd '${header.cwd}' is not a directory`;
++			} catch (error) {
++				missing = fullyQualifiedWorkspacePath(header.cwd) && error instanceof Error && "code" in error && error.code === "ENOENT";
++				reason = `cwd '${header.cwd}' does not resolve`;
+ 			}
+-			this.sessionPaths.set(header.id, path);
+-			this.invalidSessionPaths.delete(header.id);
+-		} catch (error) {
+-			if (fullyQualifiedWorkspacePath(header.cwd) && error instanceof Error && "code" in error && error.code === "ENOENT") this.missingSessionPaths.add(header.id);
+-			this.invalidSessionPaths.set(header.id, `cwd '${header.cwd}' does not resolve`);
+ 		}
++		if (this.headerScans.get(header.id) !== scan) return;
++		this.headerScans.delete(header.id);
++		// Publish one resolved observation without yielding: a queued workspace
++		// mutation must never interpret an in-flight filesystem read as absence.
++		this.headers.set(header.id, header);
++		if (path === void 0) this.sessionPaths.delete(header.id);
++		else this.sessionPaths.set(header.id, path);
++		if (missing) this.missingSessionPaths.add(header.id);
++		else this.missingSessionPaths.delete(header.id);
++		if (reason === void 0) this.invalidSessionPaths.delete(header.id);
++		else this.invalidSessionPaths.set(header.id, reason);
+ 	}
+ 	/** Every stored session's header, projected from the persistence snapshot listing. */
+ 	async listStoredHeaders() {
+@@ -903,13 +949,12 @@
+ 		await this.indexHeaders(sessions.list().map((session) => session.header));
+ 	}
+ 	reportFilteredCandidates() {
+-		for (const entity of this.entities.values()) {
+-			const record = this.requireTable().get(entity.id);
++		for (const [id, record] of this.requireTable().entries()) {
+ 			for (const sessionId of record.sessionIds) {
+ 				if (this.host.candidateMatches(sessionId, record.path)) continue;
+ 				const path = this.sessionPaths.get(sessionId);
+ 				const reason = this.invalidSessionPaths.get(sessionId) ?? (this.headers.has(sessionId) ? `canonical cwd '${path}' differs from workspace path '${record.path}'` : "session header is missing");
+-				this.ctx.logger.warn(`workspace '${entity.id}' filtered session '${sessionId}' from membership: ${reason}`);
++				this.ctx.logger.warn(`workspace '${id}' filtered session '${sessionId}' from membership: ${reason}`);
+ 			}
+ 		}
+ 	}
+@@ -923,7 +968,8 @@
+ 		if (cached !== void 0) return cached;
+ 		const headers = await this.listStoredHeaders();
+ 		await this.indexHeaders(headers);
+-		const header = this.headers.get(id);
++		// Superseding a path scan does not invalidate its immutable header listing.
++		const header = this.headers.get(id) ?? headers.find((header) => header.id === id);
+ 		if (header === void 0) throw new Error(`cannot validate session '${id}': session persistence holds no such session`);
+ 		return header;
+ 	}
+@@ -950,4 +996,4 @@
+ };
+ const sameSessionIds = (left, right) => left.length === right.length && left.every((id, index) => id === right[index]);
+ //#endregion
+-export { WorkspaceActiveSessionError, WorkspaceArchivedSessionPinError, WorkspaceId, WorkspaceMoveInvalidError, WorkspaceOrderInvalidError, WorkspaceRegistry, WorkspaceRegistry as default, WorkspaceUnknownSessionError, realpathNormalize, workspaceDomainSpec, workspaceDomainState, workspaceRecord };
++export { WorkspaceActiveSessionError, WorkspaceArchivedSessionPinError, WorkspaceId, WorkspaceMoveInvalidError, WorkspaceOrderConflictError, WorkspaceOrderInvalidError, WorkspaceRegistry, WorkspaceRegistry as default, WorkspaceUnknownSessionError, realpathNormalize, workspaceDomainSpec, workspaceDomainState, workspaceRecord };
