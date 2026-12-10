@@ -1409,6 +1409,8 @@ TestCase {
         tryCompare(list, "currentIndex", results.length - 1)
         verify(list.contentY > 0)
         verify(list.currentItem.activeFocus)
+        compare(findChild(list.currentItem, "deletionResultState").text, "结果未确认")
+        verify(list.currentItem.Accessible.description.startsWith("结果未确认 · "))
         keyClick(Qt.Key_Home)
         tryCompare(list, "currentIndex", 0)
         keyClick(Qt.Key_Escape)

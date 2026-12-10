@@ -1598,7 +1598,8 @@ bool ChatEngine::deleteSessions(const QStringList &ids, quint64 confirmedEpoch)
                         const auto code = refusal.value("code").toString();
                         // Public refusals need not echo an ID: they belong to this exact POST.
                         // A conflicting echoed ID or a contradictory success is not a refusal receipt.
-                        const bool refused = !failure.isEmpty() && !reply.contains("deleted")
+                        const bool refused = !failure.isEmpty()
+                            && (!reply.contains("deleted") || reply.value("deleted") == QJsonValue(false))
                             && (!reply.contains("sessionId") || reply.value("sessionId") == QJsonValue(id))
                             && (code == "session-active" || code == "session-related" || code == "writer-held"
                                 || code == "not-found" || code == "unavailable");

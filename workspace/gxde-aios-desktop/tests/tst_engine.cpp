@@ -501,6 +501,8 @@ private slots:
     void deletionRefreshDuringCapabilityDoesNotSubmitEarly();
     void deletionRejectsUnboundSuccess_data();
     void deletionRejectsUnboundSuccess();
+    void deletionFailureReceiptsRespectCommitPhase_data();
+    void deletionFailureReceiptsRespectCommitPhase();
     void lateNavigationDoesNotReplaceUserSelection_data();
     void lateNavigationDoesNotReplaceUserSelection();
     void messageVersionsRequireDurableCorrelation();
@@ -3022,6 +3024,87 @@ void EngineTest::deletionRejectsUnboundSuccess()
     QCOMPARE(engine.deletionResults().at(0).toMap().value("state").toString(), QStringLiteral("unconfirmed"));
     QVERIFY(engine.sessionForId("a") && engine.sessionForId("b"));
     QCOMPARE(host.deletePosts, QStringList{"a"});
+}
+
+void EngineTest::deletionFailureReceiptsRespectCommitPhase_data()
+{
+    QTest::addColumn<bool>("committed");
+    QTest::addColumn<int>("status");
+    QTest::addColumn<QJsonObject>("response");
+    QTest::newRow("post-write-unconfirmed-503") << true << 503 << QJsonObject{
+        {"sessionId", "a"}, {"status", "unconfirmed"}, {"error", QJsonObject{
+            {"code", "deletion-unconfirmed"},
+            {"message", "Deletion outcome is not yet confirmed; recovery is pending. Refresh authoritative state; do not resubmit."}}}};
+    QTest::newRow("pre-write-unavailable-503") << false << 503 << QJsonObject{
+        {"deleted", false}, {"sessionId", "a"}, {"error", QJsonObject{
+            {"code", "unavailable"}, {"message", "Synthetic pre-write availability refusal."}}}};
+    QTest::newRow("pre-write-active-409") << false << 409 << QJsonObject{
+        {"deleted", false}, {"sessionId", "a"}, {"error", QJsonObject{
+            {"code", "session-active"}, {"message", "Synthetic active-session refusal before any write."}}}};
+}
+
+void EngineTest::deletionFailureReceiptsRespectCommitPhase()
+{
+    QFETCH(bool, committed);
+    QFETCH(int, status);
+    QFETCH(QJsonObject, response);
+    HostPeer host;
+    host.deletionSupported = true;
+    host.holdDeleteIds.insert("a");
+    host.snapshots["guard"] = snapshot("guard");
+    QVERIFY(host.start());
+    int observedStatus = 0;
+    QString observedContentType;
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.deletionSupported() && engine.hasVerifiedSession("guard"), 1000);
+    connect(transport.m_network, &QNetworkAccessManager::finished, &engine,
+            [&observedStatus, &observedContentType](QNetworkReply *reply) {
+        if (reply->request().url().path() != QStringLiteral("/dsh-go/v1/sessions/delete")) return;
+        observedStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        observedContentType = reply->header(QNetworkRequest::ContentTypeHeader).toString();
+    });
+    engine.selectSession("guard");
+    auto *guard = engine.sessionForId("guard");
+    auto *unselected = engine.sessionForId("b");
+    const auto epoch = engine.connectionEpoch();
+    QVERIFY(engine.deleteSessions({"a"}, epoch));
+    QTRY_COMPARE_WITH_TIMEOUT(host.heldDeletes.size(), 1, 1000);
+    // Synthetic consumer boundary: the inventory may already omit the selected
+    // session after an irreversible write. This is not a server durability test.
+    if (committed) host.snapshots.remove("a");
+    host.http(host.heldDeletes.take("a"), status, QJsonDocument(response).toJson(), {},
+              QByteArrayLiteral("application/json; charset=utf-8"));
+    QTRY_VERIFY_WITH_TIMEOUT(!engine.deletionPending(), 1000);
+    QTRY_COMPARE_WITH_TIMEOUT(observedStatus, status, 1000);
+    QCOMPARE(observedContentType, QStringLiteral("application/json; charset=utf-8"));
+    const auto receipt = engine.deletionResults().constFirst().toMap();
+    const auto expectedState = committed ? QStringLiteral("unconfirmed") : QStringLiteral("refused");
+    QCOMPARE(receipt.value("sessionId").toString(), QStringLiteral("a"));
+    QCOMPARE(receipt.value("state").toString(), expectedState);
+    if (committed) {
+        QVERIFY(receipt.value("message").toString().contains(QStringLiteral("结果未确认")));
+        QVERIFY(receipt.value("message").toString().contains(QStringLiteral("不会自动重发")));
+        QVERIFY(!receipt.value("message").toString().contains(QStringLiteral("主机拒绝")));
+        QTRY_VERIFY_WITH_TIMEOUT(!engine.sessionForId("a"), 1000);
+    } else {
+        QCOMPARE(receipt.value("code").toString(), response.value("error").toObject().value("code").toString());
+        QVERIFY(engine.hasVerifiedSession("a"));
+    }
+    QCOMPARE(engine.sessionForId("guard"), guard);
+    QCOMPARE(engine.sessionForId("b"), unselected);
+    QCOMPARE(engine.selectedSessionId(), QStringLiteral("guard"));
+    const auto reads = host.count("session/list");
+    engine.refresh();
+    QTRY_VERIFY_WITH_TIMEOUT(host.count("session/list") > reads && engine.deletionSupported(), 1000);
+    host.drop();
+    QTRY_VERIFY_WITH_TIMEOUT(engine.connectionEpoch() != epoch && engine.connected()
+                            && engine.deletionSupported() && engine.hasVerifiedSession("guard"), 2000);
+    QCOMPARE(engine.deletionResults().constFirst().toMap().value("state").toString(), expectedState);
+    QCOMPARE(host.deletePosts, QStringList{"a"});
+    QCOMPARE(engine.sessionForId("guard"), guard);
+    QCOMPARE(engine.sessionForId("b"), unselected);
 }
 
 void EngineTest::messageVersionsRequireDurableCorrelation()
