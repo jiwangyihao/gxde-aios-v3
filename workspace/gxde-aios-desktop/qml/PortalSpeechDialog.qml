@@ -23,7 +23,7 @@ PortalDialog {
         itemId = id
         preview.text = text
         truncated = shortened
-        openReader()
+        openReader(transientParent.activeFocusItem)
     }
     onOpened: preview.forceActiveFocus(Qt.PopupFocusReason)
     onVisibleChanged: if (!visible) voice.stop()

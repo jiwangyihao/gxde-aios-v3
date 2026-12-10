@@ -391,7 +391,7 @@ GX.ApplicationWindow {
             portal.detachSave(resultDialog)
             resultDialog.title = title
             resultText.text = text
-            resultDialog.openReader()
+            resultDialog.openReader(portal.activeFocusItem)
         }
     }
     Timer { id: noticeTimer; interval: 7000; onTriggered: portal.noticeText = "" }
@@ -728,7 +728,7 @@ GX.ApplicationWindow {
                     Layout.fillWidth: true
                     portalWindow: portal
                     autoPopupGate: portal.autoPopup
-                    onAudioRequested: item => audioDetails.inspect(item)
+                    onAudioRequested: (item, source) => audioDetails.inspect(item, source)
                 }
             }
         }
@@ -1115,11 +1115,11 @@ GX.ApplicationWindow {
         property string fileName: ""
         property var report: null
         readonly property string placeholder: report === null ? qsTr("读取中…") : qsTr("未知")
-        function inspect(item) {
+        function inspect(item, source) {
             report = null
             fileName = item.name
             requestToken = portal.requestPrefix + ":audio:" + (++portal.submissionSerial)
-            openReader()
+            openReader(source)
             portal.store.readAudioProperties(item.id, requestToken)
         }
         Connections {

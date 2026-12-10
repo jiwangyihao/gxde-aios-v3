@@ -26,8 +26,9 @@ GX.GXAbstractDialog {
     frameHeight: Math.max(1, Math.min(preferredHeight, Screen.desktopAvailableHeight - 2 * shadowRadius,
                                      transientParent ? Math.max(minReadingHeight, transientParent.height - 2 * Metrics.spaceM) : preferredHeight))
 
-    function openReader() {
-        if (!visible) opener = transientParent.activeFocusItem
+    function openReader(source: Item) {
+        // An accessibility action can open a reader while its parent window is inactive.
+        if (!visible) opener = source
         open()
     }
     function accept() {

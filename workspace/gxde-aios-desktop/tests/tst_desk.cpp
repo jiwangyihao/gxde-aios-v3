@@ -284,6 +284,7 @@ private slots:
     void initTestCase();
     void init();
     void narrowAskButtonReadsAndActivates();
+    void inactiveAudioActionRegainsFocusAfterEscape();
     void portalOpeningPreservesKeyboardFocus_data();
     void portalOpeningPreservesKeyboardFocus();
     void portalHeldDragWaitsForMinimum();
@@ -391,6 +392,51 @@ void DeskTest::narrowAskButtonReadsAndActivates()
     QTRY_COMPARE(drafts.size(), 1);
     QCOMPARE(drafts.first().first().toString(), original);
     QCOMPARE(panel.store.items().size(), 1);
+}
+
+void DeskTest::inactiveAudioActionRegainsFocusAfterEscape()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QFile wav(directory.filePath(QStringLiteral("sample.wav")));
+    const auto pcm = QByteArray::fromHex("524946462500000057415645666d74201000000001000100401f0000401f000001000800646174610100000080");
+    QVERIFY(wav.open(QIODevice::WriteOnly));
+    QCOMPARE(wav.write(pcm), pcm.size());
+    wav.close();
+
+    PortalWindowFixture panel(directory.path());
+    QVERIFY2(panel.valid(), qPrintable(panel.error));
+    QVERIFY(QMetaObject::invokeMethod(panel.window, "openManual"));
+    QVERIFY(QTest::qWaitForWindowExposed(panel.window));
+    const auto ids = panel.store.stageAndWait({QVariantMap{{QStringLiteral("url"), QUrl::fromLocalFile(wav.fileName())}}});
+    QCOMPARE(ids.size(), 1);
+    QVERIFY(QMetaObject::invokeMethod(panel.window, "selectOnly", Q_ARG(QVariant, ids.first())));
+    auto *button = panel.window->findChild<QQuickItem *>(QStringLiteral("deskReadAudioProperties"));
+    auto *dialog = panel.window->findChild<QQuickWindow *>(QStringLiteral("deskAudioDetails"));
+    QVERIFY(button && dialog);
+    QTRY_VERIFY(button->isVisible() && button->isEnabled());
+    const auto items = panel.store.items();
+
+    QQuickWindow foreground;
+    foreground.resize(280, 100);
+    foreground.show();
+    foreground.requestActivate();
+    QTRY_COMPARE(QGuiApplication::focusWindow(), &foreground);
+    QVERIFY(!button->hasActiveFocus());
+    auto *accessible = QAccessible::queryAccessibleInterface(button);
+    QVERIFY(accessible && accessible->actionInterface());
+    const auto press = QAccessibleActionInterface::pressAction();
+    QVERIFY(accessible->actionInterface()->actionNames().contains(press));
+    accessible->actionInterface()->doAction(press);
+    QTRY_COMPARE(QGuiApplication::focusWindow(), dialog);
+    QCOMPARE(dialog->transientParent(), panel.window);
+    QTRY_VERIFY(button->isEnabled());
+    QTest::keyClick(dialog, Qt::Key_Escape);
+    QTRY_VERIFY(!dialog->isVisible());
+    QTRY_COMPARE(QGuiApplication::focusWindow(), panel.window);
+    QTRY_COMPARE(panel.window->activeFocusItem(), button);
+    QCOMPARE(panel.window->property("currentId").toString(), ids.first());
+    QCOMPARE(panel.store.items(), items);
 }
 
 void DeskTest::portalOpeningPreservesKeyboardFocus_data()

@@ -8,7 +8,7 @@ GX.Frame {
     id: factory
     required property var portalWindow
     required property var autoPopupGate
-    signal audioRequested(var item)
+    signal audioRequested(var item, Item source)
     readonly property var entry: portalWindow.currentItem
     readonly property bool imageEntry: entry.kind === "image" && !entry.inspectOnly
     readonly property bool compactImageActions: imageEntry && portalWindow.dropContext && !moreActions.checked
@@ -106,7 +106,7 @@ GX.Frame {
                         title: qsTr("读取音频属性")
                         enabled: store.portalReady && !store.readingAudioProperties
                         selectedIds: factory.portalWindow.factoryIds
-                        activate: () => factory.audioRequested(factory.entry)
+                        activate: () => factory.audioRequested(factory.entry, audioTile)
                         acceptsDrop: false
                     }
                     Repeater {
