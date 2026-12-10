@@ -161,7 +161,8 @@ index f0836c2..e15649f 100644
 @@ -1458,6 +1529,7 @@ function mapUsage(usage) {
  		inputTokens: usage.input,
  		outputTokens: usage.output,
- 		totalTokens: usage.totalTokens,
+-		totalTokens: usage.totalTokens,
++		...usage.totalTokens === void 0 ? {} : { totalTokens: usage.totalTokens },
 +		...usage.reportedCost === void 0 ? {} : { reportedCost: usage.reportedCost },
  		...usage.cacheRead > 0 ? { cacheReadTokens: usage.cacheRead } : {},
  		...usage.cacheWrite > 0 ? { cacheWriteTokens: usage.cacheWrite } : {}

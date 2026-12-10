@@ -17,13 +17,14 @@ const provider = 'google', model = 'gemini-2.5-flash', callId = 'f060_read_one';
 const signature = Buffer.from('F060 owned replay signature').toString('base64');
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR4nGP4z8DwHwyBNBAw/AcAR8oI+ItOQ4UAAAAASUVORK5CYII=';
 const routes = {
-  initial:{side:'left', tenant:'initial', samples:['missing'], buckets:[0, 0, 0]},
+  initial:{side:'left', tenant:'initial', samples:['missing', 'missing-total', 'empty', 'prompt-only'], buckets:[8, 2, 0]},
   alpha:{side:'left', tenant:'alpha', samples:['cumulative', 'continuation'], buckets:[40, 4, 0]},
   other:{side:'right', tenant:'alpha', samples:['zero'], buckets:[0, 0, 0]},
   tenant:{side:'left', tenant:'beta', samples:['trailing-missing'], buckets:[47, 5, 8]},
 };
 const expected = {
   missing:undefined, cumulative:{inputTokens:40, outputTokens:4, totalTokens:44}, continuation:undefined,
+  'missing-total':{inputTokens:8, outputTokens:2}, empty:undefined, 'prompt-only':undefined,
   zero:{inputTokens:0, outputTokens:0, totalTokens:0},
   'trailing-missing':{inputTokens:47, outputTokens:5, totalTokens:60, cacheReadTokens:8},
 };
@@ -45,12 +46,19 @@ function frame(id, parts, stop, usageMetadata) {
 function bodyFor(id) {
   if (id === 'cumulative') return [
     frame(id, [{functionCall:{name:'read', id:callId, args}, thoughtSignature:signature}], false, counters(32, 3)),
-    frame(id, [], false, counters(37, 4)), frame(id, [], true, counters(40, 4)),
+    frame(id, [], false, counters(37, 4)), frame(id, [], false, counters(40, 4)),
+    frame(id, [], true, {}),
   ];
   if (id === 'trailing-missing') return [
     frame(id, [{text:reply(id)}], false, {...counters(55, 3, 60), cachedContentTokenCount:8, thoughtsTokenCount:2}),
-    frame(id, [], false), frame(id, [], true),
+    frame(id, [], false, {promptTokenCount:99}), frame(id, [], true),
   ];
+  if (id === 'missing-total') return [
+    frame(id, [{text:reply(id)}], false, counters(4, 1)),
+    frame(id, [], true, {promptTokenCount:8, candidatesTokenCount:2}),
+  ];
+  if (id === 'empty') return [frame(id, [{text:reply(id)}], true, {})];
+  if (id === 'prompt-only') return [frame(id, [{text:reply(id)}], true, {promptTokenCount:8})];
   return [frame(id, [{text:reply(id)}], true, id === 'zero' ? counters(0, 0) : undefined)];
 }
 
@@ -138,7 +146,8 @@ function checkStream(usages, id, route) {
 function checkEvents(route, events) {
   assert.ok(events.every((event, i) => i === 0 || events[i - 1].seq < event.seq));
   assert.ok(!events.some(event => ['approval/asked', 'assistant/attempt'].includes(event.type)));
-  assert.deepEqual(events.filter(event => event.type === 'turn/end').map(event => event.reason), ['completed']);
+  const turns = route === routes.alpha ? 1 : route.samples.length;
+  assert.deepEqual(events.filter(event => event.type === 'turn/end').map(event => event.reason), Array(turns).fill('completed'));
   const calls = events.filter(event => event.type === 'tool/call'), results = events.filter(event => event.type === 'tool/result');
   assert.equal(calls.length, Number(route === routes.alpha)); assert.equal(results.length, calls.length);
   if (calls.length) {
@@ -248,9 +257,11 @@ try {
       await ctx.sessions.flush(ctx.sessions.get(route.sessionId));
     }
     stage = 'initial-missing';
-    await prompt(routes.initial, 'missing'); await idle(routes.initial);
-    assert.equal(wires[0]?.id, 'missing');
-    assert.equal(streams[0]?.finishes[0]?.responseId, 'f060-missing');
+    for (const id of routes.initial.samples) {
+      await prompt(routes.initial, id); await idle(routes.initial);
+      assert.equal(wires.at(-1)?.id, id);
+      assert.equal(streams.at(-1)?.finishes[0]?.responseId, 'f060-' + id);
+    }
     stage = 'other-origin';
     await choose(routes.alpha);
     await prompt(routes.alpha, 'cumulative', true);
@@ -272,7 +283,7 @@ try {
     stage = 'same-origin-tenant';
     await choose(routes.tenant); await prompt(routes.tenant, 'trailing-missing'); await idle(routes.tenant);
     assert.equal(rejected.length, 0);
-    assert.deepEqual(wires.map(wire => wire.id), ['missing', 'cumulative', 'zero', 'continuation', 'trailing-missing']);
+    assert.deepEqual(wires.map(wire => wire.id), [...routes.initial.samples, 'cumulative', 'zero', 'continuation', 'trailing-missing']);
     assert.ok(wires.every(wire => wire.ended));
     stage = 'live-history';
     for (const [name, route] of Object.entries(routes)) {
