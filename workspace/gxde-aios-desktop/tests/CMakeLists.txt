@@ -230,11 +230,6 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             --app $<TARGET_FILE:gxde-aios-desktop> --source $<TARGET_FILE:portal_drag_source>
             --artifacts "${CMAKE_BINARY_DIR}/artifacts/portal-copy")
         set_tests_properties(portal_copy_formats_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 110)
-        add_test(NAME portal_word_segments_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
-            "${CMAKE_CURRENT_SOURCE_DIR}/attachments/verify.py" --scenario words
-            --app $<TARGET_FILE:gxde-aios-desktop> --source $<TARGET_FILE:portal_drag_source>
-            --artifacts "${CMAKE_BINARY_DIR}/artifacts/portal-words")
-        set_tests_properties(portal_word_segments_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 105)
         find_program(GXDE_LINKS_STRACE NAMES strace)
         if(GXDE_LINKS_STRACE)
             add_test(NAME portal_extract_links_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
@@ -262,6 +257,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     endif()
 
     if(GXDE_DSH_MANAGED_RUNTIME)
+        add_test(NAME portal_word_segments_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/attachments/verify.py" --scenario words
+            --app "${CMAKE_INSTALL_FULL_BINDIR}/gxde-aios-desktop" --source $<TARGET_FILE:portal_drag_source>
+            --qml-root "${GXDE_GXTK7_QML_ROOT}" --bernese-dir "$<TARGET_FILE_DIR:GxdeBernese::Qt6>"
+            --artifacts "${CMAKE_BINARY_DIR}/artifacts/portal-words")
+        set_tests_properties(portal_word_segments_x11 PROPERTIES LABELS "integration;private-x11;installation" TIMEOUT 105)
         add_subdirectory(wayland_drop)
         if(TARGET portal_drag_receipt_target)
             set(drag_artifacts "${CMAKE_BINARY_DIR}/artifacts/portal-drag-consume")

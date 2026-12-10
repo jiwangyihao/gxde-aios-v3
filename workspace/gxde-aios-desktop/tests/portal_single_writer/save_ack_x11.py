@@ -16,7 +16,6 @@ from attachments.verify import require
 SCENES = tuple(f'save-ack-{consumer}-{kind}' for consumer in ('text', 'result')
                for kind in ('normal', 'local', 'refused', 'lost'))
 PENDING = '正在等待保存确认…'
-LOCAL = '未提交。'
 REFUSED = '保存被拒绝。'
 CONFLICT = '暂存区已更新。请刷新后再保存。'
 UNKNOWN = '保存结果未确认，请刷新暂存区核对。'
@@ -24,11 +23,13 @@ REFRESH = '刷新暂存区'
 LOCALE = os.environ.get('W7_SAVE_LOCALE', 'zh_CN')
 if LOCALE in ('en_US', 'en_GB'):
     PENDING = 'Waiting for save confirmation…'
-    LOCAL = 'Not submitted. '
     REFUSED = 'Save refused. '
     CONFLICT = 'Staging has changed. Refresh it, then save again.'
     UNKNOWN = 'Save not confirmed. Refresh the staging area to check.'
     REFRESH = 'Refresh staging'
+
+SOURCE = '  W7SaveWitness  \n  原文保持完整  second line  '
+SEED_NAME = 'W7 original to trim'
 
 
 class Host(w.Host):
@@ -47,7 +48,7 @@ class UI(ack.UI):
     labels = {
         '传送门 · GXDE AIOS': 'Portal · GXDE AIOS', 'GXDE AIOS 桌面工作台': 'GXDE AIOS Desktop workspace',
         '选择 ': 'Select ', '暂存区批量操作': 'Staging actions', '清理未固定的失效引用': 'Remove unavailable unpinned references',
-        '添加文本': 'Add text', '分词预览': 'Word selection preview', '待暂存文本': 'Text to stage',
+        '添加文本': 'Add text', '整理首尾空白': 'Trim whitespace', '待暂存文本': 'Text to stage',
         '本地处理结果': 'Local processing result', '保存': 'Save', '保存到暂存区': 'Save to staging',
         '取消': 'Cancel', '关闭': 'Close',
     } if LOCALE != 'zh_CN' else {}
@@ -55,6 +56,23 @@ class UI(ack.UI):
     def __init__(self, children, report):
         super().__init__(children, report)
         self.env.update(LANG=LOCALE + '.UTF-8', LC_ALL=LOCALE + '.UTF-8')
+
+    def launch_for_save(self, host):
+        # Observe the installed Portal, not its retired application-title suffix.
+        self.main = self.children.start([self.app, '--portal'], env=dict(self.env, GXDE_DSH_LAUNCH_URL=host.launch_url))
+        require((Path('/proc') / str(self.main.pid) / 'exe').samefile(self.app), 'Wrong installed binary')
+        def mapped():
+            hits = self.commands.run('xdotool', 'search', '--all', '--onlyvisible', '--pid', self.main.pid,
+                                     '--name', '^' + self.label(w.TITLE), allowed=(0, 1)).stdout.split()
+            require(len(hits) <= 1, 'Ambiguous Portal')
+            return int(hits[0]) if hits else None
+        self.xid = self.wait('installed manual Portal', mapped)
+        self.commands.run('xdotool', 'windowsize', '--sync', self.xid, 1200, 860,
+                          'windowmove', self.xid, 30, 40, 'windowactivate', '--sync', self.xid,
+                          'mousemove', '--window', self.xid, 100, 20)
+        self.wait('authenticated Portal read', lambda: ack.gets(host.observe('qt-attachment')))
+        self.find('添加文本', action=True)
+        self.no_legacy_rows()
 
     def find(self, name, *, pid=None, action=False):
         return super().find(self.label(name), pid=pid, action=action)
@@ -73,15 +91,18 @@ class UI(ack.UI):
     def message(self, prefix):
         def dialog_message():
             nodes = self.nodes()
-            editor = next((node for node in nodes if node.name == self.editor and node.visible), None)
-            buttons = [node for node in nodes if node.name == self.save_label and node.visible
-                       and 'Action' in node.interfaces and 'Text' not in node.interfaces]
-            if editor is None or len(buttons) != 1:
+            # The text item's accessible rect includes scrolled-off text. Use the actual
+            # owning native client rather than treating the bottom of the text as the viewport edge.
+            xid = self.commands.text('xdotool', 'getactivewindow')
+            if xid == str(self.xid) or self.commands.text('xdotool', 'getwindowpid', xid) != str(self.main.pid):
                 return None
-            x, y, width, height = editor.rect
-            messages = {node.text or node.name for node in nodes if node.visible
-                        and x <= node.rect[0] + node.rect[2] // 2 < x + width
-                        and y + height <= node.rect[1] < node.rect[1] + node.rect[3] <= buttons[0].rect[1]
+            rect = self.commands.text('xdotool', 'getwindowgeometry', '--shell', xid)
+            bounds = dict(line.split('=', 1) for line in rect.splitlines())
+            x, y, width, height = (int(bounds[k]) for k in ('X','Y','WIDTH','HEIGHT'))
+            def inside(node):
+                a, b, c, d = node.rect
+                return x <= a and y <= b and a+c <= x+width and b+d <= y+height
+            messages = {node.text or node.name for node in nodes if node.visible and inside(node)
                         and (node.text or node.name).startswith(prefix)}
             require(len(messages) <= 1, 'Ambiguous dialog save status')
             return next(iter(messages), None)
@@ -94,21 +115,17 @@ class UI(ack.UI):
         self.editor = self.label('待暂存文本' if consumer == 'text' else '本地处理结果')
         self.save_label = self.label('保存' if consumer == 'text' else '保存到暂存区')
         self.cancel_label = self.label('取消' if consumer == 'text' else '关闭')
-        self.source_text = 'W7SaveWitness\n原文保持完整  second line'
-        self.fill_draft(self.source_text)
-        if consumer == 'result':
-            # A real local ICU action emits the second consumer's result. No signal,
-            # QML property, accessibility setter, model, or service write is injected.
-            self.click('分词预览')
-            self.absent('待暂存文本')
-            self.wait('actual local segmentation result', lambda: bool(self.find(self.editor).text))
-        self.draft = self.editor_text(self.editor)
-        require('W7SaveWitness' in self.draft, 'Local result lost the original input token')
+        self.source_text = SOURCE
         if consumer == 'text':
-            require(self.draft == self.source_text, 'Add-text editor changed the exact input')
+            self.fill_draft(SOURCE)
+            expected = SOURCE
         else:
-            require(self.draft != self.source_text and '[0, 13)' in self.draft,
-                    'Result consumer was not populated by the actual local segmentation action')
+            # This is a remaining savable local reader. The word picker deliberately has no save action.
+            self.click(self.label('选择 ') + SEED_NAME)
+            self.click('整理首尾空白')
+            expected = '\n'.join(line.strip() for line in SOURCE.splitlines())
+        self.draft = self.editor_text(self.editor)
+        require(self.draft == expected, 'The real producing action did not supply the expected save draft')
         self.capture('actual-' + consumer + '-before-save')
         return self.draft
 
@@ -158,12 +175,12 @@ class Proof(w.Proof):
         require(not view['saveAck'].get('failure') and view['modelRequests'] == 0,
                 'Native save witness or no-model contract failed')
         writes = ack.mutations(view)
-        require(len(writes) == posts and all(row['op'] == 'stage' and row['expectedRevision'] == 0 for row in writes),
+        require(len(writes) == posts and all(row['op'] == 'stage' and row['expectedRevision'] == self.base for row in writes),
                 'Qt replayed a stage or sent an unexpected operation/revision')
         peer_writes = ack.mutations(view, 'peer')
-        require(len(peer_writes) == int(self.kind == 'refused')
-                and all(row['op'] == 'stage' and row['expectedRevision'] == 0 for row in peer_writes),
-                'Independent revision-conflict peer wrote an unexpected operation')
+        require([(row['op'], row['expectedRevision']) for row in peer_writes]
+                == [('stage', i) for i in range(self.base + int(self.kind == 'refused'))],
+                'Independent seed/conflict mutations did not match their original revisions')
         require(not ack.mutations(view, 'observer'), 'Observer performed a business mutation')
         qt_gets = ack.gets(view)
         if gets is not None:
@@ -188,20 +205,24 @@ class Proof(w.Proof):
                 and receipt['body'] == row['body'] and receipt['bodyBytes'] == row['bodyBytes']
                 and receipt['bodySha256'] == row['bodySha256'] and receipt['requestBytes'] == row['requestBytes']
                 and receipt['requestSha256'] == row['requestSha256'] and receipt['bodyBytes'] > 0
-                and receipt['requestBytes'] > 0 and receipt['expectedRevision'] == 0
+                and receipt['requestBytes'] > 0 and receipt['expectedRevision'] == self.base
                 and receipt['delivery'] == delivery and row['delivery'] == delivery,
                 'Native response metadata does not match the original Qt request/socket')
         require(receipt['diskSnapshot'] == self.disk(), 'Native receipt disagrees with the independent disk read')
-        require(receipt['sentBytes'] > receipt['bodyBytes'] if delivery == 'delivered' else receipt['sentBytes'] == 0,
+        # bodyBytes counts clear JSON; negotiated HTTP compression can make the wire reply smaller.
+        require(receipt['sentBytes'] == row['sentBytes'] and
+                (receipt['sentBytes'] > 0 if delivery == 'delivered' else receipt['sentBytes'] == 0),
                 'Native response wire-byte count differs from its delivery classification')
         self.report['serviceReceipt'] = receipt
         return receipt
 
     def committed_item(self, view, draft):
         snapshot = view['snapshot']
-        require(snapshot['scope'] == self.scope and snapshot['revision'] == 1 and len(snapshot['items']) == 1,
-                'One Qt stage did not produce exactly one revision and item')
-        item = snapshot['items'][0]
+        require(snapshot['scope'] == self.scope and snapshot['revision'] == self.base + 1
+                and len(snapshot['items']) == self.base + 1, 'One save did not add exactly one item/revision')
+        item, = (row for row in snapshot['items'] if row['id'] not in {original['id'] for original in self.originals})
+        require([row for row in snapshot['items'] if row['id'] != item['id']] == self.originals,
+                'Saving the result modified its staged source')
         require(item['kind'] == 'text' and item['text'] == draft and item['id'],
                 'Committed text differs from the original dialog draft')
         receipt = view['saveAck']['receipt']
@@ -215,52 +236,58 @@ class Proof(w.Proof):
         scene = os.environ['W7_PORTAL_SCENE']
         _, _, consumer, self.kind = scene.split('-')
         self.report.update(consumer=consumer, classification=self.kind, locale=LOCALE)
-        host = self.start_host('absent' if self.kind == 'local' else 'present')
+        host = self.start_host('present')
+        virgin = host.initial['snapshot']
+        self.scope = virgin['scope']
+        require(self.scope['workspaceId'] is None and self.scope['sessionId'] is None
+                and virgin['revision'] == 0 and not virgin['items'] and self.disk() is None,
+                'Save fixture did not start with virgin global staging')
+        self.peer = ack.Peer(host)
+        self.originals = []
+        if consumer == 'result':
+            seeded = self.peer.request({'op': 'stage', 'expectedRevision': 0,
+                                        'items': [{'kind': 'text', 'name': SEED_NAME, 'text': SOURCE}]})
+            self.originals = seeded['items']
+            require(seeded == self.disk() and seeded['revision'] == 1 and len(self.originals) == 1
+                    and self.originals[0]['text'] == SOURCE, 'The real peer failed to stage the original')
+        self.base = len(self.originals)
         ui = self.ui = UI(self.children, self.report)
-        ui.launch(host)
+        ui.launch_for_save(host)
         initial = host.observe('initial-ready')
-        require(not ack.mutations(initial) and self.disk() is None, 'Save scene did not start with virgin storage')
-        if initial['snapshot'] is not None:
-            self.scope = initial['snapshot']['scope']
-            require(self.scope['workspaceId'] is None and self.scope['sessionId'] is None
-                    and initial['snapshot']['revision'] == 0 and not initial['snapshot']['items'],
-                    'Save scene escaped the empty global desktop bucket')
-        else:
-            require(self.kind == 'local', 'Present real service unexpectedly absent')
+        require(initial['snapshot']['items'] == self.originals and not ack.mutations(initial), 'Unexpected Qt setup mutation')
         baseline_gets = len(ack.gets(initial))
         self.report['initialQtGets'] = baseline_gets
         draft = ui.prepare(consumer)
         self.report['draft'] = {'text': draft, 'sha256': w.digest(draft.encode()), 'source': ui.source_text}
         if self.kind == 'refused':
-            # Only an independently authenticated HTTP client advances the real
-            # service. Qt retains its originally acknowledged revision zero.
+            # Only the peer advances the revision after Qt has read the baseline.
             path = ui.work / 'independent-revision-peer.bin'
             path.write_bytes(bytes(range(61)))
-            self.peer = ack.Peer(host)
-            peer_snapshot = self.peer.stage(path, 0)
-            require(peer_snapshot['revision'] == 1 and len(peer_snapshot['items']) == 1,
+            peer_snapshot = self.peer.stage(path, self.base)
+            require(peer_snapshot['revision'] == self.base + 1 and len(peer_snapshot['items']) == self.base + 1,
                     'Independent peer did not commit the real revision conflict')
             self.report['peerSnapshot'] = peer_snapshot
         before = self.observe(host, 'before-physical-save', posts=0, gets=baseline_gets)
         before_storage = w.business_storage()
         w.save(w.OUTPUT / 'before-save-storage.json', before_storage)
         self.report['diskBeforeSave'] = self.disk()
-        if self.kind != 'local':
-            host.control('arm-save', expectedRevision=0, textSha256=w.digest(draft.encode()))
-        ui.click(ui.save_label)
         if self.kind == 'local':
-            message = ui.message(LOCAL)
-            reason = ('本机暂存服务未就绪。请连接后刷新暂存区。' if LOCALE == 'zh_CN' else
-                      'Local staging is not ready. Connect to the local service, then refresh staging.')
-            require(message == LOCAL + reason, 'Local refusal must show one predispatch prefix and its correction')
-            ui.intact()
-            ui.capture('local-definite-not-submitted')
-            final = self.observe(host, 'local-no-request', posts=0, gets=baseline_gets)
-            require(final['snapshot'] is None and final['saveAck']['state'] == 'idle',
-                    'Local no-request scene reached the real service mutation path')
-            require(w.business_storage() == before_storage, 'Local refusal wrote business storage')
-            self.report.update(visibleOutcome=message, qtStagePosts=0, noRequestPredispatch=True)
-        elif self.kind == 'refused':
+            # Start writable so that a draft actually exists, then stop its real service.
+            # The disconnected form disables Save before dispatch: it must not emit a rejection or lose the draft.
+            self.peer.close(); self.peer = None
+            final = host.command('quit')
+            require(final['bye'] and self.children.finish(host.child, 'orderly-host-shutdown') == 0, 'Host did not exit')
+            host.closed = True
+            ui.wait('save disabled after real disconnect', lambda: not ui.button(ui.save_label).enabled)
+            ui.disabled_attempt('offline'); ui.capture('local-disabled-no-dispatch')
+            require(not ack.mutations(final) and final['saveAck']['state'] == 'idle'
+                    and final['snapshot'] == before['snapshot'] and w.business_storage() == before_storage,
+                    'Predispatch block changed original storage or admitted a save')
+            self.report.update(visibleOutcome='save-disabled-with-draft-intact', qtStagePosts=0, noRequestPredispatch=True)
+        else:
+            host.control('arm-save', expectedRevision=self.base, textSha256=w.digest(draft.encode()))
+            ui.click(ui.save_label)
+        if self.kind == 'refused':
             message = ui.message(REFUSED)
             require(message == REFUSED + CONFLICT, 'Complete real revision refusal lacks truthful actionable copy')
             ui.intact()
@@ -277,11 +304,11 @@ class Proof(w.Proof):
             final = self.observe(host, 'native-receipt-delivered', posts=1, gets=baseline_gets)
             self.native_receipt(final, 'delivered')
             item = self.committed_item(final, draft)
-            ui.expect_rows([item['name']])
+            ui.expect_rows([row['name'] for row in final['snapshot']['items']])
             ui.capture('validated-native-save-success')
             self.report.update(visibleOutcome='dialog-closed-and-original-item-visible', qtStagePosts=1,
                                acknowledgedByUi=True)
-        else:
+        elif self.kind == 'lost':
             held = host.control('held-save')
             self.report['heldResponse'] = held['receipt']
             require(held['state'] == 'held' and held['receipt']['sentBytes'] == 0,
@@ -293,7 +320,7 @@ class Proof(w.Proof):
             self.native_receipt(pending, 'held')
             item = self.committed_item(pending, draft)
             committed = pending['snapshot']
-            require(ui.rows() == [], 'Pending save was presented as acknowledged before any response bytes')
+            require(ui.rows() == [row['name'] for row in self.originals], 'Pending save was shown as acknowledged')
             committed_storage = w.business_storage()
             dropped = host.control('drop-save')
             self.report['droppedResponse'] = dropped['receipt']
@@ -309,7 +336,7 @@ class Proof(w.Proof):
                     'Lost acknowledgment replayed the stage or changed the committed item')
             require(ack.mutations(unknown)[0].get('aborted') is True, 'Original response did not actually close unfinished')
             ui.click(REFRESH)
-            ui.expect_rows([item['name']])
+            ui.expect_rows([row['name'] for row in committed['items']])
             require(ui.message(UNKNOWN) == message, 'A later GET was interpreted as acknowledgment of the original save')
             ui.disabled_attempt('refreshed-unknown')
             ui.capture('explicit-read-only-refresh-keeps-unknown-draft')
