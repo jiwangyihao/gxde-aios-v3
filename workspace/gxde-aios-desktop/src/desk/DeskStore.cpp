@@ -1437,7 +1437,8 @@ QVariantList DeskStore::factoryActions(const Entry &entry, bool exists)
         add(QStringLiteral("open"), label, exists);
     }
     if (!entry.decodedTarget.isEmpty()) {
-        add(QStringLiteral("copy_decoded"), QStringLiteral("复制真实地址"), true);
+        add(QStringLiteral("decode"), tr("查看真实地址"), true);
+        add(QStringLiteral("copy_decoded"), tr("复制真实地址"), true);
     } else if (entry.kind == QStringLiteral("link")) {
         add(QStringLiteral("open"), QStringLiteral("打开链接"), true);
         add(QStringLiteral("copy_markdown"), QStringLiteral("复制 Markdown 链接"), true);
@@ -1752,6 +1753,11 @@ bool DeskStore::runAction(const QString &id, const QString &action, QWindow *win
             emit openExternalRequested(QUrl(entry.text.trimmed()));
         else
             emit localOpenRequested(entry.id, entry.name, entryUrl(entry).toLocalFile());
+        return true;
+    }
+    if (action == QStringLiteral("decode")) {
+        clearError();
+        emit decodedAddressRequested(entry.decodedTarget);
         return true;
     }
     if (action == QStringLiteral("copy")) {

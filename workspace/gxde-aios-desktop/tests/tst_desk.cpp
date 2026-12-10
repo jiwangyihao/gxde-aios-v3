@@ -324,6 +324,7 @@ private slots:
     void factoryDraftsAreLosslessAndAtomic();
     void todoDraftsAreLosslessAndAtomic();
     void localActionsPreserveSource();
+    void wrappedAddressIsReadOnly();
     void linkDownloadCancellationIsolatesRestart_data();
     void linkDownloadCancellationIsolatesRestart();
     void emptyBinaryOriginalRoundTrips();
@@ -1842,6 +1843,37 @@ void DeskTest::localActionsPreserveSource()
     QVERIFY(linkMime);
     QVERIFY(!linkMime->hasFormat(DeskStore::dragMimeType()));
     QCOMPARE(linkMime->urls(), QList<QUrl>{url});
+}
+
+void DeskTest::wrappedAddressIsReadOnly()
+{
+    QTemporaryDir directory;
+    PortalTestStore store(directory.path());
+    const QString target = QStringLiteral("HtTpS://Paper.invalid/原稿%20A?q=%2f#P");
+    const QString wrapped = QStringLiteral("thunder://") + QString::fromLatin1(("AA" + target.toUtf8() + "ZZ").toBase64());
+    const QStringList inputs{wrapped, target, QStringLiteral("thunder://not!base64"),
+                             QStringLiteral("thunder://"), QStringLiteral("thunder://QUFaWg==")};
+    QSignalSpy viewed(&store, &DeskStore::decodedAddressRequested);
+    QSignalSpy external(&store, &DeskStore::openExternalRequested);
+    for (const auto &input : inputs) {
+        const auto ids = store.stageAndWait({textAttachment(input)});
+        QCOMPARE(ids.size(), 1);
+        const auto &id = ids.constFirst();
+        const bool valid = input == wrapped;
+        QStringList actions;
+        for (const auto &action : store.actionsFor(id)) {
+            const auto entry = action.toMap();
+            if (entry.value("enabled").toBool()) actions.append(entry.value("id").toString());
+        }
+        QCOMPARE(actions.contains("decode"), valid);
+        QCOMPARE(actions.contains("copy_decoded"), valid);
+        const auto revision = store.portalRevision();
+        QCOMPARE(store.runAction(id, QStringLiteral("decode")), valid);
+        QCOMPARE(viewed.size(), valid ? 1 : 0);
+        if (valid) QCOMPARE(viewed.takeFirst().constFirst().toString(), target);
+        QVERIFY(external.isEmpty());
+        QCOMPARE(store.portalRevision(), revision);
+    }
 }
 
 void DeskTest::linkDownloadCancellationIsolatesRestart_data()
