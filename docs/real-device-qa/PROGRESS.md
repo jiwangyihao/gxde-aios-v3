@@ -1,6 +1,14 @@
 # 实机与视觉验收进度
 
-**原版视觉并排 4/4 组已签收，功能实机 70/144，余 74 项。** F111 已取消，不计入分母。[视觉签收时的 57 项快照](https://github.com/jiwangyihao/gxde-aios-v3/blob/7c811d042ce309070ca09a4e34897b44695651bc/README.md) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [当前实机图库和逐图换图表](GXDE-VISUAL-IMAGES.md)。
+**原版视觉并排 4/4 组已签收，功能实机 71/144，余 73 项。** F111 已取消，不计入分母。[视觉签收时的 57 项快照](https://github.com/jiwangyihao/gxde-aios-v3/blob/7c811d042ce309070ca09a4e34897b44695651bc/README.md) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [当前实机图库和逐图换图表](GXDE-VISUAL-IMAGES.md)。
+
+## 第三批：Kimi 思考能力按声明选择
+
+**F072 是第三批首个整行。** [正式安装件 `44ceba8c`](https://github.com/jiwangyihao/gxde-aios-v3/commit/44ceba8c8014e8c730adc21d1b80741f05fdd990)使用随包 DSH 的 `moonshotai` 适配器，在 GXDE OS 原机向自有回环接收端发送七笔请求。Kimi K2.6 选 `off`、`low` 时，`thinking.type` 分别为 `disabled`、`enabled`；K3 选 `low`、`high` 时，`reasoning_effort` 与所选值相同。
+
+两种合成模型用来区分名称与声明：名称含 `thinking` 但明确不支持的模型不发送思考字段；名称中性但明确支持的模型发送所选强度。一次不支持的选择被拒绝，未发出请求。宿主和驱动均退出 0。此项不验证商业账号、服务可用性、回答质量或 Qt 设置界面。
+
+同期三项未计整行：F008 的成功工具结果可读，但该卡自己的分支菜单不可达；F078 仅读回目录，没有获权保存及冷重开证据；F082 的上游明报零、缺报和明报正值在宿主流中均未保留金额，原缺陷仍在。
 
 ## 第二批封存：代理设置与 17 项结果
 
