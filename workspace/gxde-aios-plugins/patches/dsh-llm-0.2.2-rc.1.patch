@@ -1,0 +1,30 @@
+diff --git a/lib/types/types.d.ts b/lib/types/types.d.ts
+--- a/lib/types/types.d.ts
++++ b/lib/types/types.d.ts
+@@ -178,6 +178,14 @@
+     cacheReadTokens?: number;
+     cacheWriteTokens?: number;
+     reasoningTokens?: number;
++    /** Explicit upstream billing, never a locally calculated estimate. */
++    reportedCost?: {
++        /** Finite nonnegative amount, including an explicitly reported zero. */
++        amount: number;
++        /** Explicit uppercase three-letter currency code. */
++        currency: string;
++        source: 'upstream';
++    };
+ }
+ /**
+  * Request price of one ordered image occurrence under one exact model route's
+diff --git a/lib/typert.host.js b/lib/typert.host.js
+--- a/lib/typert.host.js
++++ b/lib/typert.host.js
+@@ -629,7 +629,7 @@
+           },
+           {
+             "name": "TokenUsage",
+-            "declaration": "export interface TokenUsage {\n    inputTokens: number;\n    outputTokens: number;\n    totalTokens?: number;\n    cacheReadTokens?: number;\n    cacheWriteTokens?: number;\n    reasoningTokens?: number;\n}"
++            "declaration": "export interface TokenUsage {\n    inputTokens: number;\n    outputTokens: number;\n    totalTokens?: number;\n    cacheReadTokens?: number;\n    cacheWriteTokens?: number;\n    reasoningTokens?: number;\n    reportedCost?: { amount: number; currency: string; source: 'upstream'; };\n}"
+           },
+           {
+             "name": "ToolAdditionBlock",
