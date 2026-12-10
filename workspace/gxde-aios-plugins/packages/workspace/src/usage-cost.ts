@@ -7,8 +7,8 @@ import { lookupDeepSeekRate, projectDeepSeekRate } from './rates/deepseek.mjs';
 type Reference = {origin: string; model: string; at: number};
 export interface QuoteComparison {origin: string; model: string; at: readonly number[]}
 
-function referenceRate(ref: Reference): LlmUsageRate | undefined {
-  return lookupMistralRate(ref) ?? lookupDeepSeekRate(ref) ?? projectDeepSeekRate(ref);
+function evidencedRate(ref: Reference): LlmUsageRate | undefined {
+  return lookupMistralRate(ref) ?? lookupDeepSeekRate(ref);
 }
 
 /** Only disjoint, measured token buckets contribute. A missing price is not a free token. */
@@ -32,7 +32,8 @@ export function compareUsage(actual: TokenUsage, query: QuoteComparison) {
   if (!Array.isArray(query.at) || query.at.length !== 2 || !query.at.every(Number.isSafeInteger))
     throw new RangeError('Two explicit UTC epoch-millisecond instants are required');
   return {kind: 'reference-estimate' as const, actual, comparison: query.at.map(at => {
-    const rate = referenceRate({origin: query.origin, model: query.model, at});
+    const ref = {origin: query.origin, model: query.model, at};
+    const rate = evidencedRate(ref) ?? projectDeepSeekRate(ref);
     return {at, estimate: (rate && estimateUsage(actual, rate, at)) ?? null};
   })};
 }
@@ -42,7 +43,7 @@ export function mountUsageCost(ctx: Context): void {
     for await (const chunk of next()) {
       if (chunk.type === 'usage') {
         const {route} = chunk.usage;
-        const rate = route?.pricing ?? (route?.standardRateEligible ? referenceRate(route) : undefined);
+        const rate = route?.pricing ?? (route?.standardRateEligible ? evidencedRate(route) : undefined);
         if (route && rate && (!rate.origin || rate.origin === route.origin)) {
           const estimatedCost = estimateUsage(chunk.usage, rate, route.at);
           if (estimatedCost) { yield {...chunk, usage:{...chunk.usage, estimatedCost}}; continue; }
