@@ -8,7 +8,7 @@
 
 | 项目 | 实机实际观察 |
 | --- | --- |
-| [F097 文件搜索](../../workspace/gxde-aios-plugins/packages/workspace/test/file-search-host.mjs) | 文件名匹配和内容搜索合计运行 9 次。达到 100 个文件或 250 条命中限制时提示截断，仍能从完整结果找回未显示的文件和命中；核对 106 份来源文件。 |
+| [F097 文件搜索](../../workspace/gxde-aios-plugins/packages/workspace/test/file-search-host.mjs) | 搜索运行 9 次。恰好 100 个文件或 250 条命中时不截断；101 个文件或 251 条命中时可见结果截断，从完整结果仍能找回少显示的各 1 项。核对 106 份来源文件。 |
 | [F105 项目记忆](../../workspace/gxde-aios-plugins/packages/workspace/test/project-memory-host.mjs) | 两个合成项目分别写入标记，切换后只显示本项目标记；换进程、开新会话后仍不串项。未调用模型。 |
 | [F106 同名技能](../../workspace/gxde-aios-plugins/packages/workspace/test/skill-conflict-host.mjs) | 七种状态验证：同名时明确提示采用哪个来源；移除高优先级副本后，重新读到用户副本。只验发现与加载，不声称执行过技能。 |
 
