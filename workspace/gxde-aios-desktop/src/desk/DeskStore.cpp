@@ -1437,7 +1437,8 @@ QVariantList DeskStore::factoryActions(const Entry &entry, bool exists)
         add(QStringLiteral("open"), label, exists);
     }
     if (!entry.decodedTarget.isEmpty()) {
-        add(QStringLiteral("copy_decoded"), QStringLiteral("复制真实地址"), true);
+        add(QStringLiteral("decode"), tr("查看真实地址"), true);
+        add(QStringLiteral("copy_decoded"), tr("复制真实地址"), true);
     } else if (entry.kind == QStringLiteral("link")) {
         add(QStringLiteral("open"), QStringLiteral("打开链接"), true);
         add(QStringLiteral("copy_markdown"), QStringLiteral("复制 Markdown 链接"), true);
@@ -1462,6 +1463,7 @@ QVariantList DeskStore::factoryActions(const Entry &entry, bool exists)
         add(QStringLiteral("save_as"), tr("图片另存为"), exists);
         add(QStringLiteral("ocr"), QStringLiteral("请模型提取文字"), exists, true);
         add(QStringLiteral("describe"), QStringLiteral("请模型描述图片"), exists, true);
+        add(QStringLiteral("todo"), tr("送入待办草稿"), exists);
     }
     return actions;
 }
@@ -1497,6 +1499,11 @@ bool DeskStore::readText(const Entry &entry, QString &text, bool preserveBom)
 
 bool DeskStore::segmentText(const QString &text)
 {
+    return segment(text, {});
+}
+
+bool DeskStore::segment(const QString &text, const QString &itemId)
+{
     if (text.size() > std::numeric_limits<int32_t>::max())
         return fail(tr("原文超出分词器的位置范围；未截断或修改原文。"));
     UErrorCode status = U_ZERO_ERROR;
@@ -1507,16 +1514,15 @@ bool DeskStore::segmentText(const QString &text)
         return fail(tr("无法启动本地中文分词：%1").arg(QString::fromLatin1(u_errorName(status))));
 
     const QStringView original(text);
-    QString lines;
+    QVariantList words;
     for (int32_t start = ubrk_first(iterator.get()), end = ubrk_next(iterator.get());
          end != UBRK_DONE; start = end, end = ubrk_next(iterator.get())) {
         if (ubrk_getRuleStatus(iterator.get()) < UBRK_WORD_NONE_LIMIT) continue;
-        if (!lines.isEmpty()) lines += u'\n';
-        lines += original.sliced(start, end - start);
-        lines += QStringLiteral("\t[%1, %2)").arg(start).arg(end);
+        words.append(QVariantMap{{QStringLiteral("text"), original.sliced(start, end - start).toString()},
+                                 {QStringLiteral("start"), start}, {QStringLiteral("end"), end}});
     }
     clearError();
-    emit textResult(tr("中文分词 · 原文区间 UTF-16 [起点, 终点)"), lines);
+    emit segmentationReady(words, itemId);
     return true;
 }
 
@@ -1753,6 +1759,11 @@ bool DeskStore::runAction(const QString &id, const QString &action, QWindow *win
             emit localOpenRequested(entry.id, entry.name, entryUrl(entry).toLocalFile());
         return true;
     }
+    if (action == QStringLiteral("decode")) {
+        clearError();
+        emit decodedAddressRequested(entry.decodedTarget);
+        return true;
+    }
     if (action == QStringLiteral("copy")) {
         if (entry.kind == QStringLiteral("text") || entry.kind == QStringLiteral("link")) {
             desktopServices().copyText(entry.text);
@@ -1794,7 +1805,7 @@ bool DeskStore::runAction(const QString &id, const QString &action, QWindow *win
         return true;
     }
     if (action == QStringLiteral("segment"))
-        return segmentText(text);
+        return segment(text, id);
     return false;
 }
 
@@ -1809,7 +1820,10 @@ bool DeskStore::runActions(const QStringList &ids, const QString &action, QWindo
         return fail(QStringLiteral("请一次选择一个原件查看或另存。"));
     for (const auto &id : ids) {
         const auto index = itemIndex(id);
-        if (index >= 0 && m_entries.at(index).url.isEmpty() && !m_entries.at(index).blob.isEmpty()) {
+        if (index < 0) continue; // The action eligibility check below rejects a removed item.
+        const Entry &entry = m_entries.at(index);
+        if (action == QStringLiteral("todo") && entry.kind == QStringLiteral("image")) continue;
+        if (entry.url.isEmpty() && !entry.blob.isEmpty()) {
             QPointer<QWindow> owner(window);
             return prepareItem(id, [this, ids, action, owner](bool ok) { if (ok) runActions(ids, action, owner); });
         }
@@ -1823,9 +1837,10 @@ bool DeskStore::runActions(const QStringList &ids, const QString &action, QWindo
     if (action == QStringLiteral("todo")) {
         QString draft;
         for (qsizetype i = 0; i < ids.size(); ++i) {
+            const Entry &entry = m_entries.at(itemIndex(ids.at(i)));
             QString text;
-            if (!readText(m_entries.at(itemIndex(ids.at(i))), text, true))
-                return false;
+            if (entry.kind == QStringLiteral("image")) text = entry.name;
+            else if (!readText(entry, text, true)) return false;
             if (i > 0) draft += QStringLiteral("\n\n");
             draft += text;
         }

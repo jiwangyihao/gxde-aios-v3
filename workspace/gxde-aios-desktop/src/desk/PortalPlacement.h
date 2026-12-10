@@ -15,6 +15,7 @@ public:
     explicit PortalPlacement(QObject *parent = nullptr);
     bool positionSupported() const;
     Q_INVOKABLE bool pointerInsideManualWindow() const;
+    Q_INVOKABLE QRect workAreaFor(QWindow *window) const;
     Q_INVOKABLE void fitAutomatic(QWindow *window, const QRect &opening, int contentHeight) const;
     // After manual flags/size have been restored, before show().
     Q_INVOKABLE void beginManual(QWindow *window, bool fitToContent);

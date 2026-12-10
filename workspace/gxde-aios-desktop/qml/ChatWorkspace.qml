@@ -13,6 +13,7 @@ GX.Page {
     property var workspaceDirectoryOwner: null
     property string managementPage: ""
     property Item managementOpener: null
+    property alias workArea: navigation.workArea
     signal settingsRequested(Item opener)
     signal externalLinkRequested(string address)
     signal portalRequested()

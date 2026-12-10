@@ -382,27 +382,14 @@ private slots:
         QVERIFY(notice);
         QTRY_VERIFY(notice->isVisible() && notice->width() > 0 && notice->height() > 0);
         QTRY_COMPARE(notice->property("text").toString(), refusal);
-        // Exercise the actual draft dialog: the service reason has no prefix, the dialog adds it exactly once.
+        // With no working staging service there is no editable draft or retryable save.
         auto *add = portal->findChild<QQuickItem *>(QStringLiteral("deskAddText"));
         auto *editor = portal->findChild<QQuickItem *>(QStringLiteral("deskNewText"));
-        auto *save = portal->findChild<QQuickItem *>(QStringLiteral("deskSaveText"));
-        auto *feedback = portal->findChild<QQuickItem *>(QStringLiteral("deskTextSaveError"));
-        auto *refresh = portal->findChild<QQuickItem *>(QStringLiteral("deskRefreshTextStaging"));
-        QVERIFY(add && editor && save && feedback && refresh);
-        auto click = [portal](QQuickItem *item) {
-            const auto center = item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
-            QTest::mouseClick(portal, Qt::LeftButton, Qt::NoModifier, center.toPoint());
-        };
-        click(add);
-        QTRY_VERIFY(editor->isVisible() && editor->hasActiveFocus());
-        QTest::keyClick(portal, Qt::Key_A);
-        QTRY_VERIFY(save->isEnabled());
-        click(save);
-        const QString prefix = chinese ? QStringLiteral("未提交。") : QStringLiteral("Not submitted. ");
-        QTRY_VERIFY(feedback->isVisible());
-        QTRY_COMPARE(feedback->property("text").toString(), prefix + refusal);
-        QVERIFY(refresh->isVisible());
-        QCOMPARE(refresh->property("text").toString(), chinese ? QStringLiteral("刷新暂存区") : QStringLiteral("Refresh staging"));
+        QVERIFY(add && !add->isEnabled());
+        QVERIFY(editor && editor->window() && editor->window()->transientParent() == portal);
+        QVERIFY(!editor->window()->isVisible());
+        QTest::keySequence(portal, QKeySequence::New);
+        QVERIFY(!editor->window()->isVisible());
         QCOMPARE(app.desk.items(), previous);
         QVERIFY(!app.ownedEngine.hasProcess());
     }

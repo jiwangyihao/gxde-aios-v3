@@ -171,10 +171,10 @@ GX.Pane {
             Layout.fillWidth: true
             Layout.preferredHeight: 112
             Layout.minimumHeight: 112
-            radius: Metrics.radiusXL
-            color: !grid.platform.available ? GX.GxdePalette.settingsTile
-                : grid.gateOccupied ? GX.GxdePalette.settingsNavSelected
-                : gateHover.hovered ? GX.GxdePalette.settingsTileHover : GX.GxdePalette.settingsTile
+            radius: 14
+            readonly property color restingColor: GX.GxdePalette.dark ? "#1b1b1e" : GX.GxdePalette.settingsTile
+            color: grid.gateOccupied && grid.platform.available ? GX.GxdePalette.settingsNavSelected
+                : gateHover.hovered && grid.platform.available ? GX.GxdePalette.settingsTileHover : restingColor
             Accessible.role: Accessible.Pane
             Accessible.name: qsTr("窗口跃迁区")
             Accessible.description: qsTr("拖拽内容进入此区域，再移到窗口卡片上停留片刻以切换窗口。请继续拖到目标应用的接收区域再松手；此处不接收内容。按 Esc 可取消窗口选择。")
@@ -189,7 +189,7 @@ GX.Pane {
                     dashPattern: [4, 3]
                     PathSvg {
                         path: {
-                            const r = Metrics.radiusXL
+                            const r = entry.radius
                             const w = entry.width - 1
                             const h = entry.height - 1
                             return "M " + (r + 1) + " 1 H " + (w - r) + " Q " + w + " 1 " + w + " " + (r + 1)
@@ -200,37 +200,29 @@ GX.Pane {
                     }
                 }
             }
+            ActionIconButton {
+                id: refreshButton
+                objectName: "deskGridRefresh"
+                anchors.top: parent.top
+                anchors.right: parent.right
+                anchors.margins: Metrics.spaceXS
+                implicitWidth: Metrics.compactHeight
+                implicitHeight: Metrics.compactHeight
+                opacity: gateHover.hovered || visualFocus ? 1 : 0
+                glyph: "refresh"
+                text: qsTr("刷新")
+                enabled: grid.platform.available && !grid.platform.gridBusy
+                Accessible.description: qsTr("仅刷新窗口信息，不开始窗口选择，也不最小化窗口。")
+                onClicked: grid.platform.refreshWindows()
+            }
             ColumnLayout {
                 anchors.centerIn: parent
                 width: parent.width - 2 * Metrics.spaceXS
                 spacing: Metrics.spaceXS
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: Metrics.spaceS
-                    AppGlyph {
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        implicitWidth: Metrics.controlHeight
-                        implicitHeight: Metrics.controlHeight
-                        glyph: "portal"
-                        color: grid.platform.available ? GX.GxdePalette.highlight : GX.GxdePalette.textDisabled
-                    }
-                    ActionIconButton {
-                        objectName: "deskGridRefresh"
-                        Layout.minimumWidth: implicitWidth
-                        implicitWidth: Metrics.compactHeight
-                        implicitHeight: Metrics.compactHeight
-                        glyph: "refresh"
-                        text: qsTr("刷新")
-                        enabled: grid.platform.available && !grid.platform.gridBusy
-                        Accessible.description: qsTr("仅刷新窗口信息，不开始窗口选择，也不最小化窗口。")
-                        onClicked: grid.platform.refreshWindows()
-                    }
-                }
                 GX.Label {
                     Layout.fillWidth: true
                     text: qsTr("传送门")
-                    font.pixelSize: Metrics.titleSize
+                    font.pixelSize: 22
                     font.weight: Font.DemiBold
                     horizontalAlignment: Text.AlignHCenter
                     color: grid.platform.available ? GX.GxdePalette.text : GX.GxdePalette.textDisabled
@@ -242,7 +234,7 @@ GX.Pane {
                         : grid.platform.gridActive ? qsTr("保持拖拽\n在目标窗口上停留")
                         : grid.platform.gridRequiresDrag ? qsTr("拖到这里\n打开窗口选择") : qsTr("拖拽悬停或点击窗口")
                     textFormat: Text.PlainText
-                    font.pixelSize: Metrics.captionSize
+                    font.pixelSize: Metrics.smallSize
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
                     color: grid.platform.available ? GX.GxdePalette.dialogMessage : GX.GxdePalette.textDisabled

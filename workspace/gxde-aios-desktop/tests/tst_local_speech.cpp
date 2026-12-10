@@ -331,11 +331,11 @@ private slots:
         QCOMPARE(requested.first().at(0).toString(), ids[source]);
         QCOMPARE(requested.first().at(1).toString(), originals[source]);
         QVERIFY(!requested.first().at(2).toBool());
-        auto *dialog = portal->findChild<QObject *>(QStringLiteral("portalSpeechDialog"));
+        auto *dialog = portal->findChild<QQuickWindow *>(QStringLiteral("portalSpeechDialog"));
         QVERIFY(dialog);
-        QTRY_VERIFY(dialog->property("visible").toBool());
-        QTRY_VERIFY(dialog->property("opened").toBool());
-        QVERIFY(!dialog->property("modal").toBool());
+        QVERIFY(QTest::qWaitForWindowExposed(dialog));
+        QCOMPARE(dialog->transientParent(), portal);
+        QCOMPARE(dialog->modality(), Qt::NonModal);
         auto *voice = qobject_cast<LocalSpeech *>(dialog->property("voice").value<QObject *>());
         QVERIFY(voice);
         QVERIFY(voice->backend().startsWith(QStringLiteral("Flite")));
@@ -353,7 +353,7 @@ private slots:
         QElapsedTimer clock;
         clock.start();
         QQuickItem *start = nullptr;
-        QVERIFY(QTest::qWaitFor([&] { return (start = namedItem(portal, QStringLiteral("portalSpeechStart"))); }));
+        QVERIFY(QTest::qWaitFor([&] { return (start = namedItem(dialog, QStringLiteral("portalSpeechStart"))); }));
         QVERIFY(click(start));
         QVERIFY(QTest::qWaitFor([&] { return byteCount(owned) > 0 && byteCount(control) > 0; }, 6000));
         const auto first = sample(QStringLiteral("first-audio"), owned, control, clock);
@@ -367,14 +367,14 @@ private slots:
 
         // These are the real user cancellation and public desktop-selection paths.
         if (edge == QStringLiteral("stop")) {
-            QVERIFY(click(namedItem(portal, QStringLiteral("portalSpeechStop"))));
+            QVERIFY(click(namedItem(dialog, QStringLiteral("portalSpeechStop"))));
         } else if (edge == QStringLiteral("close")) {
-            QVERIFY(click(namedItem(portal, QStringLiteral("portalSpeechClose"))));
+            QVERIFY(click(namedItem(dialog, QStringLiteral("portalSpeechClose"))));
         } else if (edge == QStringLiteral("escape")) {
-            auto *close = namedItem(portal, QStringLiteral("portalSpeechClose"));
+            auto *close = namedItem(dialog, QStringLiteral("portalSpeechClose"));
             QVERIFY(close);
             close->forceActiveFocus(Qt::TabFocusReason);
-            QTest::keyClick(portal, Qt::Key_Escape);
+            QTest::keyClick(dialog, Qt::Key_Escape);
         } else if (edge == QStringLiteral("host-add")) {
             app.chatHosts.add();
             QCOMPARE(app.chatHosts.currentIndex(), 1);

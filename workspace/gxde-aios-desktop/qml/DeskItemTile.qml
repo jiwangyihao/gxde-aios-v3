@@ -35,6 +35,8 @@ DeskItemCard {
     readonly property string subtitle: formatSubtitle(entry.available && (entry.kind === "text" || entry.kind === "link")
         ? entry.text.slice(0, 120).replace(/\s+/g, " ") : storageDescription)
     readonly property bool keyboardFocus: check.visualFocus || preview.visualFocus || pin.visualFocus || more.visualFocus
+    readonly property bool revealTools: !compactRow || rowHover.hovered || keyboardFocus || entry.pinned || dragSource.dragging
+    readonly property bool compactImage: compactRow && !listOnly && entry.kind === "image"
     signal activated()
     signal selectionToggled()
     signal rowStep(int delta, bool moving)
@@ -57,6 +59,8 @@ DeskItemCard {
     implicitHeight: Math.max(Metrics.rowHeight + 2 * Metrics.spaceM,
                              rowContent.implicitHeight + topPadding + bottomPadding)
     padding: Metrics.spaceS
+    leftPadding: compactRow ? 0 : padding
+    rightPadding: compactRow ? 0 : padding
     Accessible.role: Accessible.ListItem
     Accessible.name: {
         const name = entry.pinned ? qsTr("%1，已固定").arg(entry.name) : entry.name
@@ -142,13 +146,13 @@ DeskItemCard {
                 onClicked: tile.previewRequested()
                 contentItem: Rectangle {
                     radius: Metrics.radiusS
-                    color: GX.GxdePalette.settingsTile
+                    color: tile.entry.kind === "image" && thumbnail.status === Image.Ready ? "transparent" : GX.GxdePalette.settingsTile
                     clip: true
                     Image {
                         id: thumbnail
                         objectName: "deskThumbnail_" + tile.entry.id
                         anchors.fill: parent
-                        anchors.margins: Metrics.spaceXS / 2
+                        anchors.margins: tile.compactRow ? 0 : Metrics.spaceXS / 2
                         source: tile.entry.kind === "image" && tile.entry.available ? tile.entry.url : ""
                         sourceSize.width: Math.ceil(width * 2)
                         sourceSize.height: Math.ceil(height * 2)
@@ -183,6 +187,9 @@ DeskItemCard {
                 Layout.columnSpan: rowContent.stacked ? 5 : 1
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
+                Layout.leftMargin: tile.compactImage ? Metrics.spaceXS : 0
+                // Ink can extend into the unpainted pin gutter until the row tools are revealed.
+                Layout.rightMargin: tile.compactImage && !tile.revealTools ? -pin.implicitWidth / 2 : 0
                 spacing: Metrics.spaceXS / 2
                 GX.Label {
                     Layout.fillWidth: true
@@ -221,10 +228,11 @@ DeskItemCard {
             ActionIconButton {
                 id: pin
                 visible: !tile.listOnly
+                opacity: tile.revealTools ? 1 : 0
                 objectName: "deskPin_" + tile.entry.id
                 Layout.row: rowContent.stacked ? 1 : 0
                 Layout.column: rowContent.stacked ? 2 : 3
-                implicitWidth: Metrics.compactHeight
+                implicitWidth: tile.compactRow ? 24 : Metrics.compactHeight
                 implicitHeight: Metrics.compactHeight
                 glyph: "pin"
                 text: (tile.entry.pinned ? qsTr("取消固定 %1") : qsTr("固定 %1")).arg(tile.entry.name)
@@ -236,10 +244,11 @@ DeskItemCard {
             ActionIconButton {
                 id: more
                 visible: !tile.listOnly
+                opacity: tile.revealTools ? 1 : 0
                 objectName: "deskMore_" + tile.entry.id
                 Layout.row: rowContent.stacked ? 1 : 0
                 Layout.column: rowContent.stacked ? 3 : 4
-                implicitWidth: Metrics.compactHeight
+                implicitWidth: tile.compactRow ? 24 : Metrics.compactHeight
                 implicitHeight: Metrics.compactHeight
                 glyph: "more"
                 text: qsTr("内容操作 %1").arg(tile.entry.name)
@@ -250,9 +259,10 @@ DeskItemCard {
             Rectangle {
                 id: grip
                 visible: !tile.listOnly
+                opacity: tile.revealTools ? 1 : 0
                 Layout.row: rowContent.stacked ? 1 : 0
                 Layout.column: rowContent.stacked ? 4 : 5
-                implicitWidth: Metrics.compactHeight
+                implicitWidth: tile.compactRow ? 24 : Metrics.compactHeight
                 implicitHeight: Metrics.controlHeight + Metrics.spaceXS
                 radius: Metrics.radiusM
                 color: !dragSource.enabled ? GX.GxdePalette.settingsTile

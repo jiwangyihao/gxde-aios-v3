@@ -284,6 +284,7 @@ private slots:
     void initTestCase();
     void init();
     void narrowAskButtonReadsAndActivates();
+    void inactiveAudioActionRegainsFocusAfterEscape();
     void portalOpeningPreservesKeyboardFocus_data();
     void portalOpeningPreservesKeyboardFocus();
     void portalHeldDragWaitsForMinimum();
@@ -323,6 +324,7 @@ private slots:
     void factoryDraftsAreLosslessAndAtomic();
     void todoDraftsAreLosslessAndAtomic();
     void localActionsPreserveSource();
+    void wrappedAddressIsReadOnly();
     void linkDownloadCancellationIsolatesRestart_data();
     void linkDownloadCancellationIsolatesRestart();
     void emptyBinaryOriginalRoundTrips();
@@ -365,7 +367,7 @@ void DeskTest::narrowAskButtonReadsAndActivates()
     auto *label = button->findChild<QQuickItem *>(QStringLiteral("deskActionTitle"));
     QVERIFY(label);
     QTRY_VERIFY(label->isVisible() && label->property("contentWidth").toReal() > 0);
-    QCOMPARE(label->property("text").toString(), title);
+    QCOMPARE(label->property("text").toString().remove(u'\n'), title);
     QVERIFY(!label->property("truncated").toBool());
     QVERIFY(label->property("contentWidth").toReal() <= label->width() + 1);
     QVERIFY(label->property("contentHeight").toReal() <= label->height() + 1);
@@ -391,6 +393,51 @@ void DeskTest::narrowAskButtonReadsAndActivates()
     QTRY_COMPARE(drafts.size(), 1);
     QCOMPARE(drafts.first().first().toString(), original);
     QCOMPARE(panel.store.items().size(), 1);
+}
+
+void DeskTest::inactiveAudioActionRegainsFocusAfterEscape()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QFile wav(directory.filePath(QStringLiteral("sample.wav")));
+    const auto pcm = QByteArray::fromHex("524946462500000057415645666d74201000000001000100401f0000401f000001000800646174610100000080");
+    QVERIFY(wav.open(QIODevice::WriteOnly));
+    QCOMPARE(wav.write(pcm), pcm.size());
+    wav.close();
+
+    PortalWindowFixture panel(directory.path());
+    QVERIFY2(panel.valid(), qPrintable(panel.error));
+    QVERIFY(QMetaObject::invokeMethod(panel.window, "openManual"));
+    QVERIFY(QTest::qWaitForWindowExposed(panel.window));
+    const auto ids = panel.store.stageAndWait({QVariantMap{{QStringLiteral("url"), QUrl::fromLocalFile(wav.fileName())}}});
+    QCOMPARE(ids.size(), 1);
+    QVERIFY(QMetaObject::invokeMethod(panel.window, "selectOnly", Q_ARG(QVariant, ids.first())));
+    auto *button = panel.window->findChild<QQuickItem *>(QStringLiteral("deskReadAudioProperties"));
+    auto *dialog = panel.window->findChild<QQuickWindow *>(QStringLiteral("deskAudioDetails"));
+    QVERIFY(button && dialog);
+    QTRY_VERIFY(button->isVisible() && button->isEnabled());
+    const auto items = panel.store.items();
+
+    QQuickWindow foreground;
+    foreground.resize(280, 100);
+    foreground.show();
+    foreground.requestActivate();
+    QTRY_COMPARE(QGuiApplication::focusWindow(), &foreground);
+    QVERIFY(!button->hasActiveFocus());
+    auto *accessible = QAccessible::queryAccessibleInterface(button);
+    QVERIFY(accessible && accessible->actionInterface());
+    const auto press = QAccessibleActionInterface::pressAction();
+    QVERIFY(accessible->actionInterface()->actionNames().contains(press));
+    accessible->actionInterface()->doAction(press);
+    QTRY_COMPARE(QGuiApplication::focusWindow(), dialog);
+    QCOMPARE(dialog->transientParent(), panel.window);
+    QTRY_VERIFY(button->isEnabled());
+    QTest::keyClick(dialog, Qt::Key_Escape);
+    QTRY_VERIFY(!dialog->isVisible());
+    QTRY_COMPARE(QGuiApplication::focusWindow(), panel.window);
+    QTRY_COMPARE(panel.window->activeFocusItem(), button);
+    QCOMPARE(panel.window->property("currentId").toString(), ids.first());
+    QCOMPARE(panel.store.items(), items);
 }
 
 void DeskTest::portalOpeningPreservesKeyboardFocus_data()
@@ -458,16 +505,17 @@ void DeskTest::portalOpeningPreservesKeyboardFocus()
     QTRY_COMPARE(QGuiApplication::focusWindow(), static_cast<QWindow *>(portal));
     QVERIFY(!portal->flags().testFlag(Qt::WindowDoesNotAcceptFocus));
     auto *addText = portal->findChild<QQuickItem *>(QStringLiteral("deskAddText"));
-    QVERIFY(addText && addText->isVisible() && addText->isEnabled());
+    QTRY_VERIFY(addText && addText->isVisible() && addText->isEnabled());
     QTest::mouseClick(portal, Qt::LeftButton, {}, addText->mapToScene(addText->boundingRect().center()).toPoint());
     auto *draftInput = portal->findChild<QQuickItem *>(QStringLiteral("deskNewText"));
     QVERIFY(draftInput);
+    QVERIFY(draftInput->window() && draftInput->window()->transientParent() == portal);
     QTRY_VERIFY(draftInput->isVisible() && draftInput->hasActiveFocus());
     QTest::keyClick(QGuiApplication::focusWindow(), Qt::Key_K);
     QTest::keyClick(QGuiApplication::focusWindow(), Qt::Key_B);
     QCOMPARE(draftInput->property("text").toString(), QStringLiteral("kb"));
-    QTest::keyClick(portal, Qt::Key_Escape);
-    QTRY_VERIFY(!draftInput->isVisible());
+    QTest::keyClick(draftInput->window(), Qt::Key_Escape);
+    QTRY_VERIFY(!draftInput->window()->isVisible());
     QVERIFY(portal->isVisible());
 
     // Subsequent global drags cannot steal focus or downgrade the open manual window.
@@ -486,7 +534,7 @@ void DeskTest::portalOpeningPreservesKeyboardFocus()
     QCOMPARE(foregroundInput->property("text").toString(), QStringLiteral("abc"));
 
     // Closing the manual window and starting another drag reinstates the no-focus role.
-    QVERIFY(QMetaObject::invokeMethod(portal, "hidePanel"));
+    QVERIFY(QMetaObject::invokeMethod(portal, "dismissByUser"));
     QVERIFY(!portal->isVisible());
     emit backend.dragEntered();
     QTRY_COMPARE(portal->isVisible(), supported);
@@ -507,7 +555,7 @@ void DeskTest::portalOpeningPreservesKeyboardFocus()
     QCOMPARE(QGuiApplication::focusWindow(), static_cast<QWindow *>(&foreground));
     QTest::keyClick(QGuiApplication::focusWindow(), Qt::Key_D);
     QCOMPARE(foregroundInput->property("text").toString(), QStringLiteral("abcd"));
-    QVERIFY(QMetaObject::invokeMethod(portal, "hidePanel"));
+    QVERIFY(QMetaObject::invokeMethod(portal, "dismissByUser"));
 }
 
 void DeskTest::portalHeldDragWaitsForMinimum()
@@ -1729,6 +1777,16 @@ void DeskTest::todoDraftsAreLosslessAndAtomic()
     QVERIFY(!store.runActions({firstId, QStringLiteral("removed-id")}, QStringLiteral("todo")));
     QVERIFY(drafts.isEmpty());
 
+    const auto image = imageAttachment(originalImage());
+    const auto imageIds = store.stageAndWait({image});
+    QCOMPARE(imageIds.size(), 1);
+    const auto revision = store.portalRevision();
+    QVERIFY(store.runActions({imageIds.first(), firstId}, QStringLiteral("todo")));
+    QCOMPARE(drafts.size(), 1);
+    QCOMPARE(drafts.takeFirst().first().toString(), image.value(QStringLiteral("name")).toString() + QStringLiteral("\n\n") + first);
+    QCOMPARE(store.portalRevision(), revision);
+    QVERIFY(store.item(imageIds.first()).value(QStringLiteral("available")).toBool());
+
     const QByteArray invalidUtf8 = QByteArray::fromHex("fffe");
     QFile source(directory.filePath(QStringLiteral("invalid.txt")));
     QVERIFY(source.open(QIODevice::WriteOnly));
@@ -1785,6 +1843,37 @@ void DeskTest::localActionsPreserveSource()
     QVERIFY(linkMime);
     QVERIFY(!linkMime->hasFormat(DeskStore::dragMimeType()));
     QCOMPARE(linkMime->urls(), QList<QUrl>{url});
+}
+
+void DeskTest::wrappedAddressIsReadOnly()
+{
+    QTemporaryDir directory;
+    PortalTestStore store(directory.path());
+    const QString target = QStringLiteral("HtTpS://Paper.invalid/原稿%20A?q=%2f#P");
+    const QString wrapped = QStringLiteral("thunder://") + QString::fromLatin1(("AA" + target.toUtf8() + "ZZ").toBase64());
+    const QStringList inputs{wrapped, target, QStringLiteral("thunder://not!base64"),
+                             QStringLiteral("thunder://"), QStringLiteral("thunder://QUFaWg==")};
+    QSignalSpy viewed(&store, &DeskStore::decodedAddressRequested);
+    QSignalSpy external(&store, &DeskStore::openExternalRequested);
+    for (const auto &input : inputs) {
+        const auto ids = store.stageAndWait({textAttachment(input)});
+        QCOMPARE(ids.size(), 1);
+        const auto &id = ids.constFirst();
+        const bool valid = input == wrapped;
+        QStringList actions;
+        for (const auto &action : store.actionsFor(id)) {
+            const auto entry = action.toMap();
+            if (entry.value("enabled").toBool()) actions.append(entry.value("id").toString());
+        }
+        QCOMPARE(actions.contains("decode"), valid);
+        QCOMPARE(actions.contains("copy_decoded"), valid);
+        const auto revision = store.portalRevision();
+        QCOMPARE(store.runAction(id, QStringLiteral("decode")), valid);
+        QCOMPARE(viewed.size(), valid ? 1 : 0);
+        if (valid) QCOMPARE(viewed.takeFirst().constFirst().toString(), target);
+        QVERIFY(external.isEmpty());
+        QCOMPARE(store.portalRevision(), revision);
+    }
 }
 
 void DeskTest::linkDownloadCancellationIsolatesRestart_data()

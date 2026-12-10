@@ -483,6 +483,10 @@
     </context>
     <context>
         <name>PortalWindow</name>
+        <message><source>查看地址</source><translation>View address</translation></message>
+        <message><source>复制地址</source><translation>Copy address</translation></message>
+        <message><source>整理空白</source><translation>Trim spaces</translation></message>
+        <message><source>起草待办</source><translation>Draft to-do</translation></message>
         <message>
             <source>添加文本</source>
             <translation>Add text</translation>
@@ -562,6 +566,40 @@
         <message>
             <source>问问小埃同学</source>
             <translation>Ask Xiao Ai</translation>
+        </message>
+        <message>
+            <source>问问
+小埃同学</source>
+            <translation>Ask
+Xiao Ai</translation>
+        </message>
+        <message>
+            <source>拖到这里，按类型处理</source>
+            <translation>Drop here for content tools</translation>
+        </message>
+        <message>
+            <source>预览图片</source>
+            <translation>Preview image</translation>
+        </message>
+        <message>
+            <source>保存图片…</source>
+            <translation>Save image…</translation>
+        </message>
+        <message>
+            <source>添加到待办</source>
+            <translation>Add to to-do</translation>
+        </message>
+        <message>
+            <source>以图片名称创建待办草稿，确认后添加</source>
+            <translation>Review a to-do draft with the image name before adding it</translation>
+        </message>
+        <message>
+            <source>提取文字</source>
+            <translation>Extract text</translation>
+        </message>
+        <message>
+            <source>生成描述</source>
+            <translation>Describe image</translation>
         </message>
         <message>
             <source>本机暂存服务</source>
@@ -686,6 +724,10 @@
         <message>
             <source>%1 / %2</source>
             <translation>%1 / %2</translation>
+        </message>
+        <message>
+            <source>%1 项</source>
+            <translation>Items: %1</translation>
         </message>
         <message>
             <source>上移</source>
@@ -2335,6 +2377,8 @@ Text and images remain local. Check the conversation list, then explicitly resto
             <source>整理首尾空白</source>
             <translation>Trim whitespace</translation>
         </message>
+        <message><source>查看真实地址</source><translation>View decoded address</translation></message>
+        <message><source>复制真实地址</source><translation>Copy decoded address</translation></message>
         <message>
             <source>提取链接与邮箱</source>
             <translation>Extract links and email addresses</translation>
@@ -5715,5 +5759,25 @@ Conversation ID: %2</translation>
             <source>账户余额</source>
             <translation>Account balance</translation>
         </message>
+    </context>
+    <context>
+        <name>PortalSegmentDialog</name>
+        <message><source>分词</source><translation>Word selection</translation></message>
+        <message><source>按住并滑过词语可以连续选择，选中后复制。</source><translation>Press and drag across words to select them, then copy your selection.</translation></message>
+        <message><source>原文 UTF-16：[%1, %2)</source><translation>Original UTF-16 range: [%1, %2)</translation></message>
+        <message><source>全选</source><translation>Select all</translation></message>
+        <message><source>清空</source><translation>Clear</translation></message>
+        <message><source>已选 %1 个</source><translation>Selected: %1</translation></message>
+        <message><source>复制选中</source><translation>Copy selected</translation></message>
+        <message><source>还没有选中词语</source><translation>No words selected</translation></message>
+        <message><source>已复制 %1 个</source><translation>Copied: %1</translation></message>
+        <message><source>关闭</source><translation>Close</translation></message>
+    </context>
+    <context>
+        <name>PortalDecodedAddressDialog</name>
+        <message><source>真实地址</source><translation>Decoded address</translation></message>
+        <message><source>解出的地址</source><translation>Decoded address text</translation></message>
+        <message><source>确定</source><translation>OK</translation></message>
+        <message><source>复制</source><translation>Copy</translation></message>
     </context>
 </TS>
