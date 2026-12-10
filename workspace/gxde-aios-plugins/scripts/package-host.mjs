@@ -19,7 +19,7 @@ const run = promisify(execFile);
 const nativeChildEnv = () => process.platform === 'win32'
   ? Object.fromEntries(['SystemRoot', 'WINDIR', 'TEMP', 'TMP', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA']
     .filter(key => process.env[key] !== undefined).map(key => [key, process.env[key]])) : {};
-const selectedWorkspaces = new Set(['@gxde-aios/plugin-kit', 'gxde-plugin-workspace', 'gxde-plugin-portal', 'gxde-plugin-todo', 'gxde-plugin-balance', 'gxde-plugin-remote-companion']);
+const selectedWorkspaces = new Set(['@gxde-aios/plugin-kit', 'gxde-plugin-workspace', 'gxde-plugin-portal', 'gxde-plugin-todo', 'gxde-plugin-balance', 'gxde-plugin-remote-companion', 'gxde-plugin-session-deletion']);
 const hostScripts = ['start-host.mjs', 'start-portal.mjs', 'local-profile.mjs', 'runtime-manifest.mjs', 'native-runtime.mjs', 'windows-runtime.mjs', 'computer-use-runtime.mjs'];
 const json = async path => JSON.parse(await readFile(path, 'utf8'));
 const inside = (root, path) => {
@@ -85,12 +85,11 @@ export async function finishLinks(directory, discarded = [], publicPermissions =
 }
 
 async function localRuntimeFiles(directory, manifest) {
-  const files = new Set(['dist']);
-  if (manifest.dsh?.bundle?.patch) files.add(manifest.dsh.bundle.patch);
-  for (const path of typeof manifest.bin === 'string' ? [manifest.bin] : Object.values(manifest.bin ?? {})) files.add(path);
-  for (const name of await readdir(directory)) if (/^(licen[cs]e|copying|notice)([.-]|$)/i.test(name)) files.add(name);
-  // Check compiled entry points before paying for an install. Bun-only TypeScript exports are not shipped.
   const entries = new Set(manifest.main ? [manifest.main] : []);
+  if (manifest.dsh?.bundle?.patch) entries.add(manifest.dsh.bundle.patch);
+  for (const path of typeof manifest.bin === 'string' ? [manifest.bin] : Object.values(manifest.bin ?? {})) entries.add(path);
+  for (const name of await readdir(directory)) if (/^(licen[cs]e|copying|notice)([.-]|$)/i.test(name)) entries.add(name);
+  // The runtime includes compiled module trees or explicit standalone entries, not source tests and receipts.
   function exports(value) {
     if (typeof value === 'string') entries.add(value);
     else if (value && typeof value === 'object') {
@@ -98,13 +97,50 @@ async function localRuntimeFiles(directory, manifest) {
     }
   }
   exports(manifest.exports);
-  for (const path of [...files, ...entries]) {
+  const files = new Set();
+  for (const path of entries) {
     const absolute = resolve(directory, path);
     if (!inside(directory, absolute)) throw new Error(`Package file leaves ${manifest.name}: ${path}`);
-    try { await access(absolute, constants.R_OK); }
-    catch (cause) { throw new Error(`Missing runtime file ${manifest.name}/${path}; build the selected packages first`, { cause }); }
+    try {
+      if (!(await lstat(absolute)).isFile()) throw new Error('Expected a regular package entry');
+      await access(absolute, constants.R_OK);
+    } catch (cause) { throw new Error(`Missing runtime file ${manifest.name}/${path}; build the selected packages first`, { cause }); }
+    const member = relative(directory, absolute);
+    if (member !== 'package.json') files.add(member.startsWith('dist' + sep) ? 'dist' : member);
   }
   return files;
+}
+
+// Bun selects os/cpu peers, but 1.3.14 also installs musl packages on glibc.
+// The pinned PTY, flock and Koffi distributions carry several targets inside a single package.
+async function selectLinuxGlibcBinaries(staging) {
+  const modules = join(staging, 'node_modules');
+  const arch = process.arch;
+  const pty = join(modules, 'node-pty');
+  const prebuilds = join(pty, 'prebuilds');
+  if (!(await lstat(join(prebuilds, `linux-${arch}`, 'pty.node'))).isFile()) {
+    throw new Error(`Missing Linux/${arch} PTY prebuild`);
+  }
+  const discarded = [
+    join(pty, 'third_party', 'conpty'),
+    join(modules, `@deepseek-ai/node-addon-system-linux-${arch}`, 'bin', 'musl'),
+    join(modules, `@koromix/koffi-linux-${arch}`, `musl_${arch}`),
+  ];
+  for (const entry of await readdir(prebuilds, { withFileTypes: true })) {
+    if (entry.isDirectory() && entry.name !== `linux-${arch}`) discarded.push(join(prebuilds, entry.name));
+  }
+  for (const name of [`@img/sharp-linuxmusl-${arch}`, `@img/sharp-libvips-linuxmusl-${arch}`,
+    `@napi-rs/canvas-linux-${arch}-musl`, `node-addon-require-builtin-linux-${arch}-musl`]) {
+    const directory = join(modules, name);
+    let manifest;
+    try { manifest = await json(join(directory, 'package.json')); }
+    catch (error) { if (error.code === 'ENOENT') continue; throw error; }
+    if (manifest.name !== name || !Array.isArray(manifest.libc) || !manifest.libc.includes('musl') || manifest.libc.includes('glibc')) {
+      throw new Error(`Cannot identify musl-only payload ${name}`);
+    }
+    discarded.push(directory);
+  }
+  for (const path of discarded) await rm(path, { recursive: true, force: true });
 }
 
 async function copyBrowser(staging, cache, versions, node) {
@@ -345,6 +381,9 @@ export async function packageHost({ output, browserCache, computerUseProvider, c
     const browserExecutable = browserCache ? await copyBrowser(staging, browserCache, versions, node) : null;
     // Remove links while their targets still exist, including any unselected workspace bins.
     await finishLinks(staging, discarded);
+    if (process.platform === 'linux' && ['x64', 'arm64'].includes(process.arch) && process.report.getReport().header.glibcVersionRuntime) {
+      await selectLinuxGlibcBinaries(staging);
+    }
     if (process.platform === 'win32' || installed) await rm(join(staging, 'packages'), { recursive: true, force: true });
     else for (const path of discarded) await rm(path, { recursive: true });
     for (const path of [...(installed ? [] : ['vendor', 'patches']), 'bun.lock', 'bunfig.toml']) await rm(join(staging, path), { recursive: true });

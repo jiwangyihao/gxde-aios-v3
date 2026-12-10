@@ -35,6 +35,7 @@
     "gxde-plugin-balance": "workspace:*",
     "gxde-plugin-portal": "workspace:*",
     "gxde-plugin-remote-companion": "workspace:*",
+    "gxde-plugin-session-deletion": "workspace:*",
     "gxde-plugin-todo": "workspace:*",
     "gxde-plugin-workspace": "workspace:*",
     "node": "24.12.0"
@@ -45,6 +46,11 @@
     "typescript": "5.9.3"
   },
   "patchedDependencies": {
+    "@deepseek-ai/dsh-workspace@0.2.2-rc.1": "patches/dsh-workspace-0.2.2-rc.1-permanent-delete.patch",
+    "@deepseek-ai/dsh-session-projection-cache@0.2.2-rc.1": "patches/dsh-session-projection-cache-0.2.2-rc.1-permanent-delete.patch",
+    "@deepseek-ai/dsh-session-query-sqlite@0.2.2-rc.1": "patches/dsh-session-query-sqlite-0.2.2-rc.1-permanent-delete.patch",
+    "@deepseek-ai/dsh-session-persistence-jsonl@0.2.2-rc.1": "patches/dsh-session-persistence-jsonl-0.2.2-rc.1-permanent-delete.patch",
+    "@deepseek-ai/dsh-agent-loop@0.2.2-rc.1": "patches/dsh-agent-loop-0.2.2-rc.1-permanent-delete.patch",
     "@deepseek-ai/dsh-web-fetch-http@0.2.2-rc.1": "patches/dsh-web-fetch-http-0.2.2-rc.1.patch",
     "dsh-go-bridge@vendor/dsh-go-bridge-0.4.0.tgz": "patches/dsh-go-bridge-0.4.0.patch"
   },

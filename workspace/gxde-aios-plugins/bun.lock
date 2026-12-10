@@ -18,6 +18,7 @@
         "gxde-plugin-balance": "workspace:*",
         "gxde-plugin-portal": "workspace:*",
         "gxde-plugin-remote-companion": "workspace:*",
+        "gxde-plugin-session-deletion": "workspace:*",
         "gxde-plugin-todo": "workspace:*",
         "gxde-plugin-workspace": "workspace:*",
         "node": "24.12.0",
@@ -122,6 +123,17 @@
         "@deepseek-ai/dsh-user-questions": "0.2.2-rc.1",
       },
     },
+    "packages/session-deletion": {
+      "name": "gxde-plugin-session-deletion",
+      "version": "0.1.0",
+      "peerDependencies": {
+        "@deepseek-ai/cordis": "4.1.0",
+        "@deepseek-ai/dsh-agent-loop": "0.2.2-rc.1",
+        "@deepseek-ai/dsh-client-connection": "0.2.2-rc.1",
+        "@deepseek-ai/dsh-host-webserver": "0.2.2-rc.1",
+        "@deepseek-ai/dsh-session-persistence-jsonl": "0.2.2-rc.1",
+      },
+    },
     "packages/todo": {
       "name": "gxde-plugin-todo",
       "version": "0.1.0",
@@ -165,7 +177,12 @@
     "node",
   ],
   "patchedDependencies": {
+    "@deepseek-ai/dsh-workspace@0.2.2-rc.1": "patches/dsh-workspace-0.2.2-rc.1-permanent-delete.patch",
+    "@deepseek-ai/dsh-session-projection-cache@0.2.2-rc.1": "patches/dsh-session-projection-cache-0.2.2-rc.1-permanent-delete.patch",
     "@deepseek-ai/dsh-web-fetch-http@0.2.2-rc.1": "patches/dsh-web-fetch-http-0.2.2-rc.1.patch",
+    "@deepseek-ai/dsh-session-query-sqlite@0.2.2-rc.1": "patches/dsh-session-query-sqlite-0.2.2-rc.1-permanent-delete.patch",
+    "@deepseek-ai/dsh-agent-loop@0.2.2-rc.1": "patches/dsh-agent-loop-0.2.2-rc.1-permanent-delete.patch",
+    "@deepseek-ai/dsh-session-persistence-jsonl@0.2.2-rc.1": "patches/dsh-session-persistence-jsonl-0.2.2-rc.1-permanent-delete.patch",
     "dsh-go-bridge@vendor/dsh-go-bridge-0.4.0.tgz": "patches/dsh-go-bridge-0.4.0.patch",
   },
   "packages": {
@@ -1311,6 +1328,8 @@
 
     "gxde-plugin-remote-companion": ["gxde-plugin-remote-companion@workspace:packages/remote-companion"],
 
+    "gxde-plugin-session-deletion": ["gxde-plugin-session-deletion@workspace:packages/session-deletion"],
+
     "gxde-plugin-todo": ["gxde-plugin-todo@workspace:packages/todo"],
 
     "gxde-plugin-workspace": ["gxde-plugin-workspace@workspace:packages/workspace"],
@@ -1389,7 +1408,7 @@
 
     "minisearch": ["minisearch@7.2.0", "", {}, "sha512-dqT2XBYUOZOiC5t2HRnwADjhNS2cecp9u+TJRiJ1Qp/f5qjkeT5APcGPjHw+bz89Ms8Jp+cG4AlE+QZ/QnDglg=="],
 
-    "ms": ["ms@2.1.3", "", {}, "sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA=="],
+    "ms": ["ms@2.0.0", "", {}, "sha512-Tpp60P6IUJDTuOq/5Z8cdskzJujfwqfOTkrwIwj7IRISpnkJnT6SyJ4PCPnGMoFjC9ddhal5KVIYtAt97ix05A=="],
 
     "negotiator": ["negotiator@1.1.0", "", { "dependencies": { "content-type": "^2.1.0" } }, "sha512-NMPBRMJgiQHjbd8phG3Vebdx4kZ1H121rbl5IkMqeOsahptB9BKo/d7oJ3zTXqTgagn2bWlNSXkh0QUGM31RYg=="],
 
@@ -1745,8 +1764,6 @@
 
     "compression/negotiator": ["negotiator@0.6.4", "", {}, "sha512-myRT3DiWPHqho5PrJaIRyaMv2kgYf0mUVgBNOYMuCH5Ki1yEiQaf/ZJuQ62nvpc44wL5WDbTX7yGJi1Neevw8w=="],
 
-    "debug/ms": ["ms@2.0.0", "", {}, "sha512-Tpp60P6IUJDTuOq/5Z8cdskzJujfwqfOTkrwIwj7IRISpnkJnT6SyJ4PCPnGMoFjC9ddhal5KVIYtAt97ix05A=="],
-
     "ds-harness-remote/@deepseek-ai/schemastery": ["@deepseek-ai/schemastery@3.20.0-alpha.2", "", { "dependencies": { "@deepseek-ai/cosmokit": "~1.10.0-alpha.2", "@standard-schema/spec": "^1.1.0" } }, "sha512-o0WnC245W+eOuAEdcdJTF0tvF7N+/lhOLJqjwDCD2+jlLBhE7+90yOKkYCiGnKUlObica0fQCaJLaFH+TLpNLw=="],
 
     "gaxios/https-proxy-agent": ["https-proxy-agent@7.0.6", "", { "dependencies": { "agent-base": "^7.1.2", "debug": "4" } }, "sha512-vK9P5/iUfdl95AI+JVyUuIcVtd4ofvtrOr3HNtM2yxC9bnMbEdp3x01OhQNnjb8IJYi38VlTE3mBXwcfvywuSw=="],
@@ -1767,10 +1784,18 @@
 
     "send/debug": ["debug@4.4.3", "", { "dependencies": { "ms": "^2.1.3" }, "peerDependencies": { "supports-color": "*" }, "optionalPeers": ["supports-color"] }, "sha512-RGwwWnwQvkVfavKVt22FGLw+xYSdzARwm0ru6DhTVA3umU5hZc28V3kO4stgYryrTlLpuvgI9GiijltAjNbcqA=="],
 
+    "send/ms": ["ms@2.1.3", "", {}, "sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA=="],
+
     "ds-harness-remote/@deepseek-ai/schemastery/@deepseek-ai/cosmokit": ["@deepseek-ai/cosmokit@1.10.0-alpha.2", "", {}, "sha512-ijTy/TRrxTlbweBjBx/N9KkZrSOPYFdYsjvb5OkfgJtb8I8m8AZjcBiu9Mipqz392r2hhGFIjm+hgUfIbWCZCQ=="],
 
     "gaxios/https-proxy-agent/agent-base": ["agent-base@7.1.4", "", {}, "sha512-MnA+YT8fwfJPgBx3m60MNqakm30XOkyIoH1y6huTQvC0PwZG7ki8NacLBcrPbNoo8vEZy7Jpuk7+jMO+CUovTQ=="],
 
     "gaxios/https-proxy-agent/debug": ["debug@4.4.3", "", { "dependencies": { "ms": "^2.1.3" }, "peerDependencies": { "supports-color": "*" }, "optionalPeers": ["supports-color"] }, "sha512-RGwwWnwQvkVfavKVt22FGLw+xYSdzARwm0ru6DhTVA3umU5hZc28V3kO4stgYryrTlLpuvgI9GiijltAjNbcqA=="],
+
+    "http-proxy-agent/debug/ms": ["ms@2.1.3", "", {}, "sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA=="],
+
+    "https-proxy-agent/debug/ms": ["ms@2.1.3", "", {}, "sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA=="],
+
+    "gaxios/https-proxy-agent/debug/ms": ["ms@2.1.3", "", {}, "sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA=="],
   }
 }
