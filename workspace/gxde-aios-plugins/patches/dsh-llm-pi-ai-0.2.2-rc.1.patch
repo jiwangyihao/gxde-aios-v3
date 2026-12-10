@@ -1,0 +1,11 @@
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -1458,6 +1458,7 @@
+ 		inputTokens: usage.input,
+ 		outputTokens: usage.output,
+ 		totalTokens: usage.totalTokens,
++		...usage.reportedCost === void 0 ? {} : { reportedCost: usage.reportedCost },
+ 		...usage.cacheRead > 0 ? { cacheReadTokens: usage.cacheRead } : {},
+ 		...usage.cacheWrite > 0 ? { cacheWriteTokens: usage.cacheWrite } : {}
+ 	};

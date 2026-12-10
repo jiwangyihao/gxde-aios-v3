@@ -1,0 +1,200 @@
+diff --git a/lib/index.js b/lib/index.js
+index ac4bbcf..b66d225 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -1,5 +1,6 @@
+ import { z } from "zod";
+ import { assistantStreamFirstTokenTime } from "@deepseek-ai/dsh-llm";
++import { accountingFields, accountUsage } from "./usage-accounting.js";
+ //#region lib/types/projection.js
+ /**
+ * The `sessionStats` projection unit: a pure fold of step boundaries, stream
+@@ -26,6 +27,7 @@ import { assistantStreamFirstTokenTime } from "@deepseek-ai/dsh-llm";
+ * @module @deepseek-ai/dsh-session-stats/projection
+ */
+ const sessionStatsSchema = z.object({
++	...accountingFields,
+ 	turns: z.number().int().nonnegative(),
+ 	steps: z.number().int().nonnegative(),
+ 	llmMs: z.number().nonnegative(),
+@@ -65,9 +67,11 @@ function usageOutputTokens(usage) {
+ /** The `sessionStats` unit registered on `ctx.sessionProjections` (exported for the unit spec). */
+ const sessionStatsProjectionDefinition = {
+ 	key: "sessionStats",
+-	stateVersion: 1,
++	stateVersion: 2,
+ 	stateSchema: sessionStatsStateSchema,
+ 	init: () => ({
++		lastUsage: null,
++		reportedTotals: {},
+ 		turns: 0,
+ 		steps: 0,
+ 		llmMs: 0,
+@@ -110,6 +114,7 @@ const sessionStatsProjectionDefinition = {
+ 				const firstToken = open.firstTokenTime ?? assistantStreamFirstTokenTime(event.data.stream) ?? null;
+ 				const next = {
+ 					...state,
++					...accountUsage(state.reportedTotals, event.data.usage),
+ 					llmMs: state.llmMs + Math.max(0, event.time - open.startTime),
+ 					openStep: null
+ 				};
+@@ -159,6 +164,8 @@ const sessionStatsProjectionDefinition = {
+ 	wire: {
+ 		viewSchema: sessionStatsSchema,
+ 		view: (state) => ({
++			lastUsage: state.lastUsage,
++			reportedTotals: state.reportedTotals,
+ 			turns: state.turns,
+ 			steps: state.steps,
+ 			llmMs: state.llmMs,
+diff --git a/lib/types/projection.d.ts b/lib/types/projection.d.ts
+index cb0d3aa..c0d7452 100644
+--- a/lib/types/projection.d.ts
++++ b/lib/types/projection.d.ts
+@@ -25,6 +25,8 @@
+ import { z } from 'zod';
+ /** Accumulated whole-log figures (the view is exactly these totals). */
+ interface SessionStatsTotals {
++    lastUsage: import('@deepseek-ai/dsh-llm').TokenUsage | null;
++    reportedTotals: Record<string, number | null>;
+     /** Distinct turns with at least one closed step so far. */
+     turns: number;
+     /** Closed steps so far. */
+@@ -66,6 +68,8 @@ export declare const sessionStatsProjectionDefinition: {
+     key: "sessionStats";
+     stateVersion: number;
+     stateSchema: z.ZodObject<{
++        lastUsage: z.ZodType<SessionStatsTotals['lastUsage']>;
++        reportedTotals: z.ZodType<SessionStatsTotals['reportedTotals']>;
+         turns: z.ZodNumber;
+         steps: z.ZodNumber;
+         llmMs: z.ZodNumber;
+@@ -92,6 +96,8 @@ export declare const sessionStatsProjectionDefinition: {
+         ttftSteps: number;
+         decodeMs: number;
+         decodeTokens: number;
++        lastUsage: null;
++        reportedTotals: {};
+         lastTurn: null;
+         openStep: null;
+         pendingCalls: {};
+@@ -99,6 +105,8 @@ export declare const sessionStatsProjectionDefinition: {
+     apply: (state: NoInfer<SessionStatsState>, event: import("@deepseek-ai/dsh-session").SessionEvent) => SessionStatsState;
+     wire: {
+         viewSchema: z.ZodObject<{
++            lastUsage: z.ZodType<SessionStatsTotals['lastUsage']>;
++            reportedTotals: z.ZodType<SessionStatsTotals['reportedTotals']>;
+             turns: z.ZodNumber;
+             steps: z.ZodNumber;
+             llmMs: z.ZodNumber;
+@@ -109,6 +117,8 @@ export declare const sessionStatsProjectionDefinition: {
+             decodeTokens: z.ZodNumber;
+         }, z.core.$strict>;
+         view: (state: NoInfer<SessionStatsState>) => {
++            lastUsage: SessionStatsTotals['lastUsage'];
++            reportedTotals: SessionStatsTotals['reportedTotals'];
+             turns: number;
+             steps: number;
+             llmMs: number;
+diff --git a/lib/types/projection.js b/lib/types/projection.js
+index eff0a71..cd0da6a 100644
+--- a/lib/types/projection.js
++++ b/lib/types/projection.js
+@@ -24,7 +24,9 @@
+  */
+ import { z } from 'zod';
+ import { assistantStreamFirstTokenTime } from '@deepseek-ai/dsh-llm';
++import { accountingFields, accountUsage } from '../usage-accounting.js';
+ const sessionStatsSchema = z.object({
++    ...accountingFields,
+     turns: z.number().int().nonnegative(),
+     steps: z.number().int().nonnegative(),
+     llmMs: z.number().nonnegative(),
+@@ -65,9 +67,11 @@ function usageOutputTokens(usage) {
+ /** The `sessionStats` unit registered on `ctx.sessionProjections` (exported for the unit spec). */
+ export const sessionStatsProjectionDefinition = {
+     key: 'sessionStats',
+-    stateVersion: 1,
++    stateVersion: 2,
+     stateSchema: sessionStatsStateSchema,
+     init: () => ({
++        lastUsage: null,
++        reportedTotals: {},
+         turns: 0,
+         steps: 0,
+         llmMs: 0,
+@@ -106,6 +110,7 @@ export const sessionStatsProjectionDefinition = {
+                 // defensive duplicate cannot accrue twice.
+                 const next = {
+                     ...state,
++                    ...accountUsage(state.reportedTotals, event.data.usage),
+                     llmMs: state.llmMs + Math.max(0, event.time - open.startTime),
+                     openStep: null,
+                 };
+@@ -154,6 +159,8 @@ export const sessionStatsProjectionDefinition = {
+     wire: {
+         viewSchema: sessionStatsSchema,
+         view: state => ({
++            lastUsage: state.lastUsage,
++            reportedTotals: state.reportedTotals,
+             turns: state.turns,
+             steps: state.steps,
+             llmMs: state.llmMs,
+diff --git a/lib/types/types.d.ts b/lib/types/types.d.ts
+index fb2600b..853ead4 100644
+--- a/lib/types/types.d.ts
++++ b/lib/types/types.d.ts
+@@ -7,15 +7,19 @@
+  *
+  * @module @deepseek-ai/dsh-session-stats/types
+  */
+-export {};
++import type { TokenUsage } from '@deepseek-ai/dsh-llm';
+ /**
+  * Whole-log conversation figures, independent of how much history a client
+  * has paged in. Counts and wall times all fold from the complete durable log;
+- * every field is 0 until its first contributing event lands. Field names
++ * numeric counters are 0 until their first contributing event lands. Field names
+  * mirror the client window fold so an assembly without this unit can fall
+  * back to it wholesale.
+  */
+ export interface SessionStatsProjection {
++    /** Latest settled assistant message, never repriced from the current configuration. */
++    lastUsage: TokenUsage | null;
++    /** Only explicitly reported amounts; no currency conversion. Null denotes numeric overflow. */
++    reportedTotals: Record<string, number | null>;
+     /** Distinct turns carrying at least one closed step (`step/end`); rejected or empty turns are uncounted. */
+     turns: number;
+     /** Closed steps (`step/end` events) — completed, failed, and cancelled steps alike. */
+diff --git a/lib/usage-accounting.js b/lib/usage-accounting.js
+new file mode 100644
+index 0000000..9f3dd20
+--- /dev/null
++++ b/lib/usage-accounting.js
+@@ -0,0 +1,26 @@
++import { z } from 'zod';
++
++const count = z.number().nonnegative();
++const currency = z.string().regex(/^[A-Z]{3}$/);
++const usage = z.object({
++    inputTokens: count, outputTokens: count, totalTokens: count.optional(),
++    cacheReadTokens: count.optional(), cacheWriteTokens: count.optional(), reasoningTokens: count.optional(),
++    reportedCost: z.object({amount: count, currency, source: z.literal('upstream')}).optional(),
++});
++export const accountingFields = {
++    lastUsage: usage.nullable(),
++    reportedTotals: z.record(currency, count.nullable()),
++};
++
++// Fold the one settled message, never its intermediate stream chunks a second time.
++export function accountUsage(previous, sample) {
++    const parsed = usage.safeParse(sample);
++    const lastUsage = parsed.success ? parsed.data : null;
++    const cost = lastUsage?.reportedCost;
++    if (!cost) return {lastUsage, reportedTotals: previous};
++    const prior = previous[cost.currency];
++    const sum = (prior ?? 0) + cost.amount;
++    return {lastUsage, reportedTotals: {...previous,
++        [cost.currency]: prior !== null && Number.isFinite(sum) ? sum : null,
++    }};
++}

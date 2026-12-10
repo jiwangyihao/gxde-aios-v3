@@ -45,6 +45,10 @@
     "typescript": "5.9.3"
   },
   "patchedDependencies": {
+    "@deepseek-ai/dsh-llm@0.2.2-rc.1": "patches/dsh-llm-0.2.2-rc.1.patch",
+    "@deepseek-ai/dsh-llm-pi-ai@0.2.2-rc.1": "patches/dsh-llm-pi-ai-0.2.2-rc.1.patch",
+    "@deepseek-ai/dsh-session-stats@0.2.2-rc.1": "patches/dsh-session-stats-0.2.2-rc.1.patch",
+    "@earendil-works/pi-ai@1.7.0": "patches/pi-ai-1.7.0.patch",
     "@deepseek-ai/dsh-web-fetch-http@0.2.2-rc.1": "patches/dsh-web-fetch-http-0.2.2-rc.1.patch",
     "dsh-go-bridge@vendor/dsh-go-bridge-0.4.0.tgz": "patches/dsh-go-bridge-0.4.0.patch"
   },
