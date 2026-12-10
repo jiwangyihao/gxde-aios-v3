@@ -5319,4 +5319,17 @@ Conversation ID: %2</translation>
             <translation>Less than 0.01%</translation>
         </message>
     </context>
+    <context>
+        <name>PortalSegmentDialog</name>
+        <message><source>分词</source><translation>Word selection</translation></message>
+        <message><source>按住并滑过词语可以连续选择，选中后复制。</source><translation>Press and drag across words to select them, then copy your selection.</translation></message>
+        <message><source>原文 UTF-16：[%1, %2)</source><translation>Original UTF-16 range: [%1, %2)</translation></message>
+        <message><source>全选</source><translation>Select all</translation></message>
+        <message><source>清空</source><translation>Clear</translation></message>
+        <message><source>已选 %1 个</source><translation>Selected: %1</translation></message>
+        <message><source>复制选中</source><translation>Copy selected</translation></message>
+        <message><source>还没有选中词语</source><translation>No words selected</translation></message>
+        <message><source>已复制 %1 个</source><translation>Copied: %1</translation></message>
+        <message><source>关闭</source><translation>Close</translation></message>
+    </context>
 </TS>

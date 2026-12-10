@@ -1498,6 +1498,11 @@ bool DeskStore::readText(const Entry &entry, QString &text, bool preserveBom)
 
 bool DeskStore::segmentText(const QString &text)
 {
+    return segment(text, {});
+}
+
+bool DeskStore::segment(const QString &text, const QString &itemId)
+{
     if (text.size() > std::numeric_limits<int32_t>::max())
         return fail(tr("原文超出分词器的位置范围；未截断或修改原文。"));
     UErrorCode status = U_ZERO_ERROR;
@@ -1508,16 +1513,15 @@ bool DeskStore::segmentText(const QString &text)
         return fail(tr("无法启动本地中文分词：%1").arg(QString::fromLatin1(u_errorName(status))));
 
     const QStringView original(text);
-    QString lines;
+    QVariantList words;
     for (int32_t start = ubrk_first(iterator.get()), end = ubrk_next(iterator.get());
          end != UBRK_DONE; start = end, end = ubrk_next(iterator.get())) {
         if (ubrk_getRuleStatus(iterator.get()) < UBRK_WORD_NONE_LIMIT) continue;
-        if (!lines.isEmpty()) lines += u'\n';
-        lines += original.sliced(start, end - start);
-        lines += QStringLiteral("\t[%1, %2)").arg(start).arg(end);
+        words.append(QVariantMap{{QStringLiteral("text"), original.sliced(start, end - start).toString()},
+                                 {QStringLiteral("start"), start}, {QStringLiteral("end"), end}});
     }
     clearError();
-    emit textResult(tr("中文分词 · 原文区间 UTF-16 [起点, 终点)"), lines);
+    emit segmentationReady(words, itemId);
     return true;
 }
 
@@ -1795,7 +1799,7 @@ bool DeskStore::runAction(const QString &id, const QString &action, QWindow *win
         return true;
     }
     if (action == QStringLiteral("segment"))
-        return segmentText(text);
+        return segment(text, id);
     return false;
 }
 

@@ -9,6 +9,7 @@ GX.Frame {
     required property var portalWindow
     required property var autoPopupGate
     signal audioRequested(var item, Item source)
+    signal segmentRequested(string itemId, Item source)
     readonly property var entry: portalWindow.currentItem
     readonly property bool imageEntry: entry.kind === "image" && !entry.inspectOnly
     readonly property bool compactImageActions: imageEntry && portalWindow.dropContext && !moreActions.checked
@@ -129,6 +130,7 @@ GX.Frame {
                         id: actions
                         model: factory.itemActions
                         delegate: DeskActionTile {
+                            id: itemAction
                             required property var modelData
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
@@ -147,6 +149,9 @@ GX.Frame {
                                 : actionId === "todo" && factory.imageEntry ? qsTr("以图片名称创建待办草稿，确认后添加") : qsTr("本机操作")
                             enabled: modelData.enabled && (!modelData.model || factory.portalWindow.selectionAllowsModel)
                             selectedIds: [factory.portalWindow.factoryId]
+                            activate: () => actionId === "segment"
+                                ? factory.segmentRequested(factory.portalWindow.factoryId, itemAction)
+                                : store.runActions(selectedIds, actionId, itemAction.Window.window)
                             onRejected: reason => factory.portalWindow.showMessage(reason)
                         }
                     }

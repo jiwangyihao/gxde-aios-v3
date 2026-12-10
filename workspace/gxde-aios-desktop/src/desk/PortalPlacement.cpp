@@ -100,6 +100,11 @@ bool PortalPlacement::pointerInsideManualWindow() const
     return m_window && QRect(QPoint(), m_window->size()).contains(m_window->mapFromGlobal(QCursor::pos()));
 }
 
+QRect PortalPlacement::workAreaFor(QWindow *window) const
+{
+    return window && window->screen() ? manualWorkArea(*window->screen()).bounds : QRect();
+}
+
 void PortalPlacement::fitAutomatic(QWindow *window, const QRect &opening, int contentHeight) const
 {
     if (!window || !window->screen() || !opening.isValid()) return;

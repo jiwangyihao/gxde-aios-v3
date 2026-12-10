@@ -128,8 +128,10 @@ signals:
     void todoRequested(const QString &text);
     void speechRequested(const QString &id, const QString &text, bool truncated);
     void textResult(const QString &title, const QString &text);
+    void segmentationReady(const QVariantList &words, const QString &itemId);
 
 private:
+    bool segment(const QString &text, const QString &itemId);
     struct Entry {
         QString id;
         QString key;

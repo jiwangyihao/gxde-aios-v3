@@ -42,7 +42,7 @@ GX.ApplicationWindow {
             || windowGrid.nativeGuide || platform.gridActive || platform.gridBusy || store.stagingPending
             || previewRequestId !== "" || previewDialog.visible || itemMenu.visible || selectionMenu.visible
             || textDialog.visible || resultDialog.visible || removeDialog.visible || localOpenConfirm.visible
-            || audioDetails.visible || speechDialog.visible
+            || audioDetails.visible || speechDialog.visible || segmentDialog.visible
     readonly property bool idleEligible: visible && !automaticOpening && visibility === Window.Windowed
             && store.portalReady && store.hasStagedItems
     function pointerInside() {
@@ -427,7 +427,7 @@ GX.ApplicationWindow {
         Keys.priority: Keys.AfterItem
         Keys.onPressed: event => {
             if (audioDetails.visible || removeDialog.visible || localOpenConfirm.visible || textDialog.visible || resultDialog.visible
-                    || previewDialog.visible || itemMenu.visible || selectionMenu.visible) return
+                    || segmentDialog.visible || previewDialog.visible || itemMenu.visible || selectionMenu.visible) return
             for (let node = portal.activeFocusItem; node; node = node.parent) {
                 if (node instanceof TextInput || node instanceof TextEdit) return
             }
@@ -729,6 +729,7 @@ GX.ApplicationWindow {
                     portalWindow: portal
                     autoPopupGate: portal.autoPopup
                     onAudioRequested: (item, source) => audioDetails.inspect(item, source)
+                    onSegmentRequested: (itemId, source) => segmentDialog.requestItem(itemId, source)
                 }
             }
         }
@@ -817,6 +818,7 @@ GX.ApplicationWindow {
         height: Math.min(implicitHeight, portal.height - Metrics.spaceXL)
         popupType: Popup.Item
         property string itemId: ""
+        property Item opener: null
         readonly property var entry: {
             const revision = portal.store.items
             return portal.store.item(itemId)
@@ -840,6 +842,7 @@ GX.ApplicationWindow {
         function openFor(id, anchor) {
             if (portal.itemPosition(id) < 0) return
             itemId = id
+            opener = anchor || stagingList.itemAtIndex(portal.itemPosition(id))
             if (portal.selectedIds.indexOf(id) < 0)
                 portal.selectOnly(id)
             if (anchor) {
@@ -855,7 +858,10 @@ GX.ApplicationWindow {
                 required property var modelData
                 text: modelData.label
                 enabled: modelData.enabled
-                onTriggered: portal.store.runAction(itemMenu.itemId, modelData.id, portal)
+                onTriggered: {
+                    if (modelData.id === "segment") segmentDialog.requestItem(itemMenu.itemId, itemMenu.opener)
+                    else portal.store.runAction(itemMenu.itemId, modelData.id, portal)
+                }
             }
             onObjectAdded: (index, object) => itemMenu.insertItem(index, object)
             onObjectRemoved: (index, object) => itemMenu.removeItem(object)
@@ -961,6 +967,13 @@ GX.ApplicationWindow {
     }
 
     PortalSpeechDialog { id: speechDialog; transientParent: portal }
+
+    PortalSegmentDialog {
+        id: segmentDialog
+        portalWindow: portal
+        placement: placement
+        onCopyRequested: text => portal.platform.copyText(text)
+    }
 
     PortalDialog {
         id: localOpenConfirm
@@ -1095,8 +1108,10 @@ GX.ApplicationWindow {
                 }
             },
             PortalDialogButton {
+                id: previewWords
+                objectName: "deskSegmentPreview"
                 text: qsTr("分词预览")
-                onClicked: { if (portal.store.segmentText(inputText.text)) textDialog.close() }
+                onClicked: segmentDialog.preview(inputText.text, previewWords)
             },
             PortalDialogButton { text: qsTr("取消"); onClicked: textDialog.close() }
         ]
