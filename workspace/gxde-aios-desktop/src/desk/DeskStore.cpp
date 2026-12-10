@@ -1456,13 +1456,13 @@ QVariantList DeskStore::factoryActions(const Entry &entry, bool exists)
     }
     if (entry.kind != QStringLiteral("folder")) {
         add(QStringLiteral("ask"), QStringLiteral("问小埃"), exists, true);
-        add(QStringLiteral("summarize"), QStringLiteral("请模型总结"), exists, true);
-        add(QStringLiteral("translate"), QStringLiteral("请模型翻译"), exists, true);
+        add(QStringLiteral("summarize"), tr("请模型总结"), exists, true);
+        add(QStringLiteral("translate"), tr("请模型翻译"), exists, true);
     }
     if (entry.kind == QStringLiteral("image")) {
         add(QStringLiteral("save_as"), tr("图片另存为"), exists);
-        add(QStringLiteral("ocr"), QStringLiteral("请模型提取文字"), exists, true);
-        add(QStringLiteral("describe"), QStringLiteral("请模型描述图片"), exists, true);
+        add(QStringLiteral("ocr"), tr("请模型提取文字"), exists, true);
+        add(QStringLiteral("describe"), tr("请模型描述图片"), exists, true);
         add(QStringLiteral("todo"), tr("送入待办草稿"), exists);
     }
     return actions;
