@@ -3922,6 +3922,45 @@ You can keep editing your draft.</translation>
         </message>
     </context>
     <context>
+        <name>CatalogMetadataEditor</name>
+        <message><source>模型目录元数据</source><translation>Model catalog metadata</translation></message>
+        <message><source>官方目录中已配置的提供者</source><translation>Configured catalog provider</translation></message>
+        <message><source>提供者：%1
+端点来源：%2
+目录修订：%3</source><translation>Provider: %1
+Endpoint origin: %2
+Catalog revision: %3</translation></message>
+        <message><source>未读取</source><translation>Not loaded</translation></message>
+        <message><source>请先选择已配置的提供者</source><translation>Select a configured provider</translation></message>
+        <message><source>模型列表（JSON 数组）</source><translation>Model list (JSON array)</translation></message>
+        <message><source>完整模型目录元数据 JSON</source><translation>Full model catalog metadata JSON</translation></message>
+        <message><source>我确认将此提供者的显式模型目录保存为空数组</source><translation>Save an empty model list for this provider</translation></message>
+        <message><source>重新读取目录</source><translation>Reload catalog</translation></message>
+        <message><source>官方发现（不保存）</source><translation>Discover models (do not save)</translation></message>
+        <message><source>提交目录保存</source><translation>Save catalog</translation></message>
+    </context>
+    <context>
+        <name>CatalogMetadataSettings</name>
+        <message><source>请选择提供者并读取官方目录</source><translation>Select a provider to load its catalog</translation></message>
+        <message><source>连接或主体已改变，请重新读取目录；不会自动重试保存</source><translation>The connection or account changed. Reload the catalog; the save will not be retried.</translation></message>
+        <message><source>请连接 DSH 设置服务，目录权限由宿主核验</source><translation>Connect to the DSH settings service. The host checks catalog access.</translation></message>
+        <message><source>正在读取有权查看的已配置提供者…</source><translation>Loading providers you can access…</translation></message>
+        <message><source>当前宿主没有可编辑目录的已配置提供者；不会自动创建或激活厂商</source><translation>No configured provider on this host has an editable catalog. No provider was added or enabled.</translation></message>
+        <message><source>正在读取官方模型目录与设置主体…</source><translation>Reading the model catalog and settings identity…</translation></message>
+        <message><source>已读取声明的元数据；未声明字段仍为未知。保存权限由宿主核验。</source><translation>Declared metadata loaded. Unspecified fields are unknown. The host checks write access.</translation></message>
+        <message><source>此提供者未声明模型目录。可发现模型或填写目录；不会补猜元数据。请勿直接保存空数组。</source><translation>This provider has no explicit model list. Discover or enter models before saving; missing metadata will not be inferred.</translation></message>
+        <message><source>未能确认保存结果，配置可能已写入。请先重新读取目录，不会自动重试。</source><translation>Saving could not be confirmed and the write may have committed. Reload the catalog before editing; no automatic retry.</translation></message>
+        <message><source>目录版本已过期，未保存。请重新读取后再编辑。</source><translation>This catalog revision is stale. Nothing was saved. Reload before editing.</translation></message>
+        <message><source>当前主体无权执行此目录操作。请核对连接并重新读取。</source><translation>This identity is not authorized for this catalog operation. Check the connection and reload.</translation></message>
+        <message><source>目录操作未获确认：%1。请重新读取。</source><translation>Catalog operation unconfirmed: %1. Reload to check.</translation></message>
+        <message><source>正在通过官方提供者发现目录；不会自动保存…</source><translation>Discovering models through the provider. Nothing will be saved automatically…</translation></message>
+        <message><source>官方发现返回空目录；原有设置未变。保存空目录需要明确确认。</source><translation>Discovery returned no models. Your saved settings are unchanged. Saving an empty catalog requires confirmation.</translation></message>
+        <message><source>已发现候选元数据，尚未保存。请核对后提交；报价须同时保留币种、分母和来源。</source><translation>Discovered metadata has not been saved. Check the currency, token unit and source before submitting.</translation></message>
+        <message><source>目录必须是 JSON 数组；未知字段应省略，不能用猜测值或 null 代替。</source><translation>Use a JSON array. Omit unknown fields instead of guessing or entering null.</translation></message>
+        <message><source>正在提交目录；宿主将核验设置权限、主体和修订…</source><translation>Saving catalog. The host is checking access, account and revision…</translation></message>
+        <message><source>官方设置已保存并读回目录。只修改此提供者的模型行；未知字段未补猜。</source><translation>Catalog saved and read back. Only this provider’s model rows changed; unknown fields were left unspecified.</translation></message>
+    </context>
+    <context>
         <name>ModelPricingEditor</name>
         <message><source>计价端点：%1</source><translation>Pricing endpoint: %1</translation></message>
         <message><source>此模型没有可编辑的来源报价</source><translation>No editable source quote for this model</translation></message>
@@ -3941,6 +3980,7 @@ You can keep editing your draft.</translation>
     </context>
     <context>
         <name>ModelRequestSettingsPage</name>
+        <message><source>模型目录</source><translation>Model catalog</translation></message>
         <message><source>计价单位</source><translation>Pricing</translation></message>
         <message>
             <source>此处修改宿主中指定提供者和模型的请求配置，不切换会话模型。输出上限不是上下文窗口，也不是实际用量。</source>

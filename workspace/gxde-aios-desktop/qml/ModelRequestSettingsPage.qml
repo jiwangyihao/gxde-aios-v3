@@ -7,6 +7,7 @@ import "ShellMetrics.js" as Metrics
 Item {
     id: page
     required property var controller
+    required property var catalogController
     required property bool editing
     signal feedbackReady(Item message)
     implicitHeight: contents.implicitHeight
@@ -67,11 +68,13 @@ Item {
         spacing: Metrics.spaceM
         GX.Label {
             Layout.fillWidth: true
+            visible: !catalogOption.checked
             text: qsTr("此处修改宿主中指定提供者和模型的请求配置，不切换会话模型。输出上限不是上下文窗口，也不是实际用量。")
             wrapMode: Text.Wrap
         }
         GX.Label {
             Layout.fillWidth: true
+            visible: !catalogOption.checked
             text: {
                 const selected = page.controller.targets[page.controller.selectedIndex]
                 return selected ? qsTr("当前请求设置模型：%1").arg(selected.label) : qsTr("提供者 / 模型")
@@ -83,6 +86,7 @@ Item {
         LiveComboBox {
             id: targetBox
             Layout.fillWidth: true
+            visible: !catalogOption.checked
             Accessible.name: qsTr("请求设置模型")
             enabled: page.editing && !page.controller.busy && count > 0
             sourceModel: page.controller.targets
@@ -118,11 +122,12 @@ Item {
             GX.RadioButton { id: temperatureOption; text: qsTr("默认温度") }
             GX.RadioButton { id: topPOption; text: qsTr("默认 Top-p") }
             GX.RadioButton { id: pricingOption; text: qsTr("计价单位") }
+            GX.RadioButton { id: catalogOption; text: qsTr("模型目录") }
         }
         GX.Label {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            visible: !contextOption.checked && !pricingOption.checked && page.controller.selectedIndex >= 0
+            visible: !contextOption.checked && !pricingOption.checked && !catalogOption.checked && page.controller.selectedIndex >= 0
             text: page.controller.cap ? qsTr("宿主输出上限：%1 token").arg(page.controller.cap) : qsTr("宿主输出上限：未配置")
             textFormat: Text.PlainText
         }
@@ -176,8 +181,21 @@ Item {
             sourceComponent: ModelPricingEditor { controller: page.controller; editing: page.editing }
             onLoaded: item.loadQuote()
         }
+        Loader {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            active: page.editing && catalogOption.checked
+            visible: active
+            sourceComponent: CatalogMetadataEditor {
+                controller: page.catalogController
+                provider: targetBox.selection?.provider ?? ""
+                editing: page.editing
+                onFeedbackReady: message => page.feedbackReady(message)
+            }
+        }
         Flow {
             Layout.fillWidth: true
+            visible: !catalogOption.checked
             spacing: Metrics.spaceM
             SettingsActionButton {
                 highlighted: true

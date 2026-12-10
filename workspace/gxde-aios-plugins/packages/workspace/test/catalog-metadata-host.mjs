@@ -13,9 +13,11 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 
 const saveOnly = process.argv.includes('--save-only');
-const [hostPath, controllerPath, evidencePath, qtActor] = process.argv.slice(2).filter(value => value !== '--save-only')
+const windowActor = process.argv.includes('--window');
+const [hostPath, controllerPath, evidencePath, qtActor] = process.argv.slice(2).filter(value => value !== '--save-only' && value !== '--window')
   .map((value, index) => index === 1 && value === 'installed' ? value : resolve(value));
 assert.ok(hostPath && controllerPath && evidencePath);
+assert.ok(!windowActor || qtActor);
 const provider = 'catalog-owned', guard = 'catalog-guard', absent = 'openai', empty = 'anthropic';
 const rich = 'catalog-rich', bare = 'catalog-id-only';
 const paired = 'catalog-quote-pair', quoteA = 'new-quote-a', quoteB = 'new-quote-b';
@@ -34,12 +36,12 @@ if (!process.env.GXDE_CATALOG_PHASE) {
   const phases = [];
   for (const phase of ['warm', 'cold']) {
     const child = spawn(process.execPath, [fileURLToPath(import.meta.url), hostPath, controllerPath, evidencePath,
-      ...(qtActor ? [qtActor] : []), ...(saveOnly ? ['--save-only'] : [])], {
+      ...(qtActor ? [qtActor] : []), ...(saveOnly ? ['--save-only'] : []), ...(windowActor ? ['--window'] : [])], {
       cwd: home, env: { ...paths, PATH: '/usr/bin:/bin', LANG: 'C.UTF-8', GXDE_CATALOG_PHASE: phase,
         OTEL_SDK_DISABLED: 'true', DSH_TELEMETRY_DISABLED: '1', CHOKIDAR_USEPOLLING: 'true' },
       stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
     });
-    const timer = setTimeout(() => child.kill('SIGKILL'), 45000);
+    const timer = setTimeout(() => child.kill('SIGKILL'), windowActor && phase === 'warm' ? 95000 : 45000);
     let report, logs = '';
     child.on('message', value => { report = value; });
     for (const stream of [child.stdout, child.stderr]) stream.on('data', value => { logs = (logs + value).slice(-24000); });
@@ -376,7 +378,7 @@ if (!process.env.GXDE_CATALOG_PHASE) {
         actor.stdin.end(JSON.stringify({ url: String(url), provider, discover: !saveOnly }));
         let text = '', diagnostics = ''; actor.stdout.on('data', value => { text += value; });
         actor.stderr.on('data', value => { diagnostics = (diagnostics + value).slice(-4000); });
-        const timer = setTimeout(() => actor.kill('SIGKILL'), 12000);
+        const timer = setTimeout(() => actor.kill('SIGKILL'), windowActor ? 75000 : 12000);
         const [code] = await once(actor, 'exit'); clearTimeout(timer);
         assert.equal(code, 0, 'Native Qt actor failed: ' + diagnostics);
         assert.match(text, /F078_QT_CATALOG_PASS/); report.qt = true;

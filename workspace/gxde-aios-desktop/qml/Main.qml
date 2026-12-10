@@ -15,6 +15,7 @@ Native.GXMainWindow {
     required property var appChatHosts
     required property var appOwnedEngine
     required property var appModelRequestSettings
+    required property var appCatalogMetadata
     required property var appConnectionProxy
     required property var appAbout
     required property var appApprovalNotices

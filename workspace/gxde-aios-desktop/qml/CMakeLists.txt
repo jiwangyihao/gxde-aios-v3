@@ -40,6 +40,7 @@ qt_add_qml_module(gxde_ui STATIC URI Gxde.Desktop VERSION 1.0 CLASS_NAME GxdeDes
         LegacyHistoryDialog.qml PreferenceMigrationDialog.qml
         ModelRequestSettingsPage.qml
         ModelPricingEditor.qml
+        CatalogMetadataEditor.qml
         DataDirectoryPage.qml
         ConnectionProxyPage.qml
         PortalAutoPopupSwitch.qml
