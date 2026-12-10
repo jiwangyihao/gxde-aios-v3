@@ -13,8 +13,10 @@ function evidencedRate(ref: Reference): LlmUsageRate | undefined {
 
 /** Only disjoint, measured token buckets contribute. A missing price is not a free token. */
 export function estimateUsage(usage: TokenUsage, rate: LlmUsageRate, at: number): LlmEstimatedCost | undefined {
+  if (usage.missingTokens?.input || usage.missingTokens?.output) return undefined;
   const counts = [usage.inputTokens, usage.outputTokens, usage.cacheReadTokens ?? 0, usage.cacheWriteTokens ?? 0];
-  if (!counts.every(n => Number.isSafeInteger(n) && n >= 0) || !counts.some(n => n > 0)) return undefined;
+  if (!counts.every(n => Number.isSafeInteger(n) && n >= 0)) return undefined;
+  if (!counts.some(n => n > 0) && usage.zeroTokensReported !== true) return undefined;
   const prices = [rate.input, rate.output, rate.cachedRead, rate.cachedWrite];
   let weighted = 0;
   for (let i = 0; i < counts.length; i++) {

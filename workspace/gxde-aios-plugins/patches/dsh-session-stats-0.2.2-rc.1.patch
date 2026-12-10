@@ -1,5 +1,5 @@
 diff --git a/lib/index.js b/lib/index.js
-index ac4bbcf..b66d225 100644
+index ac4bbcf..8c948fb 100644
 --- a/lib/index.js
 +++ b/lib/index.js
 @@ -1,5 +1,6 @@
@@ -17,7 +17,15 @@ index ac4bbcf..b66d225 100644
  	turns: z.number().int().nonnegative(),
  	steps: z.number().int().nonnegative(),
  	llmMs: z.number().nonnegative(),
-@@ -65,9 +67,11 @@ function usageOutputTokens(usage) {
+@@ -58,16 +60,18 @@ const sessionStatsStateSchema = sessionStatsSchema.extend({
+ * @returns the output-token count, or null when unreported or invalid.
+ */
+ function usageOutputTokens(usage) {
+-	if (typeof usage !== "object" || usage === null) return null;
++	if (typeof usage !== "object" || usage === null || usage.missingTokens?.output) return null;
+ 	const value = usage.outputTokens;
+ 	return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+ }
  /** The `sessionStats` unit registered on `ctx.sessionProjections` (exported for the unit spec). */
  const sessionStatsProjectionDefinition = {
  	key: "sessionStats",
@@ -97,7 +105,7 @@ index cb0d3aa..c0d7452 100644
              steps: number;
              llmMs: number;
 diff --git a/lib/types/projection.js b/lib/types/projection.js
-index eff0a71..cd0da6a 100644
+index eff0a71..512526a 100644
 --- a/lib/types/projection.js
 +++ b/lib/types/projection.js
 @@ -24,7 +24,9 @@
@@ -110,6 +118,15 @@ index eff0a71..cd0da6a 100644
      turns: z.number().int().nonnegative(),
      steps: z.number().int().nonnegative(),
      llmMs: z.number().nonnegative(),
+@@ -57,7 +59,7 @@ const sessionStatsStateSchema = sessionStatsSchema.extend({
+  * @returns the output-token count, or null when unreported or invalid.
+  */
+ function usageOutputTokens(usage) {
+-    if (typeof usage !== 'object' || usage === null)
++    if (typeof usage !== 'object' || usage === null || usage.missingTokens?.output)
+         return null;
+     const value = usage.outputTokens;
+     return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
 @@ -65,9 +67,11 @@ function usageOutputTokens(usage) {
  /** The `sessionStats` unit registered on `ctx.sessionProjections` (exported for the unit spec). */
  export const sessionStatsProjectionDefinition = {
@@ -168,10 +185,10 @@ index fb2600b..853ead4 100644
      /** Closed steps (`step/end` events) — completed, failed, and cancelled steps alike. */
 diff --git a/lib/usage-accounting.js b/lib/usage-accounting.js
 new file mode 100644
-index 0000000..e61bad6
+index 0000000..a71344a
 --- /dev/null
 +++ b/lib/usage-accounting.js
-@@ -0,0 +1,46 @@
+@@ -0,0 +1,48 @@
 +import { z } from 'zod';
 +
 +const count = z.number().nonnegative();
@@ -198,6 +215,8 @@ index 0000000..e61bad6
 +const usage = z.object({
 +    inputTokens: count, outputTokens: count, totalTokens: count.optional(),
 +    cacheReadTokens: count.optional(), cacheWriteTokens: count.optional(), reasoningTokens: count.optional(),
++    missingTokens: z.object({input: z.literal(true).optional(), output: z.literal(true).optional()}).optional(),
++    zeroTokensReported: z.literal(true).optional(),
 +    reportedCost: z.object({amount: count, currency, source: z.literal('upstream')}).optional(),
 +    route: route.optional(), estimatedCost: estimatedCost.optional(),
 +});
