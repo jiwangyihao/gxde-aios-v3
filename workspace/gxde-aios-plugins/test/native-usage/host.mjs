@@ -19,9 +19,11 @@ const prefix = 'GXDE_NATIVE_USAGE_PROOF ', provider = 'f082-owned', model = 'f08
 const credentialName = 'F082_OWNED_MODEL_KEY';
 const tokens = {inputTokens:8, outputTokens:2, totalTokens:10};
 const cadBill = amount => ({amount, currency:'CAD', source:'upstream'});
+const inputOnly = {inputTokens:8, outputTokens:0, missingTokens:{output:true}};
+const outputOnly = {inputTokens:0, outputTokens:2, missingTokens:{input:true}};
 const cases = presence ? [
-  {id:'input-only', wire:{prompt_tokens:8}, counts:{inputTokens:8, outputTokens:0, missingTokens:{output:true}}},
-  {id:'output-only', wire:{completion_tokens:2}, counts:{inputTokens:0, outputTokens:2, missingTokens:{input:true}}},
+  {id:'input-only', wire:{prompt_tokens:8}, counts:inputOnly},
+  {id:'output-only', wire:{completion_tokens:2}, counts:outputOnly},
   {id:'zero-input', wire:{prompt_tokens:0, completion_tokens:2},
     counts:{inputTokens:0, outputTokens:2, totalTokens:2}, estimate:0.014},
   {id:'zero-output', wire:{prompt_tokens:8, completion_tokens:0},
@@ -30,13 +32,13 @@ const cases = presence ? [
   {id:'zero-tokens', wire:{prompt_tokens:0, completion_tokens:0, total_tokens:0},
     counts:{inputTokens:0, outputTokens:0, totalTokens:0, zeroTokensReported:true}, estimate:0},
   {id:'input-only-reported-zero', wire:{prompt_tokens:8},
-    counts:{inputTokens:8, outputTokens:0, missingTokens:{output:true}}, reportedCost:cadBill(0)},
+    counts:inputOnly, reportedCost:cadBill(0)},
   {id:'input-only-reported-positive', wire:{prompt_tokens:8},
-    counts:{inputTokens:8, outputTokens:0, missingTokens:{output:true}}, reportedCost:cadBill(0.125)},
+    counts:inputOnly, reportedCost:cadBill(0.125)},
   {id:'output-only-reported-zero', wire:{completion_tokens:2},
-    counts:{inputTokens:0, outputTokens:2, missingTokens:{input:true}}, reportedCost:cadBill(0)},
+    counts:outputOnly, reportedCost:cadBill(0)},
   {id:'output-only-reported-positive', wire:{completion_tokens:2},
-    counts:{inputTokens:0, outputTokens:2, missingTokens:{input:true}}, reportedCost:cadBill(0.125)},
+    counts:outputOnly, reportedCost:cadBill(0.125)},
   {id:'bill-only-zero', wire:{},
     counts:{inputTokens:0, outputTokens:0, missingTokens:{input:true, output:true}}, reportedCost:cadBill(0)},
   {id:'bill-only-positive', wire:{},
@@ -49,6 +51,10 @@ const cases = presence ? [
     {prompt_tokens:8, completion_tokens:2, total_tokens:10, cost:0.125, currency:'CAD'},
     {cost:0, currency:'CAD'},
   ], counts:tokens, reportedCost:cadBill(0), estimate:0.038},
+  {id:'input-before-bill', frames:[{prompt_tokens:8}, {cost:0.125, currency:'CAD'}], counts:inputOnly, reportedCost:cadBill(0.125)},
+  {id:'bill-before-input', frames:[{cost:0.125, currency:'CAD'}, {prompt_tokens:8}], counts:inputOnly, reportedCost:cadBill(0.125)},
+  {id:'output-before-zero-bill', frames:[{completion_tokens:2}, {cost:0, currency:'CAD'}], counts:outputOnly, reportedCost:cadBill(0)},
+  {id:'zero-bill-before-output', frames:[{cost:0, currency:'CAD'}, {completion_tokens:2}], counts:outputOnly, reportedCost:cadBill(0)},
   {id:'no-usage'},
 ] : [
   {id:'explicit-zero', reportedCost:{amount:0, currency:'USD', source:'upstream'}},

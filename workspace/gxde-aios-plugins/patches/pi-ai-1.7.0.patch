@@ -41,7 +41,7 @@ index 47af0d3..ddbdb50 100644
                              input: 0,
                              output: 0,
 diff --git a/dist/api/openai-completions.js b/dist/api/openai-completions.js
-index 433aa30..3c987fd 100644
+index 433aa30..6d8fe1a 100644
 --- a/dist/api/openai-completions.js
 +++ b/dist/api/openai-completions.js
 @@ -86,11 +86,11 @@ export const stream = (model, context, options) => {
@@ -131,9 +131,9 @@ index 433aa30..3c987fd 100644
 +    if (typeof amount === "number" && Number.isFinite(amount) && amount >= 0 &&
 +        typeof currency === "string" && /^[A-Z]{3}$/.test(currency)) {
 +        usage.reportedCost = { amount, currency, source: "upstream" };
-+        // A billing-only frame does not replace an already complete token snapshot.
++        // A billing-only frame does not replace the last token snapshot, even if a count was missing.
 +        // Any new token counter still replaces that snapshot; never stitch partials.
-+        if (previousUsage && !previousUsage.unreported && !previousUsage.missingTokens?.input && !previousUsage.missingTokens?.output &&
++        if (previousUsage && !previousUsage.unreported &&
 +            rawUsage.prompt_tokens == null && rawUsage.completion_tokens == null && rawUsage.total_tokens == null &&
 +            rawUsage.prompt_tokens_details?.cached_tokens == null && rawUsage.prompt_tokens_details?.cache_write_tokens == null &&
 +            rawUsage.prompt_cache_hit_tokens == null && rawUsage.cached_tokens == null &&

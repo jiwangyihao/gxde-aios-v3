@@ -31,9 +31,13 @@ test.skipIf(process.platform !== 'linux')('native OpenAI billing preserves unkno
       reportedCost:reported(0.125), estimatedCost:estimated(0.038)}, reportedTotals:{CAD:0.125}},
     {id:'bill-after-tokens-zero', usage:{inputTokens:8, outputTokens:2, totalTokens:10,
       reportedCost:reported(0), estimatedCost:estimated(0.038)}, reportedTotals:{CAD:0}},
+    {id:'input-before-bill', usage:{...inputOnly, reportedCost:reported(0.125)}, reportedTotals:{CAD:0.125}},
+    {id:'bill-before-input', usage:{...inputOnly, reportedCost:reported(0.125)}, reportedTotals:{CAD:0.125}},
+    {id:'output-before-zero-bill', usage:{...outputOnly, reportedCost:reported(0)}, reportedTotals:{CAD:0}},
+    {id:'zero-bill-before-output', usage:{...outputOnly, reportedCost:reported(0)}, reportedTotals:{CAD:0}},
     {id:'no-usage', usage:null, reportedTotals:{}},
   ];
-  expect(live).toEqual({phase:'write', cases, modelRequests:15, nativeStreams:15, sameSession:false,
+  expect(live).toEqual({phase:'write', cases, modelRequests:cases.length, nativeStreams:cases.length, sameSession:false,
     authoritativeEvents:true, publicEvents:true, durableEvents:true, projections:true, blockedNetwork:0});
   expect(cold).toEqual({phase:'reopen', cases, modelRequests:0, nativeStreams:0,
     freshHost:true, durableEvents:true, publicEvents:true, projections:true, blockedNetwork:0});
