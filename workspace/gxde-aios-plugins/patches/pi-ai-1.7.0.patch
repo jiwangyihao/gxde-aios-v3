@@ -1,0 +1,52 @@
+diff --git a/dist/api/openai-completions.js b/dist/api/openai-completions.js
+--- a/dist/api/openai-completions.js
++++ b/dist/api/openai-completions.js
+@@ -1120,7 +1120,7 @@
+     });
+ }
+ function parseChunkUsage(
+-// OpenRouter adds billing fields to streamed usage at runtime,
++// Compatible providers add billing fields to streamed usage at runtime,
+ // although the OpenAI SDK does not type those fields.
+ rawUsage, model) {
+     const promptTokens = rawUsage.prompt_tokens || 0;
+@@ -1150,9 +1150,20 @@
+         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+     };
+     calculateCost(model, usage);
+-    if (isOpenRouterModel(model)) {
++    const isOpenRouter = isOpenRouterModel(model);
++    if (isOpenRouter) {
+         applyOpenRouterReportedCost(usage, rawUsage);
+     }
++    // OpenRouter's raw cost can be only the router fee for BYOK requests.
++    // Expose its full billed total only when the existing accounting is complete.
++    const amount = isOpenRouter
++        ? (usage.cost.totalFromProvider === true ? usage.cost.total : undefined)
++        : rawUsage.cost;
++    const { currency } = rawUsage;
++    if (typeof amount === "number" && Number.isFinite(amount) && amount >= 0 &&
++        typeof currency === "string" && /^[A-Z]{3}$/.test(currency)) {
++        usage.reportedCost = { amount, currency, source: "upstream" };
++    }
+     return usage;
+ }
+ function mapStopReason(reason) {
+diff --git a/dist/types.d.ts b/dist/types.d.ts
+--- a/dist/types.d.ts
++++ b/dist/types.d.ts
+@@ -316,6 +316,14 @@
+      */
+     imageOutput?: number;
+     totalTokens: number;
++    /** Explicit upstream billing, independent of catalog-derived cost estimates. */
++    reportedCost?: {
++        /** Finite nonnegative amount, including an explicitly reported zero. */
++        amount: number;
++        /** Explicit uppercase three-letter currency code. */
++        currency: string;
++        source: "upstream";
++    };
+     cost: {
+         /** Catalog-derived input cost. */
+         input: number;
