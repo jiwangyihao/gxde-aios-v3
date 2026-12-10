@@ -1,6 +1,7 @@
 #include "MascotPacks.h"
 #include "KitDocument.h"
 
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
@@ -51,34 +52,34 @@ QByteArray staticPng(const QString &path, QString *error)
 {
     auto fail = [error](const QString &message) { if (error) *error = message; return QByteArray(); };
     QFile file(path);
-    if (path.isEmpty() || file.size() > 1048576 || !file.open(QIODevice::ReadOnly)) return fail("PNG is missing, unreadable, or exceeds 1 MiB");
+    if (path.isEmpty() || file.size() > 1048576 || !file.open(QIODevice::ReadOnly)) return fail(QCoreApplication::translate("MascotPacks", "PNG is missing, unreadable, or exceeds 1 MiB"));
     const auto bytes = file.read(1048577);
-    if (bytes.size() > 1048576 || !bytes.startsWith(QByteArray::fromHex("89504e470d0a1a0a"))) return fail("Artwork must be a PNG file");
+    if (bytes.size() > 1048576 || !bytes.startsWith(QByteArray::fromHex("89504e470d0a1a0a"))) return fail(QCoreApplication::translate("MascotPacks", "Artwork must be a PNG file"));
     qsizetype offset = 8;
     bool end = false;
     while (offset + 12 <= bytes.size()) {
         const auto length = qFromBigEndian<quint32>(bytes.constData() + offset);
-        if (length > quint64(bytes.size() - offset - 12)) return fail("Truncated PNG chunk");
+        if (length > quint64(bytes.size() - offset - 12)) return fail(QCoreApplication::translate("MascotPacks", "Truncated PNG chunk"));
         const auto type = bytes.mid(offset + 4, 4);
-        if (type == "acTL" || type == "fcTL" || type == "fdAT") return fail("Animated PNG artwork is not permitted");
+        if (type == "acTL" || type == "fcTL" || type == "fdAT") return fail(QCoreApplication::translate("MascotPacks", "Animated PNG artwork is not permitted"));
         quint32 crc = 0xffffffffU;
         for (qsizetype i = offset + 4; i < offset + 8 + length; ++i) {
             crc ^= quint8(bytes.at(i));
             for (int bit = 0; bit < 8; ++bit) crc = (crc >> 1) ^ ((crc & 1) ? 0xedb88320U : 0);
         }
-        if ((crc ^ 0xffffffffU) != qFromBigEndian<quint32>(bytes.constData() + offset + 8 + length)) return fail("PNG checksum is invalid");
+        if ((crc ^ 0xffffffffU) != qFromBigEndian<quint32>(bytes.constData() + offset + 8 + length)) return fail(QCoreApplication::translate("MascotPacks", "PNG checksum is invalid"));
         offset += qsizetype(length) + 12;
         if (type == "IEND") { end = length == 0 && offset == bytes.size(); break; }
     }
-    if (!end) return fail("PNG is incomplete or has trailing data");
+    if (!end) return fail(QCoreApplication::translate("MascotPacks", "PNG is incomplete or has trailing data"));
     QBuffer buffer;
     buffer.setData(bytes);
     buffer.open(QIODevice::ReadOnly);
     QImageReader reader(&buffer, "png");
     const auto size = reader.size();
     if (!size.isValid() || size.width() > 4096 || size.height() > 4096 || qint64(size.width()) * size.height() * 4 > 16 * 1048576)
-        return fail("PNG exceeds the 4096-side or 16 MiB decoded-image budget");
-    if (reader.read().isNull()) return fail("PNG decoder rejected the artwork");
+        return fail(QCoreApplication::translate("MascotPacks", "PNG exceeds the 4096-side or 16 MiB decoded-image budget"));
+    if (reader.read().isNull()) return fail(QCoreApplication::translate("MascotPacks", "PNG decoder rejected the artwork"));
     return bytes;
 }
 }
@@ -105,17 +106,17 @@ QVariantList discover(const QString &root, QStringList *issues)
     const auto children = directory.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
     int examined = 0;
     for (const auto &child : children) {
-        if (packs.size() >= 64 || ++examined > 256) { if (issues) issues->append("Pack discovery limit reached"); break; }
+        if (packs.size() >= 64 || ++examined > 256) { if (issues) issues->append(QCoreApplication::translate("MascotPacks", "Pack discovery limit reached")); break; }
         const auto base = child.canonicalFilePath();
         if (!base.startsWith(canonicalRoot + '/')) {
-            if (issues) issues->append(child.fileName() + ": pack directory escapes the selected root");
+            if (issues) issues->append(QCoreApplication::translate("MascotPacks", "%1: pack directory escapes the selected root").arg(child.fileName()));
             continue;
         }
         const QString manifest = containedAsset(base, "mascot.json");
-        if (manifest.isEmpty()) { if (issues) issues->append(child.fileName() + ": missing or escaping mascot.json"); continue; }
+        if (manifest.isEmpty()) { if (issues) issues->append(QCoreApplication::translate("MascotPacks", "%1: missing or escaping mascot.json").arg(child.fileName())); continue; }
         QFile file(manifest);
         if (file.size() > 16384 || !file.open(QIODevice::ReadOnly)) {
-            if (issues) issues->append(child.fileName() + ": manifest is unreadable or exceeds 16 KiB");
+            if (issues) issues->append(QCoreApplication::translate("MascotPacks", "%1: manifest is unreadable or exceeds 16 KiB").arg(child.fileName()));
             continue;
         }
         QJsonParseError parseError;
@@ -124,47 +125,47 @@ QVariantList discover(const QString &root, QStringList *issues)
         const auto object = document.object();
         QString error;
         if (parseError.error != QJsonParseError::NoError || !document.isObject() || object.value("version").toDouble() != 2)
-            error = "expected a frozen version 2 JSON object";
+            error = QCoreApplication::translate("MascotPacks", "expected a frozen version 2 JSON object");
         static const QRegularExpression idPattern(QStringLiteral("^[a-z][a-z0-9.-]{0,63}$"));
         const auto id = object.value("id").toString(), name = object.value("name").toString();
-        if (!idPattern.match(id).hasMatch() || ids.contains(id) || name.trimmed().isEmpty() || name.toUcs4().size() > 2000) error = "invalid name or invalid/duplicate pack id";
-        if (!onlyFields(object, {"version", "id", "name", "assets"})) error = "unknown manifest fields are not allowed";
+        if (!idPattern.match(id).hasMatch() || ids.contains(id) || name.trimmed().isEmpty() || name.toUcs4().size() > 2000) error = QCoreApplication::translate("MascotPacks", "invalid name or invalid/duplicate pack id");
+        if (!onlyFields(object, {"version", "id", "name", "assets"})) error = QCoreApplication::translate("MascotPacks", "unknown manifest fields are not allowed");
         const auto assets = object.value("assets").toObject();
-        if (!onlyFields(assets, {"light", "dark"})) error = "unknown theme fields are not allowed";
+        if (!onlyFields(assets, {"light", "dark"})) error = QCoreApplication::translate("MascotPacks", "unknown theme fields are not allowed");
         const bool reviewedManifest = id == QStringLiteral("spark.sparky") && matchesPin(manifestBytes, sparkyManifest);
         QVariantMap artworks;
         QStringList canonicalAssets;
         for (const auto &theme : {"light", "dark"}) {
             const auto artwork = assets.value(theme).toObject();
-            if (!onlyFields(artwork, {"path", "author", "source", "license", "copyright", "changes", "licenseUrl", "licenseFile"})) error = QString("%1 artwork has unknown fields").arg(theme);
+            if (!onlyFields(artwork, {"path", "author", "source", "license", "copyright", "changes", "licenseUrl", "licenseFile"})) error = QCoreApplication::translate("MascotPacks", "%1 artwork has unknown fields").arg(theme);
             QVariantMap safe;
             for (const auto &field : {"path", "author", "source", "license", "copyright", "changes"}) {
                 const auto value = artwork.value(field);
                 if (!value.isString() || value.toString().trimmed().isEmpty() || value.toString().toUcs4().size() > 2000)
-                    error = QString("%1 artwork is missing valid %2 metadata").arg(theme, field);
+                    error = QCoreApplication::translate("MascotPacks", "%1 artwork is missing valid %2 metadata").arg(theme, field);
                 safe.insert(field, value.toString());
             }
-            if (!citation(artwork.value("source"))) error = QString("%1 source must be a credential-free HTTPS URL").arg(theme);
+            if (!citation(artwork.value("source"))) error = QCoreApplication::translate("MascotPacks", "%1 source must be a credential-free HTTPS URL").arg(theme);
             const auto relative = artwork.value("path").toString();
             const auto path = portablePath(relative, ".png") ? containedAsset(base, relative) : QString();
             canonicalAssets.append(path);
             QString pngError;
             if (staticPng(path, &pngError).isEmpty()) error = QString("%1: %2").arg(theme, pngError);
-            if (!artwork.contains("licenseUrl") && !artwork.contains("licenseFile")) error = QString("%1 needs a licenseUrl or licenseFile").arg(theme);
+            if (!artwork.contains("licenseUrl") && !artwork.contains("licenseFile")) error = QCoreApplication::translate("MascotPacks", "%1 needs a licenseUrl or licenseFile").arg(theme);
             if (artwork.contains("licenseUrl")) {
-                if (!citation(artwork.value("licenseUrl"))) error = QString("%1 licenseUrl must be a credential-free HTTPS URL").arg(theme);
+                if (!citation(artwork.value("licenseUrl"))) error = QCoreApplication::translate("MascotPacks", "%1 licenseUrl must be a credential-free HTTPS URL").arg(theme);
                 safe.insert("licenseUrl", artwork.value("licenseUrl").toString());
             }
             if (artwork.contains("licenseFile")) {
                 const auto relativeLicense = artwork.value("licenseFile").toString();
                 const auto licensePath = portablePath(relativeLicense, ".txt") ? containedAsset(base, relativeLicense) : QString();
                 QFile license(licensePath);
-                if (licensePath.isEmpty() || license.size() > 16384 || !license.open(QIODevice::ReadOnly)) error = QString("%1 licenseFile is not a contained readable file of at most 16 KiB").arg(theme);
+                if (licensePath.isEmpty() || license.size() > 16384 || !license.open(QIODevice::ReadOnly)) error = QCoreApplication::translate("MascotPacks", "%1 licenseFile is not a contained readable file of at most 16 KiB").arg(theme);
                 else {
                     QStringDecoder decoder(QStringDecoder::Utf8);
                     const auto bytes = license.read(16385);
                     const QString licenseText = decoder(bytes);
-                    if (bytes.size() > 16384 || decoder.hasError()) error = QString("%1 licenseFile must be bounded UTF-8 text").arg(theme);
+                    if (bytes.size() > 16384 || decoder.hasError()) error = QCoreApplication::translate("MascotPacks", "%1 licenseFile must be bounded UTF-8 text").arg(theme);
                     safe.insert("licenseText", licenseText);
                     safe.insert("licenseFile", relativeLicense);
                     if (reviewedManifest && matchesPin(bytes, sparkyNotice))
@@ -176,7 +177,7 @@ QVariantList discover(const QString &root, QStringList *issues)
         if (canonicalAssets.size() == 2 && canonicalAssets[0] == canonicalAssets[1]) {
             auto light = artworks.value("light").toMap(), dark = artworks.value("dark").toMap();
             light.remove("path"); dark.remove("path");
-            if (light != dark) error = "A shared artwork file must have identical attribution in both themes";
+            if (light != dark) error = QCoreApplication::translate("MascotPacks", "A shared artwork file must have identical attribution in both themes");
         }
         if (!error.isEmpty()) { if (issues) issues->append(child.fileName() + ": " + error); continue; }
         ids.insert(id);
@@ -189,13 +190,13 @@ QString image(const QVariantMap &pack, bool dark, QString *error, QVariantMap *d
     if (displayedArtwork) displayedArtwork->clear();
     const auto directory = pack.value("directory").toString();
     if (QFileInfo(directory).canonicalFilePath() != directory || !directory.startsWith(pack.value("root").toString() + '/')) {
-        if (error) *error = "The pack directory is no longer contained in the selected root";
+        if (error) *error = QCoreApplication::translate("MascotPacks", "The pack directory is no longer contained in the selected root");
         return {};
     }
     const auto artwork = pack.value("assets").toMap().value(dark ? "dark" : "light").toMap();
     const auto path = containedAsset(directory, artwork.value("path").toString());
     if (artwork.contains("licenseFile") && containedAsset(directory, artwork.value("licenseFile").toString()).isEmpty()) {
-        if (error) *error = "The active artwork's license file is unavailable";
+        if (error) *error = QCoreApplication::translate("MascotPacks", "The active artwork's license file is unavailable");
         return {};
     }
     const auto bytes = staticPng(path, error);
@@ -214,12 +215,12 @@ QString image(const QVariantMap &pack, bool dark, QString *error, QVariantMap *d
 QString credit(const QVariantMap &pack, bool dark)
 {
     const auto artwork = pack.value("assets").toMap().value(dark ? "dark" : "light").toMap();
-    QString result = QString("%1 · %2\n%3\nLicense: %4\nSource: %5\nChanges: %6")
+    QString result = QCoreApplication::translate("MascotPacks", "%1 · %2\n%3\nLicense: %4\nSource: %5\nChanges: %6")
         .arg(pack.value("name").toString(), artwork.value("author").toString(), artwork.value("copyright").toString(),
              artwork.value("license").toString(), artwork.value("source").toString(), artwork.value("changes").toString());
-    result += "\nArtwork: " + artwork.value("path").toString();
+    result += u'\n' + QCoreApplication::translate("MascotPacks", "Artwork: %1").arg(artwork.value("path").toString());
     if (artwork.contains("licenseUrl")) result += "\n" + artwork.value("licenseUrl").toString();
-    if (artwork.contains("licenseFile")) result += "\nLicense file: " + artwork.value("licenseFile").toString();
+    if (artwork.contains("licenseFile")) result += u'\n' + QCoreApplication::translate("MascotPacks", "License file: %1").arg(artwork.value("licenseFile").toString());
     return result;
 }
 }

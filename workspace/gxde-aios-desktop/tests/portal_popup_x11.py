@@ -481,6 +481,9 @@ class Proof:
         dialog = self.until(lambda: self.window(SETTINGS), 'The native settings window did not map')
         require(self.native.property(dialog['xid'], 'WM_TRANSIENT_FOR') == [window['xid']],
                 'Settings does not belong to the genuine workbench')
+        tab = self.control(SETTINGS, '桌面集成', role='list item')
+        tx, ty, tw, th = tab.rect
+        _run('xdotool', 'mousemove', tx+tw//2, ty+th//2, 'click', 1)
         x, y, width, height = dialog['rect']
         low, high = y + 48, y + height - 28
         wheel_x, wheel_y = x + 3 * width // 4, (low + high) // 2

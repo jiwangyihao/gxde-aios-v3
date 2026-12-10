@@ -254,6 +254,15 @@ class UI:
     def control(self, name):
         # Scroll only the owned settings viewport; never activate an off-viewport control.
         xid = self.window(SETTINGS)
+        group = '桌面集成' if name == OPTION else '引擎连接'
+        def entry():
+            return next((n for n in self.access.nodes(self.current['pid'], role='list item')
+                         if n.visible and n.name == group), None)
+        target = wait(group, entry)
+        if not target.states & (1 << 23):
+            tx, ty, tw, th = target.rect
+            _run('xdotool', 'mousemove', tx+tw//2, ty+th//2, 'click', 1)
+            wait('selected ' + group, lambda: (n := entry()) and n.states & (1 << 23))
         geometry = dict(row.split('=', 1) for row in _run('xdotool', 'getwindowgeometry', '--shell', xid).splitlines())
         x, y, width, height = (int(geometry[key]) for key in ('X', 'Y', 'WIDTH', 'HEIGHT'))
         for _ in range(24):

@@ -45,9 +45,9 @@ Item {
     ColumnLayout {
         id: contents
         width: page.width; spacing: Metrics.spaceM
-        GX.Label { Layout.fillWidth: true; text: qsTr("桌面到 DSH 的连接代理"); font.bold: true; font.pixelSize: Metrics.titleSize; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading }
         GX.Label {
             Layout.fillWidth: true; wrapMode: Text.WordWrap
+            color: GX.GxdePalette.dialogMessage
             text: qsTr("此代理只用于桌面连接指定的 DSH HTTPS 地址及其实时连接，本机回环地址始终直连。系统代理和引擎的对外请求不受影响。更换路由后，请打开“引擎连接”重新登录。")
         }
         Flow {
@@ -61,12 +61,14 @@ Item {
             GX.Label { text: qsTr("代理绑定的 DSH 地址") }
             GX.TextField {
                 id: targetField; Accessible.name: qsTr("代理绑定的 DSH 地址"); Layout.fillWidth: true; selectByMouse: true
+                background: SettingsFieldBackground { editor: targetField }
                 onTextEdited: page.clearAuth()
             }
             GX.Label { text: qsTr("HTTP 代理地址") }
             GX.TextField {
                 id: via; Accessible.name: qsTr("HTTP 代理地址"); Layout.fillWidth: true; selectByMouse: true
                 onTextEdited: page.clearAuth()
+                background: SettingsFieldBackground { editor: via }
             }
             GX.Label {
                 Layout.fillWidth: true; wrapMode: Text.WordWrap
@@ -75,16 +77,18 @@ Item {
             }
             GX.TextField {
                 id: user; Accessible.name: qsTr("代理用户名"); placeholderText: qsTr("代理用户名"); Layout.fillWidth: true
+                background: SettingsFieldBackground { editor: user }
                 enabled: page.editing
                 echoMode: TextInput.Password; inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
             }
             GX.TextField {
                 id: password; Accessible.name: qsTr("代理密码"); placeholderText: qsTr("代理密码"); Layout.fillWidth: true
                 enabled: page.editing
+                background: SettingsFieldBackground { editor: password }
                 echoMode: TextInput.Password; inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
             }
         }
-        GX.Button {
+        SettingsActionButton {
             highlighted: true
             enabled: page.editing
             text: qsTr("保存桌面连接代理")

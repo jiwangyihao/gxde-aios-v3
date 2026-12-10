@@ -50,6 +50,20 @@ Item {
         }
     }
 
+    // Keep the field label above the frame instead of erasing a segment of its top border.
+    component FieldGroup: GX.GroupBox {
+        id: group
+        background: Item {
+            Rectangle {
+                anchors.fill: parent
+                anchors.topMargin: group.titleHeight + group.spacing / 2
+                radius: Metrics.radiusS
+                color: GX.GxdePalette.dialogBackground
+                border.color: GX.GxdePalette.frameBorder
+            }
+        }
+    }
+
     ColumnLayout {
         id: contents
         width: root.width
@@ -57,22 +71,10 @@ Item {
 
         RowLayout {
             Layout.fillWidth: true
-            ColumnLayout {
+            GX.Label {
                 Layout.fillWidth: true
-                spacing: Metrics.spaceM
-                GX.Label {
-                    text: qsTr("远程访问")
-                    Layout.fillWidth: true
-                    font.pixelSize: Metrics.titleSize
-                    wrapMode: Text.Wrap
-                    Accessible.role: Accessible.Heading
-                    font.bold: true
-                }
-                GX.Label {
-                    Layout.fillWidth: true
-                    text: qsTr("管理此电脑上的远程连接与手机配对")
-                    wrapMode: Text.WordWrap
-                }
+                text: qsTr("管理此电脑上的远程连接与手机配对")
+                wrapMode: Text.WordWrap
             }
             GX.BusyIndicator {
                 running: root.remote.busy
@@ -115,7 +117,7 @@ Item {
             wrapMode: Text.WordWrap
         }
 
-        GX.GroupBox {
+        FieldGroup {
             title: qsTr("此电脑")
             Layout.fillWidth: true
             ColumnLayout {
@@ -184,7 +186,7 @@ Item {
             }
         }
 
-        GX.GroupBox {
+        FieldGroup {
             title: qsTr("配对手机")
             Layout.fillWidth: true
             ColumnLayout {
@@ -249,6 +251,7 @@ Item {
                 }
                 GX.TextField {
                     id: verificationCode
+                    background: SettingsFieldBackground { editor: verificationCode }
                     objectName: "remoteVerificationCode"
                     property string consentScope: ""
                     Layout.fillWidth: true
@@ -297,7 +300,7 @@ Item {
             }
         }
 
-        GX.GroupBox {
+        FieldGroup {
             title: qsTr("已认证的在线设备")
             Layout.fillWidth: true
             ColumnLayout {
@@ -337,7 +340,7 @@ Item {
                                 Layout.fillWidth: true
                                 text: qsTr("已连接 · %1 · %2\n%3")
                                       .arg(modelData.platform || qsTr("未知平台"))
-                                      .arg(modelData.transport).arg(modelData.deviceId)
+                                      .arg(modelData.transport === "Unknown" ? qsTr("未知传输方式") : modelData.transport).arg(modelData.deviceId)
                                 textFormat: Text.PlainText
                                 wrapMode: Text.WrapAnywhere
                             }
@@ -352,7 +355,7 @@ Item {
             }
         }
 
-        GX.GroupBox {
+        FieldGroup {
             title: qsTr("DSH 工具操作审批")
             Layout.fillWidth: true
             ColumnLayout {

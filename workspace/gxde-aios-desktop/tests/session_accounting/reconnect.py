@@ -227,7 +227,7 @@ class Reconnect:
         self.settings_rect = tuple(int(w.re.search(r'^\s*' + w.re.escape(name) + r':\s*(-?\d+)',
                                                   geometry, w.re.M)[1]) for name in
                                    ('Absolute upper-left X', 'Absolute upper-left Y', 'Width', 'Height'))
-        self.control('连接到 DSH')
+        self.control('连接')
         w.record['settings'] = {'owner': {'pid': self.ui.main.pid, 'xid': self.settings_xid},
                                 'mainXid': self.win.xid, 'title': title, 'rect': self.settings_rect}
         w.persist()
@@ -237,7 +237,8 @@ class Reconnect:
 
         def editable():
             tree = self.settings_tree()
-            heading, login = self.named(tree, '连接到 DSH'), self.named(tree, '连接')
+            heading = self.named(tree, '启动 dsh web 后，在这里粘贴它输出的完整启动链接。凭据只保存在内存中。')
+            login = self.named(tree, '连接')
             if not heading or not login:
                 return None
             fields = []

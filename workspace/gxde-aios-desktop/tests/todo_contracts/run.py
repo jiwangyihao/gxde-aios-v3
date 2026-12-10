@@ -210,6 +210,7 @@ class Lab:
 
 def inside(case):
     assert case in CASES and str(HERE).startswith('/mnt/source/')
+    sys.path.insert(0, str(HERE.parent))  # Installed UI cases also use the shared desktop test helpers.
     for ns in ('mnt','pid','net','ipc','uts','user'):
         assert os.readlink('/proc/self/ns/'+ns) != os.environ['TODO_OUTER_'+ns], 'Inherited '+ns
     assert {name for _,name in socket.if_nameindex()} == {'lo'}, 'Namespace must have loopback only'

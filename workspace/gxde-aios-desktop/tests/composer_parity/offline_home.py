@@ -49,7 +49,7 @@ class OfflineHome(Journey):
         transient=self.commands.text('xprop','-id',xid,'WM_TRANSIENT_FOR')
         parent=re.search(r'window id # (0x[0-9a-fA-F]+)',transient)
         require(parent and int(parent[1],16)==self.xid,'Settings opened for another workbench')
-        self.ui.find('连接到 DSH')
+        self.ui.find('添加聊天宿主')
         return xid
 
     def close_settings(self):
@@ -59,7 +59,7 @@ class OfflineHome(Journey):
 
     def login(self):
         self.settings()
-        heading=self.ui.find('连接到 DSH'); login=self.ui.find('连接')
+        heading=self.ui.find('启动 dsh web 后，在这里粘贴它输出的完整启动链接。凭据只保存在内存中。'); login=self.ui.find('连接')
         def editable():
             fields = [n for n in self.ui.nodes() if n.visible and n.enabled and n.states & EDITABLE
                       and n.name in ('','DSH 启动链接') and n.rect[1]>=heading.rect[1]+heading.rect[3]

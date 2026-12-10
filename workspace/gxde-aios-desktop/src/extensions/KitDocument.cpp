@@ -1,6 +1,7 @@
 #include "KitDocument.h"
 #include "FrozenSlots.h"
 
+#include <QCoreApplication>
 #include <QBuffer>
 #include <QImageReader>
 #include <QImage>
@@ -351,39 +352,39 @@ QJsonObject action(const QJsonValue &value)
 QJsonArray allowedEffects(const QJsonArray &effects, QStringList *issues, bool deferred, bool staticAction)
 {
     QJsonArray out;
-    if (effects.size() > 4 && issues) issues->append("Effect count exceeds four; additional effects were discarded");
+    if (effects.size() > 4 && issues) issues->append(QCoreApplication::translate("KitDocument", "Effect count exceeds four; additional effects were discarded"));
     for (qsizetype i = 0; i < qMin(effects.size(), qsizetype(4)); ++i) {
         const auto effect = effects[i].toObject();
         const auto type = effect.value("type").toString();
         QString error;
         QJsonObject safe{{"type", type}};
-        if (deferred && !QStringList{"insert", "copy", "toast", "patch"}.contains(type)) error = "Effect is not allowed after a deferred action";
-        else if (staticAction && (type == "patch" || type == "refresh")) error = "Static action cannot patch or refresh";
+        if (deferred && !QStringList{"insert", "copy", "toast", "patch"}.contains(type)) error = QCoreApplication::translate("KitDocument", "Effect is not allowed after a deferred action");
+        else if (staticAction && (type == "patch" || type == "refresh")) error = QCoreApplication::translate("KitDocument", "Static action cannot patch or refresh");
         else if (type == "insert" || type == "copy" || type == "toast") {
             const auto value = effect.value("text");
             const int max = type == "insert" ? 2000 : type == "copy" ? 8000 : 40;
-            if (!value.isString() || value.toString().isEmpty() || value.toString().size() > max * 2 || value.toString().toUcs4().size() > max) error = "Effect text has an invalid length";
+            if (!value.isString() || value.toString().isEmpty() || value.toString().size() > max * 2 || value.toString().toUcs4().size() > max) error = QCoreApplication::translate("KitDocument", "Effect text has an invalid length");
             else safe.insert("text", value);
         } else if (type == "command") {
-            if (!validActionId(effect.value("name").toString()) || (effect.contains("args") && !effect.value("args").isString()) || effect.value("args").toString().size() > 500) error = "Invalid command data";
+            if (!validActionId(effect.value("name").toString()) || (effect.contains("args") && !effect.value("args").isString()) || effect.value("args").toString().size() > 500) error = QCoreApplication::translate("KitDocument", "Invalid command data");
             else { safe.insert("name", effect.value("name")); safe.insert("args", effect.value("args").toString()); }
         } else if (type == "open") {
             const auto page = effect.value("page").toString();
-            if (!(page.startsWith("panel:") && validId(page.mid(6))) && !QStringList{"settings", "plugins", "sessions"}.contains(page)) error = "Page is not supported by this native host";
+            if (!(page.startsWith("panel:") && validId(page.mid(6))) && !QStringList{"settings", "plugins", "sessions"}.contains(page)) error = QCoreApplication::translate("KitDocument", "Page is not supported by this native host");
             else safe.insert("page", page);
         } else if (type == "link") {
             const auto value = effect.value("url").toString();
             const QUrl url(value, QUrl::StrictMode);
-            if (value.size() > 2048 || !url.isValid() || url.scheme() != "https" || url.host().isEmpty() || !url.userInfo().isEmpty()) error = "Only credential-free HTTPS links are allowed";
+            if (value.size() > 2048 || !url.isValid() || url.scheme() != "https" || url.host().isEmpty() || !url.userInfo().isEmpty()) error = QCoreApplication::translate("KitDocument", "Only credential-free HTTPS links are allowed");
             else safe.insert("url", url.toString());
         } else if (type == "refresh" || type == "patch") {
-            if (effect.contains("id") && !validId(effect.value("id").toString())) error = "Invalid target contribution";
-            else if (type == "patch" && (!effect.value("data").isObject() || QJsonDocument(effect.value("data").toObject()).toJson(QJsonDocument::Compact).size() > 16384)) error = "Patch must be an object of at most 16 KiB";
+            if (effect.contains("id") && !validId(effect.value("id").toString())) error = QCoreApplication::translate("KitDocument", "Invalid target contribution");
+            else if (type == "patch" && (!effect.value("data").isObject() || QJsonDocument(effect.value("data").toObject()).toJson(QJsonDocument::Compact).size() > 16384)) error = QCoreApplication::translate("KitDocument", "Patch must be an object of at most 16 KiB");
             else {
                 if (effect.contains("id")) safe.insert("id", effect.value("id"));
                 if (type == "patch") safe.insert("data", effect.value("data"));
             }
-        } else error = "Unsupported effect: " + type.left(80);
+        } else error = QCoreApplication::translate("KitDocument", "Unsupported effect: %1").arg(type.left(80));
         if (error.isEmpty()) out.append(safe);
         else if (issues) issues->append(QString("effects[%1]: %2").arg(i).arg(error));
     }
@@ -397,27 +398,27 @@ bool validAsset(const QString &source)
 QString rasterDataUrl(const QByteArray &bytes, QString *error)
 {
     auto fail = [error](const QString &message) { if (error) *error = message; return QString(); };
-    if (bytes.isEmpty() || bytes.size() > 1048576) return fail("Image exceeds the 1 MiB limit or is empty");
+    if (bytes.isEmpty() || bytes.size() > 1048576) return fail(QCoreApplication::translate("KitDocument", "Image exceeds the 1 MiB limit or is empty"));
     QBuffer buffer;
     buffer.setData(bytes);
     buffer.open(QIODevice::ReadOnly);
     QImageReader reader(&buffer);
     const QByteArray format = reader.format().toLower();
-    if (format != "png" && format != "jpeg" && format != "jpg" && format != "webp" && format != "gif") return fail("Only PNG, JPEG, WebP and GIF raster images are supported");
+    if (format != "png" && format != "jpeg" && format != "jpg" && format != "webp" && format != "gif") return fail(QCoreApplication::translate("KitDocument", "Only PNG, JPEG, WebP and GIF raster images are supported"));
     const auto size = reader.size();
-    if (!size.isValid() || size.width() > 4096 || size.height() > 4096 || qint64(size.width()) * size.height() > 4000000) return fail("Image pixel budget exceeded");
-    if (reader.read().isNull()) return fail("Image decoder rejected the file");
+    if (!size.isValid() || size.width() > 4096 || size.height() > 4096 || qint64(size.width()) * size.height() > 4000000) return fail(QCoreApplication::translate("KitDocument", "Image pixel budget exceeded"));
+    if (reader.read().isNull()) return fail(QCoreApplication::translate("KitDocument", "Image decoder rejected the file"));
     const auto mime = format == "jpg" ? QByteArray("jpeg") : format;
     return "data:image/" + QString::fromLatin1(mime) + ";base64," + QString::fromLatin1(bytes.toBase64());
 }
 QString inlineImage(const QString &source, QString *error)
 {
     static const QRegularExpression re(QStringLiteral("^data:image/(png|jpeg|webp|gif);base64,([A-Za-z0-9+/=\\s]+)$"));
-    if (source.size() > 65536) { if (error) *error = "Inline image exceeds 64 KiB"; return {}; }
+    if (source.size() > 65536) { if (error) *error = QCoreApplication::translate("KitDocument", "Inline image exceeds 64 KiB"); return {}; }
     const auto match = re.match(source);
-    if (!match.hasMatch()) { if (error) *error = "Not an allowed inline raster image"; return {}; }
+    if (!match.hasMatch()) { if (error) *error = QCoreApplication::translate("KitDocument", "Not an allowed inline raster image"); return {}; }
     const auto decoded = QByteArray::fromBase64Encoding(match.captured(2).toLatin1(), QByteArray::AbortOnBase64DecodingErrors);
-    if (!decoded) { if (error) *error = "Invalid base64 image"; return {}; }
+    if (!decoded) { if (error) *error = QCoreApplication::translate("KitDocument", "Invalid base64 image"); return {}; }
     return rasterDataUrl(decoded.decoded, error);
 }
 }

@@ -10,6 +10,7 @@ class PlatformBridge final : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool available READ available NOTIFY changed)
     Q_PROPERTY(QString status READ status NOTIFY changed)
+    Q_PROPERTY(QString settingsStatus READ settingsStatus NOTIFY changed)
     Q_PROPERTY(QVariantList windows READ windows NOTIFY windowsChanged)
     Q_PROPERTY(bool gridRequiresDrag READ gridRequiresDrag CONSTANT)
     Q_PROPERTY(bool nativeGridActive READ nativeGridActive NOTIFY nativeGridActiveChanged)
@@ -30,6 +31,7 @@ public:
     ~PlatformBridge() override;
     bool available() const { return m_available; }
     QString status() const { return m_status; }
+    QString settingsStatus() const;
     QVariantList windows() const { return m_windows; }
     bool fullscreen() const { return m_fullscreen; }
     bool gridRequiresDrag() const;
@@ -104,6 +106,9 @@ private:
     QPointer<QWindow> m_window;
     QVariantList m_windows;
     QString m_status;
+    enum class StatusSource { Drag, Overlay, Windows };
+    StatusSource m_statusSource = StatusSource::Drag;
+    gxde::platform::Code m_statusCode = gxde::platform::Code::Ok;
     QString m_gridKey, m_gridStatus;
     QPointer<QWindow> m_gridWindow;
     QMetaObject::Connection m_gridVisibility, m_gridDestruction;

@@ -382,7 +382,10 @@ def _capture(lab, actor, label, view, proof, reference=None):
     with Image.open(OUTPUT / photo['file']) as image:
         assert image.mode in ('RGB', 'RGBA')
         dominant = max(image.getcolors(image.width * image.height), key=lambda item: item[0])[1][:3]
-    assert max(dominant) < 128, 'The captured installed surface is not actually dark'
+    if 'parentWindow' in view:  # The independent native entry form uses the fixture's light system palette.
+        assert min(dominant) > 192, 'Expected the light entry dialog, not the dark Todo panel'
+    else:
+        assert max(dominant) < 128, 'Expected the dark Todo panel'
     source = None
     if reference is not None:
         filename, digest, pixels = REFERENCES[reference]

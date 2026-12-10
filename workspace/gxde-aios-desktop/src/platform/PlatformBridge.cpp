@@ -290,6 +290,7 @@ PlatformBridge::PlatformBridge(QObject *parent) : QObject(parent), m_drag(create
     connect(m_navigation->tasks.get(), &ITaskWindows::windowsChanged, this, &PlatformBridge::refreshWindows);
     connect(m_theme.get(), &PlatformTheme::changed, this, &PlatformBridge::themeChanged);
     const auto state = m_drag->start();
+    m_statusCode = state.code;
     m_status = state ? tr("全局拖拽已启用") : state.message;
 }
 PlatformBridge::~PlatformBridge() {
@@ -385,8 +386,31 @@ void PlatformBridge::applyChatDecoration() {
     }
 }
 
+QString PlatformBridge::settingsStatus() const {
+    if (m_statusCode == Code::Ok) return tr("全局拖拽已启用");
+    QString reason;
+    switch (m_statusCode) {
+    case Code::Unsupported: reason = tr("当前平台不支持"); break;
+    case Code::Denied: reason = tr("权限被拒绝"); break;
+    case Code::Cancelled: reason = tr("操作已取消"); break;
+    case Code::NotFound: reason = tr("未找到所需资源"); break;
+    case Code::Invalid: reason = tr("请求无效"); break;
+    case Code::Busy: reason = tr("服务忙"); break;
+    case Code::Stopped: reason = tr("服务已停止"); break;
+    default: reason = tr("操作失败"); break;
+    }
+    if (m_statusSource == StatusSource::Overlay) return tr("未能显示传送门：%1").arg(reason);
+    if (m_statusSource == StatusSource::Windows) return tr("未能读取窗口列表：%1").arg(reason);
+    return tr("全局拖拽未启用：%1").arg(reason);
+}
+
 bool PlatformBridge::report(const Status &state) {
-    if (!state) { m_status = state.message; emit changed(); }
+    if (!state) {
+        m_status = state.message;
+        m_statusCode = state.code;
+        m_statusSource = StatusSource::Overlay;
+        emit changed();
+    }
     return bool(state);
 }
 bool PlatformBridge::gridRequiresDrag() const {
@@ -429,10 +453,12 @@ void PlatformBridge::refreshWindows() {
 #endif
     }
     const bool availabilityChanged = m_available != bool(state);
-    const bool statusChanged = !state && m_status != state.message;
+    const bool statusChanged = !state && (m_status != state.message || m_statusCode != state.code || m_statusSource != StatusSource::Windows);
     m_available = bool(state);
     if (!state) {
         m_status = state.message;
+        m_statusCode = state.code;
+        m_statusSource = StatusSource::Windows;
         m_gridKey.clear(); // The original session can still be cancelled; its cards are no longer safe.
         setWindows({});
         if (alive) setGridStatus(tr("窗口跃迁不可用：%1").arg(state.message));
