@@ -19,6 +19,7 @@ export const name = 'gxde-modelscope';
 export const inject = ['llm'];
 export const providerId = 'modelscope';
 export const baseURL = 'https://api-inference.modelscope.cn/v1';
+const origin = new URL(baseURL).origin;
 const api = 'openai-completions';
 const tokenRef = 'MODELSCOPE_ACCESS_TOKEN';
 const displayName = 'ModelScope';
@@ -31,7 +32,7 @@ const modelSchema = z.object({
   // metadata for a matching model id or silently invent a million-token context.
   contextWindow: z.number().step(1).min(1).required(),
   maxTokens: z.number().step(1).min(1).required(),
-  input: z.array(z.union(['text', 'image'])).default(['text']),
+  input: z.union([z.array(z.union(['text', 'image'])), z.const(undefined)]),
 });
 const profileSchema = z.object({
   apiKeyEnv: z.string().role('credential-ref').default(tokenRef),
@@ -48,7 +49,7 @@ interface ModelScopeModel {
   name?: string;
   contextWindow: number;
   maxTokens: number;
-  input: readonly ('text' | 'image')[];
+  input?: readonly ('text' | 'image')[];
 }
 interface Profiles {
   modelscope: {
@@ -75,9 +76,9 @@ function validate(providers: Profiles): void {
     if (!modelId.test(model.id) || seen.has(model.id)) {
       throw new LlmError('ModelScope model IDs must be unique namespace/name identifiers', 'INVALID_CONFIG');
     }
-    if (!model.input.length || !Number.isSafeInteger(model.contextWindow) || !Number.isSafeInteger(model.maxTokens)
+    if (model.input?.length === 0 || !Number.isSafeInteger(model.contextWindow) || !Number.isSafeInteger(model.maxTokens)
         || model.maxTokens > model.contextWindow) {
-      throw new LlmError('ModelScope models need explicit valid capacities and input modalities', 'INVALID_CONFIG');
+      throw new LlmError('ModelScope models need valid capacities and nonempty input modalities when specified', 'INVALID_CONFIG');
     }
     seen.add(model.id);
   }
@@ -88,7 +89,7 @@ function resolvedProfile(providers: Profiles): ResolvedPiAiProviderProfile {
   const profile = providers.modelscope;
   const models: Model<'openai-completions'>[] = profile.models.map(model => ({
     id: model.id, name: model.name ?? model.id, provider: providerId, api, baseUrl: baseURL,
-    input: [...model.input], contextWindow: model.contextWindow, maxTokens: model.maxTokens,
+    input: model.input ? [...model.input] : [], contextWindow: model.contextWindow, maxTokens: model.maxTokens,
     reasoning: false,
     // pi-ai requires these arithmetic slots. They are not vendor prices, do not
     // leave this transport as rates/charges, and are not exposed by discovery.
@@ -108,15 +109,23 @@ function resolvedProfile(providers: Profiles): ResolvedPiAiProviderProfile {
     stream: (model, context, options) => protocol.stream(model, context, options),
     streamSimple: (model, context, options) => protocol.streamSimple(model, context, options),
   };
-  return {
+  // Older PiAiAdapter types do not declare routeMetadata. Pass the extra facts
+  // structurally so the same provider also compiles against that release.
+  const resolved = {
     provider: providerId, displayName, api, baseURL, piProvider,
     apiKeyEnv: credentialRef(profile.apiKeyEnv),
     configuredMaxTokens: new Map(profile.models.map(model => [model.id, model.maxTokens])),
+    routeMetadata: new Map(models.map(model => [model.id, Object.freeze({
+      // Admission and history projection must see what the transport accepts.
+      // No declaration means no image support for calls, not catalog evidence.
+      origin, contextWindow: model.contextWindow, inputModalities: Object.freeze(model.input),
+    })])),
     modelErrors: new Map(), retryPolicy: resolveRetryPolicy(undefined, name),
     streamIdleTimeoutMs: 300_000, maxRequestImageBytes: 20 * 1024 * 1024,
     maxRequestImages: 50, imageOffloadCountQuantum: 10,
     requestImagePixelBudget: 2048 * 2048, requestImageMaxBytes: 1024 * 1024,
   };
+  return resolved;
 }
 
 /** Public catalog interrogation only. No settings write, refresh cache or fallback list. */
