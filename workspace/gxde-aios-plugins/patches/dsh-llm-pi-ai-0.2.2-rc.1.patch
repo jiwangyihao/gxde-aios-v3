@@ -1,11 +1,609 @@
 diff --git a/lib/index.js b/lib/index.js
+index f0836c2..9bcf563 100644
 --- a/lib/index.js
 +++ b/lib/index.js
-@@ -1458,6 +1458,7 @@
+@@ -14,6 +14,7 @@ import { isContextOverflow } from "@earendil-works/pi-ai/utils/overflow";
+ import { homedir } from "node:os";
+ import { access } from "node:fs/promises";
+ import { resolve } from "node:path";
++import { createHash } from "node:crypto";
+ //#region lib/types/replay.js
+ /**
+ * Durable pi-ai replay metadata and assistant-history reconstruction.
+@@ -645,6 +646,37 @@ function resolveModelCompat(provider, entry, route, base, api) {
+ 		...configured
+ 	} };
+ }
++/** Canonical HTTP(S) origin, never credentials or an endpoint path. */
++function httpOrigin(value) {
++	if (typeof value !== "string") return;
++	try {
++		const url = new URL(value);
++		if ((url.protocol === "https:" || url.protocol === "http:") && url.username === "" && url.password === "") return url.origin;
++	} catch {}
++}
++/** Explicit numeric rates only; descriptions and catalog costs are not quotes. */
++function validPricingRates(value) {
++	return value !== null && typeof value === "object" && !Array.isArray(value) && typeof value.currency === "string" && /^[A-Z]{3}$/.test(value.currency) && Number.isSafeInteger(value.perTokens) && value.perTokens > 0 && Number.isFinite(value.input) && value.input >= 0 && Number.isFinite(value.output) && value.output >= 0 && (value.cachedRead === void 0 || Number.isFinite(value.cachedRead) && value.cachedRead >= 0) && (value.cachedWrite === void 0 || Number.isFinite(value.cachedWrite) && value.cachedWrite >= 0);
++}
++/** Copy the allowed fields so no retained settings object can mutate a quote. */
++function validatedPricing(value) {
++	if (!validPricingRates(value) || typeof value.origin !== "string" || httpOrigin(value.origin) !== value.origin || value.source !== "custom" && value.source !== "provider" || typeof value.revision !== "string" || value.revision.length > 256 || !/^(?=[\s\S]*\S)[^\u0000-\u001f\u007f]+$/.test(value.revision)) return;
++	return Object.freeze({
++		currency: value.currency,
++		perTokens: value.perTokens,
++		input: value.input,
++		output: value.output,
++		...value.cachedRead === void 0 ? {} : { cachedRead: value.cachedRead },
++		...value.cachedWrite === void 0 ? {} : { cachedWrite: value.cachedWrite },
++		origin: value.origin,
++		source: value.source,
++		revision: value.revision
++	});
++}
++/** Display-only text; never interpreted as markup or numeric pricing. */
++function validPriceDescription(value) {
++	return typeof value === "string" && value.length <= 2048 && /^(?=[\s\S]*\S)[^\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]+$/.test(value);
++}
+ /**
+ * Materialize one route's catalog by merging the installed catalog defaults
+ * under the configured entries. A route with no configured `models` serves the
+@@ -681,6 +713,7 @@ function resolveRouteModels(request, validation = "strict") {
+ 	assertOfferedCompatFields(provider, "route", request.compat);
+ 	const seen = /* @__PURE__ */ new Set();
+ 	const configuredMaxTokens = /* @__PURE__ */ new Map();
++	const routeMetadata = /* @__PURE__ */ new Map();
+ 	const resolveEntry = (entry) => {
+ 		assertOfferedCompatFields(provider, `model "${entry.id}"`, entry.compat);
+ 		if (entry.id.length === 0) invalid(provider, "has a model with an empty id");
+@@ -691,20 +724,34 @@ function resolveRouteModels(request, validation = "strict") {
+ 		if (api === void 0) invalid(provider, `model "${entry.id}" needs an api; the installed catalog does not describe it, so set the route's api to the wire protocol its endpoint speaks`);
+ 		const baseUrl = request.baseURL ?? base?.baseUrl ?? providerBaseUrl;
+ 		if (baseUrl === void 0) invalid(provider, `model "${entry.id}" needs a baseURL; the installed catalog does not describe this route`);
+-		const contextWindow = entry.contextWindow ?? base?.contextWindow ?? request.defaultContextWindow;
+-		if (!Number.isInteger(contextWindow) || contextWindow <= 0) invalid(provider, `model "${entry.id}" contextWindow must be a positive integer`);
+-		const maxTokens = entry.maxTokens ?? base?.maxTokens ?? request.defaultMaxTokens;
+-		if (!Number.isInteger(maxTokens) || maxTokens <= 0) invalid(provider, `model "${entry.id}" maxTokens must be a positive integer`);
++		const origin = httpOrigin(baseUrl);
++		const sameOrigin = origin !== void 0 && origin === httpOrigin(base?.baseUrl ?? providerBaseUrl);
++		const declaredContextWindow = entry.contextWindow ?? (sameOrigin ? base?.contextWindow : void 0);
++		const contextWindow = declaredContextWindow ?? request.defaultContextWindow;
++		if (!Number.isSafeInteger(contextWindow) || contextWindow <= 0) invalid(provider, `model "${entry.id}" contextWindow must be a positive safe integer`);
++		const maxTokens = entry.maxTokens ?? (sameOrigin ? base?.maxTokens : void 0) ?? request.defaultMaxTokens;
++		if (!Number.isSafeInteger(maxTokens) || maxTokens <= 0) invalid(provider, `model "${entry.id}" maxTokens must be a positive safe integer`);
++		const pricing = entry.pricing === void 0 ? void 0 : validatedPricing(entry.pricing);
++		if (entry.pricing !== void 0 && (pricing === void 0 || pricing.origin !== origin)) invalid(provider, `model "${entry.id}" pricing must contain finite nonnegative rates, a positive safe perTokens, uppercase currency, source, revision, and the canonical origin of its endpoint`);
++		if (entry.priceDescription !== void 0 && !validPriceDescription(entry.priceDescription)) invalid(provider, `model "${entry.id}" priceDescription must be nonempty display text of at most 2048 characters`);
++		const inputModalities = declaredInput(entry.input) ?? (sameOrigin ? base?.input : void 0);
++		routeMetadata.set(entry.id, Object.freeze({
++			...origin === void 0 ? {} : { origin },
++			...declaredContextWindow === void 0 ? {} : { contextWindow: declaredContextWindow },
++			...pricing === void 0 ? {} : { pricing },
++			...inputModalities === void 0 ? {} : { inputModalities: Object.freeze([...inputModalities]) },
++			...entry.priceDescription === void 0 ? {} : { priceDescription: entry.priceDescription }
++		}));
+ 		if (entry.maxTokens !== void 0) configuredMaxTokens.set(entry.id, entry.maxTokens);
+ 		return {
+ 			...base,
+ 			id: entry.id,
+-			name: entry.name ?? base?.name ?? entry.id,
++			name: entry.name ?? (sameOrigin ? base?.name : void 0) ?? entry.id,
+ 			api,
+ 			provider,
+ 			baseUrl,
+-			input: declaredInput(entry.input) ?? base?.input ?? [...request.defaultInput],
+-			cost: base?.cost ?? NO_COST,
++			input: inputModalities ?? [...request.defaultInput],
++			cost: sameOrigin ? base?.cost ?? NO_COST : NO_COST,
+ 			contextWindow,
+ 			maxTokens,
+ 			...resolveModelReasoning(provider, entry, base),
+@@ -732,6 +779,7 @@ function resolveRouteModels(request, validation = "strict") {
+ 	return {
+ 		models: serviceableModels,
+ 		configuredMaxTokens,
++		routeMetadata,
+ 		modelErrors
+ 	};
+ }
+@@ -1032,12 +1080,34 @@ const compatProfile = z.object({
+ * validation checks only present keys, so the runtime value is a partial record.
+ */
+ const reasoningEfforts = z.dict(z.union([z.string(), z.const(null)]), z.union(THINKING_LEVELS));
++const priceAmount = z.transform(z.number().min(0).max(Number.MAX_VALUE), (value) => {
++	if (!Number.isFinite(value)) throw new TypeError("pricing rates must be finite nonnegative numbers");
++	return value;
++});
++const pricingOrigin = z.transform(z.string(), (value) => {
++	const url = new URL(value);
++	if ((url.protocol !== "http:" && url.protocol !== "https:") || url.origin !== value) throw new TypeError("pricing origin must be a canonical HTTP(S) URL.origin");
++	return value;
++});
++const pricingProfile = z.object({
++	currency: z.string().pattern(/^[A-Z]{3}$/).required(),
++	perTokens: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER).required(),
++	input: priceAmount.required(),
++	output: priceAmount.required(),
++	cachedRead: priceAmount,
++	cachedWrite: priceAmount,
++	origin: pricingOrigin.required(),
++	source: z.union(["custom", "provider"]).required(),
++	revision: z.string().max(256).pattern(/^(?=[\s\S]*\S)[^\u0000-\u001f\u007f]+$/).required()
++}).default(undefined); // An omitted quote is unknown; do not instantiate an empty required-fields object.
+ /** The fields a `models` entry and a `modelOverrides` value share; only the id's home differs. */
+ const modelFields = {
+ 	name: z.string(),
+ 	contextWindow: z.number().step(1).min(1),
+ 	maxTokens: z.number().step(1).min(1),
+ 	input: z.array(z.union(MODALITIES)),
++	pricing: pricingProfile,
++	priceDescription: z.string().max(2048).pattern(/^(?=[\s\S]*\S)[^\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]+$/),
+ 	reasoningEfforts: z.union([z.const(false), reasoningEfforts]),
+ 	compat: compatProfile
+ };
+@@ -1124,7 +1194,7 @@ function resolveProfiles(providers, validation = "strict") {
+ 	for (const [provider, source] of entries) {
+ 		rejectRemovedFields(provider, source);
+ 		if (provider.length === 0) throw new Error("llm-pi-ai: provider names must be non-empty");
+-		if (source.baseURL !== void 0 && source.baseURL.length === 0) throw new Error(`llm-pi-ai: provider "${provider}" has an empty baseURL`);
++		if (source.baseURL !== void 0 && httpOrigin(source.baseURL) === void 0) throw new Error(`llm-pi-ai: provider "${provider}" baseURL must be an absolute HTTP(S) URL without credentials`);
+ 		if (source.displayName !== void 0 && source.displayName.length === 0) throw new Error(`llm-pi-ai: provider "${provider}" has an empty displayName`);
+ 		assertValidHeaders(provider, source.headers);
+ 		const streamIdleTimeoutMs = source.streamIdleTimeoutMs ?? 3e5;
+@@ -1186,6 +1256,7 @@ function resolveProfiles(providers, validation = "strict") {
+ 			...rest.headers === void 0 ? {} : { headers: { ...rest.headers } },
+ 			...rest.thinkingBudgets === void 0 ? {} : { thinkingBudgets: { ...rest.thinkingBudgets } },
+ 			configuredMaxTokens: catalog?.configuredMaxTokens ?? /* @__PURE__ */ new Map(),
++			routeMetadata: catalog?.routeMetadata ?? /* @__PURE__ */ new Map(),
+ 			modelErrors: catalog?.modelErrors ?? /* @__PURE__ */ new Map(),
+ 			...piProvider === void 0 ? {} : { piProvider },
+ 			...catalogError === void 0 ? {} : { catalogError }
+@@ -1450,14 +1521,17 @@ async function toPiContextWithImages(options, images, supportsMidConvoSystemMess
+ /**
+ * Map pi-ai usage (reasoning folded into output by pi-ai).
+ * @param usage - cumulative usage from the terminal pi-ai event.
+-* @returns harness counts with pi-ai's exact total; cache fields appear only
+-*   when non-zero (pi-ai reports zeros, not absence).
++* @returns harness counts with missing aggregate dimensions marked; the total is
++*   preserved when available, and cache fields appear only when non-zero.
+ */
+ function mapUsage(usage) {
+ 	return {
  		inputTokens: usage.input,
  		outputTokens: usage.output,
- 		totalTokens: usage.totalTokens,
+-		totalTokens: usage.totalTokens,
++		...usage.totalTokens === void 0 ? {} : { totalTokens: usage.totalTokens },
++		...usage.missingTokens === void 0 ? {} : { missingTokens: usage.missingTokens },
++		...usage.zeroTokensReported === true ? { zeroTokensReported: true } : {},
 +		...usage.reportedCost === void 0 ? {} : { reportedCost: usage.reportedCost },
  		...usage.cacheRead > 0 ? { cacheReadTokens: usage.cacheRead } : {},
  		...usage.cacheWrite > 0 ? { cacheWriteTokens: usage.cacheWrite } : {}
  	};
+@@ -1649,7 +1723,7 @@ async function* toStreamChunks(events, contextWindow, callerSignal, requestedMod
+ 			};
+ 			break;
+ 		case "done":
+-			yield {
++			if (!event.message.usage.unreported) yield {
+ 				type: "usage",
+ 				usage: mapUsage(event.message.usage)
+ 			};
+@@ -1661,7 +1735,7 @@ async function* toStreamChunks(events, contextWindow, callerSignal, requestedMod
+ 			};
+ 			return;
+ 		case "error":
+-			yield {
++			if (!event.error.usage.unreported) yield {
+ 				type: "usage",
+ 				usage: mapUsage(event.error.usage)
+ 			};
+@@ -1843,6 +1917,14 @@ function requestHeaderDiagnostic(error) {
+ 	if (error instanceof TypeError) return "TypeError during header preparation; check the contributing plugin's header names, values, and configuration";
+ 	return error instanceof Error ? error.message : "the contributing plugin threw a non-Error value; throw an Error with a safe diagnostic";
+ }
++// Standard vendor rates do not describe regional, batch or priority requests.
++function isStandardTariffRoute(model, payload) {
++	if (!["openai-completions", "mistral-conversations", "anthropic-messages"].includes(model.api)) return false;
++	const base = model.baseUrl.replace(/\/+$/, "");
++	const tier = payload?.service_tier ?? payload?.serviceTier;
++	return /^(https:\/\/api\.mistral\.ai(?:\/v1)?|https:\/\/api\.deepseek\.com(?:\/v1|\/anthropic(?:\/v1)?)?)$/.test(base)
++		&& (tier === void 0 || tier === "default" || tier === "standard");
++}
+ /** Prepare request-owned headers without allowing contributors to replace attribution. */
+ function requestHeaders(configured, options, baseURL, prepare) {
+ 	try {
+@@ -1934,12 +2016,17 @@ var PiAiAdapter = class extends LlmAdapter {
+ 				if (error instanceof LlmError && error.code === "MISSING_CREDENTIAL") return [];
+ 				throw error;
+ 			}
+-			return snapshot.models.getModels(provider).map((model) => ({
+-				provider,
+-				id: model.id,
+-				name: model.name,
+-				inputModalities: [...model.input]
+-			}));
++			return snapshot.models.getModels(provider).map((model) => {
++				const metadata = profile.routeMetadata?.get(model.id);
++				return {
++					provider,
++					id: model.id,
++					name: model.name,
++					...metadata?.inputModalities === void 0 ? {} : { inputModalities: metadata.inputModalities },
++					...metadata?.pricing === void 0 ? {} : { pricing: metadata.pricing },
++					...metadata?.priceDescription === void 0 ? {} : { priceDescription: metadata.priceDescription }
++				};
++			});
+ 		});
+ 	}
+ 	resolveModel(provider, model, _signal) {
+@@ -1953,12 +2040,16 @@ var PiAiAdapter = class extends LlmAdapter {
+ 		const resolvedModel = this.modelOf(snapshot, provider, model);
+ 		const defaultLevel = describableReasoningLevel(resolvedModel, profile.reasoning);
+ 		const configuredMaxTokens = profile.configuredMaxTokens.get(model);
++		const metadata = profile.routeMetadata?.get(model);
++		const contextWindow = metadata?.contextWindow;
+ 		return {
+ 			provider,
+ 			id: model,
+ 			name: resolvedModel.name,
+-			inputModalities: [...resolvedModel.input],
+-			context: { contextWindow: resolvedModel.contextWindow },
++			...metadata?.inputModalities === void 0 ? {} : { inputModalities: metadata.inputModalities },
++			...metadata?.pricing === void 0 ? {} : { pricing: metadata.pricing },
++			...metadata?.priceDescription === void 0 ? {} : { priceDescription: metadata.priceDescription },
++			...contextWindow === void 0 ? {} : { context: { contextWindow } },
+ 			...configuredMaxTokens === void 0 ? {} : { defaultMaxTokens: configuredMaxTokens },
+ 			...reasoningInfo(resolvedModel, defaultLevel),
+ 			...conversationUpdates(resolvedModel)
+@@ -2022,12 +2113,29 @@ var PiAiAdapter = class extends LlmAdapter {
+ 						maxBytes: profile.requestImageMaxBytes
+ 					}
+ 				}, onReplayDegrade, updates.systemPromptUpdate === "in-history");
++				let route;
+ 				const iterator = toStreamChunks(snapshot.models.streamSimple(model, context, {
+ 					...profileOptions(profile, reasoning, apiKey),
+ 					...options.temperature === void 0 ? {} : { temperature: options.temperature },
+ 					...options.maxTokens === void 0 ? {} : { maxTokens: options.maxTokens },
+ 					...options.sessionId === void 0 ? {} : { sessionId: String(options.sessionId) },
+ 					signal: watchdog.signal,
++					onPayload: (payload, requestModel) => {
++						if (route !== void 0) return;
++						const origin = httpOrigin(requestModel.baseUrl);
++						if (origin === void 0) return;
++						const metadata = profile.routeMetadata?.get(model.id);
++						const bound = metadata?.origin === origin && requestModel.id === model.id;
++						route = Object.freeze({
++							provider: options.provider,
++							model: requestModel.id,
++							origin,
++							at: Date.now(),
++							...isStandardTariffRoute(requestModel, payload) ? { standardRateEligible: true } : {},
++							...!bound || metadata.contextWindow === void 0 ? {} : { contextWindow: metadata.contextWindow },
++							...!bound || metadata.pricing === void 0 ? {} : { pricing: metadata.pricing }
++						});
++					},
+ 					headers: requestHeaders(profile.headers, options, model.baseUrl, this.config.prepareHeaders)
+ 				}), model.contextWindow, options.signal, model.id)[Symbol.asyncIterator]();
+ 				let exhausted = false;
+@@ -2038,7 +2146,8 @@ var PiAiAdapter = class extends LlmAdapter {
+ 							exhausted = true;
+ 							return;
+ 						}
+-						yield result.value;
++						const chunk = result.value;
++						yield chunk.type === "usage" && route !== void 0 ? { ...chunk, usage: { ...chunk.usage, route } } : chunk;
+ 					}
+ 				} finally {
+ 					if (!exhausted) {
+@@ -2250,11 +2359,9 @@ function authContextFrom(ctx) {
+ * Answering "which models can this provider serve?" for the configuration
+ * surface's "fetch available models" action.
+ *
+-* A route the installed pi-ai catalog ships is answered **from that catalog**,
+-* with no network call at all: pi-ai's registry is the authoritative list for
+-* its own providers, and it carries the capacities a listing endpoint would
+-* not disclose. Only a route the catalog does not describe — a gateway, a
+-* self-hosted server — is interrogated over the wire.
++* An unredirected installed provider can be answered from its catalog without
++* a network call. An endpoint override at a different origin must be queried:
++* vendor capacities, modalities, and prices do not describe another origin.
+ *
+ * Neither path is a catalog refresh. Nothing here is stored: the request
+ * carries a draft the user is still editing, and the reply is candidate
+@@ -2297,7 +2404,7 @@ const ANTHROPIC_MODEL_LIMIT = 1e3;
+ const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
+ /** A positive integer field of a listing entry, or `undefined` when absent or unusable. */
+ function capacity(...candidates) {
+-	for (const candidate of candidates) if (typeof candidate === "number" && Number.isInteger(candidate) && candidate > 0) return candidate;
++	for (const candidate of candidates) if (Number.isSafeInteger(candidate) && candidate > 0) return candidate;
+ }
+ /** A non-empty string field of a listing entry, or `undefined`. */
+ function label(...candidates) {
+@@ -2357,6 +2464,32 @@ async function readBounded(response, url) {
+ 	}
+ 	return new TextDecoder().decode(body);
+ }
++/** Preserve only explicitly advertised modalities this adapter understands. */
++function discoveredInput(...candidates) {
++	for (const candidate of candidates) {
++		if (!Array.isArray(candidate)) continue;
++		const input = [...new Set(candidate.filter((value) => MODALITIES.includes(value)))];
++		if (input.length > 0) return input;
++	}
++}
++/** Bind an endpoint quote to its actual listing origin, never a vendor alias. */
++function discoveredPricing(value, origin, id) {
++	if (!validPricingRates(value) || value.origin !== void 0 && value.origin !== origin || value.source !== void 0 && value.source !== "provider") return;
++	const rates = {
++		currency: value.currency,
++		perTokens: value.perTokens,
++		input: value.input,
++		output: value.output,
++		...value.cachedRead === void 0 ? {} : { cachedRead: value.cachedRead },
++		...value.cachedWrite === void 0 ? {} : { cachedWrite: value.cachedWrite }
++	};
++	return validatedPricing({
++		...rates,
++		origin,
++		source: "provider",
++		revision: value.revision === void 0 ? `sha256:${createHash("sha256").update(JSON.stringify({ id, origin, ...rates })).digest("hex")}` : value.revision
++	});
++}
+ /**
+ * Read one supported model-listing reply. The standard `data` array takes
+ * precedence when both supported formats are present. An enriched `models`
+@@ -2368,10 +2501,10 @@ async function readBounded(response, url) {
+ *
+ * Entries without a usable id are skipped rather than failing the whole
+ * interrogation: a single malformed row should not deny the user the rest of
+-* a working endpoint's catalog. Missing names fall back to the adopted id so
+-* the Web form receives a complete human-readable row.
++* a working endpoint's catalog. A display fallback to the id is not a name
++* disclosed by that endpoint.
+ */
+-function readListing(body) {
++function readListing(body, origin) {
+ 	const listing = body;
+ 	const data = listing?.data;
+ 	let listed;
+@@ -2389,14 +2522,20 @@ function readListing(body) {
+ 		const entry = raw;
+ 		const id = label(key, entry?.id);
+ 		if (id === void 0) continue;
+-		const name = label(entry?.name, entry?.display_name, entry?.displayName) ?? id;
++		const name = label(entry?.name, entry?.display_name, entry?.displayName);
+ 		const contextWindow = capacity(entry?.contextWindow, entry?.context_window, entry?.context_length, entry?.max_input_tokens, entry?.limit?.context);
+ 		const maxTokens = capacity(entry?.maxOutputTokens, entry?.max_output_tokens, entry?.maxTokens, entry?.max_tokens, entry?.limit?.output, entry?.top_provider?.max_completion_tokens);
++		const inputModalities = discoveredInput(entry?.inputModalities, entry?.input, entry?.modalities?.input, entry?.modalities);
++		const pricing = discoveredPricing(entry?.pricing, origin, id);
++		const description = entry?.priceDescription ?? entry?.price_description;
+ 		models.push({
+ 			id,
+-			name,
++			...name === void 0 ? {} : { name },
+ 			...contextWindow === void 0 ? {} : { contextWindow },
+-			...maxTokens === void 0 ? {} : { maxTokens }
++			...maxTokens === void 0 ? {} : { maxTokens },
++			...inputModalities === void 0 ? {} : { inputModalities },
++			...pricing === void 0 ? {} : { pricing },
++			...validPriceDescription(description) ? { priceDescription: description } : {}
+ 		});
+ 	}
+ 	return models;
+@@ -2417,17 +2556,25 @@ function usableProbeKey(raw) {
+ /**
+ * Interrogate one draft provider endpoint for the models it advertises.
+ * @param request - the endpoint, protocol, and one-shot credential to use.
+-* @param storedProfile - Host-owned headers and lazy credential resolution for
+-*   the named route. It is read only on the path that reaches the network; the
+-*   credential is resolved only when the draft carries none.
++* @param storedProfile - Host-owned endpoint, protocol, headers and lazy
++*   credential resolution. Stored headers and credentials are reused only at
++*   the saved endpoint's origin, or the catalog origin when none is saved.
+ * @returns the advertised models in endpoint order.
+ * @throws LlmError when the protocol has no readable listing, the endpoint
+ *   refuses or fails the request, or the reply is not a model listing.
+ */
+ async function discoverModels(request, storedProfile) {
++	const stored = storedProfile?.();
++	const baseURL = request.baseURL ?? stored?.baseURL;
++	const requestedApi = request.api ?? stored?.api;
++	let api = requestedApi ?? "openai-completions";
++	const origin = baseURL === void 0 ? void 0 : httpOrigin(baseURL);
++	if (baseURL !== void 0 && origin === void 0) throw new LlmError("model discovery baseURL must be an absolute HTTP(S) URL without credentials", "INVALID_DISCOVERY");
+ 	if (request.provider !== void 0) {
+ 		const installed = catalogModels(request.provider);
+-		if (installed.size > 0) return [...installed.values()].map((model) => ({
++		if (requestedApi === void 0) api = sharedCatalogApi(installed) ?? api;
++		const installedModels = [...installed.values()];
++		if (installedModels.length > 0 && installedModels.every((model) => (baseURL === void 0 || origin === httpOrigin(model.baseUrl)) && (requestedApi === void 0 || model.api === requestedApi))) return installedModels.map((model) => ({
+ 			id: model.id,
+ 			name: model.name,
+ 			contextWindow: model.contextWindow,
+@@ -2435,16 +2582,16 @@ async function discoverModels(request, storedProfile) {
+ 			inputModalities: [...model.input]
+ 		}));
+ 	}
+-	if (request.baseURL === void 0 || request.baseURL.length === 0) throw new LlmError(`pi-ai ships no catalog for provider "${request.provider ?? ""}", so its models can only come from its endpoint; set a baseURL, or enter this provider's models by hand`, "DISCOVERY_FAILED");
+-	const api = request.api ?? "openai-completions";
++	if (baseURL === void 0) throw new LlmError(`pi-ai ships no usable catalog for provider "${request.provider ?? ""}", so its models can only come from its endpoint; set a baseURL, or enter this provider's models by hand`, "DISCOVERY_FAILED");
+ 	if (!LISTABLE_PROTOCOLS.has(api)) throw new LlmError(`pi-ai protocol "${api}" has no model listing this build can read; enter this provider's models by hand`, "DISCOVERY_UNSUPPORTED");
+-	const url = listingUrl(request.baseURL, api);
+-	const stored = storedProfile?.();
+-	const supplied = request.apiKey ?? await stored?.resolveApiKey();
++	const url = listingUrl(baseURL, api);
++	const trustedOrigin = httpOrigin(stored?.baseURL ?? (request.provider === void 0 ? void 0 : catalogProvider(request.provider)?.baseUrl));
++	const reuseStored = origin !== void 0 && origin === trustedOrigin;
++	const supplied = request.apiKey ?? (reuseStored ? await stored?.resolveApiKey() : void 0);
+ 	const apiKey = supplied === void 0 ? void 0 : usableProbeKey(supplied);
+ 	let response;
+ 	try {
+-		const headers = new Headers(stored?.headers === void 0 ? void 0 : Object.entries(stored.headers));
++		const headers = new Headers(!reuseStored || stored?.headers === void 0 ? void 0 : Object.entries(stored.headers));
+ 		headers.set("accept", "application/json");
+ 		if (api === "anthropic-messages") {
+ 			headers.set("anthropic-version", ANTHROPIC_VERSION);
+@@ -2453,6 +2600,7 @@ async function discoverModels(request, storedProfile) {
+ 		for (const [name, value] of Object.entries(attributionHeaders())) headers.set(name, value);
+ 		response = await fetch(url, {
+ 			method: "GET",
++			redirect: "error",
+ 			headers,
+ 			...request.signal === void 0 ? {} : { signal: request.signal }
+ 		});
+@@ -2474,7 +2622,7 @@ async function discoverModels(request, storedProfile) {
+ 	} catch (error) {
+ 		throw new LlmError(`${url} did not answer with JSON`, "DISCOVERY_FAILED", { cause: error });
+ 	}
+-	return readListing(body);
++	return readListing(body, origin);
+ }
+ //#endregion
+ //#region lib/types/login.js
+@@ -2973,6 +3121,8 @@ function apply(ctx, config) {
+ 		const profile = profiles().get(provider);
+ 		if (profile === void 0) return void 0;
+ 		return {
++			baseURL: profile.baseURL,
++			api: profile.api,
+ 			headers: profile.headers,
+ 			resolveApiKey: () => resolveApiKey(provider, profile)
+ 		};
+diff --git a/lib/types/catalog.d.ts b/lib/types/catalog.d.ts
+index 9574bd1..f3aa67e 100644
+--- a/lib/types/catalog.d.ts
++++ b/lib/types/catalog.d.ts
+@@ -12,6 +12,7 @@
+  * @module dsh-llm-pi-ai/catalog
+  */
+ import type { AnthropicMessagesCompat, Api, BedrockCompat, ChatTemplateKwargValue, MistralConversationsCompat, Model, ModelThinkingLevel, OpenAICompletionsCompat, OpenAIResponsesCompat, Provider } from '@earendil-works/pi-ai';
++import type { LlmModelPricing } from '@deepseek-ai/dsh-llm';
+ /** One request modality a pi-ai model may accept. */
+ export type PiAiModality = Model<Api>['input'][number];
+ /** Every request modality a profile may declare. */
+@@ -292,6 +293,10 @@ export interface PiAiModelProfile {
+      * mid-turn.
+      */
+     input?: PiAiModality[];
++    /** Explicit endpoint-bound rates; never inferred from the installed catalog's cost. */
++    pricing?: LlmModelPricing;
++    /** Display-only plain text, at most 2048 characters; never parsed as rates. */
++    priceDescription?: string;
+     /**
+      * Selectable reasoning efforts. Absent inherits the installed catalog
+      * entry's capability (a hand-declared model has none and does not reason);
+@@ -335,12 +340,22 @@ export interface RouteCatalogRequest {
+ /** An expected configuration failure that stored-catalog reads may retain for repair. */
+ export declare class PiAiCatalogError extends Error {
+ }
++/** Endpoint facts captured with a resolved model; operational fallback capacity is absent. */
++export interface PiAiRouteMetadata {
++    readonly origin?: string;
++    readonly contextWindow?: number;
++    readonly pricing?: LlmModelPricing;
++    readonly inputModalities?: readonly PiAiModality[];
++    readonly priceDescription?: string;
++}
+ /** One route's materialized catalog, plus the request caps its profile chose. */
+ export interface RouteCatalog {
+     /** The materialized models in configuration order. */
+     models: readonly Model<Api>[];
+     /** Models that cannot be resolved, retained as diagnostics during stored-config reads. */
+     modelErrors: ReadonlyMap<string, string>;
++    /** Detached, immutable per-model facts used by descriptions and request usage. */
++    routeMetadata: ReadonlyMap<string, PiAiRouteMetadata>;
+     /**
+      * Per-request output caps this profile explicitly configured, by model id.
+      *
+diff --git a/lib/types/config.d.ts b/lib/types/config.d.ts
+index 479f0b5..c73ce5b 100644
+--- a/lib/types/config.d.ts
++++ b/lib/types/config.d.ts
+@@ -17,7 +17,7 @@ import type { CacheRetention, ModelThinkingLevel, Provider, ThinkingBudgets, Tra
+ import z from '@deepseek-ai/schemastery';
+ import type { CredentialRef } from '@deepseek-ai/dsh-credentials';
+ import type { ResolvedRetryPolicy, RetryPolicyConfig } from '@deepseek-ai/dsh-llm';
+-import type { PiAiCompatProfile, PiAiModality, PiAiModelOverride, PiAiModelProfile } from './catalog.ts';
++import type { PiAiCompatProfile, PiAiModality, PiAiModelOverride, PiAiModelProfile, PiAiRouteMetadata } from './catalog.ts';
+ /** Default maximum idle interval while an adapter stream read is outstanding. */
+ export declare const DEFAULT_STREAM_IDLE_TIMEOUT_MS = 300000;
+ /**
+@@ -205,6 +205,8 @@ export interface ResolvedPiAiProviderProfile extends Omit<PiAiProviderProfile, '
+      * own, so a catalog capability must not appear here.
+      */
+     configuredMaxTokens: ReadonlyMap<string, number>;
++    /** Endpoint-bound facts, detached from raw settings and retained by prepared calls. */
++    routeMetadata?: ReadonlyMap<string, PiAiRouteMetadata>;
+ }
+ /** Plugin configuration: the provider routes this instance owns. */
+ export interface Config {
+diff --git a/lib/types/discovery.d.ts b/lib/types/discovery.d.ts
+index 0e46a8a..d6accf4 100644
+--- a/lib/types/discovery.d.ts
++++ b/lib/types/discovery.d.ts
+@@ -2,11 +2,9 @@
+  * Answering "which models can this provider serve?" for the configuration
+  * surface's "fetch available models" action.
+  *
+- * A route the installed pi-ai catalog ships is answered **from that catalog**,
+- * with no network call at all: pi-ai's registry is the authoritative list for
+- * its own providers, and it carries the capacities a listing endpoint would
+- * not disclose. Only a route the catalog does not describe — a gateway, a
+- * self-hosted server — is interrogated over the wire.
++ * An installed provider at its catalog origin is answered from that catalog.
++ * A draft or saved endpoint override at another origin is interrogated instead:
++ * installed vendor capacities and prices do not describe another endpoint.
+  *
+  * Neither path is a catalog refresh. Nothing here is stored: the request
+  * carries a draft the user is still editing, and the reply is candidate
+@@ -24,7 +22,10 @@
+ import type { LlmDiscoveredModel, LlmModelDiscoveryOperation } from '@deepseek-ai/dsh-llm';
+ /** Host-owned profile inputs that a configuration draft deliberately omits. */
+ export interface StoredModelDiscoveryProfile {
+-    /** Deployment headers configured on the named route. */
++    /** Saved endpoint and protocol, used only when the draft omits them. */
++    readonly baseURL?: string;
++    readonly api?: string;
++    /** Deployment headers, reused only for an exact saved/catalog origin match. */
+     readonly headers: Readonly<Record<string, string>> | undefined;
+     /** Resolve the named route's credential only when the draft carries none. */
+     readonly resolveApiKey: () => Promise<string | undefined>;
+@@ -32,9 +33,9 @@ export interface StoredModelDiscoveryProfile {
+ /**
+  * Interrogate one draft provider endpoint for the models it advertises.
+  * @param request - the endpoint, protocol, and one-shot credential to use.
+- * @param storedProfile - Host-owned headers and lazy credential resolution for
+- *   the named route. It is read only on the path that reaches the network; the
+- *   credential is resolved only when the draft carries none.
++ * @param storedProfile - Host-owned endpoint, protocol, headers and lazy
++ *   credential resolution. Stored headers and credentials are reused only at
++ *   the saved endpoint's origin, or the catalog origin when none is saved.
+  * @returns the advertised models in endpoint order.
+  * @throws LlmError when the protocol has no readable listing, the endpoint
+  *   refuses or fails the request, or the reply is not a model listing.
+diff --git a/lib/types/stream.d.ts b/lib/types/stream.d.ts
+index a405212..eac5d71 100644
+--- a/lib/types/stream.d.ts
++++ b/lib/types/stream.d.ts
+@@ -12,8 +12,8 @@ import type { AssistantMessage, AssistantMessageEvent, Usage as PiUsage } from '
+ /**
+  * Map pi-ai usage (reasoning folded into output by pi-ai).
+  * @param usage - cumulative usage from the terminal pi-ai event.
+- * @returns harness counts with pi-ai's exact total; cache fields appear only
+- *   when non-zero (pi-ai reports zeros, not absence).
++ * @returns harness counts with missing aggregate dimensions marked; the total is
++ *   preserved when available, and cache fields appear only when non-zero.
+  */
+ export declare function mapUsage(usage: PiUsage): TokenUsage;
+ /**
+@@ -36,8 +36,8 @@ export declare function mapStopReason(message: AssistantMessage, contextWindow?:
+  * @param callerSignal - caller cancellation state; an aborted caller makes any
+  *   in-band terminal error an aborted finish.
+  * @param requestedModel - request model identity recorded for durable replay.
+- * @returns the harness chunks, ending with `usage` then `finish`; throws
+- *   `LlmError` (`STREAM_CLOSED`) if the source ends without a terminal event, or
++ * @returns the harness chunks, ending with `finish` and, when reported, preceding
++ *   `usage`; throws `LlmError` (`STREAM_CLOSED`) if the source ends without a terminal event, or
+  *   `MALFORMED_RESPONSE` when completed tool arguments are invalid. Length-limited
+  *   output retains its terminal reason so the assembler can discard incomplete calls.
+  */

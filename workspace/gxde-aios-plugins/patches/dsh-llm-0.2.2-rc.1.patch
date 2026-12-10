@@ -1,30 +1,289 @@
-diff --git a/lib/types/types.d.ts b/lib/types/types.d.ts
---- a/lib/types/types.d.ts
-+++ b/lib/types/types.d.ts
-@@ -178,6 +178,14 @@
-     cacheReadTokens?: number;
-     cacheWriteTokens?: number;
-     reasoningTokens?: number;
-+    /** Explicit upstream billing, never a locally calculated estimate. */
-+    reportedCost?: {
-+        /** Finite nonnegative amount, including an explicitly reported zero. */
-+        amount: number;
-+        /** Explicit uppercase three-letter currency code. */
-+        currency: string;
-+        source: 'upstream';
-+    };
- }
- /**
-  * Request price of one ordered image occurrence under one exact model route's
+diff --git a/lib/index.js b/lib/index.js
+index a66228c..26895f0 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -2010,7 +2010,9 @@ let LlmRuntime = (() => {
+ 					...model.name === void 0 ? {} : { name: model.name },
+ 					...model.contextWindow === void 0 ? {} : { contextWindow: model.contextWindow },
+ 					...model.maxTokens === void 0 ? {} : { maxTokens: model.maxTokens },
+-					...model.inputModalities === void 0 ? {} : { inputModalities: [...model.inputModalities] }
++					...model.inputModalities === void 0 ? {} : { inputModalities: [...model.inputModalities] },
++					...model.pricing === void 0 ? {} : { pricing: { ...model.pricing } },
++					...model.priceDescription === void 0 ? {} : { priceDescription: model.priceDescription }
+ 				});
+ 			}
+ 			return models;
+@@ -2097,6 +2099,8 @@ let LlmRuntime = (() => {
+ 					name: model.name,
+ 					...model.description === void 0 ? {} : { description: model.description },
+ 					...inputModalities === void 0 ? {} : { inputModalities },
++					...model.pricing === void 0 ? {} : { pricing: { ...model.pricing } },
++					...model.priceDescription === void 0 ? {} : { priceDescription: model.priceDescription },
+ 					...badge === void 0 ? {} : { badge: {
+ 						text: typeof badge.text === "string" ? badge.text : { ...badge.text },
+ 						tone: badge.tone
+@@ -2139,6 +2143,8 @@ let LlmRuntime = (() => {
+ 				name: resolved.name,
+ 				...resolved.description === void 0 ? {} : { description: resolved.description },
+ 				...inputModalities === void 0 ? {} : { inputModalities },
++				...resolved.pricing === void 0 ? {} : { pricing: { ...resolved.pricing } },
++				...resolved.priceDescription === void 0 ? {} : { priceDescription: resolved.priceDescription },
+ 				...context === void 0 ? {} : { context: { contextWindow: context.contextWindow } },
+ 				...defaultMaxTokens === void 0 ? {} : { defaultMaxTokens },
+ 				...resolved.systemPromptUpdate === void 0 ? {} : { systemPromptUpdate: resolved.systemPromptUpdate },
 diff --git a/lib/typert.host.js b/lib/typert.host.js
+index 45d9656..4e11302 100644
 --- a/lib/typert.host.js
 +++ b/lib/typert.host.js
-@@ -629,7 +629,7 @@
+@@ -19,6 +19,23 @@ const _deepseek_ai_dsh_llm_llm_discoverModels_result$schema = () => (_deepseek_a
+   'contextWindow': z.number().optional().describe('Maximum combined request and response context, when disclosed.'),
+   'maxTokens': z.number().optional().describe('Maximum output tokens, when disclosed.'),
+   'inputModalities': z.array(z.union([z.literal("text"), z.literal("image")])).optional().describe('Accepted input types when disclosed by the catalog or endpoint; absent means unknown.'),
++  'pricing': z.object({
++    'currency': z.string().regex(/^[A-Z]{3}$/),
++    'perTokens': z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
++    'input': z.number().nonnegative(),
++    'output': z.number().nonnegative(),
++    'cachedRead': z.number().nonnegative().optional(),
++    'cachedWrite': z.number().nonnegative().optional(),
++    'origin': z.string().refine((value) => {
++      try {
++        const url = new URL(value)
++        return (url.protocol === 'http:' || url.protocol === 'https:') && url.origin === value
++      } catch { return false }
++    }, 'Expected canonical HTTP(S) URL.origin'),
++    'source': z.union([z.literal('custom'), z.literal('provider')]),
++    'revision': z.string().max(256).regex(/^(?=[\s\S]*\S)[^\u0000-\u001f\u007f]+$/),
++  }).optional().describe('Validated structured quote bound to this endpoint origin; offered for explicit adoption.'),
++  'priceDescription': z.string().max(2048).regex(/^(?=[\s\S]*\S)[^\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]+$/).optional().describe('Display-only plain text; never parsed into numeric rates.'),
+ })))
+ let _deepseek_ai_dsh_llm_llm_listConfigurableProviders_result$schema$value
+ const _deepseek_ai_dsh_llm_llm_listConfigurableProviders_result$schema = () => (_deepseek_ai_dsh_llm_llm_listConfigurableProviders_result$schema$value ??= z.array(z.object({
+@@ -100,7 +117,7 @@ const $remote = createTypertRemoteInfo({
+         typeSymbol: '@deepseek-ai/dsh-llm#llm/discoverModels:result',
+         create: _deepseek_ai_dsh_llm_llm_discoverModels_result$schema,
+         description: 'advertised models in endpoint order.',
+-        jsonSchema: {"type":"array","items":{"type":"object","properties":{"id":{"type":"string","description":"Model id the endpoint accepts."},"name":{"type":"string","description":"Human-readable name when the endpoint supplies one."},"contextWindow":{"type":"number","description":"Maximum combined request and response context, when disclosed."},"maxTokens":{"type":"number","description":"Maximum output tokens, when disclosed."},"inputModalities":{"type":"array","items":{"type":"string","enum":["text","image"]},"description":"Accepted input types when disclosed by the catalog or endpoint; absent means unknown."}},"required":["id"],"additionalProperties":true}},
++        jsonSchema: {"type":"array","items":{"type":"object","properties":{"id":{"type":"string","description":"Model id the endpoint accepts."},"name":{"type":"string","description":"Human-readable name when the endpoint supplies one."},"contextWindow":{"type":"number","description":"Maximum combined request and response context, when disclosed."},"maxTokens":{"type":"number","description":"Maximum output tokens, when disclosed."},"inputModalities":{"type":"array","items":{"type":"string","enum":["text","image"]},"description":"Accepted input types when disclosed by the catalog or endpoint; absent means unknown."},"pricing":{"type":"object","properties":{"currency":{"type":"string","pattern":"^[A-Z]{3}$"},"perTokens":{"type":"integer","minimum":1,"maximum":9007199254740991},"input":{"type":"number","minimum":0},"output":{"type":"number","minimum":0},"cachedRead":{"type":"number","minimum":0},"cachedWrite":{"type":"number","minimum":0},"origin":{"type":"string","pattern":"^https?://[^/?#@]+$","description":"Canonical URL.origin."},"source":{"type":"string","enum":["custom","provider"]},"revision":{"type":"string","maxLength":256,"pattern":"^(?=[\\s\\S]*\\S)[^\\u0000-\\u001f\\u007f]+$"}},"required":["currency","perTokens","input","output","origin","source","revision"],"additionalProperties":true},"priceDescription":{"type":"string","maxLength":2048,"pattern":"^(?=[\\s\\S]*\\S)[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]+$","description":"Display-only plain text; never parsed into numeric rates."}},"required":["id"],"additionalProperties":true}},
+       },
+       sourceLocation: {"file":"packages/llm/llm/src/index.ts","line":643,"column":9},
+     },
+@@ -405,7 +422,23 @@ export const TYPERT = {
+           },
+           {
+             "name": "LlmDiscoveredModel",
+-            "declaration": "export interface LlmDiscoveredModel {\n    id: string;\n    name?: string;\n    contextWindow?: number;\n    maxTokens?: number;\n    inputModalities?: readonly ModelModality[];\n}"
++            "declaration": "export interface LlmDiscoveredModel {\n    id: string;\n    name?: string;\n    contextWindow?: number;\n    maxTokens?: number;\n    inputModalities?: readonly ModelModality[];\n    pricing?: LlmModelPricing;\n    priceDescription?: string;\n}"
++          },
++          {
++            "name": "LlmModelPricing",
++            "declaration": "export interface LlmModelPricing {\n    readonly currency: string;\n    readonly perTokens: number;\n    readonly input: number;\n    readonly output: number;\n    readonly cachedRead?: number;\n    readonly cachedWrite?: number;\n    readonly origin: string;\n    readonly source: 'custom' | 'provider';\n    readonly revision: string;\n}"
++          },
++          {
++            "name": "LlmUsageRoute",
++            "declaration": "export interface LlmUsageRoute {\n    readonly provider: string;\n    readonly model: string;\n    readonly origin: string;\n    readonly at: number;\n    readonly contextWindow?: number;\n    readonly pricing?: LlmModelPricing;\n    readonly standardRateEligible?: true;\n}"
++          },
++          {
++            "name": "LlmUsageRate",
++            "declaration": "export type LlmUsageRate = Omit<LlmModelPricing, 'source' | 'origin'> & { readonly origin?: string; readonly source: string; readonly period?: string; readonly timeZone?: string; readonly effectiveFrom?: number; readonly effectiveTo?: number; };"
++          },
++          {
++            "name": "LlmEstimatedCost",
++            "declaration": "export interface LlmEstimatedCost { readonly amount: number; readonly currency: string; readonly perTokens: number; readonly source: string; readonly revision: string; readonly at: number; readonly rate: LlmUsageRate; }"
+           },
+           {
+             "name": "LlmFailure",
+@@ -437,7 +470,7 @@ export const TYPERT = {
+           },
+           {
+             "name": "LlmModelInfo",
+-            "declaration": "export interface LlmModelInfo {\n    provider: string;\n    id: string;\n    name: string;\n    description?: string;\n    inputModalities?: readonly ModelModality[];\n    badge?: LlmModelBadge;\n}"
++            "declaration": "export interface LlmModelInfo {\n    provider: string;\n    id: string;\n    name: string;\n    description?: string;\n    inputModalities?: readonly ModelModality[];\n    pricing?: LlmModelPricing;\n    priceDescription?: string;\n    badge?: LlmModelBadge;\n}"
+           },
+           {
+             "name": "LlmModelReasoningInfo",
+@@ -629,7 +662,7 @@ export const TYPERT = {
            },
            {
              "name": "TokenUsage",
 -            "declaration": "export interface TokenUsage {\n    inputTokens: number;\n    outputTokens: number;\n    totalTokens?: number;\n    cacheReadTokens?: number;\n    cacheWriteTokens?: number;\n    reasoningTokens?: number;\n}"
-+            "declaration": "export interface TokenUsage {\n    inputTokens: number;\n    outputTokens: number;\n    totalTokens?: number;\n    cacheReadTokens?: number;\n    cacheWriteTokens?: number;\n    reasoningTokens?: number;\n    reportedCost?: { amount: number; currency: string; source: 'upstream'; };\n}"
++            "declaration": "export interface TokenUsage {\n    inputTokens: number;\n    outputTokens: number;\n    totalTokens?: number;\n    cacheReadTokens?: number;\n    cacheWriteTokens?: number;\n    reasoningTokens?: number;\n    missingTokens?: { input?: true; output?: true; };\n    zeroTokensReported?: true;\n    reportedCost?: { amount: number; currency: string; source: 'upstream'; };\n    estimatedCost?: LlmEstimatedCost;\n    route?: LlmUsageRoute;\n}"
            },
            {
              "name": "ToolAdditionBlock",
+diff --git a/lib/typert.remote-client.js b/lib/typert.remote-client.js
+index b27a48b..038cf5b 100644
+--- a/lib/typert.remote-client.js
++++ b/lib/typert.remote-client.js
+@@ -19,6 +19,23 @@ const _deepseek_ai_dsh_llm_llm_discoverModels_result$schema = () => (_deepseek_a
+   'contextWindow': z.number().optional().describe('Maximum combined request and response context, when disclosed.'),
+   'maxTokens': z.number().optional().describe('Maximum output tokens, when disclosed.'),
+   'inputModalities': z.array(z.union([z.literal("text"), z.literal("image")])).optional().describe('Accepted input types when disclosed by the catalog or endpoint; absent means unknown.'),
++  'pricing': z.object({
++    'currency': z.string().regex(/^[A-Z]{3}$/),
++    'perTokens': z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
++    'input': z.number().nonnegative(),
++    'output': z.number().nonnegative(),
++    'cachedRead': z.number().nonnegative().optional(),
++    'cachedWrite': z.number().nonnegative().optional(),
++    'origin': z.string().refine((value) => {
++      try {
++        const url = new URL(value)
++        return (url.protocol === 'http:' || url.protocol === 'https:') && url.origin === value
++      } catch { return false }
++    }, 'Expected canonical HTTP(S) URL.origin'),
++    'source': z.union([z.literal('custom'), z.literal('provider')]),
++    'revision': z.string().max(256).regex(/^(?=[\s\S]*\S)[^\u0000-\u001f\u007f]+$/),
++  }).optional().describe('Validated structured quote bound to this endpoint origin; offered for explicit adoption.'),
++  'priceDescription': z.string().max(2048).regex(/^(?=[\s\S]*\S)[^\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]+$/).optional().describe('Display-only plain text; never parsed into numeric rates.'),
+ })))
+ let _deepseek_ai_dsh_llm_llm_listConfigurableProviders_result$schema$value
+ const _deepseek_ai_dsh_llm_llm_listConfigurableProviders_result$schema = () => (_deepseek_ai_dsh_llm_llm_listConfigurableProviders_result$schema$value ??= z.array(z.object({
+@@ -100,7 +117,7 @@ export const TYPERT_REMOTE = createTypertRemoteInfo({
+         typeSymbol: '@deepseek-ai/dsh-llm#llm/discoverModels:result',
+         create: _deepseek_ai_dsh_llm_llm_discoverModels_result$schema,
+         description: 'advertised models in endpoint order.',
+-        jsonSchema: {"type":"array","items":{"type":"object","properties":{"id":{"type":"string","description":"Model id the endpoint accepts."},"name":{"type":"string","description":"Human-readable name when the endpoint supplies one."},"contextWindow":{"type":"number","description":"Maximum combined request and response context, when disclosed."},"maxTokens":{"type":"number","description":"Maximum output tokens, when disclosed."},"inputModalities":{"type":"array","items":{"type":"string","enum":["text","image"]},"description":"Accepted input types when disclosed by the catalog or endpoint; absent means unknown."}},"required":["id"],"additionalProperties":true}},
++        jsonSchema: {"type":"array","items":{"type":"object","properties":{"id":{"type":"string","description":"Model id the endpoint accepts."},"name":{"type":"string","description":"Human-readable name when the endpoint supplies one."},"contextWindow":{"type":"number","description":"Maximum combined request and response context, when disclosed."},"maxTokens":{"type":"number","description":"Maximum output tokens, when disclosed."},"inputModalities":{"type":"array","items":{"type":"string","enum":["text","image"]},"description":"Accepted input types when disclosed by the catalog or endpoint; absent means unknown."},"pricing":{"type":"object","properties":{"currency":{"type":"string","pattern":"^[A-Z]{3}$"},"perTokens":{"type":"integer","minimum":1,"maximum":9007199254740991},"input":{"type":"number","minimum":0},"output":{"type":"number","minimum":0},"cachedRead":{"type":"number","minimum":0},"cachedWrite":{"type":"number","minimum":0},"origin":{"type":"string","pattern":"^https?://[^/?#@]+$","description":"Canonical URL.origin."},"source":{"type":"string","enum":["custom","provider"]},"revision":{"type":"string","maxLength":256,"pattern":"^(?=[\\s\\S]*\\S)[^\\u0000-\\u001f\\u007f]+$"}},"required":["currency","perTokens","input","output","origin","source","revision"],"additionalProperties":true},"priceDescription":{"type":"string","maxLength":2048,"pattern":"^(?=[\\s\\S]*\\S)[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]+$","description":"Display-only plain text; never parsed into numeric rates."}},"required":["id"],"additionalProperties":true}},
+       },
+       sourceLocation: {"file":"packages/llm/llm/src/index.ts","line":643,"column":9},
+     },
+diff --git a/lib/types/index.js b/lib/types/index.js
+index f229002..8c11d32 100644
+--- a/lib/types/index.js
++++ b/lib/types/index.js
+@@ -493,6 +493,8 @@ let LlmRuntime = (() => {
+                     ...model.contextWindow === undefined ? {} : { contextWindow: model.contextWindow },
+                     ...model.maxTokens === undefined ? {} : { maxTokens: model.maxTokens },
+                     ...model.inputModalities === undefined ? {} : { inputModalities: [...model.inputModalities] },
++                    ...model.pricing === undefined ? {} : { pricing: { ...model.pricing } },
++                    ...model.priceDescription === undefined ? {} : { priceDescription: model.priceDescription },
+                 });
+             }
+             return models;
+@@ -590,6 +592,8 @@ let LlmRuntime = (() => {
+                     name: model.name,
+                     ...model.description === undefined ? {} : { description: model.description },
+                     ...inputModalities === undefined ? {} : { inputModalities },
++                    ...model.pricing === undefined ? {} : { pricing: { ...model.pricing } },
++                    ...model.priceDescription === undefined ? {} : { priceDescription: model.priceDescription },
+                     ...badge === undefined ? {} : {
+                         badge: { text: typeof badge.text === 'string' ? badge.text : { ...badge.text }, tone: badge.tone },
+                     },
+@@ -652,6 +656,8 @@ let LlmRuntime = (() => {
+                 name: resolved.name,
+                 ...resolved.description === undefined ? {} : { description: resolved.description },
+                 ...inputModalities === undefined ? {} : { inputModalities },
++                ...resolved.pricing === undefined ? {} : { pricing: { ...resolved.pricing } },
++                ...resolved.priceDescription === undefined ? {} : { priceDescription: resolved.priceDescription },
+                 ...context === undefined ? {} : { context: { contextWindow: context.contextWindow } },
+                 ...defaultMaxTokens === undefined ? {} : { defaultMaxTokens },
+                 ...resolved.systemPromptUpdate === undefined ? {} : { systemPromptUpdate: resolved.systemPromptUpdate },
+diff --git a/lib/types/types.d.ts b/lib/types/types.d.ts
+index 97fa33b..8698ea8 100644
+--- a/lib/types/types.d.ts
++++ b/lib/types/types.d.ts
+@@ -156,6 +156,52 @@ export interface FinishReasonMap {
+ }
+ /** Any known finish reason, derived from {@link FinishReasonMap}; switch on `kind` and fall through unknowns (merge-extensible). */
+ export type FinishReason = FinishReasonMap[keyof FinishReasonMap];
++/** Explicit rates in one uppercase three-letter currency, bound to one HTTP(S) origin. */
++export interface LlmModelPricing {
++    readonly currency: string;
++    /** Positive safe integer denominator shared by all rates. */
++    readonly perTokens: number;
++    readonly input: number;
++    readonly output: number;
++    readonly cachedRead?: number;
++    readonly cachedWrite?: number;
++    /** Canonical URL.origin, with no credentials, path, query, or fragment. */
++    readonly origin: string;
++    readonly source: 'custom' | 'provider';
++    /** Nonempty rate revision, at most 256 characters. */
++    readonly revision: string;
++}
++/** A request-owned quote or a dated, explicitly sourced reference tariff. */
++export type LlmUsageRate = Omit<LlmModelPricing, 'source' | 'origin'> & {
++    readonly origin?: string;
++    readonly source: string;
++    readonly period?: string;
++    readonly timeZone?: string;
++    readonly effectiveFrom?: number;
++    readonly effectiveTo?: number;
++};
++export interface LlmEstimatedCost {
++    readonly amount: number;
++    readonly currency: string;
++    readonly perTokens: number;
++    readonly source: string;
++    readonly revision: string;
++    readonly at: number;
++    readonly rate: LlmUsageRate;
++}
++/** Immutable facts captured when the provider request payload is dispatched. */
++export interface LlmUsageRoute {
++    readonly provider: string;
++    readonly model: string;
++    readonly origin: string;
++    /** UTC epoch milliseconds, set once per actual request, not when settings are saved. */
++    readonly at: number;
++    /** Declared or same-origin catalog capacity; operational fallback values are omitted. */
++    readonly contextWindow?: number;
++    readonly pricing?: LlmModelPricing;
++    /** Only ordinary inference at a verified vendor endpoint, not batch/regional/priority pricing. */
++    readonly standardRateEligible?: true;
++}
+ /**
+  * Token accounting for one model call (cache fields are optional).
+  *
+@@ -178,6 +224,16 @@ export interface TokenUsage {
+     cacheReadTokens?: number;
+     cacheWriteTokens?: number;
+     reasoningTokens?: number;
++    /** Missing aggregate dimensions; their numeric fields are compatibility placeholders. */
++    missingTokens?: { input?: true; output?: true; };
++    /** Confirmed all-zero input/output and cache counts, not stream initialization. */
++    zeroTokensReported?: true;
++    /** Explicit upstream billing, never a locally calculated estimate. */
++    reportedCost?: { amount: number; currency: string; source: 'upstream'; };
++    /** Frozen estimate, never an upstream charge. */
++    estimatedCost?: LlmEstimatedCost;
++    /** Request-owned route snapshot; later settings edits cannot rewrite it. */
++    route?: LlmUsageRoute;
+ }
+ /**
+  * Request price of one ordered image occurrence under one exact model route's
+@@ -278,9 +334,8 @@ export interface LlmNativeAuth {
+ export interface LlmModelDiscoveryRequest {
+     /**
+      * Route the draft is editing, when it edits an existing one. A route whose
+-     * adapter already knows its models answers from that knowledge instead of
+-     * asking the endpoint — the adapter's own registry is the better answer, and
+-     * it costs no network call.
++     * adapter knows this endpoint may answer from its catalog; an override at
++     * another origin must not inherit that catalog's advertised facts.
+      */
+     provider?: string;
+     /**
+@@ -323,6 +378,10 @@ export interface LlmDiscoveredModel {
+     maxTokens?: number;
+     /** Accepted input types when disclosed by the catalog or endpoint; absent means unknown. */
+     inputModalities?: readonly ModelModality[];
++    /** Validated structured quote from this endpoint, offered for explicit adoption. */
++    pricing?: LlmModelPricing;
++    /** Bounded display-only plain text; never parsed into numeric rates. */
++    priceDescription?: string;
+ }
+ /**
+  * Emphasis of a model badge: `neutral` states a plain fact, `info` highlights
+@@ -348,6 +407,10 @@ export interface LlmModelInfo {
+     description?: string;
+     /** Accepted request modalities; absent means unknown, while an explicit omission is negative capability. */
+     inputModalities?: readonly ModelModality[];
++    /** Explicit validated rates bound to this model endpoint; absent means unknown. */
++    pricing?: LlmModelPricing;
++    /** Bounded display-only plain text; never interpreted as numeric rates. */
++    priceDescription?: string;
+     /**
+      * Selector label advertised by catalog discovery; exact-route resolution
+      * omits it, and no model request or Session event carries it.

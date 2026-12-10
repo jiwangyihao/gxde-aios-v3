@@ -1,6 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
+    "allowJs": true,
     "rootDir": "src",
     "outDir": "dist",
     "composite": true,
@@ -9,6 +10,7 @@
   },
   "references": [{ "path": "../plugin-kit" }],
   "include": [
-    "src/**/*.ts"
+    "src/**/*.ts",
+    "src/rates/*.mjs"
   ]
 }

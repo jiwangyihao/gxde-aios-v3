@@ -1,0 +1,18 @@
+diff --git a/lib/client.js b/lib/client.js
+--- a/lib/client.js
++++ b/lib/client.js
+@@ -996,11 +996,13 @@
+ 		function capacitySpelling(value) {
+ 			return value === void 0 ? "" : formatCapacity(value);
+ 		}
+-		/** Adopt a candidate, preserving disclosed capacities and input types. */
++		/** Adopt only disclosed model facts, including the quote bound to its discovery origin. */
+ 		function adopt(candidate) {
+ 			return {
+ 				id: candidate.id,
+ 				...candidate.name === void 0 ? {} : { name: candidate.name },
++				...candidate.pricing === void 0 ? {} : { pricing: candidate.pricing },
++				...candidate.priceDescription === void 0 ? {} : { priceDescription: candidate.priceDescription },
+ 				...candidate.contextWindow === void 0 ? {} : { contextWindow: candidate.contextWindow },
+ 				...candidate.maxTokens === void 0 ? {} : { maxTokens: candidate.maxTokens },
+ 				...candidate.inputModalities === void 0 ? {} : { input: [...candidate.inputModalities] }

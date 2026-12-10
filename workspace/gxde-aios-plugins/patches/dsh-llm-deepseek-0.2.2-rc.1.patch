@@ -1,0 +1,109 @@
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -1844,6 +1844,7 @@
+ 		if (!Number.isSafeInteger(value) || value < 0) return malformed(`invalid ${wire}`);
+ 		usage[local] = value;
+ 	}
++	return fields.service_tier;
+ }
+ function startBlock(event, index) {
+ 	const native = object(event.content_block);
+@@ -1936,15 +1937,18 @@
+ /** Translate decoded SSE data into the Harness stream protocol.
+ * @param events - framed, decoded provider events in arrival order.
+ * @param model - requested model id stored in durable replay state.
++* @param route - request-owned dispatch facts, when called by the native transport.
+ * @returns blocks, one final usage value, and exactly one terminal finish.
+ */
+-async function* translate(events, model) {
++async function* translate(events, model, route) {
+ 	const blocks = /* @__PURE__ */ new Map();
+ 	const usage = {
+ 		inputTokens: 0,
+ 		outputTokens: 0
+ 	};
+ 	let started = false;
++	// Only final message_delta usage can establish the billed service tier.
++	let serviceTier;
+ 	let reason;
+ 	for await (const event of events) {
+ 		if (event.type === "message_start") {
+@@ -2002,7 +2006,7 @@
+ 		} else if (event.type === "message_delta") {
+ 			const delta = object(event.delta);
+ 			if (delta.stop_reason != null) reason = stopReason(delta.stop_reason);
+-			if (event.usage !== void 0) updateUsage(usage, event.usage);
++			serviceTier = event.usage === void 0 ? void 0 : updateUsage(usage, event.usage);
+ 		} else {
+ 			if (reason === void 0 || [...blocks.values()].some((block) => !block.closed)) return malformed("message_stop without settled blocks and stop reason");
+ 			if (blocks.size === 0 && reason.kind === "stop") throw new LlmError("DeepSeek Messages returned no content", "EMPTY_RESPONSE");
+@@ -2017,6 +2021,12 @@
+ 				object(parsed);
+ 			}
+ 			usage.totalTokens = usage.inputTokens + usage.outputTokens + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0);
++			if (route !== void 0) {
++				if (route.standardRateEligible === true && serviceTier !== "standard") {
++					const { standardRateEligible, ...observedRoute } = route;
++					usage.route = Object.freeze(observedRoute);
++				} else usage.route = route;
++			}
+ 			yield {
+ 				type: "usage",
+ 				usage
+@@ -2228,7 +2238,8 @@
+ 				});
+ 				signal.throwIfAborted();
+ 				const betas = [...fileIds !== void 0 && fileIds.size > 0 ? [MESSAGES_FILES_BETA] : [], ...body.messages.some((message) => message.content.some((block) => block.type === "tool_addition" || block.type === "tool_removal")) ? [MESSAGES_TOOL_CHANGES_BETA] : []];
+-				const response = await fetch(`${messagesApiRoot(connection.baseURL)}/messages`, {
++				const requestURL = new URL(`${messagesApiRoot(connection.baseURL)}/messages`);
++				const request = {
+ 					method: "POST",
+ 					signal,
+ 					body: extensions.payload,
+@@ -2244,7 +2255,15 @@
+ 						...options.sessionId === void 0 ? {} : { "x-deepseek-harness-session-id": String(options.sessionId) },
+ 						...requestIdentity.purpose === "compaction" ? { "x-deepseek-harness-compact": "1" } : {}
+ 					}
++				};
++				const route = Object.freeze({
++					provider: options.provider,
++					model: body.model,
++					origin: requestURL.origin,
++					at: Date.now(),
++					...requestURL.href === "https://api.deepseek.com/anthropic/v1/messages" ? { standardRateEligible: true } : {}
+ 				});
++				const response = await fetch(requestURL.href, request);
+ 				if (!response.ok) {
+ 					const text = await response.text();
+ 					let raw;
+@@ -2261,7 +2280,7 @@
+ 				}
+ 				await extensions.accept();
+ 				if (response.body === null) throw new LlmError("DeepSeek Messages returned no response body", "EMPTY_RESPONSE");
+-				yield* translate(parseSse(response.body, activity), options.model);
++				yield* translate(parseSse(response.body, activity), route.model, route);
+ 				return;
+ 			}
+ 		} catch (error) {
+diff --git a/lib/types/translate.d.ts b/lib/types/translate.d.ts
+--- a/lib/types/translate.d.ts
++++ b/lib/types/translate.d.ts
+@@ -1,5 +1,5 @@
+ /** Translate Messages events while preserving block order and cumulative usage. */
+-import type { StreamChunk } from '@deepseek-ai/dsh-llm';
++import type { LlmUsageRoute, StreamChunk } from '@deepseek-ai/dsh-llm';
+ /** Decode a required string from provider JSON.
+  * @param value - provider field.
+  * @returns the validated string.
+@@ -8,7 +8,8 @@
+ /** Translate decoded SSE data into the Harness stream protocol.
+  * @param events - framed, decoded provider events in arrival order.
+  * @param model - requested model id stored in durable replay state.
++ * @param route - request-owned dispatch facts, when called by the native transport.
+  * @returns blocks, one final usage value, and exactly one terminal finish.
+  */
+-export declare function translate(events: AsyncIterable<Record<string, unknown>>, model: string): AsyncGenerator<StreamChunk>;
++export declare function translate(events: AsyncIterable<Record<string, unknown>>, model: string, route?: LlmUsageRoute): AsyncGenerator<StreamChunk>;
+ //# sourceMappingURL=translate.d.ts.map
+\ No newline at end of file

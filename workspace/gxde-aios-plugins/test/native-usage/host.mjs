@@ -1,4 +1,4 @@
-// Disposable native F082 proof. Run via run.mjs, never with an existing user profile.
+// Disposable native billing proof. Run via run.mjs, never with an existing user profile.
 // Only the upstream HTTP receiver is synthetic; inference, events, persistence and projections are native.
 import assert from 'node:assert/strict';
 import {createHash, randomBytes, randomUUID} from 'node:crypto';
@@ -14,14 +14,56 @@ for (const stream of [process.stdout, process.stderr]) stream.write = function (
   if (done) queueMicrotask(done);
   return true;
 };
+const presence = process.argv[2]?.startsWith('presence-') === true;
 const prefix = 'GXDE_NATIVE_USAGE_PROOF ', provider = 'f082-owned', model = 'f082-meter';
 const credentialName = 'F082_OWNED_MODEL_KEY';
-const cases = [
+const tokens = {inputTokens:8, outputTokens:2, totalTokens:10};
+const cadBill = amount => ({amount, currency:'CAD', source:'upstream'});
+const inputOnly = {inputTokens:8, outputTokens:0, missingTokens:{output:true}};
+const outputOnly = {inputTokens:0, outputTokens:2, missingTokens:{input:true}};
+const cases = presence ? [
+  {id:'input-only', wire:{prompt_tokens:8}, counts:inputOnly},
+  {id:'output-only', wire:{completion_tokens:2}, counts:outputOnly},
+  {id:'zero-input', wire:{prompt_tokens:0, completion_tokens:2},
+    counts:{inputTokens:0, outputTokens:2, totalTokens:2}, estimate:0.014},
+  {id:'zero-output', wire:{prompt_tokens:8, completion_tokens:0},
+    counts:{inputTokens:8, outputTokens:0, totalTokens:8}, estimate:0.024},
+  {id:'complete', wire:{prompt_tokens:8, completion_tokens:2, total_tokens:10}, counts:tokens, estimate:0.038},
+  {id:'zero-tokens', wire:{prompt_tokens:0, completion_tokens:0, total_tokens:0},
+    counts:{inputTokens:0, outputTokens:0, totalTokens:0, zeroTokensReported:true}, estimate:0},
+  {id:'input-only-reported-zero', wire:{prompt_tokens:8},
+    counts:inputOnly, reportedCost:cadBill(0)},
+  {id:'input-only-reported-positive', wire:{prompt_tokens:8},
+    counts:inputOnly, reportedCost:cadBill(0.125)},
+  {id:'output-only-reported-zero', wire:{completion_tokens:2},
+    counts:outputOnly, reportedCost:cadBill(0)},
+  {id:'output-only-reported-positive', wire:{completion_tokens:2},
+    counts:outputOnly, reportedCost:cadBill(0.125)},
+  {id:'bill-only-zero', wire:{},
+    counts:{inputTokens:0, outputTokens:0, missingTokens:{input:true, output:true}}, reportedCost:cadBill(0)},
+  {id:'bill-only-positive', wire:{},
+    counts:{inputTokens:0, outputTokens:0, missingTokens:{input:true, output:true}}, reportedCost:cadBill(0.125)},
+  {id:'bill-before-tokens', frames:[
+    {cost:0.125, currency:'CAD'},
+    {prompt_tokens:8, completion_tokens:2, total_tokens:10},
+  ], counts:tokens, reportedCost:cadBill(0.125), estimate:0.038},
+  {id:'bill-after-tokens-zero', frames:[
+    {prompt_tokens:8, completion_tokens:2, total_tokens:10, cost:0.125, currency:'CAD'},
+    {cost:0, currency:'CAD'},
+  ], counts:tokens, reportedCost:cadBill(0), estimate:0.038},
+  {id:'input-before-bill', frames:[{prompt_tokens:8}, {cost:0.125, currency:'CAD'}], counts:inputOnly, reportedCost:cadBill(0.125)},
+  {id:'bill-before-input', frames:[{cost:0.125, currency:'CAD'}, {prompt_tokens:8}], counts:inputOnly, reportedCost:cadBill(0.125)},
+  {id:'output-before-zero-bill', frames:[{completion_tokens:2}, {cost:0, currency:'CAD'}], counts:outputOnly, reportedCost:cadBill(0)},
+  {id:'zero-bill-before-output', frames:[{cost:0, currency:'CAD'}, {completion_tokens:2}], counts:outputOnly, reportedCost:cadBill(0)},
+  {id:'no-usage'},
+] : [
   {id:'explicit-zero', reportedCost:{amount:0, currency:'USD', source:'upstream'}},
   {id:'missing'},
   {id:'positive', reportedCost:{amount:0.125, currency:'USD', source:'upstream'}},
-];
-const tokens = {inputTokens:8, outputTokens:2, totalTokens:10};
+].map(sample => ({...sample, wire:{prompt_tokens:8, completion_tokens:2, total_tokens:10}, counts:tokens}));
+const countKeys = ['inputTokens', 'outputTokens', 'totalTokens', 'missingTokens', 'zeroTokensReported'];
+const pricing = origin => ({currency:'CAD', perTokens:1000, input:3, output:7,
+  origin, source:'custom', revision:'native-usage-per-thousand-v1'});
 const observedTypes = new Set(['turn/start', 'turn/end', 'step/start', 'step/end', 'user/message',
   'assistant/message', 'assistant/attempt', 'llm/retry', 'tool/call', 'tool/result']);
 const digest = text => createHash('sha256').update(text).digest('hex');
@@ -54,13 +96,55 @@ function reported(value, sample) {
   assert.equal(Object.hasOwn(value, 'reportedCost'), Object.hasOwn(sample, 'reportedCost'));
   if (Object.hasOwn(sample, 'reportedCost')) assert.deepEqual(value.reportedCost, sample.reportedCost);
 }
-function usage(value, sample) {
+function usage(value, sample, plan, requireEstimate = true) {
+  if (!sample.counts) {
+    assert.equal(value ?? null, null, 'No upstream usage is not an explicit zero-token sample');
+    return;
+  }
   reported(value, sample);
-  for (const [key, count] of Object.entries(tokens)) assert.equal(value[key], count);
+  for (const key of countKeys) {
+    assert.equal(Object.hasOwn(value, key), Object.hasOwn(sample.counts, key), `${sample.id}: presence of ${key}`);
+    if (Object.hasOwn(sample.counts, key)) assert.deepEqual(value[key], sample.counts[key]);
+  }
+  if (!presence) return;
+  const route = value.route;
+  assert.ok(route);
+  assert.equal(route.provider, provider); assert.equal(route.model, model);
+  assert.equal(route.origin, plan.origin);
+  assert.ok(Number.isSafeInteger(route.at) && route.at >= plan.beforePrompt && route.at <= plan.receivedAt);
+  assert.deepEqual(route.pricing, pricing(plan.origin));
+  if (!Object.hasOwn(sample, 'estimate')) {
+    assert.equal(Object.hasOwn(value, 'estimatedCost'), false,
+      'Unknown input/output dimensions cannot become a whole-call estimate, even with an independent bill');
+    return;
+  }
+  // A passive llm/stream observer can run before the pricing middleware; settled usage cannot.
+  if (!requireEstimate && !Object.hasOwn(value, 'estimatedCost')) return;
+  const cost = value.estimatedCost;
+  assert.ok(cost);
+  assert.ok(Math.abs(cost.amount - sample.estimate) <= Number.EPSILON);
+  assert.equal(cost.currency, 'CAD'); assert.equal(cost.perTokens, 1000);
+  assert.equal(cost.source, 'custom'); assert.equal(cost.revision, route.pricing.revision);
+  assert.equal(cost.at, route.at); assert.deepEqual(cost.rate, route.pricing);
 }
 function usageSummary(value) {
-  return {inputTokens:value.inputTokens, outputTokens:value.outputTokens, totalTokens:value.totalTokens,
-    ...(Object.hasOwn(value, 'reportedCost') ? {reportedCost:value.reportedCost} : {})};
+  if (value == null) return null;
+  const summary = {};
+  for (const key of [...countKeys, 'reportedCost']) if (Object.hasOwn(value, key)) summary[key] = value[key];
+  if (presence && Object.hasOwn(value, 'estimatedCost')) {
+    const {amount, currency, perTokens, source} = value.estimatedCost;
+    summary.estimatedCost = {amount, currency, perTokens, source};
+  }
+  return summary;
+}
+function reportedTotals(samples) {
+  const totals = {};
+  for (const {reportedCost:cost} of samples) if (cost) totals[cost.currency] = (totals[cost.currency] ?? 0) + cost.amount;
+  return totals;
+}
+function resultRow(assistant, sample, projected) {
+  return {id:sample.id, usage:usageSummary(assistant.usage),
+    ...(presence ? {reportedTotals:projected.reportedTotals} : {})};
 }
 function eventView(event) {
   const data = event.data;
@@ -73,7 +157,7 @@ function eventView(event) {
   });
   if (event.type === 'assistant/message') Object.assign(row, {
     messageId:data.message.id, provider:data.message.source.provider, model:data.message.source.model,
-    contentDigest:digest(textOf(data.message.content)), usage:structuredClone(data.usage),
+    contentDigest:digest(textOf(data.message.content)), usage:structuredClone(data.usage ?? null),
     streamUsage:data.stream.filter(record => record.type === 'chunk' && record.chunk.type === 'usage')
       .map(record => structuredClone(record.chunk.usage)),
   });
@@ -104,8 +188,9 @@ function checkEvents(events, sample, plan) {
   assert.ok(start.seq < assistant.seq && user.seq < assistant.seq && step.seq < assistant.seq &&
     assistant.seq < stepEnd.seq && stepEnd.seq < end.seq);
   assert.equal(end.reason, 'completed');
-  usage(assistant.usage, sample);
-  assert.equal(assistant.streamUsage.length, 1); usage(assistant.streamUsage[0], sample);
+  usage(assistant.usage, sample, plan);
+  assert.equal(assistant.streamUsage.length, sample.counts ? 1 : 0);
+  if (sample.counts) usage(assistant.streamUsage[0], sample, plan, false);
   return assistant;
 }
 async function publicEvents(sessionId) {
@@ -118,15 +203,15 @@ async function durableEvents(sessionId) {
   try { return selectedEvents((await handle.read()).events); }
   finally { await handle.close(); }
 }
-async function projection(sessionId, sample, assistant) {
+async function projection(sessionId, sample, assistant, plan, totals) {
   const cut = await host.rpc('session/projections', {request:{sessionId}});
   assert.equal(cut.kind, 'sequenced'); assert.ok(cut.asOfSeq >= assistant.seq);
-  // The record exists for every assistant/message, even when that message has no reported cost.
-  const lastUsage = cut.values.sessionStats.lastUsage;
-  usage(lastUsage, sample);
-  // All three turns share a session: an unreported turn does not erase or increment its total.
-  assert.deepEqual(cut.values.sessionStats.reportedTotals, {USD:sample.id === 'positive' ? 0.125 : 0});
-  return {asOfSeq:cut.asOfSeq, lastUsage};
+  const {lastUsage, reportedTotals} = cut.values.sessionStats;
+  usage(lastUsage, sample, plan);
+  assert.deepEqual(usageSummary(lastUsage), usageSummary(assistant.usage));
+  // Estimates never enter billed totals; an explicit upstream zero creates a real currency entry.
+  assert.deepEqual(reportedTotals, totals);
+  return {asOfSeq:cut.asOfSeq, lastUsage, reportedTotals};
 }
 
 async function upstream(plans, secret) {
@@ -147,10 +232,11 @@ async function upstream(plans, secret) {
       const {requestId, promptDigest} = samplePrompt(body.messages), plan = plans.get(requestId);
       assert.ok(plan && !calls.some(call => call.requestId === requestId));
       assert.equal(promptDigest, plan.promptDigest);
-      const rawUsage = {prompt_tokens:8, completion_tokens:2, total_tokens:10,
-        ...(plan.sample.reportedCost ? {cost:plan.sample.reportedCost.amount, currency:'USD'} : {})};
+      plan.receivedAt = Date.now();
+      const rawUsages = plan.sample.frames ?? (plan.sample.wire === undefined ? [] : [{...plan.sample.wire,
+        ...(plan.sample.reportedCost ? {cost:plan.sample.reportedCost.amount, currency:plan.sample.reportedCost.currency} : {})}]);
       const receipt = {requestId, promptDigest, responseDigest:digest(plan.response),
-        usage:rawUsage, finished:false};
+        usages:rawUsages, finished:false};
       calls.push(receipt);
       response.once('finish', () => { receipt.finished = true; });
       response.writeHead(200, {'content-type':'text/event-stream', 'cache-control':'no-store'});
@@ -159,7 +245,7 @@ async function upstream(plans, secret) {
         object:'chat.completion.chunk', created:1, model, ...value}) + '\n\n');
       frame({choices:[{index:0, delta:{role:'assistant', content:plan.response}, finish_reason:null}]});
       frame({choices:[{index:0, delta:{}, finish_reason:'stop'}]});
-      frame({choices:[], usage:rawUsage});
+      for (const usage of rawUsages) frame({choices:[], usage});
       response.end('data: [DONE]\n\n');
     })().catch(() => {
       rejected++;
@@ -189,14 +275,16 @@ function patches(origin) {
     {id:'llm-pi-ai', config:{providers:{[provider]:{
       api:'openai-completions', baseURL:origin + '/v1', apiKeyEnv:credentialName,
       timeoutMs:5000, streamIdleTimeoutMs:5000, retryPolicy:{mode:'normal', maxRetries:0},
-      models:[{id:model, input:['text'], contextWindow:262144, maxTokens:64}],
+      models:[{id:model, input:['text'], contextWindow:262144, maxTokens:64,
+        ...(presence ? {pricing:pricing(origin)} : {})}],
     }}}},
   ];
 }
 
 try {
   assert.equal(process.platform, 'linux'); assert.equal(process.argv.length, 3);
-  const phase = process.argv[2]; assert.ok(['write', 'reopen'].includes(phase));
+  assert.ok(['write', 'reopen', 'presence-write', 'presence-reopen'].includes(process.argv[2]));
+  const phase = process.argv[2].replace(/^presence-/, '');
   const root = await contextHome(phase === 'write' ? 'restartable' : 'reopen');
   const stateFile = join(root.home, 'native-usage-state.json'), bin = join(root.home, 'empty-bin');
   process.env.XDG_STATE_HOME = join(root.home, 'state');
@@ -236,14 +324,22 @@ try {
     const {credentialRef} = await import('@deepseek-ai/dsh-credentials');
     await ctx.credentials.set(credentialRef(credentialName), secret);
     const {workspace} = await rpc('workspace/create', {request:{path:root.workspace}});
-    const {sessionId} = await rpc('session/create', {request:{workspaceId:workspace.workspaceId, agentPreset:'standard'}});
-    await rpc('session/selectModel', {request:{sessionId, provider, model}});
+    let sessionId, currentSamples;
     const persisted = [];
     let cursor = -1;
     for (const sample of cases) {
+      // Each presence case retains its own lastUsage for the independent cold projection.
+      // The original reported-cost scenario still tests cumulative billing in one session.
+      if (!sessionId || presence) {
+        ({sessionId} = await rpc('session/create', {request:{workspaceId:workspace.workspaceId, agentPreset:'standard'}}));
+        await rpc('session/selectModel', {request:{sessionId, provider, model}});
+        cursor = -1; currentSamples = [];
+      }
+      currentSamples.push(sample);
       stage = sample.id;
       const requestId = randomUUID(), prompt = 'F082 sample ' + requestId, response = 'F082 reply ' + randomUUID();
-      const plan = {sessionId, requestId, sample, response, promptDigest:digest(prompt), responseDigest:digest(response)};
+      const plan = {sessionId, requestId, sample, response, origin, beforePrompt:Date.now(),
+        promptDigest:digest(prompt), responseDigest:digest(response)};
       plans.set(requestId, plan);
       assert.equal((await rpc('session/prompt', {request:{sessionId, requestId, mode:'queue',
         content:[{type:'text', text:prompt}]}})).accepted, true);
@@ -257,42 +353,49 @@ try {
       assert.equal(stream.sessionId, sessionId);
       assert.equal(stream.provider, provider); assert.equal(stream.model, model);
       assert.equal(stream.requestId, requestId); assert.equal(stream.promptDigest, calls[0].promptDigest);
-      assert.equal(stream.usages.length, 1); usage(stream.usages[0], sample);
+      assert.equal(stream.usages.length, sample.counts ? 1 : 0);
+      if (sample.counts) usage(stream.usages[0], sample, plan, false);
       assert.equal(calls[0].responseDigest, plan.responseDigest);
       const events = await publicEvents(sessionId), turnEvents = events.filter(event => event.seq > cursor);
       const assistant = checkEvents(turnEvents, sample, plan);
       assert.deepEqual(emitted.get(sessionId), events);
-      const projected = await projection(sessionId, sample, assistant);
+      const projected = await projection(sessionId, sample, assistant, plan, reportedTotals(currentSamples));
       await ctx.sessions.flush(ctx.sessions.get(sessionId));
       assert.deepEqual(await durableEvents(sessionId), events);
-      persisted.push({id:sample.id, requestId, promptDigest:plan.promptDigest,
-        responseDigest:plan.responseDigest, events:turnEvents, projected});
+      persisted.push({id:sample.id, sessionId, requestId, origin, beforePrompt:plan.beforePrompt, receivedAt:plan.receivedAt,
+        promptDigest:plan.promptDigest, responseDigest:plan.responseDigest, events:turnEvents, projected});
       cursor = events.at(-1).seq;
-      results.push({id:sample.id, usage:usageSummary(assistant.usage)});
+      results.push(resultRow(assistant, sample, projected));
     }
-    assert.equal(new Set(persisted.map(row => row.requestId)).size, 3);
-    await writeFile(stateFile, JSON.stringify({origin, sessionId, cases:persisted}), {flag:'wx', mode:0o600});
-    report = {phase, cases:results, modelRequests:receiver.calls.length, nativeStreams:streams.length, sameSession:true,
+    assert.equal(new Set(persisted.map(row => row.requestId)).size, cases.length);
+    await writeFile(stateFile, JSON.stringify({origin, cases:persisted}), {flag:'wx', mode:0o600});
+    report = {phase, cases:results, modelRequests:receiver.calls.length, nativeStreams:streams.length,
+      sameSession:new Set(persisted.map(row => row.sessionId)).size === 1,
       authoritativeEvents:true, publicEvents:true, durableEvents:true, projections:true};
   } else {
     stage = 'cold-reopen';
-    assert.equal(saved.cases.length, cases.length);
-    // A distinct process/Host has no in-memory Session from the writer.
-    assert.equal(ctx.sessions.get(saved.sessionId), undefined);
-    const durable = await durableEvents(saved.sessionId);
-    assert.deepEqual(durable, saved.cases.flatMap(plan => plan.events));
-    let cursor = -1, lastAssistant;
-    for (const [index, plan] of saved.cases.entries()) {
-      const sample = cases[index]; assert.equal(plan.id, sample.id);
-      const end = plan.events.at(-1).seq;
-      const turnEvents = durable.filter(event => event.seq > cursor && event.seq <= end);
-      lastAssistant = checkEvents(turnEvents, sample, plan);
-      results.push({id:sample.id, usage:usageSummary(lastAssistant.usage)});
-      cursor = end;
+    assert.deepEqual(saved.cases.map(plan => plan.id), cases.map(sample => sample.id));
+    for (const [sessionId, plans] of Map.groupBy(saved.cases, plan => plan.sessionId)) {
+      // The writer and its HTTP receiver have exited; this Host has no in-memory Session.
+      assert.equal(ctx.sessions.get(sessionId), undefined);
+      const durable = await durableEvents(sessionId);
+      assert.deepEqual(durable, plans.flatMap(plan => plan.events));
+      const restored = [], samples = [];
+      let cursor = -1;
+      for (const plan of plans) {
+        const sample = cases.find(sample => sample.id === plan.id);
+        const end = plan.events.at(-1).seq;
+        const turnEvents = durable.filter(event => event.seq > cursor && event.seq <= end);
+        const assistant = checkEvents(turnEvents, sample, plan);
+        restored.push({sample, assistant}); samples.push(sample);
+        cursor = end;
+      }
+      const {sample, assistant} = restored.at(-1), plan = plans.at(-1);
+      const projected = await projection(sessionId, sample, assistant, plan, reportedTotals(samples));
+      assert.deepEqual(projected, plan.projected);
+      assert.deepEqual(await publicEvents(sessionId), durable);
+      for (const row of restored) results.push(resultRow(row.assistant, row.sample, projected));
     }
-    const projected = await projection(saved.sessionId, cases.at(-1), lastAssistant);
-    assert.deepEqual(projected, saved.cases.at(-1).projected);
-    assert.deepEqual(await publicEvents(saved.sessionId), durable);
     assert.equal(streams.length, 0);
     report = {phase, cases:results, modelRequests:0, nativeStreams:streams.length,
       freshHost:true, durableEvents:true, publicEvents:true, projections:true};
@@ -306,8 +409,8 @@ try {
     // Keep the passive stream counter and upstream receiver live through native shutdown.
     if (host) await host.close();
     if (host) assert.equal(host.network.blocked, 0);
-    if (receiver) receiver.check(3);
-    if (report) assert.equal(streams.length, report.phase === 'write' ? 3 : 0);
+    if (receiver) receiver.check(cases.length);
+    if (report) assert.equal(streams.length, report.phase === 'write' ? cases.length : 0);
     for (const dispose of disposers.reverse()) await dispose();
   } catch { failure ??= 'shutdown'; }
   try { if (receiver) await receiver.close(); }

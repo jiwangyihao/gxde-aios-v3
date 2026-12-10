@@ -11,6 +11,7 @@ import { mountWorkspacePanel } from './panel.js';
 import { LegacyArchive } from './legacy.js';
 import { ForkReceipts, type ForkSourceReceipt } from './fork-sources.js';
 import { mountForkReceipts } from './fork-observer.js';
+import { compareUsage, mountUsageCost, type QuoteComparison } from './usage-cost.js';
 export type { ForkSourceReceipt } from './fork-sources.js';
 
 export { LegacyArchive } from './legacy.js';
@@ -60,6 +61,13 @@ export class WorkspaceService {
     this.assertSession(ref);
     return this.sessions.follow({ address: { kind:'session',sessionId:ref.sessionId }, assistantStream:true }, signal);
   }
+  /** A comparison reads the durable projection without activating a session or changing its price. */
+  async compareUsage(ref: SessionRef, query: QuoteComparison, signal: AbortSignal) {
+    this.assertSession(ref);
+    const cut = await this.sessions.projections({sessionId: ref.sessionId}, signal);
+    if (cut?.kind !== 'sequenced' || !cut.values.sessionStats?.lastUsage) throw new RangeError('No settled usage for this session');
+    return compareUsage(cut.values.sessionStats.lastUsage, query);
+  }
 }
 declare module '@deepseek-ai/cordis' { interface Context { gxdeWorkspace: WorkspaceService } }
 export function apply(ctx: Context, config: ActiveConfig) {
@@ -67,6 +75,7 @@ export function apply(ctx: Context, config: ActiveConfig) {
   const forks = new ForkReceipts(dshHomePath('gxde', 'fork-sources'), hostId);
   ctx.provide('gxdeWorkspace', new WorkspaceService(hostId, ctx.workspaceController,
     ctx.sessionController, ctx.workspaceRegistry, config.archiveDir ?? dshHomePath('gxde', 'legacy-chat'), forks));
+  ctx.inject(['llm'], host => mountUsageCost(host));
   ctx.inject(['connection', 'sessions'], host => mountForkReceipts(host, forks));
   // The loop owns message roles, attribution, snapshot supersession and optional-context suppression.
   // No session log, file, model output or tool can write this setting through this contribution.
