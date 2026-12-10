@@ -1,115 +1,294 @@
-# GXDE 原机与隔离桌面：既有公开图逐张审查
+# GXDE OS 实机图库
 
-**本轮的候选原机图：未取得，不判通过。** 本页审的是[固定公开实机页](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md)已经采用的 PNG，不发布新图片。请与[逐页取景表](GXDE-VISUAL-BASELINE.md)配套使用。
+本页收录 **41 张**改版后的 GXDE OS 25.5 应用窗口截图。每张都列出实际受测提交、原生尺寸和公开文件的 SHA-256。点击图或图名可看原尺寸。功能验收与截图分开记：[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [本次逐图替换清单](#逐图替换清单)。
 
-59 张相关图包括：3 张 GXDE 原版 See 单窗、3 张同机原版／旧 v3 对照、42 张历史 v3 原机画面（含裁片和拼图）、2 张同机独立参考窗、9 张服务器隔离 X11 画面。它们不是 59 次独立试验。该目录另有 `windows-x64-chat.png`、`windows-x64-portal-redacted.png`、`windows-x64-todo.png` 三张 Windows 图，不作本土基准，本次未重审。未列入公开目录的私有 f7 样本不在此表中。
+图片仅含自有应用窗口和合成资料。六张设置页用可见的「已遮盖」遮住环境值；遮盖区外像素与原窗一致，没有改写界面文字或状态。其余均为原 PNG。所有发布帧按独立窗口几何复扫，内框中完全透明的像素数均为 0。
 
-**读表：** 图名链接指向固定 Git 对象，链接标题内附原件完整 SHA-256；表中的像素尺寸是发布图本身，可能是裁片。版本旁的“图注”直达受测环境与状态说明。已公开的历史缺陷图可以说明当时的缺陷，不能充作本批通过证据。对已发布原画面做引用审查，不授予拆图、商标或第三方作品的独立复用许可。
+首页和标题菜单中的摄影作品为 [Grand Prismatic Spring](https://commons.wikimedia.org/wiki/File:Grand_prismatic_spring.jpg)，Jim Peaco / National Park Service，PD-USGov-NPS。未再发布上游参考截图或第三方桌面画面。
 
-## 原版 See：同一台 GXDE OS 的参照
+## 首页、主聊天与菜单
 
-只看版本、窗口状态都匹配的项目。原版手调窗口和自然开窗是两个状态。
+| ACP 提问：两项未选、提交禁用 | 侧栏「更多」：五项动作实际位于主窗右下 |
+| --- | --- |
+| [![ACP 提问：两项未选、提交禁用](images/current-chat-question-unselected.png)](images/current-chat-question-unselected.png) | [![侧栏「更多」：五项动作实际位于主窗右下](images/current-menu-sidebar-more-right-81409.png)](images/current-menu-sidebar-more-right-81409.png) |
 
-| 原文件／物理像素 | 受测版本／画面状态 | 画面判断与证据边界 | 脱敏与公开使用限制 |
-|---|---|---|---|
-| [`p1-f050-f7-94b170-original-f7-todo-adjusted.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/p1-f050-f7-94b170-original-f7-todo-adjusted.png "SHA-256: ac5b53eeccf9a315b925154a550ff282d11efd0877580c25be50066d67333835")<br>560×523 | f7f8afdac9c0 · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L128)<br>原版固定半透明蒙版；两条均未完成；观察者手工调高的560×523窗口，非自然尺寸。 | 无可见系统标题栏；加号、关闭、两个空复选框完整。长事项以省略号结束；标题和事项之间出现大段留白。窗口被调高不等于位图拉伸，不能把此布局当原版默认紧凑高度，也不验证新增或完成操作。 | 仅作既有历史原版调窗样本：测试文本无可见私密字段；须标人工调高，不据此取得原版图标或界面资产复用授权。 |
-| [`p1-f050-f7-94b170-original-f7-todo-natural.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/p1-f050-f7-94b170-original-f7-todo-natural.png "SHA-256: 68f92fb3154008834d13955482becc9a2ab051ad2bf208ae22bfd032a3243371")<br>560×251 | f7f8afdac9c0 · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L128)<br>原版固定半透明蒙版、自然560×251窗口；两条均未完成。 | 无可见系统标题栏，标题、加号、关闭与两条事项在紧凑圆角区域内；长事项单行省略，短事项可读。该自然小窗与调高图不能互换；截图不证明完成、编辑或持久化，也不显示其他系统桌面区域。 | 仅作既有历史原版自然尺寸参考：测试事项无可见私密字段；保留原版归属，不当作v3效果或图标/界面资产授权。 |
-| [`p1-f7-portal-empty.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/p1-f7-portal-empty.png "SHA-256: 8c21a39d4262b1dc59dbace59a6d24f9ed8e47a486f4d82f1c55b30a35341919")<br>734×322 | f7f8afdac9c0 · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L134)<br>原版自然734×322空暂存窗口；固定半透明蒙版、0项，无可见系统标题栏。 | 左拖入/跃迁区、右暂存空态及底部内容工厂、问问按钮均完整；底栏工厂前显示框叉形字形，不能仅凭像素认定资源缺失。无条目可供观察选中态，也不显示投递后的窗口几何或实际桌面上下文。 | 仅作既有历史原版空态参考：默认界面，无可见私密字段；原机与提交绑定来自固定说明134行，不能仅靠文件名认定，更不授予资产复用权。 |
+| 原尺寸图片与状态 | 受测版本 | 像素 | 公开 PNG 的 SHA-256 |
+| --- | --- | --- | --- |
+| [浅色摄影首页](images/current-home-light-photo.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `490a40c26dddb4927c9100c860a10a5ea9bc712f57db8b2e81e0f2348c2a359d` |
+| [深色摄影首页](images/current-home-dark-photo.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `e1b4d87adbc3c3d9b9f74b2e3cf579ec7cf2e0d97c1c64325d0bd235b4c6179c` |
+| [浅色首页，未启用背景](images/current-home-light-plain.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `fb3571462c989e2caa3156c64d0cf92b3a3e1a8afcb16e0f71db9d18f71ff6a5` |
+| [深色首页，未启用背景](images/current-home-dark-plain.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `12c474a9082ff358996f4610efd0516d22578dd9e04b011493e55bfb16a78023` |
+| [浅色聊天：思考已展开、工具结果及宽表格](images/current-chat-expanded.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `76748f8233392ae7db472cc90c05d7e09a5209467902876d829cc26c1805bf3a` |
+| [同一聊天：思考收起](images/current-chat-collapsed.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `3341d46aafa0857a5176ae83a480f27155d8df9c03bec2e92e6ff7e1cccf9ac7` |
+| [摄影背景下的展开聊天](images/current-chat-expanded-photo.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `da6b147f8e015219faff1d105b2401e38db354ba7ad5c8ffeb38bd25c6fd68cf` |
+| [Code：两个进行中的子任务均展开](images/current-chat-code-two-live-children.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `904f8ba8dddde77d1dc6777e952031ca88a458afe56422380d5f27940fdfad2d` |
+| [ACP 提问：两项未选、提交禁用](images/current-chat-question-unselected.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `f6ef116624ac37e34ae938feed037d5e2d95a00de23e33898db725cdd85666ab` |
+| [浅色标题菜单：外观子菜单](images/current-menu-light-appearance.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `9e6312cbd0dbb3bf83820dca2aac1da3eb7a2c5bb0cf4c9068b6897740e025cf` |
+| [深色标题菜单：外观子菜单](images/current-menu-dark-appearance.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `86b45d8fef228ac23d0ff189ebd99dd46de975adb7390425e02e28da2cff5d7b` |
+| [浅色标题菜单：背景已勾选](images/current-menu-light-background-on.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `6e13b130f4add334a529415d0ae0015a19c9542a4578ce3d6d3500f0df900f5e` |
+| [深色标题菜单：背景已勾选](images/current-menu-dark-background-on.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `ccb99bbe873157a4ab76aeed61ba1af97b72193b488ceb5ea86733987fc8f91e` |
+| [浅色标题菜单：背景未勾选](images/current-menu-light-background-off.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `a172b5b5b578ff520174b7cb3b63a6c7aa28ebc568884d9c568e3f421c17b14c` |
+| [深色标题菜单：背景未勾选](images/current-menu-dark-background-off.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `a4e35c227fb614f77fe5ece69506b8d30f3c85e1375e8e18f75d34498dd1d1aa` |
+| [侧栏「更多」：五项动作实际位于主窗右下](images/current-menu-sidebar-more-right-81409.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `3082e931c66518ea95d1842b6f17f866d63db74d5d4d0d0e76b53e17bfa6011a` |
 
-## 原版与历史 v3：同机并排
+Code 只展示两个子任务均展开；提问卡只展示两项未选、提交禁用，操作栏上方状态字仍有局部裁切。双收、仅开一项、已选待提交只有 `ee6aa931` 旧图。侧栏「更多」图是 `81409ecf` 主窗右下实际位置，不是 `54534a36` 的贴开关位置；后者没有该帧独立的接缝几何，不借用音频帧的准入结论。
 
-左右各自有版本和窗口边界；拼图外的留白不是客户区。
+## 设置七节
 
-| 原文件／物理像素 | 受测版本／画面状态 | 画面判断与证据边界 | 脱敏与公开使用限制 |
-|---|---|---|---|
-| [`p1-f050-f7-94b170-compare-todo-adjusted.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/p1-f050-f7-94b170-compare-todo-adjusted.png "SHA-256: cae1d9adb3d5a053afc32ed647e2b79cc7644ba83036c5810ccd2e812ccb433d")<br>1176×790 | 左：f7f8afdac9c0；右：94b170aeccee · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L124)<br>同机两条未完成事项；原版被手工调高至560×523，v3客户区560×524另有40像素标题栏；原像素拼接，未缩放。 | 左固定深色蒙版、无可见系统标题栏；调高后标题与事项间留白明显。右显式深色而保留亮白系统标题栏，有输入、搜索、筛选与底栏；两边长事项均省略。图外白区非窗口；这不是两窗自然等高，也不能从1像素高度差或静图推断业务通过。 | 仅作既有历史调窗对照：测试事项与来源标签未见私密字段；保留左右版本、模式差异及人工调高说明，不作当前合版或等条件风格通过证据。 |
-| [`p1-f050-f7-94b170-compare-todo-natural.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/p1-f050-f7-94b170-compare-todo-natural.png "SHA-256: cafc32041f9d35a191a2289527abd9dcc3cbaf25d3d3213a76a2a48ee6416c74")<br>1176×790 | 左：f7f8afdac9c0；右：94b170aeccee · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L128)<br>同机自然尺寸、两条均未完成；左560×251，右560×564含40像素标题栏；原像素拼接。 | 左无可见系统标题栏、两行紧凑；右有亮白标题栏和深色客户区，输入、搜索及底栏使窗口明显更高。右输入框插入光标可见；长事项两边均被省略。左下白区为图外留白，不能算原版客户区；仅支持历史布局差异，非等尺寸或同配色验收。 | 仅作既有历史自然尺寸对照：合成测试事项，无可见私密字段；不得拿本图替代调整后样本或称为当前版本原机验收。 |
-| [`p1-f7-f0a3-portal-empty-comparison.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/p1-f7-f0a3-portal-empty-comparison.png "SHA-256: 4a810f12b271709d77d528b80b93a6e770dd288233d029947217dd7f32a12c32")<br>1630×754 | 左：f7f8afdac9c0；右：f0a3e3392f03 · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L136)<br>同机空暂存原像素拼接；左固定蒙版734×322，右显式浅色840×520含40像素标题栏；自然尺寸不同。 | 左0项、无可见系统标题栏、内容工厂为窄底条；右0/200、浅色系统标题栏、较大工厂区和完整底栏。原版工厂文字前有框叉形字形，图本身不能确定成因。左下白区是图外留白；不证明同模式等尺寸对齐、投递成功或首图增高缺陷已修。 | 仅作既有历史空态对照：无用户文件内容，版本及文件落盘时间为公开证据标注；不把落盘时间当采图开始时间，不作新版Portal或原机验收通过证据。 |
+| 桌面集成：三条复选框对齐（部分值已遮盖） | 数据目录：选中本节，使用合成目录 |
+| --- | --- |
+| [![桌面集成：三条复选框对齐（部分值已遮盖）](images/current-settings-desktop-redacted.png)](images/current-settings-desktop-redacted.png) | [![数据目录：选中本节，使用合成目录](images/current-settings-data.png)](images/current-settings-data.png) |
 
-## 历史 v3：Portal 和待办
+| 原尺寸图片与状态 | 受测版本 | 像素 | 公开 PNG 的 SHA-256 |
+| --- | --- | --- | --- |
+| [引擎连接（部分值已遮盖）](images/current-settings-engine-redacted.png) | [`0876144e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0876144ee6df598149b86062e4384ddb86159505) | 880×680 | `26f732ed939a8b68f3cb94fd69b9a106cd4f7f531ad6862a2f044783bcf675c7` |
+| [桌面集成：三条复选框对齐（部分值已遮盖）](images/current-settings-desktop-redacted.png) | [`0876144e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0876144ee6df598149b86062e4384ddb86159505) | 880×680 | `9b20ed88ebf39b9ac04061e6d2e0fc753bce467b1cf964cc52d97ccdc6e0712d` |
+| [远程设备：未配置（部分值已遮盖）](images/current-settings-remote-redacted.png) | [`67479b16`](https://github.com/jiwangyihao/gxde-aios-v3/commit/67479b1685f3f4fb6ff2af96d0aa7ec23f5ef5d1) | 880×680 | `b9e3728ff9a5341ee3d06c38d774f26c4559943513ca9b57f00d32ffed120b13` |
+| [社区扩展（部分值已遮盖）](images/current-settings-extensions-redacted.png) | [`67479b16`](https://github.com/jiwangyihao/gxde-aios-v3/commit/67479b1685f3f4fb6ff2af96d0aa7ec23f5ef5d1) | 880×680 | `a6f767d5a3e30a7310849628f6542b9b9cee13c2b769c7d1f9672eafc95314a6` |
+| [模型请求（部分值已遮盖）](images/current-settings-model-redacted.png) | [`67479b16`](https://github.com/jiwangyihao/gxde-aios-v3/commit/67479b1685f3f4fb6ff2af96d0aa7ec23f5ef5d1) | 880×680 | `0cf0759be767e90997f35a95a87e436175a1f299534be602cfc9b302c24613df` |
+| [数据目录：选中本节，使用合成目录](images/current-settings-data.png) | [`0876144e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0876144ee6df598149b86062e4384ddb86159505) | 880×680 | `3ca960af2eccb7da2227310c626a279cb93bcb6e383e31df14722d2f1f80b748` |
+| [连接代理：直接连接（部分值已遮盖）](images/current-settings-proxy-redacted.png) | [`0876144e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0876144ee6df598149b86062e4384ddb86159505) | 880×680 | `01ef0acbc70f0905c0abdc6b03ee96b1a50cc81460fbeed0bc50582d6c110379` |
 
-首张 PNG 的可见区域不等于增长后的完整窗口。
+## 桌面待办
 
-| 原文件／物理像素 | 受测版本／画面状态 | 画面判断与证据边界 | 脱敏与公开使用限制 |
-|---|---|---|---|
-| [`p1-f050-f7-94b170-v3-94b170-todo-dark-adjusted.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/p1-f050-f7-94b170-v3-94b170-todo-dark-adjusted.png "SHA-256: 9065e05c6a913c388f6f794a1f410cc09769521f061fc6c17a291b3d7602775c")<br>560×564 | 94b170aeccee · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L128)<br>调整后配对组中的v3深色窗口；仍560×564（客户区524＋标题栏40），两条未完成、置顶勾选。 | 问题：白色系统标题栏与深色客户区割裂，长事项省略；输入、搜索、筛选、行尾更多和底栏可见。此帧未显插入光标；尺寸与自然组v3一致，不能因文件称调整后就说v3被拉高或位图缩放。未验证按钮行为。 | 仅作既有历史v3调窗配对参考：测试事项与断开状态无可见私人连接值；不冒称原版See，也不视作当前版本验收或素材许可。 |
-| [`p1-f050-f7-94b170-v3-94b170-todo-dark-natural.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/p1-f050-f7-94b170-v3-94b170-todo-dark-natural.png "SHA-256: 03d7513b38734c12ffd3897ab33f2f2702d3207b0ba16102a4dbbaa00e63a30f")<br>560×564 | 94b170aeccee · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L128)<br>v3显式深色自然窗口560×564；两条未完成，置顶勾选，输入框有可见插入光标。 | 问题：40像素亮白系统标题栏压在深色客户区上，自然窗口显著高于原版；长事项单行省略。正向：搜索、筛选、两行更多及底栏未被裁掉。只与调整组形成配对状态区别，不是修复前后，也不证明待办业务或当前视觉通过。 | 仅作既有历史v3自然尺寸参考：测试文字与默认断开状态未见私密字段；保留版本和模式限定，不等同原版或当前换装实拍。 |
-| [`f050-todo-empty.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/f050-todo-empty.png "SHA-256: b09a6dd280c51ac5345cc508b053cf18dcdc5b93df1fff10965a5bb7fd48dc51")<br>682×950 | 0a62f460a9f8 · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L262)<br>浅色空列表、置顶已勾选；同次回车新增前的完整窗口，非修复前对照。 | 正向：输入框、空态提示和底部清理按钮均在画内。问题：大标题、直角输入框及大块留白仍是换装前布局；不是原版See。单图不验证新增、清理或持久化，不能给当前版本签收。 | 仅作既有历史截图参考：空态及默认界面文案，未见可识别私密字段；不据此授予界面图标复用权，也不重发原图。 |
-| [`f050-todo-two-items.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/f050-todo-two-items.png "SHA-256: d6b330121b73b0364ba8d4074d2b5179182982cacdc86a04b64a515905a03725")<br>682×950 | 0a62f460a9f8 · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L262)<br>同次两次回车后的浅色完整窗口；两条均未完成、计数2，置顶仍勾选。 | 正向：长测试事项分三行，短事项与两行“更多”均可读，复选框未勾选。问题：卡片与行距偏大，剩余留白多；这是操作阶段变化而非换装前后。截图不证明勾选、编辑、排序或重启保存。 | 仅作既有历史截图参考：内容为说明绑定的测试事项，未见私人任务或路径；保留测试语境，不作为新版风格或素材复用授权。 |
-| [`lnx-006-portal-after-image-visible-region.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/lnx-006-portal-after-image-visible-region.png "SHA-256: 9875ab33d23d667bcb9a2a49592a5be4362564b6b684a1e34da782292a420346")<br>840×520 | f0a3e3392f03 · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L368)<br>自然空态接收首张PNG后；1/200、图片行已勾选并蓝底高亮、已选1项；只保留原屏幕区域。 | 正向：测试色块缩略图、图片类型及已保存原件提示可见。问题：内容工厂下部与底栏被裁断；840×520不是增长后的整窗。说明记载客户区增长及出屏173像素，该数不是本裁图可量得；不能据此确认底部操作可达或送入聊天成功。 | 仅作既有历史缺陷截图参考：可见合成色块和测试文件标签，未见私人内容；必须标明选中态与裁幅，不能冒充整窗或修后通过。 |
-| [`lnx-006-portal-before-empty.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/lnx-006-portal-before-empty.png "SHA-256: 109d1a9c1131966ab9750ef12552ec642cf332ba8e5510a8ba6178459ab2ac0f")<br>840×520 | f0a3e3392f03 · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L368)<br>显式浅色、自然打开且未手动移窗或缩放；空暂存0/200；完整窗口，含40像素系统标题栏。 | 正向：暂存空态、内容工厂及底栏完整；拖动时弹出已勾选。标题栏与客户区均为浅色，主按钮副文有省略号。此图只是首图入栈前状态，不证明随后窗口增高仍可达，也不是新版Portal。 | 仅作既有历史空态截图参考：默认文案，无可见私人条目；须与后图的同区域裁切区分，不据此关闭出屏缺陷或授予素材复用权。 |
+| 仅第一项完成，第二项未勾选 | 编辑独立窗：草稿已改，未保存 |
+| --- | --- |
+| [![仅第一项完成，第二项未勾选](images/current-todo-first-complete.png)](images/current-todo-first-complete.png) | [![编辑独立窗：草稿已改，未保存](images/current-todo-edit-unsaved.png)](images/current-todo-edit-unsaved.png) |
 
-## 历史 v3：启动、设置和键盘焦点
+| 原尺寸图片与状态 | 受测版本 | 像素 | 公开 PNG 的 SHA-256 |
+| --- | --- | --- | --- |
+| [已同步的空待办列表](images/todo-empty-synchronized.png) | [`3c481966`](https://github.com/jiwangyihao/gxde-aios-v3/commit/3c481966da09feb34f349a88bc1e2069b14faa87) | 320×136 | `d946affc17a5ec109b3cb2b0fc1cc24893022595f10e9d358612647ab539dfee` |
+| [两项均未完成，保留按钮焦点和新建提示](images/current-todo-two-pending.png) | [`3c481966`](https://github.com/jiwangyihao/gxde-aios-v3/commit/3c481966da09feb34f349a88bc1e2069b14faa87) | 320×144 | `ad13f007f2418e94c12b3fbdd9607989aa626ef9a57a4fc45f8f41487e0a6f50` |
+| [仅第一项完成，第二项未勾选](images/current-todo-first-complete.png) | [`3c481966`](https://github.com/jiwangyihao/gxde-aios-v3/commit/3c481966da09feb34f349a88bc1e2069b14faa87) | 320×144 | `f6188bec757b2c74ad115c8e9ebd147333a485f503282d156c60e9984b832988` |
+| [编辑独立窗：草稿已改，未保存](images/current-todo-edit-unsaved.png) | [`3c481966`](https://github.com/jiwangyihao/gxde-aios-v3/commit/3c481966da09feb34f349a88bc1e2069b14faa87) | 440×212 | `a59cf473a42a57bd71056ef1a3f6fb1aeff8f3c794f9cdd0812a050c3ee784a3` |
 
-仅签图中可见的标题、文案、选择或焦点端点。点击、发送、授权等需同次操作记录。
+编辑草稿按 Esc 返回，用户服务原快照不变。新增表单的空白和已填状态虽已绘制，但其独立原生窗口为 RGB24、没有 alpha，故两张均不展示；编辑图不能当作新建或保存成功图。
 
-| 原文件／物理像素 | 受测版本／画面状态 | 画面判断与证据边界 | 脱敏与公开使用限制 |
-|---|---|---|---|
-| [`p1-8b66-attachment-tab-focus.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/p1-8b66-attachment-tab-focus.png "SHA-256: 3e959002062e3bd3f51586f680614dbc5e0ed914f2faba2d8a9db8a002b0c7c5")<br>2065×1404 | 8b66f4c130a5 · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L239)<br>离线深色主窗·测试草稿保留·附件图标蓝色焦点框 | 正向：草稿文本仍在，蓝框明确围住回形针附件图标，粘贴图标无蓝框。没有文件选择器或发送结果；Tab路径来自公开操作记录，本图只支持该焦点端点。 | 合成测试草稿而非真实聊天，可见面未见文件名或个人字段；仅历史键盘焦点证据，不认证上传、剪贴板或发送能力。 |
-| [`p1-8b66-paste-tab-focus.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/p1-8b66-paste-tab-focus.png "SHA-256: 991547a0072bea314bf583cea256a206a4d10a2c4880444238a75a4ff8afeee4")<br>2065×1404 | 8b66f4c130a5 · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L239)<br>离线深色主窗·同一测试草稿·粘贴图标蓝色焦点框 | 正向：草稿保留，蓝框转到剪贴板形状的粘贴图标，附件图标不再有蓝框。只见焦点端点，无新增粘贴内容或发送结果；不能据图声称读取过剪贴板。 | 仅历史键盘移焦证据；合成草稿无个人内容，画面未展示剪贴板数据。不得把焦点到达写成粘贴动作通过。 |
-| [`lnx-001-after.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/lnx-001-after.png "SHA-256: 2e485152dfae0b2c1d7cc3a082b4f8546b63ecdf708bf0ce577a0d5d8e6aaee6")<br>2065×40 | a52339852aba · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L317)<br>中文冷启·标题修后·40像素高原生标题栏裁片 | 正向：中文应用标题仅一份，左侧图标及最小化、最大化、关闭按钮保留。只有标题栏，不含聊天正文；不能由静帧证明按钮动作、英文标题或聊天发送。 | 仅作001历史标题正例；可见面无个人或设备字段。不是原版See，也不是完整聊天验收图。 |
-| [`lnx-001-before.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/lnx-001-before.png "SHA-256: e65ebb38779136d7979ac7de8a462f85e7bb25500750bbff88562febfad95f53")<br>2065×40 | 0a62f460a9f8 · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L317)<br>中文冷启·标题修前·40像素高原生标题栏裁片 | 问题：标题中两份应用/桌面工作台名称并列；应用图标及系统按钮仍可见。裁片只证明重复标题外观，不显示正文、窗口生命周期或聊天功能。 | 仅作001历史缺陷负例；可见面无个人字段。保留真实裁切边界，不当作现行标题或原版See。 |
-| [`lnx-002-after-separated.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/lnx-002-after-separated.png "SHA-256: 7f1922cc789acb363c7b71e261284cfa12fdfcd6b59a1e4fc814c69ccdf157ff")<br>1250×660 | eb8d1e91f990 · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L338)<br>社区扩展·修后·三个未选中开关与标签分离 | 正向：前三个开关轨道右侧的英文名称完整分离，末行网页扩展开关为对照。1250×660局部不含整窗；没有状态切换画面，不证明插件启停或整体控件风格通过。 | 仅作002历史间距正例；显示的是产品包ID及状态，未见个人信息。不得升级为整体原版风格或插件操作验收。 |
-| [`lnx-002-before-overlap.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/lnx-002-before-overlap.png "SHA-256: 0cb2efd350fd5305edb440f44365c8770e88c46e24ce7f9d40be0ab5c95e6f14")<br>1250×660 | 0a62f460a9f8 · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L338)<br>社区扩展·修前·前三个开关轨道压住标签 | 问题：三个开关轨道与各自名称开头重叠；末行网页扩展开关与文字分离，构成同屏对照。仅列表局部，不证明开关是否可用或曾被操作。 | 仅作002历史重叠负例；产品名称和包ID不是个人标识，可见面未见私密内容。不是原版See控件参考。 |
-| [`lnx-003-fr-ca-remote-header.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/lnx-003-fr-ca-remote-header.png "SHA-256: 4d01a84f71a5a345d92e6ac1078839221b14bf99f3c3fe0f2ed7155d0965af42")<br>1240×305 | 564556cdface · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L346)<br>fr_CA进程·远程页头英文回退·已避开主机标识的裁片 | 正向：Remote access、Refresh及状态说明为英文。限制：提示远控路由可用但主机运行环境不可用，并非远程连接成功；1240×305页头不含实际主机信息或配对区。 | 仅保留现有页头裁片作历史文案证据；公开说明确认裁去了主机标识，可见面未见身份值。不扩展到未展示原始区域。 |
-| [`lnx-003-zh-cn-remote-header.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/lnx-003-zh-cn-remote-header.png "SHA-256: ade1744260364b508caa8c8dec1adc2d47a478421957f48ec83ddfe4728f84de")<br>1240×305 | 564556cdface · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L346)<br>zh_CN进程·远程页头中文·已避开主机标识的裁片 | 正向：远程访问、刷新和状态说明中文可读。限制：状态明确为路由可用但主机运行环境不可用；1240×305局部不显示主机身份、配对或远控结果。 | 仅保留现有已裁去主机标识的公开局部；可见面未见身份值。是文案证据，不是已接通远控的宣传画面。 |
-| [`lnx-003-fr-ca-remote-bottom.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/lnx-003-fr-ca-remote-bottom.png "SHA-256: d42f2427419a916cbff489a602d1d9b4720d57071b3c4511275b4ef9ad84a434")<br>2065×1404 | 564556cdface · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L347)<br>fr_CA进程·远程设备页下部·无活动配对说明 | 正向：配对、已认证设备与会话决策说明回退英文，画面提示无活动配对。问题：关闭为Fermer，另两页签中文，社区页签省略。滚动上部未展示；按钮可见不证明配对、注销或授权动作。 | 仅限现有无活动配对画面；可见面无二维码、验证码或设备身份值。不将说明文字、连接状态或按钮存在当成远控成功。 |
-| [`lnx-003-zh-cn-remote-bottom.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/lnx-003-zh-cn-remote-bottom.png "SHA-256: 3e3a567e782ab6d0f0111b4c7b2a3ac8fc5aaf72654e97902381bdef8714fbb6")<br>2065×1404 | 564556cdface · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L347)<br>zh_CN进程·远程设备页下部·无活动配对说明 | 正向：配对手机、已认证设备和会话决策说明可读为中文，画面提示当前无配对。页顶内容因滚动被截；可见创建配对等按钮不证明执行配对、授权、注销或远程控制。 | 仅限现有无配对下部画面；未见二维码、验证码或设备身份值。不得以中文说明和连接标签代替操作成功证据。 |
-| [`lnx-003-fr-ca-community-page.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/lnx-003-fr-ca-community-page.png "SHA-256: ca976318f86f2f0e2e4867ca2197671897b1213097bf570e80f278773dcdc00a")<br>2065×1404 | 564556cdface · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L348)<br>fr_CA进程·社区扩展选中·正文回退英文 | 正向：标题、说明及三个第一方名称为英文，包ID和ok保持原样。问题：前三开关仍压标签，社区页签省略，两个非目标页签为中文，关闭为Fermer；底部网页入口部分露出。静帧不证明启停。 | 仅作003目标文案历史证据；空会话和网址占位，未见个人字段。保留旧002布局与005截断问题，不宣称整窗英文或控件已修。 |
-| [`lnx-003-zh-cn-community-page.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/lnx-003-zh-cn-community-page.png "SHA-256: ccdee592c77745b668bb7df58e159ee474497385ae5fefae4aa774ed1f51439e")<br>2065×1404 | 564556cdface · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L348)<br>zh_CN进程·社区扩展选中·目标文案中文 | 正向：扩展说明、刷新、三个第一方名称及网页扩展文案为中文，包ID和ok保留。问题：前三开关仍压住名称，该版未叠加002间距修复。整窗可见空会话，不能证明插件启停。 | 仅作003中文文案历史证据；网址为占位，未见个人、设备或凭据值。保留重叠负例，不误称本图已修002。 |
-| [`lnx-005-fr-ca-tab-elided.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/lnx-005-fr-ca-tab-elided.png "SHA-256: 26ef7a5b2f09466350b488ee27b2db4e7a30350343d865354d29f9fdf83f8182")<br>1260×120 | 564556cdface · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L358)<br>fr_CA·社区扩展页签选中但截短·120像素高局部 | 问题：选中页签显示Community exten…，相邻英文页签及两个中文页签可见。只含设置栏局部，既不能证明页面正文和切页动作，也不能证明候选49afe8173bac已修好；固定记录仍OPEN。 | 仅005失败版历史负例；可见面无个人信息。禁止标为候选修复后或整窗英文通过，保留裁片范围。 |
+## 传送门、内容工厂与结果窗
 
-## 历史 v3：浅深色、材质与窗框
+| 图片内容工厂：「更多」展开，完整显示路径和草稿动作 | 文本内容工厂：已勾选，尚未提取 |
+| --- | --- |
+| [![图片内容工厂：「更多」展开，完整显示路径和草稿动作](images/current-factory-png-more-expanded.png)](images/current-factory-png-more-expanded.png) | [![文本内容工厂：已勾选，尚未提取](images/current-factory-plain-text-selected.png)](images/current-factory-plain-text-selected.png) |
 
-开关、主题、底景和截图范围都要配平。参考程序不是受测产品。
+| 原尺寸图片与状态 | 受测版本 | 像素 | 公开 PNG 的 SHA-256 |
+| --- | --- | --- | --- |
+| [手动打开传送门：零项](images/current-portal-empty.png) | [`0e01980a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0e01980acfc554ac5af72d0f52b62235b0770526) | 420×184 | `779837bb3637c22fb3cb5c6216f86fc8af6279f18af3860cabe50c04cb821b18` |
+| [拖入 PNG：未勾选，指针仍在窗内](images/current-portal-png-entered.png) | [`0e01980a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0e01980acfc554ac5af72d0f52b62235b0770526) | 420×260 | `9013add04aa7309bbbe46676154ca57cd64ef1daee97f674ff8aac58235c1e0d` |
+| [同一 PNG：指针移出后的紧凑窗](images/current-portal-png-idle.png) | [`0e01980a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0e01980acfc554ac5af72d0f52b62235b0770526) | 320×116 | `6e532bfa0267f87bcb7e6053ee127189eec65e888bacc8c732d545571347cc13` |
+| [图片内容工厂：「更多」展开，完整显示路径和草稿动作](images/current-factory-png-more-expanded.png) | [`44ceba8c`](https://github.com/jiwangyihao/gxde-aios-v3/commit/44ceba8c8014e8c730adc21d1b80741f05fdd990) | 420×406 | `f67a4e392a796620037c974dc67802fb6caba3bdd26d97c2a9befb0ed4fb043b` |
+| [文本内容工厂：已勾选，尚未提取](images/current-factory-plain-text-selected.png) | [`44ceba8c`](https://github.com/jiwangyihao/gxde-aios-v3/commit/44ceba8c8014e8c730adc21d1b80741f05fdd990) | 420×389 | `828ff26ade9a92e11ed3e839c75ee3a77874885d190fc6c8496b4f2df6ed7abf` |
+| [添加文本或链接：三行草稿未保存](images/current-dialog-add-text.png) | [`0e01980a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0e01980acfc554ac5af72d0f52b62235b0770526) | 436×228 | `d2f204486245a14595abdf69d75d35f67e88d68c398c69921001088f2bb0e136` |
+| [提取链接与邮箱：两条示例链接](images/current-factory-extracted-links.png) | [`0e01980a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0e01980acfc554ac5af72d0f52b62235b0770526) | 436×202 | `eb81e15209e31f53a39b4fed967de33eb268484fd0aa9f8d090d09118e9dbda2` |
+| [本地朗读预览：默认、未播放](images/current-factory-speech-default.png) | [`0e01980a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0e01980acfc554ac5af72d0f52b62235b0770526) | 436×412 | `e9b7c7661d4153945181f6025ff23fea8ecb0bfbd00dc7069fc14026d964e8a1` |
+| [本地朗读预览：文本选中、未播放](images/current-factory-speech-selected.png) | [`0e01980a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0e01980acfc554ac5af72d0f52b62235b0770526) | 436×412 | `3a739e22187ed796bc7d1a8423fec05c247f0706ae91e9e908e9e3449da4044b` |
+| [音频详情：0.375 秒、576.0 kbit/s](images/current-dialog-audio-details.png) | [`0e01980a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0e01980acfc554ac5af72d0f52b62235b0770526) | 428×254 | `87a9e6477cca86ee9e6a0b71d51c699afda56392e9bdb74d29700981b6c6f848` |
+| [分词：零选](images/visual-001-words-default.png) | [`1b26f962`](https://github.com/jiwangyihao/gxde-aios-v3/commit/1b26f962c291f6851f05b5e9d2e7fcd335e290c4) | 592×452 | `dbdea842d10ad53b78f9828df4d83841c7c1a285d12a78a351d9af9593914eb4` |
+| [分词：跨行选中四词](images/visual-001-words-selected.png) | [`1b26f962`](https://github.com/jiwangyihao/gxde-aios-v3/commit/1b26f962c291f6851f05b5e9d2e7fcd335e290c4) | 592×452 | `fb21eea5999fdf57f05e12a8d5d6d1e5fa6035e5fffd3b78250c14cb9c15934a` |
+| [包装地址的动作入口：各按钮单行](images/visual-005-actions.png) | [`1b26f962`](https://github.com/jiwangyihao/gxde-aios-v3/commit/1b26f962c291f6851f05b5e9d2e7fcd335e290c4) | 420×389 | `342c0f5823f200c764f196d680861878e43c7f5be08835db479a352439e70758` |
+| [真实地址：完整正文、确定及复制](images/visual-005-address.png) | [`1b26f962`](https://github.com/jiwangyihao/gxde-aios-v3/commit/1b26f962c291f6851f05b5e9d2e7fcd335e290c4) | 384×164 | `da68697dcd9dd4568d84040f1ab5070ef308b6d88217943295e64942fd02fafd` |
 
-| 原文件／物理像素 | 受测版本／画面状态 | 画面判断与证据边界 | 脱敏与公开使用限制 |
-|---|---|---|---|
-| [`p1-c4b3-compare-current-material-on-off.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/p1-c4b3-compare-current-material-on-off.png "SHA-256: 7e830a58104f0d826887897161506eed64f7a5b23e09bbf3e0f26f01557e1901")<br>2040×950 | c4b3df70459a（四栏同版） · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L92)<br>既有四栏侧栏裁片拼图·浅开/浅关/深开/深关·同蓝底 | 正向：两组开启侧栏均透蓝，关闭侧栏分别恢复中性浅灰和深灰。只含侧栏上部；不含系统标题栏、正文和输入区，也不展示红底图。跨红蓝逐像素结论来自记录，不据拼图量化模糊。 | 仅现有带标注历史拼图；空列表未见个人字段。不得去掉裁切、测试底景和未验收说明，也不当完整窗口或原版See。 |
-| [`p1-c4b3-compare-current-native-frames.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/p1-c4b3-compare-current-native-frames.png "SHA-256: 65073ddb434ec7e4741a428c837e27cb7dded64bff84b09eea46124bc9507b96")<br>2097×772 | c4b3df70459a（三栏同版） · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L96)<br>既有三段原生窗框裁片·显式浅色/显式深色/跟随当前浅色 | 问题：三段原生标题栏均亮白，深色仅在客户区；标题、图标和系统按钮保留。只裁主窗顶部，不含输入区或弹层。三态不能证明系统主题动态跟随，亦未执行关闭/重开。 | 仅历史窗框限制证据；标注及空工作区未见个人字段。保留真实浅色窗框，不替换为假深色栏；不作完整6A签收。 |
-| [`p1-c4b3-c4-light-material-off-blue.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/p1-c4b3-c4-light-material-off-blue.png "SHA-256: e1e7691dfe23458fac712c70f363a04b688b4fab48c6e88cc041f3e3083101fb")<br>2065×1404 | c4b3df70459a · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L100)<br>显式浅色·材质关闭·蓝色合成底景·离线整窗 | 正向：侧栏恢复中性浅灰，正文近白，与材质开启蓝底图有色差；系统标题栏浅色。图内没有材质开关，跨红蓝底景不变来自公开测量记录，不是本图独立证明。 | 仅历史关闭回退状态；空会话、空草稿未见个人内容。不能推广到开启模糊、业务链路或关闭/重开验收。 |
-| [`p1-c4b3-c4-light-material-on-blue.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/p1-c4b3-c4-light-material-on-blue.png "SHA-256: 15695470b3945fec6f0c7bc0274a9956beacb4dca90637e148e5d6c60b6d93cd")<br>2065×1404 | c4b3df70459a · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L100)<br>显式浅色·材质开启·蓝色合成底景·离线整窗 | 正向：侧栏呈淡蓝紫，正文透色较弱，输入卡片保持白色；对照红底图可见颜色变化。系统标题栏浅色。单图没有开关或模糊强度测量，不能认证关闭/重开或连接发送。 | 仅历史受控蓝底状态；空会话、空草稿未见个人字段。蓝紫非默认主题或壁纸资产，不当原版See对照或整体6A通过图。 |
-| [`p1-c4b3-c4-light-material-on-red.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/p1-c4b3-c4-light-material-on-red.png "SHA-256: 60a127b670ce4897a57be026c4182d9d1d855d11ff4012f605724bdbab54250a")<br>2065×1404 | c4b3df70459a · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L100)<br>显式浅色·材质开启·红色合成底景·离线整窗 | 正向：侧栏偏粉红，正文较淡粉色，与蓝底开启图构成透色对照，输入卡片仍白；系统栏浅色。不是另一配色主题，色差不等于已测模糊强度，静帧不认证操作。 | 仅历史红底控制状态，独立保留不按近重复略过；空工作区未见个人字段。测试粉红色不作产品配色资产或原版一致性证据。 |
-| [`p1-c4b3-c4-dark-appearance-material-on.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/p1-c4b3-c4-dark-appearance-material-on.png "SHA-256: f9a310797a476631b99fe41a02764fac9ebd55c384d2e634834592c75862afb2")<br>2065×1404 | c4b3df70459a · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L101)<br>显式深色·外观弹层·材质勾选且请求接受 | 正向：深色选中、材质勾选、接受请求提示可读。问题：同时明确不支持逐窗标题栏配色，亮白系统栏仍在。弹层遮暗客户区；提示接受不等于量化模糊或关闭/重开完成。 | 仅该版历史材质提示和窗框限制记录；空工作区未见个人字段。不得把接受提示或遮罩配色用作完整6A通过证据。 |
-| [`p1-c4b3-c4-dark-material-off-blue.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/p1-c4b3-c4-dark-material-off-blue.png "SHA-256: c5a7eef3250a145624d4d83302eef14925d5c015255eddd73096837a8b7df071")<br>2065×1404 | c4b3df70459a · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L101)<br>显式深色·材质关闭·蓝色合成底景·离线整窗 | 正向：相对开启蓝底图，侧栏和正文回到中性深灰/近黑，无明显蓝紫透色；亮白原生标题栏保留。图内不见开关，跨红蓝底景逐像素相同来自公开记录，非单张证明。 | 仅历史不透明回退画面；空会话、空草稿未见个人字段。不得宣称深色系统窗框、模糊强度或关闭/重开通过。 |
-| [`p1-c4b3-c4-dark-material-on-blue.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/p1-c4b3-c4-dark-material-on-blue.png "SHA-256: 587f22981aa3aa5a8a147825a44fecf81b9bcaedb313a32734f9d7636bd64b87")<br>2065×1404 | c4b3df70459a · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L101)<br>显式深色·材质开启·蓝色合成底景·离线整窗 | 正向：侧栏蓝紫色，正文较弱蓝紫透色，输入卡片较实；与红底同态图有明显色差。问题：系统标题栏仍亮白。可支持透色对照，不量化模糊，不证明窗口关闭/重开或业务操作。 | 仅历史受控底景实验；蓝紫不是默认GXDE配色资产，空会话未见个人内容。深色标题栏和完整6A仍不可据此签收。 |
-| [`p1-c4b3-c4-dark-material-on-red.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/p1-c4b3-c4-dark-material-on-red.png "SHA-256: 5c0d9219c1d87e8753d7bc65d4ac58a8fb62b964f3408142dd33daf38113dbc4")<br>2065×1404 | c4b3df70459a · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L101)<br>显式深色·材质开启·红色合成底景·离线整窗 | 正向：侧栏与正文偏棕红，与蓝底开启图对照可见透色变化，输入卡片仍近中性深色；系统标题栏亮白。此图不是额外主题或另一版本，也不能单凭色差判定模糊强度。 | 仅历史红底对照，不漏掉为近重复；空工作区未见个人字段。合成红色非壁纸资产，不作为原版风格或整项验收图。 |
-| [`p1-c4b3-c4-follow-system-material-on-blue.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/p1-c4b3-c4-follow-system-material-on-blue.png "SHA-256: bb904e2b0234c0e6f2f278c5aca10811bae29c64ec6f3780273c7656df2ec4c0")<br>2065×1404 | c4b3df70459a · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L102)<br>跟随系统·所测系统为浅色·材质开启·蓝底 | 正向：客户区为浅色且带蓝底透色，主连接按钮较显式浅色蓝底图更亮蓝；布局近同，系统栏仍浅色。跟随状态由图注绑定，系统主题未切换，不能证明动态跟随。 | 仅历史当前系统浅色状态；空会话未见个人字段。与显式浅色蓝底分列，不能作为系统主题切换、原版See或6A通过证据。 |
-| [`p1-v3-chat-light-upper-before-after.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/p1-v3-chat-light-upper-before-after.png "SHA-256: 7f2d98cde570a03ad1bc0af1862205b1e62f756df3fc5bf0609c42bfd07b9108")<br>2097×1776 | 8b66f4c130a5（上） / c4b3df70459a（下） · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L113)<br>既有上下拼图·两代历史v3·跟随当前浅色系统·主窗上部 | 正向：上下都可见侧栏、空聊天和原生浅色标题栏；上图偏中性浅灰，下图偏蓝紫。两次底景未保证相同，两边均非原版See；输入区不在裁片中，不能据此比较输入控件或签材质、动态跟随。 | 仅历史v3布局对照；可见面无个人字段。旧落盘/新采图时刻含义不同，保留上下版本与裁切标签；不能充作原版聊天同状态实拍或完整6A通过。 |
-| [`p1-v3-chat-dark-upper-before-after.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/p1-v3-chat-dark-upper-before-after.png "SHA-256: 7a5353e51b578f6226399ee876959ac713ae3a708f78644e4587882e8fc65974")<br>2097×1776 | 8b66f4c130a5（上） / c4b3df70459a（下） · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L114)<br>既有上下拼图·两代历史v3·均显式深色·主窗上部 | 问题：上下客户区均深色、原生标题栏均浅色；下图较偏蓝紫。两边都不是原版See，底景不保证相同，不能靠拼图判定材质修复或模糊。保留顶部而裁去输入区，不能评价附件/发送动作。 | 仅历史v3对照；空工作区未见个人字段。旧图为落盘时刻、新图为采图时刻；保留版本与裁切说明，不将before/after文件名解释为完整验收通过。 |
-| [`p1-8b66-dark-main.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/p1-8b66-dark-main.png "SHA-256: 611ec44b9a8ca72d03c7f07511eaa3819fd55e08dd48b58bfee9858856bcacd9")<br>2065×1404 | 8b66f4c130a5 · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L150)<br>显式深色·离线空聊天·同版材质开启失败记录 | 正向：侧栏、桌面菜单入口、附件/粘贴图标和独立主按钮可见。问题：客户区深色，40像素原生标题栏亮白；标题的系统编号后缀不是重复标题。单图不能证明材质开启成功或业务动作。 | 仅历史退修候选；空会话与空草稿未见个人字段。不能作为原版See、深色窗框通过或整体风格签收。 |
-| [`p1-8b66-light-main.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/p1-8b66-light-main.png "SHA-256: 8638b3e6e89e296f7bc7e395ad6ccd6115af118b0468cd637ada7911e9cadd13")<br>2065×1404 | 8b66f4c130a5 · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L150)<br>跟随当前浅色系统·离线空聊天·同版材质开启失败记录 | 正向：旧八项文字横栏已被侧栏与桌面菜单入口替代，输入卡片有附件、粘贴和独立灰显主按钮。菜单未展开，不能数出或认证八项业务；浅色静帧也不能证明材质生效。 | 仅历史退修候选的可见布局记录；空会话、空草稿未见个人字段。非原版See，不据此宣称材质或整体6A通过。 |
-| [`p1-8b66-material-alpha-invalid.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/p1-8b66-material-alpha-invalid.png "SHA-256: ea845ed61c9a053448240ad7798e18931a22eba2796138ead161643e1ef0e587")<br>785×785 | 8b66f4c130a5 · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L154)<br>跟随系统浅色·外观裁片·材质勾选但请求失败 | 问题：蓝色材质勾选仍伴随Invalid和需要alpha表面的错误，明确是不透明回退。圆角外观弹层、跟随系统单选及完成按钮可见；裁片不含原生标题栏，不证明深色窗框状态。 | 仅该版材质失败历史证据；通用错误和空表单未见个人字段。不能借旧004通过或新控件外观抹去本版失败。 |
-| [`p1-8b66-dark-material-off-dialog.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/p1-8b66-dark-material-off-dialog.png "SHA-256: 8be2e4b03bf338bac2bdc8b39b93e5b11f25bb70ae0015dc366f617b9b57553b")<br>2065×1404 | 8b66f4c130a5 · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L245)<br>显式深色·外观弹层·材质未勾选 | 正向：深色单选、空材质复选框和已关闭系统背景材质提示可读。弹层使后方主窗变暗，原生标题栏仍亮白；不透明回退的跨背景像素结论来自记录，不是此单张弹层。 | 仅历史关闭状态；空工作区无个人字段。勿将遮罩后的颜色当作正常深色材质样本，也不据此认证开启或窗口关闭生命周期。 |
-| [`p1-8b66-light-material-off-dialog.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/p1-8b66-light-material-off-dialog.png "SHA-256: 9a37c9618537024e3f69bd6a49ad40c46cdd00c74c51b2c7274d442d86cd70d6")<br>2065×1404 | 8b66f4c130a5 · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L245)<br>显式浅色·外观弹层·材质未勾选 | 正向：浅色被选中，材质未勾选，提示已关闭系统背景材质。主窗因模态遮罩呈灰暗；本图不证明跨背景不变、开启成功或切换动作，记录的回退通过仅限关闭状态。 | 仅历史关闭状态；可见空工作区无个人内容。遮罩不是浅色主题本色，不当正常主窗或全功能验收图。 |
-| [`lnx-004-light-off.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/lnx-004-light-off.png "SHA-256: 4467cd90e8ddb5ff4c999fba03b4d6d6fcee202256219c2099fc54c9f4421d45")<br>2065×1404 | d4befd4ad9bc · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L280)<br>显式浅色·材质关闭·离线整窗 | 正向：侧栏和正文恢复平坦浅色，不见开启图的纵条纹。问题：标题下仍横排八项文字入口，输入边线与灰色斜角按钮显眼；整窗仅离线空态，不证明连接或发送动作。 | 仅历史004关闭状态及旧风格记录；空会话、空草稿未见个人字段。不是原版See或新版界面合格样板。 |
-| [`lnx-004-light-on-reopened.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/lnx-004-light-on-reopened.png "SHA-256: 1a2518ecde8436a8144c5f276b2aea71fc6226836add8c46055e11104b9cbfc3")<br>2065×1402 | d4befd4ad9bc · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L280)<br>显式浅色·材质开启·公开记录标为有效唤起后 | 正向：侧栏和正文透出柔和纵条纹，输入卡片仍较实。问题：横排文字导航和旧按钮外观保留。静帧不证明唤起动作；材质效果与整体风格是两项结论。 | 仅历史004开启状态；合成条纹非系统壁纸资产，可见空工作区无个人内容。不得把有效唤起写成进程正常退出或冷启动恢复。 |
-| [`lnx-004-dark-off.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/lnx-004-dark-off.png "SHA-256: f53e2e9e2d93bb14d6f43a165af0e9df33c06c67d70161c32342cfba9ae86f6e")<br>2065×1404 | d4befd4ad9bc · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L281)<br>显式深色·材质关闭·离线整窗 | 正向：侧栏和正文为平坦深色，不见开启图的纵条纹。问题：深色客户区上方仍是亮白原生标题栏，横排八项导航与旧式按钮保留。单张不证明跨背景像素不变或开关过程。 | 仅历史004关闭状态及换装前风格负例；空会话、空草稿未见私密内容。不得迁移通过结论到8b66或当原版See。 |
-| [`lnx-004-dark-on-reopened.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/lnx-004-dark-on-reopened.png "SHA-256: d374e1b31653dc664eb5edecf5546cd6ff511ed4838371c6e2e9b1a358c8db89")<br>2065×1402 | d4befd4ad9bc · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L281)<br>显式深色·材质开启·公开记录标为有效唤起后 | 正向：相对关闭图，侧栏及正文出现柔和纵条纹；问题：原生标题栏仍亮白，旧导航和按钮未变。静帧不能证明关窗、唤起或进程退出；公开记录说的是隐藏后唤起，不是冷重启。 | 仅历史004材质画面；条纹是合成测试底景，不是可提取的GXDE默认壁纸。空工作区未见个人内容，不作生命周期或原版风格签收。 |
-| [`lnx-004-after-accepted.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/lnx-004-after-accepted.png "SHA-256: 774d92570dafa6642367cf02e26867976cb8f1dbbdff29b0af7a3fc3d13474dc")<br>785×605 | d4befd4ad9bc · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L328)<br>聊天外观局部·显式浅色·材质勾选·请求接受 | 正向：浅色单选和材质勾选清晰，提示系统已接受请求、实际模糊由合成器决定。局部边缘可见测试条纹，但提示本身不能证明模糊强度、开关操作或重开成功。 | 仅作004历史接受提示正例；选项和测试底景未见个人内容。不将请求接受等同实际效果或后续版本通过。 |
-| [`lnx-004-before-alpha-invalid.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/lnx-004-before-alpha-invalid.png "SHA-256: 639863b8cb731f7ee497fd9a706744cc6676acfa33bf2244d82139a374f5d63d")<br>785×605 | 0a62f460a9f8 · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L328)<br>聊天外观局部·跟随系统·材质勾选但Invalid | 问题：材质虽勾选，提示不透明回退及缺少alpha表面；跟随系统被选中。仅785×605外观局部，不证明整窗模糊、配色切换过程或生命周期。 | 仅作004历史失败证据；可见错误为通用图形提示，无个人字段。不能把勾选状态宣传成材质已生效。 |
+展开的图片工厂和已选文本工厂来自 `44ceba8c`，与零选/移出的紧凑传送门分开。曾经拆成单字孤行的父窗已撤下。朗读图显示预览，并不证明有声音播放。
 
-## 独立的系统参考窗
+## 逐图替换清单
 
-同机控制样本，不是 See 或 v3 的应用画面；参考程序版本未证，不纳入产品通过数。
+刷新前以 [`2b62644f`](https://github.com/jiwangyihao/gxde-aios-v3/commit/2b62644f8fdb0c01876257847fca706c5d8bb0ed) 的 190 个文件为准。现有 41 个路径：原名保留 5 个、新路径 36 个；原有 185 个路径从当前目录撤下。旧文件名只作对照，不挂旧图。
 
-| 原文件／物理像素 | 受测版本／画面状态 | 画面判断与证据边界 | 脱敏与公开使用限制 |
-|---|---|---|---|
-| [`p1-c4b3-c4-light-material-on-blue-control.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/p1-c4b3-c4-light-material-on-blue-control.png "SHA-256: 7284194d91ff1a9ec769ca53da60fc2707fc8f6280c23d916ebc36c8841bf5cb")<br>384×215 | 未记 · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L103)<br>同机独立原生窗框参考窗·蓝底对照·不是产品 | 正文明确是合成QA参考且无产品状态；白色标题栏与浅灰客户区可见，小窗标题省略，蓝底仅在窗角外缘略露。仅为c4b3实验配套参考，未证明参考程序源码版本，不能当产品界面。 | 仅可保留为明确标注的历史实验附件；不能作产品视觉基线，独立程序版本未记。可见面无个人字段，不列为原版See或v3控件正例。 |
-| [`p1-c4b3-c4-light-material-on-red-control.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/p1-c4b3-c4-light-material-on-red-control.png "SHA-256: a5787918889e6e75cad8f9684ce443fd237f0b3593f2576678b205e1e17cd6f5")<br>384×215 | 未记 · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L103)<br>同机独立原生窗框参考窗·红底对照·不是产品 | 与蓝底参考窗布局近同，白色标题栏、浅灰客户区和合成QA说明保留，红底在窗角外缘略露；小窗标题省略。相近外观不等于同一文件，也不证明产品材质或参考程序版本。 | 仅历史实验附件，须标明非产品；不能作产品视觉基线，独立程序版本未记。可见面无个人内容，不能作GXDE控件或原版See截图。 |
+“同态换图”表示同一可见状态；“同页面新版展示”只说明该页面改版后的样子，不把新图当作旧功能操作的证据。没有新版同态图的历史操作或缺陷沿用当时的文字、版本和结论。Windows、macOS 的旧图不以 Linux 图替代。
 
-## 服务器隔离 X11：非原机
+<details>
+<summary>展开全部 190 个旧文件的逐张去向</summary>
 
-可参照数据状态和布局；即使一侧是真实运行的原版 See，也不是 GXDE OS 原机。
+| 原文件（按文件名排序） | 展示变更 | 新图或处置 |
+| --- | --- | --- |
+| `f001-user-stopped-turn.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f002-host-a-before.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f002-second-host-only.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f003-return-to-stream-a.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f003-selected-only-b.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f006-regenerated-child.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f007-edit-keeps-child.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f009-readonly-archive-tool-state.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f010-admitted-reply-lost.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f011-first-chunk.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f011-markdown-in-progress.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f011-markdown-stream-error.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f012-running-path-redacted.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f013-reduced-motion-workspace.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f013-welcome-unselected.png` | 同页面新版展示 | [浅色首页，未启用背景](images/current-home-light-plain.png) |
+| `f014-reopen-running-chat.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f014-running-before-close.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f015-cancel-leaves-no-attachment.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f016-separate-window-target.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f016-target-only-a.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f018-missing-original.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f018-selected-text-and-png.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f019-answer-current-turn.png` | 同页面新版展示 | [ACP 提问：两项未选、提交禁用](images/current-chat-question-unselected.png) |
+| `f019-answer-new-turn.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f020-refused-after-mode-paths-redacted.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f022-restarted-path-redacted.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f023-active-user-instructions.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f023-cleared-user-instructions.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f024-known-path-redacted.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f024-unknown-path-redacted.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f025-account-routing.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f026-chat-reuses-offline-item.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f026-connected-control.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f026-offline-entry-readonly.png` | 历史反例，不配新版正例 | 不在当前图库展示 |
+| `f026-offline-single-save.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f026-writer-unavailable.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f027-todo.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f028-chat-after-todo-exit.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f029-todo.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f032-global-drag-overlay.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f033-cold-staging.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f034-bulk-confirm-before-concurrent-add.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f034-concurrent-retained.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f035-pinned-before-drop.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f035-receipt-confirmed-source.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f035-retained-after-finished.png` | 历史反例，不配新版正例 | 不在当前图库展示 |
+| `f036-clean-missing-only.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f037-file-details.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f038-owned-pdf-handler.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f038-pdf-none.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f039-invalid-link.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f039-link-decoded.png` | 同页面新版展示 | [包装地址的动作入口：各按钮单行](images/visual-005-actions.png)、[真实地址：完整正文、确定及复制](images/visual-005-address.png) |
+| `f040-preserve-download-target.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f042-segment-offsets.png` | 同页面新版展示 | [分词：零选](images/visual-001-words-default.png)、[分词：跨行选中四词](images/visual-001-words-selected.png) |
+| `f043-extracted-links.png` | 同页面新版展示 | [提取链接与邮箱：两条示例链接](images/current-factory-extracted-links.png) |
+| `f045-draft-original-language.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f046-local-before-send.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f047-text-only-model-refusal.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f048-save-no-space.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f049-submitting-selected-draft.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f049-target-after-image.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f050-cold-survivor.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f050-same-name-checked.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f050-todo-empty.png` | 同页面新版展示 | [已同步的空待办列表](images/todo-empty-synchronized.png) |
+| `f050-todo-two-items.png` | 同页面新版展示 | [两项均未完成，保留按钮焦点和新建提示](images/current-todo-two-pending.png) |
+| `f057-about-chinese-online.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f057-about-english-offline.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f058-chat-during-staging-failure.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f058-staging-unavailable.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f076-supported-high-effort.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f076-unsupported-model.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f077-original-model-after-discovery.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f079-invalid-context.png` | 同页面新版展示 | [模型请求（部分值已遮盖）](images/current-settings-model-redacted.png) |
+| `f079-selected-context-88000.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f079-unknown-after-clear.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f081-reconnected-usage.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f086-balance-http503.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f086-balance-known.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f087-unsupported-balance-api.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f088-usage-and-unpriced-fees.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f101-other-workspace-denied.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f123-edited-version-after-restart.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f123-readonly-original.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f125-cold-winning-order.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f125-same-owner-stale-order.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f130-image-factory.png` | 同页面新版展示 | [拖入 PNG：未勾选，指针仍在窗内](images/current-portal-png-entered.png) |
+| `f131-dropped-audio-read.png` | 同态换图 | [音频详情：0.375 秒、576.0 kbit/s](images/current-dialog-audio-details.png) |
+| `f131-dropped-unchecked-failure.png` | 历史反例，不配新版正例 | 不在当前图库展示 |
+| `f131-selected-audio-read.png` | 同态换图 | [音频详情：0.375 秒、576.0 kbit/s](images/current-dialog-audio-details.png) |
+| `f131-selected-pcm-properties.png` | 同态换图 | [音频详情：0.375 秒、576.0 kbit/s](images/current-dialog-audio-details.png) |
+| `f131-selected-vbr-unknown.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f140-cold-window-reply.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f140-disabled-default-temperature.png` | 同页面新版展示 | [模型请求（部分值已遮盖）](images/current-settings-model-redacted.png) |
+| `f141-pinned-and-regular.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `f143-readonly-rollback.png` | 同页面新版展示 | [数据目录：选中本节，使用合成目录](images/current-settings-data.png) |
+| `integrated-chat-table.png` | 原图移名 | [同一聊天：思考收起](images/current-chat-collapsed.png) |
+| `integrated-home-dark.png` | 原图移名 | [深色摄影首页](images/current-home-dark-photo.png) |
+| `integrated-menu-dark.png` | 原图移名 | [深色标题菜单：背景已勾选](images/current-menu-dark-background-on.png) |
+| `lnx-001-after.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `lnx-001-before.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `lnx-002-after-separated.png` | 同页面新版展示 | [社区扩展（部分值已遮盖）](images/current-settings-extensions-redacted.png) |
+| `lnx-002-before-overlap.png` | 同页面新版展示 | [社区扩展（部分值已遮盖）](images/current-settings-extensions-redacted.png) |
+| `lnx-003-fr-ca-community-page.png` | 同页面新版展示 | [社区扩展（部分值已遮盖）](images/current-settings-extensions-redacted.png) |
+| `lnx-003-fr-ca-remote-bottom.png` | 同页面新版展示 | [远程设备：未配置（部分值已遮盖）](images/current-settings-remote-redacted.png) |
+| `lnx-003-fr-ca-remote-header.png` | 同页面新版展示 | [远程设备：未配置（部分值已遮盖）](images/current-settings-remote-redacted.png) |
+| `lnx-003-zh-cn-community-page.png` | 同页面新版展示 | [社区扩展（部分值已遮盖）](images/current-settings-extensions-redacted.png) |
+| `lnx-003-zh-cn-remote-bottom.png` | 同页面新版展示 | [远程设备：未配置（部分值已遮盖）](images/current-settings-remote-redacted.png) |
+| `lnx-003-zh-cn-remote-header.png` | 同页面新版展示 | [远程设备：未配置（部分值已遮盖）](images/current-settings-remote-redacted.png) |
+| `lnx-004-after-accepted.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `lnx-004-before-alpha-invalid.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `lnx-004-dark-off.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `lnx-004-dark-on-reopened.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `lnx-004-light-off.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `lnx-004-light-on-reopened.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `lnx-005-fr-ca-tab-elided.png` | 同页面新版展示 | [社区扩展（部分值已遮盖）](images/current-settings-extensions-redacted.png) |
+| `lnx-006-portal-after-image-visible-region.png` | 同页面新版展示 | [拖入 PNG：未勾选，指针仍在窗内](images/current-portal-png-entered.png)、[同一 PNG：指针移出后的紧凑窗](images/current-portal-png-idle.png) |
+| `lnx-006-portal-before-empty.png` | 同页面新版展示 | [手动打开传送门：零项](images/current-portal-empty.png) |
+| `macos-arm64-chat-first-content.png` | 跨平台历史，无本轮同平台图 | 不在当前图库展示 |
+| `p1-8b66-attachment-tab-focus.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `p1-8b66-dark-main.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `p1-8b66-dark-material-off-dialog.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `p1-8b66-light-main.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `p1-8b66-light-material-off-dialog.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `p1-8b66-material-alpha-invalid.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `p1-8b66-paste-tab-focus.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `p1-c4b3-c4-dark-appearance-material-on.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `p1-c4b3-c4-dark-material-off-blue.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `p1-c4b3-c4-dark-material-on-blue.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `p1-c4b3-c4-dark-material-on-red.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `p1-c4b3-c4-follow-system-material-on-blue.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `p1-c4b3-c4-light-material-off-blue.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `p1-c4b3-c4-light-material-on-blue-control.png` | 历史参照，退出展示 | 不在当前图库展示 |
+| `p1-c4b3-c4-light-material-on-blue.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `p1-c4b3-c4-light-material-on-red-control.png` | 历史参照，退出展示 | 不在当前图库展示 |
+| `p1-c4b3-c4-light-material-on-red.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `p1-c4b3-compare-current-material-on-off.png` | 历史参照，退出展示 | 不在当前图库展示 |
+| `p1-c4b3-compare-current-native-frames.png` | 历史参照，退出展示 | 不在当前图库展示 |
+| `p1-f050-f7-94b170-compare-todo-adjusted.png` | 历史参照，退出展示 | 不在当前图库展示 |
+| `p1-f050-f7-94b170-compare-todo-natural.png` | 历史参照，退出展示 | 不在当前图库展示 |
+| `p1-f050-f7-94b170-original-f7-todo-adjusted.png` | 历史参照，退出展示 | 不在当前图库展示 |
+| `p1-f050-f7-94b170-original-f7-todo-natural.png` | 历史参照，退出展示 | 不在当前图库展示 |
+| `p1-f050-f7-94b170-v3-94b170-todo-dark-adjusted.png` | 同页面新版展示 | [两项均未完成，保留按钮焦点和新建提示](images/current-todo-two-pending.png) |
+| `p1-f050-f7-94b170-v3-94b170-todo-dark-natural.png` | 同页面新版展示 | [两项均未完成，保留按钮焦点和新建提示](images/current-todo-two-pending.png) |
+| `p1-f7-f0a3-portal-empty-comparison.png` | 同页面新版展示 | [手动打开传送门：零项](images/current-portal-empty.png) |
+| `p1-f7-portal-empty.png` | 同页面新版展示 | [手动打开传送门：零项](images/current-portal-empty.png) |
+| `p1-v3-chat-dark-upper-before-after.png` | 历史参照，退出展示 | 不在当前图库展示 |
+| `p1-v3-chat-light-upper-before-after.png` | 历史参照，退出展示 | 不在当前图库展示 |
+| `root-home-dark-photo.png` | 同态换图 | [深色摄影首页](images/current-home-dark-photo.png) |
+| `root-home-light-photo.png` | 同态换图 | [浅色摄影首页](images/current-home-light-photo.png) |
+| `root-menu-dark-checked.png` | 同态换图 | [深色标题菜单：背景已勾选](images/current-menu-dark-background-on.png) |
+| `root-menu-light-checked.png` | 同态换图 | [浅色标题菜单：背景已勾选](images/current-menu-light-background-on.png) |
+| `server-2038-portal-first-png.png` | 同页面新版展示 | [拖入 PNG：未勾选，指针仍在窗内](images/current-portal-png-entered.png) |
+| `server-2038-settings-en-narrow.png` | 同页面新版展示 | [社区扩展（部分值已遮盖）](images/current-settings-extensions-redacted.png) |
+| `server-2038-settings-zh-narrow.png` | 同页面新版展示 | [社区扩展（部分值已遮盖）](images/current-settings-extensions-redacted.png) |
+| `server-am1208-dark-cold-menu.png` | 同页面新版展示 | [深色标题菜单：外观子菜单](images/current-menu-dark-appearance.png) |
+| `server-am1208-home-ordinary.png` | 同页面新版展示 | [浅色首页，未启用背景](images/current-home-light-plain.png) |
+| `server-compare-portal-empty.png` | 同页面新版展示 | [手动打开传送门：零项](images/current-portal-empty.png) |
+| `server-compare-portal-one-text.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `server-compare-todo-review-done.png` | 同页面新版展示 | [仅第一项完成，第二项未勾选](images/current-todo-first-complete.png) |
+| `server-compare-todo-two-open.png` | 同页面新版展示 | [两项均未完成，保留按钮焦点和新建提示](images/current-todo-two-pending.png) |
+| `server-f053-portal-first-open-inset.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `server-f136-chat-toolbar-740x520.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `server-f136-factory-dark-initial.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `server-f136-factory-dark-scrolled.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `server-f136-factory-light-initial.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `server-f136-factory-light-scrolled.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `server-f136-settings-fr-ca-focus.png` | 同页面新版展示 | [社区扩展（部分值已遮盖）](images/current-settings-extensions-redacted.png) |
+| `server-f136-settings-fr-ca-selected.png` | 同页面新版展示 | [社区扩展（部分值已遮盖）](images/current-settings-extensions-redacted.png) |
+| `server-model-choice-preview.png` | 同页面新版展示 | [模型请求（部分值已遮盖）](images/current-settings-model-redacted.png) |
+| `server-se04-a-to-b-chat.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `server-se04-b-to-a-chat.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `server-sparky-artwork-license.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `server-sparky-first-launch.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `server-sparky-sidebar-compact.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `server-sparky-sidebar.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
+| `todo-empty-synchronized.png` | 原名保留 | [已同步的空待办列表](images/todo-empty-synchronized.png) |
+| `visual-001-words-default.png` | 原名保留 | [分词：零选](images/visual-001-words-default.png) |
+| `visual-001-words-selected.png` | 原名保留 | [分词：跨行选中四词](images/visual-001-words-selected.png) |
+| `visual-005-actions.png` | 原名保留 | [包装地址的动作入口：各按钮单行](images/visual-005-actions.png) |
+| `visual-005-address.png` | 原名保留 | [真实地址：完整正文、确定及复制](images/visual-005-address.png) |
+| `windows-sh02-restored-search.png` | 跨平台历史，无本轮同平台图 | 不在当前图库展示 |
+| `windows-sh02-workarea-fill.png` | 跨平台历史，无本轮同平台图 | 不在当前图库展示 |
+| `windows-x64-chat.png` | 跨平台历史，无本轮同平台图 | 不在当前图库展示 |
+| `windows-x64-portal-redacted.png` | 跨平台历史，无本轮同平台图 | 不在当前图库展示 |
+| `windows-x64-todo.png` | 跨平台历史，无本轮同平台图 | 不在当前图库展示 |
+| `xiaoai-acp-question.png` | 同页面新版展示 | [ACP 提问：两项未选、提交禁用](images/current-chat-question-unselected.png) |
+| `xiaoai-background-menu.png` | 同页面新版展示 | [浅色标题菜单：背景已勾选](images/current-menu-light-background-on.png) |
+| `xiaoai-chat-tools.png` | 同页面新版展示 | [浅色聊天：思考已展开、工具结果及宽表格](images/current-chat-expanded.png) |
+| `xiaoai-code-subtasks.png` | 同态换图 | [Code：两个进行中的子任务均展开](images/current-chat-code-two-live-children.png) |
+| `xiaoai-home.png` | 同页面新版展示 | [浅色首页，未启用背景](images/current-home-light-plain.png) |
 
-| 原文件／物理像素 | 受测版本／画面状态 | 画面判断与证据边界 | 脱敏与公开使用限制 |
-|---|---|---|---|
-| [`server-sparky-sidebar.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/server-sparky-sidebar.png "SHA-256: 8b3fedd30f0e4d1ae3b85e1238abe97f795eec507768933c9cbfc4e3cc4f9ef0")<br>1180×780 | 144d3a2d · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L24)<br>英文浅色1180×780常规窗；未连接空聊天、左会话栏可见，右侧放大星小火立绘及两行署名。 | 正向：完整白黑橙红角色、悬浮状小物、星芒、底部色斑和星火字样/标志清楚可辨，输入区未被遮挡；长来源文字已不在主侧栏。说明记可见画作248×389，不是源素材尺寸。只能看本帧浅色显示，不能推断深色、交互或隐藏后重启行为。 | 仅作既有历史服务器常规窗截图参考：空会话无可见私密字段；保留公开署名与许可范围。同提交说明只记原设CC BY-SA且版本未明；导出画作及邻接标志复用须另核，不能由GPL程序或官网采用推定。 |
-| [`server-sparky-first-launch.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/server-sparky-first-launch.png "SHA-256: 47300b90dfb87b5ebe04fa886aa260de2827174e2eda1630bcf39e8a3b17f847")<br>1180×780 | 未记 · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L26)<br>英文浅色、未连接的1180×780整窗；同尺寸改版前样本，右侧小立绘及长署名/来源说明。 | 小立绘轮廓和旁侧红色标记可见，但细节较难辨；长许可、来源、缩放文案占据侧栏，输入区未被立绘覆盖。说明记小立绘可见76×119；未把它当原图素材分辨率。26行只绑定改版前同尺寸窗口，未证明其受测提交，不能套用144d3a2d。 | 仅保留既有历史布局参考：空会话、公开来源说明未见私密字段；因受测提交未记，不作为有版本的视觉基准。小立绘、邻接标记均不因程序许可或官网使用获复用授权；资产复用待独立核验。 |
-| [`server-sparky-sidebar-compact.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/server-sparky-sidebar-compact.png "SHA-256: 24182f15565c41e42b08e9b9eca957713127ba8a4976d3ac69793f881a2bbe6c")<br>800×600 | 144d3a2d · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L28)<br>英文浅色800×600窄窗；未连接空聊天，左会话列表收起，右侧星小火浅色立绘与两行署名。 | 正向：完整白黑橙红角色、悬浮状小物、星芒、底部色斑及星火字样/标志一并可见；署名、许可及隐藏入口留在窗内，输入区未被遮挡。说明记可见画作214×336，这不是位图源尺寸。静图不证明隐藏持久化、按钮行为或深色版本。 | 仅作既有历史服务器窄窗截图参考：无可见私人会话。原设CC BY-SA版本未记；同提交署名说明导出/缩放来源但不是对所有标志的通用授权。角色及邻接装饰不能拆出当已清权素材，复用需另核。 |
-| [`server-sparky-artwork-license.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/server-sparky-artwork-license.png "SHA-256: 049432bf66d46530737f1cc8759249aa9918bd047bec611833ba29a6a8b7ce64")<br>620×520 | 144d3a2d · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L32)<br>浅色星小火作品许可弹窗首屏；文本框、复制完整许可和关闭入口可见，未展示角色立绘。 | 首屏可读原始设定稿CC BY-SA、版本未注明、官网导出未列独立制作者，以及来源和等比缩放说明。文字区不是全部2712字节正文的可视证明；静图不能验证滚动、复制完整性或关闭后焦点。原设许可不能自动外推为导出画作与邻接标志的全部授权。 | 仅作既有历史许可UI参考：可见公开作品来源和包内相对路径，未见私密字段。素材复用暂缓独立权利核验；GPL程序许可、官网使用或该弹窗均不替代逐件画作/标志授权。 |
-| [`server-model-choice-preview.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/server-model-choice-preview.png "SHA-256: f98d284f7fd4a81f1783e89d36eaa7abf63071cf1138f882ef37ba354440069d")<br>717×268 | 0fc96bc2 · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L36)<br>模型请求设置下拉展开的局部；顶部已提交项与列表内蓝色高亮候选不同。 | 正向：已提交模型显示区和另一个候选的高亮可同时辨认，不可把候选当已经切换的模型。仅717×268局部，不含完整窗口或外观对话框；取消保留、确认切换及键盘路径属于说明中的操作结论，不由单帧复验。 | 仅作既有历史服务器选择器局部：可见受控测试标签，无网络端点或私人连接值；不扩成完整窗口、当前模型状态或GXDE原机证据。 |
-| [`server-compare-portal-empty.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/server-compare-portal-empty.png "SHA-256: 82136080d17b47daedef2da7f34e0b11dbc4147b939e58dc4c6f8001b1543bce")<br>1598×522 | 左：f7f8afda；右：047a3018 · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L44)<br>隔离Linux/X11原版与v3手动Portal空态对照；左深色固定蒙版、右浅色，均保留自然尺寸与原像素。 | 左0项、工厂窄底条且前置框叉形字形可见；右0/200、跃迁区、纸夹空态、较大工厂和完整底栏可见，拖动时弹出已勾选。两窗高度不同，左下图外留白不是客户区；没有条目选中态，也不能证明GXDE原机样式或入口功能。 | 仅作既有历史服务器对照：空态无可见私人内容；即使左侧运行原版See，也不得标成GXDE真机，不构成原机通过或素材授权。 |
-| [`server-compare-portal-one-text.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/server-compare-portal-one-text.png "SHA-256: f17fb9c7244769593a8ba5f40f68c583a9e1e7f46db0fbfc91a21f30dd9064cc")<br>1424×522 | 左：f7f8afda；右：047a3018 · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L48)<br>两侧各一条同内容自制文本，均未选中；左原版拖入保存、右v3加号保存的历史对照。 | 两侧条目前复选框均空；右蓝色描边不是已勾选，不能冒充选中态。左仅见紧凑一条文本卡，右保留跃迁区、内容工厂与底栏；图外留白不算左窗口。截图可比文字和布局，保存冷读及两种入口等价不能由像素证明。 | 仅作既有历史服务器未选中文本参考：说明绑定自制测试文字，未见私人文件或地址；不替代选中态、图片态、GXDE原机或入口等价验收。 |
-| [`server-compare-todo-two-open.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/server-compare-todo-two-open.png "SHA-256: f42aded3226903e45fdb61b82f26aa2bdc5c7d35c8148be3125aca0bbbb14a1c")<br>1144×323 | 左：f7f8afda；右：047a3018 · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L52)<br>原版/v3两条同序待办均未完成；右侧输入框有蓝色焦点描边；保留不同自然尺寸。 | 四个事项复选框均空、无删除线；左为紧凑深色两行，右为浅色输入/筛选区、两行更多及底部添加提示。相较完成图这是未完成状态而非新版本；底部文字不能单独证明新增或持久化成功，拼接留白不是窗口。 | 仅作既有历史服务器未完成态参考：自制事项无可见私人内容；须保留左右版本与服务器归属，不作GXDE原机风格通过或素材许可。 |
-| [`server-compare-todo-review-done.png`](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/images/server-compare-todo-review-done.png "SHA-256: f91dc2fd3044183a3a32219b03b07c72546c396919332a8fe0477ad1f611dc14")<br>1144×323 | 左：f7f8afda；右：047a3018 · [图注](https://github.com/jiwangyihao/gxde-aios-v3/blob/b4baf9b660f2ae14c78657034b28ba4e930376cc/docs/real-device-qa/PROGRESS.md#L56)<br>原版/v3两条同序待办，仅第一条完成，第二条未完成；自然尺寸原像素拼接。 | 正向：两侧首项均有勾选和删除线，次项均为空框。左首行另有灰底与删除叉，右行尾为更多；完成态不等于Portal选中态。右底部同步提示可见，但单帧不能证明冷读、跨客户端同步或撤销成功；两窗尺寸与配色不同。 | 仅作既有历史服务器完成态参考：两条受控测试事项无可见私密字段；不把提示语当同步证据，不据此签GXDE原机或资产复用。 |
+</details>
