@@ -12,6 +12,7 @@ import { LegacyArchive } from './legacy.js';
 import { ForkReceipts, type ForkSourceReceipt } from './fork-sources.js';
 import { mountForkReceipts } from './fork-observer.js';
 import { CatalogMetadataController } from './catalog-metadata.js';
+import { mountUsageCost } from './usage-cost.js';
 export type { ForkSourceReceipt } from './fork-sources.js';
 
 export { LegacyArchive } from './legacy.js';
