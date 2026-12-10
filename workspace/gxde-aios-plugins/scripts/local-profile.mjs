@@ -76,6 +76,33 @@ export function prepareRemoteCompanionProfile(profile, installAnchor, overlays =
   return { profile, remoteCompanion: reuse ? 'reuse' : false };
 }
 
+/** Install the provider as native profile base once, never as a settings-shadowing overlay. */
+export function prepareModelScopeProfile(profile, installAnchor, overlays = []) {
+  const providerPackage = 'gxde-plugin-modelscope';
+  const manifest = readProfileManifest('dsh', profile.dir);
+  if (manifest.gxdeHost?.modelscope?.version !== 1) {
+    const bundles = manifest.dsh?.profile?.bundles ?? [];
+    const selected = bundles.includes(providerPackage);
+    const disabled = !selected && Object.hasOwn(manifest.dependencies ?? {}, providerPackage);
+    const rows = composeEntries([...profile.layers.map(layer => layer.patches), profile.patches, overlays]);
+    const providerPath = localPath(providerPackage, installedRuntime());
+    const hasProvider = entries => entries.some(row => row.id === 'gxde-modelscope' || row.name === providerPackage
+      || (typeof row.name === 'string' && (row.name.startsWith('file:') ? fileURLToPath(row.name) : row.name) === providerPath)
+      || (row.group && Array.isArray(row.config) && hasProvider(row.config)));
+    const mode = selected ? 'bundle' : disabled ? 'disabled' : hasProvider(rows) ? 'reuse' : 'bundle';
+    writeProfileBundles(profile.dir, {
+      ...manifest, gxdeHost: { ...manifest.gxdeHost, modelscope: { version: 1, mode } },
+    }, mode === 'bundle' && !selected ? [...bundles, providerPackage] : bundles);
+    profile = loadProfileDirectory('dsh', profile.dir, installAnchor);
+  }
+  // The marker survives native disable/uninstall. Subsequent starts only read
+  // the user's bundle selection; they never recreate a removed provider.
+  if (profile.skippedBundles.some(bundle => bundle.packageName === providerPackage)) {
+    throw new Error('Selected gxde-plugin-modelscope bundle could not load; reinstall the complete provider package.');
+  }
+  return profile;
+}
+
 /** Prepare local rows without persisting enables or helper paths; the root launch record governs activation. */
 export function prepareComputerUseProfile(profile, runtime, { computerUse = false, overlays = [] } = {}) {
   const originalProfile = profile;
