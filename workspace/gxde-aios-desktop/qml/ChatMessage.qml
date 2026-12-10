@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQml.Models
 import QtQuick.Shapes
 import QtQuick.Controls.Gxde 1.0 as GX
 import "ShellMetrics.js" as Metrics
@@ -15,6 +16,10 @@ GX.Pane {
     property bool reasoningExpanded: false
     property bool toolExpanded: false
     readonly property bool userRow: message.kind === "user"
+    readonly property bool toolRow: message.kind === "tool"
+    // A tool/call already has a seq; only tool/result makes it the displayed success's fork point.
+    readonly property bool hasForkPoint: message.seq >= 0 && !message.streaming
+                                         && (!toolRow || message.status === "complete")
     readonly property bool childTurn: message.kind === "subagent-turn"
     readonly property string summary: message.thinking || ""
     readonly property string clock: {
@@ -228,36 +233,41 @@ GX.Pane {
         }
         ColumnLayout {
             Layout.fillWidth: true; spacing: Metrics.spaceXS
-            visible: root.message.kind === "tool"
-            GX.ToolButton {
-                id: toolToggle
-                objectName: "toolDetailsToggle"
+            visible: root.toolRow
+            RowLayout {
+                id: toolHeader
                 Layout.fillWidth: true
-                implicitHeight: 24
-                horizontalPadding: Metrics.spaceXS; verticalPadding: 0
-                focusPolicy: Qt.StrongFocus
-                text: root.caption(root.message.toolName, root.message.toolArguments)
-                Accessible.name: root.toolExpanded ? qsTr("收起工具输入与结果") : qsTr("查看工具输入与结果")
-                Accessible.description: text + " · " + root.statusText(root.message.status)
-                contentItem: RowLayout {
-                    spacing: Metrics.spaceS
-                    AppGlyph { glyph: root.toolExpanded ? "chevronDown" : "chevronRight"; implicitWidth: 16; implicitHeight: 16; color: GX.GxdePalette.dialogMessage }
-                    GX.Label {
-                        objectName: "toolSummary"
-                        Layout.fillWidth: true; Layout.minimumWidth: 0
-                        text: toolToggle.text; textFormat: Text.PlainText
-                        maximumLineCount: 1; elide: Text.ElideRight
-                        color: GX.GxdePalette.dialogMessage; font.pixelSize: 13
+                spacing: Metrics.spaceXS
+                GX.ToolButton {
+                    id: toolToggle
+                    objectName: "toolDetailsToggle"
+                    Layout.fillWidth: true
+                    implicitHeight: 24
+                    horizontalPadding: Metrics.spaceXS; verticalPadding: 0
+                    focusPolicy: Qt.StrongFocus
+                    text: root.caption(root.message.toolName, root.message.toolArguments)
+                    Accessible.name: root.toolExpanded ? qsTr("收起工具输入与结果") : qsTr("查看工具输入与结果")
+                    Accessible.description: text + " · " + root.statusText(root.message.status)
+                    contentItem: RowLayout {
+                        spacing: Metrics.spaceS
+                        AppGlyph { glyph: root.toolExpanded ? "chevronDown" : "chevronRight"; implicitWidth: 16; implicitHeight: 16; color: GX.GxdePalette.dialogMessage }
+                        GX.Label {
+                            objectName: "toolSummary"
+                            Layout.fillWidth: true; Layout.minimumWidth: 0
+                            text: toolToggle.text; textFormat: Text.PlainText
+                            maximumLineCount: 1; elide: Text.ElideRight
+                            color: GX.GxdePalette.dialogMessage; font.pixelSize: 13
+                        }
+                        GX.Label {
+                            visible: !!root.message.status && root.message.status !== "complete"
+                            text: root.statusText(root.message.status); color: GX.GxdePalette.dialogMessage; font.pixelSize: Metrics.captionSize
+                        }
                     }
-                    GX.Label {
-                        visible: !!root.message.status && root.message.status !== "complete"
-                        text: root.statusText(root.message.status); color: GX.GxdePalette.dialogMessage; font.pixelSize: Metrics.captionSize
+                    onActiveFocusChanged: if (activeFocus) root.toolToggleRevealRequested(toolToggle, false)
+                    onClicked: {
+                        root.toolToggleRevealRequested(toolToggle, true)
+                        root.toolExpanded = !root.toolExpanded
                     }
-                }
-                onActiveFocusChanged: if (activeFocus) root.toolToggleRevealRequested(toolToggle, false)
-                onClicked: {
-                    root.toolToggleRevealRequested(toolToggle, true)
-                    root.toolExpanded = !root.toolExpanded
                 }
             }
             Loader {
@@ -326,18 +336,31 @@ GX.Pane {
             }
             FineAction {
                 id: share
+                parent: root.toolRow ? toolHeader : actions
+                visible: !root.toolRow || root.hasForkPoint
+                enabled: !root.toolRow || root.actionsEnabled
+                toolTipEnabled: !shareMenu.visible
                 objectName: "shareMessage"; glyph: "link"; text: qsTr("分享消息")
                 contentItem: Item { ShareGlyph { anchors.centerIn: parent } }
                 onClicked: shareMenu.popup(share, 0, share.height)
                 GX.Menu {
                     id: shareMenu
-                    GX.MenuItem {
-                        text: qsTr("复制分享文本"); enabled: !!root.message.text
-                        onTriggered: root.copyValue((root.userRow ? qsTr("你") : qsTr("助手"))
-                                                    + (root.clock ? " · " + root.clock : "") + "\n" + root.message.text)
+                    // Qt 6.8 X11 does not expose a separate popup's menu items in the owning chat's AT-SPI tree.
+                    popupType: root.toolRow ? Popup.Item : Popup.Window
+                    Instantiator {
+                        model: root.toolRow ? 0 : 1
+                        delegate: GX.MenuItem {
+                            text: qsTr("复制分享文本"); enabled: !!root.message.text
+                            onTriggered: root.copyValue((root.userRow ? qsTr("你") : qsTr("助手"))
+                                                        + (root.clock ? " · " + root.clock : "") + "\n" + root.message.text)
+                        }
+                        onObjectAdded: (index, item) => shareMenu.insertItem(index, item)
+                        onObjectRemoved: (index, item) => shareMenu.removeItem(item)
                     }
                     GX.MenuItem {
-                        text: qsTr("从此处分支"); enabled: root.actionsEnabled && root.message.seq >= 0 && !root.message.streaming
+                        id: forkItem
+                        text: qsTr("从此处分支"); enabled: root.actionsEnabled && root.hasForkPoint
+                        Accessible.onPressAction: if (forkItem.enabled) forkItem.click()
                         onTriggered: root.forkRequested(root.message.seq)
                     }
                 }
