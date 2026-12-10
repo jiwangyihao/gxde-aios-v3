@@ -10,6 +10,7 @@ GX.Frame {
     id: root
     required property var engine
     required property var extensions
+    property rect workArea
     property bool materialActive: false
     property bool codeMode: false
     property string managementPage: ""
@@ -921,19 +922,53 @@ GX.Frame {
                 id: moreButton
                 objectName: "sidebarMore"
                 glyph: "more"; text: qsTr("更多操作")
-                onClicked: moreMenu.popup(moreButton)
-                Keys.onDownPressed: clicked()
+                toolTipEnabled: !moreMenu.visible
+                onClicked: moreMenu.open()
+                Keys.onDownPressed: moreMenu.open()
                 GX.Menu {
                     id: moreMenu
+                    objectName: "sidebarMoreMenu"
+                    parent: moreButton
                     popupType: Popup.Item
-                    GX.MenuItem {
-                        text: qsTr("搜索与筛选")
-                        visible: !root.codeMode
-                        onTriggered: { root.listToolsOpen = !root.listToolsOpen; if (root.listToolsOpen) Qt.callLater(root.focusSearch); else search.clear() }
+                    focus: true
+                    // Anchor to the footer, not the pointer (which may be in the conversation).
+                    x: moreButton.mirrored ? 0 : moreButton.width - width
+                    y: -height
+                    readonly property var hostWindow: moreButton.Window.window
+                    readonly property bool hasWorkArea: hostWindow && root.workArea.width > 0 && root.workArea.height > 0
+                    leftMargin: hasWorkArea ? Math.max(0, root.workArea.x - hostWindow.x) : 0
+                    rightMargin: hasWorkArea ? Math.max(0, hostWindow.x + hostWindow.width - root.workArea.x - root.workArea.width) : 0
+                    topMargin: hasWorkArea ? Math.max(0, root.workArea.y - hostWindow.y) : 0
+                    bottomMargin: hasWorkArea ? Math.max(0, hostWindow.y + hostWindow.height - root.workArea.y - root.workArea.height) : 0
+                    width: hostWindow ? Math.max(1, Math.min(implicitWidth, hostWindow.width - leftMargin - rightMargin)) : implicitWidth
+                    height: hostWindow ? Math.max(1, Math.min(implicitHeight, hostWindow.height - topMargin - bottomMargin)) : implicitHeight
+                    Binding { target: moreMenu.contentItem; property: "keyNavigationEnabled"; value: false }
+                    onOpened: currentIndex = 0
+                    onClosed: if (hostWindow && hostWindow.active) root.restoreMenuFocus(moreButton)
+                    onCurrentIndexChanged: {
+                        if (opened && currentIndex >= 0 && contentItem.contentHeight > contentItem.height)
+                            contentItem.positionViewAtIndex(currentIndex, ListView.Contain)
                     }
-                    GX.MenuItem {
-                        text: qsTr("多选会话"); visible: !root.codeMode
-                        onTriggered: { root.listToolsOpen = true; root.multiSelect = true }
+                    readonly property list<Action> chatListActions: [
+                        Action {
+                            text: qsTr("搜索与筛选")
+                            onTriggered: {
+                                root.listToolsOpen = !root.listToolsOpen
+                                if (root.listToolsOpen) Qt.callLater(root.focusSearch)
+                                else search.clear()
+                            }
+                        },
+                        Action {
+                            text: qsTr("多选会话")
+                            onTriggered: { root.listToolsOpen = true; root.multiSelect = true }
+                        }
+                    ]
+                    // Qt Menu navigates its content model, including invisible but enabled items.
+                    Instantiator {
+                        model: root.codeMode ? [] : moreMenu.chatListActions
+                        delegate: GX.MenuItem { required property var modelData; action: modelData }
+                        onObjectAdded: (index, item) => moreMenu.insertItem(index, item)
+                        onObjectRemoved: (index, item) => moreMenu.removeItem(item)
                     }
                     GX.MenuItem { text: qsTr("桌面扩展"); checkable: true; checked: root.extensionsOpen; onTriggered: root.extensionsOpen = checked }
                     GX.MenuItem { objectName: "portalSidebarButton"; text: qsTr("传送门"); onTriggered: root.portalRequested() }

@@ -316,6 +316,7 @@ Native.GXMainWindow {
         required property var notices
         objectName: hostIndex === 0 ? "chatWorkspace" : "chatWorkspace-" + hostIndex
         enabled: hostIndex === root.appChatHosts.currentIndex
+        workArea: root.workArea
         materialActive: root.appPlatform.chatBackdropActive
         pictureActive: root.windowBackground.isSet
         reduceMotion: appearance.reduceMotion
