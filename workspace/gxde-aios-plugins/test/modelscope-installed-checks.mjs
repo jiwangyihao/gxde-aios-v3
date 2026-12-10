@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Distribution regression, distinct from modelscope-provider-checks.mjs:
 // no resolver hooks, provider imports, provider-row inserts, or profile seeding.
-// Usage: <installed-node> modelscope-installed-checks.mjs <installed-host> <private-output>
+// Usage: <installed-node> modelscope-installed-checks.mjs <installed-host> <private-output> [--require-route-metadata]
 import assert from 'node:assert/strict';
 import childProcess from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -18,10 +18,12 @@ const script = fileURLToPath(import.meta.url);
 const ns = 'gxde-modelscope';
 const vendorBase = 'https://api-inference.modelscope.cn/v1';
 const token = 'synthetic-installed-modelscope-not-a-vendor-token';
-const model = { id: 'synthetic-owner/installed-chat', name: 'Synthetic installed model', contextWindow: 4096, maxTokens: 128, input: ['text'] };
+const model = { id: 'synthetic-owner/installed-chat', name: 'Synthetic installed model', contextWindow: 16384, maxTokens: 128, input: ['text', 'image'] };
+const untyped = { id: 'synthetic-owner/unknown-modalities', contextWindow: 8192, maxTokens: 256 };
+const models = [model, untyped];
 const hash = value => createHash('sha256').update(value).digest('hex');
 
-async function exercise(phase, runtime) {
+async function exercise(phase, runtime, requireRouteMetadata) {
   const root = await contextHome(phase === 'write' ? 'restartable' : 'reopen');
   const bin = join(root.home, 'empty-bin');
   if (phase === 'write') await mkdir(bin, { mode: 0o700 });
@@ -41,11 +43,13 @@ async function exercise(phase, runtime) {
     assert.equal(request.url, '/v1/chat/completions');
     assert.equal(request.method, 'POST');
     assert.equal(request.headers.authorization, `Bearer ${token}`);
-    assert.equal(JSON.parse(body).model, model.id);
+    const payload = JSON.parse(body);
+    assert.equal(payload.model, model.id);
+    assert.equal(payload.max_tokens, model.maxTokens);
     response.writeHead(200, { 'content-type': 'text/event-stream' });
     for (const event of [
       { id: 'synthetic-installed-chat', object: 'chat.completion.chunk', choices: [{ index: 0, delta: { role: 'assistant', content: 'Synthetic installed transport reply' }, finish_reason: null }] },
-      { id: 'synthetic-installed-chat', object: 'chat.completion.chunk', choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] },
+      { id: 'synthetic-installed-chat', object: 'chat.completion.chunk', choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 8, completion_tokens: 2, total_tokens: 10 } },
     ]) response.write(`data: ${JSON.stringify(event)}\n\n`);
     response.end('data: [DONE]\n\n');
   });
@@ -108,9 +112,9 @@ async function exercise(phase, runtime) {
       assert.deepEqual(descriptor().value.providers.modelscope.models, []);
       // Native Host-owned settings operation, not direct profile JSON writing
       // and not an ordinary account-login authorization test.
-      await ctx.settings.mutate(ns, [{ op: 'set', path: ['providers', 'modelscope', 'models'], value: [model] }], descriptor().revision);
+      await ctx.settings.mutate(ns, [{ op: 'set', path: ['providers', 'modelscope', 'models'], value: models }], descriptor().revision);
     }
-    assert.deepEqual(descriptor().value.providers.modelscope.models, [model]);
+    assert.deepEqual(descriptor().value.providers.modelscope.models, models);
     const settingsFile = ctx.settings.documentPath;
     assert.ok(settingsFile.startsWith(root.home + '/'));
     const before = await readFile(settingsFile);
@@ -121,16 +125,48 @@ async function exercise(phase, runtime) {
     await assert.rejects(() => ctx.settings.mutate(ns,
       [{ op: 'set', path: ['providers', 'modelscope', 'models'], value: [] }], descriptor().revision), /empty ModelScope catalog/);
     assert.deepEqual(await readFile(settingsFile), before);
-    assert.ok((await ctx.llm.listModels('modelscope')).some(row => row.id === model.id));
+    const listed = await ctx.llm.listModels('modelscope');
+    assert.deepEqual(listed.map(row => row.id), models.map(row => row.id));
+    const exact = await ctx.llm.resolveModelInfo('modelscope', model.id);
+    const unknown = await ctx.llm.resolveModelInfo('modelscope', untyped.id);
+    for (const row of [...listed, exact, unknown]) {
+      assert.equal(row.provider, 'modelscope');
+      assert.ok(!Object.hasOwn(row, 'pricing') && !Object.hasOwn(row, 'priceDescription'));
+    }
+    assert.deepEqual(listed[0].inputModalities, model.input);
+    assert.deepEqual(exact.inputModalities, model.input);
+    assert.equal(exact.context?.contextWindow, model.contextWindow);
+    assert.equal(exact.defaultMaxTokens, model.maxTokens);
+    assert.equal(unknown.context?.contextWindow, untyped.contextWindow);
+    for (const row of [listed[1], unknown]) {
+      if (!requireRouteMetadata && row.inputModalities !== undefined) assert.deepEqual(row.inputModalities, []);
+      else assert.ok(!Object.hasOwn(row, 'inputModalities'));
+    }
+    const prepared = await ctx.llm.prepareCall({ provider: 'modelscope', model: model.id });
+    assert.deepEqual(prepared.inputModalities, model.input);
+    assert.equal(prepared.context?.contextWindow, model.contextWindow);
+    assert.equal(prepared.config.maxTokens, model.maxTokens);
     const chunks = [];
-    for await (const chunk of ctx.llm.stream({ provider: 'modelscope', model: model.id,
-      messages: [{ role: 'user', content: [{ type: 'text', text: 'Synthetic installed test' }] }], maxTokens: 16 })) chunks.push(chunk);
+    for await (const chunk of prepared.stream({ ...prepared.config,
+      messages: [{ role: 'user', content: [{ type: 'text', text: 'Synthetic installed test' }] }] })) chunks.push(chunk);
     assert.equal(chunks.filter(chunk => chunk.type === 'text-delta').map(chunk => chunk.text).join(''), 'Synthetic installed transport reply');
     assert.ok(chunks.some(chunk => chunk.type === 'finish' && chunk.reason.kind === 'stop'));
+    const usage = chunks.find(chunk => chunk.type === 'usage')?.usage;
+    assert.equal(usage?.totalTokens, 10);
+    assert.ok(!Object.hasOwn(usage, 'reportedCost'));
+    if (requireRouteMetadata || usage.route !== undefined) {
+      assert.equal(usage.route?.provider, 'modelscope');
+      assert.equal(usage.route?.model, model.id);
+      assert.equal(usage.route?.origin, new URL(vendorBase).origin);
+      assert.equal(usage.route?.contextWindow, model.contextWindow);
+      assert.ok(!Object.hasOwn(usage.route, 'pricing'));
+    }
     assert.deepEqual(await readFile(settingsFile), before);
     const result = { phase, nativeDistributionRegistration: true, noProviderSeeding: true, noResolutionHooks: true,
       nativeSettingsSaved: true, settingsDigest: hash(before), coldReuse: phase === 'cold',
-      emptyAndErrorPreserved: true, inference: 'synthetic loopback response through installed provider', requests };
+      emptyAndErrorPreserved: true, inference: 'synthetic loopback response through installed provider', requests,
+      modelInfo: exact, omittedInputModalities: unknown.inputModalities ?? null,
+      usageRoute: usage.route ?? null };
     process.stdout.write('GXDE_MODELSCOPE_INSTALLED_RESULT ' + JSON.stringify(result) + '\n');
   } finally {
     await host?.shutdown.shutdown(0);
@@ -141,8 +177,8 @@ async function exercise(phase, runtime) {
 }
 
 async function run() {
-  assert.equal(process.argv.length, 4);
-  const [runtimeArg, evidence] = process.argv.slice(2);
+  const [runtimeArg, evidence, flag, ...extra] = process.argv.slice(2);
+  assert.ok(extra.length === 0 && (flag === undefined || flag === '--require-route-metadata'));
   assert.ok(isAbsolute(runtimeArg) && isAbsolute(evidence));
   const runtime = await realpath(runtimeArg);
   const manifestBytes = await readFile(join(runtime, 'gxde-host-runtime.json'));
@@ -156,7 +192,7 @@ async function run() {
   const reports = [];
   for (const phase of ['write', 'cold']) {
     const result = await new Promise((resolve, reject) => {
-      const process = childProcess.spawn(node, [script, '--child', phase, runtime], { cwd: home,
+      const process = childProcess.spawn(node, [script, '--child', phase, runtime, ...(flag ? [flag] : [])], { cwd: home,
         env: { HOME: home, DSH_HOME: join(home, 'dsh'), DSH_AGENTS_HOME: join(home, 'agents'), PATH: '', LANG: 'C.UTF-8',
           MODELSCOPE_ACCESS_TOKEN: token, DSH_TELEMETRY_DISABLED: '1', OTEL_SDK_DISABLED: 'true' },
         stdio: ['ignore', 'pipe', 'pipe'] });
@@ -178,11 +214,13 @@ async function run() {
   assert.equal(reports[0].settingsDigest, reports[1].settingsDigest);
   const result = { package: 'gxde-plugin-modelscope', version: manifest.versions['gxde-plugin-modelscope'],
     node: manifest.versions.node, manifestHash: hash(manifestBytes),
+    modelScopeHash: hash(await readFile(createRequire(join(runtime, 'package.json')).resolve('gxde-plugin-modelscope'))),
+    adapterHash: hash(await readFile(createRequire(join(runtime, 'package.json')).resolve('@deepseek-ai/dsh-llm-pi-ai'))),
     launchHash: hash(await readFile(join(runtime, 'scripts/start-host.mjs'))),
     profileHash: hash(await readFile(join(runtime, 'scripts/local-profile.mjs'))), reports };
   await writeFile(join(owned, 'results.json'), JSON.stringify(result, null, 2) + '\n', { mode: 0o600 });
   process.stdout.write(JSON.stringify(result, null, 2) + '\n');
 }
 
-if (process.argv[2] === '--child') await exercise(process.argv[3], process.argv[4]);
+if (process.argv[2] === '--child') await exercise(process.argv[3], process.argv[4], process.argv[5] === '--require-route-metadata');
 else await run();
