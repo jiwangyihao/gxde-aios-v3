@@ -5780,4 +5780,97 @@ Conversation ID: %2</translation>
         <message><source>确定</source><translation>OK</translation></message>
         <message><source>复制</source><translation>Copy</translation></message>
     </context>
+    <context>
+        <name>ModelAccountSettingsPage</name>
+        <message><source>模型账号</source><translation>Model accounts</translation></message>
+        <message><source>当前账号宿主：%1</source><translation>Account host: %1</translation></message>
+        <message><source>新会话默认账号：尚未确认</source><translation>Default account for new chats: not yet confirmed</translation></message>
+        <message><source>新会话默认账号：%1</source><translation>Default account for new chats: %1</translation></message>
+        <message><source>新会话默认账号：未使用已管理账号（保留宿主现有默认配置）</source><translation>Default account for new chats: the host's existing default, not a managed account</translation></message>
+        <message><source>选择账号</source><translation>Select account</translation></message>
+        <message><source>所选账号：%1。%2</source><translation>Selected account: %1. Model: %2</translation></message>
+        <message><source>尚无可选账号</source><translation>No accounts to select</translation></message>
+        <message><source>尚无已管理账号。添加后可选择账号并设为新会话默认。</source><translation>No managed accounts yet.</translation></message>
+        <message><source>服务地址：%1
+模型标识：%2
+凭据：%3</source><translation>Service URL: %1
+Model ID: %2
+Credential: %3</translation></message>
+        <message><source>已在宿主配置，不显示密钥</source><translation>Configured on the host; key hidden</translation></message>
+        <message><source>未配置，请编辑并提供密钥</source><translation>Not configured; edit the account to enter a key</translation></message>
+        <message><source>添加账号</source><translation>Add account</translation></message>
+        <message><source>编辑账号</source><translation>Edit account</translation></message>
+        <message><source>删除账号</source><translation>Delete account</translation></message>
+        <message><source>不能删除当前默认账号，请先切换默认账号。</source><translation>Choose another default account before deleting this one.</translation></message>
+        <message><source>删除前需要确认；不会改动其他账号或会话。</source><translation>Confirmation is required. Other accounts and chats will not change.</translation></message>
+        <message><source>设为默认</source><translation>Set as default</translation></message>
+        <message><source>只更改新会话的默认提供者和模型，已有会话保持不变。</source><translation>Changes the default provider and model for new chats only.</translation></message>
+        <message><source>重新读取账号</source><translation>Reload accounts</translation></message>
+        <message><source>正在处理账号操作</source><translation>Updating accounts</translation></message>
+        <message><source>添加 OpenAI 兼容账号</source><translation>Add an OpenAI-compatible account</translation></message>
+        <message><source>编辑账号：%1</source><translation>Edit account: %1</translation></message>
+        <message><source>账号名称</source><translation>Account name</translation></message>
+        <message><source>用于区分账号的名称</source><translation>Display name</translation></message>
+        <message><source>服务地址</source><translation>Service URL</translation></message>
+        <message><source>HTTPS OpenAI 兼容 API 基础地址；仅回环地址可用 HTTP。更换地址必须填写新密钥。</source><translation>OpenAI-compatible API base URL. Use HTTPS except on loopback. A new URL requires a new key.</translation></message>
+        <message><source>https://服务地址/v1</source><translation>https://example.com/v1</translation></message>
+        <message><source>模型标识</source><translation>Model ID</translation></message>
+        <message><source>填写服务端的准确模型标识。</source><translation>Use the model ID supplied by your service.</translation></message>
+        <message><source>服务端模型 ID</source><translation>Service model ID</translation></message>
+        <message><source>API 密钥</source><translation>API key</translation></message>
+        <message><source>密钥不回显、不在桌面保存；提交、取消、关闭或更换连接后清除。编辑时留空保留原凭据，更换服务地址必须填写新密钥。</source><translation>The key is hidden and not stored on the desktop. Submitting, canceling, closing, or changing hosts clears the field. Leave it blank to keep the current key; a new URL requires a new key.</translation></message>
+        <message><source>添加账号必须提供新密钥</source><translation>Enter a key for the new account</translation></message>
+        <message><source>留空保留原凭据；更换地址需新密钥</source><translation>Leave blank to keep the key; a new URL requires a new key</translation></message>
+        <message><source>密钥仅通过当前已认证的 DSH 连接发送一次。编辑时留空保留原凭据；更换服务地址需要新密钥。</source><translation>Keys are sent once to the authenticated host. Leave blank to keep the existing key. Changing the service URL requires a new key.</translation></message>
+        <message><source>保存账号</source><translation>Save account</translation></message>
+        <message><source>取消</source><translation>Cancel</translation></message>
+        <message><source>确认删除“%1”？将移除该账号的原生提供者路由及专属凭据；不会改动其他账号或已有会话。</source><translation>Delete “%1”? This removes its provider route and private credential. Other accounts and existing chat histories are unchanged.</translation></message>
+        <message><source>确认删除</source><translation>Confirm deletion</translation></message>
+    </context>
+    <context>
+        <name>AccountSettings</name>
+        <message><source>请打开模型账号设置。</source><translation>Open model account settings.</translation></message>
+        <message><source> · 默认</source><translation> · Default</translation></message>
+        <message><source>连接已改变，账号草稿和密钥输入已清除。请登录当前宿主后重新读取。正在执行的操作不会重发。</source><translation>The connection changed. Account drafts and key input were cleared. Sign in to reload. Pending operations will not be resent.</translation></message>
+        <message><source>尚未登录当前宿主。请先在“引擎连接”中连接 DSH；账号只由该连接的宿主管理。</source><translation>Not signed in. Connect to DSH in Engine connection to manage that host's accounts.</translation></message>
+        <message><source>正在读取当前宿主的原生模型账号…</source><translation>Reading model accounts from the host…</translation></message>
+        <message><source>已读取宿主：尚无已管理账号。可添加 OpenAI 兼容账号。</source><translation>No managed accounts on this host.</translation></message>
+        <message><source>已读取宿主中的 %1 个模型账号。</source><translation>Read %1 model accounts from the host.</translation></message>
+        <message><source>当前连接未获桌面账号管理授权。请使用宿主认可的桌面连接；不能代其他宿主管理账号。</source><translation>This connection cannot manage accounts. Use a desktop connection authorized by the host.</translation></message>
+        <message><source>当前宿主的原生提供者配置或凭据写入 API 不可用。无法管理账号，未使用本地替代存储。</source><translation>The host cannot write provider settings or credentials. No accounts were stored on the desktop.</translation></message>
+        <message><source>宿主配置已改变，旧草稿已失效。请核对最新状态，重新选择账号后编辑。</source><translation>The host configuration changed. Review the latest state and select the account again before editing.</translation></message>
+        <message><source>当前默认账号受保护。请先将其他账号设为默认，再修改或删除此账号。</source><translation>The default account is protected. Choose another default before changing or deleting this one.</translation></message>
+        <message><source>目标账号已不存在。旧操作未确认，请重新选择账号。</source><translation>The selected account no longer exists. The change was not confirmed. Select an account again.</translation></message>
+        <message><source>当前宿主未提供原生模型账号接口。</source><translation>This host does not provide native account management.</translation></message>
+        <message><source>宿主拒绝了账号字段。请检查名称、服务地址、模型标识和密钥；更换服务地址必须提供新密钥。</source><translation>The host rejected the account fields. Check the name, URL, model ID and key. A new URL requires a new key.</translation></message>
+        <message><source>超过宿主限制：最多 64 个账号，密钥最多 16384 字节，单次请求最多 24 KiB。</source><translation>Host limit exceeded: up to 64 accounts, 16384 bytes per key and 24 KiB per request.</translation></message>
+        <message><source>宿主未能确认原生写入，可能已有部分更改。请核对实际状态；不会自动重发操作。</source><translation>The host could not confirm the write. Some changes may have been saved. Check the current state; the request will not be repeated.</translation></message>
+        <message><source>当前宿主未提供原生模型账号接口，请使用已安装账号管理服务的 DSH。</source><translation>This host does not provide native account management. Connect to a DSH host with the account service installed.</translation></message>
+        <message><source>当前宿主登录已失效。请重新连接；账号草稿和密钥输入已清除。</source><translation>Your host login expired. Connect again. The account draft and key input were cleared.</translation></message>
+        <message><source>宿主返回的账号响应格式无效，未确认操作结果。</source><translation>The host returned an invalid account response. The result is unconfirmed.</translation></message>
+        <message><source>账号请求未完成：%1。请重新读取实际状态；不会自动重发操作。</source><translation>Account request incomplete: %1. Reload the current state. No automatic retry.</translation></message>
+        <message><source>账号或宿主已改变。请重新选择后再操作，本次操作未发送。</source><translation>The account or host changed. Select it again. This operation was not sent.</translation></message>
+        <message><source>填写 OpenAI 兼容账号。密钥只发送给当前宿主，不在桌面保存。</source><translation>New OpenAI-compatible account. The key is sent only to the current host and not stored on the desktop.</translation></message>
+        <message><source>正在编辑所选账号。密钥留空保留原凭据；更换服务地址必须填写新密钥。</source><translation>Editing the selected account. Leave the key blank to keep it. A new URL requires a new key.</translation></message>
+        <message><source>请确认删除所选非默认账号。此操作不会改动其他账号或会话。</source><translation>Confirm deletion of the selected account. Other accounts and chats will not change.</translation></message>
+        <message><source>已达到 64 个账号上限，请先删除不再使用的非默认账号。</source><translation>Account limit reached (64). Delete an unused non-default account first.</translation></message>
+        <message><source>不能删除当前默认账号。请先将其他账号设为默认。</source><translation>You cannot delete the default account. Choose another default first.</translation></message>
+        <message><source>已取消，未发送账号修改；密钥输入已清除。</source><translation>Canceled. No account change was sent. Key input was cleared.</translation></message>
+        <message><source>账号名称须为 1–128 个字符。</source><translation>Account names must be 1 to 128 characters long.</translation></message>
+        <message><source>服务地址须为有效的 HTTPS 地址（仅回环地址可用 HTTP），最长 2048 个字符；不能包含用户名、密码、查询或片段。</source><translation>Enter a valid HTTPS URL (HTTP is allowed on loopback), up to 2048 characters. Do not include credentials, a query or a fragment.</translation></message>
+        <message><source>模型标识须为 1–256 个字符。</source><translation>Model IDs must be 1 to 256 characters long.</translation></message>
+        <message><source>添加账号必须填写新 API 密钥，密钥最多 16384 字节。</source><translation>A new account requires an API key of up to 16384 bytes.</translation></message>
+        <message><source>服务地址已更改。请填写用于新地址的新 API 密钥，不能沿用原凭据。</source><translation>The service URL changed. Enter a new API key for this URL.</translation></message>
+        <message><source>此账号缺少可用凭据。请先编辑并填写 API 密钥。</source><translation>This account has no usable credential. Edit the account and enter an API key.</translation></message>
+        <message><source>已添加账号“%1”，并从宿主重新读取确认。默认账号未改变。</source><translation>Added “%1” and confirmed it on the host. The default account did not change.</translation></message>
+        <message><source>已保存账号“%1”，并从宿主重新读取确认。</source><translation>Saved “%1” and confirmed it on the host.</translation></message>
+        <message><source>已删除账号“%1”，并从宿主重新读取确认。其他账号和已有会话未改动。</source><translation>Deleted “%1” and confirmed it on the host. Other accounts and existing chats did not change.</translation></message>
+        <message><source>已将“%1”设为新会话默认账号，并从宿主重新读取确认。已有会话保持原模型。</source><translation>Set “%1” as the default for new chats and confirmed it on the host. Existing chats keep their models.</translation></message>
+        <message><source>正在提交账号操作；只发送一次，随后重新读取宿主确认…</source><translation>Sending the change once, then checking the result on the host…</translation></message>
+        <message><source>正在重新读取宿主实际状态，尚未确认操作结果…</source><translation>Checking the current host state. The result is not yet confirmed…</translation></message>
+        <message><source>操作结果尚未确认。</source><translation>The result has not been confirmed.</translation></message>
+        <message><source>请先重新读取账号，核对后再决定下一步；不要重复提交。</source><translation>Reload accounts and check the result before submitting anything else.</translation></message>
+        <message><source>已重新读取宿主实际状态。旧草稿及密钥输入已清除，请核对后重新操作。</source><translation>Current host state reloaded. The previous draft and key input were cleared. Check the result before continuing.</translation></message>
+        <message><source>宿主在操作核对期间发生了变化，未确认成功。已显示最新实际状态，请重新选择账号；不会自动重发。</source><translation>The host changed before the operation could be confirmed. Its latest state is shown. Select the account again; the operation will not be resent.</translation></message>
+    </context>
 </TS>

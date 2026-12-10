@@ -132,6 +132,8 @@ node scripts/start-host.mjs web --no-open --host 127.0.0.1 --port 0
 
 将宿主返回的启动链接填入 Qt 连接设置；链接含原生 DSH 认证，按凭据保管，不公开粘贴。开发构建可配置受信任的绝对路径 `GXDE_DSH_NODE`、`GXDE_DSH_CLI`；受管安装只使用安装件内的引擎，缺依赖不回退到环境变量或 PATH。需要的扩展在 Qt 设置中启用，再打开对应面板。
 
+**配置模型 API 账号：** 以宿主所有者身份连接，在「工作台设置 → 模型请求 → 模型账号」添加 OpenAI 兼容服务的名称、地址、模型标识和 API 密钥。编辑时留空密钥会保留原值；更换服务地址需重新输入密钥。仅选中账号不会改变路由；「设为默认」用于新会话，已有会话保留原来的账号。只能删除非默认账号，删除不会清除聊天记录。
+
 固定运行时为 `@deepseek-ai/dsh-base@0.2.2-rc.1`。浏览器默认关闭；显式运行 `node scripts/start-host.mjs web --browser-use` 才装载 `@deepseek-ai/dsh-browser-use` 与 `@deepseek-ai/dsh-experimental-browser-use-playwright-mcp`（均为 `0.2.2-rc.1`，MCP 为 `0.0.80`）。它只启动隔离无头 Chromium，不接管已有浏览器；可用原生 `--patch <文件>` 配置路径，缺件报错、不换后端。该固定后端的导航/快照不逐次弹审批；启用前须接受官方宿主认证及工具权限边界，不能把启用当作某次操作获批。
 
 ### 安装受管运行时（Linux）
