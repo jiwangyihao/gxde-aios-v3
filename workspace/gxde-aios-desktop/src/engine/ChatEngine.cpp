@@ -821,12 +821,12 @@ void ChatEngine::call(const QString &endpoint, const QJsonObject &args, QObject 
 }
 
 void ChatEngine::callWithDetails(const QString &endpoint, const QJsonObject &args, QObject *owner,
-                                 DshTransport::RpcCallback callback)
+                                 DshTransport::RpcCallback callback, DshTransport::RpcDelivery delivery)
 {
     const quint64 epoch = m_epoch;
     m_transport->rpcWithDetails(endpoint, args, owner, [this, epoch, callback = std::move(callback)](QJsonValue value, QString error, QVariantMap details) {
         if (epoch == m_epoch && m_connected) callback(std::move(value), std::move(error), std::move(details));
-    });
+    }, delivery);
 }
 
 void ChatEngine::setWallet(QVariantMap value)
@@ -1219,7 +1219,7 @@ void ChatEngine::installSessionPins(const QJsonValue &value)
         if (!m_pinnedRanks.contains(id)) m_pinnedRanks.insert(id, int(m_pinnedRanks.size()));
     }
     if (!m_pinsKnown) {
-        // Legacy feeds can still authorize normal ordering, but never pin writes.
+        // Pin availability is independent of workspace revision support.
         m_pinnedRanks.clear();
         m_sessionPinRequests.clear();
         return;
@@ -1246,11 +1246,10 @@ void ChatEngine::reconcileWorkspaces()
             || sessionIds.metaType().id() != QMetaType::QVariantList || seenWorkspaces.contains(id))
             invalidWorkspaces.insert(id);
         seenWorkspaces.insert(id);
-        // Stock DSH has no CAS revision. An advertised revision must be an
-        // opaque, nonempty string; updatedAt is never an ordering token.
+        // Legacy feeds still supply display ranks, but cannot authorize a move.
         const bool movable = m_connected && m_transport->authenticated() && m_workspaceHasBaseline
             && !m_sessionOrderRequests.contains(id)
-            && (!revision.isValid() || (revision.metaType().id() == QMetaType::QString && !revision.toString().isEmpty()));
+            && revision.metaType().id() == QMetaType::QString && !revision.toString().isEmpty();
         int rank = 0;
         for (const auto &value : sessionIds.toList()) {
             const auto sessionId = value.toString();
@@ -1463,21 +1462,25 @@ void ChatEngine::moveSessionBefore(const QString &workspaceId, const QString &se
     if (sessionId == beforeSessionId
         || (beforeSessionId.isEmpty() ? rank == order.size() - 1 : before->m_manualRank == rank + 1)) return;
 
-    QJsonObject args{{"workspaceId", workspaceId}, {"sessionId", sessionId}};
+    QJsonObject args{{"workspaceId", workspaceId}, {"sessionId", sessionId}, {"expectedOrderRevision", observedRevision}};
     if (!beforeSessionId.isEmpty()) args.insert("beforeSessionId", beforeSessionId);
-    if (!observedRevision.isEmpty()) args.insert("expectedOrderRevision", observedRevision);
     const auto operation = uuid();
     m_sessionOrderRequests.insert(workspaceId, {operation, sessionId});
-    call(QStringLiteral("workspace/insertSessionBefore"), request(args), this,
-         [this, workspaceId, operation, sessionId](QJsonValue, const QString &error) {
+    callWithDetails(QStringLiteral("workspace/insertSessionBefore"), request(args), this,
+         [this, workspaceId, operation, sessionId, observedEpoch](QJsonValue, const QString &error, const QVariantMap &details) {
         const auto pending = m_sessionOrderRequests.find(workspaceId);
         if (pending == m_sessionOrderRequests.end() || pending->operation != operation) return;
         m_sessionOrderRequests.erase(pending);
-        // Only workspace/follow changes order. A receipt can predate an already
-        // observed update, and neither success nor failure is ever replayed.
-        reconcileWorkspaces();
-        if (!error.isEmpty()) failSessionOrder(sessionId, error);
-    });
+        // Only a feed can change ranks. Replace a stale feed before making its rows movable again.
+        if (details.value(QStringLiteral("code")).toString() == QStringLiteral("workspace/order-conflict")) {
+            cancelStream(m_workspaceStream);
+            if (!m_connected || m_epoch != observedEpoch) return;
+            openStream(QStringLiteral("workspace/follow"), {});
+        } else {
+            reconcileWorkspaces();
+        }
+        if (!error.isEmpty() && m_connected && m_epoch == observedEpoch) failSessionOrder(sessionId, error);
+    }, DshTransport::RpcDelivery::SinglePass);
     // Publish the pending roles only after dispatch: dataChanged handlers may
     // synchronously refresh or reset the connection.
     reconcileWorkspaces();

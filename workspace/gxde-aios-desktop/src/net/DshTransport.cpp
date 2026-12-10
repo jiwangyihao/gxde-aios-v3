@@ -353,13 +353,14 @@ void DshTransport::rpc(const QString &endpoint, const QJsonObject &args, QObject
     });
 }
 
-void DshTransport::rpcWithDetails(const QString &endpoint, const QJsonObject &args, QObject *owner, RpcCallback done) {
+void DshTransport::rpcWithDetails(const QString &endpoint, const QJsonObject &args, QObject *owner, RpcCallback done,
+                                  RpcDelivery delivery) {
     static const QRegularExpression valid(QStringLiteral(R"(^[A-Za-z0-9_$.-]+(?:/[A-Za-z0-9_$.-]+)*$)"));
     if (!valid.match(endpoint).hasMatch() || endpoint.split('/').contains(".") || endpoint.split('/').contains("..")) {
         done({}, tr("DSH RPC 名称无效"), {}); return;
     }
     const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    json("POST", QUrl("/api/" + endpoint), {{"type","client-request"},{"rpcId",id},{"method",endpoint},{"payload",QJsonObject{{"args",args}}}}, owner,
+    sendJson("POST", QUrl("/api/" + endpoint), {{"type","client-request"},{"rpcId",id},{"method",endpoint},{"payload",QJsonObject{{"args",args}}}}, owner,
         [id, done = std::move(done)](QJsonValue value, QString error) {
             const auto envelope = value.toObject(), result = envelope.value("result").toObject();
             QVariantMap details;
@@ -377,7 +378,7 @@ void DshTransport::rpcWithDetails(const QString &endpoint, const QJsonObject &ar
             }
             const auto payload = error.isEmpty() ? result.value("value") : QJsonValue();
             done(payload, std::move(error), std::move(details));
-        });
+        }, JsonReply::Standard, delivery == RpcDelivery::SinglePass);
 }
 
 void DshTransport::asset(const QUrl &relative, QObject *owner, std::function<void(QByteArray, QString)> done) {

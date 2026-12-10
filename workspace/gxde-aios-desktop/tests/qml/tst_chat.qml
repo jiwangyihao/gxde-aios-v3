@@ -1654,7 +1654,7 @@ TestCase {
 
     function orderFixture() {
         const engine = createTemporaryObject(engineFactory, testCase)
-        engine.workspaces = [{workspaceId: "w", title: "工作区", sessionIds: ["A", "B", "C", "D"]},
+        engine.workspaces = [{workspaceId: "w", title: "工作区", sessionIds: ["A", "B", "C", "D"], orderRevision: "opaque:first"},
                              {workspaceId: "z", title: "另一个工作区", sessionIds: ["X"], orderRevision: "foreign:first"}]
         const sessions = {}
         for (const id of ["D", "B", "A", "C", "X"]) {
@@ -1755,7 +1755,7 @@ TestCase {
         compare(f.engine.orderMoves, [])
         pressOrderGrip(f, "D")
         releaseOrder(f, orderPoint(f, "B", 0.25))
-        compare(f.engine.orderMoves, [{workspaceId: "w", sessionId: "D", beforeSessionId: "B", observedOrder: ["A", "B", "C", "D"], observedEpoch: 1, expectedOrderRevision: ""}])
+        compare(f.engine.orderMoves, [{workspaceId: "w", sessionId: "D", beforeSessionId: "B", observedOrder: ["A", "B", "C", "D"], observedEpoch: 1, expectedOrderRevision: "opaque:first"}])
         compare(f.engine.selectedSessionId, "A")
         compare(orderIds(f), ["A", "B", "C", "D", "X"])
         replaceOrder(f, ["A", "D", "B", "C"], "opaque:accepted")
@@ -1768,7 +1768,7 @@ TestCase {
         mouseMove(f.list, before.x, before.y, 20)
         replaceOrder(f, ["D", "A", "B", "C"], "opaque:newer")
         releaseOrder(f, orderPoint(f, "C", 0.25))
-        compare(f.engine.orderMoves, [{workspaceId: "w", sessionId: "D", beforeSessionId: "C", observedOrder: ["A", "B", "C", "D"], observedEpoch: 1, expectedOrderRevision: ""}])
+        compare(f.engine.orderMoves, [{workspaceId: "w", sessionId: "D", beforeSessionId: "C", observedOrder: ["A", "B", "C", "D"], observedEpoch: 1, expectedOrderRevision: "opaque:first"}])
         compare(f.engine.selectedSessionId, "B")
         f.engine.sessionOrderFailed("D", "workspace/order-conflict: source D")
         const error = findChild(f.nav, "sessionOrderError")
@@ -1786,7 +1786,7 @@ TestCase {
         tryCompare(f.list, "count", 4)
         pressOrderGrip(f, "D")
         releaseOrder(f, orderPoint(f, "B", 0.25))
-        compare(f.engine.orderMoves, [{workspaceId: "w", sessionId: "D", beforeSessionId: "B", observedOrder: ["A", "B", "C", "D"], observedEpoch: 1, expectedOrderRevision: ""}])
+        compare(f.engine.orderMoves, [{workspaceId: "w", sessionId: "D", beforeSessionId: "B", observedOrder: ["A", "B", "C", "D"], observedEpoch: 1, expectedOrderRevision: "opaque:first"}])
         if (data.tag === "workspace" || data.tag === "returned-workspace") {
             f.engine.selectedWorkspaceId = "z"
             tryCompare(f.list, "count", 1)
@@ -1834,7 +1834,7 @@ TestCase {
             point = blank.mapToItem(f.list, blank.width / 2, blank.height / 2)
         }
         releaseOrder(f, point)
-        compare(f.engine.orderMoves, [{workspaceId: "w", sessionId: "A", beforeSessionId: "", observedOrder: ["A", "B", "C", "D"], observedEpoch: 1, expectedOrderRevision: ""}])
+        compare(f.engine.orderMoves, [{workspaceId: "w", sessionId: "A", beforeSessionId: "", observedOrder: ["A", "B", "C", "D"], observedEpoch: 1, expectedOrderRevision: "opaque:first"}])
         compare(orderIds(f), ["A", "B", "C", "D", "X"])
     }
     function test_navigationGripRejectsChangedOrForeignTargets_data() {
