@@ -1,6 +1,12 @@
 # 实机与视觉验收进度
 
-**原版视觉并排 4/4 组已签收。功能实机六项新增，57 → 60 → 63/144，余 81 项。** F111 已取消，不计入分母。[签收时的进度快照](https://github.com/jiwangyihao/gxde-aios-v3/blob/7c811d042ce309070ca09a4e34897b44695651bc/README.md) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [历次图片出处](GXDE-VISUAL-IMAGES.md)
+**原版视觉并排 4/4 组已签收。功能实机从 57 增至 64/144，余 80 项。** 已取消的 F111 不计入分母。[视觉签收时的快照](https://github.com/jiwangyihao/gxde-aios-v3/blob/7c811d042ce309070ca09a4e34897b44695651bc/README.md) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [历次图片出处](GXDE-VISUAL-IMAGES.md)
+
+## F104 代理待办与用户待办
+
+在 GXDE OS 25.5 的 `44ceba8c` 上，从真实待办窗口创建两条用户事项并勾选一条。标准 `todo_write` 连续写入代理待办两次，投影序号从 3 变为 4。每次从用户待办服务和 Qt 窗口读回的仍是相同两条，ID、修订、顺序和勾选状态都一致。[专项入口](../../workspace/gxde-aios-plugins/packages/todo/test/desktop-agent-todo.test.ts)
+
+通过原生菜单退出后，在同一份私有资料与同一个宿主上启动第二个桌面进程，仍读到相同的两条用户事项。代理的两次写入均已持久化，模型请求为 0。驱动、两个 Qt 进程和宿主均退出 0。此前另一次 Alt+F4 收窗后等候进程退出超时，保留为失败记录。
 
 ## 写入结果、扩展授权与 SDK 会话恢复
 
