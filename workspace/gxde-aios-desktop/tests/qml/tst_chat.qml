@@ -2182,6 +2182,9 @@ TestCase {
         tryVerify(() => card.toolExpanded && card.height > list.height * 2)
         tryVerify(() => toggle.activeFocus && inView(toggle, buttonRect))
         const input = findChild(card, "toolDetailInput"), result = findChild(card, "toolDetailResult")
+        const share = findChild(card, "shareMessage")
+        keyClick(Qt.Key_Tab)
+        tryVerify(() => share.activeFocus)
         verify(input.readOnly && result.readOnly)
         compare(input.Accessible.name, qsTranslate("ChatMessage", "输入"))
         compare(result.Accessible.name, qsTranslate("ChatMessage", "结果"))
@@ -2195,6 +2198,8 @@ TestCase {
             }
         }
         keyClick(Qt.Key_Backtab)
+        keyClick(Qt.Key_Backtab)
+        tryVerify(() => share.activeFocus)
         keyClick(Qt.Key_Backtab)
         tryVerify(() => toggle.activeFocus && inView(toggle, buttonRect))
         keyClick(Qt.Key_Space)
@@ -2333,6 +2338,42 @@ TestCase {
         probe.clear()
         probe.paste()
         compare(probe.text, qsTranslate("ChatMessage", "你") + "\n" + raw)
+    }
+
+    function test_toolForkRequiresOwnCommittedSuccess() {
+        const tool = Object.assign(row("tool:stamp", ""), {kind: "tool", toolName: "stamp", status: "running", seq: 14})
+        const card = createView(messageFactory, {message: tool, sessionId: "source", actionsEnabled: true,
+                                                 extensions: noExtensions})
+        const share = findChild(card, "shareMessage"), toggle = findChild(card, "toolDetailsToggle")
+        const forks = []
+        card.forkRequested.connect(seq => forks.push(seq))
+        for (const state of [{status: "pending"}, {status: "running"}, {status: "streaming", streaming: true},
+                             {status: "interrupted"}, {status: "error", seq: 15}, {status: "complete", seq: -1}]) {
+            card.message = Object.assign({}, tool, state)
+            verify(toggle.visible && !share.visible)
+        }
+        // Even a successful empty result has a durable cutoff; it must not require assistant body text.
+        card.message = Object.assign({}, tool, {status: "complete", seq: 16})
+        tryVerify(() => share.visible && share.enabled && share.width > 0 && share.height > 0)
+        verify(!findChild(card, "messageActions").visible, "Tools do not expose the text-message action strip")
+        tryVerify(() => {
+            const t = sceneRect(toggle), s = sceneRect(share)
+            return s.x >= t.x + t.width && s.y < t.y + t.height && t.y < s.y + s.height
+        }, 2000, "The completed card must lay out its own action beside its disclosure")
+        card.actionsEnabled = false
+        verify(!share.enabled)
+        card.actionsEnabled = true
+        const menu = Array.from(share.data).find(item => item instanceof GX.Menu)
+        mouseClick(share)
+        tryCompare(menu, "opened", true)
+        compare(forks, [])
+        compare(menu.count, 1)
+        const branch = menu.itemAt(0)
+        compare(branch.text, qsTranslate("ChatMessage", "从此处分支"))
+        verify(branch.visible && branch.enabled)
+        mouseClick(branch)
+        tryCompare(menu, "visible", false)
+        compare(forks, [16])
     }
 
     function test_publicMessageActionsAndReasoningKeepComposerInPlace() {

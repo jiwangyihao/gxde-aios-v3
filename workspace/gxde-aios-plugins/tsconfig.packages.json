@@ -1,6 +1,7 @@
 {
   "files": [],
   "references": [
+    { "path": "./packages/modelscope" },
     {
       "path": "./packages/plugin-kit"
     },

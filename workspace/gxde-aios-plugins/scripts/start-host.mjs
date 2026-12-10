@@ -11,7 +11,7 @@ export async function startHost({ browserUse = false, computerUse = false, args 
   const runtime = installedRuntime();
   if (runtime) requireInstalledHost(runtime);
   const computerUseBinding = computerUse ? requireInstalledComputerUse(runtime) : null;
-  const [{ loadLayeredEnv, loadOptionalPatches, loadOverlayPatches }, { INSTALL_ANCHOR, homePatchPath, prepareProfile, runProfile }, { localProfile, prepareRemoteCompanionProfile, prepareComputerUseProfile }] = await Promise.all([
+  const [{ loadLayeredEnv, loadOptionalPatches, loadOverlayPatches }, { INSTALL_ANCHOR, homePatchPath, prepareProfile, runProfile }, { localProfile, prepareRemoteCompanionProfile, prepareModelScopeProfile, prepareComputerUseProfile }] = await Promise.all([
     import('@deepseek-ai/dsh-app-boot'), import('@deepseek-ai/dsh/profile-boot'), import('./local-profile.mjs'),
   ]);
   // Native runProfile publishes this application-owned snapshot before mounting any entry.
@@ -29,7 +29,8 @@ export async function startHost({ browserUse = false, computerUse = false, args 
   // Diagnose visible unselected entries before Remote provisioning can write the user's profile.
   // Include/reload admission is enforced by the provider against the root snapshot, not this scan.
   if (!computerUse) prepareComputerUseProfile(prepared, runtime, { overlays: [...homeOverlays, ...userOverlays] });
-  const remote = prepareRemoteCompanionProfile(prepared, INSTALL_ANCHOR, [...homeOverlays, ...userOverlays]);
+  const providers = prepareModelScopeProfile(prepared, INSTALL_ANCHOR, [...homeOverlays, ...userOverlays]);
+  const remote = prepareRemoteCompanionProfile(providers, INSTALL_ANCHOR, [...homeOverlays, ...userOverlays]);
   const patches = localProfile({ browserUse, remoteCompanion: remote.remoteCompanion });
   // Bind selected entries against the same complete patch order that runProfile will apply.
   const admitted = computerUse ? prepareComputerUseProfile(remote.profile, runtime, {

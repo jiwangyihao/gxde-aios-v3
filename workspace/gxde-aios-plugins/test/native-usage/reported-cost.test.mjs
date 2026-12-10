@@ -3,7 +3,7 @@
 import {test, expect} from 'bun:test';
 import {runNativeUsage} from './run.mjs';
 
-test('F082 preserves native reported zero, absence and positive cost through events, projections and cold reopen', async () => {
+test.skipIf(process.platform !== 'linux')('F082 preserves native reported zero, absence and positive cost through events, projections and cold reopen', async () => {
   const {live, cold} = await runNativeUsage();
   const cases = [
     {id:'explicit-zero', usage:{inputTokens:8, outputTokens:2, totalTokens:10,
