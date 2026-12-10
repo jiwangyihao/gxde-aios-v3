@@ -11,7 +11,7 @@ import { mountWorkspacePanel } from './panel.js';
 import { LegacyArchive } from './legacy.js';
 import { ForkReceipts, type ForkSourceReceipt } from './fork-sources.js';
 import { mountForkReceipts } from './fork-observer.js';
-import { mountUsageCost } from './usage-cost.js';
+import { compareUsage, mountUsageCost, type QuoteComparison } from './usage-cost.js';
 export type { ForkSourceReceipt } from './fork-sources.js';
 
 export { LegacyArchive } from './legacy.js';
@@ -60,6 +60,13 @@ export class WorkspaceService {
   followSession(ref: SessionRef, signal: AbortSignal) {
     this.assertSession(ref);
     return this.sessions.follow({ address: { kind:'session',sessionId:ref.sessionId }, assistantStream:true }, signal);
+  }
+  /** A comparison reads the durable projection without activating a session or changing its price. */
+  async compareUsage(ref: SessionRef, query: QuoteComparison, signal: AbortSignal) {
+    this.assertSession(ref);
+    const cut = await this.sessions.projections({sessionId: ref.sessionId}, signal);
+    if (cut?.kind !== 'sequenced' || !cut.values.sessionStats?.lastUsage) throw new RangeError('No settled usage for this session');
+    return compareUsage(cut.values.sessionStats.lastUsage, query);
   }
 }
 declare module '@deepseek-ai/cordis' { interface Context { gxdeWorkspace: WorkspaceService } }

@@ -168,10 +168,10 @@ index fb2600b..853ead4 100644
      /** Closed steps (`step/end` events) — completed, failed, and cancelled steps alike. */
 diff --git a/lib/usage-accounting.js b/lib/usage-accounting.js
 new file mode 100644
-index 0000000..190ff14
+index 0000000..e61bad6
 --- /dev/null
 +++ b/lib/usage-accounting.js
-@@ -0,0 +1,36 @@
+@@ -0,0 +1,46 @@
 +import { z } from 'zod';
 +
 +const count = z.number().nonnegative();
@@ -180,6 +180,16 @@ index 0000000..190ff14
 +    currency, perTokens: z.number().int().positive(), input: count, output: count,
 +    cachedRead: count.optional(), cachedWrite: count.optional(), origin: z.string().optional(),
 +    source: z.string(), revision: z.string(),
++    period: z.string().optional(), timeZone: z.string().optional(), tier: z.string().optional(),
++    effectiveFrom: z.number().int().optional(), effectiveTo: z.number().int().optional(),
++    effectiveFromBasis: z.string().optional(), effectiveToBasis: z.string().optional(),
++    reviewedAt: z.number().int().optional(), evidenceUntil: z.number().int().optional(),
++    estimateBasis: z.string().optional(), asOf: z.string().optional(), applicability: z.string().optional(),
++    observedThrough: z.string().optional(), observedThroughSource: z.string().optional(),
++    sourceSha256: z.string().optional(), announcementSource: z.string().optional(),
++    priceSource: z.string().optional(), scheduleSource: z.string().optional(), calendarSource: z.string().optional(),
++    reviewPriceSource: z.string().optional(), reviewScheduleSource: z.string().optional(),
++    supplierEffectiveFrom: z.number().int().optional(), supplierEffectiveFromSource: z.string().optional(),
 +});
 +const route = z.object({provider: z.string(), model: z.string(), origin: z.string(), at: z.number().int(),
 +    contextWindow: z.number().int().positive().optional(), standardRateEligible: z.literal(true).optional(), pricing: rate.optional()});

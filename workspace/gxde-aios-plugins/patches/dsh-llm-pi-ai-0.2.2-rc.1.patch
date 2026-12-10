@@ -1,5 +1,5 @@
 diff --git a/lib/index.js b/lib/index.js
-index f0836c2..53ab834 100644
+index f0836c2..e15649f 100644
 --- a/lib/index.js
 +++ b/lib/index.js
 @@ -14,6 +14,7 @@ import { isContextOverflow } from "@earendil-works/pi-ai/utils/overflow";
@@ -166,7 +166,22 @@ index f0836c2..53ab834 100644
  		...usage.cacheRead > 0 ? { cacheReadTokens: usage.cacheRead } : {},
  		...usage.cacheWrite > 0 ? { cacheWriteTokens: usage.cacheWrite } : {}
  	};
-@@ -1934,12 +2006,17 @@ var PiAiAdapter = class extends LlmAdapter {
+@@ -1843,6 +1915,14 @@ function requestHeaderDiagnostic(error) {
+ 	if (error instanceof TypeError) return "TypeError during header preparation; check the contributing plugin's header names, values, and configuration";
+ 	return error instanceof Error ? error.message : "the contributing plugin threw a non-Error value; throw an Error with a safe diagnostic";
+ }
++// Standard vendor rates do not describe regional, batch or priority requests.
++function isStandardTariffRoute(model, payload) {
++	if (!["openai-completions", "mistral-conversations", "anthropic-messages"].includes(model.api)) return false;
++	const base = model.baseUrl.replace(/\/+$/, "");
++	const tier = payload?.service_tier ?? payload?.serviceTier;
++	return /^(https:\/\/api\.mistral\.ai(?:\/v1)?|https:\/\/api\.deepseek\.com(?:\/v1|\/anthropic(?:\/v1)?)?)$/.test(base)
++		&& (tier === void 0 || tier === "default" || tier === "standard");
++}
+ /** Prepare request-owned headers without allowing contributors to replace attribution. */
+ function requestHeaders(configured, options, baseURL, prepare) {
+ 	try {
+@@ -1934,12 +2014,17 @@ var PiAiAdapter = class extends LlmAdapter {
  				if (error instanceof LlmError && error.code === "MISSING_CREDENTIAL") return [];
  				throw error;
  			}
@@ -190,7 +205,7 @@ index f0836c2..53ab834 100644
  		});
  	}
  	resolveModel(provider, model, _signal) {
-@@ -1953,12 +2030,16 @@ var PiAiAdapter = class extends LlmAdapter {
+@@ -1953,12 +2038,16 @@ var PiAiAdapter = class extends LlmAdapter {
  		const resolvedModel = this.modelOf(snapshot, provider, model);
  		const defaultLevel = describableReasoningLevel(resolvedModel, profile.reasoning);
  		const configuredMaxTokens = profile.configuredMaxTokens.get(model);
@@ -209,7 +224,7 @@ index f0836c2..53ab834 100644
  			...configuredMaxTokens === void 0 ? {} : { defaultMaxTokens: configuredMaxTokens },
  			...reasoningInfo(resolvedModel, defaultLevel),
  			...conversationUpdates(resolvedModel)
-@@ -2022,12 +2103,28 @@ var PiAiAdapter = class extends LlmAdapter {
+@@ -2022,12 +2111,29 @@ var PiAiAdapter = class extends LlmAdapter {
  						maxBytes: profile.requestImageMaxBytes
  					}
  				}, onReplayDegrade, updates.systemPromptUpdate === "in-history");
@@ -220,7 +235,7 @@ index f0836c2..53ab834 100644
  					...options.maxTokens === void 0 ? {} : { maxTokens: options.maxTokens },
  					...options.sessionId === void 0 ? {} : { sessionId: String(options.sessionId) },
  					signal: watchdog.signal,
-+					onPayload: (_payload, requestModel) => {
++					onPayload: (payload, requestModel) => {
 +						if (route !== void 0) return;
 +						const origin = httpOrigin(requestModel.baseUrl);
 +						if (origin === void 0) return;
@@ -231,6 +246,7 @@ index f0836c2..53ab834 100644
 +							model: requestModel.id,
 +							origin,
 +							at: Date.now(),
++							...isStandardTariffRoute(requestModel, payload) ? { standardRateEligible: true } : {},
 +							...!bound || metadata.contextWindow === void 0 ? {} : { contextWindow: metadata.contextWindow },
 +							...!bound || metadata.pricing === void 0 ? {} : { pricing: metadata.pricing }
 +						});
@@ -238,7 +254,7 @@ index f0836c2..53ab834 100644
  					headers: requestHeaders(profile.headers, options, model.baseUrl, this.config.prepareHeaders)
  				}), model.contextWindow, options.signal, model.id)[Symbol.asyncIterator]();
  				let exhausted = false;
-@@ -2038,7 +2135,8 @@ var PiAiAdapter = class extends LlmAdapter {
+@@ -2038,7 +2144,8 @@ var PiAiAdapter = class extends LlmAdapter {
  							exhausted = true;
  							return;
  						}
@@ -248,7 +264,7 @@ index f0836c2..53ab834 100644
  					}
  				} finally {
  					if (!exhausted) {
-@@ -2250,11 +2348,9 @@ function authContextFrom(ctx) {
+@@ -2250,11 +2357,9 @@ function authContextFrom(ctx) {
  * Answering "which models can this provider serve?" for the configuration
  * surface's "fetch available models" action.
  *
@@ -263,7 +279,7 @@ index f0836c2..53ab834 100644
  *
  * Neither path is a catalog refresh. Nothing here is stored: the request
  * carries a draft the user is still editing, and the reply is candidate
-@@ -2297,7 +2393,7 @@ const ANTHROPIC_MODEL_LIMIT = 1e3;
+@@ -2297,7 +2402,7 @@ const ANTHROPIC_MODEL_LIMIT = 1e3;
  const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
  /** A positive integer field of a listing entry, or `undefined` when absent or unusable. */
  function capacity(...candidates) {
@@ -272,7 +288,7 @@ index f0836c2..53ab834 100644
  }
  /** A non-empty string field of a listing entry, or `undefined`. */
  function label(...candidates) {
-@@ -2357,6 +2453,32 @@ async function readBounded(response, url) {
+@@ -2357,6 +2462,32 @@ async function readBounded(response, url) {
  	}
  	return new TextDecoder().decode(body);
  }
@@ -305,7 +321,7 @@ index f0836c2..53ab834 100644
  /**
  * Read one supported model-listing reply. The standard `data` array takes
  * precedence when both supported formats are present. An enriched `models`
-@@ -2368,10 +2490,10 @@ async function readBounded(response, url) {
+@@ -2368,10 +2499,10 @@ async function readBounded(response, url) {
  *
  * Entries without a usable id are skipped rather than failing the whole
  * interrogation: a single malformed row should not deny the user the rest of
@@ -319,7 +335,7 @@ index f0836c2..53ab834 100644
  	const listing = body;
  	const data = listing?.data;
  	let listed;
-@@ -2389,14 +2511,20 @@ function readListing(body) {
+@@ -2389,14 +2520,20 @@ function readListing(body) {
  		const entry = raw;
  		const id = label(key, entry?.id);
  		if (id === void 0) continue;
@@ -343,7 +359,7 @@ index f0836c2..53ab834 100644
  		});
  	}
  	return models;
-@@ -2417,17 +2545,25 @@ function usableProbeKey(raw) {
+@@ -2417,17 +2554,25 @@ function usableProbeKey(raw) {
  /**
  * Interrogate one draft provider endpoint for the models it advertises.
  * @param request - the endpoint, protocol, and one-shot credential to use.
@@ -373,7 +389,7 @@ index f0836c2..53ab834 100644
  			id: model.id,
  			name: model.name,
  			contextWindow: model.contextWindow,
-@@ -2435,16 +2571,16 @@ async function discoverModels(request, storedProfile) {
+@@ -2435,16 +2580,16 @@ async function discoverModels(request, storedProfile) {
  			inputModalities: [...model.input]
  		}));
  	}
@@ -396,7 +412,7 @@ index f0836c2..53ab834 100644
  		headers.set("accept", "application/json");
  		if (api === "anthropic-messages") {
  			headers.set("anthropic-version", ANTHROPIC_VERSION);
-@@ -2453,6 +2589,7 @@ async function discoverModels(request, storedProfile) {
+@@ -2453,6 +2598,7 @@ async function discoverModels(request, storedProfile) {
  		for (const [name, value] of Object.entries(attributionHeaders())) headers.set(name, value);
  		response = await fetch(url, {
  			method: "GET",
@@ -404,7 +420,7 @@ index f0836c2..53ab834 100644
  			headers,
  			...request.signal === void 0 ? {} : { signal: request.signal }
  		});
-@@ -2474,7 +2611,7 @@ async function discoverModels(request, storedProfile) {
+@@ -2474,7 +2620,7 @@ async function discoverModels(request, storedProfile) {
  	} catch (error) {
  		throw new LlmError(`${url} did not answer with JSON`, "DISCOVERY_FAILED", { cause: error });
  	}
@@ -413,7 +429,7 @@ index f0836c2..53ab834 100644
  }
  //#endregion
  //#region lib/types/login.js
-@@ -2973,6 +3110,8 @@ function apply(ctx, config) {
+@@ -2973,6 +3119,8 @@ function apply(ctx, config) {
  		const profile = profiles().get(provider);
  		if (profile === void 0) return void 0;
  		return {

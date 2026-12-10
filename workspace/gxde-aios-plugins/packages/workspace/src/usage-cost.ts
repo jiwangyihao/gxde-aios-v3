@@ -1,5 +1,15 @@
 import type { Context } from '@deepseek-ai/cordis';
 import type { LlmEstimatedCost, LlmUsageRate, TokenUsage } from '@deepseek-ai/dsh-llm';
+import type {} from '@deepseek-ai/dsh-session-stats/types';
+import { lookupMistralRate } from './rates/mistral.mjs';
+import { lookupDeepSeekRate, projectDeepSeekRate } from './rates/deepseek.mjs';
+
+type Reference = {origin: string; model: string; at: number};
+export interface QuoteComparison {origin: string; model: string; at: readonly number[]}
+
+function referenceRate(ref: Reference): LlmUsageRate | undefined {
+  return lookupMistralRate(ref) ?? lookupDeepSeekRate(ref) ?? projectDeepSeekRate(ref);
+}
 
 /** Only disjoint, measured token buckets contribute. A missing price is not a free token. */
 export function estimateUsage(usage: TokenUsage, rate: LlmUsageRate, at: number): LlmEstimatedCost | undefined {
@@ -18,13 +28,23 @@ export function estimateUsage(usage: TokenUsage, rate: LlmUsageRate, at: number)
   return {amount, currency:rate.currency, source:rate.source, revision:rate.revision, perTokens:rate.perTokens, at, rate};
 }
 
+export function compareUsage(actual: TokenUsage, query: QuoteComparison) {
+  if (!Array.isArray(query.at) || query.at.length !== 2 || !query.at.every(Number.isSafeInteger))
+    throw new RangeError('Two explicit UTC epoch-millisecond instants are required');
+  return {kind: 'reference-estimate' as const, actual, comparison: query.at.map(at => {
+    const rate = referenceRate({origin: query.origin, model: query.model, at});
+    return {at, estimate: (rate && estimateUsage(actual, rate, at)) ?? null};
+  })};
+}
+
 export function mountUsageCost(ctx: Context): void {
   ctx.on('llm/stream', async function* (_options, next) {
     for await (const chunk of next()) {
       if (chunk.type === 'usage') {
         const {route} = chunk.usage;
-        if (route?.pricing && route.pricing.origin === route.origin) {
-          const estimatedCost = estimateUsage(chunk.usage, route.pricing, route.at);
+        const rate = route?.pricing ?? (route?.standardRateEligible ? referenceRate(route) : undefined);
+        if (route && rate && (!rate.origin || rate.origin === route.origin)) {
+          const estimatedCost = estimateUsage(chunk.usage, rate, route.at);
           if (estimatedCost) { yield {...chunk, usage:{...chunk.usage, estimatedCost}}; continue; }
         }
       }
