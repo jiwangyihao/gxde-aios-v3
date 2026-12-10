@@ -303,7 +303,8 @@ QNetworkRequest DshTransport::socketRequest(const QString &path) const {
     return request(url);
 }
 void DshTransport::json(const QByteArray &method, const QUrl &relative, const QJsonObject &body, QObject *owner, Callback done, JsonReply policy) {
-    sendJson(method, relative, body, owner, std::move(done), policy, false);
+    // A guarded mutation must not be retried by QNetworkAccessManager after a lost receipt.
+    sendJson(method, relative, body, owner, std::move(done), policy, policy == JsonReply::Receipt);
 }
 void DshTransport::postJsonOnce(const QUrl &relative, const QJsonObject &body, QObject *owner, Callback done) {
     sendJson(QByteArrayLiteral("POST"), relative, body, owner, std::move(done), JsonReply::Standard, true);

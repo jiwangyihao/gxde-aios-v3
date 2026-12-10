@@ -66,6 +66,7 @@ TestCase {
             property string selectedSessionId: ""
             property string selectedWorkspaceId: ""
             property bool connected: true
+            property var deletionResults: []
             property int connectionEpoch: 1
             property string draftScope: "https://direct-drop.invalid:443"
             property bool inventoryReady: true

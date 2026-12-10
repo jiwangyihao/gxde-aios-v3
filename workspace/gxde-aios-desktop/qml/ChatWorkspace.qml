@@ -328,6 +328,11 @@ GX.Page {
         editField.text = actionDialog.values.text || ""
         actionDialog.open()
     }
+    function openDeletionResults(opener) {
+        if (!engine.deletionResults.length) return
+        deletionResultsDialog.opener = opener
+        deletionResultsDialog.open()
+    }
     function performAction() {
         if (!actionDialog.canConfirm)
             return
@@ -347,6 +352,12 @@ GX.Page {
         case "editQueued": value.session.editQueued(value.itemId, editField.text); break
         }
         actionDialog.accept()
+        if (actionDialog.action === "deleteSessions") {
+            const epoch = value.epoch
+            Qt.callLater(() => {
+                if (epoch === root.engine.connectionEpoch) root.openDeletionResults(navigation.actionOpener)
+            })
+        }
     }
 
     onConnectedChanged: {
@@ -374,6 +385,9 @@ GX.Page {
     Component { id: draftFactory; ChatDraft {} }
     Connections {
         target: root.engine
+        function onDeletionResultsChanged() {
+            if (!root.engine.deletionResults.length) deletionResultsDialog.close()
+        }
         function onOperationFailed(sessionId, message) {
             if (!sessionId) root.dismissedConnectionError = ""
         }
@@ -429,6 +443,7 @@ GX.Page {
                 if (root.engine.deletionSupported && !root.engine.deletionPending && sessionIds.length)
                     root.openAction("deleteSessions", {sessionIds: Array.from(sessionIds), epoch: root.engine.connectionEpoch}, navigation.actionOpener)
             }
+            onDeletionResultsRequested: opener => root.openDeletionResults(opener)
             onWorkspaceRequested: (action, workspaceId, title) => {
                 if (action === "create" && navigation.codeMode && root.enabled && root.workspaceDirectoryOwner
                     && root.workspaceDirectoryOwner.chooseWorkspaceDirectory(navigation.actionOpener, root.pickerWorkspacePath)) return
@@ -864,6 +879,150 @@ GX.Page {
         onClosed: {
             root.restoreActionFocus(root.versionHistoryOpener)
             root.versionHistoryOpener = null
+        }
+    }
+    WorkbenchDialog {
+        id: deletionResultsDialog
+        objectName: "sessionDeletionResultsDialog"
+        property Item opener: null
+        title: qsTr("会话删除结果")
+        transientParent: root.Window.window
+        frameWidth: Math.min(640, root.width - 24)
+        frameHeight: Math.min(520, root.height - 32)
+        standardButtons: DialogButtonBox.NoButton
+        onOpened: closeDeletionResults.forceActiveFocus(Qt.PopupFocusReason)
+        onClosed: {
+            root.restoreActionFocus(opener)
+            opener = null
+        }
+        function stateLabel(result) {
+            switch (result.state) {
+            case "checking": return qsTr("尚未提交")
+            case "pending": return qsTr("等待主机回执")
+            case "deleted": return qsTr("已删除")
+            case "refused": return result.code === "session-active" ? qsTr("主机拒绝：会话运行中") : qsTr("主机拒绝删除")
+            case "not-submitted": return qsTr("未提交删除")
+            default: return qsTr("结果未确认")
+            }
+        }
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: Metrics.spaceM
+            GX.Label {
+                Layout.fillWidth: true
+                text: root.engine.deletionPending
+                    ? qsTr("正在处理 %1 个会话。关闭窗口不会取消已提交的请求。").arg(root.engine.deletionResults.length)
+                    : qsTr("本次选择 %1 个会话。未确认的结果请刷新原主机的会话列表核对；不会自动重发删除。").arg(root.engine.deletionResults.length)
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                Accessible.role: Accessible.StatusBar
+                Accessible.name: text
+            }
+            ListView {
+                id: deletionOutcomes
+                objectName: "sessionDeletionOutcomeList"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.minimumHeight: 0
+                clip: true
+                spacing: Metrics.spaceS
+                model: root.engine.deletionResults
+                keyNavigationEnabled: false
+                Accessible.name: qsTr("所选会话的删除结果")
+                function focusRow(index) {
+                    if (index < 0 || index >= count) return
+                    currentIndex = index
+                    positionViewAtIndex(index, ListView.Contain)
+                    forceLayout()
+                    if (currentItem) currentItem.forceActiveFocus(Qt.TabFocusReason)
+                }
+                ScrollBar.vertical: GX.ScrollBar { id: deletionResultsScroll }
+                delegate: GX.ItemDelegate {
+                    id: outcome
+                    required property int index
+                    required property var modelData
+                    objectName: "sessionDeletionResult-" + modelData.sessionId
+                    width: deletionOutcomes.width - (deletionResultsScroll.visible ? deletionResultsScroll.width + Metrics.spaceS : 0)
+                    implicitHeight: contentItem.implicitHeight + topPadding + bottomPadding
+                    focusPolicy: Qt.StrongFocus
+                    onActiveFocusChanged: if (activeFocus) {
+                        deletionOutcomes.currentIndex = index
+                        deletionOutcomes.positionViewAtIndex(index, ListView.Contain)
+                    }
+                    Keys.onPressed: event => {
+                        if (event.modifiers !== Qt.NoModifier) return
+                        switch (event.key) {
+                        case Qt.Key_Up: deletionOutcomes.focusRow(index - 1); break
+                        case Qt.Key_Down: deletionOutcomes.focusRow(index + 1); break
+                        case Qt.Key_Home: deletionOutcomes.focusRow(0); break
+                        case Qt.Key_End: deletionOutcomes.focusRow(deletionOutcomes.count - 1); break
+                        default: return
+                        }
+                        event.accepted = true
+                    }
+                    Accessible.role: Accessible.ListItem
+                    Accessible.name: (modelData.title || qsTr("未命名会话")) + " · " + modelData.sessionId
+                    Accessible.description: deletionResultsDialog.stateLabel(modelData) + " · " + modelData.message
+                    background: SidebarSelection {
+                        selected: false
+                        pointed: outcome.hovered
+                        keyboardFocus: outcome.visualFocus
+                    }
+                    contentItem: ColumnLayout {
+                        spacing: Metrics.spaceXS
+                        GX.Label {
+                            objectName: "deletionResultTitle"
+                            Layout.fillWidth: true
+                            text: outcome.modelData.title || qsTr("未命名会话")
+                            textFormat: Text.PlainText
+                            wrapMode: Text.Wrap
+                            font.weight: Font.DemiBold
+                            Accessible.ignored: true
+                        }
+                        GX.Label {
+                            objectName: "deletionResultSessionId"
+                            Layout.fillWidth: true
+                            text: outcome.modelData.sessionId
+                            textFormat: Text.PlainText
+                            wrapMode: Text.WrapAnywhere
+                            Accessible.ignored: true
+                        }
+                        GX.Label {
+                            objectName: "deletionResultState"
+                            Layout.fillWidth: true
+                            text: deletionResultsDialog.stateLabel(outcome.modelData)
+                            textFormat: Text.PlainText
+                            wrapMode: Text.Wrap
+                            font.weight: Font.DemiBold
+                            Accessible.ignored: true
+                        }
+                        GX.Label {
+                            objectName: "deletionResultMessage"
+                            Layout.fillWidth: true
+                            text: outcome.modelData.message
+                            textFormat: Text.PlainText
+                            wrapMode: Text.Wrap
+                            Accessible.ignored: true
+                        }
+                    }
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                GX.Button {
+                    objectName: "refreshDeletionSessions"
+                    text: qsTr("刷新会话列表")
+                    enabled: root.engine.connected && !root.engine.deletionPending
+                    onClicked: root.engine.refresh()
+                }
+                GX.Button {
+                    id: closeDeletionResults
+                    objectName: "closeDeletionResults"
+                    text: qsTr("关闭")
+                    onClicked: deletionResultsDialog.close()
+                }
+            }
         }
     }
     WorkbenchDialog {

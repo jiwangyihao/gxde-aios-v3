@@ -167,6 +167,11 @@ public:
     bool deletionSupported = false;
     QStringList deletePosts;
     QString rejectedId, mismatchedId;
+    QString rejectionCode = QStringLiteral("writer-held");
+    QSet<QString> holdDeleteIds;
+    QHash<QString, QPointer<QTcpSocket>> heldDeletes;
+    bool holdDeletionProbe = false;
+    QList<QPointer<QTcpSocket>> heldDeletionProbes;
     int connections = 0;
     QString clientId;
     QString protocolFailure;
@@ -296,7 +301,6 @@ public:
     {
         if (!sockets.isEmpty() && sockets.last()) sockets.last()->abort();
     }
-private:
     static void http(QTcpSocket *socket, int status, const QByteArray &body, const QByteArray &extra = {})
     {
         const QByteArray headers = "HTTP/1.1 " + QByteArray::number(status) + " Response\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: "
@@ -305,6 +309,7 @@ private:
         socket->write(body);
         socket->disconnectFromHost();
     }
+private:
     static void respondRpc(QTcpSocket *socket, const QJsonObject &envelope, const QJsonValue &value)
     {
         http(socket, 200, QJsonDocument(QJsonObject{{"type", "server-response"}, {"rpcId", envelope.value("rpcId")},
@@ -357,14 +362,17 @@ private:
             return;
         }
         if (target.path() == "/dsh-go/v1/sessions/deletion") {
+            if (holdDeletionProbe) { heldDeletionProbes.append(socket); return; }
             http(socket, 200, QJsonDocument(QJsonObject{{"version", 1}, {"supported", deletionSupported}}).toJson());
             return;
         }
         if (target.path() == "/dsh-go/v1/sessions/delete") {
             const auto id = QJsonDocument::fromJson(body).object().value("sessionId").toString();
             deletePosts.append(id);
+            if (holdDeleteIds.contains(id)) { heldDeletes.insert(id, socket); return; }
             if (id == rejectedId) {
-                http(socket, 409, R"({"error":{"code":"writer-held","message":"Another writer owns the session."}})");
+                http(socket, 409, QJsonDocument(QJsonObject{{"error", QJsonObject{
+                    {"code", rejectionCode}, {"message", "Synthetic authoritative refusal."}}}}).toJson());
                 return;
             }
             if (id == mismatchedId) {
@@ -484,6 +492,12 @@ private slots:
     void historyGapRepairAndLatePages();
     void controlsAndHistoricalBranch();
     void deletionPreservesUnconfirmedSessions();
+    void deletionBatchReceiptsStayBoundToSelectedIds();
+    void deletionRetiresOnConnectionChange_data();
+    void deletionRetiresOnConnectionChange();
+    void deletionRefreshDuringCapabilityDoesNotSubmitEarly();
+    void deletionRejectsUnboundSuccess_data();
+    void deletionRejectsUnboundSuccess();
     void lateNavigationDoesNotReplaceUserSelection_data();
     void lateNavigationDoesNotReplaceUserSelection();
     void messageVersionsRequireDurableCorrelation();
@@ -2819,6 +2833,8 @@ void EngineTest::deletionPreservesUnconfirmedSessions()
     QTRY_VERIFY(!engine.deletionPending());
     QVERIFY(host.deletePosts.isEmpty());
     QVERIFY(!engine.deletionSupported());
+    QCOMPARE(engine.deletionResults().at(0).toMap().value("state").toString(), QStringLiteral("not-submitted"));
+    QCOMPARE(engine.deletionResults().at(1).toMap().value("state").toString(), QStringLiteral("not-submitted"));
     host.deletionSupported = true;
     engine.refresh();
     QTRY_VERIFY(engine.deletionSupported());
@@ -2828,11 +2844,172 @@ void EngineTest::deletionPreservesUnconfirmedSessions()
     QCOMPARE(host.deletePosts.size(), 2);
     QCOMPARE(host.deletePosts.count("a"), 1);
     QCOMPARE(host.deletePosts.count("b"), 1);
-    QVERIFY(engine.deletionHint().contains(QStringLiteral("主机拒绝删除会话 a")));
-    QVERIFY(engine.deletionHint().contains(QStringLiteral("会话 b 的删除结果未确认")));
+    const auto refused = engine.deletionResults().at(0).toMap();
+    const auto unconfirmed = engine.deletionResults().at(1).toMap();
+    QCOMPARE(refused.value("sessionId").toString(), QStringLiteral("a"));
+    QCOMPARE(refused.value("state").toString(), QStringLiteral("refused"));
+    QCOMPARE(refused.value("code").toString(), QStringLiteral("writer-held"));
+    QCOMPARE(unconfirmed.value("sessionId").toString(), QStringLiteral("b"));
+    QCOMPARE(unconfirmed.value("state").toString(), QStringLiteral("unconfirmed"));
     QVERIFY(engine.sessionForId("a") && engine.sessionForId("b") && engine.sessionForId("untouched"));
     transport.logout();
     QVERIFY(!engine.deletionSupported());
+    QVERIFY(engine.deletionResults().isEmpty());
+}
+
+void EngineTest::deletionBatchReceiptsStayBoundToSelectedIds()
+{
+    HostPeer host;
+    host.deletionSupported = true;
+    host.rejectedId = "b";
+    host.rejectionCode = "session-active";
+    host.holdDeleteIds.insert("a");
+    host.snapshots["guard"] = snapshot("guard");
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.deletionSupported() && engine.hasVerifiedSession("guard"), 1000);
+    engine.selectSession("guard");
+    auto *guard = engine.sessionForId("guard");
+    auto *active = engine.sessionForId("b");
+    QVERIFY(engine.deleteSessions({"b", "a"}, engine.connectionEpoch()));
+    QTRY_COMPARE_WITH_TIMEOUT(host.deletePosts.size(), 2, 1000);
+    QTRY_COMPARE_WITH_TIMEOUT(engine.deletionResults().at(0).toMap().value("state").toString(), QStringLiteral("refused"), 1000);
+    QCOMPARE(engine.deletionResults().at(0).toMap().value("sessionId").toString(), QStringLiteral("b"));
+    QCOMPARE(engine.deletionResults().at(0).toMap().value("code").toString(), QStringLiteral("session-active"));
+    QCOMPARE(engine.deletionResults().at(1).toMap().value("sessionId").toString(), QStringLiteral("a"));
+    QCOMPARE(engine.deletionResults().at(1).toMap().value("state").toString(), QStringLiteral("pending"));
+    QVERIFY(engine.sessionForId("a"));
+    QVERIFY(engine.deletionPending());
+    host.snapshots.remove("a");
+    host.http(host.heldDeletes.take("a"), 200, R"({"deleted":true,"sessionId":"a"})");
+    QTRY_VERIFY_WITH_TIMEOUT(!engine.deletionPending(), 1000);
+    QCOMPARE(engine.deletionResults().at(1).toMap().value("state").toString(), QStringLiteral("deleted"));
+    QVERIFY(!engine.sessionForId("a"));
+    QCOMPARE(engine.sessionForId("b"), active);
+    QCOMPARE(engine.sessionForId("guard"), guard);
+    QCOMPARE(engine.selectedSessionId(), QStringLiteral("guard"));
+    const auto reads = host.count("session/list");
+    engine.refresh();
+    QTRY_VERIFY_WITH_TIMEOUT(host.count("session/list") > reads && engine.deletionSupported(), 1000);
+    QCOMPARE(engine.deletionResults().at(0).toMap().value("state").toString(), QStringLiteral("refused"));
+    QCOMPARE(engine.deletionResults().at(1).toMap().value("state").toString(), QStringLiteral("deleted"));
+    QCOMPARE(host.deletePosts.count("a"), 1);
+    QCOMPARE(host.deletePosts.count("b"), 1);
+    QCOMPARE(host.deletePosts.count("guard"), 0);
+}
+
+void EngineTest::deletionRetiresOnConnectionChange_data()
+{
+    QTest::addColumn<bool>("beforePost");
+    QTest::addColumn<bool>("switchHost");
+    QTest::newRow("switch-during-capability") << true << true;
+    QTest::newRow("switch-after-post") << false << true;
+    QTest::newRow("socket-loss-during-capability") << true << false;
+    QTest::newRow("socket-loss-after-post") << false << false;
+}
+
+void EngineTest::deletionRetiresOnConnectionChange()
+{
+    QFETCH(bool, beforePost);
+    QFETCH(bool, switchHost);
+    HostPeer host, other;
+    host.deletionSupported = other.deletionSupported = true;
+    QVERIFY(host.start());
+    QVERIFY(other.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.deletionSupported() && engine.hasVerifiedSession("b"), 1000);
+    host.holdDeletionProbe = beforePost;
+    host.holdDeleteIds = {"a", "b"};
+    const auto epoch = engine.connectionEpoch();
+    QVERIFY(engine.deleteSessions({"a", "b"}, epoch));
+    if (beforePost) QTRY_COMPARE_WITH_TIMEOUT(host.heldDeletionProbes.size(), 1, 1000);
+    else QTRY_COMPARE_WITH_TIMEOUT(host.heldDeletes.size(), 2, 1000);
+    if (switchHost) transport.login(other.url());
+    else {
+        host.holdDeletionProbe = false;
+        host.sockets.constLast()->close();
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(engine.connectionEpoch() != epoch && engine.connected() && engine.deletionSupported(), 2000);
+    if (switchHost) QVERIFY(engine.deletionResults().isEmpty());
+    else {
+        const auto state = beforePost ? QStringLiteral("not-submitted") : QStringLiteral("unconfirmed");
+        QCOMPARE(engine.deletionResults().at(0).toMap().value("state").toString(), state);
+        QCOMPARE(engine.deletionResults().at(1).toMap().value("state").toString(), state);
+    }
+    // Late replies on the old HTTP requests must not remove same-named sessions
+    // in a fresh connection, nor create a second delete attempt.
+    for (auto socket : std::as_const(host.heldDeletionProbes))
+        if (socket) host.http(socket, 200, R"({"version":1,"supported":true})");
+    for (auto it = host.heldDeletes.cbegin(); it != host.heldDeletes.cend(); ++it)
+        if (it.value()) host.http(it.value(), 200, QJsonDocument(QJsonObject{{"deleted", true}, {"sessionId", it.key()}}).toJson());
+    auto &current = switchHost ? other : host;
+    const auto reads = current.count("session/list");
+    engine.refresh();
+    QTRY_VERIFY_WITH_TIMEOUT(current.count("session/list") > reads && engine.hasVerifiedSession("a") && engine.hasVerifiedSession("b"), 1000);
+    QVERIFY(!engine.deletionPending());
+    QCOMPARE(host.deletePosts.size(), beforePost ? 0 : 2);
+    QVERIFY(other.deletePosts.isEmpty());
+    QVERIFY(!engine.deleteSessions({"a"}, epoch));
+}
+
+void EngineTest::deletionRefreshDuringCapabilityDoesNotSubmitEarly()
+{
+    HostPeer host;
+    host.deletionSupported = true;
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.deletionSupported() && engine.hasVerifiedSession("a"), 1000);
+    host.holdDeletionProbe = true;
+    QVERIFY(engine.deleteSessions({"a"}, engine.connectionEpoch()));
+    QTRY_COMPARE_WITH_TIMEOUT(host.heldDeletionProbes.size(), 1, 1000);
+    const auto reads = host.count("session/list");
+    engine.refresh();
+    QTRY_VERIFY_WITH_TIMEOUT(host.count("session/list") > reads, 1000);
+    QVERIFY(engine.deletionPending());
+    QVERIFY(host.deletePosts.isEmpty());
+    QCOMPARE(engine.deletionResults().at(0).toMap().value("state").toString(), QStringLiteral("checking"));
+    host.holdDeletionProbe = false;
+    host.http(host.heldDeletionProbes.at(0), 200, R"({"version":1,"supported":true})");
+    QTRY_VERIFY_WITH_TIMEOUT(!engine.deletionPending(), 1000);
+    QCOMPARE(engine.deletionResults().at(0).toMap().value("state").toString(), QStringLiteral("deleted"));
+    QCOMPARE(host.deletePosts, QStringList{"a"});
+    QVERIFY(!engine.sessionForId("a") && engine.hasVerifiedSession("b"));
+}
+
+void EngineTest::deletionRejectsUnboundSuccess_data()
+{
+    QTest::addColumn<QJsonObject>("receipt");
+    QTest::newRow("wrong-session") << QJsonObject{{"deleted", true}, {"sessionId", "b"}};
+    QTest::newRow("missing-session") << QJsonObject{{"deleted", true}};
+    QTest::newRow("conflicting-error") << QJsonObject{{"deleted", true}, {"sessionId", "a"},
+        {"error", QJsonObject{{"code", "session-active"}}}};
+}
+
+void EngineTest::deletionRejectsUnboundSuccess()
+{
+    QFETCH(QJsonObject, receipt);
+    HostPeer host;
+    host.deletionSupported = true;
+    host.holdDeleteIds.insert("a");
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.deletionSupported() && engine.hasVerifiedSession("a"), 1000);
+    QVERIFY(engine.deleteSessions({"a"}, engine.connectionEpoch()));
+    QTRY_COMPARE_WITH_TIMEOUT(host.heldDeletes.size(), 1, 1000);
+    host.http(host.heldDeletes.take("a"), 200, QJsonDocument(receipt).toJson());
+    QTRY_VERIFY_WITH_TIMEOUT(!engine.deletionPending(), 1000);
+    QCOMPARE(engine.deletionResults().at(0).toMap().value("sessionId").toString(), QStringLiteral("a"));
+    QCOMPARE(engine.deletionResults().at(0).toMap().value("state").toString(), QStringLiteral("unconfirmed"));
+    QVERIFY(engine.sessionForId("a") && engine.sessionForId("b"));
+    QCOMPARE(host.deletePosts, QStringList{"a"});
 }
 
 void EngineTest::messageVersionsRequireDurableCorrelation()

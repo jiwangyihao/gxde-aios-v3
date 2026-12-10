@@ -509,8 +509,19 @@ void ChatEngine::loseSocket(const QString &reason, bool retry)
     m_permissionCatalog.clear();
     emit homePermissionChanged();
     m_deletionSupported = false;
+    const bool resultsChanged = !m_deleting.isEmpty() || (m_resetting && !m_deletionResults.isEmpty());
+    if (m_resetting) m_deletionResults.clear();
+    else {
+        for (auto it = m_deleting.cbegin(); it != m_deleting.cend(); ++it) {
+            const bool submitted = m_deletionResults.at(it.value()).toMap().value(QStringLiteral("state")) == QStringLiteral("pending");
+            setDeletionResult(it.value(), submitted ? QStringLiteral("unconfirmed") : QStringLiteral("not-submitted"),
+                submitted ? tr("连接已中断，删除结果未确认。不会自动重发；请刷新原主机的会话列表核对。")
+                          : tr("连接已中断，尚未提交删除。"));
+        }
+    }
     m_deleting.clear();
     m_deletionHint.clear();
+    if (resultsChanged) emit deletionResultsChanged();
     m_workspaceStream.clear();
     invalidateWorkspaceOrder();
     resetVersionHistory();
@@ -1519,51 +1530,94 @@ void ChatEngine::readDeletionCapability(std::function<void()> checked)
     emit changed();
 }
 
+void ChatEngine::setDeletionResult(qsizetype index, const QString &state, const QString &message, const QString &code)
+{
+    auto result = m_deletionResults.at(index).toMap();
+    result.insert(QStringLiteral("state"), state);
+    result.insert(QStringLiteral("message"), message);
+    result.insert(QStringLiteral("code"), code);
+    m_deletionResults[index] = std::move(result);
+}
+
+void ChatEngine::finishUnsubmittedDeletions(const QString &reason)
+{
+    for (auto it = m_deleting.cbegin(); it != m_deleting.cend(); ++it)
+        setDeletionResult(it.value(), QStringLiteral("not-submitted"), reason);
+    m_deleting.clear();
+    emit deletionResultsChanged();
+    emit changed();
+}
+
 bool ChatEngine::deleteSessions(const QStringList &ids, quint64 confirmedEpoch)
 {
     if (confirmedEpoch != m_epoch || !m_connected || !deletionSupported() || deletionPending() || ids.isEmpty()) return false;
-    QSet<QString> unique;
-    for (const auto &id : ids) {
+    QHash<QString, qsizetype> unique;
+    for (qsizetype index = 0; index < ids.size(); ++index) {
+        const auto &id = ids.at(index);
         if (!hasVerifiedSession(id) || unique.contains(id)) return false;
-        unique.insert(id);
+        unique.insert(id, index);
     }
     m_deleting = std::move(unique);
+    m_deletionResults.clear();
+    m_deletionResults.reserve(ids.size());
+    for (const auto &id : ids) {
+        m_deletionResults.append(QVariantMap{{QStringLiteral("sessionId"), id},
+            {QStringLiteral("title"), m_sessions.value(id)->title()}, {QStringLiteral("state"), QStringLiteral("checking")},
+            {QStringLiteral("message"), tr("正在核对主机删除能力；尚未提交。")}, {QStringLiteral("code"), QString()}});
+    }
+    const auto batch = ++m_deletionBatch;
     // One fresh capability read for the confirmed batch. No delete is replayed on reconnect.
-    readDeletionCapability([this, ids, confirmedEpoch] {
-        if (!deletionSupported()) { m_deleting.clear(); return; }
+    readDeletionCapability([this, ids, confirmedEpoch, batch] {
+        if (m_epoch != confirmedEpoch || m_deletionBatch != batch) return;
+        if (!deletionSupported()) {
+            finishUnsubmittedDeletions(m_deletionHint);
+            return;
+        }
         for (const auto &id : ids) {
             if (!hasVerifiedSession(id)) {
-                m_deleting.clear();
                 m_deletionHint = tr("会话列表已改变，本次未提交删除。请重新选择。");
+                finishUnsubmittedDeletions(m_deletionHint);
                 return;
             }
         }
         for (const auto &id : ids) {
-            if (m_epoch != confirmedEpoch) return;
+            if (m_epoch != confirmedEpoch || m_deletionBatch != batch) return;
+            setDeletionResult(m_deleting.value(id), QStringLiteral("pending"), tr("已提交，正在等待主机回执。"));
             m_transport->json("POST", QUrl(QStringLiteral("/dsh-go/v1/sessions/delete")), {{"sessionId", id}}, this,
-                [this, id, confirmedEpoch](QJsonValue result, const QString &failure) {
-                    if (m_epoch != confirmedEpoch || !m_deleting.remove(id)) return;
+                [this, id, confirmedEpoch, batch](QJsonValue result, const QString &failure) {
+                    if (m_epoch != confirmedEpoch || m_deletionBatch != batch || !m_deleting.contains(id)) return;
+                    const auto index = m_deleting.take(id);
                     const auto reply = result.toObject();
-                    if (failure.isEmpty() && reply.value("deleted") == QJsonValue(true) && reply.value("sessionId").toString() == id) {
+                    if (failure.isEmpty() && reply.size() == 2 && reply.value("deleted") == QJsonValue(true)
+                        && reply.value("sessionId") == QJsonValue(id)) {
+                        setDeletionResult(index, QStringLiteral("deleted"), tr("主机已确认永久删除此会话。"));
                         ++m_membershipRevision;
                         if (m_sessions.contains(id)) removeSession(id);
                     } else {
                         const auto refusal = reply.value("error").toObject();
                         const auto code = refusal.value("code").toString();
-                        const bool refused = !failure.isEmpty() && (code == "session-active" || code == "session-related" || code == "writer-held"
-                                               || code == "not-found" || code == "unavailable");
+                        // Public refusals need not echo an ID: they belong to this exact POST.
+                        // A conflicting echoed ID or a contradictory success is not a refusal receipt.
+                        const bool refused = !failure.isEmpty() && !reply.contains("deleted")
+                            && (!reply.contains("sessionId") || reply.value("sessionId") == QJsonValue(id))
+                            && (code == "session-active" || code == "session-related" || code == "writer-held"
+                                || code == "not-found" || code == "unavailable");
                         const auto message = refused ? tr("主机拒绝删除会话 %1：%2").arg(id, remoteError(refusal))
-                                                     : tr("会话 %1 的删除结果未确认。请刷新列表核对。").arg(id);
-                        if (!m_deletionHint.isEmpty()) m_deletionHint += '\n';
-                        m_deletionHint += message;
+                                                     : tr("会话 %1 的删除结果未确认。不会自动重发；请刷新列表核对。").arg(id);
+                        setDeletionResult(index, refused ? QStringLiteral("refused") : QStringLiteral("unconfirmed"),
+                                          message, refused ? code : QString());
                         fail(id, message);
                     }
                     // Read authoritative membership once when all individual responses arrive.
-                    if (m_epoch == confirmedEpoch && !deletionPending()) readSessions();
+                    if (m_epoch != confirmedEpoch || m_deletionBatch != batch) return;
+                    if (!deletionPending()) readSessions();
+                    emit deletionResultsChanged();
                     emit changed();
                 }, DshTransport::JsonReply::Receipt);
         }
+        if (m_epoch == confirmedEpoch && m_deletionBatch == batch) emit deletionResultsChanged();
     });
+    if (m_epoch == confirmedEpoch && m_deletionBatch == batch) emit deletionResultsChanged();
     return true;
 }
 
