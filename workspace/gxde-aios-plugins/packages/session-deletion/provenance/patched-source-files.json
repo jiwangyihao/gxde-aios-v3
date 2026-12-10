@@ -98,7 +98,7 @@
     "license": "MIT",
     "origin": "independent original source",
     "officialSha256": null,
-    "resultSha256": "2061dd7c76e1612a44793131096feeb8f565cadcb015883c986f629c2499deec",
+    "resultSha256": "4bc6804d325413829c50031cac35b733f147cbfa470156425b0ec249612f7ae6",
     "officialURL": "https://registry.npmjs.org/@deepseek-ai/dsh-session-persistence-jsonl/-/dsh-session-persistence-jsonl-0.2.2-rc.1.tgz",
     "officialIntegrity": "sha512-HZTI2tikM6osoH+b6OlDppQYMDy6UVn0/s/XRX3TnvbOgO27FmXMlKy93Ma5GgiqWWugzsqyzruB7t1Y3SPS3Q==",
     "originalCopyright": null

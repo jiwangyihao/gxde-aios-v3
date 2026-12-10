@@ -46,7 +46,7 @@
     "package": "@deepseek-ai/dsh-session-persistence-jsonl",
     "version": "0.2.2-rc.1",
     "path": "patches/dsh-session-persistence-jsonl-0.2.2-rc.1-permanent-delete.patch",
-    "sha256": "7537fca2a50c555714258499e8daaa5640480451cd947f67e2a35ad2881d45cb",
+    "sha256": "4e7dbadc680d1089c2aaff795fc6ce48c0d52029f33a1dfe4c081dc68f991ce7",
     "upstreamTarball": "https://registry.npmjs.org/@deepseek-ai/dsh-session-persistence-jsonl/-/dsh-session-persistence-jsonl-0.2.2-rc.1.tgz",
     "upstreamIntegrity": "sha512-HZTI2tikM6osoH+b6OlDppQYMDy6UVn0/s/XRX3TnvbOgO27FmXMlKy93Ma5GgiqWWugzsqyzruB7t1Y3SPS3Q==",
     "upstreamSha256": "63c5ee473672bf4b8ee67094dacefdf2d92319f6924815a81ea99ffab4da8f92",

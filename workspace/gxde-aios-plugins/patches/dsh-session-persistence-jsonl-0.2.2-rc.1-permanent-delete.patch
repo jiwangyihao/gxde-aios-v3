@@ -84,7 +84,7 @@ diff --git a/lib/deletion.js b/lib/deletion.js
 new file mode 100644
 --- /dev/null
 +++ b/lib/deletion.js
-@@ -0,0 +1,181 @@
+@@ -0,0 +1,192 @@
 +// SPDX-License-Identifier: MIT
 +// Copyright (c) 2026 GXDE AIOS contributors
 +// Independently authored by PublicOwnerAuthor against official DSH 0.2.2-rc.1.
@@ -220,10 +220,14 @@ new file mode 100644
 +        if (owned && writer !== owned.handle) refuse('writer-held', 'The original writer is no longer owned by this agent.');
 +        const dir = dirname(target?.selected.sourcePath ?? storage.locate(header).path);
 +        let lease;
-+        let borrowed = false;
++        let retained = false;
 +        try {
 +          if (writer) {
 +            // The loop has synchronously reserved this idle agent against new input.
++            // Pin before any await: an independent lifecycle disposer may run
++            // during the drain or directory inspection, but must not release it.
++            writer.deletionLeaseOwner = true;
++            retained = true;
 +            await writer.drainLive();
 +            await writer.flush();
 +            lease = writer.lease;
@@ -237,8 +241,6 @@ new file mode 100644
 +          if (owned) {
 +            // Transfer, never release and reacquire, the original flock lease.
 +            // close() drains the same owner; it cannot open a competing writer.
-+            writer.deletionLeaseOwner = true;
-+            borrowed = true;
 +            await owned.retire();
 +            await writer.close();
 +          }
@@ -251,8 +253,17 @@ new file mode 100644
 +          for (const owner of owners) await owner.forgetDeletedSession(id);
 +          return { deleted: true, sessionId: id };
 +        } finally {
-+          // Before retirement, a borrowed lease still belongs to the live writer.
-+          if (lease && (!writer || borrowed)) await lease.release();
++          if (retained) {
++            writer.deletionLeaseOwner = false;
++            // A refusal leaves an open original writer owning its lease. A
++            // concurrently closed or retired writer transfers final release here.
++            if (writer.closing) {
++              try { await writer.closing; }
++              finally { await writer.lease?.release(); }
++            }
++          } else {
++            await lease?.release();
++          }
 +        }
 +      });
 +    } catch (error) {

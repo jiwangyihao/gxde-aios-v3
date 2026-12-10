@@ -27,14 +27,14 @@
     },
     {
       "path": "packages/session-deletion/provenance/patched-source-files.json",
-      "sha256": "dd5faf472e76732f1f57d0077ee17b923405070f95b1bdee51004453b8908fb6",
+      "sha256": "e8e9f05770d9c47c26acb93356701545c5373bd6e5707e46ba152a68e6b72b05",
       "author": "PublicOwnerAuthor",
       "license": "MIT",
       "kind": "Original source, test, or public provenance"
     },
     {
       "path": "packages/session-deletion/provenance/patches.json",
-      "sha256": "be29cf8cf6129c039cbe28f76038bf486621c9bbba7900041ac48475d9f251c9",
+      "sha256": "dc2214fc3a0d5fb90b240cd6fc18eb4abb34cf228bcd5f8be26a6839d24f2776",
       "author": "PublicOwnerAuthor",
       "license": "MIT",
       "kind": "Original source, test, or public provenance"
@@ -143,7 +143,7 @@
     },
     {
       "path": "patches/dsh-session-persistence-jsonl-0.2.2-rc.1-permanent-delete.patch",
-      "sha256": "7537fca2a50c555714258499e8daaa5640480451cd947f67e2a35ad2881d45cb",
+      "sha256": "4e7dbadc680d1089c2aaff795fc6ce48c0d52029f33a1dfe4c081dc68f991ce7",
       "author": "PublicOwnerAuthor",
       "license": "MIT",
       "kind": "Independent official-source modification",
