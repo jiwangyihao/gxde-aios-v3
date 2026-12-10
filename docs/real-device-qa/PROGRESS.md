@@ -1,8 +1,15 @@
 # 实机与视觉验收进度
 
-**原版视觉并排 4/4 组已签收，功能实机 67/144，余 77 项。** F111 已取消，不计入分母。[视觉签收时的 57 项快照](https://github.com/jiwangyihao/gxde-aios-v3/blob/7c811d042ce309070ca09a4e34897b44695651bc/README.md) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [当前实机图库和逐图换图表](GXDE-VISUAL-IMAGES.md)。截图展示注明的页面和状态；功能结论仍属于各自的实测版本。
+**原版视觉并排 4/4 组已签收，功能实机 69/144，余 75 项。** F111 已取消，不计入分母。[视觉签收时的 57 项快照](https://github.com/jiwangyihao/gxde-aios-v3/blob/7c811d042ce309070ca09a4e34897b44695651bc/README.md) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [当前实机图库和逐图换图表](GXDE-VISUAL-IMAGES.md)。
 
-本批在 GXDE OS 25.5 上逐项核对了 18 项。完整通过 10 项：F004、F044、F097、F098、F100、F104、F105、F106、F117、F119；另外 7 项为部分验证，F136 保留实测停点。这 10 项已包含在 67 项中。
+## 第二批：两种流式协议
+
+F062 和 F063 各新增一项。GXDE OS 25.5 原机运行[安装件 `44ceba8c`](https://github.com/jiwangyihao/gxde-aios-v3/commit/44ceba8c8014e8c730adc21d1b80741f05fdd990)所附的正式 DSH `0.2.2-rc.1` 和 Node `v24.12.0`，对照[矩阵基线 `0410479f`](https://github.com/jiwangyihao/gxde-aios-v3/blob/0410479fd8fe09f23d75b6d7002134603a6007dd/workspace/contracts/COVERAGE_MATRIX.json)测试。两项只使用隔离的本机回环接收端，专项进程和驱动均退出 0；未访问商业端点，不涉及 Qt 或已退役的自研账号实现。
+
+- **F062 · OpenAI-compatible Chat Completions。** 成功场跨 UTF-8 分片接收参数；参数已齐但尚未收到 `finish_reason: tool_calls` 时，工具仍未执行。收到结束标志后，标准 `read` 只执行一次，结果以原调用 ID 回传。HTTP 400、401、429、503 分别映射为 `INVALID_REQUEST`、`AUTH`、`RATE_LIMIT`、`SERVER`；损坏流和提前 EOF 分别为 `MALFORMED_RESPONSE` 和 `TRANSPORT`，达到长度上限与用户取消分别以 `max-tokens` 和 `aborted` 结束。这八个异常或取消场景均未读取文件。
+- **F063 · Anthropic Messages。** 两次真实 `POST /v1/messages` 均在私有回环内。第二次请求保留 `thinking → text → tool_use → tool_use` 的顺序和模拟签名字节。两个工具 ID 各自关联正确的 `tool_result`、错误标志和会话事件：一次读取成功，一次文件缺失，终态 `completed`。这验证协议回传，不验证签名真实性或模型质量。
+
+第一批 18 项已有 10 项整行通过、7 项部分验证、1 项停测；这 10 项已包含在此前的 67 项中，不重复计数。
 
 ## F044 停止朗读与切换宿主
 
