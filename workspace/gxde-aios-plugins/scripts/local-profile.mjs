@@ -184,6 +184,7 @@ export function localProfile({ browserUse = false, remoteCompanion = true } = {}
     ...bundleLayer('gxde-plugin-portal', runtime),
     ...bundleLayer('gxde-plugin-todo', runtime),
     ...bundleLayer('gxde-plugin-balance', runtime),
+    ...bundleLayer('gxde-plugin-modelscope', runtime),
     ...remote,
     { insert: [
       entry('dsh-go-bridge', 'dsh-go-bridge', {}, runtime),
