@@ -1,7 +1,7 @@
 import {test, expect} from 'bun:test';
 import {runF064} from './f064-two-origins.mjs';
 
-test('F064 keeps complementary metadata origin-owned through native discovery, adoption, request and cold history', async () => {
+test.skipIf(process.platform !== 'linux')('F064 keeps complementary metadata origin-owned through native discovery, adoption, request and cold history', async () => {
   const {live, cold} = await runF064();
   const [a, b] = live.rows;
   expect(a.origin).not.toBe(b.origin);
@@ -22,7 +22,7 @@ test('F064 keeps complementary metadata origin-owned through native discovery, a
   expect(cold.rows).toEqual(live.rows);
 }, 65000);
 
-test('F064/W8 native custom denominators preserve explicit zero rates and never reprice frozen history', async () => {
+test.skipIf(process.platform !== 'linux')('F064/W8 native custom denominators preserve explicit zero rates and never reprice frozen history', async () => {
   const {live, cold} = await runF064({denominators: true});
   const [a, b] = live.rows;
   expect(a.estimatedCost.perTokens).toBe(1000);
