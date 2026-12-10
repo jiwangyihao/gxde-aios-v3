@@ -18,17 +18,20 @@ diff --git a/lib/index.js b/lib/index.js
  			} catch (releaseFailure) {
  				/* v8 ignore next -- lock releases reject with Error */
  				failures.push(releaseFailure instanceof Error ? releaseFailure : new Error(errorChain(releaseFailure)));
-@@ -2403,6 +2404,9 @@
+@@ -2403,6 +2404,12 @@
  var JsonlSessionPersistence = class extends SessionPersistence {
  	config;
  	tracker;
 +	deletionAuthority;
 +	deletionCapability() { return this.deletionAuthority.capability(); }
 +	deleteSession(id, owned) { return this.deletionAuthority.remove(id, owned); }
++	hasSessionDeletion(id) { return this.deletionAuthority.has(id); }
++	deletionRecoveryRequirements() { return this.deletionAuthority.recoveryRequirements(); }
++	recoverSessionDeletions() { return this.deletionAuthority.recover(); }
  	/** Backend label for diagnostics and effects; shadows `Service.name` without changing the service key. */
  	name = "session-persistence-jsonl";
  	root;
-@@ -2441,6 +2445,7 @@
+@@ -2441,6 +2448,7 @@
  			isUnsupportedMigrationError: (error) => error instanceof SessionFormatUnsupportedMigrationError
  		};
  		this.assertUsableRoot();
@@ -36,7 +39,7 @@ diff --git a/lib/index.js b/lib/index.js
  	}
  	/**
  	* Refusal-diagnostics hook: the absolute target path, without touching the filesystem.
-@@ -2463,6 +2468,9 @@
+@@ -2463,20 +2471,30 @@
  	* @returns the owned write handle.
  	*/
  	async create(header, options) {
@@ -46,8 +49,10 @@ diff --git a/lib/index.js b/lib/index.js
  		options?.signal?.throwIfAborted();
  		const snapshot = materializeCreateHeader(header);
  		toHeaderLine(snapshot, options?.inheritedEventCount);
-@@ -2471,12 +2479,18 @@
+ 		const inheritedEventCount = SessionLogOffset(options?.inheritedEventCount ?? 0);
+ 		await this.ensureRootEncoding();
  		options?.signal?.throwIfAborted();
++		await this.deletionAuthority.assertWritable(snapshot.id);
  		if (this.tracker.hasPending(snapshot.id) || await this.findLog(snapshot.id, options?.signal) !== void 0) throw new SessionAlreadyExistsError(snapshot.id);
  		options?.signal?.throwIfAborted();
 +		await this.deletionAuthority.validateParent(snapshot);
@@ -66,10 +71,44 @@ diff --git a/lib/index.js b/lib/index.js
  	}
  	/**
  	* Open an existing stored session for `read` or single-writer `write`.
-@@ -3201,6 +3215,13 @@
+@@ -2489,6 +2507,7 @@
+ 		options?.signal?.throwIfAborted();
+ 		await this.ensureRootEncoding();
+ 		options?.signal?.throwIfAborted();
++		if (await this.hasSessionDeletion(id)) throw new SessionPersistenceNotFoundError(id);
+ 		const pending = this.tracker.pendingOf(id);
+ 		if (access === "read") {
+ 			if (pending !== void 0) return this.tracker.adopt(new JsonlSessionHandle(this, id, pending.header, "read", {
+@@ -2571,6 +2590,7 @@
+ 		options?.signal?.throwIfAborted();
+ 		await this.ensureRootEncoding();
+ 		options?.signal?.throwIfAborted();
++		if (await this.hasSessionDeletion(id)) return void 0;
+ 		const pending = this.tracker.pendingOf(id);
+ 		if (pending !== void 0) return {
+ 			header: pending.header,
+@@ -2641,7 +2661,7 @@
+ 				}
+ 			});
+ 		}
+-		for (const [id, entry] of pending) if (!listed.has(id)) snapshots.push({
++		for (const [id, entry] of pending) if (!listed.has(id) && !await this.hasSessionDeletion(id)) snapshots.push({
+ 			header: entry.header,
+ 			revision: entry.revision
+ 		});
+@@ -3133,6 +3153,7 @@
+ 			if (outcome.status === "rejected") throw outcome.reason;
+ 			const { selected, metadata } = outcome.value;
+ 			if (metadata === void 0) continue;
++			if (await this.hasSessionDeletion(metadata.header.id)) continue;
+ 			if (ids.has(metadata.header.id)) throw new Error(`duplicate JSONL session id "${metadata.header.id}" appears in multiple project directories`);
+ 			ids.add(metadata.header.id);
+ 			artifacts.push({
+@@ -3201,6 +3222,14 @@
  	}
  	/** Atomically write the header line + first batch (temp-write, fsync, publish). */
  	async materialize(meta, inheritedEventCount, events) {
++		await this.deletionAuthority.assertWritable(meta.id, this.tracker.writers.get(meta.id));
 +		if (process.platform !== "linux" || meta.parentSession === void 0) return this.materializeMember(meta, inheritedEventCount, events);
 +		return this.deletionAuthority.membership(async () => {
 +			await this.deletionAuthority.validateParent(meta);
@@ -80,11 +119,44 @@ diff --git a/lib/index.js b/lib/index.js
  		const project = projectDir(this.root, meta.cwd);
  		const dir = sessionDir(this.root, meta.cwd, meta.id);
  		const finalPath = logPath(this.root, meta.cwd, meta.id, this.compression);
+@@ -3450,6 +3479,7 @@
+ 	}
+ 	/** Find the unique authoritative generation for an id across project directories. */
+ 	async findLog(id, signal) {
++		if (await this.hasSessionDeletion(id)) return void 0;
+ 		const matches = [];
+ 		for (const project of await this.listProjectDirs(signal)) {
+ 			signal?.throwIfAborted();
+@@ -3633,18 +3663,23 @@
+ */
+ async function apply(ctx, config) {
+ 	let service;
++	let persistence;
+ 	ctx.effect(function* () {
+ 		const tracker = new JsonlBackendTracker(name);
+ 		yield tracker.install(ctx);
+ 		service = ctx.plugin({
+ 			name: "session-persistence-jsonl-service",
+ 			apply(serviceCtx) {
+-				new JsonlSessionPersistence(serviceCtx, config, tracker);
++				persistence = new JsonlSessionPersistence(serviceCtx, config, tracker);
+ 			}
+ 		});
+ 		yield service.dispose;
+ 	}, "session-persistence-jsonl resources");
+ 	await service.await();
++	const required = await persistence.deletionRecoveryRequirements();
++	ctx.inject(["sessionPersistence", ...required], async (ready) => {
++		await ready.sessionPersistence.recoverSessionDeletions();
++	});
+ }
+ //#endregion
+ export { Config, JsonlCompressionSchema, apply, name };
 diff --git a/lib/deletion.js b/lib/deletion.js
 new file mode 100644
 --- /dev/null
 +++ b/lib/deletion.js
-@@ -0,0 +1,192 @@
+@@ -0,0 +1,247 @@
 +// SPDX-License-Identifier: MIT
 +// Copyright (c) 2026 GXDE AIOS contributors
 +// Independently authored by PublicOwnerAuthor against official DSH 0.2.2-rc.1.
@@ -93,18 +165,24 @@ new file mode 100644
 +import { open, mkdir, readdir, unlink } from 'node:fs/promises';
 +import { dirname, join } from 'node:path';
 +import { tryLockExclusive } from '@deepseek-ai/node-addon-system/flock';
-+import { SessionAlreadyOwnedError } from '@deepseek-ai/dsh-session-persistence';
++import { SessionAlreadyOwnedError, SessionPersistenceNotFoundError } from '@deepseek-ai/dsh-session-persistence';
 +import { parseSessionFormatLogFilename } from '@deepseek-ai/dsh-session-format';
++import { createDeletionJournal, DELETION_OWNERS } from './deletion-intent.js';
 +
 +class Refusal extends Error {
 +  constructor(code, message) { super(message); this.code = code; }
 +}
 +const refuse = (code, message) => { throw new Refusal(code, message); };
 +const failure = (sessionId, code, message) => ({ deleted: false, sessionId, error: { code, message } });
++const unconfirmed = sessionId => ({ sessionId, status: 'unconfirmed', error: {
++  code: 'deletion-unconfirmed',
++  message: 'Deletion outcome is not yet confirmed; recovery is pending. Refresh authoritative state; do not resubmit.',
++} });
 +
 +/** Exact, owner-internal extension. No write handles are opened for inspection. */
 +export function createDeletionAuthority(storage) {
 +  const scope = new AsyncLocalStorage();
++  const journal = createDeletionJournal(storage);
 +  let serial = Promise.resolve();
 +
 +  // Only namespace mutations serialize. Existing owners continue normal appends.
@@ -128,11 +206,18 @@ new file mode 100644
 +    return next;
 +  }
 +
-+  function derivedOwners() {
-+    const owners = ['workspaceRegistry', 'sessionProjectionCache', 'sessionQuery']
-+      .map(key => storage.ctx.get(key)).filter(owner => owner !== undefined);
-+    if (owners.some(owner => typeof owner.forgetDeletedSession !== 'function')) {
-+      refuse('unavailable', 'A mounted derived-state owner has not been upgraded for deletion.');
++  function derivedOwners(required = []) {
++    const owners = [];
++    for (const name of DELETION_OWNERS) {
++      const owner = storage.ctx.get(name);
++      if (owner === undefined) {
++        if (required.includes(name)) refuse('unavailable', 'A required deletion cleanup owner is not ready.');
++        continue;
++      }
++      if (typeof owner.forgetDeletedSession !== 'function') {
++        refuse('unavailable', 'A mounted derived-state owner has not been upgraded for deletion.');
++      }
++      owners.push({ name, owner });
 +    }
 +    return owners;
 +  }
@@ -141,12 +226,33 @@ new file mode 100644
 +    if (process.platform !== 'linux') return { version: 1, supported: false };
 +    try {
 +      derivedOwners();
++      const recovered = await recover();
++      if (recovered.some(receipt => receipt.deleted !== true)) return { version: 1, supported: false };
 +      // A real kernel acquisition also verifies that the selected native ABI loads.
 +      await membership(() => undefined);
 +      return { version: 1, supported: true };
 +    } catch {
 +      return { version: 1, supported: false };
 +    }
++  }
++
++  async function has(id) {
++    return process.platform === 'linux' && await journal.has(id);
++  }
++  async function assertWritable(id, writer) {
++    if (!writer?.deletionLeaseOwner && await has(id)) throw new SessionPersistenceNotFoundError(id);
++  }
++  async function recoveryRequirements() {
++    if (process.platform !== 'linux') return [];
++    const required = new Set();
++    for (const intent of await journal.pending()) for (const name of intent.owners ?? []) required.add(name);
++    return [...required];
++  }
++  async function recover() {
++    if (process.platform !== 'linux') return [];
++    const receipts = [];
++    for (const intent of await journal.pending()) receipts.push(await remove(intent.sessionId));
++    return receipts;
 +  }
 +
 +  async function validateParent(header) {
@@ -208,11 +314,19 @@ new file mode 100644
 +
 +  async function remove(id, owned) {
 +    if (process.platform !== 'linux') return failure(id, 'unavailable', 'Permanent deletion is not available on this platform.');
++    let phase = 'unknown';
 +    try {
 +      return await membership(async () => {
-+        const owners = derivedOwners();
-+        // Relationship refusal must precede flush, disposal, migration or claim changes.
-+        const { target, header } = await inspect(id);
++        // A prior durable decision wins over current membership. Never turn a
++        // partially completed deletion into not-found or a fresh refusal.
++        const existing = await journal.read(id);
++        phase = existing ? 'committed' : 'preflight';
++        if (existing?.phase === 'complete') {
++          await journal.acknowledge(id);
++          return { deleted: true, sessionId: id };
++        }
++        const owners = derivedOwners(existing?.owners);
++        const { target, header } = existing ? { header: existing.header } : await inspect(id);
 +        const writer = storage.tracker.writers.get(id);
 +        if (storage.tracker.writers.has(id) && (!owned || writer !== owned.handle || writer === null || writer.closing)) {
 +          refuse('writer-held', 'An independent writer owns this session.');
@@ -223,40 +337,43 @@ new file mode 100644
 +        let retained = false;
 +        try {
 +          if (writer) {
-+            // The loop has synchronously reserved this idle agent against new input.
-+            // Pin before any await: an independent lifecycle disposer may run
-+            // during the drain or directory inspection, but must not release it.
++            // Retain before any await, including concurrent lifecycle disposal.
 +            writer.deletionLeaseOwner = true;
 +            retained = true;
-+            await writer.drainLive();
-+            await writer.flush();
++            await writer.run('delete', () => writer.ensureLease());
 +            lease = writer.lease;
-+            if (!lease) refuse('unavailable', 'The writer has no kernel lease.');
 +          } else {
 +            lease = await storage.acquireLease(id, header.cwd, dir);
 +          }
-+          // No create/materialization can change relationships while membership is held.
-+          const logs = await files(dir);
-+          if (logs.length === 0) refuse('not-found', 'The session has no durable log.');
++          if (!lease) refuse('unavailable', 'The writer has no kernel lease.');
++          if (!existing) {
++            const logs = await files(dir);
++            if (target && logs.length === 0) refuse('not-found', 'The session has no durable log.');
++            phase = 'publishing';
++            // This fsynced decision precedes retirement, source unlink and every
++            // derived write. It records the original cleanup participants.
++            await journal.publish({ version: 1, phase: 'committed', sessionId: id,
++              header, owners: owners.map(({ name }) => name) });
++            phase = 'committed';
++          }
 +          if (owned) {
-+            // Transfer, never release and reacquire, the original flock lease.
-+            // close() drains the same owner; it cannot open a competing writer.
 +            await owned.retire();
 +            await writer.close();
 +          }
-+          for (const log of logs) await unlink(join(dir, log.name));
++          // Retirement may have drained previously buffered events. Re-enumerate
++          // under the same original lease, never through a replacement writer.
++          for (const log of await files(dir)) await unlink(join(dir, log.name));
 +          await storage.syncDirPosix(dir);
 +          storage.coldLogMemo.delete(id);
 +          for (const handle of [...storage.tracker.openHandles]) {
 +            if (handle.id === id) await handle.close();
 +          }
-+          for (const owner of owners) await owner.forgetDeletedSession(id);
++          for (const { owner } of owners) await owner.forgetDeletedSession(id);
++          await journal.complete(id);
 +          return { deleted: true, sessionId: id };
 +        } finally {
 +          if (retained) {
 +            writer.deletionLeaseOwner = false;
-+            // A refusal leaves an open original writer owning its lease. A
-+            // concurrently closed or retired writer transfers final release here.
 +            if (writer.closing) {
 +              try { await writer.closing; }
 +              finally { await writer.lease?.release(); }
@@ -267,24 +384,138 @@ new file mode 100644
 +        }
 +      });
 +    } catch (error) {
++      if (phase === 'publishing') {
++        // No retirement or source removal ran yet. Only a definite absence of
++        // both durable records permits a genuine pre-mutation refusal.
++        try { if (!await journal.has(id)) phase = 'preflight'; }
++        catch { /* Unknown durable state stays unconfirmed. */ }
++      }
++      if (phase !== 'preflight') {
++        storage.ctx.logger.warn('session deletion remains unconfirmed: %s', error);
++        return unconfirmed(id);
++      }
 +      if (error instanceof Refusal) return failure(id, error.code, error.message);
 +      if (error instanceof SessionAlreadyOwnedError || ['EAGAIN', 'EWOULDBLOCK'].includes(error?.code)) {
 +        return failure(id, 'writer-held', 'A legal writer or namespace operation holds ownership.');
 +      }
-+      storage.ctx.logger.warn('session deletion did not complete: %s', error);
-+      return failure(id, 'unavailable', 'Deletion did not complete; refresh authoritative membership before retrying.');
++      storage.ctx.logger.warn('session deletion refused before commit: %s', error);
++      return failure(id, 'unavailable', 'Deletion was refused before its durable commit.');
 +    }
 +  }
-+  return { version: 1, membership, capability, validateParent, remove };
++  return { version: 2, membership, capability, validateParent, remove, has, assertWritable, recoveryRequirements, recover };
++}
+diff --git a/lib/deletion-intent.js b/lib/deletion-intent.js
+new file mode 100644
+--- /dev/null
++++ b/lib/deletion-intent.js
+@@ -0,0 +1,98 @@
++// SPDX-License-Identifier: MIT
++// Copyright (c) 2026 GXDE AIOS contributors
++// Author: PublicOwnerAuthor. Durable decisions owned by the official JSONL backend.
++import { access, mkdir, open, readFile, readdir, rename, unlink } from 'node:fs/promises';
++import { createHash, randomBytes } from 'node:crypto';
++import { dirname, join } from 'node:path';
++
++export const DELETION_OWNERS = ['workspaceRegistry', 'sessionProjectionCache', 'sessionQuery'];
++
++/** Call mutations only while holding the backend's kernel namespace lease. */
++export function createDeletionJournal(storage) {
++  const directory = join(storage.root, '.session-deletions');
++  function paths(id) {
++    const key = createHash('sha256').update(id).digest('hex');
++    return { intent: join(directory, key + '.intent.json'), receipt: join(directory, key + '.receipt.json') };
++  }
++  async function exists(path) {
++    try { await access(path); return true; }
++    catch (error) { if (error.code === 'ENOENT') return false; throw error; }
++  }
++  async function has(id) {
++    const p = paths(id);
++    return await exists(p.receipt) || await exists(p.intent);
++  }
++  async function load(path) {
++    try { return JSON.parse(await readFile(path, 'utf8')); }
++    catch (error) { if (error.code === 'ENOENT') return undefined; throw error; }
++  }
++  function validate(record, id, phase) {
++    if (!record || record.version !== 1 || record.sessionId !== id || record.phase !== phase) {
++      throw new Error('Invalid durable session deletion record.');
++    }
++    if (phase === 'committed' && (!record.header || record.header.id !== id ||
++        !Array.isArray(record.owners) || record.owners.some(name => !DELETION_OWNERS.includes(name)))) {
++      throw new Error('Invalid durable session deletion intent.');
++    }
++    return record;
++  }
++  async function read(id) {
++    const p = paths(id);
++    const receipt = await load(p.receipt);
++    if (receipt !== undefined) return validate(receipt, id, 'complete');
++    const intent = await load(p.intent);
++    return intent === undefined ? undefined : validate(intent, id, 'committed');
++  }
++  async function atomic(path, record) {
++    const created = await mkdir(directory, { recursive: true, mode: 0o700 });
++    if (created !== undefined) {
++      await storage.syncDirPosix(dirname(storage.root));
++      await storage.syncDirPosix(storage.root);
++    }
++    const temporary = path + '.' + randomBytes(8).toString('hex') + '.tmp';
++    try {
++      const file = await open(temporary, 'wx', 0o600);
++      try {
++        await file.writeFile(JSON.stringify(record) + '\n');
++        await file.sync();
++      } finally { await file.close(); }
++      await rename(temporary, path);
++      await storage.syncDirPosix(directory);
++    } finally {
++      try { await unlink(temporary); }
++      catch (error) { if (error.code !== 'ENOENT') throw error; }
++    }
++  }
++  async function publish(record) {
++    await atomic(paths(record.sessionId).intent, record);
++  }
++  async function acknowledge(id) {
++    try { await unlink(paths(id).intent); }
++    catch (error) { if (error.code !== 'ENOENT') throw error; }
++    await storage.syncDirPosix(directory);
++  }
++  async function complete(id) {
++    // Keep a minimal durable receipt, not the header or any conversation content.
++    // It both makes acknowledgement recoverable and prevents deleted-ID reuse.
++    await atomic(paths(id).receipt, { version: 1, phase: 'complete', sessionId: id });
++    await acknowledge(id);
++  }
++  async function pending() {
++    let entries;
++    try { entries = await readdir(directory, { withFileTypes: true }); }
++    catch (error) { if (error.code === 'ENOENT') return []; throw error; }
++    const records = [];
++    for (const entry of entries) {
++      if (!entry.isFile() || !entry.name.endsWith('.intent.json')) continue;
++      const intent = await load(join(directory, entry.name));
++      if (intent === undefined) continue;
++      if (typeof intent.sessionId !== 'string' || paths(intent.sessionId).intent !== join(directory, entry.name)) {
++        throw new Error('Deletion intent filename does not match its identity.');
++      }
++      const state = await read(intent.sessionId);
++      if (state !== undefined) records.push(state);
++    }
++    return records;
++  }
++  return { has, read, publish, complete, acknowledge, pending };
 +}
 diff --git a/package.json b/package.json
 --- a/package.json
 +++ b/package.json
-@@ -25,6 +25,7 @@
+@@ -25,6 +25,8 @@
    "files": [
      "locale/*.json",
      "lib/index.js",
 +    "lib/deletion.js",
++    "lib/deletion-intent.js",
      "lib/worker.cjs",
      "lib/types/**/*.d.ts"
    ],

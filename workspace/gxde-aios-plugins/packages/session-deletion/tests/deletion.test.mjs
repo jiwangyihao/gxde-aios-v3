@@ -159,7 +159,9 @@ test('cold writer-held refusal preserves revision; successful delete removes raw
     await assert.rejects(readFile(location), { code: 'ENOENT' });
     assert.deepEqual(await readdir(dirname(location)), ['session.lock']);
     await assert.rejects(readHandle.read());
-    assert.equal((await f.ctx.agentLoop.deleteSession('owned')).error.code, 'not-found');
+    assert.deepEqual(await f.ctx.agentLoop.deleteSession('owned'), { deleted: true, sessionId: 'owned' });
+    assert.equal((await f.ctx.agentLoop.deleteSession('never-existed')).error.code, 'not-found');
+    await assert.rejects(f.ctx.sessionPersistence.create(header('owned')));
     await f.close();
     const cold = await fixture(root, { compression });
     assert.equal(await cold.ctx.sessionPersistence.stat('owned'), undefined);

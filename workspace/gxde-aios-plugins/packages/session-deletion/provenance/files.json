@@ -12,6 +12,13 @@
       "kind": "Original source, test, or public provenance"
     },
     {
+      "path": "packages/session-deletion/provenance/node-runtime-receipt.json",
+      "sha256": "8dc2d2e38a0c86d7506b3c4a8c21f4036db33929d47e04acc9902461520da0e2",
+      "author": "PublicOwnerAuthor",
+      "license": "MIT",
+      "kind": "Original source, test, or public provenance"
+    },
+    {
       "path": "packages/session-deletion/provenance/official-inputs.json",
       "sha256": "4f9ecd1b12bb0413828ba6fb00913c199331838e29fdaf65ee88b9248d289359",
       "author": "PublicOwnerAuthor",
@@ -27,14 +34,14 @@
     },
     {
       "path": "packages/session-deletion/provenance/patched-source-files.json",
-      "sha256": "e8e9f05770d9c47c26acb93356701545c5373bd6e5707e46ba152a68e6b72b05",
+      "sha256": "2d44ab8ceb3776db53125255f53b39da27b838fdab3987f08c0ddfa74c33720b",
       "author": "PublicOwnerAuthor",
       "license": "MIT",
       "kind": "Original source, test, or public provenance"
     },
     {
       "path": "packages/session-deletion/provenance/patches.json",
-      "sha256": "dc2214fc3a0d5fb90b240cd6fc18eb4abb34cf228bcd5f8be26a6839d24f2776",
+      "sha256": "3a028857f9f7231dbc891b3747953525729b5c27e00e07fbcfa67504e25f4df6",
       "author": "PublicOwnerAuthor",
       "license": "MIT",
       "kind": "Original source, test, or public provenance"
@@ -62,7 +69,7 @@
     },
     {
       "path": "packages/session-deletion/tests/deletion.test.mjs",
-      "sha256": "2fbbc7685d400b2f14255fccfbff5fb2930fe8c6185404b759e07d38696aa519",
+      "sha256": "7f7d168ef66d731d8e5976321bcb0078e24afa156175066e807f1bc678e7c6e6",
       "author": "PublicOwnerAuthor",
       "license": "MIT",
       "kind": "Original source, test, or public provenance"
@@ -96,15 +103,36 @@
       "kind": "Original source, test, or public provenance"
     },
     {
+      "path": "packages/session-deletion/tests/recovery-reader.mjs",
+      "sha256": "6ac3b74e10df83f2ae757520f081e0cf8c533ba8dd9d18134b54733f628810e8",
+      "author": "PublicOwnerAuthor",
+      "license": "MIT",
+      "kind": "Original source, test, or public provenance"
+    },
+    {
+      "path": "packages/session-deletion/tests/failure-host.mjs",
+      "sha256": "02e3af34242c5f6e6ec3556850fe8acea697b952073df6f146f0284a689230e2",
+      "author": "PublicOwnerAuthor",
+      "license": "MIT",
+      "kind": "Original source, test, or public provenance"
+    },
+    {
+      "path": "packages/session-deletion/tests/recovery.test.mjs",
+      "sha256": "cc24578e316465c18b086e0a77419be88eab98236d1658fd65978dfc49704920",
+      "author": "PublicOwnerAuthor",
+      "license": "MIT",
+      "kind": "Original source, test, or public provenance"
+    },
+    {
       "path": "packages/session-deletion/index.mjs",
-      "sha256": "64a461dcb559945fdad850918f1ea676959838085c6abdfdb1f05a9d3f506d60",
+      "sha256": "6ff8a382964ce2ebe4582d59b85607399c819b94cfcfbee647da8a9d08d0d201",
       "author": "PublicOwnerAuthor",
       "license": "MIT",
       "kind": "Original source, test, or public provenance"
     },
     {
       "path": "patches/dsh-session-query-sqlite-0.2.2-rc.1-permanent-delete.patch",
-      "sha256": "b98fe9553053dba668ab785ed02b9f433127d5336c6fac5f9cd43556f966dc3a",
+      "sha256": "e21221509c7564e0af6a7c3f22276b7d645282255612ec704dafa77e4f35347e",
       "author": "PublicOwnerAuthor",
       "license": "MIT",
       "kind": "Independent official-source modification",
@@ -117,7 +145,7 @@
     },
     {
       "path": "patches/dsh-agent-loop-0.2.2-rc.1-permanent-delete.patch",
-      "sha256": "49248807fb2f46b12244f210390bcac2c4210b82b3d5e65818872e45ce442b26",
+      "sha256": "53e20c8c67ba77f16deb22abb4a2892f15655eda7b1de04fbf448061c4540383",
       "author": "PublicOwnerAuthor",
       "license": "MIT",
       "kind": "Independent official-source modification",
@@ -143,7 +171,7 @@
     },
     {
       "path": "patches/dsh-session-persistence-jsonl-0.2.2-rc.1-permanent-delete.patch",
-      "sha256": "4e7dbadc680d1089c2aaff795fc6ce48c0d52029f33a1dfe4c081dc68f991ce7",
+      "sha256": "b62bce05a25d644d3b553b236e7e1e55915ee4fc27e7a52e23a6ec64107f10aa",
       "author": "PublicOwnerAuthor",
       "license": "MIT",
       "kind": "Independent official-source modification",
@@ -169,7 +197,7 @@
     },
     {
       "path": "packages/session-deletion/provenance/install-inputs.json",
-      "sha256": "6a4b3550f54d48b28f741992b6a787b95db9303e0d038cf959d030b579b8a0e4",
+      "sha256": "c5b0401a12ada814dbf2e0e5da3d09545ea12ec5ae7152a993987362722822aa",
       "author": "PublicOwnerAuthor",
       "license": "MIT",
       "kind": "Original source, test, or public provenance"

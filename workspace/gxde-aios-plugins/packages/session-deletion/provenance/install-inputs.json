@@ -37,7 +37,8 @@
   "packaging": {
     "workspace": "packages/session-deletion",
     "requiredOfficialPackageFiles": [
-      "@deepseek-ai/dsh-session-persistence-jsonl/lib/deletion.js"
+      "@deepseek-ai/dsh-session-persistence-jsonl/lib/deletion.js",
+      "@deepseek-ai/dsh-session-persistence-jsonl/lib/deletion-intent.js"
     ],
     "nativePackages": [
       "@deepseek-ai/node-addon-system@0.1.2",
@@ -45,7 +46,7 @@
     ]
   },
   "tests": {
-    "command": "node --test --test-concurrency=1 packages/session-deletion/tests/deletion.test.mjs packages/session-deletion/tests/derived.test.mjs",
+    "command": "node --test --test-concurrency=1 packages/session-deletion/tests/deletion.test.mjs packages/session-deletion/tests/derived.test.mjs packages/session-deletion/tests/recovery.test.mjs",
     "requiredEnvironment": {
       "GXDE_DELETION_QA_ROOT": "A new private QA directory outside the product tree",
       "GXDE_DELETION_PRISTINE_CACHE": "Verified pristine official 0.2.2-rc.1 projection-cache module with dependencies resolvable"

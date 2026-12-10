@@ -59,7 +59,7 @@
     "license": "MIT",
     "origin": "independent modification of hash-verified official published source",
     "officialSha256": "dbecf83320e10d93d735b3d01384ab817a0b90102ccecb0a22c013c71dfe70a0",
-    "resultSha256": "7292ad8a41bd77516a4d6f778c5d09bde164a624cdccf058d51d2f3a1ccbb943",
+    "resultSha256": "76f5f771233ec5fa935eb6e6e5b88e7bd39392bfce2ff4ace3eb88720745e982",
     "officialURL": "https://registry.npmjs.org/@deepseek-ai/dsh-session-query-sqlite/-/dsh-session-query-sqlite-0.2.2-rc.1.tgz",
     "officialIntegrity": "sha512-yAo2bNh4Jj2EQQFGXeC5kiBzTA0RC79SYftOPu+wHcxFzv9QBS/YxMINdBLgMq8ZrzgVwfYY9/ppc3l7v4Pejw==",
     "originalCopyright": "2026 DeepSeek"
@@ -85,7 +85,7 @@
     "license": "MIT",
     "origin": "independent modification of hash-verified official published source",
     "officialSha256": "69efef5f84dddf947032bc1425067878fa610416c8885acde2ded9b01230c9b7",
-    "resultSha256": "b99c19d00ed2f3e57514d95729b71fb24d685542719e8e70b766a25dfd0d3142",
+    "resultSha256": "1292cbf26941b9a6afd21d5faff4de0fb99d8bbc73d32db664150e6c5a8ac363",
     "officialURL": "https://registry.npmjs.org/@deepseek-ai/dsh-session-persistence-jsonl/-/dsh-session-persistence-jsonl-0.2.2-rc.1.tgz",
     "officialIntegrity": "sha512-HZTI2tikM6osoH+b6OlDppQYMDy6UVn0/s/XRX3TnvbOgO27FmXMlKy93Ma5GgiqWWugzsqyzruB7t1Y3SPS3Q==",
     "originalCopyright": "2026 DeepSeek"
@@ -98,7 +98,20 @@
     "license": "MIT",
     "origin": "independent original source",
     "officialSha256": null,
-    "resultSha256": "4bc6804d325413829c50031cac35b733f147cbfa470156425b0ec249612f7ae6",
+    "resultSha256": "8aaa793b98bbbb0d1cb67b91940dfaffbf14ebfb3071ed60caf4c78ba87971e3",
+    "officialURL": "https://registry.npmjs.org/@deepseek-ai/dsh-session-persistence-jsonl/-/dsh-session-persistence-jsonl-0.2.2-rc.1.tgz",
+    "officialIntegrity": "sha512-HZTI2tikM6osoH+b6OlDppQYMDy6UVn0/s/XRX3TnvbOgO27FmXMlKy93Ma5GgiqWWugzsqyzruB7t1Y3SPS3Q==",
+    "originalCopyright": null
+  },
+  {
+    "package": "@deepseek-ai/dsh-session-persistence-jsonl",
+    "version": "0.2.2-rc.1",
+    "path": "lib/deletion-intent.js",
+    "author": "PublicOwnerAuthor",
+    "license": "MIT",
+    "origin": "independent original source",
+    "officialSha256": null,
+    "resultSha256": "552591a018fb04c82326d910073d7ab7501845c735b062b660b7069227876ddf",
     "officialURL": "https://registry.npmjs.org/@deepseek-ai/dsh-session-persistence-jsonl/-/dsh-session-persistence-jsonl-0.2.2-rc.1.tgz",
     "officialIntegrity": "sha512-HZTI2tikM6osoH+b6OlDppQYMDy6UVn0/s/XRX3TnvbOgO27FmXMlKy93Ma5GgiqWWugzsqyzruB7t1Y3SPS3Q==",
     "originalCopyright": null
@@ -111,7 +124,7 @@
     "license": "MIT",
     "origin": "independent modification of hash-verified official published source",
     "officialSha256": "166cea8d3e9a014c70b07f22197a06ef31cce1ec10177053f58c444c6b68808f",
-    "resultSha256": "0224d5a21a9fb3dac67097febb9b7ae3aa8297129ce9ce2161c8ba35de6d651d",
+    "resultSha256": "c022e3f278abddfeee483666dbfabeb23a4dc57f3bbe8c3cb2cc23adc9ed7149",
     "officialURL": "https://registry.npmjs.org/@deepseek-ai/dsh-session-persistence-jsonl/-/dsh-session-persistence-jsonl-0.2.2-rc.1.tgz",
     "officialIntegrity": "sha512-HZTI2tikM6osoH+b6OlDppQYMDy6UVn0/s/XRX3TnvbOgO27FmXMlKy93Ma5GgiqWWugzsqyzruB7t1Y3SPS3Q==",
     "originalCopyright": "2026 DeepSeek"
@@ -124,7 +137,7 @@
     "license": "MIT",
     "origin": "independent modification of hash-verified official published source",
     "officialSha256": "a6fa8e0c7c90191caf5f4a3bb5c624a86e9845cf3c79d020b71420d0e20ae4c1",
-    "resultSha256": "0bcedfca2097d94d4d6a8f25557d390267bd285f75421b7bdb582b2d2575ddb2",
+    "resultSha256": "5b8b90afccd8511f3cbc30b82351ff597072e5457568b869407b2dc0cdb7196a",
     "officialURL": "https://registry.npmjs.org/@deepseek-ai/dsh-agent-loop/-/dsh-agent-loop-0.2.2-rc.1.tgz",
     "officialIntegrity": "sha512-LsmoSB/wckh2bNVMIKan+6G3QlAYM9Uhthh+9ti6N5AXqFqR7m7gWdEbQ/MWks9DgjWw/EP6x943UBga+TADCA==",
     "originalCopyright": "2026 DeepSeek"
@@ -137,7 +150,7 @@
     "license": "MIT",
     "origin": "independent modification of hash-verified official published source",
     "officialSha256": "950ac8fd8c6d69cd990a5a30957ead11919e4b8d8a62b32393607a116218e205",
-    "resultSha256": "894a369e5e96ad9e07d027205233fb0976678941efcf13867000d13b9e8be05d",
+    "resultSha256": "91da227460eb1ec85342f468d37af9932d9e58dc06f19e1a5d818b45c80650d1",
     "officialURL": "https://registry.npmjs.org/@deepseek-ai/dsh-agent-loop/-/dsh-agent-loop-0.2.2-rc.1.tgz",
     "officialIntegrity": "sha512-LsmoSB/wckh2bNVMIKan+6G3QlAYM9Uhthh+9ti6N5AXqFqR7m7gWdEbQ/MWks9DgjWw/EP6x943UBga+TADCA==",
     "originalCopyright": "2026 DeepSeek"

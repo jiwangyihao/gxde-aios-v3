@@ -20,6 +20,12 @@ function reply(response, status, value, extra = {}) {
 function error(code, message, sessionId) {
   return { deleted: false, ...(sessionId === undefined ? {} : { sessionId }), error: { code, message } };
 }
+function unconfirmed(sessionId) {
+  return { sessionId, status: 'unconfirmed', error: {
+    code: 'deletion-unconfirmed',
+    message: 'Deletion outcome is not yet confirmed; recovery is pending. Refresh authoritative state; do not resubmit.',
+  } };
+}
 async function body(request) {
   const chunks = [];
   let size = 0;
@@ -43,6 +49,8 @@ export function apply(ctx) {
   let closing = false;
   for (const [path, method] of Object.entries(routes)) {
     ctx.webServer.register({ kind: 'exact', path, handler(request, response) {
+      let submitted = false;
+      let id;
       const work = (async () => {
         const admission = ctx.connection.admit(request);
         if ('rejection' in admission) {
@@ -57,8 +65,8 @@ export function apply(ctx) {
           reply(response, 405, error('unavailable', 'Method not allowed.'), { allow: method });
           return;
         }
-        const installed = ctx.agentLoop.deletionVersion === 1 &&
-          ctx.sessionPersistence.deletionAuthority?.version === 1;
+        const installed = ctx.agentLoop.deletionVersion === 2 &&
+          ctx.sessionPersistence.deletionAuthority?.version === 2;
         if (method === 'GET') {
           const capability = !closing && installed
             ? await ctx.sessionPersistence.deletionCapability()
@@ -66,7 +74,6 @@ export function apply(ctx) {
           reply(response, 200, capability);
           return;
         }
-        let id;
         try { id = await body(request); }
         catch (failure) {
           reply(response, 400, error('unavailable', failure.message));
@@ -77,11 +84,15 @@ export function apply(ctx) {
           return;
         }
         // Each explicit native POST is one operation; no batch expansion or replay.
+        submitted = true;
         const receipt = await ctx.agentLoop.deleteSession(id);
-        reply(response, receipt.deleted ? 200 : receipt.error.code === 'not-found' ? 404 : 409, receipt);
+        const status = receipt.deleted === true ? 200 : receipt.status === 'unconfirmed' ? 503
+          : receipt.error.code === 'not-found' ? 404 : receipt.error.code === 'unavailable' ? 503 : 409;
+        reply(response, status, receipt);
       })().catch(failure => {
         ctx.logger.warn('session deletion request failed: %s', failure);
-        if (!response.headersSent) reply(response, 503, error('unavailable', 'The operation could not be completed.'));
+        if (!response.headersSent) reply(response, 503, submitted ? unconfirmed(id)
+          : error('unavailable', 'The operation was not submitted.', id));
         else response.end();
       });
       inFlight.add(work);

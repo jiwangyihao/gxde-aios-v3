@@ -33,19 +33,21 @@ diff --git a/lib/index.js b/lib/index.js
  		if (this.phase.kind !== "idle") {
  			if (abortedCancelCause(this.phase.abort.signal)?.kind !== "disposed" && (this.phase.kind === "maintenance" || wakeAfterAbort)) this.phase.wakeRequested = true;
  			return;
-@@ -1325,6 +1329,33 @@
+@@ -1325,6 +1329,35 @@
  	runtime;
  	modelProjectionHandle;
  	inboxProjectionHandle;
-+	deletionVersion = 1;
++	deletionVersion = 2;
 +	deletionOwners = new Map();
 +	/** Permanent deletion delegates to persistence, retaining its exact original writer. */
 +	async deleteSession(id) {
 +		const ctx = this.runtime.ctx;
 +		const failure = (code, message) => ({ deleted: false, sessionId: id, error: { code, message } });
 +		const persistence = ctx.get("sessionPersistence");
-+		if (persistence?.deletionAuthority?.version !== 1) return failure("unavailable", "The persistence owner does not support deletion.");
++		if (persistence?.deletionAuthority?.version !== 2) return failure("unavailable", "The persistence owner does not support recoverable deletion.");
 +		const owned = this.deletionOwners.get(id);
++		if (await persistence.hasSessionDeletion(id)) return persistence.deleteSession(id,
++			owned?.agent.deletionReserved && this.deletionOwners.get(id) === owned ? owned : void 0);
 +		const live = ctx.agents.get(id);
 +		if (!owned) {
 +			if (live || ctx.sessions.get(id)) return failure("writer-held", "Another lifecycle owns this session.");
@@ -61,13 +63,13 @@ diff --git a/lib/index.js b/lib/index.js
 +			receipt = await persistence.deleteSession(id, owned);
 +			return receipt;
 +		} finally {
-+			if (!receipt?.deleted && this.deletionOwners.get(id) === owned) agent.deletionReserved = false;
++			if (receipt?.deleted === false && this.deletionOwners.get(id) === owned) agent.deletionReserved = false;
 +		}
 +	}
  	constructor(ctx, config) {
  		super(ctx, "agentLoop");
  		this.config = {
-@@ -1502,6 +1533,7 @@
+@@ -1502,6 +1535,7 @@
  			try {
  				detachAgent?.();
  				detachSession?.();
@@ -75,7 +77,7 @@ diff --git a/lib/index.js b/lib/index.js
  			} finally {
  				untrack();
  			}
-@@ -1579,6 +1611,7 @@
+@@ -1579,6 +1613,7 @@
  					await loopCtx.agents.announce(agent, source, abort.signal);
  					assertLive();
  					ready = true;
@@ -86,7 +88,7 @@ diff --git a/lib/index.js b/lib/index.js
 diff --git a/lib/types/index.d.ts b/lib/types/index.d.ts
 --- a/lib/types/index.d.ts
 +++ b/lib/types/index.d.ts
-@@ -81,6 +81,12 @@
+@@ -81,6 +81,17 @@
          resumeSessionId?: SessionId;
      })[];
  }
@@ -95,15 +97,20 @@ diff --git a/lib/types/index.d.ts b/lib/types/index.d.ts
 +    deleted: false;
 +    sessionId: SessionId;
 +    error: { code: 'session-active' | 'session-related' | 'writer-held' | 'not-found' | 'unavailable'; message: string };
++} | {
++    deleted?: undefined;
++    sessionId: SessionId;
++    status: 'unconfirmed';
++    error: { code: 'deletion-unconfirmed'; message: string };
 +};
  /** Concrete agent factory and driver service. */
  export declare class AgentLoop extends Service implements AgentFactory {
      static inject: string[];
-@@ -96,6 +102,9 @@
+@@ -96,6 +107,9 @@
      private readonly runtime;
      private modelProjectionHandle;
      private inboxProjectionHandle;
-+    readonly deletionVersion: 1;
++    readonly deletionVersion: 2;
 +    /** Delete one idle, unrelated session through its original persistence owner. */
 +    deleteSession(id: SessionId): Promise<SessionDeletionReceipt>;
      constructor(ctx: Context, config: Config);
