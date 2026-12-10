@@ -1,6 +1,16 @@
 # 实机与视觉验收进度
 
-**原版视觉并排 4/4；功能实机从签收时的 57/144 增至 60/144。** 余 84 项待实机整行验收，F111 已取消，不在分母。[视觉签收时的进度快照](https://github.com/jiwangyihao/gxde-aios-v3/blob/f42be9dd95c0d48133266ec8b62a193628c0ca07/README.md) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [历次图片出处](GXDE-VISUAL-IMAGES.md)
+**原版视觉并排 4/4 组已签收。功能实机六项新增，57 → 60 → 63/144，余 81 项。** F111 已取消，不计入分母。[签收时的进度快照](https://github.com/jiwangyihao/gxde-aios-v3/blob/7c811d042ce309070ca09a4e34897b44695651bc/README.md) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [历次图片出处](GXDE-VISUAL-IMAGES.md)
+
+## 写入结果、扩展授权与 SDK 会话恢复
+
+三项均在 GXDE OS 25.5 上使用正式安装件 `44ceba8c` 验证，专项来源 `89ea04d4`。F098 经过桌面实窗，F117 与 F119 在正式宿主入口操作。
+
+| 项目 | 实机结果 |
+| --- | --- |
+| [F098 文件编辑与写入](../../workspace/gxde-aios-plugins/packages/workspace/test/file-write-host.mjs) | 重新打开原会话，三张 Qt 卡片分别显示写入成功、冲突失败和拒写失败，正文与各自宿主回执一致。文件内容保持原结果，工具重放 0 次。驱动和宿主退出 0；采集完成后测具以 SIGTERM 结束 Qt（-15）。 |
+| [F117 扩展示例](../../workspace/gxde-aios-plugins/packages/workspace/test/mcp-legacy-install-host.mjs) | 显式批准后离线安装；一次允许只执行 1 次，拒绝或撤回均执行 0 次。迟到的回复未恢复授权，卸载成功，专项退出 0。 |
+| [F119 正式 SDK 会话](../../workspace/contracts/protocol/sdk-consumer/external.mjs) | 外部程序用正式 SDK 连接三代宿主，按 B、A 顺序恢复两个会话及各自工作目录，仅 A 继续操作。7 次拒绝检查通过，旧记录未被当作原生会话，模型请求 0 次，专项退出 0。 |
 
 ## 功能冲刺首批：文件搜索、项目记忆、同名技能
 
@@ -12,7 +22,7 @@
 | [F105 项目记忆](../../workspace/gxde-aios-plugins/packages/workspace/test/project-memory-host.mjs) | 两个合成项目分别写入标记，切换后只显示本项目标记；换进程、开新会话后仍不串项。未调用模型。 |
 | [F106 同名技能](../../workspace/gxde-aios-plugins/packages/workspace/test/skill-conflict-host.mjs) | 七种状态验证：同名时明确提示采用哪个来源；移除高优先级副本后，重新读到用户副本。只验发现与加载，不声称执行过技能。 |
 
-F096 的目录越界拒绝不能证明普通文件也按工作区拒绝；F098 的宿主正确报告冲突，但尚缺同一结果在正式 Qt 卡片上的验证。两项本批均不加分。
+首批时 F098 只有宿主结果，第二批才补齐同一批会话对应的三张正式 Qt 卡片。F096 仍只证明越界目录和无权限文件被拒，尚缺普通文件按工作区边界拒读的证据。
 
 ## 分词和真实地址：签收的四张原窗
 
