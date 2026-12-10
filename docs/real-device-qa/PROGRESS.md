@@ -1,6 +1,15 @@
 # 实机与视觉验收进度
 
-**原版视觉并排 4/4 组已签收，功能实机 71/144，余 73 项。** F111 已取消，不计入分母。[视觉签收时的 57 项快照](https://github.com/jiwangyihao/gxde-aios-v3/blob/7c811d042ce309070ca09a4e34897b44695651bc/README.md) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [当前实机图库和逐图换图表](GXDE-VISUAL-IMAGES.md)。
+**原版视觉并排 4/4 组已签收，功能实机 73/144，余 71 项。** F111 已取消，不计入分母。[视觉签收时的 57 项快照](https://github.com/jiwangyihao/gxde-aios-v3/blob/7c811d042ce309070ca09a4e34897b44695651bc/README.md) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [当前实机图库和逐图换图表](GXDE-VISUAL-IMAGES.md)。
+
+## 第三批：MiniMax 工具流与 Z.AI 字段拒绝
+
+与 F072 分列，本批比上次公开的 70 项增加 F070、F072、F075 三项，均用 GXDE OS 原机、正式安装件 `44ceba8c` 和自有回环接收端。
+
+- **F070 · MiniMax。** 随包 `minimax/MiniMax-M2.7` 使用 Anthropic Messages。工具参数 JSON 分四段送达，含跨包 UTF-8 字符；参数还不完整或已经完整但尚未收到结束标志时，均未执行工具。结束后标准 `read` 只读取指定行一次。第二笔请求的工具调用 ID、参数、结果和最终应答均与宿主记录一致。HTTP 400 对照没有执行工具。
+- **F075 · Z.AI。** 随包 `zai` 对 `zaiToolStream`、`qaUnsupportedField`、`forceAdaptiveThinking` 三项配置逐项返回 `settings/rejected`，并指出被拒字段。配置和修订不变，出站请求为零。实际携带 `tool_stream` 的请求被自有接收端以 HTTP 400 拒绝，会话报告 `INVALID_REQUEST` 并点名该字段，没有删字段或重发。前后两笔正常请求均完成。
+
+两个专项的宿主子进程、驱动均退出 0。结果不证明商业服务、额度或回答质量；受控接收端的 400 也不是对公网 Z.AI 行为的判断。
 
 ## 第三批：Kimi 思考能力按声明选择
 
