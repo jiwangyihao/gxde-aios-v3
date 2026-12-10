@@ -10,6 +10,7 @@ GX.Frame {
     required property var autoPopupGate
     signal audioRequested(var item, Item source)
     signal viewAddressRequested(string itemId, Item source)
+    signal segmentRequested(string itemId, Item source)
     readonly property var entry: portalWindow.currentItem
     readonly property bool imageEntry: entry.kind === "image" && !entry.inspectOnly
     readonly property bool compactImageActions: imageEntry && portalWindow.dropContext && !moreActions.checked
@@ -152,9 +153,11 @@ GX.Frame {
                             enabled: modelData.enabled && (!modelData.model || factory.portalWindow.selectionAllowsModel)
                             selectedIds: [factory.portalWindow.factoryId]
                             acceptsDrop: actionId !== "decode"
-                            activate: () => actionId === "decode"
-                                ? factory.viewAddressRequested(factory.portalWindow.factoryId, itemAction)
-                                : store.runActions(selectedIds, actionId, itemAction.Window.window)
+                            activate: () => {
+                                if (actionId === "decode") factory.viewAddressRequested(factory.portalWindow.factoryId, itemAction)
+                                else if (actionId === "segment") factory.segmentRequested(factory.portalWindow.factoryId, itemAction)
+                                else store.runActions(selectedIds, actionId, itemAction.Window.window)
+                            }
                             onRejected: reason => factory.portalWindow.showMessage(reason)
                         }
                     }

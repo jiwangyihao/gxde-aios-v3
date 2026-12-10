@@ -93,7 +93,7 @@ PortalDialog {
             ScrollBar.vertical: GX.ScrollBar { id: bar }
             Flow {
                 id: wordFlow
-                x: viewport.mirrored ? bar.width : 0
+                x: LayoutMirroring.enabled ? bar.width : 0
                 width: Math.max(1, viewport.width - bar.width)
                 spacing: Metrics.spaceS
                 Repeater {

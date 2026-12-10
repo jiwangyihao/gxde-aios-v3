@@ -42,7 +42,7 @@ GX.ApplicationWindow {
             || windowGrid.nativeGuide || platform.gridActive || platform.gridBusy || store.stagingPending
             || previewRequestId !== "" || previewDialog.visible || itemMenu.visible || selectionMenu.visible
             || textDialog.visible || resultDialog.visible || removeDialog.visible || localOpenConfirm.visible
-            || audioDetails.visible || speechDialog.visible || segmentDialog.visible
+            || audioDetails.visible || speechDialog.visible || segmentDialog.visible || decodedAddressDialog.visible
     readonly property bool idleEligible: visible && !automaticOpening && visibility === Window.Windowed
             && store.portalReady && store.hasStagedItems
     function pointerInside() {
@@ -427,7 +427,7 @@ GX.ApplicationWindow {
         Keys.priority: Keys.AfterItem
         Keys.onPressed: event => {
             if (audioDetails.visible || removeDialog.visible || localOpenConfirm.visible || textDialog.visible || resultDialog.visible
-                    || segmentDialog.visible || previewDialog.visible || itemMenu.visible || selectionMenu.visible) return
+                    || segmentDialog.visible || decodedAddressDialog.visible || previewDialog.visible || itemMenu.visible || selectionMenu.visible) return
             for (let node = portal.activeFocusItem; node; node = node.parent) {
                 if (node instanceof TextInput || node instanceof TextEdit) return
             }
@@ -730,6 +730,7 @@ GX.ApplicationWindow {
                     autoPopupGate: portal.autoPopup
                     onAudioRequested: (item, source) => audioDetails.inspect(item, source)
                     onSegmentRequested: (itemId, source) => segmentDialog.requestItem(itemId, source)
+                    onViewAddressRequested: (itemId, source) => decodedAddressDialog.request(itemId, source)
                 }
             }
         }
@@ -860,6 +861,7 @@ GX.ApplicationWindow {
                 enabled: modelData.enabled
                 onTriggered: {
                     if (modelData.id === "segment") segmentDialog.requestItem(itemMenu.itemId, itemMenu.opener)
+                    else if (modelData.id === "decode") decodedAddressDialog.request(itemMenu.itemId, itemMenu.opener)
                     else portal.store.runAction(itemMenu.itemId, modelData.id, portal)
                 }
             }
@@ -975,6 +977,13 @@ GX.ApplicationWindow {
         onCopyRequested: text => portal.platform.copyText(text)
     }
 
+    PortalDecodedAddressDialog {
+        id: decodedAddressDialog
+        transientParent: portal
+        store: portal.store
+        onCopyRequested: address => portal.platform.copyText(address)
+    }
+
     PortalDialog {
         id: localOpenConfirm
         property string itemId
@@ -1032,6 +1041,8 @@ GX.ApplicationWindow {
         property bool saveUnconfirmed: false
         title: qsTr("添加文本或链接")
         transientParent: portal
+        // Both transient windows may be active; only the foreground reader owns Cancel.
+        closeOnEscape: active && !(segmentDialog.visible && segmentDialog.transientParent === textDialog)
         onOpened: inputText.forceActiveFocus()
         ColumnLayout {
             anchors.fill: parent

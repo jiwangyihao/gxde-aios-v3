@@ -336,6 +336,10 @@
     </context>
     <context>
         <name>PortalWindow</name>
+        <message><source>查看地址</source><translation>View address</translation></message>
+        <message><source>复制地址</source><translation>Copy address</translation></message>
+        <message><source>整理空白</source><translation>Trim spaces</translation></message>
+        <message><source>起草待办</source><translation>Draft to-do</translation></message>
         <message>
             <source>添加文本</source>
             <translation>Add text</translation>
@@ -2045,6 +2049,8 @@ Text and images remain local. Check the conversation list, then explicitly resto
             <source>整理首尾空白</source>
             <translation>Trim whitespace</translation>
         </message>
+        <message><source>查看真实地址</source><translation>View decoded address</translation></message>
+        <message><source>复制真实地址</source><translation>Copy decoded address</translation></message>
         <message>
             <source>提取链接与邮箱</source>
             <translation>Extract links and email addresses</translation>
@@ -5331,5 +5337,12 @@ Conversation ID: %2</translation>
         <message><source>还没有选中词语</source><translation>No words selected</translation></message>
         <message><source>已复制 %1 个</source><translation>Copied: %1</translation></message>
         <message><source>关闭</source><translation>Close</translation></message>
+    </context>
+    <context>
+        <name>PortalDecodedAddressDialog</name>
+        <message><source>真实地址</source><translation>Decoded address</translation></message>
+        <message><source>解出的地址</source><translation>Decoded address text</translation></message>
+        <message><source>确定</source><translation>OK</translation></message>
+        <message><source>复制</source><translation>Copy</translation></message>
     </context>
 </TS>
