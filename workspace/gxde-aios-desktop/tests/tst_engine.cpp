@@ -168,6 +168,7 @@ public:
     QStringList deletePosts;
     QString rejectedId, mismatchedId;
     QString rejectionCode = QStringLiteral("writer-held");
+    QByteArray deletionRefusalContentType = QByteArrayLiteral("application/json");
     QSet<QString> holdDeleteIds;
     QHash<QString, QPointer<QTcpSocket>> heldDeletes;
     bool holdDeletionProbe = false;
@@ -301,10 +302,11 @@ public:
     {
         if (!sockets.isEmpty() && sockets.last()) sockets.last()->abort();
     }
-    static void http(QTcpSocket *socket, int status, const QByteArray &body, const QByteArray &extra = {})
+    static void http(QTcpSocket *socket, int status, const QByteArray &body, const QByteArray &extra = {},
+                     const QByteArray &contentType = QByteArrayLiteral("application/json"))
     {
-        const QByteArray headers = "HTTP/1.1 " + QByteArray::number(status) + " Response\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: "
-            + QByteArray::number(body.size()) + "\r\n" + extra + "\r\n";
+        const QByteArray headers = "HTTP/1.1 " + QByteArray::number(status) + " Response\r\nContent-Type: " + contentType
+            + "\r\nConnection: close\r\nContent-Length: " + QByteArray::number(body.size()) + "\r\n" + extra + "\r\n";
         socket->write(headers);
         socket->write(body);
         socket->disconnectFromHost();
@@ -372,7 +374,7 @@ private:
             if (holdDeleteIds.contains(id)) { heldDeletes.insert(id, socket); return; }
             if (id == rejectedId) {
                 http(socket, 409, QJsonDocument(QJsonObject{{"error", QJsonObject{
-                    {"code", rejectionCode}, {"message", "Synthetic authoritative refusal."}}}}).toJson());
+                    {"code", rejectionCode}, {"message", "Synthetic authoritative refusal."}}}}).toJson(), {}, deletionRefusalContentType);
                 return;
             }
             if (id == mismatchedId) {
@@ -492,6 +494,7 @@ private slots:
     void historyGapRepairAndLatePages();
     void controlsAndHistoricalBranch();
     void deletionPreservesUnconfirmedSessions();
+    void deletionBatchReceiptsStayBoundToSelectedIds_data();
     void deletionBatchReceiptsStayBoundToSelectedIds();
     void deletionRetiresOnConnectionChange_data();
     void deletionRetiresOnConnectionChange();
@@ -2857,12 +2860,21 @@ void EngineTest::deletionPreservesUnconfirmedSessions()
     QVERIFY(engine.deletionResults().isEmpty());
 }
 
+void EngineTest::deletionBatchReceiptsStayBoundToSelectedIds_data()
+{
+    QTest::addColumn<QByteArray>("contentType");
+    QTest::newRow("json") << QByteArray("application/json");
+    QTest::newRow("mixed-case-json-with-charset") << QByteArray("Application/JSON; charset=utf-8");
+}
+
 void EngineTest::deletionBatchReceiptsStayBoundToSelectedIds()
 {
+    QFETCH(QByteArray, contentType);
     HostPeer host;
     host.deletionSupported = true;
     host.rejectedId = "b";
     host.rejectionCode = "session-active";
+    host.deletionRefusalContentType = contentType;
     host.holdDeleteIds.insert("a");
     host.snapshots["guard"] = snapshot("guard");
     QVERIFY(host.start());
