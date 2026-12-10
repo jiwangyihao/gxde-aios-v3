@@ -9,7 +9,7 @@ GX.Frame {
     required property var portalWindow
     required property var autoPopupGate
     signal audioRequested(var item, Item source)
-    signal segmentRequested(string itemId, Item source)
+    signal viewAddressRequested(string itemId, Item source)
     readonly property var entry: portalWindow.currentItem
     readonly property bool imageEntry: entry.kind === "image" && !entry.inspectOnly
     readonly property bool compactImageActions: imageEntry && portalWindow.dropContext && !moreActions.checked
@@ -140,17 +140,20 @@ GX.Frame {
                             displayTitle: actionId === "ocr" ? qsTr("提取文字") : actionId === "describe" ? qsTr("生成描述")
                                 : factory.compactImageActions && actionId === "save_as" ? qsTr("保存图片…")
                                 : factory.compactImageActions && actionId === "todo" ? qsTr("添加到待办")
-                                // Keep 路径 / 空白 / 草稿 together without forcing a break on wider tiles.
-                                : actionId === "copy_path" || actionId === "trim" || actionId === "todo"
+                                : actionId === "decode" ? qsTr("查看地址") : actionId === "copy_decoded" ? qsTr("复制地址")
+                                : actionId === "trim" ? qsTr("整理空白")
+                                : actionId === "todo" && !factory.imageEntry ? qsTr("起草待办")
+                                : actionId === "copy_path" || actionId === "todo"
                                     ? title.replace(/([\u4e00-\u9fff])([\u4e00-\u9fff])$/, "$1\u2060$2") : title
                             Accessible.name: factory.compactImageActions ? displayTitle : title
-                            showGlyph: !factory.compactImageActions || actionId === "describe"
+                            showGlyph: actionId !== "decode" && (!factory.compactImageActions || actionId === "describe")
                             detail: modelData.model ? qsTr("需要模型 · 放入聊天草稿")
                                 : actionId === "todo" && factory.imageEntry ? qsTr("以图片名称创建待办草稿，确认后添加") : qsTr("本机操作")
                             enabled: modelData.enabled && (!modelData.model || factory.portalWindow.selectionAllowsModel)
                             selectedIds: [factory.portalWindow.factoryId]
-                            activate: () => actionId === "segment"
-                                ? factory.segmentRequested(factory.portalWindow.factoryId, itemAction)
+                            acceptsDrop: actionId !== "decode"
+                            activate: () => actionId === "decode"
+                                ? factory.viewAddressRequested(factory.portalWindow.factoryId, itemAction)
                                 : store.runActions(selectedIds, actionId, itemAction.Window.window)
                             onRejected: reason => factory.portalWindow.showMessage(reason)
                         }
