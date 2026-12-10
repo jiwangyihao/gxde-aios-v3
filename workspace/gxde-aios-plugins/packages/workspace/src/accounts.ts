@@ -54,7 +54,7 @@ function endpoint(value: unknown): string {
 }
 
 interface Action {
-  op: 'create' | 'edit' | 'delete' | 'switch';
+  op: 'create' | 'edit' | 'delete' | 'switch' | 'revoke' | 'export';
   revision: number;
   defaultRevision: number;
   id?: string;
@@ -89,11 +89,13 @@ async function readAction(request: Request): Promise<Action> {
   catch { throw invalid(); } // JSON/UTF-8 exceptions can contain the submitted secret. Never forward them.
   if (!isObject(input) || !revision(input.revision) || !revision(input.defaultRevision)) throw invalid();
   const base = ['op', 'revision', 'defaultRevision'];
-  if (input.op !== 'create' && input.op !== 'edit' && input.op !== 'delete' && input.op !== 'switch') throw invalid();
+  if (input.op !== 'create' && input.op !== 'edit' && input.op !== 'delete' && input.op !== 'switch'
+    && input.op !== 'revoke' && input.op !== 'export') throw invalid();
   const editing = input.op === 'create' || input.op === 'edit';
-  if (!only(input, [...base, ...(input.op === 'create' ? [] : ['id']), ...(editing ? ['name', 'baseURL', 'model', 'secret'] : [])])) throw invalid();
+  const addressed = input.op !== 'create' && input.op !== 'export';
+  if (!only(input, [...base, ...(addressed ? ['id'] : []), ...(editing ? ['name', 'baseURL', 'model', 'secret'] : [])])) throw invalid();
   const result: Action = { op: input.op, revision: input.revision, defaultRevision: input.defaultRevision };
-  if (input.op !== 'create') {
+  if (addressed) {
     if (typeof input.id !== 'string' || !accountId.test(input.id)) throw invalid();
     result.id = input.id;
   }
@@ -189,7 +191,23 @@ interface ManagedAccount {
   credential: CredentialInfo;
   credentialVersion: number;
 }
-interface State { config: Configuration; accounts: ManagedAccount[] }
+interface State { config: Configuration; accounts: ManagedAccount[]; documents: ReferenceDocuments }
+interface ExportedProvider {
+  displayName: string;
+  api: 'openai-completions';
+  baseURL: string;
+  apiKeyEnv: CredentialRef;
+  models: { id: string }[];
+}
+interface NativePatch {
+  id: string;
+  config: { providers: Record<string, ExportedProvider> } | { provider: string; model: string };
+}
+interface OperationResult {
+  state: State;
+  patches?: NativePatch[];
+  retired?: { ref: CredentialRef; version: number };
+}
 interface Snapshot {
   accounts: { id: string; name: string; baseURL: string; model: string; configured: boolean }[];
   activeId: string;
@@ -219,6 +237,29 @@ function patchReferences(value: unknown, ref: string, ns: string, id?: string): 
     }
     return references(row, ref, id !== undefined && row.id === ns ? ['config', 'providers', id, 'apiKeyEnv'] : []);
   });
+}
+
+function sameDocuments(a: ReferenceDocuments, b: ReferenceDocuments): boolean {
+  return a.rows.length === b.rows.length && a.rows.every((row, index) => sameIdentity(row.entry, b.rows[index].entry)
+    && isDeepStrictEqual(row.inherited, b.rows[index].inherited) && isDeepStrictEqual(row.override, b.rows[index].override))
+    && isDeepStrictEqual(a.patches, b.patches);
+}
+
+function ownsRoute(config: Configuration, id: string): boolean {
+  const route = config.directory.find(row => row.provider === id);
+  return route?.settingsNs === config.providers.ns && route.declared === true && route.error === undefined
+    && isDeepStrictEqual(route.settingsPath, ['providers', id]) && config.routes.some(row => row.id === id);
+}
+
+function containsCredential(value: unknown, secret: string): boolean {
+  if (typeof value === 'string') return value.includes(secret);
+  if (Array.isArray(value)) return value.some(item => containsCredential(item, secret));
+  if (isObject(value)) {
+    for (const key in value) {
+      if (key.includes(secret) || containsCredential(value[key], secret)) return true;
+    }
+  }
+  return false;
 }
 
 /** No persistence here: rows, credentials and defaults are always reconstructed from their native owners. */
@@ -333,11 +374,8 @@ class AccountRoute {
       const credential = await config.native.credentials.describe(ref);
       authorize();
       if (!credential.writable || (credential.configured && credential.source !== 'file')) throw unavailable();
-      const route = config.directory.find(row => row.provider === id);
-      const owned = route?.settingsNs === config.providers.ns && route.declared === true && route.error === undefined
-        && isDeepStrictEqual(route.settingsPath, ['providers', id]) && config.routes.some(row => row.id === id);
       let serviceable = false;
-      if (owned) {
+      if (ownsRoute(config, id)) {
         try {
           const model = await config.native.llm.resolveModelInfo(id, models[0].id as string);
           serviceable = model.provider === id && model.id === models[0].id;
@@ -347,16 +385,17 @@ class AccountRoute {
         configured: credential.configured && serviceable, credential, credentialVersion });
     }
     if (accounts.length > maxAccounts) throw new AccountFailure(413, 'limit');
-    const state = { config, accounts };
+    const state = { config, accounts, documents };
     this.fresh(state, authorize);
     return state;
   }
 
-  private fresh(state: State, authorize: Authorize): Configuration {
+  private fresh(state: State, authorize: Authorize, documents = false): Configuration {
     authorize();
     const current = this.inspect();
     if (!sameConfiguration(state.config, current)
-      || state.accounts.some(row => row.credentialVersion !== (this.credentialVersions.get(row.ref) ?? 0))) throw conflict();
+      || state.accounts.some(row => row.credentialVersion !== (this.credentialVersions.get(row.ref) ?? 0))
+      || (documents && !sameDocuments(state.documents, this.referenceDocuments(current)))) throw conflict();
     return current;
   }
 
@@ -378,7 +417,7 @@ class AccountRoute {
       revision: rev, defaultRevision: def };
   }
 
-  private async stageCredential(state: State, id: string, secret: string, authorize: Authorize): Promise<CredentialRef> {
+  private async stageCredential(state: State, id: string, secret: string | undefined, authorize: Authorize): Promise<CredentialRef> {
     const ref = `${referencePrefix(id)}${randomUUID().replaceAll('-', '_').toUpperCase()}` as CredentialRef;
     await withFileLock(join(state.config.native.profile.dir, 'package.json'), async () => {
       const config = this.fresh(state, authorize);
@@ -386,6 +425,13 @@ class AccountRoute {
       const before = await config.native.credentials.describe(ref);
       this.fresh(state, authorize);
       if (before.configured || !before.writable) throw conflict();
+      if (secret === undefined) {
+        if (typeof config.native.credentials.resolve !== 'function') throw unavailable();
+        const resolved = await config.native.credentials.resolve(ref);
+        this.fresh(state, authorize);
+        if (before.source !== undefined || resolved !== undefined || (this.credentialVersions.get(ref) ?? 0) !== 0) throw conflict();
+        return; // An absent native reference, not a blank credential or an ambient-auth profile.
+      }
       try {
         await config.native.credentials.set(ref, secret);
         const after = await config.native.credentials.describe(ref);
@@ -470,13 +516,139 @@ class AccountRoute {
     return after;
   }
 
-  private async mutate(action: Action, authorize: Authorize): Promise<Snapshot> {
+  private async protectExport(state: State, patches: NativePatch[], authorize: Authorize): Promise<void> {
+    const credentials = state.config.native.credentials;
+    if (typeof credentials.resolve !== 'function') throw unavailable();
+    for (const account of state.accounts) {
+      // Values stay inside the native host and this iteration; no cache, public state or diagnostics receive them.
+      const resolved = await credentials.resolve(account.ref);
+      const info = await credentials.describe(account.ref);
+      this.fresh(state, authorize);
+      if (!isDeepStrictEqual(info, account.credential) || info.configured !== (resolved !== undefined)
+        || info.source !== resolved?.source) throw conflict();
+      if (resolved && containsCredential(patches, resolved.value)) throw conflict();
+    }
+  }
+
+  private async exportConfig(state: State, authorize: Authorize): Promise<OperationResult> {
+    const { config, accounts } = state;
+    for (const ns of [config.providers.ns, config.defaults.ns]) {
+      if (!ns || ns.length > 256 || ns.trim() !== ns || /[\u0000-\u001f\u007f]/.test(ns)) throw conflict();
+    }
+    if (config.providers.ns === config.defaults.ns) throw conflict();
+    const routes: Record<string, ExportedProvider> = {};
+    for (const account of accounts) {
+      if (!ownsRoute(config, account.id)) throw unavailable();
+      routes[account.id] = { displayName: account.name, api: 'openai-completions', baseURL: account.baseURL,
+        apiKeyEnv: account.ref, models: account.profile.models.map(model => ({ id: model.id as string })) };
+    }
+    // Native profile patches, not a dump of SettingsDescriptor or a credential backup.
+    const patches: NativePatch[] = [{ id: config.providers.ns, config: { providers: routes } }];
+    const selected = accounts.find(account => account.id === config.selection.provider);
+    if (selected?.profile.models.some(model => model.id === config.selection.model)) {
+      patches.push({ id: config.defaults.ns, config: { provider: selected.id, model: config.selection.model } });
+    }
+    await this.protectExport(state, patches, authorize);
+    const current = await this.read(authorize);
+    if (!sameConfiguration(config, current.config) || !isDeepStrictEqual(accounts, current.accounts)
+      || !sameDocuments(state.documents, current.documents)) throw conflict();
+    await this.protectExport(current, patches, authorize);
+    return { state: current, patches };
+  }
+
+  private async emptyReference(state: State, ref: CredentialRef, authorize: Authorize): Promise<void> {
+    const credentials = state.config.native.credentials;
+    if (typeof credentials.resolve !== 'function') throw unavailable();
+    const info = await credentials.describe(ref);
+    const resolved = await credentials.resolve(ref);
+    this.fresh(state, authorize);
+    if (!info.writable || info.configured || info.source !== undefined || resolved !== undefined
+      || (this.credentialVersions.get(ref) ?? 0) !== 0) throw conflict();
+  }
+
+  private assertRevoked(before: State, after: State, account: ManagedAccount, ref: CredentialRef): void {
+    this.assertDefault(before.config, after.config);
+    if (!sameIdentity(before.config.providerEntry, after.config.providerEntry)
+      || !sameIdentity(before.config.providerFiber, after.config.providerFiber)
+      || !isDeepStrictEqual(before.config.providers.base, after.config.providers.base)
+      || !isDeepStrictEqual(before.config.directory, after.config.directory)
+      || !isDeepStrictEqual(before.config.routes, after.config.routes)
+      || before.accounts.length !== after.accounts.length) throw conflict();
+    for (let index = 0; index < before.accounts.length; ++index) {
+      const previous = before.accounts[index];
+      const current = after.accounts[index];
+      if (previous.id !== account.id) {
+        if (!isDeepStrictEqual(previous, current)) throw conflict();
+      } else if (current.id !== account.id || current.ref !== ref || current.configured || current.credential.configured
+        || !current.credential.writable || current.credential.source !== undefined || current.credentialVersion !== 0
+        || !isDeepStrictEqual(current.profile, { ...account.profile, apiKeyEnv: ref }) || !ownsRoute(after.config, current.id)) throw conflict();
+    }
+  }
+
+  private async revoke(state: State, account: ManagedAccount, authorize: Authorize): Promise<OperationResult> {
+    if (!ownsRoute(state.config, account.id)) throw unavailable();
+    const before = state;
+    const native = state.config.native;
+    const ref = await this.stageCredential(state, account.id, undefined, authorize);
+    let changed = false;
+    let retiredVersion = account.credentialVersion;
+    try {
+      state = await this.writeConfig(state, 'providers', authorize, (raw, current) => {
+        this.assertDefault(before.config, current);
+        if (!isDeepStrictEqual(providers(current.providers.user)[account.id], account.profile)
+          || (this.credentialVersions.get(ref) ?? 0) !== 0) throw conflict();
+        this.exclusive(current, account.ref, account.id);
+        this.exclusive(current, ref);
+        return { ...raw, providers: { ...providers(raw), [account.id]: { ...account.profile, apiKeyEnv: ref } } };
+      });
+      changed = true;
+      this.assertRevoked(before, state, account, ref);
+      // Detach first. Never unset a live reference and accidentally restore its ambient fallback.
+      await withFileLock(join(native.profile.dir, 'package.json'), async () => {
+        this.fresh(state, authorize, true);
+        this.exclusive(state.config, account.ref);
+        await this.emptyReference(state, ref, authorize);
+        const previous = await native.credentials.describe(account.ref);
+        this.fresh(state, authorize, true);
+        if (!isDeepStrictEqual(previous, account.credential)
+          || (this.credentialVersions.get(account.ref) ?? 0) !== account.credentialVersion) throw conflict();
+        await native.credentials.unset(account.ref);
+        retiredVersion = this.credentialVersions.get(account.ref) ?? 0;
+        // unset() reconciles its own store under its native lock. An additional generation means
+        // an external value changed there: the seam has no conditional-unset API, so report partial.
+        if (retiredVersion !== account.credentialVersion + (account.credential.configured ? 1 : 0)) throw partial();
+        const retired = await native.credentials.describe(account.ref);
+        const resolved = await native.credentials.resolve(account.ref);
+        this.fresh(state, authorize, true);
+        // The official local provider gives its stored file slot precedence over these ambient layers.
+        // A fallback on this detached reference is not a failed revocation of the live route.
+        if (!retired.writable || retired.configured !== (resolved !== undefined) || retired.source !== resolved?.source
+          || (retired.configured && !['env', 'project-env', 'user-env'].includes(retired.source!))) throw partial();
+        const after = await this.read(authorize);
+        if (!sameConfiguration(state.config, after.config) || !sameDocuments(state.documents, after.documents)) throw partial();
+        this.assertRevoked(before, after, account, ref);
+        await this.emptyReference(after, ref, authorize);
+        this.fresh(after, authorize, true);
+        if ((this.credentialVersions.get(account.ref) ?? 0) !== retiredVersion) throw partial();
+        state = after;
+      });
+      return { state, retired: { ref: account.ref, version: retiredVersion } };
+    } catch (error) {
+      // Once detached, keep the safe new routing. Never restore an old credential or a stale default as rollback.
+      if (changed || (error instanceof AccountFailure && error.code === 'partial-failure')) throw partial();
+      throw error;
+    }
+  }
+
+  private async mutate(action: Action, authorize: Authorize): Promise<OperationResult> {
     let state = await this.read(authorize);
     const before = this.snapshot(state);
     if (action.revision !== before.revision || action.defaultRevision !== before.defaultRevision) throw conflict();
+    if (action.op === 'export') return this.exportConfig(state, authorize);
     const account = action.op === 'create' ? undefined : state.accounts.find(row => row.id === action.id);
     if (action.op !== 'create' && !account) throw new AccountFailure(404, 'not-found');
-    if (action.op === 'switch') return this.snapshot(await this.setDefault(state, account!, authorize));
+    if (action.op === 'revoke') return this.revoke(state, account!, authorize);
+    if (action.op === 'switch') return { state: await this.setDefault(state, account!, authorize) };
     if (action.op === 'delete' && state.config.selection.provider === account!.id) throw new AccountFailure(409, 'active-account');
     if (action.op === 'create' && state.accounts.length >= maxAccounts) throw new AccountFailure(413, 'limit');
     if (action.op === 'edit' && new URL(action.baseURL!).href !== new URL(account!.baseURL).href && !action.secret) throw invalid();
@@ -523,7 +695,7 @@ class AccountRoute {
       } else if (state.accounts.some(row => row.id === id)) throw partial();
       if (account && (action.op === 'delete' || staged)) await this.retire(account.ref, native, authorize, state);
       this.fresh(state, authorize);
-      return this.snapshot(state);
+      return { state };
     } catch (error) {
       if (staged) {
         try { await this.retire(staged, native, authorize); }
@@ -545,10 +717,19 @@ class AccountRoute {
         ++this.pending;
         const operation = this.queue.then(async () => {
           authorize();
-          const result = request.method === 'GET' ? this.snapshot(await this.read(authorize))
+          const result: OperationResult = request.method === 'GET' ? { state: await this.read(authorize) }
             : await this.mutate(await readAction(request), authorize);
-          authorize();
-          return Response.json(result, { headers });
+          try {
+            this.fresh(result.state, authorize, result.patches !== undefined || result.retired !== undefined);
+            if (result.retired && (this.credentialVersions.get(result.retired.ref) ?? 0) !== result.retired.version) throw partial();
+            authorize();
+            const response = Response.json(result.patches ?? this.snapshot(result.state), { headers });
+            if (result.retired) this.credentialVersions.delete(result.retired.ref);
+            return response;
+          } catch (error) {
+            if (result.retired) throw partial();
+            throw error;
+          }
         });
         this.queue = operation.then(() => {}, () => {});
         try { return await operation; } finally { --this.pending; }

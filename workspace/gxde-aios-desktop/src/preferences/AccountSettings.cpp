@@ -1,7 +1,12 @@
 #include "AccountSettings.h"
+#include "AccountExportTarget.h"
 #include "net/DshTransport.h"
+#include "platform/DesktopServices.h"
 
 #include <QJsonArray>
+#include <QJsonDocument>
+#include <QQuickItem>
+#include <QQuickWindow>
 #include <QRegularExpression>
 #include <QSet>
 #include <cmath>
@@ -97,6 +102,7 @@ QString AccountSettings::draftMode() const {
     case Draft::Create: return QStringLiteral("create");
     case Draft::Edit: return QStringLiteral("edit");
     case Draft::Delete: return QStringLiteral("delete");
+    case Draft::Revoke: return QStringLiteral("revoke");
     case Draft::None: return {};
     }
     return {};
@@ -278,6 +284,7 @@ void AccountSettings::beginDraft(Draft mode, const QString &id) {
     m_draftSnapshot = m_snapshot;
     m_status = mode == Draft::Create ? tr("填写 OpenAI 兼容账号。密钥只发送给当前宿主，不在桌面保存。")
              : mode == Draft::Edit ? tr("正在编辑所选账号。密钥留空保留原凭据；更换服务地址必须填写新密钥。")
+             : mode == Draft::Revoke ? tr("请确认撤销所选账号的凭据。账号、路由、默认选择及已有会话将保留；再次使用前需提供新密钥。")
                                    : tr("请确认删除所选非默认账号。此操作不会改动其他账号或会话。");
     emit draftChanged();
     emit changed();
@@ -297,6 +304,10 @@ void AccountSettings::beginDelete(const QString &id, const QString &token) {
     if (!acceptAction(id, token, true)) return;
     if (id == m_snapshot.activeId) { reject(tr("不能删除当前默认账号。请先将其他账号设为默认。")); return; }
     beginDraft(Draft::Delete, id);
+}
+
+void AccountSettings::beginRevoke(const QString &id, const QString &token) {
+    if (acceptAction(id, token, true)) beginDraft(Draft::Revoke, id);
 }
 
 void AccountSettings::cancel() {
@@ -344,6 +355,16 @@ void AccountSettings::confirmDelete() {
     mutate(std::move(body), std::move(intent));
 }
 
+void AccountSettings::confirmRevoke() {
+    if (!ready() || m_draft != Draft::Revoke) return;
+    const auto *account = find(m_draftSnapshot, m_draftId);
+    if (!account) return;
+    Intent intent{QStringLiteral("revoke"), m_draftId, *account, m_draftSnapshot};
+    intent.account.configured = false;
+    QJsonObject body{{"op", intent.op}, {"id", intent.id}, {"revision", intent.before.revision}, {"defaultRevision", intent.before.defaultRevision}};
+    mutate(std::move(body), std::move(intent));
+}
+
 void AccountSettings::switchDefault(const QString &id, const QString &token) {
     if (!acceptAction(id, token, true)) return;
     const auto *account = find(m_snapshot, id);
@@ -383,8 +404,11 @@ bool AccountSettings::confirms(const Snapshot &after, Intent &intent) {
         if (intent.id.isEmpty()) return false;
         intent.account.id = intent.id;
     }
+    // Account revisions are opaque tokens, not ordered counters.
+    if (intent.op == "revoke" && (after.defaultRevision != before.defaultRevision
+        || after.revision == before.revision)) return false;
     for (const auto &account : before.accounts) {
-        if (account.id == intent.id && (intent.op == "edit" || intent.op == "delete")) continue;
+        if (account.id == intent.id && (intent.op == "edit" || intent.op == "delete" || intent.op == "revoke")) continue;
         const auto *other = find(after, account.id);
         if (!other || !sameAccount(account, *other)) return false;
     }
@@ -396,7 +420,163 @@ QString AccountSettings::successMessage(const Intent &intent) {
     if (intent.op == "create") return tr("已添加账号“%1”，并从宿主重新读取确认。默认账号未改变。").arg(intent.account.name);
     if (intent.op == "edit") return tr("已保存账号“%1”，并从宿主重新读取确认。").arg(intent.account.name);
     if (intent.op == "delete") return tr("已删除账号“%1”，并从宿主重新读取确认。其他账号和已有会话未改动。").arg(intent.account.name);
+    if (intent.op == "revoke") return tr("已撤销凭据，并从宿主重新读取确认。账号及路由已保留，默认选择、其他账号和已有会话未改动。");
     return tr("已将“%1”设为新会话默认账号，并从宿主重新读取确认。已有会话保持原模型。").arg(intent.account.name);
+}
+
+bool AccountSettings::validExport(const QJsonValue &value, const Snapshot &snapshot) {
+    if (!value.isArray()) return false;
+    const auto patches = value.toArray();
+    if (patches.isEmpty() || patches.size() > 2) return false;
+    const auto validEntry = [](const QJsonValue &value) {
+        if (!value.isObject()) return false;
+        const auto entry = value.toObject();
+        if (entry.size() != 2 || !boundedText(entry.value("id"), 256) || !entry.value("config").isObject()) return false;
+        for (const auto character : entry.value("id").toString()) {
+            if (character.unicode() < 0x20 || character.unicode() == 0x7f) return false;
+        }
+        return true;
+    };
+    if (!validEntry(patches.first())) return false;
+    const auto providerPatch = patches.first().toObject();
+    const auto config = providerPatch.value("config").toObject();
+    if (config.size() != 1 || !config.value("providers").isObject()) return false;
+    const auto providers = config.value("providers").toObject();
+    if (providers.size() != snapshot.accounts.size() || providers.size() > MaxAccounts) return false;
+    static const QRegularExpression referenceSuffix(QStringLiteral("^[0-9A-F]{8}_[0-9A-F]{4}_4[0-9A-F]{3}_[89AB][0-9A-F]{3}_[0-9A-F]{12}$"));
+    for (const auto &account : snapshot.accounts) {
+        if (!providers.value(account.id).isObject()) return false;
+        const auto provider = providers.value(account.id).toObject();
+        if (provider.size() != 5 || provider.value("displayName") != account.name
+            || provider.value("baseURL") != account.baseURL || provider.value("api") != QStringLiteral("openai-completions")
+            || !provider.value("apiKeyEnv").isString() || !provider.value("models").isArray()) return false;
+        const auto prefix = QStringLiteral("GXDE_ACCOUNT_")
+            + account.id.sliced(QStringLiteral("gxde-account-").size()).replace('-', '_').toUpper() + QStringLiteral("_KEY_");
+        const auto reference = provider.value("apiKeyEnv").toString();
+        if (!reference.startsWith(prefix) || reference.size() != prefix.size() + 36
+            || !referenceSuffix.match(reference.sliced(prefix.size())).hasMatch()) return false;
+        const auto models = provider.value("models").toArray();
+        if (models.isEmpty() || models.size() > 64) return false;
+        QSet<QString> seen;
+        for (const auto &value : models) {
+            if (!value.isObject()) return false;
+            const auto model = value.toObject();
+            if (model.size() != 1 || !boundedText(model.value("id"), 256)) return false;
+            const auto id = model.value("id").toString();
+            if (seen.contains(id)) return false;
+            seen.insert(id);
+        }
+        if (models.first().toObject().value("id") != account.model) return false;
+    }
+    if (patches.size() == 1) return snapshot.activeId.isEmpty();
+    if (!validEntry(patches.at(1))) return false;
+    const auto defaultPatch = patches.at(1).toObject();
+    if (defaultPatch.value("id") == providerPatch.value("id")) return false;
+    const auto selection = defaultPatch.value("config").toObject();
+    if (selection.size() != 2 || !selection.value("provider").isString() || !boundedText(selection.value("model"), 256)) return false;
+    const auto provider = selection.value("provider").toString();
+    if (!providers.contains(provider)) return false;
+    const auto model = selection.value("model");
+    // F059 activeId describes a first-model default only. An empty activeId can
+    // legitimately export a managed route's second model, but never its first.
+    const auto models = providers.value(provider).toObject().value("models").toArray();
+    const auto expectedActiveId = models.first().toObject().value("id") == model ? provider : QString{};
+    if (snapshot.activeId != expectedActiveId) return false;
+    for (const auto &candidate : models) {
+        if (candidate.toObject().value("id") == model) return true;
+    }
+    return false;
+}
+
+void AccountSettings::finishExport(quint64 generation, bool success, const QString &message) {
+    if (!current(generation)) return;
+    m_request.reset();
+    m_busy = false;
+    m_status = message;
+    emit changed();
+    emit operationFinished(success);
+}
+
+void AccountSettings::exportConfiguration(QQuickItem *opener, const QString &token) {
+    if (!acceptAction({}, token, false)) return;
+    const QPointer<QQuickItem> view(opener);
+    const QPointer<QQuickWindow> window(opener ? opener->window() : nullptr);
+    if (!view || !view->isVisible() || !window || !window->isVisible()) {
+        reject(tr("请在可见的模型账号设置窗口中选择导出位置。"));
+        return;
+    }
+    const auto before = m_snapshot;
+    ++m_generation;
+    m_request.reset();
+    m_request = std::make_unique<QObject>(this);
+    const auto generation = m_generation;
+    const auto authorized = [this, generation, view, window, before] {
+        return current(generation) && view && view->isVisible() && window && window->isVisible()
+            && sameSnapshot(m_snapshot, before);
+    };
+    const auto cancel = [this, generation] {
+        finishExport(generation, false, tr("已取消导出，未写入文件。"));
+    };
+    connect(window, &QWindow::visibleChanged, m_request.get(), [cancel](bool visible) { if (!visible) cancel(); });
+    connect(window, &QObject::destroyed, m_request.get(), cancel);
+    connect(view, &QQuickItem::visibleChanged, m_request.get(), [view, cancel] { if (!view || !view->isVisible()) cancel(); });
+    connect(view, &QObject::destroyed, m_request.get(), cancel);
+    m_busy = true;
+    m_status = tr("请选择本机新文件以导出账号配置。仅保存连接和路由，不包含密钥；不会覆盖已有文件。");
+    emit changed();
+    if (!authorized()) { cancel(); return; }
+    desktopServices().chooseFiles(*window, IDesktopServices::FilePurpose::ExportAccountConfiguration, {}, m_request.get(),
+        [this, generation, before, authorized, cancel](const QList<QUrl> &urls) {
+        if (!authorized()) { cancel(); return; }
+        if (urls.isEmpty()) { cancel(); return; }
+        auto target = urls.size() == 1 ? AccountExportTarget::select(urls.first()) : nullptr;
+        if (!target) {
+            finishExport(generation, false, tr("导出位置不可用。请选择可写本机目录中尚不存在的新文件；不允许链接、远程路径或覆盖已有文件。"));
+            return;
+        }
+        m_status = tr("正在读取并核对可导出的原生账号配置…");
+        emit changed();
+        if (!authorized()) { cancel(); return; }
+        const QJsonObject body{{"op", QStringLiteral("export")}, {"revision", before.revision}, {"defaultRevision", before.defaultRevision}};
+        m_transport->postJsonOnce(AccountsPath, body, m_request.get(),
+            [this, generation, before, authorized, cancel, target = std::move(target)](QJsonValue value, QString error) {
+            if (!authorized()) { cancel(); return; }
+            if (!error.isEmpty() || !validExport(value, before)) {
+                m_available = false;
+                finishExport(generation, false, tr("导出失败：宿主未提供可验证的原生账号配置。未写入文件，请重新读取账号后再试。"));
+                return;
+            }
+            // Retain only the allowlisted patch in memory, never a raw response
+            // body or draft. Nothing is written before the independent GET.
+            auto patch = value.toArray();
+            m_status = tr("正在重新读取宿主以确认导出快照…");
+            emit changed();
+            if (!authorized()) { cancel(); return; }
+            readSnapshot(generation, [this, generation, before, authorized, cancel, target, patch = std::move(patch)]
+                         (Snapshot actual, QString readError) {
+                if (!authorized()) { cancel(); return; }
+                if (!readError.isEmpty()) {
+                    m_available = false;
+                    finishExport(generation, false, tr("无法重新确认导出快照，未写入文件。请重新读取账号后再试。"));
+                    return;
+                }
+                if (!sameSnapshot(before, actual)) {
+                    adopt(std::move(actual), m_selectedId);
+                    finishExport(generation, false, tr("宿主配置在导出期间发生了变化，未写入文件。已显示最新状态，请重新选择导出。"));
+                    return;
+                }
+                const auto bytes = QJsonDocument(patch).toJson(QJsonDocument::Compact);
+                m_status = tr("正在原子保存账号配置…");
+                emit changed();
+                if (!authorized()) { cancel(); return; }
+                if (!target->write(bytes, authorized)) {
+                    finishExport(generation, false, tr("无法原子保存账号配置，未覆盖任何文件。请检查目录权限、可用空间或目标是否被占用，然后重新选择新文件。"));
+                    return;
+                }
+                finishExport(generation, true, tr("账号配置已导出。文件不含密钥；导入后需在目标宿主配置凭据。"));
+            });
+        }, DshTransport::JsonReply::AccountExport);
+    });
 }
 
 void AccountSettings::mutate(QJsonObject body, Intent intent) {

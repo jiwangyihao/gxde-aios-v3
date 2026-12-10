@@ -19,7 +19,8 @@ Item {
     readonly property bool writing: controller.draftMode === "create" || controller.draftMode === "edit"
     readonly property bool choosing: editing && controller.available && !controller.busy && controller.draftMode === ""
     readonly property var selected: controller.selectedAccount
-    readonly property Item feedback: writing ? draftFeedback : controller.draftMode === "delete" ? deleteFeedback : overviewFeedback
+    readonly property Item feedback: writing ? draftFeedback : controller.draftMode === "delete" ? deleteFeedback
+        : controller.draftMode === "revoke" ? revokeFeedback : overviewFeedback
 
     function focusOverview() {
         if (!editing || controller.busy) return
@@ -40,6 +41,7 @@ Item {
             if (!page.editing || page.controller.busy) return
             if (page.writing) nameField.forceActiveFocus(Qt.TabFocusReason)
             else if (page.controller.draftMode === "delete") cancelDelete.forceActiveFocus(Qt.TabFocusReason)
+            else if (page.controller.draftMode === "revoke") cancelRevoke.forceActiveFocus(Qt.TabFocusReason)
         })
     }
     function cancelDraft() {
@@ -231,6 +233,20 @@ Item {
                 Accessible.description: qsTr("只更改新会话的默认提供者和模型，已有会话保持不变。")
                 onChosen: (accountId, token) => page.controller.switchDefault(accountId, token)
             }
+            AccountAction {
+                objectName: "modelAccountRevoke"
+                text: qsTr("撤销凭据")
+                enabled: page.choosing && !!page.selected.id
+                Accessible.description: qsTr("撤销前需要确认；保留账号、路由、默认选择及已有会话，包括当前默认账号。")
+                onChosen: (accountId, token) => { page.controller.beginRevoke(accountId, token); page.focusDraft() }
+            }
+            AccountAction {
+                objectName: "modelAccountExport"
+                text: qsTr("导出账号配置")
+                enabled: page.choosing
+                Accessible.description: qsTr("选择本机新文件，仅导出连接和路由配置，不包含密钥；不会覆盖已有文件。")
+                onChosen: (accountId, token) => page.controller.exportConfiguration(page, token)
+            }
             SettingsActionButton {
                 id: reloadButton
                 objectName: "modelAccountReload"
@@ -398,6 +414,46 @@ Item {
             }
             GX.Label {
                 id: deleteFeedback
+                Layout.fillWidth: true
+                text: page.controller.statusText
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                Accessible.role: Accessible.StatusBar
+                Accessible.name: text
+            }
+        }
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: Metrics.spaceM
+            visible: page.controller.draftMode === "revoke"
+            GX.Label {
+                Layout.fillWidth: true
+                text: qsTr("确认撤销“%1”的凭据？账号、服务地址、模型、默认选择及已有会话均保留；再次使用该账号前需填写新密钥。").arg(page.controller.draftAccount.name || "")
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+            }
+            Flow {
+                Layout.fillWidth: true
+                spacing: Metrics.spaceM
+                SettingsActionButton {
+                    id: cancelRevoke
+                    objectName: "modelAccountCancelRevoke"
+                    text: qsTr("取消")
+                    enabled: page.editing && !page.controller.busy
+                    onClicked: page.cancelDraft()
+                    KeyNavigation.tab: confirmRevoke
+                }
+                SettingsActionButton {
+                    id: confirmRevoke
+                    objectName: "modelAccountConfirmRevoke"
+                    text: qsTr("确认撤销")
+                    enabled: page.editing && page.controller.available && !page.controller.busy
+                    onClicked: page.controller.confirmRevoke()
+                    KeyNavigation.backtab: cancelRevoke
+                }
+            }
+            GX.Label {
+                id: revokeFeedback
                 Layout.fillWidth: true
                 text: page.controller.statusText
                 textFormat: Text.PlainText

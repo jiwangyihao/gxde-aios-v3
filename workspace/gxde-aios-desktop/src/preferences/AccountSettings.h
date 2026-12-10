@@ -4,6 +4,7 @@
 #include <QList>
 #include <QObject>
 #include <QPointer>
+#include <QQuickItem>
 #include <QVariantList>
 #include <QVariantMap>
 #include <functional>
@@ -11,8 +12,9 @@
 
 class DshTransport;
 
-// A view of the selected Connection's native user-layer provider routes. No
-// account configuration or credential is persisted by the desktop.
+// A view of the selected Connection's native user-layer provider routes.
+// Credentials and drafts are never persisted. Only a user-approved, validated
+// configuration export can be written to the selected local destination.
 class AccountSettings final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantList accounts READ accounts NOTIFY changed)
@@ -48,9 +50,12 @@ public:
     Q_INVOKABLE void beginCreate(const QString &token);
     Q_INVOKABLE void beginEdit(const QString &id, const QString &token);
     Q_INVOKABLE void beginDelete(const QString &id, const QString &token);
+    Q_INVOKABLE void beginRevoke(const QString &id, const QString &token);
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void save(const QString &name, const QString &baseURL, const QString &model, const QString &secret);
     Q_INVOKABLE void confirmDelete();
+    Q_INVOKABLE void confirmRevoke();
+    Q_INVOKABLE void exportConfiguration(QQuickItem *opener, const QString &token);
     Q_INVOKABLE void switchDefault(const QString &id, const QString &token);
 signals:
     void changed();
@@ -72,7 +77,7 @@ private:
         Account account;
         Snapshot before;
     };
-    enum class Draft { None, Create, Edit, Delete };
+    enum class Draft { None, Create, Edit, Delete, Revoke };
 
     bool current(quint64 generation) const;
     bool ready() const;
@@ -85,6 +90,8 @@ private:
     void readSnapshot(quint64 generation, std::function<void(Snapshot, QString)> done);
     void adopt(Snapshot snapshot, const QString &preferredId);
     void mutate(QJsonObject body, Intent intent);
+    void finishExport(quint64 generation, bool success, const QString &message);
+    static bool validExport(const QJsonValue &value, const Snapshot &snapshot);
     static const Account *find(const Snapshot &snapshot, const QString &id);
     static QVariantMap row(const Account &account, const QString &activeId);
     static bool parseSnapshot(const QJsonValue &value, Snapshot &snapshot);

@@ -1645,6 +1645,7 @@ Text and images remain local. Check the conversation list, then explicitly resto
     </context>
     <context>
         <name>QObject</name>
+        <message><source>导出账号配置</source><translation>Export account configuration</translation></message>
         <message>
             <source>DSH 拒绝了操作</source>
             <translation>DSH refused the operation</translation>
@@ -5782,6 +5783,12 @@ Conversation ID: %2</translation>
     </context>
     <context>
         <name>ModelAccountSettingsPage</name>
+        <message><source>导出账号配置</source><translation>Export account configuration</translation></message>
+        <message><source>撤销凭据</source><translation>Revoke credential</translation></message>
+        <message><source>确认撤销</source><translation>Confirm revocation</translation></message>
+        <message><source>撤销前需要确认；保留账号、路由、默认选择及已有会话，包括当前默认账号。</source><translation>Confirmation is required. Keeps the account, routes, default selection and existing chats, including for the default account.</translation></message>
+        <message><source>选择本机新文件，仅导出连接和路由配置，不包含密钥；不会覆盖已有文件。</source><translation>Choose a new local file. Exports connection and routing configuration without keys; existing files are never overwritten.</translation></message>
+        <message><source>确认撤销“%1”的凭据？账号、服务地址、模型、默认选择及已有会话均保留；再次使用该账号前需填写新密钥。</source><translation>Revoke the credential for “%1”? The account, service URL, models, default selection and existing chats are kept. Enter a new key before using this account again.</translation></message>
         <message><source>模型账号</source><translation>Model accounts</translation></message>
         <message><source>当前账号宿主：%1</source><translation>Account host: %1</translation></message>
         <message><source>新会话默认账号：尚未确认</source><translation>Default account for new chats: not yet confirmed</translation></message>
@@ -5829,6 +5836,20 @@ Credential: %3</translation></message>
     </context>
     <context>
         <name>AccountSettings</name>
+        <message><source>请确认撤销所选账号的凭据。账号、路由、默认选择及已有会话将保留；再次使用前需提供新密钥。</source><translation>Confirm revocation of the selected account's credential. The account, routes, default selection and existing chats are kept. A new key is needed to use the account again.</translation></message>
+        <message><source>已撤销凭据，并从宿主重新读取确认。账号及路由已保留，默认选择、其他账号和已有会话未改动。</source><translation>Credential revoked and confirmed by reloading the host. The account and routes are kept; the default selection, other accounts and existing chats are unchanged.</translation></message>
+        <message><source>请在可见的模型账号设置窗口中选择导出位置。</source><translation>Choose the export destination from a visible model account settings window.</translation></message>
+        <message><source>已取消导出，未写入文件。</source><translation>Export canceled. No file was written.</translation></message>
+        <message><source>请选择本机新文件以导出账号配置。仅保存连接和路由，不包含密钥；不会覆盖已有文件。</source><translation>Choose a new local file for the account configuration. Only connection and routing settings are saved, without keys. Existing files will not be overwritten.</translation></message>
+        <message><source>导出位置不可用。请选择可写本机目录中尚不存在的新文件；不允许链接、远程路径或覆盖已有文件。</source><translation>Export destination unavailable. Choose a new file in a writable local directory. Links, remote paths and overwriting existing files are not allowed.</translation></message>
+        <message><source>正在读取并核对可导出的原生账号配置…</source><translation>Reading and validating native account configuration for export…</translation></message>
+        <message><source>导出失败：宿主未提供可验证的原生账号配置。未写入文件，请重新读取账号后再试。</source><translation>Export failed: the host did not provide verifiable native account configuration. No file was written. Reload accounts before trying again.</translation></message>
+        <message><source>正在重新读取宿主以确认导出快照…</source><translation>Reloading the host to confirm the export snapshot…</translation></message>
+        <message><source>无法重新确认导出快照，未写入文件。请重新读取账号后再试。</source><translation>The export snapshot could not be confirmed. No file was written. Reload accounts before trying again.</translation></message>
+        <message><source>宿主配置在导出期间发生了变化，未写入文件。已显示最新状态，请重新选择导出。</source><translation>The host configuration changed during export. No file was written. The latest state is shown; choose export again.</translation></message>
+        <message><source>正在原子保存账号配置…</source><translation>Saving account configuration atomically…</translation></message>
+        <message><source>无法原子保存账号配置，未覆盖任何文件。请检查目录权限、可用空间或目标是否被占用，然后重新选择新文件。</source><translation>Could not save the account configuration atomically. No files were overwritten. Check directory permissions, free space and whether the destination is occupied, then choose a new file.</translation></message>
+        <message><source>账号配置已导出。文件不含密钥；导入后需在目标宿主配置凭据。</source><translation>Account configuration exported. The file contains no keys; configure credentials on the destination host after importing.</translation></message>
         <message><source>请打开模型账号设置。</source><translation>Open model account settings.</translation></message>
         <message><source> · 默认</source><translation> · Default</translation></message>
         <message><source>连接已改变，账号草稿和密钥输入已清除。请登录当前宿主后重新读取。正在执行的操作不会重发。</source><translation>The connection changed. Account drafts and key input were cleared. Sign in to reload. Pending operations will not be resent.</translation></message>
