@@ -1,6 +1,18 @@
 # 实机与视觉验收进度
 
-**原版视觉并排 4/4 组已签收。功能实机从 57 增至 64/144，余 80 项。** 已取消的 F111 不计入分母。[视觉签收时的快照](https://github.com/jiwangyihao/gxde-aios-v3/blob/7c811d042ce309070ca09a4e34897b44695651bc/README.md) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [历次图片出处](GXDE-VISUAL-IMAGES.md)
+**原版视觉并排 4/4 组已签收。功能实机从 57 增至 66/144，余 78 项。** 已取消的 F111 不计入分母。[视觉签收时的快照](https://github.com/jiwangyihao/gxde-aios-v3/blob/7c811d042ce309070ca09a4e34897b44695651bc/README.md) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [图片与受测版本](GXDE-VISUAL-IMAGES.md)
+
+## F100 网页抓取：成功和失败均显示最终来源
+
+GXDE OS 25.5 的 `44ceba8c` 使用两个独立的 Qt 会话和两个本机测试来源。第一场经 302 跳转后，工具卡显示最终地址、HTTP 200 和服务器实际返回的正文。第二场经 307 跳转，最终 HTTP 响应也是 200；工具因不支持 `application/octet-stream` 报错，卡片同时显示失败原因和最终来源地址。
+
+每场均只有 1 条用户消息、1 次工具调用和 1 个结果，不带账号凭据。驱动、同一个 Qt 进程和宿主均退出 0。早先一次因测试资料目录不符合隔离条件退出 1，没有发出网页请求，不计通过。[宿主专项入口](../../workspace/gxde-aios-plugins/test/web-fetch-origin-host.mjs)
+
+## F004 手动标题与 F136 弹窗停点
+
+在 GXDE OS 25.5 的 `44ceba8c` 上，先验证普通会话能产生自动标题，再验证用户改名遇到迟到结果时的行为。生成候选、用户命名、释放候选、流结束的事件顺序依次为 54、56、57、58。切回会话后仍显示用户输入的 `My river title`。Qt、宿主和驱动均退出 0，15:03:24.373756（北京时间）还锁，F004 整行通过。[会话标题入口](../../workspace/gxde-aios-desktop/qml/ChatNavigation.qml)
+
+F136 的同版原批次在“添加文件”处停止。驱动等待同进程可见菜单项超时，观察列表为空，退出 1，于 15:04:08.972652（北京时间）还锁。保留失败原件，整行不计通过。
 
 ## F104 代理待办与用户待办
 
