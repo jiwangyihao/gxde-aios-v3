@@ -1,6 +1,12 @@
 # 实机与视觉验收进度
 
-**原版视觉并排 4/4 组已签收。功能实机从 57 增至 64/144，余 80 项。** 已取消的 F111 不计入分母。[视觉签收时的快照](https://github.com/jiwangyihao/gxde-aios-v3/blob/7c811d042ce309070ca09a4e34897b44695651bc/README.md) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [历次图片出处](GXDE-VISUAL-IMAGES.md)
+**原版视觉并排 4/4 组已签收。功能实机从 57 增至 65/144，余 79 项。** 已取消的 F111 不计入分母。[视觉签收时的快照](https://github.com/jiwangyihao/gxde-aios-v3/blob/7c811d042ce309070ca09a4e34897b44695651bc/README.md) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [历次图片出处](GXDE-VISUAL-IMAGES.md)
+
+## F004 手动标题与 F136 弹窗停点
+
+在 GXDE OS 25.5 的 `44ceba8c` 上，先验证普通会话能产生自动标题，再验证用户改名遇到迟到结果时的行为。生成候选、用户命名、释放候选、流结束的事件顺序依次为 54、56、57、58。切回会话后仍显示用户输入的 `My river title`。Qt、宿主和驱动均退出 0，15:03:24.373756（北京时间）还锁，F004 整行通过。[会话标题入口](../../workspace/gxde-aios-desktop/qml/ChatNavigation.qml)
+
+F136 的同版原批次在“添加文件”处停止。驱动等待同进程可见菜单项超时，观察列表为空，退出 1，于 15:04:08.972652（北京时间）还锁。保留失败原件，整行不计通过。
 
 ## F104 代理待办与用户待办
 
