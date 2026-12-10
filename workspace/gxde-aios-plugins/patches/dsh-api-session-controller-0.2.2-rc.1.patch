@@ -1,0 +1,121 @@
+diff --git a/lib/index.js b/lib/index.js
+index 1ed54d7..62d276d 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -489,6 +489,9 @@ async function buildModelCatalog(ctx, defaultSelection = ctx.agentDefaultModel.c
+ 					id: model.id,
+ 					name: model.name,
+ 					...model.description === void 0 ? {} : { description: model.description },
++					...resolved.inputModalities === void 0 ? {} : { inputModalities: resolved.inputModalities },
++					...resolved.pricing === void 0 ? {} : { pricing: resolved.pricing },
++					...resolved.priceDescription === void 0 ? {} : { priceDescription: resolved.priceDescription },
+ 					...reasoning === void 0 ? {} : { reasoning },
+ 					...model.badge === void 0 ? {} : { badge: model.badge }
+ 				};
+diff --git a/lib/typert.host.js b/lib/typert.host.js
+index 83a5cda..5d42541 100644
+--- a/lib/typert.host.js
++++ b/lib/typert.host.js
+@@ -892,6 +892,24 @@ const _deepseek_ai_dsh_api_session_controller_session_modelCatalog_result$schema
+   'id': z.string().readonly(),
+   'name': z.string().readonly(),
+   'description': z.string().readonly().optional(),
++  'inputModalities': z.array(z.union([z.literal('text'), z.literal('image')])).readonly().optional().describe('Explicitly declared input modalities; absent means unknown.'),
++  'pricing': z.object({
++    'currency': z.string().regex(/^[A-Z]{3}$/),
++    'perTokens': z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
++    'input': z.number().nonnegative(),
++    'output': z.number().nonnegative(),
++    'cachedRead': z.number().nonnegative().optional(),
++    'cachedWrite': z.number().nonnegative().optional(),
++    'origin': z.string().refine((value) => {
++      try {
++        const url = new URL(value)
++        return (url.protocol === 'http:' || url.protocol === 'https:') && url.origin === value
++      } catch { return false }
++    }, 'Expected canonical HTTP(S) URL.origin'),
++    'source': z.union([z.literal('custom'), z.literal('provider')]),
++    'revision': z.string().max(256).regex(/^(?=[\s\S]*\S)[^\u0000-\u001f\u007f]+$/),
++  }).readonly().optional().describe('Validated structured quote bound to this endpoint origin; offered for explicit adoption.'),
++  'priceDescription': z.string().max(2048).regex(/^(?=[\s\S]*\S)[^\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]+$/).optional().describe('Display-only plain text; never parsed into numeric rates.'),
+   'reasoning': z.object({
+   'efforts': z.array(z.object({
+   'id': z.string().readonly(),
+@@ -3357,7 +3375,7 @@ export const TYPERT = {
+           },
+           {
+             "name": "ModelCatalogModel",
+-            "declaration": "export interface ModelCatalogModel {\n    readonly id: string;\n    readonly name: string;\n    readonly description?: string;\n    readonly reasoning?: ModelReasoning;\n    readonly badge?: LlmModelBadge;\n}"
++            "declaration": "export interface ModelCatalogModel {\n    readonly id: string;\n    readonly name: string;\n    readonly description?: string;\n    readonly inputModalities?: readonly ('text' | 'image')[];\n    readonly pricing?: import('@deepseek-ai/dsh-llm').LlmModelPricing;\n    readonly priceDescription?: string;\n    readonly reasoning?: ModelReasoning;\n    readonly badge?: LlmModelBadge;\n}"
+           },
+           {
+             "name": "ModelMessageSource",
+diff --git a/lib/typert.remote-client.js b/lib/typert.remote-client.js
+index 36805d2..4164017 100644
+--- a/lib/typert.remote-client.js
++++ b/lib/typert.remote-client.js
+@@ -892,6 +892,24 @@ const _deepseek_ai_dsh_api_session_controller_session_modelCatalog_result$schema
+   'id': z.string().readonly(),
+   'name': z.string().readonly(),
+   'description': z.string().readonly().optional(),
++  'inputModalities': z.array(z.union([z.literal('text'), z.literal('image')])).readonly().optional().describe('Explicitly declared input modalities; absent means unknown.'),
++  'pricing': z.object({
++    'currency': z.string().regex(/^[A-Z]{3}$/),
++    'perTokens': z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
++    'input': z.number().nonnegative(),
++    'output': z.number().nonnegative(),
++    'cachedRead': z.number().nonnegative().optional(),
++    'cachedWrite': z.number().nonnegative().optional(),
++    'origin': z.string().refine((value) => {
++      try {
++        const url = new URL(value)
++        return (url.protocol === 'http:' || url.protocol === 'https:') && url.origin === value
++      } catch { return false }
++    }, 'Expected canonical HTTP(S) URL.origin'),
++    'source': z.union([z.literal('custom'), z.literal('provider')]),
++    'revision': z.string().max(256).regex(/^(?=[\s\S]*\S)[^\u0000-\u001f\u007f]+$/),
++  }).readonly().optional().describe('Validated structured quote bound to this endpoint origin; offered for explicit adoption.'),
++  'priceDescription': z.string().max(2048).regex(/^(?=[\s\S]*\S)[^\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]+$/).optional().describe('Display-only plain text; never parsed into numeric rates.'),
+   'reasoning': z.object({
+   'efforts': z.array(z.object({
+   'id': z.string().readonly(),
+diff --git a/lib/types/catalog.js b/lib/types/catalog.js
+index 1363798..2fb7f14 100644
+--- a/lib/types/catalog.js
++++ b/lib/types/catalog.js
+@@ -30,6 +30,9 @@ export async function buildModelCatalog(ctx, defaultSelection = ctx.agentDefault
+                     id: model.id,
+                     name: model.name,
+                     ...(model.description === undefined ? {} : { description: model.description }),
++                    ...(resolved.inputModalities === undefined ? {} : { inputModalities: resolved.inputModalities }),
++                    ...(resolved.pricing === undefined ? {} : { pricing: resolved.pricing }),
++                    ...(resolved.priceDescription === undefined ? {} : { priceDescription: resolved.priceDescription }),
+                     ...(reasoning === undefined ? {} : { reasoning }),
+                     ...(model.badge === undefined ? {} : { badge: model.badge }),
+                 };
+diff --git a/lib/types/types.d.ts b/lib/types/types.d.ts
+index c568b35..6b54c02 100644
+--- a/lib/types/types.d.ts
++++ b/lib/types/types.d.ts
+@@ -3,7 +3,7 @@ import type { NativeFileApplication } from '@deepseek-ai/dsh-native-command/type
+ import type { ImageAttachmentLimits, ImageAttachmentRef, ImageMediaType } from '@deepseek-ai/dsh-attachment';
+ import type { Branded } from '@deepseek-ai/dsh-brand';
+ import type { LlmAttemptId, MessageId } from '@deepseek-ai/dsh-llm/brand';
+-import type { LlmModelBadge, TextBlock } from '@deepseek-ai/dsh-llm';
++import type { LlmModelBadge, LlmModelPricing, ModelModality, TextBlock } from '@deepseek-ai/dsh-llm';
+ import type { SessionId, SessionSeqCursor } from '@deepseek-ai/dsh-session/types';
+ import type { SessionProjectionMap, SessionProjectionSummaryValues } from '@deepseek-ai/dsh-session-projection/types';
+ import type { Principal } from '@deepseek-ai/dsh-typert-protocol';
+@@ -98,6 +98,12 @@ export interface ModelCatalogModel {
+     readonly id: string;
+     readonly name: string;
+     readonly description?: string;
++    /** Accepted request modalities when explicitly declared; absent means unknown. */
++    readonly inputModalities?: readonly ModelModality[];
++    /** Validated endpoint-bound rates, never a charge or a computed estimate. */
++    readonly pricing?: LlmModelPricing;
++    /** Bounded display-only plain text. */
++    readonly priceDescription?: string;
+     readonly reasoning?: ModelReasoning;
+     /** Provider-authored label shown beside the name; display data only. */
+     readonly badge?: LlmModelBadge;

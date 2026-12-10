@@ -168,18 +168,28 @@ index fb2600b..853ead4 100644
      /** Closed steps (`step/end` events) — completed, failed, and cancelled steps alike. */
 diff --git a/lib/usage-accounting.js b/lib/usage-accounting.js
 new file mode 100644
-index 0000000..9f3dd20
+index 0000000..190ff14
 --- /dev/null
 +++ b/lib/usage-accounting.js
-@@ -0,0 +1,26 @@
+@@ -0,0 +1,36 @@
 +import { z } from 'zod';
 +
 +const count = z.number().nonnegative();
 +const currency = z.string().regex(/^[A-Z]{3}$/);
++const rate = z.object({
++    currency, perTokens: z.number().int().positive(), input: count, output: count,
++    cachedRead: count.optional(), cachedWrite: count.optional(), origin: z.string().optional(),
++    source: z.string(), revision: z.string(),
++});
++const route = z.object({provider: z.string(), model: z.string(), origin: z.string(), at: z.number().int(),
++    contextWindow: z.number().int().positive().optional(), standardRateEligible: z.literal(true).optional(), pricing: rate.optional()});
++const estimatedCost = z.object({amount: count, currency, perTokens: z.number().int().positive(),
++    source: z.string(), revision: z.string(), at: z.number().int(), rate});
 +const usage = z.object({
 +    inputTokens: count, outputTokens: count, totalTokens: count.optional(),
 +    cacheReadTokens: count.optional(), cacheWriteTokens: count.optional(), reasoningTokens: count.optional(),
 +    reportedCost: z.object({amount: count, currency, source: z.literal('upstream')}).optional(),
++    route: route.optional(), estimatedCost: estimatedCost.optional(),
 +});
 +export const accountingFields = {
 +    lastUsage: usage.nullable(),
