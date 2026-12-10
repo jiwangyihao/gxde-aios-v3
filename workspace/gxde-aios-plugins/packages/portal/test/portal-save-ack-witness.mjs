@@ -38,17 +38,15 @@ export class SaveAckWitness {
     assert.match(scene, /^save-ack-(text|result)-(normal|local|refused|lost)$/);
     this.scene = scene;
     this.kind = scene.split('-').at(-1);
-    assert.equal(Boolean(portal), this.kind !== 'local');
+    assert.ok(portal, 'the real writer must be present when opening the save draft');
     Object.assign(this, { portal, requests, onFailure });
-    if (portal) {
-      this.scope = { hostId: portal.hostId, workspaceId: null, sessionId: null };
-      assert.equal(process.env.DSH_HOME, '/mnt/profile/dsh');
-      this.index = join(process.env.DSH_HOME, 'gxde', 'portal', 'hosts', hash(portal.hostId), 'index.json');
-    }
+    this.scope = { hostId: portal.hostId, workspaceId: null, sessionId: null };
+    assert.equal(process.env.DSH_HOME, '/mnt/profile/dsh');
+    this.index = join(process.env.DSH_HOME, 'gxde', 'portal', 'hosts', hash(portal.hostId), 'index.json');
   }
 
   disk() {
-    if (!this.index || !existsSync(this.index)) return null;
+    if (!existsSync(this.index)) return null;
     assert.equal(realpathSync(this.index), this.index);
     const bytes = readFileSync(this.index);
     assert.ok(bytes.length <= 4 * 1024 * 1024);
