@@ -1,6 +1,18 @@
 # 实机与视觉验收进度
 
-**原版视觉并排 4/4 组通过；功能实机 57/144 项通过。** 余下 87 项须按各自条件上机验证；F111 已取消，不在分母。外观结论和受测版本见[四组目检表](GXDE-VISUAL-BASELINE.md)。[历次图片出处](GXDE-VISUAL-IMAGES.md)
+**原版视觉并排 4/4；功能实机从签收时的 57/144 增至 60/144。** 余 84 项待实机整行验收，F111 已取消，不在分母。[视觉签收时的进度快照](https://github.com/jiwangyihao/gxde-aios-v3/blob/f42be9dd95c0d48133266ec8b62a193628c0ca07/README.md) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [历次图片出处](GXDE-VISUAL-IMAGES.md)
+
+## 功能冲刺首批：文件搜索、项目记忆、同名技能
+
+三项均在 GXDE OS 真机上运行 `44ceba8c` 所附的正式 DSH 宿主，使用临时合成项目和本机回环，不涉及真实账号，也不算作 Qt 窗口验证。
+
+| 项目 | 实机实际观察 |
+| --- | --- |
+| [F097 文件搜索](../../workspace/gxde-aios-plugins/packages/workspace/test/file-search-host.mjs) | 文件名匹配和内容搜索合计运行 9 次。达到 100 个文件或 250 条命中限制时提示截断，仍能从完整结果找回未显示的文件和命中；核对 106 份来源文件。 |
+| [F105 项目记忆](../../workspace/gxde-aios-plugins/packages/workspace/test/project-memory-host.mjs) | 两个合成项目分别写入标记，切换后只显示本项目标记；换进程、开新会话后仍不串项。未调用模型。 |
+| [F106 同名技能](../../workspace/gxde-aios-plugins/packages/workspace/test/skill-conflict-host.mjs) | 七种状态验证：同名时明确提示采用哪个来源；移除高优先级副本后，重新读到用户副本。只验发现与加载，不声称执行过技能。 |
+
+F096 的目录越界拒绝不能证明普通文件也按工作区拒绝；F098 的宿主正确报告冲突，但尚缺同一结果在正式 Qt 卡片上的验证。两项本批均不加分。
 
 ## 分词和真实地址：签收的四张原窗
 
