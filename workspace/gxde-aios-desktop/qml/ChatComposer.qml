@@ -65,6 +65,8 @@ SurfaceCard {
     required property var draft
     required property var extensions
     property var session: null
+    property var homeEngine: null
+    property var permissionDecision: null
     property bool connected: false
     property string workspacePath: ""
     signal createRequested()
@@ -82,6 +84,7 @@ SurfaceCard {
     readonly property bool stopping: !!session && !!session.cancellationPending
     readonly property bool showStop: running || stopping
     readonly property bool canSubmit: connected && !draft.submitting && draft.hasContent && !stopping
+            && (session || !homeEngine?.savingHomePermission)
             && (!session || (session.ready && draft.session === session))
     // Renew action identity on transitions, even if a later run uses the same session object.
     property int actionGeneration: 0
@@ -248,7 +251,7 @@ SurfaceCard {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: Math.ceil(input.cursorRectangle.height + input.topPadding + input.bottomPadding)
-            Layout.preferredHeight: Math.min(180, Math.max(52, input.implicitHeight))
+            Layout.preferredHeight: Math.min(180, Math.max(root.session ? 36 : 52, input.implicitHeight))
             Layout.maximumHeight: Layout.preferredHeight
             clip: true
             contentWidth: availableWidth
@@ -265,11 +268,16 @@ SurfaceCard {
                 placeholderText: root.editHint || (root.session ? qsTr("输入消息，%1，可拖入文件")
                                                       : qsTr("描述你想做的事，%1，可拖入文件")).arg(root.shortcutHint)
                 textFormat: TextEdit.PlainText
+                font.pixelSize: Math.max(Metrics.bodySize, root.font.pixelSize)
                 wrapMode: TextEdit.Wrap
                 selectByMouse: true
                 selectByKeyboard: true
                 persistentSelection: true
-                placeholderTextColor: GX.GxdePalette.dialogMessage
+                // Qt draws its native blinking caret in the text colour. Let the raster
+                // backend keep the underpaint at its fractional edge instead of culling it.
+                color: !enabled ? GX.GxdePalette.textDisabled : GraphicsInfo.api === GraphicsInfo.Software
+                       ? Qt.alpha(GX.GxdePalette.text, 254 / 255) : GX.GxdePalette.text
+                placeholderTextColor: GX.GxdeTheme.isDark ? "#a2a3a5" : "#707070"
                 Accessible.name: qsTr("消息草稿")
                 Accessible.description: root.editorDescription
                 onTextChanged: {
@@ -335,6 +343,13 @@ SurfaceCard {
                 implicitWidth: 28; implicitHeight: 28
                 padding: 0
                 focusPolicy: Qt.StrongFocus
+                background: Rectangle {
+                    radius: height / 2
+                    color: plus.hovered || plus.down ? GX.GxdePalette.itemHover
+                          : GX.GxdeTheme.isDark ? "#393939" : "#f5f5f5"
+                    border.width: plus.visualFocus ? Metrics.focusWidth : 0
+                    border.color: GX.GxdePalette.highlight
+                }
                 Accessible.name: text
                 contentItem: GX.Label {
                     text: "+"; font.pixelSize: 20; color: GX.GxdePalette.text
@@ -363,20 +378,48 @@ SurfaceCard {
                 }
             }
             ChoicePill {
+                id: permission
                 objectName: "composerPermission"
-                owner: root.session
-                readonly property var policy: owner?.permissions || ({})
+                readonly property bool home: !root.session
+                owner: root.session || root.homeEngine
+                readonly property var policy: (home ? root.homeEngine?.homePermission : root.session?.permissions) || ({})
                 sourceModel: policy.options || []
-                visible: sourceModel.length > 0 || !!policy.currentValue
-                enabled: !!owner?.ready && sourceModel.length > 0
+                visible: home || sourceModel.length > 0 || !!policy.currentValue
+                enabled: home ? root.connected && policy.writable === true && !root.homeEngine?.savingHomePermission
+                              : !!root.session?.ready && sourceModel.length > 0
                 identityRoles: ["value"]; textRole: "name"
                 selection: ({value: policy.currentValue})
                 prefix: "⚠ "
-                fallback: policy.currentValue || qsTr("权限策略")
-                formatRow: item => item.value === "read-only" ? qsTr("只读") : (item.name || item.value)
-                Accessible.name: qsTr("会话权限策略")
-                onChosen: row => owner.setPermissionPreset(row.value)
+                fallback: policy.currentValue || (home ? (root.connected ? qsTr("默认权限不可用") : qsTr("默认权限未连接")) : qsTr("权限策略"))
+                formatRow: item => {
+                    if (item.name && item.name !== item.value) return item.name
+                    if (item.value === "read-only") return qsTr("只读")
+                    if (item.value === "workspace-write") return qsTr("工作区内修改")
+                    if (item.value === "danger-full-access") return qsTr("完全权限")
+                    return item.name || item.value
+                }
+                Accessible.name: home ? qsTr("新会话默认权限") : qsTr("会话权限策略")
+                Accessible.description: home ? qsTr("新会话默认权限：%1").arg(displayText) : displayText
+                GX.ToolTip.visible: hovered || visualFocus
+                GX.ToolTip.text: Accessible.description
+                property var openedTarget: null
+                Connections {
+                    target: permission.popup
+                    function onAboutToShow() {
+                        permission.openedTarget = permission.home ? {owner: root.homeEngine, epoch: permission.policy.epoch,
+                            revision: permission.policy.revision, previous: permission.policy.currentValue} : null
+                    }
+                }
+                onChosen: row => {
+                    if (!home) { root.session.setPermissionPreset(row.value); return }
+                    const target = openedTarget
+                    if (!target || target.owner !== root.homeEngine || target.epoch !== policy.epoch
+                        || target.revision !== policy.revision || target.previous !== policy.currentValue
+                        || row.value === policy.currentValue) return
+                    root.permissionDecision = Object.assign({}, target, {value: row.value, label: formatRow(row)})
+                }
             }
+            Item { Layout.fillWidth: true; Layout.minimumWidth: 0 }
             ChoicePill {
                 objectName: "composerModel"
                 owner: root.session
@@ -428,7 +471,6 @@ SurfaceCard {
                     // LiveComboBox restores selection from reported state, also on rejection.
                 }
             }
-            Item { Layout.fillWidth: true; Layout.minimumWidth: 0 }
             GX.Button {
                 id: action
                 objectName: root.showStop ? "stopGeneration" : "sendMessage"
@@ -550,6 +592,51 @@ SurfaceCard {
         anchors.fill: parent
         onReceived: items => root.receive(items)
         onRejected: reason => root.draft.error = reason
+    }
+    Loader {
+        active: !!root.permissionDecision
+        onLoaded: item.open()
+        sourceComponent: WorkbenchDialog {
+            id: permissionReview
+            objectName: "homePermissionReview"
+            readonly property var decision: root.permissionDecision
+            readonly property bool fullAccess: decision?.value === "danger-full-access"
+            readonly property bool current: !!decision && root.visible && permission.home && permission.enabled
+                && decision.owner === root.homeEngine && decision.epoch === permission.policy.epoch
+                && decision.revision === permission.policy.revision && decision.previous === permission.policy.currentValue
+                && permission.sourceModel.some(row => row.value === decision.value)
+            onCurrentChanged: if (visible && !current) reject()
+            transientParent: root.Window.window
+            modality: Qt.WindowModal
+            title: qsTr("更改新会话默认权限")
+            frameWidth: Math.min(420, transientParent.width - 24)
+            frameHeight: details.implicitHeight + 106
+            standardButtons: DialogButtonBox.Cancel | DialogButtonBox.Ok
+            onOpened: {
+                const ok = standardButton(DialogButtonBox.Ok)
+                ok.text = qsTr("应用")
+                ok.enabled = Qt.binding(() => current && (!fullAccess || risk.checked))
+                standardButton(DialogButtonBox.Cancel).forceActiveFocus(Qt.PopupFocusReason)
+            }
+            onAccepted: {
+                if (current && (!fullAccess || risk.checked))
+                    decision.owner.setDefaultPermission(decision.value, decision.epoch, decision.revision)
+            }
+            onClosed: root.permissionDecision = null
+            ColumnLayout {
+                id: details
+                width: parent.width
+                GX.Label {
+                    Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
+                    text: qsTr("将当前主机后续新会话的默认权限设为“%1”？已有会话不变。").arg(permissionReview.decision?.label || "")
+                }
+                GX.Label {
+                    Layout.fillWidth: true; wrapMode: Text.Wrap; visible: permissionReview.fullAccess
+                    text: qsTr("完全权限允许修改工作区以外的文件，并可能不再请求操作确认。")
+                }
+                GX.CheckBox { id: risk; visible: permissionReview.fullAccess; text: qsTr("我已了解风险，并愿意继续") }
+            }
+        }
     }
     AttachmentPreviewDialog {
         id: preview

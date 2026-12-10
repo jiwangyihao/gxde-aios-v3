@@ -28,6 +28,8 @@ class ChatEngine final : public QAbstractListModel
     Q_PROPERTY(QString connectionState READ connectionState NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(QVariantMap account READ account NOTIFY changed)
+    Q_PROPERTY(QVariantMap homePermission READ homePermission NOTIFY homePermissionChanged)
+    Q_PROPERTY(bool savingHomePermission READ savingHomePermission NOTIFY homePermissionChanged)
     Q_PROPERTY(QVariantMap wallet READ wallet NOTIFY walletChanged)
 public:
     enum Role { SessionIdRole = Qt::UserRole + 1, TitleRole, WorkspaceIdRole, CwdRole,
@@ -57,6 +59,9 @@ public:
     QString connectionState() const { return m_state; }
     QString error() const { return m_error; }
     QVariantMap account() const { return m_account; }
+    QVariantMap homePermission() const { return m_homePermission; }
+    bool savingHomePermission() const { return m_savingHomePermission; }
+    Q_INVOKABLE void setDefaultPermission(const QString &preset, quint64 observedEpoch, qint64 observedRevision);
     QVariantMap wallet() const { return m_wallet; }
     Q_INVOKABLE void queryWallet();
     Q_INVOKABLE void clearWallet();
@@ -83,6 +88,7 @@ public:
 signals:
     void changed();
     void walletChanged();
+    void homePermissionChanged();
     void selectedSessionChanged();
     void versionHistoryChanged();
     void versionOpened(const QString &sessionId, const QString &messageId, int seq, const QString &text);
@@ -116,6 +122,8 @@ private:
     void watch(ChatSession *session);
     void reopen(ChatSession *session);
     void readCatalogs();
+    void readPermissionCatalog();
+    void publishHomePermission(QVariantMap policy);
     void readDeletionCapability(std::function<void()> checked = {});
     using WindowsByModel = QHash<QPair<QString, QString>, qint64>;
     void readDeclaredWindows();
@@ -192,6 +200,9 @@ private:
     struct SessionOrderRequest { QString operation, sessionId; };
     QHash<QString, SessionOrderRequest> m_sessionOrderRequests;
     QVariantMap m_account, m_permissionCatalog;
+    QVariantMap m_homePermission;
+    quint64 m_permissionRead = 0;
+    bool m_savingHomePermission = false;
     QVariantMap m_wallet;
     QString m_walletWatch;
     bool m_walletHasBaseline = false;

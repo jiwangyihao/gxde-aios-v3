@@ -21,6 +21,7 @@ class PlatformBridge final : public QObject {
     Q_PROPERTY(bool dark READ dark NOTIFY themeChanged)
     Q_PROPERTY(QColor accent READ accent NOTIFY themeChanged)
     Q_PROPERTY(bool chatBackdropActive READ chatBackdropActive NOTIFY chatBackdropChanged)
+    Q_PROPERTY(bool chatSurfaceReady READ chatSurfaceReady NOTIFY chatSurfaceReadyChanged)
     Q_PROPERTY(QString chatBackdropStatus READ chatBackdropStatus NOTIFY chatBackdropChanged)
     Q_PROPERTY(QString chatDecorationStatus READ chatDecorationStatus NOTIFY chatDecorationStatusChanged)
     Q_PROPERTY(QRect chatWorkArea READ chatWorkArea NOTIFY chatWorkAreaChanged)
@@ -40,6 +41,7 @@ public:
     bool dark() const { return m_theme->snapshot().dark; }
     QColor accent() const { return m_theme->snapshot().accent; }
     bool chatBackdropActive() const;
+    bool chatSurfaceReady() const { return m_chatSurfaceReady; }
     QString chatBackdropStatus() const;
     Q_INVOKABLE void configureChatBackdrop(QWindow *window, bool wanted);
     // C++ binds the loaded application root; QML chooses a scheme, never an arbitrary window.
@@ -65,6 +67,7 @@ signals:
     void nativeGridActiveChanged();
     void themeChanged();
     void chatBackdropChanged();
+    void chatSurfaceReadyChanged();
     void chatDecorationStatusChanged();
     void chatWorkAreaChanged();
     void dragEntered();

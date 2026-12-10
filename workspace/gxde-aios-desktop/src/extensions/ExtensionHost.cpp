@@ -31,6 +31,15 @@ QUrl installedXiaoaiIcon(const QString &relative, qint64 size, const char *sha25
     return {};
 }
 
+// The original application itself falls back to the installed 256px hicolor asset.
+QUrl installedLargeXiaoaiIcon()
+{
+    static const QUrl source = installedXiaoaiIcon(
+        QStringLiteral("icons/hicolor/256x256/apps/gxde-ai-see.png"), 78318,
+        "3ab537eb0e8222e694478f520de2292c69594554e5397e2d66cfbd4ef32bc7d0");
+    return source;
+}
+
 const QString sparkyId = QStringLiteral("spark.sparky");
 QString installedMascotRoot()
 {
@@ -61,7 +70,7 @@ QUrl ExtensionHost::xiaoaiTitleAvatar() const
     static const QUrl source = installedXiaoaiIcon(
         QStringLiteral("icons/hicolor/24x24/apps/gxde-ai-see.png"), 1556,
         "8fb6b4c973c3f7859b5c937cdadfa291476e800fe97e050cd6c6620e73bd5c95");
-    return source;
+    return source.isEmpty() ? installedLargeXiaoaiIcon() : source;
 }
 
 QUrl ExtensionHost::xiaoaiHeroAvatar() const
@@ -69,7 +78,7 @@ QUrl ExtensionHost::xiaoaiHeroAvatar() const
     static const QUrl source = installedXiaoaiIcon(
         QStringLiteral("icons/hicolor/128x128/apps/gxde-ai-see.png"), 23334,
         "7aa42d26ce5b02f2ec20c01a580add2b2b0d4ae6b106bd887ffaef6b6e063d13");
-    return source;
+    return source.isEmpty() ? installedLargeXiaoaiIcon() : source;
 }
 
 ExtensionHost::ExtensionHost(DshTransport *transport, QObject *parent, const QString &settingsFile)

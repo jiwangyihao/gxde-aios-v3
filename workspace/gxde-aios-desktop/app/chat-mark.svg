@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <!-- SPDX-License-Identifier: CC0-1.0 -->
+  <title>GXDE AIOS chat</title>
+  <path d="M24 6C12.3 6 5 13 5 22.3c0 5.2 2.4 9.4 6.7 12.4l-1.6 6.1c-.3 1.1.7 1.9 1.8 1.4l8.6-4.4c1.2.2 2.4.3 3.5.3 11.7 0 19-6.8 19-15.8S35.7 6 24 6Z" fill="#e2f2ff" fill-opacity=".9" stroke="#58829c" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M14.5 21.5h.1m8.9 0h.1m8.9 0h.1" fill="none" stroke="#466c8a" stroke-width="4.4" stroke-linecap="round"/>
+</svg>

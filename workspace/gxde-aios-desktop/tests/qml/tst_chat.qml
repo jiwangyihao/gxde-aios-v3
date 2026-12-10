@@ -165,6 +165,12 @@ TestCase {
                 pinRequests = pinRequests.concat([{id: id, pinned: wanted}])
             }
             property int createRequests: 0
+            property var homePermission: ({})
+            property bool savingHomePermission: false
+            property var defaultWrites: []
+            function setDefaultPermission(value, epoch, revision) {
+                defaultWrites = defaultWrites.concat([{value, epoch, revision}])
+            }
             function createSession(workspace, cwd, selectCreated) { return "create-" + (++createRequests) }
             signal operationFailed(string sessionId, string message)
             signal sessionCreated(string requestId, var session)
@@ -1218,6 +1224,26 @@ TestCase {
             compare(original.text, "only for the created session" + (data.tag === "edited-before-create" ? " edited" : ""))
             if (data.tag === "other-session") compare(view.currentDraft.text, "")
         }
+    }
+
+    function test_homePermissionReviewClosesOnRevisionChange() {
+        const engine = createTemporaryObject(engineFactory, testCase)
+        engine.homePermission = {currentValue: "workspace-write", revision: 7, epoch: engine.connectionEpoch,
+                                 writable: true, options: [{value: "read-only", name: "read-only"},
+                                                          {value: "workspace-write", name: "workspace-write"}]}
+        const view = createView(workspaceFactory, {engine, extensions: noExtensions})
+        const picker = findChild(view, "composerPermission")
+        tryVerify(() => picker.visible && picker.enabled && picker.currentIndex === 1)
+        mouseClick(picker)
+        tryCompare(picker.popup, "opened", true)
+        keyClick(Qt.Key_Home); keyClick(Qt.Key_Return)
+        tryVerify(() => view.composer.permissionDecision !== null)
+        engine.homePermission = Object.assign({}, engine.homePermission, {revision: 8})
+        tryCompare(view.composer, "permissionDecision", null)
+        compare(engine.defaultWrites, [])
+        compare(engine.createRequests, 0)
+        engine.connected = false
+        tryCompare(picker, "enabled", false)
     }
 
     function test_welcomeGroupsOnlyTheAvailablePortrait() {
@@ -2355,6 +2381,11 @@ TestCase {
         verify(!findChild(reply, "thinkingBody"))
         mouseClick(reasoning)
         tryVerify(() => !!findChild(reply, "thinkingBody") && findChild(reply, "thinkingBody").plainText === assistant.thinking)
+        const copySummary = findChild(reply, "copyPublicSummary")
+        copySummary.forceActiveFocus(Qt.TabFocusReason)
+        keyClick(Qt.Key_Space)
+        probe.clear(); probe.paste()
+        compare(probe.text, assistant.thinking)
         compare(sceneRect(workspace.composer), dock)
         mouseClick(reasoning)
         tryVerify(() => !findChild(reply, "thinkingBody"))

@@ -34,7 +34,7 @@ QtObject {
     property string _watchToken: ""
 
     function contextFigure(capacity, route) {
-        const unknown = {known: false, ratio: 0, text: "—", source: ""}
+        const unknown = {known: false, ratio: 0, text: "—%", source: ""}
         if (!capacity || !Number.isSafeInteger(capacity.window) || capacity.window <= 0
                 || !Number.isSafeInteger(capacity.reportedTokens) || capacity.reportedTokens < 0
                 || (capacity.windowSource !== "configuration" && capacity.windowSource !== "catalog")
