@@ -10,6 +10,7 @@ class PlatformBridge final : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool available READ available NOTIFY changed)
     Q_PROPERTY(QString status READ status NOTIFY changed)
+    Q_PROPERTY(QString settingsStatus READ settingsStatus NOTIFY changed)
     Q_PROPERTY(QVariantList windows READ windows NOTIFY windowsChanged)
     Q_PROPERTY(bool gridRequiresDrag READ gridRequiresDrag CONSTANT)
     Q_PROPERTY(bool nativeGridActive READ nativeGridActive NOTIFY nativeGridActiveChanged)
@@ -21,6 +22,7 @@ class PlatformBridge final : public QObject {
     Q_PROPERTY(bool dark READ dark NOTIFY themeChanged)
     Q_PROPERTY(QColor accent READ accent NOTIFY themeChanged)
     Q_PROPERTY(bool chatBackdropActive READ chatBackdropActive NOTIFY chatBackdropChanged)
+    Q_PROPERTY(bool chatSurfaceReady READ chatSurfaceReady NOTIFY chatSurfaceReadyChanged)
     Q_PROPERTY(QString chatBackdropStatus READ chatBackdropStatus NOTIFY chatBackdropChanged)
     Q_PROPERTY(QString chatDecorationStatus READ chatDecorationStatus NOTIFY chatDecorationStatusChanged)
     Q_PROPERTY(QRect chatWorkArea READ chatWorkArea NOTIFY chatWorkAreaChanged)
@@ -29,6 +31,7 @@ public:
     ~PlatformBridge() override;
     bool available() const { return m_available; }
     QString status() const { return m_status; }
+    QString settingsStatus() const;
     QVariantList windows() const { return m_windows; }
     bool fullscreen() const { return m_fullscreen; }
     bool gridRequiresDrag() const;
@@ -40,6 +43,7 @@ public:
     bool dark() const { return m_theme->snapshot().dark; }
     QColor accent() const { return m_theme->snapshot().accent; }
     bool chatBackdropActive() const;
+    bool chatSurfaceReady() const { return m_chatSurfaceReady; }
     QString chatBackdropStatus() const;
     Q_INVOKABLE void configureChatBackdrop(QWindow *window, bool wanted);
     // C++ binds the loaded application root; QML chooses a scheme, never an arbitrary window.
@@ -65,6 +69,7 @@ signals:
     void nativeGridActiveChanged();
     void themeChanged();
     void chatBackdropChanged();
+    void chatSurfaceReadyChanged();
     void chatDecorationStatusChanged();
     void chatWorkAreaChanged();
     void dragEntered();
@@ -101,6 +106,9 @@ private:
     QPointer<QWindow> m_window;
     QVariantList m_windows;
     QString m_status;
+    enum class StatusSource { Drag, Overlay, Windows };
+    StatusSource m_statusSource = StatusSource::Drag;
+    gxde::platform::Code m_statusCode = gxde::platform::Code::Ok;
     QString m_gridKey, m_gridStatus;
     QPointer<QWindow> m_gridWindow;
     QMetaObject::Connection m_gridVisibility, m_gridDestruction;

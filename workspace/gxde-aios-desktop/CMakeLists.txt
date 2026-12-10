@@ -57,7 +57,7 @@ if(qt_library_type STREQUAL "SHARED_LIBRARY")
     # System QML plugins load dynamically; the application modules are imported in UiImports.h.
     set_property(TARGET gxde-aios-desktop PROPERTY QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
 endif()
-qt_add_resources(gxde_app desktop_icon PREFIX "/" FILES app/icon.svg app/gxde-aios-todo.svg)
+qt_add_resources(gxde_app desktop_icon PREFIX "/" FILES app/icon.svg app/chat-mark.svg app/gxde-aios-todo.svg)
 target_link_libraries(gxde-aios-desktop PRIVATE gxde_app)
 install(TARGETS gxde-aios-desktop
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}" COMPONENT Desktop

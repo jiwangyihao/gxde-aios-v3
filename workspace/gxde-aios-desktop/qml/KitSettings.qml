@@ -23,6 +23,17 @@ Item {
         return rows
     }
 
+    function compatibilityLabel(state) {
+        switch (state) {
+        case "ok": return qsTr("可用")
+        case "degraded": return qsTr("部分功能不可用")
+        case "unsupported": return qsTr("不受支持")
+        case "needs-app": return qsTr("需要更新应用")
+        case "invalid": return qsTr("无效")
+        default: return state || qsTr("未报告状态")
+        }
+    }
+
     component SettingsSwitch: GX.Switch {
         id: control
         Layout.fillWidth: true
@@ -41,14 +52,13 @@ Item {
         id: contents
         width: root.width
         spacing: Metrics.spaceM
-        GX.Label { Layout.fillWidth: true; text: qsTr("扩展"); font.pixelSize: Metrics.titleSize; font.bold: true; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading }
         GX.Label {
             Layout.fillWidth: true
             text: qsTr("扩展默认关闭，可为当前连接逐个开启。是否分享草稿、剪贴板内容或消息正文，由你决定。")
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
         }
-        GX.Button { text: root.host.busy ? qsTr("正在刷新…") : qsTr("刷新扩展"); enabled: !root.host.busy; onClicked: root.host.refresh() }
+        SettingsActionButton { text: root.host.busy ? qsTr("正在刷新…") : qsTr("刷新扩展"); enabled: !root.host.busy; onClicked: root.host.refresh() }
         GX.Label { Layout.fillWidth: true; text: qsTr("未找到扩展。连接服务器后再刷新。"); wrapMode: Text.Wrap; visible: root.host.plugins.length === 0 }
         Repeater {
             model: root.host.plugins
@@ -60,12 +70,13 @@ Item {
                     width: parent.width
                     SettingsSwitch {
                         id: activation
-                        text: pluginRow.modelData.title || pluginRow.modelData.pkg
+                        // Only a shipped package/title pair has a translation. Preserve foreign or custom names and IDs.
+                        text: pluginRow.modelData.title ? qsTranslate("KitSettings/" + pluginRow.modelData.pkg, pluginRow.modelData.title) : pluginRow.modelData.pkg
                         checked: pluginRow.modelData.enabled
                         enabled: pluginRow.modelData.native && pluginRow.modelData.state === "ok"
                         onToggled: root.host.setPluginEnabled(pluginRow.modelData.pkg, checked)
                     }
-                    GX.Label { Layout.fillWidth: true; text: pluginRow.modelData.pkg + " · " + (pluginRow.modelData.state === "ok" ? qsTr("可用") : pluginRow.modelData.state); textFormat: Text.PlainText; wrapMode: Text.Wrap }
+                    GX.Label { Layout.fillWidth: true; text: pluginRow.modelData.pkg + " · " + root.compatibilityLabel(pluginRow.modelData.state); textFormat: Text.PlainText; wrapMode: Text.Wrap }
                     GX.Label {
                         Layout.fillWidth: true
                         visible: text.length > 0
@@ -80,8 +91,8 @@ Item {
                 }
             }
         }
-        GX.Label { Layout.topMargin: Metrics.spaceM; Layout.fillWidth: true; text: qsTr("网页扩展"); font.pixelSize: Metrics.titleSize; font.bold: true; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading }
         GX.Label {
+            Layout.topMargin: Metrics.spaceM
             Layout.fillWidth: true
             text: qsTr("输入扩展的 HTTPS 地址，确认后将在浏览器中打开。应用不会向该扩展发送服务器凭据。")
             textFormat: Text.PlainText
@@ -90,6 +101,7 @@ Item {
         SettingsSwitch { text: qsTr("允许在浏览器中打开网页扩展"); checked: root.host.webExtensionsEnabled; onToggled: root.host.webExtensionsEnabled = checked }
         GX.TextField {
             id: webAddress
+            background: SettingsFieldBackground { editor: webAddress }
             Layout.fillWidth: true
             placeholderText: qsTr("https://…")
             text: root.host.webExtensionUrl.toString()
@@ -97,13 +109,13 @@ Item {
             Accessible.name: qsTr("网页扩展地址")
             onEditingFinished: root.host.webExtensionUrl = text
         }
-        GX.Button {
+        SettingsActionButton {
             text: qsTr("在浏览器中打开")
             enabled: root.host.webExtensionsEnabled
             onClicked: root.host.openWebExtensionAddress(webAddress.text)
         }
-        GX.Label { Layout.topMargin: Metrics.spaceM; Layout.fillWidth: true; text: qsTr("形象包"); font.pixelSize: Metrics.titleSize; font.bold: true; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading }
         GX.Label {
+            Layout.topMargin: Metrics.spaceM
             Layout.fillWidth: true
             text: root.host.mascotPacks.length === 0
                   ? qsTr("当前目录没有可用的形象包。请输入存放形象包的目录，再点“刷新形象包”。")
@@ -113,6 +125,7 @@ Item {
         }
         GX.TextField {
             id: packDirectory
+            background: SettingsFieldBackground { editor: packDirectory }
             Layout.fillWidth: true
             text: root.host.mascotDirectory
             selectByMouse: true
@@ -120,7 +133,7 @@ Item {
             Accessible.name: qsTr("形象包目录")
             onEditingFinished: root.host.mascotDirectory = text
         }
-        GX.Button { text: qsTr("刷新形象包"); onClicked: { root.host.mascotDirectory = packDirectory.text; root.host.reloadMascots() } }
+        SettingsActionButton { text: qsTr("刷新形象包"); onClicked: { root.host.mascotDirectory = packDirectory.text; root.host.reloadMascots() } }
         SettingsSwitch { text: qsTr("显示所选形象"); checked: root.host.mascotEnabled; onToggled: root.host.mascotEnabled = checked }
         LiveComboBox {
             id: packChoice

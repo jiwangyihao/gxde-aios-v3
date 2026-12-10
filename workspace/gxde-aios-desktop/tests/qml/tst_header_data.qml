@@ -74,7 +74,7 @@ TestCase {
     }
     function test_unknownAndReportedZeroAreDifferent() {
         compare(header.contextKnown, false)
-        compare(header.contextText, "—")
+        compare(header.contextText, "—%")
         compare(header.balanceKnown, false)
         compare(header.balanceText, "—")
         session.contextCapacity = {provider: "provider-a", model: "model-a", window: 2000,
@@ -98,7 +98,7 @@ TestCase {
         compare(header.contextRatio, 0.075)
         session.model = {provider: "provider-b", model: "model-a"}
         compare(header.contextKnown, false)
-        compare(header.contextText, "—")
+        compare(header.contextText, "—%")
         session.model = {provider: "provider-a", model: "model-a"}
         session.contextCapacity = {provider: "provider-a", model: "model-a", window: 2000,
             windowSource: "adapter-default", reportedTokens: 150}

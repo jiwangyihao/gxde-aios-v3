@@ -247,12 +247,19 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for k in ('app','source','artifacts'): p.add_argument('--'+k,type=Path,required=True)
     for k in ('node','receiver','fixture'): p.add_argument('--'+k,type=Path)
+    p.add_argument('--qml-root', type=Path)
+    p.add_argument('--bernese-dir', type=Path)
     p.add_argument('--scenario', choices=('portal', 'clipboard', 'links', 'copy', 'words', 'factory', 'download', 'image-save'), default='portal')
     args=p.parse_args(); os.umask(0o077)
     for k in ('app','source','node','receiver','fixture'):
         path=getattr(args,k)
         if path is not None: setattr(args,k,path.resolve(strict=True))
         elif args.scenario in ('portal','clipboard'): p.error('--'+k+' is required for '+args.scenario)
+    if args.qml_root or args.bernese_dir:
+        if args.scenario != 'words' or not (args.qml_root and args.bernese_dir):
+            p.error('--qml-root and --bernese-dir must be supplied together for --scenario words')
+        args.qml_root = args.qml_root.resolve(strict=True)
+        args.bernese_dir = args.bernese_dir.resolve(strict=True)
     if args.scenario == 'download':
         # Its bounded-filesystem case also requires a private mount namespace.
         from portal_download import main as download_main
@@ -277,11 +284,13 @@ def main():
             'GXDE_ATTACHMENT_WORKER':'net','GXDE_OUTER_NETNS':os.readlink('/proc/self/ns/net'),
             'HOME':str(root/'home'),'USERPROFILE':str(root/'home')}
         if args.fixture: env['GXDE_CONTRACTS_DIR']=str(args.fixture.parent)
+        if args.qml_root:
+            env.update(QML_IMPORT_PATH=str(args.qml_root), LD_LIBRARY_PATH=str(args.bernese_dir))
         for key,sub in [('XDG_CONFIG_HOME','config'),('XDG_DATA_HOME','data'),('XDG_CACHE_HOME','cache'),('XDG_STATE_HOME','state'),('XDG_RUNTIME_DIR','runtime')]:
             (root/sub).mkdir(mode=0o700);env[key]=str(root/sub)
         (root/'home').mkdir(mode=0o700); argv=[]
         for key,path in vars(args).items():
-            if path is not None: argv+=['--'+key,str(path)]
+            if path is not None: argv+=['--'+key.replace('_','-'),str(path)]
         mount_args = []
         if args.scenario == 'image-save':
             env['GXDE_OUTER_MNTNS'] = os.readlink('/proc/self/ns/mnt')

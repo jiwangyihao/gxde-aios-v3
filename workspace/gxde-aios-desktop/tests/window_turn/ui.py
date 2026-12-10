@@ -386,13 +386,14 @@ class UI:
         controls = [{"name": node.name, "enabled": node.enabled, "rect": list(node.rect)}
                     for node in nodes if "Action" in node.interfaces and node.name in {
                         self.stop_name, self.jump_name, self.label("ChatComposer", "发送"),
-                        self.label("ChatComposer", "加入队列"), self.label("Main", "DSH 已连接")}]
+                        self.label("ChatComposer", "加入队列")}]
         return {"atNs": time.monotonic_ns(), "inputSerial": len(self.inputs), "draft": draft.text,
                 "draftRect": list(draft.rect), "currentTitles": [node.name[len(header):] for node in nodes
                                                                   if node.name.startswith(header)],
                 "stoppable": any(node.name == self.stop_name and node.enabled for node in nodes),
                 "jump": any(node.name == self.jump_name for node in nodes), "controls": controls,
-                "connected": any(node.name == self.label("Main", "DSH 已连接") for node in nodes),
+                "connected": any(node.name == self.label("ChatNavigation", "打开会话：%1").replace("%1", spec["title"])
+                                 and node.enabled for node in nodes),
                 "transcriptExports": fragments,
                 "exposed": {key: any(normalize(spec[key]) in text for text in exposed)
                             for key in ("prompt", "prefix", "middle", "suffix")},

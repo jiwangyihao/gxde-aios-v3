@@ -153,7 +153,7 @@ class Windows(Accessibility):
         require(len(nodes) <= 1, 'ambiguous-qt-window')
         return nodes[0] if nodes else None
 
-    def control(self, frame, name):
+    def control(self, frame, name, role=None):
         self.desktop.owned()
         require(self.owner(frame.bus) == self.desktop.process.pid, 'foreign-qt-control')
         todo, seen = [(frame.bus, frame.path)], set()
@@ -164,15 +164,15 @@ class Windows(Accessibility):
             require(bus == frame.bus and len(seen) < 1400, 'foreign-or-oversize-control-tree')
             try:
                 node = self.node(bus, path)
-                if node.name == name and node.visible: return node
+                if node.name == name and node.visible and (role is None or self.call(bus,path,ACCESSIBLE,'GetRoleName') == role): return node
                 todo.extend((str(b) or bus,str(p)) for b,p in self.call(bus,path,ACCESSIBLE,'GetChildren'))
             except self.dbus.DBusException as err:
                 if err.get_dbus_name()=='org.freedesktop.DBus.Error.UnknownObject':return None
                 raise
         return None
 
-    def action(self, frame, name, operation):
-        node = wait_for('missing-control-'+name, lambda:self.control(frame,name), 8)
+    def action(self, frame, name, operation, role=None):
+        node = wait_for('missing-control-'+name, lambda:self.control(frame,name,role), 8)
         require(node.enabled and 'Action' in node.interfaces, 'control-not-actionable-'+name)
         iface='org.a11y.atspi.Action'
         n=int(self.call(node.bus,node.path,PROPERTIES,'Get',iface,'NActions'))
@@ -278,6 +278,7 @@ def test(report, children, observers):
         focus(chatwl);qt.action(chat,'设置','press')
         dialog=wait_for('settings-did-not-open',lambda:qt.locate('设置'))
         dlgwl=wait_for('ambiguous-settings-toplevel',lambda:one([r for r in wm.listing() if '设置' in r[1]],'settings'))
+        qt.action(dialog,'桌面集成','press','list item')
         node=check_node(dialog,POLICY);before=bool(node.states & CHECKED)
         pref_path = desk.home / 'config/GXDE/gxde-aios-desktop.conf'
         def stored():

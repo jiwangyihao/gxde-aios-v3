@@ -38,6 +38,7 @@ TestCase {
             property var creates: []
             property var openedPage: null
             property Item settingsOpener: null
+            property int portalRequests: 0
             signal sessionRemoved(string id)
             signal sessionOrderFailed(string id, string reason)
             ListModel { id: rows; dynamicRoles: true }
@@ -63,6 +64,7 @@ TestCase {
                 onNewSessionRequested: workspaceId => host.creates = host.creates.concat([workspaceId])
                 onSettingsRequested: opener => host.settingsOpener = opener
                 onManagementRequested: (page, opener) => host.openedPage = {page:page, opener:opener}
+                onPortalRequested: ++host.portalRequests
             }
         }
     }
@@ -160,6 +162,57 @@ TestCase {
         compare(list.currentItem.sessionId, "last")
         verify(list.currentItem.Accessible.selected)
         compare(host.creates.length, 0)
+    }
+    function test_moreStaysByKeyboardOpenerAndSkipsChatOnlyActions() {
+        const host = createTemporaryObject(fixture, suite)
+        verify(host)
+        const nav = host.view, more = findChild(nav, "sidebarMore"), menu = findChild(nav, "sidebarMoreMenu")
+        const mode = findChild(nav, "sidebarModeSwitch")
+        mouseClick(mode)
+        verify(nav.codeMode)
+        mouseMove(suite, 2, 2)
+        more.forceActiveFocus(Qt.TabFocusReason)
+        keyClick(Qt.Key_Space)
+        tryCompare(menu, "opened", true)
+        const todo = findChild(nav, "todoSidebarButton"), portal = findChild(nav, "portalSidebarButton")
+        const bottom = todo.mapToItem(more, todo.width / 2, todo.height)
+        verify(bottom.y <= 1 && bottom.y >= -20, "Last row must be adjacent to the footer, not the pointer")
+        keyClick(Qt.Key_Down)
+        tryCompare(portal, "activeFocus", true)
+        keyClick(Qt.Key_Escape)
+        tryCompare(menu, "visible", false)
+        tryCompare(more, "activeFocus", true)
+        compare(host.portalRequests, 0)
+        keyClick(Qt.Key_Down)
+        tryCompare(menu, "opened", true)
+        keyClick(Qt.Key_Down)
+        tryCompare(portal, "activeFocus", true)
+        keyClick(Qt.Key_Return)
+        tryCompare(host, "portalRequests", 1)
+    }
+    function test_chatActionsRemainUsableAfterReturningFromCode() {
+        const host = createTemporaryObject(fixture, suite)
+        verify(host)
+        const nav = host.view, more = findChild(nav, "sidebarMore"), menu = findChild(nav, "sidebarMoreMenu")
+        const mode = findChild(nav, "sidebarModeSwitch"), search = findChild(nav, "sessionSearch")
+        mouseClick(mode)
+        mouseClick(mode)
+        verify(!nav.codeMode)
+        more.forceActiveFocus(Qt.TabFocusReason)
+        keyClick(Qt.Key_Space)
+        tryCompare(menu, "opened", true)
+        keyClick(Qt.Key_Return)
+        tryCompare(search, "activeFocus", true)
+        keyClick(Qt.Key_A)
+        compare(search.text, "a")
+        more.forceActiveFocus(Qt.TabFocusReason)
+        keyClick(Qt.Key_Space)
+        tryCompare(menu, "opened", true)
+        keyClick(Qt.Key_Down)
+        keyClick(Qt.Key_Return)
+        tryCompare(nav, "multiSelect", true)
+        verify(nav.listToolsOpen)
+        compare(search.text, "a")
     }
     function test_settingsStayAtBottomWhileSessionListScrolls() {
         const host = createTemporaryObject(fixture, suite)

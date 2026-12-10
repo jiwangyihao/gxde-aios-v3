@@ -21,19 +21,18 @@ GX.GXSettingsDialog {
     closeOnEscape: activeFocusItem !== null
     title: qsTr("工作台设置")
     translationContext: "WorkbenchSettings"
-    frameWidth: Math.max(480, Math.min(940, shell.width - 48))
-    frameHeight: Math.max(320, Math.min(700, shell.height - 64))
+    enableBlurWindow: false
+    frameWidth: Math.max(1, Math.min(840, shell.width - 2 * shadowRadius))
+    frameHeight: Math.max(1, Math.min(640, shell.height - 2 * shadowRadius))
 
     WorkbenchNotice { id: notice }
     function notify(text) { notice.showMessage(text) }
 
     property string selectedGroup: "engine"
-    readonly property int selectedSection: sectionKeys.indexOf(selectedGroup.split(".")[0])
     property Item opener: null
     property bool fromChatConnection: false
-    readonly property var sectionKeys: ["engine", "remote", "extensions", "model", "data", "proxy"]
-    readonly property var sectionNames: [qsTr("引擎连接"), qsTr("远程设备"), qsTr("社区扩展"),
-                                        qsTr("模型请求"), qsTr("数据目录"), qsTr("连接代理")]
+    readonly property int textPixelSize: font.pixelSize > 0 ? font.pixelSize
+            : Math.round(font.pointSize * Screen.logicalPixelDensity * 25.4 / 72)
     property var sectionItems: ({})
     property ListView navigationItem: null
     property Flickable settingsViewport: null
@@ -41,28 +40,28 @@ GX.GXSettingsDialog {
     property bool scrollSelectsSection: false
     property var sectionHeadings: ({})
 
-    // Custom options invoke the existing controllers; no second preference backend.
+    // An unnamed option group gives GXSettingsDialog one navigation row and one native title per page.
+    function pageGroup(key, name) {
+        return { key, name, groups: [{ key: "page", options: [{ key: "content", type: key, groupName: name }] }] }
+    }
     settings: ({ groups: [
-        { key: "engine", name: sectionNames[0], groups: [
-            { key: "page", options: [{ key: "content", type: "engine", sectionIndex: 0 }] },
-            { key: "desktop", name: qsTr("桌面集成"), options: [{ key: "content", type: "desktop", sectionIndex: 0 }] }
-        ] },
-        { key: "remote", name: sectionNames[1], groups: [{ key: "page", options: [{ key: "content", type: "remote", sectionIndex: 1 }] }] },
-        { key: "extensions", name: sectionNames[2], groups: [{ key: "page", options: [{ key: "content", type: "extensions", sectionIndex: 2 }] }] },
-        { key: "model", name: sectionNames[3], groups: [{ key: "page", options: [{ key: "content", type: "model", sectionIndex: 3 }] }] },
-        { key: "data", name: sectionNames[4], groups: [{ key: "page", options: [{ key: "content", type: "data", sectionIndex: 4 }] }] },
-        { key: "proxy", name: sectionNames[5], groups: [{ key: "page", options: [{ key: "content", type: "proxy", sectionIndex: 5 }] }] }
+        pageGroup("engine", qsTr("引擎连接")),
+        pageGroup("desktop", qsTr("桌面集成")),
+        pageGroup("remote", qsTr("远程设备")),
+        pageGroup("extensions", qsTr("社区扩展")),
+        pageGroup("model", qsTr("模型请求")),
+        pageGroup("data", qsTr("数据目录")),
+        pageGroup("proxy", qsTr("连接代理"))
     ] })
     delegates: ({ engine: engineDelegate, desktop: desktopDelegate, remote: remoteDelegate, extensions: extensionsDelegate,
                   model: modelDelegate, data: dataDelegate, proxy: proxyDelegate })
 
-    function openSection(index, opener, chatConnection = false) {
+    function openSection(key, opener, chatConnection = false) {
         if (!visible) {
             settingsDialog.opener = opener || shell.activeFocusItem
             fromChatConnection = chatConnection
         }
-        if (Number.isInteger(index) && index >= 0 && index < sectionKeys.length)
-            selectedGroup = sectionKeys[index]
+        selectedGroup = key
         if (visible) {
             raise()
             requestActivate()
@@ -116,6 +115,17 @@ GX.GXSettingsDialog {
         restoreSection()
     }
 
+    function revealNavigationEntry() {
+        const view = navigationItem
+        if (!view || !view.currentItem) return
+        view.forceLayout()
+        const row = view.currentItem
+        if (row.y < view.contentY || row.height > view.height)
+            view.contentY = row.y
+        else if (row.y + row.height > view.contentY + view.height)
+            view.contentY = row.y + row.height - view.height
+    }
+
     function adaptNavigationEntries() {
         if (!navigationItem) return
         for (const entry of navigationItem.contentItem.children) {
@@ -125,12 +135,16 @@ GX.GXSettingsDialog {
             for (const caption of entry.children) {
                 if (!(caption instanceof Text)) continue
                 caption.objectName = "settingsNavigationLabel_" + data.key
+                caption.font.pixelSize = Qt.binding(() => Math.max(16, settingsDialog.textPixelSize))
                 caption.width = Qt.binding(() => Math.max(0, entry.width - caption.x - Metrics.spaceM))
                 caption.wrapMode = Text.Wrap
                 caption.elide = Text.ElideNone
                 caption.textFormat = Text.PlainText
                 caption.Accessible.ignored = true
-                entry.height = Qt.binding(() => Math.max(30, caption.implicitHeight + 2 * Metrics.spaceS))
+                caption.color = Qt.binding(() => entry["selected"]
+                    ? (settingsDialog.dark ? GX.GxdePalette.highlight : Qt.darker(GX.GxdePalette.accent, 1.8))
+                    : GX.GxdePalette.text)
+                entry.height = Qt.binding(() => Math.max(30, caption.implicitHeight + Metrics.spaceXS))
             }
             if (entry.Accessible.role !== Accessible.ListItem) {
                 entry.Accessible.role = Accessible.ListItem
@@ -143,7 +157,7 @@ GX.GXSettingsDialog {
             }
             entry.Accessible.name = data.text
         }
-        Qt.callLater(() => navigationItem.positionViewAtIndex(navigationItem.currentIndex, ListView.Contain))
+        Qt.callLater(revealNavigationEntry)
     }
 
     Connections {
@@ -152,11 +166,17 @@ GX.GXSettingsDialog {
     }
     Connections {
         target: settingsDialog.navigationItem
+        function onCurrentIndexChanged() { Qt.callLater(settingsDialog.revealNavigationEntry) }
         function onGroupClicked(key) {
             if (!settingsDialog.sectionItems[key]) return
             settingsDialog.scrollSelectsSection = false
             settingsDialog.selectedGroup = key
         }
+    }
+    Connections {
+        target: settingsDialog.navigationItem ? settingsDialog.navigationItem.currentItem : null
+        function onHeightChanged() { Qt.callLater(settingsDialog.revealNavigationEntry) }
+        function onYChanged() { Qt.callLater(settingsDialog.revealNavigationEntry) }
     }
     Connections {
         target: settingsDialog.settingsViewport
@@ -204,13 +224,10 @@ GX.GXSettingsDialog {
             if (!(column instanceof Column)) continue
             for (const row of column.children) {
                 if (row["isTitle"]) {
-                    const entry = row["entry"]
-                    for (const child of row.children) {
-                        if (entry.kind === "subtitle" && child instanceof Text && child.text === entry.text)
-                            adaptHeading(row, child, child, 10)
-                        else if (entry.kind === "title" && child instanceof Row) {
-                            for (const caption of child.children)
-                                if (caption instanceof Text) adaptHeading(row, caption, child, 8)
+                    for (const line of row.children) {
+                        if (line instanceof Row) {
+                            for (const caption of line.children)
+                                if (caption instanceof Text) adaptHeading(row, caption, line)
                         }
                     }
                 }
@@ -228,17 +245,34 @@ GX.GXSettingsDialog {
         }
     }
 
-    function adaptHeading(row, caption, line, gap) {
+    Component {
+        id: headingMeasure
+        Text {
+            required property Text caption
+            visible: false
+            Accessible.ignored: true
+            textFormat: Text.PlainText
+            renderType: caption.renderType
+            font: caption.font
+            text: caption.text
+        }
+    }
+
+    function adaptHeading(row, caption, line) {
         const key = row["entry"].key
+        if (sectionHeadings[key] === caption) return
+        caption.font.pixelSize = Qt.binding(() => Math.max(Metrics.bodySize, settingsDialog.textPixelSize))
+        const measure = headingMeasure.createObject(caption, {caption: caption})
         caption.objectName = "settingsHeading_" + key
         sectionHeadings[key] = caption
-        caption.width = Qt.binding(() => Math.max(0, row.width - 16))
+        // The shaped unwrapped Text includes glyph overhang; font advances alone can wrap the last glyph.
+        caption.width = Qt.binding(() => Math.min(Math.ceil(measure.implicitWidth), Math.max(0, row.width - 16)))
         caption.wrapMode = Text.Wrap
         caption.textFormat = Text.PlainText
         caption.Accessible.role = Accessible.Heading
         caption.Accessible.name = Qt.binding(() => caption.text)
         line.height = Qt.binding(() => Math.max(20, caption.implicitHeight))
-        row.height = Qt.binding(() => line.height + gap)
+        row.height = Qt.binding(() => line.height + Metrics.spaceM)
     }
 
     function focusedSection() {
@@ -336,19 +370,19 @@ GX.GXSettingsDialog {
 
     component SettingsSection: FocusScope {
         id: section
-        property string groupKey: dialog.sectionKeys[option.sectionIndex]
+        readonly property string groupKey: option.type
         objectName: "settingsSection_" + groupKey
         required property var option
         required property var dialog
         default property alias sectionContent: body.data
-        readonly property bool editing: dialog.visible && dialog.selectedSection === option.sectionIndex
+        readonly property bool editing: dialog.visible && dialog.selectedGroup === groupKey
         // Upstream's option holder sizes itself from childrenRect: using its
         // width here would form a binding loop. Its parent is the full-width row.
-        width: Math.max(0, parent.parent.width - parent.x)
+        width: Math.max(0, parent.parent.width - parent.x - (dialog.frameWidth >= 720 ? 30 : Metrics.spaceM))
         implicitHeight: body.implicitHeight
         height: implicitHeight
         Accessible.role: Accessible.Grouping
-        Accessible.name: dialog.sectionNames[option.sectionIndex]
+        Accessible.name: option.groupName
         KeyNavigation.backtab: dialog.navigationItem
         Component.onCompleted: {
             dialog.registerSection(groupKey, section)
@@ -401,14 +435,6 @@ GX.GXSettingsDialog {
                 function onClosed() { launchUrl.clear() }
             }
             GX.Label {
-                Layout.fillWidth: true
-                text: qsTr("连接到 DSH")
-                font.pixelSize: Metrics.titleSize
-                font.bold: true
-                wrapMode: Text.Wrap
-                Accessible.role: Accessible.Heading
-            }
-            GX.Label {
                 text: qsTr("启动 dsh web 后，在这里粘贴它输出的完整启动链接。凭据只保存在内存中。")
                 wrapMode: Text.WordWrap
                 Layout.fillWidth: true
@@ -432,12 +458,13 @@ GX.GXSettingsDialog {
                 readonly property string launchLinkPurpose: qsTr("DSH 启动链接")
                 Accessible.name: launchLinkPurpose
                 selectByMouse: true
+                background: SettingsFieldBackground { editor: launchUrl }
                 onAccepted: if (loginButton.enabled) loginButton.clicked()
             }
             Flow {
                 Layout.fillWidth: true
                 spacing: Metrics.spaceM
-                GX.Button {
+                SettingsActionButton {
                     id: loginButton
                     objectName: "loginButton"
                     highlighted: true
@@ -449,13 +476,13 @@ GX.GXSettingsDialog {
                         launchUrl.clear()
                     }
                 }
-                GX.Button {
+                SettingsActionButton {
                     objectName: "disconnectEngine"
                     text: qsTr("断开")
                     enabled: engineSection.transport.authenticated || engineSection.transport.authenticating
                     onClicked: engineSection.transport.logout()
                 }
-                GX.Button {
+                SettingsActionButton {
                     objectName: "addChatHost"
                     text: qsTr("添加聊天宿主")
                     Accessible.description: qsTr("保留现有聊天连接；传送门和待办仍使用桌面宿主。")
@@ -486,9 +513,7 @@ GX.GXSettingsDialog {
                 Layout.topMargin: Metrics.spaceM
                 Layout.fillWidth: true
                 text: qsTr("桌面管理的本机引擎")
-                font.bold: true
                 wrapMode: Text.Wrap
-                Accessible.role: Accessible.Heading
             }
             GX.Label {
                 Layout.fillWidth: true
@@ -517,19 +542,19 @@ GX.GXSettingsDialog {
             Flow {
                 Layout.fillWidth: true
                 spacing: Metrics.spaceM
-                GX.Button {
+                SettingsActionButton {
                     objectName: "ownedEngineStart"
                     text: qsTr("启动本机引擎")
                     enabled: engineSection.dialog.shell.appOwnedEngine.canStart
                     onClicked: engineSection.dialog.shell.appOwnedEngine.start()
                 }
-                GX.Button {
+                SettingsActionButton {
                     objectName: "ownedEngineRestart"
                     text: qsTr("重启本机引擎")
                     enabled: engineSection.dialog.shell.appOwnedEngine.canRestart
                     onClicked: engineSection.dialog.shell.appOwnedEngine.restart()
                 }
-                GX.Button {
+                SettingsActionButton {
                     objectName: "ownedEngineStop"
                     text: qsTr("停止本机引擎")
                     enabled: engineSection.dialog.shell.appOwnedEngine.canStop
@@ -553,14 +578,12 @@ GX.GXSettingsDialog {
         id: desktopDelegate
         SettingsSection {
             id: desktopSection
-            groupKey: "engine.desktop"
-            Accessible.name: qsTr("桌面集成")
-            GX.Button {
+            SettingsActionButton {
                 objectName: "legacyHistoryButton"
                 text: qsTranslate("LegacyHistoryDialog", "旧版聊天归档")
                 onClicked: desktopSection.dialog.shell.openDesktopRoute("history", this)
             }
-            GX.Button {
+            SettingsActionButton {
                 id: localSafetyButton
                 objectName: "localSafetySettingsButton"
                 visible: Qt.platform.os === "linux"
@@ -578,6 +601,7 @@ GX.GXSettingsDialog {
                 text: desktopSection.dialog.shell.appApprovalNotices.statusText
             }
             GX.CheckBox {
+                id: hideFullscreen
                 objectName: "portalHideOnFullscreen"
                 Layout.fillWidth: true
                 text: qsTr("全屏时隐藏传送门")
@@ -589,6 +613,8 @@ GX.GXSettingsDialog {
             PortalAutoPopupSwitch {
                 objectName: "chatPortalAutoPopup"
                 Layout.fillWidth: true
+                horizontalPadding: hideFullscreen.horizontalPadding
+                spacing: hideFullscreen.spacing
                 gate: desktopSection.dialog.portalGate
                 onSaveFailed: desktopSection.dialog.notify(qsTr("自动弹出偏好未能保存。"))
             }
@@ -623,7 +649,7 @@ GX.GXSettingsDialog {
                             ? qsTr("启用后，普通用户登录时由 GXDE K9 启动桌面与本机引擎。退出应用或停止本机引擎会取消保活。")
                             : qsTr("请先启动本机引擎，再启用保活。外接引擎不受管理。")
             }
-            GX.Button {
+            SettingsActionButton {
                 objectName: "chooseLegacyPreferences"
                 text: qsTr("选择旧 config.ini")
                 Accessible.name: text
@@ -632,7 +658,7 @@ GX.GXSettingsDialog {
                 onClicked: desktopSection.dialog.shell.appPreferenceMigration.choose(desktopSection.dialog)
             }
             GX.Label {
-                text: desktopSection.dialog.shell.appPlatform.status
+                text: desktopSection.dialog.shell.appPlatform.settingsStatus
                 textFormat: Text.PlainText
                 wrapMode: Text.WordWrap
                 Layout.fillWidth: true

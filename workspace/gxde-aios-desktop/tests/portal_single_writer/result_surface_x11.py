@@ -104,12 +104,13 @@ class UI(ack.UI):
         return {node.name[len('Select '):] for node in self.nodes()
                 if node.name.startswith('Select ') and node.states & _CHECKED}
 
-    def geometry(self):
-        raw = self.commands.text('xwininfo', '-id', self.xid)
-        require('Map State: IsViewable' in raw, 'The installed Portal client is not mapped')
+    def geometry(self, xid=None):
+        xid = xid or self.xid
+        raw = self.commands.text('xwininfo', '-id', xid)
+        require('Map State: IsViewable' in raw, 'The installed client is not mapped')
         rect = tuple(int(re.search(r'^\s*' + label + r':\s*(-?\d+)', raw, re.M)[1]) for label in
                      ('Absolute upper-left X', 'Absolute upper-left Y', 'Width', 'Height'))
-        require(int(self.commands.text('xdotool', 'getwindowpid', self.xid)) == self.main.pid,
+        require(int(self.commands.text('xdotool', 'getwindowpid', xid)) == self.main.pid,
                 'The captured client belongs to another process')
         require(inside(rect, (0, 0, *self.screen)), 'The client crop would include off-screen pixels')
         return rect
@@ -128,9 +129,9 @@ class UI(ack.UI):
         return client
 
     def park_pointer(self):
-        # Outside both poses, including their native frame, so no action tooltip
-        # or hover color can contaminate the backdrop samples.
-        self.commands.run('xdotool', 'mousemove', self.screen[0] - 8, self.screen[1] - 8)
+        # Leave the manual Portal expanded, without hovering a control or the result.
+        x, y, width, _ = self.geometry()
+        self.commands.run('xdotool', 'mousemove', x + width - 3, y + 7)
 
     def capture(self, phase):
         client = self.geometry()
@@ -202,8 +203,9 @@ class UI(ack.UI):
         self.wait('no incidental selection', lambda: not self.checked())
         self.click('Select ' + NOTE_NAME)
         self.wait('explicit English fixture selection', lambda: self.checked() == {NOTE_NAME})
-        self.wait('English item is the active content-tools input',
-                  lambda: any(node.text == NOTE_NAME for node in self.nodes()))
+        factory = self.find('Content tools')
+        self.wait('English item is the active content-tools input', lambda: any(
+            (node.text or node.name) == NOTE_NAME and abs(node.rect[1] - factory.rect[1]) < 12 for node in self.nodes()))
         self.find('Copy name', action=True)
         self.find(EXTRACT, action=True)
 
@@ -241,16 +243,20 @@ class UI(ack.UI):
             if not dialogs:
                 return None
             dialog = dialogs[0]
-            require(dialog.name.strip() and dialog.rect[1] < editor.rect[1],
-                    'The actual result dialog has no visible title strip or accessible title')
+            xid = self.commands.text('xdotool', 'getactivewindow')
+            if xid == self.xid: return None
+            rect = self.geometry(xid)
+            require(dialog.name.strip() and rect[1] < editor.rect[1] and inside(editor.rect, rect)
+                    and hex(int(self.xid)) in self.commands.text('xprop', '-id', xid, 'WM_TRANSIENT_FOR'),
+                    'The result is not a titled native transient of the installed Portal')
             require(editor.text == EMAIL, 'The real extraction did not produce the exact expected email')
             root = self.accessibility._root(self.main.pid)
             require(root is not None, 'Result has no process-owned accessibility root')
             owner = int(self.accessibility._call('org.freedesktop.DBus', '/org/freedesktop/DBus',
                         'org.freedesktop.DBus', 'GetConnectionUnixProcessID', root[0]))
             require(owner == self.main.pid, 'Result accessibility belongs to another process')
-            return {'role': 'dialog', 'ownerPid': owner, 'title': dialog.name, 'text': editor.text,
-                    'dialog': node_record(dialog), 'editor': node_record(editor)}
+            return {'role': 'dialog', 'ownerPid': owner, 'xid': xid, 'title': dialog.name, 'text': editor.text,
+                    'dialog': {**node_record(dialog), 'rect': list(rect)}, 'editor': node_record(editor)}
         return self.wait('actual local extraction dialog and exact result text', visible_result)
 
     def dismiss(self, gesture, phase):
@@ -358,12 +364,23 @@ class Proof(w.Proof):
         for pose, height, gesture in (('normal', 900, 'Escape'), ('alternate', 1040, 'Close')):
             ui.pose(height)
             self.report['focus'].append(ui.action_focus(pose + '-before-open'))
-            backdrop = {name: node_record(ui.find(name, action=True)) for name in ('Copy name', EXTRACT)}
+            guard = ui.find('Select ' + GUARD_NAME, action=True)
             before = ui.capture(pose + '-before')
             # The second Space is the actual usability check after dismissal. Do
             # not click, force focus, or invoke an accessibility action to reopen.
             ui.key('space')
             result = ui.result()
+            # Place the actual owned child over retained rows, then over empty space. A
+            # native result is no longer painted at a fixed location in the owner.
+            client = before['client']
+            require(all(abs(result['dialog']['rect'][axis] + result['dialog']['rect'][axis + 2] / 2
+                            - client[axis] - client[axis + 2] / 2) <= 2 for axis in (0, 1)),
+                    'Native result did not open centered over its owner')
+            x = guard.rect[0] + guard.rect[2] + 12
+            y = guard.rect[1] + guard.rect[3] // 2 - 30 if pose == 'normal' else client[1] + client[3] // 2
+            ui.commands.run('xdotool', 'windowmove', '--sync', result['xid'], x, y)
+            result = ui.wait('actual moved child', lambda: (r if r['dialog']['rect'][:2] == [x, y] else None)
+                             if (r := ui.result()) else None)
             ui.park_pointer()
             opened = ui.capture(pose + '-open')
             painted_result = ui.result()
@@ -375,25 +392,16 @@ class Proof(w.Proof):
             dialog = relative(result['dialog']['rect'], opened['client'])
             editor = relative(result['editor']['rect'], opened['client'])
             sample = {'before': w.OUTPUT / before['file'], 'open': w.OUTPUT / opened['file'],
-                      'dialog': dialog, 'editor': editor}
+                      'dialog': dialog, 'editor': editor, 'nativeSoftwareFrame': True}
             samples.append(sample)
             evidence = {'pose': pose, 'before': {k: v for k, v in before.items() if k != 'nodes'},
                         'open': {k: v for k, v in opened.items() if k != 'nodes'},
-                        'result': result, 'dialog': dialog, 'editor': editor, 'backdrop': backdrop}
+                        'result': result, 'dialog': dialog, 'editor': editor}
             self.report['poses'].append(evidence)
             self.report['actualText'] = result['text']
-            if pose == 'normal':
-                title_strip = [dialog[0], dialog[1], dialog[2], editor[1] - dialog[1]]
-                first_line = [editor[0], editor[1], editor[2], 32]
-                for name, strip in (('Copy name', title_strip), (EXTRACT, first_line)):
-                    x, y, width, height = relative(backdrop[name]['rect'], before['client'])
-                    require(inside((x + width // 2, y + height // 2, 1, 1), strip),
-                            'Normal pose does not place the actual backdrop action text beneath the result strips')
-                evidence['backdropUnderTitleAndFirstLine'] = True
-            else:
-                require(dialog[:1] + dialog[2:] == samples[0]['dialog'][:1] + samples[0]['dialog'][2:]
-                        and dialog[1] - samples[0]['dialog'][1] == 70,
-                        'Alternate pose did not move the same centered dialog over different backdrop pixels')
+            if pose == 'alternate':
+                require(dialog[0] == samples[0]['dialog'][0] and dialog[2:] == samples[0]['dialog'][2:]
+                        and dialog[1] != samples[0]['dialog'][1], 'Two poses did not move the same native frame')
                 require(result['title'] == self.report['poses'][0]['result']['title'],
                         'Repeating the same action changed its derived result title')
             self.audit(host, pose + '-open', 2, unchanged=True)

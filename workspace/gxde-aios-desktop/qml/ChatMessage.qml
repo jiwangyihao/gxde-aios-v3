@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import QtQuick.Shapes
 import QtQuick.Controls.Gxde 1.0 as GX
 import "ShellMetrics.js" as Metrics
+import "ChatColors.js" as Colors
 
 GX.Pane {
     id: root
@@ -30,7 +31,7 @@ GX.Pane {
     signal linkRequested(string url)
 
     padding: 0
-    leftPadding: Math.max(Metrics.spaceM, (width - Math.max(680, Math.min(920, width * .64))) / 2)
+    leftPadding: (width - Metrics.chatReadingWidth(width)) / 2
     rightPadding: leftPadding
     topPadding: Metrics.spaceXS
     bottomPadding: Metrics.spaceXS
@@ -88,9 +89,14 @@ GX.Pane {
         padding: 0
     }
     component FineAction: ActionIconButton {
+        id: action
         implicitWidth: Metrics.compactHeight
         implicitHeight: Metrics.compactHeight
         padding: Metrics.spaceS
+        contentItem: AppGlyph {
+            glyph: action.glyph
+            color: action.hovered || action.visualFocus ? GX.GxdePalette.text : GX.GxdePalette.dialogMessage
+        }
     }
     component ShareGlyph: Shape {
         implicitWidth: 16; implicitHeight: 16
@@ -114,7 +120,12 @@ GX.Pane {
             readonly property real cap: Math.max(1, root.availableWidth * .82)
             Layout.preferredWidth: bubbleMetrics.text.includes("\n") ? cap
                 : Math.min(cap, Math.ceil(bubbleMetrics.advanceWidth) + 2 * Metrics.spaceL)
-            TextMetrics { id: bubbleMetrics; font: root.font; text: root.userRow ? root.message.text || "" : "" }
+            TextMetrics {
+                id: bubbleMetrics
+                font.family: root.font.family
+                font.pixelSize: Math.max(16, root.font.pixelSize)
+                text: root.userRow ? root.message.text || "" : ""
+            }
             sourceComponent: GX.Pane {
                 objectName: "userBubble"
                 horizontalPadding: Metrics.spaceL; verticalPadding: 10
@@ -122,6 +133,7 @@ GX.Pane {
                 contentItem: GX.TextArea {
                     objectName: "userMessageText"
                     text: root.message.text || ""
+                    font: bubbleMetrics.font
                     textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap
                     readOnly: true; selectByMouse: true; selectByKeyboard: true; activeFocusOnTab: true
                     persistentSelection: true; padding: 0; background: null
@@ -132,31 +144,65 @@ GX.Pane {
         ColumnLayout {
             Layout.fillWidth: true
             visible: !root.childTurn && root.summary.length > 0
-            spacing: Metrics.spaceXS
-            GX.ToolButton {
-                id: thoughtToggle
-                objectName: "toggleReasoning"
-                text: qsTr("思考内容")
-                focusPolicy: Qt.StrongFocus
-                Accessible.name: root.reasoningExpanded ? qsTr("收起思考内容") : qsTr("展开思考内容")
-                contentItem: RowLayout {
-                    spacing: Metrics.spaceS
-                    AppGlyph { glyph: root.reasoningExpanded ? "chevronDown" : "chevronRight"; implicitWidth: 12; implicitHeight: 12; color: GX.GxdePalette.dialogMessage }
-                    GX.Label { text: thoughtToggle.text; font.pixelSize: Metrics.smallSize }
+            spacing: Metrics.spaceM
+            RowLayout {
+                Layout.fillWidth: true
+                HoverHandler { id: progressHover }
+                GX.ToolButton {
+                    id: thoughtToggle
+                    objectName: "toggleReasoning"
+                    Layout.fillWidth: true
+                    horizontalPadding: 0
+                    focusPolicy: Qt.StrongFocus
+                    background: Rectangle {
+                        radius: Metrics.radiusL
+                        color: "transparent"
+                        border.width: thoughtToggle.visualFocus ? Metrics.focusWidth : 0
+                        border.color: GX.GxdePalette.highlight
+                    }
+                    text: qsTr("思考内容")
+                    Accessible.name: root.reasoningExpanded ? qsTr("收起思考内容") : qsTr("展开思考内容")
+                    contentItem: RowLayout {
+                        spacing: Metrics.spaceM
+                        AppGlyph {
+                            glyph: thoughtToggle.hovered || thoughtToggle.visualFocus
+                                   ? (root.reasoningExpanded ? "chevronDown" : "chevronRight") : "bulb"
+                            implicitWidth: 16; implicitHeight: 16; color: GX.GxdePalette.dialogMessage
+                        }
+                        GX.Label { Layout.fillWidth: true; text: thoughtToggle.text; font.pixelSize: Metrics.bodySize }
+                    }
+                    onClicked: {
+                        root.toolToggleRevealRequested(thoughtToggle, true)
+                        root.reasoningExpanded = !root.reasoningExpanded
+                    }
                 }
-                onClicked: {
-                    root.toolToggleRevealRequested(thoughtToggle, true)
-                    root.reasoningExpanded = !root.reasoningExpanded
+                FineAction {
+                    objectName: "copyPublicSummary"
+                    glyph: "copy"; text: qsTr("复制思考内容")
+                    opacity: progressHover.hovered || activeFocus ? 1 : 0
+                    onClicked: root.copyValue(root.summary)
                 }
             }
             Loader {
-                Layout.fillWidth: true; Layout.leftMargin: Metrics.spaceXL
+                Layout.fillWidth: true
                 active: parent.visible && root.reasoningExpanded; visible: active
-                sourceComponent: ChatMarkdown {
-                    objectName: "thinkingBody"
-                    markdown: root.summary
-                    streaming: !!root.message.streaming
-                    onLinkRequested: url => root.linkRequested(url)
+                sourceComponent: GX.Pane {
+                    padding: Metrics.spaceL
+                    implicitHeight: contentItem.implicitHeight + topPadding + bottomPadding
+                    background: Rectangle {
+                        radius: Metrics.radiusL
+                        color: Colors.detailFill(GX.GxdeTheme.isDark)
+                        border.pixelAligned: false
+                        border.width: 0.5
+                        border.color: Colors.detailEdge(GX.GxdeTheme.isDark)
+                    }
+                    contentItem: ChatMarkdown {
+                        objectName: "thinkingBody"
+                        font: bubbleMetrics.font
+                        markdown: root.summary
+                        streaming: !!root.message.streaming
+                        onLinkRequested: url => root.linkRequested(url)
+                    }
                 }
             }
         }
@@ -167,6 +213,7 @@ GX.Pane {
             visible: active
             sourceComponent: ChatMarkdown {
                 objectName: "messageBody"
+                font: bubbleMetrics.font
                 markdown: root.message.text || ""
                 streaming: !!root.message.streaming
                 onLinkRequested: url => root.linkRequested(url)

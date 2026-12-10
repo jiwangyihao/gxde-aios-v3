@@ -13,6 +13,7 @@ GX.Page {
     property var workspaceDirectoryOwner: null
     property string managementPage: ""
     property Item managementOpener: null
+    property alias workArea: navigation.workArea
     signal settingsRequested(Item opener)
     signal externalLinkRequested(string address)
     signal portalRequested()
@@ -37,7 +38,6 @@ GX.Page {
         if (navigationToggle.visible) navigationToggle.forceActiveFocus(Qt.TabFocusReason)
         else if (managementView.item) managementView.item.focusEntry()
     }
-    property bool materialActive: false
     property bool pictureActive: false
     property string dismissedConnectionError: ""
     readonly property string connectionError: engine.error !== dismissedConnectionError ? engine.error : ""
@@ -179,7 +179,7 @@ GX.Page {
         currentDraft = draft
     }
     function requestHomeSend() {
-        if (homeSend || session || !enabled || !connected || !draftScope || !scratchDraft.hasContent) return
+        if (homeSend || session || !enabled || !connected || engine.savingHomePermission || !draftScope || !scratchDraft.hasContent) return
         const workspace = engine.selectedWorkspaceId
         const id = engine.createSession(workspace, "", false)
         if (!id) return
@@ -407,13 +407,7 @@ GX.Page {
         ChatNavigation {
             id: navigation
             objectName: "chatNavigation"
-            background: Rectangle {
-                color: root.pictureActive ? (GX.GxdeTheme.isDark ? "#59202022" : "#61f7f7f8")
-                       : root.materialActive ? Qt.alpha(Qt.tint(GX.GxdePalette.window, GX.GxdePalette.settingsNav), 0.84)
-                       : GX.GxdeTheme.isDark ? "#171717" : "#f7f7f8"
-            }
-            Layout.preferredWidth: root.compactNavigation ? Math.min(240, root.width / 2)
-                                                          : Math.max(240, Math.min(280, root.width * 0.267))
+            Layout.preferredWidth: root.compactNavigation ? Math.min(240, root.width / 2) : 240
             Layout.minimumWidth: 180
             Layout.fillHeight: true
             visible: root.navigationVisible
@@ -427,7 +421,6 @@ GX.Page {
                 root.managementPage = page
             }
             onConversationRequested: root.managementPage = ""
-            materialActive: root.materialActive
             dropReceiver: (target, items) => root.receiveDrop(target, items)
             onDropRejected: reason => root.dropMessage = reason
             onNewSessionRequested: workspaceId => root.openAction("newSession", {workspaceId: workspaceId}, navigation.actionOpener)
@@ -465,19 +458,44 @@ GX.Page {
             id: pageArea
             visible: root.managementPage === ""
             objectName: "chatWorkSurface"
-            background: Rectangle {
-                topLeftRadius: 12
-                color: root.pictureActive ? (GX.GxdeTheme.isDark ? "#c71c1c1e" : "#d1ffffff")
-                       : root.materialActive ? Qt.alpha(GX.GxdePalette.window, 0.91)
-                       : GX.GxdeTheme.isDark ? "#151515" : "#ffffff"
+            readonly property real corner: 16
+            // The inscribed rectangular viewport cannot paint into any of the four arcs,
+            // including on Qt's software renderer where shader-only masks are unavailable.
+            readonly property real safeInset: Math.ceil(corner * (1 - Math.SQRT1_2))
+            contentItem: Item { clip: true }
+            background: Item {
+                Repeater {
+                    model: 3
+                    Rectangle {
+                        required property int index
+                        readonly property int spread: index + 1
+                        anchors.fill: parent; anchors.margins: -spread
+                        radius: pageArea.corner + spread
+                        color: "transparent"
+                        border.color: Qt.rgba(0, 0, 0, (4 - spread) * 0.025)
+                        Accessible.ignored: true
+                    }
+                }
+                Rectangle {
+                    anchors.fill: parent
+                    radius: pageArea.corner
+                    color: Colors.canvas(GX.GxdeTheme.isDark, root.pictureActive)
+                    border.pixelAligned: false
+                    border.width: 0.5
+                    border.color: GX.GxdeTheme.isDark ? "#20ffffff" : "#19000000"
+                }
             }
-            padding: root.width < 600 ? Metrics.spaceXL : 24
+            padding: safeInset
+            topPadding: Math.max(safeInset, Metrics.spaceS)
+            bottomPadding: root.session ? Metrics.spaceM : 28
             Layout.fillWidth: true
             Layout.fillHeight: true
             ColumnLayout {
                 id: workspaceHeader
                 parent: pageArea.contentItem
                 anchors { left: parent.left; right: parent.right; top: parent.top }
+                anchors.leftMargin: Metrics.spaceXL
+                anchors.rightMargin: Metrics.spaceXL
                 spacing: Metrics.spaceL
                 RowLayout {
                     Layout.fillWidth: true
@@ -495,12 +513,27 @@ GX.Page {
                     GX.Label {
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
-                        text: root.session ? root.session.title || qsTr("未命名会话") : qsTr("新会话")
+                        text: root.session ? root.session.title || qsTr("未命名会话") : ""
                         Accessible.name: root.session ? qsTr("当前会话：%1").arg(text) : text
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
-                        font.pixelSize: Metrics.bodySize
-                        font.weight: Font.Medium
+                        font.pixelSize: 15
+                        font.weight: Font.DemiBold
+                    }
+                    GX.ToolButton {
+                        id: connectionButton
+                        objectName: "connectionButton"
+                        visible: !root.connected || root.connectionError.length > 0
+                        text: qsTranslate("Main", "连接 DSH")
+                        Accessible.name: text
+                        Accessible.description: qsTr("连接主机后发送。")
+                        onClicked: root.settingsRequested(connectionButton)
+                    }
+                    ActionIconButton {
+                        objectName: "refreshChatConnection"
+                        visible: connectionButton.visible
+                        glyph: "refresh"; text: qsTr("刷新连接")
+                        onClicked: root.engine.refresh()
                     }
                     GX.ToolButton {
                         id: contextButton
@@ -538,6 +571,7 @@ GX.Page {
                     }
                     GX.ToolButton {
                         objectName: "balanceDetailsButton"
+                        visible: !!root.session || headerData.balanceKnown
                         text: qsTr("余额 %1").arg(headerData.balanceText)
                         Layout.maximumWidth: Math.max(90, pageArea.availableWidth / 3)
                         Accessible.name: text
@@ -550,31 +584,20 @@ GX.Page {
                 }
                 SurfaceCard {
                     Layout.fillWidth: true
-                    visible: !root.engine.connected || root.connectionError.length > 0
+                    visible: root.connectionError.length > 0
+                    implicitHeight: connectionNotice.implicitHeight + topPadding + bottomPadding
                     padding: Metrics.spaceL
                     RowLayout {
+                        id: connectionNotice
                         anchors.fill: parent
                         GX.Label {
                             Layout.fillWidth: true
-                            text: root.connectionError || qsTr("连接主机后发送。")
+                            text: root.connectionError
                             textFormat: Text.PlainText
                             wrapMode: Text.Wrap
                         }
-                        GX.Button {
-                            id: connectionButton
-                            objectName: "connectionButton"
-                            text: qsTranslate("Main", "连接 DSH")
-                            onClicked: root.settingsRequested(connectionButton)
-                        }
-                        ActionIconButton {
-                            objectName: "refreshChatConnection"
-                            glyph: "refresh"
-                            text: qsTr("刷新连接")
-                            onClicked: root.engine.refresh()
-                        }
                         ActionIconButton {
                             objectName: "dismissConnectionError"
-                            visible: root.connectionError.length > 0
                             glyph: "close"
                             text: qsTr("关闭错误提示")
                             onClicked: root.dismissedConnectionError = root.engine.error
@@ -666,7 +689,7 @@ GX.Page {
                 contentWidth: width - (bodyScroll.visible ? bodyScroll.width + Metrics.spaceXS : 0)
                 contentHeight: Math.max(height, conversation
                     ? conversationContent.implicitHeight
-                    : welcomeStack.height + Metrics.spaceXL + composerSeat.height)
+                    : welcomeStack.height + Metrics.spaceL + composerSeat.height)
                 flickableDirection: Flickable.VerticalFlick
                 interactive: contentHeight > height
                 boundsBehavior: Flickable.StopAtBounds
@@ -754,7 +777,7 @@ GX.Page {
                     objectName: "chatWelcomeHero"
                     visible: !bodyViewport.conversation
                     anchors.horizontalCenter: parent.horizontalCenter
-                    y: (bodyViewport.contentHeight - height - Metrics.spaceXL - composerSeat.height) / 2
+                    y: (bodyViewport.contentHeight - height - Metrics.spaceL - composerSeat.height) / 2
                     width: Math.min(implicitWidth, bodyViewport.contentWidth, 640)
                     height: implicitHeight
                     spacing: 10
@@ -790,14 +813,14 @@ GX.Page {
                     // to the visible work surface when a conversation owns the draft.
                     parent: bodyViewport.conversation ? pageArea.contentItem : bodyViewport.contentItem
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: Math.min(parent.width, bodyViewport.conversation ? 960 : 640)
+                    width: Metrics.chatComposerWidth(parent.width)
                     height: questionDock.active ? Math.min(questionDock.implicitHeight, questionDock.heightLimit)
                         : bodyViewport.conversation
                             ? Math.min(composer.implicitHeight, Math.max(composer.minimumDockHeight,
                                 pageArea.availableHeight - workspaceHeader.height - 2 * Metrics.spaceL - Metrics.rowHeight))
                             : composer.implicitHeight
                     y: bodyViewport.conversation ? parent.height - height
-                                                : welcomeStack.y + welcomeStack.height + Metrics.spaceXL
+                                                : welcomeStack.y + welcomeStack.height + Metrics.spaceL
                     ChatQuestionDock {
                         id: questionDock
                         anchors.fill: parent
@@ -811,6 +834,7 @@ GX.Page {
                         visible: !questionDock.active
                         workspacePath: root.pickerWorkspacePath
                         session: root.session
+                        homeEngine: root.engine
                         draft: root.currentDraft
                         connected: root.engine.connected
                                    && (root.currentDraft === scratchDraft || root.currentDraft.session === root.session)

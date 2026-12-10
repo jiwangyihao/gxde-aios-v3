@@ -409,7 +409,7 @@ class Journey:
         self.report["nativeHost"] = {"identity": self.host_identity, "origin": self.ready["origin"],
                                       "sessionId": self.ready["sessionId"], "guardId": self.ready["guardId"],
                                       "defaultSessionId": self.ready.get("defaultSessionId")}
-        self.ui.find(self.ui.label("Main", "DSH 已连接"))
+        self.ui.find(self.ui.label("ChatNavigation", "打开会话：%1").replace("%1", self.spec["title"]), action=True)
         self.report["trayAtStart"] = self.native.tray()
         self.ui.choose(self.spec["guardTitle"])
         control = self.ui.state(self.spec)
@@ -429,7 +429,7 @@ class Journey:
     def require_binding(self, state, title, session_id):
         name = self.ui.label("ChatNavigation", "打开会话：%1").replace("%1", title)
         rows = [row for row in state["rowBindings"] if row["name"] == name]
-        require(len(rows) == 1 and rows[0]["description"].endswith(" · " + session_id),
+        require(len(rows) == 1 and session_id in rows[0]["description"].split(" · "),
                 "Visible conversation row is not bound to the original native ID")
 
     def invariants(self, observation, *, completed=False, middle=False):
@@ -638,7 +638,6 @@ class Journey:
         self.xid = self.ui.mapped()
         self.ui.find(self.ui.draft_name)
         first = self.boundary("reopened-first-no-input", middle=True)
-        self.ui.find(self.ui.label("Main", "DSH 已连接"))
         self.ui.find(self.ui.label("ChatNavigation", "打开会话：%1").replace("%1", self.spec["title"]))
         connected = self.boundary("reopened-connected-no-input", middle=True)
         require(len(self.ui.inputs) == no_input_since, "Input occurred before the original reopened UI was recorded")

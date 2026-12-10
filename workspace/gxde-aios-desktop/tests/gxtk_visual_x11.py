@@ -285,10 +285,10 @@ class VisualDesktop(Desktop):
 
     def proxy_page(self):
         self.route('设置')
-        self.find('连接到 DSH')
-        self.wait('engine tab focused', lambda: self.focus('引擎连接', 'page tab'), 4)
-        self.key('Left')
-        self.wait('proxy tab keyboard selection', lambda: self.focus('连接代理', 'page tab'), 4)
+        self.control('引擎连接', 'heading')
+        self.wait('engine navigation focused', lambda: self.focus('设置分区', 'list'), 4)
+        self.key('Up')
+        self.wait('proxy keyboard selection', lambda: self.control('连接代理', 'list item').states & SELECTED, 4)
         self.control('直接连接', 'radio button')
 
     def proxy_readback(self):
@@ -307,7 +307,7 @@ class VisualDesktop(Desktop):
         self.key('Return')
         self.wait('About returns opener focus', lambda: self.focus('桌面菜单'), 4)
         self.route('设置')
-        self.find('连接到 DSH')
+        self.control('引擎连接', 'heading')
         self.capture('settings-connection-' + scheme)
         self.key('Escape')
         self.proxy_page()

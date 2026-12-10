@@ -382,27 +382,14 @@ private slots:
         QVERIFY(notice);
         QTRY_VERIFY(notice->isVisible() && notice->width() > 0 && notice->height() > 0);
         QTRY_COMPARE(notice->property("text").toString(), refusal);
-        // Exercise the actual draft dialog: the service reason has no prefix, the dialog adds it exactly once.
+        // With no working staging service there is no editable draft or retryable save.
         auto *add = portal->findChild<QQuickItem *>(QStringLiteral("deskAddText"));
         auto *editor = portal->findChild<QQuickItem *>(QStringLiteral("deskNewText"));
-        auto *save = portal->findChild<QQuickItem *>(QStringLiteral("deskSaveText"));
-        auto *feedback = portal->findChild<QQuickItem *>(QStringLiteral("deskTextSaveError"));
-        auto *refresh = portal->findChild<QQuickItem *>(QStringLiteral("deskRefreshTextStaging"));
-        QVERIFY(add && editor && save && feedback && refresh);
-        auto click = [portal](QQuickItem *item) {
-            const auto center = item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
-            QTest::mouseClick(portal, Qt::LeftButton, Qt::NoModifier, center.toPoint());
-        };
-        click(add);
-        QTRY_VERIFY(editor->isVisible() && editor->hasActiveFocus());
-        QTest::keyClick(portal, Qt::Key_A);
-        QTRY_VERIFY(save->isEnabled());
-        click(save);
-        const QString prefix = chinese ? QStringLiteral("未提交。") : QStringLiteral("Not submitted. ");
-        QTRY_VERIFY(feedback->isVisible());
-        QTRY_COMPARE(feedback->property("text").toString(), prefix + refusal);
-        QVERIFY(refresh->isVisible());
-        QCOMPARE(refresh->property("text").toString(), chinese ? QStringLiteral("刷新暂存区") : QStringLiteral("Refresh staging"));
+        QVERIFY(add && !add->isEnabled());
+        QVERIFY(editor && editor->window() && editor->window()->transientParent() == portal);
+        QVERIFY(!editor->window()->isVisible());
+        QTest::keySequence(portal, QKeySequence::New);
+        QVERIFY(!editor->window()->isVisible());
         QCOMPARE(app.desk.items(), previous);
         QVERIFY(!app.ownedEngine.hasProcess());
     }
@@ -412,17 +399,28 @@ private slots:
         QTest::addColumn<QString>("localeName");
         QTest::addColumn<bool>("narrow");
         QTest::addColumn<bool>("longCaption");
-        QTest::newRow("fr_CA-wide") << QStringLiteral("fr_CA") << false << false;
-        QTest::newRow("fr_CA-narrow") << QStringLiteral("fr_CA") << true << false;
-        QTest::newRow("zh_CN-wide") << QStringLiteral("zh_CN") << false << false;
-        QTest::newRow("zh_CN-narrow") << QStringLiteral("zh_CN") << true << false;
-        QTest::newRow("long-translation-wide") << QStringLiteral("fr_CA") << false << true;
-        QTest::newRow("long-translation-narrow") << QStringLiteral("fr_CA") << true << true;
+        QTest::addColumn<bool>("largeFont");
+        QTest::newRow("fr_CA-wide") << QStringLiteral("fr_CA") << false << false << false;
+        QTest::newRow("fr_CA-narrow") << QStringLiteral("fr_CA") << true << false << false;
+        QTest::newRow("zh_CN-wide") << QStringLiteral("zh_CN") << false << false << false;
+        QTest::newRow("zh_CN-narrow") << QStringLiteral("zh_CN") << true << false << false;
+        QTest::newRow("long-translation-wide") << QStringLiteral("fr_CA") << false << true << false;
+        QTest::newRow("long-translation-narrow") << QStringLiteral("fr_CA") << true << true << false;
+        QTest::newRow("zh_CN-large-font") << QStringLiteral("zh_CN") << true << false << true;
+        QTest::newRow("long-translation-large-font") << QStringLiteral("fr_CA") << true << true << true;
     }
 
     void settingsGroupNavigation()
     {
         QFETCH(QString, localeName); QFETCH(bool, narrow); QFETCH(bool, longCaption);
+        QFETCH(bool, largeFont);
+        const QFont systemFont = QApplication::font();
+        const auto restoreSystemFont = qScopeGuard([&] { if (largeFont) QApplication::setFont(systemFont); });
+        if (largeFont) {
+            QFont enlarged = systemFont;
+            enlarged.setPixelSize(24);
+            QApplication::setFont(enlarged);
+        }
         DesktopTranslations translations;
         QVERIFY(translations.install(QLocale(localeName)));
         LongGroupTranslation extra;
@@ -457,10 +455,9 @@ private slots:
         QVERIFY(list && list->role() == QAccessible::List);
         QCOMPARE(list->text(QAccessible::Name), QCoreApplication::translate("WorkbenchSettings", "设置分区"));
         enum { Engine, Desktop, Remote, Extensions, Model, Data, Proxy, GroupCount };
-        const char *keys[] = {"engine", "engine.desktop", "remote", "extensions", "model", "data", "proxy"};
+        const char *keys[] = {"engine", "desktop", "remote", "extensions", "model", "data", "proxy"};
         const char *names[] = {"引擎连接", "桌面集成", "远程设备", "社区扩展", "模型请求", "数据目录", "连接代理"};
         const char *contexts[] = {"WorkbenchSettings", "WorkbenchSettings", "RemotePanel", "KitSettings", "ModelRequestSettingsPage", "DataDirectoryPage", "ConnectionProxyPage"};
-        const char *titles[] = {"连接到 DSH", "桌面集成", "远程访问", "扩展", "模型请求参数", "桌面数据目录", "桌面到 DSH 的连接代理"};
         const char *controls[] = {"DSH 启动链接", "旧版聊天归档", nullptr, "刷新扩展", "输出上限", "当前目录", "直接连接"};
         const QAccessible::Role roles[] = {QAccessible::EditableText, QAccessible::Button, QAccessible::Grouping, QAccessible::Button,
                                            QAccessible::RadioButton, QAccessible::EditableText, QAccessible::RadioButton};
@@ -470,17 +467,26 @@ private slots:
             auto *group = QAccessible::queryAccessibleInterface(section);
             QVERIFY(group && group->role() == QAccessible::Grouping);
             QCOMPARE(group->text(QAccessible::Name), QCoreApplication::translate("WorkbenchSettings", names[index]));
+            QVERIFY2(!findVisualItem(section, [](QQuickItem *item) {
+                auto *accessible = QAccessible::queryAccessibleInterface(item);
+                return item->isVisible() && accessible && accessible->role() == QAccessible::Heading;
+            }), keys[index]); // Only GXSettingsDialog owns a section heading, not the option delegate.
         }
+        auto *firstCaption = windowItem(dialog, QStringLiteral("settingsNavigationLabel_engine"));
+        QVERIFY(firstCaption);
+        const auto leadingEdge = firstCaption->mapToItem(navigation, QPointF()).x();
         const auto checkPage = [&](int index) {
             QTRY_VERIFY(navigation->hasActiveFocus());
             QCOMPARE(dialog->property("selectedGroup").toString(), QLatin1String(keys[index]));
             auto *entry = windowItem(dialog, QStringLiteral("settingsNavigation_") + QLatin1String(keys[index]));
             QVERIFY(entry);
+            QCOMPARE(entry->property("level").toInt(), 1);
             auto *accessible = QAccessible::queryAccessibleInterface(entry);
             QVERIFY(accessible && accessible->role() == QAccessible::ListItem && accessible->state().selected);
             QCOMPARE(accessible->text(QAccessible::Name), QCoreApplication::translate("WorkbenchSettings", names[index]));
             auto *caption = windowItem(dialog, QStringLiteral("settingsNavigationLabel_") + QLatin1String(keys[index]));
             QVERIFY(caption);
+            QCOMPARE(caption->mapToItem(navigation, QPointF()).x(), leadingEdge);
             QCOMPARE(caption->property("text").toString(), accessible->text(QAccessible::Name));
             QString problem;
             QTRY_VERIFY2((problem = captionProblem(caption, dialog)).isEmpty(), qPrintable(problem));
@@ -490,19 +496,13 @@ private slots:
             QVERIFY(headingInterface);
             QCOMPARE(headingInterface->role(), QAccessible::Heading);
             QCOMPARE(headingInterface->text(QAccessible::Name), caption->property("text").toString());
-            const auto heading = QCoreApplication::translate(contexts[index], titles[index]);
-            const auto headingVisible = [&] {
-                QList<QQuickItem *> pending{dialog->contentItem()};
-                while (!pending.isEmpty()) {
-                    auto *item = pending.takeLast();
-                    pending.append(item->childItems());
-                    if (item->property("text").toString() != heading || !itemBoundsProblem(item, dialog).isEmpty()) continue;
-                    auto *a = QAccessible::queryAccessibleInterface(item);
-                    if (a && a->role() == QAccessible::Heading) return true;
-                }
-                return false;
-            };
-            QTRY_VERIFY2(headingVisible(), qPrintable(heading));
+            // A caption that fits stays on one line without taking space from the rule.
+            const bool fits = groupHeading->implicitWidth() <= groupHeading->parentItem()->width() - 16;
+            QVERIFY2(fits ? groupHeading->property("lineCount").toInt() == 1
+                          : groupHeading->property("lineCount").toInt() > 1, keys[index]);
+            if (longCaption && index == Extensions) QVERIFY(!fits);
+            if (largeFont) QCOMPARE(groupHeading->property("font").value<QFont>().pixelSize(), 24);
+            QVERIFY(groupHeading->width() <= groupHeading->implicitWidth() + 1);
             if (index == Extensions) {
                 if (longCaption) {
                     QCOMPARE(caption->property("text").toString(), extra.translate("WorkbenchSettings", "社区扩展", nullptr, -1));
@@ -576,7 +576,10 @@ private slots:
                     const auto restoreFont = qScopeGuard([&] { QApplication::setFont(originalFont); });
                     const auto initialWidth = submit->implicitWidth();
                     QFont large = originalFont;
-                    large.setPointSizeF(qMax<qreal>(18.0, originalFont.pointSizeF() * 1.6));
+                    if (originalFont.pixelSize() > 0)
+                        large.setPixelSize(qRound(originalFont.pixelSize() * 1.6));
+                    else
+                        large.setPointSizeF(qMax<qreal>(18.0, originalFont.pointSizeF() * 1.6));
                     QApplication::setFont(large);
                     QTRY_VERIFY(submit->implicitWidth() > initialWidth);
                     QString problem;
@@ -611,6 +614,13 @@ private slots:
         checkPage(Engine);
         QTest::keyClick(dialog, Qt::Key_PageUp, Qt::ControlModifier);
         checkPage(Proxy);
+        if (longCaption && largeFont) {
+            const auto directory = qEnvironmentVariable("GXDE_SETTINGS_STRESS_CAPTURE");
+            if (!directory.isEmpty()) {
+                QVERIFY(QDir().mkpath(directory));
+                QVERIFY(dialog->grabWindow().save(directory + QStringLiteral("/long-label-large-font-proxy.png")));
+            }
+        }
         QTest::keyClick(dialog, Qt::Key_Down); checkPage(Engine);
         QTest::keyClick(dialog, Qt::Key_Up); checkPage(Proxy);
         QTest::keyClick(dialog, Qt::Key_Tab);
@@ -618,6 +628,38 @@ private slots:
         QTRY_VERIFY(!dialog->isVisible());
         QTRY_VERIFY(menu->hasActiveFocus());
         QTRY_VERIFY(win->isActive());
+    }
+
+    void workspaceExtensionNameUsesPackageAndTitle() {
+        DesktopTranslations translations;
+        QVERIFY(translations.install(QLocale(QStringLiteral("zh_CN"))));
+        auto host = createShellHost();
+        AppEnvironment app(*host);
+        QVERIFY(app.load());
+        app.activate(QStringLiteral("chat"));
+        auto *main = qobject_cast<QQuickWindow *>(app.qml.rootObjects().constFirst());
+        QTRY_VERIFY(main && main->isExposed());
+        emit app.extensions.pageRequested(QStringLiteral("plugins"));
+        auto *dialog = main->findChild<QQuickWindow *>(QStringLiteral("settingsDialog"));
+        QTRY_VERIFY(dialog && dialog->isExposed());
+        auto *section = windowItem(dialog, QStringLiteral("settingsSection_extensions"));
+        QVERIFY(section);
+        auto row = [](const char *pkg, const QString &title) {
+            return QJsonObject{{"pkg", QString::fromLatin1(pkg)}, {"title", title}, {"native", true}, {"state", "ok"}};
+        };
+        auto hasText = [section](const QString &value) {
+            return findVisualItem(section, [&](QQuickItem *item) {
+                return item->isVisible() && item->property("text").toString() == value;
+            }) != nullptr;
+        };
+        const auto external = row("test-other", QStringLiteral("Workspace"));
+        QVERIFY(app.extensions.ingestContributions({{"v", 1}, {"plugins", QJsonArray{
+            row("gxde-plugin-workspace", QStringLiteral("Workspace")), external}}}));
+        QTRY_VERIFY(hasText(QStringLiteral("工作区")) && hasText(QStringLiteral("Workspace")));
+        QVERIFY(hasText(QStringLiteral("gxde-plugin-workspace · 可用")));
+        QVERIFY(app.extensions.ingestContributions({{"v", 1}, {"plugins", QJsonArray{
+            row("gxde-plugin-workspace", QStringLiteral("Custom workspace title")), external}}}));
+        QTRY_VERIFY(hasText(QStringLiteral("Custom workspace title")) && !hasText(QStringLiteral("工作区")));
     }
 
     void localizedAbout_data()

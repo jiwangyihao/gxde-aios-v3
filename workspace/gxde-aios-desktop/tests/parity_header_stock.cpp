@@ -37,6 +37,7 @@ const QString KnownProvider = QStringLiteral("deepseek-header-synthetic");
 const QString UnknownProvider = QStringLiteral("header-undeclared");
 const QString Model = QStringLiteral("deepseek-header-model");
 const QString Unknown = QStringLiteral("—");
+const QString UnknownPercent = QStringLiteral("—%");
 const char *stage = "bootstrap";
 struct Failure {};
 void require(bool value) { if (!value) throw Failure{}; }
@@ -253,7 +254,7 @@ void prove(const QString &qmlPath, Input &input)
         {"extensions", QVariant::fromValue(static_cast<QObject *>(&extensions))}}));
     require(bool(header));
     until([&] { return !header->property("_watchToken").toString().isEmpty() && !pluginData(*header, extensions).isEmpty(); });
-    require(!header->property("contextKnown").toBool() && header->property("contextText").toString() == Unknown);
+    require(!header->property("contextKnown").toBool() && header->property("contextText").toString() == UnknownPercent);
     require(!session->contextCapacity().contains("reportedTokens"));
     unknownBalance(*header);
     require(!extensions.panelVisible());
@@ -327,7 +328,7 @@ void prove(const QString &qmlPath, Input &input)
     stage = "same-model-other-route";
     session->setModel(UnknownProvider, Model);
     until([&] { return session->model().value("provider").toString() == UnknownProvider; });
-    require(!header->property("contextKnown").toBool() && header->property("contextText").toString() == Unknown);
+    require(!header->property("contextKnown").toBool() && header->property("contextText").toString() == UnknownPercent);
     require(session->send(QStringLiteral("Return one short synthetic undeclared-window reply; do not use tools.")));
     stage = "undeclared-reported-input";
     const bool observed = QTest::qWaitFor([&] {
@@ -347,7 +348,7 @@ void prove(const QString &qmlPath, Input &input)
     stage = "undeclared-no-model-limit";
     require(!session->contextCapacity().contains("window"));
     stage = "undeclared-header-unknown";
-    require(!header->property("contextKnown").toBool() && header->property("contextText").toString() == Unknown);
+    require(!header->property("contextKnown").toBool() && header->property("contextText").toString() == UnknownPercent);
     require(header->property("contextSource").toString().isEmpty());
     unknownBalance(*header);
     emitFrame(QStringLiteral("undeclared"), snapshot(*header, *session, extensions));
@@ -357,7 +358,7 @@ void prove(const QString &qmlPath, Input &input)
     extensions.closePanel();
     transport.logout();
     until([&] { return !chat.connected() && !header->property("contextKnown").toBool() && !header->property("balanceKnown").toBool(); });
-    require(header->property("contextText").toString() == Unknown);
+    require(header->property("contextText").toString() == UnknownPercent);
     unknownBalance(*header);
     header.reset();
     emitFrame(QStringLiteral("done"));

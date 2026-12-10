@@ -249,6 +249,9 @@ def _corner_checks(frame, index, failures):
             "inside": patch_box(6, 9, 6, 9),
             "flat": patch_box(12, 16, 3, 7),
         }
+        if frame["nativeSoftwareFrame"]:
+            boxes["corner"] = patch_box(1, 2, 1, 2)
+            boxes["edge"] = patch_box(12, 16, 1, 2)
         row = {"boxes": boxes}
         results[side] = row
         if any(x < 0 or y < 0 or x + w > frame["open"].width or y + h > frame["open"].height
@@ -276,6 +279,15 @@ def _corner_checks(frame, index, failures):
         corner_to_fill = _delta(colors["corner"], colors["flat"])
         inside_to_fill = _delta(colors["inside"], colors["flat"])
         tolerance = max(3, separation * 0.20)
+        if frame["nativeSoftwareFrame"]:
+            # In the opaque fallback the corner continues the outline, not the title fill.
+            edge_delta = _delta(colors["corner"], colors["edge"])
+            solid = edge_delta <= tolerance and inside_to_fill <= tolerance and corner_to_outside > tolerance
+            row.update(status="passed" if solid else "failed", expected="opaque square native frame",
+                       corner_to_border=edge_delta, inside_to_fill=inside_to_fill)
+            if not solid:
+                failures.append(f"sample {index} {side}: uncomposited result corner leaked the backdrop")
+            continue
         rounded = (corner_to_outside <= tolerance and corner_to_fill >= separation * 0.65
                    and inside_to_fill <= tolerance)
         row.update(status="passed" if rounded else "failed", corner_to_outside=corner_to_outside,
@@ -315,7 +327,7 @@ def verify_surface(scheme, samples):
     with ExitStack() as stack:
         frames = []
         for index, sample in enumerate(samples):
-            frame = {}
+            frame = {"nativeSoftwareFrame": sample.get("nativeSoftwareFrame", False)}
             for phase in ("before", "open"):
                 image = stack.enter_context(Image.open(sample[phase]))
                 _require(image.format == "PNG" and image.mode == "RGB",

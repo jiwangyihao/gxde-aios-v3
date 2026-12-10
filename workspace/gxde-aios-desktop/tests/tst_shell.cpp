@@ -163,6 +163,12 @@ class ShellTest : public QObject {
         QTest::mouseClick(item->window(), Qt::LeftButton, {}, item->mapToScene(item->boundingRect().center()).toPoint());
         QTRY_VERIFY(!menu->property("visible").toBool());
     }
+    static void selectDesktopIntegration(QQuickWindow *dialog) {
+        auto *navigation = visibleItem(dialog, QStringLiteral("settingsNavigation"));
+        QTRY_VERIFY(navigation && navigation->hasActiveFocus());
+        QTest::keyClick(dialog, Qt::Key_Down);
+        QTRY_COMPARE(dialog->property("selectedGroup").toString(), QStringLiteral("desktop"));
+    }
     static void tabToSetting(QQuickWindow *dialog, QQuickItem *control) {
         QQuickItem *navigation = nullptr;
         QTRY_VERIFY((navigation = visibleItem(dialog, QStringLiteral("settingsNavigation"))) && navigation->hasActiveFocus());
@@ -214,6 +220,47 @@ private slots:
         QCOMPARE(prefs.contains(key), saved.isValid());
         if (saved.isValid()) QCOMPARE(prefs.value(key).toSize(), saved);
     }
+    void titleMenuUsesActualOpeningGesture() {
+        auto host = createShellHost();
+        AppEnvironment app(*host);
+        QVERIFY(app.load());
+        app.activate("chat");
+        auto *window = qobject_cast<QQuickWindow *>(app.qml.rootObjects().constFirst());
+        QVERIFY(window);
+        QTRY_VERIFY(window->isExposed() && window->isActive());
+        auto *menu = window->findChild<QObject *>("desktopMenu");
+        auto *opener = visibleItem(window, "desktopMenuButton");
+        auto *first = window->findChild<QQuickItem *>("settingsMenuItem");
+        auto *settings = window->findChild<QQuickWindow *>("settingsDialog");
+        QVERIFY(menu && opener && first && settings);
+
+        // A mouse press on the already keyboard-focused opener is still a pointer open.
+        opener->forceActiveFocus(Qt::TabFocusReason);
+        click(window, "desktopMenuButton");
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QCOMPARE(menu->property("currentIndex").toInt(), -1);
+        QVERIFY(!first->property("highlighted").toBool());
+        QTest::mouseMove(window, first->mapToScene(first->boundingRect().center()).toPoint());
+        QTRY_VERIFY(first->property("highlighted").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        verifyDesktopMenuFocus(window);
+
+        for (auto key : {Qt::Key_Space, Qt::Key_Return}) {
+            QTest::mouseMove(window, opener->mapToScene(opener->boundingRect().center()).toPoint());
+            QTest::keyClick(window, key);
+            QTRY_VERIFY(menu->property("opened").toBool());
+            QTRY_VERIFY(first->hasActiveFocus() && first->property("highlighted").toBool());
+            QTest::keyClick(window, Qt::Key_Down);
+            QTRY_COMPARE(menu->property("currentIndex").toInt(), 1);
+            QTest::keyClick(window, Qt::Key_Up);
+            QTRY_VERIFY(first->hasActiveFocus());
+            QTest::keyClick(window, key);
+            QTRY_VERIFY(settings->isActive() && settings->isExposed());
+            QTest::keyClick(settings, Qt::Key_Escape);
+            QTRY_VERIFY(!settings->isVisible());
+            verifyDesktopMenuFocus(window);
+        }
+    }
     void appearanceMenuKeepsExactlyOneSchemeChecked() {
         auto host = createShellHost();
         AppEnvironment app(*host);
@@ -243,6 +290,9 @@ private slots:
         const auto openChoices = [&] {
             click(main, "desktopMenuButton");
             QTRY_VERIFY(desktopMenu->property("opened").toBool());
+            QCOMPARE(desktopMenu->property("currentIndex").toInt(), -1);
+            QTest::keyClick(main, Qt::Key_Down);
+            QCOMPARE(desktopMenu->property("currentIndex").toInt(), 0);
             QTest::keyClick(main, Qt::Key_Down);
             QTest::keyClick(main, Qt::Key_Right);
             QTRY_VERIFY(menu->property("opened").toBool());
@@ -318,11 +368,23 @@ private slots:
         auto *hint = visibleItem(dialog, "desktopKeepaliveHint");
         auto *start = visibleItem(dialog, "ownedEngineStart");
         QVERIFY(option && hint && start);
+        QVERIFY(start->isEnabled());
+        selectDesktopIntegration(dialog);
+        auto *fullscreen = visibleItem(dialog, QStringLiteral("portalHideOnFullscreen"));
+        auto *popup = visibleItem(dialog, QStringLiteral("chatPortalAutoPopup"));
+        QVERIFY(fullscreen && popup);
+        const auto rowLeft = fullscreen->mapToScene(QPointF()).x();
+        for (auto *box : {fullscreen, popup, option}) {
+            auto *indicator = box->property("indicator").value<QQuickItem *>();
+            QVERIFY(indicator && indicator->isVisible() && indicator->width() > 0);
+            QCOMPARE(box->mapToScene(QPointF()).x(), rowLeft);
+            QCOMPARE(indicator->mapToScene(QPointF()).x(), rowLeft);
+        }
         QVERIFY(!option->isEnabled());
         QVERIFY(!option->property("checked").toBool());
         QVERIFY(!hint->property("text").toString().isEmpty());
         QCOMPARE(hint->property("text").toString(), app.keepalive.unavailableReason());
-        QVERIFY(start->isEnabled());
+        QVERIFY(!start->isEnabled());
 #endif
     }
 
@@ -341,6 +403,7 @@ private slots:
             auto *dialog = main->findChild<QQuickWindow *>("settingsDialog");
             QVERIFY(dialog); QTRY_VERIFY(dialog->isActive() && dialog->isExposed());
             QCOMPARE(dialog->transientParent(), main);
+            selectDesktopIntegration(dialog);
             QQuickItem *option = nullptr;
             QTRY_VERIFY((option = visibleItem(dialog, QStringLiteral("portalHideOnFullscreen"))));
             // First launch is opt-in; the next shell sees the choice made in the first one.
@@ -398,6 +461,7 @@ private slots:
             selectDesktopMenuAction(main, "settingsMenuItem");
             auto *dialog = main->findChild<QQuickWindow *>("settingsDialog");
             QVERIFY(dialog); QTRY_VERIFY(dialog->isActive() && dialog->isExposed());
+            selectDesktopIntegration(dialog);
             QQuickItem *workspaceSwitch = nullptr, *fullscreen = nullptr;
             QTRY_VERIFY((workspaceSwitch = visibleItem(dialog, QStringLiteral("chatPortalAutoPopup"))));
             QTRY_VERIFY((fullscreen = visibleItem(dialog, QStringLiteral("portalHideOnFullscreen"))));
@@ -503,7 +567,7 @@ private slots:
         app.extensions.setMascotEnabled(true);
         app.extensions.selectMascot(pack.manifest.value("id").toString());
         QCOMPARE(app.extensions.mascotLicenseText(), original);
-        selectDesktopMenuAction(main, "extensionsButton");
+        emit app.extensions.pageRequested(QStringLiteral("plugins"));
         auto *settings = main->findChild<QQuickWindow *>(QStringLiteral("settingsDialog"));
         QVERIFY(settings);
         QTRY_VERIFY(settings->isExposed());
@@ -814,6 +878,8 @@ int main(int argc, char **argv) {
     qputenv("QT_QPA_PLATFORM", "offscreen");
     qputenv("QT_QUICK_BACKEND", "software");
     qputenv("QT_QUICK_CONTROLS_STYLE", "Fusion");
+    // The offscreen platform has no mouse hover hint, unlike a desktop pointer seat.
+    qputenv("QT_QUICK_CONTROLS_HOVER_ENABLED", "1");
     QSettings::setDefaultFormat(QSettings::IniFormat);
     for (auto scope : {QSettings::UserScope, QSettings::SystemScope})
         QSettings::setPath(QSettings::IniFormat, scope, qEnvironmentVariable("XDG_CONFIG_HOME"));

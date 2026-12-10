@@ -380,7 +380,7 @@ class Window:
         # Qt protects this password editor by redacting its AT-SPI name. Use
         # the existing settings test's editable roles, scoped to the actual
         # engine section and native transient window, not an unnamed fallback.
-        heading = self.find("连接到 DSH")
+        heading = wait_for("engine heading", lambda: next((n for n in self.nodes(role="heading") if n.name == "引擎连接"), None))
         connect = self.find("连接")
         def match():
             bounds = self.settings_bounds()

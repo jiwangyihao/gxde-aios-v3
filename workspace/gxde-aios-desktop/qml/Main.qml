@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import QtQuick.Controls.Gxde 1.0 as Native
 import QtQuick.Dialogs as Dialogs
 import Gxde.Native 1.0 as App
+import "ChatColors.js" as Colors
 
 Native.GXMainWindow {
     id: root
@@ -54,16 +55,42 @@ Native.GXMainWindow {
     }
     titlebar.title: root.title
     titlebar.iconName: ""
-    titlebar.iconSource: appExtensions.xiaoaiTitleAvatar
-    titlebar.backgroundTransparent: !root.appPlatform.chatBackdropActive || root.windowBackground.isSet
-    titlebar.background: Rectangle {
-        // The native gradient alone loses light-theme caption contrast over a dark desktop.
-        visible: !root.titlebar.backgroundTransparent
-        color: Qt.alpha(Native.GxdePalette.window, 0.6)
-    }
+    titlebar.iconSource: appExtensions.mascotSource || appExtensions.xiaoaiTitleAvatar.toString() || "qrc:/app/chat-mark.svg"
+    titlebar.backgroundTransparent: true
+    titlebar.background: null
     titlebar.menuVisible: true
     titlebar.menu: desktopMenu
     titlebar.optionButton.objectName: "desktopMenuButton"
+    titlebar.optionButton.focusPolicy: Qt.StrongFocus
+    // Keep the native hit target and glyph; only its pointer feedback gets a small inset fill.
+    titlebar.optionButton.hoverSource: root.titlebar.optionButton.normalSource
+    titlebar.optionButton.pressSource: root.titlebar.optionButton.normalSource
+    titlebar.optionButton.background: Item {
+        Rectangle {
+            anchors.centerIn: parent
+            width: parent.width - 12; height: parent.height - 12
+            radius: 7
+            visible: root.titlebar.optionButton.hovered || root.titlebar.optionButton.down
+            color: Native.GxdePalette.itemHover
+        }
+    }
+    Rectangle {
+        parent: root.titlebar.optionButton
+        anchors.fill: parent; anchors.margins: 2
+        visible: root.titlebar.optionButton.visualFocus && !desktopMenu.visible
+        color: "transparent"; radius: 4
+        border.width: 2; border.color: Native.GxdePalette.highlight
+        Accessible.ignored: true
+    }
+    Shortcut {
+        enabled: root.titlebar.optionButton.activeFocus && !desktopMenu.visible
+        sequences: ["Space", "Return", "Enter", "Down"]
+        autoRepeat: false
+        onActivated: {
+            desktopMenu.keyboardOpen = true
+            root.titlebar.showMenu()
+        }
+    }
     aboutActionVisible: false
     quitActionVisible: false
     backgroundActionVisible: false
@@ -84,9 +111,13 @@ Native.GXMainWindow {
         }
         onRejected: root.restoreFocus(root.titlebar.optionButton)
     }
-    windowColor: Native.GxdePalette.window
+    // GXMainWindow paints this base, then its full-frame picture, inside the native outer mask.
+    windowColor: Colors.frame(Native.GxdeTheme.isDark)
+    // Qt negotiates the alpha visual before the native surface exists. Once created,
+    // clear an undecorated client's complete pixel extent, including fractional-DPR edges.
+    color: !appPlatform.chatSurfaceReady || decorated ? "transparent" : windowColor
     borderColor: Native.GxdePalette.frameBorder
-    translucentBackground: appPlatform.chatBackdropActive
+    translucentBackground: false
     Binding on windowRadius {
         // GXMainWindow masks its entire decorated frame with a shader. The raster backend cannot draw it.
         when: root.contentItem.GraphicsInfo.api === GraphicsInfo.Software
@@ -176,7 +207,7 @@ Native.GXMainWindow {
         context: Qt.WindowShortcut
         enabled: !settings.visible && !desktopMenu.visible
         autoRepeat: false
-        onActivated: root.openSettings(0)
+        onActivated: root.openSettings("engine")
     }
     function openLocalSafetyCenter(owner) {
         const reason = appHost.openLocalSafetyCenter()
@@ -192,9 +223,8 @@ Native.GXMainWindow {
     function openDesktopRoute(route, opener) {
         root.restoreFocus(opener)
         switch (route) {
-        case "settings": root.openSettings(0, opener); break
-        case "remote": root.openSettings(1, opener); break
-        case "extensions": root.openSettings(2, opener); break
+        case "settings": root.openSettings("engine", opener); break
+        case "remote": case "extensions": root.openSettings(route, opener); break
         case "localSafety": root.openLocalSafetyCenter(root); break
         case "appearance": appearance.routeOpener = opener; appearance.open(); break
         case "chooseBackground": backgroundPicker.open(); break
@@ -209,10 +239,8 @@ Native.GXMainWindow {
         case "todo": root.activate("todo"); break
         }
     }
-    Native.Menu {
-        id: desktopMenu
-        objectName: "desktopMenu"
-        title: qsTr("桌面菜单")
+    component TitleMenu: Native.Menu {
+        id: popupMenu
         // Keep the native controls in the owning window's accessibility tree.
         popupType: Popup.Item
         focus: true
@@ -223,21 +251,22 @@ Native.GXMainWindow {
         rightMargin: Math.max(0, root.x + root.width - area.x - area.width)
         topMargin: Math.max(0, area.y - root.y)
         bottomMargin: Math.max(0, root.y + root.height - area.y - area.height)
-        width: Math.max(1, Math.min(248, root.width - leftMargin - rightMargin))
+        width: Math.max(1, Math.min(implicitWidth, root.width - leftMargin - rightMargin))
         height: Math.max(1, Math.min(implicitHeight, root.height - topMargin - bottomMargin))
-        property Item opener: null
-        property string pendingRoute: ""
         // The GX list remains flickable, but only Menu may choose the next action.
-        Binding { target: desktopMenu.contentItem; property: "keyNavigationEnabled"; value: false }
+        Binding { target: popupMenu.contentItem; property: "keyNavigationEnabled"; value: false }
         onCurrentIndexChanged: {
             if (opened && currentIndex >= 0 && contentItem.contentHeight > contentItem.height)
                 contentItem.positionViewAtIndex(currentIndex, ListView.Contain)
         }
-        function openFrom(anchor) {
-            opener = anchor
-            pendingRoute = ""
-            popup(anchor, 0, anchor.height)
-        }
+    }
+    TitleMenu {
+        id: desktopMenu
+        objectName: "desktopMenu"
+        title: qsTr("桌面菜单")
+        property Item opener: null
+        property string pendingRoute: ""
+        property bool keyboardOpen: false
         function activateRoute(route) {
             pendingRoute = route
             if (visible) close()
@@ -255,8 +284,12 @@ Native.GXMainWindow {
             opener = root.titlebar.optionButton
             root.windowAgent.setHitTestVisible(root.titlebar, true)
         }
-        onOpened: currentIndex = 0
+        onOpened: {
+            currentIndex = keyboardOpen ? 0 : -1
+            if (keyboardOpen) itemAt(0).forceActiveFocus(Qt.TabFocusReason)
+        }
         onClosed: {
+            keyboardOpen = false
             root.windowAgent.setHitTestVisible(root.titlebar, false)
             if (pendingRoute) finishRoute()
             else root.restoreFocus(opener)
@@ -265,7 +298,7 @@ Native.GXMainWindow {
             objectName: "settingsMenuItem"; text: qsTranslate("ChatWorkspace", "设置"); Accessible.name: text
             onTriggered: desktopMenu.activateRoute("settings")
         }
-        Native.Menu {
+        TitleMenu {
             objectName: "appearanceMenu"; title: qsTr("外观")
             ButtonGroup { id: schemeChoices }
             Native.MenuItem {
@@ -294,6 +327,7 @@ Native.GXMainWindow {
                                     ? root.appOwnedEngine.statusText : qsTr("外接宿主，不由桌面管理。")
             onTriggered: { if (root.canRestartSelectedCore) root.appOwnedEngine.restart() }
         }
+        Native.MenuSeparator {}
         Native.MenuItem {
             objectName: "windowBackgroundMenuItem"
             text: qsTranslate("TitleBarMenu", "设置窗口背景")
@@ -316,10 +350,10 @@ Native.GXMainWindow {
         required property var notices
         objectName: hostIndex === 0 ? "chatWorkspace" : "chatWorkspace-" + hostIndex
         enabled: hostIndex === root.appChatHosts.currentIndex
-        materialActive: root.appPlatform.chatBackdropActive
+        workArea: root.workArea
         pictureActive: root.windowBackground.isSet
         reduceMotion: appearance.reduceMotion
-        onSettingsRequested: opener => settings.openSection(0, opener, true)
+        onSettingsRequested: opener => settings.openSection("engine", opener, true)
         onExternalLinkRequested: address => root.confirmUrl(address)
         onPortalRequested: root.activate("portal")
         onTodoRequested: root.activate("todo")
@@ -342,7 +376,7 @@ Native.GXMainWindow {
             function onNoticeRequested(text) { root.notify(text) }
             function onPageRequested(page) {
                 if (page === "sessions") { settings.close(); root.appChatHosts.select(hostPage.hostIndex); root.activate("chat") }
-                else root.openSettings(page === "plugins" ? 2 : 0)
+                else root.openSettings(page === "plugins" ? "extensions" : "engine")
             }
             function onInsertRequested(sessionId, text) {
                 if (!hostPage.enabled || (sessionId && sessionId !== hostPage.engine.selectedSessionId)) {
@@ -385,6 +419,7 @@ Native.GXMainWindow {
             }
         }
         Native.Pane {
+            background: null
             // Reserve space beside the conversation, never over its text or composer.
             visible: !!root.appExtensions.mascotSource && root.width >= 740 && root.height >= 400
             Layout.fillHeight: true
@@ -492,7 +527,7 @@ Native.GXMainWindow {
         TodoWindow {
             palette: root.palette
             store: root.appDesk; service: root.appSharedTodos; transientParent: null
-            onConnectionRequested: { root.appChatHosts.select(0); root.activate("chat"); root.openSettings(0) }
+            onConnectionRequested: { root.appChatHosts.select(0); root.activate("chat"); root.openSettings("engine") }
             windowLifetime: root.appWindowLifetime
         }
     }

@@ -234,7 +234,7 @@ TestCase {
                 compare(name.textFormat, Text.PlainText)
             }
             for (const detail of [tr("已连接 · %1 · %2\n%3").arg("android").arg("P2P").arg("phone-1"),
-                                  tr("已连接 · %1 · %2\n%3").arg(tr("未知平台")).arg("Unknown").arg("phone-2")]) {
+                                  tr("已连接 · %1 · %2\n%3").arg(tr("未知平台")).arg(tr("未知传输方式")).arg("phone-2")]) {
                 const label = text(panel, detail)
                 readable(label)
                 compare(label.textFormat, Text.PlainText)

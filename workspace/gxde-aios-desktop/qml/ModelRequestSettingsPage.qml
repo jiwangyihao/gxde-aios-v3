@@ -65,7 +65,6 @@ Item {
         id: contents
         width: page.width
         spacing: Metrics.spaceM
-        GX.Label { Layout.fillWidth: true; text: qsTr("模型请求参数"); font.pixelSize: Metrics.titleSize; font.bold: true; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading }
         GX.Label {
             Layout.fillWidth: true
             text: qsTr("此处修改宿主中指定提供者和模型的请求配置，不切换会话模型。输出上限不是上下文窗口，也不是实际用量。")
@@ -128,6 +127,7 @@ Item {
         }
         GX.TextField {
             id: limitField
+            background: SettingsFieldBackground { editor: limitField }
             Layout.fillWidth: true
             visible: outputOption.checked
             enabled: page.editing && page.controller.writable && !page.controller.busy
@@ -148,6 +148,7 @@ Item {
         }
         GX.TextField {
             id: contextField
+            background: SettingsFieldBackground { editor: contextField }
             Layout.fillWidth: true
             visible: contextOption.checked
             enabled: page.editing && page.controller.contextWritable && !page.controller.busy
@@ -168,7 +169,7 @@ Item {
         Flow {
             Layout.fillWidth: true
             spacing: Metrics.spaceM
-            GX.Button {
+            SettingsActionButton {
                 highlighted: true
                 text: qsTr("保存输出上限")
                 visible: !contextOption.checked
@@ -176,7 +177,7 @@ Item {
                     && limitField.text.length > 0 && limitField.text !== page.controller.cap
                 onClicked: page.controller.save(limitField.text)
             }
-            GX.Button {
+            SettingsActionButton {
                 highlighted: true
                 text: qsTr("保存上下文窗口")
                 visible: contextOption.checked
@@ -184,13 +185,13 @@ Item {
                     && contextField.text.length > 0 && contextField.text !== page.controller.contextWindow
                 onClicked: page.controller.saveContextWindow(contextField.text)
             }
-            GX.Button {
+            SettingsActionButton {
                 text: qsTr("清除上下文覆盖")
                 visible: contextOption.checked
                 enabled: page.editing && page.controller.contextWritable && !page.controller.busy && page.controller.hasContextOverride
                 onClicked: page.controller.clearContextWindow()
             }
-            GX.Button {
+            SettingsActionButton {
                 id: reloadButton
                 text: qsTr("重新读取模型设置"); enabled: page.editing && !page.controller.busy
                 onClicked: page.reread()

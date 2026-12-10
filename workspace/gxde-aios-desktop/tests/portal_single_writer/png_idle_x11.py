@@ -182,6 +182,16 @@ def run(mode,report):
             assert entry['client'][2:]==[420,260] and idle['client'][2:]==[320,116], report['modeObserved']
             assert '内容工厂' in entry['controls'] and '窗口跃迁区' in entry['controls'] and '内容工厂' not in idle['controls'] and '窗口跃迁区' not in idle['controls']
         _run('xdotool','windowactivate','--sync',xid);move(*inside_point());time.sleep(.45)
+        if mode == 'candidate':
+            chips = ['预览图片', '保存图片…', '提取文字', '生成描述', '添加到待办']
+            boxes = {name: find(name).rect for name in chips}
+            centers = [(x + w//2, y + h//2) for x, y, w, h in boxes.values()]
+            assert centers[0][1] == centers[1][1] == centers[2][1] < centers[3][1] == centers[4][1]
+            assert centers[0][0] == centers[3][0] < centers[1][0] == centers[4][0] < centers[2][0]
+            ask = find('问问小埃同学').rect
+            assert all(b[0]+b[2] <= ask[0] and ask[1] <= b[1] and b[1]+b[3] <= ask[1]+ask[3] for b in boxes.values())
+            assert '复制原件' not in entry['controls']
+            report['defaultImageActions'] = boxes
         checked=find(check_name);assert checked.enabled;report['returnTabSteps']=tabto(check_name);key('space');wait('keyboard selection',lambda:find(check_name).states&_CHECKED);key('space');wait('keyboard deselection',lambda:not find(check_name).states&_CHECKED);checkpoint('keyboard-return')
         if mode == 'candidate':
             def expand():
@@ -213,6 +223,7 @@ def run(mode,report):
             wait('real decoded PNG preview', preview_image)
             outside_with('preview-held-outside', preview_image)
             key('Escape');wait('user dismissed preview', lambda: not preview_image())
+            wait('idle summary after preview dismissal', lambda: rectangle(xid)[2:] == (320, 116))
             expand()
             grip=find('拖出原始内容 '+NAME);start=center(grip); box=rectangle(xid)
             assert contains(box, start)

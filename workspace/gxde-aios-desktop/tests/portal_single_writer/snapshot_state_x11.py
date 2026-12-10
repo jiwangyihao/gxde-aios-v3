@@ -139,7 +139,7 @@ def run(mode, theme, report):
             return state
         _run('xdotool','windowactivate','--sync',xid);pinpointer();wait('first staging GET held',lambda:gate.control('status')['held']);wait('initial UI',lambda:has('暂存区'))
         before=take('unread');assert not before['ids'] and not before['qtPosts'] and before['gate']['forwardedGet']==0
-        gate.control('release'); wait('stock empty snapshot read',lambda: gate.control('status')['forwardedGet'] and has('0 / 200') and has('拖入或粘贴'))
+        gate.control('release'); wait('stock empty snapshot read',lambda: gate.control('status')['forwardedGet'] and has('0 项') and has('拖入或粘贴'))
         wait('empty list settled',lambda:not has('暂存服务处理中') and not action(RETRY));empty=take('empty');assert empty['ids']==[] and empty['qtPosts']==0
         click(wait('add text',lambda:action('添加文本')));wait('genuine editor',lambda:labeled('待暂存文本'));_run('xdotool','type','--clearmodifiers','--delay','6',NOTE)
         wait('editor accepted note',lambda:any(n.text==NOTE for n in labeled('待暂存文本')));click(wait('enabled save',lambda:next((n for n in labeled('保存') if n.enabled and 'Action' in n.interfaces),None)))
@@ -159,7 +159,7 @@ def run(mode, theme, report):
         wait('new successful service read',lambda:gate.control('status')['forwardedGet']>g['forwardedGet']);wait('recovered controls',lambda:not action(RETRY) and action('移除') and action('移除').enabled);restored=take('recovered')
         for state in (offline,failed,restored):assert state['ids']==one['ids'] and state['revision']==one['revision'] and state['selected'] and state['qtPosts']==state['gate']['posts']==1
         if mode=='verified':
-            assert not any('0 / 200' in value or '拖入或粘贴' in value for value in before['labels']), 'Unread list shown as empty'
+            assert not any('0 项' in value or '拖入或粘贴' in value for value in before['labels']), 'Unread list shown as empty'
             assert any('读取' in value for value in before['labels']) and any('只读' in value for value in before['labels'])
             assert empty['rect'][2:]==(420,184),('confirmed empty natural size',empty['rect'])
             assert offline['retryEnabled'] and not offline['removeEnabled'] and not failed['removeEnabled'] and failed['retryEnabled']

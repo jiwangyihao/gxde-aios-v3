@@ -504,6 +504,10 @@ void ChatEngine::loseSocket(const QString &reason, bool retry)
 {
     ++m_epoch;
     m_connected = false;
+    m_savingHomePermission = false;
+    m_homePermission.clear();
+    m_permissionCatalog.clear();
+    emit homePermissionChanged();
     m_deletionSupported = false;
     m_deleting.clear();
     m_deletionHint.clear();
@@ -563,7 +567,6 @@ void ChatEngine::resetHost()
     m_models.clear();
     m_account.clear();
     m_archived.clear();
-    m_permissionCatalog.clear();
     m_error.clear();
     ++m_listRevision;
     ++m_membershipRevision;
@@ -785,6 +788,8 @@ void ChatEngine::receiveHostEvent(const QJsonObject &event)
             fail(args.at(0).toString(), args.at(1).toString());
         } else if (name == "credentials/reference-updated" || name == "settings/document-updated") {
             readCatalogs();
+        } else if (name == "permission-presets/catalog-changed") {
+            readPermissionCatalog();
         }
     }
     emit hostEvent(event.toVariantMap());
@@ -1055,16 +1060,81 @@ void ChatEngine::readCatalogs()
             emit session->changed();
         }
     });
-    call(QStringLiteral("permissionPresets/catalog"), {}, this, [this](QJsonValue value, const QString &error) {
-        if (!error.isEmpty()) { fail({}, error); return; }
-        m_permissionCatalog = value.toObject().toVariantMap();
-        for (auto *session : std::as_const(m_order)) emit session->changed();
-    });
+    readPermissionCatalog();
     call(QStringLiteral("credentials/describe"), {{"refs", QJsonArray{"DEEPSEEK_API_KEY"}}}, this,
          [this](QJsonValue value, const QString &error) {
         if (!error.isEmpty()) { fail({}, error); return; }
         m_account = value.toObject().toVariantMap();
         emit changed();
+    });
+}
+
+void ChatEngine::publishHomePermission(QVariantMap policy)
+{
+    if (m_homePermission == policy) return;
+    m_homePermission = std::move(policy);
+    emit homePermissionChanged();
+}
+
+void ChatEngine::readPermissionCatalog()
+{
+    const auto read = ++m_permissionRead;
+    call(QStringLiteral("permissionPresets/catalog"), {}, this, [this, read](QJsonValue value, const QString &error) {
+        if (read != m_permissionRead) return;
+        m_permissionCatalog = error.isEmpty() ? value.toObject().toVariantMap() : QVariantMap{};
+        for (auto *session : std::as_const(m_order)) emit session->changed();
+        const auto options = m_permissionCatalog.value(QStringLiteral("defaultOptions")).toList();
+        if (options.isEmpty()) { publishHomePermission({}); return; }
+        const auto fallback = m_permissionCatalog.value(QStringLiteral("defaultPreset")).toString();
+        call(QStringLiteral("settings/describe"), {}, this, [this, read, options, fallback](QJsonValue view, const QString &err) {
+            if (read != m_permissionRead) return;
+            const auto document = view.toObject();
+            QJsonObject section;
+            for (const auto &item : document.value("namespaces").toArray()) {
+                if (item.toObject().value("ns") == "permission") { section = item.toObject(); break; }
+            }
+            const auto current = section.value("value").toObject().value("defaultPreset").toString(fallback);
+            const auto revision = section.value("revision").toInteger(-1);
+            const bool offered = std::any_of(options.cbegin(), options.cend(), [&current](const QVariant &v) {
+                return !current.isEmpty() && v.toMap().value(QStringLiteral("value")).toString() == current;
+            });
+            if (!offered) { publishHomePermission({}); return; }
+            publishHomePermission({{"options", options}, {"currentValue", current}, {"revision", revision},
+                {"epoch", m_epoch}, {"writable", err.isEmpty() && document.value("writable").toBool()
+                    && section.value("applies") == "live" && revision >= 0}});
+        });
+    });
+}
+
+void ChatEngine::setDefaultPermission(const QString &preset, quint64 observedEpoch, qint64 observedRevision)
+{
+    if (!m_connected || !m_transport->authenticated() || !m_chatViewActive || selectedSession()
+        || m_savingHomePermission || observedEpoch != m_epoch || !m_homePermission.value("writable").toBool()
+        || observedRevision != m_homePermission.value("revision").toLongLong()
+        || preset == m_homePermission.value("currentValue").toString()) return;
+    const auto options = m_homePermission.value("options").toList();
+    if (std::none_of(options.cbegin(), options.cend(), [&preset](const QVariant &v) {
+        return v.toMap().value(QStringLiteral("value")).toString() == preset;
+    })) return;
+    ++m_permissionRead;
+    m_savingHomePermission = true;
+    emit homePermissionChanged();
+    const QJsonObject op{{"op", "set"}, {"path", QJsonArray{"defaultPreset"}}, {"value", preset}};
+    call(QStringLiteral("settings/mutate"), {{"ns", "permission"}, {"expectedRevision", observedRevision},
+         {"ops", QJsonArray{op}}}, this, [this, preset, observedRevision](QJsonValue value, const QString &error) {
+        const auto receipt = value.toObject();
+        const auto revision = receipt.value("revision").toInteger(-1);
+        m_savingHomePermission = false;
+        if (!error.isEmpty() || receipt.value("ns") != "permission" || revision <= observedRevision
+            || receipt.value("value").toObject().value("defaultPreset") != preset) {
+            m_homePermission.clear();
+            fail({}, error.isEmpty() ? tr("宿主未确认新会话的默认权限。") : error);
+        } else {
+            m_homePermission.insert("currentValue", preset);
+            m_homePermission.insert("revision", revision);
+        }
+        emit homePermissionChanged();
+        readPermissionCatalog();
     });
 }
 

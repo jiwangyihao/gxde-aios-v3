@@ -2,14 +2,14 @@
 
 **功能实机通过 57/144 项；隔离功能通过 76/144 项。仍有 63 项功能未收口，尚未正式发版。**
 
-**本轮原版视觉对标通过 0/4 组。** [查看逐页目检结果](docs/real-device-qa/GXDE-VISUAL-BASELINE.md)。每个大页都要有原版与修后 GXDE OS 实拍的同状态对照，经逐页目检才放行；上面的功能数字不计外观。
+**本轮原版视觉对标通过 4/4 组。** [查看逐页目检结果](docs/real-device-qa/GXDE-VISUAL-BASELINE.md)。每个大页都要有原版与修后 GXDE OS 实拍的同状态对照，经逐页目检才放行；上面的功能数字不计外观。
 
-统计更新（北京时间）**2026-12-10 01:53:42（UTC+08:00）** · 本页统计的代码 **`a36e46f`** · 实时公开主线 [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
+统计更新（北京时间）**2026-12-10 13:57:03（UTC+08:00）** · 本页统计的代码 **`0541648`** · 实时公开主线 [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
 
 **桌面做产品，DSH 做内核，不复刻 Gemini CLI。** [运行与安装](#官方-dsh-发行入口) · [源码导航](#文件导航) · [逐项台账](workspace/contracts/COVERAGE_MATRIX.json) · [公开实拍/缺陷](docs/real-device-qa/PROGRESS.md)。静态代码号绑定本页统计，实时徽章跟随公开 `main`（可能缓存一分钟）。
 
-> **第一优先：按原版小埃逐页修整 GXDE OS 的正版 GXTK7 界面。** Linux 正式聊天窗已换用上游 GXMainWindow，私有 X11 已验窗口操作。
-> 固定上游：[GXTK7 `c69c9a0`](https://github.com/GXDE-OS/GXTK7/tree/c69c9a0e4ac39a3521f990e241ef0cd4adf71623) 和 [Bernese `dd60c11`](https://github.com/GXDE-OS/gxde-bernese/tree/dd60c1188281a88333e26158e75cb26ce12d376a)。首页及聊天、传送门及弹窗、设置与待办、标题菜单和浅深主题均按原版实图返工。跨平台联调和继续增加功能通过数让位。Windows 原机已验同一会话收发和主托盘退出。Mac 的正式聊天窗已绘出可读内容并正常退出，前台点按待验。
+> **第一优先：在 GXDE OS 逐项完成功能实机验收。** Linux 正式聊天窗已换用上游 GXMainWindow，私有 X11 已验窗口操作。
+> 固定上游：[GXTK7 `c69c9a0`](https://github.com/GXDE-OS/GXTK7/tree/c69c9a0e4ac39a3521f990e241ef0cd4adf71623) 和 [Bernese `dd60c11`](https://github.com/GXDE-OS/gxde-bernese/tree/dd60c1188281a88333e26158e75cb26ce12d376a)。尚有 87 项有效功能待实机整行验收。Windows 原机已验同一会话收发和主托盘退出。Mac 的正式聊天窗已绘出可读内容并正常退出，前台点按待验。
 
 ## 总体进度
 | 最终归属 | 条目总数 | 代码已合入 | 隔离功能通过 | 功能实机通过 | 剩余功能 |
@@ -113,8 +113,7 @@
 | N08 · 可插拔静态形象、逐作品署名、关闭和缺包 | 部分实现：星小火随独立数据包安装，首次显示带逐图署名，关闭后重启仍隐藏。运行中换色同步切换图片与署名。同版本覆盖恢复缺失署名，卸载保留其他形象包与用户设置。 立绘已放大，主窗只留两行署名，完整出处和许可可在详情中复制。 侧栏和设置页许可窗的选中文字对比度实测为浅色 6.69:1、深色 7.35:1。 移动发行目录后，选装包的两张图和许可仍能读到。 Windows 和 macOS 选装 ZIP 已核对目录层级，Linux 测试能读回两张图和许可。 | 在正式系统安装及目标平台复验形象显示和设置。 |
 N03 公开源码核对点：[真实模型接收端的字节/来源断言](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/tests/attachments/verify.py#L78-L113)、[仅本机预览提示](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/AttachmentPreviewDialog.qml#L58-L64)、[明确发送边界](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/ChatComposer.qml#L193-L197)。源码可审计，不公开私有原始收件或截图。
 ## 最近合入（日期为提交的北京时间）
-- **2026-12-10 · 其他主线：** [M9 DOCS: 补主聊天实拍与两组送签状态 · `a36e46f`](https://github.com/jiwangyihao/gxde-aios-v3/commit/a36e46fdd84b7703d88df3f80026d5fafa8ec311)；[M9 DOCS: 首页与矩阵绑定双色原机图库 · `fce5f26`](https://github.com/jiwangyihao/gxde-aios-v3/commit/fce5f26f2d451fbf7fbec45285ba538930f4a067)；[M9 DOCS: 对照展示首页和菜单的深浅双色实拍 · `022711f`](https://github.com/jiwangyihao/gxde-aios-v3/commit/022711ffd67251f7ad44a38b768b31aa510b6400)；[M9 DOCS: 将实机统计绑定已合入主线 · `7cf7304`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7cf7304e2a23d24011538bd7b9c98bfc091c73d3)；[M9 DOCS: 首页引用四页设置实拍的复审记录 · `3c3b64f`](https://github.com/jiwangyihao/gxde-aios-v3/commit/3c3b64f9a199c3417460117f84ab09438c87cbc8)；[M9 DOCS: 首页与矩阵引用更新后的设置说明 · `a3b43b7`](https://github.com/jiwangyihao/gxde-aios-v3/commit/a3b43b7b87e892df0b76ae90e8afc601230530a2)；[M9 DOCS: 设置导航排平，截图用亮品红核对内部透底 · `6588eb6`](https://github.com/jiwangyihao/gxde-aios-v3/commit/6588eb68eeaea5af4a98d28475cb8a065b586e75)。
-- **2026-12-09 · 其他主线：** [M9 DOCS: 设置按原版排平，原机截图检查内框透底 · `d2cd576`](https://github.com/jiwangyihao/gxde-aios-v3/commit/d2cd576491e90be306c4c75cc97a000af24049f5)。
+- **2026-12-10 · 其他主线：** [M9 DOCS: 记录原版视觉四组签收，公开分词和真实地址实拍 · `0541648`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0541648cb11149cb6e36778fae82756271f03765)；[M9 N01: 合入已验收的暂存回执不重发修复 · `3eab5d1`](https://github.com/jiwangyihao/gxde-aios-v3/commit/3eab5d15da27b62887252d897972d1905f3cbb5f)；[M9 N01: 合入原版对照通过的传送门、内容工厂和独立弹窗 · `cb5b74c`](https://github.com/jiwangyihao/gxde-aios-v3/commit/cb5b74cf500f8d514f95c5b8d6b17c84e61c4b52)；[M9 N01: 合入已在原机签收的七项设置与待办 · `cc4b49b`](https://github.com/jiwangyihao/gxde-aios-v3/commit/cc4b49bedc6a0d2bc2c7545a044f5e8275a38cdc)；[M9 N01: 合入已在原机签收的首页、聊天与菜单 · `055ac71`](https://github.com/jiwangyihao/gxde-aios-v3/commit/055ac716f405e391abb39f1806f8fdfaf9acdecf)；[M9 DOCS: 更新两组实机送签后的首页统计 · `89ea04d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/89ea04d4f514f5491594e9b5388d9701f48e1e65)；[M9 DOCS: 补主聊天实拍与两组送签状态 · `a36e46f`](https://github.com/jiwangyihao/gxde-aios-v3/commit/a36e46fdd84b7703d88df3f80026d5fafa8ec311)；[M9 DOCS: 首页与矩阵绑定双色原机图库 · `fce5f26`](https://github.com/jiwangyihao/gxde-aios-v3/commit/fce5f26f2d451fbf7fbec45285ba538930f4a067)。
 
 ## 发布前 TODO
 - 优先完成 GXDE OS 本土控件清单，逐页核对菜单、长文、反馈、文件确认和焦点；用同版真机实拍验收。

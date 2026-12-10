@@ -61,9 +61,51 @@ GX.ApplicationWindow {
     flags: Qt.Window | Qt.FramelessWindowHint | (store.todoOnTop ? Qt.WindowStaysOnTopHint : 0)
     color: "transparent"
     background: Rectangle {
-        color: GX.GxdePalette.window
+        color: GX.GxdePalette.dark ? "#131316" : GX.GxdePalette.dialogBackground
         opacity: placement.backdropActive ? 0.86 : 1.0
-        radius: placement.backdropActive ? Metrics.radiusXL : 0
+        radius: 16
+    }
+
+    // The independent entry form follows the system dialog palette, not the floating list.
+    SystemPalette { id: formPalette; colorGroup: SystemPalette.Active }
+
+    component FormButton: GX.Button {
+        id: action
+        property bool systemForm: true
+        readonly property color ink: systemForm ? formPalette.buttonText : GX.GxdePalette.text
+        Accessible.name: text
+        contentItem: GX.Label {
+            text: action.text
+            font: action.font
+            color: action.enabled ? action.ink : Qt.alpha(action.ink, 0.5)
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            Accessible.ignored: true
+        }
+        background: Rectangle {
+            implicitWidth: 80
+            implicitHeight: 24
+            radius: Metrics.radiusS
+            color: Qt.tint(action.systemForm ? formPalette.base : GX.GxdePalette.dialogBackground,
+                           Qt.alpha(action.ink, action.down ? 0.14 : action.hovered ? 0.08 : 0.015))
+            border.width: action.visualFocus ? Metrics.focusWidth : 1
+            border.color: action.visualFocus ? GX.GxdePalette.highlight : Qt.alpha(action.ink, 0.15)
+        }
+    }
+
+    component HeaderButton: ActionIconButton {
+        id: action
+        implicitWidth: 26
+        implicitHeight: 26
+        leftPadding: 4; rightPadding: 4; topPadding: 4; bottomPadding: 4
+        background: Rectangle {
+            radius: Metrics.radiusM
+            color: action.hovered || action.down ? Qt.alpha(GX.GxdePalette.highlight, 0.28)
+                : action.glyph === "add" ? Qt.alpha(GX.GxdePalette.text, 0.08) : "transparent"
+            border.width: action.visualFocus ? Metrics.focusWidth : 0
+            border.color: GX.GxdePalette.highlight
+        }
+        contentItem: AppGlyph { glyph: action.glyph; color: GX.GxdePalette.dialogActionText }
     }
 
     function openWindow(addEntry) {
@@ -242,10 +284,12 @@ GX.ApplicationWindow {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
             text: qsTr("草稿迁移到主机 %1 后，按 Enter 添加。").arg(service.hostId)
+            color: transfer.field.Window.window === newEntry ? formPalette.text : GX.GxdePalette.text
             textFormat: Text.PlainText
             wrapMode: Text.WrapAnywhere
         }
-        GX.Button {
+        FormButton {
+            systemForm: transfer.field.Window.window === newEntry
             font.pixelSize: Metrics.bodySize
             implicitWidth: Math.max(Metrics.controlHeight, implicitContentWidth + leftPadding + rightPadding)
             implicitHeight: Math.max(Metrics.controlHeight, implicitContentHeight + topPadding + bottomPadding)
@@ -361,36 +405,41 @@ GX.ApplicationWindow {
         anchors.fill: parent
         anchors.leftMargin: Metrics.spaceL
         anchors.rightMargin: Metrics.spaceL
-        anchors.topMargin: Metrics.spaceS
-        anchors.bottomMargin: Metrics.spaceS
+        anchors.topMargin: 10
+        anchors.bottomMargin: 10
         spacing: Metrics.spaceXS
         RowLayout {
             Layout.fillWidth: true
-            // With rows present, spare height belongs to the list, not to the title's drag area.
-            Layout.maximumHeight: todoWindow.rows.length ? implicitHeight : Number.POSITIVE_INFINITY
-            spacing: Metrics.spaceXS
-            GX.Label { text: qsTr("待办"); font.pixelSize: Metrics.bodySize; font.weight: Font.DemiBold; Accessible.role: Accessible.Heading }
+            Layout.leftMargin: Metrics.spaceXS
+            Layout.rightMargin: Metrics.spaceXS
+            Layout.maximumHeight: implicitHeight
+            spacing: Metrics.spaceM
+            GX.Label { text: qsTr("待办"); font.pixelSize: Metrics.bodySize - 1; font.weight: Font.DemiBold; Accessible.role: Accessible.Heading }
             GX.Label {
                 visible: !!service.hostId
                 text: service.ready ? qsTr("%1 项").arg(todoWindow.rows.length)
                                     : qsTr("上次读取：%1 项").arg(todoWindow.rows.length)
                 Accessible.name: qsTr("共享所有者：%1").arg(service.hostId)
                 Accessible.description: [text, todoWindow.serviceStatus, todoWindow.confirmedNotice].filter(Boolean).join(" ")
-                font.pixelSize: Metrics.bodySize
+                font.pixelSize: Metrics.captionSize
                 color: GX.GxdePalette.dialogMessage
             }
             MouseArea {
                 objectName: "todoTitleDrag"
+                id: titleDrag
+                hoverEnabled: true
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                acceptedButtons: Qt.LeftButton
-                onPressed: mouse => { mouse.accepted = placement.startMove() }
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                onPressed: mouse => { if (mouse.button === Qt.LeftButton) mouse.accepted = placement.startMove() }
+                onClicked: mouse => { if (mouse.button === Qt.RightButton) actionsButton.clicked() }
             }
-            ActionIconButton {
+            HeaderButton {
                 id: actionsButton
                 glyph: "more"
                 text: qsTr("待办窗口操作")
                 focusPolicy: Qt.StrongFocus
+                contentItem.opacity: hovered || activeFocus || titleDrag.containsMouse || actionsMenu.visible ? 1 : 0
                 onClicked: {
                     actionsMenu.owner = todoWindow.service.ownerId
                     actionsMenu.popup(actionsButton)
@@ -432,7 +481,7 @@ GX.ApplicationWindow {
                     }
                 }
             }
-            ActionIconButton {
+            HeaderButton {
                 id: newButton
                 objectName: "todoWindowNew"
                 glyph: "add"
@@ -442,7 +491,7 @@ GX.ApplicationWindow {
                 Keys.onReturnPressed: event => { if (!event.isAutoRepeat) clicked() }
                 Keys.onEnterPressed: event => { if (!event.isAutoRepeat) clicked() }
             }
-            ActionIconButton {
+            HeaderButton {
                 objectName: "todoWindowHide"
                 glyph: "close"
                 text: qsTr("隐藏待办窗口")
@@ -541,7 +590,7 @@ GX.ApplicationWindow {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 0
-            Layout.topMargin: Metrics.spaceS - panel.spacing
+            Layout.topMargin: Metrics.spaceM - panel.spacing
             // Filtering must not resize the window under the pointer.
             Layout.preferredHeight: Math.max(52, Math.min(6, todoWindow.rows.length) * todoWindow.rowHeight)
             // A changed host snapshot replaces the delegates. Capture the actual focused
@@ -624,7 +673,8 @@ GX.ApplicationWindow {
                     anchors.topMargin: 2
                     anchors.bottomMargin: 2
                     radius: Metrics.radiusL
-                    color: rowHover.hovered ? GX.GxdePalette.itemHover : "transparent"
+                    color: rowHover.hovered || doneCheck.visualFocus || removeRowButton.visualFocus
+                           ? Qt.alpha(GX.GxdePalette.text, 0.095) : "transparent"
                 }
                 HoverHandler { id: rowHover; blocking: false }
                 TapHandler {
@@ -646,10 +696,17 @@ GX.ApplicationWindow {
                         implicitWidth: Math.max(Metrics.controlHeight, implicitIndicatorWidth + leftPadding + rightPadding)
                         implicitHeight: Math.max(Metrics.controlHeight, implicitIndicatorHeight + topPadding + bottomPadding)
                         padding: Metrics.spaceXS
-                        indicator.width: 18
-                        indicator.height: 18
-                        indicator.x: Math.round((doneCheck.width - doneCheck.indicator.width) / 2)
-                        indicator.y: Math.round((doneCheck.height - doneCheck.indicator.height) / 2)
+                        indicator: Rectangle {
+                            implicitWidth: 18; implicitHeight: 18
+                            anchors.centerIn: parent
+                            radius: 5
+                            color: doneCheck.checked ? "#4a90ff" : Qt.alpha(GX.GxdePalette.text, 0.05)
+                            border.width: doneCheck.visualFocus ? Metrics.focusWidth : 1
+                            border.color: doneCheck.visualFocus ? GX.GxdePalette.highlight
+                                : doneCheck.checked ? color : Qt.alpha(GX.GxdePalette.text, 0.38)
+                            opacity: doneCheck.enabled ? 1 : 0.6
+                            AppGlyph { anchors.fill: parent; glyph: "check"; color: "white"; visible: doneCheck.checked }
+                        }
                         topPadding: padding
                         hoverEnabled: true
                         focusPolicy: Qt.StrongFocus
@@ -704,7 +761,7 @@ GX.ApplicationWindow {
                         clip: true
                         font.pixelSize: Metrics.bodySize - 1
                         font.strikeout: todoRow.modelData.done
-                        color: todoRow.modelData.done ? GX.GxdePalette.textDisabled : GX.GxdePalette.text
+                        color: todoRow.modelData.done ? GX.GxdePalette.dialogMessage : GX.GxdePalette.text
                     }
                     Item {
                         Layout.preferredWidth: 26
@@ -714,6 +771,7 @@ GX.ApplicationWindow {
                             readonly property Item focusRow: todoRow
                             property var pressedRef: null
                             anchors.fill: parent
+                            leftPadding: 3; rightPadding: 3; topPadding: 3; bottomPadding: 3
                             visible: rowHover.hovered || doneCheck.activeFocus || activeFocus
                             enabled: todoWindow.writable
                             glyph: "close"
@@ -989,6 +1047,7 @@ GX.ApplicationWindow {
         property Item opener: null
         readonly property int inset: 11
         title: qsTr("新建待办")
+        color: formPalette.base
         transientParent: todoWindow
         modality: Qt.WindowModal
         flags: Qt.Dialog | Qt.WindowTitleHint | Qt.WindowCloseButtonHint
@@ -1011,7 +1070,7 @@ GX.ApplicationWindow {
             })
         }
         Shortcut { sequence: "Escape"; enabled: newEntry.active && !todoWindow.pending; onActivated: newEntry.close() }
-        component EntryButton: GX.Button {
+        component EntryButton: FormButton {
             font.pixelSize: Metrics.bodySize - 1
             topPadding: 3
             bottomPadding: 3
@@ -1053,6 +1112,16 @@ GX.ApplicationWindow {
                         topPadding: 3
                         bottomPadding: 3
                         implicitHeight: Math.max(27, contentHeight + topPadding + bottomPadding)
+                        color: formPalette.text
+                        selectedTextColor: formPalette.highlightedText
+                        selectionColor: formPalette.highlight
+                        placeholderTextColor: formPalette.placeholderText
+                        background: Rectangle {
+                            radius: Metrics.radiusS
+                            color: formPalette.base
+                            border.width: 1
+                            border.color: entryText.activeFocus ? GX.GxdePalette.accent : formPalette.mid
+                        }
                         placeholderText: qsTr("要做的事…")
                         Accessible.name: qsTr("新待办内容")
                         readonly property real textViewportWidth: width - leftPadding - rightPadding
@@ -1068,6 +1137,7 @@ GX.ApplicationWindow {
                     GX.Label {
                         visible: todoWindow.needsServiceAttention || service.busy
                         text: todoWindow.serviceStatus
+                        color: formPalette.text
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
                         textFormat: Text.PlainText
@@ -1227,6 +1297,12 @@ GX.ApplicationWindow {
                 Layout.preferredHeight: 150
                 TextArea.flickable: GX.TextArea {
                     id: editText
+                    background: Rectangle {
+                        radius: Metrics.radiusS
+                        color: GX.GxdePalette.dark ? GX.GxdePalette.editBackground : GX.GxdePalette.settingsTile
+                        border.width: editText.activeFocus ? Metrics.focusWidth : 0
+                        border.color: GX.GxdePalette.highlight
+                    }
                     objectName: "todoEditText"
                     wrapMode: TextEdit.Wrap
                     selectByMouse: true
@@ -1346,14 +1422,18 @@ GX.ApplicationWindow {
                 id: removeDetails
                 x: removeContent.leadingGutter
                 width: removeContent.availableWidth
+                spacing: Metrics.spaceM
                 GX.Label {
-                    visible: !removeDialog.bulk
-                    text: todoWindow.removeRef?.id ? qsTr("ID：%1").arg(todoWindow.removeRef.id) : ""
-                    Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.WrapAnywhere
-                }
-                GX.Label {
+                    font.weight: Font.DemiBold
                     text: removeDialog.bulk ? qsTr("将从共享列表删除以下事项，不受当前筛选限制。") : (todoWindow.removeRef?.text || "")
                     Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap
+                }
+                GX.Label {
+                    visible: !removeDialog.bulk
+                    color: GX.GxdePalette.dialogMessage
+                    font.pixelSize: Metrics.smallSize
+                    text: todoWindow.removeRef?.id ? qsTr("ID：%1").arg(todoWindow.removeRef.id) : ""
+                    Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.WrapAnywhere
                 }
                 Repeater {
                     model: todoWindow.removeRef?.completedRows || []

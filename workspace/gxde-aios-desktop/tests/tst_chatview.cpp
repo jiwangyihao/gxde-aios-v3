@@ -1,5 +1,7 @@
 #include "chatview/ChatMarkdownDocument.h"
 #include <QAccessible>
+#include <QAbstractTextDocumentLayout>
+#include <QClipboard>
 
 #include <QImage>
 #include <QQmlComponent>
@@ -11,6 +13,7 @@
 #include <QTextDocument>
 #include <QTextFragment>
 #include <QTextLayout>
+#include <QTextTable>
 #include <memory>
 
 class ChatViewTest final : public QObject
@@ -21,7 +24,8 @@ private:
     std::unique_ptr<QObject> editor()
     {
         QQmlComponent component(&m_engine);
-        component.setData("import QtQuick\nTextEdit { width: 600; readOnly: true; wrapMode: TextEdit.Wrap; textFormat: TextEdit.RichText }", QUrl());
+        component.setData("import QtQuick\nTextEdit { width: 600; readOnly: true; wrapMode: TextEdit.Wrap; "
+                          "textFormat: TextEdit.RichText; Accessible.role: Accessible.StaticText }", QUrl());
         auto result = std::unique_ptr<QObject>(component.create());
         if (!result)
             qWarning() << component.errors();
@@ -139,6 +143,42 @@ private slots:
             if (block.text() == QStringLiteral("普通文本"))
                 QVERIFY(block.layout()->formats().isEmpty());
         }
+    }
+
+    void tableTracksReadingWidthAndKeepsSelection() {
+        const auto view = editor();
+        QVERIFY(view);
+        auto *target = document(view.get());
+        ChatMarkdownDocument renderer;
+        renderer.setDocument(target);
+        const QString note(120, u'X');
+        renderer.setSource(QStringLiteral("| 时段 | 事项 |\n| --- | --- |\n| 晨光 | 散步十分钟 |\n| 午后 | %1 |").arg(note));
+        auto *doc = target->textDocument();
+        auto *table = qobject_cast<QTextTable *>(doc->rootFrame()->childFrames().value(0));
+        QVERIFY(table);
+        const auto header = table->cellAt(0, 0).format().toTableCellFormat();
+        QVERIFY(header.background().style() != Qt::NoBrush);
+        QCOMPARE(table->cellAt(1, 0).format().background().style(), Qt::NoBrush);
+        const auto body = table->cellAt(1, 0).format().toTableCellFormat();
+        QVERIFY(body.leftPadding() > body.topPadding() && body.topPadding() > 0);
+        const auto text = doc->toPlainText();
+        const QString selected = QStringLiteral("散步十分钟");
+        const auto found = doc->find(selected);
+        QVERIFY(!found.isNull());
+        QVERIFY(QMetaObject::invokeMethod(view.get(), "select", Q_ARG(int, found.selectionStart()), Q_ARG(int, found.selectionEnd())));
+        qreal previousHeight = 0;
+        for (int width : {588, 320, 220}) {
+            view->setProperty("width", width);
+            QTRY_VERIFY(qAbs(doc->documentLayout()->frameBoundingRect(table).width() - width) <= 2);
+            const qreal height = doc->documentLayout()->frameBoundingRect(table).height();
+            QVERIFY(height > previousHeight);
+            previousHeight = height;
+            QCOMPARE(doc->toPlainText(), text);
+            QCOMPARE(view->property("selectedText").toString(), selected);
+        }
+        QVERIFY(QMetaObject::invokeMethod(view.get(), "copy"));
+        QCOMPARE(QGuiApplication::clipboard()->text(), selected);
+        QVERIFY(renderer.plainText().contains(note));
     }
 
     void documentsRemainIndependent()

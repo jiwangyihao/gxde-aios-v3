@@ -48,6 +48,8 @@ QUrl PortalStagingClient::origin() const {
 
 void PortalStagingClient::request(const QByteArray &method, const QJsonObject &body, LocalStagingPipe::Reply done) {
     if (m_localMode) m_pipe.request(method, body, std::move(done));
+    // A lost response is not a failed write. Do not let Qt rewind the staging POST on reconnect.
+    else if (method == "POST") m_transport.postJsonOnce(route, body, this, std::move(done));
     else m_transport.json(method, route, body, this, std::move(done));
 }
 

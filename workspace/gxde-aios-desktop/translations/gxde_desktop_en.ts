@@ -2,6 +2,73 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="en" sourcelanguage="zh_CN">
     <context>
+        <name>FactoryFile</name>
+        <message>
+            <source>原件缺失、是链接或不是本地普通文件；请重新选择原件：%1</source>
+            <translation>The original is missing, is a link, or is not a regular local file. Select the original again: %1</translation>
+        </message>
+        <message>
+            <source>无法读取原件：%1；请检查读取权限或重新选择文件。</source>
+            <translation>Could not read the original: %1. Check read permissions or select the file again.</translation>
+        </message>
+        <message>
+            <source>原件不是可读取的本地普通文件；请选择普通文件。</source>
+            <translation>The original is not a readable regular local file. Select a regular file.</translation>
+        </message>
+        <message>
+            <source>无法取得原件字节数；请检查读取权限或重新选择文件。</source>
+            <translation>Could not read the original file size. Check read permissions or select the file again.</translation>
+        </message>
+        <message>
+            <source>原件读取失败：%1；未保存文件，请重新选择原件后重试。</source>
+            <translation>Reading the original failed: %1. Nothing was saved. Select the original again before retrying.</translation>
+        </message>
+        <message>
+            <source>读取期间原件字节数已改变；未使用不完整的内容，请重新选择原件。</source>
+            <translation>The original file size changed during reading. Incomplete content was not used. Select the original again.</translation>
+        </message>
+        <message>
+            <source>无法完整写入临时文件：%1；未保存文件，请检查目标目录权限和可用空间。</source>
+            <translation>Could not finish writing the temporary file: %1. Nothing was saved. Check destination permissions and free space.</translation>
+        </message>
+        <message>
+            <source>无法完整读取原件，字节数已改变；未保存文件，请重新选择原件。</source>
+            <translation>The original file size changed before the read completed. Nothing was saved. Select the original again.</translation>
+        </message>
+        <message>
+            <source>原件 SHA-256 校验不符，内容已改变；未保存文件，请重新导入原件。</source>
+            <translation>The original SHA-256 no longer matches. Nothing was saved. Import the original again.</translation>
+        </message>
+        <message>
+            <source>请选择本机的新文件路径；不能保存到远程网址或带查询参数、片段的地址。</source>
+            <translation>Select a new local file path. Remote addresses and URLs containing a query or fragment cannot be used.</translation>
+        </message>
+        <message>
+            <source>保存路径无效；请在文件选择器中选择本机的新文件名。</source>
+            <translation>The destination path is invalid. Choose a new local filename in the file picker.</translation>
+        </message>
+        <message>
+            <source>不能将原件保存到同一路径；请选择一个尚不存在的新文件名。</source>
+            <translation>The original cannot be saved over itself. Choose a new filename that does not already exist.</translation>
+        </message>
+        <message>
+            <source>目标文件已存在或是链接；不会覆盖，请选择一个尚不存在的新文件名。</source>
+            <translation>The destination already exists or is a link. It was not overwritten. Choose a new filename.</translation>
+        </message>
+        <message>
+            <source>无法在目标目录创建临时文件：%1；请检查目录权限、可用空间或选择其他目录。</source>
+            <translation>Could not create a temporary file at the destination: %1. Check permissions and free space or choose a different directory.</translation>
+        </message>
+        <message>
+            <source>临时文件写入失败：%1；未保存文件，请检查目标目录权限和可用空间。</source>
+            <translation>Writing the temporary file failed: %1. Nothing was saved. Check destination permissions and free space.</translation>
+        </message>
+        <message>
+            <source>无法保存为新文件：%1；目标可能已被占用，请选择其他新文件名或检查目录权限。</source>
+            <translation>Could not save the new file: %1. The destination may be in use. Choose another filename or check directory permissions.</translation>
+        </message>
+    </context>
+    <context>
         <name>TitleBarMenu</name>
         <message>
             <source>设置窗口背景</source>
@@ -11,12 +78,92 @@
     <context>
         <name>DshTransport</name>
         <message>
+            <source>DSH RPC 名称无效</source>
+            <translation>Invalid DSH RPC name</translation>
+        </message>
+        <message>
+            <source>DSH RPC 响应 ID 不匹配</source>
+            <translation>The DSH RPC reply ID does not match</translation>
+        </message>
+        <message>
+            <source>DSH RPC 响应格式无效</source>
+            <translation>Invalid DSH RPC reply format</translation>
+        </message>
+        <message>
+            <source>DSH 登录失败（HTTP %1），请检查启动链接</source>
+            <translation>DSH sign-in failed (HTTP %1). Check the launch URL.</translation>
+        </message>
+        <message>
+            <source>不允许的插件资源路径</source>
+            <translation>Plugin asset path not allowed</translation>
+        </message>
+        <message>
+            <source>不支持的请求方法</source>
+            <translation>Unsupported request method</translation>
+        </message>
+        <message>
+            <source>启动链接不属于当前代理绑定的 DSH；未发送请求。</source>
+            <translation>The launch URL does not belong to the DSH host bound to the current proxy. No request was sent.</translation>
+        </message>
+        <message>
+            <source>已登录 DSH</source>
+            <translation>Signed in to DSH</translation>
+        </message>
+        <message>
+            <source>未登录或请求路径无效</source>
+            <translation>Not signed in or invalid request path</translation>
+        </message>
+        <message>
+            <source>桌面连接代理已更改，请重新登录 DSH。</source>
+            <translation>The desktop proxy has changed. Sign in to DSH again.</translation>
+        </message>
+        <message>
+            <source>正在登录 DSH…</source>
+            <translation>Signing in to DSH…</translation>
+        </message>
+        <message>
+            <source>登录已失效，请重新粘贴 DSH 启动链接</source>
+            <translation>The sign-in has expired. Paste the DSH launch URL again.</translation>
+        </message>
+        <message>
+            <source>请输入 dsh web 的启动链接（含 token；非本机连接需 HTTPS）</source>
+            <translation>Enter the launch URL from dsh web, including its token. Non-local connections require HTTPS.</translation>
+        </message>
+        <message>
             <source>尚未连接 DSH</source>
             <translation>Not connected to DSH</translation>
         </message>
     </context>
     <context>
         <name>ApprovalNotices</name>
+        <message>
+            <source>当前平台未提供可导航的系统通知；待审批请求仍可在聊天中查看。</source>
+            <translation>This platform does not provide actionable system notifications. Pending approvals remain available in the conversation.</translation>
+        </message>
+        <message>
+            <source>未能发布可导航的通知：%1。待审批请求仍在聊天中。</source>
+            <translation>Could not post an actionable notification: %1. The pending approval remains in the conversation.</translation>
+        </message>
+        <message>
+            <source>未能发布可导航的通知；待审批请求仍在聊天中。</source>
+            <translation>Could not post an actionable notification. The pending approval remains in the conversation.</translation>
+        </message>
+        <message>
+            <source>系统不支持按条点击通知；待审批请求仍在聊天中。</source>
+            <translation>This system does not support opening individual notifications. The pending approval remains in the conversation.</translation>
+        </message>
+        <message>
+            <source>系统已接收审批通知；是否显示或点击由通知服务决定。</source>
+            <translation>The system accepted the approval notification. The notification service controls its display and interaction.</translation>
+        </message>
+        <message>
+            <source>系统拒绝发送通知；待审批请求仍在聊天中。</source>
+            <translation>The system refused the notification. The pending approval remains in the conversation.</translation>
+        </message>
+        <message>
+            <source>系统通知服务不可用；待审批请求仍在聊天中。</source>
+            <translation>The system notification service is unavailable. The pending approval remains in the conversation.</translation>
+        </message>
         <message>
             <source>后台收到审批时发送系统通知；点击只定位原请求。</source>
             <translation>When the app is in the background, new approval requests trigger a system notification. Clicking it takes you to the original request without approving or rejecting it.</translation>
@@ -336,6 +483,10 @@
     </context>
     <context>
         <name>PortalWindow</name>
+        <message><source>查看地址</source><translation>View address</translation></message>
+        <message><source>复制地址</source><translation>Copy address</translation></message>
+        <message><source>整理空白</source><translation>Trim spaces</translation></message>
+        <message><source>起草待办</source><translation>Draft to-do</translation></message>
         <message>
             <source>添加文本</source>
             <translation>Add text</translation>
@@ -415,6 +566,40 @@
         <message>
             <source>问问小埃同学</source>
             <translation>Ask Xiao Ai</translation>
+        </message>
+        <message>
+            <source>问问
+小埃同学</source>
+            <translation>Ask
+Xiao Ai</translation>
+        </message>
+        <message>
+            <source>拖到这里，按类型处理</source>
+            <translation>Drop here for content tools</translation>
+        </message>
+        <message>
+            <source>预览图片</source>
+            <translation>Preview image</translation>
+        </message>
+        <message>
+            <source>保存图片…</source>
+            <translation>Save image…</translation>
+        </message>
+        <message>
+            <source>添加到待办</source>
+            <translation>Add to to-do</translation>
+        </message>
+        <message>
+            <source>以图片名称创建待办草稿，确认后添加</source>
+            <translation>Review a to-do draft with the image name before adding it</translation>
+        </message>
+        <message>
+            <source>提取文字</source>
+            <translation>Extract text</translation>
+        </message>
+        <message>
+            <source>生成描述</source>
+            <translation>Describe image</translation>
         </message>
         <message>
             <source>本机暂存服务</source>
@@ -539,6 +724,10 @@
         <message>
             <source>%1 / %2</source>
             <translation>%1 / %2</translation>
+        </message>
+        <message>
+            <source>%1 项</source>
+            <translation>Items: %1</translation>
         </message>
         <message>
             <source>上移</source>
@@ -706,6 +895,50 @@
     <context>
         <name>PlatformBridge</name>
         <message>
+            <source>当前平台不支持</source>
+            <translation>Not supported on this platform</translation>
+        </message>
+        <message>
+            <source>权限被拒绝</source>
+            <translation>Permission denied</translation>
+        </message>
+        <message>
+            <source>操作已取消</source>
+            <translation>Operation cancelled</translation>
+        </message>
+        <message>
+            <source>未找到所需资源</source>
+            <translation>Required resource not found</translation>
+        </message>
+        <message>
+            <source>请求无效</source>
+            <translation>Invalid request</translation>
+        </message>
+        <message>
+            <source>服务忙</source>
+            <translation>Service busy</translation>
+        </message>
+        <message>
+            <source>服务已停止</source>
+            <translation>Service stopped</translation>
+        </message>
+        <message>
+            <source>操作失败</source>
+            <translation>Operation failed</translation>
+        </message>
+        <message>
+            <source>未能显示传送门：%1</source>
+            <translation>Could not show the portal: %1</translation>
+        </message>
+        <message>
+            <source>未能读取窗口列表：%1</source>
+            <translation>Could not read the window list: %1</translation>
+        </message>
+        <message>
+            <source>全局拖拽未启用：%1</source>
+            <translation>Global drag was not enabled: %1</translation>
+        </message>
+        <message>
             <source>当前窗口管理器不支持逐窗标题栏配色，保留系统窗饰。</source>
             <translation>This window manager does not support per-window title bar colors. Its native decoration is unchanged.</translation>
         </message>
@@ -852,10 +1085,8 @@
             <translation>Desktop tools</translation>
         </message>
         <message>
-            <source>还没有会话
-选择“新建会话”开始</source>
-            <translation>No conversations yet
-Choose “New conversation” to begin.</translation>
+            <source>暂无会话</source>
+            <translation>No conversations yet</translation>
         </message>
         <message>
             <source>未分组</source>
@@ -1415,6 +1646,10 @@ Text and images remain local. Check the conversation list, then explicitly resto
     <context>
         <name>QObject</name>
         <message>
+            <source>DSH 拒绝了操作</source>
+            <translation>DSH refused the operation</translation>
+        </message>
+        <message>
             <source>--data-dir 无法使用。请指定当前用户能访问、创建、写入和清理临时文件的本机绝对目录。</source>
             <translation>Cannot use --data-dir. Choose an absolute local directory where the current user can create, write and remove temporary files.</translation>
         </message>
@@ -1482,6 +1717,10 @@ Text and images remain local. Check the conversation list, then explicitly resto
     <context>
         <name>KeepalivePreferences</name>
         <message>
+            <source>保活目录必须是当前用户的绝对路径。</source>
+            <translation>The keepalive directory must be an absolute path for the current user.</translation>
+        </message>
+        <message>
             <source>保活需要本安装的受管引擎、GXDE K9 普通用户登录入口及其桌面任务。仍可手动启动应用与本机引擎。</source>
             <translation>Keepalive requires this installation's managed engine, the GXDE K9 user-session login entry, and its desktop task. You can still start the app and local engine manually.</translation>
         </message>
@@ -1528,6 +1767,17 @@ Text and images remain local. Check the conversation list, then explicitly resto
     </context>
     <context>
         <name>ChatComposer</name>
+        <message><source>工作区内修改</source><translation>Workspace write</translation></message>
+        <message><source>完全权限</source><translation>Full access</translation></message>
+        <message><source>新会话默认权限</source><translation>Default permissions for new conversations</translation></message>
+        <message><source>新会话默认权限：%1</source><translation>Default permissions for new conversations: %1</translation></message>
+        <message><source>默认权限不可用</source><translation>Default unavailable</translation></message>
+        <message><source>默认权限未连接</source><translation>Default offline</translation></message>
+        <message><source>更改新会话默认权限</source><translation>Change default permissions for new conversations</translation></message>
+        <message><source>将当前主机后续新会话的默认权限设为“%1”？已有会话不变。</source><translation>Set the default for future conversations on this host to “%1”? Existing conversations will not change.</translation></message>
+        <message><source>完全权限允许修改工作区以外的文件，并可能不再请求操作确认。</source><translation>Full access allows changes outside the workspace and may run operations without confirmation.</translation></message>
+        <message><source>我已了解风险，并愿意继续</source><translation>I understand the risks and want to continue</translation></message>
+        <message><source>应用</source><translation>Apply</translation></message>
         <message>
             <source>诊断详情</source>
             <translation>Diagnostic details</translation>
@@ -1829,6 +2079,50 @@ Text and images remain local. Check the conversation list, then explicitly resto
     <context>
         <name>OwnedEngine</name>
         <message>
+            <source>GXDE_DSH_NODE 和 GXDE_DSH_CLI 必须同时配置为受信任的绝对文件路径，不能填写命令或参数。</source>
+            <translation>Set both GXDE_DSH_NODE and GXDE_DSH_CLI to trusted absolute file paths, not commands or arguments.</translation>
+        </message>
+        <message>
+            <source>未找到可直接运行的 Node 和 dsh JavaScript 入口。请安装受信任的 dsh/Node，或配置绝对路径 GXDE_DSH_NODE 与 GXDE_DSH_CLI；不执行 shell 包装器。</source>
+            <translation>No executable Node and dsh JavaScript entry point were found. Install a trusted dsh/Node runtime or set absolute paths in GXDE_DSH_NODE and GXDE_DSH_CLI. Shell wrappers are not run.</translation>
+        </message>
+        <message>
+            <source>本安装未包含隔离浏览器运行时，无法启用浏览器工具。请安装完整运行时，或取消本次浏览器选择后启动。</source>
+            <translation>This installation has no isolated browser runtime. Install the full runtime or turn off the browser option before starting.</translation>
+        </message>
+        <message>
+            <source>本机引擎启动输出行超过大小限制，已取消连接。</source>
+            <translation>A line of local engine startup output exceeded the size limit. The connection was cancelled.</translation>
+        </message>
+        <message>
+            <source>本机引擎已停止；已完成的工具操作不会回滚。</source>
+            <translation>The local engine has stopped. Completed tool actions have not been rolled back.</translation>
+        </message>
+        <message>
+            <source>本机引擎已连接；仅管理本桌面直接启动的进程。停止不会回滚已完成的工具操作。</source>
+            <translation>The local engine is connected. Only the process started by this desktop is managed. Stopping it does not undo completed tool actions.</translation>
+        </message>
+        <message>
+            <source>本机引擎未及时退出，正在强制结束自有进程；自动重启已取消，未完成操作的结果可能无法确认。</source>
+            <translation>The local engine did not exit in time. Its managed process is being terminated and automatic restart is cancelled. The outcome of unfinished operations may be unknown.</translation>
+        </message>
+        <message>
+            <source>本机引擎未提供当前进程的新回环启动凭据，已拒绝连接。</source>
+            <translation>The local engine did not supply fresh loopback credentials for this process. The connection was refused.</translation>
+        </message>
+        <message>
+            <source>本机引擎输出超过私有通道大小限制，已取消连接。</source>
+            <translation>Local engine output exceeded the private channel limit. The connection was cancelled.</translation>
+        </message>
+        <message>
+            <source>正在停止本桌面启动的引擎；已完成的工具操作不会回滚…</source>
+            <translation>Stopping the engine started by this desktop. Completed tool actions will not be undone…</translation>
+        </message>
+        <message>
+            <source>自有本机进程未正常退出（代码 %1），已取消自动重启；可明确重新启动。</source>
+            <translation>The managed local process exited abnormally (code %1). Automatic restart was cancelled. You can start it again explicitly.</translation>
+        </message>
+        <message>
             <source>本机引擎尚未启动。你可以在这里启动引擎，也可以粘贴已有引擎的启动链接。</source>
             <translation>The local engine is not running. Start it here or paste the launch link for an existing engine.</translation>
         </message>
@@ -1948,6 +2242,82 @@ Text and images remain local. Check the conversation list, then explicitly resto
     <context>
         <name>DeskStore</name>
         <message>
+            <source>不能把当前桌面数据库的子目录用作目标。</source>
+            <translation>The destination cannot be inside the current desktop database directory.</translation>
+        </message>
+        <message>
+            <source>原目录的数据已改变或不可读，未切换目录。</source>
+            <translation>The data in the original directory has changed or cannot be read. The directory was not switched.</translation>
+        </message>
+        <message>
+            <source>当前桌面数据不可读取，未切换目录。</source>
+            <translation>The current desktop data cannot be read. The directory was not switched.</translation>
+        </message>
+        <message>
+            <source>无法保存目录设置；仍使用原目录。</source>
+            <translation>Could not save the directory setting. The original directory is still in use.</translation>
+        </message>
+        <message>
+            <source>无法保存目录设置；仍使用原目录。%1</source>
+            <translation>Could not save the directory setting. The original directory is still in use. %1</translation>
+        </message>
+        <message>
+            <source>无法发布目标数据库，未覆盖已有内容；仍使用原目录。</source>
+            <translation>Could not publish the target database. Existing content was not overwritten; the original directory is still in use.</translation>
+        </message>
+        <message>
+            <source>无法完整复制旧版原件目录；仍使用原目录。</source>
+            <translation>Could not copy the complete legacy originals directory. The original directory is still in use.</translation>
+        </message>
+        <message>
+            <source>无法建立旧版原件备份目录；仍使用原目录。</source>
+            <translation>Could not create the backup directory for legacy originals. The original directory is still in use.</translation>
+        </message>
+        <message>
+            <source>无法建立目标数据库；仍使用原目录。%1</source>
+            <translation>Could not create the target database. The original directory is still in use. %1</translation>
+        </message>
+        <message>
+            <source>无法访问目标目录，未切换。</source>
+            <translation>Cannot access the destination directory. The directory was not switched.</translation>
+        </message>
+        <message>
+            <source>旧版原件备份含符号链接或非普通文件，未切换目录或改变原文件。</source>
+            <translation>The legacy backup contains a symbolic link or a non-regular file. The directory and the original files are unchanged.</translation>
+        </message>
+        <message>
+            <source>旧版原件目录不可安全复制；仍使用原目录。</source>
+            <translation>The legacy originals directory could not be copied safely. The original directory is still in use.</translation>
+        </message>
+        <message>
+            <source>本次由 --data-dir 指定目录；请用新的绝对目录重新启动。</source>
+            <translation>The directory was set by --data-dir. Restart with a new absolute path to change it.</translation>
+        </message>
+        <message>
+            <source>桌面数据与已载入版本不一致或无法复制，仍使用原目录。%1</source>
+            <translation>Desktop data differs from the loaded version or could not be copied. The original directory is still in use. %1</translation>
+        </message>
+        <message>
+            <source>目录设置未保存，仍使用原目录；未启用的副本留在 %1。</source>
+            <translation>The directory setting was not saved. The original directory is still in use. An inactive copy remains at %1.</translation>
+        </message>
+        <message>
+            <source>目录设置未保存；仍使用原目录。%1</source>
+            <translation>The directory setting was not saved. The original directory is still in use. %1</translation>
+        </message>
+        <message>
+            <source>目标已有 desk 目录或同名文件，未覆盖；仍使用原目录。</source>
+            <translation>The destination already contains a directory or file named desk. Nothing was overwritten; the original directory is still in use.</translation>
+        </message>
+        <message>
+            <source>目标目录不可写；仍使用原目录。</source>
+            <translation>The destination is not writable. The original directory is still in use.</translation>
+        </message>
+        <message>
+            <source>目标目录不可写；仍使用原目录。%1</source>
+            <translation>The destination is not writable. The original directory is still in use. %1</translation>
+        </message>
+        <message>
             <source>请选择已存在的本地目录，不能使用相对路径或符号链接。</source>
             <translation>Choose an existing local folder using its absolute path. Symbolic links are not supported.</translation>
         </message>
@@ -2007,6 +2377,8 @@ Text and images remain local. Check the conversation list, then explicitly resto
             <source>整理首尾空白</source>
             <translation>Trim whitespace</translation>
         </message>
+        <message><source>查看真实地址</source><translation>View decoded address</translation></message>
+        <message><source>复制真实地址</source><translation>Copy decoded address</translation></message>
         <message>
             <source>提取链接与邮箱</source>
             <translation>Extract links and email addresses</translation>
@@ -3034,6 +3406,10 @@ to open window selection</translation>
     <context>
         <name>ChatMessage</name>
         <message>
+            <source>复制思考内容</source>
+            <translation>Copy progress summary</translation>
+        </message>
+        <message>
             <source>工具</source>
             <translation>Tool</translation>
         </message>
@@ -3307,6 +3683,33 @@ You can keep editing your draft.</translation>
         </message>
     </context>
     <context>
+        <name>ConnectionProxySettings</name>
+        <message>
+            <source>代理认证字段无效，原路由未修改。</source>
+            <translation>The proxy credentials are invalid. The previous route is unchanged.</translation>
+        </message>
+        <message>
+            <source>已保存的连接代理不可用；远程登录已阻止，请重新设置。</source>
+            <translation>The saved connection proxy is unavailable. Remote sign-in is blocked until you reconfigure it.</translation>
+        </message>
+        <message>
+            <source>无法保存连接代理，原路由未修改。</source>
+            <translation>Could not save the connection proxy. The previous route is unchanged.</translation>
+        </message>
+        <message>
+            <source>桌面连接代理已保存。</source>
+            <translation>Desktop connection proxy saved.</translation>
+        </message>
+        <message>
+            <source>请输入准确的非回环 DSH HTTPS 地址和 HTTP 代理地址，仅可包含协议、主机和端口。</source>
+            <translation>Enter a non-loopback HTTPS address for DSH and an HTTP proxy address. Use only the scheme, host and port.</translation>
+        </message>
+        <message>
+            <source>连接代理未保存，原路由未修改。</source>
+            <translation>The connection proxy was not saved. The previous route is unchanged.</translation>
+        </message>
+    </context>
+    <context>
         <name>DataDirectoryPage</name>
         <message>
             <source>桌面数据目录</source>
@@ -3376,12 +3779,28 @@ You can keep editing your draft.</translation>
     <context>
         <name>KitSettings</name>
         <message>
-            <source>不使用形象包</source>
-            <translation>Off</translation>
+            <source>部分功能不可用</source>
+            <translation>Some features are unavailable</translation>
         </message>
         <message>
-            <source>扩展</source>
-            <translation>Extensions</translation>
+            <source>不受支持</source>
+            <translation>Unsupported</translation>
+        </message>
+        <message>
+            <source>需要更新应用</source>
+            <translation>App update required</translation>
+        </message>
+        <message>
+            <source>无效</source>
+            <translation>Invalid</translation>
+        </message>
+        <message>
+            <source>未报告状态</source>
+            <translation>Status not reported</translation>
+        </message>
+        <message>
+            <source>不使用形象包</source>
+            <translation>Off</translation>
         </message>
         <message>
             <source>扩展默认关闭，可为当前连接逐个开启。是否分享草稿、剪贴板内容或消息正文，由你决定。</source>
@@ -3412,10 +3831,6 @@ You can keep editing your draft.</translation>
             <translation>Not supported by this app: %1</translation>
         </message>
         <message>
-            <source>网页扩展</source>
-            <translation>Web extensions</translation>
-        </message>
-        <message>
             <source>输入扩展的 HTTPS 地址，确认后将在浏览器中打开。应用不会向该扩展发送服务器凭据。</source>
             <translation>Enter the extension’s HTTPS address. It will open in your browser after you confirm. The app will not send server credentials to the extension.</translation>
         </message>
@@ -3434,10 +3849,6 @@ You can keep editing your draft.</translation>
         <message>
             <source>在浏览器中打开</source>
             <translation>Open in browser</translation>
-        </message>
-        <message>
-            <source>形象包</source>
-            <translation>Mascot packs</translation>
         </message>
         <message>
             <source>选择有权使用的本地形象包，选中后可查看作者和许可。</source>
@@ -3512,10 +3923,6 @@ You can keep editing your draft.</translation>
     </context>
     <context>
         <name>ModelRequestSettingsPage</name>
-        <message>
-            <source>模型请求参数</source>
-            <translation>Model request settings</translation>
-        </message>
         <message>
             <source>此处修改宿主中指定提供者和模型的请求配置，不切换会话模型。输出上限不是上下文窗口，也不是实际用量。</source>
             <translation>These settings change request configuration for the specified provider and model on the host, not the conversation’s model selection. The output limit is neither the context window nor actual usage.</translation>
@@ -3612,8 +4019,8 @@ You can keep editing your draft.</translation>
     <context>
         <name>RemotePanel</name>
         <message>
-            <source>远程访问</source>
-            <translation>Remote access</translation>
+            <source>未知传输方式</source>
+            <translation>Unknown transport</translation>
         </message>
         <message>
             <source>管理此电脑上的远程连接与手机配对</source>
@@ -3911,10 +4318,6 @@ Fingerprint: %3</translation>
             <translation>For connections and sign-in, select Engine connection; for phone pairing, Remote devices; for the proxy, Connection proxy. Model and data settings are under Model requests and Data directory.</translation>
         </message>
         <message>
-            <source>连接到 DSH</source>
-            <translation>Connect to DSH</translation>
-        </message>
-        <message>
             <source>启动 dsh web 后，在这里粘贴它输出的完整启动链接。凭据只保存在内存中。</source>
             <translation>Start dsh web and paste its complete launch URL here. Credentials are kept in memory only.</translation>
         </message>
@@ -4017,6 +4420,7 @@ Fingerprint: %3</translation>
     </context>
     <context>
         <name>ChatEngine</name>
+        <message><source>宿主未确认新会话的默认权限。</source><translation>The host did not confirm the default permissions for new conversations.</translation></message>
         <message><source>正在检查主机的删除能力…</source><translation>Checking whether the host can delete conversations…</translation></message>
         <message><source>无法确认主机的删除能力，暂不能删除会话。</source><translation>Could not verify deletion support. Conversations cannot be deleted right now.</translation></message>
         <message><source>当前主机不支持永久删除会话。</source><translation>This host does not support permanent conversation deletion.</translation></message>
@@ -4972,6 +5376,74 @@ Fingerprint: %3</translation>
     <context>
         <name>ModelRequestSettings</name>
         <message>
+            <source>DSH 连接已改变或断开，请连接后重新读取模型设置</source>
+            <translation>The DSH connection changed or closed. Reconnect and reload the model settings.</translation>
+        </message>
+        <message>
+            <source>宿主保存的模型输出上限无效，无法编辑；请修复宿主配置后重新读取</source>
+            <translation>The saved output limit is invalid and cannot be edited here. Correct the host configuration and reload.</translation>
+        </message>
+        <message>
+            <source>宿主模型设置不可用，无法读取配置及版本；请重新读取模型设置</source>
+            <translation>Host model settings are unavailable. The configuration and revision could not be read; reload the settings.</translation>
+        </message>
+        <message>
+            <source>宿主的内置模型目录暂不可用，请重新读取模型设置</source>
+            <translation>The host's built-in model catalog is unavailable. Reload the model settings.</translation>
+        </message>
+        <message>
+            <source>宿主设置为只读，未保存输出上限</source>
+            <translation>The host is read-only. The output limit was not saved.</translation>
+        </message>
+        <message>
+            <source>宿主返回的命名空间、模型、版本或输出上限不匹配；未确认保存，请重新读取模型设置</source>
+            <translation>The namespace, model, revision or output limit in the host reply does not match. Saving is unconfirmed; reload the settings.</translation>
+        </message>
+        <message>
+            <source>宿主配置版本已改变，未保存；请重新读取模型设置后明确重试</source>
+            <translation>The host configuration revision changed. Nothing was saved. Reload the settings before retrying.</translation>
+        </message>
+        <message>
+            <source>尚未连接 DSH，无法读取模型请求设置</source>
+            <translation>Not connected to DSH. Model request settings cannot be read.</translation>
+        </message>
+        <message>
+            <source>已保存并确认所选模型的输出上限：%1 token</source>
+            <translation>Saved and confirmed the selected model's output limit: %1 tokens</translation>
+        </message>
+        <message>
+            <source>已读取可用模型；部分内置模型目录暂不可用</source>
+            <translation>Available models loaded. Some built-in catalogs are unavailable.</translation>
+        </message>
+        <message>
+            <source>当前模型设置不可写，请重新读取模型设置</source>
+            <translation>The current model settings are not writable. Reload the model settings.</translation>
+        </message>
+        <message>
+            <source>无法读取宿主的可配置模型提供方，请重新读取模型设置</source>
+            <translation>Could not read the host's configurable model providers. Reload the model settings.</translation>
+        </message>
+        <message>
+            <source>最大输出 token 数必须是 1 至 9007199254740991 的完整十进制整数</source>
+            <translation>The output token limit must be a whole decimal number from 1 to 9007199254740991.</translation>
+        </message>
+        <message>
+            <source>模型目标或宿主配置版本已改变，未保存；请重新读取模型设置后明确重试</source>
+            <translation>The target model or host configuration revision changed. Nothing was saved. Reload before retrying.</translation>
+        </message>
+        <message>
+            <source>正在核对模型与配置版本…</source>
+            <translation>Checking the model and configuration revision…</translation>
+        </message>
+        <message>
+            <source>正在读取宿主模型请求设置…</source>
+            <translation>Reading model request settings from the host…</translation>
+        </message>
+        <message>
+            <source>请打开模型请求设置</source>
+            <translation>Open the model request settings</translation>
+        </message>
+        <message>
             <source>模型请求设置已关闭</source>
             <translation>Model request settings are closed.</translation>
         </message>
@@ -5280,5 +5752,32 @@ Conversation ID: %2</translation>
             <source>低于 0.01%</source>
             <translation>Less than 0.01%</translation>
         </message>
+    </context>
+    <context>
+        <name>KitSettings/gxde-plugin-balance</name>
+        <message>
+            <source>账户余额</source>
+            <translation>Account balance</translation>
+        </message>
+    </context>
+    <context>
+        <name>PortalSegmentDialog</name>
+        <message><source>分词</source><translation>Word selection</translation></message>
+        <message><source>按住并滑过词语可以连续选择，选中后复制。</source><translation>Press and drag across words to select them, then copy your selection.</translation></message>
+        <message><source>原文 UTF-16：[%1, %2)</source><translation>Original UTF-16 range: [%1, %2)</translation></message>
+        <message><source>全选</source><translation>Select all</translation></message>
+        <message><source>清空</source><translation>Clear</translation></message>
+        <message><source>已选 %1 个</source><translation>Selected: %1</translation></message>
+        <message><source>复制选中</source><translation>Copy selected</translation></message>
+        <message><source>还没有选中词语</source><translation>No words selected</translation></message>
+        <message><source>已复制 %1 个</source><translation>Copied: %1</translation></message>
+        <message><source>关闭</source><translation>Close</translation></message>
+    </context>
+    <context>
+        <name>PortalDecodedAddressDialog</name>
+        <message><source>真实地址</source><translation>Decoded address</translation></message>
+        <message><source>解出的地址</source><translation>Decoded address text</translation></message>
+        <message><source>确定</source><translation>OK</translation></message>
+        <message><source>复制</source><translation>Copy</translation></message>
     </context>
 </TS>
