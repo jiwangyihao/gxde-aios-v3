@@ -1,3 +1,23 @@
+diff --git a/dist/api/google-generative-ai.js b/dist/api/google-generative-ai.js
+--- a/dist/api/google-generative-ai.js
++++ b/dist/api/google-generative-ai.js
+@@ -22,6 +22,7 @@ export const streamGoogle = (model, context, options) => {
+             provider: model.provider,
+             model: model.id,
+             usage: {
++                unreported: true,
+                 input: 0,
+                 output: 0,
+                 cacheRead: 0,
+@@ -169,6 +170,8 @@ export const streamGoogle = (model, context, options) => {
+                         output.stopReason = "toolUse";
+                     }
+                 }
++                // Google sends cumulative snapshots. Replacing the placeholder records
++                // even an explicit zero; a later chunk without metadata leaves it intact.
+                 if (chunk.usageMetadata) {
+                     output.usage = {
+                         input: (chunk.usageMetadata.promptTokenCount || 0) - (chunk.usageMetadata.cachedContentTokenCount || 0),
 diff --git a/dist/api/openai-completions.js b/dist/api/openai-completions.js
 --- a/dist/api/openai-completions.js
 +++ b/dist/api/openai-completions.js
@@ -35,10 +55,12 @@ diff --git a/dist/api/openai-completions.js b/dist/api/openai-completions.js
 diff --git a/dist/types.d.ts b/dist/types.d.ts
 --- a/dist/types.d.ts
 +++ b/dist/types.d.ts
-@@ -316,6 +316,14 @@
+@@ -316,6 +316,16 @@
       */
      imageOutput?: number;
      totalTokens: number;
++    /** The adapter has not seen provider token counts; numeric fields are placeholders. */
++    unreported?: true;
 +    /** Explicit upstream billing, independent of catalog-derived cost estimates. */
 +    reportedCost?: {
 +        /** Finite nonnegative amount, including an explicitly reported zero. */
