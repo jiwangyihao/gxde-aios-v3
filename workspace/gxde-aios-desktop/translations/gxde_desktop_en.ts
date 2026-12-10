@@ -3922,7 +3922,26 @@ You can keep editing your draft.</translation>
         </message>
     </context>
     <context>
+        <name>ModelPricingEditor</name>
+        <message><source>计价端点：%1</source><translation>Pricing endpoint: %1</translation></message>
+        <message><source>此模型没有可编辑的来源报价</source><translation>No editable source quote for this model</translation></message>
+        <message><source>未设置单价</source><translation>No unit prices configured</translation></message>
+        <message><source>提供者报价，修订：%1</source><translation>Provider quote, revision: %1</translation></message>
+        <message><source>自定义报价，修订：%1</source><translation>Custom quote, revision: %1</translation></message>
+        <message><source>计价分母（token）</source><translation>Tokens per price unit</translation></message>
+        <message><source>正整数</source><translation>Positive integer</translation></message>
+        <message><source>报价币种</source><translation>Quote currency</translation></message>
+        <message><source>三位币种代码</source><translation>Three-letter currency code</translation></message>
+        <message><source>输入单价</source><translation>Input price</translation></message>
+        <message><source>输出单价</source><translation>Output price</translation></message>
+        <message><source>缓存读取单价（可选）</source><translation>Cache read price (optional)</translation></message>
+        <message><source>缓存写入单价（可选）</source><translation>Cache write price (optional)</translation></message>
+        <message><source>各项单价均按上述 token 数计。新报价只用于后续请求的估算，不改变历史金额。</source><translation>Prices are per the token unit above. New prices apply only to future estimates; past records are unchanged.</translation></message>
+        <message><source>保存模型报价</source><translation>Save model quote</translation></message>
+    </context>
+    <context>
         <name>ModelRequestSettingsPage</name>
+        <message><source>计价单位</source><translation>Pricing</translation></message>
         <message>
             <source>此处修改宿主中指定提供者和模型的请求配置，不切换会话模型。输出上限不是上下文窗口，也不是实际用量。</source>
             <translation>These settings change request configuration for the specified provider and model on the host, not the conversation’s model selection. The output limit is neither the context window nor actual usage.</translation>
@@ -5375,6 +5394,16 @@ Fingerprint: %3</translation>
     </context>
     <context>
         <name>ModelRequestSettings</name>
+        <message><source>当前来源没有可写的模型报价</source><translation>This source has no writable model quote</translation></message>
+        <message><source>计价分母必须是 1 至 9007199254740991 的整数</source><translation>Tokens per price unit must be an integer from 1 to 9007199254740991</translation></message>
+        <message><source>币种必须是三位大写字母</source><translation>Currency must be three uppercase letters</translation></message>
+        <message><source>单价必须是非负有限数；可选缓存价格可以留空</source><translation>Prices must be finite and nonnegative. Optional cache prices may be left blank.</translation></message>
+        <message><source>报价未改变，未写入</source><translation>The quote has not changed; nothing was saved</translation></message>
+        <message><source>正在核对报价来源与设置修订…</source><translation>Checking the quote source and settings revision…</translation></message>
+        <message><source>报价来源、权限或配置修订已改变；未保存，请重新读取</source><translation>The quote source, access or settings revision changed. Nothing was saved; reload to continue.</translation></message>
+        <message><source>宿主未授权修改报价，未保存</source><translation>The host did not authorize the price change. Nothing was saved.</translation></message>
+        <message><source>宿主未确认此报价；请重新读取，不会自动重试</source><translation>The host did not confirm the quote. Reload to check; the change will not be retried automatically.</translation></message>
+        <message><source>已保存新报价；既有记录保留原费率</source><translation>New quote saved; existing records retain their original rates</translation></message>
         <message>
             <source>DSH 连接已改变或断开，请连接后重新读取模型设置</source>
             <translation>The DSH connection changed or closed. Reconnect and reload the model settings.</translation>
@@ -5452,8 +5481,8 @@ Fingerprint: %3</translation>
             <translation>The host has not confirmed the output limit was saved. Reload the model settings to check.</translation>
         </message>
         <message>
-            <source>宿主未配置可编辑的模型请求设置；目前仅支持 pi-ai 的每模型输出上限和上下文窗口</source>
-            <translation>The host has no editable model request settings. Only per-model output limits and context windows for pi-ai are supported here.</translation>
+            <source>宿主没有可编辑请求设置的已配置模型</source>
+            <translation>No configured model on the host has editable request settings.</translation>
         </message>
         <message>
             <source>宿主设置为只读，无法保存模型请求设置</source>
@@ -5464,8 +5493,8 @@ Fingerprint: %3</translation>
             <translation>The host did not confirm the context window or its source. Reload the model settings before editing it.</translation>
         </message>
         <message>
-            <source>已读取宿主模型请求设置；仅修改所选模型的输出上限或上下文窗口</source>
-            <translation>Host settings loaded. Changes apply only to the selected model’s output limit or context window.</translation>
+            <source>已读取所选模型的宿主设置</source>
+            <translation>Host settings for the selected model have been loaded.</translation>
         </message>
         <message>
             <source>上下文窗口 token 数必须是 1 至 9007199254740991 的完整十进制整数</source>

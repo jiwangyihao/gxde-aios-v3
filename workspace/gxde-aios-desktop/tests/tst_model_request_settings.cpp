@@ -14,8 +14,10 @@ QJsonObject modelForm() {
         "3":{"type":"object","dict":{"apiKeyEnv":4,"api":5,"compat":6,"models":7,"modelOverrides":8,"defaultMaxTokens":9,"defaultContextWindow":9}},
         "4":{"type":"string","meta":{"role":"credential-ref"}},"5":{"type":"union"},"6":{"type":"object"},
         "7":{"type":"array","inner":10},"8":{"type":"dict","inner":11},"9":{"type":"number","meta":{"min":1,"step":1}},
-        "10":{"type":"object","dict":{"id":12,"maxTokens":9,"contextWindow":9,"reasoningEfforts":5}},
-        "11":{"type":"object","dict":{"maxTokens":9,"contextWindow":9}},"12":{"type":"string","meta":{"required":true}}
+        "10":{"type":"object","dict":{"id":12,"maxTokens":9,"contextWindow":9,"reasoningEfforts":5,"pricing":13}},
+        "11":{"type":"object","dict":{"maxTokens":9,"contextWindow":9}},"12":{"type":"string","meta":{"required":true}},
+        "13":{"type":"object","dict":{"origin":17,"currency":14,"revision":14,"source":5,"perTokens":9,"input":16,"output":16,"cachedRead":16,"cachedWrite":16}},
+        "14":{"type":"string"},"15":{"type":"number"},"16":{"type":"transform","inner":15},"17":{"type":"transform","inner":14}
     }})").object();
 }
 
@@ -112,7 +114,7 @@ struct SettingsPeer : HttpPeer {
                 if (args.value("expectedRevision").toInt(-1) != revision) refusal = "settings/conflict";
                 else if (!writable || args.value("ns").toString() != ns || ops.size() != 1
                     || (op.value("op") != "set" && !unset) || (unset && field != "contextWindow")
-                    || (field != "maxTokens" && field != "contextWindow")
+                    || (field != "maxTokens" && field != "contextWindow" && field != "pricing")
                     || (requestedProvider != provider && requestedProvider != otherProvider)
                     || (keyedPath ? path.at(3) != "paper" && path.at(3) != "spare" : !ok || index < 0 || index >= rows.size())
                     || path != QJsonArray{"providers",requestedProvider,keyedPath ? "modelOverrides" : "models",path.at(3),field})
@@ -773,6 +775,40 @@ private slots:
             page.saveContextWindow(QStringLiteral("88000")); page.clearContextWindow();
         }
         QCOMPARE(host.writes,0);
+    }
+    void pricingIsBoundToOneOriginAndRow() {
+        SettingsPeer host; host.addOtherProvider(); host.profileFields.insert("baseURL", "https://rates.example:443/v1");
+        QVERIFY(host.listen(QHostAddress::LocalHost)); DshTransport transport; ModelRequestSettings page(&transport);
+        transport.login(host.launch()); QTRY_VERIFY(transport.authenticated()); page.open(); QTRY_VERIFY(page.pricingWritable());
+        QCOMPARE(page.pricingOrigin(), QStringLiteral("https://rates.example"));
+        const auto neighbor = host.models.last(); const auto other = host.otherModels;
+        for (const auto invalid : {"0", "-1", "0.5", "1e6", "9007199254740992", ""}) {
+            page.savePricing("CAD", invalid, "0", "2.5", "", "0"); QCOMPARE(host.writes, 0); QVERIFY(!page.busy());
+        }
+        page.savePricing("CAD", "1000", "0", "2.5", "", "0"); QTRY_VERIFY(!page.busy());
+        QVERIFY(page.pricingWritable()); const auto a = page.pricing();
+        QCOMPARE(a.value("source").toString(), QStringLiteral("custom")); QCOMPARE(a.value("currency").toString(), QStringLiteral("CAD"));
+        QCOMPARE(a.value("origin").toString(), page.pricingOrigin()); QCOMPARE(a.value("perTokens").toLongLong(), 1000);
+        QVERIFY(a.contains("input")); QCOMPARE(a.value("input").toDouble(), 0.0);
+        QVERIFY(!a.contains("cachedRead")); QVERIFY(a.contains("cachedWrite"));
+        QVERIFY(!a.value("revision").toString().isEmpty()); QCOMPARE(host.writes, 1);
+        page.savePricing("CAD", "1000", "0", "2.5", "", "0"); QCOMPARE(host.writes, 1);
+        page.savePricing("CAD", "1000000", "0", "2.5", "", "0"); QTRY_VERIFY(!page.busy());
+        QCOMPARE(host.writes, 2); QCOMPARE(page.pricing().value("perTokens").toLongLong(), 1000000);
+        QVERIFY(page.pricing().value("revision") != a.value("revision")); QCOMPARE(host.models.last(), neighbor); QCOMPARE(host.otherModels, other);
+        host.profileFields["baseURL"] = "https://different.example/v1";
+        page.savePricing("CAD", "1", "0", "2.5", "", "0"); QTRY_VERIFY(!page.busy()); QCOMPARE(host.writes, 2);
+        page.open(); QTRY_VERIFY(!page.busy()); QVERIFY(!page.pricingWritable()); QVERIFY(page.pricing().isEmpty());
+    }
+    void pricingRejectsChangedRevisionAndReadOnlyHost() {
+        SettingsPeer host; host.profileFields.insert("baseURL", "https://rates.example/v1");
+        QVERIFY(host.listen(QHostAddress::LocalHost)); DshTransport transport; ModelRequestSettings page(&transport);
+        transport.login(host.launch()); QTRY_VERIFY(transport.authenticated()); page.open(); QTRY_VERIFY(page.pricingWritable());
+        const auto rows = host.models; ++host.revision;
+        page.savePricing("USD", "1", "1", "1", "", ""); QTRY_VERIFY(!page.busy());
+        QVERIFY(!page.pricingWritable()); QCOMPARE(host.writes, 0); QCOMPARE(host.models, rows);
+        host.writable = false; page.open(); QTRY_VERIFY(!page.busy()); QVERIFY(!page.pricingWritable());
+        page.savePricing("USD", "100", "1", "1", "", ""); QCOMPARE(host.writes, 0); QCOMPARE(host.models, rows);
     }
     void keyedClearRequiresProviderInReceipt() {
         SettingsPeer host; host.useKeyedModels(); host.dropEmptyOverride = true;

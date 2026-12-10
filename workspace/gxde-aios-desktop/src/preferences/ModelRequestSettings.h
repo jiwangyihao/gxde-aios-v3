@@ -18,6 +18,9 @@ class ModelRequestSettings final : public QObject {
     Q_PROPERTY(QString contextWindow READ contextWindow NOTIFY changed)
     Q_PROPERTY(bool hasContextOverride READ hasContextOverride NOTIFY changed)
     Q_PROPERTY(bool contextWritable READ contextWritable NOTIFY changed)
+    Q_PROPERTY(QString pricingOrigin READ pricingOrigin NOTIFY changed)
+    Q_PROPERTY(QVariantMap pricing READ pricing NOTIFY changed)
+    Q_PROPERTY(bool pricingWritable READ pricingWritable NOTIFY changed)
     Q_PROPERTY(bool writable READ writable NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(QString statusText READ statusText NOTIFY changed)
@@ -29,6 +32,9 @@ public:
     QString contextWindow() const { return m_contextWindow; }
     bool hasContextOverride() const { return m_hasContextOverride; }
     bool contextWritable() const { return m_contextWritable; }
+    QString pricingOrigin() const;
+    QVariantMap pricing() const;
+    bool pricingWritable() const;
     bool writable() const { return m_writable; }
     bool busy() const { return m_busy; }
     QString statusText() const { return m_status; }
@@ -38,6 +44,8 @@ public:
     Q_INVOKABLE void save(const QString &limit);
     Q_INVOKABLE void saveContextWindow(const QString &limit);
     Q_INVOKABLE void clearContextWindow();
+    Q_INVOKABLE void savePricing(const QString &currency, const QString &perTokens, const QString &input,
+                                 const QString &output, const QString &cachedRead, const QString &cachedWrite);
 signals:
     void changed();
     void loaded();
@@ -46,6 +54,7 @@ private:
     struct Target {
         QString provider, model, ns, cap;
         QString contextWindow, userWindow, baseWindow;
+        QString pricingOrigin;
         QJsonObject contextRow;
         QStringList profilePath, rowPath;
         qint64 revision = -1;
@@ -70,6 +79,10 @@ private:
     static void readContext(Target &target, const QJsonObject &section);
     static bool confirmContext(const Target &target, const QJsonObject &receipt,
                                const QString &requested, bool unset, Target &confirmed);
+    static bool quoteForm(const QJsonObject &form);
+    static QString quoteOrigin(const QJsonObject &profile, const QJsonObject &owner);
+    static bool confirmPricing(const Target &target, const QJsonObject &receipt, const QJsonObject &quote,
+                               Target &confirmed);
     void changeContextWindow(const QString &requested, bool unset);
 
     QPointer<DshTransport> m_transport;

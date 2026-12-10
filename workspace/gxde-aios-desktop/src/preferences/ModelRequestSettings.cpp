@@ -242,6 +242,7 @@ void ModelRequestSettings::readSnapshot(quint64 generation, std::function<void(S
                 const auto models = profile.value("models").toArray();
                 const auto overrides = profile.value("modelOverrides").toObject();
                 if (!models.isEmpty()) {
+                    target.pricingOrigin = quoteForm(section.value("schema").toObject()) ? quoteOrigin(profile, owner) : QString{};
                     if (!overrides.isEmpty()) continue; // pi-ai rejects mixing these two catalog modes.
                     QHash<QString, int> counts;
                     for (const auto &row : models) ++counts[row.toObject().value("id").toString()];
@@ -321,7 +322,7 @@ void ModelRequestSettings::adopt(Snapshot snapshot) {
     if (m_selected < 0) {
         m_status = !m_provider.isEmpty() ? tr("当前模型设置不可写，请重新读取模型设置")
             : snapshot.catalogUnavailable ? tr("宿主的内置模型目录暂不可用，请重新读取模型设置")
-            : tr("宿主未配置可编辑的模型请求设置；目前仅支持 pi-ai 的每模型输出上限和上下文窗口");
+            : tr("宿主没有可编辑请求设置的已配置模型");
         return;
     }
     const auto &target = m_rows.at(m_selected);
@@ -336,7 +337,7 @@ void ModelRequestSettings::adopt(Snapshot snapshot) {
     else if (!target.valid) m_status = tr("宿主保存的模型输出上限无效，无法编辑；请修复宿主配置后重新读取");
     else if (!target.contextValid) m_status = tr("宿主的上下文窗口来源或数值无法确认，无法编辑；请重新读取模型设置");
     else if (snapshot.catalogUnavailable) m_status = tr("已读取可用模型；部分内置模型目录暂不可用");
-    else m_status = tr("已读取宿主模型请求设置；仅修改所选模型的输出上限或上下文窗口");
+    else m_status = tr("已读取所选模型的宿主设置");
 }
 
 bool ModelRequestSettings::confirm(const Target &target, const QJsonObject &receipt, qint64 cap, qint64 &revision) {
