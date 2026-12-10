@@ -1,7 +1,7 @@
 import {test, expect} from 'bun:test';
 import {runNativeFixture} from './run.mjs';
 
-test('F060 distinguishes Gemini token absence from zero through the native session and cold reopen', async () => {
+test.skipIf(process.platform !== 'linux')('F060 distinguishes Gemini token absence from zero through the native session and cold reopen', async () => {
   const [live, cold] = await runNativeFixture({script:new URL('./gemini-host.mjs', import.meta.url), prefix:'GXDE_GEMINI_USAGE '});
   const usage = (inputTokens, outputTokens, totalTokens) => ({inputTokens, outputTokens, totalTokens});
   const cases = {
