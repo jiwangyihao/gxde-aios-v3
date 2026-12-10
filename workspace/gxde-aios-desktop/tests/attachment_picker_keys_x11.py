@@ -14,10 +14,11 @@ from attachments.desktop import _ACCESSIBLE, _Desktop, _private_environment, _ru
 from attachments.verify import boot_display, require, stop
 
 
-OPENER = 'Add files'  # C.UTF-8: English app catalog, default Qt widget captions.
+OPENER = 'Add'  # C.UTF-8: English app catalog, default Qt widget captions.
+FILE_ACTION = 'Add files'
 PICKER = '添加文件（保留原始内容）'
 SAMPLE = 'f136-keyboard-selection.txt'
-PREVIEW = '预览草稿附件：'
+PREVIEW = 'Preview draft attachment: '
 FOCUSABLE, FOCUSED, SELECTED = (1 << n for n in (11, 12, 23))
 
 
@@ -37,7 +38,7 @@ def opener_ref(ui):
                 found.append((bus, path))
         for cb, cp in access._call(bus, path, _ACCESSIBLE, 'GetChildren'):
             pending.append((str(cb) or bus, str(cp)))
-    require(len(found) == 1, 'Missing or ambiguous Add files button')
+    require(len(found) == 1, 'Missing or ambiguous composer Add button')
     return found[0]
 
 
@@ -75,8 +76,14 @@ def exercise(app, root, output):
     require(all(os.environ['F136_OUTER_' + n] != v for n, v in ns.items()), 'Refusing inherited namespaces')
     require({r['ifname'] for r in json.loads(_run('ip', '-j', 'link', 'show'))} == {'lo'}, 'External network available')
     private_x = root / 'x11-unix'
-    private_x.mkdir(); private_x.chmod(0o1777)
-    sp.run(['mount', '--bind', private_x, '/tmp/.X11-unix'], check=True)
+    socket_dir = Path('/tmp/.X11-unix')
+    if not private_x.exists():
+        private_x.mkdir(); private_x.chmod(0o1777)
+        sp.run(['mount', '--bind', private_x, socket_dir], check=True)
+    # A sandbox launcher may have performed the bind before dropping mount privileges.
+    require(private_x.is_dir() and not private_x.is_symlink() and socket_dir.samefile(private_x)
+            and private_x.stat().st_uid == os.getuid() and not any(private_x.iterdir()),
+            'X11 filesystem socket directory is not the empty, private witness mount')
     report = {'status': 'failed', 'phase': 'launch', 'namespaces': ns, 'keys': [], 'hostStarted': False}
     try:
         with ExitStack() as stack:
@@ -113,6 +120,15 @@ def exercise(app, root, output):
             def choose(action):
                 report['phase'] = action + ': open native picker'
                 key('space')
+                def file_action():
+                    return next((n for n in ui.accessibility.nodes(ui.main.pid, menu_item=FILE_ACTION)
+                                 if n.visible and n.enabled), None)
+                row = ui.wait('visible file action in the owning Qt process', file_action)
+                require(active_client(ui.main.pid) == main, 'File action is not in the active workbench')
+                if not row.states & FOCUSED:
+                    key('Down')
+                ui.wait('focused file menu item', lambda: (n := file_action()) and n.states & FOCUSED)
+                key('Return')
                 def modal():
                     xid = active_client(ui.main.pid)
                     if not xid or xid == main: return None
@@ -148,7 +164,7 @@ def exercise(app, root, output):
             choose('Open')  # No extra Tab/focus repair before reopening from the restored button.
             ui.wait('exactly one accepted attachment', lambda: chips(ui) == [PREVIEW + SAMPLE])
             report['chipsAfterAccept'] = chips(ui)
-            require(not ui.find('Create conversation').enabled, 'Offline draft unexpectedly permits submission')
+            require(not ui.find('Send').enabled, 'Offline draft unexpectedly permits submission')
             key('alt+F4'); report['desktopExit'] = ui.main.wait(timeout=8)
             require(report['desktopExit'] == 0, 'Desktop did not exit normally')
             report.update(status='passed', phase='complete')

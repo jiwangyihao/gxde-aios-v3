@@ -12,6 +12,7 @@ public:
     Q_INVOKABLE void open(QWindow *window, const QString &workspacePath, QObject *draft);
 signals:
     void filesPicked(QObject *draft, const QVariantList &files);
+    void canceled(QObject *draft);
 private:
     bool m_open = false;
 };
