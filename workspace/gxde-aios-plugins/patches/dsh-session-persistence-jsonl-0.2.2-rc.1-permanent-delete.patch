@@ -1,0 +1,279 @@
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -19,6 +19,7 @@
+ import { Worker } from "node:worker_threads";
+ import { currentSessionMessageProjections } from "@deepseek-ai/dsh-session-format-catalog/message-projections";
+ import { Readable, pipeline } from "node:stream";
++import { createDeletionAuthority } from "./deletion.js";
+ /**
+ * The JSONL session handle. Mutations serialize on a per-handle promise
+ * chain; reads re-scan the artifact on demand and never observe a shorter log
+@@ -163,7 +164,7 @@
+ 			const failures = [];
+ 			if (drainFailure !== void 0) failures.push(drainFailure instanceof Error ? drainFailure : new Error(errorChain(drainFailure)));
+ 			try {
+-				await this.lease?.release();
++				if (!this.deletionLeaseOwner) await this.lease?.release();
+ 			} catch (releaseFailure) {
+ 				/* v8 ignore next -- lock releases reject with Error */
+ 				failures.push(releaseFailure instanceof Error ? releaseFailure : new Error(errorChain(releaseFailure)));
+@@ -2403,6 +2404,9 @@
+ var JsonlSessionPersistence = class extends SessionPersistence {
+ 	config;
+ 	tracker;
++	deletionAuthority;
++	deletionCapability() { return this.deletionAuthority.capability(); }
++	deleteSession(id, owned) { return this.deletionAuthority.remove(id, owned); }
+ 	/** Backend label for diagnostics and effects; shadows `Service.name` without changing the service key. */
+ 	name = "session-persistence-jsonl";
+ 	root;
+@@ -2441,6 +2445,7 @@
+ 			isUnsupportedMigrationError: (error) => error instanceof SessionFormatUnsupportedMigrationError
+ 		};
+ 		this.assertUsableRoot();
++		this.deletionAuthority = createDeletionAuthority(this);
+ 	}
+ 	/**
+ 	* Refusal-diagnostics hook: the absolute target path, without touching the filesystem.
+@@ -2463,6 +2468,9 @@
+ 	* @returns the owned write handle.
+ 	*/
+ 	async create(header, options) {
++		return this.deletionAuthority.membership(() => this.createMember(header, options));
++	}
++	async createMember(header, options) {
+ 		options?.signal?.throwIfAborted();
+ 		const snapshot = materializeCreateHeader(header);
+ 		toHeaderLine(snapshot, options?.inheritedEventCount);
+@@ -2471,12 +2479,18 @@
+ 		options?.signal?.throwIfAborted();
+ 		if (this.tracker.hasPending(snapshot.id) || await this.findLog(snapshot.id, options?.signal) !== void 0) throw new SessionAlreadyExistsError(snapshot.id);
+ 		options?.signal?.throwIfAborted();
++		await this.deletionAuthority.validateParent(snapshot);
+ 		this.tracker.registerCreated(snapshot, inheritedEventCount);
+-		return this.tracker.adopt(new JsonlSessionHandle(this, snapshot.id, snapshot, "write", {
++		const handle = this.tracker.adopt(new JsonlSessionHandle(this, snapshot.id, snapshot, "write", {
+ 			cursor: 0,
+ 			materialized: false,
+ 			inheritedEventCount
+ 		}));
++		if (process.platform === "linux" && snapshot.parentSession !== void 0) {
++			try { await handle.flush(); }
++			catch (error) { await handle.close(); throw error; }
++		}
++		return handle;
+ 	}
+ 	/**
+ 	* Open an existing stored session for `read` or single-writer `write`.
+@@ -3201,6 +3215,13 @@
+ 	}
+ 	/** Atomically write the header line + first batch (temp-write, fsync, publish). */
+ 	async materialize(meta, inheritedEventCount, events) {
++		if (process.platform !== "linux" || meta.parentSession === void 0) return this.materializeMember(meta, inheritedEventCount, events);
++		return this.deletionAuthority.membership(async () => {
++			await this.deletionAuthority.validateParent(meta);
++			return this.materializeMember(meta, inheritedEventCount, events);
++		});
++	}
++	async materializeMember(meta, inheritedEventCount, events) {
+ 		const project = projectDir(this.root, meta.cwd);
+ 		const dir = sessionDir(this.root, meta.cwd, meta.id);
+ 		const finalPath = logPath(this.root, meta.cwd, meta.id, this.compression);
+diff --git a/lib/deletion.js b/lib/deletion.js
+new file mode 100644
+--- /dev/null
++++ b/lib/deletion.js
+@@ -0,0 +1,181 @@
++// SPDX-License-Identifier: MIT
++// Copyright (c) 2026 GXDE AIOS contributors
++// Independently authored by PublicOwnerAuthor against official DSH 0.2.2-rc.1.
++// This module belongs inside the official JSONL persistence owner, not a plugin writer.
++import { AsyncLocalStorage } from 'node:async_hooks';
++import { open, mkdir, readdir, unlink } from 'node:fs/promises';
++import { dirname, join } from 'node:path';
++import { tryLockExclusive } from '@deepseek-ai/node-addon-system/flock';
++import { SessionAlreadyOwnedError } from '@deepseek-ai/dsh-session-persistence';
++import { parseSessionFormatLogFilename } from '@deepseek-ai/dsh-session-format';
++
++class Refusal extends Error {
++  constructor(code, message) { super(message); this.code = code; }
++}
++const refuse = (code, message) => { throw new Refusal(code, message); };
++const failure = (sessionId, code, message) => ({ deleted: false, sessionId, error: { code, message } });
++
++/** Exact, owner-internal extension. No write handles are opened for inspection. */
++export function createDeletionAuthority(storage) {
++  const scope = new AsyncLocalStorage();
++  let serial = Promise.resolve();
++
++  // Only namespace mutations serialize. Existing owners continue normal appends.
++  // All patched providers sharing a root participate; old providers must be stopped at upgrade.
++  function membership(operation) {
++    if (process.platform !== 'linux') return operation();
++    if (scope.getStore()?.active) return operation();
++    const next = serial.then(async () => {
++      await mkdir(storage.root, { recursive: true, mode: 0o700 });
++      const lock = await open(join(storage.root, '.session-membership.lock'), 'a', 0o600);
++      const token = { active: true };
++      try {
++        await tryLockExclusive(lock.fd);
++        return await scope.run(token, operation);
++      } finally {
++        token.active = false;
++        await lock.close();
++      }
++    });
++    serial = next.catch(() => {});
++    return next;
++  }
++
++  function derivedOwners() {
++    const owners = ['workspaceRegistry', 'sessionProjectionCache', 'sessionQuery']
++      .map(key => storage.ctx.get(key)).filter(owner => owner !== undefined);
++    if (owners.some(owner => typeof owner.forgetDeletedSession !== 'function')) {
++      refuse('unavailable', 'A mounted derived-state owner has not been upgraded for deletion.');
++    }
++    return owners;
++  }
++
++  async function capability() {
++    if (process.platform !== 'linux') return { version: 1, supported: false };
++    try {
++      derivedOwners();
++      // A real kernel acquisition also verifies that the selected native ABI loads.
++      await membership(() => undefined);
++      return { version: 1, supported: true };
++    } catch {
++      return { version: 1, supported: false };
++    }
++  }
++
++  async function validateParent(header) {
++    if (process.platform !== 'linux' || header.parentSession === undefined) return;
++    const parent = storage.tracker.writers.get(header.parentSession);
++    if (parent && !parent.state.materialized) {
++      await parent.drainLive();
++      await parent.flush();
++    }
++    if (await storage.findLog(header.parentSession) === undefined) {
++      refuse('session-related', 'The parent no longer exists; child publication was refused.');
++    }
++  }
++
++  async function inspect(id) {
++    let target;
++    // Do not use list(): its intentional omission of unreadable headers cannot
++    // establish that no related child exists. An unknown header fails closed.
++    for (const selected of await storage.listGenerations()) {
++      const metadata = await storage.readGenerationHeader(selected);
++      if (!metadata) refuse('unavailable', 'A stored header cannot be classified safely.');
++      const header = metadata.header;
++      if (header.id === id) {
++        if (target) refuse('unavailable', 'Session identity is not unique.');
++        target = { selected, header };
++      }
++      if (header.parentSession === id) refuse('session-related', 'A child session still refers to this session.');
++    }
++    for (const [, entry] of storage.tracker.pendingEntries()) {
++      if (entry.header.parentSession === id) refuse('session-related', 'A pending child still refers to this session.');
++    }
++    const header = target?.header ?? storage.tracker.pendingOf(id)?.header;
++    if (!header) refuse('not-found', 'The session does not exist.');
++    if (header.parentSession !== undefined) refuse('session-related', 'This session still belongs to a related session.');
++    if (target) {
++      const stored = await storage.requireStoredLog(id);
++      if (stored.events.some(event => event.type === 'subagent/catalog')) {
++        refuse('session-related', 'The session retains a child-session catalog.');
++      }
++    }
++    return { target, header };
++  }
++
++  async function files(dir) {
++    const logs = [];
++    for (const entry of await readdir(dir, { withFileTypes: true })) {
++      if (entry.name === 'session.lock' && entry.isFile()) continue;
++      const parsed = parseSessionFormatLogFilename(entry.name.endsWith('.zstd') ? entry.name.slice(0, -5) : entry.name);
++      if (!entry.isFile() || parsed === undefined) {
++        refuse('unavailable', 'The session directory contains an unrecognized artifact.');
++      }
++      logs.push({ name: entry.name, version: parsed });
++    }
++    // Remove predecessors first: an interrupted operation must not expose an
++    // older generation as the authoritative history. Never unlink session.lock.
++    logs.sort((a, b) => a.version - b.version);
++    return logs;
++  }
++
++  async function remove(id, owned) {
++    if (process.platform !== 'linux') return failure(id, 'unavailable', 'Permanent deletion is not available on this platform.');
++    try {
++      return await membership(async () => {
++        const owners = derivedOwners();
++        // Relationship refusal must precede flush, disposal, migration or claim changes.
++        const { target, header } = await inspect(id);
++        const writer = storage.tracker.writers.get(id);
++        if (storage.tracker.writers.has(id) && (!owned || writer !== owned.handle || writer === null || writer.closing)) {
++          refuse('writer-held', 'An independent writer owns this session.');
++        }
++        if (owned && writer !== owned.handle) refuse('writer-held', 'The original writer is no longer owned by this agent.');
++        const dir = dirname(target?.selected.sourcePath ?? storage.locate(header).path);
++        let lease;
++        let borrowed = false;
++        try {
++          if (writer) {
++            // The loop has synchronously reserved this idle agent against new input.
++            await writer.drainLive();
++            await writer.flush();
++            lease = writer.lease;
++            if (!lease) refuse('unavailable', 'The writer has no kernel lease.');
++          } else {
++            lease = await storage.acquireLease(id, header.cwd, dir);
++          }
++          // No create/materialization can change relationships while membership is held.
++          const logs = await files(dir);
++          if (logs.length === 0) refuse('not-found', 'The session has no durable log.');
++          if (owned) {
++            // Transfer, never release and reacquire, the original flock lease.
++            // close() drains the same owner; it cannot open a competing writer.
++            writer.deletionLeaseOwner = true;
++            borrowed = true;
++            await owned.retire();
++            await writer.close();
++          }
++          for (const log of logs) await unlink(join(dir, log.name));
++          await storage.syncDirPosix(dir);
++          storage.coldLogMemo.delete(id);
++          for (const handle of [...storage.tracker.openHandles]) {
++            if (handle.id === id) await handle.close();
++          }
++          for (const owner of owners) await owner.forgetDeletedSession(id);
++          return { deleted: true, sessionId: id };
++        } finally {
++          // Before retirement, a borrowed lease still belongs to the live writer.
++          if (lease && (!writer || borrowed)) await lease.release();
++        }
++      });
++    } catch (error) {
++      if (error instanceof Refusal) return failure(id, error.code, error.message);
++      if (error instanceof SessionAlreadyOwnedError || ['EAGAIN', 'EWOULDBLOCK'].includes(error?.code)) {
++        return failure(id, 'writer-held', 'A legal writer or namespace operation holds ownership.');
++      }
++      storage.ctx.logger.warn('session deletion did not complete: %s', error);
++      return failure(id, 'unavailable', 'Deletion did not complete; refresh authoritative membership before retrying.');
++    }
++  }
++  return { version: 1, membership, capability, validateParent, remove };
++}
+diff --git a/package.json b/package.json
+--- a/package.json
++++ b/package.json
+@@ -25,6 +25,7 @@
+   "files": [
+     "locale/*.json",
+     "lib/index.js",
++    "lib/deletion.js",
+     "lib/worker.cjs",
+     "lib/types/**/*.d.ts"
+   ],

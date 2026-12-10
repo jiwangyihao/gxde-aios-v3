@@ -1,0 +1,40 @@
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -534,6 +534,24 @@
+ 	async [Service.init]() {
+ 		if (this.config.openAt === "startup") await this._ensureReady(void 0);
+ 	}
++	/** Purge the exact deleted identity through the query owner's existing serialization. */
++	forgetDeletedSession(id) {
++		return this._serialized(void 0, async () => {
++			await this._ensureReady(void 0);
++			const db = this._requireDb();
++			db.exec("BEGIN IMMEDIATE");
++			try {
++				this._deleteSession("persisted", id);
++				this._deleteSession("live", id);
++				db.prepare("UPDATE search_state SET global_generation = global_generation + 1 WHERE singleton = 1").run();
++				db.exec("COMMIT");
++			} catch (error) {
++				db.exec("ROLLBACK");
++				throw error;
++			}
++			this._globalGeneration += 1;
++		});
++	}
+ 	async searchSessions(request, exec) {
+ 		this._assertSearchEnabled();
+ 		const normalized = normalizeSessionRequest(request, this.config);
+diff --git a/lib/types/index.d.ts b/lib/types/index.d.ts
+--- a/lib/types/index.d.ts
++++ b/lib/types/index.d.ts
+@@ -84,6 +84,8 @@
+     private _closePromise;
+     private readonly _optionalPersistenceFiber;
+     constructor(ctx: Context, config: Config);
++    /** Remove the exact deleted Session's persisted and live search documents. */
++    forgetDeletedSession(id: import('@deepseek-ai/dsh-session').SessionId): Promise<void>;
+     /** Open eagerly only when activation owns the configured readiness boundary. */
+     protected [Service.init](): Promise<void>;
+     searchSessions(request: SessionSearchRequest, exec?: SessionSearchExecContext): Promise<SessionSearchPage<SessionSearchHit>>;

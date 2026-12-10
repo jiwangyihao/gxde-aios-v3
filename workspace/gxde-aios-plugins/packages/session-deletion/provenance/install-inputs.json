@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "plugin": {
+    "name": "gxde-plugin-session-deletion",
+    "entry": "packages/session-deletion/index.mjs",
+    "registrationCount": 1,
+    "requiredServices": [
+      "webServer",
+      "connection",
+      "agentLoop",
+      "sessionPersistence"
+    ],
+    "sameScopeAsOfficialOwners": true
+  },
+  "node": ">=24.9.0",
+  "publicCapabilityVersion": 1,
+  "rootChanges": {
+    "mode": "additive; preserve unrelated dependencies and patches",
+    "dependencies": {
+      "gxde-plugin-session-deletion": "workspace:*"
+    },
+    "patchedDependencies": {
+      "@deepseek-ai/dsh-workspace@0.2.2-rc.1": "patches/dsh-workspace-0.2.2-rc.1-permanent-delete.patch",
+      "@deepseek-ai/dsh-session-projection-cache@0.2.2-rc.1": "patches/dsh-session-projection-cache-0.2.2-rc.1-permanent-delete.patch",
+      "@deepseek-ai/dsh-session-query-sqlite@0.2.2-rc.1": "patches/dsh-session-query-sqlite-0.2.2-rc.1-permanent-delete.patch",
+      "@deepseek-ai/dsh-session-persistence-jsonl@0.2.2-rc.1": "patches/dsh-session-persistence-jsonl-0.2.2-rc.1-permanent-delete.patch",
+      "@deepseek-ai/dsh-agent-loop@0.2.2-rc.1": "patches/dsh-agent-loop-0.2.2-rc.1-permanent-delete.patch"
+    }
+  },
+  "patchOrder": [
+    "@deepseek-ai/dsh-workspace@0.2.2-rc.1",
+    "@deepseek-ai/dsh-session-projection-cache@0.2.2-rc.1",
+    "@deepseek-ai/dsh-session-query-sqlite@0.2.2-rc.1",
+    "@deepseek-ai/dsh-session-persistence-jsonl@0.2.2-rc.1",
+    "@deepseek-ai/dsh-agent-loop@0.2.2-rc.1"
+  ],
+  "packaging": {
+    "workspace": "packages/session-deletion",
+    "requiredOfficialPackageFiles": [
+      "@deepseek-ai/dsh-session-persistence-jsonl/lib/deletion.js"
+    ],
+    "nativePackages": [
+      "@deepseek-ai/node-addon-system@0.1.2",
+      "@deepseek-ai/node-addon-system-linux-x64@0.1.2"
+    ]
+  },
+  "tests": {
+    "command": "node --test --test-concurrency=1 packages/session-deletion/tests/deletion.test.mjs packages/session-deletion/tests/derived.test.mjs",
+    "requiredEnvironment": {
+      "GXDE_DELETION_QA_ROOT": "A new private QA directory outside the product tree",
+      "GXDE_DELETION_PRISTINE_CACHE": "Verified pristine official 0.2.2-rc.1 projection-cache module with dependencies resolvable"
+    }
+  },
+  "deployment": [
+    "Install the full patch set before enabling the plugin.",
+    "Restart all writers sharing the session root together.",
+    "Keep original ownership services and their exact kernel lock files; do not substitute file or archive deletion."
+  ]
+}
