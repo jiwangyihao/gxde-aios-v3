@@ -131,6 +131,8 @@ node scripts/start-host.mjs web --no-open --host 127.0.0.1 --port 0
 
 将宿主返回的启动链接填入 Qt 连接设置；链接含原生 DSH 认证，按凭据保管，不公开粘贴。开发构建可配置受信任的绝对路径 `GXDE_DSH_NODE`、`GXDE_DSH_CLI`；受管安装只使用安装件内的引擎，缺依赖不回退到环境变量或 PATH。需要的扩展在 Qt 设置中启用，再打开对应面板。
 
+**QwenCloud Standard（显式配置）**：在 `workspace/gxde-aios-plugins` 运行 `node examples/qwencloud-standard/configure.mjs cn-qianwenai > standard.patch.json`（国际区用 `intl-qwencloud`），再用 `node scripts/start-host.mjs web --no-open --host 127.0.0.1 --port 0 --patch standard.patch.json` 加载。生成文件只声明普通区域端点、模型和凭据引用，不含密钥。通过宿主凭据设置单独配置 `QWENCLOUD_API_KEY`；Token Plan 使用自己的端点和凭据。Standard 不是随包内置预设，声明的模型不代表账号权益。只核对两区生成结果、不启动宿主：`node --test examples/qwencloud-standard/configure.test.mjs`。
+
 固定运行时为 `@deepseek-ai/dsh-base@0.2.2-rc.1`。浏览器默认关闭；显式运行 `node scripts/start-host.mjs web --browser-use` 才装载 `@deepseek-ai/dsh-browser-use` 与 `@deepseek-ai/dsh-experimental-browser-use-playwright-mcp`（均为 `0.2.2-rc.1`，MCP 为 `0.0.80`）。它只启动隔离无头 Chromium，不接管已有浏览器；可用原生 `--patch <文件>` 配置路径，缺件报错、不换后端。该固定后端的导航/快照不逐次弹审批；启用前须接受官方宿主认证及工具权限边界，不能把启用当作某次操作获批。
 
 ### 安装受管运行时（Linux）
