@@ -127,8 +127,9 @@ class Window:
         record['inputs'].append({'stage': record['stage'], 'key': key})
 
     def node(self, name, role=None):
+        bounds = area(self.xid)
         matches = [node for node in self.ui.accessibility.nodes(self.ui.main.pid, role=role)
-                   if node.name == name]
+                   if node.name == name and inside(node, bounds)]
         require(len(matches) <= 1, 'ambiguous-named-control')
         return matches[0] if matches else None
 

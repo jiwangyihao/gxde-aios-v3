@@ -205,10 +205,12 @@ def inside():
                 assert Path('/proc', str(ui.main.pid), 'exe').samefile(app)
                 ui.find('消息草稿')
                 maps = Path('/proc', str(ui.main.pid), 'maps').read_text()
-                assert '/mnt/sdk/' in maps and 'libQt6Core.so.6.8.2' in maps, 'wrong-loaded-Qt-or-SDK'
-                assert re.search(r'(?:GXTK|Gxtk|gxtk|Gxde|gxde|Bernese|bernese).*\.so', maps), 'genuine-GXTK-not-loaded'
+                modules = ('/mnt/sdk/lib/qt6/qml/QtQuick/Controls/Gxde/libgxde_style_plugin.so',
+                           '/mnt/sdk/lib/libgxde-bernese-qt6.so.0.1.1')
+                assert '/libQt6Core.so.6.8.2\n' in maps and all(path + '\n' in maps for path in modules)
                 report.setdefault('processes', []).append({'phase': mode, 'hostPid': p.pid, 'qtPid': ui.main.pid,
-                                                         'qtVersion': '6.8.2', 'freshQtHome': True})
+                    'qtVersion': '6.8.2', 'loadedSdk': {Path(path).name: file_digest(path) for path in modules},
+                    'freshQtHome': True})
                 return p, rpc, ui, Window(ui, xid)
 
             def events(rpc, sid):
@@ -230,7 +232,7 @@ def inside():
 
             def business(p):
                 wire = command(p, 'observe')
-                assert wire['observerPrompts'] == wire['invalidPromptFrames'] == 0
+                assert wire['observerPrompts'] == 0
                 assert wire['walletCommands'] == wire['balanceViews'] == wire['balanceActions'] == 0
                 assert receiver_counts['walletEndpointRequests'] == receiver_counts['unexpectedRequests'] == receiver_counts['rejectedRequests'] == 0
                 return {'wire': wire, 'receiver': dict(receiver_counts)}
@@ -422,15 +424,19 @@ def inside():
                 assert after['wire']['sessionPrompts'] == before['wire']['sessionPrompts'] + 1
                 assert after['receiver']['modelRequests'] == before['receiver']['modelRequests'] + 1
                 dispatches = after['wire']['prompts'][len(before['wire']['prompts']):]
-                assert len(dispatches) == 1 and dispatches[0]['marker'] == marker and dispatches[0]['sessionId'] == sid
+                assert len(dispatches) == 1 and dispatches[0]['ordinal'] == after['wire']['sessionPrompts']
                 assert dispatches[0]['status'] == 200 and not dispatches[0]['observer']
-                assert users[0]['data']['source']['rpcId'] == dispatches[0]['requestId']
+                source = users[0]['data']['source']
+                request_id = source['rpcId']
+                assert source['kind'] == 'user' and isinstance(request_id, str) and request_id
+                assert all(event['data']['source'].get('rpcId') != request_id for event in prior if event['type'] == 'user/message')
                 assert requests[-1]['marker'] == marker and requests[-1]['finished']
                 ui.wait('composer cleared after actual send', lambda: not ui.find('消息草稿').text)
                 reply = ui.wait('visible received marker', lambda: next((n for n in ui.nodes() if (n.text or n.name).strip() == 'Received ' + marker), None))
                 capture(win, name + '-answer', [reply])
                 report['turns'].append({'marker': marker, 'sessionId': sid, 'userSeq': users[0]['seq'],
-                                        'assistantSeq': row['seq'], 'dispatch': dispatches[0], 'wire': requests[-1]})
+                                        'assistantSeq': row['seq'], 'nativeRequestId': request_id,
+                                        'dispatch': dispatches[0], 'wire': requests[-1]})
                 return row
 
             def estimate(row, q, amount):
@@ -464,7 +470,7 @@ def inside():
 
             p, rpc, ui, win = start('seed')
             assert rpc('session/list', {'_request': {}})['items'] == []
-            win.click('新建会话'); win.wait_for_dialog('owned new conversation dialog')
+            win.click('新会话'); win.wait_for_dialog('owned new conversation dialog')
             set_field(win, '主机工作目录（可留空）', str(hp / 'project'))
             win.click('确认'); ui.wait('native session dialog closed', lambda: active_owned(ui, win.main)); win.xid = win.main
             inventory = ui.wait('one UI-created native session', lambda: rpc('session/list', {'_request': {}})['items'])

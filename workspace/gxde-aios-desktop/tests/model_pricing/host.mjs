@@ -22,7 +22,7 @@ process.stderr.write = quiet;
 const emit = (prefix, value) => stdout(prefix + (value === undefined ? '' : ' ' + JSON.stringify(value)) + '\n');
 const sha = value => createHash('sha256').update(value).digest('hex');
 const wire = {sessionPrompts: 0, observerPrompts: 0, walletCommands: 0,
-  balanceViews: 0, balanceActions: 0, sessionCreates: 0, invalidPromptFrames: 0, prompts: []};
+  balanceViews: 0, balanceActions: 0, sessionCreates: 0, prompts: []};
 const originalEmit = Server.prototype.emit;
 // Passive observation of genuine installed HTTP inputs. No replacement handler,
 // synthetic RPC response, invocation of a command, or alteration of a request.
@@ -38,19 +38,11 @@ Server.prototype.emit = function(event, ...args) {
       wire.sessionPrompts++;
       const observer = request.headers['x-gxde-pricing-observer'] === '1';
       if (observer) wire.observerPrompts++;
-      const chunks = [];
-      request.on('data', chunk => chunks.push(chunk));
-      request.on('end', () => {
-        try {
-          const frame = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-          const prompt = frame.payload.args.request;
-          const marker = prompt.content.filter(block => block.type === 'text').map(block => block.text).join('\n');
-          assert.ok(['F083 no-rate', 'F083 upstream-zero', 'F083 missing-usage', 'W8 pricing A', 'W8 pricing B'].includes(marker));
-          const row = {rpcId: frame.rpcId, requestId: prompt.requestId, sessionId: prompt.sessionId, marker, observer};
-          wire.prompts.push(row);
-          response.once('finish', () => { row.status = response.statusCode; });
-        } catch { wire.invalidPromptFrames++; }
-      });
+      // DSH alone consumes the body. A data listener here would put it into
+      // flowing mode before asynchronous connection/request hooks finish.
+      const row = {ordinal: wire.sessionPrompts, observer};
+      wire.prompts.push(row);
+      response.once('finish', () => { row.status = response.statusCode; });
     }
   }
   return originalEmit.call(this, event, ...args);
