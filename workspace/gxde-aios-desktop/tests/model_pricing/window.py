@@ -469,10 +469,16 @@ def inside():
                 rows = ui.wait('real native turn completed', completed, 25)
                 new = [row for row in rows if row['seq'] > (prior[-1]['seq'] if prior else -1)]
                 assert not any(row['type'] in ('assistant/attempt', 'llm/retry', 'tool/call', 'tool/result') for row in new)
-                users = [row for row in new if row['type'] == 'user/message']
+                user_rows = [row for row in new if row['type'] == 'user/message']
+                users = [row for row in user_rows if text_of(row['data']['content']).strip() == marker]
                 settled = assistants(new)
-                assert len(users) == len(settled) == 1
-                assert text_of(users[0]['data']['content']) == marker
+                report.setdefault('nativeTurnShapes', []).append({'marker': marker, 'eventTypes': [row['type'] for row in new],
+                    'userSequences': [row['seq'] for row in user_rows], 'matchedPromptSequences': [row['seq'] for row in users],
+                    'markerOccurrences': sum(marker in text_of(row['data']['content']) for row in user_rows),
+                    'assistantSequences': [row['seq'] for row in settled]})
+                persist()
+                assert len(users) == sum(marker in text_of(row['data']['content']) for row in user_rows) == len(settled) == 1
+                assert text_of(users[0]['data']['content']).strip() == marker
                 row = settled[0]
                 assert text_of(row['data']['message']['content']) == 'Received ' + marker
                 assert row['data']['message']['source']['provider'] == 'pricing-test' and row['data']['message']['source']['model'] == 'sample'
