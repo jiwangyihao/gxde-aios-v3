@@ -249,7 +249,11 @@ async function copyComputerUse(staging, input, versions) {
 
 /** Prepare a native payload from the existing lock, not a second profile recipe or dependency store. */
 export async function packageHost({ output, browserCache, computerUseProvider, computerUseHelper,
-  installedSource, installReceipt, installReceiptSha256, nodeDistribution } = {}) {
+  installedSource, installReceipt, installReceiptSha256, nodeDistribution, restrictedCommands = false } = {}) {
+  if (typeof restrictedCommands !== 'boolean') throw new TypeError('restrictedCommands must be an explicit boolean selection');
+  if (restrictedCommands && (process.platform !== 'linux' || process.arch !== 'x64')) {
+    throw new Error('--restricted-commands requires native Linux x64; no cross-target or fallback worker is available');
+  }
   if (typeof output !== 'string' || !output) throw new Error('--output is required');
   const destination = resolve(output);
   await requireEmptyOutput(destination);
@@ -313,6 +317,17 @@ export async function packageHost({ output, browserCache, computerUseProvider, c
     }
     await mkdir(join(staging, 'scripts'));
     for (const file of hostScripts) await copyFile(join(root, 'scripts', file), join(staging, 'scripts', file));
+    let restrictedBinding;
+    await copyFile(join(root, 'scripts/restricted-control.mjs'), join(staging, 'scripts/restricted-control.mjs'));
+    if (restrictedCommands) {
+      for (const name of ['restricted-manager.mjs', 'restricted-runtime.mjs']) {
+        await copyFile(join(root, 'scripts', name), join(staging, 'scripts', name));
+      }
+      const { buildRestrictedWorker } = await import('./restricted-worker-build.mjs');
+      await buildRestrictedWorker(join(staging, 'scripts'));
+      const worker = 'scripts/gxde-restricted-worker';
+      restrictedBinding = { format: 'gxde.restricted-command.v1', worker, workerSha256: await fileSha256(join(staging, worker)) };
+    }
     const discarded = workspaces.filter(workspace => !workspace.files).map(workspace => join(staging, workspace.path));
     // Resolve native bundle entries only after Windows workspace junctions become portable directories.
     if (process.platform === 'win32') await finishLinks(staging, discarded);
@@ -355,6 +370,7 @@ export async function packageHost({ output, browserCache, computerUseProvider, c
     await writeFile(join(staging, runtimeManifestName), JSON.stringify({
       schemaVersion: 1, platform: process.platform, arch: process.arch,
       node: nodeRelative, entry: 'scripts/start-host.mjs', browserExecutable, versions,
+      ...(restrictedBinding ? { restrictedCommands: restrictedBinding } : {}),
       ...(nodeLicense ? { nodeLicense } : {}),
       ...(installed ? { installedDependencyInput: installed.provenance } : {}),
       ...(computerUse ? { computerUse } : {}),
@@ -386,14 +402,16 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
       'computer-use-provider': { type: 'string' }, 'computer-use-helper': { type: 'string' },
       'installed-source': { type: 'string' }, 'install-receipt': { type: 'string' },
       'install-receipt-sha256': { type: 'string' }, 'node-distribution': { type: 'string' },
+      'restricted-commands': { type: 'boolean', default: false },
     } });
-    if (values.help) process.stdout.write('Usage: node scripts/package-host.mjs --output <new-or-empty-directory> [--browser-cache <official-playwright-cache>] [--computer-use-provider <installed-package-directory> --computer-use-helper <absolute-native-helper>]\n'
-      + 'Build the selected runtime packages first. Uses the frozen production lock, or read-only --installed-source with --install-receipt and --install-receipt-sha256. Windows requires the exact official --node-distribution (defaults beside the packager Node) for complete notices.\n');
+    if (values.help) process.stdout.write('Usage: node scripts/package-host.mjs --output <new-or-empty-directory> [--browser-cache <official-playwright-cache>] [--computer-use-provider <installed-package-directory> --computer-use-helper <absolute-native-helper>] [--restricted-commands]\n'
+      + 'Build the selected runtime packages first. Uses the frozen production lock, or read-only --installed-source with --install-receipt and --install-receipt-sha256. Windows requires the exact official --node-distribution (defaults beside the packager Node) for complete notices. Restricted commands are opt-in, native Linux x64 only, and require a local GNU C compiler and GNU ld; the default package never builds or exports a worker.\n');
     else process.stdout.write(`Prepared host runtime: ${await packageHost({
       output: values.output, browserCache: values['browser-cache'],
       computerUseProvider: values['computer-use-provider'], computerUseHelper: values['computer-use-helper'],
       installedSource: values['installed-source'], installReceipt: values['install-receipt'],
       installReceiptSha256: values['install-receipt-sha256'], nodeDistribution: values['node-distribution'],
+      restrictedCommands: values['restricted-commands'],
     })}\n`);
   } catch (error) {
     process.stderr.write(`package-host: ${error.message}\n${error.stderr || ''}`);

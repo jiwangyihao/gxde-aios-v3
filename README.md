@@ -159,6 +159,45 @@ DESTDIR="$work/stage" cmake --install "$work/build" --prefix /opt/gxde-aios --co
 
 Qt 中先勾选“本次启用隔离浏览器工具”，再启动桌面管理的本机引擎；运行中不能改选，主动重启沿用选择，重启桌面后默认为关闭。“停止本机引擎”只释放本桌面创建的宿主资源。聊天的“停止”仅取消当前任务：保留草稿，等待取消确认后才能明确发送下一条；不会撤销已完成的工具动作或删除已有结果。
 
+### Linux x64 受限命令扩展
+
+需要此功能时，把 `--restricted-commands` 加到上面的 `package-host.mjs` 打包命令。普通安装件和其他平台默认不编译、不安装该解释器。在支持的受管 Host 目录中使用 `node_modules/node/bin/node`（下文记作 `node`），运行 `node scripts/start-host.mjs web --restricted-extensions`；省略启动开关时不恢复受限命令，也不开管理入口。这不会启用 pnpm、市场安装、MCP 或第三方 JavaScript。原有受信 Cordis 插件不在此权限边界内。
+
+只接受 `gxde.restricted-command.v1` JSON 文件。例如将以下内容保存为 `notes.json`：
+
+```json
+{"format":"gxde.restricted-command.v1","id":"org.example.notes","version":"1.0.0","commands":[{"name":"read-note","op":"read","resource":"note"}]}
+```
+
+在同一用户、同一 `DSH_HOME` 的另一个终端运行 `node scripts/start-host.mjs extension install notes.json`。安装时不激活、不授予权限；从回执复制完整 `digest`。管理套接字默认在该专用状态目录内；路径过长时，宿主与 CLI 必须使用同一已存在、仅当前用户可访问的短 `XDG_RUNTIME_DIR`。示例：
+
+```sh
+node scripts/start-host.mjs extension enable org.example.notes "$digest"
+scratch=$(mktemp -d /dev/shm/gxde-notes-XXXXXXXX)  # 新建属于当前用户的 0700 目录
+printf '%s\n' '待阅读的便笺' > "$scratch/note.txt"
+node scripts/start-host.mjs extension grant org.example.notes "$digest" read note "$scratch/note.txt"
+node scripts/start-host.mjs extension revoke org.example.notes "$digest" read note
+node scripts/start-host.mjs extension disable org.example.notes "$digest"
+```
+
+包声明的命令始终以 `/gxext-` 前缀出现：`read-note` 实际是 `/gxext-read-note`；一个包声明 `model` 得到 `/gxext-model`，不会替换客户端自己的 `/model`。两个受限包声明同名时，后启用的一方失败，其已注册的名字全部回滚。写命令在菜单里只选入输入框，必须输入非空文本并提交才写文件；不接受附件，也不会因为只选菜单或提交空参数而清空文件。
+
+`text` 返回声明的 `value`；`read`/`write` 作用于明确授权的已有普通文件；`get` 只访问获准的完整 HTTP(S) 数值 IP URL，不跟随跳转。未授权返回 `F107_DENIED`。管理命令 `list` 列出启用状态、摘要和权限；`remove ID SHA256` 卸载。修改包内容或重新安装后须重新启用、授权。
+
+文件授权只接受经内核验证的独立 `tmpfs`：在 `/dev/shm` 或 `/tmp` 的真实 tmpfs 根下，由当前用户的私有目录保存的已有普通文件，不跨挂载或符号链接。磁盘上的普通 `/tmp`、ext4、overlay、FUSE、NFS 和不能确认的后端均不按文件权限处理，授予时返回 `F107_BACKEND`。`tmpfs` 是文件授权的存储边界，不是所有 I/O 必在若干秒内完成的保证。
+
+旧版本已保存的文件授权缺少启动标识和挂载身份，升级时只清除这类授权，不按旧路径重新授予；包、启用状态和 URL 授权保留。请核对文件后重新 `grant`。同一主机进程重启可复用仍匹配的文件授权；系统重启、挂载或文件身份改变后须重新授权。
+
+撤销先禁止该包继续访问，再等待已发出的操作实际结束。收到成功回执才表示该次撤销已处理完毕；客户端超时或断线不是成功。等待期间不排队自动重新启用，同包并发管理返回 `F107_BUSY`。其他包的管理不必为此等待。
+
+不同会话、不同包写入同一获准文件时，通过系统 `flock` 按实际文件身份协调读写。写操作持锁直至全部字节写入且截断完成；排队期间被撤权的操作在获锁后不能写。锁工具缺失或无法确认时拒绝文件操作。这里不承诺磁盘故障或进程崩溃时回滚，也不能约束不使用这些锁的其他应用。
+
+干净停机后只恢复同一内容版本仍有效的启用状态及授权；若上次未完成安全落盘或异常退出，保守清除启用和授权，须由本机用户重新授权、启用。相同命令名仍由 DSH 原生注册表裁决，冲突不会替换已有命令。
+
+管理通道只供本机账户使用，不是模型工具。解释器是安装件固定的静态 ELF，只在普通用户的独立进程中运行。它在接触包数据前关闭额外描述符、禁止提权，安装只允许标准输入读取、标准输出写入及退出的 Linux seccomp 过滤器。宿主验证进程身份和过滤生效后才交付命令；缺能力、身份不符或验证失败时不激活，也没有宿主进程内后备路径。运行端不需要编译器。
+
+启用该功能的安装件在 `scripts/restricted-worker-build/` 附带解释器的源文件、唯一链接目标文件、链接映射、`provenance.json`、`LEGAL.json` 和 `REBUILD.txt`。可以在副本中从目标文件重链接，也可以用记录的工具和参数从源文件重建，分别与清单中的 SHA-256 比较。这组材料只说明该解释器，不替代 Host 其余依赖的通知或发行授权。
+
 ## 开发与验收
 
 从 `main` 开工位分支，按独立功能或修复提交，验收绑定具体 SHA；合入保留原提交与父链，不 squash、不重写公开历史。[历史整合](https://github.com/jiwangyihao/gxde-aios-v3/commit/4df009201fdbe155363b25d81b4c6d409adc038d)保留原三仓 SHA。每次进度发布，本页与逐项矩阵绑定同一产品代码、同次生成；照片按实际受测版本标注。公开仓不收凭据、私有日志、运行产物或未获再发行许可的素材。

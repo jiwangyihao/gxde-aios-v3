@@ -6,10 +6,13 @@ import { pathToFileURL } from 'node:url';
 import { installedRuntime, requireInstalledHost, requireInstalledComputerUse } from './runtime-manifest.mjs';
 
 /** Start the stock web profile; user overlays precede the installation-owned helper binding. */
-export async function startHost({ browserUse = false, computerUse = false, args = [], patchFiles = [] } = {}) {
+export async function startHost({ browserUse = false, computerUse = false, restrictedExtensions = false, args = [], patchFiles = [] } = {}) {
   if (typeof computerUse !== 'boolean') throw new TypeError('computerUse must be an explicit local boolean selection');
+  if (typeof restrictedExtensions !== 'boolean') throw new TypeError('restrictedExtensions must be an explicit local boolean selection');
+  if (restrictedExtensions && (process.platform !== 'linux' || process.arch !== 'x64')) throw new Error('F107_ISOLATION: this restricted command build requires Linux x64');
   const runtime = installedRuntime();
   if (runtime) requireInstalledHost(runtime);
+  if (restrictedExtensions && !runtime?.manifest.restrictedCommands) throw new Error('F107_ISOLATION: install a Host packaged with --restricted-commands');
   const computerUseBinding = computerUse ? requireInstalledComputerUse(runtime) : null;
   const [{ loadLayeredEnv, loadOptionalPatches, loadOverlayPatches }, { INSTALL_ANCHOR, homePatchPath, prepareProfile, runProfile }, { localProfile, prepareRemoteCompanionProfile, prepareModelScopeProfile, prepareComputerUseProfile }] = await Promise.all([
     import('@deepseek-ai/dsh-app-boot'), import('@deepseek-ai/dsh/profile-boot'), import('./local-profile.mjs'),
@@ -46,20 +49,30 @@ export async function startHost({ browserUse = false, computerUse = false, args 
     if (computerUsePatches.length) await writeFile(binding, JSON.stringify(computerUsePatches), { mode: 0o600, flag: 'wx' });
     // runProfile reads overlays into its native profile context before returning.
     // The stock loader, authentication, readiness and shutdown remain authoritative.
-    return await runProfile({
+    const host = await runProfile({
       profile: 'web',
       environment,
       resolvedProfile: { profile, installAnchor: INSTALL_ANCHOR },
       patchFiles: [overlay, ...patchFiles, ...(computerUsePatches.length ? [binding] : [])],
       args: ['--no-open', '--host', '127.0.0.1', ...args],
     });
+    if (restrictedExtensions) {
+      try {
+        const {attachRestrictedControl} = await import('./restricted-control.mjs');
+        await attachRestrictedControl(host.ctx);
+      } catch (cause) {
+        await host.shutdown.shutdown(1);
+        throw cause;
+      }
+    }
+    return host;
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
 }
 
 function launchOptions(argv) {
-  const options = { browserUse: false, computerUse: false, args: [], patchFiles: [] };
+  const options = { browserUse: false, computerUse: false, restrictedExtensions: false, args: [], patchFiles: [] };
   let index = argv[0] === 'web' ? 1 : 0;
   if (index === 0 && argv[0] && !argv[0].startsWith('-')) {
     throw new TypeError('gxde-aios-host supports the official web profile only');
@@ -68,6 +81,7 @@ function launchOptions(argv) {
     const argument = argv[index];
     if (argument === '--browser-use') options.browserUse = true;
     else if (argument === '--computer-use') options.computerUse = true;
+    else if (argument === '--restricted-extensions') options.restrictedExtensions = true;
     else if (argument === '--patch') {
       const path = argv[++index];
       if (!path || path.startsWith('--')) throw new TypeError('--patch needs a file path');
@@ -80,7 +94,10 @@ function launchOptions(argv) {
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   const argv = process.argv.slice(2);
   if (argv.includes('--help') || argv.includes('-h')) {
-    process.stdout.write('Usage: gxde-aios-host [web] [--browser-use] [--computer-use] [--patch FILE] [web options]\n'
+    process.stdout.write('Usage: gxde-aios-host [web] [--browser-use] [--computer-use] [--restricted-extensions] [--patch FILE] [web options]\n'
+      + 'Optional Linux x64 restricted commands: use a Host packaged with --restricted-commands, start with --restricted-extensions. Local administration:\n'
+      + '  gxde-aios-host extension install FILE | list | enable|disable|remove ID SHA256\n'
+      + '  gxde-aios-host extension grant ID SHA256 read|write|get RESOURCE TARGET | revoke ID SHA256 read|write|get RESOURCE\n'
       + 'Starts official dsh-base/web with Portal, Todo and the native account balance panel.\n'
       + 'Balance uses DSH credentials. To add a New API balance, supply --patch FILE with an overlay row\n'
       + '  {"id":"gxde-plugin-balance","config":{"gateway":{"origin":"https://gateway.example","credentialRef":"RELAY_API_KEY"}}}.\n'
@@ -92,6 +109,9 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
       + 'Computer Use is off by default; --computer-use requires the packaged Linux provider and native helper.\n'
       + 'It does not grant desktop consent, confirm input or enable Computer Use through Remote pairing.\n'
       + 'Remaining options go to DSH web, including --host, --port and --no-open.\n');
+  } else if (argv[0] === 'extension') {
+    const {extensionCLI} = await import('./restricted-control.mjs');
+    process.exitCode = await extensionCLI(argv.slice(1));
   } else {
     try {
       await startHost(launchOptions(argv));
