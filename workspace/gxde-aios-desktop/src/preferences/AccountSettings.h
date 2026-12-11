@@ -56,7 +56,7 @@ public:
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void discoverCatalog(const QString &draftBaseURL);
     Q_INVOKABLE void clearCatalog();
-    Q_INVOKABLE void save(const QString &name, const QString &baseURL, const QString &model, const QString &secret);
+    Q_INVOKABLE void save(const QString &name, const QString &baseURL, const QString &model, const QString &secret, bool changeDefault = false);
     Q_INVOKABLE void confirmDelete();
     Q_INVOKABLE void switchDefault(const QString &id, const QString &token);
 signals:
@@ -74,12 +74,16 @@ private:
     struct Snapshot {
         QList<Account> accounts;
         QString activeId;
+        QJsonObject defaultSelection;
         qint64 revision = -1, defaultRevision = -1;
     };
     struct Intent {
         QString op, id;
         Account account;
         Snapshot before;
+        QString defaultModel;
+        bool replacesModels = false;
+        bool replacesCredential = false;
     };
     struct Catalog {
         QString id, baseURL, proof;
@@ -121,4 +125,5 @@ private:
     bool m_available = false;
     bool m_busy = false;
     bool m_discovering = false;
+    bool m_requiresSecret = false;
 };

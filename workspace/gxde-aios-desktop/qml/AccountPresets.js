@@ -1,10 +1,17 @@
 .pragma library
 
+// Copyright 2025 Google LLC
+// Copyright 2025 Qwen
 // Copyright 2026 Qwen Team
 // Modifications Copyright 2026 CharOfString <root@charofstring.cc>
 // SPDX-License-Identifier: Apache-2.0
-// Account-editor choices from gxde-ai-core/providers/presets.ts at
-// 13ed7b77a4e2004c4f246f971c6714e30cc454f0. These are not provider routes.
+// GXDE AIOS local adaptation: reshapes Alibaba presets for the QML account
+// editor, with localized region choices and endpoint matching, not provider routes.
+// Source: GXDE-OS/gxde-ai-core 13ed7b77a4e2004c4f246f971c6714e30cc454f0,
+// packages/core/src/providers/presets.ts (Qwen Code reference: 64b2554801e45bef1d1482325cdf35d80a0ba79e).
+// License and notices: ../../gxde-aios-plugins/packages/workspace/
+// LICENSE-alibaba-presets.txt, NOTICE-alibaba-presets-upstream.txt,
+// NOTICE-alibaba-presets.txt.
 var plans = [
     {
         id: "coding-plan",

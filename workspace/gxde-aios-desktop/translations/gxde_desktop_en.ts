@@ -5833,6 +5833,8 @@ Credential: %3</translation></message>
         <message><source>预设服务地址由账号类型和区域固定；更换类型或区域必须填写新密钥。</source><translation>The account type and region determine this fixed service URL. Changing either requires a new key.</translation></message>
         <message><source>账号预设模型</source><translation>Account preset model</translation></message>
         <message><source>当前模型：%1。可选择预设模型，或发现已保存账号的模型。</source><translation>Current model: %1. Choose a preset model or discover models for the saved account.</translation></message>
+        <message><source>将所选模型设为新会话默认</source><translation>Use the selected model as the default for new chats</translation></message>
+        <message><source>当前默认模型：%1。未勾选时保留此模型；更改仅影响新会话。</source><translation>Current default model: %1. Leave unchecked to keep it. Changes affect new chats only.</translation></message>
         <message><source>发现账号模型</source><translation>Discover account models</translation></message>
         <message><source>仅使用此账号已保存的服务地址和凭据发现模型，不提交草稿；发现后仍需点击“保存账号”。</source><translation>Discovery uses only this account's saved service URL and credential. It does not submit the draft; click “Save account” afterwards to save the result.</translation></message>
         <message><source>服务地址已改变。请先保存账号，再发现该地址的模型。</source><translation>The service URL has changed. Save the account before discovering models at the new URL.</translation></message>
@@ -5852,11 +5854,11 @@ Credential: %3</translation></message>
         <message><source>当前连接未获桌面账号管理授权。请使用宿主认可的桌面连接；不能代其他宿主管理账号。</source><translation>This connection cannot manage accounts. Use a desktop connection authorized by the host.</translation></message>
         <message><source>当前宿主的原生提供者配置或凭据写入 API 不可用。无法管理账号，未使用本地替代存储。</source><translation>The host cannot write provider settings or credentials. No accounts were stored on the desktop.</translation></message>
         <message><source>宿主配置已改变，旧草稿已失效。请核对最新状态，重新选择账号后编辑。</source><translation>The host configuration changed. Review the latest state and select the account again before editing.</translation></message>
-        <message><source>当前默认账号受保护。请先将其他账号设为默认，再修改或删除此账号。</source><translation>The default account is protected. Choose another default before changing or deleting this one.</translation></message>
+        <message><source>当前默认模型受保护。更换模型须明确选择新会话默认；删除账号前请先切换默认账号。</source><translation>The default model is protected. Explicitly choose a new default model to replace it. Switch to another default account before deleting this one.</translation></message>
         <message><source>目标账号已不存在。旧操作未确认，请重新选择账号。</source><translation>The selected account no longer exists. The change was not confirmed. Select an account again.</translation></message>
         <message><source>当前宿主未提供原生模型账号接口。</source><translation>This host does not provide native account management.</translation></message>
         <message><source>宿主拒绝了账号字段。请检查名称、服务地址、模型标识和密钥；更换服务地址必须提供新密钥。</source><translation>The host rejected the account fields. Check the name, URL, model ID and key. A new URL requires a new key.</translation></message>
-        <message><source>超过宿主限制：最多 64 个账号，密钥最多 16384 字节，单次请求最多 24 KiB。</source><translation>Host limit exceeded: up to 64 accounts, 16384 bytes per key and 24 KiB per request.</translation></message>
+        <message><source>超过宿主限制：最多 64 个账号、每个账号 64 个模型，密钥最多 16384 字节，单次请求最多 24 KiB。</source><translation>Host limits: 64 accounts, 64 models per account, 16384 bytes per key and 24 KiB per request.</translation></message>
         <message><source>宿主未能确认原生写入，可能已有部分更改。请核对实际状态；不会自动重发操作。</source><translation>The host could not confirm the write. Some changes may have been saved. Check the current state; the request will not be repeated.</translation></message>
         <message><source>当前宿主未提供原生模型账号接口，请使用已安装账号管理服务的 DSH。</source><translation>This host does not provide native account management. Connect to a DSH host with the account service installed.</translation></message>
         <message><source>当前宿主登录已失效。请重新连接；账号草稿和密钥输入已清除。</source><translation>Your host login expired. Connect again. The account draft and key input were cleared.</translation></message>
@@ -5874,6 +5876,21 @@ Credential: %3</translation></message>
         <message><source>模型标识须为 1–256 个字符。</source><translation>Model IDs must be 1 to 256 characters long.</translation></message>
         <message><source>添加账号必须填写新 API 密钥，密钥最多 16384 字节。</source><translation>A new account requires an API key of up to 16384 bytes.</translation></message>
         <message><source>服务地址已更改。请填写用于新地址的新 API 密钥，不能沿用原凭据。</source><translation>The service URL changed. Enter a new API key for this URL.</translation></message>
+        <message><source>只有当前默认账号可在编辑时更改默认模型。</source><translation>Only the current default account can change the default model when edited.</translation></message>
+        <message><source>发现清单未包含当前默认模型。请明确选择更改默认模型，或取消本次清单。</source><translation>The discovered catalog does not include the current default model. Explicitly choose a new default or discard this catalog.</translation></message>
+        <message><source>宿主无法使用所选模型。默认选择未获确认，请重新读取账号并检查模型。</source><translation>The host cannot use the selected model. The default was not confirmed. Reload the accounts and check the model.</translation></message>
+        <message><source>更换密钥不能同时保存发现清单。草稿已清除；请重新编辑并单独保存新密钥，再发现模型。</source><translation>A new key and a discovered catalog cannot be saved together. The draft was cleared. Edit the account again, save the new key separately, then discover models.</translation></message>
+        <message><source>更换密钥不能同时保存发现清单。请先单独保存新密钥，再重新编辑并发现模型。</source><translation>A new key and a discovered catalog cannot be saved together. Save the new key separately, then edit the account again to discover models.</translation></message>
+        <message><source>本次草稿需要重新输入新 API 密钥；如需保留原凭据，请取消后重新编辑。</source><translation>Re-enter the new API key for this draft. To keep the previous credential, cancel and edit the account again.</translation></message>
+        <message><source>只能发现所选账号已保存地址的模型。请先保存地址和新密钥，再重新编辑并发现。</source><translation>Models can be discovered only at the account's saved URL. Save the URL and new key first, then edit the account again to discover models.</translation></message>
+        <message><source>所选账号尚无可用凭据。请先保存该账号的密钥，再发现模型。</source><translation>This account has no usable credential. Save its key before discovering models.</translation></message>
+        <message><source>正在发现所选账号已保存地址的模型；只读取，不保存…</source><translation>Discovering models at the account's saved URL. No changes are being saved…</translation></message>
+        <message><source>所选账号未返回任何模型。未修改已保存清单，可检查账号后重新发现。</source><translation>The account returned no models. The saved catalog was not changed. Check the account before trying discovery again.</translation></message>
+        <message><source>所选账号的模型发现失败或清单无效。未修改账号或已保存模型，请检查该账号的地址和凭据。</source><translation>Discovery failed or returned an invalid catalog. The account and saved models were not changed. Check its URL and credential.</translation></message>
+        <message><source>已发现此账号的 %1 个模型，尚未保存。请选择模型后点击“保存”；保存将采用本次完整清单。</source><translation>Discovered %1 models for this account. Select a model and click Save to adopt the complete catalog.</translation></message>
+        <message><source>每个账号最多保存 64 个模型。请先发现并采用有效清单。</source><translation>An account can contain up to 64 models. Discover and select a valid catalog first.</translation></message>
+        <message><source>已取消模型发现，未修改账号或已保存模型。</source><translation>Model discovery was canceled. The account and saved models were not changed.</translation></message>
+        <message><source>请选择本次发现清单中的模型，或清除发现结果后手动编辑。</source><translation>Select a model from the discovered catalog, or clear the discovery result to edit it manually.</translation></message>
         <message><source>此账号缺少可用凭据。请先编辑并填写 API 密钥。</source><translation>This account has no usable credential. Edit the account and enter an API key.</translation></message>
         <message><source>已添加账号“%1”，并从宿主重新读取确认。默认账号未改变。</source><translation>Added “%1” and confirmed it on the host. The default account did not change.</translation></message>
         <message><source>已保存账号“%1”，并从宿主重新读取确认。</source><translation>Saved “%1” and confirmed it on the host.</translation></message>

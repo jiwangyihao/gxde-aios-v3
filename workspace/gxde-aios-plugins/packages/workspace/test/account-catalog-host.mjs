@@ -102,7 +102,7 @@ try {
   assert.equal(responses.wrongEndpoint, 400);
   assert.equal(receipts.cn + receipts.sg, noAdmission);
   phase = 'first-preview';
-  const first = await readonly(before => discover(before));
+  let first = await readonly(before => discover(before));
   assert.equal(first.status, 200); assert.deepEqual(first.value.models, ['cn-fast', 'cn-plus']);
   assert.equal(nativeAccount(cn).apiKeyEnv, ref);
   const current = await snapshot();
@@ -112,6 +112,12 @@ try {
   })));
   responses.replacementKey = replacement.status;
   assert.equal(replacement.status, 400); assert.equal(replacement.value.error.code, 'catalog-credential-change');
+  responses.revokedReplacement = (await readonly(before => request(edit(before, cn, {
+    model: 'cn-plus', catalog: {proof: first.value.proof, models: ['cn-plus', 'cn-fast']},
+  })))).status;
+  assert.equal(responses.revokedReplacement, 409);
+  first = await readonly(before => discover(before));
+  assert.equal(first.status, 200);
   phase = 'account-proof-refusal';
   responses.wrongAccount = (await readonly(before => request(edit(before, sg, {
     model: 'cn-plus', catalog: {proof: first.value.proof, models: ['cn-plus', 'cn-fast']},

@@ -1,0 +1,60 @@
+Alibaba ModelStudio provider presets — GXDE AIOS local adaptation
+
+These notices cover the Alibaba Coding Plan, Standard API Key and Token Plan
+preset data adapted for GXDE AIOS. They do not grant rights to unrelated
+components, provider services or account entitlements.
+
+Upstream source
+  https://github.com/GXDE-OS/gxde-ai-core
+  Revision: 13ed7b77a4e2004c4f246f971c6714e30cc454f0
+  File: packages/core/src/providers/presets.ts
+  SHA-256: 05570de70f19ef77838711714fe5f0fccfc268ed47cbb3449d90b358ab651868
+
+The upstream NOTICE attributes the provider presets to Qwen Code:
+  Copyright 2025 Google LLC
+  Copyright 2025 Qwen
+  Copyright 2026 Qwen Team
+  Source: https://github.com/QwenLM/qwen-code
+  Reference revision: 64b2554801e45bef1d1482325cdf35d80a0ba79e
+  Source files: packages/core/src/providers/presets/*.ts
+  Adapted upstream file: packages/core/src/providers/presets.ts
+
+The adapted upstream file retains:
+  Copyright 2026 Qwen Team
+  Modifications Copyright 2026 CharOfString <root@charofstring.cc>
+  SPDX-License-Identifier: Apache-2.0
+
+Local modifications by GXDE AIOS contributors
+  workspace/gxde-aios-desktop/qml/AccountPresets.js reshapes the three Alibaba
+  preset groups for a QML account editor, with localized region choices and
+  endpoint matching. It is not a copy of the upstream provider router.
+
+  workspace/gxde-aios-plugins/packages/workspace/src/token-plan-capacity.ts
+  extracts the declared capacities of the 19 Token Plan models for the two
+  upstream Token Plan endpoints. This is model capacity, not a price, an
+  account entitlement or a measurement of remaining quota.
+
+Original upstream legal files (retained byte-for-byte)
+  LICENSE-alibaba-presets.txt: original root LICENSE, Apache License 2.0.
+  SHA-256: 58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd
+  NOTICE-alibaba-presets-upstream.txt: original root NOTICE.
+  SHA-256: 6aa108b6b6a3da03765f8bb6624e270672dc09390e81253cf3f6b5e5e049efa2
+  Both are from the gxde-ai-core revision above. The original NOTICE also
+  describes other upstream components; retaining it does not mean GXDE AIOS
+  imports those components. This local note does not modify the license.
+
+Distribution locations
+  Source: these three files are in
+  workspace/gxde-aios-plugins/packages/workspace/.
+  Prepared Host: node_modules/gxde-plugin-workspace/ beneath the Host root.
+  CMake Desktop on Linux and Windows: share/doc/gxde-aios-desktop/licenses/
+  alibaba-presets/ beneath the install prefix (share follows CMAKE_INSTALL_DATADIR).
+  macOS application: Contents/Resources/licenses/alibaba-presets/.
+  Relocatable Windows desktop: licenses/alibaba-presets/ beside the executable.
+  Each location contains all three files with these same filenames.
+
+Keep the license, original NOTICE and this local-adaptation note together when
+redistributing either the embedded QML presets or the derived Host capacities,
+including private installers that assemble their payload without CMake install.
+Provider and product names identify origin or compatibility, not endorsement by
+Google, Qwen, Qwen Team, CharOfString or the listed providers.

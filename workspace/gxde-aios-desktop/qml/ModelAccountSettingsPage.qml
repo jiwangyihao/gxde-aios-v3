@@ -57,6 +57,7 @@ Item {
         endpointField.text = draft.baseURL || ""
         modelField.text = draft.model || ""
         secretField.clear()
+        changeDefaultBox.checked = false
         controller.clearCatalog()
         syncingDraft = false
     }
@@ -68,6 +69,7 @@ Item {
         endpointField.text = accountPreset ? accountPreset.regions[regionIndex].url : ""
         modelField.text = accountPreset ? accountPreset.models[0] : ""
         secretField.clear()
+        changeDefaultBox.checked = false
         controller.clearCatalog()
         syncingDraft = false
     }
@@ -91,7 +93,8 @@ Item {
     }
     function saveDraft() {
         if (!saveButton.enabled) return
-        controller.save(nameField.text, endpointField.text, modelField.text, secretField.text)
+        controller.save(nameField.text, endpointField.text, modelField.text, secretField.text,
+                        changeDefaultBox.visible && changeDefaultBox.checked)
         // clear() also drops undo history. There is no credential property on the controller.
         secretField.clear()
     }
@@ -455,7 +458,7 @@ Item {
                 currentIndex: page.presetModels.indexOf(modelField.text)
                 displayText: currentIndex >= 0 ? currentText : modelField.text
                 onActivated: index => modelField.text = page.presetModels[index]
-                KeyNavigation.tab: secretField
+                KeyNavigation.tab: changeDefaultBox.visible ? changeDefaultBox : secretField
                 KeyNavigation.backtab: endpointField
             }
             GX.Label { text: qsTr("模型标识"); visible: modelField.visible; Accessible.ignored: true }
@@ -472,8 +475,42 @@ Item {
                 placeholderText: qsTr("服务端模型 ID")
                 selectByMouse: true
                 inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
-                KeyNavigation.tab: secretField
+                KeyNavigation.tab: changeDefaultBox.visible ? changeDefaultBox : secretField
                 KeyNavigation.backtab: endpointField
+            }
+            GX.CheckBox {
+                id: changeDefaultBox
+                objectName: "modelAccountChangeDefaultModel"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                visible: page.controller.draftMode === "edit" && !!page.controller.draftAccount.defaultModel
+                text: qsTr("将所选模型设为新会话默认")
+                Accessible.name: text
+                Accessible.description: nativeDefaultHint.text
+                contentItem: GX.Label {
+                    leftPadding: changeDefaultBox.mirrored ? 0 : changeDefaultBox.indicator.width + changeDefaultBox.spacing
+                    rightPadding: changeDefaultBox.mirrored ? changeDefaultBox.indicator.width + changeDefaultBox.spacing : 0
+                    text: changeDefaultBox.text
+                    font: changeDefaultBox.font
+                    color: changeDefaultBox.enabled ? GX.GxdePalette.text : GX.GxdePalette.textDisabled
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    verticalAlignment: Text.AlignVCenter
+                    Accessible.ignored: true
+                }
+                KeyNavigation.tab: secretField
+                KeyNavigation.backtab: page.accountPreset ? presetModelBox : modelField
+            }
+            GX.Label {
+                id: nativeDefaultHint
+                objectName: "modelAccountNativeDefaultModel"
+                Layout.fillWidth: true
+                visible: changeDefaultBox.visible
+                text: qsTr("当前默认模型：%1。未勾选时保留此模型；更改仅影响新会话。")
+                    .arg(page.controller.draftAccount.defaultModel || "")
+                textFormat: Text.PlainText
+                wrapMode: Text.WrapAnywhere
+                Accessible.name: text
             }
             GX.Label { text: qsTr("API 密钥"); Accessible.ignored: true }
             GX.TextField {
@@ -490,7 +527,7 @@ Item {
                 inputMethodHints: Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
                 placeholderText: page.controller.draftMode === "create" ? qsTr("添加账号必须提供新密钥") : qsTr("留空保留原凭据；更换地址需新密钥")
                 KeyNavigation.tab: discoverButton.visible && discoverButton.enabled ? discoverButton : saveButton
-                KeyNavigation.backtab: page.accountPreset ? presetModelBox : modelField
+                KeyNavigation.backtab: changeDefaultBox.visible ? changeDefaultBox : page.accountPreset ? presetModelBox : modelField
             }
             GX.Label {
                 Layout.fillWidth: true

@@ -101,6 +101,8 @@ def prepare_build_source(source, work, fingerprint, toolkit_fingerprint):
             (view / entry.name).symlink_to(entry, target_is_directory=entry.is_dir())
     # Desktop also configures ../mascot-packs; installing only Desktop still omits that component.
     (view.parent / 'mascot-packs').symlink_to(source.parent / 'mascot-packs', target_is_directory=True)
+    # The desktop and Host share the preset license and original upstream NOTICE.
+    (view.parent / 'gxde-aios-plugins').symlink_to(source.parent / 'gxde-aios-plugins', target_is_directory=True)
     build = work / 'build'
     build.mkdir()
     marker = build / 'gxde-qml-v1.bin'
@@ -422,6 +424,11 @@ def deploy(args):
                     shutil.rmtree(host)
                 host.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copytree(runtime['root'], host, symlinks=True)
+                # Existing development bundles bypass CMake's Desktop notice install.
+                notices = contents / 'Resources/licenses/alibaba-presets'
+                notices.mkdir(parents=True, exist_ok=True)
+                for name in ('LICENSE-alibaba-presets.txt', 'NOTICE-alibaba-presets-upstream.txt', 'NOTICE-alibaba-presets.txt'):
+                    shutil.copy2(SOURCE.parent / 'gxde-aios-plugins/packages/workspace' / name, notices / name)
             staged_runtime = inspect_runtime(contents / HOST_ROOT, 'arm64')
             if sha(staged_runtime['manifest']) != result['hostInputManifestSha256']:
                 raise ValueError('staged managed-host manifest does not match the selected payload')

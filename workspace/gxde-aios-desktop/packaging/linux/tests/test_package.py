@@ -15,7 +15,7 @@ import unittest
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from build_deb import DEFAULT_MAINTAINER, SOURCE, validate_cache, validate_identity, write_control
+from build_deb import DEFAULT_MAINTAINER, SOURCE, validate_cache, validate_identity, write_control, write_documentation
 from dependencies import DependencyError, inspect_elf
 from verify import (APP, ENTRIES, NATIVE_HELPER, SAFETY_ENTRY, audit_archive, desktop_entry,
                     inspect_payload, safe_member, verify_package)
@@ -71,6 +71,22 @@ class PackageContract(unittest.TestCase):
         return {'architecture': self.architecture, 'depends': 'libqt6core6t64 (>= ' + qt + '), '
                 'qml6-module-qtquick-controls-gxde (>= 0.1.4-4), libgxde-bernese-qt6-0 (>= 1.0.3-gxde6)',
                 'target': {'id': 'fixture', 'version_id': '0'}}
+
+    def test_documentation_keeps_shipped_notices_readable(self):
+        licenses = self.stage / 'usr/share/doc' / APP / 'licenses'
+        notices = licenses / 'alibaba-presets'
+        notices.mkdir(parents=True)
+        for directory in (licenses, notices):
+            directory.chmod(0o755)
+        source = SOURCE.parent / 'gxde-aios-plugins/packages/workspace'
+        names = ('LICENSE-alibaba-presets.txt', 'NOTICE-alibaba-presets-upstream.txt', 'NOTICE-alibaba-presets.txt')
+        for name in names:
+            shutil.copyfile(source / name, notices / name)
+        write_documentation(self.stage, self.dependencies())
+        for directory in (licenses, notices):
+            self.assertEqual(directory.stat().st_mode & 0o777, 0o755)
+        for name in names:
+            self.assertEqual((notices / name).read_bytes(), (source / name).read_bytes())
 
     def package(self, qt='6.10.0', depends=None):
         metadata = self.dependencies(qt)

@@ -132,11 +132,18 @@ node scripts/start-host.mjs web --no-open --host 127.0.0.1 --port 0
 
 将宿主返回的启动链接填入 Qt 连接设置；链接含原生 DSH 认证，按凭据保管，不公开粘贴。开发构建可配置受信任的绝对路径 `GXDE_DSH_NODE`、`GXDE_DSH_CLI`；受管安装只使用安装件内的引擎，缺依赖不回退到环境变量或 PATH。需要的扩展在 Qt 设置中启用，再打开对应面板。
 
+**QwenCloud Standard（显式配置）**：在 `workspace/gxde-aios-plugins` 运行 `node examples/qwencloud-standard/configure.mjs cn-qianwenai > standard.patch.json`（国际区用 `intl-qwencloud`），再用 `node scripts/start-host.mjs web --no-open --host 127.0.0.1 --port 0 --patch standard.patch.json` 加载。生成文件只声明普通区域端点、模型和凭据引用，不含密钥。通过宿主凭据设置单独配置 `QWENCLOUD_API_KEY`；Token Plan 使用自己的端点和凭据。Standard 不是随包内置预设，声明的模型不代表账号权益。只核对两区生成结果、不启动宿主：`node --test examples/qwencloud-standard/configure.test.mjs`。
+
+固定运行时为 `@deepseek-ai/dsh-base@0.2.2-rc.1`。浏览器默认关闭；显式运行 `node scripts/start-host.mjs web --browser-use` 才装载 `@deepseek-ai/dsh-browser-use` 与 `@deepseek-ai/dsh-experimental-browser-use-playwright-mcp`（均为 `0.2.2-rc.1`，MCP 为 `0.0.80`）。它只启动隔离无头 Chromium，不接管已有浏览器；可用原生 `--patch <文件>` 配置路径，缺件报错、不换后端。该固定后端的导航/快照不逐次弹审批；启用前须接受官方宿主认证及工具权限边界，不能把启用当作某次操作获批。
+
 **配置模型 API 账号：** 以宿主所有者身份连接，在「工作台设置 → 模型请求 → 模型账号」添加 OpenAI 兼容服务的名称、地址、模型标识和 API 密钥。编辑时留空密钥会保留原值；更换服务地址需重新输入密钥。仅选中账号不会改变路由；「设为默认」用于新会话，已有会话保留原来的账号。只能删除非默认账号，删除不会清除聊天记录。
 
 阿里云百炼账号在同一表单中选择 **Coding Plan、Standard API Key 或 Token Plan**，再选区域与模型。表单使用对应的阿里云地址；这三个选项不是 QwenCloud 的 Team 或 Individual。每个账号单独保存凭据。Standard 支持北京、新加坡、美国弗吉尼亚、中国香港；要核对实际可用模型，编辑已保存的账号，选择「发现账号模型」，核对后点「保存账号」。发现本身不写配置，预设模型也不代表商业账号权益。
 
-固定运行时为 `@deepseek-ai/dsh-base@0.2.2-rc.1`。浏览器默认关闭；显式运行 `node scripts/start-host.mjs web --browser-use` 才装载 `@deepseek-ai/dsh-browser-use` 与 `@deepseek-ai/dsh-experimental-browser-use-playwright-mcp`（均为 `0.2.2-rc.1`，MCP 为 `0.0.80`）。它只启动隔离无头 Chromium，不接管已有浏览器；可用原生 `--patch <文件>` 配置路径，缺件报错、不换后端。该固定后端的导航/快照不逐次弹审批；启用前须接受官方宿主认证及工具权限边界，不能把启用当作某次操作获批。
+如果旧的百炼 Token Plan 账号只有模型 ID，编辑该账号并重新保存所选预设模型，宿主会补上该型号已声明的上下文容量，供已有会话切换模型时使用。已保存的容量不覆盖，未列出的型号不猜测；历史消息和费用不重算。
+
+百炼预设的[来源与本地改编说明](workspace/gxde-aios-plugins/packages/workspace/NOTICE-alibaba-presets.txt)、[原始 Apache-2.0 许可证](workspace/gxde-aios-plugins/packages/workspace/LICENSE-alibaba-presets.txt)和[原始上游 NOTICE](workspace/gxde-aios-plugins/packages/workspace/NOTICE-alibaba-presets-upstream.txt)随源码、桌面安装件及宿主包一同提供。
+
 
 ### 安装受管运行时（Linux）
 

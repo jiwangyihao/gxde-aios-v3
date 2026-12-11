@@ -12,7 +12,7 @@ test('F066: native account discovery is read-only and only its fresh complete ca
     const report = JSON.parse(line.slice(prefix.length));
     expect(report.responses).toMatchObject({wrongEndpoint: 400, wrongAccount: 409, wrongSubject: 409, incomplete: 409,
       empty: 422, revoked: 409, refused: 502, oversize: 413, stale: 409, inFlightStale: 409,
-      changedCredential: 409, missingKey: 400, replacementKey: 400});
+      changedCredential: 409, missingKey: 400, replacementKey: 400, revokedReplacement: 409});
     expect(report.finalModels).toEqual(['sg-plus', 'sg-fast']);
     expect(report.rejectedListRequests).toBe(0);
     expect(report.blockedNetworkOperations).toBe(0);

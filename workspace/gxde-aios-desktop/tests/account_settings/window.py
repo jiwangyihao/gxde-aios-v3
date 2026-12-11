@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""F059: physical account CRUD in installed Qt, two authenticated receivers and two cold reopens."""
+"""F059 physical account CRUD; --owner-regressions isolates DEFAULT-02 native/Qt selection continuity."""
 import argparse
 from contextlib import ExitStack
 import hashlib
@@ -42,7 +42,7 @@ def inside():
         report['stage'] = label
         (out/'result.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
 
-    keys = {tag: secrets.token_hex(24) for tag in ('A', 'B', 'B2', 'cancel')}
+    keys = {tag: secrets.token_hex(24) for tag in ('A', 'A2', 'B', 'B2', 'cancel')}
     wire = []
     faults = []
     model = 'account-fixture'
@@ -96,24 +96,38 @@ def inside():
             matches=[n for n in self.ui.accessibility.nodes(self.ui.main.pid,role=role) if n.name==name and n.states & (1<<30)]
             visible=[n for n in matches if n.visible]
             candidates=visible or matches
-            check(len(candidates)<=1,'ambiguous visible control: '+name)
+            check(len(candidates)<=1,'ambiguous account control: '+name)
             return candidates[0] if candidates else None
+
+        def reach(self, name, role=None):
+            from context_window.window import inside
+            for _ in range(64):
+                bounds=area(self.xid)
+                targets=[n for n in self.ui.accessibility.nodes(self.ui.main.pid,role=role) if n.name==name and inside(n,bounds)]
+                check(len(targets)<=1,'ambiguous on-screen account control: '+name)
+                if targets: return targets[0]
+                self.key('Tab')
+            raise AssertionError('account control not on screen: '+name)
 
         def open_page(self):
             self.key('ctrl+comma'); self.wait_for_dialog('owned settings window'); self.ui.accessibility.title='工作台设置'
             self.click('模型请求', 'list item'); self.button('添加账号'); self.ui.find('模型账号')
 
         def button(self, name):
-            self.ui.wait('enabled '+name, lambda:(n:=self.node(name,'push button')) and n.enabled)
+            self.ui.wait('enabled '+name, lambda:self.reach(name,'push button').enabled)
 
         def press(self, name):
             self.button(name); self.click(name,'push button')
 
         def field(self, name, value):
             if name == 'API 密钥':
-                # Qt may omit protected editors from AT-SPI. The installed form's next focus after model is the key.
+                # Qt may omit protected editors from AT-SPI; active drafts add a checkbox before the key.
                 check(self.node('模型标识').states & (1<<12),'model must own focus before protected input')
                 self.key('Tab')
+                checkbox = self.node('将所选模型设为新会话默认', 'check box')
+                if checkbox and checkbox.states & (1 << 12):
+                    self.key('Tab')
+                    check(not self.node('将所选模型设为新会话默认', 'check box').states & (1 << 12), 'protected editor follows default checkbox')
                 check(active_owned(self.ui,self.xid) and not self.node('模型标识').states & (1<<12),'protected editor focus')
             else:
                 self.click(name); self.ui.wait('field focus '+name, lambda:self.node(name).states & (1<<12))
@@ -130,11 +144,21 @@ def inside():
             for i in range(count):
                 self.click('选择账号'); self.ui.key('Home')
                 for _ in range(i): self.ui.key('Down')
-                self.ui.key('Return'); self.press('编辑账号')
-                self.ui.wait('selected account form populated',lambda:(n:=self.node('账号名称')) and n.text)
-                found=self.node('账号名称').text==name
-                self.press('取消'); self.read_mode()
-                if found: return
+                self.ui.key('Return')
+                selector=self.ui.accessibility._root(self.ui.main.pid)
+                check(selector is not None, 'settings accessibility window lost')
+                # Inspect the real account summary instead of opening and cancelling a draft just to identify it.
+                bus, root_path=selector; pending=[root_path]; visited=set()
+                while pending:
+                    path=pending.pop()
+                    if path in visited or path.endswith('/null'): continue
+                    visited.add(path); check(len(visited)<2500,'account accessibility tree too large')
+                    acc=self.ui.accessibility; a='org.a11y.atspi.Accessible'; props='org.freedesktop.DBus.Properties'
+                    if str(acc._call(bus,path,props,'Get',a,'AccessibleId')).split('.')[-1]=='modelAccountSelector':
+                        description=str(acc._call(bus,path,props,'Get',a,'Description'))
+                        if description.startswith('所选账号：'+name+'。'): return
+                        break
+                    pending.extend(str(p) for b,p in acc._call(bus,path,a,'GetChildren') if (str(b) or bus)==bus)
             raise AssertionError('account absent from installed Qt selector')
 
         def acknowledged(self, prefix):
@@ -189,6 +213,9 @@ def inside():
             # Reuse the first desktop preferences on cold launch; do not copy the Host or its credentials.
             profile=root/'qt-first'/'desktop-home';ui.env.update(HOME=str(profile), XDG_CONFIG_HOME=str(profile/'config'),
                 XDG_DATA_HOME=str(profile/'data'),XDG_CACHE_HOME=str(profile/'cache'))
+            if os.environ.get('F059_OWNER_REGRESSIONS') == '1' and phase == 'first':
+                appearance=profile/'config/GXDE/gxde-aios-desktop.conf'; appearance.parent.mkdir(parents=True,exist_ok=True)
+                appearance.write_text('[ChatAppearance]\nscheme='+os.environ['F059_OWNER_THEME']+'\n')
             ui.main=sp.Popen([app,'--chat'],env=dict(ui.env,GXDE_DSH_LAUNCH_URL=ctl['link']),cwd=qtroot,stdout=sp.DEVNULL,stderr=sp.DEVNULL);s.callback(stop,ui.main)
             xid=ui.window(ui.main.pid,'小埃同学',20,32,1100,780);_run('xdotool','windowactivate','--sync',xid)
             check(Path('/proc',str(ui.main.pid),'exe').samefile(app),'uninstalled desktop')
@@ -245,6 +272,95 @@ def inside():
 
         def verified(label): report['checks'].append(label);stage(label)
 
+        if os.environ.get('F059_OWNER_REGRESSIONS') == '1':
+            def observe(ctrl, http, aid, selected):
+                native = ctrl('native-account-state')
+                expected = {'provider': aid, 'model': selected}
+                check(native['selection'] == native['persisted'] == expected, 'native persisted default differs')
+                status, _, raw = http('GET', '/api/gxde/accounts?catalog=1&selection=1')
+                check(status == 200 and not any(k.encode() in raw for k in keys.values()), 'selection readback')
+                current = json.loads(raw)
+                check(current['activeId'] == aid and current['defaultSelection'] == expected, 'account/default selection disagreement')
+                check(next(r for r in current['accounts'] if r['id'] == aid)['model'] == model, 'non-first native default was reordered')
+                return native
+
+            def draft(win, selected):
+                win.press('编辑账号')
+                win.ui.find('当前默认模型：' + selected + '。未勾选时保留此模型；更改仅影响新会话。')
+                control = win.node('将所选模型设为新会话默认', 'check box')
+                check(control and control.enabled and not control.states & (1 << 4), 'explicit default intent must start unchecked')
+                win.reach('将所选模型设为新会话默认', 'check box')
+                bounds=area(win.xid); rect=(bounds[0],bounds[1],bounds[2]-bounds[0],bounds[3]-bounds[1]); image,_=_panel_pixels(win.xid,rect,rect)
+                try: image.save(out/('owner-draft-'+report['runs'][-1]['phase']+'.png'))
+                finally: image.close()
+                check(win.node('模型标识').text == model, 'first editable model differs from native secondary')
+
+            stage('owner-first-login')
+            with ExitStack() as s:
+                w, rpc, snap, ctrl, finish, http = launch(s, 'first')
+                check(snap()['accounts'] == [], 'dirty QA profile')
+                aid = account_create(w, snap, 'Account A', a_url, keys['A'])
+                bid = account_create(w, snap, 'Account B', b_url, keys['B'])
+                initial = ctrl('native-account-state'); unrelated = initial['providers'][bid]
+                old_ref = initial['providers'][aid]['apiKeyEnv']
+                check(ctrl('seed-secondary') == {'seeded': True}, 'official owner setup')
+                before = observe(ctrl, http, aid, 'secondary')
+                check([r['id'] for r in before['providers'][aid]['models']] == [model, 'secondary'], 'secondary is not non-first')
+                check(ctrl('counts')['accountPosts'] == 2, 'observer made account writes')
+                w.close_dialog(); w.open_page(); w.choose('Account A', 2)
+                draft(w, 'secondary'); w.edit_fields('Renamed A', a_url); w.press('保存账号')
+                w.ui.wait('renamed active account', lambda: rows(snap).get('Renamed A', {}).get('id') == aid)
+                w.read_mode(); w.acknowledged('已保存账号')
+                renamed = observe(ctrl, http, aid, 'secondary')
+                check(renamed['providers'][aid]['models'] == before['providers'][aid]['models'] and
+                      renamed['providers'][aid]['apiKeyEnv'] == old_ref and renamed['providers'][bid] == unrelated,
+                      'rename changed models, credentials or unrelated owner')
+                verified('owner-secondary-rename-confirmed-by-Qt-and-native')
+                draft(w, 'secondary'); w.edit_fields('Renamed A', a_url, keys['A2']); w.press('保存账号')
+                w.read_mode(); w.acknowledged('已保存账号')
+                rotated = observe(ctrl, http, aid, 'secondary'); new_ref = rotated['providers'][aid]['apiKeyEnv']
+                check(new_ref != old_ref and rotated['providers'][aid]['models'] == [{'id': model}, {'id': 'secondary'}]
+                      and rotated['providers'][bid] == unrelated, 'rotation lost native secondary or changed unrelated owner')
+                credentials = rpc('credentials/describe', {'refs': [old_ref, new_ref, unrelated['apiKeyEnv']]})
+                check(not credentials[old_ref]['configured'] and credentials[new_ref]['configured'] and
+                      credentials[unrelated['apiKeyEnv']]['configured'], 'rotation reference ownership')
+                check(ctrl('counts')['accountPosts'] == 4, 'unexpected warm account mutation')
+                saved_rows = rows(snap); w.screenshot('owner-warm-secondary')
+                verified('owner-secondary-rotation-positive-confirmation'); finish()
+
+            stage('owner-cold-secondary')
+            with ExitStack() as s:
+                w, rpc, snap, ctrl, finish, http = launch(s, 'cold-owner')
+                cold_state = observe(ctrl, http, aid, 'secondary')
+                check(rows(snap) == saved_rows and cold_state['providers'] == rotated['providers'], 'cold native account state differs')
+                w.choose('Renamed A', 2); draft(w, 'secondary'); w.press('取消'); w.read_mode()
+                w.screenshot('owner-cold-secondary'); verified('owner-cold-native-secondary-visible-in-Qt')
+                draft(w, 'secondary'); w.click('将所选模型设为新会话默认', 'check box')
+                w.ui.wait('explicit default intent', lambda: w.node('将所选模型设为新会话默认', 'check box').states & (1 << 4))
+                w.press('保存账号'); w.read_mode(); w.acknowledged('已保存账号')
+                selected = observe(ctrl, http, aid, model)
+                check(selected['providers'] == rotated['providers'] and ctrl('counts')['accountPosts'] == 1,
+                      'explicit default choice changed provider or bypassed Qt')
+                verified('owner-explicit-Qt-selection-only'); finish()
+
+            stage('owner-cold-explicit')
+            with ExitStack() as s:
+                w, rpc, snap, ctrl, finish, http = launch(s, 'cold-owner-selected')
+                final_state = observe(ctrl, http, aid, model)
+                check(rows(snap) == saved_rows and final_state['providers'] == rotated['providers'], 'cold explicit selection changed accounts')
+                w.choose('Renamed A', 2); draft(w, model); w.press('取消'); w.read_mode()
+                w.screenshot('owner-cold-explicit')
+                check(ctrl('counts')['accountPosts'] == 0, 'cold read mutated account')
+                verified('owner-cold-explicit-native-default'); finish()
+            for k in ('hostPid', 'qtPid'):
+                check(len({r[k] for r in report['runs']}) == 3, 'reopen reused process')
+            check(not wire and not faults, 'owner selection regression issued inference')
+            report.update(passed=True, receiverRequests=[], officialOwnerSetupWrites=2,
+                          accountMutationPostsFromObserver=0, deviceOrVisualSignoff=False)
+            stage('finished')
+            print('PASS DEFAULT-02 installed Qt non-first default, rename, credential rotation, explicit choice and cold reopens')
+            return
+
         stage('first-login')
         with ExitStack() as s:
             w,rpc,snap,ctrl,finish,http=launch(s,'first');initial=snap();check(initial['accounts']==[],'dirty QA profile')
@@ -296,6 +412,8 @@ def main():
     if sys.argv[1:]==['--inside']: return inside()
     p=argparse.ArgumentParser(description=__doc__)
     for name in ('rootfs','sdk','runtime','app','output'): p.add_argument('--'+name,type=Path,required=True)
+    p.add_argument('--owner-regressions', action='store_true', help='Run only the isolated native/Qt DEFAULT-02 regression')
+    p.add_argument('--theme',choices=('dark','light'),default='light',help='Synthetic theme for the owner regression')
     a=p.parse_args();os.umask(0o077);a.output.mkdir(parents=True,exist_ok=False)
     cmd=['bwrap','--unshare-all','--new-session','--die-with-parent','--cap-drop','ALL','--clearenv','--ro-bind',a.rootfs.resolve(strict=True),'/',
          '--dev','/dev','--proc','/proc','--tmpfs','/dev/shm','--tmpfs','/tmp','--tmpfs','/run','--tmpfs','/mnt','--ro-bind',a.sdk.resolve(strict=True),'/mnt/sdk',
@@ -303,6 +421,7 @@ def main():
     env={'PATH':'/usr/bin:/bin','HOME':'/tmp/home','XDG_RUNTIME_DIR':'/tmp/run','LD_LIBRARY_PATH':'/mnt/sdk/lib','QML_IMPORT_PATH':'/mnt/sdk/lib/qt6/qml',
          'QT_QUICK_BACKEND':'software','QT_QPA_PLATFORM':'xcb','QT_ACCESSIBILITY':'1','QT_LINUX_ACCESSIBILITY_ALWAYS_ON':'1','F059_OUTER_NET':os.readlink('/proc/self/ns/net'),
          'DBUS_SYSTEM_BUS_ADDRESS':'unix:path=/run/no-system-bus','DSH_TELEMETRY_DISABLED':'1','OTEL_SDK_DISABLED':'true'}
+    if a.owner_regressions: env.update(F059_OWNER_REGRESSIONS='1', F059_OWNER_THEME=a.theme)
     for k,v in env.items(): cmd+=['--setenv',k,v]
     cmd+=['--','/bin/sh','-ec','umask 077; mkdir -p /tmp/home /tmp/run /tmp/locales /tmp/.X11-unix; chmod 1777 /tmp/.X11-unix; '
           'localedef --no-archive -i zh_CN -f UTF-8 /tmp/locales/zh_CN.UTF-8; export LOCPATH=/tmp/locales LANG=zh_CN.UTF-8 LC_ALL=zh_CN.UTF-8; exec dbus-run-session -- python3 -B /mnt/tests/account_settings/window.py --inside']

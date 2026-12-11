@@ -26,7 +26,7 @@ import tempfile
 sys.dont_write_bytecode = True
 from pe import is_system_dll, read_imports
 from verify import verify
-from evidence import qt_translation_outputs, qt_qml_dependencies, write_receipt
+from evidence import PRESET_NOTICES, qt_translation_outputs, qt_qml_dependencies, write_receipt
 from gxtk7 import URI, file_info, local_file, stage_gxtk7, stage_path
 
 HERE = Path(__file__).resolve().parent
@@ -182,6 +182,14 @@ def complete_imports(stage, runtime_dirs, architecture):
     return copied
 
 
+def stage_preset_notices(source, stage):
+    # Both CMake and prebuilt-executable deployment end in this relocatable layout.
+    for name, original in PRESET_NOTICES.items():
+        destination = stage / name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(local_file(source.parent, original), destination)
+
+
 def stage_release(build, qt, output, runtime_dirs, runner, gxtk7_prefix, architecture, source, *, skip_build=False, executable=None):
     build, qt = build.resolve(strict=True), qt.resolve(strict=True)
     source = source.resolve(strict=True)
@@ -217,13 +225,14 @@ def stage_release(build, qt, output, runtime_dirs, runner, gxtk7_prefix, archite
             read_imports(exe, architecture)
         stage.mkdir()
         shutil.copyfile(exe, stage / ENTRY)
+        stage_preset_notices(source, stage)
         gx = stage_gxtk7(gxtk7_prefix, stage, architecture)
         version, generated, qml_dependencies = deploy_qt(stage, qt, runner, gx, gxtk7_prefix, source)
         extra = complete_imports(stage, roots, architecture)
         shutil.copyfile(HERE / 'qt.conf', stage / 'qt.conf')
         write_receipt(stage, architecture, version, qt, gx, gxtk7_prefix, exe,
                       executable.relative_to(build).as_posix() if executable is not None else (bindir / ENTRY).as_posix(),
-                      extra, generated, qml_dependencies)
+                      extra, generated, qml_dependencies, source)
         result = verify(stage, architecture)
         prebuilt = None
         if executable is not None:

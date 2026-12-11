@@ -12,6 +12,7 @@ import type { AgentDefaultModelConfig } from '@deepseek-ai/dsh-agent-default-mod
 import type { LlmConfigurableProvider, LlmProviderInfo, LlmRuntime } from '@deepseek-ai/dsh-llm';
 import type { ModelSelection } from '@deepseek-ai/dsh-agent';
 import type { Entry } from '@deepseek-ai/cordis-plugin-loader';
+import { tokenPlanContextWindow } from './token-plan-capacity.js';
 
 const headers = { 'Cache-Control': 'no-store' };
 const accountId = /^gxde-account-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -63,6 +64,7 @@ interface Action {
   name?: string;
   baseURL?: string;
   model?: string;
+  defaultModel?: string;
   secret?: string;
   catalog?: { proof: string; models: string[] };
 }
@@ -95,7 +97,7 @@ async function readAction(request: Request): Promise<Action> {
   if (input.op !== 'create' && input.op !== 'edit' && input.op !== 'delete' && input.op !== 'switch' && input.op !== 'discover') throw invalid();
   const editing = input.op === 'create' || input.op === 'edit';
   if (!only(input, [...base, ...(input.op === 'create' ? [] : ['id']), ...(editing ? ['name', 'baseURL', 'model', 'secret'] : []),
-    ...(input.op === 'edit' ? ['catalog'] : []), ...(input.op === 'discover' ? ['baseURL'] : [])])) throw invalid();
+    ...(input.op === 'edit' ? ['catalog', 'defaultModel'] : []), ...(input.op === 'discover' ? ['baseURL'] : [])])) throw invalid();
   const result: Action = { op: input.op, revision: input.revision, defaultRevision: input.defaultRevision };
   if (input.op !== 'create') {
     if (typeof input.id !== 'string' || !accountId.test(input.id)) throw invalid();
@@ -115,6 +117,10 @@ async function readAction(request: Request): Promise<Action> {
     result.name = text(input.name, 128);
     result.baseURL = endpoint(input.baseURL);
     result.model = text(input.model, 256);
+    if (input.defaultModel !== undefined) {
+      result.defaultModel = text(input.defaultModel, 256);
+      if (result.defaultModel !== result.model) throw invalid();
+    }
     if (input.secret !== undefined) {
       if (typeof input.secret !== 'string' || input.secret.length > 16384) throw invalid();
       const secret = input.secret.trim();
@@ -203,10 +209,12 @@ interface ManagedAccount {
   credential: CredentialInfo;
   credentialVersion: number;
 }
+type CredentialGeneration = Pick<ManagedAccount, 'ref' | 'credentialVersion'>;
 interface State { config: Configuration; accounts: ManagedAccount[] }
 interface Snapshot {
   accounts: { id: string; name: string; baseURL: string; model: string; configured: boolean; models?: string[] }[];
   activeId: string;
+  defaultSelection?: ModelSelection;
   revision: number;
   defaultRevision: number;
 }
@@ -388,7 +396,7 @@ class AccountRoute {
     return current;
   }
 
-  private snapshot(state: State, catalog = false): Snapshot {
+  private snapshot(state: State, catalog = false, selection = false): Snapshot {
     const { config, accounts } = state;
     const accountFacts = [config.providers, config.directory, config.routes,
       accounts.map(row => [row.id, row.credential, row.credentialVersion, row.configured])];
@@ -403,7 +411,8 @@ class AccountRoute {
     this.last = { config, accountFacts, defaultFacts, revision: rev, defaultRevision: def };
     return { accounts: accounts.map(({ id, name, baseURL, model, configured, profile }) => ({ id, name, baseURL, model, configured,
       ...(catalog ? { models: profile.models.map(row => row.id as string) } : {}) })),
-      activeId: accounts.find(row => row.id === config.selection.provider && row.model === config.selection.model)?.id ?? '',
+      activeId: accounts.find(row => row.id === config.selection.provider)?.id ?? '',
+      ...(selection ? { defaultSelection: config.selection } : {}),
       revision: rev, defaultRevision: def };
   }
 
@@ -443,8 +452,9 @@ class AccountRoute {
       if (typeof model.id !== 'string' || !model.id || model.id.length > 256 || model.id.trim() !== model.id
         || /[\u0000-\u001f\u007f]/.test(model.id) || seen.has(model.id)) throw new AccountFailure(502, 'catalog-invalid');
       seen.add(model.id);
-      // Keep existing per-model overrides at this exact endpoint when discovery has no replacement.
-      const row: ObjectValue = { ...account.profile.models.find(row => row.id === model.id), id: model.id };
+      // No stored field proves manual provenance. Omitted supplier facts stay unknown,
+      // even when the saved credential and full URL have not changed.
+      const row: ObjectValue = { id: model.id };
       for (const key of ['name', 'contextWindow', 'maxTokens', 'pricing', 'priceDescription'] as const) {
         if (model[key] !== undefined) row[key] = model[key];
       }
@@ -468,18 +478,30 @@ class AccountRoute {
     this.fresh(proof.state, authorize);
   }
 
-  private async stageCredential(state: State, id: string, secret: string, authorize: Authorize): Promise<CredentialRef> {
+  private assertCredential(ref: CredentialRef, version: number): void {
+    if ((this.credentialVersions.get(ref) ?? 0) !== version) throw conflict();
+  }
+
+  private async stageCredential(state: State, id: string, secret: string, authorize: Authorize): Promise<CredentialGeneration> {
     const ref = `${referencePrefix(id)}${randomUUID().replaceAll('-', '_').toUpperCase()}` as CredentialRef;
+    const version = this.credentialVersions.get(ref) ?? 0;
+    // The native provider notifies once for the committed set. Never adopt a later
+    // writer's generation merely because describe() still reports a configured key.
+    const staged = { ref, credentialVersion: version + 1 };
     await withFileLock(join(state.config.native.profile.dir, 'package.json'), async () => {
       const config = this.fresh(state, authorize);
       this.exclusive(config, ref);
+      this.assertCredential(ref, version);
       const before = await config.native.credentials.describe(ref);
       this.fresh(state, authorize);
+      this.assertCredential(ref, version);
       if (before.configured || !before.writable) throw conflict();
       try {
         await config.native.credentials.set(ref, secret);
+        this.assertCredential(ref, staged.credentialVersion);
         const after = await config.native.credentials.describe(ref);
         this.fresh(state, authorize);
+        this.assertCredential(ref, staged.credentialVersion);
         if (!after.configured || !after.writable || after.source !== 'file') throw partial();
       } catch (error) {
         // The new reference is not live yet. Remove it under the same profile fence or report an uncertain partial write.
@@ -488,30 +510,42 @@ class AccountRoute {
           const current = this.inspect();
           if (!sameNative(config.native, current.native)) throw conflict();
           this.exclusive(current, ref);
+          this.assertCredential(ref, staged.credentialVersion);
+          const info = await config.native.credentials.describe(ref);
+          authorize();
+          const retiring = this.inspect();
+          if (!sameConfiguration(current, retiring) || !info.configured || !info.writable || info.source !== 'file') throw conflict();
+          this.assertCredential(ref, staged.credentialVersion);
+          this.exclusive(retiring, ref);
           await config.native.credentials.unset(ref);
-          if ((await config.native.credentials.describe(ref)).configured) throw partial();
-          this.credentialVersions.delete(ref);
+          if ((await config.native.credentials.describe(ref)).configured
+            || (this.credentialVersions.get(ref) ?? 0) !== staged.credentialVersion + 1) throw partial();
         } catch { throw partial(); }
         throw error instanceof AccountFailure ? error : new AccountFailure(500, 'mutation-failed');
       }
     });
-    return ref;
+    return staged;
   }
 
-  private async retire(ref: CredentialRef, native: Native, authorize: Authorize, expected?: State): Promise<void> {
+  private async retire(credential: CredentialGeneration, native: Native, authorize: Authorize, expected?: State): Promise<void> {
+    const { ref, credentialVersion } = credential;
     // Same lock used by ConfigEditor: another native writer cannot adopt a reference between the scan and unset.
     await withFileLock(join(native.profile.dir, 'package.json'), async () => {
       authorize();
       const config = expected ? this.fresh(expected, authorize) : this.inspect();
       if (!sameNative(native, config.native)) throw conflict();
       this.exclusive(config, ref);
+      this.assertCredential(ref, credentialVersion);
       const info = await native.credentials.describe(ref);
       authorize();
-      if (!info.writable || (info.configured && info.source !== 'file')) throw conflict();
+      const current = expected ? this.fresh(expected, authorize) : this.inspect();
+      if (!sameConfiguration(config, current) || credentialVersion !== (this.credentialVersions.get(ref) ?? 0)
+        || !info.writable || (info.configured && info.source !== 'file')) throw conflict();
+      this.exclusive(current, ref);
       await native.credentials.unset(ref);
       const after = await native.credentials.describe(ref);
-      if (after.configured) throw partial();
-      this.credentialVersions.delete(ref);
+      if (after.configured || (this.credentialVersions.get(ref) ?? 0) !== credentialVersion + Number(info.configured)) throw partial();
+      // Keep generations monotonic: stale cleanup must never match a reused reference.
     });
   }
 
@@ -530,6 +564,11 @@ class AccountRoute {
         return intended;
       });
       const after = await this.read(authorize);
+      // Readback may observe a later credential writer. It must not replace the
+      // generations that authorized this write, especially before retiring an old key.
+      for (const account of state.accounts) this.assertCredential(account.ref, account.credentialVersion);
+      if (kind === 'providers') this.assertDefault(state.config, after.config);
+      else this.assertProviders(state.config, after.config);
       const actual = kind === 'providers' ? after.config.providerEntry : after.config.defaultEntry;
       if (!sameIdentity(actual, entry) || !isDeepStrictEqual(actual.options.config ?? {}, intended)) throw partial();
       return after;
@@ -539,6 +578,12 @@ class AccountRoute {
     }
   }
 
+  private assertProviders(expected: Configuration, current: Configuration): void {
+    if (!sameNative(expected.native, current.native) || !sameIdentity(expected.providerEntry, current.providerEntry)
+      || !sameIdentity(expected.providerFiber, current.providerFiber) || !isDeepStrictEqual(expected.providers, current.providers)
+      || !isDeepStrictEqual(expected.directory, current.directory) || !isDeepStrictEqual(expected.routes, current.routes)) throw conflict();
+  }
+
   private assertDefault(expected: Configuration, current: Configuration): void {
     if (!sameNative(expected.native, current.native) || !sameIdentity(expected.defaultEntry, current.defaultEntry)
       || !sameIdentity(expected.defaultFiber, current.defaultFiber) || !isDeepStrictEqual(expected.defaults, current.defaults)
@@ -546,30 +591,48 @@ class AccountRoute {
   }
 
   private async setDefault(state: State, account: ManagedAccount, authorize: Authorize,
-    expectedDefault: Configuration = state.config): Promise<State> {
+    expectedDefault: Configuration = state.config, model = account.model): Promise<State> {
     this.assertDefault(expectedDefault, state.config);
     if (!account.configured) throw unavailable();
-    await state.config.native.llm.resolveCallConfig({ ...expectedDefault.selection, provider: account.id, model: account.model });
+    const selection: ModelSelection = { provider: account.id, model };
+    try {
+      const effort = expectedDefault.selection.reasoningEffort;
+      if (effort !== undefined) {
+        const info = await state.config.native.llm.resolveModelInfo(account.id, model);
+        this.fresh(state, authorize);
+        if (info.reasoning?.efforts.some(row => row.id === effort)) selection.reasoningEffort = effort;
+      }
+      await state.config.native.llm.resolveCallConfig(selection);
+    } catch (error) {
+      this.fresh(state, authorize);
+      throw error instanceof AccountFailure ? error : new AccountFailure(422, 'invalid-selection');
+    }
     this.fresh(state, authorize);
-    const after = await this.writeConfig(state, 'defaults', authorize, (raw, current) => {
-      // A provider edit cannot adopt a newer default revision and switch another writer's selection back.
+    if (isDeepStrictEqual(state.config.selection, selection)) return state;
+    const after = await this.writeConfig(state, 'defaults', authorize, (_raw, current) => {
+      // The native default owner saves a complete selection, not a merge with old effort.
+      // Retain that behavior while checking the expected owner/revision under its editor lock.
       this.assertDefault(expectedDefault, current);
-      return { ...raw, provider: account.id, model: account.model };
+      return { ...selection };
     });
-    if (after.config.selection.provider !== account.id || after.config.selection.model !== account.model) throw partial();
+    if (!isDeepStrictEqual(after.config.selection, selection)) throw partial();
     return after;
   }
 
-  private async mutate(action: Action, authorize: Authorize, includeCatalog: boolean): Promise<Snapshot> {
+  private async mutate(action: Action, authorize: Authorize, includeCatalog: boolean, includeSelection: boolean): Promise<Snapshot> {
     // The same endpoint can expose different upstream accounts to different keys.
     // Discovery attests the saved credential, never a replacement supplied at Save.
-    if (action.catalog && action.secret) throw new AccountFailure(400, 'catalog-credential-change');
+    if (action.catalog && action.secret) {
+      const proof = this.catalogs.get(action.catalog.proof);
+      if (proof && sameIdentity(proof.subject, authorize())) this.catalogs.delete(action.catalog.proof);
+      throw new AccountFailure(400, 'catalog-credential-change');
+    }
     let state = await this.read(authorize);
     const before = this.snapshot(state);
     if (action.revision !== before.revision || action.defaultRevision !== before.defaultRevision) throw conflict();
     const account = action.op === 'create' ? undefined : state.accounts.find(row => row.id === action.id);
     if (action.op !== 'create' && !account) throw new AccountFailure(404, 'not-found');
-    if (action.op === 'switch') return this.snapshot(await this.setDefault(state, account!, authorize), includeCatalog);
+    if (action.op === 'switch') return this.snapshot(await this.setDefault(state, account!, authorize), includeCatalog, includeSelection);
     if (action.op === 'delete' && state.config.selection.provider === account!.id) throw new AccountFailure(409, 'active-account');
     if (action.op === 'create' && state.accounts.length >= maxAccounts) throw new AccountFailure(413, 'limit');
     const sameEndpoint = account !== undefined && action.baseURL !== undefined && new URL(action.baseURL).href === new URL(account.baseURL).href;
@@ -583,20 +646,36 @@ class AccountRoute {
     const id = account?.id ?? `gxde-account-${randomUUID()}`;
     const wasActive = state.config.selection.provider === id;
     const originalDefault = state.config;
+    if (action.defaultModel !== undefined && !wasActive) throw invalid();
+    // Without a replacement key, this known default-selection refusal must precede
+    // even the provider rename/model reorder, not become a partial write afterwards.
+    if (action.defaultModel !== undefined && !action.secret && !account!.credential.configured) throw unavailable();
+    if (catalog && wasActive && action.defaultModel === undefined
+      && !catalog.models.some(row => row.id === originalDefault.selection.model)) throw new AccountFailure(409, 'active-account');
+    let models: ObjectValue[] = [];
+    if (action.op !== 'delete') {
+      // A replacement credential at the same URL may represent a different upstream account.
+      // Only the submitted bootstrap and the independently owned native default survive it.
+      const previousModels = catalog?.models ?? (sameEndpoint && !action.secret ? account!.profile.models : []);
+      const existing = previousModels.find(row => row.id === action.model);
+      const presetWindow = existing?.contextWindow === undefined ? tokenPlanContextWindow(action.baseURL!, action.model!) : undefined;
+      const selected = presetWindow === undefined ? (existing ?? { id: action.model! })
+        : { ...existing, id: action.model!, contextWindow: presetWindow };
+      models = [selected, ...previousModels.filter(row => row.id !== action.model)];
+      if (wasActive && action.defaultModel === undefined && !models.some(row => row.id === originalDefault.selection.model)) {
+        const contextWindow = tokenPlanContextWindow(action.baseURL!, originalDefault.selection.model);
+        models.push({ id: originalDefault.selection.model, ...(contextWindow === undefined ? {} : { contextWindow }) });
+      }
+      if (models.length > maxModels) throw new AccountFailure(413, 'limit');
+    }
     const native = state.config.native;
-    let staged: CredentialRef | undefined;
+    let staged: CredentialGeneration | undefined;
     let changed = false;
     try {
       if (action.secret) staged = await this.stageCredential(state, id, action.secret, authorize);
-      const ref = staged ?? account?.ref;
-      let next: ObjectValue | undefined;
-      if (action.op !== 'delete') {
-        const previousModels = catalog?.models ?? (sameEndpoint ? account!.profile.models : []);
-        const selected = previousModels.find(row => row.id === action.model) ?? { id: action.model! };
-        const models = [selected, ...previousModels.filter(row => row.id !== action.model)];
-        if (models.length > maxModels) throw new AccountFailure(413, 'limit');
-        next = { api: 'openai-completions', apiKeyEnv: ref!, displayName: action.name!, baseURL: action.baseURL!, models };
-      }
+      const ref = staged?.ref ?? account?.ref;
+      const next = action.op === 'delete' ? undefined
+        : { api: 'openai-completions', apiKeyEnv: ref!, displayName: action.name!, baseURL: action.baseURL!, models };
       state = await this.writeConfig(state, 'providers', authorize, (raw, current) => {
         const routes = { ...providers(raw) };
         if (account) {
@@ -605,7 +684,10 @@ class AccountRoute {
           this.exclusive(current, account.ref, id);
         } else if (Object.hasOwn(routes, id) || Object.hasOwn(providers(current.providers.base), id)
           || current.directory.some(row => row.provider === id) || current.routes.some(row => row.id === id)) throw conflict();
-        if (staged) this.exclusive(current, staged);
+        if (staged) {
+          this.assertCredential(staged.ref, staged.credentialVersion);
+          this.exclusive(current, staged.ref);
+        }
         if (next) routes[id] = next;
         else {
           if (current.selection.provider === id) throw new AccountFailure(409, 'active-account');
@@ -616,15 +698,17 @@ class AccountRoute {
       changed = true;
       if (next) {
         const saved = state.accounts.find(row => row.id === id);
-        if (!saved || !isDeepStrictEqual(saved.profile, next) || (staged && !saved.configured)) throw partial();
+        if (!saved || !isDeepStrictEqual(saved.profile, next)
+          || (staged && (!saved.configured || saved.credentialVersion !== staged.credentialVersion))) throw partial();
         if (wasActive) {
           this.assertDefault(originalDefault, state.config);
-          if (state.config.selection.model !== saved.model) state = await this.setDefault(state, saved, authorize, originalDefault);
+          if (action.defaultModel !== undefined || catalog || staged || !sameEndpoint)
+            state = await this.setDefault(state, saved, authorize, originalDefault, action.defaultModel ?? originalDefault.selection.model);
         }
       } else if (state.accounts.some(row => row.id === id)) throw partial();
-      if (account && (action.op === 'delete' || staged)) await this.retire(account.ref, native, authorize, state);
+      if (account && (action.op === 'delete' || staged)) await this.retire(account, native, authorize, state);
       this.fresh(state, authorize);
-      return this.snapshot(state, includeCatalog);
+      return this.snapshot(state, includeCatalog, includeSelection);
     } catch (error) {
       if (staged) {
         try { await this.retire(staged, native, authorize); }
@@ -641,17 +725,19 @@ class AccountRoute {
       try {
         const authorize = this.authorize(request);
         const url = new URL(request.url);
-        if ((url.search && url.search !== '?catalog=1') || url.hash) throw invalid();
-        const includeCatalog = url.search === '?catalog=1';
+        if (url.hash || [...url.searchParams].some(([key, value]) => (key !== 'catalog' && key !== 'selection')
+          || value !== '1' || url.searchParams.getAll(key).length !== 1)) throw invalid();
+        const includeCatalog = url.searchParams.has('catalog');
+        const includeSelection = url.searchParams.has('selection');
         if (request.method !== 'GET' && request.method !== 'POST') throw new AccountFailure(405, 'invalid-request');
         if (this.pending >= 32) throw unavailable();
         ++this.pending;
         const operation = this.queue.then(async () => {
           authorize();
           const action = request.method === 'POST' ? await readAction(request) : undefined;
-          const result = !action ? this.snapshot(await this.read(authorize), includeCatalog)
+          const result = !action ? this.snapshot(await this.read(authorize), includeCatalog, includeSelection)
             : action.op === 'discover' ? await this.discover(action, authorize, request.signal)
-            : await this.mutate(action, authorize, includeCatalog);
+            : await this.mutate(action, authorize, includeCatalog, includeSelection);
           authorize();
           return Response.json(result, { headers });
         });
