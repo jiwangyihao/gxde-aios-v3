@@ -1,6 +1,6 @@
 # GXDE OS 实机图库
 
-本页展示 **36 张** GXDE OS 25.5 应用窗口截图。每张列出实际受测提交、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
+本页展示 **37 张** GXDE OS 25.5 应用窗口截图。每张列出实际受测提交、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
 
 图片仅含自有应用窗口和合成资料。五张设置页用可见的「已遮盖」遮住环境值；遮盖区外像素与原窗一致。其余均为原 PNG。每张发布图按独立窗口几何复扫，内框中完全透明的像素数均为 0。
 
@@ -18,6 +18,7 @@
 | [深色摄影首页](images/current-home-dark-photo.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `e1b4d87adbc3c3d9b9f74b2e3cf579ec7cf2e0d97c1c64325d0bd235b4c6179c` |
 | [浅色首页，未启用背景](images/current-home-light-plain.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `fb3571462c989e2caa3156c64d0cf92b3a3e1a8afcb16e0f71db9d18f71ff6a5` |
 | [深色首页，未启用背景](images/current-home-dark-plain.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `12c474a9082ff358996f4610efd0516d22578dd9e04b011493e55bfb16a78023` |
+| [普通聊天：浅色、无壁纸、思考收起](images/current-chat-collapsed.png) | `34881735` | 900×620 | `7ff9af86790820f3554b1a3d0b8a0eb6705edeac2e097738e6bd62b6b1350bcc` |
 | [Code：两个进行中的子任务均展开](images/current-chat-code-two-live-children.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `904f8ba8dddde77d1dc6777e952031ca88a458afe56422380d5f27940fdfad2d` |
 | [ACP 提问：两项未选、提交禁用](images/current-chat-question-unselected.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `f6ef116624ac37e34ae938feed037d5e2d95a00de23e33898db725cdd85666ab` |
 | [浅色标题菜单：外观子菜单](images/current-menu-light-appearance.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `9e6312cbd0dbb3bf83820dca2aac1da3eb7a2c5bb0cf4c9068b6897740e025cf` |
@@ -28,7 +29,7 @@
 | [深色标题菜单：背景未勾选](images/current-menu-dark-background-off.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `a4e35c227fb614f77fe5ece69506b8d30f3c85e1375e8e18f75d34498dd1d1aa` |
 | [侧栏「更多」：五项动作实际位于主窗右下](images/current-menu-sidebar-more-right-81409.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `3082e931c66518ea95d1842b6f17f866d63db74d5d4d0d0e76b53e17bfa6011a` |
 
-**普通聊天和工具卡菜单暂不配图。** 已撤下三张旧聊天图。无壁纸思考收起态已有新版原窗，尚未经目检放行；无壁纸展开、摄影壁纸展开，以及成功工具卡和分支菜单的浅深四帧仍待补。批量删除的选择、确认和逐项结果也没有获准展示的同状态图，不能用侧栏「更多」代替。
+普通聊天仅放行了上表的**浅色、无壁纸、思考收起**原图。与原版相比，两图滚动位置不同，表格宽度分别为 v3 的 527 像素和原版约 588 像素。无壁纸展开、摄影壁纸展开、工具卡及分支菜单的浅深四帧，以及新版模型请求页和未勾选 PNG 的“更多”展开态，共八个状态仍待实拍。批量删除的选择、确认和结果也不由这张图佐证。
 
 Code 只展示两个子任务均展开；提问卡只展示两项未选、提交禁用，操作栏上方状态字仍有局部裁切。双收、仅开一项、已选待提交只有 `ee6aa931` 旧图。侧栏「更多」图是 `81409ecf` 主窗右下实际位置，不是 `54534a36` 的贴开关位置；后者没有该帧独立的接缝几何，不借用音频帧的准入结论。
 
@@ -88,7 +89,7 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 
 ## 逐图替换清单
 
-首次刷新以 [`2b62644f`](https://github.com/jiwangyihao/gxde-aios-v3/commit/2b62644f8fdb0c01876257847fca706c5d8bb0ed) 的 190 个文件为准：原名保留 5 个、另用新路径 36 个。成功工具卡改版后撤下 `current-chat-expanded.png`、`current-chat-collapsed.png`、`current-chat-expanded-photo.png`；本次再撤下 `current-settings-model-redacted.png` 和 `current-factory-png-more-expanded.png`。这五个文件名仅用于追溯，不作新版展示。
+首次刷新以 [`2b62644f`](https://github.com/jiwangyihao/gxde-aios-v3/commit/2b62644f8fdb0c01876257847fca706c5d8bb0ed) 的 190 个文件为准：原名保留 5 个、另用新路径 36 个。成功工具卡改版后撤下三张旧聊天图；这次只在 `current-chat-collapsed.png` 原路径放入 `34881735` 的新版收起态。`current-chat-expanded.png`、`current-chat-expanded-photo.png`、`current-settings-model-redacted.png` 和 `current-factory-png-more-expanded.png` 仍未恢复。
 
 “同态换图”表示同一可见状态；“同页面新版展示”只说明该页面改版后的样子，不把新图当作旧功能操作的证据。没有新版同态图的历史操作或缺陷沿用当时的文字、版本和结论。Windows、macOS 的旧图不以 Linux 图替代。
 
@@ -192,7 +193,7 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 | `f140-disabled-default-temperature.png` | 旧模型请求页已撤 | 新版同状态实拍待补 |
 | `f141-pinned-and-regular.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
 | `f143-readonly-rollback.png` | 同页面新版展示 | [数据目录：选中本节，使用合成目录](images/current-settings-data.png) |
-| `integrated-chat-table.png` | 思考收起态的旧图已撤 | 等待改版后的同态图 |
+| `integrated-chat-table.png` | 旧图已撤；仅展示新版收起态 | [浅色、无壁纸、思考收起](images/current-chat-collapsed.png) |
 | `integrated-home-dark.png` | 原图移名 | [深色摄影首页](images/current-home-dark-photo.png) |
 | `integrated-menu-dark.png` | 原图移名 | [深色标题菜单：背景已勾选](images/current-menu-dark-background-on.png) |
 | `lnx-001-after.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
