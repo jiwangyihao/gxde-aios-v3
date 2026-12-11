@@ -11,7 +11,7 @@
  * `ctx.llm`.
  * @module @deepseek-ai/dsh-web-search-perplexity/provider
  */
-@@ -19,33 +19,51 @@
+@@ -19,33 +19,188 @@
  const PERPLEXITY_DEFAULT_MAX_TOKENS = 1024;
  /** Attribution header sent on every request. Bump with the package version. */
  const USER_AGENT = "deepseek-harness/0.0.1";
@@ -50,6 +50,146 @@
 +	if (typeof row?.date === "string" && row.date.trim()) source.publishedAt = row.date;
 +	return source;
 +}
++// Index equal-length closing runs once: unmatched backticks never cause suffix rescans.
++function* inlineCodeRanges(text, start, end) {
++	const runs = [];
++	for (let offset = start; offset < end;) {
++		if (text[offset] !== "`") {
++			offset++;
++			continue;
++		}
++		const from = offset;
++		while (offset < end && text[offset] === "`") offset++;
++		let escapeStart = from;
++		while (escapeStart > start && text[escapeStart - 1] === "\\") escapeStart--;
++		runs.push({ start: from, end: offset, size: offset - from, escaped: (from - escapeStart) % 2 });
++	}
++	const next = new Map();
++	for (let index = runs.length - 1; index >= 0; index--) {
++		const run = runs[index];
++		// Outside code a backslash escapes only the first tick; inside, it escapes none.
++		run.close = next.get(run.size - run.escaped);
++		next.set(run.size, index);
++	}
++	for (let index = 0; index < runs.length; index++) {
++		const run = runs[index];
++		if (run.close === void 0) continue;
++		yield [run.start + run.escaped, runs[run.close].end];
++		index = run.close;
++	}
++}
++function markdownPrefix(line, quoteLimit = Infinity) {
++	let offset = 0, quotes = 0;
++	for (;;) {
++		let indent = 0;
++		while (line[offset] === " " || line[offset] === "\t") {
++			indent += line[offset++] === "\t" ? 4 - indent % 4 : 1;
++		}
++		if (quotes === quoteLimit || indent > 3 || line[offset] !== ">") return { offset, indent, quotes };
++		offset++;
++		if (line[offset] === " " || line[offset] === "\t") offset++;
++		quotes++;
++	}
++}
++// A code-boundary scanner, not a renderer: paragraphs, headings, explicit blockquotes,
++// space-padded list nesting, indented code and CommonMark backtick/tilde fences.
++function* markdownCodeRanges(text) {
++	const breaks = /\r\n?|\n/g;
++	const lists = [];
++	let offset = 0, listQuotes = 0, paragraph = -1, paragraphQuotes = 0, paragraphIndent = 0, block;
++	while (offset < text.length) {
++		const start = offset;
++		const ending = breaks.exec(text);
++		const end = ending ? ending.index : text.length;
++		offset = ending ? breaks.lastIndex : text.length;
++		const line = text.slice(start, end);
++		if (block) {
++			const prefix = markdownPrefix(line, block.quotes);
++			const blank = prefix.offset === line.length;
++			const inside = prefix.quotes === block.quotes && (blank || prefix.indent >= block.indent);
++			if (inside && block.marker) {
++				let size = 0;
++				while (line[prefix.offset + size] === block.marker) size++;
++				if (prefix.indent - block.indent <= 3 && size >= block.size && /^[ \t]*$/.test(line.slice(prefix.offset + size))) {
++					yield [block.start, offset];
++					block = void 0;
++				}
++				continue;
++			}
++			if (inside && (blank || prefix.indent >= block.indent + 4)) continue;
++			yield [block.start, start];
++			block = void 0;
++		}
++		const prefix = markdownPrefix(line);
++		let body = line.slice(prefix.offset), indent = prefix.indent;
++		if (prefix.quotes !== listQuotes) {
++			lists.length = 0;
++			listQuotes = prefix.quotes;
++		}
++		if (body) while (lists.length && indent < lists[lists.length - 1]) lists.pop();
++		let base = lists[lists.length - 1] ?? 0, newItem = false;
++		const thematic = /^(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/.test(body);
++		if (!thematic) {
++			while (indent - base <= 3) {
++				const marker = /^(?:[-+*]|\d{1,9}[.)]) {1,4}(?=[^ \t]|$)/.exec(body);
++				if (!marker) break;
++				body = body.slice(marker[0].length);
++				indent += marker[0].length;
++				lists.push(base = indent);
++				newItem = true;
++			}
++		}
++		if (paragraph >= 0 && (newItem || prefix.quotes !== paragraphQuotes || base !== paragraphIndent)) {
++			yield* inlineCodeRanges(text, paragraph, start);
++			paragraph = -1;
++		}
++		if (!body || thematic || /^(?:=+|-+)[ \t]*$/.test(body)) {
++			if (paragraph >= 0) yield* inlineCodeRanges(text, paragraph, start);
++			paragraph = -1;
++			continue;
++		}
++		const relativeIndent = indent - base;
++		const marker = body[0];
++		let size = 0;
++		if (marker === "`" || marker === "~") while (body[size] === marker) size++;
++		if (relativeIndent <= 3 && size >= 3 && (marker !== "`" || body.indexOf("`", size) < 0)) {
++			if (paragraph >= 0) yield* inlineCodeRanges(text, paragraph, start);
++			paragraph = -1;
++			block = { start, quotes: prefix.quotes, indent: base, marker, size };
++			continue;
++		}
++		if (relativeIndent >= 4 && paragraph < 0) {
++			block = { start, quotes: prefix.quotes, indent: base };
++			continue;
++		}
++		if (relativeIndent <= 3 && /^#{1,6}(?:[ \t]|$)/.test(body)) {
++			if (paragraph >= 0) yield* inlineCodeRanges(text, paragraph, start);
++			yield* inlineCodeRanges(text, start, offset);
++			paragraph = -1;
++			continue;
++		}
++		if (paragraph < 0) {
++			paragraph = start;
++			paragraphQuotes = prefix.quotes;
++			paragraphIndent = base;
++		}
++	}
++	if (block) yield [block.start, text.length];
++	else if (paragraph >= 0) yield* inlineCodeRanges(text, paragraph, text.length);
++}
++function validateProseCitations(content, visible) {
++	const references = /\[\s*(\d+(?:\s*,\s*\d+)*)\s*\]/g;
++	let match = references.exec(content);
++	if (!match) return;
++	const ranges = markdownCodeRanges(content);
++	let code = ranges.next().value;
++	do {
++		while (code && code[1] <= match.index) code = ranges.next().value;
++		if (code && code[0] <= match.index && match.index + match[0].length <= code[1]) continue;
++		if (match[1].split(",").some(id => Number(id) < 1 || Number(id) > visible))
++			throw new WebError("Perplexity answer references an unavailable citation", "WEB_INVALID_CITATION");
++	} while ((match = references.exec(content)));
++}
 +function mapPerplexityResponse(response, maxResults) {
  	const content = response.choices?.[0]?.message?.content;
 -	const sources = response.search_results !== void 0 ? response.search_results.map(mapPerplexityResult) : (response.citations ?? []).map((url) => ({ url }));
@@ -76,10 +216,7 @@
 +	if (hasAnswer && !sources.length) throw new WebError("Perplexity returned an answer without usable sources", "WEB_UNSOURCED_ANSWER");
 +	if (hasAnswer) {
 +		const visible = Math.min(citations.length, maxResults ?? citations.length);
-+		for (const [, group] of content.matchAll(/\[\s*(\d+(?:\s*,\s*\d+)*)\s*\]/g)) {
-+			if (group.split(",").some(id => Number(id) < 1 || Number(id) > visible))
-+				throw new WebError("Perplexity answer references an unavailable citation", "WEB_INVALID_CITATION");
-+		}
++		validateProseCitations(content, visible);
 +	}
  	return {
 -		...content != null && content.length > 0 ? { content } : {},
@@ -87,7 +224,7 @@
  		sources,
  		truncated: false
  	};
-@@ -99,8 +117,9 @@
+@@ -99,8 +254,9 @@
  			throw new WebError(message, "WEB_PROVIDER_ERROR");
  		}
  		try {

@@ -7,8 +7,8 @@
   "entrySha256": "6b93dc7a5b140ea82e042c934766427bee8e36aadd29392cd1f78e65a1577e1b",
   "distributionPatch": {
     "file": "citation-order.patch",
-    "sha256": "3fb744872298d4eaae2b26913004b2d766d082c0d35aeefc194cae63d3c912ec",
-    "installedEntrySha256": "9729194af410da86bda99ea0d45c03ed4cc80d0d3bc4b39fd7ce3775af6158b8"
+    "sha256": "88d5e86faffe82753f12c328a6ac900cfb9e684f1533e952947862518ec37d1c",
+    "installedEntrySha256": "661e6aaf67713a9c6d103be48f88626f17ebc5fd4ee68bbf5e204e2644405b82"
   },
   "packageJsonSha256": "99f9410b55634eb1c95fba345665d892cf62ebd6ae15808aa9591e268c6e1e1c",
   "metadata": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-web-search-perplexity/0.2.2-rc.1",

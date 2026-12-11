@@ -184,6 +184,156 @@
       "expectedError": {"code": "WEB_PROVIDER_ERROR", "messagePrefix": "Perplexity search request failed:"},
       "status": "accepted",
       "meaning": "The unmodified native client refuses redirects before contacting the redirect target."
+    },
+    {
+      "id": "w5-literal-control",
+      "response": {"choices": [{"message": {"content": "Read the first element with `values.at(0)`. See the guide [1]."}}], "citations": ["$CITATION_ORIGIN/guide"], "search_results": [{"url": "$CITATION_ORIGIN/guide", "title": "Guide"}]},
+      "expected": {"content": "Read the first element with `values.at(0)`. See the guide [1].", "sources": [{"url": "$CITATION_ORIGIN/guide", "title": "Guide"}], "truncated": false},
+      "status": "accepted", "meaning": "The control retains its Markdown and the real guide source."
+    },
+    {
+      "id": "w5-literal-code-index",
+      "response": {"choices": [{"message": {"content": "Read the first element with `values[0]`. See the guide [1]."}}], "citations": ["$CITATION_ORIGIN/guide"], "search_results": [{"url": "$CITATION_ORIGIN/guide", "title": "Guide"}]},
+      "expected": {"content": "Read the first element with `values[0]`. See the guide [1].", "sources": [{"url": "$CITATION_ORIGIN/guide", "title": "Guide"}], "truncated": false},
+      "status": "accepted", "meaning": "Array indexing inside inline code is not a citation. Preserve the exact answer and guide source."
+    },
+    {
+      "id": "w5-truly-missing-second",
+      "response": {"choices": [{"message": {"content": "Read the first element. See the guide [2]."}}], "citations": ["$CITATION_ORIGIN/guide"], "search_results": [{"url": "$CITATION_ORIGIN/guide", "title": "Guide"}]},
+      "expectedError": {"code": "WEB_INVALID_CITATION", "message": "Perplexity answer references an unavailable citation"},
+      "status": "accepted", "meaning": "A truly missing second guide remains an unavailable citation, not an accepted answer."
+    },
+    {
+      "id": "markdown-post-code-zero",
+      "response": {"choices": [{"message": {"content": "Read `values[0]`. See the guide [0]."}}], "citations": ["https://guide.invalid/reference"]},
+      "expectedError": {"code": "WEB_INVALID_CITATION", "message": "Perplexity answer references an unavailable citation"},
+      "status": "accepted", "meaning": "A zero in prose remains invalid after a legitimate code span."
+    },
+    {
+      "id": "markdown-post-code-missing",
+      "response": {"choices": [{"message": {"content": "Read `values[0]`. See the guide [2]."}}], "citations": ["https://guide.invalid/reference"]},
+      "expectedError": {"code": "WEB_INVALID_CITATION", "message": "Perplexity answer references an unavailable citation"},
+      "status": "accepted", "meaning": "Skipping a code index cannot skip a later unavailable reference."
+    },
+    {
+      "id": "markdown-post-code-grouped",
+      "response": {"choices": [{"message": {"content": "Read `values[0]`. Compare the guides [1, 2]."}}], "citations": ["https://guide.invalid/reference"]},
+      "expectedError": {"code": "WEB_INVALID_CITATION", "message": "Perplexity answer references an unavailable citation"},
+      "status": "accepted", "meaning": "Grouped prose references still require every numbered target."
+    },
+    {
+      "id": "markdown-post-code-visible-cap",
+      "response": {"choices": [{"message": {"content": "Read `values[0]`. See the ninth guide [9]."}}], "citations": ["https://cap.invalid/1", "https://cap.invalid/2", "https://cap.invalid/3", "https://cap.invalid/4", "https://cap.invalid/5", "https://cap.invalid/6", "https://cap.invalid/7", "https://cap.invalid/8", "https://cap.invalid/9"]},
+      "expectedError": {"code": "WEB_INVALID_CITATION", "message": "Perplexity answer references an unavailable citation"},
+      "status": "accepted", "meaning": "A preceding code span does not waive the single-query card's eight-source limit."
+    },
+    {
+      "id": "markdown-multiple-backtick-lengths",
+      "response": {"choices": [{"message": {"content": "Compare ``values[0] + `label` `` with ```values[9]\nand ``tag`` ```.\nSee the guide [1]."}}], "citations": ["https://guide.invalid/reference"]},
+      "expected": {"content": "Compare ``values[0] + `label` `` with ```values[9]\nand ``tag`` ```.\nSee the guide [1].", "sources": [{"url": "https://guide.invalid/reference"}], "truncated": false},
+      "status": "accepted", "meaning": "Equal-length delimiters enclose shorter embedded runs and soft line breaks without altering Markdown."
+    },
+    {
+      "id": "markdown-mismatched-backtick-runs",
+      "response": {"choices": [{"message": {"content": "Read ``token ` near the missing guide [2]."}}], "citations": ["https://guide.invalid/reference"]},
+      "expectedError": {"code": "WEB_INVALID_CITATION", "message": "Perplexity answer references an unavailable citation"},
+      "status": "accepted", "meaning": "Different run lengths do not form a code span or conceal a real citation."
+    },
+    {
+      "id": "markdown-escaped-backtick-opener",
+      "response": {"choices": [{"message": {"content": "Read the escaped \\`values[0]\\`. See the guide [1]."}}], "citations": ["https://guide.invalid/reference"]},
+      "expectedError": {"code": "WEB_INVALID_CITATION", "message": "Perplexity answer references an unavailable citation"},
+      "status": "accepted", "meaning": "Escaped single backticks are literal prose delimiters, so the visible zero remains invalid."
+    },
+    {
+      "id": "markdown-backslash-does-not-escape-closer",
+      "response": {"choices": [{"message": {"content": "Read `values[0]\\`. See the guide [1]."}}], "citations": ["https://guide.invalid/reference"]},
+      "expected": {"content": "Read `values[0]\\`. See the guide [1].", "sources": [{"url": "https://guide.invalid/reference"}], "truncated": false},
+      "status": "accepted", "meaning": "Backslashes inside code do not prevent an equal-length run from closing it."
+    },
+    {
+      "id": "markdown-escaped-run-and-even-backslashes",
+      "response": {"choices": [{"message": {"content": "Read \\```values[0]`` and \\\\`values[0]`. See the guide [1]."}}], "citations": ["https://guide.invalid/reference"]},
+      "expected": {"content": "Read \\```values[0]`` and \\\\`values[0]`. See the guide [1].", "sources": [{"url": "https://guide.invalid/reference"}], "truncated": false},
+      "status": "accepted", "meaning": "An escape consumes only the first tick of a run; an even number of backslashes does not escape an opener."
+    },
+    {
+      "id": "markdown-unclosed-inline-code",
+      "response": {"choices": [{"message": {"content": "Read the unmatched `token. See the guide [2]."}}], "citations": ["https://guide.invalid/reference"]},
+      "expectedError": {"code": "WEB_INVALID_CITATION", "message": "Perplexity answer references an unavailable citation"},
+      "status": "accepted", "meaning": "An unclosed inline delimiter cannot hide the remainder of the answer."
+    },
+    {
+      "id": "markdown-inline-cannot-cross-paragraphs",
+      "response": {"choices": [{"message": {"content": "An unmatched `delimiter.\n\nSee the missing guide [2], followed by `text."}}], "citations": ["https://guide.invalid/reference"]},
+      "expectedError": {"code": "WEB_INVALID_CITATION", "message": "Perplexity answer references an unavailable citation"},
+      "status": "accepted", "meaning": "Backticks in separate paragraphs cannot pair to conceal a prose reference."
+    },
+    {
+      "id": "markdown-backtick-fence",
+      "response": {"choices": [{"message": {"content": "Review this example:\n```js\nvalues[0]\n``\nvalues[9]\n~~~~\n```\nSee the guide [1]."}}], "citations": ["https://guide.invalid/reference"]},
+      "expected": {"content": "Review this example:\n```js\nvalues[0]\n``\nvalues[9]\n~~~~\n```\nSee the guide [1].", "sources": [{"url": "https://guide.invalid/reference"}], "truncated": false},
+      "status": "accepted", "meaning": "A backtick fence ignores shorter runs and tilde runs until its proper close; [1] remains prose."
+    },
+    {
+      "id": "markdown-tilde-fence-indented",
+      "response": {"choices": [{"message": {"content": "   ~~~~ text`label\r\n   values[0, 9]\r\n ~~~~~\r\nSee the guide [1]."}}], "citations": ["https://guide.invalid/reference"]},
+      "expected": {"content": "   ~~~~ text`label\r\n   values[0, 9]\r\n ~~~~~\r\nSee the guide [1].", "sources": [{"url": "https://guide.invalid/reference"}], "truncated": false},
+      "status": "accepted", "meaning": "Tilde fences accept up to three spaces, backticks in their info text, longer closing runs and unchanged CRLF bytes."
+    },
+    {
+      "id": "markdown-fence-post-code-missing",
+      "response": {"choices": [{"message": {"content": "```js\nvalues[0]\n```\nSee the guide [2]."}}], "citations": ["https://guide.invalid/reference"]},
+      "expectedError": {"code": "WEB_INVALID_CITATION", "message": "Perplexity answer references an unavailable citation"},
+      "status": "accepted", "meaning": "Closing a fenced block restores normal missing-citation validation."
+    },
+    {
+      "id": "markdown-quoted-nested-list-fence",
+      "response": {"choices": [{"message": {"content": "> - Parent:\n>   - Example:\n>     ```js\n>     values[0]\n>     ```\n>     See the guide [1]."}}], "citations": ["https://guide.invalid/reference"]},
+      "expected": {"content": "> - Parent:\n>   - Example:\n>     ```js\n>     values[0]\n>     ```\n>     See the guide [1].", "sources": [{"url": "https://guide.invalid/reference"}], "truncated": false},
+      "status": "accepted", "meaning": "Explicit blockquote prefixes and ordinary nested list indentation retain fenced code boundaries."
+    },
+    {
+      "id": "markdown-escaped-fence",
+      "response": {"choices": [{"message": {"content": "\\```text\nSee the guide [2]."}}], "citations": ["https://guide.invalid/reference"]},
+      "expectedError": {"code": "WEB_INVALID_CITATION", "message": "Perplexity answer references an unavailable citation"},
+      "status": "accepted", "meaning": "An escaped fence opener does not turn subsequent prose into code."
+    },
+    {
+      "id": "markdown-invalid-backtick-info",
+      "response": {"choices": [{"message": {"content": "```text`label\nSee the guide [2]."}}], "citations": ["https://guide.invalid/reference"]},
+      "expectedError": {"code": "WEB_INVALID_CITATION", "message": "Perplexity answer references an unavailable citation"},
+      "status": "accepted", "meaning": "A backtick in a backtick fence's info text prevents a block opener."
+    },
+    {
+      "id": "markdown-unclosed-fence-container-exit",
+      "response": {"choices": [{"message": {"content": "> ```js\n> values[0]\nSee the missing guide [2]."}}], "citations": ["https://guide.invalid/reference"]},
+      "expectedError": {"code": "WEB_INVALID_CITATION", "message": "Perplexity answer references an unavailable citation"},
+      "status": "accepted", "meaning": "An unclosed fence ends with its explicit container and cannot consume following outer prose."
+    },
+    {
+      "id": "markdown-indented-code",
+      "response": {"choices": [{"message": {"content": "Example:\n\n    values[0]\n    values[9]\n\nSee the guide [1]."}}], "citations": ["https://guide.invalid/reference"]},
+      "expected": {"content": "Example:\n\n    values[0]\n    values[9]\n\nSee the guide [1].", "sources": [{"url": "https://guide.invalid/reference"}], "truncated": false},
+      "status": "accepted", "meaning": "Indented code is recognized at a block boundary without changing the answer's whitespace."
+    },
+    {
+      "id": "markdown-indented-paragraph-citation",
+      "response": {"choices": [{"message": {"content": "An introduction.\n    See the missing guide [2]."}}], "citations": ["https://guide.invalid/reference"]},
+      "expectedError": {"code": "WEB_INVALID_CITATION", "message": "Perplexity answer references an unavailable citation"},
+      "status": "accepted", "meaning": "Indentation alone does not interrupt an existing prose paragraph or conceal its citation."
+    },
+    {
+      "id": "markdown-code-without-sources",
+      "response": {"choices": [{"message": {"content": "Read `values[0]`."}}], "citations": [], "search_results": []},
+      "expectedError": {"code": "WEB_UNSOURCED_ANSWER", "message": "Perplexity returned an answer without usable sources"},
+      "status": "accepted", "meaning": "Recognizing code does not waive the existing nonblank-answer source requirement."
+    },
+    {
+      "id": "markdown-heading-boundary",
+      "response": {"choices": [{"message": {"content": "# Unmatched `heading\nSee the missing guide [2] before a `literal marker."}}], "citations": ["https://guide.invalid/reference"]},
+      "expectedError": {"code": "WEB_INVALID_CITATION", "message": "Perplexity answer references an unavailable citation"},
+      "status": "accepted", "meaning": "An unmatched delimiter in a heading cannot pair with a later paragraph to hide [2]."
     }
   ]
 }
