@@ -724,6 +724,15 @@ GX.GXSettingsDialog {
         id: modelDelegate
         SettingsSection {
             id: modelSection
+            ModelAccountSettingsPage {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                controller: modelSection.dialog.shell.appChatHosts.accountSettings
+                connected: modelSection.dialog.shell.appChatHosts.currentTransport.authenticated
+                hostLabel: modelSection.dialog.shell.appChatHosts.labels[modelSection.dialog.shell.appChatHosts.currentIndex] || ""
+                editing: modelSection.editing
+                onFeedbackReady: message => Qt.callLater(modelSection.dialog.revealFocusedItem, message)
+            }
             Loader {
                 Layout.fillWidth: true
                 sourceComponent: modelSection.dialog.composerSettings

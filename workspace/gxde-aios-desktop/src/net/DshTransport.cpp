@@ -306,8 +306,8 @@ void DshTransport::json(const QByteArray &method, const QUrl &relative, const QJ
     // A guarded mutation must not be retried by QNetworkAccessManager after a lost receipt.
     sendJson(method, relative, body, owner, std::move(done), policy, policy == JsonReply::Receipt);
 }
-void DshTransport::postJsonOnce(const QUrl &relative, const QJsonObject &body, QObject *owner, Callback done) {
-    sendJson(QByteArrayLiteral("POST"), relative, body, owner, std::move(done), JsonReply::Standard, true);
+void DshTransport::postJsonOnce(const QUrl &relative, const QJsonObject &body, QObject *owner, Callback done, JsonReply policy) {
+    sendJson(QByteArrayLiteral("POST"), relative, body, owner, std::move(done), policy, true);
 }
 void DshTransport::sendJson(const QByteArray &method, const QUrl &relative, const QJsonObject &body, QObject *owner,
                             Callback done, JsonReply policy, bool singlePass) {
@@ -330,19 +330,20 @@ void DshTransport::sendJson(const QByteArray &method, const QUrl &relative, cons
             reply = m_network->post(req, bytes);
         }
     } else { done({}, tr("不支持的请求方法")); return; }
-    observe(reply, owner, policy == JsonReply::Receipt ? 8192 : 64 * MiB, [policy, done = std::move(done)](QNetworkReply &r, int code) {
+    const qint64 limit = policy == JsonReply::Receipt ? 8192 : policy == JsonReply::AccountExport ? 8 * MiB : 64 * MiB;
+    observe(reply, owner, limit, [policy, done = std::move(done)](QNetworkReply &r, int code) {
         QString error = httpError(r, code);
         const auto isJson = [&r] {
             return r.header(QNetworkRequest::ContentTypeHeader).toString().section(';', 0, 0).trimmed()
                 .compare("application/json", Qt::CaseInsensitive) == 0;
         };
-        if (policy == JsonReply::Receipt && error.isEmpty() && (code != 200 || !isJson())) {
+        if (policy != JsonReply::Standard && error.isEmpty() && (code != 200 || !isJson())) {
             done({}, QObject::tr("DSH 返回了无效 JSON"));
             return;
         }
         QJsonValue value;
         if (error.isEmpty() && code != 204) value = decode(r, error);
-        else if (code >= 400 && (code < 500 || (policy == JsonReply::Receipt && code == 503)) && !r.property("overLimit").toBool() && r.bytesAvailable() <= 4096
+        else if (code >= 400 && (code < 500 || (policy != JsonReply::Standard && code == 503)) && !r.property("overLimit").toBool() && r.bytesAvailable() <= 4096
                  && isJson()) {
             // Preserve bounded business refusal details without turning the HTTP error into success.
             QString parseError;

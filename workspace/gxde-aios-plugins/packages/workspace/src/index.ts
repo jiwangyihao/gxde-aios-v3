@@ -13,6 +13,7 @@ import { LegacyArchive } from './legacy.js';
 import { ForkReceipts, type ForkSourceReceipt } from './fork-sources.js';
 import { mountForkReceipts } from './fork-observer.js';
 import { compareUsage, mountUsageCost, type QuoteComparison } from './usage-cost.js';
+import { mountAccounts } from './accounts.js';
 export type { ForkSourceReceipt } from './fork-sources.js';
 
 export { LegacyArchive } from './legacy.js';
@@ -79,6 +80,7 @@ export function apply(ctx: Context, config: ActiveConfig) {
     ctx.sessionController, ctx.workspaceRegistry, config.archiveDir ?? dshHomePath('gxde', 'legacy-chat'), forks));
   ctx.inject(['llm'], host => mountUsageCost(host));
   ctx.inject(['connection', 'sessions'], host => mountForkReceipts(host, forks));
+  ctx.inject(['connection'], host => mountAccounts(host));
   // The loop owns message roles, attribution, snapshot supersession and optional-context suppression.
   // No session log, file, model output or tool can write this setting through this contribution.
   ctx.inject(['systemPrompt', 'agents'], host => {
