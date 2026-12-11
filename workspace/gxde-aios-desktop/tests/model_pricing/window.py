@@ -99,19 +99,27 @@ def inside():
                 receiver_counts['unexpectedRequests'] += 1
                 self.send_response(403); self.end_headers(); return
             receiver_counts['modelRequests'] += 1
+            check = 'client-address'
             try:
                 assert self.client_address[0] == '127.0.0.1'
+                check = 'authorization'
                 assert self.headers.get('authorization') == 'Bearer ' + key and 'cookie' not in self.headers
+                check = 'body-size'
                 size = int(self.headers['content-length']); assert 0 < size <= 262144
+                check = 'json-body'
                 req = json.loads(self.rfile.read(size))
+                check = 'model-stream'
                 assert req['model'] == 'sample' and req['stream'] is True
+                check = 'user-messages'
                 users = [text_of(message['content']) for message in req['messages'] if message['role'] == 'user']
                 assert users and len(requests) < len(MARKERS)
-                # Identity comes from the actual last wire message, not an active replay plan.
+                check = 'current-marker'
                 matching = [marker for marker in MARKERS if marker in {line.strip() for line in users[-1].splitlines()}]
                 assert len(matching) == 1
                 marker = matching[0]
+                check = 'request-order'
                 assert marker == MARKERS[len(requests)] and all(row['marker'] != marker for row in requests)
+                check = 'marker-uniqueness'
                 assert sum(marker in {line.strip() for line in text.splitlines()} for text in users) == 1
                 usage = None if marker == 'F083 missing-usage' else dict(TOKENS)
                 if marker == 'F083 upstream-zero':
@@ -138,6 +146,7 @@ def inside():
             except Exception as error:
                 receiver_counts['rejectedRequests'] += 1
                 receiver_counts['lastRejectedType'] = type(error).__name__
+                receiver_counts['lastRejectedStage'] = check
                 self.close_connection = True
 
     try:
@@ -426,8 +435,10 @@ def inside():
                             report['turnFailure'] = {'marker': marker, 'reasonKind': reason['kind'],
                                 'eventTypes': [row['type'] for row in new],
                                 'receiver': {'modelRequests': receiver_counts['modelRequests'],
+                                    'unexpectedRequests': receiver_counts['unexpectedRequests'],
                                     'rejectedRequests': receiver_counts['rejectedRequests'],
-                                    'lastRejectedType': receiver_counts.get('lastRejectedType')},
+                                    'lastRejectedType': receiver_counts.get('lastRejectedType'),
+                                    'lastRejectedStage': receiver_counts.get('lastRejectedStage')},
                                 'providerResponses': [{'marker': row['marker'], 'finished': row['finished'],
                                     'wireUsage': row['wireUsage']} for row in requests]}
                             persist()
