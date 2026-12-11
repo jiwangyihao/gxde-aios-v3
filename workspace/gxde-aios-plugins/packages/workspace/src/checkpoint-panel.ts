@@ -4,7 +4,8 @@ import type { DshGoService, View } from '@dsh-go/plugin-kit';
 
 type Refusal = 'unavailable' | 'denied' | 'stale';
 type Outcome = Refusal | 'restored' | 'unconfirmed';
-type Preview = { kind: 'ready'; path: string; before: string; after: string } | { kind: Refusal };
+type Preview = { kind: 'ready'; path: string; before: string; after: string }
+  | { kind: 'restored'; path: string } | { kind: Refusal };
 interface WorkspaceChanges {
   fileCheckpoint(id: SessionId): number | undefined;
   summary(id: SessionId, seq: number): { files: { path: string }[]; total: number } | undefined;
@@ -70,6 +71,7 @@ export function mountCheckpointPanel(ctx: Context, ui: DshGoService) {
       const signal = AbortSignal.timeout(2000);
       const previews = await Promise.all(summary.files.slice(0, 4).map(async (_file, index): Promise<View[]> => {
         const item = await preview(changes, selected, seq, index, signal).catch((): Preview => ({ kind: 'unavailable' }));
+        if (item.kind === 'restored') return [text('已恢复文件 ' + quote(item.path))];
         if (item.kind !== 'ready') {
           // Outside paths must not disclose even the name through the restore surface.
           return [text(result[item.kind])];

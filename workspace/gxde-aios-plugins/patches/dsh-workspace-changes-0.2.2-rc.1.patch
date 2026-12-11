@@ -71,7 +71,7 @@ diff --git a/lib/index.js b/lib/index.js
  		if (turn !== state.turn || state.attemptedAfterSeq >= state.lastToolResultSeq) return;
  		this.enqueue((signal) => this.record(state, signal));
  	}
-@@ -706,6 +725,63 @@
+@@ -706,6 +725,65 @@
  	summary(seq) {
  		return this.records.get(seq)?.summary;
  	}
@@ -94,6 +94,7 @@ diff --git a/lib/index.js b/lib/index.js
 +		if (!fs.contains(root, target) || fs.processPath(target) !== candidate.absolute
 +			|| (await fs.lstat(file.path, { cwd: policy.workspaceRoot }, signal))?.type !== "file") return { kind: "denied" };
 +		const current = await fs.stat(target, signal);
++		if (current !== void 0 && current.version === candidate.restoredVersion) return { kind: "restored", path: file.path };
 +		if (current?.version !== candidate.version) return { kind: "stale" };
 +		if (current.size === void 0 || current.size > RESTORE_MAX_BYTES) return { kind: "unavailable" };
 +		const beforeBytes = await readFile(candidate.before, { signal });
@@ -107,7 +108,7 @@ diff --git a/lib/index.js b/lib/index.js
 +			return { kind: "unavailable" };
 +		}
 +		if (before === after || before.includes("\0") || after.includes("\0")) return { kind: "unavailable" };
-+		return { kind: "ready", path: file.path, before, after, beforeBytes, target, signal, version: candidate.version,
++		return { kind: "ready", path: file.path, before, after, beforeBytes, candidate, target, signal, version: candidate.version,
 +			policy: { mode: "workspace-write", workspaceRoot: policy.workspaceRoot, sessionId: this.session.id } };
 +	}
 +	async previewRestore(seq, index, workspace, signal) {
@@ -129,13 +130,14 @@ diff --git a/lib/index.js b/lib/index.js
 +			throw error;
 +		}
 +		const readback = await fs.readBytes(entry.target, entry.signal, RESTORE_MAX_BYTES);
-+		return entry.beforeBytes.equals(readback) && (await fs.stat(entry.target, entry.signal))?.version === result.version
-+			? "restored" : "unconfirmed";
++		if (!entry.beforeBytes.equals(readback) || (await fs.stat(entry.target, entry.signal))?.version !== result.version) return "unconfirmed";
++		entry.candidate.restoredVersion = result.version;
++		return "restored";
 +	}
  	/**
  	* Compare one listed file's contents at turn start and turn end.
  	* @param seq - the announcing event's sequence number.
-@@ -882,6 +958,10 @@
+@@ -882,6 +960,10 @@
  			},
  			sources: kept.map((entry) => entry.sources)
  		});
@@ -146,7 +148,7 @@ diff --git a/lib/index.js b/lib/index.js
  		state.recordedAfterSeq = event.seq;
  	}
  	/**
-@@ -1018,7 +1098,12 @@
+@@ -1018,7 +1100,12 @@
  	});
  	ctx.provide("workspaceChanges", {
  		summary: (sessionId, seq) => byId.get(sessionId)?.summary(seq),
@@ -160,7 +162,7 @@ diff --git a/lib/index.js b/lib/index.js
  	});
  	let runner;
  	const gitRunner = () => {
-@@ -1039,6 +1124,8 @@
+@@ -1039,6 +1126,8 @@
  		if (recorder === void 0) {
  			recorder = new TurnRecorder(session, cwd, {
  				git: gitRunner(),
@@ -169,7 +171,7 @@ diff --git a/lib/index.js b/lib/index.js
  				tempRoot: tmpdir(),
  				maxFiles: config.maxFiles,
  				maxFileBytes: config.maxFileBytes,
-@@ -1067,20 +1154,20 @@
+@@ -1067,20 +1156,20 @@
  	ctx.on("agent/turn-stopping", async ({ agent, turn }) => {
  		await recorders.get(agent.session)?.stopping(turn);
  	});
@@ -197,7 +199,7 @@ diff --git a/lib/index.js b/lib/index.js
  		return intent;
  	}, { prepend: true });
  	ctx.on("fs/delete-intent", async (target, actor, next) => {
-@@ -1088,11 +1175,15 @@
+@@ -1088,11 +1177,15 @@
  		await capture(target, actor);
  		return intent;
  	}, { prepend: true });
@@ -217,18 +219,19 @@ diff --git a/lib/index.js b/lib/index.js
 diff --git a/lib/types/types.d.ts b/lib/types/types.d.ts
 --- a/lib/types/types.d.ts
 +++ b/lib/types/types.d.ts
-@@ -80,6 +80,10 @@
+@@ -80,6 +80,11 @@
      path: string;
      display: string;
  };
 +/** Host-only restore preview. Exact UTF-8 contents are present only for a bounded eligible replacement. */
 +export type WorkspaceFileRestorePreview = { kind: 'ready'; path: string; before: string; after: string }
++    | { kind: 'restored'; path: string }
 +    | { kind: 'unavailable' | 'denied' | 'stale' };
 +export type WorkspaceFileRestoreResult = 'restored' | 'unavailable' | 'denied' | 'stale' | 'unconfirmed';
  /** Serves the summaries and file comparisons the recorder keeps for live Sessions. */
  export interface WorkspaceChanges {
      /**
-@@ -99,6 +103,12 @@
+@@ -99,6 +104,12 @@
       * @throws when a snapshot read fails for a live Session.
       */
      diff(sessionId: SessionId, seq: number, index: number, signal: AbortSignal): Promise<WorkspaceFileDiff | undefined>;

@@ -114,8 +114,11 @@ try {
   assert.equal(restored, '已恢复所选文件的内容。');
   assert.deepEqual(await readFile(file), Buffer.from(before));
   const restoredView = await view(session.id);
-  assert.match(JSON.stringify(restoredView), /已更新/);
+  assert.ok(restoredView.children.some(item => item.text === '已恢复文件 "note.txt"'));
   assert.ok(!restoredView.children.some(item => item.type === 'actions'));
+  const restoredVersion = await stat(file, { bigint: true });
+  assert.equal(await invoke(session.id, button.args), restored);
+  assert.equal((await stat(file, { bigint: true })).ino, restoredVersion.ino);
   const later = after + 'A separate later edit.\n';
   await writeFile(file, later, { mode: 0o600 });
   const stale = await invoke(session.id, button.args);
