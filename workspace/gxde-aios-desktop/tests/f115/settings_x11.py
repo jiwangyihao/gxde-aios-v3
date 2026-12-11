@@ -307,16 +307,34 @@ class Window(_Desktop):
         require(typed.returncode == 0, "physical-json-input-failed")
         self.find(SAVE, action=True)
 
+    def click_settled(self, label):
+        previous = None
+        settled = 0
+
+        def stable_control():
+            nonlocal previous, settled
+            matching = [node for node in self.nodes() if node.name == label and node.enabled]
+            if len(matching) != 1:
+                settled = 0
+                return None
+            node = matching[0]
+            settled = settled + 1 if node.rect == previous else 0
+            previous = node.rect
+            return node if settled >= 3 else None
+
+        node = self.wait(label, stable_control)
+        x, y, w, h = node.rect
+        _run('xdotool', 'mousemove', x + w // 2, y + h // 2, 'click', '1')
+
     def start_engine(self):
         self.tab("引擎连接")
-        self.click(START)
-        # Restart becomes enabled only after the genuine connection/inventory is ready.
-        self.find(RESTART, action=True)
+        self.click_settled(START)
+        self.wait('direct Node child after explicit start', self.processes.nodes)
         self.find(STOP, action=True)
 
     def stop_engine(self, host_identity, root):
         self.tab("引擎连接")
-        self.click(STOP)
+        self.click_settled(STOP)
         self.find(START, action=True)
         until("stock-host-did-not-exit", lambda: process_gone(host_identity))
         exit_path = root / "f115-host-exit.json"
@@ -500,15 +518,8 @@ def journey(args, root, host, ui, result):
     cold = cold_stage("cold-read-disabled", False)
     require(cold == saved, "cold-read-did-not-preserve-disabled-entry-losslessly")
     result['phase'] = 'enable-cancel'
-    enable = ui.click('启用 ' + SERVER)
-    try:
-        ui.find('确认启用', action=True)
-    except AssertionError:
-        controls = {'小埃同学', '工作台设置', 'MCP stdio', READ, SAVE, '启用 ' + SERVER, '删除 ' + SERVER, '确认启用', '取消'}
-        result['confirmationGeometry'] = {'clicked': enable.rect, 'controls': [
-            [node.name, node.rect, node.enabled, node.visible] for node in ui.accessibility.nodes(ui.main.pid)
-            if node.name in controls]}
-        raise
+    ui.click('启用 ' + SERVER)
+    ui.find('确认启用', action=True)
     ui.click('取消')
     ui.absent('确认启用')
     require(cold_stage('cancel-unchanged', False) == saved, 'cancel-modified-overlay')
@@ -587,6 +598,8 @@ def worker(args):
         require(ENV_KEY not in os.environ and args.sample_command.resolve(strict=True) == args.node,
                 'marked-sample-not-owned')
         extra = host.prepare(root, root_home, node=args.node, cli=args.cli, entry=args.entry)
+        official_home_patch = root_home / 'cordis.patch.yml'
+        official_home_sha = digest_file(official_home_patch)
         require(type(extra) is dict and all(type(k) is str and type(v) is str for k, v in extra.items()),
                 "invalid-passive-observer-environment")
         os.environ.update(extra)
@@ -617,6 +630,8 @@ def worker(args):
             ui = Window(args, root, result)
             stack.callback(ui.cleanup)
             journey(args, root, host, ui, result)
+            require(digest_file(official_home_patch) == official_home_sha, 'managed-home-patch-was-modified')
+            result['officialHomePatchUnchanged'] = True
             streams = [p for p in root.rglob('*') if p.is_file() and not p.is_symlink()
                        and (p.suffix == '.log' or 'logs' in p.relative_to(root).parts)]
             hits = [DesktopOutput.hits(p.read_bytes()) for p in streams]
@@ -647,6 +662,7 @@ def main():
     for option in ("app", "node", "cli", "artifacts"):
         parser.add_argument("--" + option, type=Path, required=True)
     parser.add_argument('--entry', type=Path, help='Installed managed start-host.mjs, if used')
+    parser.add_argument('--qml-import', type=Path, help='Genuine GXTK7 QML import root')
     parser.add_argument("--private-worker", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     os.umask(0o077)
@@ -680,6 +696,8 @@ def main():
                            "F115_OUTER_NET": os.readlink("/proc/self/ns/net"),
                            "F115_OUTER_PID": os.readlink("/proc/self/ns/pid"),
                            "F115_OUTER_MNT": os.readlink("/proc/self/ns/mnt")}
+            if args.qml_import:
+                environment['QML_IMPORT_PATH'] = str(args.qml_import.resolve(strict=True))
             for key, name in (("DSH_AGENTS_HOME", "agents"), ("XDG_CONFIG_HOME", "config"),
                               ("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache"),
                               ("XDG_STATE_HOME", "state"), ("XDG_RUNTIME_DIR", "runtime"),

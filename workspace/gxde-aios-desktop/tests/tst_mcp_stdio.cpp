@@ -126,6 +126,10 @@ private slots:
         const QByteArray yaml = "- id: other-application\n  disabled: true\n";
         QVERIFY(put(patch(),yaml)); Local local; QVERIFY(!local.page.readLocal());
         QVERIFY(!local.page.saveDisabled(input("new_entry"))); QCOMPARE(bytes(patch()),yaml);
+        local.owner.start();
+        QVERIFY(!local.owner.hasProcess());
+        QVERIFY(local.owner.statusText().contains(QStringLiteral("MCP stdio")));
+        QCOMPARE(bytes(patch()), yaml);
     }
 };
 QTEST_GUILESS_MAIN(McpStdioTest)

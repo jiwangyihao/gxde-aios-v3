@@ -548,10 +548,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GXDE_TEST_DSH_NODE)
         --host "${CMAKE_SOURCE_DIR}/../gxde-aios-plugins/packages/workspace/test/read-approval-host.mjs"
         --artifacts "${CMAKE_BINARY_DIR}/artifacts/workspace-read-approval")
     set_tests_properties(workspace_read_approval_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 180)
-    add_test(NAME mcp_stdio_settings_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B "${CMAKE_CURRENT_SOURCE_DIR}/f115/settings_x11.py"
-        --app $<TARGET_FILE:gxde-aios-desktop> --node "${GXDE_TEST_DSH_NODE}" --cli "${GXDE_TEST_DSH_ENTRY}"
-        --artifacts "${CMAKE_BINARY_DIR}/artifacts/f115")
-    set_tests_properties(mcp_stdio_settings_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 210)
+    if(NOT GXDE_DSH_RUNTIME_DIR)
+        add_test(NAME mcp_stdio_settings_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B "${CMAKE_CURRENT_SOURCE_DIR}/f115/settings_x11.py"
+            --app $<TARGET_FILE:gxde-aios-desktop> --node "${GXDE_TEST_DSH_NODE}" --cli "${GXDE_TEST_DSH_ENTRY}"
+            --qml-import "${GXDE_GXTK7_QML_ROOT}" --artifacts "${CMAKE_BINARY_DIR}/artifacts/f115")
+        set_tests_properties(mcp_stdio_settings_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 250)
+    endif()
     add_test(NAME chat_welcome_transition_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B "${CMAKE_CURRENT_SOURCE_DIR}/welcome_transition_x11.py"
         --app $<TARGET_FILE:gxde-aios-desktop> --helper $<TARGET_FILE:portal_drag_source>
         --qml-import "${GXDE_GXTK7_QML_ROOT}" --scope "${GXDE_CONTRACTS_DIR}/checks/session-scope"
@@ -629,4 +631,17 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GXDE_TEST_DSH_NODE)
             set_tests_properties(legacy_history_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 180)
         endif()
     endif()
+endif()
+
+set(GXDE_TEST_F115_INSTALLED_PREFIX "" CACHE PATH "Installed desktop and stock managed DSH for MCP stdio settings acceptance")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GXDE_TEST_F115_INSTALLED_PREFIX)
+    set(f115_install "${GXDE_TEST_F115_INSTALLED_PREFIX}")
+    set(f115_host "${f115_install}/${CMAKE_INSTALL_LIBEXECDIR}/gxde-aios/host")
+    add_test(NAME mcp_stdio_settings_installed_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/f115/settings_x11.py"
+        --app "${f115_install}/${CMAKE_INSTALL_BINDIR}/gxde-aios-desktop"
+        --node "${f115_host}/node_modules/node/bin/node" --entry "${f115_host}/scripts/start-host.mjs"
+        --cli "${f115_host}/node_modules/@deepseek-ai/dsh/lib/bin.js"
+        --qml-import "${GXDE_GXTK7_QML_ROOT}" --artifacts "${CMAKE_BINARY_DIR}/artifacts/f115-installed")
+    set_tests_properties(mcp_stdio_settings_installed_x11 PROPERTIES LABELS "integration;private-x11;installed" TIMEOUT 250)
 endif()

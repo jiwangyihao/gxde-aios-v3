@@ -103,7 +103,9 @@ ColumnLayout {
         onOpened: {
             const confirm = standardButton(DialogButtonBox.Ok)
             confirm.text = page.removing ? qsTr("确认删除") : qsTr("确认启用")
-            standardButton(DialogButtonBox.Cancel).forceActiveFocus(Qt.PopupFocusReason)
+            const cancel = standardButton(DialogButtonBox.Cancel)
+            cancel.text = qsTr("取消")
+            cancel.forceActiveFocus(Qt.PopupFocusReason)
         }
         onAccepted: {
             if (page.removing) page.controller.remove(page.confirmingName, true)
