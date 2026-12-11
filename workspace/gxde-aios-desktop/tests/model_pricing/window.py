@@ -114,13 +114,13 @@ def inside():
                 users = [text_of(message['content']) for message in req['messages'] if message['role'] == 'user']
                 assert users and len(requests) < len(MARKERS)
                 check = 'current-marker'
-                matching = [marker for marker in MARKERS if marker in {line.strip() for line in users[-1].splitlines()}]
+                matching = [marker for marker in MARKERS if marker in users[-1]]
                 assert len(matching) == 1
                 marker = matching[0]
                 check = 'request-order'
                 assert marker == MARKERS[len(requests)] and all(row['marker'] != marker for row in requests)
                 check = 'marker-uniqueness'
-                assert sum(marker in {line.strip() for line in text.splitlines()} for text in users) == 1
+                assert sum(marker in text for text in users) == 1
                 usage = None if marker == 'F083 missing-usage' else dict(TOKENS)
                 if marker == 'F083 upstream-zero':
                     usage.update(cost=0, currency='USD')
