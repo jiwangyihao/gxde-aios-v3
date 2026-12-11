@@ -51,10 +51,11 @@ GX.GXSettingsDialog {
         pageGroup("extensions", qsTr("社区扩展")),
         pageGroup("model", qsTr("模型请求")),
         pageGroup("data", qsTr("数据目录")),
-        pageGroup("proxy", qsTr("连接代理"))
+        pageGroup("proxy", qsTr("连接代理")),
+        pageGroup("mcpStdio", qsTr("MCP stdio"))
     ] })
     delegates: ({ engine: engineDelegate, desktop: desktopDelegate, remote: remoteDelegate, extensions: extensionsDelegate,
-                  model: modelDelegate, data: dataDelegate, proxy: proxyDelegate })
+                  model: modelDelegate, data: dataDelegate, proxy: proxyDelegate, mcpStdio: mcpStdioDelegate })
 
     function openSection(key, opener, chatConnection = false) {
         if (!visible) {
@@ -760,6 +761,19 @@ GX.GXSettingsDialog {
                 controller: proxySection.dialog.shell.appConnectionProxy
                 editing: proxySection.editing
                 onFeedbackReady: message => Qt.callLater(proxySection.dialog.revealFocusedItem, message)
+            }
+        }
+    }
+    Component {
+        id: mcpStdioDelegate
+        SettingsSection {
+            id: mcpStdioSection
+            McpStdioPage {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                controller: mcpStdioSection.dialog.shell.appMcpStdio
+                editing: mcpStdioSection.editing
+                onFeedbackReady: message => Qt.callLater(mcpStdioSection.dialog.revealFocusedItem, message)
             }
         }
     }

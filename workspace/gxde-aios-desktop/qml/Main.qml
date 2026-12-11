@@ -16,6 +16,7 @@ Native.GXMainWindow {
     required property var appOwnedEngine
     required property var appModelRequestSettings
     required property var appConnectionProxy
+    required property var appMcpStdio
     required property var appAbout
     required property var appApprovalNotices
     required property var appRemote

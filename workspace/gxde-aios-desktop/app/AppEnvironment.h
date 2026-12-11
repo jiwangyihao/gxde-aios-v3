@@ -12,6 +12,7 @@
 #include "history/LegacyHistory.h"
 #include "preferences/ModelRequestSettings.h"
 #include "preferences/ConnectionProxySettings.h"
+#include "preferences/McpStdioSettings.h"
 #include "preferences/KeepalivePreferences.h"
 #include "preferences/PanelPreferences.h"
 #include "preferences/PreferenceMigration.h"
@@ -39,6 +40,7 @@ public:
     ModelRequestSettings modelRequestSettings{&transport};
     ChatEngine chat{&transport};
     OwnedEngine ownedEngine{&transport, &chat};
+    McpStdioSettings mcpStdio{ownedEngine};
     ApprovalNotices approvalNotices{chat};
     RemoteController remote{&transport};
     ExtensionHost extensions{&transport};
