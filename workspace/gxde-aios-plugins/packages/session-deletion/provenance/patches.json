@@ -3,14 +3,20 @@
     "order": 1,
     "package": "@deepseek-ai/dsh-workspace",
     "version": "0.2.2-rc.1",
-    "path": "patches/dsh-workspace-0.2.2-rc.1-permanent-delete.patch",
-    "sha256": "34e2ed14d76b66a9fb9e42a7be6aa3f1bf795a85e1b90dd6aa5b80773ff25f27",
+    "path": "patches/dsh-workspace-0.2.2-rc.1.patch",
+    "sha256": "e6fb7f66fddd962abddd636a3cc44cc219a50338c03d73741760aa93cf866c7e",
     "upstreamTarball": "https://registry.npmjs.org/@deepseek-ai/dsh-workspace/-/dsh-workspace-0.2.2-rc.1.tgz",
     "upstreamIntegrity": "sha512-zLxakuwRwuVagCeGpKN4zzXF0+GByJp5PH3gFlFFRIAiCb4+oU62uR3pbG19HmFqjye4d+aYhFcA/bALPjpxLg==",
     "upstreamSha256": "3eeaf8bfd7d331d51c10eb2af081a8d1b7bd303436d91df08cdc103a66bf5971",
     "files": [
       "lib/index.js",
-      "lib/types/index.d.ts"
+      "lib/types/entity.d.ts",
+      "lib/types/entity.js",
+      "lib/types/index.d.ts",
+      "lib/types/index.js",
+      "lib/types/spec.d.ts",
+      "lib/types/spec.js",
+      "lib/types/types.d.ts"
     ]
   },
   {

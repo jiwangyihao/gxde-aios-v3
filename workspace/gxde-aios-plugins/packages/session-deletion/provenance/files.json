@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "author": "PublicOwnerAuthor",
+  "author": "PublicOwnerAuthor; OrderDeletionComposition",
   "scope": "Public source, tests, declared upstream references and licenses only. This inventory excludes itself.",
   "fileHashAlgorithm": "sha256",
   "files": [
@@ -34,15 +34,15 @@
     },
     {
       "path": "packages/session-deletion/provenance/patched-source-files.json",
-      "sha256": "2d44ab8ceb3776db53125255f53b39da27b838fdab3987f08c0ddfa74c33720b",
-      "author": "PublicOwnerAuthor",
+      "sha256": "b81777db18857f324e908a1d18c96c212cca53a441374dfa3eb89ba2810b09b8",
+      "author": "PublicOwnerAuthor; OrderDeletionComposition",
       "license": "MIT",
       "kind": "Original source, test, or public provenance"
     },
     {
       "path": "packages/session-deletion/provenance/patches.json",
-      "sha256": "3a028857f9f7231dbc891b3747953525729b5c27e00e07fbcfa67504e25f4df6",
-      "author": "PublicOwnerAuthor",
+      "sha256": "178d545aacbde65b6b0c53e294520195a35ee714e8473099ad0be033e0a27221",
+      "author": "PublicOwnerAuthor; OrderDeletionComposition",
       "license": "MIT",
       "kind": "Original source, test, or public provenance"
     },
@@ -90,8 +90,8 @@
     },
     {
       "path": "packages/session-deletion/tests/derived.test.mjs",
-      "sha256": "3af7c923f04408734a28b222517651acaa3fc948c5ebde0dee8ea612e32bec96",
-      "author": "PublicOwnerAuthor",
+      "sha256": "af7474dfde60762a44cfd2629575841cc5516d65bc8331d854be4bfd045de725",
+      "author": "PublicOwnerAuthor; OrderDeletionComposition",
       "license": "MIT",
       "kind": "Original source, test, or public provenance"
     },
@@ -183,9 +183,9 @@
       }
     },
     {
-      "path": "patches/dsh-workspace-0.2.2-rc.1-permanent-delete.patch",
-      "sha256": "34e2ed14d76b66a9fb9e42a7be6aa3f1bf795a85e1b90dd6aa5b80773ff25f27",
-      "author": "PublicOwnerAuthor",
+      "path": "patches/dsh-workspace-0.2.2-rc.1.patch",
+      "sha256": "e6fb7f66fddd962abddd636a3cc44cc219a50338c03d73741760aa93cf866c7e",
+      "author": "PublicOwnerAuthor; GXDE AIOS Progress; OrderDeletionComposition",
       "license": "MIT",
       "kind": "Independent official-source modification",
       "upstream": {
@@ -197,8 +197,8 @@
     },
     {
       "path": "packages/session-deletion/provenance/install-inputs.json",
-      "sha256": "c5b0401a12ada814dbf2e0e5da3d09545ea12ec5ae7152a993987362722822aa",
-      "author": "PublicOwnerAuthor",
+      "sha256": "7a7b6cb5d69b622ac4804c4ed6869da95825b428c2bab1db3f7c2d3a773112b3",
+      "author": "PublicOwnerAuthor; OrderDeletionComposition",
       "license": "MIT",
       "kind": "Original source, test, or public provenance"
     }
