@@ -1,6 +1,12 @@
 # 实机与视觉验收进度
 
-**原版视觉并排 4/4 组已签收，已合入本版的功能实机通过 82/144，余 62 项。** F111 已取消，不计入分母。[视觉签收时的 57 项快照](https://github.com/jiwangyihao/gxde-aios-v3/blob/7c811d042ce309070ca09a4e34897b44695651bc/README.md) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [当前实机图库和逐图换图表](GXDE-VISUAL-IMAGES.md)。
+**原版视觉并排 4/4 组已签收，已合入本版的功能实机通过 83/144，余 61 项。** F111 已取消，不计入分母。[视觉签收时的 57 项快照](https://github.com/jiwangyihao/gxde-aios-v3/blob/7c811d042ce309070ca09a4e34897b44695651bc/README.md) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [当前实机图库和逐图换图表](GXDE-VISUAL-IMAGES.md)。
+
+## F092：搜索限流后，聊天仍用原账号
+
+在 GXDE OS 实机上配置两个使用同名模型的合成账号。选定其中一个后，DeepSeek 搜索收到一次 HTTP 429，工具明确返回错误，没有把限流显示成空结果。失败前后和关闭、重新打开同一会话后，五次读取的账号选择均一致；实际四笔模型请求只到选中的账号，另一账号零请求。
+
+[受测宿主 `716ea878`](https://github.com/jiwangyihao/gxde-aios-v3/commit/716ea878cbe3cd181a4208de9a329336c2c5e5f6)和[复验入口 `3ddcc16e`](https://github.com/jiwangyihao/gxde-aios-v3/blob/3ddcc16ecebd667f6c37f0cb67ad3d71aacc1083/workspace/gxde-aios-plugins/test/native-search-account/replay.py)只连接本机接收端。热、冷宿主和整场均正常退出。本项只签“搜索失败不更换模型账号”，不代表商业服务、实际费用、其他搜索商或界面验收。
 
 ## F074：切换到 QwenCloud Standard 后不再使用旧套餐账号
 
