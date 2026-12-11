@@ -1,6 +1,12 @@
 # 实机与视觉验收进度
 
-**原版视觉并排 4/4 组已签收，已合入本版的功能实机通过 80/144，余 64 项。** F111 已取消，不计入分母。[视觉签收时的 57 项快照](https://github.com/jiwangyihao/gxde-aios-v3/blob/7c811d042ce309070ca09a4e34897b44695651bc/README.md) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [当前实机图库和逐图换图表](GXDE-VISUAL-IMAGES.md)。
+**原版视觉并排 4/4 组已签收，已合入本版的功能实机通过 81/144，余 63 项。** F111 已取消，不计入分母。[视觉签收时的 57 项快照](https://github.com/jiwangyihao/gxde-aios-v3/blob/7c811d042ce309070ca09a4e34897b44695651bc/README.md) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [当前实机图库和逐图换图表](GXDE-VISUAL-IMAGES.md)。
+
+## F085：不把没有依据的费率写入历史
+
+GXDE OS 实机上，同一笔 8 输入、2 输出 token 按历史峰谷价分别估为 0.000032 和 0.000016 CNY。实际请求在有据费率截止前一毫秒写入 0.000016 CNY；正好到截止时，以及之后的两个时点，都不写估算。另一次请求分别保留了自定义估算 0.038 CAD 和上游实报 0.125 USD，没有混算。
+
+[受测宿主](https://github.com/jiwangyihao/gxde-aios-v3/commit/fdfe182e5d23390dd2cb5e78a09cff548441bacf)包含[费率截止修复](https://github.com/jiwangyihao/gxde-aios-v3/commit/a7635361402d75c27593add39a592b7c4e5812ec)。五次写入后，冷开读回历史无变化，未再发出请求或产生新流；业务和整场均退出 0。测试只用本机服务，不更改系统时钟，不代表实际扣款。
 
 ## F116：三种 MCP 连接通过 GXDE OS 实机验收
 
