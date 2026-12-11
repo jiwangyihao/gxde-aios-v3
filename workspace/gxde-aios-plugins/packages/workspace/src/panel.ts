@@ -2,15 +2,17 @@ import type { Context } from '@deepseek-ai/cordis';
 import type { SessionId } from '@deepseek-ai/dsh-session/types';
 import type { SessionEventEntry } from '@deepseek-ai/dsh-api-session-controller';
 import type { DshGoService, InvokeHandler } from '@dsh-go/plugin-kit';
+import { mountCheckpointPanel } from './checkpoint-panel.js';
 
 /** Host-only third callback argument supplied by the distribution's bridge patch, never wire scope. */
 type NativeRequestAuthority = { readonly owner: boolean };
 const pinOwnerRequired = '仅主机所有者可查看或修改会话置顶。';
 
-/** Project only grouping/pin status, not paths, conversation content or other sessions' IDs. */
+/** Mount native workspace panels and the passive turn note. */
 export function mountWorkspacePanel(ctx: Context) {
   ctx.inject(['dshGo','workspaceRegistry','workspaceController','sessionController'], child => {
     const ui = (child as Context & {dshGo:DshGoService}).dshGo;
+    mountCheckpointPanel(child, ui);
     function inWorkspace(id: string | undefined): id is SessionId {
       return id !== undefined && child.workspaceRegistry.list().some(w => w.sessionIds.includes(id as SessionId));
     }
