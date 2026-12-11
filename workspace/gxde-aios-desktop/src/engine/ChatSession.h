@@ -49,6 +49,7 @@ class ChatSession final : public QObject
     Q_PROPERTY(QVariantMap usage READ usage NOTIFY changed)
     Q_PROPERTY(QVariantMap requestAccounting READ requestAccounting NOTIFY changed)
     Q_PROPERTY(QVariantMap cost READ cost NOTIFY changed)
+    Q_PROPERTY(QVariantMap reportedTotals READ reportedTotals NOTIFY changed)
     Q_PROPERTY(QVariantMap permissions READ permissions NOTIFY changed)
 public:
     QString sessionId() const { return m_id; }
@@ -82,8 +83,9 @@ public:
     QVariantMap context() const;
     QVariantMap contextCapacity() const;
     QVariantMap usage() const;
-    QVariantMap requestAccounting() const { return m_ready ? m_requestAccounting : QVariantMap{}; }
+    QVariantMap requestAccounting() const;
     QVariantMap cost() const;
+    QVariantMap reportedTotals() const;
     QVariantMap permissions() const;
 
     Q_INVOKABLE bool send(const QString &text, const QVariantList &attachments = {});

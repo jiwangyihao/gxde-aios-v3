@@ -226,14 +226,16 @@ ColumnLayout {
                     text: Number.isSafeInteger(root.settlement.seq)
                           ? qsTr("最近一次用量 · 记录 #%1 · %2 / %3").arg(String(root.settlement.seq))
                             .arg(root.settlement.provider || qsTr("提供方未知")).arg(root.settlement.model || qsTr("模型未知"))
+                          : root.settlement.usage ? qsTr("最近一次用量（服务器快照） · %1 / %2")
+                            .arg(root.settlement.provider || qsTr("提供方未知")).arg(root.settlement.model || qsTr("模型未知"))
                           : qsTr("最近一次用量：暂无用量记录")
                 }
                 GX.Label {
-                    visible: Number.isSafeInteger(root.settlement.seq); Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap
+                    visible: !!root.settlement.usage; Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap
                     text: qsTr("本次请求：%1").arg(root.disjoint(root.settlement.usage || ({}), "inputTokens"))
                 }
                 GX.Label {
-                    visible: Number.isSafeInteger(root.settlement.seq); Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap
+                    visible: !!root.settlement.usage; Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap
                     text: qsTr("本次总量：%1 · 其中推理输出：%2")
                           .arg(root.tokenCount((root.settlement.usage || {}).totalTokens)).arg(root.tokenCount((root.settlement.usage || {}).reasoningTokens))
                 }

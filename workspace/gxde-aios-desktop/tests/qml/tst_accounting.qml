@@ -12,8 +12,11 @@ Item {
     property var wallet: ({})
     property bool connected: true
     readonly property var plugins: []
-    property var session: ({sessionId: "synthetic-fees", cost: {amount: 1234567890.125, currency: "USD"}})
+    property var session: testSession({sessionId: "synthetic-fees", cost: {amount: 1234567890.125, currency: "USD"}})
     readonly property string longAmount: "9876543210".repeat(9) + ".730024"
+    function testSession(values) {
+        return Object.assign({ready: true, availableModels: [], permissions: {}, context: {}, contextCapacity: {}, model: {}, usage: {}}, values)
+    }
     function clearWallet() { wallet = {} }
     function queryWallet() {
         ++queries
@@ -21,6 +24,20 @@ Item {
             normal: [{currency: "USD", balance: longAmount}],
             bonus: Array.from({length: 24}, (_, i) => ({currency: "CNY", balance: "0." + (840001 + i)}))}
             : {state: "unavailable"}
+    }
+    QtObject {
+        id: regional
+        readonly property string sessionId: "synthetic-regional"
+        readonly property bool ready: true
+        property var requestAccounting: ({})
+        property var reportedTotals: ({})
+        property var cost: ({})
+        readonly property var availableModels: []
+        readonly property var permissions: ({})
+        readonly property var context: ({})
+        readonly property var contextCapacity: ({})
+        readonly property var model: ({})
+        readonly property var usage: ({})
     }
     GX.Button {
         id: opener
@@ -64,21 +81,71 @@ Item {
                 const last = value => qsTr("最近一次请求费用：%1").arg(value)
                 const total = value => qsTr("会话费用：%1").arg(value)
                 try {
-                    fixture.session = {sessionId: "priced", requestAccounting: {cost: {amount: 3.5, currency: "EUR"}},
-                                       cost: {amount: 9.75, currency: "USD"}}
+                    fixture.session = fixture.testSession({sessionId: "priced", requestAccounting: {cost: {amount: 3.5, currency: "EUR"}},
+                                                          cost: {amount: 9.75, currency: "USD"}})
                     details.open()
                     tryVerify(() => details.active && label(last("3.5 EUR")) && label(total("9.75 USD")))
-                    verify(label(qsTr("费用估价：不可用（没有可核验的费率）")))
-                    fixture.session = {sessionId: "unsettled", requestAccounting: {cost: {amount: 2.5}}}
+                    verify(label(qsTr("费用估价：不可用（未记录完整用量或适用费率）")))
+                    fixture.session = fixture.testSession({sessionId: "unsettled", requestAccounting: {cost: {amount: 2.5}}})
                     tryVerify(() => !details.visible)
                     details.open()
                     const unpriced = qsTr("%1（币种未知，不计入合计）").arg("2.5")
                     tryVerify(() => details.active && label(last(unpriced)) && label(total(qsTr("未报告"))))
                     verify(!label(total("9.75 USD")))
-                    fixture.session = {sessionId: "zero", cost: {amount: 0, currency: "CNY"}}
+                    fixture.session = fixture.testSession({sessionId: "zero", cost: {amount: 0, currency: "CNY"}})
                     tryVerify(() => !details.visible)
                     details.open()
                     tryVerify(() => details.active && label(last(qsTr("未报告"))) && label(total("0 CNY")))
+                    compare(fixture.queries, queriesBefore)
+                } finally {
+                    details.close()
+                    fixture.session = original
+                }
+            }
+
+            function test_frozenRegionalRatesAndUnknown() {
+                const original = fixture.session, queriesBefore = fixture.queries
+                // Arbitrary fixture rates, not vendor tariffs.
+                const cnSource = "https://rates.invalid/<b>cn</b>"
+                const cnRate = {currency: "CNY", perTokens: 1000, input: 3, output: 9, cachedRead: 0,
+                    source: cnSource, revision: "fixture-cn", origin: "https://cn.invalid", region: "cn", deploymentScope: "regional",
+                    reviewedAt: 1792696279889, effectiveFrom: 1792696279000, effectiveTo: 1792696290000}
+                const intlRate = Object.assign({}, cnRate, {currency: "USD", perTokens: 1000000, input: 7, output: 11,
+                    source: "https://rates.invalid/intl", origin: "https://intl.invalid", region: "intl", revision: "fixture-intl"})
+                const request = (rate, amount) => ({provider: "synthetic", model: "same-model", usage: {inputTokens: 0, outputTokens: 0},
+                    estimatedCost: {amount: amount, currency: rate.currency, source: rate.source, at: 1792696280000, rate: rate}})
+                const quoted = (kind, amount) => qsTr("最近一次%1：%2").arg(kind).arg(amount)
+                const input = (a, b) => qsTr("输入单价：%1 · 输出单价：%2").arg(a).arg(b)
+                try {
+                    regional.requestAccounting = Object.assign(request(cnRate, 0), {reportedCost: {amount: 0, currency: "CNY", source: "upstream"}})
+                    regional.reportedTotals = {CNY: 0, USD: 0.75, EUR: null}
+                    fixture.session = regional
+                    details.open()
+                    tryVerify(() => details.active && label(quoted(qsTr("公开参考费率估价"), "0 CNY")))
+                    verify(label(qsTr("最近一次上游实报费用：%1").arg("0 CNY")))
+                    verify(label(input("3 CNY / 1000 tokens", "9 CNY / 1000 tokens")))
+                    const source = label(qsTr("费率来源：%1").arg(cnSource))
+                    verify(source)
+                    compare(source.textFormat, Text.PlainText)
+                    verify(label(qsTr("地区：%1 · 部署范围：%2").arg("cn").arg("regional")))
+                    verify(label(qsTr("费率版本：%1 · 证据复核时间：%2").arg("fixture-cn").arg("2026-10-22T19:11:19.889Z")))
+                    verify(label(qsTr("会话上游实报合计（%1）：%2").arg("CNY").arg("0 CNY")))
+                    verify(label(qsTr("会话上游实报合计（%1）：%2").arg("USD").arg("0.75 USD")))
+                    verify(label(qsTr("会话上游实报合计（%1）：%2").arg("EUR").arg(qsTr("未报告"))))
+                    regional.requestAccounting = request(intlRate, 0.25)
+                    tryVerify(() => label(quoted(qsTr("公开参考费率估价"), "0.25 USD")))
+                    verify(label(input("7 USD / 1000000 tokens", "11 USD / 1000000 tokens")))
+                    verify(!label(input("3 CNY / 1000 tokens", "9 CNY / 1000 tokens")))
+                    verify(label(qsTr("最近一次上游实报费用：%1").arg(qsTr("未报告"))))
+                    const customRate = Object.assign({}, intlRate, {source: "custom:synthetic"})
+                    regional.requestAccounting = request(customRate, 0.125)
+                    tryVerify(() => label(quoted(qsTr("用户自定费率估价"), "0.125 USD")))
+                    for (const usage of [{}, {outputTokens: 17}]) {
+                        regional.requestAccounting = {usage: usage}
+                        tryVerify(() => label(qsTr("费用估价：不可用（未记录完整用量或适用费率）")))
+                        verify(!label(input("7 USD / 1000000 tokens", "11 USD / 1000000 tokens")))
+                        verify(!label(qsTr("地区：%1 · 部署范围：%2").arg("intl").arg("regional")))
+                    }
                     compare(fixture.queries, queriesBefore)
                 } finally {
                     details.close()
