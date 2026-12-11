@@ -135,6 +135,10 @@ node scripts/start-host.mjs web --no-open --host 127.0.0.1 --port 0
 
 Standard 的 `qwen3.7-plus` 以实际请求端点、派发时间及单次完整输入量匹配[中国区原价](https://platform.qianwenai.com/docs/developer-guides/getting-started/model-prices)或[新加坡原价](https://docs.qwencloud.com/developer-guides/getting-started/model-prices)。新加坡同一地址可对应两种工作区；仅在已确认账户范围时，在 `providers["qwencloud-standard"]` 中设置 `qwencloudWorkspaceScope` 为 `international` 或 `global`，换账户时须同时更新或清除。这个字段只用于估价，不会更改端点、权限或工作区。参考价按每百万 tokens 记原币，不换汇；没有可适用的价、范围或完整用量时不估算。2026-12-11 核对的原价仅用于核对时刻至当天 UTC 结束的普通实时推理估算，不推定供应商生效日、促销、免费额度或实付。宿主在同一会话用量记录中分别保存估价与源方实报金额；缓存创建总数与时长分项矛盾、缺失必要总数或涉及未核价时长时，不写估价。冷读不按现价改写原记录。
 
+**配置模型 API 账号：** 以宿主所有者身份连接，在「工作台设置 → 模型请求 → 模型账号」添加 OpenAI 兼容服务的名称、地址、模型标识和 API 密钥。编辑时留空密钥会保留原值；更换服务地址需重新输入密钥。仅选中账号不会改变路由；「设为默认」用于新会话，已有会话保留原来的账号。只能删除非默认账号，删除不会清除聊天记录。
+
+「导出账号配置」生成 DSH 可用 `--patch` 加载的账号路由文件：保留服务地址、模型标识和凭据引用，不含密钥；目标宿主需要自行配置凭据。文件仍包含账号名称和服务地址，请按私有配置保管。「撤销凭据」只撤销当前宿主上所选账号的凭据，不删除账号或聊天，也不吊销供应商端的密钥。
+
 固定运行时为 `@deepseek-ai/dsh-base@0.2.2-rc.1`。浏览器默认关闭；显式运行 `node scripts/start-host.mjs web --browser-use` 才装载 `@deepseek-ai/dsh-browser-use` 与 `@deepseek-ai/dsh-experimental-browser-use-playwright-mcp`（均为 `0.2.2-rc.1`，MCP 为 `0.0.80`）。它只启动隔离无头 Chromium，不接管已有浏览器；可用原生 `--patch <文件>` 配置路径，缺件报错、不换后端。该固定后端的导航/快照不逐次弹审批；启用前须接受官方宿主认证及工具权限边界，不能把启用当作某次操作获批。
 
 ### 安装受管运行时（Linux）

@@ -104,12 +104,14 @@ public:
     void chooseFiles(QWindow &parent, FilePurpose purpose, const QString &startDirectory,
                      QObject *owner, FileSelection done) override {
         const bool download = purpose == FilePurpose::SaveDownload;
+        const bool accountExport = purpose == FilePurpose::ExportAccountConfiguration;
         const QFileInfo suggestion(startDirectory);
         const QFileInfo directory(download ? suggestion.absolutePath() : startDirectory);
         const auto start = !startDirectory.isEmpty() && directory.isAbsolute() && directory.isDir() && directory.isReadable()
             ? directory.absoluteFilePath() : QDir::homePath();
-        const bool saving = download || purpose == FilePurpose::RestoreLegacyChat || purpose == FilePurpose::SaveFactoryOriginal;
+        const bool saving = download || accountExport || purpose == FilePurpose::RestoreLegacyChat || purpose == FilePurpose::SaveFactoryOriginal;
         const auto title = download ? QObject::tr("下载另存为")
+            : accountExport ? QObject::tr("导出账号配置")
             : purpose == FilePurpose::SaveFactoryOriginal ? QObject::tr("原件另存为新文件")
             : purpose == FilePurpose::RestoreLegacyChat ? QObject::tr("恢复旧版聊天到新文件")
             : purpose == FilePurpose::ImportLegacyChat ? QObject::tr("导入旧版聊天文件")
@@ -135,6 +137,12 @@ public:
             dialog->setOption(QFileDialog::DontConfirmOverwrite);
             dialog->setOption(QFileDialog::DontResolveSymlinks);
             if (download) dialog->selectFile(suggestion.fileName());
+            if (accountExport) {
+                dialog->setLabelText(QFileDialog::Accept, title);
+                dialog->setNameFilter(QObject::tr("JSON 文件 (*.json)"));
+                dialog->setDefaultSuffix(QStringLiteral("json"));
+                dialog->selectFile(QStringLiteral("gxde-account-config.json"));
+            }
         } else if (purpose == FilePurpose::ImportLegacyChat) {
             dialog->setNameFilters({QObject::tr("JSON 文件 (*.json)"), QObject::tr("所有文件 (*)")});
         } else if (purpose == FilePurpose::ImportPreferences) {
@@ -145,7 +153,7 @@ public:
         dialog->winId(); // A transient child of the Quick window, not an unrelated QWidget.
         dialog->windowHandle()->setTransientParent(&parent);
         QObject::connect(&parent, &QObject::destroyed, dialog, &QDialog::reject);
-        if (download || purpose == FilePurpose::WorkspaceDirectory) {
+        if (download || accountExport || purpose == FilePurpose::WorkspaceDirectory) {
             QObject::connect(&parent, &QWindow::visibleChanged, dialog, [dialog](bool visible) {
                 if (!visible) dialog->reject();
             });
