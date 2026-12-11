@@ -356,13 +356,20 @@ SurfaceCard {
                     horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                     Accessible.ignored: true
                 }
-                onClicked: more.open()
+                onClicked: {
+                    const frame = plus.Window.window.contentItem
+                    const below = frame.height - plus.mapToItem(frame, 0, plus.height).y
+                    more.popup(plus, 0, below >= more.implicitHeight ? plus.height : -more.implicitHeight)
+                }
                 GX.Menu {
                     id: more
-                    y: plus.height
+                    // A separate Qt 6.8 popup window does not export these actions to AT-SPI.
+                    popupType: Popup.Item
+                    focus: true
                     GX.MenuItem {
                         objectName: "pickChatAttachment"
                         text: qsTr("添加文件")
+                        Accessible.name: text
                         onTriggered: filePicker.open(root.Window.window, root.workspacePath, root.draft)
                     }
                     GX.MenuItem {
@@ -659,6 +666,9 @@ SurfaceCard {
         onFilesPicked: (owner, files) => {
             owner.appendAttachments(files)
             if (owner === root.draft) input.forceActiveFocus(Qt.OtherFocusReason)
+        }
+        onCanceled: owner => {
+            if (owner === root.draft && plus.visible && plus.enabled) plus.forceActiveFocus(Qt.PopupFocusReason)
         }
     }
 }

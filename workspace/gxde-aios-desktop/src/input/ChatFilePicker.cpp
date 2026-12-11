@@ -9,7 +9,11 @@ void ChatFilePicker::open(QWindow *window, const QString &workspacePath, QObject
     desktopServices().chooseFiles(*window, IDesktopServices::FilePurpose::ChatAttachments, workspacePath, this,
         [this, owner = QPointer<QObject>(draft)](const QList<QUrl> &files) {
             m_open = false;
-            if (!owner || files.isEmpty()) return;
+            if (!owner) return;
+            if (files.isEmpty()) {
+                emit canceled(owner);
+                return;
+            }
             QVariantList items;
             items.reserve(files.size());
             for (const auto &file : files) {
