@@ -207,9 +207,11 @@ def run(report):
         bus.owner.request_name(NAMES[2],dbus.bus.NAME_FLAG_DO_NOT_QUEUE)
         choose(0); observe('all-owned','text',(1,1,1))
         bus.owner.release_name(NAMES[2]); observe('owner-released','text',(1,1,2))
+        toggle(collapse); find(expand,'check box')
+        require(not any(n.name.startswith(fmt.split('{')[0]) for n in nodes('label')), 'Status remained after closing drawer')
         bus.advertise_translation(False)
         bus.owner.release_name(NAMES[0]); bus.owner.release_name(NAMES[1])
-        observe('restored-absent','text',(0,0,0))
+        toggle(expand); observe('reopened-absent','text',(0,0,0))
         require(set(NAMES).isdisjoint(bus.registry.ListNames()) and set(NAMES).isdisjoint(bus.registry.ListActivatableNames()),
                 'Names not restored to absent')
         toggle(collapse); find(expand,'check box')
