@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { checkView } from '@dsh-go/plugin-kit/check';
@@ -29,10 +29,11 @@ try {
   const { ctx } = host;
   assert.ok(ctx.workspaceChanges);
   const session = await host.create('F145 local file restore');
-  const otherPath = join(root.home, 'other');
-  await mkdir(otherPath, { mode: 0o700 });
-  const { workspace } = await host.rpc('workspace/create', { request: { path: otherPath } });
-  const { sessionId: other } = await host.rpc('session/create', { request: { workspaceId: workspace.workspaceId, agentPreset: 'standard' } });
+  const { sessionId: other } = await host.rpc('session/create', {
+    request: { workspaceId: host.workspaceId, agentPreset: 'standard' },
+  });
+  assert.notEqual(other, session.id);
+  assert.equal(ctx.sessions.get(other).header.cwd, root.workspace);
   await host.turn(session, 'observe file before replacing it', 'read', { file_path: path });
   const off = ctx.on('fs/observed', (target, observation, actor) => {
     if (actor?.agent?.id === session.id && actor.name === 'write' && observation.kind === 'present' && ctx.fs.processPath(target) === file) {
@@ -92,7 +93,7 @@ try {
   const button = selected.children.find(item => item.type === 'actions').items[0].action;
   assert.deepEqual(button, { id: 'restore-file', args: { seq: sequence, index: 0 } });
   const anonymous = await invoke(session.id, button.args, true);
-  const forged = await invoke(session.id, { ...button.args, path: external });
+  const forged = await invoke(session.id, { ...button.args, unexpected: true });
   assert.match(forged, /请选择/);
   const wrongSession = await invoke(other, button.args);
   assert.match(wrongSession, /无法恢复/);
@@ -142,7 +143,8 @@ try {
   assert.deepEqual(retained, [internalText, externalText]);
   assert.equal(host.network.blocked, 0);
   console.log('GXDE_F145_CHECKPOINT ' + JSON.stringify({ summary, selected, restored, stale, unsupported, anonymous, forged,
-    wrongSession, readonly, byteAccurate: true, retained, network: host.network.blocked }));
+    sameWorkspaceSession: { refusal: wrongSession, cwdMatches: ctx.sessions.get(other).header.cwd === root.workspace },
+    readonly, byteAccurate: true, retained, network: host.network.blocked }));
 } finally {
   await host.close();
 }
