@@ -283,7 +283,8 @@ def inside():
                 raise AssertionError('native-control-not-visibly-reachable')
 
             def set_field(win, name, value):
-                labels = {'报价币种', '输入单价', '输出单价', '计价分母（token）', '计价单位', '保存模型报价'}
+                labels = {'报价币种', '输入单价', '输出单价', '计价分母（token）', '计价单位', '保存模型报价',
+                          '缓存读取单价（可选）', '缓存写入单价（可选）'}
                 report.setdefault('fieldAttempts', []).append({'field': name,
                     'visiblePricingControls': [{'name': n.name, 'rect': list(n.rect)} for n in win.ui.nodes() if n.name in labels]})
                 persist()
@@ -313,12 +314,11 @@ def inside():
                 win.click('选择请求设置模型：pricing-test / sample', 'list item')
                 win.click('计价单位', 'radio button')
                 win.ui.wait('Pricing radio selected', lambda: (n := win.node('计价单位', 'radio button')) and n.states & _CHECKED)
-                for name, suffix in [('计价分母（token）', 'denominator'), ('报价币种', 'currency'),
-                                     ('输入单价', 'input'), ('输出单价', 'output'),
-                                     ('缓存读取单价（可选）', 'cache-read'), ('缓存写入单价（可选）', 'cache-write')]:
+                for name in ('计价分母（token）', '报价币种', '输入单价', '输出单价',
+                             '缓存读取单价（可选）', '缓存写入单价（可选）'):
                     node = reach_control(win, name)
                     assert node.states & _SHOWING
-                    capture(win, 'pricing-form-' + suffix + '-' + str(len(report['readbacks'])), [node])
+                report['pricingRadioSelected'] = True
 
             def save_rate(win, rpc, units, label):
                 for name, value in [('报价币种', 'USD'), ('输入单价', '2'), ('输出单价', '4'), ('计价分母（token）', str(units))]:
@@ -536,8 +536,14 @@ def inside():
 
             stage('invalid-rate-preserved')
             open_editor(win); assert quote(rpc)[0] is None
-            for name, value in [('报价币种', 'USD'), ('输入单价', '2'), ('输出单价', '4'), ('计价分母（token）', '0')]:
+            initial_fields = [('报价币种', 'USD'), ('输入单价', '2'), ('输出单价', '4'),
+                              ('计价分母（token）', '100'), ('缓存读取单价（可选）', '0'),
+                              ('缓存写入单价（可选）', '0')]
+            for name, value in initial_fields:
                 set_field(win, name, value)
+            for index, (name, _) in enumerate(initial_fields):
+                capture(win, 'invalid-form-field-' + str(index), [reach_control(win, name)])
+            set_field(win, '计价分母（token）', '0')
             before_quote, before = quote(rpc), business(p)
             reach_control(win, '保存模型报价'); win.click('保存模型报价')
             feedback = ui.wait('invalid denominator feedback', lambda: next((n for n in ui.nodes() if '计价分母必须是' in n.name), None))
