@@ -495,7 +495,7 @@ def inside():
             for name, value in [('报价币种', 'USD'), ('输入单价', '2'), ('输出单价', '4'), ('计价分母（token）', '0')]:
                 set_field(win, name, value)
             before_quote, before = quote(rpc), business(p)
-            win.click('保存模型报价')
+            reach_control(win, '保存模型报价'); win.click('保存模型报价')
             feedback = ui.wait('invalid denominator feedback', lambda: next((n for n in ui.nodes() if '计价分母必须是' in n.name), None))
             capture(win, 'invalid-denominator', [feedback])
             assert quote(rpc) == before_quote and requests == []
