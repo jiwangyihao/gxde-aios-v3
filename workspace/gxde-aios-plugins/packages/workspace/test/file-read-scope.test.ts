@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 const exec=promisify(execFile);
 
-test.skipIf(process.platform!=='linux')('F096: authorized line read and directory listing; distinguish workspace confinement from a file denied by the OS',async()=>{
+test.skipIf(process.platform!=='linux')('F096: reads and listings honor the session workspace and Linux file permissions',async()=>{
   const scratch=await mkdtemp(join(tmpdir(),'gxde-read-scope-'));
   try{
     const queued=process.env.GXDE_FILE_QUEUE_HOME!==undefined,home=queued?resolve(process.env.GXDE_FILE_QUEUE_HOME!):join(scratch,'home');
@@ -35,7 +35,14 @@ test.skipIf(process.platform!=='linux')('F096: authorized line read and director
     expect(c.panelList.frame.result.value.entries).toHaveLength(4);expect(c.panelNestedList.frame.result.value.entries[0].name).toBe('cover.txt');
     expect(c.agentRead.execution.value.lines).toEqual([{number:2,text:'Second line: 青色。'},{number:3,text:'Third line: crème.'}]);
     expect(report.kernel).toEqual({file:'EACCES',directory:'EACCES'});expect(report.caps.noNewPrivs).toBe('1');
-    expect(c.panelOutsideDirectory.frame.result.error.code).toBe('workspace-file/outside-workspace');expect(c.agentClosedFile.modelMessage.isError).toBe(true);
+    for (const key of ['panelOutsideFile', 'panelOutsideBytes', 'panelOutsideStat', 'panelOutsideDirectory']) {
+      expect(c[key].frame.result.error.code).toBe('workspace-file/outside-workspace');
+    }
+    expect(c.agentClosedFile.modelMessage.isError).toBe(true);
+    expect(c.agentOutsideFile.modelMessage.isError).toBe(true);
+    expect(c.agentOutsideFile.observations).toEqual([]);
+    expect(c.secondWorkspaceRead.frame.result.value.text).toMatch(/^F096_OUTSIDE_/);
+    expect(c.secondWorkspaceList.frame.result.value.entries).toHaveLength(1);
     expect(report.unapprovedBytesReturned).toBe(false);expect(report.permissions).toEqual({before:'workspace-write',after:'workspace-write'});
     if(process.env.GXDE_FILE_READ_EVIDENCE_DIR){const out=resolve(process.env.GXDE_FILE_READ_EVIDENCE_DIR);await mkdir(out,{recursive:true,mode:0o700});
       await writeFile(join(out,'reads.json'),JSON.stringify(report,null,2)+'\n',{mode:0o600});}
