@@ -1,8 +1,8 @@
 # GXDE OS 实机图库
 
-本页展示 **38 张** GXDE OS 25.5 应用窗口截图。每张列出实际受测提交、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
+本页展示 **36 张** GXDE OS 25.5 应用窗口截图。每张列出实际受测提交、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
 
-图片仅含自有应用窗口和合成资料。六张设置页用可见的「已遮盖」遮住环境值；遮盖区外像素与原窗一致，没有改写界面文字或状态。其余均为原 PNG。所有发布帧按独立窗口几何复扫，内框中完全透明的像素数均为 0。
+图片仅含自有应用窗口和合成资料。五张设置页用可见的「已遮盖」遮住环境值；遮盖区外像素与原窗一致。其余均为原 PNG。每张发布图按独立窗口几何复扫，内框中完全透明的像素数均为 0。
 
 首页和标题菜单中的摄影作品为 [Grand Prismatic Spring](https://commons.wikimedia.org/wiki/File:Grand_prismatic_spring.jpg)，Jim Peaco / National Park Service，PD-USGov-NPS。未再发布上游参考截图或第三方桌面画面。
 
@@ -28,7 +28,7 @@
 | [深色标题菜单：背景未勾选](images/current-menu-dark-background-off.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `a4e35c227fb614f77fe5ece69506b8d30f3c85e1375e8e18f75d34498dd1d1aa` |
 | [侧栏「更多」：五项动作实际位于主窗右下](images/current-menu-sidebar-more-right-81409.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `3082e931c66518ea95d1842b6f17f866d63db74d5d4d0d0e76b53e17bfa6011a` |
 
-**普通聊天有三态待补。** 成功工具卡改为本行可分支后，已撤下无壁纸思考展开、无壁纸思考收起、摄影壁纸思考展开三张 `81409ecf` 原图。新菜单与宽表格不是同一状态；未取得同版、同态且经目检的原窗前，这里不配图。
+**普通聊天和工具卡菜单暂不配图。** 已撤下三张旧聊天图。无壁纸思考收起态已有新版原窗，尚未经目检放行；无壁纸展开、摄影壁纸展开，以及成功工具卡和分支菜单的浅深四帧仍待补。批量删除的选择、确认和逐项结果也没有获准展示的同状态图，不能用侧栏「更多」代替。
 
 Code 只展示两个子任务均展开；提问卡只展示两项未选、提交禁用，操作栏上方状态字仍有局部裁切。双收、仅开一项、已选待提交只有 `ee6aa931` 旧图。侧栏「更多」图是 `81409ecf` 主窗右下实际位置，不是 `54534a36` 的贴开关位置；后者没有该帧独立的接缝几何，不借用音频帧的准入结论。
 
@@ -44,9 +44,10 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 | [桌面集成：三条复选框对齐（部分值已遮盖）](images/current-settings-desktop-redacted.png) | [`0876144e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0876144ee6df598149b86062e4384ddb86159505) | 880×680 | `9b20ed88ebf39b9ac04061e6d2e0fc753bce467b1cf964cc52d97ccdc6e0712d` |
 | [远程设备：未配置（部分值已遮盖）](images/current-settings-remote-redacted.png) | [`67479b16`](https://github.com/jiwangyihao/gxde-aios-v3/commit/67479b1685f3f4fb6ff2af96d0aa7ec23f5ef5d1) | 880×680 | `b9e3728ff9a5341ee3d06c38d774f26c4559943513ca9b57f00d32ffed120b13` |
 | [社区扩展（部分值已遮盖）](images/current-settings-extensions-redacted.png) | [`67479b16`](https://github.com/jiwangyihao/gxde-aios-v3/commit/67479b1685f3f4fb6ff2af96d0aa7ec23f5ef5d1) | 880×680 | `a6f767d5a3e30a7310849628f6542b9b9cee13c2b769c7d1f9672eafc95314a6` |
-| [模型请求（部分值已遮盖）](images/current-settings-model-redacted.png) | [`67479b16`](https://github.com/jiwangyihao/gxde-aios-v3/commit/67479b1685f3f4fb6ff2af96d0aa7ec23f5ef5d1) | 880×680 | `0cf0759be767e90997f35a95a87e436175a1f299534be602cfc9b302c24613df` |
 | [数据目录：选中本节，使用合成目录](images/current-settings-data.png) | [`0876144e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0876144ee6df598149b86062e4384ddb86159505) | 880×680 | `3ca960af2eccb7da2227310c626a279cb93bcb6e383e31df14722d2f1f80b748` |
 | [连接代理：直接连接（部分值已遮盖）](images/current-settings-proxy-redacted.png) | [`0876144e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0876144ee6df598149b86062e4384ddb86159505) | 880×680 | `01ef0acbc70f0905c0abdc6b03ee96b1a50cc81460fbeed0bc50582d6c110379` |
+
+「模型请求」新增了「计价单位」和「模型目录」。旧图没有这两个入口，已撤下；新版设置窗的服务器测试不替代实机图。
 
 ## 桌面待办
 
@@ -65,16 +66,13 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 
 ## 传送门、内容工厂与结果窗
 
-| 图片内容工厂：「更多」展开，完整显示路径和草稿动作 | 文本内容工厂：已勾选，尚未提取 |
-| --- | --- |
-| [![图片内容工厂：「更多」展开，完整显示路径和草稿动作](images/current-factory-png-more-expanded.png)](images/current-factory-png-more-expanded.png) | [![文本内容工厂：已勾选，尚未提取](images/current-factory-plain-text-selected.png)](images/current-factory-plain-text-selected.png) |
+[![文本内容工厂：已勾选，尚未展开更多动作](images/current-factory-plain-text-selected.png)](images/current-factory-plain-text-selected.png)
 
 | 原尺寸图片与状态 | 受测版本 | 像素 | 公开 PNG 的 SHA-256 |
 | --- | --- | --- | --- |
 | [手动打开传送门：零项](images/current-portal-empty.png) | [`0e01980a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0e01980acfc554ac5af72d0f52b62235b0770526) | 420×184 | `779837bb3637c22fb3cb5c6216f86fc8af6279f18af3860cabe50c04cb821b18` |
 | [拖入 PNG：未勾选，指针仍在窗内](images/current-portal-png-entered.png) | [`0e01980a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0e01980acfc554ac5af72d0f52b62235b0770526) | 420×260 | `9013add04aa7309bbbe46676154ca57cd64ef1daee97f674ff8aac58235c1e0d` |
 | [同一 PNG：指针移出后的紧凑窗](images/current-portal-png-idle.png) | [`0e01980a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0e01980acfc554ac5af72d0f52b62235b0770526) | 320×116 | `6e532bfa0267f87bcb7e6053ee127189eec65e888bacc8c732d545571347cc13` |
-| [图片内容工厂：「更多」展开，完整显示路径和草稿动作](images/current-factory-png-more-expanded.png) | [`44ceba8c`](https://github.com/jiwangyihao/gxde-aios-v3/commit/44ceba8c8014e8c730adc21d1b80741f05fdd990) | 420×406 | `f67a4e392a796620037c974dc67802fb6caba3bdd26d97c2a9befb0ed4fb043b` |
 | [文本内容工厂：已勾选，尚未提取](images/current-factory-plain-text-selected.png) | [`44ceba8c`](https://github.com/jiwangyihao/gxde-aios-v3/commit/44ceba8c8014e8c730adc21d1b80741f05fdd990) | 420×389 | `828ff26ade9a92e11ed3e839c75ee3a77874885d190fc6c8496b4f2df6ed7abf` |
 | [添加文本或链接：三行草稿未保存](images/current-dialog-add-text.png) | [`0e01980a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0e01980acfc554ac5af72d0f52b62235b0770526) | 436×228 | `d2f204486245a14595abdf69d75d35f67e88d68c398c69921001088f2bb0e136` |
 | [提取链接与邮箱：两条示例链接](images/current-factory-extracted-links.png) | [`0e01980a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0e01980acfc554ac5af72d0f52b62235b0770526) | 436×202 | `eb81e15209e31f53a39b4fed967de33eb268484fd0aa9f8d090d09118e9dbda2` |
@@ -86,11 +84,11 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 | [包装地址的动作入口：各按钮单行](images/visual-005-actions.png) | [`1b26f962`](https://github.com/jiwangyihao/gxde-aios-v3/commit/1b26f962c291f6851f05b5e9d2e7fcd335e290c4) | 420×389 | `342c0f5823f200c764f196d680861878e43c7f5be08835db479a352439e70758` |
 | [真实地址：完整正文、确定及复制](images/visual-005-address.png) | [`1b26f962`](https://github.com/jiwangyihao/gxde-aios-v3/commit/1b26f962c291f6851f05b5e9d2e7fcd335e290c4) | 384×164 | `da68697dcd9dd4568d84040f1ab5070ef308b6d88217943295e64942fd02fafd` |
 
-展开的图片工厂和已选文本工厂来自 `44ceba8c`，与零选/移出的紧凑传送门分开。曾经拆成单字孤行的父窗已撤下。朗读图显示预览，并不证明有声音播放。
+「更多」展开后，现在会显示 OCR、语音与翻译服务是否可用。旧的未勾选 PNG 展开图没有这行说明，已撤下；须按同一拖入、未勾选、展开状态补拍。上面的已勾选文本图没有展开「更多」，朗读预览图也不证明实际播放。
 
 ## 逐图替换清单
 
-首次刷新以 [`2b62644f`](https://github.com/jiwangyihao/gxde-aios-v3/commit/2b62644f8fdb0c01876257847fca706c5d8bb0ed) 的 190 个文件为准：原名保留 5 个、另用新路径 36 个。成功工具卡改版后，又撤下其中 3 个新路径：`current-chat-expanded.png`、`current-chat-collapsed.png`、`current-chat-expanded-photo.png`。当前图目录有 38 个文件，旧名只作对照。
+首次刷新以 [`2b62644f`](https://github.com/jiwangyihao/gxde-aios-v3/commit/2b62644f8fdb0c01876257847fca706c5d8bb0ed) 的 190 个文件为准：原名保留 5 个、另用新路径 36 个。成功工具卡改版后撤下 `current-chat-expanded.png`、`current-chat-collapsed.png`、`current-chat-expanded-photo.png`；本次再撤下 `current-settings-model-redacted.png` 和 `current-factory-png-more-expanded.png`。这五个文件名仅用于追溯，不作新版展示。
 
 “同态换图”表示同一可见状态；“同页面新版展示”只说明该页面改版后的样子，不把新图当作旧功能操作的证据。没有新版同态图的历史操作或缺陷沿用当时的文字、版本和结论。Windows、macOS 的旧图不以 Linux 图替代。
 
@@ -171,7 +169,7 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 | `f076-supported-high-effort.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
 | `f076-unsupported-model.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
 | `f077-original-model-after-discovery.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
-| `f079-invalid-context.png` | 同页面新版展示 | [模型请求（部分值已遮盖）](images/current-settings-model-redacted.png) |
+| `f079-invalid-context.png` | 旧模型请求页已撤 | 新版同状态实拍待补 |
 | `f079-selected-context-88000.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
 | `f079-unknown-after-clear.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
 | `f081-reconnected-usage.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
@@ -191,7 +189,7 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 | `f131-selected-pcm-properties.png` | 同态换图 | [音频详情：0.375 秒、576.0 kbit/s](images/current-dialog-audio-details.png) |
 | `f131-selected-vbr-unknown.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
 | `f140-cold-window-reply.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
-| `f140-disabled-default-temperature.png` | 同页面新版展示 | [模型请求（部分值已遮盖）](images/current-settings-model-redacted.png) |
+| `f140-disabled-default-temperature.png` | 旧模型请求页已撤 | 新版同状态实拍待补 |
 | `f141-pinned-and-regular.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
 | `f143-readonly-rollback.png` | 同页面新版展示 | [数据目录：选中本节，使用合成目录](images/current-settings-data.png) |
 | `integrated-chat-table.png` | 思考收起态的旧图已撤 | 等待改版后的同态图 |
@@ -267,7 +265,7 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 | `server-f136-factory-light-scrolled.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
 | `server-f136-settings-fr-ca-focus.png` | 同页面新版展示 | [社区扩展（部分值已遮盖）](images/current-settings-extensions-redacted.png) |
 | `server-f136-settings-fr-ca-selected.png` | 同页面新版展示 | [社区扩展（部分值已遮盖）](images/current-settings-extensions-redacted.png) |
-| `server-model-choice-preview.png` | 同页面新版展示 | [模型请求（部分值已遮盖）](images/current-settings-model-redacted.png) |
+| `server-model-choice-preview.png` | 旧模型请求页已撤 | 新版同状态实拍待补 |
 | `server-se04-a-to-b-chat.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
 | `server-se04-b-to-a-chat.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
 | `server-sparky-artwork-license.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
