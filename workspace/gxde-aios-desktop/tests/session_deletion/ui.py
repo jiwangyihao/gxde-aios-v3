@@ -406,10 +406,10 @@ class Desktop:
             return None
         rows, labels, boxes = {}, {}, {}
         for node in nodes:
-            if not node.name.startswith(ROW):
+            if not node.name.startswith("选择会话：" if multi else ROW):
                 continue
             matches = [label for label, sid in self.ids.items()
-                       if node.name == ROW + self.titles[label] and node.description.endswith(" · " + sid)]
+                       if node.name == ("选择会话：" if multi else ROW) + self.titles[label] and node.description.endswith(" · " + sid)]
             require(len(matches) == 1, "A visible row is outside the four stable synthetic fixture IDs")
             label = matches[0]
             require(label not in rows, "Duplicate visible stable session ID")
@@ -483,7 +483,7 @@ class Desktop:
             self.driver.result["unmatchedView"] = {
                 "phase": phase, "visibleNodeCount": len(nodes), "connected": "DSH 已连接" in names,
                 "emptyHeading": "聊天" in names, "toggle": ("完成" if multi else "多选") in names,
-                "rows": {label: {"visibleId": any(node.name == ROW + title and
+                "rows": {label: {"visibleId": any(node.name == ("选择会话：" if multi else ROW) + title and
                     node.description.endswith(" · " + self.ids[label]) for node in nodes),
                     "title": title in names, "current": CURRENT + title in names,
                     "checkbox": "选择会话 " + title in names} for label, title in self.titles.items()}}
@@ -550,6 +550,28 @@ class Desktop:
         self.wait("delete confirmation dismissed", lambda: not self.named_window("删除会话"))
         if opener:
             self.focus(opener)
+
+    def deletion_results(self, labels, phase):
+        window = self.wait("native per-session deletion results", lambda: self.named_window("会话删除结果"))
+        require(window != self.window and int(command("xdotool", "getwindowpid", window)) == self.child.pid,
+                "Deletion results are not a native window of the installed desktop")
+        def ready():
+            nodes, rect = self.nodes(), self.geometry(window)
+            rows = {}
+            for label in labels:
+                name = self.titles[label] + " · " + self.ids[label]
+                row = self.one(nodes, name, roles=("list item",), rect=rect)
+                if not row or not row.description.startswith("已删除 · "):
+                    return None
+                rows[self.ids[label]] = row
+            close = self.one(nodes, "关闭", roles=("push button",), rect=rect)
+            return (nodes, rows, close) if close and close.enabled else None
+        nodes, rows, close = self.wait("exact selected IDs with visible successful receipts", ready)
+        self.driver.result.setdefault("uiReceipts", []).append({"phase": phase,
+            "rows": {sid: row.evidence() for sid, row in rows.items()}})
+        self.capture(phase, nodes)
+        self.click(close, window=window)
+        self.wait("deletion results closed", lambda: not self.named_window("会话删除结果"))
 
     def close(self):
         require(not self.named_window("删除会话"), "Cannot close a client with an unresolved deletion modal")
@@ -788,6 +810,7 @@ class Driver:
                     "An unselected session disappeared or changed order")
             return complete and value["ids"] == survivors
         ui.wait("native strict deletion receipts and survivors", deleted)
+        ui.deletion_results("BC", "bulk-visible-receipts")
         view = ui.snapshot("only-B-C-deleted", "AD", multi=True, selected=(), current="A", capture=True)
         search = ui.wait("sidebar search focus target", lambda: ui.one(ui.nodes(), SEARCH))
         ui.focus(search)

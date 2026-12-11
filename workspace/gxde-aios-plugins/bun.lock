@@ -19,6 +19,7 @@
         "gxde-plugin-modelscope": "workspace:*",
         "gxde-plugin-portal": "workspace:*",
         "gxde-plugin-remote-companion": "workspace:*",
+        "gxde-plugin-session-deletion": "workspace:*",
         "gxde-plugin-todo": "workspace:*",
         "gxde-plugin-workspace": "workspace:*",
         "node": "24.12.0",
@@ -144,6 +145,17 @@
         "@deepseek-ai/dsh-user-questions": "0.2.2-rc.1",
       },
     },
+    "packages/session-deletion": {
+      "name": "gxde-plugin-session-deletion",
+      "version": "0.1.0",
+      "peerDependencies": {
+        "@deepseek-ai/cordis": "4.1.0",
+        "@deepseek-ai/dsh-agent-loop": "0.2.2-rc.1",
+        "@deepseek-ai/dsh-client-connection": "0.2.2-rc.1",
+        "@deepseek-ai/dsh-host-webserver": "0.2.2-rc.1",
+        "@deepseek-ai/dsh-session-persistence-jsonl": "0.2.2-rc.1",
+      },
+    },
     "packages/todo": {
       "name": "gxde-plugin-todo",
       "version": "0.1.0",
@@ -193,15 +205,20 @@
     "node",
   ],
   "patchedDependencies": {
-    "@deepseek-ai/dsh-session-stats@0.2.2-rc.1": "patches/dsh-session-stats-0.2.2-rc.1.patch",
-    "@deepseek-ai/dsh-llm-pi-ai@0.2.2-rc.1": "patches/dsh-llm-pi-ai-0.2.2-rc.1.patch",
+    "@deepseek-ai/dsh-session-projection-cache@0.2.2-rc.1": "patches/dsh-session-projection-cache-0.2.2-rc.1-permanent-delete.patch",
     "@deepseek-ai/dsh-llm@0.2.2-rc.1": "patches/dsh-llm-0.2.2-rc.1.patch",
     "@deepseek-ai/dsh-web-fetch-http@0.2.2-rc.1": "patches/dsh-web-fetch-http-0.2.2-rc.1.patch",
     "@deepseek-ai/dsh-client-ui-settings-models@0.2.2-rc.1": "patches/dsh-client-ui-settings-models-0.2.2-rc.1.patch",
-    "@deepseek-ai/dsh-llm-deepseek@0.2.2-rc.1": "patches/dsh-llm-deepseek-0.2.2-rc.1.patch",
-    "@deepseek-ai/dsh-api-session-controller@0.2.2-rc.1": "patches/dsh-api-session-controller-0.2.2-rc.1.patch",
     "@earendil-works/pi-ai@1.7.0": "patches/pi-ai-1.7.0.patch",
     "dsh-go-bridge@vendor/dsh-go-bridge-0.4.0.tgz": "patches/dsh-go-bridge-0.4.0.patch",
+    "@deepseek-ai/dsh-session-stats@0.2.2-rc.1": "patches/dsh-session-stats-0.2.2-rc.1.patch",
+    "@deepseek-ai/dsh-llm-pi-ai@0.2.2-rc.1": "patches/dsh-llm-pi-ai-0.2.2-rc.1.patch",
+    "@deepseek-ai/dsh-workspace@0.2.2-rc.1": "patches/dsh-workspace-0.2.2-rc.1-permanent-delete.patch",
+    "@deepseek-ai/dsh-llm-deepseek@0.2.2-rc.1": "patches/dsh-llm-deepseek-0.2.2-rc.1.patch",
+    "@deepseek-ai/dsh-session-query-sqlite@0.2.2-rc.1": "patches/dsh-session-query-sqlite-0.2.2-rc.1-permanent-delete.patch",
+    "@deepseek-ai/dsh-api-session-controller@0.2.2-rc.1": "patches/dsh-api-session-controller-0.2.2-rc.1.patch",
+    "@deepseek-ai/dsh-agent-loop@0.2.2-rc.1": "patches/dsh-agent-loop-0.2.2-rc.1-permanent-delete.patch",
+    "@deepseek-ai/dsh-session-persistence-jsonl@0.2.2-rc.1": "patches/dsh-session-persistence-jsonl-0.2.2-rc.1-permanent-delete.patch",
   },
   "packages": {
     "@agentclientprotocol/sdk": ["@agentclientprotocol/sdk@1.4.0", "", { "peerDependencies": { "zod": "^3.25.0 || ^4.0.0" } }, "sha512-/eufudw+aFY1LKLolT6yFE6UMmYRl7fMJ/DEONSIyR6wI3slHWITBsANRGqXEY8FRzqUxwh7QEaGiZHcJPVThg=="],
@@ -1347,6 +1364,8 @@
     "gxde-plugin-readme-digest": ["gxde-plugin-readme-digest@workspace:packages/readme-digest"],
 
     "gxde-plugin-remote-companion": ["gxde-plugin-remote-companion@workspace:packages/remote-companion"],
+
+    "gxde-plugin-session-deletion": ["gxde-plugin-session-deletion@workspace:packages/session-deletion"],
 
     "gxde-plugin-todo": ["gxde-plugin-todo@workspace:packages/todo"],
 

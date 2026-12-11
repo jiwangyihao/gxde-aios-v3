@@ -44,6 +44,7 @@ GX.Frame {
     signal conversationRequested()
     signal renameRequested(string sessionId, string title)
     signal deleteRequested(var sessionIds)
+    signal deletionResultsRequested(Item opener)
     signal workspaceRequested(string action, string workspaceId, string title)
     signal portalRequested()
     signal todoRequested()
@@ -576,6 +577,15 @@ GX.Frame {
             Accessible.role: Accessible.StatusBar
             Accessible.name: text
         }
+        GX.Button {
+            id: deletionResultsButton
+            objectName: "sessionDeletionResultsButton"
+            Layout.fillWidth: true
+            visible: !root.codeMode && root.engine.deletionResults.length > 0
+            text: root.engine.deletionPending ? qsTr("查看删除进度") : qsTr("查看删除结果")
+            Accessible.description: qsTr("查看本次所选 %1 个会话的逐项结果").arg(root.engine.deletionResults.length)
+            onClicked: root.deletionResultsRequested(deletionResultsButton)
+        }
         StackLayout {
             id: navigationPages
             Layout.fillWidth: true
@@ -741,7 +751,7 @@ GX.Frame {
                         }
                         Accessible.selectable: true
                         Accessible.selected: highlighted
-                        Accessible.name: qsTr("打开会话：%1").arg(title || sessionId)
+                        Accessible.name: (root.multiSelect ? qsTr("选择会话：%1") : qsTr("打开会话：%1")).arg(title || sessionId)
                         Accessible.description: [pinned ? qsTr("已置顶") : "", cwd, sessionId, root.timeLabel(session)].filter(Boolean).join(" · ")
                         contentItem: RowLayout {
                             spacing: 6
@@ -772,7 +782,8 @@ GX.Frame {
                             GX.CheckBox {
                                 visible: root.multiSelect
                                 checked: root.selectedIds.indexOf(row.sessionId) >= 0
-                                Accessible.name: qsTr("选择会话 %1").arg(row.title)
+                                Accessible.name: qsTr("选择会话 %1").arg(row.title || row.sessionId)
+                                Accessible.description: row.sessionId
                                 onClicked: root.toggleSelection(row.sessionId)
                             }
                             GX.Label {

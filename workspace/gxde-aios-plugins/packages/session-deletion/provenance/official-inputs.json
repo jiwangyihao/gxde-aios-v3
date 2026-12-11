@@ -1,0 +1,1170 @@
+[
+  {
+    "name": "@deepseek-ai/cordis",
+    "version": "4.1.0",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fcordis/4.1.0",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/cordis/-/cordis-4.1.0.tgz",
+    "integrity": "sha512-CJrjNyBkKn1SfvBQUcgFYKFnLjS+uKrhdMsbHU60xabvi12d+xQ+IQSNlME5Z+B+4Zi6n4BDknKY94tEPeo47w==",
+    "sha256": "3b0099a6aa9b0b52c3e199042acf6f1ae195c5690f7de11aa61171bca7752eca",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "034fb52b1d57360ecbae6cb1632a88f86fd7c3d3f5631a5f082710203dda0be7",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/cosmokit",
+    "version": "1.9.0",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fcosmokit/1.9.0",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/cosmokit/-/cosmokit-1.9.0.tgz",
+    "integrity": "sha512-5O1S53mZiJyZYcvxxD0Qv1EY7qFPSxbGyD8CbVK6gw7W9FvcXZj2YIX1ZkOqyQQ3Xt2rFkZDHJv0+V3Zmmp8CA==",
+    "sha256": "6225043dbc7f6ff6c7cb104bc381b74c972577967ad827af26180719e17ff71d",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "034fb52b1d57360ecbae6cb1632a88f86fd7c3d3f5631a5f082710203dda0be7",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@standard-schema/spec",
+    "version": "1.1.0",
+    "registryUrl": "https://registry.npmjs.org/%40standard-schema%2Fspec/1.1.0",
+    "tarball": "https://registry.npmjs.org/@standard-schema/spec/-/spec-1.1.0.tgz",
+    "integrity": "sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==",
+    "sha256": "a7cb7268be280ab518d450f8c3b07c86f23417225c0ab53691ed59b3067cceaf",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "653b779005a3a4d64a7288c940f7b9a0e8f0b1e0375f6aa6af9473caf131e564",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-session",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-session/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-session/-/dsh-session-0.2.2-rc.1.tgz",
+    "integrity": "sha512-e0zx9HFNn8EyqrymGQS85SjKOyr61//ChTgIVDlCBSZvBB723fuXyi9LiHIIuPTlkgmWJl3gm5J51ebEXew7PQ==",
+    "sha256": "b8b1b4a7b9c8efbdbe4c134ed3b18cddf11842b62ad7675c21c05b3afef1cfb5",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-llm",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-llm/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-llm/-/dsh-llm-0.2.2-rc.1.tgz",
+    "integrity": "sha512-XeEvH+6bpkjx0E2P1B5ZE+WWa+VHp4DimQaJDKNUZEFouqHMuN1B61TIz6IzUquRxa/6X4yJy+qXQ9WwAeMw5w==",
+    "sha256": "cbf45039d3ef63e26987de514928a847a8c2d0b049df8fb24c11684e203b05d4",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "zod",
+    "version": "4.4.3",
+    "registryUrl": "https://registry.npmjs.org/zod/4.4.3",
+    "tarball": "https://registry.npmjs.org/zod/-/zod-4.4.3.tgz",
+    "integrity": "sha512-ytENFjIJFl2UwYglde2jchW2Hwm4GJFLDiSXWdTrJQBIN9Fcyp7n4DhxJEiWNAJMV1/BqWfW/kkg71UDcHJyTQ==",
+    "sha256": "ee38f17f533fd500610685a483ae2f413c26f4eb33a51684314563c8d60f279c",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "3f1189b28e3866e0d979968d466b78f813f76827cfdca1fbb124cc0a5c8841f8",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-brand",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-brand/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-brand/-/dsh-brand-0.2.2-rc.1.tgz",
+    "integrity": "sha512-ShGNEmNuEQA+bfkspWC2kGrdbrM4dFNhqlrNHIWsHO+PgVH1KoTKTLSraT1pt0A8YYk/moKE0gL2gY9dNBU+rw==",
+    "sha256": "d953cb5e8dcd69be0b0347ce9a3b36421eefa751820cbe909f4a185348ad5530",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-timeout",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-timeout/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-timeout/-/dsh-timeout-0.2.2-rc.1.tgz",
+    "integrity": "sha512-dn5eQbPjdQIH2WrVXyQjxgsxkB006+O8OhclMQZtIZnUjWaqxtBmot0wSdyrPxrULyXxiHmmdRCeLruZBO0n0Q==",
+    "sha256": "44ac2533c67e071bd302db2882d2a4def1581df99842f7a20aaaa81c019d0b1b",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/schemastery",
+    "version": "3.19.0",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fschemastery/3.19.0",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/schemastery/-/schemastery-3.19.0.tgz",
+    "integrity": "sha512-bDXoYQa7ghAhmdYD5VPlzKxEzJV/aKkz5l4V5h1u06z8GAPN1ROewSjvR9WiXhpa52E9fng8lpH5QdCRIQgnyQ==",
+    "sha256": "f702ce152aba393497c5d8d1258c6e602c7d85a22c3071b5fee6ccf0503e39e0",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "034fb52b1d57360ecbae6cb1632a88f86fd7c3d3f5631a5f082710203dda0be7",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-util-crypto",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-util-crypto/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-util-crypto/-/dsh-util-crypto-0.2.2-rc.1.tgz",
+    "integrity": "sha512-I9Nhh3/64HPzjdR/mUt0J534FYHgodMUe0coXtA91+kxGcJQcSHOYouewv4hf0NWw0BuLh5zihTdtldZtobOWA==",
+    "sha256": "c9ef0dfed280c83202f1d7bd5d32b1139a92a2fc375da62962ef709c3d1e4a6a",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-util-values",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-util-values/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-util-values/-/dsh-util-values-0.2.2-rc.1.tgz",
+    "integrity": "sha512-UN4B/Fa9zAunYN3UuXDQ3QknxF/lMKNwTu2WxXKKEC+Ejz745po7I/JmsVFVa7+socfuwwTmVrfSsddRVU+lew==",
+    "sha256": "e5de9a3c2600c70d72dba702cd0dfc8097264b7b6a7f393f4cfa799c81ecf759",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-typert-protocol",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-typert-protocol/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-typert-protocol/-/dsh-typert-protocol-0.2.2-rc.1.tgz",
+    "integrity": "sha512-TrasPUFkoUafa9gAALMRYy2skAiM1nQ9qmmbgWF8FyHyIQsMTK4BTW8g4JcRnS0+y9YTIk2OytRT2ps9NGzI9A==",
+    "sha256": "31d4b60bc096fdc5a1aba693a4aaf98fbfab559d975f7287e4a9db799682caeb",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-scope",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-scope/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-scope/-/dsh-scope-0.2.2-rc.1.tgz",
+    "integrity": "sha512-FOJbXYvrskIcrb/4eVMMQfp0kaReTSBtIry2KsGNURb0OJfelqeSKaB1MsQQq/sOxbt3nPJIN9HY00SwmrTk3Q==",
+    "sha256": "f3acfbb7456064390c6a2cbae5bc0af3db2a561ec2cb9a47fb466e8f3237542e",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-agent",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-agent/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-agent/-/dsh-agent-0.2.2-rc.1.tgz",
+    "integrity": "sha512-3zNf9+SRLKkzItWN83OAZtG1M2TO3fPB6vi3w/Z44jiXJioz1WoZJj6qFYHwP57i+8RmMUOWP7OBPpV9m/Sqlw==",
+    "sha256": "cff68a3b0a318db9060e576e363326a6c03117d063c0314e3a71c7c727eaabd4",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-agent-loop",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-agent-loop/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-agent-loop/-/dsh-agent-loop-0.2.2-rc.1.tgz",
+    "integrity": "sha512-LsmoSB/wckh2bNVMIKan+6G3QlAYM9Uhthh+9ti6N5AXqFqR7m7gWdEbQ/MWks9DgjWw/EP6x943UBga+TADCA==",
+    "sha256": "2613cd0b972b1b72288e4cebf87fef974d5026c36cbe4f597120ac379a9ee0e3",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-tools",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-tools/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-tools/-/dsh-tools-0.2.2-rc.1.tgz",
+    "integrity": "sha512-svB49dLPCHkKHgGwik3dTvEH0sL1vKwIzlQgqjE4qzEqFbSEROW8fByk3g2y2lxDv8TqgEUa0Vp2qFrVbm2lfw==",
+    "sha256": "bb94ee037bd7d3efe2d0654c6a1fa7084b268b895fa0ca6ceeb7e65d4fd6da72",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-system-prompt",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-system-prompt/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-system-prompt/-/dsh-system-prompt-0.2.2-rc.1.tgz",
+    "integrity": "sha512-1p9imdrenPnJTkLb6Coq+ELBDjngblM/YGP1Pa/xf1oisjLHcCoK2n9kkOUTIfgvoFtqWfxZJNZeKef71ZmlrA==",
+    "sha256": "5ecb3f2ff2f0c037287c22c1ef917f1ce5cdd4c8055d51da6646ed5a39fe02a9",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-session-projection",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-session-projection/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-session-projection/-/dsh-session-projection-0.2.2-rc.1.tgz",
+    "integrity": "sha512-+wGhr1kVdhYv7E355HJUCq+foG1Dt40ehGULCdCxT46we6S1Ie2d1yUH18VvVCsEw0eM1ATe241mx3UCUMDYWQ==",
+    "sha256": "c366bdc277bccee9e2216c80a324245b477698cae6705c6278a8cf4f375201bc",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-session-persistence",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-session-persistence/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-session-persistence/-/dsh-session-persistence-0.2.2-rc.1.tgz",
+    "integrity": "sha512-0Pl9K14QKaFARcwdSJTUa0XusXlFYNAnlIdlL9s3AlWIaYOwUO6kp5pw+tcQBD80sTq8dA414j9TTJS6hszovg==",
+    "sha256": "606ee66a53900dab0e0df07cb404ba62a2c6ca9b81fabc591c8650f0a25225e0",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-session-persistence-jsonl",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-session-persistence-jsonl/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-session-persistence-jsonl/-/dsh-session-persistence-jsonl-0.2.2-rc.1.tgz",
+    "integrity": "sha512-HZTI2tikM6osoH+b6OlDppQYMDy6UVn0/s/XRX3TnvbOgO27FmXMlKy93Ma5GgiqWWugzsqyzruB7t1Y3SPS3Q==",
+    "sha256": "63c5ee473672bf4b8ee67094dacefdf2d92319f6924815a81ea99ffab4da8f92",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "koffi",
+    "version": "3.1.1",
+    "registryUrl": "https://registry.npmjs.org/koffi/3.1.1",
+    "tarball": "https://registry.npmjs.org/koffi/-/koffi-3.1.1.tgz",
+    "integrity": "sha512-mRX6AMeeKCxSOeOopqAcLAl5jcNvge7NAG8l7rF/8gGJATI0tdHFYjteIdE0mGOtWdsrJOij+PjnP8Q9c1gwgA==",
+    "sha256": "d6e3cb95f5d155d16cfe40f39ce09be18568c7f84dfb0b0722820a0da9e03b17",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE.txt",
+        "sha256": "22bcbbbacd739b026a8dc484f62a31484ce4c4e31f3408b60b29b4e41d62b290",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "p-limit",
+    "version": "7.3.3",
+    "registryUrl": "https://registry.npmjs.org/p-limit/7.3.3",
+    "tarball": "https://registry.npmjs.org/p-limit/-/p-limit-7.3.3.tgz",
+    "integrity": "sha512-SKgVvDU5TNIxQ4r30U75BNLC6a+6GOEjngrk/ysM5+Zu3oJuk1SC5ApzIzY/7PjCEjoVPMWJ0zho/4QUiEB7TQ==",
+    "sha256": "aede2030b82db2457fea89ffceaebcba9877275246fe69de73a78f7b6a2432f7",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "license",
+        "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "yocto-queue",
+    "version": "1.2.2",
+    "registryUrl": "https://registry.npmjs.org/yocto-queue/1.2.2",
+    "tarball": "https://registry.npmjs.org/yocto-queue/-/yocto-queue-1.2.2.tgz",
+    "integrity": "sha512-4LCcse/U2MHZ63HAJVE+v71o7yOdIe4cZ70Wpf8D/IyjDKYQLV5GD46B+hSTjJsvV5PztjvHoU580EftxjDZFQ==",
+    "sha256": "69e7b1153fcfbc16b2cefb12c7a31b79fa4f0fa2915f77ab8ca8afccac680bae",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "license",
+        "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/node-addon-system",
+    "version": "0.1.2",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fnode-addon-system/0.1.2",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/node-addon-system/-/node-addon-system-0.1.2.tgz",
+    "integrity": "sha512-EFn8K+mXIXiw6s3rxX+cgp2hZTEAQdVIsURhrXnBxycSXvtQ1EQpsSVzoNKtKAQI0I0VqkEcVEjHzS/PeaGsvw==",
+    "sha256": "347a0bb0cb1ea1af6eb88f2b72eb3ee41cc7703093971e6b2a58fee19191c36e",
+    "declaredLicense": "BSD-3-Clause",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-session-format",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-session-format/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-session-format/-/dsh-session-format-0.2.2-rc.1.tgz",
+    "integrity": "sha512-FGFj2z3Fj1E/OiXwTGF8EpvdU0so6mByohR1crQFiV/DPJ7XwzjdSNNevqLMoNZeaCCvwVmoK4TmggPyv6INsQ==",
+    "sha256": "3bef1594c39b16d2fd1a4837e1d9b14a3f8c36337092a493259514723412535c",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-session-format-catalog",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-session-format-catalog/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-session-format-catalog/-/dsh-session-format-catalog-0.2.2-rc.1.tgz",
+    "integrity": "sha512-KuNxsJID39plUYnsq/HHtk0h2Tm7BrzLgQPCTRynTO541xFO7W7RmHPekr1hDDGFbS76omfKN/JV0pCHKuJbpA==",
+    "sha256": "46c26b519320538d8b5880ca63999398cb6e76e44719a523fec81ac31b0c0058",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-session-format-v0-to-v1",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-session-format-v0-to-v1/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-session-format-v0-to-v1/-/dsh-session-format-v0-to-v1-0.2.2-rc.1.tgz",
+    "integrity": "sha512-93MSPI7CpTm6CTZUnxZKSkgBbK4bhm7cX8leQHoaYKOcMpBD/asuD5bNw9MpKgf2eOhmrZfCO/R5rTtC9oh5Tw==",
+    "sha256": "be27f306fa10aa29be92994a604ea4ec502540955d2a9ea3ba46986d21c48776",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-util-time",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-util-time/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-util-time/-/dsh-util-time-0.2.2-rc.1.tgz",
+    "integrity": "sha512-41h2iC0vuNncEYCCa/C+NcPaHk6157Xaih1ldVveTkbD2jCFvzDIyFz6kDaV4xtR5GicCiR4X1XXVBvzohCNaQ==",
+    "sha256": "0fe0e876aa1326a82d2a4f478e7eec840b6ba1a00b51ac1385c7bf9218aaefef",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "rrule",
+    "version": "2.8.1",
+    "registryUrl": "https://registry.npmjs.org/rrule/2.8.1",
+    "tarball": "https://registry.npmjs.org/rrule/-/rrule-2.8.1.tgz",
+    "integrity": "sha512-hM3dHSBMeaJ0Ktp7W38BJZ7O1zOgaFEsn41PDk+yHoEtfLV+PoJt9E9xAlZiWgf/iqEqionN0ebHFZIDAp+iGw==",
+    "sha256": "413eb68b4de739fedc950be14d5fb48fd588d5f62cd4d3e4e90edc8172cc300b",
+    "declaredLicense": "BSD-3-Clause",
+    "licenseFiles": [
+      {
+        "file": "LICENCE",
+        "sha256": "6c12f89b62fce4d9a75629a68086f1bcf0192a2ce678d2caadd9f86aa1a0fa58",
+        "heading": "rrule.js: Library for working with recurrence rules for calendar dates."
+      }
+    ]
+  },
+  {
+    "name": "tslib",
+    "version": "2.9.1",
+    "registryUrl": "https://registry.npmjs.org/tslib/2.9.1",
+    "tarball": "https://registry.npmjs.org/tslib/-/tslib-2.9.1.tgz",
+    "integrity": "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA==",
+    "sha256": "8092ae46b512c361b086443cc1b6ae94bfe2587b75034663e4b89d24ba40670a",
+    "declaredLicense": "0BSD",
+    "licenseFiles": [
+      {
+        "file": "LICENSE.txt",
+        "sha256": "210b19e543130388c68654b7497e967119ce17145f66ab7d85688fbd70f08751",
+        "heading": "Copyright (c) Microsoft Corporation.\r"
+      }
+    ]
+  },
+  {
+    "name": "@js-temporal/polyfill",
+    "version": "0.5.1",
+    "registryUrl": "https://registry.npmjs.org/%40js-temporal%2Fpolyfill/0.5.1",
+    "tarball": "https://registry.npmjs.org/@js-temporal/polyfill/-/polyfill-0.5.1.tgz",
+    "integrity": "sha512-hloP58zRVCRSpgDxmqCWJNlizAlUgJFqG2ypq79DCvyv9tHjRYMDOcPFjzfl/A1/YxDvRCZz8wvZvmapQnKwFQ==",
+    "sha256": "c99a4da5678a55a33dfd30c977852dfac9bbe7b8bac73999f1858c167be6b3e3",
+    "declaredLicense": "ISC",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ffc4aee7f1279fc0494ff2b27f6829e6b4d16c20aa93aa008c3bd8d8af176387",
+        "heading": "Copyright 2017, 2018, 2019, 2020 ECMA International"
+      }
+    ]
+  },
+  {
+    "name": "jsbi",
+    "version": "4.3.2",
+    "registryUrl": "https://registry.npmjs.org/jsbi/4.3.2",
+    "tarball": "https://registry.npmjs.org/jsbi/-/jsbi-4.3.2.tgz",
+    "integrity": "sha512-9fqMSQbhJykSeii05nxKl4m6Eqn2P6rOlYiS+C5Dr/HPIU/7yZxu5qzbs40tgaFORiw2Amd0mirjxatXYMkIew==",
+    "sha256": "131d13488f0f400a0770eaca495749cddef34d315f7aeb248fc501f7538b378e",
+    "declaredLicense": "Apache-2.0",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "9568a2b155e66ac3e0ba1fd80b52b827b9460e6cf6f233125e7cbca8e206ddc3",
+        "heading": "                                 Apache License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-session-format-v1-to-v2",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-session-format-v1-to-v2/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-session-format-v1-to-v2/-/dsh-session-format-v1-to-v2-0.2.2-rc.1.tgz",
+    "integrity": "sha512-qesNQviPvz1JmY1HajN1CoGHcY1oL0tkCx8rlyH+/BMJdH+NgbeAoP04mdSomGXGb96F/cZdTIM49hEbM4T7EA==",
+    "sha256": "0ab22b01b0aa1d814dd783aa2324216e830d43ce2616dd7db9ff7f6e70ea72ee",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-session-format-v2-to-v3",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-session-format-v2-to-v3/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-session-format-v2-to-v3/-/dsh-session-format-v2-to-v3-0.2.2-rc.1.tgz",
+    "integrity": "sha512-rpB50olNFwTrII9V+6l/FyF6EbKrzkizCVeDOQs3QIo/FtGAdzxK40h82ZsdEaV+ln0ylf35oWOnNCD7/tGuSA==",
+    "sha256": "708e14cbaa70f18dad66e212ef7dee043c19d6b3b99ffdb4a092ce84265186f4",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-session-format-v3-to-v4",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-session-format-v3-to-v4/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-session-format-v3-to-v4/-/dsh-session-format-v3-to-v4-0.2.2-rc.1.tgz",
+    "integrity": "sha512-zmIkGb4SW03VxMtWxZmr9t9Q4Bs5mK9APrKJccZMyThdnX/ZFbvE0t/q/AyI/lkhAY9DGf8uPIddl1vIUO8hlg==",
+    "sha256": "c8e7039478b7a219f6aae0a6d8188ef6e36bafc8b23ec19e4b794001e6365b7f",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-compaction-image-offload",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-compaction-image-offload/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-compaction-image-offload/-/dsh-compaction-image-offload-0.2.2-rc.1.tgz",
+    "integrity": "sha512-xnGqqDYiM1zLqkvuRWzZdXCvjTbE2m1ia8T+T9Xd/LeE+p0yNvru3xjLLcaJdta13mBXldCDiZDXYeA30yy0gw==",
+    "sha256": "1cf15cc0de0e1926ef3e20f95a8fa945e53d0e48b72f150c05f8144aa76f4e81",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-client-connection",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-client-connection/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-connection/-/dsh-client-connection-0.2.2-rc.1.tgz",
+    "integrity": "sha512-GuUgWVWP3+ngXcZhU9ctzVxD78owjP1JVIbXNIGJm2RW9avhBg3590x95EJNPD4YIFuOISg72q8pbXT4Nd1UMw==",
+    "sha256": "5605032ab905b1b4a42ddeaa4fe3d35ad8ace37505850f11f8eb3c781bf5e263",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-credentials",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-credentials/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-credentials/-/dsh-credentials-0.2.2-rc.1.tgz",
+    "integrity": "sha512-yo6G/wjwFhykAFXJhRdxh+LosWoq5ULYf+zFG9Wreyf6oDQHGP+OHk13+XboNWBkqsUhz/LdWNRwuwFjc/1xwg==",
+    "sha256": "09f939eca36bee40fc65b8aba9149434fa5425768a1a7663d246e7aa8682ada0",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-host-webserver",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-host-webserver/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-host-webserver/-/dsh-host-webserver-0.2.2-rc.1.tgz",
+    "integrity": "sha512-+H7hrb6h/6OKjfQrvfryJuL4Ouka/Fj6LyTIxy5Pwsp/x5zyHEcwpYs+pBqJVKwa6c0IKJeSKKXUWKYjUYk9+Q==",
+    "sha256": "1996a8f63729fb703a142e2c21f414bad03f408a0abac34bb92383b341fd9134",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "ipaddr.js",
+    "version": "2.5.0",
+    "registryUrl": "https://registry.npmjs.org/ipaddr.js/2.5.0",
+    "tarball": "https://registry.npmjs.org/ipaddr.js/-/ipaddr.js-2.5.0.tgz",
+    "integrity": "sha512-aq+t5NAc+cS6rZQQVWC2x98CPqGtKKTMDd4Gaodv0wShnItdKg/51djkGJ1hqH+Oy0ivDftCbSLCQob8zso01w==",
+    "sha256": "586f7ae92cc869bf61612f0d2765a02d98f813c7d1fff461745b93178da626c3",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "62568a2d1337b77171ecca9db10579163446de1ba6151678e81f06cdc199971b",
+        "heading": "Copyright (C) 2011-2017 whitequark <whitequark@whitequark.org>"
+      }
+    ]
+  },
+  {
+    "name": "negotiator",
+    "version": "1.1.0",
+    "registryUrl": "https://registry.npmjs.org/negotiator/1.1.0",
+    "tarball": "https://registry.npmjs.org/negotiator/-/negotiator-1.1.0.tgz",
+    "integrity": "sha512-NMPBRMJgiQHjbd8phG3Vebdx4kZ1H121rbl5IkMqeOsahptB9BKo/d7oJ3zTXqTgagn2bWlNSXkh0QUGM31RYg==",
+    "sha256": "04ada283b29ea69189a5eac97fa3815f20480255fa4667258366c31e1d92ced4",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "553d4d20029a24e315b428a1a54a9e109eaa340f2e958a4f50a92362c2c4070b",
+        "heading": "(The MIT License)"
+      }
+    ]
+  },
+  {
+    "name": "content-type",
+    "version": "2.1.0",
+    "registryUrl": "https://registry.npmjs.org/content-type/2.1.0",
+    "tarball": "https://registry.npmjs.org/content-type/-/content-type-2.1.0.tgz",
+    "integrity": "sha512-mj7UPXE0jaqaOsukNZRUEfEi2AcL7C/vwmwcHV0O97eO1E1pxBZuyjlZrx5seTaNBg1U6+o35wpa35Qfcc+7ag==",
+    "sha256": "47a08ee5ddf87a96dd263aa942c5e04b2c5d26251e04affa8ace6804b450d758",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "257aed98914108e91a337912727b6a802eef218248507f74b76faffaff517a38",
+        "heading": "(The MIT License)"
+      }
+    ]
+  },
+  {
+    "name": "compression",
+    "version": "1.8.2",
+    "registryUrl": "https://registry.npmjs.org/compression/1.8.2",
+    "tarball": "https://registry.npmjs.org/compression/-/compression-1.8.2.tgz",
+    "integrity": "sha512-o8vI5RE5A6EVVOd9o41jKp41aJom+QTEO/Bx8MYNjexMo/Bv2WOjUfZr+aL0WnYSgymUy6zeguqLTsIhV0gMvQ==",
+    "sha256": "15e46c301ad6468d3838cfc0dbfca3024220ef12f8a43b8156846691011537a6",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "23d466b1b134b415b66fa50c6526b4cf3e7b9258554da88d3abb371721e7ce68",
+        "heading": "(The MIT License)"
+      }
+    ]
+  },
+  {
+    "name": "vary",
+    "version": "1.1.2",
+    "registryUrl": "https://registry.npmjs.org/vary/1.1.2",
+    "tarball": "https://registry.npmjs.org/vary/-/vary-1.1.2.tgz",
+    "integrity": "sha512-BNGbWLfd0eUPabhkXUVm0j8uuvREyTh5ovRa/dyow/BqAbZJyC+5fU+IzQOzmAKzYqYRAISoRhdQr3eIZ/PXqg==",
+    "sha256": "7378860671377a35e7a443ecfdca0745cfd066f595c90d581b827defea246e71",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "bd47ce7b88c7759630d1e2b9fcfa170a0f1fde522be09e13fb1581a79d090400",
+        "heading": "(The MIT License)"
+      }
+    ]
+  },
+  {
+    "name": "bytes",
+    "version": "3.1.2",
+    "registryUrl": "https://registry.npmjs.org/bytes/3.1.2",
+    "tarball": "https://registry.npmjs.org/bytes/-/bytes-3.1.2.tgz",
+    "integrity": "sha512-/Nf7TyzTx6S3yRJObOAV7956r8cr2+Oj8AC5dt8wSP3BQAoeX58NoHyCU8P8zGkNXStjTSi6fzO6F0pBdcYbEg==",
+    "sha256": "835e37ad5a40da45eaed6e32d99847627a15b2a4671741182521fe48dee3c581",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "e3b44af066615de2ea48d18d852d0762f18c0b2efcea714fa48a6f729d405b85",
+        "heading": "(The MIT License)"
+      }
+    ]
+  },
+  {
+    "name": "debug",
+    "version": "2.6.9",
+    "registryUrl": "https://registry.npmjs.org/debug/2.6.9",
+    "tarball": "https://registry.npmjs.org/debug/-/debug-2.6.9.tgz",
+    "integrity": "sha512-bC7ElrdJaJnPbAP+1EotYvqZsb3ecl5wi6Bfi6BJTUcNowp6cvspg0jXznRTKDjm/E7AdgFBVeAPVMNcKGsHMA==",
+    "sha256": "34ae48c66698f1f81e2a2e6e322f34e8a88b0986a3fa7b74bb5ea14c0edb1c98",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "98c970de440dcfc77471610aec2377c9d9b0db2b3be6d1add524a586e1d7f422",
+        "heading": "(The MIT License)"
+      }
+    ]
+  },
+  {
+    "name": "ms",
+    "version": "2.0.0",
+    "registryUrl": "https://registry.npmjs.org/ms/2.0.0",
+    "tarball": "https://registry.npmjs.org/ms/-/ms-2.0.0.tgz",
+    "integrity": "sha512-Tpp60P6IUJDTuOq/5Z8cdskzJujfwqfOTkrwIwj7IRISpnkJnT6SyJ4PCPnGMoFjC9ddhal5KVIYtAt97ix05A==",
+    "sha256": "362152ab8864181fc3359a3c440eec58ce3e18f773b0dde4d88a84fe13d73ecb",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "license.md",
+        "sha256": "6652830c2607c722b66f1b57de15877ab8fc5dca406cc5b335afeb365d0f32c1",
+        "heading": "The MIT License (MIT)"
+      }
+    ]
+  },
+  {
+    "name": "destroy",
+    "version": "1.2.0",
+    "registryUrl": "https://registry.npmjs.org/destroy/1.2.0",
+    "tarball": "https://registry.npmjs.org/destroy/-/destroy-1.2.0.tgz",
+    "integrity": "sha512-2sJGJTaXIIaR1w4iJSNoN0hnMY7Gpc/n8D4qSCJw8QqFWXf7cuAgnEHxBpweaVcPevC2l3KpjYCx3NypQQgaJg==",
+    "sha256": "8dfd27e86cf54949a76ab5171df6c242d8b007d3ace136b67984fd64a171cfa8",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ffe370c8785b0b688d954977ce8dc52e19e5f17962cc5f80009c85eba4925d56",
+        "heading": ""
+      }
+    ]
+  },
+  {
+    "name": "negotiator",
+    "version": "0.6.4",
+    "registryUrl": "https://registry.npmjs.org/negotiator/0.6.4",
+    "tarball": "https://registry.npmjs.org/negotiator/-/negotiator-0.6.4.tgz",
+    "integrity": "sha512-myRT3DiWPHqho5PrJaIRyaMv2kgYf0mUVgBNOYMuCH5Ki1yEiQaf/ZJuQ62nvpc44wL5WDbTX7yGJi1Neevw8w==",
+    "sha256": "8fc72d4030ac7b0d4c51933a19224d72bebab8d51da196cb863f754cd772b210",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "553d4d20029a24e315b428a1a54a9e109eaa340f2e958a4f50a92362c2c4070b",
+        "heading": "(The MIT License)"
+      }
+    ]
+  },
+  {
+    "name": "on-headers",
+    "version": "1.1.0",
+    "registryUrl": "https://registry.npmjs.org/on-headers/1.1.0",
+    "tarball": "https://registry.npmjs.org/on-headers/-/on-headers-1.1.0.tgz",
+    "integrity": "sha512-737ZY3yNnXy37FHkQxPzt4UZ2UWPWiCZWLvFZ4fu5cueciegX0zGPnrlY6bwRg4FdQOe9YU8MkmJwGhoMybl8A==",
+    "sha256": "2721477949965442f4229652bb79cc252fc5074458c40adfef12d933f156c224",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "74d8054d56d522bdaa340d3d71130cb204997d523a5292c85ac1264dd77c8d06",
+        "heading": "(The MIT License)"
+      }
+    ]
+  },
+  {
+    "name": "safe-buffer",
+    "version": "5.2.1",
+    "registryUrl": "https://registry.npmjs.org/safe-buffer/5.2.1",
+    "tarball": "https://registry.npmjs.org/safe-buffer/-/safe-buffer-5.2.1.tgz",
+    "integrity": "sha512-rp3So07KcdmmKbGvgaNxQSJr7bGVSVk5S9Eq1F+ppbRo70+YeaDxkw5Dd8NPN+GD6bjnYm2VuPuCXmpuYvmCXQ==",
+    "sha256": "5d181804516c4a693a384272a7bd0e42d17e0d4b301ccfbe408669ccafdcb3e8",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "c7cc929b57080f4b9d0c6cf57669f0463fc5b39906344dfc8d3bc43426b30eac",
+        "heading": "The MIT License (MIT)"
+      }
+    ]
+  },
+  {
+    "name": "compressible",
+    "version": "2.0.18",
+    "registryUrl": "https://registry.npmjs.org/compressible/2.0.18",
+    "tarball": "https://registry.npmjs.org/compressible/-/compressible-2.0.18.tgz",
+    "integrity": "sha512-AF3r7P5dWxL8MxyITRMlORQNaOA2IkAFaTr4k7BUumjPtRpGDTZpl0Pb1XCO6JeDCBdp126Cgs9sMxqSjgYyRg==",
+    "sha256": "a57b9d8e8224a68045384e59753cd35e455efe037e090b6ac465d30a022059d6",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "b6be1b6c4e8c0441448a70fc6517c8d1ad62ad6a614b1fd049f74aa86c8b9820",
+        "heading": "(The MIT License)"
+      }
+    ]
+  },
+  {
+    "name": "mime-db",
+    "version": "1.54.0",
+    "registryUrl": "https://registry.npmjs.org/mime-db/1.54.0",
+    "tarball": "https://registry.npmjs.org/mime-db/-/mime-db-1.54.0.tgz",
+    "integrity": "sha512-aU5EJuIN2WDemCcAp2vFBfp/m4EAhWJnUNSSw0ixs7/kXbd6Pg64EmwJkNdFhB8aWt1sH2CTXrLxo/iAGV3oPQ==",
+    "sha256": "2b21054e65d0eabd58c5002d2713e968dd47b15700bfed4b7281a344ded1c420",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "cc1dfd4dafa27271e8212cd3b274eeb3f262e40a6fdab36ddc3f9696f706f58b",
+        "heading": "(The MIT License)"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-credentials-local",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-credentials-local/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-credentials-local/-/dsh-credentials-local-0.2.2-rc.1.tgz",
+    "integrity": "sha512-WwcTx8BE7WAFu+Zug0jt7d9C+DnnWy0Cs8o2yttxgdNBlAlT2KQesz4bCPKytDyPsaP7uOOnq4LQE+lBNUpFOw==",
+    "sha256": "a45ae6fa211da190e530d18c5520555647778fa0dfe79215461fecad22051da8",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "yaml",
+    "version": "2.9.1",
+    "registryUrl": "https://registry.npmjs.org/yaml/2.9.1",
+    "tarball": "https://registry.npmjs.org/yaml/-/yaml-2.9.1.tgz",
+    "integrity": "sha512-3NxN8+78OdzbT7C/WjGsyfPAtJaN3FNDsWxv7Y7mcDsT/oOmgW8BpyQQFFBnvZE3j9Y2Sdz1ULFLezL7Eb2yFw==",
+    "sha256": "4ef6c54cf559b8a207b7b518378230805a1c84af239b14960e8c67c7d59de5d3",
+    "declaredLicense": "ISC",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "5bba27375d93e9119f76c1015f7672cf9ad5f70952296e0842fb2243d6376869",
+        "heading": "Copyright Eemeli Aro <eemeli@gmail.com>"
+      }
+    ]
+  },
+  {
+    "name": "chokidar",
+    "version": "5.0.0",
+    "registryUrl": "https://registry.npmjs.org/chokidar/5.0.0",
+    "tarball": "https://registry.npmjs.org/chokidar/-/chokidar-5.0.0.tgz",
+    "integrity": "sha512-TQMmc3w+5AxjpL8iIiwebF73dRDF4fBIieAqGn9RGCWaEVwQ6Fb2cGe31Yns0RRIzii5goJ1Y7xbMwo1TxMplw==",
+    "sha256": "45d07ea7d57ee482c733ab3c547cc49edc1423bc231507e41ff99d2711f7f5e3",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "bdfd5e0edb6089e6586c8f15e6a86fab83ffbeeda3b3b7b33734ccb8c5906965",
+        "heading": "The MIT License (MIT)"
+      }
+    ]
+  },
+  {
+    "name": "readdirp",
+    "version": "5.1.1",
+    "registryUrl": "https://registry.npmjs.org/readdirp/5.1.1",
+    "tarball": "https://registry.npmjs.org/readdirp/-/readdirp-5.1.1.tgz",
+    "integrity": "sha512-Kko+Y5XQ6fM+Ce3dq3m9YGxnacYZYl9cA1wZjaF3Vbry2L3i1qVg8+CAgNPsXRArPMUMCaOR7oa9Nqntc43JKA==",
+    "sha256": "935a688197715ea14c184e4a56542d6abe99a75b2c6d805d24a4cdf36514d5a5",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "dffec71d93f273d2af7b54c6c7e7e70b3289c632ec0d7253210ec21ac336d5ac",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-home-paths",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-home-paths/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-home-paths/-/dsh-home-paths-0.2.2-rc.1.tgz",
+    "integrity": "sha512-aSmGSng1Esg6RWkJtskFAU600qDmazzuto/QT0f2Tf3+qDS4yDTM68/YeWn/Jc5JxwvTJTc17njKCyRSXJhTrw==",
+    "sha256": "a1e0b3ea6bcd4c3af30c789f12995e0ab2c50fc5dd0cc23ccda759abe060de35",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-atomic-write",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-atomic-write/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-atomic-write/-/dsh-atomic-write-0.2.2-rc.1.tgz",
+    "integrity": "sha512-P9Ys/iN0WL6th9jB2uOsiEXaR3Kb/oVbiI42VPFa+AxtIhj4vYF6Tx8MvvRSxzDDxNWPrR1dsAuhxtI2pT+MVQ==",
+    "sha256": "096a2885a9abee69e19d08d86ed2ab8923824a6e26f1321642beb0c5985a5612",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-launch-environment",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-launch-environment/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-launch-environment/-/dsh-launch-environment-0.2.2-rc.1.tgz",
+    "integrity": "sha512-LntAXt+qEUXnGsbUAs/2VAGcEf368ONvySagv/88amGkv+o0vYumZNX8JiAP+bxtVwnbspBg3jGlvdLyYPft8w==",
+    "sha256": "bc4643209f4dfddec8457f2b8e4f5f5ec1b8a3396e7fc5003564d69264f58eb3",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/node-addon-system-linux-x64",
+    "version": "0.1.2",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fnode-addon-system-linux-x64/0.1.2",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/node-addon-system-linux-x64/-/node-addon-system-linux-x64-0.1.2.tgz",
+    "integrity": "sha512-S2aPVHvYCpNCppCFyNlooMYuTB7ucK5lvD9oXQQ42v5Z2s5AoaiCdjz9r2l+ED2rI5oS1x0cUZmKjJH2dxV0pg==",
+    "sha256": "77fb771bee2133c3ffd1f96c7b9435ddb1ccaee72b6814f6f4391343a611cc20",
+    "declaredLicense": "BSD-3-Clause",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "fed2134d7f6af959ff9fbf2c0a35ea747db10e21d1b5d2d1ac58be88ce43ad90",
+        "heading": "BSD 3-Clause License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-storage",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-storage/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-storage/-/dsh-storage-0.2.2-rc.1.tgz",
+    "integrity": "sha512-RkzCMDdp5dGV35lAz2ps6JP/+8L2XaFLsCfdeV461dOaA4V5AvHWIP35IIk2xdEuPEWcU93ukZnCFoaT9To0ow==",
+    "sha256": "d2de1fd48c31dbfb6a99704b7f07344f38a9d3fd8fc5f8d8b682c7ad66407d95",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-storage-domain",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-storage-domain/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-storage-domain/-/dsh-storage-domain-0.2.2-rc.1.tgz",
+    "integrity": "sha512-W/hwyekWgvHCPLlbYPSHVUYZNIOM0zP96WgIIPG3ZVMGoNn7VuoE7X/3/Jo5uANoS2UqZk+Ey7zc1Tx3sYRqxQ==",
+    "sha256": "751c3877596520169d9f7b9c3b9c5501d0ae2b56cda434e16c807c9e4a14c51a",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-storage-json",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-storage-json/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-storage-json/-/dsh-storage-json-0.2.2-rc.1.tgz",
+    "integrity": "sha512-T0u7Xi9zVwPsuEZYPZiCFHp+ekZk5L2/IQWrd+dwywwL5spEYORP2xzlkQUKuXg2xW9kgFP/mQPSmiN5cUm1yA==",
+    "sha256": "406fa9a098e57af0700fd55cf93ef354fce07e5e82e36ffb7d0fe2de8df6bfff",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-workspace",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-workspace/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-workspace/-/dsh-workspace-0.2.2-rc.1.tgz",
+    "integrity": "sha512-zLxakuwRwuVagCeGpKN4zzXF0+GByJp5PH3gFlFFRIAiCb4+oU62uR3pbG19HmFqjye4d+aYhFcA/bALPjpxLg==",
+    "sha256": "3eeaf8bfd7d331d51c10eb2af081a8d1b7bd303436d91df08cdc103a66bf5971",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-session-projection-cache",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-session-projection-cache/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-session-projection-cache/-/dsh-session-projection-cache-0.2.2-rc.1.tgz",
+    "integrity": "sha512-8k6DnBZ3tW6ApUwi8IB5LBGEYQE4EKevjZCsNezJkSctNfgXOE4veq52tSlZTMejUD7Weg9PBdHihsrKgMJwmw==",
+    "sha256": "abe7da503a052bf036d3e9574f97dda8a5524d1395cf1da4ae0a22135fd95774",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-session-query",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-session-query/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-session-query/-/dsh-session-query-0.2.2-rc.1.tgz",
+    "integrity": "sha512-KOFf95Oybp+YVnnmmxQHgwS6x0NqqWpk4G/LqNEo5rRw9FIyv0QoZnYOP+DepVXuw6vM722/uhsTVWb0TsXgTA==",
+    "sha256": "08329ed1337492e5e8b9a17f3deaa4173234c993596fe0b2a22e4a77cb5bc98c",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-session-query-sqlite",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-session-query-sqlite/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-session-query-sqlite/-/dsh-session-query-sqlite-0.2.2-rc.1.tgz",
+    "integrity": "sha512-yAo2bNh4Jj2EQQFGXeC5kiBzTA0RC79SYftOPu+wHcxFzv9QBS/YxMINdBLgMq8ZrzgVwfYY9/ppc3l7v4Pejw==",
+    "sha256": "d2eb6eea7c4d58638f33f262f94cd4e0570b2bd1ea9ecc4123bf603029a15edb",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-tool-executor-native",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-tool-executor-native/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-tool-executor-native/-/dsh-tool-executor-native-0.2.2-rc.1.tgz",
+    "integrity": "sha512-GOpzjU0igQpQKTnup7lg6Vn1275yn8vcVAli0S7y1ZnkIMucsmcKTEY/tT0dPR3Bg1gca+XRcFidWKjuxVTfPw==",
+    "sha256": "392a1adcfc514386cddee3ea76bc8968f34539fad27285efb63232eee1d2f8e8",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-session-title",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-session-title/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-session-title/-/dsh-session-title-0.2.2-rc.1.tgz",
+    "integrity": "sha512-v8qHB0FIN6Fgc/YuXk3HYfC03/yndLj76J1VSEmdI0Jn+lb8IAQ+uryrRmDBdyx91b6w3HikczsBJM4/r5ZpQQ==",
+    "sha256": "53158a6c70ae7c7371198568f7bffdc6903286c4cd255d14a7ad527eb7685b51",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-api-session-controller",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-api-session-controller/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-api-session-controller/-/dsh-api-session-controller-0.2.2-rc.1.tgz",
+    "integrity": "sha512-BtAWPuxMzaEKTQWR2D4vNbZf+3eJ9Zi9Y2XFx843SJF/nECakC+QVXeT3WB+YguU0i+9RqEf4Fy/R7nXNfJOyw==",
+    "sha256": "9effee208f0fa33afad5247c7910c7369c1206ad0dcfe2d60585b6af95ed6866",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-base",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-base/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-base/-/dsh-base-0.2.2-rc.1.tgz",
+    "integrity": "sha512-PZZkUxBaZ8zjyZaAQ4/ZeHMyB8Mv+VSe5KUmRkmPwiuQ1rD5ZNE0DUemV4Eu1jGZ7v9TYHENUWlyzSy9NhDAkA==",
+    "sha256": "8818aab396410660ecae5bd236580803f523b450c5957c193cd3924c1dc229ae",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  },
+  {
+    "name": "@deepseek-ai/dsh-api-gateway",
+    "version": "0.2.2-rc.1",
+    "registryUrl": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-api-gateway/0.2.2-rc.1",
+    "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-api-gateway/-/dsh-api-gateway-0.2.2-rc.1.tgz",
+    "integrity": "sha512-pVBKLnxB9D3VrN3OfmpTLZir3UI2sTydbOjsHe6Ae6o0Zi3TBBAyMmz1BsLygUn11jDWYKwKywftOgskWm8zxg==",
+    "sha256": "f981fa9dd086971df75570544243f5e2d8668a37c927a2e2188f7405de988943",
+    "declaredLicense": "MIT",
+    "licenseFiles": [
+      {
+        "file": "LICENSE",
+        "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+        "heading": "MIT License"
+      }
+    ]
+  }
+]

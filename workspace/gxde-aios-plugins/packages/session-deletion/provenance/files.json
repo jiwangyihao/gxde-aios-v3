@@ -1,0 +1,206 @@
+{
+  "schemaVersion": 1,
+  "author": "PublicOwnerAuthor",
+  "scope": "Public source, tests, declared upstream references and licenses only. This inventory excludes itself.",
+  "fileHashAlgorithm": "sha256",
+  "files": [
+    {
+      "path": "packages/session-deletion/package.json",
+      "sha256": "419ebed2c3d544c9445c4722f691e0c5a439967dfe0fc11b5924dc50ed6754a0",
+      "author": "PublicOwnerAuthor",
+      "license": "MIT",
+      "kind": "Original source, test, or public provenance"
+    },
+    {
+      "path": "packages/session-deletion/provenance/node-runtime-receipt.json",
+      "sha256": "8dc2d2e38a0c86d7506b3c4a8c21f4036db33929d47e04acc9902461520da0e2",
+      "author": "PublicOwnerAuthor",
+      "license": "MIT",
+      "kind": "Original source, test, or public provenance"
+    },
+    {
+      "path": "packages/session-deletion/provenance/official-inputs.json",
+      "sha256": "4f9ecd1b12bb0413828ba6fb00913c199331838e29fdaf65ee88b9248d289359",
+      "author": "PublicOwnerAuthor",
+      "license": "MIT",
+      "kind": "Original source, test, or public provenance"
+    },
+    {
+      "path": "packages/session-deletion/provenance/public-input-receipt.json",
+      "sha256": "c5b16011cb5c9c40fbfbb695e35fd27c2342f9a8563836093cbafdfc2fd43e76",
+      "author": "PublicOwnerAuthor",
+      "license": "MIT",
+      "kind": "Original source, test, or public provenance"
+    },
+    {
+      "path": "packages/session-deletion/provenance/patched-source-files.json",
+      "sha256": "2d44ab8ceb3776db53125255f53b39da27b838fdab3987f08c0ddfa74c33720b",
+      "author": "PublicOwnerAuthor",
+      "license": "MIT",
+      "kind": "Original source, test, or public provenance"
+    },
+    {
+      "path": "packages/session-deletion/provenance/patches.json",
+      "sha256": "3a028857f9f7231dbc891b3747953525729b5c27e00e07fbcfa67504e25f4df6",
+      "author": "PublicOwnerAuthor",
+      "license": "MIT",
+      "kind": "Original source, test, or public provenance"
+    },
+    {
+      "path": "packages/session-deletion/provenance/licenses/node-addon-system-native-BSD-3-Clause.txt",
+      "sha256": "fed2134d7f6af959ff9fbf2c0a35ea747db10e21d1b5d2d1ac58be88ce43ad90",
+      "author": "2026 node-addon-landlock-run contributors",
+      "license": "BSD-3-Clause",
+      "kind": "Official license notice"
+    },
+    {
+      "path": "packages/session-deletion/provenance/licenses/DeepSeek-MIT.txt",
+      "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+      "author": "2026 DeepSeek",
+      "license": "MIT",
+      "kind": "Official license notice"
+    },
+    {
+      "path": "packages/session-deletion/LICENSE",
+      "sha256": "31ad948f0c2e629b9a46480b5fcad1b6ad26a642e518519d1c554f3cb5f6b914",
+      "author": "PublicOwnerAuthor",
+      "license": "MIT",
+      "kind": "Original source, test, or public provenance"
+    },
+    {
+      "path": "packages/session-deletion/tests/deletion.test.mjs",
+      "sha256": "7f7d168ef66d731d8e5976321bcb0078e24afa156175066e807f1bc678e7c6e6",
+      "author": "PublicOwnerAuthor",
+      "license": "MIT",
+      "kind": "Original source, test, or public provenance"
+    },
+    {
+      "path": "packages/session-deletion/tests/fixture.mjs",
+      "sha256": "78a4edf59dd9c09b72ed6d5c8e9de93e4b013510b5969bf96eb090c45544e040",
+      "author": "PublicOwnerAuthor",
+      "license": "MIT",
+      "kind": "Original source, test, or public provenance"
+    },
+    {
+      "path": "packages/session-deletion/tests/writer-child.mjs",
+      "sha256": "29aba6168f291ece6e12b44e57c7122ac3f8191f94c5da56cddf87f5bfe3d3e7",
+      "author": "PublicOwnerAuthor",
+      "license": "MIT",
+      "kind": "Original source, test, or public provenance"
+    },
+    {
+      "path": "packages/session-deletion/tests/derived.test.mjs",
+      "sha256": "3af7c923f04408734a28b222517651acaa3fc948c5ebde0dee8ea612e32bec96",
+      "author": "PublicOwnerAuthor",
+      "license": "MIT",
+      "kind": "Original source, test, or public provenance"
+    },
+    {
+      "path": "packages/session-deletion/tests/cold-reader.mjs",
+      "sha256": "444d1f29468eb44a9e01ece52c9b03fc0c7f9fa663398c4c2b13e4aa6ca343d1",
+      "author": "PublicOwnerAuthor",
+      "license": "MIT",
+      "kind": "Original source, test, or public provenance"
+    },
+    {
+      "path": "packages/session-deletion/tests/recovery-reader.mjs",
+      "sha256": "6ac3b74e10df83f2ae757520f081e0cf8c533ba8dd9d18134b54733f628810e8",
+      "author": "PublicOwnerAuthor",
+      "license": "MIT",
+      "kind": "Original source, test, or public provenance"
+    },
+    {
+      "path": "packages/session-deletion/tests/failure-host.mjs",
+      "sha256": "02e3af34242c5f6e6ec3556850fe8acea697b952073df6f146f0284a689230e2",
+      "author": "PublicOwnerAuthor",
+      "license": "MIT",
+      "kind": "Original source, test, or public provenance"
+    },
+    {
+      "path": "packages/session-deletion/tests/recovery.test.mjs",
+      "sha256": "cc24578e316465c18b086e0a77419be88eab98236d1658fd65978dfc49704920",
+      "author": "PublicOwnerAuthor",
+      "license": "MIT",
+      "kind": "Original source, test, or public provenance"
+    },
+    {
+      "path": "packages/session-deletion/index.mjs",
+      "sha256": "6ff8a382964ce2ebe4582d59b85607399c819b94cfcfbee647da8a9d08d0d201",
+      "author": "PublicOwnerAuthor",
+      "license": "MIT",
+      "kind": "Original source, test, or public provenance"
+    },
+    {
+      "path": "patches/dsh-session-query-sqlite-0.2.2-rc.1-permanent-delete.patch",
+      "sha256": "e21221509c7564e0af6a7c3f22276b7d645282255612ec704dafa77e4f35347e",
+      "author": "PublicOwnerAuthor",
+      "license": "MIT",
+      "kind": "Independent official-source modification",
+      "upstream": {
+        "name": "@deepseek-ai/dsh-session-query-sqlite",
+        "version": "0.2.2-rc.1",
+        "url": "https://registry.npmjs.org/@deepseek-ai/dsh-session-query-sqlite/-/dsh-session-query-sqlite-0.2.2-rc.1.tgz",
+        "integrity": "sha512-yAo2bNh4Jj2EQQFGXeC5kiBzTA0RC79SYftOPu+wHcxFzv9QBS/YxMINdBLgMq8ZrzgVwfYY9/ppc3l7v4Pejw=="
+      }
+    },
+    {
+      "path": "patches/dsh-agent-loop-0.2.2-rc.1-permanent-delete.patch",
+      "sha256": "53e20c8c67ba77f16deb22abb4a2892f15655eda7b1de04fbf448061c4540383",
+      "author": "PublicOwnerAuthor",
+      "license": "MIT",
+      "kind": "Independent official-source modification",
+      "upstream": {
+        "name": "@deepseek-ai/dsh-agent-loop",
+        "version": "0.2.2-rc.1",
+        "url": "https://registry.npmjs.org/@deepseek-ai/dsh-agent-loop/-/dsh-agent-loop-0.2.2-rc.1.tgz",
+        "integrity": "sha512-LsmoSB/wckh2bNVMIKan+6G3QlAYM9Uhthh+9ti6N5AXqFqR7m7gWdEbQ/MWks9DgjWw/EP6x943UBga+TADCA=="
+      }
+    },
+    {
+      "path": "patches/dsh-session-projection-cache-0.2.2-rc.1-permanent-delete.patch",
+      "sha256": "f66bffd43b1ce3e30b80d756fdb39a4e2457b3afb16039ae9ba93cc7074fcd35",
+      "author": "PublicOwnerAuthor",
+      "license": "MIT",
+      "kind": "Independent official-source modification",
+      "upstream": {
+        "name": "@deepseek-ai/dsh-session-projection-cache",
+        "version": "0.2.2-rc.1",
+        "url": "https://registry.npmjs.org/@deepseek-ai/dsh-session-projection-cache/-/dsh-session-projection-cache-0.2.2-rc.1.tgz",
+        "integrity": "sha512-8k6DnBZ3tW6ApUwi8IB5LBGEYQE4EKevjZCsNezJkSctNfgXOE4veq52tSlZTMejUD7Weg9PBdHihsrKgMJwmw=="
+      }
+    },
+    {
+      "path": "patches/dsh-session-persistence-jsonl-0.2.2-rc.1-permanent-delete.patch",
+      "sha256": "b62bce05a25d644d3b553b236e7e1e55915ee4fc27e7a52e23a6ec64107f10aa",
+      "author": "PublicOwnerAuthor",
+      "license": "MIT",
+      "kind": "Independent official-source modification",
+      "upstream": {
+        "name": "@deepseek-ai/dsh-session-persistence-jsonl",
+        "version": "0.2.2-rc.1",
+        "url": "https://registry.npmjs.org/@deepseek-ai/dsh-session-persistence-jsonl/-/dsh-session-persistence-jsonl-0.2.2-rc.1.tgz",
+        "integrity": "sha512-HZTI2tikM6osoH+b6OlDppQYMDy6UVn0/s/XRX3TnvbOgO27FmXMlKy93Ma5GgiqWWugzsqyzruB7t1Y3SPS3Q=="
+      }
+    },
+    {
+      "path": "patches/dsh-workspace-0.2.2-rc.1-permanent-delete.patch",
+      "sha256": "34e2ed14d76b66a9fb9e42a7be6aa3f1bf795a85e1b90dd6aa5b80773ff25f27",
+      "author": "PublicOwnerAuthor",
+      "license": "MIT",
+      "kind": "Independent official-source modification",
+      "upstream": {
+        "name": "@deepseek-ai/dsh-workspace",
+        "version": "0.2.2-rc.1",
+        "url": "https://registry.npmjs.org/@deepseek-ai/dsh-workspace/-/dsh-workspace-0.2.2-rc.1.tgz",
+        "integrity": "sha512-zLxakuwRwuVagCeGpKN4zzXF0+GByJp5PH3gFlFFRIAiCb4+oU62uR3pbG19HmFqjye4d+aYhFcA/bALPjpxLg=="
+      }
+    },
+    {
+      "path": "packages/session-deletion/provenance/install-inputs.json",
+      "sha256": "c5b0401a12ada814dbf2e0e5da3d09545ea12ec5ae7152a993987362722822aa",
+      "author": "PublicOwnerAuthor",
+      "license": "MIT",
+      "kind": "Original source, test, or public provenance"
+    }
+  ]
+}

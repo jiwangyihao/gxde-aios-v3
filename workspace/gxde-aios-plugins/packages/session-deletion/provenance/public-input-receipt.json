@@ -1,0 +1,22 @@
+{
+  "baseline": "54b4084b936753a0ac2c2a37167761b90d8b5d14",
+  "author": "PublicOwnerAuthor",
+  "inputs": [
+    {
+      "path": "public-qt-contract.cpp",
+      "sha256": "c6f65524aca04dfdfa7112bae8053738f27cc607a0c47f93a0b2263b110fd787"
+    },
+    {
+      "path": "package.json",
+      "sha256": "d9b2b64f5bce4377ddb4d326a750bad90108f310066b1318ba128e48a9dce26e"
+    },
+    {
+      "path": "bun.lock",
+      "sha256": "e310dcc562747716b611900340e7c094da949c39cc5a5e4641aedf4ea1d7ad9c"
+    },
+    {
+      "path": "contract.json",
+      "sha256": "fe742cd9b262ddbd86120fa49c21bb24e44ace882daaad184cf3d196e36edbda"
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -142,6 +142,16 @@
+ 	static Config = Config;
+ 	table;
+ 	dirty = /* @__PURE__ */ new Map();
++	deletedSessions = new Set();
++	/** Fence late detach/cold-read writes before queuing the exact durable row removal. */
++	async forgetDeletedSession(id) {
++		this.deletedSessions.add(id);
++		for (const session of this.dirty.keys()) if (session.id === id) {
++			this.markClean(session);
++			this.dirty.delete(session);
++		}
++		await this.requireTable().delete(id);
++	}
+ 	constructor(ctx, config) {
+ 		super(ctx, "sessionProjectionCache");
+ 		this.config = config;
+@@ -310,6 +320,7 @@
+ 			}, this.config.writeIntervalMs);
+ 		});
+ 		this.ctx.on("session/created", (session) => {
++			this.deletedSessions.delete(session.id);
+ 			this.flushSoft(session, "create");
+ 		});
+ 		this.ctx.on("session/disposed", (session) => {
+@@ -346,6 +357,7 @@
+ 	}
+ 	/** Replace one session's stored record with its log identity and a detached snapshot of `rows`. */
+ 	async put(id, identity, rows) {
++		if (this.deletedSessions.has(id)) return;
+ 		const detached = snapshotJsonValue(rows);
+ 		if (detached === void 0) throw new TypeError("projection checkpoint is not losslessly JSON-serializable (a unit state violates the plain-JSON contract)");
+ 		await this.requireTable().put(id, {
+diff --git a/lib/types/index.d.ts b/lib/types/index.d.ts
+--- a/lib/types/index.d.ts
++++ b/lib/types/index.d.ts
+@@ -57,6 +57,8 @@
+     private table?;
+     private readonly dirty;
+     constructor(ctx: Context, config: Config);
++    /** Fence stale write-back and remove the exact deleted Session checkpoint. */
++    forgetDeletedSession(id: import('@deepseek-ai/dsh-session').SessionId): Promise<void>;
+     /** Open the domain and install the write-behind listeners. */
+     protected [Service.init](): Promise<void>;
+     /**

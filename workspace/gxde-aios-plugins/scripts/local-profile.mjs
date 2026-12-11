@@ -214,6 +214,7 @@ export function localProfile({ browserUse = false, remoteCompanion = true } = {}
     ...remote,
     { insert: [
       entry('dsh-go-bridge', 'dsh-go-bridge', {}, runtime),
+      entry('gxde-plugin-session-deletion', 'gxde-plugin-session-deletion', {}, runtime),
       ...(browserUse ? [
         entry('browser-use', '@deepseek-ai/dsh-browser-use', {}, runtime),
         entry('experimental-browser-use-playwright-mcp', '@deepseek-ai/dsh-experimental-browser-use-playwright-mcp',

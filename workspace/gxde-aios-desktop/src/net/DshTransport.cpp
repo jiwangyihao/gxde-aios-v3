@@ -303,7 +303,8 @@ QNetworkRequest DshTransport::socketRequest(const QString &path) const {
     return request(url);
 }
 void DshTransport::json(const QByteArray &method, const QUrl &relative, const QJsonObject &body, QObject *owner, Callback done, JsonReply policy) {
-    sendJson(method, relative, body, owner, std::move(done), policy, false);
+    // A guarded mutation must not be retried by QNetworkAccessManager after a lost receipt.
+    sendJson(method, relative, body, owner, std::move(done), policy, policy == JsonReply::Receipt);
 }
 void DshTransport::postJsonOnce(const QUrl &relative, const QJsonObject &body, QObject *owner, Callback done) {
     sendJson(QByteArrayLiteral("POST"), relative, body, owner, std::move(done), JsonReply::Standard, true);
@@ -331,15 +332,18 @@ void DshTransport::sendJson(const QByteArray &method, const QUrl &relative, cons
     } else { done({}, tr("不支持的请求方法")); return; }
     observe(reply, owner, policy == JsonReply::Receipt ? 8192 : 64 * MiB, [policy, done = std::move(done)](QNetworkReply &r, int code) {
         QString error = httpError(r, code);
-        if (policy == JsonReply::Receipt && error.isEmpty() && (code != 200 ||
-                r.header(QNetworkRequest::ContentTypeHeader).toString().section(';', 0, 0).trimmed().compare("application/json", Qt::CaseInsensitive) != 0)) {
+        const auto isJson = [&r] {
+            return r.header(QNetworkRequest::ContentTypeHeader).toString().section(';', 0, 0).trimmed()
+                .compare("application/json", Qt::CaseInsensitive) == 0;
+        };
+        if (policy == JsonReply::Receipt && error.isEmpty() && (code != 200 || !isJson())) {
             done({}, QObject::tr("DSH 返回了无效 JSON"));
             return;
         }
         QJsonValue value;
         if (error.isEmpty() && code != 204) value = decode(r, error);
         else if (code >= 400 && (code < 500 || (policy == JsonReply::Receipt && code == 503)) && !r.property("overLimit").toBool() && r.bytesAvailable() <= 4096
-                 && r.header(QNetworkRequest::ContentTypeHeader).toString().section(';', 0, 0).trimmed() == "application/json") {
+                 && isJson()) {
             // Preserve bounded business refusal details without turning the HTTP error into success.
             QString parseError;
             value = decode(r, parseError);

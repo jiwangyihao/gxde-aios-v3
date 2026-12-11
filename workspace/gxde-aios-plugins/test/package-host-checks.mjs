@@ -152,6 +152,9 @@ try {
   // File-resolution fixtures only: every required entry must remain inside its payload.
   // In particular, a source checkout above an installation must never repair missing Remote files.
   for (const [target, file] of [
+    ['gxde-plugin-modelscope', 'dist/index.js'],
+    ['gxde-plugin-modelscope', 'cordis.patch.yml'],
+    ['gxde-plugin-session-deletion', 'index.mjs'],
     ['gxde-plugin-remote-companion', 'dist/index.js'],
     ['gxde-plugin-remote-companion', 'cordis.patch.yml'],
     ['ds-harness-remote', 'dist/index.js'],
@@ -164,14 +167,16 @@ try {
     await put(join(payload, 'package.json'), '{"private":true}');
     for (const name of ['@deepseek-ai/dsh', '@deepseek-ai/dsh-app-boot', '@deepseek-ai/dsh-base',
       'dsh-go-bridge', '@gxde-aios/plugin-kit', 'gxde-plugin-workspace', 'gxde-plugin-portal',
+      'gxde-plugin-modelscope', 'gxde-plugin-session-deletion',
       'gxde-plugin-todo', 'gxde-plugin-balance', 'gxde-plugin-remote-companion', 'ds-harness-remote']) {
       const packageRoot = join(failure === 'ancestor' && name === target ? fixture : payload, 'node_modules', name);
-      const exports = { '.': './dist/index.js', './package.json': './package.json',
+      const main = name === 'gxde-plugin-session-deletion' ? 'index.mjs' : 'dist/index.js';
+      const exports = { '.': './' + main, './package.json': './package.json',
         './cordis.patch.yml': './cordis.patch.yml', './client': './dist/client.js',
         './profile-boot': './dist/index.js', './host': './dist/index.js',
         './local-input': './dist/index.js', './writer-lock': './dist/index.js' };
       await put(join(packageRoot, 'package.json'), JSON.stringify({ name, exports }));
-      for (const entry of ['dist/index.js', 'dist/client.js', 'cordis.patch.yml']) {
+      for (const entry of [main, 'dist/client.js', 'cordis.patch.yml']) {
         if (failure === 'missing' && name === target && entry === file) continue;
         const path = join(packageRoot, entry);
         if (failure === 'symlink' && name === target && entry === file) {
@@ -192,7 +197,8 @@ try {
     }
     const installed = { root: payload, require: createRequire(join(payload, 'package.json')) };
     assert.throws(() => requireInstalledPackages(installed),
-      /missing required package|relative file inside|outside the managed payload|requires one materialized companion bundle entry/,
+      error => /missing required package|relative file inside|outside the managed payload|requires one materialized companion bundle entry/.test(error.message)
+        && (failure.startsWith('bundle-') || error.message.includes(target)),
       target + '/' + file + ' must fail closed: ' + failure);
   }
   await symlink(join(empty, 'missing-manifest'), join(empty, runtimeManifestName));

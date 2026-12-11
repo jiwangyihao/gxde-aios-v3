@@ -34,6 +34,7 @@ TestCase {
             property bool deletionSupported: false
             property string deletionHint: ""
             property bool deletionPending: false
+            property var deletionResults: []
             property int selections: 0
             property var creates: []
             property var openedPage: null

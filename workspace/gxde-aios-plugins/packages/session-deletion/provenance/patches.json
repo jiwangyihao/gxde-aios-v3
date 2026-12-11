@@ -1,0 +1,74 @@
+[
+  {
+    "order": 1,
+    "package": "@deepseek-ai/dsh-workspace",
+    "version": "0.2.2-rc.1",
+    "path": "patches/dsh-workspace-0.2.2-rc.1-permanent-delete.patch",
+    "sha256": "34e2ed14d76b66a9fb9e42a7be6aa3f1bf795a85e1b90dd6aa5b80773ff25f27",
+    "upstreamTarball": "https://registry.npmjs.org/@deepseek-ai/dsh-workspace/-/dsh-workspace-0.2.2-rc.1.tgz",
+    "upstreamIntegrity": "sha512-zLxakuwRwuVagCeGpKN4zzXF0+GByJp5PH3gFlFFRIAiCb4+oU62uR3pbG19HmFqjye4d+aYhFcA/bALPjpxLg==",
+    "upstreamSha256": "3eeaf8bfd7d331d51c10eb2af081a8d1b7bd303436d91df08cdc103a66bf5971",
+    "files": [
+      "lib/index.js",
+      "lib/types/index.d.ts"
+    ]
+  },
+  {
+    "order": 2,
+    "package": "@deepseek-ai/dsh-session-projection-cache",
+    "version": "0.2.2-rc.1",
+    "path": "patches/dsh-session-projection-cache-0.2.2-rc.1-permanent-delete.patch",
+    "sha256": "f66bffd43b1ce3e30b80d756fdb39a4e2457b3afb16039ae9ba93cc7074fcd35",
+    "upstreamTarball": "https://registry.npmjs.org/@deepseek-ai/dsh-session-projection-cache/-/dsh-session-projection-cache-0.2.2-rc.1.tgz",
+    "upstreamIntegrity": "sha512-8k6DnBZ3tW6ApUwi8IB5LBGEYQE4EKevjZCsNezJkSctNfgXOE4veq52tSlZTMejUD7Weg9PBdHihsrKgMJwmw==",
+    "upstreamSha256": "abe7da503a052bf036d3e9574f97dda8a5524d1395cf1da4ae0a22135fd95774",
+    "files": [
+      "lib/index.js",
+      "lib/types/index.d.ts"
+    ]
+  },
+  {
+    "order": 3,
+    "package": "@deepseek-ai/dsh-session-query-sqlite",
+    "version": "0.2.2-rc.1",
+    "path": "patches/dsh-session-query-sqlite-0.2.2-rc.1-permanent-delete.patch",
+    "sha256": "e21221509c7564e0af6a7c3f22276b7d645282255612ec704dafa77e4f35347e",
+    "upstreamTarball": "https://registry.npmjs.org/@deepseek-ai/dsh-session-query-sqlite/-/dsh-session-query-sqlite-0.2.2-rc.1.tgz",
+    "upstreamIntegrity": "sha512-yAo2bNh4Jj2EQQFGXeC5kiBzTA0RC79SYftOPu+wHcxFzv9QBS/YxMINdBLgMq8ZrzgVwfYY9/ppc3l7v4Pejw==",
+    "upstreamSha256": "d2eb6eea7c4d58638f33f262f94cd4e0570b2bd1ea9ecc4123bf603029a15edb",
+    "files": [
+      "lib/index.js",
+      "lib/types/index.d.ts"
+    ]
+  },
+  {
+    "order": 4,
+    "package": "@deepseek-ai/dsh-session-persistence-jsonl",
+    "version": "0.2.2-rc.1",
+    "path": "patches/dsh-session-persistence-jsonl-0.2.2-rc.1-permanent-delete.patch",
+    "sha256": "b62bce05a25d644d3b553b236e7e1e55915ee4fc27e7a52e23a6ec64107f10aa",
+    "upstreamTarball": "https://registry.npmjs.org/@deepseek-ai/dsh-session-persistence-jsonl/-/dsh-session-persistence-jsonl-0.2.2-rc.1.tgz",
+    "upstreamIntegrity": "sha512-HZTI2tikM6osoH+b6OlDppQYMDy6UVn0/s/XRX3TnvbOgO27FmXMlKy93Ma5GgiqWWugzsqyzruB7t1Y3SPS3Q==",
+    "upstreamSha256": "63c5ee473672bf4b8ee67094dacefdf2d92319f6924815a81ea99ffab4da8f92",
+    "files": [
+      "lib/index.js",
+      "lib/deletion.js",
+      "lib/deletion-intent.js",
+      "package.json"
+    ]
+  },
+  {
+    "order": 5,
+    "package": "@deepseek-ai/dsh-agent-loop",
+    "version": "0.2.2-rc.1",
+    "path": "patches/dsh-agent-loop-0.2.2-rc.1-permanent-delete.patch",
+    "sha256": "53e20c8c67ba77f16deb22abb4a2892f15655eda7b1de04fbf448061c4540383",
+    "upstreamTarball": "https://registry.npmjs.org/@deepseek-ai/dsh-agent-loop/-/dsh-agent-loop-0.2.2-rc.1.tgz",
+    "upstreamIntegrity": "sha512-LsmoSB/wckh2bNVMIKan+6G3QlAYM9Uhthh+9ti6N5AXqFqR7m7gWdEbQ/MWks9DgjWw/EP6x943UBga+TADCA==",
+    "upstreamSha256": "2613cd0b972b1b72288e4cebf87fef974d5026c36cbe4f597120ac379a9ee0e3",
+    "files": [
+      "lib/index.js",
+      "lib/types/index.d.ts"
+    ]
+  }
+]

@@ -143,6 +143,7 @@ TestCase {
             property bool deletionSupported: true
             property bool deletionPending: false
             property string deletionHint: ""
+            property var deletionResults: []
             property var deleteBatches: []
             function deleteSessions(ids, epoch) {
                 deleteBatches = deleteBatches.concat([{ids: Array.from(ids), epoch: epoch}])
@@ -1363,6 +1364,66 @@ TestCase {
         nav.multiSelect = true; nav.toggleSelection("B")
         compare(findChild(nav, "deleteSelectedSessions").enabled, false)
         nav.deleteRequested(["B"]); compare(dialog.visible, false)
+    }
+
+    function test_deletionResultsRemainReadableAndScoped_data() {
+        return [{tag: "light", dark: false}, {tag: "dark", dark: true}]
+    }
+
+    function test_deletionResultsRemainReadableAndScoped(data) {
+        dockThemeBefore = {dark: GX.GxdeTheme.isDark, system: GX.GxdeTheme.followSystem}
+        GX.GxdeTheme.followSystem = false
+        GX.GxdeTheme.isDark = data.dark
+        const engine = createTemporaryObject(engineFactory, testCase)
+        for (const id of ["A", "B", "guard"]) addSession(engine, makeSession(id))
+        const title = "<b>同名会话</b>"
+        const results = [
+            {sessionId: "A", title: title, state: "deleted", code: "", message: "主机已确认永久删除此会话。"},
+            {sessionId: "B", title: title, state: "refused", code: "session-active", message: "session-active: 会话运行中"}
+        ]
+        for (let i = 0; i < 12; ++i)
+            results.push({sessionId: "selected-" + i, title: title, state: "unconfirmed", code: "", message: "结果未确认；请刷新核对。"})
+        engine.deletionResults = results
+        const view = createView(workspaceFactory, {engine: engine, extensions: noExtensions})
+        const nav = findChild(view, "chatNavigation")
+        const open = findChild(nav, "sessionDeletionResultsButton")
+        verify(!nav.listToolsOpen && !nav.multiSelect)
+        tryCompare(open, "visible", true)
+        mouseClick(open)
+        const dialog = findChild(view, "sessionDeletionResultsDialog")
+        const close = findChild(dialog, "closeDeletionResults")
+        tryVerify(() => dialog.visible && dialog.active && close.activeFocus)
+        const list = findChild(dialog, "sessionDeletionOutcomeList")
+        list.forceLayout()
+        tryVerify(() => list.itemAtIndex(0) !== null && list.itemAtIndex(1) !== null)
+        const removed = list.itemAtIndex(0), refused = list.itemAtIndex(1)
+        compare(findChild(removed, "deletionResultTitle").text, title)
+        compare(findChild(removed, "deletionResultTitle").textFormat, Text.PlainText)
+        compare(findChild(removed, "deletionResultSessionId").text, "A")
+        compare(findChild(refused, "deletionResultSessionId").text, "B")
+        verify(findChild(refused, "deletionResultState").text.includes("运行中"))
+        verify(removed.Accessible.name.includes("A") && refused.Accessible.name.includes("B"))
+        verify(refused.Accessible.description.includes("session-active"))
+        removed.forceActiveFocus(Qt.TabFocusReason)
+        keyClick(Qt.Key_End)
+        tryCompare(list, "currentIndex", results.length - 1)
+        verify(list.contentY > 0)
+        verify(list.currentItem.activeFocus)
+        compare(findChild(list.currentItem, "deletionResultState").text, "结果未确认")
+        verify(list.currentItem.Accessible.description.startsWith("结果未确认 · "))
+        keyClick(Qt.Key_Home)
+        tryCompare(list, "currentIndex", 0)
+        keyClick(Qt.Key_Escape)
+        tryCompare(dialog, "visible", false)
+        tryVerify(() => open.activeFocus)
+        mouseClick(open)
+        tryCompare(dialog, "visible", true)
+        engine.deletionResults = []
+        engine.connectionEpoch++
+        tryCompare(dialog, "visible", false)
+        tryCompare(open, "visible", false)
+        compare(engine.deleteBatches, [])
+        compare(engine.sessions.get(2).sessionId, "guard")
     }
 
     function test_renameReturnsToCurrentSessionControl_data() {

@@ -105,9 +105,16 @@ private slots:
             QCOMPARE(result, expected);
         }
     }
+    void postJsonOnceDoesNotReplayAfterLostAcknowledgement_data() {
+        QTest::addColumn<bool>("receipt");
+        QTest::newRow("explicit-single-pass") << false;
+        QTest::newRow("guarded-delete-receipt") << true;
+    }
     void postJsonOnceDoesNotReplayAfterLostAcknowledgement() {
-        const QUrl relative("/json-post-once");
-        const QJsonObject body{{"content", QStringLiteral("新增待办：中文 e\u0301 \U0001f642\r\n").repeated(8192)}};
+        QFETCH(bool, receipt);
+        const QUrl relative(receipt ? "/dsh-go/v1/sessions/delete" : "/json-post-once");
+        const QJsonObject body = receipt ? QJsonObject{{"sessionId", "synthetic-selected-session"}}
+            : QJsonObject{{"content", QStringLiteral("新增待办：中文 e\u0301 \U0001f642\r\n").repeated(8192)}};
         const auto expectedBody = QJsonDocument(body).toJson(QJsonDocument::Compact);
         HttpPeer peer; QVERIFY(peer.listen(QHostAddress::LocalHost));
         int posts = 0;
@@ -128,7 +135,8 @@ private slots:
             result = value; error = failure; ++settled;
         };
         for (int submission = 1; submission <= 3; ++submission) {
-            client.postJsonOnce(relative, body, this, done);
+            if (receipt) client.json("POST", relative, body, this, done, DshTransport::JsonReply::Receipt);
+            else client.postJsonOnce(relative, body, this, done);
             QTRY_COMPARE(settled, submission);
             QCOMPARE(posts, submission);
             QCOMPARE(peer.requests.size(), submission + 1);
