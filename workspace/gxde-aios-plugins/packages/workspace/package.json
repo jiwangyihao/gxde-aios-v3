@@ -30,6 +30,7 @@
     "contributes": {
       "panels": [
         { "id": "group", "title": "Workspace", "placement": ["session.tab"] },
+        { "id": "file-checkpoint", "title": "恢复工作区文件", "placement": ["session.tab"] },
         { "id": "session-pin", "title": "会话置顶", "placement": ["session.tab"] }
       ],
       "turn.note": [{ "id": "workspace-turn" }]
