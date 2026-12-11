@@ -146,6 +146,49 @@ private slots:
             }
         }
     }
+    void promptRpcDoesNotReplayAfterLostAcknowledgement() {
+        HttpPeer peer; QVERIFY(peer.listen(QHostAddress::LocalHost));
+        int posts = 0;
+        peer.handler = [&](const HttpMessage &message) -> HttpAnswer {
+            if (message.method == "GET") return HttpPeer::login();
+            if (++posts == 1) return {200, {}, {}, true};
+            const auto rpcId = QJsonDocument::fromJson(message.body).object().value("rpcId");
+            const QJsonObject receipt{{"type", "server-response"}, {"rpcId", rpcId},
+                {"result", QJsonObject{{"ok", true}, {"value", QJsonObject{{"accepted", true}}}}}};
+            return {200, QJsonDocument(receipt).toJson(QJsonDocument::Compact), {}};
+        };
+        DshTransport client;
+        client.login(peer.launch()); QTRY_VERIFY(client.authenticated());
+        int settled = 0;
+        QString error;
+        QJsonValue value;
+        const auto done = [&](QJsonValue result, QString failure, const QVariantMap &) {
+            value = result; error = failure; ++settled;
+        };
+        const QJsonArray content{QJsonObject{{"type", "text"}, {"text", "same intentional text"}}};
+        QString firstRpcId;
+        for (const QString &requestId : {QStringLiteral("first-intent"), QStringLiteral("second-intent")}) {
+            const QJsonObject request{{"sessionId", "same-session"}, {"requestId", requestId}, {"content", content}};
+            client.rpcWithDetails(QStringLiteral("session/prompt"), {{"request", request}}, this, done);
+            const int expectedPosts = firstRpcId.isEmpty() ? 1 : 2;
+            QTRY_COMPARE(settled, expectedPosts);
+            QCOMPARE(posts, expectedPosts);
+            const auto &message = peer.requests.constLast();
+            QCOMPARE(message.target, "/api/session/prompt");
+            const auto sent = QJsonDocument::fromJson(message.body).object();
+            QCOMPARE(sent.value("payload").toObject().value("args").toObject().value("request").toObject(), request);
+            const auto rpcId = sent.value("rpcId").toString();
+            QVERIFY(!rpcId.isEmpty());
+            if (expectedPosts == 1) {
+                QVERIFY(!error.isEmpty());
+                firstRpcId = rpcId;
+            } else {
+                QVERIFY2(error.isEmpty(), qPrintable(error));
+                QVERIFY(value.toObject().value("accepted").toBool());
+                QVERIFY(rpcId != firstRpcId);
+            }
+        }
+    }
     void proxyMountSurvivesHttpAndWebSocketResolution() {
         HttpPeer peer; QVERIFY(peer.listen(QHostAddress::LocalHost));
         peer.handler=[](const HttpMessage &r) -> HttpAnswer {
