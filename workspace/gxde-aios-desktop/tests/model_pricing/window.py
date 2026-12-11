@@ -53,7 +53,7 @@ def evidence_time(value):
 
 def inside():
     sys.path.insert(0, '/mnt/tests')
-    from attachments.desktop import _Desktop, _private_environment, _run
+    from attachments.desktop import _CHECKED, _SHOWING, _Desktop, _private_environment, _run
     from attachments.verify import boot_display, stop
     from context_window.window import Window, area, inside as contained
     from panel_reading.window import _panel_pixels, active_owned
@@ -277,7 +277,8 @@ def inside():
             def reach_control(win, name, role=None):
                 for _ in range(64):
                     if node := win.node(name, role):
-                        return node
+                        if node.states & _SHOWING:
+                            return node
                     win.key('Tab')
                 raise AssertionError('native-control-not-visibly-reachable')
 
@@ -310,7 +311,14 @@ def inside():
             def open_editor(win):
                 open_settings_for_pricing(win); win.click('请求设置模型')
                 win.click('选择请求设置模型：pricing-test / sample', 'list item')
-                win.click('计价单位', 'radio button'); reach_control(win, '计价分母（token）')
+                win.click('计价单位', 'radio button')
+                win.ui.wait('Pricing radio selected', lambda: (n := win.node('计价单位', 'radio button')) and n.states & _CHECKED)
+                for name, suffix in [('计价分母（token）', 'denominator'), ('报价币种', 'currency'),
+                                     ('输入单价', 'input'), ('输出单价', 'output'),
+                                     ('缓存读取单价（可选）', 'cache-read'), ('缓存写入单价（可选）', 'cache-write')]:
+                    node = reach_control(win, name)
+                    assert node.states & _SHOWING
+                    capture(win, 'pricing-form-' + suffix + '-' + str(len(report['readbacks'])), [node])
 
             def save_rate(win, rpc, units, label):
                 for name, value in [('报价币种', 'USD'), ('输入单价', '2'), ('输出单价', '4'), ('计价分母（token）', str(units))]:
