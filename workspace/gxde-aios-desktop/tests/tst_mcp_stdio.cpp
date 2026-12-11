@@ -29,9 +29,9 @@ bool put(const QString &path, const QByteArray &body) {
     return f.open(QIODevice::WriteOnly | QIODevice::Truncate) && f.setPermissions(QFile::ReadOwner | QFile::WriteOwner)
         && f.write(body) == body.size() && f.flush();
 }
-QString input(const QString &name) {
+QString input(const QString &name, const QString &command = QCoreApplication::applicationFilePath()) {
     // This stopped-host unit test only serializes the path. The real discovery case uses its own read-only stdio sample.
-    const auto obj = QJsonObject{{"name",name}, {"command",QCoreApplication::applicationFilePath()},
+    const auto obj = QJsonObject{{"name",name}, {"command",command},
                                  {"args",QJsonArray{"--public-note", "with space"}}, {"env",QJsonObject{{"F115_PUBLIC","one"}}}};
     return QString::fromUtf8(QJsonDocument(QJsonArray{obj}).toJson(QJsonDocument::Compact));
 }
@@ -130,6 +130,45 @@ private slots:
         QVERIFY(!local.owner.hasProcess());
         QVERIFY(local.owner.statusText().contains(QStringLiteral("MCP stdio")));
         QCOMPARE(bytes(patch()), yaml);
+    }
+    void staleEnabledExecutableBlocksLaunch_data() {
+        QTest::addColumn<bool>("removeExecutable");
+        QTest::newRow("missing") << true;
+#ifdef Q_OS_UNIX
+        QTest::newRow("non-executable") << false;
+#endif
+    }
+    void staleEnabledExecutableBlocksLaunch() {
+        QFETCH(bool, removeExecutable);
+        const auto home = qEnvironmentVariable("DSH_HOME");
+        const auto command = QDir(home).filePath(QStringLiteral("stdio-sample.exe"));
+        QVERIFY(put(command, "synthetic executable"));
+        const auto readWrite = QFile::ReadOwner | QFile::WriteOwner;
+        QVERIFY(QFile::setPermissions(command, readWrite | QFile::ExeOwner));
+        Local first;
+        QVERIFY(first.page.readLocal());
+        QVERIFY(first.page.saveDisabled(input("garden", command)));
+        QVERIFY(first.page.setEnabled("garden", true, true));
+        const auto original = bytes(patch());
+        if (removeExecutable) QVERIFY(QFile::remove(command));
+        else QVERIFY(QFile::setPermissions(command, readWrite));
+
+        Local cold;
+        QVERIFY(cold.page.readLocal());
+        QCOMPARE(cold.page.entries(), (QVariantList{QVariantMap{{"name", "garden"}, {"enabled", true}}}));
+        cold.owner.start();
+        QVERIFY(!cold.owner.hasProcess());
+        QCOMPARE(cold.owner.statusText(), OwnedEngine::tr("已启用的 MCP stdio 程序无法直接执行。请在工作台设置中更新、停用或删除该条目后重试。"));
+        QCOMPARE(bytes(patch()), original);
+
+        if (!removeExecutable) {
+            QVERIFY(cold.page.setEnabled("garden", false, false));
+            QString overlay;
+            QCOMPARE(McpStdioSettings::launchOverlay(home, overlay), McpStdioSettings::LaunchOverlayStatus::Ready);
+            QCOMPARE(overlay, patch());
+        }
+        QVERIFY(cold.page.remove("garden", true));
+        QCOMPARE(QJsonDocument::fromJson(bytes(patch())).array(), QJsonArray());
     }
 };
 QTEST_GUILESS_MAIN(McpStdioTest)

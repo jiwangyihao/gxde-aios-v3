@@ -15,7 +15,8 @@ class McpStdioSettings final : public QObject {
 public:
     explicit McpStdioSettings(OwnedEngine &engine, QObject *parent = nullptr);
     static QString localHome(const QString &configured);
-    static bool launchOverlay(const QString &root, QString &overlay);
+    enum class LaunchOverlayStatus { Ready, InvalidOverlay, UnavailableExecutable };
+    static LaunchOverlayStatus launchOverlay(const QString &root, QString &overlay);
     QString profileHome() const;
     bool authorized() const { return !m_root.isEmpty() && m_root == profileHome(); }
     QVariantList entries() const;

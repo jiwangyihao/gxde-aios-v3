@@ -278,10 +278,15 @@ bool OwnedEngine::prepareLaunch(bool restarting)
         m_workingDirectory = QDir::currentPath();
         m_launchBrowserUse = browserUseSupported() && m_browserUseEnabled;
     }
-    m_mcpOverlay.clear();
     const auto localHome = McpStdioSettings::localHome(m_environment.value(QStringLiteral("DSH_HOME")));
-    if (!McpStdioSettings::launchOverlay(localHome, m_mcpOverlay)) {
+    switch (McpStdioSettings::launchOverlay(localHome, m_mcpOverlay)) {
+    case McpStdioSettings::LaunchOverlayStatus::Ready:
+        break;
+    case McpStdioSettings::LaunchOverlayStatus::InvalidOverlay:
         setStatus(tr("本机 MCP stdio 配置无法安全读取。请在工作台设置中检查配置后重试。"));
+        return false;
+    case McpStdioSettings::LaunchOverlayStatus::UnavailableExecutable:
+        setStatus(tr("已启用的 MCP stdio 程序无法直接执行。请在工作台设置中更新、停用或删除该条目后重试。"));
         return false;
     }
 #if GXDE_DSH_MANAGED_RUNTIME

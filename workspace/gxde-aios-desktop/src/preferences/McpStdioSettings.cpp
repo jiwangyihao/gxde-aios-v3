@@ -180,17 +180,24 @@ QString McpStdioSettings::localHome(const QString &configured) {
     return root == QDir::rootPath() ? QString() : root;
 }
 
-bool McpStdioSettings::launchOverlay(const QString &root, QString &overlay) {
-    if (root.isEmpty()) return true;
+McpStdioSettings::LaunchOverlayStatus McpStdioSettings::launchOverlay(const QString &root, QString &overlay) {
+    overlay.clear();
+    if (root.isEmpty()) return LaunchOverlayStatus::Ready;
     QJsonArray patches;
     QByteArray bytes;
     bool exists = false;
     if (!readOverlay(root, patches, bytes, exists)) {
         const QFileInfo info(patchFile(root));
-        return !info.exists() && !info.isSymLink();
+        return info.exists() || info.isSymLink() ? LaunchOverlayStatus::InvalidOverlay : LaunchOverlayStatus::Ready;
+    }
+    for (qsizetype i = 0; i < patches.size(); ++i) {
+        const auto entry = getEntry(patches, i);
+        if (!entry.value("disabled").toBool()
+            && !directExecutable(entry.value("config").toObject().value("command").toString()))
+            return LaunchOverlayStatus::UnavailableExecutable;
     }
     if (exists) overlay = patchFile(root);
-    return true;
+    return LaunchOverlayStatus::Ready;
 }
 QString McpStdioSettings::profileHome() const { return m_engine.localMcpHome(); }
 QVariantList McpStdioSettings::entries() const {
