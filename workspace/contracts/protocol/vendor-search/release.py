@@ -7,6 +7,7 @@ import io
 import json
 from pathlib import Path
 import shutil
+import subprocess
 import tarfile
 from urllib.request import urlopen
 
@@ -45,10 +46,19 @@ def upstream(archives):
         yield vendor, filename, pin, data
 
 
+def read_patch(path, pin):
+    data = path.read_bytes()
+    require(hashlib.sha256(data).hexdigest() == pin['sha256'], 'Distribution patch mismatch')
+    return data
+
+
 def pack(output, archives):
     files = {p: (HERE / p).read_bytes() for p in REPLAY_FILES}
-    for vendor, filename, _, data in upstream(archives):
+    for vendor, filename, pin, data in upstream(archives):
         files['tarballs/' + filename] = data
+        if delta := pin.get('distributionPatch'):
+            path = f'{vendor}/{delta["file"]}'
+            files[path] = read_patch(HERE / path, delta)
         for name in ('release.json', 'LICENSE'):
             files[f'{vendor}/{name}'] = (HERE / vendor / name).read_bytes()
     with output.open('xb') as stream, gzip.GzipFile(fileobj=stream, mode='wb', filename='', mtime=0) as gz:
@@ -91,6 +101,13 @@ def install(host, target, archives):
             entry = package / 'lib/index.js'
             require(hashlib.sha256(entry.read_bytes()).hexdigest() == pin['entrySha256'] and
                     hashlib.sha256((package / 'LICENSE').read_bytes()).hexdigest() == pin['licenseSha256'], 'Published code/notice mismatch')
+            if delta := pin.get('distributionPatch'):
+                patch = read_patch(HERE / vendor / delta['file'], delta)
+                # Apply only inside this new add-on; the npm archive, shared peers and Host stay immutable.
+                subprocess.run(['patch', '--batch', '--forward', '--fuzz=0', '--no-backup-if-mismatch', str(entry)],
+                               input=patch, check=True, stdout=subprocess.DEVNULL)
+                require(hashlib.sha256(entry.read_bytes()).hexdigest() == delta['installedEntrySha256'],
+                        'Patched entry mismatch')
             row = {'id': 'web-search-' + vendor, 'name': str(entry)}
             entries.append(row)
             (target / (vendor + '.patch.json')).write_bytes(encode([{'insert': [row]}]))

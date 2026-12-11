@@ -14,13 +14,13 @@
       "expected": {
         "content": "ANSWER_ONLY: Alpha [1] differs from Beta [2].",
         "sources": [
-          {"url": "https://beta.invalid/source", "title": "Beta source", "snippet": "BETA_SNIPPET_ONLY", "publishedAt": "2026-12-02"},
-          {"url": "https://alpha.invalid/source", "title": "Alpha source", "snippet": "ALPHA_SNIPPET_ONLY", "publishedAt": "2026-12-01"}
+          {"url": "https://alpha.invalid/source", "title": "Alpha source", "snippet": "ALPHA_SNIPPET_ONLY", "publishedAt": "2026-12-01"},
+          {"url": "https://beta.invalid/source", "title": "Beta source", "snippet": "BETA_SNIPPET_ONLY", "publishedAt": "2026-12-02"}
         ],
         "truncated": false
       },
-      "status": "partial",
-      "meaning": "Answer and sources are separate; source order is Beta then Alpha while inline [1] points to Alpha. Original citation numbering is not represented."
+      "status": "accepted",
+      "meaning": "The original answer is unchanged. [1] is Alpha and [2] is Beta, with each link retaining only its own metadata."
     },
     {
       "id": "missing-structured-sources",
@@ -45,18 +45,99 @@
       },
       "expected": {
         "content": "ANSWER_ONLY: Alpha [1] differs from Beta [2].",
-        "sources": [],
+        "sources": [{"url":"https://alpha.invalid/source"},{"url":"https://beta.invalid/source"}],
         "truncated": false
       },
-      "status": "partial",
-      "meaning": "Explicit empty structured sources suppress citation fallback; answer references have no returned source objects."
+      "status": "accepted",
+      "meaning": "An empty metadata list does not remove numbered citation URLs or invent their titles."
     },
     {
       "id": "missing-all-sources",
       "response": {"choices": [{"message": {"content": "ANSWER_ONLY: No source fields supplied."}}]},
-      "expected": {"content": "ANSWER_ONLY: No source fields supplied.", "sources": [], "truncated": false},
+      "expectedError": {"code":"WEB_UNSOURCED_ANSWER","message":"Perplexity returned an answer without usable sources"},
       "status": "accepted",
-      "meaning": "Answer-only wire response remains answer-only; no source URL is invented."
+      "meaning": "Unsourced prose produces a visible typed error, not a successful sourced card."
+    },
+    {
+      "id":"ordered-structured-sources",
+      "response":{"choices":[{"message":{"content":"Alpha [1]; Beta [2]."}}],"citations":["https://alpha.invalid/source","https://beta.invalid/source"],"search_results":[{"url":"https://alpha.invalid/source","title":"Alpha","snippet":"alpha excerpt"},{"url":"https://beta.invalid/source","title":"Beta","snippet":"beta excerpt"}]},
+      "expected":{"content":"Alpha [1]; Beta [2].","sources":[{"url":"https://alpha.invalid/source","title":"Alpha","snippet":"alpha excerpt"},{"url":"https://beta.invalid/source","title":"Beta","snippet":"beta excerpt"}],"truncated":false},
+      "status":"accepted","meaning":"Already aligned sources keep both links and their display labels."
+    },
+    {
+      "id":"repeated-citations-and-duplicate-metadata",
+      "response":{
+        "choices":[{"message":{"content":"  Alpha [1][2] and Beta [3].\nSame text, same numbers.  "}}],
+        "citations":["https://alpha.invalid/source","https://alpha.invalid/source","https://beta.invalid/source"],
+        "search_results":[null,{"url":"file:///invalid","title":"not evidence"},{"url":"https://beta.invalid/source","title":"Beta","snippet":"B"},{"url":"https://alpha.invalid/source","title":"First Alpha","snippet":"A"},{"url":"https://alpha.invalid/source","title":"Conflicting duplicate","snippet":"wrong"}]
+      },
+      "expected":{"content":"  Alpha [1][2] and Beta [3].\nSame text, same numbers.  ","sources":[{"url":"https://alpha.invalid/source","title":"First Alpha","snippet":"A"},{"url":"https://alpha.invalid/source","title":"First Alpha","snippet":"A"},{"url":"https://beta.invalid/source","title":"Beta","snippet":"B"}],"truncated":false},
+      "status":"accepted","meaning":"The same citation URL can occupy two provider slots. Invalid metadata and later duplicates cannot renumber Beta or replace the first matching record."
+    },
+    {
+      "id":"url-identity-not-rank-or-hostname",
+      "response":{
+        "choices":[{"message":{"content":"Three separate targets [1, 2, 3]."}}],
+        "citations":["HTTPS://A.invalid:443/doc?k=A#x","https://a.invalid/doc?k=B#x","https://a.invalid/doc?k=A#y"],
+        "search_results":[{"url":"https://a.invalid/doc?k=A#y","title":"Other fragment","snippet":"fragment Y"},{"url":"https://a.invalid/doc?k=A#x","title":"Same URI","snippet":"query A"},{"url":"https://a.invalid/doc?k=extra#x","title":"Related only"}]
+      },
+      "expected":{"content":"Three separate targets [1, 2, 3].","sources":[{"url":"HTTPS://A.invalid:443/doc?k=A#x","title":"Same URI","snippet":"query A"},{"url":"https://a.invalid/doc?k=B#x"},{"url":"https://a.invalid/doc?k=A#y","title":"Other fragment","snippet":"fragment Y"},{"url":"https://a.invalid/doc?k=extra#x","title":"Related only"}],"truncated":false},
+      "status":"accepted","meaning":"Only identical HTTP(S) targets share metadata. Missing metadata leaves the cited URL bare; uncited search results cannot displace numbered URLs."
+    },
+    {
+      "id":"unusable-structured-rows-valid-citations",
+      "addRuntimeUserinfo":true,
+      "response":{"choices":[{"message":{"content":"Alpha [1]"}}],"citations":["https://alpha.invalid/source"],"search_results":[{"url":"javascript:void(0)","title":"Never borrow"},42]},
+      "expected":{"content":"Alpha [1]","sources":[{"url":"https://alpha.invalid/source"}],"truncated":false},
+      "status":"accepted","meaning":"Unusable rows supply neither links nor descriptions."
+    },
+    {
+      "id":"invalid-numbered-slot",
+      "response":{"choices":[{"message":{"content":"Alpha [1]; Beta [3]."}}],"citations":["https://alpha.invalid/source","data:text/plain,invalid","https://beta.invalid/source"],"search_results":[{"url":"https://beta.invalid/source","title":"Beta"}]},
+      "expectedError":{"code":"WEB_INVALID_CITATION","message":"Unusable Perplexity citation [2]"},
+      "status":"accepted","meaning":"A dense card cannot represent a hole: no successful card can place Beta at [2]."
+    },
+    {
+      "id":"invalid-leading-citation",
+      "response":{"choices":[{"message":{"content":"Beta [2]."}}],"citations":[{"url":"https://not-a-string.invalid"},"https://beta.invalid/source"]},
+      "expectedError":{"code":"WEB_INVALID_CITATION","message":"Unusable Perplexity citation [1]"},
+      "status":"accepted","meaning":"A nonstring slot is never coerced or dropped ahead of a valid URL."
+    },
+    {
+      "id":"unmatched-marker-not-structured-rank",
+      "response":{"choices":[{"message":{"content":"Alpha and unknown [1, 2]."}}],"citations":["https://alpha.invalid/source"],"search_results":[{"url":"https://beta.invalid/source"},{"url":"https://alpha.invalid/source"}]},
+      "expectedError":{"code":"WEB_INVALID_CITATION","message":"Perplexity answer references an unavailable citation"},
+      "status":"accepted","meaning":"An unrelated structured result cannot supply the target of an unknown marker."
+    },
+    {
+      "id":"structured-only-numbered",
+      "response":{"choices":[{"message":{"content":"Not established by a citation table [1]."}}],"search_results":[{"url":"https://alpha.invalid/source","title":"Alpha"}]},
+      "expectedError":{"code":"WEB_INVALID_CITATION","message":"Perplexity answer references an unavailable citation"},
+      "status":"accepted","meaning":"Without a numbered table, search rank is not proof of what [1] refers to."
+    },
+    {
+      "id":"citation-beyond-card-cap",
+      "response":{"choices":[{"message":{"content":"The ninth item [9]."}}],"citations":["https://cap.invalid/1","https://cap.invalid/2","https://cap.invalid/3","https://cap.invalid/4","https://cap.invalid/5","https://cap.invalid/6","https://cap.invalid/7","https://cap.invalid/8","https://cap.invalid/9"]},
+      "expectedError":{"code":"WEB_INVALID_CITATION","message":"Perplexity answer references an unavailable citation"},
+      "status":"accepted","meaning":"The single-query tool asks for eight rows. Do not show an answer whose [9] target would be cut from the card."
+    },
+    {
+      "id":"structured-only-unnumbered",
+      "response":{"choices":[{"message":{"content":"An unnumbered excerpt."}}],"search_results":[{"url":"https://alpha.invalid/source","title":"Alpha"}]},
+      "expected":{"content":"An unnumbered excerpt.","sources":[{"url":"https://alpha.invalid/source","title":"Alpha"}],"truncated":false},
+      "status":"accepted","meaning":"Preserve ordinary structured-only search results without inventing a provider citation map."
+    },
+    {
+      "id":"prose-url-is-not-a-source",
+      "response":{"choices":[{"message":{"content":"A URL in prose: http://127.0.0.1/narrative-only [1]."}}],"citations":[],"search_results":[]},
+      "expectedError":{"code":"WEB_UNSOURCED_ANSWER","message":"Perplexity returned an answer without usable sources"},
+      "status":"accepted","meaning":"A URL embedded only in the answer is never treated as evidence or fetched."
+    },
+    {
+      "id":"cited-url-is-data",
+      "response":{"choices":[{"message":{"content":"An owned citation [1]."}}],"citations":["$CITATION_ORIGIN/must-not-open"],"search_results":[{"url":"$CITATION_ORIGIN/must-not-open","title":"Owned sentinel","snippet":"Display me, do not fetch me."}]},
+      "expected":{"content":"An owned citation [1].","sources":[{"url":"$CITATION_ORIGIN/must-not-open","title":"Owned sentinel","snippet":"Display me, do not fetch me."}],"truncated":false},
+      "status":"accepted","meaning":"The test substitutes its own live loopback URL on both sides; even this reachable citation must receive zero requests."
     },
     {
       "id": "empty-answer-and-sources",

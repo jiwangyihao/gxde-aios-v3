@@ -2,9 +2,14 @@
   "name": "@deepseek-ai/dsh-web-search-perplexity",
   "version": "0.2.2-rc.1",
   "feature": "F094",
-  "candidate": "official-native-optional",
+  "candidate": "official-native-with-gxde-citation-fix",
   "entry": "lib/index.js",
   "entrySha256": "6b93dc7a5b140ea82e042c934766427bee8e36aadd29392cd1f78e65a1577e1b",
+  "distributionPatch": {
+    "file": "citation-order.patch",
+    "sha256": "3fb744872298d4eaae2b26913004b2d766d082c0d35aeefc194cae63d3c912ec",
+    "installedEntrySha256": "9729194af410da86bda99ea0d45c03ed4cc80d0d3bc4b39fd7ce3775af6158b8"
+  },
   "packageJsonSha256": "99f9410b55634eb1c95fba345665d892cf62ebd6ae15808aa9591e268c6e1e1c",
   "metadata": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-web-search-perplexity/0.2.2-rc.1",
   "source": "https://cdn.jsdelivr.net/npm/@deepseek-ai/dsh-web-search-perplexity@0.2.2-rc.1/lib/index.js",
@@ -59,15 +64,15 @@
     "@deepseek-ai/dsh-launch-environment": "0.2.2-rc.1"
   },
   "installation": {
-    "method": "verified upstream tarball extraction; reuse the existing compatible Host dependency tree",
+    "method": "verify the original tarball and entry, patch the extracted add-on only, validate the installed entry digest, and reuse the managed Host dependencies",
     "lifecycleScripts": false,
     "peerOverrides": false,
     "bundledVendorCode": false,
-    "bundledVendorCodeScope": "This pin-only source directory, not the public release kit.",
+    "bundledVendorCodeScope": "The source directory contains release pins and a delta, not a full upstream implementation.",
     "publicKitRedistribution": {
       "archive": "dsh-web-search-perplexity-0.2.2-rc.1.tgz",
       "license": "MIT",
-      "scope": "The public release kit redistributes the unchanged upstream archive and retains its original LICENSE."
+      "scope": "The candidate kit includes the unchanged MIT upstream archive and a separately identified GXDE patch; no publication is implied."
     },
     "defaultEnabled": false,
     "hostDependencyClosure": "The deployment Host retains its own lock; do not install a second Host or modify its shared lock."
@@ -83,14 +88,14 @@
     "defaultBaseURL": "https://api.perplexity.ai",
     "proxy": "No provider-specific proxy field or environment reader; native fetch uses the Host transport policy.",
     "result": "{content?: string, sources: {url, title?, snippet?, publishedAt?}[], truncated: false}",
-    "error": "WebError: WEB_PROVIDER_ERROR or WEB_ABORTED; no HTTP status property is projected."
+    "error": "Native WEB_PROVIDER_ERROR/WEB_ABORTED for transport; WEB_INVALID_CITATION for unrepresentable references and WEB_UNSOURCED_ANSWER for prose without usable sources. HTTP error status handling is unchanged."
   },
   "acceptance": {
-    "status": "partial",
-    "answerAndSources": "Distinct native content and sources fields; no prose parsing or result rewriting.",
-    "shuffledCitations": "Structured sources keep search_results order. Original citations array and citation IDs are absent from the native result; source position cannot safely be treated as the original inline reference number.",
-    "emptyStructuredSources": "An explicit search_results: [] suppresses citations fallback, even with nonempty citations and answer references.",
-    "missingStructuredSources": "Only absent search_results falls back to URL-only citations, preserving their array order.",
+    "scope": "Single-query official web_search card; no client UI or cross-query merge changes.",
+    "answerAndSources": "Return original sourced content separately. Never derive URLs from prose or contact a cited origin.",
+    "shuffledCitations": "The 1-based citations slots determine source order, including repeated URLs; first matching structured record supplies metadata. Extra structured records follow. An invalid numbered slot is rejected rather than compacted.",
+    "emptyStructuredSources": "Absent or empty metadata leaves the numbered citation targets as URL-only rows.",
+    "missingCitations": "Without a citation table, unnumbered structured results remain available, but an answer with numeric reference markers is not attributed by rank.",
     "commercialValidation": "Not performed. Synthetic loopback data only; no external API calls or production credentials."
   }
 }

@@ -1,6 +1,8 @@
 # Optional native Exa and Perplexity search
 
-These two unmodified DeepSeek Harness `0.2.2-rc.1` web providers use the installed `ctx.web` and `web_search`. Installation does not select a source, install another kernel, edit the Host or profile, or copy a key. No MCP service is required. The npm tarballs contain DeepSeek's original MIT license; each `release.json` pins the archive, entry point and notice.
+These DeepSeek Harness `0.2.2-rc.1` providers use the installed `ctx.web` and `web_search`. Both npm archives and MIT notices remain original. Exa is unchanged. For Perplexity, installation requires GNU `patch` and applies a pinned GXDE correction to the extracted response mapper, not to the Host, its dependencies or the user's profile.
+
+For a single Perplexity query, `[n]` names the provider's nth citation URL, not its nth search result. Titles, snippets and dates come only from a matching URL. Empty metadata leaves URL-only links. Repeated citations keep their positions. If a numbered slot cannot safely be shown, the result is an explicit error, not a link to a different source. A nonblank answer with no usable source is not presented as a successful web card. No citation link is fetched by the mapper.
 
 Both provider archives are published by DeepSeek, Copyright (c) 2026 DeepSeek, under MIT. The complete original notices are also provided in `exa/LICENSE` and `perplexity/LICENSE`. The installer reuses the deployment Host’s compatible dependencies; it does not force older peers or install an MCP alias.
 

@@ -1,6 +1,6 @@
 // Installed-only observer. Native DSH owns registration, settings, tool execution and presentation.
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { readFile, readlink, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -25,7 +25,8 @@ assert.match(await readFile('/proc/self/status', 'utf8'), /^NoNewPrivs:\s+1$/m);
 assert.match(await readFile('/proc/self/status', 'utf8'), /^CapEff:\s+0+$/m);
 for (const name of ['EXA_API_KEY', 'PERPLEXITY_API_KEY', 'DEEPSEEK_API_KEY', 'DSH_WEB_SEARCH_PROVIDER', 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY']) assert.ok(process.env[name] === undefined, `${name} must be unset`);
 
-const pplCases = JSON.parse(await readFile(new URL('./perplexity/fixtures.json', import.meta.url))).cases;
+const pplFixtures = await readFile(new URL('./perplexity/fixtures.json', import.meta.url), 'utf8');
+let pplCases;
 const keys = { exa: randomUUID(), perplexity: randomUUID() };
 const privateValues = Object.values(keys);
 if (stage !== 'F094') process.env.EXA_API_KEY = keys.exa;
@@ -138,6 +139,25 @@ const unavailable = id => call(id, 'not-authorized', {error:{code:'WEB_PROVIDER_
 try {
   const origins = {};
   for (const id of [...providers, 'other']) origins[id] = await listen(id);
+  pplCases = JSON.parse(pplFixtures.replaceAll('$CITATION_ORIGIN', origins.other)).cases;
+  for (const row of pplCases) {
+    if (!row.addRuntimeUserinfo) continue;
+    // This invalid metadata URL is generated in memory; it must not become a card source or reach the receiver.
+    const invalid = new URL(row.response.citations[0]);
+    invalid.username = randomUUID();
+    invalid.password = randomUUID();
+    privateValues.push(invalid.username, invalid.password);
+    row.response.search_results.push({url:invalid.href, snippet:'Never borrow'});
+  }
+  if (stage === 'F094') {
+    result.citationSentinel = origins.other;
+    const entry = '/work/addon/perplexity/package/lib/index.js';
+    const {distributionPatch} = JSON.parse(await readFile(new URL('./perplexity/release.json', import.meta.url)));
+    result.perplexityEntrySha256 = createHash('sha256').update(await readFile(entry)).digest('hex');
+    assert.equal(result.perplexityEntrySha256, distributionPatch.installedEntrySha256);
+    const [registration] = JSON.parse(await readFile('/work/addon/perplexity.patch.json'));
+    assert.equal(registration.insert[0].name, entry);
+  }
   const overlay = join(process.env.TMPDIR, `${stage}.patch.json`);
   const disable = ['session-title-llm','session-telemetry-otel','desktop-product-telemetry','product-analytics',
     'workspace-changes','tool-working-directory','directory-picker','open-in-app','ui-sidebar-browser','preset-minimal','preset-ptc','preset-cordis'];
