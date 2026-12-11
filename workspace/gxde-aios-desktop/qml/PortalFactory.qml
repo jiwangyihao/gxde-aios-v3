@@ -19,6 +19,22 @@ GX.Frame {
         if (portalWindow.dropContext && !moreActions.checked) return action.id === "copy" || action.id === "save_as"
         return !["ask", "summarize", "translate"].includes(action.id) && (!action.model || moreActions.checked)
     })
+    readonly property bool showingMediaServices: moreActions.checked && visible && portalWindow.visible
+            && portalWindow.currentActions.some(action => action.id === "speak" || action.id === "ocr")
+    onShowingMediaServicesChanged: if (showingMediaServices) portalWindow.platform.refreshDaemonServiceStates()
+
+    // At the compact three-column width the draft caption needs the glyph's space.
+    function draftGlyphFits(tileWidth) { return !showingMediaServices || tileWidth >= 112 }
+
+    function serviceStateText(state) {
+        switch (state) {
+        case "owned": return qsTr("已运行")
+        case "activatable": return qsTr("可按需启动")
+        case "absent": return qsTr("不可用")
+        case "unsupported": return qsTr("此平台不支持")
+        default: return qsTr("状态未知")
+        }
+    }
 
     horizontalPadding: Metrics.spaceM
     verticalPadding: portalWindow.factoryId ? Metrics.spaceS : Metrics.spaceXS
@@ -73,6 +89,25 @@ GX.Frame {
                         checkable: true
                     }
                 }
+                GX.Label {
+                    objectName: "deskFactoryMediaStatus"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    visible: factory.showingMediaServices
+                    text: {
+                        if (!visible) return ""
+                        const states = factory.portalWindow.platform.daemonServiceStates
+                        return qsTr("本机服务：OCR %1 · 语音 %2 · 翻译 %3")
+                            .arg(factory.serviceStateText(states.ocr))
+                            .arg(factory.serviceStateText(states.tts))
+                            .arg(factory.serviceStateText(states.translate))
+                    }
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    font.pixelSize: Metrics.smallSize
+                    color: GX.GxdePalette.dialogMessage
+                    Accessible.name: text
+                }
                 GridLayout {
                     id: grid
                     Layout.fillWidth: true
@@ -121,6 +156,10 @@ GX.Frame {
                             store: factory.portalWindow.store
                             actionId: modelData.id
                             title: modelData.title
+                            displayTitle: !factory.showingMediaServices ? title
+                                : actionId === "translate" ? qsTr("模型翻译草稿") : qsTr("模型总结草稿")
+                            showGlyph: factory.draftGlyphFits(width)
+                            Accessible.name: displayTitle
                             detail: qsTr("需要模型 · 放入聊天草稿")
                             enabled: factory.portalWindow.selectionAllowsModel
                             selectedIds: factory.portalWindow.factoryIds
@@ -138,7 +177,10 @@ GX.Frame {
                             store: factory.portalWindow.store
                             actionId: modelData.id
                             title: modelData.label
-                            displayTitle: actionId === "ocr" ? qsTr("提取文字") : actionId === "describe" ? qsTr("生成描述")
+                            displayTitle: moreActions.checked && actionId === "speak" ? qsTr("本机朗读")
+                                : moreActions.checked && actionId === "ocr" ? qsTr("模型提字草稿")
+                                : moreActions.checked && actionId === "describe" ? qsTr("模型描述草稿")
+                                : actionId === "ocr" ? qsTr("提取文字") : actionId === "describe" ? qsTr("生成描述")
                                 : factory.compactImageActions && actionId === "save_as" ? qsTr("保存图片…")
                                 : factory.compactImageActions && actionId === "todo" ? qsTr("添加到待办")
                                 : actionId === "decode" ? qsTr("查看地址") : actionId === "copy_decoded" ? qsTr("复制地址")
@@ -146,9 +188,12 @@ GX.Frame {
                                 : actionId === "todo" && !factory.imageEntry ? qsTr("起草待办")
                                 : actionId === "copy_path" || actionId === "todo"
                                     ? title.replace(/([\u4e00-\u9fff])([\u4e00-\u9fff])$/, "$1\u2060$2") : title
-                            Accessible.name: factory.compactImageActions ? displayTitle : title
+                            Accessible.name: factory.compactImageActions || (moreActions.checked && (actionId === "speak" || modelData.model))
+                                ? displayTitle : title
                             showGlyph: actionId !== "decode" && (!factory.compactImageActions || actionId === "describe")
+                                && (!modelData.model || factory.draftGlyphFits(width))
                             detail: modelData.model ? qsTr("需要模型 · 放入聊天草稿")
+                                : moreActions.checked && actionId === "speak" ? qsTr("本机朗读预览")
                                 : actionId === "todo" && factory.imageEntry ? qsTr("以图片名称创建待办草稿，确认后添加") : qsTr("本机操作")
                             enabled: modelData.enabled && (!modelData.model || factory.portalWindow.selectionAllowsModel)
                             selectedIds: [factory.portalWindow.factoryId]

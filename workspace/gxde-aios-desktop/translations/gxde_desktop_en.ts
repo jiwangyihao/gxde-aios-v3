@@ -483,6 +483,18 @@
     </context>
     <context>
         <name>PortalWindow</name>
+        <message><source>本机服务：OCR %1 · 语音 %2 · 翻译 %3</source><translation>Local services: OCR %1 · Speech %2 · Translation %3</translation></message>
+        <message><source>已运行</source><translation>running</translation></message>
+        <message><source>可按需启动</source><translation>available on demand</translation></message>
+        <message><source>不可用</source><translation>unavailable</translation></message>
+        <message><source>此平台不支持</source><translation>not supported on this platform</translation></message>
+        <message><source>状态未知</source><translation>status unknown</translation></message>
+        <message><source>本机朗读</source><translation>Read aloud locally</translation></message>
+        <message><source>本机朗读预览</source><translation>Local read-aloud preview</translation></message>
+        <message><source>模型翻译草稿</source><translation>Model translation draft</translation></message>
+        <message><source>模型总结草稿</source><translation>Model summary draft</translation></message>
+        <message><source>模型提字草稿</source><translation>Model OCR draft</translation></message>
+        <message><source>模型描述草稿</source><translation>Model description draft</translation></message>
         <message><source>查看地址</source><translation>View address</translation></message>
         <message><source>复制地址</source><translation>Copy address</translation></message>
         <message><source>整理空白</source><translation>Trim spaces</translation></message>
@@ -2241,6 +2253,11 @@ Text and images remain local. Check the conversation list, then explicitly resto
     </context>
     <context>
         <name>DeskStore</name>
+        <message><source>图片另存为</source><translation>Save image as</translation></message>
+        <message><source>请模型总结</source><translation>Ask the model to summarize</translation></message>
+        <message><source>请模型翻译</source><translation>Ask the model to translate</translation></message>
+        <message><source>请模型提取文字</source><translation>Ask the model to extract text</translation></message>
+        <message><source>请模型描述图片</source><translation>Ask the model to describe the image</translation></message>
         <message>
             <source>不能把当前桌面数据库的子目录用作目标。</source>
             <translation>The destination cannot be inside the current desktop database directory.</translation>

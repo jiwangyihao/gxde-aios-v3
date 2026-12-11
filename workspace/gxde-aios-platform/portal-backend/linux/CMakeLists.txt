@@ -56,6 +56,16 @@ else()
 endif()
 
 if(GXDE_BUILD_TESTS)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_executable(gxde_daemon_services_test tests/daemon_services_test.cpp)
+    target_link_libraries(gxde_daemon_services_test PRIVATE GXDE::Portal Qt6::DBus Qt6::Test)
+    foreach(scenario IN ITEMS absence activatable ownership query_failure disconnected)
+        add_test(NAME gxde_daemon_services_${scenario}
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/daemon_services_bus.py"
+                $<TARGET_FILE:gxde_daemon_services_test> ${scenario})
+        set_tests_properties(gxde_daemon_services_${scenario} PROPERTIES TIMEOUT 20)
+    endforeach()
+
     gxde_add_test(gxde_portal_linux_test gxde_portal tests/portal_test.cpp)
     target_link_libraries(gxde_portal_linux_test PRIVATE Qt6::DBus PkgConfig::GXDE_PORTAL_XCB)
     if(TARGET LayerShellQt::Interface AND GXDE_PORTAL_WAYLAND_FOUND AND GXDE_PORTAL_WAYLAND_SCANNER)
