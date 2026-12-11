@@ -20,7 +20,7 @@
 "principle": "桌面做产品，DSH 做内核，不复刻 Gemini CLI",
 "status_basis": "commit_scoped_accepted_evidence; historical_test_evidence_separate"
 },
-"as_of_utc": "2026-12-11T18:21:36Z",
+"as_of_utc": "2026-12-11T19:08:46Z",
 "contract_version": 1,
 "coverage": {
 "by_module": {
@@ -14591,8 +14591,8 @@
 "name": "可复用测试与协议样例",
 "progress": {
 "acceptance": "按输入、事件、可见效果或错误验收，不以源码文本匹配替代",
-"as_of_utc": "2026-12-11T13:20:29Z",
-"boundary": "旧整行通过不能继承：存在已退役绑定或已知候选回归。已验证一个 DSH 宿主返回的会话面板内容。两个版本的安装件仍是同一宿主实现；第二个独立发行宿主未验。 最新证据：服务器用 4×3 图片、66 字节文本和回环接收端验证。未测原机、实际绘制或全局附件接口，不增加整行或视觉计数。",
+"as_of_utc": "2026-12-11T19:08:46Z",
+"boundary": "旧整行通过不能继承：存在已退役绑定或已知候选回归。隔离 Linux 服务器上一个正式 DSH ACP 宿主的原版 Java 调用方子项。 最新证据：两场的 Java 进程、宿主和标准输入输出转发器均退出 0，合成模型仅使用 loopback。可选汇总的目标端点过滤器仍以 STOP 结束，因为未归类若干本机解析器查询；不以子项结果签完整矩阵行、第二独立宿主或原机。",
 "closed": false,
 "device": false,
 "evidence": [
@@ -14652,6 +14652,20 @@
 "summary": "在同一正式宿主上，插件面板按本会话或消息取回 170 字节原图、正文和对应答复。另一会话用相同消息编号取不到该图；匿名请求被拒，损坏图片没有触发推理。",
 "tested_at_utc": "2026-12-11T13:20:29Z",
 "timestamp_basis": "取普通宿主独立复跑的退出记录时间。"
+},
+{
+"acceptance_scope": "subcase",
+"ancestor_of_product_head": true,
+"boundary": "两场的 Java 进程、宿主和标准输入输出转发器均退出 0，合成模型仅使用 loopback。可选汇总的目标端点过滤器仍以 STOP 结束，因为未归类若干本机解析器查询；不以子项结果签完整矩阵行、第二独立宿主或原机。",
+"commit": "44ceba8c8014e8c730adc21d1b80741f05fdd990",
+"evidence_digest": "26dc247079ec7f34c9540d5861f675494f1533e51c234db5c17265a48a15c3f4",
+"id": "linux-original-java-acp-reply-cancel-1212",
+"kind": "isolated-subcase",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/44ceba8c8014e8c730adc21d1b80741f05fdd990",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-11T19:08:46Z",
+"summary": "原版 Java 客户端在同一个 DSH ACP 会话中完成两轮真实回答。另场对正在进行的原生流执行取消；回环端点在发送未结束时收到断开，Java 会话报告取消后又成功接续一轮。取消之前未确认部分文字已显示给 Java 用户。",
+"timestamp_basis": "取 W7 收齐两场真实 Java／Host 角色退出、loopback 回环实收及无敏感会话载荷收据后的交件时间。"
 }
 ],
 "evidence_as_of_utc": "2026-12-11T13:20:29Z",
@@ -19936,7 +19950,7 @@
 }
 ],
 "progress": {
-"as_of_utc": "2026-12-11T18:21:36Z",
+"as_of_utc": "2026-12-11T19:08:46Z",
 "by_disposition": {
 "cancelled": {
 "closed": 0,
