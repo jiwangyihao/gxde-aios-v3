@@ -8,6 +8,7 @@ foreach(name IN LISTS native_tests)
 endforeach()
 # Load the same Qt-selected QML resources and type registrations as the installed application.
 target_link_libraries(tst_desk PRIVATE gxde_app)
+target_link_libraries(tst_engine PRIVATE gxde_app)
 target_link_libraries(tst_directdrop PRIVATE gxde_app)
 target_link_libraries(tst_download_confirmation PRIVATE gxde_app)
 include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/DesktopAboutTests.cmake")

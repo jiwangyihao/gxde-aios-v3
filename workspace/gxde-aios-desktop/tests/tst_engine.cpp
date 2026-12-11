@@ -1,6 +1,7 @@
 #include "engine/ChatEngine.h"
 #include "net/DshTransport.h"
 #include "input/SelectedFilePolicy.h"
+#include "UiImports.h"
 
 #include <QCryptographicHash>
 #include <utility>
@@ -18,6 +19,14 @@
 #include <QWebSocketServer>
 #include <functional>
 #include <limits>
+#include <QDir>
+#include <QQmlComponent>
+#include <QQmlContext>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <memory>
+#include <algorithm>
 
 namespace {
 QJsonObject logEvent(int seq, const QString &type, const QJsonObject &data)
@@ -510,6 +519,7 @@ private slots:
     void pendingModelSelectionBlocksSubmission();
     void contextCapacityNeverBorrowsAnotherRoute();
     void moneyAndUsageKeepTheirSettlementScope();
+    void settledAccountingSurvivesRegionsAndColdHistory();
     void walletLateReplyCannotRestorePreviousAccount();
     void selectedFilesProjectWithoutUploading();
     void onlyExplicitItemUploads();
@@ -3439,6 +3449,121 @@ void EngineTest::moneyAndUsageKeepTheirSettlementScope()
     QVERIFY(!session->cost().contains("currency"));
 }
 
+void EngineTest::settledAccountingSurvivesRegionsAndColdHistory()
+{
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    auto *session = engine.ensureSession(QStringLiteral("regional"));
+    // Arbitrary nonvendor prices: this tests frozen consumption, not tariff arithmetic.
+    const QJsonObject cnRate{{"currency", "CNY"}, {"perTokens", 1000}, {"input", 3}, {"output", 9},
+        {"cachedRead", 0}, {"source", "https://rates.invalid/cn"}, {"revision", "fixture-cn"},
+        {"origin", "https://cn.invalid"}, {"region", "cn"}, {"deploymentScope", "regional"},
+        {"reviewedAt", 1792696279889.0}, {"effectiveFrom", 1792696279000.0}, {"effectiveTo", 1792696290000.0}};
+    auto intlRate = cnRate;
+    intlRate.insert("currency", "USD"); intlRate.insert("perTokens", 1000000);
+    intlRate.insert("input", 7); intlRate.insert("output", 11); intlRate.insert("region", "intl");
+    intlRate.insert("origin", "https://intl.invalid"); intlRate.insert("source", "https://rates.invalid/intl");
+    intlRate.insert("revision", "fixture-intl");
+    const auto sample = [](const QJsonObject &rate, double amount) {
+        return QJsonObject{{"inputTokens", 0}, {"outputTokens", 0}, {"zeroTokensReported", true},
+            {"route", QJsonObject{{"provider", "synthetic"}, {"model", "same-model"}, {"origin", rate.value("origin")}, {"at", 1792696280000.0}}},
+            {"estimatedCost", QJsonObject{{"amount", amount}, {"currency", rate.value("currency")}, {"source", rate.value("source")},
+                {"perTokens", rate.value("perTokens")}, {"revision", rate.value("revision")}, {"at", 1792696280000.0}, {"rate", rate}}}};
+    };
+    auto cn = sample(cnRate, 0);
+    cn.insert("reportedCost", QJsonObject{{"amount", 0}, {"currency", "CNY"}, {"source", "upstream"}});
+    session->acceptSnapshot(snapshot("regional", {logEvent(0, "assistant/message", {{"usage", cn}})}));
+    auto accounting = session->requestAccounting();
+    QCOMPARE(accounting.value("estimatedCost").toMap().value("amount").toDouble(), 0.0);
+    QCOMPARE(accounting.value("estimatedCost").toMap().value("rate").toMap(), cnRate.toVariantMap());
+    QCOMPARE(accounting.value("reportedCost").toMap(), cn.value("reportedCost").toObject().toVariantMap());
+    QCOMPARE(accounting.value("usage").toMap().value("inputTokens"), QVariant::fromValue<qint64>(0));
+    const auto intl = sample(intlRate, 0.25);
+    session->receive({{"type", "event"}, {"event", logEvent(1, "assistant/message", {{"usage", intl}})}});
+    accounting = session->requestAccounting();
+    QCOMPARE(accounting.value("estimatedCost").toMap().value("rate").toMap(), intlRate.toVariantMap());
+    QVERIFY(!accounting.contains("reportedCost"));
+    // A stale stats projection must not revive the earlier region after an unpriced attempt.
+    session->applyProjection("sessionStats", QJsonObject{{"lastUsage", cn}}, 0);
+    session->receive({{"type", "event"}, {"event", logEvent(2, "assistant/attempt", {})}});
+    QVERIFY(!session->requestAccounting().contains("estimatedCost"));
+    auto partial = cn;
+    partial.remove("estimatedCost"); partial.remove("reportedCost"); partial.remove("zeroTokensReported");
+    partial.insert("outputTokens", 17); partial.insert("missingTokens", QJsonObject{{"input", true}});
+    session->receive({{"type", "event"}, {"event", logEvent(3, "assistant/message", {{"usage", partial}})}});
+    QVERIFY(!session->requestAccounting().contains("estimatedCost"));
+    QVERIFY(!session->requestAccounting().value("usage").toMap().contains("inputTokens"));
+    QCOMPARE(session->requestAccounting().value("usage").toMap().value("outputTokens").toLongLong(), 17);
+    auto customRate = intlRate; customRate.insert("source", "custom:synthetic");
+    const auto custom = sample(customRate, 0.125);
+    session->receive({{"type", "event"}, {"event", logEvent(4, "assistant/message", {{"usage", custom}})}});
+    const auto frozen = session->requestAccounting().value("estimatedCost").toMap();
+    session->applyProjection("modelSelection", QJsonObject{{"provider", "unrelated"}, {"model", "new-model"}}, 4);
+    QCOMPARE(session->requestAccounting().value("estimatedCost").toMap(), frozen);
+
+    // Bounded cold history excludes the assistant record; whole-log stats retain its snapshot.
+    const QJsonObject totals{{"CNY", 0}, {"USD", 0.75}, {"EUR", QJsonValue::Null}};
+    auto cold = snapshot("cold", {logEvent(8, "turn/end", {{"turn", 1}})}, true);
+    auto projections = cold.value("projections").toObject();
+    auto values = projections.value("values").toObject();
+    values.insert("sessionStats", QJsonObject{{"lastUsage", custom}, {"reportedTotals", totals}});
+    projections.insert("values", values); cold.insert("projections", projections);
+    auto *restored = engine.ensureSession(QStringLiteral("cold"));
+    restored->acceptSnapshot(cold);
+    QCOMPARE(restored->requestAccounting().value("estimatedCost").toMap(), frozen);
+    QCOMPARE(restored->requestAccounting().value("provider").toString(), QStringLiteral("synthetic"));
+    QVERIFY(!restored->requestAccounting().contains("seq"));
+    QCOMPARE(restored->reportedTotals(), totals.toVariantMap());
+    restored->receive({{"type", "event"}, {"event", logEvent(9, "assistant/message", {})}});
+    QVERIFY(!restored->requestAccounting().contains("estimatedCost"));
+    QVERIFY(!restored->requestAccounting().contains("reportedCost"));
+    QCOMPARE(restored->reportedTotals(), totals.toVariantMap());
+
+    const auto proof = qEnvironmentVariable("GXDE_ACCOUNTING_ARTIFACTS");
+    if (!proof.isEmpty()) {
+        QVERIFY(QDir().mkpath(proof));
+        QQmlEngine qml;
+        qml.rootContext()->setContextProperty(QStringLiteral("captureEngine"), &engine);
+        qml.rootContext()->setContextProperty(QStringLiteral("captureSession"), restored);
+        QQmlComponent component(&qml);
+        component.setData(R"(
+            import QtQuick
+            import Gxde.Desktop 1.0
+            ChatAccountingDialog {
+                engine: captureEngine; session: captureSession; extensions: null
+                frameWidth: 900; frameHeight: 900
+            }
+        )", QUrl());
+        std::unique_ptr<QObject> dialog(component.create());
+        QVERIFY2(dialog, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(dialog.get());
+        QVERIFY(window);
+        QVERIFY(QMetaObject::invokeMethod(dialog.get(), "open"));
+        QVERIFY(QTest::qWaitForWindowExposed(window, 1000));
+        const auto containsLabel = [window](const QString &text) {
+            const auto find = [&text](auto &&self, const QQuickItem *item) -> bool {
+                if (item->isVisible() && item->property("text").toString() == text) return true;
+                for (const auto *child : item->childItems()) if (self(self, child)) return true;
+                return false;
+            };
+            return find(find, window->contentItem());
+        };
+        const QList<QPair<QString, QJsonObject>> scenes{{"cn-zero", cn}, {"intl-no-bill", intl}, {"custom", custom}, {"unknown", {}}};
+        int seq = 10;
+        for (const auto &scene : scenes) {
+            restored->receive({{"type", "event"}, {"event", logEvent(seq++, "assistant/message", {{"usage", scene.second}})}});
+            const auto estimate = scene.second.value("estimatedCost").toObject();
+            const QString expected = estimate.isEmpty() ? QStringLiteral("费用估价：不可用（未记录完整用量或适用费率）")
+                : QStringLiteral("最近一次%1：%2 %3").arg(scene.first == "custom" ? QStringLiteral("用户自定费率估价")
+                    : QStringLiteral("公开参考费率估价"), QString::number(estimate.value("amount").toDouble()), estimate.value("currency").toString());
+            QTRY_VERIFY2_WITH_TIMEOUT(containsLabel(expected), qPrintable(expected), 1000);
+            const auto image = window->grabWindow();
+            QVERIFY(!image.isNull());
+            QVERIFY(image.save(proof + '/' + scene.first + ".png"));
+        }
+    }
+}
+
 void EngineTest::walletLateReplyCannotRestorePreviousAccount()
 {
     HostPeer host; host.hold.insert("account/getBalance");
@@ -3966,5 +4091,5 @@ void EngineTest::publicContractFrames()
     }
 }
 
-QTEST_GUILESS_MAIN(EngineTest)
+QTEST_MAIN(EngineTest)
 #include "tst_engine.moc"

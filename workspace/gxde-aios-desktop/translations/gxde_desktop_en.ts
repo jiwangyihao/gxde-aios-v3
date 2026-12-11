@@ -2602,8 +2602,8 @@ First 32 bytes (hex): %5</translation>
             <translation>Session cost: %1</translation>
         </message>
         <message>
-            <source>费用估价：不可用（没有可核验的费率）</source>
-            <translation>Cost estimate: unavailable (no verified rates)</translation>
+            <source>费用估价：不可用（未记录完整用量或适用费率）</source>
+            <translation>Cost estimate: unavailable (complete usage or applicable rates not recorded)</translation>
         </message>
         <message>
             <source>费用与余额</source>
@@ -2616,6 +2616,86 @@ First 32 bytes (hex): %5</translation>
         <message>
             <source>%1（币种未知，不计入合计）</source>
             <translation>%1 (currency unknown; excluded from totals)</translation>
+        </message>
+        <message>
+            <source>费用记录（估价不等于账单）</source>
+            <translation>Cost records (estimates are not bills)</translation>
+        </message>
+        <message>
+            <source>最近一次上游实报费用：%1</source>
+            <translation>Last upstream-reported charge: %1</translation>
+        </message>
+        <message>
+            <source>最近一次%1：%2</source>
+            <translation>Last %1: %2</translation>
+        </message>
+        <message>
+            <source>用户自定费率估价</source>
+            <translation>estimate using custom rates</translation>
+        </message>
+        <message>
+            <source>提供方费率估价</source>
+            <translation>estimate using provider rates</translation>
+        </message>
+        <message>
+            <source>公开参考费率估价</source>
+            <translation>estimate using public reference rates</translation>
+        </message>
+        <message>
+            <source>费用估价</source>
+            <translation>cost estimate</translation>
+        </message>
+        <message>
+            <source>%1 %2 / %3 tokens</source>
+            <translation>%1 %2 / %3 tokens</translation>
+        </message>
+        <message>
+            <source>未提供</source>
+            <translation>Not provided</translation>
+        </message>
+        <message>
+            <source>输入单价：%1 · 输出单价：%2</source>
+            <translation>Input rate: %1 · Output rate: %2</translation>
+        </message>
+        <message>
+            <source>缓存读单价：%1 · 缓存写单价：%2</source>
+            <translation>Cache read rate: %1 · Cache write rate: %2</translation>
+        </message>
+        <message>
+            <source>地区：%1 · 部署范围：%2</source>
+            <translation>Region: %1 · Deployment scope: %2</translation>
+        </message>
+        <message>
+            <source>费率来源：%1</source>
+            <translation>Rate source: %1</translation>
+        </message>
+        <message>
+            <source>费率端点：%1</source>
+            <translation>Rate endpoint: %1</translation>
+        </message>
+        <message>
+            <source>费率版本：%1 · 证据复核时间：%2</source>
+            <translation>Rate revision: %1 · Evidence reviewed at: %2</translation>
+        </message>
+        <message>
+            <source>请求时间：%1</source>
+            <translation>Request time: %1</translation>
+        </message>
+        <message>
+            <source>估价证据覆盖：%1 ≤ 请求时间 &lt; %2</source>
+            <translation>Estimate evidence coverage: %1 ≤ request time &lt; %2</translation>
+        </message>
+        <message>
+            <source>仅显示请求时保存的估价，不代表供应商账单；不同币种不折算、不合并。</source>
+            <translation>Only the estimate saved at request time is shown, not a provider bill. Currencies are not converted or combined.</translation>
+        </message>
+        <message>
+            <source>会话上游实报合计（%1）：%2</source>
+            <translation>Session upstream-reported total (%1): %2</translation>
+        </message>
+        <message>
+            <source>会话上游实报合计：未报告</source>
+            <translation>Session upstream-reported total: not reported</translation>
         </message>
         <message>
             <source>会话费用</source>
@@ -2762,6 +2842,10 @@ First 32 bytes (hex): %5</translation>
         <message>
             <source>最近一次用量 · 记录 #%1 · %2 / %3</source>
             <translation>Latest usage · Record #%1 · %2 / %3</translation>
+        </message>
+        <message>
+            <source>最近一次用量（服务器快照） · %1 / %2</source>
+            <translation>Latest usage (server snapshot) · %1 / %2</translation>
         </message>
         <message>
             <source>提供方未知</source>
