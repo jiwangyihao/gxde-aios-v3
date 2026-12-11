@@ -7,16 +7,17 @@ import "ShellMetrics.js" as Metrics
 Item {
     id: page
     required property var controller
+    required property var catalogController
     required property bool editing
     signal feedbackReady(Item message)
     implicitHeight: contents.implicitHeight
     property bool initialized: false
     property var rereadTarget: null
-    readonly property Item activeField: contextOption.checked ? contextField : limitField
-    readonly property bool canWriteField: contextOption.checked ? controller.contextWritable : controller.writable
+    readonly property Item activeField: pricingOption.checked ? pricingLoader.item?.firstField ?? null : contextOption.checked ? contextField : limitField
+    readonly property bool canWriteField: pricingOption.checked ? controller.pricingWritable : contextOption.checked ? controller.contextWritable : controller.writable
 
     function focusFeedback(control) {
-        if (!editing || !(outputOption.checked || contextOption.checked)) return
+        if (!editing || !(outputOption.checked || contextOption.checked || pricingOption.checked)) return
         control.forceActiveFocus(Qt.TabFocusReason)
         feedbackReady(feedback)
     }
@@ -25,7 +26,7 @@ Item {
         const target = controller.targets[controller.selectedIndex]
         // Reconcile a refused edit, not an ordinary refresh or a different model.
         const saved = contextOption.checked ? controller.contextWindow : controller.cap
-        rereadTarget = target && !canWriteField && activeField.text !== saved
+        rereadTarget = !pricingOption.checked && target && !canWriteField && activeField.text !== saved
                      ? { provider: target.provider, model: target.model, context: contextOption.checked } : null
         controller.open()
     }
@@ -67,11 +68,13 @@ Item {
         spacing: Metrics.spaceM
         GX.Label {
             Layout.fillWidth: true
+            visible: !catalogOption.checked
             text: qsTr("此处修改宿主中指定提供者和模型的请求配置，不切换会话模型。输出上限不是上下文窗口，也不是实际用量。")
             wrapMode: Text.Wrap
         }
         GX.Label {
             Layout.fillWidth: true
+            visible: !catalogOption.checked
             text: {
                 const selected = page.controller.targets[page.controller.selectedIndex]
                 return selected ? qsTr("当前请求设置模型：%1").arg(selected.label) : qsTr("提供者 / 模型")
@@ -83,6 +86,7 @@ Item {
         LiveComboBox {
             id: targetBox
             Layout.fillWidth: true
+            visible: !catalogOption.checked
             Accessible.name: qsTr("请求设置模型")
             enabled: page.editing && !page.controller.busy && count > 0
             sourceModel: page.controller.targets
@@ -117,11 +121,13 @@ Item {
             GX.RadioButton { id: contextOption; text: qsTr("上下文窗口") }
             GX.RadioButton { id: temperatureOption; text: qsTr("默认温度") }
             GX.RadioButton { id: topPOption; text: qsTr("默认 Top-p") }
+            GX.RadioButton { id: pricingOption; text: qsTr("计价单位") }
+            GX.RadioButton { id: catalogOption; text: qsTr("模型目录") }
         }
         GX.Label {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            visible: !contextOption.checked && page.controller.selectedIndex >= 0
+            visible: !contextOption.checked && !pricingOption.checked && !catalogOption.checked && page.controller.selectedIndex >= 0
             text: page.controller.cap ? qsTr("宿主输出上限：%1 token").arg(page.controller.cap) : qsTr("宿主输出上限：未配置")
             textFormat: Text.PlainText
         }
@@ -166,13 +172,35 @@ Item {
                 ? qsTr("此处不支持保存模型默认温度。单次请求可指定温度，但不会更改模型默认值。")
                 : qsTr("此处不支持保存模型默认 Top-p。")
         }
+        Loader {
+            id: pricingLoader
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            active: page.editing && pricingOption.checked
+            visible: active
+            sourceComponent: ModelPricingEditor { controller: page.controller; editing: page.editing }
+            onLoaded: item.loadQuote()
+        }
+        Loader {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            active: page.editing && catalogOption.checked
+            visible: active
+            sourceComponent: CatalogMetadataEditor {
+                controller: page.catalogController
+                provider: targetBox.selection?.provider ?? ""
+                editing: page.editing
+                onFeedbackReady: message => page.feedbackReady(message)
+            }
+        }
         Flow {
             Layout.fillWidth: true
+            visible: !catalogOption.checked
             spacing: Metrics.spaceM
             SettingsActionButton {
                 highlighted: true
                 text: qsTr("保存输出上限")
-                visible: !contextOption.checked
+                visible: !contextOption.checked && !pricingOption.checked
                 enabled: page.editing && outputOption.checked && page.controller.writable && !page.controller.busy
                     && limitField.text.length > 0 && limitField.text !== page.controller.cap
                 onClicked: page.controller.save(limitField.text)
@@ -202,12 +230,12 @@ Item {
             id: feedback
             // Wrapped feedback can grow after the save notification has moved focus.
             function revealAfterLayout() {
-                if (page.editing && visible && (page.activeField.activeFocus || reloadButton.activeFocus))
+                if (page.editing && visible && (page.activeField?.activeFocus || reloadButton.activeFocus))
                     page.feedbackReady(feedback)
             }
             onHeightChanged: revealAfterLayout()
             onYChanged: revealAfterLayout()
-            visible: outputOption.checked || contextOption.checked
+            visible: outputOption.checked || contextOption.checked || pricingOption.checked
             Layout.fillWidth: true; text: page.controller.statusText
             wrapMode: Text.Wrap; textFormat: Text.PlainText; Accessible.role: Accessible.StatusBar
         }

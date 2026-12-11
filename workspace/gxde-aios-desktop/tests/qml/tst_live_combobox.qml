@@ -86,7 +86,7 @@ TestCase {
         }
     }
     Component { id: sessionView; Product.ChatSessionInfo { width: 700 } }
-    Component { id: requestView; Product.ModelRequestSettingsPage { width: 700; editing: true } }
+    Component { id: requestView; Product.ModelRequestSettingsPage { width: 700; catalogController: null; editing: true } }
     Component { id: mascotView; Product.KitSettings { width: 700 } }
 
     function cleanup() {

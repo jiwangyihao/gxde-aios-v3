@@ -22,6 +22,7 @@ bool AppEnvironment::load() {
         {"appChatHosts", QVariant::fromValue(&chatHosts)},
         {"appOwnedEngine", QVariant::fromValue(&ownedEngine)},
         {"appModelRequestSettings", QVariant::fromValue(&modelRequestSettings)},
+        {"appCatalogMetadata", QVariant::fromValue(&catalogMetadata)},
         {"appConnectionProxy", QVariant::fromValue(&connectionProxy)},
         {"appAbout", QVariant::fromValue(&about)},
         {"appApprovalNotices", QVariant::fromValue(&approvalNotices)},

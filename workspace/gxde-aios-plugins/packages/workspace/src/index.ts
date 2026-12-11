@@ -7,6 +7,7 @@ import type { WorkspaceRegistry } from '@deepseek-ai/dsh-workspace';
 import type { SessionController, SessionCreateValue } from '@deepseek-ai/dsh-api-session-controller';
 import { dshHomePath } from '@deepseek-ai/dsh-home-paths';
 import { resolveHostId } from '@gxde-aios/plugin-kit/host';
+import { CatalogMetadataController } from './catalog-metadata.js';
 import { mountWorkspacePanel } from './panel.js';
 import { LegacyArchive } from './legacy.js';
 import { ForkReceipts, type ForkSourceReceipt } from './fork-sources.js';
@@ -71,6 +72,7 @@ export class WorkspaceService {
 }
 declare module '@deepseek-ai/cordis' { interface Context { gxdeWorkspace: WorkspaceService } }
 export function apply(ctx: Context, config: ActiveConfig) {
+  ctx.plugin(CatalogMetadataController);
   const hostId = resolveHostId(config.hostId);
   const forks = new ForkReceipts(dshHomePath('gxde', 'fork-sources'), hostId);
   ctx.provide('gxdeWorkspace', new WorkspaceService(hostId, ctx.workspaceController,

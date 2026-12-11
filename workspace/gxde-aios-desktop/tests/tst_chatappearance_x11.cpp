@@ -553,6 +553,7 @@ private slots:
             {"appEngine", QVariant::fromValue(&env.chat)}, {"appRemote", QVariant::fromValue(&env.remote)},
             {"appOwnedEngine", QVariant::fromValue(&env.ownedEngine)}, {"appApprovalNotices", QVariant::fromValue(&env.approvalNotices)},
             {"appModelRequestSettings", QVariant::fromValue(&env.modelRequestSettings)},
+            {"appCatalogMetadata", QVariant::fromValue(&env.catalogMetadata)},
             {"appConnectionProxy", QVariant::fromValue(&env.connectionProxy)},
             {"appAbout", QVariant::fromValue(&env.about)},
             {"appDesk", QVariant::fromValue(&env.desk)}, {"appHistory", QVariant::fromValue(&env.history)},
