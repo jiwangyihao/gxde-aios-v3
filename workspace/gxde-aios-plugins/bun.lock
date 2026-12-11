@@ -205,6 +205,8 @@
     "node",
   ],
   "patchedDependencies": {
+    "@deepseek-ai/dsh-api-workspace-files@0.2.2-rc.1": "patches/dsh-api-workspace-files-0.2.2-rc.1.patch",
+    "@deepseek-ai/dsh-tool-fs@0.2.2-rc.1": "patches/dsh-tool-fs-0.2.2-rc.1.patch",
     "@deepseek-ai/dsh-session-projection-cache@0.2.2-rc.1": "patches/dsh-session-projection-cache-0.2.2-rc.1-permanent-delete.patch",
     "@deepseek-ai/dsh-llm@0.2.2-rc.1": "patches/dsh-llm-0.2.2-rc.1.patch",
     "@deepseek-ai/dsh-web-fetch-http@0.2.2-rc.1": "patches/dsh-web-fetch-http-0.2.2-rc.1.patch",
