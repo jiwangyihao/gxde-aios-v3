@@ -1,6 +1,12 @@
 # 实机与视觉验收进度
 
-**原版视觉并排 4/4 组已签收，已合入本版的功能实机通过 81/144，余 63 项。** F111 已取消，不计入分母。[视觉签收时的 57 项快照](https://github.com/jiwangyihao/gxde-aios-v3/blob/7c811d042ce309070ca09a4e34897b44695651bc/README.md) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [当前实机图库和逐图换图表](GXDE-VISUAL-IMAGES.md)。
+**原版视觉并排 4/4 组已签收，已合入本版的功能实机通过 82/144，余 62 项。** F111 已取消，不计入分母。[视觉签收时的 57 项快照](https://github.com/jiwangyihao/gxde-aios-v3/blob/7c811d042ce309070ca09a4e34897b44695651bc/README.md) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [当前实机图库和逐图换图表](GXDE-VISUAL-IMAGES.md)。
+
+## F074：切换到 QwenCloud Standard 后不再使用旧套餐账号
+
+在 GXDE OS 实机上，中国区和国际区分别验证了 Token Plan 切到显式配置的 Standard。每区先用套餐账号成功调用一次；切换后以及关闭、重新打开同一会话后，新账号都各收到一次认证拒绝（401）和一次成功响应（200）。四次拒绝均没有重试，也没有把请求发回仍可用的旧账号。两区测试和整场均正常退出，只计一个功能项。
+
+[公开配置生成器](https://github.com/jiwangyihao/gxde-aios-v3/blob/3c1c5246821e4ff88164ad79317b698de528f93d/workspace/gxde-aios-plugins/examples/qwencloud-standard/configure.mjs)与实机使用的文件逐字节一致。[受测宿主](https://github.com/jiwangyihao/gxde-aios-v3/commit/44ceba8c8014e8c730adc21d1b80741f05fdd990)沿用默认重试策略，测试仅使用独立的本机 HTTPS 接收端和合成账号。Standard 不是内置预设；本次不验证商业服务、订阅权益、实际扣款或桌面界面。
 
 ## F085：不把没有依据的费率写入历史
 
