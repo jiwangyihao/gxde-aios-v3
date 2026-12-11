@@ -1,4 +1,5 @@
 #include "ModelRequestSettings.h"
+#include "net/DshCurrency.h"
 #include "net/DshTransport.h"
 
 #include <QJsonArray>
@@ -9,10 +10,6 @@
 namespace {
 constexpr qint64 maxSafe = 9007199254740991LL;
 
-bool currencyCode(const QString &text) {
-    return text.size() == 3 && std::all_of(text.cbegin(), text.cend(), [](QChar c) { return c >= u'A' && c <= u'Z'; });
-}
-
 bool safeUnit(const QJsonValue &value) {
     if (!value.isDouble()) return false;
     const double n = value.toDouble();
@@ -20,7 +17,7 @@ bool safeUnit(const QJsonValue &value) {
 }
 
 bool validQuote(const QJsonObject &q, const QString &origin) {
-    if (origin.isEmpty() || q.value("origin") != origin || !currencyCode(q.value("currency").toString())
+    if (origin.isEmpty() || q.value("origin") != origin || !DshCurrency::isCode(q.value("currency").toString())
         || !safeUnit(q.value("perTokens")) || q.value("revision").toString().isEmpty()
         || (q.value("source") != "custom" && q.value("source") != "provider")) return false;
     for (const auto key : {"input", "output", "cachedRead", "cachedWrite"}) {
@@ -116,7 +113,7 @@ void ModelRequestSettings::savePricing(const QString &currency, const QString &p
     if (!ok || units < 1 || units > maxSafe || !std::all_of(perTokens.cbegin(), perTokens.cend(), [](QChar c) { return c >= u'0' && c <= u'9'; })) {
         finish(tr("计价分母必须是 1 至 9007199254740991 的整数")); return;
     }
-    if (!currencyCode(currency)) { finish(tr("币种必须是三位大写字母")); return; }
+    if (!DshCurrency::isCode(currency)) { finish(tr("币种必须是三位大写字母")); return; }
     QJsonObject quote{{"origin", target.pricingOrigin}, {"currency", currency}, {"perTokens", units}};
     const auto addPrice = [&quote](const char *key, const QString &text) {
         bool ok = false;

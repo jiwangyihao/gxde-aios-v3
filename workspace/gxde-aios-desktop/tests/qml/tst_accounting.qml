@@ -144,6 +144,12 @@ Item {
                     const customRate = Object.assign({}, intlRate, {source: "custom:synthetic"})
                     regional.requestAccounting = request(customRate, 0.125)
                     tryVerify(() => label(quoted(qsTr("用户自定费率估价"), "0.125 USD")))
+                    // Even an otherwise accepted unit cannot make a malformed frozen quote usable.
+                    for (const invalid of [{input: -1}, {output: "11"}, {cachedRead: NaN}, {cachedWrite: -1}]) {
+                        regional.requestAccounting = request(Object.assign({}, customRate, {currency: "XXX"}, invalid), 0.125)
+                        tryVerify(() => label(qsTr("费用估价：不可用（未记录完整用量或适用费率）")))
+                        verify(!label(qsTr("已保存的计价分母：%1 tokens").arg("1000000")))
+                    }
                     for (const usage of [{}, {outputTokens: 17}]) {
                         regional.requestAccounting = {usage: usage}
                         tryVerify(() => label(qsTr("费用估价：不可用（未记录完整用量或适用费率）")))

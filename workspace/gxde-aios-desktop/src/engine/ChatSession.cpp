@@ -1,5 +1,6 @@
 #include "ChatSession.h"
 #include "ChatEngine.h"
+#include "net/DshCurrency.h"
 
 #include <QDateTime>
 #include <QJsonDocument>
@@ -14,12 +15,9 @@ namespace {
 QJsonObject request(const QJsonObject &value) { return {{"request", value}}; }
 QJsonObject address(const QString &id) { return {{"kind", "session"}, {"sessionId", id}}; }
 QString uuid() { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
-QVariantMap hostMoney(const QJsonValue &money)
+bool legacyCurrency(const QString &unit)
 {
-    const auto record = money.toObject();
-    const auto amount = record.value("amount").toDouble(-1);
-    if (!std::isfinite(amount) || amount < 0) return {};
-    // A numeric amount without a recognized monetary unit is not summable.
+    // Old cost records have no settlement contract. Keep their locale-based check.
     static const auto units = [] {
         QSet<QString> codes;
         const auto locales = QLocale::matchingLocales(QLocale::AnyLanguage, QLocale::AnyScript, QLocale::AnyTerritory);
@@ -27,23 +25,37 @@ QVariantMap hostMoney(const QJsonValue &money)
         codes.remove(QString()); codes.remove(QStringLiteral("XXX"));
         return codes;
     }();
-    QVariantMap result{{"amount", amount}};
+    return units.contains(unit);
+}
+enum class MoneyUnits { Legacy, Native };
+bool validAmount(double value) { return std::isfinite(value) && value >= 0; }
+QVariantMap hostMoney(const QJsonValue &money, MoneyUnits units)
+{
+    const auto record = money.toObject();
+    const auto amount = record.value("amount").toDouble(-1);
+    if (!validAmount(amount)) return {};
     const auto currency = record.value("currency").toString();
-    if (units.contains(currency)) result.insert(QStringLiteral("currency"), currency);
-    return result;
+    if (units == MoneyUnits::Native) {
+        if (!DshCurrency::isCode(currency)) return {};
+    } else if (!legacyCurrency(currency)) {
+        return {{"amount", amount}};
+    }
+    return {{"amount", amount}, {"currency", currency}};
 }
 QVariantMap observedUsage(const QJsonObject &usage)
 {
     constexpr qint64 maxTokens = 9007199254740991LL;
     const auto missing = usage.value("missingTokens").toObject();
-    const bool measured = usage.value("zeroTokensReported").toBool() || usage.value("inputTokens").toDouble() > 0
+    const bool missingInput = missing.value("input").toBool(), missingOutput = missing.value("output").toBool();
+    // A marked partial sample has explicit presence information: its unmarked side
+    // is known, and totalTokens, if present, came from the wire independently.
+    const bool measured = missingInput || missingOutput || usage.value("zeroTokensReported").toBool() || usage.value("inputTokens").toDouble() > 0
         || usage.value("outputTokens").toDouble() > 0 || usage.value("cacheReadTokens").toDouble() > 0
         || usage.value("cacheWriteTokens").toDouble() > 0;
     QVariantMap result;
     for (const auto &key : {QStringLiteral("inputTokens"), QStringLiteral("outputTokens"), QStringLiteral("totalTokens"),
                             QStringLiteral("cacheReadTokens"), QStringLiteral("cacheWriteTokens"), QStringLiteral("reasoningTokens")}) {
-        if ((missing.value("input").toBool() && (key == "inputTokens" || key == "totalTokens"))
-            || (missing.value("output").toBool() && (key == "outputTokens" || key == "totalTokens"))) continue;
+        if ((missingInput && key == "inputTokens") || (missingOutput && key == "outputTokens")) continue;
         const auto n = usage.value(key).toInteger(-1);
         // Older hosts initialize aggregate dimensions to zero without observing usage.
         if (n < 0 || n > maxTokens || (n == 0 && !measured && (key == "inputTokens" || key == "outputTokens" || key == "totalTokens"))) continue;
@@ -60,7 +72,7 @@ QVariantMap settledAccounting(const QJsonObject &usage)
     for (const auto &key : {QStringLiteral("cost"), QStringLiteral("reportedCost"), QStringLiteral("estimatedCost")}) {
         const auto record = usage.value(key).toObject();
         if (key == "reportedCost" && record.value("source") != "upstream") continue;
-        auto money = hostMoney(record);
+        auto money = hostMoney(record, key == "cost" ? MoneyUnits::Legacy : MoneyUnits::Native);
         if (money.isEmpty()) continue;
         if (record.value("source").isString()) money.insert(QStringLiteral("source"), record.value("source").toString());
         if (key == "estimatedCost") {
@@ -366,7 +378,7 @@ QVariantMap ChatSession::usage() const
     }
     return result; // An initialized, never-observed bucket is not a measured zero.
 }
-QVariantMap ChatSession::cost() const { return hostMoney(m_projections.value("cost")); }
+QVariantMap ChatSession::cost() const { return hostMoney(m_projections.value("cost"), MoneyUnits::Legacy); }
 QVariantMap ChatSession::requestAccounting() const
 {
     if (!m_ready) return {};
@@ -377,7 +389,15 @@ QVariantMap ChatSession::requestAccounting() const
 }
 QVariantMap ChatSession::reportedTotals() const
 {
-    return m_ready ? m_projections.value("sessionStats").toObject().value("reportedTotals").toObject().toVariantMap() : QVariantMap{};
+    QVariantMap result;
+    if (!m_ready) return result;
+    const auto totals = m_projections.value("sessionStats").toObject().value("reportedTotals").toObject();
+    for (auto it = totals.constBegin(); it != totals.constEnd(); ++it) {
+        const auto value = it.value();
+        if (DshCurrency::isCode(it.key()) && (value.isNull() || validAmount(value.toDouble(-1))))
+            result.insert(it.key(), value.toVariant()); // Preserve the Host's bucket, including an unknown sum.
+    }
+    return result;
 }
 QVariantMap ChatSession::permissions() const
 {

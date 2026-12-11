@@ -25,7 +25,9 @@ WorkbenchDialog {
     readonly property bool hasFrozenEstimate: {
         const amount = estimate.amount
         const denominator = estimate.perTokens
-        return typeof amount === "number" && Number.isFinite(amount) && amount >= 0
+        return validAmount(amount) && validAmount(rate.input) && validAmount(rate.output)
+            && (rate.cachedRead === undefined || validAmount(rate.cachedRead))
+            && (rate.cachedWrite === undefined || validAmount(rate.cachedWrite))
             && typeof estimate.currency === "string" && /^[A-Z]{3}$/.test(estimate.currency)
             && typeof estimate.source === "string" && estimate.source.length > 0
             && typeof estimate.revision === "string" && estimate.revision.length > 0
@@ -53,8 +55,9 @@ WorkbenchDialog {
         textFormat: Text.PlainText
         wrapMode: Text.Wrap
     }
+    function validAmount(value) { return Number.isFinite(value) && value >= 0 }
     function amount(value) {
-        if (!value || typeof value.amount !== "number" || !Number.isFinite(value.amount) || value.amount < 0)
+        if (!value || !validAmount(value.amount))
             return qsTr("未报告")
         return value.currency ? String(value.amount) + " " + value.currency
                               : qsTr("%1（币种未知，不计入合计）").arg(String(value.amount))
@@ -67,7 +70,7 @@ WorkbenchDialog {
         return qsTr("费用估价")
     }
     function unitRate(value) {
-        if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || !rate.currency
+        if (!validAmount(value) || !rate.currency
                 || !Number.isSafeInteger(rate.perTokens) || rate.perTokens <= 0) return qsTr("未报告")
         return qsTr("%1 %2 / %3 tokens").arg(String(value)).arg(rate.currency).arg(String(rate.perTokens))
     }

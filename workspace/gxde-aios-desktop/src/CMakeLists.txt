@@ -5,7 +5,7 @@ configure_file(extensions/FrozenSlots.h.in FrozenSlots.h @ONLY)
 
 find_package(ICU REQUIRED COMPONENTS i18n uc)
 add_library(gxde_desktop_core STATIC
-    net/DshTransport.cpp net/DshTransport.h
+    net/DshTransport.cpp net/DshTransport.h net/DshCurrency.h
     history/LegacyHistory.cpp history/LegacyHistory.h
     history/MessageVersionIndex.cpp history/MessageVersionIndex.h
     preferences/PreferenceOutcome.h preferences/PreferenceTargetFile.h preferences/LegacyIni.h preferences/LegacyIni.cpp

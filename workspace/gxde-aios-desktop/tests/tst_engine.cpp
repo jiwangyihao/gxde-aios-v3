@@ -3757,6 +3757,8 @@ void EngineTest::moneyAndUsageKeepTheirSettlementScope()
     QCOMPARE(settlement.value("cost").toMap(), freeRequest.toVariantMap());
     QCOMPARE(session->cost(), sessionMoney.toVariantMap());
     QVERIFY(!settlement.value("usage").toMap().contains("inputTokens"));
+    QVERIFY(!settlement.value("usage").toMap().contains("outputTokens"));
+    QVERIFY(!settlement.value("usage").toMap().contains("totalTokens"));
     QCOMPARE(settlement.value("usage").toMap().value("cacheReadTokens"), QVariant::fromValue<qint64>(0));
     QVERIFY(!session->contextCapacity().contains("reportedTokens"));
     session->receive({{"type", "event"}, {"event", logEvent(1, "assistant/attempt", {})}});
@@ -3766,6 +3768,40 @@ void EngineTest::moneyAndUsageKeepTheirSettlementScope()
     session->applyProjection("cost", QJsonObject{{"amount", 6}, {"currency", "XXX"}}, 2);
     QCOMPARE(session->cost().value("amount").toDouble(), 6.0);
     QVERIFY(!session->cost().contains("currency"));
+
+    const QJsonObject missingBoth{{"input", true}, {"output", true}};
+    auto partial = QJsonObject{{"inputTokens", 0}, {"outputTokens", 0}, {"missingTokens", missingBoth}};
+    int seq = 2;
+    const auto receiveUsage = [&](const QJsonObject &sample) {
+        session->receive({{"type", "event"}, {"event", logEvent(seq++, "assistant/message", {{"usage", sample}})}});
+        return session->requestAccounting();
+    };
+    for (const auto total : {10, 0}) {
+        partial.insert("totalTokens", total);
+        const auto entry = receiveUsage(partial);
+        QCOMPARE(entry.value("usage").toMap(), QVariantMap({{"totalTokens", qint64(total)}}));
+        QVERIFY(!entry.contains("estimatedCost"));
+        QVERIFY(!session->contextCapacity().contains("reportedTokens"));
+    }
+    for (const auto &invalid : {QJsonValue{}, QJsonValue(-1), QJsonValue(0.5), QJsonValue("10"), QJsonValue(9007199254740992.0)}) {
+        partial.insert("totalTokens", invalid);
+        QVERIFY(receiveUsage(partial).value("usage").toMap().isEmpty());
+    }
+    partial.remove("totalTokens");
+    QVERIFY(receiveUsage(partial).value("usage").toMap().isEmpty());
+
+    // The same literal is not a legacy currency, but is a valid native settlement unit.
+    const QJsonObject legacy{{"currency", "XXX"}, {"amount", 6}};
+    const QJsonObject charge{{"currency", "XXX"}, {"amount", 0.25}, {"source", "upstream"}};
+    const auto both = receiveUsage({{"cost", legacy}, {"reportedCost", charge}});
+    QCOMPARE(both.value("cost").toMap(), QVariantMap({{"amount", 6.0}}));
+    QCOMPARE(both.value("reportedCost").toMap(), charge.toVariantMap());
+    for (auto invalid : {QJsonObject{{"currency", "XxX"}}, QJsonObject{{"currency", "ＸＸＸ"}}, QJsonObject{{"currency", "XXXX"}},
+                         QJsonObject{{"amount", -1}}, QJsonObject{{"amount", "0.25"}}, QJsonObject{{"source", "custom"}}}) {
+        auto bad = charge;
+        for (auto it = invalid.constBegin(); it != invalid.constEnd(); ++it) bad.insert(it.key(), it.value());
+        QVERIFY(!receiveUsage({{"reportedCost", bad}}).contains("reportedCost"));
+    }
 }
 
 void EngineTest::settledAccountingSurvivesRegionsAndColdHistory()
@@ -3813,23 +3849,31 @@ void EngineTest::settledAccountingSurvivesRegionsAndColdHistory()
     QVERIFY(!session->requestAccounting().contains("estimatedCost"));
     QVERIFY(!session->requestAccounting().value("usage").toMap().contains("inputTokens"));
     QCOMPARE(session->requestAccounting().value("usage").toMap().value("outputTokens").toLongLong(), 17);
+    QVERIFY(!session->requestAccounting().value("usage").toMap().contains("totalTokens"));
     auto customRate = intlRate; customRate.insert("source", "custom:synthetic");
-    const auto custom = sample(customRate, 0.125);
+    customRate.insert("currency", "XXX");
+    auto custom = sample(customRate, 0.125);
+    const QJsonObject bill{{"amount", 0.5}, {"currency", "USD"}, {"source", "upstream"}};
+    custom.insert("reportedCost", bill);
     session->receive({{"type", "event"}, {"event", logEvent(4, "assistant/message", {{"usage", custom}})}});
     const auto frozen = session->requestAccounting().value("estimatedCost").toMap();
     session->applyProjection("modelSelection", QJsonObject{{"provider", "unrelated"}, {"model", "new-model"}}, 4);
     QCOMPARE(session->requestAccounting().value("estimatedCost").toMap(), frozen);
 
     // Bounded cold history excludes the assistant record; whole-log stats retain its snapshot.
-    const QJsonObject totals{{"CNY", 0}, {"USD", 0.75}, {"EUR", QJsonValue::Null}};
+    const QJsonObject totals{{"XXX", 0.125}, {"CNY", 0}, {"USD", 0.5}, {"EUR", QJsonValue::Null}};
+    auto malformedTotals = totals;
+    malformedTotals.insert("USd", 12); malformedTotals.insert("CAD", -1); malformedTotals.insert("GBP", "2");
     auto cold = snapshot("cold", {logEvent(8, "turn/end", {{"turn", 1}})}, true);
     auto projections = cold.value("projections").toObject();
     auto values = projections.value("values").toObject();
-    values.insert("sessionStats", QJsonObject{{"lastUsage", custom}, {"reportedTotals", totals}});
+    values.insert("sessionStats", QJsonObject{{"lastUsage", custom}, {"reportedTotals", malformedTotals}});
     projections.insert("values", values); cold.insert("projections", projections);
     auto *restored = engine.ensureSession(QStringLiteral("cold"));
     restored->acceptSnapshot(cold);
     QCOMPARE(restored->requestAccounting().value("estimatedCost").toMap(), frozen);
+    QCOMPARE(frozen.value("currency").toString(), QStringLiteral("XXX"));
+    QCOMPARE(restored->requestAccounting().value("reportedCost").toMap(), bill.toVariantMap());
     QCOMPARE(restored->requestAccounting().value("estimatedCost").toMap().value("perTokens").toLongLong(), qint64(1000000));
     QCOMPARE(restored->requestAccounting().value("estimatedCost").toMap().value("revision").toString(), QStringLiteral("fixture-intl"));
     QCOMPARE(restored->requestAccounting().value("provider").toString(), QStringLiteral("synthetic"));
