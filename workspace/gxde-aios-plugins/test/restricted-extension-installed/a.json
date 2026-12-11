@@ -1,0 +1,32 @@
+{
+  "format": "gxde.restricted-command.v1",
+  "id": "org.gxde.f107.a",
+  "version": "1.0.0",
+  "commands": [
+    {
+      "name": "f107-a-note",
+      "op": "text",
+      "value": "F107 A declarative note"
+    },
+    {
+      "name": "f107-a-read",
+      "op": "read",
+      "resource": "note"
+    },
+    {
+      "name": "f107-a-write",
+      "op": "write",
+      "resource": "note"
+    },
+    {
+      "name": "f107-a-fetch",
+      "op": "get",
+      "resource": "service"
+    },
+    {
+      "name": "model",
+      "op": "text",
+      "value": "F107 restricted model namespace"
+    }
+  ]
+}

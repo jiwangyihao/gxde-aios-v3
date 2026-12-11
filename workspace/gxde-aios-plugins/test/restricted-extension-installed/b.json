@@ -1,0 +1,27 @@
+{
+  "format": "gxde.restricted-command.v1",
+  "id": "org.gxde.f107.b",
+  "version": "1.0.0",
+  "commands": [
+    {
+      "name": "f107-b-note",
+      "op": "text",
+      "value": "F107 B declarative note"
+    },
+    {
+      "name": "f107-b-read",
+      "op": "read",
+      "resource": "note"
+    },
+    {
+      "name": "f107-b-write",
+      "op": "write",
+      "resource": "note"
+    },
+    {
+      "name": "f107-b-fetch",
+      "op": "get",
+      "resource": "service"
+    }
+  ]
+}
