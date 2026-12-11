@@ -291,8 +291,23 @@ def inside():
                 _run('xdotool', 'type', '--clearmodifiers', '--delay', 1, '--', value)
                 win.ui.wait('rendered ' + name, lambda: (n := win.node(name)) and n.text == value)
 
+            def open_settings_for_pricing(win):
+                win.key('ctrl+comma')
+                def opened():
+                    result = sp.run(['xdotool', 'getactivewindow'], stdout=sp.PIPE, stderr=sp.DEVNULL,
+                                    text=True, timeout=3)
+                    if result.returncode != 0 or not result.stdout.strip():
+                        return None
+                    xid = result.stdout.strip()
+                    if xid == win.main:
+                        return None
+                    owner = sp.run(['xdotool', 'getwindowpid', xid], stdout=sp.PIPE, stderr=sp.DEVNULL,
+                                   text=True, timeout=3)
+                    return xid if owner.returncode == 0 and owner.stdout.strip() == str(win.ui.main.pid) else None
+                win.xid = win.ui.wait('owned stock settings window', opened)
+
             def open_editor(win):
-                win.open_settings(); win.click('请求设置模型')
+                open_settings_for_pricing(win); win.click('请求设置模型')
                 win.click('选择请求设置模型：pricing-test / sample', 'list item')
                 win.click('计价单位', 'radio button'); reach_control(win, '计价分母（token）')
 
