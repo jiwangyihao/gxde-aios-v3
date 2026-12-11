@@ -134,6 +134,8 @@ node scripts/start-host.mjs web --no-open --host 127.0.0.1 --port 0
 
 **配置模型 API 账号：** 以宿主所有者身份连接，在「工作台设置 → 模型请求 → 模型账号」添加 OpenAI 兼容服务的名称、地址、模型标识和 API 密钥。编辑时留空密钥会保留原值；更换服务地址需重新输入密钥。仅选中账号不会改变路由；「设为默认」用于新会话，已有会话保留原来的账号。只能删除非默认账号，删除不会清除聊天记录。
 
+阿里云百炼账号在同一表单中选择 **Coding Plan、Standard API Key 或 Token Plan**，再选区域与模型。表单使用对应的阿里云地址；这三个选项不是 QwenCloud 的 Team 或 Individual。每个账号单独保存凭据。Standard 支持北京、新加坡、美国弗吉尼亚、中国香港；要核对实际可用模型，编辑已保存的账号，选择「发现账号模型」，核对后点「保存账号」。发现本身不写配置，预设模型也不代表商业账号权益。
+
 固定运行时为 `@deepseek-ai/dsh-base@0.2.2-rc.1`。浏览器默认关闭；显式运行 `node scripts/start-host.mjs web --browser-use` 才装载 `@deepseek-ai/dsh-browser-use` 与 `@deepseek-ai/dsh-experimental-browser-use-playwright-mcp`（均为 `0.2.2-rc.1`，MCP 为 `0.0.80`）。它只启动隔离无头 Chromium，不接管已有浏览器；可用原生 `--patch <文件>` 配置路径，缺件报错、不换后端。该固定后端的导航/快照不逐次弹审批；启用前须接受官方宿主认证及工具权限边界，不能把启用当作某次操作获批。
 
 ### 安装受管运行时（Linux）

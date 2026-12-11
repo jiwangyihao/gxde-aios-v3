@@ -5826,6 +5826,19 @@ Credential: %3</translation></message>
         <message><source>取消</source><translation>Cancel</translation></message>
         <message><source>确认删除“%1”？将移除该账号的原生提供者路由及专属凭据；不会改动其他账号或已有会话。</source><translation>Delete “%1”? This removes its provider route and private credential. Other accounts and existing chat histories are unchanged.</translation></message>
         <message><source>确认删除</source><translation>Confirm deletion</translation></message>
+        <message><source>通用 OpenAI 兼容账号</source><translation>General OpenAI-compatible account</translation></message>
+        <message><source>账号类型</source><translation>Account type</translation></message>
+        <message><source>账号区域</source><translation>Account region</translation></message>
+        <message><source>更换账号类型或区域会清除密钥输入，并重置服务地址和模型。</source><translation>Changing the account type or region clears the key input and resets the service URL and model.</translation></message>
+        <message><source>预设服务地址由账号类型和区域固定；更换类型或区域必须填写新密钥。</source><translation>The account type and region determine this fixed service URL. Changing either requires a new key.</translation></message>
+        <message><source>账号预设模型</source><translation>Account preset model</translation></message>
+        <message><source>当前模型：%1。可选择预设模型，或发现已保存账号的模型。</source><translation>Current model: %1. Choose a preset model or discover models for the saved account.</translation></message>
+        <message><source>发现账号模型</source><translation>Discover account models</translation></message>
+        <message><source>仅使用此账号已保存的服务地址和凭据发现模型，不提交草稿；发现后仍需点击“保存账号”。</source><translation>Discovery uses only this account's saved service URL and credential. It does not submit the draft; click “Save account” afterwards to save the result.</translation></message>
+        <message><source>服务地址已改变。请先保存账号，再发现该地址的模型。</source><translation>The service URL has changed. Save the account before discovering models at the new URL.</translation></message>
+        <message><source>账号目录模型</source><translation>Account catalog model</translation></message>
+        <message><source>选择发现的模型</source><translation>Choose a discovered model</translation></message>
+        <message><source>已发现 %1 个模型；请选择目录模型，再点击“保存账号”。</source><translation>Discovered %1 models. Choose a catalog model, then click “Save account”.</translation></message>
     </context>
     <context>
         <name>AccountSettings</name>

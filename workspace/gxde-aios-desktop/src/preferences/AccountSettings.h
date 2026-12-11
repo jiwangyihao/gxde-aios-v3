@@ -4,6 +4,7 @@
 #include <QList>
 #include <QObject>
 #include <QPointer>
+#include <QStringList>
 #include <QVariantList>
 #include <QVariantMap>
 #include <functional>
@@ -26,6 +27,8 @@ class AccountSettings final : public QObject {
     Q_PROPERTY(QString statusText READ statusText NOTIFY changed)
     Q_PROPERTY(QString draftMode READ draftMode NOTIFY draftChanged)
     Q_PROPERTY(QVariantMap draftAccount READ draftAccount NOTIFY draftChanged)
+    Q_PROPERTY(QVariantList catalogChoices READ catalogChoices NOTIFY catalogChanged)
+    Q_PROPERTY(bool catalogReady READ catalogReady NOTIFY catalogChanged)
 public:
     explicit AccountSettings(QObject *parent = nullptr);
     ~AccountSettings() override;
@@ -41,6 +44,8 @@ public:
     QString statusText() const { return m_status; }
     QString draftMode() const;
     QVariantMap draftAccount() const;
+    const QVariantList &catalogChoices() const { return m_catalog.choices; }
+    bool catalogReady() const;
     Q_INVOKABLE void open();
     Q_INVOKABLE void close();
     Q_INVOKABLE void reload();
@@ -49,18 +54,22 @@ public:
     Q_INVOKABLE void beginEdit(const QString &id, const QString &token);
     Q_INVOKABLE void beginDelete(const QString &id, const QString &token);
     Q_INVOKABLE void cancel();
+    Q_INVOKABLE void discoverCatalog(const QString &draftBaseURL);
+    Q_INVOKABLE void clearCatalog();
     Q_INVOKABLE void save(const QString &name, const QString &baseURL, const QString &model, const QString &secret);
     Q_INVOKABLE void confirmDelete();
     Q_INVOKABLE void switchDefault(const QString &id, const QString &token);
 signals:
     void changed();
     void draftChanged();
+    void catalogChanged();
     void inputRejected(const QString &field);
     void operationFinished(bool success);
 private:
     struct Account {
         QString id, name, baseURL, model;
         bool configured = false;
+        QStringList models;
     };
     struct Snapshot {
         QList<Account> accounts;
@@ -71,6 +80,12 @@ private:
         QString op, id;
         Account account;
         Snapshot before;
+    };
+    struct Catalog {
+        QString id, baseURL, proof;
+        QVariantList choices;
+        qint64 revision = -1, defaultRevision = -1;
+        quint64 generation = 0;
     };
     enum class Draft { None, Create, Edit, Delete };
 
@@ -97,6 +112,7 @@ private:
     QPointer<DshTransport> m_transport;
     std::unique_ptr<QObject> m_request;
     Snapshot m_snapshot, m_draftSnapshot;
+    Catalog m_catalog;
     QVariantList m_accounts;
     QString m_selectedId, m_draftId, m_status;
     quint64 m_generation = 0;
@@ -104,4 +120,5 @@ private:
     bool m_open = false;
     bool m_available = false;
     bool m_busy = false;
+    bool m_discovering = false;
 };

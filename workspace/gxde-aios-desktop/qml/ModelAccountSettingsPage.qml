@@ -5,6 +5,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Controls.Gxde 1.0 as GX
 import "ShellMetrics.js" as Metrics
+import "AccountPresets.js" as AccountPresets
 
 Item {
     id: page
@@ -20,6 +21,25 @@ Item {
     readonly property bool choosing: editing && controller.available && !controller.busy && controller.draftMode === ""
     readonly property var selected: controller.selectedAccount
     readonly property Item feedback: writing ? draftFeedback : controller.draftMode === "delete" ? deleteFeedback : overviewFeedback
+    property int draftTypeIndex: 0
+    property int draftRegionIndex: 0
+    property bool syncingDraft: false
+    readonly property var accountPreset: draftTypeIndex > 0 ? AccountPresets.plans[draftTypeIndex - 1] : null
+    readonly property bool savedEndpoint: controller.draftMode === "edit" && endpointField.text === controller.draftAccount.baseURL
+    readonly property bool showingCatalog: savedEndpoint && controller.catalogReady
+    readonly property var presetModels: {
+        if (!accountPreset) return []
+        const models = accountPreset.models
+        const savedModel = savedEndpoint ? controller.draftAccount.model : ""
+        return savedModel && models.indexOf(savedModel) < 0 ? models.concat([savedModel]) : models
+    }
+    readonly property var catalogRows: {
+        if (!showingCatalog) return []
+        const rows = []
+        const choices = controller.catalogChoices
+        for (let i = 0; i < choices.length; ++i) rows.push({ id: choices[i] })
+        return rows
+    }
 
     function focusOverview() {
         if (!editing || controller.busy) return
@@ -29,10 +49,27 @@ Item {
     }
     function syncDraft() {
         const draft = controller.draftAccount
+        const preset = AccountPresets.matchEndpoint(draft.baseURL || "")
+        syncingDraft = true
+        draftTypeIndex = preset.typeIndex
+        draftRegionIndex = preset.regionIndex
         nameField.text = draft.name || ""
         endpointField.text = draft.baseURL || ""
         modelField.text = draft.model || ""
         secretField.clear()
+        controller.clearCatalog()
+        syncingDraft = false
+    }
+    function choosePreset(typeIndex, regionIndex) {
+        if (typeIndex === draftTypeIndex && regionIndex === draftRegionIndex) return
+        syncingDraft = true
+        draftTypeIndex = typeIndex
+        draftRegionIndex = regionIndex
+        endpointField.text = accountPreset ? accountPreset.regions[regionIndex].url : ""
+        modelField.text = accountPreset ? accountPreset.models[0] : ""
+        secretField.clear()
+        controller.clearCatalog()
+        syncingDraft = false
     }
     function focusDraft() {
         if (!editing || controller.busy || controller.draftMode === "") return
@@ -70,10 +107,19 @@ Item {
     Connections {
         target: page.controller
         function onDraftChanged() { page.syncDraft() }
+        function onCatalogChanged() {
+            if (!page.showingCatalog) return
+            Qt.callLater(() => {
+                if (!page.editing || !page.showingCatalog || page.controller.busy) return
+                catalogBox.forceActiveFocus(Qt.TabFocusReason)
+                page.feedbackReady(catalogHint)
+            })
+        }
         function onInputRejected(field) {
             if (!page.editing) return
             const target = field === "name" ? nameField : field === "baseURL" ? endpointField
-                         : field === "model" ? modelField : secretField
+                         : field === "model" ? (page.showingCatalog ? catalogBox : page.accountPreset ? presetModelBox : modelField)
+                         : secretField
             target.forceActiveFocus(Qt.TabFocusReason)
             page.feedbackReady(page.feedback)
         }
@@ -107,6 +153,49 @@ Item {
         }
         Accessible.onPressAction: {
             if (enabled) chosen(page.controller.selectedId, page.controller.snapshotToken)
+        }
+    }
+
+    component AccountChoice: GX.ComboBox {
+        id: control
+        property bool translateLabel: false
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        focusPolicy: Qt.StrongFocus
+        displayText: translateLabel ? qsTranslate("ModelAccountSettingsPage", currentText) : currentText
+        onModelChanged: if (popup) popup.close()
+        onEnabledChanged: if (!enabled && popup) popup.close()
+        onVisibleChanged: if (!visible && popup) popup.close()
+        contentItem: GX.Label {
+            text: control.displayText
+            font: control.font
+            color: control.labelColor
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            verticalAlignment: Text.AlignVCenter
+        }
+        delegate: GX.ItemDelegate {
+            id: option
+            required property int index
+            width: control.width
+            text: control.translateLabel ? qsTranslate("ModelAccountSettingsPage", control.textAt(index)) : control.textAt(index)
+            enabled: control.enabled
+            highlighted: control.highlightedIndex === index
+            Accessible.name: text
+            Accessible.role: Accessible.ListItem
+            Accessible.selectable: enabled
+            Accessible.selected: control.currentIndex === index
+            Accessible.onPressAction: {
+                if (!enabled) return
+                control.activated(index)
+                control.popup.close()
+            }
+            contentItem: GX.Label {
+                text: option.text
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                verticalAlignment: Text.AlignVCenter
+            }
         }
     }
 
@@ -282,7 +371,53 @@ Item {
                 maximumLength: 128
                 placeholderText: qsTr("用于区分账号的名称")
                 selectByMouse: true
-                KeyNavigation.tab: endpointField
+                KeyNavigation.tab: typeBox
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Metrics.spaceM
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    spacing: Metrics.spaceS
+                    GX.Label { text: qsTr("账号类型"); Accessible.ignored: true }
+                    AccountChoice {
+                        id: typeBox
+                        objectName: "modelAccountType"
+                        Accessible.name: qsTr("账号类型")
+                        Accessible.description: qsTr("更换账号类型或区域会清除密钥输入，并重置服务地址和模型。")
+                        model: [{ id: "general", label: qsTr("通用 OpenAI 兼容账号") }].concat(AccountPresets.plans)
+                        textRole: "label"
+                        valueRole: "id"
+                        currentIndex: page.draftTypeIndex
+                        onActivated: index => {
+                            if (index !== page.draftTypeIndex) page.choosePreset(index, 0)
+                        }
+                        KeyNavigation.tab: regionBox.visible ? regionBox : endpointField
+                        KeyNavigation.backtab: nameField
+                    }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    spacing: Metrics.spaceS
+                    visible: !!page.accountPreset
+                    GX.Label { text: qsTr("账号区域"); Accessible.ignored: true }
+                    AccountChoice {
+                        id: regionBox
+                        objectName: "modelAccountRegion"
+                        Accessible.name: qsTr("账号区域")
+                        Accessible.description: qsTr("更换账号类型或区域会清除密钥输入，并重置服务地址和模型。")
+                        model: page.accountPreset ? page.accountPreset.regions : []
+                        textRole: "label"
+                        valueRole: "id"
+                        translateLabel: true
+                        currentIndex: page.draftRegionIndex
+                        onActivated: index => page.choosePreset(page.draftTypeIndex, index)
+                        KeyNavigation.tab: endpointField
+                        KeyNavigation.backtab: typeBox
+                    }
+                }
             }
             GX.Label { text: qsTr("服务地址"); Accessible.ignored: true }
             GX.TextField {
@@ -292,19 +427,42 @@ Item {
                 Layout.minimumWidth: 0
                 background: SettingsFieldBackground { editor: endpointField }
                 Accessible.name: qsTr("服务地址")
-                Accessible.description: qsTr("HTTPS OpenAI 兼容 API 基础地址；仅回环地址可用 HTTP。更换地址必须填写新密钥。")
+                Accessible.description: page.accountPreset
+                    ? qsTr("预设服务地址由账号类型和区域固定；更换类型或区域必须填写新密钥。")
+                    : qsTr("HTTPS OpenAI 兼容 API 基础地址；仅回环地址可用 HTTP。更换地址必须填写新密钥。")
                 maximumLength: 2048
                 placeholderText: qsTr("https://服务地址/v1")
                 selectByMouse: true
+                readOnly: !!page.accountPreset
                 inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoPredictiveText
-                onTextChanged: secretField.clear()
-                KeyNavigation.tab: modelField
-                KeyNavigation.backtab: nameField
+                onTextChanged: {
+                    if (page.syncingDraft) return
+                    secretField.clear()
+                    modelField.clear()
+                    page.controller.clearCatalog()
+                }
+                KeyNavigation.tab: page.accountPreset ? presetModelBox : modelField
+                KeyNavigation.backtab: page.accountPreset ? regionBox : typeBox
             }
-            GX.Label { text: qsTr("模型标识"); Accessible.ignored: true }
+            GX.Label { text: qsTr("账号预设模型"); visible: presetModelBox.visible; Accessible.ignored: true }
+            AccountChoice {
+                id: presetModelBox
+                objectName: "modelAccountPresetModel"
+                visible: !!page.accountPreset
+                Accessible.name: qsTr("账号预设模型")
+                Accessible.description: qsTr("当前模型：%1。可选择预设模型，或发现已保存账号的模型。").arg(modelField.text)
+                model: page.presetModels
+                currentIndex: page.presetModels.indexOf(modelField.text)
+                displayText: currentIndex >= 0 ? currentText : modelField.text
+                onActivated: index => modelField.text = page.presetModels[index]
+                KeyNavigation.tab: secretField
+                KeyNavigation.backtab: endpointField
+            }
+            GX.Label { text: qsTr("模型标识"); visible: modelField.visible; Accessible.ignored: true }
             GX.TextField {
                 id: modelField
                 objectName: "modelAccountModel"
+                visible: !page.accountPreset
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 background: SettingsFieldBackground { editor: modelField }
@@ -331,12 +489,98 @@ Item {
                 passwordMaskDelay: 0
                 inputMethodHints: Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
                 placeholderText: page.controller.draftMode === "create" ? qsTr("添加账号必须提供新密钥") : qsTr("留空保留原凭据；更换地址需新密钥")
-                KeyNavigation.tab: saveButton
-                KeyNavigation.backtab: modelField
+                KeyNavigation.tab: discoverButton.visible && discoverButton.enabled ? discoverButton : saveButton
+                KeyNavigation.backtab: page.accountPreset ? presetModelBox : modelField
             }
             GX.Label {
                 Layout.fillWidth: true
                 text: qsTr("密钥仅通过当前已认证的 DSH 连接发送一次。编辑时留空保留原凭据；更换服务地址需要新密钥。")
+                wrapMode: Text.Wrap
+            }
+            AccountAction {
+                id: discoverButton
+                objectName: "modelAccountDiscoverCatalog"
+                text: qsTr("发现账号模型")
+                visible: page.controller.draftMode === "edit"
+                enabled: page.editing && page.controller.available && !page.controller.busy
+                    && page.savedEndpoint && !!page.selected.configured
+                Accessible.description: discoveryHint.text
+                onChosen: (accountId, token) => {
+                    if (enabled && accountId === page.controller.selectedId && token === page.controller.snapshotToken)
+                        page.controller.discoverCatalog(endpointField.text)
+                }
+                KeyNavigation.tab: catalogBox.visible ? catalogBox : saveButton
+                KeyNavigation.backtab: secretField
+            }
+            GX.Label {
+                id: discoveryHint
+                Layout.fillWidth: true
+                visible: discoverButton.visible
+                text: page.savedEndpoint
+                    ? qsTr("仅使用此账号已保存的服务地址和凭据发现模型，不提交草稿；发现后仍需点击“保存账号”。")
+                    : qsTr("服务地址已改变。请先保存账号，再发现该地址的模型。")
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+            }
+            GX.Label { text: qsTr("账号目录模型"); visible: catalogBox.visible; Accessible.ignored: true }
+            LiveComboBox {
+                id: catalogBox
+                objectName: "modelAccountCatalogModel"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                visible: page.showingCatalog
+                enabled: page.editing && !page.controller.busy && page.showingCatalog
+                Accessible.name: qsTr("账号目录模型")
+                Accessible.description: catalogHint.text
+                sourceModel: page.catalogRows
+                owner: page.controller.selectedId + "\n" + page.controller.snapshotToken + "\n" + endpointField.text
+                identityRoles: ["id"]
+                textRole: "id"
+                selection: modelField.text ? { id: modelField.text } : null
+                displayText: currentIndex >= 0 ? currentText : qsTr("选择发现的模型")
+                onChosen: (row, index) => modelField.text = row.id
+                KeyNavigation.tab: saveButton
+                KeyNavigation.backtab: discoverButton
+                contentItem: GX.Label {
+                    text: catalogBox.displayText
+                    color: catalogBox.labelColor
+                    textFormat: Text.PlainText
+                    elide: Text.ElideMiddle
+                    verticalAlignment: Text.AlignVCenter
+                }
+                delegate: GX.ItemDelegate {
+                    id: catalogOption
+                    required property int index
+                    required property var modelData
+                    width: catalogBox.width
+                    text: modelData.id
+                    enabled: catalogBox.enabled
+                    onPressed: catalogBox.beginChoice(index)
+                    highlighted: catalogBox.highlightedIndex === index
+                    Accessible.name: text
+                    Accessible.role: Accessible.ListItem
+                    Accessible.selectable: enabled
+                    Accessible.selected: index === catalogBox.currentIndex
+                    Accessible.onPressAction: {
+                        if (!enabled) return
+                        catalogBox.beginChoice(index)
+                        catalogBox.activated(index)
+                        catalogBox.popup.close()
+                    }
+                    contentItem: GX.Label {
+                        text: catalogOption.text
+                        textFormat: Text.PlainText
+                        elide: Text.ElideMiddle
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                }
+            }
+            GX.Label {
+                id: catalogHint
+                Layout.fillWidth: true
+                visible: catalogBox.visible
+                text: qsTr("已发现 %1 个模型；请选择目录模型，再点击“保存账号”。").arg(page.catalogRows.length)
+                textFormat: Text.PlainText
                 wrapMode: Text.Wrap
             }
             Flow {
@@ -350,7 +594,9 @@ Item {
                     enabled: page.editing && page.controller.available && !page.controller.busy && page.writing
                         && nameField.text.trim().length > 0 && endpointField.text.trim().length > 0 && modelField.text.trim().length > 0
                         && (page.controller.draftMode === "edit" || secretField.text.length > 0)
-                    KeyNavigation.backtab: secretField
+                        && (!page.showingCatalog || catalogBox.currentIndex >= 0)
+                    KeyNavigation.backtab: catalogBox.visible ? catalogBox
+                        : discoverButton.visible && discoverButton.enabled ? discoverButton : secretField
                     onClicked: page.saveDraft()
                 }
                 SettingsActionButton {

@@ -8,8 +8,9 @@
 #include <utility>
 
 namespace {
-const QUrl AccountsPath(QStringLiteral("/api/gxde/accounts"));
+const QUrl AccountsPath(QStringLiteral("/api/gxde/accounts?catalog=1"));
 constexpr int MaxAccounts = 64;
+constexpr int MaxModels = 64;
 constexpr qint64 MaxSafeInteger = 9007199254740991LL;
 
 bool revision(const QJsonValue &value, qint64 &result) {
@@ -24,6 +25,23 @@ bool boundedText(const QJsonValue &value, int limit) {
     if (!value.isString()) return false;
     const auto text = value.toString();
     return !text.isEmpty() && text.size() <= limit && text == text.trimmed();
+}
+
+bool modelIds(const QJsonValue &value, QStringList &models) {
+    if (!value.isArray()) return false;
+    const auto array = value.toArray();
+    if (array.isEmpty() || array.size() > MaxModels) return false;
+    QSet<QString> seen;
+    models.reserve(array.size());
+    for (const auto &item : array) {
+        if (!boundedText(item, 256)) return false;
+        const auto id = item.toString();
+        if (seen.contains(id)) return false;
+        for (const auto c : id) if (c.unicode() < 0x20 || c.unicode() == 0x7f) return false;
+        seen.insert(id);
+        models.append(id);
+    }
+    return true;
 }
 
 bool validEndpoint(const QString &text) {
@@ -108,6 +126,7 @@ QVariantMap AccountSettings::draftAccount() const {
 }
 
 void AccountSettings::clearDraft() {
+    clearCatalog();
     m_draft = Draft::None;
     m_draftId.clear();
     m_draftSnapshot = {};
@@ -118,6 +137,7 @@ void AccountSettings::clear() {
     ++m_generation;
     m_request.reset();
     m_busy = false;
+    m_discovering = false;
     m_available = false;
     m_snapshot = {};
     m_accounts.clear();
@@ -185,12 +205,13 @@ bool AccountSettings::parseSnapshot(const QJsonValue &value, Snapshot &snapshot)
     for (const auto &value : accounts) {
         if (!value.isObject()) return false;
         const auto object = value.toObject();
-        if (object.size() != 5 || !object.value("id").isString() || !object.value("configured").isBool()
+        if (object.size() != 6 || !object.value("id").isString() || !object.value("configured").isBool()
             || !boundedText(object.value("name"), 128) || !boundedText(object.value("baseURL"), 2048)
             || !boundedText(object.value("model"), 256)) return false;
         Account account{object.value("id").toString(), object.value("name").toString(), object.value("baseURL").toString(),
                         object.value("model").toString(), object.value("configured").toBool()};
-        if (!stableId.match(account.id).hasMatch() || seen.contains(account.id) || !validEndpoint(account.baseURL)) return false;
+        if (!stableId.match(account.id).hasMatch() || seen.contains(account.id) || !validEndpoint(account.baseURL)
+            || !modelIds(object.value("models"), account.models) || account.models.first() != account.model) return false;
         seen.insert(account.id);
         snapshot.accounts.append(std::move(account));
     }
@@ -214,8 +235,14 @@ QString AccountSettings::failure(const QJsonValue &value, const QString &error, 
         return mutation ? tr("目标账号已不存在。旧操作未确认，请重新选择账号。") : tr("当前宿主未提供原生模型账号接口。");
     if (code == "invalid-request")
         return tr("宿主拒绝了账号字段。请检查名称、服务地址、模型标识和密钥；更换服务地址必须提供新密钥。");
+    if (code == "catalog-credential-change")
+        return tr("更换密钥不能同时保存发现清单。请先单独保存新密钥，再重新编辑并发现模型。");
+    if (code == "catalog-empty")
+        return tr("所选账号未返回任何模型。未修改已保存清单，可检查账号后重新发现。");
+    if (code == "catalog-invalid" || code == "discovery-failed" || error.contains(QStringLiteral("HTTP 502")))
+        return tr("所选账号的模型发现失败或清单无效。未修改账号或已保存模型，请检查该账号的地址和凭据。");
     if (code == "limit" || error.contains(QStringLiteral("HTTP 413")))
-        return tr("超过宿主限制：最多 64 个账号，密钥最多 16384 字节，单次请求最多 24 KiB。");
+        return tr("超过宿主限制：最多 64 个账号、每个账号 64 个模型，密钥最多 16384 字节，单次请求最多 24 KiB。");
     if (code == "mutation-failed" || (mutation && error.contains(QStringLiteral("HTTP 500"))))
         return tr("宿主未能确认原生写入，可能已有部分更改。请核对实际状态；不会自动重发操作。");
     if (error.contains(QStringLiteral("HTTP 404")))
@@ -268,11 +295,13 @@ bool AccountSettings::acceptAction(const QString &id, const QString &token, bool
 
 void AccountSettings::select(const QString &id) {
     if (!ready() || m_draft != Draft::None || id == m_selectedId || !find(m_snapshot, id)) return;
+    clearCatalog();
     m_selectedId = id;
     emit changed();
 }
 
 void AccountSettings::beginDraft(Draft mode, const QString &id) {
+    clearCatalog();
     m_draft = mode;
     m_draftId = id;
     m_draftSnapshot = m_snapshot;
@@ -300,10 +329,90 @@ void AccountSettings::beginDelete(const QString &id, const QString &token) {
 }
 
 void AccountSettings::cancel() {
-    if (m_busy || m_draft == Draft::None) return;
+    if ((m_busy && !m_discovering) || m_draft == Draft::None) return;
     clearDraft();
     m_status = tr("已取消，未发送账号修改；密钥输入已清除。");
     emit changed();
+}
+
+bool AccountSettings::catalogReady() const {
+    return !m_catalog.proof.isEmpty() && !m_catalog.choices.isEmpty() && m_draft == Draft::Edit
+        && m_catalog.generation == m_generation && m_catalog.id == m_draftId && m_catalog.id == m_selectedId
+        && m_catalog.revision == m_draftSnapshot.revision && m_catalog.defaultRevision == m_draftSnapshot.defaultRevision;
+}
+
+void AccountSettings::clearCatalog() {
+    const bool cancelled = m_discovering;
+    if (cancelled) {
+        ++m_generation;
+        m_request.reset();
+        m_discovering = false;
+        m_busy = false;
+        m_status = tr("已取消模型发现，未修改账号或已保存模型。");
+    }
+    m_catalog = {};
+    emit catalogChanged();
+    if (cancelled) emit changed();
+}
+
+void AccountSettings::discoverCatalog(const QString &draftBaseURL) {
+    if (!ready() || m_draft != Draft::Edit) return;
+    clearCatalog();
+    const auto *saved = find(m_draftSnapshot, m_draftId);
+    if (!saved || saved->id != m_selectedId || draftBaseURL.trimmed() != saved->baseURL) {
+        m_status = tr("只能发现所选账号已保存地址的模型。请先保存地址和新密钥，再重新编辑并发现。");
+        emit changed();
+        return;
+    }
+    if (!saved->configured) {
+        m_status = tr("所选账号尚无可用凭据。请先保存该账号的密钥，再发现模型。");
+        emit changed();
+        return;
+    }
+    const Account account = *saved;
+    const auto before = m_draftSnapshot;
+    ++m_generation;
+    m_request.reset();
+    m_request = std::make_unique<QObject>(this);
+    const auto generation = m_generation;
+    m_busy = true;
+    m_discovering = true;
+    m_status = tr("正在发现所选账号已保存地址的模型；只读取，不保存…");
+    emit changed();
+    if (!current(generation) || !m_discovering) return;
+    const QJsonObject body{{"op", "discover"}, {"id", account.id}, {"baseURL", account.baseURL},
+                           {"revision", before.revision}, {"defaultRevision", before.defaultRevision}};
+    m_transport->postJsonOnce(AccountsPath, body, m_request.get(),
+        [this, generation, account, before](QJsonValue value, QString error) {
+        if (!current(generation) || !m_discovering || m_draft != Draft::Edit || m_draftId != account.id
+            || m_selectedId != account.id || !sameSnapshot(before, m_draftSnapshot)) return;
+        const auto object = value.toObject();
+        Catalog catalog;
+        QStringList models;
+        static const QRegularExpression proofPattern(QStringLiteral("^[0-9a-f]{48}$"));
+        const bool valid = error.isEmpty() && object.size() == 6 && object.value("id").toString() == account.id
+            && object.value("baseURL").toString() == account.baseURL
+            && revision(object.value("revision"), catalog.revision) && catalog.revision == before.revision
+            && revision(object.value("defaultRevision"), catalog.defaultRevision) && catalog.defaultRevision == before.defaultRevision
+            && proofPattern.match(object.value("proof").toString()).hasMatch() && modelIds(object.value("models"), models);
+        m_discovering = false;
+        m_busy = false;
+        if (valid) {
+            catalog.id = account.id;
+            catalog.baseURL = account.baseURL;
+            catalog.proof = object.value("proof").toString();
+            catalog.generation = generation;
+            catalog.choices.reserve(models.size());
+            for (const auto &model : models) catalog.choices.append(model);
+            m_catalog = std::move(catalog);
+            m_status = tr("已发现此账号的 %1 个模型，尚未保存。请选择模型后点击“保存”；保存将采用本次完整清单。").arg(models.size());
+        } else {
+            m_catalog = {};
+            m_status = failure(value, error, false);
+        }
+        emit catalogChanged();
+        emit changed();
+    });
 }
 
 void AccountSettings::save(const QString &name, const QString &baseURL, const QString &model, const QString &secret) {
@@ -322,16 +431,39 @@ void AccountSettings::save(const QString &name, const QString &baseURL, const QS
     if (secret.toUtf8().size() > 16384 || (m_draft == Draft::Create && !freshSecret)) {
         reject(tr("添加账号必须填写新 API 密钥，密钥最多 16384 字节。"), QStringLiteral("secret")); return;
     }
+    if (!m_catalog.proof.isEmpty() && m_catalog.baseURL != account.baseURL) {
+        const auto generation = m_generation;
+        const auto draft = m_draft;
+        clearCatalog();
+        if (!ready() || generation != m_generation || draft != m_draft || m_draftId != account.id) return;
+    }
+    if (freshSecret && catalogReady()) {
+        reject(tr("更换密钥不能同时保存发现清单。请先取消编辑，单独保存新密钥，再重新编辑并发现模型。"), QStringLiteral("secret")); return;
+    }
     const auto *previous = find(m_draftSnapshot, m_draftId);
-    if (previous && endpointIdentity(previous->baseURL) != endpointIdentity(account.baseURL) && !freshSecret) {
+    const bool sameEndpoint = previous && endpointIdentity(previous->baseURL) == endpointIdentity(account.baseURL);
+    if (previous && !sameEndpoint && !freshSecret) {
         reject(tr("服务地址已更改。请填写用于新地址的新 API 密钥，不能沿用原凭据。"), QStringLiteral("secret")); return;
     }
     account.configured = freshSecret || (previous && previous->configured);
+    account.models.append(account.model);
+    if (catalogReady()) {
+        if (!m_catalog.choices.contains(account.model)) {
+            reject(tr("请选择本次发现清单中的模型，或清除发现结果后手动编辑。"), QStringLiteral("model")); return;
+        }
+        for (const auto &choice : m_catalog.choices) if (choice.toString() != account.model) account.models.append(choice.toString());
+    } else if (sameEndpoint) {
+        for (const auto &id : previous->models) if (id != account.model) account.models.append(id);
+    }
+    if (account.models.size() > MaxModels) {
+        reject(tr("每个账号最多保存 64 个模型。请先发现并采用有效清单。"), QStringLiteral("model")); return;
+    }
     Intent intent{m_draft == Draft::Create ? QStringLiteral("create") : QStringLiteral("edit"), m_draftId, account, m_draftSnapshot};
     QJsonObject body{{"op", intent.op}, {"revision", intent.before.revision}, {"defaultRevision", intent.before.defaultRevision},
                      {"name", account.name}, {"baseURL", account.baseURL}, {"model", account.model}};
     if (m_draft == Draft::Edit) body.insert("id", intent.id);
     if (freshSecret) body.insert("secret", secret);
+    if (catalogReady()) body.insert("catalog", QJsonObject{{"proof", m_catalog.proof}, {"models", QJsonArray::fromStringList(account.models)}});
     mutate(std::move(body), std::move(intent));
 }
 
@@ -356,7 +488,7 @@ void AccountSettings::switchDefault(const QString &id, const QString &token) {
 
 bool AccountSettings::sameAccount(const Account &left, const Account &right) {
     return left.id == right.id && left.name == right.name && left.baseURL == right.baseURL
-        && left.model == right.model && left.configured == right.configured;
+        && left.model == right.model && left.configured == right.configured && left.models == right.models;
 }
 
 bool AccountSettings::sameSnapshot(const Snapshot &left, const Snapshot &right) {
