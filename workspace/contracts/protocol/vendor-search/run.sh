@@ -3,14 +3,23 @@
 set -eu
 umask 077
 PATH=/usr/bin:/bin; export PATH
-[ "$#" -ge 2 ] && [ "$#" -le 4 ] || { echo 'Usage: run.sh HOST NEW_OUTPUT_DIR [all|F093|F094|F095] [FIXED_TARBALL_DIR]' >&2; exit 2; }
+[ "$#" -ge 2 ] && [ "$#" -le 5 ] || { echo 'Usage: run.sh HOST NEW_OUTPUT_DIR [all|F093|F094|F095|cited-sources] [FIXED_TARBALL_DIR] [CHROMIUM_DIR]' >&2; exit 2; }
 suite=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
 host=$(realpath -e -- "$1")
 out=$(realpath -m -- "$2")
 mode=${3:-all}
-case "$mode" in all|F093|F094|F095) ;; *) echo 'Unknown search row' >&2; exit 2;; esac
+case "$mode" in
+    cited-sources) [ "$#" -eq 5 ] || { echo 'cited-sources requires the tarball directory and Chromium directory' >&2; exit 2; }; browser=$(realpath -e -- "$5"); test -x "$browser/chrome";;
+    all|F093|F094|F095) [ "$#" -le 4 ] || exit 2;;
+    *) echo 'Unknown search row' >&2; exit 2;;
+esac
 archives=$(realpath -e -- "${4:-$suite/tarballs}")
 for p in "$suite" "$host" "$archives"; do case "$out/" in "$p/"*) echo 'Evidence must be outside source and installation' >&2; exit 2;; esac; done
+set --
+if [ "$mode" = cited-sources ]; then
+    case "$out/" in "$browser/"*) echo 'Evidence must be outside Chromium' >&2; exit 2;; esac
+    set -- --ro-bind "$browser" /browser --ro-bind-try /etc/fonts /etc/fonts
+fi
 mkdir -m 700 -- "$out"
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
@@ -22,6 +31,7 @@ rc=0
     --proc /proc --dev /dev --tmpfs /tmp --tmpfs /run --dir /etc --ro-bind-try /etc/ld.so.cache /etc/ld.so.cache \
     --ro-bind "$scratch/passwd" /etc/passwd --ro-bind "$scratch/group" /etc/group \
     --ro-bind "$host" /opt/host --ro-bind "$suite" /suite --ro-bind "$archives" /archives --tmpfs /work --bind "$out" /out --chdir /work \
+    "$@" \
     --setenv SEARCH_OUTER_NET "$(readlink /proc/self/ns/net)" --setenv SEARCH_OUTER_MNT "$(readlink /proc/self/ns/mnt)" --setenv SEARCH_OUTER_PID "$(readlink /proc/self/ns/pid)" \
     --setenv PATH /opt/host/node_modules/node/bin:/usr/bin:/bin --setenv LANG C.UTF-8 --setenv LC_ALL C.UTF-8 \
     --setenv DSH_PERMISSION_MODE read-only --setenv NO_COLOR 1 --setenv DSH_TELEMETRY_DISABLED 1 --setenv OTEL_SDK_DISABLED true \
@@ -30,9 +40,13 @@ rc=0
         python3 -IB /suite/release.py install /opt/host /work/addon --archives /archives > /out/install.json
         run() {
             rc=0
-            node /suite/installed-search.mjs "$1" || rc=$?
+            if [ "$1" = cited-sources ]; then node /suite/cited-sources.mjs || rc=$?
+            else node /suite/installed-search.mjs "$1" || rc=$?; fi
             printf "%s\n" "$rc" > "/out/$1.node.exit"
-            if [ "$rc" -eq 0 ]; then node /suite/stage-result.mjs "$1" "/out/$1.json" || rc=$?; fi
+            if [ "$rc" -eq 0 ]; then
+                if [ "$1" = cited-sources ]; then node /suite/cited-sources.mjs --check || rc=$?
+                else node /suite/stage-result.mjs "$1" "/out/$1.json" || rc=$?; fi
+            fi
             printf "%s\n" "$rc" > "/out/$1.exit"
             return "$rc"
         }
