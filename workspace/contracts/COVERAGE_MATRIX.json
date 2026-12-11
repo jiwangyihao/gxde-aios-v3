@@ -20,7 +20,7 @@
 "principle": "桌面做产品，DSH 做内核，不复刻 Gemini CLI",
 "status_basis": "commit_scoped_accepted_evidence; historical_test_evidence_separate"
 },
-"as_of_utc": "2026-12-11T09:05:29Z",
+"as_of_utc": "2026-12-11T09:09:09Z",
 "contract_version": 1,
 "coverage": {
 "by_module": {
@@ -57,7 +57,7 @@
 "fraction": "104/145",
 "tested_passed": 104
 },
-"evidence_as_of_utc": "2026-12-11T08:43:32Z",
+"evidence_as_of_utc": "2026-12-11T09:08:21Z",
 "features": [
 {
 "architecture": {
@@ -531,8 +531,8 @@
 "name": "会话多选与批量删除",
 "progress": {
 "acceptance": "部分失败逐项回执",
-"as_of_utc": "2026-12-09T13:02:40Z",
-"boundary": "可选中不是可删除，未验证逐项删除的成功或失败回执。 最新证据：可选中不是可删除，未验证逐项删除的成功或失败回执。",
+"as_of_utc": "2026-12-11T09:09:09Z",
+"boundary": "实际 Linux 安装件已验证逐项成功和拒绝回执、未选项不受影响以及冷开结果。 最新证据：服务器隔离的 Qt 6.8.2、正版 GXTK7 与普通 Linux x64 宿主；两次桌面、三个宿主及驱动均退出 0。不计实机或视觉签收。",
 "closed": false,
 "device": false,
 "evidence": [
@@ -579,9 +579,25 @@
 "summary": "实际选择两个会话并保留未选对照。正式宿主不支持永久删除，按钮禁用，删除请求为零。",
 "tested_at_utc": "2026-12-09T13:02:40Z",
 "timestamp_basis": "本次原机验收在应用及宿主记录中的结束时刻。"
+},
+{
+"acceptance_scope": "subcase",
+"ancestor_of_product_head": true,
+"boundary": "服务器隔离的 Qt 6.8.2、正版 GXTK7 与普通 Linux x64 宿主；两次桌面、三个宿主及驱动均退出 0。不计实机或视觉签收。",
+"commit": "03a2bc8ff0d5d7887da139869da86c08cc5224a9",
+"evidence_digest": "530ab718cb34ac6ee042bfdb8c8b6b42acb10e85ef1b962a99f9417225dc4db0",
+"evidence_recorded_at_utc": "2026-12-11T09:08:21Z",
+"id": "linux-isolated-session-delete-individual-results-1211",
+"kind": "isolated-subcase",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/03a2bc8ff0d5d7887da139869da86c08cc5224a9",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-11T09:09:09Z",
+"summary": "在同一批删除中，空闲会话成功，正在运行的会话被拒绝并可继续回答。另一个写者使用子会话时，删除父会话被拒，父子均能继续。未选中的会话无删除请求。重新启动桌面和宿主后，已删除项仍缺席，未选项的修订和内容不变，未重发删除。",
+"tested_at_utc": "2026-12-11T09:07:17Z",
+"timestamp_basis": "取实际合并树安装件的逐项回执、联合验收和最终交件时间。此次交付不增加整行计数。"
 }
 ],
-"evidence_as_of_utc": "2026-12-09T13:02:40Z",
+"evidence_as_of_utc": "2026-12-11T09:08:21Z",
 "historical_boundary": "当前固定宿主明确不支持永久删除，故没有同一批中“空闲项真正删除、活动项被拒、未选项完好”的成功/失败混合回执。需要可用的受支持删除服务按同一路径实证；不直删日志，也不用模拟成功抵分。",
 "isolated": false,
 "lost_bindings": [],
@@ -614,6 +630,20 @@
 "kind": "source",
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/5100366723ac6534a2d643fbd30a1ae9b1b8dac8/workspace/gxde-aios-desktop/qml/ChatWorkspace.qml",
 "path": "workspace/gxde-aios-desktop/qml/ChatWorkspace.qml"
+},
+{
+"basis": "linux-isolated-session-delete-individual-results-1211",
+"blob": "a4e507ee901d29640c1e82d5779ec204ebae4530",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/5100366723ac6534a2d643fbd30a1ae9b1b8dac8/workspace/gxde-aios-plugins/packages/session-deletion/index.mjs",
+"path": "workspace/gxde-aios-plugins/packages/session-deletion/index.mjs"
+},
+{
+"basis": "linux-isolated-session-delete-individual-results-1211",
+"blob": "5f112946f122b441577e7467b509aca606a19fb9",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/5100366723ac6534a2d643fbd30a1ae9b1b8dac8/workspace/gxde-aios-plugins/packages/session-deletion/tests/deletion.test.mjs",
+"path": "workspace/gxde-aios-plugins/packages/session-deletion/tests/deletion.test.mjs"
 }
 ],
 "state": "partial"
@@ -19514,7 +19544,7 @@
 }
 ],
 "progress": {
-"as_of_utc": "2026-12-11T09:05:29Z",
+"as_of_utc": "2026-12-11T09:09:09Z",
 "by_disposition": {
 "cancelled": {
 "closed": 0,
@@ -19549,7 +19579,7 @@
 "total": 36
 }
 },
-"evidence_as_of_utc": "2026-12-11T08:43:32Z",
+"evidence_as_of_utc": "2026-12-11T09:08:21Z",
 "historical_anchor": "97d1fad8ff2a4ffbecd4ecc88e7d990254044b8c",
 "historical_checks": [
 {
