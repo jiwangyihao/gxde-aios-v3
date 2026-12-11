@@ -275,7 +275,7 @@ def inside():
             def open_editor(win):
                 win.open_settings(); win.click('请求设置模型')
                 win.click('选择请求设置模型：pricing-test / sample', 'list item')
-                win.click('计价单位', 'radio button'); win.reach('计价分母（token）'); win.reach('保存模型报价')
+                win.click('计价单位', 'radio button'); win.reach('计价分母（token）')
 
             def save_rate(win, rpc, units, label):
                 for name, value in [('报价币种', 'USD'), ('输入单价', '2'), ('输出单价', '4'), ('计价分母（token）', str(units))]:
