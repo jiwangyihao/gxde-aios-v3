@@ -358,15 +358,15 @@ void DshTransport::rpc(const QString &endpoint, const QJsonObject &args, QObject
     });
 }
 
-void DshTransport::rpcWithDetails(const QString &endpoint, const QJsonObject &args, QObject *owner, RpcCallback done) {
+void DshTransport::rpcWithDetails(const QString &endpoint, const QJsonObject &args, QObject *owner, RpcCallback done,
+                                  RpcDelivery delivery) {
     static const QRegularExpression valid(QStringLiteral(R"(^[A-Za-z0-9_$.-]+(?:/[A-Za-z0-9_$.-]+)*$)"));
     if (!valid.match(endpoint).hasMatch() || endpoint.split('/').contains(".") || endpoint.split('/').contains("..")) {
         done({}, tr("DSH RPC 名称无效"), {}); return;
     }
     const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    // A prompt may already be durable when its HTTP acknowledgement is lost.
-    // Let session follow/readback observe it without Qt resending the command.
-    const bool singlePass = endpoint == QStringLiteral("session/prompt");
+    // A lost acknowledgement does not undo a prompt or an already accepted mutation.
+    const bool singlePass = delivery == RpcDelivery::SinglePass || endpoint == QStringLiteral("session/prompt");
     const QJsonObject body{{"type", "client-request"}, {"rpcId", id}, {"method", endpoint},
                            {"payload", QJsonObject{{"args", args}}}};
     sendJson("POST", QUrl("/api/" + endpoint), body, owner,

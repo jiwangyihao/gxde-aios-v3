@@ -27,6 +27,7 @@ public:
     using Attachment = SelectedFilePolicy::Attachment;
     enum class ProxyPolicy { Direct, Explicit };
     enum class JsonReply { Standard, Receipt, AccountExport }; // Guarded replies require bounded HTTP 200 JSON.
+    enum class RpcDelivery { Standard, SinglePass };
     explicit DshTransport(QObject *parent = nullptr);
     ~DshTransport() override;
     bool authenticated() const { return !m_cookie.isEmpty(); }
@@ -36,7 +37,8 @@ public:
     Q_INVOKABLE void login(const QUrl &launchUrl);
     Q_INVOKABLE void logout();
     void rpc(const QString &endpoint, const QJsonObject &args, QObject *owner, Callback done);
-    void rpcWithDetails(const QString &endpoint, const QJsonObject &args, QObject *owner, RpcCallback done);
+    void rpcWithDetails(const QString &endpoint, const QJsonObject &args, QObject *owner, RpcCallback done,
+                        RpcDelivery delivery = RpcDelivery::Standard);
     void json(const QByteArray &method, const QUrl &relative, const QJsonObject &body, QObject *owner, Callback done,
               JsonReply policy = JsonReply::Standard);
     void postJsonOnce(const QUrl &relative, const QJsonObject &body, QObject *owner, Callback done,
