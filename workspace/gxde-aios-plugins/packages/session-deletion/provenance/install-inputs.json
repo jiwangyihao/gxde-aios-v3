@@ -20,7 +20,7 @@
       "gxde-plugin-session-deletion": "workspace:*"
     },
     "patchedDependencies": {
-      "@deepseek-ai/dsh-workspace@0.2.2-rc.1": "patches/dsh-workspace-0.2.2-rc.1-permanent-delete.patch",
+      "@deepseek-ai/dsh-workspace@0.2.2-rc.1": "patches/dsh-workspace-0.2.2-rc.1.patch",
       "@deepseek-ai/dsh-session-projection-cache@0.2.2-rc.1": "patches/dsh-session-projection-cache-0.2.2-rc.1-permanent-delete.patch",
       "@deepseek-ai/dsh-session-query-sqlite@0.2.2-rc.1": "patches/dsh-session-query-sqlite-0.2.2-rc.1-permanent-delete.patch",
       "@deepseek-ai/dsh-session-persistence-jsonl@0.2.2-rc.1": "patches/dsh-session-persistence-jsonl-0.2.2-rc.1-permanent-delete.patch",

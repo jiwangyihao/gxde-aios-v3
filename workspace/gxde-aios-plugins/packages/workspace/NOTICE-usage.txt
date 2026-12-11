@@ -1,14 +1,16 @@
 The GXDE host includes locally patched versions of the following upstream
-components for model routing and usage accounting. These notices apply to
-the upstream software and the upstream portions of the patches.
+components for model routing, usage accounting and workspace session management.
+These notices apply to the upstream software and the upstream portions of the patches.
 
 DeepSeek Harness 0.2.2-rc.1
   @deepseek-ai/dsh-api-session-controller
+  @deepseek-ai/dsh-api-workspace-controller (session order revisions)
   @deepseek-ai/dsh-client-ui-settings-models
   @deepseek-ai/dsh-llm
   @deepseek-ai/dsh-llm-deepseek
   @deepseek-ai/dsh-llm-pi-ai
   @deepseek-ai/dsh-session-stats
+  @deepseek-ai/dsh-workspace (ordered membership and permanent session deletion)
 Source: https://github.com/deepseek-ai/deepseek-harness
 License: LICENSE in each of the published npm packages.
 
