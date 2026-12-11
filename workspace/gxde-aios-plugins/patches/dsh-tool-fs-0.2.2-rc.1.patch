@@ -1,0 +1,34 @@
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -185,7 +185,7 @@
+ * @module @deepseek-ai/dsh-tool-fs/src/read-target
+ */
+ /**
+-* Resolve a model-supplied path, observe absence, and require a regular file.
++* Resolve a model-supplied path inside the session workspace, observe absence, and require a regular file.
+ * @param ctx - the plugin context providing filesystem resolution and observation events.
+ * @param exec - the current tool execution, including the owning Agent and cancellation.
+ * @param requestedPath - the raw path supplied to the tool.
+@@ -193,6 +193,9 @@
+ */
+ async function resolveRegularReadTarget(ctx, exec, requestedPath) {
+ 	const target = await ctx.fs.resolve(requestedPath, await sessionResolveOptions(ctx, exec));
++	const workspaceRoot = exec.agent?.session.header.cwd ?? ctx.get("sandboxPolicy")?.workspaceRoot ?? ctx.workingDirectory.defaultDirectory;
++	const root = await ctx.fs.resolve(workspaceRoot, { signal: exec.signal });
++	if (!ctx.fs.contains(root, target)) throw new FsError("Cannot read a file outside the session workspace", "FS_PERMISSION_DENIED");
+ 	const info = await ctx.fs.stat(target, exec.signal);
+ 	if (info === void 0) {
+ 		ctx.emit("fs/observed", target, { kind: "absent" }, exec);
+diff --git a/lib/types/read-target.d.ts b/lib/types/read-target.d.ts
+--- a/lib/types/read-target.d.ts
++++ b/lib/types/read-target.d.ts
+@@ -6,7 +6,7 @@
+ import type { FsInfo, FsTarget } from '@deepseek-ai/dsh-fs';
+ import type { ToolExecution } from '@deepseek-ai/dsh-tools';
+ /**
+- * Resolve a model-supplied path, observe absence, and require a regular file.
++ * Resolve a model-supplied path inside the session workspace, observe absence, and require a regular file.
+  * @param ctx - the plugin context providing filesystem resolution and observation events.
+  * @param exec - the current tool execution, including the owning Agent and cancellation.
+  * @param requestedPath - the raw path supplied to the tool.

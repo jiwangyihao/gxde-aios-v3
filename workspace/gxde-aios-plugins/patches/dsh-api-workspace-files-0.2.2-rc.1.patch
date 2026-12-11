@@ -1,0 +1,227 @@
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -25,7 +25,7 @@
+ 		}, "workspace-files.changes");
+ 	}
+ 	/**
+-	* Open one target watch; directory targets remain inside `workspaceRoot`.
++	* Open one target watch inside `workspaceRoot`.
+ 	* @param workspaceRoot - the session's workspace root path.
+ 	* @param path - target path, resolved relative to the workspace root; Host metadata determines its type.
+ 	* @param signal - generation cancellation.
+@@ -61,14 +61,11 @@
+ 				throw error;
+ 			});
+ 			if (target === void 0 || aborted()) return;
+-			const stat = async () => {
+-				const info = await this.ctx.fs.stat(target, signal).catch((error) => {
+-					if (aborted()) return void 0;
+-					throw error;
+-				});
+-				if (info?.type === "directory" && !this.ctx.fs.contains(root, target)) throw new RemoteError("workspace-file/outside-workspace", "Directory is outside the workspace", { path });
+-				return info;
+-			};
++			if (!this.ctx.fs.contains(root, target)) throw new RemoteError("workspace-file/outside-workspace", "Path is outside the workspace", { path });
++			const stat = () => this.ctx.fs.stat(target, signal).catch((error) => {
++				if (aborted()) return void 0;
++				throw error;
++			});
+ 			await stat();
+ 			if (aborted()) return;
+ 			try {
+@@ -164,12 +161,9 @@
+ * listings, and the filesystem-observation change feed, exposed as
+ * `workspaceFiles`.
+ *
+-* File reads follow the composed filesystem's read access, including paths
+-* outside the workspace. The selected Session header supplies the base for
+-* relative paths, with the sandbox policy root as its no-cwd fallback, not a
+-* read-containment restriction. Directory listings and change observations
+-* remain workspace-scoped. File-kind checks and configured read caps apply to
+-* every preview; this service exposes no mutations.
++* Reads, directory listings, and change observations use the workspace root
++* supplied by the Session header or the configured sandbox fallback. File-kind
++* checks and configured caps still apply; this service exposes no mutations.
+ *
+ * A page is cut from `streamText`, which decodes and rejects non-UTF-8 as it
+ * goes, so the file is read only up to the first character past the page and
+@@ -418,7 +412,7 @@
+ 		/**
+ 		* Read one page of lines from a UTF-8 file readable by the filesystem backend.
+ 		* @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
+-		* @param path - absolute path or path relative to the workspace root; files outside it are allowed.
++		* @param path - absolute or relative path inside the workspace root.
+ 		* @param range - the line window; omitted fields take the page defaults.
+ 		* @param signal - caller cancellation.
+ 		* @returns the page, the file's version at the stat before it, and whether it reaches the last line.
+@@ -439,7 +433,7 @@
+ 		/**
+ 		* Read a complete regular file or one byte range without text decoding.
+ 		* @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
+-		* @param path - target path, absolute or workspace-relative; relative to the base file's directory when provided.
++		* @param path - target inside the workspace, relative to the base file's directory when provided.
+ 		* @param options - optional base file and range; without a range the complete-file cap applies.
+ 		* @param signal - caller cancellation.
+ 		* @returns native bytes with the file's version and size at the preceding stat, byte offset, and EOF marker.
+@@ -477,7 +471,7 @@
+ 		/**
+ 		* Report one regular file's identity, version, and size without its content.
+ 		* @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
+-		* @param path - absolute path or path relative to the workspace root; files outside it are allowed.
++		* @param path - absolute or relative path inside the workspace root.
+ 		* @param signal - caller cancellation.
+ 		* @returns the file's absolute path, current version, and byte size.
+ 		*/
+@@ -493,12 +487,11 @@
+ 		* @returns the directory's children in the backend's stable name order, bounded by the entry cap.
+ 		*/
+ 		async list(workspaceFileScope, path, signal) {
+-			const { root, workspaceRoot, entry } = await this.inspect(workspaceFileScope, path, signal);
++			const { root, target, entry } = await this.inspect(workspaceFileScope, path, signal);
+ 			if (entry.type !== "directory" && entry.type !== "symlink") throw new RemoteError("workspace-file/not-directory", `"${path}" is a ${entry.type}`, {
+ 				path,
+ 				kind: entry.type
+ 			});
+-			const target = await this.confine(root, workspaceRoot, path, signal);
+ 			if (entry.type === "symlink") {
+ 				if ((await this.ctx.fs.stat(target, signal))?.type !== "directory") throw new RemoteError("workspace-file/not-directory", `"${path}" does not resolve to a directory`, {
+ 					path,
+@@ -513,13 +506,12 @@
+ 			};
+ 		}
+ 		/**
+-		* Watch one file or a directory's direct entries in the Session's filesystem.
+-		* Files use the backend's read authority; directories remain workspace-scoped.
++		* Watch one workspace file or a directory's direct entries.
+ 		* @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
+-		* @param path - target path; the Host determines its type and confines directories to the workspace.
++		* @param path - target path inside the workspace.
+ 		* @param signal - generation cancellation.
+ 		* @returns `ready` once the target watch is active, then current metadata for queued and live invalidations.
+-		* @throws RemoteError when watching is unavailable or a directory is outside the workspace.
++		* @throws RemoteError when watching is unavailable or the target is outside the workspace.
+ 		*/
+ 		changes(workspaceFileScope, path, signal) {
+ 			return this.feed.follow(workspaceFileScope.workspaceRoot, path, signal);
+@@ -557,22 +549,22 @@
+ 			};
+ 		}
+ 		/**
+-		* Inspect the requested path itself before resolution follows its final
+-		* component. Directory containment is checked separately by `list`.
++		* Confine the resolved target before inspecting the requested entry itself.
+ 		*/
+ 		async inspect(workspaceFileScope, path, signal) {
+ 			if (path.length === 0) throw new RemoteError("gateway/bad-request", "path is required", {});
+ 			const { workspaceRoot } = workspaceFileScope;
+ 			const root = await this.ctx.fs.resolve(workspaceRoot, { signal });
++			const target = await this.confine(root, workspaceRoot, path, signal);
+ 			const entry = await this.ctx.fs.lstat(path, { cwd: workspaceRoot }, signal);
+ 			if (entry === void 0) throw new RemoteError("workspace-file/not-found", `no entry at "${path}"`, { path });
+ 			return {
+ 				root,
+-				workspaceRoot,
++				target,
+ 				entry
+ 			};
+ 		}
+-		/** Resolve an inspected path and refuse it unless the workspace contains it. */
++		/** Resolve a path and refuse it unless the workspace contains it. */
+ 		async confine(root, workspaceRoot, path, signal) {
+ 			const target = await this.ctx.fs.resolve(path, {
+ 				cwd: workspaceRoot,
+@@ -587,15 +579,11 @@
+ 		* changed kind in between.
+ 		*/
+ 		async locateFile(workspaceFileScope, path, signal) {
+-			const { workspaceRoot, entry } = await this.inspect(workspaceFileScope, path, signal);
++			const { target, entry } = await this.inspect(workspaceFileScope, path, signal);
+ 			if (entry.type !== "file") throw new RemoteError("workspace-file/not-regular-file", `"${path}" is a ${entry.type}`, {
+ 				path,
+ 				kind: entry.type
+ 			});
+-			const target = await this.ctx.fs.resolve(path, {
+-				cwd: workspaceRoot,
+-				signal
+-			});
+ 			const info = await this.ctx.fs.stat(target, signal);
+ 			if (info === void 0) throw new RemoteError("workspace-file/not-found", `no entry at "${path}"`, { path });
+ 			if (info.type !== "file") throw new RemoteError("workspace-file/not-regular-file", `"${path}" is a ${info.type}`, {
+diff --git a/lib/types/index.d.ts b/lib/types/index.d.ts
+--- a/lib/types/index.d.ts
++++ b/lib/types/index.d.ts
+@@ -3,12 +3,9 @@
+  * listings, and the filesystem-observation change feed, exposed as
+  * `workspaceFiles`.
+  *
+- * File reads follow the composed filesystem's read access, including paths
+- * outside the workspace. The selected Session header supplies the base for
+- * relative paths, with the sandbox policy root as its no-cwd fallback, not a
+- * read-containment restriction. Directory listings and change observations
+- * remain workspace-scoped. File-kind checks and configured read caps apply to
+- * every preview; this service exposes no mutations.
++ * Reads, directory listings, and change observations use the workspace root
++ * supplied by the Session header or the configured sandbox fallback. File-kind
++ * checks and configured caps still apply; this service exposes no mutations.
+  *
+  * A page is cut from `streamText`, which decodes and rejects non-UTF-8 as it
+  * goes, so the file is read only up to the first character past the page and
+@@ -74,7 +71,7 @@
+     /**
+      * Read one page of lines from a UTF-8 file readable by the filesystem backend.
+      * @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
+-     * @param path - absolute path or path relative to the workspace root; files outside it are allowed.
++     * @param path - absolute or relative path inside the workspace root.
+      * @param range - the line window; omitted fields take the page defaults.
+      * @param signal - caller cancellation.
+      * @returns the page, the file's version at the stat before it, and whether it reaches the last line.
+@@ -83,7 +80,7 @@
+     /**
+      * Read a complete regular file or one byte range without text decoding.
+      * @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
+-     * @param path - target path, absolute or workspace-relative; relative to the base file's directory when provided.
++     * @param path - target inside the workspace, relative to the base file's directory when provided.
+      * @param options - optional base file and range; without a range the complete-file cap applies.
+      * @param signal - caller cancellation.
+      * @returns native bytes with the file's version and size at the preceding stat, byte offset, and EOF marker.
+@@ -92,7 +89,7 @@
+     /**
+      * Report one regular file's identity, version, and size without its content.
+      * @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
+-     * @param path - absolute path or path relative to the workspace root; files outside it are allowed.
++     * @param path - absolute or relative path inside the workspace root.
+      * @param signal - caller cancellation.
+      * @returns the file's absolute path, current version, and byte size.
+      */
+@@ -106,13 +103,12 @@
+      */
+     list(workspaceFileScope: WorkspaceFileScope, path: string, signal: AbortSignal): Promise<WorkspaceDirectoryListing>;
+     /**
+-     * Watch one file or a directory's direct entries in the Session's filesystem.
+-     * Files use the backend's read authority; directories remain workspace-scoped.
++     * Watch one workspace file or a directory's direct entries.
+      * @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
+-     * @param path - target path; the Host determines its type and confines directories to the workspace.
++     * @param path - target path inside the workspace.
+      * @param signal - generation cancellation.
+      * @returns `ready` once the target watch is active, then current metadata for queued and live invalidations.
+-     * @throws RemoteError when watching is unavailable or a directory is outside the workspace.
++     * @throws RemoteError when watching is unavailable or the target is outside the workspace.
+      */
+     changes(workspaceFileScope: WorkspaceFileScope, path: string, signal: AbortSignal): AsyncIterable<WorkspaceFileWatchFrame>;
+     private relativePath;
+@@ -121,11 +117,10 @@
+     /** Apply the byte-window defaults and cap; a window above the cap is refused, not shortened. */
+     private resolveWindow;
+     /**
+-     * Inspect the requested path itself before resolution follows its final
+-     * component. Directory containment is checked separately by `list`.
++     * Confine the resolved target before inspecting the requested entry itself.
+      */
+     private inspect;
+-    /** Resolve an inspected path and refuse it unless the workspace contains it. */
++    /** Resolve a path and refuse it unless the workspace contains it. */
+     private confine;
+     /**
+      * All gates for a regular file, ending in the one stat that names its version
