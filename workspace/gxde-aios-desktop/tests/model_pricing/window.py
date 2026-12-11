@@ -268,6 +268,10 @@ def inside():
                 return sample
 
             def set_field(win, name, value):
+                labels = {'报价币种', '输入单价', '输出单价', '计价分母（token）', '计价单位', '保存模型报价'}
+                report.setdefault('fieldAttempts', []).append({'field': name,
+                    'visiblePricingControls': [n.name for n in win.ui.nodes() if n.name in labels]})
+                persist()
                 win.click(name); win.key('ctrl+a'); win.key('BackSpace')
                 _run('xdotool', 'type', '--clearmodifiers', '--delay', 1, '--', value)
                 win.ui.wait('rendered ' + name, lambda: (n := win.node(name)) and n.text == value)
