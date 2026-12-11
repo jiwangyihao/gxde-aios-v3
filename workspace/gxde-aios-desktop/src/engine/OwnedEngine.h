@@ -31,6 +31,7 @@ public:
     bool canStart() const;
     bool canRestart() const;
     bool canStop() const;
+    QString localMcpHome() const;
     bool browserUseSupported() const;
     bool browserUseEnabled() const { return m_browserUseEnabled; }
     void setBrowserUseEnabled(bool enabled);
@@ -68,7 +69,7 @@ private:
     QPointer<QProcess> m_process;
     QTimer m_startup, m_shutdown;
     QProcessEnvironment m_environment;
-    QString m_node, m_cli, m_workingDirectory;
+    QString m_node, m_cli, m_workingDirectory, m_mcpOverlay;
     QString m_status, m_restoreSession, m_stopResult;
     QByteArray m_line, m_previousTokenHash;
     Phase m_phase = Phase::Idle;

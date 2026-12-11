@@ -4,6 +4,7 @@
 #include "net/DshTransport.h"
 #include "ManagedHostFiles.h"
 #include "platform/DesktopServices.h"
+#include "preferences/McpStdioSettings.h"
 #include <gxde_portal/shared_directory_namespace.h>
 
 #include <QByteArrayView>
@@ -108,6 +109,8 @@ OwnedEngine::OwnedEngine(DshTransport *transport, ChatEngine *engine, QObject *p
         if (m_phase == Phase::Connecting && m_connectionOwned && !m_connectionCallActive
             && !m_transport->authenticating() && !m_transport->authenticated())
             fail(tr("无法登录本机引擎。请重新启动引擎后再连接。"));
+        // An external login also changes which local profile may be edited.
+        emit changed();
     });
     connect(engine, &ChatEngine::sessionInventoryReady, this, &OwnedEngine::inventoryReady);
     connect(engine, &ChatEngine::selectedSessionChanged, this, [this] {
@@ -169,6 +172,16 @@ OwnedEngine::~OwnedEngine()
 bool OwnedEngine::canStart() const
 {
     return !m_process && m_phase == Phase::Idle && m_transport && m_engine;
+}
+
+QString OwnedEngine::localMcpHome() const
+{
+    if (!m_transport) return {};
+    const bool ours = m_phase == Phase::Running && m_connectionOwned && m_allowConnect && m_transport->authenticated();
+    const bool offline = canStart() && !m_transport->authenticated() && !m_transport->authenticating() && m_transport->origin().isEmpty();
+    if (!ours && !offline) return {};
+    return McpStdioSettings::localHome(ours ? m_environment.value(QStringLiteral("DSH_HOME"))
+                                          : qEnvironmentVariable("DSH_HOME"));
 }
 
 bool OwnedEngine::canRestart() const
@@ -264,6 +277,17 @@ bool OwnedEngine::prepareLaunch(bool restarting)
         m_environment = QProcessEnvironment::systemEnvironment();
         m_workingDirectory = QDir::currentPath();
         m_launchBrowserUse = browserUseSupported() && m_browserUseEnabled;
+    }
+    const auto localHome = McpStdioSettings::localHome(m_environment.value(QStringLiteral("DSH_HOME")));
+    switch (McpStdioSettings::launchOverlay(localHome, m_mcpOverlay)) {
+    case McpStdioSettings::LaunchOverlayStatus::Ready:
+        break;
+    case McpStdioSettings::LaunchOverlayStatus::InvalidOverlay:
+        setStatus(tr("本机 MCP stdio 配置无法安全读取。请在工作台设置中检查配置后重试。"));
+        return false;
+    case McpStdioSettings::LaunchOverlayStatus::UnavailableExecutable:
+        setStatus(tr("已启用的 MCP stdio 程序无法直接执行。请在工作台设置中更新、停用或删除该条目后重试。"));
+        return false;
     }
 #if GXDE_DSH_MANAGED_RUNTIME
     const auto rootPath = ManagedHostFiles::root();
@@ -389,6 +413,7 @@ void OwnedEngine::launch()
     QStringList arguments{m_cli, QStringLiteral("web"), QStringLiteral("--no-open"),
                           QStringLiteral("--host"), QStringLiteral("127.0.0.1"),
                           QStringLiteral("--port"), QStringLiteral("0")};
+    if (!m_mcpOverlay.isEmpty()) arguments.append({QStringLiteral("--patch"), m_mcpOverlay});
     if (m_launchBrowserUse) arguments.append(QStringLiteral("--browser-use"));
     process->setArguments(arguments);
     process->setStandardInputFile(QProcess::nullDevice());
