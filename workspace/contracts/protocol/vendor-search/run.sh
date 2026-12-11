@@ -31,6 +31,8 @@ rc=0
         run() {
             rc=0
             node /suite/installed-search.mjs "$1" || rc=$?
+            printf "%s\n" "$rc" > "/out/$1.node.exit"
+            if [ "$rc" -eq 0 ]; then node /suite/stage-result.mjs "$1" "/out/$1.json" || rc=$?; fi
             printf "%s\n" "$rc" > "/out/$1.exit"
             return "$rc"
         }

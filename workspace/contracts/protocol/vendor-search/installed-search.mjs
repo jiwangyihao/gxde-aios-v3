@@ -7,6 +7,7 @@ import { createServer } from 'node:http';
 import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
 import { cases as exaCases } from './exa/cases.mjs';
+import { checkStageResult } from './stage-result.mjs';
 
 const stage = process.argv[2], cold = stage === 'F095-cold';
 assert.ok(['F093', 'F094', 'F095', 'F095-cold'].includes(stage));
@@ -225,18 +226,37 @@ try {
     await exa(exaCases.find(r => r.query === 'exa-429-json'));
     await exa(exaCases[0]);
   }
+  result.checksComplete = true;
 } catch {
-  result.failure = {check:checking}; process.exitCode = 1;
+  result.failure = {check:checking};
 } finally {
-  try { if (host) await host.shutdown.shutdown(0); }
-  finally {
-    await Promise.all(listeners.map(s => new Promise(resolve => s.close(resolve))));
-    result.afterShutdown = counts();
-    if (result.unexpected.length || result.modelStreams || result.afterShutdown.other || result.http.some(r => !r.callId)) process.exitCode = 1;
-    const output = JSON.stringify(result,null,2) + '\n';
-    if (privateValues.some(value => value && output.includes(value))) throw new Error('Unsafe verification output; not written');
-    await writeFile('/out/' + stage + '.json', output, {mode:0o600,flag:'wx'});
+  // DSH uses this code for both a normal dispose and a forced process.exit(). Until the
+  // receivers are drained and a complete report is written, a forced exit must be a failure.
+  const previousExit = Number(process.exitCode) || 0;
+  const pendingExit = previousExit || 1;
+  process.exitCode = pendingExit;
+  result.hostStopped = false;
+  try {
+    if (host) {
+      await host.shutdown.shutdown(pendingExit);
+      result.hostStopped = true;
+    }
+  } catch {
+    result.failure ??= {check:'host shutdown'};
   }
+  const drained = await Promise.allSettled(listeners.map(s => new Promise((resolve, reject) =>
+    s.close(err => err ? reject(err) : resolve()))));
+  result.receiversClosed = listeners.length === 3 && drained.every(s => s.status === 'fulfilled') && listeners.every(s => !s.listening);
+  result.afterShutdown = counts();
+  if (previousExit) result.failure ??= {check:'process status before shutdown'};
+  if (!result.failure) {
+    try { checkStageResult(stage, result, pplCases); }
+    catch { result.failure = {check:'stage completeness'}; }
+  }
+  const output = JSON.stringify(result,null,2) + '\n';
+  if (privateValues.some(value => value && output.includes(value))) throw new Error('Unsafe verification output; not written');
+  await writeFile('/out/' + stage + '.json', output, {mode:0o600,flag:'wx'});
+  process.exitCode = result.failure ? pendingExit : 0;
 }
 if (result.failure) console.error(result.failure);
 else console.log(stage, 'calls:', result.calls.length, 'fully drained traffic:', result.afterShutdown);
