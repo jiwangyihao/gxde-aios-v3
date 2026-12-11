@@ -11,6 +11,7 @@
 #include "net/DshTransport.h"
 #include "history/LegacyHistory.h"
 #include "preferences/ModelRequestSettings.h"
+#include "preferences/CatalogMetadataSettings.h"
 #include "preferences/ConnectionProxySettings.h"
 #include "preferences/KeepalivePreferences.h"
 #include "preferences/PanelPreferences.h"
@@ -37,6 +38,7 @@ public:
     SharedTodoClient sharedTodos{&transport};
     ConnectionProxySettings connectionProxy{transport};
     ModelRequestSettings modelRequestSettings{&transport};
+    CatalogMetadataSettings catalogMetadata{&transport};
     ChatEngine chat{&transport};
     OwnedEngine ownedEngine{&transport, &chat};
     ApprovalNotices approvalNotices{chat};

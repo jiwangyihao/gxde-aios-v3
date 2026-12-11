@@ -61,6 +61,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR CMAKE_SYSTEM_NAME STREQUAL "Darwin")
 endif()
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_executable(catalog_metadata_actor catalog_metadata_actor.cpp)
+    target_link_libraries(catalog_metadata_actor PRIVATE gxde_desktop_core)
     foreach(witness IN ITEMS parity_core_stock parity_header_stock parity_management_stock)
         add_executable(${witness} ${witness}.cpp)
         target_link_libraries(${witness} PRIVATE gxde_desktop_core Qt6::Test)
