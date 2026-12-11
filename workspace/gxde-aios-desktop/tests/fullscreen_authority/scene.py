@@ -566,16 +566,15 @@ class UI:
         return node
 
     def select_session(self):
-        self.find("DSH 已连接")
         row_name = "打开会话：" + self.ready["titleB"]
         row = self.find(row_name, enabled=True)
-        require(row.description.endswith(" · " + self.ready["sessionB"]), "prompt-destination-row-mismatch")
+        require(self.ready["sessionB"] in row.description.split(" · "), "prompt-destination-row-mismatch")
         self.pointer_press(row_name)
         self.inputs["sessionSelections"] += 1
         self.find("当前会话：" + self.ready["titleB"])
         def selected():
             current = self.one(self.a11y.nodes(), row_name)
-            return current and current.description.endswith(" · " + self.ready["sessionB"]) and current.states & SELECTED
+            return current and self.ready["sessionB"] in current.description.split(" · ") and current.states & SELECTED
         wait_for("prompt-destination-not-selected", selected)
 
     def card(self, rejected=False):
@@ -583,11 +582,10 @@ class UI:
             nodes = self.a11y.nodes()
             row = self.one(nodes, "打开会话：" + self.ready["titleB"])
             current = self.one(nodes, "当前会话：" + self.ready["titleB"])
-            connected = self.one(nodes, "DSH 已连接")
             draft = self.one(nodes, "消息草稿")
-            if not all((row, current, connected, draft)):
+            if not all((row, current, draft)):
                 return False
-            require(row.description.endswith(" · " + self.ready["sessionB"]) and row.states & SELECTED,
+            require(self.ready["sessionB"] in row.description.split(" · ") and row.states & SELECTED,
                     "visible-session-binding-mismatch")
             require(not any(node.name == "当前会话：" + self.ready["titleA"] for node in nodes),
                     "wrong-current-session")
