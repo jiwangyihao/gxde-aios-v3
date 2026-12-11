@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "feature": "F093",
+  "kind": "official-native-web-provider",
+  "name": "@deepseek-ai/dsh-web-search-exa",
+  "version": "0.2.2-rc.1",
+  "registry": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-web-search-exa/0.2.2-rc.1",
+  "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-web-search-exa/-/dsh-web-search-exa-0.2.2-rc.1.tgz",
+  "integrity": "sha512-6zzcIVidKjNd7uVXBhtWUsvUg9ltLp7B/nqHjb+dZsp8TKjGZ80WI+jKGYE4YSy8SnfzyyM7TzVZVLrjA5o0wg==",
+  "sha256": "67c23ec9d3c3afa79016d5bf8fe073fcd800c8e96ddc1b74eadfac14e666f5aa",
+  "license": "MIT",
+  "licenseSha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+  "entrySha256": "7c5ede8a290017713d11afaed6bca219c9b2a4e814a18b55450936eb8d190fb7",
+  "entry": "lib/index.js",
+  "files": {
+    "package.json": "5d497bb0694c7665078c7da1af51ce411786a49394bdd0e770a3c031ca68b9d2",
+    "lib/index.js": "7c5ede8a290017713d11afaed6bca219c9b2a4e814a18b55450936eb8d190fb7",
+    "LICENSE": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be"
+  },
+  "licenseNotice": {
+    "spdx": "MIT",
+    "copyright": "Copyright (c) 2026 DeepSeek",
+    "includedFile": "LICENSE",
+    "noticeCopy": "LICENSE"
+  },
+  "repository": {
+    "url": "https://github.com/deepseek-ai/deepseek-harness",
+    "directory": "packages/web/web-search-exa"
+  },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "~3.19.0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "~4.1.0",
+    "@deepseek-ai/dsh-web": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-launch-environment": "0.2.2-rc.1"
+  },
+  "registryTagsAtReview": {
+    "latest": "0.0.1-rc.1",
+    "next": "0.2.2-rc.1"
+  },
+  "integration": {
+    "pluginName": "web-search-exa",
+    "providerId": "exa",
+    "capability": "ctx.web.search",
+    "inject": ["web"],
+    "cli": null,
+    "mcpTools": [],
+    "optIn": "Install and enable this native plugin explicitly; do not infer consent from an environment key.",
+    "apiKeyConfig": "apiKey",
+    "apiKeyEnvironmentFallback": "EXA_API_KEY via launchEnvironmentOf(ctx)",
+    "baseURLConfig": "baseURL",
+    "defaultBaseURL": "https://api.exa.ai",
+    "otherConfig": {
+      "searchType": { "values": ["auto", "keyword", "neural"], "default": "auto" },
+      "numResults": { "type": "positive integer", "default": null },
+      "highlightsPerResult": { "type": "positive integer", "default": 1 }
+    }
+  },
+  "request": {
+    "method": "POST",
+    "url": "${baseURL}/search",
+    "redirect": "error",
+    "headers": {
+      "authorization": "Bearer ${apiKey}",
+      "content-type": "application/json",
+      "accept": "application/json",
+      "user-agent": "deepseek-harness/0.0.1"
+    },
+    "body": "{ query, type: searchType, contents: { highlights: { highlightsPerUrl: highlightsPerResult } }, numResults?: request.maxResults ?? config.numResults }",
+    "retries": 0
+  },
+  "result": {
+    "shape": "{ sources: [{ url, title?, snippet, publishedAt? }], truncated: false }",
+    "snippet": "First nonblank highlight, with its original whitespace and literal citation markers unchanged.",
+    "order": "Retained rows keep their upstream order and URL bytes.",
+    "limitations": [
+      "Rows without a nonblank highlight are dropped, even when full text is present.",
+      "No generated answer, source numbering, citation-id field, or full-text fallback is added.",
+      "Empty or absent results produce sources: [] with truncated: false.",
+      "HTTP errors throw WEB_PROVIDER_ERROR, not source-less success.",
+      "A nonempty JSON error/message replaces the HTTP status message; HTTP 429 may consequently lose its numeric status in the returned error.",
+      "The adapter exposes no separate HTTP status field and does not retry requests."
+    ]
+  },
+  "selectionReason": "Exact current official native release has matching DSH peers and a real MIT license. The stale latest tag and its old peer generation are not installed as a substitute. No MCP-to-Web bridge is introduced.",
+  "vendorMcpReviewedNotSelected": {
+    "package": "exa-mcp-server",
+    "version": "3.5.1",
+    "registry": "https://registry.npmjs.org/exa-mcp-server/3.5.1",
+    "integrity": "sha512-pBIw/msYwD6+sYE5/ZD0SCsLnHXHT656jKEkLYTObSyVnzbT0pfkCvE0km/AmaOaDDNr5hik0qsdYBMx1dUkmw==",
+    "sha256": "a8e23b87f9973fc0fdd7904666fbd9c841fea025b1bfd4017ab8c1b0d11f2a0f",
+    "entry": "dist/stdio.cjs",
+    "entrySha256": "8efc6e8d1bd6c6f82b067f8e7d13c8916a07ca0b91230342dbcf734338992602",
+    "license": "MIT; package/LICENSE contains Copyright (c) 2025 Exa Labs",
+    "licenseSha256": "24be95467fdae5332e37b48b7479ff09920c3cc4202fdd02bee8d4e20944220e",
+    "staticFindings": [
+      "The published CLI starts a local stdio MCP producer, not an opaque hosted-MCP forwarder.",
+      "Its CLI calls main() without parsing --http, --host, --port, or --tools arguments.",
+      "Tool selection uses ENABLED_TOOLS or TOOLS; the local Exa API endpoint override is EXA_API_BASE_URL.",
+      "The binary contains analytics initialization targeting api.agnost.ai.",
+      "No MCP server was launched and no MCP runtime equivalence is claimed."
+    ]
+  }
+}

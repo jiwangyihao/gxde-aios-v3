@@ -1,0 +1,101 @@
+{
+  "name": "@deepseek-ai/dsh-web-search-perplexity",
+  "version": "0.2.2-rc.1",
+  "feature": "F094",
+  "candidate": "official-native-with-gxde-citation-fix",
+  "entry": "lib/index.js",
+  "entrySha256": "6b93dc7a5b140ea82e042c934766427bee8e36aadd29392cd1f78e65a1577e1b",
+  "distributionPatch": {
+    "file": "citation-order.patch",
+    "sha256": "88d5e86faffe82753f12c328a6ac900cfb9e684f1533e952947862518ec37d1c",
+    "installedEntrySha256": "661e6aaf67713a9c6d103be48f88626f17ebc5fd4ee68bbf5e204e2644405b82"
+  },
+  "packageJsonSha256": "99f9410b55634eb1c95fba345665d892cf62ebd6ae15808aa9591e268c6e1e1c",
+  "metadata": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-web-search-perplexity/0.2.2-rc.1",
+  "source": "https://cdn.jsdelivr.net/npm/@deepseek-ai/dsh-web-search-perplexity@0.2.2-rc.1/lib/index.js",
+  "repository": "https://github.com/deepseek-ai/deepseek-harness/tree/main/packages/web/web-search-perplexity",
+  "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-web-search-perplexity/-/dsh-web-search-perplexity-0.2.2-rc.1.tgz",
+  "integrity": "sha512-Axkw9EpaAoo9SY4sjd9tYQY+t+jJPPrVArGBpZus46kTKAucYKpAVule6xve3YJqdg6xIy3Q/9wlqYTjKEDM5Q==",
+  "tarballSha256": "158eaee193dfa13ae92cb905a7d7e346982fb0a60baba0227a4da8905d0632ea",
+  "license": "MIT",
+  "licenseFile": "LICENSE",
+  "licenseSha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+  "copyright": "Copyright (c) 2026 DeepSeek",
+  "dependencies": {
+    "@deepseek-ai/schemastery": "~3.19.0"
+  },
+  "resolvedDependencyClosure": [
+    {
+      "name": "@deepseek-ai/schemastery",
+      "version": "3.19.0",
+      "license": "MIT",
+      "dependencies": {
+        "@deepseek-ai/cosmokit": "~1.9.0",
+        "@standard-schema/spec": "^1.1.0"
+      },
+      "resolved": "https://registry.npmjs.org/@deepseek-ai/schemastery/-/schemastery-3.19.0.tgz",
+      "integrity": "sha512-bDXoYQa7ghAhmdYD5VPlzKxEzJV/aKkz5l4V5h1u06z8GAPN1ROewSjvR9WiXhpa52E9fng8lpH5QdCRIQgnyQ=="
+    },
+    {
+      "name": "@deepseek-ai/cosmokit",
+      "version": "1.9.0",
+      "license": "MIT",
+      "dependencies": {},
+      "resolved": "https://registry.npmjs.org/@deepseek-ai/cosmokit/-/cosmokit-1.9.0.tgz",
+      "integrity": "sha512-5O1S53mZiJyZYcvxxD0Qv1EY7qFPSxbGyD8CbVK6gw7W9FvcXZj2YIX1ZkOqyQQ3Xt2rFkZDHJv0+V3Zmmp8CA=="
+    },
+    {
+      "name": "@standard-schema/spec",
+      "version": "1.1.0",
+      "license": "MIT",
+      "dependencies": {},
+      "resolved": "https://registry.npmjs.org/@standard-schema/spec/-/spec-1.1.0.tgz",
+      "integrity": "sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w=="
+    }
+  ],
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "~4.1.0",
+    "@deepseek-ai/dsh-web": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-launch-environment": "0.2.2-rc.1"
+  },
+  "verifiedHostPeers": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@deepseek-ai/dsh-web": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-launch-environment": "0.2.2-rc.1"
+  },
+  "installation": {
+    "method": "verify the original tarball and entry, patch the extracted add-on only, validate the installed entry digest, and reuse the managed Host dependencies",
+    "lifecycleScripts": false,
+    "peerOverrides": false,
+    "bundledVendorCode": false,
+    "bundledVendorCodeScope": "The source directory contains release pins and a delta, not a full upstream implementation.",
+    "publicKitRedistribution": {
+      "archive": "dsh-web-search-perplexity-0.2.2-rc.1.tgz",
+      "license": "MIT",
+      "scope": "The candidate kit includes the unchanged MIT upstream archive and a separately identified GXDE patch; no publication is implied."
+    },
+    "defaultEnabled": false,
+    "hostDependencyClosure": "The deployment Host retains its own lock; do not install a second Host or modify its shared lock."
+  },
+  "interface": {
+    "pluginName": "web-search-perplexity",
+    "providerId": "perplexity",
+    "service": "ctx.web.search",
+    "selectionField": "searchProvider",
+    "configFields": ["apiKey", "baseURL", "model", "maxTokens", "searchRecency"],
+    "apiKeyFallback": "PERPLEXITY_API_KEY from the DSH launch environment",
+    "endpoint": "baseURL + /chat/completions",
+    "defaultBaseURL": "https://api.perplexity.ai",
+    "proxy": "No provider-specific proxy field or environment reader; native fetch uses the Host transport policy.",
+    "result": "{content?: string, sources: {url, title?, snippet?, publishedAt?}[], truncated: false}",
+    "error": "Native WEB_PROVIDER_ERROR/WEB_ABORTED for transport; WEB_INVALID_CITATION for unrepresentable references and WEB_UNSOURCED_ANSWER for prose without usable sources. HTTP error status handling is unchanged."
+  },
+  "acceptance": {
+    "scope": "Single-query official web_search card; no client UI or cross-query merge changes.",
+    "answerAndSources": "Return original sourced content separately. Never derive URLs from prose or contact a cited origin.",
+    "shuffledCitations": "The 1-based citations slots determine source order, including repeated URLs; first matching structured record supplies metadata. Extra structured records follow. An invalid numbered slot is rejected rather than compacted.",
+    "emptyStructuredSources": "Absent or empty metadata leaves the numbered citation targets as URL-only rows.",
+    "missingCitations": "Without a citation table, unnumbered structured results remain available, but an answer with numeric reference markers is not attributed by rank.",
+    "commercialValidation": "Not performed. Synthetic loopback data only; no external API calls or production credentials."
+  }
+}

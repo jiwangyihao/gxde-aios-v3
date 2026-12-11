@@ -1,0 +1,339 @@
+{
+  "kind": "synthetic-owned-loopback-only",
+  "cases": [
+    {
+      "id": "shuffled-structured-sources",
+      "response": {
+        "choices": [{"message": {"content": "ANSWER_ONLY: Alpha [1] differs from Beta [2]."}}],
+        "citations": ["https://alpha.invalid/source", "https://beta.invalid/source"],
+        "search_results": [
+          {"url": "https://beta.invalid/source", "title": "Beta source", "snippet": "BETA_SNIPPET_ONLY", "date": "2026-12-02"},
+          {"url": "https://alpha.invalid/source", "title": "Alpha source", "snippet": "ALPHA_SNIPPET_ONLY", "date": "2026-12-01"}
+        ]
+      },
+      "expected": {
+        "content": "ANSWER_ONLY: Alpha [1] differs from Beta [2].",
+        "sources": [
+          {"url": "https://alpha.invalid/source", "title": "Alpha source", "snippet": "ALPHA_SNIPPET_ONLY", "publishedAt": "2026-12-01"},
+          {"url": "https://beta.invalid/source", "title": "Beta source", "snippet": "BETA_SNIPPET_ONLY", "publishedAt": "2026-12-02"}
+        ],
+        "truncated": false
+      },
+      "status": "accepted",
+      "meaning": "The original answer is unchanged. [1] is Alpha and [2] is Beta, with each link retaining only its own metadata."
+    },
+    {
+      "id": "missing-structured-sources",
+      "response": {
+        "choices": [{"message": {"content": "ANSWER_ONLY: Alpha [1] differs from Beta [2]."}}],
+        "citations": ["https://alpha.invalid/source", "https://beta.invalid/source"]
+      },
+      "expected": {
+        "content": "ANSWER_ONLY: Alpha [1] differs from Beta [2].",
+        "sources": [{"url": "https://alpha.invalid/source"}, {"url": "https://beta.invalid/source"}],
+        "truncated": false
+      },
+      "status": "accepted",
+      "meaning": "Missing structured sources falls back to citation URLs in original order; metadata is absent, not fabricated."
+    },
+    {
+      "id": "empty-structured-sources",
+      "response": {
+        "choices": [{"message": {"content": "ANSWER_ONLY: Alpha [1] differs from Beta [2]."}}],
+        "citations": ["https://alpha.invalid/source", "https://beta.invalid/source"],
+        "search_results": []
+      },
+      "expected": {
+        "content": "ANSWER_ONLY: Alpha [1] differs from Beta [2].",
+        "sources": [{"url":"https://alpha.invalid/source"},{"url":"https://beta.invalid/source"}],
+        "truncated": false
+      },
+      "status": "accepted",
+      "meaning": "An empty metadata list does not remove numbered citation URLs or invent their titles."
+    },
+    {
+      "id": "missing-all-sources",
+      "response": {"choices": [{"message": {"content": "ANSWER_ONLY: No source fields supplied."}}]},
+      "expectedError": {"code":"WEB_UNSOURCED_ANSWER","message":"Perplexity returned an answer without usable sources"},
+      "status": "accepted",
+      "meaning": "Unsourced prose produces a visible typed error, not a successful sourced card."
+    },
+    {
+      "id":"ordered-structured-sources",
+      "response":{"choices":[{"message":{"content":"Alpha [1]; Beta [2]."}}],"citations":["https://alpha.invalid/source","https://beta.invalid/source"],"search_results":[{"url":"https://alpha.invalid/source","title":"Alpha","snippet":"alpha excerpt"},{"url":"https://beta.invalid/source","title":"Beta","snippet":"beta excerpt"}]},
+      "expected":{"content":"Alpha [1]; Beta [2].","sources":[{"url":"https://alpha.invalid/source","title":"Alpha","snippet":"alpha excerpt"},{"url":"https://beta.invalid/source","title":"Beta","snippet":"beta excerpt"}],"truncated":false},
+      "status":"accepted","meaning":"Already aligned sources keep both links and their display labels."
+    },
+    {
+      "id":"repeated-citations-and-duplicate-metadata",
+      "response":{
+        "choices":[{"message":{"content":"  Alpha [1][2] and Beta [3].\nSame text, same numbers.  "}}],
+        "citations":["https://alpha.invalid/source","https://alpha.invalid/source","https://beta.invalid/source"],
+        "search_results":[null,{"url":"file:///invalid","title":"not evidence"},{"url":"https://beta.invalid/source","title":"Beta","snippet":"B"},{"url":"https://alpha.invalid/source","title":"First Alpha","snippet":"A"},{"url":"https://alpha.invalid/source","title":"Conflicting duplicate","snippet":"wrong"}]
+      },
+      "expected":{"content":"  Alpha [1][2] and Beta [3].\nSame text, same numbers.  ","sources":[{"url":"https://alpha.invalid/source","title":"First Alpha","snippet":"A"},{"url":"https://alpha.invalid/source","title":"First Alpha","snippet":"A"},{"url":"https://beta.invalid/source","title":"Beta","snippet":"B"}],"truncated":false},
+      "status":"accepted","meaning":"The same citation URL can occupy two provider slots. Invalid metadata and later duplicates cannot renumber Beta or replace the first matching record."
+    },
+    {
+      "id":"url-identity-not-rank-or-hostname",
+      "response":{
+        "choices":[{"message":{"content":"Three separate targets [1, 2, 3]."}}],
+        "citations":["HTTPS://A.invalid:443/doc?k=A#x","https://a.invalid/doc?k=B#x","https://a.invalid/doc?k=A#y"],
+        "search_results":[{"url":"https://a.invalid/doc?k=A#y","title":"Other fragment","snippet":"fragment Y"},{"url":"https://a.invalid/doc?k=A#x","title":"Same URI","snippet":"query A"},{"url":"https://a.invalid/doc?k=extra#x","title":"Related only"}]
+      },
+      "expected":{"content":"Three separate targets [1, 2, 3].","sources":[{"url":"HTTPS://A.invalid:443/doc?k=A#x","title":"Same URI","snippet":"query A"},{"url":"https://a.invalid/doc?k=B#x"},{"url":"https://a.invalid/doc?k=A#y","title":"Other fragment","snippet":"fragment Y"},{"url":"https://a.invalid/doc?k=extra#x","title":"Related only"}],"truncated":false},
+      "status":"accepted","meaning":"Only identical HTTP(S) targets share metadata. Missing metadata leaves the cited URL bare; uncited search results cannot displace numbered URLs."
+    },
+    {
+      "id":"unusable-structured-rows-valid-citations",
+      "addRuntimeUserinfo":true,
+      "response":{"choices":[{"message":{"content":"Alpha [1]"}}],"citations":["https://alpha.invalid/source"],"search_results":[{"url":"javascript:void(0)","title":"Never borrow"},42]},
+      "expected":{"content":"Alpha [1]","sources":[{"url":"https://alpha.invalid/source"}],"truncated":false},
+      "status":"accepted","meaning":"Unusable rows supply neither links nor descriptions."
+    },
+    {
+      "id":"invalid-numbered-slot",
+      "response":{"choices":[{"message":{"content":"Alpha [1]; Beta [3]."}}],"citations":["https://alpha.invalid/source","data:text/plain,invalid","https://beta.invalid/source"],"search_results":[{"url":"https://beta.invalid/source","title":"Beta"}]},
+      "expectedError":{"code":"WEB_INVALID_CITATION","message":"Unusable Perplexity citation [2]"},
+      "status":"accepted","meaning":"A dense card cannot represent a hole: no successful card can place Beta at [2]."
+    },
+    {
+      "id":"invalid-leading-citation",
+      "response":{"choices":[{"message":{"content":"Beta [2]."}}],"citations":[{"url":"https://not-a-string.invalid"},"https://beta.invalid/source"]},
+      "expectedError":{"code":"WEB_INVALID_CITATION","message":"Unusable Perplexity citation [1]"},
+      "status":"accepted","meaning":"A nonstring slot is never coerced or dropped ahead of a valid URL."
+    },
+    {
+      "id":"unmatched-marker-not-structured-rank",
+      "response":{"choices":[{"message":{"content":"Alpha and unknown [1, 2]."}}],"citations":["https://alpha.invalid/source"],"search_results":[{"url":"https://beta.invalid/source"},{"url":"https://alpha.invalid/source"}]},
+      "expectedError":{"code":"WEB_INVALID_CITATION","message":"Perplexity answer references an unavailable citation"},
+      "status":"accepted","meaning":"An unrelated structured result cannot supply the target of an unknown marker."
+    },
+    {
+      "id":"structured-only-numbered",
+      "response":{"choices":[{"message":{"content":"Not established by a citation table [1]."}}],"search_results":[{"url":"https://alpha.invalid/source","title":"Alpha"}]},
+      "expectedError":{"code":"WEB_INVALID_CITATION","message":"Perplexity answer references an unavailable citation"},
+      "status":"accepted","meaning":"Without a numbered table, search rank is not proof of what [1] refers to."
+    },
+    {
+      "id":"citation-beyond-card-cap",
+      "response":{"choices":[{"message":{"content":"The ninth item [9]."}}],"citations":["https://cap.invalid/1","https://cap.invalid/2","https://cap.invalid/3","https://cap.invalid/4","https://cap.invalid/5","https://cap.invalid/6","https://cap.invalid/7","https://cap.invalid/8","https://cap.invalid/9"]},
+      "expectedError":{"code":"WEB_INVALID_CITATION","message":"Perplexity answer references an unavailable citation"},
+      "status":"accepted","meaning":"The single-query tool asks for eight rows. Do not show an answer whose [9] target would be cut from the card."
+    },
+    {
+      "id":"structured-only-unnumbered",
+      "response":{"choices":[{"message":{"content":"An unnumbered excerpt."}}],"search_results":[{"url":"https://alpha.invalid/source","title":"Alpha"}]},
+      "expected":{"content":"An unnumbered excerpt.","sources":[{"url":"https://alpha.invalid/source","title":"Alpha"}],"truncated":false},
+      "status":"accepted","meaning":"Preserve ordinary structured-only search results without inventing a provider citation map."
+    },
+    {
+      "id":"prose-url-is-not-a-source",
+      "response":{"choices":[{"message":{"content":"A URL in prose: http://127.0.0.1/narrative-only [1]."}}],"citations":[],"search_results":[]},
+      "expectedError":{"code":"WEB_UNSOURCED_ANSWER","message":"Perplexity returned an answer without usable sources"},
+      "status":"accepted","meaning":"A URL embedded only in the answer is never treated as evidence or fetched."
+    },
+    {
+      "id":"cited-url-is-data",
+      "response":{"choices":[{"message":{"content":"An owned citation [1]."}}],"citations":["$CITATION_ORIGIN/must-not-open"],"search_results":[{"url":"$CITATION_ORIGIN/must-not-open","title":"Owned sentinel","snippet":"Display me, do not fetch me."}]},
+      "expected":{"content":"An owned citation [1].","sources":[{"url":"$CITATION_ORIGIN/must-not-open","title":"Owned sentinel","snippet":"Display me, do not fetch me."}],"truncated":false},
+      "status":"accepted","meaning":"The test substitutes its own live loopback URL on both sides; even this reachable citation must receive zero requests."
+    },
+    {
+      "id": "empty-answer-and-sources",
+      "response": {"choices": [{"message": {"content": ""}}], "citations": [], "search_results": []},
+      "expected": {"sources": [], "truncated": false},
+      "status": "accepted",
+      "meaning": "Empty generated content is omitted, not converted into a source or a success narrative."
+    },
+    {
+      "id": "http-401",
+      "httpStatus": 401,
+      "response": {"error": {"message": "Synthetic unauthorized"}},
+      "expectedError": {"code": "WEB_PROVIDER_ERROR", "message": "Synthetic unauthorized"},
+      "status": "partial",
+      "meaning": "Native error preserves API message and WebError code, but no HTTP status field."
+    },
+    {
+      "id": "http-429",
+      "httpStatus": 429,
+      "response": {"error": "Synthetic rate limit"},
+      "expectedError": {"code": "WEB_PROVIDER_ERROR", "message": "Synthetic rate limit"},
+      "status": "partial",
+      "meaning": "Rate limiting throws the official generic provider code without a separate HTTP status; there is no retry or second executor."
+    },
+    {
+      "id": "malformed-json",
+      "rawResponse": "not-json",
+      "expectedError": {"code": "WEB_PROVIDER_ERROR", "messagePrefix": "Perplexity returned an unprocessable response body:"},
+      "status": "accepted",
+      "meaning": "Unparseable upstream response is not replaced with fabricated empty success."
+    },
+    {
+      "id": "null-structured-sources",
+      "response": {"choices": [{"message": {"content": "ANSWER_ONLY: Invalid source shape."}}], "search_results": null},
+      "expectedError": {"code": "WEB_PROVIDER_ERROR", "messagePrefix": "Perplexity returned an unprocessable response body:"},
+      "status": "accepted",
+      "meaning": "Null structured sources fail instead of silently falling back or claiming a valid empty source list."
+    },
+    {
+      "id": "redirect-refused",
+      "httpStatus": 302,
+      "headers": {"location": "/must-not-follow"},
+      "response": {"message": "Synthetic redirect"},
+      "expectedError": {"code": "WEB_PROVIDER_ERROR", "messagePrefix": "Perplexity search request failed:"},
+      "status": "accepted",
+      "meaning": "The unmodified native client refuses redirects before contacting the redirect target."
+    },
+    {
+      "id": "w5-literal-control",
+      "response": {"choices": [{"message": {"content": "Read the first element with `values.at(0)`. See the guide [1]."}}], "citations": ["$CITATION_ORIGIN/guide"], "search_results": [{"url": "$CITATION_ORIGIN/guide", "title": "Guide"}]},
+      "expected": {"content": "Read the first element with `values.at(0)`. See the guide [1].", "sources": [{"url": "$CITATION_ORIGIN/guide", "title": "Guide"}], "truncated": false},
+      "status": "accepted", "meaning": "The control retains its Markdown and the real guide source."
+    },
+    {
+      "id": "w5-literal-code-index",
+      "response": {"choices": [{"message": {"content": "Read the first element with `values[0]`. See the guide [1]."}}], "citations": ["$CITATION_ORIGIN/guide"], "search_results": [{"url": "$CITATION_ORIGIN/guide", "title": "Guide"}]},
+      "expected": {"content": "Read the first element with `values[0]`. See the guide [1].", "sources": [{"url": "$CITATION_ORIGIN/guide", "title": "Guide"}], "truncated": false},
+      "status": "accepted", "meaning": "Array indexing inside inline code is not a citation. Preserve the exact answer and guide source."
+    },
+    {
+      "id": "w5-truly-missing-second",
+      "response": {"choices": [{"message": {"content": "Read the first element. See the guide [2]."}}], "citations": ["$CITATION_ORIGIN/guide"], "search_results": [{"url": "$CITATION_ORIGIN/guide", "title": "Guide"}]},
+      "expectedError": {"code": "WEB_INVALID_CITATION", "message": "Perplexity answer references an unavailable citation"},
+      "status": "accepted", "meaning": "A truly missing second guide remains an unavailable citation, not an accepted answer."
+    },
+    {
+      "id": "markdown-post-code-zero",
+      "response": {"choices": [{"message": {"content": "Read `values[0]`. See the guide [0]."}}], "citations": ["https://guide.invalid/reference"]},
+      "expectedError": {"code": "WEB_INVALID_CITATION", "message": "Perplexity answer references an unavailable citation"},
+      "status": "accepted", "meaning": "A zero in prose remains invalid after a legitimate code span."
+    },
+    {
+      "id": "markdown-post-code-missing",
+      "response": {"choices": [{"message": {"content": "Read `values[0]`. See the guide [2]."}}], "citations": ["https://guide.invalid/reference"]},
+      "expectedError": {"code": "WEB_INVALID_CITATION", "message": "Perplexity answer references an unavailable citation"},
+      "status": "accepted", "meaning": "Skipping a code index cannot skip a later unavailable reference."
+    },
+    {
+      "id": "markdown-post-code-grouped",
+      "response": {"choices": [{"message": {"content": "Read `values[0]`. Compare the guides [1, 2]."}}], "citations": ["https://guide.invalid/reference"]},
+      "expectedError": {"code": "WEB_INVALID_CITATION", "message": "Perplexity answer references an unavailable citation"},
+      "status": "accepted", "meaning": "Grouped prose references still require every numbered target."
+    },
+    {
+      "id": "markdown-post-code-visible-cap",
+      "response": {"choices": [{"message": {"content": "Read `values[0]`. See the ninth guide [9]."}}], "citations": ["https://cap.invalid/1", "https://cap.invalid/2", "https://cap.invalid/3", "https://cap.invalid/4", "https://cap.invalid/5", "https://cap.invalid/6", "https://cap.invalid/7", "https://cap.invalid/8", "https://cap.invalid/9"]},
+      "expectedError": {"code": "WEB_INVALID_CITATION", "message": "Perplexity answer references an unavailable citation"},
+      "status": "accepted", "meaning": "A preceding code span does not waive the single-query card's eight-source limit."
+    },
+    {
+      "id": "markdown-multiple-backtick-lengths",
+      "response": {"choices": [{"message": {"content": "Compare ``values[0] + `label` `` with ```values[9]\nand ``tag`` ```.\nSee the guide [1]."}}], "citations": ["https://guide.invalid/reference"]},
+      "expected": {"content": "Compare ``values[0] + `label` `` with ```values[9]\nand ``tag`` ```.\nSee the guide [1].", "sources": [{"url": "https://guide.invalid/reference"}], "truncated": false},
+      "status": "accepted", "meaning": "Equal-length delimiters enclose shorter embedded runs and soft line breaks without altering Markdown."
+    },
+    {
+      "id": "markdown-mismatched-backtick-runs",
+      "response": {"choices": [{"message": {"content": "Read ``token ` near the missing guide [2]."}}], "citations": ["https://guide.invalid/reference"]},
+      "expectedError": {"code": "WEB_INVALID_CITATION", "message": "Perplexity answer references an unavailable citation"},
+      "status": "accepted", "meaning": "Different run lengths do not form a code span or conceal a real citation."
+    },
+    {
+      "id": "markdown-escaped-backtick-opener",
+      "response": {"choices": [{"message": {"content": "Read the escaped \\`values[0]\\`. See the guide [1]."}}], "citations": ["https://guide.invalid/reference"]},
+      "expectedError": {"code": "WEB_INVALID_CITATION", "message": "Perplexity answer references an unavailable citation"},
+      "status": "accepted", "meaning": "Escaped single backticks are literal prose delimiters, so the visible zero remains invalid."
+    },
+    {
+      "id": "markdown-backslash-does-not-escape-closer",
+      "response": {"choices": [{"message": {"content": "Read `values[0]\\`. See the guide [1]."}}], "citations": ["https://guide.invalid/reference"]},
+      "expected": {"content": "Read `values[0]\\`. See the guide [1].", "sources": [{"url": "https://guide.invalid/reference"}], "truncated": false},
+      "status": "accepted", "meaning": "Backslashes inside code do not prevent an equal-length run from closing it."
+    },
+    {
+      "id": "markdown-escaped-run-and-even-backslashes",
+      "response": {"choices": [{"message": {"content": "Read \\```values[0]`` and \\\\`values[0]`. See the guide [1]."}}], "citations": ["https://guide.invalid/reference"]},
+      "expected": {"content": "Read \\```values[0]`` and \\\\`values[0]`. See the guide [1].", "sources": [{"url": "https://guide.invalid/reference"}], "truncated": false},
+      "status": "accepted", "meaning": "An escape consumes only the first tick of a run; an even number of backslashes does not escape an opener."
+    },
+    {
+      "id": "markdown-unclosed-inline-code",
+      "response": {"choices": [{"message": {"content": "Read the unmatched `token. See the guide [2]."}}], "citations": ["https://guide.invalid/reference"]},
+      "expectedError": {"code": "WEB_INVALID_CITATION", "message": "Perplexity answer references an unavailable citation"},
+      "status": "accepted", "meaning": "An unclosed inline delimiter cannot hide the remainder of the answer."
+    },
+    {
+      "id": "markdown-inline-cannot-cross-paragraphs",
+      "response": {"choices": [{"message": {"content": "An unmatched `delimiter.\n\nSee the missing guide [2], followed by `text."}}], "citations": ["https://guide.invalid/reference"]},
+      "expectedError": {"code": "WEB_INVALID_CITATION", "message": "Perplexity answer references an unavailable citation"},
+      "status": "accepted", "meaning": "Backticks in separate paragraphs cannot pair to conceal a prose reference."
+    },
+    {
+      "id": "markdown-backtick-fence",
+      "response": {"choices": [{"message": {"content": "Review this example:\n```js\nvalues[0]\n``\nvalues[9]\n~~~~\n```\nSee the guide [1]."}}], "citations": ["https://guide.invalid/reference"]},
+      "expected": {"content": "Review this example:\n```js\nvalues[0]\n``\nvalues[9]\n~~~~\n```\nSee the guide [1].", "sources": [{"url": "https://guide.invalid/reference"}], "truncated": false},
+      "status": "accepted", "meaning": "A backtick fence ignores shorter runs and tilde runs until its proper close; [1] remains prose."
+    },
+    {
+      "id": "markdown-tilde-fence-indented",
+      "response": {"choices": [{"message": {"content": "   ~~~~ text`label\r\n   values[0, 9]\r\n ~~~~~\r\nSee the guide [1]."}}], "citations": ["https://guide.invalid/reference"]},
+      "expected": {"content": "   ~~~~ text`label\r\n   values[0, 9]\r\n ~~~~~\r\nSee the guide [1].", "sources": [{"url": "https://guide.invalid/reference"}], "truncated": false},
+      "status": "accepted", "meaning": "Tilde fences accept up to three spaces, backticks in their info text, longer closing runs and unchanged CRLF bytes."
+    },
+    {
+      "id": "markdown-fence-post-code-missing",
+      "response": {"choices": [{"message": {"content": "```js\nvalues[0]\n```\nSee the guide [2]."}}], "citations": ["https://guide.invalid/reference"]},
+      "expectedError": {"code": "WEB_INVALID_CITATION", "message": "Perplexity answer references an unavailable citation"},
+      "status": "accepted", "meaning": "Closing a fenced block restores normal missing-citation validation."
+    },
+    {
+      "id": "markdown-quoted-nested-list-fence",
+      "response": {"choices": [{"message": {"content": "> - Parent:\n>   - Example:\n>     ```js\n>     values[0]\n>     ```\n>     See the guide [1]."}}], "citations": ["https://guide.invalid/reference"]},
+      "expected": {"content": "> - Parent:\n>   - Example:\n>     ```js\n>     values[0]\n>     ```\n>     See the guide [1].", "sources": [{"url": "https://guide.invalid/reference"}], "truncated": false},
+      "status": "accepted", "meaning": "Explicit blockquote prefixes and ordinary nested list indentation retain fenced code boundaries."
+    },
+    {
+      "id": "markdown-escaped-fence",
+      "response": {"choices": [{"message": {"content": "\\```text\nSee the guide [2]."}}], "citations": ["https://guide.invalid/reference"]},
+      "expectedError": {"code": "WEB_INVALID_CITATION", "message": "Perplexity answer references an unavailable citation"},
+      "status": "accepted", "meaning": "An escaped fence opener does not turn subsequent prose into code."
+    },
+    {
+      "id": "markdown-invalid-backtick-info",
+      "response": {"choices": [{"message": {"content": "```text`label\nSee the guide [2]."}}], "citations": ["https://guide.invalid/reference"]},
+      "expectedError": {"code": "WEB_INVALID_CITATION", "message": "Perplexity answer references an unavailable citation"},
+      "status": "accepted", "meaning": "A backtick in a backtick fence's info text prevents a block opener."
+    },
+    {
+      "id": "markdown-unclosed-fence-container-exit",
+      "response": {"choices": [{"message": {"content": "> ```js\n> values[0]\nSee the missing guide [2]."}}], "citations": ["https://guide.invalid/reference"]},
+      "expectedError": {"code": "WEB_INVALID_CITATION", "message": "Perplexity answer references an unavailable citation"},
+      "status": "accepted", "meaning": "An unclosed fence ends with its explicit container and cannot consume following outer prose."
+    },
+    {
+      "id": "markdown-indented-code",
+      "response": {"choices": [{"message": {"content": "Example:\n\n    values[0]\n    values[9]\n\nSee the guide [1]."}}], "citations": ["https://guide.invalid/reference"]},
+      "expected": {"content": "Example:\n\n    values[0]\n    values[9]\n\nSee the guide [1].", "sources": [{"url": "https://guide.invalid/reference"}], "truncated": false},
+      "status": "accepted", "meaning": "Indented code is recognized at a block boundary without changing the answer's whitespace."
+    },
+    {
+      "id": "markdown-indented-paragraph-citation",
+      "response": {"choices": [{"message": {"content": "An introduction.\n    See the missing guide [2]."}}], "citations": ["https://guide.invalid/reference"]},
+      "expectedError": {"code": "WEB_INVALID_CITATION", "message": "Perplexity answer references an unavailable citation"},
+      "status": "accepted", "meaning": "Indentation alone does not interrupt an existing prose paragraph or conceal its citation."
+    },
+    {
+      "id": "markdown-code-without-sources",
+      "response": {"choices": [{"message": {"content": "Read `values[0]`."}}], "citations": [], "search_results": []},
+      "expectedError": {"code": "WEB_UNSOURCED_ANSWER", "message": "Perplexity returned an answer without usable sources"},
+      "status": "accepted", "meaning": "Recognizing code does not waive the existing nonblank-answer source requirement."
+    },
+    {
+      "id": "markdown-heading-boundary",
+      "response": {"choices": [{"message": {"content": "# Unmatched `heading\nSee the missing guide [2] before a `literal marker."}}], "citations": ["https://guide.invalid/reference"]},
+      "expectedError": {"code": "WEB_INVALID_CITATION", "message": "Perplexity answer references an unavailable citation"},
+      "status": "accepted", "meaning": "An unmatched delimiter in a heading cannot pair with a later paragraph to hide [2]."
+    }
+  ]
+}
