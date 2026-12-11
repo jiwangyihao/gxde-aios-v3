@@ -94,10 +94,10 @@ class PanelRaster:
         self.fshape = frame.shape
         self.ft = np.fft.rfft2(ref, s=self.fshape)
 
-    def raster(self):
+    def capture(self):
         from io import BytesIO
         from PIL import Image
-        np = self.np
+
         self.wm.owned()
         result = sp.run(['/lab/usr/bin/grim', '-s', '1', '-t', 'ppm', '-o', 'WL-1', '-'],
                         env=self.wm.private.control_env, cwd='/tmp', stdout=sp.PIPE, stderr=sp.DEVNULL,
@@ -106,6 +106,13 @@ class PanelRaster:
                 'private-output-capture-failed')
         img = Image.open(BytesIO(result.stdout))
         require(img.width <= 2048 and img.height <= 2048, 'unbounded-private-output')
+        return img.convert('RGB')
+
+    def raster(self):
+        from PIL import Image
+
+        img = self.capture()
+        np = self.np
         size = img.size
         scaled = np.asarray(img.convert('L').resize((img.width//2,img.height//2), Image.Resampling.BOX), dtype=np.float32)
         grad = np.abs(np.diff(scaled, axis=1, prepend=scaled[:,:1])) + np.abs(np.diff(scaled, axis=0, prepend=scaled[:1,:]))
@@ -124,6 +131,20 @@ class PanelRaster:
         score = round(float(scores[y,x]), 4)
         return {'reference': self.fp, 'score': score, 'match': score >= .76,
                 'distinctlyAbsent': score <= .52, 'x': 2*int(x), 'y': 2*int(y), 'captureExit': 0}
+
+    def restored_panel(self, fullscreen_frame, panel):
+        from PIL import ImageChops
+
+        frame = self.capture()
+        require(frame.size == fullscreen_frame.size, 'private-output-mode-changed')
+        bounds = ImageChops.difference(fullscreen_frame, frame).getbbox()
+        width, height = panel.rect[2:]
+        # The peer paints the same buffer at maximized and fullscreen size.
+        # Returning in a passive layer can change the panel width, position and styling.
+        visible = bool(bounds and width > 0 and height > 0
+                       and abs(bounds[2] - bounds[0] - width) <= 4
+                       and abs(bounds[3] - bounds[1] - height) <= 4)
+        return {'changedBounds': bounds, 'panelSize': (width, height), 'visible': visible}
 
 
 class Windows(Accessibility):
@@ -316,7 +337,9 @@ def test(report, children, observers):
         actual=wm.listing();roles={chatwl:'chat',panelwl:'portal',peerwl:'foreground'}
         require(all(row in roles for row in actual),'unowned-managed-toplevel')
         return [roles[(aid,title)] for aid,title in actual if private.command(WLRCTL,'toplevel','find','app_id:'+aid,'title:'+title,'state:active',allowed=(0,1)).returncode==0]
+    fullscreen_frame = None
     def observe(label,mx,full,policy,previous=None):
+        nonlocal fullscreen_frame
         wm.owned();before=host.ask('observe');require(before==base,'business-state-changed-before-'+label)
         def configured():
             state=peer.command('S');report['lastConfigure']={'at':label,**state}
@@ -324,12 +347,26 @@ def test(report, children, observers):
         state=wait_for('compositor-did-not-configure-'+label,configured,4)
         require(peer_native()[0]==peer_id,'native-foreground-identity-changed-'+label)
         roles_before=active_roles()
+        restored_pixels = None
         # Do not synthesize visibility from a native role, accessibility, or the requested state.
         deadline=time.monotonic()+1.5
         while True:
             flags={'active':wm.state(peer,'active'),'maximized':wm.state(peer,'maximized'),'fullscreen':wm.state(peer,'fullscreen')}
-            pixels=raster.observe();nodes=native_panel(); visible=qt.locate('传送门') is not None
-            if (full and policy and not visible and pixels['distinctlyAbsent']) or (not (full and policy) and visible and pixels['match']) or time.monotonic()>=deadline:break
+            pixels = raster.observe()
+            nodes = native_panel()
+            frame = qt.locate('传送门')
+            visible = frame is not None
+            if policy and full and not visible and pixels['distinctlyAbsent']:
+                fullscreen_frame = raster.capture()
+                break
+            if policy and label == 'return-to-maximized' and frame and fullscreen_frame is not None:
+                restored_pixels = raster.restored_panel(fullscreen_frame, frame)
+                if restored_pixels['visible']:
+                    break
+            elif not (full and policy) and visible and pixels['match']:
+                break
+            if time.monotonic() >= deadline:
+                break
             time.sleep(.05)
         again=peer.command('S');active=active_roles();after=host.ask('observe');svc.attest()
         require(all(again[k]==state[k] for k in ('maximized','fullscreen')), 'state-changed-during-capture-'+label)
@@ -339,6 +376,8 @@ def test(report, children, observers):
                       'keyboardFocused':again['keyboardFocused'],'keyboardEnterCount':again['enters'],'keyboardLeaveCount':again['leaves']},
              'portal':{'nativeRegistered':bool(nodes),'accessibleShowing':visible,'pixels':pixels},
              'signalCount':len(svc.events),'A':after['A'],'B':after['B']}
+        if restored_pixels is not None:
+            row['portal']['restoredPixels'] = restored_pixels
         report['stages'].append(row)
         return again
     start=observe('ordinary',False,False,True)
@@ -364,7 +403,7 @@ def test(report, children, observers):
                             'foregroundKeptKeyboardThroughFourStates':focus_kept,
                             'foregroundKeptKeyboardWithPolicyOff':off_kept,
                             'maximizedNotPolicyHidden':stage['maximized']['portal']['accessibleShowing'],
-                            'drawnOnReturningToMaximized':stage['return-to-maximized']['portal']['pixels']['match'],
+                            'drawnOnReturningToMaximized':stage['return-to-maximized']['portal'].get('restoredPixels', {}).get('visible', False),
                             'offRetained':off['accessibleShowing']}
     # Only a genuine forwarded --portal may replace the passive layer with a focusable toplevel.
     before_open = peer.command('S')
