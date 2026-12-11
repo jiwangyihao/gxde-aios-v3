@@ -1,0 +1,108 @@
+{
+  "kind": "synthetic-owned-loopback-only",
+  "cases": [
+    {
+      "id": "shuffled-structured-sources",
+      "response": {
+        "choices": [{"message": {"content": "ANSWER_ONLY: Alpha [1] differs from Beta [2]."}}],
+        "citations": ["https://alpha.invalid/source", "https://beta.invalid/source"],
+        "search_results": [
+          {"url": "https://beta.invalid/source", "title": "Beta source", "snippet": "BETA_SNIPPET_ONLY", "date": "2026-12-02"},
+          {"url": "https://alpha.invalid/source", "title": "Alpha source", "snippet": "ALPHA_SNIPPET_ONLY", "date": "2026-12-01"}
+        ]
+      },
+      "expected": {
+        "content": "ANSWER_ONLY: Alpha [1] differs from Beta [2].",
+        "sources": [
+          {"url": "https://beta.invalid/source", "title": "Beta source", "snippet": "BETA_SNIPPET_ONLY", "publishedAt": "2026-12-02"},
+          {"url": "https://alpha.invalid/source", "title": "Alpha source", "snippet": "ALPHA_SNIPPET_ONLY", "publishedAt": "2026-12-01"}
+        ],
+        "truncated": false
+      },
+      "status": "partial",
+      "meaning": "Answer and sources are separate; source order is Beta then Alpha while inline [1] points to Alpha. Original citation numbering is not represented."
+    },
+    {
+      "id": "missing-structured-sources",
+      "response": {
+        "choices": [{"message": {"content": "ANSWER_ONLY: Alpha [1] differs from Beta [2]."}}],
+        "citations": ["https://alpha.invalid/source", "https://beta.invalid/source"]
+      },
+      "expected": {
+        "content": "ANSWER_ONLY: Alpha [1] differs from Beta [2].",
+        "sources": [{"url": "https://alpha.invalid/source"}, {"url": "https://beta.invalid/source"}],
+        "truncated": false
+      },
+      "status": "accepted",
+      "meaning": "Missing structured sources falls back to citation URLs in original order; metadata is absent, not fabricated."
+    },
+    {
+      "id": "empty-structured-sources",
+      "response": {
+        "choices": [{"message": {"content": "ANSWER_ONLY: Alpha [1] differs from Beta [2]."}}],
+        "citations": ["https://alpha.invalid/source", "https://beta.invalid/source"],
+        "search_results": []
+      },
+      "expected": {
+        "content": "ANSWER_ONLY: Alpha [1] differs from Beta [2].",
+        "sources": [],
+        "truncated": false
+      },
+      "status": "partial",
+      "meaning": "Explicit empty structured sources suppress citation fallback; answer references have no returned source objects."
+    },
+    {
+      "id": "missing-all-sources",
+      "response": {"choices": [{"message": {"content": "ANSWER_ONLY: No source fields supplied."}}]},
+      "expected": {"content": "ANSWER_ONLY: No source fields supplied.", "sources": [], "truncated": false},
+      "status": "accepted",
+      "meaning": "Answer-only wire response remains answer-only; no source URL is invented."
+    },
+    {
+      "id": "empty-answer-and-sources",
+      "response": {"choices": [{"message": {"content": ""}}], "citations": [], "search_results": []},
+      "expected": {"sources": [], "truncated": false},
+      "status": "accepted",
+      "meaning": "Empty generated content is omitted, not converted into a source or a success narrative."
+    },
+    {
+      "id": "http-401",
+      "httpStatus": 401,
+      "response": {"error": {"message": "Synthetic unauthorized"}},
+      "expectedError": {"code": "WEB_PROVIDER_ERROR", "message": "Synthetic unauthorized"},
+      "status": "partial",
+      "meaning": "Native error preserves API message and WebError code, but no HTTP status field."
+    },
+    {
+      "id": "http-429",
+      "httpStatus": 429,
+      "response": {"error": "Synthetic rate limit"},
+      "expectedError": {"code": "WEB_PROVIDER_ERROR", "message": "Synthetic rate limit"},
+      "status": "partial",
+      "meaning": "Rate limiting throws the official generic provider code without a separate HTTP status; there is no retry or second executor."
+    },
+    {
+      "id": "malformed-json",
+      "rawResponse": "not-json",
+      "expectedError": {"code": "WEB_PROVIDER_ERROR", "messagePrefix": "Perplexity returned an unprocessable response body:"},
+      "status": "accepted",
+      "meaning": "Unparseable upstream response is not replaced with fabricated empty success."
+    },
+    {
+      "id": "null-structured-sources",
+      "response": {"choices": [{"message": {"content": "ANSWER_ONLY: Invalid source shape."}}], "search_results": null},
+      "expectedError": {"code": "WEB_PROVIDER_ERROR", "messagePrefix": "Perplexity returned an unprocessable response body:"},
+      "status": "accepted",
+      "meaning": "Null structured sources fail instead of silently falling back or claiming a valid empty source list."
+    },
+    {
+      "id": "redirect-refused",
+      "httpStatus": 302,
+      "headers": {"location": "/must-not-follow"},
+      "response": {"message": "Synthetic redirect"},
+      "expectedError": {"code": "WEB_PROVIDER_ERROR", "messagePrefix": "Perplexity search request failed:"},
+      "status": "accepted",
+      "meaning": "The unmodified native client refuses redirects before contacting the redirect target."
+    }
+  ]
+}

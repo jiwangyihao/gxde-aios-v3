@@ -1,0 +1,96 @@
+{
+  "name": "@deepseek-ai/dsh-web-search-perplexity",
+  "version": "0.2.2-rc.1",
+  "feature": "F094",
+  "candidate": "official-native-optional",
+  "entry": "lib/index.js",
+  "entrySha256": "6b93dc7a5b140ea82e042c934766427bee8e36aadd29392cd1f78e65a1577e1b",
+  "packageJsonSha256": "99f9410b55634eb1c95fba345665d892cf62ebd6ae15808aa9591e268c6e1e1c",
+  "metadata": "https://registry.npmjs.org/%40deepseek-ai%2Fdsh-web-search-perplexity/0.2.2-rc.1",
+  "source": "https://cdn.jsdelivr.net/npm/@deepseek-ai/dsh-web-search-perplexity@0.2.2-rc.1/lib/index.js",
+  "repository": "https://github.com/deepseek-ai/deepseek-harness/tree/main/packages/web/web-search-perplexity",
+  "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-web-search-perplexity/-/dsh-web-search-perplexity-0.2.2-rc.1.tgz",
+  "integrity": "sha512-Axkw9EpaAoo9SY4sjd9tYQY+t+jJPPrVArGBpZus46kTKAucYKpAVule6xve3YJqdg6xIy3Q/9wlqYTjKEDM5Q==",
+  "tarballSha256": "158eaee193dfa13ae92cb905a7d7e346982fb0a60baba0227a4da8905d0632ea",
+  "license": "MIT",
+  "licenseFile": "LICENSE",
+  "licenseSha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+  "copyright": "Copyright (c) 2026 DeepSeek",
+  "dependencies": {
+    "@deepseek-ai/schemastery": "~3.19.0"
+  },
+  "resolvedDependencyClosure": [
+    {
+      "name": "@deepseek-ai/schemastery",
+      "version": "3.19.0",
+      "license": "MIT",
+      "dependencies": {
+        "@deepseek-ai/cosmokit": "~1.9.0",
+        "@standard-schema/spec": "^1.1.0"
+      },
+      "resolved": "https://registry.npmjs.org/@deepseek-ai/schemastery/-/schemastery-3.19.0.tgz",
+      "integrity": "sha512-bDXoYQa7ghAhmdYD5VPlzKxEzJV/aKkz5l4V5h1u06z8GAPN1ROewSjvR9WiXhpa52E9fng8lpH5QdCRIQgnyQ=="
+    },
+    {
+      "name": "@deepseek-ai/cosmokit",
+      "version": "1.9.0",
+      "license": "MIT",
+      "dependencies": {},
+      "resolved": "https://registry.npmjs.org/@deepseek-ai/cosmokit/-/cosmokit-1.9.0.tgz",
+      "integrity": "sha512-5O1S53mZiJyZYcvxxD0Qv1EY7qFPSxbGyD8CbVK6gw7W9FvcXZj2YIX1ZkOqyQQ3Xt2rFkZDHJv0+V3Zmmp8CA=="
+    },
+    {
+      "name": "@standard-schema/spec",
+      "version": "1.1.0",
+      "license": "MIT",
+      "dependencies": {},
+      "resolved": "https://registry.npmjs.org/@standard-schema/spec/-/spec-1.1.0.tgz",
+      "integrity": "sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w=="
+    }
+  ],
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "~4.1.0",
+    "@deepseek-ai/dsh-web": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-launch-environment": "0.2.2-rc.1"
+  },
+  "verifiedHostPeers": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@deepseek-ai/dsh-web": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-launch-environment": "0.2.2-rc.1"
+  },
+  "installation": {
+    "method": "verified upstream tarball extraction; reuse the existing compatible Host dependency tree",
+    "lifecycleScripts": false,
+    "peerOverrides": false,
+    "bundledVendorCode": false,
+    "bundledVendorCodeScope": "This pin-only source directory, not the public release kit.",
+    "publicKitRedistribution": {
+      "archive": "dsh-web-search-perplexity-0.2.2-rc.1.tgz",
+      "license": "MIT",
+      "scope": "The public release kit redistributes the unchanged upstream archive and retains its original LICENSE."
+    },
+    "defaultEnabled": false,
+    "hostDependencyClosure": "The deployment Host retains its own lock; do not install a second Host or modify its shared lock."
+  },
+  "interface": {
+    "pluginName": "web-search-perplexity",
+    "providerId": "perplexity",
+    "service": "ctx.web.search",
+    "selectionField": "searchProvider",
+    "configFields": ["apiKey", "baseURL", "model", "maxTokens", "searchRecency"],
+    "apiKeyFallback": "PERPLEXITY_API_KEY from the DSH launch environment",
+    "endpoint": "baseURL + /chat/completions",
+    "defaultBaseURL": "https://api.perplexity.ai",
+    "proxy": "No provider-specific proxy field or environment reader; native fetch uses the Host transport policy.",
+    "result": "{content?: string, sources: {url, title?, snippet?, publishedAt?}[], truncated: false}",
+    "error": "WebError: WEB_PROVIDER_ERROR or WEB_ABORTED; no HTTP status property is projected."
+  },
+  "acceptance": {
+    "status": "partial",
+    "answerAndSources": "Distinct native content and sources fields; no prose parsing or result rewriting.",
+    "shuffledCitations": "Structured sources keep search_results order. Original citations array and citation IDs are absent from the native result; source position cannot safely be treated as the original inline reference number.",
+    "emptyStructuredSources": "An explicit search_results: [] suppresses citations fallback, even with nonempty citations and answer references.",
+    "missingStructuredSources": "Only absent search_results falls back to URL-only citations, preserving their array order.",
+    "commercialValidation": "Not performed. Synthetic loopback data only; no external API calls or production credentials."
+  }
+}
