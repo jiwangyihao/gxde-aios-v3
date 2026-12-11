@@ -305,6 +305,7 @@ def inside():
                                    text=True, timeout=3)
                     return xid if owner.returncode == 0 and owner.stdout.strip() == str(win.ui.main.pid) else None
                 win.xid = win.ui.wait('owned stock settings window', opened)
+                win.click('模型请求', 'list item')
 
             def open_editor(win):
                 open_settings_for_pricing(win); win.click('请求设置模型')
