@@ -267,6 +267,7 @@ struct PlatformBridge::ChatBackdrop final : QObject {
 PlatformBridge::PlatformBridge(QObject *parent) : QObject(parent), m_drag(createDragWatcher()),
     m_navigation(std::make_shared<WindowNavigation>()), m_theme(createPlatformTheme()),
     m_chatBackdrop(std::make_unique<ChatBackdrop>(*this, *m_theme)) {
+    connect(&m_daemonServices, &DaemonServices::changed, this, &PlatformBridge::daemonServiceStatesChanged);
     connect(m_drag.get(), &IDragWatcher::dragStarted, this, &PlatformBridge::dragEntered);
     connect(m_drag.get(), &IDragWatcher::dragEnded, this, [this] {
         const QPointer<PlatformBridge> alive(this);

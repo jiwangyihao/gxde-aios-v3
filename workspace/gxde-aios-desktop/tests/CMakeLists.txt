@@ -380,6 +380,15 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GXDE_DSH_RUNTIME_DIR)
     elseif(GXDE_GXTK7_QML_ROOT MATCHES "^(.+)/qml/?$")
         list(APPEND installed_portal_sdk_args --gxtk7-prefix "${CMAKE_MATCH_1}")
     endif()
+    set(media_artifacts "${CMAKE_BINARY_DIR}/artifacts/portal-media-services")
+    file(MAKE_DIRECTORY "${media_artifacts}")
+    foreach(locale IN ITEMS zh_CN en_US)
+        add_test(NAME portal_media_services_${locale}_x11 COMMAND bash
+            "${CMAKE_CURRENT_SOURCE_DIR}/portal_single_writer/run-isolated.sh" --media-services --locale "${locale}"
+            --app "${CMAKE_INSTALL_FULL_BINDIR}/gxde-aios-desktop" --source $<TARGET_FILE:portal_drag_source>
+            --runtime "${GXDE_DSH_RUNTIME_DIR}" --artifacts "${media_artifacts}" ${installed_portal_sdk_args})
+        set_tests_properties(portal_media_services_${locale}_x11 PROPERTIES LABELS "integration;private-x11;installation" TIMEOUT 120)
+    endforeach()
     if(TARGET portal_drag_receipt_target)
         set(mime_drag_artifacts "${CMAKE_BINARY_DIR}/artifacts/portal-drag-mime")
         file(MAKE_DIRECTORY "${mime_drag_artifacts}")

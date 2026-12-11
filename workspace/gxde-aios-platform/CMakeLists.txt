@@ -59,8 +59,10 @@ endfunction()
 gxde_library(gxde_window_effects WindowEffects theme.h)
 gxde_library(gxde_portal Portal portal.h)
 target_sources(gxde_portal PRIVATE portal-backend/local_file_opener.cpp portal-backend/shared_directory_namespace.cpp)
+target_sources(gxde_portal PRIVATE portal-backend/daemon_services.cpp portal-backend/include/gxde_portal/daemon_services.h)
 target_include_directories(gxde_portal PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/portal-backend/include>")
 install(FILES portal-backend/include/gxde_portal/local_file_opener.h portal-backend/include/gxde_portal/shared_directory_namespace.h
+    portal-backend/include/gxde_portal/daemon_services.h
     DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/gxde_portal")
 gxde_library(gxde_audio_metadata AudioMetadata audio_metadata.h)
 target_sources(gxde_audio_metadata PRIVATE media/audio_metadata.cpp)

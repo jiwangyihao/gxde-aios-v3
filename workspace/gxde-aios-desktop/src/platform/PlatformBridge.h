@@ -5,12 +5,14 @@
 #include <QVariantList>
 #include <gxde_platform/portal.h>
 #include <gxde_platform/theme.h>
+#include <gxde_portal/daemon_services.h>
 
 class PlatformBridge final : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool available READ available NOTIFY changed)
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(QString settingsStatus READ settingsStatus NOTIFY changed)
+    Q_PROPERTY(QVariantMap daemonServiceStates READ daemonServiceStates NOTIFY daemonServiceStatesChanged)
     Q_PROPERTY(QVariantList windows READ windows NOTIFY windowsChanged)
     Q_PROPERTY(bool gridRequiresDrag READ gridRequiresDrag CONSTANT)
     Q_PROPERTY(bool nativeGridActive READ nativeGridActive NOTIFY nativeGridActiveChanged)
@@ -32,6 +34,8 @@ public:
     bool available() const { return m_available; }
     QString status() const { return m_status; }
     QString settingsStatus() const;
+    QVariantMap daemonServiceStates() const { return m_daemonServices.states(); }
+    Q_INVOKABLE void refreshDaemonServiceStates() { m_daemonServices.refresh(); }
     QVariantList windows() const { return m_windows; }
     bool fullscreen() const { return m_fullscreen; }
     bool gridRequiresDrag() const;
@@ -64,6 +68,7 @@ public:
     Q_INVOKABLE void copyText(const QString &text);
 signals:
     void changed();
+    void daemonServiceStatesChanged();
     void windowsChanged();
     void gridChanged();
     void nativeGridActiveChanged();
@@ -88,6 +93,7 @@ private:
     void setNativeGridActive(bool active);
     void setWindows(QVariantList rows);
     bool report(const gxde::platform::Status &result);
+    gxde::platform::DaemonServices m_daemonServices;
     std::unique_ptr<gxde::platform::IDragWatcher> m_drag;
     std::shared_ptr<WindowNavigation> m_navigation;
     std::unique_ptr<gxde::platform::PlatformTheme> m_theme;
