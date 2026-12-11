@@ -1,7 +1,7 @@
 // Boot the installed recipe twice. This observer never submits, edits, or seeds a session.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { glob, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { Server } from 'node:http';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
@@ -22,7 +22,7 @@ process.stderr.write = quiet;
 const emit = (prefix, value) => stdout(prefix + (value === undefined ? '' : ' ' + JSON.stringify(value)) + '\n');
 const sha = value => createHash('sha256').update(value).digest('hex');
 const wire = {sessionPrompts: 0, observerPrompts: 0, walletCommands: 0,
-  balanceViews: 0, balanceActions: 0, sessionCreates: 0, prompts: []};
+  balanceViews: 0, balanceActions: 0, sessionCreates: 0, settingsMutations: 0, prompts: []};
 const originalEmit = Server.prototype.emit;
 // Passive observation of genuine installed HTTP inputs. No replacement handler,
 // synthetic RPC response, invocation of a command, or alteration of a request.
@@ -34,6 +34,7 @@ Server.prototype.emit = function(event, ...args) {
     if (path === '/dsh-go/v1/views/gxde-plugin-balance/balance') wire.balanceViews++;
     if (path?.startsWith('/dsh-go/v1/actions/gxde-plugin-balance/')) wire.balanceActions++;
     if (path === '/api/session/create') wire.sessionCreates++;
+    if (path === '/api/settings/mutate') wire.settingsMutations++;
     if (path === '/api/session/prompt') {
       wire.sessionPrompts++;
       const observer = request.headers['x-gxde-pricing-observer'] === '1';
@@ -91,38 +92,59 @@ async function main() {
     const link = host.ctx.get('connection').authenticatedUrl(host.ctx.get('webApp').getAdvertisedUrl());
     emit('W8_PRICING_READY', {link, identity});
     async function durable(sessionId) {
-      // The backend's read handle and the actual stored bytes are independent
-      // witnesses. The installed codec identifies rows; it never writes them.
-      const persistence = host.ctx.get('sessionPersistence');
-      const handle = await persistence.open(sessionId, 'read');
-      let events;
-      try { events = (await handle.read()).events; }
-      finally { await handle.close(); }
-      const assistants = events.filter(event => event.type === 'assistant/message');
-      assert.ok(assistants.length);
-      const encoded = assistants.map(event => JSON.stringify(sessionFormatCatalog.encodeCurrentEvent(event)));
-      const files = (await readdir(persistence.root, {recursive: true})).filter(path => /\.jsonl(?:\.zstd)?$/.test(path));
-      const matches = [];
-      for (const path of files) {
-        const physical = await readFile(join(persistence.root, path));
-        const plain = path.endsWith('.zstd') ? zstdDecompressSync(physical) : physical;
-        const lines = plain.toString('utf8').split('\n');
-        if (!encoded.every(line => lines.includes(line))) continue;
-        const rows = encoded.map((line, index) => {
-          assert.equal(lines.filter(value => value === line).length, 1);
-          const raw = Buffer.from(lines[lines.indexOf(line)] + '\n');
-          return {seq: assistants[index].seq, sha256: sha(raw), rawBase64: raw.toString('base64')};
-        });
-        matches.push({physicalSha256: sha(physical), decodedSha256: sha(plain), rows});
+      // The stock recipe stores one versioned JSONL generation per session. Only
+      // inspect this UI-created session in this run's private DSH_HOME.
+      assert.match(sessionId, /^session-[a-f0-9-]{36}$/);
+      const root = join(process.env.DSH_HOME, 'sessions');
+      const pattern = `*/${sessionId}/session.v${sessionFormatCatalog.currentVersion}.jsonl.zstd`;
+      const files = await Array.fromAsync(glob(pattern, {cwd: root}));
+      assert.equal(files.length, 1, 'session-generation-count');
+      const physical = await readFile(join(root, files[0]));
+      // Node 24 consumes one zstd frame per call. The header and appended
+      // event batches are separate frames; a header-only decode is not a log.
+      const frames = [];
+      for (let offset = 0; offset < physical.length;) {
+        const {buffer, engine} = zstdDecompressSync(physical.subarray(offset), {info: true});
+        assert.ok(engine.bytesWritten > 0 && engine.bytesWritten <= physical.length - offset);
+        frames.push(buffer);
+        offset += engine.bytesWritten;
       }
-      assert.equal(matches.length, 1, 'Expected one genuine native session artifact');
-      return {assistants, ...matches[0]};
+      const plain = Buffer.concat(frames);
+      let restore;
+      const rows = [];
+      for (let start = 0; start < plain.length;) {
+        const end = plain.indexOf(10, start);
+        assert.ok(end > start, 'incomplete-native-log-line');
+        const raw = plain.subarray(start, end + 1);
+        const value = JSON.parse(raw.toString('utf8'));
+        if (start === 0) {
+          assert.equal(value.id, sessionId);
+          assert.equal(value.cwd, join(process.cwd(), 'project'));
+          restore = sessionFormatCatalog.createRestore(value, {recovery: 'strict', validation: 'transformed'});
+        } else {
+          restore.decodeRow(value);
+          if (value.type === 'assistant/message')
+            rows.push({seq: value.seq, sha256: sha(raw), rawBase64: raw.toString('base64')});
+        }
+        start = end + 1;
+      }
+      const assistants = restore.finish().events.filter(event => event.type === 'assistant/message');
+      assert.ok(rows.length);
+      assert.deepEqual(rows.map(row => row.seq), assistants.map(event => event.seq));
+      return {assistants, rows, physicalSha256: sha(physical), decodedSha256: sha(plain), frames: frames.length};
     }
     const commands = createInterface({input: process.stdin, terminal: false});
     for await (const text of commands) {
       const command = JSON.parse(text);
       if (command.op === 'observe') emit('W8_PRICING_OBSERVE', wire);
-      else if (command.op === 'durable') emit('W8_PRICING_DURABLE', await durable(command.sessionId));
+      else if (command.op === 'durable') {
+        try { emit('W8_PRICING_DURABLE', await durable(command.sessionId)); }
+        catch (error) {
+          // Give the driver an explicit refusal instead of timing out during shutdown.
+          emit('W8_PRICING_DURABLE', {failed: true, code: error.code || error.name});
+          throw error;
+        }
+      }
       else {
         assert.equal(command.op, 'quit');
         emit('W8_PRICING_STOP', wire);

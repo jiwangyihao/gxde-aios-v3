@@ -12,7 +12,6 @@ import json
 import os
 from pathlib import Path
 import re
-import select
 import socket
 import subprocess as sp
 import sys
@@ -55,8 +54,27 @@ def inside():
     sys.path.insert(0, '/mnt/tests')
     from attachments.desktop import _CHECKED, _SHOWING, _Desktop, _private_environment, _run
     from attachments.verify import boot_display, stop
+    from balance_x11 import bounded_line
     from context_window.window import Window, area, inside as contained
     from panel_reading.window import _panel_pixels, active_owned
+
+    class PricingWindow(Window):
+        def node(self, name, role=None):
+            bounds = area(self.xid)
+            matches = [n for n in self.ui.accessibility.nodes(self.ui.main.pid, role=role)
+                       if n.name == name and contained(n, bounds)]
+            assert len(matches) <= 1, 'ambiguous-control-in-owned-window'
+            return matches[0] if matches else None
+
+        def wait_for_dialog(self, description):
+            def opened():
+                active = sp.run(['xdotool', 'getactivewindow'], capture_output=True, text=True, timeout=3)
+                if active.returncode == 1:  # Openbox may briefly have no active window during a handoff.
+                    return None
+                active.check_returncode()
+                xid = active.stdout.strip()
+                return xid if xid != self.main and _run('xdotool', 'getwindowpid', xid) == str(self.ui.main.pid) else None
+            self.xid = self.ui.wait(description, opened)
 
     root = Path('/tmp/pricing'); root.mkdir(mode=0o700)
     hp = root / 'host'; hp.mkdir(mode=0o700)
@@ -74,13 +92,20 @@ def inside():
               'limitations': 'Not a physical device, real provider bill, payment, or external service test.',
               'elf': file_digest(app), 'runtimeManifest': file_digest('/mnt/runtime/gxde-host-runtime.json'),
               'receipts': {}, 'readbacks': [], 'turns': [], 'quietReads': [], 'exits': [], 'sendClicks': [],
-              'privateEvidence': 'native-*.private.jsonl contains original synthetic event rows; do not publish those files.'}
+              'privateEvidence': 'native-{A,B}.private.jsonl are exact decompressed lines from this fixture session. Do not publish.'}
 
     def persist():
         (out / 'result.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
 
     def stage(value):
         report['stage'] = value
+        persist()
+
+    def finish_process(child, phase, role):
+        cleanup = child.poll() is None
+        stop(child)
+        report.setdefault('processReturns', []).append({'phase': phase, 'role': role, 'pid': child.pid,
+                                                       'exit': child.returncode, 'cleanupRequested': cleanup})
         persist()
 
     class Endpoint(BaseHTTPRequestHandler):
@@ -155,13 +180,9 @@ def inside():
             boot_display(stack, root, isolated_socket_dir=True, screen_size=(1800, 1200))
 
             def read_protocol(p, prefix, timeout=15):
-                deadline = time.monotonic() + timeout
-                while select.select([p.stdout], [], [], max(0, deadline - time.monotonic()))[0]:
-                    line = p.stdout.readline()
-                    assert line, 'installed-host-exited-before-receipt'
-                    if line.startswith(prefix.encode() + b' '):
-                        return json.loads(line[len(prefix) + 1:])
-                raise AssertionError('installed-host-receipt-timeout')
+                line = bounded_line(p.stdout.fileno(), timeout, 1024 * 1024)
+                assert line.startswith(prefix.encode() + b' '), 'unexpected-host-observer-receipt'
+                return json.loads(line[len(prefix) + 1:])
 
             def command(p, op, **values):
                 assert op in ('observe', 'durable')
@@ -175,7 +196,7 @@ def inside():
                 p = sp.Popen([node, '/mnt/tests/model_pricing/host.mjs', mode, receiver], stdin=sp.PIPE, stdout=sp.PIPE,
                              stderr=stack.enter_context((root / ('host-' + mode + '.private.log')).open('wb')),
                              cwd=hp, env=env, bufsize=0)
-                stack.callback(stop, p)
+                stack.callback(finish_process, p, mode, 'Host')
                 ready = read_protocol(p, 'W8_PRICING_READY', 35)
                 if mode == 'seed':
                     report['installedHost'] = ready['identity']
@@ -206,7 +227,7 @@ def inside():
                 ui = _Desktop(app, app, ui_root, {}, {}, out); stack.callback(ui.accessibility.close)
                 ui.main = sp.Popen([app, '--chat'], env=dict(ui.env, GXDE_DSH_LAUNCH_URL=link), cwd=ui_root,
                                    stdout=sp.DEVNULL, stderr=stack.enter_context((root / ('qt-' + mode + '.private.log')).open('wb')))
-                stack.callback(stop, ui.main)
+                stack.callback(finish_process, ui.main, mode, 'Qt')
                 xid = ui.window(ui.main.pid, '小埃同学', 15, 35, 1180, 900)
                 _run('xdotool', 'windowactivate', '--sync', xid)
                 assert Path('/proc', str(ui.main.pid), 'exe').samefile(app)
@@ -218,7 +239,7 @@ def inside():
                 report.setdefault('processes', []).append({'phase': mode, 'hostPid': p.pid, 'qtPid': ui.main.pid,
                     'qtVersion': '6.8.2', 'loadedSdk': {Path(path).name: file_digest(path) for path in modules},
                     'freshQtHome': True})
-                return p, rpc, ui, Window(ui, xid)
+                return p, rpc, ui, PricingWindow(ui, xid)
 
             def events(rpc, sid):
                 page = rpc('session/events', {'request': {'address': {'kind': 'session', 'sessionId': sid}, 'maxMessages': 200}})
@@ -244,12 +265,13 @@ def inside():
                 assert receiver_counts['walletEndpointRequests'] == receiver_counts['unexpectedRequests'] == receiver_counts['rejectedRequests'] == 0
                 return {'wire': wire, 'receiver': dict(receiver_counts)}
 
-            def quiet_read(label, p, before):
+            def quiet_read(label, p, before, settings_writes=0):
                 # Drain native paint/queued dispatch without synthesizing a page event.
                 time.sleep(.25)
                 after = business(p)
-                assert after == before, 'read-only-page-or-setting-triggered-business-work'
-                report['quietReads'].append({'stage': label, 'before': before, 'after': after})
+                expected_wire = {**before['wire'], 'settingsMutations': before['wire']['settingsMutations'] + settings_writes}
+                assert after['wire'] == expected_wire and after['receiver'] == before['receiver'], 'unexpected-business-work'
+                report['quietReads'].append({'stage': label, 'before': before, 'after': after, 'explicitSettingsWrites': settings_writes})
 
             def capture(win, name, nodes, visible_nodes=None):
                 assert nodes and active_owned(win.ui, win.xid)
@@ -294,19 +316,13 @@ def inside():
                 win.ui.wait('rendered ' + name, lambda: (n := win.node(name)) and n.text == value)
 
             def open_settings_for_pricing(win):
+                assert win.xid == win.main
                 win.key('ctrl+comma')
-                def opened():
-                    result = sp.run(['xdotool', 'getactivewindow'], stdout=sp.PIPE, stderr=sp.DEVNULL,
-                                    text=True, timeout=3)
-                    if result.returncode != 0 or not result.stdout.strip():
-                        return None
-                    xid = result.stdout.strip()
-                    if xid == win.main:
-                        return None
-                    owner = sp.run(['xdotool', 'getwindowpid', xid], stdout=sp.PIPE, stderr=sp.DEVNULL,
-                                   text=True, timeout=3)
-                    return xid if owner.returncode == 0 and owner.stdout.strip() == str(win.ui.main.pid) else None
-                win.xid = win.ui.wait('owned stock settings window', opened)
+                win.wait_for_dialog('owned stock settings window')
+                title = _run('xdotool', 'getwindowname', win.xid)
+                assert title.split(' — ')[0] == '工作台设置', 'not-the-workbench-settings-dialog'
+                transient = re.search(r'0x[0-9a-fA-F]+', _run('xprop', '-id', win.xid, 'WM_TRANSIENT_FOR'))
+                assert transient and int(transient[0], 16) == int(win.main), 'settings-not-transient-to-chat'
                 win.click('模型请求', 'list item')
 
             def open_editor(win):
@@ -314,11 +330,16 @@ def inside():
                 win.click('选择请求设置模型：pricing-test / sample', 'list item')
                 win.click('计价单位', 'radio button')
                 win.ui.wait('Pricing radio selected', lambda: (n := win.node('计价单位', 'radio button')) and n.states & _CHECKED)
+                form = {'qtPid': win.ui.main.pid, 'settingsXid': win.xid, 'chatXid': win.main,
+                        'checkedRadio': '计价单位', 'writableFields': []}
+                report.setdefault('settingsForms', []).append(form)
                 for name in ('计价分母（token）', '报价币种', '输入单价', '输出单价',
                              '缓存读取单价（可选）', '缓存写入单价（可选）'):
                     node = reach_control(win, name)
-                    assert node.states & _SHOWING
+                    assert node.enabled and node.states & _SHOWING, 'pricing-field-not-writable'
+                    form['writableFields'].append(name)
                 report['pricingRadioSelected'] = True
+                persist()
 
             def save_rate(win, rpc, units, label):
                 for name, value in [('报价币种', 'USD'), ('输入单价', '2'), ('输出单价', '4'), ('计价分母（token）', str(units))]:
@@ -419,14 +440,16 @@ def inside():
                 quiet_read(label, p, before)
 
             def native_snapshot(p, rpc, sid, label):
+                stage('persisted-' + label)
                 value = command(p, 'durable', sessionId=sid)
+                assert not value.get('failed'), 'native-generation-not-readable: ' + str(value.get('code'))
                 assert value['assistants'] == assistants(events(rpc, sid)), 'full-native-and-public-assistant-rows-differ'
                 assert [r['seq'] for r in value['rows']] == [r['seq'] for r in value['assistants']]
                 for row in value['rows']:
                     raw = base64.b64decode(row['rawBase64'], validate=True)
                     assert digest(raw) == row['sha256'] and key.encode() not in raw
                 report.setdefault('nativeSnapshots', {})[label] = {
-                    'physicalSha256': value['physicalSha256'], 'decodedSha256': value['decodedSha256'],
+                    'physicalSha256': value['physicalSha256'], 'decodedSha256': value['decodedSha256'], 'frames': value['frames'],
                     'rows': [{'seq': row['seq'], 'sha256': row['sha256']} for row in value['rows']]}
                 return value
 
@@ -579,7 +602,7 @@ def inside():
             before = business(p); open_editor(win); qb = save_rate(win, rpc, 1000, 'B'); win.close_dialog()
             assert qb['revision'] != qa['revision'] and history(rpc, sid) == a
             assert [r['marker'] for r in requests] == list(MARKERS[:4])
-            quiet_read('rate-B-saved-without-send', p, before)
+            quiet_read('rate-B-saved-without-send', p, before, settings_writes=1)
             assert native_snapshot(p, rpc, sid, 'A-after-rate-edit') == a_native
             fees(p, rpc, ui, win, sid, a_row, 'A-still-latest-after-rate-B')
 
@@ -601,7 +624,7 @@ def inside():
             p, rpc, ui, win = start('reopen')
             assert p.pid != pid and ui.main.pid != qtpid
             before = business(p)
-            assert before['wire']['sessionPrompts'] == 0
+            assert before['wire']['sessionPrompts'] == before['wire']['settingsMutations'] == 0
             entries = ui.wait('one cold native sidebar row', lambda: [n for n in ui.nodes() if n.name.startswith('打开会话：')])
             assert len(entries) == 1
             win.sidebar(entries[0].name.removeprefix('打开会话：'))
@@ -620,7 +643,7 @@ def inside():
             quiet_read('entire-cold-open-and-pages', p, before)
             quit(p, ui, win, 'reopen', before)
             report.update(passed=True, stage='complete', coldFullUsageUnchanged=True,
-                          coldFullNativeRowsByteAndFieldUnchanged=True, quotaWritesFromObserver=0,
+                          coldFullNativeRowsByteAndFieldUnchanged=True,
                           realRequests=len(requests), walletEndpointRequests=receiver_counts['walletEndpointRequests'],
                           noRateUnknown=True, missingUsageUnknown=True, explicitReportedZeroDistinctFromAbsent=True)
             persist()
