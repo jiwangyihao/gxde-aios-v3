@@ -7,11 +7,11 @@ import type { WorkspaceRegistry } from '@deepseek-ai/dsh-workspace';
 import type { SessionController, SessionCreateValue } from '@deepseek-ai/dsh-api-session-controller';
 import { dshHomePath } from '@deepseek-ai/dsh-home-paths';
 import { resolveHostId } from '@gxde-aios/plugin-kit/host';
+import { CatalogMetadataController } from './catalog-metadata.js';
 import { mountWorkspacePanel } from './panel.js';
 import { LegacyArchive } from './legacy.js';
 import { ForkReceipts, type ForkSourceReceipt } from './fork-sources.js';
 import { mountForkReceipts } from './fork-observer.js';
-import { CatalogMetadataController } from './catalog-metadata.js';
 import { mountUsageCost } from './usage-cost.js';
 export type { ForkSourceReceipt } from './fork-sources.js';
 
