@@ -1,0 +1,20 @@
+{
+  "name": "gxde-contract-attachment-panel",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.mjs",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "peerDependencies": { "@dsh-go/plugin-kit": "0.1.0" },
+  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } },
+  "dshGo": {
+    "v": 1,
+    "title": "Attachment contract",
+    "contributes": { "panels": [
+      { "id": "attachment", "title": "Submitted image", "placement": ["session.tab"] }
+    ] }
+  }
+}
