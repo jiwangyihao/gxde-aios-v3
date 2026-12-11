@@ -17,7 +17,7 @@ PROVIDERS = ('exa', 'perplexity')
 HOST_PACKAGES = {'@deepseek-ai/cordis': '4.1.0', '@deepseek-ai/schemastery': '3.19.0',
                  '@deepseek-ai/dsh-web': '0.2.2-rc.1', '@deepseek-ai/dsh-launch-environment': '0.2.2-rc.1'}
 REPLAY_FILES = ('release.py', 'README.md', 'run.sh', 'installed-search.mjs', 'exa/cases.mjs',
-                'stage-result.mjs', 'check-exit.py', 'perplexity/fixtures.json')
+                'stage-result.mjs', 'check-exit.py', 'perplexity/fixtures.json', 'cited-sources.mjs')
 
 
 def require(ok, message):

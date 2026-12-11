@@ -34,3 +34,15 @@ Replace `all` with `F093`, `F094` or `F095` for one row. Inputs include syntheti
 The replay records the Node exit (`F094.node.exit` for F094), the validated stage exit (`F094.exit`) and the overall exit (`run.exit`). A stage passes only after Host shutdown, receiver drain and verification of its complete result file. A missing or partially written result is a failure, even if the Host exited zero.
 
 To check the exit contract, pass a known-good F094 fixture file and a private copy with only the first expected source order reversed (not the provider response). `python3 check-exit.py "$HOST" "$NEW_PRIVATE_OUTPUT" "$POSITIVE_FIXTURE" "$WRONG_ORDER_FIXTURE"` passes only if the positive run succeeds and the unchanged verifier rejects the negative run at all exit boundaries.
+
+### Follow the sources on the installed search card
+
+On Linux, give the isolated replay the directory containing a Playwright-compatible Chromium `chrome` executable and its resources. Use the verified adapter tarballs included in the kit. From `vendor-search/`, run
+
+```sh
+sh run.sh "$HOST" "$NEW_EVIDENCE" cited-sources "$PWD/tarballs" "$CHROMIUM_DIR"
+```
+
+The stock DSH client opens two source links for Exa and two for Perplexity. The providers list the same two local documents in different orders. The test checks the card title and excerpt, the URL including its query and fragment, the received GET, the HTTP response bytes, and the visible text at the destination. The Perplexity response supplies metadata in reverse citation order. `cited-sources.json` records the four visits and the number of visits before each pair of clicks. `cited-sources.node.exit`, `cited-sources.exit` and `run.exit` record the process, receipt-check and outer exits.
+
+The Linux server runner supplies the browser's isolation. It starts headless Chromium with a disposable profile inside the existing unprivileged bubblewrap namespace. The browser uses that outer sandbox with its nested Chromium sandbox disabled. The two source documents live on a separate loopback address from the authenticated Host.
