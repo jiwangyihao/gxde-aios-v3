@@ -22,6 +22,17 @@ WorkbenchDialog {
     readonly property var request: session ? session.requestAccounting || ({}) : ({})
     readonly property var estimate: request.estimatedCost || ({})
     readonly property var rate: estimate.rate || ({})
+    readonly property bool hasFrozenEstimate: {
+        const amount = estimate.amount
+        const denominator = estimate.perTokens
+        return typeof amount === "number" && Number.isFinite(amount) && amount >= 0
+            && typeof estimate.currency === "string" && /^[A-Z]{3}$/.test(estimate.currency)
+            && typeof estimate.source === "string" && estimate.source.length > 0
+            && typeof estimate.revision === "string" && estimate.revision.length > 0
+            && rate.currency === estimate.currency && rate.perTokens === denominator
+            && rate.source === estimate.source && rate.revision === estimate.revision
+            && Number.isSafeInteger(denominator) && denominator > 0
+    }
     readonly property var reportedTotals: session ? session.reportedTotals || ({}) : ({})
     frameWidth: Math.max(280, Math.min(660, transientParent ? transientParent.width - 2 * shadowRadius - 24 : 660))
     frameHeight: Math.max(280, Math.min(480, transientParent ? transientParent.height - 2 * shadowRadius - 24 : 480))
@@ -154,43 +165,48 @@ WorkbenchDialog {
                     Line { font.bold: true; text: qsTr("费用记录（估价不等于账单）") }
                     Line { text: qsTr("最近一次上游实报费用：%1").arg(root.amount(root.request.reportedCost)) }
                     Line {
-                        text: root.estimate.amount !== undefined
+                        text: root.hasFrozenEstimate
                               ? qsTr("最近一次%1：%2").arg(root.estimateKind()).arg(root.amount(root.estimate))
                               : qsTr("费用估价：不可用（未记录完整用量或适用费率）")
                     }
                     Line {
-                        visible: Object.keys(root.rate).length > 0
+                        visible: root.hasFrozenEstimate
+                        text: qsTr("已保存的计价分母：%1 tokens").arg(String(root.estimate.perTokens))
+                    }
+                    Line {
+                        visible: root.hasFrozenEstimate
+                        text: qsTr("已保存费率修订：%1").arg(root.estimate.revision)
+                    }
+                    Line {
+                        visible: root.hasFrozenEstimate
                         text: qsTr("输入单价：%1 · 输出单价：%2").arg(root.unitRate(root.rate.input)).arg(root.unitRate(root.rate.output))
                     }
                     Line {
-                        visible: root.rate.cachedRead !== undefined || root.rate.cachedWrite !== undefined
+                        visible: root.hasFrozenEstimate && (root.rate.cachedRead !== undefined || root.rate.cachedWrite !== undefined)
                         text: qsTr("缓存读单价：%1 · 缓存写单价：%2").arg(root.unitRate(root.rate.cachedRead)).arg(root.unitRate(root.rate.cachedWrite))
                     }
                     Line {
-                        visible: Object.keys(root.rate).length > 0
+                        visible: root.hasFrozenEstimate
                         text: qsTr("地区：%1 · 部署范围：%2").arg(root.rate.region || qsTr("未提供")).arg(root.rate.deploymentScope || qsTr("未提供"))
                     }
                     Line {
-                        visible: Object.keys(root.rate).length > 0
+                        visible: root.hasFrozenEstimate
                         text: qsTr("费率来源：%1").arg(root.rate.source || root.estimate.source || qsTr("未提供"))
                     }
+
                     Line {
-                        visible: !!root.rate.origin
-                        text: qsTr("费率端点：%1").arg(root.rate.origin || "")
+                        visible: root.hasFrozenEstimate
+                        text: qsTr("费率证据复核时间：%1").arg(root.evidenceTime(root.rate.reviewedAt))
                     }
                     Line {
-                        visible: Object.keys(root.rate).length > 0
-                        text: qsTr("费率版本：%1 · 证据复核时间：%2").arg(root.rate.revision || qsTr("未提供")).arg(root.evidenceTime(root.rate.reviewedAt))
-                    }
-                    Line {
-                        visible: root.estimate.at !== undefined
+                        visible: root.hasFrozenEstimate && root.estimate.at !== undefined
                         text: qsTr("请求时间：%1").arg(root.evidenceTime(root.estimate.at))
                     }
                     Line {
-                        visible: root.rate.effectiveFrom !== undefined || root.rate.effectiveTo !== undefined
+                        visible: root.hasFrozenEstimate && (root.rate.effectiveFrom !== undefined || root.rate.effectiveTo !== undefined)
                         text: qsTr("估价证据覆盖：%1 ≤ 请求时间 < %2").arg(root.evidenceTime(root.rate.effectiveFrom)).arg(root.evidenceTime(root.rate.effectiveTo))
                     }
-                    Line { text: qsTr("仅显示请求时保存的估价，不代表供应商账单；不同币种不折算、不合并。") }
+                    Line { text: qsTr("仅显示最近一次请求在请求时保存的估价快照，不按当前设置重算，也不代表供应商账单；不同币种不折算、不合并。") }
                     Repeater {
                         model: Object.keys(root.reportedTotals)
                         delegate: Line {

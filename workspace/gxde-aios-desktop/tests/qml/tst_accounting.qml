@@ -113,7 +113,8 @@ Item {
                 const intlRate = Object.assign({}, cnRate, {currency: "USD", perTokens: 1000000, input: 7, output: 11,
                     source: "https://rates.invalid/intl", origin: "https://intl.invalid", region: "intl", revision: "fixture-intl"})
                 const request = (rate, amount) => ({provider: "synthetic", model: "same-model", usage: {inputTokens: 0, outputTokens: 0},
-                    estimatedCost: {amount: amount, currency: rate.currency, source: rate.source, at: 1792696280000, rate: rate}})
+                    estimatedCost: {amount: amount, currency: rate.currency, source: rate.source, perTokens: rate.perTokens,
+                        revision: rate.revision, at: 1792696280000, rate: rate}})
                 const quoted = (kind, amount) => qsTr("最近一次%1：%2").arg(kind).arg(amount)
                 const input = (a, b) => qsTr("输入单价：%1 · 输出单价：%2").arg(a).arg(b)
                 try {
@@ -123,17 +124,20 @@ Item {
                     details.open()
                     tryVerify(() => details.active && label(quoted(qsTr("公开参考费率估价"), "0 CNY")))
                     verify(label(qsTr("最近一次上游实报费用：%1").arg("0 CNY")))
+                    verify(label(qsTr("已保存的计价分母：%1 tokens").arg("1000")))
+                    verify(label(qsTr("已保存费率修订：%1").arg("fixture-cn")))
                     verify(label(input("3 CNY / 1000 tokens", "9 CNY / 1000 tokens")))
                     const source = label(qsTr("费率来源：%1").arg(cnSource))
                     verify(source)
                     compare(source.textFormat, Text.PlainText)
                     verify(label(qsTr("地区：%1 · 部署范围：%2").arg("cn").arg("regional")))
-                    verify(label(qsTr("费率版本：%1 · 证据复核时间：%2").arg("fixture-cn").arg("2026-10-22T19:11:19.889Z")))
+                    verify(label(qsTr("费率证据复核时间：%1").arg("2026-10-22T19:11:19.889Z")))
                     verify(label(qsTr("会话上游实报合计（%1）：%2").arg("CNY").arg("0 CNY")))
                     verify(label(qsTr("会话上游实报合计（%1）：%2").arg("USD").arg("0.75 USD")))
                     verify(label(qsTr("会话上游实报合计（%1）：%2").arg("EUR").arg(qsTr("未报告"))))
                     regional.requestAccounting = request(intlRate, 0.25)
                     tryVerify(() => label(quoted(qsTr("公开参考费率估价"), "0.25 USD")))
+                    verify(label(qsTr("已保存的计价分母：%1 tokens").arg("1000000")))
                     verify(label(input("7 USD / 1000000 tokens", "11 USD / 1000000 tokens")))
                     verify(!label(input("3 CNY / 1000 tokens", "9 CNY / 1000 tokens")))
                     verify(label(qsTr("最近一次上游实报费用：%1").arg(qsTr("未报告"))))
@@ -145,6 +149,7 @@ Item {
                         tryVerify(() => label(qsTr("费用估价：不可用（未记录完整用量或适用费率）")))
                         verify(!label(input("7 USD / 1000000 tokens", "11 USD / 1000000 tokens")))
                         verify(!label(qsTr("地区：%1 · 部署范围：%2").arg("intl").arg("regional")))
+                        verify(label(qsTr("仅显示最近一次请求在请求时保存的估价快照，不按当前设置重算，也不代表供应商账单；不同币种不折算、不合并。")))
                     }
                     compare(fixture.queries, queriesBefore)
                 } finally {

@@ -2688,14 +2688,6 @@ First 32 bytes (hex): %5</translation>
             <translation>Rate source: %1</translation>
         </message>
         <message>
-            <source>费率端点：%1</source>
-            <translation>Rate endpoint: %1</translation>
-        </message>
-        <message>
-            <source>费率版本：%1 · 证据复核时间：%2</source>
-            <translation>Rate revision: %1 · Evidence reviewed at: %2</translation>
-        </message>
-        <message>
             <source>请求时间：%1</source>
             <translation>Request time: %1</translation>
         </message>
@@ -2704,8 +2696,20 @@ First 32 bytes (hex): %5</translation>
             <translation>Estimate evidence coverage: %1 ≤ request time &lt; %2</translation>
         </message>
         <message>
-            <source>仅显示请求时保存的估价，不代表供应商账单；不同币种不折算、不合并。</source>
-            <translation>Only the estimate saved at request time is shown, not a provider bill. Currencies are not converted or combined.</translation>
+            <source>仅显示最近一次请求在请求时保存的估价快照，不按当前设置重算，也不代表供应商账单；不同币种不折算、不合并。</source>
+            <translation>Only the latest request's saved estimate is shown. It is not recalculated from current settings and is not a provider bill. Different currencies are neither converted nor combined.</translation>
+        </message>
+        <message>
+            <source>已保存的计价分母：%1 tokens</source>
+            <translation>Saved pricing denominator: %1 tokens</translation>
+        </message>
+        <message>
+            <source>已保存费率修订：%1</source>
+            <translation>Saved rate revision: %1</translation>
+        </message>
+        <message>
+            <source>费率证据复核时间：%1</source>
+            <translation>Rate evidence reviewed at: %1</translation>
         </message>
         <message>
             <source>会话上游实报合计（%1）：%2</source>

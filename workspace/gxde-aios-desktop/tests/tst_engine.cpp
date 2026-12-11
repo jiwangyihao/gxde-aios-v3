@@ -3830,6 +3830,8 @@ void EngineTest::settledAccountingSurvivesRegionsAndColdHistory()
     auto *restored = engine.ensureSession(QStringLiteral("cold"));
     restored->acceptSnapshot(cold);
     QCOMPARE(restored->requestAccounting().value("estimatedCost").toMap(), frozen);
+    QCOMPARE(restored->requestAccounting().value("estimatedCost").toMap().value("perTokens").toLongLong(), qint64(1000000));
+    QCOMPARE(restored->requestAccounting().value("estimatedCost").toMap().value("revision").toString(), QStringLiteral("fixture-intl"));
     QCOMPARE(restored->requestAccounting().value("provider").toString(), QStringLiteral("synthetic"));
     QVERIFY(!restored->requestAccounting().contains("seq"));
     QCOMPARE(restored->reportedTotals(), totals.toVariantMap());

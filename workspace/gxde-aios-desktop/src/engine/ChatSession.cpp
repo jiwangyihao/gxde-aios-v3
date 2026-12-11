@@ -64,7 +64,13 @@ QVariantMap settledAccounting(const QJsonObject &usage)
         if (money.isEmpty()) continue;
         if (record.value("source").isString()) money.insert(QStringLiteral("source"), record.value("source").toString());
         if (key == "estimatedCost") {
-            // Carry the settled snapshot, never compute from current model settings.
+            // Cold stats expose one immutable event; preserve the original quote identity and unit unchanged.
+            const auto denominator = record.value("perTokens").toInteger(-1);
+            if (record.value("perTokens").isDouble() && denominator > 0 && denominator <= 9007199254740991LL
+                && record.value("perTokens").toDouble() == static_cast<double>(denominator))
+                money.insert(QStringLiteral("perTokens"), denominator);
+            if (record.value("revision").isString() && !record.value("revision").toString().isEmpty())
+                money.insert(QStringLiteral("revision"), record.value("revision").toString());
             if (record.value("rate").isObject()) money.insert(QStringLiteral("rate"), record.value("rate").toObject().toVariantMap());
             if (record.value("at").isDouble()) money.insert(QStringLiteral("at"), record.value("at").toVariant());
         }
