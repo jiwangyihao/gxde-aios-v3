@@ -2,6 +2,7 @@
 """Installed F080: real Qt export/revoke/send, native DSH, disposable private loopback and cold restart."""
 import argparse
 from contextlib import ExitStack
+from hashlib import file_digest
 from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -53,13 +54,14 @@ def inside():
         check(ok, field); report['checks'][field]=True; save()
     def generate(): return secrets.token_hex(24)
     keys = [generate(),generate()]; ambient=generate(); names=['Account A','Account B']; titles=['Account chat A','Account chat B']
+    target_key=generate();check(len({*keys,ambient,target_key})==4,'distinctSyntheticCredentials')
     model='same-model'; urls=[]; aids=[]; sids=[]; original_refs=[]; servers=[]
 
     class Receiver(ThreadingHTTPServer):
         daemon_threads=True
 
         def __init__(self, owner):
-            self.owner=owner; self.counts=[0,0,0,0]; self.expected=None; self.reply=None
+            self.key=keys[owner]; self.counts=[0,0,0,0]; self.expected=None; self.reply=None
             super().__init__(('127.0.0.1',0), Handler)
 
         def get_request(self):
@@ -74,14 +76,14 @@ def inside():
         def serve(self, method):
             s=self.server; s.counts[1 if method=='POST' else 2]+=1
             try:
-                check(not self.headers.get('Cookie') and self.headers.get('Authorization')=='Bearer '+keys[s.owner], 'receiverAuth')
+                check(not self.headers.get('Cookie') and self.headers.get('Authorization')=='Bearer '+s.key, 'receiverAuth')
                 if method=='GET':
                     check(self.path=='/v1/models','receiverListingPath')
                     payload=json.dumps({'data':[{'id':model}]}).encode(); mime='application/json'
                 else:
                     check(self.path=='/v1/chat/completions','receiverModelPath')
                     length=int(self.headers['Content-Length']); check(0<length<=1024*1024,'requestBound')
-                    raw=self.rfile.read(length); check(not any(k.encode() in raw for k in (*keys,ambient)),'noKeyInModelBody')
+                    raw=self.rfile.read(length); check(not any(k.encode() in raw for k in (*keys,ambient,target_key)),'noKeyInModelBody')
                     data=json.loads(raw); user=[text(m['content']) for m in data['messages'] if m['role']=='user']
                     check(data['model']==model and data['stream'] is True and s.expected is not None and
                           any(s.expected in m.splitlines() for m in user),'receiverRequestMatches')
@@ -167,10 +169,11 @@ def inside():
             return super()._call(bus,path,interface,method,*args)
 
     class Qt(Window):
-        def __init__(self,stack,host):
+        def __init__(self,stack,host,session_ids):
+            self.session_ids=session_ids
             work=root/('qt-'+host.phase);work.mkdir(mode=0o700);ui=_Desktop(app,app,work,{}, {},work)
             ui.accessibility.close();ui.accessibility=PublicText();stack.callback(ui.accessibility.close)
-            common=root/'qt-warm'/'desktop-home'
+            common=root/('qt-import' if host.phase=='import' else 'qt-warm')/'desktop-home'
             ui.env.update(HOME=str(common),XDG_CONFIG_HOME=str(common/'config'),XDG_DATA_HOME=str(common/'data'),XDG_CACHE_HOME=str(common/'cache'))
             ui.main=sp.Popen([app,'--chat'],env=dict(ui.env,GXDE_DSH_LAUNCH_URL=host.link),cwd=work,stdout=sp.DEVNULL,stderr=sp.DEVNULL)
             stack.callback(stop,ui.main);xid=ui.window(ui.main.pid,'小埃同学',12,35,1180,780)
@@ -210,7 +213,7 @@ def inside():
             sp.run(['xdotool','type','--clearmodifiers','--delay','1','--file','-'],input=value.encode(),stdout=sp.DEVNULL,stderr=sp.DEVNULL,check=True)
 
         def send(self,who,expected,stage):
-            h=self.host; srv=servers[who];sid=sids[who];self.sidebar(titles[who]);self.ui.click('消息草稿',action=False)
+            h=self.host; srv=servers[who];sid=self.session_ids[who];self.sidebar(titles[who]);self.ui.click('消息草稿',action=False)
             self.ui.wait('composer focus',lambda:self.ui.find('消息草稿').states & (1<<12));self.key('ctrl+a');self.key('BackSpace')
             marker=generate();srv.expected=marker;srv.reply=generate();self.type(marker)
             self.ui.wait('draft accepted input',lambda:self.ui.find('消息草稿').text==marker)
@@ -298,7 +301,7 @@ def inside():
                 h.stop()
             boot_display(life,root,isolated_socket_dir=True,screen_size=(1800,1200));_private_environment(root)
             with ExitStack() as s:
-                warm=Host(s,'warm');q=Qt(s,warm);old_qt=q.ui.main.pid;old_host=warm.proc.pid
+                warm=Host(s,'warm');q=Qt(s,warm,sids);old_qt=q.ui.main.pid;old_host=warm.proc.pid
                 q.send(0,True,'beforeRevokeA');q.send(1,True,'beforeRevokeB');q.page()
                 snap=warm.accounts();q.export(cancel=True);verified('cancelExportNoFileOrAccountWrite',not dest.exists() and warm.accounts()==snap)
                 q.ui.find('已取消导出，未写入文件。')
@@ -311,12 +314,6 @@ def inside():
                 check(patch==[{'id':'llm-pi-ai','config':{'providers':routes}}, {'id':'agent-default-model','config':{'provider':aids[0],'model':model}}], 'nativePatchShape')
                 report['exportedFields']={'patch':['id','config'],'route':sorted(routes[aids[0]]),'model':['id'],'default':['provider','model']}
                 verified('exportExcludesBothCredentials',warm.accounts()==snap)
-                with ExitStack() as deststack:
-                    imported=Host(deststack,'import');check(stable_routes(imported)==original_refs and all(not x['configured'] for x in imported.describe(original_refs).values()),'importPreservesRoutesNotCredentials')
-                    deny_listing(imported,1);imported.rpc('credentials/set',{'ref':original_refs[1],'value':keys[1]})
-                    b0=servers[1].counts.copy();listing=imported.rpc('llm/discoverModels',{'settingsNs':'llm-pi-ai','request':{'provider':aids[1]}})
-                    verified('cleanHostLoadsExportNeedsOwnCredential',any(row['id']==model for row in listing) and servers[1].counts[2]==b0[2]+1 and servers[1].counts[3]==0)
-                    imported.stop()
                 q.press('撤销凭据');q.press('取消');verified('cancelRevokeNoWrite',warm.accounts()==snap and all(v['configured'] for v in warm.describe(original_refs).values()))
                 q.press('撤销凭据');q.press('确认撤销');q.ui.wait('credential change and separate readback',lambda:any(not r['configured'] and r['id']==aids[0] for r in warm.accounts()['accounts']))
                 q.ui.wait('Qt shows unconfigured account',lambda:any('凭据：未配置' in n.name for n in q.ui.nodes()));newrefs=no_shadowed_key(warm)
@@ -325,11 +322,39 @@ def inside():
                 verified('sameOpenQtAndHostForRevokeAndRequests',q.ui.main.pid==old_qt and warm.proc.pid==old_host);history=[warm.events(sid) for sid in sids]
                 q.stop();warm.stop()
             with ExitStack() as s:
-                cold=Host(s,'cold');qc=Qt(s,cold);check(old_qt!=qc.ui.main.pid and old_host!=cold.proc.pid,'coldProcessesDistinct')
+                cold=Host(s,'cold');qc=Qt(s,cold,sids);check(old_qt!=qc.ui.main.pid and old_host!=cold.proc.pid,'coldProcessesDistinct')
                 verified('coldPreservesAccountsReferencesAndSessions',no_shadowed_key(cold)==newrefs and [cold.events(sid) for sid in sids]==history)
                 qc.page();qc.ui.wait('cold credential status',lambda:any('凭据：未配置' in n.name for n in qc.ui.nodes()));qc.leave()
                 qc.send(0,False,'coldA');qc.send(1,True,'coldB');deny_listing(cold,0);qc.stop();cold.stop()
-            verified('noUnattributedReceiverTraffic',all(s.counts[3]==0 for s in servers) and [s.counts[1] for s in servers]==[1,3] and [s.counts[2] for s in servers]==[0,1])
+            def source_profile():
+                digests=[]
+                for path in ('host/dsh/.credentials.yaml','host/dsh/profiles/web/cordis.patch.yml'):
+                    with (root/path).open('rb') as f: digests.append(file_digest(f,'sha256').digest())
+                return digests
+            before_import=source_profile()
+            with ExitStack() as s:
+                imported=Host(s,'import')
+                check(stable_routes(imported)==original_refs and all(not x['configured'] for x in imported.describe(original_refs).values()),'importPreservesRoutesNotCredentials')
+                wid=imported.rpc('workspace/create',{'request':{'path':str(root/'import/project')}})['workspace']['workspaceId']
+                dest_sids=[]
+                for title in titles:
+                    sid=imported.rpc('session/create',{'request':{'workspaceId':wid,'agentPreset':'standard'}})['sessionId']
+                    imported.rpc('session/rename',{'request':{'sessionId':sid,'title':title}});dest_sids.append(sid)
+                dest_qt=Qt(s,imported,dest_sids)
+                dest_qt.send(0,False,'importBeforeProvisionA');deny_listing(imported,1)
+                # The receiving service must observe the destination credential, not the valid source one.
+                servers[1].key=target_key
+                imported.rpc('credentials/set',{'ref':original_refs[1],'value':target_key})
+                info=imported.describe(original_refs)
+                verified('onlyDestinationBConfigured',not info[original_refs[0]]['configured'] and info[original_refs[1]].get('source')=='file')
+                dest_qt.send(0,False,'importOnlyBConfiguredA')
+                b0=servers[1].counts.copy();listing=imported.rpc('llm/discoverModels',{'settingsNs':'llm-pi-ai','request':{'provider':aids[1]}})
+                verified('cleanHostLoadsExportNeedsOwnCredential',any(row['id']==model for row in listing) and servers[1].counts[2]==b0[2]+1 and servers[1].counts[3]==0)
+                selected=imported.rpc('session/selectModel',{'request':{'sessionId':dest_sids[1],'provider':aids[1],'model':model}})['selected']
+                check(selected['provider']==aids[1] and selected['model']==model,'importBSelection')
+                dest_qt.send(1,True,'importOwnCredentialB');dest_qt.stop();imported.stop()
+            verified('targetProvisionLeavesSourceUntouched',source_profile()==before_import)
+            verified('noUnattributedReceiverTraffic',all(s.counts[3]==0 for s in servers) and [s.counts[1] for s in servers]==[1,4] and [s.counts[2] for s in servers]==[0,1])
             report['passed']=True;save()
     except Exception as e:
         # Never serialize assertion locals, private route IDs, endpoint URLs, receiver data or host errors.
