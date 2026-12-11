@@ -135,8 +135,9 @@ def inside():
                 self.send_response(200); self.send_header('Content-Type', 'text/event-stream')
                 self.send_header('Content-Length', str(len(data))); self.end_headers()
                 self.wfile.write(data); self.wfile.flush(); receipt['finished'] = True
-            except Exception:
+            except Exception as error:
                 receiver_counts['rejectedRequests'] += 1
+                receiver_counts['lastRejectedType'] = type(error).__name__
                 self.close_connection = True
 
     try:
@@ -419,7 +420,18 @@ def inside():
                     count = len([r for r in prior if r['type'] == 'turn/end'])
                     assert len(ends) <= count + 1, 'duplicate-native-turn'
                     if len(ends) == count + 1:
-                        assert ends[-1]['data']['reason']['kind'] == 'completed'
+                        reason = ends[-1]['data']['reason']
+                        if reason['kind'] != 'completed':
+                            new = [row for row in rows if row['seq'] > (prior[-1]['seq'] if prior else -1)]
+                            report['turnFailure'] = {'marker': marker, 'reasonKind': reason['kind'],
+                                'eventTypes': [row['type'] for row in new],
+                                'receiver': {'modelRequests': receiver_counts['modelRequests'],
+                                    'rejectedRequests': receiver_counts['rejectedRequests'],
+                                    'lastRejectedType': receiver_counts.get('lastRejectedType')},
+                                'providerResponses': [{'marker': row['marker'], 'finished': row['finished'],
+                                    'wireUsage': row['wireUsage']} for row in requests]}
+                            persist()
+                            raise AssertionError('native-turn-not-completed-' + reason['kind'])
                         return rows
 
                 rows = ui.wait('real native turn completed', completed, 25)
