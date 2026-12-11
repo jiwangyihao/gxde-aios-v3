@@ -19,7 +19,6 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'window_turn'))
 from desktop import Child, OPENBOX_RC, error_record, safe
 from ui import Commands, Native, UI, attest_environment, digest, process, require, same_process, wait_for
-from attachments.desktop import choose_composer_menu
 from PIL import Image
 
 OUTPUT, STATE = Path('/mnt/evidence'), Path('/mnt/profile/f014')
@@ -67,19 +66,12 @@ class ComposerUI(UI):
         return wait_for('hidden control ' + name, lambda: not any(node.name == name for node in self.nodes()))
 
     def choose_menu(self, name):
-        capture = {}
+        self.click('添加')
+        row = self.find(name, action=True)
         label = 'menu-' + str(len(self.inputs))
-        def observe(stage, popup, keys, info):
-            if stage == 'opened':
-                self.input('native-popup-selection', item=name, popupXid=popup, keys=keys)
-                _, capture['screen'] = self.image(label)
-                return
-            time.sleep(.08)  # Allow the newly highlighted row to paint before taking its picture.
-            _, selected = self.image(label + '-selected')
-            props = self.commands.text('xprop', '-id', popup, '_NET_WM_PID', 'WM_TRANSIENT_FOR', '_NET_WM_WINDOW_TYPE')
-            save(label + '.native.json', dict(capture, pid=self.pid, xid=popup, xwininfo=info,
-                                              xprop=props, selectedScreen=selected, requestedItem=name))
-        choose_composer_menu(self.pid, name, self.click, self.key, wait_for, observe)
+        _, screen = self.image(label)
+        save(label + '.native.json', {'pid': self.pid, 'requestedItem': name, 'rect': list(row.rect), 'screen': screen})
+        self.click(name)
 
     def setting_enabled(self):
         surface = self.surface()
