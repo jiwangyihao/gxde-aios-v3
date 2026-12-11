@@ -20,6 +20,22 @@ WorkbenchDialog {
     }
     readonly property var wallet: visible && tabs.currentIndex === 1 ? engine.wallet : ({})
     readonly property var request: session ? session.requestAccounting || ({}) : ({})
+    readonly property var estimate: request.estimatedCost || ({})
+    readonly property var rate: estimate.rate || ({})
+    readonly property bool hasFrozenEstimate: {
+        const amount = estimate.amount
+        const denominator = estimate.perTokens
+        return validAmount(amount) && validAmount(rate.input) && validAmount(rate.output)
+            && (rate.cachedRead === undefined || validAmount(rate.cachedRead))
+            && (rate.cachedWrite === undefined || validAmount(rate.cachedWrite))
+            && typeof estimate.currency === "string" && /^[A-Z]{3}$/.test(estimate.currency)
+            && typeof estimate.source === "string" && estimate.source.length > 0
+            && typeof estimate.revision === "string" && estimate.revision.length > 0
+            && rate.currency === estimate.currency && rate.perTokens === denominator
+            && rate.source === estimate.source && rate.revision === estimate.revision
+            && Number.isSafeInteger(denominator) && denominator > 0
+    }
+    readonly property var reportedTotals: session ? session.reportedTotals || ({}) : ({})
     frameWidth: Math.max(280, Math.min(660, transientParent ? transientParent.width - 2 * shadowRadius - 24 : 660))
     frameHeight: Math.max(280, Math.min(480, transientParent ? transientParent.height - 2 * shadowRadius - 24 : 480))
     modality: Qt.WindowModal
@@ -39,11 +55,28 @@ WorkbenchDialog {
         textFormat: Text.PlainText
         wrapMode: Text.Wrap
     }
+    function validAmount(value) { return Number.isFinite(value) && value >= 0 }
     function amount(value) {
-        if (!value || typeof value.amount !== "number" || !Number.isFinite(value.amount) || value.amount < 0)
+        if (!value || !validAmount(value.amount))
             return qsTr("未报告")
         return value.currency ? String(value.amount) + " " + value.currency
                               : qsTr("%1（币种未知，不计入合计）").arg(String(value.amount))
+    }
+    function estimateKind() {
+        const source = estimate.source || rate.source || ""
+        if (source === "custom" || source.startsWith("custom:")) return qsTr("用户自定费率估价")
+        if (source === "provider") return qsTr("提供方费率估价")
+        if (source.startsWith("https://") || source.startsWith("http://")) return qsTr("公开参考费率估价")
+        return qsTr("费用估价")
+    }
+    function unitRate(value) {
+        if (!validAmount(value) || !rate.currency
+                || !Number.isSafeInteger(rate.perTokens) || rate.perTokens <= 0) return qsTr("未报告")
+        return qsTr("%1 %2 / %3 tokens").arg(String(value)).arg(rate.currency).arg(String(rate.perTokens))
+    }
+    function evidenceTime(value) {
+        const time = new Date(value)
+        return Number.isSafeInteger(value) && Number.isFinite(time.getTime()) ? time.toISOString() : qsTr("未提供")
     }
     function openContext() { tabs.currentIndex = 2; open() }
     function openBalancePanel() {
@@ -132,10 +165,70 @@ WorkbenchDialog {
                 spacing: 10
                 ColumnLayout {
                     Layout.fillWidth: true; spacing: 10; visible: tabs.currentIndex === 0
-                    Line { font.bold: true; text: qsTr("宿主记录的费用（未核验供应商账单）") }
-                    Line { text: qsTr("最近一次请求费用：%1").arg(root.amount(root.request.cost)) }
-                    Line { text: qsTr("会话费用：%1").arg(root.amount(root.session ? root.session.cost : null)) }
-                    Line { text: qsTr("费用估价：不可用（没有可核验的费率）") }
+                    Line { font.bold: true; text: qsTr("费用记录（估价不等于账单）") }
+                    Line { text: qsTr("最近一次上游实报费用：%1").arg(root.amount(root.request.reportedCost)) }
+                    Line {
+                        text: root.hasFrozenEstimate
+                              ? qsTr("最近一次%1：%2").arg(root.estimateKind()).arg(root.amount(root.estimate))
+                              : qsTr("费用估价：不可用（未记录完整用量或适用费率）")
+                    }
+                    Line {
+                        visible: root.hasFrozenEstimate
+                        text: qsTr("已保存的计价分母：%1 tokens").arg(String(root.estimate.perTokens))
+                    }
+                    Line {
+                        visible: root.hasFrozenEstimate
+                        text: qsTr("已保存费率修订：%1").arg(root.estimate.revision)
+                    }
+                    Line {
+                        visible: root.hasFrozenEstimate
+                        text: qsTr("输入单价：%1 · 输出单价：%2").arg(root.unitRate(root.rate.input)).arg(root.unitRate(root.rate.output))
+                    }
+                    Line {
+                        visible: root.hasFrozenEstimate && (root.rate.cachedRead !== undefined || root.rate.cachedWrite !== undefined)
+                        text: qsTr("缓存读单价：%1 · 缓存写单价：%2").arg(root.unitRate(root.rate.cachedRead)).arg(root.unitRate(root.rate.cachedWrite))
+                    }
+                    Line {
+                        visible: root.hasFrozenEstimate
+                        text: qsTr("地区：%1 · 部署范围：%2").arg(root.rate.region || qsTr("未提供")).arg(root.rate.deploymentScope || qsTr("未提供"))
+                    }
+                    Line {
+                        visible: root.hasFrozenEstimate
+                        text: qsTr("费率来源：%1").arg(root.rate.source || root.estimate.source || qsTr("未提供"))
+                    }
+
+                    Line {
+                        visible: root.hasFrozenEstimate
+                        text: qsTr("费率证据复核时间：%1").arg(root.evidenceTime(root.rate.reviewedAt))
+                    }
+                    Line {
+                        visible: root.hasFrozenEstimate && root.estimate.at !== undefined
+                        text: qsTr("请求时间：%1").arg(root.evidenceTime(root.estimate.at))
+                    }
+                    Line {
+                        visible: root.hasFrozenEstimate && (root.rate.effectiveFrom !== undefined || root.rate.effectiveTo !== undefined)
+                        text: qsTr("估价证据覆盖：%1 ≤ 请求时间 < %2").arg(root.evidenceTime(root.rate.effectiveFrom)).arg(root.evidenceTime(root.rate.effectiveTo))
+                    }
+                    Line { text: qsTr("仅显示最近一次请求在请求时保存的估价快照，不按当前设置重算，也不代表供应商账单；不同币种不折算、不合并。") }
+                    Repeater {
+                        model: Object.keys(root.reportedTotals)
+                        delegate: Line {
+                            required property string modelData
+                            text: qsTr("会话上游实报合计（%1）：%2").arg(modelData)
+                                  .arg(root.amount({amount: root.reportedTotals[modelData], currency: modelData}))
+                        }
+                    }
+                    Line {
+                        visible: Object.keys(root.reportedTotals).length === 0
+                        text: qsTr("会话上游实报合计：未报告")
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        visible: root.request.cost?.amount !== undefined || root.session?.cost?.amount !== undefined
+                        Line { font.bold: true; text: qsTr("宿主记录的费用（未核验供应商账单）") }
+                        Line { text: qsTr("最近一次请求费用：%1").arg(root.amount(root.request.cost)) }
+                        Line { text: qsTr("会话费用：%1").arg(root.amount(root.session ? root.session.cost : null)) }
+                    }
                     GX.MenuSeparator { Layout.fillWidth: true }
                     Line { text: qsTr("余额扩展显示账户余额和会话用量，不估算费用。打开后，点击“查询余额”才会向已配置的余额来源发起查询。") }
                     Line {

@@ -30,9 +30,9 @@ TOKEN_KEYS = ('inputTokens', 'outputTokens', 'totalTokens', 'cacheReadTokens', '
 TAGS = {'F088 A one': (120, 16), 'F088 A two': (240, 24),
         'F088 B missing': None, 'F088 B zero': (0, 0), 'F088 B unpriced': (32, 4)}
 FEE_LABELS = (
-    '宿主记录的费用（未核验供应商账单）',
-    '最近一次请求费用：未报告', '会话费用：未报告',
-    '费用估价：不可用（没有可核验的费率）',
+    '费用记录（估价不等于账单）',
+    '最近一次上游实报费用：未报告', '会话上游实报合计：未报告',
+    '费用估价：不可用（未记录完整用量或适用费率）',
 )
 WALLET_LABELS = (
     '主机上登录的 DeepSeek 账号 · 钱包余额',
@@ -644,10 +644,10 @@ def expected_labels(ctl, session, key):
                                 tokens(breakdown.get(name)) for name in ('systemTokens', 'toolsTokens', 'messageTokens')),
                             'session/projections.values.contextBreakdown'))
     fees = [field(name, scope, prefix, label, source) for name, scope, prefix, label, source in (
-        ('fee.authority', 'host-accounting-authority', '宿主记录的费用', FEE_LABELS[0], 'product fee authority'),
-        ('request.cost', 'last-provider-request', '最近一次请求费用：', FEE_LABELS[1], 'native assistant/message.usage.cost'),
-        ('session.cost', 'session-cumulative', '会话费用：', FEE_LABELS[2], 'session/projections.values.cost'),
-        ('fee.estimate', 'tariff-estimate', '费用估价：', FEE_LABELS[3], 'no verified tariff configured'),
+        ('fee.authority', 'host-accounting-authority', '费用记录', FEE_LABELS[0], 'product fee authority'),
+        ('request.cost', 'last-provider-request', '最近一次上游实报费用：', FEE_LABELS[1], 'native assistant/message.usage.reportedCost'),
+        ('session.cost', 'session-cumulative', '会话上游实报合计', FEE_LABELS[2], 'session/projections.values.sessionStats.reportedTotals'),
+        ('fee.estimate', 'tariff-estimate', '费用估价：', FEE_LABELS[3], 'no settled estimate recorded'),
     )]
     wallet = [field(name, 'login-account-wallet', prefixes, label, 'passive native wallet page; no query')
               for name, prefixes, label in (
