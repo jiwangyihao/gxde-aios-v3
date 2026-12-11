@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 // Each branch has its own Host, profile, user/net/PID namespaces and session bus. No system bus or display.
 for (const mode of ['resolve','reject'] as const) {
-  test.skipIf(process.platform!=='linux')('F108: native post-commit turn/end observer '+mode+' does not veto the next subscriber or turn',async()=>{
+  test.skipIf(process.platform!=='linux')('F108: native turn/end observer '+mode+' does not veto committed turns and can be removed',async()=>{
     const home=await mkdtemp(join(tmpdir(),'gxde-f108-end-'));
     const node=fileURLToPath(new URL('../../../node_modules/node/bin/node',import.meta.url));
     const script=fileURLToPath(new URL('./lifecycle-turn-end-host.mjs',import.meta.url));
@@ -21,14 +21,15 @@ for (const mode of ['resolve','reject'] as const) {
           GXDE_OUTER_PID:await readlink('/proc/self/ns/pid'),GXDE_OUTER_NET:await readlink('/proc/self/ns/net'),
         }});
       const [exit,stdout,stderr]=await Promise.all([child.exited,new Response(child.stdout).text(),new Response(child.stderr).text()]);
-      if(output) await writeFile(join(output,mode+'.exit'),String(exit)+'\n',{flag:'wx',mode:0o600});
+      if(output) await Promise.all(Object.entries({exit:String(exit)+'\n',stdout,stderr}).map(([ext,raw])=>
+        writeFile(join(output,mode+'.'+ext),raw,{flag:'wx',mode:0o600})));
       if(exit!==0) throw Error('Private F108 '+mode+' host: '+(/^F108_FAILED ([\w-]+)$/m.exec(stderr)?.[1]??'launcher')+'; exit '+exit);
       const prefix='GXDE_F108_END ',lines=stdout.split('\n').filter(s=>s.startsWith(prefix));expect(lines).toHaveLength(1);
       const report=JSON.parse(lines[0]!.slice(prefix.length));
       expect(report.mode).toBe(mode); expect(report.observedBeforeSettlement).toBe(true);
       expect(report.firstOutcome).toBe(mode==='reject'?'rejected':'fulfilled');expect(report.warnings).toBe(mode==='reject'?1:0);
-      expect(report.turns.map((t:{endReason:{kind:string};httpReceipts:number})=>[t.endReason.kind,t.httpReceipts])).toEqual([['completed',1],['completed',1]]);
-      expect(report.callbacks.map((c:{subscriber:string})=>c.subscriber)).toEqual(['probe','later-subscriber','probe','later-subscriber']);
+      expect(report.turns.map((t:{endReason:{kind:string};httpReceipts:number})=>[t.endReason.kind,t.httpReceipts])).toEqual([['completed',1],['completed',1],['completed',1]]);
+      expect(report.callbacks.map((c:{subscriber:string})=>c.subscriber)).toEqual(['probe','later-subscriber','probe','later-subscriber','later-subscriber']);
       if(output) await writeFile(join(output,mode+'.json'),JSON.stringify(report,null,2)+'\n',{flag:'wx',mode:0o600});
     } finally { await rm(home,{recursive:true,force:true}); }
   },25000);

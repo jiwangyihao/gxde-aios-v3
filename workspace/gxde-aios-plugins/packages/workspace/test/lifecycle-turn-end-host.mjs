@@ -5,7 +5,7 @@ import { readlink } from 'node:fs/promises';
 import { contextHome, startContextHost } from '../../../test/context-host.mjs';
 import { bounded, KNOWN, LocalAdapter, localReceiver, MODEL } from '../../../test/context-loopback.mjs';
 
-const inputs = ['Read the first local edition label.', 'Read the second local edition label.'];
+const inputs = ['Read the first local edition label.', 'Read the second local edition label.', 'Read the final local edition label.'];
 let stage = 'isolation';
 async function verify(mode) {
   assert.ok(mode === 'resolve' || mode === 'reject');
@@ -16,7 +16,7 @@ async function verify(mode) {
   const root = await contextHome(), receiver = await localReceiver();
   const gate = Promise.withResolvers(), settled = Promise.withResolvers(), warned = Promise.withResolvers();
   const failure = new Error('f108-owned-turn-end-' + randomUUID()), callbacks = [], order = [];
-  let host, offLog, firstOutcome = 'not-called', warnings = 0;
+  let host, offLog, offProbe, firstOutcome = 'not-called', warnings = 0;
   try {
     stage = 'boot';
     host = await startContextHost({ ...root, allowedOrigins: [receiver.origin], patches: [
@@ -39,7 +39,7 @@ async function verify(mode) {
     }
     // These are ordinary Cordis plugins with no commands, tools or I/O of their own.
     await ctx.plugin({name:'f108-turn-end-probe', apply(scope) {
-      scope.on('session/event', (session, event) => {
+      offProbe = scope.on('session/event', (session, event) => {
         if (session.id !== sessionId || event.type !== 'turn/end') return;
         record('probe',session,event);
         if (firstOutcome !== 'not-called') return; // Only the first callback is held or faulted.
@@ -60,7 +60,7 @@ async function verify(mode) {
       const page = await rpc('session/events', {request:{address:{kind:'session',sessionId},maxMessages:128}});
       assert.equal(page.hasMore,false); return page.records.filter(r=>r.type==='event').map(r=>r.event);
     }
-    async function prompt(input) {
+    async function prompt(input, probeRegistered = true) {
       const {cursor} = await rpc('session/state', {request:{sessionId}}), requestId = randomUUID(), before = receiver.calls.length;
       const ack = await rpc('session/prompt', {request:{sessionId,requestId,mode:'queue',content:[{type:'text',text:input}]}});
       assert.equal(ack.accepted,true);
@@ -80,7 +80,7 @@ async function verify(mode) {
       assert.equal(start.data.turn,end.data.turn); assert.deepEqual(end.data.reason,{kind:'completed'});
       const arrivals=receiver.calls.slice(before); assert.deepEqual(arrivals.map(r=>[r.provider,r.outcome]),[[KNOWN,'success']]);
       const participants=callbacks.filter(e=>e.turn===end.data.turn);
-      assert.deepEqual(participants.map(e=>e.subscriber),['probe','later-subscriber']);
+      assert.deepEqual(participants.map(e=>e.subscriber),probeRegistered?['probe','later-subscriber']:['later-subscriber']);
       assert.ok(participants.every(e=>e.seq===end.seq && e.logLength===end.seq+1 && e.reason.kind==='completed'));
       order.push('client-read-end');
       return {requestId,input,turn:end.data.turn,startSeq:start.seq,userSeq:user.seq,assistantSeq:assistant.seq,stepEndSeq:stepEnd.seq,
@@ -93,14 +93,18 @@ async function verify(mode) {
     stage = 'next-turn'; const next = await prompt(inputs[1]);
     assert.notEqual(next.requestId,first.requestId); assert.notEqual(next.assistantMessageId,first.assistantMessageId);
     assert.ok(first.endSeq<next.startSeq); assert.equal(next.turn,first.turn+1);
+    stage = 'remove-probe'; offProbe(); offProbe = undefined;
+    const afterRemoval = await prompt(inputs[2],false);
+    assert.ok(next.endSeq<afterRemoval.startSeq); assert.equal(afterRemoval.turn,next.turn+1);
+    const turns = [first,next,afterRemoval];
     const terminals=(await events()).filter(e=>e.type==='turn/end').map(e=>({seq:e.seq,reason:e.data.reason}));
-    assert.deepEqual(terminals,[first,next].map(t=>({seq:t.endSeq,reason:t.endReason})));
+    assert.deepEqual(terminals,turns.map(t=>({seq:t.endSeq,reason:t.endReason})));
     assert.deepEqual(order,['probe','later-subscriber','client-read-end',mode==='reject'?'rejected':'fulfilled',
-      ...(mode==='reject'?['host-reported-rejection']:[]),'probe','later-subscriber','client-read-end']);
+      ...(mode==='reject'?['host-reported-rejection']:[]),'probe','later-subscriber','client-read-end','later-subscriber','client-read-end']);
     assert.equal(warnings,mode==='reject'?1:0); assert.equal(receiver.failure,false); assert.equal(host.network.blocked,0);
-    return {mode,sessionId,observedBeforeSettlement,firstOutcome,warnings,order,callbacks,turns:[first,next],terminals,blockedOperations:host.network.blocked};
+    return {mode,sessionId,observedBeforeSettlement,firstOutcome,warnings,order,callbacks,turns,terminals,probeRemovedBeforeTurn:afterRemoval.turn,blockedOperations:host.network.blocked};
   } finally {
-    gate.resolve(); offLog?.();
+    gate.resolve(); offProbe?.(); offLog?.();
     try { await host?.close(); } finally { await receiver.close(); }
   }
 }
