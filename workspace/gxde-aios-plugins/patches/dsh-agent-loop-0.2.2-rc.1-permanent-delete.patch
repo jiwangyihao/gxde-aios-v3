@@ -1,0 +1,118 @@
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -516,6 +516,7 @@
+ 	model;
+ 	inbox;
+ 	phase;
++	deletionReserved = false;
+ 	activityDone = Promise.resolve();
+ 	/** The agent-scoped registration boundary; the lifecycle owner unwinds it after the driver exits. */
+ 	scope;
+@@ -562,6 +563,7 @@
+ 		if (status !== previousStatus) this.dispatch.emit("agent/status", { status });
+ 	}
+ 	send(message, target, wakeup) {
++		if (this.deletionReserved) throw new Error(`agent "${this.id}" is reserved for permanent deletion`);
+ 		const wakingAfterAbort = wakeup && this.phase.kind !== "idle" && this.phase.abort.signal.aborted;
+ 		const resolvedTarget = wakingAfterAbort ? "next-turn" : target;
+ 		this.inbox.splice(resolvedTarget, Infinity, 0, [message]);
+@@ -584,6 +586,7 @@
+ 		if (this.phase.kind !== "idle") this.phase.abort.abort(cause);
+ 	}
+ 	runMaintenance(job) {
++		if (this.deletionReserved) throw new Error(`agent "${this.id}" is reserved for permanent deletion`);
+ 		if (this.phase.kind !== "idle") throw new Error(`agent "${this.id}" already has active work`);
+ 		const done = Promise.withResolvers();
+ 		const maintenance = {
+@@ -616,6 +619,7 @@
+ 	*   the inbox insertion so a reentrant cancel cannot reclassify it.
+ 	*/
+ 	wakeDriver(wakeAfterAbort = false) {
++		if (this.deletionReserved) throw new Error(`agent "${this.id}" is reserved for permanent deletion`);
+ 		if (this.phase.kind !== "idle") {
+ 			if (abortedCancelCause(this.phase.abort.signal)?.kind !== "disposed" && (this.phase.kind === "maintenance" || wakeAfterAbort)) this.phase.wakeRequested = true;
+ 			return;
+@@ -1325,6 +1329,35 @@
+ 	runtime;
+ 	modelProjectionHandle;
+ 	inboxProjectionHandle;
++	deletionVersion = 2;
++	deletionOwners = new Map();
++	/** Permanent deletion delegates to persistence, retaining its exact original writer. */
++	async deleteSession(id) {
++		const ctx = this.runtime.ctx;
++		const failure = (code, message) => ({ deleted: false, sessionId: id, error: { code, message } });
++		const persistence = ctx.get("sessionPersistence");
++		if (persistence?.deletionAuthority?.version !== 2) return failure("unavailable", "The persistence owner does not support recoverable deletion.");
++		const owned = this.deletionOwners.get(id);
++		if (await persistence.hasSessionDeletion(id)) return persistence.deleteSession(id,
++			owned?.agent.deletionReserved && this.deletionOwners.get(id) === owned ? owned : void 0);
++		const live = ctx.agents.get(id);
++		if (!owned) {
++			if (live || ctx.sessions.get(id)) return failure("writer-held", "Another lifecycle owns this session.");
++			return persistence.deleteSession(id);
++		}
++		const agent = owned.agent;
++		if (agent !== live || !owned.handle) return failure("writer-held", "The exact durable lifecycle is unavailable.");
++		if (agent.phase.kind !== "idle" || agent.inbox.hasPending) return failure("session-active", "The session has active or queued work; it was not stopped.");
++		if (agent.deletionReserved) return failure("writer-held", "A deletion already owns this session.");
++		agent.deletionReserved = true;
++		let receipt;
++		try {
++			receipt = await persistence.deleteSession(id, owned);
++			return receipt;
++		} finally {
++			if (receipt?.deleted === false && this.deletionOwners.get(id) === owned) agent.deletionReserved = false;
++		}
++	}
+ 	constructor(ctx, config) {
+ 		super(ctx, "agentLoop");
+ 		this.config = {
+@@ -1502,6 +1535,7 @@
+ 			try {
+ 				detachAgent?.();
+ 				detachSession?.();
++				if (this.deletionOwners.get(id)?.agent === machine) this.deletionOwners.delete(id);
+ 			} finally {
+ 				untrack();
+ 			}
+@@ -1579,6 +1613,7 @@
+ 					await loopCtx.agents.announce(agent, source, abort.signal);
+ 					assertLive();
+ 					ready = true;
++					this.deletionOwners.set(id, { agent, handle: stored?.handle, retire: dispose });
+ 					return {
+ 						agent,
+ 						dispose
+diff --git a/lib/types/index.d.ts b/lib/types/index.d.ts
+--- a/lib/types/index.d.ts
++++ b/lib/types/index.d.ts
+@@ -81,6 +81,17 @@
+         resumeSessionId?: SessionId;
+     })[];
+ }
++/** Explicit permanent-deletion result. Refusals never mean archive. */
++export type SessionDeletionReceipt = { deleted: true; sessionId: SessionId } | {
++    deleted: false;
++    sessionId: SessionId;
++    error: { code: 'session-active' | 'session-related' | 'writer-held' | 'not-found' | 'unavailable'; message: string };
++} | {
++    deleted?: undefined;
++    sessionId: SessionId;
++    status: 'unconfirmed';
++    error: { code: 'deletion-unconfirmed'; message: string };
++};
+ /** Concrete agent factory and driver service. */
+ export declare class AgentLoop extends Service implements AgentFactory {
+     static inject: string[];
+@@ -96,6 +107,9 @@
+     private readonly runtime;
+     private modelProjectionHandle;
+     private inboxProjectionHandle;
++    readonly deletionVersion: 2;
++    /** Delete one idle, unrelated session through its original persistence owner. */
++    deleteSession(id: SessionId): Promise<SessionDeletionReceipt>;
+     constructor(ctx: Context, config: Config);
+     protected [Service.init](): Promise<void>;
+     private applyConfiguredRoute;

@@ -75,6 +75,7 @@ async function hostFixture(parent, capability = true) {
   await put(join(root, 'package.json'), '{"private":true,"type":"module"}');
   for (const name of ['@deepseek-ai/dsh', '@deepseek-ai/dsh-app-boot', '@deepseek-ai/dsh-base',
     'dsh-go-bridge', '@gxde-aios/plugin-kit', 'gxde-plugin-workspace', 'gxde-plugin-portal',
+    'gxde-plugin-modelscope', 'gxde-plugin-session-deletion',
     'gxde-plugin-todo', 'gxde-plugin-balance', 'gxde-plugin-remote-companion', 'ds-harness-remote']) {
     const packageRoot = join(modules, name);
     await put(join(packageRoot, 'package.json'), JSON.stringify({ name,

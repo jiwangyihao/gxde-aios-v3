@@ -49,6 +49,11 @@ try {
   const cookie = login.headers.getSetCookie().find(value => value.startsWith('dsh-auth-'))?.split(';')[0];
   assert.ok(cookie);
   const headers = { cookie };
+  const deletion = new URL('/dsh-go/v1/sessions/deletion', origin);
+  assert.equal((await fetch(deletion)).status, 401);
+  const capability = await fetch(deletion, { headers });
+  assert.equal(capability.status, 200);
+  assert.deepEqual(await capability.json(), { version: 1, supported: true });
   const remoteSettings = await verifyUnconfiguredRemote(origin, cookie);
   assert.equal(ctx.get('computerUse'), undefined, 'A ready Remote Host does not enable Computer Use');
   assert.equal(ctx.get('tools').definitions().some(tool => tool.name.startsWith('gxde_desktop_')), false,

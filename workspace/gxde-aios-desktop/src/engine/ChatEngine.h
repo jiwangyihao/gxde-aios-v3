@@ -21,6 +21,7 @@ class ChatEngine final : public QAbstractListModel
     Q_PROPERTY(bool deletionSupported READ deletionSupported NOTIFY changed)
     Q_PROPERTY(bool deletionPending READ deletionPending NOTIFY changed)
     Q_PROPERTY(QString deletionHint READ deletionHint NOTIFY changed)
+    Q_PROPERTY(QVariantList deletionResults READ deletionResults NOTIFY deletionResultsChanged)
     Q_PROPERTY(quint64 connectionEpoch READ connectionEpoch NOTIFY changed)
     Q_PROPERTY(QString draftScope READ draftScope NOTIFY changed)
     Q_PROPERTY(quint64 versionHistoryRevision READ versionHistoryRevision NOTIFY versionHistoryChanged)
@@ -50,6 +51,7 @@ public:
     bool deletionSupported() const { return m_deletionSupported; }
     bool deletionPending() const { return !m_deleting.isEmpty(); }
     QString deletionHint() const { return m_deletionHint; }
+    QVariantList deletionResults() const { return m_deletionResults; }
     bool hasActiveTurn() const;
     void setChatViewActive(bool active);
     quint64 connectionEpoch() const { return m_epoch; }
@@ -87,6 +89,7 @@ public:
 
 signals:
     void changed();
+    void deletionResultsChanged();
     void walletChanged();
     void homePermissionChanged();
     void selectedSessionChanged();
@@ -125,6 +128,8 @@ private:
     void readPermissionCatalog();
     void publishHomePermission(QVariantMap policy);
     void readDeletionCapability(std::function<void()> checked = {});
+    void setDeletionResult(qsizetype index, const QString &state, const QString &message, const QString &code = {});
+    void finishUnsubmittedDeletions(const QString &reason);
     using WindowsByModel = QHash<QPair<QString, QString>, qint64>;
     void readDeclaredWindows();
     void setDeclaredWindows(WindowsByModel windows);
@@ -164,7 +169,9 @@ private:
     bool m_deletionSupported = false;
     quint64 m_deletionProbe = 0;
     QString m_deletionHint;
-    QSet<QString> m_deleting;
+    QHash<QString, qsizetype> m_deleting;
+    QVariantList m_deletionResults;
+    quint64 m_deletionBatch = 0;
     quint64 m_epoch = 0, m_listRevision = 0, m_membershipRevision = 0;
     quint64 m_windowRevision = 0;
     MessageVersionIndex m_versionIndex;

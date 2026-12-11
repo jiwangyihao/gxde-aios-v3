@@ -1,0 +1,54 @@
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -151,6 +151,15 @@
+ 			sessionIds: record.sessionIds.filter((id) => id !== sessionId)
+ 		} : record);
+ 	}
++	/** Remove only this permanently deleted identity, without pruning other candidates. */
++	async forgetDeletedSession(sessionId) {
++		if (!this.record.sessionIds.includes(sessionId)) return;
++		this.record = await this.host.table().update(this.id, (current) => ({
++			...current,
++			sessionIds: current.sessionIds.filter((id) => id !== sessionId),
++			updatedAt: new Date().toISOString()
++		}));
++	}
+ 	async status() {
+ 		try {
+ 			return (await stat(this.record.path)).isDirectory() ? "ok" : "missing-dir";
+@@ -375,6 +384,22 @@
+ 	constructor(ctx) {
+ 		super(ctx, "workspaceRegistry");
+ 	}
++	/** Persistence calls this only after durable removal; never archives or stops work. */
++	forgetDeletedSession(id) {
++		return this.enqueueOperation(async () => {
++			for (const entity of this.entities.values()) await entity.forgetDeletedSession(id);
++			const state = this.requireState();
++			if (state.archivedSessionIds.includes(id) || state.pinnedSessionIds.includes(id)) await this.setState({
++				...state,
++				archivedSessionIds: state.archivedSessionIds.filter((value) => value !== id),
++				pinnedSessionIds: state.pinnedSessionIds.filter((value) => value !== id)
++			});
++			this.headers.delete(id);
++			this.sessionPaths.delete(id);
++			this.missingSessionPaths.delete(id);
++			this.invalidSessionPaths.delete(id);
++		});
++	}
+ 	/** Open the domain, finish bootstrap when required, and rebuild the ordered cache. */
+ 	async [Service.init]() {
+ 		const domain = await this.ctx.storageDomain.open(workspaceDomainSpec);
+diff --git a/lib/types/index.d.ts b/lib/types/index.d.ts
+--- a/lib/types/index.d.ts
++++ b/lib/types/index.d.ts
+@@ -118,6 +118,8 @@
+  * history and commit the initialized marker.
+  */
+ export declare class WorkspaceRegistry extends Service {
++    /** Remove one permanently deleted Session from durable accounts and header indexes. */
++    forgetDeletedSession(id: SessionId): Promise<void>;
+     static inject: string[];
+     private table?;
+     private global?;

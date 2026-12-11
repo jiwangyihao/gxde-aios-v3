@@ -95,6 +95,7 @@ export function requireInstalledPackages(runtime) {
     '@gxde-aios/plugin-kit/local-input', '@gxde-aios/plugin-kit/writer-lock',
     'gxde-plugin-workspace', 'gxde-plugin-portal', 'gxde-plugin-todo', 'gxde-plugin-balance',
     'gxde-plugin-modelscope', 'gxde-plugin-modelscope/package.json', 'gxde-plugin-modelscope/cordis.patch.yml',
+    'gxde-plugin-session-deletion',
     'gxde-plugin-remote-companion', 'gxde-plugin-remote-companion/package.json',
     'gxde-plugin-remote-companion/cordis.patch.yml', 'ds-harness-remote',
     'ds-harness-remote/package.json', 'ds-harness-remote/cordis.patch.yml', 'ds-harness-remote/client']) {
