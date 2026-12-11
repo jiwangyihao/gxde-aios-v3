@@ -32,7 +32,7 @@ index a66228c..26895f0 100644
  				...defaultMaxTokens === void 0 ? {} : { defaultMaxTokens },
  				...resolved.systemPromptUpdate === void 0 ? {} : { systemPromptUpdate: resolved.systemPromptUpdate },
 diff --git a/lib/typert.host.js b/lib/typert.host.js
-index 45d9656..4e11302 100644
+index 45d9656..dbc8049 100644
 --- a/lib/typert.host.js
 +++ b/lib/typert.host.js
 @@ -19,6 +19,23 @@ const _deepseek_ai_dsh_llm_llm_discoverModels_result$schema = () => (_deepseek_a
@@ -81,11 +81,11 @@ index 45d9656..4e11302 100644
 +          },
 +          {
 +            "name": "LlmUsageRoute",
-+            "declaration": "export interface LlmUsageRoute {\n    readonly provider: string;\n    readonly model: string;\n    readonly origin: string;\n    readonly at: number;\n    readonly contextWindow?: number;\n    readonly pricing?: LlmModelPricing;\n    readonly standardRateEligible?: true;\n}"
++            "declaration": "export interface LlmUsageRoute {\n    readonly provider: string;\n    readonly model: string;\n    readonly origin: string;\n    readonly at: number;\n    readonly contextWindow?: number;\n    readonly pricing?: LlmModelPricing;\n    readonly standardRateEligible?: true;\n    readonly qwencloudWorkspaceScope?: 'international' | 'global';\n}"
 +          },
 +          {
 +            "name": "LlmUsageRate",
-+            "declaration": "export type LlmUsageRate = Omit<LlmModelPricing, 'source' | 'origin'> & { readonly origin?: string; readonly source: string; readonly period?: string; readonly timeZone?: string; readonly effectiveFrom?: number; readonly effectiveTo?: number; };"
++            "declaration": "export type LlmUsageRate = Omit<LlmModelPricing, 'source' | 'origin'> & { readonly origin?: string; readonly source: string; readonly period?: string; readonly timeZone?: string; readonly effectiveFrom?: number; readonly effectiveTo?: number; readonly region?: string; readonly deploymentScope?: string; readonly reviewedAt?: number; };"
 +          },
 +          {
 +            "name": "LlmEstimatedCost",
@@ -107,7 +107,7 @@ index 45d9656..4e11302 100644
            {
              "name": "TokenUsage",
 -            "declaration": "export interface TokenUsage {\n    inputTokens: number;\n    outputTokens: number;\n    totalTokens?: number;\n    cacheReadTokens?: number;\n    cacheWriteTokens?: number;\n    reasoningTokens?: number;\n}"
-+            "declaration": "export interface TokenUsage {\n    inputTokens: number;\n    outputTokens: number;\n    totalTokens?: number;\n    cacheReadTokens?: number;\n    cacheWriteTokens?: number;\n    reasoningTokens?: number;\n    missingTokens?: { input?: true; output?: true; };\n    zeroTokensReported?: true;\n    reportedCost?: { amount: number; currency: string; source: 'upstream'; };\n    estimatedCost?: LlmEstimatedCost;\n    route?: LlmUsageRoute;\n}"
++            "declaration": "export interface TokenUsage {\n    inputTokens: number;\n    outputTokens: number;\n    totalTokens?: number;\n    cacheReadTokens?: number;\n    cacheWriteTokens?: number;\n    reasoningTokens?: number;\n    missingTokens?: { input?: true; output?: true; cache?: true; };\n    qwenCacheMode?: 'explicit' | 'implicit';\n    zeroTokensReported?: true;\n    reportedCost?: { amount: number; currency: string; source: 'upstream'; };\n    estimatedCost?: LlmEstimatedCost;\n    route?: LlmUsageRoute;\n}"
            },
            {
              "name": "ToolAdditionBlock",
@@ -180,10 +180,10 @@ index f229002..8c11d32 100644
                  ...defaultMaxTokens === undefined ? {} : { defaultMaxTokens },
                  ...resolved.systemPromptUpdate === undefined ? {} : { systemPromptUpdate: resolved.systemPromptUpdate },
 diff --git a/lib/types/types.d.ts b/lib/types/types.d.ts
-index 97fa33b..8698ea8 100644
+index 97fa33b..9f47d5b 100644
 --- a/lib/types/types.d.ts
 +++ b/lib/types/types.d.ts
-@@ -156,6 +156,52 @@ export interface FinishReasonMap {
+@@ -156,6 +156,56 @@ export interface FinishReasonMap {
  }
  /** Any known finish reason, derived from {@link FinishReasonMap}; switch on `kind` and fall through unknowns (merge-extensible). */
  export type FinishReason = FinishReasonMap[keyof FinishReasonMap];
@@ -210,6 +210,9 @@ index 97fa33b..8698ea8 100644
 +    readonly timeZone?: string;
 +    readonly effectiveFrom?: number;
 +    readonly effectiveTo?: number;
++    readonly region?: string;
++    readonly deploymentScope?: string;
++    readonly reviewedAt?: number;
 +};
 +export interface LlmEstimatedCost {
 +    readonly amount: number;
@@ -230,18 +233,21 @@ index 97fa33b..8698ea8 100644
 +    /** Declared or same-origin catalog capacity; operational fallback values are omitted. */
 +    readonly contextWindow?: number;
 +    readonly pricing?: LlmModelPricing;
-+    /** Only ordinary inference at a verified vendor endpoint, not batch/regional/priority pricing. */
++    /** Verified ordinary inference route; a regional price can also require an explicit workspace scope. */
 +    readonly standardRateEligible?: true;
++    readonly qwencloudWorkspaceScope?: 'international' | 'global';
 +}
  /**
   * Token accounting for one model call (cache fields are optional).
   *
-@@ -178,6 +224,16 @@ export interface TokenUsage {
+@@ -178,6 +228,18 @@ export interface TokenUsage {
      cacheReadTokens?: number;
      cacheWriteTokens?: number;
      reasoningTokens?: number;
-+    /** Missing aggregate dimensions; their numeric fields are compatibility placeholders. */
-+    missingTokens?: { input?: true; output?: true; };
++    /** Missing aggregates or an unmeasured input/cache split cannot be priced as zeros. */
++    missingTokens?: { input?: true; output?: true; cache?: true; };
++    /** Cache mode decoded from the original QwenCloud response, not inferred from normalized counters. */
++    qwenCacheMode?: 'explicit' | 'implicit';
 +    /** Confirmed all-zero input/output and cache counts, not stream initialization. */
 +    zeroTokensReported?: true;
 +    /** Explicit upstream billing, never a locally calculated estimate. */
@@ -253,7 +259,7 @@ index 97fa33b..8698ea8 100644
  }
  /**
   * Request price of one ordered image occurrence under one exact model route's
-@@ -278,9 +334,8 @@ export interface LlmNativeAuth {
+@@ -278,9 +340,8 @@ export interface LlmNativeAuth {
  export interface LlmModelDiscoveryRequest {
      /**
       * Route the draft is editing, when it edits an existing one. A route whose
@@ -265,7 +271,7 @@ index 97fa33b..8698ea8 100644
       */
      provider?: string;
      /**
-@@ -323,6 +378,10 @@ export interface LlmDiscoveredModel {
+@@ -323,6 +384,10 @@ export interface LlmDiscoveredModel {
      maxTokens?: number;
      /** Accepted input types when disclosed by the catalog or endpoint; absent means unknown. */
      inputModalities?: readonly ModelModality[];
@@ -276,7 +282,7 @@ index 97fa33b..8698ea8 100644
  }
  /**
   * Emphasis of a model badge: `neutral` states a plain fact, `info` highlights
-@@ -348,6 +407,10 @@ export interface LlmModelInfo {
+@@ -348,6 +413,10 @@ export interface LlmModelInfo {
      description?: string;
      /** Accepted request modalities; absent means unknown, while an explicit omission is negative capability. */
      inputModalities?: readonly ModelModality[];

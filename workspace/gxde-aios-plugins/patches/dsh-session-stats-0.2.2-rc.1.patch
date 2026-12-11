@@ -185,10 +185,10 @@ index fb2600b..853ead4 100644
      /** Closed steps (`step/end` events) — completed, failed, and cancelled steps alike. */
 diff --git a/lib/usage-accounting.js b/lib/usage-accounting.js
 new file mode 100644
-index 0000000..a71344a
+index 0000000..94974e4
 --- /dev/null
 +++ b/lib/usage-accounting.js
-@@ -0,0 +1,48 @@
+@@ -0,0 +1,53 @@
 +import { z } from 'zod';
 +
 +const count = z.number().nonnegative();
@@ -197,6 +197,9 @@ index 0000000..a71344a
 +    currency, perTokens: z.number().int().positive(), input: count, output: count,
 +    cachedRead: count.optional(), cachedWrite: count.optional(), origin: z.string().optional(),
 +    source: z.string(), revision: z.string(),
++    region: z.string().optional(), deploymentScope: z.string().optional(), scopeBasis: z.string().optional(),
++    cachePriceSource: z.string().optional(), cacheMode: z.enum(['explicit', 'implicit']).optional(),
++    inputTokensOver: count.optional(), inputTokensUpTo: count.optional(),
 +    period: z.string().optional(), timeZone: z.string().optional(), tier: z.string().optional(),
 +    effectiveFrom: z.number().int().optional(), effectiveTo: z.number().int().optional(),
 +    effectiveFromBasis: z.string().optional(), effectiveToBasis: z.string().optional(),
@@ -209,13 +212,15 @@ index 0000000..a71344a
 +    supplierEffectiveFrom: z.number().int().optional(), supplierEffectiveFromSource: z.string().optional(),
 +});
 +const route = z.object({provider: z.string(), model: z.string(), origin: z.string(), at: z.number().int(),
++    qwencloudWorkspaceScope: z.enum(['international', 'global']).optional(),
 +    contextWindow: z.number().int().positive().optional(), standardRateEligible: z.literal(true).optional(), pricing: rate.optional()});
 +const estimatedCost = z.object({amount: count, currency, perTokens: z.number().int().positive(),
 +    source: z.string(), revision: z.string(), at: z.number().int(), rate});
 +const usage = z.object({
 +    inputTokens: count, outputTokens: count, totalTokens: count.optional(),
 +    cacheReadTokens: count.optional(), cacheWriteTokens: count.optional(), reasoningTokens: count.optional(),
-+    missingTokens: z.object({input: z.literal(true).optional(), output: z.literal(true).optional()}).optional(),
++    missingTokens: z.object({input: z.literal(true).optional(), output: z.literal(true).optional(), cache: z.literal(true).optional()}).optional(),
++    qwenCacheMode: z.enum(['explicit', 'implicit']).optional(),
 +    zeroTokensReported: z.literal(true).optional(),
 +    reportedCost: z.object({amount: count, currency, source: z.literal('upstream')}).optional(),
 +    route: route.optional(), estimatedCost: estimatedCost.optional(),

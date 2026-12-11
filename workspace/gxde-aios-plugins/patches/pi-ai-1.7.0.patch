@@ -41,7 +41,7 @@ index 47af0d3..ddbdb50 100644
                              input: 0,
                              output: 0,
 diff --git a/dist/api/openai-completions.js b/dist/api/openai-completions.js
-index 433aa30..6d8fe1a 100644
+index 433aa30..d70bde6 100644
 --- a/dist/api/openai-completions.js
 +++ b/dist/api/openai-completions.js
 @@ -86,11 +86,11 @@ export const stream = (model, context, options) => {
@@ -75,23 +75,56 @@ index 433aa30..6d8fe1a 100644
                  }
                  if (isOpenRouter) {
                      nativeFinishReason = readOpenRouterNativeFinishReason(choice) ?? nativeFinishReason;
-@@ -1120,10 +1120,12 @@ function convertTools(tools, compat) {
+@@ -1120,12 +1120,43 @@ function convertTools(tools, compat) {
      });
  }
++function tokenCount(value) {
++    return Number.isSafeInteger(value) && value >= 0;
++}
++// The two creation totals are aliases, not additional buckets. qwen3.7-plus has
++// a published 5-minute creation price, not a 1-hour or unspecified-duration price.
++function qwenCacheIsMeasured(details, prompt, read, write) {
++    if (!tokenCount(read) || !tokenCount(write) || read + write > prompt) return false;
++    if (details === undefined) return prompt < 1024 && read === 0 && write === 0;
++    if (!details || typeof details !== "object" || Array.isArray(details)) return false;
++    const { cached_tokens: hits, cache_type: type, cache_creation_input_tokens: total,
++        cache_write_tokens: alias, cache_creation: ttl } = details;
++    if ((hits === undefined ? prompt >= 1024 : !tokenCount(hits)) ||
++        (type !== undefined && type !== "ephemeral") ||
++        (total !== undefined && !tokenCount(total)) || (alias !== undefined && !tokenCount(alias)) ||
++        (total !== undefined && alias !== undefined && total !== alias)) return false;
++    if ((type === "ephemeral" || ttl !== undefined) && total === undefined && alias === undefined) return false;
++    if (ttl === undefined) return true; // The documented default TTL on this model is 5m.
++    if (!ttl || typeof ttl !== "object" || Array.isArray(ttl)) return false;
++    if (read > 0 && write === 0 && type === undefined) return false; // A TTL breakdown alone does not identify a hit price.
++    const five = ttl.ephemeral_5m_input_tokens, hour = ttl.ephemeral_1h_input_tokens;
++    return (five === undefined || tokenCount(five)) && (hour === undefined || hour === 0) &&
++        (five ?? 0) === write && Object.keys(ttl).every(key => key === "ephemeral_5m_input_tokens" || key === "ephemeral_1h_input_tokens");
++}
  function parseChunkUsage(
 -// OpenRouter adds billing fields to streamed usage at runtime,
 +// Compatible providers add billing fields to streamed usage at runtime,
  // although the OpenAI SDK does not type those fields.
 -rawUsage, model) {
 -    const promptTokens = rawUsage.prompt_tokens || 0;
+-    const cacheReadTokens = rawUsage.prompt_tokens_details?.cached_tokens ?? rawUsage.prompt_cache_hit_tokens ?? rawUsage.cached_tokens ?? 0;
+-    const cacheWriteTokens = rawUsage.prompt_tokens_details?.cache_write_tokens || 0;
 +rawUsage, model, previousUsage) {
-+    const hasInput = typeof rawUsage.prompt_tokens === "number";
-+    const hasOutput = typeof rawUsage.completion_tokens === "number";
++    const details = rawUsage.prompt_tokens_details;
++    const qwen = /^https:\/\/maas\.(?:qianwenaiapi|qwencloudapi)\.com\/compatible-mode\/v1\/?$/.test(model.baseUrl);
++    const hasInput = qwen ? tokenCount(rawUsage.prompt_tokens) : typeof rawUsage.prompt_tokens === "number";
++    const hasOutput = qwen ? tokenCount(rawUsage.completion_tokens) : typeof rawUsage.completion_tokens === "number";
 +    const promptTokens = hasInput ? rawUsage.prompt_tokens : 0;
-     const cacheReadTokens = rawUsage.prompt_tokens_details?.cached_tokens ?? rawUsage.prompt_cache_hit_tokens ?? rawUsage.cached_tokens ?? 0;
-     const cacheWriteTokens = rawUsage.prompt_tokens_details?.cache_write_tokens || 0;
++    const rawRead = details?.cached_tokens ?? rawUsage.prompt_cache_hit_tokens ?? rawUsage.cached_tokens ?? 0;
++    const rawWrite = (qwen ? details?.cache_creation_input_tokens : undefined) ?? details?.cache_write_tokens ?? 0;
++    const missingCache = qwen && !qwenCacheIsMeasured(details, promptTokens, rawRead, rawWrite);
++    // Invalid wire values must not contaminate numeric usage or discard an independent charge in sessionStats.
++    const cacheReadTokens = !qwen || tokenCount(rawRead) ? rawRead : 0;
++    const cacheWriteTokens = !qwen || tokenCount(rawWrite) ? rawWrite : 0;
      // Follow documented OpenAI/OpenRouter semantics: cached_tokens is cache-read
-@@ -1139,20 +1141,52 @@ rawUsage, model) {
+     // tokens (hits). Providers disagree on placement: OpenAI/OpenRouter use
+     // prompt_tokens_details.cached_tokens, DeepSeek uses prompt_cache_hit_tokens,
+@@ -1139,20 +1170,56 @@ rawUsage, model) {
      // https://github.com/antirez/ds4/pull/29
      const input = Math.max(0, promptTokens - cacheReadTokens - cacheWriteTokens);
      // OpenAI completion_tokens already includes reasoning_tokens.
@@ -102,17 +135,20 @@ index 433aa30..6d8fe1a 100644
          output: outputTokens,
          cacheRead: cacheReadTokens,
          cacheWrite: cacheWriteTokens,
++        ...(qwen && !missingCache && (details?.cached_tokens !== undefined || cacheWriteTokens > 0)
++            ? { qwenCacheMode: details?.cache_type === "ephemeral" || cacheWriteTokens > 0 ? "explicit" : "implicit" } : {}),
          reasoning: rawUsage.completion_tokens_details?.reasoning_tokens || rawUsage.reasoning_tokens || 0,
 -        totalTokens: input + outputTokens + cacheReadTokens + cacheWriteTokens,
 +        // Keep numeric compatibility without presenting absent aggregates as measured zero.
-+        ...(!hasInput || !hasOutput ? { missingTokens: {
++        ...(!hasInput || !hasOutput || missingCache ? { missingTokens: {
 +            ...(!hasInput ? { input: true } : {}),
 +            ...(!hasOutput ? { output: true } : {}),
++            ...(missingCache ? { cache: true } : {}),
 +        } } : {}),
 +        ...(hasInput && hasOutput
-+            ? { totalTokens: input + outputTokens + cacheReadTokens + cacheWriteTokens }
++            ? { totalTokens: qwen ? promptTokens + outputTokens : input + outputTokens + cacheReadTokens + cacheWriteTokens }
 +            : typeof rawUsage.total_tokens === "number" ? { totalTokens: rawUsage.total_tokens } : {}),
-+        ...(hasInput && hasOutput && promptTokens === 0 && outputTokens === 0 && cacheReadTokens === 0 && cacheWriteTokens === 0
++        ...(hasInput && hasOutput && !missingCache && promptTokens === 0 && outputTokens === 0 && cacheReadTokens === 0 && cacheWriteTokens === 0
 +            ? { zeroTokensReported: true } : {}),
          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
      };
@@ -135,7 +171,8 @@ index 433aa30..6d8fe1a 100644
 +        // Any new token counter still replaces that snapshot; never stitch partials.
 +        if (previousUsage && !previousUsage.unreported &&
 +            rawUsage.prompt_tokens == null && rawUsage.completion_tokens == null && rawUsage.total_tokens == null &&
-+            rawUsage.prompt_tokens_details?.cached_tokens == null && rawUsage.prompt_tokens_details?.cache_write_tokens == null &&
++            details?.cached_tokens == null && details?.cache_write_tokens == null &&
++            (!qwen || details?.cache_creation_input_tokens === undefined && details?.cache_creation === undefined && details?.cache_type === undefined) &&
 +            rawUsage.prompt_cache_hit_tokens == null && rawUsage.cached_tokens == null &&
 +            rawUsage.completion_tokens_details?.reasoning_tokens == null && rawUsage.reasoning_tokens == null) {
 +            return { ...previousUsage, cost: usage.cost.totalFromProvider === true ? usage.cost : previousUsage.cost, reportedCost: usage.reportedCost };
@@ -148,10 +185,10 @@ index 433aa30..6d8fe1a 100644
  }
  function mapStopReason(reason) {
 diff --git a/dist/types.d.ts b/dist/types.d.ts
-index da7e14b..b2e9022 100644
+index da7e14b..0fecf05 100644
 --- a/dist/types.d.ts
 +++ b/dist/types.d.ts
-@@ -315,7 +315,22 @@ export interface Usage {
+@@ -315,7 +315,23 @@ export interface Usage {
       * providers that don't report the split.
       */
      imageOutput?: number;
@@ -160,8 +197,9 @@ index da7e14b..b2e9022 100644
 +    totalTokens?: number;
 +    /** No provider usage sample has been received; numeric fields are placeholders. */
 +    unreported?: true;
-+    /** Missing aggregate dimensions; their numeric fields are compatibility placeholders. */
-+    missingTokens?: { input?: true; output?: true; };
++    /** Missing aggregates or a cache split required for pricing. */
++    missingTokens?: { input?: true; output?: true; cache?: true; };
++    qwenCacheMode?: 'explicit' | 'implicit';
 +    /** Confirmed all-zero input/output and cache counts, not stream initialization. */
 +    zeroTokensReported?: true;
 +    /** Explicit upstream billing, independent of catalog-derived cost estimates. */
