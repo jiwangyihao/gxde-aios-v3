@@ -57,7 +57,7 @@
 "fraction": "104/145",
 "tested_passed": 104
 },
-"evidence_as_of_utc": "2026-12-11T18:18:54Z",
+"evidence_as_of_utc": "2026-12-11T19:08:46Z",
 "features": [
 {
 "architecture": {
@@ -14658,17 +14658,18 @@
 "ancestor_of_product_head": true,
 "boundary": "两场的 Java 进程、宿主和标准输入输出转发器均退出 0，合成模型仅使用 loopback。外层端口过滤器仍为 STOP：四次指向 127.0.0.1:53 的 UDP connect 不在两个模型端口白名单内；证据只证明连接调用，不声称实际发出了 DNS 查询。此子项不能签完整矩阵行、第二独立宿主或原机。",
 "commit": "44ceba8c8014e8c730adc21d1b80741f05fdd990",
-"evidence_digest": "80ba6d0dbe8bf78d3271a2806544c128b094851e8a67372c9469e0c4591da422",
+"evidence_digest": "deba5b13b8b569823909ce5eb869fc6b20a1288592e7eff7e4cf72887abc59a9",
+"evidence_recorded_at_utc": "2026-12-11T19:08:46Z",
 "id": "linux-original-java-acp-reply-cancel-1212",
 "kind": "isolated-subcase",
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/44ceba8c8014e8c730adc21d1b80741f05fdd990",
 "outcome": "passed",
 "recorded_at_utc": "2026-12-11T19:08:46Z",
 "summary": "原版 Java 客户端在同一个 DSH ACP 会话中完成两轮真实回答。另场取消正在进行的请求；回环接收端的流片段已写出，但取消前没有证据表明 Java 控制台显示了片段。取消后，原 Java 会话收到取消终态并完成续答。",
-"timestamp_basis": "取 W7 收齐两场真实 Java／Host 角色退出、loopback 回环实收及无敏感会话载荷收据后的交件时间。"
+"timestamp_basis": "取 M9 收到 W7 已封存子场原件与摘要的创建时间；不声称早于收件的具体业务完成时刻。"
 }
 ],
-"evidence_as_of_utc": "2026-12-11T13:20:29Z",
+"evidence_as_of_utc": "2026-12-11T19:08:46Z",
 "historical_boundary": "仍需证明旧 ACP 样例与目标两宿主的完整兼容边界，夹具本身不记分。未取得该项全部目标验收。",
 "isolated": false,
 "lost_bindings": [
@@ -19985,7 +19986,7 @@
 "total": 36
 }
 },
-"evidence_as_of_utc": "2026-12-11T18:18:54Z",
+"evidence_as_of_utc": "2026-12-11T19:08:46Z",
 "historical_anchor": "97d1fad8ff2a4ffbecd4ecc88e7d990254044b8c",
 "historical_checks": [
 {
