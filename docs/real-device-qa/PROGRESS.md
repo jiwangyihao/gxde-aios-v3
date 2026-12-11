@@ -1,6 +1,12 @@
 # 实机与视觉验收进度
 
-**原版视觉并排 4/4 组已签收，已合入本版的功能实机通过 83/144，余 61 项。** F111 已取消，不计入分母。[视觉签收时的 57 项快照](https://github.com/jiwangyihao/gxde-aios-v3/blob/7c811d042ce309070ca09a4e34897b44695651bc/README.md) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [当前实机图库和逐图换图表](GXDE-VISUAL-IMAGES.md)。
+**原版视觉并排 4/4 组已签收，已合入本版的功能实机通过 84/144，余 60 项。** F111 已取消，不计入分母。[视觉签收时的 57 项快照](https://github.com/jiwangyihao/gxde-aios-v3/blob/7c811d042ce309070ca09a4e34897b44695651bc/README.md) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [当前实机图库和逐图换图表](GXDE-VISUAL-IMAGES.md)。
+
+## F073 QwenCloud Standard 按所选区域和币种估价
+
+GXDE OS 实机向本机接收端发了七笔请求，每笔 8 个输入、2 个输出 token。中国内地端点用人民币，新加坡端点在已知国际工作区用美元，两者均按每百万 token 计价。四笔按公开参考价估算，一笔按自定义费率估算，两笔因依据不足保留未知。重新启动宿主后，七笔历史逐笔一致，新增请求为零，热、冷宿主和整场均正常退出。七笔都没有上游实报扣款。[实机受测版本](https://github.com/jiwangyihao/gxde-aios-v3/commit/f6d5dd58d4ea2e6ab07dcd89a2cd5a2452b0c747)
+
+另在服务器验了缓存明细修复后的八笔请求。两笔有足够依据估价，六笔保留未知，独立上报的零美元与 0.125 美元均保留。冷开没有新请求。该修复只涉及宿主计费数据，桌面费用页另验。[后继修复与测试](https://github.com/jiwangyihao/gxde-aios-v3/commit/452c03627914f29a301517da7789265a22e9e9c9)
 
 ## F092：搜索限流后，聊天仍用原账号
 
