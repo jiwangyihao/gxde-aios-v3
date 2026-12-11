@@ -1,0 +1,246 @@
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -585,6 +585,7 @@
+ 		turn,
+ 		baseline: null,
+ 		captures: /* @__PURE__ */ new Map(),
++		restoreCandidates: new Map(),
+ 		lastToolResultSeq: -1,
+ 		attemptedAfterSeq: -1,
+ 		recordedAfterSeq: -1
+@@ -592,6 +593,9 @@
+ }
+ /** A snapshot side larger than the byte cap. */
+ const OVERSIZED = Symbol("oversized");
++// Bound both the rendered exact preview and the bytes held by a restore request.
++const RESTORE_MAX_BYTES = 1024;
++const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+ /**
+ * Serializes one Session's recording work: the turn-start snapshot, the
+ * whole-file capture before each file-tool mutation, the turn-end snapshot
+@@ -618,6 +622,8 @@
+ 	scratch;
+ 	/** Records by the sequence of the event that announced them. */
+ 	records = /* @__PURE__ */ new Map();
++	latestRestore;
++	completedTurn = 0;
+ 	lifetime = new AbortController();
+ 	constructor(session, cwd, env) {
+ 		this.session = session;
+@@ -655,17 +661,29 @@
+ 	* Queue the capture of the path a file tool is about to mutate, before the
+ 	* tool runs; only the turn's first mutation of a path captures it. Await
+ 	* {@link settled} afterwards so the tool cannot overtake the capture.
+-	* @param path - absolute process path of the filesystem provider's resolved mutation target.
++	* @param target - native resolved mutation target.
++	* @param version - version guarded by the same native mutation, when it replaces a file.
+ 	*/
+-	capture(path) {
++	async capture(target, version) {
+ 		const state = this.state;
+-		this.enqueue(async () => {
++		const { fs } = this.env;
++		let candidate;
++		await this.enqueue(async (signal) => {
+ 			if (this.paths === void 0) return;
+-			const absolute = await canonicalPath(path);
+-			if (state.captures.has(absolute)) return;
++			const absolute = await canonicalPath(fs.processPath(target));
++			if (state.captures.has(absolute)) {
++				state.restoreCandidates.delete(absolute);
++				return;
++			}
++			const info = version !== void 0 && isInside(this.paths.cwd, absolute) ? await fs.stat(target, signal) : void 0;
+ 			const capture = await captureFile(absolute, join(await this.scratchDir(), "captures"), this.env.maxFileBytes);
+ 			if (capture !== void 0) state.captures.set(absolute, capture);
++			if (capture?.kind !== "file" || capture.binary || info?.type !== "file" || info.version !== version
++				|| info.size === void 0 || info.size > RESTORE_MAX_BYTES || (await fs.stat(target, signal))?.version !== version) return;
++			candidate = { absolute, before: capture.file, version: void 0 };
++			state.restoreCandidates.set(absolute, candidate);
+ 		});
++		return candidate;
+ 	}
+ 	/**
+ 	* Remember a settled tool result, so a record after `turn/end` covers it.
+@@ -691,6 +709,7 @@
+ 	*/
+ 	end(turn) {
+ 		const state = this.state;
++		if (turn === state.turn) this.completedTurn = turn;
+ 		if (turn !== state.turn || state.attemptedAfterSeq >= state.lastToolResultSeq) return;
+ 		this.enqueue((signal) => this.record(state, signal));
+ 	}
+@@ -706,6 +725,65 @@
+ 	summary(seq) {
+ 		return this.records.get(seq)?.summary;
+ 	}
++	fileCheckpoint() {
++		return this.latestRestore?.turn <= this.completedTurn ? this.latestRestore.seq : void 0;
++	}
++	async checkedRestore(seq, index, workspace, signal) {
++		if (this.fileCheckpoint() !== seq) return { kind: "unavailable" };
++		const candidate = this.latestRestore.candidates[index];
++		const file = this.summary(seq)?.files[index];
++		if (file === void 0 || candidate?.version === void 0) return { kind: "unavailable" };
++		const { fs, sandboxPolicy } = this.env;
++		const policy = sandboxPolicy?.resolve({ session: this.session });
++		if (fs.sandboxMode === void 0 || policy === void 0 || policy.mode === "read-only") return { kind: "denied" };
++		signal = AbortSignal.any([signal, this.lifetime.signal]);
++		const root = await fs.resolve(policy.workspaceRoot, { signal });
++		const registered = await fs.resolve(workspace, { signal });
++		if (root.targetKey !== registered.targetKey || fs.processPath(root) !== this.paths.cwd) return { kind: "denied" };
++		const target = await fs.resolve(file.path, { cwd: policy.workspaceRoot, signal });
++		if (!fs.contains(root, target) || fs.processPath(target) !== candidate.absolute
++			|| (await fs.lstat(file.path, { cwd: policy.workspaceRoot }, signal))?.type !== "file") return { kind: "denied" };
++		const current = await fs.stat(target, signal);
++		if (current !== void 0 && current.version === candidate.restoredVersion) return { kind: "restored", path: file.path };
++		if (current?.version !== candidate.version) return { kind: "stale" };
++		if (current.size === void 0 || current.size > RESTORE_MAX_BYTES) return { kind: "unavailable" };
++		const beforeBytes = await readFile(candidate.before, { signal });
++		const afterBytes = await fs.readBytes(target, signal, RESTORE_MAX_BYTES);
++		if ((await fs.stat(target, signal))?.version !== candidate.version) return { kind: "stale" };
++		let before, after;
++		try {
++			before = utf8.decode(beforeBytes);
++			after = utf8.decode(afterBytes);
++		} catch {
++			return { kind: "unavailable" };
++		}
++		if (before === after || before.includes("\0") || after.includes("\0")) return { kind: "unavailable" };
++		return { kind: "ready", path: file.path, before, after, beforeBytes, candidate, target, signal, version: candidate.version,
++			policy: { mode: "workspace-write", workspaceRoot: policy.workspaceRoot, sessionId: this.session.id } };
++	}
++	async previewRestore(seq, index, workspace, signal) {
++		const entry = await this.checkedRestore(seq, index, workspace, signal);
++		return entry.kind === "ready" ? { kind: "ready", path: entry.path, before: entry.before, after: entry.after } : entry;
++	}
++	async restoreFile(seq, index, workspace, signal) {
++		const entry = await this.checkedRestore(seq, index, workspace, signal);
++		if (entry.kind !== "ready") return entry.kind;
++		if (this.fileCheckpoint() !== seq || this.state.turn > this.completedTurn) return "stale";
++		const { fs, sandboxPolicy } = this.env;
++		if (sandboxPolicy.resolve({ session: this.session }).mode === "read-only") return "denied";
++		let result;
++		try {
++			result = await fs.writeText(entry.target, entry.before, { kind: "replaceIfVersion", version: entry.version }, entry.signal, entry.policy);
++		} catch (error) {
++			if (error?.code === "FS_STALE_VERSION") return "stale";
++			if (error?.code === "FS_SANDBOX_DENIED" || error?.code === "FS_PERMISSION_DENIED") return "denied";
++			throw error;
++		}
++		const readback = await fs.readBytes(entry.target, entry.signal, RESTORE_MAX_BYTES);
++		if (!entry.beforeBytes.equals(readback) || (await fs.stat(entry.target, entry.signal))?.version !== result.version) return "unconfirmed";
++		entry.candidate.restoredVersion = result.version;
++		return "restored";
++	}
+ 	/**
+ 	* Compare one listed file's contents at turn start and turn end.
+ 	* @param seq - the announcing event's sequence number.
+@@ -882,6 +960,10 @@
+ 			},
+ 			sources: kept.map((entry) => entry.sources)
+ 		});
++		if (this.latestRestore === void 0 || state.turn >= this.latestRestore.turn) this.latestRestore = {
++			seq: event.seq, turn: state.turn,
++			candidates: kept.map(({ file }) => state.restoreCandidates.get(resolve(paths.cwd, file.path)))
++		};
+ 		state.recordedAfterSeq = event.seq;
+ 	}
+ 	/**
+@@ -1018,7 +1100,12 @@
+ 	});
+ 	ctx.provide("workspaceChanges", {
+ 		summary: (sessionId, seq) => byId.get(sessionId)?.summary(seq),
+-		diff: (sessionId, seq, index, signal) => byId.get(sessionId)?.diff(seq, index, signal) ?? Promise.resolve(void 0)
++		diff: (sessionId, seq, index, signal) => byId.get(sessionId)?.diff(seq, index, signal) ?? Promise.resolve(void 0),
++		fileCheckpoint: (sessionId) => byId.get(sessionId)?.fileCheckpoint(),
++		previewRestore: async (sessionId, seq, index, workspace, signal) =>
++			(await byId.get(sessionId)?.previewRestore(seq, index, workspace, signal)) ?? { kind: "unavailable" },
++		restoreFile: async (sessionId, seq, index, workspace, signal) =>
++			(await byId.get(sessionId)?.restoreFile(seq, index, workspace, signal)) ?? "unavailable"
+ 	});
+ 	let runner;
+ 	const gitRunner = () => {
+@@ -1039,6 +1126,8 @@
+ 		if (recorder === void 0) {
+ 			recorder = new TurnRecorder(session, cwd, {
+ 				git: gitRunner(),
++				fs: ctx.fs,
++				sandboxPolicy: ctx.get("sandboxPolicy"),
+ 				tempRoot: tmpdir(),
+ 				maxFiles: config.maxFiles,
+ 				maxFileBytes: config.maxFileBytes,
+@@ -1067,20 +1156,20 @@
+ 	ctx.on("agent/turn-stopping", async ({ agent, turn }) => {
+ 		await recorders.get(agent.session)?.stopping(turn);
+ 	});
+-	const capture = async (target, actor) => {
+-		const recorder = actor === void 0 ? void 0 : mutations.get(actor);
+-		if (recorder === void 0) return;
+-		recorder.capture(ctx.fs.processPath(target));
+-		await recorder.settled();
++	const capture = async (target, actor, version) => {
++		const mutation = actor === void 0 ? void 0 : mutations.get(actor);
++		if (mutation === void 0) return;
++		const candidate = await mutation.recorder.capture(target, version);
++		if (candidate !== void 0) mutation.targets.set(target.targetKey, candidate);
+ 	};
+ 	ctx.on("fs/write-intent", async (target, actor, next) => {
+ 		const intent = await next();
+-		await capture(target, actor);
++		await capture(target, actor, intent?.kind === "replaceIfVersion" ? intent.version : void 0);
+ 		return intent;
+ 	}, { prepend: true });
+ 	ctx.on("fs/edit-intent", async (target, actor, next) => {
+ 		const intent = await next();
+-		await capture(target, actor);
++		await capture(target, actor, intent?.version);
+ 		return intent;
+ 	}, { prepend: true });
+ 	ctx.on("fs/delete-intent", async (target, actor, next) => {
+@@ -1088,11 +1177,15 @@
+ 		await capture(target, actor);
+ 		return intent;
+ 	}, { prepend: true });
++	ctx.on("fs/observed", (target, observation, actor) => {
++		const candidate = actor === void 0 ? void 0 : mutations.get(actor)?.targets.get(target.targetKey);
++		if (candidate !== void 0) candidate.version = observation.kind === "present" ? observation.version : void 0;
++	});
+ 	ctx.on("tools/pre-execute", async (exec, next) => {
+ 		const session = exec.agent?.session;
+ 		const recorder = session === void 0 ? void 0 : recorders.get(session);
+ 		if (recorder !== void 0) {
+-			mutations.set(exec, recorder);
++			mutations.set(exec, { recorder, targets: new Map() });
+ 			await recorder.settled();
+ 		}
+ 		return next();
+diff --git a/lib/types/types.d.ts b/lib/types/types.d.ts
+--- a/lib/types/types.d.ts
++++ b/lib/types/types.d.ts
+@@ -80,6 +80,11 @@
+     path: string;
+     display: string;
+ };
++/** Host-only restore preview. Exact UTF-8 contents are present only for a bounded eligible replacement. */
++export type WorkspaceFileRestorePreview = { kind: 'ready'; path: string; before: string; after: string }
++    | { kind: 'restored'; path: string }
++    | { kind: 'unavailable' | 'denied' | 'stale' };
++export type WorkspaceFileRestoreResult = 'restored' | 'unavailable' | 'denied' | 'stale' | 'unconfirmed';
+ /** Serves the summaries and file comparisons the recorder keeps for live Sessions. */
+ export interface WorkspaceChanges {
+     /**
+@@ -99,6 +104,12 @@
+      * @throws when a snapshot read fails for a live Session.
+      */
+     diff(sessionId: SessionId, seq: number, index: number, signal: AbortSignal): Promise<WorkspaceFileDiff | undefined>;
++    /** Latest completed change record for a live Session. */
++    fileCheckpoint(sessionId: SessionId): number | undefined;
++    /** Preview one exact replacement within a workspace independently approved by the Host caller. */
++    previewRestore(sessionId: SessionId, seq: number, index: number, workspace: string, signal: AbortSignal): Promise<WorkspaceFileRestorePreview>;
++    /** Restore one existing file using the recorded post-mutation version and verify the bytes. */
++    restoreFile(sessionId: SessionId, seq: number, index: number, workspace: string, signal: AbortSignal): Promise<WorkspaceFileRestoreResult>;
+ }
+ declare module '@deepseek-ai/dsh-session/types' {
+     interface SessionEventMap {

@@ -37,13 +37,14 @@ class FileRequests extends LlmAdapter {
   }
 }
 
-export async function openFileTurns(root){
+export async function openFileTurns(root, { patches = [], allowChild } = {}) {
   assert.equal(process.cwd(),root.home); assert.equal(process.env.DSH_HOME,join(root.home,'dsh'));
   const profile=prepareProfile('web'); assert.ok(profile.patchPath.startsWith(process.env.DSH_HOME+sep));
   if(!profile.patches.some(p=>p.insert?.some(r=>r.id==='gxde-plugin-workspace'))) {
     await writeFile(profile.patchPath,JSON.stringify([...profile.patches,...localWorkspaceLayer()]),{mode:0o600});
   }
-  const host=await startContextHost({...root,patches:[{id:'llm-pi-ai',disabled:true},{id:'agent-default-model',config:{provider,model}}]});
+  const host = await startContextHost({ ...root, allowChild,
+    patches: [{ id: 'llm-pi-ai', disabled: true }, { id: 'agent-default-model', config: { provider, model } }, ...patches] });
   const {ctx,rpc}=host;
   try{
     const adapter=new FileRequests();ctx.llm.registerAdapter([provider],adapter);
