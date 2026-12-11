@@ -21,8 +21,17 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 
-MARKERS = ('F083 no-rate', 'F083 upstream-zero', 'F083 missing-usage', 'W8 pricing A', 'W8 pricing B')
 TOKENS = {'prompt_tokens': 8, 'completion_tokens': 2, 'total_tokens': 10}
+# Ordered wire replies for one UI-created session. None omits usage; {} sends an empty usage frame.
+WIRE_USAGE = {
+    'F083 no-rate': TOKENS, 'F083 upstream-zero': {**TOKENS, 'cost': 0, 'currency': 'USD'},
+    'F083 missing-usage': None, 'W8 pricing A': TOKENS, 'W8 pricing B': TOKENS,
+    'F083 placeholder': {}, 'F083 measured zero': {'prompt_tokens': 0, 'completion_tokens': 0, 'total_tokens': 0},
+    'F083 total only': {'total_tokens': 10},
+    'F083 separate units': {**TOKENS, 'cost': 0.125, 'currency': 'USD'},
+    'F083 original unit': {**TOKENS, 'cost': 0.625, 'currency': 'XXX'},
+}
+MARKERS = tuple(WIRE_USAGE)
 UNKNOWN = '费用估价：不可用（未记录完整用量或适用费率）'
 DISCLAIMER = '仅显示最近一次请求在请求时保存的估价快照，不按当前设置重算，也不代表供应商账单；不同币种不折算、不合并。'
 READ_METHODS = {'settings/describe', 'session/list', 'session/events', 'session/projections'}
@@ -92,7 +101,7 @@ def inside():
               'limitations': 'Not a physical device, real provider bill, payment, or external service test.',
               'elf': file_digest(app), 'runtimeManifest': file_digest('/mnt/runtime/gxde-host-runtime.json'),
               'receipts': {}, 'readbacks': [], 'turns': [], 'quietReads': [], 'exits': [], 'sendClicks': [],
-              'privateEvidence': 'native-{A,B}.private.jsonl are exact decompressed lines from this fixture session. Do not publish.'}
+              'privateEvidence': 'native-*.private.jsonl are exact decompressed lines from this fixture session. Do not publish.'}
 
     def persist():
         (out / 'result.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
@@ -143,9 +152,7 @@ def inside():
                 assert sum(marker in text for text in users) == 1
                 check = 'request-order'
                 assert all(row['marker'] != marker for row in requests)
-                usage = None if marker == 'F083 missing-usage' else dict(TOKENS)
-                if marker == 'F083 upstream-zero':
-                    usage.update(cost=0, currency='USD')
+                usage = WIRE_USAGE[marker]
                 receipt = {'marker': marker, 'requestBodySha256': digest(json.dumps(req, sort_keys=True).encode()),
                            'wireUsage': usage, 'finished': False}
                 requests.append(receipt)
@@ -193,7 +200,8 @@ def inside():
                 env = dict(os.environ, HOME=str(hp), USERPROFILE=str(hp), DSH_HOME=str(hp / 'dsh'),
                            DSH_AGENTS_HOME=str(hp / 'agents'), GXDE_TEST_PRICING_KEY=key)
                 env.pop('DISPLAY', None); env.pop('AT_SPI_BUS_ADDRESS', None)
-                p = sp.Popen([node, '/mnt/tests/model_pricing/host.mjs', mode, receiver], stdin=sp.PIPE, stdout=sp.PIPE,
+                host_mode = 'seed' if mode == 'seed' else 'reopen'
+                p = sp.Popen([node, '/mnt/tests/model_pricing/host.mjs', host_mode, receiver], stdin=sp.PIPE, stdout=sp.PIPE,
                              stderr=stack.enter_context((root / ('host-' + mode + '.private.log')).open('wb')),
                              cwd=hp, env=env, bufsize=0)
                 stack.callback(finish_process, p, mode, 'Host')
@@ -341,12 +349,13 @@ def inside():
                 report['pricingRadioSelected'] = True
                 persist()
 
-            def save_rate(win, rpc, units, label):
-                for name, value in [('报价币种', 'USD'), ('输入单价', '2'), ('输出单价', '4'), ('计价分母（token）', str(units))]:
+            def save_rate(win, rpc, units, label, currency='USD'):
+                for name, value in [('报价币种', currency), ('输入单价', '2'), ('输出单价', '4'), ('计价分母（token）', str(units))]:
                     set_field(win, name, value)
                 reach_control(win, '保存模型报价'); win.click('保存模型报价')
-                q = win.ui.wait('authorized quote persisted', lambda: q if (q := quote(rpc)[0]) and q['perTokens'] == units else None)
-                assert q['source'] == 'custom' and q['origin'] == receiver and q['currency'] == 'USD'
+                q = win.ui.wait('authorized quote persisted', lambda: q if (q := quote(rpc)[0]) and
+                                (q['perTokens'], q['currency']) == (units, currency) else None)
+                assert q['source'] == 'custom' and q['origin'] == receiver
                 assert q['input'] == 2 and q['output'] == 4 and 'cachedRead' not in q and 'cachedWrite' not in q
                 for name in ('报价币种', '输入单价', '输出单价', '计价分母（token）'):
                     capture(win, label + '-setting-' + str(len(report['readbacks'])), [reach_control(win, name)])
@@ -388,7 +397,7 @@ def inside():
                     time.sleep(.12)
                 raise AssertionError('frozen-fee-labels-not-physically-readable')
 
-            def fees(p, rpc, ui, win, sid, row, label):
+            def fees(p, rpc, ui, win, sid, row, label, totals, counts=None):
                 stage(label)
                 before = business(p); saved = assistants(events(rpc, sid))
                 assert saved[-1] == row and win.xid == win.main
@@ -399,6 +408,13 @@ def inside():
                     win.click('用量与上下文')
                 serial = '最近一次用量 · 记录 #' + str(row['seq']) + ' · pricing-test / sample'
                 capture(win, label + '-serial', [reveal(win, serial, '上下文')])
+                context_labels = []
+                if counts is not None:
+                    input_count, output_count, total_count = ('未报告' if n is None else f'{n} 个 token' for n in counts)
+                    context_labels = [f'本次请求：非缓存输入 {input_count} · 缓存读 未报告 · 缓存写 未报告 · 输出 {output_count}',
+                                      f'本次总量：{total_count} · 其中推理输出：未报告']
+                    for i, text in enumerate(context_labels):
+                        capture(win, f'{label}-context-{i}', [reveal(win, text, '上下文')])
                 win.click('会话费用', 'page tab')
                 usage = row['data'].get('usage', {})
                 reported = usage.get('reportedCost')
@@ -426,15 +442,15 @@ def inside():
                         expected.append('估价证据覆盖：' + evidence_time(rate.get('effectiveFrom'))
                                         + ' ≤ 请求时间 < ' + evidence_time(rate.get('effectiveTo')))
                 expected.append(DISCLAIMER)
-                totals = rpc('session/projections', {'request': {'sessionId': sid}})['values']['sessionStats'].get('reportedTotals', {})
-                expected.append('会话上游实报合计（USD）：0 USD' if totals else '会话上游实报合计：未报告')
-                if totals:
-                    assert totals == {'USD': 0}
+                actual_totals = rpc('session/projections', {'request': {'sessionId': sid}})['values']['sessionStats'].get('reportedTotals', {})
+                assert actual_totals == totals, 'reported-amounts-in-wrong-currency-bucket'
+                expected += [f'会话上游实报合计（{unit}）：{number(amount)} {unit}' for unit, amount in totals.items()] or ['会话上游实报合计：未报告']
                 read_fee_labels(win, label, expected)
                 report.setdefault('feeBindings', []).append({'stage': label, 'sessionId': sid, 'nativeSeq': row['seq'],
                     'reported': reported, 'estimate': None if estimate is None else {
                         key: estimate[key] for key in ('amount', 'currency', 'perTokens', 'revision', 'source')},
-                    'labels': expected})
+                    'reportedTotals': actual_totals, 'contextLabels': context_labels, 'labels': expected,
+                    'nativeCounts': {k: usage[k] for k in ('inputTokens', 'outputTokens', 'totalTokens', 'missingTokens', 'zeroTokensReported') if k in usage}})
                 win.close_dialog()
                 assert assistants(events(rpc, sid)) == saved
                 quiet_read(label, p, before)
@@ -452,6 +468,11 @@ def inside():
                     'physicalSha256': value['physicalSha256'], 'decodedSha256': value['decodedSha256'], 'frames': value['frames'],
                     'rows': [{'seq': row['seq'], 'sha256': row['sha256']} for row in value['rows']]}
                 return value
+
+            def save_native_rows(snapshot, cases):
+                raw = {r['seq']: r['rawBase64'] for r in snapshot['rows']}
+                for name, row in cases:
+                    (out / f'native-{name}.private.jsonl').write_bytes(base64.b64decode(raw[row['seq']], validate=True))
 
             def send(p, rpc, ui, win, sid, marker):
                 stage('compose-' + marker)
@@ -524,11 +545,11 @@ def inside():
                                         'dispatch': dispatches[0], 'wire': requests[-1]})
                 return row
 
-            def estimate(row, q, amount):
-                usage = row['usage']; money = usage['estimatedCost']
+            def estimate(row, q, amount, reported=None):
+                usage = row['data']['usage']; money = usage['estimatedCost']
                 assert usage['inputTokens'] == 8 and usage['outputTokens'] == 2
-                assert 'reportedCost' not in usage and Decimal(str(money['amount'])) == Decimal(amount)
-                assert money['currency'] == 'USD' and money['perTokens'] == q['perTokens']
+                assert usage.get('reportedCost') == reported and Decimal(str(money['amount'])) == Decimal(amount)
+                assert money['currency'] == q['currency'] and money['perTokens'] == q['perTokens']
                 assert money['revision'] == q['revision'] and money['source'] == 'custom' and money['rate'] == q
                 assert usage['route']['provider'] == 'pricing-test' and usage['route']['model'] == 'sample'
                 assert usage['route']['origin'] == receiver and money['at'] == usage['route']['at']
@@ -552,6 +573,22 @@ def inside():
                                         'afterQtExitCounters': after_qt_exit, 'finalReceiverCounters': final_receiver})
                 assert counts == after_qt_exit['wire'], 'late-installed-command-before-Host-stop'
                 assert final_receiver == after_qt_exit['receiver'], 'late-provider-request-during-Host-stop'
+
+            def reopen(phase, sid, latest_marker, previous):
+                stage('cold-open-' + phase)
+                p, rpc, ui, win = start(phase)
+                assert p.pid != previous[0] and ui.main.pid != previous[1]
+                before = business(p)
+                assert before['wire']['sessionPrompts'] == before['wire']['settingsMutations'] == before['wire']['sessionCreates'] == 0
+                assert before['receiver']['modelRequests'] == len(requests)
+                assert [r['sessionId'] for r in rpc('session/list', {'_request': {}})['items']] == [sid]
+                entries = ui.wait('one cold native sidebar row', lambda: [n for n in ui.nodes() if n.name.startswith('打开会话：')])
+                assert len(entries) == 1
+                win.sidebar(entries[0].name.removeprefix('打开会话：'))
+                reply = ui.wait('cold latest answer', lambda: next((n for n in ui.nodes()
+                                if (n.text or n.name).strip() == 'Received ' + latest_marker), None))
+                capture(win, 'cold-' + phase + '-answer', [reply])
+                return p, rpc, ui, win, before
 
             p, rpc, ui, win = start('seed')
             assert rpc('session/list', {'_request': {}})['items'] == []
@@ -584,54 +621,44 @@ def inside():
             usage = no_rate['data']['usage']
             assert usage['inputTokens'] == 8 and usage['outputTokens'] == 2
             assert 'estimatedCost' not in usage and 'reportedCost' not in usage
-            fees(p, rpc, ui, win, sid, no_rate, 'unknown-no-rate')
+            fees(p, rpc, ui, win, sid, no_rate, 'unknown-no-rate', {})
             open_editor(win); qa = save_rate(win, rpc, 100, 'A'); win.close_dialog()
             zero = send(p, rpc, ui, win, sid, MARKERS[1])
             assert zero['data']['usage']['reportedCost'] == {'amount': 0, 'currency': 'USD', 'source': 'upstream'}
             assert Decimal(str(zero['data']['usage']['estimatedCost']['amount'])) == Decimal('0.24')
-            fees(p, rpc, ui, win, sid, zero, 'explicit-upstream-zero')
+            usd_zero = {'USD': 0}
+            fees(p, rpc, ui, win, sid, zero, 'explicit-upstream-zero', usd_zero)
             missing = send(p, rpc, ui, win, sid, MARKERS[2])
             assert not missing['data'].get('usage'), 'missing-usage-became-measured-zero'
-            fees(p, rpc, ui, win, sid, missing, 'unknown-missing-usage-after-zero')
+            fees(p, rpc, ui, win, sid, missing, 'unknown-missing-usage-after-zero', usd_zero, (None, None, None))
 
             a_row = send(p, rpc, ui, win, sid, MARKERS[3])
             a = history(rpc, sid); assert len(a) == 1
-            report['receipts']['A'] = estimate(a[0], qa, '0.24')
-            fees(p, rpc, ui, win, sid, a_row, 'A-latest')
+            report['receipts']['A'] = estimate(a_row, qa, '0.24')
+            fees(p, rpc, ui, win, sid, a_row, 'A-latest', usd_zero)
             a_native = native_snapshot(p, rpc, sid, 'A-original')
             before = business(p); open_editor(win); qb = save_rate(win, rpc, 1000, 'B'); win.close_dialog()
             assert qb['revision'] != qa['revision'] and history(rpc, sid) == a
             assert [r['marker'] for r in requests] == list(MARKERS[:4])
             quiet_read('rate-B-saved-without-send', p, before, settings_writes=1)
             assert native_snapshot(p, rpc, sid, 'A-after-rate-edit') == a_native
-            fees(p, rpc, ui, win, sid, a_row, 'A-still-latest-after-rate-B')
+            fees(p, rpc, ui, win, sid, a_row, 'A-still-latest-after-rate-B', usd_zero)
 
             b_row = send(p, rpc, ui, win, sid, MARKERS[4])
             ab = history(rpc, sid); assert len(ab) == 2 and ab[0] == a[0]
-            report['receipts']['B'] = estimate(ab[1], qb, '0.024')
-            fees(p, rpc, ui, win, sid, b_row, 'B-latest')
+            report['receipts']['B'] = estimate(b_row, qb, '0.024')
+            fees(p, rpc, ui, win, sid, b_row, 'B-latest', usd_zero)
             ab_native = native_snapshot(p, rpc, sid, 'AB-before-cold')
             assert ab_native['assistants'][:-1] == a_native['assistants'] and ab_native['rows'][:-1] == a_native['rows']
-            for label, row in [('A', a_row), ('B', b_row)]:
-                raw = next(value for value in ab_native['rows'] if value['seq'] == row['seq'])
-                (out / ('native-' + label + '.private.jsonl')).write_bytes(base64.b64decode(raw['rawBase64'], validate=True))
+            save_native_rows(ab_native, [('A', a_row), ('B', b_row)])
             live_counts = business(p)
-            assert live_counts['wire']['sessionPrompts'] == len(MARKERS) == len(report['sendClicks'])
+            assert live_counts['wire']['sessionPrompts'] == len(report['sendClicks']) == 5
             pid, qtpid = p.pid, ui.main.pid
             quit(p, ui, win, 'seed', live_counts)
 
-            stage('new-Qt-and-Host-cold-read')
-            p, rpc, ui, win = start('reopen')
-            assert p.pid != pid and ui.main.pid != qtpid
-            before = business(p)
-            assert before['wire']['sessionPrompts'] == before['wire']['settingsMutations'] == 0
-            entries = ui.wait('one cold native sidebar row', lambda: [n for n in ui.nodes() if n.name.startswith('打开会话：')])
-            assert len(entries) == 1
-            win.sidebar(entries[0].name.removeprefix('打开会话：'))
-            reply = ui.wait('cold original B answer', lambda: next((n for n in ui.nodes() if (n.text or n.name).strip() == 'Received W8 pricing B'), None))
-            capture(win, 'cold-B-answer', [reply])
+            p, rpc, ui, win, before = reopen('reopen', sid, 'W8 pricing B', (pid, qtpid))
             assert history(rpc, sid) == ab
-            fees(p, rpc, ui, win, sid, b_row, 'B-cold-latest')
+            fees(p, rpc, ui, win, sid, b_row, 'B-cold-latest', usd_zero)
             open_editor(win)
             cold_denominator = reach_control(win, '计价分母（token）')
             assert cold_denominator.text == '1000'
@@ -639,15 +666,66 @@ def inside():
             assert quote(rpc)[0] == qb
             win.close_dialog()
             assert native_snapshot(p, rpc, sid, 'AB-after-cold') == ab_native
-            assert history(rpc, sid) == ab and [r['marker'] for r in requests] == list(MARKERS)
+            assert history(rpc, sid) == ab and [r['marker'] for r in requests] == list(MARKERS[:5])
             quiet_read('entire-cold-open-and-pages', p, before)
-            quit(p, ui, win, 'reopen', before)
+
+            # The saved USD quote stays active. Missing parts must not become billable zeros.
+            placeholder = send(p, rpc, ui, win, sid, 'F083 placeholder')
+            empty_usage = placeholder['data']['usage']
+            assert empty_usage['missingTokens'] == {'input': True, 'output': True}
+            assert empty_usage['inputTokens'] == empty_usage['outputTokens'] == 0
+            assert not {'totalTokens', 'zeroTokensReported', 'estimatedCost', 'reportedCost'}.intersection(empty_usage)
+            fees(p, rpc, ui, win, sid, placeholder, 'placeholder-counts', usd_zero, (None, None, None))
+            measured_zero = send(p, rpc, ui, win, sid, 'F083 measured zero')
+            z = measured_zero['data']['usage']
+            assert z['zeroTokensReported'] is True and z['inputTokens'] == z['outputTokens'] == z['totalTokens'] == 0
+            assert z['estimatedCost']['amount'] == 0 and z['estimatedCost']['rate'] == qb and 'reportedCost' not in z
+            fees(p, rpc, ui, win, sid, measured_zero, 'measured-zero-counts', usd_zero, (0, 0, 0))
+            total = send(p, rpc, ui, win, sid, 'F083 total only')
+            u = total['data']['usage']
+            assert u['totalTokens'] == 10 and u['missingTokens'] == {'input': True, 'output': True}
+            assert u['inputTokens'] == u['outputTokens'] == 0 and u['route']['pricing'] == qb
+            assert not {'estimatedCost', 'reportedCost', 'zeroTokensReported'}.intersection(u)
+            fees(p, rpc, ui, win, sid, total, 'total-only-hot', usd_zero, (None, None, 10))
+            partial_disk = native_snapshot(p, rpc, sid, 'total-before-cold')
+            save_native_rows(partial_disk, [('total-only', total)])
+            previous = (p.pid, ui.main.pid); quit(p, ui, win, 'reopen', business(p))
+
+            p, rpc, ui, win, before = reopen('total', sid, 'F083 total only', previous)
+            fees(p, rpc, ui, win, sid, total, 'total-only-cold', usd_zero, (None, None, 10))
+            assert native_snapshot(p, rpc, sid, 'total-after-cold') == partial_disk and history(rpc, sid) == ab
+            quiet_read('cold-total-only', p, before)
+            open_editor(win); qx = save_rate(win, rpc, 80, 'original-unit', currency='XXX'); win.close_dialog()
+            assert qx['revision'] not in (qa['revision'], qb['revision'])
+            quiet_read('raw-unit-saved', p, before, settings_writes=1)
+            usd_bill = {'amount': 0.125, 'currency': 'USD', 'source': 'upstream'}
+            split = send(p, rpc, ui, win, sid, 'F083 separate units')
+            report['receipts']['split'] = estimate(split, qx, '0.3', usd_bill)
+            fees(p, rpc, ui, win, sid, split, 'XXX-quote-USD-bill', {'USD': 0.125})
+            xxx_bill = {'amount': 0.625, 'currency': 'XXX', 'source': 'upstream'}
+            units = send(p, rpc, ui, win, sid, 'F083 original unit')
+            report['receipts']['originalUnit'] = estimate(units, qx, '0.3', xxx_bill)
+            buckets = {'USD': 0.125, 'XXX': 0.625}
+            fees(p, rpc, ui, win, sid, units, 'original-unit-hot', buckets)
+            units_disk = native_snapshot(p, rpc, sid, 'units-before-cold')
+            assert units_disk['rows'][:len(partial_disk['rows'])] == partial_disk['rows']
+            save_native_rows(units_disk, [('separate-units', split), ('original-unit', units)])
+            previous = (p.pid, ui.main.pid); quit(p, ui, win, 'total', business(p))
+
+            p, rpc, ui, win, before = reopen('units', sid, 'F083 original unit', previous)
+            fees(p, rpc, ui, win, sid, units, 'original-unit-cold', buckets)
+            assert quote(rpc)[0] == qx and history(rpc, sid) == ab
+            assert native_snapshot(p, rpc, sid, 'units-after-cold') == units_disk
+            assert units_disk['rows'][:len(ab_native['rows'])] == ab_native['rows']
+            assert [r['marker'] for r in requests] == [r['marker'] for r in report['sendClicks']] == list(MARKERS)
+            quiet_read('cold-original-unit', p, before)
+            quit(p, ui, win, 'units', before)
             report.update(passed=True, stage='complete', coldFullUsageUnchanged=True,
                           coldFullNativeRowsByteAndFieldUnchanged=True,
                           realRequests=len(requests), walletEndpointRequests=receiver_counts['walletEndpointRequests'],
                           noRateUnknown=True, missingUsageUnknown=True, explicitReportedZeroDistinctFromAbsent=True)
             persist()
-            print('PASS F083: native UI A 0.24 USD /100; B 0.024 USD /1000; frozen latest fees and original native rows survive cold reopen')
+            print('PASS F083: total-only 10; XXX estimate and independent USD/XXX charges; original USD A/B; warm and cold installed Qt/Host')
     except BaseException as error:
         report['failure'] = {'type': type(error).__name__, 'stage': report['stage']}
         persist()
