@@ -140,7 +140,7 @@ node scripts/start-host.mjs web --no-open --host 127.0.0.1 --port 0
 
 阿里云百炼账号在同一表单中选择 **Coding Plan、Standard API Key 或 Token Plan**，再选区域与模型。表单使用对应的阿里云地址；这三个选项不是 QwenCloud 的 Team 或 Individual。每个账号单独保存凭据。Standard 支持北京、新加坡、美国弗吉尼亚、中国香港；要核对实际可用模型，编辑已保存的账号，选择「发现账号模型」，核对后点「保存账号」。发现本身不写配置，预设模型也不代表商业账号权益。
 
-如果旧的百炼 Token Plan 账号只有模型 ID，编辑该账号并重新保存所选预设模型，宿主会补上该型号已声明的上下文容量，供已有会话切换模型时使用。已保存的容量不覆盖，未列出的型号不猜测；历史消息和费用不重算。
+保存北京或新加坡百炼 Token Plan 账号时，宿主按完整模型清单补全上下文容量。每个型号优先采用该账号本次清单中的明确容量，缺少容量且型号命中对应端点预设时才使用预设值。旧账号可重新保存以补全目录，再在原会话中切换模型。
 
 百炼预设的[来源与本地改编说明](workspace/gxde-aios-plugins/packages/workspace/NOTICE-alibaba-presets.txt)、[原始 Apache-2.0 许可证](workspace/gxde-aios-plugins/packages/workspace/LICENSE-alibaba-presets.txt)和[原始上游 NOTICE](workspace/gxde-aios-plugins/packages/workspace/NOTICE-alibaba-presets-upstream.txt)随源码、桌面安装件及宿主包一同提供。
 

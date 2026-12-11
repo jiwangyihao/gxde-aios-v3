@@ -652,20 +652,28 @@ class AccountRoute {
     if (action.defaultModel !== undefined && !action.secret && !account!.credential.configured) throw unavailable();
     if (catalog && wasActive && action.defaultModel === undefined
       && !catalog.models.some(row => row.id === originalDefault.selection.model)) throw new AccountFailure(409, 'active-account');
-    let models: ObjectValue[] = [];
+    const models: ObjectValue[] = [];
     if (action.op !== 'delete') {
       // A replacement credential at the same URL may represent a different upstream account.
       // Only the submitted bootstrap and the independently owned native default survive it.
       const previousModels = catalog?.models ?? (sameEndpoint && !action.secret ? account!.profile.models : []);
-      const existing = previousModels.find(row => row.id === action.model);
-      const presetWindow = existing?.contextWindow === undefined ? tokenPlanContextWindow(action.baseURL!, action.model!) : undefined;
-      const selected = presetWindow === undefined ? (existing ?? { id: action.model! })
-        : { ...existing, id: action.model!, contextWindow: presetWindow };
-      models = [selected, ...previousModels.filter(row => row.id !== action.model)];
-      if (wasActive && action.defaultModel === undefined && !models.some(row => row.id === originalDefault.selection.model)) {
-        const contextWindow = tokenPlanContextWindow(action.baseURL!, originalDefault.selection.model);
-        models.push({ id: originalDefault.selection.model, ...(contextWindow === undefined ? {} : { contextWindow }) });
+      const preferredId = action.model!;
+      const retainedDefault = wasActive && action.defaultModel === undefined ? originalDefault.selection.model : undefined;
+      let hasDefault = retainedDefault === preferredId;
+      models.push({ id: preferredId });
+      // Fill capacity only on the outgoing rows, never on a discovery proof or live owner snapshot.
+      const withCapacity = (row: ObjectValue) => {
+        if (row.contextWindow !== undefined) return row;
+        const contextWindow = tokenPlanContextWindow(action.baseURL!, row.id as string);
+        return contextWindow === undefined ? row : { ...row, contextWindow };
+      };
+      for (const row of previousModels) {
+        if (row.id === preferredId) models[0] = row;
+        else models.push(withCapacity(row));
+        if (row.id === retainedDefault) hasDefault = true;
       }
+      models[0] = withCapacity(models[0]);
+      if (retainedDefault !== undefined && !hasDefault) models.push(withCapacity({ id: retainedDefault }));
       if (models.length > maxModels) throw new AccountFailure(413, 'limit');
     }
     const native = state.config.native;
