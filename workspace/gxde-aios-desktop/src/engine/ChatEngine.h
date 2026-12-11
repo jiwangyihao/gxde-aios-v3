@@ -152,7 +152,8 @@ private:
     void readMessageVersion(const MessageVersionRef &node, bool restoring = false);
     void observeVersionMessage(ChatSession *session, const QJsonObject &event);
     void call(const QString &endpoint, const QJsonObject &args, QObject *owner, DshTransport::Callback callback);
-    void callWithDetails(const QString &endpoint, const QJsonObject &args, QObject *owner, DshTransport::RpcCallback callback);
+    void callWithDetails(const QString &endpoint, const QJsonObject &args, QObject *owner, DshTransport::RpcCallback callback,
+                         DshTransport::RpcDelivery delivery = DshTransport::RpcDelivery::Standard);
     void forkAndSend(ChatSession *source, int atSeq, const QJsonArray &content, const MessageVersionRef &edited);
     void cleanFork(ChatSession *child, QJsonArray queued, int index, const QJsonArray &content,
                    const QString &requestId);

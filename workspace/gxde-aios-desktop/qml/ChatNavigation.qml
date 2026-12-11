@@ -238,7 +238,7 @@ GX.Frame {
         // Capture only stable values, never a delegate, row index or live revision binding.
         orderDrag = {sessionId: item.sessionId, workspaceId: item.workspaceId,
                      observedOrder: Array.from(workspace.sessionIds), epoch: engine.connectionEpoch,
-                     revision: workspace.orderRevision || "",
+                     revision: workspace.orderRevision,
                      workspaceFilter: workspaceFilter, showArchived: showArchived,
                      x: x, y: y}
         orderDragging = false
