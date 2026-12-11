@@ -267,11 +267,19 @@ def inside():
                 report['readbacks'].append(sample); persist()
                 return sample
 
+            def reach_control(win, name, role=None):
+                for _ in range(64):
+                    if node := win.node(name, role):
+                        return node
+                    win.key('Tab')
+                raise AssertionError('native-control-not-visibly-reachable')
+
             def set_field(win, name, value):
                 labels = {'报价币种', '输入单价', '输出单价', '计价分母（token）', '计价单位', '保存模型报价'}
                 report.setdefault('fieldAttempts', []).append({'field': name,
-                    'visiblePricingControls': [n.name for n in win.ui.nodes() if n.name in labels]})
+                    'visiblePricingControls': [{'name': n.name, 'rect': list(n.rect)} for n in win.ui.nodes() if n.name in labels]})
                 persist()
+                reach_control(win, name)
                 win.click(name); win.key('ctrl+a'); win.key('BackSpace')
                 _run('xdotool', 'type', '--clearmodifiers', '--delay', 1, '--', value)
                 win.ui.wait('rendered ' + name, lambda: (n := win.node(name)) and n.text == value)
@@ -279,17 +287,17 @@ def inside():
             def open_editor(win):
                 win.open_settings(); win.click('请求设置模型')
                 win.click('选择请求设置模型：pricing-test / sample', 'list item')
-                win.click('计价单位', 'radio button'); win.reach('计价分母（token）')
+                win.click('计价单位', 'radio button'); reach_control(win, '计价分母（token）')
 
             def save_rate(win, rpc, units, label):
                 for name, value in [('报价币种', 'USD'), ('输入单价', '2'), ('输出单价', '4'), ('计价分母（token）', str(units))]:
                     set_field(win, name, value)
-                win.click('保存模型报价')
+                reach_control(win, '保存模型报价'); win.click('保存模型报价')
                 q = win.ui.wait('authorized quote persisted', lambda: q if (q := quote(rpc)[0]) and q['perTokens'] == units else None)
                 assert q['source'] == 'custom' and q['origin'] == receiver and q['currency'] == 'USD'
                 assert q['input'] == 2 and q['output'] == 4 and 'cachedRead' not in q and 'cachedWrite' not in q
                 for name in ('报价币种', '输入单价', '输出单价', '计价分母（token）'):
-                    capture(win, label + '-setting-' + str(len(report['readbacks'])), [win.reach(name)])
+                    capture(win, label + '-setting-' + str(len(report['readbacks'])), [reach_control(win, name)])
                 return q
 
             def reveal(win, text, pane_name):
@@ -546,8 +554,9 @@ def inside():
             assert history(rpc, sid) == ab
             fees(p, rpc, ui, win, sid, b_row, 'B-cold-latest')
             open_editor(win)
-            ui.wait('cold GUI reads saved denominator', lambda: (n := win.node('计价分母（token）')) and n.text == '1000')
-            capture(win, 'cold-setting-denominator', [win.reach('计价分母（token）')])
+            cold_denominator = reach_control(win, '计价分母（token）')
+            assert cold_denominator.text == '1000'
+            capture(win, 'cold-setting-denominator', [cold_denominator])
             assert quote(rpc)[0] == qb
             win.close_dialog()
             assert native_snapshot(p, rpc, sid, 'AB-after-cold') == ab_native
