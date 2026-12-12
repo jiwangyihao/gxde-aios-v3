@@ -5,6 +5,7 @@
 #include "extensions/ExtensionHost.h"
 #include "platform/ApprovalNotices.h"
 #include "preferences/AccountSettings.h"
+#include "preferences/SearchSettings.h"
 #include <QWindow>
 #include <memory>
 #include <vector>
@@ -17,6 +18,7 @@ class ChatHosts final : public QAbstractListModel {
     Q_PROPERTY(QStringList labels READ labels NOTIFY hostsChanged)
     Q_PROPERTY(DshTransport *currentTransport READ currentTransport NOTIFY currentChanged)
     Q_PROPERTY(DshManagement *desktopManagement READ desktopManagement CONSTANT)
+    Q_PROPERTY(SearchSettings *searchSettings READ searchSettings CONSTANT)
     Q_PROPERTY(AccountSettings *accountSettings READ accountSettings CONSTANT)
 public:
     ChatHosts(DshTransport &transport, ChatEngine &engine, ExtensionHost &extensions, ApprovalNotices &notices);
@@ -26,6 +28,7 @@ public:
     int currentIndex() const { return m_current; }
     QStringList labels() const;
     DshTransport *currentTransport() const { return row(m_current).transport; }
+    SearchSettings *searchSettings() { return &m_searchSettings; }
     DshManagement *desktopManagement() { return &m_desktopManagement; }
     AccountSettings *accountSettings() { return &m_accountSettings; }
     Q_INVOKABLE void select(int index);
@@ -48,6 +51,7 @@ private:
     Row row(int index) const;
     void observeHost(int index);
     AccountSettings m_accountSettings;
+    SearchSettings m_searchSettings;
     DshManagement m_desktopManagement;
     const Row m_desktop;
     std::vector<std::unique_ptr<Peer>> m_peers;

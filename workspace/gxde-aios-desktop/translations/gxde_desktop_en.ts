@@ -1658,6 +1658,8 @@ Text and images remain local. Check the conversation list, then explicitly resto
     <context>
         <name>QObject</name>
         <message><source>导出账号配置</source><translation>Export account configuration</translation></message>
+        <message><source>导出搜索设置</source><translation>Export search settings</translation></message>
+        <message><source>导入搜索设置</source><translation>Import search settings</translation></message>
         <message>
             <source>DSH 拒绝了操作</source>
             <translation>DSH refused the operation</translation>
@@ -6067,5 +6069,49 @@ Credential: %3</translation></message>
         <message><source>请先重新读取账号，核对后再决定下一步；不要重复提交。</source><translation>Reload accounts and check the result before submitting anything else.</translation></message>
         <message><source>已重新读取宿主实际状态。旧草稿及密钥输入已清除，请核对后重新操作。</source><translation>Current host state reloaded. The previous draft and key input were cleared. Check the result before continuing.</translation></message>
         <message><source>宿主在操作核对期间发生了变化，未确认成功。已显示最新实际状态，请重新选择账号；不会自动重发。</source><translation>The host changed before the operation could be confirmed. Its latest state is shown. Select the account again; the operation will not be resent.</translation></message>
+    </context>
+    <context>
+        <name>SearchSettings</name>
+        <message><source>此引用在目标宿主已被使用。未修改搜索设置。</source><translation>The reference is already in use on the destination host. Search settings were not changed.</translation></message>
+        <message><source>已取消导入。</source><translation>Import cancelled.</translation></message>
+        <message><source>请选择同一搜索服务导出的无密设置文件。</source><translation>Select a key-free settings file exported for the same search service.</translation></message>
+        <message><source>DeepSeek 消息搜索</source><translation>DeepSeek Messages search</translation></message>
+        <message><source>DeepSeek 搜索与抓取 API</source><translation>DeepSeek Search and Fetch API</translation></message>
+        <message><source>请连接 DSH 后读取搜索授权。</source><translation>Connect to DSH to check search authorization.</translation></message>
+        <message><source>正在核对宿主搜索设置…</source><translation>Checking the host’s search settings…</translation></message>
+        <message><source>当前授权由宿主或环境管理，不可在此修改。</source><translation>This authorization is managed by the host or environment and cannot be changed here.</translation></message>
+        <message><source>当前使用宿主原有引用。启用独立授权后，搜索不再使用该引用，原凭据不变。</source><translation>Search uses an existing host reference. Enabling separate authorization will detach it without changing the original credential.</translation></message>
+        <message><source>搜索密钥已保存</source><translation>Search key saved</translation></message>
+        <message><source>尚未保存搜索密钥</source><translation>No search key saved</translation></message>
+        <message><source>未能确认宿主状态。请重新读取搜索授权，不会自动重发。</source><translation>Could not confirm the host state. Reload search authorization. This operation will not be resent automatically.</translation></message>
+        <message><source>当前宿主未选用支持独立授权的 DSH 搜索服务。</source><translation>The current host has not selected a DSH search service supporting separate authorization.</translation></message>
+        <message><source>宿主没有提供可核对的搜索设置。</source><translation>The host did not provide verifiable search settings.</translation></message>
+        <message><source>宿主已配置直接密钥，不能用独立引用覆盖。</source><translation>The host has a literal key that cannot be overridden with a separate reference.</translation></message>
+        <message><source>搜索服务或凭据状态已变化。已取消操作，请重新核对。</source><translation>The search service or credential status changed. The operation was cancelled. Review the new state.</translation></message>
+        <message><source>搜索密钥已移除</source><translation>Search key removed</translation></message>
+        <message><source>已取消导出。</source><translation>Export cancelled.</translation></message>
+        <message><source>请选择尚不存在的本机新文件。</source><translation>Choose a new local file that does not exist yet.</translation></message>
+        <message><source>搜索设置已导出，目标宿主需单独授权。</source><translation>Search settings exported. Authorize the destination host separately.</translation></message>
+        <message><source>未写入搜索设置。请检查导出位置。</source><translation>Search settings were not written. Check the export location.</translation></message>
+    </context>
+    <context>
+        <name>SearchSettingsPage</name>
+        <message><source>搜索授权</source><translation>Search authorization</translation></message>
+        <message><source>搜索服务：%1 · %2</source><translation>Search service: %1 · %2</translation></message>
+        <message><source>未确认</source><translation>Unconfirmed</translation></message>
+        <message><source>仅管理搜索服务的 API 密钥，不修改模型账号或登录授权。导出仅包含搜索方式和凭据引用，不含密钥或服务地址。</source><translation>Only the search API key is managed here. Model accounts and sign-in grants are not changed. Export includes the search method and credential reference only, never the key or service address.</translation></message>
+        <message><source>搜索 API 密钥</source><translation>Search API key</translation></message>
+        <message><source>输入新密钥以替换，旧密钥不会显示</source><translation>Enter a replacement key. The old key is never displayed.</translation></message>
+        <message><source>输入搜索服务的 API 密钥</source><translation>Enter the API key for the search service</translation></message>
+        <message><source>启用独立搜索授权</source><translation>Enable separate search authorization</translation></message>
+        <message><source>保存搜索密钥</source><translation>Save search key</translation></message>
+        <message><source>移除搜索密钥</source><translation>Remove search key</translation></message>
+        <message><source>导出搜索设置</source><translation>Export search settings</translation></message>
+        <message><source>导入搜索设置</source><translation>Import search settings</translation></message>
+        <message><source>仅导入同一搜索服务的未占用引用，保留本机服务地址。导入后须单独授权。</source><translation>Import only an unused reference for the same search service. The local address is kept. Authorize separately after import.</translation></message>
+        <message><source>重新读取搜索授权</source><translation>Reload search authorization</translation></message>
+        <message><source>移除当前宿主的搜索密钥？保留搜索设置，不会删除模型凭据。</source><translation>Remove the search key on this host? Search settings and model credentials will be kept.</translation></message>
+        <message><source>取消移除</source><translation>Cancel removal</translation></message>
+        <message><source>确认移除搜索密钥</source><translation>Confirm search key removal</translation></message>
     </context>
 </TS>
