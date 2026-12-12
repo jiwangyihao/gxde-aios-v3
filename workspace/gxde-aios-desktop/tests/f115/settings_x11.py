@@ -237,7 +237,7 @@ class Window(_Desktop):
         self.evidence = {"windows": []}
         self.result = result
         self.processes = Processes(args, self.env)
-        self.artifacts = args.artifacts
+        self.artifacts = None if args.startup_failure else args.artifacts
         self.capture = None
         self.sample_pids = set()
         self.xid = None
@@ -332,10 +332,11 @@ class Window(_Desktop):
         self.wait('direct Node child after explicit start', self.processes.nodes)
         self.find(STOP, action=True)
 
-    def stop_engine(self, host_identity, root):
+    def stop_engine(self, host_identity, root, *, restart=False):
         self.tab("引擎连接")
-        self.click_settled(STOP)
-        self.find(START, action=True)
+        self.click_settled(RESTART if restart else STOP)
+        if not restart:
+            self.find(START, action=True)
         until("stock-host-did-not-exit", lambda: process_gone(host_identity))
         exit_path = root / "f115-host-exit.json"
 
@@ -367,7 +368,8 @@ class Window(_Desktop):
         if self.processes.args.entry == self.processes.args.cli:
             require(self.sample_pids <= {child['pid'] for child in samples}, 'missing-observed-sample-exit')
         self.sample_pids.clear()
-        until("stdio-process-survived-engine-stop", lambda: not self.processes.nodes())
+        if not restart:
+            until("stdio-process-survived-engine-stop", lambda: not self.processes.nodes())
         self.result["exits"].append({"kind": "stock-cli", "pid": raw["pid"],
                                      "ppid": raw["ppid"], "exitCode": raw["exitCode"],
                                      "normal": True, "source": "process-exit-observer",
@@ -568,6 +570,103 @@ def journey(args, root, host, ui, result):
     ui.finish()
 
 
+def startup_failure(args, root, host, ui, result):
+    require(args.entry != args.cli, 'installed-managed-host-required')
+    failure = HERE / 'startup-error.mjs'
+    code = 41 if args.startup_failure == 'exit' else 42
+    exits = root / 'f115-startup-exits.jsonl'
+    result.update(case=args.startup_failure, failureSampleSha256=digest_file(failure), uiChecks=[])
+    expected = [hashlib.sha256(os.fsencode(v)).hexdigest() for v in
+                (args.sample_command, ARG_MARK, ENV_KEY, ENV_VALUE)]
+
+    def inspect_ui(stage):
+        nodes = ui.nodes()
+        texts = {v for n in nodes for v in (n.text, n.name) if v}
+        hits = DesktopOutput.hits('\n'.join(texts).encode())
+        feedback = [v for v in texts if 'MCP' in v and ('失败' in v or '未能' in v)]
+        info = {'stage': stage, 'nodes': len(nodes), 'markerHits': hits,
+                'failed': bool(feedback), 'actionable': any('重启' in v and ('检查' in v or '修改' in v) for v in feedback),
+                'registeredClaim': any('已注册' in v or '已加载工具' in v for v in texts),
+                'messageHashes': [hashlib.sha256(v.encode()).hexdigest() for v in feedback]}
+        result['uiChecks'].append(info)
+        require(not any(hits.values()), 'marker-on-visible-surface')
+        return info
+
+    def configure(sample, flag, stage):
+        patch = SavedPatch(args, root / 'dsh')
+        patch.expected_config['args'] = [str(sample), flag, ARG_MARK]
+        cfg = patch.expected_config
+        ui.draft(json.dumps([{'name': SERVER, 'command': cfg['command'], 'args': cfg['args'], 'env': cfg['env']}],
+                            separators=(',', ':'), ensure_ascii=True))
+        inspect_ui(stage + '-draft')
+        ui.logged_click(SAVE, stage + '-save', 'saved-disabled')
+        ui.row(False)
+        patch.check(False)
+        ui.click('启用 ' + SERVER)
+        ui.find('确认启用', action=True)
+        inspect_ui(stage + '-confirmation')
+        ui.logged_click('确认启用', stage + '-confirm', 'enabled')
+        ui.row(True)
+        return patch, patch.check(True)
+
+    def failed_children(pid):
+        children = [json.loads(line) for line in exits.read_bytes().splitlines()]
+        require(children and all(row['ppid'] == pid and row['code'] == code and row['input'] == expected
+                and row['stderrBytes'] == (0 if code == 41 else len(b'Local test server: startup failed.\n'))
+                for row in children), 'failed-sample-input-or-status')
+        return [{key: row[key] for key in ('pid', 'ppid', 'code', 'stderrBytes')} for row in children]
+
+    result['phase'] = 'new-failing-configuration'
+    ui.start()
+    ui.mcp(opening=True)
+    broken, saved = configure(failure, '--' + args.startup_failure, 'broken')
+    ui.processes.no_nodes()
+    require(not exits.exists(), 'sample-before-start')
+    result['phase'] = 'failed-start'
+    ui.start_engine()
+    until('no-failed-child-exit', exits.is_file)
+    snapshot = host.snapshot(root, expected=False)
+    pid = snapshot['pid']
+    identity = ui.processes.identity(pid, args.node, ui.main.pid,
+                                     [str(args.node), str(args.entry), *host.arguments(broken.home)])
+    ui.processes.environment_matches(pid)
+    until('failed-child-still-running', lambda: ui.processes.nodes() == [pid])
+    ui.find(RESTART, action=True)
+    engine = inspect_ui('failed-engine')
+    children = failed_children(pid)
+    result['failureExits'] = children
+    result['stages'].append({'stage': 'failed', 'host': identity, 'tools': snapshot['tools'],
+                             'saved': saved, 'markersMatchedAtChild': True})
+    ui.mcp()
+    ui.row(True)
+    require(broken.check(True) == saved, 'failure-altered-saved-entry')
+    page = inspect_ui('failed-mcp')
+    result['actionableFailure'] = engine['actionable'] or page['actionable']
+    require(not engine['registeredClaim'] and not page['registeredClaim'], 'false-registration-claim')
+    result['phase'] = 'correct-without-restart'
+    corrected, replacement = configure(args.sample, '--stdio', 'repair')
+    require(replacement['entryId'] == saved['entryId'] and replacement['sha256'] != saved['sha256'],
+            'repair-not-same-entry')
+    pending = host.snapshot(root, expected=False)
+    require(pending['pid'] == pid and ui.processes.nodes() == [pid]
+            and failed_children(pid) == children, 'unexpected-restart-or-retry')
+    result['stages'].append({'stage': 'corrected-awaiting-restart', 'host': identity,
+                             'tools': pending['tools'], 'saved': replacement})
+    inspect_ui('awaiting-restart')
+    result['phase'] = 'explicit-restart'
+    ui.stop_engine(identity, root, restart=True)
+    host.release(root)
+    ui.find(RESTART, action=True)
+    require(not inspect_ui('restarted-engine')['failed'], 'stale-engine-error')
+    ui.mcp()
+    live = checkpoint(host, ui, corrected, root, result, 'recovered', True)
+    require(live['pid'] != pid and failed_children(pid) == children, 'retry-or-old-incarnation')
+    require(not inspect_ui('recovered-mcp')['failed'], 'stale-mcp-error')
+    ui.stop_engine(live, root)
+    host.release(root)
+    ui.finish()
+
+
 def worker(args):
     result = {"feature": "F115", "status": "failed", "phase": "isolation",
               "desktops": [], "stages": [], "exits": []}
@@ -629,7 +728,10 @@ def worker(args):
             result["phase"] = "physical-window"
             ui = Window(args, root, result)
             stack.callback(ui.cleanup)
-            journey(args, root, host, ui, result)
+            if args.startup_failure:
+                startup_failure(args, root, host, ui, result)
+            else:
+                journey(args, root, host, ui, result)
             require(digest_file(official_home_patch) == official_home_sha, 'managed-home-patch-was-modified')
             result['officialHomePatchUnchanged'] = True
             streams = [p for p in root.rglob('*') if p.is_file() and not p.is_symlink()
@@ -639,6 +741,9 @@ def worker(args):
                 name: sum(row[name] for row in hits) for name in DesktopOutput.hits(b'')}}
             require(not any(result['persistedLogs']['markerHits'].values()), 'marker-in-persisted-log')
             require(manifest_checks(args) == result["runtime"], "runtime-or-readonly-sample-was-modified")
+            if args.startup_failure:
+                require(streams, 'no-persisted-log-coverage')
+                require(result['actionableFailure'], 'missing-actionable-startup-failure')
         result.update(status="passed", phase="complete")
     except Exception as error:
         result["error"] = {"type": type(error).__name__}
@@ -663,6 +768,7 @@ def main():
         parser.add_argument("--" + option, type=Path, required=True)
     parser.add_argument('--entry', type=Path, help='Installed managed start-host.mjs, if used')
     parser.add_argument('--qml-import', type=Path, help='Genuine GXTK7 QML import root')
+    parser.add_argument('--startup-failure', choices=('exit', 'diagnostic'))
     parser.add_argument("--private-worker", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     os.umask(0o077)
@@ -708,6 +814,8 @@ def main():
                        "--private-worker"]
             for option in ("app", "node", "cli", "artifacts"):
                 command.extend(["--" + option, str(getattr(args, option))])
+            if args.startup_failure:
+                command.extend(['--startup-failure', args.startup_failure])
             if args.entry != args.cli:
                 environment.pop('GXDE_DSH_NODE')
                 environment.pop('GXDE_DSH_CLI')

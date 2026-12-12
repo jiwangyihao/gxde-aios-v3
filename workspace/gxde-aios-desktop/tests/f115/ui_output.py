@@ -86,12 +86,13 @@ class DesktopOutput:
                 'markerHits': self.hits(data)} for key, data in blocks.items()}
             if any(n for row in summary.values() for n in row['markerHits'].values()):
                 raise OutputError('marker-in-desktop-lifetime-output')
-            # Only the isolated desktop's verified marker-free originals, not driver/DSH output.
-            for key, data in blocks.items():
-                name = f'desktop-{self.number}.{key}'
-                with (self.artifacts / name).open('xb') as output:
-                    output.write(data)
-                summary[key]['original'] = name
+            # The startup-failure cases never export raw logs, even on a clean scan.
+            if self.artifacts is not None:
+                for key, data in blocks.items():
+                    name = f'desktop-{self.number}.{key}'
+                    with (self.artifacts / name).open('xb') as output:
+                        output.write(data)
+                    summary[key]['original'] = name
             if require_control and not any(s['controlCount'] == 1 for s in self.report['steps']):
                 raise OutputError('no-positive-log-control-for-desktop')
         finally:
