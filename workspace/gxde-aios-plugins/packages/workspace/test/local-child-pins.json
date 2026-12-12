@@ -1,0 +1,30 @@
+{
+  "product": "3fd13b2e55022cb0a210b1f99b8b8b1abba5da9d",
+  "scenario": "061a13c884e15678fe8431adf52b6ce00b07ad0f",
+  "archiveSha256": "6a8058e6ae5458b50a2d17228003906dfc63fec1774bc22350b45fc46bfb342d",
+  "files": {
+    "gxde-host-runtime.json": "f14ee0faf374b5a10ca695fa38fdf32a653847a8525657af18d293779d918456",
+    "scripts/start-host.mjs": "183e7bfe1a685022555c537b63cc35b50dc9cc763b555b0733c3be4a3656e9ff",
+    "scripts/local-profile.mjs": "84a26e15a91972dad3eeea62dc8ff60457d5afc370a54b54f96b9cfc635c62ef",
+    "scripts/runtime-manifest.mjs": "1b4ee4167fc77404195054ee96368d6458dbae36b62c2ffe25eae812d540596a",
+    "packages/workspace/cordis.patch.yml": "77d4c4cc59710cf1d74c4c0880f7736d582b548f02f7b4ea92327f9ef3f9dbb8",
+    "packages/workspace/dist/local-child-cancel.js": "bf06baca7386378b4bc85c0bd6e3ea72ac68330ba1bb2fe17a9f226a8d0c3e90",
+    "packages/workspace/package.json": "038350affe9dc55ee09c3099df1b32ede025a9e69808a9d68fa3b5fafe402515",
+    "node_modules/@deepseek-ai/dsh/lib/profile-boot.js": "473b69ceb1e93d776c780c6f66e137d2243e09b0bfd46a362bc7b2b34089ce61",
+    "node_modules/@deepseek-ai/dsh/lib/profile-boot-e2mS45fC.js": "25c966fcb5ab8e58e31c2610ccec3360b0cb2069bbef844640d5afdf27aebe5c",
+    "node_modules/@deepseek-ai/dsh-base/cordis.patch.yml": "b65a86e55f02d863286bb6faac8ae292c18fffca3c8aa4491b600fa4dd6b48d0",
+    "node_modules/@deepseek-ai/dsh-agent-preset/lib/index.js": "23cd2dd62ac3b27522a2d377e14b5a93f80c2189e733937dcdd02b73a6d3d1da",
+    "node_modules/@deepseek-ai/dsh-tool-subagent/lib/index.js": "e73d2fb1753421bfd80e8adf38a3cafe93a4fa2516e07f9764279a880821734e",
+    "node_modules/@deepseek-ai/dsh-llm/lib/index.js": "59d7e917576ac2de6224a9a7b8fe65a50057e355d516b21f740539e420d71185",
+    "node_modules/@deepseek-ai/dsh-tools/lib/index.js": "1889cbf718d64518dd83245d4dba1e1f080b2c5326259c3ed5b1be7a7666a2bd",
+    "node_modules/@deepseek-ai/dsh-subagent/lib/index.js": "5aad8aadee1879f1e8a878431630f885adbe6f9ee9cb1832838abbc56bc1fbea",
+    "node_modules/@deepseek-ai/dsh-subagent-spawn-in-process/lib/index.js": "249df2c7bdc046c1dd7149acbb40e604eabcba28a7e07ffa4226c2a03f0a3aaa",
+    "node_modules/@deepseek-ai/dsh-api-session-controller/lib/index.js": "0602dd38f787d733d857c85f0a87ef299c92423fe0bbf3837de53f6b8235b5c9",
+    "node_modules/@deepseek-ai/dsh-agent/lib/index.js": "8673b5cfadfbb6e6ce0bcb341d0ea2877adc2986eab1c2b6c8baf32726534c92",
+    "node_modules/@deepseek-ai/dsh-agent-loop/lib/index.js": "a6fa8e0c7c90191caf5f4a3bb5c624a86e9845cf3c79d020b71420d0e20ae4c1",
+    "node_modules/@deepseek-ai/dsh-app-boot/lib/index.js": "346f832224737cd9ab1b5e37d111ae232fdd78b5ab892fa3179c112baf6f0a22",
+    "node_modules/@deepseek-ai/dsh-session-persistence-jsonl/lib/index.js": "69efef5f84dddf947032bc1425067878fa610416c8885acde2ded9b01230c9b7",
+    "node_modules/@deepseek-ai/cordis-plugin-loader/lib/index.js": "4f0a93a1ef5bb09bd6e1c64b30df11be25efd46c316b9505c5ddf308974367a6",
+    "node_modules/node/bin/node": "16143bdaa79716e871d3d9b2f50ce680bca293eba7f0c3fc1d004ed2258fc839"
+  }
+}

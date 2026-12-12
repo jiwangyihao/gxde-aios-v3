@@ -4,9 +4,12 @@ import { createHash, randomUUID } from 'node:crypto';
 import { channel } from 'node:diagnostics_channel';
 import { mkdir, open, readFile, readlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { LlmAdapter } from '@deepseek-ai/dsh-llm';
-import { defineTool } from '@deepseek-ai/dsh-tools';
-import { contextHome, startContextHost } from '../../../test/context-host.mjs';
+// In the installed case the only resolver is the distribution's validated runtime.
+const installed = ['installed-cancel','installed-default'].includes(process.argv[2])
+  ? await import('./local-child-installed.mjs') : null;
+const resolveModule = installed?.resolveModule ?? (name => import.meta.resolve(name));
+const { LlmAdapter } = await import(resolveModule('@deepseek-ai/dsh-llm'));
+const { defineTool } = await import(resolveModule('@deepseek-ai/dsh-tools'));
 
 const provider='f109-local-fixture', model='finite-input', parentPreset='f109-parent', childPreset='f109-child', readTool='read_owned_sample';
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
@@ -66,18 +69,25 @@ class Inputs extends LlmAdapter {
 }
 let stage='isolation';
 async function verify(mode){
-  assert.ok(mode==='normal'||mode==='cancel');assert.equal(process.pid,1);
-  for(const n of ['pid','net'])assert.notEqual(await readlink('/proc/self/ns/'+n),process.env['F109_OUTER_'+n.toUpperCase()]);
-  assert.equal(process.env.DISPLAY,undefined);assert.equal(process.env.WAYLAND_DISPLAY,undefined);
-  assert.equal(process.env.DBUS_SESSION_BUS_ADDRESS,'unix:abstract=gxde-f109-private');
-  const root=await contextHome(),preset=import.meta.resolve('@deepseek-ai/dsh-agent-preset'),engine=new Inputs();
-  stage='boot';const host=await startContextHost({...root,patches:[
+  let dev;
+  if(!installed){
+    assert.ok(mode==='normal'||mode==='cancel');assert.equal(process.pid,1);
+    for(const n of ['pid','net'])assert.notEqual(await readlink('/proc/self/ns/'+n),process.env['F109_OUTER_'+n.toUpperCase()]);
+    assert.equal(process.env.DISPLAY,undefined);assert.equal(process.env.WAYLAND_DISPLAY,undefined);
+    assert.equal(process.env.DBUS_SESSION_BUS_ADDRESS,'unix:abstract=gxde-f109-private');
+    dev=await import('../../../test/context-host.mjs');
+  }
+  const root=installed?installed.root:await dev.contextHome();
+  const preset=resolveModule('@deepseek-ai/dsh-agent-preset'),engine=new Inputs();
+  stage='boot';const patches=[
     {id:'llm-pi-ai',disabled:true},{id:'agent-default-model',config:{provider,model}},
-    {insert:[{id:'gxde-local-child-cancel',name:import.meta.resolve('gxde-plugin-workspace/local-child-cancel')},
+    {insert:[...(installed?[]:[{id:'gxde-local-child-cancel',name:resolveModule('gxde-plugin-workspace/local-child-cancel')}]),
       {id:childPreset,name:preset,config:{id:childPreset,name:'Owned file only',plugins:[]}},
       {id:parentPreset,name:preset,config:{id:parentPreset,name:'Local delegation',plugins:[{id:'native-local-spawn',
-        name:import.meta.resolve('@deepseek-ai/dsh-tool-subagent'),config:{provider:'spawn',toolName:'spawn',agentPreset:childPreset,maxDepth:1}}]}}]},
-  ]});
+        name:resolveModule('@deepseek-ai/dsh-tool-subagent'),config:{provider:'spawn',toolName:'spawn',agentPreset:childPreset,maxDepth:1}}]}}]},
+  ];
+  const host=installed?await installed.boot(patches):await dev.startContextHost({...root,patches});
+  let exitCode=1;
   const {ctx}=host,peer=ctx.connection.createPeer({principal:{kind:'owner'}}),grants=[],starts=[],ends=[],disposals=[],notices=[];
   const owners=[];
   // The profile bootstrap is local. During the actual task even the human control calls use the native in-process gateway.
@@ -91,7 +101,7 @@ async function verify(mode){
     for(const name of ['owner-a','owner-b']){
       const cwd=join(root.workspace,name),childDir=join(cwd,'child-data'),sample=join(childDir,'sample.txt');
       await mkdir(childDir,{mode:0o700,recursive:true});
-      const input=Buffer.from(`Owned ${name} F109 sample ${randomUUID()}\n`);
+      const input=Buffer.from(`Owned ${name} F109 sample\n`);
       await writeFile(sample,input,{flag:'wx',mode:0o600});
       const {workspace}=await rpc('workspace','create',{request:{path:cwd}});
       const {sessionId}=await rpc('session','create',{request:{workspaceId:workspace.workspaceId,agentPreset:parentPreset}});
@@ -127,7 +137,7 @@ async function verify(mode){
           const p=engine.children.get(agent.id);assert.ok(p);assert.deepEqual(args,{});assert.equal(exec.agent,agent);assert.equal(exec.callId,p.readCall);
           const {childDir,sample,expectedDigest}=p.owner;
           assert.equal(await ctx.workingDirectory.ensure(agent,exec.signal),childDir);assert.equal(++p.invocations,1);
-          const fd=await open(sample,'r');p.file=fd;
+          const fd=await open(sample,'r');p.file=fd;p.openFd=fd.fd;
           try{
             const raw=await fd.readFile();const hash=digest(raw);assert.equal(hash,expectedDigest);p.bytes=raw.length;
             p.signal=exec.signal;p.order.push('file-read');p.started.resolve();await gate(p.releaseFile.promise,exec.signal);
@@ -162,12 +172,27 @@ async function verify(mode){
     }
     async function finish(p){
       const {owner:{parent,expectedDigest,workspaceId,name,title,titleSeq},child,kind}=p;
-      if(kind==='cancel'){
+      const cancelParent=kind==='cancel'||kind==='default';
+      if(cancelParent){
         p.order.push('parent-cancel-request');
         p.raw.cancelAck=await rpc('session','cancel',{request:{sessionId:parent.id}});assert.equal(p.raw.cancelAck.accepted,true);
-      }else{p.releaseFile.resolve();}
+      }
+      if(kind==='default'){
+        // No opt-in: wait for a committed parent abort, not a timer, before releasing its child.
+        await gate(parent.whenIdle());
+        const log=await events(parentAddress(parent));
+        const terminal=log.findLast(e=>e.type==='turn/end');
+        assert.equal(terminal.data.reason.kind,'aborted');assert.equal(terminal.data.reason.reason.kind,'user');
+        assert.equal(ctx.agents.get(child.id),child);assert.equal(child.status,'running');assert.equal(p.signal.aborted,false);
+        assert.equal(ends.filter(e=>e.id===child.id).length,0);
+        const size=(await p.file.stat()).size;assert.equal(size,p.owner.input.length);
+        p.raw.withoutPropagation={parentTerminalSeq:terminal.seq,childStatus:child.status,signalAborted:p.signal.aborted,openBytes:size};
+        p.order.push('still-live-after-parent-abort');
+      }
+      if(kind!=='cancel')p.releaseFile.resolve();
       await gate(Promise.all([p.closed.promise,p.ended.promise]));stage=kind+'-retired';
-      assert.equal(p.file.fd,-1);await assert.rejects(()=>p.file.stat(),err=>err.code==='EBADF');
+      let closedError;
+      assert.equal(p.file.fd,-1);await assert.rejects(()=>p.file.stat(),err=>{closedError=err.code;return closedError==='EBADF';});
       assert.equal(ctx.agents.get(child.id),undefined);assert.equal(disposals.filter(id=>id===child.id).length,1);
       assert.equal(p.fileSuccesses,kind==='cancel'?0:1);assert.equal(p.childReplies,kind==='cancel'?0:1);
       assert.equal(p.signal.aborted,kind==='cancel');
@@ -180,8 +205,9 @@ async function verify(mode){
       if(kind==='cancel')assert.equal(end.data.reason.reason.kind,'parent');
       const user=parentLog.find(e=>e.type==='user/message'&&e.data.source?.rpcId===p.requestId);assert.ok(user);
       const turn=parentLog.findLast(e=>e.type==='turn/start'&&e.seq<user.seq).data.turn;
-      const parentEnd=parentLog.find(e=>e.type==='turn/end'&&e.data.turn===turn);assert.equal(parentEnd.data.reason.kind,stop);
-      if(kind==='cancel')assert.equal(parentEnd.data.reason.reason.kind,'user');
+      const parentEnd=parentLog.find(e=>e.type==='turn/end'&&e.data.turn===turn);
+      assert.equal(parentEnd.data.reason.kind,cancelParent?'aborted':'completed');
+      if(cancelParent)assert.equal(parentEnd.data.reason.reason.kind,'user');
       const titleEvent=parentLog.find(e=>e.type==='session/title'&&e.seq===titleSeq);
       assert.equal(titleEvent?.data.title,title);
       const messages=parentLog.filter(e=>e.type==='user/message'&&e.data.source?.kind==='subagent-settled'&&e.data.source.senderSessionId===child.id);
@@ -198,6 +224,7 @@ async function verify(mode){
         resource:{fdClosed:true,agentReleased:true,disposedEvents:1,readReturned:p.fileSuccesses},
         delivery:{childSuccessfulReply:p.childReplies,readResultIsError:readResults[0].data.message.isError??false,
           parentNoticeId:messages[0].data.id,parentNoticeSeq:messages[0].seq,modelSawNotice:true,successDigestDelivered:delivered.includes(receiptText(expectedDigest))}};
+      if(installed)receipt.fileWitness={openFd:p.openFd,closedFd:p.file.fd,closedError,signalAborted:p.signal.aborted};
       receipt.journal={...p.raw,title:titleEvent,parentTerminal:parentEnd,childTerminal:end,readResult:readResults[0],settledNotice:messages[0]};
       return receipt;
     }
@@ -211,11 +238,15 @@ async function verify(mode){
     assert.equal(ctx.agents.get(unrelated.child.id),unrelated.child);
     assert.equal(unrelated.child.status,'running');assert.equal(neighbor.parent.status,'running');
     assert.equal(unrelated.signal.aborted,false);assert.equal((await unrelated.file.stat()).size,neighbor.input.length);
+    const stillOpen=Buffer.alloc(neighbor.input.length);
+    const {bytesRead}=await unrelated.file.read(stillOpen,0,stillOpen.length,0);
+    assert.equal(bytesRead,stillOpen.length);assert.ok(stillOpen.equals(neighbor.input));
     const neighborLog=await events(childAddress(neighbor.parent,unrelated.child.id));
     assert.equal(neighborLog.filter(e=>e.type==='turn/end').length,0);
     assert.equal(ends.filter(e=>e.id===unrelated.child.id).length,0);
     const neighborDuring={id:unrelated.child.id,runId:unrelated.runId,childStatus:unrelated.child.status,parentStatus:neighbor.parent.status,
       signalAborted:unrelated.signal.aborted,fileBytes:(await unrelated.file.stat()).size,eventSequence:neighborLog.map(({seq,type})=>({seq,type}))};
+    neighborDuring.openFd=unrelated.file.fd;neighborDuring.readSha256=digest(stillOpen);
     const neighborResult=await finish(unrelated),followup=await finish(await begin(owner,'followup'));stage='after-followup';
     assert.equal(new Set([first.childId,neighborResult.childId,followup.childId]).size,3);
     assert.equal(new Set([first.runId,neighborResult.runId,followup.runId]).size,3);
@@ -233,17 +264,21 @@ async function verify(mode){
     }
     assert.equal(starts.length,3);assert.equal(ends.length,3);assert.ok(starts.every(s=>s.local&&s.provider==='spawn'));
     for(const owner of owners)assert.ok((await readFile(owner.sample)).equals(owner.input));
-    assert.equal(httpRequests,0);assert.equal(host.network.blocked,0);
-    return {mode,runtime:{node:process.version,platform:process.platform,arch:process.arch,pid:process.pid,uid:process.getuid(),
+    assert.equal(httpRequests,0);if(!installed)assert.equal(host.network.blocked,0);
+    exitCode=mode==='default'?3:0;
+    return {mode,installation:host.installation,runtime:{node:process.version,platform:process.platform,arch:process.arch,pid:process.pid,uid:process.getuid(),
       pidNamespace:await readlink('/proc/self/ns/pid'),netNamespace:await readlink('/proc/self/ns/net')},first,followup,neighbor:neighborResult,
       crossLineageRefusals:refusals,neighborAfterTarget:neighborDuring,starts,ends,disposals,afterFollowup:{firstNoticeStillUnique:true,firstStillReleased:true,
       firstCompletedEnds:ends.filter(e=>e.id===first.childId&&e.reason==='completed').length,
-      catalogIds:catalog.map(c=>c.id),neighborCatalogIds:neighborCatalog.map(c=>c.id),sameHost:true,sameParent:true,inputUnchanged:true},duringTask:{httpRequests,blockedOperations:host.network.blocked}};
+      catalogIds:catalog.map(c=>c.id),neighborCatalogIds:neighborCatalog.map(c=>c.id),sameHost:true,sameParent:true,inputUnchanged:true},duringTask:{httpRequests,blockedOperations:host.network?.blocked}};
   }finally{
     for(const owner of owners){owner.current?.releaseFile.resolve();owner.current?.releaseParent.resolve();}
-    requests.unsubscribe(http);try{await peer.dispose();}finally{await host.close();}
+    requests.unsubscribe(http);try{await peer.dispose();}finally{await host.close(exitCode);}
   }
 }
-try {console.log('GXDE_F109 '+JSON.stringify(await verify(process.argv[2])));}
-catch(error){const line=String(error?.stack).match(/local-child-cancel-host\.mjs:(\d+)/)?.[1]??'host';
-  process.stderr.write('F109_FAILED '+[stage,line,error?.code].filter(Boolean).join('-').replace(/[^\w-]/g,'-')+'\n');process.exitCode=1;}
+try {console.log('GXDE_F109 '+JSON.stringify(await verify(installed?installed.mode:process.argv[2])));}
+catch(error){
+  const frame=String(error?.stack).match(/local-child-(installed|cancel-host)\.mjs:(\d+)/);
+  process.stderr.write('F109_FAILED '+[stage,frame?.[1],frame?.[2],error?.syscall,error?.code].filter(Boolean).join('-').replace(/[^\w-]/g,'-')+'\n');
+  process.exitCode=1;
+}
