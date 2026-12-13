@@ -89,6 +89,9 @@ struct WindowGridSession::State {
         QList<TaskWindow> live;
         if (auto s = tasks->list(live); !s) { ready = false; return s; }
         if (selection && !containsId(live, front)) return gone();
+        if (selection) {
+            if (auto s = linuxportal::prepareGridDragSelection(*tasks, selectionHost, front); !s) return s;
+        }
         if (passive) {
             const auto chosen = cancelRequested ? cancelled() : activateConfirmed(front, live);
             if (chosen.code != Code::NotFound || cancelRequested) close();

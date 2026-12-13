@@ -40,6 +40,7 @@ std::unique_ptr<ITaskWindows> x11Tasks();
 // After list(): nullopt if the chooser cannot be identified safely; an empty
 // token means its known XID is not among the backend's task windows.
 std::optional<QString> x11GridHostId(ITaskWindows &tasks, const QWindow &host);
+Status prepareGridDragSelection(ITaskWindows &tasks, QWindow *host, const QString &id);
 std::unique_ptr<NativeOverlay> x11Overlay(QWindow &window);
 #ifdef GXDE_PORTAL_WAYLAND
 std::unique_ptr<IDragWatcher> waylandDrag();

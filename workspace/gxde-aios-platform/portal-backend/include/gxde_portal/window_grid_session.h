@@ -1,8 +1,13 @@
 #pragma once
 
 #include <gxde_platform/portal.h>
+#include <QDrag>
 
 namespace gxde::platform {
+// Run a local Portal drag with Escape cancellation across a grid focus handoff.
+// Only the nested exec() lifetime owns the gesture, not a pending drop receipt.
+Qt::DropAction execWindowGridDrag(QDrag &drag, Qt::DropActions actions, Qt::DropAction preferred);
+
 // Optional Linux desktop consumer of ITaskWindows, not a new platform vtable.
 // GUI thread only. The task backend must outlive the session. Construction and rows() are passive.
 class WindowGridSession final {
