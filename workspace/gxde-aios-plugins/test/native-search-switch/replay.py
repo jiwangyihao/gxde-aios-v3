@@ -1,4 +1,4 @@
-"""F095: replay.py HOST CHROMIUM NEW_OUTPUT. Private Linux server only."""
+"""F095: replay.py HOST CHROMIUM NEW_OUTPUT [--unready]. Private Linux server only."""
 import argparse
 import hashlib
 import json
@@ -16,7 +16,7 @@ OUT = Path('/mnt/run')
 BROWSER = Path('/mnt/browser/chrome')
 NODE = 'node_modules/node/bin/node'
 FILES = ('host.mjs', 'client.mjs', 'pins.json', 'replay.py')
-PIN_SHA = 'f2ce1901840086cf3e12223c358947272693d876b5acacbd381abba28238c9e1'
+PIN_SHA = '5f0767342a51a94145bc0fa935779f92d8a01db08bf78d704514fb46d274a27a'
 
 
 def require(condition, reason):
@@ -35,7 +35,7 @@ def save(path, value):
         stream.write('\n')
 
 
-def inside():
+def inside(unready):
     require(HERE == CASES and set(HERE.iterdir()) == {HERE / f for f in FILES}, 'wrong case directory')
     require(os.getuid() == os.geteuid() == os.getgid() == os.getegid() == 1000, 'wrong identity')
     status = dict(line.split(':', 1) for line in Path('/proc/self/status').read_text().splitlines())
@@ -51,6 +51,11 @@ def inside():
     require(not any(OUT.iterdir()) and not any(os.isatty(i) for i in range(3)), 'fresh noninteractive output required')
     require(digest(HERE / 'pins.json') == PIN_SHA, 'wrong pins')
     pins = json.loads((HERE / 'pins.json').read_bytes())
+    fixed = pins.pop('unready')
+    if unready:
+        # The shared Host manifest did not change when the browser connector was patched.
+        pins['files'].update(fixed.pop('files'))
+        pins.update(fixed)
     for name, expected in pins['files'].items():
         path = HOST / name
         require(path.resolve(strict=True) == path and digest(path) == expected, 'installed file mismatch: ' + name)
@@ -59,6 +64,8 @@ def inside():
         proof = {**pins, 'schema': 'f095-switch-v1', 'home': home, 'namespaces': namespaces,
                  'inputSha256': {n: digest(HERE / n) for n in FILES}, 'uid': os.getuid(),
                  'interfaces': ['lo'], 'deviceVerdict': None}
+        if unready:
+            proof['unready'] = True
         save(OUT / 'boundary.json', proof)
         env = {'PATH': '/usr/bin:/bin', 'HOME': home, 'USERPROFILE': home, 'LANG': 'C.UTF-8', 'TZ': 'UTC',
                'LC_ALL': 'C.UTF-8', 'CI': 'true', 'DSH_TELEMETRY_DISABLED': '1', 'OTEL_SDK_DISABLED': 'true',
@@ -83,11 +90,23 @@ def inside():
         hot, cold = reports['hot'], reports['cold']
         require(hot['pid'] != cold['pid'] and hot['sessionId'] == cold['sessionId'] and
                 hot['history'] == cold['history'] and not cold['wire'] and not cold['liveToolResults'], 'cold replay')
-        require([r['receiver'] for r in hot['wire']] == [name for provider in ('api', 'messages', 'messages', 'api')
-                for name in ('model', provider, 'model')], 'unexpected dispatch')
-        require(hot['clientExit'] == 0 and hot['liveToolResults'] == 4 and
-                [turn['toolError'] for turn in hot['history']] == [None, 'WEB_PROVIDER_ERROR', 'WEB_PROVIDER_ERROR', None],
-                'wrong tool history')
+        if unready:
+            client = json.loads((OUT / 'client.json').read_bytes())
+            require(client['status'] == 'PASS' and client['prompts'] == 3 and client['badgeResult'] == 'UPDATED'
+                    and [c['configured'] for c in client['configuration']] == [True, False], 'stale Web status')
+            require([r['receiver'] for r in hot['wire']] == ['model', 'model', 'model', 'model', 'api', 'model'],
+                    'unexpected dispatch after withdrawal')
+            require(hot['clientExit'] == 0 and [r['change'] for r in hot['rounds']] == [True, False, True]
+                    and [r['provider'] for r in hot['rounds']] == ['deepseek-official', 'deepseek-official', 'deepseek-search-api']
+                    and cold['selection']['provider'] == 'deepseek-search-api', 'wrong selection history')
+            require([turn['toolError'] for turn in hot['history']] == [None, 'UNKNOWN_TOOL', None]
+                    and [turn['tool'] for turn in hot['history']] == [None, 'web_search', 'web_search'], 'wrong admission')
+        else:
+            require([r['receiver'] for r in hot['wire']] == [name for provider in ('api', 'messages', 'messages', 'api')
+                    for name in ('model', provider, 'model')], 'unexpected dispatch')
+            require(hot['clientExit'] == 0 and hot['liveToolResults'] == 4 and
+                    [turn['toolError'] for turn in hot['history']] == [None, 'WEB_PROVIDER_ERROR', 'WEB_PROVIDER_ERROR', None],
+                    'wrong tool history')
         save(OUT / 'observations.json', {'schema': proof['schema'], 'status': 'PASS', 'deviceVerdict': None,
              'sha256': {n: digest(OUT / n) for n in ('boundary.json', 'hot.json', 'cold.json', 'client.json')}})
     return 0
@@ -98,6 +117,7 @@ def server():
     parser.add_argument('host', type=Path)
     parser.add_argument('chromium', type=Path)
     parser.add_argument('output', type=Path)
+    parser.add_argument('--unready', action='store_true', help='Withdraw the selected Messages credential before submitting in Web')
     args = parser.parse_args()
     host, chrome, output = args.host.resolve(strict=True), args.chromium.resolve(strict=True), args.output.resolve()
     require(chrome.name == BROWSER.name and chrome.is_file(), 'expected stock Chromium executable')
@@ -120,6 +140,8 @@ def server():
         for kind in ('pid', 'mnt', 'net'):
             command.extend(['--setenv', 'OUTER_' + kind, os.readlink('/proc/self/ns/' + kind)])
         command.extend(['--', '/usr/bin/setpriv', '--no-new-privs', '/usr/bin/python3', '-IB', str(CASES / 'replay.py'), 'inside'])
+        if args.unready:
+            command.append('--unready')
         result = subprocess.run(command, env={'PATH': '/usr/bin:/bin'}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
     save(output / 'outer.exit', result.returncode)
     return result.returncode
@@ -127,4 +149,4 @@ def server():
 
 if __name__ == '__main__':
     os.umask(0o077)
-    sys.exit(inside() if sys.argv[1:] == ['inside'] else server())
+    sys.exit(inside('--unready' in sys.argv) if sys.argv[1:] in (['inside'], ['inside', '--unready']) else server())
