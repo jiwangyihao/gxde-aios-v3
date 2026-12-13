@@ -1,10 +1,10 @@
 # GXDE AIOS
 
-**功能实机通过 84/144 项，尚余 60 项待实机验收；隔离功能通过 85/144 项。尚未正式发版。**
+**功能实机通过 84/144 项，尚余 60 项待实机验收；隔离功能通过 87/144 项。尚未正式发版。**
 
 **本轮原版视觉对标通过 4/4 组。** [逐页同状态实拍对照](docs/real-device-qa/GXDE-VISUAL-BASELINE.md)；外观不计入功能数。
 
-最新验收证据：**2026-12-13 10:16:25**；统计截至 **2026-12-13 10:26:56**（均为北京时间）。[统计基线 `4e5cf0d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/4e5cf0d410c78cc6271973826194c00be3655980) · [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
+最新验收证据：**2026-12-13 11:57:18**；统计截至 **2026-12-13 12:13:58**（均为北京时间）。[统计基线 `e421629`](https://github.com/jiwangyihao/gxde-aios-v3/commit/e421629f6871a2d5076531d12ce2c538eff3ab71) · [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
 
 GXDE 桌面使用 DSH 内核。[运行与安装](#官方-dsh-发行入口) · [源码导航](#文件导航) · [逐项台账](workspace/contracts/COVERAGE_MATRIX.json) · [实拍与已知问题](docs/real-device-qa/PROGRESS.md)
 
@@ -15,11 +15,11 @@ GXDE 桌面使用 DSH 内核。[运行与安装](#官方-dsh-发行入口) · [�
 | 最终归属 | 条目总数 | 代码已合入 | 隔离功能通过 | 功能实机通过 | 剩余功能 |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 官方 DSH 直接承载 | 36 | 31 | 17 | 22 | **8** |
-| DSH + 桌面接入 | 65 | 52 | 33 | 36 | **25** |
+| DSH + 桌面接入 | 65 | 52 | 35 | 36 | **23** |
 | GXDE 桌面产品 | 43 | 41 | 35 | 26 | **7** |
 | 已取消（F111） | 1 | 0 | 0 | 0 | **0** |
 
-**仍有 40 项功能未收口。** 代码已合入且至少在实机或隔离环境通过整项验收，才算收口。两类通过数有重叠，不相加；取消项不计入剩余数。
+**仍有 38 项功能未收口。** 代码已合入且至少在实机或隔离环境通过整项验收，才算收口。两类通过数有重叠，不相加；取消项不计入剩余数。
 
 ## GXDE OS 实机界面
 
@@ -106,7 +106,7 @@ F001、F002、F003、F004、F006、F007、F008、F009、F011、F012、F013、F01
 | N08 · 可插拔静态形象、逐作品署名、关闭和缺包 | 部分实现：星小火随独立数据包安装，首次显示带逐图署名，关闭后重启仍隐藏。运行中换色同步切换图片与署名。同版本覆盖恢复缺失署名，卸载保留其他形象包与用户设置。 立绘已放大，主窗只留两行署名，完整出处和许可可在详情中复制。 侧栏和设置页许可窗的选中文字对比度实测为浅色 6.69:1、深色 7.35:1。 移动发行目录后，选装包的两张图和许可仍能读到。 Windows 和 macOS 选装 ZIP 已核对目录层级，Linux 测试能读回两张图和许可。 | 在正式系统安装及目标平台复验形象显示和设置。 |
 N03 公开源码核对点：[真实模型接收端的字节/来源断言](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/tests/attachments/verify.py#L78-L113)、[仅本机预览提示](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/AttachmentPreviewDialog.qml#L58-L64)、[明确发送边界](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/ChatComposer.qml#L193-L197)。源码可审计，不公开私有原始收件或截图。
 ## 最近合入（日期为提交的北京时间）
-- **2026-12-13 · 其他主线：** [M9 DOCS: 补足 Vertex 修后拒选和冷开结果 · `4e5cf0d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/4e5cf0d410c78cc6271973826194c00be3655980)；[W5 F061: 验证无来源拒选、合法 Vertex 来源与普通默认冷开 · `217ea40`](https://github.com/jiwangyihao/gxde-aios-v3/commit/217ea40bc9fa45c1feeaf28b4a6f5fe7b0cc6fcd)；[W7 F115: 从安装版 Qt 聊天验证故障同伴下的 stdio 工具调用 · `0a02208`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0a02208cec2b2446baa354854a69b3c45d94654a)；[M9 DOCS: 同步侧栏置顶菜单的隔离实测 · `4a03a4c`](https://github.com/jiwangyihao/gxde-aios-v3/commit/4a03a4cfa754a07f980cdc296a1f0972bbc06cb8)；[M9 DOCS: 记录侧栏菜单在远端置顶更新后的行为 · `f84cff3`](https://github.com/jiwangyihao/gxde-aios-v3/commit/f84cff38b19c4483b4f113da75b4f4f9f9ef9953)；[M9 DOCS: 同步工作区排序、双窗报价和 stdio 恢复验收 · `1105046`](https://github.com/jiwangyihao/gxde-aios-v3/commit/11050468ffdfaeaa3422af8c7effdc73663af391)；[M9 DOCS: 随八节设置撤下旧截图并保留历史索引 · `ba9030b`](https://github.com/jiwangyihao/gxde-aios-v3/commit/ba9030be4b8b81cfb067a9721a4bbcc4a1ca1376)；[M9 DOCS: 更新断线恢复的准确写入证据与验收矩阵 · `53b6d66`](https://github.com/jiwangyihao/gxde-aios-v3/commit/53b6d663831bdd7bf8886e256e9b4e7a880a8b48)。
+- **2026-12-13 · 其他主线：** [M9 DOCS: 记录会话冲突重拖、工具日志和原机让行 · `e421629`](https://github.com/jiwangyihao/gxde-aios-v3/commit/e421629f6871a2d5076531d12ce2c538eff3ab71)；[M9 DOCS: 更新模型选择、聊天工具与实机准入进度 · `3d9d5cb`](https://github.com/jiwangyihao/gxde-aios-v3/commit/3d9d5cbcab0beffc452f8be00951116ec9ee86c7)；[M9 DOCS: 补足 Vertex 修后拒选和冷开结果 · `4e5cf0d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/4e5cf0d410c78cc6271973826194c00be3655980)；[W5 F061: 验证无来源拒选、合法 Vertex 来源与普通默认冷开 · `217ea40`](https://github.com/jiwangyihao/gxde-aios-v3/commit/217ea40bc9fa45c1feeaf28b4a6f5fe7b0cc6fcd)；[W7 F115: 从安装版 Qt 聊天验证故障同伴下的 stdio 工具调用 · `0a02208`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0a02208cec2b2446baa354854a69b3c45d94654a)；[M9 DOCS: 同步侧栏置顶菜单的隔离实测 · `4a03a4c`](https://github.com/jiwangyihao/gxde-aios-v3/commit/4a03a4cfa754a07f980cdc296a1f0972bbc06cb8)；[M9 DOCS: 记录侧栏菜单在远端置顶更新后的行为 · `f84cff3`](https://github.com/jiwangyihao/gxde-aios-v3/commit/f84cff38b19c4483b4f113da75b4f4f9f9ef9953)；[M9 DOCS: 同步工作区排序、双窗报价和 stdio 恢复验收 · `1105046`](https://github.com/jiwangyihao/gxde-aios-v3/commit/11050468ffdfaeaa3422af8c7effdc73663af391)。
 
 ## 发布前 TODO
 - 优先完成 GXDE OS 本土控件清单，逐页核对菜单、长文、反馈、文件确认和焦点；用同版真机实拍验收。
