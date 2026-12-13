@@ -207,7 +207,8 @@ function preload() {
 
 const state = globalThis[STATE] ??= preload();
 export const name = 'f115-registry-observer';
-export const inject = ['tools', 'hmr', 'webApp', 'webServer', 'connection'];
+export const inject = ['tools', 'hmr', 'webApp', 'webServer', 'connection',
+  ...(state.config.paired ? ['sessionController', 'agents'] : [])];
 
 function registrySnapshot(ctx) {
   assert.ok(!state.fault && state.denied === 0 && state.toolCalls === 0 && state.hostToolResults === 0,
@@ -247,7 +248,8 @@ export async function apply(ctx) {
   const notify = () => { for (const check of [...waiters]) check(); };
   state.notify = notify;
   ctx.on('tools/change', notify);
-  ctx.on('tools/result', () => { state.hostToolResults++; notify(); });
+  const pair = state.config.paired ? (await import('./owned-notes.mjs')).ownedNotes(ctx, state.config.root) : null;
+  ctx.on('tools/result', () => { state.hostToolResults++; notify(); }, {global: Boolean(pair || state.config.chat)});
   const server = net.createServer(socket => {
     clients.add(socket);
     socket.on('error', () => socket.destroy());
@@ -270,7 +272,7 @@ export async function apply(ctx) {
       let request;
       try {
         request = JSON.parse(pending);
-        assert.equal(request.op, 'snapshot');
+        assert.equal(request.op, pair ? 'owned-notes' : 'snapshot');
         assert.equal(typeof request.expected, 'boolean');
         assert.match(request.request, /^[0-9a-f]{32}$/);
         assert.ok(Number.isInteger(request.timeoutMs) && request.timeoutMs > 0 && request.timeoutMs <= 2147483647);
@@ -279,6 +281,21 @@ export async function apply(ctx) {
       socket.setTimeout(0);
       check = () => {
         if (!state.ready) return;
+        if (pair) {
+          // Never re-enter the call on a tools/change or tools/result notification.
+          waiters.delete(check);
+          pair(request.expected).then(observed => {
+            finish({ok: true, request: request.request, snapshot: {
+              pid: process.pid, ppid: process.ppid, startTime: state.startTime, node: state.config.node,
+              hashes: state.config.hashes, hostToolResults: state.hostToolResults, ...observed,
+            }});
+          }, error => {
+            const frame = /owned-notes\.mjs:(\d+)/.exec(error?.stack ?? '');
+            finish({ok: false, request: request.request, error: 'owned-note-check-failed',
+              line: Number(frame?.[1] ?? 0), resultCount: state.hostToolResults});
+          });
+          return;
+        }
         let snapshot;
         try { snapshot = registrySnapshot(ctx); }
         catch { finish({ok: false, request: request.request, error: 'registry-observation-failed'}); return; }

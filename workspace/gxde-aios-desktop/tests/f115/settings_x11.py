@@ -2,9 +2,9 @@
 """F115: physical settings acceptance on a new, isolated X11 desktop.
 
 The outer launcher never opens a display or a bus. Only the shipping Qt UI
-writes the web profile; host.py supplies a passive observer, not a controller.
-Run explicitly with --app, --node, --cli and --artifacts. No model or tool is
-called. Linux user/mount/PID/network namespaces, Xvfb, Openbox, xdotool,
+writes the MCP profile. The chat case sends one Qt prompt through a private
+loopback model; the repair/remove cases exercise the native tool dispatcher.
+Other cases do neither. Linux user/mount/PID/network namespaces, Xvfb, Openbox, xdotool,
 xdpyinfo, xprop, ip, dbus-daemon and Python dbus are runtime prerequisites.
 """
 from __future__ import annotations
@@ -237,7 +237,7 @@ class Window(_Desktop):
         self.evidence = {"windows": []}
         self.result = result
         self.processes = Processes(args, self.env)
-        self.artifacts = None if args.startup_failure else args.artifacts
+        self.artifacts = None if args.startup_failure or args.pair else args.artifacts
         self.capture = None
         self.sample_pids = set()
         self.xid = None
@@ -332,7 +332,7 @@ class Window(_Desktop):
         self.wait('direct Node child after explicit start', self.processes.nodes)
         self.find(STOP, action=True)
 
-    def stop_engine(self, host_identity, root, *, restart=False):
+    def stop_engine(self, host_identity, root, *, restart=False, note_results=0):
         self.tab("引擎连接")
         self.click_settled(RESTART if restart else STOP)
         if not restart:
@@ -351,9 +351,11 @@ class Window(_Desktop):
                 and raw["exitCode"] == 0 and raw.get("startTime") == str(host_identity["startTicks"]),
                 "stock-host-did-not-exit-normally")
         require(all(type(raw.get(key)) is int and raw[key] == 0
-                    for key in ("toolCalls", "hostToolResults", "denied", "sampleRunning"))
+                    for key in ("toolCalls", "denied", "sampleRunning"))
+                and type(raw.get('hostToolResults')) is int and raw['hostToolResults'] == note_results
+                and (not note_results or self.processes.args.pair)
                 and "fault" in raw and raw["fault"] is None,
-                "tool-call-forbidden-operation-or-observer-fault")
+                "unexpected-tool-result-or-observer-fault")
         if self.processes.args.entry == self.processes.args.cli:
             require(type(raw.get('toolLists')) is int and raw['toolLists'] >= bool(self.sample_pids),
                     'sample-discovery-was-not-observed')
@@ -672,6 +674,11 @@ def startup_failure(args, root, host, ui, result):
 
 
 def worker(args):
+    with ExitStack() as receivers:
+        return _worker(args, receivers)
+
+
+def _worker(args, receivers):
     result = {"feature": "F115", "status": "failed", "phase": "isolation",
               "desktops": [], "stages": [], "exits": []}
     try:
@@ -700,7 +707,12 @@ def worker(args):
         args.sample_command.symlink_to(args.node)
         require(ENV_KEY not in os.environ and args.sample_command.resolve(strict=True) == args.node,
                 'marked-sample-not-owned')
-        extra = host.prepare(root, root_home, node=args.node, cli=args.cli, entry=args.entry)
+        model = None
+        if args.pair == 'chat':
+            from chat import loopback
+            model = receivers.enter_context(loopback(result))
+        extra = host.prepare(root, root_home, node=args.node, cli=args.cli, entry=args.entry,
+                             paired=args.pair in ('repair', 'remove'), model=model)
         official_home_patch = root_home / 'cordis.patch.yml'
         official_home_sha = digest_file(official_home_patch)
         require(type(extra) is dict and all(type(k) is str and type(v) is str for k, v in extra.items()),
@@ -732,7 +744,10 @@ def worker(args):
             result["phase"] = "physical-window"
             ui = Window(args, root, result)
             stack.callback(ui.cleanup)
-            if args.startup_failure:
+            if args.pair:
+                from paired import journey as paired_journey
+                paired_journey(args, root, host, ui, result, sys.modules[__name__], model=model)
+            elif args.startup_failure:
                 startup_failure(args, root, host, ui, result)
             else:
                 journey(args, root, host, ui, result)
@@ -745,9 +760,12 @@ def worker(args):
                 name: sum(row[name] for row in hits) for name in DesktopOutput.hits(b'')}}
             require(not any(result['persistedLogs']['markerHits'].values()), 'marker-in-persisted-log')
             require(manifest_checks(args) == result["runtime"], "runtime-or-readonly-sample-was-modified")
-            if args.startup_failure:
+            if args.startup_failure or args.pair:
                 require(streams, 'no-persisted-log-coverage')
                 require(result['actionableFailure'], 'missing-actionable-startup-failure')
+        if model is not None:
+            model.verify()
+            model.window.save(args.artifacts / 'chat.png')
         result.update(status="passed", phase="complete")
     except Exception as error:
         result["error"] = {"type": type(error).__name__}
@@ -772,7 +790,9 @@ def main():
         parser.add_argument("--" + option, type=Path, required=True)
     parser.add_argument('--entry', type=Path, help='Installed managed start-host.mjs, if used')
     parser.add_argument('--qml-import', type=Path, help='Genuine GXTK7 QML import root')
-    parser.add_argument('--startup-failure', choices=('exit', 'diagnostic'))
+    scenario = parser.add_mutually_exclusive_group()
+    scenario.add_argument('--startup-failure', choices=('exit', 'diagnostic'))
+    scenario.add_argument('--pair', choices=('repair', 'remove', 'chat'))
     parser.add_argument("--private-worker", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     os.umask(0o077)
@@ -820,6 +840,8 @@ def main():
                 command.extend(["--" + option, str(getattr(args, option))])
             if args.startup_failure:
                 command.extend(['--startup-failure', args.startup_failure])
+            if args.pair:
+                command.extend(['--pair', args.pair])
             if args.entry != args.cli:
                 environment.pop('GXDE_DSH_NODE')
                 environment.pop('GXDE_DSH_CLI')

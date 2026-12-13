@@ -1,4 +1,6 @@
-// Fixed public stdio sample. No file, network, shell, provider or secret access.
+// Fixed public stdio sample. Only the chat fixture writes its own receipt; no other I/O beyond stdio.
+import {createHash, randomUUID} from 'node:crypto';
+import {appendFileSync} from 'node:fs';
 import {createInterface} from 'node:readline';
 
 if (process.argv.length !== 4 || process.argv[2] !== '--stdio' || process.env.F115_SAMPLE !== 'public') {
@@ -13,6 +15,11 @@ if (process.argv.length !== 4 || process.argv[2] !== '--stdio' || process.env.F1
   };
   const input = createInterface({input: process.stdin, crlfDelay: Infinity, terminal: false});
   let initialized = false;
+  let calls = 0;
+  const chat = process.env.F115_CHAT_RECEIPT === '1' && process.env.F115_PAIR_SERVICE === 'f115_note';
+  const mark = data => appendFileSync('f115-chat-stdio.jsonl',
+    JSON.stringify({pid: process.pid, ppid: process.ppid, ...data}) + '\n', {mode: 0o600});
+  if (chat) process.once('exit', exitCode => mark({event: 'exit', exitCode, calls}));
   const send = frame => process.stdout.write(JSON.stringify({jsonrpc: '2.0', ...frame}) + '\n');
   const reject = (id, code, message) => send({id, error: {code, message}});
   input.on('line', line => {
@@ -41,12 +48,19 @@ if (process.argv.length !== 4 || process.argv[2] !== '--stdio' || process.env.F1
         else send({id: frame.id, result: {tools: [tool]}});
         break;
       case 'tools/call': {
+        if (chat) mark({event: 'call', requestId: frame.id, publicNote: frame.params?.name === tool.name});
         const args = frame.params?.arguments ?? {};
         if (!initialized || frame.params?.name !== tool.name || args === null || typeof args !== 'object'
             || Array.isArray(args) || Object.keys(args).length !== 0) {
           reject(frame.id, -32602, 'public_note accepts only an empty object');
         } else {
-          send({id: frame.id, result: {content: [{type: 'text', text: 'F115 public local note.'}], isError: false}});
+          const service = process.env.F115_PAIR_SERVICE;
+          const note = 'F115 public local note.';
+          const receipt = chat ? {nonce: randomUUID()} : {};
+          const text = service === 'f115_note' || service === 'f115_peer'
+            ? JSON.stringify({note, service, pid: process.pid, requestId: frame.id, ordinal: ++calls, ...receipt}) : note;
+          if (chat) mark({event: 'reply', requestId: frame.id, sha256: createHash('sha256').update(text).digest('hex')});
+          send({id: frame.id, result: {content: [{type: 'text', text}], isError: false}});
         }
         break;
       }
