@@ -109,6 +109,7 @@ void ModelRequestSettings::clear() {
     m_hasContextOverride = false;
     m_contextWritable = false;
     m_writable = false;
+    m_loadingTargets = false;
     m_busy = false;
 }
 
@@ -131,6 +132,28 @@ void ModelRequestSettings::close() {
     emit loaded();
 }
 
+void ModelRequestSettings::removeProviders(DshTransport *source, const QStringList &ids) {
+    if (!m_open || source != m_transport) return;
+    if (ids.contains(m_provider) || m_loadingTargets) {
+        // Keep the provider/model identity, never the old rows or write authority.
+        // open() supersedes pending replies; adopt() cannot select a namesake.
+        clear();
+        open();
+        return;
+    }
+
+    // Removing another account must not reload the current editor's draft or
+    // replace the revision against which the user started editing.
+    const auto count = m_rows.size();
+    for (qsizetype i = count; i-- > 0;) {
+        if (!ids.contains(m_rows.at(i).provider)) continue;
+        m_rows.removeAt(i);
+        m_targets.removeAt(i);
+        if (m_selected > i) --m_selected;
+    }
+    if (count != m_rows.size()) emit changed();
+}
+
 void ModelRequestSettings::open() {
     m_open = true;
     const auto generation = ++m_generation;
@@ -143,10 +166,12 @@ void ModelRequestSettings::open() {
         emit loaded();
         return;
     }
+    m_loadingTargets = true;
     m_busy = true;
     m_status = tr("正在读取宿主模型请求设置…");
     emit changed();
     readSnapshot(generation, [this, generation](Snapshot snapshot, QString error) {
+        m_loadingTargets = false;
         if (!error.isEmpty()) { clear(); m_status = std::move(error); }
         else adopt(std::move(snapshot));
         emit changed();

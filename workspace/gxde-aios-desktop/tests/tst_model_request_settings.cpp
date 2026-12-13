@@ -1,8 +1,10 @@
 #include "HttpPeer.h"
 #include "net/DshTransport.h"
+#include "preferences/AccountSettings.h"
 #include "preferences/ModelRequestSettings.h"
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QSignalSpy>
 #include <QTest>
 
 namespace {
@@ -22,7 +24,8 @@ QJsonObject modelForm() {
 }
 
 struct SettingsPeer : HttpPeer {
-    const QString ns = QStringLiteral("local-adapter"), provider = QStringLiteral("test-route"), otherProvider = QStringLiteral("zz-route");
+    const QString ns = QStringLiteral("local-adapter");
+    QString provider = QStringLiteral("test-route"), otherProvider = QStringLiteral("zz-route");
     QJsonArray models{QJsonObject{{"id","paper"},{"maxTokens",41}}, QJsonObject{{"id","spare"},{"maxTokens",29}}};
     QJsonArray otherModels;
     QJsonArray directory{QJsonObject{{"provider",provider},{"settingsNs",ns},
@@ -160,9 +163,238 @@ int targetIndex(const ModelRequestSettings &page, const QString &provider, const
 }
 }
 
+static HttpAnswer accountList(const QString &id, int revision) {
+    const QJsonObject row{{"id",id},{"name","Twin"},{"model","paper"},
+                          {"baseURL","https://example.invalid/v1"},{"configured",true}};
+    const QJsonObject state{{"revision",revision},{"defaultRevision",1},
+                            {"activeId",""},{"accounts",QJsonArray{row}}};
+    return {200,QJsonDocument(state).toJson(QJsonDocument::Compact),{}};
+}
+
 class ModelSettingsTest : public QObject {
     Q_OBJECT
 private slots:
+    void replacedAccountDoesNotInheritRequestDraft_data() {
+        QTest::addColumn<QString>("action");
+        QTest::addColumn<bool>("failRead");
+        QTest::newRow("cancel") << QStringLiteral("cancel") << false;
+        QTest::newRow("cancel-503-reload") << QStringLiteral("cancel") << true;
+        QTest::newRow("reload-503-reload") << QStringLiteral("reload") << true;
+        QTest::newRow("edit-conflict-503-reload") << QStringLiteral("edit") << true;
+    }
+    void replacedAccountDoesNotInheritRequestDraft() {
+        QFETCH(QString, action);
+        QFETCH(bool, failRead);
+        SettingsPeer host;
+        const QString original = QStringLiteral("gxde-account-00000000-0000-4000-8000-000000000001");
+        const QString replacement = QStringLiteral("gxde-account-00000000-0000-4000-8000-000000000002");
+        const auto replace = [&](const QString &id, int cap) {
+            host.provider = id;
+            host.models = QJsonArray{QJsonObject{{"id","paper"},{"maxTokens",cap}}};
+            host.directory = QJsonArray{QJsonObject{{"provider",id},{"settingsNs",host.ns},
+                {"declared",true},{"settingsPath",QJsonArray{"providers",id}}}};
+            ++host.revision;
+        };
+        replace(original, 41);
+        const auto modelHandler = host.handler;
+        int reads = 0;
+        QStringList editedIds;
+        host.handler = [&](const HttpMessage &msg) -> HttpAnswer {
+            if (msg.target != "/api/gxde/accounts") return modelHandler(msg);
+            if (msg.method == "POST") {
+                editedIds.append(QJsonDocument::fromJson(msg.body).object().value("id").toString());
+                return {409, R"({"error":{"code":"conflict"}})", {}};
+            }
+            if (++reads == 2 && failRead) return {503, R"({"error":{"code":"unavailable"}})", {}};
+            return accountList(host.provider, host.revision);
+        };
+        QVERIFY(host.listen(QHostAddress::LocalHost));
+        DshTransport transport;
+        AccountSettings accounts;
+        accounts.setTransport(&transport);
+        ModelRequestSettings page(&transport);
+        connect(&accounts, &AccountSettings::providersRemoved, &page, &ModelRequestSettings::removeProviders);
+        transport.login(host.launch()); QTRY_VERIFY(transport.authenticated());
+        accounts.open(); page.open();
+        QTRY_COMPARE(accounts.selectedId(), original);
+        QTRY_COMPARE(page.cap(), QStringLiteral("41"));
+        if (action != "reload") {
+            accounts.beginEdit(original, accounts.snapshotToken());
+            QCOMPARE(accounts.draftMode(), QStringLiteral("edit"));
+        }
+        replace(replacement, 83);
+        if (action == "edit")
+            accounts.save("Changed", "https://example.invalid/v1", "paper", {});
+        else if (action == "cancel") accounts.cancel();
+        else accounts.reload();
+        if (failRead) {
+            QTRY_VERIFY(!accounts.busy());
+            QCOMPARE(reads, 2);
+            QVERIFY(transport.authenticated());
+            QVERIFY(!accounts.available() && accounts.accounts().isEmpty() && accounts.snapshotToken().isEmpty());
+            QVERIFY(accounts.draftMode().isEmpty());
+            // A failed GET is not evidence that the active request target was deleted.
+            QCOMPARE(page.selectedIndex(), targetIndex(page, original, QStringLiteral("paper")));
+            QCOMPARE(page.cap(), QStringLiteral("41"));
+            QVERIFY(page.writable() && !page.busy());
+            accounts.reload();
+        }
+        QTRY_COMPARE(accounts.selectedId(), replacement);
+        QTRY_VERIFY(!page.busy());
+        QCOMPARE(reads, failRead ? 3 : 2);
+        QCOMPARE(editedIds, action == "edit" ? QStringList{original} : QStringList{});
+        QCOMPARE(targetIndex(page, original, QStringLiteral("paper")), -1);
+        QCOMPARE(page.selectedIndex(), -1);
+        QVERIFY(!page.writable() && !page.contextWritable() && !page.pricingWritable());
+        QVERIFY(page.cap().isEmpty());
+        page.save("73");
+        QTRY_VERIFY(!page.busy());
+        QCOMPARE(host.writes, 0);
+        const int index = targetIndex(page, replacement, QStringLiteral("paper"));
+        QVERIFY(index >= 0);
+        page.select(index);
+        QTRY_COMPARE(page.cap(), QStringLiteral("83"));
+        QVERIFY(page.writable());
+        page.save("91"); QTRY_VERIFY(!page.busy());
+        QCOMPARE(host.writes, 1);
+        QCOMPARE(host.lastMutation.value("ops").toArray().first().toObject().value("path").toArray(),
+                 QJsonArray({"providers", replacement, "models", "0", "maxTokens"}));
+        QCOMPARE(page.cap(), QStringLiteral("91"));
+    }
+
+    void removalHistoryIsScopedToOpenConnection_data() {
+        QTest::addColumn<QString>("boundary");
+        for (const auto *name : {"close", "switch-host", "reconnect"})
+            QTest::newRow(name) << QString::fromLatin1(name);
+    }
+    void removalHistoryIsScopedToOpenConnection() {
+        QFETCH(QString, boundary);
+        const QString a = QStringLiteral("gxde-account-00000000-0000-4000-8000-000000000001");
+        const QString b = QStringLiteral("gxde-account-00000000-0000-4000-8000-000000000002");
+        HttpPeer first, second;
+        DshTransport transport, other;
+        AccountSettings accounts;
+        QStringList retired;
+        connect(&accounts, &AccountSettings::providersRemoved, &accounts,
+                [&](DshTransport *, const QStringList &ids) { retired.append(ids); });
+        int oldReads = 0, newReads = 0;
+        const auto next = [&](const HttpMessage &msg) -> HttpAnswer {
+            if (msg.target != "/api/gxde/accounts") return HttpPeer::login();
+            ++newReads;
+            return accountList(newReads == 1 ? b : a, newReads);
+        };
+        second.handler = next;
+        first.handler = [&](const HttpMessage &msg) -> HttpAnswer {
+            if (msg.target != "/api/gxde/accounts") return HttpPeer::login();
+            if (++oldReads == 1) return accountList(a, 1);
+            if (oldReads == 2) return {503, "unavailable", {}};
+            if (oldReads > 3) return next(msg);
+            // Cross the boundary before the retry response from the old page arrives.
+            if (boundary == "close") {
+                accounts.close();
+                accounts.open();
+            } else if (boundary == "switch-host") {
+                accounts.setTransport(&other);
+            } else {
+                transport.logout();
+                transport.login(second.launch());
+            }
+            return accountList(a, 3);
+        };
+        QVERIFY(first.listen(QHostAddress::LocalHost));
+        QVERIFY(second.listen(QHostAddress::LocalHost));
+        transport.login(first.launch()); other.login(second.launch());
+        QTRY_VERIFY(transport.authenticated() && other.authenticated());
+        accounts.setTransport(&transport); accounts.open();
+        QTRY_COMPARE(accounts.selectedId(), a);
+        accounts.reload(); QTRY_VERIFY(!accounts.busy());
+        QVERIFY(!accounts.available() && transport.authenticated());
+        accounts.reload(); QTRY_COMPARE(accounts.selectedId(), b);
+        QVERIFY(retired.isEmpty());
+        accounts.reload(); QTRY_COMPARE(accounts.selectedId(), a);
+        QCOMPARE(newReads, 2);
+        QCOMPARE(retired, QStringList{b});
+    }
+
+    void unrelatedRemovalPreservesTheSelectedRevision() {
+        SettingsPeer host; host.addOtherProvider(); QVERIFY(host.listen(QHostAddress::LocalHost));
+        DshTransport transport, otherHost;
+        ModelRequestSettings page(&transport);
+        transport.login(host.launch()); QTRY_VERIFY(transport.authenticated());
+        page.open(); QTRY_VERIFY(page.writable());
+        page.select(targetIndex(page,host.otherProvider,QStringLiteral("spare")));
+        QTRY_COMPARE(page.cap(), QStringLiteral("83"));
+        QSignalSpy reloads(&page, &ModelRequestSettings::loaded);
+        page.removeProviders(&otherHost, {host.otherProvider});
+        QCOMPARE(page.cap(), QStringLiteral("83"));
+        host.directory.removeAt(0);
+        ++host.revision;
+        page.removeProviders(&transport, {host.provider});
+        QCOMPARE(page.targets().size(), 1);
+        QCOMPARE(page.selectedIndex(), 0);
+        QCOMPARE(page.cap(), QStringLiteral("83"));
+        QVERIFY(page.writable());
+        page.save("73"); QTRY_VERIFY(!page.busy());
+        QCOMPARE(host.writes, 0);
+        QCOMPARE(reloads.count(), 0);
+        QVERIFY(!page.writable());
+    }
+
+    void unrelatedRemovalDuringSaveKeepsTheReceipt() {
+        SettingsPeer host; host.addOtherProvider(); QVERIFY(host.listen(QHostAddress::LocalHost));
+        DshTransport transport;
+        ModelRequestSettings page(&transport);
+        transport.login(host.launch()); QTRY_VERIFY(transport.authenticated());
+        page.open(); QTRY_VERIFY(page.writable());
+        page.select(targetIndex(page, host.otherProvider, QStringLiteral("spare")));
+        QTRY_COMPARE(page.cap(), QStringLiteral("83"));
+        // The mutation is committed but its receipt is still in flight. Removing
+        // the preceding provider must not cancel the save or misindex the row.
+        host.alterReceipt = [&](QJsonObject &) {
+            host.directory.removeAt(0);
+            page.removeProviders(&transport, {host.provider});
+        };
+        page.save("73"); QTRY_VERIFY(!page.busy());
+        QCOMPARE(host.writes, 1);
+        QCOMPARE(page.targets().size(), 1);
+        QCOMPARE(page.selectedIndex(), targetIndex(page, host.otherProvider, QStringLiteral("spare")));
+        QCOMPARE(page.cap(), QStringLiteral("73"));
+        QVERIFY(page.writable());
+    }
+
+    void lateDirectoryCannotRestoreRemovedAccount() {
+        SettingsPeer host; host.addOtherProvider(); QVERIFY(host.listen(QHostAddress::LocalHost));
+        DshTransport transport;
+        ModelRequestSettings page(&transport);
+        transport.login(host.launch()); QTRY_VERIFY(transport.authenticated());
+        page.open(); QTRY_VERIFY(page.writable());
+        const int other = targetIndex(page, host.otherProvider, QStringLiteral("spare"));
+        QVERIFY(other >= 0);
+
+        // Retire a different provider after the old snapshot was serialized but
+        // before the selecting editor has received it.
+        const auto handle = host.handler;
+        bool removed = false;
+        host.handler = [&](const HttpMessage &msg) {
+            const auto reply = handle(msg);
+            if (!removed && QJsonDocument::fromJson(msg.body).object().value("method") == "settings/describe") {
+                removed = true;
+                host.directory.removeAt(0);
+                ++host.revision;
+                page.removeProviders(&transport, {host.provider});
+            }
+            return reply;
+        };
+        page.select(other);
+        QTRY_VERIFY(!page.busy());
+        QVERIFY(removed);
+        QCOMPARE(targetIndex(page, host.provider, QStringLiteral("paper")), -1);
+        QCOMPARE(page.selectedIndex(), targetIndex(page, host.otherProvider, QStringLiteral("spare")));
+        QCOMPARE(page.cap(), QStringLiteral("83"));
+        QVERIFY(page.writable());
+        QCOMPARE(host.writes, 0);
+    }
+
     void concurrentChange_data() {
         QTest::addColumn<bool>("duringWrite");
         QTest::newRow("editor-outdated-before-save") << false;

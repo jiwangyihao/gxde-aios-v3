@@ -5,6 +5,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QQuickItem>
+#include <QStringList>
 #include <QVariantList>
 #include <QVariantMap>
 #include <functional>
@@ -62,6 +63,7 @@ signals:
     void draftChanged();
     void inputRejected(const QString &field);
     void operationFinished(bool success);
+    void providersRemoved(DshTransport *source, const QStringList &ids);
 private:
     struct Account {
         QString id, name, baseURL, model;
@@ -105,6 +107,9 @@ private:
     QPointer<DshTransport> m_transport;
     std::unique_ptr<QObject> m_request;
     Snapshot m_snapshot, m_draftSnapshot;
+    // Visible rows and write authority expire on refresh. Only confirmed IDs
+    // survive a failed read, and only for this open page and connection.
+    QStringList m_confirmedIds;
     QVariantList m_accounts;
     QString m_selectedId, m_draftId, m_status;
     quint64 m_generation = 0;

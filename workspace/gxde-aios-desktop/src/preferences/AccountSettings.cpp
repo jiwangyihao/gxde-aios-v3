@@ -132,6 +132,7 @@ void AccountSettings::clear() {
 }
 
 void AccountSettings::resetHost() {
+    m_confirmedIds.clear();
     clear();
     m_status = tr("连接已改变，账号草稿和密钥输入已清除。请登录当前宿主后重新读取。正在执行的操作不会重发。");
     emit changed();
@@ -145,6 +146,7 @@ void AccountSettings::open() {
 
 void AccountSettings::close() {
     m_open = false;
+    m_confirmedIds.clear();
     clear();
     m_status = tr("请打开模型账号设置。");
     emit changed();
@@ -259,13 +261,23 @@ void AccountSettings::readSnapshot(quint64 generation, std::function<void(Snapsh
 }
 
 void AccountSettings::adopt(Snapshot snapshot, const QString &preferredId) {
+    QStringList removed;
+    for (const auto &id : std::as_const(m_confirmedIds)) {
+        if (!find(snapshot, id)) removed.append(id);
+    }
     m_snapshot = std::move(snapshot);
     m_accounts.clear();
     m_accounts.reserve(m_snapshot.accounts.size());
-    for (const auto &account : m_snapshot.accounts) m_accounts.append(row(account, m_snapshot.activeId));
+    m_confirmedIds.clear();
+    m_confirmedIds.reserve(m_snapshot.accounts.size());
+    for (const auto &account : std::as_const(m_snapshot.accounts)) {
+        m_confirmedIds.append(account.id);
+        m_accounts.append(row(account, m_snapshot.activeId));
+    }
     m_selectedId = find(m_snapshot, preferredId) ? preferredId : m_snapshot.activeId;
     if (m_selectedId.isEmpty() && !m_snapshot.accounts.isEmpty()) m_selectedId = m_snapshot.accounts.first().id;
     m_available = true;
+    if (!removed.isEmpty()) emit providersRemoved(m_transport, removed);
 }
 
 void AccountSettings::reject(const QString &message, const QString &field) {

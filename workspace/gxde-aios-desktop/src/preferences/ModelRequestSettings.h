@@ -38,6 +38,7 @@ public:
     bool writable() const { return m_writable; }
     bool busy() const { return m_busy; }
     QString statusText() const { return m_status; }
+    void removeProviders(DshTransport *source, const QStringList &ids);
     Q_INVOKABLE void open();
     Q_INVOKABLE void close();
     Q_INVOKABLE void select(int index);
@@ -96,5 +97,6 @@ private:
     bool m_writable = false;
     bool m_hasContextOverride = false;
     bool m_contextWritable = false;
+    bool m_loadingTargets = false;
     bool m_busy = false;
 };
