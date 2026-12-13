@@ -12,7 +12,6 @@ assert.equal(process.execPath, install + '/node_modules/node/bin/node');
 assert.equal(process.getuid(), 1000);
 assert.equal(process.env.HOME, root.home);
 assert.match(root.home, /^\/tmp\/f109-[a-zA-Z0-9_-]+$/);
-assert.deepEqual(await readdir(root.home), []);
 assert.equal(fileURLToPath(import.meta.url), '/mnt/cases/F109/local-child-installed.mjs');
 const proof = JSON.parse(await readFile('/mnt/run/boundary.json', 'utf8'));
 assert.equal(proof.mode, mode);
@@ -20,12 +19,19 @@ assert.equal(proof.home, root.home);
 for (const ns of ['pid', 'net', 'mnt']) {
   assert.equal(await readlink('/proc/self/ns/' + ns), proof.namespaces[ns]);
 }
+const reopening = proof.siblings === true && process.argv[3] === 'cold';
+if (reopening) {
+  const hot = JSON.parse(await readFile('/mnt/run/hot.json', 'utf8'));
+  assert.equal(hot.status, 'PASS');
+  assert.equal(hot.home, root.home);
+  assert.notEqual(hot.pid, process.pid);
+} else assert.deepEqual(await readdir(root.home), []);
 // startHost uses mkdtemp below TMPDIR. Provision only inside the verified empty HOME.
 for (const key of ['DSH_HOME', 'DSH_AGENTS_HOME', 'XDG_STATE_HOME', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME',
   'XDG_RUNTIME_DIR', 'XDG_CACHE_HOME', 'TMPDIR']) {
   const dir = process.env[key];
   assert.match(relative(root.home, dir), /^[a-z]+$/);
-  await mkdir(dir, { mode: 0o700 });
+  if (!reopening) await mkdir(dir, { mode: 0o700 });
 }
 const { installedRuntime, runtimeModule } = await import('/mnt/host/scripts/runtime-manifest.mjs');
 const runtime = installedRuntime();
@@ -42,7 +48,7 @@ export async function boot(patches) {
   assert.equal(distribution[0].name, module);
   const installedPath = relative(install, module);
   assert.equal(installedPath, 'packages/workspace/dist/local-child-cancel.js');
-  await mkdir(root.workspace, { mode: 0o700 });
+  if (!reopening) await mkdir(root.workspace, { mode: 0o700 });
   const overlay = join(root.home, 'child.patch.json');
   const disabled = ['session-title-llm', 'llm-deepseek', 'llm-deepseek-account', 'web-search-deepseek',
     'web-deepseek-api', 'web-fetch-http', 'session-telemetry-otel', 'desktop-product-telemetry',
@@ -50,11 +56,13 @@ export async function boot(patches) {
     'gxde-plugin-remote-companion', 'dsh-go-bridge'];
   // The only difference between the two profiles is enabling the *existing* distribution entry by id.
   const optIn = mode === 'cancel' ? [{ id: plugin, disabled: false }] : [];
-  await writeFile(overlay, JSON.stringify([
+  const profile = JSON.stringify([
     ...disabled.map(id => ({ id, disabled: true })),
     { id: 'web-runtime', config: { openBrowser: false, printUrl: false, surfaceContext: false } },
     { id: 'session-controller', config: { nativeOpen: false } }, ...patches, ...optIn,
-  ]), { flag: 'wx', mode: 0o600 });
+  ]);
+  if (reopening) assert.equal(await readFile(overlay, 'utf8'), profile);
+  else await writeFile(overlay, profile, { flag: 'wx', mode: 0o600 });
   const host = await startHost({ args: ['--port', '0'], patchFiles: [overlay] });
   try {
     const { ctx } = host;

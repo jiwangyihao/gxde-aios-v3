@@ -1,5 +1,5 @@
-"""F109: server HOST NEW_OUTPUT enabled|default, or inside enabled|default in an existing private role.
-0 = observed cancellation propagation; 3 = observed default without it; 2 = refused inputs.
+"""F109: server HOST NEW_OUTPUT enabled|default|siblings, or inside MODE in an existing private role.
+0 = observed cancellation propagation (siblings also reopens the parent); 3 = default without it; 2 = refused inputs.
 No device or lease operations. The parent that waits owns the outer exit receipt.
 """
 import argparse
@@ -22,6 +22,7 @@ CASES = Path('/mnt/cases/F109')
 OUT = Path('/mnt/run')
 NODE = 'node_modules/node/bin/node'
 FILES = ('local-child-replay.py', 'local-child-cancel-host.mjs', 'local-child-installed.mjs', 'local-child-pins.json')
+SIBLINGS = 'local-child-siblings.mjs'
 PIN_SHA = 'b68091bc2e8f681e3ffee45a148e85840549855824fd62a9ff990a2736041d27'
 DEFAULT_ENV = {'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8', 'LC_ALL': 'C.UTF-8', 'HOME': str(OUT / 'home')}
 
@@ -52,9 +53,9 @@ def pins():
     return json.loads(raw)
 
 
-def admit(frozen):
-    need(HERE == CASES and {p.name for p in HERE.iterdir()} == set(FILES)
-         and all(stat.S_ISREG((HERE / n).lstat().st_mode) for n in FILES), 'case-members')
+def admit(frozen, files):
+    need(HERE == CASES and {p.name for p in HERE.iterdir()} == set(files)
+         and all(stat.S_ISREG((HERE / n).lstat().st_mode) for n in files), 'case-members')
     need(os.getuid() == os.geteuid() == os.getgid() == os.getegid() == 1000, 'private-identity')
     home = OUT / 'home'
     env = {**DEFAULT_ENV, 'W9_PRODUCT_SHA': frozen['product'], 'W9_MATRIX_SHA': frozen['scenario']}
@@ -126,13 +127,46 @@ def collect(mode, native_exit, stdout, stderr, boundary):
     return expected
 
 
+def run_native(command, home, env, label):
+    with subprocess.Popen(command, cwd=home, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, start_new_session=True) as child:
+        try:
+            stdout, stderr = child.communicate(timeout=36)
+        except subprocess.TimeoutExpired:
+            os.killpg(child.pid, signal.SIGKILL)
+            stdout, stderr = child.communicate()
+    save(OUT / (label + '.exit'), child.returncode)
+    return child.returncode, stdout, stderr
+
+
+def siblings(home, env):
+    phases = []
+    for phase in ('hot', 'cold'):
+        command = [str(HOST / NODE), str(HERE / SIBLINGS), 'installed-cancel', phase]
+        rc, _, _ = run_native(command, home, env, phase)
+        if rc:
+            return 124 if rc == -signal.SIGKILL else 1
+        result = json.loads((OUT / (phase + '.json')).read_bytes())
+        need(result['status'] == 'PASS' and result['phase'] == phase, 'incomplete-' + phase)
+        phases.append(result)
+    hot, cold = phases
+    need(hot['pid'] != cold['pid'] and hot['installation'] == cold['installation'], 'not-cold')
+    need(hot['parentId'] == cold['parentId'] and hot['journal'] == cold['journal'], 'history-mismatch')
+    save(OUT / 'observations.json', {'status': 'PASS', 'mode': 'siblings', 'deviceVerdict': None,
+         'sha256': {name: digest(OUT / name) for name in ('boundary.json', 'hot.json', 'cold.json')}})
+    return 0
+
+
 def inside(frozen, mode):
-    namespaces = admit(frozen)
+    files = (*FILES, SIBLINGS) if mode == 'siblings' else FILES
+    namespaces = admit(frozen, files)
     with tempfile.TemporaryDirectory(prefix='f109-', dir='/tmp') as home:
-        proof = {'schema': 'f109-installed-boundary-v1', 'mode': 'cancel' if mode == 'enabled' else 'default',
+        proof = {'schema': 'f109-installed-boundary-v1', 'mode': 'default' if mode == 'default' else 'cancel',
                  'product': frozen['product'], 'scenario': frozen['scenario'], 'expectedArchiveSha256': frozen['archiveSha256'],
-                 'installed': frozen['files'], 'inputSha256': {file: digest(HERE / file) for file in FILES},
+                 'installed': frozen['files'], 'inputSha256': {file: digest(HERE / file) for file in files},
                  'namespaces': namespaces, 'uid': os.getuid(), 'home': home, 'interfaces': ['lo'], 'deviceVerdict': None}
+        if mode == 'siblings':
+            proof['siblings'] = True
         save(OUT / 'boundary.json', proof)
         env = {**DEFAULT_ENV, 'HOME': home, 'USERPROFILE': home, 'TZ': 'UTC', 'CI': 'true',
                'CHOKIDAR_USEPOLLING': 'true', 'DSH_TELEMETRY_DISABLED': '1', 'OTEL_SDK_DISABLED': 'true',
@@ -141,16 +175,11 @@ def inside(frozen, mode):
                           'XDG_CONFIG_HOME': 'config', 'XDG_DATA_HOME': 'data', 'XDG_RUNTIME_DIR': 'runtime',
                           'XDG_CACHE_HOME': 'cache', 'TMPDIR': 'tmp'}.items():
             env[key] = str(Path(home) / name)
-        command = [str(HOST / NODE), str(HERE / FILES[1]), 'installed-' + proof['mode']]
-        with subprocess.Popen(command, cwd=home, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                              stderr=subprocess.PIPE, start_new_session=True) as child:
-            try:
-                stdout, stderr = child.communicate(timeout=36)
-            except subprocess.TimeoutExpired:
-                os.killpg(child.pid, signal.SIGKILL)
-                stdout, stderr = child.communicate()
-        save(OUT / 'native.exit', child.returncode)
-        code = collect(mode, child.returncode, stdout, stderr, proof)
+        if mode == 'siblings':
+            code = siblings(home, env)
+        else:
+            command = [str(HOST / NODE), str(HERE / FILES[1]), 'installed-' + proof['mode']]
+            code = collect(mode, *run_native(command, home, env, 'native'), proof)
     save(OUT / 'role.exit', code)
     return code
 
@@ -164,7 +193,7 @@ def server(frozen, host, output, mode):
         scratch = Path(temp)
         cases = scratch / 'F109'
         cases.mkdir(mode=0o700)
-        for name in FILES:
+        for name in ((*FILES, SIBLINGS) if mode == 'siblings' else FILES):
             shutil.copyfile(HERE / name, cases / name)
         pw, group = scratch / 'passwd', scratch / 'group'
         pw.write_text('qa:x:1000:1000::/mnt/run/home:/bin/sh\n')
@@ -194,7 +223,7 @@ def main():
     outer.add_argument('host')
     outer.add_argument('output')
     for cmd in (outer, commands.add_parser('inside')):
-        cmd.add_argument('mode', choices=('enabled', 'default'))
+        cmd.add_argument('mode', choices=('enabled', 'default', 'siblings'))
     args = parser.parse_args()
     try:
         frozen = pins()
