@@ -143,14 +143,17 @@ class ComposerUI(UI):
 
 
 class Host:
-    def __init__(self, report):
-        self.child = Child('installed-host-and-local-provider', [os.environ['GXDE_DSH_NODE'], HERE / 'host.mjs'],
+    def __init__(self, report, *, cold=False):
+        args = [os.environ['GXDE_DSH_NODE'], HERE / 'host.mjs']
+        if cold:
+            args.append('--cold')
+        self.child = Child('installed-host-and-local-provider', args,
                            report, cwd=STATE, protocol=True)
         self.ready = self.receive(40)
         require(self.ready.get('ready') and self.ready['identity']['pid'] == self.child.pid,
                 'Installed Host did not announce its original process')
         self.url = self.ready.pop('launchUrl')
-        save('host-ready.json', self.ready)
+        save('cold-host-ready.json' if cold else 'host-ready.json', self.ready)
 
     def receive(self, timeout=12):
         value = json.loads(self.child.stdout.line(timeout))
@@ -699,8 +702,8 @@ class Journey:
         save('result.json', self.report)
 
 
-def main():
-    journey = Journey()
+def main(journey_type=Journey):
+    journey = journey_type()
     try:
         journey.run()
     except Exception as error:

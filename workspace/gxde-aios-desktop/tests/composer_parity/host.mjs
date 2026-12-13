@@ -26,6 +26,9 @@ const modelCalls = [], pending = new Map(), receipts = [], problems = [];
 const replyHolds = [], replySource = 'installed-startHost-native-http-dispatch-reply';
 let promptHold = null;
 let host, server, origin, cookie, identity, manifest, phase = 'isolation';
+const crossing = process.env.F010_CROSS_SESSION === '1';
+const cold = crossing && process.argv[2] === '--cold';
+let monitor;
 
 function chunk(response, call, delta, finish_reason = null) {
   response.write('data: ' + JSON.stringify({id: call.id, object: 'chat.completion.chunk',
@@ -34,6 +37,7 @@ function chunk(response, call, delta, finish_reason = null) {
 async function startProvider() {
   server = createServer(async (request, response) => {
     try {
+      assert.ok(!cold, 'Cold read dispatched a model request');
       assert.equal(request.socket.remoteAddress, '127.0.0.1');
       assert.equal(request.method, 'POST'); assert.equal(request.url, '/v1/chat/completions');
       assert.equal(request.headers.authorization, `Bearer ${secret}`);
@@ -68,7 +72,8 @@ async function startProvider() {
       response.end();
     }
   });
-  server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  const port = cold ? Number(new URL(JSON.parse(await readFile(join(state, 'observer-config.json'))).baseURL).port) : 0;
+  server.listen(port, '127.0.0.1'); await once(server, 'listening');
 }
 
 async function configure() {
@@ -76,7 +81,10 @@ async function configure() {
   assert.equal(process.env.DSH_HOME, '/mnt/profile/dsh');
   assert.deepEqual(Object.keys(networkInterfaces()), ['lo']);
   assert.equal(process.version, 'v24.12.0');
-  const work = join(state, 'work'); await mkdir(work, {mode: 0o700}); process.chdir(work);
+  const work = join(state, 'work');
+  if (!cold) await mkdir(work, {mode: 0o700});
+  process.chdir(work);
+  if (cold) return join(state, 'composer.patch.json');
   const baseURL = `http://127.0.0.1:${server.address().port}/v1`;
   await writeFile(join(state, 'provider-key'), secret, {flag: 'wx', mode: 0o600});
   await writeFile(join(state, 'observer-config.json'), JSON.stringify({case: 'exit', provider,
@@ -151,6 +159,7 @@ function observeReplies(request, response) {
   const originals = {write: response.write, end: response.end};
   if (hold) {
     hold.response = response;
+    if (crossing) hold.writtenBefore = response.socket.bytesWritten;
     hold.record.capturedAt = Date.now();
     hold.timer = setTimeout(() => { problems.push('NATIVE_REPLY_HOLD_DEADLINE'); response.destroy(); }, 20000);
     hold.release = () => {
@@ -229,11 +238,12 @@ async function snapshot() {
       if (event.type === 'assistant/message') row.text = plain(event.data.message?.content);
       return row;
     });
-    sessions.push({sessionId: item.sessionId, title: item.title, running: item.running, events,
+    sessions.push({sessionId: item.sessionId, title: item.projections?.values?.title, running: item.running, events,
       nativeSha256: sha256(JSON.stringify(page)), nativeRecordCount: page.records.length});
   }
   const text = await readFile(join(state, 'observer.jsonl'), 'utf8');
-  const rows = text.slice(0, text.lastIndexOf('\n') + 1).split('\n').filter(Boolean).map(JSON.parse);
+  const rows = text.slice(0, text.lastIndexOf('\n') + 1).split('\n').filter(Boolean).map(JSON.parse)
+    .filter(row => row.pid === process.pid);
   const wire = new Map();
   for (const row of rows) {
     if (row.kind === 'rpc-start') wire.set(row.id, {...row});
@@ -243,6 +253,7 @@ async function snapshot() {
   const methodCount = method => calls.filter(row => row.method === method).length;
   const events = sessions.flatMap(session => session.events);
   return {snapshotSource: 'signed-native-session-list-and-events', at: Date.now(), identity,
+    ...(monitor && {connections: monitor.connections}),
     sessions, wire: calls, receipts: [...receipts], replyHolds, modelCalls, pending: [...pending.keys()],
     prepared: rows.filter(row => row.kind === 'prepared'), frames: rows.filter(row => row.kind === 'frame'),
     counts: {prompts: methodCount('session/prompt'), cancels: methodCount('session/cancel'),
@@ -270,9 +281,15 @@ try {
   assert.ok(cookie); await login.body?.cancel();
   host.ctx.webServer.server.prependListener('request', observeReplies);
   const rows = (await readFile(join(state, 'observer.jsonl'), 'utf8')).trim().split('\n').map(JSON.parse);
-  identity = rows.find(row => row.kind === 'observer-mounted').identity;
-  const initial = await snapshot(); assert.deepEqual(initial.sessions, []);
+  identity = rows.find(row => row.kind === 'observer-mounted' && row.pid === process.pid).identity;
+  if (crossing) {
+    const {crossSession} = await import('./cross_session.mjs');
+    monitor = await crossSession(host.ctx, state, cold, snapshot, problems);
+  }
+  const initial = await snapshot();
+  if (!crossing) assert.deepEqual(initial.sessions, []);
   emit({ready: true, launchUrl: url.href, origin, spec, ...initial, provenance: {
+    ...(monitor && {targets: monitor.sessions}),
     entry, entrySha256: sha256(await readFile(entry)), versions: manifest.versions,
     observer: fileURLToPath(new URL('../window_turn/observer.mjs', import.meta.url)),
     observerSha256: sha256(await readFile(new URL('../window_turn/observer.mjs', import.meta.url)))}});
@@ -282,6 +299,11 @@ try {
   for await (const line of input) {
     assert.ok(line.length <= 128);
     if (line === 'observe') emit(await snapshot());
+    else if (monitor && line === 'drop-accepted') {
+      const held = promptHold;
+      const result = await monitor.drop(held, await snapshot());
+      promptHold = null; emit(result);
+    } else if (monitor && line === 'cut-follow') emit(monitor.cut());
     else if (line === 'prepare-offline-session') {
       assert.equal((await snapshot()).sessions.length, 0);
       const {ref} = await host.ctx.gxdeWorkspace.openDirectory(join(state, 'work'));
@@ -298,9 +320,11 @@ try {
       assert.equal(line.slice('release-prompt '.length), promptHold?.record.id);
       const held = promptHold; held.release(); promptHold = null; emit({released: held.record.id});
     }
-    else if (line === 'release') {
-      assert.equal(pending.size, 1);
-      const {response, call, timer} = pending.values().next().value;
+    else if (line === 'release' || (monitor && /^release [AB]$/.test(line))) {
+      const target = line === 'release' ? null : monitor.sessions[line.at(-1)].sessionId;
+      const matches = [...pending.values()].filter(item => !target || item.call.sessionId === target);
+      assert.equal(matches.length, 1);
+      const [{response, call, timer}] = matches;
       clearTimeout(timer); chunk(response, call, {content: ' Complete.'}); chunk(response, call, {}, 'stop');
       response.end('data: [DONE]\n\n'); emit({released: call.id});
     } else if (line === 'quit') {
@@ -312,6 +336,7 @@ try {
 } catch (error) {
   emit({failed: phase, kind: error.name, code: safeTag(error.code)}); process.exitCode = 1;
 } finally {
+  monitor?.dispose();
   if (promptHold) { clearTimeout(promptHold.timer); promptHold.response?.destroy(); }
   if (host) await host.shutdown.shutdown(1);
   for (const {response, timer} of pending.values()) { clearTimeout(timer); response.destroy(); }

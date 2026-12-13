@@ -16,7 +16,7 @@ def save(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + '\n', encoding='utf8')
 
 
-def inside(offline_home):
+def inside(driver):
     profile = Path('/mnt/profile')
     assert not list(profile.iterdir()), 'A virgin profile is required'
     for name in ('home', 'dsh', 'agents', 'config', 'data', 'cache', 'state', 'run', 'f014', 'locale'):
@@ -28,16 +28,21 @@ def inside(offline_home):
                LOCPATH='/mnt/profile/locale')
     command = ['xvfb-run', '-a', '-e', '/mnt/evidence/xvfb.stderr', '-s',
                '-screen 0 1600x1000x24 -dpi 96 -nolisten tcp -noreset', 'dbus-run-session', '--',
-               '/usr/bin/python3', '-B', str(HERE / ('offline_home.py' if offline_home else 'seat.py'))]
+               '/usr/bin/python3', '-B', str(HERE / driver)]
     return sp.call(command, env=env)
 
 
 def main():
     os.umask(0o077)
-    if sys.argv[1:] in (['--inside'], ['--inside', '--offline-home']):
-        return inside('--offline-home' in sys.argv[1:])
+    drivers = {'--offline-home': 'offline_home.py', '--cross-session': 'cross_session.py'}
+    if sys.argv[1:] == ['--inside']:
+        return inside('seat.py')
+    if len(sys.argv) == 3 and sys.argv[1] == '--inside':
+        return inside(drivers[sys.argv[2]])
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--offline-home', action='store_true', help='Offline empty/filled drafts and same-session reconnect')
+    cases = parser.add_mutually_exclusive_group()
+    cases.add_argument('--offline-home', action='store_true', help='Offline empty/filled drafts and same-session reconnect')
+    cases.add_argument('--cross-session', action='store_true', help='Lost admission, refollow, second session and cold history')
     for name in ('rootfs', 'sdk', 'runtime', 'install', 'work', 'artifacts'):
         parser.add_argument('--' + name, required=True, type=Path)
     args = parser.parse_args()
@@ -59,12 +64,20 @@ def main():
         # xvfb-run uses awk for terminal width. Keep the private /etc otherwise minimal.
         if Path('/etc/alternatives/awk').is_symlink():
             command += ['--dir', '/etc/alternatives', '--symlink', os.readlink('/etc/alternatives/awk'), '/etc/alternatives/awk']
+    elif args.cross_session:
+        # Keep / writable only in the namespace for the stock mux observer's /runtime alias.
+        for name in ('usr', 'bin', 'sbin', 'lib', 'lib64', 'etc', 'var'):
+            path = rootfs / name
+            if path.is_symlink(): command += ['--symlink', os.readlink(path), '/' + name]
+            elif path.is_dir(): command += ['--ro-bind', str(path), '/' + name]
     else:
         command += ['--ro-bind', str(rootfs), '/']
     command += ['--dev', '/dev', '--proc', '/proc', '--tmpfs', '/dev/shm', '--tmpfs', '/tmp', '--tmpfs', '/run', '--tmpfs', '/mnt']
     for source, name in ((HERE.parents[2], 'source'), (args.install, 'install'),
                          (args.runtime, 'runtime'), (args.sdk, 'sdk')):
         command += ['--ro-bind', str(source.resolve(strict=True)), '/mnt/' + name]
+    if args.cross_session:
+        command += ['--symlink', '/mnt/runtime', '/runtime', '--setenv', 'F010_CROSS_SESSION', '1']
     command += ['--bind', str(profile), '/mnt/profile', '--bind', str(out), '/mnt/evidence',
                 '--chdir', '/mnt/profile']
     env = {'PATH': '/usr/bin:/bin:/usr/sbin:/sbin', 'LANG': 'C.UTF-8', 'LC_ALL': 'C.UTF-8',
@@ -88,6 +101,7 @@ def main():
         command += ['--setenv', key, value]
     command += ['--', '/usr/bin/python3', '-B', '/mnt/source/gxde-aios-desktop/tests/composer_parity/run.py', '--inside']
     if args.offline_home: command.append('--offline-home')
+    if args.cross_session: command.append('--cross-session')
     with app.open('rb') as stream:
         binary_hash = hashlib.file_digest(stream, 'sha256').hexdigest()
     provenance = {'installed': str(app.resolve()), 'installedSha256': binary_hash,
@@ -96,6 +110,12 @@ def main():
                  HERE.parent / 'window_turn/ui.py', HERE.parent / 'window_turn/desktop.py',
                  HERE.parent / 'attachments/desktop.py']:
         provenance['sources'][str(path.relative_to(HERE.parents[1]))] = hashlib.sha256(path.read_bytes()).hexdigest()
+    if args.cross_session:
+        for path in (HERE / 'cross_session.mjs', HERE.parent / 'session_accounting/reconnect-host.mjs'):
+            provenance['sources'][str(path.relative_to(HERE.parents[1]))] = hashlib.sha256(path.read_bytes()).hexdigest()
+        for name, path in [('runtime', args.runtime / 'gxde-host-runtime.json'),
+                           ('sdk', args.sdk / 'share/gxtk7/sdk-manifest.json')]:
+            provenance[name + 'Sha256'] = hashlib.sha256(path.read_bytes()).hexdigest()
     save(out / 'provenance.json', provenance)
     with (out / 'launcher.stdout').open('wb') as stdout, (out / 'launcher.stderr').open('wb') as stderr:
         code = sp.call(command, stdout=stdout, stderr=stderr)
