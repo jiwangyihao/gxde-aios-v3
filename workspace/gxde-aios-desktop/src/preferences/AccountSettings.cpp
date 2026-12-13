@@ -151,8 +151,14 @@ void AccountSettings::close() {
 }
 
 void AccountSettings::reload() {
+    refreshAccounts(false);
+}
+
+void AccountSettings::refreshAccounts(bool cancellingEdit) {
     if (!m_open || m_busy) return;
-    const auto selectedId = m_selectedId;
+    // A different client can delete and recreate the same display name during an edit.
+    // Clear the stale rows with the draft; only the original ID can retain selection.
+    const auto selectedId = cancellingEdit ? m_draftId : m_selectedId;
     clear();
     if (!m_transport || !m_transport->authenticated()) {
         m_status = tr("尚未登录当前宿主。请先在“引擎连接”中连接 DSH；账号只由该连接的宿主管理。");
@@ -164,16 +170,22 @@ void AccountSettings::reload() {
     m_request = std::make_unique<QObject>(this);
     const auto generation = m_generation;
     emit changed();
-    readSnapshot(generation, [this, selectedId](Snapshot snapshot, QString error) {
+    readSnapshot(generation, [this, generation, selectedId, cancellingEdit](Snapshot snapshot, QString error) {
         m_busy = false;
         if (error.isEmpty()) {
             adopt(std::move(snapshot), selectedId);
-            m_status = m_accounts.isEmpty() ? tr("已读取宿主：尚无已管理账号。可添加 OpenAI 兼容账号。")
-                                          : tr("已读取宿主中的 %1 个模型账号。").arg(m_accounts.size());
+            if (cancellingEdit && m_selectedId != selectedId)
+                m_status = tr("已取消编辑，未发送修改。原账号已不存在，已刷新列表，请核对当前账号。");
+            else if (cancellingEdit)
+                m_status = tr("已取消，未发送账号修改；密钥输入已清除。");
+            else
+                m_status = m_accounts.isEmpty() ? tr("已读取宿主：尚无已管理账号。可添加 OpenAI 兼容账号。")
+                                              : tr("已读取宿主中的 %1 个模型账号。").arg(m_accounts.size());
         } else {
             m_status = std::move(error);
         }
         emit changed();
+        if (cancellingEdit && current(generation)) emit operationFinished(m_available && m_selectedId == selectedId);
     });
 }
 
@@ -312,6 +324,10 @@ void AccountSettings::beginRevoke(const QString &id, const QString &token) {
 
 void AccountSettings::cancel() {
     if (m_busy || m_draft == Draft::None) return;
+    if (m_draft == Draft::Edit) {
+        refreshAccounts(true);
+        return;
+    }
     clearDraft();
     m_status = tr("已取消，未发送账号修改；密钥输入已清除。");
     emit changed();

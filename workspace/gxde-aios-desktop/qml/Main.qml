@@ -63,6 +63,7 @@ Native.GXMainWindow {
     titlebar.menuVisible: true
     titlebar.menu: desktopMenu
     titlebar.optionButton.objectName: "desktopMenuButton"
+    titlebar.optionButton.Accessible.name: desktopMenu.title
     titlebar.optionButton.focusPolicy: Qt.StrongFocus
     // Keep the native hit target and glyph; only its pointer feedback gets a small inset fill.
     titlebar.optionButton.hoverSource: root.titlebar.optionButton.normalSource
