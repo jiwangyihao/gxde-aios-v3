@@ -13,6 +13,7 @@ import { requireWindowsPE } from './windows-runtime.mjs';
 import { computerUseHelper as computerUseHelperFile, computerUsePackage, computerUseProviderName, readComputerUsePackage, requireComputerUseHelper } from './computer-use-runtime.mjs';
 import { fileSha256 } from './host-preparation.mjs';
 import { copyInstalledDependencies, inspectInstalledInput } from './installed-host-input.mjs';
+import { prepareTerminal, terminalPackage } from './terminal-release.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const run = promisify(execFile);
@@ -353,6 +354,9 @@ export async function packageHost({ output, browserCache, computerUseProvider, c
     }
     await mkdir(join(staging, 'scripts'));
     for (const file of hostScripts) await copyFile(join(root, 'scripts', file), join(staging, 'scripts', file));
+    if (process.platform === 'linux') {
+      await copyFile(join(root, 'scripts/start-cli.mjs'), join(staging, 'scripts/start-cli.mjs'));
+    }
     let restrictedBinding;
     await copyFile(join(root, 'scripts/restricted-control.mjs'), join(staging, 'scripts/restricted-control.mjs'));
     if (restrictedCommands) {
@@ -402,13 +406,20 @@ export async function packageHost({ output, browserCache, computerUseProvider, c
     if (process.platform === 'win32' || installed) await rm(join(staging, 'packages'), { recursive: true, force: true });
     else for (const path of discarded) await rm(path, { recursive: true });
     for (const path of [...(installed ? [] : ['vendor', 'patches']), 'bun.lock', 'bunfig.toml']) await rm(join(staging, path), { recursive: true });
+    // Both the frozen install and the independent installed-input copy are now materialized.
+    const terminal = await prepareTerminal(staging);
     await writeFile(join(staging, 'package.json'), JSON.stringify({
       name: source.name, version: source.version, private: true, type: source.type, engines: source.engines,
-      bin: { 'gxde-aios-host': './scripts/start-host.mjs' },
+      bin: { 'gxde-aios-host': './scripts/start-host.mjs',
+        ...(process.platform === 'linux' ? { 'gxde-aios-cli': './scripts/start-cli.mjs' } : {}) },
+      ...(process.platform === 'linux' ? { dependencies: {
+        '@deepseek-ai/dsh': versions['@deepseek-ai/dsh'], [terminalPackage]: versions[terminalPackage],
+      } } : {}),
     }, null, 2) + '\n');
     await writeFile(join(staging, runtimeManifestName), JSON.stringify({
       schemaVersion: 1, platform: process.platform, arch: process.arch,
       node: nodeRelative, entry: 'scripts/start-host.mjs', browserExecutable, versions,
+      terminal,
       ...(restrictedBinding ? { restrictedCommands: restrictedBinding } : {}),
       ...(nodeLicense ? { nodeLicense } : {}),
       ...(installed ? { installedDependencyInput: installed.provenance } : {}),

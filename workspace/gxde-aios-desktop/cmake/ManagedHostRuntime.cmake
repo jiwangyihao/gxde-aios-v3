@@ -64,10 +64,29 @@ if(GXDE_DSH_RUNTIME_DIR)
         if(NOT _gxde_host_check STREQUAL "0")
             message(FATAL_ERROR "Managed macOS host rejected for ${_gxde_runtime_architectures}: ${_gxde_host_error}")
         endif()
+    elseif(EXISTS "${GXDE_DSH_RUNTIME_DIR}/scripts/start-cli.mjs" OR
+           EXISTS "${GXDE_DSH_RUNTIME_DIR}/node_modules/@deepseek-harness-tui/dsh-tui")
+        # Never run an executable from the supplied payload at configure time.
+        find_program(GXDE_BUILD_NODE NAMES node nodejs REQUIRED NO_CMAKE_FIND_ROOT_PATH)
+        set(_gxde_terminal_gate "${CMAKE_CURRENT_LIST_DIR}/../../gxde-aios-plugins/scripts/terminal-release.mjs")
+        execute_process(COMMAND "${GXDE_BUILD_NODE}" "${_gxde_terminal_gate}" --verify "${GXDE_DSH_RUNTIME_DIR}"
+            RESULT_VARIABLE _gxde_terminal_result ERROR_VARIABLE _gxde_terminal_error)
+        if(NOT _gxde_terminal_result STREQUAL "0")
+            message(FATAL_ERROR "Managed terminal rejected: ${_gxde_terminal_error}")
+        endif()
+        # The prefix may be installed well after configuration, from a different build directory.
+        install(CODE "execute_process(COMMAND \"${GXDE_BUILD_NODE}\" \"${_gxde_terminal_gate}\"
+            --verify \"${GXDE_DSH_RUNTIME_DIR}\" COMMAND_ERROR_IS_FATAL ANY)" COMPONENT Desktop)
     endif()
     set(GXDE_DSH_MANAGED_RUNTIME ON)
     install(DIRECTORY "${GXDE_DSH_RUNTIME_DIR}/"
         DESTINATION "${runtime_destination}" USE_SOURCE_PERMISSIONS COMPONENT Desktop)
+    if(GXDE_DSH_RUNTIME_PLATFORM STREQUAL "linux" AND EXISTS "${GXDE_DSH_RUNTIME_DIR}/scripts/start-cli.mjs")
+        configure_file("${CMAKE_CURRENT_LIST_DIR}/gxde-aios-cli.in"
+            "${CMAKE_CURRENT_BINARY_DIR}/gxde-aios-cli" @ONLY)
+        install(PROGRAMS "${CMAKE_CURRENT_BINARY_DIR}/gxde-aios-cli"
+            DESTINATION "${CMAKE_INSTALL_BINDIR}" COMPONENT Desktop)
+    endif()
 endif()
 
 # Only the relative installed location is compiled in, never the preparation
