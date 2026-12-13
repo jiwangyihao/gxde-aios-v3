@@ -2090,7 +2090,22 @@ Text and images remain local. Check the conversation list, then explicitly resto
         </message>
     </context>
     <context>
+        <name>McpStdioPage</name>
+        <message>
+            <source>MCP stdio 启动失败。请检查程序、参数和环境，保存并启用后重启本机引擎。</source>
+            <translation>MCP stdio failed to start. Check the program, arguments and environment, then save, enable and restart the local engine.</translation>
+        </message>
+    </context>
+    <context>
         <name>OwnedEngine</name>
+        <message>
+            <source>本次启动时有 MCP stdio 服务加载失败。请在 MCP stdio 页检查配置，保存并启用后重启本机引擎。</source>
+            <translation>An MCP stdio service failed to start. Check its configuration on the MCP stdio page, then save, enable and restart the local engine.</translation>
+        </message>
+        <message>
+            <source>未能确认 MCP stdio 启动状态。请检查配置后重启本机引擎。</source>
+            <translation>Could not verify MCP stdio startup. Check the configuration and restart the local engine.</translation>
+        </message>
         <message>
             <source>GXDE_DSH_NODE 和 GXDE_DSH_CLI 必须同时配置为受信任的绝对文件路径，不能填写命令或参数。</source>
             <translation>Set both GXDE_DSH_NODE and GXDE_DSH_CLI to trusted absolute file paths, not commands or arguments.</translation>
