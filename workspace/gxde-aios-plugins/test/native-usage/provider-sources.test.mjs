@@ -18,6 +18,7 @@ test.skipIf(process.platform !== 'linux')('F061/F069 native credential sources, 
   ]);
   expect(live.refusals).toEqual({googleOAuth:'UNKNOWN_METHOD', gatewayKey:'MISSING_CREDENTIAL',
     gatewaySelection:'session/model-unavailable', vertexSelection:'session/model-unavailable',
+    vertexWithoutReference:'session/model-unavailable',
     vertexKey:'MISSING_CREDENTIAL', idealabSelection:'session/model-unavailable', idealabStream:'NO_ADAPTER'});
   expect(cold.refusals).toEqual({idealabSelection:'session/model-unavailable', vertexSelection:'session/model-unavailable',
     idealabStream:'NO_ADAPTER', vertexKey:'MISSING_CREDENTIAL'});
