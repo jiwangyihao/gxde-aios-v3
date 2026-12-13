@@ -13,6 +13,7 @@ class QQuickItem;
 class SearchSettings final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString providerLabel READ providerLabel NOTIFY changed)
+    Q_PROPERTY(QString switchLabel READ switchLabel NOTIFY changed)
     Q_PROPERTY(QString statusText READ statusText NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(bool dedicated READ dedicated NOTIFY changed)
@@ -22,6 +23,7 @@ public:
     explicit SearchSettings(QObject *parent = nullptr) : QObject(parent) {}
     void setTransport(DshTransport *transport);
     QString providerLabel() const;
+    QString switchLabel() const;
     QString statusText() const { return m_status; }
     bool busy() const { return m_busy; }
     bool dedicated() const { return m_state.dedicated; }
@@ -29,6 +31,7 @@ public:
     bool writable() const { return !m_busy && m_state.writable; }
     Q_INVOKABLE void open();
     Q_INVOKABLE void close();
+    Q_INVOKABLE void switchProvider();
     Q_INVOKABLE void isolate();
     Q_INVOKABLE void save(const QString &key);
     Q_INVOKABLE void remove();
@@ -42,6 +45,7 @@ private:
         QString provider, ns, ref;
         qint64 webRevision = -1, revision = -1;
         bool dedicated = false, configured = false, writable = false;
+        bool canSwitch = false;
         bool matches(const State &other) const;
     };
     using Next = std::function<void(State)>;
