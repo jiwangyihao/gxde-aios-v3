@@ -224,6 +224,15 @@ public:
         else if (isWayland())
             native_ = waylandDrag();
 #endif
+        connect(&portal_, &PortalEndpoint::ownerDeparted, this, [this](const QString &owner) {
+            if (!service_ || portal_.owner() != owner)
+                return;
+            // Name loss ends the grant even if refresh already sees the same
+            // connection again. The bridge may finish synchronously in end().
+            manualOwner_.clear();
+            manualOutcome_ = NativeGridOutcome::Unconfirmed;
+            end();
+        });
         connect(&portal_, &PortalEndpoint::ownerChanged, this, [this] {
             if (running_)
                 chooseSource();
@@ -234,6 +243,9 @@ public:
         });
         connect(&portal_, &PortalEndpoint::ended, this, [this] {
             manualOwner_.clear();
+            // Only DragEnded proves release. Losing the service or closing its
+            // overview must not admit the same held gesture to a local grid.
+            manualAttempted_ = false;
             if (running_ && service_)
                 end();
         });
@@ -243,7 +255,7 @@ public:
                 if (!id.isEmpty())
                     manualOutcome_ = accepted ? NativeGridOutcome::TargetAccepted : NativeGridOutcome::TargetRejected;
             }
-            if (running_ && service_)
+            if (running_ && service_ && dragging_)
                 Q_EMIT dropped(id, accepted);
         });
         connect(&portal_, &PortalEndpoint::closed, this, [this] {
