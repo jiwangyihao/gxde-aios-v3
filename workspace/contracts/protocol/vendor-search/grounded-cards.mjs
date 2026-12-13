@@ -66,7 +66,7 @@ async function inspect({turn, callId, meta, error, toolTextSha256, querySha256, 
   stage = 'assistant-' + turn;
   const label = external ? 'External result:' : provider === 'dashscope' && error ? 'No attributable search result.'
     : batch ? (error ? 'The combined search failed.' : 'Weather:')
-    : error ? 'No verifiable source for this query.' : turn === 1 ? 'Based on the sources:' : 'Second answer:';
+    : error ? 'No verifiable source for this query.' : turn === 1 || provider === 'dashscope' ? 'Based on the sources:' : 'Second answer:';
   const reply = page.locator('[data-chat-node-key][data-chat-turn="' + turn + '"]').filter({hasText:label});
   await reply.waitFor();
   await reply.scrollIntoViewIfNeeded();
@@ -124,7 +124,7 @@ async function inspectCounts(records) {
   }
 }
 
-async function observe({login, sessionId, workspaceId, records}) {
+async function observe({login, sessionId, workspaceId, records, directLoopback}) {
   assert.equal(process.getuid(),1000);
   assert.deepEqual(Object.keys(networkInterfaces()),['lo']);
   const url = new URL(login);
@@ -156,20 +156,23 @@ async function observe({login, sessionId, workspaceId, records}) {
     await page.addLocatorHandler(dialog,()=>dialog.getByRole('button',{name:button,exact:true}).click(),{times:1});
   }
   stage = 'workspace';
-  await page.goto(url.origin+'/',{waitUntil:'domcontentloaded'});
-  const group = page.locator('[data-row-key="workspace:' + workspaceId + '"]');
-  await group.waitFor();
-  // This pinned Web release defers its session list while Chromium sees only lo.
-  // Use the same manual reconnect offered by the sidebar, not a synthetic event.
-  stage = 'reconnect';
-  const reconnect = page.getByRole('button', {name:'Disconnected, reconnect now', exact:true});
-  const [listed] = await Promise.all([
-    page.waitForResponse(r => new URL(r.url()).pathname === '/api/session/list' && r.request().method() === 'POST'),
-    reconnect.click(),
-  ]);
+  // The current client lists local sessions even when the browser reports offline.
+  // Only the older pinned transport needs the sidebar's manual reconnect.
+  const list = () => page.waitForResponse(r => new URL(r.url()).pathname === '/api/session/list' && r.request().method() === 'POST');
+  const open = () => page.goto(url.origin+'/',{waitUntil:'domcontentloaded'});
+  let listed;
+  if (directLoopback) {
+    [listed] = await Promise.all([list(), open()]);
+  } else {
+    await open();
+    await page.locator('[data-row-key="workspace:' + workspaceId + '"]').waitFor();
+    stage = 'reconnect';
+    const reconnect = page.getByRole('button', {name:'Disconnected, reconnect now', exact:true});
+    [listed] = await Promise.all([list(), reconnect.click()]);
+  }
   const listing = await listed.json();
   assert.ok(listing.result.ok && listing.result.value.items.some(item => item.sessionId === sessionId));
-  report.manualReconnect = true;
+  report.manualReconnect = !directLoopback;
   const session = page.locator('[data-row-key="session:' + sessionId + '"]');
   // On a fresh profile the client selects its provisional row and expands
   // the current workspace after session.list. Do not toggle it closed.

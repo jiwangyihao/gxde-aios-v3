@@ -25,6 +25,7 @@ PIN_SHA = 'db05b8f1ae428a3134449c559295ee3ee17fdcfccc477c1dbf4e19b572b7bce5'
 CHROME = Path('/mnt/browser/chrome')
 CHROME_SHA = '045558b2f167db04624e36d952496705418a85d87ff9b5fb55a8c40cc59201ae'
 CARDS = Path('/mnt/grounded-cards.mjs')
+MIXED = 'F090-F091'
 WEB_INPUTS = {
     'node_modules/@deepseek-ai/dsh-client-ui-tool/lib/client.js': 'd4b0ee6d04a583f63e5e701de989b7d1645d17d09a85b43338e4a11748ea23ac',
     'node_modules/@deepseek-ai/dsh-client-ui-chat/lib/client.js': 'b7e645f2461231e8ece31381f026db2df72d058e425eaef19265f215c823d84e',
@@ -57,10 +58,23 @@ def digest(path):
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
-def pins():
+def pins(row):
     raw = (HERE / 'pins.json').read_bytes()
     need(hashlib.sha256(raw).hexdigest() == PIN_SHA, 'wrong-pin-set')
-    return json.loads(raw)
+    frozen = json.loads(raw)
+    if row == MIXED:
+        # A directly installed ordinary Host, not the older archived bundle.
+        frozen.update(product='6a86cb603d0ed6f033b000c2e803439c8ac40c0b',
+                      scenario='c6ae4791bda5d115896311bd6e6bdb6a65c2141c', archiveSha256=None)
+        frozen['files'].update({
+            'gxde-host-runtime.json': '17f59c18a99243e6f5565fa29fc09265b40064872b4419000a74537a9f7d5960',
+            'packages/workspace/dist/accounts.js': '087c814322388aa4df975460cef12f5794c8c6489261cea33f89c8c2823bab9c',
+            'packages/workspace/dist/token-plan-capacity.js': '43982c5e614f9912e18c98eb6b452cc82cfe43a6a015ca71d85503f8677bcc93',
+            'packages/workspace/dist/index.js': 'b8d5c4072f21a380bd198ac5425d3bd8478ff1b468eae7f04ee0ce67ef9a9f15',
+            'packages/workspace/package.json': '9ab449ed6e1c3b0573db9d9370a04ed873eb1dc0b1bd8c29239f001dab80fdaf',
+            'node_modules/@deepseek-ai/dsh-client-connection/lib/client.browser.js': 'de753beed29e72e8613807ace62cd66db4407631119960f6ff865f551ff83d4f',
+        })
+    return frozen
 
 
 def admit(frozen, row):
@@ -127,7 +141,8 @@ def run_host(home, phase):
 
 
 def inside(frozen, row, paired, turns, batch, counts):
-    if turns or batch or counts:
+    cards = row == MIXED or turns or batch or counts
+    if cards:
         need(all(os.statvfs(p).f_flag & os.ST_RDONLY for p in (CARDS, CHROME.parent))
              and digest(CHROME) == CHROME_SHA, 'wrong-browser')
         frozen['files'].update(WEB_INPUTS)
@@ -145,10 +160,10 @@ def inside(frozen, row, paired, turns, batch, counts):
                  'namespaces': namespaces, 'home': home, 'interfaces': ['lo'], 'deviceVerdict': None}
         if paired:
             proof['paired'] = True
-        if turns or batch or counts:
+        if cards:
             if counts:
                 proof['dashCounts'] = counts
-            else:
+            elif turns or batch:
                 proof['googleBatch' if batch else 'googleTurns'] = batch or turns
             proof['browserSha256'] = CHROME_SHA
             proof['inputSha256'][CARDS.name] = digest(CARDS)
@@ -170,12 +185,17 @@ def inside(frozen, row, paired, turns, batch, counts):
             need(hot['pid'] != cold['pid'] and hot['sessionId'] == cold['sessionId']
                  and hot['history'] == cold['history'] and not cold['wire'], 'cold-replay')
             provider = 'google' if row == 'F090' else 'dashscope'
-            if turns or batch or counts:
-                calls = 1 if batch else 2
-                if counts:
-                    expected = ['model', 'dashscope', 'model', 'model', 'api', 'model']
-                    need(hot['web']['turnCounts'] == cold['web']['turnCounts'] == [1, 1], 'wrong-tool-count')
+            if cards:
+                if row == MIXED or counts:
+                    targets = ['google'] * 3 + ['dashscope'] * 2 + ['api'] if row == MIXED else ['dashscope', 'api']
+                    calls = len(targets)
+                    expected = [peer for target in targets for peer in ('model', target, 'model')]
+                    need(hot['web']['turnCounts'] == cold['web']['turnCounts'] == [1] * calls, 'wrong-tool-count')
+                    if row == MIXED:
+                        need([r['searchCount'] for r in hot['history']['records']] == [None, None, None, 3, None, None],
+                             'wrong-search-count')
                 else:
+                    calls = 1 if batch else 2
                     expected = ['model', 'google', 'google', 'model'] if batch else ['model', 'google', 'model'] * 2
                 need([r['receiver'] for r in hot['wire']] == expected
                      and hot['liveToolResults'] == calls and cold['liveToolResults'] == 0, 'wrong-dispatch')
@@ -211,7 +231,7 @@ def server(frozen, host, output, row, paired, turns, batch, counts, chromium):
                '--dir', '/etc', '--ro-bind', str(pw), '/etc/passwd', '--ro-bind', str(group), '/etc/group',
                '--ro-bind-try', '/etc/ld.so.cache', '/etc/ld.so.cache', '--ro-bind', str(host), str(HOST),
                '--ro-bind', str(HERE), str(cases), '--bind', str(output), str(OUT), '--chdir', DEFAULT_ENV['HOME']]
-        if turns or batch or counts:
+        if row == MIXED or turns or batch or counts:
             browser = Path(chromium).resolve(strict=True)
             need(browser.name == CHROME.name and not output.is_relative_to(browser.parent), 'browser-path')
             cmd.extend(['--ro-bind', str(browser.parent), str(CHROME.parent), '--tmpfs', '/dev/shm',
@@ -243,9 +263,9 @@ def main():
     outer = commands.add_parser('server')
     outer.add_argument('host')
     outer.add_argument('output')
-    outer.add_argument('--chromium', help='Pinned Chromium for --turns, --batch or --counts')
+    outer.add_argument('--chromium', help='Pinned Chromium for F090-F091, --turns, --batch or --counts')
     for cmd in (outer, commands.add_parser('inside')):
-        cmd.add_argument('row', choices=('F090', 'F091'))
+        cmd.add_argument('row', choices=('F090', 'F091', MIXED))
         scenario = cmd.add_mutually_exclusive_group()
         scenario.add_argument('--paired', action='store_true', help='F091: two completed search IDs, one repeated in final output')
         scenario.add_argument('--turns', choices=('overlap', 'missing'), help='F090: two turns in one session')
@@ -259,10 +279,10 @@ def main():
         parser.error('--counts requires F091')
     if (args.turns or args.batch) and args.row != 'F090':
         parser.error('--turns and --batch require F090')
-    if args.command == 'server' and bool(args.chromium) != bool(args.turns or args.batch or args.counts):
-        parser.error('supply --chromium with --turns, --batch or --counts')
+    if args.command == 'server' and bool(args.chromium) != bool(args.row == MIXED or args.turns or args.batch or args.counts):
+        parser.error('supply --chromium with F090-F091, --turns, --batch or --counts')
     try:
-        frozen = pins()
+        frozen = pins(args.row)
         if args.command == 'inside':
             return inside(frozen, args.row, args.paired, args.turns, args.batch, args.counts)
         return server(frozen, args.host, args.output, args.row, args.paired, args.turns, args.batch, args.counts, args.chromium)

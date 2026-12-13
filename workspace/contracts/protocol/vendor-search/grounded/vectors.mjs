@@ -26,9 +26,10 @@ export function vector(row, paired = false, counts) {
   const isGoogle = row === 'F090';
   assert.ok(isGoogle || row === 'F091');
   assert.ok(!paired || !isGoogle);
-  const missing = counts === 'unattributed';
-  const callIds = missing ? [] : paired || counts ? ['ws_first', 'ws_second'] : [id];
-  const reported = counts === 'unreported' ? undefined : counts ? 3 : callIds.length;
+  const noLinks = counts === 'sourceless';
+  const missing = counts === 'unattributed' || noLinks;
+  const callIds = noLinks ? ['ws_third', 'ws_fourth'] : missing ? [] : paired || counts ? ['ws_first', 'ws_second'] : [id];
+  const reported = counts === 'unreported' ? undefined : noLinks ? 4 : counts ? 3 : callIds.length;
   const provider = isGoogle ? 'google-grounded' : 'dashscope';
   const target = isGoogle ? 'google' : 'dashscope';
   const path = isGoogle ? '/v1beta/models/gemini-2.5-flash:generateContent' : '/compatible-mode/v1/responses';
@@ -53,7 +54,7 @@ export function vector(row, paired = false, counts) {
     assert.deepEqual(body.include,['web_search_call.action.sources']);
     assert.equal(body.input,'Perform a web search for the query: '+query);
     const calls = callIds.map((id, i) => ({ ...item, id, action:{...item.action, query,
-      sources:counts ? [{type:'url', ...sources[i]}] : paired ? [{type:'url',url:i === 0 ? a : b}] : item.action.sources} }));
+      sources:noLinks ? [] : counts ? [{type:'url', ...sources[i]}] : paired ? [{type:'url',url:i === 0 ? a : b}] : item.action.sources} }));
     // Only the last search is repeated. The text is repeated in full in both cases.
     const final = {id:'resp_local',object:'response',status:'completed',output:[...calls.slice(-1),message],
       ...(reported === undefined ? {} : {usage:{x_tools:{web_search:{count:reported}}}})};
@@ -71,6 +72,7 @@ export function vector(row, paired = false, counts) {
     const bytes = Buffer.from(raw), split = bytes.indexOf(Buffer.from(first))+1;
     response.write(bytes.subarray(0,split)); response.end(bytes.subarray(split));
     return {replySha256:sha(raw), doneIds:calls.map(call=>call.id), finalId:calls.at(-1)?.id,
+      sourceCount:calls.reduce((n, call)=>n + call.action.sources.length, 0),
       reportedCount:final.usage?.x_tools.web_search.count};
   }
   return {isGoogle, provider, target, path, content, sources, evidence, respond, missing,
@@ -78,8 +80,8 @@ export function vector(row, paired = false, counts) {
 }
 
 // This API's count parameter is a result limit, not a server-side usage receipt.
-export function externalSearch() {
-  const source = {url:'https://external.invalid/observation', title:'External', snippet:'Independent reading.'};
+export function externalSearch(url = 'https://external.invalid/observation', title = 'External') {
+  const source = {url, title, snippet:'Independent reading.'};
   function respond(body, query, response) {
     assert.deepEqual(body, {query, count:2, need_content:false});
     const raw = JSON.stringify({results:[{...source,date:null}]});
@@ -87,17 +89,19 @@ export function externalSearch() {
     return {replySha256:sha(raw), resultLimit:body.count};
   }
   return {provider:'deepseek-search-api', target:'api', path:'/v1/tools/search', sources:[source], respond,
-    reply:'External result: [External]('+source.url+')'};
+    reply:'External result: ['+title+']('+source.url+')'};
 }
 
 // A second independent call in the same session. Beta changes from [2] to [1].
 export function googleFollowUp(mode, batch = false) {
-  assert.ok(['overlap', 'missing'].includes(mode));
+  assert.ok(['overlap', 'missing', 'retitled'].includes(mode));
   const missing = mode === 'missing';
   const c = 'https://gamma.invalid/report';
   // A batch deliberately moves Alpha from query one's [1] to query two's
   // [2]. Round-robin deduplication must yield Alpha, Gamma, Beta.
-  const pair = batch ? [{url:c,title:'Gamma'}, {url:a,title:'Alpha'}] : [{url:b,title:'Beta'}, {url:c,title:'Gamma'}];
+  const pair = batch ? [{url:c,title:'Gamma'}, {url:a,title:'Alpha'}]
+    : mode === 'retitled' ? [{url:b,title:'Revised'}, {url:c,title:'Alpha'}]
+    : [{url:b,title:'Beta'}, {url:c,title:'Gamma'}];
   const left = '海面平静。', right = '能见度良好。';
   const original = missing ? 'Unverified vendor text.' : left + right;
   const content = left + '[1]' + right + '[2]';
@@ -122,8 +126,15 @@ export function googleFollowUp(mode, batch = false) {
     response.writeHead(200, {'content-type':'application/json'}).end(raw);
     return {replySha256:sha(raw), originalSha256:sha(original), chunks:sources.length, supports:sources.length};
   }
-  return {isGoogle:true, missing, sources, evidence, respond, content:missing ? undefined : content,
+  return {isGoogle:true, provider:'google-grounded', target:'google', missing, sources, evidence, respond, content:missing ? undefined : content,
     reply:missing ? 'No verifiable source for this query.' : 'Second answer: '+content+' '+sources.map(s=>'['+s.title+']('+s.url+')').join(' ')};
+}
+
+// Beta's URL changes title and number; Alpha's title moves to another URL.
+// Neither a failed turn nor an explicitly selected external service owns old citations.
+export function ownershipTurns(firstSearch) {
+  return [firstSearch, googleFollowUp('retitled'), googleFollowUp('missing'),
+    vector('F091', false, 'reported'), vector('F091', false, 'sourceless'), externalSearch(a, 'Beta')];
 }
 
 // Expectations come from the two HTTP fixtures, never from the provider output.
