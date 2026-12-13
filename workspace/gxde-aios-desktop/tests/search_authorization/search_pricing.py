@@ -437,7 +437,9 @@ def inside():
         def quote(self):
             self.settings()
             current = self.find(lambda s:s.startswith('当前请求设置模型：')).name
-            slot, = [k for k,v in ids.items() if current=='当前请求设置模型：'+v+' / '+MODEL]
+            # The two distinct Lab names use the six-character managed account suffix.
+            slot, = [key for key, provider in ids.items()
+                     if current == f'当前请求设置模型：Lab {key} · {provider[-6:]} / {MODEL}']
             self.press('计价单位')
             self.find(lambda t:t=='提供者报价，修订：'+catalogs[slot][0]['pricing']['revision'])
             self.find(lambda t:t=='计价端点：'+origins[slot])
