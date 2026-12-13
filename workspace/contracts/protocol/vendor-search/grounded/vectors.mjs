@@ -73,3 +73,36 @@ export function vector(row, paired = false) {
   return {isGoogle, provider, target, path, content, sources, evidence, respond,
     reply:'Based on the sources: '+content+' [Alpha]('+a+') [Beta]('+b+')'};
 }
+
+// A second independent call in the same session. Beta changes from [2] to [1].
+export function googleFollowUp(mode) {
+  assert.ok(['overlap', 'missing'].includes(mode));
+  const missing = mode === 'missing';
+  const c = 'https://gamma.invalid/report';
+  const left = '海面平静。', right = '能见度良好。';
+  const original = missing ? 'Unverified vendor text.' : left + right;
+  const content = left + '[1]' + right + '[2]';
+  const sources = missing ? [] : [{url:b,title:'Beta'}, {url:c,title:'Gamma'}];
+  const evidence = missing ? null : {
+    original:[{partIndex:0,text:original}],
+    citations:[{partIndex:0,startIndex:0,endIndex:15,related:[{chunkIndex:1,number:1}]},
+      {partIndex:0,startIndex:15,endIndex:33,related:[{chunkIndex:0,number:2}]}],
+  };
+  function respond(body, query, response) {
+    assert.deepEqual(body.contents,[{role:'user',parts:[{text:query}]}]);
+    assert.deepEqual(body.tools,[{googleSearch:{}}]);
+    const candidate = {index:0, finishReason:'STOP', content:{role:'model',parts:[{text:original}]}};
+    if (!missing) candidate.groundingMetadata = {
+      groundingChunks:[{web:{uri:c,title:'Gamma'}}, {web:{uri:b,title:'Beta'}}],
+      groundingSupports:[
+        {segment:{endIndex:15,text:left},groundingChunkIndices:[1]},
+        {segment:{startIndex:15,endIndex:33,text:right},groundingChunkIndices:[0]},
+      ],
+    };
+    const raw = JSON.stringify({candidates:[candidate]});
+    response.writeHead(200, {'content-type':'application/json'}).end(raw);
+    return {replySha256:sha(raw), originalSha256:sha(original), chunks:sources.length, supports:sources.length};
+  }
+  return {isGoogle:true, missing, sources, evidence, respond, content:missing ? undefined : content,
+    reply:missing ? 'No verifiable source for this query.' : 'Second answer: '+content+' [Beta]('+b+') [Gamma]('+c+')'};
+}

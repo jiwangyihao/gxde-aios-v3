@@ -1,5 +1,5 @@
 // A real installed DSH session and its passive cold reader. Only HTTP peers are synthetic.
-import { vector } from './vectors.mjs';
+import { googleFollowUp, vector } from './vectors.mjs';
 import assert from 'node:assert/strict';
 import {createHash, randomBytes, randomUUID} from 'node:crypto';
 import {once} from 'node:events';
@@ -86,9 +86,12 @@ const refs = {model:'QA_MODEL_KEY', api:'QA_API_KEY', messages:'QA_MESSAGES_KEY'
   google:'QA_GOOGLE_SEARCH_KEY', dashscope:'QA_DASHSCOPE_SEARCH_KEY'};
 const keys = hot ? Object.fromEntries(Object.keys(refs).map(id => [id, randomBytes(24).toString('hex')])) : {};
 const clean = text => Object.values(keys).every(k => !text.includes(k));
-const query = 'local-query-' + randomUUID(), prompt = 'Local source check ' + randomUUID();
-const callId = 'call_' + randomUUID().replaceAll('-', ''), requestId = randomUUID();
-const answer = spec.reply;
+const scenarios = proof.googleTurns ? [spec, googleFollowUp(proof.googleTurns)] : [spec];
+const plans = scenarios.map((sample, index) => ({sample, index, ...(hot && {
+  query:'local-query-' + randomUUID(), prompt:'Local source check ' + randomUUID(),
+  callId:'call_' + randomUUID().replaceAll('-', ''), requestId:randomUUID(),
+})}));
+let current, viewer, viewerExit;
 const servers = [], origins = {}, tools = [];
 const textOf = content => typeof content === 'string' ? content : content.filter(b => b.type === 'text').map(b => b.text).join('\n');
 const digest = value => hash(JSON.stringify(value, (_,v) => v && typeof v === 'object' && !Array.isArray(v)
@@ -101,9 +104,13 @@ function fail(error) {
 
 async function listen(receiver) {
   const server = createServer(async (req, res) => {
-    const index = report.wire.length, row = {receiver, stage}; report.wire.push(row);
+    const row = {receiver, stage};
+    const index = report.wire.length - (current?.index ?? 0) * 3;
+    report.wire.push(row);
     try {
       assert.ok(hot && stage === 'prompt'); assert.equal(req.socket.remoteAddress, '127.0.0.1');
+      const {sample, query, prompt, callId} = current;
+      if (proof.googleTurns) Object.assign(row, {turn:current.index + 1, callId});
       assert.equal(receiver, ['model',spec.target,'model'][index]); assert.equal(req.method, 'POST');
       const path = receiver === 'model' ? '/v1/chat/completions' : spec.path;
       assert.equal(req.url, path);
@@ -117,14 +124,17 @@ async function listen(receiver) {
       const body = JSON.parse(raw);
       Object.assign(row, {method:req.method, path, matchingSource:true, requestSha256:hash(raw)});
       if (receiver === spec.target) {
-        Object.assign(row, spec.respond(body, query, res), {querySha256:hash(query), status:res.statusCode});
+        Object.assign(row, sample.respond(body, query, res), {querySha256:hash(query), status:res.statusCode});
         return;
       }
       assert.equal(body.model, route.model); assert.equal(body.stream, true);
       assert.equal(body.tools.filter(t => t.function?.name === 'web_search').length, 1);
-      assert.equal(body.messages.filter(m => m.role === 'user' && textOf(m.content) === prompt).length, 1);
-      const replies = body.messages.filter(m => m.role === 'tool');
-      const calls = body.messages.flatMap(m => m.tool_calls ?? []);
+      const user = body.messages.filter(m => m.role === 'user' && textOf(m.content) === prompt);
+      assert.equal(user.length, 1);
+      // Prior turns are valid model context, not calls made for this question.
+      const suffix = body.messages.slice(body.messages.indexOf(user[0]) + 1);
+      const replies = suffix.filter(m => m.role === 'tool');
+      const calls = suffix.flatMap(m => m.tool_calls ?? []);
       assert.equal(replies.length, index === 0 ? 0 : 1); assert.equal(calls.length, replies.length);
       row.status = 200; row.promptSha256 = hash(prompt);
       const id = randomUUID();
@@ -140,8 +150,8 @@ async function listen(receiver) {
         assert.deepEqual(JSON.parse(calls[0].function.arguments), {queries:[query]});
         assert.equal(replies[0].tool_call_id, callId);
         const toolText = textOf(replies[0].content);
-        assert.equal(toolText.split(spec.content).length,2);
-        for (const {url} of spec.sources) assert.equal(toolText.split(url).length,2);
+        checkToolText(toolText, sample);
+        const answer = sample.reply;
         row.toolTextSha256 = hash(toolText); row.callId = callId; row.replySha256 = hash(answer);
         send({role:'assistant', content:answer}, null); send({}, 'stop');
       }
@@ -156,7 +166,24 @@ async function listen(receiver) {
   origins[receiver] = 'http://127.0.0.1:' + server.address().port;
 }
 
-function audit(log) {
+function checkToolText(toolText, sample) {
+  if (sample.missing) {
+    assert.match(toolText, /Google Search returned no verifiable grounded answer/);
+    assert.ok(!toolText.includes('Unverified vendor text.') && !toolText.includes(spec.content));
+    assert.doesNotMatch(toolText, /https?:\/\/|\[\d+\]/);
+    return;
+  }
+  assert.equal(toolText.split(sample.content).length, 2);
+  for (const {url} of sample.sources) assert.equal(toolText.split(url).length, 2);
+  if (proof.googleTurns) {
+    assert.deepEqual([...toolText.matchAll(/\]\((https?:\/\/[^)]+)\)/g)].map(m=>m[1]), sample.sources.map(s=>s.url));
+    for (const other of scenarios) {
+      if (other !== sample && other.content) assert.ok(!toolText.includes(other.content));
+    }
+  }
+}
+
+function audit(log, {sample, index, requestId, callId, query}) {
   const all = type => log.filter(e => e.type === type);
   const one = type => { const rows = all(type); assert.equal(rows.length, 1); return rows[0]; };
   const start = one('turn/start'), end = one('turn/end'), call = one('tool/call'), result = one('tool/result');
@@ -173,51 +200,85 @@ function audit(log) {
   assert.deepEqual(JSON.parse(fn[0].arguments), args); assert.equal(args.queries.length,1);
   assert.equal(call.data.name, 'web_search'); assert.equal(call.data.callId, result.data.message.toolCallId);
   assert.deepEqual(result.sourceEventSeqs, [call.seq]);
-  assert.equal(result.data.message.isError, false);
-  const source = one('plugin:gxde-grounded-web/search');
-  assert.equal(source.ignorable, true); assert.equal(source.data.callId, call.data.callId);
+  const failed = sample.missing === true;
+  assert.equal(result.data.message.isError, failed);
+  const evidenceType = 'plugin:gxde-grounded-web/search';
+  const source = failed ? null : one(evidenceType);
   const querySha256 = hash(args.queries[0]);
-  assert.deepEqual(source.data, {callId:call.data.callId, provider:selected,
-    model:spec.isGoogle ? 'gemini-2.5-flash' : 'qwen3.8-flash', querySha256,
-    answerSha256:hash(spec.content), urls:spec.sources.map(s=>s.url), ...spec.evidence});
-  assert.deepEqual(result.data.meta, {sources:spec.sources, truncated:false, answer:spec.content});
+  if (failed) {
+    assert.equal(all(evidenceType).length, 0);
+    assert.equal(result.data.error.code, 'WEB_PROVIDER_ERROR');
+    assert.equal(result.data.meta?.answer, undefined);
+    assert.deepEqual(result.data.meta?.sources ?? [], []);
+  } else {
+    assert.equal(source.ignorable, true); assert.equal(source.data.callId, call.data.callId);
+    assert.ok(call.seq < source.seq && source.seq < result.seq);
+    assert.deepEqual(source.data, {callId:call.data.callId, provider:selected,
+      model:spec.isGoogle ? 'gemini-2.5-flash' : 'qwen3.8-flash', querySha256,
+      answerSha256:hash(sample.content), urls:sample.sources.map(s=>s.url), ...sample.evidence});
+    assert.deepEqual(result.data.meta, {sources:sample.sources, truncated:false, answer:sample.content});
+  }
   const toolText = textOf(result.data.message.content);
-  assert.equal(toolText.split(spec.content).length,2);
-  for (const {url} of spec.sources) assert.equal(toolText.split(url).length,2);
-  assert.equal(textOf(reply.data.message.content), spec.reply);
-  assert.ok(start.seq < user.seq && user.seq < invocation.seq && invocation.seq < call.seq && call.seq < source.seq &&
-    source.seq < result.seq && result.seq < reply.seq && reply.seq < end.seq);
+  checkToolText(toolText, sample);
+  assert.equal(textOf(reply.data.message.content), sample.reply);
+  assert.ok(start.seq < user.seq && user.seq < invocation.seq && invocation.seq < call.seq &&
+    call.seq < result.seq && result.seq < reply.seq && reply.seq < end.seq);
   for (const e of [call,result,invocation,reply,end]) assert.equal(e.data.turn, start.data.turn);
   assert.equal(end.data.reason.kind, 'completed');
   for (const m of messages) {
     assert.equal(m.data.message.source.provider, route.provider); assert.equal(m.data.message.source.model, route.model);
   }
-  const record = {eventSha256:digest(log.slice(0,end.seq+1)), requestId:user.data.source.rpcId,
+  const record = {eventSha256:digest(log.filter(e=>e.seq <= end.seq)), requestId:user.data.source.rpcId,
     promptSha256:hash(textOf(user.data.content)), querySha256, toolTextSha256:hash(toolText),
     callId:call.data.callId, tool:call.data.name, toolCalls:all('tool/call').length,
-    searchCount:spec.isGoogle ? all('plugin:gxde-grounded-web/search').length : source.data.searchCount,
-    evidence:source.data, meta:result.data.meta, replySha256:hash(textOf(reply.data.message.content)),
+    ...(proof.googleTurns ? {error:result.data.error?.code ?? null} : {searchCount:spec.isGoogle ? 1 : source.data.searchCount}),
+    evidence:source?.data ?? null, meta:result.data.meta ?? null, replySha256:hash(textOf(reply.data.message.content)),
     terminal:end.data.reason.kind, turn:start.data.turn,
-    seq:{user:user.seq, invocation:invocation.seq, call:call.seq, evidence:source.seq, result:result.seq, reply:reply.seq, end:end.seq}};
+    seq:{user:user.seq, invocation:invocation.seq, call:call.seq, evidence:source?.seq ?? null, result:result.seq, reply:reply.seq, end:end.seq}};
   if (hot) {
-    const [first, search, next] = report.wire;
+    const [first, search, next] = report.wire.slice(index*3, index*3+3);
+    assert.equal(args.queries[0], query);
+    assert.equal(record.callId, callId);
     assert.equal(record.requestId, requestId); assert.equal(record.callId, first.callId);
     assert.equal(record.promptSha256, first.promptSha256); assert.equal(record.querySha256, search.querySha256);
     assert.equal(record.toolTextSha256, next.toolTextSha256); assert.equal(record.replySha256, next.replySha256);
-    if (spec.isGoogle) assert.equal(hash(source.data.original.map(part=>part.text).join('')), search.originalSha256);
-    else {
+    if (spec.isGoogle) {
+      if (failed) assert.equal(search.supports, 0);
+      else assert.equal(hash(source.data.original.map(part=>part.text).join('')), search.originalSha256);
+    } else {
       assert.equal(search.doneIds.at(-1),search.finalId);
       assert.deepEqual(source.data.callIds,search.doneIds);
       assert.equal(search.reportedCount,record.searchCount);
     }
-    assert.deepEqual(tools, [{id:callId, isError:false, digest:record.toolTextSha256, meta:record.meta}]);
-  } else { assert.deepEqual(record, prior.history); assert.equal(tools.length, 0); }
+    assert.deepEqual(tools[index], {id:callId, isError:failed, digest:record.toolTextSha256, meta:record.meta});
+  }
   return record;
+}
+
+function readTurns(log) {
+  const starts = log.filter(e=>e.type === 'turn/start');
+  assert.equal(starts.length, plans.length);
+  if (!proof.googleTurns) return audit(log, plans[0]);
+  const records = plans.map((plan, i) => {
+    const from = i === 0 ? 0 : starts[i].seq;
+    const until = starts[i+1]?.seq ?? Infinity;
+    return audit(log.filter(e=>e.seq >= from && e.seq < until), plan);
+  });
+  for (const field of ['requestId','callId','querySha256','turn']) {
+    assert.equal(new Set(records.map(r=>r[field])).size, records.length);
+  }
+  return {records, journalSha256:digest(log), events:log.length};
 }
 
 async function run() {
   for (const name of Object.keys(refs)) await listen(name);
   report.ports = Object.fromEntries(Object.entries(origins).map(([k,v]) => [k,Number(new URL(v).port)]));
+  if (proof.googleTurns) {
+    // The browser runs separately so its own loopback-only requests do not
+    // require relaxing the Host's process and network fence.
+    viewer = childProcess.fork('/mnt/grounded-cards.mjs', [phase], {stdio:['ignore','ignore','ignore','ipc']});
+    viewerExit = once(viewer, 'exit');
+  }
   fence = networkBoundary(Object.values(origins));
   const overlay = join(home, 'local.patch.json');
   const registration = '/tmp/grounded/grounded.patch.json';
@@ -292,26 +353,32 @@ async function run() {
   assert.equal(report.wire.length, 0);
   if (hot) {
     const {workspace} = await rpc('workspace/create', {request:{path:join(home,'workspace')}});
+    if (proof.googleTurns) report.workspaceId = workspace.workspaceId;
     report.sessionId = (await rpc('session/create', {request:{workspaceId:workspace.workspaceId,agentPreset:'standard'}})).sessionId;
   } else report.sessionId = prior.sessionId;
   const {sessionId} = report;
   ctx.on('tools/result', (execution,result) => {
     if (execution.agent?.session.id === sessionId) tools.push({id:execution.callId,isError:result.isError,
-      digest:hash(textOf(result.content)),meta:result.meta});
+      digest:hash(textOf(result.content)),meta:result.meta ?? null});
   }, {global:true});
-  if (hot) {
+  if (hot) for (const plan of plans) {
+    const {requestId, prompt} = plan;
+    current = plan;
     stage = 'prompt';
     assert.equal((await rpc('session/prompt', {request:{sessionId,requestId,mode:'queue',content:[{type:'text',text:prompt}]}})).accepted,true);
     const waited = await rpc('session/wait',{request:{sessionId,timeoutMs:11000}});
     assert.equal(waited.reason,'idle'); assert.equal(waited.state.running,false); assert.deepEqual(waited.state.pendingInput,[]);
+    assert.equal(report.wire.length, (plan.index+1)*3);
+    current = undefined;
   }
   stage = 'durable-events';
   const log = await events(sessionId);
-  report.history = audit(log);
+  report.history = readTurns(log);
+  if (!hot) assert.deepEqual(report.history, prior.history);
   const projection = await rpc('session/projections', {request:{sessionId}});
   assert.equal(projection.kind,'sequenced');
   const {turns,steps,reportedTotals} = projection.values.sessionStats;
-  assert.equal(turns,1); assert.equal(steps,2); report.stats = {turns,steps};
+  assert.equal(turns,plans.length); assert.equal(steps,2*plans.length); report.stats = {turns,steps};
   if (proof.paired) {
     // Vendor server-use metadata is not a DSH model charge or a second tool.
     assert.deepEqual(reportedTotals,{});
@@ -322,18 +389,31 @@ async function run() {
   assert.equal(page.hasMore,false); assert.equal(digest(page.records.map(r=>r.event)),digest(log));
   assert.equal((await settings()).value.searchProvider,selected);
   if (!hot) assert.equal(ctx.sessions.get(sessionId),undefined);
+  if (proof.googleTurns) {
+    stage = 'web-cards';
+    viewer.send({login:ctx.connection.authenticatedUrl(ctx.webApp.getAdvertisedUrl()), sessionId,
+      workspaceId:hot ? report.workspaceId : prior.workspaceId, records:report.history.records});
+    const [code, signal] = await viewerExit;
+    report.webExit = code;
+    report.web = JSON.parse(await readFile(out + phase + '-web.json','utf8'));
+    assert.equal(signal,null); assert.equal(code,0); assert.equal(report.web.sessionId,sessionId);
+    assert.deepEqual(report.web.cards.map(c=>c.callId), report.history.records.map(r=>r.callId));
+    assert.equal(report.web.prompts,0); assert.equal(report.web.otherOrigins,0);
+    if (!hot) assert.deepEqual(report.web.cards, prior.web.cards);
+  }
   report.liveToolResults = tools.length;
 }
 try { await run(); } catch(error) { fail(error); }
 finally {
   stage = 'shutdown';
   try {
+    if (viewer?.connected) { viewer.disconnect(); await viewerExit; }
     if (host) { await host.shutdown.shutdown(0); report.disposed = true; }
     report.blocked = fence?.network.blocked;
     if (report.blocked) report.firstDenied = fence.network.firstDenied;
     assert.equal(report.blocked,0); assert.equal(report.invalidRequests,0);
-    assert.deepEqual(report.wire.map(row=>[row.receiver,row.status]),hot ? [['model',200],[spec.target,200],['model',200]] : []);
-    assert.equal(tools.length,hot ? 1 : 0);
+    assert.deepEqual(report.wire.map(r=>[r.receiver,r.status]),hot ? plans.flatMap(()=>[['model',200],[spec.target,200],['model',200]]) : []);
+    assert.equal(tools.length,hot ? plans.length : 0);
   } catch(error) { fail(error); }
   fence?.restore();
   for (const server of servers) {

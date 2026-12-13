@@ -22,6 +22,18 @@ OUT = Path('/mnt/run')
 NODE = 'node_modules/node/bin/node'
 FILES = ('host.mjs', 'pins.json', 'replay.py', 'install.py', 'index.mjs', 'shared.mjs', 'google.mjs', 'dashscope.mjs', 'vectors.mjs')
 PIN_SHA = 'db05b8f1ae428a3134449c559295ee3ee17fdcfccc477c1dbf4e19b572b7bce5'
+CHROME = Path('/mnt/browser/chrome')
+CHROME_SHA = '045558b2f167db04624e36d952496705418a85d87ff9b5fb55a8c40cc59201ae'
+CARDS = Path('/mnt/grounded-cards.mjs')
+WEB_INPUTS = {
+    'node_modules/@deepseek-ai/dsh-client-ui-tool/lib/client.js': 'd4b0ee6d04a583f63e5e701de989b7d1645d17d09a85b43338e4a11748ea23ac',
+    'node_modules/@deepseek-ai/dsh-client-ui-chat/lib/client.js': 'b7e645f2461231e8ece31381f026db2df72d058e425eaef19265f215c823d84e',
+    'node_modules/@deepseek-ai/dsh-client-ui-conversation/lib/client.js': '9a37949cc76603ea3a965ce4d0d6ca65885de4a9808345c38748e595ac396378',
+    'node_modules/@deepseek-ai/dsh-client-ui-trajectory/lib/client.js': '25e7a1b6530a222fed6fe6b07441bcf67c1685eb279ffe687a581074b4b81e61',
+    'node_modules/@deepseek-ai/dsh-web-frontend/dist/assets/index-BgUyXZcc.js': 'c7e9821660f7e0f0524cc7cb1a375a5171eebbe68e167b80d290bd2ea391286d',
+    'node_modules/playwright/package.json': '36ff5105063fe264930f2a897d7f242396582fcb55b2538353e1fa6b17859294',
+    'node_modules/playwright-core/package.json': '82118e484cfd69f7422a3a85129da5d7a61068d4f8e8217800c511baa175d470',
+}
 DEFAULT_ENV = {'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8', 'LC_ALL': 'C.UTF-8', 'HOME': str(OUT / 'home')}
 
 
@@ -114,7 +126,11 @@ def run_host(home, phase):
             return 124
 
 
-def inside(frozen, row, paired):
+def inside(frozen, row, paired, turns):
+    if turns:
+        need(all(os.statvfs(p).f_flag & os.ST_RDONLY for p in (CARDS, CHROME.parent))
+             and digest(CHROME) == CHROME_SHA, 'wrong-browser')
+        frozen['files'].update(WEB_INPUTS)
     namespaces = admit(frozen, row)
     spec = importlib.util.spec_from_file_location('grounded_install', HERE / 'install.py')
     installer = importlib.util.module_from_spec(spec)
@@ -129,6 +145,9 @@ def inside(frozen, row, paired):
                  'namespaces': namespaces, 'home': home, 'interfaces': ['lo'], 'deviceVerdict': None}
         if paired:
             proof['paired'] = True
+        if turns:
+            proof.update(googleTurns=turns, browserSha256=CHROME_SHA)
+            proof['inputSha256'][CARDS.name] = digest(CARDS)
         save(OUT / 'boundary.json', proof)
         reports = {}
         for phase in ('hot', 'cold'):
@@ -147,9 +166,15 @@ def inside(frozen, row, paired):
             need(hot['pid'] != cold['pid'] and hot['sessionId'] == cold['sessionId']
                  and hot['history'] == cold['history'] and not cold['wire'], 'cold-replay')
             provider = 'google' if row == 'F090' else 'dashscope'
-            need([item['receiver'] for item in hot['wire']] == ['model', provider, 'model']
-                 and hot['history']['searchCount'] == (2 if paired else 1) and hot['history']['toolCalls'] == 1
-                 and hot['history']['replySha256'] == hot['wire'][-1]['replySha256'], 'wrong-dispatch')
+            if turns:
+                need([r['receiver'] for r in hot['wire']] == ['model', 'google', 'model'] * 2
+                     and hot['liveToolResults'] == 2 and cold['liveToolResults'] == 0, 'wrong-turn-dispatch')
+                need(hot['web']['cards'] == cold['web']['cards'] and len(hot['web']['cards']) == 2
+                     and hot['webExit'] == cold['webExit'] == 0, 'wrong-turn-display')
+            else:
+                need([item['receiver'] for item in hot['wire']] == ['model', provider, 'model']
+                     and hot['history']['searchCount'] == (2 if paired else 1) and hot['history']['toolCalls'] == 1
+                     and hot['history']['replySha256'] == hot['wire'][-1]['replySha256'], 'wrong-dispatch')
             save(OUT / 'observations.json', {'schema': 'grounded-session-search-v1', 'row': row, 'status': 'PASS',
                  'boundarySha256': digest(OUT / 'boundary.json'), 'deviceVerdict': None,
                  'results': {k: digest(OUT / (k + '.json')) for k in reports}})
@@ -158,7 +183,7 @@ def inside(frozen, row, paired):
     return code
 
 
-def server(frozen, host, output, row, paired):
+def server(frozen, host, output, row, paired, turns, chromium):
     cases = CASES / row
     host, output = Path(host).resolve(strict=True), Path(output).resolve()
     need(not output.is_relative_to(host) and not output.is_relative_to(HERE), 'output-inside-input')
@@ -176,6 +201,12 @@ def server(frozen, host, output, row, paired):
                '--dir', '/etc', '--ro-bind', str(pw), '/etc/passwd', '--ro-bind', str(group), '/etc/group',
                '--ro-bind-try', '/etc/ld.so.cache', '/etc/ld.so.cache', '--ro-bind', str(host), str(HOST),
                '--ro-bind', str(HERE), str(cases), '--bind', str(output), str(OUT), '--chdir', DEFAULT_ENV['HOME']]
+        if turns:
+            browser = Path(chromium).resolve(strict=True)
+            need(browser.name == CHROME.name and not output.is_relative_to(browser.parent), 'browser-path')
+            cmd.extend(['--ro-bind', str(browser.parent), str(CHROME.parent), '--tmpfs', '/dev/shm',
+                        '--ro-bind-try', '/etc/fonts', '/etc/fonts',
+                        '--ro-bind', str(HERE.parent / CARDS.name), str(CARDS)])
         env = {**DEFAULT_ENV, 'W9_PRODUCT_SHA': frozen['product'], 'W9_MATRIX_SHA': frozen['scenario'],
                **{'W9_OUTER_' + k.upper(): os.readlink('/proc/self/ns/' + k) for k in ('net', 'pid', 'mnt')}}
         for k, v in env.items():
@@ -183,6 +214,8 @@ def server(frozen, host, output, row, paired):
         cmd.extend(['--', '/usr/bin/setpriv', '--no-new-privs', '/usr/bin/python3', '-IB', str(cases / 'replay.py'), 'inside', row])
         if paired:
             cmd.append('--paired')
+        if turns:
+            cmd.extend(['--turns', turns])
         result = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, env={'PATH': '/usr/bin:/bin'})
     rc = result.returncode
     if result.stderr:
@@ -198,17 +231,23 @@ def main():
     outer = commands.add_parser('server')
     outer.add_argument('host')
     outer.add_argument('output')
+    outer.add_argument('--chromium', help='Pinned Chromium executable for F090 --turns')
     for cmd in (outer, commands.add_parser('inside')):
         cmd.add_argument('row', choices=('F090', 'F091'))
         cmd.add_argument('--paired', action='store_true', help='F091: two completed search IDs, one repeated in final output')
+        cmd.add_argument('--turns', choices=('overlap', 'missing'), help='F090: two searches in one session')
     args = parser.parse_args()
     if args.paired and args.row != 'F091':
         parser.error('--paired requires F091')
+    if args.turns and args.row != 'F090':
+        parser.error('--turns requires F090')
+    if args.command == 'server' and bool(args.chromium) != bool(args.turns):
+        parser.error('supply --chromium and --turns together')
     try:
         frozen = pins()
         if args.command == 'inside':
-            return inside(frozen, args.row, args.paired)
-        return server(frozen, args.host, args.output, args.row, args.paired)
+            return inside(frozen, args.row, args.paired, args.turns)
+        return server(frozen, args.host, args.output, args.row, args.paired, args.turns, args.chromium)
     except (Refused, OSError, ValueError, KeyError, TypeError) as exc:
         print('GROUNDED_REFUSED', str(exc) if isinstance(exc, Refused) else type(exc).__name__, file=sys.stderr)
         return 2
