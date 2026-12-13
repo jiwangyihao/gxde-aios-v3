@@ -1,8 +1,8 @@
 # GXDE OS 实机图库
 
-本页展示 **37 张** GXDE OS 25.5 应用窗口截图。每张列出实际受测提交、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
+本页展示 **31 张** GXDE OS 25.5 应用窗口截图。每张列出实际受测提交、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
 
-图片仅含自有应用窗口和合成资料。五张设置页用可见的「已遮盖」遮住环境值；遮盖区外像素与原窗一致。其余均为原 PNG。每张发布图按独立窗口几何复扫，内框中完全透明的像素数均为 0。
+图片仅含自有应用窗口和合成资料。每张发布图按独立窗口几何复扫，内框中完全透明的像素数均为 0。
 
 首页和标题菜单中的摄影作品为 [Grand Prismatic Spring](https://commons.wikimedia.org/wiki/File:Grand_prismatic_spring.jpg)，Jim Peaco / National Park Service，PD-USGov-NPS。未再发布上游参考截图或第三方桌面画面。
 
@@ -29,26 +29,15 @@
 | [深色标题菜单：背景未勾选](images/current-menu-dark-background-off.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `a4e35c227fb614f77fe5ece69506b8d30f3c85e1375e8e18f75d34498dd1d1aa` |
 | [侧栏「更多」：五项动作实际位于主窗右下](images/current-menu-sidebar-more-right-81409.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `3082e931c66518ea95d1842b6f17f866d63db74d5d4d0d0e76b53e17bfa6011a` |
 
-普通聊天仅放行了上表的**浅色、无壁纸、思考收起**原图。与原版相比，两图滚动位置不同，表格宽度分别为 v3 的 527 像素和原版约 588 像素。无壁纸展开、摄影壁纸展开、工具卡及分支菜单的浅深四帧，以及新版模型请求页和未勾选 PNG 的“更多”展开态，共八个状态仍待实拍。批量删除的选择、确认和结果也不由这张图佐证。
+普通聊天仅放行了上表的**浅色、无壁纸、思考收起**原图。与原版相比，两图滚动位置不同，表格宽度分别为 v3 的 527 像素和原版约 588 像素。无壁纸展开、摄影壁纸展开、工具卡及分支菜单的浅深四帧，以及未勾选 PNG 的“更多”展开态仍待实拍。批量删除的选择、确认和结果也不由这张图佐证。
 
 Code 只展示两个子任务均展开；提问卡只展示两项未选、提交禁用，操作栏上方状态字仍有局部裁切。双收、仅开一项、已选待提交只有 `ee6aa931` 旧图。侧栏「更多」图是 `81409ecf` 主窗右下实际位置，不是 `54534a36` 的贴开关位置；后者没有该帧独立的接缝几何，不借用音频帧的准入结论。
 
-## 设置七节
+## 设置：新状态待原机补拍
 
-| 桌面集成：三条复选框对齐（部分值已遮盖） | 数据目录：选中本节，使用合成目录 |
-| --- | --- |
-| [![桌面集成：三条复选框对齐（部分值已遮盖）](images/current-settings-desktop-redacted.png)](images/current-settings-desktop-redacted.png) | [![数据目录：选中本节，使用合成目录](images/current-settings-data.png)](images/current-settings-data.png) |
+「连接代理」之后新增了第八节「MCP stdio」。原来的六张设置图都拍到了完整的七节侧栏，已从当前展示撤下。[七节版实拍、受测版本和图片摘要](https://github.com/jiwangyihao/gxde-aios-v3/blob/53b6d663831bdd7bf8886e256e9b4e7a880a8b48/docs/real-device-qa/GXDE-VISUAL-IMAGES.md#设置七节)仅供回看旧版。
 
-| 原尺寸图片与状态 | 受测版本 | 像素 | 公开 PNG 的 SHA-256 |
-| --- | --- | --- | --- |
-| [引擎连接（部分值已遮盖）](images/current-settings-engine-redacted.png) | [`0876144e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0876144ee6df598149b86062e4384ddb86159505) | 880×680 | `26f732ed939a8b68f3cb94fd69b9a106cd4f7f531ad6862a2f044783bcf675c7` |
-| [桌面集成：三条复选框对齐（部分值已遮盖）](images/current-settings-desktop-redacted.png) | [`0876144e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0876144ee6df598149b86062e4384ddb86159505) | 880×680 | `9b20ed88ebf39b9ac04061e6d2e0fc753bce467b1cf964cc52d97ccdc6e0712d` |
-| [远程设备：未配置（部分值已遮盖）](images/current-settings-remote-redacted.png) | [`67479b16`](https://github.com/jiwangyihao/gxde-aios-v3/commit/67479b1685f3f4fb6ff2af96d0aa7ec23f5ef5d1) | 880×680 | `b9e3728ff9a5341ee3d06c38d774f26c4559943513ca9b57f00d32ffed120b13` |
-| [社区扩展（部分值已遮盖）](images/current-settings-extensions-redacted.png) | [`67479b16`](https://github.com/jiwangyihao/gxde-aios-v3/commit/67479b1685f3f4fb6ff2af96d0aa7ec23f5ef5d1) | 880×680 | `a6f767d5a3e30a7310849628f6542b9b9cee13c2b769c7d1f9672eafc95314a6` |
-| [数据目录：选中本节，使用合成目录](images/current-settings-data.png) | [`0876144e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0876144ee6df598149b86062e4384ddb86159505) | 880×680 | `3ca960af2eccb7da2227310c626a279cb93bcb6e383e31df14722d2f1f80b748` |
-| [连接代理：直接连接（部分值已遮盖）](images/current-settings-proxy-redacted.png) | [`0876144e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0876144ee6df598149b86062e4384ddb86159505) | 880×680 | `01ef0acbc70f0905c0abdc6b03ee96b1a50cc81460fbeed0bc50582d6c110379` |
-
-「模型请求」新增了「计价单位」和「模型目录」。旧图没有这两个入口，已撤下；新版设置窗的服务器测试不替代实机图。
+新版需在完整八节侧栏下分别补拍引擎连接、桌面集成、远程设备、社区扩展、数据目录和连接代理。「模型请求」仍待补拍同时显示「计价单位」和「模型目录」的状态；「MCP stdio」需单独拍摄。服务器窗口不替代原机图。
 
 ## 桌面待办
 
@@ -89,7 +78,7 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 
 ## 逐图替换清单
 
-首次刷新以 [`2b62644f`](https://github.com/jiwangyihao/gxde-aios-v3/commit/2b62644f8fdb0c01876257847fca706c5d8bb0ed) 的 190 个文件为准：原名保留 5 个、另用新路径 36 个。成功工具卡改版后撤下三张旧聊天图；这次只在 `current-chat-collapsed.png` 原路径放入 `34881735` 的新版收起态。`current-chat-expanded.png`、`current-chat-expanded-photo.png`、`current-settings-model-redacted.png` 和 `current-factory-png-more-expanded.png` 仍未恢复。
+首次刷新以 [`2b62644f`](https://github.com/jiwangyihao/gxde-aios-v3/commit/2b62644f8fdb0c01876257847fca706c5d8bb0ed) 的 190 个文件为准：原名保留 5 个、另用新路径 36 个。成功工具卡改版后撤下三张旧聊天图，随后在 `current-chat-collapsed.png` 原路径放入 `34881735` 的新版收起态。`current-chat-expanded.png`、`current-chat-expanded-photo.png`、`current-settings-model-redacted.png` 和 `current-factory-png-more-expanded.png` 仍未恢复。本次另撤下六张七节侧栏的设置图，相关旧文件名保留在下表。
 
 “同态换图”表示同一可见状态；“同页面新版展示”只说明该页面改版后的样子，不把新图当作旧功能操作的证据。没有新版同态图的历史操作或缺陷沿用当时的文字、版本和结论。Windows、macOS 的旧图不以 Linux 图替代。
 
@@ -192,27 +181,27 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 | `f140-cold-window-reply.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
 | `f140-disabled-default-temperature.png` | 旧模型请求页已撤 | 新版同状态实拍待补 |
 | `f141-pinned-and-regular.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
-| `f143-readonly-rollback.png` | 同页面新版展示 | [数据目录：选中本节，使用合成目录](images/current-settings-data.png) |
+| `f143-readonly-rollback.png` | 旧数据目录页已撤 | 新状态待原机补拍 |
 | `integrated-chat-table.png` | 旧图已撤；仅展示新版收起态 | [浅色、无壁纸、思考收起](images/current-chat-collapsed.png) |
 | `integrated-home-dark.png` | 原图移名 | [深色摄影首页](images/current-home-dark-photo.png) |
 | `integrated-menu-dark.png` | 原图移名 | [深色标题菜单：背景已勾选](images/current-menu-dark-background-on.png) |
 | `lnx-001-after.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
 | `lnx-001-before.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
-| `lnx-002-after-separated.png` | 同页面新版展示 | [社区扩展（部分值已遮盖）](images/current-settings-extensions-redacted.png) |
-| `lnx-002-before-overlap.png` | 同页面新版展示 | [社区扩展（部分值已遮盖）](images/current-settings-extensions-redacted.png) |
-| `lnx-003-fr-ca-community-page.png` | 同页面新版展示 | [社区扩展（部分值已遮盖）](images/current-settings-extensions-redacted.png) |
-| `lnx-003-fr-ca-remote-bottom.png` | 同页面新版展示 | [远程设备：未配置（部分值已遮盖）](images/current-settings-remote-redacted.png) |
-| `lnx-003-fr-ca-remote-header.png` | 同页面新版展示 | [远程设备：未配置（部分值已遮盖）](images/current-settings-remote-redacted.png) |
-| `lnx-003-zh-cn-community-page.png` | 同页面新版展示 | [社区扩展（部分值已遮盖）](images/current-settings-extensions-redacted.png) |
-| `lnx-003-zh-cn-remote-bottom.png` | 同页面新版展示 | [远程设备：未配置（部分值已遮盖）](images/current-settings-remote-redacted.png) |
-| `lnx-003-zh-cn-remote-header.png` | 同页面新版展示 | [远程设备：未配置（部分值已遮盖）](images/current-settings-remote-redacted.png) |
+| `lnx-002-after-separated.png` | 旧社区扩展页已撤 | 新状态待原机补拍 |
+| `lnx-002-before-overlap.png` | 旧社区扩展页已撤 | 新状态待原机补拍 |
+| `lnx-003-fr-ca-community-page.png` | 旧社区扩展页已撤 | 新状态待原机补拍 |
+| `lnx-003-fr-ca-remote-bottom.png` | 旧远程设备页已撤 | 新状态待原机补拍 |
+| `lnx-003-fr-ca-remote-header.png` | 旧远程设备页已撤 | 新状态待原机补拍 |
+| `lnx-003-zh-cn-community-page.png` | 旧社区扩展页已撤 | 新状态待原机补拍 |
+| `lnx-003-zh-cn-remote-bottom.png` | 旧远程设备页已撤 | 新状态待原机补拍 |
+| `lnx-003-zh-cn-remote-header.png` | 旧远程设备页已撤 | 新状态待原机补拍 |
 | `lnx-004-after-accepted.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
 | `lnx-004-before-alpha-invalid.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
 | `lnx-004-dark-off.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
 | `lnx-004-dark-on-reopened.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
 | `lnx-004-light-off.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
 | `lnx-004-light-on-reopened.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
-| `lnx-005-fr-ca-tab-elided.png` | 同页面新版展示 | [社区扩展（部分值已遮盖）](images/current-settings-extensions-redacted.png) |
+| `lnx-005-fr-ca-tab-elided.png` | 旧社区扩展页已撤 | 新状态待原机补拍 |
 | `lnx-006-portal-after-image-visible-region.png` | 同页面新版展示 | [拖入 PNG：未勾选，指针仍在窗内](images/current-portal-png-entered.png)、[同一 PNG：指针移出后的紧凑窗](images/current-portal-png-idle.png) |
 | `lnx-006-portal-before-empty.png` | 同页面新版展示 | [手动打开传送门：零项](images/current-portal-empty.png) |
 | `macos-arm64-chat-first-content.png` | 跨平台历史，无本轮同平台图 | 不在当前图库展示 |
@@ -250,8 +239,8 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 | `root-menu-dark-checked.png` | 同态换图 | [深色标题菜单：背景已勾选](images/current-menu-dark-background-on.png) |
 | `root-menu-light-checked.png` | 同态换图 | [浅色标题菜单：背景已勾选](images/current-menu-light-background-on.png) |
 | `server-2038-portal-first-png.png` | 同页面新版展示 | [拖入 PNG：未勾选，指针仍在窗内](images/current-portal-png-entered.png) |
-| `server-2038-settings-en-narrow.png` | 同页面新版展示 | [社区扩展（部分值已遮盖）](images/current-settings-extensions-redacted.png) |
-| `server-2038-settings-zh-narrow.png` | 同页面新版展示 | [社区扩展（部分值已遮盖）](images/current-settings-extensions-redacted.png) |
+| `server-2038-settings-en-narrow.png` | 旧社区扩展页已撤 | 新状态待原机补拍 |
+| `server-2038-settings-zh-narrow.png` | 旧社区扩展页已撤 | 新状态待原机补拍 |
 | `server-am1208-dark-cold-menu.png` | 同页面新版展示 | [深色标题菜单：外观子菜单](images/current-menu-dark-appearance.png) |
 | `server-am1208-home-ordinary.png` | 同页面新版展示 | [浅色首页，未启用背景](images/current-home-light-plain.png) |
 | `server-compare-portal-empty.png` | 同页面新版展示 | [手动打开传送门：零项](images/current-portal-empty.png) |
@@ -264,8 +253,8 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 | `server-f136-factory-dark-scrolled.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
 | `server-f136-factory-light-initial.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
 | `server-f136-factory-light-scrolled.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
-| `server-f136-settings-fr-ca-focus.png` | 同页面新版展示 | [社区扩展（部分值已遮盖）](images/current-settings-extensions-redacted.png) |
-| `server-f136-settings-fr-ca-selected.png` | 同页面新版展示 | [社区扩展（部分值已遮盖）](images/current-settings-extensions-redacted.png) |
+| `server-f136-settings-fr-ca-focus.png` | 旧社区扩展页已撤 | 新状态待原机补拍 |
+| `server-f136-settings-fr-ca-selected.png` | 旧社区扩展页已撤 | 新状态待原机补拍 |
 | `server-model-choice-preview.png` | 旧模型请求页已撤 | 新版同状态实拍待补 |
 | `server-se04-a-to-b-chat.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
 | `server-se04-b-to-a-chat.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
