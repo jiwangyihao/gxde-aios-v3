@@ -599,14 +599,9 @@ QString ChatEngine::openStream(const QString &endpoint, const QJsonObject &args,
 {
     if (!m_connected) return {};
     const bool workspace = endpoint == QStringLiteral("workspace/follow");
-    if (workspace) {
-        if (!m_workspaceStream.isEmpty()) return m_workspaceStream;
-        const auto epoch = m_epoch;
-        invalidateWorkspaceOrder();
-        if (!m_connected || epoch != m_epoch) return {};
-        // A direct notification handler may already have opened the replacement.
-        if (!m_workspaceStream.isEmpty()) return m_workspaceStream;
-    }
+    // Retirement already revoked writes. Do not discard the last displayed order
+    // again when opening the replacement, including after a reentrant refresh.
+    if (workspace && !m_workspaceStream.isEmpty()) return m_workspaceStream;
     const QString id = uuid();
     if (workspace) m_workspaceStream = id;
     m_streams.insert(id, {endpoint, session, eventId});
@@ -615,7 +610,7 @@ QString ChatEngine::openStream(const QString &endpoint, const QJsonObject &args,
     return id;
 }
 
-void ChatEngine::cancelStream(const QString &id)
+void ChatEngine::cancelStream(const QString &id, WorkspaceRetirement reason)
 {
     const auto stream = m_streams.find(id);
     if (id.isEmpty() || stream == m_streams.end()) return;
@@ -624,7 +619,7 @@ void ChatEngine::cancelStream(const QString &id)
     sendFrame({{"type", "cancel"}, {"streamId", id}});
     if (workspace) {
         m_workspaceStream.clear();
-        invalidateWorkspaceOrder();
+        invalidateWorkspaceOrder(reason);
     }
 }
 
@@ -1163,6 +1158,7 @@ void ChatEngine::workspaceFrame(const QJsonObject &frame)
             else m_archived.insert(id.toString());
         }
         if (!m_workspaceHasBaseline) { invalidateWorkspaceOrder(); emit changed(); return; }
+        m_workspaceDisplayOnly = false;
         installSessionPins(value.value("pinnedSessionIds"));
     } else if (!m_workspaceHasBaseline) {
         return;
@@ -1207,12 +1203,18 @@ void ChatEngine::workspaceFrame(const QJsonObject &frame)
     emit changed();
 }
 
-void ChatEngine::invalidateWorkspaceOrder()
+void ChatEngine::invalidateWorkspaceOrder(WorkspaceRetirement reason)
 {
     ++m_workspaceGeneration;
+    // workspace/follow is shared by every workspace. A conflict in one must
+    // not briefly sort the others by session/list while awaiting a fresh feed.
+    m_workspaceDisplayOnly = reason == WorkspaceRetirement::OrderConflict
+        && (m_workspaceHasBaseline || m_workspaceDisplayOnly);
     m_workspaceHasBaseline = false;
-    m_pinsKnown = false;
-    m_pinnedRanks.clear();
+    if (!m_workspaceDisplayOnly) {
+        m_pinsKnown = false;
+        m_pinnedRanks.clear();
+    }
     m_sessionPinRequests.clear();
     reconcileWorkspaces();
 }
@@ -1286,10 +1288,11 @@ void ChatEngine::reconcileWorkspaces()
         const auto workspace = placement == memberships.cend() ? QString() : placement->workspace;
         const bool archived = m_archived.contains(id);
         if (archived) m_sessionPinRequests.remove(id);
-        const bool validOrder = m_workspaceHasBaseline && placement != memberships.cend()
+        const bool displayOrder = m_workspaceHasBaseline || m_workspaceDisplayOnly;
+        const bool validOrder = displayOrder && placement != memberships.cend()
             && !invalidWorkspaces.contains(workspace);
         const int rank = validOrder ? placement->rank : -1;
-        const int pinRank = m_workspaceHasBaseline && m_pinsKnown ? m_pinnedRanks.value(id, -1) : -1;
+        const int pinRank = displayOrder && m_pinsKnown ? m_pinnedRanks.value(id, -1) : -1;
         const bool pendingPin = m_sessionPinRequests.contains(id);
         const bool movable = validOrder && placement->movable && !archived && pinRank < 0 && !pendingPin;
         const bool pinnable = m_workspaceHasBaseline && m_pinsKnown && hasVerifiedSession(id) && !archived && !pendingPin;
@@ -1484,7 +1487,7 @@ void ChatEngine::moveSessionBefore(const QString &workspaceId, const QString &se
         m_sessionOrderRequests.erase(pending);
         // Only a feed can change ranks. Replace a stale feed before making its rows movable again.
         if (details.value(QStringLiteral("code")).toString() == QStringLiteral("workspace/order-conflict")) {
-            cancelStream(m_workspaceStream);
+            cancelStream(m_workspaceStream, WorkspaceRetirement::OrderConflict);
             if (!m_connected || m_epoch != observedEpoch) return;
             openStream(QStringLiteral("workspace/follow"), {});
         } else {

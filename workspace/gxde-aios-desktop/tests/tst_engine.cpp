@@ -1410,9 +1410,11 @@ void EngineTest::workspaceOrderConflictRefreshesOnlyWorkspace()
 {
     HostPeer host;
     QVERIFY(host.start());
-    host.snapshots.insert("c", snapshot("c"));
+    for (const auto &id : {"c", "d", "e", "f"}) host.snapshots.insert(id, snapshot(id));
     const auto original = orderedWorkspace("wa", {"a", "b", "c"});
-    host.workspaceState = {{"items", QJsonArray{original}}, {"archivedSessionIds", QJsonArray{}}};
+    const auto other = orderedWorkspace("wb", {"f", "d", "e"});
+    host.workspaceState = {{"items", QJsonArray{original, other}}, {"archivedSessionIds", QJsonArray{}},
+                           {"pinnedSessionIds", QJsonArray{"e"}}};
     host.hold.insert("workspace/insertSessionBefore");
     DshTransport transport;
     ChatEngine engine(&transport);
@@ -1429,14 +1431,26 @@ void EngineTest::workspaceOrderConflictRefreshesOnlyWorkspace()
     host.autoWorkspace = false;
     engine.moveSessionBefore("wa", "a", {}, {"a", "b", "c"}, epoch, "opaque:r1");
     QTRY_COMPARE_WITH_TIMEOUT(host.count("workspace/insertSessionBefore"), 1, 1000);
+    engine.setSelectedWorkspaceId("wb");
+    engine.selectSession("d");
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession()->ready(), 1000);
+    const auto otherFeed = host.stream("session/follow", "d");
+    QSignalSpy selection(&engine, &ChatEngine::selectedSessionChanged);
     host.releaseError("workspace/insertSessionBefore", {{"code", "workspace/order-conflict"}, {"message", "Rejected"}});
     QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 1000);
     QCOMPARE(failed.first().at(0).toString(), QStringLiteral("a"));
     QVERIFY(failed.first().at(1).toString().contains("workspace/order-conflict"));
     QTRY_VERIFY_WITH_TIMEOUT(host.cancelledStreams.contains(oldStream) && host.stream("workspace/follow") != oldStream, 1000);
     QVERIFY(!sessionRole(engine, "a", ChatEngine::OrderMovableRole).toBool());
+    QCOMPARE(sessionRole(engine, "f", ChatEngine::ManualRankRole).toInt(), 0);
+    QCOMPARE(sessionRole(engine, "d", ChatEngine::ManualRankRole).toInt(), 1);
+    QCOMPARE(sessionRole(engine, "e", ChatEngine::PinRankRole).toInt(), 0);
+    QVERIFY(!sessionRole(engine, "d", ChatEngine::OrderMovableRole).toBool());
+    QVERIFY(!sessionRole(engine, "d", ChatEngine::PinnableRole).toBool());
+    QCOMPARE(engine.selectedWorkspaceId(), QStringLiteral("wb"));
+    QCOMPARE(engine.selectedSessionId(), QStringLiteral("d"));
     host.item(oldStream, {{"type", "baseline"}, {"value", host.workspaceState}});
-    host.workspaceState.insert("items", QJsonArray{orderedWorkspace("wa", {"c", "a", "b"}, "opaque:r2")});
+    host.workspaceState.insert("items", QJsonArray{orderedWorkspace("wa", {"c", "a", "b"}, "opaque:r2"), other});
     host.item(host.stream("workspace/follow"), {{"type", "baseline"}, {"value", host.workspaceState}});
     QTRY_COMPARE_WITH_TIMEOUT(sessionRole(engine, "c", ChatEngine::ManualRankRole).toInt(), 0, 1000);
     QVERIFY(sessionRole(engine, "a", ChatEngine::OrderMovableRole).toBool());
@@ -1445,7 +1459,12 @@ void EngineTest::workspaceOrderConflictRefreshesOnlyWorkspace()
     QCOMPARE(host.count("session/list"), inventoryReads);
     QCOMPARE(host.count("workspace/insertSessionBefore"), 1);
     QCOMPARE(engine.connectionEpoch(), epoch);
-    QCOMPARE(engine.selectedSessionId(), QStringLiteral("b"));
+    QCOMPARE(host.stream("session/follow", "d"), otherFeed);
+    QVERIFY(selection.isEmpty());
+    QCOMPARE(engine.selectedWorkspaceId(), QStringLiteral("wb"));
+    QCOMPARE(engine.selectedSessionId(), QStringLiteral("d"));
+    QVERIFY(sessionRole(engine, "d", ChatEngine::OrderMovableRole).toBool());
+    QVERIFY(sessionRole(engine, "d", ChatEngine::PinnableRole).toBool());
 }
 
 void EngineTest::workspaceOrderFailureIsScopedAndNotRetried_data()

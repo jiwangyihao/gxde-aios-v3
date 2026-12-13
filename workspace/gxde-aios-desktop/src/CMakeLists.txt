@@ -17,6 +17,7 @@ add_library(gxde_desktop_core STATIC
     preferences/AccountSettings.cpp preferences/AccountSettings.h
     preferences/AccountExportTarget.cpp preferences/AccountExportTarget.h
     preferences/ConnectionProxySettings.cpp preferences/ConnectionProxySettings.h
+    preferences/McpStdioSettings.cpp preferences/McpStdioSettings.h
     preferences/KeepalivePreferences.cpp preferences/KeepalivePreferences.h
     preferences/ChatWindowBackground.cpp preferences/ChatWindowBackground.h
     input/AttachmentDrop.cpp input/AttachmentDrop.h

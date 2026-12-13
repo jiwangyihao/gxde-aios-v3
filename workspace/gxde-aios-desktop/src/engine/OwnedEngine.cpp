@@ -4,6 +4,7 @@
 #include "net/DshTransport.h"
 #include "ManagedHostFiles.h"
 #include "platform/DesktopServices.h"
+#include "preferences/McpStdioSettings.h"
 #include <gxde_portal/shared_directory_namespace.h>
 
 #include <QByteArrayView>
@@ -108,6 +109,8 @@ OwnedEngine::OwnedEngine(DshTransport *transport, ChatEngine *engine, QObject *p
         if (m_phase == Phase::Connecting && m_connectionOwned && !m_connectionCallActive
             && !m_transport->authenticating() && !m_transport->authenticated())
             fail(tr("无法登录本机引擎。请重新启动引擎后再连接。"));
+        // An external login also changes which local profile may be edited.
+        emit changed();
     });
     connect(engine, &ChatEngine::sessionInventoryReady, this, &OwnedEngine::inventoryReady);
     connect(engine, &ChatEngine::selectedSessionChanged, this, [this] {
@@ -169,6 +172,16 @@ OwnedEngine::~OwnedEngine()
 bool OwnedEngine::canStart() const
 {
     return !m_process && m_phase == Phase::Idle && m_transport && m_engine;
+}
+
+QString OwnedEngine::localMcpHome() const
+{
+    if (!m_transport) return {};
+    const bool ours = m_phase == Phase::Running && m_connectionOwned && m_allowConnect && m_transport->authenticated();
+    const bool offline = canStart() && !m_transport->authenticated() && !m_transport->authenticating() && m_transport->origin().isEmpty();
+    if (!ours && !offline) return {};
+    return McpStdioSettings::localHome(ours ? m_environment.value(QStringLiteral("DSH_HOME"))
+                                          : qEnvironmentVariable("DSH_HOME"));
 }
 
 bool OwnedEngine::canRestart() const
@@ -256,6 +269,21 @@ QString OwnedEngine::runningStatus() const
 #endif
 }
 
+QString OwnedEngine::statusText() const
+{
+    if (m_phase != Phase::Running || !m_connectionOwned || !m_allowConnect) return m_status;
+    if (!m_mcpOverlay.failed.isEmpty())
+        return m_status + u'\n' + tr("本次启动时有 MCP stdio 服务加载失败。请在 MCP stdio 页检查配置，保存并启用后重启本机引擎。");
+    if (m_mcpOverlay.unconfirmed)
+        return m_status + u'\n' + tr("未能确认 MCP stdio 启动状态。请检查配置后重启本机引擎。");
+    return m_status;
+}
+
+bool OwnedEngine::mcpStartupFailed(const QByteArray &fingerprint) const
+{
+    return m_phase == Phase::Running && m_connectionOwned && m_allowConnect && m_mcpOverlay.failed.contains(fingerprint);
+}
+
 bool OwnedEngine::prepareLaunch(bool restarting)
 {
     // A deliberate restart keeps the launch environment and explicit feature
@@ -264,6 +292,18 @@ bool OwnedEngine::prepareLaunch(bool restarting)
         m_environment = QProcessEnvironment::systemEnvironment();
         m_workingDirectory = QDir::currentPath();
         m_launchBrowserUse = browserUseSupported() && m_browserUseEnabled;
+    }
+    const auto localHome = McpStdioSettings::localHome(m_environment.value(QStringLiteral("DSH_HOME")));
+    McpStdioSettings::LaunchOverlay overlay;
+    switch (McpStdioSettings::launchOverlay(localHome, overlay)) {
+    case McpStdioSettings::LaunchOverlayStatus::Ready:
+        break;
+    case McpStdioSettings::LaunchOverlayStatus::InvalidOverlay:
+        setStatus(tr("本机 MCP stdio 配置无法安全读取。请在工作台设置中检查配置后重试。"));
+        return false;
+    case McpStdioSettings::LaunchOverlayStatus::UnavailableExecutable:
+        setStatus(tr("已启用的 MCP stdio 程序无法直接执行。请在工作台设置中更新、停用或删除该条目后重试。"));
+        return false;
     }
 #if GXDE_DSH_MANAGED_RUNTIME
     const auto rootPath = ManagedHostFiles::root();
@@ -314,7 +354,10 @@ bool OwnedEngine::prepareLaunch(bool restarting)
     for (const auto *name : {"GXDE_DSH_NODE", "GXDE_DSH_CLI", "NODE_PATH", "NODE_OPTIONS"})
         m_environment.remove(QString::fromLatin1(name));
 #else
-    if (restarting) return true;
+    if (restarting) {
+        m_mcpOverlay = std::move(overlay);
+        return true;
+    }
     QString node = m_environment.value(QStringLiteral("GXDE_DSH_NODE"));
     QString cli = m_environment.value(QStringLiteral("GXDE_DSH_CLI"));
     if (m_environment.contains(QStringLiteral("GXDE_DSH_NODE"))
@@ -347,6 +390,7 @@ bool OwnedEngine::prepareLaunch(bool restarting)
     m_node = nodeFile.absoluteFilePath();
     m_cli = cliFile.absoluteFilePath();
 #endif
+    m_mcpOverlay = std::move(overlay);
     m_environment.insert(QStringLiteral("NO_COLOR"), QStringLiteral("1"));
     return true;
 }
@@ -389,6 +433,7 @@ void OwnedEngine::launch()
     QStringList arguments{m_cli, QStringLiteral("web"), QStringLiteral("--no-open"),
                           QStringLiteral("--host"), QStringLiteral("127.0.0.1"),
                           QStringLiteral("--port"), QStringLiteral("0")};
+    if (!m_mcpOverlay.path.isEmpty()) arguments.append({QStringLiteral("--patch"), m_mcpOverlay.path});
     if (m_launchBrowserUse) arguments.append(QStringLiteral("--browser-use"));
     process->setArguments(arguments);
     process->setStandardInputFile(QProcess::nullDevice());
@@ -481,6 +526,7 @@ void OwnedEngine::readyLine()
         return;
     }
     m_previousTokenHash = std::move(hash);
+    m_mcpOverlay.legacyCopy.reset();
     clearLine();
     if (!m_allowConnect || !m_transport || !m_engine) {
         m_startup.stop();
@@ -520,7 +566,17 @@ void OwnedEngine::inventoryReady(quint64 connectionEpoch)
             status = tr("本机引擎已重启，但原会话不在新的会话列表中。请选择会话后继续。");
         }
     }
-    if (m_connectionOwned && m_allowConnect) setStatus(std::move(status));
+    if (!m_connectionOwned || !m_allowConnect) return;
+    setStatus(std::move(status));
+    if (m_mcpOverlay.enabled.isEmpty() || !m_connectionOwned || !m_allowConnect) return;
+    m_transport->rpc(QStringLiteral("pluginInventory/list"), {}, this,
+                     [this, generation = m_generation, connectionEpoch](const QJsonValue &value, const QString &error) {
+        if (generation != m_generation || !m_process || !m_connectionOwned || !m_allowConnect
+            || m_phase != Phase::Running || !m_transport || !m_transport->authenticated()
+            || !m_engine || m_engine->connectionEpoch() != connectionEpoch) return;
+        m_mcpOverlay.readInventory(error.isEmpty() ? value : QJsonValue());
+        emit changed();
+    });
 }
 
 void OwnedEngine::revokeConnection()
@@ -619,6 +675,7 @@ void OwnedEngine::finish(QProcess *process, quint64 generation, int code, QProce
     disconnectOwned();
     clearLine();
     m_process = nullptr;
+    m_mcpOverlay = {};
     process->deleteLater();
     m_phase = Phase::Idle;
     if (wantedRestart && m_restartPending && m_allowConnect && clean && m_transport && m_engine) {

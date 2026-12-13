@@ -555,6 +555,7 @@ private slots:
             {"appModelRequestSettings", QVariant::fromValue(&env.modelRequestSettings)},
             {"appCatalogMetadata", QVariant::fromValue(&env.catalogMetadata)},
             {"appConnectionProxy", QVariant::fromValue(&env.connectionProxy)},
+            {"appMcpStdio", QVariant::fromValue(&env.mcpStdio)},
             {"appAbout", QVariant::fromValue(&env.about)},
             {"appDesk", QVariant::fromValue(&env.desk)}, {"appHistory", QVariant::fromValue(&env.history)},
             {"appSharedTodos", QVariant::fromValue(&env.sharedTodos)},
