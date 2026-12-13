@@ -11,7 +11,8 @@ const hash = text => createHash('sha256').update(text).digest('hex');
 const report = { phase, cards: [], prompts: 0, otherOrigins: 0 };
 let context, page, stage = 'start';
 
-async function inspect({turn, callId, meta, error, toolTextSha256, querySha256, queryHashes, replySha256}) {
+async function inspect({turn, callId, meta, error, toolTextSha256, querySha256, queryHashes, replySha256, provider}) {
+  const external = provider === 'deepseek-search-api';
   const batch = queryHashes !== undefined;
   assert.ok(Number.isSafeInteger(turn));
   assert.match(callId, /^call_[a-f0-9]+$/);
@@ -38,7 +39,8 @@ async function inspect({turn, callId, meta, error, toolTextSha256, querySha256, 
   report.cards.push(observed);
   if (error) {
     const text = await detail.innerText();
-    assert.match(text, /Google Search returned no verifiable grounded answer/);
+    assert.match(text, provider === 'dashscope' ? /DashScope did not return a verifiable search/
+      : /Google Search returned no verifiable grounded answer/);
     assert.equal(hash(text),toolTextSha256);
     assert.equal(await card.locator('[data-web], a[href]').count(),0);
     observed.error = text;
@@ -48,8 +50,11 @@ async function inspect({turn, callId, meta, error, toolTextSha256, querySha256, 
     observed.sources = await links.evaluateAll(nodes => nodes.map(a => ({
       number:a.parentElement.value, title:a.innerText.trim(), url:a.href,
     })));
-    assert.deepEqual(observed.sources, meta.sources.map((s,i)=>({number:i+1,...s})));
-    observed.answer = (await detail.locator(':scope > div').first().innerText()).trim();
+    assert.deepEqual(observed.sources, meta.sources.map(({title,url},i)=>({number:i+1,title,url})));
+    if (external) {
+      assert.equal(await detail.locator(':scope > div').count(),0);
+      await detail.getByText(meta.sources[0].snippet,{exact:true}).waitFor();
+    } else observed.answer = (await detail.locator(':scope > div').first().innerText()).trim();
     if (batch) {
       // The card renders Markdown headings and soft line breaks, not raw Markdown.
       const headings = await detail.getByRole('heading').allInnerTexts();
@@ -59,22 +64,24 @@ async function inspect({turn, callId, meta, error, toolTextSha256, querySha256, 
     } else assert.equal(observed.answer,meta.answer);
   }
   stage = 'assistant-' + turn;
-  const label = batch ? (error ? 'The combined search failed.' : 'Weather:')
+  const label = external ? 'External result:' : provider === 'dashscope' && error ? 'No attributable search result.'
+    : batch ? (error ? 'The combined search failed.' : 'Weather:')
     : error ? 'No verifiable source for this query.' : turn === 1 ? 'Based on the sources:' : 'Second answer:';
   const reply = page.locator('[data-chat-node-key][data-chat-turn="' + turn + '"]').filter({hasText:label});
   await reply.waitFor();
   await reply.scrollIntoViewIfNeeded();
   const citations = await reply.locator('a[href]').evaluateAll(nodes => nodes.map(a=>({title:a.innerText.trim(),url:a.href})));
-  const sources = meta?.sources ?? [];
+  const sources = (meta?.sources ?? []).map(({title,url})=>({title,url}));
   // The shared source appears in both clauses but only once in the merged card.
   assert.deepEqual(citations, batch && !error ? [sources[0], sources[2], sources[1], sources[0]] : sources);
   const text = (await reply.innerText()).trim();
+  const prefix = external ? label : label + ' ' + (meta?.answer ?? '');
   const expected = error ? label : batch ? 'Weather: Alpha Beta. Sea: Gamma Alpha.'
-    : label + ' ' + meta.answer + ' ' + citations.map(s=>s.title).join(' ');
+    : prefix + ' ' + citations.map(s=>s.title).join(' ');
   assert.equal(text,expected);
   const links = citations.map(s=>'['+s.title+']('+s.url+')');
   const markdown = error ? label : batch ? 'Weather: '+links[0]+' '+links[1]+'. Sea: '+links[2]+' '+links[3]+'.'
-    : label + ' ' + meta.answer + ' ' + links.join(' ');
+    : prefix + ' ' + links.join(' ');
   assert.equal(hash(markdown),replySha256);
   observed.reply = {text,citations,sha256:hash(markdown)};
   // Inspect the full argument array when the summary is replaced by an error
@@ -92,6 +99,29 @@ async function inspect({turn, callId, meta, error, toolTextSha256, querySha256, 
   if (batch) observed.queryHashes = queries.map(hash);
   else observed.querySha256 = hash(queries[0]);
   observed.queryView = error || batch ? 'trajectory-input' : 'search-card';
+  if (provider && error) await page.getByRole('tab',{name:'Chat',exact:true}).click();
+}
+
+async function inspectCounts(records) {
+  stage = 'trajectory-counts';
+  await page.getByRole('tab',{name:'Trajectory',exact:true}).click();
+  await page.getByRole('button',{name:'Collapse turns',exact:true}).click();
+  const rows = page.locator('[data-collapsed-summary="turn"]');
+  await rows.nth(records.length-1).waitFor();
+  assert.equal(await rows.count(),records.length);
+  report.turnSummaries = [];
+  report.turnCounts = [];
+  for (const [i,record] of records.entries()) {
+    const row = rows.nth(i);
+    await row.scrollIntoViewIfNeeded();
+    const summary = await row.innerText();
+    report.turnSummaries.push(summary);
+    // These are DSH tool invocations, not server-side service usage or links.
+    const count = /\b(\d+) tool calls?\b/.exec(summary);
+    assert.ok(count);
+    report.turnCounts.push(Number(count[1]));
+    assert.equal(Number(count[1]),record.toolCalls);
+  }
 }
 
 async function observe({login, sessionId, workspaceId, records}) {
@@ -154,6 +184,7 @@ async function observe({login, sessionId, workspaceId, records}) {
   await page.locator('[data-row-key="session:' + sessionId + '"][aria-selected="true"]').waitFor();
   report.sessionId = sessionId;
   for (const record of records) await inspect(record);
+  if (records[0].provider) await inspectCounts(records);
   assert.equal(report.prompts,0);
   assert.equal(report.otherOrigins,0);
 }
