@@ -15,6 +15,7 @@ add_library(gxde_desktop_core STATIC
     preferences/ModelPricing.cpp
     preferences/CatalogMetadataSettings.cpp preferences/CatalogMetadataSettings.h
     preferences/AccountSettings.cpp preferences/AccountSettings.h
+    preferences/SearchSettings.cpp preferences/SearchSettings.h
     preferences/AccountExportTarget.cpp preferences/AccountExportTarget.h
     preferences/ConnectionProxySettings.cpp preferences/ConnectionProxySettings.h
     preferences/McpStdioSettings.cpp preferences/McpStdioSettings.h
