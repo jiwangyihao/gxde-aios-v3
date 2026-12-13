@@ -23,6 +23,8 @@ const emit = (prefix, value) => stdout(prefix + (value === undefined ? '' : ' ' 
 const sha = value => createHash('sha256').update(value).digest('hex');
 const wire = {sessionPrompts: 0, observerPrompts: 0, walletCommands: 0,
   balanceViews: 0, balanceActions: 0, sessionCreates: 0, settingsMutations: 0, prompts: []};
+const crossover = process.env.GXDE_CATALOG_PRICING === '1';
+if (crossover) wire.catalog = {save: 0, discover: 0, probe: 0, select: 0, account: 0};
 const originalEmit = Server.prototype.emit;
 // Passive observation of genuine installed HTTP inputs. No replacement handler,
 // synthetic RPC response, invocation of a command, or alteration of a request.
@@ -35,6 +37,13 @@ Server.prototype.emit = function(event, ...args) {
     if (path?.startsWith('/dsh-go/v1/actions/gxde-plugin-balance/')) wire.balanceActions++;
     if (path === '/api/session/create') wire.sessionCreates++;
     if (path === '/api/settings/mutate') wire.settingsMutations++;
+    if (crossover && request.method === 'POST') {
+      const probe = request.headers['x-gxde-pricing-observer'] === '1';
+      if (path === '/api/catalogMetadata/save') wire.catalog[probe ? 'probe' : 'save']++;
+      if (path === '/api/catalogMetadata/discover') wire.catalog.discover++;
+      if (path === '/api/session/selectModel') wire.catalog.select++;
+      if (path === '/api/gxde/accounts') wire.catalog.account++;
+    }
     if (path === '/api/session/prompt') {
       wire.sessionPrompts++;
       const observer = request.headers['x-gxde-pricing-observer'] === '1';
@@ -71,11 +80,14 @@ async function main() {
         .map(id => ({id, disabled: true})),
       {id: 'deepseek-account', config: {platformOrigin: origin.origin, inferenceOrigin: origin.origin,
         allowLoopbackHttp: true, requestTimeoutMs: 2000, balanceTimeoutMs: 2000, logoutMaxRetries: 0}},
-      {id: 'llm-pi-ai', config: {providers: {'pricing-test': {api: 'openai-completions',
-        baseURL: origin.origin + '/v1', apiKeyEnv: 'GXDE_TEST_PRICING_KEY',
-        models: [{id: 'sample', input: ['text'], contextWindow: 32768, maxTokens: 128}],
-        retryPolicy: {mode: 'normal', maxRetries: 0}}}}},
-      {id: 'agent-default-model', config: {provider: 'pricing-test', model: 'sample'}},
+      // The crossover's two providers are installed by the official account writer.
+      ...(crossover ? [] : [
+        {id: 'llm-pi-ai', config: {providers: {'pricing-test': {api: 'openai-completions',
+          baseURL: origin.origin + '/v1', apiKeyEnv: 'GXDE_TEST_PRICING_KEY',
+          models: [{id: 'sample', input: ['text'], contextWindow: 32768, maxTokens: 128}],
+          retryPolicy: {mode: 'normal', maxRetries: 0}}}}},
+        {id: 'agent-default-model', config: {provider: 'pricing-test', model: 'sample'}},
+      ]),
     ]), {mode: 0o600});
   }
   const host = await startHost({args: ['--port', '0']});
@@ -137,6 +149,13 @@ async function main() {
     for await (const text of commands) {
       const command = JSON.parse(text);
       if (command.op === 'observe') emit('W8_PRICING_OBSERVE', wire);
+      else if (crossover && command.op === 'resolved') {
+        const {provider, model} = command;
+        const info = await host.ctx.llm.resolveModelInfo(provider, model);
+        const {id, defaultMaxTokens, priceDescription, inputModalities, pricing} = info;
+        emit('W8_PRICING_RESOLVED', {id, provider: info.provider, contextWindow: info.context?.contextWindow,
+          defaultMaxTokens, priceDescription, inputModalities, pricing});
+      }
       else if (command.op === 'durable') {
         try { emit('W8_PRICING_DURABLE', await durable(command.sessionId)); }
         catch (error) {
