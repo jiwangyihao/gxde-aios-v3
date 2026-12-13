@@ -19,4 +19,9 @@ QMetaObject::Connection observeNativeWindowGrid(IOverlayWindow &overlay, QObject
 // independent proof that the destination read the bytes. No receipt is the default.
 enum class NativeGridOutcome { Unconfirmed, TargetRejected, TargetAccepted, CloseAcknowledged };
 NativeGridOutcome nativeGridOutcome(const IOverlayWindow &overlay);
+
+// A mapped drag source cannot become a layer-shell overlay. Ask the compositor
+// to own this gesture without mapping a panel. Only NotFound permits a local grid.
+Status beginManualWindowGrid(IDragWatcher &watcher);
+NativeGridOutcome finishManualWindowGrid(IDragWatcher &watcher);
 } // namespace gxde::platform

@@ -1,5 +1,6 @@
 #include <gxde_platform/portal.h>
 #include <gxde_portal/native_window_grid.h>
+#include <gxde_portal/window_grid_session.h>
 
 #include <QCoreApplication>
 #include <QDBusConnection>
@@ -7,6 +8,7 @@
 #include <QDBusContext>
 #include <QDBusMessage>
 #include <QDBusReply>
+#include <QDBusServiceWatcher>
 #include <QGuiApplication>
 #include <QProcess>
 #include <QSet>
@@ -558,6 +560,126 @@ private Q_SLOTS:
         QCOMPARE(nativeGrid, QList<bool>({false}));
         if (decision == 5)
             QCOMPARE(ServiceProcess::snapshot().value(QStringLiteral("cancels")).toInt(), 1);
+    }
+
+    void manualGridOwnerCycle_data()
+    {
+        QTest::addColumn<bool>("lateDrop");
+        QTest::newRow("no-stale-cancel") << false;
+        QTest::newRow("no-inherited-drop") << true;
+    }
+
+    void manualGridOwnerCycle()
+    {
+        QFETCH(bool, lateDrop);
+        ServiceProcess service;
+        QVERIFY(service.start());
+        auto watcher = createDragWatcher();
+        QSignalSpy starts(watcher.get(), &IDragWatcher::dragStarted);
+        QSignalSpy ends(watcher.get(), &IDragWatcher::dragEnded);
+        QSignalSpy fullscreen(watcher.get(), &IDragWatcher::fullscreenChanged);
+        QSignalSpy drops(watcher.get(), &IDragWatcher::dropped);
+        NativeGridOutcome atEnd = NativeGridOutcome::Unconfirmed;
+        connect(watcher.get(), &IDragWatcher::dragEnded, this, [&] {
+            atEnd = finishManualWindowGrid(*watcher);
+        });
+        QVERIFY(watcher->start());
+        const auto start = [] { return ServiceProcess::call(QStringLiteral("EmitStart"), {QStringLiteral("text/plain")}); };
+        QCOMPARE(start().type(), QDBusMessage::ReplyMessage);
+        QTRY_COMPARE_WITH_TIMEOUT(starts.count(), 1, 1000);
+        QVERIFY(beginManualWindowGrid(*watcher));
+        const QDBusReply<bool> cycled(ServiceProcess::call(QStringLiteral("CycleOwner")));
+        QVERIFY(cycled.isValid() && cycled.value());
+        if (lateDrop)
+            QCOMPARE(ServiceProcess::call(QStringLiteral("EmitDrop"), {QStringLiteral("other-target"), true}).type(), QDBusMessage::ReplyMessage);
+        // A subsequent signal on this same connection is the ordering barrier.
+        QCOMPARE(ServiceProcess::call(QStringLiteral("EmitFullscreen"), {true}).type(), QDBusMessage::ReplyMessage);
+        QTRY_COMPARE_WITH_TIMEOUT(fullscreen.count(), 1, 1000);
+        const auto outcome = finishManualWindowGrid(*watcher);
+        const auto counters = ServiceProcess::snapshot();
+        QCOMPARE(counters.value(QStringLiteral("cancels")).toInt(), 0);
+        QCOMPARE(outcome, NativeGridOutcome::Unconfirmed);
+        QCOMPARE(atEnd, NativeGridOutcome::Unconfirmed);
+        QCOMPARE(drops.count(), 0);
+        QCOMPARE(ends.count(), 1);
+        QVERIFY(!beginManualWindowGrid(*watcher));
+        QCOMPARE(ServiceProcess::snapshot().value(QStringLiteral("begins")).toInt(), 1);
+        QCOMPARE(start().type(), QDBusMessage::ReplyMessage);
+        QTRY_COMPARE_WITH_TIMEOUT(starts.count(), 2, 1000);
+        QVERIFY(beginManualWindowGrid(*watcher));
+        QCOMPARE(finishManualWindowGrid(*watcher), NativeGridOutcome::CloseAcknowledged);
+        QCOMPARE(ServiceProcess::snapshot().value(QStringLiteral("cancels")).toInt(), 1);
+    }
+
+    void manualGridDeniedWhileHeld_data()
+    {
+        QTest::addColumn<bool>("closeFirst");
+        QTest::newRow("lost-service") << false;
+        QTest::newRow("closed-then-lost") << true;
+    }
+
+    void manualGridDeniedWhileHeld()
+    {
+        QFETCH(bool, closeFirst);
+        ServiceProcess service;
+        QVERIFY(service.start());
+        auto watcher = createDragWatcher();
+        QSignalSpy starts(watcher.get(), &IDragWatcher::dragStarted);
+        QSignalSpy ends(watcher.get(), &IDragWatcher::dragEnded);
+        QVERIFY(watcher->start());
+        QCOMPARE(ServiceProcess::call(QStringLiteral("SetDecision"), {1}).type(), QDBusMessage::ReplyMessage);
+        QCOMPARE(ServiceProcess::call(QStringLiteral("EmitStart"), {QStringLiteral("text/plain")}).type(), QDBusMessage::ReplyMessage);
+        QTRY_COMPARE_WITH_TIMEOUT(starts.count(), 1, 1000);
+        QCOMPARE(beginManualWindowGrid(*watcher).code, Code::Denied);
+        if (closeFirst) {
+            QCOMPARE(ServiceProcess::call(QStringLiteral("EmitClosed")).type(), QDBusMessage::ReplyMessage);
+            QTRY_COMPARE_WITH_TIMEOUT(ends.count(), 1, 1000);
+        }
+        QDBusServiceWatcher names(QStringLiteral("org.gxde.Portal"), QDBusConnection::sessionBus(),
+                                  QDBusServiceWatcher::WatchForUnregistration);
+        QSignalSpy lost(&names, &QDBusServiceWatcher::serviceUnregistered);
+        service.stop();
+        QTRY_COMPARE_WITH_TIMEOUT(lost.count(), 1, 1000);
+        QTRY_COMPARE_WITH_TIMEOUT(ends.count(), 1, 1000);
+        QCOMPARE(starts.count(), 1);
+        QCOMPARE(beginManualWindowGrid(*watcher).code, Code::Busy);
+    }
+
+    void manualGridNewLocalDragAfterEnd()
+    {
+        XServer server;
+        QVERIFY(server.enableWm());
+        const auto target = server.createWindow(QStringLiteral("Local receiver"));
+        server.clients({target});
+        server.focus(target);
+        ServiceProcess service;
+        QVERIFY(service.start());
+        auto watcher = createDragWatcher();
+        QSignalSpy starts(watcher.get(), &IDragWatcher::dragStarted);
+        QSignalSpy ends(watcher.get(), &IDragWatcher::dragEnded);
+        QVERIFY(watcher->start());
+        QCOMPARE(ServiceProcess::call(QStringLiteral("SetDecision"), {1}).type(), QDBusMessage::ReplyMessage);
+        QCOMPARE(ServiceProcess::call(QStringLiteral("EmitStart"), {QStringLiteral("text/plain")}).type(), QDBusMessage::ReplyMessage);
+        QTRY_COMPARE_WITH_TIMEOUT(starts.count(), 1, 1000);
+        QCOMPARE(beginManualWindowGrid(*watcher).code, Code::Denied);
+        QCOMPARE(beginManualWindowGrid(*watcher).code, Code::Busy);
+        QCOMPARE(ServiceProcess::snapshot().value(QStringLiteral("begins")).toInt(), 1);
+        QCOMPARE(ServiceProcess::call(QStringLiteral("EmitEnd")).type(), QDBusMessage::ReplyMessage);
+        QTRY_COMPARE_WITH_TIMEOUT(ends.count(), 1, 1000);
+        QDBusServiceWatcher names(QStringLiteral("org.gxde.Portal"), QDBusConnection::sessionBus(),
+                                  QDBusServiceWatcher::WatchForUnregistration);
+        QSignalSpy lost(&names, &QDBusServiceWatcher::serviceUnregistered);
+        service.stop();
+        QTRY_COMPARE_WITH_TIMEOUT(lost.count(), 1, 1000);
+        // A local gate can be entered without a second global drag notification.
+        QCOMPARE(starts.count(), 1);
+        QCOMPARE(beginManualWindowGrid(*watcher).code, Code::NotFound);
+        auto tasks = createTaskWindows();
+        WindowGridSession grid(*tasks);
+        QVERIFY(grid.begin());
+        QCOMPARE(grid.rows().size(), 1);
+        QCOMPARE(grid.rows().front().title, QStringLiteral("Local receiver"));
+        QVERIFY(grid.cancel());
     }
 
     void nativeGridOwnerReplacementDoesNotInheritGrant_data()
