@@ -22,21 +22,24 @@ const google = { candidates:[{ index:0, finishReason:'STOP', content:{ role:'mod
     ],
   } }] };
 
-export function vector(row, paired = false) {
+export function vector(row, paired = false, counts) {
   const isGoogle = row === 'F090';
   assert.ok(isGoogle || row === 'F091');
   assert.ok(!paired || !isGoogle);
-  const callIds = paired ? ['ws_first', 'ws_second'] : [id];
+  const missing = counts === 'unattributed';
+  const callIds = missing ? [] : paired || counts ? ['ws_first', 'ws_second'] : [id];
+  const reported = counts === 'unreported' ? undefined : counts ? 3 : callIds.length;
   const provider = isGoogle ? 'google-grounded' : 'dashscope';
   const target = isGoogle ? 'google' : 'dashscope';
   const path = isGoogle ? '/v1beta/models/gemini-2.5-flash:generateContent' : '/compatible-mode/v1/responses';
   const content = isGoogle ? first + '[1]' + second + '[2][1]' : first + second;
-  const sources = isGoogle ? [{url:a,title:'Alpha'}, {url:b,title:'Beta'}] : [{url:a}, {url:b}];
+  const sources = isGoogle || counts ? [{url:a,title:'Alpha'}, {url:b,title:'Beta'}] : [{url:a}, {url:b}];
   const evidence = isGoogle ? {
     original:[{partIndex:0,text:first},{partIndex:2,text:second}],
     citations:[{partIndex:0,startIndex:15,endIndex:30,related:[{chunkIndex:1,number:1}]},
       {partIndex:2,startIndex:0,endIndex:15,related:[{chunkIndex:0,number:2},{chunkIndex:1,number:1}]}],
-  } : {callIds, searchCount:paired ? 2 : 1, countSource:'usage.x_tools.web_search.count'};
+  } : {callIds, searchCount:reported ?? callIds.length,
+    countSource:reported === undefined ? 'completed-items' : 'usage.x_tools.web_search.count'};
   function respond(body, query, response) {
     if (isGoogle) {
       assert.deepEqual(body.contents,[{role:'user',parts:[{text:query}]}]);
@@ -50,10 +53,10 @@ export function vector(row, paired = false) {
     assert.deepEqual(body.include,['web_search_call.action.sources']);
     assert.equal(body.input,'Perform a web search for the query: '+query);
     const calls = callIds.map((id, i) => ({ ...item, id, action:{...item.action, query,
-      sources:paired ? [{type:'url',url:i === 0 ? a : b}] : item.action.sources} }));
+      sources:counts ? [{type:'url', ...sources[i]}] : paired ? [{type:'url',url:i === 0 ? a : b}] : item.action.sources} }));
     // Only the last search is repeated. The text is repeated in full in both cases.
-    const final = {id:'resp_local',object:'response',status:'completed',output:[calls.at(-1),message],
-      usage:{x_tools:{web_search:{count:paired ? 2 : 1}}}};
+    const final = {id:'resp_local',object:'response',status:'completed',output:[...calls.slice(-1),message],
+      ...(reported === undefined ? {} : {usage:{x_tools:{web_search:{count:reported}}}})};
     const stream = calls.flatMap((call, output_index) => [
       {type:'response.output_item.added',output_index,item:{...call,status:'in_progress'}},
       {type:'response.output_item.done',output_index,item:call},
@@ -67,11 +70,24 @@ export function vector(row, paired = false) {
     response.writeHead(200,{'content-type':'text/event-stream'});
     const bytes = Buffer.from(raw), split = bytes.indexOf(Buffer.from(first))+1;
     response.write(bytes.subarray(0,split)); response.end(bytes.subarray(split));
-    return {replySha256:sha(raw), doneIds:calls.map(call=>call.id), finalId:final.output[0].id,
-      reportedCount:final.usage.x_tools.web_search.count};
+    return {replySha256:sha(raw), doneIds:calls.map(call=>call.id), finalId:calls.at(-1)?.id,
+      reportedCount:final.usage?.x_tools.web_search.count};
   }
-  return {isGoogle, provider, target, path, content, sources, evidence, respond,
-    reply:'Based on the sources: '+content+' [Alpha]('+a+') [Beta]('+b+')'};
+  return {isGoogle, provider, target, path, content, sources, evidence, respond, missing,
+    reply:missing ? 'No attributable search result.' : 'Based on the sources: '+content+' [Alpha]('+a+') [Beta]('+b+')'};
+}
+
+// This API's count parameter is a result limit, not a server-side usage receipt.
+export function externalSearch() {
+  const source = {url:'https://external.invalid/observation', title:'External', snippet:'Independent reading.'};
+  function respond(body, query, response) {
+    assert.deepEqual(body, {query, count:2, need_content:false});
+    const raw = JSON.stringify({results:[{...source,date:null}]});
+    response.writeHead(200, {'content-type':'application/json'}).end(raw);
+    return {replySha256:sha(raw), resultLimit:body.count};
+  }
+  return {provider:'deepseek-search-api', target:'api', path:'/v1/tools/search', sources:[source], respond,
+    reply:'External result: [External]('+source.url+')'};
 }
 
 // A second independent call in the same session. Beta changes from [2] to [1].

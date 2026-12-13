@@ -1,5 +1,5 @@
 // A real installed DSH session and its passive cold reader. Only HTTP peers are synthetic.
-import { googleBatch, googleFollowUp, vector } from './vectors.mjs';
+import { externalSearch, googleBatch, googleFollowUp, vector } from './vectors.mjs';
 import assert from 'node:assert/strict';
 import {createHash, randomBytes, randomUUID} from 'node:crypto';
 import {once} from 'node:events';
@@ -20,7 +20,8 @@ assert.ok(hot || phase === 'cold');
 const bytes = await readFile(out + 'boundary.json'), proof = JSON.parse(bytes);
 const { row } = proof;
 assert.equal(proof.schema, 'grounded-search-v1');
-const spec = vector(row, proof.paired);
+const counts = proof.dashCounts;
+const spec = vector(row, proof.paired, counts);
 assert.equal(process.argv.length, 3); assert.equal(process.getuid(), 1000);
 assert.equal(process.execPath, '/mnt/host/node_modules/node/bin/node');
 assert.equal(fileURLToPath(import.meta.url), '/mnt/cases/' + row + '/host.mjs');
@@ -87,9 +88,9 @@ const refs = {model:'QA_MODEL_KEY', api:'QA_API_KEY', messages:'QA_MESSAGES_KEY'
 const keys = hot ? Object.fromEntries(Object.keys(refs).map(id => [id, randomBytes(24).toString('hex')])) : {};
 const clean = text => Object.values(keys).every(k => !text.includes(k));
 const batch = proof.googleBatch;
-const showCards = batch || proof.googleTurns;
-const scenarios = proof.googleTurns ? [spec, googleFollowUp(proof.googleTurns)] : [spec];
-const dispatch = batch ? ['model', 'google', 'google', 'model'] : ['model', spec.target, 'model'];
+const showCards = counts || batch || proof.googleTurns;
+const scenarios = counts ? [spec, externalSearch()] : proof.googleTurns ? [spec, googleFollowUp(proof.googleTurns)] : [spec];
+const dispatch = sample => batch ? ['model', 'google', 'google', 'model'] : ['model', sample.target ?? spec.target, 'model'];
 const plans = scenarios.map((sample, index) => {
   const queries = hot ? Array.from({length:batch ? 2 : 1}, ()=>'local-query-' + randomUUID())
     : batch ? prior.history.records[0].queries : undefined;
@@ -140,14 +141,15 @@ async function respondBatch(body, res, row) {
 async function listen(receiver) {
   const server = createServer(async (req, res) => {
     const row = {receiver, stage};
-    const index = report.wire.length - (current?.index ?? 0) * dispatch.length;
+    const index = report.wire.length - (current?.wireStart ?? 0);
     report.wire.push(row);
     try {
       assert.ok(hot && stage === 'prompt'); assert.equal(req.socket.remoteAddress, '127.0.0.1');
       const {sample, queries, prompt, callId} = current;
       if (showCards) Object.assign(row, {turn:current.index + 1, callId});
-      assert.equal(receiver, dispatch[index]); assert.equal(req.method, 'POST');
-      const path = receiver === 'model' ? '/v1/chat/completions' : spec.path;
+      if (counts) Object.assign(row, {requestId:current.requestId, provider:current.selection});
+      assert.equal(receiver, dispatch(sample)[index]); assert.equal(req.method, 'POST');
+      const path = receiver === 'model' ? '/v1/chat/completions' : sample.path ?? spec.path;
       assert.equal(req.url, path);
       const {authorization, 'x-goog-api-key':googleKey, ...rest} = req.headers;
       assert.ok(!rest.cookie && !rest['x-dsh-auth-token'] && !rest['openai-organization'] && !rest['openai-project']);
@@ -158,7 +160,7 @@ async function listen(receiver) {
       const raw = Buffer.concat(parts).toString('utf8'); assert.ok(clean(raw + JSON.stringify(rest)));
       const body = JSON.parse(raw);
       Object.assign(row, {method:req.method, path, matchingSource:true, requestSha256:hash(raw)});
-      if (receiver === spec.target) {
+      if (receiver !== 'model') {
         if (batch) return await respondBatch(body, res, row);
         const [query] = queries;
         Object.assign(row, sample.respond(body, query, res), {querySha256:hash(query), status:res.statusCode});
@@ -166,6 +168,11 @@ async function listen(receiver) {
       }
       assert.equal(body.model, route.model); assert.equal(body.stream, true);
       assert.equal(body.tools.filter(t => t.function?.name === 'web_search').length, 1);
+      if (counts) {
+        const schema = body.tools.find(t => t.function?.name === 'web_search').function.parameters;
+        row.searchArguments = Object.keys(schema.properties);
+        assert.deepEqual(row.searchArguments, ['queries']);
+      }
       if (batch) {
         const tool = body.tools.find(t=>t.function?.name === 'web_search').function;
         const field = tool.parameters.properties.queries;
@@ -214,12 +221,15 @@ async function listen(receiver) {
 
 function checkToolText(toolText, sample) {
   if (sample.missing) {
-    assert.match(toolText, /Google Search returned no verifiable grounded answer/);
+    assert.match(toolText, counts ? /DashScope did not return a verifiable search/ : /Google Search returned no verifiable grounded answer/);
     assert.ok(!toolText.includes('Unverified vendor text.') && !toolText.includes(spec.content));
     assert.doesNotMatch(toolText, /https?:\/\/|\[\d+\]/);
     return;
   }
-  assert.equal(toolText.split(sample.content).length, 2);
+  if (sample.target === 'api') {
+    assert.ok(toolText.includes(sample.sources[0].snippet));
+    assert.ok(!toolText.includes(spec.content));
+  } else assert.equal(toolText.split(sample.content).length, 2);
   // Batch sections have per-query URL legends as well as the merged list.
   if (!batch) for (const {url} of sample.sources) assert.equal(toolText.split(url).length,2);
   if (showCards) {
@@ -258,11 +268,12 @@ function audit(log, {sample, index, requestId, callId, queries}) {
   const expected = batch ? sample.parts : [sample];
   const queryHashes = args.queries.map(hash);
   assert.equal(new Set(queryHashes).size, expected.length);
-  assert.equal(sources.length, expected.filter(p=>!p.missing).length);
+  const external = sample.target === 'api';
+  assert.equal(sources.length, external ? 0 : expected.filter(p=>!p.missing).length);
   for (const [i, part] of expected.entries()) {
     const matches = sources.filter(e => e.data.querySha256 === queryHashes[i]);
-    assert.equal(matches.length,part.missing ? 0 : 1);
-    if (part.missing) continue;
+    assert.equal(matches.length,part.missing || external ? 0 : 1);
+    if (part.missing || external) continue;
     const [source] = matches;
     assert.equal(source.ignorable,true);
     assert.ok(call.seq < source.seq && source.seq < result.seq);
@@ -277,7 +288,8 @@ function audit(log, {sample, index, requestId, callId, queries}) {
     assert.equal(result.data.meta?.answer, undefined);
     assert.deepEqual(result.data.meta?.sources ?? [], []);
   } else {
-    assert.deepEqual(result.data.meta, {sources:sample.sources, truncated:false, answer:sample.content});
+    assert.deepEqual(result.data.meta, {sources:sample.sources, truncated:false,
+      ...(sample.content !== undefined ? {answer:sample.content} : {})});
   }
   const toolText = textOf(result.data.message.content);
   checkToolText(toolText, sample);
@@ -299,8 +311,14 @@ function audit(log, {sample, index, requestId, callId, queries}) {
     terminal:end.data.reason.kind, turn:start.data.turn,
     seq:{user:user.seq, invocation:invocation.seq, call:call.seq, evidence:batch ? sources.map(e=>e.seq) : source?.seq ?? null,
       result:result.seq, reply:reply.seq, end:end.seq}};
+  if (counts) {
+    record.provider = sample.provider;
+    record.countSource = source?.data.countSource ?? null;
+    record.searchCount = source?.data.searchCount ?? null;
+  }
   if (hot) {
-    const wire = report.wire.slice(index*dispatch.length, (index+1)*dispatch.length);
+    const length = dispatch(sample).length;
+    const wire = report.wire.slice(index*length, (index+1)*length);
     const first = wire[0], search = wire[1], next = wire.at(-1);
     assert.equal(record.callId, callId);
     assert.equal(record.requestId, requestId); assert.equal(record.callId, first.callId);
@@ -320,9 +338,25 @@ function audit(log, {sample, index, requestId, callId, queries}) {
       }
     } else {
       assert.equal(record.querySha256, search.querySha256);
-      assert.equal(search.doneIds.at(-1),search.finalId);
-      assert.deepEqual(source.data.callIds,search.doneIds);
-      assert.equal(search.reportedCount,record.searchCount);
+      if (counts) {
+        assert.ok(wire.every(r=>r.provider === sample.provider && r.callId === callId && r.requestId === requestId));
+        assert.equal(search.receiver,sample.target);
+      }
+      if (external) {
+        assert.equal(search.resultLimit,2);
+        assert.equal(search.reportedCount,undefined);
+        assert.equal(record.searchCount,null);
+      } else if (failed) {
+        assert.deepEqual(search.doneIds,[]);
+        assert.equal(search.reportedCount,3);
+        assert.equal(record.searchCount,null);
+      } else {
+        assert.equal(search.doneIds.at(-1),search.finalId);
+        assert.deepEqual(source.data.callIds,search.doneIds);
+        const reported = search.reportedCount !== undefined;
+        assert.equal(source.data.countSource,reported ? 'usage.x_tools.web_search.count' : 'completed-items');
+        assert.equal(record.searchCount,reported ? search.reportedCount : new Set(search.doneIds).size);
+      }
     }
     assert.deepEqual(tools[index], {id:callId, isError:failed, digest:record.toolTextSha256, meta:record.meta});
   }
@@ -416,11 +450,17 @@ async function run() {
     await rpc('settings/update', {ns:'web', patch:{searchProvider:selected}, expectedRevision:before.revision});
   }
   const web = await settings();
-  assert.equal(web.value.searchProvider, selected); assert.equal(web.user.searchProvider, selected);
-  assert.equal(ctx.web.config.searchProvider.get(), selected);
-  report.selection = selected; report.ready = {};
+  const initial = hot ? selected : scenarios.at(-1).provider ?? selected;
+  assert.equal(web.value.searchProvider, initial); assert.equal(web.user.searchProvider, initial);
+  assert.equal(ctx.web.config.searchProvider.get(), initial);
+  report.selection = initial; report.ready = {};
   for (const id of [selected, alternate, 'deepseek-search-api']) {
     const provider = ctx.web.searchProviders.get(id);
+    if (counts && id === selected && !hot) {
+      assert.equal(provider.available(),false);
+      report.ready[id] = false;
+      continue;
+    }
     assert.ok(provider.available() && await provider.ready(route.provider)); report.ready[id] = true;
   }
   assert.equal(ctx.web.searchProviders.get(spec.isGoogle ? 'dashscope' : 'google-grounded').available(),false);
@@ -442,12 +482,41 @@ async function run() {
   }, {global:true});
   if (hot) for (const plan of plans) {
     const {requestId, prompt} = plan;
+    if (counts) {
+      stage = 'select-search';
+      const before = await settings();
+      if (plan.index === 0) {
+        // A web namespace accepts one provider, never a combined list.
+        const denied = await rpcFrame('settings/update', {ns:'web', expectedRevision:before.revision,
+          patch:{searchProvider:scenarios.map(s=>s.provider)}});
+        const after = await settings();
+        const changed = Object.keys({...before,...after}).filter(key=>digest([before[key]]) !== digest([after[key]]));
+        report.combined = {ok:denied.result.ok, code:denied.result.error?.code, changed,
+          before:before.revision, after:after.revision, requests:report.wire.length,
+          beforeProvider:before.value.searchProvider, afterProvider:after.value.searchProvider};
+        assert.equal(denied.result.ok,false);
+        assert.equal(denied.result.error.code,'settings/rejected');
+        // A generated schema is not a saved setting. Check all other descriptor
+        // fields, including the effective value, base, override and revision.
+        assert.deepEqual(changed.filter(key=>key !== 'schema'),[]);
+      } else {
+        assert.equal(before.value.searchProvider, selected);
+        await rpc('settings/update',{ns:'web',expectedRevision:before.revision,patch:{searchProvider:plan.sample.provider}});
+      }
+      const choice = await settings();
+      assert.equal(choice.user.searchProvider,plan.sample.provider);
+      plan.selection = ctx.web.selectSearchProvider().id;
+      assert.equal(plan.selection,plan.sample.provider);
+      assert.equal(report.wire.length,plan.index*3);
+      (report.choices ??= []).push({requestId, provider:plan.selection, revision:choice.revision});
+    }
+    plan.wireStart = report.wire.length;
     current = plan;
     stage = 'prompt';
     assert.equal((await rpc('session/prompt', {request:{sessionId,requestId,mode:'queue',content:[{type:'text',text:prompt}]}})).accepted,true);
     const waited = await rpc('session/wait',{request:{sessionId,timeoutMs:11000}});
     assert.equal(waited.reason,'idle'); assert.equal(waited.state.running,false); assert.deepEqual(waited.state.pendingInput,[]);
-    assert.equal(report.wire.length, (plan.index+1)*dispatch.length);
+    assert.equal(report.wire.length, plan.wireStart + dispatch(plan.sample).length);
     current = undefined;
   }
   stage = 'durable-events';
@@ -458,7 +527,7 @@ async function run() {
   assert.equal(projection.kind,'sequenced');
   const {turns,steps,reportedTotals} = projection.values.sessionStats;
   assert.equal(turns,plans.length); assert.equal(steps,2*plans.length); report.stats = {turns,steps};
-  if (proof.paired) {
+  if (proof.paired || counts) {
     // Vendor server-use metadata is not a DSH model charge or a second tool.
     assert.deepEqual(reportedTotals,{});
     report.stats.reportedTotals = reportedTotals;
@@ -466,7 +535,7 @@ async function run() {
   }
   const page = await rpc('session/events',{request:{address:{kind:'session',sessionId},throughSeq:log.length-1,maxMessages:128}});
   assert.equal(page.hasMore,false); assert.equal(digest(page.records.map(r=>r.event)),digest(log));
-  assert.equal((await settings()).value.searchProvider,selected);
+  assert.equal((await settings()).value.searchProvider,scenarios.at(-1).provider ?? selected);
   if (!hot) assert.equal(ctx.sessions.get(sessionId),undefined);
   if (showCards) {
     stage = 'web-cards';
@@ -477,6 +546,7 @@ async function run() {
     report.web = JSON.parse(await readFile(out + phase + '-web.json','utf8'));
     assert.equal(signal,null); assert.equal(code,0); assert.equal(report.web.sessionId,sessionId);
     assert.deepEqual(report.web.cards.map(c=>c.callId), report.history.records.map(r=>r.callId));
+    if (counts) assert.deepEqual(report.web.turnCounts,report.history.records.map(r=>r.toolCalls));
     assert.equal(report.web.prompts,0); assert.equal(report.web.otherOrigins,0);
     if (!hot) assert.deepEqual(report.web.cards, prior.web.cards);
   }
@@ -491,7 +561,7 @@ finally {
     report.blocked = fence?.network.blocked;
     if (report.blocked) report.firstDenied = fence.network.firstDenied;
     assert.equal(report.blocked,0); assert.equal(report.invalidRequests,0);
-    assert.deepEqual(report.wire.map(r=>[r.receiver,r.status]),hot ? plans.flatMap(()=>dispatch.map(name=>[name,200])) : []);
+    assert.deepEqual(report.wire.map(r=>[r.receiver,r.status]),hot ? plans.flatMap(({sample})=>dispatch(sample).map(name=>[name,200])) : []);
     assert.equal(tools.length,hot ? plans.length : 0);
   } catch(error) { fail(error); }
   fence?.restore();
