@@ -633,6 +633,47 @@ private slots:
         QTRY_VERIFY(settings->isActive() && settings->activeFocusItem() == opener);
     }
 
+    void duplicateAttachmentActionsIdentifyTheirDraftPosition() {
+        QTemporaryDir files;
+        QVERIFY(files.isValid());
+        QVariantList attachments;
+        for (const auto &folder : {QStringLiteral("alpha"), QStringLiteral("bravo")}) {
+            QVERIFY(QDir(files.path()).mkdir(folder));
+            QFile file(files.filePath(folder + "/report.txt"));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write(folder.toUtf8()), 5);
+            attachments.append(QVariantMap{{"url", QUrl::fromLocalFile(file.fileName())}, {"name", "report.txt"}});
+        }
+        auto host = createShellHost(); AppEnvironment app(*host);
+        QVERIFY(app.load());
+        auto *win = qobject_cast<QQuickWindow *>(app.qml.rootObjects().first()); QVERIFY(win);
+        app.activate("chat"); QTRY_VERIFY(win->isExposed());
+        auto *workspace = win->findChild<QQuickItem *>("chatWorkspace"); QVERIFY(workspace);
+        QVERIFY(QMetaObject::invokeMethod(workspace, "compose", Q_ARG(QVariant, QStringLiteral("draft")),
+                                          Q_ARG(QVariant, attachments)));
+        auto checkActions = [&](int index, const QString &label) {
+            const auto check = [&](const QString &prefix, QAccessible::Role role, const QString &expected) {
+                auto *control = visibleItem(win, prefix + QString::number(index));
+                QVERIFY(control);
+                auto *accessible = QAccessible::queryAccessibleInterface(control);
+                QVERIFY(accessible);
+                QCOMPARE(accessible->role(), role);
+                QCOMPARE(accessible->text(QAccessible::Name), expected);
+            };
+            check("previewChatAttachment_", QAccessible::Button, QStringLiteral("预览草稿附件：") + label);
+            check("removeChatAttachment_", QAccessible::Button, QStringLiteral("移除附件 ") + label);
+            check("allowOriginalAttachment_", QAccessible::CheckBox, QStringLiteral("允许上传原件：") + label);
+        };
+        QTRY_VERIFY(visibleItem(win, "previewChatAttachment_1"));
+        checkActions(0, QStringLiteral("第 1 项，共 2 项，report.txt"));
+        checkActions(1, QStringLiteral("第 2 项，共 2 项，report.txt"));
+        auto *remove = visibleItem(win, "removeChatAttachment_0"); QVERIFY(remove);
+        remove->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(win, Qt::Key_Space);
+        QTRY_VERIFY(!visibleItem(win, "previewChatAttachment_1"));
+        checkActions(0, QStringLiteral("report.txt"));
+    }
+
     void attachmentPreviewReturnsToItsSource() {
         QTemporaryDir files;
         QVERIFY(files.isValid());
