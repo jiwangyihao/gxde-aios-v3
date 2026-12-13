@@ -130,6 +130,10 @@ QJsonObject getEntry(const QJsonArray &patches, int pos) {
 QJsonObject insertEntry(const QJsonObject &entry) {
     return QJsonObject{{"insert", QJsonArray{entry}}};
 }
+QByteArray entryFingerprint(const QJsonObject &entry) {
+    return QCryptographicHash::hash(QJsonDocument(entry).toJson(QJsonDocument::Compact), QCryptographicHash::Sha256);
+}
+
 
 bool parseOverlay(const QByteArray &config, QJsonArray &patches) {
     const auto document = QJsonDocument::fromJson(config);
@@ -145,7 +149,9 @@ bool parseOverlay(const QByteArray &config, QJsonArray &patches) {
         const auto name = cfg.value("serverName").toString();
         const auto command = cfg.value("command").toString();
         if (!ownedId(id) || entry.size() != 4 || entry.value("name") != moduleName || !entry.value("disabled").isBool()
-            || cfg.size() != 6 || cfg.value("transport").toString() != u"stdio" || !validName(name)
+            || !((cfg.size() == 6 && !cfg.contains("failOnStartupError"))
+                 || (cfg.size() == 7 && cfg.value("failOnStartupError") == QJsonValue(true)))
+            || cfg.value("transport").toString() != u"stdio" || !validName(name)
             || !QDir::isAbsolutePath(command) || !validText(command)
             || !cfg.value("args").isArray() || !validArguments(cfg.value("args").toArray())
             || !cfg.value("env").isObject() || !validEnvironment(cfg.value("env").toObject())
@@ -180,8 +186,8 @@ QString McpStdioSettings::localHome(const QString &configured) {
     return root == QDir::rootPath() ? QString() : root;
 }
 
-McpStdioSettings::LaunchOverlayStatus McpStdioSettings::launchOverlay(const QString &root, QString &overlay) {
-    overlay.clear();
+McpStdioSettings::LaunchOverlayStatus McpStdioSettings::launchOverlay(const QString &root, LaunchOverlay &overlay) {
+    overlay = {};
     if (root.isEmpty()) return LaunchOverlayStatus::Ready;
     QJsonArray patches;
     QByteArray bytes;
@@ -190,19 +196,61 @@ McpStdioSettings::LaunchOverlayStatus McpStdioSettings::launchOverlay(const QStr
         const QFileInfo info(patchFile(root));
         return info.exists() || info.isSymLink() ? LaunchOverlayStatus::InvalidOverlay : LaunchOverlayStatus::Ready;
     }
+    bool legacy = false;
     for (qsizetype i = 0; i < patches.size(); ++i) {
-        const auto entry = getEntry(patches, i);
-        if (!entry.value("disabled").toBool()
-            && !directExecutable(entry.value("config").toObject().value("command").toString()))
-            return LaunchOverlayStatus::UnavailableExecutable;
+        auto entry = getEntry(patches, i);
+        if (entry.value("disabled").toBool()) continue;
+        auto config = entry.value("config").toObject();
+        if (!directExecutable(config.value("command").toString())) return LaunchOverlayStatus::UnavailableExecutable;
+        overlay.enabled.insert(QStringLiteral("include:") + entry.value("id").toString(), entryFingerprint(entry));
+        if (!config.contains("failOnStartupError")) {
+            config.insert("failOnStartupError", true);
+            entry.insert("config", config);
+            patches[i] = insertEntry(entry);
+            legacy = true;
+        }
     }
-    if (exists) overlay = patchFile(root);
+    if (legacy) {
+        // Old rows swallow initial connection errors. Upgrade only the private launch input,
+        // never the user's saved overlay. The native loader consumes --patch before readiness.
+        auto file = std::make_unique<QTemporaryFile>(QDir(root).filePath(QStringLiteral(".gxde-mcp-XXXXXX.json")));
+        const auto body = QJsonDocument(patches).toJson(QJsonDocument::Compact);
+        if (!file->open() || !file->setPermissions(PrivateFile) || file->write(body) != body.size() || !file->flush())
+            return LaunchOverlayStatus::InvalidOverlay;
+        file->close();
+        overlay.path = file->fileName();
+        overlay.legacyCopy = std::move(file);
+    } else if (exists) {
+        overlay.path = patchFile(root);
+    }
     return LaunchOverlayStatus::Ready;
 }
+
+void McpStdioSettings::LaunchOverlay::readInventory(const QJsonValue &reply) {
+    // Never use the diagnostic, config or metadata as UI text. An active plugin can export zero tools.
+    failed.clear();
+    QSet<QString> confirmed;
+    const auto entries = reply.toObject().value("entries").toArray();
+    for (const auto &value : entries) {
+        const auto row = value.toObject();
+        const auto id = row.value("entryId").toString();
+        if (!enabled.contains(id) || row.value("moduleName") != moduleName || row.value("enabled") != QJsonValue(true))
+            continue;
+        const auto phase = row.value("fiberPhase").toString();
+        if (phase == u"failed") failed.insert(enabled.value(id));
+        if (phase == u"failed" || phase == u"active") confirmed.insert(id);
+    }
+    unconfirmed = confirmed.size() != enabled.size();
+}
+
 QString McpStdioSettings::profileHome() const { return m_engine.localMcpHome(); }
 QVariantList McpStdioSettings::entries() const {
     QVariantList result;
-    for (const auto &r : m_snapshot.rows) result.append(QVariantMap{{"name", r.name}, {"enabled", r.enabled}});
+    for (const auto &r : m_snapshot.rows) {
+        QVariantMap item{{"name", r.name}, {"enabled", r.enabled}};
+        if (r.enabled && m_engine.mcpStartupFailed(r.fingerprint)) item.insert("startupFailed", true);
+        result.append(item);
+    }
     return result;
 }
 const McpStdioSettings::Row *McpStdioSettings::row(const QString &name) const {
@@ -225,7 +273,7 @@ bool McpStdioSettings::scan(Snapshot &state) {
     for (int p = 0; p < state.patches.size(); ++p) {
         const auto entry = getEntry(state.patches, p);
         const auto name = entry.value("config").toObject().value("serverName").toString();
-        state.rows.append({name, p, !entry.value("disabled").toBool()});
+        state.rows.append({name, p, !entry.value("disabled").toBool(), entryFingerprint(entry)});
     }
     state.fingerprint = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256);
     return true;
@@ -279,7 +327,7 @@ bool McpStdioSettings::saveDisabled(const QString &input) {
         const auto id = saved ? getEntry(next, saved->patch).value("id").toString()
                               : idPrefix + QUuid::createUuid().toString(QUuid::WithoutBraces);
         const QJsonObject cfg{{"transport", "stdio"}, {"serverName", name}, {"command", executable}, {"args", args.toArray()},
-                              {"env", env.toObject()}, {"reconnect", QJsonObject{{"enabled", false}}}};
+                              {"env", env.toObject()}, {"reconnect", QJsonObject{{"enabled", false}}}, {"failOnStartupError", true}};
         const QJsonObject entry{{"id", id}, {"name", moduleName}, {"disabled", true}, {"config", cfg}};
         if (saved) next[saved->patch] = insertEntry(entry);
         else next.append(insertEntry(entry));

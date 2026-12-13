@@ -83,6 +83,46 @@ private slots:
         QCOMPARE(QJsonDocument::fromJson(bytes(patch())).array(), QJsonArray());
         QCOMPARE(bytes(official), other);
     }
+    void legacyLaunchDoesNotRewriteSettings() {
+        Local local;
+        QVERIFY(local.page.readLocal());
+        QVERIFY(local.page.saveDisabled(input("garden")));
+        QVERIFY(local.page.setEnabled("garden", true, true));
+        auto entry = QJsonDocument::fromJson(bytes(patch())).array().first().toObject()["insert"].toArray().first().toObject();
+        auto config = entry.value("config").toObject();
+        QCOMPARE(config.take("failOnStartupError"), QJsonValue(true));
+        entry["config"] = config;
+        const auto legacy = QJsonDocument(QJsonArray{QJsonObject{{"insert", QJsonArray{entry}}}}).toJson();
+        QVERIFY(put(patch(), legacy));
+        const auto home = qEnvironmentVariable("DSH_HOME");
+        McpStdioSettings::LaunchOverlay overlay;
+        QCOMPARE(McpStdioSettings::launchOverlay(home, overlay), McpStdioSettings::LaunchOverlayStatus::Ready);
+        const auto copy = overlay.path;
+        QVERIFY(copy != patch());
+        QVERIFY(!(QFileInfo(copy).permissions() & (QFile::ReadGroup | QFile::WriteGroup | QFile::ReadOther | QFile::WriteOther)));
+        const auto mounted = QJsonDocument::fromJson(bytes(copy)).array().first().toObject()["insert"].toArray().first().toObject();
+        config.insert("failOnStartupError", true);
+        entry["config"] = config;
+        QCOMPARE(mounted, entry);
+        overlay.legacyCopy.reset();
+        QVERIFY(!QFileInfo::exists(copy));
+        QCOMPARE(bytes(patch()), legacy);
+    }
+    void onlyOwnedFailedRowsAreReported() {
+        McpStdioSettings::LaunchOverlay overlay;
+        overlay.enabled = {{"include:one", "first"}, {"include:two", "second"}};
+        auto plugin = [](const QString &id, const QString &phase) {
+            return QJsonObject{{"entryId", id}, {"moduleName", "@deepseek-ai/dsh-mcp-client"},
+                               {"enabled", true}, {"fiberPhase", phase}, {"diagnostic", "not for display"}};
+        };
+        overlay.readInventory(QJsonObject{{"entries", QJsonArray{plugin("include:one", "failed"),
+            plugin("include:two", "active"), plugin("foreign:two", "failed")}}});
+        QCOMPARE(overlay.failed, QSet<QByteArray>{"first"});
+        QVERIFY(!overlay.unconfirmed);
+        overlay.readInventory(QJsonObject{{"entries", QJsonArray{plugin("include:one", "active")}}});
+        QVERIFY(overlay.failed.isEmpty());
+        QVERIFY(overlay.unconfirmed);
+    }
     void invalidBatchLeavesPriorFile_data() {
         QTest::addColumn<QString>("bad");
         QTest::newRow("non-array") << QStringLiteral("{}");
@@ -163,9 +203,10 @@ private slots:
 
         if (!removeExecutable) {
             QVERIFY(cold.page.setEnabled("garden", false, false));
-            QString overlay;
+            McpStdioSettings::LaunchOverlay overlay;
             QCOMPARE(McpStdioSettings::launchOverlay(home, overlay), McpStdioSettings::LaunchOverlayStatus::Ready);
-            QCOMPARE(overlay, patch());
+            QCOMPARE(overlay.path, patch());
+            QVERIFY(overlay.enabled.isEmpty());
         }
         QVERIFY(cold.page.remove("garden", true));
         QCOMPARE(QJsonDocument::fromJson(bytes(patch())).array(), QJsonArray());

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "preferences/McpStdioSettings.h"
 #include <QObject>
 #include <QPointer>
 #include <QProcess>
@@ -35,7 +36,8 @@ public:
     bool browserUseSupported() const;
     bool browserUseEnabled() const { return m_browserUseEnabled; }
     void setBrowserUseEnabled(bool enabled);
-    QString statusText() const { return m_status; }
+    QString statusText() const;
+    bool mcpStartupFailed(const QByteArray &fingerprint) const;
 
     Q_INVOKABLE void start();
     Q_INVOKABLE void stop();
@@ -69,7 +71,8 @@ private:
     QPointer<QProcess> m_process;
     QTimer m_startup, m_shutdown;
     QProcessEnvironment m_environment;
-    QString m_node, m_cli, m_workingDirectory, m_mcpOverlay;
+    QString m_node, m_cli, m_workingDirectory;
+    McpStdioSettings::LaunchOverlay m_mcpOverlay;
     QString m_status, m_restoreSession, m_stopResult;
     QByteArray m_line, m_previousTokenHash;
     Phase m_phase = Phase::Idle;

@@ -655,4 +655,13 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GXDE_TEST_F115_INSTALLED_PREFIX)
         --cli "${f115_host}/node_modules/@deepseek-ai/dsh/lib/bin.js"
         --qml-import "${GXDE_GXTK7_QML_ROOT}" --artifacts "${CMAKE_BINARY_DIR}/artifacts/f115-installed")
     set_tests_properties(mcp_stdio_settings_installed_x11 PROPERTIES LABELS "integration;private-x11;installed" TIMEOUT 250)
+    foreach(failure IN ITEMS exit diagnostic)
+        add_test(NAME mcp_stdio_startup_${failure}_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/f115/settings_x11.py" --startup-failure "${failure}"
+            --app "${f115_install}/${CMAKE_INSTALL_BINDIR}/gxde-aios-desktop"
+            --node "${f115_host}/node_modules/node/bin/node" --entry "${f115_host}/scripts/start-host.mjs"
+            --cli "${f115_host}/node_modules/@deepseek-ai/dsh/lib/bin.js"
+            --qml-import "${GXDE_GXTK7_QML_ROOT}" --artifacts "${CMAKE_BINARY_DIR}/artifacts/f115-${failure}")
+        set_tests_properties(mcp_stdio_startup_${failure}_x11 PROPERTIES LABELS "integration;private-x11;installed" TIMEOUT 250)
+    endforeach()
 endif()

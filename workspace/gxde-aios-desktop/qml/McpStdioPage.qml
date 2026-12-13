@@ -71,10 +71,21 @@ ColumnLayout {
             delegate: RowLayout {
                 required property var modelData
                 Layout.fillWidth: true
-                Label {
+                ColumnLayout {
                     Layout.fillWidth: true
-                    textFormat: Text.PlainText
-                    text: modelData.name + (modelData.enabled ? qsTr(" · 已启用") : qsTr(" · 已禁用"))
+                    Label {
+                        Layout.fillWidth: true
+                        textFormat: Text.PlainText
+                        text: modelData.name + (modelData.enabled ? qsTr(" · 已启用") : qsTr(" · 已禁用"))
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        visible: modelData.startupFailed === true
+                        textFormat: Text.PlainText
+                        wrapMode: Text.WordWrap
+                        Accessible.role: Accessible.AlertMessage
+                        text: qsTr("MCP stdio 启动失败。请检查程序、参数和环境，保存并启用后重启本机引擎。")
+                    }
                 }
                 Button {
                     text: modelData.enabled ? qsTr("停用") : qsTr("启用")
@@ -130,5 +141,7 @@ ColumnLayout {
         wrapMode: Text.WordWrap
         Accessible.role: Accessible.AlertMessage
         onTextChanged: if (status.text.length && page.editing) page.feedbackReady(status)
+        // A failed row can wrap after the initial text change and move this label below the viewport.
+        onYChanged: if (status.text.length && page.editing) page.feedbackReady(status)
     }
 }

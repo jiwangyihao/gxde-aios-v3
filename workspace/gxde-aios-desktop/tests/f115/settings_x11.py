@@ -185,7 +185,7 @@ class SavedPatch:
                                 "command": str(args.sample_command),
                                 "args": [str(args.sample), "--stdio", ARG_MARK],
                                 "env": {"F115_SAMPLE": "public", ENV_KEY: ENV_VALUE},
-                                "reconnect": {"enabled": False}}
+                                "reconnect": {"enabled": False}, "failOnStartupError": True}
 
     def check(self, enabled=None, *, virgin=False):
         if virgin:
@@ -585,7 +585,7 @@ def startup_failure(args, root, host, ui, result):
         hits = DesktopOutput.hits('\n'.join(texts).encode())
         feedback = [v for v in texts if 'MCP' in v and ('失败' in v or '未能' in v)]
         info = {'stage': stage, 'nodes': len(nodes), 'markerHits': hits,
-                'failed': bool(feedback), 'actionable': any('重启' in v and ('检查' in v or '修改' in v) for v in feedback),
+                'failed': bool(feedback), 'actionable': any('失败' in v and '重启' in v and '检查' in v for v in feedback),
                 'registeredClaim': any('已注册' in v or '已加载工具' in v for v in texts),
                 'messageHashes': [hashlib.sha256(v.encode()).hexdigest() for v in feedback]}
         result['uiChecks'].append(info)
@@ -632,8 +632,12 @@ def startup_failure(args, root, host, ui, result):
     ui.processes.environment_matches(pid)
     until('failed-child-still-running', lambda: ui.processes.nodes() == [pid])
     ui.find(RESTART, action=True)
+    ui.wait('MCP startup failure on the engine page', lambda: any(
+        'MCP stdio 服务加载失败' in v for n in ui.nodes() for v in (n.name, n.text)))
     engine = inspect_ui('failed-engine')
     children = failed_children(pid)
+    # SDK 2.2.0 uses one disposable discovery process and one legacy session transport.
+    require(len(children) == 2 and children[0]['pid'] != children[1]['pid'], 'unexpected-negotiation-or-retry')
     result['failureExits'] = children
     result['stages'].append({'stage': 'failed', 'host': identity, 'tools': snapshot['tools'],
                              'saved': saved, 'markersMatchedAtChild': True})
@@ -641,7 +645,7 @@ def startup_failure(args, root, host, ui, result):
     ui.row(True)
     require(broken.check(True) == saved, 'failure-altered-saved-entry')
     page = inspect_ui('failed-mcp')
-    result['actionableFailure'] = engine['actionable'] or page['actionable']
+    result['actionableFailure'] = engine['actionable'] and page['actionable']
     require(not engine['registeredClaim'] and not page['registeredClaim'], 'false-registration-claim')
     result['phase'] = 'correct-without-restart'
     corrected, replacement = configure(args.sample, '--stdio', 'repair')
@@ -652,7 +656,7 @@ def startup_failure(args, root, host, ui, result):
             and failed_children(pid) == children, 'unexpected-restart-or-retry')
     result['stages'].append({'stage': 'corrected-awaiting-restart', 'host': identity,
                              'tools': pending['tools'], 'saved': replacement})
-    inspect_ui('awaiting-restart')
+    require(not inspect_ui('awaiting-restart')['failed'], 'old-failure-on-corrected-row')
     result['phase'] = 'explicit-restart'
     ui.stop_engine(identity, root, restart=True)
     host.release(root)
