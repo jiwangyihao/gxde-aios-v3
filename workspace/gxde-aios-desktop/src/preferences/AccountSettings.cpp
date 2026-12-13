@@ -1,5 +1,6 @@
 #include "AccountSettings.h"
 #include "AccountExportTarget.h"
+#include "AccountLabel.h"
 #include "net/DshTransport.h"
 #include "platform/DesktopServices.h"
 
@@ -84,7 +85,7 @@ const AccountSettings::Account *AccountSettings::find(const Snapshot &snapshot, 
 
 QVariantMap AccountSettings::row(const Account &account, const QString &activeId) {
     return {{"id", account.id}, {"name", account.name}, {"baseURL", account.baseURL}, {"model", account.model},
-            {"configured", account.configured}, {"label", account.name + (account.id == activeId ? tr(" · 默认") : QString())}};
+            {"configured", account.configured}, {"label", account.label + (account.id == activeId ? tr(" · 默认") : QString())}};
 }
 
 QVariantMap AccountSettings::selectedAccount() const {
@@ -128,6 +129,7 @@ void AccountSettings::clear() {
     m_snapshot = {};
     m_accounts.clear();
     m_selectedId.clear();
+    m_reviewAccountId.clear();
     clearDraft();
 }
 
@@ -176,9 +178,10 @@ void AccountSettings::refreshAccounts(bool cancellingEdit) {
         m_busy = false;
         if (error.isEmpty()) {
             adopt(std::move(snapshot), selectedId);
-            if (cancellingEdit && m_selectedId != selectedId)
+            if (cancellingEdit && m_selectedId != selectedId) {
+                m_reviewAccountId = m_selectedId;
                 m_status = tr("已取消编辑，未发送修改。原账号已不存在，已刷新列表，请核对当前账号。");
-            else if (cancellingEdit)
+            } else if (cancellingEdit)
                 m_status = tr("已取消，未发送账号修改；密钥输入已清除。");
             else
                 m_status = m_accounts.isEmpty() ? tr("已读取宿主：尚无已管理账号。可添加 OpenAI 兼容账号。")
@@ -199,8 +202,7 @@ bool AccountSettings::parseSnapshot(const QJsonValue &value, Snapshot &snapshot)
         || !revision(object.value("defaultRevision"), snapshot.defaultRevision)) return false;
     const auto accounts = object.value("accounts").toArray();
     if (accounts.size() > MaxAccounts) return false;
-    static const QRegularExpression stableId(QStringLiteral("^gxde-account-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"));
-    QSet<QString> seen;
+    QHash<QString, QString> names;
     snapshot.accounts.reserve(accounts.size());
     for (const auto &value : accounts) {
         if (!value.isObject()) return false;
@@ -210,12 +212,15 @@ bool AccountSettings::parseSnapshot(const QJsonValue &value, Snapshot &snapshot)
             || !boundedText(object.value("model"), 256)) return false;
         Account account{object.value("id").toString(), object.value("name").toString(), object.value("baseURL").toString(),
                         object.value("model").toString(), object.value("configured").toBool()};
-        if (!stableId.match(account.id).hasMatch() || seen.contains(account.id) || !validEndpoint(account.baseURL)) return false;
-        seen.insert(account.id);
+        if (!AccountLabel::managed(account.id) || names.contains(account.id) || !validEndpoint(account.baseURL)) return false;
+        names.insert(account.id, account.name);
         snapshot.accounts.append(std::move(account));
     }
     snapshot.activeId = object.value("activeId").toString();
-    return snapshot.activeId.isEmpty() || seen.contains(snapshot.activeId);
+    if (!snapshot.activeId.isEmpty() && !names.contains(snapshot.activeId)) return false;
+    for (auto &account : snapshot.accounts)
+        account.label = AccountLabel::name(account.id, account.name, names) + QStringLiteral(" / ") + account.model;
+    return true;
 }
 
 QString AccountSettings::failure(const QJsonValue &value, const QString &error, bool mutation) {
@@ -289,11 +294,22 @@ void AccountSettings::reject(const QString &message, const QString &field) {
 
 bool AccountSettings::acceptAction(const QString &id, const QString &token, bool needsSelection) {
     if (!ready() || m_draft != Draft::None) return false;
+    m_reviewAccountId.clear();
     if (token != snapshotToken() || (needsSelection && (id != m_selectedId || !find(m_snapshot, id)))) {
         reject(tr("账号或宿主已改变。请重新选择后再操作，本次操作未发送。"));
         return false;
     }
     return true;
+}
+
+void AccountSettings::confirmModelSelection(DshTransport *source, const QString &provider, const QString &model) {
+    if (!ready() || m_transport != source || m_draft != Draft::None || m_reviewAccountId.isEmpty()
+        || provider != m_reviewAccountId || provider != m_selectedId) return;
+    const auto *account = find(m_snapshot, provider);
+    if (!account || account->model != model) return;
+    m_reviewAccountId.clear();
+    m_status = tr("已选择当前账号的请求模型，旧草稿未保存。");
+    emit changed();
 }
 
 void AccountSettings::select(const QString &id) {
@@ -625,9 +641,11 @@ void AccountSettings::mutate(QJsonObject body, Intent intent) {
         Snapshot receipt;
         const bool acknowledged = error.isEmpty() && parseSnapshot(value, receipt) && confirms(receipt, intent);
         const auto outcome = acknowledged ? QString() : failure(value, error, true);
+        const auto code = value.toObject().value("error").toObject().value("code").toString();
+        const bool staleEdit = intent.op == "edit" && (code == "conflict" || code == "not-found");
         m_status = tr("正在重新读取宿主实际状态，尚未确认操作结果…");
         emit changed();
-        readSnapshot(generation, [this, intent = std::move(intent), receipt = std::move(receipt), acknowledged, outcome]
+        readSnapshot(generation, [this, intent = std::move(intent), receipt = std::move(receipt), acknowledged, outcome, staleEdit]
                      (Snapshot actual, QString readError) {
             const bool confirmed = acknowledged && readError.isEmpty() && sameSnapshot(receipt, actual);
             m_busy = false;
@@ -642,9 +660,10 @@ void AccountSettings::mutate(QJsonObject body, Intent intent) {
             else if (!readError.isEmpty())
                 m_status = (outcome.isEmpty() ? tr("操作结果尚未确认。") : outcome) + QLatin1Char('\n') + readError
                          + QLatin1Char('\n') + tr("请先重新读取账号，核对后再决定下一步；不要重复提交。");
-            else if (!acknowledged)
+            else if (!acknowledged) {
+                if (staleEdit && !find(m_snapshot, intent.id)) m_reviewAccountId = m_selectedId;
                 m_status = outcome + QLatin1Char('\n') + tr("已重新读取宿主实际状态。旧草稿及密钥输入已清除，请核对后重新操作。");
-            else
+            } else
                 m_status = tr("宿主在操作核对期间发生了变化，未确认成功。已显示最新实际状态，请重新选择账号；不会自动重发。");
             emit changed();
             emit operationFinished(confirmed);

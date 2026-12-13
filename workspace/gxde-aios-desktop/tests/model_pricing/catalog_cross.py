@@ -329,7 +329,7 @@ def inside(cost_sources):
 
         def target(self, slot, option):
             self.settings()
-            target = ids[slot]+' / '+MODEL
+            target = names[slot]+' · '+ids[slot][-6:]+' / '+MODEL
             current = '当前请求设置模型：'+target
             if not self.node(current):
                 self.click('请求设置模型')

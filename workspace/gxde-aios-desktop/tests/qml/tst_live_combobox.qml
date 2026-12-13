@@ -510,6 +510,26 @@ TestCase {
             checkSelectedAccessibility(f)
         }
     }
+    function test_narrowRequestDisplaysFullModelAndKeepsIdentity() {
+        const f = make("request")
+        f.view.width = 216
+        const model = "shared-" + "x".repeat(48) + "-end"
+        const a = { provider: "one", model, accountLabel: "同名 · 00000001", label: "同名 · 00000001 / " + model }
+        const b = { provider: "two", model, accountLabel: "同名 · 00000002", label: "同名 · 00000002 / " + model }
+        f.owner.targets = [a, b]
+        f.owner.selectedIndex = 0
+        tryCompare(f.box, "displayText", a.label)
+        const label = f.box.contentItem
+        tryVerify(() => label.lineCount > 1 && !label.truncated && label.paintedHeight <= label.height + 1)
+        open(f)
+        const option = delegateAt(f, 1)
+        compare(option.text, b.label)
+        tryVerify(() => option.contentItem.lineCount > 1 && !option.contentItem.truncated
+                      && option.contentItem.paintedHeight <= option.contentItem.height + 1)
+        freshChoice(f, [b.provider, b.model])
+        compare(f.box.displayText, b.label)
+    }
+
     function test_mascotDuplicateLabelsFollowIdentity() {
         const f = make("mascot")
         const first = "example." + "a".repeat(44) + ".first"

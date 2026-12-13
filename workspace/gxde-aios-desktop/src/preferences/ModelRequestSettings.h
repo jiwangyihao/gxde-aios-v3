@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QHash>
 #include <QJsonObject>
 #include <QList>
 #include <QObject>
@@ -51,6 +52,7 @@ signals:
     void changed();
     void loaded();
     void saveFinished();
+    void selectionConfirmed(DshTransport *source, const QString &provider, const QString &model);
 private:
     struct Target {
         QString provider, model, ns, cap;
@@ -66,12 +68,14 @@ private:
     };
     struct Snapshot {
         QList<Target> rows;
+        QHash<QString, QString> accountNames;
         bool writable = false;
         bool catalogUnavailable = false;
     };
     bool current(quint64 generation) const;
     void clear();
     void resetHost();
+    void loadTargets(bool explicitChoice);
     void readSnapshot(quint64 generation, std::function<void(Snapshot, QString)> done);
     void adopt(Snapshot snapshot);
     static bool confirm(const Target &target, const QJsonObject &receipt, qint64 cap, qint64 &revision);
