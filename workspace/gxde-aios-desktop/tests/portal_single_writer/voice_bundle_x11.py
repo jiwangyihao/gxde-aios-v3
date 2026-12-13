@@ -189,7 +189,10 @@ def run(report):
         before = host.observe('after-staging')
         require(storage and before['snapshot'] == staged and len(before['originals']) == 3, 'Missing durable originals')
         report['phase'] = 'open-portal'
-        desktop = children.start([app, '--portal'], env=dict(os.environ, GXDE_DSH_LAUNCH_URL=host.launch_url))
+        locale = os.environ['W7_MEDIA_LOCALE']
+        env = dict(os.environ, LANG=locale + '.UTF-8', LC_ALL=locale + '.UTF-8', LANGUAGE=locale,
+                   GXDE_DSH_LAUNCH_URL=host.launch_url)
+        desktop = children.start([app, '--portal'], env=env)
         ui = InstalledPortal(stack.enter_context(closing(WindowAccessibility())), desktop)
         require(Path('/proc', str(desktop.pid), 'exe').samefile(app), 'Wrong installed Portal executable')
         report.update(desktopPid=desktop.pid, portalXid=ui.xid)
