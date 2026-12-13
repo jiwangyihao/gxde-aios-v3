@@ -1,4 +1,7 @@
 #include "DeskDragSource.h"
+#ifdef GXDE_DESKTOP_WINDOW_GRID
+#include <gxde_portal/window_grid_session.h>
+#endif
 
 #include <QDrag>
 #include <QFontMetricsF>
@@ -195,9 +198,13 @@ void DeskDragSource::executeNativeDrag()
     // Removing a staging record must not let a target move or delete the source file.
     // Qt owns completion cleanup: native receivers may request MIME data after exec() returns.
     Qt::DropAction result = Qt::IgnoreAction;
-    if (alive && drag)
+    if (alive && drag) {
+#ifdef GXDE_DESKTOP_WINDOW_GRID
+        result = gxde::platform::execWindowGridDrag(*drag, Qt::CopyAction | Qt::LinkAction, Qt::CopyAction);
+#else
         result = drag->exec(Qt::CopyAction | Qt::LinkAction, Qt::CopyAction);
-    else if (drag)
+#endif
+    } else if (drag)
         drag->deleteLater();
     // Ignore and in-process targets veto consumption; a negotiated Copy does not confirm it.
     receipt->returned(result, drag && drag->target());

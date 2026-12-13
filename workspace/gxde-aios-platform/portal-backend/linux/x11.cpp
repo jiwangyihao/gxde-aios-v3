@@ -1,5 +1,8 @@
 #include "native.h"
+#include <gxde_portal/window_grid_session.h>
 
+#include <QAbstractNativeEventFilter>
+#include <QScopedValueRollback>
 #include <QHash>
 #include <QPointer>
 #include <QSet>
@@ -18,6 +21,75 @@ namespace gxde::platform::linuxportal {
 namespace {
 template<class T> using XReply = std::unique_ptr<T, decltype(&std::free)>;
 template<class T> XReply<T> reply(T *pointer) { return XReply<T>(pointer, &std::free); }
+
+// QDrag's key filter only sees keys delivered to this application. After the
+// grid activates another client, keep just Escape on that selected client,
+// using Qt's own XCB queue so a later button release cannot overtake it.
+class GridDrag final : public QAbstractNativeEventFilter {
+public:
+    explicit GridDrag(QDrag &drag) : source(drag.source()) {}
+    ~GridDrag() override
+    {
+        if (!target_) return;
+        qGuiApp->removeNativeEventFilter(this);
+        // The window may already have been destroyed (which also frees the grab).
+        std::free(xcb_request_check(connection_, xcb_ungrab_key_checked(
+            connection_, escape_, target_, XCB_MOD_MASK_ANY)));
+    }
+
+    bool bind(xcb_window_t target)
+    {
+        if (target_) return target_ == target;
+        auto *native = qGuiApp->nativeInterface<QNativeInterface::QX11Application>();
+        if (!native || !(connection_ = native->connection())) return false;
+        const auto *setup = xcb_get_setup(connection_);
+        const int count = setup->max_keycode - setup->min_keycode + 1;
+        const auto keys = reply(xcb_get_keyboard_mapping_reply(connection_,
+            xcb_get_keyboard_mapping(connection_, setup->min_keycode, count), nullptr));
+        if (!keys || !keys->keysyms_per_keycode) return false;
+        const auto *symbols = xcb_get_keyboard_mapping_keysyms(keys.get());
+        for (int i = 0; i < count; ++i) {
+            if (symbols[i * keys->keysyms_per_keycode] == 0xff1b) { // XK_Escape
+                escape_ = setup->min_keycode + i;
+                break;
+            }
+        }
+        if (!escape_) return false;
+        const auto error = reply(xcb_request_check(connection_, xcb_grab_key_checked(connection_, false,
+            target, XCB_MOD_MASK_ANY, escape_, XCB_GRAB_MODE_ASYNC, XCB_GRAB_MODE_ASYNC)));
+        if (error || xcb_connection_has_error(connection_)) return false;
+        target_ = target;
+        qGuiApp->installNativeEventFilter(this);
+        return true;
+    }
+
+    bool nativeEventFilter(const QByteArray &type, void *message, qintptr *) override
+    {
+        if (type != "xcb_generic_event_t") return false;
+        const auto *key = static_cast<const xcb_key_press_event_t *>(message);
+        if (key->response_type != XCB_KEY_PRESS || key->event != target_ || key->detail != escape_)
+            return false;
+        // This press activated our passive grab. UngrabKey alone would keep
+        // routing other keys here until Escape is released. Use the activating
+        // server time, never CurrentTime, so a newer grab is left untouched.
+        if (key->time != XCB_CURRENT_TIME) {
+            xcb_ungrab_keyboard(connection_, key->time);
+            xcb_flush(connection_);
+        }
+        QDrag::cancel();
+        return true;
+    }
+
+    const QPointer<QObject> source;
+
+private:
+    xcb_connection_t *connection_ = nullptr;
+    xcb_window_t target_ = XCB_NONE;
+    xcb_keycode_t escape_ = 0;
+};
+
+// GUI thread only. The selection session ends before the user releases the drag.
+GridDrag *localDrag = nullptr;
 
 class XConnection final : public QObject {
 public:
@@ -428,6 +500,15 @@ public:
         return ids_.value(xid);
     }
 
+    Status bindDragEscape(const QString &id, GridDrag &drag)
+    {
+        xcb_window_t target = XCB_NONE;
+        if (auto s = resolve(id, target); !s) return s;
+        if (!drag.bind(target))
+            return {Code::Denied, QStringLiteral("Cannot keep Escape available during the window switch")};
+        return {};
+    }
+
     Status activate(const QString &id) override
     {
         if (id.isEmpty())
@@ -682,5 +763,21 @@ std::optional<QString> x11GridHostId(ITaskWindows &tasks, const QWindow &host)
     if (auto *native = dynamic_cast<XTasks *>(&tasks)) return native->gridHostId(host);
     return std::nullopt;
 }
+Status prepareGridDragSelection(ITaskWindows &tasks, QWindow *host, const QString &id)
+{
+    if (!localDrag || !host || localDrag->source != host) return {};
+    auto *native = dynamic_cast<XTasks *>(&tasks);
+    if (!native) return {};
+    const auto result = native->bindDragEscape(id, *localDrag);
+    if (!result) QDrag::cancel();
+    return result;
+}
 std::unique_ptr<NativeOverlay> x11Overlay(QWindow &window) { return std::make_unique<XOverlay>(window); }
 } // namespace gxde::platform::linuxportal
+
+Qt::DropAction gxde::platform::execWindowGridDrag(QDrag &drag, Qt::DropActions actions, Qt::DropAction preferred)
+{
+    linuxportal::GridDrag current(drag);
+    QScopedValueRollback guard(linuxportal::localDrag, &current);
+    return drag.exec(actions, preferred);
+}
