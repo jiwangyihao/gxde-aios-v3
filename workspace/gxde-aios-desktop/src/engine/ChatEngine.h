@@ -120,7 +120,8 @@ private:
     void setWallet(QVariantMap value);
     QString openStream(const QString &endpoint, const QJsonObject &args, ChatSession *session = nullptr,
                        const QString &eventId = {});
-    void cancelStream(const QString &id);
+    enum class WorkspaceRetirement { Reset, OrderConflict };
+    void cancelStream(const QString &id, WorkspaceRetirement reason = WorkspaceRetirement::Reset);
     void sendFrame(const QJsonObject &frame);
     void watch(ChatSession *session);
     void reopen(ChatSession *session);
@@ -137,7 +138,7 @@ private:
     void workspaceFrame(const QJsonObject &frame);
     void controlFrame(const QJsonObject &frame);
     void reconcileWorkspaces();
-    void invalidateWorkspaceOrder();
+    void invalidateWorkspaceOrder(WorkspaceRetirement reason = WorkspaceRetirement::Reset);
     void installSessionPins(const QJsonValue &value);
     void failSessionOrder(const QString &sessionId, const QString &reason);
     ChatSession *ensureSession(const QString &id);
@@ -197,6 +198,7 @@ private:
     QHash<QString, Stream> m_streams;
     QVariantList m_workspaces, m_models;
     bool m_workspaceHasBaseline = false;
+    bool m_workspaceDisplayOnly = false;
     bool m_pinsKnown = false;
     quint64 m_workspaceGeneration = 0;
     QHash<QString, int> m_pinnedRanks;
