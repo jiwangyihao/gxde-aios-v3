@@ -1,11 +1,11 @@
-// Linux: node test/installed-voice-input.mjs HOST_ROOT CHROMIUM NEW_PRIVATE_OUTPUT
-// Only stock Web controls drive dictation and Send. No recording device, model
-// assets, audio shim, page injection or external network is required.
+// Linux: node test/installed-voice-input.mjs HOST_ROOT CHROMIUM NEW_PRIVATE_OUTPUT [cancel|denied ASSET_DIR]
+// Default: cancel the unprepared setup. The two offline cases use Chromium's
+// synthetic microphone, not a host device, and only the installed Web controls.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { networkInterfaces, tmpdir } from 'node:os';
@@ -22,7 +22,9 @@ const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const save = (file, value) => writeFileSync(file, JSON.stringify(value, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
 const load = file => JSON.parse(readFileSync(file));
 
-function server(host, chrome, output) {
+function server(host, chrome, output, scenario = 'setup', assets) {
+  assert.ok(['setup', 'cancel', 'denied'].includes(scenario));
+  assert.ok(scenario === 'setup' ? assets === undefined : !!assets);
   host = realpathSync(host);
   chrome = realpathSync(chrome);
   output = resolve(output);
@@ -46,7 +48,16 @@ function server(host, chrome, output) {
       '--chdir', '/tmp', '--setenv', 'HOME', home, '--setenv', 'DSH_HOME', home + '/dsh',
       '--setenv', 'DSH_AGENTS_HOME', home + '/agents', '--setenv', 'PATH', '/usr/bin:/bin', '--setenv', 'LANG', 'C.UTF-8'];
     for (const ns of ['user', 'net', 'mnt', 'pid']) args.push('--setenv', `OUTER_${ns}`, readlinkSync(`/proc/self/ns/${ns}`));
-    args.push('--', '/usr/bin/setpriv', '--no-new-privs', node, `${testDir}/voice.mjs`, 'inside', basename(chrome));
+    if (assets) {
+      // Keep the profile empty until contextHome attests it. Only the three
+      // managed files are mounted; the provider verifies its own size/hash lock.
+      const lock = load(join(host, 'node_modules/@deepseek-ai/dsh-experimental-speech-to-text-sensevoice/runtime/assets.json'));
+      for (const [dir, asset] of [['sensevoice-onnx', lock.models.int8], ['sensevoice-onnx', lock.tokens], ['silero', lock.vad]]) {
+        assert.equal(basename(asset.name), asset.name);
+        args.push('--ro-bind', realpathSync(join(assets, asset.name)), join('/mnt/models', dir, asset.name));
+      }
+    }
+    args.push('--', '/usr/bin/setpriv', '--no-new-privs', node, `${testDir}/voice.mjs`, 'inside', basename(chrome), scenario);
     const result = spawnSync('/usr/bin/bwrap', args, { stdio: ['ignore', 'inherit', 'inherit'], timeout: 80000 });
     save(join(output, 'outer.json'), { code: result.status, signal: result.signal });
     assert.ifError(result.error);
@@ -76,12 +87,12 @@ function isolated() {
   }
 }
 
-function inside(executable) {
+function inside(executable, scenario) {
   isolated();
   mkdirSync(home, { mode: 0o700 });
   const results = [];
   for (const phase of ['enable', 'browser']) {
-    const child = spawnSync(node, [import.meta.filename, phase, executable], {
+    const child = spawnSync(node, [import.meta.filename, phase, executable, scenario], {
       cwd: home, stdio: 'ignore', timeout: phase === 'enable' ? 15000 : 55000,
     });
     save(join(out, `${phase}-exit.json`), { code: child.status, signal: child.signal });
@@ -167,10 +178,10 @@ async function start(receiver) {
   return startHost({ patchFiles: [file], args: ['--port', '0'] });
 }
 
-// Chromium's precise coverage is passive: no patched media methods, extra
-// controls, synthetic grants or injected application state. Check the actual
-// instance methods in the installed voice module, not just the absence of RPCs.
-function recordingCoverage(entries) {
+// Passive Chromium coverage of the installed module. Cancelling must release
+// the live track, not take the stop-and-transcribe path. A denied attempt must
+// reach the browser without ever acquiring a track.
+function recordingCoverage(entries, scenario) {
   const modules = entries.filter(e => e.source?.includes('function VoiceSetupDialog('));
   assert.equal(modules.length, 1);
   const [{ source, functions }] = modules;
@@ -178,8 +189,14 @@ function recordingCoverage(entries) {
   for (const [name, signature] of Object.entries({
     dialog: 'function VoiceSetupDialog(', input: 'function VoiceInput(',
     capture: 'async start(onError)', microphone: 'async preview(onError)',
+    ...(scenario === 'setup' ? {} : {
+      finish: 'async stop(maxDurationSeconds)', release: 'async release()',
+      stopTrack: 'this.stream?.getTracks().forEach((track) =>',
+    }),
   })) {
-    const offset = source.indexOf(signature);
+    // stop() and release() both stop tracks. A cancelled recording never
+    // enters stop(), so only count the callback inside release().
+    const offset = source.indexOf(signature, name === 'stopTrack' ? source.indexOf('async release()') : 0);
     assert.ok(offset >= 0, name);
     const ranges = functions.map(fn => fn.ranges[0]).filter(r => r.startOffset >= offset &&
       r.startOffset < offset + signature.length && r.endOffset > offset + signature.length);
@@ -187,12 +204,66 @@ function recordingCoverage(entries) {
     calls[name] = ranges[0].count;
   }
   assert.ok(calls.dialog > 0 && calls.input > 0);
-  assert.equal(calls.capture, 0);
-  assert.equal(calls.microphone, 0);
+  const attempts = scenario === 'setup' ? 0 : 1;
+  assert.equal(calls.capture, attempts);
+  assert.equal(calls.microphone, attempts);
+  if (attempts) {
+    assert.equal(calls.finish, 0);
+    assert.equal(calls.release, 1);
+    assert.equal(calls.stopTrack, scenario === 'cancel' ? 1 : 0);
+  }
   return { ...calls, sourceSha256: hash(source) };
 }
 
+async function microphoneJourney(page, report, trigger, capture) {
+  const recording = report.scenario === 'cancel';
+  const activity = page.locator('[data-voice-activity]');
+  const audio = report.audio = [];
+  const cdp = await page.context().newCDPSession(page);
+  for (const event of ['WebAudio.contextCreated', 'WebAudio.contextChanged']) {
+    cdp.on(event, ({ context }) => audio.push({ id: context.contextId, stage: report.stage, state: context.contextState }));
+  }
+  cdp.on('WebAudio.contextWillBeDestroyed', ({ contextId }) =>
+    audio.push({ id: contextId, stage: report.stage, state: 'destroyed' }));
+  await cdp.send('WebAudio.enable');
+  report.stage = recording ? 'recording' : 'denied';
+  await trigger.click();
+  if (recording) {
+    await activity.getByRole('button', { name: 'Stop and transcribe', exact: true }).waitFor();
+    // The official waveform's silent baseline is two SVG units high. Wait
+    // for an actual measured signal from Chromium's generated audio source.
+    const signal = await page.waitForFunction(() => Array.from(
+      document.querySelectorAll('[data-voice-activity="recording"] svg[role="img"] line'),
+      line => line.y2.baseVal.value - line.y1.baseVal.value).find(height => height > 2.1));
+    report.signalHeight = await signal.jsonValue();
+    await signal.dispose();
+    assert.ok(audio.some(row => row.state === 'running'));
+    await capture('recording', 'recording');
+  } else {
+    const status = activity.getByRole('status');
+    await status.waitFor();
+    await activity.getByRole('button', { name: 'Record again', exact: true }).waitFor();
+    report.feedback = await status.innerText();
+    assert.equal(report.feedback, 'Microphone access is disabled. Allow it in browser and system settings.');
+    await capture('denied', 'feedback');
+  }
+  report.stage = recording ? 'cancel' : 'dismiss';
+  await activity.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await activity.waitFor({ state: 'detached' });
+  await trigger.waitFor();
+  assert.ok(await trigger.isEnabled());
+  await capture(recording ? 'cancelled' : 'dismissed');
+  if (recording) {
+    const [id] = new Set(audio.map(row => row.id));
+    assert.ok(audio.every(row => row.id === id));
+    assert.ok(audio.some(row => row.stage === 'cancel' && ['closed', 'destroyed'].includes(row.state)));
+  } else assert.deepEqual(audio, []);
+  await cdp.detach();
+}
+
 async function browserJourney(ctx, executable, report) {
+  const { scenario } = report;
+  const setup = scenario === 'setup';
   const require = createRequire(join(hostDir, 'package.json'));
   const { chromium } = require('playwright');
   const login = new URL(ctx.connection.authenticatedUrl(ctx.webApp.getAdvertisedUrl()));
@@ -217,7 +288,8 @@ async function browserJourney(ctx, executable, report) {
     executablePath: join('/mnt/browser', executable), host: '127.0.0.1', headless: true, timeout: 15000,
     env: { HOME: home, TMPDIR: join(home, 'tmp'), XDG_RUNTIME_DIR: join(home, 'runtime'),
       XDG_CACHE_HOME: join(home, 'cache'), XDG_CONFIG_HOME: join(home, 'config'), PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' },
-    args: ['--disable-audio-input', '--disable-audio-output', '--no-proxy-server', '--disable-background-networking',
+    args: [setup ? '--disable-audio-input' : '--use-fake-device-for-media-stream',
+      '--disable-audio-output', '--no-proxy-server', '--disable-background-networking',
       '--disable-component-update', '--disable-sync', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
   });
   let browser, page;
@@ -227,6 +299,8 @@ async function browserJourney(ctx, executable, report) {
     const context = await browser.newContext({ locale: 'en-US', viewport: { width: 1440, height: 960 },
       acceptDownloads: false, serviceWorkers: 'block' });
     assert.deepEqual(await context.cookies(), []);
+    // Chromium denies every permission omitted from this per-origin list.
+    if (!setup) await context.grantPermissions(scenario === 'cancel' ? ['microphone'] : [], { origin });
     await context.route('**/*', route => {
       if (new URL(route.request().url()).origin === origin) return route.continue();
       traffic.otherOrigins++;
@@ -310,18 +384,19 @@ async function browserJourney(ctx, executable, report) {
       });
     };
     const composer = page.locator('[data-composer-input][contenteditable="true"]');
-    const trigger = button('Open voice input setup');
+    const trigger = button(setup ? 'Open voice input setup' : 'Start recording');
     const dialog = page.getByRole('dialog', { name: 'Set up voice input before recording', exact: true });
-    const capture = async label => {
+    const capture = async (label, expectedPhase = null) => {
       assert.equal(new URL(page.url()).origin, origin);
       await page.screenshot({ path: join(out, label + '.png') });
-      const value = await composer.textContent();
+      const value = await page.locator('[data-composer-input]').textContent();
+      const phases = await page.locator('[data-voice-activity]').evaluateAll(nodes => nodes.map(node => node.dataset.voiceActivity));
       const snapshot = { label, textSha256: hash(value), setupVisible: await dialog.isVisible(),
-        activity: await page.locator('[data-voice-activity]').count(), session: await selected.getAttribute('data-row-key'),
+        activity: phases.length, phases, session: await selected.getAttribute('data-row-key'),
         prompts: clientPrompts.length, hostPrompts: traffic.prompts.length, streams: traffic.streams, hits: report.receipts.length };
       report.observations.push(snapshot);
       assert.equal(snapshot.session, `session:${sessionId}`);
-      assert.equal(snapshot.activity, 0);
+      assert.deepEqual(phases, expectedPhase ? [expectedPhase] : []);
       if (label !== 'reply') {
         assert.equal(snapshot.setupVisible, label === 'setup');
         assert.equal(value, label === 'continued' ? message : draft);
@@ -332,30 +407,33 @@ async function browserJourney(ctx, executable, report) {
     await composer.click();
     await composer.pressSequentially(draft);
     await trigger.waitFor({ state: 'visible' });
-    assert.equal(await trigger.getAttribute('aria-haspopup'), 'dialog');
+    assert.equal(await trigger.getAttribute('aria-haspopup'), setup ? 'dialog' : null);
     report.microphone = await page.evaluate(async () => (await navigator.permissions.query({name: 'microphone'})).state);
-    assert.notEqual(report.microphone, 'granted');
+    if (setup) assert.notEqual(report.microphone, 'granted');
+    else assert.equal(report.microphone, scenario === 'cancel' ? 'granted' : 'denied');
     await capture('draft');
-    report.stage = 'voice-setup';
-    await trigger.click();
-    await dialog.waitFor({ state: 'visible' });
-    await dialog.getByText(/First use requires downloading and preparing local recognition models/).waitFor();
-    // Visibility alone includes the first, nearly transparent fade-in frame.
-    await dialog.evaluate(async element => {
-      await new Promise(requestAnimationFrame);
-      const transitions = [];
-      for (let node = element; node; node = node.parentElement) {
-        for (const animation of node.getAnimations()) {
-          if (Number.isFinite(animation.effect?.getComputedTiming().endTime)) transitions.push(animation.finished);
+    if (setup) {
+      report.stage = 'voice-setup';
+      await trigger.click();
+      await dialog.waitFor({ state: 'visible' });
+      await dialog.getByText(/First use requires downloading and preparing local recognition models/).waitFor();
+      // Visibility alone includes the first, nearly transparent fade-in frame.
+      await dialog.evaluate(async element => {
+        await new Promise(requestAnimationFrame);
+        const transitions = [];
+        for (let node = element; node; node = node.parentElement) {
+          for (const animation of node.getAnimations()) {
+            if (Number.isFinite(animation.effect?.getComputedTiming().endTime)) transitions.push(animation.finished);
+          }
         }
-      }
-      await Promise.all(transitions);
-    });
-    await capture('setup');
-    report.stage = 'cancel';
-    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
-    await dialog.waitFor({ state: 'hidden' });
-    await capture('cancelled');
+        await Promise.all(transitions);
+      });
+      await capture('setup');
+      report.stage = 'cancel';
+      await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+      await dialog.waitFor({ state: 'hidden' });
+      await capture('cancelled');
+    } else await microphoneJourney(page, report, trigger, capture);
     report.stage = 'continue-text';
     await composer.click();
     await composer.press('End');
@@ -371,7 +449,7 @@ async function browserJourney(ctx, executable, report) {
     await capture('reply');
     report.after = await events();
     report.stage = 'recording-coverage';
-    report.coverage = recordingCoverage(await page.coverage.stopJSCoverage());
+    report.coverage = recordingCoverage(await page.coverage.stopJSCoverage(), scenario);
     await context.close();
     report.stage = 'submission-correlation';
     assert.equal(traffic.otherOrigins, 0);
@@ -411,13 +489,18 @@ async function browserJourney(ctx, executable, report) {
   }
 }
 
-async function exercise(phase, executable) {
+async function exercise(phase, executable, scenario) {
   isolated();
   const enabling = phase === 'enable';
   await contextHome(enabling ? 'restartable' : 'reopen');
-  const report = { phase, pid: process.pid, node: process.version, status: 'failed', stage: 'start', receipts: [], observations: [] };
+  const report = { phase, scenario, pid: process.pid, node: process.version, status: 'failed', stage: 'start', receipts: [], observations: [] };
   let host, receiver;
   try {
+    if (!enabling && scenario !== 'setup') {
+      const root = join(process.env.DSH_HOME, 'speech-to-text', 'sensevoice');
+      mkdirSync(root, { recursive: true, mode: 0o700 });
+      symlinkSync('/mnt/models', join(root, 'models'));
+    }
     if (!enabling) receiver = await listen(report);
     host = await start(receiver);
     const { ctx } = host;
@@ -442,9 +525,10 @@ async function exercise(phase, executable) {
         report.provider = { id: provider.id, location: provider.location, state: provider.preparation.phase };
         break;
       }
-      assert.deepEqual(report.provider, { id: 'sensevoice-local', location: 'host-local', state: 'unprepared' });
+      const state = scenario === 'setup' ? 'unprepared' : 'standby';
+      assert.deepEqual(report.provider, { id: 'sensevoice-local', location: 'host-local', state });
       await browserJourney(ctx, executable, report);
-      assert.equal(speech.catalog().providers.find(p => p.id === report.provider.id).preparation.phase, 'unprepared');
+      assert.equal(speech.catalog().providers.find(p => p.id === report.provider.id).preparation.phase, state);
     }
     report.stage = 'complete';
     report.status = 'passed';
@@ -462,7 +546,7 @@ async function exercise(phase, executable) {
   }
 }
 
-const [, , mode, executable, output] = process.argv;
-if (mode === 'inside') inside(executable);
-else if (mode === 'enable' || mode === 'browser') await exercise(mode, executable);
-else server(mode, executable, output);
+const [, , mode, executable, argument, scenario, assets] = process.argv;
+if (mode === 'inside') inside(executable, argument);
+else if (mode === 'enable' || mode === 'browser') await exercise(mode, executable, argument);
+else server(mode, executable, argument, scenario, assets);
