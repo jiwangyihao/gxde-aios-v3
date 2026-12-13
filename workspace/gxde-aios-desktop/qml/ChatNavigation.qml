@@ -372,6 +372,92 @@ GX.Frame {
     onWorkspaceFilterChanged: { invalidateDrop(); invalidateOrderDrag() }
     onShowArchivedChanged: { invalidateDrop(); invalidateOrderDrag() }
 
+    // Sorting can replace every visible delegate. Keep the open popup and its
+    // original intent on the sidebar, and resolve its row by ID, never index.
+    GX.Menu {
+        id: rowMenu
+        popupType: Popup.Item
+        property bool launchingAction: false
+        property string targetId: ""
+        property var targetEpoch: null
+        property bool wasPinned: false
+        property bool pinAvailable: false
+        readonly property bool inScope: root.visible && !root.codeMode && !root.multiSelect
+                                        && root.engine.connected && targetEpoch === root.engine.connectionEpoch
+        function openFor(row) {
+            const button = row.actionButton
+            const point = button.mapToItem(root, 0, button.height)
+            root.actionOpener = button
+            launchingAction = false
+            targetId = row.sessionId
+            targetEpoch = root.engine.connectionEpoch
+            wasPinned = row.pinned
+            pinAvailable = row.pinnable
+            popup(root, point.x, point.y)
+        }
+        function currentRow() {
+            return inScope && targetId ? root.orderRow(targetId) : null
+        }
+        function updateTarget() {
+            const current = currentRow()
+            if (!current) {
+                close()
+                return
+            }
+            pinAvailable = current.pinnable && current.pinned === wasPinned
+        }
+        onInScopeChanged: if (!inScope && visible) close()
+        onClosed: {
+            if (!launchingAction && inScope)
+                root.restoreMenuFocus(root.sessionActionForId(targetId))
+        }
+        Connections {
+            target: rowMenu.visible ? groupedSessions : null
+            function onDataChanged() { rowMenu.updateTarget() }
+            function onLayoutChanged() { rowMenu.updateTarget() }
+            function onModelReset() { rowMenu.updateTarget() }
+            function onRowsRemoved() { rowMenu.updateTarget() }
+        }
+        GX.MenuItem {
+            text: qsTr("重命名…")
+            enabled: rowMenu.inScope
+            onTriggered: {
+                const current = rowMenu.currentRow()
+                if (!current) return
+                const id = current.sessionId, title = current.title
+                root.afterMenu(rowMenu, () => root.renameRequested(id, title))
+            }
+        }
+        GX.MenuItem {
+            objectName: "sessionPinAction"
+            text: rowMenu.wasPinned ? qsTr("取消置顶") : qsTr("置顶会话")
+            enabled: rowMenu.inScope && rowMenu.pinAvailable
+            onTriggered: {
+                const current = rowMenu.currentRow()
+                if (current && current.pinnable && current.pinned === rowMenu.wasPinned)
+                    root.engine.setSessionPinned(rowMenu.targetId, !rowMenu.wasPinned)
+            }
+        }
+        GX.MenuItem {
+            text: qsTr("创建分支")
+            enabled: rowMenu.inScope
+            onTriggered: if (rowMenu.currentRow()) root.engine.forkSession(rowMenu.targetId, -1)
+        }
+        GX.MenuItem {
+            objectName: "deleteSessionAction"
+            text: qsTr("删除…")
+            enabled: rowMenu.inScope && root.engine.deletionSupported && !root.engine.deletionPending
+            Accessible.description: root.engine.deletionHint
+            onTriggered: {
+                if (!rowMenu.currentRow()) return
+                const id = rowMenu.targetId, epoch = rowMenu.targetEpoch
+                root.afterMenu(rowMenu, () => {
+                    if (epoch === root.engine.connectionEpoch) root.deleteRequested([id])
+                })
+            }
+        }
+    }
+
     ColumnLayout {
         id: navigationColumn
         anchors.fill: parent
@@ -812,12 +898,13 @@ GX.Frame {
                                 Layout.preferredHeight: 24
                                 property string focusReturnId: ""
                                 visible: !root.multiSelect && (row.hovered || row.activeFocus || activeFocus
-                                         || rowMenu.visible || focusReturnId === row.sessionId)
+                                         || (rowMenu.visible && rowMenu.targetId === row.sessionId)
+                                         || focusReturnId === row.sessionId)
                                 onActiveFocusChanged: if (activeFocus) focusReturnId = ""
                                 glyph: "more"
                                 text: qsTr("会话操作")
                                 Accessible.description: row.title || row.sessionId
-                                onClicked: { root.actionOpener = rowActions; rowMenu.popup(rowActions, 0, height) }
+                                onClicked: rowMenu.openFor(row)
                                 Keys.onDownPressed: clicked()
                             }
                         }
@@ -827,53 +914,6 @@ GX.Frame {
                                 root.resetSelection()
                                 root.rangeAnchor = sessionId
                                 root.activateSession(sessionId)
-                            }
-                        }
-                        GX.Menu {
-                            id: rowMenu
-                            popupType: Popup.Item
-                            property bool launchingAction: false
-                            property string pinTargetId: ""
-                            property var pinEpoch: null
-                            property bool wasPinned: false
-                            onAboutToShow: {
-                                launchingAction = false
-                                pinTargetId = row.sessionId
-                                pinEpoch = root.engine.connectionEpoch
-                                wasPinned = row.pinned
-                            }
-                            onClosed: if (!launchingAction) root.restoreMenuFocus(rowActions)
-                            GX.MenuItem {
-                                text: qsTr("重命名…")
-                                enabled: root.engine.connected
-                                onTriggered: {
-                                    const id = row.sessionId, title = row.title
-                                    root.afterMenu(rowMenu, () => root.renameRequested(id, title))
-                                }
-                            }
-                            GX.MenuItem {
-                                objectName: "sessionPinAction"
-                                text: rowMenu.wasPinned ? qsTr("取消置顶") : qsTr("置顶会话")
-                                enabled: row.pinnable && row.sessionId === rowMenu.pinTargetId
-                                         && root.engine.connectionEpoch === rowMenu.pinEpoch && row.pinned === rowMenu.wasPinned
-                                onTriggered: root.engine.setSessionPinned(rowMenu.pinTargetId, !rowMenu.wasPinned)
-                            }
-                            GX.MenuItem {
-                                text: qsTr("创建分支")
-                                enabled: root.engine.connected
-                                onTriggered: root.engine.forkSession(row.sessionId, -1)
-                            }
-                            GX.MenuItem {
-                                objectName: "deleteSessionAction"
-                                text: qsTr("删除…")
-                                enabled: root.engine.deletionSupported && !root.engine.deletionPending
-                                Accessible.description: root.engine.deletionHint
-                                onTriggered: {
-                                    const id = row.sessionId, epoch = root.engine.connectionEpoch
-                                    root.afterMenu(rowMenu, () => {
-                                        if (epoch === root.engine.connectionEpoch) root.deleteRequested([id])
-                                    })
-                                }
                             }
                         }
                     }
