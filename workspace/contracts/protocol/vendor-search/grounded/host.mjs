@@ -1,5 +1,5 @@
 // A real installed DSH session and its passive cold reader. Only HTTP peers are synthetic.
-import { googleFollowUp, vector } from './vectors.mjs';
+import { googleBatch, googleFollowUp, vector } from './vectors.mjs';
 import assert from 'node:assert/strict';
 import {createHash, randomBytes, randomUUID} from 'node:crypto';
 import {once} from 'node:events';
@@ -86,11 +86,19 @@ const refs = {model:'QA_MODEL_KEY', api:'QA_API_KEY', messages:'QA_MESSAGES_KEY'
   google:'QA_GOOGLE_SEARCH_KEY', dashscope:'QA_DASHSCOPE_SEARCH_KEY'};
 const keys = hot ? Object.fromEntries(Object.keys(refs).map(id => [id, randomBytes(24).toString('hex')])) : {};
 const clean = text => Object.values(keys).every(k => !text.includes(k));
+const batch = proof.googleBatch;
+const showCards = batch || proof.googleTurns;
 const scenarios = proof.googleTurns ? [spec, googleFollowUp(proof.googleTurns)] : [spec];
-const plans = scenarios.map((sample, index) => ({sample, index, ...(hot && {
-  query:'local-query-' + randomUUID(), prompt:'Local source check ' + randomUUID(),
-  callId:'call_' + randomUUID().replaceAll('-', ''), requestId:randomUUID(),
-})}));
+const dispatch = batch ? ['model', 'google', 'google', 'model'] : ['model', spec.target, 'model'];
+const plans = scenarios.map((sample, index) => {
+  const queries = hot ? Array.from({length:batch ? 2 : 1}, ()=>'local-query-' + randomUUID())
+    : batch ? prior.history.records[0].queries : undefined;
+  return {index, queries, sample:batch ? googleBatch(batch, queries) : sample, ...(hot && {
+    prompt:'Local source check ' + randomUUID(), callId:'call_' + randomUUID().replaceAll('-', ''), requestId:randomUUID(),
+  })};
+});
+const evidenceType = 'plugin:gxde-grounded-web/search';
+const pending = new Map(), recorded = Promise.withResolvers();
 let current, viewer, viewerExit;
 const servers = [], origins = {}, tools = [];
 const textOf = content => typeof content === 'string' ? content : content.filter(b => b.type === 'text').map(b => b.text).join('\n');
@@ -102,16 +110,43 @@ function fail(error) {
   report.failure ??= {stage, line:line && Number(line)};
 }
 
+// Hold both HTTP responses until the two distinct SDK requests are in hand.
+// The next response is released by a committed plugin record, not a timer.
+async function respondBatch(body, res, row) {
+  const {queries, sample} = current;
+  const index = queries.indexOf(body.contents[0].parts[0].text);
+  assert.ok(index >= 0 && !pending.has(index));
+  row.queryIndex = index;
+  row.querySha256 = hash(queries[index]);
+  pending.set(index, {body, res, row});
+  if (pending.size < queries.length) return;
+  const first = sample.missing ? 0 : 1;
+  report.responseOrder = [];
+  function reply(i) {
+    const item = pending.get(i);
+    assert.ok(!item.res.destroyed);
+    Object.assign(item.row, sample.parts[i].respond(item.body, queries[i], item.res), {status:item.res.statusCode});
+    report.responseOrder.push(i);
+  }
+  reply(first);
+  const event = await Promise.race([recorded.promise, once(AbortSignal.timeout(5000), 'abort').then(() => {
+    throw new Error('The first grounded response was not recorded');
+  })]);
+  assert.equal(event.data.querySha256, hash(queries[first]));
+  report.firstCommitSeq = event.seq;
+  reply(1-first);
+}
+
 async function listen(receiver) {
   const server = createServer(async (req, res) => {
     const row = {receiver, stage};
-    const index = report.wire.length - (current?.index ?? 0) * 3;
+    const index = report.wire.length - (current?.index ?? 0) * dispatch.length;
     report.wire.push(row);
     try {
       assert.ok(hot && stage === 'prompt'); assert.equal(req.socket.remoteAddress, '127.0.0.1');
-      const {sample, query, prompt, callId} = current;
-      if (proof.googleTurns) Object.assign(row, {turn:current.index + 1, callId});
-      assert.equal(receiver, ['model',spec.target,'model'][index]); assert.equal(req.method, 'POST');
+      const {sample, queries, prompt, callId} = current;
+      if (showCards) Object.assign(row, {turn:current.index + 1, callId});
+      assert.equal(receiver, dispatch[index]); assert.equal(req.method, 'POST');
       const path = receiver === 'model' ? '/v1/chat/completions' : spec.path;
       assert.equal(req.url, path);
       const {authorization, 'x-goog-api-key':googleKey, ...rest} = req.headers;
@@ -124,11 +159,20 @@ async function listen(receiver) {
       const body = JSON.parse(raw);
       Object.assign(row, {method:req.method, path, matchingSource:true, requestSha256:hash(raw)});
       if (receiver === spec.target) {
+        if (batch) return await respondBatch(body, res, row);
+        const [query] = queries;
         Object.assign(row, sample.respond(body, query, res), {querySha256:hash(query), status:res.statusCode});
         return;
       }
       assert.equal(body.model, route.model); assert.equal(body.stream, true);
       assert.equal(body.tools.filter(t => t.function?.name === 'web_search').length, 1);
+      if (batch) {
+        const tool = body.tools.find(t=>t.function?.name === 'web_search').function;
+        const field = tool.parameters.properties.queries;
+        assert.equal(field.type, 'array'); assert.equal(field.items.type, 'string');
+        assert.ok(tool.parameters.required.includes('queries'));
+        row.queryContract = field.description;
+      }
       const user = body.messages.filter(m => m.role === 'user' && textOf(m.content) === prompt);
       assert.equal(user.length, 1);
       // Prior turns are valid model context, not calls made for this question.
@@ -142,12 +186,14 @@ async function listen(receiver) {
         created:1, model:route.model, choices:[{index:0, delta, finish_reason}]}) + '\n\n');
       res.writeHead(200, {'content-type':'text/event-stream'});
       if (index === 0) {
-        const call = {index:0, id:callId, type:'function', function:{name:'web_search', arguments:JSON.stringify({queries:[query]})}};
-        row.callId = callId; row.querySha256 = hash(query);
+        const call = {index:0, id:callId, type:'function', function:{name:'web_search', arguments:JSON.stringify({queries})}};
+        row.callId = callId;
+        if (batch) row.queryHashes = queries.map(hash);
+        else row.querySha256 = hash(queries[0]);
         send({role:'assistant', content:null, tool_calls:[call]}, null); send({}, 'tool_calls');
       } else {
         assert.equal(calls[0].function.name, 'web_search'); assert.equal(calls[0].id, callId);
-        assert.deepEqual(JSON.parse(calls[0].function.arguments), {queries:[query]});
+        assert.deepEqual(JSON.parse(calls[0].function.arguments), {queries});
         assert.equal(replies[0].tool_call_id, callId);
         const toolText = textOf(replies[0].content);
         checkToolText(toolText, sample);
@@ -174,16 +220,20 @@ function checkToolText(toolText, sample) {
     return;
   }
   assert.equal(toolText.split(sample.content).length, 2);
-  for (const {url} of sample.sources) assert.equal(toolText.split(url).length, 2);
-  if (proof.googleTurns) {
+  // Batch sections have per-query URL legends as well as the merged list.
+  if (!batch) for (const {url} of sample.sources) assert.equal(toolText.split(url).length,2);
+  if (showCards) {
     assert.deepEqual([...toolText.matchAll(/\]\((https?:\/\/[^)]+)\)/g)].map(m=>m[1]), sample.sources.map(s=>s.url));
+  }
+  if (proof.googleTurns) {
+    // Only separate turns exclude each other's text. A batch contains both sections.
     for (const other of scenarios) {
       if (other !== sample && other.content) assert.ok(!toolText.includes(other.content));
     }
   }
 }
 
-function audit(log, {sample, index, requestId, callId, query}) {
+function audit(log, {sample, index, requestId, callId, queries}) {
   const all = type => log.filter(e => e.type === type);
   const one = type => { const rows = all(type); assert.equal(rows.length, 1); return rows[0]; };
   const start = one('turn/start'), end = one('turn/end'), call = one('tool/call'), result = one('tool/result');
@@ -197,25 +247,36 @@ function audit(log, {sample, index, requestId, callId, query}) {
   const fn = invocation.data.message.content.filter(block => block.type === 'tool-call');
   assert.equal(fn.length, 1); assert.equal(fn[0].id, call.data.callId); assert.equal(fn[0].name, 'web_search');
   const args = JSON.parse(call.data.arguments);
-  assert.deepEqual(JSON.parse(fn[0].arguments), args); assert.equal(args.queries.length,1);
+  assert.deepEqual(JSON.parse(fn[0].arguments), args);
+  assert.equal(args.queries.length,batch ? 2 : 1);
+  if (queries) assert.deepEqual(args.queries,queries);
   assert.equal(call.data.name, 'web_search'); assert.equal(call.data.callId, result.data.message.toolCallId);
   assert.deepEqual(result.sourceEventSeqs, [call.seq]);
   const failed = sample.missing === true;
   assert.equal(result.data.message.isError, failed);
-  const evidenceType = 'plugin:gxde-grounded-web/search';
-  const source = failed ? null : one(evidenceType);
-  const querySha256 = hash(args.queries[0]);
+  const sources = all(evidenceType);
+  const expected = batch ? sample.parts : [sample];
+  const queryHashes = args.queries.map(hash);
+  assert.equal(new Set(queryHashes).size, expected.length);
+  assert.equal(sources.length, expected.filter(p=>!p.missing).length);
+  for (const [i, part] of expected.entries()) {
+    const matches = sources.filter(e => e.data.querySha256 === queryHashes[i]);
+    assert.equal(matches.length,part.missing ? 0 : 1);
+    if (part.missing) continue;
+    const [source] = matches;
+    assert.equal(source.ignorable,true);
+    assert.ok(call.seq < source.seq && source.seq < result.seq);
+    assert.deepEqual(source.data, {callId:call.data.callId, provider:selected,
+      model:spec.isGoogle ? 'gemini-2.5-flash' : 'qwen3.8-flash', querySha256:queryHashes[i],
+      answerSha256:hash(batch ? sample.answers[i] : part.content), urls:part.sources.map(s=>s.url), ...part.evidence});
+  }
+  const [source] = sources;
+  if (batch) assert.deepEqual(sources.map(e=>queryHashes.indexOf(e.data.querySha256)),failed ? [0] : [1,0]);
   if (failed) {
-    assert.equal(all(evidenceType).length, 0);
     assert.equal(result.data.error.code, 'WEB_PROVIDER_ERROR');
     assert.equal(result.data.meta?.answer, undefined);
     assert.deepEqual(result.data.meta?.sources ?? [], []);
   } else {
-    assert.equal(source.ignorable, true); assert.equal(source.data.callId, call.data.callId);
-    assert.ok(call.seq < source.seq && source.seq < result.seq);
-    assert.deepEqual(source.data, {callId:call.data.callId, provider:selected,
-      model:spec.isGoogle ? 'gemini-2.5-flash' : 'qwen3.8-flash', querySha256,
-      answerSha256:hash(sample.content), urls:sample.sources.map(s=>s.url), ...sample.evidence});
     assert.deepEqual(result.data.meta, {sources:sample.sources, truncated:false, answer:sample.content});
   }
   const toolText = textOf(result.data.message.content);
@@ -229,23 +290,36 @@ function audit(log, {sample, index, requestId, callId, query}) {
     assert.equal(m.data.message.source.provider, route.provider); assert.equal(m.data.message.source.model, route.model);
   }
   const record = {eventSha256:digest(log.filter(e=>e.seq <= end.seq)), requestId:user.data.source.rpcId,
-    promptSha256:hash(textOf(user.data.content)), querySha256, toolTextSha256:hash(toolText),
+    promptSha256:hash(textOf(user.data.content)), toolTextSha256:hash(toolText),
+    ...(batch ? {queries:args.queries, queryHashes} : {querySha256:queryHashes[0]}),
     callId:call.data.callId, tool:call.data.name, toolCalls:all('tool/call').length,
-    ...(proof.googleTurns ? {error:result.data.error?.code ?? null} : {searchCount:spec.isGoogle ? 1 : source.data.searchCount}),
-    evidence:source?.data ?? null, meta:result.data.meta ?? null, replySha256:hash(textOf(reply.data.message.content)),
+    ...(showCards ? {error:result.data.error?.code ?? null} : {searchCount:spec.isGoogle ? 1 : source.data.searchCount}),
+    evidence:batch ? sources.map(e=>e.data) : source?.data ?? null,
+    meta:result.data.meta ?? null, replySha256:hash(textOf(reply.data.message.content)),
     terminal:end.data.reason.kind, turn:start.data.turn,
-    seq:{user:user.seq, invocation:invocation.seq, call:call.seq, evidence:source?.seq ?? null, result:result.seq, reply:reply.seq, end:end.seq}};
+    seq:{user:user.seq, invocation:invocation.seq, call:call.seq, evidence:batch ? sources.map(e=>e.seq) : source?.seq ?? null,
+      result:result.seq, reply:reply.seq, end:end.seq}};
   if (hot) {
-    const [first, search, next] = report.wire.slice(index*3, index*3+3);
-    assert.equal(args.queries[0], query);
+    const wire = report.wire.slice(index*dispatch.length, (index+1)*dispatch.length);
+    const first = wire[0], search = wire[1], next = wire.at(-1);
     assert.equal(record.callId, callId);
     assert.equal(record.requestId, requestId); assert.equal(record.callId, first.callId);
-    assert.equal(record.promptSha256, first.promptSha256); assert.equal(record.querySha256, search.querySha256);
+    assert.equal(record.promptSha256, first.promptSha256);
     assert.equal(record.toolTextSha256, next.toolTextSha256); assert.equal(record.replySha256, next.replySha256);
     if (spec.isGoogle) {
-      if (failed) assert.equal(search.supports, 0);
-      else assert.equal(hash(source.data.original.map(part=>part.text).join('')), search.originalSha256);
+      if (batch) {
+        assert.deepEqual(first.queryHashes,queryHashes);
+        assert.deepEqual(report.responseOrder,failed ? [0,1] : [1,0]);
+        assert.equal(report.firstCommitSeq,source.seq);
+      }
+      for (const [i, part] of expected.entries()) {
+        const requests = wire.filter(r=>r.receiver === 'google' && r.querySha256 === queryHashes[i]);
+        assert.equal(requests.length,1);
+        if (part.missing) assert.equal(requests[0].supports,0);
+        else assert.equal(hash(part.evidence.original.map(p=>p.text).join('')), requests[0].originalSha256);
+      }
     } else {
+      assert.equal(record.querySha256, search.querySha256);
       assert.equal(search.doneIds.at(-1),search.finalId);
       assert.deepEqual(source.data.callIds,search.doneIds);
       assert.equal(search.reportedCount,record.searchCount);
@@ -258,13 +332,13 @@ function audit(log, {sample, index, requestId, callId, query}) {
 function readTurns(log) {
   const starts = log.filter(e=>e.type === 'turn/start');
   assert.equal(starts.length, plans.length);
-  if (!proof.googleTurns) return audit(log, plans[0]);
+  if (!showCards) return audit(log, plans[0]);
   const records = plans.map((plan, i) => {
     const from = i === 0 ? 0 : starts[i].seq;
     const until = starts[i+1]?.seq ?? Infinity;
     return audit(log.filter(e=>e.seq >= from && e.seq < until), plan);
   });
-  for (const field of ['requestId','callId','querySha256','turn']) {
+  for (const field of ['requestId','callId','turn',...batch ? [] : ['querySha256']]) {
     assert.equal(new Set(records.map(r=>r[field])).size, records.length);
   }
   return {records, journalSha256:digest(log), events:log.length};
@@ -273,7 +347,7 @@ function readTurns(log) {
 async function run() {
   for (const name of Object.keys(refs)) await listen(name);
   report.ports = Object.fromEntries(Object.entries(origins).map(([k,v]) => [k,Number(new URL(v).port)]));
-  if (proof.googleTurns) {
+  if (showCards) {
     // The browser runs separately so its own loopback-only requests do not
     // require relaxing the Host's process and network fence.
     viewer = childProcess.fork('/mnt/grounded-cards.mjs', [phase], {stdio:['ignore','ignore','ignore','ipc']});
@@ -353,10 +427,15 @@ async function run() {
   assert.equal(report.wire.length, 0);
   if (hot) {
     const {workspace} = await rpc('workspace/create', {request:{path:join(home,'workspace')}});
-    if (proof.googleTurns) report.workspaceId = workspace.workspaceId;
+    if (showCards) report.workspaceId = workspace.workspaceId;
     report.sessionId = (await rpc('session/create', {request:{workspaceId:workspace.workspaceId,agentPreset:'standard'}})).sessionId;
   } else report.sessionId = prior.sessionId;
   const {sessionId} = report;
+  if (batch && hot) ctx.on('session/event', (session, event) => {
+    if (session.id === sessionId && event.type === evidenceType && event.data.callId === current?.callId) {
+      recorded.resolve(event);
+    }
+  }, {global:true});
   ctx.on('tools/result', (execution,result) => {
     if (execution.agent?.session.id === sessionId) tools.push({id:execution.callId,isError:result.isError,
       digest:hash(textOf(result.content)),meta:result.meta ?? null});
@@ -368,7 +447,7 @@ async function run() {
     assert.equal((await rpc('session/prompt', {request:{sessionId,requestId,mode:'queue',content:[{type:'text',text:prompt}]}})).accepted,true);
     const waited = await rpc('session/wait',{request:{sessionId,timeoutMs:11000}});
     assert.equal(waited.reason,'idle'); assert.equal(waited.state.running,false); assert.deepEqual(waited.state.pendingInput,[]);
-    assert.equal(report.wire.length, (plan.index+1)*3);
+    assert.equal(report.wire.length, (plan.index+1)*dispatch.length);
     current = undefined;
   }
   stage = 'durable-events';
@@ -389,7 +468,7 @@ async function run() {
   assert.equal(page.hasMore,false); assert.equal(digest(page.records.map(r=>r.event)),digest(log));
   assert.equal((await settings()).value.searchProvider,selected);
   if (!hot) assert.equal(ctx.sessions.get(sessionId),undefined);
-  if (proof.googleTurns) {
+  if (showCards) {
     stage = 'web-cards';
     viewer.send({login:ctx.connection.authenticatedUrl(ctx.webApp.getAdvertisedUrl()), sessionId,
       workspaceId:hot ? report.workspaceId : prior.workspaceId, records:report.history.records});
@@ -412,7 +491,7 @@ finally {
     report.blocked = fence?.network.blocked;
     if (report.blocked) report.firstDenied = fence.network.firstDenied;
     assert.equal(report.blocked,0); assert.equal(report.invalidRequests,0);
-    assert.deepEqual(report.wire.map(r=>[r.receiver,r.status]),hot ? plans.flatMap(()=>[['model',200],[spec.target,200],['model',200]]) : []);
+    assert.deepEqual(report.wire.map(r=>[r.receiver,r.status]),hot ? plans.flatMap(()=>dispatch.map(name=>[name,200])) : []);
     assert.equal(tools.length,hot ? plans.length : 0);
   } catch(error) { fail(error); }
   fence?.restore();

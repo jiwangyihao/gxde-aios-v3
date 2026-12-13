@@ -75,14 +75,17 @@ export function vector(row, paired = false) {
 }
 
 // A second independent call in the same session. Beta changes from [2] to [1].
-export function googleFollowUp(mode) {
+export function googleFollowUp(mode, batch = false) {
   assert.ok(['overlap', 'missing'].includes(mode));
   const missing = mode === 'missing';
   const c = 'https://gamma.invalid/report';
+  // A batch deliberately moves Alpha from query one's [1] to query two's
+  // [2]. Round-robin deduplication must yield Alpha, Gamma, Beta.
+  const pair = batch ? [{url:c,title:'Gamma'}, {url:a,title:'Alpha'}] : [{url:b,title:'Beta'}, {url:c,title:'Gamma'}];
   const left = '海面平静。', right = '能见度良好。';
   const original = missing ? 'Unverified vendor text.' : left + right;
   const content = left + '[1]' + right + '[2]';
-  const sources = missing ? [] : [{url:b,title:'Beta'}, {url:c,title:'Gamma'}];
+  const sources = missing ? [] : pair;
   const evidence = missing ? null : {
     original:[{partIndex:0,text:original}],
     citations:[{partIndex:0,startIndex:0,endIndex:15,related:[{chunkIndex:1,number:1}]},
@@ -93,7 +96,7 @@ export function googleFollowUp(mode) {
     assert.deepEqual(body.tools,[{googleSearch:{}}]);
     const candidate = {index:0, finishReason:'STOP', content:{role:'model',parts:[{text:original}]}};
     if (!missing) candidate.groundingMetadata = {
-      groundingChunks:[{web:{uri:c,title:'Gamma'}}, {web:{uri:b,title:'Beta'}}],
+      groundingChunks:[...sources].reverse().map(({url, title}) => ({web:{uri:url, title}})),
       groundingSupports:[
         {segment:{endIndex:15,text:left},groundingChunkIndices:[1]},
         {segment:{startIndex:15,endIndex:33,text:right},groundingChunkIndices:[0]},
@@ -104,5 +107,18 @@ export function googleFollowUp(mode) {
     return {replySha256:sha(raw), originalSha256:sha(original), chunks:sources.length, supports:sources.length};
   }
   return {isGoogle:true, missing, sources, evidence, respond, content:missing ? undefined : content,
-    reply:missing ? 'No verifiable source for this query.' : 'Second answer: '+content+' [Beta]('+b+') [Gamma]('+c+')'};
+    reply:missing ? 'No verifiable source for this query.' : 'Second answer: '+content+' '+sources.map(s=>'['+s.title+']('+s.url+')').join(' ')};
+}
+
+// Expectations come from the two HTTP fixtures, never from the provider output.
+export function googleBatch(mode, queries) {
+  const parts = [vector('F090'), googleFollowUp(mode, true)];
+  const missing = parts[1].missing;
+  const sources = missing ? [] : [parts[0].sources[0], parts[1].sources[0], parts[0].sources[1]];
+  const answers = parts.map(p => p.missing ? null : p.content + '\n' +
+    p.sources.map((s, i) => '[' + (i + 1) + '] ' + s.url).join('\n'));
+  const content = missing ? undefined : queries.map((q, i) => '### ' + q + '\n\n' + answers[i]).join('\n\n');
+  const reply = missing ? 'The combined search failed.' :
+    'Weather: [Alpha](' + a + ') [Beta](' + b + '). Sea: [Gamma](' + sources[1].url + ') [Alpha](' + a + ').';
+  return {parts, answers, sources, content, missing, reply};
 }
