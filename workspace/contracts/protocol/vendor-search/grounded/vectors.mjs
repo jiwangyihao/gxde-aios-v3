@@ -1,0 +1,68 @@
+// All text and addresses are synthetic. No cited page should be fetched.
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+
+const sha = s => createHash('sha256').update(s).digest('hex');
+const a = 'https://alpha.invalid/article?lang=zh#p2';
+const b = 'https://beta.invalid/reference';
+const first = '气象记录：风向偏北。';
+const second = '明天有雨。';
+const id = 'ws_once';
+const item = { type:'web_search_call', id, status:'completed', action:{ type:'search',
+  query:'weather', sources:[{ type:'url', url:a }, { type:'url', url:a }, { type:'url', url:b }] } };
+const message = { type:'message', role:'assistant', status:'completed', id:'msg_local',
+  content:[{ type:'output_text', text:first + second, annotations:[] }] };
+const google = { candidates:[{ index:0, finishReason:'STOP', content:{ role:'model',
+  parts:[{ text:first }, { thought:true, text:'not a visible answer' }, { text:second }] },
+  groundingMetadata:{
+    groundingChunks:[{ web:{ uri:b, title:'Beta' } }, { web:{ uri:a, title:'Alpha' } }],
+    groundingSupports:[
+      { segment:{ startIndex:15, endIndex:30, text:'风向偏北。' }, groundingChunkIndices:[1,1] },
+      { segment:{ partIndex:2, endIndex:15, text:second }, groundingChunkIndices:[0,1] },
+    ],
+  } }] };
+
+export function vector(row) {
+  const isGoogle = row === 'F090';
+  assert.ok(isGoogle || row === 'F091');
+  const provider = isGoogle ? 'google-grounded' : 'dashscope';
+  const target = isGoogle ? 'google' : 'dashscope';
+  const path = isGoogle ? '/v1beta/models/gemini-2.5-flash:generateContent' : '/compatible-mode/v1/responses';
+  const content = isGoogle ? first + '[1]' + second + '[2][1]' : first + second;
+  const sources = isGoogle ? [{url:a,title:'Alpha'}, {url:b,title:'Beta'}] : [{url:a}, {url:b}];
+  const evidence = isGoogle ? {
+    original:[{partIndex:0,text:first},{partIndex:2,text:second}],
+    citations:[{partIndex:0,startIndex:15,endIndex:30,related:[{chunkIndex:1,number:1}]},
+      {partIndex:2,startIndex:0,endIndex:15,related:[{chunkIndex:0,number:2},{chunkIndex:1,number:1}]}],
+  } : {callIds:[id], searchCount:1, countSource:'usage.x_tools.web_search.count'};
+  function respond(body, query, response) {
+    if (isGoogle) {
+      assert.deepEqual(body.contents,[{role:'user',parts:[{text:query}]}]);
+      assert.deepEqual(body.tools,[{googleSearch:{}}]);
+      const raw = JSON.stringify(google);
+      response.writeHead(200, {'content-type':'application/json'}).end(raw);
+      return {replySha256:sha(raw), originalSha256:sha(first+second), chunks:2, supports:2};
+    }
+    assert.equal(body.model, 'qwen3.8-flash'); assert.equal(body.stream,true); assert.equal(body.store,false);
+    assert.deepEqual(body.tools,[{type:'web_search'}]);
+    assert.deepEqual(body.include,['web_search_call.action.sources']);
+    assert.equal(body.input,'Perform a web search for the query: '+query);
+    const call = {...item, action:{...item.action,query}};
+    const stream = [
+      {type:'response.output_item.added',output_index:0,item:{...call,status:'in_progress'}},
+      {type:'response.output_item.done',output_index:0,item:call},
+      {type:'response.output_text.delta',item_id:message.id,output_index:1,content_index:0,delta:first+second},
+      {type:'response.output_item.done',output_index:1,item:message},
+      {type:'response.completed',response:{id:'resp_local',object:'response',status:'completed',output:[call,message],
+        usage:{x_tools:{web_search:{count:1}}}}},
+    ];
+    const raw = stream.map(e => 'event: '+e.type+'\r\ndata: '+JSON.stringify(e)+'\r\n\r\n').join('');
+    response.writeHead(200,{'content-type':'text/event-stream'});
+    const bytes = Buffer.from(raw), split = bytes.indexOf(Buffer.from(first))+1;
+    response.write(bytes.subarray(0,split)); response.end(bytes.subarray(split));
+    return {replySha256:sha(raw), doneId:call.id, finalId:stream.at(-1).response.output[0].id,
+      reportedCount:stream.at(-1).response.usage.x_tools.web_search.count};
+  }
+  return {isGoogle, provider, target, path, content, sources, evidence, respond,
+    reply:'Based on the sources: '+content+' [Alpha]('+a+') [Beta]('+b+')'};
+}
