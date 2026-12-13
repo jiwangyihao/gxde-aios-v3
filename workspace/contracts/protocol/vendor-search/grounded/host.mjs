@@ -20,7 +20,7 @@ assert.ok(hot || phase === 'cold');
 const bytes = await readFile(out + 'boundary.json'), proof = JSON.parse(bytes);
 const { row } = proof;
 assert.equal(proof.schema, 'grounded-search-v1');
-const spec = vector(row);
+const spec = vector(row, proof.paired);
 assert.equal(process.argv.length, 3); assert.equal(process.getuid(), 1000);
 assert.equal(process.execPath, '/mnt/host/node_modules/node/bin/node');
 assert.equal(fileURLToPath(import.meta.url), '/mnt/cases/' + row + '/host.mjs');
@@ -77,6 +77,7 @@ function networkBoundary(initial) {
 
 const report = {schema:'grounded-session-v1', row, phase, pid:process.pid, status:'INCOMPLETE',
   boundarySha256:hash(bytes), wire:[], invalidRequests:0, deviceVerdict:null};
+if (proof.paired) report.paired = true;
 const prior = hot ? undefined : JSON.parse(await readFile(out + 'hot.json', 'utf8'));
 if (prior) { assert.equal(prior.status, 'PASS'); assert.equal(prior.boundarySha256, report.boundarySha256); }
 const route = {provider:'deepseek', model:'deepseek-flash'};
@@ -139,8 +140,8 @@ async function listen(receiver) {
         assert.deepEqual(JSON.parse(calls[0].function.arguments), {queries:[query]});
         assert.equal(replies[0].tool_call_id, callId);
         const toolText = textOf(replies[0].content);
-        assert.ok(toolText.includes(spec.content));
-        for (const {url} of spec.sources) assert.ok(toolText.includes(url));
+        assert.equal(toolText.split(spec.content).length,2);
+        for (const {url} of spec.sources) assert.equal(toolText.split(url).length,2);
         row.toolTextSha256 = hash(toolText); row.callId = callId; row.replySha256 = hash(answer);
         send({role:'assistant', content:answer}, null); send({}, 'stop');
       }
@@ -181,7 +182,8 @@ function audit(log) {
     answerSha256:hash(spec.content), urls:spec.sources.map(s=>s.url), ...spec.evidence});
   assert.deepEqual(result.data.meta, {sources:spec.sources, truncated:false, answer:spec.content});
   const toolText = textOf(result.data.message.content);
-  assert.ok(toolText.includes(spec.content));
+  assert.equal(toolText.split(spec.content).length,2);
+  for (const {url} of spec.sources) assert.equal(toolText.split(url).length,2);
   assert.equal(textOf(reply.data.message.content), spec.reply);
   assert.ok(start.seq < user.seq && user.seq < invocation.seq && invocation.seq < call.seq && call.seq < source.seq &&
     source.seq < result.seq && result.seq < reply.seq && reply.seq < end.seq);
@@ -204,7 +206,8 @@ function audit(log) {
     assert.equal(record.toolTextSha256, next.toolTextSha256); assert.equal(record.replySha256, next.replySha256);
     if (spec.isGoogle) assert.equal(hash(source.data.original.map(part=>part.text).join('')), search.originalSha256);
     else {
-      assert.equal(search.doneId,search.finalId); assert.deepEqual(source.data.callIds,[search.doneId]);
+      assert.equal(search.doneIds.at(-1),search.finalId);
+      assert.deepEqual(source.data.callIds,search.doneIds);
       assert.equal(search.reportedCount,record.searchCount);
     }
     assert.deepEqual(tools, [{id:callId, isError:false, digest:record.toolTextSha256, meta:record.meta}]);
@@ -307,8 +310,14 @@ async function run() {
   report.history = audit(log);
   const projection = await rpc('session/projections', {request:{sessionId}});
   assert.equal(projection.kind,'sequenced');
-  const {turns,steps} = projection.values.sessionStats;
+  const {turns,steps,reportedTotals} = projection.values.sessionStats;
   assert.equal(turns,1); assert.equal(steps,2); report.stats = {turns,steps};
+  if (proof.paired) {
+    // Vendor server-use metadata is not a DSH model charge or a second tool.
+    assert.deepEqual(reportedTotals,{});
+    report.stats.reportedTotals = reportedTotals;
+    if (!hot) assert.deepEqual(report.stats,prior.stats);
+  }
   const page = await rpc('session/events',{request:{address:{kind:'session',sessionId},throughSeq:log.length-1,maxMessages:128}});
   assert.equal(page.hasMore,false); assert.equal(digest(page.records.map(r=>r.event)),digest(log));
   assert.equal((await settings()).value.searchProvider,selected);

@@ -114,7 +114,7 @@ def run_host(home, phase):
             return 124
 
 
-def inside(frozen, row):
+def inside(frozen, row, paired):
     namespaces = admit(frozen, row)
     spec = importlib.util.spec_from_file_location('grounded_install', HERE / 'install.py')
     installer = importlib.util.module_from_spec(spec)
@@ -127,6 +127,8 @@ def inside(frozen, row):
                  'expectedArchiveSha256': frozen['archiveSha256'], 'installed': frozen['files'],
                  'inputSha256': {n: digest(HERE / n) for n in FILES}, 'uid': os.getuid(),
                  'namespaces': namespaces, 'home': home, 'interfaces': ['lo'], 'deviceVerdict': None}
+        if paired:
+            proof['paired'] = True
         save(OUT / 'boundary.json', proof)
         reports = {}
         for phase in ('hot', 'cold'):
@@ -146,7 +148,7 @@ def inside(frozen, row):
                  and hot['history'] == cold['history'] and not cold['wire'], 'cold-replay')
             provider = 'google' if row == 'F090' else 'dashscope'
             need([item['receiver'] for item in hot['wire']] == ['model', provider, 'model']
-                 and hot['history']['searchCount'] == 1 and hot['history']['toolCalls'] == 1
+                 and hot['history']['searchCount'] == (2 if paired else 1) and hot['history']['toolCalls'] == 1
                  and hot['history']['replySha256'] == hot['wire'][-1]['replySha256'], 'wrong-dispatch')
             save(OUT / 'observations.json', {'schema': 'grounded-session-search-v1', 'row': row, 'status': 'PASS',
                  'boundarySha256': digest(OUT / 'boundary.json'), 'deviceVerdict': None,
@@ -156,7 +158,7 @@ def inside(frozen, row):
     return code
 
 
-def server(frozen, host, output, row):
+def server(frozen, host, output, row, paired):
     cases = CASES / row
     host, output = Path(host).resolve(strict=True), Path(output).resolve()
     need(not output.is_relative_to(host) and not output.is_relative_to(HERE), 'output-inside-input')
@@ -179,6 +181,8 @@ def server(frozen, host, output, row):
         for k, v in env.items():
             cmd.extend(['--setenv', k, v])
         cmd.extend(['--', '/usr/bin/setpriv', '--no-new-privs', '/usr/bin/python3', '-IB', str(cases / 'replay.py'), 'inside', row])
+        if paired:
+            cmd.append('--paired')
         result = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, env={'PATH': '/usr/bin:/bin'})
     rc = result.returncode
     if result.stderr:
@@ -196,12 +200,15 @@ def main():
     outer.add_argument('output')
     for cmd in (outer, commands.add_parser('inside')):
         cmd.add_argument('row', choices=('F090', 'F091'))
+        cmd.add_argument('--paired', action='store_true', help='F091: two completed search IDs, one repeated in final output')
     args = parser.parse_args()
+    if args.paired and args.row != 'F091':
+        parser.error('--paired requires F091')
     try:
         frozen = pins()
         if args.command == 'inside':
-            return inside(frozen, args.row)
-        return server(frozen, args.host, args.output, args.row)
+            return inside(frozen, args.row, args.paired)
+        return server(frozen, args.host, args.output, args.row, args.paired)
     except (Refused, OSError, ValueError, KeyError, TypeError) as exc:
         print('GROUNDED_REFUSED', str(exc) if isinstance(exc, Refused) else type(exc).__name__, file=sys.stderr)
         return 2
