@@ -132,6 +132,7 @@ void AccountSettings::clear() {
 }
 
 void AccountSettings::resetHost() {
+    m_confirmedIds.clear();
     clear();
     m_status = tr("连接已改变，账号草稿和密钥输入已清除。请登录当前宿主后重新读取。正在执行的操作不会重发。");
     emit changed();
@@ -145,6 +146,7 @@ void AccountSettings::open() {
 
 void AccountSettings::close() {
     m_open = false;
+    m_confirmedIds.clear();
     clear();
     m_status = tr("请打开模型账号设置。");
     emit changed();
@@ -159,7 +161,6 @@ void AccountSettings::refreshAccounts(bool cancellingEdit) {
     // A different client can delete and recreate the same display name during an edit.
     // Clear the stale rows with the draft; only the original ID can retain selection.
     const auto selectedId = cancellingEdit ? m_draftId : m_selectedId;
-    const auto previous = m_snapshot.accounts;
     clear();
     if (!m_transport || !m_transport->authenticated()) {
         m_status = tr("尚未登录当前宿主。请先在“引擎连接”中连接 DSH；账号只由该连接的宿主管理。");
@@ -171,10 +172,10 @@ void AccountSettings::refreshAccounts(bool cancellingEdit) {
     m_request = std::make_unique<QObject>(this);
     const auto generation = m_generation;
     emit changed();
-    readSnapshot(generation, [this, generation, selectedId, cancellingEdit, previous](Snapshot snapshot, QString error) {
+    readSnapshot(generation, [this, generation, selectedId, cancellingEdit](Snapshot snapshot, QString error) {
         m_busy = false;
         if (error.isEmpty()) {
-            adopt(std::move(snapshot), selectedId, previous);
+            adopt(std::move(snapshot), selectedId);
             if (cancellingEdit && m_selectedId != selectedId)
                 m_status = tr("已取消编辑，未发送修改。原账号已不存在，已刷新列表，请核对当前账号。");
             else if (cancellingEdit)
@@ -259,15 +260,20 @@ void AccountSettings::readSnapshot(quint64 generation, std::function<void(Snapsh
     });
 }
 
-void AccountSettings::adopt(Snapshot snapshot, const QString &preferredId, const QList<Account> &previous) {
+void AccountSettings::adopt(Snapshot snapshot, const QString &preferredId) {
     QStringList removed;
-    for (const auto &account : previous) {
-        if (!find(snapshot, account.id)) removed.append(account.id);
+    for (const auto &id : std::as_const(m_confirmedIds)) {
+        if (!find(snapshot, id)) removed.append(id);
     }
     m_snapshot = std::move(snapshot);
     m_accounts.clear();
     m_accounts.reserve(m_snapshot.accounts.size());
-    for (const auto &account : m_snapshot.accounts) m_accounts.append(row(account, m_snapshot.activeId));
+    m_confirmedIds.clear();
+    m_confirmedIds.reserve(m_snapshot.accounts.size());
+    for (const auto &account : std::as_const(m_snapshot.accounts)) {
+        m_confirmedIds.append(account.id);
+        m_accounts.append(row(account, m_snapshot.activeId));
+    }
     m_selectedId = find(m_snapshot, preferredId) ? preferredId : m_snapshot.activeId;
     if (m_selectedId.isEmpty() && !m_snapshot.accounts.isEmpty()) m_selectedId = m_snapshot.accounts.first().id;
     m_available = true;
@@ -579,7 +585,7 @@ void AccountSettings::exportConfiguration(QQuickItem *opener, const QString &tok
                     return;
                 }
                 if (!sameSnapshot(before, actual)) {
-                    adopt(std::move(actual), m_selectedId, before.accounts);
+                    adopt(std::move(actual), m_selectedId);
                     finishExport(generation, false, tr("宿主配置在导出期间发生了变化，未写入文件。已显示最新状态，请重新选择导出。"));
                     return;
                 }
@@ -625,7 +631,7 @@ void AccountSettings::mutate(QJsonObject body, Intent intent) {
                      (Snapshot actual, QString readError) {
             const bool confirmed = acknowledged && readError.isEmpty() && sameSnapshot(receipt, actual);
             m_busy = false;
-            if (readError.isEmpty()) adopt(std::move(actual), intent.id, intent.before.accounts);
+            if (readError.isEmpty()) adopt(std::move(actual), intent.id);
             else {
                 m_available = false;
                 m_snapshot = {};

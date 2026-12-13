@@ -91,7 +91,7 @@ private:
     void beginDraft(Draft mode, const QString &id);
     void refreshAccounts(bool cancellingEdit);
     void readSnapshot(quint64 generation, std::function<void(Snapshot, QString)> done);
-    void adopt(Snapshot snapshot, const QString &preferredId, const QList<Account> &previous);
+    void adopt(Snapshot snapshot, const QString &preferredId);
     void mutate(QJsonObject body, Intent intent);
     void finishExport(quint64 generation, bool success, const QString &message);
     static bool validExport(const QJsonValue &value, const Snapshot &snapshot);
@@ -107,6 +107,9 @@ private:
     QPointer<DshTransport> m_transport;
     std::unique_ptr<QObject> m_request;
     Snapshot m_snapshot, m_draftSnapshot;
+    // Visible rows and write authority expire on refresh. Only confirmed IDs
+    // survive a failed read, and only for this open page and connection.
+    QStringList m_confirmedIds;
     QVariantList m_accounts;
     QString m_selectedId, m_draftId, m_status;
     quint64 m_generation = 0;
