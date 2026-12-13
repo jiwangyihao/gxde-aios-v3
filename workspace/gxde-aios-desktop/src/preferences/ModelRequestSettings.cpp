@@ -1,4 +1,5 @@
 #include "ModelRequestSettings.h"
+#include "AccountLabel.h"
 #include "net/DshTransport.h"
 
 #include <QHash>
@@ -155,6 +156,10 @@ void ModelRequestSettings::removeProviders(DshTransport *source, const QStringLi
 }
 
 void ModelRequestSettings::open() {
+    loadTargets(false);
+}
+
+void ModelRequestSettings::loadTargets(bool explicitChoice) {
     m_open = true;
     const auto generation = ++m_generation;
     m_writable = false;
@@ -170,12 +175,15 @@ void ModelRequestSettings::open() {
     m_busy = true;
     m_status = tr("正在读取宿主模型请求设置…");
     emit changed();
-    readSnapshot(generation, [this, generation](Snapshot snapshot, QString error) {
+    readSnapshot(generation, [this, generation, explicitChoice](Snapshot snapshot, QString error) {
         m_loadingTargets = false;
+        const bool confirmChoice = explicitChoice && error.isEmpty() && !snapshot.catalogUnavailable;
         if (!error.isEmpty()) { clear(); m_status = std::move(error); }
         else adopt(std::move(snapshot));
         emit changed();
         if (current(generation)) emit loaded();
+        if (confirmChoice && current(generation) && m_writable && m_contextWritable)
+            emit selectionConfirmed(m_transport, m_provider, m_model);
     });
 }
 
@@ -189,7 +197,7 @@ void ModelRequestSettings::select(int index) {
     m_cap.clear();
     m_contextWindow.clear();
     m_hasContextOverride = false;
-    open(); // A different target always gets its own fresh namespace revision.
+    loadTargets(true); // A different target always gets its own fresh namespace revision.
 }
 
 QJsonValue ModelRequestSettings::modelRow(const Target &target, const QJsonValue &layer, bool &valid) {
@@ -267,6 +275,10 @@ void ModelRequestSettings::readSnapshot(quint64 generation, std::function<void(S
                 const auto models = profile.value("models").toArray();
                 const auto overrides = profile.value("modelOverrides").toObject();
                 if (!models.isEmpty()) {
+                    if (AccountLabel::managed(target.provider)) {
+                        const auto name = profile.value("displayName").toString().trimmed();
+                        if (!name.isEmpty()) snapshot.accountNames.insert(target.provider, name);
+                    }
                     target.pricingOrigin = quoteForm(section.value("schema").toObject()) ? quoteOrigin(profile, owner) : QString{};
                     if (!overrides.isEmpty()) continue; // pi-ai rejects mixing these two catalog modes.
                     QHash<QString, int> counts;
@@ -330,10 +342,17 @@ void ModelRequestSettings::adopt(Snapshot snapshot) {
     m_rows = std::move(snapshot.rows);
     m_targets.clear();
     m_selected = -1;
+    QString accountLabel;
     for (qsizetype index = 0; index < m_rows.size(); ++index) {
         const auto &target = m_rows.at(index);
+        if (!index || target.provider != m_rows.at(index - 1).provider) {
+            const auto name = snapshot.accountNames.constFind(target.provider);
+            accountLabel = name == snapshot.accountNames.cend() ? QString()
+                : AccountLabel::name(target.provider, name.value(), snapshot.accountNames);
+        }
+        const auto &caption = accountLabel.isEmpty() ? target.provider : accountLabel;
         m_targets.append(QVariantMap{{"provider", target.provider}, {"model", target.model},
-                                    {"label", target.provider + QStringLiteral(" / ") + target.model}});
+                                    {"accountLabel", accountLabel}, {"label", caption + QStringLiteral(" / ") + target.model}});
         if (target.provider == m_provider && target.model == m_model) m_selected = int(index);
     }
     // Only the initial load may pick a default; a refresh must not retarget an edit.

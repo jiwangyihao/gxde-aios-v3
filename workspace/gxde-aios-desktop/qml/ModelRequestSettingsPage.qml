@@ -73,19 +73,20 @@ Item {
             wrapMode: Text.Wrap
         }
         GX.Label {
+            readonly property var selected: targetBox.selection
             Layout.fillWidth: true
             visible: !catalogOption.checked
-            text: {
-                const selected = page.controller.targets[page.controller.selectedIndex]
-                return selected ? qsTr("当前请求设置模型：%1").arg(selected.label) : qsTr("提供者 / 模型")
-            }
+            text: selected?.accountLabel ? qsTr("当前模型") : accessibleTitle
+            readonly property string accessibleTitle: selected ? qsTr("当前请求设置模型：%1").arg(selected.label) : qsTr("提供者 / 模型")
+            Accessible.name: accessibleTitle
             font.bold: true
             textFormat: Text.PlainText
-            wrapMode: Text.WrapAnywhere
+            wrapMode: Text.Wrap
         }
         LiveComboBox {
             id: targetBox
             Layout.fillWidth: true
+            Layout.minimumWidth: 0
             visible: !catalogOption.checked
             Accessible.name: qsTr("请求设置模型")
             enabled: page.editing && !page.controller.busy && count > 0
@@ -95,6 +96,14 @@ Item {
             selection: page.controller.targets[page.controller.selectedIndex] || null
             textRole: "label"
             onChosen: (row, index) => page.controller.select(index)
+            contentItem: GX.Label {
+                text: targetBox.displayText
+                color: targetBox.labelColor
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                elide: Text.ElideNone
+                verticalAlignment: Text.AlignVCenter
+            }
             delegate: GX.ItemDelegate {
                 id: targetOption
                 required property int index
@@ -109,7 +118,10 @@ Item {
                 Accessible.selected: index === targetBox.currentIndex
                 highlighted: targetBox.highlightedIndex === index
                 contentItem: GX.Label {
-                    text: targetOption.text; textFormat: Text.PlainText; elide: Text.ElideMiddle
+                    text: targetOption.text
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    elide: Text.ElideNone
                     verticalAlignment: Text.AlignVCenter
                 }
             }

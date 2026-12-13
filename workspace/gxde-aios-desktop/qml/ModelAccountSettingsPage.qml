@@ -158,6 +158,14 @@ Item {
             textRole: "label"
             selection: page.selected.id ? page.selected : null
             onChosen: (row, index) => page.controller.select(row.id)
+            contentItem: GX.Label {
+                text: accountBox.displayText
+                color: accountBox.labelColor
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                elide: Text.ElideNone
+                verticalAlignment: Text.AlignVCenter
+            }
             delegate: GX.ItemDelegate {
                 id: accountOption
                 required property int index
@@ -181,7 +189,8 @@ Item {
                 contentItem: GX.Label {
                     text: accountOption.text
                     textFormat: Text.PlainText
-                    elide: Text.ElideMiddle
+                    wrapMode: Text.Wrap
+                    elide: Text.ElideNone
                     verticalAlignment: Text.AlignVCenter
                 }
             }

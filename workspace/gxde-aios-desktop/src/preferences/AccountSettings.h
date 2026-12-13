@@ -33,6 +33,7 @@ public:
     explicit AccountSettings(QObject *parent = nullptr);
     ~AccountSettings() override;
     void setTransport(DshTransport *transport);
+    void confirmModelSelection(DshTransport *source, const QString &provider, const QString &model);
     const QVariantList &accounts() const { return m_accounts; }
     QString selectedId() const { return m_selectedId; }
     QVariantMap selectedAccount() const;
@@ -68,6 +69,7 @@ private:
     struct Account {
         QString id, name, baseURL, model;
         bool configured = false;
+        QString label;
     };
     struct Snapshot {
         QList<Account> accounts;
@@ -112,6 +114,7 @@ private:
     QStringList m_confirmedIds;
     QVariantList m_accounts;
     QString m_selectedId, m_draftId, m_status;
+    QString m_reviewAccountId;
     quint64 m_generation = 0;
     Draft m_draft = Draft::None;
     bool m_open = false;

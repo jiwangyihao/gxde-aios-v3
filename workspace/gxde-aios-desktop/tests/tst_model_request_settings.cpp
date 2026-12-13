@@ -31,6 +31,7 @@ struct SettingsPeer : HttpPeer {
     QJsonArray directory{QJsonObject{{"provider",provider},{"settingsNs",ns},
         {"declared",true},{"settingsPath",QJsonArray{"providers",provider}}}};
     QJsonObject overrides, profileFields, base, user;
+    QString otherDisplayName;
     bool keyed = false, userIsValue = true, dropEmptyOverride = false;
     QJsonObject lastMutation;
     int revision = 3, writes = 0;
@@ -41,7 +42,11 @@ struct SettingsPeer : HttpPeer {
         auto profile = profileFields;
         if (keyed) profile.insert("modelOverrides",overrides); else profile.insert("models",models);
         QJsonObject profiles{{provider,profile}};
-        if (!otherModels.isEmpty()) profiles.insert(otherProvider,QJsonObject{{"models",otherModels}});
+        if (!otherModels.isEmpty()) {
+            QJsonObject other{{"models",otherModels}};
+            if (!otherDisplayName.isEmpty()) other.insert("displayName",otherDisplayName);
+            profiles.insert(otherProvider,other);
+        }
         return {{"providers",profiles}};
     }
     QJsonObject section() const {
@@ -178,6 +183,8 @@ private slots:
         QTest::addColumn<QString>("action");
         QTest::addColumn<bool>("failRead");
         QTest::newRow("cancel") << QStringLiteral("cancel") << false;
+        QTest::newRow("edit-conflict") << QStringLiteral("edit") << false;
+        QTest::newRow("cancel-selection-error") << QStringLiteral("selection-error") << false;
         QTest::newRow("cancel-503-reload") << QStringLiteral("cancel") << true;
         QTest::newRow("reload-503-reload") << QStringLiteral("reload") << true;
         QTest::newRow("edit-conflict-503-reload") << QStringLiteral("edit") << true;
@@ -190,6 +197,7 @@ private slots:
         const QString replacement = QStringLiteral("gxde-account-00000000-0000-4000-8000-000000000002");
         const auto replace = [&](const QString &id, int cap) {
             host.provider = id;
+            host.profileFields.insert("displayName", "Twin");
             host.models = QJsonArray{QJsonObject{{"id","paper"},{"maxTokens",cap}}};
             host.directory = QJsonArray{QJsonObject{{"provider",id},{"settingsNs",host.ns},
                 {"declared",true},{"settingsPath",QJsonArray{"providers",id}}}};
@@ -214,6 +222,7 @@ private slots:
         accounts.setTransport(&transport);
         ModelRequestSettings page(&transport);
         connect(&accounts, &AccountSettings::providersRemoved, &page, &ModelRequestSettings::removeProviders);
+        connect(&page, &ModelRequestSettings::selectionConfirmed, &accounts, &AccountSettings::confirmModelSelection);
         transport.login(host.launch()); QTRY_VERIFY(transport.authenticated());
         accounts.open(); page.open();
         QTRY_COMPARE(accounts.selectedId(), original);
@@ -225,8 +234,8 @@ private slots:
         replace(replacement, 83);
         if (action == "edit")
             accounts.save("Changed", "https://example.invalid/v1", "paper", {});
-        else if (action == "cancel") accounts.cancel();
-        else accounts.reload();
+        else if (action == "reload") accounts.reload();
+        else accounts.cancel();
         if (failRead) {
             QTRY_VERIFY(!accounts.busy());
             QCOMPARE(reads, 2);
@@ -247,12 +256,42 @@ private slots:
         QCOMPARE(page.selectedIndex(), -1);
         QVERIFY(!page.writable() && !page.contextWritable() && !page.pricingWritable());
         QVERIFY(page.cap().isEmpty());
+        const auto beforeChoice = accounts.statusText();
+        if (!failRead) QVERIFY(beforeChoice.contains(action == "edit" ? "重新选择账号" : "请核对当前账号"));
+        page.select(-1);
+        page.open(); QTRY_VERIFY(!page.busy());
+        QCOMPARE(accounts.statusText(), beforeChoice);
+        QCOMPARE(page.selectedIndex(), -1);
         page.save("73");
         QTRY_VERIFY(!page.busy());
         QCOMPARE(host.writes, 0);
         const int index = targetIndex(page, replacement, QStringLiteral("paper"));
         QVERIFY(index >= 0);
+        const auto caption = page.targets().at(index).toMap().value("label").toString();
+        QCOMPARE(caption, accounts.selectedAccount().value("label").toString());
+        QVERIFY(caption.contains("Twin") && caption.endsWith("paper") && !caption.contains(replacement));
+        DshTransport anotherHost;
+        accounts.confirmModelSelection(&anotherHost, replacement, "paper");
+        accounts.confirmModelSelection(&transport, original, "paper");
+        accounts.confirmModelSelection(&transport, replacement, "other");
+        QCOMPARE(accounts.statusText(), beforeChoice);
+        if (action == "selection-error") host.writable = false;
         page.select(index);
+        QCOMPARE(accounts.statusText(), beforeChoice);
+        QTRY_VERIFY(!page.busy());
+        QCOMPARE(reads, failRead ? 3 : 2);
+        QCOMPARE(editedIds, action == "edit" ? QStringList{original} : QStringList{});
+        QCOMPARE(host.writes, 0);
+        if (action == "selection-error") {
+            QVERIFY(!page.writable() && page.statusText().contains("只读"));
+            QCOMPARE(accounts.statusText(), beforeChoice);
+            return;
+        }
+        if (failRead) QCOMPARE(accounts.statusText(), beforeChoice);
+        else {
+            QVERIFY(accounts.statusText().contains("已选择当前账号的请求模型"));
+            QVERIFY(!accounts.statusText().contains("重新选择账号"));
+        }
         QTRY_COMPARE(page.cap(), QStringLiteral("83"));
         QVERIFY(page.writable());
         page.save("91"); QTRY_VERIFY(!page.busy());
@@ -260,6 +299,35 @@ private slots:
         QCOMPARE(host.lastMutation.value("ops").toArray().first().toObject().value("path").toArray(),
                  QJsonArray({"providers", replacement, "models", "0", "maxTokens"}));
         QCOMPARE(page.cap(), QStringLiteral("91"));
+    }
+
+    void duplicateAccountCaptionsKeepDistinctWriteTargets() {
+        SettingsPeer host;
+        host.provider = QStringLiteral("gxde-account-11111111-0000-4000-8000-000011abcdef");
+        host.otherProvider = QStringLiteral("gxde-account-22222222-0000-4000-8000-000022abcdef");
+        host.profileFields.insert("displayName", "Twin");
+        host.otherDisplayName = QStringLiteral("Twin");
+        host.directory = QJsonArray{QJsonObject{{"provider",host.provider},{"settingsNs",host.ns},
+            {"declared",true},{"settingsPath",QJsonArray{"providers",host.provider}}}};
+        host.addOtherProvider();
+        QVERIFY(host.listen(QHostAddress::LocalHost));
+        DshTransport transport;
+        ModelRequestSettings page(&transport);
+        transport.login(host.launch()); QTRY_VERIFY(transport.authenticated());
+        page.open(); QTRY_VERIFY(page.writable());
+        const auto first = targetIndex(page,host.provider,"spare");
+        const auto second = targetIndex(page,host.otherProvider,"spare");
+        QVERIFY(first >= 0 && second >= 0);
+        const auto targets = page.targets();
+        const auto a = targets[first].toMap().value("label").toString();
+        const auto b = targets[second].toMap().value("label").toString();
+        QVERIFY(a != b && a.contains("Twin") && b.contains("Twin"));
+        QVERIFY(a.endsWith("spare") && b.endsWith("spare"));
+        page.select(second); QTRY_COMPARE(page.cap(),QStringLiteral("83"));
+        page.save("57"); QTRY_VERIFY(!page.busy());
+        QCOMPARE(host.writes, 1);
+        QCOMPARE(host.otherModels.first().toObject().value("maxTokens").toInt(),57);
+        QCOMPARE(host.models.last().toObject().value("maxTokens").toInt(),29);
     }
 
     void removalHistoryIsScopedToOpenConnection_data() {
