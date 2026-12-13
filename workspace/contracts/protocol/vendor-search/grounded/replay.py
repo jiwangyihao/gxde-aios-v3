@@ -126,8 +126,8 @@ def run_host(home, phase):
             return 124
 
 
-def inside(frozen, row, paired, turns):
-    if turns:
+def inside(frozen, row, paired, turns, batch):
+    if turns or batch:
         need(all(os.statvfs(p).f_flag & os.ST_RDONLY for p in (CARDS, CHROME.parent))
              and digest(CHROME) == CHROME_SHA, 'wrong-browser')
         frozen['files'].update(WEB_INPUTS)
@@ -145,8 +145,9 @@ def inside(frozen, row, paired, turns):
                  'namespaces': namespaces, 'home': home, 'interfaces': ['lo'], 'deviceVerdict': None}
         if paired:
             proof['paired'] = True
-        if turns:
-            proof.update(googleTurns=turns, browserSha256=CHROME_SHA)
+        if turns or batch:
+            proof['googleBatch' if batch else 'googleTurns'] = batch or turns
+            proof['browserSha256'] = CHROME_SHA
             proof['inputSha256'][CARDS.name] = digest(CARDS)
         save(OUT / 'boundary.json', proof)
         reports = {}
@@ -166,10 +167,12 @@ def inside(frozen, row, paired, turns):
             need(hot['pid'] != cold['pid'] and hot['sessionId'] == cold['sessionId']
                  and hot['history'] == cold['history'] and not cold['wire'], 'cold-replay')
             provider = 'google' if row == 'F090' else 'dashscope'
-            if turns:
-                need([r['receiver'] for r in hot['wire']] == ['model', 'google', 'model'] * 2
-                     and hot['liveToolResults'] == 2 and cold['liveToolResults'] == 0, 'wrong-turn-dispatch')
-                need(hot['web']['cards'] == cold['web']['cards'] and len(hot['web']['cards']) == 2
+            if turns or batch:
+                calls = 1 if batch else 2
+                expected = ['model', 'google', 'google', 'model'] if batch else ['model', 'google', 'model'] * 2
+                need([r['receiver'] for r in hot['wire']] == expected
+                     and hot['liveToolResults'] == calls and cold['liveToolResults'] == 0, 'wrong-dispatch')
+                need(hot['web']['cards'] == cold['web']['cards'] and len(hot['web']['cards']) == calls
                      and hot['webExit'] == cold['webExit'] == 0, 'wrong-turn-display')
             else:
                 need([item['receiver'] for item in hot['wire']] == ['model', provider, 'model']
@@ -183,7 +186,7 @@ def inside(frozen, row, paired, turns):
     return code
 
 
-def server(frozen, host, output, row, paired, turns, chromium):
+def server(frozen, host, output, row, paired, turns, batch, chromium):
     cases = CASES / row
     host, output = Path(host).resolve(strict=True), Path(output).resolve()
     need(not output.is_relative_to(host) and not output.is_relative_to(HERE), 'output-inside-input')
@@ -201,7 +204,7 @@ def server(frozen, host, output, row, paired, turns, chromium):
                '--dir', '/etc', '--ro-bind', str(pw), '/etc/passwd', '--ro-bind', str(group), '/etc/group',
                '--ro-bind-try', '/etc/ld.so.cache', '/etc/ld.so.cache', '--ro-bind', str(host), str(HOST),
                '--ro-bind', str(HERE), str(cases), '--bind', str(output), str(OUT), '--chdir', DEFAULT_ENV['HOME']]
-        if turns:
+        if turns or batch:
             browser = Path(chromium).resolve(strict=True)
             need(browser.name == CHROME.name and not output.is_relative_to(browser.parent), 'browser-path')
             cmd.extend(['--ro-bind', str(browser.parent), str(CHROME.parent), '--tmpfs', '/dev/shm',
@@ -214,8 +217,8 @@ def server(frozen, host, output, row, paired, turns, chromium):
         cmd.extend(['--', '/usr/bin/setpriv', '--no-new-privs', '/usr/bin/python3', '-IB', str(cases / 'replay.py'), 'inside', row])
         if paired:
             cmd.append('--paired')
-        if turns:
-            cmd.extend(['--turns', turns])
+        if turns or batch:
+            cmd.extend(['--batch' if batch else '--turns', batch or turns])
         result = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, env={'PATH': '/usr/bin:/bin'})
     rc = result.returncode
     if result.stderr:
@@ -231,23 +234,25 @@ def main():
     outer = commands.add_parser('server')
     outer.add_argument('host')
     outer.add_argument('output')
-    outer.add_argument('--chromium', help='Pinned Chromium executable for F090 --turns')
+    outer.add_argument('--chromium', help='Pinned Chromium executable for F090 --turns or --batch')
     for cmd in (outer, commands.add_parser('inside')):
         cmd.add_argument('row', choices=('F090', 'F091'))
         cmd.add_argument('--paired', action='store_true', help='F091: two completed search IDs, one repeated in final output')
-        cmd.add_argument('--turns', choices=('overlap', 'missing'), help='F090: two searches in one session')
+        google = cmd.add_mutually_exclusive_group()
+        google.add_argument('--turns', choices=('overlap', 'missing'), help='F090: two turns in one session')
+        google.add_argument('--batch', choices=('overlap', 'missing'), help='F090: two queries in one web_search')
     args = parser.parse_args()
     if args.paired and args.row != 'F091':
         parser.error('--paired requires F091')
-    if args.turns and args.row != 'F090':
-        parser.error('--turns requires F090')
-    if args.command == 'server' and bool(args.chromium) != bool(args.turns):
-        parser.error('supply --chromium and --turns together')
+    if (args.turns or args.batch) and args.row != 'F090':
+        parser.error('--turns and --batch require F090')
+    if args.command == 'server' and bool(args.chromium) != bool(args.turns or args.batch):
+        parser.error('supply --chromium with --turns or --batch')
     try:
         frozen = pins()
         if args.command == 'inside':
-            return inside(frozen, args.row, args.paired, args.turns)
-        return server(frozen, args.host, args.output, args.row, args.paired, args.turns, args.chromium)
+            return inside(frozen, args.row, args.paired, args.turns, args.batch)
+        return server(frozen, args.host, args.output, args.row, args.paired, args.turns, args.batch, args.chromium)
     except (Refused, OSError, ValueError, KeyError, TypeError) as exc:
         print('GROUNDED_REFUSED', str(exc) if isinstance(exc, Refused) else type(exc).__name__, file=sys.stderr)
         return 2

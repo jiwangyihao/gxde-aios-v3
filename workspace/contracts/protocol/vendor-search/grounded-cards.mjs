@@ -11,7 +11,8 @@ const hash = text => createHash('sha256').update(text).digest('hex');
 const report = { phase, cards: [], prompts: 0, otherOrigins: 0 };
 let context, page, stage = 'start';
 
-async function inspect({turn, callId, meta, error, toolTextSha256, querySha256, replySha256}) {
+async function inspect({turn, callId, meta, error, toolTextSha256, querySha256, queryHashes, replySha256}) {
+  const batch = queryHashes !== undefined;
   assert.ok(Number.isSafeInteger(turn));
   assert.match(callId, /^call_[a-f0-9]+$/);
   const state = error ? 'error' : 'ok';
@@ -49,25 +50,37 @@ async function inspect({turn, callId, meta, error, toolTextSha256, querySha256, 
     })));
     assert.deepEqual(observed.sources, meta.sources.map((s,i)=>({number:i+1,...s})));
     observed.answer = (await detail.locator(':scope > div').first().innerText()).trim();
-    assert.equal(observed.answer,meta.answer);
+    if (batch) {
+      // The card renders Markdown headings and soft line breaks, not raw Markdown.
+      const headings = await detail.getByRole('heading').allInnerTexts();
+      assert.deepEqual(headings.map(hash), queryHashes);
+      const compact = text => text.replace(/\s+/g, ' ').trim();
+      assert.equal(compact(observed.answer), compact(meta.answer.replace(/^### /gm, '')));
+    } else assert.equal(observed.answer,meta.answer);
   }
   stage = 'assistant-' + turn;
-  const label = error ? 'No verifiable source for this query.' : turn === 1 ? 'Based on the sources:' : 'Second answer:';
+  const label = batch ? (error ? 'The combined search failed.' : 'Weather:')
+    : error ? 'No verifiable source for this query.' : turn === 1 ? 'Based on the sources:' : 'Second answer:';
   const reply = page.locator('[data-chat-node-key][data-chat-turn="' + turn + '"]').filter({hasText:label});
   await reply.waitFor();
   await reply.scrollIntoViewIfNeeded();
   const citations = await reply.locator('a[href]').evaluateAll(nodes => nodes.map(a=>({title:a.innerText.trim(),url:a.href})));
-  assert.deepEqual(citations,meta?.sources ?? []);
+  const sources = meta?.sources ?? [];
+  // The shared source appears in both clauses but only once in the merged card.
+  assert.deepEqual(citations, batch && !error ? [sources[0], sources[2], sources[1], sources[0]] : sources);
   const text = (await reply.innerText()).trim();
-  const expected = error ? label : label + ' ' + meta.answer + ' ' + citations.map(s=>s.title).join(' ');
+  const expected = error ? label : batch ? 'Weather: Alpha Beta. Sea: Gamma Alpha.'
+    : label + ' ' + meta.answer + ' ' + citations.map(s=>s.title).join(' ');
   assert.equal(text,expected);
-  const markdown = error ? label : label + ' ' + meta.answer + ' ' + citations.map(s=>'['+s.title+']('+s.url+')').join(' ');
+  const links = citations.map(s=>'['+s.title+']('+s.url+')');
+  const markdown = error ? label : batch ? 'Weather: '+links[0]+' '+links[1]+'. Sea: '+links[2]+' '+links[3]+'.'
+    : label + ' ' + meta.answer + ' ' + links.join(' ');
   assert.equal(hash(markdown),replySha256);
   observed.reply = {text,citations,sha256:hash(markdown)};
-  // Failed rows replace the query summary with the error. Inspect the input
-  // of this exact call after checking its chat reply, since Inspect changes views.
+  // Inspect the full argument array when the summary is replaced by an error
+  // or when a multi-query card repeats its queries as headings.
   let queryView = card;
-  if (error) {
+  if (error || batch) {
     stage = 'inspect-input-' + turn;
     await card.getByRole('button', {name:'Inspect', exact:true}).click();
     await page.locator('[data-trajectory-row-key][data-kind="tool"][aria-selected="true"]').waitFor();
@@ -75,9 +88,10 @@ async function inspect({turn, callId, meta, error, toolTextSha256, querySha256, 
     queryView = page.locator('#trajectory-detail-panel[aria-labelledby="trajectory-detail-input"]');
   }
   const queries = (await queryView.innerText()).match(/local-query-[a-f0-9-]+/gi) ?? [];
-  assert.deepEqual(queries.map(hash), [querySha256]);
-  observed.querySha256 = hash(queries[0]);
-  observed.queryView = error ? 'trajectory-input' : 'search-card';
+  assert.deepEqual(queries.map(hash), queryHashes ?? [querySha256]);
+  if (batch) observed.queryHashes = queries.map(hash);
+  else observed.querySha256 = hash(queries[0]);
+  observed.queryView = error || batch ? 'trajectory-input' : 'search-card';
 }
 
 async function observe({login, sessionId, workspaceId, records}) {
