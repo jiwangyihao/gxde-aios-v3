@@ -2,9 +2,9 @@
 """F115: physical settings acceptance on a new, isolated X11 desktop.
 
 The outer launcher never opens a display or a bus. Only the shipping Qt UI
-writes the web profile; host.py supplies a passive observer, not a controller.
-Run explicitly with --app, --node, --cli and --artifacts. No model or tool is
-called. Linux user/mount/PID/network namespaces, Xvfb, Openbox, xdotool,
+writes the MCP profile. The chat case sends one Qt prompt through a private
+loopback model; the repair/remove cases exercise the native tool dispatcher.
+Other cases do neither. Linux user/mount/PID/network namespaces, Xvfb, Openbox, xdotool,
 xdpyinfo, xprop, ip, dbus-daemon and Python dbus are runtime prerequisites.
 """
 from __future__ import annotations
@@ -674,6 +674,11 @@ def startup_failure(args, root, host, ui, result):
 
 
 def worker(args):
+    with ExitStack() as receivers:
+        return _worker(args, receivers)
+
+
+def _worker(args, receivers):
     result = {"feature": "F115", "status": "failed", "phase": "isolation",
               "desktops": [], "stages": [], "exits": []}
     try:
@@ -702,7 +707,12 @@ def worker(args):
         args.sample_command.symlink_to(args.node)
         require(ENV_KEY not in os.environ and args.sample_command.resolve(strict=True) == args.node,
                 'marked-sample-not-owned')
-        extra = host.prepare(root, root_home, node=args.node, cli=args.cli, entry=args.entry, paired=bool(args.pair))
+        model = None
+        if args.pair == 'chat':
+            from chat import loopback
+            model = receivers.enter_context(loopback(result))
+        extra = host.prepare(root, root_home, node=args.node, cli=args.cli, entry=args.entry,
+                             paired=args.pair in ('repair', 'remove'), model=model)
         official_home_patch = root_home / 'cordis.patch.yml'
         official_home_sha = digest_file(official_home_patch)
         require(type(extra) is dict and all(type(k) is str and type(v) is str for k, v in extra.items()),
@@ -736,7 +746,7 @@ def worker(args):
             stack.callback(ui.cleanup)
             if args.pair:
                 from paired import journey as paired_journey
-                paired_journey(args, root, host, ui, result, sys.modules[__name__])
+                paired_journey(args, root, host, ui, result, sys.modules[__name__], model=model)
             elif args.startup_failure:
                 startup_failure(args, root, host, ui, result)
             else:
@@ -753,6 +763,9 @@ def worker(args):
             if args.startup_failure or args.pair:
                 require(streams, 'no-persisted-log-coverage')
                 require(result['actionableFailure'], 'missing-actionable-startup-failure')
+        if model is not None:
+            model.verify()
+            model.window.save(args.artifacts / 'chat.png')
         result.update(status="passed", phase="complete")
     except Exception as error:
         result["error"] = {"type": type(error).__name__}
@@ -779,7 +792,7 @@ def main():
     parser.add_argument('--qml-import', type=Path, help='Genuine GXTK7 QML import root')
     scenario = parser.add_mutually_exclusive_group()
     scenario.add_argument('--startup-failure', choices=('exit', 'diagnostic'))
-    scenario.add_argument('--pair', choices=('repair', 'remove'))
+    scenario.add_argument('--pair', choices=('repair', 'remove', 'chat'))
     parser.add_argument("--private-worker", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     os.umask(0o077)

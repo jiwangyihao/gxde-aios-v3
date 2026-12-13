@@ -664,7 +664,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GXDE_TEST_F115_INSTALLED_PREFIX)
             --qml-import "${GXDE_GXTK7_QML_ROOT}" --artifacts "${CMAKE_BINARY_DIR}/artifacts/f115-${failure}")
         set_tests_properties(mcp_stdio_startup_${failure}_x11 PROPERTIES LABELS "integration;private-x11;installed" TIMEOUT 250)
     endforeach()
-    foreach(change IN ITEMS repair remove)
+    foreach(change IN ITEMS repair remove chat)
         add_test(NAME mcp_stdio_pair_${change}_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
             "${CMAKE_CURRENT_SOURCE_DIR}/f115/settings_x11.py" --pair "${change}"
             --app "${f115_install}/${CMAKE_INSTALL_BINDIR}/gxde-aios-desktop"

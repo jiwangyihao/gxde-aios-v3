@@ -42,7 +42,7 @@ def _process(pid):
     return int(fields[1]), fields[19]
 
 
-def prepare(root: Path, dsh_home: Path, *, node: Path, cli: Path, entry: Path, paired=False) -> dict[str, str]:
+def prepare(root: Path, dsh_home: Path, *, node: Path, cli: Path, entry: Path, paired=False, model=None) -> dict[str, str]:
     """Prepare only the official home overlay, before Qt or its host is started.
 
     The caller owns unshare, private X11/dbus, and the Qt process. Capture
@@ -72,7 +72,8 @@ def prepare(root: Path, dsh_home: Path, *, node: Path, cli: Path, entry: Path, p
     _require(node.is_absolute() and cli.is_absolute(), 'stock runtime paths must be absolute')
     package = json.loads((cli.parent.parent / 'package.json').read_text())
     _require(package['version'] == '0.2.2-rc.1', 'unexpected stock CLI version')
-    _require(not paired or entry != cli, 'paired case requires the installed managed Host')
+    _require(not (paired or model) or entry != cli, 'paired case requires the installed managed Host')
+    _require(not (paired and model), 'chat must not load the direct dispatcher')
     observer = Path(__file__).resolve().with_name('observer.mjs')
     sample = observer.with_name('readonly.mjs')
     config = {
@@ -85,6 +86,7 @@ def prepare(root: Path, dsh_home: Path, *, node: Path, cli: Path, entry: Path, p
         'cli': str(entry), 'observer': str(observer), 'sample': str(sample),
         'preloaded': entry == cli,
         'paired': paired,
+        'chat': model is not None,
     }
     _require(os.access(config['node'], os.X_OK), 'stock Node is not executable')
     config['hashes'] = {key: _sha256(config[key]) for key in ('node', 'cli', 'observer', 'sample')}
@@ -97,7 +99,9 @@ def prepare(root: Path, dsh_home: Path, *, node: Path, cli: Path, entry: Path, p
         'workspace-changes', 'tool-working-directory', 'directory-picker',
         'open-in-app', 'ui-sidebar-browser', 'preset-minimal', 'preset-ptc', 'preset-cordis',
     )
-    patches = [{'id': entry, 'disabled': True} for entry in disabled]
+    patches = [{'id': entry, 'disabled': True} for entry in disabled if not (model and entry == 'llm-pi-ai')]
+    if model:
+        patches.extend(model.patches)
     patches += [
         # Qt consumes the real authenticated ready line privately. Suppressing
         # it would prevent the shipping OwnedEngine from connecting.
@@ -118,6 +122,8 @@ def prepare(root: Path, dsh_home: Path, *, node: Path, cli: Path, entry: Path, p
         'DSH_TELEMETRY_DISABLED': '1', 'OTEL_SDK_DISABLED': 'true',
         'NODE_USE_ENV_PROXY': '0', 'NO_PROXY': '*', 'no_proxy': '*',
     }
+    if model:
+        env.update(model.environment)
     if config['preloaded']:
         env['NODE_OPTIONS'] = '--import=' + observer.as_uri()
     for key in ('HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy'):

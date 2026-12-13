@@ -249,7 +249,7 @@ export async function apply(ctx) {
   state.notify = notify;
   ctx.on('tools/change', notify);
   const pair = state.config.paired ? (await import('./owned-notes.mjs')).ownedNotes(ctx, state.config.root) : null;
-  ctx.on('tools/result', () => { state.hostToolResults++; notify(); }, {global: Boolean(pair)});
+  ctx.on('tools/result', () => { state.hostToolResults++; notify(); }, {global: Boolean(pair || state.config.chat)});
   const server = net.createServer(socket => {
     clients.add(socket);
     socket.on('error', () => socket.destroy());

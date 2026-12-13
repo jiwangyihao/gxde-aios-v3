@@ -10,22 +10,26 @@ PEER = 'f115_peer'
 WARNING = 'MCP stdio 启动失败。请检查程序、参数和环境，保存并启用后重启本机引擎。'
 
 
-def journey(args, root, host, ui, result, driver):
+def journey(args, root, host, ui, result, driver, *, model=None):
     require = driver.require
     require(args.entry != args.cli, 'pair-requires-managed-installation')
     repair = args.pair == 'repair'
-    order = [PEER, HEALTHY] if repair else [HEALTHY, PEER]
+    diagnostic = repair or args.pair == 'chat'
+    order = [PEER, HEALTHY] if diagnostic else [HEALTHY, PEER]
     failure = driver.HERE / 'startup-error.mjs'
     log = root / 'f115-startup-exits.jsonl'
     overlay = root / 'dsh/gxde-desktop-mcp-stdio.json'
-    result.update(pair=args.pair, order=order, uiChecks=[], sampleFailureSha256=driver.digest_file(failure),
-                  pairDriverSha256=driver.digest_file(driver.HERE / 'owned-notes.mjs'))
+    result.update(pair=args.pair, order=order, uiChecks=[], sampleFailureSha256=driver.digest_file(failure))
+    if model is None:
+        result['pairDriverSha256'] = driver.digest_file(driver.HERE / 'owned-notes.mjs')
 
     def entry(name, failing=False):
         sample = failure if failing else args.sample
-        flag = ('--diagnostic' if repair else '--exit') if failing else '--stdio'
-        return {'name': name, 'command': str(args.sample_command), 'args': [str(sample), flag, ARG_MARK],
-                'env': {'F115_SAMPLE': 'public', 'F115_PAIR_SERVICE': name, ENV_KEY: ENV_VALUE}}
+        flag = ('--diagnostic' if diagnostic else '--exit') if failing else '--stdio'
+        env = {'F115_SAMPLE': 'public', 'F115_PAIR_SERVICE': name, ENV_KEY: ENV_VALUE}
+        if model and not failing:
+            env['F115_CHAT_RECEIPT'] = '1'
+        return {'name': name, 'command': str(args.sample_command), 'args': [str(sample), flag, ARG_MARK], 'env': env}
 
     def saved(names, enabled, broken):
         # Qt is the only writer. Check the exact saved identity and configuration without exporting it.
@@ -127,8 +131,8 @@ def journey(args, root, host, ui, result, driver):
         expected = [hashlib.sha256(os.fsencode(v)).hexdigest() for v in
                     (args.sample_command, ARG_MARK, ENV_KEY, ENV_VALUE)]
         require(len(raw) == 2 and raw[0]['pid'] != raw[1]['pid'] and all(
-            row['input'] == expected and row['code'] == (42 if repair else 41)
-            and row['stderrBytes'] == (35 if repair else 0) for row in raw), 'unexpected-failed-child-or-retry')
+            row['input'] == expected and row['code'] == (42 if diagnostic else 41)
+            and row['stderrBytes'] == (35 if diagnostic else 0) for row in raw), 'unexpected-failed-child-or-retry')
         return [{k: row[k] for k in ('pid', 'ppid', 'code', 'stderrBytes')} for row in raw]
 
     def call(stage, repaired=False):
@@ -174,6 +178,11 @@ def journey(args, root, host, ui, result, driver):
     rows('failed-pair', order, True)
     result['actionableFailure'] = True
     failures = result['failureExits'] = failed_exits()
+    if model is not None:
+        from chat import send_note
+        send_note(args, root, host, ui, result, driver, model, scan)
+        require(failed_exits() == failures, 'unexpected-failed-peer-restart')
+        return
     first = call('healthy-during-peer-failure')
     require(all(c['ppid'] == first['host']['pid'] for c in failures), 'unrelated-failing-process')
     result['phase'] = 'edit-peer'
