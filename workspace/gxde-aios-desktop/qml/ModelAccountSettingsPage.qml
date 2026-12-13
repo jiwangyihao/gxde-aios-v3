@@ -19,6 +19,8 @@ Item {
     property bool initialized: false
     readonly property bool writing: controller.draftMode === "create" || controller.draftMode === "edit"
     readonly property bool choosing: editing && controller.available && !controller.busy && controller.draftMode === ""
+    readonly property Item overviewEntry: accountBox.enabled ? accountBox : addButton.enabled ? addButton
+        : reloadButton.visible && reloadButton.enabled ? reloadButton : null
     readonly property var selected: controller.selectedAccount
     readonly property Item feedback: writing ? draftFeedback : controller.draftMode === "delete" ? deleteFeedback
         : controller.draftMode === "revoke" ? revokeFeedback : overviewFeedback
@@ -44,9 +46,8 @@ Item {
     }
 
     function focusOverview() {
-        if (!editing || controller.busy) return
-        const target = accountBox.enabled ? accountBox : addButton.enabled ? addButton : reloadButton
-        target.forceActiveFocus(Qt.TabFocusReason)
+        if (!overviewEntry) return
+        overviewEntry.forceActiveFocus(Qt.TabFocusReason)
         feedbackReady(feedback)
     }
     function syncDraft() {
