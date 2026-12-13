@@ -4,7 +4,7 @@
 
 **本轮原版视觉对标通过 4/4 组。** [逐页同状态实拍对照](docs/real-device-qa/GXDE-VISUAL-BASELINE.md)；外观不计入功能数。
 
-最新验收证据：**2026-12-13 07:30:18**；统计截至 **2026-12-13 08:00:13**（均为北京时间）。[统计基线 `b7cf67e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b7cf67e33548a1dca6ca9e89d7aca5c9c0efdb2d) · [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
+最新验收证据：**2026-12-13 08:22:06**；统计截至 **2026-12-13 08:57:59**（均为北京时间）。[统计基线 `ba9030b`](https://github.com/jiwangyihao/gxde-aios-v3/commit/ba9030be4b8b81cfb067a9721a4bbcc4a1ca1376) · [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
 
 GXDE 桌面使用 DSH 内核。[运行与安装](#官方-dsh-发行入口) · [源码导航](#文件导航) · [逐项台账](workspace/contracts/COVERAGE_MATRIX.json) · [实拍与已知问题](docs/real-device-qa/PROGRESS.md)
 
@@ -15,7 +15,7 @@ GXDE 桌面使用 DSH 内核。[运行与安装](#官方-dsh-发行入口) · [�
 | 最终归属 | 条目总数 | 代码已合入 | 隔离功能通过 | 功能实机通过 | 剩余功能 |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 官方 DSH 直接承载 | 36 | 30 | 17 | 22 | **8** |
-| DSH + 桌面接入 | 65 | 51 | 33 | 36 | **25** |
+| DSH + 桌面接入 | 65 | 52 | 33 | 36 | **25** |
 | GXDE 桌面产品 | 43 | 41 | 35 | 26 | **7** |
 | 已取消（F111） | 1 | 0 | 0 | 0 | **0** |
 
@@ -106,8 +106,8 @@ F001、F002、F003、F004、F006、F007、F008、F009、F011、F012、F013、F01
 | N08 · 可插拔静态形象、逐作品署名、关闭和缺包 | 部分实现：星小火随独立数据包安装，首次显示带逐图署名，关闭后重启仍隐藏。运行中换色同步切换图片与署名。同版本覆盖恢复缺失署名，卸载保留其他形象包与用户设置。 立绘已放大，主窗只留两行署名，完整出处和许可可在详情中复制。 侧栏和设置页许可窗的选中文字对比度实测为浅色 6.69:1、深色 7.35:1。 移动发行目录后，选装包的两张图和许可仍能读到。 Windows 和 macOS 选装 ZIP 已核对目录层级，Linux 测试能读回两张图和许可。 | 在正式系统安装及目标平台复验形象显示和设置。 |
 N03 公开源码核对点：[真实模型接收端的字节/来源断言](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/tests/attachments/verify.py#L78-L113)、[仅本机预览提示](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/AttachmentPreviewDialog.qml#L58-L64)、[明确发送边界](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/ChatComposer.qml#L193-L197)。源码可审计，不公开私有原始收件或截图。
 ## 最近合入（日期为提交的北京时间）
-- **2026-12-13 · 其他主线：** [M9 DOCS: 把恢复时的文件行数改为实际追加的标记数 · `b7cf67e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b7cf67e33548a1dca6ca9e89d7aca5c9c0efdb2d)；[M9 DOCS: 分开记录断线恢复、设置子窗和设备文件校验 · `dadcc67`](https://github.com/jiwangyihao/gxde-aios-v3/commit/dadcc676cea78601c329fdac95b0f67b8e69e7cf)；[W7 F114: 验证一次授权写入后丢失回包与断线的原生会话恢复 · `f3c760f`](https://github.com/jiwangyihao/gxde-aios-v3/commit/f3c760f996df375c9ab73c4200d12666bed79321)；[M9 DOCS: 同步首窗、作业及委派的分项验收 · `8b32680`](https://github.com/jiwangyihao/gxde-aios-v3/commit/8b32680bed0669f5d45da605a11437fcd746b197)；[M9 DOCS: 分开记录首窗、委派取消和后台作业的验收 · `79beb7e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/79beb7e65cf7d99ca9bce746b0fe54737d5ec0ad)。
-- **2026-12-12 · 其他主线：** [M9 DOCS: 同步 DeepSeek 与旧客户端的分项证据 · `34c5c22`](https://github.com/jiwangyihao/gxde-aios-v3/commit/34c5c22f6c6eaf87986915291b18cf9790237991)；[M9 DOCS: 补记 DeepSeek 实机四档及旧 Java 文件审批实测 · `2ef6255`](https://github.com/jiwangyihao/gxde-aios-v3/commit/2ef62555e644d9978c5dd3e3eff8998b0cfda34b)；[M9 DOCS: 同步费用页证据与实机进度 · `4b5cbe8`](https://github.com/jiwangyihao/gxde-aios-v3/commit/4b5cbe8ee279338d2596836b22ee9e533e7967e7)。
+- **2026-12-13 · 其他主线：** [M9 DOCS: 随八节设置撤下旧截图并保留历史索引 · `ba9030b`](https://github.com/jiwangyihao/gxde-aios-v3/commit/ba9030be4b8b81cfb067a9721a4bbcc4a1ca1376)；[M9 DOCS: 更新断线恢复的准确写入证据与验收矩阵 · `53b6d66`](https://github.com/jiwangyihao/gxde-aios-v3/commit/53b6d663831bdd7bf8886e256e9b4e7a880a8b48)；[M9 DOCS: 把恢复时的文件行数改为实际追加的标记数 · `b7cf67e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/b7cf67e33548a1dca6ca9e89d7aca5c9c0efdb2d)；[M9 DOCS: 分开记录断线恢复、设置子窗和设备文件校验 · `dadcc67`](https://github.com/jiwangyihao/gxde-aios-v3/commit/dadcc676cea78601c329fdac95b0f67b8e69e7cf)；[W7 F114: 验证一次授权写入后丢失回包与断线的原生会话恢复 · `f3c760f`](https://github.com/jiwangyihao/gxde-aios-v3/commit/f3c760f996df375c9ab73c4200d12666bed79321)；[M9 DOCS: 同步首窗、作业及委派的分项验收 · `8b32680`](https://github.com/jiwangyihao/gxde-aios-v3/commit/8b32680bed0669f5d45da605a11437fcd746b197)；[M9 DOCS: 分开记录首窗、委派取消和后台作业的验收 · `79beb7e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/79beb7e65cf7d99ca9bce746b0fe54737d5ec0ad)。
+- **2026-12-12 · 其他主线：** [M9 DOCS: 同步 DeepSeek 与旧客户端的分项证据 · `34c5c22`](https://github.com/jiwangyihao/gxde-aios-v3/commit/34c5c22f6c6eaf87986915291b18cf9790237991)。
 
 ## 发布前 TODO
 - 优先完成 GXDE OS 本土控件清单，逐页核对菜单、长文、反馈、文件确认和焦点；用同版真机实拍验收。
