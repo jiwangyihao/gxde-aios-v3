@@ -1,6 +1,6 @@
-// Linux: node test/installed-voice-input.mjs HOST_ROOT CHROMIUM NEW_PRIVATE_OUTPUT [cancel|denied ASSET_DIR]
-// Default: cancel the unprepared setup. The two offline cases use Chromium's
-// synthetic microphone, not a host device, and only the installed Web controls.
+// Linux: node test/installed-voice-input.mjs HOST_ROOT CHROMIUM NEW_PRIVATE_OUTPUT [cancel|denied|transcribe ASSET_DIR]
+// Default: cancel unprepared setup. Offline cases use only Chromium synthetic
+// input. Transcription requires local FFmpeg with the flite filter.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
@@ -11,19 +11,24 @@ import { createRequire } from 'node:module';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
 import { contextHome } from './context-host.mjs';
 
 const hostDir = '/mnt/host', testDir = '/mnt/qa', home = '/tmp/home', out = '/mnt/results';
 const node = `${hostDir}/node_modules/node/bin/node`;
 const bundle = '@deepseek-ai/dsh-experimental-voice-input-bundle';
-const draft = 'Keep this draft', message = draft + ' as text only.', reply = 'Local text received.';
+const draft = 'Keep this draft', continuation = ' as text only.', reply = 'Local text received.';
+const phrase = 'Hello world. This is a test.';
+const initialText = scenario => scenario === 'transcribe' ? draft + ': ' : draft;
+const submission = report => report.scenario === 'transcribe'
+  ? initialText(report.scenario) + report.transcript.text : draft + continuation;
 const model = { provider: 'voice-check', model: 'private-text' };
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const save = (file, value) => writeFileSync(file, JSON.stringify(value, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
 const load = file => JSON.parse(readFileSync(file));
 
 function server(host, chrome, output, scenario = 'setup', assets) {
-  assert.ok(['setup', 'cancel', 'denied'].includes(scenario));
+  assert.ok(['setup', 'cancel', 'denied', 'transcribe'].includes(scenario));
   assert.ok(scenario === 'setup' ? assets === undefined : !!assets);
   host = realpathSync(host);
   chrome = realpathSync(chrome);
@@ -134,6 +139,7 @@ async function listen(report) {
           return part.text;
         }).join(''));
       report.wireUserHashes = users.map(hash);
+      const message = submission(report);
       const typed = users.indexOf(message);
       assert.ok(typed >= 0 && typed === users.lastIndexOf(message));
       hit.textSha256 = report.wireUserHashes[typed];
@@ -178,9 +184,8 @@ async function start(receiver) {
   return startHost({ patchFiles: [file], args: ['--port', '0'] });
 }
 
-// Passive Chromium coverage of the installed module. Cancelling must release
-// the live track, not take the stop-and-transcribe path. A denied attempt must
-// reach the browser without ever acquiring a track.
+// Passive Chromium coverage: distinguish stop-and-transcribe from cancellation
+// and from a permission failure before a track was acquired.
 function recordingCoverage(entries, scenario) {
   const modules = entries.filter(e => e.source?.includes('function VoiceSetupDialog('));
   assert.equal(modules.length, 1);
@@ -192,11 +197,13 @@ function recordingCoverage(entries, scenario) {
     ...(scenario === 'setup' ? {} : {
       finish: 'async stop(maxDurationSeconds)', release: 'async release()',
       stopTrack: 'this.stream?.getTracks().forEach((track) =>',
+      ...(scenario === 'transcribe' ? { finishTrack: 'this.stream?.getTracks().forEach((track) =>' } : {}),
     }),
   })) {
-    // stop() and release() both stop tracks. A cancelled recording never
-    // enters stop(), so only count the callback inside release().
-    const offset = source.indexOf(signature, name === 'stopTrack' ? source.indexOf('async release()') : 0);
+    // stop() ends the live track; release() also cleans up on every exit.
+    const start = name === 'stopTrack' ? source.indexOf('async release()') :
+      name === 'finishTrack' ? source.indexOf('async stop(maxDurationSeconds)') : 0;
+    const offset = source.indexOf(signature, start);
     assert.ok(offset >= 0, name);
     const ranges = functions.map(fn => fn.ranges[0]).filter(r => r.startOffset >= offset &&
       r.startOffset < offset + signature.length && r.endOffset > offset + signature.length);
@@ -208,15 +215,89 @@ function recordingCoverage(entries, scenario) {
   assert.equal(calls.capture, attempts);
   assert.equal(calls.microphone, attempts);
   if (attempts) {
-    assert.equal(calls.finish, 0);
+    assert.equal(calls.finish, scenario === 'transcribe' ? 1 : 0);
     assert.equal(calls.release, 1);
-    assert.equal(calls.stopTrack, scenario === 'cancel' ? 1 : 0);
+    assert.equal(calls.stopTrack, scenario === 'denied' ? 0 : 1);
+    if (scenario === 'transcribe') assert.equal(calls.finishTrack, 1);
   }
   return { ...calls, sourceSha256: hash(source) };
 }
 
+function synthesize(report) {
+  const path = join(out, 'phrase.wav');
+  const voice = 'rms';
+  const result = spawnSync('/usr/bin/ffmpeg', ['-nostdin', '-hide_banner', '-loglevel', 'error', '-n',
+    '-f', 'lavfi', '-i', `flite=text=${phrase}:voice=${voice}`, '-af', 'adelay=500:all=1,apad=pad_dur=0.5',
+    '-ar', '48000', '-ac', '1', '-c:a', 'pcm_s16le', '-bitexact', path], { timeout: 6000, stdio: 'ignore' });
+  report.synthesis = { phrase, voice, code: result.status, signal: result.signal };
+  assert.ifError(result.error);
+  assert.equal(result.status, 0);
+  const wav = readFileSync(path);
+  assert.equal(wav.toString('ascii', 36, 40), 'data');
+  const seconds = wav.readUInt32LE(40) / wav.readUInt32LE(28);
+  assert.ok(seconds > 1 && seconds < 10);
+  Object.assign(report.synthesis, { seconds, bytes: wav.length, sha256: hash(wav) });
+}
+
+// Keep a read-only handle to the same browser recorder across the click.
+// Neither the MediaRecorder constructor nor the page's media APIs are patched.
+async function observeRecorder(cdp) {
+  const objectGroup = 'dictation';
+  const { result } = await cdp.send('Runtime.evaluate', { expression: 'MediaRecorder.prototype', objectGroup });
+  const { objects } = await cdp.send('Runtime.queryObjects', { prototypeObjectId: result.objectId, objectGroup });
+  return async () => {
+    const { result: { value } } = await cdp.send('Runtime.callFunctionOn', {
+      objectId: objects.objectId, returnByValue: true, functionDeclaration: `function () {
+        return this.map(recorder => ({ state: recorder.state, tracks: recorder.stream.getAudioTracks()
+          .map(track => ({ id: track.id, state: track.readyState })) }));
+      }`,
+    });
+    assert.equal(value.length, 1);
+    assert.equal(value[0].tracks.length, 1);
+    return value[0];
+  };
+}
+
+async function stopAndTranscribe(page, cdp, activity, report) {
+  const readRecorder = await observeRecorder(cdp);
+  const before = report.recorderBefore = await readRecorder();
+  assert.equal(before.state, 'recording');
+  assert.equal(before.tracks[0].state, 'live');
+  // Let the one-shot file finish after the first measured waveform sample.
+  await delay(Math.ceil(report.synthesis.seconds * 1000));
+  report.stage = 'stop-and-transcribe';
+  const [response] = await Promise.all([
+    page.waitForResponse(r => new URL(r.url()).pathname === '/api/speech/transcribe', { timeout: 20000 }),
+    activity.getByRole('button', { name: 'Stop and transcribe', exact: true }).click(),
+  ]);
+  const after = report.recorderAfter = await readRecorder();
+  await cdp.send('Runtime.releaseObjectGroup', { objectGroup: 'dictation' });
+  assert.deepEqual(after, { state: 'inactive', tracks: [{ id: before.tracks[0].id, state: 'ended' }] });
+  const request = response.request().postDataJSON();
+  const { providerId, language, audioBase64 } = request.payload.args.request;
+  const wav = Buffer.from(audioBase64, 'base64');
+  report.recognition = { rpcId: request.rpcId, providerId, language, status: response.status(),
+    bytes: wav.length, sha256: hash(wav), sampleRate: wav.readUInt32LE(24) };
+  assert.equal(providerId, report.provider.id);
+  assert.equal(report.recognition.sampleRate, 16000);
+  assert.equal(response.status(), 200);
+  const frame = await response.json();
+  assert.ok(request.rpcId && frame.rpcId === request.rpcId);
+  report.recognition.ok = frame.result.ok;
+  assert.equal(frame.result.ok, true);
+  const { text, audioSeconds, inferenceSeconds } = frame.result.value;
+  report.transcript = { text, audioSeconds, inferenceSeconds };
+  assert.equal(audioSeconds, (wav.length - 44) / 32000);
+  assert.ok(inferenceSeconds > 0);
+  // Match the spoken words, but compare the exact returned punctuation and
+  // casing separately in the draft, session event, and model receipt.
+  const words = value => value.toLowerCase().match(/[a-z]+/g);
+  assert.deepEqual(words(text), words(phrase));
+}
+
 async function microphoneJourney(page, report, trigger, capture) {
-  const recording = report.scenario === 'cancel';
+  const recording = report.scenario !== 'denied';
+  const transcribe = report.scenario === 'transcribe';
   const activity = page.locator('[data-voice-activity]');
   const audio = report.audio = [];
   const cdp = await page.context().newCDPSession(page);
@@ -247,16 +328,21 @@ async function microphoneJourney(page, report, trigger, capture) {
     assert.equal(report.feedback, 'Microphone access is disabled. Allow it in browser and system settings.');
     await capture('denied', 'feedback');
   }
-  report.stage = recording ? 'cancel' : 'dismiss';
-  await activity.getByRole('button', { name: 'Cancel', exact: true }).click();
+  if (transcribe) await stopAndTranscribe(page, cdp, activity, report);
+  else {
+    report.stage = recording ? 'cancel' : 'dismiss';
+    await activity.getByRole('button', { name: 'Cancel', exact: true }).click();
+  }
   await activity.waitFor({ state: 'detached' });
   await trigger.waitFor();
   assert.ok(await trigger.isEnabled());
-  await capture(recording ? 'cancelled' : 'dismissed');
+  await capture(transcribe ? 'transcribed' : recording ? 'cancelled' : 'dismissed');
   if (recording) {
-    const [id] = new Set(audio.map(row => row.id));
-    assert.ok(audio.every(row => row.id === id));
-    assert.ok(audio.some(row => row.stage === 'cancel' && ['closed', 'destroyed'].includes(row.state)));
+    // Resampling creates a separate offline context. Only the live recording
+    // context can witness microphone shutdown.
+    const { id } = audio.find(row => row.stage === 'recording' && row.state === 'running');
+    if (!transcribe) assert.ok(audio.every(row => row.id === id));
+    assert.ok(audio.some(row => row.id === id && row.stage === report.stage && ['closed', 'destroyed'].includes(row.state)));
   } else assert.deepEqual(audio, []);
   await cdp.detach();
 }
@@ -264,6 +350,7 @@ async function microphoneJourney(page, report, trigger, capture) {
 async function browserJourney(ctx, executable, report) {
   const { scenario } = report;
   const setup = scenario === 'setup';
+  const transcribe = scenario === 'transcribe';
   const require = createRequire(join(hostDir, 'package.json'));
   const { chromium } = require('playwright');
   const login = new URL(ctx.connection.authenticatedUrl(ctx.webApp.getAdvertisedUrl()));
@@ -289,6 +376,7 @@ async function browserJourney(ctx, executable, report) {
     env: { HOME: home, TMPDIR: join(home, 'tmp'), XDG_RUNTIME_DIR: join(home, 'runtime'),
       XDG_CACHE_HOME: join(home, 'cache'), XDG_CONFIG_HOME: join(home, 'config'), PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' },
     args: [setup ? '--disable-audio-input' : '--use-fake-device-for-media-stream',
+      ...(transcribe ? [`--use-file-for-fake-audio-capture=${out}/phrase.wav%noloop`] : []),
       '--disable-audio-output', '--no-proxy-server', '--disable-background-networking',
       '--disable-component-update', '--disable-sync', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
   });
@@ -300,7 +388,7 @@ async function browserJourney(ctx, executable, report) {
       acceptDownloads: false, serviceWorkers: 'block' });
     assert.deepEqual(await context.cookies(), []);
     // Chromium denies every permission omitted from this per-origin list.
-    if (!setup) await context.grantPermissions(scenario === 'cancel' ? ['microphone'] : [], { origin });
+    if (!setup) await context.grantPermissions(scenario === 'denied' ? [] : ['microphone'], { origin });
     await context.route('**/*', route => {
       if (new URL(route.request().url()).origin === origin) return route.continue();
       traffic.otherOrigins++;
@@ -399,18 +487,18 @@ async function browserJourney(ctx, executable, report) {
       assert.deepEqual(phases, expectedPhase ? [expectedPhase] : []);
       if (label !== 'reply') {
         assert.equal(snapshot.setupVisible, label === 'setup');
-        assert.equal(value, label === 'continued' ? message : draft);
+        assert.equal(value, ['continued', 'transcribed'].includes(label) ? submission(report) : initialText(scenario));
         assert.deepEqual([snapshot.prompts, snapshot.hostPrompts, snapshot.streams, snapshot.hits], [0, 0, 0, 0]);
       }
     };
     report.stage = 'draft';
     await composer.click();
-    await composer.pressSequentially(draft);
+    await composer.pressSequentially(initialText(scenario));
     await trigger.waitFor({ state: 'visible' });
     assert.equal(await trigger.getAttribute('aria-haspopup'), setup ? 'dialog' : null);
     report.microphone = await page.evaluate(async () => (await navigator.permissions.query({name: 'microphone'})).state);
     if (setup) assert.notEqual(report.microphone, 'granted');
-    else assert.equal(report.microphone, scenario === 'cancel' ? 'granted' : 'denied');
+    else assert.equal(report.microphone, scenario === 'denied' ? 'denied' : 'granted');
     await capture('draft');
     if (setup) {
       report.stage = 'voice-setup';
@@ -434,11 +522,15 @@ async function browserJourney(ctx, executable, report) {
       await dialog.waitFor({ state: 'hidden' });
       await capture('cancelled');
     } else await microphoneJourney(page, report, trigger, capture);
-    report.stage = 'continue-text';
-    await composer.click();
-    await composer.press('End');
-    await composer.pressSequentially(message.slice(draft.length));
-    await capture('continued');
+    if (!transcribe) {
+      report.stage = 'continue-text';
+      await composer.click();
+      await composer.press('End');
+      await composer.pressSequentially(continuation);
+      await capture('continued');
+    }
+    const message = submission(report);
+    report.stage = 'before-send';
     report.before = await events();
     assert.ok(!report.before.some(e => ['turn/start', 'user/message', 'assistant/message', 'tool/call'].includes(e.type)));
     assert.equal(report.receipts.length, 0);
@@ -454,7 +546,8 @@ async function browserJourney(ctx, executable, report) {
     report.stage = 'submission-correlation';
     assert.equal(traffic.otherOrigins, 0);
     assert.ok(traffic.speech.some(x => x.method === 'speech/follow'));
-    assert.ok(traffic.speech.every(x => ['speech/follow', 'speech/catalog'].includes(x.method)));
+    assert.deepEqual(traffic.speech.filter(x => !['speech/follow', 'speech/catalog'].includes(x.method)),
+      transcribe ? [{ method: 'speech/transcribe', stage: 'stop-and-transcribe' }] : []);
     assert.deepEqual(traffic.prompts, [{ method: 'session/prompt', stage: 'send' }]);
     const users = report.after.filter(row => row.type === 'user/message');
     const submissions = users.filter(row => row.source === 'user');
@@ -496,6 +589,11 @@ async function exercise(phase, executable, scenario) {
   const report = { phase, scenario, pid: process.pid, node: process.version, status: 'failed', stage: 'start', receipts: [], observations: [] };
   let host, receiver;
   try {
+    if (!enabling && scenario === 'transcribe') {
+      report.stage = 'offline-synthesis';
+      synthesize(report);
+      report.stage = 'start';
+    }
     if (!enabling && scenario !== 'setup') {
       const root = join(process.env.DSH_HOME, 'speech-to-text', 'sensevoice');
       mkdirSync(root, { recursive: true, mode: 0o700 });
@@ -528,7 +626,8 @@ async function exercise(phase, executable, scenario) {
       const state = scenario === 'setup' ? 'unprepared' : 'standby';
       assert.deepEqual(report.provider, { id: 'sensevoice-local', location: 'host-local', state });
       await browserJourney(ctx, executable, report);
-      assert.equal(speech.catalog().providers.find(p => p.id === report.provider.id).preparation.phase, state);
+      report.providerAfter = speech.catalog().providers.find(p => p.id === report.provider.id).preparation.phase;
+      assert.equal(report.providerAfter, scenario === 'transcribe' ? 'ready' : state);
     }
     report.stage = 'complete';
     report.status = 'passed';
