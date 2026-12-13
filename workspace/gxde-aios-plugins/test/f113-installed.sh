@@ -5,7 +5,8 @@ umask 077
 case "$#:${3-}" in
     2:) kinds='pty headless' ;;
     3:--resume-only) kinds=headless ;;
-    *) echo 'Usage: f113-installed.sh INSTALL_PREFIX NEW_RESULT_DIRECTORY [--resume-only]' >&2; exit 2 ;;
+    3:--arguments-only) kinds=arguments ;;
+    *) echo 'Usage: f113-installed.sh INSTALL_PREFIX NEW_RESULT_DIRECTORY [--resume-only|--arguments-only]' >&2; exit 2 ;;
 esac
 prefix=$(realpath -e -- "$1")
 test -x "$prefix/bin/gxde-aios-cli"
@@ -16,6 +17,12 @@ mkdir -- "$output/etc"
 printf '%s\n' '127.0.0.1 localhost' '::1 localhost' > "$output/etc/hosts"
 tr -d '-' < /proc/sys/kernel/random/uuid > "$output/etc/machine-id"
 shift 2
+if [ "$kinds" = arguments ]; then
+    set -- --ro-bind "$cases/f113-pty.py" /f113-pty.py --ro-bind "$cases/f113-headless.py" /f113-headless.py \
+        --ro-bind "$cases/f113-activity.mjs" /f113-activity.mjs -- /usr/bin/python3 -I -B /probe.py
+else
+    set -- -- /usr/bin/python3 -I -B /probe.py --cli /opt/aios/bin/gxde-aios-cli --output /private/result "$@"
+fi
 for kind in $kinds; do
     root="$output/$kind"
     mkdir -- "$root" "$root/work" "$root/run" "$root/config" "$root/data" "$root/cache" "$root/tmp" "$root/state"
@@ -28,6 +35,5 @@ for kind in $kinds; do
         --setenv DSH_AGENTS_HOME /private/agents --setenv XDG_RUNTIME_DIR /private/run --setenv XDG_CONFIG_HOME /private/config \
         --setenv XDG_CACHE_HOME /private/cache --setenv XDG_STATE_HOME /private/state --setenv XDG_DATA_HOME /private/data \
         --setenv DSH_TELEMETRY_DISABLED 1 --setenv OTEL_SDK_DISABLED true --setenv NO_UPDATE_NOTIFIER 1 \
-        --setenv CHOKIDAR_USEPOLLING true -- /usr/bin/python3 -I -B /probe.py \
-        --cli /opt/aios/bin/gxde-aios-cli --output /private/result "$@" </dev/null
+        --setenv CHOKIDAR_USEPOLLING true "$@" </dev/null
 done
