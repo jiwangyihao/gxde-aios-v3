@@ -1,4 +1,4 @@
-"""Passive, private-process witness for the stock CLI's live MCP registry."""
+"""Private registry witness. Only the installed pair case requests fixed owned read-only tools."""
 
 import ctypes
 import errno
@@ -42,7 +42,7 @@ def _process(pid):
     return int(fields[1]), fields[19]
 
 
-def prepare(root: Path, dsh_home: Path, *, node: Path, cli: Path, entry: Path) -> dict[str, str]:
+def prepare(root: Path, dsh_home: Path, *, node: Path, cli: Path, entry: Path, paired=False) -> dict[str, str]:
     """Prepare only the official home overlay, before Qt or its host is started.
 
     The caller owns unshare, private X11/dbus, and the Qt process. Capture
@@ -72,6 +72,7 @@ def prepare(root: Path, dsh_home: Path, *, node: Path, cli: Path, entry: Path) -
     _require(node.is_absolute() and cli.is_absolute(), 'stock runtime paths must be absolute')
     package = json.loads((cli.parent.parent / 'package.json').read_text())
     _require(package['version'] == '0.2.2-rc.1', 'unexpected stock CLI version')
+    _require(not paired or entry != cli, 'paired case requires the installed managed Host')
     observer = Path(__file__).resolve().with_name('observer.mjs')
     sample = observer.with_name('readonly.mjs')
     config = {
@@ -83,6 +84,7 @@ def prepare(root: Path, dsh_home: Path, *, node: Path, cli: Path, entry: Path) -
         'sampleArgumentHash': hashlib.sha256(os.fsencode(ARG_MARK)).hexdigest(),
         'cli': str(entry), 'observer': str(observer), 'sample': str(sample),
         'preloaded': entry == cli,
+        'paired': paired,
     }
     _require(os.access(config['node'], os.X_OK), 'stock Node is not executable')
     config['hashes'] = {key: _sha256(config[key]) for key in ('node', 'cli', 'observer', 'sample')}
@@ -191,11 +193,21 @@ def snapshot(root: Path, expected: bool, timeout: float = 20) -> dict:
     the actual process; later enable/disable/remove observations cannot move
     to another process or PID incarnation.
     """
+    return _query(root, expected, timeout, False)
+
+
+def exercise_pair(root: Path, repaired: bool) -> dict:
+    """Require the real managed Host to execute only the fixture's available public notes."""
+    return _query(root, repaired, 20, True)
+
+
+def _query(root, expected, timeout, paired):
     root = Path(root)
     _private_dir(root)
     _require(root in _prepared, 'prepare was not called for this root')
     _require(type(expected) is bool and math.isfinite(timeout) and timeout > 0, 'invalid snapshot request')
     config = _prepared[root]
+    _require(config['paired'] is paired, 'unexpected operation for this witness')
     deadline = time.monotonic() + timeout
     with _connect(root, deadline) as connection:
         peer_pid, peer_uid, _ = struct.unpack('3i', connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
@@ -221,7 +233,8 @@ def snapshot(root: Path, expected: bool, timeout: float = 20) -> dict:
         remaining = deadline - time.monotonic()
         _require(remaining > 0, 'observer identity deadline expired')
         connection.settimeout(remaining)
-        connection.sendall((json.dumps({'op': 'snapshot', 'request': request, 'expected': expected,
+        operation = 'owned-notes' if paired else 'snapshot'
+        connection.sendall((json.dumps({'op': operation, 'request': request, 'expected': expected,
                                         'timeoutMs': min(2147483647, math.ceil(remaining * 1000))}) + '\n').encode())
         data = bytearray()
         while not data.endswith(b'\n'):
@@ -230,12 +243,25 @@ def snapshot(root: Path, expected: bool, timeout: float = 20) -> dict:
             _require(part, 'observer closed without registry evidence')
             data.extend(part)
         response = json.loads(data)
+    if paired and response.get('request') == request and response.get('error') == 'owned-note-check-failed':
+        from ui_output import OutputError
+        line, count = response.get('line'), response.get('resultCount')
+        if type(line) is int and type(count) is int:
+            raise OutputError(f'owned-note-line-{line}-results-{count}')
     _require(response.get('request') == request and response.get('ok') is True, 'live registry observation failed')
     result = response['snapshot']
     _require(result['pid'] == peer_pid and result['ppid'] == ppid and result['startTime'] == started,
              'registry and socket process identities disagree')
     _require(_process(peer_pid) == (ppid, started), 'host exited during observation')
     _require(result['node'] == config['node'] and result['hashes'] == config['hashes'], 'observer image hashes disagree')
+    if paired:
+        tools = [_TOOL] + (['mcp__f115_peer__public_note'] if expected else [])
+        _require(result['tools'] == tools and [r['name'] for r in result['calls']] == tools,
+                 'wrong pair registry or native calls')
+        _require(result['modelRequests'] == 0 and result['hostToolResults'] == result['executions'],
+                 'unexpected model request or unmatched tool execution')
+        _pins[root] = identity
+        return result
     _require(result['tools'] == ([_TOOL] if expected else []), 'unexpected owned registry namespace')
     _require(result['toolCalls'] == 0 and result['hostToolResults'] == 0 and result['denied'] == 0,
              'forbidden operation was attempted')

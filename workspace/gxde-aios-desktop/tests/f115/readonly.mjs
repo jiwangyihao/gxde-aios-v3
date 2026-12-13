@@ -13,6 +13,7 @@ if (process.argv.length !== 4 || process.argv[2] !== '--stdio' || process.env.F1
   };
   const input = createInterface({input: process.stdin, crlfDelay: Infinity, terminal: false});
   let initialized = false;
+  let calls = 0;
   const send = frame => process.stdout.write(JSON.stringify({jsonrpc: '2.0', ...frame}) + '\n');
   const reject = (id, code, message) => send({id, error: {code, message}});
   input.on('line', line => {
@@ -46,7 +47,11 @@ if (process.argv.length !== 4 || process.argv[2] !== '--stdio' || process.env.F1
             || Array.isArray(args) || Object.keys(args).length !== 0) {
           reject(frame.id, -32602, 'public_note accepts only an empty object');
         } else {
-          send({id: frame.id, result: {content: [{type: 'text', text: 'F115 public local note.'}], isError: false}});
+          const service = process.env.F115_PAIR_SERVICE;
+          const note = 'F115 public local note.';
+          const text = service === 'f115_note' || service === 'f115_peer'
+            ? JSON.stringify({note, service, pid: process.pid, requestId: frame.id, ordinal: ++calls}) : note;
+          send({id: frame.id, result: {content: [{type: 'text', text}], isError: false}});
         }
         break;
       }
