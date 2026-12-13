@@ -220,6 +220,14 @@ SurfaceCard {
         spacing: Metrics.spaceL
         Flickable {
             id: chips
+            readonly property var nameCounts: {
+                const items = root.draft.attachments
+                if (items.length < 2) return null
+                const counts = Object.create(null)
+                for (const item of items)
+                    counts[item.name] = (counts[item.name] || 0) + 1
+                return counts
+            }
             Layout.fillWidth: true; Layout.fillHeight: true
             Layout.minimumHeight: Math.min(Metrics.rowHeight, chipFlow.implicitHeight)
             Layout.preferredHeight: Math.min(158, chipFlow.implicitHeight)
@@ -236,6 +244,7 @@ SurfaceCard {
                         required property var modelData
                         required property int index
                         item: modelData; itemIndex: index; draft: root.draft
+                        duplicateName: chips.nameCounts !== null && chips.nameCounts[modelData.name] > 1
                         maximumWidth: chipFlow.width
                         focusReturn: input
                         onPreviewRequested: (item, opener) => {

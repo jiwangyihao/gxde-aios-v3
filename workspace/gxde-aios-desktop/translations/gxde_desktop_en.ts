@@ -2830,6 +2830,10 @@ First 32 bytes (hex): %5</translation>
             <translation>Attachment</translation>
         </message>
         <message>
+            <source>第 %1 项，共 %2 项，%3</source>
+            <translation>Item %1 of %2, %3</translation>
+        </message>
+        <message>
             <source>预览草稿附件：%1</source>
             <translation>Preview draft attachment: %1</translation>
         </message>
