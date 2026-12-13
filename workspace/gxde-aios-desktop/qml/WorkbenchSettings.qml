@@ -732,6 +732,8 @@ GX.GXSettingsDialog {
                 connected: modelSection.dialog.shell.appChatHosts.currentTransport.authenticated
                 hostLabel: modelSection.dialog.shell.appChatHosts.labels[modelSection.dialog.shell.appChatHosts.currentIndex] || ""
                 editing: modelSection.editing
+                // The initial focus chain skips account controls while the host is loading.
+                onChoosingChanged: if (editing) Qt.callLater(modelSection.dialog.updateNavigationTarget)
                 onFeedbackReady: message => Qt.callLater(modelSection.dialog.revealFocusedItem, message)
             }
             Loader {
