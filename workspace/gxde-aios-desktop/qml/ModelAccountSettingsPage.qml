@@ -114,11 +114,15 @@ Item {
         target: page.controller
         function onDraftChanged() { page.syncDraft() }
         function onCatalogChanged() {
-            if (!page.showingCatalog) return
             Qt.callLater(() => {
-                if (!page.editing || !page.showingCatalog || page.controller.busy) return
-                catalogBox.forceActiveFocus(Qt.TabFocusReason)
-                page.feedbackReady(catalogHint)
+                // The catalog and busy state notify separately. Read both after the bindings settle.
+                if (!page.editing || page.controller.busy || !page.savedEndpoint) return
+                if (page.showingCatalog) {
+                    catalogBox.forceActiveFocus(Qt.TabFocusReason)
+                    page.feedbackReady(catalogHint)
+                } else if (discoverButton.activeFocus) {
+                    page.feedbackReady(draftFeedback)
+                }
             })
         }
         function onInputRejected(field) {
