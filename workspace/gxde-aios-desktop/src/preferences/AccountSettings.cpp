@@ -14,8 +14,9 @@
 #include <utility>
 
 namespace {
-const QUrl AccountsPath(QStringLiteral("/api/gxde/accounts"));
+const QUrl AccountsPath(QStringLiteral("/api/gxde/accounts?catalog=1&selection=1"));
 constexpr int MaxAccounts = 64;
+constexpr int MaxModels = 64;
 constexpr qint64 MaxSafeInteger = 9007199254740991LL;
 
 bool revision(const QJsonValue &value, qint64 &result) {
@@ -30,6 +31,23 @@ bool boundedText(const QJsonValue &value, int limit) {
     if (!value.isString()) return false;
     const auto text = value.toString();
     return !text.isEmpty() && text.size() <= limit && text == text.trimmed();
+}
+
+bool modelIds(const QJsonValue &value, QStringList &models) {
+    if (!value.isArray()) return false;
+    const auto array = value.toArray();
+    if (array.isEmpty() || array.size() > MaxModels) return false;
+    QSet<QString> seen;
+    models.reserve(array.size());
+    for (const auto &item : array) {
+        if (!boundedText(item, 256)) return false;
+        const auto id = item.toString();
+        if (seen.contains(id)) return false;
+        for (const auto c : id) if (c.unicode() < 0x20 || c.unicode() == 0x7f) return false;
+        seen.insert(id);
+        models.append(id);
+    }
+    return true;
 }
 
 bool validEndpoint(const QString &text) {
@@ -111,13 +129,18 @@ QString AccountSettings::draftMode() const {
 
 QVariantMap AccountSettings::draftAccount() const {
     const auto *account = find(m_draftSnapshot, m_draftId);
-    return account ? row(*account, m_draftSnapshot.activeId) : QVariantMap{};
+    if (!account) return {};
+    auto result = row(*account, m_draftSnapshot.activeId);
+    if (account->id == m_draftSnapshot.activeId) result.insert("defaultModel", m_draftSnapshot.defaultSelection.value("model").toString());
+    return result;
 }
 
 void AccountSettings::clearDraft() {
+    clearCatalog();
     m_draft = Draft::None;
     m_draftId.clear();
     m_draftSnapshot = {};
+    m_requiresSecret = false;
     emit draftChanged(); // Also erases the QML password editor and its undo history.
 }
 
@@ -125,6 +148,7 @@ void AccountSettings::clear() {
     ++m_generation;
     m_request.reset();
     m_busy = false;
+    m_discovering = false;
     m_available = false;
     m_snapshot = {};
     m_accounts.clear();
@@ -197,8 +221,8 @@ void AccountSettings::refreshAccounts(bool cancellingEdit) {
 bool AccountSettings::parseSnapshot(const QJsonValue &value, Snapshot &snapshot) {
     if (!value.isObject()) return false;
     const auto object = value.toObject();
-    if (object.size() != 4 || !object.value("accounts").isArray() || !object.value("activeId").isString()
-        || !revision(object.value("revision"), snapshot.revision)
+    if (object.size() != 5 || !object.value("accounts").isArray() || !object.value("activeId").isString()
+        || !object.value("defaultSelection").isObject() || !revision(object.value("revision"), snapshot.revision)
         || !revision(object.value("defaultRevision"), snapshot.defaultRevision)) return false;
     const auto accounts = object.value("accounts").toArray();
     if (accounts.size() > MaxAccounts) return false;
@@ -207,20 +231,26 @@ bool AccountSettings::parseSnapshot(const QJsonValue &value, Snapshot &snapshot)
     for (const auto &value : accounts) {
         if (!value.isObject()) return false;
         const auto object = value.toObject();
-        if (object.size() != 5 || !object.value("id").isString() || !object.value("configured").isBool()
+        if (object.size() != 6 || !object.value("id").isString() || !object.value("configured").isBool()
             || !boundedText(object.value("name"), 128) || !boundedText(object.value("baseURL"), 2048)
             || !boundedText(object.value("model"), 256)) return false;
         Account account{object.value("id").toString(), object.value("name").toString(), object.value("baseURL").toString(),
                         object.value("model").toString(), object.value("configured").toBool()};
-        if (!AccountLabel::managed(account.id) || names.contains(account.id) || !validEndpoint(account.baseURL)) return false;
+        if (!AccountLabel::managed(account.id) || names.contains(account.id) || !validEndpoint(account.baseURL)
+            || !modelIds(object.value("models"), account.models) || account.models.first() != account.model) return false;
         names.insert(account.id, account.name);
         snapshot.accounts.append(std::move(account));
     }
+    snapshot.defaultSelection = object.value("defaultSelection").toObject();
+    const auto &selection = snapshot.defaultSelection;
+    if ((selection.size() != 2 && selection.size() != 3) || !boundedText(selection.value("provider"), 256)
+        || !boundedText(selection.value("model"), 256)
+        || (selection.contains("reasoningEffort") ? !boundedText(selection.value("reasoningEffort"), 256) : selection.size() != 2)) return false;
     snapshot.activeId = object.value("activeId").toString();
-    if (!snapshot.activeId.isEmpty() && !names.contains(snapshot.activeId)) return false;
     for (auto &account : snapshot.accounts)
         account.label = AccountLabel::name(account.id, account.name, names) + QStringLiteral(" / ") + account.model;
-    return true;
+    const auto *active = find(snapshot, selection.value("provider").toString());
+    return snapshot.activeId == (active ? active->id : QString());
 }
 
 QString AccountSettings::failure(const QJsonValue &value, const QString &error, const Intent *intent) {
@@ -240,13 +270,20 @@ QString AccountSettings::failure(const QJsonValue &value, const QString &error, 
     if (code == "conflict")
         return tr("宿主配置已改变，旧草稿已失效。请核对最新状态，重新选择账号后编辑。");
     if (code == "active-account")
-        return tr("当前默认账号受保护。请先将其他账号设为默认，再修改或删除此账号。");
+        return tr("当前默认模型受保护。更换模型须明确选择新会话默认；删除账号前请先切换默认账号。");
     if (code == "not-found")
         return intent ? tr("目标账号已不存在。旧操作未确认，请重新选择账号。") : tr("当前宿主未提供原生模型账号接口。");
     if (code == "invalid-request")
         return tr("宿主拒绝了账号字段。请检查名称、服务地址、模型标识和密钥；更换服务地址必须提供新密钥。");
+    if (code == "invalid-selection")
+        return tr("宿主无法使用所选模型。默认选择未获确认，请重新读取账号并检查模型。");
+    if (code == "catalog-credential-change")
+        return tr("更换密钥不能同时保存发现清单。请先单独保存新密钥，再重新编辑并发现模型。");
+    if (error.contains(QStringLiteral("HTTP 502")))
+        return intent ? tr("宿主返回 HTTP 502，账号操作结果尚未确认。不会自动重发。")
+                      : tr("读取账号列表失败（HTTP 502）。");
     if (code == "limit" || error.contains(QStringLiteral("HTTP 413")))
-        return tr("超过宿主限制：最多 64 个账号，密钥最多 16384 字节，单次请求最多 24 KiB。");
+        return tr("超过宿主限制：最多 64 个账号、每个账号 64 个模型，密钥最多 16384 字节，单次请求最多 24 KiB。");
     if (code == "mutation-failed" || (intent && error.contains(QStringLiteral("HTTP 500"))))
         return tr("宿主未能确认原生写入，可能已有部分更改。请核对实际状态；不会自动重发操作。");
     if (error.contains(QStringLiteral("HTTP 404")))
@@ -320,11 +357,13 @@ void AccountSettings::confirmModelSelection(DshTransport *source, const QString 
 
 void AccountSettings::select(const QString &id) {
     if (!ready() || m_draft != Draft::None || id == m_selectedId || !find(m_snapshot, id)) return;
+    clearCatalog();
     m_selectedId = id;
     emit changed();
 }
 
 void AccountSettings::beginDraft(Draft mode, const QString &id) {
+    clearCatalog();
     m_draft = mode;
     m_draftId = id;
     m_draftSnapshot = m_snapshot;
@@ -357,7 +396,8 @@ void AccountSettings::beginRevoke(const QString &id, const QString &token) {
 }
 
 void AccountSettings::cancel() {
-    if (m_busy || m_draft == Draft::None) return;
+    if ((m_busy && !m_discovering) || m_draft == Draft::None) return;
+    if (m_discovering) clearCatalog();
     if (m_draft == Draft::Edit) {
         refreshAccounts(true);
         return;
@@ -367,8 +407,105 @@ void AccountSettings::cancel() {
     emit changed();
 }
 
-void AccountSettings::save(const QString &name, const QString &baseURL, const QString &model, const QString &secret) {
+bool AccountSettings::catalogReady() const {
+    return !m_catalog.proof.isEmpty() && !m_catalog.choices.isEmpty() && m_draft == Draft::Edit
+        && m_catalog.generation == m_generation && m_catalog.id == m_draftId && m_catalog.id == m_selectedId
+        && m_catalog.revision == m_draftSnapshot.revision && m_catalog.defaultRevision == m_draftSnapshot.defaultRevision;
+}
+
+void AccountSettings::clearCatalog() {
+    const bool cancelled = m_discovering;
+    if (cancelled) {
+        ++m_generation;
+        m_request.reset();
+        m_discovering = false;
+        m_busy = false;
+        m_status = tr("已取消模型发现，未修改账号或已保存模型。");
+    }
+    m_catalog = {};
+    emit catalogChanged();
+    if (cancelled) emit changed();
+}
+
+void AccountSettings::discoverCatalog(const QString &draftBaseURL) {
+    if (!ready() || m_draft != Draft::Edit) return;
+    clearCatalog();
+    const auto *saved = find(m_draftSnapshot, m_draftId);
+    if (!saved || saved->id != m_selectedId || draftBaseURL.trimmed() != saved->baseURL) {
+        m_status = tr("只能发现所选账号已保存地址的模型。请先保存地址和新密钥，再重新编辑并发现。");
+        emit changed();
+        return;
+    }
+    if (!saved->configured) {
+        m_status = tr("所选账号尚无可用凭据。请先保存该账号的密钥，再发现模型。");
+        emit changed();
+        return;
+    }
+    const Account account = *saved;
+    const auto before = m_draftSnapshot;
+    ++m_generation;
+    m_request.reset();
+    m_request = std::make_unique<QObject>(this);
+    const auto generation = m_generation;
+    m_busy = true;
+    m_discovering = true;
+    m_status = tr("正在发现所选账号已保存地址的模型；只读取，不保存…");
+    emit changed();
+    if (!current(generation) || !m_discovering) return;
+    const QJsonObject body{{"op", "discover"}, {"id", account.id}, {"baseURL", account.baseURL},
+                           {"revision", before.revision}, {"defaultRevision", before.defaultRevision}};
+    m_transport->postJsonOnce(AccountsPath, body, m_request.get(),
+        [this, generation, account, before](QJsonValue value, QString error) {
+        if (!current(generation) || !m_discovering || m_draft != Draft::Edit || m_draftId != account.id
+            || m_selectedId != account.id || !sameSnapshot(before, m_draftSnapshot)) return;
+        const auto object = value.toObject();
+        Catalog catalog;
+        QStringList models;
+        static const QRegularExpression proofPattern(QStringLiteral("^[0-9a-f]{48}$"));
+        const bool valid = error.isEmpty() && object.size() == 6 && object.value("id").toString() == account.id
+            && object.value("baseURL").toString() == account.baseURL
+            && revision(object.value("revision"), catalog.revision) && catalog.revision == before.revision
+            && revision(object.value("defaultRevision"), catalog.defaultRevision) && catalog.defaultRevision == before.defaultRevision
+            && proofPattern.match(object.value("proof").toString()).hasMatch() && modelIds(object.value("models"), models);
+        m_discovering = false;
+        m_busy = false;
+        if (valid) {
+            catalog.id = account.id;
+            catalog.baseURL = account.baseURL;
+            catalog.proof = object.value("proof").toString();
+            catalog.generation = generation;
+            catalog.choices.reserve(models.size());
+            for (const auto &model : models) catalog.choices.append(model);
+            m_catalog = std::move(catalog);
+            m_status = tr("已发现此账号的 %1 个模型，尚未保存。请选择模型后点击“保存”；保存将采用本次完整清单。").arg(models.size());
+        } else {
+            m_catalog = {};
+            const auto code = object.value("error").toObject().value("code").toString();
+            if (code == "catalog-empty")
+                m_status = tr("所选账号未返回任何模型。未修改已保存清单，可检查账号后重新发现。");
+            else if (code == "catalog-invalid" || code == "discovery-failed" || error.contains(QStringLiteral("HTTP 502")))
+                m_status = tr("所选账号的模型发现失败或清单无效。未修改账号或已保存模型，请检查该账号的地址和凭据。");
+            else
+                m_status = failure(value, error);
+        }
+        emit catalogChanged();
+        emit changed();
+    });
+}
+
+void AccountSettings::save(const QString &name, const QString &baseURL, const QString &model, const QString &secret, bool changeDefault) {
     if (!ready() || (m_draft != Draft::Create && m_draft != Draft::Edit)) return;
+    const bool freshSecret = !secret.trimmed().isEmpty();
+    if (freshSecret && !m_catalog.proof.isEmpty()) {
+        clearDraft();
+        reject(tr("更换密钥不能同时保存发现清单。草稿已清除；请重新编辑并单独保存新密钥，再发现模型。")); return;
+    }
+    // QML clears the password after every Save, including local validation refusal.
+    // Keep only the replacement intent so a second Save cannot silently use the old key.
+    if (freshSecret) m_requiresSecret = true;
+    if (m_requiresSecret && !freshSecret) {
+        reject(tr("本次草稿需要重新输入新 API 密钥；如需保留原凭据，请取消后重新编辑。"), QStringLiteral("secret")); return;
+    }
     Account account{m_draftId, name.trimmed(), baseURL.trimmed(), model.trimmed(), false};
     if (account.name.isEmpty() || account.name.size() > 128) {
         reject(tr("账号名称须为 1–128 个字符。"), QStringLiteral("name")); return;
@@ -379,20 +516,52 @@ void AccountSettings::save(const QString &name, const QString &baseURL, const QS
     if (account.model.isEmpty() || account.model.size() > 256) {
         reject(tr("模型标识须为 1–256 个字符。"), QStringLiteral("model")); return;
     }
-    const bool freshSecret = !secret.trimmed().isEmpty();
     if (secret.toUtf8().size() > 16384 || (m_draft == Draft::Create && !freshSecret)) {
         reject(tr("添加账号必须填写新 API 密钥，密钥最多 16384 字节。"), QStringLiteral("secret")); return;
     }
+    if (!m_catalog.proof.isEmpty() && m_catalog.baseURL != account.baseURL) {
+        const auto generation = m_generation;
+        const auto draft = m_draft;
+        clearCatalog();
+        if (!ready() || generation != m_generation || draft != m_draft || m_draftId != account.id) return;
+    }
     const auto *previous = find(m_draftSnapshot, m_draftId);
-    if (previous && endpointIdentity(previous->baseURL) != endpointIdentity(account.baseURL) && !freshSecret) {
+    const bool sameEndpoint = previous && endpointIdentity(previous->baseURL) == endpointIdentity(account.baseURL);
+    const bool active = previous && previous->id == m_draftSnapshot.activeId;
+    const auto defaultModel = m_draftSnapshot.defaultSelection.value("model").toString();
+    if (changeDefault && !active) {
+        reject(tr("只有当前默认账号可在编辑时更改默认模型。"), QStringLiteral("model")); return;
+    }
+    if (previous && !sameEndpoint && !freshSecret) {
         reject(tr("服务地址已更改。请填写用于新地址的新 API 密钥，不能沿用原凭据。"), QStringLiteral("secret")); return;
     }
     account.configured = freshSecret || (previous && previous->configured);
+    account.models.append(account.model);
+    if (catalogReady()) {
+        if (!m_catalog.choices.contains(account.model)) {
+            reject(tr("请选择本次发现清单中的模型，或清除发现结果后手动编辑。"), QStringLiteral("model")); return;
+        }
+        if (active && !changeDefault && !m_catalog.choices.contains(defaultModel)) {
+            reject(tr("发现清单未包含当前默认模型。请明确选择更改默认模型，或取消本次清单。"), QStringLiteral("model")); return;
+        }
+        for (const auto &choice : m_catalog.choices) if (choice.toString() != account.model) account.models.append(choice.toString());
+    } else if (sameEndpoint && !freshSecret) {
+        for (const auto &id : previous->models) if (id != account.model) account.models.append(id);
+    }
+    if (active && !changeDefault && !account.models.contains(defaultModel)) account.models.append(defaultModel);
+    if (account.models.size() > MaxModels) {
+        reject(tr("每个账号最多保存 64 个模型。请先发现并采用有效清单。"), QStringLiteral("model")); return;
+    }
     Intent intent{m_draft == Draft::Create ? QStringLiteral("create") : QStringLiteral("edit"), m_draftId, account, m_draftSnapshot};
+    if (changeDefault) intent.defaultModel = account.model;
+    intent.replacesModels = freshSecret || catalogReady() || !sameEndpoint;
+    intent.replacesCredential = freshSecret;
     QJsonObject body{{"op", intent.op}, {"revision", intent.before.revision}, {"defaultRevision", intent.before.defaultRevision},
                      {"name", account.name}, {"baseURL", account.baseURL}, {"model", account.model}};
     if (m_draft == Draft::Edit) body.insert("id", intent.id);
+    if (changeDefault) body.insert("defaultModel", intent.defaultModel);
     if (freshSecret) body.insert("secret", secret);
+    if (catalogReady()) body.insert("catalog", QJsonObject{{"proof", m_catalog.proof}, {"models", QJsonArray::fromStringList(account.models)}});
     mutate(std::move(body), std::move(intent));
 }
 
@@ -427,12 +596,12 @@ void AccountSettings::switchDefault(const QString &id, const QString &token) {
 
 bool AccountSettings::sameAccount(const Account &left, const Account &right) {
     return left.id == right.id && left.name == right.name && left.baseURL == right.baseURL
-        && left.model == right.model && left.configured == right.configured;
+        && left.model == right.model && left.configured == right.configured && left.models == right.models;
 }
 
 bool AccountSettings::sameSnapshot(const Snapshot &left, const Snapshot &right) {
     if (left.revision != right.revision || left.defaultRevision != right.defaultRevision || left.activeId != right.activeId
-        || left.accounts.size() != right.accounts.size()) return false;
+        || left.defaultSelection != right.defaultSelection || left.accounts.size() != right.accounts.size()) return false;
     for (const auto &account : left.accounts) {
         const auto *other = find(right, account.id);
         if (!other || !sameAccount(account, *other)) return false;
@@ -442,9 +611,20 @@ bool AccountSettings::sameSnapshot(const Snapshot &left, const Snapshot &right) 
 
 bool AccountSettings::confirms(const Snapshot &after, Intent &intent) {
     const auto &before = intent.before;
+    // A fresh reference changes the native account revision even when every visible
+    // field is unchanged. Two old snapshots cannot acknowledge a credential rotation.
+    if (intent.replacesCredential && after.revision == before.revision) return false;
     const int delta = intent.op == "create" ? 1 : intent.op == "delete" ? -1 : 0;
     if (after.accounts.size() != before.accounts.size() + delta
         || after.activeId != (intent.op == "switch" ? intent.id : before.activeId)) return false;
+    const bool selecting = intent.op == "switch" || !intent.defaultModel.isEmpty();
+    const auto provider = selecting ? intent.id : before.defaultSelection.value("provider").toString();
+    const auto model = selecting ? (intent.defaultModel.isEmpty() ? intent.account.model : intent.defaultModel)
+                                 : before.defaultSelection.value("model").toString();
+    if (after.defaultSelection.value("provider").toString() != provider || after.defaultSelection.value("model").toString() != model) return false;
+    const bool normalizeEffort = selecting || (intent.op == "edit" && intent.id == before.activeId && intent.replacesModels);
+    if (after.defaultSelection.value("reasoningEffort") != before.defaultSelection.value("reasoningEffort")
+        && (!normalizeEffort || after.defaultSelection.contains("reasoningEffort"))) return false;
     if (intent.op == "create") {
         for (const auto &account : after.accounts) {
             if (find(before, account.id)) continue;

@@ -23,7 +23,7 @@ sys.path.insert(0, str(WINDOWS))
 try:
     import deploy as deployment
     from deploy import cmake_inputs, complete_imports
-    from evidence import RECEIPT, audit_receipt, qt_qml_dependencies, write_receipt
+    from evidence import PRESET_NOTICES, RECEIPT, audit_receipt, qt_qml_dependencies, write_receipt
     from gxtk7 import LAYOUT, audit_gxtk7, stage_gxtk7
     from verify import verify
     from pe import audit_pe
@@ -463,7 +463,9 @@ class ProductionClosureTests(unittest.TestCase):
         executable = _put(home, 'install/bin/gxde-aios-desktop.exe', (stage / 'gxde-aios-desktop.exe').read_bytes())
         gx = stage_gxtk7(prefix, stage, architecture)
         extra = complete_imports(stage, [qt / 'bin'], architecture)
-        write_receipt(stage, architecture, '6.10.2', qt, gx, prefix, executable, 'bin/gxde-aios-desktop.exe', extra, [], qt_qml_dependencies(qt, gx))
+        deployment.stage_preset_notices(WINDOWS.parents[1], stage)
+        write_receipt(stage, architecture, '6.10.2', qt, gx, prefix, executable, 'bin/gxde-aios-desktop.exe',
+                      extra, [], qt_qml_dependencies(qt, gx), WINDOWS.parents[1])
         return stage, prefix, qt
 
     def test_production_entry_binds_inputs_and_generated_catalogs_through_relocation(self):
@@ -480,6 +482,8 @@ class ProductionClosureTests(unittest.TestCase):
         build = self.home / 'production build'
         source = self.home / 'selected consumer source'
         (source / 'qml').mkdir(parents=True)
+        for original in PRESET_NOTICES.values():
+            _put(source.parent, original, (WINDOWS.parents[2] / original).read_bytes())
         cache = _cache(build, qt, prefix, source)
         executable = _put(build, 'gxde-aios-desktop.exe', (seed / 'gxde-aios-desktop.exe').read_bytes())
         def qt_boundary(bin_dir, runner, name, args, env, capture=False):
@@ -525,6 +529,8 @@ class ProductionClosureTests(unittest.TestCase):
                                                      executable=executable)
             self.assertEqual(published['prebuiltExecutable'], {'path': str(executable), **_info(original_executable)})
             self.assertEqual((output / executable.name).read_bytes(), original_executable)
+            for name, original in PRESET_NOTICES.items():
+                self.assertEqual((output / name).read_bytes(), (source.parent / original).read_bytes())
             executable.write_bytes(original_executable)
         self.assertEqual((output / 'translations/qt_zh_CN.qm').read_bytes(), merged)
         self.assertNotEqual(merged, original_wrapper)
@@ -637,7 +643,7 @@ class ProductionClosureTests(unittest.TestCase):
         gx = audit_gxtk7(stage, 'x64')
         (stage / RECEIPT).unlink()
         write_receipt(stage, 'x64', '6.10.2', qt, gx, prefix, stage / 'gxde-aios-desktop.exe',
-                      'gxde-aios-desktop.exe', {}, [], qt_qml_dependencies(qt, gx))
+                      'gxde-aios-desktop.exe', {}, [], qt_qml_dependencies(qt, gx), WINDOWS.parents[1])
         moved = stage.with_name('Moved embedded-only helper')
         stage.rename(moved)
         shutil.rmtree(qt)

@@ -42,6 +42,8 @@ qt_add_qml_module(gxde_ui STATIC URI Gxde.Desktop VERSION 1.0 CLASS_NAME GxdeDes
         ModelPricingEditor.qml
         CatalogMetadataEditor.qml
         ModelAccountSettingsPage.qml
+        AccountPresets.js
+        SearchSettingsPage.qml
         DataDirectoryPage.qml
         ConnectionProxyPage.qml
         McpStdioPage.qml

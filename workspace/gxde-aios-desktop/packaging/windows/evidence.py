@@ -13,6 +13,11 @@ from qt_layout import _Stage, _relative, _read_module, _qml_imports, _MODULE, RE
 from pe import audit_pe
 
 RECEIPT = 'share/gxde-aios/windows-deployment.json'
+# Source identities are relative to workspace/, the desktop source's parent.
+PRESET_NOTICES = {
+    'licenses/alibaba-presets/' + name: 'gxde-aios-plugins/packages/workspace/' + name
+    for name in ('LICENSE-alibaba-presets.txt', 'NOTICE-alibaba-presets-upstream.txt', 'NOTICE-alibaba-presets.txt')
+}
 
 
 def qt_translation_outputs(stage, qt, qt_version, report_text, qt_target, translation_target):
@@ -188,12 +193,16 @@ def _audit_qml_dependencies(stage, dependencies):
                     raise ValueError(f'{name}: retained QML source/import evidence differs from deployed bytes')
 
 
-def write_receipt(stage, architecture, qt_version, qt, gx, prefix, executable, installed_executable, runtime_sources, generated_outputs, qml_dependencies):
+def write_receipt(stage, architecture, qt_version, qt, gx, prefix, executable, installed_executable,
+                  runtime_sources, generated_outputs, qml_dependencies, consumer_source):
     known = {
         'gxde-aios-desktop.exe': {'kind': 'application', 'source': installed_executable, **file_info(executable)},
         'qt.conf': {'kind': 'package', 'source': 'qt.conf', **file_info(stage / 'qt.conf')},
         LAYOUT: {'kind': 'gxtk7', 'source': LAYOUT, **file_info(local_file(prefix, LAYOUT))},
     }
+    for name, source in PRESET_NOTICES.items():
+        known[name] = {'kind': 'package', 'source': source,
+                       **file_info(local_file(consumer_source.parent, source))}
     for member in gx['files']:
         known[stage_path(member)] = {'kind': 'gxtk7', 'source': member['installedPath'],
                                      'bytes': member['bytes'], 'sha256': member['sha256']}
@@ -265,6 +274,7 @@ def audit_receipt(root, architecture, gx, pe):
         raise ValueError(f'{RECEIPT}: unrecorded or missing staged members {sorted(actual ^ listed)}')
     required = {stage_path(member): ('gxtk7', member['installedPath']) for member in gx['files']}
     required.update({LAYOUT: ('gxtk7', LAYOUT), 'qt.conf': ('package', 'qt.conf')})
+    required.update({name: ('package', source) for name, source in PRESET_NOTICES.items()})
     for name, expected in required.items():
         entry = records.get(name.casefold())
         if entry is None or (entry['kind'], entry.get('source')) != expected:

@@ -37,10 +37,37 @@ try {
   const { writeSync } = await import('node:fs');
   const reply = value => writeSync(Number(process.env.F059_PIPE_FD), JSON.stringify(value) + '\n');
   reply({ready: true, link: connection.authenticatedUrl(host.ctx.get('webApp').getAdvertisedUrl())});
+  const providerEntry = () => {
+    const entries = host.ctx.get('configEditor').entries().filter(row => row.options.name === '@deepseek-ai/dsh-llm-pi-ai');
+    assert.equal(entries.length, 1); return entries[0];
+  };
   for await (const op of commands) {
     if (op === 'quit') { reply({stopping: true}); break; }
-    assert.equal(op, 'counts');
-    reply(writes);
+    if (op === 'counts') reply(writes);
+    else if (op === 'seed-secondary') {
+      // Test setup through the same native settings/default owners used by session selection.
+      const entry = providerEntry();
+      const rows = Object.entries(entry.options.config.providers).filter(([id, row]) =>
+        id.startsWith('gxde-account-') && row.displayName === 'Account A');
+      assert.equal(rows.length, 1);
+      const [id, profile] = rows[0]; assert.equal(profile.models.length, 1);
+      await host.ctx.get('configEditor').edit(entry, raw => ({...raw, providers: {...raw.providers,
+        [id]: {...raw.providers[id], models: [...raw.providers[id].models, {id: 'secondary'}]},
+      }}));
+      const selection = {provider: id, model: 'secondary'};
+      await host.ctx.get('llm').resolveCallConfig(selection);
+      await host.ctx.get('agentDefaultModel').saveSelection(selection);
+      reply({seeded: true});
+    } else {
+      assert.equal(op, 'native-account-state');
+      const defaults = host.ctx.get('configEditor').entries().filter(row => row.options.name === '@deepseek-ai/dsh-agent-default-model');
+      assert.equal(defaults.length, 1);
+      const descriptors = host.ctx.get('settings').describe({redactSecrets: true}).filter(row => row.ns === defaults[0].options.id);
+      assert.equal(descriptors.length, 1);
+      reply({providers: Object.fromEntries(Object.entries(providerEntry().options.config.providers)
+        .filter(([id]) => id.startsWith('gxde-account-'))),
+        selection: host.ctx.get('agentDefaultModel').currentSelection(), persisted: descriptors[0].user});
+    }
   }
 } finally {
   commands.close();

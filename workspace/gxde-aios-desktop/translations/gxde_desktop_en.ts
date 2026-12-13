@@ -1658,6 +1658,8 @@ Text and images remain local. Check the conversation list, then explicitly resto
     <context>
         <name>QObject</name>
         <message><source>导出账号配置</source><translation>Export account configuration</translation></message>
+        <message><source>导出搜索设置</source><translation>Export search settings</translation></message>
+        <message><source>导入搜索设置</source><translation>Import search settings</translation></message>
         <message>
             <source>DSH 拒绝了操作</source>
             <translation>DSH refused the operation</translation>
@@ -6026,9 +6028,26 @@ Credential: %3</translation></message>
         <message><source>取消</source><translation>Cancel</translation></message>
         <message><source>确认删除“%1”？将移除该账号的原生提供者路由及专属凭据；不会改动其他账号或已有会话。</source><translation>Delete “%1”? This removes its provider route and private credential. Other accounts and existing chat histories are unchanged.</translation></message>
         <message><source>确认删除</source><translation>Confirm deletion</translation></message>
+        <message><source>通用 OpenAI 兼容账号</source><translation>General OpenAI-compatible account</translation></message>
+        <message><source>账号类型</source><translation>Account type</translation></message>
+        <message><source>账号区域</source><translation>Account region</translation></message>
+        <message><source>更换账号类型或区域会清除密钥输入，并重置服务地址和模型。</source><translation>Changing the account type or region clears the key input and resets the service URL and model.</translation></message>
+        <message><source>预设服务地址由账号类型和区域固定；更换类型或区域必须填写新密钥。</source><translation>The account type and region determine this fixed service URL. Changing either requires a new key.</translation></message>
+        <message><source>账号预设模型</source><translation>Account preset model</translation></message>
+        <message><source>当前模型：%1。可选择预设模型，或发现已保存账号的模型。</source><translation>Current model: %1. Choose a preset model or discover models for the saved account.</translation></message>
+        <message><source>将所选模型设为新会话默认</source><translation>Use the selected model as the default for new chats</translation></message>
+        <message><source>当前默认模型：%1。未勾选时保留此模型；更改仅影响新会话。</source><translation>Current default model: %1. Leave unchecked to keep it. Changes affect new chats only.</translation></message>
+        <message><source>发现账号模型</source><translation>Discover account models</translation></message>
+        <message><source>仅使用此账号已保存的服务地址和凭据发现模型，不提交草稿；发现后仍需点击“保存账号”。</source><translation>Discovery uses only this account's saved service URL and credential. It does not submit the draft; click “Save account” afterwards to save the result.</translation></message>
+        <message><source>服务地址已改变。请先保存账号，再发现该地址的模型。</source><translation>The service URL has changed. Save the account before discovering models at the new URL.</translation></message>
+        <message><source>账号目录模型</source><translation>Account catalog model</translation></message>
+        <message><source>选择发现的模型</source><translation>Choose a discovered model</translation></message>
+        <message><source>已发现 %1 个模型；请选择目录模型，再点击“保存账号”。</source><translation>Discovered %1 models. Choose a catalog model, then click “Save account”.</translation></message>
     </context>
     <context>
         <name>AccountSettings</name>
+        <message><source>宿主返回 HTTP 502，账号操作结果尚未确认。不会自动重发。</source><translation>The host returned HTTP 502. The account change is unconfirmed and will not be retried automatically.</translation></message>
+        <message><source>读取账号列表失败（HTTP 502）。</source><translation>Could not load the account list (HTTP 502).</translation></message>
         <message><source>请确认撤销所选账号的凭据。账号、路由、默认选择及已有会话将保留；再次使用前需提供新密钥。</source><translation>Confirm revocation of the selected account's credential. The account, routes, default selection and existing chats are kept. A new key is needed to use the account again.</translation></message>
         <message><source>已撤销凭据，并从宿主重新读取确认。账号及路由已保留，默认选择、其他账号和已有会话未改动。</source><translation>Credential revoked and confirmed by reloading the host. The account and routes are kept; the default selection, other accounts and existing chats are unchanged.</translation></message>
         <message><source>请在可见的模型账号设置窗口中选择导出位置。</source><translation>Choose the export destination from a visible model account settings window.</translation></message>
@@ -6053,11 +6072,11 @@ Credential: %3</translation></message>
         <message><source>当前连接未获桌面账号管理授权。请使用宿主认可的桌面连接；不能代其他宿主管理账号。</source><translation>This connection cannot manage accounts. Use a desktop connection authorized by the host.</translation></message>
         <message><source>当前宿主的原生提供者配置或凭据写入 API 不可用。无法管理账号，未使用本地替代存储。</source><translation>The host cannot write provider settings or credentials. No accounts were stored on the desktop.</translation></message>
         <message><source>宿主配置已改变，旧草稿已失效。请核对最新状态，重新选择账号后编辑。</source><translation>The host configuration changed. Review the latest state and select the account again before editing.</translation></message>
-        <message><source>当前默认账号受保护。请先将其他账号设为默认，再修改或删除此账号。</source><translation>The default account is protected. Choose another default before changing or deleting this one.</translation></message>
+        <message><source>当前默认模型受保护。更换模型须明确选择新会话默认；删除账号前请先切换默认账号。</source><translation>The default model is protected. Explicitly choose a new default model to replace it. Switch to another default account before deleting this one.</translation></message>
         <message><source>目标账号已不存在。旧操作未确认，请重新选择账号。</source><translation>The selected account no longer exists. The change was not confirmed. Select an account again.</translation></message>
         <message><source>当前宿主未提供原生模型账号接口。</source><translation>This host does not provide native account management.</translation></message>
         <message><source>宿主拒绝了账号字段。请检查名称、服务地址、模型标识和密钥；更换服务地址必须提供新密钥。</source><translation>The host rejected the account fields. Check the name, URL, model ID and key. A new URL requires a new key.</translation></message>
-        <message><source>超过宿主限制：最多 64 个账号，密钥最多 16384 字节，单次请求最多 24 KiB。</source><translation>Host limit exceeded: up to 64 accounts, 16384 bytes per key and 24 KiB per request.</translation></message>
+        <message><source>超过宿主限制：最多 64 个账号、每个账号 64 个模型，密钥最多 16384 字节，单次请求最多 24 KiB。</source><translation>Host limits: 64 accounts, 64 models per account, 16384 bytes per key and 24 KiB per request.</translation></message>
         <message><source>宿主未能确认原生写入，可能已有部分更改。请核对实际状态；不会自动重发操作。</source><translation>The host could not confirm the write. Some changes may have been saved. Check the current state; the request will not be repeated.</translation></message>
         <message><source>当前宿主未提供原生模型账号接口，请使用已安装账号管理服务的 DSH。</source><translation>This host does not provide native account management. Connect to a DSH host with the account service installed.</translation></message>
         <message><source>当前宿主登录已失效。请重新连接；账号草稿和密钥输入已清除。</source><translation>Your host login expired. Connect again. The account draft and key input were cleared.</translation></message>
@@ -6076,6 +6095,21 @@ Credential: %3</translation></message>
         <message><source>模型标识须为 1–256 个字符。</source><translation>Model IDs must be 1 to 256 characters long.</translation></message>
         <message><source>添加账号必须填写新 API 密钥，密钥最多 16384 字节。</source><translation>A new account requires an API key of up to 16384 bytes.</translation></message>
         <message><source>服务地址已更改。请填写用于新地址的新 API 密钥，不能沿用原凭据。</source><translation>The service URL changed. Enter a new API key for this URL.</translation></message>
+        <message><source>只有当前默认账号可在编辑时更改默认模型。</source><translation>Only the current default account can change the default model when edited.</translation></message>
+        <message><source>发现清单未包含当前默认模型。请明确选择更改默认模型，或取消本次清单。</source><translation>The discovered catalog does not include the current default model. Explicitly choose a new default or discard this catalog.</translation></message>
+        <message><source>宿主无法使用所选模型。默认选择未获确认，请重新读取账号并检查模型。</source><translation>The host cannot use the selected model. The default was not confirmed. Reload the accounts and check the model.</translation></message>
+        <message><source>更换密钥不能同时保存发现清单。草稿已清除；请重新编辑并单独保存新密钥，再发现模型。</source><translation>A new key and a discovered catalog cannot be saved together. The draft was cleared. Edit the account again, save the new key separately, then discover models.</translation></message>
+        <message><source>更换密钥不能同时保存发现清单。请先单独保存新密钥，再重新编辑并发现模型。</source><translation>A new key and a discovered catalog cannot be saved together. Save the new key separately, then edit the account again to discover models.</translation></message>
+        <message><source>本次草稿需要重新输入新 API 密钥；如需保留原凭据，请取消后重新编辑。</source><translation>Re-enter the new API key for this draft. To keep the previous credential, cancel and edit the account again.</translation></message>
+        <message><source>只能发现所选账号已保存地址的模型。请先保存地址和新密钥，再重新编辑并发现。</source><translation>Models can be discovered only at the account's saved URL. Save the URL and new key first, then edit the account again to discover models.</translation></message>
+        <message><source>所选账号尚无可用凭据。请先保存该账号的密钥，再发现模型。</source><translation>This account has no usable credential. Save its key before discovering models.</translation></message>
+        <message><source>正在发现所选账号已保存地址的模型；只读取，不保存…</source><translation>Discovering models at the account's saved URL. No changes are being saved…</translation></message>
+        <message><source>所选账号未返回任何模型。未修改已保存清单，可检查账号后重新发现。</source><translation>The account returned no models. The saved catalog was not changed. Check the account before trying discovery again.</translation></message>
+        <message><source>所选账号的模型发现失败或清单无效。未修改账号或已保存模型，请检查该账号的地址和凭据。</source><translation>Discovery failed or returned an invalid catalog. The account and saved models were not changed. Check its URL and credential.</translation></message>
+        <message><source>已发现此账号的 %1 个模型，尚未保存。请选择模型后点击“保存”；保存将采用本次完整清单。</source><translation>Discovered %1 models for this account. Select a model and click Save to adopt the complete catalog.</translation></message>
+        <message><source>每个账号最多保存 64 个模型。请先发现并采用有效清单。</source><translation>An account can contain up to 64 models. Discover and select a valid catalog first.</translation></message>
+        <message><source>已取消模型发现，未修改账号或已保存模型。</source><translation>Model discovery was canceled. The account and saved models were not changed.</translation></message>
+        <message><source>请选择本次发现清单中的模型，或清除发现结果后手动编辑。</source><translation>Select a model from the discovered catalog, or clear the discovery result to edit it manually.</translation></message>
         <message><source>此账号缺少可用凭据。请先编辑并填写 API 密钥。</source><translation>This account has no usable credential. Edit the account and enter an API key.</translation></message>
         <message><source>已添加账号“%1”，并从宿主重新读取确认。默认账号未改变。</source><translation>Added “%1” and confirmed it on the host. The default account did not change.</translation></message>
         <message><source>已保存账号“%1”，并从宿主重新读取确认。</source><translation>Saved “%1” and confirmed it on the host.</translation></message>
@@ -6087,5 +6121,49 @@ Credential: %3</translation></message>
         <message><source>请先重新读取账号，核对后再决定下一步；不要重复提交。</source><translation>Reload accounts and check the result before submitting anything else.</translation></message>
         <message><source>已重新读取宿主实际状态。旧草稿及密钥输入已清除，请核对后重新操作。</source><translation>Current host state reloaded. The previous draft and key input were cleared. Check the result before continuing.</translation></message>
         <message><source>宿主在操作核对期间发生了变化，未确认成功。已显示最新实际状态，请重新选择账号；不会自动重发。</source><translation>The host changed before the operation could be confirmed. Its latest state is shown. Select the account again; the operation will not be resent.</translation></message>
+    </context>
+    <context>
+        <name>SearchSettings</name>
+        <message><source>此引用在目标宿主已被使用。未修改搜索设置。</source><translation>The reference is already in use on the destination host. Search settings were not changed.</translation></message>
+        <message><source>已取消导入。</source><translation>Import cancelled.</translation></message>
+        <message><source>请选择同一搜索服务导出的无密设置文件。</source><translation>Select a key-free settings file exported for the same search service.</translation></message>
+        <message><source>DeepSeek 消息搜索</source><translation>DeepSeek Messages search</translation></message>
+        <message><source>DeepSeek 搜索与抓取 API</source><translation>DeepSeek Search and Fetch API</translation></message>
+        <message><source>请连接 DSH 后读取搜索授权。</source><translation>Connect to DSH to check search authorization.</translation></message>
+        <message><source>正在核对宿主搜索设置…</source><translation>Checking the host’s search settings…</translation></message>
+        <message><source>当前授权由宿主或环境管理，不可在此修改。</source><translation>This authorization is managed by the host or environment and cannot be changed here.</translation></message>
+        <message><source>当前使用宿主原有引用。启用独立授权后，搜索不再使用该引用，原凭据不变。</source><translation>Search uses an existing host reference. Enabling separate authorization will detach it without changing the original credential.</translation></message>
+        <message><source>搜索密钥已保存</source><translation>Search key saved</translation></message>
+        <message><source>尚未保存搜索密钥</source><translation>No search key saved</translation></message>
+        <message><source>未能确认宿主状态。请重新读取搜索授权，不会自动重发。</source><translation>Could not confirm the host state. Reload search authorization. This operation will not be resent automatically.</translation></message>
+        <message><source>当前宿主未选用支持独立授权的 DSH 搜索服务。</source><translation>The current host has not selected a DSH search service supporting separate authorization.</translation></message>
+        <message><source>宿主没有提供可核对的搜索设置。</source><translation>The host did not provide verifiable search settings.</translation></message>
+        <message><source>宿主已配置直接密钥，不能用独立引用覆盖。</source><translation>The host has a literal key that cannot be overridden with a separate reference.</translation></message>
+        <message><source>搜索服务或凭据状态已变化。已取消操作，请重新核对。</source><translation>The search service or credential status changed. The operation was cancelled. Review the new state.</translation></message>
+        <message><source>搜索密钥已移除</source><translation>Search key removed</translation></message>
+        <message><source>已取消导出。</source><translation>Export cancelled.</translation></message>
+        <message><source>请选择尚不存在的本机新文件。</source><translation>Choose a new local file that does not exist yet.</translation></message>
+        <message><source>搜索设置已导出，目标宿主需单独授权。</source><translation>Search settings exported. Authorize the destination host separately.</translation></message>
+        <message><source>未写入搜索设置。请检查导出位置。</source><translation>Search settings were not written. Check the export location.</translation></message>
+    </context>
+    <context>
+        <name>SearchSettingsPage</name>
+        <message><source>搜索授权</source><translation>Search authorization</translation></message>
+        <message><source>搜索服务：%1 · %2</source><translation>Search service: %1 · %2</translation></message>
+        <message><source>未确认</source><translation>Unconfirmed</translation></message>
+        <message><source>仅管理搜索服务的 API 密钥，不修改模型账号或登录授权。导出仅包含搜索方式和凭据引用，不含密钥或服务地址。</source><translation>Only the search API key is managed here. Model accounts and sign-in grants are not changed. Export includes the search method and credential reference only, never the key or service address.</translation></message>
+        <message><source>搜索 API 密钥</source><translation>Search API key</translation></message>
+        <message><source>输入新密钥以替换，旧密钥不会显示</source><translation>Enter a replacement key. The old key is never displayed.</translation></message>
+        <message><source>输入搜索服务的 API 密钥</source><translation>Enter the API key for the search service</translation></message>
+        <message><source>启用独立搜索授权</source><translation>Enable separate search authorization</translation></message>
+        <message><source>保存搜索密钥</source><translation>Save search key</translation></message>
+        <message><source>移除搜索密钥</source><translation>Remove search key</translation></message>
+        <message><source>导出搜索设置</source><translation>Export search settings</translation></message>
+        <message><source>导入搜索设置</source><translation>Import search settings</translation></message>
+        <message><source>仅导入同一搜索服务的未占用引用，保留本机服务地址。导入后须单独授权。</source><translation>Import only an unused reference for the same search service. The local address is kept. Authorize separately after import.</translation></message>
+        <message><source>重新读取搜索授权</source><translation>Reload search authorization</translation></message>
+        <message><source>移除当前宿主的搜索密钥？保留搜索设置，不会删除模型凭据。</source><translation>Remove the search key on this host? Search settings and model credentials will be kept.</translation></message>
+        <message><source>取消移除</source><translation>Cancel removal</translation></message>
+        <message><source>确认移除搜索密钥</source><translation>Confirm search key removal</translation></message>
     </context>
 </TS>

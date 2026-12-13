@@ -1,3 +1,4 @@
+add_subdirectory(account_settings)
 add_subdirectory(message_versions)
 set(native_tests transport engine notifiedapproval remote desk extensions chatview directdrop dragpreview legacy_ini todo_preference model_request_settings keepalive connection_proxy todo_surface download_confirmation chat_window_background session_reasoning dsh_management panel_data mcp_stdio)
 foreach(name IN LISTS native_tests)
