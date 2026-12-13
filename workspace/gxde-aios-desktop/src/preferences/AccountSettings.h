@@ -103,7 +103,7 @@ private:
     static bool sameAccount(const Account &left, const Account &right);
     static bool sameSnapshot(const Snapshot &left, const Snapshot &right);
     static bool confirms(const Snapshot &after, Intent &intent);
-    static QString failure(const QJsonValue &value, const QString &error, bool mutation);
+    static QString failure(const QJsonValue &value, const QString &error, const Intent *intent = nullptr);
     static QString successMessage(const Intent &intent);
 
     QPointer<DshTransport> m_transport;
