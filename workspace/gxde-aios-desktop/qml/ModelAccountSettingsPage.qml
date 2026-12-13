@@ -117,12 +117,8 @@ Item {
             Qt.callLater(() => {
                 // The catalog and busy state notify separately. Read both after the bindings settle.
                 if (!page.editing || page.controller.busy || !page.savedEndpoint) return
-                if (page.showingCatalog) {
-                    catalogBox.forceActiveFocus(Qt.TabFocusReason)
-                    page.feedbackReady(catalogHint)
-                } else if (discoverButton.activeFocus) {
-                    page.feedbackReady(draftFeedback)
-                }
+                if (page.showingCatalog) catalogBox.forceActiveFocus(Qt.TabFocusReason)
+                draftFeedback.revealDiscovery()
             })
         }
         function onInputRejected(field) {
@@ -687,6 +683,14 @@ Item {
                 wrapMode: Text.Wrap
                 Accessible.role: Accessible.StatusBar
                 Accessible.name: text
+                // Adding the chooser and wrapping the status can change both bounds after focus moves.
+                function revealDiscovery() {
+                    if (page.editing && visible && !page.controller.busy
+                            && (catalogBox.activeFocus || discoverButton.activeFocus))
+                        page.feedbackReady(draftFeedback)
+                }
+                onYChanged: revealDiscovery()
+                onHeightChanged: revealDiscovery()
             }
         }
         ColumnLayout {
