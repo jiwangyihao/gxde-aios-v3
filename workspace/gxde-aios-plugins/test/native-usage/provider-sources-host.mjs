@@ -243,21 +243,9 @@ try {
     const keylessSession = await session(); assert.equal((await choose(keylessSession, ordinary, ordinaryModel)).ok, true);
     assert.equal((await settings())['google-vertex'].apiKeyEnv, undefined);
     const before = calls.length;
-    const selected = await choose(keylessSession, 'google-vertex', model);
-    // A configured native catalog may permit selection before native ADC/key
-    // availability is known. A future earlier refusal is also acceptable.
-    if (selected.ok) {
-      assert.deepEqual(selected.value.selected, {provider:'google-vertex', model});
-      await prompt(keylessSession, 'Synthetic unavailable Vertex request');
-      const rows = await history(keylessSession);
-      assert.equal(rows.filter(row => row.type === 'assistant/message').length, 0);
-      assert.equal(rows.at(-1)?.reason, 'error'); assert.ok(rows.at(-1)?.code);
-      report.keylessVertex = {selection:'accepted', turnEnd:rows.at(-1).code};
-      assert.equal((await choose(keylessSession, ordinary, ordinaryModel)).ok, true);
-    } else {
-      assert.equal(selected.error.code, 'session/model-unavailable');
-      report.keylessVertex = {selection:'refused', code:selected.error.code};
-    }
+    await refusedSelection('vertexWithoutReference', keylessSession, 'google-vertex', model);
+    const {agent} = await ctx.sessionController.resolveAgent(keylessSession);
+    assert.deepEqual(agent.model.current(), {provider:ordinary, model:ordinaryModel});
     assert.equal(calls.length, before);
     // Explicitly name the absent credential for this migration candidate.
     await setProfile('google-vertex', vertex(references.cloud));
