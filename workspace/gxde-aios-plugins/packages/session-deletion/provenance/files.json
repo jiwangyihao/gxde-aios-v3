@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "author": "PublicOwnerAuthor; OrderDeletionComposition",
+  "author": "PublicOwnerAuthor; OrderDeletionComposition; GXDE AIOS contributors",
   "scope": "Public source, tests, declared upstream references and licenses only. This inventory excludes itself.",
   "fileHashAlgorithm": "sha256",
   "files": [
@@ -34,15 +34,15 @@
     },
     {
       "path": "packages/session-deletion/provenance/patched-source-files.json",
-      "sha256": "b81777db18857f324e908a1d18c96c212cca53a441374dfa3eb89ba2810b09b8",
-      "author": "PublicOwnerAuthor; OrderDeletionComposition",
+      "sha256": "c1412a52aa85844d6df708627866c124c146a85adc2741bcd2a3beebc76476ba",
+      "author": "PublicOwnerAuthor; OrderDeletionComposition; GXDE AIOS contributors",
       "license": "MIT",
       "kind": "Original source, test, or public provenance"
     },
     {
       "path": "packages/session-deletion/provenance/patches.json",
-      "sha256": "178d545aacbde65b6b0c53e294520195a35ee714e8473099ad0be033e0a27221",
-      "author": "PublicOwnerAuthor; OrderDeletionComposition",
+      "sha256": "6ba2be439795a080e9d467b41d2c5ebd6f55f2ea91bad26b6cb78614342f143f",
+      "author": "PublicOwnerAuthor; OrderDeletionComposition; GXDE AIOS contributors",
       "license": "MIT",
       "kind": "Original source, test, or public provenance"
     },
@@ -171,8 +171,8 @@
     },
     {
       "path": "patches/dsh-session-persistence-jsonl-0.2.2-rc.1-permanent-delete.patch",
-      "sha256": "b62bce05a25d644d3b553b236e7e1e55915ee4fc27e7a52e23a6ec64107f10aa",
-      "author": "PublicOwnerAuthor",
+      "sha256": "df598863419a1c2658d2c56797d2993ac7d2978862c6a852760874ad8f46396b",
+      "author": "PublicOwnerAuthor; GXDE AIOS contributors",
       "license": "MIT",
       "kind": "Independent official-source modification",
       "upstream": {

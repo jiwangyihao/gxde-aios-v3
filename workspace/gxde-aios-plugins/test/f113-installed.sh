@@ -18,7 +18,10 @@ mkdir -- "$output/etc"
 printf '%s\n' '127.0.0.1 localhost' '::1 localhost' > "$output/etc/hosts"
 tr -d '-' < /proc/sys/kernel/random/uuid > "$output/etc/machine-id"
 shift 2
-if [ "$kinds" = arguments ] || [ "$kinds" = inflight ]; then
+if [ "$kinds" = inflight ]; then
+    set -- --size 1048576 --tmpfs /fault --ro-bind "$cases/f113-pty.py" /f113-pty.py \
+        --ro-bind "$cases/f113-headless.py" /f113-headless.py -- /usr/bin/python3 -I -B /probe.py
+elif [ "$kinds" = arguments ]; then
     set -- --ro-bind "$cases/f113-pty.py" /f113-pty.py --ro-bind "$cases/f113-headless.py" /f113-headless.py \
         --ro-bind "$cases/f113-activity.mjs" /f113-activity.mjs -- /usr/bin/python3 -I -B /probe.py
 else

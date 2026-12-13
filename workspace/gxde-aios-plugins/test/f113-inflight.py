@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Interrupt an accepted, unfinished request from each installed Linux CLI surface."""
+import errno
 import fcntl
 import hashlib
 import http.server
@@ -28,10 +29,35 @@ REPLY = 'Fresh receipt returned.'
 CONTROL_REPLY = 'Separate receipt stored.'
 RECAP = 'The previous paper request was interrupted before an answer arrived.'
 PROVIDER = 'owned-paper'
+FAULT = Path('/fault')
 
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def deny_append(name):
+    # A full tmpfs may still accept small appends into the log's last page.
+    # Revoke writes only on this case's own materialized log, not its lock.
+    mounts = Path('/proc/self/mountinfo').read_text().splitlines()
+    require(FAULT.stat().st_dev != OUT.stat().st_dev and
+            any(line.split()[4] == str(FAULT) and ' - tmpfs ' in line for line in mounts),
+            'missing private session mount')
+    root = FAULT / name
+    deadline = time.monotonic() + 5
+    while not (paths := list(root.glob('*/*/session.v4.jsonl'))):
+        require(time.monotonic() < deadline, 'session was not materialized')
+        time.sleep(0.01)
+    path, = paths
+    require(path.resolve() == path and path.is_file() and path.stat().st_uid == os.getuid(), 'wrong log owner')
+    path.chmod(0o400)
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_NOFOLLOW)
+    except PermissionError as error:
+        require(error.errno == errno.EACCES, 'unexpected write denial')
+        return path
+    os.close(fd)
+    raise ValueError('private log still writable')
 
 
 class Receiver(http.server.BaseHTTPRequestHandler):
@@ -73,6 +99,10 @@ class Receiver(http.server.BaseHTTPRequestHandler):
                 require(markers == ([TASK, NEXT] if name == 'resume' else [self.case['task']]),
                         'unexpected task, duplicated history or control crossover')
             require(sum(r['case'] == name for r in self.server.wire) == 1, 'extra dispatch')
+            if self.case.get('writeFault'):
+                path = deny_append(name)
+                self.row.update(writeDenied='EACCES', deniedSession=path.parent.name,
+                                beforeSha256=digest(path.read_bytes()))
             self.send_response(200)
             self.send_header('Content-Type', 'text/event-stream')
             self.send_header('Connection', 'close')
@@ -106,7 +136,7 @@ class Receiver(http.server.BaseHTTPRequestHandler):
             self.close_connection = True
 
 
-def overlay(out, port):
+def overlay(out, port, history):
     disabled = ('session-title-llm', 'llm-deepseek', 'llm-deepseek-account', 'web-search-deepseek',
                 'web-deepseek-api', 'web-fetch-http', 'session-telemetry-otel', 'desktop-product-telemetry',
                 'product-analytics', 'workspace-changes')
@@ -119,7 +149,7 @@ def overlay(out, port):
                         'contextWindow': 32768, 'maxTokens': 64}],
             'timeoutMs': 30000, 'retryPolicy': {'mode': 'normal', 'maxRetries': 0}}}}},
         {'id': 'agent-default-model', 'config': {'provider': PROVIDER, 'model': head['MODEL']}},
-        {'id': 'session-persistence-jsonl', 'config': {'root': str(out / 'sessions'), 'compression': 'none'}},
+        {'id': 'session-persistence-jsonl', 'config': {'root': str(history), 'compression': 'none'}},
     ]))
     return ['--patch', str(route)]
 
@@ -173,6 +203,16 @@ def interactive(out, env, peer, case, args, sid):
     require(not case.get('forced_cleanup'), 'PTY needed forced teardown')
 
 
+def check_interrupt_output(frames, diagnostics):
+    require(not any(f['type'] == 'error' for f in frames), 'interrupted CLI emitted a JSON error')
+    require(not diagnostics.strip(), 'interrupted CLI emitted a diagnostic')
+    require(not any(f['type'] == 'text' for f in frames), 'interrupted stream returned an answer')
+    for frame in frames:
+        if frame['type'] == 'final' or frame.get('phase') == 'turn_end':
+            require(frame.get('reason') == {'kind': 'aborted', 'reason': {'kind': 'disposed'}} and
+                    not frame.get('text'), 'unexpected interruption outcome')
+
+
 def headless(out, env, peer, case, args, sid):
     argv = [str(CLI), 'headless', *args, '--json']
     if sid:
@@ -204,9 +244,17 @@ def headless(out, env, peer, case, args, sid):
     finals = [f for f in frames if f['type'] == 'final']
     case['finalReasons'] = [f.get('reason') for f in finals]
     case['errors'] = [f['message'] for f in frames if f['type'] == 'error']
-    if case['name'] == 'interrupt':
-        require(not any(f.get('reason', {}).get('kind') == 'completed' for f in finals)
-                and not any(f['type'] == 'text' for f in frames), 'false completion')
+    if case.get('writeFault'):
+        expected_exit = 130 if case['name'] == 'interrupt' else 1
+        row = peer.wire[-1]
+        require(row.get('deniedSession') == case['sessionId'], 'denial targeted a different session')
+        path, = (FAULT / case['name']).glob('*/*/session.v4.jsonl')
+        require(digest(path.read_bytes()) == row['beforeSha256'], 'write reached the denied log')
+        require(case['exit'] == expected_exit and not finals and len(case['errors']) == 1 and
+                'EACCES' in case['errors'][0] and str(path) in case['errors'][0] and
+                b'EACCES' in stderr.read_bytes(), 'real session write failure was not reported')
+    elif case['name'] == 'interrupt':
+        check_interrupt_output(frames, stderr.read_bytes())
     else:
         answer = CONTROL_REPLY if not sid else REPLY
         require(not case['errors'] and len(finals) == 1 and finals[0]['text'] == answer
@@ -288,7 +336,7 @@ def probe(mode, report):
         peer.key = env['F113_OWNED_LOCAL_KEY'] = secrets.token_hex(24)
         peer.wire = report['wire'] = []
         peer.opened, peer.closed = threading.Event(), threading.Event()
-        args = overlay(out, peer.server_port)
+        args = overlay(out, peer.server_port, out / 'sessions')
         cases = report['cases'] = []
         additions = []
         target = control = None
@@ -333,8 +381,30 @@ def probe(mode, report):
         for case, added in zip(cases, additions, strict=True):
             audit(case, added, mode)
         report['interruptionAndResume'] = 'PASS'
-        # A launcher exit of 130 establishes SIGINT handling, not clean JSON output.
-        report['status'] = 'OBSERVED_WITH_DIAGNOSTIC' if interrupted.get('errors') else 'PASS'
+        report['status'] = 'PASS'
+
+
+def write_failure(report):
+    # Only the session logs live on the disposable mount. Evidence stays readable.
+    out = OUT / 'write-failure'
+    out.mkdir()
+    (out / 'workspace').mkdir()
+    baseline = process_ids()
+    cases = report['cases'] = []
+    with http.server.HTTPServer(('127.0.0.1', 0), Receiver) as peer:
+        peer.key = secrets.token_hex(24)
+        env = dict(os.environ, F113_OWNED_LOCAL_KEY=peer.key)
+        peer.wire = report['wire'] = []
+        for name, task in [('control', CONTROL), ('interrupt', TASK)]:
+            case = {'name': name, 'task': task, 'writeFault': True}
+            cases.append(case)
+            peer.opened, peer.closed = threading.Event(), threading.Event()
+            args = overlay(out, peer.server_port, FAULT / name)
+            headless(out, env, peer, case, args, None)
+            require(process_ids() == baseline, 'residual process after write failure')
+        require([r['case'] for r in peer.wire] == ['control', 'interrupt'] and peer.closed.is_set()
+                and all(r['accepted'] and r['writeDenied'] == 'EACCES' for r in peer.wire), 'wrong write-failure dispatch')
+    report['status'] = 'PASS'
 
 
 def main():
@@ -342,16 +412,19 @@ def main():
     require(Path.home() == Path('/private') and Path.cwd() == Path('/private/work'), 'wrong private home')
     report = {'boundary': head['boundary'](), 'modes': {}}
     OUT.mkdir()
-    for mode in ('tui', 'headless'):
+    for mode in ('tui', 'headless', 'write-failure'):
         current = report['modes'][mode] = {'status': 'FAIL'}
         try:
-            probe(mode, current)
+            if mode == 'write-failure':
+                write_failure(current)
+            else:
+                probe(mode, current)
         except (OSError, ValueError, KeyError, RuntimeError, AssertionError, subprocess.TimeoutExpired,
                 terminal['Failure']) as error:
             current['failure'] = {'kind': type(error).__name__, 'message': str(error)[:200]}
         finally:
             (OUT / 'result.json').write_text(json.dumps(report, indent=2) + '\n')
-    return int(any(r['status'] == 'FAIL' for r in report['modes'].values()))
+    return int(any(r['status'] != 'PASS' for r in report['modes'].values()))
 
 
 if __name__ == '__main__':
