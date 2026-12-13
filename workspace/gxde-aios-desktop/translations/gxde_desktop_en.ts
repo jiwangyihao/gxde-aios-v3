@@ -6046,6 +6046,8 @@ Credential: %3</translation></message>
     </context>
     <context>
         <name>AccountSettings</name>
+        <message><source>宿主返回 HTTP 502，账号操作结果尚未确认。不会自动重发。</source><translation>The host returned HTTP 502. The account change is unconfirmed and will not be retried automatically.</translation></message>
+        <message><source>读取账号列表失败（HTTP 502）。</source><translation>Could not load the account list (HTTP 502).</translation></message>
         <message><source>请确认撤销所选账号的凭据。账号、路由、默认选择及已有会话将保留；再次使用前需提供新密钥。</source><translation>Confirm revocation of the selected account's credential. The account, routes, default selection and existing chats are kept. A new key is needed to use the account again.</translation></message>
         <message><source>已撤销凭据，并从宿主重新读取确认。账号及路由已保留，默认选择、其他账号和已有会话未改动。</source><translation>Credential revoked and confirmed by reloading the host. The account and routes are kept; the default selection, other accounts and existing chats are unchanged.</translation></message>
         <message><source>请在可见的模型账号设置窗口中选择导出位置。</source><translation>Choose the export destination from a visible model account settings window.</translation></message>
