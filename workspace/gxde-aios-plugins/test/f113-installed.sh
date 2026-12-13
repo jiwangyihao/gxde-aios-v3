@@ -2,7 +2,11 @@
 # Replay both installed consumers, never the operator's terminal or profile.
 set -eu
 umask 077
-[ "$#" = 2 ] || { echo 'Usage: f113-installed.sh INSTALL_PREFIX NEW_RESULT_DIRECTORY' >&2; exit 2; }
+case "$#:${3-}" in
+    2:) kinds='pty headless' ;;
+    3:--resume-only) kinds=headless ;;
+    *) echo 'Usage: f113-installed.sh INSTALL_PREFIX NEW_RESULT_DIRECTORY [--resume-only]' >&2; exit 2 ;;
+esac
 prefix=$(realpath -e -- "$1")
 test -x "$prefix/bin/gxde-aios-cli"
 cases=$(dirname -- "$(realpath -e -- "$0")")
@@ -11,7 +15,8 @@ mkdir -- "$output"
 mkdir -- "$output/etc"
 printf '%s\n' '127.0.0.1 localhost' '::1 localhost' > "$output/etc/hosts"
 tr -d '-' < /proc/sys/kernel/random/uuid > "$output/etc/machine-id"
-for kind in pty headless; do
+shift 2
+for kind in $kinds; do
     root="$output/$kind"
     mkdir -- "$root" "$root/work" "$root/run" "$root/config" "$root/data" "$root/cache" "$root/tmp" "$root/state"
     /usr/bin/bwrap --unshare-all --new-session --die-with-parent --cap-drop ALL --clearenv \
@@ -24,5 +29,5 @@ for kind in pty headless; do
         --setenv XDG_CACHE_HOME /private/cache --setenv XDG_STATE_HOME /private/state --setenv XDG_DATA_HOME /private/data \
         --setenv DSH_TELEMETRY_DISABLED 1 --setenv OTEL_SDK_DISABLED true --setenv NO_UPDATE_NOTIFIER 1 \
         --setenv CHOKIDAR_USEPOLLING true -- /usr/bin/python3 -I -B /probe.py \
-        --cli /opt/aios/bin/gxde-aios-cli --output /private/result </dev/null
+        --cli /opt/aios/bin/gxde-aios-cli --output /private/result "$@" </dev/null
 done

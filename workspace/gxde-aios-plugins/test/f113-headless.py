@@ -51,6 +51,12 @@ def boundary():
             'verification': 'Only lo exists; no non-loopback IPv4 routes'}
 
 
+def text_blocks(content):
+    if isinstance(content, str):
+        return [content]
+    return [part['text'] for part in content if isinstance(part, dict) and part.get('type') == 'text']
+
+
 class Peer(http.server.HTTPServer):
     def __init__(self, key):
         self.key, self.current, self.requests = key, None, []
@@ -97,16 +103,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
             body = json.loads(raw)
             require(isinstance(body, dict), 'Expected JSON object')
             require(isinstance(body.get('messages'), list), 'Missing messages')
-            texts = []
+            dialogue = []
             for message in body['messages']:
                 require(isinstance(message, dict), 'Invalid message')
-                if message.get('role') == 'user':
-                    content = message.get('content')
-                    if isinstance(content, str):
-                        texts.append(content)
-                    elif isinstance(content, list):
-                        texts.extend(part.get('text') for part in content
-                                     if isinstance(part, dict) and part.get('type') == 'text')
+                role = message.get('role')
+                if role == 'user' or (role == 'assistant' and context.get('prior')):
+                    dialogue.extend((role, text) for text in text_blocks(message['content']))
+            texts = [text for role, text in dialogue if role == 'user']
+            if context.get('prior'):
+                task, answer = context['prior']
+                # Runtime context is also a user message. Match only our three unique markers.
+                expected = [('user', task), ('assistant', answer), ('user', context['task'])]
+                markers = {text for _, text in expected}
+                exchange = [row for row in dialogue if row[1] in markers]
+                entry['historyRoles'] = [role for role, _ in exchange]
+                entry['historyMatched'] = exchange == expected
+                require(entry['historyMatched'], 'Expected the original exchange once, then the follow-up')
             entry.update(modelMatched=body.get('model') == MODEL, streamMatched=body.get('stream') is True,
                          taskMatched=context['task'] in texts)
             require(entry['modelMatched'] and entry['streamMatched'] and entry['taskMatched'],
@@ -151,6 +163,7 @@ def child(argv, stdin, env, cwd):
         try:
             proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                     stderr=subprocess.PIPE, cwd=cwd, env=env, start_new_session=True)
+            result['pid'] = proc.pid
             try:
                 proc.stdin.write(stdin.encode())
                 proc.stdin.close()
@@ -178,6 +191,7 @@ def child(argv, stdin, env, cwd):
                     break
             if not result['timedOut'] and not result['outputLimitExceeded']:
                 proc.wait(timeout=max(0.001, deadline - time.monotonic()))
+                result['exitedBeforeCleanup'] = True
         except subprocess.TimeoutExpired:
             result['timedOut'] = True
         except OSError as error:
@@ -202,8 +216,8 @@ def child(argv, stdin, env, cwd):
     return result, {name: bytes(value) for name, value in streams.items()}
 
 
-def invoke(cli, output, env, peer, label, args, task, answer, expected='rejection', stdin='', legacy=None):
-    context = {'id': label, 'task': task, 'answer': answer, 'reply': expected in ('text', 'json')}
+def invoke(cli, output, env, peer, label, args, task, answer, expected='rejection', stdin='', legacy=None, prior=None):
+    context = {'id': label, 'task': task, 'answer': answer, 'reply': expected in ('text', 'json'), 'prior': prior}
     peer.current = context
     result, captured = child([str(cli), *args], stdin, env, output / 'workspace')
     peer.current = None
@@ -259,10 +273,73 @@ def invoke(cli, output, env, peer, label, args, task, answer, expected='rejectio
     return observed
 
 
+def check_resume(output, home, run, report):
+    """Use the installed one-shot CLI, not a live Agent, for every invocation."""
+    snapshots = report['snapshots'] = []
+
+    def request(label, options, expected):
+        case = run(label, ['--json', *options], expected, prior=previous)
+        require(case['passed'] and case.get('exitedBeforeCleanup'), label + ': native process did not finish cleanly')
+        return [json.loads(line) for line in (output / case['stdout']['path']).read_text().splitlines() if line]
+
+    def history():
+        logs = list((home / 'sessions').glob('*/*/session.v4.jsonl'))
+        require(len(logs) == 1 and logs[0].parent.name == session_id, 'Unexpected session or replacement history')
+        return logs[0].read_bytes()
+
+    session_id, previous, prefix = None, None, b''
+    for turn, label in enumerate(('native-create', 'native-resume'), 1):
+        frames = request(label, ['--session-id', session_id] if session_id else [], 'json')
+        case = report['cases'][-1]
+        task, answer = case['argv'][-1], frames[-1]['text']
+        require(frames[0]['type'] == 'session' and frames[-1]['type'] == 'final', 'Missing JSON run boundaries')
+        if session_id is None:
+            session_id = frames[0]['sessionId']
+            require(re.fullmatch(r'session-[a-zA-Z0-9-]+', session_id), 'Invalid session identity')
+            report['sessionId'] = session_id
+        require(frames[0]['sessionId'] == frames[-1]['sessionId'] == session_id, 'CLI changed session')
+        require([f['type'] for f in frames] == ['session', 'status', 'status', 'text', 'status', 'status', 'final']
+                and frames[3]['text'] == answer, 'Unexpected or replayed JSON output')
+        phases = [f for f in frames if f['type'] == 'status']
+        require([f['phase'] for f in phases] == ['turn_start', 'step_start', 'step_end', 'turn_end']
+                and all(f['turn'] == turn for f in phases) and phases[-1]['reason']['kind'] == 'completed',
+                'Expected only this completed turn on stdout')
+
+        raw = history()
+        require(raw.startswith(prefix), 'Cold open rewrote the first run')
+        header, *events = [json.loads(line) for line in raw.splitlines()]
+        require(header['id'] == session_id and header['cwd'] == str(output / 'workspace'), 'Wrong history owner')
+        require(all(e['seq'] == i for i, e in enumerate(events)), 'Broken event sequence')
+        added = events[snapshots[-1]['events']:] if snapshots else events
+        users = [e for e in added if e['type'] == 'user/message' and e['data']['source']['kind'] == 'user']
+        replies = [e for e in added if e['type'] == 'assistant/message']
+        starts = [e for e in added if e['type'] == 'turn/start']
+        ends = [e for e in added if e['type'] == 'turn/end']
+        require(len(starts) == len(users) == len(replies) == len(ends) == 1, 'Unexpected durable replay')
+        require(starts[0]['data']['turn'] == replies[0]['data']['turn'] == ends[0]['data']['turn'] == turn
+                and ends[0]['data']['reason']['kind'] == 'completed'
+                and starts[0]['seq'] < users[0]['seq'] < replies[0]['seq'] < ends[0]['seq'], 'Wrong turn order')
+        require(text_blocks(users[0]['data']['content']) == [task]
+                and text_blocks(replies[0]['data']['message']['content']) == [answer], 'History differs from the CLI')
+        snapshots.append({'turn': turn, 'bytes': len(raw), 'events': len(events), 'sha256': hashlib.sha256(raw).hexdigest(),
+                          'previousBytesRetained': len(prefix), 'userSeq': users[0]['seq'], 'replySeq': replies[0]['seq']})
+        previous, prefix = (task, answer), raw
+
+    # A stale ID must not start another session or fall back to the last successful one.
+    frames = request('native-unknown-session', ['--session-id', 'session-owned-nonexistent'], 'rejection')
+    require(report['cases'][-1]['nativeExit'] == 1 and len(frames) == 1 and frames[0]['type'] == 'error'
+            and re.search(DIAGNOSES['native-unknown-session'], frames[0]['message']), 'Missing JSON rejection')
+    after = history()
+    require(after == prefix, 'Unknown session changed existing history')
+    require(len({case['pid'] for case in report['cases']}) == 3, 'Expected distinct CLI processes')
+    report['afterRejectionSha256'] = hashlib.sha256(after).hexdigest()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--cli', required=True, type=Path)
     parser.add_argument('--output', required=True, type=Path)
+    parser.add_argument('--resume-only', action='store_true', help='Run only cold continuation and JSON rejection')
     args = parser.parse_args()
     if not args.cli.is_absolute() or not args.output.is_absolute():
         parser.error('--cli and --output must be absolute paths')
@@ -270,6 +347,8 @@ def main():
     key = secrets.token_hex(24)
     report = {'row': 'F113', 'status': 'FAIL', 'cli': str(args.cli), 'cases': [],
               'scope': 'Installed native headless replies and explicit pipe-mode rejections; controlled loopback SSE only'}
+    if args.resume_only:
+        report['scope'] = 'Installed headless JSON cold continuation and unknown session; controlled loopback SSE only'
     peer, thread, created = None, None, False
     try:
         report['boundary'] = boundary()
@@ -314,7 +393,7 @@ def main():
         base = ['headless', '--patch', str(patch)]
         nonce = secrets.token_hex(8)
 
-        def run(label, extra=(), expected='rejection', stdin=False, legacy=None, tui=False):
+        def run(label, extra=(), expected='rejection', stdin=False, legacy=None, tui=False, prior=None):
             task = f'Read no files, use no tools, and return the owned paper receipt for {label}-{nonce}.'
             answer = f'Owned paper receipt {label}-{nonce}: three blue squares.'
             argv = ['tui', '--patch', str(patch)] if tui else base.copy()
@@ -329,18 +408,23 @@ def main():
                     argv += [task]
             elif label != 'headless-missing-task' and not stdin:
                 argv += [task]
-            report['cases'].append(invoke(args.cli, args.output, env, peer, label, argv, task, answer,
-                                          expected, task if stdin else '', legacy))
+            observed = invoke(args.cli, args.output, env, peer, label, argv, task, answer,
+                              expected, task if stdin else '', legacy, prior)
+            report['cases'].append(observed)
+            return observed
 
-        run('native-positional', expected='text')
-        run('native-stdin', expected='text', stdin=True)
-        run('native-json', extra=['--json'], expected='json')
-        run('headless-missing-task')
-        run('native-unknown-session', extra=['--session-id', 'session-owned-nonexistent'])
-        run('native-invalid-policy', extra=['--approval-policy', 'owned-invalid-policy'])
-        for flag in ('--prompt', '--prompt-interactive', '--output-format', '--resume', '--experimental-acp'):
-            run('legacy-' + flag[2:], legacy=flag)
-        run('tui-non-pty', tui=True)
+        if args.resume_only:
+            check_resume(args.output, home, run, report)
+        else:
+            run('native-positional', expected='text')
+            run('native-stdin', expected='text', stdin=True)
+            run('native-json', extra=['--json'], expected='json')
+            run('headless-missing-task')
+            run('native-unknown-session', extra=['--session-id', 'session-owned-nonexistent'])
+            run('native-invalid-policy', extra=['--approval-policy', 'owned-invalid-policy'])
+            for flag in ('--prompt', '--prompt-interactive', '--output-format', '--resume', '--experimental-acp'):
+                run('legacy-' + flag[2:], legacy=flag)
+            run('tui-non-pty', tui=True)
     except Exception as error:
         report['infrastructureError'] = f'{type(error).__name__}: {error}'
     finally:
@@ -351,9 +435,12 @@ def main():
             peer.server_close()
             report['requests'] = peer.requests
     requests = report.get('requests', [])
+    expected_requests = (['native-create', 'native-resume'] if args.resume_only else
+                         ['native-positional', 'native-stdin', 'native-json'])
     report['checks'] = {
-        'allCases': len(report['cases']) == 12 and all(case['passed'] for case in report['cases']),
-        'onlyThreeExpectedRequests': [r['case'] for r in requests] == ['native-positional', 'native-stdin', 'native-json'],
+        'allCases': len(report['cases']) == (3 if args.resume_only else 12) and all(case['passed'] for case in report['cases']),
+        ('onlyNewRequests' if args.resume_only else 'onlyThreeExpectedRequests'):
+            [r['case'] for r in requests] == expected_requests,
         'allRequestsVerified': all(r['valid'] and r['sseSent'] and not r['errors'] for r in requests),
         'noInfrastructureError': 'infrastructureError' not in report,
     }
