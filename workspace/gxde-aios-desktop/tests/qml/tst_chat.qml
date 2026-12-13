@@ -1682,34 +1682,52 @@ TestCase {
         compare(f.engine.orderMoves, [])
     }
 
-    function test_openPinMenuCannotInvertNewHostState() {
-        const f = orderFixture(), row = orderItem(f, "A")
+    function test_openPinMenuCannotInvertNewHostState_data() {
+        return [{tag: "first-row", id: "A", pinned: false},
+                {tag: "pin-moves-row", id: "D", pinned: false},
+                {tag: "unpin-moves-row", id: "D", pinned: true},
+                {tag: "cancel-after-pin", id: "D", pinned: false, cancel: true}]
+    }
+    function test_openPinMenuCannotInvertNewHostState(data) {
+        const f = orderFixture()
+        function publish(pinned) {
+            f.engine.sessions.set(orderModelIndex(f, data.id), {
+                pinRank: pinned ? 0 : 2147483647, pinned: pinned, orderMovable: !pinned
+            })
+            tryVerify(() => orderIds(f).join(",") === (pinned && data.id === "D" ? "D,A,B,C,X" : "A,B,C,D,X"))
+        }
+        if (data.pinned) publish(true)
         function openActions() {
+            const row = orderItem(f, data.id)
             row.forceActiveFocus(Qt.TabFocusReason)
             row.actionButton.forceActiveFocus(Qt.TabFocusReason)
             keyClick(Qt.Key_Space)
-            const item = findChild(row, "sessionPinAction")
+            const item = findChild(f.nav, "sessionPinAction")
             verify(item)
             tryVerify(() => item.menu.opened)
             return item
         }
-        const pin = openActions()
-        compare(pin.text, "置顶会话")
-        verify(pin.enabled)
-        const sourceRow = orderModelIndex(f, "A")
-        f.engine.sessions.setProperty(sourceRow, "pinRank", 0)
-        f.engine.sessions.setProperty(sourceRow, "pinned", true)
-        tryCompare(pin, "enabled", false)
-        compare(pin.text, "置顶会话")
-        mouseClick(pin)
+        const original = openActions()
+        const label = data.pinned ? "取消置顶" : "置顶会话"
+        compare(original.text, label)
+        verify(original.enabled)
+        publish(!data.pinned)
+        tryCompare(original, "enabled", false)
+        verify(original.menu.opened)
+        compare(original.text, label)
+        if (!data.cancel) mouseClick(original)
         compare(f.engine.pinRequests, [])
         keyClick(Qt.Key_Escape)
-        tryVerify(() => !pin.menu.opened)
-        const unpin = openActions()
-        compare(unpin.text, "取消置顶")
-        verify(unpin.enabled)
-        mouseClick(unpin)
-        compare(f.engine.pinRequests, [{id: "A", pinned: false}])
+        tryVerify(() => !original.menu.opened)
+        tryVerify(() => findChild(f.nav, "sessionActions_" + data.id).activeFocus)
+        compare(f.engine.pinRequests, [])
+        compare(f.engine.selectedSessionId, "B")
+        if (data.cancel) return
+        const fresh = openActions()
+        compare(fresh.text, data.pinned ? "置顶会话" : "取消置顶")
+        verify(fresh.enabled)
+        mouseClick(fresh)
+        compare(f.engine.pinRequests, [{id: data.id, pinned: data.pinned}])
         compare(f.engine.selectedSessionId, "B")
     }
 
