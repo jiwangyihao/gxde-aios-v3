@@ -18,8 +18,8 @@ from genuine_shell_x11 import environment, module_files
 
 MAIN = '小埃同学'
 SETTINGS = '工作台设置'
-GROUPS = ('引擎连接', '桌面集成', '远程设备', '社区扩展', '模型请求', '数据目录', '连接代理')
-CONTROLS = ('DSH 启动链接', '旧版聊天归档', '远程设备', '刷新扩展', '输出上限', '当前目录', '直接连接')
+GROUPS = ('引擎连接', '桌面集成', '远程设备', '社区扩展', '模型请求', '数据目录', '连接代理', 'MCP stdio')
+CONTROLS = ('DSH 启动链接', '旧版聊天归档', '远程设备', '刷新扩展', '输出上限', '当前目录', '直接连接', 'MCP stdio')
 SELECTED = 1 << 23
 
 
@@ -59,17 +59,11 @@ class SettingsWindow(Desktop):
 
     def visible_window(self, title):
         result = sp.run(['xdotool', 'search', '--all', '--onlyvisible', '--pid', str(self.main.pid),
-                         '--name', '^' + re.escape(title) + '$'], stdout=sp.PIPE, stderr=sp.DEVNULL,
+                         '--name', '^' + re.escape(title) + '( — ' + re.escape(MAIN) + ')?$'], stdout=sp.PIPE, stderr=sp.DEVNULL,
                         text=True, timeout=3)
         windows = result.stdout.split()
         require(len(windows) <= 1, 'Duplicate private window: ' + title)
         return windows[0] if windows else None
-
-    def visible_windows(self):
-        result = sp.run(['xdotool', 'search', '--all', '--onlyvisible', '--pid', str(self.main.pid)],
-                        stdout=sp.PIPE, stderr=sp.DEVNULL, text=True, timeout=3)
-        require(result.returncode in (0, 1), 'Cannot inspect private native windows')
-        return result.stdout.split()
 
     def bounds_of(self, xid):
         info = _run('xwininfo', '-id', xid)
@@ -103,26 +97,24 @@ class SettingsWindow(Desktop):
         focused = [n.name or n.role for n in self.nodes() if n.states & _FOCUSED]
         raise AssertionError(f'Could not tab to {names}; focused: {focused}')
 
+    def activate_menu_settings(self):
+        # TitleMenu is a Popup.Item. Verify the keyboard-selected item in the
+        # original workbench, not an unrelated override-redirect X window.
+        _run('xdotool', 'mousemove', 1, 1)
+        self.key('space')
+        item = self.wait('focused Settings menu item', lambda: next((n for n in self.nodes()
+                         if n.name == '设置' and n.role == 'menu item' and n.enabled
+                         and n.states & (_FOCUSED | SELECTED)), None), 4)
+        require(int(_run('xdotool', 'getactivewindow')) == int(self.main_xid), 'Menu owner changed')
+        self.record['menuItem'] = snapshot(item)
+        self.record['keys'].extend(('Space@桌面菜单', 'Return@设置'))
+        self.key('Return')
+
     def press_opener(self):
         _, opener = self.tab_to(('桌面菜单',), 48)
         require(opener.role == 'push button' and opener.enabled, 'Desktop menu opener must be a focused real button')
-        self.record['opener'] = snapshot(opener); self.record['keys'].append('Space@桌面菜单'); self.key('space')
-        def native_menu():
-            windows = [xid for xid in self.visible_windows() if xid != self.main_xid]
-            require(len(windows) <= 1, 'Ambiguous native desktop menu popup')
-            return windows[0] if windows else None
-        popup = self.wait('native desktop menu popup', native_menu, 4)
-        require(int(_run('xdotool', 'getwindowpid', popup)) == self.main.pid, 'Menu popup has a different owner')
-        info = _run('xwininfo', '-id', popup)
-        require(re.search(r'Override Redirect State:\s*yes', info), 'Desktop menu is not the native popup window')
-        # Qt's Popup.Window is painted in its own native popup but is absent
-        # from the application AT-SPI subtree on this Qt version. The C++ gate
-        # retains the actual menu item's role, name, enabled and focus assertions.
-        self.record['menuWindow'] = {'xid': popup, 'pid': self.main.pid, 'clientPx': self.bounds_of(popup)}
-        with ImageGrab.grab(xdisplay=os.environ['DISPLAY']) as image:
-            image.crop(self.bounds_of(popup)).save(self.artifacts / 'menu.png')
-        self.record['keys'].append('Return@native-desktop-menu'); self.key('Return')
-        self.wait('native desktop menu closed', lambda: popup not in self.visible_windows(), 4)
+        self.record['opener'] = snapshot(opener)
+        self.activate_menu_settings()
         self.xid = self.wait('native settings window', lambda: self.visible_window(SETTINGS), 5)
         require(self.xid != self.main_xid, 'Settings is still drawn in the workbench instead of its own window')
         require(int(_run('xdotool', 'getwindowpid', self.xid)) == self.main.pid, 'Settings window has a different owner')
@@ -168,10 +160,10 @@ class SettingsWindow(Desktop):
                          and n.name in names and n.role not in ('list', 'list item')), None)
         control = self.wait('first control of ' + GROUPS[index], active_control, 3)
         require(control.enabled, 'Tab did not enter an enabled control on the active group')
-        if GROUPS[index] != '远程设备':
-            require(self.contained(control), 'The active group control is outside the settings window')
+        if GROUPS[index] in ('远程设备', 'MCP stdio'):
+            require(control.role == 'panel', 'Offline focus must remain on the selected section')
         else:
-            require(control.role != 'list item', 'Offline remote focus escaped its actual content group')
+            require(self.contained(control), 'The active group control is outside the settings window')
         self.record['controls'].append(snapshot(control))
         if GROUPS[index] == '模型请求':
             self.nav('shift+Tab')
@@ -266,6 +258,7 @@ class SettingsWindow(Desktop):
                         self.nav('shift+Tab'); self.nav('shift+Tab'); self.nav('shift+Tab'); self.page(index)
                 self.nav('Down'); self.page(0); self.nav('Up'); self.page(len(GROUPS) - 1)
                 self.nav('ctrl+Tab'); self.page(0); self.nav('ctrl+shift+Tab'); self.page(len(GROUPS) - 1)
+                self.nav('Up'); self.page(GROUPS.index('连接代理'))
                 _, radio = self.tab_to(('直接连接',), 1)
                 require(radio.role == 'radio button' and radio.states & _CHECKED, 'Direct route is not the checked, focused radio')
                 self.record['controls'].append(snapshot(radio))
@@ -332,11 +325,7 @@ def window_actions(ui, sdk_files):
                 ui.key('ctrl+comma')
             else:
                 ui.tab_to((source,), 48)
-                _run('xdotool', 'mousemove', 1, 1)
-                ui.key('space')
-                ui.wait('visible Settings menu item', lambda: next((n for n in ui.nodes()
-                        if n.name == '设置' and n.role == 'menu item' and n.enabled), None), 4)
-                ui.key('Return')
+                ui.activate_menu_settings()
             ui.xid = ui.wait('settings opened from ' + source, lambda: ui.visible_window(SETTINGS), 4)
             ui.wait('active settings window', lambda: owner_active(ui.xid), 4)
             transient = re.search(r'0x[0-9a-fA-F]+', _run('xprop', '-id', ui.xid, 'WM_TRANSIENT_FOR'))
