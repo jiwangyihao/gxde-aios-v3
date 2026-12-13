@@ -1,0 +1,24 @@
+diff --git a/lib/client.browser.js b/lib/client.browser.js
+--- a/lib/client.browser.js
++++ b/lib/client.browser.js
+@@ -1359,7 +1359,10 @@
+-		function watchBrowserNetwork(controller) {
++		function watchBrowserNetwork(controller, transport) {
+ 			const browser = globalThis.window;
+ 			const initiallyAvailable = browser?.navigator?.onLine;
+ 			if (browser === void 0 || initiallyAvailable === void 0) return () => {};
++			// navigator.onLine describes external connectivity, not the local Host.
++			// Only the default browser carrier resolves its socket against the document.
++			if (transport === void 0 && isLoopbackHostname(new URL(browser.document.baseURI).hostname)) return () => {};
+ 			const online = () => {
+ 				controller.setNetworkAvailable(true);
+ 			};
+@@ -1485,7 +1488,7 @@
+ 						token,
+ 						source,
+ 						controller,
+-						stopNetworkWatch: watchBrowserNetwork(controller)
++						stopNetworkWatch: watchBrowserNetwork(controller, transport)
+ 					};
+ 					owner = current;
+ 					controller.start();
