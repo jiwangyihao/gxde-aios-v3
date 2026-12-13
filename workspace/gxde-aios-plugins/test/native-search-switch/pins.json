@@ -4,6 +4,17 @@
   "scenario": "7de17161c1567cf050dd2575128a48d7518f7156",
   "archiveSha256": "8eb1b1c3983fec34bc4924014310d8a4fb3ff0e052734b446dc57bb0286bfe5a",
   "browserSha256": "045558b2f167db04624e36d952496705418a85d87ff9b5fb55a8c40cc59201ae",
+  "unready": {
+    "product": "05a52b9d46f43d428bfa8e9c484cde02943e9c70",
+    "tree": "c816d10f7be2e7e91a0ca676d2c23d307e0734c9",
+    "scenario": "6c0c5352e99e092b0d6ff769e9864909d6bb57f1",
+    "archiveSha256": "270d39740ad91cdee0c42d1bb7320b00592ed9cbe3e2295e436677af69b06601",
+    "files": {
+      "node_modules/@deepseek-ai/dsh-client-connection/lib/client.browser.js": "de753beed29e72e8613807ace62cd66db4407631119960f6ff865f551ff83d4f",
+      "node_modules/@deepseek-ai/dsh-api-gateway/lib/client.browser.js": "97aab2a5482b8f8b3c30092e54750427adb07828ee2c985a038a4534da29c779",
+      "node_modules/@deepseek-ai/dsh-api-remotes/lib/index.js": "719d9ad01bb3066ab84ecd824f30d630871ed0edcf1ff32df4d6931a553fc3f5"
+    }
+  },
   "files": {
     "gxde-host-runtime.json": "17f59c18a99243e6f5565fa29fc09265b40064872b4419000a74537a9f7d5960",
     "scripts/start-host.mjs": "4441325a701cc04073805f2e64028fd0aed735bad22acb6446eaad38ba2befe7",

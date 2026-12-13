@@ -40,6 +40,41 @@ async function open(loginUrl) {
     return route.abort();
   });
   page = context.pages()[0] ?? await context.newPage();
+  // Observe only the configured bit for this fixture's Messages reference.
+  // A fresh read can arrive after the owner's unset RPC has already returned.
+  const ref = 'F095_MESSAGES_KEY';
+  report.credentialReads = [];
+  report.referenceUpdates = 0;
+  report.eventStreams = { opened: 0, ready: 0 };
+  page.on('websocket', socket => {
+    const streams = new Set();
+    socket.on('framesent', ({ payload }) => {
+      if (typeof payload !== 'string' || !payload.includes('"$events"')) return;
+      const frame = JSON.parse(payload);
+      if (frame.type !== 'open' || frame.endpoint !== '$events') return;
+      streams.add(frame.streamId);
+      report.eventStreams.opened++;
+    });
+    socket.on('framereceived', ({ payload }) => {
+      if (!streams.size || typeof payload !== 'string' || !payload.startsWith('{')) return;
+      const frame = JSON.parse(payload);
+      if (frame.type !== 'item' || !streams.has(frame.streamId)) return;
+      const event = frame.value;
+      if (event.type === 'ready') report.eventStreams.ready++;
+      if (event.type === 'emit' && event.event === 'credentials/reference-updated' && event.args[0] === ref) {
+        report.referenceUpdates++;
+      }
+    });
+  });
+  page.on('response', async response => {
+    if (new URL(response.url()).pathname !== '/api/credentials/describe') return;
+    const request = response.request().postDataJSON();
+    if (!request.payload.args.refs.includes(ref)) return;
+    const row = { stage, status: response.status(), rpcId: request.rpcId };
+    report.credentialReads.push(row);
+    const frame = await response.json();
+    if (frame.rpcId === request.rpcId && frame.result.ok) row.configured = frame.result.value[ref]?.configured;
+  });
   page.on('request', request => {
     const path = new URL(request.url()).pathname;
     if (request.method() !== 'POST') return;
@@ -67,11 +102,13 @@ async function open(loginUrl) {
   assert.match(report.sessionId, /^session-[a-z0-9-]+$/i);
 }
 
-async function select(api) {
-  stage = 'plugins';
-  await page.getByRole('button', { name: 'Plugins', exact: true }).click();
-  stage = 'web-search';
-  await page.locator('[data-plugin-item="web-search"] button').click();
+async function select(api, stay = false) {
+  if (!stay) {
+    stage = 'plugins';
+    await page.getByRole('button', { name: 'Plugins', exact: true }).click();
+    stage = 'web-search';
+    await page.locator('[data-plugin-item="web-search"] button').click();
+  }
   const detail = page.locator('[data-plugin-item-detail="web-search"]');
   const toggle = detail.getByRole('switch', { name: 'Use the new Web Search API', exact: true });
   stage = 'toggle';
@@ -99,11 +136,10 @@ async function select(api) {
   report.selections.push({ before, after: String(api), rpcId: frame.rpcId, status: response.status() });
 }
 
-async function observe({ workspaceId, sessionId, callId, turn, failure, marker, reply }) {
+async function activate({ workspaceId, sessionId }) {
   stage = 'session';
   assert.equal(sessionId, report.sessionId);
   assert.match(sessionId, /^session-[a-z0-9-]+$/i);
-  assert.match(callId, /^call_[a-f0-9]+$/);
   // A new workspace without child folders is initially collapsed in the stock sidebar.
   assert.match(workspaceId, /^[a-z0-9-]+$/i);
   const group = page.locator('[data-row-key="workspace:' + workspaceId + '"]');
@@ -116,8 +152,75 @@ async function observe({ workspaceId, sessionId, callId, turn, failure, marker, 
     await session.click();
   }
   await page.locator('[data-row-key="session:' + sessionId + '"][aria-selected="true"]').waitFor();
+}
+
+async function configured(expected) {
+  stage = expected ? 'configured-messages' : 'unconfigured-messages';
+  const detail = page.locator('[data-plugin-item-detail="web-search"]');
+  assert.equal(await detail.getByRole('switch').getAttribute('aria-checked'), 'false');
+  const configured = detail.getByText('A key is configured.', { exact: true });
+  const unset = detail.getByText('No key is configured;');
+  const label = expected ? configured : unset;
+  report.configuration ??= [];
+  const sample = { expected, online: await page.evaluate(() => navigator.onLine) };
+  report.configuration.push(sample);
+  try {
+    await label.waitFor();
+    await label.scrollIntoViewIfNeeded();
+    sample.text = await label.innerText();
+  } catch (error) {
+    if (await configured.isVisible()) sample.text = await configured.innerText();
+    throw error;
+  } finally {
+    sample.configured = await configured.isVisible();
+    sample.unconfigured = await unset.isVisible();
+    sample.readsAfter = report.credentialReads.length;
+    sample.updates = report.referenceUpdates;
+  }
+  assert.equal(sample.online, false);
+  assert.equal(sample.configured, expected);
+  assert.equal(sample.unconfigured, !expected);
+}
+
+async function submit(msg) {
+  await activate(msg);
+  stage = 'composer';
+  const composer = page.locator('[data-composer-input][contenteditable="true"]');
+  await composer.click();
+  assert.equal(await composer.textContent(), '');
+  await composer.pressSequentially(msg.prompt);
+  assert.equal(await composer.textContent(), msg.prompt);
+  stage = 'send';
+  const [response] = await Promise.all([
+    page.waitForResponse(res => new URL(res.url()).pathname === '/api/session/prompt' && res.request().method() === 'POST'),
+    page.getByRole('button', { name: 'Send message', exact: true }).click(),
+  ]);
+  const frame = response.request().postDataJSON(), request = frame.payload.args.request;
+  const result = await response.json();
+  assert.equal(response.status(), 200);
+  assert.equal(result.rpcId, frame.rpcId);
+  assert.ok(result.result.ok && result.result.value.accepted);
+  assert.equal(request.sessionId, msg.sessionId);
+  assert.deepEqual(request.content, [{ type: 'text', text: msg.prompt }]);
+  assert.ok(request.requestId);
+  report.submissions ??= [];
+  report.submissions.push({ requestId: request.requestId, rpcId: frame.rpcId, sessionId: request.sessionId,
+    status: response.status(), promptSha256: hash(msg.prompt) });
+  assert.equal(report.prompts, report.submissions.length);
+  return request.requestId;
+}
+
+async function observe(msg) {
+  const { sessionId, callId, turn, failure, marker, reply, unready } = msg;
+  await activate(msg);
   stage = 'visible-reply';
   await page.getByText(reply, { exact: true }).last().waitFor();
+  if (unready && !callId) {
+    assert.equal(await page.locator('[data-chat-call-id]').count(), 0);
+    report.cards.push({ sessionId, turn, callId: null, state: 'no-tool', replySha256: hash(reply) });
+    return;
+  }
+  assert.match(callId, /^call_[a-f0-9]+$/);
   stage = 'tool-card';
   const state = failure ? 'error' : 'ok';
   const card = page.locator('[data-chat-call-id="' + callId + '"] [data-tool="web_search"][data-state="' + state + '"]');
@@ -135,29 +238,46 @@ async function observe({ workspaceId, sessionId, callId, turn, failure, marker, 
   const seen = { sessionId, callId, turn, state, replySha256: hash(reply) };
   if (failure) {
     stage = 'native-error-detail';
-    const detail = card.locator('[data-error="true"]').filter({ hasText: marker });
+    const detail = card.locator('[data-error="true"]').filter({ hasText: unready ? 'web_search' : marker });
     if (!await detail.isVisible()) await card.getByText('Search', { exact: true }).first().click();
     await detail.waitFor();
     await detail.scrollIntoViewIfNeeded();
     const text = await detail.innerText();
-    assert.ok(text.includes('HTTP 503') && text.includes(marker) && !text.includes('No results found.'));
+    if (unready) assert.match(text, /unknown tool "web_search"/i);
+    else assert.ok(text.includes('HTTP 503') && text.includes(marker) && !text.includes('No results found.'));
     const rect = await detail.boundingBox();
     assert.ok(rect && rect.width > 0 && rect.height > 0 && rect.y < 1100 && rect.y + rect.height > 0);
-    seen.error = { http: 503, markerSha256: hash(marker), detailSha256: hash(text), visible: true };
+    seen.error = unready ? { text, detailSha256: hash(text), visible: true }
+      : { http: 503, markerSha256: hash(marker), detailSha256: hash(text), visible: true };
   }
   report.cards.push(seen);
 }
 
 async function handle(msg) {
   if (msg.op === 'open') await open(msg.loginUrl);
-  else if (msg.op === 'select') await select(msg.api);
+  else if (msg.op === 'select') await select(msg.api, msg.stay);
+  else if (msg.op === 'configured') await configured(msg.expected);
+  else if (msg.op === 'submit') return submit(msg);
   else if (msg.op === 'observe') await observe(msg);
   else {
     assert.equal(msg.op, 'close');
     assert.deepEqual(report.selections.map(s => s.after), ['true', 'false', 'true']);
-    assert.deepEqual(report.cards.map(c => c.state), ['ok', 'error', 'error', 'ok']);
+    if (msg.unready) {
+      const [before, after] = report.configuration;
+      assert.deepEqual(report.configuration.map(s => s.configured), [true, false]);
+      assert.ok(report.eventStreams.opened > 0 && report.eventStreams.ready > 0);
+      assert.equal(after.updates - before.updates, 1);
+      const refreshed = report.credentialReads.slice(before.readsAfter, after.readsAfter);
+      assert.ok(refreshed.some(row => row.status === 200 && row.configured === false));
+      report.badgeResult = 'UPDATED';
+      assert.deepEqual(report.cards.map(c => c.state), ['no-tool', 'error', 'ok']);
+      assert.equal(report.prompts, 3);
+      assert.equal(new Set(report.submissions.map(s => s.requestId)).size, 3);
+    } else {
+      assert.deepEqual(report.cards.map(c => c.state), ['ok', 'error', 'error', 'ok']);
+      assert.equal(report.prompts, 0);
+    }
     assert.equal(new Set(report.cards.map(c => c.sessionId)).size, 1);
-    assert.equal(report.prompts, 0);
     assert.equal(report.unexpectedRequests, 0);
     report.status = 'PASS';
   }
@@ -171,9 +291,9 @@ async function finish() {
 
 process.on('message', async msg => {
   try {
-    await handle(msg);
+    const requestId = await handle(msg);
     if (msg.op === 'close') return await finish();
-    process.send({ ok: true, op: msg.op, sessionId: report.sessionId });
+    process.send({ ok: true, op: msg.op, sessionId: report.sessionId, requestId });
   } catch (error) {
     report.status = 'FAIL';
     report.failure = { stage, name: error.name, line: /client\.mjs:(\d+)/.exec(error.stack ?? '')?.[1] };

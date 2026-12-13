@@ -93,13 +93,20 @@ function fail(error) {
 
 // Only the model and vendor HTTP responses are synthetic. The user selects
 // providers on the stock page; no search router or tool is registered here.
-const targets = ['api', 'messages', 'messages', 'api'];
+const unready = proof.unready === true;
+// With B withdrawn, first respect the advertised tool list. A separate user
+// submission then asks the model peer to issue one unadvertised call.
+const targets = unready ? ['messages', 'messages', 'api'] : ['api', 'messages', 'messages', 'api'];
 const plans = targets.map((receiver, index) => ({
   receiver, index, provider:receiver === 'api' ? api : messages,
-  requestId:randomUUID(), callId:'call_' + randomUUID().replaceAll('-', ''),
-  prompt:'Local source check ' + randomUUID(), query:'local-query-' + randomUUID(),
-  marker:'sample-' + randomUUID(), reply:'Review the search card for turn ' + (index + 1) + '.',
+  requestId:unready ? undefined : randomUUID(),
+  callId:unready && index === 0 ? null : 'call_' + randomUUID().replaceAll('-', ''),
+  prompt:(unready ? 'Search the web for local sample ' : 'Local source check ') + randomUUID(), query:'local-query-' + randomUUID(),
+  marker:'sample-' + randomUUID(), reply:unready && index === 0 ? 'Local model response without a search.'
+    : 'Review the search card for turn ' + (index + 1) + '.',
 }));
+const expectedWire = plan => !plan.callId ? ['model'] : unready && plan.provider === messages
+  ? ['model', 'model'] : ['model', plan.receiver, 'model'];
 let current, client, clientClosed;
 const counts = () => Object.fromEntries(Object.keys(refs).map(name =>
   [name, report.wire.filter(row => row.receiver === name).length]));
@@ -116,13 +123,13 @@ function startClient() {
   });
 }
 async function interact(op, fields = {}) {
-  stage = 'client-' + op;
+  stage = op === 'submit' ? 'prompt' : 'client-' + op;
   const message = once(client, 'message').then(([value]) => value);
   client.send({op, ...fields});
   const response = await Promise.race([message, clientClosed]);
   assert.equal(response.op, op); assert.equal(response.ok, true);
   if (op !== 'open') assert.equal(response.sessionId, report.sessionId);
-  return response.sessionId;
+  return op === 'submit' ? response.requestId : response.sessionId;
 }
 
 async function listen(receiver) {
@@ -132,9 +139,9 @@ async function listen(receiver) {
     try {
       assert.ok(hot && stage === 'prompt' && plan);
       const {query, marker, callId, prompt, reply} = plan;
-      const offset = report.wire.length - 1 - plan.index * 3;
+      const offset = report.wire.length - 1 - plan.wireStart;
       assert.equal(req.socket.remoteAddress, '127.0.0.1');
-      assert.equal(receiver, ['model', plan.receiver, 'model'][offset]);
+      assert.equal(receiver, expectedWire(plan)[offset]);
       assert.equal(req.method, 'POST');
       const path = {api:'/v1/tools/search', messages:'/anthropic/v1/messages', model:'/v1/chat/completions'}[receiver];
       assert.equal(req.url, path);
@@ -159,7 +166,8 @@ async function listen(receiver) {
         res.writeHead(row.status, {'content-type':'application/json'}).end(payload); return;
       }
       assert.equal(body.model, route.model); assert.equal(body.stream, true);
-      assert.equal(body.tools.filter(t => t.function?.name === 'web_search').length, 1);
+      row.searchDeclarations = (body.tools ?? []).filter(t => t.function?.name === 'web_search').length;
+      assert.equal(row.searchDeclarations, unready && plan.provider === messages ? 0 : 1);
       const messagesForTurn = body.messages.filter(m => m.role === 'user' && textOf(m.content) === prompt);
       assert.equal(messagesForTurn.length, 1);
       // Earlier turns contain their own tool requests and errors. Never count
@@ -173,7 +181,10 @@ async function listen(receiver) {
       const send = (delta, finish_reason) => res.write('data: ' + JSON.stringify({id, object:'chat.completion.chunk',
         created:1, model:route.model, choices:[{index:0, delta, finish_reason}]}) + '\n\n');
       res.writeHead(200, {'content-type':'text/event-stream'});
-      if (offset === 0) {
+      if (!callId) {
+        row.kind = 'no-tool-offered'; row.replySha256 = hash(reply);
+        send({role:'assistant', content:reply}, null); send({}, 'stop');
+      } else if (offset === 0) {
         const call = {index:0, id:callId, type:'function', function:{name:'web_search', arguments:JSON.stringify({queries:[query]})}};
         row.kind = 'one-tool-call';
         send({role:'assistant', content:null, tool_calls:[call]}, null); send({}, 'tool_calls');
@@ -182,9 +193,13 @@ async function listen(receiver) {
         assert.deepEqual(JSON.parse(calls[0].function.arguments), {queries:[query]});
         assert.equal(replies[0].tool_call_id, callId);
         const text = textOf(replies[0].content);
-        assert.ok(text.includes(marker) && !text.includes('No results found.'));
-        if (plan.receiver === 'messages') assert.ok(text.includes('HTTP 503') && text.includes(origins.messages + '/anthropic/v1/messages'));
-        else assert.ok(text.includes(sourceFor(plan).url));
+        assert.ok(!text.includes('No results found.'));
+        if (unready && plan.provider === messages) assert.match(text, /unknown tool "web_search"/i);
+        else {
+          assert.ok(text.includes(marker));
+          if (plan.receiver === 'messages') assert.ok(text.includes('HTTP 503') && text.includes(origins.messages + '/anthropic/v1/messages'));
+          else assert.ok(text.includes(sourceFor(plan).url));
+        }
         row.kind = 'stop-without-retry'; row.toolTextSha256 = hash(text); row.replySha256 = hash(reply);
         send({role:'assistant', content:reply}, null); send({}, 'stop');
       }
@@ -202,7 +217,9 @@ async function listen(receiver) {
 function audit(log, count) {
   const starts = log.filter(e => e.type === 'turn/start');
   assert.equal(starts.length, count);
-  for (const type of ['turn/end', 'tool/call', 'tool/result']) assert.equal(log.filter(e => e.type === type).length, count);
+  assert.equal(log.filter(e => e.type === 'turn/end').length, count);
+  const calls = plans.slice(0, count).filter(plan => plan.callId).length;
+  for (const type of ['tool/call', 'tool/result']) assert.equal(log.filter(e => e.type === type).length, calls);
   assert.ok(!log.some(e => ['llm/retry','assistant/attempt'].includes(e.type)));
   return starts.map((start, i) => {
     const rows = log.filter(e => e.seq >= start.seq && e.seq < (starts[i + 1]?.seq ?? Infinity));
@@ -210,6 +227,22 @@ function audit(log, count) {
     const one = type => { const events = all(type); assert.equal(events.length, 1); return events[0]; };
     const users = all('user/message').filter(e => e.data.source?.kind === 'user');
     assert.equal(users.length, 1);
+    if (!plans[i].callId) {
+      const user = users[0], reply = one('assistant/message'), end = one('turn/end');
+      for (const type of ['tool/call', 'tool/result', 'web/deepseek-search-llm-request']) assert.equal(all(type).length, 0);
+      one('step/start'); one('step/end');
+      assert.equal(end.data.reason.kind, 'completed');
+      assert.ok(start.seq < user.seq && user.seq < reply.seq && reply.seq < end.seq);
+      const record = { turn:start.data.turn, requestId:user.data.source.rpcId, promptSha256:hash(textOf(user.data.content)),
+        callId:null, tool:null, toolError:null, replySha256:hash(textOf(reply.data.message.content)),
+        eventSha256:digest(rows.filter(e => e.seq <= end.seq)), seq:{start:start.seq,user:user.seq,reply:reply.seq,end:end.seq} };
+      if (hot) {
+        const sent = report.wire[plans[i].wireStart];
+        assert.equal(sent.kind, 'no-tool-offered'); assert.equal(record.requestId, plans[i].requestId);
+        assert.equal(record.promptSha256, sent.promptSha256); assert.equal(record.replySha256, sent.replySha256);
+      }
+      return record;
+    }
     const [user] = users, call = one('tool/call'), result = one('tool/result'), end = one('turn/end');
     assert.equal(all('step/start').length, 2); assert.equal(all('step/end').length, 2);
     const assistants = all('assistant/message'); assert.equal(assistants.length, 2);
@@ -226,9 +259,12 @@ function audit(log, count) {
     for (const event of [invocation,call,result,reply,end]) assert.equal(event.data.turn, start.data.turn);
     const failed = targets[i] === 'messages';
     const search = all('web/deepseek-search-llm-request');
-    assert.equal(search.length, failed ? 1 : 0);
+    assert.equal(search.length, failed && !unready ? 1 : 0);
     assert.equal(message.isError, failed);
-    if (failed) {
+    if (failed && unready) {
+      assert.equal(result.data.error.code, 'UNKNOWN_TOOL');
+      assert.match(toolText, /unknown tool "web_search"/i);
+    } else if (failed) {
       assert.deepEqual(search[0].data, { endpoint:origins.messages + '/anthropic/v1/messages', apiVersion:'2023-06-01', body:messagesBody(query) });
       assert.ok(call.seq < search[0].seq && search[0].seq < result.seq);
       assert.equal(result.data.error.code, 'WEB_PROVIDER_ERROR'); assert.equal(result.data.error.name, 'WebError');
@@ -240,16 +276,20 @@ function audit(log, count) {
       seq:{start:start.seq, user:user.seq, invocation:invocation.seq, call:call.seq, messages:search[0]?.seq ?? null,
         result:result.seq, reply:reply.seq, end:end.seq}};
     if (hot) {
-      const plan = plans[i], [first, vendor, next] = report.wire.slice(i * 3, i * 3 + 3);
+      const plan = plans[i], first = report.wire[plan.wireStart], next = report.wire[plan.wireStart + expectedWire(plan).length - 1];
       assert.equal(record.requestId, plan.requestId); assert.equal(record.callId, plan.callId);
       assert.equal(first.kind, 'one-tool-call'); assert.equal(next.kind, 'stop-without-retry');
       assert.equal(record.callId, first.callId); assert.equal(record.callId, next.callId);
-      assert.equal(record.promptSha256, first.promptSha256); assert.equal(record.querySha256, vendor.querySha256);
+      assert.equal(record.promptSha256, first.promptSha256); assert.equal(record.querySha256, first.querySha256);
       assert.equal(record.replySha256, next.replySha256); assert.equal(record.toolTextSha256, next.toolTextSha256);
-      assert.equal(vendor.receiver, plan.receiver); assert.equal(vendor.status, failed ? 503 : 200);
-      assert.equal(vendor.markerSha256, hash(plan.marker)); assert.ok(toolText.includes(plan.marker));
-      if (!failed) assert.deepEqual(result.data.meta.sources, [sourceFor(plan)]);
-      assert.deepEqual(tools[i], {id:record.callId, error:record.toolError, digest:record.toolTextSha256});
+      if (!failed || !unready) {
+        const vendor = report.wire[plan.wireStart + 1];
+        assert.equal(record.querySha256, vendor.querySha256);
+        assert.equal(vendor.receiver, plan.receiver); assert.equal(vendor.status, failed ? 503 : 200);
+        assert.equal(vendor.markerSha256, hash(plan.marker)); assert.ok(toolText.includes(plan.marker));
+        if (!failed) assert.deepEqual(result.data.meta.sources, [sourceFor(plan)]);
+      }
+      assert.deepEqual(tools.find(t => t.id === record.callId), {id:record.callId, error:record.toolError, digest:record.toolTextSha256});
     }
     return record;
   });
@@ -307,7 +347,7 @@ async function run() {
   };
   stage = 'settings';
   const settings = async () => (await rpc('settings/describe')).namespaces.find(v => v.ns === 'web');
-  async function selected(expected) {
+  async function selected(expected, messagesReady = true) {
     const web = await settings();
     assert.equal(web.value.searchProvider, expected);
     assert.equal(ctx.web.config.searchProvider.get(), expected);
@@ -315,8 +355,9 @@ async function run() {
     for (const id of [api, messages]) {
       const provider = ctx.web.searchProviders.get(id);
       ready[id] = provider.available() && await provider.ready(route.provider);
-      assert.equal(ready[id], true);
+      assert.equal(ready[id], id === api || messagesReady);
     }
+    assert.equal(await ctx.web.searchReady(route.provider), ready[expected]);
     return { provider:web.value.searchProvider, user:web.user.searchProvider ?? null, revision:web.revision, ready };
   }
   if (hot) {
@@ -335,41 +376,84 @@ async function run() {
   report.rounds = [];
   if (hot) {
     let last = report.initial;
+    if (unready) {
+      // Messages is the deployment default. Select API first, then explicitly
+      // switch back, so the absence of a user override is not mistaken for consent.
+      await interact('select', {api:true});
+      last = await selected(api);
+      report.prime = last;
+      assert.equal(report.wire.length, 0);
+    }
     for (const plan of plans) {
       const change = plan.provider !== last.provider;
       const before = counts();
-      if (change) await interact('select', {api:plan.provider === api});
+      if (change) await interact('select', {api:plan.provider === api, stay:unready && plan.index === 0});
       stage = 'selection-readback';
-      const selectedNow = await selected(plan.provider);
+      if (unready && plan.index === 0) {
+        const beforeUnset = await selected(messages);
+        assert.equal(beforeUnset.user, null);
+        await interact('configured', {expected:true});
+        stage = 'withdraw-messages';
+        const info = async () => {
+          const state = await rpc('credentials/describe', {refs:[refs.api, refs.messages]});
+          return {api:state[refs.api].configured, messages:state[refs.messages].configured};
+        };
+        const configured = await info();
+        assert.deepEqual(configured, {api:true, messages:true});
+        const delivery = { notifications:0, liveOwner:ctx.typertGateway.hasLiveClient() };
+        const off = ctx.on('credentials/reference-updated', ref => {
+          if (ref === refs.messages) delivery.notifications++;
+        }, {global:true});
+        const unset = await rpcFrame('credentials/unset', {ref:refs.messages}).finally(off);
+        assert.equal(unset.result.ok, true);
+        const after = await info();
+        assert.deepEqual(after, {api:true, messages:false});
+        report.withdrawal = {beforeUnset, configured, after, rpcId:unset.rpcId, ok:unset.result.ok, delivery};
+        await interact('configured', {expected:false});
+        assert.deepEqual(delivery, {notifications:1, liveOwner:true});
+      }
+      const selectedNow = await selected(plan.provider, !unready);
+      if (unready && plan.index === 0) assert.equal(selectedNow.revision, report.withdrawal.beforeUnset.revision);
       assert.equal(selectedNow.revision !== last.revision, change);
       assert.deepEqual(counts(), before);
       const round = {number:plan.index + 1, change, before, ...selectedNow}; report.rounds.push(round);
+      plan.wireStart = report.wire.length;
       current = plan; stage = 'prompt';
-      assert.equal((await rpc('session/prompt', {request:{sessionId,requestId:plan.requestId,mode:'queue',
-        content:[{type:'text',text:plan.prompt}]}})).accepted,true);
+      if (unready) {
+        plan.requestId = await interact('submit', {workspaceId:report.workspaceId, sessionId, prompt:plan.prompt});
+        assert.ok(plan.requestId);
+      } else {
+        assert.equal((await rpc('session/prompt', {request:{sessionId,requestId:plan.requestId,mode:'queue',
+          content:[{type:'text',text:plan.prompt}]}})).accepted,true);
+      }
       const waited = await rpc('session/wait',{request:{sessionId,timeoutMs:11000}});
       assert.equal(waited.reason,'idle'); assert.equal(waited.state.running,false); assert.deepEqual(waited.state.pendingInput,[]);
       stage = 'durable-events'; current = undefined;
       round.after = counts();
-      assert.deepEqual(round.after, {model:before.model + 2, api:before.api + Number(plan.receiver === 'api'),
-        messages:before.messages + Number(plan.receiver === 'messages')});
+      assert.deepEqual(round.after, {model:before.model + (plan.callId ? 2 : 1), api:before.api + Number(plan.receiver === 'api'),
+        messages:before.messages + Number(!unready && plan.receiver === 'messages')});
       report.history = audit(await events(sessionId), round.number);
-      assert.deepEqual(await selected(plan.provider), selectedNow);
+      assert.deepEqual(await selected(plan.provider, !unready), selectedNow);
       await interact('observe', {workspaceId:report.workspaceId, sessionId, callId:plan.callId, turn:report.history.at(-1).turn,
-        failure:plan.receiver === 'messages', marker:plan.marker, reply:plan.reply});
+        failure:plan.receiver === 'messages', marker:plan.marker, reply:plan.reply, unready});
       assert.deepEqual(counts(), round.after); last = selectedNow;
     }
-    stage = 'client-close'; client.send({op:'close'});
+    stage = 'client-close'; client.send({op:'close', unready});
     assert.deepEqual(await clientClosed, {code:0, signal:null});
     const visible = JSON.parse(await readFile(out+'client.json','utf8'));
     assert.equal(visible.status,'PASS');
     assert.deepEqual(visible.cards.map(c => c.callId), report.history.map(h => h.callId));
     for (const [i, card] of visible.cards.entries()) {
       assert.equal(card.sessionId,sessionId); assert.equal(card.replySha256,report.history[i].replySha256);
-      if (plans[i].receiver === 'messages') assert.equal(card.error.markerSha256,hash(plans[i].marker));
+      if (unready) {
+        const sent = visible.submissions[i];
+        assert.equal(sent.requestId, report.history[i].requestId);
+        assert.equal(sent.promptSha256, report.history[i].promptSha256);
+        if (card.state === 'error') assert.equal(card.error.detailSha256, report.history[i].toolTextSha256);
+      } else if (plans[i].receiver === 'messages') assert.equal(card.error.markerSha256,hash(plans[i].marker));
     }
   }
-  stage = 'readback'; report.selection = await selected(api);
+  stage = 'readback'; report.selection = await selected(api, !unready);
   const log = await events(sessionId);
   report.history = audit(log, plans.length);
   const page = await rpc('session/events',{request:{address:{kind:'session',sessionId},throughSeq:log.length-1,maxMessages:128}});
@@ -389,9 +473,9 @@ finally {
     report.blocked = fence?.network.blocked;
     if (report.blocked) report.firstDenied = fence.network.firstDenied;
     assert.equal(report.blocked,0); assert.equal(report.invalidRequests,0);
-    assert.deepEqual(report.wire.map(row=>[row.receiver,row.status]), hot ? targets.flatMap(name =>
-      [['model',200],[name,name === 'api' ? 200 : 503],['model',200]]) : []);
-    assert.equal(tools.length,hot ? 4 : 0);
+    assert.deepEqual(report.wire.map(row=>[row.receiver,row.status]),hot ? plans.flatMap(plan =>
+      expectedWire(plan).map(name => [name,name === 'messages' ? 503 : 200])) : []);
+    assert.equal(tools.length, hot ? plans.filter(plan => plan.callId).length : 0);
   } catch(error) { fail(error); }
   fence?.restore();
   for (const server of servers) {
