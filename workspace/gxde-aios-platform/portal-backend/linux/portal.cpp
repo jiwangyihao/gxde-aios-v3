@@ -233,14 +233,21 @@ public:
                 begin(types);
         });
         connect(&portal_, &PortalEndpoint::ended, this, [this] {
+            manualOwner_.clear();
             if (running_ && service_)
                 end();
         });
         connect(&portal_, &PortalEndpoint::dropped, this, [this](const QString &id, bool accepted) {
+            if (!manualOwner_.isEmpty()) {
+                manualOwner_.clear();
+                if (!id.isEmpty())
+                    manualOutcome_ = accepted ? NativeGridOutcome::TargetAccepted : NativeGridOutcome::TargetRejected;
+            }
             if (running_ && service_)
                 Q_EMIT dropped(id, accepted);
         });
         connect(&portal_, &PortalEndpoint::closed, this, [this] {
+            manualOwner_.clear();
             if (running_ && service_) {
                 QPointer<DragWatcher> alive(this);
                 end();
@@ -284,6 +291,7 @@ public:
 
     void stop() override
     {
+        finishManual();
         running_ = false;
         dragging_ = false;
         if (native_)
@@ -299,9 +307,47 @@ public:
         return native_ && x11DragPopupStillActive(*native_);
     }
 
+    Status beginManual()
+    {
+        if (manualAttempted_)
+            return {Code::Busy, QStringLiteral("Window selection already requested for this drag")};
+        if (!service_)
+            return portal_.state(); // WindowGridSession independently rechecks absence at admission.
+        if (!running_ || !dragging_)
+            return {Code::Stopped, QStringLiteral("No current compositor drag")};
+
+        manualAttempted_ = true;
+        manualOutcome_ = NativeGridOutcome::Unconfirmed;
+        const auto owner = portal_.owner();
+        auto &endpoint = *overlayPortal();
+        endpoint.refresh();
+        if (!endpoint.available() || endpoint.owner() != owner)
+            return {Code::Failed, QStringLiteral("The drag's compositor is no longer available")};
+        // There is no separately mapped overlay to reserve. In particular, a
+        // Wayland toplevel's client-local origin is not a global coordinate.
+        const auto status = endpoint.begin({});
+        if (!status) {
+            if (status.code == Code::Failed) endpoint.closeOverlay(owner, nullptr);
+            return status;
+        }
+        endpoint.refresh();
+        if (!endpoint.available() || endpoint.owner() != owner)
+            return {Code::Failed, QStringLiteral("The compositor changed during window selection")};
+        manualOwner_ = owner;
+        return {};
+    }
+
+    NativeGridOutcome finishManual()
+    {
+        if (!manualOwner_.isEmpty() && overlayPortal()->closeOverlay(std::exchange(manualOwner_, QString{}), nullptr))
+            manualOutcome_ = NativeGridOutcome::CloseAcknowledged;
+        return manualOutcome_;
+    }
+
 private:
     Status chooseSource()
     {
+        manualOwner_.clear(); // A replacement must never receive the previous owner's cancellation.
         if (native_)
             native_->stop();
         service_ = portal_.available();
@@ -325,6 +371,7 @@ private:
             end();
         if (!alive || !running_)
             return;
+        manualAttempted_ = false;
         dragging_ = true;
         Q_EMIT dragStarted(types);
     }
@@ -342,6 +389,9 @@ private:
     bool running_ = false;
     bool service_ = false;
     bool dragging_ = false;
+    bool manualAttempted_ = false;
+    QString manualOwner_;
+    NativeGridOutcome manualOutcome_ = NativeGridOutcome::Unconfirmed;
 };
 
 class Overlay final : public QObject, public IOverlayWindow {
@@ -600,6 +650,18 @@ bool dragPopupStillActive(const IDragWatcher &watcher)
 {
     const auto *linuxWatcher = dynamic_cast<const linuxportal::DragWatcher *>(&watcher);
     return linuxWatcher && linuxWatcher->popupStillActive();
+}
+Status beginManualWindowGrid(IDragWatcher &watcher)
+{
+    if (auto *source = dynamic_cast<linuxportal::DragWatcher *>(&watcher))
+        return source->beginManual();
+    return {Code::Unsupported, QStringLiteral("No native drag watcher")};
+}
+NativeGridOutcome finishManualWindowGrid(IDragWatcher &watcher)
+{
+    if (auto *source = dynamic_cast<linuxportal::DragWatcher *>(&watcher))
+        return source->finishManual();
+    return NativeGridOutcome::Unconfirmed;
 }
 std::unique_ptr<IOverlayWindow> createOverlayWindow(QWindow &window)
 {

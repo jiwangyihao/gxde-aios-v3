@@ -269,6 +269,9 @@ PlatformBridge::PlatformBridge(QObject *parent) : QObject(parent), m_drag(create
     m_chatBackdrop(std::make_unique<ChatBackdrop>(*this, *m_theme)) {
     connect(&m_daemonServices, &DaemonServices::changed, this, &PlatformBridge::daemonServiceStatesChanged);
     connect(m_drag.get(), &IDragWatcher::dragStarted, this, &PlatformBridge::dragEntered);
+    connect(m_drag.get(), &IDragWatcher::dropped, this, [this] {
+        if (m_nativeGridActive && !m_overlay) setNativeGridActive(false);
+    });
     connect(m_drag.get(), &IDragWatcher::dragEnded, this, [this] {
         const QPointer<PlatformBridge> alive(this);
         cancelWindowGrid();
@@ -482,12 +485,27 @@ bool PlatformBridge::beginWindowGrid(QWindow *portal) {
     if (m_nativeGridActive || !portal || !portal->isVisible() || portal->visibility() == QWindow::Minimized || m_gridBusy)
         return false;
     if (m_gridActive) return m_gridWindow == portal && !m_gridKey.isEmpty();
-    m_navigation->session.emplace(*m_navigation->tasks);
     m_gridWindow = portal;
     m_gridVisibility = connect(portal, &QWindow::visibilityChanged, this, [this](QWindow::Visibility visibility) {
         if (visibility == QWindow::Hidden || visibility == QWindow::Minimized) cancelWindowGrid();
     });
     m_gridDestruction = connect(portal, &QObject::destroyed, this, &PlatformBridge::cancelWindowGrid);
+    if (!m_overlay) {
+        const QPointer<PlatformBridge> alive(this);
+        const auto grant = beginManualWindowGrid(*m_drag);
+        if (!alive) return false;
+        if (grant.code != Code::NotFound) {
+            if (!grant) {
+                detachGridWindow();
+                setGridStatus(grant.code == Code::Denied ? tr("权限被拒绝") : tr("操作失败"));
+                return false;
+            }
+            setGridStatus({});
+            if (alive) setNativeGridActive(true);
+            return true;
+        }
+    }
+    m_navigation->session.emplace(*m_navigation->tasks);
     return transitionGrid(GridOperation::Begin);
 #else
     Q_UNUSED(portal);
@@ -520,6 +538,10 @@ bool PlatformBridge::selectGridWindow(const QString &sessionKey, const QString &
 
 bool PlatformBridge::cancelWindowGrid() {
 #ifdef GXDE_DESKTOP_WINDOW_GRID
+    if (m_nativeGridActive && !m_overlay) {
+        setNativeGridActive(false);
+        return true;
+    }
     if (m_navigation->session) {
         if (m_gridBusy) {
             // WindowGridSession records cancellation even in its nested WM event loop.
@@ -593,7 +615,8 @@ void PlatformBridge::setNativeGridActive(bool active) {
     m_nativeGridFeedback.clear();
     if (!active) {
 #ifdef Q_OS_LINUX
-        const auto result = m_overlay ? nativeGridOutcome(*m_overlay) : NativeGridOutcome::Unconfirmed;
+        const auto result = m_overlay ? nativeGridOutcome(*m_overlay) : finishManualWindowGrid(*m_drag);
+        if (!m_overlay) detachGridWindow();
         if (result == NativeGridOutcome::TargetRejected)
             m_nativeGridFeedback = tr("目标应用未接收本次拖拽内容。");
         else if (result == NativeGridOutcome::CloseAcknowledged && m_userCancelledGrid)
