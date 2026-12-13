@@ -165,6 +165,8 @@ DESTDIR="$work/stage" cmake --install "$work/build" --prefix /opt/gxde-aios --co
 
 运行安装件时可将 `--chat` 换为 `--portal` 或 `--todo`。`PREFIX`/`DESTDIR` 可定制；运行时位于相对的 `libexec/gxde-aios/host`，随整个前缀搬移。安装件仍需要本平台 Qt 系统运行库。省略 `--browser-cache` 可准备无 Chromium 的宿主，但显式启用浏览器会因缺件失败。
 
+同一安装前缀的 `bin/gxde-aios-cli tui` 使用随包的 [dsh-TUI](https://github.com/ccch1mneyyy/dsh-TUI) 和独立的 `gxde-aios-tui` 配置。输入和输出都须连接终端，输入 `/quit` 退出。以短横线开头的正文放在 `--` 后；管道或单次任务使用 `bin/gxde-aios-cli headless`，参数和退出码遵循 DSH。原创素材清单和许可位于宿主的 `node_modules/@deepseek-harness-tui/dsh-tui/terminal-art.json` 和同目录的 `assets/terminal-art/LICENSE`。
+
 Qt 中先勾选“本次启用隔离浏览器工具”，再启动桌面管理的本机引擎；运行中不能改选，主动重启沿用选择，重启桌面后默认为关闭。“停止本机引擎”只释放本桌面创建的宿主资源。聊天的“停止”仅取消当前任务：保留草稿，等待取消确认后才能明确发送下一条；不会撤销已完成的工具动作或删除已有结果。
 
 ### Linux x64 受限命令扩展

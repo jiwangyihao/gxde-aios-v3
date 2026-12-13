@@ -10,7 +10,7 @@
   "engines": {
     "node": ">=24.9.0"
   },
-  "bin": { "gxde-legacy-migrate": "./scripts/legacy-migrate.mjs", "gxde-aios-host": "./scripts/start-host.mjs" },
+  "bin": { "gxde-legacy-migrate": "./scripts/legacy-migrate.mjs", "gxde-aios-host": "./scripts/start-host.mjs", "gxde-aios-cli": "./scripts/start-cli.mjs" },
   "scripts": {
     "start": "node scripts/start-host.mjs",
     "build": "node scripts/prepare-contracts.mjs && tsc -b tsconfig.packages.json && bun run --cwd packages/readme-digest bundle",
@@ -29,6 +29,7 @@
     "@deepseek-ai/dsh-browser-use": "0.2.2-rc.1",
     "@deepseek-ai/dsh-computer-use": "0.2.2-rc.1",
     "@deepseek-ai/dsh-experimental-browser-use-playwright-mcp": "0.2.2-rc.1",
+    "@deepseek-harness-tui/dsh-tui": "0.20.2",
     "@dsh-go/plugin-kit": "file:vendor/dsh-go-plugin-kit-0.1.0.tgz",
     "dsh-go-bridge": "file:vendor/dsh-go-bridge-0.4.0.tgz",
     "ds-harness-remote": "0.6.9",

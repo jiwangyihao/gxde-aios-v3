@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+self=$(readlink -f -- "$0")
+host=${self%/*}/'@GXDE_DSH_RUNTIME_RELATIVE_DIR@'
+exec "$host/node_modules/node/bin/node" "$host/scripts/start-cli.mjs" "$@"
