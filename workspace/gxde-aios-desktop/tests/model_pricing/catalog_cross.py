@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""F078/F083: one real desktop, two managed accounts sharing a model, one native session."""
+"""One installed desktop and native session. --cost-sources compares settlement across origins."""
 import argparse
 import base64
 from contextlib import ExitStack
@@ -15,11 +15,11 @@ import socket
 import subprocess as sp
 import sys
 import threading
+import time
 import traceback
 from urllib.parse import urlsplit
 from uuid import uuid4
 
-MODEL = 'shared-price'
 BARE = 'zz-id-only'
 NS = 'llm-pi-ai'
 CAT = '完整模型目录元数据 JSON'
@@ -35,19 +35,20 @@ TARIFFS = {
 ACCOUNTS = '/api/gxde/accounts'
 
 
-def inside():
+def inside(cost_sources):
     sys.path.insert(0, '/mnt/tests')
     from attachments.desktop import _Desktop, _private_environment, _run, _CHECKED
     from attachments.verify import boot_display, stop
     from balance_x11 import bounded_line
     from context_window.window import Window, area, inside as contained
-    from model_pricing.window import digest, file_digest, text_of, TOKENS
+    from model_pricing.window import digest, file_digest, text_of, TOKENS, number, DISCLAIMER
     from panel_reading.window import active_owned
     from settings_keyboard_x11 import SettingsAccessibility
 
     assert __debug__ and not os.getenv('DISPLAY') and not os.getenv('WAYLAND_DISPLAY')
     assert {name for _, name in socket.if_nameindex()} == {'lo'} and not Path('/dev/input').exists()
     assert all(os.readlink('/proc/self/ns/'+k) != os.environ['OUTER_'+k.upper()] for k in ('net','pid','mnt'))
+    MODEL = 'deepseek-v4-pro' if cost_sources else 'shared-price'
     root = Path('/tmp/pricing')
     home = root/'host'
     home.mkdir(mode=0o700, parents=True)
@@ -58,6 +59,8 @@ def inside():
     origins, ids, catalogs, expected, received, discovery, frozen = {}, {}, {}, [], [], [], []
     report = dict(passed=False, serverOnly=True, elf=file_digest(app), snapshots={}, returns=[],
                   estimates=[], controls=[], refused=[], receiverChecks=[], launches=[])
+    if cost_sources:
+        report.update(wireUsage=[], feeViews=[])
 
     def stage(label):
         report['stage'] = label
@@ -118,8 +121,14 @@ def inside():
             if body.get('model')!=MODEL or not body.get('stream') or sum(v.count(marker) for v in users)!=1:
                 self.send_error(400)
                 return
+            sample = TOKENS
+            if cost_sources:
+                money = expected[index][3]
+                if money is not None:
+                    sample = dict(TOKENS, cost=money['amount'], currency=money['currency'])
+                report['wireUsage'].append(dict(slot=self.server.slot, marker=marker, usage=sample))
             frames = [{'choices':[{'index':0,'delta':{'role':'assistant','content':'Received '+marker},'finish_reason':None}]},
-                      {'choices':[{'index':0,'delta':{},'finish_reason':'stop'}]}, {'choices':[], 'usage':TOKENS}]
+                      {'choices':[{'index':0,'delta':{},'finish_reason':'stop'}]}, {'choices':[], 'usage':sample}]
             data = ''.join('data: '+json.dumps({'id':'cross','object':'chat.completion.chunk','model':MODEL,
                                                 'created':1,**frame})+'\n\n' for frame in frames)
             self.respond('text/event-stream', data+'data: [DONE]\n\n')
@@ -148,7 +157,7 @@ def inside():
             conn.close()
 
     def rpc(method, args=None, refusal=None):
-        assert method in ('settings/describe','session/list','session/events','session/modelCatalog',
+        assert method in ('settings/describe','session/list','session/events','session/modelCatalog','session/projections',
                           'catalogMetadata/read','catalogMetadata/list') or (method=='catalogMetadata/save' and refusal)
         rid = str(uuid4())
         frame = request('/api/'+method,dict(type='client-request',method=method,rpcId=rid,payload={'args':args or {}}))
@@ -443,7 +452,7 @@ def inside():
         assert store['assistants']==[e for e in events() if e['type']=='assistant/message']
         assert len(rows)==len(store['assistants'])==len(expected)
         hashes=[]
-        for raw,event,(slot,marker,q) in zip(rows,store['assistants'],expected):
+        for raw,event,(slot,marker,q,reported) in zip(rows,store['assistants'],expected):
             original = base64.b64decode(raw['rawBase64'],validate=True)
             assert digest(original)==raw['sha256'] and event['seq']==raw['seq'] and original.endswith(b'\n')
             assert not any(key.encode() in original for key in keys.values())
@@ -453,19 +462,28 @@ def inside():
             assert usage['route']['provider']==ids[slot] and usage['route']['model']==MODEL and usage['route']['origin']==origins[slot]
             cost = usage['estimatedCost']
             assert cost['rate']==q==usage['route']['pricing'] and all(cost[k]==q[k] for k in ('perTokens','revision','source','currency'))
-            assert (usage['inputTokens'],usage['outputTokens'])==(8,2) and 'reportedCost' not in usage
+            assert (usage['inputTokens'],usage['outputTokens'])==(8,2)
+            if reported is None:
+                assert 'reportedCost' not in usage
+            else:
+                assert usage['reportedCost']==reported
             assert Decimal(str(cost['amount']))==Decimal(8*q['input']+2*q['output'])/q['perTokens']
             if len(hashes)>len(frozen):
                 report['estimates'].append(dict(account=slot,seq=event['seq'],**{k:cost[k] for k in ('amount','perTokens','revision','source','currency')}))
+                if cost_sources:
+                    assert cost['at']==usage['route']['at'] and usage['totalTokens']==10
+                    report['estimates'][-1].update(reported=usage.get('reportedCost'),
+                        originMatched=True, model=MODEL, input=q['input'], output=q['output'])
         assert hashes[:len(frozen)]==frozen, 'old-assistant-row-modified'
         frozen[:]=hashes
         report.setdefault('history',{})[label]=dict(rowHashes=hashes,physicalSha256=store['physicalSha256'],decodedSha256=store['decodedSha256'])
+        return store['assistants'][-1]
 
-    def send(slot, label):
+    def send(slot, label, reported=None):
         stage('send-'+label)
         marker='cross '+label
         previous = events()
-        expected.append((slot,marker,catalogs[slot][0]['pricing'].copy()))
+        expected.append((slot,marker,catalogs[slot][0]['pricing'].copy(),reported))
         win.fill('消息草稿',marker)
         win.click('发送')
         def done():
@@ -490,6 +508,99 @@ def inside():
         win.ui.wait('completed native turn',done,25)
         assert len(received)==len(expected) and all(received)
         history(label)
+
+    def read_labels(pane_name, labels):
+        # AT-SPI can expose a clipped child. Require every label inside both
+        # the active dialog and its scroll pane, using the real wheel to reveal it.
+        pane = win.ui.wait('accounting pane', lambda:win.node(pane_name,'panel'))
+        x,y,w,h = pane.rect
+        bounds = (x,y,x+w,y+h)
+        window = area(win.xid)
+        remaining = set(labels)
+        for _ in range(18):
+            assert active_owned(win.ui,win.xid)
+            for n in win.ui.nodes():
+                if n.name in remaining and contained(n,bounds) and contained(n,window):
+                    remaining.remove(n.name)
+            if not remaining:
+                return
+            _run('xdotool','mousemove',x+w-20,y+h//2,'click',5)
+            time.sleep(.12)
+        report['unseenFields'] = [i for i,s in enumerate(labels) if s in remaining]
+        raise AssertionError('cost-label-not-visible')
+
+    def fees(label, selected):
+        stage('fees-'+label)
+        before = snapshot('before-fees-'+label)
+        assert request(ACCOUNTS)['activeId']==ids[selected]
+        prior_requests = len(report['receiverChecks'])
+        row = history(label)
+        slot,_,q,reported = expected[-1]
+        stats = rpc('session/projections',{'request':{'sessionId':sid}})['values']['sessionStats']
+        usage = row['data']['usage']
+        for key in ('reportedCost','estimatedCost','route'):
+            assert stats['lastUsage'].get(key)==usage.get(key)
+        totals = {}
+        for _,_,_,money in expected:
+            if money is not None:
+                unit = money['currency']
+                totals[unit] = totals.get(unit,0)+money['amount']
+        assert stats['reportedTotals']==totals
+        button, = [n for n in win.ui.nodes() if n.name.startswith('上下文用量：') and n.enabled]
+        win.click(button.name)
+        win.wait_for_dialog('cost and usage')
+        if win.node('用量与上下文'):
+            win.click('用量与上下文')
+        context = ['最近一次用量 · 记录 #'+str(row['seq'])+' · '+ids[slot]+' / '+MODEL,
+                   '本次总量：10 个 token · 其中推理输出：未报告']
+        if slot!=selected:
+            context.append('下次请求将使用：'+ids[selected]+' / '+MODEL)
+        read_labels('上下文',context)
+        win.click('会话费用','page tab')
+        stage('amounts-'+label)
+        kind = {'provider':'提供方费率估价','custom':'用户自定费率估价'}[q['source']]
+        bill = '未报告' if reported is None else number(reported['amount'])+' '+reported['currency']
+        unit = q['currency']+' / '+str(q['perTokens'])+' tokens'
+        labels = ['最近一次上游实报费用：'+bill,
+                  '最近一次'+kind+'：'+number(usage['estimatedCost']['amount'])+' '+q['currency'],
+                  '已保存的计价分母：'+str(q['perTokens'])+' tokens', '已保存费率修订：'+q['revision'],
+                  '输入单价：'+number(q['input'])+' '+unit+' · 输出单价：'+number(q['output'])+' '+unit,
+                  '费率来源：'+q['source'], DISCLAIMER]
+        labels.extend('会话上游实报合计（'+currency+'）：'+number(amount)+' '+currency
+                      for currency,amount in totals.items())
+        read_labels('会话费用',labels)
+        win.close_dialog()
+        assert snapshot('after-fees-'+label)==before and len(report['receiverChecks'])==prior_requests
+        report['feeViews'].append(dict(stage=label, seq=row['seq'], last=slot, next=selected,
+                                      reportedTotals=totals, labels=labels, contextVerified=True))
+        stage('verified-'+label)
+
+    def compare_sources():
+        # One usage frame per response. The synthetic upstream amount and its
+        # currency are independent of the selected model's saved tariff.
+        send('A','positive',dict(amount=0.125,currency='CAD',source='upstream'))
+        fees('positive','A')
+        win.session_model('B')
+        fees('selected-B','B')
+        send('B','zero',dict(amount=0,currency='USD',source='upstream'))
+        fees('zero','B')
+        send('B','unreported')
+        fees('unreported','B')
+        stage('edit-input-price')
+        win.quote('B')
+        old = catalogs['B'][0]['pricing']
+        win.fill('输入单价','5')
+        win.click('保存模型报价')
+        win.ui.find('已保存新报价；既有记录保留原费率')
+        saved = read('B')['models'][0]['pricing']
+        assert saved['revision']!=old['revision'] and saved==dict(old,input=5,source='custom',revision=saved['revision'])
+        catalogs['B'][0]['pricing'] = saved
+        win.close_settings()
+        fees('after-edit','B')
+        send('B','revised',dict(amount=0.375,currency='CAD',source='upstream'))
+        fees('revised','B')
+        win.session_model('A')
+        fees('selected-A','A')
 
     def start(phase, group):
         nonlocal host, address, cookie
@@ -554,7 +665,7 @@ def inside():
             assert final['sessionPrompts']==len(received)==len(expected) and all(received)
             assert all(row['status']==200 and not row['observer'] for row in final['prompts'])
             assert final['settingsMutations']==1 and final['sessionCreates']==1
-            assert final['catalog']==dict(account=3,discover=2,save=2,select=2,probe=3)
+            assert final['catalog']==dict(account=3,discover=2,save=2,select=2,probe=0 if cost_sources else 3)
 
     host = address = cookie = None
     try:
@@ -570,13 +681,15 @@ def inside():
             boot_display(stack,root,isolated_socket_dir=True,screen_size=(1750,1100))
             with ExitStack() as warm:
                 win = start('warm',warm)
-                original = read('A')
+                if not cost_sources:
+                    original = read('A')
                 win.save_catalog('A')
                 win.save_catalog('B')
                 assert discovery==['A','B']
-                stage('catalog-refusals')
-                refused('stale-catalog',original,'catalog/conflict')
-                refused('wrong-subject',dict(read('B'),subject='not-the-reader'),'catalog/subject-changed')
+                if not cost_sources:
+                    stage('catalog-refusals')
+                    refused('stale-catalog',original,'catalog/conflict')
+                    refused('wrong-subject',dict(read('B'),subject='not-the-reader'),'catalog/subject-changed')
                 assert request(ACCOUNTS)['activeId']==ids['A']
                 stage('create-session')
                 win.click('新会话')
@@ -587,18 +700,21 @@ def inside():
                 win.xid=win.main
                 session, = win.ui.wait('one session',lambda:rpc('session/list',{'_request':{}})['items'])
                 sid = session['sessionId']
-                send('A','first')
-                stage('switch-to-B')
-                win.session_model('B')
-                send('B','before')
-                saved_b = read('B')
-                win.change_rate()
-                history('after-edit')
-                refused('catalog-before-price',saved_b,'catalog/conflict')
-                send('B','after')
-                stage('switch-back-A')
-                win.session_model('A')
-                send('A','return')
+                if cost_sources:
+                    compare_sources()
+                else:
+                    send('A','first')
+                    stage('switch-to-B')
+                    win.session_model('B')
+                    send('B','before')
+                    saved_b = read('B')
+                    win.change_rate()
+                    history('after-edit')
+                    refused('catalog-before-price',saved_b,'catalog/conflict')
+                    send('B','after')
+                    stage('switch-back-A')
+                    win.session_model('A')
+                    send('A','return')
                 snapshot('warm-complete')
                 close('warm')
             stage('warm-complete')
@@ -609,14 +725,17 @@ def inside():
                 sidebar = win.ui.wait('restored session',lambda:[n for n in win.ui.nodes() if n.name.startswith('打开会话：')])
                 assert len(sidebar)==1
                 win.sidebar(sidebar[0].name.removeprefix('打开会话：'))
-                for slot in ('B','A'):
-                    stage('cold-catalog-'+slot)
-                    win.catalog(slot)
-                    win.close_settings()
-                    stage('cold-quote-'+slot)
-                    win.quote(slot)
-                    win.close_settings()
-                history('cold')
+                if cost_sources:
+                    fees('cold', 'A')
+                else:
+                    for slot in ('B','A'):
+                        stage('cold-catalog-'+slot)
+                        win.catalog(slot)
+                        win.close_settings()
+                        stage('cold-quote-'+slot)
+                        win.quote(slot)
+                        win.close_settings()
+                    history('cold')
                 snapshot('cold-complete')
                 assert len(received)==4 and discovery==['A','B']
                 assert all(r['valid'] for r in report['receiverChecks'])
@@ -636,10 +755,11 @@ def main():
     if not __debug__:
         raise SystemExit(2)
     if sys.argv[1:]==['--inside']:
-        return inside()
+        return inside(os.environ.get('GXDE_COST_SOURCES')=='1')
     parser=argparse.ArgumentParser(description=__doc__)
     for key in ('app','rootfs','sdk','runtime','output'):
         parser.add_argument('--'+key,type=Path,required=True)
+    parser.add_argument('--cost-sources',action='store_true',help='compare reported and estimated amounts across accounts')
     args=parser.parse_args();os.umask(0o077);args.output.mkdir(parents=True,exist_ok=False)
     cmd=['bwrap','--unshare-all','--new-session','--die-with-parent','--clearenv','--cap-drop','ALL',
          '--ro-bind',args.rootfs.resolve(strict=True),'/', '--proc','/proc','--dev','/dev',
@@ -652,6 +772,8 @@ def main():
          'QT_ACCESSIBILITY':'1','QT_LINUX_ACCESSIBILITY_ALWAYS_ON':'1','DBUS_SYSTEM_BUS_ADDRESS':'unix:path=/run/no-system-bus',
          'DSH_TELEMETRY_DISABLED':'1','OTEL_SDK_DISABLED':'true','PYTHONDONTWRITEBYTECODE':'1',
          **{'OUTER_'+k.upper():os.readlink('/proc/self/ns/'+k) for k in ('pid','net','mnt')}}
+    if args.cost_sources:
+        env['GXDE_COST_SOURCES']='1'
     for k,v in env.items():cmd+=['--setenv',k,v]
     cmd+=['--','/bin/sh','-ec','umask 077; mkdir -p /tmp/home /tmp/run /tmp/locales /tmp/.X11-unix; chmod 1777 /tmp/.X11-unix; '
           'localedef --no-archive -i zh_CN -f UTF-8 /tmp/locales/zh_CN.UTF-8; export LOCPATH=/tmp/locales LANG=zh_CN.UTF-8 LC_ALL=zh_CN.UTF-8; '
