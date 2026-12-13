@@ -523,8 +523,13 @@ private slots:
                 QCOMPARE(panel->size(), chosen);
                 return;
             }
+            // Exposure queues the initial content fit. Simulate a user resize only
+            // after that presentation, but still hide immediately after resizing.
+            QSignalSpy frames(panel, &QQuickWindow::frameSwapped);
+            panel->update();
+            QTRY_VERIFY(!frames.isEmpty());
             panel->resize(chosen);
-            QVERIFY(QMetaObject::invokeMethod(panel, "hidePanel"));
+            QVERIFY(QMetaObject::invokeMethod(panel, "hidePanel", Q_ARG(QVariant, false), Q_ARG(QVariant, false)));
             QTRY_VERIFY(!panel->isVisible());
             panel->resize(hiddenSize);
             QCoreApplication::processEvents();
@@ -534,7 +539,7 @@ private slots:
             panel->showMaximized();
             QTRY_COMPARE(panel->visibility(), QWindow::Maximized);
             QTRY_VERIFY(panel->size() != chosen);
-            QVERIFY(QMetaObject::invokeMethod(panel, "hidePanel"));
+            QVERIFY(QMetaObject::invokeMethod(panel, "hidePanel", Q_ARG(QVariant, false), Q_ARG(QVariant, false)));
             QTRY_VERIFY(!panel->isVisible());
         }
     }

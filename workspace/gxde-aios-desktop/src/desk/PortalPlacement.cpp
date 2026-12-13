@@ -451,8 +451,15 @@ bool PortalPlacement::eventFilter(QObject *, QEvent *event)
             const bool roundedContent = isX11() && scale != qRound(scale) && requested == m_contentFitSize
                 && qAbs(actual.width() - requested.width()) <= 1 && qAbs(actual.height() - requested.height()) <= 1;
             if (actual == requested || roundedContent) {
-                if (roundedContent) m_contentFitSize = actual;
-                m_presented.setSize(actual);
+                // A newer fit can already match the current window while an older
+                // resize is still in flight. Do not adopt that late reply as the
+                // new baseline; refit outside the native configure handler.
+                if (requested != m_presented.size()) {
+                    scheduleFit();
+                } else {
+                    if (roundedContent) m_contentFitSize = actual;
+                    m_presented.setSize(actual);
+                }
                 m_requested = {};
             }
         }
