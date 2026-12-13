@@ -6,6 +6,7 @@ from hashlib import file_digest
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import socket
 import subprocess as sp
@@ -41,18 +42,56 @@ def inside():
     keys = {p: secrets.token_hex(24) for p in ('source','destination')}
     check(keys['source'] != keys['destination'], 'distinct-keys')
     service = os.environ['SEARCH_SERVICE']
+    transfer = os.environ.get('F089_NATIVE_TRANSFER') == '1'
+    check(not transfer or service == 'deepseek-official', 'native-messages-only')
     report = {'passed': False, 'stage': 'start', 'service': service, 'checks': {}, 'exits': {},
               'elf': digest(app), 'manifest': digest(Path('/mnt/runtime/gxde-host-runtime.json'))}
+    if transfer:
+        report.update(nativeTransfer=True, profiles={}, editorReads=0)
 
     def stage(name):
         report['stage'] = name
         (out/'result.json').write_text(json.dumps(report, ensure_ascii=False, indent=2)+'\n')
 
+    # Qt assigns type numbers at load time, even on the same installation.
+    # Permit only the full paths of action and non-editor label metadata.
+    model = 'QApplication.settingsDialog.settingsSection_model.QQuickControl.'
+    label_id = re.compile(re.escape(model) + r'Label_QMLTYPE_[0-9]+(?:_QML_[0-9]+)?')
+    button_id = re.compile(re.escape(model) + r'SettingsActionButton_QMLTYPE_[0-9]+')
+
+    def readable_name(role, identity):
+        if role in ('frame', 'dialog'):
+            return identity == 'QApplication.settingsDialog'
+        if role == 'list item':
+            return identity == 'QApplication.settingsDialog.settingsNavigation.settingsNavigation_model'
+        if role in ('push button', 'check box'):
+            return button_id.fullmatch(identity) is not None
+        if role == 'status bar' and identity == model + 'modelAccountStatus':
+            return True
+        return role in ('label', 'status bar') and label_id.fullmatch(identity) is not None
+
     class Labels(SettingsAccessibility):
+        # This journey needs no editable values, including lengths or selections.
+        # Qt exports masked fields as ordinary text, so suppress Text at discovery
+        # and refuse alternate value interfaces before the shared walker dispatches.
         def _call(self, bus, path, interface, method, *args):
-            if interface == 'org.a11y.atspi.Text' and method == 'GetText':
-                return ''  # Never read the contents of an editor.
-            return super()._call(bus, path, interface, method, *args)
+            acc = 'org.a11y.atspi.Accessible'
+            prop = 'org.freedesktop.DBus.Properties'
+            send = super()._call
+            if interface == acc and method == 'GetInterfaces':
+                return [i for i in send(bus,path,interface,method,*args) if i != 'org.a11y.atspi.Text']
+            if interface == prop:
+                check(method == 'Get' and args in ((acc,'Name'),(acc,'AccessibleId')), 'unexpected-property')
+                if args[1] == 'Name':
+                    role = send(bus,path,acc,'GetRoleName')
+                    identity = str(send(bus,path,prop,'Get',acc,'AccessibleId'))
+                    if not readable_name(role, identity):
+                        return ''
+            else:
+                check((interface,method) in ((acc,'GetRoleName'),(acc,'GetState'),(acc,'GetChildren'),
+                      ('org.a11y.atspi.Component','GetExtents'),('org.freedesktop.DBus','GetConnectionUnixProcessID')),
+                      'unexpected-reader')
+            return send(bus,path,interface,method,*args)
 
     class Settings(Window):
         def node(self, name, role=None):
@@ -129,6 +168,7 @@ def inside():
     def run_profile(stack, phase):
         hp = root/phase
         hp.mkdir(mode=0o700)
+        check(not any(hp.iterdir()), 'profile-not-empty')
         rd, wr = os.pipe()
         stack.callback(os.close, rd)
         env = {k:v for k,v in os.environ.items() if k not in ('DISPLAY','XAUTHORITY','AT_SPI_BUS_ADDRESS','DBUS_SESSION_BUS_ADDRESS')}
@@ -149,14 +189,25 @@ def inside():
             send(command)
             row = json.loads(line(rd, 15))
             check(row['received'] == (command != 'denied') and row['modelIsolated'] and row['nonSecretSettings'], 'provider-observation')
+            imported = transfer and phase == 'destination'
             check(row['set'] == (0 if command == 'denied' and label == 'before' else 1)
-                  and row['update'] == 1 and row['unset'] == int(label == 'removed')
+                  and row['update'] == int(not imported) and row['unset'] == int(label == 'removed')
                   and not row['rejected'], 'single-explicit-writes')
+            if transfer:
+                check(row['ready'] == row['received'] and row['refusedBeforeDispatch'] == (not row['ready'])
+                      and row['localEndpoint'], 'search-readiness')
+                if imported or command == 'exported':
+                    check(row['matchesDump'] and row['dumpExit'] == 0 and
+                          row['portableSha256'] == report['exportSha256'] == digest(dest), 'not-same-export')
             report['checks'][phase + ':' + label] = row
 
         send(json.dumps({'phase':phase, 'key':keys[phase], 'service':service}))
         ready = json.loads(line(rd, 35))
-        check(ready['shared'], 'initial-shared-reference')
+        importing = transfer and phase == 'destination'
+        check(ready['shared'] == (not importing), 'initial-search-reference')
+        if transfer:
+            check(ready['emptyHome'] and ready['imported'] == importing and ready['pid'] == host.pid, 'boot-source')
+            report['profiles'][phase] = {'emptyHome':True, 'hostPid':host.pid, 'loadedPatch':importing}
         work = root/('qt-'+phase)
         work.mkdir(mode=0o700)
         ui = _Desktop(app, app, work, {}, {}, work)
@@ -168,19 +219,24 @@ def inside():
         stack.callback(stop, ui.main)
         xid = ui.window(ui.main.pid, '小埃同学', 14, 35, 1180, 780)
         check(Path('/proc',str(ui.main.pid),'exe').samefile(app), 'installed-qt')
+        if transfer:
+            report['profiles'][phase]['qtPid'] = ui.main.pid
         _run('xdotool','windowactivate','--sync',xid)
         window = Settings(ui, xid)
         window.phase = phase
         window.open_search()
         if phase == 'source':
             window.press('启用独立搜索授权')
-        else:
+        elif not transfer:
             invalid = root/'not-search.json'
             invalid.write_text('[{"id":"web","config":{"searchProvider":"other"}}]')
             window.transfer('导入搜索设置', invalid)
             ui.find('请选择同一搜索服务导出的无密设置文件。')
             window.transfer('导入搜索设置', dest)
         ui.find('尚未保存搜索密钥')
+        if transfer:
+            check(not window.node('保存搜索密钥').enabled and not any(n.name == '移除搜索密钥' for n in ui.nodes()), 'unexpected-grant')
+            report['profiles'][phase]['unconfiguredShown'] = True
         window.view('empty')
         probe('before', 'denied')
         window.authorize()
@@ -188,6 +244,8 @@ def inside():
         probe('saved', 'allowed')
         if phase == 'source':
             window.export()
+            if transfer:
+                report['exportSha256'] = digest(dest)
             probe('exported', 'exported')
             # Keep the source authorized and its receivers alive throughout import.
             stage('destination:startup')
@@ -195,14 +253,15 @@ def inside():
                 run_profile(target, 'destination')
             _run('xdotool','windowactivate','--sync',window.xid)
             probe('still-authorized', 'allowed')
-        window.press('移除搜索密钥')
-        window.press('取消移除')
-        probe('cancel', 'allowed')
-        window.press('移除搜索密钥')
-        window.press('确认移除搜索密钥')
-        ui.find('搜索密钥已移除')
-        window.view('removed')
-        probe('removed', 'denied')
+        if not transfer:
+            window.press('移除搜索密钥')
+            window.press('取消移除')
+            probe('cancel', 'allowed')
+            window.press('移除搜索密钥')
+            window.press('确认移除搜索密钥')
+            ui.find('搜索密钥已移除')
+            window.view('removed')
+            probe('removed', 'denied')
         window.close_dialog()
         ui.accessibility.title = None
         window.key('alt+F4')
@@ -222,6 +281,13 @@ def inside():
             stage('source:startup')
             with ExitStack() as stack:
                 run_profile(stack, 'source')
+        if transfer:
+            src, dst = (report['profiles'][p] for p in ('source','destination'))
+            check(src['hostPid'] != dst['hostPid'] and src['qtPid'] != dst['qtPid'], 'shared-process')
+            rows = report['checks']
+            check(rows['destination:before']['search'] == 0 and rows['destination:saved']['search'] == 1
+                  and rows['source:still-authorized']['search'] == rows['source:exported']['search'] + 1,
+                  'cross-host-traffic')
         report['passed'] = True
         stage('complete')
     except Exception as error:
@@ -239,7 +305,10 @@ def main():
         parser.add_argument('--'+flag,type=Path,required=True)
     parser.add_argument('--service',choices=('deepseek-official','deepseek-search-api'),default='deepseek-official')
     parser.add_argument('--views',action='store_true',help='Private server-only views of cleared controls')
+    parser.add_argument('--native-transfer',action='store_true',help='Use the Qt export as an official Host startup patch')
     args = parser.parse_args()
+    if args.native_transfer and (args.views or args.service != 'deepseek-official'):
+        parser.error('native transfer requires the isolated Messages provider without pictures')
     os.umask(0o077)
     args.output.mkdir(parents=True,exist_ok=False)
     cmd = ['bwrap','--unshare-all','--new-session','--die-with-parent','--cap-drop','ALL','--clearenv',
@@ -252,6 +321,7 @@ def main():
            'QML_IMPORT_PATH':'/mnt/sdk/lib/qt6/qml','QT_QUICK_BACKEND':'software','QT_QPA_PLATFORM':'xcb',
            'QT_ACCESSIBILITY':'1','QT_LINUX_ACCESSIBILITY_ALWAYS_ON':'1','DBUS_SYSTEM_BUS_ADDRESS':'unix:path=/run/no-system-bus',
            'DSH_TELEMETRY_DISABLED':'1','OTEL_SDK_DISABLED':'true','SEARCH_SERVICE':args.service,'F089_VIEWS':str(int(args.views)),
+           'F089_NATIVE_TRANSFER':str(int(args.native_transfer)),
            **{'OUTER_'+k.upper():os.readlink('/proc/self/ns/'+k) for k in ('net','mnt','pid')}}
     for k,v in env.items():cmd += ['--setenv',k,v]
     cmd += ['--','/bin/sh','-ec','umask 077; mkdir -p /tmp/home /tmp/run /tmp/locales /tmp/.X11-unix; chmod 1777 /tmp/.X11-unix; '
