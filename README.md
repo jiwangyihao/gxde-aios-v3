@@ -1,10 +1,10 @@
 # GXDE AIOS
 
-**功能实机通过 84/144 项，尚余 60 项待实机验收；隔离功能通过 90/144 项。尚未正式发版。**
+**功能实机通过 84/144 项，尚余 60 项待实机验收；隔离功能通过 95/144 项。尚未正式发版。**
 
 **本轮原版视觉对标通过 4/4 组。** [逐页同状态实拍对照](docs/real-device-qa/GXDE-VISUAL-BASELINE.md)；外观不计入功能数。
 
-最新验收证据：**2026-12-14 03:14:34**；统计截至 **2026-12-14 03:30:54**（均为北京时间）。[统计基线 `9c438c9`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9c438c987051816957a20130ca14eacb1ce6ce48) · [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
+最新验收证据：**2026-12-14 05:19:34**；统计截至 **2026-12-14 05:44:07**（均为北京时间）。[统计基线 `582e02e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/582e02e4de96ead03f3cca29f21d7fb11a189a85) · [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
 
 GXDE 桌面使用 DSH 内核。[运行与安装](#官方-dsh-发行入口) · [源码导航](#文件导航) · [逐项台账](workspace/contracts/COVERAGE_MATRIX.json) · [实拍与已知问题](docs/real-device-qa/PROGRESS.md)
 
@@ -14,12 +14,12 @@ GXDE 桌面使用 DSH 内核。[运行与安装](#官方-dsh-发行入口) · [�
 ## 总体进度
 | 最终归属 | 条目总数 | 代码已合入 | 隔离功能通过 | 功能实机通过 | 剩余功能 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 官方 DSH 直接承载 | 36 | 33 | 17 | 22 | **8** |
-| DSH + 桌面接入 | 65 | 57 | 38 | 36 | **20** |
+| 官方 DSH 直接承载 | 36 | 36 | 20 | 22 | **5** |
+| DSH + 桌面接入 | 65 | 58 | 40 | 36 | **18** |
 | GXDE 桌面产品 | 43 | 41 | 35 | 26 | **7** |
 | 已取消（F111） | 1 | 0 | 0 | 0 | **0** |
 
-**仍有 35 项功能未收口。** 代码已合入且至少在实机或隔离环境通过整项验收，才算收口。两类通过数有重叠，不相加；取消项不计入剩余数。
+**仍有 30 项功能未收口。** 代码已合入且至少在实机或隔离环境通过整项验收，才算收口。两类通过数有重叠，不相加；取消项不计入剩余数。
 
 ## GXDE OS 实机界面
 
@@ -106,7 +106,7 @@ F001、F002、F003、F004、F006、F007、F008、F009、F011、F012、F013、F01
 | N08 · 可插拔静态形象、逐作品署名、关闭和缺包 | 部分实现：星小火随独立数据包安装，首次显示带逐图署名，关闭后重启仍隐藏。运行中换色同步切换图片与署名。同版本覆盖恢复缺失署名，卸载保留其他形象包与用户设置。 立绘已放大，主窗只留两行署名，完整出处和许可可在详情中复制。 侧栏和设置页许可窗的选中文字对比度实测为浅色 6.69:1、深色 7.35:1。 移动发行目录后，选装包的两张图和许可仍能读到。 Windows 和 macOS 选装 ZIP 已核对目录层级，Linux 测试能读回两张图和许可。 | 在正式系统安装及目标平台复验形象显示和设置。 |
 N03 公开源码核对点：[真实模型接收端的字节/来源断言](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/tests/attachments/verify.py#L78-L113)、[仅本机预览提示](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/AttachmentPreviewDialog.qml#L58-L64)、[明确发送边界](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/ChatComposer.qml#L193-L197)。源码可审计，不公开私有原始收件或截图。
 ## 最近合入（日期为提交的北京时间）
-- **2026-12-14 · 其他主线：** [M9 DOCS: 更正会话检查器的启用方式 · `9c438c9`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9c438c987051816957a20130ca14eacb1ce6ce48)；[M9 DOCS: 更新桌面工作区文件恢复的验收进度 · `9c82465`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9c824655476e7c15739bc067db645fb23491755b)；[M9 DOCS: 区分桌面文件恢复与宿主重放旧请求 · `7e1cb0b`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7e1cb0bcf61b81917579bdc6fd1de526e40ea385)；[M9 DOCS: 更新账号删除与重读恢复验收进度 · `2dd54fe`](https://github.com/jiwangyihao/gxde-aios-v3/commit/2dd54fef5dd772487dbd50d461dbe13cf7b1a5a4)；[M9 DOCS: 更正账号重读的键盘操作 · `026d159`](https://github.com/jiwangyihao/gxde-aios-v3/commit/026d159cfeec52e2453c8f622f686f9d5bc28a29)；[M9 DOCS: 更新账号删除冲突与跨屏拖放验收进度 · `99fbc16`](https://github.com/jiwangyihao/gxde-aios-v3/commit/99fbc160b102d20467eda129cf3f221b74824f36)；[M9 DOCS: 说明账号删除冲突、跨屏拖放和传送门首窗的验收范围 · `763e02b`](https://github.com/jiwangyihao/gxde-aios-v3/commit/763e02b672dd67c93ed8100bb0dceba1338bb4aa)；[W8 F059: 区分删除冲突、回执丢失与账号编辑提示 · `ce6404e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/ce6404e814b05af496d5c5a421340a96b8c7b8c1)。
+- **2026-12-14 · 其他主线：** [M9 DOCS: 区分五轮对话和三次搜索服务切换 · `582e02e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/582e02e4de96ead03f3cca29f21d7fb11a189a85)；[W8 F059: Restore keyboard access to account reload after a failed read · `bbdc921`](https://github.com/jiwangyihao/gxde-aios-v3/commit/bbdc921153d1892f6ad96b6379f368da0b75b0b8)；[W8 F059: 窄窗发现模型后保持目录和完整反馈同屏 · `6946361`](https://github.com/jiwangyihao/gxde-aios-v3/commit/6946361a4950507ae19d9e19473f030b5e8d1ebd)；[M9 F059: 合并模型目录焦点修复与账号错误英文提示 · `ac97bcf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/ac97bcf0f51254c137d78e47686f9f62063375ad)；[M9 DOCS: 更新会话恢复、工作区切换、回调与官方会话日志验收 · `53e4e12`](https://github.com/jiwangyihao/gxde-aios-v3/commit/53e4e12abfbbf81236815037747dc7bbf164883b)；[M9 DOCS: 更正会话检查器的启用方式 · `9c438c9`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9c438c987051816957a20130ca14eacb1ce6ce48)；[M9 DOCS: 更新桌面工作区文件恢复的验收进度 · `9c82465`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9c824655476e7c15739bc067db645fb23491755b)；[M9 DOCS: 区分桌面文件恢复与宿主重放旧请求 · `7e1cb0b`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7e1cb0bcf61b81917579bdc6fd1de526e40ea385)。
 
 ## 发布前 TODO
 - 优先完成 GXDE OS 本土控件清单，逐页核对菜单、长文、反馈、文件确认和焦点；用同版真机实拍验收。
