@@ -9,7 +9,7 @@ diff --git a/lib/index.js b/lib/index.js
  }
  function startBlock(event, index) {
  	const native = object(event.content_block);
-@@ -1936,15 +1937,18 @@
+@@ -1936,15 +1937,15 @@
  /** Translate decoded SSE data into the Harness stream protocol.
  * @param events - framed, decoded provider events in arrival order.
  * @param model - requested model id stored in durable replay state.
@@ -19,17 +19,18 @@ diff --git a/lib/index.js b/lib/index.js
 -async function* translate(events, model) {
 +async function* translate(events, model, route) {
  	const blocks = /* @__PURE__ */ new Map();
- 	const usage = {
- 		inputTokens: 0,
- 		outputTokens: 0
- 	};
+-	const usage = {
+-		inputTokens: 0,
+-		outputTokens: 0
+-	};
++	const usage = {};
  	let started = false;
 +	// Only final message_delta usage can establish the billed service tier.
 +	let serviceTier;
  	let reason;
  	for await (const event of events) {
  		if (event.type === "message_start") {
-@@ -2002,7 +2006,7 @@
+@@ -2002,7 +2003,7 @@
  		} else if (event.type === "message_delta") {
  			const delta = object(event.delta);
  			if (delta.stop_reason != null) reason = stopReason(delta.stop_reason);
@@ -38,10 +39,19 @@ diff --git a/lib/index.js b/lib/index.js
  		} else {
  			if (reason === void 0 || [...blocks.values()].some((block) => !block.closed)) return malformed("message_stop without settled blocks and stop reason");
  			if (blocks.size === 0 && reason.kind === "stop") throw new LlmError("DeepSeek Messages returned no content", "EMPTY_RESPONSE");
-@@ -2017,6 +2021,12 @@
+@@ -2017,6 +2018,20 @@
  				object(parsed);
  			}
- 			usage.totalTokens = usage.inputTokens + usage.outputTokens + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0);
+-			usage.totalTokens = usage.inputTokens + usage.outputTokens + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0);
++			// Only fill required numeric fields after merging all cumulative usage chunks.
++			if (usage.inputTokens === void 0 || usage.outputTokens === void 0) {
++				usage.missingTokens = {};
++				if (usage.inputTokens === void 0) { usage.missingTokens.input = true; usage.inputTokens = 0; }
++				if (usage.outputTokens === void 0) { usage.missingTokens.output = true; usage.outputTokens = 0; }
++			} else {
++				usage.totalTokens = usage.inputTokens + usage.outputTokens + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0);
++				if (usage.totalTokens === 0) usage.zeroTokensReported = true;
++			}
 +			if (route !== void 0) {
 +				if (route.standardRateEligible === true && serviceTier !== "standard") {
 +					const { standardRateEligible, ...observedRoute } = route;
@@ -51,7 +61,7 @@ diff --git a/lib/index.js b/lib/index.js
  			yield {
  				type: "usage",
  				usage
-@@ -2228,7 +2238,8 @@
+@@ -2228,7 +2243,8 @@
  				});
  				signal.throwIfAborted();
  				const betas = [...fileIds !== void 0 && fileIds.size > 0 ? [MESSAGES_FILES_BETA] : [], ...body.messages.some((message) => message.content.some((block) => block.type === "tool_addition" || block.type === "tool_removal")) ? [MESSAGES_TOOL_CHANGES_BETA] : []];
@@ -61,7 +71,7 @@ diff --git a/lib/index.js b/lib/index.js
  					method: "POST",
  					signal,
  					body: extensions.payload,
-@@ -2244,7 +2255,15 @@
+@@ -2244,7 +2260,15 @@
  						...options.sessionId === void 0 ? {} : { "x-deepseek-harness-session-id": String(options.sessionId) },
  						...requestIdentity.purpose === "compaction" ? { "x-deepseek-harness-compact": "1" } : {}
  					}
@@ -77,7 +87,7 @@ diff --git a/lib/index.js b/lib/index.js
  				if (!response.ok) {
  					const text = await response.text();
  					let raw;
-@@ -2261,7 +2280,7 @@
+@@ -2261,7 +2285,7 @@
  				}
  				await extensions.accept();
  				if (response.body === null) throw new LlmError("DeepSeek Messages returned no response body", "EMPTY_RESPONSE");

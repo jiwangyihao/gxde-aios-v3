@@ -14,12 +14,12 @@ const nativeFetch = globalThis.fetch;
 
 function fixture({ model = 'deepseek-flash', input = 8, output = 2, cached = 4,
   initialTier = 'standard', finalTier = initialTier, incomplete = false,
-  omitFinalUsage = false, omitFinalTier = false } = {}) {
+  initialUsage, finalUsage, omitFinalUsage = false, omitFinalTier = false } = {}) {
   const events = [
     { type: 'message_start', message: {
       id: 'synthetic-message', type: 'message', role: 'assistant', model, content: [],
       stop_reason: null, stop_sequence: null,
-      usage: { input_tokens: 1, output_tokens: 0, cache_creation_input_tokens: 0,
+      usage: initialUsage ?? { input_tokens: 1, output_tokens: 0, cache_creation_input_tokens: 0,
         cache_read_input_tokens: 1, ...(initialTier === undefined ? {} : { service_tier: initialTier }) },
     } },
     { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
@@ -28,7 +28,7 @@ function fixture({ model = 'deepseek-flash', input = 8, output = 2, cached = 4,
   ];
   if (!incomplete) events.push(
     { type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null },
-      ...(omitFinalUsage ? {} : { usage: {
+      ...(omitFinalUsage ? {} : { usage: finalUsage ?? {
         input_tokens: input, output_tokens: output, cache_creation_input_tokens: 0,
         cache_read_input_tokens: cached,
         ...(omitFinalTier || finalTier === undefined ? {} : { service_tier: finalTier }),
@@ -197,6 +197,26 @@ test('a completed stream without authoritative final usage or tier cannot qualif
     assert.equal(usage.route.origin, 'https://api.deepseek.com');
     assert.equal(Object.hasOwn(usage.route, 'standardRateEligible'), false);
     assert.throws(() => { usage.route.at = 0; }, TypeError);
+  }
+});
+
+test('native usage distinguishes omitted counters, explicit zeros and counts split across chunks', async t => {
+  t.after(() => { globalThis.fetch = nativeFetch; });
+  const { value } = adapter('https://api.deepseek.com/anthropic');
+  for (const [initialUsage, finalUsage, expected] of [
+    [{}, {}, {inputTokens: 0, outputTokens: 0, missingTokens: {input: true, output: true}}],
+    [{input_tokens: 7}, {}, {inputTokens: 7, outputTokens: 0, missingTokens: {output: true}}],
+    [{}, {output_tokens: 0}, {inputTokens: 0, outputTokens: 0, missingTokens: {input: true}}],
+    [{}, {input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0},
+      {inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, totalTokens: 0, zeroTokensReported: true}],
+    [{input_tokens: 0, cache_read_input_tokens: 3}, {output_tokens: 0},
+      {inputTokens: 0, outputTokens: 0, cacheReadTokens: 3, totalTokens: 3}],
+    [{input_tokens: 8, output_tokens: 0}, {output_tokens: 2}, {inputTokens: 8, outputTokens: 2, totalTokens: 10}],
+  ]) {
+    globalThis.fetch = async () => response({initialUsage, finalUsage});
+    const { usage: { route, ...counts } } = await collect(value, request());
+    assert.deepEqual(counts, expected);
+    assert.equal(route.standardRateEligible, undefined);
   }
 });
 
