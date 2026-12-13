@@ -279,10 +279,9 @@ QString AccountSettings::failure(const QJsonValue &value, const QString &error, 
         return tr("宿主无法使用所选模型。默认选择未获确认，请重新读取账号并检查模型。");
     if (code == "catalog-credential-change")
         return tr("更换密钥不能同时保存发现清单。请先单独保存新密钥，再重新编辑并发现模型。");
-    if (code == "catalog-empty")
-        return tr("所选账号未返回任何模型。未修改已保存清单，可检查账号后重新发现。");
-    if (code == "catalog-invalid" || code == "discovery-failed" || error.contains(QStringLiteral("HTTP 502")))
-        return tr("所选账号的模型发现失败或清单无效。未修改账号或已保存模型，请检查该账号的地址和凭据。");
+    if (error.contains(QStringLiteral("HTTP 502")))
+        return intent ? tr("宿主返回 HTTP 502，账号操作结果尚未确认。不会自动重发。")
+                      : tr("读取账号列表失败（HTTP 502）。");
     if (code == "limit" || error.contains(QStringLiteral("HTTP 413")))
         return tr("超过宿主限制：最多 64 个账号、每个账号 64 个模型，密钥最多 16384 字节，单次请求最多 24 KiB。");
     if (code == "mutation-failed" || (intent && error.contains(QStringLiteral("HTTP 500"))))
@@ -481,7 +480,13 @@ void AccountSettings::discoverCatalog(const QString &draftBaseURL) {
             m_status = tr("已发现此账号的 %1 个模型，尚未保存。请选择模型后点击“保存”；保存将采用本次完整清单。").arg(models.size());
         } else {
             m_catalog = {};
-            m_status = failure(value, error);
+            const auto code = object.value("error").toObject().value("code").toString();
+            if (code == "catalog-empty")
+                m_status = tr("所选账号未返回任何模型。未修改已保存清单，可检查账号后重新发现。");
+            else if (code == "catalog-invalid" || code == "discovery-failed" || error.contains(QStringLiteral("HTTP 502")))
+                m_status = tr("所选账号的模型发现失败或清单无效。未修改账号或已保存模型，请检查该账号的地址和凭据。");
+            else
+                m_status = failure(value, error);
         }
         emit catalogChanged();
         emit changed();

@@ -75,6 +75,91 @@ struct AccountReceiptPeer : HttpPeer {
 class AccountReceiptFaultTest : public QObject {
     Q_OBJECT
 private slots:
+    void gatewayFailureUsesRequestContext_data() {
+        QTest::addColumn<QString>("operation");
+        QTest::addColumn<bool>("failRead");
+        QTest::newRow("list") << QString() << true;
+        QTest::newRow("discover") << QStringLiteral("discover") << false;
+        for (const auto &op : {QStringLiteral("edit"), QStringLiteral("delete")}) {
+            QTest::newRow(qPrintable(op + "-post")) << op << false;
+            QTest::newRow(qPrintable(op + "-readback")) << op << true;
+        }
+    }
+
+    void gatewayFailureUsesRequestContext() {
+        QFETCH(QString, operation);
+        QFETCH(bool, failRead);
+        AccountReceiptPeer peer;
+        QVERIFY(peer.listen(QHostAddress::LocalHost));
+        auto state = peer.snapshot();
+        state.insert("activeId", "");
+        state.insert("defaultSelection", QJsonObject{{"provider", "other"}, {"model", "other"}});
+        int reads = 0;
+        QStringList posts;
+        peer.handler = [&](const HttpMessage &request) -> HttpAnswer {
+            if (QUrl::fromEncoded(request.target).path() != "/api/gxde/accounts") return HttpPeer::login();
+            if (request.method == "GET") {
+                ++reads;
+                if (failRead && reads == (operation.isEmpty() ? 1 : 2)) return {502, {}, {}};
+            } else {
+                const auto body = QJsonDocument::fromJson(request.body).object();
+                posts.append(body.value("op").toString());
+                if (body.value("id") != peer.id) return {400, {}, {}};
+                if (operation == "discover") return {502, {}, {}};
+                // A gateway can fail after the owner has committed the change.
+                auto account = state.value("accounts").toArray().first().toObject();
+                account.insert("name", body.value("name"));
+                state.insert("accounts", operation == "delete" ? QJsonArray{} : QJsonArray{account});
+                state.insert("revision", ++peer.revision);
+                if (!failRead) return {502, {}, {}};
+            }
+            return {200, QJsonDocument(state).toJson(QJsonDocument::Compact), {}};
+        };
+        DshTransport transport;
+        AccountSettings page;
+        page.setTransport(&transport);
+        transport.login(peer.launch());
+        QTRY_VERIFY(transport.authenticated());
+        page.open();
+        QTRY_VERIFY(!page.busy());
+        QSignalSpy finished(&page, &AccountSettings::operationFinished);
+        if (!operation.isEmpty()) {
+            QCOMPARE(page.selectedId(), peer.id);
+            if (operation == "delete") {
+                page.beginDelete(peer.id, page.snapshotToken());
+                page.confirmDelete();
+            } else {
+                page.beginEdit(peer.id, page.snapshotToken());
+                if (operation == "discover") page.discoverCatalog(peer.endpoint());
+                else page.save("Renamed", peer.endpoint(), peer.model, {});
+            }
+            QTRY_VERIFY(!page.busy());
+        }
+        const bool discovery = operation == "discover";
+        const bool mutation = !operation.isEmpty() && !discovery;
+        const auto status = page.statusText();
+        QCOMPARE(status.contains("模型发现失败"), discovery);
+        QCOMPARE(status.contains("未修改"), discovery);
+        QCOMPARE(status.contains("读取账号列表失败"), failRead);
+        QCOMPARE(status.contains("尚未确认"), mutation);
+        QCOMPARE(page.available(), !failRead);
+        QCOMPARE(finished.size(), int(mutation));
+        if (mutation) QVERIFY(!finished.first().first().toBool());
+        QCOMPARE(reads, mutation ? 2 : 1);
+        const QStringList expectedPosts = operation.isEmpty() ? QStringList{} : QStringList{operation};
+        QCOMPARE(posts, expectedPosts);
+        if (discovery) {
+            QCOMPARE(page.draftMode(), QStringLiteral("edit"));
+            QVERIFY(!page.catalogReady());
+        }
+        page.reload();
+        QTRY_VERIFY(page.available() && !page.busy());
+        QCOMPARE(reads, mutation ? 3 : 2);
+        QCOMPARE(posts, expectedPosts);
+        if (operation == "delete") QVERIFY(page.accounts().isEmpty());
+        else QCOMPARE(page.selectedAccount().value("name").toString(), operation == "edit" ? QStringLiteral("Renamed") : peer.name);
+    }
+
     void oneModelRotationRequiresFreshRevision_data() {
         QTest::addColumn<bool>("freshReceipt");
         QTest::newRow("cached-old-post-and-identical-old-get") << false;
