@@ -160,6 +160,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     if(TARGET PkgConfig::GXDE_DRAG_XCB)
         add_executable(portal_drag_receipt_target drag_receipt/target.cpp)
         target_link_libraries(portal_drag_receipt_target PRIVATE Qt6::Core PkgConfig::GXDE_DRAG_XCB)
+        # Requires a private X server and a WM honoring ICCCM resize increments.
+        add_executable(portal_fractional_size EXCLUDE_FROM_ALL d1/portal_fractional_size.cpp)
+        target_link_libraries(portal_fractional_size PRIVATE gxde_desktop_core Qt6::Test PkgConfig::GXDE_DRAG_XCB)
     endif()
     add_test(NAME portal_factory_files_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/attachments/verify.py" --scenario factory
