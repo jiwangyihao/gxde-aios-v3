@@ -5,6 +5,7 @@ ChatHosts::ChatHosts(DshTransport &transport, ChatEngine &engine, ExtensionHost 
     : m_desktop{&transport, &engine, &extensions, &notices, &m_desktopManagement} {
     observeHost(0);
     m_accountSettings.setTransport(&transport);
+    m_searchSettings.setTransport(&transport);
 }
 
 int ChatHosts::rowCount(const QModelIndex &parent) const {
@@ -61,6 +62,7 @@ void ChatHosts::select(int index) {
     m_current = index;
     row(m_current).engine->setChatViewActive(true);
     m_accountSettings.setTransport(row(m_current).transport);
+    m_searchSettings.setTransport(row(m_current).transport);
     emit currentChanged();
 }
 
