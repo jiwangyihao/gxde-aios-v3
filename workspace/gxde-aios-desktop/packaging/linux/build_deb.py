@@ -107,7 +107,8 @@ def write_documentation(stage, dependencies):
         'Redistribution and distribution-maintainer approval are not established by this local package.\n'
         'Shared system libraries are not copied; their licenses are supplied by their respective packages.\n', encoding='utf-8')
     for path in doc.iterdir():
-        path.chmod(0o644)
+        if path.is_file():
+            path.chmod(0o644)
 
 
 def write_control(stage, version, maintainer, dependencies):

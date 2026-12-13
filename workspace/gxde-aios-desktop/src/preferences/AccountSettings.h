@@ -29,6 +29,8 @@ class AccountSettings final : public QObject {
     Q_PROPERTY(QString statusText READ statusText NOTIFY changed)
     Q_PROPERTY(QString draftMode READ draftMode NOTIFY draftChanged)
     Q_PROPERTY(QVariantMap draftAccount READ draftAccount NOTIFY draftChanged)
+    Q_PROPERTY(QVariantList catalogChoices READ catalogChoices NOTIFY catalogChanged)
+    Q_PROPERTY(bool catalogReady READ catalogReady NOTIFY catalogChanged)
 public:
     explicit AccountSettings(QObject *parent = nullptr);
     ~AccountSettings() override;
@@ -45,6 +47,8 @@ public:
     QString statusText() const { return m_status; }
     QString draftMode() const;
     QVariantMap draftAccount() const;
+    const QVariantList &catalogChoices() const { return m_catalog.choices; }
+    bool catalogReady() const;
     Q_INVOKABLE void open();
     Q_INVOKABLE void close();
     Q_INVOKABLE void reload();
@@ -54,7 +58,9 @@ public:
     Q_INVOKABLE void beginDelete(const QString &id, const QString &token);
     Q_INVOKABLE void beginRevoke(const QString &id, const QString &token);
     Q_INVOKABLE void cancel();
-    Q_INVOKABLE void save(const QString &name, const QString &baseURL, const QString &model, const QString &secret);
+    Q_INVOKABLE void discoverCatalog(const QString &draftBaseURL);
+    Q_INVOKABLE void clearCatalog();
+    Q_INVOKABLE void save(const QString &name, const QString &baseURL, const QString &model, const QString &secret, bool changeDefault = false);
     Q_INVOKABLE void confirmDelete();
     Q_INVOKABLE void confirmRevoke();
     Q_INVOKABLE void exportConfiguration(QQuickItem *opener, const QString &token);
@@ -62,6 +68,7 @@ public:
 signals:
     void changed();
     void draftChanged();
+    void catalogChanged();
     void inputRejected(const QString &field);
     void operationFinished(bool success);
     void providersRemoved(DshTransport *source, const QStringList &ids);
@@ -70,16 +77,27 @@ private:
         QString id, name, baseURL, model;
         bool configured = false;
         QString label;
+        QStringList models;
     };
     struct Snapshot {
         QList<Account> accounts;
         QString activeId;
+        QJsonObject defaultSelection;
         qint64 revision = -1, defaultRevision = -1;
     };
     struct Intent {
         QString op, id;
         Account account;
         Snapshot before;
+        QString defaultModel;
+        bool replacesModels = false;
+        bool replacesCredential = false;
+    };
+    struct Catalog {
+        QString id, baseURL, proof;
+        QVariantList choices;
+        qint64 revision = -1, defaultRevision = -1;
+        quint64 generation = 0;
     };
     enum class Draft { None, Create, Edit, Delete, Revoke };
 
@@ -112,6 +130,7 @@ private:
     // Visible rows and write authority expire on refresh. Only confirmed IDs
     // survive a failed read, and only for this open page and connection.
     QStringList m_confirmedIds;
+    Catalog m_catalog;
     QVariantList m_accounts;
     QString m_selectedId, m_draftId, m_status;
     QString m_reviewAccountId;
@@ -120,4 +139,6 @@ private:
     bool m_open = false;
     bool m_available = false;
     bool m_busy = false;
+    bool m_discovering = false;
+    bool m_requiresSecret = false;
 };

@@ -62,6 +62,18 @@ target_link_libraries(gxde-aios-desktop PRIVATE gxde_app)
 install(TARGETS gxde-aios-desktop
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}" COMPONENT Desktop
     BUNDLE DESTINATION . COMPONENT Desktop)
+# The QML presets and Host capacity facts share one upstream notice bundle.
+set(preset_notice_source "${CMAKE_CURRENT_SOURCE_DIR}/../gxde-aios-plugins/packages/workspace")
+if(APPLE)
+    set(preset_notice_destination "gxde-aios-desktop.app/Contents/Resources/licenses/alibaba-presets")
+else()
+    set(preset_notice_destination "${CMAKE_INSTALL_DATADIR}/doc/gxde-aios-desktop/licenses/alibaba-presets")
+endif()
+install(FILES
+    "${preset_notice_source}/LICENSE-alibaba-presets.txt"
+    "${preset_notice_source}/NOTICE-alibaba-presets-upstream.txt"
+    "${preset_notice_source}/NOTICE-alibaba-presets.txt"
+    DESTINATION "${preset_notice_destination}" COMPONENT Desktop)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     if(GXDE_BUILD_COMPUTER_USE)
         add_dependencies(gxde-aios-desktop gxde-computer-use)

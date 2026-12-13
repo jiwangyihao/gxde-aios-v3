@@ -168,10 +168,13 @@ int targetIndex(const ModelRequestSettings &page, const QString &provider, const
 }
 }
 
+static constexpr auto AccountSnapshotPath = "/api/gxde/accounts?catalog=1&selection=1";
+
 static HttpAnswer accountList(const QString &id, int revision) {
     const QJsonObject row{{"id",id},{"name","Twin"},{"model","paper"},
-                          {"baseURL","https://example.invalid/v1"},{"configured",true}};
+                          {"models",QJsonArray{"paper"}},{"baseURL","https://example.invalid/v1"},{"configured",true}};
     const QJsonObject state{{"revision",revision},{"defaultRevision",1},
+                            {"defaultSelection",QJsonObject{{"provider","other"},{"model","paper"}}},
                             {"activeId",""},{"accounts",QJsonArray{row}}};
     return {200,QJsonDocument(state).toJson(QJsonDocument::Compact),{}};
 }
@@ -196,7 +199,7 @@ private slots:
         int reads = 0;
         QList<QJsonObject> posts;
         host.handler = [&](const HttpMessage &msg) -> HttpAnswer {
-            if (msg.target != "/api/gxde/accounts") return HttpPeer::login();
+            if (msg.target != AccountSnapshotPath) return HttpPeer::login();
             if (msg.method == "POST") {
                 posts.append(QJsonDocument::fromJson(msg.body).object());
                 if (reason.isEmpty()) return {200, {}, {}, true};
@@ -262,7 +265,7 @@ private slots:
         int reads = 0;
         QStringList editedIds;
         host.handler = [&](const HttpMessage &msg) -> HttpAnswer {
-            if (msg.target != "/api/gxde/accounts") return modelHandler(msg);
+            if (msg.target != AccountSnapshotPath) return modelHandler(msg);
             if (msg.method == "POST") {
                 editedIds.append(QJsonDocument::fromJson(msg.body).object().value("id").toString());
                 return {409, R"({"error":{"code":"conflict"}})", {}};
@@ -401,13 +404,13 @@ private slots:
                 [&](DshTransport *, const QStringList &ids) { retired.append(ids); });
         int oldReads = 0, newReads = 0;
         const auto next = [&](const HttpMessage &msg) -> HttpAnswer {
-            if (msg.target != "/api/gxde/accounts") return HttpPeer::login();
+            if (msg.target != AccountSnapshotPath) return HttpPeer::login();
             ++newReads;
             return accountList(newReads == 1 ? b : a, newReads);
         };
         second.handler = next;
         first.handler = [&](const HttpMessage &msg) -> HttpAnswer {
-            if (msg.target != "/api/gxde/accounts") return HttpPeer::login();
+            if (msg.target != AccountSnapshotPath) return HttpPeer::login();
             if (++oldReads == 1) return accountList(a, 1);
             if (oldReads == 2) return {503, "unavailable", {}};
             if (oldReads > 3) return next(msg);

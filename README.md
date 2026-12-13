@@ -145,6 +145,8 @@ Standard 的 `qwen3.7-plus` 以实际请求端点、派发时间及单次完整�
 
 固定运行时为 `@deepseek-ai/dsh-base@0.2.2-rc.1`。浏览器默认关闭；显式运行 `node scripts/start-host.mjs web --browser-use` 才装载 `@deepseek-ai/dsh-browser-use` 与 `@deepseek-ai/dsh-experimental-browser-use-playwright-mcp`（均为 `0.2.2-rc.1`，MCP 为 `0.0.80`）。它只启动隔离无头 Chromium，不接管已有浏览器；可用原生 `--patch <文件>` 配置路径，缺件报错、不换后端。该固定后端的导航/快照不逐次弹审批；启用前须接受官方宿主认证及工具权限边界，不能把启用当作某次操作获批。
 
+百炼预设的[来源与本地改编说明](workspace/gxde-aios-plugins/packages/workspace/NOTICE-alibaba-presets.txt)、[原始 Apache-2.0 许可证](workspace/gxde-aios-plugins/packages/workspace/LICENSE-alibaba-presets.txt)和[原始上游 NOTICE](workspace/gxde-aios-plugins/packages/workspace/NOTICE-alibaba-presets-upstream.txt)随源码、桌面安装件及宿主包一同提供。
+
 ### 安装受管运行时（Linux）
 
 先完成上面的依赖安装和插件编译。在使用正版聊天窗的 Linux 构建上，Qt 还需能找到 `qml6-module-qtquick-controls-gxde` 和 `libgxde-bernese-qt6-0`。使用源码构建的 SDK 时，`QML_IMPORT_PATH` 指向含 `QtQuick/Controls/Gxde` 的目录，动态加载器须能找到同一前缀的 Bernese 库。确认依赖后另开终端，选择新建或空的目录安装。

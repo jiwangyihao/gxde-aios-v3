@@ -1,0 +1,5 @@
+add_executable(account_receipt_fault tst_receipt_fault.cpp)
+target_include_directories(account_receipt_fault PRIVATE "${CMAKE_CURRENT_LIST_DIR}/..")
+target_link_libraries(account_receipt_fault PRIVATE gxde_desktop_core Qt6::Test)
+add_test(NAME account_receipt_fault COMMAND account_receipt_fault)
+set_tests_properties(account_receipt_fault PROPERTIES LABELS "unit;fault-injection;not-native-host" TIMEOUT 10)

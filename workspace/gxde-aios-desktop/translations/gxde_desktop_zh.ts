@@ -604,4 +604,12 @@ Changes: %6</source>
             <translation>关闭</translation>
         </message>
     </context>
+    <context>
+        <name>ModelAccountSettingsPage</name>
+        <message><source>China (Beijing)</source><translation>中国（北京）</translation></message>
+        <message><source>Singapore (International)</source><translation>新加坡（国际）</translation></message>
+        <message><source>Singapore</source><translation>新加坡</translation></message>
+        <message><source>US (Virginia)</source><translation>美国（弗吉尼亚）</translation></message>
+        <message><source>China (Hong Kong)</source><translation>中国（香港）</translation></message>
+    </context>
 </TS>
