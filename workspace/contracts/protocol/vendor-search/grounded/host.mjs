@@ -1,5 +1,5 @@
 // A real installed DSH session and its passive cold reader. Only HTTP peers are synthetic.
-import { externalSearch, googleBatch, googleFollowUp, vector } from './vectors.mjs';
+import { externalSearch, googleBatch, googleFollowUp, ownershipTurns, vector } from './vectors.mjs';
 import assert from 'node:assert/strict';
 import {createHash, randomBytes, randomUUID} from 'node:crypto';
 import {once} from 'node:events';
@@ -21,7 +21,9 @@ const bytes = await readFile(out + 'boundary.json'), proof = JSON.parse(bytes);
 const { row } = proof;
 assert.equal(proof.schema, 'grounded-search-v1');
 const counts = proof.dashCounts;
-const spec = vector(row, proof.paired, counts);
+const mixed = row === 'F090-F091';
+const trackSelection = mixed || counts;
+const spec = vector(mixed ? 'F090' : row, proof.paired, counts);
 assert.equal(process.argv.length, 3); assert.equal(process.getuid(), 1000);
 assert.equal(process.execPath, '/mnt/host/node_modules/node/bin/node');
 assert.equal(fileURLToPath(import.meta.url), '/mnt/cases/' + row + '/host.mjs');
@@ -88,8 +90,9 @@ const refs = {model:'QA_MODEL_KEY', api:'QA_API_KEY', messages:'QA_MESSAGES_KEY'
 const keys = hot ? Object.fromEntries(Object.keys(refs).map(id => [id, randomBytes(24).toString('hex')])) : {};
 const clean = text => Object.values(keys).every(k => !text.includes(k));
 const batch = proof.googleBatch;
-const showCards = counts || batch || proof.googleTurns;
-const scenarios = counts ? [spec, externalSearch()] : proof.googleTurns ? [spec, googleFollowUp(proof.googleTurns)] : [spec];
+const showCards = trackSelection || batch || proof.googleTurns;
+const scenarios = mixed ? ownershipTurns(spec) : counts ? [spec, externalSearch()]
+  : proof.googleTurns ? [spec, googleFollowUp(proof.googleTurns)] : [spec];
 const dispatch = sample => batch ? ['model', 'google', 'google', 'model'] : ['model', sample.target ?? spec.target, 'model'];
 const plans = scenarios.map((sample, index) => {
   const queries = hot ? Array.from({length:batch ? 2 : 1}, ()=>'local-query-' + randomUUID())
@@ -147,7 +150,7 @@ async function listen(receiver) {
       assert.ok(hot && stage === 'prompt'); assert.equal(req.socket.remoteAddress, '127.0.0.1');
       const {sample, queries, prompt, callId} = current;
       if (showCards) Object.assign(row, {turn:current.index + 1, callId});
-      if (counts) Object.assign(row, {requestId:current.requestId, provider:current.selection});
+      if (trackSelection) Object.assign(row, {requestId:current.requestId, provider:current.selection});
       assert.equal(receiver, dispatch(sample)[index]); assert.equal(req.method, 'POST');
       const path = receiver === 'model' ? '/v1/chat/completions' : sample.path ?? spec.path;
       assert.equal(req.url, path);
@@ -168,7 +171,7 @@ async function listen(receiver) {
       }
       assert.equal(body.model, route.model); assert.equal(body.stream, true);
       assert.equal(body.tools.filter(t => t.function?.name === 'web_search').length, 1);
-      if (counts) {
+      if (trackSelection) {
         const schema = body.tools.find(t => t.function?.name === 'web_search').function.parameters;
         row.searchArguments = Object.keys(schema.properties);
         assert.deepEqual(row.searchArguments, ['queries']);
@@ -221,8 +224,9 @@ async function listen(receiver) {
 
 function checkToolText(toolText, sample) {
   if (sample.missing) {
-    assert.match(toolText, counts ? /DashScope did not return a verifiable search/ : /Google Search returned no verifiable grounded answer/);
-    assert.ok(!toolText.includes('Unverified vendor text.') && !toolText.includes(spec.content));
+    assert.match(toolText, sample.isGoogle || batch ? /Google Search returned no verifiable grounded answer/ : /DashScope did not return a verifiable search/);
+    assert.ok(!toolText.includes('Unverified vendor text.'));
+    for (const other of scenarios) if (other.content) assert.ok(!toolText.includes(other.content));
     assert.doesNotMatch(toolText, /https?:\/\/|\[\d+\]/);
     return;
   }
@@ -235,10 +239,14 @@ function checkToolText(toolText, sample) {
   if (showCards) {
     assert.deepEqual([...toolText.matchAll(/\]\((https?:\/\/[^)]+)\)/g)].map(m=>m[1]), sample.sources.map(s=>s.url));
   }
-  if (proof.googleTurns) {
+  if (mixed) {
+    assert.deepEqual([...toolText.matchAll(/^- \[([^\]]+)\]\((https?:\/\/[^)]+)\)/gm)].map(m=>[m[1],m[2]]),
+      sample.sources.map(s=>[s.title,s.url]));
+  }
+  if (proof.googleTurns || mixed) {
     // Only separate turns exclude each other's text. A batch contains both sections.
     for (const other of scenarios) {
-      if (other !== sample && other.content) assert.ok(!toolText.includes(other.content));
+      if (other.content && other.content !== sample.content) assert.ok(!toolText.includes(other.content));
     }
   }
 }
@@ -277,8 +285,8 @@ function audit(log, {sample, index, requestId, callId, queries}) {
     const [source] = matches;
     assert.equal(source.ignorable,true);
     assert.ok(call.seq < source.seq && source.seq < result.seq);
-    assert.deepEqual(source.data, {callId:call.data.callId, provider:selected,
-      model:spec.isGoogle ? 'gemini-2.5-flash' : 'qwen3.8-flash', querySha256:queryHashes[i],
+    assert.deepEqual(source.data, {callId:call.data.callId, provider:part.provider,
+      model:part.isGoogle ? 'gemini-2.5-flash' : 'qwen3.8-flash', querySha256:queryHashes[i],
       answerSha256:hash(batch ? sample.answers[i] : part.content), urls:part.sources.map(s=>s.url), ...part.evidence});
   }
   const [source] = sources;
@@ -311,8 +319,9 @@ function audit(log, {sample, index, requestId, callId, queries}) {
     terminal:end.data.reason.kind, turn:start.data.turn,
     seq:{user:user.seq, invocation:invocation.seq, call:call.seq, evidence:batch ? sources.map(e=>e.seq) : source?.seq ?? null,
       result:result.seq, reply:reply.seq, end:end.seq}};
-  if (counts) {
-    record.provider = sample.provider;
+  if (trackSelection) {
+    record.provider = hot ? report.choices[index].provider : prior.choices[index].provider;
+    assert.equal(record.provider, sample.provider);
     record.countSource = source?.data.countSource ?? null;
     record.searchCount = source?.data.searchCount ?? null;
   }
@@ -324,7 +333,11 @@ function audit(log, {sample, index, requestId, callId, queries}) {
     assert.equal(record.requestId, requestId); assert.equal(record.callId, first.callId);
     assert.equal(record.promptSha256, first.promptSha256);
     assert.equal(record.toolTextSha256, next.toolTextSha256); assert.equal(record.replySha256, next.replySha256);
-    if (spec.isGoogle) {
+    if (trackSelection) {
+      assert.ok(wire.every(r=>r.provider === sample.provider && r.callId === callId && r.requestId === requestId));
+      assert.equal(search.receiver,sample.target);
+    }
+    if (batch || sample.isGoogle) {
       if (batch) {
         assert.deepEqual(first.queryHashes,queryHashes);
         assert.deepEqual(report.responseOrder,failed ? [0,1] : [1,0]);
@@ -338,17 +351,14 @@ function audit(log, {sample, index, requestId, callId, queries}) {
       }
     } else {
       assert.equal(record.querySha256, search.querySha256);
-      if (counts) {
-        assert.ok(wire.every(r=>r.provider === sample.provider && r.callId === callId && r.requestId === requestId));
-        assert.equal(search.receiver,sample.target);
-      }
       if (external) {
         assert.equal(search.resultLimit,2);
         assert.equal(search.reportedCount,undefined);
         assert.equal(record.searchCount,null);
       } else if (failed) {
-        assert.deepEqual(search.doneIds,[]);
-        assert.equal(search.reportedCount,3);
+        assert.deepEqual(search.doneIds,sample.evidence.callIds);
+        assert.equal(search.reportedCount,sample.evidence.searchCount);
+        assert.equal(search.sourceCount,0);
         assert.equal(record.searchCount,null);
       } else {
         assert.equal(search.doneIds.at(-1),search.finalId);
@@ -456,7 +466,7 @@ async function run() {
   report.selection = initial; report.ready = {};
   for (const id of [selected, alternate, 'deepseek-search-api']) {
     const provider = ctx.web.searchProviders.get(id);
-    if (counts && id === selected && !hot) {
+    if (trackSelection && id === selected && !hot) {
       assert.equal(provider.available(),false);
       report.ready[id] = false;
       continue;
@@ -482,10 +492,11 @@ async function run() {
   }, {global:true});
   if (hot) for (const plan of plans) {
     const {requestId, prompt} = plan;
-    if (counts) {
+    if (trackSelection) {
       stage = 'select-search';
       const before = await settings();
-      if (plan.index === 0) {
+      assert.equal(before.value.searchProvider, scenarios[plan.index-1]?.provider ?? selected);
+      if (counts && plan.index === 0) {
         // A web namespace accepts one provider, never a combined list.
         const denied = await rpcFrame('settings/update', {ns:'web', expectedRevision:before.revision,
           patch:{searchProvider:scenarios.map(s=>s.provider)}});
@@ -499,14 +510,19 @@ async function run() {
         // A generated schema is not a saved setting. Check all other descriptor
         // fields, including the effective value, base, override and revision.
         assert.deepEqual(changed.filter(key=>key !== 'schema'),[]);
-      } else {
-        assert.equal(before.value.searchProvider, selected);
+      } else if (before.value.searchProvider !== plan.sample.provider) {
         await rpc('settings/update',{ns:'web',expectedRevision:before.revision,patch:{searchProvider:plan.sample.provider}});
       }
       const choice = await settings();
       assert.equal(choice.user.searchProvider,plan.sample.provider);
       plan.selection = ctx.web.selectSearchProvider().id;
       assert.equal(plan.selection,plan.sample.provider);
+      if (mixed) {
+        for (const id of ['google-grounded', 'dashscope']) {
+          assert.equal(ctx.web.searchProviders.get(id).available(), id === plan.selection);
+        }
+        assert.ok(await ctx.web.selectSearchProvider().ready(route.provider));
+      }
       assert.equal(report.wire.length,plan.index*3);
       (report.choices ??= []).push({requestId, provider:plan.selection, revision:choice.revision});
     }
@@ -527,7 +543,7 @@ async function run() {
   assert.equal(projection.kind,'sequenced');
   const {turns,steps,reportedTotals} = projection.values.sessionStats;
   assert.equal(turns,plans.length); assert.equal(steps,2*plans.length); report.stats = {turns,steps};
-  if (proof.paired || counts) {
+  if (proof.paired || trackSelection) {
     // Vendor server-use metadata is not a DSH model charge or a second tool.
     assert.deepEqual(reportedTotals,{});
     report.stats.reportedTotals = reportedTotals;
@@ -540,13 +556,13 @@ async function run() {
   if (showCards) {
     stage = 'web-cards';
     viewer.send({login:ctx.connection.authenticatedUrl(ctx.webApp.getAdvertisedUrl()), sessionId,
-      workspaceId:hot ? report.workspaceId : prior.workspaceId, records:report.history.records});
+      workspaceId:hot ? report.workspaceId : prior.workspaceId, records:report.history.records, directLoopback:mixed});
     const [code, signal] = await viewerExit;
     report.webExit = code;
     report.web = JSON.parse(await readFile(out + phase + '-web.json','utf8'));
     assert.equal(signal,null); assert.equal(code,0); assert.equal(report.web.sessionId,sessionId);
     assert.deepEqual(report.web.cards.map(c=>c.callId), report.history.records.map(r=>r.callId));
-    if (counts) assert.deepEqual(report.web.turnCounts,report.history.records.map(r=>r.toolCalls));
+    if (trackSelection) assert.deepEqual(report.web.turnCounts,report.history.records.map(r=>r.toolCalls));
     assert.equal(report.web.prompts,0); assert.equal(report.web.otherOrigins,0);
     if (!hot) assert.deepEqual(report.web.cards, prior.web.cards);
   }
