@@ -204,7 +204,7 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 | `lnx-004-light-off.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
 | `lnx-004-light-on-reopened.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
 | `lnx-005-fr-ca-tab-elided.png` | 旧社区扩展页已撤 | 新状态待原机补拍 |
-| `lnx-006-portal-after-image-visible-region.png` | 同页面新版展示 | [拖入 PNG：未勾选，指针仍在窗内](images/current-portal-png-entered.png)、[同一 PNG：指针移出后的紧凑窗](images/current-portal-png-idle.png) |
+| `lnx-006-portal-after-image-visible-region.png` | 旧图留图时已选 1 项，仅保留[越界记录](PROGRESS.md#w9-lnx-006传送门首图入栈后出屏)；右侧不是同态复验 | [新版拖入 PNG：未勾选，指针仍在窗内](images/current-portal-png-entered.png)、[同一 PNG：指针移出后的紧凑窗](images/current-portal-png-idle.png) |
 | `lnx-006-portal-before-empty.png` | 同页面新版展示 | [手动打开传送门：零项](images/current-portal-empty.png) |
 | `macos-arm64-chat-first-content.png` | 跨平台历史，无本轮同平台图 | 不在当前图库展示 |
 | `p1-8b66-attachment-tab-focus.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
