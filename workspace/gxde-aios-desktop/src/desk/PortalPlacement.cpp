@@ -23,6 +23,21 @@ bool isX11()
     return platform == QStringLiteral("xcb") || platform == QStringLiteral("dxcb");
 }
 
+// On a scaled X11 screen Qt advertises its default one-DIP resize increment
+// in whole pixels. KWin snaps down from the ICCCM base (the minimum size
+// when no base is set). Match that exact reply, not an arbitrary nearby size.
+bool isAlignedManualSize(const QWindow &window, QSize requested, QSize actual, qreal scale)
+{
+    const int step = qRound(scale);
+    if (step < 2 || !window.sizeIncrement().isEmpty()) return false;
+    const auto base = window.baseSize();
+    const auto origin = (base.isValid() && !base.isNull() ? base : window.minimumSize()) * scale;
+    auto pixels = requested * scale;
+    pixels.rwidth() -= (pixels.width() - origin.width()) % step;
+    pixels.rheight() -= (pixels.height() - origin.height()) % step;
+    return pixels / scale == actual;
+}
+
 struct ManualArea {
     QRect bounds;
     QPoint offsetOrigin; // Reference used by existing panel/manualPlacement preferences.
@@ -450,7 +465,12 @@ bool PortalPlacement::eventFilter(QObject *, QEvent *event)
             // by one logical unit. Do not leave later user moves waiting for it.
             const bool roundedContent = isX11() && scale != qRound(scale) && requested == m_contentFitSize
                 && qAbs(actual.width() - requested.width()) <= 1 && qAbs(actual.height() - requested.height()) <= 1;
-            if (actual == requested || roundedContent) {
+            // The restored manual preference stays in m_size. Only the presented
+            // baseline follows the WM, so the next real resize can be accepted.
+            const bool alignedManual = actual != requested && !m_contentFitSize.isValid()
+                && !m_listOnlySize.isValid() && scale != qRound(scale) && isX11()
+                && isAlignedManualSize(*m_window, requested, actual, scale);
+            if (actual == requested || roundedContent || alignedManual) {
                 // A newer fit can already match the current window while an older
                 // resize is still in flight. Do not adopt that late reply as the
                 // new baseline; refit outside the native configure handler.
