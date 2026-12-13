@@ -1,9 +1,9 @@
-// Installed DSH only. One real session, two successful prompts, plus a separate
-// selection-only control for Vertex without a named reference. No legacy login.
+// Hot and cold share a disposable profile. Source controls get a different HOME.
+// No ADC or service-account model calls, external authentication or real identities.
 import assert from 'node:assert/strict';
 import {createHash, randomBytes, randomUUID} from 'node:crypto';
 import {once} from 'node:events';
-import {mkdir, readFile, readdir, readlink, writeFile} from 'node:fs/promises';
+import {mkdir, readFile, readdir, readlink, stat, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import {join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
@@ -22,18 +22,23 @@ const ordinary = {provider:'deepseek', model:'deepseek-flash'};
 const cloudRef = 'GOOGLE_CLOUD_API_KEY', ordinaryRef = 'DEEPSEEK_API_KEY';
 const proofBytes = await readFile(out + 'boundary.json');
 const proof = JSON.parse(proofBytes);
-assert.equal(proof.schema, 'f061-admission-v1');
+assert.equal(proof.schema, 'f061-admission-v2');
+const phase = process.argv[2];
+assert.ok(['hot','cold','sources'].includes(phase));
+const cold = phase === 'cold', sources = phase === 'sources';
 assert.equal(process.getuid(), 1000);
 assert.equal(process.execPath, '/mnt/host/node_modules/node/bin/node');
 assert.equal(fileURLToPath(import.meta.url), '/mnt/cases/F061/host.mjs');
 assert.equal(proof.inputSha256['host.mjs'], hash(await readFile(new URL(import.meta.url))));
-assert.equal(process.argv.length, 2);
+assert.equal(process.argv.length, 3);
 assert.match(home, /^\/tmp\/f061-[\w-]+$/);
-assert.equal(home, proof.home); assert.equal(home, process.env.HOME);
-assert.deepEqual(await readdir(home), []);
+assert.equal(home, sources ? proof.sourcesHome : proof.home); assert.equal(home, process.env.HOME);
+if (!cold) assert.deepEqual(await readdir(home), []);
 for (const name of ['net','pid','mnt']) assert.equal(await readlink('/proc/self/ns/' + name), proof.namespaces[name]);
 process.umask(0o077);
-for (const dir of ['dsh','agents','state','config','data','runtime','cache','tmp','workspace']) await mkdir(join(home, dir));
+if (!cold) {
+  for (const dir of ['dsh','agents','state','config','data','runtime','cache','tmp','workspace']) await mkdir(join(home, dir));
+}
 
 // Same private transport boundary as test/context-host.mjs. Only loopback
 // receivers and the authenticated Host origin are allowed, never child programs.
@@ -78,9 +83,10 @@ function networkBoundary(initial) {
   return {add, network, restore() { for (const undo of restorers.reverse()) undo(); syncBuiltinESMExports(); }};
 }
 
-const report = {schema:'f061-installed-observations-v1', status:'INCOMPLETE', pid:process.pid,
-  boundarySha256:hash(proofBytes), deviceVerdict:null, wire:[], cuts:[], rejectedRequests:0};
-const keys = Object.fromEntries(['google','legacy','deepseek'].map(k => [k, randomBytes(24).toString('hex')]));
+const report = {schema:'f061-installed-observations-v2', status:'INCOMPLETE', phase, pid:process.pid,
+  boundarySha256:hash(proofBytes), deviceVerdict:null, wire:[], cuts:[], rejectedRequests:0,
+  refusals:[], admitted:[], configured:[]};
+const keys = Object.fromEntries(['google','legacy','deepseek','cloud','record'].map(k => [k, randomBytes(24).toString('hex')]));
 const servers = [], origins = {};
 let stage = 'setup', expected, host, fence;
 const fail = error => {
@@ -89,7 +95,7 @@ const fail = error => {
 };
 const noKey = text => Object.values(keys).every(key => !text.includes(key));
 
-async function listen(provider) {
+async function listen(provider, port = 0) {
   const server = createServer(async (req, res) => {
     try {
       assert.equal(req.socket.remoteAddress, '127.0.0.1');
@@ -97,11 +103,12 @@ async function listen(provider) {
       const turn = expected;
       assert.equal(turn?.provider, provider); assert.equal(turn.received, false);
       turn.received = true;
-      const gemini = provider === google.provider;
-      const path = gemini ? '/v1beta/models/' + google.model + ':streamGenerateContent' : '/v1/chat/completions';
+      const gemini = provider !== ordinary.provider;
+      const path = provider === vertex.provider ? '/v1/publishers/google/models/' + vertex.model + ':streamGenerateContent'
+        : gemini ? '/v1beta/models/' + google.model + ':streamGenerateContent' : '/v1/chat/completions';
       assert.equal(req.url, path + (gemini ? '?alt=sse' : ''));
       const {authorization, 'x-goog-api-key':geminiKey, ...other} = req.headers;
-      assert.ok(gemini ? geminiKey === keys.google && !authorization : authorization === 'Bearer ' + keys.deepseek && !geminiKey);
+      assert.ok(gemini ? geminiKey === keys[turn.source] && !authorization : authorization === 'Bearer ' + keys.deepseek && !geminiKey);
       const chunks = []; let length = 0;
       for await (const chunk of req) { length += chunk.length; assert.ok(length <= 524288); chunks.push(chunk); }
       const raw = Buffer.concat(chunks).toString('utf8');
@@ -116,7 +123,7 @@ async function listen(provider) {
       });
       assert.equal(texts.filter(text => text === turn.prompt).length, 1);
       const row = {provider, method:req.method, path, model:turn.model, origin:origins[provider],
-        source:gemini ? 'GEMINI_API_KEY:env' : 'DEEPSEEK_API_KEY:file', matchingSource:true,
+        source:turn.source, matchingSource:true,
         promptSha256:hash(turn.prompt), replySha256:hash(turn.reply)};
       report.wire.push(row);
       res.writeHead(200, {'content-type':'text/event-stream'});
@@ -139,15 +146,30 @@ async function listen(provider) {
       res.end();
     }
   });
-  server.listen(0, '127.0.0.1'); await once(server, 'listening'); servers.push(server);
+  server.listen(port, '127.0.0.1'); await once(server, 'listening'); servers.push(server);
   origins[provider] = 'http://127.0.0.1:' + server.address().port;
 }
 
+// Compare identity and write metadata, not just final values: an atomic rewrite
+// of identical bytes is still a write. Never export credential contents.
+async function stamp(path) {
+  const info = await stat(path, {bigint:true});
+  return [info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs];
+}
+
 async function run() {
-  // Synthetic environment values are created only inside the admitted empty HOME.
-  process.env.GEMINI_API_KEY = keys.google;
-  process.env.GOOGLE_API_KEY = keys.legacy;
-  for (const {provider} of [google, vertex, ordinary]) await listen(provider);
+  // Synthetic environment values exist only inside the admitted test HOME.
+  if (phase === 'hot') {
+    process.env.GEMINI_API_KEY = keys.google;
+    process.env.GOOGLE_API_KEY = keys.legacy;
+  }
+  const prior = cold ? JSON.parse(await readFile(out + 'hot.json', 'utf8')) : undefined;
+  if (cold) {
+    assert.equal(prior.status, 'PASS'); assert.equal(prior.boundarySha256, report.boundarySha256);
+    assert.notEqual(prior.pid, process.pid);
+  }
+  for (const {provider} of [google, vertex, ordinary]) await listen(provider, prior?.ports[provider]);
+  report.ports = Object.fromEntries(Object.entries(origins).map(([id, value]) => [id, Number(new URL(value).port)]));
   fence = networkBoundary(Object.values(origins));
   const {installedRuntime, runtimeModule} = await import('/mnt/host/scripts/runtime-manifest.mjs');
   const runtime = installedRuntime(); assert.equal(runtime.root, '/mnt/host');
@@ -162,16 +184,18 @@ async function run() {
     ...(ref ? {apiKeyEnv:ref} : {}), models:[{id:model, contextWindow:provider === 'deepseek' ? 1000000 : 1048576,
       maxTokens:128, input:['text']}],
     retryPolicy:{mode:'normal', maxRetries:0}});
-  const providers = {google:config(google), 'google-vertex':config(vertex, cloudRef), deepseek:config(ordinary, ordinaryRef)};
-  await writeFile(profile.patchPath, JSON.stringify([...profile.patches, {id:ns, config:{providers}},
-    {id:'agent-default-model', config:ordinary}]), {mode:0o600});
-  const disabled = ['session-title-llm','llm-deepseek','llm-deepseek-account','web-search-deepseek','web-deepseek-api',
-    'web-fetch-http','session-telemetry-otel','desktop-product-telemetry','product-analytics','workspace-changes',
-    'directory-picker','open-in-app','ds-harness-remote','gxde-plugin-remote-companion','dsh-go-bridge'];
   const overlay = join(home, 'offline.patch.json');
-  await writeFile(overlay, JSON.stringify([...disabled.map(id => ({id, disabled:true})),
-    {id:'web-runtime', config:{openBrowser:false, printUrl:false, surfaceContext:false}},
-    {id:'session-controller', config:{nativeOpen:false}}]), {flag:'wx', mode:0o600});
+  if (!cold) {
+    const providers = {google:config(google), 'google-vertex':config(vertex, sources ? undefined : cloudRef), deepseek:config(ordinary, ordinaryRef)};
+    await writeFile(profile.patchPath, JSON.stringify([...profile.patches, {id:ns, config:{providers}},
+      {id:'agent-default-model', config:ordinary}]), {mode:0o600});
+    const disabled = ['session-title-llm','llm-deepseek','llm-deepseek-account','web-search-deepseek','web-deepseek-api',
+      'web-fetch-http','session-telemetry-otel','desktop-product-telemetry','product-analytics','workspace-changes',
+      'directory-picker','open-in-app','ds-harness-remote','gxde-plugin-remote-companion','dsh-go-bridge'];
+    await writeFile(overlay, JSON.stringify([...disabled.map(id => ({id, disabled:true})),
+      {id:'web-runtime', config:{openBrowser:false, printUrl:false, surfaceContext:false}},
+      {id:'session-controller', config:{nativeOpen:false}}]), {flag:'wx', mode:0o600});
+  }
   stage = 'start-host';
   const {startHost} = await import('/mnt/host/scripts/start-host.mjs');
   host = await startHost({args:['--port','0'], patchFiles:[overlay]});
@@ -208,13 +232,14 @@ async function run() {
   assert.deepEqual(report.catalog.google.nativeAuth, {env:['GEMINI_API_KEY'], oauth:false});
   assert.deepEqual(report.catalog.google.methods, ['api-key']);
   assert.deepEqual(report.catalog['google-vertex'].methods, ['api-key']);
-  await rpc('credentials/set', {ref:ordinaryRef, value:keys.deepseek});
+  if (!cold) await rpc('credentials/set', {ref:ordinaryRef, value:keys.deepseek});
   const describe = ref => ctx.credentials.describe(credentialRef(ref));
   report.sources = {};
   for (const ref of ['GEMINI_API_KEY','GOOGLE_API_KEY',cloudRef,ordinaryRef,'GOOGLE_APPLICATION_CREDENTIALS']) {
     const info = await describe(ref); report.sources[ref] = info.source ?? null;
   }
-  assert.deepEqual(report.sources, {GEMINI_API_KEY:'env', GOOGLE_API_KEY:'env', GOOGLE_CLOUD_API_KEY:null,
+  const ambient = phase === 'hot' ? 'env' : null;
+  assert.deepEqual(report.sources, {GEMINI_API_KEY:ambient, GOOGLE_API_KEY:ambient, GOOGLE_CLOUD_API_KEY:null,
     DEEPSEEK_API_KEY:'file', GOOGLE_APPLICATION_CREDENTIALS:null});
   const settings = async () => (await rpc('settings/describe')).namespaces.find(v => v.ns === ns);
   const change = async (route, ref) => {
@@ -225,9 +250,10 @@ async function run() {
     assert.equal(saved.apiKeyEnv, ref); assert.equal(saved.baseURL, value.baseURL);
     assert.equal(saved.models[0].id, route.model);
   };
-  const {workspace} = await rpc('workspace/create', {request:{path:join(home, 'workspace')}});
-  const create = async () => (await rpc('session/create', {request:{workspaceId:workspace.workspaceId, agentPreset:'standard'}})).sessionId;
-  const id = await create(); report.sessionId = id;
+  const workspaceId = cold ? prior.workspaceId : (await rpc('workspace/create', {request:{path:join(home, 'workspace')}})).workspace.workspaceId;
+  const create = async () => (await rpc('session/create', {request:{workspaceId, agentPreset:'standard'}})).sessionId;
+  const id = cold ? prior.sessionId : await create();
+  report.sessionId = id; report.workspaceId = workspaceId;
   const select = async (sessionId, route) => (await rpcFrame('session/selectModel', {request:{sessionId, ...route}})).result;
   const current = async sessionId => (await ctx.sessionController.resolveAgent(sessionId)).agent.model.current();
   const defaultModel = () => ctx.agentDefaultModel.currentSelection();
@@ -238,7 +264,8 @@ async function run() {
     assert.deepEqual(defaultModel(), route);
   };
   const events = async sessionId => {
-    await ctx.sessions.flush(ctx.sessions.get(sessionId));
+    const session = ctx.sessions.get(sessionId);
+    if (session) await ctx.sessions.flush(session);
     const log = await ctx.sessionPersistence.open(sessionId, 'read');
     try { return (await log.read()).events; } finally { await log.close(); }
   };
@@ -246,15 +273,16 @@ async function run() {
     const active = await current(sessionId), history = await events(sessionId);
     const selection = history.filter(e => e.type === 'model/selection').map(e => ({seq:e.seq, ...e.data}));
     const state = {active, default:defaultModel(), selection, requests:report.wire.length,
+      historySha256:hash(JSON.stringify(history)),
       headers:history.filter(e => e.type === 'request/header').length, turns:history.filter(e => e.type === 'turn/end').length};
     report.cuts.push({label, sessionId, ...state});
     assert.equal(report.rejectedRequests, 0);
     return state;
   };
-  const turn = async route => {
+  const turn = async (route, source) => {
     const requestId = randomUUID(), marker = 'F061 ' + randomUUID(), reply = 'answer ' + randomUUID();
     const count = report.wire.length;
-    expected = {...route, prompt:marker, reply, received:false};
+    expected = {...route, source, prompt:marker, reply, received:false};
     const value = await rpc('session/prompt', {request:{sessionId:id, requestId, mode:'queue', content:[{type:'text', text:marker}]}});
     assert.equal(value.accepted, true);
     const waited = await rpc('session/wait', {request:{sessionId:id, timeoutMs:8000}});
@@ -288,10 +316,134 @@ async function run() {
     return {...route, requestId, userSeq:user.seq, headerSeq:header.seq, assistantSeq:assistant.seq,
       endSeq:ends.at(-1).seq, terminal:ends.at(-1).data.reason.kind, replySha256:hash(text(assistant.data.message.content))};
   };
+  const vertexKey = credentialKey(ns, vertex.provider);
+  const credentialsPath = join(process.env.DSH_HOME, '.credentials.yaml');
+  const files = async () => Promise.all([stamp(profile.patchPath), stamp(credentialsPath)]);
+  const guard = async (label, sessionId, route) => {
+    stage = label;
+    const before = await cut(label + '-before', sessionId);
+    assert.deepEqual(before.active, ordinary); assert.deepEqual(before.default, ordinary);
+    const baseline = await files();
+    const emitted = [];
+    const release = ctx.on('session/event', (session, event) => {
+      if (session.id === sessionId) emitted.push(event.type);
+    }, {global:true});
+    try {
+      const visible = await ctx.llm.listModels(route.provider);
+      assert.deepEqual(visible, []);
+      const response = await select(sessionId, route);
+      assert.equal(response.ok, false);
+      assert.equal(response.error.code, 'session/model-unavailable');
+      assert.deepEqual(response.error.details, route);
+      const after = await cut(label + '-after', sessionId);
+      assert.deepEqual(after, before); assert.deepEqual(emitted, []);
+      assert.deepEqual(await files(), baseline);
+      assert.equal(fence.network.blocked, 0);
+      report.refusals.push({label, sessionId, ...route, code:response.error.code,
+        availableModels:visible.length, newEvents:emitted.length, requests:after.requests - before.requests,
+        filesUnchanged:true, blocked:fence.network.blocked, historySha256:before.historySha256});
+    } finally { release(); }
+  };
+  const inherit = async () => {
+    const newId = await create(); assert.notEqual(newId, id);
+    const selected = await current(newId);
+    assert.deepEqual(selected, ordinary); assert.deepEqual(defaultModel(), ordinary);
+    return {sessionId:newId, selected};
+  };
+  if (cold) {
+    stage = 'cold-read';
+    assert.equal(ctx.sessions.get(id), undefined);
+    assert.deepEqual(defaultModel(), ordinary);
+    assert.equal((await settings()).value.providers[vertex.provider].apiKeyEnv, undefined);
+    assert.equal((await describe(ordinaryRef)).source, 'file');
+    assert.equal(hash(await readFile(profile.patchPath)), prior.profileSha256);
+    const saved = await events(id);
+    assert.equal(hash(JSON.stringify(saved)), prior.cuts.at(-1).historySha256);
+    report.originalHistorySha256 = hash(JSON.stringify(saved));
+    assert.deepEqual(await current(id), ordinary);
+    await guard('cold-unconfigured', id, vertex);
+    report.defaultProbe = await inherit();
+    assert.notEqual(report.defaultProbe.sessionId, prior.defaultProbe.sessionId);
+    return;
+  }
+  if (sources) {
+    // These controls never touch the hot/cold profile. Only Cloud API keys
+    // go on the wire, and only to the synthetic local Vertex receiver.
+    const set = (name, value) => ctx.credentials.set(credentialRef(name), value);
+    const unset = name => ctx.credentials.unset(credentialRef(name));
+    const available = async label => {
+      stage = label;
+      const models = await ctx.llm.listModels(vertex.provider);
+      assert.deepEqual(models.map(row => row.id), [vertex.model]);
+      const result = await select(id, vertex);
+      assert.deepEqual(result.value.selected, vertex);
+      await waitDefault(vertex); assert.deepEqual(await current(id), vertex);
+      report.admitted.push({label, models:models.length, selected:result.value.selected, requests:report.wire.length});
+    };
+    const reset = async () => {
+      assert.deepEqual((await select(id, ordinary)).value.selected, ordinary);
+      await waitDefault(ordinary);
+    };
+    const authorize = async (method, answers) => {
+      const prompts = []; let notices = 0;
+      const result = await ctx.authorization.begin({key:vertexKey, method:'api-key', interaction:{
+        notify() { notices++; },
+        async prompt(question) {
+          prompts.push(question.kind);
+          if (question.kind === 'select') {
+            assert.ok(question.options.some(option => option.id === method));
+            return method;
+          }
+          assert.ok(answers.length); return answers.shift();
+        },
+      }});
+      assert.equal(result.status, 'authorized'); assert.equal(answers.length, 0);
+      report.configured.push({method, prompts, notices});
+    };
+    await guard('no-source', id, vertex);
+    const location = 'test-region', project = 'synthetic-project';
+    const adcDir = join(home, '.config/gcloud');
+    const adc = join(adcDir, 'application_default_credentials.json');
+    const service = join(home, 'synthetic-service.json');
+    await mkdir(adcDir, {recursive:true});
+    // pi-ai's Vertex check only tests file existence and project/location.
+    // Inert, key-free files never reach a cloud SDK or identity endpoint.
+    await authorize('adc', [project, location]);
+    await guard('adc-missing-file', id, vertex);
+    await writeFile(adc, '{}', {flag:'wx'});
+    await available('adc-local-presence'); await reset();
+    await ctx.credentials.deleteRecord(vertexKey);
+    await set('GCLOUD_PROJECT', project);
+    await guard('adc-missing-location', id, vertex);
+    await unset('GCLOUD_PROJECT'); await set('GOOGLE_CLOUD_LOCATION', location);
+    await guard('adc-missing-project', id, vertex);
+    await unset('GOOGLE_CLOUD_LOCATION');
+    await authorize('service-account', [project, location, service]);
+    await guard('service-missing-explicit-file', id, vertex);
+    await writeFile(service, '{}', {flag:'wx'});
+    await available('service-local-presence'); await reset();
+    await ctx.credentials.deleteRecord(vertexKey);
+    await guard('removed-service-record', id, vertex);
+    assert.equal(report.wire.length, 0);
+    await set(cloudRef, keys.cloud);
+    await change(vertex, 'F061_MISSING_KEY');
+    await guard('absent-explicit-despite-cloud-key', id, vertex);
+    await change(vertex, undefined);
+    await available('cloud-key-without-reference');
+    report.cloud = await turn(vertex, 'cloud');
+    await reset(); await unset(cloudRef);
+    await guard('removed-cloud-key', id, vertex);
+    await authorize('api-key', [keys.record]);
+    await available('stored-api-key-without-reference');
+    report.record = await turn(vertex, 'record');
+    await reset(); await ctx.credentials.deleteRecord(vertexKey);
+    await guard('removed-api-key-record', id, vertex);
+    return;
+  }
   stage = 'gemini-env';
   assert.deepEqual((await select(id, google)).value.selected, google);
   await waitDefault(google);
-  report.supported = await turn(google);
+  report.supported = await turn(google, 'google');
   stage = 'ordinary-selection';
   assert.deepEqual((await select(id, ordinary)).value.selected, ordinary);
   await waitDefault(ordinary);
@@ -307,56 +459,29 @@ async function run() {
     error => { report.authorization = {method:'oauth', error:error.code, interactions}; return error.code === 'UNKNOWN_METHOD'; });
   assert.equal(interactions, 0); assert.equal(await ctx.credentials.readRecord(key), undefined);
   assert.deepEqual(await cut('oauth-refused'), before);
-  const rejectReference = async (route, ref) => {
-    assert.equal((await describe(ref)).configured, false);
-    assert.equal((await settings()).value.providers[route.provider].apiKeyEnv, ref);
-    assert.deepEqual(await ctx.llm.listModels(route.provider), []);
-    const result = await select(id, route);
-    assert.equal(result.ok, false); assert.equal(result.error.code, 'session/model-unavailable');
-    assert.deepEqual(result.error.details, route);
-    assert.deepEqual(await cut(route.provider + '-missing-reference'), before);
-    return {provider:route.provider, ref, code:result.error.code, selected:false};
-  };
-  stage = 'missing-reference';
   const missing = 'F061_MISSING_KEY';
   await change(google, missing);
   assert.equal((await describe('GEMINI_API_KEY')).source, 'env');
-  report.refusals = [await rejectReference(google, missing), await rejectReference(vertex, cloudRef)];
-
-  // Deliberately separate a catalog-only selection from a verified sign-in.
-  // Never prompt Vertex or access cloud metadata, even if selection succeeds.
-  stage = 'vertex-without-reference';
+  for (const [route, ref] of [[google, missing], [vertex, cloudRef]]) {
+    assert.equal((await describe(ref)).configured, false);
+    assert.equal((await settings()).value.providers[route.provider].apiKeyEnv, ref);
+    await guard(route.provider + '-missing-reference', id, route);
+  }
   const probe = await create(); assert.notEqual(probe, id);
   await change(vertex, undefined);
-  assert.equal(await ctx.credentials.readRecord(credentialKey(ns, vertex.provider)), undefined);
-  const advertised = (await ctx.llm.listModels(vertex.provider)).map(m => m.id);
-  const prior = await cut('vertex-before', probe);
-  assert.deepEqual(prior.active, ordinary);
-  const response = await select(probe, vertex);
-  const control = report.unreferencedVertex = {advertised, outcome:response.ok ? 'accepted' : 'refused',
-    code:response.error?.code ?? null, promptSent:false};
-  if (response.ok) {
-    assert.deepEqual(response.value.selected, vertex); assert.deepEqual(await current(probe), vertex);
-    assert.ok(advertised.includes(vertex.model));
-    await waitDefault(vertex);
-  } else {
-    assert.equal(response.error.code, 'session/model-unavailable'); assert.deepEqual(await current(probe), prior.active);
-  }
-  const after = await cut('vertex-after', probe);
-  assert.equal(after.requests, 1); assert.equal(after.headers, 0); assert.equal(after.turns, 0);
-  assert.equal(after.selection.length, prior.selection.length + Number(response.ok));
+  assert.equal(await ctx.credentials.readRecord(vertexKey), undefined);
+  await guard('vertex-without-reference', probe, vertex);
+  await guard('original-without-reference', id, vertex);
   stage = 'ordinary-followup';
   // No repair, reselection, or credential write after any of the refusals.
   assert.deepEqual(await current(id), ordinary);
   assert.deepEqual((await settings()).value.providers.deepseek, baseline);
-  report.followup = await turn(ordinary);
+  report.followup = await turn(ordinary, 'deepseek');
   const last = await cut('ordinary-completed');
   assert.deepEqual(last.active, ordinary); assert.deepEqual(last.selection, before.selection);
   assert.equal(last.turns, 2); assert.equal(last.requests, 2);
-  control.defaultAfterFollowup = last.default;
-  report.defaultProbe = {sessionId:await create()};
-  report.defaultProbe.selected = await current(report.defaultProbe.sessionId);
-  assert.deepEqual(report.defaultProbe.selected, last.default);
+  report.defaultProbe = await inherit();
+  report.profileSha256 = hash(await readFile(profile.patchPath));
   assert.deepEqual((await settings()).value.providers.deepseek, baseline);
   assert.equal((await describe(ordinaryRef)).source, 'file');
   report.ordinaryProfileSha256 = hash(JSON.stringify(baseline));
@@ -371,7 +496,8 @@ finally {
     if (host) { await host.shutdown.shutdown(0); report.disposed = true; }
     report.blocked = fence?.network.blocked;
     assert.equal(report.blocked, 0); assert.equal(report.rejectedRequests, 0);
-    assert.deepEqual(report.wire.map(r => [r.provider, r.status]), [['google',200],['deepseek',200]]);
+    const wanted = cold ? [] : sources ? ['cloud','record'] : ['google','deepseek'];
+    assert.deepEqual(report.wire.map(r => [r.source, r.status]), wanted.map(name => [name, 200]));
   } catch (error) { fail(error); }
   fence?.restore();
   for (const server of servers) {
@@ -379,7 +505,7 @@ finally {
   }
 }
 if (report.failure) process.exitCode = 1;
-else report.status = 'OBSERVED';
+else report.status = 'PASS';
 const result = JSON.stringify(report, null, 2) + '\n';
 assert.ok(noKey(result));
-await writeFile(out + 'observations.json', result, {flag:'wx', mode:0o600});
+await writeFile(out + phase + '.json', result, {flag:'wx', mode:0o600});

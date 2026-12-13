@@ -1,7 +1,7 @@
 """F061: server HOST NEW_OUTPUT, or inside an already isolated unprivileged role.
 
-Exit 0 means the specified observations were captured, not universal credential
-parity. Consult observations.json for the distinct outcomes of each switch.
+Exit 0 means local provider admission, real loopback delivery and cold defaults
+were verified. No cloud login or commercial entitlement is tested.
 """
 import argparse
 import hashlib
@@ -22,7 +22,7 @@ CASES = Path('/mnt/cases/F061')
 OUT = Path('/mnt/run')
 NODE = 'node_modules/node/bin/node'
 FILES = ('host.mjs', 'pins.json', 'replay.py')
-PIN_SHA = 'f9d83f385c6aea9d83169afd78e535ccd61ee9f8c1cc129804d66a9ab7a62cfe'
+PIN_SHA = 'df8cbb7c48c8816ef3a30f88b983feced39fed5951277f4c9a949c6c436b4afc'
 DEFAULT_ENV = {'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8', 'LC_ALL': 'C.UTF-8', 'HOME': str(OUT / 'home')}
 
 
@@ -94,39 +94,74 @@ def admit(frozen):
     return namespaces
 
 
+def run_host(home, phase):
+    env = {**DEFAULT_ENV, 'HOME': home, 'USERPROFILE': home, 'TZ': 'UTC', 'CI': 'true',
+           'CHOKIDAR_USEPOLLING': 'true', 'DSH_TELEMETRY_DISABLED': '1', 'OTEL_SDK_DISABLED': 'true',
+           'DBUS_SYSTEM_BUS_ADDRESS': 'unix:abstract=f061-no-system',
+           'DBUS_SESSION_BUS_ADDRESS': 'unix:abstract=f061-no-session'}
+    for key, name in {'DSH_HOME': 'dsh', 'DSH_AGENTS_HOME': 'agents', 'XDG_STATE_HOME': 'state',
+                      'XDG_CONFIG_HOME': 'config', 'XDG_DATA_HOME': 'data', 'XDG_RUNTIME_DIR': 'runtime',
+                      'XDG_CACHE_HOME': 'cache', 'TMPDIR': 'tmp'}.items():
+        env[key] = str(Path(home) / name)
+    with subprocess.Popen([str(HOST / NODE), str(HERE / 'host.mjs'), phase], cwd=home, env=env,
+                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                          stderr=subprocess.DEVNULL, start_new_session=True) as child:
+        try:
+            return child.wait(timeout=36)
+        except subprocess.TimeoutExpired:
+            os.killpg(child.pid, signal.SIGKILL)
+            child.wait()
+            return 124
+
+
 def inside(frozen):
     namespaces = admit(frozen)
-    with tempfile.TemporaryDirectory(prefix='f061-', dir='/tmp') as home:
-        proof = {'schema': 'f061-admission-v1', 'product': frozen['product'],
+    with (tempfile.TemporaryDirectory(prefix='f061-', dir='/tmp') as home,
+          tempfile.TemporaryDirectory(prefix='f061-sources-', dir='/tmp') as sources):
+        proof = {'schema': 'f061-admission-v2', 'product': frozen['product'],
                  'scenario': frozen['scenario'], 'expectedArchiveSha256': frozen['archiveSha256'],
                  'installed': frozen['files'], 'inputSha256': {n: digest(HERE / n) for n in FILES},
-                 'namespaces': namespaces, 'uid': os.getuid(), 'home': home, 'interfaces': ['lo'],
-                 'deviceVerdict': None}
+                 'namespaces': namespaces, 'uid': os.getuid(), 'home': home, 'sourcesHome': sources,
+                 'interfaces': ['lo'], 'deviceVerdict': None}
         save(OUT / 'boundary.json', proof)
-        env = {**DEFAULT_ENV, 'HOME': home, 'USERPROFILE': home, 'TZ': 'UTC', 'CI': 'true',
-               'CHOKIDAR_USEPOLLING': 'true', 'DSH_TELEMETRY_DISABLED': '1', 'OTEL_SDK_DISABLED': 'true',
-               'DBUS_SYSTEM_BUS_ADDRESS': 'unix:abstract=f061-no-system',
-               'DBUS_SESSION_BUS_ADDRESS': 'unix:abstract=f061-no-session'}
-        for key, name in {'DSH_HOME': 'dsh', 'DSH_AGENTS_HOME': 'agents', 'XDG_STATE_HOME': 'state',
-                          'XDG_CONFIG_HOME': 'config', 'XDG_DATA_HOME': 'data', 'XDG_RUNTIME_DIR': 'runtime',
-                          'XDG_CACHE_HOME': 'cache', 'TMPDIR': 'tmp'}.items():
-            env[key] = str(Path(home) / name)
-        with subprocess.Popen([str(HOST / NODE), str(HERE / 'host.mjs')], cwd=home, env=env,
-                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                              stderr=subprocess.DEVNULL, start_new_session=True) as child:
-            try:
-                rc = child.wait(timeout=36)
-            except subprocess.TimeoutExpired:
-                os.killpg(child.pid, signal.SIGKILL)
-                child.wait()
-                rc = 124
+        binding = digest(OUT / 'boundary.json')
+        results, exits = {}, {}
+        for phase in ('hot', 'cold', 'sources'):
+            rc = run_host(sources if phase == 'sources' else home, phase)
+            exits[phase] = rc
+            save(OUT / (phase + '.exit'), rc)
+            if rc:
+                break
+            row = json.loads((OUT / (phase + '.json')).read_bytes())
+            need(row['phase'] == phase and row['status'] == 'PASS' and row['boundarySha256'] == binding
+                 and row['disposed'] and row['blocked'] == row['rejectedRequests'] == 0, 'incomplete-' + phase)
+            results[phase] = row
         save(OUT / 'native.exit', rc)
         if rc == 0:
-            result = json.loads((OUT / 'observations.json').read_bytes())
-            need(result['status'] == 'OBSERVED' and result['boundarySha256'] == digest(OUT / 'boundary.json')
-                 and result['disposed'] and result['blocked'] == result['rejectedRequests'] == 0
-                 and [row['provider'] for row in result['wire']] == ['google', 'deepseek']
-                 and result['unreferencedVertex']['outcome'] in ('accepted', 'refused'), 'incomplete-observations')
+            hot, cold, controls = (results[k] for k in ('hot', 'cold', 'sources'))
+            need(hot['sessionId'] == cold['sessionId'] and hot['pid'] != cold['pid']
+                 and hot['cuts'][-1]['historySha256'] == cold['originalHistorySha256']
+                 and hot['defaultProbe']['selected'] == cold['defaultProbe']['selected']
+                 and hot['defaultProbe']['selected']['provider'] == 'deepseek', 'ordinary-default')
+            need([w['provider'] for w in hot['wire']] == ['google', 'deepseek'] and not cold['wire']
+                 and [w['source'] for w in controls['wire']] == ['cloud', 'record'], 'receiver-counts')
+            expected = {
+                'hot': ['google-missing-reference', 'google-vertex-missing-reference',
+                        'vertex-without-reference', 'original-without-reference'],
+                'cold': ['cold-unconfigured'],
+                'sources': ['no-source', 'adc-missing-file', 'adc-missing-location', 'adc-missing-project',
+                            'service-missing-explicit-file', 'removed-service-record',
+                            'absent-explicit-despite-cloud-key', 'removed-cloud-key', 'removed-api-key-record'],
+            }
+            need([r['label'] for r in controls['admitted']] == ['adc-local-presence', 'service-local-presence',
+                 'cloud-key-without-reference', 'stored-api-key-without-reference'], 'source-controls')
+            need(all([r['label'] for r in results[k]['refusals']] == names for k, names in expected.items())
+                 and all(r['code'] == 'session/model-unavailable' and not r['requests']
+                         and not r['newEvents'] and r['filesUnchanged']
+                         for phase in results.values() for r in phase['refusals']), 'refusal-evidence')
+            save(OUT / 'observations.json', {'schema': 'f061-installed-v2', 'status': 'PASS',
+                 'boundarySha256': binding, 'exits': exits, 'deviceVerdict': None,
+                 'results': {k: digest(OUT / (k + '.json')) for k in results}})
     code = rc if rc >= 0 else 128 - rc
     save(OUT / 'role.exit', code)
     return code
@@ -142,7 +177,7 @@ def server(frozen, host, output):
         pw, group = scratch / 'passwd', scratch / 'group'
         pw.write_text('qa:x:1000:1000::/mnt/run/home:/bin/sh\n')
         group.write_text('qa:x:1000:\n')
-        cmd = ['/usr/bin/timeout', '-k', '3s', '48s', '/usr/bin/bwrap', '--unshare-all', '--unshare-user',
+        cmd = ['/usr/bin/timeout', '-k', '3s', '120s', '/usr/bin/bwrap', '--unshare-all', '--unshare-user',
                '--new-session', '--die-with-parent', '--clearenv', '--uid', '1000', '--gid', '1000', '--cap-drop', 'ALL',
                '--ro-bind', '/usr', '/usr', '--symlink', 'usr/bin', '/bin', '--symlink', 'usr/lib', '/lib',
                '--symlink', 'usr/lib64', '/lib64', '--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp', '--tmpfs', '/run',
