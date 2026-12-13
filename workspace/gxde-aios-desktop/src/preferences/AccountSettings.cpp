@@ -223,7 +223,7 @@ bool AccountSettings::parseSnapshot(const QJsonValue &value, Snapshot &snapshot)
     return true;
 }
 
-QString AccountSettings::failure(const QJsonValue &value, const QString &error, bool mutation) {
+QString AccountSettings::failure(const QJsonValue &value, const QString &error, const Intent *intent) {
     const auto code = value.toObject().value("error").toObject().value("code").toString();
     // Only closed, known codes are presented. Never echo a server message, request
     // body, exception, or credential. Standard transport errors contain only status.
@@ -231,17 +231,23 @@ QString AccountSettings::failure(const QJsonValue &value, const QString &error, 
         return tr("当前连接未获桌面账号管理授权。请使用宿主认可的桌面连接；不能代其他宿主管理账号。");
     if (code == "unavailable" || error.contains(QStringLiteral("HTTP 503")))
         return tr("当前宿主的原生提供者配置或凭据写入 API 不可用。无法管理账号，未使用本地替代存储。");
+    if (intent && intent->op == "delete") {
+        if (code == "conflict") return tr("宿主配置已改变，删除未获确认。");
+        if (code == "not-found") return tr("原账号已不存在，删除未获确认。");
+        if (code.isEmpty() && value.isNull() && !error.isEmpty() && !error.contains(QStringLiteral("HTTP ")))
+            return tr("未收到删除回执，操作结果尚未确认。");
+    }
     if (code == "conflict")
         return tr("宿主配置已改变，旧草稿已失效。请核对最新状态，重新选择账号后编辑。");
     if (code == "active-account")
         return tr("当前默认账号受保护。请先将其他账号设为默认，再修改或删除此账号。");
     if (code == "not-found")
-        return mutation ? tr("目标账号已不存在。旧操作未确认，请重新选择账号。") : tr("当前宿主未提供原生模型账号接口。");
+        return intent ? tr("目标账号已不存在。旧操作未确认，请重新选择账号。") : tr("当前宿主未提供原生模型账号接口。");
     if (code == "invalid-request")
         return tr("宿主拒绝了账号字段。请检查名称、服务地址、模型标识和密钥；更换服务地址必须提供新密钥。");
     if (code == "limit" || error.contains(QStringLiteral("HTTP 413")))
         return tr("超过宿主限制：最多 64 个账号，密钥最多 16384 字节，单次请求最多 24 KiB。");
-    if (code == "mutation-failed" || (mutation && error.contains(QStringLiteral("HTTP 500"))))
+    if (code == "mutation-failed" || (intent && error.contains(QStringLiteral("HTTP 500"))))
         return tr("宿主未能确认原生写入，可能已有部分更改。请核对实际状态；不会自动重发操作。");
     if (error.contains(QStringLiteral("HTTP 404")))
         return tr("当前宿主未提供原生模型账号接口，请使用已安装账号管理服务的 DSH。");
@@ -258,7 +264,7 @@ void AccountSettings::readSnapshot(quint64 generation, std::function<void(Snapsh
         if (!current(generation)) return;
         Snapshot snapshot;
         if (!error.isEmpty() || !parseSnapshot(value, snapshot)) {
-            done({}, failure(value, error, false));
+            done({}, failure(value, error));
             return;
         }
         done(std::move(snapshot), {});
@@ -640,7 +646,7 @@ void AccountSettings::mutate(QJsonObject body, Intent intent) {
         if (!current(generation)) return;
         Snapshot receipt;
         const bool acknowledged = error.isEmpty() && parseSnapshot(value, receipt) && confirms(receipt, intent);
-        const auto outcome = acknowledged ? QString() : failure(value, error, true);
+        const auto outcome = acknowledged ? QString() : failure(value, error, &intent);
         const auto code = value.toObject().value("error").toObject().value("code").toString();
         const bool staleEdit = intent.op == "edit" && (code == "conflict" || code == "not-found");
         m_status = tr("正在重新读取宿主实际状态，尚未确认操作结果…");
@@ -662,7 +668,9 @@ void AccountSettings::mutate(QJsonObject body, Intent intent) {
                          + QLatin1Char('\n') + tr("请先重新读取账号，核对后再决定下一步；不要重复提交。");
             else if (!acknowledged) {
                 if (staleEdit && !find(m_snapshot, intent.id)) m_reviewAccountId = m_selectedId;
-                m_status = outcome + QLatin1Char('\n') + tr("已重新读取宿主实际状态。旧草稿及密钥输入已清除，请核对后重新操作。");
+                m_status = outcome + QLatin1Char('\n') + (intent.op == "delete"
+                    ? tr("已重新读取账号列表，请核对当前账号。不会自动重试删除。")
+                    : tr("已重新读取宿主实际状态。旧草稿及密钥输入已清除，请核对后重新操作。"));
             } else
                 m_status = tr("宿主在操作核对期间发生了变化，未确认成功。已显示最新实际状态，请重新选择账号；不会自动重发。");
             emit changed();

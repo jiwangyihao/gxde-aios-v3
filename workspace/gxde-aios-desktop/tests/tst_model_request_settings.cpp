@@ -179,6 +179,60 @@ static HttpAnswer accountList(const QString &id, int revision) {
 class ModelSettingsTest : public QObject {
     Q_OBJECT
 private slots:
+    void unconfirmedDeleteKeepsItsOwnGuidance_data() {
+        QTest::addColumn<QString>("reason");
+        QTest::addColumn<bool>("failedRead");
+        QTest::newRow("conflict") << QStringLiteral("conflict") << false;
+        QTest::newRow("already-removed") << QStringLiteral("not-found") << false;
+        QTest::newRow("lost-reply") << QString() << false;
+        QTest::newRow("conflict-read-failed") << QStringLiteral("conflict") << true;
+    }
+    void unconfirmedDeleteKeepsItsOwnGuidance() {
+        QFETCH(QString, reason);
+        QFETCH(bool, failedRead);
+        const QString original = QStringLiteral("gxde-account-00000000-0000-4000-8000-000001abcdef");
+        const QString replacement = QStringLiteral("gxde-account-00000000-0000-4000-8000-000002abcdef");
+        HttpPeer host;
+        int reads = 0;
+        QList<QJsonObject> posts;
+        host.handler = [&](const HttpMessage &msg) -> HttpAnswer {
+            if (msg.target != "/api/gxde/accounts") return HttpPeer::login();
+            if (msg.method == "POST") {
+                posts.append(QJsonDocument::fromJson(msg.body).object());
+                if (reason.isEmpty()) return {200, {}, {}, true};
+                const QJsonObject error{{"error",QJsonObject{{"code",reason}}}};
+                return {reason == "conflict" ? 409 : 404, QJsonDocument(error).toJson(QJsonDocument::Compact), {}};
+            }
+            if (++reads == 1) return accountList(original, 7);
+            if (failedRead) return {503, "unavailable", {}};
+            return accountList(replacement, 9);
+        };
+        QVERIFY(host.listen(QHostAddress::LocalHost));
+        DshTransport transport;
+        AccountSettings accounts;
+        accounts.setTransport(&transport);
+        transport.login(host.launch()); QTRY_VERIFY(transport.authenticated());
+        accounts.open(); QTRY_COMPARE(accounts.selectedId(), original);
+        QSignalSpy finished(&accounts, &AccountSettings::operationFinished);
+        accounts.beginDelete(original, accounts.snapshotToken());
+        accounts.confirmDelete();
+        QTRY_COMPARE(finished.count(), 1);
+        QVERIFY(!finished.first().first().toBool());
+        QCOMPARE(posts.size(), 1);
+        QCOMPARE(posts.first(), (QJsonObject{{"op","delete"},{"id",original},{"revision",7},{"defaultRevision",1}}));
+        QCOMPARE(reads, 2);
+        const auto message = accounts.statusText();
+        QVERIFY(!message.contains("编辑") && !message.contains("旧草稿"));
+        QVERIFY(message.contains(reason.isEmpty() ? "未收到删除回执" : "删除未获确认"));
+        if (failedRead) {
+            QVERIFY(!accounts.available() && accounts.accounts().isEmpty());
+            QVERIFY(message.contains("不要重复提交") && !message.contains("已重新读取"));
+        } else {
+            QCOMPARE(accounts.selectedId(), replacement);
+            QVERIFY(message.contains("已重新读取账号列表") && message.contains("不会自动重试删除"));
+        }
+    }
+
     void replacedAccountDoesNotInheritRequestDraft_data() {
         QTest::addColumn<QString>("action");
         QTest::addColumn<bool>("failRead");
