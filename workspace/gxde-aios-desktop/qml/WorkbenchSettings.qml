@@ -282,7 +282,7 @@ GX.GXSettingsDialog {
         return section
     }
 
-    function revealFocusedItem(feedback) {
+    function revealFocusedItem(feedback, contextStart) {
         if (!visible || !settingsViewport || !activeFocusItem) return
         const section = focusedSection()
         if (!section || activeFocusItem === section || !activeFocusItem.enabled) return
@@ -305,6 +305,12 @@ GX.GXSettingsDialog {
             if (last - first <= settingsViewport.height - 2 * Metrics.spaceM) {
                 top = first
                 bottom = last
+            }
+            // Include the refreshed selection above the message when the whole range fits.
+            if (contextStart && contextStart.visible) {
+                const start = contextStart.mapToItem(settingsViewport.contentItem, 0, 0).y
+                if (bottom - start <= settingsViewport.height - 2 * Metrics.spaceM)
+                    top = Math.min(top, start)
             }
         }
         let position = settingsViewport.contentY
@@ -726,6 +732,7 @@ GX.GXSettingsDialog {
         SettingsSection {
             id: modelSection
             ModelAccountSettingsPage {
+                id: accountPage
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 controller: modelSection.dialog.shell.appChatHosts.accountSettings
@@ -734,7 +741,7 @@ GX.GXSettingsDialog {
                 editing: modelSection.editing
                 // The initial focus chain skips account controls while the host is loading.
                 onChoosingChanged: if (editing) Qt.callLater(modelSection.dialog.updateNavigationTarget)
-                onFeedbackReady: message => Qt.callLater(modelSection.dialog.revealFocusedItem, message)
+                onFeedbackReady: message => Qt.callLater(modelSection.dialog.revealFocusedItem, message, accountPage.feedbackStart)
             }
             SearchSettingsPage {
                 Layout.fillWidth: true

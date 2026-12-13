@@ -22,6 +22,7 @@ Item {
     readonly property var selected: controller.selectedAccount
     readonly property Item feedback: writing ? draftFeedback : controller.draftMode === "delete" ? deleteFeedback
         : controller.draftMode === "revoke" ? revokeFeedback : overviewFeedback
+    readonly property Item feedbackStart: reloadButton.activeFocus && accountBox.enabled ? accountBox : null
     property int draftTypeIndex: 0
     property int draftRegionIndex: 0
     property bool syncingDraft: false
