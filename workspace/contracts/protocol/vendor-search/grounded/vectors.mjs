@@ -22,9 +22,11 @@ const google = { candidates:[{ index:0, finishReason:'STOP', content:{ role:'mod
     ],
   } }] };
 
-export function vector(row) {
+export function vector(row, paired = false) {
   const isGoogle = row === 'F090';
   assert.ok(isGoogle || row === 'F091');
+  assert.ok(!paired || !isGoogle);
+  const callIds = paired ? ['ws_first', 'ws_second'] : [id];
   const provider = isGoogle ? 'google-grounded' : 'dashscope';
   const target = isGoogle ? 'google' : 'dashscope';
   const path = isGoogle ? '/v1beta/models/gemini-2.5-flash:generateContent' : '/compatible-mode/v1/responses';
@@ -34,7 +36,7 @@ export function vector(row) {
     original:[{partIndex:0,text:first},{partIndex:2,text:second}],
     citations:[{partIndex:0,startIndex:15,endIndex:30,related:[{chunkIndex:1,number:1}]},
       {partIndex:2,startIndex:0,endIndex:15,related:[{chunkIndex:0,number:2},{chunkIndex:1,number:1}]}],
-  } : {callIds:[id], searchCount:1, countSource:'usage.x_tools.web_search.count'};
+  } : {callIds, searchCount:paired ? 2 : 1, countSource:'usage.x_tools.web_search.count'};
   function respond(body, query, response) {
     if (isGoogle) {
       assert.deepEqual(body.contents,[{role:'user',parts:[{text:query}]}]);
@@ -47,21 +49,26 @@ export function vector(row) {
     assert.deepEqual(body.tools,[{type:'web_search'}]);
     assert.deepEqual(body.include,['web_search_call.action.sources']);
     assert.equal(body.input,'Perform a web search for the query: '+query);
-    const call = {...item, action:{...item.action,query}};
-    const stream = [
-      {type:'response.output_item.added',output_index:0,item:{...call,status:'in_progress'}},
-      {type:'response.output_item.done',output_index:0,item:call},
-      {type:'response.output_text.delta',item_id:message.id,output_index:1,content_index:0,delta:first+second},
-      {type:'response.output_item.done',output_index:1,item:message},
-      {type:'response.completed',response:{id:'resp_local',object:'response',status:'completed',output:[call,message],
-        usage:{x_tools:{web_search:{count:1}}}}},
-    ];
+    const calls = callIds.map((id, i) => ({ ...item, id, action:{...item.action, query,
+      sources:paired ? [{type:'url',url:i === 0 ? a : b}] : item.action.sources} }));
+    // Only the last search is repeated. The text is repeated in full in both cases.
+    const final = {id:'resp_local',object:'response',status:'completed',output:[calls.at(-1),message],
+      usage:{x_tools:{web_search:{count:paired ? 2 : 1}}}};
+    const stream = calls.flatMap((call, output_index) => [
+      {type:'response.output_item.added',output_index,item:{...call,status:'in_progress'}},
+      {type:'response.output_item.done',output_index,item:call},
+    ]);
+    stream.push(
+      {type:'response.output_text.delta',item_id:message.id,output_index:calls.length,content_index:0,delta:first+second},
+      {type:'response.output_item.done',output_index:calls.length,item:message},
+      {type:'response.completed',response:final},
+    );
     const raw = stream.map(e => 'event: '+e.type+'\r\ndata: '+JSON.stringify(e)+'\r\n\r\n').join('');
     response.writeHead(200,{'content-type':'text/event-stream'});
     const bytes = Buffer.from(raw), split = bytes.indexOf(Buffer.from(first))+1;
     response.write(bytes.subarray(0,split)); response.end(bytes.subarray(split));
-    return {replySha256:sha(raw), doneId:call.id, finalId:stream.at(-1).response.output[0].id,
-      reportedCount:stream.at(-1).response.usage.x_tools.web_search.count};
+    return {replySha256:sha(raw), doneIds:calls.map(call=>call.id), finalId:final.output[0].id,
+      reportedCount:final.usage.x_tools.web_search.count};
   }
   return {isGoogle, provider, target, path, content, sources, evidence, respond,
     reply:'Based on the sources: '+content+' [Alpha]('+a+') [Beta]('+b+')'};
