@@ -12,7 +12,7 @@
 
 ## 在网页里查看会话事件
 
-**F120：普通网页默认不显示会话日志。** 在隔离 Linux 的[受测安装版](https://github.com/jiwangyihao/gxde-aios-v3/commit/05a52b9d46f43d428bfa8e9c484cde02943e9c70)中，用 `--patch` 单独启用随包的 `@deepseek-ai/dsh-experimental-session-inspector` 后，右栏出现 `Session log → Raw log`。首次默认场取图失败，虽退出 0，仍不计通过；默认状态以另一次完整测试为准。
+**F120：普通网页默认不显示会话日志。** 在隔离 Linux 的[受测安装版](https://github.com/jiwangyihao/gxde-aios-v3/commit/05a52b9d46f43d428bfa8e9c484cde02943e9c70)中，通过宿主的配置补丁单独启用随包的 `@deepseek-ai/dsh-experimental-session-inspector` 后，右栏出现 `Session log → Raw log`。首次默认场取图失败，虽退出 0，仍不计通过；默认状态以另一次完整测试为准。
 
 同一个会话在初始、等待用户回答和完成时，分别有 5、17、23 条原生事件。按序号和类型逐条核对，网页与宿主全部吻合。查看详情没有改变事件顺序。测试用的合成鉴权值和响应头标记均未出现在这三次历史快照、可见页面、表格和所选详情中。这不保证任意消息或原始事件都会自动脱敏，也不是实机验收。
 
