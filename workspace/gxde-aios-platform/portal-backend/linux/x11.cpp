@@ -69,6 +69,13 @@ public:
         const auto *key = static_cast<const xcb_key_press_event_t *>(message);
         if (key->response_type != XCB_KEY_PRESS || key->event != target_ || key->detail != escape_)
             return false;
+        // This press activated our passive grab. UngrabKey alone would keep
+        // routing other keys here until Escape is released. Use the activating
+        // server time, never CurrentTime, so a newer grab is left untouched.
+        if (key->time != XCB_CURRENT_TIME) {
+            xcb_ungrab_keyboard(connection_, key->time);
+            xcb_flush(connection_);
+        }
         QDrag::cancel();
         return true;
     }
