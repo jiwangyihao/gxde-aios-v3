@@ -14,6 +14,8 @@ AppEnvironment::AppEnvironment(ShellHost &host) : m_host(host) {
     updateStagingConnection();
     desk.bindPortal(&portalStaging);
     QObject::connect(&remote, &RemoteController::sessionStateRefreshRequested, &chat, &ChatEngine::refresh);
+    QObject::connect(chatHosts.accountSettings(), &AccountSettings::providersRemoved,
+                     &modelRequestSettings, &ModelRequestSettings::removeProviders);
 }
 AppEnvironment::~AppEnvironment() { platform.releasePortal(); }
 bool AppEnvironment::load() {

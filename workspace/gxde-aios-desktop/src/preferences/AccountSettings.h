@@ -5,6 +5,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QQuickItem>
+#include <QStringList>
 #include <QVariantList>
 #include <QVariantMap>
 #include <functional>
@@ -62,6 +63,7 @@ signals:
     void draftChanged();
     void inputRejected(const QString &field);
     void operationFinished(bool success);
+    void providersRemoved(DshTransport *source, const QStringList &ids);
 private:
     struct Account {
         QString id, name, baseURL, model;
@@ -89,7 +91,7 @@ private:
     void beginDraft(Draft mode, const QString &id);
     void refreshAccounts(bool cancellingEdit);
     void readSnapshot(quint64 generation, std::function<void(Snapshot, QString)> done);
-    void adopt(Snapshot snapshot, const QString &preferredId);
+    void adopt(Snapshot snapshot, const QString &preferredId, const QList<Account> &previous);
     void mutate(QJsonObject body, Intent intent);
     void finishExport(quint64 generation, bool success, const QString &message);
     static bool validExport(const QJsonValue &value, const Snapshot &snapshot);
