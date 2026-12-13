@@ -552,7 +552,7 @@ Item {
                 passwordMaskDelay: 0
                 inputMethodHints: Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
                 placeholderText: page.controller.draftMode === "create" ? qsTr("添加账号必须提供新密钥") : qsTr("留空保留原凭据；更换地址需新密钥")
-                KeyNavigation.tab: discoverButton.visible && discoverButton.enabled ? discoverButton : saveButton
+                KeyNavigation.tab: discoverButton.visible && discoverButton.enabled ? discoverButton : editorActions.firstAction
                 KeyNavigation.backtab: changeDefaultBox.visible ? changeDefaultBox : page.accountPreset ? presetModelBox : modelField
             }
             GX.Label {
@@ -572,7 +572,7 @@ Item {
                     if (enabled && accountId === page.controller.selectedId && token === page.controller.snapshotToken)
                         page.controller.discoverCatalog(endpointField.text)
                 }
-                KeyNavigation.tab: catalogBox.visible ? catalogBox : saveButton
+                KeyNavigation.tab: catalogBox.visible && catalogBox.enabled ? catalogBox : editorActions.firstAction
                 KeyNavigation.backtab: secretField
             }
             GX.Label {
@@ -602,8 +602,8 @@ Item {
                 selection: modelField.text ? { id: modelField.text } : null
                 displayText: currentIndex >= 0 ? currentText : qsTr("选择发现的模型")
                 onChosen: (row, index) => modelField.text = row.id
-                KeyNavigation.tab: saveButton
-                KeyNavigation.backtab: discoverButton
+                KeyNavigation.tab: editorActions.firstAction
+                KeyNavigation.backtab: discoverButton.enabled ? discoverButton : secretField
                 contentItem: GX.Label {
                     text: catalogBox.displayText
                     color: catalogBox.labelColor
@@ -647,6 +647,10 @@ Item {
                 wrapMode: Text.Wrap
             }
             Flow {
+                id: editorActions
+                readonly property Item firstAction: saveButton.enabled ? saveButton : cancelButton
+                readonly property Item previousField: catalogBox.visible && catalogBox.enabled ? catalogBox
+                    : discoverButton.visible && discoverButton.enabled ? discoverButton : secretField
                 Layout.fillWidth: true
                 spacing: Metrics.spaceM
                 SettingsActionButton {
@@ -658,14 +662,16 @@ Item {
                         && nameField.text.trim().length > 0 && endpointField.text.trim().length > 0 && modelField.text.trim().length > 0
                         && (page.controller.draftMode === "edit" || secretField.text.length > 0)
                         && (!page.showingCatalog || catalogBox.currentIndex >= 0)
-                    KeyNavigation.backtab: catalogBox.visible ? catalogBox
-                        : discoverButton.visible && discoverButton.enabled ? discoverButton : secretField
+                    KeyNavigation.tab: cancelButton
+                    KeyNavigation.backtab: editorActions.previousField
                     onClicked: page.saveDraft()
                 }
                 SettingsActionButton {
+                    id: cancelButton
                     objectName: "modelAccountCancel"
                     text: qsTr("取消")
                     enabled: page.editing && !page.controller.busy
+                    KeyNavigation.backtab: saveButton.enabled ? saveButton : editorActions.previousField
                     onClicked: page.cancelDraft()
                 }
             }
