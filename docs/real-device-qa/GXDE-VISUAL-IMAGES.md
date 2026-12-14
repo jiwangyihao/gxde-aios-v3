@@ -1,6 +1,6 @@
 # GXDE OS 实机图库
 
-本页展示 **36 张** GXDE OS 25.5 应用窗口截图。每张列出实际受测提交、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
+本页展示 **38 张** GXDE OS 25.5 应用窗口截图。每张列出实际受测提交、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
 
 图片仅含自有应用窗口和合成资料。
 
@@ -45,18 +45,21 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 
 ## 桌面待办
 
-| 仅第一项完成，第二项未勾选 | 编辑独立窗：草稿已改，未保存 |
+| 待办列表 | 编辑与保存 |
 | --- | --- |
 | [![仅第一项完成，第二项未勾选](images/current-todo-first-complete.png)](images/current-todo-first-complete.png) | [![编辑独立窗：草稿已改，未保存](images/current-todo-edit-unsaved.png)](images/current-todo-edit-unsaved.png) |
+| [![移除副屏后，原事项在主屏可见](images/current-todo-recovered.png)](images/current-todo-recovered.png) | [![编辑保存后，重启保留新内容](images/current-todo-cold.png)](images/current-todo-cold.png) |
 
 | 原尺寸图片与状态 | 受测版本 | 像素 | 公开 PNG 的 SHA-256 |
 | --- | --- | --- | --- |
 | [已同步的空待办列表](images/todo-empty-synchronized.png) | [`3c481966`](https://github.com/jiwangyihao/gxde-aios-v3/commit/3c481966da09feb34f349a88bc1e2069b14faa87) | 320×136 | `d946affc17a5ec109b3cb2b0fc1cc24893022595f10e9d358612647ab539dfee` |
 | [两项均未完成，保留按钮焦点和新建提示](images/current-todo-two-pending.png) | [`3c481966`](https://github.com/jiwangyihao/gxde-aios-v3/commit/3c481966da09feb34f349a88bc1e2069b14faa87) | 320×144 | `ad13f007f2418e94c12b3fbdd9607989aa626ef9a57a4fc45f8f41487e0a6f50` |
 | [仅第一项完成，第二项未勾选](images/current-todo-first-complete.png) | [`3c481966`](https://github.com/jiwangyihao/gxde-aios-v3/commit/3c481966da09feb34f349a88bc1e2069b14faa87) | 320×144 | `f6188bec757b2c74ad115c8e9ebd147333a485f503282d156c60e9984b832988` |
-| [编辑独立窗：草稿已改，未保存](images/current-todo-edit-unsaved.png) | [`3c481966`](https://github.com/jiwangyihao/gxde-aios-v3/commit/3c481966da09feb34f349a88bc1e2069b14faa87) | 440×212 | `a59cf473a42a57bd71056ef1a3f6fb1aeff8f3c794f9cdd0812a050c3ee784a3` |
+| [移除副屏后，原事项在主屏可见](images/current-todo-recovered.png) | [`61cb7276`](https://github.com/jiwangyihao/gxde-aios-v3/commit/61cb7276991238dba84687c4eaed063467aac6be) | 320×136 | `d472288fead1e5f1b8f97a9c27a9f2401303443fb7316e9d95e77442188ad037` |
+| [编辑独立窗：草稿已改，未保存](images/current-todo-edit-unsaved.png) | [`61cb7276`](https://github.com/jiwangyihao/gxde-aios-v3/commit/61cb7276991238dba84687c4eaed063467aac6be) | 440×212 | `ba48ca2a5b81a1a62393e0ccb2463a3528170bdc6748a7f327953b8f1336a452` |
+| [编辑保存后，重启保留新内容](images/current-todo-cold.png) | [`61cb7276`](https://github.com/jiwangyihao/gxde-aios-v3/commit/61cb7276991238dba84687c4eaed063467aac6be) | 320×136 | `3b58b11f27d52b463c37190e4e84cce47e7d8edd41b54e10443776a695330cba` |
 
-编辑草稿按 Esc 返回，用户服务原快照不变。新增表单的空白和已填状态虽已绘制，但其独立原生窗口为 RGB24、没有 alpha，故两张均不展示；编辑图不能当作新建或保存成功图。
+撤去副屏后，待办回到主屏。将 `Plan tomorrow` 改为 `Plan tomorrow at noon` 并保存，重启后同一事项仍未勾选。[查看重开位置与保存结果](PROGRESS.md#待办重开与撤屏恢复)。
 
 ## 传送门、内容工厂与结果窗
 
