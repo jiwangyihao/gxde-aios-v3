@@ -32,12 +32,17 @@ bool references(const QJsonValue &node, const QString &ref) {
 bool SearchSettings::State::matches(const State &other) const {
     return provider == other.provider && webRevision == other.webRevision && revision == other.revision
         && ref == other.ref && dedicated == other.dedicated && configured == other.configured
-        && writable == other.writable;
+        && writable == other.writable && canSwitch == other.canSwitch;
 }
 
 QString SearchSettings::providerLabel() const {
     if (m_state.provider.isEmpty()) return {};
     return m_state.provider == "deepseek-official" ? tr("DeepSeek 消息搜索") : tr("DeepSeek 搜索与抓取 API");
+}
+
+QString SearchSettings::switchLabel() const {
+    if (!m_state.canSwitch) return {};
+    return m_state.provider == "deepseek-official" ? tr("改用 DeepSeek 搜索 API") : tr("改用 DeepSeek 消息搜索");
 }
 
 void SearchSettings::setTransport(DshTransport *transport) {
@@ -116,6 +121,9 @@ void SearchSettings::read(Next next, const QString &newRef) {
         else if (state.provider == "deepseek-search-api") state.ns = "web-deepseek-api";
         else { finish({}, tr("当前宿主未选用支持独立授权的 DSH 搜索服务。")); return; }
         const auto service = section(state.ns);
+        const auto alternative = section(state.provider == "deepseek-official" ? "web-deepseek-api" : "web-search-deepseek");
+        state.canSwitch = description.value("writable").toBool() && web.value("applies") == "live"
+            && alternative.value("applies") == "live" && alternative.value("revision").toInteger(-1) >= 0;
         const auto config = service.value("value").toObject();
         state.webRevision = web.value("revision").toInteger(-1);
         state.revision = service.value("revision").toInteger(-1);
@@ -172,6 +180,29 @@ void SearchSettings::confirm(Next next) {
         if (!m_state.matches(current)) {
             finish(current, tr("搜索服务或凭据状态已变化。已取消操作，请重新核对。"));
         } else next(current);
+    });
+}
+
+void SearchSettings::switchProvider() {
+    if (m_busy || !m_state.canSwitch) return;
+    request();
+    confirm([this](State before) {
+        const QString target = before.provider == "deepseek-official" ? "deepseek-search-api" : "deepseek-official";
+        const QJsonObject args{{"ns", "web"}, {"expectedRevision", before.webRevision},
+                               {"patch", QJsonObject{{"searchProvider", target}}}};
+        m_transport->rpcWithDetails("settings/update", args, m_request.get(),
+            [this, target, revision = before.webRevision](QJsonValue value, QString error, const QVariantMap &) {
+                const auto view = value.toObject();
+                const auto updated = view.value("revision").toInteger(-1);
+                if (!error.isEmpty() || view.value("ns") != "web" || updated <= revision
+                    || view.value("value").toObject().value("searchProvider") != target) {
+                    uncertain(); return;
+                }
+                read([this, target, updated](State after) {
+                    if (after.provider != target || after.webRevision != updated) { uncertain(); return; }
+                    finish(after);
+                });
+            }, DshTransport::RpcDelivery::SinglePass);
     });
 }
 

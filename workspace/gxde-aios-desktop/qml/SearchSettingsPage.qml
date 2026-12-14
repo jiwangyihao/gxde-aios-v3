@@ -125,6 +125,14 @@ ColumnLayout {
                 enabled: !page.controller.busy
                 onClicked: page.controller.open()
             }
+            SettingsActionButton {
+                objectName: "switchSearchProvider"
+                text: page.controller.switchLabel
+                visible: text.length > 0
+                enabled: !page.controller.busy && secret.text.length === 0
+                Accessible.description: qsTr("仅切换当前宿主的搜索服务，不更改网页抓取或密钥。")
+                onClicked: page.controller.switchProvider()
+            }
             GX.BusyIndicator { running: page.controller.busy; visible: running; implicitWidth: 24; implicitHeight: 24 }
         }
         GX.Label {

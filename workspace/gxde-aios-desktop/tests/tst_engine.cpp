@@ -497,6 +497,7 @@ private slots:
     void cancelRetiresPendingSubmissionReply();
     void cancelDuringForkSelectionBlocksSubmission_data();
     void cancelDuringForkSelectionBlocksSubmission();
+    void toolInterruptionBelongsToItsResult();
     void interruptedAttemptStaysSeparateFromNextTurn_data();
     void interruptedAttemptStaysSeparateFromNextTurn();
     void questionValidationExternalResolutionAndContinuation();
@@ -2296,6 +2297,74 @@ void EngineTest::cancelRetiresPendingSubmissionReply()
     QTRY_COMPARE_WITH_TIMEOUT(accepted.count(), 1, 1000);
     QCOMPARE(accepted.at(0).at(0).toString(), nextId);
     QCOMPARE(failed.count(), 1);
+}
+
+void EngineTest::toolInterruptionBelongsToItsResult()
+{
+    HostPeer host;
+    host.snapshots["a"] = snapshot("a", {logEvent(0, "turn/start", {{"turn", 1}})});
+    QVERIFY(host.start());
+    DshTransport transport;
+    ChatEngine engine(&transport);
+    transport.login(host.url());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.selectedSession() && engine.selectedSession()->ready(), 1000);
+    auto *session = engine.selectedSession();
+    auto *messages = session->messages();
+    int seq = 0;
+    const auto call = [&](const QString &id) {
+        host.durable("a", logEvent(++seq, "tool/call", {{"turn", 1}, {"step", 1}, {"callId", id},
+            {"name", "web_search"}, {"arguments", "{}"}}));
+    };
+    const auto result = [&](const QString &id, const QString &code, const QString &text) {
+        const QJsonObject message{{"role", "tool"}, {"toolCallId", id}, {"isError", !code.isEmpty()},
+            {"content", QJsonArray{QJsonObject{{"type", "text"}, {"text", text}}}}};
+        QJsonObject data{{"turn", 1}, {"step", 1}, {"message", message}};
+        if (!code.isEmpty()) data.insert("error", QJsonObject{{"code", code}});
+        host.durable("a", logEvent(++seq, "tool/result", data));
+    };
+    const auto status = [messages](const QString &id) {
+        const auto *row = messages->find("tool:" + id);
+        return row ? row->status : QString();
+    };
+    call("finished");
+    result("finished", {}, "WEB_ABORTED");
+    call("provider");
+    result("provider", "WEB_PROVIDER_ERROR", "HTTP 503: aborted");
+    call("stopped");
+    call("neighbor");
+    QTRY_COMPARE(status("stopped"), QStringLiteral("running"));
+    QTRY_COMPARE(status("neighbor"), QStringLiteral("running"));
+    result("stopped", "WEB_ABORTED", "request ended");
+    const int stoppedSeq = seq;
+    QTRY_COMPARE(status("stopped"), QStringLiteral("interrupted"));
+    QCOMPARE(status("neighbor"), QStringLiteral("running"));
+    result("neighbor", "UNKNOWN_TOOL", "request ended");
+    call("aborted");
+    result("aborted", "ABORTED", "request ended");
+    call("skipped");
+    result("skipped", "ABORTED_BEFORE_DISPATCH", "request ended");
+    host.durable("a", logEvent(++seq, "turn/end", {{"turn", 1}, {"reason", QJsonObject{{"kind", "aborted"}}}}));
+    QTRY_VERIFY_WITH_TIMEOUT(!session->running(), 1000);
+    const auto verify = [&] {
+        QCOMPARE(messages->count(), 6);
+        QCOMPARE(status("finished"), QStringLiteral("complete"));
+        QCOMPARE(status("provider"), QStringLiteral("error"));
+        QCOMPARE(status("neighbor"), QStringLiteral("error"));
+        QCOMPARE(status("stopped"), QStringLiteral("interrupted"));
+        QCOMPARE(status("aborted"), QStringLiteral("interrupted"));
+        QCOMPARE(status("skipped"), QStringLiteral("interrupted"));
+        const auto *row = messages->find("tool:stopped");
+        QCOMPARE(row->seq, stoppedSeq);
+        QCOMPARE(row->text, QStringLiteral("request ended"));
+    };
+    verify();
+    const auto follow = host.stream("session/follow", "a");
+    host.sockets.last()->sendTextMessage(QString::fromUtf8(QJsonDocument(QJsonObject{
+        {"type", "end"}, {"streamId", follow}}).toJson(QJsonDocument::Compact)));
+    QTRY_VERIFY_WITH_TIMEOUT(host.stream("session/follow", "a") != follow && session->ready(), 1000);
+    verify();
+    QCOMPARE(host.count("session/prompt"), 0);
+    QCOMPARE(host.count("session/cancel"), 0);
 }
 
 void EngineTest::interruptedAttemptStaysSeparateFromNextTurn_data()

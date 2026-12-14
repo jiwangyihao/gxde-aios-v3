@@ -1132,7 +1132,14 @@ void ChatSession::applyEvent(const QJsonObject &event, bool replay)
         row.text = textOf(message.value("content").toArray());
         row.toolResult = displayToolResult(message.value("content").toArray());
         row.streaming = false;
-        row.status = message.value("isError").toBool() || data.value("error").isObject() ? QStringLiteral("error") : QStringLiteral("complete");
+        // A stopped turn may also contain successful calls and ordinary failures.
+        // Only this call's durable result identifies an interruption, including on replay.
+        const auto error = data.value("error");
+        const auto code = error.toObject().value("code");
+        if (code == "WEB_ABORTED" || code == "ABORTED" || code == "ABORTED_BEFORE_DISPATCH")
+            row.status = QStringLiteral("interrupted");
+        else
+            row.status = message.value("isError").toBool() || error.isObject() ? QStringLiteral("error") : QStringLiteral("complete");
         messages.upsert(std::move(row));
         if (!replay) {
             QStringList resolved;

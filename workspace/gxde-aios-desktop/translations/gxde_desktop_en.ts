@@ -6129,6 +6129,8 @@ Credential: %3</translation></message>
         <message><source>请选择同一搜索服务导出的无密设置文件。</source><translation>Select a key-free settings file exported for the same search service.</translation></message>
         <message><source>DeepSeek 消息搜索</source><translation>DeepSeek Messages search</translation></message>
         <message><source>DeepSeek 搜索与抓取 API</source><translation>DeepSeek Search and Fetch API</translation></message>
+        <message><source>改用 DeepSeek 搜索 API</source><translation>Use DeepSeek Search API</translation></message>
+        <message><source>改用 DeepSeek 消息搜索</source><translation>Use DeepSeek Messages search</translation></message>
         <message><source>请连接 DSH 后读取搜索授权。</source><translation>Connect to DSH to check search authorization.</translation></message>
         <message><source>正在核对宿主搜索设置…</source><translation>Checking the host’s search settings…</translation></message>
         <message><source>当前授权由宿主或环境管理，不可在此修改。</source><translation>This authorization is managed by the host or environment and cannot be changed here.</translation></message>
@@ -6150,6 +6152,7 @@ Credential: %3</translation></message>
         <name>SearchSettingsPage</name>
         <message><source>搜索授权</source><translation>Search authorization</translation></message>
         <message><source>搜索服务：%1 · %2</source><translation>Search service: %1 · %2</translation></message>
+        <message><source>仅切换当前宿主的搜索服务，不更改网页抓取或密钥。</source><translation>Switch only this host’s search service. Web fetching and keys stay unchanged.</translation></message>
         <message><source>未确认</source><translation>Unconfirmed</translation></message>
         <message><source>仅管理搜索服务的 API 密钥，不修改模型账号或登录授权。导出仅包含搜索方式和凭据引用，不含密钥或服务地址。</source><translation>Only the search API key is managed here. Model accounts and sign-in grants are not changed. Export includes the search method and credential reference only, never the key or service address.</translation></message>
         <message><source>搜索 API 密钥</source><translation>Search API key</translation></message>
