@@ -154,6 +154,41 @@ private slots:
             }
         }
     }
+    void promptSurvivesExpiredKeepAlive() {
+        HttpPeer peer;
+        QVERIFY(peer.listen(QHostAddress::LocalHost));
+        QSet<quint16> idle;
+        peer.handler = [&](const HttpMessage &message) -> HttpAnswer {
+            // The peer advertised keep-alive but has stopped accepting work on
+            // that connection. Discard any attempt to use it without a reply.
+            if (idle.contains(message.peerPort)) return {200, {}, {}, true};
+            idle.insert(message.peerPort);
+            if (message.method == "GET") {
+                auto login = HttpPeer::login();
+                login.keepAlive = true;
+                return login;
+            }
+            const auto id = QJsonDocument::fromJson(message.body).object().value("rpcId");
+            const QJsonObject receipt{{"type", "server-response"}, {"rpcId", id},
+                {"result", QJsonObject{{"ok", true}, {"value", "accepted"}}}};
+            return {200, QJsonDocument(receipt).toJson(QJsonDocument::Compact), {}, false, true};
+        };
+        DshTransport client;
+        client.login(peer.launch());
+        QTRY_VERIFY(client.authenticated());
+        for (int intent = 1; intent <= 2; ++intent) {
+            bool settled = false;
+            client.rpc("session/prompt", {{"requestId", QString::number(intent)}, {"text", "same text"}},
+                       this, [&](QJsonValue value, QString error) {
+                settled = true;
+                QVERIFY2(error.isEmpty(), qPrintable(error));
+                QCOMPARE(value.toString(), QStringLiteral("accepted"));
+            });
+            QTRY_VERIFY(settled);
+            QCOMPARE(peer.requests.size(), intent + 1);
+            QCOMPARE(peer.requests.constLast().headers.value("cookie"), "dsh-auth-unit=v1.test");
+        }
+    }
     void promptRpcDoesNotReplayAfterLostAcknowledgement() {
         HttpPeer peer; QVERIFY(peer.listen(QHostAddress::LocalHost));
         int posts = 0;

@@ -320,11 +320,21 @@ void DshTransport::sendJson(const QByteArray &method, const QUrl &relative, cons
     else if (method == "POST") {
         req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
         auto bytes = QJsonDocument(body).toJson(QJsonDocument::Compact);
-        if (singlePass) {
+        const bool prompt = relative.path() == QStringLiteral("/api/session/prompt");
+        if (singlePass || prompt) {
             req.setHeader(QNetworkRequest::ContentLengthHeader, bytes.size());
             req.setAttribute(QNetworkRequest::DoNotBufferUploadDataAttribute, true);
             auto *upload = new SinglePassBody(std::move(bytes));
-            reply = m_network->post(req, upload);
+            // Qt can consume the upload before detecting an idle peer's FIN. A
+            // rewind is unsafe even then: the same error follows a lost receipt.
+            auto *network = m_network;
+            if (prompt && isLoopback(url)) {
+                network = new QNetworkAccessManager(m_network);
+                network->setProxy(m_network->proxy());
+            }
+            reply = network->post(req, upload);
+            if (network != m_network)
+                connect(reply, &QObject::destroyed, network, &QObject::deleteLater);
             upload->setParent(reply);
         } else {
             reply = m_network->post(req, bytes);
@@ -365,8 +375,6 @@ void DshTransport::rpcWithDetails(const QString &endpoint, const QJsonObject &ar
         done({}, tr("DSH RPC 名称无效"), {}); return;
     }
     const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    // A lost acknowledgement does not undo a prompt or an already accepted mutation.
-    const bool singlePass = delivery == RpcDelivery::SinglePass || endpoint == QStringLiteral("session/prompt");
     const QJsonObject body{{"type", "client-request"}, {"rpcId", id}, {"method", endpoint},
                            {"payload", QJsonObject{{"args", args}}}};
     sendJson("POST", QUrl("/api/" + endpoint), body, owner,
@@ -387,7 +395,7 @@ void DshTransport::rpcWithDetails(const QString &endpoint, const QJsonObject &ar
             }
             const auto payload = error.isEmpty() ? result.value("value") : QJsonValue();
             done(payload, std::move(error), std::move(details));
-        }, JsonReply::Standard, singlePass);
+        }, JsonReply::Standard, delivery == RpcDelivery::SinglePass);
 }
 
 void DshTransport::asset(const QUrl &relative, QObject *owner, std::function<void(QByteArray, QString)> done) {
