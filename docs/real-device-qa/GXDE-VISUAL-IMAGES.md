@@ -1,6 +1,6 @@
 # GXDE OS 实机图库
 
-本页展示 **34 张** GXDE OS 25.5 应用窗口截图。每张列出实际受测提交、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
+本页展示 **36 张** GXDE OS 25.5 应用窗口截图。每张列出实际受测提交、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
 
 图片仅含自有应用窗口和合成资料。
 
@@ -60,6 +60,10 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 
 ## 传送门、内容工厂与结果窗
 
+| 无窗口管理器：面板可能被遮挡 | KWin：可置顶，不显示警告 |
+| --- | --- |
+| [![置顶与窗口切换提示分开显示](images/current-portal-above-warning.png)](images/current-portal-above-warning.png) | [![支持置顶的手动传送门](images/current-portal-above-kwin.png)](images/current-portal-above-kwin.png) |
+
 | 复制链接名称：显示文件名，保留原网址 | 复制图片原件：只勾选图片 |
 | --- | --- |
 | [![链接名称与原网址](images/current-portal-link-name.png)](images/current-portal-link-name.png) | [![图片已保存原件](images/current-portal-image-original.png)](images/current-portal-image-original.png) |
@@ -71,6 +75,8 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 | 原尺寸图片与状态 | 受测版本 | 像素 | 公开 PNG 的 SHA-256 |
 | --- | --- | --- | --- |
 | [手动打开传送门：零项](images/current-portal-empty.png) | [`0e01980a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0e01980acfc554ac5af72d0f52b62235b0770526) | 420×184 | `779837bb3637c22fb3cb5c6216f86fc8af6279f18af3860cabe50c04cb821b18` |
+| [手动打开：无法保证置顶](images/current-portal-above-warning.png) | [`babf5a2e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/babf5a2e2c9bf99fe924c85078e6ed5339656cb5) | 420×184 | `94cf1c4ccb924d9e441abea2248ef79b725a82b0ec2285cf286c892a8b817625` |
+| [手动打开：KWin 支持置顶](images/current-portal-above-kwin.png) | [`babf5a2e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/babf5a2e2c9bf99fe924c85078e6ed5339656cb5) | 420×184 | `5ab2a493fa0099896bac1cc4f0738dedeb86226250b33a9eec9e18f9655894ed` |
 | [拖入 PNG：未勾选，指针仍在窗内](images/current-portal-png-entered.png) | [`0e01980a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0e01980acfc554ac5af72d0f52b62235b0770526) | 420×260 | `9013add04aa7309bbbe46676154ca57cd64ef1daee97f674ff8aac58235c1e0d` |
 | [同一 PNG：指针移出后的紧凑窗](images/current-portal-png-idle.png) | [`0e01980a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0e01980acfc554ac5af72d0f52b62235b0770526) | 320×116 | `6e532bfa0267f87bcb7e6053ee127189eec65e888bacc8c732d545571347cc13` |
 | [批量菜单：两项中勾选一项，指针停在按钮上](images/current-portal-batch.png) | [`a1984098`](https://github.com/jiwangyihao/gxde-aios-v3/commit/a19840981b9abb95d926d324908aec7906f7a995) | 420×482 | `c4b151152ac8a510c9b32661589f2efaa4d49bd8acefab1e2b7863a3be522ce4` |
