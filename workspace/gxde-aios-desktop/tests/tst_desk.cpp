@@ -312,6 +312,8 @@ private slots:
     void portalRemovalFeedback();
     void nativeDropsOverExistingList_data();
     void nativeDropsOverExistingList();
+    void selectionSupersedesDrop_data();
+    void selectionSupersedesDrop();
     void invalidBatchAndFailedWritesDoNotLoseState();
     void unreadableManifestIsNotOverwritten();
     void dragCompletion_data();
@@ -1481,6 +1483,78 @@ void DeskTest::nativeDropsOverExistingList()
     QCOMPARE(readFile(fixture), image);
     QCOMPARE(drafts.size(), 0);
     QVERIFY(QMetaObject::invokeMethod(portal, "hidePanel"));
+}
+
+void DeskTest::selectionSupersedesDrop_data()
+{
+    QTest::addColumn<bool>("selectAll");
+    QTest::addColumn<bool>("pending");
+    QTest::newRow("clear-unchecked-drop") << false << false;
+    QTest::newRow("invert-all-to-empty") << true << false;
+    QTest::newRow("select-before-drop-ack") << true << true;
+}
+
+void DeskTest::selectionSupersedesDrop()
+{
+    QFETCH(bool, selectAll);
+    QFETCH(bool, pending);
+    QTemporaryDir directory;
+    PortalWindowFixture panel(directory.path());
+    QVERIFY2(panel.valid(), qPrintable(panel.error));
+    auto *window = panel.window;
+    QVERIFY(QMetaObject::invokeMethod(window, "openManual"));
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    QTRY_VERIFY(panel.store.portalReady() && !panel.store.portalBusy());
+    auto *target = window->findChild<QQuickItem *>(QStringLiteral("deskStagingDrop"));
+    auto *organize = window->findChild<QQuickItem *>(QStringLiteral("deskRetentionOrganize"));
+    QVERIFY(target && organize);
+    const auto center = [](QQuickItem *item) { return item->mapToScene(item->boundingRect().center()).toPoint(); };
+    const QPoint position = center(target);
+    QMimeData mime;
+    mime.setText(QStringLiteral("拖入后取消选择的原文"));
+    QSignalSpy staged(&panel.store, &DeskStore::attachmentsStaged);
+    QDragEnterEvent enter(position, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(window, &enter);
+    QVERIFY(enter.isAccepted());
+    QDropEvent drop(QPointF(position), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(window, &drop);
+    QVERIFY(drop.isAccepted());
+    if (pending) {
+        // Select the currently empty list before the service can acknowledge the drop.
+        QKeyEvent key(QEvent::KeyPress, Qt::Key_A, Qt::ControlModifier);
+        QCoreApplication::sendEvent(window, &key);
+        QVERIFY(key.isAccepted());
+        QVERIFY(staged.isEmpty());
+    }
+    QTRY_COMPARE(staged.size(), 1);
+    const QString id = staged.first().first().toStringList().value(0);
+    QVERIFY(!id.isEmpty());
+    if (!pending) {
+        QCOMPARE(window->property("factoryId").toString(), id);
+        QVERIFY(window->property("currentId").toString().isEmpty());
+        if (selectAll) {
+            QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+            QCOMPARE(window->property("currentId").toString(), id);
+        }
+        QTest::mouseMove(window, center(organize));
+        QTest::mouseClick(window, Qt::LeftButton, {}, center(organize));
+        const QString label = selectAll ? QStringLiteral("反选") : QStringLiteral("取消选择");
+        const auto menuItem = [&]() -> QQuickItem * {
+            for (auto *item : window->findChildren<QQuickItem *>()) {
+                if (item->isVisible() && item->property("text").toString() == label)
+                    return item;
+            }
+            return nullptr;
+        };
+        QTRY_VERIFY(menuItem());
+        QTest::mouseClick(window, Qt::LeftButton, {}, center(menuItem()));
+    }
+    QTRY_VERIFY(window->property("currentId").toString().isEmpty());
+    QVERIFY(window->property("factoryId").toString().isEmpty());
+    QVERIFY(panel.store.prepareAndWait(id));
+    QCOMPARE(panel.store.item(id).value(QStringLiteral("text")).toString(), mime.text());
+    QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+    QTRY_COMPARE(window->property("factoryId").toString(), id);
 }
 
 void DeskTest::invalidBatchAndFailedWritesDoNotLoseState()
