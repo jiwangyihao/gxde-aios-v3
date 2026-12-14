@@ -184,14 +184,18 @@ void PortalPlacement::beginManual(QWindow *window, bool fitToContent)
         // A native move to another live screen needs accepting even if the subsequent
         // DPI refit puts the client at exactly the same position. Removing an output
         // or confirming one of our own layout requests is not a new selection.
-        m_nativeScreenMove = positionSupported() && screen && m_screen && normal()
+        const bool lostOutput = m_screen && !QGuiApplication::screens().contains(m_screen);
+        m_nativeScreenMove = positionSupported() && screen && m_screen && !lostOutput && normal()
             && !m_postExpose && !m_requested.isValid() && m_presented.isValid()
-            && m_window->position() != m_presented.topLeft() && QGuiApplication::screens().contains(m_screen);
+            && m_window->position() != m_presented.topLeft();
         if (m_nativeScreenMove) {
             m_offset = m_window->frameGeometry().topLeft() - manualWorkArea(*screen).offsetOrigin;
             m_hasOffset = true;
         }
         watchScreen(screen);
+        // X11 can expose the WM's temporary rescue position before a zero timer
+        // runs. Project the old preference now; later DPI updates still coalesce.
+        if (lostOutput && isX11() && normal()) fit();
         scheduleFit();
     });
     fit(); // Refit once exposed, when native decoration margins are available.
