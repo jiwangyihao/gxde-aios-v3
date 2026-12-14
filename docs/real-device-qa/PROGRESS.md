@@ -1,14 +1,23 @@
 # 实机与视觉验收进度
 
-**功能实机通过 96/144，余 48 项。原版视觉并排已签收 4/4 组。** F111 已取消，不计入分母。[视觉签收时的 57 项快照](https://github.com/jiwangyihao/gxde-aios-v3/blob/7c811d042ce309070ca09a4e34897b44695651bc/README.md) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [当前实机图库和逐图换图表](GXDE-VISUAL-IMAGES.md)。
+**功能实机通过 97/144，余 47 项。原版视觉并排已签收 4/4 组。** F111 已取消，不计入分母。[视觉签收时的 57 项快照](https://github.com/jiwangyihao/gxde-aios-v3/blob/7c811d042ce309070ca09a4e34897b44695651bc/README.md) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [当前实机图库和逐图换图表](GXDE-VISUAL-IMAGES.md)。
 
-**当前图库收录 32 张实机图。** [新版设置](GXDE-VISUAL-IMAGES.md#设置新状态待原机补拍)与展开的聊天页按状态单独验收。
+**当前图库收录 34 张实机图。** [新版设置](GXDE-VISUAL-IMAGES.md#设置新状态待原机补拍)与展开的聊天页按状态单独验收。
+
+## 传送门多格式复制
+
+**F041 已在 GXDE OS 实机通过。** [修复版 `9a76c281`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9a76c2813569c98c20234c54c93acbf59a57a4d9)在同一窗口完成了以下五次复制。独立读取器逐次核对系统剪贴板，每次复制前后的选中项一致。
+
+- **[链接名称和 Markdown](images/current-portal-link-name.png)**：复制名称得到 `Blue Notes.pdf`。复制 Markdown 得到 `[Blue Notes.pdf](<https://papers.invalid/Blue%20Notes.pdf?item=A%2FB#Leaf>)`，目标保留原来的转义、查询和片段。
+- **[图片路径和原件](images/current-portal-image-original.png)**：复制文件路径得到所选源图的路径，复制原件得到保留副本的文件地址和 PNG 数据。移走源图后再次复制原件，两次读到的 92 字节都与原图相同。
+
+此前在 [R28](https://github.com/jiwangyihao/gxde-aios-v3/commit/a19840981b9abb95d926d324908aec7906f7a995) 上已核对勾选、反选、清空、结果选文与全文，以及普通文件、链接原文和包装地址。清空选区或无法解码时，原剪贴板内容保持不变。
+
+**另一个待修问题：转发到聊天时退出异常。** 单独补拍[包装地址的操作入口](images/visual-005-actions.png)时，传送门显示 `demo.txt`，没有打开链接。随后启动的 `--chat` 转发进程收到 `SIGSEGV`。上面五次复制所在的场次正常退出。
 
 ## 传送门批量菜单
 
 在 GXDE OS 上拖入一张图片，再粘贴并勾选一条文本。指针停在「暂存区批量操作」按钮上，等提示出现后打开菜单，保持指针不动。[修复后](https://github.com/jiwangyihao/gxde-aios-v3/commit/26876a7585090fae398234c7e99504cd67dd4ab3)，提示随菜单打开而收起，[首项「粘贴原始图片、文件或文本」完整可见](images/current-portal-batch.png)。关闭菜单后重新悬停，提示恢复。
-
-F041 已验勾选、反选、取消选择和结果复制。链接名称、Markdown、图片路径和原件复制仍待修复复验。
 
 ## 账号被替换时的保护与传送门服务提示
 
@@ -564,9 +573,9 @@ F136 的同版原批次在“添加文件”处停止。驱动等待同进程可
 | 操作前 | 操作后 |
 | --- | --- |
 | ![分词初始未选](images/visual-001-words-default.png) | ![跨行滑过四个词后高亮，计数为四](images/visual-001-words-selected.png) |
-| ![查看地址、复制地址、整理空白和起草待办均未折行](images/visual-005-actions.png) | ![真实地址正文完整，底部为确定和复制](images/visual-005-address.png) |
+| ![查看地址、复制地址、整理空白和起草待办均未折行](https://raw.githubusercontent.com/jiwangyihao/gxde-aios-v3/7d8a15e1e7a68c27494d391a2c1ee43a6fc0049a/docs/real-device-qa/images/visual-005-actions.png) | ![真实地址正文完整，底部为确定和复制](images/visual-005-address.png) |
 
-按独立窗口几何复扫未经合成的 RGBA：四帧的内框全透明像素均为 0。品红衬底和原位 4× 圆角裁图用于目检，未把阴影边缘的半透明像素误判为内框透底。以上是视觉验收，不据此新增任何功能整行。
+新版传送门会把链接名称和原始地址分开显示。[查看新版实测](#传送门多格式复制)。
 
 ## 联合版：用同一张摄影壁纸复查首页和菜单
 
