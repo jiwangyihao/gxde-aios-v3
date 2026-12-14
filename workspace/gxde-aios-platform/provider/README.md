@@ -74,8 +74,10 @@ The native local dialog grants a time-limited lease for one selected window;
 each input needs a separate native confirmation. DSH binds the lease to the
 requesting live Agent, not its reusable session ID. Agent disposal releases an
 idle lease or stops pending work. Provider unload cancels and drains image
-admission before releasing the exclusive slot. Observation is not permission to input. Ambiguous or
-unsupported window operations must stay unavailable. A stop is terminal for
+admission and waits for any issued stop, even when no supervised child ran.
+Persistence failure still rejects the stop request; only after settlement can
+another provider take the slot. Observation is not permission to input.
+Ambiguous or unsupported window operations must stay unavailable. A stop is terminal for
 that provider lifetime: no automatic restart, renew or remote reset. A tool
 receipt reporting dispatch is not proof of what an application received.
 

@@ -74,6 +74,7 @@ export class NativeSession {
     }))
   }
   #stopping = false
+  #disposed = false
   #emergency
   #signalStop(byte) {
     const pipe = this.#child?.stdio[3]
@@ -81,6 +82,7 @@ export class NativeSession {
   }
   #requestStop() {
     if (this.#emergency) return this.#emergency
+    if (this.#disposed) return Promise.reject(Error('Native desktop session is disposed'))
     // Install the receipt before notifying synchronous subscribers. The byte
     // interrupts pending input; only --stop confirms that the lock persisted.
     const persisted = Promise.resolve().then(() => runFile(this.#exe, ['--stop'], {
@@ -95,6 +97,7 @@ export class NativeSession {
     return this.#emergency
   }
   async stop() {
+    if (this.#stopping) return this.#closed
     this.#stopping = this.#blocked = true
     const child = this.#child
     this.#signalStop()
@@ -102,6 +105,13 @@ export class NativeSession {
     if (!child) return
     const timeout = setTimeout(() => { child.kill('SIGKILL') }, 3500); timeout.unref()
     try { await this.#closed } finally { clearTimeout(timeout) }
+  }
+  async dispose() {
+    // The stop-only process can outlive the supervised child, or run without one.
+    // Join it only at final unload, never from the interrupt path that starts it.
+    await this.stop()
+    this.#disposed = true
+    await this.#emergency
   }
   async call(method, params, signal) {
     signal?.throwIfAborted()

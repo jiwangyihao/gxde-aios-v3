@@ -49,9 +49,9 @@ export function apply(ctx, config = {}) {
     const session = new NativeSession(helper)
     const lifetime = new AbortController()
     let lease, frame, pending, connected = false
-    // Cordis unwinds this group in reverse. Keep the slot until native work and image admission have settled.
+    // Cordis unwinds in reverse. Even a failed stop must settle before the slot is released.
     yield async () => {
-      await Promise.allSettled([session.stop(), pending?.done])
+      await Promise.allSettled([session.dispose(), pending?.done])
     }
     yield ctx.provide('gxdeDesktopSafety', session.safety)
     yield session.safety.subscribe(view => {
