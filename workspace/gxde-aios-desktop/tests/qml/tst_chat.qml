@@ -1827,6 +1827,25 @@ TestCase {
         compare(f.engine.selectedSessionId, "B")
         tryVerify(() => orderItem(f, data.id).actionButton.activeFocus)
     }
+    function test_sessionMenuConflictNamesMovedRow_data() {
+        return [{tag: "titled", title: "榆树", expected: "榆树"},
+                {tag: "empty", title: "", expected: "未命名会话"},
+                {tag: "id-only", title: "D", expected: "未命名会话"}]
+    }
+    function test_sessionMenuConflictNamesMovedRow(data) {
+        const f = orderFixture()
+        f.engine.sessions.setProperty(orderModelIndex(f, "D"), "title", data.title)
+        const action = openSessionAction(f, "D", "sessionMoveUpAction")
+        mouseClick(action)
+        tryVerify(() => !action.menu.opened)
+        compare(f.engine.orderMoves.length, 1)
+        compare(f.engine.orderMoves[0].sessionId, "D")
+        f.engine.sessionOrderFailed("D", "workspace/order-conflict: source D")
+        const error = findChild(f.nav, "sessionOrderError")
+        tryVerify(() => error.visible)
+        compare(error.text, "「" + data.expected + "」的顺序已更新，请重新打开会话操作菜单。")
+        compare(f.engine.selectedSessionId, "B")
+    }
     function test_sessionMenuFocusFollowsOrderFeed_data() {
         return [{tag: "still-on-button"}, {tag: "left-list", leave: true}]
     }
@@ -1913,6 +1932,7 @@ TestCase {
     }
     function test_navigationGripKeepsObservedOrderAcrossDelegateReplacement() {
         const f = orderFixture()
+        f.engine.sessions.setProperty(orderModelIndex(f, "D"), "title", "榆树")
         pressOrderGrip(f, "D")
         const before = orderPoint(f, "B", 0.25)
         mouseMove(f.list, before.x, before.y, 20)
@@ -1923,8 +1943,7 @@ TestCase {
         f.engine.sessionOrderFailed("D", "workspace/order-conflict: source D")
         const error = findChild(f.nav, "sessionOrderError")
         tryVerify(() => error.visible)
-        verify(error.text.indexOf("会话 D") >= 0)
-        verify(error.text.indexOf("重新拖动") >= 0)
+        compare(error.text, "「榆树」的顺序已更新，请按新顺序重新拖动。")
         compare(orderIds(f), ["D", "A", "B", "C", "X"])
     }
     function test_navigationGripIgnoresOutOfScopeFailures_data() {

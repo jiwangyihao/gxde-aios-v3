@@ -235,7 +235,9 @@ GX.Frame {
         if (!workspace || !workspace.orderRevision || !workspace.sessionIds
                 || workspace.sessionIds.indexOf(item.sessionId) < 0) return null
         // Capture only stable values, never a delegate, row index or live revision binding.
+        const title = item.title.trim()
         return {sessionId: item.sessionId, workspaceId: item.workspaceId,
+                title: title && title !== item.sessionId ? title : qsTr("未命名会话"),
                 observedOrder: Array.from(workspace.sessionIds), epoch: engine.connectionEpoch,
                 revision: workspace.orderRevision, workspaceFilter: workspaceFilter, showArchived: showArchived}
     }
@@ -380,8 +382,8 @@ GX.Frame {
             if (!root.orderScopeValid(submitted)) return
             if (reason.indexOf("workspace/order-conflict") < 0) root.orderError = reason
             else root.orderError = submitted.fromMenu
-                ? qsTr("会话 %1 的顺序已更新，请重新打开会话操作菜单。").arg(sessionId)
-                : qsTr("会话 %1 的顺序已更新，请按新顺序重新拖动。").arg(sessionId)
+                ? qsTr("「%1」的顺序已更新，请重新打开会话操作菜单。").arg(submitted.title)
+                : qsTr("「%1」的顺序已更新，请按新顺序重新拖动。").arg(submitted.title)
         }
     }
 
