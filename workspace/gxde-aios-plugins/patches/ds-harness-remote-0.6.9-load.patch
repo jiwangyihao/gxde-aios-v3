@@ -1,0 +1,111 @@
+diff --git a/dist/index.js b/dist/index.js
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -85604,6 +85604,7 @@
+     mode: mode.optional()
+   }).strict(),
+   "session/load": external_exports.object({
++    workspacePath: cwd.optional(),
+     sessionId: id2,
+     backend: backendId.optional()
+   }).strict(),
+@@ -101661,7 +101662,7 @@
+       }
+     } : {},
+     agentCapabilities: {
+-      ...typeof caps.loadSession === "boolean" ? { loadSession: caps.loadSession } : {},
++      ...typeof caps.loadSession === "boolean" || rawInfo?.name === "deepseek-harness-acp" ? { loadSession: caps.loadSession === true } : {},
+       ...promptCaps ? {
+         promptCapabilities: {
+           ...typeof promptCaps.image === "boolean" ? { image: promptCaps.image } : {},
+@@ -102216,7 +102217,8 @@
+       return {};
+     }
+     const budget = timeoutMs ?? (method === "session/prompt" ? ACP_PROMPT_TIMEOUT_MS : ACP_REQUEST_TIMEOUT_MS);
+-    const provisionalLoad = Boolean(backend && method === "session/load" && id7 && !this.modelStates.has(id7));
++    const restore = method === "session/load" || method === "session/resume";
++    const provisionalLoad = Boolean(backend && restore && id7 && !this.modelStates.has(id7));
+     if (provisionalLoad && backend && id7) {
+       this.modelStates.set(id7, new AcpSessionModelState(backend));
+     }
+@@ -102227,14 +102229,14 @@
+       if (provisionalLoad && id7) this.modelStates.delete(id7);
+       throw error62;
+     }
+-    if (backend && (method === "session/new" || method === "session/load" || method === "session/fork")) {
++    if (backend && (method === "session/new" || restore || method === "session/fork")) {
+       const returnedId = isRecord17(result) && typeof result.sessionId === "string" ? result.sessionId : void 0;
+-      const sessionId = method === "session/load" ? id7 : returnedId;
++      const sessionId = restore ? id7 : returnedId;
+       if (!this.ready || !sessionId || returnedId && returnedId !== sessionId) {
+         if (provisionalLoad && id7) this.modelStates.delete(id7);
+         throw new CursorAcpError("ACP_INVALID_SESSION", "ACP returned an invalid session.");
+       }
+-      const state2 = (method === "session/load" ? this.modelStates.get(sessionId) : void 0) ?? new AcpSessionModelState(backend);
++      const state2 = (restore ? this.modelStates.get(sessionId) : void 0) ?? new AcpSessionModelState(backend);
+       state2.update(result);
+       this.modelStates.set(sessionId, state2);
+     }
+@@ -104246,6 +104248,12 @@
+   get label() {
+     return ADAPTER_LABELS[this.modelLabel] ?? this.modelLabel;
+   }
++  get dshAgent() {
++    return this.initMetadata?.agentInfo?.name === "deepseek-harness-acp";
++  }
++  requireReplay() {
++    if (this.capabilities().loadSession === false) throw new RpcError("ACP_HISTORY_UNAVAILABLE", "This ACP agent does not support session/load history replay.");
++  }
+   onInbound(handler) {
+     this.claudeInboundHandlers.add(handler);
+     return () => this.claudeInboundHandlers.delete(handler);
+@@ -104253,7 +104261,11 @@
+   async call(method, params, timeoutMs) {
+     if (this.shuttingDown) throw new CursorAcpError("ACP_CLOSED", `${this.label} ACP is closed.`);
+     const id7 = params?.sessionId;
+-    if (method === "session/load" && typeof id7 === "string") {
++    if (this.dshAgent && this.liveHistoryCollectors.has(id7) && ["session/prompt", "session/load", "session/resume"].includes(method)) {
++      throw new CursorAcpError("ACP_SESSION_BUSY", "History replay is in progress.");
++    }
++    if ((method === "session/load" || method === "session/resume") && typeof id7 === "string") {
++      if (method === "session/load" && this.dshAgent) this.requireReplay();
+       if (this.live.has(id7)) {
+         if (!this.liveHistoryCollectors.has(id7)) this.clearLoadSuppression(id7);
+         return this.live.get(id7);
+@@ -104464,7 +104476,7 @@
+   }
+   /** Keeps at most one warm idle history reader ready for the next `history()` call. */
+   prewarmHistory() {
+-    if (this.shuttingDown || !this.isReady() || this.prewarmedHistory !== void 0 || this.retiringHistoryStops.size >= 2) return;
++    if (this.dshAgent || this.shuttingDown || !this.isReady() || this.prewarmedHistory !== void 0 || this.retiringHistoryStops.size >= 2) return;
+     const client = this.makeClient();
+     const timer2 = setTimeout(() => {
+       if (this.prewarmedHistory === entry) this.discardPrewarmedHistory();
+@@ -104509,9 +104521,15 @@
+     });
+     this.retiringHistoryStops.add(promise2);
+   }
+-  /** One temporary process, separate from all live sessions (including active prompts). */
+   async history(sessionId, cwd2, signal) {
+     signal?.throwIfAborted();
++    if (this.dshAgent) {
++      this.requireReplay();
++      // DSH holds the durable writer until close. Collect replay on its owning connection.
++      if (this.modelBusy.has(sessionId) || this.loads.has(sessionId)) throw new CursorAcpError("ACP_SESSION_BUSY", "The ACP session is busy.");
++      if (!this.live.has(sessionId)) this.checkSessionLimit();
++      return this.readLiveHistory(sessionId, cwd2, signal);
++    }
+     if (this.shuttingDown) throw new CursorAcpError("ACP_CLOSED", `${this.label} ACP is closed.`);
+     if (this.historyReading) throw new CursorAcpError("ACP_PROCESS_LIMIT", `A ${this.label} history read is already in progress.`);
+     this.historyReading = true;
+@@ -108781,7 +108799,9 @@
+           if (preparation.cancelled) return { accepted: false, stopReason: "cancelled" };
+           assertCurrent();
+           diagnosticScope.authorized = true;
+-          await task.client.call("session/load", { sessionId, cwd: cwd2, mcpServers: [] });
++          // Prompt admission needs only context. Never substitute resume for a history request.
++          const resume = task.client.dshAgent && task.client.capabilities().sessionCapabilities?.resume === true;
++          await task.client.call(resume ? "session/resume" : "session/load", { sessionId, cwd: cwd2, mcpServers: [] });
+           if (preparation.cancelled) return { accepted: false, stopReason: "cancelled" };
+           assertCurrent();
+         } catch (error62) {

@@ -1,0 +1,123 @@
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -11,6 +11,7 @@
+ import { validateHeaderName, validateHeaderValue } from "node:http";
+ import * as McpClient from "@deepseek-ai/dsh-mcp-client";
+ import { installModelSelection } from "@deepseek-ai/dsh-agent";
++import { readColdSessionLog } from "@deepseek-ai/dsh-session-query";
+ //#region lib/types/content.js
+ /** ACP wire-content admission and projection owned by the ACP adapter. @module */
+ /** Raster formats shared by ACP image blocks and the core attachment vocabulary. */
+@@ -1061,6 +1062,7 @@
+ 		if (closed) throw internalError("the ACP bridge has been disposed");
+ 	};
+ 	const requireSession = (sessionId) => {
++		if (activating.has(sessionId)) throw invalidParams("session activation is in progress");
+ 		const record = sessions.get(sessionId);
+ 		if (record === void 0) throw invalidParams(`unknown session: ${sessionId}`);
+ 		return record;
+@@ -1114,6 +1116,45 @@
+ 			return outcome.optionId === "allow-once" ? "allowed-once" : "rejected";
+ 		});
+ 	});
++	// Read the same durable stream that DSH restored. Never enqueue a prompt or run a tool.
++	const replayHistory = async (record, signal) => {
++		const session = record.agent.session;
++		await ctx.sessions.flush(session);
++		const { header, events } = await readColdSessionLog(persistence, session.id, signal);
++		if (header.id !== session.id || header.origin === "subagent" || !await sameDirectory(header.cwd, session.header.cwd) || events.length !== session.seq) {
++			throw internalError("session changed during history load");
++		}
++		// A failed delivery must fail load, unlike a best-effort live update.
++		const send = (update) => {
++			signal?.throwIfAborted();
++			assertOpen();
++			return conn.notify(methods.client.session.update, { sessionId: session.id, update });
++		};
++		for (const event of events) {
++			if (event.type === "tool/call") {
++				await send(toolCallUpdate(event));
++				continue;
++			}
++			if (event.type !== "user/message" && event.type !== "assistant/message" && event.type !== "tool/result") continue;
++			const message = session.deriveEventMessage(event);
++			if (!message) continue;
++			if (event.type === "user/message") {
++				// DSH also records runtime context under user/message. It isn't human input.
++				if (message.source.kind !== "user") continue;
++				for (const block of message.content) {
++					const content = await assistantBlockToAcp(ctx, block);
++					if (content) await send({ sessionUpdate: "user_message_chunk", messageId: message.id, content });
++				}
++			} else if (event.type === "assistant/message") {
++				// Do not attribute today's context occupancy to past messages.
++				for (const update of await assistantUpdates(ctx, session, { data: { message } })) await send(update);
++			} else {
++				await send(await toolResultUpdate(ctx, { data: { message } }));
++			}
++		}
++		signal?.throwIfAborted();
++		assertOpen();
++	};
+ 	const implementation = {
+ 		async initialize(_params) {
+ 			imagePromptEnabled = await supportsAcpImagePrompts(ctx, config.provider, config.model);
+@@ -1124,6 +1165,7 @@
+ 					version: "0.0.1"
+ 				},
+ 				agentCapabilities: {
++					loadSession: true,
+ 					mcpCapabilities: { http: true },
+ 					promptCapabilities: {
+ 						image: imagePromptEnabled,
+@@ -1181,10 +1223,24 @@
+ 				throw error;
+ 			}
+ 		},
+-		async resumeSession(params, signal) {
++		async resumeSession(params, signal, replay = false) {
+ 			assertOpen();
+ 			validateWorkspaceParams(params);
+ 			const sessionId = brandString(params.sessionId);
++			// A history refresh on the same connection must not acquire a second writer.
++			if (replay && sessions.has(sessionId)) {
++				const record = requireSession(sessionId);
++				if (record.inflight || record.closing || params.mcpServers.length) throw invalidParams("cannot reload an active session with a pending turn or new MCP servers");
++				activating.add(sessionId);
++				try {
++					if (!await sameDirectory(record.agent.session.header.cwd, params.cwd)) throw invalidParams("session cwd does not match");
++					const configOptions = await record.configOptions(signal);
++					await replayHistory(record, signal);
++					return { configOptions };
++				} finally {
++					activating.delete(sessionId);
++				}
++			}
+ 			if (sessions.has(sessionId) || activating.has(sessionId) || ctx.sessions.get(sessionId) !== void 0) throw invalidParams(`session is already active: ${sessionId}`);
+ 			activating.add(sessionId);
+ 			return (async () => {
+@@ -1218,10 +1274,12 @@
+ 				}
+ 				sessions.set(sessionId, record);
+ 				try {
+-					return { configOptions: await record.configOptions(signal) };
++					const configOptions = await record.configOptions(signal);
++					if (replay) await replayHistory(record, signal);
++					return { configOptions };
+ 				} catch (error) {
+ 					sessions.delete(sessionId);
+-					await record.close("session/resume option discovery failed");
++					await record.close("session activation failed");
+ 					throw error;
+ 				}
+ 			})().finally(() => {
+@@ -1295,7 +1353,7 @@
+ 	const connection = agent({ name: "deepseek-harness-acp" }).onRequest(methods.agent.initialize, ({ params }) => implementation.initialize(params)).onRequest(methods.agent.authenticate, async ({ params }) => {
+ 		await implementation.authenticate(params);
+ 		return {};
+-	}).onRequest(methods.agent.session.new, ({ params, signal }) => implementation.newSession(params, signal)).onRequest(methods.agent.session.list, ({ params, signal }) => implementation.listSessions(params, signal)).onRequest(methods.agent.session.resume, ({ params, signal }) => implementation.resumeSession(params, signal)).onRequest(methods.agent.session.close, ({ params }) => implementation.closeSession(params)).onRequest(methods.agent.session.setConfigOption, ({ params, signal }) => implementation.setSessionConfigOption(params, signal)).onRequest(methods.agent.session.prompt, ({ params, signal }) => implementation.prompt(params, signal)).onNotification(methods.agent.session.cancel, ({ params }) => implementation.cancel(params)).connect(stream);
++	}).onRequest(methods.agent.session.new, ({ params, signal }) => implementation.newSession(params, signal)).onRequest(methods.agent.session.list, ({ params, signal }) => implementation.listSessions(params, signal)).onRequest(methods.agent.session.load, ({ params, signal }) => implementation.resumeSession(params, signal, true)).onRequest(methods.agent.session.resume, ({ params, signal }) => implementation.resumeSession(params, signal)).onRequest(methods.agent.session.close, ({ params }) => implementation.closeSession(params)).onRequest(methods.agent.session.setConfigOption, ({ params, signal }) => implementation.setSessionConfigOption(params, signal)).onRequest(methods.agent.session.prompt, ({ params, signal }) => implementation.prompt(params, signal)).onNotification(methods.agent.session.cancel, ({ params }) => implementation.cancel(params)).connect(stream);
+ 	const conn = connection.client;
+ 	let quiescing;
+ 	const quiesce = () => {
