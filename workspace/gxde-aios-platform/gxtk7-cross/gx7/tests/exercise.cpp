@@ -266,6 +266,52 @@ void checkTitlebarWindowManager(QQuickWindow *window, QQuickItem *titlebar, Inpu
     report.require(input.activate(window) && QTest::qWaitForWindowExposed(window),
                    "recover-after-minimize", "Restored the test-owned window for the final close-button check");
 }
+
+void exerciseAppearance(QQmlEngine &engine, Input &input, QObject *theme, Report &report, bool probeEffects)
+{
+    QQmlComponent component(&engine, QUrl("qrc:/gx7/window/AppearanceWindow.qml"));
+    std::unique_ptr<QObject> owner(component.create());
+    auto *window = qobject_cast<QQuickWindow *>(owner.get());
+    report.require(window && QTest::qWaitForWindowExposed(window), "appearance-window", componentErrors(component));
+    auto *agent = objectProperty(window, "windowAgent");
+    report.require(agent && eventually([&] { return agent->property("ready").toBool(); }) && input.activate(window),
+                   "appearance-agent", "QWindowKit attached to the exposed GXMainWindow");
+
+    const auto background = [&](const QString &mode, bool dark) {
+        input.click(named(window, "theme-" + mode, report));
+        report.require(eventually([&] { return !theme->property("followSystem").toBool()
+                       && theme->property("isDark").toBool() == dark; }), "appearance-" + mode,
+                       "The radio button selects a local theme");
+        const QImage image = capture(window, "appearance-" + mode, report);
+        const QRectF frame = window->property("frameRect").toRectF();
+        const QPointF point(frame.left() + 14, frame.center().y());
+        return image.pixelColor((point * window->devicePixelRatio()).toPoint()).lightness();
+    };
+    const int light = background("light", false);
+    const int dark = background("dark", true);
+    report.require(light > dark + 80, "appearance-frame-repaint", "The frame fill itself changed, not just the selection");
+    input.click(named(window, "theme-follow", report));
+    report.require(eventually([&] { return theme->property("followSystem").toBool()
+                   && theme->property("isDark").toBool() == theme->property("systemDark").toBool(); }),
+                   "appearance-follow", "The window resumes the system theme");
+
+    if (probeEffects) {
+        auto *glass = named(window, "window-blur", report);
+        auto *corners = named(window, "small-corners", report);
+        input.click(glass);
+        report.require(eventually([&] { return window->property("enableBlurWindow").toBool(); }),
+                       "appearance-request-blur", "Requested blur on this window only");
+        input.click(corners);
+        report.require(eventually([&] { return window->property("windowRadius").toInt() == 8; }),
+                       "appearance-small-radius", "Explicitly requested the smaller frame");
+        input.click(glass);
+        input.click(corners);
+        report.require(eventually([&] { return !window->property("enableBlurWindow").toBool()
+                       && !window->property("blurActive").toBool() && window->property("windowRadius").toInt() == 12; }),
+                       "appearance-clear-blur", "Returned to opaque GXTK7 decoration, including after a declined request");
+    }
+    window->close();
+}
 } // namespace
 
 void exercise(QQmlEngine &engine, const QString &settingsFile, Report &report,
@@ -430,5 +476,6 @@ void exercise(QQmlEngine &engine, const QString &settingsFile, Report &report,
     report.record("desktop-native-integration", "os-unverified", "Private Xvfb/Openbox evidence does not certify a real desktop, Windows/macOS snap UI, compositor shadows, precision blur or occlusion");
     input.click(qobject_cast<QQuickItem *>(objectProperty(titlebar, "closeButton")));
     report.require(eventually([&] { return !window->isVisible(); }), "genuine-csd-close", "The actual CSD close button closed the main window");
+    exerciseAppearance(engine, input, theme, report, probeEffects);
 }
 } // namespace gx7test

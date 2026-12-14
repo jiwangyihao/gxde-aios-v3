@@ -21,6 +21,8 @@ qt_add_resources(gx7-installed-consumer consumer-fixtures
     PREFIX /gx7/tests
     FILES Consumer.qml upstream-inventory.json
 )
+qt_add_resources(gx7-installed-consumer appearance
+    PREFIX /gx7 BASE "${CMAKE_CURRENT_SOURCE_DIR}/.." FILES ../window/AppearanceWindow.qml)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
     set_target_properties(gx7-installed-consumer PROPERTIES

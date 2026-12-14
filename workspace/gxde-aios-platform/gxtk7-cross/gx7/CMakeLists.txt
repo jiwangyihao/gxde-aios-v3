@@ -87,3 +87,30 @@ execute_process(COMMAND "@Python3_EXECUTABLE@" -B "@GX7_PORT_DIR@/layout.py"
 string(CONFIGURE "${_emit}" _emit @ONLY)
 file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/gx7-install-$<CONFIG>.cmake" CONTENT "${_emit}")
 install(SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/gx7-install-$<CONFIG>.cmake")
+
+option(GX7_BUILD_WINDOW "Build and install the interactive GXTK7 appearance window" OFF)
+if(GX7_BUILD_WINDOW)
+    qt_add_executable(gx7-window WIN32 MACOSX_BUNDLE window/main.cpp)
+    target_link_libraries(gx7-window PRIVATE Qt6::Quick Qt6::QuickControls2)
+    qt_add_resources(gx7-window appearance PREFIX /gx7 FILES window/AppearanceWindow.qml)
+    # Load the real dynamic plugin, never a second registration of its backing library.
+    add_dependencies(gx7-window ${_plugin})
+    if(APPLE)
+        set(_entry_dir "gx7-window.app/Contents/MacOS")
+        set_target_properties(gx7-window PROPERTIES
+            MACOSX_BUNDLE_GUI_IDENTIFIER org.gxde.gx7-window
+            INSTALL_RPATH_USE_LINK_PATH TRUE
+            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<0:>")
+    else()
+        set(_entry_dir "${CMAKE_INSTALL_BINDIR}")
+        set(_runtime "${CMAKE_BINARY_DIR}/${_entry_dir}/$<0:>")
+        set_target_properties(gx7-window PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${_runtime}")
+        if(WIN32)
+            # The Windows loader needs both DLLs next to the build-tree EXE too.
+            set_target_properties(bernese gxde_style_plugin PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${_runtime}")
+        endif()
+    endif()
+    file(RELATIVE_PATH _to_prefix "${CMAKE_BINARY_DIR}/${_entry_dir}" "${CMAKE_BINARY_DIR}")
+    target_compile_definitions(gx7-window PRIVATE GX7_TO_PREFIX="${_to_prefix}")
+    install(TARGETS gx7-window BUNDLE DESTINATION . RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+endif()
