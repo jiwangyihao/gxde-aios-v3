@@ -53,6 +53,49 @@ test('installed profile loads the bundle, one registry and its tool guidance wit
   assert.equal(tools.get('gxde_desktop_acquire'), undefined)
 })
 
+test('installed provider: late tool collision rolls back only the failed mount', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'gxde-rollback-'))
+  t.after(() => rm(dir, { recursive:true, force:true }))
+  const root = join(dir, 'root.json')
+  await writeRows(root, ['system-prompt', 'tools', 'tool-executor-native', 'computer-use']
+    .map(id => ({ id, name:'@deepseek-ai/dsh-' + id })))
+  const host = await boot('n06-rollback', root, [], undefined, anchor)
+  try {
+    const provider = await import(pathToFileURL(requireHost.resolve(pkg)))
+    const config = { helperPath:await realpath(inputHelper) }
+    const tools = host.get('tools'), prompt = host.get('systemPrompt')
+    const surface = async () => {
+      const { sections, tools } = await prompt.assemble()
+      return { sections:sections.map(s => s.name), tools:tools.map(t => t.name) }
+    }
+    const empty = await surface()
+    // Keep a real installed definition registered independently, after its original owner unloads.
+    const original = await host.plugin(provider, config)
+    const installed = await surface()
+    const key = tools.get('gxde_desktop_key')
+    await original.dispose()
+    const release = tools.register(key)
+    const occupied = await surface()
+    const failed = host.plugin(provider, config)
+    await assert.rejects(failed.await(), /tool "gxde_desktop_key" is already registered/)
+    registration(host, false)
+    assert.equal(tools.get(key.name), key)
+    assert.deepEqual(await surface(), occupied)
+
+    await release()
+    const replacement = await host.plugin(provider, config)
+    const safety = host.get('gxdeDesktopSafety')
+    await failed.dispose()
+    registration(host, true)
+    assert.equal(host.get('gxdeDesktopSafety'), safety)
+    assert.notEqual(tools.get(key.name), key)
+    assert.deepEqual(await surface(), installed)
+    await replacement.dispose()
+    registration(host, false)
+    assert.deepEqual(await surface(), empty)
+  } finally { await host.fiber.dispose() }
+})
+
 test('installed provider: per-host activation through a native Include', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'gxde-activation-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
