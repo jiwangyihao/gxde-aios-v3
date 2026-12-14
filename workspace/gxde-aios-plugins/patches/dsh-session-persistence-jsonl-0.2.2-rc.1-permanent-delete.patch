@@ -9,7 +9,40 @@ diff --git a/lib/index.js b/lib/index.js
  /**
  * The JSONL session handle. Mutations serialize on a per-handle promise
  * chain; reads re-scan the artifact on demand and never observe a shorter log
-@@ -163,7 +164,7 @@
+@@ -128,14 +129,24 @@
+ 	* @param options - optional cancellation observed before the barrier starts.
+ 	*/
+ 	flush(options) {
+-		return this.run("flush", async () => {
+-			options?.signal?.throwIfAborted();
+-			if (this.access !== "write") throw new SessionReadOnlyError(this.id, "flush");
+-			if (this.state.materialized) return;
+-			await this.ensureLease();
+-			await this.storage.persistHeader(this.header, this.state.inheritedEventCount);
+-			this.state.materialized = true;
+-		});
++		return this.run("flush", () => {
++			options?.signal?.throwIfAborted();
++			if (this.access !== "write") throw new SessionReadOnlyError(this.id, "flush");
++			return this.ensureMaterialized();
++		});
++	}
++	async ensureMaterialized() {
++		if (this.state.materialized) return;
++		await this.ensureLease();
++		await this.storage.persistHeader(this.header, this.state.inheritedEventCount);
++		this.state.materialized = true;
++	}
++	// Only the live writer can join teardown. Direct handle operations still require an open handle.
++	async flushLive() {
++		if (this.closing === void 0) await this.drainLive();
++		// Admit the barrier synchronously. close() waits on this chain, so never join it from inside the queue.
++		if (this.closing === void 0) await this.enqueueChain(() => this.ensureMaterialized());
++		return this.closing;
+ 	}
+ 	/**
+ 	* Release the handle; see the seam contract. Idempotent and uncancellable.
+@@ -163,7 +174,7 @@
  			const failures = [];
  			if (drainFailure !== void 0) failures.push(drainFailure instanceof Error ? drainFailure : new Error(errorChain(drainFailure)));
  			try {
@@ -18,7 +51,34 @@ diff --git a/lib/index.js b/lib/index.js
  			} catch (releaseFailure) {
  				/* v8 ignore next -- lock releases reject with Error */
  				failures.push(releaseFailure instanceof Error ? releaseFailure : new Error(errorChain(releaseFailure)));
-@@ -2403,6 +2404,12 @@
+@@ -387,10 +398,8 @@
+ 		for (const writer of [...this.writers.values()]) {
+ 			if (writer === null) continue;
+ 			try {
+-				await writer.drainLive();
+-				await writer.flush();
+-			} catch (error) {
+-				if (error instanceof SessionHandleClosedError) continue;
++				await writer.flushLive();
++			} catch (error) {
+ 				errors.push(error);
+ 			}
+ 		}
+@@ -424,12 +433,7 @@
+ 				});
+ 			});
+ 			yield ctx.on("session/flush", (session) => {
+-				const writer = writers.get(session.id);
+-				if (writer === null || writer === void 0) return void 0;
+-				return (async () => {
+-					await writer.drainLive();
+-					await writer.flush();
+-				})();
++				return writers.get(session.id)?.flushLive();
+ 			});
+ 			yield ctx.on("session/disposed", (session) => {
+ 				const writer = writers.get(session.id);
+@@ -2403,6 +2407,12 @@
  var JsonlSessionPersistence = class extends SessionPersistence {
  	config;
  	tracker;
@@ -31,7 +91,7 @@ diff --git a/lib/index.js b/lib/index.js
  	/** Backend label for diagnostics and effects; shadows `Service.name` without changing the service key. */
  	name = "session-persistence-jsonl";
  	root;
-@@ -2441,6 +2448,7 @@
+@@ -2441,6 +2451,7 @@
  			isUnsupportedMigrationError: (error) => error instanceof SessionFormatUnsupportedMigrationError
  		};
  		this.assertUsableRoot();
@@ -39,7 +99,7 @@ diff --git a/lib/index.js b/lib/index.js
  	}
  	/**
  	* Refusal-diagnostics hook: the absolute target path, without touching the filesystem.
-@@ -2463,20 +2471,30 @@
+@@ -2463,20 +2474,30 @@
  	* @returns the owned write handle.
  	*/
  	async create(header, options) {
@@ -71,7 +131,7 @@ diff --git a/lib/index.js b/lib/index.js
  	}
  	/**
  	* Open an existing stored session for `read` or single-writer `write`.
-@@ -2489,6 +2507,7 @@
+@@ -2489,6 +2510,7 @@
  		options?.signal?.throwIfAborted();
  		await this.ensureRootEncoding();
  		options?.signal?.throwIfAborted();
@@ -79,7 +139,7 @@ diff --git a/lib/index.js b/lib/index.js
  		const pending = this.tracker.pendingOf(id);
  		if (access === "read") {
  			if (pending !== void 0) return this.tracker.adopt(new JsonlSessionHandle(this, id, pending.header, "read", {
-@@ -2571,6 +2590,7 @@
+@@ -2571,6 +2593,7 @@
  		options?.signal?.throwIfAborted();
  		await this.ensureRootEncoding();
  		options?.signal?.throwIfAborted();
@@ -87,7 +147,7 @@ diff --git a/lib/index.js b/lib/index.js
  		const pending = this.tracker.pendingOf(id);
  		if (pending !== void 0) return {
  			header: pending.header,
-@@ -2641,7 +2661,7 @@
+@@ -2641,7 +2664,7 @@
  				}
  			});
  		}
@@ -96,7 +156,7 @@ diff --git a/lib/index.js b/lib/index.js
  			header: entry.header,
  			revision: entry.revision
  		});
-@@ -3133,6 +3153,7 @@
+@@ -3133,6 +3156,7 @@
  			if (outcome.status === "rejected") throw outcome.reason;
  			const { selected, metadata } = outcome.value;
  			if (metadata === void 0) continue;
@@ -104,7 +164,7 @@ diff --git a/lib/index.js b/lib/index.js
  			if (ids.has(metadata.header.id)) throw new Error(`duplicate JSONL session id "${metadata.header.id}" appears in multiple project directories`);
  			ids.add(metadata.header.id);
  			artifacts.push({
-@@ -3201,6 +3222,14 @@
+@@ -3201,6 +3225,14 @@
  	}
  	/** Atomically write the header line + first batch (temp-write, fsync, publish). */
  	async materialize(meta, inheritedEventCount, events) {
@@ -119,7 +179,7 @@ diff --git a/lib/index.js b/lib/index.js
  		const project = projectDir(this.root, meta.cwd);
  		const dir = sessionDir(this.root, meta.cwd, meta.id);
  		const finalPath = logPath(this.root, meta.cwd, meta.id, this.compression);
-@@ -3450,6 +3479,7 @@
+@@ -3450,6 +3482,7 @@
  	}
  	/** Find the unique authoritative generation for an id across project directories. */
  	async findLog(id, signal) {
@@ -127,7 +187,7 @@ diff --git a/lib/index.js b/lib/index.js
  		const matches = [];
  		for (const project of await this.listProjectDirs(signal)) {
  			signal?.throwIfAborted();
-@@ -3633,18 +3663,23 @@
+@@ -3633,18 +3666,23 @@
  */
  async function apply(ctx, config) {
  	let service;

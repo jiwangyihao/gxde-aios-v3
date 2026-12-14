@@ -159,11 +159,11 @@
     "package": "@deepseek-ai/dsh-session-persistence-jsonl",
     "version": "0.2.2-rc.1",
     "path": "lib/index.js",
-    "author": "PublicOwnerAuthor",
+    "author": "PublicOwnerAuthor; GXDE AIOS contributors",
     "license": "MIT",
     "origin": "independent modification of hash-verified official published source",
     "officialSha256": "69efef5f84dddf947032bc1425067878fa610416c8885acde2ded9b01230c9b7",
-    "resultSha256": "1292cbf26941b9a6afd21d5faff4de0fb99d8bbc73d32db664150e6c5a8ac363",
+    "resultSha256": "91c4243e871c7f8efb41d20341fe81c77a9ba3e3da69f61e13e10b4f8dfdcf4b",
     "officialURL": "https://registry.npmjs.org/@deepseek-ai/dsh-session-persistence-jsonl/-/dsh-session-persistence-jsonl-0.2.2-rc.1.tgz",
     "officialIntegrity": "sha512-HZTI2tikM6osoH+b6OlDppQYMDy6UVn0/s/XRX3TnvbOgO27FmXMlKy93Ma5GgiqWWugzsqyzruB7t1Y3SPS3Q==",
     "originalCopyright": "2026 DeepSeek"

@@ -6,7 +6,8 @@ case "$#:${3-}" in
     2:) kinds='pty headless' ;;
     3:--resume-only) kinds=headless ;;
     3:--arguments-only) kinds=arguments ;;
-    *) echo 'Usage: f113-installed.sh INSTALL_PREFIX NEW_RESULT_DIRECTORY [--resume-only|--arguments-only]' >&2; exit 2 ;;
+    3:--inflight-only) kinds=inflight ;;
+    *) echo 'Usage: f113-installed.sh INSTALL_PREFIX NEW_RESULT_DIRECTORY [--resume-only|--arguments-only|--inflight-only]' >&2; exit 2 ;;
 esac
 prefix=$(realpath -e -- "$1")
 test -x "$prefix/bin/gxde-aios-cli"
@@ -17,7 +18,10 @@ mkdir -- "$output/etc"
 printf '%s\n' '127.0.0.1 localhost' '::1 localhost' > "$output/etc/hosts"
 tr -d '-' < /proc/sys/kernel/random/uuid > "$output/etc/machine-id"
 shift 2
-if [ "$kinds" = arguments ]; then
+if [ "$kinds" = inflight ]; then
+    set -- --size 1048576 --tmpfs /fault --ro-bind "$cases/f113-pty.py" /f113-pty.py \
+        --ro-bind "$cases/f113-headless.py" /f113-headless.py -- /usr/bin/python3 -I -B /probe.py
+elif [ "$kinds" = arguments ]; then
     set -- --ro-bind "$cases/f113-pty.py" /f113-pty.py --ro-bind "$cases/f113-headless.py" /f113-headless.py \
         --ro-bind "$cases/f113-activity.mjs" /f113-activity.mjs -- /usr/bin/python3 -I -B /probe.py
 else
