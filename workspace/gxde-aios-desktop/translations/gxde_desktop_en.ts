@@ -6090,6 +6090,8 @@ Credential: %3</translation></message>
         <message><source>不能删除当前默认账号。请先将其他账号设为默认。</source><translation>You cannot delete the default account. Choose another default first.</translation></message>
         <message><source>已取消，未发送账号修改；密钥输入已清除。</source><translation>Canceled. No account change was sent. Key input was cleared.</translation></message>
         <message><source>已取消编辑，未发送修改。原账号已不存在，已刷新列表，请核对当前账号。</source><translation>Edit canceled. No changes were sent. The original account no longer exists. Review the current account in the refreshed list.</translation></message>
+        <message><source>已取消删除，未发送删除请求。</source><translation>Deletion canceled. No delete request was sent.</translation></message>
+        <message><source>已取消删除，未发送删除请求。原账号已不存在，请核对刷新后的账号列表。</source><translation>Deletion canceled. No delete request was sent. The original account no longer exists. Check the refreshed account list.</translation></message>
         <message><source>账号名称须为 1–128 个字符。</source><translation>Account names must be 1 to 128 characters long.</translation></message>
         <message><source>服务地址须为有效的 HTTPS 地址（仅回环地址可用 HTTP），最长 2048 个字符；不能包含用户名、密码、查询或片段。</source><translation>Enter a valid HTTPS URL (HTTP is allowed on loopback), up to 2048 characters. Do not include credentials, a query or a fragment.</translation></message>
         <message><source>模型标识须为 1–256 个字符。</source><translation>Model IDs must be 1 to 256 characters long.</translation></message>

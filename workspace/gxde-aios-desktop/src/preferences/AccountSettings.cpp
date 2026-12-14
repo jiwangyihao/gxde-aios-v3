@@ -179,14 +179,13 @@ void AccountSettings::close() {
 }
 
 void AccountSettings::reload() {
-    refreshAccounts(false);
+    refreshAccounts(Draft::None);
 }
 
-void AccountSettings::refreshAccounts(bool cancellingEdit) {
+void AccountSettings::refreshAccounts(Draft cancelled) {
     if (!m_open || m_busy) return;
-    // A different client can delete and recreate the same display name during an edit.
-    // Clear the stale rows with the draft; only the original ID can retain selection.
-    const auto selectedId = cancellingEdit ? m_draftId : m_selectedId;
+    // A peer may replace the account under the same display name while a draft is open.
+    const auto selectedId = cancelled == Draft::None ? m_selectedId : m_draftId;
     clear();
     if (!m_transport || !m_transport->authenticated()) {
         m_status = tr("尚未登录当前宿主。请先在“引擎连接”中连接 DSH；账号只由该连接的宿主管理。");
@@ -198,14 +197,18 @@ void AccountSettings::refreshAccounts(bool cancellingEdit) {
     m_request = std::make_unique<QObject>(this);
     const auto generation = m_generation;
     emit changed();
-    readSnapshot(generation, [this, generation, selectedId, cancellingEdit](Snapshot snapshot, QString error) {
+    readSnapshot(generation, [this, generation, selectedId, cancelled](Snapshot snapshot, QString error) {
         m_busy = false;
         if (error.isEmpty()) {
             adopt(std::move(snapshot), selectedId);
-            if (cancellingEdit && m_selectedId != selectedId) {
+            if (cancelled == Draft::Delete) {
+                m_status = m_selectedId == selectedId
+                    ? tr("已取消删除，未发送删除请求。")
+                    : tr("已取消删除，未发送删除请求。原账号已不存在，请核对刷新后的账号列表。");
+            } else if (cancelled == Draft::Edit && m_selectedId != selectedId) {
                 m_reviewAccountId = m_selectedId;
                 m_status = tr("已取消编辑，未发送修改。原账号已不存在，已刷新列表，请核对当前账号。");
-            } else if (cancellingEdit)
+            } else if (cancelled == Draft::Edit)
                 m_status = tr("已取消，未发送账号修改；密钥输入已清除。");
             else
                 m_status = m_accounts.isEmpty() ? tr("已读取宿主：尚无已管理账号。可添加 OpenAI 兼容账号。")
@@ -214,7 +217,8 @@ void AccountSettings::refreshAccounts(bool cancellingEdit) {
             m_status = std::move(error);
         }
         emit changed();
-        if (cancellingEdit && current(generation)) emit operationFinished(m_available && m_selectedId == selectedId);
+        if (cancelled != Draft::None && current(generation))
+            emit operationFinished(m_available && m_selectedId == selectedId);
     });
 }
 
@@ -398,8 +402,8 @@ void AccountSettings::beginRevoke(const QString &id, const QString &token) {
 void AccountSettings::cancel() {
     if ((m_busy && !m_discovering) || m_draft == Draft::None) return;
     if (m_discovering) clearCatalog();
-    if (m_draft == Draft::Edit) {
-        refreshAccounts(true);
+    if (m_draft == Draft::Edit || m_draft == Draft::Delete) {
+        refreshAccounts(m_draft);
         return;
     }
     clearDraft();
