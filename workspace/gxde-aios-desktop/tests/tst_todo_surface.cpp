@@ -33,6 +33,42 @@ private slots:
         QCOMPARE(oldOutput.top(), space.top());
     }
 
+    void remapPreservesUserPositionAndAcceptsLaterMoves()
+    {
+        QWindow todo;
+        todo.setFlags(Qt::Window | Qt::FramelessWindowHint);
+        todo.resize(320, 136);
+        TodoWindowPlacement placement;
+        QSignalSpy settled(&placement, &TodoWindowPlacement::geometrySettled);
+        placement.restore(&todo, {});
+        todo.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&todo));
+        QTRY_VERIFY(!settled.isEmpty());
+        const QRect initial = todo.geometry();
+        QCOMPARE(settled.takeLast().first().toRect(), initial);
+
+        const QPoint moved(145, 120);
+        todo.setPosition(moved);
+        placement.saveBeforeHide();
+        QCOMPARE(settled.last().first().toRect().topLeft(), moved);
+        todo.hide();
+        // Simulate the platform resetting the native origin while unmapped.
+        todo.setGeometry(0, 0, 320, 180);
+        settled.clear();
+        todo.show();
+        const QRect expected(moved, QSize(320, 180));
+        QCOMPARE(todo.geometry(), expected);
+        QVERIFY(QTest::qWaitForWindowExposed(&todo));
+        QTRY_VERIFY(!settled.isEmpty());
+        QCOMPARE(todo.geometry(), expected);
+        for (const auto &event : settled) QCOMPARE(event.first().toRect(), expected);
+
+        settled.clear();
+        todo.setPosition(260, 190);
+        QTRY_VERIFY(!settled.isEmpty());
+        QCOMPARE(settled.last().first().toRect().topLeft(), QPoint(260, 190));
+    }
+
     void reservesAlphaOnlyForTheUnmappedTodo()
     {
         const auto processDefault = QSurfaceFormat::defaultFormat();

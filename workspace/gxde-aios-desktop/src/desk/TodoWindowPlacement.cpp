@@ -124,11 +124,17 @@ void TodoWindowPlacement::restore(QWindow *window, const QVariantMap &saved)
     watchScreen(window->screen());
     m_restore = QRect(saved.value("x").toInt(), saved.value("y").toInt(),
                       saved.value("width").toInt(), saved.value("height").toInt());
+    applyRestore();
+}
+
+void TodoWindowPlacement::applyRestore()
+{
     if (m_restore.isEmpty()) return; // First launch: let the WM choose the initial position.
-    if (auto *screen = placementScreen(m_restore.marginsAdded(window->frameMargins()), window->screen())) {
-        if (window->screen() != screen) window->setScreen(screen);
-        const auto target = fitClient(*window, m_restore, *screen);
-        if (target.isValid()) window->setGeometry(target);
+    if (auto *screen = placementScreen(m_restore.marginsAdded(m_window->frameMargins()), m_window->screen())) {
+        if (m_window->screen() != screen) m_window->setScreen(screen);
+        const auto target = fitClient(*m_window, m_restore, *screen);
+        // Even an unchanged rectangle tells Qt this position is explicit, not WM-selected.
+        if (target.isValid()) m_window->setGeometry(target);
     }
     // Decorations may not exist until the WM maps the window. Keep the original
     // client rectangle for a single post-expose fit with the measured margins.
@@ -224,8 +230,15 @@ bool TodoWindowPlacement::eventFilter(QObject *object, QEvent *event)
     case QEvent::ThemeChange:
         if (m_window && m_window->isVisible()) m_fit.start();
         break;
-    case QEvent::Expose:
     case QEvent::Show:
+        if (m_lastPosition) {
+            // Reuse the last settled origin, not the WM's unmapped coordinates.
+            // The list's content can have changed size while it was hidden.
+            m_restore = QRect(*m_lastPosition, m_window->size());
+            applyRestore();
+        }
+        [[fallthrough]];
+    case QEvent::Expose:
     case QEvent::WindowStateChange:
     case QEvent::DevicePixelRatioChange:
         layoutChanged();
@@ -277,5 +290,9 @@ void TodoWindowPlacement::saveBeforeHide()
     if (m_restore.isValid() || (m_requested.isValid() && m_requested != m_window->geometry())) return;
     const auto frame = m_window->frameGeometry();
     auto *screen = placementScreen(frame, m_window->screen());
-    if (screen && workArea(*screen).contains(frame)) emit geometrySettled(m_window->geometry());
+    if (screen && workArea(*screen).contains(frame)) {
+        const auto client = m_window->geometry();
+        m_lastPosition = client.topLeft();
+        emit geometrySettled(client);
+    }
 }

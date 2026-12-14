@@ -32,6 +32,7 @@ protected:
     bool eventFilter(QObject *object, QEvent *event) override;
 
 private:
+    void applyRestore();
     void watchScreen(QScreen *screen);
     void layoutChanged();
     void reconcile(bool save);
@@ -47,6 +48,7 @@ private:
     int m_openingKey = 0;
     std::optional<quint64> m_openingRelease;
     QRect m_restore, m_requested;
+    std::optional<QPoint> m_lastPosition;
     std::unique_ptr<gxde::platform::WindowEffects> m_effects;
     QTimer m_compositionCheck;
     bool m_backdropActive = false;
