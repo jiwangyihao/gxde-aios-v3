@@ -1,10 +1,10 @@
 # GXDE AIOS
 
-**功能实机通过 105/144 项，尚余 39 项待实机验收；隔离功能通过 95/144 项。尚未正式发版。**
+**功能实机通过 106/144 项，尚余 38 项待实机验收；隔离功能通过 95/144 项。尚未正式发版。**
 
 **本轮原版视觉对标通过 4/4 组。** [逐页同状态实拍对照](docs/real-device-qa/GXDE-VISUAL-BASELINE.md)；外观不计入功能数。
 
-最新验收证据：**2026-12-15 06:39:01**；统计截至 **2026-12-15 06:48:03**（均为北京时间）。[统计基线 `93a168d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/93a168d72b8763c17a0e142801dcde227c947cfd) · [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
+最新验收证据：**2026-12-15 07:13:28**；统计截至 **2026-12-15 07:22:44**（均为北京时间）。[统计基线 `a89638b`](https://github.com/jiwangyihao/gxde-aios-v3/commit/a89638b382d46bf5b16c2ea7f1e28ca9e45de3d7) · [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
 
 GXDE 桌面使用 DSH 内核。[运行与安装](#官方-dsh-发行入口) · [源码导航](#文件导航) · [逐项台账](workspace/contracts/COVERAGE_MATRIX.json) · [实拍与已知问题](docs/real-device-qa/PROGRESS.md)
 
@@ -16,7 +16,7 @@ GXDE 桌面使用 DSH 内核。[运行与安装](#官方-dsh-发行入口) · [�
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 官方 DSH 直接承载 | 36 | 36 | 20 | 25 | **4** |
 | DSH + 桌面接入 | 65 | 58 | 40 | 47 | **17** |
-| GXDE 桌面产品 | 43 | 41 | 35 | 33 | **6** |
+| GXDE 桌面产品 | 43 | 41 | 35 | 34 | **6** |
 | 已取消（F111） | 1 | 0 | 0 | 0 | **0** |
 
 **仍有 27 项功能未收口。** 代码已合入且至少在实机或隔离环境通过整项验收，才算收口。两类通过数有重叠，不相加；取消项不计入剩余数。
@@ -36,6 +36,12 @@ GXDE 桌面使用 DSH 内核。[运行与安装](#官方-dsh-发行入口) · [�
 ![普通聊天：浅色、无壁纸、思考收起](docs/real-device-qa/images/current-chat-collapsed.png)
 
 `34881735` 的 GXDE OS 原窗，只放行浅色无壁纸的思考收起态，不代表整场退出或其他画面通过。
+
+| 跟随系统：浅色 | 跟随系统：深色 |
+| --- | --- |
+| ![浅色聊天窗与已保存的背景](docs/real-device-qa/images/current-chat-theme-follow-light.png) | ![切换深色后的同一聊天窗](docs/real-device-qa/images/current-chat-theme-follow-dark.png) |
+
+[聊天配色和背景恢复](docs/real-device-qa/PROGRESS.md#聊天配色和背景恢复)：重启后仍能切换明暗，关闭桌面合成时窗外底色不会透进窗口。
 
 [会话拖排冲突实拍](docs/real-device-qa/PROGRESS.md#会话拖排遇到并发修改)：提示会指出刚拖动的会话，当前选中的会话保持不变。
 
@@ -64,7 +70,7 @@ GXDE 桌面使用 DSH 内核。[运行与安装](#官方-dsh-发行入口) · [�
 <details>
 <summary>已通过完整实机验收的功能</summary>
 
-F001、F002、F003、F004、F005、F006、F007、F008、F009、F011、F012、F013、F014、F015、F016、F017、F018、F019、F020、F021、F022、F023、F024、F025、F026、F027、F028、F029、F031、F032、F033、F034、F035、F036、F037、F038、F039、F040、F041、F042、F043、F044、F045、F046、F047、F048、F049、F050、F051、F053、F055、F057、F058、F059、F060、F062、F063、F064、F070、F071、F072、F073、F074、F075、F076、F077、F078、F079、F081、F082、F083、F084、F085、F086、F087、F088、F092、F095、F097、F098、F099、F100、F101、F103、F104、F105、F106、F107、F109、F113、F115、F116、F117、F119、F123、F124、F125、F126、F130、F131、F139、F140、F141、F142、F143。[逐项验收记录](docs/real-device-qa/PROGRESS.md)
+F001、F002、F003、F004、F005、F006、F007、F008、F009、F011、F012、F013、F014、F015、F016、F017、F018、F019、F020、F021、F022、F023、F024、F025、F026、F027、F028、F029、F031、F032、F033、F034、F035、F036、F037、F038、F039、F040、F041、F042、F043、F044、F045、F046、F047、F048、F049、F050、F051、F053、F054、F055、F057、F058、F059、F060、F062、F063、F064、F070、F071、F072、F073、F074、F075、F076、F077、F078、F079、F081、F082、F083、F084、F085、F086、F087、F088、F092、F095、F097、F098、F099、F100、F101、F103、F104、F105、F106、F107、F109、F113、F115、F116、F117、F119、F123、F124、F125、F126、F130、F131、F139、F140、F141、F142、F143。[逐项验收记录](docs/real-device-qa/PROGRESS.md)
 
 </details>
 
@@ -130,11 +136,11 @@ F001、F002、F003、F004、F005、F006、F007、F008、F009、F011、F012、F01
 | N08 · 可插拔静态形象、逐作品署名、关闭和缺包 | 部分实现：星小火随独立数据包安装，首次显示带逐图署名，关闭后重启仍隐藏。运行中换色同步切换图片与署名。同版本覆盖恢复缺失署名，卸载保留其他形象包与用户设置。 立绘已放大，主窗只留两行署名，完整出处和许可可在详情中复制。 侧栏和设置页许可窗的选中文字对比度实测为浅色 6.69:1、深色 7.35:1。 移动发行目录后，选装包的两张图和许可仍能读到。 Windows 和 macOS 选装 ZIP 已核对目录层级，Linux 测试能读回两张图和许可。 | 在正式系统安装及目标平台复验形象显示和设置。 |
 N03 公开源码核对点：[真实模型接收端的字节/来源断言](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/tests/attachments/verify.py#L78-L113)、[仅本机预览提示](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/AttachmentPreviewDialog.qml#L58-L64)、[明确发送边界](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/ChatComposer.qml#L193-L197)。源码可审计，不公开私有原始收件或截图。
 ## 最近合入（日期为提交的北京时间）
-- **2026-12-15 · 其他主线：** [M9 DOCS: 发布待办重开、撤屏恢复与编辑保存实拍 · `93a168d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/93a168d72b8763c17a0e142801dcde227c947cfd)；[W8 F051: 待办窗口重新映射前恢复手调位置，避免误写副屏原点 · `f64f5b8`](https://github.com/jiwangyihao/gxde-aios-v3/commit/f64f5b8daaddf2ce06f4d67b4da386652d1dc75f)；[M9 DOCS: 手动传送门置顶提示通过，功能实机验收达到 104 项 · `747abae`](https://github.com/jiwangyihao/gxde-aios-v3/commit/747abaedba0b9a491ff0578498bfb93267d2be7c)；[M9 DOCS: 发布手动传送门置顶提示的两组实机对照 · `735fb0a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/735fb0a199c05192e646db7317acc47e9a0070d8)；[W4 F055: 手动传送门在 X11 无法保证置顶时独立提示 · `23cba50`](https://github.com/jiwangyihao/gxde-aios-v3/commit/23cba5000b8a8d8062acec446fc46adcf6f3ceeb)；[M9 DOCS: 传送门换倍率恢复通过，功能实机验收达到 103 项 · `1306b15`](https://github.com/jiwangyihao/gxde-aios-v3/commit/1306b155af5a805489e3d981f680f3d732132dd3)；[M9 DOCS: 记录传送门换倍率冷开和回切实机结果 · `726052e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/726052e0582c9d2a94e27cdd317046353e8f29b3)；[M9 DOCS: 窗口网格降级与切换通过，功能实机验收达到 102 项 · `ff33ea6`](https://github.com/jiwangyihao/gxde-aios-v3/commit/ff33ea64c7bf90c2cbe7b1d7910c1afe7b219c7b)。
+- **2026-12-15 · 其他主线：** [M9 DOCS: 发布聊天配色、背景恢复和无合成回退实拍 · `a89638b`](https://github.com/jiwangyihao/gxde-aios-v3/commit/a89638b382d46bf5b16c2ea7f1e28ca9e45de3d7)；[M9 DOCS: 待办重开与撤屏恢复通过，功能实机验收到 105 项 · `7b86d99`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7b86d9923c6e3b0caceefd14c798fb037b4440a8)；[M9 DOCS: 发布待办重开、撤屏恢复与编辑保存实拍 · `93a168d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/93a168d72b8763c17a0e142801dcde227c947cfd)；[W8 F051: 待办窗口重新映射前恢复手调位置，避免误写副屏原点 · `f64f5b8`](https://github.com/jiwangyihao/gxde-aios-v3/commit/f64f5b8daaddf2ce06f4d67b4da386652d1dc75f)；[M9 DOCS: 手动传送门置顶提示通过，功能实机验收达到 104 项 · `747abae`](https://github.com/jiwangyihao/gxde-aios-v3/commit/747abaedba0b9a491ff0578498bfb93267d2be7c)；[M9 DOCS: 发布手动传送门置顶提示的两组实机对照 · `735fb0a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/735fb0a199c05192e646db7317acc47e9a0070d8)；[W4 F055: 手动传送门在 X11 无法保证置顶时独立提示 · `23cba50`](https://github.com/jiwangyihao/gxde-aios-v3/commit/23cba5000b8a8d8062acec446fc46adcf6f3ceeb)；[M9 DOCS: 传送门换倍率恢复通过，功能实机验收达到 103 项 · `1306b15`](https://github.com/jiwangyihao/gxde-aios-v3/commit/1306b155af5a805489e3d981f680f3d732132dd3)。
 
 ## 发布前 TODO
 - 优先完成 GXDE OS 本土控件清单，逐页核对菜单、长文、反馈、文件确认和焦点；用同版真机实拍验收。
-- 按[当前实拍与待补状态](docs/real-device-qa/GXDE-VISUAL-IMAGES.md)补拍改版后的同状态原窗；另按[缺陷与功能记录](docs/real-device-qa/PROGRESS.md)复验设置页签截断（W9-LNX-005）、传送门首图出屏（W9-LNX-006）、背景材质（F054）和原生菜单。
+- 按[当前实拍与待补状态](docs/real-device-qa/GXDE-VISUAL-IMAGES.md)补拍改版后的同状态原窗；另按[缺陷与功能记录](docs/real-device-qa/PROGRESS.md)复验设置页签截断（W9-LNX-005）、传送门首图出屏（W9-LNX-006）和原生菜单。
 - 收口 N02/N04 的断线跨端、N05 生产插件、N06 物理急停/Wayland 及逐作品素材授权，按实际证据更新台账。
 - 完成三端安装、升级和卸载；验证 Windows 正式安装、升级后的持久化与卸载，补 macOS 签名、公证与前台点按。
 
