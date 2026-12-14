@@ -1,6 +1,6 @@
 # GXDE OS 实机图库
 
-本页展示 **38 张** GXDE OS 25.5 应用窗口截图。每张列出实际受测提交、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
+本页展示 **42 张** GXDE OS 25.5 应用窗口截图。每张列出实际受测提交、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
 
 图片仅含自有应用窗口和合成资料。
 
@@ -32,6 +32,22 @@
 普通聊天仅放行了上表的**浅色、无壁纸、思考收起**原图。与原版相比，两图滚动位置不同，表格宽度分别为 v3 的 527 像素和原版约 588 像素。无壁纸展开、摄影壁纸展开、工具卡及分支菜单的浅深四帧，以及未勾选 PNG 的“更多”展开态仍待实拍。批量删除的选择、确认和结果也不由这张图佐证。
 
 Code 只展示两个子任务均展开；提问卡只展示两项未选、提交禁用，操作栏上方状态字仍有局部裁切。双收、仅开一项、已选待提交只有 `ee6aa931` 旧图。侧栏「更多」图是 `81409ecf` 主窗右下实际位置，不是 `54534a36` 的贴开关位置；后者没有该帧独立的接缝几何，不借用音频帧的准入结论。
+
+## 聊天配色与背景
+
+上排为 KWin 开启合成时同一窗口跟随系统切换明暗。下排为关闭合成后，移走源图并重启，再重新启用窗口背景。[操作和回退结果](PROGRESS.md#聊天配色和背景恢复)。
+
+| 切换前 | 切换后 |
+| --- | --- |
+| [![跟随系统：浅色](images/current-chat-theme-follow-light.png)](images/current-chat-theme-follow-light.png) | [![跟随系统：深色](images/current-chat-theme-follow-dark.png)](images/current-chat-theme-follow-dark.png) |
+| [![无合成：冷开时背景关闭](images/current-chat-theme-background-off.png)](images/current-chat-theme-background-off.png) | [![无合成：恢复保存的背景](images/current-chat-theme-background-on.png)](images/current-chat-theme-background-on.png) |
+
+| 原尺寸图片与状态 | 受测版本 | 像素 | 公开 PNG 的 SHA-256 |
+| --- | --- | --- | --- |
+| [跟随系统：浅色](images/current-chat-theme-follow-light.png) | [`61cb7276`](https://github.com/jiwangyihao/gxde-aios-v3/commit/61cb7276991238dba84687c4eaed063467aac6be) | 1180×780 | `40b05346b41a03faaf939ed3410e5bb7bac88b77dbce0d5cc7093fd7bb7020b0` |
+| [跟随系统：深色](images/current-chat-theme-follow-dark.png) | [`61cb7276`](https://github.com/jiwangyihao/gxde-aios-v3/commit/61cb7276991238dba84687c4eaed063467aac6be) | 1180×780 | `e4baeb37fd6d8c4b1867f58fd930e22262c62695cb2872703ad2f090fb6c1418` |
+| [无合成：冷开时背景关闭](images/current-chat-theme-background-off.png) | [`61cb7276`](https://github.com/jiwangyihao/gxde-aios-v3/commit/61cb7276991238dba84687c4eaed063467aac6be) | 1180×780 | `f6732aae20b3c0bd25123d10be7ea91dc7023c5d0f7589e80166bd104c174d6e` |
+| [无合成：恢复保存的背景](images/current-chat-theme-background-on.png) | [`61cb7276`](https://github.com/jiwangyihao/gxde-aios-v3/commit/61cb7276991238dba84687c4eaed063467aac6be) | 1180×780 | `b16fab79a3565c88f7f97285f03dc69d77a213f0042e6cb5648c2e9943f74b01` |
 
 ## 设置：新状态待原机补拍
 
