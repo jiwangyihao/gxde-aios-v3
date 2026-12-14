@@ -207,6 +207,10 @@ def check_interrupt_output(frames, diagnostics):
     require(not any(f['type'] == 'error' for f in frames), 'interrupted CLI emitted a JSON error')
     require(not diagnostics.strip(), 'interrupted CLI emitted a diagnostic')
     require(not any(f['type'] == 'text' for f in frames), 'interrupted stream returned an answer')
+    require(sum(f['type'] == 'final' for f in frames) == 1 and frames[-1]['type'] == 'final',
+            'expected exactly one terminal final frame')
+    require(frames[-1].get('sessionId') == frames[0]['sessionId'] and frames[-1].get('text') == '',
+            'interruption final must identify this session and carry empty text')
     for frame in frames:
         if frame['type'] == 'final' or frame.get('phase') == 'turn_end':
             require(frame.get('reason') == {'kind': 'aborted', 'reason': {'kind': 'disposed'}} and
