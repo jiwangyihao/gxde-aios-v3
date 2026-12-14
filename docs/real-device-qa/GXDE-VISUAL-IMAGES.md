@@ -1,6 +1,6 @@
 # GXDE OS 实机图库
 
-本页展示 **32 张** GXDE OS 25.5 应用窗口截图。每张列出实际受测提交、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
+本页展示 **34 张** GXDE OS 25.5 应用窗口截图。每张列出实际受测提交、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
 
 图片仅含自有应用窗口和合成资料。
 
@@ -60,6 +60,10 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 
 ## 传送门、内容工厂与结果窗
 
+| 复制链接名称：显示文件名，保留原网址 | 复制图片原件：只勾选图片 |
+| --- | --- |
+| [![链接名称与原网址](images/current-portal-link-name.png)](images/current-portal-link-name.png) | [![图片已保存原件](images/current-portal-image-original.png)](images/current-portal-image-original.png) |
+
 [![传送门批量菜单：按钮提示已收起，首项完整可见](images/current-portal-batch.png)](images/current-portal-batch.png)
 
 [![文本内容工厂：已勾选，尚未展开更多动作](images/current-factory-plain-text-selected.png)](images/current-factory-plain-text-selected.png)
@@ -70,6 +74,8 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 | [拖入 PNG：未勾选，指针仍在窗内](images/current-portal-png-entered.png) | [`0e01980a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0e01980acfc554ac5af72d0f52b62235b0770526) | 420×260 | `9013add04aa7309bbbe46676154ca57cd64ef1daee97f674ff8aac58235c1e0d` |
 | [同一 PNG：指针移出后的紧凑窗](images/current-portal-png-idle.png) | [`0e01980a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0e01980acfc554ac5af72d0f52b62235b0770526) | 320×116 | `6e532bfa0267f87bcb7e6053ee127189eec65e888bacc8c732d545571347cc13` |
 | [批量菜单：两项中勾选一项，指针停在按钮上](images/current-portal-batch.png) | [`a1984098`](https://github.com/jiwangyihao/gxde-aios-v3/commit/a19840981b9abb95d926d324908aec7906f7a995) | 420×482 | `c4b151152ac8a510c9b32661589f2efaa4d49bd8acefab1e2b7863a3be522ce4` |
+| [复制链接名称：Blue Notes.pdf](images/current-portal-link-name.png) | [`9a76c281`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9a76c2813569c98c20234c54c93acbf59a57a4d9) | 1400×910 | `f9db7c35b5b84cdc7fe687bec7a4789efb5b60da8c7e8b4471b965d345bf8241` |
+| [复制图片原件：已保存原件](images/current-portal-image-original.png) | [`9a76c281`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9a76c2813569c98c20234c54c93acbf59a57a4d9) | 1400×910 | `99e5d3226f85722bcde3d3ff857cf81850f312de36505bde734ae3f386690fd9` |
 | [文本内容工厂：已勾选，尚未提取](images/current-factory-plain-text-selected.png) | [`44ceba8c`](https://github.com/jiwangyihao/gxde-aios-v3/commit/44ceba8c8014e8c730adc21d1b80741f05fdd990) | 420×389 | `828ff26ade9a92e11ed3e839c75ee3a77874885d190fc6c8496b4f2df6ed7abf` |
 | [添加文本或链接：三行草稿未保存](images/current-dialog-add-text.png) | [`0e01980a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0e01980acfc554ac5af72d0f52b62235b0770526) | 436×228 | `d2f204486245a14595abdf69d75d35f67e88d68c398c69921001088f2bb0e136` |
 | [提取链接与邮箱：两条示例链接](images/current-factory-extracted-links.png) | [`0e01980a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0e01980acfc554ac5af72d0f52b62235b0770526) | 436×202 | `eb81e15209e31f53a39b4fed967de33eb268484fd0aa9f8d090d09118e9dbda2` |
@@ -78,7 +84,7 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 | [音频详情：0.375 秒、576.0 kbit/s](images/current-dialog-audio-details.png) | [`0e01980a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0e01980acfc554ac5af72d0f52b62235b0770526) | 428×254 | `87a9e6477cca86ee9e6a0b71d51c699afda56392e9bdb74d29700981b6c6f848` |
 | [分词：零选](images/visual-001-words-default.png) | [`1b26f962`](https://github.com/jiwangyihao/gxde-aios-v3/commit/1b26f962c291f6851f05b5e9d2e7fcd335e290c4) | 592×452 | `dbdea842d10ad53b78f9828df4d83841c7c1a285d12a78a351d9af9593914eb4` |
 | [分词：跨行选中四词](images/visual-001-words-selected.png) | [`1b26f962`](https://github.com/jiwangyihao/gxde-aios-v3/commit/1b26f962c291f6851f05b5e9d2e7fcd335e290c4) | 592×452 | `fb21eea5999fdf57f05e12a8d5d6d1e5fa6035e5fffd3b78250c14cb9c15934a` |
-| [包装地址的动作入口：各按钮单行](images/visual-005-actions.png) | [`1b26f962`](https://github.com/jiwangyihao/gxde-aios-v3/commit/1b26f962c291f6851f05b5e9d2e7fcd335e290c4) | 420×389 | `342c0f5823f200c764f196d680861878e43c7f5be08835db479a352439e70758` |
+| [包装地址：选中 demo.txt，显示「查看地址」与「复制地址」](images/visual-005-actions.png) | [`9a76c281`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9a76c2813569c98c20234c54c93acbf59a57a4d9) | 420×389 | `5c98b8d5cec482a46c0d6349d37c36397969429f8e8524dda119f58419c7072c` |
 | [真实地址：完整正文、确定及复制](images/visual-005-address.png) | [`1b26f962`](https://github.com/jiwangyihao/gxde-aios-v3/commit/1b26f962c291f6851f05b5e9d2e7fcd335e290c4) | 384×164 | `da68697dcd9dd4568d84040f1ab5070ef308b6d88217943295e64942fd02fafd` |
 
 「更多」展开后，现在会显示 OCR、语音与翻译服务是否可用。旧的未勾选 PNG 展开图没有这行说明，已撤下；须按同一拖入、未勾选、展开状态补拍。上面的已勾选文本图没有展开「更多」，朗读预览图也不证明实际播放。
@@ -145,7 +151,7 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 | `f038-owned-pdf-handler.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
 | `f038-pdf-none.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
 | `f039-invalid-link.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
-| `f039-link-decoded.png` | 同页面新版展示 | [包装地址的动作入口：各按钮单行](images/visual-005-actions.png)、[真实地址：完整正文、确定及复制](images/visual-005-address.png) |
+| `f039-link-decoded.png` | 同页面新版展示 | [选中 demo.txt 后的动作入口](images/visual-005-actions.png)、[真实地址：完整正文、确定及复制](images/visual-005-address.png) |
 | `f040-preserve-download-target.png` | 无新版同态图，保留文字证据 | 不在当前图库展示 |
 | `f042-segment-offsets.png` | 同页面新版展示 | [分词：零选](images/visual-001-words-default.png)、[分词：跨行选中四词](images/visual-001-words-selected.png) |
 | `f043-extracted-links.png` | 同页面新版展示 | [提取链接与邮箱：两条示例链接](images/current-factory-extracted-links.png) |
@@ -272,7 +278,7 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 | `todo-empty-synchronized.png` | 原名保留 | [已同步的空待办列表](images/todo-empty-synchronized.png) |
 | `visual-001-words-default.png` | 原名保留 | [分词：零选](images/visual-001-words-default.png) |
 | `visual-001-words-selected.png` | 原名保留 | [分词：跨行选中四词](images/visual-001-words-selected.png) |
-| `visual-005-actions.png` | 原名保留 | [包装地址的动作入口：各按钮单行](images/visual-005-actions.png) |
+| `visual-005-actions.png` | 同名更新 | [包装地址显示文件名 demo.txt](images/visual-005-actions.png) |
 | `visual-005-address.png` | 原名保留 | [真实地址：完整正文、确定及复制](images/visual-005-address.png) |
 | `windows-sh02-restored-search.png` | 跨平台历史，无本轮同平台图 | 不在当前图库展示 |
 | `windows-sh02-workarea-fill.png` | 跨平台历史，无本轮同平台图 | 不在当前图库展示 |
