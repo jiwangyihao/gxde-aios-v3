@@ -225,19 +225,26 @@ GX.ApplicationWindow {
         noticeText = message
         noticeTimer.restart()
     }
-    function selectOnly(id) {
+    function setSelection(ids) {
+        // An explicit choice supersedes both the last drop and any pending drop receipt.
+        dropRequest = ""
         droppedId = ""
-        selectedIds = [id]
+        selectedIds = ids
+    }
+    function selectAll() {
+        setSelection(store.items.map(item => item.id))
+    }
+    function selectOnly(id) {
+        setSelection([id])
     }
     function toggleSelection(id) {
-        droppedId = ""
         const next = selectedIds.slice()
         const index = next.indexOf(id)
         if (index < 0)
             next.push(id)
         else
             next.splice(index, 1)
-        selectedIds = next
+        setSelection(next)
     }
     function stage(items) {
         if (automaticOpening || !stagingDrop.fromDrop) return store.addAttachments(items)
@@ -325,7 +332,7 @@ GX.ApplicationWindow {
                 textDialog.requestToken = ""
                 textDialog.saveError = ""
                 textDialog.saveUnconfirmed = false
-                portal.selectedIds = Array.from(ids)
+                portal.setSelection(Array.from(ids))
                 if (inputText.text === textDialog.submittedText) {
                     inputText.clear()
                     textDialog.close()
@@ -334,13 +341,13 @@ GX.ApplicationWindow {
                 resultDialog.requestToken = ""
                 resultDialog.saveError = ""
                 resultDialog.saveUnconfirmed = false
-                portal.selectedIds = Array.from(ids)
+                portal.setSelection(Array.from(ids))
                 if (resultText.text === resultDialog.submittedText) resultDialog.close()
             } else if (portal.dropRequest && requestToken === portal.dropRequest) {
                 portal.dropRequest = ""
-                portal.droppedId = ids.length === 1 ? ids[0] : ""
+                portal.droppedId = !portal.selectedIds.length && ids.length === 1 ? ids[0] : ""
             } else if (requestToken === "" && portal.selectedIds.length <= 1) {
-                portal.selectedIds = Array.from(ids)
+                portal.setSelection(Array.from(ids))
             }
         }
         function onAttachmentsStageFailed(requestToken, message, unconfirmed) {
@@ -439,7 +446,7 @@ GX.ApplicationWindow {
             } else if (event.matches(StandardKey.Paste) && portal.stagingWritable) {
                 stagingDrop.paste()
             } else if (event.matches(StandardKey.SelectAll)) {
-                portal.selectedIds = portal.store.items.map(item => item.id)
+                portal.selectAll()
             } else if (event.key === Qt.Key_Delete && event.modifiers === Qt.NoModifier && portal.stagingWritable && portal.selectedIds.length) {
                 removeDialog.openFor(portal.selectedIds, stagingList.focusedId(), Qt.TabFocusReason)
             } else return
@@ -539,9 +546,12 @@ GX.ApplicationWindow {
                                             GX.MenuItem { text: qsTr("粘贴原始图片、文件或文本"); enabled: portal.stagingWritable; onTriggered: stagingDrop.paste() }
                                             GX.MenuItem { text: qsTr("打开独立待办窗口"); onTriggered: portal.todoRequested() }
                                             GX.MenuSeparator {}
-                                            GX.MenuItem { text: qsTr("全选"); onTriggered: portal.selectedIds = portal.store.items.map(item => item.id) }
-                                            GX.MenuItem { text: qsTr("反选"); onTriggered: portal.selectedIds = portal.store.items.filter(item => !portal.selectedIds.includes(item.id)).map(item => item.id) }
-                                            GX.MenuItem { text: qsTr("取消选择"); onTriggered: portal.selectedIds = [] }
+                                            GX.MenuItem { text: qsTr("全选"); onTriggered: portal.selectAll() }
+                                            GX.MenuItem {
+                                                text: qsTr("反选")
+                                                onTriggered: portal.setSelection(portal.store.items.filter(item => !portal.selectedIds.includes(item.id)).map(item => item.id))
+                                            }
+                                            GX.MenuItem { text: qsTr("取消选择"); onTriggered: portal.setSelection([]) }
                                             GX.MenuSeparator {}
                                             GX.MenuItem { objectName: "deskCleanMissing"; text: qsTr("清理未固定的失效引用"); enabled: portal.stagingWritable; onTriggered: portal.store.removeMissing() }
                                         }
