@@ -649,11 +649,20 @@ Item {
             }
             Flow {
                 id: editorActions
-                readonly property Item firstAction: saveButton.enabled ? saveButton : cancelButton
+                readonly property Item firstAction: cancelButton
                 readonly property Item previousField: catalogBox.visible && catalogBox.enabled ? catalogBox
                     : discoverButton.visible && discoverButton.enabled ? discoverButton : secretField
-                Layout.fillWidth: true
+                Layout.alignment: Qt.AlignRight
                 spacing: Metrics.spaceM
+                SettingsActionButton {
+                    id: cancelButton
+                    objectName: "modelAccountCancel"
+                    text: qsTr("取消")
+                    enabled: page.editing && !page.controller.busy
+                    KeyNavigation.tab: saveButton.enabled ? saveButton : null
+                    KeyNavigation.backtab: editorActions.previousField
+                    onClicked: page.cancelDraft()
+                }
                 SettingsActionButton {
                     id: saveButton
                     objectName: "modelAccountSave"
@@ -663,17 +672,8 @@ Item {
                         && nameField.text.trim().length > 0 && endpointField.text.trim().length > 0 && modelField.text.trim().length > 0
                         && (page.controller.draftMode === "edit" || secretField.text.length > 0)
                         && (!page.showingCatalog || catalogBox.currentIndex >= 0)
-                    KeyNavigation.tab: cancelButton
-                    KeyNavigation.backtab: editorActions.previousField
+                    KeyNavigation.backtab: cancelButton
                     onClicked: page.saveDraft()
-                }
-                SettingsActionButton {
-                    id: cancelButton
-                    objectName: "modelAccountCancel"
-                    text: qsTr("取消")
-                    enabled: page.editing && !page.controller.busy
-                    KeyNavigation.backtab: saveButton.enabled ? saveButton : editorActions.previousField
-                    onClicked: page.cancelDraft()
                 }
             }
             GX.Label {

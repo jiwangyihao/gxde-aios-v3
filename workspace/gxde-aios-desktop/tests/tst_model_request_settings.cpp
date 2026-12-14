@@ -182,6 +182,53 @@ static HttpAnswer accountList(const QString &id, int revision) {
 class ModelSettingsTest : public QObject {
     Q_OBJECT
 private slots:
+    void cancelDeleteRechecksOriginalId_data() {
+        QTest::addColumn<bool>("replaced");
+        QTest::addColumn<bool>("failedRead");
+        QTest::newRow("unchanged") << false << false;
+        QTest::newRow("same-name-new-id") << true << false;
+        QTest::newRow("unavailable") << false << true;
+    }
+    void cancelDeleteRechecksOriginalId() {
+        QFETCH(bool, replaced);
+        QFETCH(bool, failedRead);
+        const QString original = QStringLiteral("gxde-account-00000000-0000-4000-8000-000001abcdef");
+        const QString replacement = QStringLiteral("gxde-account-00000000-0000-4000-8000-000002abcdef");
+        HttpPeer host;
+        int reads = 0, writes = 0;
+        host.handler = [&](const HttpMessage &msg) -> HttpAnswer {
+            if (msg.target != AccountSnapshotPath) return HttpPeer::login();
+            if (msg.method != "GET") { ++writes; return {409, {}, {}}; }
+            if (++reads == 1) return accountList(original, 7);
+            if (failedRead) return {503, "unavailable", {}};
+            return replaced ? accountList(replacement, 9) : accountList(original, 7);
+        };
+        QVERIFY(host.listen(QHostAddress::LocalHost));
+        DshTransport transport;
+        AccountSettings accounts;
+        accounts.setTransport(&transport);
+        transport.login(host.launch()); QTRY_VERIFY(transport.authenticated());
+        accounts.open(); QTRY_COMPARE(accounts.selectedId(), original);
+        accounts.beginDelete(original, accounts.snapshotToken());
+        QCOMPARE(accounts.draftMode(), QStringLiteral("delete"));
+        QSignalSpy finished(&accounts, &AccountSettings::operationFinished);
+        accounts.cancel();
+        QTRY_VERIFY(!accounts.busy());
+        QCOMPARE(writes, 0);
+        QCOMPARE(reads, 2);
+        QVERIFY(accounts.draftMode().isEmpty());
+        QCOMPARE(finished.count(), 1);
+        QCOMPARE(finished.first().first().toBool(), !failedRead && !replaced);
+        if (failedRead) {
+            QVERIFY(!accounts.available() && accounts.accounts().isEmpty());
+            QVERIFY(accounts.statusText().contains("不可用"));
+        } else {
+            QCOMPARE(accounts.selectedId(), replaced ? replacement : original);
+            QVERIFY(accounts.statusText().contains("未发送删除请求"));
+            QCOMPARE(accounts.statusText().contains("原账号已不存在"), replaced);
+        }
+    }
+
     void unconfirmedDeleteKeepsItsOwnGuidance_data() {
         QTest::addColumn<QString>("reason");
         QTest::addColumn<bool>("failedRead");

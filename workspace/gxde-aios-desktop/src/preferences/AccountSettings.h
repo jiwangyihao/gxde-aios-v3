@@ -109,7 +109,7 @@ private:
     void clearDraft();
     void reject(const QString &message, const QString &field = {});
     void beginDraft(Draft mode, const QString &id);
-    void refreshAccounts(bool cancellingEdit);
+    void refreshAccounts(Draft cancelled);
     void readSnapshot(quint64 generation, std::function<void(Snapshot, QString)> done);
     void adopt(Snapshot snapshot, const QString &preferredId);
     void mutate(QJsonObject body, Intent intent);
