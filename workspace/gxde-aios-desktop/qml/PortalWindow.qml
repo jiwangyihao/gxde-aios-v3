@@ -411,7 +411,7 @@ GX.ApplicationWindow {
                          portal.stagingOnly = true
     }
 
-    background: Rectangle {
+    background: PortalBackground {
         color: portal.panelColor
         radius: portal.visibility === Window.Maximized ? 0 : Metrics.radiusXL
         border.width: portal.automaticOpening ? 1 : 0
