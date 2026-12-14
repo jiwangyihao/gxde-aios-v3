@@ -14,6 +14,7 @@
 #include <QAbstractEventDispatcher>
 #include <QApplication>
 #include <QBuffer>
+#include <QClipboard>
 #include <QColor>
 #include <QCryptographicHash>
 #include <QDir>
@@ -35,6 +36,7 @@
 #include <QSemaphore>
 #include <QSettings>
 #include <QSignalSpy>
+#include <QStandardPaths>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
@@ -303,6 +305,8 @@ private slots:
     void duplicateMovesPreserveIdentityAndPin();
     void w1FileOriginalSurvivesSourceRemoval();
     void reusedImagePathKeepsBothOriginals();
+    void imageCopySeparatesSourceAndOriginal();
+    void imageSourceSurvivesQueuedRefreshOnlyForSameItem();
     void unavailableOriginalKeepsRecord_data();
     void unavailableOriginalKeepsRecord();
     void invalidAndOversizedImagesKeepState();
@@ -326,6 +330,7 @@ private slots:
     void factoryDraftsAreLosslessAndAtomic();
     void todoDraftsAreLosslessAndAtomic();
     void localActionsPreserveSource();
+    void linkClipboardKeepsOriginalSpelling();
     void wrappedAddressIsReadOnly();
     void linkDownloadCancellationIsolatesRestart_data();
     void linkDownloadCancellationIsolatesRestart();
@@ -1046,6 +1051,106 @@ void DeskTest::reusedImagePathKeepsBothOriginals()
     QCOMPARE(readFile(restored.item(first).value(QStringLiteral("url")).toUrl().toLocalFile()), readFile(fixture));
     QCOMPARE(readFile(restored.item(nextIds.first()).value(QStringLiteral("url")).toUrl().toLocalFile()), replacement);
     QVERIFY(restored.item(first).value(QStringLiteral("pinned")).toBool());
+}
+
+void DeskTest::imageCopySeparatesSourceAndOriginal()
+{
+    QTemporaryDir directory;
+    PortalTestStore store(directory.filePath(QStringLiteral("desk")));
+    const auto bytes = originalImage();
+    const auto path = directory.filePath(QStringLiteral("色块 image.png"));
+    QFile source(path);
+    QVERIFY(source.open(QIODevice::WriteOnly));
+    QCOMPARE(source.write(bytes), bytes.size());
+    source.close();
+    const QVariantMap selected{{"url", QUrl::fromLocalFile(path)}};
+    const auto ids = store.stageAndWait({textAttachment(QStringLiteral("另一项")), selected, imageAttachment(bytes)});
+    QCOMPARE(ids.size(), 2);
+    const auto id = ids.last();
+    QVERIFY(store.pinAndWait(id, true));
+    QVERIFY(store.refreshAndWait());
+    auto *clipboard = QGuiApplication::clipboard();
+    QVERIFY(store.runAction(id, QStringLiteral("copy_path")));
+    QCOMPARE(clipboard->text(), QFileInfo(path).canonicalFilePath());
+    QVERIFY(!readFile(store.serviceManifest()).contains(path.toUtf8()));
+    QVERIFY(source.rename(path + QStringLiteral(".moved")));
+    clipboard->setText(QStringLiteral("unchanged"));
+    QVERIFY(!store.runAction(id, QStringLiteral("copy_path")));
+    QCOMPARE(clipboard->text(), QStringLiteral("unchanged"));
+    QVERIFY(store.runAction(id, QStringLiteral("copy")));
+    const auto *mime = clipboard->mimeData();
+    QCOMPARE(mime->urls().size(), 1);
+    const auto retained = mime->urls().first().toLocalFile();
+    QVERIFY(retained != path && retained.startsWith(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + u'/'));
+    QCOMPARE(QFileInfo(retained).fileName(), QFileInfo(path).fileName());
+    QCOMPARE(mime->text(), retained);
+    QCOMPARE(readFile(retained), bytes);
+    QCOMPARE(mime->data(QStringLiteral("image/png")), bytes);
+
+    QFile replacement(path);
+    QVERIFY(replacement.open(QIODevice::WriteOnly));
+    QByteArray changed = bytes;
+    changed.back() ^= 1;
+    QCOMPARE(replacement.write(changed), bytes.size());
+    replacement.close();
+    QVERIFY(!store.runAction(id, QStringLiteral("copy_path")));
+    QCOMPARE(clipboard->text(), retained);
+    QVERIFY(store.runAction(id, QStringLiteral("copy")));
+    QCOMPARE(clipboard->mimeData()->data(QStringLiteral("image/png")), bytes);
+
+    auto inlineImage = imageAttachment(bytes);
+    inlineImage.insert(QStringLiteral("sourceUrl"), QUrl::fromLocalFile(source.fileName()));
+    inlineImage.insert(QStringLiteral("name"), source.fileName());
+    QCOMPARE(store.stageAndWait({inlineImage}), QStringList{id});
+    QVERIFY(store.runAction(id, QStringLiteral("copy_path")));
+    QCOMPARE(clipboard->text(), retained);
+    QCOMPARE(readFile(clipboard->text()), bytes);
+}
+
+void DeskTest::imageSourceSurvivesQueuedRefreshOnlyForSameItem()
+{
+    QTemporaryDir directory;
+    const auto storage = directory.filePath(QStringLiteral("desk"));
+    const auto bytes = originalImage();
+    QFile source(directory.filePath(QStringLiteral("selected.png")));
+    QVERIFY(source.open(QIODevice::WriteOnly));
+    QCOMPARE(source.write(bytes), bytes.size());
+    source.close();
+    const auto path = QFileInfo(source).canonicalFilePath();
+    QString id;
+    bool pinnedBeforeLoad = false;
+    PortalTestStore store(storage);
+    connect(&store, &DeskStore::attachmentsStaged, &store, [&](const QStringList &ids) {
+        QCOMPARE(ids.size(), 1);
+        id = ids.first();
+        QVERIFY(store.item(id).value("url").toUrl().isEmpty());
+        QVERIFY(store.setPinned(id, true));
+        store.refreshAvailability();
+    }, Qt::SingleShotConnection);
+    connect(&store, &DeskStore::itemsChanged, &store, [&] {
+        if (id.isEmpty() || pinnedBeforeLoad) return;
+        const auto row = store.item(id);
+        pinnedBeforeLoad = row.value("pinned").toBool() && row.value("url").toUrl().isEmpty();
+    });
+    QVERIFY(store.addAttachments({QVariantMap{{"url", QUrl::fromLocalFile(path)}}}));
+    QTRY_VERIFY(pinnedBeforeLoad);
+    QVERIFY(store.prepareAndWait(id));
+    QVERIFY(store.runAction(id, QStringLiteral("copy_path")));
+    auto *clipboard = QGuiApplication::clipboard();
+    QCOMPARE(clipboard->text(), path);
+
+    // The next snapshot replaces the row without showing this client the intermediate removal.
+    PortalTestStore peer(storage);
+    QVERIFY(peer.removeAndWait({id}));
+    const auto fresh = peer.stageAndWait({imageAttachment(bytes)});
+    QCOMPARE(fresh.size(), 1);
+    QVERIFY(fresh.first() != id);
+    QVERIFY(store.refreshAndWait());
+    QVERIFY(store.prepareAndWait(fresh.first()));
+    QVERIFY(store.runAction(fresh.first(), QStringLiteral("copy_path")));
+    QCOMPARE(clipboard->text(), store.item(fresh.first()).value("url").toUrl().toLocalFile());
+    QVERIFY(clipboard->text() != path);
+    QCOMPARE(readFile(clipboard->text()), bytes);
 }
 
 void DeskTest::unavailableOriginalKeepsRecord_data()
@@ -1917,6 +2022,34 @@ void DeskTest::localActionsPreserveSource()
     QVERIFY(linkMime);
     QVERIFY(!linkMime->hasFormat(DeskStore::dragMimeType()));
     QCOMPARE(linkMime->urls(), QList<QUrl>{url});
+}
+
+void DeskTest::linkClipboardKeepsOriginalSpelling()
+{
+    QTemporaryDir directory;
+    PortalTestStore store(directory.path());
+    const QString link = QStringLiteral("https://papers.invalid/Blue%20Notes.pdf?item=A%2FB#Leaf");
+    const QString mixed = QStringLiteral("HtTpS://Example.invalid/%5BPart%5D%20A?q=%2f#Case");
+    const QString home = QStringLiteral("https://papers.invalid/?q=1#top");
+    const QString wrapped = QStringLiteral("thunder://") + QString::fromLatin1(("AA" + mixed.toUtf8() + "ZZ").toBase64());
+    auto titled = textAttachment(link);
+    titled.insert(QStringLiteral("name"), QStringLiteral("自选标题"));
+    const auto ids = store.stageAndWait({textAttachment(link), textAttachment(mixed), textAttachment(home),
+                                        textAttachment(wrapped), titled});
+    QCOMPARE(ids.size(), 5);
+    QVERIFY(store.refreshAndWait());
+    auto *clipboard = QGuiApplication::clipboard();
+    QVERIFY(store.runAction(ids[0], QStringLiteral("copy_name")));
+    QCOMPARE(clipboard->text(), QStringLiteral("Blue Notes.pdf"));
+    QVERIFY(store.runAction(ids[0], QStringLiteral("copy_markdown")));
+    QCOMPARE(clipboard->text(), QStringLiteral("[Blue Notes.pdf](<") + link + QStringLiteral(">)"));
+    QVERIFY(store.runAction(ids[1], QStringLiteral("copy_markdown")));
+    QCOMPARE(clipboard->text(), QStringLiteral("[\\[Part\\] A](<") + mixed + QStringLiteral(">)"));
+    QVERIFY(store.runAction(ids[1], QStringLiteral("copy")));
+    QCOMPARE(clipboard->text(), mixed);
+    QCOMPARE(store.item(ids[2]).value("name").toString(), QStringLiteral("papers.invalid"));
+    QCOMPARE(store.item(ids[3]).value("name").toString(), QStringLiteral("[Part] A"));
+    QCOMPARE(store.item(ids[4]).value("name").toString(), QStringLiteral("自选标题"));
 }
 
 void DeskTest::wrappedAddressIsReadOnly()
