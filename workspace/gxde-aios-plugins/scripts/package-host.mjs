@@ -14,6 +14,7 @@ import { computerUseHelper as computerUseHelperFile, computerUsePackage, compute
 import { fileSha256 } from './host-preparation.mjs';
 import { copyInstalledDependencies, inspectInstalledInput } from './installed-host-input.mjs';
 import { prepareTerminal, terminalPackage } from './terminal-release.mjs';
+import { prepareAcp } from './acp-release.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const run = promisify(execFile);
@@ -407,6 +408,7 @@ export async function packageHost({ output, browserCache, computerUseProvider, c
     else for (const path of discarded) await rm(path, { recursive: true });
     for (const path of [...(installed ? [] : ['vendor', 'patches']), 'bun.lock', 'bunfig.toml']) await rm(join(staging, path), { recursive: true });
     // Both the frozen install and the independent installed-input copy are now materialized.
+    await prepareAcp(payload);
     const terminal = await prepareTerminal(staging);
     await writeFile(join(staging, 'package.json'), JSON.stringify({
       name: source.name, version: source.version, private: true, type: source.type, engines: source.engines,
