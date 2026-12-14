@@ -15,6 +15,19 @@ is inside the package. Install the tarball in the trusted local DSH runtime,
 with the peer versions from this package's manifest. Install the companion
 `gxde-computer-use` executable from the same GXDE build separately.
 
+The helper can also be built alone from the checkout, without the desktop shell:
+
+```sh
+cmake -S ../dsh-computer-use-linux -B build -DCMAKE_INSTALL_PREFIX="$prefix"
+cmake --build build --target gxde-computer-use
+cmake --install build
+```
+
+Set `prefix` to a private absolute install directory. This build uses the v1
+headers in `workspace/contracts` (override with `-DGXDE_CONTRACTS_DIR=...`),
+Qt 6.8+, XCB, xkbcommon, ICU and PipeWire. The installed safety launcher invokes
+`gxde-computer-use --safety`; keep its bin directory on the local desktop PATH.
+
 Select this optional bundle by its package name in the local DSH profile.
 DSH reads `dsh.bundle.platforms` and `dsh.bundle.patch` from the installed
 manifest. The supplied overlay selects the official registry and one Linux
@@ -35,9 +48,13 @@ activation, including an included or reloaded entry, requires version 1, explici
 `helperSha256` in that record. A present but invalid record grants nothing.
 Stock DSH without that field retains the explicit local installation behavior.
 This checks the installed file at activation; it does not grant a window lease.
-In an isolated test profile, run `node test/managed-admission.mjs HOST_PREFIX HELPER`
-to check the installed provider with the host's native Include and reload API
-without dispatching desktop operations.
+In an isolated Linux test profile, run `npm run test:installed -- HOST_PREFIX HELPER`
+from this checkout. `HOST_PREFIX` must have the tarball and the matching DSH
+app-boot, launch-environment, tools, tool-executor-native and system-prompt
+packages installed. This loads the shipped patch and exercises Include reload
+without opening a display.
+The first actual tool call checks the helper's v1 identity and local-only reset
+policy before sending any window request. No config option grants permission.
 
 ## Native boundary
 
@@ -55,7 +72,9 @@ native safety window. DSH has no grant, confirmation or reset RPC.
 
 The native local dialog grants a time-limited lease for one selected window;
 each input needs a separate native confirmation. DSH binds the lease to the
-requesting agent. Observation is not permission to input. Ambiguous or
+requesting live Agent, not its reusable session ID. Agent disposal releases an
+idle lease or stops pending work. Provider unload cancels and drains image
+admission before releasing the exclusive slot. Observation is not permission to input. Ambiguous or
 unsupported window operations must stay unavailable. A stop is terminal for
 that provider lifetime: no automatic restart, renew or remote reset. A tool
 receipt reporting dispatch is not proof of what an application received.
@@ -65,3 +84,22 @@ loader and native tool executor, the actual supervised helper, and the
 project's two-window fixture. See `test/installed-host.sh` for its inputs.
 It requires an isolated Linux graphical test environment, not a logged-in
 user's desktop, external model, or a remote service.
+
+## Other local DSH installations
+
+`node bridge.mjs` inspects package metadata only. On Intel/Apple silicon macOS
+prefer `@deepseek-ai/dsh-cua-bundle@0.2.2-rc.1` and its optional native
+`@deepseek-ai/dsh-experimental-cua-macos` provider. On x64/arm64 Windows the
+matching adapter is `@deepseek-ai/dsh-experimental-computer-use-cua-driver-native`
+with `@trycua/cua-driver@0.28.0`, not a newer `dsh-cua-windows` from another
+release line. `node bridge.mjs --patch` prints a **disabled** provider overlay
+for a direct installation with the official registry. Do not combine it with
+another provider, registry or the macOS bundle. These adapters cannot enforce
+an application-name list; the bridge refuses to translate one into grants.
+
+Only when the official adapter is absent can the bridge suggest the pinned
+community alternatives `dsh-computer-use-windows` or `dsh-codex-computer-use`.
+Pass explicit application names instead of `--patch` to prepare their disabled
+rows. Discovery does not load an SDK, bootstrap software or change permissions.
+None of these routes supplies GXDE's local stop and window lease. Do not use them
+for managed GXDE control or remote operation.

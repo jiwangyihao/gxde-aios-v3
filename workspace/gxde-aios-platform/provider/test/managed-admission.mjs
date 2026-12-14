@@ -13,7 +13,7 @@ const [prefix, inputHelper] = process.argv.slice(2)
 if (!prefix || !inputHelper) throw Error('Expected an installed host prefix and its local helper')
 const anchor = pathToFileURL(join(resolve(prefix), 'package.json')).href
 const requireHost = createRequire(anchor)
-const { boot } = await import(pathToFileURL(requireHost.resolve('@deepseek-ai/dsh-app-boot')))
+const { boot, initProfile, loadProfileDirectory } = await import(pathToFileURL(requireHost.resolve('@deepseek-ai/dsh-app-boot')))
 const { createLaunchEnvironmentSnapshot } = await import(pathToFileURL(requireHost.resolve('@deepseek-ai/dsh-launch-environment')))
 const pkg = 'gxde-dsh-computer-use'
 const stock = createLaunchEnvironmentSnapshot([])
@@ -27,6 +27,31 @@ function registration(host, expected) {
   for (const tool of ['gxde_desktop_list', 'gxde_desktop_acquire']) assert.equal(Boolean(tools.get(tool)), expected)
   assert.equal(host.get('gxdeDesktopSafety')?.snapshot().state, expected ? 'idle' : undefined)
 }
+
+test('installed profile loads the bundle, one registry and its tool guidance without opening a display', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'gxde-bundle-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const root = join(dir, 'root.json')
+  await writeRows(root, ['system-prompt', 'tools', 'tool-executor-native'].map(id => ({ id, name:'@deepseek-ai/dsh-' + id })))
+  initProfile(dir, [pkg])
+  const profile = loadProfileDirectory('n06', dir, join(resolve(prefix), 'package.json'))
+  assert.deepEqual(profile.skippedBundles, [])
+  assert.deepEqual(profile.layers.map(layer => layer.packageDir), [await realpath(join(prefix,'node_modules',pkg))])
+  const patch = { id:'gxde-computer-use-linux', config:{ helperPath:await realpath(inputHelper) } }
+  const host = await boot('n06', root, [...profile.layers[0].patches, patch], undefined, anchor)
+  const registry = host.get('computerUse'), tools = host.get('tools')
+  try {
+    registration(host, true)
+    assert.throws(() => registry.register('second'), /already registered/)
+    const { sections, tools: catalog } = await host.get('systemPrompt').assemble()
+    const offered = catalog.filter(tool => tool.name.startsWith('gxde_desktop_')).map(tool => tool.name).sort()
+    assert.deepEqual(offered, ['acquire','capabilities','capture','click_element','click_point','inspect','key','list','release','set_text']
+      .map(method => 'gxde_desktop_' + method))
+    assert.ok(sections.some(section => section.text.includes('gxde_desktop_acquire')))
+  } finally { await host.fiber.dispose() }
+  assert.equal(registry.providerName, undefined)
+  assert.equal(tools.get('gxde_desktop_acquire'), undefined)
+})
 
 test('installed provider: per-host activation through a native Include', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'gxde-activation-'))
@@ -76,6 +101,9 @@ test('installed provider: per-host activation through a native Include', async t
     await withHost(stock, async host => {
       registration(host, true)
       await writeRows(leaf, [row(undefined)]); await refresh(host); registration(host, false)
+      await writeRows(leaf, [row(selected)]); await refresh(host); registration(host, true)
+      await writeRows(leaf, [{ ...row(selected), config:{ helperPath:selected, autoApprove:true } }])
+      await refresh(host); registration(host, false)
       await writeRows(leaf, [row(selected)]); await refresh(host); registration(host, true)
     })
   })
