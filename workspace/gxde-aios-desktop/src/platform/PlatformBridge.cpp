@@ -288,6 +288,7 @@ PlatformBridge::PlatformBridge(QObject *parent) : QObject(parent), m_drag(create
         emit fullscreenChanged(fullscreen);
     };
 #ifdef Q_OS_LINUX
+    observeManualPortalAbove(*m_navigation->tasks, *this, [this] { emit manualPortalAboveChanged(); });
     if (!observeForegroundFullscreen(*m_navigation->tasks, *this, updateFullscreen))
 #endif
         connect(m_drag.get(), &IDragWatcher::fullscreenChanged, this, updateFullscreen);
@@ -601,6 +602,14 @@ bool PlatformBridge::transitionGrid(GridOperation op, QString id) {
     return bool(state);
 }
 #endif
+bool PlatformBridge::manualPortalAboveUnconfirmed() const {
+#ifdef Q_OS_LINUX
+    return gxde::platform::manualPortalAboveUnconfirmed(*m_navigation->tasks);
+#else
+    return false;
+#endif
+}
+
 bool PlatformBridge::dragPopupStillActive() const {
 #ifdef Q_OS_LINUX
     return gxde::platform::dragPopupStillActive(*m_drag);

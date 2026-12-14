@@ -23,6 +23,7 @@ GX.Pane {
     readonly property bool showingTargets: !nativeGuide && platform.available
         && (platform.gridRequiresDrag ? platform.gridActive : snapshot.length > 0)
     readonly property bool expanded: nativeGuide || showingTargets
+    property bool compactEntry: false
     property real maximumPickerHeight: 180
     onSnapshotChanged: trackHover(null)
     onNativeGuideChanged: trackHover(null)
@@ -169,8 +170,8 @@ GX.Pane {
             objectName: "deskGridEntry"
             visible: !grid.nativeGuide
             Layout.fillWidth: true
-            Layout.preferredHeight: 112
-            Layout.minimumHeight: 112
+            Layout.minimumHeight: grid.compactEntry ? 88 : 112
+            Layout.preferredHeight: Layout.minimumHeight
             radius: 14
             readonly property color restingColor: GX.GxdePalette.dark ? "#1b1b1e" : GX.GxdePalette.settingsTile
             color: grid.gateOccupied && grid.platform.available ? GX.GxdePalette.settingsNavSelected

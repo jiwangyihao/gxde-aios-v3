@@ -16,4 +16,8 @@ Status restoreWaylandPanel(QWindow &panel);
 bool releasePassiveWaylandPanel(QWindow &panel);
 // Explicit user action, unlike restoration: allow the manual panel to take focus.
 void activateManualPortal(QWindow &panel);
+// Only X11 needs this warning. A client's ABOVE request is not a WM capability.
+bool manualPortalAboveUnconfirmed(ITaskWindows &tasks);
+QMetaObject::Connection observeManualPortalAbove(ITaskWindows &tasks, QObject &context,
+                                                std::function<void()> changed);
 } // namespace gxde::platform

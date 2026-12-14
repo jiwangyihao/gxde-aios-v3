@@ -142,6 +142,7 @@ class PortalBackendFixture : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(bool available READ available CONSTANT)
+    Q_PROPERTY(bool manualPortalAboveUnconfirmed MEMBER manualPortalAboveUnconfirmed NOTIFY manualPortalAboveChanged)
     Q_PROPERTY(QVariantList windows READ windows CONSTANT)
     Q_PROPERTY(QString status READ status CONSTANT)
     Q_PROPERTY(bool fullscreen READ fullscreen CONSTANT)
@@ -169,6 +170,7 @@ public:
     Q_INVOKABLE bool selectGridWindow(const QString &, const QString &) { return false; }
     Q_INVOKABLE bool cancelWindowGrid() { return true; }
     bool dragStillActive = true;
+    bool manualPortalAboveUnconfirmed = false;
     QString nativeGridFeedback;
     Q_INVOKABLE void activateManual(QWindow *window) { window->requestActivate(); }
     Q_INVOKABLE bool dragPopupStillActive() const { return dragStillActive; }
@@ -203,6 +205,7 @@ public:
 signals:
     void dragEntered();
     void dragEnded();
+    void manualPortalAboveChanged();
     void nativeGridActiveChanged();
 
 private:
@@ -462,6 +465,7 @@ void DeskTest::portalOpeningPreservesKeyboardFocus()
     PortalTestStore store(directory.filePath(QStringLiteral("desk")));
     ExtensionHost extensions(nullptr, nullptr, directory.filePath(QStringLiteral("extensions.ini")));
     PortalBackendFixture backend(supported);
+    backend.manualPortalAboveUnconfirmed = true;
     QQmlEngine engine;
     const QString portalPath = QStringLiteral(":/qt/qml/Gxde/Desktop/PortalWindow.qml");
     QVERIFY(QFile::exists(portalPath));
@@ -470,11 +474,13 @@ void DeskTest::portalOpeningPreservesKeyboardFocus()
     std::unique_ptr<QObject> root(component.createWithInitialProperties({
         {QStringLiteral("store"), QVariant::fromValue(&store)},
         {QStringLiteral("platform"), QVariant::fromValue(&backend)},
-        {QStringLiteral("preferredManualSize"), QSize(940, 720)},
+        {QStringLiteral("preferredManualSize"), QSize(368, 184)},
         {QStringLiteral("extensions"), QVariant::fromValue(&extensions)}}));
     QVERIFY2(root, qPrintable(component.errorString()));
     auto *portal = qobject_cast<QQuickWindow *>(root.get());
     QVERIFY(portal);
+    auto *warning = portal->findChild<QQuickItem *>(QStringLiteral("deskManualAboveWarning"));
+    QVERIFY(warning);
 
     QQuickWindow foreground;
     foreground.resize(320, 100);
@@ -498,6 +504,7 @@ void DeskTest::portalOpeningPreservesKeyboardFocus()
     if (supported) {
         QVERIFY(QTest::qWaitForWindowExposed(portal));
         QVERIFY(portal->flags().testFlag(Qt::WindowDoesNotAcceptFocus));
+        QVERIFY(!warning->isVisible());
     }
     QTest::qWait(30);
     QCOMPARE(QGuiApplication::focusWindow(), static_cast<QWindow *>(&foreground));
@@ -511,6 +518,20 @@ void DeskTest::portalOpeningPreservesKeyboardFocus()
     QVERIFY(QTest::qWaitForWindowExposed(portal));
     QTRY_COMPARE(QGuiApplication::focusWindow(), static_cast<QWindow *>(portal));
     QVERIFY(!portal->flags().testFlag(Qt::WindowDoesNotAcceptFocus));
+    QTRY_VERIFY(warning->isVisible());
+    auto *alert = QAccessible::queryAccessibleInterface(warning);
+    QVERIFY(alert);
+    QCOMPARE(alert->role(), QAccessible::AlertMessage);
+    QCOMPARE(alert->text(QAccessible::Name), warning->property("text").toString());
+    QVERIFY(alert->text(QAccessible::Name).contains(QStringLiteral("置顶")));
+    QVERIFY(alert->text(QAccessible::Name).contains(QStringLiteral("遮挡")));
+    if (supported) {
+        auto *ask = portal->findChild<QQuickItem *>(QStringLiteral("deskAskTile"));
+        QVERIFY(ask && ask->isVisible());
+        QTRY_VERIFY(portal->contentItem()->boundingRect().contains(warning->mapRectToScene(warning->boundingRect())));
+        QTRY_VERIFY(ask->mapRectToScene(ask->boundingRect()).bottom()
+                    <= warning->mapRectToScene(warning->boundingRect()).top());
+    }
     auto *addText = portal->findChild<QQuickItem *>(QStringLiteral("deskAddText"));
     QTRY_VERIFY(addText && addText->isVisible() && addText->isEnabled());
     QTest::mouseClick(portal, Qt::LeftButton, {}, addText->mapToScene(addText->boundingRect().center()).toPoint());
@@ -529,6 +550,10 @@ void DeskTest::portalOpeningPreservesKeyboardFocus()
     foreground.requestActivate();
     QTRY_COMPARE(QGuiApplication::focusWindow(), static_cast<QWindow *>(&foreground));
     foregroundInput->forceActiveFocus();
+    QVERIFY(backend.setProperty("manualPortalAboveUnconfirmed", false));
+    QTRY_VERIFY(!warning->isVisible());
+    QVERIFY(backend.setProperty("manualPortalAboveUnconfirmed", true));
+    QTRY_VERIFY(warning->isVisible());
     emit backend.dragEntered();
     QTest::qWait(30);
     QVERIFY(portal->isVisible());
@@ -548,6 +573,7 @@ void DeskTest::portalOpeningPreservesKeyboardFocus()
     if (supported) {
         QVERIFY(QTest::qWaitForWindowExposed(portal));
         QVERIFY(portal->flags().testFlag(Qt::WindowDoesNotAcceptFocus));
+        QVERIFY(!warning->isVisible());
         auto *pin = portal->findChild<QQuickItem *>(QStringLiteral("portalPanelPinned"));
         QVERIFY(pin && pin->isVisible());
         QTest::mouseClick(portal,Qt::LeftButton,{},pin->mapToScene(pin->boundingRect().center()).toPoint());
@@ -753,6 +779,9 @@ void DeskTest::portalManualVisibilitySupersedesPendingPopup()
     QVERIFY(directory.isValid());
     PortalWindowFixture portal(directory.path());
     QVERIFY2(portal.valid(), qPrintable(portal.error));
+    QVERIFY(portal.backend.setProperty("manualPortalAboveUnconfirmed", true));
+    auto *warning = portal.window->findChild<QQuickItem *>(QStringLiteral("deskManualAboveWarning"));
+    QVERIFY(warning);
     emit portal.backend.dragEntered();
     if (action != "dismiss") {
         QVERIFY(QMetaObject::invokeMethod(portal.window, "openManual"));
@@ -760,9 +789,10 @@ void DeskTest::portalManualVisibilitySupersedesPendingPopup()
         QVERIFY(!portal.window->property("automaticOpening").toBool());
     }
     if (action != "open")
-        QVERIFY(QMetaObject::invokeMethod(portal.window, "hidePanel"));
+        QVERIFY(QMetaObject::invokeMethod(portal.window, "dismissByUser"));
     QTest::qWait(cancelledPopupObservationMs);
     QCOMPARE(portal.window->isVisible(), action == "open");
+    QCOMPARE(warning->isVisible(), action == "open");
     QCOMPARE(portal.shownAt.size(), action == "dismiss" ? 0 : 1);
     QCOMPARE(portal.mappedAt.size(), action == "dismiss" ? 0 : 1);
     emit portal.backend.dragEnded();
@@ -1451,6 +1481,7 @@ void DeskTest::portalRemovalFeedback()
     QVERIFY(directory.isValid());
     PortalWindowFixture portal(directory.path());
     QVERIFY2(portal.valid(), qPrintable(portal.error));
+    QVERIFY(portal.backend.setProperty("manualPortalAboveUnconfirmed", true));
     const QStringList ids = portal.store.stageAndWait({textAttachment(QStringLiteral("保留原文"))});
     QCOMPARE(ids.size(), 1);
     const QString manifest = portal.store.serviceManifest();
@@ -1460,13 +1491,13 @@ void DeskTest::portalRemovalFeedback()
     QVERIFY(QTest::qWaitForWindowExposed(portal.window));
     QTRY_VERIFY(portal.store.portalReady() && !portal.store.portalBusy());
     QVERIFY(QMetaObject::invokeMethod(portal.window, "selectOnly", Q_ARG(QVariant, ids.first())));
-    auto *dialog = portal.window->findChild<QObject *>(QStringLiteral("deskRemoveDialog"));
+    auto *dialog = portal.window->findChild<QQuickWindow *>(QStringLiteral("deskRemoveDialog"));
     auto *status = findVisualItem(portal.window->contentItem(), QStringLiteral("deskRetentionStatus"));
     QVERIFY(dialog && status);
     QTest::keyClick(portal.window, Qt::Key_Delete);
-    QTRY_VERIFY(dialog->property("opened").toBool());
-    QTest::keyClick(portal.window, Qt::Key_Escape);
-    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QVERIFY(QTest::qWaitForWindowActive(dialog));
+    QTest::keyClick(dialog, Qt::Key_Escape);
+    QTRY_VERIFY(!dialog->isVisible());
     const QString cancelled = QStringLiteral("已取消移除。");
     QVERIFY(status->isVisible());
     QCOMPARE(status->property("text").toString(), cancelled);
@@ -1483,11 +1514,11 @@ void DeskTest::portalRemovalFeedback()
     }
     QSignalSpy failed(&portal.store, &DeskStore::operationFailed);
     QTest::keyClick(portal.window, Qt::Key_Delete);
-    QTRY_VERIFY(dialog->property("opened").toBool());
+    QVERIFY(QTest::qWaitForWindowActive(dialog));
     if (refreshInDialog) QVERIFY(portal.store.refreshAndWait());
-    auto *confirm = findVisualItem(portal.window->contentItem(), QStringLiteral("deskConfirmRemove"));
+    auto *confirm = findVisualItem(dialog->contentItem(), QStringLiteral("deskConfirmRemove"));
     QVERIFY(confirm && confirm->isVisible() && confirm->isEnabled());
-    QTest::mouseClick(portal.window, Qt::LeftButton, {}, confirm->mapToScene(confirm->boundingRect().center()).toPoint());
+    QTest::mouseClick(dialog, Qt::LeftButton, {}, confirm->mapToScene(confirm->boundingRect().center()).toPoint());
     if (refreshInDialog) {
         QTRY_VERIFY(status->isVisible() && status->property("text").toString().contains(QStringLiteral("重新确认")));
         QCOMPARE(failed.size(), 0);
@@ -1499,6 +1530,10 @@ void DeskTest::portalRemovalFeedback()
         QVERIFY(!portal.store.portalReady());
         QVERIFY(status->isVisible() && !portal.store.error().isEmpty());
         QCOMPARE(status->property("text").toString(), portal.store.error());
+        auto *warning = findVisualItem(portal.window->contentItem(), QStringLiteral("deskManualAboveWarning"));
+        QVERIFY(warning && warning->isVisible());
+        QTRY_VERIFY(!warning->mapRectToScene(warning->boundingRect()).intersects(
+                    status->mapRectToScene(status->boundingRect())));
         QVERIFY(!portal.store.item(ids.first()).isEmpty());
         QCOMPARE(readFile(manifest), authoritative);
         QVERIFY(portal.store.refreshAndWait());
