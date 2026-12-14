@@ -479,6 +479,8 @@ GX.ApplicationWindow {
                         Layout.preferredWidth: expanded ? body.width : Math.min(132, body.width / 3)
                         Layout.fillWidth: expanded
                         Layout.fillHeight: !expanded
+                        // Leave the factory actions visible at the minimum manual size.
+                        compactEntry: aboveWarning.visible && !expanded && !stagingList.count
                         platform: portal.platform
                         portalWindow: portal
                         onActivated: portal.hidePanel()
@@ -517,8 +519,14 @@ GX.ApplicationWindow {
                                     Layout.minimumWidth: 0
                                     Layout.fillHeight: true
                                     spacing: Metrics.spaceXS
-                                    GX.Label { text: qsTr("暂存区"); font.pixelSize: Metrics.smallSize; font.weight: Font.DemiBold }
-                                    Item { Layout.fillWidth: true }
+                                    GX.Label {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        text: qsTr("暂存区")
+                                        font.pixelSize: Metrics.smallSize
+                                        font.weight: Font.DemiBold
+                                        elide: aboveWarning.visible && stagingActions.opacity > 0 ? Text.ElideRight : Text.ElideNone
+                                    }
                                     DragHandler {
                                         id: headerDrag
                                         property bool moveStarted: false
@@ -539,6 +547,7 @@ GX.ApplicationWindow {
                                     }
                                 }
                                 RowLayout {
+                                    id: stagingActions
                                     visible: !portal.stagingOnly
                                     spacing: 0
                                     opacity: !portal.compactPanel || headerHover.hovered || selectionMenu.visible || pinPanel.checked
@@ -713,7 +722,7 @@ GX.ApplicationWindow {
                             }
                             GX.Label {
                                 id: emptyHint
-                                anchors.centerIn: parent
+                                anchors.centerIn: windowGrid.compactEntry ? stagingDrop : parent
                                 width: stagingDrop.width - 2 * Metrics.spaceXS
                                 visible: !stagingList.count
                                 text: !portal.store.hasPortalSnapshot
@@ -756,10 +765,26 @@ GX.ApplicationWindow {
         }
         ColumnLayout {
             id: feedback
-            visible: gridOutcome.text.length > 0 || noticeLabel.text.length > 0 || serviceState.message.length > 0
+            visible: aboveWarning.text.length > 0 || gridOutcome.text.length > 0
+                    || noticeLabel.text.length > 0 || serviceState.message.length > 0
             Layout.fillWidth: true
             Layout.minimumHeight: implicitHeight
             spacing: Metrics.spaceXS
+            GX.Label {
+                id: aboveWarning
+                objectName: "deskManualAboveWarning"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                text: portal.visible && !portal.automaticOpening && portal.platform.manualPortalAboveUnconfirmed
+                    ? qsTr("当前环境无法保证置顶，面板可能被其他窗口遮挡。") : ""
+                visible: text.length > 0
+                color: GX.GxdePalette.text
+                font.pixelSize: Metrics.smallSize
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
+            }
             GX.Label {
                 id: gridOutcome
                 objectName: "deskNativeGridOutcome"

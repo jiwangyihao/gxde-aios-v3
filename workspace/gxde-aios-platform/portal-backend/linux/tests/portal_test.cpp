@@ -1,4 +1,5 @@
 #include <gxde_platform/portal.h>
+#include <gxde_portal/foreground_fullscreen.h>
 #include <gxde_portal/native_window_grid.h>
 #include <gxde_portal/window_grid_session.h>
 
@@ -805,6 +806,29 @@ private Q_SLOTS:
         QCOMPARE(ServiceProcess::snapshot().value(QStringLiteral("cancels")).toInt(), 1);
     }
 
+    void manualAboveIsIndependentOfWindowNavigation()
+    {
+        XServer server;
+        QVERIFY(server.enableWm());
+        const auto panel = server.createWindow();
+        const auto above = server.atom("_NET_WM_STATE_ABOVE");
+        server.words(panel, server.atom("_NET_WM_STATE"), XCB_ATOM_ATOM, {above});
+        auto tasks = createTaskWindows();
+        QList<TaskWindow> windows;
+        QVERIFY(tasks->list(windows));
+        QVERIFY(manualPortalAboveUnconfirmed(*tasks));
+
+        bool warning = true;
+        QVERIFY(observeManualPortalAbove(*tasks, server, [&] { warning = manualPortalAboveUnconfirmed(*tasks); }));
+        server.words(server.root(), server.atom("_NET_SUPPORTED"), XCB_ATOM_ATOM, {above});
+        QTRY_VERIFY(!warning);
+        QCOMPARE(tasks->list(windows).code, Code::Unsupported);
+
+        // A stale root advertisement is not a running EWMH manager.
+        server.words(server.root(), server.atom("_NET_SUPPORTING_WM_CHECK"), XCB_ATOM_WINDOW, {panel});
+        QTRY_VERIFY(warning);
+    }
+
     void taskWindowsUseEwmhAndInvalidateClosedIds()
     {
         XServer server;
@@ -881,6 +905,7 @@ private Q_SLOTS:
     void missingWindowManagerIsExplicit()
     {
         auto tasks = createTaskWindows();
+        QVERIFY(manualPortalAboveUnconfirmed(*tasks));
         QList<TaskWindow> windows{{QStringLiteral("previous-output"), {}, {}, false, false}};
         QCOMPARE(tasks->list(windows).code, Code::Unsupported);
         QVERIFY(windows.isEmpty());

@@ -654,6 +654,10 @@ Xiao Ai</translation>
             <translation>Staging is read-only</translation>
         </message>
         <message>
+            <source>当前环境无法保证置顶，面板可能被其他窗口遮挡。</source>
+            <translation>The panel may not stay on top and could be covered.</translation>
+        </message>
+        <message>
             <source>主机事件流未连接</source>
             <translation>Host event stream disconnected</translation>
         </message>

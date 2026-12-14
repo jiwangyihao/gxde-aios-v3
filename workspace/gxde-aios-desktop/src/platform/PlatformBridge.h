@@ -10,6 +10,7 @@
 class PlatformBridge final : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool available READ available NOTIFY changed)
+    Q_PROPERTY(bool manualPortalAboveUnconfirmed READ manualPortalAboveUnconfirmed NOTIFY manualPortalAboveChanged)
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(QString settingsStatus READ settingsStatus NOTIFY changed)
     Q_PROPERTY(QVariantMap daemonServiceStates READ daemonServiceStates NOTIFY daemonServiceStatesChanged)
@@ -61,6 +62,7 @@ public:
     Q_INVOKABLE bool selectGridWindow(const QString &sessionKey, const QString &id);
     Q_INVOKABLE bool cancelWindowGrid();
     Q_INVOKABLE bool dragPopupStillActive() const;
+    bool manualPortalAboveUnconfirmed() const;
     Q_INVOKABLE bool showPortal(QWindow *window);
     Q_INVOKABLE void hidePortal(bool userCancelledGrid = false);
     Q_INVOKABLE void releasePortal();
@@ -68,6 +70,7 @@ public:
     Q_INVOKABLE void copyText(const QString &text);
 signals:
     void changed();
+    void manualPortalAboveChanged();
     void daemonServiceStatesChanged();
     void windowsChanged();
     void gridChanged();

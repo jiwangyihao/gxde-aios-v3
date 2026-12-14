@@ -1,4 +1,5 @@
 #include "native.h"
+#include <gxde_portal/foreground_fullscreen.h>
 #include <gxde_portal/window_grid_session.h>
 
 #include <QAbstractNativeEventFilter>
@@ -16,6 +17,7 @@
 #include <cstring>
 #include <functional>
 #include <optional>
+#include <utility>
 
 namespace gxde::platform::linuxportal {
 namespace {
@@ -395,6 +397,7 @@ private:
 };
 
 class XTasks final : public ITaskWindows {
+    Q_OBJECT
 public:
     XTasks()
     {
@@ -404,16 +407,23 @@ public:
         connection_.event = [this](const xcb_generic_event_t *event) {
             if (!event) {
                 ids_.clear();
+                Q_EMIT aboveSupportChanged();
                 notifyChanged();
                 return;
             }
             const uint8_t type = event->response_type & 0x7f;
             if (type == XCB_DESTROY_NOTIFY) {
                 const auto *destroyed = reinterpret_cast<const xcb_destroy_notify_event_t *>(event);
+                if (destroyed->window == manager_)
+                    Q_EMIT aboveSupportChanged();
                 if (ids_.remove(destroyed->window))
                     notifyChanged();
             } else if (type == XCB_PROPERTY_NOTIFY) {
                 const auto *property = reinterpret_cast<const xcb_property_notify_event_t *>(event);
+                if (property->window == connection_.root()
+                        && (property->atom == connection_.atom("_NET_SUPPORTED")
+                            || property->atom == connection_.atom("_NET_SUPPORTING_WM_CHECK")))
+                    Q_EMIT aboveSupportChanged();
                 if (property->window == connection_.root() || ids_.contains(property->window))
                     notifyChanged();
             }
@@ -546,6 +556,11 @@ public:
                 QStringLiteral("EWMH does not provide a native embedded live preview")};
     }
 
+    bool aboveUnconfirmed() { return !ewmh("_NET_WM_STATE_ABOVE"); }
+
+Q_SIGNALS:
+    void aboveSupportChanged();
+
 private:
     Status ewmh(const char *capability)
     {
@@ -553,6 +568,7 @@ private:
             return state;
         const auto check = connection_.atom("_NET_SUPPORTING_WM_CHECK");
         const auto manager = connection_.word(connection_.root(), check, XCB_ATOM_WINDOW);
+        manager_ = manager.value_or(XCB_NONE);
         if (!manager || !*manager || connection_.word(*manager, check, XCB_ATOM_WINDOW) != manager)
             return {Code::Unsupported, QStringLiteral("No EWMH window manager is running")};
         if (!connection_.contains(connection_.root(), connection_.atom("_NET_SUPPORTED"), connection_.atom(capability)))
@@ -670,6 +686,7 @@ private:
     }
     TaskIds tokens_{u"x11"};
     XConnection connection_;
+    xcb_window_t manager_ = XCB_NONE;
     Status watchState_;
     QHash<xcb_window_t, QString> ids_;
     bool changeQueued_ = false;
@@ -775,9 +792,26 @@ Status prepareGridDragSelection(ITaskWindows &tasks, QWindow *host, const QStrin
 std::unique_ptr<NativeOverlay> x11Overlay(QWindow &window) { return std::make_unique<XOverlay>(window); }
 } // namespace gxde::platform::linuxportal
 
+bool gxde::platform::manualPortalAboveUnconfirmed(ITaskWindows &tasks)
+{
+    auto *native = dynamic_cast<linuxportal::XTasks *>(&tasks);
+    return native && native->aboveUnconfirmed();
+}
+
+QMetaObject::Connection gxde::platform::observeManualPortalAbove(ITaskWindows &tasks, QObject &context,
+                                                               std::function<void()> changed)
+{
+    auto *native = dynamic_cast<linuxportal::XTasks *>(&tasks);
+    if (!native) return {};
+    return QObject::connect(native, &linuxportal::XTasks::aboveSupportChanged, &context,
+                            std::move(changed), Qt::QueuedConnection);
+}
+
 Qt::DropAction gxde::platform::execWindowGridDrag(QDrag &drag, Qt::DropActions actions, Qt::DropAction preferred)
 {
     linuxportal::GridDrag current(drag);
     QScopedValueRollback guard(linuxportal::localDrag, &current);
     return drag.exec(actions, preferred);
 }
+
+#include "x11.moc"
