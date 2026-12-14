@@ -513,12 +513,21 @@ GX.ApplicationWindow {
                                     GX.Label { text: qsTr("暂存区"); font.pixelSize: Metrics.smallSize; font.weight: Font.DemiBold }
                                     Item { Layout.fillWidth: true }
                                     DragHandler {
+                                        id: headerDrag
+                                        property bool moveStarted: false
                                         enabled: !portal.automaticOpening
                                         target: null
-                                        onActiveChanged: if (active) portal.startSystemMove()
+                                        // The WM can return the grab with one last pressed motion.
+                                        // Only a new press may start another native move.
+                                        onActiveChanged: {
+                                            if (!active || moveStarted) return
+                                            moveStarted = true
+                                            portal.startSystemMove()
+                                        }
                                     }
                                     TapHandler {
                                         enabled: !portal.automaticOpening
+                                        onPressedChanged: if (pressed) headerDrag.moveStarted = false
                                         onDoubleTapped: portal.visibility === Window.Maximized ? portal.showNormal() : portal.showMaximized()
                                     }
                                 }
