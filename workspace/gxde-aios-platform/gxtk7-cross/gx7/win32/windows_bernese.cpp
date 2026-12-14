@@ -317,14 +317,17 @@ protected:
                 scheduleRefresh();
             break;
         }
-        case QEvent::DynamicPropertyChange:
-            if (static_cast<QDynamicPropertyChangeEvent *>(event)->propertyName()
-                == qwkReadyProperty) {
+        case QEvent::DynamicPropertyChange: {
+            const auto name = static_cast<QDynamicPropertyChangeEvent *>(event)->propertyName();
+            if (name == qwkReadyProperty) {
                 if (!window_->property(qwkReadyProperty).toBool())
                     releaseSurface();
                 scheduleRefresh();
+            } else if (name == "_gx7_darkAppearance") {
+                scheduleRefresh();
             }
             break;
+        }
         case QEvent::Show:
         case QEvent::Hide:
         case QEvent::Resize:
@@ -548,9 +551,10 @@ private:
         }
 
         if (realWindowsBuild(22000)) {
+            const auto appearance = window_->property("_gx7_darkAppearance");
             const auto scheme = QGuiApplication::styleHints()->colorScheme();
-            const bool dark = normalContrast() && (scheme == Qt::ColorScheme::Dark
-                || (scheme == Qt::ColorScheme::Unknown
+            const bool dark = normalContrast() && (appearance.isValid() ? appearance.toBool()
+                : scheme == Qt::ColorScheme::Dark || (scheme == Qt::ColorScheme::Unknown
                     && QGuiApplication::palette().color(QPalette::Window).lightness() < 128));
             dark_.set(hwnd_, dark ? TRUE : FALSE);
         }

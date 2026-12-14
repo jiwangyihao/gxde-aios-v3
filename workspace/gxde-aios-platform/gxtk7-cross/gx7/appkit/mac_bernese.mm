@@ -204,11 +204,12 @@ protected:
         case QEvent::ApplicationPaletteChange:
             scheduleRefresh();
             break;
-        case QEvent::DynamicPropertyChange:
-            if (static_cast<QDynamicPropertyChangeEvent *>(event)->propertyName()
-                == "_gx7_qwkNativeFrame")
+        case QEvent::DynamicPropertyChange: {
+            const auto name = static_cast<QDynamicPropertyChangeEvent *>(event)->propertyName();
+            if (name == "_gx7_qwkNativeFrame" || name == "_gx7_darkAppearance")
                 scheduleRefresh();
             break;
+        }
         default:
             break;
         }
@@ -540,8 +541,13 @@ private:
             effect_.frame = view_.frame;
             maskDirty_ = true;
         }
-        if (effect_.appearance != view_.effectiveAppearance)
-            effect_.appearance = view_.effectiveAppearance;
+        NSAppearance *appearance = view_.effectiveAppearance;
+        const auto local = window_->property("_gx7_darkAppearance");
+        if (local.isValid() && ![NSWorkspace sharedWorkspace].accessibilityDisplayShouldIncreaseContrast)
+            appearance = [NSAppearance appearanceNamed:(local.toBool() ? NSAppearanceNameDarkAqua
+                                                                       : NSAppearanceNameAqua)];
+        if (effect_.appearance != appearance)
+            effect_.appearance = appearance;
         const bool needsMask = !blurAreas_.isEmpty() || blurRadius_ > 0 || clientRadius_ > 0;
         if (maskDirty_) {
             NSImage *mask = needsMask ? blurMask(effect_.bounds.size) : nil;

@@ -317,17 +317,19 @@
  }  // namespace gxde
 --- a/src/style/window_effects/window_effects.cc
 +++ b/src/style/window_effects/window_effects.cc
-@@ -20,7 +20,8 @@
+@@ -20,7 +20,10 @@
  #include <QGuiApplication>
  #include <QMargins>
  #include <QRect>
 -#include <QtGui/qpa/qplatformwindow_p.h>
 +#include <QDynamicPropertyChangeEvent>
 +#include <QPlatformSurfaceEvent>
++#include <QVariant>
++#include "src/style/gxde_theme/gxde_theme.h"
  #include <QPoint>
  
  #include "src/style/window_effects/window_effects.h"
-@@ -35,6 +36,7 @@
+@@ -35,6 +38,7 @@
  
  bool WindowEffects::setBlurBehind(QWindow* window,  // NOLINT
                                    const QRectF& area, int radius) {
@@ -335,7 +337,7 @@
    return bernese::window_effects::SetBlurBehind(
        window, {area.toAlignedRect()}, radius);
  }
-@@ -44,13 +46,11 @@
+@@ -44,13 +48,11 @@
  }
  
  bool WindowEffects::hasCompositing() const {  // NOLINT
@@ -350,7 +352,7 @@
    return bernese::window_effects::SetNoTitleBar(window, no_title_bar);
  }
  
-@@ -60,37 +60,47 @@
+@@ -60,37 +62,55 @@
  
  bool WindowEffects::setWindowMargins(QWindow* window, int left,  // NOLINT
                                       int top, int right, int bottom) {
@@ -393,6 +395,14 @@
 +  if (!window || watched_.contains(window)) return;
 +  watched_.insert(window);
 +  window->installEventFilter(this);
++  const auto* theme = GxdeTheme::Instance();
++  const auto syncAppearance = [window, theme] {
++    window->setProperty("_gx7_darkAppearance",
++                        theme->FollowSystem() ? QVariant() : QVariant(theme->IsDark()));
++  };
++  connect(theme, &GxdeTheme::themeChanged, window, syncAppearance);
++  connect(theme, &GxdeTheme::followSystemChanged, window, syncAppearance);
++  syncAppearance();
 +  connect(window, &QObject::destroyed, this, [this, window] { watched_.remove(window); });
 +  connect(window, &QWindow::screenChanged, this, [this, window] { emit platformStateChanged(window); });
 +}
@@ -430,7 +440,7 @@
    readonly property int frameMarginLeft: priv.marginLeft
    readonly property int frameMarginTop: priv.marginTop
    readonly property int frameMarginRight: priv.marginRight
-@@ -96,20 +96,19 @@
+@@ -96,20 +96,20 @@
    }
  
    function updatePlatformWindow() {
@@ -447,10 +457,12 @@
 +    priv.compositorFrame = radiusAccepted && frameAccepted
 +    if (enableBlurWindow) {
 +      priv.blurSent = WindowEffects.setBlurBehind(window, frameRect, priv.radius)
-     } else if (priv.blurSent) {
+-    } else if (priv.blurSent) {
++    } else if (priv.blurRequested) {
        WindowEffects.clearBlurBehind(window)
        priv.blurSent = false
      }
++    priv.blurRequested = enableBlurWindow
    }
  
 -  flags: Qt.Window | Qt.FramelessWindowHint | Qt.WindowTitleHint | Qt.WindowSystemMenuHint
@@ -458,7 +470,7 @@
           | Qt.WindowMinimizeButtonHint | Qt.WindowMaximizeButtonHint | Qt.WindowCloseButtonHint
    color: "transparent"
    title: Qt.application.displayName
-@@ -118,20 +117,27 @@
+@@ -118,20 +118,29 @@
    onVisibilityChanged: Qt.callLater(updatePlatformWindow)
    onWidthChanged: Qt.callLater(updatePlatformWindow)
    onHeightChanged: Qt.callLater(updatePlatformWindow)
@@ -481,6 +493,8 @@
      QtObject {
        id: priv
  
++      // A suspended native request still needs cancelling even if it was not applied.
++      property bool blurRequested: false
        property bool blurSent: false
        property var hitTestItems: []
        property bool compositorFrame: false
@@ -488,7 +502,7 @@
        readonly property bool compositing: WindowEffects.hasCompositing()
  
        readonly property bool decorated: compositing && !compositorFrame
-@@ -166,6 +172,7 @@
+@@ -166,6 +175,7 @@
        id: agent
  
        window: window
@@ -496,7 +510,7 @@
        titleBar: titleBar
        minimizeButton: titleBar.minimizeButton
        maximizeButton: titleBar.maximizeButton
-@@ -347,6 +354,7 @@
+@@ -347,6 +357,7 @@
  
          width: parent.width
          targetWindow: window
@@ -504,7 +518,7 @@
          aboutVisible: window.aboutActionVisible
          quitVisible: window.quitActionVisible
          backgroundVisible: window.backgroundActionVisible
-@@ -441,7 +449,7 @@
+@@ -441,7 +452,7 @@
        }
  
        anchors.fill: parent
@@ -524,7 +538,7 @@
    readonly property bool compositorFrame: dialogPriv.compositorFrame
    // The radius of the corners of the frame, which are square without a
    // compositor.
-@@ -84,25 +84,19 @@
+@@ -84,25 +84,20 @@
    }
  
    function updatePlatformWindow() {
@@ -546,10 +560,12 @@
 +    dialogPriv.compositorFrame = radiusAccepted && frameAccepted
 +    if (enableBlurWindow) {
 +      dialogPriv.blurSent = WindowEffects.setBlurBehind(control, Qt.rect(frame.x, frame.y, frame.width, frame.height), dialogPriv.radius)
-     } else if (dialogPriv.blurSent) {
+-    } else if (dialogPriv.blurSent) {
++    } else if (dialogPriv.blurRequested) {
        WindowEffects.clearBlurBehind(control)
        dialogPriv.blurSent = false
      }
++    dialogPriv.blurRequested = enableBlurWindow
    }
  
 -  flags: Qt.Dialog | Qt.FramelessWindowHint | Qt.WindowTitleHint | Qt.WindowCloseButtonHint
@@ -557,7 +573,7 @@
    modality: Qt.WindowModal
    color: "transparent"
    width: dialogPriv.windowWidth
-@@ -121,18 +115,25 @@
+@@ -121,18 +116,26 @@
    }
    onWidthChanged: Qt.callLater(updatePlatformWindow)
    onHeightChanged: Qt.callLater(updatePlatformWindow)
@@ -578,6 +594,7 @@
        id: dialogPriv
  
        property bool compositorFrame: false
++      property bool blurRequested: false
        property bool blurSent: false
 -      readonly property bool blurSupported: WindowEffects.isBlurSupported()
        // Without a compositor, the room for the shadow would show black.
@@ -586,7 +603,7 @@
        readonly property int radius: decorated ? control.windowRadius : 0
        // Room for the shadow, offset with it; none without a shadow.
        readonly property int shadowExtent: decorated ? Math.max(0, control.shadowRadius) : 0
-@@ -145,6 +146,12 @@
+@@ -145,6 +148,12 @@
        readonly property int windowHeight: control.frameHeight + marginTop + marginBottom
      },
  
@@ -599,7 +616,7 @@
      Shortcut {
        sequences: [StandardKey.Cancel]
        enabled: control.closeOnEscape
-@@ -214,8 +221,12 @@
+@@ -214,8 +223,12 @@
  
          anchors.fill: parent
          enabled: control.movable
