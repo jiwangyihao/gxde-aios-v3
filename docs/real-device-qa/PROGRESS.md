@@ -18,7 +18,9 @@
 
 重新按住 `elm` 时没有新请求，松手后才按新修订提交。最终顺序为 `elm → pine → cedar → birch → fir`，两端的调整都保留下来。全程三笔排序请求、两次写入；冷开后顺序和选中项不变，没有新增排序请求或写入。
 
-**待改进：** 冲突提示使用内部会话编号，列表中显示的却是标题，用户不容易辨认需要重新拖动的会话。
+**冲突提示已改用会话标题。** [修复版 `0efccb0e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0efccb0eefe7a1641f965aee72f4bfaf8634be55)在 GXDE OS 实机上复验时，当前选中的是 `pine`，拖动的是 `elm`。侧栏提示「F124 Revision elm」的顺序已更新，不再显示内部编号。重拖后两端的调整都保留，冷开顺序不变。菜单提示和无标题时显示“未命名会话”的行为由 QML 测试覆盖。
+
+[![会话排序冲突：pine 仍选中，左下角提示重新拖动 elm](images/f124-order-notice.png)](images/f124-order-notice.png)
 
 ## 本机工具配置与聊天调用
 
