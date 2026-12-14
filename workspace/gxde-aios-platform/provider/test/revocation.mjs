@@ -87,6 +87,11 @@ test('official tools: window grants, expiry, unload and persistent emergency sto
   assert.deepEqual(await receipts(),[0,0]); assert.equal(ctx.gxdeDesktopSafety.snapshot().state,'idle')
   const first=(await answer(acquire('control',20000),'alt+y')).lease
   const capability=await caps(first)
+  const resumed = { ...exec, agent: { id: exec.agent.id } }
+  const release = ctx.tools.executable('gxde_desktop_release')
+  await assert.rejects(release.execute({lease:first},resumed), /different agent/)
+  await ctx.parallel('agent/disposed', {agent:resumed.agent})
+  assert.equal((await caps(first)).level, 'control')
   assert.equal(capability.channel,'atspi'); assert.equal(capability.level,'control')
   assert.deepEqual(capability.observations,['inspect']); assert.deepEqual(capability.inputs,['clickElement','setText'])
   await assert.rejects(caps(first+'x'),e => e.code==='denied')
@@ -113,7 +118,10 @@ test('official tools: window grants, expiry, unload and persistent emergency sto
   assert.notEqual(observe,short); assert.deepEqual((await caps(observe)).inputs,[])
   await assert.rejects(caps(short),e=>e.code==='denied')
   await assert.rejects(click(observe,await inspect(observe)),e=>e.code==='denied')
-  await call('release',{lease:observe})
+  await ctx.parallel('agent/disposed', {agent:exec.agent})
+  assert.equal(ctx.gxdeDesktopSafety.snapshot().state, 'idle')
+  await assert.rejects(caps(observe), /different agent/)
+  exec.agent = resumed.agent
 
   const current=(await answer(acquire('control',20000),'alt+y')).lease
   const node=await inspect(current), inflight=settled(click(current,node)); await dialog()

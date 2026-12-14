@@ -10,6 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { assertBundlePlatform, boot, initProfile, loadProfileDirectory } from '@deepseek-ai/dsh-app-boot'
+import { LlmAdapter } from '@deepseek-ai/dsh-llm'
 
 const run = promisify(execFile), req = createRequire(import.meta.url)
 const pkg = 'gxde-dsh-computer-use', provider = 'gxde-computer-use-linux'
@@ -52,9 +53,9 @@ async function withHost(selected, overrides, use) {
   assert.equal(tools.get('gxde_desktop_list'), undefined)
 }
 const config = helperPath => [{id:provider, config:{helperPath}}]
-async function withAgent(host, use) {
+async function withAgent(host, use, agentOptions) {
   const agents = host.get('agents'), tools = host.get('tools')
-  const handle = await agents.create({meta:{cwd:env.HOME}}), agent = handle.agent
+  const handle = await agents.create({meta:{cwd:env.HOME},agentOptions}), agent = handle.agent
   let seq = 0
   const call = async (method, args={}) => {
     const id = 'local-n06-' + ++seq
@@ -111,6 +112,54 @@ const exited=once(window,'close'), lines=createInterface({input:window.stdout})[
 const counts=async()=>{window.stdin.write('r');const line=(await lines.next()).value;assert.match(line,/^\d+ \d+$/);return line.split(' ').map(Number)}
 try {
   assert.equal((await lines.next()).value,'ready')
+  await withHost(false, [{insert:[
+    {id:'computer-use',name:'@deepseek-ai/dsh-computer-use'},
+    {id:'attachment-local',name:'@deepseek-ai/dsh-attachment-local'},
+  ]}], async (host, tools, registry) => {
+    const mount = await host.plugin(await import('gxde-dsh-computer-use'), {helperPath:helper})
+    const safety = host.get('gxdeDesktopSafety')
+    const entered = Promise.withResolvers(), resume = Promise.withResolvers()
+    const route = {provider:'local-fixture', model:'image'}
+    let pause = false
+    // A local catalog only. No provider request or account is involved in screenshot admission.
+    class FixtureCatalog extends LlmAdapter {
+      async resolveModel(provider, id, signal) {
+        if (pause) { entered.resolve(signal); await resume.promise }
+        return {provider, id, name:id, inputModalities:['image']}
+      }
+    }
+    host.get('llm').registerAdapter([route.provider], new FixtureCatalog())
+    const select = async call => {
+      const {windows} = accepted(await call('list'))
+      const target = windows.find(w => w.channel === 'x11' && w.title === 'W5 observation window')
+      assert.ok(target)
+      return accepted(await answer(call('acquire', {windowId:target.id, level:'observe', ttlMs:30000}), 'alt+y'))
+    }
+    await withAgent(host, async call => {
+      const {lease} = await select(call)
+      const frame = accepted(await call('capture', {lease}))
+      assert.ok(frame.width > 0 && frame.height > 0 && frame.frameId && frame.attachment)
+      assert.equal(Object.hasOwn(frame, 'data'), false)
+    }, route)
+    await until(() => safety.snapshot().state, state => state === 'idle', 'disposed agent lease cleanup')
+    await withAgent(host, async call => {
+      const {lease} = await select(call)
+      pause = true
+      const capture = call('capture', {lease})
+      const signal = await Promise.race([entered.promise, capture.then(() => assert.fail('catalog lookup was not entered'))])
+      const closing = mount.dispose()
+      try {
+        await until(() => signal.aborted, Boolean, 'cancel image admission')
+        await until(helperCount, n => n === 0, 'native shutdown')
+        assert.equal(registry.providerName, provider)
+        assert.throws(() => registry.register('replacement'), /already registered/)
+      } finally { resume.resolve() }
+      refused(await capture)
+      await closing
+      unavailable(host, tools, registry)
+    }, route)
+    console.log('Owned X11 image admitted locally; Agent disposal revoked the lease; unload drained the next capture before slot release')
+  })
   await withHost(true,config(helper),async (host,tools,registry)=>{
     usable(host,tools,registry); assert.equal(await helperCount(),0)
     await withAgent(host,async call=>{assert.ok(Array.isArray(accepted(await call('list')).windows))})
