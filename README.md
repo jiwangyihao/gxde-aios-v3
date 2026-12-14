@@ -1,10 +1,10 @@
 # GXDE AIOS
 
-**功能实机通过 96/144 项，尚余 48 项待实机验收；隔离功能通过 95/144 项。尚未正式发版。**
+**功能实机通过 97/144 项，尚余 47 项待实机验收；隔离功能通过 95/144 项。尚未正式发版。**
 
 **本轮原版视觉对标通过 4/4 组。** [逐页同状态实拍对照](docs/real-device-qa/GXDE-VISUAL-BASELINE.md)；外观不计入功能数。
 
-最新验收证据：**2026-12-14 23:35:10**；统计截至 **2026-12-15 01:20:43**（均为北京时间）。[统计基线 `bd0f1cc`](https://github.com/jiwangyihao/gxde-aios-v3/commit/bd0f1ccf2d0fd8bc73552d187e3d354b18e90471) · [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
+最新验收证据：**2026-12-15 01:43:30**；统计截至 **2026-12-15 01:56:13**（均为北京时间）。[统计基线 `a6c4ad7`](https://github.com/jiwangyihao/gxde-aios-v3/commit/a6c4ad708adbd95e1454168a59e22256a38cc92d) · [![main 最新短 SHA](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fgithub.com%2Fjiwangyihao%2Fgxde-aios-v3%2Fcommits%2Fmain.atom&query=substring%28substring-after%28%28%2F%2F*%5Blocal-name%28%29%3D%27entry%27%5D%2F*%5Blocal-name%28%29%3D%27id%27%5D%29%5B1%5D%2C+%27Commit%2F%27%29%2C1%2C7%29&label=main&cacheSeconds=60)](https://github.com/jiwangyihao/gxde-aios-v3/commits/main/)
 
 GXDE 桌面使用 DSH 内核。[运行与安装](#官方-dsh-发行入口) · [源码导航](#文件导航) · [逐项台账](workspace/contracts/COVERAGE_MATRIX.json) · [实拍与已知问题](docs/real-device-qa/PROGRESS.md)
 
@@ -16,7 +16,7 @@ GXDE 桌面使用 DSH 内核。[运行与安装](#官方-dsh-发行入口) · [�
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 官方 DSH 直接承载 | 36 | 36 | 20 | 25 | **4** |
 | DSH + 桌面接入 | 65 | 58 | 40 | 44 | **17** |
-| GXDE 桌面产品 | 43 | 41 | 35 | 27 | **7** |
+| GXDE 桌面产品 | 43 | 41 | 35 | 28 | **7** |
 | 已取消（F111） | 1 | 0 | 0 | 0 | **0** |
 
 **仍有 28 项功能未收口。** 代码已合入且至少在实机或隔离环境通过整项验收，才算收口。两类通过数有重叠，不相加；取消项不计入剩余数。
@@ -41,10 +41,16 @@ GXDE 桌面使用 DSH 内核。[运行与安装](#官方-dsh-发行入口) · [�
 
 [传送门批量菜单](docs/real-device-qa/PROGRESS.md#传送门批量菜单)打开时，按钮提示自动收起，不再遮住第一项。关闭菜单后重新悬停，提示恢复。
 
+| 传送门：链接名称和原网址 | 图片：只复制选中的原件 |
+| --- | --- |
+| ![链接名称与原网址](docs/real-device-qa/images/current-portal-link-name.png) | ![图片已保存原件](docs/real-device-qa/images/current-portal-image-original.png) |
+
+[多格式复制](docs/real-device-qa/PROGRESS.md#传送门多格式复制)：Markdown 保留原网址，移走源图后仍能复制暂存的原件。
+
 <details>
 <summary>已通过完整实机验收的功能</summary>
 
-F001、F002、F003、F004、F005、F006、F007、F008、F009、F011、F012、F013、F014、F015、F016、F017、F018、F019、F020、F022、F023、F024、F025、F026、F027、F028、F029、F032、F033、F034、F035、F036、F037、F038、F039、F040、F042、F043、F044、F045、F046、F047、F048、F049、F050、F057、F059、F060、F062、F063、F064、F070、F071、F072、F073、F074、F075、F076、F077、F078、F079、F081、F082、F083、F084、F085、F086、F087、F088、F092、F095、F097、F098、F099、F100、F101、F103、F104、F105、F106、F107、F109、F113、F116、F117、F119、F123、F125、F126、F130、F131、F139、F140、F141、F142、F143。[逐项验收记录](docs/real-device-qa/PROGRESS.md)
+F001、F002、F003、F004、F005、F006、F007、F008、F009、F011、F012、F013、F014、F015、F016、F017、F018、F019、F020、F022、F023、F024、F025、F026、F027、F028、F029、F032、F033、F034、F035、F036、F037、F038、F039、F040、F041、F042、F043、F044、F045、F046、F047、F048、F049、F050、F057、F059、F060、F062、F063、F064、F070、F071、F072、F073、F074、F075、F076、F077、F078、F079、F081、F082、F083、F084、F085、F086、F087、F088、F092、F095、F097、F098、F099、F100、F101、F103、F104、F105、F106、F107、F109、F113、F116、F117、F119、F123、F125、F126、F130、F131、F139、F140、F141、F142、F143。[逐项验收记录](docs/real-device-qa/PROGRESS.md)
 
 </details>
 
@@ -110,8 +116,8 @@ F001、F002、F003、F004、F005、F006、F007、F008、F009、F011、F012、F01
 | N08 · 可插拔静态形象、逐作品署名、关闭和缺包 | 部分实现：星小火随独立数据包安装，首次显示带逐图署名，关闭后重启仍隐藏。运行中换色同步切换图片与署名。同版本覆盖恢复缺失署名，卸载保留其他形象包与用户设置。 立绘已放大，主窗只留两行署名，完整出处和许可可在详情中复制。 侧栏和设置页许可窗的选中文字对比度实测为浅色 6.69:1、深色 7.35:1。 移动发行目录后，选装包的两张图和许可仍能读到。 Windows 和 macOS 选装 ZIP 已核对目录层级，Linux 测试能读回两张图和许可。 | 在正式系统安装及目标平台复验形象显示和设置。 |
 N03 公开源码核对点：[真实模型接收端的字节/来源断言](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/tests/attachments/verify.py#L78-L113)、[仅本机预览提示](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/AttachmentPreviewDialog.qml#L58-L64)、[明确发送边界](https://github.com/jiwangyihao/gxde-aios-v3/blob/9cc6a1bbb724191f61f4a6ad367418df08e4140c/workspace/gxde-aios-desktop/qml/ChatComposer.qml#L193-L197)。源码可审计，不公开私有原始收件或截图。
 ## 最近合入（日期为提交的北京时间）
-- **2026-12-15 · 其他主线：** [M9 DOCS: 补上传送门批量菜单实拍与悬停复验结果 · `bd0f1cc`](https://github.com/jiwangyihao/gxde-aios-v3/commit/bd0f1ccf2d0fd8bc73552d187e3d354b18e90471)；[M9 F041: 打开传送门批量菜单时收起按钮提示 · `26876a7`](https://github.com/jiwangyihao/gxde-aios-v3/commit/26876a7585090fae398234c7e99504cd67dd4ab3)；[M9 DOCS: 同步账号保护与传送门提示实测，功能实机通过 96 项 · `40541ca`](https://github.com/jiwangyihao/gxde-aios-v3/commit/40541ca03d8671380fd1aa19ea08b2265a8fe7bb)。
-- **2026-12-14 · 其他主线：** [M9 DOCS: 登记账号编辑删除与传送门缺席提示的实机结果 · `f571b22`](https://github.com/jiwangyihao/gxde-aios-v3/commit/f571b2209da9cbcc4b37465aedfad45103c6c4f6)；[W8 F059: 按原版 016 将取消放在保存左侧并同步键盘顺序 · `4ad3b83`](https://github.com/jiwangyihao/gxde-aios-v3/commit/4ad3b833905b76c15d5fd13842feed279d6c3ea2)；[W7 F053: 防止传送门一次标题拖动重复发起系统移动 · `eaba990`](https://github.com/jiwangyihao/gxde-aios-v3/commit/eaba990fa3773ef89a3539080f8e22228d9b5afe)；[M9 DOCS: 同步五项实机验收，功能实机通过 94 项 · `06621e1`](https://github.com/jiwangyihao/gxde-aios-v3/commit/06621e1266b543b626b54a3ca421aa6f03444255)；[M9 DOCS: 登记批量删除、两类粘贴、模型目录和计价实测 · `9bf007d`](https://github.com/jiwangyihao/gxde-aios-v3/commit/9bf007d0fd24ab8f1647502872b91315276f0505)。
+- **2026-12-15 · 其他主线：** [M9 DOCS: 登记多格式复制实机结果并更新三张传送门实拍 · `a6c4ad7`](https://github.com/jiwangyihao/gxde-aios-v3/commit/a6c4ad708adbd95e1454168a59e22256a38cc92d)；[W7 F041: 保留链接原址并区分本机图片来源与原件副本 · `cbcfe46`](https://github.com/jiwangyihao/gxde-aios-v3/commit/cbcfe4603716d56a69a63798cd7866c40f9e112d)；[M9 DOCS: 在首页展示传送门批量菜单并同步实机进度 · `7d8a15e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/7d8a15e1e7a68c27494d391a2c1ee43a6fc0049a)；[M9 DOCS: 补上传送门批量菜单实拍与悬停复验结果 · `bd0f1cc`](https://github.com/jiwangyihao/gxde-aios-v3/commit/bd0f1ccf2d0fd8bc73552d187e3d354b18e90471)；[M9 F041: 打开传送门批量菜单时收起按钮提示 · `26876a7`](https://github.com/jiwangyihao/gxde-aios-v3/commit/26876a7585090fae398234c7e99504cd67dd4ab3)；[M9 DOCS: 同步账号保护与传送门提示实测，功能实机通过 96 项 · `40541ca`](https://github.com/jiwangyihao/gxde-aios-v3/commit/40541ca03d8671380fd1aa19ea08b2265a8fe7bb)。
+- **2026-12-14 · 其他主线：** [M9 DOCS: 登记账号编辑删除与传送门缺席提示的实机结果 · `f571b22`](https://github.com/jiwangyihao/gxde-aios-v3/commit/f571b2209da9cbcc4b37465aedfad45103c6c4f6)；[W8 F059: 按原版 016 将取消放在保存左侧并同步键盘顺序 · `4ad3b83`](https://github.com/jiwangyihao/gxde-aios-v3/commit/4ad3b833905b76c15d5fd13842feed279d6c3ea2)。
 
 ## 发布前 TODO
 - 优先完成 GXDE OS 本土控件清单，逐页核对菜单、长文、反馈、文件确认和焦点；用同版真机实拍验收。
