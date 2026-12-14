@@ -2,7 +2,13 @@
 
 **功能实机通过 96/144，余 48 项。原版视觉并排已签收 4/4 组。** F111 已取消，不计入分母。[视觉签收时的 57 项快照](https://github.com/jiwangyihao/gxde-aios-v3/blob/7c811d042ce309070ca09a4e34897b44695651bc/README.md) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [当前实机图库和逐图换图表](GXDE-VISUAL-IMAGES.md)。
 
-**当前图库保留 31 张实机图。** 六张旧版设置图已撤下。[新版设置](GXDE-VISUAL-IMAGES.md#设置新状态待原机补拍)与展开的聊天页按状态单独验收；[浅色无壁纸收起态](images/current-chat-collapsed.png)只代表这一帧。
+**当前图库收录 32 张实机图。** [新版设置](GXDE-VISUAL-IMAGES.md#设置新状态待原机补拍)与展开的聊天页按状态单独验收。
+
+## 传送门批量菜单
+
+在 GXDE OS 上拖入一张图片，再粘贴并勾选一条文本。指针停在「暂存区批量操作」按钮上，等提示出现后打开菜单，保持指针不动。[修复后](https://github.com/jiwangyihao/gxde-aios-v3/commit/26876a7585090fae398234c7e99504cd67dd4ab3)，提示随菜单打开而收起，[首项「粘贴原始图片、文件或文本」完整可见](images/current-portal-batch.png)。关闭菜单后重新悬停，提示恢复。
+
+F041 已验勾选、反选、取消选择和结果复制。链接名称、Markdown、图片路径和原件复制仍待修复复验。
 
 ## 账号被替换时的保护与传送门服务提示
 
