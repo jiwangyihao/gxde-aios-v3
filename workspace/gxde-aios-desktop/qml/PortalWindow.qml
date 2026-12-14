@@ -538,6 +538,7 @@ GX.ApplicationWindow {
                                         id: organizeButton
                                         objectName: "deskRetentionOrganize"
                                         glyph: "menu"; text: qsTr("暂存区批量操作")
+                                        toolTipEnabled: !selectionMenu.visible
                                         Accessible.description: qsTr("全选、反选、取消选择或清理失效引用。")
                                         onClicked: selectionMenu.popup(organizeButton, 0, organizeButton.height)
                                         GX.Menu {
