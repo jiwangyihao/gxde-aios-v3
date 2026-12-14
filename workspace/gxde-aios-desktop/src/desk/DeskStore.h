@@ -133,6 +133,10 @@ signals:
 
 private:
     bool segment(const QString &text, const QString &itemId);
+    struct ImageSource {
+        QString path;
+        QString parentIdentity;
+    };
     struct Entry {
         QString id;
         QString key;
@@ -142,6 +146,7 @@ private:
         QString text;
         QString decodedTarget; // Derived from the original spelling, never loaded from a separate persisted field.
         QUrl url;
+        ImageSource imageSource; // Local admission only, never supplied by a staging snapshot.
         QString sourceParentIdentity; // Observed on native admission; absent in legacy rows.
         QString blob;
         QByteArray pendingBytes;
@@ -150,6 +155,7 @@ private:
         qint64 size = 0;
         bool pinned = false;
         bool inspectOnly = false; // Derived on admission and reload, never trusted from a manifest.
+        void classifyText();
         void classifyFactory();
         bool audioCandidate() const;
     };
@@ -194,7 +200,7 @@ private:
 
     QString m_directory;
     QPointer<PortalStagingClient> m_portal;
-    QTemporaryDir m_views; // Verified, disposable delivery views, not a staging database.
+    std::unique_ptr<QTemporaryDir> m_views; // Verified delivery views, not a staging database.
     QByteArray m_referenceKey;
     QStringList m_originalQueue;
     QHash<QString, QList<std::function<void(bool)>>> m_originalWaiters;

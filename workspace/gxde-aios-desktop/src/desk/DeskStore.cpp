@@ -393,6 +393,22 @@ private:
 };
 }
 
+void DeskStore::Entry::classifyText()
+{
+    decodedTarget = decodedThunderTarget(text);
+    const bool link = !decodedTarget.isEmpty() || isLink(text);
+    kind = link ? QStringLiteral("link") : QStringLiteral("text");
+    // Older desktop rows used the URL's first line as the label. Keep explicit titles.
+    if (link && (name.isEmpty() || name == text || name == textName(text))) {
+        const QUrl target(decodedTarget.isEmpty() ? text.trimmed() : decodedTarget, QUrl::StrictMode);
+        name = target.fileName(QUrl::FullyDecoded);
+        if (name.isEmpty() || name.size() > 1024 || std::any_of(name.cbegin(), name.cend(), [](QChar c) {
+                return c.category() == QChar::Other_Control || c.category() == QChar::Other_Format;
+            })) name = target.host();
+    }
+    if (name.isEmpty()) name = textName(text);
+}
+
 void DeskStore::Entry::classifyFactory()
 {
     inspectOnly = (kind == QStringLiteral("file") || kind == QStringLiteral("image")) && !registeredFactoryType(mime);
@@ -511,12 +527,17 @@ void DeskStore::projectSnapshot(const QJsonArray &items)
         const auto digest = blob.value(QStringLiteral("sha256")).toString();
         Entry entry;
         const auto previous = itemIndex(id);
-        // Reuse only an already verified delivery view of the same service blob.
-        if (previous >= 0 && !digest.isEmpty() && m_entries.at(previous).key == digest
-            && !m_entries.at(previous).url.isEmpty()
-            && (m_entries.at(previous).localReference ? mediaType == localReferenceType
-                                                      : m_entries.at(previous).mime == mediaType && available(m_entries.at(previous))))
-            entry = m_entries.at(previous);
+        if (previous >= 0 && !digest.isEmpty() && m_entries.at(previous).key == digest) {
+            const auto &old = m_entries.at(previous);
+            const bool samePayload = old.kind == kind && old.mime == mediaType
+                && old.size == blob.value(QStringLiteral("byteLength")).toInteger();
+            if (!old.url.isEmpty() && (old.localReference ? mediaType == localReferenceType
+                                                         : samePayload && available(old)))
+                entry = old;
+            else if (samePayload && kind == QStringLiteral("image"))
+                // Pin or refresh can arrive before the verified delivery file is ready.
+                entry.imageSource = old.imageSource;
+        }
         entry.id = id;
         entry.name = row.value(QStringLiteral("name")).toString();
         entry.pinned = row.value(QStringLiteral("pinned")).toBool();
@@ -530,8 +551,7 @@ void DeskStore::projectSnapshot(const QJsonArray &items)
             if (kind == QStringLiteral("text")) {
                 entry.text = row.value(QStringLiteral("text")).toString();
                 entry.size = entry.text.toUtf8().size();
-                entry.decodedTarget = decodedThunderTarget(entry.text);
-                if (!entry.decodedTarget.isEmpty() || isLink(entry.text)) entry.kind = QStringLiteral("link");
+                entry.classifyText();
             }
             entry.classifyFactory();
         }
@@ -741,13 +761,31 @@ bool DeskStore::materialize(Entry &entry, const QByteArray &bytes)
             return fail(entry.payloadError);
         }
     }
-    if (!m_views.isValid()) {
+    if (!m_views) {
+        const auto cache = DesktopDataPaths::location(QStandardPaths::CacheLocation);
+        if (!cache.isEmpty() && QDir().mkpath(cache))
+            m_views = std::make_unique<QTemporaryDir>(QDir(cache).filePath(QStringLiteral("portal-XXXXXX")));
+    }
+    if (!m_views || !m_views->isValid()) {
         entry.payloadError = tr("本机临时目录不可用，暂时无法打开这份原件。");
         return fail(entry.payloadError);
     }
-    QString suffix = QMimeDatabase().mimeTypeForName(entry.mime).preferredSuffix();
+    const auto type = QMimeDatabase().mimeTypeForName(entry.mime);
+    QString suffix = type.preferredSuffix();
     if (suffix.isEmpty()) suffix = QStringLiteral("bin");
-    const auto path = m_views.filePath(entry.blob + u'.' + suffix);
+    QString path = m_views->filePath(entry.blob + u'.' + suffix);
+    if (entry.kind == QStringLiteral("image")) {
+        // A service label is not a filename. Only use the leaf of an admitted local image.
+        const QFileInfo source(entry.imageSource.path);
+        const QString leaf = !entry.imageSource.path.isEmpty() && type.suffixes().contains(source.suffix(), Qt::CaseInsensitive)
+            ? source.fileName() : QStringLiteral("image.") + suffix;
+        const QDir directory(m_views->filePath(entry.blob));
+        if (!directory.mkpath(QStringLiteral(".")) || QFileInfo(directory.path()).isSymLink()) {
+            entry.payloadError = tr("本机临时目录不可用，暂时无法打开这份原件。");
+            return fail(entry.payloadError);
+        }
+        path = directory.filePath(leaf);
+    }
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit()) {
         entry.payloadError = tr("无法建立已验证原件的临时视图：%1").arg(file.errorString());
@@ -1020,10 +1058,8 @@ bool DeskStore::normalize(const QVariantMap &attachment, Entry &entry)
         entry.text = attachment.value(QStringLiteral("text")).toString();
         entry.size = entry.text.toUtf8().size();
         if (entry.text.isEmpty() || entry.size > maximumTextBytes) return fail(tr("暂存文本不能为空且每项不能超过 1 MiB。"));
-        entry.decodedTarget = decodedThunderTarget(entry.text);
-        entry.kind = !entry.decodedTarget.isEmpty() || isLink(entry.text) ? QStringLiteral("link") : QStringLiteral("text");
+        entry.classifyText();
         entry.mime = QStringLiteral("text/plain");
-        if (entry.name.isEmpty()) entry.name = textName(entry.text);
         return true;
     }
     QMimeDatabase database;
@@ -1054,6 +1090,14 @@ bool DeskStore::normalize(const QVariantMap &attachment, Entry &entry)
         }
         if (entry.size > maximumOriginalBytes || (entry.kind == QStringLiteral("image") && entry.size > maximumImageBytes))
             return fail(tr("原件超过暂存限制（图片 20 MiB，文件 30 MiB），未截断或改存引用。"));
+        if (entry.kind == QStringLiteral("image") && info.isNativePath() && info.isAbsolute()
+            && !info.isSymLink() && url.authority().isEmpty() && !url.hasQuery() && !url.hasFragment()) {
+            const auto path = info.canonicalFilePath();
+            if (!path.isEmpty() && (!m_views || !path.startsWith(m_views->path() + u'/'))) {
+                const auto parent = nativeParentIdentity(path, false);
+                if (!parent.isEmpty()) entry.imageSource = {path, parent};
+            }
+        }
         QFile source(info.absoluteFilePath());
         if (!source.open(QIODevice::ReadOnly)) return fail(tr("无法读取原件：%1").arg(source.errorString()));
         entry.pendingBytes = source.read(entry.size + 1);
@@ -1108,6 +1152,7 @@ bool DeskStore::stageAttachments(const QVariantList &attachments, const QString 
         return refused();
     }
     QJsonArray inputs;
+    QHash<QString, ImageSource> imageSources;
     qint64 total = 0;
     for (const auto &value : attachments) {
         Entry entry;
@@ -1122,6 +1167,10 @@ bool DeskStore::stageAttachments(const QVariantList &attachments, const QString 
             total += entry.size;
         } else {
             if (entry.localReference && !encodeReference(entry, entry.pendingBytes)) return refused();
+            if (!entry.imageSource.path.isEmpty()) {
+                const auto digest = QString::fromLatin1(QCryptographicHash::hash(entry.pendingBytes, QCryptographicHash::Sha256).toHex());
+                if (!imageSources.contains(digest)) imageSources.insert(digest, std::move(entry.imageSource));
+            }
             total += entry.pendingBytes.size();
             input.insert("kind", entry.kind == QStringLiteral("image") ? "image" : "file");
             input.insert("mediaType", entry.localReference ? localReferenceType : entry.mime);
@@ -1139,7 +1188,7 @@ bool DeskStore::stageAttachments(const QVariantList &attachments, const QString 
     QPointer<DeskStore> self(this);
     QPointer<QWindow> owner(window);
     const auto serial = ++m_stagingSerial;
-    const bool queued = m_portal->stage(inputs, [self, owner, requiredAction, requestToken, serial](
+    const bool queued = m_portal->stage(inputs, [self, owner, requiredAction, requestToken, serial, imageSources = std::move(imageSources)](
         PortalStagingClient::StageOutcome outcome, const QStringList &ids, const QString &message) {
         if (!self || !self->m_staging || serial != self->m_stagingSerial) return;
         self->m_staging = false;
@@ -1150,6 +1199,13 @@ bool DeskStore::stageAttachments(const QVariantList &attachments, const QString 
             self->fail(message);
             emit self->portalStateChanged();
             return;
+        }
+        // Deduplication can collapse several inputs to one receipt. Never pair paths by position.
+        for (const auto &id : ids) {
+            const auto index = self->itemIndex(id);
+            if (index < 0) continue;
+            auto &item = self->m_entries[index];
+            if (item.kind == QStringLiteral("image")) item.imageSource = imageSources.value(item.blob);
         }
         if (!self->m_drag.token.isEmpty() && ids.contains(self->m_drag.itemId)) self->m_drag.protectedItem = true;
         self->clearError();
@@ -1778,13 +1834,27 @@ bool DeskStore::runAction(const QString &id, const QString &action, QWindow *win
     QString copied;
     if (action == QStringLiteral("copy_name"))
         copied = entry.name;
-    else if (action == QStringLiteral("copy_path"))
-        copied = (entry.url.isLocalFile() ? entry.url : entryUrl(entry)).toLocalFile();
-    else if (action == QStringLiteral("copy_decoded"))
+    else if (action == QStringLiteral("copy_path")) {
+        const auto &source = entry.imageSource;
+        if (!source.path.isEmpty()) {
+            const QFileInfo info(source.path);
+            FactoryFile::Info verified;
+            QString error;
+            if (!info.isFile() || info.size() != entry.size || info.canonicalFilePath() != source.path
+                || nativeParentIdentity(source.path, false) != source.parentIdentity
+                || !FactoryFile::inspect(source.path, entry.blob, verified, error))
+                return fail(tr("引用路径身份已改变，未使用该路径。"));
+            copied = source.path;
+        } else {
+            // Byte-only images have a verified delivery file, not a user-supplied source path.
+            const auto error = availabilityError(entry, true);
+            if (!error.isEmpty()) return fail(error);
+            copied = entryUrl(entry).toLocalFile();
+        }
+    } else if (action == QStringLiteral("copy_decoded"))
         copied = entry.decodedTarget;
     else if (action == QStringLiteral("copy_markdown"))
-        copied = QStringLiteral("[%1](<%2>)").arg(escapedMarkdown(entry.name),
-                    QUrl(entry.text.trimmed()).toString(QUrl::FullyEncoded));
+        copied = QStringLiteral("[%1](<%2>)").arg(escapedMarkdown(entry.name), entry.text.trimmed());
     if (!copied.isNull()) {
         desktopServices().copyText(copied);
         emit notice(QStringLiteral("已复制"));
