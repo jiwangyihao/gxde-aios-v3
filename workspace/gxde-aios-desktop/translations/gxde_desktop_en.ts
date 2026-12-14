@@ -1243,12 +1243,12 @@ Click + to start</translation>
             <translation>Could not reorder conversation %1. The connection, filter, or archive status changed. Drag the conversation again.</translation>
         </message>
         <message>
-            <source>会话 %1 的顺序已更新，请按新顺序重新拖动。</source>
-            <translation>The order of conversation %1 changed. Drag it again using the new order.</translation>
+            <source>「%1」的顺序已更新，请按新顺序重新拖动。</source>
+            <translation>The order changed. Drag “%1” again using the new order.</translation>
         </message>
         <message>
-            <source>会话 %1 的顺序已更新，请重新打开会话操作菜单。</source>
-            <translation>The order of conversation %1 changed. Reopen the conversation actions menu.</translation>
+            <source>「%1」的顺序已更新，请重新打开会话操作菜单。</source>
+            <translation>The order changed. Reopen the actions menu for “%1”.</translation>
         </message>
         <message>
             <source>筛选工作区：%1</source>
