@@ -27,6 +27,7 @@ def main():
             patches.append(here / 'patches' / 'GXTK7-empty-footer.patch')
             patches.append(here / 'patches' / 'GXTK7-combobox-accessibility.patch')
             if args.platform == 'linux':
+                # Shared Linux window, dialog and menu patch; the desktop SDK uses this filename too.
                 patches.append(here / 'patches' / 'GXTK7-menu-opaque-x11.patch')
             elif args.platform == 'windows':
                 patches.append(here / 'patches' / 'GXTK7-win32-client-caption.patch')
