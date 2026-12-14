@@ -229,18 +229,22 @@ GX.Frame {
         return orderAllowed && captured.epoch === engine.connectionEpoch
                && captured.workspaceFilter === workspaceFilter && captured.showArchived === showArchived
     }
-    function beginOrderDrag(x, y) {
-        const item = orderGripAt(x, y)
-        if (!item) return false
+    function captureOrder(item) {
+        if (!orderAllowed || !item || !item.orderMovable || item.archived || item.pinned) return null
         const workspace = engine.workspaces.find(value => value.workspaceId === item.workspaceId)
-        if (!workspace || !workspace.sessionIds || workspace.sessionIds.indexOf(item.sessionId) < 0)
-            return false
+        if (!workspace || !workspace.orderRevision || !workspace.sessionIds
+                || workspace.sessionIds.indexOf(item.sessionId) < 0) return null
         // Capture only stable values, never a delegate, row index or live revision binding.
-        orderDrag = {sessionId: item.sessionId, workspaceId: item.workspaceId,
-                     observedOrder: Array.from(workspace.sessionIds), epoch: engine.connectionEpoch,
-                     revision: workspace.orderRevision,
-                     workspaceFilter: workspaceFilter, showArchived: showArchived,
-                     x: x, y: y}
+        return {sessionId: item.sessionId, workspaceId: item.workspaceId,
+                observedOrder: Array.from(workspace.sessionIds), epoch: engine.connectionEpoch,
+                revision: workspace.orderRevision, workspaceFilter: workspaceFilter, showArchived: showArchived}
+    }
+    function beginOrderDrag(x, y) {
+        const captured = captureOrder(orderGripAt(x, y))
+        if (!captured) return false
+        captured.x = x
+        captured.y = y
+        orderDrag = captured
         orderDragging = false
         lastOrderSubmission = null
         orderError = ""
@@ -279,10 +283,13 @@ GX.Frame {
             orderError = qsTr("会话 %1 未能排序。连接、筛选或归档状态已变化，请重新拖动。").arg(captured.sessionId)
             return
         }
-        if (destination.beforeSessionId === captured.sessionId) return
-        // Never substitute a new feed snapshot for the order the user actually dragged.
+        submitOrder(captured, destination.beforeSessionId)
+    }
+    function submitOrder(captured, beforeSessionId) {
+        if (beforeSessionId === captured.sessionId) return
+        orderError = ""
         lastOrderSubmission = captured
-        engine.moveSessionBefore(captured.workspaceId, captured.sessionId, destination.beforeSessionId,
+        engine.moveSessionBefore(captured.workspaceId, captured.sessionId, beforeSessionId,
                                  captured.observedOrder, captured.epoch, captured.revision)
     }
 
@@ -340,6 +347,21 @@ GX.Frame {
     onOrderAllowedChanged: { if (!orderAllowed) invalidateOrderDrag() }
     Connections {
         target: groupedSessions
+        // A proxy sort can replace the focused delegate and focus its old index.
+        // Park focus outside the list for this layout only, never across user input.
+        function preserveActionFocus() {
+            if (!sessionList.activeFocus || !rowMenu.inScope) return
+            const id = rowMenu.targetId
+            const row = sessionList.itemAtIndex(root.visibleIndex(id))
+            if (!row || !row.actionButton.activeFocus) return
+            navigationColumn.forceActiveFocus(Qt.OtherFocusReason)
+            Qt.callLater(() => {
+                if (navigationColumn.activeFocus && rowMenu.inScope && rowMenu.targetId === id)
+                    root.restoreMenuFocus(root.sessionActionForId(id))
+            })
+        }
+        function onLayoutAboutToBeChanged() { preserveActionFocus() }
+        function onRowsAboutToBeMoved() { preserveActionFocus() }
         function onModelReset() { root.invalidateDrop() }
         function onRowsRemoved() { root.invalidateDrop() }
         function onRowsMoved() { root.invalidateDrop() }
@@ -356,9 +378,10 @@ GX.Frame {
             if (!submitted || submitted.sessionId !== sessionId) return
             root.lastOrderSubmission = null
             if (!root.orderScopeValid(submitted)) return
-            root.orderError = reason.indexOf("workspace/order-conflict") >= 0
-                ? qsTr("会话 %1 的顺序已更新，请按新顺序重新拖动。").arg(sessionId)
-                : reason
+            if (reason.indexOf("workspace/order-conflict") < 0) root.orderError = reason
+            else root.orderError = submitted.fromMenu
+                ? qsTr("会话 %1 的顺序已更新，请重新打开会话操作菜单。").arg(sessionId)
+                : qsTr("会话 %1 的顺序已更新，请按新顺序重新拖动。").arg(sessionId)
         }
     }
 
@@ -382,6 +405,9 @@ GX.Frame {
         property var targetEpoch: null
         property bool wasPinned: false
         property bool pinAvailable: false
+        property var order: null
+        readonly property bool orderCurrent: !!order && inScope && root.orderScopeValid(order)
+            && root.engine.workspaces.some(w => w.workspaceId === order.workspaceId && w.orderRevision === order.revision)
         readonly property bool inScope: root.visible && !root.codeMode && !root.multiSelect
                                         && root.engine.connected && targetEpoch === root.engine.connectionEpoch
         function openFor(row) {
@@ -393,10 +419,36 @@ GX.Frame {
             targetEpoch = root.engine.connectionEpoch
             wasPinned = row.pinned
             pinAvailable = row.pinnable
+            const captured = root.captureOrder(row)
+            if (captured) {
+                captured.fromMenu = true
+                captured.previous = neighbor(row.index - 1, row.workspaceId)
+                captured.next = neighbor(row.index + 1, row.workspaceId)
+                captured.afterNext = neighbor(row.index + 2, row.workspaceId)
+            }
+            order = captured
             popup(root, point.x, point.y)
         }
         function currentRow() {
             return inScope && targetId ? root.orderRow(targetId) : null
+        }
+        // Empty means the group boundary (append); null is an unusable anchor.
+        function neighbor(index, workspaceId) {
+            if (index < 0 || index >= sessionRows.items.count) return ""
+            const item = sessionRows.items.get(index).model
+            if (item.workspaceId !== workspaceId || item.pinned) return ""
+            return item.orderMovable && !item.archived ? item.sessionId : null
+        }
+        function neighborsUnchanged() {
+            const i = root.visibleIndex(targetId)
+            return i >= 0 && neighbor(i, order.workspaceId) === targetId
+                   && neighbor(i - 1, order.workspaceId) === order.previous
+                   && neighbor(i + 1, order.workspaceId) === order.next
+                   && neighbor(i + 2, order.workspaceId) === order.afterNext
+        }
+        function move(down) {
+            if (!orderCurrent || !neighborsUnchanged()) return
+            root.submitOrder(order, down ? order.afterNext : order.previous)
         }
         function updateTarget() {
             const current = currentRow()
@@ -405,9 +457,11 @@ GX.Frame {
                 return
             }
             pinAvailable = current.pinnable && current.pinned === wasPinned
+            if (order && !neighborsUnchanged()) order = null
         }
         onInScopeChanged: if (!inScope && visible) close()
         onClosed: {
+            order = null
             if (!launchingAction && inScope)
                 root.restoreMenuFocus(root.sessionActionForId(targetId))
         }
@@ -417,6 +471,8 @@ GX.Frame {
             function onLayoutChanged() { rowMenu.updateTarget() }
             function onModelReset() { rowMenu.updateTarget() }
             function onRowsRemoved() { rowMenu.updateTarget() }
+            function onRowsInserted() { rowMenu.updateTarget() }
+            function onRowsMoved() { rowMenu.updateTarget() }
         }
         GX.MenuItem {
             text: qsTr("重命名…")
@@ -437,6 +493,18 @@ GX.Frame {
                 if (current && current.pinnable && current.pinned === rowMenu.wasPinned)
                     root.engine.setSessionPinned(rowMenu.targetId, !rowMenu.wasPinned)
             }
+        }
+        GX.MenuItem {
+            objectName: "sessionMoveUpAction"
+            text: qsTr("上移")
+            enabled: rowMenu.orderCurrent && !!rowMenu.order.previous
+            onTriggered: rowMenu.move(false)
+        }
+        GX.MenuItem {
+            objectName: "sessionMoveDownAction"
+            text: qsTr("下移")
+            enabled: rowMenu.orderCurrent && !!rowMenu.order.next && rowMenu.order.afterNext !== null
+            onTriggered: rowMenu.move(true)
         }
         GX.MenuItem {
             text: qsTr("创建分支")

@@ -1682,6 +1682,17 @@ TestCase {
         compare(f.engine.orderMoves, [])
     }
 
+    function openSessionAction(f, id, name) {
+        const row = orderItem(f, id)
+        row.forceActiveFocus(Qt.TabFocusReason)
+        row.actionButton.forceActiveFocus(Qt.TabFocusReason)
+        keyClick(Qt.Key_Space)
+        const item = findChild(f.nav, name)
+        verify(item)
+        tryVerify(() => item.menu.opened)
+        return item
+    }
+
     function test_openPinMenuCannotInvertNewHostState_data() {
         return [{tag: "first-row", id: "A", pinned: false},
                 {tag: "pin-moves-row", id: "D", pinned: false},
@@ -1697,17 +1708,7 @@ TestCase {
             tryVerify(() => orderIds(f).join(",") === (pinned && data.id === "D" ? "D,A,B,C,X" : "A,B,C,D,X"))
         }
         if (data.pinned) publish(true)
-        function openActions() {
-            const row = orderItem(f, data.id)
-            row.forceActiveFocus(Qt.TabFocusReason)
-            row.actionButton.forceActiveFocus(Qt.TabFocusReason)
-            keyClick(Qt.Key_Space)
-            const item = findChild(f.nav, "sessionPinAction")
-            verify(item)
-            tryVerify(() => item.menu.opened)
-            return item
-        }
-        const original = openActions()
+        const original = openSessionAction(f, data.id, "sessionPinAction")
         const label = data.pinned ? "取消置顶" : "置顶会话"
         compare(original.text, label)
         verify(original.enabled)
@@ -1723,7 +1724,7 @@ TestCase {
         compare(f.engine.pinRequests, [])
         compare(f.engine.selectedSessionId, "B")
         if (data.cancel) return
-        const fresh = openActions()
+        const fresh = openSessionAction(f, data.id, "sessionPinAction")
         compare(fresh.text, data.pinned ? "置顶会话" : "取消置顶")
         verify(fresh.enabled)
         mouseClick(fresh)
@@ -1801,6 +1802,76 @@ TestCase {
         addSession(fixture.engine, fixture.sessions.X, "z", false, 0)
         tryVerify(() => orderIds(fixture).join(",") === ids.concat(["X"]).join(","))
     }
+    function test_sessionMenuMovesWithinVisibleGroup_data() {
+        return [{tag: "up", id: "D", direction: "Up", before: "C"},
+                {tag: "down", id: "A", direction: "Down", before: "C"},
+                {tag: "down-to-group-end", id: "C", direction: "Down", before: ""},
+                {tag: "past-pin", id: "A", direction: "Down", before: "D", pin: true}]
+    }
+    function test_sessionMenuMovesWithinVisibleGroup(data) {
+        const f = orderFixture()
+        if (data.pin) {
+            f.engine.sessions.set(orderModelIndex(f, "B"), {pinRank: 0, pinned: true, orderMovable: false})
+            tryVerify(() => orderIds(f).join(",") === "B,A,C,D,X")
+        }
+        const initial = orderIds(f)
+        const action = openSessionAction(f, data.id, "sessionMove" + data.direction + "Action")
+        verify(action.enabled)
+        for (let i = 0; i < action.menu.count && !action.highlighted; ++i) keyClick(Qt.Key_Down)
+        verify(action.highlighted)
+        keyClick(Qt.Key_Return)
+        tryVerify(() => !action.menu.opened)
+        compare(f.engine.orderMoves, [{workspaceId: "w", sessionId: data.id, beforeSessionId: data.before,
+                                      observedOrder: ["A", "B", "C", "D"], observedEpoch: 1, expectedOrderRevision: "opaque:first"}])
+        compare(orderIds(f), initial)
+        compare(f.engine.selectedSessionId, "B")
+        tryVerify(() => orderItem(f, data.id).actionButton.activeFocus)
+    }
+    function test_sessionMenuFocusFollowsOrderFeed_data() {
+        return [{tag: "still-on-button"}, {tag: "left-list", leave: true}]
+    }
+    function test_sessionMenuFocusFollowsOrderFeed(data) {
+        const f = orderFixture()
+        const item = openSessionAction(f, "C", "sessionMoveUpAction")
+        mouseClick(item)
+        tryVerify(() => orderItem(f, "C").actionButton.activeFocus)
+        if (data.leave) f.nav.focusSearch()
+        const search = findChild(f.nav, "sessionSearch")
+        if (data.leave) tryVerify(() => search.activeFocus)
+        const ids = ["A", "C", "B", "D"]
+        f.engine.workspaces = [{workspaceId: "w", sessionIds: ids, orderRevision: "opaque:moved"}]
+        ids.forEach((id, rank) => f.engine.sessions.setProperty(orderModelIndex(f, id), "manualRank", rank))
+        tryVerify(() => orderIds(f).join(",") === "A,C,B,D,X")
+        waitForRendering(f.list)
+        tryVerify(() => data.leave ? search.activeFocus : orderItem(f, "C").actionButton.activeFocus)
+        compare(f.engine.selectedSessionId, "B")
+        compare(f.engine.orderMoves.length, 1)
+    }
+    function test_sessionMenuRejectsInvalidMoves_data() {
+        return [{tag: "first", id: "A", up: true}, {tag: "last", id: "D"}, {tag: "single", id: "X"},
+                {tag: "revision", id: "B"}, {tag: "neighbor-pinned", id: "B"}, {tag: "cancel", id: "B"}]
+    }
+    function test_sessionMenuRejectsInvalidMoves(data) {
+        const f = orderFixture()
+        const action = openSessionAction(f, data.id, data.up ? "sessionMoveUpAction" : "sessionMoveDownAction")
+        if (data.tag === "revision") {
+            verify(action.enabled)
+            f.engine.workspaces = [{workspaceId: "w", sessionIds: ["A", "B", "C", "D"], orderRevision: "opaque:new"}]
+        } else if (data.tag === "neighbor-pinned") {
+            verify(action.enabled)
+            f.engine.sessions.set(orderModelIndex(f, "C"), {pinRank: 0, pinned: true, orderMovable: false})
+        }
+        if (data.tag === "cancel") verify(action.enabled)
+        else {
+            tryCompare(action, "enabled", false)
+            mouseClick(action)
+        }
+        keyClick(Qt.Key_Escape)
+        tryVerify(() => !action.menu.opened)
+        compare(f.engine.orderMoves, [])
+        compare(f.engine.selectedSessionId, "B")
+    }
+
     function test_modifierSelectionUsesVisibleOrder_data() {
         return [{tag: "Ctrl", toggle: Qt.ControlModifier}, {tag: "Meta", toggle: Qt.MetaModifier}]
     }
