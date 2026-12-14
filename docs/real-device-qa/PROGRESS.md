@@ -148,7 +148,7 @@
 
 ## 传送门离屏底 76 像素时接收首张图片
 
-**F053：现版无框传送门接住第一张图后没有越界。** 在隔离 KWin、Qt 6.8.2、1.75 倍缩放下，向[受测桌面](https://github.com/jiwangyihao/gxde-aios-v3/commit/4f1b6ae9fb96d6f6ef1900aad7d19b3feee5ad78)拖入与原机相同的 590 字节 PNG。[宿主](https://github.com/jiwangyihao/gxde-aios-v3/commit/6000703f2c92e375fede751094ccbf4c81ecca79)只保存了一份。首次显示“1/200”时窗口仍为 734×322 像素，随后上移 63 像素、增高 132 像素。从松手到稳定记录的五帧都在工作区内，离工作区底边至少 3 像素，离屏底至少 7 像素。
+**F053：现版无框传送门接住第一张图后没有越界。** 在隔离 KWin、Qt 6.8.2、1.75 倍缩放下，向[受测桌面](https://github.com/jiwangyihao/gxde-aios-v3/commit/4f1b6ae9fb96d6f6ef1900aad7d19b3feee5ad78)拖入与原机相同的 590 字节 PNG。[宿主](https://github.com/jiwangyihao/gxde-aios-v3/commit/6000703f2c92e375fede751094ccbf4c81ecca79)只保存了一份。首次显示“1 项”时窗口仍为 734×322 像素，随后上移 63 像素、增高 132 像素。从松手到稳定记录的五帧都在工作区内，离工作区底边至少 3 像素，离屏底至少 7 像素。
 
 滚动后能看到完整底栏，两个开关均能切换并恢复。自动增高没有写入手调尺寸；手动调整后，隐藏、重开和退出都保留了 499×299 逻辑像素的偏好。旧版原机在带系统标题栏时曾超出屏底 173 像素。[手动打开时已移除系统标题栏](https://github.com/jiwangyihao/gxde-aios-v3/commit/5a7fb73ccbaf88651f97fbd6d0b49a5aafe0f0ea)，仍须在原机核对实际外框和工作区。
 
