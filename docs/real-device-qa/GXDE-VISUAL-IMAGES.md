@@ -1,8 +1,8 @@
 # GXDE OS 实机图库
 
-本页展示 **31 张** GXDE OS 25.5 应用窗口截图。每张列出实际受测提交、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
+本页展示 **32 张** GXDE OS 25.5 应用窗口截图。每张列出实际受测提交、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
 
-图片仅含自有应用窗口和合成资料。每张发布图按独立窗口几何复扫，内框中完全透明的像素数均为 0。
+图片仅含自有应用窗口和合成资料。
 
 首页和标题菜单中的摄影作品为 [Grand Prismatic Spring](https://commons.wikimedia.org/wiki/File:Grand_prismatic_spring.jpg)，Jim Peaco / National Park Service，PD-USGov-NPS。未再发布上游参考截图或第三方桌面画面。
 
@@ -60,6 +60,8 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 
 ## 传送门、内容工厂与结果窗
 
+[![传送门批量菜单：按钮提示已收起，首项完整可见](images/current-portal-batch.png)](images/current-portal-batch.png)
+
 [![文本内容工厂：已勾选，尚未展开更多动作](images/current-factory-plain-text-selected.png)](images/current-factory-plain-text-selected.png)
 
 | 原尺寸图片与状态 | 受测版本 | 像素 | 公开 PNG 的 SHA-256 |
@@ -67,6 +69,7 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 | [手动打开传送门：零项](images/current-portal-empty.png) | [`0e01980a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0e01980acfc554ac5af72d0f52b62235b0770526) | 420×184 | `779837bb3637c22fb3cb5c6216f86fc8af6279f18af3860cabe50c04cb821b18` |
 | [拖入 PNG：未勾选，指针仍在窗内](images/current-portal-png-entered.png) | [`0e01980a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0e01980acfc554ac5af72d0f52b62235b0770526) | 420×260 | `9013add04aa7309bbbe46676154ca57cd64ef1daee97f674ff8aac58235c1e0d` |
 | [同一 PNG：指针移出后的紧凑窗](images/current-portal-png-idle.png) | [`0e01980a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0e01980acfc554ac5af72d0f52b62235b0770526) | 320×116 | `6e532bfa0267f87bcb7e6053ee127189eec65e888bacc8c732d545571347cc13` |
+| [批量菜单：两项中勾选一项，指针停在按钮上](images/current-portal-batch.png) | [`a1984098`](https://github.com/jiwangyihao/gxde-aios-v3/commit/a19840981b9abb95d926d324908aec7906f7a995) | 420×482 | `c4b151152ac8a510c9b32661589f2efaa4d49bd8acefab1e2b7863a3be522ce4` |
 | [文本内容工厂：已勾选，尚未提取](images/current-factory-plain-text-selected.png) | [`44ceba8c`](https://github.com/jiwangyihao/gxde-aios-v3/commit/44ceba8c8014e8c730adc21d1b80741f05fdd990) | 420×389 | `828ff26ade9a92e11ed3e839c75ee3a77874885d190fc6c8496b4f2df6ed7abf` |
 | [添加文本或链接：三行草稿未保存](images/current-dialog-add-text.png) | [`0e01980a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0e01980acfc554ac5af72d0f52b62235b0770526) | 436×228 | `d2f204486245a14595abdf69d75d35f67e88d68c398c69921001088f2bb0e136` |
 | [提取链接与邮箱：两条示例链接](images/current-factory-extracted-links.png) | [`0e01980a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/0e01980acfc554ac5af72d0f52b62235b0770526) | 436×202 | `eb81e15209e31f53a39b4fed967de33eb268484fd0aa9f8d090d09118e9dbda2` |
