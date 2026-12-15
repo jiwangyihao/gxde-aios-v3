@@ -1064,6 +1064,14 @@ W4 当时负责共用控件、聊天导航与输入区，W8 负责待办布局�
 
 还原时焦点还不在搜索框；按一次 Tab 后，UI Automation 确认获焦。搜索框的 448 × 42 像素全部位于客户区，中心及四角内侧均命中同一控件。本项未操作托盘。
 
+### Windows 传送门与窗口跃迁
+
+窗口列表可用时显示跃迁入口，主屏和副屏任务栏都不列为目标。窗口列表不可用时，暂存区占满面板宽度。切换平台对象后，当前窗口直接跟随新平台的可用状态。
+
+![Windows x64 传送门未连接宿主时的首屏（Wine 10）](images/windows-portal-availability.png)
+
+[Windows x64 受测版本](https://github.com/jiwangyihao/gxde-aios-v3/commit/37f0711d29929e48ba6442316c98487b93168d0d) 在 Wine 10 下完成五次冷启动复验。按回车前传送门和目标卡片均获焦；选择后只触发一次对应目标，面板隐藏。浮层不抢焦点，手动重开可继续操作。Windows 原机复验待完成。
+
 ### Windows 11 x64：三个原生窗口
 
 2026-12-05 · Windows 11 x64 build 26340，Qt 6.10.2 Release。[受测源码 `4c98eebd`](https://github.com/jiwangyihao/gxde-aios-v3/commit/4c98eebd3e55aab501d97af3f4986b086fb93bcc) · [打包接线 `912f3640`](https://github.com/jiwangyihao/gxde-aios-v3/commit/912f36401b50937b8692334268b5809fd8771f3d)。目标机部署文件 1454/1454 匹配；每个窗口均从该目录加载 Qt、GXTK7 与 Bernese。
