@@ -18913,7 +18913,7 @@
 "progress": {
 "acceptance": "多屏/DPI/服务缺席逐项验收",
 "as_of_utc": "2026-12-13T17:11:28Z",
-"boundary": "在隔离的 Wayland 双输出环境中，次屏内收件及取消通过，从主屏打开网格后跨屏送达未通过。 最新证据：该次操作最终取消，未发生传输。测试程序正常退出不代表跨屏成功。",
+"boundary": "隔离 Wayland 双输出。先在 1× 主屏打开原生网格，再持拖移到 2× 副屏时，网格未随指针切换输出。直接在副屏打开网格的投递及取消对照通过。",
 "closed": false,
 "device": false,
 "evidence": [
@@ -19025,7 +19025,7 @@
 {
 "acceptance_scope": "subcase",
 "ancestor_of_product_head": true,
-"boundary": "该次操作最终取消，未发生传输。测试程序正常退出不代表跨屏成功。",
+"boundary": "在主屏打开原生网格后持拖跨屏。两场最终均取消，没有发生传输。",
 "commit": "c67b5897484d4a6d63983796bd9aa89520d2e9b6",
 "evidence_digest": "aa06a5b7c74aea3986f7aef796f70e64637b6e57b1efd8716195cd7a121f4446",
 "id": "linux-portal-grid-cross-output-1214",
@@ -19033,7 +19033,7 @@
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/c67b5897484d4a6d63983796bd9aa89520d2e9b6",
 "outcome": "failed",
 "recorded_at_utc": "2026-12-13T17:11:28Z",
-"summary": "在 1× 屏打开网格后移到 2× 屏，目标窗口仍在系统列表里，但没有出现在网格中。",
+"summary": "两次跨屏后，副屏目标均已映射且仍在 ListWindows 中，但每次 11 个 GetLayout 样本都没有该目标。目标未收到拖入、读取或投递，取消后暂存内容及修订不变。",
 "tested_at_utc": "2026-12-13T17:11:28Z",
 "timestamp_basis": "取本项安装版测试与退出记录中最晚的写入时间。"
 }
@@ -19044,9 +19044,9 @@
 "lost_bindings": [],
 "merged": true,
 "reasons": {
-"closed": "仍缺完整有效验收，或旧证据所依赖实现已失效。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
-"isolated": "没有可沿用的完整行隔离验收；局部回执不升级整行。",
+"closed": "原生合成器尚不能在保留同一次拖动授权时跨输出更新网格布局和命中区域。",
+"device": "跨屏投递尚未在 GXDE OS 实机通过。",
+"isolated": "先在主屏打开网格再移到副屏时，目标始终未出现在布局中。副屏内投递和取消不能代替此路径。",
 "merged": "已观测实现可绑定到本产品祖先；源文件或依赖存在本身不是完整通过。"
 },
 "remaining": 1,
