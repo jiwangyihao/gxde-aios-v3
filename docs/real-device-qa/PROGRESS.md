@@ -1,8 +1,8 @@
 # 实机与视觉验收进度
 
-**功能实机通过 134/144，仅隔离通过 8 项，未过 2 项（F121、F132）。原版视觉对照通过 4/4 组。** F111 已取消，不计入分母。[逐项矩阵](../../workspace/contracts/COVERAGE_MATRIX.json) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [实机图库](GXDE-VISUAL-IMAGES.md)。
+**功能实机通过 135/144，仅隔离通过 7 项，未过 2 项（F121、F132）。原版视觉对照通过 4/4 组。** F111 已取消，不计入分母。[逐项矩阵](../../workspace/contracts/COVERAGE_MATRIX.json) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [实机图库](GXDE-VISUAL-IMAGES.md)。
 
-**当前图库收录 52 张实机图。** [新版设置](GXDE-VISUAL-IMAGES.md#设置新状态待原机补拍)与展开的聊天页按状态单独验收。
+**当前图库收录 54 张实机图。** [新版设置](GXDE-VISUAL-IMAGES.md#设置新状态待原机补拍)与展开的聊天页按状态单独验收。
 
 ## 原生窗口投递与语音输入
 
@@ -16,7 +16,7 @@
 - **F127 · [音视频转写](images/linux-portal-transcript.png)。** WAV 和 MP4 音轨转写为同一句话。取消、运行中停止和预览都不改暂存区，点“保存到暂存区”才新增一条文本。
 - **F128 · [去除纯色背景](images/linux-portal-background.png)。** 未装处理器时隐藏入口。确认后只移除与边缘连通的纯色区域，保留前景和封闭区域，另存透明 PNG。
 - **F129 · [提取人声](images/linux-portal-vocals.png)。** 从 16 位 PCM 立体声 WAV 中提取居中信号并另存。文件大小为 8,388,652 字节时，窗口显示实际大小和 8,388,608 字节上限，处理器返回 75，暂存区不变。
-- **F138 · [删除任务](images/linux-schedule-delete.png)（隔离 Linux 网页）。** 同一会话有两项任务时，暂停第一项后第二项继续。删除排队项不发题；删除运行项或到期只停止对应任务，不撤销已完成操作。
+- **F138 · [删除任务](images/linux-schedule-delete.png)。** GXDE OS 实机在普通宿主上加载 [`6a1c5c7a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/6a1c5c7a02991e6508d7857cfc80cfe87bce6125) 的调度、工具和网页增量。暂停、删除或到期时，排队的三条消息均未发给模型，在途的三条请求只中止对应轮次。[普通对话和相邻任务的两条回复仍在](images/current-schedule-retained.png)，会话没有被整体取消。
 
 ## 工作区、回调与代理任务
 
@@ -396,6 +396,8 @@ GXDE OS 实机使用正式网页和本机回环服务完成七轮搜索，共七
   对照场把窗口手动调到 550×380，完全放在主屏。两个副屏目标都能列出，但指针离开选择区时网格就收起了。继续拖到副屏再取消，暂存项仍在。这不证明网格会自动跨屏，也不代表 Wayland 或物理双屏通过。旧版网格测试的 29 项失败未在此版本重跑。
 
 - **F080：撤销账号后，另一个窗口的旧草稿也不能用它发送。** 不刷新、不重开，直接发送已备好的草稿。两个窗口在重启前后共四次提示缺少凭据，两个接收端都没有收到新连接或请求。另一账号仍可正常使用。只验本地文件存储，不代表系统钥匙串或供应商端吊销。[双窗用例](https://github.com/jiwangyihao/gxde-aios-v3/commit/b8d335d3a61e3e84a747b076125281970bb217c4)
+
+  GXDE OS 实机加载 [`6a1c5c7a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/6a1c5c7a02991e6508d7857cfc80cfe87bce6125) 的账号模块后，账号选择查询恢复正常。确认撤销、旧草稿拦截和冷开复验均通过，另一账号可用，原会话历史保留。单独的导出导入场未完成，整项仍计入仅隔离通过。
 - **F145：只恢复选中工作区的同名文件。** 在隔离的 Linux [桌面安装版](https://github.com/jiwangyihao/gxde-aios-v3/commit/99fbc160b102d20467eda129cf3f221b74824f36)中，连接[受测宿主](https://github.com/jiwangyihao/gxde-aios-v3/commit/05a52b9d46f43d428bfa8e9c484cde02943e9c70)，预览工作区 A 的 `note.txt` 后按一次“恢复此文件”。只发出一次恢复请求，文件从 10 字节恢复为原来的 17 字节，换行格式也一致。工作区 B 的同名文件和区外回执没有变化。
 
   自动刷新、手动刷新和重开后都没有旧恢复按钮。两份会话历史保持不变，重开时没有再次恢复。这次没有重放旧请求，也不计为实机验收。

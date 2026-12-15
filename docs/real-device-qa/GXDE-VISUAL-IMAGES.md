@@ -1,6 +1,6 @@
 # GXDE OS 实机图库
 
-本页展示 **52 张** GXDE OS 25.5 应用窗口截图。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
+本页展示 **54 张** GXDE OS 25.5 应用窗口截图。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
 
 图片仅含自有应用窗口和合成资料。
 
@@ -76,6 +76,19 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 | [编辑保存后，重启保留新内容](images/current-todo-cold.png) | [`61cb7276`](https://github.com/jiwangyihao/gxde-aios-v3/commit/61cb7276991238dba84687c4eaed063467aac6be) | 320×136 | `3b58b11f27d52b463c37190e4e84cce47e7d8edd41b54e10443776a695330cba` |
 
 撤去副屏后，待办回到主屏。将 `Plan tomorrow` 改为 `Plan tomorrow at noon` 并保存，重启后同一事项仍未勾选。[查看重开位置与保存结果](PROGRESS.md#待办重开与撤屏恢复)。
+
+## 自动化任务
+
+| 确认删除当前任务 | 普通消息和相邻任务的回复仍在 |
+| --- | --- |
+| [![删除前的任务范围提示](images/linux-schedule-delete.png)](images/linux-schedule-delete.png) | [![两条回复和三条已停止记录](images/current-schedule-retained.png)](images/current-schedule-retained.png) |
+
+[查看暂停、删除和到期时的处理结果](PROGRESS.md#本地媒体与自动化任务)。
+
+| 原尺寸图片与状态 | 受测版本 | 像素 | 公开 PNG 的 SHA-256 |
+| --- | --- | --- | --- |
+| [确认删除在途任务](images/linux-schedule-delete.png) | [`6a1c5c7a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/6a1c5c7a02991e6508d7857cfc80cfe87bce6125) | 1440×960 | `f5884450ece16566305dfbc7abe292c69e82c82cfd6b3f282cbe3e220983cfd5` |
+| [普通消息和相邻任务的回复仍在](images/current-schedule-retained.png) | [`6a1c5c7a`](https://github.com/jiwangyihao/gxde-aios-v3/commit/6a1c5c7a02991e6508d7857cfc80cfe87bce6125) | 1440×960 | `394869f99371f95927d78c7fc07b1e9c0b16c1c4c5793dd19092e667002a69d8` |
 
 ## 传送门、内容工厂与结果窗
 

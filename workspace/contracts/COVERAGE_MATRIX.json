@@ -20,7 +20,7 @@
 "principle": "桌面做产品，DSH 做内核，不复刻 Gemini CLI",
 "status_basis": "commit_scoped_accepted_evidence; historical_test_evidence_separate"
 },
-"as_of_utc": "2026-12-15T13:35:53Z",
+"as_of_utc": "2026-12-15T13:56:12Z",
 "contract_version": 1,
 "coverage": {
 "by_module": {
@@ -42,20 +42,20 @@
 },
 "workspace/gxde-aios-plugins": {
 "closed": 76,
-"device": 72,
-"isolated_only": 4,
+"device": 73,
+"isolated_only": 3,
 "merged": 76,
 "remaining": 1,
 "total": 77
 }
 },
 "denominator": 144,
-"device": 134,
-"fraction": "134/144",
-"isolated_only": 8,
+"device": 135,
+"fraction": "135/144",
+"isolated_only": 7,
 "remaining": 2
 },
-"evidence_as_of_utc": "2026-12-15T13:35:53Z",
+"evidence_as_of_utc": "2026-12-15T13:56:12Z",
 "features": [
 {
 "architecture": {
@@ -11409,8 +11409,8 @@
 "name": "账号凭据分离存储",
 "progress": {
 "acceptance": "导出无secret；撤销立即生效",
-"as_of_utc": "2026-12-15T13:29:02Z",
-"boundary": "本地文件后端、两个独立宿主与 Qt 双窗；本机撤销，不涉及供应商账户注销。 导出不带凭据，另一端导入后须重新授权。撤销立即中断该账号的目录读取，旧结果不入缓存；其他账号仍能读取，重启不恢复已撤销的授权。",
+"as_of_utc": "2026-12-15T13:50:35Z",
+"boundary": "隔离环境通过无凭据导出、独立导入和在途目录读取撤销。GXDE OS 实机通过本地文件后端的双窗撤销与冷开；单独的导出导入场尚未完成。",
 "closed": true,
 "device": false,
 "evidence": [
@@ -11485,9 +11485,23 @@
 "outcome": "passed",
 "recorded_at_utc": "2026-12-15T13:29:02Z",
 "summary": "导出不带凭据，另一端导入后须重新授权。撤销立即中断该账号的目录读取，旧结果不入缓存；其他账号仍能读取，重启不恢复已撤销的授权。"
+},
+{
+"acceptance_scope": "subcase",
+"ancestor_of_product_head": true,
+"boundary": "GXDE OS 25.5，Qt 双窗与本地文件后端，普通宿主装入受测账号模块。仅验证撤销与冷开。",
+"commit": "6a1c5c7a02991e6508d7857cfc80cfe87bce6125",
+"id": "gxde-f080-revoke-1215-6a1c5c7a",
+"kind": "device-subcase",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/6a1c5c7a02991e6508d7857cfc80cfe87bce6125",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T13:50:16Z",
+"summary": "账号选择查询返回 200。确认撤销 A 后，另一窗口的旧草稿和原会话均未发出请求。重启后依旧拦截，B 可正常使用，历史保留。",
+"tested_at_utc": "2026-12-15T13:50:16Z",
+"timestamp_basis": "取双窗实机场景回传结果的最后写入时间。"
 }
 ],
-"evidence_as_of_utc": "2026-12-15T13:29:02Z",
+"evidence_as_of_utc": "2026-12-15T13:50:16Z",
 "historical_boundary": "本地配置白名单导出、受控文件的撤销后冷读，以及同一客户端撤销后的下一次目录读取；W1 对三个提交分别签署。不外推在途并发、跨宿主、供应商吊销、系统钥匙串或 Qt。",
 "isolated": true,
 "lost_bindings": [
@@ -11510,7 +11524,7 @@
 "merged": true,
 "reasons": {
 "closed": "隔离环境通过。",
-"device": "已建立两个账号，首窗默认选择尚未绑定，未执行撤销。",
+"device": "双窗撤销通过，重开仍生效。导出导入场停在发送与打开设置阶段，未完成整项验收。",
 "isolated": "导出不带凭据，另一端导入后须重新授权。撤销立即中断该账号的目录读取，旧结果不入缓存；其他账号仍能读取，重启不恢复已撤销的授权。",
 "merged": "已合入受测实现。"
 },
@@ -20038,10 +20052,10 @@
 "name": "长期自主主动助手",
 "progress": {
 "acceptance": "到期/撤销停止，任务范围可审计",
-"as_of_utc": "2026-12-15T13:29:02Z",
-"boundary": "正式 DSH 网页、合成回环服务，按任务、会话、消息与回合跟踪；已完成操作不回滚。 暂停当前任务后同会话下一项继续。删除已暂停项不影响下一项，删除排队项不发题。运行中删除和到期仅中止对应投递，过期修订不能中止新任务。",
+"as_of_utc": "2026-12-15T13:56:12Z",
+"boundary": "GXDE OS 25.5 的 Chromium 网页，普通宿主 b4a47a03 加载调度、工具与网页三项增量，使用合成回环服务。 暂停、删除或到期时，三项排队消息均在发送前撤回，三项在途请求均仅中止对应轮次。普通对话和相邻任务完成，两条回复保留，未取消整个会话，剩余任务为零。",
 "closed": true,
-"device": false,
+"device": true,
 "evidence": [
 {
 "ancestor_of_product_head": true,
@@ -20066,15 +20080,29 @@
 "outcome": "passed",
 "recorded_at_utc": "2026-12-15T13:29:02Z",
 "summary": "暂停当前任务后同会话下一项继续。删除已暂停项不影响下一项，删除排队项不发题。运行中删除和到期仅中止对应投递，过期修订不能中止新任务。"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "GXDE OS 25.5 的 Chromium 网页，普通宿主 b4a47a03 加载调度、工具与网页三项增量，使用合成回环服务。",
+"commit": "6a1c5c7a02991e6508d7857cfc80cfe87bce6125",
+"id": "gxde-f138-1215-6a1c5c7a",
+"kind": "device-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/6a1c5c7a02991e6508d7857cfc80cfe87bce6125",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T13:56:12Z",
+"summary": "暂停、删除或到期时，三项排队消息均在发送前撤回，三项在途请求均仅中止对应轮次。普通对话和相邻任务完成，两条回复保留，未取消整个会话，剩余任务为零。",
+"tested_at_utc": "2026-12-15T13:56:12Z",
+"timestamp_basis": "取该实机场景回传结果的最后写入时间。"
 }
 ],
-"evidence_as_of_utc": "2026-12-15T13:29:02Z",
+"evidence_as_of_utc": "2026-12-15T13:56:12Z",
 "isolated": true,
 "lost_bindings": [],
 "merged": true,
 "reasons": {
-"closed": "隔离环境通过。",
-"device": "待实机复验。",
+"closed": "实机通过。",
+"device": "暂停、删除或到期时，三项排队消息均在发送前撤回，三项在途请求均仅中止对应轮次。普通对话和相邻任务完成，两条回复保留，未取消整个会话，剩余任务为零。",
 "isolated": "暂停当前任务后同会话下一项继续。删除已暂停项不影响下一项，删除排队项不发题。运行中删除和到期仅中止对应投递，过期修订不能中止新任务。",
 "merged": "已合入受测实现。"
 },
@@ -23552,7 +23580,7 @@
 }
 ],
 "progress": {
-"as_of_utc": "2026-12-15T13:35:53Z",
+"as_of_utc": "2026-12-15T13:56:12Z",
 "by_disposition": {
 "desktop_product": {
 "closed": 42,
@@ -23564,8 +23592,8 @@
 },
 "dsh_with_desktop": {
 "closed": 64,
-"device": 61,
-"isolated_only": 3,
+"device": 62,
+"isolated_only": 2,
 "merged": 64,
 "remaining": 1,
 "total": 65
@@ -23579,7 +23607,7 @@
 "total": 36
 }
 },
-"evidence_as_of_utc": "2026-12-15T13:35:53Z",
+"evidence_as_of_utc": "2026-12-15T13:56:12Z",
 "historical_anchor": "97d1fad8ff2a4ffbecd4ecc88e7d990254044b8c",
 "historical_checks": [
 {
@@ -25684,8 +25712,8 @@
 "source_digest": "582a73131e89f79e53efe6ea0d5b10307d8df89a1133836a8e9a6d4f208c6027",
 "totals": {
 "closed": 142,
-"device": 134,
-"isolated_only": 8,
+"device": 135,
+"isolated_only": 7,
 "merged": 143,
 "remaining": 2,
 "total": 144
