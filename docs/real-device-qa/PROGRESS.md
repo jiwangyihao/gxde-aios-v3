@@ -1,8 +1,23 @@
 # 实机与视觉验收进度
 
-**功能实机通过 109/144，余 35 项。原版视觉并排已签收 4/4 组。** F111 已取消，不计入分母。[视觉签收时的 57 项快照](https://github.com/jiwangyihao/gxde-aios-v3/blob/7c811d042ce309070ca09a4e34897b44695651bc/README.md) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [当前实机图库和逐图换图表](GXDE-VISUAL-IMAGES.md)。
+**功能实机通过 110/144，余 34 项。原版视觉并排已签收 4/4 组。** F111 已取消，不计入分母。[视觉签收时的 57 项快照](https://github.com/jiwangyihao/gxde-aios-v3/blob/7c811d042ce309070ca09a4e34897b44695651bc/README.md) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [当前实机图库和逐图换图表](GXDE-VISUAL-IMAGES.md)。
 
-**当前图库收录 45 张实机图。** [新版设置](GXDE-VISUAL-IMAGES.md#设置新状态待原机补拍)与展开的聊天页按状态单独验收。
+**当前图库收录 47 张实机图。** [新版设置](GXDE-VISUAL-IMAGES.md#设置新状态待原机补拍)与展开的聊天页按状态单独验收。
+
+## 暂存区键盘重排
+
+**F137 已在 GXDE OS 实机通过。** 会话列表和传送门沿用现有 Qt 列表，取消额外引入 `DReorderListWidget` 的计划，不增加空的适配组件。[会话拖排与冲突处理](#会话拖排遇到并发修改)已有实测。本次在 KWin X11 下使用[传送门 `89469232`](https://github.com/jiwangyihao/gxde-aios-v3/commit/89469232f6221b20bcf07a2ee74a42795b2b6d48)，按键盘操作后的条目 ID 对照界面和宿主保存的顺序。
+
+| 操作 | 从上到下 | 修订号 |
+| --- | --- | ---: |
+| 依次添加 Alpha、Bravo、Charlie | Charlie、Bravo、Alpha | 3 |
+| 固定 Bravo，查看首项的“上移” | Charlie、Bravo、Alpha | 4 |
+| [把 Bravo 上移到首位](images/current-portal-order-pinned-to-head.png) | Bravo、Charlie、Alpha | 5 |
+| 把 Bravo 下移一位，查看末项的“下移” | Charlie、Bravo、Alpha | 6 |
+| 把 Alpha 上移一位 | Charlie、Alpha、Bravo | 7 |
+| [隐藏后重新打开面板](images/current-portal-order-reopened.png) | Charlie、Alpha、Bravo | 7 |
+
+首项的“上移”和末项的“下移”均不可用，尝试操作后顺序和修订号都没变。固定标记始终跟随 Bravo。同一进程重开面板后，逐条预览的原文与输入一致，包括 Alpha 的连续空格和 Bravo 的 `<&>`、`[brackets]`。
 
 ## 原生文件选择器与同名附件
 
