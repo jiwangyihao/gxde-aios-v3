@@ -20,15 +20,15 @@
 "principle": "桌面做产品，DSH 做内核，不复刻 Gemini CLI",
 "status_basis": "commit_scoped_accepted_evidence; historical_test_evidence_separate"
 },
-"as_of_utc": "2026-12-15T05:17:01Z",
+"as_of_utc": "2026-12-15T05:48:24Z",
 "contract_version": 1,
 "coverage": {
 "by_module": {
 "workspace/gxde-aios-desktop": {
 "cancelled": 0,
 "not_yet_passed": 0,
-"partial": 1,
-"passed": 56,
+"partial": 0,
+"passed": 57,
 "total": 57
 },
 "workspace/gxde-aios-platform": {
@@ -48,16 +48,16 @@
 },
 "by_status": {
 "cancelled": 1,
-"partial-evidence": 10,
-"passed": 127,
+"partial-evidence": 9,
+"passed": 128,
 "planned-unverified": 1,
 "unverified": 6
 },
 "denominator": 145,
-"fraction": "127/145",
-"tested_passed": 127
+"fraction": "128/145",
+"tested_passed": 128
 },
-"evidence_as_of_utc": "2026-12-15T05:06:17Z",
+"evidence_as_of_utc": "2026-12-15T05:32:25Z",
 "features": [
 {
 "architecture": {
@@ -7947,9 +7947,9 @@
 "name": "gxde-k9 后台保活",
 "progress": {
 "acceptance": "只托管当前用户宿主",
-"as_of_utc": "2026-12-08T13:36:58Z",
-"boundary": "已在隔离 Linux/X11 普通用户会话实跑正式 K9 2.0.0 的 XDG 自启动入口与安装后的宿主；未验证完整桌面登录或物理设备。 最新证据：隔离 Linux/X11 普通用户；在场与缺席指发行文件，不是调度器正在执行。两种设置均可手动启停自有宿主。本轮未启动 K9，未验证完整桌面登录或重新登录，没有产品改动。",
-"closed": false,
+"as_of_utc": "2026-12-15T05:48:24Z",
+"boundary": "普通用户的三个独立 Openbox/X11 会话通过正式 XDG 入口启动 K9 2.0.0。仅托管自有宿主，外接宿主在所有阶段均保持可用。",
+"closed": true,
 "device": false,
 "evidence": [
 {
@@ -8019,20 +8019,33 @@
 "recorded_at_utc": "2026-12-08T13:36:58Z",
 "summary": "安装设置窗能区分 K9 发行入口是否存在。启用或停用写入失败时保留真实状态，权限恢复后显式重试才生效。外接宿主不会因此受到启停或保活管理。",
 "timestamp_basis": "收到该公开版本的新安装态独立验收时登记。"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "隔离 Linux/X11，使用同一普通用户配置。首次会话由测具收尾，第二次从主托盘主动退出。",
+"commit": "b4a47a03798d76771e354899950d74446ead2d5d",
+"id": "linux-k9-owned-host-1215",
+"kind": "isolated-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/b4a47a03798d76771e354899950d74446ead2d5d",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T05:48:24Z",
+"summary": "未启用、启用保活和托盘退出后的三次会话分别自动启动 0、1、0 次。退出时桌面和自有宿主正常结束；连接外接宿主时停用停止、重启和保活控件，外接进程未变且一直可连接。",
+"tested_at_utc": "2026-12-15T05:32:25Z"
 }
 ],
-"evidence_as_of_utc": "2026-12-04T02:30:16Z",
+"evidence_as_of_utc": "2026-12-15T05:32:25Z",
 "historical_boundary": "待 distro 服务集成。未取得该项全部目标验收。",
-"isolated": false,
+"isolated": true,
 "lost_bindings": [],
 "merged": true,
 "reasons": {
-"closed": "仍缺完整有效验收，或旧证据所依赖实现已失效。",
+"closed": "代码已合入，隔离环境整项通过。",
 "device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
-"isolated": "没有可沿用的完整行隔离验收；局部回执不升级整行。",
+"isolated": "K9 按设置启动一次，托盘退出后不再拉起，外接宿主未受管理。",
 "merged": "已观测实现可绑定到本产品祖先；源文件或依赖存在本身不是完整通过。"
 },
-"remaining": 1,
+"remaining": 0,
 "source_bindings": [
 {
 "basis": "canonical_target_sources",
@@ -8077,11 +8090,11 @@
 "path": "workspace/gxde-aios-desktop/qml/WorkbenchSettings.qml"
 }
 ],
-"state": "partial"
+"state": "accepted-in-scope"
 },
 "responsible_repo": "workspace/gxde-aios-desktop",
 "source_row": 90,
-"status": "partial-evidence"
+"status": "passed"
 },
 {
 "architecture": {
@@ -22753,7 +22766,7 @@
 }
 ],
 "progress": {
-"as_of_utc": "2026-12-15T05:17:01Z",
+"as_of_utc": "2026-12-15T05:48:24Z",
 "by_disposition": {
 "cancelled": {
 "closed": 0,
@@ -22764,11 +22777,11 @@
 "total": 1
 },
 "desktop_product": {
-"closed": 40,
+"closed": 41,
 "device": 38,
-"isolated": 36,
+"isolated": 37,
 "merged": 42,
-"remaining": 3,
+"remaining": 2,
 "total": 43
 },
 "dsh_with_desktop": {
@@ -22788,7 +22801,7 @@
 "total": 36
 }
 },
-"evidence_as_of_utc": "2026-12-15T05:06:17Z",
+"evidence_as_of_utc": "2026-12-15T05:32:25Z",
 "historical_anchor": "97d1fad8ff2a4ffbecd4ecc88e7d990254044b8c",
 "historical_checks": [
 {
@@ -24888,15 +24901,15 @@
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/3a8aab7e1a10586132d1e0276f8749c70180ca1c/docs/real-device-qa/GXDE-VISUAL-BASELINE.md",
 "total": 4
 },
-"product_committed_at_utc": "2026-12-15T05:02:08Z",
-"product_head": "0ed2d297c396813d06b131201ea357c1061facb9",
+"product_committed_at_utc": "2026-12-15T05:25:22Z",
+"product_head": "abef2e7f3504435f4ff58aa430333b2c3c4c4f5a",
 "source_digest": "582a73131e89f79e53efe6ea0d5b10307d8df89a1133836a8e9a6d4f208c6027",
 "totals": {
-"closed": 127,
+"closed": 128,
 "device": 110,
-"isolated": 103,
+"isolated": 104,
 "merged": 136,
-"remaining": 17,
+"remaining": 16,
 "total": 145
 },
 "workstreams": [
