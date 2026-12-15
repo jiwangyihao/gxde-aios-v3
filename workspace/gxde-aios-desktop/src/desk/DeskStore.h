@@ -21,6 +21,7 @@
 #include <memory>
 
 class LinkDownload;
+class PortalMedia;
 class PortalStagingClient;
 
 class DeskStore : public QObject
@@ -42,6 +43,8 @@ class DeskStore : public QObject
     Q_PROPERTY(QString dataDirectoryRecoveryHint READ dataDirectoryRecoveryHint CONSTANT)
     Q_PROPERTY(bool readingAudioProperties READ readingAudioProperties NOTIFY readingAudioPropertiesChanged)
     Q_PROPERTY(QVariantList activeDownloads READ activeDownloads NOTIFY activeDownloadsChanged)
+    Q_PROPERTY(QVariantList mediaActions READ mediaActions NOTIFY mediaChanged)
+    Q_PROPERTY(bool mediaRunning READ mediaRunning NOTIFY mediaChanged)
 
 public:
     explicit DeskStore(QObject *parent = nullptr);
@@ -57,6 +60,11 @@ public:
     Q_INVOKABLE void readAudioProperties(const QString &id, const QString &token);
     QVariantList activeDownloads() const;
     Q_INVOKABLE void cancelDownload(const QString &id);
+    QVariantList mediaActions() const;
+    bool mediaRunning() const;
+    Q_INVOKABLE void inspectMedia(const QString &id);
+    Q_INVOKABLE void confirmMedia(const QString &id, const QString &action, qint64 revision);
+    Q_INVOKABLE void cancelMedia();
 
     QVariantList items() const;
     bool hasStagedItems() const { return !m_entries.isEmpty(); }
@@ -115,6 +123,7 @@ signals:
     void readingAudioPropertiesChanged();
     void audioPropertiesRead(const QString &token, const QVariantMap &report);
     void activeDownloadsChanged();
+    void mediaChanged();
     void errorChanged();
     void todoOnTopChanged();
     void todoGeometryChanged();
@@ -214,6 +223,7 @@ private:
     QString m_stagingToken;
     bool m_refreshRequested = false;
     LinkDownload *m_linkDownload = nullptr;
+    PortalMedia *m_media = nullptr;
     struct ActiveDrag {
         QString token, itemId;
         bool protectedItem = false;

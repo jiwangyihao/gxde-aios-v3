@@ -83,6 +83,22 @@ install(FILES
     "${preset_notice_source}/NOTICE-alibaba-presets.txt"
     DESTINATION "${preset_notice_destination}" COMPONENT Desktop)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(portal_media_source "${CMAKE_CURRENT_SOURCE_DIR}/../gxde-aios-plugins/packages/portal/media")
+    set(portal_media_dir "${CMAKE_INSTALL_LIBEXECDIR}/gxde-aios/portal-media")
+    file(RELATIVE_PATH portal_media_relative "/${CMAKE_INSTALL_BINDIR}" "/${portal_media_dir}")
+    target_compile_definitions(gxde_desktop_core PRIVATE GXDE_PORTAL_MEDIA_DIR="${portal_media_relative}")
+    install(PROGRAMS "${portal_media_source}/gxde-portal-media"
+        DESTINATION "${portal_media_dir}" COMPONENT PortalMedia EXCLUDE_FROM_ALL)
+    install(FILES "${portal_media_source}/background.py"
+        "${portal_media_source}/audio.py" "${portal_media_source}/vocals.py"
+        DESTINATION "${portal_media_dir}" COMPONENT PortalMedia EXCLUDE_FROM_ALL)
+    set(GXDE_PORTAL_SENSEVOICE_DIR "" CACHE PATH "Optional offline SenseVoice assets for Portal transcription")
+    if(GXDE_PORTAL_SENSEVOICE_DIR)
+        install(FILES "${GXDE_PORTAL_SENSEVOICE_DIR}/model.int8.onnx"
+                      "${GXDE_PORTAL_SENSEVOICE_DIR}/tokens.txt"
+                      "${GXDE_PORTAL_SENSEVOICE_DIR}/silero_vad.onnx"
+                DESTINATION "${portal_media_dir}/sensevoice" COMPONENT PortalMedia EXCLUDE_FROM_ALL)
+    endif()
     if(GXDE_BUILD_COMPUTER_USE)
         add_dependencies(gxde-aios-desktop gxde-computer-use)
         install(TARGETS gxde-computer-use

@@ -23,6 +23,17 @@ GX.Frame {
             && portalWindow.currentActions.some(action => action.id === "speak" || action.id === "ocr")
     onShowingMediaServicesChanged: if (showingMediaServices) portalWindow.platform.refreshDaemonServiceStates()
 
+    readonly property string mediaId: moreActions.checked && visible && portalWindow.visible
+        && portalWindow.store.portalReady && portalWindow.selectedIds.length === 1 ? entry.id || "" : ""
+    onMediaIdChanged: portalWindow.store.inspectMedia(mediaId)
+    Connections {
+        target: factory.portalWindow.store
+        function onItemsChanged() {
+            if (factory.mediaId) factory.portalWindow.store.inspectMedia(factory.mediaId)
+        }
+    }
+    signal mediaRequested(var action, Item source)
+
     // At the compact three-column width the draft caption needs the glyph's space.
     function draftGlyphFits(tileWidth) { return !showingMediaServices || tileWidth >= 112 }
 
@@ -108,15 +119,45 @@ GX.Frame {
                     color: GX.GxdePalette.dialogMessage
                     Accessible.name: text
                 }
+                GX.Label {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    visible: text.length > 0
+                    text: factory.mediaId ? factory.portalWindow.store.mediaActions
+                        .filter(row => row.itemId === factory.mediaId && row.reason).map(row => row.reason).join("\n") : ""
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    font.pixelSize: Metrics.smallSize
+                    color: GX.GxdePalette.dialogMessage
+                    Accessible.name: text
+                }
                 GridLayout {
                     id: grid
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
-                    visible: previewTile.visible || audioTile.visible || suggested.count || actions.count
+                    visible: mediaTiles.count || previewTile.visible || audioTile.visible || suggested.count || actions.count
                     columns: width >= 274 ? 3 : width >= 172 ? 2 : 1
                     uniformCellWidths: true
                     columnSpacing: Metrics.spaceS
                     rowSpacing: Metrics.spaceS
+                    Repeater {
+                        id: mediaTiles
+                        model: factory.mediaId ? factory.portalWindow.store.mediaActions
+                            .filter(row => row.itemId === factory.mediaId && !row.reason) : []
+                        delegate: DeskActionTile {
+                            id: mediaTile
+                            required property var modelData
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            store: factory.portalWindow.store
+                            actionId: modelData.action
+                            title: modelData.label
+                            selectedIds: [modelData.itemId]
+                            acceptsDrop: false
+                            enabled: factory.portalWindow.stagingWritable && !store.mediaRunning
+                            activate: () => factory.mediaRequested(modelData, mediaTile)
+                        }
+                    }
                     DeskActionTile {
                         id: previewTile
                         Layout.fillWidth: true
@@ -207,6 +248,11 @@ GX.Frame {
                         }
                     }
                 }
+            }
+            GX.Button {
+                visible: factory.portalWindow.store.mediaRunning
+                text: qsTr("取消处理")
+                onClicked: factory.portalWindow.store.cancelMedia()
             }
             DeskActionTile {
                 objectName: "deskAskTile"

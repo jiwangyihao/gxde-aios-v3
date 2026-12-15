@@ -41,6 +41,7 @@ add_library(gxde_desktop_core STATIC
     chatview/MarkdownSections.cpp chatview/MarkdownSections.h
     desk/DeskStore.cpp desk/DeskStore.h desk/DeskDragSource.cpp desk/DeskDragSource.h
     desk/PortalStagingClient.cpp desk/PortalStagingClient.h
+    desk/PortalLocalMedia.cpp
     desk/LocalStagingPipe.cpp desk/LocalStagingPipe.h
     desk/DeskDataDirectory.cpp
     desk/SharedTodoClient.cpp desk/SharedTodoClient.h

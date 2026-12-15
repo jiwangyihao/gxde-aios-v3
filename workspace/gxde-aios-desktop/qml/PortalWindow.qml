@@ -42,6 +42,7 @@ GX.ApplicationWindow {
             || windowGrid.nativeGuide || platform.gridActive || platform.gridBusy || store.stagingPending
             || previewRequestId !== "" || previewDialog.visible || itemMenu.visible || selectionMenu.visible
             || textDialog.visible || resultDialog.visible || removeDialog.visible || localOpenConfirm.visible
+            || mediaConfirm.visible || store.mediaRunning
             || audioDetails.visible || speechDialog.visible || segmentDialog.visible || decodedAddressDialog.visible
     readonly property bool idleEligible: visible && !automaticOpening && visibility === Window.Windowed
             && store.portalReady && store.hasStagedItems
@@ -759,6 +760,7 @@ GX.ApplicationWindow {
                     Layout.fillWidth: true
                     portalWindow: portal
                     autoPopupGate: portal.autoPopup
+                    onMediaRequested: (action, source) => mediaConfirm.request(action, source)
                     onAudioRequested: (item, source) => audioDetails.inspect(item, source)
                     onSegmentRequested: (itemId, source) => segmentDialog.requestItem(itemId, source)
                     onViewAddressRequested: (itemId, source) => decodedAddressDialog.request(itemId, source)
@@ -1013,6 +1015,48 @@ GX.ApplicationWindow {
             portal.store.removeItems(itemIds)
         }
         onRejected: portal.showMessage(qsTr("已取消移除。"))
+    }
+
+    PortalDialog {
+        id: mediaConfirm
+        transientParent: portal
+        property var requestItem: null
+        readonly property bool current: !!requestItem && portal.visible && portal.stagingWritable
+            && portal.selectedIds.length === 1 && portal.currentId === requestItem.itemId
+            && portal.store.portalRevision === requestItem.revision
+        function request(action, source) {
+            requestItem = action
+            if (current) openReader(source)
+        }
+        onCurrentChanged: if (!current && visible) reject()
+        title: requestItem ? requestItem.label : ""
+        preferredHeight: mediaDetails.implicitHeight + 124
+        ColumnLayout {
+            id: mediaDetails
+            anchors.fill: parent
+            Accessible.role: Accessible.Dialog
+            Accessible.name: mediaConfirm.title
+            GX.Label {
+                Layout.fillWidth: true
+                text: mediaConfirm.requestItem ? mediaConfirm.requestItem.name : ""
+                textFormat: Text.PlainText
+                elide: Text.ElideMiddle
+                font.bold: true
+            }
+            GX.Label {
+                Layout.fillWidth: true
+                text: mediaConfirm.requestItem ? mediaConfirm.requestItem.detail : ""
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+            }
+        }
+        footerData: [
+            PortalDialogButton { id: cancelMedia; text: qsTr("取消"); onClicked: mediaConfirm.reject() },
+            PortalDialogButton { text: qsTr("仅处理此文件"); enabled: mediaConfirm.current; onClicked: mediaConfirm.accept() }
+        ]
+        onOpened: cancelMedia.forceActiveFocus(Qt.PopupFocusReason)
+        onAccepted: if (current) portal.store.confirmMedia(requestItem.itemId, requestItem.action, requestItem.revision)
+        onClosed: requestItem = null
     }
 
     PortalSpeechDialog { id: speechDialog; transientParent: portal }
