@@ -20,7 +20,7 @@
 "principle": "桌面做产品，DSH 做内核，不复刻 Gemini CLI",
 "status_basis": "commit_scoped_accepted_evidence; historical_test_evidence_separate"
 },
-"as_of_utc": "2026-12-15T15:06:07Z",
+"as_of_utc": "2026-12-15T15:55:08Z",
 "contract_version": 1,
 "coverage": {
 "by_module": {
@@ -42,20 +42,20 @@
 },
 "workspace/gxde-aios-plugins": {
 "closed": 77,
-"device": 74,
-"isolated_only": 3,
+"device": 75,
+"isolated_only": 2,
 "merged": 77,
 "remaining": 0,
 "total": 77
 }
 },
 "denominator": 144,
-"device": 138,
-"fraction": "138/144",
-"isolated_only": 5,
+"device": 139,
+"fraction": "139/144",
+"isolated_only": 4,
 "remaining": 1
 },
-"evidence_as_of_utc": "2026-12-15T15:06:07Z",
+"evidence_as_of_utc": "2026-12-15T15:55:08Z",
 "features": [
 {
 "architecture": {
@@ -8899,10 +8899,10 @@
 "name": "Core Google/Vertex/ADC 鉴权",
 "progress": {
 "acceptance": "按凭据来源验证，无等价实现时阻止该调用方切换，不阻塞普通桌面账号",
-"as_of_utc": "2026-12-15T15:04:37Z",
-"boundary": "隔离 Linux，普通宿主 b4a47a03 加载两项来源选择增量，使用合成配置和本机回环接收端。ADC 与服务账号只验证本地文件准入。十次来源缺失或不匹配均在选模前拒绝，未写入配置或新增事件。两次直接调用缺少指定来源，均未派发。普通账号五次、Google 和 Vertex 各两次请求与回复匹配，两次冷开零重发。",
+"as_of_utc": "2026-12-15T15:55:08Z",
+"boundary": "GXDE OS 实机，普通 Host b4a47a03 只读加载 b1cea939 的两项来源选择增量。使用合成配置与本机回环服务，ADC 和服务账号只验证本地文件准入。 十次选模因来源缺失或不匹配被拒绝，均未新增事件、写入配置或发出请求。两次直接调用也未派发。普通账号五笔、Google 和 Vertex 各两笔回环应答均匹配。两次冷开历史前缀不变，无重发，新会话沿用普通账号。",
 "closed": true,
-"device": false,
+"device": true,
 "evidence": [
 {
 "ancestor_of_product_head": true,
@@ -8997,9 +8997,23 @@
 "summary": "十次来源缺失或不匹配均在选模前拒绝，未写入配置或新增事件。两次直接调用缺少指定来源，均未派发。普通账号五次、Google 和 Vertex 各两次请求与回复匹配，两次冷开零重发。",
 "tested_at_utc": "2026-12-15T15:04:37Z",
 "timestamp_basis": "取该场最后一份功能结果的写入时间。"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "GXDE OS 实机，普通 Host b4a47a03 只读加载 b1cea939 的两项来源选择增量。使用合成配置与本机回环服务，ADC 和服务账号只验证本地文件准入。",
+"commit": "b1cea9391eef97643b6e4f86c6af6bfefdaf84bb",
+"id": "gxde-f061-1215-b1cea939",
+"kind": "device-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/b1cea9391eef97643b6e4f86c6af6bfefdaf84bb",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T15:55:08Z",
+"summary": "十次选模因来源缺失或不匹配被拒绝，均未新增事件、写入配置或发出请求。两次直接调用也未派发。普通账号五笔、Google 和 Vertex 各两笔回环应答均匹配。两次冷开历史前缀不变，无重发，新会话沿用普通账号。",
+"tested_at_utc": "2026-12-15T15:55:08Z",
+"timestamp_basis": "取该实机场景回传结果的最后写入时间。"
 }
 ],
-"evidence_as_of_utc": "2026-12-15T15:04:37Z",
+"evidence_as_of_utc": "2026-12-15T15:55:08Z",
 "historical_boundary": "先按旧凭据来源盘点实际调用者，再逐类迁移或明确不能切换。未取得该项全部目标验收。",
 "isolated": true,
 "lost_bindings": [
@@ -9011,8 +9025,8 @@
 ],
 "merged": true,
 "reasons": {
-"closed": "隔离环境通过。",
-"device": "已验证合成来源和缺配置时拒绝切换，未覆盖全部来源。",
+"closed": "实机通过。",
+"device": "十次选模因来源缺失或不匹配被拒绝，均未新增事件、写入配置或发出请求。两次直接调用也未派发。普通账号五笔、Google 和 Vertex 各两笔回环应答均匹配。两次冷开历史前缀不变，无重发，新会话沿用普通账号。",
 "isolated": "缺少指定 Google 或 Vertex 来源时拒绝选模，不修改默认值。指定的服务账号文件不可用时不改用环境中的 Cloud Key。恢复可用来源后原有账号仍能对话。",
 "merged": "已合入受测实现。"
 },
@@ -17338,8 +17352,8 @@
 "name": "VS Code IDE Companion",
 "progress": {
 "acceptance": "workspace身份与diff审批一致",
-"as_of_utc": "2026-12-15T14:46:24Z",
-"boundary": "隔离 Linux 上的 VS Code 1.151.0、可选 GXDE AIOS 扩展和随包 DSH ACP，合成回环模型。仅验受信任的本地多根工作区。依次选择 A、B、A，三次原生差异预览、审批路径和 ACP 工作目录一致。两次拒绝 A，B 仅允许一次；A 保留原文，只有 B 的同名文件被改写。编辑器正常退出。",
+"as_of_utc": "2026-12-15T15:51:39Z",
+"boundary": "隔离 Linux 的 VS Code 1.151.0 已通过 A→B→A 三次审批，仅 B 的文件被修改。GXDE OS 实机通过首轮 A 拒绝，第二轮选择 B 超时，整项仍仅隔离通过。",
 "closed": true,
 "device": false,
 "evidence": [
@@ -17368,15 +17382,30 @@
 "summary": "依次选择 A、B、A，三次原生差异预览、审批路径和 ACP 工作目录一致。两次拒绝 A，B 仅允许一次；A 保留原文，只有 B 的同名文件被改写。编辑器正常退出。",
 "tested_at_utc": "2026-12-15T14:39:23Z",
 "timestamp_basis": "取同一编辑器第三次工作区审批预览的最后写入时间。"
+},
+{
+"acceptance_scope": "subcase",
+"ancestor_of_product_head": true,
+"boundary": "GXDE OS 实机，VS Code 1.151.0、随包 DSH ACP 和合成双工作区。首轮拒绝已验证，第二轮未进入审批。",
+"commit": "a0d4610f7d866e2904a7ed12b11975d1b5864f97",
+"evidence_digest": "92d66c10e3362b8a0dbe23208052f297a5c897816223e18688318beca059cf9a",
+"id": "gxde-f121-vscode-picker-1215-a0d4610f",
+"kind": "device-subcase",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/a0d4610f7d866e2904a7ed12b11975d1b5864f97",
+"outcome": "blocked",
+"recorded_at_utc": "2026-12-15T15:51:39Z",
+"summary": "Orchid-A 原生差异和 ACP 工作目录均指向 /work/A。拒绝后两份 note.txt 保留原文。第二次调用时，驱动等待选择器显示 Cedar-B 超时 11 秒，返回 1；未进入 B 审批或再次选择 A，未执行到编辑器正常退出检查。",
+"tested_at_utc": "2026-12-15T15:51:39Z",
+"timestamp_basis": "取实机驱动退出记录的最后写入时间。"
 }
 ],
-"evidence_as_of_utc": "2026-12-15T14:39:23Z",
+"evidence_as_of_utc": "2026-12-15T15:51:39Z",
 "isolated": true,
 "lost_bindings": [],
 "merged": true,
 "reasons": {
 "closed": "隔离环境通过。",
-"device": "待 GXDE OS 实机复验。",
+"device": "Orchid-A 原生差异和 ACP 工作目录均指向 /work/A。拒绝后两份 note.txt 保留原文。第二次调用时，驱动等待选择器显示 Cedar-B 超时 11 秒，返回 1；未进入 B 审批或再次选择 A，未执行到编辑器正常退出检查。",
 "isolated": "依次选择 A、B、A，三次原生差异预览、审批路径和 ACP 工作目录一致。两次拒绝 A，B 仅允许一次；A 保留原文，只有 B 的同名文件被改写。编辑器正常退出。",
 "merged": "已合入 VS Code 扩展及其工作区审批实现。"
 },
@@ -23731,7 +23760,7 @@
 }
 ],
 "progress": {
-"as_of_utc": "2026-12-15T15:06:07Z",
+"as_of_utc": "2026-12-15T15:55:08Z",
 "by_disposition": {
 "desktop_product": {
 "closed": 42,
@@ -23751,14 +23780,14 @@
 },
 "official_dsh": {
 "closed": 36,
-"device": 35,
-"isolated_only": 1,
+"device": 36,
+"isolated_only": 0,
 "merged": 36,
 "remaining": 0,
 "total": 36
 }
 },
-"evidence_as_of_utc": "2026-12-15T15:06:07Z",
+"evidence_as_of_utc": "2026-12-15T15:55:08Z",
 "historical_anchor": "97d1fad8ff2a4ffbecd4ecc88e7d990254044b8c",
 "historical_checks": [
 {
@@ -25863,8 +25892,8 @@
 "source_digest": "582a73131e89f79e53efe6ea0d5b10307d8df89a1133836a8e9a6d4f208c6027",
 "totals": {
 "closed": 143,
-"device": 138,
-"isolated_only": 5,
+"device": 139,
+"isolated_only": 4,
 "merged": 144,
 "remaining": 1,
 "total": 144

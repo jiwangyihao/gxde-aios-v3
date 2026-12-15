@@ -1,6 +1,6 @@
 # 实机与视觉验收进度
 
-**功能实机通过 138/144，仅隔离通过 5 项，未过 1 项（F132）。原版视觉对照通过 4/4 组。** F111 已取消，不计入分母。[逐项矩阵](../../workspace/contracts/COVERAGE_MATRIX.json) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [实机图库](GXDE-VISUAL-IMAGES.md)。
+**功能实机通过 139/144，仅隔离通过 4 项，未过 1 项（F132）。原版视觉对照通过 4/4 组。** F111 已取消，不计入分母。[逐项矩阵](../../workspace/contracts/COVERAGE_MATRIX.json) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [实机图库](GXDE-VISUAL-IMAGES.md)。
 
 **当前图库收录 58 张实机图。** [新版设置](GXDE-VISUAL-IMAGES.md#设置新状态待原机补拍)与展开的聊天页按状态单独验收。
 
@@ -21,6 +21,8 @@
 **F121 · 隔离 Linux，VS Code 1.151.0。** [可选扩展](https://github.com/jiwangyihao/gxde-aios-v3/commit/a0d4610f7d866e2904a7ed12b11975d1b5864f97)使用已安装的 GXDE AIOS Host 和随包 Node，通过 ACP 在选定文件夹内启动会话。回环模型提供合成请求，编辑和审批由实际编辑器与宿主完成。
 
 同一个窗口中，两个文件夹都有 `note.txt`。先在 [Orchid-A 拒绝](images/linux-vscode-reject-preview.png)，再在 [Cedar-B 仅允许一次](images/linux-vscode-accepted-preview.png)，[回到 Orchid-A](images/linux-vscode-return-preview.png) 时仍需重新审批。三次差异标题、确认框路径和宿主工作目录均指向所选文件夹。审批前两份文件都未变，最后 A 仍为 `A-original`，B 为 `B-accepted`。编辑器正常退出。[定向用例](../../workspace/gxde-aios-plugins/test/f121-companion.sh)
+
+**GXDE OS 实机复验。** 在 Orchid-A 拒绝编辑后，两个目录的 `note.txt` 都保留原文。第二次调用时，驱动等待工作区选择器显示 Cedar-B，11 秒后超时。尚未进入 B 的审批，也没有再次切回 A。驱动返回 1，未执行到编辑器退出检查。整项仍仅隔离通过。
 
 ## 登录后保活与托盘退出
 
@@ -490,7 +492,7 @@ GXDE OS 实机使用正式网页和本机回环服务完成七轮搜索，共七
 
 未指定引用但确有合成 Cloud Key 或已存 API Key 时，两类正例各完成一次本机回环请求。ADC 和服务账号仅验证本地文件准入，未使用真实云身份或迁移旧 CodeAssist 授权。
 
-[指定来源的三阶段复验](https://github.com/jiwangyihao/gxde-aios-v3/commit/b1cea9391eef97643b6e4f86c6af6bfefdaf84bb)在隔离 Linux 上运行。十次选模均因指定来源缺失或不匹配而被拒绝，没有新增会话事件、写入配置或发出请求。两次直接调用也在本机被拦截。只恢复 Google 来源时，Vertex 仍不可用。分别恢复后，普通账号五笔、Google 和 Vertex 各两笔回环请求均收到对应回复。两次冷开均未重发，默认值和新会话仍使用普通账号。
+[指定来源的三阶段复验](https://github.com/jiwangyihao/gxde-aios-v3/commit/b1cea9391eef97643b6e4f86c6af6bfefdaf84bb)在隔离 Linux 和 GXDE OS 实机上均通过。普通宿主加载两项来源选择增量，使用合成配置与本机回环服务。十次选模因来源缺失或不匹配被拒绝，没有新事件、配置写入或外发请求。两次缺少指定来源的直接调用也在本机被拦截。只恢复 Google 时，Vertex 仍不可用。分别恢复后，普通账号五笔、Google 和 Vertex 各两笔请求均收到对应回复。两次冷开原有历史不变，没有重发，默认值和新会话仍使用普通账号。
 
 ## F068：DeepSeek 推理档与费用来源
 
