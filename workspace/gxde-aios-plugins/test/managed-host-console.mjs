@@ -47,7 +47,7 @@ try {
   if (!fresh) check(JSON.parse(await readFile(marker, 'utf8')).kind === 'gxde-owned-test-host-v1', 'unknown-data-root-refused');
   if (process.platform === 'win32') {
     begin('windows-acl');
-    await sealWindowsRoot(root, runtime.node);
+    await sealWindowsRoot(root, runtime.node, fresh);
   }
   if (fresh) {
     begin('owner-marker');
