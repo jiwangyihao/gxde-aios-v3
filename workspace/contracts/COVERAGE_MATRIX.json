@@ -20,7 +20,7 @@
 "principle": "桌面做产品，DSH 做内核，不复刻 Gemini CLI",
 "status_basis": "commit_scoped_accepted_evidence; historical_test_evidence_separate"
 },
-"as_of_utc": "2026-12-15T14:58:12Z",
+"as_of_utc": "2026-12-15T15:06:07Z",
 "contract_version": 1,
 "coverage": {
 "by_module": {
@@ -55,7 +55,7 @@
 "isolated_only": 5,
 "remaining": 1
 },
-"evidence_as_of_utc": "2026-12-15T14:58:12Z",
+"evidence_as_of_utc": "2026-12-15T15:06:07Z",
 "features": [
 {
 "architecture": {
@@ -8899,8 +8899,8 @@
 "name": "Core Google/Vertex/ADC 鉴权",
 "progress": {
 "acceptance": "按凭据来源验证，无等价实现时阻止该调用方切换，不阻塞普通桌面账号",
-"as_of_utc": "2026-12-15T13:29:02Z",
-"boundary": "正式 DSH 宿主与本地合成来源，验证来源选择和拒绝路径。 缺少指定 Google 或 Vertex 来源时拒绝选模，不修改默认值。指定的服务账号文件不可用时不改用环境中的 Cloud Key。恢复可用来源后原有账号仍能对话。",
+"as_of_utc": "2026-12-15T15:04:37Z",
+"boundary": "隔离 Linux，普通宿主 b4a47a03 加载两项来源选择增量，使用合成配置和本机回环接收端。ADC 与服务账号只验证本地文件准入。十次来源缺失或不匹配均在选模前拒绝，未写入配置或新增事件。两次直接调用缺少指定来源，均未派发。普通账号五次、Google 和 Vertex 各两次请求与回复匹配，两次冷开零重发。",
 "closed": true,
 "device": false,
 "evidence": [
@@ -8983,9 +8983,23 @@
 "recorded_at_utc": "2026-12-15T13:29:02Z",
 "summary": "缺少 Vertex 来源时拒绝切换，重开后普通账号仍可用。",
 "tested_at_utc": "2026-12-15T13:08:13Z"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "隔离 Linux，普通宿主 b4a47a03 加载两项来源选择增量，使用合成配置和本机回环接收端。ADC 与服务账号只验证本地文件准入。",
+"commit": "b1cea9391eef97643b6e4f86c6af6bfefdaf84bb",
+"id": "linux-f061-sources-1215-b1cea939",
+"kind": "isolated-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/b1cea9391eef97643b6e4f86c6af6bfefdaf84bb",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T15:04:37Z",
+"summary": "十次来源缺失或不匹配均在选模前拒绝，未写入配置或新增事件。两次直接调用缺少指定来源，均未派发。普通账号五次、Google 和 Vertex 各两次请求与回复匹配，两次冷开零重发。",
+"tested_at_utc": "2026-12-15T15:04:37Z",
+"timestamp_basis": "取该场最后一份功能结果的写入时间。"
 }
 ],
-"evidence_as_of_utc": "2026-12-15T13:29:02Z",
+"evidence_as_of_utc": "2026-12-15T15:04:37Z",
 "historical_boundary": "先按旧凭据来源盘点实际调用者，再逐类迁移或明确不能切换。未取得该项全部目标验收。",
 "isolated": true,
 "lost_bindings": [
@@ -19099,8 +19113,8 @@
 "name": "Portal 触摸拖拽",
 "progress": {
 "acceptance": "触摸取消不误投递",
-"as_of_utc": "2026-12-04T02:30:16Z",
-"boundary": "KWin 6.6.7 本次数据源和触摸同时取消的路径；独立目标没有收到 A，重新起拖后仅实际读取 B。不外推物理触屏、单发触摸取消或其他合成器。",
+"as_of_utc": "2026-12-15T15:06:07Z",
+"boundary": "隔离 Linux，KWin 6.6.7 的虚拟触摸和数据源同时取消，不涉及物理触屏或仅触摸取消。取消 A 时目标零读取、零投递，两项内容保留。A 返回后独立起拖 B，松手前未读取，松手后仅收到 B 一次、41 字节且读到 EOF。26 项协议检查通过。",
 "closed": true,
 "device": false,
 "evidence": [
@@ -19120,14 +19134,29 @@
 "recorded_at_utc": "2026-12-04T02:30:16Z",
 "source_row_digest": "3e7042dd2a68891bb3df86f37e645aed70eeada7c61ef55cef26e9d71f2968e8",
 "status": "passed"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "隔离 Linux，KWin 6.6.7 的虚拟触摸和数据源同时取消，不涉及物理触屏或仅触摸取消。",
+"commit": "7244fe832408555367f7b302a78a6d3dd77da50c",
+"evidence_digest": "3fdbae21e04938e98ef8e2a2f600469a47c60404d9e2de4255855057702f40e9",
+"id": "linux-f133-touch-reuse-1215-7244fe83",
+"kind": "isolated-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/7244fe832408555367f7b302a78a6d3dd77da50c",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T15:06:07Z",
+"summary": "取消 A 时目标零读取、零投递，两项内容保留。A 返回后独立起拖 B，松手前未读取，松手后仅收到 B 一次、41 字节且读到 EOF。26 项协议检查通过。",
+"tested_at_utc": "2026-12-15T15:06:07Z",
+"timestamp_basis": "取该场最后一份功能结果的写入时间。"
 }
 ],
-"evidence_as_of_utc": "2026-12-04T02:30:16Z",
+"evidence_as_of_utc": "2026-12-15T15:06:07Z",
 "isolated": true,
 "lost_bindings": [],
 "merged": true,
 "reasons": {
-"closed": "仅在已声明验收范围关闭；不是发行或跨平台签收。",
+"closed": "隔离环境通过。",
 "device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
 "isolated": "完整行在注明隔离环境有验收签件；继承祖先不等于当前整树重跑。",
 "merged": "已观测实现可绑定到本产品祖先；源文件或依赖存在本身不是完整通过。"
@@ -23702,7 +23731,7 @@
 }
 ],
 "progress": {
-"as_of_utc": "2026-12-15T14:58:12Z",
+"as_of_utc": "2026-12-15T15:06:07Z",
 "by_disposition": {
 "desktop_product": {
 "closed": 42,
@@ -23729,7 +23758,7 @@
 "total": 36
 }
 },
-"evidence_as_of_utc": "2026-12-15T14:58:12Z",
+"evidence_as_of_utc": "2026-12-15T15:06:07Z",
 "historical_anchor": "97d1fad8ff2a4ffbecd4ecc88e7d990254044b8c",
 "historical_checks": [
 {

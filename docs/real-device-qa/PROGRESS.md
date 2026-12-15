@@ -10,6 +10,12 @@
 
 用户在 B 中明确发送一次后，宿主总计收到两次发题。B 先完成，[A 的回复晚到时，B 的草稿不变](images/current-chat-reconnect-bravo.png)。[切回 A](images/current-chat-reconnect-alpha.png) 后仍能看到 A 自己的回复和草稿。桌面和宿主都重启后，两份历史逐项一致，两个输入框为空，没有重新发题、调用模型或创建会话。
 
+## 触摸取消后重新拖动
+
+**F133 · 隔离 Linux，KWin 6.6.7。** [虚拟触摸用例](https://github.com/jiwangyihao/gxde-aios-v3/commit/7244fe832408555367f7b302a78a6d3dd77da50c)同时取消触摸和数据源。取消 A 时，目标没有读取或接收内容，暂存区仍保留两项。A 返回后，另一次触摸起拖 B。松手前目标没有读取，松手后只收到一次 B，读到末尾共 41 字节。
+
+26 项协议检查均通过。源端、目标端、父会话、总线和外层正常退出。测具在收件与检查结束后终止 KWin，记录为 15。本场未使用物理触屏，也未单独测试只取消触摸的情况。
+
 ## VS Code 工作区编辑
 
 **F121 · 隔离 Linux，VS Code 1.151.0。** [可选扩展](https://github.com/jiwangyihao/gxde-aios-v3/commit/a0d4610f7d866e2904a7ed12b11975d1b5864f97)使用已安装的 GXDE AIOS Host 和随包 Node，通过 ACP 在选定文件夹内启动会话。回环模型提供合成请求，编辑和审批由实际编辑器与宿主完成。
@@ -478,7 +484,9 @@ GXDE OS 实机使用正式网页和本机回环服务完成七轮搜索，共七
 
 上述缺陷发生在选模型时，不是 Vertex 鉴权成功。修前未向 Vertex 发题。修复后的[正式 Linux 宿主](https://github.com/jiwangyihao/gxde-aios-v3/commit/d305c99e637c9abc1bf4624e234eff469034402a)在写入前检查本地来源。解包件实测 14 次拒选（Vertex 13 次，Google 1 次）：没有新增请求、会话事件或配置与凭据文件写入。原会话能续发，新会话及冷开仍用原来的普通模型。
 
-未指定引用但确有合成 Cloud Key 或已存 API Key 时，两类正例各完成一次本机回环请求。ADC 和服务账号仅验证本地配置识别，不证明真实云身份已授权；旧 CodeAssist 调用方等价性、F061 整行及实机仍未签收。
+未指定引用但确有合成 Cloud Key 或已存 API Key 时，两类正例各完成一次本机回环请求。ADC 和服务账号仅验证本地文件准入，未使用真实云身份或迁移旧 CodeAssist 授权。
+
+[指定来源的三阶段复验](https://github.com/jiwangyihao/gxde-aios-v3/commit/b1cea9391eef97643b6e4f86c6af6bfefdaf84bb)在隔离 Linux 上运行。十次选模均因指定来源缺失或不匹配而被拒绝，没有新增会话事件、写入配置或发出请求。两次直接调用也在本机被拦截。只恢复 Google 来源时，Vertex 仍不可用。分别恢复后，普通账号五笔、Google 和 Vertex 各两笔回环请求均收到对应回复。两次冷开均未重发，默认值和新会话仍使用普通账号。
 
 ## F068：DeepSeek 推理档与费用来源
 
