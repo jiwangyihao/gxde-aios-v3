@@ -1,0 +1,441 @@
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -1098,16 +1098,14 @@
+ const MAX_TIMER_DELAY_MS = 2147483647;
+ /** Fixed per-task delivery floor interval, timed or manual, of a target other than `new`; it matches the shortest recurrence spacing. */
+ const MIN_DELIVERY_INTERVAL_MS = 60 * 1e3;
+-/**
+-* Return the Session whose due recurring tasks share one message.
+-* @param task - Due task.
+-* @returns Target Session of a recurring `session` task, or undefined for a task delivered alone.
+-*/
+-function batchSessionOf(task) {
+-	const { target, record } = task;
+-	return target.kind === "session" && isRecurringScheduleRecord(record) ? target.sessionId : void 0;
+-}
+-/** Owns at most one timer across recomputations; delivery and management share the serialized operation. */
++// UNTIL is an inclusive UTC second on an already validated RRULE. A final
++// occurrence (including COUNT=1) is not itself a cancellation deadline.
++function executionDeadline(record) {
++	if (record.kind !== "rrule") return Infinity;
++	const until = /[:;]UNTIL=(\d{8}T\d{6}Z)(?:;|$)/.exec(record.rrule);
++	return until ? Temporal.Instant.from(until[1]).epochMilliseconds + 1000 : Infinity;
++}
++/** Delivery and management share the same serialized operation. */
+ var ScheduleRuntime = class {
+ 	ctx;
+ 	tasks;
+@@ -1118,7 +1116,9 @@
+ 	resolveAgent;
+ 	timer;
+ 	running;
+-	executing = /* @__PURE__ */ new Set();
++	executing = new Map();
++	deliveries = new Map();
++	current = new Map();
+ 	stopping = false;
+ 	requested = false;
+ 	/**
+@@ -1138,6 +1138,23 @@
+ 		this.changed = changed;
+ 		this.limits = limits;
+ 		this.resolveAgent = resolveAgent;
++		// followup may claim synchronously; pair each execution with its actual turn.
++		ctx.on("agent/inbox/claimed", ({ agent, message, turn }) => {
++			const run = this.deliveries.get(message.id);
++			if (run?.agent !== agent) return;
++			run.turn = turn;
++			this.current.set(agent.session, run);
++			if (run.deadline <= Date.now()) this.stopRun(run, "expired");
++		});
++		ctx.on("agent/inbox/discarded", ({ agent, message }) => {
++			const run = this.deliveries.get(message.id);
++			if (run?.agent === agent) this.finish(run);
++		});
++		ctx.on("session/event", (session, event) => {
++			if (event.type !== "turn/end") return;
++			const run = this.current.get(session);
++			if (run && run.turn === event.data.turn) this.finish(run);
++		});
+ 	}
+ 	/**
+ 	* Recompute the nearest obligation after startup or a durable change.
+@@ -1177,6 +1194,7 @@
+ 		this.stopping = true;
+ 		this.clearTimer();
+ 		await this.running?.catch(() => void 0);
++		for (const run of this.deliveries.values()) clearTimeout(run.timer);
+ 	}
+ 	/**
+ 	* Queue one manual execution without consuming or moving its scheduled occurrence.
+@@ -1189,42 +1207,18 @@
+ 			signal?.throwIfAborted();
+ 			const task = this.tasks().find((candidate) => candidate.record.id === id);
+ 			if (task === void 0) return;
+-			if (this.executing.has(id) || this.nextAdmissionAt(task) > Date.now() || await this.recoverOutstandingExecution(task)) return {
+-				task,
+-				admitted: false
+-			};
++			if (await this.expire(task)) throw new RemoteError("schedule/input-invalid", "Task deadline has passed", { code: "not_future" });
++			if (this.holdsSlot(task) || this.nextAdmissionAt(task) > Date.now() || await this.recoverOutstandingExecution(task)) return { task, admitted: false };
+ 			const target = await this.resolveTarget(task);
+ 			if (this.stopping) throw new Error("Schedule runtime is stopping");
+-			const occurrenceAt = new Date(Date.now()).toISOString();
+-			const held = task.target.kind !== "new" ? [id] : [];
+-			const sent = await this.send(target.agent, renderReminderFraming({
+-				...task.record,
+-				scheduledAt: occurrenceAt
+-			}), held);
+-			const committed = /* @__PURE__ */ new Set();
+-			try {
+-				const delivered = this.delivered(task, {
+-					scheduledAt: occurrenceAt,
+-					deliveredAt: sent.deliveredAt,
+-					messageId: sent.messageId,
+-					targetSessionId: target.sessionId
+-				});
+-				await this.commit(delivered);
+-				committed.add(id);
+-				return {
+-					task: delivered,
+-					admitted: true
+-				};
+-			} finally {
+-				this.settle(held, committed, sent.execution);
+-			}
++			signal?.throwIfAborted();
++			const receipt = await this.send(task, target, new Date().toISOString());
++			const delivered = this.delivered(task, receipt);
++			await this.commit(delivered);
++			return { task: delivered, admitted: true };
+ 		}));
+ 	}
+-	/**
+-	* Whether a queued or running execution holds this task's slot.
+-	* @param id - Task identity.
+-	* @returns Whether a delivery to the task's reused target Session has not yet reached whole-agent idle; a `new` target holds no slot.
+-	*/
++	/** True while a delivery of this task is queued or owns a live turn. */
+ 	isExecutionActive(id) {
+ 		return this.executing.has(id);
+ 	}
+@@ -1244,20 +1238,22 @@
+ 	async drive() {
+ 		this.clearTimer();
+ 		const failed = /* @__PURE__ */ new Set();
+-		const handled = /* @__PURE__ */ new Set();
+ 		const scanNow = Date.now();
+-		const due = this.tasks().filter((task) => task.status === "active" && !this.executing.has(task.record.id) && Date.parse(task.record.scheduledAt) <= scanNow);
+-		for (const task of due) {
++		// The Agent claims one next-turn message at a time. Never share that
++		// message (and therefore a cancellation scope) between different tasks.
++		for (const task of this.tasks()) {
+ 			if (this.stopping) return;
+-			if (handled.has(task.record.id)) continue;
+-			const session = batchSessionOf(task);
+-			const group = session === void 0 ? [task] : due.filter((candidate) => batchSessionOf(candidate) === session);
+-			for (const member of group) handled.add(member.record.id);
+-			for (const id of await this.deliverDue(group, session !== void 0)) failed.add(id);
++			if (task.status !== "active" || this.holdsSlot(task) || Date.parse(task.record.scheduledAt) > scanNow) continue;
++			try {
++				await this.deliverDue(task);
++			} catch (error) {
++				failed.add(task.record.id);
++				this.ctx.logger.warn(`schedule: reminder ${task.record.id} was not acknowledged: ${String(error)}`);
++			}
+ 		}
+ 		if (this.stopping) return;
+-		const next = this.tasks().filter((task) => task.status === "active" && !failed.has(task.record.id) && !this.executing.has(task.record.id)).reduce((at, task) => {
+-			const target = Math.max(Date.parse(task.record.scheduledAt), this.nextAdmissionAt(task));
++		const next = this.tasks().filter((task) => task.status === "active" && !failed.has(task.record.id) && !this.holdsSlot(task)).reduce((at, task) => {
++			const target = Math.min(executionDeadline(task.record), Math.max(Date.parse(task.record.scheduledAt), this.nextAdmissionAt(task)));
+ 			return at === void 0 ? target : Math.min(at, target);
+ 		}, void 0);
+ 		if (next !== void 0) {
+@@ -1268,65 +1264,17 @@
+ 			this.timer.unref();
+ 		}
+ 	}
+-	/**
+-	* Deliver one due group in one message and advance each committed member.
+-	* @param group - One task, or the due recurring tasks of one target Session.
+-	* @param batch - Whether the message uses the batch framing.
+-	* @returns Members that remain due after a failure; the timer skips them until the next drive request.
+-	*/
+-	async deliverDue(group, batch) {
+-		let admitted = group;
+-		const committed = /* @__PURE__ */ new Set();
+-		try {
+-			const candidates = [];
+-			for (const member of group) {
+-				if (this.nextAdmissionAt(member) > Date.now() || await this.recoverOutstandingExecution(member)) continue;
+-				candidates.push(member);
+-			}
+-			const checkedAt = Date.now();
+-			admitted = candidates.filter((member) => Date.parse(member.record.scheduledAt) <= checkedAt);
+-			const first = admitted[0];
+-			if (first === void 0) return [];
+-			const target = await this.resolveTarget(first);
+-			if (this.stopping) return [];
+-			const now = Date.now();
+-			admitted = admitted.filter((member) => Date.parse(member.record.scheduledAt) <= now);
+-			const deliveries = admitted.map((task) => ({
+-				task,
+-				occurrence: isRecurringScheduleRecord(task.record) ? resolveRecurringOccurrence(task.record, now) : { occurrenceAt: task.record.scheduledAt }
+-			}));
+-			const single = deliveries[0];
+-			if (single === void 0) return [];
+-			const text = batch ? renderRecurringReminderBatchFraming(deliveries.map(({ task, occurrence }) => ({
+-				record: task.record,
+-				occurrenceAt: occurrence.occurrenceAt
+-			}))) : renderReminderFraming({
+-				...single.task.record,
+-				scheduledAt: single.occurrence.occurrenceAt
+-			});
+-			const held = deliveries.filter(({ task }) => task.target.kind !== "new").map(({ task }) => task.record.id);
+-			const sent = await this.send(target.agent, text, held);
+-			try {
+-				for (const { task, occurrence } of deliveries) {
+-					await this.commit(this.advanced(task, occurrence, {
+-						scheduledAt: occurrence.occurrenceAt,
+-						deliveredAt: sent.deliveredAt,
+-						messageId: sent.messageId,
+-						targetSessionId: target.sessionId
+-					}));
+-					committed.add(task.record.id);
+-				}
+-			} finally {
+-				this.settle(held, committed, sent.execution);
+-			}
+-			return [];
+-		} catch (error) {
+-			const pending = admitted.filter((member) => !committed.has(member.record.id));
+-			const failedAt = Date.now();
+-			const ids = pending.map((member) => member.record.id);
+-			this.ctx.logger.warn(`schedule: reminders ${JSON.stringify(ids)} were not acknowledged: ${String(error)}`);
+-			return pending.filter((member) => Date.parse(member.record.scheduledAt) <= failedAt).map((member) => member.record.id);
+-		}
++	async deliverDue(task) {
++		if (await this.expire(task)) return;
++		if (this.nextAdmissionAt(task) > Date.now() || await this.recoverOutstandingExecution(task)) return;
++		if (Date.parse(task.record.scheduledAt) > Date.now()) return;
++		const target = await this.resolveTarget(task);
++		if (this.stopping || await this.expire(task)) return;
++		const now = Date.now();
++		if (Date.parse(task.record.scheduledAt) > now) return;
++		const occurrence = isRecurringScheduleRecord(task.record) ? resolveRecurringOccurrence(task.record, now) : { occurrenceAt: task.record.scheduledAt };
++		const receipt = await this.send(task, target, occurrence.occurrenceAt);
++		await this.commit(this.advanced(task, occurrence, receipt));
+ 	}
+ 	/** Earliest wall-clock instant at which this task may admit another delivery. */
+ 	nextAdmissionAt(task) {
+@@ -1346,7 +1294,7 @@
+ 	* @returns Whether the task holds its slot for that delivery; a woken reminder of a `new` target holds none.
+ 	*/
+ 	async recoverOutstandingExecution(task) {
+-		if (this.executing.has(task.record.id)) return true;
++		if (this.executing.has(task.record.id)) return this.holdsSlot(task);
+ 		const receipt = task.lastDelivery;
+ 		if (receipt === void 0 || this.archived(receipt.targetSessionId)) return false;
+ 		let agent;
+@@ -1358,64 +1306,104 @@
+ 		}
+ 		const message = [...agent.inbox.nextTurn, ...agent.inbox.nextStep].find((candidate) => candidate.id === receipt.messageId);
+ 		if (message === void 0) return false;
+-		const held = this.tasks().filter((candidate) => candidate.target.kind !== "new" && candidate.lastDelivery?.messageId === receipt.messageId && candidate.lastDelivery.targetSessionId === receipt.targetSessionId).map((candidate) => candidate.record.id);
+-		for (const id of held) this.executing.add(id);
++		// Older releases may have committed a shared message. Never claim a
++		// neighbour's delivery as the sole owner of a turn.
++		if (this.deliveries.has(message.id)) return true;
++		if (executionDeadline(task.record) <= Date.now()) {
++			agent.inbox.remove(message.id);
++			await this.ctx.sessions.flush(agent.session);
++			return false;
++		}
++		const wake = agent.status === "idle";
++		if (wake) agent.inbox.remove(message.id);
++		const run = this.track(task, agent, message);
+ 		try {
+-			if (agent.status === "idle") {
+-				agent.inbox.remove(message.id);
++			if (wake) {
+ 				agent.followup(message);
+-				const execution = held.length > 0 ? agent.whenIdle() : void 0;
+ 				if (!await this.ctx.sessions.flush(agent.session)) throw new Error("Session persistence did not acknowledge the recovered reminder");
+-				if (execution !== void 0) this.watchExecution(held, execution);
+-			} else if (held.length > 0) this.watchExecution(held, agent.whenIdle());
+-			return held.includes(task.record.id);
++			}
++			return this.holdsSlot(task);
+ 		} catch (error) {
+-			for (const id of held) this.executing.delete(id);
++			this.stopRun(run, "unacknowledged");
++			this.finish(run);
+ 			throw error;
+ 		}
+ 	}
+-	/**
+-	* Enqueue one reminder and wait for Session persistence to acknowledge it.
+-	* The held tasks hold their slots from the enqueue; a failure releases them.
+-	*/
+-	async send(agent, text, held) {
+-		const message = createUserMessage({
+-			content: [{
+-				type: "text",
+-				text
+-			}],
+-			source: { kind: "schedule" }
+-		});
+-		for (const id of held) this.executing.add(id);
++	holdsSlot(task) {
++		return task.target.kind !== "new" && this.executing.has(task.record.id);
++	}
++	async expire(task) {
++		if (Date.now() < executionDeadline(task.record)) return false;
++		this.stopTask(task.record.id, "expired");
++		if (task.status === "active") await this.commit({ ...task, status: "ended", updatedAt: revisedAt(task, Date.now()) });
++		return true;
++	}
++	async send(task, target, scheduledAt) {
++		const { agent, sessionId } = target;
++		const text = renderReminderFraming({ ...task.record, scheduledAt });
++		const message = createUserMessage({ content: [{ type: "text", text }], source: { kind: "schedule" } });
++		const deadline = executionDeadline(task.record);
++		if (Date.now() >= deadline) throw new RemoteError("schedule/input-invalid", "Task deadline has passed", { code: "not_future" });
++		const run = this.track(task, agent, message, deadline);
+ 		try {
+ 			agent.followup(message);
+-			const execution = held.length > 0 ? agent.whenIdle() : void 0;
+ 			if (!await this.ctx.sessions.flush(agent.session)) throw new Error("Session persistence did not acknowledge the reminder");
+-			return {
+-				messageId: message.id,
+-				deliveredAt: new Date(Date.now()).toISOString(),
+-				execution
+-			};
++			return { scheduledAt, deliveredAt: new Date().toISOString(), messageId: message.id, targetSessionId: sessionId };
+ 		} catch (error) {
+-			for (const id of held) this.executing.delete(id);
++			this.stopRun(run, "unacknowledged");
++			this.finish(run);
+ 			throw error;
+ 		}
+ 	}
+-	/** Release each uncommitted held slot now and each committed one at the target Agent's whole-agent idle boundary. */
+-	settle(held, committed, execution) {
+-		for (const id of held) if (!committed.has(id)) this.executing.delete(id);
+-		const watched = held.filter((id) => committed.has(id));
+-		if (watched.length > 0 && execution !== void 0) this.watchExecution(watched, execution);
+-	}
+-	/** Release admitted executions at the target Agent's whole-agent idle boundary, then recompute the timer. */
+-	watchExecution(ids, execution) {
+-		const finish = () => {
+-			for (const id of ids) this.executing.delete(id);
+-			if (this.stopping) return;
+-			this.changed();
+-			this.requestDrive();
+-		};
+-		execution.then(finish, finish);
++	track(task, agent, message, deadline = executionDeadline(task.record)) {
++		const id = task.record.id;
++		const run = { id, agent, messageId: message.id, deadline };
++		this.deliveries.set(message.id, run);
++		if (!this.executing.has(id)) this.executing.set(id, new Set());
++		this.executing.get(id).add(run);
++		if (Number.isFinite(deadline)) this.arm(run);
++		return run;
++	}
++	arm(run) {
++		clearTimeout(run.timer);
++		if (run.stopped) return;
++		const remaining = run.deadline - Date.now();
++		if (remaining <= 0 && run.timer !== void 0) {
++			this.stopRun(run, "expired");
++			return;
++		}
++		run.timer = setTimeout(() => this.arm(run), Math.max(0, Math.min(remaining, MAX_TIMER_DELAY_MS)));
++		run.timer.unref();
++	}
++	finish(run) {
++		if (this.deliveries.get(run.messageId) !== run) return;
++		this.deliveries.delete(run.messageId);
++		clearTimeout(run.timer);
++		if (this.current.get(run.agent.session) === run) this.current.delete(run.agent.session);
++		const runs = this.executing.get(run.id);
++		runs.delete(run);
++		if (!runs.size) this.executing.delete(run.id);
++		if (this.stopping) return;
++		this.changed();
++		this.requestDrive();
++	}
++	stopRun(run, reason) {
++		const { agent, id, messageId, turn } = run;
++		if (run.stopped || this.deliveries.get(messageId) !== run) return;
++		run.stopped = true;
++		clearTimeout(run.timer);
++		if (turn === void 0) {
++			if (!agent.inbox.remove(messageId)) return;
++		} else {
++			if (this.current.get(agent.session) !== run) return;
++			agent.cancel({ kind: "hook", reason: `schedule ${id} ${reason}: ${messageId}` }, { keepInbox: true });
++			// Preserve the existing queue order; cancellation ends the current driver.
++			if (agent.inbox.nextTurn.length || agent.inbox.nextStep.some(input => input.source.kind === "user")) agent.wakeDriver(true);
++		}
++		this.ctx.logger.info(`schedule: ${reason} task=${id} session=${agent.session.id} message=${messageId} turn=${turn ?? "queued"}`);
++	}
++	stopTask(id, reason) {
++		for (const run of this.executing.get(id) ?? []) this.stopRun(run, reason);
+ 	}
+ 	/** Apply one receipt to the target, involved Sessions, and history while keeping the scheduled occurrence. */
+ 	delivered(task, receipt) {
+@@ -2418,6 +2406,7 @@
+ 				};
+ 				if (request.action === "delete") {
+ 					await tasks.delete(request.id);
++					this.runtime?.stopTask(request.id, "deleted");
+ 					this.emitChanged();
+ 					this.runtime?.requestDrive();
+ 					this.queueNotification(current, actorSessionId, "deleted");
+@@ -2433,6 +2422,8 @@
+ 				}
+ 				const task = revisedTask(current, request.patch, target, actorSessionId, Date.now());
+ 				await tasks.put(request.id, task);
++				if (request.patch.active === false) this.runtime?.stopTask(request.id, "paused");
++				else if (!isDeepStrictEqual(current.target, task.target) || request.patch.timing !== void 0 && !isDeepStrictEqual(timingOf(current.record), timingOf(task.record))) this.runtime?.stopTask(request.id, "replaced");
+ 				this.emitChanged();
+ 				this.runtime?.requestDrive();
+ 				this.queueNotification(task, actorSessionId, "updated");
+@@ -2551,8 +2542,15 @@
+ 				if (sessionId === actorSessionId) continue;
+ 				const agent = this.ctx.agents.get(sessionId);
+ 				if (agent === void 0) continue;
++				// A management notice is context for a future turn, not a new step
++				// of an unrelated task. Do not stall notifications to other sessions.
++				if (agent.status !== "idle") {
++					void agent.whenIdle().then(() => {
++						if (!this.stopping && this.ctx.agents.get(sessionId) === agent) this.queueNotification({ ...task, involvedSessionIds: [sessionId] }, actorSessionId, change);
++					});
++					continue;
++				}
+ 				try {
+-					const needsFlush = agent.status === "idle";
+ 					agent.inject(createUserMessage({
+ 						content: [{
+ 							type: "text",
+@@ -2560,7 +2558,7 @@
+ 						}],
+ 						source: { kind: "schedule" }
+ 					}));
+-					if (needsFlush && !await this.ctx.sessions.flush(agent.session)) throw new Error("Session persistence did not acknowledge the schedule notice");
++					if (!await this.ctx.sessions.flush(agent.session)) throw new Error("Session persistence did not acknowledge the schedule notice");
+ 				} catch (error) {
+ 					this.ctx.logger.warn(`schedule: could not notify Session "${sessionId}": ${String(error)}`);
+ 				}
+@@ -2614,6 +2612,7 @@
+ 				this.emitChanged();
+ 				throw error instanceof Error ? error : /* @__PURE__ */ new Error(`${label}: ${String(error)}`);
+ 			}
++			for (const id of ids) this.runtime?.stopTask(id, "deleted");
+ 			this.emitChanged();
+ 			if (rearm) this.runtime?.requestDrive();
+ 			return removed;
