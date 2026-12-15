@@ -215,6 +215,28 @@ try {
   assert.equal(final.status, 200); assert.deepEqual(await snapshot(), final.value);
   const finalModels = row(final.value, cn).models;
   assert.deepEqual(finalModels, ['sg-plus', 'sg-fast']);
+  phase = 'export-and-revoke-during-discovery';
+  const exported = await request({op: 'export', ...revisions(final.value)});
+  assert.equal(exported.status, 200);
+  const routes = exported.value[0].config.providers;
+  assert.deepEqual(Object.keys(routes[cn]).sort(), ['api', 'apiKeyEnv', 'baseURL', 'displayName', 'models']);
+  assert.deepEqual(routes[cn].models, finalModels.map(id => ({id})));
+  assert.ok(!Object.values(keys).some(key => JSON.stringify(exported.value).includes(key)));
+  mode = 'hold';
+  const started = once(server, 'catalog-held', {signal: AbortSignal.timeout(3000)});
+  const inFlight = discover(final.value);
+  await started;
+  const revoked = await request({op: 'revoke', id: cn, ...revisions(final.value)});
+  assert.equal(revoked.status, 200);
+  assert.equal(row(revoked.value, cn).configured, false);
+  assert.deepEqual(row(revoked.value, sg), row(final.value, sg));
+  assert.equal((await inFlight).status, 502);
+  release = undefined;
+  const count = receipts.sg;
+  assert.equal((await discover(revoked.value)).status, 503);
+  assert.equal(receipts.sg, count);
+  mode = 'normal';
+  assert.equal((await discover(revoked.value, sg)).status, 200);
   assert.equal(receipts.rejected, 0); assert.equal(host.network.blocked, 0);
   console.log('GXDE_ACCOUNT_CATALOG ' + JSON.stringify({responses, finalModels,
     nativeListRequests: {cn: receipts.cn, sg: receipts.sg}, rejectedListRequests: receipts.rejected,
