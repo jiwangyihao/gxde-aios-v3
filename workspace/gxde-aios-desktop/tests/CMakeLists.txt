@@ -36,7 +36,22 @@ if(WIN32)
     add_test(NAME windows_portal_product_unavailable COMMAND tst_windows_portal_product -platform offscreen unavailable)
     set_tests_properties(windows_portal_product_unavailable PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software" TIMEOUT 30)
-    # Run the native slot with -platform windows only on an isolated desktop.
+    # The Linux host runs one already-installed x64 kit. CTest must not build
+    # or restage the release, nor run the native slot on the caller's desktop.
+    if(CMAKE_CROSSCOMPILING AND CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
+        set(GXDE_TEST_F134_KIT "" CACHE PATH "Matching windows-x64/ and observer/ installation root")
+        if(GXDE_TEST_F134_KIT)
+            set(GXDE_TEST_F134_WINE_ROOT "" CACHE PATH "Extracted Wine x64 distribution")
+            set(GXDE_TEST_F134_PREFIX "" CACHE PATH "Clean prefix prepared once by run-f134-wine.sh prepare")
+            set(GXDE_TEST_F134_RUNS "" CACHE PATH "Existing private F134 output directory")
+            find_program(GXDE_F134_BASH bash REQUIRED NO_CMAKE_FIND_ROOT_PATH)
+            add_test(NAME windows_portal_wine_x64 COMMAND "${GXDE_F134_BASH}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/../packaging/windows/tests/run-f134-wine.sh" run
+                "${GXDE_TEST_F134_WINE_ROOT}" "${GXDE_TEST_F134_PREFIX}"
+                "${GXDE_TEST_F134_KIT}" "${GXDE_TEST_F134_RUNS}")
+            set_tests_properties(windows_portal_wine_x64 PROPERTIES LABELS "integration;wine;F134" TIMEOUT 260)
+        endif()
+    endif()
 endif()
 set(contract_manifest "${GXDE_CONTRACTS_DIR}/contract.json")
 file(READ "${contract_manifest}" contract)
