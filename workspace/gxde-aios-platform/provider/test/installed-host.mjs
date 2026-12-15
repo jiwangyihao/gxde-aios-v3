@@ -1,6 +1,7 @@
 // Run through installed-host.sh only: never operate on a login display or a user's state.
 import assert from 'node:assert/strict'
 import { execFile, spawn } from 'node:child_process'
+import { channel } from 'node:diagnostics_channel'
 import { once } from 'node:events'
 import { lstat, mkdir, mkdtemp, readFile, readlink, realpath, stat, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
@@ -10,6 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { assertBundlePlatform, boot, initProfile, loadProfileDirectory } from '@deepseek-ai/dsh-app-boot'
+import { LlmAdapter } from '@deepseek-ai/dsh-llm'
 
 const run = promisify(execFile), req = createRequire(import.meta.url)
 const pkg = 'gxde-dsh-computer-use', provider = 'gxde-computer-use-linux'
@@ -52,9 +54,9 @@ async function withHost(selected, overrides, use) {
   assert.equal(tools.get('gxde_desktop_list'), undefined)
 }
 const config = helperPath => [{id:provider, config:{helperPath}}]
-async function withAgent(host, use) {
+async function withAgent(host, use, agentOptions) {
   const agents = host.get('agents'), tools = host.get('tools')
-  const handle = await agents.create({meta:{cwd:env.HOME}}), agent = handle.agent
+  const handle = await agents.create({meta:{cwd:env.HOME},agentOptions}), agent = handle.agent
   let seq = 0
   const call = async (method, args={}) => {
     const id = 'local-n06-' + ++seq
@@ -63,7 +65,7 @@ async function withAgent(host, use) {
     assert.equal(results.length,1); assert.equal(results[0].callId,id)
     return results[0].result
   }
-  try { return await use(call) } finally { await handle.dispose() }
+  try { return await use(call, agent) } finally { await handle.dispose() }
 }
 function accepted(result) { assert.equal(result.isError,false,result.error?.message); return result.value }
 function refused(result) { assert.equal(result.isError,true); assert.equal(Object.hasOwn(result,'value'),false) }
@@ -99,6 +101,58 @@ const usable = (host,tools,registry) => {
 const unavailable = (_host,tools,registry) => {
   assert.equal(registry?.providerName,undefined); assert.equal(tools.get('gxde_desktop_list'),undefined)
 }
+async function stopDuringUnload({ warm = false, fail = false } = {}) {
+  env.XDG_STATE_HOME = fail ? '/host/package.json' : await mkdtemp(join(env.HOME, 'stop-unload-'))
+  await withHost(false, [{insert:[{id:'computer-use', name:'@deepseek-ai/dsh-computer-use'}]}], async (host, tools, registry) => {
+    const plugin = await import('gxde-dsh-computer-use')
+    const mount = await host.plugin(plugin, {helperPath:helper})
+    const safety = host.get('gxdeDesktopSafety'), list = tools.get('gxde_desktop_list')
+    await withAgent(host, async (call, agent) => {
+      if (warm) accepted(await call('list'))
+      assert.equal(await helperCount(), warm ? 1 : 0)
+      const children = [], order = []
+      const created = ({process}) => children.push(process)
+      const processes = channel('child_process')
+      processes.subscribe(created)
+      try {
+        const stop = safety.requestStop()
+        const result = stop.then(() => { order.push('stopped') }, error => { order.push('failed'); return error })
+        const closing = mount.dispose().then(() => { order.push('disposed') })
+        assert.equal(safety.requestStop(), stop)
+        assert.equal(safety.snapshot().state, 'stopped')
+        // Drain Cordis promise jobs before libuv can deliver the real --stop exit.
+        // No sleep, synthetic process, or change to native stop persistence.
+        await new Promise(resolve => process.nextTick(resolve))
+        assert.equal(tools.get('gxde_desktop_list'), undefined)
+        assert.deepEqual(children.map(child => child.spawnargs), [[helper, '--stop']])
+        assert.equal(children[0].exitCode, null)
+        assert.deepEqual(order, [])
+        assert.equal(registry.providerName, provider)
+        assert.throws(() => registry.register('replacement'), /already registered/)
+        await assert.rejects(list.execute({}, {agent}), /terminal/)
+        const [failure] = await Promise.all([result, closing])
+        if (fail) assert.match(failure.message, /not confirmed/)
+        else assert.equal(failure, undefined)
+        assert.deepEqual(order, [fail ? 'failed' : 'stopped', 'disposed'])
+        assert.equal(children[0].exitCode, fail ? 1 : 0)
+        assert.equal(await helperCount(), 0)
+        unavailable(host, tools, registry)
+        const release = registry.register('replacement')
+        assert.equal(registry.providerName, 'replacement')
+        assert.equal(safety.requestStop(), stop)
+        await release()
+        const next = await host.plugin(plugin, {helperPath:helper})
+        usable(host, tools, registry)
+        const retired = host.get('gxdeDesktopSafety')
+        await next.dispose()
+        await assert.rejects(retired.requestStop(), /disposed/)
+        assert.equal(children.length, 1)
+        console.log(`Concurrent ${warm ? 'supervised' : 'idle'} stop: one --stop, slot held until ${order.join(' -> ')}, replacement and remount succeeded`)
+      } finally { processes.unsubscribe(created) }
+    })
+  })
+}
+
 await withHost(false,[],unavailable)
 await withHost(true,config('gxde-computer-use'),unavailable)
 await withHost(true,config('/missing/gxde-computer-use'),unavailable)
@@ -111,6 +165,54 @@ const exited=once(window,'close'), lines=createInterface({input:window.stdout})[
 const counts=async()=>{window.stdin.write('r');const line=(await lines.next()).value;assert.match(line,/^\d+ \d+$/);return line.split(' ').map(Number)}
 try {
   assert.equal((await lines.next()).value,'ready')
+  await withHost(false, [{insert:[
+    {id:'computer-use',name:'@deepseek-ai/dsh-computer-use'},
+    {id:'attachment-local',name:'@deepseek-ai/dsh-attachment-local'},
+  ]}], async (host, tools, registry) => {
+    const mount = await host.plugin(await import('gxde-dsh-computer-use'), {helperPath:helper})
+    const safety = host.get('gxdeDesktopSafety')
+    const entered = Promise.withResolvers(), resume = Promise.withResolvers()
+    const route = {provider:'local-fixture', model:'image'}
+    let pause = false
+    // A local catalog only. No provider request or account is involved in screenshot admission.
+    class FixtureCatalog extends LlmAdapter {
+      async resolveModel(provider, id, signal) {
+        if (pause) { entered.resolve(signal); await resume.promise }
+        return {provider, id, name:id, inputModalities:['image']}
+      }
+    }
+    host.get('llm').registerAdapter([route.provider], new FixtureCatalog())
+    const select = async call => {
+      const {windows} = accepted(await call('list'))
+      const target = windows.find(w => w.channel === 'x11' && w.title === 'W5 observation window')
+      assert.ok(target)
+      return accepted(await answer(call('acquire', {windowId:target.id, level:'observe', ttlMs:30000}), 'alt+y'))
+    }
+    await withAgent(host, async call => {
+      const {lease} = await select(call)
+      const frame = accepted(await call('capture', {lease}))
+      assert.ok(frame.width > 0 && frame.height > 0 && frame.frameId && frame.attachment)
+      assert.equal(Object.hasOwn(frame, 'data'), false)
+    }, route)
+    await until(() => safety.snapshot().state, state => state === 'idle', 'disposed agent lease cleanup')
+    await withAgent(host, async call => {
+      const {lease} = await select(call)
+      pause = true
+      const capture = call('capture', {lease})
+      const signal = await Promise.race([entered.promise, capture.then(() => assert.fail('catalog lookup was not entered'))])
+      const closing = mount.dispose()
+      try {
+        await until(() => signal.aborted, Boolean, 'cancel image admission')
+        await until(helperCount, n => n === 0, 'native shutdown')
+        assert.equal(registry.providerName, provider)
+        assert.throws(() => registry.register('replacement'), /already registered/)
+      } finally { resume.resolve() }
+      refused(await capture)
+      await closing
+      unavailable(host, tools, registry)
+    }, route)
+    console.log('Owned X11 image admitted locally; Agent disposal revoked the lease; unload drained the next capture before slot release')
+  })
   await withHost(true,config(helper),async (host,tools,registry)=>{
     usable(host,tools,registry); assert.equal(await helperCount(),0)
     await withAgent(host,async call=>{assert.ok(Array.isArray(accepted(await call('list')).windows))})
@@ -158,6 +260,11 @@ try {
     await host.get('gxdeDesktopSafety').requestStop(); assert.equal(await helperCount(),0)
   })
   await coldRefusal()
+  await stopDuringUnload()
+  await coldRefusal()
+  await stopDuringUnload({warm:true})
+  await coldRefusal()
+  await stopDuringUnload({fail:true})
   env.XDG_STATE_HOME='/host/package.json'
   await withHost(true,config(helper),async host=>{
     const safety=host.get('gxdeDesktopSafety')

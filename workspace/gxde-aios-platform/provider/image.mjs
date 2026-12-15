@@ -6,11 +6,13 @@ export async function captureForAgent(ctx, exec, read) {
   if (!store || !llm) throw Error('Screenshot requires the DSH attachment store and vision model route')
   const config = exec.agent.session.requestHeader()?.config ?? {}, options = exec.agent.options
   const provider = config.provider ?? options.provider, model = config.model ?? options.model
+  if (provider === undefined || model === undefined) throw Error('Screenshot model route could not be resolved')
   const info = await llm.resolveModelInfo(provider, model, exec.signal)
   if (!info.inputModalities?.includes('image')) throw Error('Current model cannot receive images')
   exec.signal.throwIfAborted()
   const raw = await read(); exec.signal.throwIfAborted()
   const [attachment] = await store.saveImages([{data:Buffer.from(raw.data,'base64'),mediaType:raw.mimeType}])
+  exec.signal.throwIfAborted()
   const original = attachment.originalDimensions ?? attachment
   if (original.width !== raw.width || original.height !== raw.height) throw Error('Native frame dimensions changed during admission')
   const image = await store.readImageRequest(attachment,llm.imageRequestTarget(provider,model,attachment),exec.signal)

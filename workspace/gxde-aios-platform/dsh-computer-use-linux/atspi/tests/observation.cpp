@@ -43,6 +43,11 @@ int runFixture(QApplication &app) {
     QDialog other; other.setWindowTitle(sibling); QVBoxLayout otherLayout(&other); otherLayout.addWidget(new QLabel(outside));
     auto *siblingButton = new QPushButton(buttonName); otherLayout.addWidget(siblingButton);
     QObject::connect(siblingButton, &QPushButton::clicked, &app, [&]{ ++siblingClicks; });
+    // Xvfb has no window manager; keep the capture target clear of its sibling and the centered stop button.
+    if (QGuiApplication::platformName() == QLatin1String("xcb")) {
+        window->move(40, 40);
+        other.move(480, 40);
+    }
     window->show(); other.show();
     const auto say = [](const char *line){std::puts(line); std::fflush(stdout);};
     QObject::connect(window,&QObject::destroyed,&app,[say]{say("closed");});

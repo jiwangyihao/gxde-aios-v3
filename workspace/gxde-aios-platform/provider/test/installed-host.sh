@@ -14,7 +14,7 @@ cp "$tests/installed-host.mjs" "$stage/host/installed-host.mjs"
 (cd "$stage/home" && env -i PATH="$PATH" HOME="$stage/home" npm_config_cache="$stage/home/cache" \
   npm install --prefix "$stage/host" --offline --ignore-scripts --no-package-lock --no-audit --no-fund --legacy-peer-deps "$tarball")
 scope="$stage/host/node_modules/@deepseek-ai"; mkdir -p "$scope/dsh-computer-use"
-for pkg in cordis dsh dsh-app-boot dsh-brand dsh-session dsh-session-projection dsh-llm dsh-system-prompt dsh-tools dsh-tool-executor-native dsh-agent dsh-agent-loop; do
+for pkg in cordis dsh dsh-app-boot dsh-brand dsh-session dsh-session-projection dsh-llm dsh-attachment-local dsh-system-prompt dsh-tools dsh-tool-executor-native dsh-agent dsh-agent-loop; do
   ln -s "/runtime/node_modules/@deepseek-ai/$pkg" "$scope/$pkg"
 done
 set -- bwrap --die-with-parent --new-session --unshare-all --cap-drop ALL --clearenv \

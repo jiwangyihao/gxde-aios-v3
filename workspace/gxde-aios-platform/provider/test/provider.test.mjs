@@ -55,7 +55,10 @@ test('real local Qt dialog denies by default; approved observation captures only
     assert.deepEqual(caps.observations,['capture']); assert.deepEqual(caps.inputs,[])
     assert.equal(png.toString('ascii',1,4),'PNG'); assert.equal(png.readUInt32BE(16),frame.width); assert.equal(frame.width,180)
     await assert.rejects(session.call('clickPoint',{lease,x:5,y:5}),e=>e.code==='denied')
+    await assert.rejects(session.call('release',{lease:lease+'-stale'}),e=>e.code==='denied')
+    assert.equal((await session.call('capabilities',{lease})).level,'observe')
     await session.call('release',{lease}); assert.equal(session.safety.snapshot().state,'idle')
+    await assert.rejects(session.call('release',{lease}),e=>e.code==='denied')
     await assert.rejects(session.call('capabilities',{lease}),e=>e.code==='denied')
   } finally { fixture.kill(); await session.stop() }
 })
@@ -73,6 +76,7 @@ test('actual Cordis registry remains exclusive until desktop tools are disposed'
   const safety=ctx.gxdeDesktopSafety, states=[]
   const off=safety.subscribe(v=>states.push(v.state))
   const list=tools.get('gxde_desktop_list'), exec={agent:{id:'local-a'}}
+  await assert.rejects(list.execute({confirm:true},exec),/Invalid arguments/)
   const result=await list.execute({},exec); assert.ok(Array.isArray(result.windows))
   await assert.rejects(tools.get('gxde_desktop_inspect').execute({lease:'token-from-another-session'},exec),/different agent/)
   await Promise.all([safety.requestStop(),safety.requestStop()]); assert.deepEqual(states,['idle','stopped']); off()
@@ -101,9 +105,55 @@ test('ecosystem detection reads pinned metadata, does not execute bootstraps or 
     const dir=join(root,'node_modules',name);mkdirSync(dir,{recursive:true});const file=join(dir,'package.json')
     writeFileSync(file,JSON.stringify({name,version:'9.0.0'}));assert.equal(detectBridge(req).state,'versionMismatch')
     writeFileSync(file,JSON.stringify({name,version}));const d=detectBridge(req);assert.equal(d.state,'installedUnverified')
-    assert.throws(()=>bridgeConfiguration(d,[]));const config=bridgeConfiguration(d,['Editor'])[0].insert[0].config
+    for (const apps of [[], ['*'], ['.exe'], ['  ']]) assert.throws(()=>bridgeConfiguration(d,apps))
+    const [{ insert: [row] }] = bridgeConfiguration(d,['Editor'])
+    assert.equal(row.disabled,true)
+    const config=row.config
     assert.deepEqual(config.allowedApps,['Editor']); if(platform==='darwin'){assert.equal(config.permissionMode,'prompt');assert.equal(config.autoSetup,false)}
     else assert.equal(config.requireApprovalForTyping,true)
   }
   assert.equal(detectBridge({platform:'linux',arch:'x64',from}).state,'unsupported')
+})
+
+test('official providers win over community packages but cannot grant an app list or replace a private registry', t => {
+  const root = mkdtempSync(join(tmpdir(), 'w5-ecosystem-'))
+  t.after(() => rmSync(root, { recursive:true, force:true }))
+  const from = pathToFileURL(join(root, 'host.cjs'))
+  const registry = '@deepseek-ai/dsh-computer-use', version = '0.2.2-rc.1'
+  function install(name, version, base = root) {
+    const dir = join(base, 'node_modules', name)
+    mkdirSync(dir, { recursive:true })
+    writeFileSync(join(dir,'package.json'), JSON.stringify({ name, version, peerDependencies:{ [registry]:version } }))
+    return dir
+  }
+  install(registry, version)
+  for (const [platform, name, community, fallback] of [
+    ['darwin', '@deepseek-ai/dsh-experimental-cua-macos', 'dsh-codex-computer-use', '0.1.0-experimental.5'],
+    ['win32', '@deepseek-ai/dsh-experimental-computer-use-cua-driver-native', 'dsh-computer-use-windows', '0.2.1'],
+  ]) {
+    install(community, fallback)
+    const detect = arch => detectBridge({ platform, arch, from })
+    install(name, '0.3.0-rc.1')
+    assert.equal(detect('x64').state, 'versionMismatch')
+    install(name, version)
+    for (const arch of ['x64','arm64']) {
+      const selected = detect(arch)
+      assert.equal(selected.name, name)
+      assert.equal(selected.gxdeWindowLease, false)
+      assert.throws(() => bridgeConfiguration(selected, ['Editor']), /cannot enforce/)
+      const [{ insert: [slot, driver] }] = bridgeConfiguration(selected)
+      assert.equal(slot.name, registry)
+      assert.equal(driver.name, name)
+      assert.equal(driver.disabled, true)
+      if (platform === 'darwin') assert.equal(driver.config.agentPreset, 'ptc')
+    }
+    // Keep two installations distinct: Node caches resolved paths within an existing installation.
+    const separate = join(root, platform)
+    install(registry, version, separate)
+    install(registry, version, install(name, version, separate))
+    const duplicate = detectBridge({ platform, arch:'x64', from:pathToFileURL(join(separate,'host.cjs')) })
+    assert.equal(duplicate.state, 'incompatibleRegistry')
+    assert.throws(() => bridgeConfiguration(duplicate), /Incompatible/)
+    assert.equal(detect('ia32').state, 'unsupported')
+  }
 })

@@ -109,9 +109,10 @@ class Server {
             return s;
         }
         if (lease.isEmpty()) return invalid();
-        if (method == "capabilities") {
+        if (method == "capabilities" || method == "release") {
             Channel channel; detail::LeaseView view{};
             if (auto s = detail::describeLease(*backend, lease, channel, view); !s) return s;
+            if (method == "release") { backend->release(lease); return {}; }
             const bool semantic = channel == Channel::Accessibility, control = view.level == LeaseLevel::Control;
             QJsonArray inputs;
             if (control && semantic) inputs = {"clickElement", "setText"};
@@ -120,7 +121,6 @@ class Server {
                       {"observations",QJsonArray{semantic ? "inspect" : "capture"}}, {"inputs",inputs}};
             return {};
         }
-        if (method == "release") { backend->release(lease); return {}; }
         if (method == "inspect") {
             QList<AccessibleNode> nodes; auto s = backend->inspect(lease,nodes); if (!s) return s;
             labels.clear();
