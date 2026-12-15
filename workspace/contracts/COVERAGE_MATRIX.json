@@ -20,7 +20,7 @@
 "principle": "桌面做产品，DSH 做内核，不复刻 Gemini CLI",
 "status_basis": "commit_scoped_accepted_evidence; historical_test_evidence_separate"
 },
-"as_of_utc": "2026-12-15T16:21:09Z",
+"as_of_utc": "2026-12-15T21:05:15Z",
 "contract_version": 1,
 "coverage": {
 "by_module": {
@@ -34,8 +34,8 @@
 },
 "workspace/gxde-aios-platform": {
 "closed": 9,
-"device": 8,
-"isolated_only": 1,
+"device": 9,
+"isolated_only": 0,
 "merged": 10,
 "remaining": 1,
 "total": 10
@@ -50,12 +50,12 @@
 }
 },
 "denominator": 144,
-"device": 141,
-"fraction": "141/144",
-"isolated_only": 2,
+"device": 142,
+"fraction": "142/144",
+"isolated_only": 1,
 "remaining": 1
 },
-"evidence_as_of_utc": "2026-12-15T16:21:09Z",
+"evidence_as_of_utc": "2026-12-15T21:05:15Z",
 "features": [
 {
 "architecture": {
@@ -19262,10 +19262,10 @@
 "name": "Windows Portal",
 "progress": {
 "acceptance": "未支持平台明确隐藏",
-"as_of_utc": "2026-12-15T11:29:08Z",
-"boundary": "Windows x64 桌面程序在 Wine 10 下连接隔离 Linux DSH 宿主；Windows 原机、随包 Windows 宿主和断开宿主的写入另验。",
+"as_of_utc": "2026-12-15T21:05:15Z",
+"boundary": "Windows x64 原机的独立非活动桌面。6906e68e 客户端显式连接同包本机 Host，生命周期、控制台与目录测试使用 70144b91。验收不可用入口隐藏与暂存保存、冷开；未测原生网格正向选窗、激活或投递。",
 "closed": true,
-"device": false,
+"device": true,
 "evidence": [
 {
 "ancestor_of_product_head": true,
@@ -19345,15 +19345,90 @@
 "recorded_at_utc": "2026-12-15T11:29:08Z",
 "summary": "无法枚举窗口时隐藏跃迁入口并保留暂存区；能够枚举时过滤任务栏。保存只提交一次。保留旧锁、复用 Windows 进程号重启后只读回一项，ID、正文与修订一致，活锁不被抢占。",
 "tested_at_utc": "2026-12-15T11:16:10Z"
+},
+{
+"acceptance_scope": "subcase",
+"ancestor_of_product_head": true,
+"boundary": "Windows x64 普通用户，原目录所有者与当前用户一致。仅对刚排他创建的目录设置访问权限，重开时只检查。",
+"commit": "70144b9119547c382823f22f1844d0add4aefa76",
+"evidence_digest": "eb19c592edd50bff396c6f1e2d3c69a5f115376ee4b08b53ff800f7af2ee6a42",
+"id": "windows-f134-private-root-70144b91",
+"kind": "device-subcase",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/70144b9119547c382823f22f1844d0add4aefa76",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T20:42:07Z",
+"summary": "旧版尝试同时重写所有者时写入失败。保留所有者并仅保护访问列表后，写入及严格回读通过。继承授权、目录已存在、并发占用和目录联接均被拒绝。",
+"tested_at_utc": "2026-12-15T20:42:07Z",
+"timestamp_basis": "取该项 Windows 原机回传结果的最后写入时间。"
+},
+{
+"acceptance_scope": "subcase",
+"ancestor_of_product_head": true,
+"boundary": "Windows x64，6906e68e 的 Host 输入配 70144b91 的生命周期、控制台与目录测试文件。Node 24.12.0、Bun 1.3.14，冻结生产安装。",
+"commit": "70144b9119547c382823f22f1844d0add4aefa76",
+"evidence_digest": "6a695fec1daae6acfc9c5c248c8b6a6219acd9b729271e1ec6dba922bb8874ab",
+"id": "windows-f134-host-lifecycle-70144b91",
+"kind": "device-subcase",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/70144b9119547c382823f22f1844d0add4aefa76",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T20:51:56Z",
+"summary": "生产安装和打包完成。两代随包 Host 均确认关闭并正常退出，未强制终止。第二代读回第一代记录，暂存修订仍为 1。",
+"tested_at_utc": "2026-12-15T20:51:56Z",
+"timestamp_basis": "取该项 Windows 原机回传结果的最后写入时间。"
+},
+{
+"acceptance_scope": "subcase",
+"ancestor_of_product_head": true,
+"boundary": "Windows x64，已安装的 start-portal.mjs 独立暂存入口。此项不操作桌面窗口。",
+"commit": "6906e68ed438f42135f96c6b54efab5cb4be3987",
+"evidence_digest": "01cc84cee1a27a443a39d4771d0bc2b8b28ae269fbdb0f0d9e218cccb2ab14aa",
+"id": "windows-f134-staging-pipe-6906e68e",
+"kind": "device-subcase",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/6906e68ed438f42135f96c6b54efab5cb4be3987",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T20:56:18Z",
+"summary": "第一次读取、写入一次再读取；新进程冷开只读取一次。唯一一项的标识、正文、修订及索引摘要和修改时间均不变。两个进程都正常退出。",
+"tested_at_utc": "2026-12-15T20:56:18Z",
+"timestamp_basis": "取该项 Windows 原机回传结果的最后写入时间。"
+},
+{
+"acceptance_scope": "subcase",
+"ancestor_of_product_head": true,
+"boundary": "Windows x64 私有非活动桌面。6906e68e 客户端显式连接本机回环 Host，不自举引擎。",
+"commit": "6906e68ed438f42135f96c6b54efab5cb4be3987",
+"evidence_digest": "1935035e756bb304f94a40f8127c528f9165776070467ae33f5a8bcaf9c23170",
+"id": "windows-f134-portal-first-frame-6906e68e",
+"kind": "device-subcase",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/6906e68ed438f42135f96c6b54efab5cb4be3987",
+"outcome": "blocked",
+"recorded_at_utc": "2026-12-15T20:58:10Z",
+"summary": "首帧已绑定，添加按钮可用，置顶按钮可见，网格未显示。观察器在写入前读取在用锁文件时遇到共享冲突。客户端关窗后驻留，由测具结束，退出记录为 -1；控制台正常退出。",
+"tested_at_utc": "2026-12-15T20:58:10Z",
+"timestamp_basis": "取该项 Windows 原机回传结果的最后写入时间。"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "Windows x64 原机的独立非活动桌面。6906e68e 客户端显式连接同包本机 Host，生命周期、控制台与目录测试使用 70144b91。验收不可用入口隐藏与暂存保存、冷开；未测原生网格正向选窗、激活或投递。",
+"commit": "6906e68ed438f42135f96c6b54efab5cb4be3987",
+"evidence_digest": "74a99f0ed459cdfe023e51839b0f378f9c4be5236c02bf72a03267eb78536cbd",
+"id": "windows-f134-portal-staging-6906e68e-70144b91",
+"kind": "device-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/6906e68ed438f42135f96c6b54efab5cb4be3987",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T21:05:15Z",
+"summary": "跃迁入口不可用时隐藏且不占位，暂存区可用。通过窗口保存一次，冷开未再保存，唯一条目的 ID、正文、修订和索引均未变。两轮控制台正常关闭，客户端关窗后驻留，由测具受控结束，均返回 0 并释放锁。",
+"tested_at_utc": "2026-12-15T21:05:15Z",
+"timestamp_basis": "取本场 Windows 窗口操作、原图及占位核对记录的最后写入时间。"
 }
 ],
-"evidence_as_of_utc": "2026-12-15T11:16:10Z",
+"evidence_as_of_utc": "2026-12-15T21:05:15Z",
 "isolated": true,
 "lost_bindings": [],
 "merged": true,
 "reasons": {
-"closed": "代码已合入，隔离环境整项通过。",
-"device": "待实机复验。",
+"closed": "实机通过。",
+"device": "跃迁入口不可用时隐藏且不占位，暂存区可用。通过窗口保存一次，冷开未再保存，唯一条目的 ID、正文、修订和索引均未变。两轮控制台正常关闭，客户端关窗后驻留，由测具受控结束，均返回 0 并释放锁。",
 "isolated": "无法枚举窗口时隐藏跃迁入口并保留暂存区；能够枚举时过滤任务栏。保存只提交一次。保留旧锁、复用 Windows 进程号重启后只读回一项，ID、正文与修订一致，活锁不被抢占。",
 "merged": "实现和定向回归已合入产品分支。"
 },
@@ -19379,6 +19454,27 @@
 "kind": "source",
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/6906e68ed438f42135f96c6b54efab5cb4be3987/workspace/gxde-aios-platform/portal-backend/windows/portal_windows.cpp",
 "path": "workspace/gxde-aios-platform/portal-backend/windows/portal_windows.cpp"
+},
+{
+"basis": "canonical_target_sources",
+"blob": "1d817f850fa7f6f12557b9085d3a7c43a33fbd51",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/df58cf068ba97254415f1ce5881623f3c17ef61f/workspace/gxde-aios-plugins/test/managed-host-console.mjs",
+"path": "workspace/gxde-aios-plugins/test/managed-host-console.mjs"
+},
+{
+"basis": "canonical_target_sources",
+"blob": "ddb52537ef6100b8d6d7f727915e18982c0de728",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/df58cf068ba97254415f1ce5881623f3c17ef61f/workspace/gxde-aios-plugins/test/managed-host-lifecycle.mjs",
+"path": "workspace/gxde-aios-plugins/test/managed-host-lifecycle.mjs"
+},
+{
+"basis": "canonical_target_sources",
+"blob": "dfc74f190e5f5264cf1c5be9839ca2bdfb564c41",
+"kind": "source",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/df58cf068ba97254415f1ce5881623f3c17ef61f/workspace/gxde-aios-plugins/test/windows-private-root.mjs",
+"path": "workspace/gxde-aios-plugins/test/windows-private-root.mjs"
 }
 ],
 "state": "accepted-in-scope"
@@ -23803,12 +23899,12 @@
 }
 ],
 "progress": {
-"as_of_utc": "2026-12-15T16:21:09Z",
+"as_of_utc": "2026-12-15T21:05:15Z",
 "by_disposition": {
 "desktop_product": {
 "closed": 42,
-"device": 41,
-"isolated_only": 1,
+"device": 42,
+"isolated_only": 0,
 "merged": 43,
 "remaining": 1,
 "total": 43
@@ -23830,7 +23926,7 @@
 "total": 36
 }
 },
-"evidence_as_of_utc": "2026-12-15T16:21:09Z",
+"evidence_as_of_utc": "2026-12-15T21:05:15Z",
 "historical_anchor": "97d1fad8ff2a4ffbecd4ecc88e7d990254044b8c",
 "historical_checks": [
 {
@@ -25930,13 +26026,13 @@
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/3a8aab7e1a10586132d1e0276f8749c70180ca1c/docs/real-device-qa/GXDE-VISUAL-BASELINE.md",
 "total": 4
 },
-"product_committed_at_utc": "2026-12-15T16:14:38Z",
-"product_head": "de64e7dc6f2c436ea8925fcb17cce25cf788b3b2",
+"product_committed_at_utc": "2026-12-15T20:48:51Z",
+"product_head": "df58cf068ba97254415f1ce5881623f3c17ef61f",
 "source_digest": "582a73131e89f79e53efe6ea0d5b10307d8df89a1133836a8e9a6d4f208c6027",
 "totals": {
 "closed": 143,
-"device": 141,
-"isolated_only": 2,
+"device": 142,
+"isolated_only": 1,
 "merged": 144,
 "remaining": 1,
 "total": 144

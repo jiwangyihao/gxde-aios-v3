@@ -1,6 +1,6 @@
-# GXDE OS 实机图库
+# GXDE AIOS 实机图库
 
-本页展示 **61 张** GXDE OS 25.5 应用窗口截图。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
+本页展示 **64 张**应用窗口截图，其中 GXDE OS 25.5 有 61 张，Windows x64 有 3 张。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
 
 图片仅含自有应用窗口和合成资料。
 
@@ -197,6 +197,24 @@ Code 只展示两个子任务均展开；提问卡只展示两项未选、提交
 | [真实地址：完整正文、确定及复制](images/visual-005-address.png) | [`1b26f962`](https://github.com/jiwangyihao/gxde-aios-v3/commit/1b26f962c291f6851f05b5e9d2e7fcd335e290c4) | 384×164 | `da68697dcd9dd4568d84040f1ab5070ef308b6d88217943295e64942fd02fafd` |
 
 「更多」展开后，现在会显示 OCR、语音与翻译服务是否可用。旧的未勾选 PNG 展开图没有这行说明，已撤下；须按同一拖入、未勾选、展开状态补拍。上面的已勾选文本图没有展开「更多」，朗读预览图也不证明实际播放。
+
+## Windows x64 传送门
+
+在独立的非活动桌面上，窗口跃迁不可用。空态提示在 735 像素宽的面板中居中，保存后的条目左右各留 35 像素，未给网格预留空栏。客户端和 Host 输入来自 `6906e68e`，Host 的目录保护与测试修订见 [`70144b91`](https://github.com/jiwangyihao/gxde-aios-v3/commit/70144b9119547c382823f22f1844d0add4aefa76)。
+
+| 保存前：暂存区占满面板 | 冷开后：仍是原来的一项 |
+| --- | --- |
+| [![未显示跃迁栏的空暂存区](images/windows-portal-availability.png)](images/windows-portal-availability.png) | [![冷开后的原条目](images/windows-portal-cold-restart.png)](images/windows-portal-cold-restart.png) |
+
+[![单次保存后的条目和内容工厂](images/windows-portal-saved.png)](images/windows-portal-saved.png)
+
+[查看窗口操作、退出方式和原生网格的验收范围](PROGRESS.md#windows-传送门与窗口跃迁)。
+
+| 原尺寸图片与状态 | 客户端版本 | 像素 | 公开 PNG 的 SHA-256 |
+| --- | --- | --- | --- |
+| [跃迁入口隐藏，暂存区为空](images/windows-portal-availability.png) | [`6906e68e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/6906e68ed438f42135f96c6b54efab5cb4be3987) | 735×322 | `758259c418ea866ed2db54e514332d173bbd25e4b571a0c39007fbb84280d6fb` |
+| [保存一次后，暂存区显示一项](images/windows-portal-saved.png) | [`6906e68e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/6906e68ed438f42135f96c6b54efab5cb4be3987) | 735×609 | `4bdf2981c8279de3cfb985e5380a0837fd1ea8c54fdf70bb979b4819aea957c9` |
+| [冷开读回原条目，没有再次保存](images/windows-portal-cold-restart.png) | [`6906e68e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/6906e68ed438f42135f96c6b54efab5cb4be3987) | 735×322 | `034cb042f604cdb34e1d4d0e998233716994aafc4a6efe2ebbb38a46c00d0793` |
 
 ## 逐图替换清单
 

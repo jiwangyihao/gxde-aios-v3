@@ -1,8 +1,8 @@
 # 实机与视觉验收进度
 
-**功能实机通过 141/144，仅隔离通过 2 项，未过 1 项（F132）。原版视觉对照通过 4/4 组。** F111 已取消，不计入分母。[逐项矩阵](../../workspace/contracts/COVERAGE_MATRIX.json) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [实机图库](GXDE-VISUAL-IMAGES.md)。
+**功能实机通过 142/144，仅隔离通过 1 项，未过 1 项（F132）。原版视觉对照通过 4/4 组。** F111 已取消，不计入分母。[逐项矩阵](../../workspace/contracts/COVERAGE_MATRIX.json) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [实机图库](GXDE-VISUAL-IMAGES.md)。
 
-**当前图库收录 61 张实机图。** [新版设置](GXDE-VISUAL-IMAGES.md#设置新状态待原机补拍)与展开的聊天页按状态单独验收。
+**当前图库收录 64 张实机图（GXDE OS 61 张、Windows 3 张）。** [新版设置](GXDE-VISUAL-IMAGES.md#设置新状态待原机补拍)与展开的聊天页按状态单独验收。
 
 ## 回执丢失与跨会话重连
 
@@ -1135,15 +1135,23 @@ W4 当时负责共用控件、聊天导航与输入区，W8 负责待办布局�
 
 ### Windows 传送门与窗口跃迁
 
-窗口列表可用时显示跃迁入口，主屏和副屏任务栏都不列为目标。窗口列表不可用时，暂存区占满面板宽度。切换平台对象后，当前窗口直接跟随新平台的可用状态。
+**F134 · Windows x64 原机通过。** 使用 [`6906e68e`](https://github.com/jiwangyihao/gxde-aios-v3/commit/6906e68ed438f42135f96c6b54efab5cb4be3987) 的客户端和 Host 输入，生命周期检查、控制台和目录测试使用[权限修复版 `70144b91`](https://github.com/jiwangyihao/gxde-aios-v3/commit/70144b9119547c382823f22f1844d0add4aefa76)。原版在保护新目录时还会重复设置已有的所有者，普通用户写入失败。修复后先核对所有者，只给新建目录写入当前用户专有的访问权限并回读。重开目录只验证，不重写权限。
 
-![Windows x64 传送门未连接宿主时的首屏（Wine 10）](images/windows-portal-availability.png)
+- **随包 Host。** 冻结生产安装和打包通过。两代进程都确认关停、自然退出，第二代读回第一代的数据。
+- **独立暂存入口。** `start-portal.mjs` 只提交一次文本，新进程冷开只读一次。标识、正文、修订和索引都没有变化。
+- **窗口保存与冷开。** 客户端显式连接已启动的本机 Host。在独立的非活动桌面上，跃迁入口隐藏且不占位，添加按钮可用，置顶按钮可见。通过窗口保存一条合成文本，修订从 0 变为 1。新进程冷开后没有再次保存，条目 ID、正文、修订、索引摘要和修改时间都未变。[空态、保存和冷开原图](GXDE-VISUAL-IMAGES.md#windows-x64-传送门)
+- **退出与首场中断。** 首场在写入前，观察器读取在用的锁文件遇到共享冲突，客户端关窗后仍驻留，测具结束进程，退出记录为 `-1`。后续保存和冷开两轮中，控制台均正常退出；客户端关窗后由测具向自有 UI 线程发送 `WM_QUIT`，两次均返回 0 并释放锁。这不是用户从菜单主动退出。
+- **网格范围。** 本次验证的是跃迁不可用时的隐藏和暂存行为，没有在活动输入桌面验证目标选择、激活或投递。
 
-[Windows x64 受测版本](https://github.com/jiwangyihao/gxde-aios-v3/commit/37f0711d29929e48ba6442316c98487b93168d0d) 在 Wine 10 下完成五次冷启动复验。按回车前传送门和目标卡片均获焦；选择后只触发一次对应目标，面板隐藏。浮层不抢焦点，手动重开可继续操作。Windows 原机复验待完成。
+**Wine 10 对照。** 窗口列表可用时显示跃迁入口，主屏和副屏任务栏都不列为目标。窗口列表不可用时，暂存区占满面板宽度。
+
+[此前的 Wine 10 未连接首屏](https://github.com/jiwangyihao/gxde-aios-v3/blob/1fff4aa1e313f1f63b88caa6ef5bc69979969cf3/docs/real-device-qa/images/windows-portal-availability.png)
+
+[Windows x64 受测版本](https://github.com/jiwangyihao/gxde-aios-v3/commit/37f0711d29929e48ba6442316c98487b93168d0d) 在 Wine 10 下完成五次冷启动复验。按回车前传送门和目标卡片均获焦；选择后只触发一次对应目标，面板隐藏。浮层不抢焦点，手动重开可继续操作。
 
 [同进程号冷开修复](https://github.com/jiwangyihao/gxde-aios-v3/commit/6906e68ed438f42135f96c6b54efab5cb4be3987)：在 Wine 10 下连接隔离 Linux 宿主，保存一条合成文本后中止客户端，保留旧锁并重启两端。新客户端复用原进程号，只读取一次，正文、标识和修订不变。仍有进程持锁时不抢锁。
 
-![Windows x64 传送门复用进程号后读回一条暂存文本（Wine 10）](images/windows-portal-cold-restart.png)
+[此前的 Wine 10 同进程号冷开截图](https://github.com/jiwangyihao/gxde-aios-v3/blob/1fff4aa1e313f1f63b88caa6ef5bc69979969cf3/docs/real-device-qa/images/windows-portal-cold-restart.png)
 
 ### Windows 11 x64：三个原生窗口
 
