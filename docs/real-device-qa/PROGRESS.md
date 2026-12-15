@@ -1,8 +1,14 @@
 # 实机与视觉验收进度
 
-**功能实机通过 137/144，仅隔离通过 6 项，未过 1 项（F132）。原版视觉对照通过 4/4 组。** F111 已取消，不计入分母。[逐项矩阵](../../workspace/contracts/COVERAGE_MATRIX.json) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [实机图库](GXDE-VISUAL-IMAGES.md)。
+**功能实机通过 138/144，仅隔离通过 5 项，未过 1 项（F132）。原版视觉对照通过 4/4 组。** F111 已取消，不计入分母。[逐项矩阵](../../workspace/contracts/COVERAGE_MATRIX.json) · [四组目检表](GXDE-VISUAL-BASELINE.md) · [实机图库](GXDE-VISUAL-IMAGES.md)。
 
-**当前图库收录 56 张实机图。** [新版设置](GXDE-VISUAL-IMAGES.md#设置新状态待原机补拍)与展开的聊天页按状态单独验收。
+**当前图库收录 58 张实机图。** [新版设置](GXDE-VISUAL-IMAGES.md#设置新状态待原机补拍)与展开的聊天页按状态单独验收。
+
+## 回执丢失与跨会话重连
+
+**F010 · 重复发题已修复。** GXDE OS 实机使用安装件 [`4f1b6ae9`](https://github.com/jiwangyihao/gxde-aios-v3/commit/4f1b6ae9fb96d6f6ef1900aad7d19b3feee5ad78) 和[跨会话用例](https://github.com/jiwangyihao/gxde-aios-v3/commit/9f7f2feba88a2ed63124ed71654e8d5fd7555f98)。宿主收到 A 的问题并写入历史，但成功回执没有发出任何字节。断线后，桌面重新跟随原请求，宿主仍只收到一次发题，模型只调用一次。
+
+用户在 B 中明确发送一次后，宿主总计收到两次发题。B 先完成，[A 的回复晚到时，B 的草稿不变](images/current-chat-reconnect-bravo.png)。[切回 A](images/current-chat-reconnect-alpha.png) 后仍能看到 A 自己的回复和草稿。桌面和宿主都重启后，两份历史逐项一致，两个输入框为空，没有重新发题、调用模型或创建会话。
 
 ## VS Code 工作区编辑
 
@@ -814,7 +820,7 @@ GXDE OS 25.5 的 `44ceba8c` 使用两个独立的 Qt 会话和两个本机测试
 
 **F140 生成参数设置。** 默认温度和 Top-p 均显示不能保存的原因，配置修订未变。将支持的输出上限改为 77，再冷开一个 Qt 进程，回环模型实际收到 77，没有温度和 Top-p 字段。
 
-**F010 成功回执丢失（P2，开放）。** 用户从 `bf97cb9a` 的窗口只点一次发送。宿主已经接受请求，给桌面的 HTTP 响应丢失而 WebSocket 仍连接。宿主收到了两笔相同 RPC ID、请求 ID 的发题，去重后只有一条用户消息及一次模型调用。整行因重复发题重新开放。重复次数来自宿主收件记录。
+**F010 成功回执丢失（旧版 P2）。** `bf97cb9a` 的窗口只点击一次发送，但宿主收到了两笔 RPC ID 和请求 ID 均相同的发题。宿主去重后只留下一条用户消息和一次模型调用。[修复后的实机复验](#回执丢失与跨会话重连)同时核对了原始请求和历史记录。
 
 ### 历史、媒体草稿与桌面服务
 

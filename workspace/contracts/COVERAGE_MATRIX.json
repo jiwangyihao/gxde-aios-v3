@@ -20,14 +20,14 @@
 "principle": "桌面做产品，DSH 做内核，不复刻 Gemini CLI",
 "status_basis": "commit_scoped_accepted_evidence; historical_test_evidence_separate"
 },
-"as_of_utc": "2026-12-15T14:46:24Z",
+"as_of_utc": "2026-12-15T14:58:12Z",
 "contract_version": 1,
 "coverage": {
 "by_module": {
 "workspace/gxde-aios-desktop": {
 "closed": 57,
-"device": 56,
-"isolated_only": 1,
+"device": 57,
+"isolated_only": 0,
 "merged": 57,
 "remaining": 0,
 "total": 57
@@ -50,12 +50,12 @@
 }
 },
 "denominator": 144,
-"device": 137,
-"fraction": "137/144",
-"isolated_only": 6,
+"device": 138,
+"fraction": "138/144",
+"isolated_only": 5,
 "remaining": 1
 },
-"evidence_as_of_utc": "2026-12-15T14:43:38Z",
+"evidence_as_of_utc": "2026-12-15T14:58:12Z",
 "features": [
 {
 "architecture": {
@@ -1262,10 +1262,10 @@
 "name": "Core 会话复用与重建回放",
 "progress": {
 "acceptance": "重连不重复prompt",
-"as_of_utc": "2026-12-13T15:43:12Z",
-"boundary": "隔离的 Linux 安装版测试。没有改产品，也未验证实机或跨进程保留草稿。 最新证据：两次发问各调用一次模型。冷开后两份历史分别与退出前一致，没有重新发问或调用模型。",
+"as_of_utc": "2026-12-15T14:58:12Z",
+"boundary": "GXDE OS 实机，独立 Xvfb/Openbox、Qt 6.8.2、随包 DSH 与回环模型，测试入口 9f7f2feb。 A 已受理并写入历史，成功回执发出 0 字节。重连继续跟随原请求，没有再次发题。B 显式发送一次，A、B 各一次请求、一次模型调用。两侧草稿互不覆盖；冷开两份历史相同，草稿为空，没有重放。",
 "closed": true,
-"device": false,
+"device": true,
 "evidence": [
 {
 "ancestor_of_product_head": true,
@@ -1329,16 +1329,30 @@
 "summary": "第一段对话已经发出但没收到回执，重新连接后切到第二段发问。第二段先答完，第一段答复和两边的草稿都留在各自的会话。",
 "tested_at_utc": "2026-12-13T15:43:12Z",
 "timestamp_basis": "取两段会话交错收尾、冷开核对后外层退出记录的写入时间。"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "GXDE OS 实机，独立 Xvfb/Openbox、Qt 6.8.2、随包 DSH 与回环模型，测试入口 9f7f2feb。",
+"commit": "4f1b6ae9fb96d6f6ef1900aad7d19b3feee5ad78",
+"id": "gxde-f010-1215-4f1b6ae9",
+"kind": "device-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/4f1b6ae9fb96d6f6ef1900aad7d19b3feee5ad78",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T14:58:12Z",
+"summary": "A 已受理并写入历史，成功回执发出 0 字节。重连继续跟随原请求，没有再次发题。B 显式发送一次，A、B 各一次请求、一次模型调用。两侧草稿互不覆盖；冷开两份历史相同，草稿为空，没有重放。",
+"tested_at_utc": "2026-12-15T14:58:12Z",
+"timestamp_basis": "取该实机场景回传结果的最后写入时间。"
 }
 ],
-"evidence_as_of_utc": "2026-12-13T15:43:12Z",
+"evidence_as_of_utc": "2026-12-15T14:58:12Z",
 "historical_boundary": "签固定 Qt/DSH 上同一会话 attach/follow 的一次受理后 HTTP 成功回执丢失及正常恢复；原 WS 丢失证据单独保留。不是所有网络故障下的全局恰好一次保证，也不含手工重发、多模态、工具或旧 ACP 后端。",
 "isolated": true,
 "lost_bindings": [],
 "merged": true,
 "reasons": {
-"closed": "仅在已声明验收范围关闭；不是发行或跨平台签收。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
+"closed": "实机通过。",
+"device": "A 已受理并写入历史，成功回执发出 0 字节。重连继续跟随原请求，没有再次发题。B 显式发送一次，A、B 各一次请求、一次模型调用。两侧草稿互不覆盖；冷开两份历史相同，草稿为空，没有重放。",
 "isolated": "完整行在注明隔离环境有验收签件；继承祖先不等于当前整树重跑。",
 "merged": "已观测实现可绑定到本产品祖先；源文件或依赖存在本身不是完整通过。"
 },
@@ -23688,7 +23702,7 @@
 }
 ],
 "progress": {
-"as_of_utc": "2026-12-15T14:46:24Z",
+"as_of_utc": "2026-12-15T14:58:12Z",
 "by_disposition": {
 "desktop_product": {
 "closed": 42,
@@ -23708,14 +23722,14 @@
 },
 "official_dsh": {
 "closed": 36,
-"device": 34,
-"isolated_only": 2,
+"device": 35,
+"isolated_only": 1,
 "merged": 36,
 "remaining": 0,
 "total": 36
 }
 },
-"evidence_as_of_utc": "2026-12-15T14:43:38Z",
+"evidence_as_of_utc": "2026-12-15T14:58:12Z",
 "historical_anchor": "97d1fad8ff2a4ffbecd4ecc88e7d990254044b8c",
 "historical_checks": [
 {
@@ -25820,8 +25834,8 @@
 "source_digest": "582a73131e89f79e53efe6ea0d5b10307d8df89a1133836a8e9a6d4f208c6027",
 "totals": {
 "closed": 143,
-"device": 137,
-"isolated_only": 6,
+"device": 138,
+"isolated_only": 5,
 "merged": 144,
 "remaining": 1,
 "total": 144

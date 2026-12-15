@@ -1,6 +1,6 @@
 # GXDE OS 实机图库
 
-本页展示 **56 张** GXDE OS 25.5 应用窗口截图。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
+本页展示 **58 张** GXDE OS 25.5 应用窗口截图。每张列出受测版本、原生尺寸和公开 PNG 的 SHA-256。[逐项实测记录](PROGRESS.md) · [四组视觉签收](GXDE-VISUAL-BASELINE.md) · [逐图替换清单](#逐图替换清单)。
 
 图片仅含自有应用窗口和合成资料。
 
@@ -12,6 +12,12 @@
 | --- | --- |
 | [![ACP 提问：两项未选、提交禁用](images/current-chat-question-unselected.png)](images/current-chat-question-unselected.png) | [![侧栏「更多」：五项动作实际位于主窗右下](images/current-menu-sidebar-more-right-81409.png)](images/current-menu-sidebar-more-right-81409.png) |
 
+| A 的回复晚到，B 仍保留自己的草稿 | 切回 A，原草稿与回复都在 |
+| --- | --- |
+| [![A 的回复晚到，B 仍保留自己的草稿](images/current-chat-reconnect-bravo.png)](images/current-chat-reconnect-bravo.png) | [![切回 A，原草稿与回复都在](images/current-chat-reconnect-alpha.png)](images/current-chat-reconnect-alpha.png) |
+
+[丢失回执后的重连、草稿与冷开历史](PROGRESS.md#回执丢失与跨会话重连)。
+
 | 原尺寸图片与状态 | 受测版本 | 像素 | 公开 PNG 的 SHA-256 |
 | --- | --- | --- | --- |
 | [浅色摄影首页](images/current-home-light-photo.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `490a40c26dddb4927c9100c860a10a5ea9bc712f57db8b2e81e0f2348c2a359d` |
@@ -21,6 +27,8 @@
 | [普通聊天：浅色、无壁纸、思考收起](images/current-chat-collapsed.png) | `34881735` | 900×620 | `7ff9af86790820f3554b1a3d0b8a0eb6705edeac2e097738e6bd62b6b1350bcc` |
 | [Code：两个进行中的子任务均展开](images/current-chat-code-two-live-children.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `904f8ba8dddde77d1dc6777e952031ca88a458afe56422380d5f27940fdfad2d` |
 | [ACP 提问：两项未选、提交禁用](images/current-chat-question-unselected.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `f6ef116624ac37e34ae938feed037d5e2d95a00de23e33898db725cdd85666ab` |
+| [A 的回复晚到，B 仍保留自己的草稿](images/current-chat-reconnect-bravo.png) | [`4f1b6ae9`](https://github.com/jiwangyihao/gxde-aios-v3/commit/4f1b6ae9fb96d6f6ef1900aad7d19b3feee5ad78) | 1380×900 | `3811aa14fa7f96a4a257ae8cf7b32ed83acf41a61526509e288905a0d1209cec` |
+| [切回 A，原草稿与回复都在](images/current-chat-reconnect-alpha.png) | [`4f1b6ae9`](https://github.com/jiwangyihao/gxde-aios-v3/commit/4f1b6ae9fb96d6f6ef1900aad7d19b3feee5ad78) | 1380×900 | `cb8cf3a152b47e49c3392f46e2edb36b0a2692aa0306b02a13a46ae0bf89ebbc` |
 | [浅色标题菜单：外观子菜单](images/current-menu-light-appearance.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `9e6312cbd0dbb3bf83820dca2aac1da3eb7a2c5bb0cf4c9068b6897740e025cf` |
 | [深色标题菜单：外观子菜单](images/current-menu-dark-appearance.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `86b45d8fef228ac23d0ff189ebd99dd46de975adb7390425e02e28da2cff5d7b` |
 | [浅色标题菜单：背景已勾选](images/current-menu-light-background-on.png) | [`81409ecf`](https://github.com/jiwangyihao/gxde-aios-v3/commit/81409ecf0241bdbfb5d74772c7dadde0ed8ce245) | 900×620 | `6e13b130f4add334a529415d0ae0015a19c9542a4578ce3d6d3500f0df900f5e` |
