@@ -2,3 +2,6 @@
     - id: gxde-a2a-text
       name: gxde-a2a-text
       disabled: true
+    - id: gxde-a2a-client
+      name: gxde-a2a-text/client
+      disabled: true
