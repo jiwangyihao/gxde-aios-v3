@@ -38,7 +38,23 @@ public:
         const auto name = QStringLiteral("gxde-aios-") + QString::fromLatin1(QCryptographicHash::hash(dir.toUtf8(), QCryptographicHash::Sha256).toHex().left(24));
         lock = std::make_unique<QLockFile>(dir + QStringLiteral("/desktop.lock"));
         lock->setStaleLockTime(0);
-        if (!lock->tryLock()) {
+        bool locked = lock->tryLock();
+#ifdef Q_OS_WIN
+        // After a crash Windows can assign this executable its previous PID.
+        // Qt then sees us as the owner. Its Windows stale removal requires an
+        // exclusive handle, so a live owner still prevents reclamation.
+        if (!locked && lock->error() == QLockFile::LockFailedError) {
+            qint64 pid;
+            QString machine, image;
+            if (lock->getLockInfo(&pid, &machine, &image) && pid == QCoreApplication::applicationPid()
+                && !machine.isEmpty() && machine == qEnvironmentVariable("COMPUTERNAME")
+                && image == QFileInfo(QCoreApplication::applicationFilePath()).completeBaseName()
+                && lock->removeStaleLockFile()) {
+                locked = lock->tryLock();
+            }
+        }
+#endif
+        if (!locked) {
             if (lock->error() == QLockFile::LockFailedError) {
                 QElapsedTimer startup;
                 startup.start();
