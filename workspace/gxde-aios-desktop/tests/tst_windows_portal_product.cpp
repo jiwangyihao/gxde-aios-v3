@@ -116,8 +116,19 @@ private:
         auto *panel = app.qml.rootObjects().first()->findChild<QQuickWindow *>("portalWindow");
         QVERIFY(panel);
         QVERIFY(!panel->isVisible());
+        if (native) {
+            // Loading the shell is synchronous. Let the target present a frame
+            // and process its pending map/focus events before opening Portal.
+            QSignalSpy presented(&target, &QQuickWindow::frameSwapped);
+            target.update();
+            QTRY_VERIFY(!presented.isEmpty());
+            QTRY_COMPARE(QGuiApplication::focusWindow(), &target);
+        }
         app.activate("portal");
         QVERIFY(QTest::qWaitForWindowExposed(panel));
+        // Exposure can precede Win32 activation. The target may still own
+        // keyboard focus and would satisfy isActive() without a selection.
+        if (native) QTRY_COMPARE(QGuiApplication::focusWindow(), panel);
         auto *body = panel->contentItem();
         QTRY_VERIFY(visibleItem(body, "portalPanelPinned"));
         QVERIFY(!panel->property("automaticOpening").toBool());
@@ -144,11 +155,22 @@ private:
         QVERIFY(panel->setProperty("stagingOnly", false));
         QTRY_COMPARE(visibleItem(body, "deskGridEntry") != nullptr, native);
         if (native) {
-            auto *tile = visibleItem(body, "deskGridTile_" + targetId);
-            QVERIFY(tile && tile->isEnabled());
+            auto *grid = visibleItem(body, "deskWindowGrid");
+            QVERIFY(grid);
+            QSignalSpy activated(grid, SIGNAL(activated(QString)));
+            QVERIFY(activated.isValid());
+            const auto tileName = "deskGridTile_" + targetId;
+            QQuickItem *tile = nullptr;
+            QTRY_VERIFY((tile = visibleItem(body, tileName)) && tile->isEnabled());
             tile->forceActiveFocus(Qt::TabFocusReason);
+            QTRY_VERIFY(panel->activeFocusItem() && panel->activeFocusItem()->objectName() == tileName);
+            QCOMPARE(QGuiApplication::focusWindow(), panel);
+            QVERIFY(!target.isActive());
             QTest::keyClick(panel, Qt::Key_Return);
+            QTRY_COMPARE(activated.size(), 1);
+            QCOMPARE(activated.first().first().toString(), targetId);
             QTRY_VERIFY(target.isActive());
+            QTRY_COMPARE(QGuiApplication::focusWindow(), &target);
         } else {
             QTest::keyClick(panel, Qt::Key_Escape);
         }
@@ -161,9 +183,11 @@ private:
             QVERIFY(panel->requestedFormat().alphaBufferSize() > 0);
             checkFrame(panel, "overlay");
             QVERIFY(!panel->isActive());
+            QCOMPARE(QGuiApplication::focusWindow(), &target);
         }
         app.activate("portal");
         QTRY_VERIFY(panel->isExposed());
+        if (native) QTRY_COMPARE(QGuiApplication::focusWindow(), panel);
         QVERIFY(!panel->property("automaticOpening").toBool());
         QVERIFY(!panel->flags().testFlag(Qt::WindowDoesNotAcceptFocus));
         QVERIFY(panel->requestedFormat().alphaBufferSize() <= 0);
