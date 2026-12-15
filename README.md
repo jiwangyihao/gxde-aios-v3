@@ -186,6 +186,10 @@ node scripts/start-host.mjs web --no-open --host 127.0.0.1 --port 0
 
 将宿主返回的启动链接填入 Qt 连接设置；链接含原生 DSH 认证，按凭据保管，不公开粘贴。开发构建可配置受信任的绝对路径 `GXDE_DSH_NODE`、`GXDE_DSH_CLI`；受管安装只使用安装件内的引擎，缺依赖不回退到环境变量或 PATH。需要的扩展在 Qt 设置中启用，再打开对应面板。
 
+**可选 A2A 纯文本插件（默认关闭）**：将 [a2a-text](workspace/gxde-aios-plugins/optional/a2a-text/) 放在宿主安装目录外的固定位置，在该目录运行 `npm ci --ignore-scripts --workspaces=false`。用已配置 pnpm 的 DSH 插件管理器安装该目录的绝对路径。选择组合包不会自动启动监听；需另行启用其中的 `gxde-a2a-text` 条目。启动宿主前设置 `GXDE_A2A_PORT`（1024–65535）、已配置的 `GXDE_A2A_PROVIDER` 和 `GXDE_A2A_MODEL`，并通过环境私下提供独立的 `GXDE_A2A_TOKEN`（24–256 位 URL 安全字符）。
+
+仅监听 `127.0.0.1`。在插件目录运行 `node client.mjs card http://127.0.0.1:$GXDE_A2A_PORT 'GXDE A2A Text'` 查看名片；把 `card` 换成 `send`，从标准输入送入纯文本，客户端需持有同一对端令牌。每个身份同时只接受一笔任务，不提供工具调用或跨重启任务存储。停用条目可停止监听；不再使用时从插件管理器移除组合包，再清理外部目录。若宿主提示需要重启，以重启后的实际状态为准。
+
 **QwenCloud Standard（显式配置）**：在 `workspace/gxde-aios-plugins` 运行 `node examples/qwencloud-standard/configure.mjs cn-qianwenai > standard.patch.json`（国际区用 `intl-qwencloud`），再用 `node scripts/start-host.mjs web --no-open --host 127.0.0.1 --port 0 --patch standard.patch.json` 加载。生成文件只声明普通区域端点、模型和凭据引用，不含密钥。通过宿主凭据设置单独配置 `QWENCLOUD_API_KEY`；Token Plan 使用自己的端点和凭据。Standard 不是随包内置预设，声明的模型不代表账号权益。只核对两区生成结果、不启动宿主：`node --test examples/qwencloud-standard/configure.test.mjs`。
 
 Standard 的 `qwen3.7-plus` 以实际请求端点、派发时间及单次完整输入量匹配[中国区原价](https://platform.qianwenai.com/docs/developer-guides/getting-started/model-prices)或[新加坡原价](https://docs.qwencloud.com/developer-guides/getting-started/model-prices)。新加坡同一地址可对应两种工作区；仅在已确认账户范围时，在 `providers["qwencloud-standard"]` 中设置 `qwencloudWorkspaceScope` 为 `international` 或 `global`，换账户时须同时更新或清除。这个字段只用于估价，不会更改端点、权限或工作区。参考价按每百万 tokens 记原币，不换汇；没有可适用的价、范围或完整用量时不估算。2026-12-11 核对的原价仅用于核对时刻至当天 UTC 结束的普通实时推理估算，不推定供应商生效日、促销、免费额度或实付。宿主在同一会话用量记录中分别保存估价与源方实报金额；缓存创建总数与时长分项矛盾、缺失必要总数或涉及未核价时长时，不写估价。冷读不按现价改写原记录。
