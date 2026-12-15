@@ -176,23 +176,38 @@ export async function createWindowsBootstrap(root, node, onStep) {
   return { cwd, env: { ...privateEnvironment(cwd, node, true), GXDE_LIFECYCLE_PRIVATE_ROOT: root } };
 }
 
-export async function sealWindowsRoot(root, node, onStep) {
+export async function sealWindowsRoot(root, node, fresh, onStep) {
   const { cwd, env } = await createWindowsBootstrap(root, node, onStep);
   onStep?.('seal-windows-acl');
+  // A directory owner may write its DACL without WRITE_OWNER. Never take ownership,
+  // and only set permissions on a directory this caller has just created exclusively.
   const command = `
 $ErrorActionPreference = 'Stop'
 $path = $env:GXDE_LIFECYCLE_PRIVATE_ROOT
+$cwd = [Environment]::CurrentDirectory
+$attributes = [System.IO.File]::GetAttributes($path)
+if ([System.IO.Path]::GetFullPath($path) -cne $path -or [System.IO.Path]::GetDirectoryName($cwd) -cne $path -or
+    -not ($attributes -band [System.IO.FileAttributes]::Directory) -or ($attributes -band [System.IO.FileAttributes]::ReparsePoint)) { throw 'private-root-refused' }
 $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
-$acl = New-Object System.Security.AccessControl.DirectorySecurity
-$acl.SetOwner($sid)
-$acl.SetAccessRuleProtection($true, $false)
-$inherit = [System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [System.Security.AccessControl.InheritanceFlags]::ObjectInherit
-$rule = New-Object System.Security.AccessControl.FileSystemAccessRule($sid, 'FullControl', $inherit, 'None', 'Allow')
-$acl.AddAccessRule($rule)
-[System.IO.Directory]::SetAccessControl($path, $acl)
+$sidType = [System.Security.Principal.SecurityIdentifier]
 $actual = [System.IO.Directory]::GetAccessControl($path)
-$rules = @($actual.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]))
-if (-not $actual.AreAccessRulesProtected -or $actual.GetOwner([System.Security.Principal.SecurityIdentifier]).Value -ne $sid.Value -or $rules.Count -ne 1 -or $rules[0].IdentityReference.Value -ne $sid.Value -or $rules[0].AccessControlType -ne 'Allow' -or $rules[0].FileSystemRights -ne 'FullControl') { throw 'private-root-refused' }
+if ($actual.GetOwner($sidType).Value -ne $sid.Value) { throw 'private-root-refused' }
+$inherit = [System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [System.Security.AccessControl.InheritanceFlags]::ObjectInherit
+if (${fresh === true ? '$true' : '$false'}) {
+  $entries = [System.IO.Directory]::GetFileSystemEntries($path)
+  if ($entries.Length -ne 1 -or $entries[0] -cne $cwd) { throw 'private-root-refused' }
+  $acl = New-Object System.Security.AccessControl.DirectorySecurity
+  $acl.SetAccessRuleProtection($true, $false)
+  $rule = New-Object System.Security.AccessControl.FileSystemAccessRule($sid, 'FullControl', $inherit, 'None', 'Allow')
+  $acl.AddAccessRule($rule)
+  [System.IO.Directory]::SetAccessControl($path, $acl)
+  $actual = [System.IO.Directory]::GetAccessControl($path)
+}
+$rules = @($actual.GetAccessRules($true, $true, $sidType))
+if (-not $actual.AreAccessRulesProtected -or $actual.GetOwner($sidType).Value -ne $sid.Value -or
+    $rules.Count -ne 1 -or $rules[0].IsInherited -or $rules[0].IdentityReference.Value -ne $sid.Value -or
+    $rules[0].AccessControlType -ne 'Allow' -or $rules[0].FileSystemRights -ne 'FullControl' -or
+    $rules[0].InheritanceFlags -ne $inherit -or $rules[0].PropagationFlags -ne 'None') { throw 'private-root-refused' }
 [System.Console]::WriteLine('private-root-v1')
 `;
   await new Promise((accept, reject) => {
@@ -218,14 +233,15 @@ export async function reserveRoot(input, runtime, runId, onStep) {
     if (error.code === 'EEXIST') throw new ProbeFailure('probe-root-must-not-exist');
     throw error;
   }
-  if (process.platform === 'win32') await sealWindowsRoot(root, runtime.node, onStep);
   onStep?.('stat-root');
   const info = await lstat(root);
   onStep?.('validate-root-type');
   check(info.isDirectory() && !info.isSymbolicLink(), 'private-root-required');
   onStep?.('resolve-root');
   check(samePath(await realpath(root), root), 'private-root-required');
-  if (process.platform !== 'win32') {
+  if (process.platform === 'win32') {
+    await sealWindowsRoot(root, runtime.node, true, onStep);
+  } else {
     onStep?.('validate-root-owner');
     check(info.uid === process.getuid() && (info.mode & 0o077) === 0, 'private-root-permissions-required');
   }
