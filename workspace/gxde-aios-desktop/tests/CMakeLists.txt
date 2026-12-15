@@ -515,6 +515,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GXDE_DSH_RUNTIME_DIR)
         "${GXDE_GXTK7_QML_ROOT}" "$<TARGET_SONAME_FILE:GxdeBernese::Qt6>"
         "${CMAKE_BINARY_DIR}/artifacts/native-panel-options")
     set_tests_properties(native_panel_options_x11 PROPERTIES LABELS "integration;private-x11;installation" TIMEOUT 150)
+    add_test(NAME workspace_read_installed_x11 COMMAND bash
+        "${CMAKE_CURRENT_SOURCE_DIR}/workspace_read/run-isolated.sh"
+        "${CMAKE_INSTALL_FULL_BINDIR}/gxde-aios-desktop" "${CMAKE_INSTALL_FULL_LIBEXECDIR}/gxde-aios/host"
+        "${GXDE_GXTK7_QML_ROOT}" "$<TARGET_SONAME_FILE:GxdeBernese::Qt6>"
+        "${CMAKE_BINARY_DIR}/artifacts/workspace-read")
+    set_tests_properties(workspace_read_installed_x11 PROPERTIES LABELS "integration;private-x11;installation" TIMEOUT 160)
     set(GXDE_TEST_READING_USAGE_PLUGIN "" CACHE PATH "Local dsh-go-example-usage package for the installed panel reading test")
     if(GXDE_TEST_READING_USAGE_PLUGIN)
         add_test(NAME native_panel_reading_x11 COMMAND bash
