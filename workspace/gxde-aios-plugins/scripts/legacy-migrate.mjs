@@ -8,8 +8,12 @@ const usage = [
   'gxde-legacy-migrate staging list (--global | --workspace <id>) [--session <id>]',
   'gxde-legacy-migrate todo import <todo.json> (--global | --workspace <id>)',
   'gxde-legacy-migrate todo list (--global | --workspace <id>)',
+  'gxde-legacy-migrate profile import <profiles.json>',
+  '  {"profiles":[{"name":"reader","sandbox":"read-only"},{"name":"writer","sandbox":"workspace-write"}]}',
+  '  Creates new DSH headless profiles. Omit sandbox or use false to keep the deployment default.',
+  '  Container, network and other non-equivalent requirements are not downgraded. Existing profiles are untouched.',
   'Targets are on the current local host. No resource directory is implicitly approved. Stop its writer first.',
-  'Exit: 0 complete/list, 1 failed, 2 usage, 3 partial staging import (see skipped).',
+  'Exit: 0 complete/list, 1 failed, 2 usage, 3 partial staging or profile import (see skipped).',
 ].join('\n');
 class UsageError extends Error {}
 /** @param {string | undefined} value */
@@ -19,6 +23,12 @@ async function run(args) {
   const {positionals, values, tokens}=parseArgs({args,strict:true,allowPositionals:true,tokens:true,
     options:{global:{type:'boolean'},workspace:{type:'string'},session:{type:'string'},'resource-dir':{type:'string',multiple:true}}});
   const [kind,action,input]=positionals;
+  if (kind === 'profile') {
+    if (action !== 'import' || positionals.length !== 3 || Object.keys(values).length)
+      throw new UsageError('Use profile import with one local JSON index and no scope overrides');
+    const { importProfiles } = await import('./profile-migration.mjs');
+    return importProfiles(input);
+  }
   if((kind!=='staging' && kind!=='todo') || (action!=='import' && action!=='list') || positionals.length!==(action==='import'?3:2)) throw new UsageError('Select one migration and one operation');
   const seen=new Set();
   for(const token of tokens) if(token.kind==='option' && token.name!=='resource-dir') {
