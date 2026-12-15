@@ -57,6 +57,7 @@ const model = createServer(async (req, res) => {
       const args = { file_path: 'note.txt' };
       if (step) {
         assert.ok(results[0].includes(`/work/${root}/note.txt`) && results[0].includes(`${root}-original`), 'wrong read target');
+        delta.content = `F121 proposal ${tag}\n`;
         Object.assign(args, { old_string: `${root}-original`, new_string: `${root}-${tag}`,
           sandbox_permissions: 'workspace-write', justification: `Change only ${root}/note.txt.` });
       }
@@ -66,6 +67,9 @@ const model = createServer(async (req, res) => {
       assert.equal(step, 2);
       if (allow) assert.ok(results[1].includes(`/work/${root}/note.txt`) && results[1].includes('updated successfully'));
       else assert.match(results[1], /user rejected/i);
+      // ACP forwards committed messages, not individual model deltas. Keep the
+      // command busy after approval while the editor displays the edit proposal.
+      await active.finish.promise;
       delta.content = `F121 completed ${tag}`;
     }
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
@@ -107,6 +111,7 @@ async function owner(root) {
   }
   assert.equal(owners.length, 1, 'expected one GXDE packaged DSH ACP child');
   console.log('DSH owner', owners[0], root);
+  return owners[0];
 }
 
 const code = spawn('/ide/code', ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--disable-workspace-trust',
@@ -133,9 +138,10 @@ try {
   page.setDefaultTimeout(11000);
   await page.locator('.monaco-workbench').waitFor();
   const picker = page.locator('.quick-input-widget:visible');
+  const busy = page.locator('.statusbar-item').getByText('GXDE AIOS 正在处理提问', { exact: true });
   for (const [root, tag, allow] of [['A', 'reject', false], ['B', 'accepted', true], ['A', 'return', false]]) {
     const marker = `F121-${root}-${tag}`;
-    active = { root, tag, marker, allow, calls: 0 };
+    active = { root, tag, marker, allow, calls: 0, finish: Promise.withResolvers() };
     plans.push(active);
     await page.keyboard.press('Control+Alt+h');
     await picker.getByText(folders.find(f => f.path === root).name, { exact: true }).first().click();
@@ -148,12 +154,20 @@ try {
     const diff = page.locator('.monaco-diff-editor:visible').last();
     await diff.getByText(`${root}-original`, { exact: true }).first().waitFor();
     await diff.getByText(`${root}-${tag}`, { exact: true }).first().waitFor();
-    await owner(root);
+    const pid = await owner(root);
+    await busy.waitFor();
     await checkFiles();
     await page.screenshot({ path: `/out/${tag}-preview.png` });
     await dialog.getByText(allow ? '仅允许一次' : '拒绝', { exact: true }).click();
     await dialog.waitFor({ state: 'hidden' });
+    await page.getByText(`F121 proposal ${tag}`, { exact: false }).last().waitFor();
+    assert.ok(await busy.isVisible(), 'proposal text must not release the command');
+    assert.equal(await readlink(`/proc/${pid}/exe`), `${host}/node_modules/node/bin/node`);
+    active.finish.resolve();
     await page.getByText(`F121 completed ${tag}`, { exact: false }).last().waitFor();
+    await busy.waitFor({ state: 'hidden' });
+    await assert.rejects(readlink(`/proc/${pid}/exe`), { code: 'ENOENT' });
+    console.log(marker, 'reply while busy, ACP exited, command released');
     if (allow) expected[root] = `${root}-${tag}`;
     await checkFiles();
     assert.equal(active.calls, 3);

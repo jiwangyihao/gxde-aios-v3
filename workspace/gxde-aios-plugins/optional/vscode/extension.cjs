@@ -9,9 +9,12 @@ const scheme = 'gxde-review';
 
 function activate(context) {
   const output = window.createOutputChannel('GXDE AIOS');
+  const busy = window.createStatusBarItem('ask', vscode.StatusBarAlignment.Left);
+  busy.name = 'GXDE AIOS';
+  busy.text = '$(sync~spin) GXDE AIOS 正在处理提问';
   const previews = new Map();
   let current;
-  context.subscriptions.push(output, workspace.registerTextDocumentContentProvider(scheme, {
+  context.subscriptions.push(output, busy, workspace.registerTextDocumentContentProvider(scheme, {
     provideTextDocumentContent(uri) { return previews.get(uri.toString()); },
   }), workspace.onDidChangeWorkspaceFolders(() => current?.abort()),
   { dispose: () => current?.abort() });
@@ -59,6 +62,7 @@ function activate(context) {
     current = controller;
     try {
       await commands.executeCommand('setContext', 'gxdeAIOS.busy', true);
+      busy.show();
       const folders = workspace.workspaceFolders;
       if (!workspace.isTrusted || !folders?.length || vscode.env.remoteName) {
         throw new Error('请先打开受信任的本机工作区。');
@@ -90,6 +94,7 @@ function activate(context) {
     } finally {
       current = undefined;
       await commands.executeCommand('setContext', 'gxdeAIOS.busy', false);
+      if (!current) busy.hide();
     }
   }));
 }
