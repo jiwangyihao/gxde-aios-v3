@@ -412,6 +412,12 @@ bool taskWindow(HWND window)
     const LONG_PTR extended = GetWindowLongPtrW(window, GWL_EXSTYLE);
     if ((style & WS_CHILD) || (extended & WS_EX_TOOLWINDOW)) return false;
     if (GetWindow(window, GW_OWNER) && !(extended & WS_EX_APPWINDOW)) return false;
+    // A shell taskbar can be visible and unowned without WS_EX_TOOLWINDOW.
+    // Keep Explorer file windows and ordinary untitled tasks selectable.
+    wchar_t className[64];
+    if (GetClassNameW(window, className, ARRAYSIZE(className)) &&
+        (lstrcmpiW(className, L"Shell_TrayWnd") == 0 || lstrcmpiW(className, L"Shell_SecondaryTrayWnd") == 0))
+        return false;
     DWORD cloaked = 0;
     if (SUCCEEDED(DwmGetWindowAttribute(window, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) && cloaked) return false;
     return true;
