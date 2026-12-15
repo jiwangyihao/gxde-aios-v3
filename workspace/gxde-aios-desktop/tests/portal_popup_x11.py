@@ -15,6 +15,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import socket
 import subprocess as sp
 import sys
 import tempfile
@@ -829,7 +830,7 @@ def observe(args, root):
                 and os.readlink('/proc/self/ns/net') != os.environ['GXDE_POPUP_OUTER_NET']
                 and os.readlink('/proc/self/ns/pid') != os.environ['GXDE_POPUP_OUTER_PID'],
                 'Refusing inherited host display/network/PID namespaces')
-        require({row['ifname'] for row in json.loads(sp.check_output(['ip', '-j', 'link', 'show']))} == {'lo'},
+        require({name for _, name in socket.if_nameindex()} == {'lo'},
                 'Private namespace has an unexpected network interface')
         with ExitStack() as stack:
             boot_display(stack, root)
@@ -883,15 +884,44 @@ def observe(args, root):
     return result
 
 
+def grid_command(args, root, run, env):
+    """Keep the installed bin/lib layout and run both Qt actors with the same system libraries."""
+    tests = Path(__file__).resolve().parent
+    prefix = args.app.parent.parent
+    if args.app.parent.name == 'bin' and (prefix / 'share').is_dir():
+        app = '/opt/gxde-aios/bin/' + args.app.name
+        mounts = ['--ro-bind', prefix, '/opt/gxde-aios']
+        if not args.gxtk7_import:
+            env['QML_IMPORT_PATH'] = '/opt/gxde-aios/lib/qt6/qml'
+    else:
+        # CTest also passes a build-tree executable with no installation prefix.
+        app = '/app/' + args.app.name
+        mounts = ['--ro-bind', args.app, app]
+    sdk = ['--gxtk7-import', *args.gxtk7_import] if args.gxtk7_import else []
+    return ['bash', tests / 'x11-runtime.sh', *sdk, '--cap-drop', 'ALL',
+            '--ro-bind', tests, '/tests', *mounts,
+            '--ro-bind', args.source, '/drag', '--bind', root, root, '--chdir', root,
+            '--bind', run, '/artifacts',
+            *(arg for name, value in env.items() for arg in ('--setenv', name, value)),
+            '--', 'sh', '-ec', 'ld.so --list "$1" >/dev/null; ld.so --list /drag >/dev/null; '
+            'exec dbus-run-session -- /usr/bin/python3 -B /tests/portal_popup_x11.py --app "$@"',
+            'private-grid', app, '--worker', root, '--grid-receipts',
+            '--source', '/drag', '--artifacts', '/artifacts']
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for option in ('app', 'source', 'artifacts'):
         parser.add_argument('--' + option, required=True, type=Path)
     parser.add_argument('--worker', type=Path, help=argparse.SUPPRESS)
+    parser.add_argument('--gxtk7-import', type=Path, nargs=2, metavar=('QML_ROOT', 'BERNESE_SONAME'),
+                        help='GXTK7 import root and Bernese library for --grid-receipts')
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--batch-d1', action='store_true', help='also exercise native controls and row order in this Qt process')
     group.add_argument('--grid-receipts', action='store_true', help='check external drag results on the navigation gate and tile')
     args = parser.parse_args(); os.umask(0o077)
+    if args.gxtk7_import and not args.grid_receipts:
+        parser.error('--gxtk7-import requires --grid-receipts')
     args.app = args.app.resolve(strict=True); args.source = args.source.resolve(strict=True)
     args.artifacts = args.artifacts.resolve()
     if args.worker:
@@ -917,12 +947,15 @@ def main():
             for name in ('HOME', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'XDG_STATE_HOME', 'XDG_RUNTIME_DIR', 'TMPDIR'):
                 directory = root / name; directory.mkdir(mode=0o700); env[name] = str(directory)
             env['USERPROFILE'] = env['HOME']
-            sp.run(['unshare', '--user', '--map-root-user', '--mount', '--net', '--pid', '--fork', '--mount-proc', '--kill-child=KILL',
-                    'sh', '-ec', 'ip link set lo up; exec dbus-run-session -- "$@"', 'private-portal-popup',
-                    sys.executable, '-B', str(Path(__file__).resolve()), '--worker', temporary,
-                    '--app', str(args.app), '--source', str(args.source), '--artifacts', str(run),
-                    *(['--batch-d1'] if args.batch_d1 else []), *(['--grid-receipts'] if args.grid_receipts else [])],
-                   cwd=root, env=env, check=True, timeout=50 if args.grid_receipts else 165 if args.batch_d1 else 105)
+            if args.grid_receipts and (args.gxtk7_import or os.environ.get('GXDE_TEST_SYSROOT')):
+                sp.run(grid_command(args, root, run, env), check=True, timeout=50)
+            else:
+                sp.run(['unshare', '--user', '--map-root-user', '--mount', '--net', '--pid', '--fork', '--mount-proc', '--kill-child=KILL',
+                        'sh', '-ec', 'ip link set lo up; exec dbus-run-session -- "$@"', 'private-portal-popup',
+                        sys.executable, '-B', str(Path(__file__).resolve()), '--worker', temporary,
+                        '--app', str(args.app), '--source', str(args.source), '--artifacts', str(run),
+                        *(['--batch-d1'] if args.batch_d1 else []), *(['--grid-receipts'] if args.grid_receipts else [])],
+                       cwd=root, env=env, check=True, timeout=50 if args.grid_receipts else 165 if args.batch_d1 else 105)
     except (sp.SubprocessError, OSError) as error:
         path = run / 'result.json'
         feature = 'F031 external navigation receipts' if args.grid_receipts else 'F032'

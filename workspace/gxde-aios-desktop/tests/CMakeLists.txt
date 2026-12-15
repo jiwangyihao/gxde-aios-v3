@@ -199,6 +199,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set_tests_properties(portal_auto_popup_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 115)
     add_test(NAME portal_grid_receipts_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/portal_popup_x11.py" --grid-receipts --app $<TARGET_FILE:gxde-aios-desktop>
+        --gxtk7-import "${GXDE_GXTK7_QML_ROOT}" "$<TARGET_SONAME_FILE:GxdeBernese::Qt6>"
         --source $<TARGET_FILE:portal_drag_source> --artifacts "${CMAKE_BINARY_DIR}/artifacts/portal-grid-receipts")
     set_tests_properties(portal_grid_receipts_x11 PROPERTIES LABELS "integration;private-x11" TIMEOUT 60)
     add_test(NAME portal_geometry_x11 COMMAND "${GXDE_PREFERENCE_PYTHON}" -B
