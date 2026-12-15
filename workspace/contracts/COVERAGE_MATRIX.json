@@ -20,7 +20,7 @@
 "principle": "桌面做产品，DSH 做内核，不复刻 Gemini CLI",
 "status_basis": "commit_scoped_accepted_evidence; historical_test_evidence_separate"
 },
-"as_of_utc": "2026-12-15T05:48:24Z",
+"as_of_utc": "2026-12-15T06:49:16Z",
 "contract_version": 1,
 "coverage": {
 "by_module": {
@@ -41,23 +41,23 @@
 "workspace/gxde-aios-plugins": {
 "cancelled": 1,
 "not_yet_passed": 7,
-"partial": 7,
-"passed": 63,
+"partial": 6,
+"passed": 64,
 "total": 78
 }
 },
 "by_status": {
 "cancelled": 1,
-"partial-evidence": 9,
-"passed": 128,
+"partial-evidence": 8,
+"passed": 129,
 "planned-unverified": 1,
 "unverified": 6
 },
 "denominator": 145,
-"fraction": "128/145",
-"tested_passed": 128
+"fraction": "129/145",
+"tested_passed": 129
 },
-"evidence_as_of_utc": "2026-12-15T05:32:25Z",
+"evidence_as_of_utc": "2026-12-15T06:34:56Z",
 "features": [
 {
 "architecture": {
@@ -16662,9 +16662,9 @@
 "name": "DevTools",
 "progress": {
 "acceptance": "无token/secret泄漏",
-"as_of_utc": "2026-12-13T19:14:34Z",
-"boundary": "隔离 Linux 的官方 DSH Web 查看器，默认未启用。仅核对本次合成样本，不代表所有事件或正文均会脱敏。 最新证据：查看详情前后事件顺序不变。受测页面、表格、所选详情和历史快照均未出现本次合成鉴权值或响应头标记。",
-"closed": false,
+"as_of_utc": "2026-12-15T06:49:16Z",
+"boundary": "隔离 Linux 的随包 DSH Web 会话查看器默认关闭。合成订单场中，页面、摘要、选中详情和历史均未出现测试用的鉴权、请求头、响应头或无关设置标记。",
+"closed": true,
 "device": false,
 "evidence": [
 {
@@ -16693,20 +16693,33 @@
 "summary": "在网页中单独启用随包的会话检查器，初始、待答和完成三个状态分别与宿主的 5、17 和 23 条事件逐条匹配。",
 "tested_at_utc": "2026-12-13T19:14:34Z",
 "timestamp_basis": "取本项安装版测试与退出记录中最晚的写入时间。"
+},
+{
+"acceptance_scope": "row",
+"ancestor_of_product_head": true,
+"boundary": "仅覆盖随包查看器和本次合成回环样本。一次发题、一次收件，无工具或外域请求。",
+"commit": "59cf98b04c653131ac23488a639ffe701b48a850",
+"id": "linux-installed-session-inspector-1215",
+"kind": "isolated-acceptance",
+"locator": "https://github.com/jiwangyihao/gxde-aios-v3/commit/59cf98b04c653131ac23488a639ffe701b48a850",
+"outcome": "passed",
+"recorded_at_utc": "2026-12-15T06:49:16Z",
+"summary": "待答时关闭会话日志未中断回复。完成后两次打开均显示 17 条事件和 4 条流式子行，摘要顺序与选中详情一致，三次查看均未发现合成标记。",
+"tested_at_utc": "2026-12-15T06:34:56Z"
 }
 ],
-"evidence_as_of_utc": "2026-12-13T19:14:34Z",
+"evidence_as_of_utc": "2026-12-15T06:34:56Z",
 "historical_boundary": "不能把输出普通日志当作 DevTools viewer。未取得该项全部目标验收。",
-"isolated": false,
+"isolated": true,
 "lost_bindings": [],
 "merged": true,
 "reasons": {
-"closed": "仍缺完整有效验收，或旧证据所依赖实现已失效。",
-"device": "现有真机资料只签注明版本的子项，没有本行完整真机签收。",
-"isolated": "没有可沿用的完整行隔离验收；局部回执不升级整行。",
+"closed": "代码已合入，隔离环境整项通过。",
+"device": "待实机复验。",
+"isolated": "待答、完成和重开三个阶段均未出现测试标记，查看详情未改动历史。",
 "merged": "已观测实现可绑定到本产品祖先；源文件或依赖存在本身不是完整通过。"
 },
-"remaining": 1,
+"remaining": 0,
 "source_bindings": [
 {
 "basis": "canonical_target_sources",
@@ -16744,11 +16757,11 @@
 "path": "workspace/gxde-aios-plugins/scripts/start-host.mjs"
 }
 ],
-"state": "partial"
+"state": "accepted-in-scope"
 },
 "responsible_repo": "workspace/gxde-aios-plugins",
 "source_row": 182,
-"status": "partial-evidence"
+"status": "passed"
 },
 {
 "architecture": {
@@ -22766,7 +22779,7 @@
 }
 ],
 "progress": {
-"as_of_utc": "2026-12-15T05:48:24Z",
+"as_of_utc": "2026-12-15T06:49:16Z",
 "by_disposition": {
 "cancelled": {
 "closed": 0,
@@ -22785,11 +22798,11 @@
 "total": 43
 },
 "dsh_with_desktop": {
-"closed": 52,
+"closed": 53,
 "device": 47,
-"isolated": 44,
+"isolated": 45,
 "merged": 58,
-"remaining": 13,
+"remaining": 12,
 "total": 65
 },
 "official_dsh": {
@@ -22801,7 +22814,7 @@
 "total": 36
 }
 },
-"evidence_as_of_utc": "2026-12-15T05:32:25Z",
+"evidence_as_of_utc": "2026-12-15T06:34:56Z",
 "historical_anchor": "97d1fad8ff2a4ffbecd4ecc88e7d990254044b8c",
 "historical_checks": [
 {
@@ -24901,15 +24914,15 @@
 "locator": "https://github.com/jiwangyihao/gxde-aios-v3/blob/3a8aab7e1a10586132d1e0276f8749c70180ca1c/docs/real-device-qa/GXDE-VISUAL-BASELINE.md",
 "total": 4
 },
-"product_committed_at_utc": "2026-12-15T05:25:22Z",
-"product_head": "abef2e7f3504435f4ff58aa430333b2c3c4c4f5a",
+"product_committed_at_utc": "2026-12-15T06:35:48Z",
+"product_head": "59cf98b04c653131ac23488a639ffe701b48a850",
 "source_digest": "582a73131e89f79e53efe6ea0d5b10307d8df89a1133836a8e9a6d4f208c6027",
 "totals": {
-"closed": 128,
+"closed": 129,
 "device": 110,
-"isolated": 104,
+"isolated": 105,
 "merged": 136,
-"remaining": 16,
+"remaining": 15,
 "total": 145
 },
 "workstreams": [
