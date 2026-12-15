@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createAcpRuntime, createAgentRegistry, createRuntimeStore } from 'acpx/runtime';
 import { auditCall, digest, snapshotSession } from './approval-audit.mjs';
+import { ensureAcpSession } from './acp-session.mjs';
 
 const [generation, cut] = process.argv.slice(2);
 assert(['hot', 'cold'].includes(generation) && ['known', 'unknown'].includes(cut));
@@ -207,8 +208,7 @@ function runtime(label, directory, relay = false) {
 }
 async function ensure(label, directory, sid, relay = false) {
   const c = runtime(label, directory, relay);
-  const h = await c.ensureSession({ sessionKey: label, agent: 'paper', mode: 'persistent', cwd: directory,
-    ...(sid ? { resumeSessionId: sid } : {}) });
+  const h = await ensureAcpSession(c, { agent: 'paper', cwd: directory, name: label, sessionId: sid });
   const rows = wire.filter(r => r.label === label);
   const requests = rows.filter(r => r.direction === 'outbound' && /^session\/(new|load|resume)$/.test(r.method));
   assert.equal(requests.length, 1);

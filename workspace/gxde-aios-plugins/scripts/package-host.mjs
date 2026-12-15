@@ -356,7 +356,9 @@ export async function packageHost({ output, browserCache, computerUseProvider, c
     await mkdir(join(staging, 'scripts'));
     for (const file of hostScripts) await copyFile(join(root, 'scripts', file), join(staging, 'scripts', file));
     if (process.platform === 'linux') {
-      await copyFile(join(root, 'scripts/start-cli.mjs'), join(staging, 'scripts/start-cli.mjs'));
+      for (const file of ['start-cli.mjs', 'acp-client.mjs', 'acp-session.mjs']) {
+        await copyFile(join(root, 'scripts', file), join(staging, 'scripts', file));
+      }
     }
     let restrictedBinding;
     await copyFile(join(root, 'scripts/restricted-control.mjs'), join(staging, 'scripts/restricted-control.mjs'));

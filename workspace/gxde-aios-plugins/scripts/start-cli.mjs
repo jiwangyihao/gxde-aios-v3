@@ -8,6 +8,7 @@ const base = '@deepseek-ai/dsh-base';
 const profileName = 'gxde-aios-tui';
 const usage = 'Usage: gxde-aios-cli tui [--patch FILE ...] [--] [prompt ...]\n'
   + '       gxde-aios-cli headless [DSH launcher and headless options] [task]\n'
+  + '       gxde-aios-cli acp (--new | --resume ID | --list) [--name LABEL] [--patch FILE ...] [--prompt TEXT]\n'
   + 'tui requires an interactive Linux terminal. For pipes or JSON output, use headless.\n';
 
 // The upstream TUI skips unrecognized flags. Do not submit their values as a prompt.
@@ -34,10 +35,14 @@ async function main([mode, ...args]) {
     process.stdout.write(usage);
     return;
   }
-  if (mode !== 'tui' && mode !== 'headless') throw new Error(usage.trimEnd());
+  if (!['tui', 'headless', 'acp'].includes(mode)) throw new Error(usage.trimEnd());
   const runtime = installedRuntime();
   if (!runtime) throw new Error('the packaged DSH runtime is required; run the installed gxde-aios-cli');
   requireInstalledHost(runtime);
+  if (mode === 'acp') {
+    const { runAcp } = await import('./acp-client.mjs');
+    return runAcp(runtime, args);
+  }
   if (mode === 'headless') {
     const { runCli } = await import(pathToFileURL(runtimeModule(runtime, '@deepseek-ai/dsh/lib/bin.js')).href);
     return runCli(); // Keep the parser, argv, stdio, signals and exit status in the native process.
