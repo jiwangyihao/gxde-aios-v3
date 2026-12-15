@@ -184,6 +184,30 @@ index 433aa30..d70bde6 100644
      return usage;
  }
  function mapStopReason(reason) {
+diff --git a/dist/providers/google-vertex.js b/dist/providers/google-vertex.js
+--- a/dist/providers/google-vertex.js
++++ b/dist/providers/google-vertex.js
+@@ -63,15 +63,17 @@ const vertexAuth = {
+             signal.throwIfAborted();
+             return value;
+         };
+-        const key = credential?.key ?? (await env("GOOGLE_CLOUD_API_KEY"));
++        // The saved ADC/service-account selection owns this route. A Cloud
++        // key from the launch environment must not replace a missing file.
++        const key = credential ? credential.key : await env("GOOGLE_CLOUD_API_KEY");
+         if (key)
+             return { auth: { apiKey: key }, source: credential?.key ? "stored credential" : "GOOGLE_CLOUD_API_KEY" };
+         const adcPath = credential?.env?.GOOGLE_APPLICATION_CREDENTIALS ?? (await env("GOOGLE_APPLICATION_CREDENTIALS"));
+         signal.throwIfAborted();
+         const hasCredentials = await ctx.fileExists(adcPath ?? VERTEX_ADC_PATH);
+         signal.throwIfAborted();
+-        const project = credential?.env?.GOOGLE_CLOUD_PROJECT ?? (await env("GOOGLE_CLOUD_PROJECT")) ?? (await env("GCLOUD_PROJECT"));
+-        const location = credential?.env?.GOOGLE_CLOUD_LOCATION ?? (await env("GOOGLE_CLOUD_LOCATION"));
++        const project = credential ? credential.env?.GOOGLE_CLOUD_PROJECT : (await env("GOOGLE_CLOUD_PROJECT")) ?? (await env("GCLOUD_PROJECT"));
++        const location = credential ? credential.env?.GOOGLE_CLOUD_LOCATION : await env("GOOGLE_CLOUD_LOCATION");
+         if (hasCredentials && project && location) {
+             return {
+                 auth: {},
 diff --git a/dist/types.d.ts b/dist/types.d.ts
 index da7e14b..0fecf05 100644
 --- a/dist/types.d.ts

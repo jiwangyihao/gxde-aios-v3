@@ -232,8 +232,8 @@ index f0836c2..5d3a41f 100644
 -				name: model.name,
 -				inputModalities: [...model.input]
 -			}));
-+			// Without a named key Vertex relies on pi-ai's local record, Cloud key or ADC checks.
-+			if (provider === "google-vertex" && profile.apiKeyEnv === void 0 && !await snapshot.models.checkAuth(provider)) return [];
++			// An unnamed Google route must have a usable native source before it can become the session default.
++			if ((provider === "google" || provider === "google-vertex") && profile.apiKeyEnv === void 0 && !await snapshot.models.checkAuth(provider)) return [];
 +			return snapshot.models.getModels(provider).map((model) => {
 +				const metadata = profile.routeMetadata?.get(model.id);
 +				return {
