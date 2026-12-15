@@ -141,11 +141,15 @@ class ReceiverEvidence:
         (self.artifacts/'result.json').write_text(encoded+'\n',encoding='utf-8')
 
 
-def stop(process):
+def stop(process, *, report_timeout=False):
     if process.poll() is None:
         process.terminate()
         try: process.wait(timeout=2)
-        except sp.TimeoutExpired: process.kill(); process.wait()
+        except sp.TimeoutExpired:
+            process.kill()
+            process.wait()
+            if report_timeout:
+                raise
 
 
 def line(fd, timeout):

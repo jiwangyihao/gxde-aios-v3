@@ -213,6 +213,7 @@ try {
     const {workspace} = await rpc('workspace/create', {request:{path:root.workspace}});
     const session = async () => (await rpc('session/create', {request:{workspaceId:workspace.workspaceId, agentPreset:'standard'}})).sessionId;
     const neighbor = await session(); assert.equal((await choose(neighbor, ordinary, ordinaryModel)).ok, true);
+    await refusedSelection('gemmaRouter', neighbor, 'gxde-gemma-router', 'auto');
     const googleFlow = ctx.authorization.describe(credentialKey(namespace, 'google'));
     assert.ok(googleFlow); assert.ok(!googleFlow.methods.some(row => row.id === 'oauth'));
     const count = calls.length;

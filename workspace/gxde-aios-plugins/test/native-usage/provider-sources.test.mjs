@@ -17,6 +17,7 @@ test.skipIf(process.platform !== 'linux')('F061/F069 native credential sources, 
     ['ordinary-local-account','POST','ordinary'], ['google','POST','provider'],
   ]);
   expect(live.refusals).toEqual({googleOAuth:'UNKNOWN_METHOD', gatewayKey:'MISSING_CREDENTIAL',
+    gemmaRouter:'session/model-unavailable',
     gatewaySelection:'session/model-unavailable', vertexSelection:'session/model-unavailable',
     vertexWithoutReference:'session/model-unavailable',
     vertexKey:'MISSING_CREDENTIAL', idealabSelection:'session/model-unavailable', idealabStream:'NO_ADAPTER'});

@@ -6,20 +6,20 @@ GXDE 桌面使用 DSH 内核，尚未正式发版。[运行与安装](#官方-ds
 
 <!-- progress:start -->
 
-**功能实机通过 110/144 项，尚余 34 项待实机验收；隔离功能通过 105/144 项。**
+**实机通过 110/144 项，仅隔离通过 19 项，未过 15 项。**
 
-| 最终归属 | 功能数 | 代码已合入 | 隔离通过 | 实机通过 | 待实机验收 | 未收口 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 官方 DSH 直接承载 | 36 | 36 | 23 | 25 | 11 | 1 |
-| DSH + 桌面接入 | 65 | 58 | 45 | 47 | 18 | 12 |
-| GXDE 桌面产品 | 43 | 42 | 37 | 38 | 5 | 2 |
-| **合计** | 144 | 136 | 105 | 110 | 34 | 15 |
+| 最终归属 | 功能数 | 实机通过 | 仅隔离通过 | 未过 | 代码已合入 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 官方 DSH 直接承载 | 36 | 25 | 10 | 1 | 36 |
+| DSH + 桌面接入 | 65 | 47 | 6 | 12 | 58 |
+| GXDE 桌面产品 | 43 | 38 | 3 | 2 | 42 |
+| **合计** | 144 | 110 | 19 | 15 | 136 |
 
 已取消的 F111 不计入统计。
 
 <!-- progress:end -->
 
-代码已合入且通过实机或隔离验收的功能算作已收口。两类验收有重叠，不相加。
+按实机通过、仅隔离通过、未过三类统计，每项只计一次。代码合入单列，不代表验收通过。
 
 **本轮原版视觉对标通过 4/4 组。** [逐页同状态实拍对照](docs/real-device-qa/GXDE-VISUAL-BASELINE.md)；外观不计入功能数。
 
@@ -263,6 +263,6 @@ node scripts/start-host.mjs extension disable org.example.notes "$digest"
 
 ## 开发与验收
 
-从 `main` 开分支，按功能或修复提交。验收后更新[覆盖矩阵](workspace/contracts/COVERAGE_MATRIX.json)中对应功能的 `progress`，在仓库根目录运行 `python3 workspace/contracts/progress_readme.py` 刷新上表。将矩阵和 README 一起提交，使用 `git merge` 合入 `main`，再执行 `git push origin main`。
+从 `main` 开分支，按功能或修复提交。验收后更新[覆盖矩阵](workspace/contracts/COVERAGE_MATRIX.json)的逐项结果，在仓库根目录运行 `python3 workspace/contracts/progress_readme.py` 同步矩阵汇总和上表。将矩阵和 README 一起提交，使用 `git merge` 合入 `main`，再执行 `git push origin main`。
 
 实拍标注受测版本。公开仓不收凭据、私有日志、运行产物或未获再发行许可的素材。

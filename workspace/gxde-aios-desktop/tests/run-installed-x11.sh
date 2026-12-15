@@ -2,12 +2,28 @@
 # Exercise the installed Qt client and its packaged Host on one disposable X11 seat.
 set -euo pipefail
 umask 077
-[[ $# == 5 ]] || { echo 'Usage: run-isolated.sh APP HOST QML_ROOT BERNESE OUTPUT' >&2; exit 2; }
+[[ $# == 6 ]] || { echo 'Usage: run-installed-x11.sh CASE APP HOST QML_ROOT BERNESE OUTPUT' >&2; exit 2; }
+scenario=$1; shift
 app=$(realpath -e "$1"); host=$(realpath -e "$2"); qml=$(realpath -e "$3"); lib=$(realpath -e "$4")
-tests=$(realpath -e "$(dirname "$0")/.."); plugins=$(realpath -e "$tests/../../gxde-aios-plugins")
+tests=$(realpath -e "$(dirname "$0")"); plugins=$(realpath -e "$tests/../../gxde-aios-plugins")
 [[ -x $app && -x $host/node_modules/node/bin/node && -f $host/gxde-host-runtime.json ]]
-mkdir -p -- "$5"; out=$(mktemp -d "$(realpath -e "$5")/checkpoint-XXXXXXXX"); echo "$out"
-sha256sum "$app" "$host/gxde-host-runtime.json" "$host/packages/workspace/dist/checkpoint-panel.js" >"$out/inputs.sha256"
+limit=150
+helper=
+case "$scenario" in
+    file_checkpoint)
+        prefix=checkpoint; helper=file-tool-turns.mjs
+        inputs=("$host/packages/workspace/dist/checkpoint-panel.js") ;;
+    lifecycle_observers)
+        prefix=lifecycle; helper=context-loopback.mjs; limit=105
+        inputs=("$host/node_modules/@deepseek-ai/dsh-session/lib/index.js") ;;
+    workspace_read)
+        prefix=workspace-read
+        inputs=("$host/node_modules/@deepseek-ai/dsh-api-workspace-files/lib/index.js"
+                "$host/node_modules/@deepseek-ai/dsh-tool-fs/lib/index.js") ;;
+    *) echo "Unknown installed Qt case: $scenario" >&2; exit 2 ;;
+esac
+mkdir -p -- "$5"; out=$(mktemp -d "$(realpath -e "$5")/$prefix-XXXXXXXX"); echo "$out"
+sha256sum "$app" "$host/gxde-host-runtime.json" "${inputs[@]}" >"$out/inputs.sha256"
 printf 'qa:x:1000:1000::/work/home:/bin/sh\n' >"$out/passwd"; printf 'qa:x:1000:\n' >"$out/group"
 root=${GXDE_TEST_SYSROOT:-}
 seat=(bwrap --unshare-all --unshare-user --new-session --die-with-parent --clearenv --uid 1000 --gid 1000 --cap-drop ALL
@@ -18,10 +34,10 @@ seat=(bwrap --unshare-all --unshare-user --new-session --die-with-parent --clear
     --ro-bind "$app" /app/desktop --ro-bind "$host" /mnt/host --ro-bind "$tests" /tests
     --ro-bind "$qml" /gx/qml --ro-bind "$lib" "/gx/lib/$(basename "$4")"
     --ro-bind "$plugins/test/context-host.mjs" /mnt/plugins/test/context-host.mjs
-    --ro-bind "$plugins/test/file-tool-turns.mjs" /mnt/plugins/test/file-tool-turns.mjs
-    --ro-bind "$tests/file_checkpoint/host.mjs" /mnt/plugins/test/host.mjs
+    --ro-bind "$tests/$scenario/host.mjs" /mnt/plugins/test/host.mjs
     --symlink /mnt/host/node_modules /mnt/plugins/node_modules --symlink /mnt/host/scripts /mnt/plugins/scripts
     --bind "$out" /mnt/run --perms 0700 --tmpfs /mnt/run/profile)
+if [[ -n $helper ]]; then seat+=(--ro-bind "$plugins/test/$helper" "/mnt/plugins/test/$helper"); fi
 for ns in net mnt pid; do seat+=(--setenv "OUTER_${ns^^}" "$(readlink /proc/self/ns/$ns)"); done
 if [[ -n ${LOCPATH:-} ]]; then seat+=(--ro-bind "$LOCPATH" /locale --setenv LOCPATH /locale); fi
 seat+=(--setenv PATH /mnt/host/node_modules/node/bin:/usr/bin:/bin:/usr/sbin:/sbin
@@ -33,6 +49,6 @@ seat+=(--setenv PATH /mnt/host/node_modules/node/bin:/usr/bin:/bin:/usr/sbin:/sb
     --setenv LD_LIBRARY_PATH /gx/lib --setenv QML_IMPORT_PATH /gx/qml --setenv GTK_USE_PORTAL 0
     --setenv DSH_TELEMETRY_DISABLED 1 --setenv OTEL_SDK_DISABLED true --setenv GIT_CONFIG_NOSYSTEM 1
     --setenv DBUS_SYSTEM_BUS_ADDRESS unix:path=/run/no-system-bus)
-timeout -k 4 150 "${seat[@]}" -- /usr/bin/setpriv --no-new-privs /bin/sh -ec '
+exec timeout -k 4 "$limit" "${seat[@]}" -- /usr/bin/setpriv --no-new-privs /bin/sh -ec '
     umask 077; mkdir -m 700 home config data state cache runtime
-    exec dbus-run-session -- /usr/bin/python3 -IB /tests/file_checkpoint/window.py'
+    exec dbus-run-session -- /usr/bin/python3 -IB "$1"' sh "/tests/$scenario/window.py"

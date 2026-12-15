@@ -14,9 +14,6 @@ const removeAckScene = ['remove-ack-normal', 'remove-ack-lost'].includes(process
 const saveAckScene = /^save-ack-(text|result)-(normal|local|refused|lost)$/.test(process.env.W7_PORTAL_SCENE ?? '')
   ? process.env.W7_PORTAL_SCENE : null;
 const copyResetScene = process.env.W7_PORTAL_SCENE === 'copy-feedback-reset';
-const enableVoice = process.env.W7_PORTAL_SCENE === 'voice-bundle-enable';
-const voiceScene = enableVoice || process.env.W7_PORTAL_SCENE === 'voice-bundle';
-const voiceBundle = '@deepseek-ai/dsh-experimental-voice-input-bundle';
 const state = '/mnt/profile/host';
 const route = '/api/gxde-portal/v1/staging';
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -104,30 +101,9 @@ async function observe(phase) {
     assert.notEqual(carrier.body?.ok, true, 'missing Portal service reported success');
   }
   return { ok: true, phase, mode, pid: process.pid, ...service, carrier,
-    ...(voiceScene && !enableVoice && { voice: await voiceState() }),
     modelRequests, requests: requests.map(row => ({ ...row })), diagnostics: { ...diagnostics },
     ...(removeAck && { removeAck: removeAck.evidence() }), ...(saveAck && { saveAck: saveAck.evidence() }),
     ...(pinReset && { pinReset: pinReset.evidence() }) };
-}
-
-// Inspect only the installed registry. Never prepare a model or submit audio.
-async function voiceState() {
-  const { ctx } = host;
-  const bundle = (await ctx.get('pluginManager').listBundles()).find(row => row.name === voiceBundle);
-  assert.ok(bundle?.enabled && bundle.official && bundle.availability === 'installation' && !bundle.error);
-  assert.ok(ctx.get('profileContext').startedBundles.includes(voiceBundle));
-  const speech = ctx.get('speechController');
-  for await (const state of speech.follow(AbortSignal.timeout(5000))) {
-    const selected = state.selection.providerId;
-    assert.equal(selected, 'sensevoice-local');
-    const provider = state.providers.find(p => p.id === selected);
-    assert.equal(provider.location, 'host-local');
-    if (provider.preparation.phase === 'checking') continue;
-    assert.equal(provider.preparation.phase, 'unprepared');
-    return { bundle: bundle.name, version: bundle.version, enabled: bundle.enabled,
-      selected, location: provider.location, phase: provider.preparation.phase };
-  }
-  assert.fail('Speech readiness observation ended without a snapshot');
 }
 
 async function boot() {
@@ -138,7 +114,7 @@ async function boot() {
     load('@deepseek-ai/dsh/profile-boot'), load('@deepseek-ai/dsh-app-boot'),
   ]);
   // Reuse the workspace package's stock local layer, not a replacement host.
-  const workspace = voiceScene ? [] : loadOverlayPatches('dsh', packages.resolve('gxde-plugin-workspace/cordis.patch.yml'));
+  const workspace = loadOverlayPatches('dsh', packages.resolve('gxde-plugin-workspace/cordis.patch.yml'));
   for (const patch of workspace) for (const row of patch.insert ?? []) row.name = packages.resolve(row.name);
   const portalEntry = packages.resolve('gxde-plugin-portal');
   const bridgeEntry = packages.resolve('dsh-go-bridge');
@@ -150,28 +126,15 @@ async function boot() {
     { id: 'web-runtime', config: { openBrowser: false, printUrl: false, surfaceContext: false } },
     { id: 'session-controller', config: { nativeOpen: false } },
     { id: 'sandbox-policy', config: { mode: 'read-only', workspaceRoot: state } },
-    ...(voiceScene ? [{ id: 'gxde-modelscope', disabled: true }, { id: 'ds-harness-remote', disabled: true }]
-      : [{ insert: [{ id: 'dsh-go-bridge', name: bridgeEntry },
-        ...(mode === 'present' ? [{ id: 'gxde-plugin-portal', name: portalEntry }] : [])] }]),
+    { insert: [{ id: 'dsh-go-bridge', name: bridgeEntry },
+      ...(mode === 'present' ? [{ id: 'gxde-plugin-portal', name: portalEntry }] : [])] },
   ];
   const overlay = join(state, 'private.patch.json');
   await writeFile(overlay, JSON.stringify(patches), { mode: 0o600 });
   process.chdir(state);
-  if (voiceScene) {
-    assert.equal(mode, 'present');
-    const { startHost } = await import('file:///mnt/runtime/scripts/start-host.mjs');
-    host = await startHost({ patchFiles: [overlay], args: ['--port', '0'] });
-  } else {
-    host = await runProfile({ profile: 'web', environment: loadLayeredEnv('w3-portal-window-single-writer'),
-      patchFiles: [overlay], args: ['--no-open', '--host', '127.0.0.1', '--port', '0'] });
-  }
+  host = await runProfile({ profile: 'web', environment: loadLayeredEnv('w3-portal-window-single-writer'),
+    patchFiles: [overlay], args: ['--no-open', '--host', '127.0.0.1', '--port', '0'] });
   const { ctx } = host;
-  let activation;
-  if (enableVoice) {
-    const change = await ctx.get('pluginManager').setBundleEnabled(voiceBundle, true);
-    assert.ok(change.changed && !change.error && ['applied', 'restart-required'].includes(change.application));
-    activation = { bundle: voiceBundle, changed: change.changed, application: change.application };
-  }
   if (removeAckScene) {
     const { RemoveAckWitness } = await import('./portal-remove-ack-witness.mjs');
     removeAck = new RemoveAckWitness({ scene: removeAckScene,
@@ -224,9 +187,7 @@ async function boot() {
   const dshPackage = JSON.parse(await readFile(join(dirname(dirname(process.env.GXDE_DSH_CLI)), 'package.json'), 'utf8'));
   // The capability travels only in this private pipe; the driver strips it before recording.
   return { ...initial, ready: true, launchUrl: ctx.get('connection').authenticatedUrl(origin + '/'), origin,
-    ...(activation && { activation }),
     runtime: { node: process.version, dsh: dshPackage.version,
-      ...(voiceScene && { hostEntrySha256: sha256(await readFile('/mnt/runtime/scripts/start-host.mjs')) }),
       portalEntry, portalEntrySha256: sha256(await readFile(portalEntry)),
       bridgeEntry, bridgeEntrySha256: sha256(await readFile(bridgeEntry)) } };
 }

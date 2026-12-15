@@ -348,7 +348,8 @@ class Proof:
         self.access = WindowAccessibility(); stack.callback(self.access.close)
         log = stack.enter_context((root / 'qt.log').open('wb'))
         self.app = sp.Popen([args.app, '--daemon'], stdout=log, stderr=log, env=app_env)
-        stack.callback(stop, self.app)
+        report_timeout = getattr(args, 'grid_receipts', False)
+        stack.callback(stop, self.app, report_timeout=report_timeout)
         self.source = None
         self.log, self.source_rows, self.source_buffer = log, [], b''
         self.down = False
@@ -361,7 +362,7 @@ class Proof:
         self.source_log = args.artifacts / 'source-transactions.jsonl'
         output = stack.enter_context(self.source_log.open('xb'))
         self.source = sp.Popen([args.source, '--drag-file', self.file], stdout=output, stderr=log)
-        stack.callback(stop, self.source)
+        stack.callback(stop, self.source, report_timeout=report_timeout)
         self.reader = stack.enter_context(self.source_log.open('rb'))
         self.until(lambda: self.read_source(), 'External source did not become ready')
         require(len(self.source_rows) == 1 and self.source_rows[0]['event'] == 'source-ready'
@@ -509,7 +510,8 @@ class Proof:
         require(not window['overrideRedirect'], 'Manual Portal did not use the ordinary window path')
         _run('xdotool', 'windowsize', '--sync', window['xid'], 940, 850,
              'windowmove', '--sync', window['xid'], 650, 40)
-        self.control(PORTAL, SWITCH)
+        if not getattr(self.args, 'grid_receipts', False):
+            self.control(PORTAL, SWITCH)
         return self.window(PORTAL)
 
     def hide(self):
@@ -818,7 +820,7 @@ def observe(args, root):
                          'No test writes to application preferences or its running desk store.'],
               'binaries': {'app': identity(args.app), 'source': identity(args.source)}}
     if args.grid_receipts:
-        result['feature'] = 'F031 external navigation receipts'
+        result.update(feature='F031 external navigation receipts', functionExitCode=1, teardownExitCode=None)
     proof = None
     try:
         require(Path.cwd() == root and root.stat().st_mode & 0o077 == 0
@@ -849,6 +851,9 @@ def observe(args, root):
                 else:
                     proof.run()
                 result['status'] = 'passed'
+                if args.grid_receipts:
+                    result['functionExitCode'] = 0
+                    save(args.artifacts / 'result.json', result)
             finally:
                 proof.release_on_exit()
                 proof.native.pump()
@@ -863,9 +868,16 @@ def observe(args, root):
                 results = exercise(proof, args.artifacts / 'native-controls')
                 result['batchExitCodes'] = {feature: row['exitCode'] for feature, row in results.items()}
     except Exception as error:
-        result['status'] = 'failed'
-        result['failure'] = {'type': type(error).__name__, 'message': str(error)[:1200]}
-        raise
+        failure = {'type': type(error).__name__, 'message': str(error)[:1200]}
+        if args.grid_receipts and result['status'] == 'passed':
+            result['teardownFailure'] = failure
+            result['teardownExitCode'] = 124 if isinstance(error, (sp.TimeoutExpired, TimeoutError)) else 2
+        else:
+            result.update(status='failed', failure=failure)
+            raise
+    else:
+        if args.grid_receipts:
+            result['teardownExitCode'] = 0
     finally:
         save(args.artifacts / 'result.json', result)
     return result
@@ -884,6 +896,8 @@ def main():
     args.artifacts = args.artifacts.resolve()
     if args.worker:
         row = observe(args, args.worker.resolve(strict=True))
+        if args.grid_receipts:
+            sys.exit(row['teardownExitCode'])
         if any(row.get('batchExitCodes', {}).values()): sys.exit(2)
         return
     args.artifacts.mkdir(parents=True, exist_ok=True)
@@ -908,10 +922,17 @@ def main():
                     sys.executable, '-B', str(Path(__file__).resolve()), '--worker', temporary,
                     '--app', str(args.app), '--source', str(args.source), '--artifacts', str(run),
                     *(['--batch-d1'] if args.batch_d1 else []), *(['--grid-receipts'] if args.grid_receipts else [])],
-                   cwd=root, env=env, check=True, timeout=165 if args.batch_d1 else 105)
+                   cwd=root, env=env, check=True, timeout=50 if args.grid_receipts else 165 if args.batch_d1 else 105)
     except (sp.SubprocessError, OSError) as error:
         path = run / 'result.json'
-        failure = json.loads(path.read_bytes()) if path.is_file() else {'feature': 'F032', 'steps': []}
+        feature = 'F031 external navigation receipts' if args.grid_receipts else 'F032'
+        failure = json.loads(path.read_bytes()) if path.is_file() else {'feature': feature, 'steps': []}
+        if args.grid_receipts and failure.get('functionExitCode') == 0:
+            if not failure.get('teardownExitCode'):
+                failure['teardownExitCode'] = 124 if isinstance(error, sp.TimeoutExpired) else 2
+                failure['teardownFailure'] = {'type': type(error).__name__, 'code': getattr(error, 'returncode', None)}
+                save(path, failure)
+            sys.exit(failure['teardownExitCode'])
         failure['launcherFailure'] = {'type': type(error).__name__, 'code': getattr(error, 'returncode', None)}
         if not (failure.get('status') == 'passed' and any(failure.get('batchExitCodes', {}).values())):
             failure['status'] = 'failed'

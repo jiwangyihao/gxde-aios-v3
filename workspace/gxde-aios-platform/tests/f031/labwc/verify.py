@@ -54,7 +54,9 @@ def own(stack, args, **kwargs):
         if p.poll() is None:
             p.terminate()
             try: p.wait(1.5)
-            except sp.TimeoutExpired: p.kill(); p.wait(1.5)
+            except sp.TimeoutExpired:
+                p.kill(); p.wait(1.5)
+                raise
     stack.callback(stop)
     return p
 
@@ -186,17 +188,35 @@ def main(stack,op,result):
     wanted={'A':'a' if selected else 'az','B':'z' if selected else '','G':''}
     require({r:after[r]['text'] for r in ROLES}==wanted and after[dest]['fieldFocus'] and after[dest]['windowFocus'] and after[dest]['active'],'editor results disagree with independently observed active window')
     result['editorAfter']=after
-    require(keyboard.poll() is None and all(p.close() for p in [portal,*peers.values()]),'test participants did not survive through verification and exit cleanly')
+    clients = [portal, *peers.values()]
+    require(keyboard.poll() is None and all(peer.p.poll() is None for peer in clients),
+            'test participant exited before verification finished')
     result.update(passed=True,keyDestination=dest,guardRemainedMinimized=True,contentRequests=0)
+    result['functionExitCode'] = 0
+    save_result(result)
+    for peer in clients:
+        require(peer.close(), f'{peer.role} failed to exit cleanly')
+
+
+def save_result(result):
+    (E/'result.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
 
 
 if __name__=='__main__':
     op=sys.argv[1];require(op in ('select','cancel'),'unknown operation')
     result={'case':'F031','action':op,'passed':False,'scope':'compiled PortalWindow / real wlr foreign-toplevel; Qt-local held drag input at the grid, not a native data drop, GXDE service or physical screen'}
+    result.update(functionExitCode=1, teardownExitCode=None)
     try:
         with ExitStack() as stack:main(stack,op,result)
     except Exception as exc:
-        result['error']=str(exc);raise
+        if not result['passed']:
+            result['error'] = str(exc)
+            raise
+        result['teardownFailure'] = {'type': type(exc).__name__, 'message': str(exc)}
+        result['teardownExitCode'] = 124 if isinstance(exc, (sp.TimeoutExpired, TimeoutError)) else 2
+    else:
+        result['teardownExitCode'] = 0
     finally:
-        (E/'result.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
-        print('F031',op,'passed' if result['passed'] else result.get('error','failed'),flush=True)
+        save_result(result)
+        print('F031', op, 'function', result['functionExitCode'], 'teardown', result['teardownExitCode'], flush=True)
+    sys.exit(result['teardownExitCode'])

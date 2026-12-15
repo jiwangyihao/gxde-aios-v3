@@ -270,6 +270,18 @@ describe('real Cordis portal staging', () => {
 });
 
 describe('native draft and content factory boundaries', () => {
+  test('unavailable media actions neither appear in the menu nor consume originals', async () => {
+    const { service } = await boot();
+    const audio = await service.stage(scope, { kind: 'file', name: 'sample.wav', mediaType: 'audio/wav', bytes: binary(0) }, 0);
+    const image = await service.stage(scope, imageInput(), 1);
+    const before = service.snapshot(scope);
+    for (const [id, action] of [[audio.item.id, 'transcribe'], [audio.item.id, 'extract_vocals'], [image.item.id, 'remove_background']] as const) {
+      expect(service.actions(scope, id).map(entry => entry.id)).not.toContain(action);
+      await expect(service.prepareAction(scope, id, action as portal.FactoryActionId, before.revision)).rejects.toThrow('unavailable');
+    }
+    expect(service.snapshot(scope)).toEqual(before);
+  });
+
   test('uses native DSH image/file shapes, requires explicit scoped upload receipts and never consumes on preparation', async () => {
     const { service } = await boot();
     const image = await service.stage(scope, imageInput(), 0);

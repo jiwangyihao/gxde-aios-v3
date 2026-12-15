@@ -394,15 +394,6 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GXDE_DSH_RUNTIME_DIR)
             --runtime "${GXDE_DSH_RUNTIME_DIR}" --artifacts "${media_artifacts}" ${installed_portal_sdk_args})
         set_tests_properties(portal_media_services_${locale}_x11 PROPERTIES LABELS "integration;private-x11;installation" TIMEOUT 120)
     endforeach()
-    find_program(GXDE_PORTAL_FFMPEG ffmpeg)
-    find_program(GXDE_PORTAL_FFPROBE ffprobe)
-    if(GXDE_PORTAL_FFMPEG AND GXDE_PORTAL_FFPROBE)
-        add_test(NAME portal_voice_bundle_x11 COMMAND bash
-            "${CMAKE_CURRENT_SOURCE_DIR}/portal_single_writer/run-isolated.sh" --voice-bundle
-            --app "${CMAKE_INSTALL_FULL_BINDIR}/gxde-aios-desktop" --source $<TARGET_FILE:portal_drag_source>
-            --runtime "${GXDE_DSH_RUNTIME_DIR}" --artifacts "${media_artifacts}" ${installed_portal_sdk_args})
-        set_tests_properties(portal_voice_bundle_x11 PROPERTIES LABELS "integration;private-x11;installation" TIMEOUT 150)
-    endif()
     if(TARGET portal_drag_receipt_target)
         set(mime_drag_artifacts "${CMAKE_BINARY_DIR}/artifacts/portal-drag-mime")
         file(MAKE_DIRECTORY "${mime_drag_artifacts}")
@@ -479,12 +470,18 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GXDE_DSH_RUNTIME_DIR)
         --gxtk7-import "${GXDE_GXTK7_QML_ROOT}" "$<TARGET_SONAME_FILE:GxdeBernese::Qt6>"
         --artifacts "${CMAKE_BINARY_DIR}/artifacts/workspace-session-switch")
     set_tests_properties(workspace_plugin_session_switch_x11 PROPERTIES LABELS "integration;private-x11;installation" TIMEOUT 220)
-    add_test(NAME file_checkpoint_installed_x11 COMMAND bash
-        "${CMAKE_CURRENT_SOURCE_DIR}/file_checkpoint/run-isolated.sh"
-        "${CMAKE_INSTALL_FULL_BINDIR}/gxde-aios-desktop" "${CMAKE_INSTALL_FULL_LIBEXECDIR}/gxde-aios/host"
-        "${GXDE_GXTK7_QML_ROOT}" "$<TARGET_SONAME_FILE:GxdeBernese::Qt6>"
-        "${CMAKE_BINARY_DIR}/artifacts/file-checkpoint")
-    set_tests_properties(file_checkpoint_installed_x11 PROPERTIES LABELS "integration;private-x11;installation" TIMEOUT 160)
+    function(add_installed_qt_case scenario timeout)
+        string(REPLACE "_" "-" output "${scenario}")
+        add_test(NAME ${scenario}_installed_x11 COMMAND bash
+            "${CMAKE_CURRENT_SOURCE_DIR}/run-installed-x11.sh" "${scenario}"
+            "${CMAKE_INSTALL_FULL_BINDIR}/gxde-aios-desktop" "${CMAKE_INSTALL_FULL_LIBEXECDIR}/gxde-aios/host"
+            "${GXDE_GXTK7_QML_ROOT}" "$<TARGET_SONAME_FILE:GxdeBernese::Qt6>"
+            "${CMAKE_BINARY_DIR}/artifacts/${output}")
+        set_tests_properties(${scenario}_installed_x11 PROPERTIES LABELS "integration;private-x11;installation" TIMEOUT ${timeout})
+    endfunction()
+    add_installed_qt_case(file_checkpoint 160)
+    add_installed_qt_case(lifecycle_observers 120)
+    add_installed_qt_case(workspace_read 160)
     add_test(NAME chat_queue_keyboard_x11 COMMAND bash
         "${CMAKE_CURRENT_SOURCE_DIR}/chat_queue/run-isolated.sh"
         "${CMAKE_INSTALL_FULL_BINDIR}/gxde-aios-desktop" "${CMAKE_INSTALL_FULL_LIBEXECDIR}/gxde-aios/host"
@@ -497,12 +494,6 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GXDE_DSH_RUNTIME_DIR)
         "${GXDE_GXTK7_QML_ROOT}" "$<TARGET_SONAME_FILE:GxdeBernese::Qt6>"
         "${CMAKE_BINARY_DIR}/artifacts/model-context-window")
     set_tests_properties(model_context_window_installed_x11 PROPERTIES LABELS "integration;private-x11;installation" TIMEOUT 260)
-    add_test(NAME lifecycle_observers_installed_x11 COMMAND bash
-        "${CMAKE_CURRENT_SOURCE_DIR}/lifecycle_observers/run-isolated.sh"
-        "${CMAKE_INSTALL_FULL_BINDIR}/gxde-aios-desktop" "${CMAKE_INSTALL_FULL_LIBEXECDIR}/gxde-aios/host"
-        "${GXDE_GXTK7_QML_ROOT}" "$<TARGET_SONAME_FILE:GxdeBernese::Qt6>"
-        "${CMAKE_BINARY_DIR}/artifacts/lifecycle-observers")
-    set_tests_properties(lifecycle_observers_installed_x11 PROPERTIES LABELS "integration;private-x11;installation" TIMEOUT 120)
     add_test(NAME native_balance_panel_focus_x11 COMMAND bash
         "${CMAKE_CURRENT_SOURCE_DIR}/kit_focus/run-isolated.sh"
         "${CMAKE_INSTALL_FULL_BINDIR}/gxde-aios-desktop" "${CMAKE_INSTALL_FULL_LIBEXECDIR}/gxde-aios/host"
@@ -515,12 +506,6 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GXDE_DSH_RUNTIME_DIR)
         "${GXDE_GXTK7_QML_ROOT}" "$<TARGET_SONAME_FILE:GxdeBernese::Qt6>"
         "${CMAKE_BINARY_DIR}/artifacts/native-panel-options")
     set_tests_properties(native_panel_options_x11 PROPERTIES LABELS "integration;private-x11;installation" TIMEOUT 150)
-    add_test(NAME workspace_read_installed_x11 COMMAND bash
-        "${CMAKE_CURRENT_SOURCE_DIR}/workspace_read/run-isolated.sh"
-        "${CMAKE_INSTALL_FULL_BINDIR}/gxde-aios-desktop" "${CMAKE_INSTALL_FULL_LIBEXECDIR}/gxde-aios/host"
-        "${GXDE_GXTK7_QML_ROOT}" "$<TARGET_SONAME_FILE:GxdeBernese::Qt6>"
-        "${CMAKE_BINARY_DIR}/artifacts/workspace-read")
-    set_tests_properties(workspace_read_installed_x11 PROPERTIES LABELS "integration;private-x11;installation" TIMEOUT 160)
     set(GXDE_TEST_READING_USAGE_PLUGIN "" CACHE PATH "Local dsh-go-example-usage package for the installed panel reading test")
     if(GXDE_TEST_READING_USAGE_PLUGIN)
         add_test(NAME native_panel_reading_x11 COMMAND bash

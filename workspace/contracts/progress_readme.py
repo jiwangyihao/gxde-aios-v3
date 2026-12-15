@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Update the README progress table from the per-feature coverage matrix."""
+"""Refresh the matrix summaries and README from the same active feature rows."""
 
 import json
 from collections import Counter
@@ -16,8 +16,9 @@ LABELS = {
 }
 
 
-def render(features):
-    groups = {label: Counter() for label in LABELS.values()}
+def summarize(features):
+    groups = {kind: Counter() for kind in LABELS}
+    modules = {}
     cancelled = []
     for feature in features:
         kind = feature["architecture"]["disposition"]
@@ -25,41 +26,58 @@ def render(features):
             cancelled.append(feature["id"])
             continue
         progress = feature["progress"]
-        counts = groups[LABELS[kind]]
-        counts["total"] += 1
-        for key in ("merged", "isolated", "device"):
-            counts[key] += progress[key]
-        passed = progress["device"] or progress["isolated"]
-        counts["open"] += not (progress["merged"] and passed)
+        device = progress["device"]
+        isolated_only = progress["isolated"] and not device
+        closed = device or isolated_only
+        if closed and not progress["merged"]:
+            raise ValueError(f"{feature['id']}: 未合入的功能不能计入验收")
+        module = modules.setdefault(feature["responsible_repo"], Counter())
+        for row in (groups[kind], module):
+            row.update(total=1, merged=progress["merged"], device=device,
+                       isolated_only=isolated_only, remaining=not closed, closed=closed)
 
-    total = sum(groups.values(), Counter())
-    groups["**合计**"] = total
+    total = Counter()
+    for row in groups.values():
+        total.update(row)
+    coverage = dict(by_module=modules, denominator=total["total"], device=total["device"],
+                    isolated_only=total["isolated_only"], remaining=total["remaining"],
+                    fraction=f"{total['device']}/{total['total']}")
+    return coverage, groups, total, cancelled
+
+
+def render(coverage, groups, total, cancelled):
     lines = [
-        f"**功能实机通过 {total['device']}/{total['total']} 项，"
-        f"尚余 {total['total'] - total['device']} 项待实机验收；"
-        f"隔离功能通过 {total['isolated']}/{total['total']} 项。**",
+        f"**实机通过 {coverage['fraction']} 项，仅隔离通过 {total['isolated_only']} 项，未过 {total['remaining']} 项。**",
         "",
-        "| 最终归属 | 功能数 | 代码已合入 | 隔离通过 | 实机通过 | 待实机验收 | 未收口 |",
-        "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "| 最终归属 | 功能数 | 实机通过 | 仅隔离通过 | 未过 | 代码已合入 |",
+        "| --- | ---: | ---: | ---: | ---: | ---: |",
     ]
-    for label, row in groups.items():
-        lines.append(
-            f"| {label} | {row['total']} | {row['merged']} | {row['isolated']} | "
-            f"{row['device']} | {row['total'] - row['device']} | {row['open']} |"
-        )
+    rows = [(label, groups[kind]) for kind, label in LABELS.items()]
+    for label, row in [*rows, ("**合计**", total)]:
+        lines.append(f"| {label} | {row['total']} | {row['device']} | {row['isolated_only']} | "
+                     f"{row['remaining']} | {row['merged']} |")
     if cancelled:
         lines.extend(["", f"已取消的 {'、'.join(cancelled)} 不计入统计。"])
     return "\n".join(lines)
 
 
 def main():
-    matrix = json.loads((CONTRACTS / "COVERAGE_MATRIX.json").read_text(encoding="utf-8"))
+    path = CONTRACTS / "COVERAGE_MATRIX.json"
+    matrix = json.loads(path.read_text(encoding="utf-8"))
     original = README.read_text(encoding="utf-8")
     before, start, rest = original.partition(START)
     _, end, after = rest.partition(END)
     if not start or not end:
         raise SystemExit("README.md 缺少进度表起止标记")
-    table = render(matrix["features"])
+    coverage, groups, total, cancelled = summarize(matrix["features"])
+    if total["total"] != matrix["architecture"]["active_scope_items"] or cancelled != matrix["architecture"]["cancelled_ids"]:
+        raise ValueError("功能范围与架构清单不一致")
+    table = render(coverage, groups, total, cancelled)
+    progress = matrix["progress"]
+    if matrix["coverage"] != coverage or progress["by_disposition"] != groups or progress["totals"] != total:
+        matrix["coverage"] = coverage
+        progress.update(by_disposition=groups, totals=total)
+        path.write_text(json.dumps(matrix, ensure_ascii=False, sort_keys=True, indent=0) + "\n", encoding="utf-8")
     updated = f"{before}{start}\n\n{table}\n\n{end}{after}"
     if updated != original:
         README.write_text(updated, encoding="utf-8")

@@ -25,37 +25,35 @@
 "coverage": {
 "by_module": {
 "workspace/gxde-aios-desktop": {
-"cancelled": 0,
-"not_yet_passed": 0,
-"partial": 0,
-"passed": 57,
+"closed": 57,
+"device": 55,
+"isolated_only": 2,
+"merged": 57,
+"remaining": 0,
 "total": 57
 },
 "workspace/gxde-aios-platform": {
-"cancelled": 0,
-"not_yet_passed": 0,
-"partial": 2,
-"passed": 8,
+"closed": 8,
+"device": 6,
+"isolated_only": 2,
+"merged": 9,
+"remaining": 2,
 "total": 10
 },
 "workspace/gxde-aios-plugins": {
-"cancelled": 1,
-"not_yet_passed": 7,
-"partial": 6,
-"passed": 64,
-"total": 78
+"closed": 64,
+"device": 49,
+"isolated_only": 15,
+"merged": 70,
+"remaining": 13,
+"total": 77
 }
 },
-"by_status": {
-"cancelled": 1,
-"partial-evidence": 8,
-"passed": 129,
-"planned-unverified": 1,
-"unverified": 6
-},
-"denominator": 145,
-"fraction": "129/145",
-"tested_passed": 129
+"denominator": 144,
+"device": 110,
+"fraction": "110/144",
+"isolated_only": 19,
+"remaining": 15
 },
 "evidence_as_of_utc": "2026-12-15T06:34:56Z",
 "features": [
@@ -3962,7 +3960,7 @@
 "progress": {
 "acceptance": "不支持不伪列窗口",
 "as_of_utc": "2026-12-14T20:04:20Z",
-"boundary": "GXDE OS 实机 X11，外部拖源。取消和选中分别验证，选中后在无接收端的空白区松手，拖源返回未接收，源文件和暂存区均未改变。 最新证据：取消场次在随后尝试选中目标时未收到拖源结束回执。选中场次完成焦点和暂存检查后，按 Ctrl+W 等待进程退出超时。两场驱动均返回 1，进程由测试程序回收。",
+"boundary": "GXDE OS 实机 X11：无后端不虚列窗口；KWin 下取消恢复拖源焦点，另场选中后目标持焦。空白区松手返回未接收，原件及暂存不变。",
 "closed": true,
 "device": true,
 "evidence": [
@@ -3999,8 +3997,23 @@
 {
 "acceptance_scope": "row",
 "ancestor_of_product_head": true,
-"boundary": "取消场次在随后尝试选中目标时未收到拖源结束回执。选中场次完成焦点和暂存检查后，按 Ctrl+W 等待进程退出超时。两场驱动均返回 1，进程由测试程序回收。",
+"boundary": "取消与选中分别验证，第四场追加切换未收拖源回执；第五场完成选中和暂存核对后关闭超时。",
 "commit": "3d9d5cbcab0beffc452f8be00951116ec9ee86c7",
+"device_runs": [
+{
+"cancel": "passed",
+"driver_exit_code": 1,
+"run": "04-blank-control",
+"select": "missing-drag-receipt"
+},
+{
+"driver_exit_code": 1,
+"run": "05-target-release",
+"select": "passed",
+"teardown": "timeout",
+"teardown_timeout_seconds": 8
+}
+],
 "evidence_digest": "b133fd3f1d5f09fa9819306273303915881a66075268f1fc9e4cbd2d7d5a21de",
 "id": "gxde-physical-window-grid-fallback-1215",
 "kind": "device-acceptance",
@@ -20295,36 +20308,32 @@
 "historical_coverage": {
 "by_module": {
 "workspace/gxde-aios-desktop": {
-"cancelled": 0,
 "not_yet_passed": 5,
 "partial": 7,
 "passed": 45,
 "total": 57
 },
 "workspace/gxde-aios-platform": {
-"cancelled": 0,
 "not_yet_passed": 1,
 "partial": 4,
 "passed": 5,
 "total": 10
 },
 "workspace/gxde-aios-plugins": {
-"cancelled": 1,
 "not_yet_passed": 23,
 "partial": 10,
 "passed": 44,
-"total": 78
+"total": 77
 }
 },
 "by_status": {
-"cancelled": 1,
 "partial-evidence": 21,
 "passed": 94,
 "planned-unverified": 6,
 "unverified": 23
 },
-"denominator": 145,
-"fraction": "94/145",
+"denominator": 144,
+"fraction": "94/144",
 "tested_passed": 94
 },
 "historical_evidence_as_of_utc": "2026-12-04T02:30:16Z",
@@ -20334,7 +20343,7 @@
 "area": "D",
 "disposition": "desktop_product"
 },
-"counted_in_145": false,
+"counted_in_active_scope": false,
 "historical_evidence_as_of_utc": "2026-12-04T02:30:16Z",
 "historical_status": "partial-unverified",
 "id": "N01",
@@ -20828,7 +20837,7 @@
 "area": "S",
 "disposition": "dsh_with_desktop"
 },
-"counted_in_145": false,
+"counted_in_active_scope": false,
 "historical_evidence_as_of_utc": "2026-12-04T02:30:16Z",
 "historical_status": "partial-unverified",
 "id": "N02",
@@ -21024,7 +21033,7 @@
 "area": "Q",
 "disposition": "dsh_with_desktop"
 },
-"counted_in_145": false,
+"counted_in_active_scope": false,
 "historical_evidence_as_of_utc": "2026-12-04T02:30:16Z",
 "historical_status": "passed",
 "id": "N03",
@@ -21139,7 +21148,7 @@
 "area": "R",
 "disposition": "dsh_with_desktop"
 },
-"counted_in_145": false,
+"counted_in_active_scope": false,
 "historical_evidence_as_of_utc": "2026-12-04T02:30:16Z",
 "historical_status": "partial-unverified",
 "id": "N04",
@@ -21234,7 +21243,7 @@
 "area": "E",
 "disposition": "desktop_product"
 },
-"counted_in_145": false,
+"counted_in_active_scope": false,
 "historical_evidence_as_of_utc": "2026-12-04T02:30:16Z",
 "historical_status": "partial-unverified",
 "id": "N05",
@@ -21522,7 +21531,7 @@
 "area": "G",
 "disposition": "desktop_product"
 },
-"counted_in_145": false,
+"counted_in_active_scope": false,
 "historical_evidence_as_of_utc": "2026-12-04T02:30:16Z",
 "historical_status": "partial-unverified",
 "id": "N06",
@@ -21668,7 +21677,7 @@
 "area": "D",
 "disposition": "desktop_product"
 },
-"counted_in_145": false,
+"counted_in_active_scope": false,
 "historical_evidence_as_of_utc": "2026-12-04T02:30:16Z",
 "historical_status": "partial-unverified",
 "id": "N07",
@@ -22528,7 +22537,7 @@
 "area": "D",
 "disposition": "desktop_product"
 },
-"counted_in_145": false,
+"counted_in_active_scope": false,
 "historical_evidence_as_of_utc": "2026-12-04T02:30:16Z",
 "historical_status": "partial-unverified",
 "id": "N08",
@@ -22781,18 +22790,10 @@
 "progress": {
 "as_of_utc": "2026-12-15T06:49:16Z",
 "by_disposition": {
-"cancelled": {
-"closed": 0,
-"device": 0,
-"isolated": 0,
-"merged": 0,
-"remaining": 0,
-"total": 1
-},
 "desktop_product": {
 "closed": 41,
 "device": 38,
-"isolated": 37,
+"isolated_only": 3,
 "merged": 42,
 "remaining": 2,
 "total": 43
@@ -22800,7 +22801,7 @@
 "dsh_with_desktop": {
 "closed": 53,
 "device": 47,
-"isolated": 45,
+"isolated_only": 6,
 "merged": 58,
 "remaining": 12,
 "total": 65
@@ -22808,7 +22809,7 @@
 "official_dsh": {
 "closed": 35,
 "device": 25,
-"isolated": 23,
+"isolated_only": 10,
 "merged": 36,
 "remaining": 1,
 "total": 36
@@ -24849,13 +24850,13 @@
 "historical_evidence_as_of_utc": "2026-12-04T02:30:16Z",
 "levels": {
 "clock": "progress.as_of_utc与顶层as_of_utc纳入真实产品提交时间；evidence_as_of_utc只取有来源的测试、评审或验收回执时间，不取生成时钟或冒充新测试。",
-"closed": "有效行已合入，且完整既定验收在其注明范围通过，无已知证据失效或回归；不等于全部平台、真机或发行通过。",
-"device": "功能实机通过：该功能在注明设备与版本满足整行条件。原版视觉对标通过按页面另计，不由此列推断。",
-"isolated": "完整行验收在注明的隔离环境有通过证据，来源为已纳入产品祖先的签件；继承历史验收不等于重新测试当前整树。部分修复、测试文件存在、编译和截图不能升级整行。",
+"closed": "有效功能中已合入且实机或隔离验收通过的项。",
+"device": "实机通过。已通过实机和隔离两类验收的项只计入此列。",
+"isolated": "逐项记录是否通过隔离验收。",
+"isolated_only": "隔离验收通过、实机尚未通过的项。",
 "merged": "该行有已观测实现及源码或锁定官方依赖绑定，且证据提交属于 product_head；可仅覆盖部分行为，不代表整行通过，也不表示已推送公开 main。",
 "original_visual": "原版视觉对标通过：修后 GXDE OS 实拍与原版同状态并排，由指定验收人逐页确认。见 docs/real-device-qa/GXDE-VISUAL-BASELINE.md；未确认不放行。",
-"overlap": "merged、isolated、device是可重叠的独立列，不能横向相加；N01—N08单列，不进入145。",
-"remaining": "有效行中尚未 closed 的数量，逐行取0或1；取消行固定为0。不是总数减已合入数，也不是待做的历史Gemini等价工单数。"
+"remaining": "实机与隔离验收均未通过的有效项。已取消的 F111 和 N01—N08 不计入 144 项。"
 },
 "new_capabilities": {
 "by_module": {
@@ -24885,7 +24886,7 @@
 "partial-unverified": 7,
 "passed": 1
 },
-"counted_in_145": false,
+"counted_in_active_scope": false,
 "denominator": 8,
 "fraction": "1/8",
 "tested_passed": 1
@@ -24920,10 +24921,10 @@
 "totals": {
 "closed": 129,
 "device": 110,
-"isolated": 105,
+"isolated_only": 19,
 "merged": 136,
 "remaining": 15,
-"total": 145
+"total": 144
 },
 "workstreams": [
 {
