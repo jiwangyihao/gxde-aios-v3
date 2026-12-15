@@ -227,6 +227,8 @@ bool PortalPlacement::suspendManualForFullscreen()
     if (!m_window || !m_window->isVisible()) return false;
     if (!isX11() && !QGuiApplication::platformName().startsWith(QLatin1String("wayland"))) return false;
     remember(true);
+    if (isX11())
+        m_suspendedFrame = m_window->visibility() == QWindow::Windowed ? m_window->frameGeometry() : QRect{};
     m_fullscreenSuspended = true;
     return true;
 }
@@ -244,6 +246,11 @@ bool PortalPlacement::resumeManualAfterFullscreen()
         return bool(result);
     }
 #endif
+    // XCB publishes WM_NORMAL_HINTS at show(). Supply the actual frame even
+    // when Qt still reports that position, or the WM can place it as a new
+    // window. Leave a displaced frame to the normal work-area refit.
+    if (workAreaFor(window).contains(m_suspendedFrame))
+        window->setFramePosition(m_suspendedFrame.topLeft());
     // Qt's xcb backend uses this hint to map with _NET_WM_USER_TIME=0.
     // Unlike WindowDoesNotAcceptFocus it does not disable a later user click.
     constexpr auto hint = "_q_showWithoutActivating";

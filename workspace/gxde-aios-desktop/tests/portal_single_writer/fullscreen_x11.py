@@ -14,6 +14,8 @@ from attachments.verify import boot_display, require
 from portal_popup_x11 import MAIN, PIN, PORTAL, SETTINGS, SOURCE, Native, WindowAccessibility, same_caption
 
 POLICY = '全屏时隐藏传送门'
+EDITOR = '添加文本或链接'
+FOCUSED = 1 << 12  # AT_SPI_STATE_FOCUSED
 NOTE = 'F052 private foreground note'
 MAXIMIZED = ('_NET_WM_STATE_MAXIMIZED_HORZ', '_NET_WM_STATE_MAXIMIZED_VERT')
 
@@ -82,24 +84,22 @@ class Foreground:
 
     def policy(self, enabled):
         self.forward('--chat', MAIN)
-        self.click(MAIN, 'DSH 已连接')
+        self.click(MAIN, '设置')
         tab = self.control(SETTINGS, '桌面集成', 'list item')
         tx, ty, tw, th = tab.rect
         _run('xdotool', 'mousemove', tx+tw//2, ty+th//2, 'click', 1)
         dialog = self.wait('mapped native settings', lambda: self.window(SETTINGS))
-        x, y, width, height = dialog['rect']
-        top, bottom = y + 40, y + height - 16
         for _ in range(30):
+            require(self.x.active() == dialog['xid'], 'Settings lost foreground during keyboard navigation')
             node = self.node(SETTINGS, POLICY)
-            if node and node.visible and top <= node.rect[1] and node.rect[1] + node.rect[3] <= bottom:
+            if node and node.visible and node.enabled and node.states & FOCUSED:
                 break
-            button = 4 if node and node.rect[1] < top and node.rect[3] > 0 else 5
-            _run('xdotool', 'mousemove', x + width // 2, (top + bottom) // 2, 'click', button)
+            _run('xdotool', 'key', 'Tab')
         else:
-            raise AssertionError('Fullscreen preference not in the actual settings viewport')
+            raise AssertionError('Fullscreen preference not reachable by keyboard')
         require(not node.states & _CHECKED, 'A clean profile must start with fullscreen hiding off')
         if enabled:
-            self.click(SETTINGS, POLICY)
+            _run('xdotool', 'key', 'space')
             self.wait('enabled physical preference', lambda: self.control(SETTINGS, POLICY).states & _CHECKED)
         _run('xdotool', 'key', 'Escape')
         self.wait('settings closed', lambda: not self.window(SETTINGS))
@@ -114,10 +114,10 @@ class Foreground:
 
     def stage_note(self):
         self.click(PORTAL, '添加文本')
-        self.control(PORTAL, '待暂存文本')
+        self.control(EDITOR, '待暂存文本')
         _run('xdotool', 'type', '--clearmodifiers', NOTE)
-        self.wait('typed into genuine Portal editor', lambda: self.control(PORTAL, '待暂存文本').text == NOTE)
-        self.click(PORTAL, '保存')
+        self.wait('typed into genuine Portal editor', lambda: self.control(EDITOR, '待暂存文本').text == NOTE)
+        self.click(EDITOR, '保存')
         self.control(PORTAL, '选择 ' + NOTE)
 
     def view(self, full, maximized, who, visible):
@@ -182,8 +182,13 @@ class Foreground:
         require(len(posts) == int(staged) and all(r['source'] == 'qt' and r['method'] == 'POST' and r['status'] == 200
                                                   for r in posts), 'Staging must come only from the confirmed Qt save')
         require(not staged or items[0]['pinned'] is False, 'A staged item is not a panel pin')
+        pinned_panel = self.window(PORTAL) if pinned else None
         def step(stage, action, **states):
             self.step(name + '-' + stage, action, **states)
+            if pinned and states.get('edge') == 'map':
+                restored = self.window(PORTAL)
+                require(restored['xid'] == pinned_panel['xid'] and restored['rect'][:2] == pinned_panel['rect'][:2],
+                        'Pinned Portal changed window or position on passive restore: ' + stage)
         step('normal-a', 'activate', who='A', visible=True)
         if name == 'pinned':
             step('normal-b', 'activate', who='B', visible=True)

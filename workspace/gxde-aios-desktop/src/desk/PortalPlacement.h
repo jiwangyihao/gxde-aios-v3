@@ -54,6 +54,7 @@ private:
     QPoint m_offset;
     QRect m_requested;
     QRect m_presented; // Last fitted or accepted client geometry, not the user's preference.
+    QRect m_suspendedFrame; // X11 passive remap only; never a manual placement preference.
     bool m_nativeScreenMove = false;
     bool m_hasOffset = false;
     bool m_requestedPosition = false;
