@@ -479,6 +479,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GXDE_DSH_RUNTIME_DIR)
         --gxtk7-import "${GXDE_GXTK7_QML_ROOT}" "$<TARGET_SONAME_FILE:GxdeBernese::Qt6>"
         --artifacts "${CMAKE_BINARY_DIR}/artifacts/workspace-session-switch")
     set_tests_properties(workspace_plugin_session_switch_x11 PROPERTIES LABELS "integration;private-x11;installation" TIMEOUT 220)
+    add_test(NAME file_checkpoint_installed_x11 COMMAND bash
+        "${CMAKE_CURRENT_SOURCE_DIR}/file_checkpoint/run-isolated.sh"
+        "${CMAKE_INSTALL_FULL_BINDIR}/gxde-aios-desktop" "${CMAKE_INSTALL_FULL_LIBEXECDIR}/gxde-aios/host"
+        "${GXDE_GXTK7_QML_ROOT}" "$<TARGET_SONAME_FILE:GxdeBernese::Qt6>"
+        "${CMAKE_BINARY_DIR}/artifacts/file-checkpoint")
+    set_tests_properties(file_checkpoint_installed_x11 PROPERTIES LABELS "integration;private-x11;installation" TIMEOUT 160)
     add_test(NAME chat_queue_keyboard_x11 COMMAND bash
         "${CMAKE_CURRENT_SOURCE_DIR}/chat_queue/run-isolated.sh"
         "${CMAKE_INSTALL_FULL_BINDIR}/gxde-aios-desktop" "${CMAKE_INSTALL_FULL_LIBEXECDIR}/gxde-aios/host"
